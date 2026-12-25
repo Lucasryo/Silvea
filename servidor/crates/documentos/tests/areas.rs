@@ -64,6 +64,16 @@ async fn cada_um_ve_as_folhas_da_sua_area(dono: PgPool) {
         (&laudo["normas"][0]["nome"], &laudo["conferir"]),
         (&json!("Resolução CFP 6/2019"), &json!(false))
     );
+    // O ajuste por frase não tira o que a norma pede: o texto de fábrica continua à mão depois que a clínica muda o dela.
+    let pedido = laudo["da_norma"].as_str().unwrap().to_owned();
+    assert!(pedido.contains("[conclusão]") && pedido.contains("sigiloso"));
+    let novo = json!({ "versao": 0, "tipo": "outro", "nome": "Laudo", "texto": "Só isto.", "assina": "profissional" });
+    let rota = format!("/documentos/modelos/{}", laudo["id"].as_str().unwrap());
+    let (_, v) = b.pede(0, Gerencia, "PUT", &rota, Some(novo)).await;
+    assert_eq!((&v["texto"], &v["da_norma"]), (&json!("Só isto."), &json!(pedido)));
+    let (_, l) = b.pede(0, Gerencia, "GET", "/documentos/modelos?area=nutricao", None).await;
+    let sem = l["itens"].as_array().unwrap().iter().find(|m| m["nome"] == "Orientação nutricional").unwrap();
+    assert_eq!(sem["da_norma"], json!(""));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

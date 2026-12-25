@@ -161,7 +161,7 @@ O cliente escolheu o salte.app como referência de recurso e acabamento. Lido no
 | Troca de sistema | pronto em Trazer a clínica para dentro. Falta provar com arquivo real | confere tudo antes, e volta inteiro |
 | Tela escura | a fazer | |
 | Bula e protocolo com fonte | a fazer, depende de base com licença | |
-| Modelo de documento ajustado por frase | a fazer | |
+| Modelo de documento ajustado por frase | pronto em Documentos, no lápis do modelo | por regras, a mudança aparece riscada e marcada na própria folha, e o que a norma pede não sai |
 | Segundo fator, aparelhos, PIN, permissão por cargo | pronto | certificado A1 que nem nós conseguimos usar |
 
 ### Consulta falada
@@ -174,6 +174,9 @@ O que volta é conferido por regra antes de a pessoa ver: número que ninguém d
 
 ### Comercial
 Contato que chega (WhatsApp, site, indicação) vira cartão num funil com valor por etapa; quem marca vira paciente sem redigitar. Recuperação de falta, retorno vencido, orçamento parado e aniversário são listas do dia com a mensagem pronta. Só recebe campanha quem autorizou, e sair leva um toque.
+
+### Modelo ajustado por frase
+Quem arruma os modelos escreve ou dita "tira o CID", "troca paciente por cliente", "põe a data no alto", "acrescenta que precisa de acompanhante" ou "deixa mais curto o último parágrafo". O que sai fica riscado e o que entra fica marcado na própria folha, com o porquê embaixo da linha, uma mudança por vez: aceitar, ajustar ou recusar. É por regras (`web/src/documentos/ajuste.ts`), no aparelho, e o que elas não sabem a tela diz, sem inventar texto. Campo entre colchetes entra ou sai inteiro, e o que se preenche sozinho não vira texto. Em folha que segue norma (`da_norma`), o texto da norma não sai por frase, e a troca nele avisa. Encurtar só troca jeito comprido de dizer por um curto de mesmo sentido. Nada vale antes de Guardar modelo, e o que foi guardado volta pelo Desfazer.
 
 ### Serviços e preços
 Uma tela no menu de toda clínica, em Dinheiro. Em cima, o que tem hora marcada: duração, preço, quanto dá por hora, cor na agenda, preparo e quem faz, com preço próprio se precisar. Embaixo, o que se cobra à parte, com sugestões da profissão. Se o mesmo serviço está com dois preços, a tela avisa e iguala. Reajustar mostra cada preço de antes e de depois, e só então grava, num passo que volta inteiro. A recepção consulta e não muda.
