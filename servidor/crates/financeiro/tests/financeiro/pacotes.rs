@@ -192,4 +192,6 @@ async fn desfazer_a_venda_que_ja_andou(dono: PgPool) {
     p.certo(Recepcao, "POST", &usos, json!({ "dia": p.hoje.to_string() })).await;
     let v = p.certo(Gerencia, "GET", &format!("/passos/{vendeu}/desfazer"), Value::Null).await;
     assert_eq!(v["pode"], json!(false), "{v}");
+    // Diz o que impede e o caminho, e não "algo ligado".
+    assert!(v["por_que_nao"].as_str().unwrap().contains("já tem sessão feita"), "{v}");
 }
