@@ -12,6 +12,10 @@ use crate::{
     dia::{self, DoDia},
     estoque::{self, Item, itens},
     frases::{self, Regra},
+    rotinas::{
+        self,
+        feitos::{self, NoDia, Parada},
+    },
     tipos::Hora,
 };
 
@@ -75,6 +79,9 @@ pub struct Painel {
     decisoes: Vec<Decisao>,
     na_clinica: Vec<NaClinica>,
     resumo: Resumo,
+    /// O que as rotinas fizeram de ontem para cá, numa linha, para quem manda nelas.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rotinas: Option<NoDia>,
 }
 
 /// Tudo o que não é a agenda, numa ida só. O que a pessoa não pode ver nem é procurado.
@@ -168,6 +175,7 @@ struct Ve {
     estoque: bool,
     orcamentos: bool,
     recados: bool,
+    rotinas: bool,
     avisos: Vec<&'static str>,
 }
 
@@ -179,6 +187,7 @@ impl Ve {
             estoque: cuida && app.modulo_ligado(s, "estoque").await?,
             orcamentos: tem(P::VenderPacote),
             recados: app.modulo_ligado(s, "recados").await?,
+            rotinas: tem(P::ConfigurarModulos) && app.modulo_ligado(s, rotinas::MODULO).await?,
             avisos: [
                 ("alergia", P::VerProntuario),
                 ("cadastro", P::EditarPaciente),
@@ -290,11 +299,15 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
     .bind(s.permissoes.tem(P::EditarFinanceiro))
     .fetch_one(&mut *tx)
     .await?;
+    let (rotinas, paradas) =
+        if ve.rotinas { feitos::no_dia(&mut tx, &s.clinica.fuso).await? } else { (None, vec![]) };
     tx.commit().await?;
-    Ok(Json(monta(&s, &dia, resto)))
+    let mut p = monta(&s, &dia, resto, &paradas);
+    p.rotinas = rotinas;
+    Ok(Json(p))
 }
 
-fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto) -> Painel {
+fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada]) -> Painel {
     let itens: Vec<Item> =
         r.estoque.take().map(|e| e.0.into_iter().map(Item::from).collect()).unwrap_or_default();
     let regras: Vec<Regra> = std::mem::take(&mut r.regras.0)
@@ -314,6 +327,16 @@ fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto) -> Painel {
     let mut decisoes = junta(decisoes);
     decisoes.extend(r.devolver.0.iter().map(devolver));
     decisoes.extend(do_resto(&r, &regras));
+    decisoes.extend(paradas.iter().map(|p| Decisao {
+        id: format!("rotina-{}", p.id),
+        tipo: "rotina",
+        titulo: format!("{}: a rotina parou sozinha", p.nome()),
+        texto: p.porque(),
+        hora: None,
+        acao: Acao { texto: "Ver e decidir", tela: "regras", id: Some(p.id) },
+        peso: 1,
+        quem: None,
+    }));
     let hoje = r.agora.0.to_offset(fuso(r.fuso_seg)).date();
     decisoes.extend(do_estoque(&itens, hoje));
     decisoes.sort_by_key(|d| (d.peso, d.hora));
@@ -351,6 +374,7 @@ fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto) -> Painel {
         decisoes,
         na_clinica,
         resumo,
+        rotinas: None,
     }
 }
 

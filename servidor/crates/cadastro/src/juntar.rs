@@ -61,6 +61,7 @@ pub const NOMES: &[(&str, &str, bool)] = &[
     ("receitas", "Receitas", true),
     ("recordatorios", "Recordatórios", true),
     ("relacoes", "Mapas das relações", true),
+    ("rotina_feitos", "O que as rotinas fizeram", false),
     ("series", "Séries de horários", false),
     ("sigilosas", "Anotações sigilosas", true),
     ("tarefas", "Tarefas", false),

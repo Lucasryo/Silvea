@@ -11,7 +11,7 @@
   import { le, pede } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { pedidos } from '../nucleo/pedidos.svelte';
-  import { rota } from '../nucleo/rota.svelte';
+  import { liga, rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, diaLongo, saudacao } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
@@ -101,6 +101,7 @@
   {#if !sessao.clinica?.suspensa && sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}<Chegada />{/if}
   {#if sessao.eu?.usuario.tem_pin === false}<article class="mural sobe"><div class="cresce"><b>Crie o seu PIN</b><p>É o número que assina, encerra e confirma por você.</p></div><button class="bt" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar o PIN</button></article>{/if}
   {#if sessao.eu?.usuario.tem_conselho === false}<article class="mural sobe"><div class="cresce"><b>Falta o seu registro no conselho</b><p>Sem ele você não assina {pal.receita ? 'receita nem documento' : 'documento'}.{sessao.pode('GerenciarUsuarios') ? '' : ' Quem cuida da equipe cadastra para você.'}</p></div>{#if sessao.pode('GerenciarUsuarios')}<button class="bt" onclick={() => rota.vai('/equipe')}>Abrir a equipe</button>{/if}</article>{/if}
+  {#if p?.rotinas}<p class="rotinas"><span>As rotinas, de ontem para cá: {p.rotinas.texto}</span> <a class="bt link ver" href="/regras?feitos=1" {@attach liga}>Ver o que foi feito</a></p>{/if}
   {#if p}
     {#each mural as a (a.id)}
       <article class="mural sobe"><div class="cresce"><b>{a.titulo}</b><p>{a.texto}</p><small>{a.de.nome}</small></div><button class="bt" onclick={() => leu(a)}>Li</button></article>
@@ -137,6 +138,17 @@
 {/if}
 
 <style>
+  .ver {
+    padding-inline: 0;
+  }
+  .rotinas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
   .pagina {
     display: grid;
     gap: 16px;

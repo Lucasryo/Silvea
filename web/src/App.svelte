@@ -7,7 +7,7 @@
   import { aoVivo, sessao } from './nucleo/sessao.svelte';
   import { doSistema, TELAS } from './nucleo/telas';
   import type { Clinica } from './nucleo/tipos';
-  import Moldura from './Moldura.svelte';
+  import type Moldura from './Moldura.svelte';
   import Gota from './pecas/Gota.svelte';
   import Recados from './pecas/Recados.svelte';
   import Trava from './pecas/Trava.svelte';
@@ -16,6 +16,12 @@
 
   let erro = $state('');
   let pronto = $state(false);
+
+  /** O menu e o que mora nele. Quem está na porta não espera por isto: vem logo depois dela, e já chegou quando a senha confere. */
+  let Casa = $state.raw<typeof Moldura>();
+  async function traz(): Promise<void> {
+    Casa ??= (await import('./Moldura.svelte')).default;
+  }
 
   /** Quem acabou de abrir a clínica chega com um bilhete de uma vez só. Ele sai do endereço antes de ser usado. */
   async function chega(passe: string): Promise<void> {
@@ -32,6 +38,8 @@
   }
   async function comeca(): Promise<void> {
     erro = '';
+    // Junto com a sessão, não depois dela. Se falhar aqui, a espera lá embaixo tenta de novo e diz.
+    if (rota.caminho !== '/entrar') traz().catch(() => {});
     const passe = /^#chegada=([0-9a-f]{64})$/.exec(location.hash)?.[1];
     if (passe) await chega(passe);
     try {
@@ -40,6 +48,7 @@
         await sessao.abre();
         // Antes de desenhar: a aba que volta travada não mostra nada da clínica.
         if (!sessao.eu!.senha_provisoria) await parado.liga(sessao.eu!.usuario.id);
+        await traz();
       }
     } catch (e) {
       // Sem sessão, a rota já virou /entrar. Falta só a marca da clínica.
@@ -51,8 +60,12 @@
       }
     }
     pronto = true;
+    traz().catch(() => {});
   }
   onMount(comeca);
+  $effect(() => {
+    if (sessao.eu && !Casa) traz().catch((e: unknown) => void (erro = recado(e)));
+  });
 
   /** Com a senha que outra pessoa deu, o servidor só aceita a troca: nada mais liga antes dela. */
   const eu = $derived(sessao.eu?.senha_provisoria ? undefined : sessao.eu?.usuario.id);
@@ -87,8 +100,8 @@
   <Entrar clinica={sessao.clinica} />
 {:else if pronto && sessao.eu?.senha_provisoria}
   {#await import('./acesso/SenhaPropria.svelte') then { default: SenhaPropria }}<SenhaPropria eu={sessao.eu} />{/await}
-{:else if pronto && sessao.eu && sessao.clinica}
-  {#if montou || !parado.travada}<Moldura telas={menu} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />{/if}
+{:else if pronto && sessao.eu && sessao.clinica && Casa}
+  {#if montou || !parado.travada}<Casa telas={menu} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />{/if}
   {#if parado.travada}<Trava aberta={montou} />{/if}
 {:else if erro}
   <Vazio titulo="Não deu para abrir" texto={erro}><button class="bt tinta" onclick={comeca}>Tentar de novo</button></Vazio>

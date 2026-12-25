@@ -18,12 +18,12 @@
   import PopPeca from './PopPeca.svelte';
 
   /** A regra aberta: cada trecho se troca, e embaixo dela está o que aconteceria hoje, antes de guardar. */
-  interface Props { regra: Regra | null; pecas: Regras['pecas']; onpronto: (r: Regra, nova: boolean) => void; onvelha: () => void }
-  const { regra, pecas, onpronto, onvelha }: Props = $props();
+  interface Props { regra: Regra | null; /** O que a Silvea leu na frase escrita, para começar dali. */ lida?: { quando?: string; limite?: number | null; acao?: string; profissional_id?: Id | null } | null; pecas: Regras['pecas']; onpronto: (r: Regra, nova: boolean) => void; onvelha: () => void }
+  const { regra, lida = null, pecas, onpronto, onvelha }: Props = $props();
   type Corpo = Pick<DadosRegra, 'quando' | 'limite' | 'acao' | 'exceto' | 'profissional_id'>;
   const so = (r: Corpo): Corpo => ({ quando: r.quando, limite: r.limite, acao: r.acao, exceto: r.exceto, profissional_id: r.profissional_id });
   // svelte-ignore state_referenced_locally
-  let d = $state<Corpo>(regra ? so(regra) : { quando: 'espera', limite: 20, acao: 'quem', exceto: null, profissional_id: null });
+  let d = $state<Corpo>(regra ? so(regra) : { quando: lida?.quando ?? 'espera', limite: lida ? (lida.limite ?? null) : 20, acao: lida?.acao ?? 'quem', exceto: null, profissional_id: lida?.profissional_id ?? null });
   const q = $derived(pecas.quando.find((x) => x.id === d.quando)!);
   const acao = $derived(pecas.acoes.find((x) => x.id === d.acao));
   const exceto = $derived(pecas.exceto.find((x) => x.id === d.exceto));

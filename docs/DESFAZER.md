@@ -221,6 +221,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Horário de funcionamento | `clinica.mudou_o_horario` | Leve | Os dias e horas de antes | | |
 | Feriado | `bloqueio.criou_feriado`, `bloqueio.tirou_feriado` | Leve | Como era antes | | Alguém foi marcado no dia: remarque antes |
 | Regra | `regra.criou`, `regra.mudou`, `regra.mudou_a_ordem` | Leve | A regra de antes | O que ela já fez | |
+| O que a rotina fez | `regra.desfez_rotina` | Leve | A mensagem volta para a fila e a tarefa para a lista | A que já saiu | Já saiu, ou alguém mexeu depois: a tela diz quantas foram |
 | Mensagem | `mensagem.criou`, `mensagem.aprovou`, `mensagem.cancelou` | Leve | Como estava antes | A que já saiu | Já enviada: mande outra corrigindo |
 | Marcar mensagem como enviada | `mensagem.mandou_por_fora` | Leve | Volta para a lista | Se saiu de verdade, não volta | |
 | Anotação no dia | `rdo.anotou`, `rdo.tirou`, `rdo.devolveu` | Leve | Sai da folha do dia, ou volta para ela | A linha, com quem escreveu. Os números do dia não mudam | |
@@ -320,6 +321,8 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `PUT /recados/{id}/resposta` | Tocar na mesma resposta de novo já tira. |
 | `POST /mural/{id}/lido` | Só marca que a pessoa leu. |
 | `POST /regras/testar` | Só simula, não grava nada. |
+| `POST /regras/entender` | Só lê a frase, não grava nada. |
+| `POST /regras/provar` | Só conta o que teria acontecido, não grava nada. |
 | `POST /entrar` | Entrar não muda nada da clínica. |
 | `POST /entrar/chegada` | Entrar não muda nada da clínica. O bilhete vale uma vez. |
 | `POST /teste/visto` | Só guarda que a gerência viu o prazo do teste. |

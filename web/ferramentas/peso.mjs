@@ -24,7 +24,7 @@ function junto(chave, vistos = new Set()) {
 function antesDe(chave, caminho = []) {
   const donas = Object.keys(m).filter((k) => m[k].dynamicImports?.includes(chave) && !caminho.includes(k));
   if (!donas.length) return base;
-  return donas.map((k) => junto(k).union(antesDe(k, [...caminho, chave]))).reduce((a, b) => a.intersection(b));
+  return donas.map((k) => (k === entrada ? casa : junto(k)).union(antesDe(k, [...caminho, chave]))).reduce((a, b) => a.intersection(b));
 }
 const soma = (fs) => [...fs].reduce((t, f) => t + pesa(f), 0);
 const kb = (n) => `${(n / KB).toFixed(1).padStart(6)} KB`;
@@ -37,10 +37,13 @@ function linha(nome, peso, teto) {
 
 const entrada = 'index.html';
 const base = junto(entrada);
+// Nenhuma tela abre antes do menu: ele vem logo depois da porta, com o seu próprio teto.
+const casa = junto('src/Moldura.svelte', new Set(base));
 const html = pesa('index.html');
 const primeira = junto('src/telas/Entrar.svelte', new Set(base));
 linha('primeira tela (entrar)', html + soma(primeira), PRIMEIRA);
-for (const chave of Object.keys(m).filter((k) => m[k].isDynamicEntry && k !== 'src/telas/Entrar.svelte')) {
+linha('src/Moldura.svelte', soma([...casa].filter((f) => !base.has(f))), CADA);
+for (const chave of Object.keys(m).filter((k) => m[k].isDynamicEntry && !['src/telas/Entrar.svelte', 'src/Moldura.svelte'].includes(k))) {
   const jaVeio = antesDe(chave);
   const novos = [...junto(chave, new Set())].filter((f) => !base.has(f) && !jaVeio.has(f));
   linha(chave, soma(novos), CADA);

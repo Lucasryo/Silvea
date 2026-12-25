@@ -175,13 +175,13 @@
     transform-origin: var(--ox, 50%) var(--oy, 50%);
     animation: abre 460ms var(--curva);
   }
-  .centro .carta-pop,
-  .solto .carta-pop:not([style*='left']) {
+  .centro > .carta-pop,
+  .solto > .carta-pop:not([style*='left']) {
     left: 50%;
     top: 50%;
     translate: -50% -50%;
   }
-  .gaveta .carta-pop {
+  .gaveta > .carta-pop {
     right: 8px;
     top: 8px;
     bottom: 8px;
@@ -273,7 +273,7 @@
       animation-name: sobe-folha;
       animation-duration: 320ms;
     }
-    .gaveta .carta-pop {
+    .gaveta > .carta-pop {
       right: 0;
       bottom: 0;
       max-height: 90dvh;
