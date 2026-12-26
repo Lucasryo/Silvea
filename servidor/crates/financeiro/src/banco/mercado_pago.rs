@@ -15,7 +15,8 @@ const NAO_LE: Recusa = nao(
     "O Mercado Pago criou a cobrança de prova, mas não deixou ler com esta chave. No site dele, crie uma conta de teste \
      de vendedor e use a chave de produção dessa conta.",
 );
-const EMAIL: Recusa = nao("O Mercado Pago não aceitou o e-mail. Use outro da clínica.");
+const EMAIL: Recusa =
+    nao("O Mercado Pago não aceitou o e-mail. Use outro da clínica, que não seja o da conta dele.");
 const NAO_CRIOU: Recusa =
     nao("O Mercado Pago não criou a cobrança. Confira se a conta dele já tem chave Pix cadastrada.");
 pub(super) const DEMORA: &str = "O Mercado Pago aceitou a cobrança e ainda não entregou o código.";
@@ -106,7 +107,7 @@ impl Banco<'_> {
             tracing::warn!(status = v.status, motivo = motivo(&v.corpo), "o Mercado Pago recusou a cobrança");
             let texto = String::from_utf8_lossy(&v.corpo).to_lowercase();
             return Err(match v.status {
-                400 | 422 if texto.contains("email") => EMAIL,
+                400 | 402 | 403 | 422 if texto.contains("email") => EMAIL,
                 400 | 402 | 404 | 409 | 422 => NAO_CRIOU,
                 _ => do_numero(&v),
             });

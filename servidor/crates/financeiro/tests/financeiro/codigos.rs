@@ -332,6 +332,10 @@ async fn ligar_prova_antes_e_trocar_nao_mistura_chaves(dono: PgPool) {
     b.d.lock().unwrap().recusa = Some((400, r#"{"errors":[{"code":"invalid_email_for_sandbox"}]}"#));
     let r = p.pede(Gerencia, "PUT", "/pix/banco", b.liga(0)).await.1;
     assert!(r.to_string().contains("e-mail"), "{r}");
+    // O e-mail da própria conta dele: não é a chave que está errada.
+    b.d.lock().unwrap().recusa = Some((403, r#"{"message":"Payer email forbidden"}"#));
+    let r = p.pede(Gerencia, "PUT", "/pix/banco", b.liga(0)).await.1;
+    assert!(r.to_string().contains("e-mail"), "{r}");
     b.d.lock().unwrap().recusa = None;
     assert_eq!(p.conta("select count(*) from pix_banco").await, 0, "sem prova nada se guarda");
 

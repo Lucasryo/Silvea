@@ -144,7 +144,7 @@
     {#if b.pode_ensaiar && qual.ensaia}<label class="linha ensaio"><input type="checkbox" bind:checked={ensaio} /><span>É uma chave de teste, sem dinheiro de verdade</span></label>{/if}
     {#if mp}
       {@render texto('segredo', 'Access Token', 'Começa com APP_USR. É longo: cole inteiro.')}
-      {@render texto('email', 'E-mail da clínica', 'O Mercado Pago exige um em cada cobrança. Vai o da clínica, nunca o do paciente.')}
+      {@render texto('email', 'E-mail da clínica', 'O Mercado Pago exige um em cada cobrança. Vai o da clínica, nunca o do paciente. Não pode ser o mesmo da conta do Mercado Pago.')}
     {:else}
     {#if !qual.pronto}
     {@render texto('endereco', 'Endereço da API Pix', 'Costuma terminar em /pix/v2 ou /v2.', 'https://')}
