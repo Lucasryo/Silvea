@@ -25,6 +25,13 @@ Para experimentar tudo com as clínicas de exemplo, e para provar o Pix com a ch
    docker compose up --build
    ```
 
+   Se parar com `error reading from server: EOF`, faltou memória ao Docker. Abra o Docker Desktop, espere ele ligar e rode o mesmo comando: o que já ficou pronto não se refaz. Se parar de novo no Windows, crie o arquivo `.wslconfig` na sua pasta de usuário com as duas linhas abaixo, rode `wsl --shutdown` e abra o Docker outra vez.
+
+   ```
+   [wsl2]
+   memory=6GB
+   ```
+
 4. Abra no Chrome http://lumiar.localhost:8081 e entre como `sofia@lumiar.exemplo`, que é a gerência, com a senha `silvea-exemplo`. O PIN é `2468`.
 
 Para parar, Ctrl C. O que você fez continua lá da próxima vez.

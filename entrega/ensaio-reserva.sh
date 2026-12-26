@@ -59,7 +59,7 @@ docker run -d --name silvea-deposito -p 192.0.2.1:9443:443 -v "$casa:/c:ro" -v s
 docker exec silvea-deposito mkdir -p /guardado/copias
 for m in "$A" "$B"; do
   e=$ea; [ "$m" = "$A" ] || e=$eb
-  cp "$raiz"/entrega/* "$raiz/entrega/.env.exemplo" "$m"
+  find "$raiz/entrega" -maxdepth 1 -type f ! -name .env -exec cp -t "$m" {} +
   cat >"$m/docker-compose.ensaio.yml" <<F
 services:
   banco: &raiz

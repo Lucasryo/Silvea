@@ -19,7 +19,10 @@ COPY banco/catalogo /obra/banco/catalogo
 COPY servidor ./
 # As dependências ficam guardadas entre uma montagem e outra. O programa sai do guardado com a cópia.
 # O `touch` obriga a compilar de novo o que é nosso: pela data do arquivo, o cargo poderia entregar o programa velho.
+# `LEVE=1` é só para experimentar em computador comum: monta com pouca memória, e o programa sai um pouco mais lento.
+ARG LEVE=
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/obra/servidor/target \
+    if [ -n "$LEVE" ]; then export CARGO_BUILD_JOBS=2 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_OPT_LEVEL=1 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16; fi && \
     find crates silvea -name '*.rs' -exec touch {} + && cargo build --release --locked -p silvea && cp target/release/silvea /silvea
 
 FROM gcr.io/distroless/cc-debian12:nonroot

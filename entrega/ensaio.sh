@@ -6,7 +6,7 @@ set -euo pipefail
 imagem=${1:?diga a imagem do sistema}; banco=${2:?diga a imagem do banco}
 raiz=$(cd "$(dirname "$0")/.." && pwd)
 [ -z "$(docker volume ls -q --filter name=silvea_)" ] || { echo "Já existe Silvea nesta máquina. Não ensaio por cima." >&2; exit 1; }
-casa=$(mktemp -d); cp "$raiz"/entrega/* "$raiz/entrega/.env.exemplo" "$casa"; cd "$casa"
+casa=$(mktemp -d); find "$raiz/entrega" -maxdepth 1 -type f ! -name .env -exec cp -t "$casa" {} +; cd "$casa"
 export ENSAIO=1 SIM=1 VIGIA_DISCO=100
 fim() {
   local r=$?

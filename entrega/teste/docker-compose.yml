@@ -11,7 +11,7 @@ services:
 
   migrar:
     image: silvea:teste
-    build: { context: ../.., dockerfile: entrega/Dockerfile }
+    build: { context: ../.., dockerfile: entrega/Dockerfile, args: { LEVE: "1" } }
     command: [migrar]
     healthcheck: { disable: true }
     environment: { SILVEA_BANCO: "postgres://silvea_admin@banco/silvea" }
@@ -27,7 +27,7 @@ services:
 
   silvea:
     image: silvea:teste
-    build: { context: ../.., dockerfile: entrega/Dockerfile }
+    build: { context: ../.., dockerfile: entrega/Dockerfile, args: { LEVE: "1" } }
     ports: ["127.0.0.1:8081:8081"]
     environment:
       SILVEA_BANCO: postgres://silvea_admin@banco/silvea
