@@ -59,6 +59,10 @@ pub struct Lancamento {
     pub estorno_de: Option<Uuid>,
     /// É parte de um pagamento feito em mais de uma forma.
     pub parte_de: Option<Uuid>,
+    /// É o que faltou daquela conta, paga a menos.
+    resto_de: Option<Uuid>,
+    /// É o que sobrou daquela conta, paga a mais: crédito da pessoa.
+    credito_de: Option<Uuid>,
     cancelado_motivo: Option<String>,
     pub versao: i32,
     #[serde(skip)]
@@ -71,6 +75,12 @@ impl Lancamento {
     /// O valor do jeito que o banco escreve: saída é negativa.
     pub fn do_extrato(&self) -> i64 {
         if self.tipo == "entrada" { self.valor } else { -self.valor }
+    }
+    pub fn de_quem(&self) -> Option<Uuid> {
+        self.paciente.as_ref().map(|p| p.0.id)
+    }
+    pub fn descricao(&self) -> &str {
+        &self.descricao
     }
     /// Conta de paciente, que ele paga ali na frente. Convênio e saída são de quem cuida do caixa.
     pub fn do_balcao(&self) -> bool {
@@ -89,7 +99,7 @@ macro_rules! colunas {
             case when p.id is not null then jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)) end \
               as paciente, \
             case when c.id is not null then jsonb_build_object('id', c.id, 'nome', c.nome) end as convenio, \
-            l.orcamento_id, l.parcela, l.parcelas, l.desconto, l.estorno_de, l.parte_de, \
+            l.orcamento_id, l.parcela, l.parcelas, l.desconto, l.estorno_de, l.parte_de, l.resto_de, l.credito_de, \
             (select coalesce(sum(d.valor), 0)::bigint from lancamentos d where d.estorno_de = l.id \
                and d.situacao <> 'cancelado') as devolvido, l.cancelado_motivo, l.versao, l.confirmado_por, l.cancelado_por \
          from lancamentos l left join pacientes p on p.id = l.paciente_id left join convenios c on c.id = l.convenio_id "

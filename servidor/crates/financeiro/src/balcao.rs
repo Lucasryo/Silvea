@@ -54,7 +54,7 @@ pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<O
              left join convenios v on v.id = c.convenio_id where c.id = $1), \
            l as (select l.*, l.vence_em < c.hoje as atrasado, l.compromisso_id is not distinct from c.id as daqui \
              from c join lancamentos l on l.paciente_id = c.paciente_id \
-             where l.tipo = 'entrada' and l.convenio_id is null and l.estorno_de is null and ( \
+             where l.tipo = 'entrada' and l.convenio_id is null and l.estorno_de is null and l.credito_de is null and ( \
                (l.situacao = 'previsto' and l.parte_de is null and (l.compromisso_id = c.id or l.vence_em <= c.hoje)) \
                or (l.situacao = 'confirmado' and (l.compromisso_id = c.id or l.dia = c.hoje)))), \
            f as (select o.id, r.nome, o.valor - o.abatido as valor from c join producao o on o.compromisso_id = c.id \
@@ -64,12 +64,14 @@ pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<O
            'convenio', c.convenio, 'no_pacote', c.no_pacote, 'tem_pix', exists (select 1 from pix_recebe), \
            'abertas', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, \
                'vence_em', l.vence_em, 'atrasado', l.atrasado, 'parcela', l.parcela, 'parcelas', l.parcelas, \
-               'versao', l.versao, 'daqui', l.daqui) order by not l.daqui, l.vence_em, l.id) \
+               'versao', l.versao, 'daqui', l.daqui, 'usa_credito', exists (select 1 from lancamentos x where x.id = l.id and x.parte_de is null) \
+                 and not exists (select 1 from clube_mensalidades m where m.lancamento_id = l.id)) order by not l.daqui, l.vence_em, l.id) \
              from l where l.situacao = 'previsto'), '[]'), \
            'recebidas', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, \
                'devolvido', (select coalesce(sum(d.valor), 0) from lancamentos d where d.estorno_de = l.id and d.situacao = 'confirmado'), \
                'daqui', l.daqui, 'forma', l.forma, 'quando', l.confirmado_em) order by l.confirmado_em) \
              from l where l.situacao = 'confirmado'), '[]'), \
+           'credito', credito_da_pessoa(c.paciente_id), \
            'feitos', coalesce((select jsonb_agg(to_jsonb(f) order by f.nome, f.id) from f), '[]'), \
            'preco', case when not exists (select 1 from l where l.daqui) and not c.no_pacote then nullif(c.preco, 0) end) from c",
     )

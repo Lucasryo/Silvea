@@ -17,8 +17,9 @@
   import Recebido from '../recibos/Recebido.svelte';
   import type { Pago } from '../recibos/tipos';
   import { liga } from '../nucleo/rota.svelte';
-  import { contas, troco, type Balcao, type Conta } from './chave';
+  import { contas, troco, type Balcao, type Caiu, type Conta } from './chave';
   import Codigo from './Codigo.svelte';
+  import Credito from './Credito.svelte';
 
   /** Receber de quem está na frente: o que ela deve, como vai pagar, pronto. Quem confirma viu o dinheiro. */
   const { compromisso, b, de, onfecha, onmudou, inicial }: { compromisso: Id; b: Balcao; de: Origem; onfecha: () => void; onmudou: () => void; /** O que já foi dito: quanto e como. */ inicial?: { valor: Centavos | null; forma: Forma | null } | undefined } = $props();
@@ -62,23 +63,34 @@
       indo = false;
     }
   }
-  const mostraQr = (): Promise<void> =>
+  async function abreConta(): Promise<{ id: Id; versao: number; valor: Centavos }> {
+    if (conta?.aberta) return conta.aberta;
+    const l = await pede<Lancamento>('POST', `/balcao/${compromisso}`, { id, ...novo }, { repete: true });
+    id = uuid7();
+    onmudou();
+    return l;
+  }
+  const mostraQr = (): Promise<void> => faz(async () => void (cobranca = await abreConta()));
+  /** O crédito entra na conta escolhida. Se não cobre tudo, a janela segue com o que falta. */
+  const credito = $derived(conta?.aberta?.usa_credito === false ? 0 : (b.credito ?? 0));
+  const usaCredito = (): Promise<void> =>
     faz(async () => {
-      if (conta?.aberta) cobranca = conta.aberta;
-      else {
-        cobranca = await pede<Lancamento>('POST', `/balcao/${compromisso}`, { id, ...novo }, { repete: true });
-        id = uuid7();
-        onmudou();
-      }
+      const c = cobranca ?? (await abreConta());
+      // A que nasceu agora fica: tocar de novo não cria outra.
+      if (!conta?.aberta) cobranca = c;
+      const r = await pede<{ lancamento: Lancamento; usado: Centavos; falta: Lancamento | null }>('POST', `/caixa/${c.id}/credito`, { versao: c.versao }, { repete: true });
+      if (r.falta) cobranca = r.falta;
+      else entrou = { p: { id: r.lancamento.id, valor: r.usado, dia: sessao.hoje, paciente: b.paciente }, diz: `${primeiro(b.paciente.nome)}, com o crédito que tinha.` };
+      onmudou();
     });
   /** Entrou agora: a janela vira a pergunta do recibo. */
   let entrou = $state.raw<{ p: Pago; diz: string } | null>(null);
   /** Recibo de um que já tinha entrado hoje. */
   let ver = $state<Id | null>(null);
   /** O banco contou que caiu, ou alguém confirmou em outra tela: ninguém precisa tocar. */
-  function caiu(): void {
+  function caiu(_: boolean, foi: Caiu | null): void {
     if (entrou || !cobranca) return;
-    entrou = { p: { id: cobranca.id, valor: cobranca.valor, dia: sessao.hoje, paciente: b.paciente }, diz: `${primeiro(b.paciente.nome)}, no Pix. O banco confirmou.` };
+    entrou = { p: { id: cobranca.id, valor: cobranca.valor, dia: sessao.hoje, paciente: b.paciente }, diz: `${primeiro(b.paciente.nome)}, no Pix. O banco confirmou.${foi?.credito ? ` Pagou ${reais(foi.credito)} a mais, e ficou de crédito.` : ''}` };
     onmudou();
   }
   const recebe = (): Promise<void> =>
@@ -107,9 +119,10 @@
           <div class="linha sobe livre" data-mao><div class="quanto-campo"><CampoReais rotulo="Quanto" valor={livre} onmuda={(v) => (livre = v)} foco={!todas.length} /></div><label class="campo cresce"><span>Do que é</span><input class="entrada" maxlength="200" placeholder={b.tipo} bind:value={que} /></label></div>
         {/if}
       {/if}
+      {#if credito && valor}<Credito {credito} {valor} {indo} onusa={usaCredito} />{/if}
       <div data-mao data-mao-falta={forma ? undefined : ''} tabindex="-1"><Chips nome="Como vai pagar" opcoes={FORMAS} valor={forma} onmuda={(f) => (forma = f)} /></div>
       {#if forma === 'pix' && b.tem_pix}
-        {#if cobranca}<Codigo id={cobranca.id} onpago={caiu} />
+        {#if cobranca}<Codigo id={cobranca.id} onfalta={(f) => { cobranca = f; onmudou(); }} onpago={caiu} />
         {:else}<button type="button" class="bt todo" disabled={!vale} onclick={mostraQr}>Mostrar o QR{valor ? ` de ${reais(valor)}` : ''}</button>{/if}
       {:else if forma === 'pix'}<p class="apoio sobe">A clínica ainda não tem chave Pix aqui. {#if sessao.pode('ConfigurarFaturamento')}<a href="/clinica" {@attach liga}>Cadastrar a chave</a> e o QR aparece nesta janela.{:else}A gerência cadastra em Dados da clínica, e o QR passa a aparecer aqui.{/if}</p>
       {:else if forma === 'dinheiro'}

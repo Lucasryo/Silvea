@@ -5,16 +5,21 @@
   import { aoVivo } from '../nucleo/sessao.svelte';
   import type { Id } from '../nucleo/tipos';
   import Osso from '../pecas/novas/Osso.svelte';
-  import type { CodigoPix } from './chave';
+  import type { Caiu, CodigoPix } from './chave';
 
-  /** O QR de uma conta a receber. Vira a tela para a pessoa, ou copia e manda. O dinheiro cai direto na clínica, e quando a conta fecha, por quem for, o código se recolhe e diz que caiu. */
-  const { id, onsem, onveio, onpago }: { id: Id; onsem?: () => void; onveio?: (c: CodigoPix) => void; /** Fechou enquanto a tela estava aberta, ou já estava paga ao abrir. */ onpago?: (agora: boolean) => void } = $props();
+  /** O QR de uma conta a receber. Vira a tela para a pessoa, ou copia e manda. O dinheiro cai direto na clínica, e quando a conta fecha, por quem for, o código se recolhe e diz que caiu. Pagou a menos: ele diz quanto entrou e já mostra o código do que falta. */
+  const { id, onsem, onveio, onfalta, onpago }: { id: Id; onsem?: () => void; onveio?: (c: CodigoPix) => void; /** Entrou uma parte: a conta agora é esta outra. */ onfalta?: (f: NonNullable<Caiu['falta']>) => void; /** Fechou enquanto a tela estava aberta, ou já estava paga ao abrir. */ onpago?: (agora: boolean, foi: Caiu | null) => void } = $props();
   let c = $state.raw<CodigoPix | null>(null);
   let erro = $state('');
   let copiou = $state(false);
   let pago = $state(false);
+  let foi = $state.raw<Caiu | null>(null);
+  /** Da conta que o código mostrava para a do que falta. Quem abriu pode trocar o `id` junto, e o código não pisca. */
+  let resto = $state.raw<{ de: Id; id: Id; veio: number } | null>(null);
+  const qual = $derived(resto && (id === resto.de || id === resto.id) ? resto.id : id);
+  const veio = $derived(resto && qual === resto.id ? resto.veio : 0);
   $effect(() => {
-    const de = id;
+    const de = qual;
     let vale = true;
     c = null;
     erro = '';
@@ -28,7 +33,16 @@
         if (!vale || pago) return;
         if (ehErro(e, 'ja_entrou')) {
           pago = true;
-          onpago?.(!primeira);
+          void le<Caiu>(`/caixa/${de}/caiu`).catch(() => null).then((x) => {
+            if (!vale) return;
+            if (x?.falta) {
+              resto = { de: id, id: x.falta.id, veio: veio + x.valor };
+              onfalta?.(x.falta);
+            } else {
+              foi = x;
+              onpago?.(!primeira, x);
+            }
+          });
         } else if (!primeira) return;
         else if (ehErro(e, 'sem_pix') && onsem) onsem();
         else erro = recado(e);
@@ -50,7 +64,8 @@
 </script>
 
 {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-{#if pago}<p class="caiu" role="status"><i aria-hidden="true"></i><b>{c ? `${reais(c.valor)} na conta` : 'Esta conta já foi paga'}</b>{#if c}<span>{c.nome}</span>{/if}</p>
+{#if veio}<p class="caiu parte" role="status"><i aria-hidden="true"></i><b>{reais(veio)} na conta</b>{#if c && !pago}<span>Faltam {reais(c.valor)}. Este código é só do que falta.</span>{/if}</p>{/if}
+{#if pago}<p class="caiu" role="status"><i aria-hidden="true"></i><b>{c ? `${reais(c.valor)} na conta` : 'Esta conta já foi paga'}</b>{#if foi?.credito}<span>{reais(foi.credito)} a mais, de crédito.</span>{:else if c}<span>{c.nome}</span>{/if}</p>
 {:else if c}
   <div class="pix">
     <svg class="sempre-claro" viewBox="-2 -2 {c.qr.lado + 4} {c.qr.lado + 4}" role="img" aria-label="QR do Pix de {reais(c.valor)} para {c.nome}" shape-rendering="crispEdges"><path d={c.qr.traco} fill="var(--tinta)" /></svg>
@@ -107,6 +122,11 @@
     background: var(--feito-suave);
     font-size: 16px;
     animation: assenta 420ms var(--curva) backwards;
+  }
+  .parte {
+    margin-bottom: 8px;
+    padding: 11px 14px;
+    font-size: 14px;
   }
   i {
     flex: none;

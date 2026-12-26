@@ -7,6 +7,7 @@
 
 mod fala;
 mod liga;
+mod ultimos;
 
 use std::time::{Duration, Instant};
 
@@ -20,17 +21,19 @@ use nucleo::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::FromRow;
+use sqlx::{FromRow, types::Json as J};
 use time::OffsetDateTime;
 use tokio::{sync::watch, task::JoinSet};
 use uuid::Uuid;
 
 use crate::{
+    credito::{self, se_parte},
     producao,
     tipos::{Dia, Hora, NomeDoBanco, com_historico, escrita},
 };
 use fala::{Banco, Entrou, Recusa};
 pub use liga::{desliga, liga, olha_agora, ve};
+pub use ultimos::{e_desta, ultimos};
 
 pub const MODULO: &str = "pix_automatico";
 const JUNTOS: usize = 8;
@@ -187,38 +190,114 @@ async fn novos(app: &App, clinica: Uuid, vieram: Vec<Entrou>) -> Resposta<Vec<(U
 
 #[derive(FromRow)]
 struct Conta {
-    tipo: String,
     situacao: String,
     forma: Option<String>,
     valor: i64,
-    desconto: i64,
     /// Já há um Pix que fechou esta conta.
     tem: bool,
+    /// Aceita entrar em pedaços, ou a mais.
+    parte: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 enum Fim {
     Baixa,
+    /// Entrou menos: a conta fecha com o que veio, e o que falta continua aberto.
+    Menos,
+    /// Entrou mais: a conta fecha, e o que sobrou fica de crédito da pessoa.
+    Mais,
     JaEstava,
     Confere(&'static str),
 }
 
-fn decide(c: &Conta, e: &Entrou) -> Fim {
+fn decide(c: &Conta, valor: i64, devolvido: bool) -> Fim {
     match &*c.situacao {
-        _ if e.devolvido => Fim::Confere("devolvido"),
-        "previsto" if c.valor == e.valor => Fim::Baixa,
+        _ if devolvido => Fim::Confere("devolvido"),
+        "previsto" if c.valor == valor => Fim::Baixa,
+        "previsto" if c.parte && valor < c.valor => Fim::Menos,
+        "previsto" if c.parte => Fim::Mais,
         "previsto" => Fim::Confere("valor"),
         // Alguém viu cair antes e confirmou na mão: é o mesmo dinheiro.
-        "confirmado" if !c.tem && c.valor == e.valor && c.forma.as_deref() == Some("pix") => Fim::JaEstava,
+        "confirmado" if !c.tem && c.valor == valor && c.forma.as_deref() == Some("pix") => Fim::JaEstava,
         "confirmado" => Fim::Confere("ja_paga"),
         _ => Fim::Confere("cancelada"),
     }
 }
 
+/// Prende a conta deste código. Se ela já foi paga a menos, quem vale é a que ficou com o que falta: a pessoa paga o resto
+/// lendo o mesmo código.
+async fn prende(tx: &mut Tx, id: Uuid) -> Resposta<Option<(Uuid, Conta)>> {
+    sqlx::query("select 1 from lancamentos where id = $1 for update").bind(id).execute(&mut **tx).await?;
+    let id: Option<Uuid> = sqlx::query_scalar(
+        "with recursive r as (select id, situacao, 0 as n from lancamentos where id = $1 \
+           union all select l.id, l.situacao, r.n + 1 from r join lancamentos l on l.resto_de = r.id \
+             where r.situacao = 'confirmado' and l.situacao <> 'cancelado' and r.n < 50) \
+         select id from r order by n desc limit 1",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let c: Option<Conta> = sqlx::query_as(concat!(
+        "select l.situacao, l.forma, l.valor, ",
+        se_parte!(),
+        " as parte, exists (select 1 from pix_entrou x where x.lancamento_id = l.id and x.situacao <> 'conferir') as tem \
+         from lancamentos l where l.id = $1 and l.tipo = 'entrada' for update of l"
+    ))
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(id.zip(c))
+}
+
+/// O Pix que chegou, e quando.
+struct Veio<'a> {
+    valor: i64,
+    quando: OffsetDateTime,
+    fuso: &'a str,
+    /// Conta no dia em que caiu. Senão, hoje.
+    no_dia: bool,
+    /// Quem disse de qual conta é. Sem ninguém, foi o código.
+    por: Option<Uuid>,
+}
+
+/// Fecha a conta com o que chegou, e cuida do que faltou ou sobrou.
+async fn fecha(tx: &mut Tx, clinica: Uuid, id: Uuid, c: &Conta, v: &Veio<'_>) -> Resposta<()> {
+    if v.valor < c.valor {
+        credito::parte(tx, clinica, id, v.valor).await?;
+    }
+    let (dia, cheio): (Dia, i64) = sqlx::query_as(
+        "with m as (update lancamentos set situacao = 'confirmado', forma = 'pix', taxa = 0, confirmado_em = now(), \
+             confirmado_por = $6, pelo_banco = $6 is null, versao = versao + 1, \
+             dia = case when $4 then least(($5 at time zone $3)::date, (now() at time zone $3)::date) \
+                   else (now() at time zone $3)::date end \
+           where id = $2 and situacao = 'previsto' returning id, versao, dia, valor, desconto), \
+         h as (insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
+           select $1, id_em_ordem(), $6, 'confirmou', 'caixa', m.id, jsonb_strip_nulls(jsonb_build_object('valor', $7::bigint, \
+             'conta', nullif($8::bigint, $7::bigint), 'taxa', 0, 'forma', 'pix', 'por', case when $6 is null then 'banco' end)) from m) \
+         select m.dia, m.valor + m.desconto from m, lateral (select avisa('caixa', m.id, m.versao)) a",
+    )
+    .bind(clinica)
+    .bind(id)
+    .bind(v.fuso)
+    .bind(v.no_dia)
+    .bind(v.quando)
+    .bind(v.por)
+    .bind(v.valor)
+    .bind(c.valor)
+    .fetch_one(&mut **tx)
+    .await?;
+    producao::recebe(tx, id, cheio, 0, dia).await?;
+    if v.valor > c.valor {
+        credito::guarda(tx, clinica, id, v.valor - c.valor).await?;
+    }
+    Ok(())
+}
+
 async fn chegou(app: &App, clinica: Uuid, fuso: &str, (id, e): &(Uuid, Entrou)) -> Resposta<()> {
     // Conta em mês de repasse já fechado não aceita o dia de lá: entra hoje. Se nem assim, uma pessoa decide.
-    for (dia_dele, trava) in [(true, None), (false, None), (false, Some("mes_fechado"))] {
-        match registra(app, clinica, fuso, *id, e, dia_dele, trava).await {
+    for (no_dia, trava) in [(true, None), (false, None), (false, Some("mes_fechado"))] {
+        let v = Veio { valor: e.valor, quando: e.quando, fuso, no_dia, por: None };
+        match registra(app, clinica, *id, e, &v, trava).await {
             Err(e) if e.regra() == Some("mes_fechado") => {}
             r => return r,
         }
@@ -229,25 +308,16 @@ async fn chegou(app: &App, clinica: Uuid, fuso: &str, (id, e): &(Uuid, Entrou)) 
 async fn registra(
     app: &App,
     clinica: Uuid,
-    fuso: &str,
     id: Uuid,
     e: &Entrou,
-    dia_dele: bool,
+    v: &Veio<'_>,
     trava: Option<&'static str>,
 ) -> Resposta<()> {
     let mut tx = app.tx_do_paciente(clinica).await?;
-    let c: Option<Conta> = sqlx::query_as(
-        "select l.tipo, l.situacao, l.forma, l.valor, l.desconto, \
-           exists (select 1 from pix_entrou x where x.lancamento_id = l.id and x.situacao <> 'conferir') as tem \
-         from lancamentos l where l.id = $1 for update of l",
-    )
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let Some(c) = c.filter(|c| c.tipo == "entrada") else { return Ok(()) };
-    let fim = trava.map_or_else(|| decide(&c, e), Fim::Confere);
+    let Some((id, c)) = prende(&mut tx, id).await? else { return Ok(()) };
+    let fim = trava.map_or_else(|| decide(&c, e.valor, e.devolvido), Fim::Confere);
     let (situacao, porque) = match fim {
-        Fim::Baixa => ("baixou", None),
+        Fim::Baixa | Fim::Menos | Fim::Mais => ("baixou", None),
         Fim::JaEstava => ("ja_estava", None),
         Fim::Confere(p) => ("conferir", Some(p)),
     };
@@ -269,27 +339,7 @@ async fn registra(
         return Ok(());
     }
     match fim {
-        Fim::Baixa => {
-            let dia: Dia = sqlx::query_scalar(
-                "with m as (update lancamentos set situacao = 'confirmado', forma = 'pix', taxa = 0, confirmado_em = now(), \
-                     confirmado_por = null, pelo_banco = true, versao = versao + 1, \
-                     dia = case when $4 then least(($5 at time zone $3)::date, (now() at time zone $3)::date) \
-                           else (now() at time zone $3)::date end \
-                   where id = $2 and situacao = 'previsto' returning id, versao, dia, valor), \
-                 h as (insert into auditoria (clinica_id, id, acao, alvo, alvo_id, detalhe) \
-                   select $1, id_em_ordem(), 'confirmou', 'caixa', m.id, \
-                     jsonb_build_object('valor', m.valor, 'taxa', 0, 'forma', 'pix', 'por', 'banco') from m) \
-                 select m.dia from m, lateral (select avisa('caixa', m.id, m.versao)) a",
-            )
-            .bind(clinica)
-            .bind(id)
-            .bind(fuso)
-            .bind(dia_dele)
-            .bind(e.quando)
-            .fetch_one(&mut *tx)
-            .await?;
-            producao::recebe(&mut tx, id, c.valor + c.desconto, 0, dia).await?;
-        }
+        Fim::Baixa | Fim::Menos | Fim::Mais => fecha(&mut tx, clinica, id, &c, v).await?,
         Fim::Confere(_) => {
             sqlx::query("select avisa('caixa', $1, 0)").bind(id).execute(&mut *tx).await?;
         }
@@ -355,7 +405,7 @@ pub struct Estranho {
     versao: i32,
 }
 
-/// `GET /pix/conferir`: o que o banco contou e não bateu com a conta. `parou` é o que o banco disse, se ele não responde.
+/// `GET /pix/conferir`: o que o banco contou e não bateu com a conta, o que ficou faltando e o que sobrou de crédito. `parou` é o que o banco disse, se ele não responde.
 pub async fn estranhos(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerFinanceiro)?;
     let mut tx = app.tx(&s).await?;
@@ -367,6 +417,20 @@ pub async fn estranhos(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<V
     )
     .fetch_all(&mut *tx)
     .await?;
+    let (faltas, creditos): (J<Value>, J<Value>) = sqlx::query_as(
+        "with n as (select l.*, jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)) as paciente, \
+             credito_da_pessoa(p.id) as saldo from lancamentos l join pacientes p on p.id = l.paciente_id \
+           where (l.resto_de is not null and l.situacao = 'previsto') or (l.credito_de is not null and l.situacao = 'confirmado')) \
+         select (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'valor', f.valor, 'veio', o.valor, 'descricao', f.descricao, \
+             'dia', f.dia, 'paciente', f.paciente, 'credito', f.saldo, 'versao', f.versao) order by f.id desc), '[]') \
+             from (select * from n where resto_de is not null order by id desc limit 50) f join lancamentos o on o.id = f.resto_de), \
+           (select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'valor', k.resta, 'descricao', k.descricao, \
+             'dia', k.dia, 'paciente', k.paciente) order by k.id desc), '[]') \
+             from (select n.*, n.valor - (select coalesce(sum(d.valor), 0) from lancamentos d where d.estorno_de = n.id \
+               and d.situacao <> 'cancelado') as resta from n where credito_de is not null order by id desc limit 50) k where k.resta > 0)",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     let banco: Option<(Option<String>, Option<Hora>)> = sqlx::query_as(
         "select case when falhas > 0 then erro end, certificado_ate from pix_banco where ligada",
     )
@@ -374,7 +438,9 @@ pub async fn estranhos(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<V
     .await?;
     tx.commit().await?;
     let (parou, certificado_ate) = banco.unwrap_or_default();
-    Ok(Json(json!({ "itens": itens, "parou": parou, "certificado_ate": certificado_ate })))
+    Ok(Json(json!({
+        "itens": itens, "faltas": faltas, "creditos": creditos, "parou": parou, "certificado_ate": certificado_ate,
+    })))
 }
 
 #[derive(Deserialize)]
@@ -431,31 +497,25 @@ mod testes {
     }
 
     #[test]
-    fn so_fecha_sozinho_o_que_bate_inteiro() {
+    fn cada_pix_tem_um_destino() {
         let c = |situacao: &str, forma: Option<&str>, tem| Conta {
-            tipo: "entrada".into(),
             situacao: situacao.into(),
             forma: forma.map(str::to_owned),
             valor: 40_000,
-            desconto: 0,
             tem,
+            parte: true,
         };
-        let e = |valor, devolvido| Entrou {
-            numero: "E1".into(),
-            marca: "x".into(),
-            valor,
-            quando: OffsetDateTime::UNIX_EPOCH,
-            devolvido,
-        };
-        assert_eq!(decide(&c("previsto", None, false), &e(40_000, false)), Fim::Baixa);
-        assert_eq!(decide(&c("previsto", None, false), &e(39_999, false)), Fim::Confere("valor"));
-        assert_eq!(decide(&c("previsto", None, false), &e(40_000, true)), Fim::Confere("devolvido"));
-        assert_eq!(decide(&c("confirmado", Some("pix"), false), &e(40_000, false)), Fim::JaEstava);
-        assert_eq!(decide(&c("confirmado", Some("pix"), true), &e(40_000, false)), Fim::Confere("ja_paga"));
-        assert_eq!(
-            decide(&c("confirmado", Some("dinheiro"), false), &e(40_000, false)),
-            Fim::Confere("ja_paga")
-        );
-        assert_eq!(decide(&c("cancelado", None, false), &e(40_000, false)), Fim::Confere("cancelada"));
+        let aberta = c("previsto", None, false);
+        assert_eq!(decide(&aberta, 40_000, false), Fim::Baixa);
+        assert_eq!(decide(&aberta, 39_999, false), Fim::Menos);
+        assert_eq!(decide(&aberta, 40_001, false), Fim::Mais);
+        assert_eq!(decide(&aberta, 40_000, true), Fim::Confere("devolvido"));
+        let inteira = Conta { parte: false, ..aberta };
+        assert_eq!(decide(&inteira, 40_000, false), Fim::Baixa);
+        assert_eq!(decide(&inteira, 39_999, false), Fim::Confere("valor"));
+        assert_eq!(decide(&c("confirmado", Some("pix"), false), 40_000, false), Fim::JaEstava);
+        assert_eq!(decide(&c("confirmado", Some("pix"), true), 40_000, false), Fim::Confere("ja_paga"));
+        assert_eq!(decide(&c("confirmado", Some("dinheiro"), false), 40_000, false), Fim::Confere("ja_paga"));
+        assert_eq!(decide(&c("cancelado", None, false), 40_000, false), Fim::Confere("cancelada"));
     }
 }

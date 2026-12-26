@@ -8,10 +8,11 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { quandoFoi } from '../ligacoes/tipos';
   import { plural } from '../nucleo/texto';
+  import Icone from '../pecas/Icone.svelte';
   import { venceEm, type DoBanco, type PixEstranho } from '../pix/chave';
 
   /** O que o banco contou e não bateu com a conta, e o aviso de quando ele para de contar. Com tudo certo, não aparece. */
-  const { onacha }: { onacha: (p: PixEstranho) => void } = $props();
+  const { onacha }: { onacha: (p: Pick<PixEstranho, 'dia' | 'descricao' | 'paciente'>) => void } = $props();
   let v = $state.raw<DoBanco | null>(null);
   let indo = $state<string | null>(null);
   const busca = (): void => void le<DoBanco>('/pix/conferir').then((x) => (v = x), () => {});
@@ -30,6 +31,7 @@
       devolvido: 'O banco já devolveu este Pix a quem pagou.',
       mes_fechado: 'O mês desta conta já estava fechado.',
     })[p.porque];
+  const sobrou = $derived(v?.creditos.reduce((s, c) => s + c.valor, 0) ?? 0);
   async function confere(p: PixEstranho): Promise<void> {
     indo = p.id;
     try {
@@ -54,6 +56,21 @@
     {/each}</ul>
   </section>
 {/if}
+{#if v?.faltas.length}
+  <section class="sobe" aria-labelledby="t-faltas">
+    <h2 id="t-faltas">Pagaram a menos</h2>
+    <ul>{#each v.faltas as p (p.id)}
+      <li><span class="cresce"><b>Faltam {reais(p.valor)} de {p.paciente.nome}</b><small>Entraram {reais(p.veio)} de {p.descricao}. O que falta ficou aberto.</small></span><button class="bt" onclick={() => onacha(p)}>Ver a conta</button></li>
+    {/each}</ul>
+  </section>
+{/if}
+{#if v?.creditos.length}
+  <details class="sobe"><summary>{reais(sobrou)} de crédito, de {plural(v.creditos.length, 'pagamento', 'pagamentos')} a mais<Icone nome="baixo" /></summary>
+    <ul>{#each v.creditos as p (p.id)}
+      <li><span class="cresce"><b>{reais(p.valor)} de {p.paciente.nome}</b><small>{p.descricao}. Paga a próxima conta, ou se devolve.</small></span><button class="bt" onclick={() => onacha(p)}>Ver</button></li>
+    {/each}</ul>
+  </details>
+{/if}
 
 <style>
   .parou {
@@ -72,12 +89,27 @@
   .parou b {
     color: var(--atencao);
   }
-  section {
+  section,
+  details {
     margin-bottom: 18px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-g);
     background: var(--papel);
     overflow: hidden;
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    padding: 0 16px;
+    cursor: pointer;
+    list-style: none;
+    font-weight: 600;
+  }
+  summary::-webkit-details-marker {
+    display: none;
   }
   h2 {
     padding: 12px 16px;

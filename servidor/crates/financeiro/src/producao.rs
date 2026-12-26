@@ -111,7 +111,12 @@ pub async fn recebe(tx: &mut Tx, lancamento: Uuid, valor: i64, taxa: i64, dia: D
 /// A conta virou outras. O atendimento que esperava a velha passa a esperar as novas, repartido por elas: quem atendeu
 /// recebe conforme o dinheiro entra. `novas` é (parcela, valor cheio). Uma parcela só leva a linha inteira. A que já foi
 /// repassada em mês fechado, por valor fixo, não se reparte: espera inteira a última parcela.
-pub async fn muda_de_conta(tx: &mut Tx, s: &Sessao, velhas: &[Uuid], novas: &[(Uuid, i64)]) -> Resposta<()> {
+pub async fn muda_de_conta(
+    tx: &mut Tx,
+    clinica: Uuid,
+    velhas: &[Uuid],
+    novas: &[(Uuid, i64)],
+) -> Resposta<()> {
     let linhas: Vec<(Uuid, i64, i64, i64, bool)> = sqlx::query_as(
         "select id, valor, desconto, abatido, fechamento_id is not null from producao \
          where lancamento_id = any($1) and situacao in ('aguarda','glosa') order by id",
@@ -158,7 +163,7 @@ pub async fn muda_de_conta(tx: &mut Tx, s: &Sessao, velhas: &[Uuid], novas: &[(U
          from jsonb_to_recordset($2) x(id uuid, nova uuid, lancamento_id uuid, valor bigint, desconto bigint, abatido bigint) \
          join producao p on p.id = x.id",
     )
-    .bind(s.clinica.id)
+    .bind(clinica)
     .bind(Value::from(outras))
     .execute(&mut **tx)
     .await?;

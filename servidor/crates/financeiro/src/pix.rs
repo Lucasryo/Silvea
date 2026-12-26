@@ -277,14 +277,14 @@ pub async fn cobra(
 /// # Errors
 /// Banco fora do ar.
 pub async fn da_vez(tx: &mut Tx, orcamento: Uuid) -> Resposta<Option<Value>> {
-    let l = sqlx::query_as::<_, (Uuid, i64, Dia, Option<i16>, Option<i16>)>(
-        "select id, valor, vence_em, parcela, parcelas from lancamentos \
+    let l = sqlx::query_as::<_, (Uuid, i64, Dia, Option<i16>, Option<i16>, bool)>(
+        "select id, valor, vence_em, parcela, parcelas, resto_de is not null from lancamentos \
          where orcamento_id = $1 and tipo = 'entrada' and situacao = 'previsto' order by vence_em, parcela, id limit 1",
     )
     .bind(orcamento)
     .fetch_optional(&mut **tx)
     .await?;
-    let Some((id, valor, vence_em, parcela, parcelas)) = l else { return Ok(None) };
+    let Some((id, valor, vence_em, parcela, parcelas, resto)) = l else { return Ok(None) };
     let sozinho = banco::esquenta(tx).await?;
     let pix = da_casa(tx)
         .await?
@@ -294,7 +294,7 @@ pub async fn da_vez(tx: &mut Tx, orcamento: Uuid) -> Resposta<Option<Value>> {
         })
         .transpose()?;
     Ok(Some(
-        json!({ "valor": valor, "vence_em": vence_em, "parcela": parcela, "parcelas": parcelas, "pix": pix }),
+        json!({ "valor": valor, "vence_em": vence_em, "parcela": parcela, "parcelas": parcelas, "resto": resto, "pix": pix }),
     ))
 }
 
@@ -338,21 +338,31 @@ async fn da_casa(tx: &mut Tx) -> Resposta<Option<Recebe>> {
 /// # Errors
 /// Banco fora do ar.
 pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<Option<Value>> {
-    let Some(r) = da_casa(tx).await? else { return Ok(None) };
+    let Some(casa) = da_casa(tx).await? else { return Ok(None) };
     let Some(v) = balcao::da_visita(tx, fuso, compromisso).await? else { return Ok(None) };
     let c = no_celular(&v);
-    Ok(match (&c.aberta, &c.nova) {
+    let mut r = match (&c.aberta, &c.nova) {
         (Some((id, valor)), _) => {
             let sozinho = banco::esquenta(tx).await?;
-            let t = codigo(&r, *valor, *id);
+            let t = codigo(&casa, *valor, *id);
             Some(
-                json!({ "valor": valor, "pago": false, "pix": { "qr": desenho(&t)?, "codigo": t, "nome": r.nome, "sozinho": sozinho } }),
+                json!({ "valor": valor, "pago": false, "pix": { "qr": desenho(&t)?, "codigo": t, "nome": casa.nome, "sozinho": sozinho } }),
             )
         }
         (None, Some((valor, _))) => Some(json!({ "valor": valor, "pago": false, "pix": null })),
         (None, None) if c.pago > 0 => Some(json!({ "valor": c.pago, "pago": true, "pix": null })),
         _ => None,
-    })
+    };
+    if let Some(a) = &mut r {
+        // Pagou a menos: a conta de agora é só o que falta. Pagou a mais: o que sobrou é da pessoa.
+        if a["pago"] == false && c.pago > 0 {
+            a["entrou"] = json!(c.pago);
+        }
+        if a["pago"] == true && v["credito"].as_i64().is_some_and(|k| k > 0) {
+            a["credito"] = v["credito"].clone();
+        }
+    }
+    Ok(r)
 }
 
 /// "Pagar agora", do celular: a cobrança nasce com o preço da clínica, nunca com um valor vindo de fora. Tocar de novo

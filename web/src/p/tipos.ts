@@ -64,7 +64,7 @@ export interface Vez {
   a_pagar?: ContaDaVez | null;
 }
 export interface PixDaCasa { /** O banco da clínica conta quando cair. */ sozinho?: boolean; codigo: string; nome: string; qr: { lado: number; traco: string } }
-export interface ContaDaVez { valor: Centavos; pago: boolean; pix: PixDaCasa | null }
+export interface ContaDaVez { valor: Centavos; pago: boolean; /** Já entrou uma parte: `valor` é o que falta. */ entrou?: Centavos; /** Pagou a mais em algum dia: é da pessoa. */ credito?: Centavos; pix: PixDaCasa | null }
 export interface Pre extends Vez {
   respostas: Partial<Respostas>;
   enviada_em: Instante | null;
@@ -97,7 +97,7 @@ export interface Orcamento {
   itens: { descricao: string; detalhe: string | null; quantidade: number; preco: Centavos }[];
   resposta: { resposta: Vontade; texto?: string | null } | null;
   /** A próxima parcela, depois que a clínica fechou. Sem chave Pix cadastrada, só o valor e o dia. */
-  a_pagar?: { valor: Centavos; vence_em: Dia; parcela: number | null; parcelas: number | null; pix: PixDaCasa | null } | null;
+  a_pagar?: { valor: Centavos; vence_em: Dia; parcela: number | null; parcelas: number | null; /** É o que faltou de uma parcela paga a menos. */ resto?: boolean; pix: PixDaCasa | null } | null;
 }
 export type Vontade = 'quero' | 'pensando' | 'nao_quero';
 /** Folha com assinatura digital, que a farmácia ou a empresa confere no próprio arquivo. */

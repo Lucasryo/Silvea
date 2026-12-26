@@ -23,6 +23,7 @@
       ['Convênio', l.convenio?.nome],
       ['Categoria', nomeCategoria(l.categoria)],
       ['Forma', l.forma ? formaDe(l.forma) : 'Ainda sem forma'],
+      ['Por quê', l.resto_de ? 'Pagou a menos, e isto é o que falta' : l.credito_de ? `Pagou a mais. É crédito ${l.paciente ? 'da pessoa' : ''}`.trim() : null],
       ['Parcela', l.parcelas && l.parcelas > 1 ? `${l.parcela} de ${l.parcelas}` : null],
       ['Vence em', `${diaCheio(l.vence_em)}${l.situacao === 'previsto' && !diaFalado(l.vence_em, sessao.hoje).includes(',') ? `, ${diaFalado(l.vence_em, sessao.hoje)}` : ''}`],
       ['Confirmado', l.confirmado_em && `${diaCheio(l.dia)}, ${horaDe(l.confirmado_em, sessao.fuso)}${l.pelo_banco ? ', pelo banco' : ''}`],

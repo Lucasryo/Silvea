@@ -135,6 +135,43 @@ fn um(v: &Value) -> Option<Entrou> {
     })
 }
 
+/// Um Pix que caiu na conta, com ou sem cobrança nossa. Só passa pela tela de quem olha: nada disto fica guardado.
+#[derive(Debug, Clone)]
+pub struct Caiu {
+    pub numero: String,
+    pub marca: Option<String>,
+    pub valor: i64,
+    pub quando: OffsetDateTime,
+    pub devolvido: bool,
+    /// Quem pagou, quando o banco conta.
+    pub nome: Option<String>,
+    /// O recado que a pessoa escreveu ao pagar.
+    pub recado: Option<String>,
+}
+
+fn qualquer(v: &Value) -> Option<Caiu> {
+    let mut com = v.clone();
+    let marca = v["txid"].as_str().filter(|t| !t.is_empty() && t.len() <= 35).map(str::to_owned);
+    // O padrão deixa o Pix vir sem marca, e o resto se confere do mesmo jeito.
+    com["txid"] = Value::from(marca.as_deref().unwrap_or("-"));
+    let e = um(&com)?;
+    let curto = |v: &Value| {
+        let t: String = v.as_str()?.chars().filter(|c| !c.is_control()).take(140).collect();
+        Some(t.trim().to_owned()).filter(|t| !t.is_empty())
+    };
+    let nome = curto(&v["pagador"]["nome"]);
+    let recado = curto(&v["infoPagador"]);
+    Some(Caiu {
+        numero: e.numero,
+        marca,
+        valor: e.valor,
+        quando: e.quando,
+        devolvido: e.devolvido,
+        nome,
+        recado,
+    })
+}
+
 struct Passe {
     versao: i32,
     texto: String,
@@ -246,44 +283,88 @@ impl Banco<'_> {
         Ok(texto)
     }
 
-    /// Os Pix que entraram neste pedaço de tempo e levavam uma marca.
-    pub async fn entrou(&self, de: OffsetDateTime, ate: OffsetDateTime) -> Result<Vec<Entrou>, Recusa> {
+    async fn pega(&self, u: Url) -> Result<Veio, Recusa> {
+        let passe = self.passe().await?;
+        let v = self.manda(u, Method::GET, Some(format!("Bearer {passe}")), None).await?;
+        if !v.certo() && v.status != 404 {
+            // Passe cortado antes da hora: o próximo pedido busca outro.
+            esquece(self.clinica);
+        }
+        Ok(v)
+    }
+
+    fn onde(&self, resto: &[&str]) -> Result<Url, Recusa> {
+        let mut u: Url = self.s.endereco.parse().map_err(|_| NAO_E_ALI)?;
+        u.path_segments_mut().map_err(|()| NAO_E_ALI)?.pop_if_empty().push("pix").extend(resto);
+        Ok(u)
+    }
+
+    /// Todos os Pix deste pedaço de tempo. `com_marca`: só os que vieram de um código.
+    async fn lista(
+        &self,
+        de: OffsetDateTime,
+        ate: OffsetDateTime,
+        com_marca: bool,
+    ) -> Result<Vec<Value>, Recusa> {
         let escreve = |t: OffsetDateTime| {
             t.replace_nanosecond(0).unwrap_or(t).to_offset(time::UtcOffset::UTC).format(&Rfc3339)
         };
         let (de, ate) =
             (escreve(de).map_err(|_| RESPOSTA_ESTRANHA)?, escreve(ate).map_err(|_| RESPOSTA_ESTRANHA)?);
-        let mut onde: Url = self.s.endereco.parse().map_err(|_| NAO_E_ALI)?;
-        onde.path_segments_mut().map_err(|()| NAO_E_ALI)?.pop_if_empty().push("pix");
+        let onde = self.onde(&[])?;
         let mut sai = vec![];
         for pagina in 0..PAGINAS {
             let mut u = onde.clone();
             u.query_pairs_mut().extend_pairs([
                 ("inicio", de.as_str()),
                 ("fim", ate.as_str()),
-                ("txIdPresente", "true"),
                 ("paginacao.paginaAtual", &pagina.to_string()),
                 ("paginacao.itensPorPagina", &POR_VEZ.to_string()),
             ]);
-            let passe = self.passe().await?;
-            let v = self.manda(u, Method::GET, Some(format!("Bearer {passe}")), None).await?;
+            if com_marca {
+                u.query_pairs_mut().append_pair("txIdPresente", "true");
+            }
+            let v = self.pega(u).await?;
             if !v.certo() {
-                // Passe cortado antes da hora: o próximo pedido busca outro.
-                esquece(self.clinica);
                 return Err(do_numero(&v));
             }
-            let j: Value = serde_json::from_slice(&v.corpo).map_err(|_| RESPOSTA_ESTRANHA)?;
+            let mut j: Value = serde_json::from_slice(&v.corpo).map_err(|_| RESPOSTA_ESTRANHA)?;
             // Dia sem nenhum Pix vem com a lista vazia, ou sem ela. Sem os parâmetros não é esta API.
             if !j["parametros"].is_object() && !j["pix"].is_array() {
                 return Err(RESPOSTA_ESTRANHA);
             }
-            sai.extend(j["pix"].as_array().into_iter().flatten().filter_map(um));
             let paginas = j["parametros"]["paginacao"]["quantidadeDePaginas"].as_u64().unwrap_or(1);
+            if let Value::Array(v) = j["pix"].take() {
+                sai.extend(v);
+            }
             if u64::from(pagina) + 1 >= paginas {
                 return Ok(sai);
             }
         }
         Err(RESPOSTA_ESTRANHA)
+    }
+
+    /// Os Pix que entraram neste pedaço de tempo e levavam uma marca.
+    pub async fn entrou(&self, de: OffsetDateTime, ate: OffsetDateTime) -> Result<Vec<Entrou>, Recusa> {
+        Ok(self.lista(de, ate, true).await?.iter().filter_map(um).collect())
+    }
+
+    /// Tudo que caiu, também o que a pessoa mandou direto pela chave.
+    pub async fn caiu(&self, de: OffsetDateTime, ate: OffsetDateTime) -> Result<Vec<Caiu>, Recusa> {
+        Ok(self.lista(de, ate, false).await?.iter().filter_map(qualquer).collect())
+    }
+
+    /// Um Pix só, pelo número dele: quem diz quanto caiu é o banco, nunca a tela.
+    pub async fn este(&self, numero: &str) -> Result<Option<Caiu>, Recusa> {
+        let v = self.pega(self.onde(&[numero])?).await?;
+        if v.status == 404 {
+            return Ok(None);
+        }
+        if !v.certo() {
+            return Err(do_numero(&v));
+        }
+        let j: Value = serde_json::from_slice(&v.corpo).map_err(|_| RESPOSTA_ESTRANHA)?;
+        Ok(qualquer(&j).filter(|c| c.numero == numero))
     }
 }
 
@@ -292,6 +373,18 @@ mod testes {
     #![allow(clippy::unwrap_used)]
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn le_o_que_veio_sem_codigo() {
+        let p = json!({ "endToEndId": "E1", "valor": "200.00", "horario": "2026-12-21T10:20:31Z", "infoPagador": " consulta\nda Nair ",
+            "pagador": { "cpf": "00000000000", "nome": "NAIR COELHO" } });
+        let c = qualquer(&p).unwrap();
+        assert_eq!(
+            (c.valor, c.marca, c.nome.as_deref(), c.recado.as_deref()),
+            (20_000, None, Some("NAIR COELHO"), Some("consultada Nair"))
+        );
+        assert!(um(&p).is_none(), "sem código não dá baixa sozinho");
+    }
 
     #[test]
     fn valor_vira_centavos_sem_arredondar() {

@@ -6,7 +6,10 @@ use nucleo::Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-use crate::comum::{Palco, e, palco, rota};
+use crate::{
+    comum::{Palco, e, palco, rota},
+    pacotes::{marca, poe},
+};
 
 #[derive(Default)]
 struct Dentro {
@@ -49,15 +52,24 @@ async fn responde(d: Arc<Mutex<Dentro>>, r: Request) -> axum::response::Response
     if let Some((s, t)) = d.recusa {
         return (StatusCode::from_u16(s).unwrap(), t).into_response();
     }
-    assert_eq!((p.method.as_str(), p.uri.path(), quem.as_str()), ("GET", "/v2/pix", "Bearer passe"));
+    assert_eq!((p.method.as_str(), quem.as_str()), ("GET", "Bearer passe"));
+    if let Some(n) = p.uri.path().strip_prefix("/v2/pix/") {
+        return match d.pix.iter().find(|x| x["endToEndId"] == n) {
+            Some(x) => axum::Json(x).into_response(),
+            None => (StatusCode::NOT_FOUND, "{}").into_response(),
+        };
+    }
+    assert_eq!(p.uri.path(), "/v2/pix");
     let q = p.uri.query().unwrap();
+    let com_marca = q.contains("txIdPresente=true");
+    let pix: Vec<&Value> = d.pix.iter().filter(|x| !com_marca || x["txid"].is_string()).collect();
     let pagina: usize =
         q.split("paginacao.paginaAtual=").nth(1).unwrap().split('&').next().unwrap().parse().unwrap();
     // Uma por página, para provar que lê todas.
     axum::Json(json!({
         "parametros": { "inicio": "x", "fim": "x", "paginacao": { "paginaAtual": pagina, "itensPorPagina": 1,
-            "quantidadeDePaginas": d.pix.len().max(1), "quantidadeTotalDeItens": d.pix.len() } },
-        "pix": d.pix.get(pagina).into_iter().collect::<Vec<_>>(),
+            "quantidadeDePaginas": pix.len().max(1), "quantidadeTotalDeItens": pix.len() } },
+        "pix": pix.get(pagina).into_iter().collect::<Vec<_>>(),
     }))
     .into_response()
 }
@@ -79,6 +91,12 @@ impl BancoFalso {
         self.d.lock().unwrap().pix.push(
             json!({ "endToEndId": numero, "txid": marca, "valor": valor, "horario": agora, "chave": "x" }),
         );
+    }
+    /// Direto pela chave, sem código: o banco conta quem pagou.
+    fn cai_solto(&self, numero: &str, valor: &str, nome: &str) {
+        self.cai(numero, &Value::Null, valor);
+        self.d.lock().unwrap().pix.last_mut().unwrap()["pagador"] =
+            json!({ "cpf": "00000000000", "nome": nome });
     }
     fn liga(&self, versao: i32) -> Value {
         json!({ "versao": versao, "endereco": format!("{}/v2/", self.base), "entrada": format!("{}/entra", self.base),
@@ -181,8 +199,16 @@ async fn a_baixa_do_banco_volta_e_se_corrige_como_as_outras(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn o_que_nao_bate_espera_uma_pessoa(dono: PgPool) {
     let (p, b) = ligada(dono).await;
-    let (menos, paga, vista) = (conta(&p, 40_000).await, conta(&p, 20_000).await, conta(&p, 10_000).await);
-    b.cai("E1", &codigo(&p, &menos).await["marca"], "399.99");
+    // Conta sem paciente não se parte: não há de quem cobrar o resto.
+    let c =
+        json!({ "tipo": "entrada", "descricao": "Curso", "valor": 40_000, "vence_em": p.hoje.to_string() });
+    let menos = p.certo(Financeiro, "POST", "/caixa", c).await["itens"][0].clone();
+    let (paga, vista) = (conta(&p, 20_000).await, conta(&p, 10_000).await);
+    b.cai(
+        "E1",
+        &p.certo(Financeiro, "GET", &rota("/caixa/{}/pix", &menos), Value::Null).await["marca"],
+        "399.99",
+    );
     let (k, v) = (codigo(&p, &paga).await, codigo(&p, &vista).await);
     let recebe = |forma| json!({ "versao": 1, "forma": forma });
     p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &paga), recebe("dinheiro")).await;
@@ -323,4 +349,198 @@ async fn com_o_recurso_desligado_ninguem_pergunta(dono: PgPool) {
     pergunta(&p).await;
     assert_eq!(b.d.lock().unwrap().pedidos.len(), antes);
     assert_eq!(codigo(&p, &conta(&p, 100).await).await["sozinho"], false);
+}
+
+/// A linha da conta no caixa de hoje, achada pelo campo que a liga à outra.
+async fn ligada_a(p: &Palco, campo: &str, l: &Value) -> Value {
+    let r = p.certo(Financeiro, "GET", &format!("/caixa?de={0}&ate={0}", p.hoje), Value::Null).await;
+    r["itens"].as_array().unwrap().iter().find(|x| x[campo] == l["id"]).cloned().unwrap_or(Value::Null)
+}
+async fn do_caixa(p: &Palco) -> (i64, i64) {
+    let r = p.certo(Financeiro, "GET", &format!("/caixa?de={0}&ate={0}", p.hoje), Value::Null).await;
+    (r["somas"]["entrou"].as_i64().unwrap(), r["somas"]["a_entrar"].as_i64().unwrap())
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pagou_a_menos_e_o_resto_fica_em_aberto(dono: PgPool) {
+    let (p, b) = ligada(dono).await;
+    let a = p.atende(json!({})).await;
+    let c = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 40_000, "vence_em": p.hoje.to_string(),
+        "paciente_id": p.paciente(), "producao": [a["id"]] });
+    let l = p.certo(Financeiro, "POST", "/caixa", c).await["itens"][0].clone();
+    let k = codigo(&p, &l).await["marca"].clone();
+    b.cai("E1", &k, "150.00");
+    pergunta(&p).await;
+    let v = como_esta(&p, &l).await;
+    assert_eq!(
+        (&v["situacao"], &v["valor"], &v["pelo_banco"]),
+        (&json!("confirmado"), &json!(15_000), &json!(true))
+    );
+    let r = ligada_a(&p, "resto_de", &l).await;
+    assert_eq!((&r["situacao"], &r["valor"]), (&json!("previsto"), &json!(25_000)));
+    assert_eq!(do_caixa(&p).await, (15_000, 25_000));
+    let caiu = p.certo(Recepcao, "GET", &rota("/caixa/{}/caiu", &l), Value::Null).await;
+    assert_eq!(caiu["falta"], json!({ "id": r["id"], "valor": 25_000, "versao": 1 }));
+    p.vizinho("GET", &rota("/caixa/{}/caiu", &l), Value::Null).await;
+    p.barrados(&[Enfermagem], "GET", &rota("/caixa/{}/caiu", &l), Value::Null).await;
+    // Quem atendeu recebe pela parte que entrou. O atendimento continua um só.
+    assert_eq!(
+        p.conta("select sum(valor)::bigint from producao where situacao = 'recebido'").await * 40_000,
+        p.conta("select sum(valor)::bigint from producao where situacao <> 'cancelado'").await * 15_000
+    );
+    assert_eq!(p.conta("select count(*) from producao where parte_de is null").await, 1);
+    let f = p.certo(Financeiro, "GET", "/pix/conferir", Value::Null).await;
+    assert_eq!(
+        (&f["itens"], &f["faltas"][0]["valor"], &f["faltas"][0]["veio"]),
+        (&json!([]), &json!(25_000), &json!(15_000))
+    );
+
+    // Pagou o resto lendo o mesmo código, e um real a mais.
+    let passo = p.b.passo(0).await;
+    b.cai("E2", &k, "251.00");
+    pergunta(&p).await;
+    assert_eq!(como_esta(&p, &r).await["situacao"], "confirmado");
+    assert_eq!(do_caixa(&p).await, (40_100, 0));
+    assert_eq!(p.conta("select count(*) from producao where situacao = 'aguarda'").await, 0);
+    assert_eq!(p.certo(Recepcao, "GET", &rota("/caixa/{}/caiu", &r), Value::Null).await["credito"], 100);
+    let ultimo = p.b.passo(0).await;
+    assert!(p.b.volta(0, Financeiro, ultimo, "desfazer").await.0.is_success());
+    assert_eq!(do_caixa(&p).await, (15_000, 25_000));
+    let v = p.b.volta(0, Financeiro, passo, "desfazer").await;
+    assert!(v.0.is_success(), "{v:?}");
+    assert_eq!(do_caixa(&p).await, (0, 40_000), "a conta volta inteira");
+    assert_eq!(p.conta("select count(*) from producao where situacao = 'aguarda' and valor > 0").await, 1);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pagou_a_mais_e_o_credito_paga_a_proxima(dono: PgPool) {
+    let (p, b) = ligada(dono).await;
+    let l = conta(&p, 20_000).await;
+    b.cai("E1", &codigo(&p, &l).await["marca"], "250.00");
+    pergunta(&p).await;
+    let k = ligada_a(&p, "credito_de", &l).await;
+    assert_eq!(
+        (&k["situacao"], &k["valor"], &k["pelo_banco"]),
+        (&json!("confirmado"), &json!(5_000), &json!(true))
+    );
+    assert_eq!(do_caixa(&p).await, (25_000, 0));
+
+    // Menor que a conta: paga uma parte, e o resto continua aberto. O caixa não recebe de novo.
+    let nova = conta(&p, 8_000).await;
+    let um = rota("/caixa/{}/credito", &nova);
+    let antes = p.certo(Recepcao, "GET", &rota("/caixa/{}/caiu", &nova), Value::Null).await;
+    assert_eq!((&antes["entrou"], &antes["saldo"]), (&json!(false), &json!(5_000)));
+    p.barrados(&[Enfermagem], "POST", &um, json!({ "versao": 1 })).await;
+    p.vizinho("POST", &um, json!({ "versao": 1 })).await;
+    assert_eq!(p.erro(Recepcao, "POST", &um, json!({ "versao": 9 })).await, e(409, "versao_antiga"));
+    let r = p.certo(Recepcao, "POST", &um, json!({ "versao": 1 })).await;
+    assert_eq!((&r["usado"], &r["credito"], &r["falta"]["valor"]), (&json!(5_000), &json!(0), &json!(3_000)));
+    assert_eq!(do_caixa(&p).await, (25_000, 3_000));
+    let passo = p.b.passo(0).await;
+    let outra = rota("/caixa/{}/credito", &r["falta"]);
+    assert_eq!(p.erro(Recepcao, "POST", &outra, json!({ "versao": 1 })).await, e(409, "sem_credito"));
+    let v = p.b.volta(0, Recepcao, passo, "desfazer").await;
+    assert!(v.0.is_success(), "{v:?}");
+    assert_eq!(do_caixa(&p).await, (25_000, 8_000));
+
+    // Devolver parte: sobra o que sobra, e o crédito maior que a conta encolhe.
+    let k = como_esta(&p, &k).await;
+    let d = json!({ "versao": k["versao"], "valor": 1_000, "forma": "pix", "pin": apoio::PIN, "motivo": "pediu de volta" });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/devolver", &k), d).await;
+    let pouca = conta(&p, 1_500).await;
+    let r = p.certo(Recepcao, "POST", &rota("/caixa/{}/credito", &pouca), json!({ "versao": 1 })).await;
+    assert_eq!((&r["usado"], &r["credito"], &r["falta"]), (&json!(1_500), &json!(2_500), &Value::Null));
+    assert_eq!(como_esta(&p, &k).await["valor"], 3_500);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn os_ultimos_pix_dizem_de_quem_podem_ser(dono: PgPool) {
+    let (p, b) = ligada(dono).await;
+    p.sql(
+        "update pacientes set nome = 'Nair Coelho' where id = (select paciente_id from compromissos limit 1)",
+    )
+    .await;
+    let nome = "NAIR COELHO";
+    let (l, mao) = (conta(&p, 20_000).await, conta(&p, 7_000).await);
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &mao), json!({ "versao": 1, "forma": "pix" }))
+        .await;
+    b.cai_solto("E1", "180.00", nome);
+    b.cai_solto("E2", "70.00", "OUTRA PESSOA");
+    b.cai_solto("E3", "9.00", "OUTRA PESSOA");
+    // Sozinho não fecha nada: ninguém disse de quem é.
+    pergunta(&p).await;
+    assert_eq!(p.conta("select count(*) from pix_entrou").await, 0);
+    p.barrados(&[Recepcao, Enfermagem, Profissional], "GET", "/pix/ultimos", Value::Null).await;
+    assert_eq!(
+        p.b.pede(1, Gerencia, "GET", "/pix/ultimos", None).await.0,
+        409,
+        "o vizinho não ligou banco nenhum"
+    );
+    let r = p.certo(Financeiro, "GET", "/pix/ultimos?dias=7", Value::Null).await;
+    let acha = |n: &str| r["itens"].as_array().unwrap().iter().find(|i| i["numero"] == n).unwrap().clone();
+    assert_eq!(
+        (&acha("E1")["sugere"][0]["id"], &acha("E1")["sugere"][0]["pelo_nome"]),
+        (&l["id"], &json!(true))
+    );
+    assert_eq!(acha("E2")["ja_no_caixa"]["id"], mao["id"]);
+    assert_eq!((&acha("E3")["sugere"], &acha("E3")["conta"]), (&json!([]), &Value::Null));
+    assert!(!r.to_string().contains("00000000000"), "o CPF de quem pagou não passa");
+
+    let d = |n: &str| json!({ "numero": n, "lancamento_id": l["id"], "versao": 1 });
+    p.barrados(&[Recepcao, Enfermagem, Profissional], "POST", "/pix/ultimos", d("E1")).await;
+    assert_eq!(p.erro(Financeiro, "POST", "/pix/ultimos", d("E9")).await, e(409, "pix_sumiu"));
+    let r = p.certo(Financeiro, "POST", "/pix/ultimos", d("E1")).await;
+    assert_eq!((&r["valor"], &r["falta"]["valor"]), (&json!(18_000), &json!(2_000)));
+    let passo = p.b.passo(0).await;
+    assert_eq!(como_esta(&p, &l).await["pelo_banco"], false, "quem disse de quem era foi uma pessoa");
+    p.certo(Financeiro, "POST", "/pix/ultimos", d("E1")).await;
+    let outra = json!({ "numero": "E1", "lancamento_id": r["falta"]["id"], "versao": 1 });
+    assert_eq!(p.erro(Financeiro, "POST", "/pix/ultimos", outra).await, e(409, "pix_ja_usado"));
+    // Era de outra: desfaz, e o Pix fica livre de novo.
+    let v = p.b.volta(0, Financeiro, passo, "desfazer").await;
+    assert!(v.0.is_success(), "{v:?}");
+    let certa = conta(&p, 18_000).await;
+    let d = json!({ "numero": "E1", "lancamento_id": certa["id"], "versao": 1 });
+    let r = p.certo(Financeiro, "POST", "/pix/ultimos", d).await;
+    assert_eq!((&r["falta"], &r["credito"]), (&Value::Null, &json!(0)));
+    let r = p.certo(Financeiro, "GET", "/pix/ultimos?dias=2", Value::Null).await;
+    let e1 = r["itens"].as_array().unwrap().iter().find(|i| i["numero"] == "E1").unwrap();
+    assert_eq!(e1["conta"]["id"], certa["id"]);
+    b.d.lock().unwrap().recusa = Some((503, "fora"));
+    let r = p.certo(Financeiro, "GET", "/pix/ultimos?dias=3", Value::Null).await;
+    assert_eq!(r["parou"], "O banco está fora do ar.");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_pagou_a_menos_antes_da_visita_deve_so_o_resto(dono: PgPool) {
+    let (p, b) = ligada(dono).await;
+    crate::pacotes::liga(&p).await;
+    p.sql("update tipos_atendimento t set preco = 40000, procedimento_id = (select q.id from procedimentos q where q.clinica_id = t.clinica_id order by q.id limit 1)").await;
+    let visita = marca(&p, 9).await;
+    let c = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 40_000, "vence_em": p.hoje.to_string(),
+        "paciente_id": p.paciente(), "compromisso_id": visita });
+    let l = p.certo(Financeiro, "POST", "/caixa", c).await["itens"][0].clone();
+    b.cai("E1", &codigo(&p, &l).await["marca"], "150.00");
+    pergunta(&p).await;
+    poe(&p, visita, "finalizado").await;
+    // Um atendimento só, em duas contas: a que entrou e a que falta.
+    let partes: Vec<(i64, String, bool)> = sqlx::query_as(
+        "select valor, situacao, parte_de is null from producao where situacao <> 'cancelado' order by id",
+    )
+    .fetch_all(&p.b.dono)
+    .await
+    .unwrap();
+    assert_eq!(partes, [(15_000, "recebido".to_owned(), true), (25_000, "aguarda".to_owned(), false)]);
+    let r = p.certo(Recepcao, "GET", &format!("/balcao/{visita}"), Value::Null).await;
+    assert_eq!(
+        (&r["abertas"][0]["valor"], &r["feitos"], &r["preco"]),
+        (&json!(25_000), &json!([]), &Value::Null),
+        "o balcão cobra só o resto: {r}"
+    );
+    // Linha com dinheiro fica quando a visita reabre, e finalizar de novo não repete nenhuma.
+    poe(&p, visita, "atendimento").await;
+    let vivas = "select count(*) from producao where situacao <> 'cancelado'";
+    assert_eq!(p.conta(vivas).await, 2);
+    poe(&p, visita, "finalizado").await;
+    assert_eq!(p.conta(vivas).await, 2);
 }

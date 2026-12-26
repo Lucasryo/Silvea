@@ -40,11 +40,11 @@
 </script>
 
 <svelte:document onvisibilitychange={volta} />
-{#if a?.pago}<p class="pago sobe" role="status"><b>{ato === 'sessão' ? 'Sessão' : 'Consulta'} paga.</b> {reais(a.valor)}, para a {clinica}.</p>
-{:else if a?.pix}<Pagar {a} {clinica} {forte} titulo={ato === 'sessão' ? 'A sua sessão' : 'A sua consulta'} />
+{#if a?.pago}<p class="pago sobe" role="status"><b>{ato === 'sessão' ? 'Sessão' : 'Consulta'} paga.</b> {reais(a.valor)}, para a {clinica}.{#if a.credito}{' '}Você tem {reais(a.credito)} de crédito na clínica.{/if}</p>
+{:else if a?.pix}<Pagar {a} {clinica} {forte} titulo={a.entrou ? `Recebemos ${reais(a.entrou)}. Falta` : ato === 'sessão' ? 'A sua sessão' : 'A sua consulta'} />
 {:else if a}
   <section class="sobe" aria-labelledby="t-paga">
-    <span class="cresce"><span id="t-paga" class="apoio">{ato === 'sessão' ? 'A sessão' : 'A consulta'} custa</span><b>{reais(a.valor)}</b></span>
+    <span class="cresce"><span id="t-paga" class="apoio">{ato === 'sessão' ? 'A sessão' : 'A consulta'} {a.entrou ? 'ainda tem' : 'custa'}</span><b>{reais(a.valor)}</b></span>
     <button class={['bt', { tinta: forte }]} disabled={indo} onclick={paga}>{indo ? 'Preparando' : 'Pagar com Pix'}</button>
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   </section>

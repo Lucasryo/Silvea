@@ -22,7 +22,7 @@
 </script>
 
 <section class={['pagar sobe', { reto: titulo }]} aria-labelledby="t-pg">
-  <p id="t-pg" class="apoio">{titulo ?? `${a.parcela && (a.parcelas ?? 1) > 1 ? `Parcela ${a.parcela} de ${a.parcelas}` : 'A pagar'}, até ${diaCheio(a.vence_em!)}`}</p>
+  <p id="t-pg" class="apoio">{titulo ?? `${a.resto ? 'O que faltou da parcela' : a.parcela && (a.parcelas ?? 1) > 1 ? `Parcela ${a.parcela} de ${a.parcelas}` : 'A pagar'}, até ${diaCheio(a.vence_em!)}`}</p>
   <p class="valor">{reais(a.valor)}</p>
   {#if a.pix}
     <button class={['bt todo', { tinta: forte }]} onclick={copia}>{copiou ? 'Copiado' : 'Copiar o Pix'}</button>

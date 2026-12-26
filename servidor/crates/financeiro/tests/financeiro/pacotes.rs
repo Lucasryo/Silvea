@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::comum::{Palco, e, palco};
 
-async fn liga(p: &Palco) {
+pub async fn liga(p: &Palco) {
     p.b.atende(&["fisioterapia"]).await;
     p.sql("insert into tipos_atendimento (clinica_id, id, nome, duracao_min) select id, gen_random_uuid(), 'Sessão', 60 from clinicas").await;
     sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'pacotes', 'ligado' from clinicas")
@@ -22,7 +22,7 @@ async fn tipo(p: &Palco) -> Uuid {
         .unwrap()
 }
 /// Um horário de hoje, com a sala ocupada só por ele.
-async fn marca(p: &Palco, hora: i32) -> Uuid {
+pub async fn marca(p: &Palco, hora: i32) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
         "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, encaixe, criado_por) \
@@ -42,7 +42,7 @@ async fn marca(p: &Palco, hora: i32) -> Uuid {
     .unwrap();
     id
 }
-async fn poe(p: &Palco, c: Uuid, situacao: &str) {
+pub async fn poe(p: &Palco, c: Uuid, situacao: &str) {
     sqlx::query("update compromissos set situacao = $2 where id = $1")
         .bind(c)
         .bind(situacao)

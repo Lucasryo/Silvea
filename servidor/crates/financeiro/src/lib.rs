@@ -9,6 +9,7 @@ mod chance;
 mod conta;
 mod convenios;
 mod corrige;
+mod credito;
 mod custo;
 mod desfazer;
 mod devedores;
@@ -87,6 +88,8 @@ pub fn rotas() -> Router<App> {
         .route("/caixa/{id}/dividir", post(corrige::divide))
         .route("/caixa/{id}/desconto", post(corrige::desconta))
         .route("/caixa/{id}/pix", get(pix::cobra))
+        .route("/caixa/{id}/caiu", get(credito::caiu))
+        .route("/caixa/{id}/credito", post(credito::usa))
         .route("/balcao/{compromisso_id}", get(balcao::ve).post(balcao::recebe))
         .route("/extrato", get(extrato::ve))
         .route("/extrato/linhas", get(extrato::linhas))
@@ -108,6 +111,7 @@ pub fn rotas() -> Router<App> {
         .route("/pix/banco", get(banco::ve).put(banco::liga))
         .route("/pix/banco/olhar", post(banco::olha_agora))
         .route("/pix/banco/desligar", post(banco::desliga))
+        .route("/pix/ultimos", get(banco::ultimos).post(banco::e_desta))
         .route("/pix/conferir", get(banco::estranhos))
         .route("/pix/conferir/{id}", post(banco::confere))
         .route("/producao", post(producao::lanca))

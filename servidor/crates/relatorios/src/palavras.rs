@@ -283,6 +283,7 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         (_, "disse_pessoas_diferentes") => "disse que são pessoas diferentes",
         (_, "dispensou_retorno") => "dispensou o retorno",
         (_, "dividiu") => "dividiu um pagamento em formas",
+        (_, "usou_credito") => "pagou uma conta com o crédito da pessoa",
         (_, "emitiu_documento") => "emitiu um documento",
         (_, "encerrou_acesso") => "encerrou acessos",
         (_, "encerrou_atendimento") => "encerrou o atendimento",

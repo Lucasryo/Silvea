@@ -193,6 +193,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Devolver, tudo ou parte | `caixa.devolveu` | Forte | A devolução fica cancelada, e o pagamento volta a valer inteiro | As duas linhas | Mês fechado |
 | Trocar a forma | `caixa.trocou_a_forma` | Motivo | A forma e a taxa de antes | | Mês fechado |
 | Dividir em formas | `caixa.dividiu` | Motivo | As partes saem, e fica o pagamento único | | Uma parte já foi devolvida |
+| Usar o crédito numa conta | `caixa.usou_credito` | Motivo | A conta volta a ficar aberta, e o crédito volta para a pessoa | | Mês fechado. Já devolvido |
 | Dar desconto | `caixa.deu_desconto` | Forte | O valor de antes | | Já recebido: devolva a diferença |
 | Lançar atendimento | `producao.lancou` | Motivo | O atendimento lançado fica cancelado | A linha, riscada | Mês fechado |
 | Mudar atendimento lançado | `producao.mudou` | Motivo | Como era antes | | Mês fechado |

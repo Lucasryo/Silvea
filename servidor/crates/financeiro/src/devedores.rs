@@ -358,7 +358,7 @@ pub async fn parcela(
     .await
     .map_err(|e| traduz(e.into()))?;
     // O atendimento que esperava a conta velha passa a esperar as novas: sem isto, elas entram e quem atendeu não recebe.
-    producao::muda_de_conta(&mut tx, &s, &ids, &novas).await?;
+    producao::muda_de_conta(&mut tx, s.clinica.id, &ids, &novas).await?;
     tx.commit().await?;
     Ok(Json(json!({ "id": id })))
 }

@@ -87,6 +87,10 @@ export interface Lancamento {
   parcelas: number | null;
   /** Quanto deste dinheiro já voltou para quem pagou. */
   devolvido?: Centavos;
+  /** É o que faltou daquela conta, paga a menos. */
+  resto_de?: Id | null;
+  /** É o que sobrou daquela conta: crédito da pessoa. */
+  credito_de?: Id | null;
   cancelado_motivo: string | null;
   versao: number;
 }

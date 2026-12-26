@@ -16,7 +16,20 @@ export interface BancoLigado {
 }
 export type PorqueConferir = 'valor' | 'ja_paga' | 'cancelada' | 'devolvido' | 'mes_fechado';
 export interface PixEstranho { id: Id; lancamento_id: Id; valor: Centavos; era: Centavos; /** O dia da conta no caixa. */ dia: Dia; entrou_em: Instante; porque: PorqueConferir; descricao: string; paciente: { id: Id; nome: string } | null; versao: number }
-export interface DoBanco { itens: PixEstranho[]; parou: string | null; certificado_ate: Instante | null }
+/** O que houve com a conta que o código mostrava. */
+export interface Caiu { valor: Centavos; entrou: boolean; falta: { id: Id; valor: Centavos; versao: number } | null; /** Entrou a mais nesta conta. */ credito: Centavos; /** O crédito que a pessoa pode usar nesta conta. */ saldo: Centavos }
+export interface PixFalta { id: Id; valor: Centavos; veio: Centavos; descricao: string; dia: Dia; paciente: { id: Id; nome: string }; versao: number }
+export interface PixCredito { id: Id; valor: Centavos; descricao: string; dia: Dia; paciente: { id: Id; nome: string } }
+export interface ContaDoPix { id: Id; descricao: string; valor: Centavos; paciente: { id: Id; nome: string } | null }
+export interface ContaPossivel extends ContaDoPix { vence_em: Dia; versao: number; pelo_nome?: boolean }
+/** Um Pix que caiu na conta da clínica, lido do banco na hora. */
+export interface PixUltimo { numero: string; valor: Centavos; quando: Instante; nome: string | null; recado: string | null; devolvido: boolean; conta: (ContaDoPix & { conferir: boolean }) | null; ja_no_caixa: ContaDoPix | null; sugere: ContaPossivel[] }
+/** O que acontece se este Pix for desta conta. */
+export function seFor(pix: Centavos, conta: Centavos, escreve: (v: Centavos) => string): string {
+  if (pix < conta) return `faltam ${escreve(conta - pix)}`;
+  return pix > conta ? `sobram ${escreve(pix - conta)} de crédito` : 'fecha a conta';
+}
+export interface DoBanco { itens: PixEstranho[]; faltas: PixFalta[]; creditos: PixCredito[]; parou: string | null; certificado_ate: Instante | null }
 /** O que a pessoa pede ao gerente da conta. Nenhum banco é citado: o padrão é um só. */
 export const PEDIDO = 'Olá! Quero ligar o sistema da minha clínica à API Pix da nossa conta, no padrão do Banco Central. Preciso só da permissão de ler os Pix recebidos (pix.read), sem permissão de mandar nem devolver dinheiro. Vocês me enviam: o endereço da API Pix, o endereço de entrada (token), o Client ID, o Client Secret e o certificado, se for exigido?';
 /** Quantos dias faltam para o certificado do banco vencer. Avisa um mês antes: o banco demora a dar outro. */
@@ -32,7 +45,7 @@ export function servemOsArquivos(v: { name: string; size: number }[]): string {
   return v.some((a) => a.size > 48_000) ? 'Grande demais para ser um certificado. Confira o arquivo.' : '';
 }
 
-export interface Aberta { id: Id; descricao: string; valor: Centavos; vence_em: string; atrasado: boolean; parcela: number | null; parcelas: number | null; versao: number; daqui: boolean }
+export interface Aberta { id: Id; descricao: string; valor: Centavos; vence_em: string; atrasado: boolean; parcela: number | null; parcelas: number | null; versao: number; daqui: boolean; /** Mensalidade do plano não se paga com crédito. */ usa_credito?: boolean }
 export interface Recebida { id: Id; descricao: string; valor: Centavos; forma: Forma | null; quando: Instante; /** Quanto já voltou para quem pagou. */ devolvido: Centavos; /** Entrou por este horário, e não por outro do mesmo dia. */ daqui: boolean }
 export interface Balcao {
   paciente: { id: Id; nome: string };
@@ -44,6 +57,8 @@ export interface Balcao {
   no_pacote?: boolean;
   abertas: Aberta[];
   recebidas: Recebida[];
+  /** O que a pessoa já pagou a mais e pode usar aqui. */
+  credito?: Centavos;
   feitos: { id: Id; nome: string; valor: Centavos }[];
 }
 

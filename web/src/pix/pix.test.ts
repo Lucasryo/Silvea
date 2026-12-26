@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { adivinha, contas, ficou, PEDIDO, servemOsArquivos, troco, venceEm, type Balcao } from './chave';
+import { adivinha, contas, ficou, PEDIDO, seFor, servemOsArquivos, troco, venceEm, type Balcao } from './chave';
 
 test('a chave colada diz o que é', () => {
   const v: [string, string | null][] = [
@@ -38,4 +38,8 @@ test('só passa arquivo que pode ser certificado', () => {
 test('o pedido ao banco é só de leitura e não cita banco nenhum', () => {
   expect(PEDIDO).toContain('pix.read');
   expect(PEDIDO).not.toMatch(/pix\.write|cob\.write/);
+});
+test('antes de dizer de quem é o Pix, a tela diz o que acontece', () => {
+  const r = (v: number): string => `R$ ${v / 100}`;
+  expect([seFor(20_000, 20_000, r), seFor(15_000, 20_000, r), seFor(25_000, 20_000, r)]).toEqual(['fecha a conta', 'faltam R$ 50', 'sobram R$ 50 de crédito']);
 });

@@ -129,7 +129,7 @@
   const temForma = $derived(vistos.some((l) => l.forma));
   const comCaixinha = $derived(edita && (estado === 'espera' || estado === 'tudo'));
 
-  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar' | 'devolver' | 'papel'; l: Lancamento; de: Origem } | { q: 'lancar'; de: Origem; inicial?: LancaPedido } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
+  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar' | 'devolver' | 'papel'; l: Lancamento; de: Origem } | { q: 'ultimos'; de: Origem } | { q: 'lancar'; de: Origem; inicial?: LancaPedido } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   // O pedido veio em palavras: a janela abre com o que foi dito.
   $effect(() => {
@@ -175,7 +175,7 @@
   <EscolheMes {mes} onmuda={vaiMes} />
   {#if mes !== mesDe(sessao.hoje)}<button class="bt surge" onclick={() => vaiMes(mesDe(sessao.hoje))}>Este mês</button>{/if}
   <span class="cresce"></span>
-  {#if edita}<button class="bt" onclick={() => rota.vai('/extrato')}>Conferir com o banco</button>{/if}<button class="bt" onclick={() => rota.vai('/adiante')}>Próximos 90 dias</button><button class="bt" onclick={() => rota.vai('/devedores')}>Quem deve</button>{#if edita}<button class="bt tinta" onclick={(e) => (pop = { q: 'lancar', de: origemDe(e) })}>Lançar</button>{/if}
+  {#if sessao.tem('pix_automatico')}<button class="bt" onclick={(e) => (pop = { q: 'ultimos', de: origemDe(e) })}>Últimos Pix</button>{/if}{#if edita}<button class="bt" onclick={() => rota.vai('/extrato')}>Conferir com o banco</button>{/if}<button class="bt" onclick={() => rota.vai('/adiante')}>Próximos 90 dias</button><button class="bt" onclick={() => rota.vai('/devedores')}>Quem deve</button>{#if edita}<button class="bt tinta" onclick={(e) => (pop = { q: 'lancar', de: origemDe(e) })}>Lançar</button>{/if}
 </Faixa>
 
 <div class="pagina">
@@ -269,6 +269,7 @@
     {:else if p.q === 'cancelar'}<PopCancelar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
     {:else if p.q === 'papel'}{#await import('../recibos/PopPago.svelte') then { default: PopPago }}<PopPago p={{ id: p.l.id, valor: p.l.valor, dia: p.l.dia, paciente: p.l.paciente, volta: voltou(p.l) }} titulo={p.l.descricao} de={p.de} onfecha={() => some(p)} />{/await}
     {:else if p.q === 'lote'}<PopLote v={p.v} faz={p.faz} de={p.de} onfecha={() => some(p)} onpronto={(x) => { marca.limpa(); lote.poe(x); }} />
+    {:else if p.q === 'ultimos'}{#await import('../caixa/PopUltimos.svelte') then { default: PopUltimos }}<PopUltimos de={p.de} onfecha={() => some(p)} onmudou={f.busca} />{/await}
     {:else if p.q === 'lancar'}{#await import('../caixa/PopLancar.svelte') then { default: PopLancar }}<PopLancar {dia} inicial={p.inicial} de={p.de} onfecha={() => some(p)} onmudou={(l) => { if (mesDe(l.dia) === mes) { so = null; estado = 'espera'; } void f.busca(); }} />{/await}
     {:else if p.q === 'origem' && d}<PopOrigem itens={d.itens} lado={p.lado} total={d.s[p.lado]} quando="Em {nome}. Toque numa parte para ver os lançamentos." de={p.de} onfecha={() => some(p)} onver={ver} />{/if}
   {/key}

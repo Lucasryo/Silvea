@@ -58,6 +58,7 @@ const ACOES: &[Acao] = &[
     Acao::nova("caixa", "trocou_a_forma", "Forma de pagamento trocada", Motivo, DINHEIRO),
     Acao::nova("caixa", "dividiu", "Pagamento dividido em formas", Motivo, DINHEIRO),
     Acao::nova("caixa", "deu_desconto", "Desconto no pagamento", Forte, DINHEIRO),
+    Acao::nova("caixa", "usou_credito", "Conta paga com crédito", Motivo, BALCAO),
     Acao::nova("producao", "lancou", "Atendimento lançado", Motivo, LANCA),
     Acao::nova("producao", "mudou", "Atendimento lançado, mudança", Motivo, LANCA),
     Acao::nova("repasse", "criou_regra", "Regra de repasse criada", Motivo, DINHEIRO),
@@ -305,6 +306,12 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
             return Some(format!(
                 "A devolução de {valor} sai do caixa, e o dinheiro volta a contar como recebido."
             ));
+        }
+        if l.v("resto_de").is_some_and(|v| !v.is_null()) {
+            return Some(format!("O que faltava, {valor}, volta para a conta inteira."));
+        }
+        if l.v("credito_de").is_some_and(|v| !v.is_null()) {
+            return Some(format!("O crédito de {valor} sai do caixa."));
         }
         return Some(if l.v("parte_de").is_some_and(|v| !v.is_null()) {
             format!("A parte de {valor} volta para o pagamento inteiro.")
@@ -587,6 +594,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/caixa/{id}/forma", Passo(&["caixa.trocou_a_forma"])),
     ("POST", "/caixa/{id}/dividir", Passo(&["caixa.dividiu"])),
     ("POST", "/caixa/{id}/desconto", Passo(&["caixa.deu_desconto"])),
+    ("POST", "/caixa/{id}/credito", Passo(&["caixa.usou_credito"])),
     ("POST", "/producao", Passo(&["producao.lancou"])),
     ("PATCH", "/producao/{id}", Passo(&["producao.mudou"])),
     ("POST", "/repasses/regras", Passo(&["repasse.criou_regra"])),
@@ -613,6 +621,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ),
     ("POST", "/pix/banco/desligar", Sem("O segredo antigo não volta: ninguém o tem. Ligue de novo.")),
     ("POST", "/pix/conferir/{id}", Passo(&["pix.conferiu_pix"])),
+    ("POST", "/pix/ultimos", Passo(&["caixa.confirmou"])),
     ("PUT", "/metas/{mes}", Passo(&["meta.definiu"])),
 ];
 
