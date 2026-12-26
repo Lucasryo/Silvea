@@ -6,9 +6,17 @@ set -euo pipefail
 SEM_ENV=1; . "$(dirname "$0")/comum.sh"
 [ "$(id -u)" = 0 ] || para "rode com sudo"
 
+# Aqui se fecham portas, se reinicia o Docker e se liga o reinício de madrugada: nada disso pode cair em outro sistema.
+sozinha() {
+  command -v docker >/dev/null || return 0
+  local outros; outros=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -v '^silvea' | sort | paste -sd ' ' || true)
+  [ -z "$outros" ] || para "esta máquina já roda outro sistema ($outros). A Silvea precisa de uma só dela. Nada foi mudado aqui."
+}
+
 maquina() {
   . /etc/os-release
   [ "$ID" = ubuntu ] && [ "${VERSION_ID%%.*}" -ge 24 ] || para "este roteiro foi provado no Ubuntu 24.04, e aqui é $PRETTY_NAME"
+  sozinha
   diz "1 de 5. Preparando a máquina."
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
