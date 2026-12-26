@@ -20,6 +20,11 @@ const NAO_CRIOU: Recusa =
     nao("O Mercado Pago não criou a cobrança. Confira se a conta dele já tem chave Pix cadastrada.");
 const ESTRANHA: Recusa = nao("O Mercado Pago respondeu de um jeito que a Silvea não conhece.");
 
+/// Recusou esta cobrança, e não a conversa: pedir de novo com o mesmo número traria a mesma resposta.
+pub(super) fn de_vez(r: &Recusa) -> bool {
+    [NAO_CRIOU, EMAIL].contains(r)
+}
+
 fn da_falha(f: Falha) -> Recusa {
     match f {
         Falha::Demorou => nao("O Mercado Pago demorou demais para responder."),

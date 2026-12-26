@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::{
     chegou,
     fala::{self, Banco, Cobranca, Como, Recusa},
-    novos,
+    mercado_pago, novos,
     quais::Fala,
 };
 
@@ -134,8 +134,9 @@ pub async fn gera(app: &App, clinica: Uuid, conta: Uuid) -> Resposta<Nasceu> {
         }
         Err(r) => {
             tracing::warn!(diz = r.diz, "o banco da clínica não criou o código");
-            sqlx::query("update pix_codigos set falhou_em = now() where id = $1")
+            sqlx::query("update pix_codigos set falhou_em = now(), situacao = case when $2 then 'fechado' else situacao end where id = $1")
                 .bind(id)
+                .bind(mercado_pago::de_vez(&r) || fala::de_vez(&r))
                 .execute(&mut *tx)
                 .await?;
             Nasceu::Nao(r.diz)

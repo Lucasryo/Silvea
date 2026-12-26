@@ -277,6 +277,18 @@ async fn banco_que_nao_cria_nao_impede_de_receber(dono: PgPool) {
     p.sql("update pix_codigos set falhou_em = now() - interval '1 minute'").await;
     assert_eq!(codigo(&p, &l).await["sozinho"], true);
     assert_eq!(p.conta("select count(*) from pix_codigos").await, 1);
+
+    // Recusou a cobrança em si: a próxima tentativa vai com outro número.
+    let outra = conta(&p, 6_000).await;
+    b.d.lock().unwrap().recusa = Some((400, "{}"));
+    assert_eq!(codigo(&p, &outra).await["sozinho"], false);
+    b.d.lock().unwrap().recusa = None;
+    p.sql("update pix_codigos set falhou_em = now() - interval '1 minute' where falhou_em is not null").await;
+    assert_eq!(codigo(&p, &outra).await["sozinho"], true);
+    assert_eq!(
+        p.conta("select count(*) from pix_codigos where valor = 6000 and situacao = 'fechado'").await,
+        1
+    );
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

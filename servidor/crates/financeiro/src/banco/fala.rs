@@ -138,6 +138,11 @@ pub struct Entrou {
     pub devolvido: bool,
 }
 
+/// Recusou esta cobrança, e não a conversa.
+pub(super) fn de_vez(r: &Recusa) -> bool {
+    *r == NAO_CRIOU
+}
+
 /// A cobrança que se pede ao banco. Nada nela diz quem é o paciente nem o que ele fez.
 pub struct Cobranca<'a> {
     pub id: Uuid,
