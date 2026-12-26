@@ -383,3 +383,55 @@ async fn a_psicologia_prescreve_cuidado_e_nunca_remedio(dono: PgPool) {
     let repetida = cria(&b, json!([{ "nome": "Respiração em quatro tempos", "unidade": "vez", "dose": 1, "vezes": 1, "dias": 1, "quantidade": 1 }])).await;
     assert_eq!((&repetida["cuidado"], &repetida["avisos"]), (&json!(false), &json!([])));
 }
+
+/// A dúvida diz o que há contra o remédio nesta pessoa, com a mesma regra da receita, e nunca abre a ficha da vizinha.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn duvida_de_remedio(dono: PgPool) {
+    let b = banca(dono).await;
+    let p = b.casas[0].paciente;
+    let (st, v) = medica(&b, "GET", "/medicamentos/duvida?busca=amoxicilina", Value::Null).await;
+    assert_eq!((st.as_u16(), &v["tipo"], &v["paciente"]), (200, &json!("antibiotico"), &Value::Null), "{v}");
+    assert_eq!(v["substancias"], json!(["amoxicilina"]));
+    // Pela marca, e com um tamanho que o catálogo não tem.
+    for nome in ["Tylenol", "paracetamol%20750"] {
+        let (_, v) = medica(&b, "GET", &format!("/medicamentos/duvida?busca={nome}"), Value::Null).await;
+        assert_eq!(v["substancias"], json!(["paracetamol"]), "{nome}: {v}");
+    }
+    let (_, v) = medica(&b, "GET", "/medicamentos/duvida?busca=nadadisso", Value::Null).await;
+    assert_eq!(v["itens"], json!([]));
+
+    alergica(&b, "Penicilina").await;
+    let rota = format!("/medicamentos/duvida?busca=amoxicilina&paciente_id={p}");
+    let (_, v) = medica(&b, "GET", &rota, Value::Null).await;
+    assert_eq!(v["paciente"]["avisos"][0]["tipo"], "alergia", "{v}");
+    assert_eq!(v["paciente"]["alergias"][0]["substancia"], "Penicilina");
+    // Quem escreve pela metade também é avisado, uma vez só.
+    let (_, v) =
+        medica(&b, "GET", &format!("/medicamentos/duvida?busca=amox&paciente_id={p}"), Value::Null).await;
+    assert_eq!(v["paciente"]["avisos"].as_array().unwrap().len(), 1, "{v}");
+    let r = cria(&b, json!([{ "nome": "Losartana 50 mg", "unidade": "comprimido", "dose": 1, "vezes": 1, "continuo": true, "quantidade": 30 }])).await;
+    assert_eq!(assina(&b, &r, json!([])).await.0, 200);
+    let (_, v) = medica(&b, "GET", &format!("/medicamentos/duvida?paciente_id={p}"), Value::Null).await;
+    assert_eq!(
+        (&v["paciente"]["em_uso"][0]["nome"], &v["itens"]),
+        (&json!("Losartana 50 mg"), &json!([])),
+        "{v}"
+    );
+    let leu: i64 = sqlx::query_scalar("select count(*) from auditoria where acao = 'leu_prontuario'")
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(leu, 1, "quem leu fica no histórico, uma vez por hora");
+
+    let vizinha = format!("/medicamentos/duvida?busca=amoxicilina&paciente_id={}", b.casas[1].paciente);
+    assert_eq!(medica(&b, "GET", &vizinha, Value::Null).await.0, 404);
+    assert_eq!(b.pede(0, Enfermagem, "GET", "/medicamentos/duvida?busca=amoxicilina", None).await.0, 403);
+    // Só quem receita remédio.
+    for area in ["psicologia", "estetica"] {
+        sqlx::query("update profissionais set area = $1").bind(area).execute(&b.dono).await.unwrap();
+        sqlx::query("insert into clinica_areas (clinica_id, areas) values ($1, array[$2]) on conflict (clinica_id) do update set areas = excluded.areas")
+            .bind(b.casas[0].id).bind(area).execute(&b.dono).await.unwrap();
+        let r = medica(&b, "GET", "/medicamentos/duvida?busca=amoxicilina", Value::Null).await;
+        assert_eq!((r.0.as_u16(), &r.1["erro"]["codigo"]), (409, &json!("nao_receita")), "{area}: {}", r.1);
+    }
+}

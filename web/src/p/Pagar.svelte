@@ -2,10 +2,10 @@
   import { reais } from '../nucleo/dinheiro';
   import { diaCheio } from '../nucleo/tempo';
   import Icone from '../pecas/Icone.svelte';
-  import type { Orcamento } from './tipos';
+  import type { Orcamento, PixDaCasa } from './tipos';
 
-  /** A próxima parcela. No celular o caminho é copiar e colar no banco; o QR fica para quem abre no computador. */
-  const { a, clinica }: { a: NonNullable<Orcamento['a_pagar']>; clinica: string } = $props();
+  /** A próxima parcela, ou a consulta. No celular o caminho é copiar e colar no banco; o QR fica para quem abre no computador. */
+  const { a, clinica, titulo, forte = true }: { a: Pick<NonNullable<Orcamento['a_pagar']>, 'valor'> & Partial<NonNullable<Orcamento['a_pagar']>> & { pix: PixDaCasa | null }; clinica: string; titulo?: string; /** Só um botão principal por tela: ao lado de Cheguei, este não é ele. */ forte?: boolean } = $props();
   let copiou = $state(false);
   let erro = $state('');
   let campo = $state<HTMLInputElement>();
@@ -21,15 +21,15 @@
   }
 </script>
 
-<section class="pagar sobe" aria-labelledby="t-pg">
-  <p id="t-pg" class="apoio">{a.parcela && (a.parcelas ?? 1) > 1 ? `Parcela ${a.parcela} de ${a.parcelas}` : 'A pagar'}, até {diaCheio(a.vence_em)}</p>
+<section class={['pagar sobe', { reto: titulo }]} aria-labelledby="t-pg">
+  <p id="t-pg" class="apoio">{titulo ?? `${a.parcela && (a.parcelas ?? 1) > 1 ? `Parcela ${a.parcela} de ${a.parcelas}` : 'A pagar'}, até ${diaCheio(a.vence_em!)}`}</p>
   <p class="valor">{reais(a.valor)}</p>
   {#if a.pix}
-    <button class="bt tinta todo" onclick={copia}>{copiou ? 'Copiado' : 'Copiar o Pix'}</button>
+    <button class={['bt todo', { tinta: forte }]} onclick={copia}>{copiou ? 'Copiado' : 'Copiar o Pix'}</button>
     <p class="apoio" role="status">{copiou ? `Agora abra o seu banco, escolha Pix copia e cola e confira o nome: ${a.pix.nome}.` : `Vai direto para ${a.pix.nome}.`}</p>
     {#if erro}<p class="dica" role="alert">{erro}</p><input bind:this={campo} class="entrada" aria-label="Código do Pix" readonly value={a.pix.codigo} onfocus={(e) => e.currentTarget.select()} />{/if}
     <details><summary>Pagar com outro celular<Icone nome="baixo" /></summary><svg viewBox="-2 -2 {a.pix.qr.lado + 4} {a.pix.qr.lado + 4}" role="img" aria-label="QR do Pix de {reais(a.valor)}" shape-rendering="crispEdges"><path d={a.pix.qr.traco} /></svg></details>
-    <p class="miudo">Depois de pagar, a {clinica} confere e esta parcela sai daqui.</p>
+    <p class="miudo">Depois de pagar, a {clinica} confere e {titulo ? 'esta tela diz que está pago' : 'esta parcela sai daqui'}.</p>
   {:else}<p class="apoio">A {clinica} combina com você como pagar.</p>{/if}
 </section>
 
@@ -42,6 +42,9 @@
     border: 1px solid var(--linha-forte);
     border-radius: var(--r-g);
     background: #fff;
+  }
+  .reto {
+    margin: 0;
   }
   .valor {
     font-size: 2.2em;

@@ -1,17 +1,18 @@
 import { semAcento } from '../nucleo/texto';
 import { diaCurto, diaDaSemana, diaFalado, MESES, SEMANA, segunda, somaDias } from '../nucleo/tempo';
 import type { Dia } from '../nucleo/tipos';
+import { dePessoa, deRemedio, type DePessoa, type DeRemedio } from './dito';
 
 /**
  * A pergunta em português vira uma conta que o sistema já sabe fazer. É por regras: sem modelo, sem mandar nada
  * para fora, e a mesma pergunta dá sempre a mesma resposta. O que não casa com nada devolve nulo.
  */
-export type Tema = 'entrou' | 'saiu' | 'deve' | 'confirmar' | 'faltou' | 'atendidos' | 'livre' | 'esperando' | 'acabando' | 'quem_vem' | 'valeu';
+export type Tema = 'entrou' | 'saiu' | 'deve' | 'confirmar' | 'faltou' | 'atendidos' | 'livre' | 'esperando' | 'acabando' | 'quem_vem' | 'valeu' | 'remedio' | 'pessoa';
 export interface Quando { de: Dia; ate: Dia; diz: string }
 /** Parte do dia, em minutos. */
 export interface Turno { de: number; ate: number; diz: string }
 /** `aberto`: a pessoa não disse o dia. `texto` vai sem acento, para achar o tipo de atendimento. */
-export interface Pedido { tema: Tema; quando: Quando; quem: string; turno: Turno | null; aberto: boolean; texto: string }
+export interface Pedido { tema: Tema; quando: Quando; quem: string; turno: Turno | null; aberto: boolean; texto: string; remedio?: DeRemedio; pessoa?: DePessoa }
 
 const TEMAS: [Tema, RegExp][] = [
   ['valeu', /\b(se pag\w+|vale a pena|valeu|silvea)\b/],
@@ -81,6 +82,12 @@ function turno(t: string): Turno | null {
 
 export function entende(texto: string, hoje: Dia): Pedido | null {
   const t = semAcento(texto).replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+  const solto = { quando: { de: hoje, ate: hoje, diz: 'hoje' }, quem: '', turno: null, aberto: true, texto: t };
+  const dela = t.replace(/\bdel([ae])\b/g, 'd$1 el$1');
+  const remedio = deRemedio(dela);
+  if (remedio) return { tema: 'remedio', ...solto, remedio };
+  const pessoa = dePessoa(dela);
+  if (pessoa) return { tema: 'pessoa', ...solto, pessoa };
   const tema = TEMAS.find(([, r]) => r.test(t))?.[0];
   if (!tema) return null;
   // "Quantas vagas" e "quem falta confirmar" olham para a frente; o resto conta o que já foi.

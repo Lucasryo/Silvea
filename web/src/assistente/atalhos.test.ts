@@ -25,7 +25,7 @@ describe('atalhos', () => {
   it('os da casa só têm o que a pessoa alcança', () => {
     expect(prontos(() => false)).toEqual([]);
     const l = prontos((x) => typeof x === 'string' && !/entrou|saiu|devendo/.test(x));
-    expect(l.map((a) => a.nome)).toEqual(['Começo do dia', 'Fim do dia']);
+    expect(l.map((a) => a.nome)).toEqual(['Começo do dia', 'Fim do dia', 'Antes da consulta', 'Dúvida de remédio']);
     expect(l[1]!.passos).toHaveLength(2);
   });
 });

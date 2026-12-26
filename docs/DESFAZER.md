@@ -338,6 +338,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `PUT /p/preconsulta` | O paciente muda as próprias respostas quantas vezes quiser, até alguém conferir. |
 | `POST /p/preconsulta/enviar` | É a palavra do paciente, e a equipe não a desfaz. |
 | `POST /p/documento/assinar` | Assinatura do paciente não se desfaz. A equipe cancela o documento e faz outro. |
+| `POST /p/pagar` | A cobrança nasce a receber. A equipe cancela no caixa, com o motivo. |
 | `POST /p/opiniao` | É a palavra do paciente, e a equipe não a desfaz. |
 | `POST /p/para-casa/marcar` | É a palavra do paciente. Ele mesmo desmarca, no mesmo dia. |
 | `POST /p/para-casa/desmarcar` | O paciente marca de novo. O que ele tinha escrito fica guardado. |

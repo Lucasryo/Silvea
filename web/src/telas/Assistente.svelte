@@ -15,6 +15,7 @@
   import Palco from '../assistente/Palco.svelte';
   import { voz } from '../atendimento/voz.svelte';
   import { acende } from '../faz/acesa';
+  import type { Quem } from '../pergunta/quem';
   import { decideIa, pedemIa } from '../ligacoes/decide.svelte';
   import { le, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -62,9 +63,9 @@
     untrack(() => manda(t));
   });
   /** A primeira frase desce a caixa do meio para o pé. As outras só entram. */
-  function manda(t: string): void {
-    if (conversa.falas.length) return void conversa.manda(t);
-    void desliza(() => void conversa.manda(t));
+  function manda(t: string, apontados: Quem[] = []): void {
+    if (conversa.falas.length) return void conversa.manda(t, { apontados });
+    void desliza(() => void conversa.manda(t, { apontados }));
   }
   function roda(passos: string[], espera: boolean): void {
     if (conversa.falas.length) return void conversa.roda(passos, espera);

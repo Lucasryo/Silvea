@@ -42,6 +42,9 @@ const CASA: { id: string; nome: string; passos: Pede[] }[] = [
   { id: '0192a000-0000-7000-8000-000000000003', nome: 'Marcar com comprovante', passos: [{ faz: 'marcar', frase: 'Marcar ___ e emite o comprovante' }] },
   { id: '0192a000-0000-7000-8000-000000000004', nome: 'Dinheiro da semana', passos: ['Quanto entrou nesta semana?', 'Quanto saiu nesta semana?', 'Quem está devendo?'] },
   { id: '0192a000-0000-7000-8000-000000000005', nome: 'Atestado', passos: [{ faz: 'atestado', frase: 'Atestado de 2 dias para ___' }] },
+  { id: '0192a000-0000-7000-8000-000000000006', nome: 'Pix da consulta', passos: [{ faz: 'pix', frase: 'Gera o Pix da consulta de ___' }] },
+  { id: '0192a000-0000-7000-8000-000000000007', nome: 'Antes da consulta', passos: ['O que preciso saber de ___?'] },
+  { id: '0192a000-0000-7000-8000-000000000008', nome: 'Dúvida de remédio', passos: ['Posso receitar dipirona para ___?'] },
 ];
 export function prontos(pode: (x: Pede) => boolean): Atalho[] {
   return CASA.map((a) => ({ id: a.id, nome: a.nome, passos: a.passos.filter(pode).map((p) => (typeof p === 'string' ? p : p.frase)) })).filter((a, i) => a.passos.length >= Math.min(2, CASA[i]!.passos.length));

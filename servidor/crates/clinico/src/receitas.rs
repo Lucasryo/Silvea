@@ -192,7 +192,7 @@ pub struct Nova {
 
 /// O que esta pessoa prescreve: `false` é remédio, `true` é cuidado. Quem não prescreve nenhum dos dois não abre nova nem
 /// assina a que ficou. Ler e cancelar a antiga continuam valendo.
-async fn prescreve_cuidado(tx: &mut Tx, profissional: Uuid) -> Resposta<bool> {
+pub(crate) async fn prescreve_cuidado(tx: &mut Tx, profissional: Uuid) -> Resposta<bool> {
     let (area, conselho): (Option<String>, Option<String>) = sqlx::query_as(
         "select p.area, coalesce(f.conselho, p.conselho) from profissionais p \
          left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id \
@@ -213,7 +213,7 @@ async fn prescreve_cuidado(tx: &mut Tx, profissional: Uuid) -> Resposta<bool> {
     Err(nao_receita(dela.nome))
 }
 
-fn nao_receita(area: &str) -> Erro {
+pub(crate) fn nao_receita(area: &str) -> Erro {
     Erro::conflito("nao_receita", format!("{area} não usa receita de remédio."))
 }
 

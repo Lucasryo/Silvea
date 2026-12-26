@@ -138,6 +138,7 @@ pub const MODULOS: &[Modulo] = &[
     m("paciente", "lembrete_remedio", "Lembrete de remédio", "Horários tirados da receita, se o paciente quiser.", EmBreve, Some("whatsapp")).de(RECEITA),
     m("paciente", "envio_exames", "Envio de exames", "O paciente fotografa e o exame chega ao prontuário certo.", Desligado, None).de(PEDE_EXAME),
     m("paciente", "familia", "Família", "Uma pessoa cuida dos horários dos filhos ou dos pais.", Desligado, None).de(DE_GENTE),
+    m("paciente", "pix_consulta", "Pagar a consulta pelo celular", "Na consulta particular, a pessoa paga pelo link dela, com a chave Pix da clínica.", Desligado, Some("pix")),
     m("paciente", "resumo_simples", "Consulta em palavras simples", "Um resumo fácil de entender, revisado por quem atendeu.", EmBreve, None),
     m("paciente", "como_foi", "Como foi a consulta", "Uma pergunta depois. Nota baixa avisa a gerente.", Ligado, Some("whatsapp")),
     m("paciente", "preferencias", "Do jeito de cada um", "Nome social, melhor horário, cadeira de rodas, intérprete.", Ligado, None).de(DE_GENTE),

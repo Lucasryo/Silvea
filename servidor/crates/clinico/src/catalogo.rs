@@ -14,7 +14,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::texto::{limpa, palavras};
+use crate::{
+    avisos,
+    texto::{limpa, palavras},
+};
 
 /// Em que folha o remédio sai. A ordem é do mais simples ao mais cuidadoso.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize, sqlx::Type)]
@@ -104,6 +107,24 @@ impl Catalogo {
         let primeiros = self.remedios.iter().filter(serve).filter(comeca);
         let outros = self.remedios.iter().filter(serve).filter(|r| !comeca(r));
         primeiros.chain(outros).take(20).collect()
+    }
+}
+
+impl Catalogo {
+    /// O que a pessoa disse, pelo nome do catálogo ou pela marca. O tamanho dito ("de 500") não esconde os outros.
+    pub fn do_nome_ou_marca(&self, texto: &str) -> Vec<&Remedio> {
+        let p = palavras(texto);
+        if p.is_empty() {
+            return vec![];
+        }
+        let v = self.busca(texto);
+        if !v.is_empty() {
+            return v;
+        }
+        let nome: Vec<_> =
+            p.iter().filter(|w| !w.starts_with(|c: char| c.is_ascii_digit())).cloned().collect();
+        let leva = avisos::da_marca(&nome).and_then(|l| l.first().copied());
+        self.busca(leva.map_or_else(|| nome.join(" "), str::to_owned).as_str())
     }
 }
 

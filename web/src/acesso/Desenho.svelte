@@ -11,7 +11,7 @@
 </script>
 
 <div class="cx">
-  <svg class="surge" viewBox="-4 -4 {lado + 8} {lado + 8}" role="img" aria-label="QR para apontar a câmera do aplicativo" shape-rendering="crispEdges"><path d={desenhoQr(m)} fill="currentColor" /></svg>
+  <svg class="surge sempre-claro" viewBox="-4 -4 {lado + 8} {lado + 8}" role="img" aria-label="QR para apontar a câmera do aplicativo" shape-rendering="crispEdges"><path d={desenhoQr(m)} fill="var(--tinta)" /></svg>
   <a class="bt aqui" href={otpauth}>Abrir no aplicativo</a>
   <button type="button" class="bt link" aria-expanded={mao} onclick={() => (mao = !mao)}>Digitar em vez de apontar</button>
   {#if mao}<div class="mao surge"><code>{segredo.replace(/(.{4})(?=.)/g, '$1 ')}</code><button type="button" class="bt so" aria-label="Copiar o código" onclick={() => navigator.clipboard.writeText(segredo).then(() => (copiou = true), () => {})}><Icone nome={copiou ? 'certo' : 'copia'} /></button></div>{/if}
@@ -27,6 +27,7 @@
     width: min(212px, 100%);
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
+    background: var(--papel);
   }
   .aqui {
     display: none;

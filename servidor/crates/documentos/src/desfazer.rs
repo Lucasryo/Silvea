@@ -128,6 +128,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/p/preconsulta/enviar", Sem(DO_PACIENTE)),
     ("POST", "/p/chegada", Passo(&["compromisso.chegou"])),
     ("POST", "/p/atraso", Passo(&["compromisso.avisou_atraso"])),
+    ("POST", "/p/pagar", Sem("A cobrança nasce a receber. A equipe cancela no caixa, com o motivo.")),
     ("POST", "/p/presenca", Passo(&["compromisso.confirmou", "compromisso.cancelou", "compromisso.reabriu"])),
     (
         "POST",

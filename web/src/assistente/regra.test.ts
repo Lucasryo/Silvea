@@ -24,7 +24,7 @@ describe('o que a conversa faz sem mais um toque', () => {
     expect(sozinho(caso('marcar', {}, false))).toBe(false);
   });
   it('nunca assina, cobra, desmarca nem manda mensagem sozinha', () => {
-    for (const f of ['receita', 'atestado', 'exame', 'encaminha', 'desmarcar', 'bloquear', 'receber', 'despesa', 'recado', 'baixa', 'mensagem', 'imprimir', 'atraso'] as Faz[]) expect(sozinho(caso(f)), f).toBe(false);
+    for (const f of ['receita', 'atestado', 'exame', 'encaminha', 'desmarcar', 'bloquear', 'receber', 'pix', 'despesa', 'recado', 'baixa', 'mensagem', 'imprimir', 'atraso'] as Faz[]) expect(sozinho(caso(f)), f).toBe(false);
   });
 });
 

@@ -13,7 +13,7 @@ import { quandoDito, type Dito, type Tempo } from './quando';
  */
 export type Faz =
   | 'receita' | 'atestado' | 'exame' | 'encaminha' | 'marcar' | 'remarcar' | 'desmarcar' | 'volta' | 'bloquear'
-  | 'receber' | 'despesa' | 'recado' | 'tarefa' | 'baixa' | 'mensagem' | 'ficha' | 'imprimir' | 'atraso';
+  | 'receber' | 'pix' | 'despesa' | 'recado' | 'tarefa' | 'baixa' | 'mensagem' | 'ficha' | 'imprimir' | 'atraso';
 export type ParaQuem = { id: Id; nome: string } | { cargo: Cargo; nome: string } | { todos: true; nome: string };
 export interface RemedioDito { nome: string; como: string; trecho: string }
 export interface Passo extends Tempo {
@@ -85,6 +85,7 @@ type Regra = [Faz, (t: string, c: Contexto) => boolean];
 const eh = (r: RegExp) => (t: string): boolean => r.test(t);
 const VALOR = /\b(?:r\$|reais|real|contos?|pila|pix|credito|debito|dinheiro|cartao|boleto)\b|r\$/;
 const REGRAS: Regra[] = [
+  ['pix', eh(/^(?:cobr(?:a|ar|e)\b.*\bpix\b|(?:(?:qr(?: ?code)?|codigo|cobranca|link|copia e cola)(?: (?:d[eo]|n[oa]|por|via))? )?pix\b(?: d[eo] [\d.,]+(?: reais)?)? (?:para|pra|pro|d[ao] (?:consulta|sessao|visita|atendimento|horario)\b)|(?:qr(?: ?code)?|codigo|cobranca|link|copia e cola) (?:d[eo]|n[oa]|por|via|em) pix\b)/)],
   ['tarefa', eh(/^(?:nao (?:me )?(?:deix\w+ (?:eu )?|posso )?esquec\w+(?: de)?|(?:adiciona\w* |anota\w* |bota )?(?:uma )?tarefa\b(?! (?:de casa|para casa))|me lembr\w+|lembrete\b|anot\w+(?: ai)? ?(?:que\b|para\b|pra\b|:))/)],
   ['atraso', eh(/^(?:avis\w+ (?:que )?)?(?:eu )?(?:(?:me )?atrasar (?:uns |umas )?(?:\d|meia|uma)|(?:estou|to|tou|vou|vamos|estamos|chego|chegando|me|aqui)\b.{0,30}\batras\w+|atrasad[ao] \d+|atras(?:o|ei) (?:de )?(?:uns )?\d+|\d+ ?min\w* (?:de )?atras\w+|chego (?:em|daqui) \d+ ?min)|^(?:avis\w+ (?:(?:a |o |os |as |para |pra )*(?:recepcao|equipe|todo mundo|todos|pessoal|pacientes) )?)?(?:que )?(?:eu )?(?:vou|estou|to) \d+ ?min\w* atras\w+/)],
   ['tarefa', (t, c) => {
@@ -430,6 +431,14 @@ function monta(faz: Faz, frase: string, c: Contexto): Passo | null {
       if (texto.length > 2 && !/^(?:agenda|horario|horário|clinica|clínica|consultorio|consultório)s?$/i.test(texto)) p.motivo = { v: alta(texto), trecho: texto };
       return p;
     }
+    case 'pix': {
+      verbo(/\b(?:cobr(?:a|ar|e)\b|(?:qr(?: ?code)?|codigo|cobranca|link|copia e cola)\b)/);
+      r.pega(/\b(?:(?:d[eo]|n[oa]|por|via|em|com) )?pix\b/);
+      const v = dinheiro(r, true);
+      if (v) p.valor = v;
+      verbo(/\b(?:d|n|pel)?[ao] (?:consulta|sessao|visita|atendimento|horario)\b/);
+      break;
+    }
     case 'receber': {
       verbo(/\b(?:receb(?:e|er|i|a|o|imento)|cobr(?:a|ar|e|o)|lanc\w+|(?:da )?baixa|pagou)\b(?: (?:o |um |uma |a |n[ao] )?(?:pagamento|recebimento|entrada|parcela)\b)?/);
       const f = forma(r);
@@ -577,6 +586,7 @@ const PRECISA: Record<Faz, (c: Contexto) => boolean> = {
   marcar: (c) => c.pode('EditarAgenda'), remarcar: (c) => c.pode('EditarAgenda'), desmarcar: (c) => c.pode('EditarAgenda'), bloquear: (c) => c.pode('EditarAgenda'),
   volta: (c) => c.pode('EditarProntuario'),
   receber: (c) => c.pode('ReceberNoBalcao') || c.pode('EditarFinanceiro'),
+  pix: (c) => PRECISA.receber(c) && c.tem('pix'),
   despesa: (c) => c.pode('EditarFinanceiro'),
   recado: (c) => c.tem('recados') && !c.sozinho, tarefa: (c) => c.tem('recados'), atraso: (c) => c.pode('VerAgenda') && c.tem('recados') && !c.sozinho,
   baixa: (c) => c.tem('estoque'), mensagem: (c) => c.pode('GerenciarCampanhas'),
@@ -597,7 +607,7 @@ function cabe(p: Passo, c: Contexto): Passo | null {
   return { faz: 'tarefa', vira: p.faz, frase: p.frase, para: { v: { cargo: 'Recepcao', nome: 'Recepção' }, trecho: '' }, texto: { v: alta(t), trecho: t }, ...(p.quem && { quem: p.quem }), ...(p.dela && { dela: p.dela }) };
 }
 /** Pedidos que falam de uma pessoa: sem nome, herdam o do vizinho. */
-export const DE_PESSOA = new Set<Faz>(['receita', 'atestado', 'exame', 'encaminha', 'marcar', 'remarcar', 'desmarcar', 'volta', 'receber', 'mensagem', 'ficha']);
+export const DE_PESSOA = new Set<Faz>(['receita', 'atestado', 'exame', 'encaminha', 'marcar', 'remarcar', 'desmarcar', 'volta', 'receber', 'pix', 'mensagem', 'ficha']);
 
 export interface Pedido { /** A frase como foi lida, com números e dedo trocado já arrumados. */ lida: string; passos: Passo[] }
 export function entende(frase: string, c: Contexto): Pedido {

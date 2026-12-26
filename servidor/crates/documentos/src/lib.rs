@@ -40,6 +40,7 @@ pub fn rotas() -> Router<App> {
         .route("/p/preconsulta", put(preconsulta::grava))
         .route("/p/preconsulta/enviar", post(preconsulta::envia))
         .route("/p/chegada", post(chegada::chega))
+        .route("/p/pagar", post(chegada::paga))
         .route("/p/atraso", post(chegada::atrasa))
         .route("/p/presenca", post(presenca::responde))
         .route("/p/papel", get(paciente::papel))

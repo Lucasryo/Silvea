@@ -280,24 +280,8 @@ const formaDita = (c: Caso): Campo[] => {
   const f = c.p.forma;
   return f ? [{ k: 'forma', nome: 'Como', jeito: 'escolha', ...daFrase(f), t: FORMAS.find((x) => x.v === f.v)?.t ?? '', opcoes: FORMAS }] : [];
 };
-/** Só o horário de hoje recebe no balcão. Sem ele, quem cuida do caixa lança. */
-async function doBalcao(c: Caso): Promise<void> {
-  const q = pessoa(c);
-  c.tira('horario');
-  c.nao = '';
-  if (!q) return;
-  const h = agenda.doDia(sessao.hoje).filter((x) => x.paciente.id === q.id && x.situacao !== 'faltou');
-  const x = h.find((y) => ['atendimento', 'finalizado', 'chegou'].includes(y.situacao)) ?? h[0];
-  if (x) {
-    c.poe({ k: 'horario', nome: 'Da visita', jeito: 'escolha', v: x.id, t: `${agenda.nomeTipo(x.tipo_id)}, ${dizQuando(horaDe(x)).toLowerCase()}`, de: 'da agenda de hoje', opcoes: h.length > 1 ? h.map((y) => ({ v: y.id, t: `${agenda.nomeTipo(y.tipo_id)}, ${dizQuando(horaDe(y)).toLowerCase()}` })) : undefined });
-    if (!c.acha('valor')?.v) {
-      const b = await le<Balcao>(`/balcao/${x.id}`).catch(() => null);
-      const conta = b && (await import('../pix/chave')).contas(b)[0];
-      if (conta) c.poe({ k: 'valor', nome: 'Valor', jeito: 'reais', v: conta.valor, t: reais(conta.valor), de: conta.diz || 'do que falta receber', precisa: true });
-    }
-  } else if (!sessao.pode('EditarFinanceiro')) c.nao = `${q.nome} não tem horário hoje. Quem cuida do caixa lança este valor.`;
-  if (!c.acha('valor')) c.poe(vazio('valor', 'Valor', 'reais', 'Quanto?'));
-}
+/** O que se cobra e do que é. Desce só quando o pedido é de dinheiro. */
+const cobra = () => import('./cobra');
 
 const DE: Record<Faz, Regra> = {
   receita: {
@@ -505,10 +489,10 @@ const DE: Record<Faz, Regra> = {
       const { valor } = c.p;
       if (valor) c.poe({ k: 'valor', nome: 'Valor', jeito: 'reais', ...daFrase(valor), t: reais(valor.v), precisa: true });
       for (const f of formaDita(c)) c.poe(f);
-      await doBalcao(c);
+      await (await cobra()).doBalcao(c);
     },
     async depois(c, k) {
-      if (k === 'quem') await doBalcao(c);
+      if (k === 'quem') await (await cobra()).doBalcao(c);
     },
     async leva(c) {
       const h = c.v<Id>('horario'), valor = c.v<number>('valor'), forma = c.v<Forma>('forma');
@@ -524,6 +508,20 @@ const DE: Record<Faz, Regra> = {
     },
     botao: () => 'Abrir o recebimento',
     diz: () => 'Nada entra no caixa antes de você confirmar.',
+  },
+  pix: {
+    titulo: () => 'Cobrar no Pix',
+    async junta(c) {
+      await quem(c);
+      await (await cobra()).doPix(c, await pelaFrente());
+    },
+    async depois(c, k) {
+      if (k !== 'valor') await (await cobra()).doPix(c, await pelaFrente(), k);
+    },
+    aqui: async (c) => (await cobra()).gera(c),
+    leva: async (c) => (await cobra()).leva(c),
+    botao: () => 'Gerar o Pix',
+    diz: () => 'Só entra no caixa quando alguém confirmar.',
   },
   despesa: {
     titulo: () => 'Despesa',
@@ -697,8 +695,8 @@ function fechado(c: Caso): { profissional_id: Id | null; sala_id: null; inicio: 
 }
 
 export const caso = (p: Passo, m: Mundo): Caso => new Caso(p, m, DE[p.faz]);
-/** O passo da pessoa: faz aqui, se der, ou leva à tela. Devolve se acabou e se saiu da busca. */
-export async function segue(c: Caso, levar = !c.r.aqui): Promise<'feito' | 'levado' | null> {
+/** O passo da pessoa: faz aqui, se der, ou leva à tela. Devolve se acabou e se saiu da busca. O código do Pix precisa de lugar para aparecer: fora da conversa, é a janela de receber. */
+export async function segue(c: Caso, levar = !c.r.aqui || c.faz === 'pix'): Promise<'feito' | 'levado' | null> {
   c.indo = true;
   c.erro = '';
   c.saida = null;

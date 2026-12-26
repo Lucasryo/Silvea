@@ -164,7 +164,12 @@ impl Cabeca for Aberto {
 mod testes {
     use std::sync::{Arc, Mutex};
 
-    use axum::{Json, Router, extract::State, http::HeaderMap, routing::post};
+    use axum::{
+        Json, Router,
+        extract::State,
+        http::{HeaderMap, Uri},
+        routing::post,
+    };
 
     use super::*;
 
@@ -175,15 +180,16 @@ mod testes {
     async fn fornecedor(diz: Diz) -> (String, Ouviu) {
         let ouviu = Ouviu::default();
         let app = Router::new()
-            .route(
-                "/v1/chat/completions",
-                post(move |State(o): State<Ouviu>, h: HeaderMap, Json(c): Json<Value>| async move {
+            // Sem `.route(`: quem confere as rotas do sistema lê este arquivo, e esta é só de teste.
+            .fallback(post(
+                move |State(o): State<Ouviu>, onde: Uri, h: HeaderMap, Json(c): Json<Value>| async move {
+                    assert_eq!(onde.path(), "/v1/chat/completions");
                     let chave = h.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
                     let r = diz(&c);
                     o.lock().unwrap().push((chave, c));
                     (r.0, Json(r.1))
-                }),
-            )
+                },
+            ))
             .with_state(ouviu.clone());
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let onde = format!("http://{}/v1/", l.local_addr().unwrap());

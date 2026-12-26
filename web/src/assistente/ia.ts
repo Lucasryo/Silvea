@@ -4,7 +4,7 @@ import { ia, pergunta } from '../ia/pede.svelte';
 import { sessao } from '../nucleo/sessao.svelte';
 import { vira, type Lido } from './lido';
 
-const TODOS: Faz[] = ['receita', 'atestado', 'exame', 'encaminha', 'marcar', 'remarcar', 'desmarcar', 'volta', 'bloquear', 'receber', 'despesa', 'recado', 'tarefa', 'baixa', 'mensagem', 'ficha', 'imprimir', 'atraso'];
+const TODOS: Faz[] = ['receita', 'atestado', 'exame', 'encaminha', 'marcar', 'remarcar', 'desmarcar', 'volta', 'bloquear', 'receber', 'pix', 'despesa', 'recado', 'tarefa', 'baixa', 'mensagem', 'ficha', 'imprimir', 'atraso'];
 
 export async function podeIa(): Promise<boolean> {
   if (!sessao.tem('ia_conversa')) return false;

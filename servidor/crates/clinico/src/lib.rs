@@ -8,6 +8,7 @@ pub mod avisos;
 mod catalogo;
 mod cuidado;
 mod desfazer;
+mod duvida;
 mod engano;
 pub mod farmacia;
 mod ficha;
@@ -46,6 +47,7 @@ pub fn rotas() -> Router<App> {
         .route("/frases", get(frases::lista))
         .route("/frases/{atalho}", put(frases::grava).delete(frases::apaga))
         .route("/medicamentos", get(catalogo::busca))
+        .route("/medicamentos/duvida", get(duvida::ve))
         .route("/receitas", get(receitas::minhas).post(receitas::cria))
         .route("/receitas/costumo", get(receitas::costumo))
         .route("/receitas/{id}", get(receitas::le).put(receitas::grava).delete(receitas::apaga))

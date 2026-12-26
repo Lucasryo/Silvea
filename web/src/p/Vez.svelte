@@ -6,6 +6,7 @@
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import type { Clinica } from '../nucleo/tipos';
   import Guarda from './Guarda.svelte';
+  import PagaVez from './PagaVez.svelte';
   import { chama, insiste } from './porta';
   import { quem } from './respostas';
   import { tela } from './tela.svelte';
@@ -116,7 +117,7 @@
 
 {#if noVideo && video}
   {#await import('./Video.svelte')}<div class="corpo" role="status"><p class="apoio">Abrindo</p></div>{:then m}<m.default {clinica} d={video} vez={v} {frente} telefone={telefone ?? null} onentra={async () => { if (!dentro) await insiste(busca, (e) => (tela.semRede = e)); }} onsai={() => { noVideo = false; void olhaVideo(); }} />{:catch}<div class="corpo"><h1>A internet caiu no meio.</h1><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></div>{/await}
-{:else}{#key v.situacao}
+{:else}{#snippet pagar()}{#if v.a_pagar}<PagaVez a={v.a_pagar} {ato} clinica={clinica.nome} forte={v.situacao === 'finalizado'} />{/if}{/snippet}{#key v.situacao}
   <div class="corpo" aria-live="polite">
     {#if vez}
       <div class="sobe">{#if animal}<h1 class="grande">É a vez de {animal}.</h1>{:else}<p class="diz">{nome},</p><h1 class="grande">é a sua vez.</h1>{/if}{#if v.chamado?.sala}<p class="sala">{v.chamado.sala}</p>{/if}<p class="diz">{alta(quem(v.profissional))} espera {animal ? 'vocês' : 'você'}{podeEntrar ? ' no vídeo' : ''}.</p></div>
@@ -129,6 +130,7 @@
         <p class="diz">{#if v.previsao}Devemos chamar perto das <b>{h(v.previsao)}</b>.{' '}{/if}Seu horário é às {h(v.inicio)}, com {quem(v.profissional)}.</p>
       </div>
       {#if podeEntrar}<button class="bt tinta todo sobe" style:--i={2} onclick={() => (noVideo = true)}>Entrar na sala de vídeo</button>{/if}
+      {@render pagar()}
       <div class="depois sobe" style:--i={3}>
         {#if onadianta}<h2>Enquanto isso</h2><button class="passo" onclick={onadianta}><span class="cresce"><b>Adiantar a conversa</b><span class="apoio">Conte como {animal || 'você'} está, em {minutos} minutos</span></span></button>
         {:else if onrevisa}<button class="passo" onclick={onrevisa}><span class="cresce"><b>Ver minhas respostas</b></span></button>{/if}
@@ -136,6 +138,7 @@
       </div>
     {:else if v.situacao === 'finalizado'}
       <div class="sobe"><h1>{alta(ato)} feita{ei}.</h1><p class="diz">{v.por_video ? 'Obrigado pela conversa' : 'Obrigado por vir'}. Ficou alguma dúvida? Fale com a {clinica.nome}.</p></div>
+      {@render pagar()}
     {:else if v.situacao === 'cancelado'}
       <div class="sobe">
         <h1 class="grande">{v.pode_voltar ? 'Tudo bem, desmarcamos.' : 'Este horário foi desmarcado.'}</h1>
@@ -154,6 +157,7 @@
         {#if v.casa_atrasada_min && !v.atraso_min}<p class="tarde sobe"><span>Hoje a agenda corre uns <b>{v.casa_atrasada_min} minutos atrasada</b>. {v.por_video ? 'Fique com calma' : 'Pode vir com calma'}: avisamos aqui a sua vez.</span></p>{/if}
         {#if v.atraso_min}<p class="tarde sobe" role="status"><span>{alta(avisa)} já sabe: você chega perto das <b>{h(new Date(Date.parse(v.inicio) + v.atraso_min * 60_000).toISOString())}</b>.</span></p>{/if}
       </div>
+      {#if !sai}{@render pagar()}{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <div class="chao">
         {#if sai}

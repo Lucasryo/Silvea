@@ -275,10 +275,8 @@ pub async fn da_vez(tx: &mut Tx, orcamento: Uuid) -> Resposta<Option<Value>> {
     .fetch_optional(&mut **tx)
     .await?;
     let Some((id, valor, vence_em, parcela, parcelas)) = l else { return Ok(None) };
-    let r: Option<Recebe> = sqlx::query_as("select tipo, chave, nome, cidade, versao from pix_recebe")
-        .fetch_optional(&mut **tx)
-        .await?;
-    let pix = r
+    let pix = da_casa(tx)
+        .await?
         .map(|r| {
             let c = codigo(&r, valor, id);
             Ok::<_, Erro>(json!({ "qr": desenho(&c)?, "codigo": c, "nome": r.nome }))
@@ -287,6 +285,113 @@ pub async fn da_vez(tx: &mut Tx, orcamento: Uuid) -> Resposta<Option<Value>> {
     Ok(Some(
         json!({ "valor": valor, "vence_em": vence_em, "parcela": parcela, "parcelas": parcelas, "pix": pix }),
     ))
+}
+
+/// O que a visita tem para pagar pelo celular. Só a particular: convênio e pacote já têm quem pague.
+struct NoCelular {
+    /// A cobrança que já existe, com o dia em que vence.
+    aberta: Option<(Uuid, i64)>,
+    /// Sem cobrança ainda: o preço da tabela ou o que foi feito na visita.
+    nova: Option<(i64, Vec<Uuid>)>,
+    pago: i64,
+}
+
+fn no_celular(v: &Value) -> NoCelular {
+    let lista = |k: &str| v[k].as_array().cloned().unwrap_or_default();
+    let id = |l: &Value| l["id"].as_str().and_then(|t| Uuid::parse_str(t).ok());
+    let daqui = |l: &Value| l["daqui"] == true;
+    let valor = |l: &Value| l["valor"].as_i64().unwrap_or(0);
+    let aberta = lista("abertas").iter().find(|l| daqui(l)).and_then(|l| Some((id(l)?, valor(l))));
+    let recebidas = lista("recebidas");
+    let pago =
+        recebidas.iter().filter(|l| daqui(l)).map(|l| valor(l) - l["devolvido"].as_i64().unwrap_or(0)).sum();
+    let feitos = lista("feitos");
+    let soma: i64 = feitos.iter().map(valor).sum();
+    let nova = if soma > 0 {
+        Some((soma, feitos.iter().filter_map(id).collect()))
+    } else {
+        v["preco"].as_i64().filter(|_| v["convenio"].is_null()).map(|p| (p, vec![]))
+    };
+    NoCelular { nova: nova.filter(|_| aberta.is_none()), aberta, pago }
+}
+
+async fn da_casa(tx: &mut Tx) -> Resposta<Option<Recebe>> {
+    Ok(sqlx::query_as("select tipo, chave, nome, cidade, versao from pix_recebe")
+        .fetch_optional(&mut **tx)
+        .await?)
+}
+
+/// A conta desta visita para o celular do paciente: `{valor, pago, pix}`. `pix` só existe depois que ele pede para
+/// pagar, porque é aí que a cobrança nasce. Nulo quando não há o que pagar por ali, ou a clínica não tem chave.
+///
+/// # Errors
+/// Banco fora do ar.
+pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<Option<Value>> {
+    let Some(r) = da_casa(tx).await? else { return Ok(None) };
+    let Some(v) = balcao::da_visita(tx, fuso, compromisso).await? else { return Ok(None) };
+    let c = no_celular(&v);
+    Ok(match (&c.aberta, &c.nova) {
+        (Some((id, valor)), _) => {
+            let t = codigo(&r, *valor, *id);
+            Some(
+                json!({ "valor": valor, "pago": false, "pix": { "qr": desenho(&t)?, "codigo": t, "nome": r.nome } }),
+            )
+        }
+        (None, Some((valor, _))) => Some(json!({ "valor": valor, "pago": false, "pix": null })),
+        (None, None) if c.pago > 0 => Some(json!({ "valor": c.pago, "pago": true, "pix": null })),
+        _ => None,
+    })
+}
+
+/// "Pagar agora", do celular: a cobrança nasce com o preço da clínica, nunca com um valor vindo de fora. Tocar de novo
+/// acha a mesma. `criou` é quem fez o link: é a pessoa da equipe que responde pelo lançamento.
+///
+/// # Errors
+/// `nada_a_pagar` quando não há conta por ali.
+pub async fn paga_a_visita(
+    tx: &mut Tx,
+    clinica: Uuid,
+    fuso: &str,
+    compromisso: Uuid,
+    criou: Uuid,
+) -> Resposta<Value> {
+    let nada = || Erro::conflito("nada_a_pagar", "Não há nada a pagar por aqui agora. Fale com a clínica.");
+    // Trava antes de olhar: dois toques juntos, ou o balcão no mesmo instante, não cobram duas vezes.
+    sqlx::query("select 1 from compromissos where id = $1 for no key update")
+        .bind(compromisso)
+        .execute(&mut **tx)
+        .await?;
+    if da_casa(tx).await?.is_none() {
+        return Err(nada());
+    }
+    let v = balcao::da_visita(tx, fuso, compromisso).await?.ok_or_else(nada)?;
+    let c = no_celular(&v);
+    if c.aberta.is_none() {
+        let (valor, feitos) = c.nova.ok_or_else(nada)?;
+        let id = nucleo::novo_id();
+        sqlx::query(
+            "with m as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, \
+                          paciente_id, compromisso_id, criado_por) \
+                        select $1, $2, 'entrada', t.nome, 'atendimentos', $3, h.hoje, h.hoje, c.paciente_id, c.id, $4 \
+                        from compromissos c join tipos_atendimento t on t.id = c.tipo_id, \
+                          (select (now() at time zone $5)::date as hoje) h where c.id = $6 returning id, versao), \
+               h as (insert into auditoria (clinica_id, id, acao, alvo, alvo_id, detalhe) \
+                 select $1, id_em_ordem(), 'lancou', 'caixa', m.id, jsonb_build_object('por', 'celular', 'valor', $3::bigint) from m) \
+             select avisa('caixa', m.id, m.versao) from m",
+        )
+        .bind(clinica)
+        .bind(id)
+        .bind(valor)
+        .bind(criou)
+        .bind(fuso)
+        .bind(compromisso)
+        .execute(&mut **tx)
+        .await?;
+        if !feitos.is_empty() {
+            crate::producao::cobre(tx, id, valor, &feitos).await?;
+        }
+    }
+    da_visita(tx, fuso, compromisso).await?.ok_or_else(nada)
 }
 
 #[cfg(test)]

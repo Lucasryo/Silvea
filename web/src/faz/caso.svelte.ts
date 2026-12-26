@@ -60,6 +60,8 @@ export class Caso {
   feito = $state(false);
   /** O horário que saiu daqui: é dele o comprovante, e é dele que se fala depois. */
   horario = $state<Id>('');
+  /** A cobrança que saiu daqui: é dela o código do Pix. */
+  conta = $state<Id>('');
   constructor(readonly p: Passo, readonly m: Mundo, readonly r: Regra) {
     this.faz = p.faz;
   }

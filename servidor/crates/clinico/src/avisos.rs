@@ -310,6 +310,14 @@ const APELIDOS: &[(&str, &[&str])] = &[
 pub fn de_marca(palavra: &str) -> bool {
     APELIDOS.iter().any(|(a, _)| *a == palavra)
 }
+/// O que a marca leva, com o principal na frente. A de duas palavras vale antes da de uma.
+pub fn da_marca(nome: &[String]) -> Option<&'static [&'static str]> {
+    let duas = nome.get(..2).map(|d| d.join(" "));
+    [duas.as_deref(), nome.first().map(String::as_str)]
+        .into_iter()
+        .flatten()
+        .find_map(|n| APELIDOS.iter().find(|(a, _)| *a == n).map(|(_, leva)| *leva))
+}
 /// Palavras que aparecem em remédios sem parentesco: sozinhas não dizem nada.
 #[rustfmt::skip]
 const COMUNS: &[&str] = &[

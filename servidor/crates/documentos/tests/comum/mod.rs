@@ -202,7 +202,7 @@ pub async fn areas_da(b: &Prova, casa: usize, areas: &[&str]) {
 /// A paciente da casa 0 vira animal, com tutor.
 pub async fn vira_animal(b: &Prova) {
     let (c, t) = (&b.casas[0], novo_id());
-    sqlx::query("update pacientes set nome = 'Pipoca', cpf = null, nascimento = current_date - interval '3 years 2 months' where id = $1")
+    sqlx::query("update pacientes set nome = 'Pipoca', cpf = null, nascimento = (now() at time zone 'America/Sao_Paulo')::date - interval '3 years 2 months' where id = $1")
         .bind(c.paciente).execute(&b.dono).await.unwrap();
     sqlx::query("insert into tutores (clinica_id, id, nome, cpf, telefone, endereco) values ($1, $2, 'Otto Lemos', '52998224725', '(11) 90000-0001', 'Rua das Figueiras, 8')")
         .bind(c.id).bind(t).execute(&b.dono).await.unwrap();

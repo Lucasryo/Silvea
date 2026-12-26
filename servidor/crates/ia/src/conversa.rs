@@ -52,7 +52,8 @@ Sem travessão e sem jargão. Nunca diga que algo foi feito, marcado ou enviado.
 diga que isso é com quem atende. Havendo passo ou pergunta, `fala` vazia.";
 
 /// O que o sistema sabe fazer. É a lista de `web/src/faz/entende.ts`: código novo lá entra aqui.
-const FAZ: [(&str, &str); 18] = [
+const FAZ: [(&str, &str); 19] = [
+    ("pix", "gerar o código Pix para o paciente pagar"),
     ("receita", "receitar remédio"),
     ("atestado", "atestado de dias ou de comparecimento"),
     ("exame", "pedir exame"),

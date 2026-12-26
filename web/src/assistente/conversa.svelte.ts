@@ -14,6 +14,7 @@ import { doSistema, TELAS } from '../nucleo/telas';
 import { hora, partes, somaDias } from '../nucleo/tempo';
 import { plural, primeiro } from '../nucleo/texto';
 import type { Compromisso, Dia, Id, Instante, Lista, PacienteCurto } from '../nucleo/tipos';
+import type { Quem } from '../pergunta/quem';
 import type { Resposta } from '../pergunta/responde';
 import { prontos, type Atalho } from './atalhos';
 import { jeito } from './jeito.svelte';
@@ -29,8 +30,8 @@ export interface DoLote { id: Id; quem: { id: Id; nome: string }; hora: string; 
 export type Conteudo =
   | { t: 'fala'; texto: string }
   | { t: 'diz'; texto: string; sugere?: string[]; tela?: { raiz: string; nome: string } }
-  | { t: 'resposta'; pergunta: string; frase: string; sub: string; linhas: { nome: string; sub: string; valor?: string }[]; mais: number; fonte: string }
-  | { t: 'pedido'; faz: Faz; titulo: string; frase: string; campos: Linha[]; fim: 'aberto' | 'feito' | 'levado' | 'deixado'; diz: string; horario?: Id; passo?: Id; quem?: { id: Id; nome: string }; ia?: true }
+  | { t: 'resposta'; pergunta: string; frase: string; sub: string; linhas: { nome: string; sub: string; valor?: string }[]; mais: number; fonte: string; quem?: { id: Id; nome: string } }
+  | { t: 'pedido'; faz: Faz; titulo: string; frase: string; campos: Linha[]; fim: 'aberto' | 'feito' | 'levado' | 'deixado'; diz: string; horario?: Id; conta?: Id; passo?: Id; quem?: { id: Id; nome: string }; ia?: true }
   | { t: 'lote'; dia: Dia; nomes: string[]; fim: 'aberto' | 'feito' | 'deixado'; prontas: number }
   /** O cartão desceu para junto da frase que o mudou: aqui não resta nada para ler. */
   | { t: 'mudou' };
@@ -133,7 +134,7 @@ class Conversa {
     const c = this.#motor.contexto();
     if (!t) return null;
     if (this.#motor.paraTodos(t, c) !== null && this.#motor.podePedir('mensagem', c)) return 'Mensagem para todos do dia';
-    if (pareceP(t) && this.#motor.sabe(t)) return 'Pergunta';
+    if ((pareceP(t) && this.#motor.sabe(t)) || this.#motor.deAlguem(t)) return 'Pergunta';
     const l = (await this.#motor.lePedido(t.replace(COM_PAPEL, ''), c)).passos;
     if (l.length) return l.map((p) => this.#regras.caso(p, { ...c, aberto: null })).map((x) => x.r.titulo(x)).join(' e ');
     return this.#motor.sabe(t) ? 'Pergunta' : null;
@@ -183,7 +184,7 @@ class Conversa {
       this.#guardado.set(f.id, JSON.stringify(f.conteudo));
       return new Fala(f.id, f.quem, f.criado_em, f.conteudo);
     });
-    this.pessoa = this.falas.map((f) => pedidoDe(f)?.quem).findLast(Boolean) ?? null;
+    this.pessoa = this.falas.map((f) => (f.c?.t === 'resposta' ? f.c.quem : pedidoDe(f)?.quem)).findLast(Boolean) ?? null;
   }
   async apaga(x: NaLista): Promise<void> {
     try {
@@ -236,7 +237,17 @@ class Conversa {
     });
   }
 
-  async manda(dito: string, { solto = false, espera = false } = {}): Promise<void> {
+  /** Quem a pessoa apontou com o arroba nesta frase. Vale sobre o que o nome acharia: não há dúvida de quem é. */
+  #apontados: Quem[] = [];
+  /** O nome inteiro confunde a leitura ("Nair Domingos" não é um domingo): as regras e a IA leem só o primeiro. */
+  #curto(texto: string): string {
+    return this.#apontados.reduce((t, q) => t.replaceAll(q.nome, primeiro(q.nome)), texto);
+  }
+  #apontado(dito: string | undefined): Quem | undefined {
+    const v = this.#apontados;
+    return dito ? v.find((q) => casa(q.nome, dito.split(' ')[0]!)) : v.length === 1 ? v[0] : undefined;
+  }
+  async manda(dito: string, { solto = false, espera = false, apontados = [] as Quem[] } = {}): Promise<void> {
     const texto = dito.replace(/_{2,}/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600);
     if (!texto || this.indo) return;
     this.indo = true;
@@ -247,7 +258,8 @@ class Conversa {
     const onde = this.id;
     try {
       await this.#carrega();
-      await this.#entende(texto, f, solto);
+      this.#apontados = apontados;
+      await this.#entende(this.#curto(texto), f, solto);
     } catch (e) {
       f.c = { t: 'diz', texto: recado(e) };
     }
@@ -306,7 +318,7 @@ class Conversa {
 
     const outra = this.#ultimaPergunta && this.#motor.mesmaPergunta(this.#ultimaPergunta, texto);
     if (outra && (await this.#pergunta(outra, f))) return;
-    if (pareceP(texto) && (await this.#pergunta(texto, f))) return;
+    if ((pareceP(texto) || this.#motor.deAlguem(texto)) && (await this.#pergunta(texto, f))) return;
 
     const querPapel = COM_PAPEL.test(texto);
     f.etapa = 'Entendendo o pedido';
@@ -350,13 +362,17 @@ class Conversa {
 
   async #pergunta(texto: string, f: Fala): Promise<boolean> {
     f.etapa = 'Procurando a resposta';
-    const r = await this.#motor.responde(texto);
+    const ap = this.#apontados[0];
+    const r = await this.#motor.responde(texto, ap ? { ...ap, apontado: true } : this.pessoa && { id: this.pessoa.id, nome: this.pessoa.nome });
     if (!r) return false;
     this.#ultimaPergunta = texto;
     if (r === 'sem_acesso') f.c = { t: 'diz', texto: 'Seu acesso não inclui essa parte. A gerência pode mudar em Quem pode o quê.' };
     else {
       f.resposta = r;
-      f.c = { t: 'resposta', pergunta: texto, frase: r.frase, sub: r.sub, linhas: r.linhas.map(({ nome, sub, valor }) => ({ nome, sub, ...(valor && { valor }) })), mais: r.mais, fonte: r.fonte };
+      if (r.quem) this.pessoa = r.quem;
+      // O que saiu da ficha de alguém não fica guardado aqui: quem abre a conversa depois pergunta de novo, e lê o de agora.
+      const g = r.clinica ? { frase: r.quem ? `Respondi com a ficha de ${primeiro(r.quem.nome)}.` : 'Respondi com o catálogo de remédios.', sub: 'A ficha muda, então esta resposta não fica guardada.', linhas: [], mais: 0 } : { frase: r.frase, sub: r.sub, linhas: r.linhas.map(({ nome, sub, valor }) => ({ nome, sub, ...(valor && { valor }) })), mais: r.mais };
+      f.c = { t: 'resposta', pergunta: texto, ...g, fonte: r.fonte, ...(r.quem && { quem: r.quem }) };
     }
     return true;
   }
@@ -386,7 +402,11 @@ class Conversa {
     const novas = l.map((p, i) => {
       const f = i ? this.#poe('silvea') : primeira;
       f.espera = primeira.espera;
-      f.caso = this.#regras.caso(p, m);
+      const ap = this.#apontado(p.quem?.v);
+      // Apontou quem é: a pessoa entra pronta, sem busca por nome.
+      const { quem: _, ...resto } = p;
+      const trecho = ap && (p.quem?.trecho || ap.nome);
+      f.caso = ap ? this.#regras.caso({ ...resto, dela: { v: true, trecho: trecho! } }, { ...m, aberto: { ...ap, de: 'da sua frase', consulta: m.aberto?.id === ap.id ? m.aberto.consulta : null } }) : this.#regras.caso(p, m);
       this.#foto(f, 'aberto', '', daIa);
       return f;
     });
@@ -407,7 +427,7 @@ class Conversa {
     const q = c.v<{ id: Id; nome: string }>('quem');
     f.c = {
       t: 'pedido', faz: c.faz, titulo: c.r.titulo(c), frase: c.p.frase, campos: c.campos.filter((x) => x.v !== null).map((x) => ({ n: x.nome, v: x.t })), fim, diz: dito,
-      ...(c.horario && { horario: c.horario }), ...(q && { quem: { id: q.id, nome: q.nome } }), ...(daIa && { ia: true as const }), ...mais,
+      ...(c.horario && { horario: c.horario }), ...(c.conta && { conta: c.conta }), ...(q && { quem: { id: q.id, nome: q.nome } }), ...(daIa && { ia: true as const }), ...mais,
     };
   }
   /** Sem dúvida nenhuma, e com volta, faz na hora. O que a IA leu sempre espera o toque. */
@@ -430,7 +450,7 @@ class Conversa {
     const c = f.caso;
     if (!c || c.indo || !c.pronto) return;
     const antes = passos.vez;
-    const { r, dito } = await avisos.quieto(() => (levar ? this.#regras.segue(c, true) : this.#regras.segue(c)));
+    const { r, dito } = await avisos.quieto(() => this.#regras.segue(c, levar ?? !c.r.aqui));
     if (r) this.#acabou(f, r, dito, antes, querPapel);
     this.guarda();
   }
@@ -454,6 +474,19 @@ class Conversa {
     this.#foto(f, r, dito, undefined, p?.pode ? { passo: p.id } : {});
     this.#lembraQuem(c);
     if (r === 'feito' && querPapel && c.horario) void this.comprovante(c.horario);
+  }
+  /** O código do Pix vai pronto numa mensagem. Quem manda é a pessoa, depois de olhar. */
+  async mandaPix(p: { id: Id; nome: string }, codigo: string, valor: string): Promise<void> {
+    if (this.indo) return;
+    const dito = `Mandar o Pix para ${p.nome}`;
+    const t = `Oi, ${primeiro(p.nome)}! Para pagar ${valor}, copie o código abaixo e cole no seu banco, em Pix copia e cola:\n\n${codigo}`;
+    this.#poe('pessoa', { t: 'fala', texto: dito });
+    const f = this.#poe('silvea');
+    f.espera = true;
+    this.indo = true;
+    await this.#carrega();
+    await this.#abre([{ faz: 'mensagem', frase: dito, dela: { v: true, trecho: '' }, texto: { v: t, trecho: '' } }], f, { ...this.#motor.contexto(), aberto: { ...p, de: 'desta conversa', consulta: null } }).finally(() => (this.indo = false));
+    this.guarda();
   }
   deixa(f: Fala): void {
     if (f.c?.t === 'pedido') f.c = { ...f.c, fim: 'deixado' };

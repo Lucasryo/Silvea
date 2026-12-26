@@ -1,7 +1,14 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { agenda } from '../agenda/estado.svelte';
+  import { pal } from '../areas/palavras.svelte';
   import { temVoz } from '../atendimento/voz.svelte';
+  import { le } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
+  import { anos, horaDe, idade } from '../nucleo/tempo';
+  import { semAcento } from '../nucleo/texto';
+  import type { Lista, PacienteCurto } from '../nucleo/tipos';
+  import type { Quem } from '../pergunta/quem';
   import Icone from '../pecas/Icone.svelte';
   import { casa } from '../menu/frase';
   import { completa, LACUNA, temLacuna, type Atalho } from './atalhos';
@@ -10,11 +17,12 @@
   import { jeito } from './jeito.svelte';
 
   /**
-   * A caixa de escrever e falar. Enter manda; o que foi dito em voz alta vai sozinho quando a pessoa para. Com `/` ela
+   * A caixa de escrever e falar. Enter manda; o que foi dito em voz alta vai sozinho quando a pessoa para. Com `@` ela
+   * aponta a pessoa certa entre as de mesmo nome, com `/` ela
    * vira a lista de atalhos, e a seta para cima traz a última frase.
    */
   let texto = $state('');
-  const { convite, onmanda, onroda, onatalhos, embaixo = false }: { convite: string; onmanda: (t: string) => void; /** `espera`: ninguém escreveu nada agora, então o cartão pede o toque. */ onroda: (passos: string[], espera: boolean) => void; onatalhos: () => void; /** A lista abre para baixo, onde há lugar. */ embaixo?: boolean } = $props();
+  const { convite, onmanda, onroda, onatalhos, embaixo = false }: { convite: string; onmanda: (t: string, apontados: Quem[]) => void; /** `espera`: ninguém escreveu nada agora, então o cartão pede o toque. */ onroda: (passos: string[], espera: boolean) => void; onatalhos: () => void; /** A lista abre para baixo, onde há lugar. */ embaixo?: boolean } = $props();
   let falando = $state('');
   let campo = $state<HTMLTextAreaElement>();
   let caixa = $state<HTMLElement>();
@@ -49,17 +57,71 @@
   }
   /* A lista do `/`. */
   let nao = $state('');
-  const lista = $derived(!falta && texto.startsWith('/') && nao !== texto ? [...jeito.v.atalhos, ...conversa.prontos].filter((a) => casa(a.nome, texto.slice(1))) : null);
+  const atalhos = $derived(!falta && texto.startsWith('/') && nao !== texto ? [...jeito.v.atalhos, ...conversa.prontos].filter((a) => casa(a.nome, texto.slice(1))) : null);
+  /* Quem se aponta com `@`. Sem letra nenhuma, são as pessoas de hoje. */
+  interface Achado extends Quem { sub: string }
+  let arroba = $state.raw<{ de: number; ate: number; q: string } | null>(null);
+  let gente = $state.raw<Achado[] | null>(null);
+  let apontados = $state.raw<Quem[]>([]);
+  const ditos = $derived(apontados.filter((q) => texto.includes(q.nome)));
+  /** Quem já foi embora fica no fim. */
+  const ja = (x: { situacao: string }): number => Number(['finalizado', 'faltou'].includes(x.situacao));
+  function olhaArroba(): void {
+    const ate = campo?.selectionStart ?? texto.length;
+    const m = sessao.pode('VerFichaPaciente') ? /(?:^|\s)@([\p{L}][\p{L}' -]{0,30})?$/u.exec(texto.slice(0, ate)) : null;
+    const q = m?.[1] ?? '';
+    arroba = m && nao !== `@${q}` ? { de: ate - q.length - 1, ate, q } : null;
+    if (!arroba) gente = null;
+  }
+  $effect(() => {
+    const q = arroba?.q.trim();
+    if (q === undefined) return;
+    if (!q) {
+      const dia = agenda.doDia(sessao.hoje).filter((x) => x.situacao !== 'cancelado').sort((a, b) => ja(a) - ja(b) || a.inicio.localeCompare(b.inicio));
+      gente = [...new Map(dia.map((x) => [x.paciente.id, { id: x.paciente.id, nome: x.paciente.nome, sub: `hoje às ${horaDe(x.inicio, sessao.fuso)}` }])).values()].slice(0, 6);
+      return;
+    }
+    let vale = true;
+    const espera = setTimeout(() => {
+      le<Lista<PacienteCurto>>(`/pacientes?busca=${encodeURIComponent(q)}`).then((r) => {
+        if (vale) gente = r.itens.slice(0, 6).map((x) => ({ id: x.id, nome: x.nome_social ?? x.nome, sub: [anos(idade(x.nascimento, sessao.hoje)), x.convenio].filter(Boolean).join(', ') }));
+      }, () => vale && (gente = []));
+    }, 140);
+    return () => {
+      vale = false;
+      clearTimeout(espera);
+    };
+  });
+  function aponta(q: Achado): void {
+    if (!arroba) return;
+    const antes = `${texto.slice(0, arroba.de)}${q.nome}`, depois = texto.slice(arroba.ate);
+    texto = `${antes}${/^[\s,.;?!]/.test(depois) ? '' : ' '}${depois}`;
+    apontados = [...apontados.filter((x) => x.id !== q.id), { id: q.id, nome: q.nome }];
+    arroba = gente = null;
+    const onde = antes.length + 1;
+    void tick().then(() => { foca(); campo?.setSelectionRange(onde, onde); });
+  }
+  /** O nome achado, com o pedaço que a pessoa escreveu em destaque. */
+  function parte(nome: string): [string, string, string] {
+    const q = semAcento(arroba?.q.trim() ?? ''), i = q ? semAcento(nome).indexOf(q) : -1;
+    return i < 0 || semAcento(nome).length !== nome.length ? [nome, '', ''] : [nome.slice(0, i), nome.slice(i, i + q.length), nome.slice(i + q.length)];
+  }
+  /** As duas listas andam igual: seta, Enter e Esc. */
+  interface Opcao { id: string; vai: () => void }
+  const lista = $derived<Opcao[] | null>(atalhos ? [...atalhos.map((a) => ({ id: a.id, vai: () => escolhe(a) })), { id: 'novo', vai: () => escolhe(undefined) }] : arroba && gente?.length ? gente.map((q) => ({ id: q.id, vai: () => aponta(q) })) : null);
   let vez = $state(0);
   const id = $props.id();
   function tecla(e: KeyboardEvent): void {
     if (e.isComposing) return;
     if (lista) {
       const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-      const total = lista.length + 1;
+      const total = lista.length;
       if (d) vez = (vez + d + total) % total;
-      else if (e.key === 'Escape') nao = texto;
-      else if (e.key === 'Enter' || (e.key === 'Tab' && lista.length)) escolhe(lista[vez]);
+      else if (e.key === 'Escape') {
+        nao = arroba ? `@${arroba.q}` : texto;
+        arroba = null;
+      }
+      else if (e.key === 'Enter' || (e.key === 'Tab' && total > (atalhos ? 1 : 0))) lista[vez]?.vai();
       else return;
       e.preventDefault();
       e.stopPropagation();
@@ -88,7 +150,7 @@
   function manda(): void {
     const t = texto.trim();
     if (!t || conversa.indo) return;
-    if (lista) return escolhe(lista[vez]);
+    if (lista) return lista[vez]?.vai();
     idas++;
     sai(campo, caixa);
     if (falta) {
@@ -97,9 +159,12 @@
       texto = '';
       return onroda(passos, false);
     }
+    const dela = ditos;
     texto = '';
+    apontados = [];
     soVoz = false;
-    onmanda(t);
+    // Escolher alguém deixa um espaço depois do nome: antes do ponto ele sobra.
+    onmanda(dela.length ? t.replace(/ +([?!.,;:])/g, '$1') : t, dela);
     foca();
   }
   function dita(t: string): void {
@@ -125,19 +190,29 @@
   onkeyup={(e) => (e.code === 'KeyV' || e.key === 'Alt') && fala?.solta()}
 />
 <form bind:this={caixa} onsubmit={(e) => { e.preventDefault(); manda(); }}>
-  {#if lista}
+  {#if atalhos}
     <div class={['lista', 'surge', { embaixo }]} id="{id}-l" role="listbox" aria-label="Atalhos">
-      {#each lista as a, i (a.id)}
+      {#each atalhos as a, i (a.id)}
         <button type="button" role="option" id="{id}-{i}" tabindex="-1" aria-selected={vez === i} onpointermove={() => (vez = i)} onpointerdown={(e) => e.preventDefault()} onclick={() => escolhe(a)}><b>{a.nome}</b><span class="corta">{a.passos.join(', ').replaceAll(LACUNA, '...')}</span></button>
       {/each}
-      <button type="button" role="option" id="{id}-{lista.length}" tabindex="-1" aria-selected={vez === lista.length} onpointermove={() => (vez = lista.length)} onpointerdown={(e) => e.preventDefault()} onclick={() => escolhe(undefined)}><b>{lista.length ? 'Criar ou mudar atalhos' : 'Nenhum com esse nome. Criar atalho'}</b></button>
+      <button type="button" role="option" id="{id}-{atalhos.length}" tabindex="-1" aria-selected={vez === atalhos.length} onpointermove={() => (vez = atalhos.length)} onpointerdown={(e) => e.preventDefault()} onclick={() => escolhe(undefined)}><b>{atalhos.length ? 'Criar ou mudar atalhos' : 'Nenhum com esse nome. Criar atalho'}</b></button>
     </div>
+  {:else if arroba && gente}
+    {#if gente.length}
+      <div class={['lista', 'surge', { embaixo }]} id="{id}-l" role="listbox" aria-label={pal.Uns}>
+        {#each gente as q, i (q.id)}
+          {const [a, b, c] = $derived(parte(q.nome))}
+          <button type="button" role="option" id="{id}-{i}" tabindex="-1" aria-selected={vez === i} onpointermove={() => (vez = i)} onpointerdown={(e) => e.preventDefault()} onclick={() => aponta(q)}><b class="corta">{a}<mark>{b}</mark>{c}</b><span class="corta">{q.sub}</span></button>
+        {/each}
+      </div>
+    {:else}<p class={['lista', 'surge', 'ninguem', { embaixo }]} role="status">{arroba.q ? 'Ninguém com esse nome.' : 'Escreva o nome.'}</p>{/if}
   {/if}
   {#if falta}<p class="sobre surge"><span class="cresce"><b>{falta.nome}</b>{#each falta.passos as p, i (i)}<span class="vai-ser">{#each p.split(LACUNA) as x, j (j)}{#if j}<mark>{texto.trim() || '...'}</mark>{/if}{x}{/each}</span>{/each}</span><button type="button" class="tira" aria-label="Deixar o atalho" onclick={() => { falta = null; texto = ''; foca(); }}><Icone nome="x" /></button></p>
+  {:else if ditos.length}<p class="sobre surge">Falando de {ditos.map((q) => q.nome).join(' e ')}</p>
   {:else if conversa.pessoa}<p class="sobre surge">Falando de {conversa.pessoa.nome}<button type="button" class="tira" aria-label="Parar de falar de {conversa.pessoa.nome}" onclick={() => { conversa.pessoa = null; foca(); }}><Icone nome="x" /></button></p>{/if}
   <textarea bind:this={campo} bind:value={texto} rows="1" maxlength="600" aria-label="Peça ou pergunte" placeholder={falando || (falta ? 'Escreva o que falta' : convite)}
     aria-controls={lista ? `${id}-l` : undefined} aria-autocomplete="list" aria-activedescendant={lista ? `${id}-${vez}` : undefined}
-    oninput={() => { soVoz = false; vez = 0; nao = ''; }} onkeydown={tecla}></textarea>
+    oninput={() => { soVoz = false; vez = 0; nao = ''; olhaArroba(); }} onclick={olhaArroba} onkeydown={tecla}></textarea>
   {#if temVoz && sessao.tem('ditado')}{#await import('../faz/Fala.svelte') then { default: Fala }}<Fala bind:this={fala} ondito={dita} onvindo={(x) => (falando = x)} onfim={() => soVoz && manda()} />{/await}{/if}
   {#if conversa.naIa}<button type="button" class="bt surge" onclick={() => { conversa.para(); foca(); }}>Parar</button>
   {:else}<button class="bt tinta so vai" aria-label="Mandar" disabled={!texto.trim() || conversa.indo}>{#key idas}<span class={{ foi: idas }}><Icone nome="sobe" /></span>{/key}</button>{/if}
@@ -247,7 +322,17 @@
     max-width: 100%;
     font-weight: 600;
   }
-  .lista .corta {
+  .lista mark {
+    background: none;
+    box-shadow: inset 0 -2px var(--cor);
+    color: inherit;
+  }
+  .ninguem {
+    padding: 14px 20px;
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
+  .lista span.corta {
     min-width: 0;
     color: var(--tinta-2);
     font-size: 13px;

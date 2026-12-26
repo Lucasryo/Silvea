@@ -33,6 +33,13 @@ pub async fn ve(
 ) -> Resposta<Json<Value>> {
     exige(&s)?;
     let mut tx = app.tx(&s).await?;
+    let v = da_visita(&mut tx, &s.clinica.fuso, compromisso).await?;
+    tx.commit().await?;
+    v.map(Json).ok_or(Erro::NaoEncontrado)
+}
+
+/// A conta de um horário. É a mesma no balcão e no celular do paciente, para os dois nunca dizerem valores diferentes.
+pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<Option<Value>> {
     let v: Option<J<Value>> = sqlx::query_scalar(
         "with c as (select c.id, c.paciente_id, t.nome as tipo, coalesce(pt.preco, t.preco) as preco, \
              coalesce(v.nome, nullif(p.convenio, 'Particular')) as convenio, coalesce(p.nome_social, p.nome) as nome, \
@@ -67,11 +74,10 @@ pub async fn ve(
            'preco', case when not exists (select 1 from l where l.daqui) and not c.no_pacote then nullif(c.preco, 0) end) from c",
     )
     .bind(compromisso)
-    .bind(&s.clinica.fuso)
-    .fetch_optional(&mut *tx)
+    .bind(fuso)
+    .fetch_optional(&mut **tx)
     .await?;
-    tx.commit().await?;
-    v.map(|J(v)| Json(v)).ok_or(Erro::NaoEncontrado)
+    Ok(v.map(|J(v)| v))
 }
 
 #[derive(Deserialize)]

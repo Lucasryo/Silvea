@@ -331,6 +331,86 @@ async fn chegada_uma_vez_so_no_dia(dono: PgPool) {
     assert_eq!(codigo(&(r.0, r.1)), (422, "link_fechado"));
 }
 
+/// Pagar a própria consulta: o preço é o da clínica, dois toques não cobram duas vezes, e o Pix é só o da casa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn paga_a_consulta_pelo_celular(dono: PgPool) {
+    let b = banca(dono).await;
+    sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'pix_consulta', 'ligado' from clinicas")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let (casa, vizinha) = (&b.casas[0], &b.casas[1]);
+    let c = b.compromisso(0, "confirmado", "1").await;
+    sqlx::query("update tipos_atendimento set preco = 35000").execute(&b.dono).await.unwrap();
+    let chave = "insert into pix_recebe (clinica_id, tipo, chave, nome, cidade) values ($1, 'email', $2, 'Clinica', 'Sao Paulo')";
+    sqlx::query(chave).bind(vizinha.id).bind("vizinha@b.exemplo").execute(&b.dono).await.unwrap();
+
+    // Só a vizinha tem chave: aqui não aparece nada, e o pedido não cria cobrança.
+    let (mut cel, v) = b.aberto(Recepcao, "chegada", c).await;
+    assert_eq!(v["chegada"]["a_pagar"], Value::Null, "{v}");
+    let r = b.celular(&mut cel, "POST", "/p/pagar", json!({})).await;
+    assert_eq!(codigo(&(r.0, r.1)), (409, "nada_a_pagar"));
+    assert_eq!(b.conta("select count(*) from lancamentos").await, 0);
+
+    sqlx::query(chave).bind(casa.id).bind("caixa@a.exemplo").execute(&b.dono).await.unwrap();
+    let (_, v, _) = b.celular(&mut cel, "POST", "/p/abrir", json!({})).await;
+    assert_eq!(v["chegada"]["a_pagar"], json!({ "valor": 35_000, "pago": false, "pix": null }), "{v}");
+    // O valor que o celular mandar não vale nada.
+    let (st, p, _) = b.celular(&mut cel, "POST", "/p/pagar", json!({ "valor": 1 })).await;
+    assert_eq!((st, &p["valor"]), (StatusCode::OK, &json!(35_000)), "{p}");
+    let cod = p["pix"]["codigo"].as_str().unwrap();
+    assert!(cod.contains("5406350.00") && cod.contains("caixa@a.exemplo"), "{cod}");
+    let (_, de_novo, _) = b.celular(&mut cel, "POST", "/p/pagar", json!({})).await;
+    assert_eq!(de_novo, p, "dois toques, uma cobrança");
+    assert_eq!(
+        b.conta("select count(*) from lancamentos l join compromissos c on c.id = l.compromisso_id and c.paciente_id = l.paciente_id \
+             where l.situacao = 'previsto' and l.valor = 35000").await,
+        1
+    );
+    assert_eq!(
+        b.conta("select count(*) from auditoria where acao = 'lancou' and usuario_id is null").await,
+        1
+    );
+
+    // A equipe confirmou: o celular diz que está pago, e não cobra outra vez.
+    sqlx::query("update lancamentos set situacao = 'confirmado', forma = 'pix', confirmado_em = now(), confirmado_por = criado_por")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let (_, v, _) = b.celular(&mut cel, "POST", "/p/abrir", json!({})).await;
+    assert_eq!(v["chegada"]["a_pagar"], json!({ "valor": 35_000, "pago": true, "pix": null }), "{v}");
+    let r = b.celular(&mut cel, "POST", "/p/pagar", json!({})).await;
+    assert_eq!(codigo(&(r.0, r.1)), (409, "nada_a_pagar"));
+
+    // Convênio não paga por ali, e o link da pré-consulta diz o mesmo.
+    let outro = b.compromisso(0, "marcado", "2").await;
+    sqlx::query("update tipos_atendimento set preco = 35000").execute(&b.dono).await.unwrap();
+    let (_, v) = b.aberto(Recepcao, "preconsulta", outro).await;
+    assert_eq!(v["preconsulta"]["a_pagar"]["valor"], json!(35_000), "{v}");
+    sqlx::query("update pacientes set convenio = 'Vida Plena'").execute(&b.dono).await.unwrap();
+    let (mut cel, v) = b.aberto(Recepcao, "preconsulta", outro).await;
+    assert_eq!(v["preconsulta"]["a_pagar"], Value::Null, "{v}");
+    let r = b.celular(&mut cel, "POST", "/p/pagar", json!({})).await;
+    assert_eq!(codigo(&(r.0, r.1)), (409, "nada_a_pagar"));
+}
+
+/// Sem ligar o módulo, o celular não fala de dinheiro.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn sem_ligar_ninguem_paga_pelo_celular(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = b.compromisso(0, "confirmado", "1").await;
+    sqlx::query("update tipos_atendimento set preco = 35000").execute(&b.dono).await.unwrap();
+    sqlx::query("insert into pix_recebe (clinica_id, tipo, chave, nome, cidade) select id, 'email', 'a@b.exemplo', 'Clinica', 'Sao Paulo' from clinicas")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let (mut cel, v) = b.aberto(Recepcao, "chegada", c).await;
+    assert_eq!(v["chegada"]["a_pagar"], Value::Null, "{v}");
+    let (st, _, _) = b.celular(&mut cel, "POST", "/p/pagar", json!({})).await;
+    assert!(st.is_client_error());
+    assert_eq!(b.conta("select count(*) from lancamentos").await, 0);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn atraso_avisa_so_no_dia_e_da_para_voltar(dono: PgPool) {
     let b = banca(dono).await;
@@ -569,7 +649,7 @@ async fn o_plano_alimentar_abre_no_celular_enquanto_vale(dono: PgPool) {
     assert_eq!(pede(1, Profissional).await.0, StatusCode::NOT_FOUND);
     sqlx::query(
         "update planos_alimentares set situacao = 'valendo', valendo_em = now(), profissional_id = $1, alimentos = '{}', \
-             celular = '{\"nome\": \"Plano\", \"compras_dias\": 7}', ate = current_date + 10",
+             celular = '{\"nome\": \"Plano\", \"compras_dias\": 7}', ate = (now() at time zone 'America/Sao_Paulo')::date + 10",
     )
     .bind(b.casas[0].profissional)
     .execute(&b.dono)

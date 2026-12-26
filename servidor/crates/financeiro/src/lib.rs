@@ -42,7 +42,7 @@ use axum::{
 use nucleo::{App, Erro};
 
 pub use desfazer::area;
-pub use pix::da_vez as pix_da_vez;
+pub use pix::{da_vez as pix_da_vez, da_visita as pix_da_visita, paga_a_visita};
 
 pub fn rotas() -> Router<App> {
     Router::new()

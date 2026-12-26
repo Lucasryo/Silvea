@@ -6,6 +6,6 @@ export { lePedido } from '../faz/leitor';
 export { costuma, lembra, molde } from '../faz/moldes';
 export { contexto, quemAberto } from '../faz/mundo';
 export { diaClaro } from '../faz/quando';
-export { exemplos, responde, sabe } from '../pergunta/responde';
+export { deAlguem, exemplos, responde, sabe } from '../pergunta/responde';
 export { leIa, podeIa } from './ia';
 export { cortesia, mesmaPergunta, paraTodos, segue } from './seguimento';

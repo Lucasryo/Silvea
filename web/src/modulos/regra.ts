@@ -31,7 +31,7 @@ export const daFala = (m: Modulo): Modulo => {
 };
 /** Os que ligar e desligar muda alguma coisa. Chave que não faz nada não aparece: o resto fica de fora da lista. */
 export const NO_AR = new Set(['agenda', 'prontuario', 'documentos', 'permissoes', 'alergia_interacao', 'busca_geral', 'faz_para_mim', 'assistente', 'ia_conversa', 'recados', 'estoque', 'consentimentos', 'repasses', 'pacotes', 'arcada_3d', 'infusao', 'ia_escrita', 'consulta_falada', 'ditado', 'ia_numeros', 'planos', 'novos_contatos', 'campanhas', 'levar_dados',
-  'agendamento_online', 'encaixe_certo', 'painel_chamada', 'atraso_ao_vivo', 'atalhos', 'exames_no_tempo', 'retorno_no_prazo', 'rotinas', 'hora_do_lembrete', 'nota_fiscal', 'previsao_caixa', 'pasta_contador', 'margem', 'assinar_lote', 'api',
+  'agendamento_online', 'pix_consulta', 'encaixe_certo', 'painel_chamada', 'atraso_ao_vivo', 'atalhos', 'exames_no_tempo', 'retorno_no_prazo', 'rotinas', 'hora_do_lembrete', 'nota_fiscal', 'previsao_caixa', 'pasta_contador', 'margem', 'assinar_lote', 'api',
   'modelos_especialidade', 'nutricao', 'veterinaria', 'internacao', 'vacinas', 'sessoes_fisio', 'nota_sigilosa', 'mapa_aplicacao',
   'cirurgia_animal',
   'fotos_comparadas',

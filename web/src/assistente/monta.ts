@@ -11,6 +11,7 @@ const ORDEM: Partial<Record<Faz, [string, ...[string, string][]]>> = {
   remarcar: ['Mudar', ['', 'quem'], ['de', 'horario'], ['para', 'quando'], ['com', 'prof']],
   desmarcar: ['Tirar da agenda', ['', 'quem'], ['de', 'horario'], ['por', 'motivo']],
   receber: ['Receber', ['', 'valor'], ['de', 'quem'], ['em', 'forma']],
+  pix: ['Cobrar', ['', 'valor'], ['de', 'quem'], ['da visita:', 'horario']],
   bloquear: ['Fechar a agenda', ['de', 'prof'], ['', 'periodo'], ['por', 'motivo']],
   baixa: ['Tirar do estoque', ['', 'quantidade'], ['de', 'item']],
   ficha: ['Abrir a ficha', ['de', 'quem']],

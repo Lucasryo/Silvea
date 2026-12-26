@@ -158,8 +158,43 @@ pub async fn busca(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resposta<Optio
     .await?)
 }
 
-pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resposta<Conteudo> {
-    Ok(busca(tx, clinica, l).await?.map(|v| (v.apelido.clone(), v.json())))
+pub async fn para_o_paciente(tx: &mut Tx, app: &App, clinica: &Clinica, l: &Aberto) -> Resposta<Conteudo> {
+    let Some(v) = busca(tx, clinica, l).await? else { return Ok(None) };
+    let mut j = v.json();
+    j["a_pagar"] = a_pagar(tx, app, clinica, &v, l).await?;
+    Ok(Some((v.apelido, j)))
+}
+
+/// Pagar a própria consulta pelo link: a clínica liga, e só vale no horário que está de pé.
+async fn paga_sozinho(app: &App, clinica: &Clinica, v: &Vez) -> Resposta<bool> {
+    let ajustes = app.ajustes(clinica.id).await?;
+    Ok(v.situacao != "cancelado"
+        && modulos::acha("pix_consulta").is_some_and(|m| modulos::funciona(&ajustes, m)))
+}
+
+/// A conta da visita, ou nulo.
+pub async fn a_pagar(tx: &mut Tx, app: &App, clinica: &Clinica, v: &Vez, l: &Aberto) -> Resposta<Value> {
+    if !paga_sozinho(app, clinica, v).await? {
+        return Ok(Value::Null);
+    }
+    Ok(financeiro::pix_da_visita(tx, &clinica.fuso, l.assunto_id).await?.unwrap_or(Value::Null))
+}
+
+/// `POST /p/pagar`: a pessoa quer pagar agora, e a cobrança desta visita nasce com o Pix pronto. O preço é o da
+/// clínica. Quem confirma que o dinheiro entrou é a equipe, ou o extrato.
+pub async fn paga(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
+    let (mut tx, l) = b.para_mudar(&app, &[Assunto::Chegada, Assunto::Preconsulta]).await?;
+    let v = busca(&mut tx, &b.clinica, &l).await?.ok_or_else(|| l.fechado())?;
+    if !paga_sozinho(&app, &b.clinica, &v).await? {
+        return Err(Erro::ModuloDesligado);
+    }
+    let criou = sqlx::query_scalar("select criado_por from links where token_hash = $1")
+        .bind(b.link_resumo().as_slice())
+        .fetch_one(&mut *tx)
+        .await?;
+    let v = financeiro::paga_a_visita(&mut tx, b.clinica.id, &b.clinica.fuso, l.assunto_id, criou).await?;
+    tx.commit().await?;
+    Ok(Json(v))
 }
 
 /// Serve com o link de chegada e com o da pré-consulta, que termina em "já cheguei".

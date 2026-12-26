@@ -222,9 +222,10 @@ fn mascara(email: &str) -> String {
     }
 }
 
-pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resposta<Conteudo> {
+pub async fn para_o_paciente(tx: &mut Tx, app: &App, clinica: &Clinica, l: &Aberto) -> Resposta<Conteudo> {
     type Linha = (String, Value, Option<String>);
     let Some(vez) = crate::chegada::busca(tx, clinica, l).await? else { return Ok(None) };
+    let a_pagar = crate::chegada::a_pagar(tx, app, clinica, &vez, l).await?;
     let l: Option<Linha> = sqlx::query_as(concat!(
         "select ",
         apelido!(),
@@ -250,6 +251,7 @@ pub async fn para_o_paciente(tx: &mut Tx, clinica: &Clinica, l: &Aberto) -> Resp
     v["termo"] = json!(termo(clinica, area));
     v["perguntas"] = json!(perguntas::da_area(area.id));
     v["apoio"] = perguntas::apoio(area);
+    v["a_pagar"] = a_pagar;
     Ok(Some((apelido, v)))
 }
 
