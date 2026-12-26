@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::needless_pass_by_value)]
 
 mod balcao;
+mod banco;
 mod caixa;
 mod comum;
 mod convenios;

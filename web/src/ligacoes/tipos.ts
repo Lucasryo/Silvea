@@ -32,6 +32,7 @@ const LEVA: Record<string, { sai: string; nunca: string }> = {
   whatsapp_oficial: { sai: 'A mensagem que a clínica manda e o telefone de quem recebe.', nunca: 'Prontuário, receita e exame.' },
   botao_no_site: { sai: 'Os horários livres, os mesmos do link que a recepção manda.', nunca: 'Quem está marcado, e se a pessoa já é paciente.' },
   ia: { sai: 'Só o que você marcar em cada IA. Nome e telefone passam pela empresa que faz a IA.', nunca: 'Prontuário, receita, exame, anotação e o texto que o paciente escreveu.' },
+  banco: { sai: 'Só a pergunta: o que entrou por Pix. Quem responde é o seu banco.', nunca: 'Dinheiro. A Silvea não manda, não devolve e não vê o saldo. Nome de paciente também não vai.' },
   automacao: { sai: 'O que a chave e o aviso deixarem.', nunca: 'Prontuário, receita e exame.' },
 };
 const naDaCasa = (t: string): string => naFala(pal.receita ? t : t.replace('receita', 'documento'));
@@ -53,8 +54,9 @@ export function separa(l: Ligacao[]): { ligadas: Ligacao[]; paraLigar: { t: stri
   };
 }
 /** A saúde de uma ligação numa frase. */
-export function saudeDe(l: Pick<Ligacao, 'estado' | 'saude'>, quando: (t: Instante) => string): string {
+export function saudeDe(l: Pick<Ligacao, 'estado' | 'saude'> & { id?: string }, quando: (t: Instante) => string): string {
   const s = l.saude;
+  if (s && l.id === 'banco') return `${s.certas ? `${plural(s.certas, 'conta fechou sozinha', 'contas fecharam sozinhas')} em 30 dias` : 'Nenhum Pix de cobrança caiu ainda'}${s.ultima_em ? `. Olhado ${quando(s.ultima_em)}` : ''}.`;
   if (!s || (!s.certas && !s.erradas)) return 'Nada passou por ela ainda.';
   const total = s.certas + s.erradas;
   const foi = s.erradas ? `${plural(s.erradas, 'falhou', 'falharam')} de ${total.toLocaleString('pt-BR')}` : `${plural(total, 'passagem', 'passagens')}, sem falha`;

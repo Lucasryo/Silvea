@@ -1,5 +1,5 @@
 //! O caixa: o que entrou, o que saiu e o que está previsto. Previsto só vira dinheiro pela mão de uma pessoa,
-//! e dinheiro confirmado não se corrige por cima: cancela com PIN e motivo, e lança de novo.
+//! ou quando o banco da clínica conta o Pix daquela cobrança (`banco`), e dinheiro confirmado não se corrige por cima: cancela com PIN e motivo, e lança de novo.
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
@@ -44,6 +44,8 @@ pub struct Lancamento {
     dia: Dia,
     atrasado: bool,
     confirmado_em: Option<Hora>,
+    /// Quem confirmou foi o banco da clínica, sem ninguém tocar.
+    pelo_banco: bool,
     paciente: NomeDoBanco,
     convenio: NomeDoBanco,
     orcamento_id: Option<Uuid>,
@@ -83,7 +85,7 @@ impl Lancamento {
 macro_rules! colunas {
     () => {
         "select l.id, l.tipo, l.situacao, l.descricao, l.categoria, l.valor, l.taxa, l.forma, l.vence_em, l.adiado_de, l.dia, \
-            l.situacao = 'previsto' and l.vence_em < (now() at time zone $1)::date as atrasado, l.confirmado_em, \
+            l.situacao = 'previsto' and l.vence_em < (now() at time zone $1)::date as atrasado, l.confirmado_em, l.pelo_banco, \
             case when p.id is not null then jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)) end \
               as paciente, \
             case when c.id is not null then jsonb_build_object('id', c.id, 'nome', c.nome) end as convenio, \
@@ -421,7 +423,9 @@ pub async fn confirma_em(
             && l.versao == c.versao + 1
             && l.confirmado_por == Some(s.usuario)
             && (l.forma.as_deref(), l.taxa) == (Some(c.forma.as_str()), c.taxa);
-        if !repetido {
+        // O banco confirmou enquanto a pessoa olhava: é o mesmo dinheiro, e não há o que corrigir.
+        let foi_o_banco = l.situacao == "confirmado" && l.pelo_banco && c.forma == "pix";
+        if !repetido && !foi_o_banco {
             return Err(barra(&l, c.versao));
         }
     } else if l.tipo == "entrada" {

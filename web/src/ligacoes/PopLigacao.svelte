@@ -30,12 +30,13 @@
       {:else if l.id === 'avisos'}<Avisos {onmudou} />
       {:else if l.id === 'calendario'}<Calendarios {onmudou} />
       {:else if l.id === 'botao_no_site'}<Botao {l} />
+      {:else if l.id === 'banco'}{#await import('../pix/Banco.svelte') then { default: Banco }}<Banco {onmudou} />{/await}
       {:else if l.id === 'automacao'}
         <p>Serve para n8n, Make, Zapier e qualquer ferramenta que ligue um sistema no outro. Ela ouve um aviso, ou pede com uma chave. As duas você já tem aqui.</p>
         <ul class="receitas">{#each RECEITAS as r (r.t)}<li><b>{r.t}</b><p>{r.faz}</p><span class="linha quebra">{#if r.usa.includes('avisos')}<a class="bt" href="/ligacoes/avisos" {@attach liga}>Criar o aviso</a>{/if}{#if r.usa.includes('chaves')}<a class="bt" href="/ligacoes/chaves" {@attach liga}>Criar a chave</a>{/if}</span></li>{/each}</ul>
       {:else}<Formulario {l} {onmudou} {fecha} />{/if}
       <Leva id={l.id} />
-      {#if l.estado !== 'desligada'}<a class="bt solto passou" href="/ligacoes/registro?de={l.id}" {@attach liga}>Ver o que passou por aqui</a>{/if}
+      {#if l.estado !== 'desligada' && l.id !== 'banco'}<a class="bt solto passou" href="/ligacoes/registro?de={l.id}" {@attach liga}>Ver o que passou por aqui</a>{/if}
     </div>
   {/snippet}
 </Pop>

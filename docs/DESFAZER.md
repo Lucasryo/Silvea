@@ -229,6 +229,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Passos da recusa | `glosa.corrigiu`, `glosa.recorreu`, `glosa.perdeu`, `glosa.reabriu` | Leve | O passo de antes | A carta que já saiu | |
 | Dinheiro recuperado do convênio | `glosa.recuperou` | Forte | A entrada sai do caixa, e a recusa volta à fila | O lançamento, riscado | Mês fechado |
 | Chave Pix | `clinica.trocou_pix` | Forte | A chave de antes, ou nenhuma | O que já foi pago na chave de agora | |
+| Pix que caiu e não bateu, conferido | `pix.conferiu_pix` | Leve | Volta para a lista do que falta conferir | O que a pessoa acertou no caixa | |
 | Meta | `meta.definiu` | Leve | A meta de antes | | |
 
 ## O dia da clínica
@@ -338,6 +339,9 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `PUT /p/preconsulta` | O paciente muda as próprias respostas quantas vezes quiser, até alguém conferir. |
 | `POST /p/preconsulta/enviar` | É a palavra do paciente, e a equipe não a desfaz. |
 | `POST /p/documento/assinar` | Assinatura do paciente não se desfaz. A equipe cancela o documento e faz outro. |
+| `PUT /pix/banco` | O segredo antigo não volta: ninguém o tem. Troque de novo ou desligue na própria tela. A baixa que o banco fez volta como a de uma pessoa, e o mesmo Pix não fecha a conta outra vez. |
+| `POST /pix/banco/olhar` | Só pergunta ao banco. O que ele contar volta como qualquer recebimento. |
+| `POST /pix/banco/desligar` | O segredo antigo não volta: ninguém o tem. Ligue de novo. |
 | `POST /p/pagar` | A cobrança nasce a receber. A equipe cancela no caixa, com o motivo. |
 | `POST /p/opiniao` | É a palavra do paciente, e a equipe não a desfaz. |
 | `POST /p/para-casa/marcar` | É a palavra do paciente. Ele mesmo desmarca, no mesmo dia. |

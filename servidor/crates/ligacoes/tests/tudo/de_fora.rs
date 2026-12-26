@@ -165,13 +165,15 @@ async fn a_central_mostra_o_que_ha_e_o_que_passou(dono: PgPool) {
     for (id, estado) in [
         ("chaves", "desligada"),
         ("botao_no_site", "ligada"),
-        ("banco", "espera_contrato"),
+        ("banco", "desligada"),
         ("tiss", "espera_contrato"),
         ("laboratorio", "espera_contrato"),
     ] {
         assert_eq!(e[id], estado, "{id}");
     }
-    for (id, codigo) in [("banco", "espera_contrato"), ("calendario", "tem_tela_propria")] {
+    for (id, codigo) in
+        [("tiss", "espera_contrato"), ("banco", "tem_tela_propria"), ("calendario", "tem_tela_propria")]
+    {
         let r =
             m.b.pede(
                 0,

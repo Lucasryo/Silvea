@@ -14,7 +14,7 @@
   import Recebido from '../recibos/Recebido.svelte';
   import { FORMAS, temTaxa } from './rio';
 
-  /** Quem confirma é sempre uma pessoa que viu o dinheiro. */
+  /** Quem confirma é uma pessoa que viu o dinheiro. No Pix, com o banco ligado, a janela se fecha sozinha quando cai. */
   const { l, de, onfecha, onmudou }: { l: Lancamento; de: Origem; onfecha: () => void; onmudou: () => void } = $props();
   const entra = $derived(l.tipo === 'entrada');
   // svelte-ignore state_referenced_locally
@@ -62,7 +62,7 @@
       {/if}
       {#if entra && forma === 'pix'}
         {#if semChave}<p class="miudo sobe">Com a chave Pix da clínica cadastrada, o QR aparece aqui.{#if sessao.pode('ConfigurarFaturamento')} <a href="/clinica?em=chave-pix">Cadastrar a chave</a>{/if}</p>
-        {:else}<Codigo id={l.id} onsem={() => (semChave = true)} />{/if}
+        {:else}<Codigo id={l.id} onsem={() => (semChave = true)} onpago={() => { if (indo || entrou) return; entrou = true; onmudou(); }} />{/if}
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={!vale}>{entra ? 'Vi o dinheiro, confirmar' : 'Paguei, confirmar'}</button>

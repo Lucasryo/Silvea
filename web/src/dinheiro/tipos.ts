@@ -78,6 +78,8 @@ export interface Lancamento {
   dia: Dia;
   atrasado: boolean;
   confirmado_em: Instante | null;
+  /** Quem confirmou foi o banco da clínica, e não uma pessoa. */
+  pelo_banco?: boolean;
   paciente: Nome | null;
   convenio: Nome | null;
   orcamento_id: Id | null;

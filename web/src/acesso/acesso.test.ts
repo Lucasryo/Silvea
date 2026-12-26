@@ -114,3 +114,7 @@ describe('toda ação que o servidor registra tem frase de gente', () => {
     expect(f).not.toMatch(/_|\b(lancou|comecou|convenio|servico|medico)\b/);
   });
 });
+test('a baixa que o banco fez diz que foi ele', () => {
+  expect(sujeito({ acao: 'confirmou', usuario: null, detalhe: { por: 'banco' } })).toBe('O banco');
+  expect(sujeito({ acao: 'confirmou', usuario: null })).toBe('O sistema');
+});

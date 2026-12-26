@@ -63,7 +63,7 @@ export interface Vez {
   /** A consulta particular, quando a clínica deixa pagar por aqui. O código só vem depois que a pessoa pede. */
   a_pagar?: ContaDaVez | null;
 }
-export interface PixDaCasa { codigo: string; nome: string; qr: { lado: number; traco: string } }
+export interface PixDaCasa { /** O banco da clínica conta quando cair. */ sozinho?: boolean; codigo: string; nome: string; qr: { lado: number; traco: string } }
 export interface ContaDaVez { valor: Centavos; pago: boolean; pix: PixDaCasa | null }
 export interface Pre extends Vez {
   respostas: Partial<Respostas>;

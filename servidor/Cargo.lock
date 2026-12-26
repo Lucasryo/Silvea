@@ -1268,6 +1268,7 @@ dependencies = [
  "apoio",
  "assinatura",
  "axum",
+ "base64 0.23.1",
  "nucleo",
  "papel",
  "planilha",
@@ -1278,7 +1279,9 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
+ "tracing",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]

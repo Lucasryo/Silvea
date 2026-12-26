@@ -17,6 +17,7 @@ papel.workspace = true
 # Abre o CSV e a planilha do extrato, com os mesmos tetos de quem importa cadastro.
 planilha.workspace = true
 axum.workspace = true
+base64 = "0.23"
 # O QR do Pix. O papel já usa.
 qrcodegen = "1.8"
 serde.workspace = true
@@ -26,7 +27,10 @@ sha2.workspace = true
 sqlx.workspace = true
 time.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 uuid.workspace = true
+# Apaga da memória a senha, o segredo e a chave da ligação com o banco.
+zeroize = "1.8"
 
 [dev-dependencies]
 apoio.workspace = true

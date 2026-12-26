@@ -1,5 +1,6 @@
 //! Pix sem provedor: a clínica diz a chave dela e cada cobrança vira um código com valor (BR Code do Banco Central,
-//! o mesmo do "copia e cola"). O dinheiro cai direto na conta da clínica. Quem confirma que caiu é uma pessoa.
+//! o mesmo do "copia e cola"). O dinheiro cai direto na conta da clínica. Quem confirma que caiu é uma pessoa, ou o banco
+//! da clínica, quando ela o ligou (`banco`).
 
 use axum::{Json, extract::State};
 use nucleo::{
@@ -15,7 +16,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
-    balcao, caixa,
+    balcao, banco, caixa,
     tipos::{Dia, com_historico, escrita},
 };
 
@@ -244,6 +245,7 @@ pub async fn cobra(
     Caminho(id): Caminho<Uuid>,
 ) -> Resposta<Json<Value>> {
     balcao::exige(&s)?;
+    let ligado = banco::ligado(&app, s.clinica.id).await?;
     let mut tx = app.tx(&s).await?;
     let l = caixa::le(&mut tx, &s.clinica.fuso, id).await?;
     if !s.permissoes.tem(Permissao::EditarFinanceiro) && !l.do_balcao() {
@@ -252,13 +254,21 @@ pub async fn cobra(
     let r: Option<Recebe> = sqlx::query_as("select tipo, chave, nome, cidade, versao from pix_recebe")
         .fetch_optional(&mut *tx)
         .await?;
+    let aberta = l.tipo == "entrada" && l.situacao == "previsto";
+    let sozinho = ligado && aberta && banco::esquenta(&mut tx).await?;
     tx.commit().await?;
-    if l.tipo != "entrada" || l.situacao != "previsto" {
+    // A tela que mostra o código pergunta de novo quando a conta muda: é assim que ela sabe que caiu.
+    if l.tipo == "entrada" && l.situacao == "confirmado" {
+        return Err(Erro::conflito("ja_entrou", "Esta conta já foi paga."));
+    }
+    if !aberta {
         return Err(Erro::conflito("passo_invalido", "Só se cobra o que ainda não entrou."));
     }
     let r = r.ok_or_else(|| Erro::conflito("sem_pix", "A clínica ainda não cadastrou a chave Pix."))?;
     let c = codigo(&r, l.valor, id);
-    Ok(Json(json!({ "qr": desenho(&c)?, "codigo": c, "valor": l.valor, "nome": r.nome, "marca": marca(id) })))
+    Ok(Json(
+        json!({ "qr": desenho(&c)?, "codigo": c, "valor": l.valor, "nome": r.nome, "marca": marca(id), "sozinho": sozinho }),
+    ))
 }
 
 /// A próxima parcela aberta de um orçamento fechado, com o Pix pronto. É o que o paciente vê no celular dele.
@@ -275,11 +285,12 @@ pub async fn da_vez(tx: &mut Tx, orcamento: Uuid) -> Resposta<Option<Value>> {
     .fetch_optional(&mut **tx)
     .await?;
     let Some((id, valor, vence_em, parcela, parcelas)) = l else { return Ok(None) };
+    let sozinho = banco::esquenta(tx).await?;
     let pix = da_casa(tx)
         .await?
         .map(|r| {
             let c = codigo(&r, valor, id);
-            Ok::<_, Erro>(json!({ "qr": desenho(&c)?, "codigo": c, "nome": r.nome }))
+            Ok::<_, Erro>(json!({ "qr": desenho(&c)?, "codigo": c, "nome": r.nome, "sozinho": sozinho }))
         })
         .transpose()?;
     Ok(Some(
@@ -332,9 +343,10 @@ pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<O
     let c = no_celular(&v);
     Ok(match (&c.aberta, &c.nova) {
         (Some((id, valor)), _) => {
+            let sozinho = banco::esquenta(tx).await?;
             let t = codigo(&r, *valor, *id);
             Some(
-                json!({ "valor": valor, "pago": false, "pix": { "qr": desenho(&t)?, "codigo": t, "nome": r.nome } }),
+                json!({ "valor": valor, "pago": false, "pix": { "qr": desenho(&t)?, "codigo": t, "nome": r.nome, "sozinho": sozinho } }),
             )
         }
         (None, Some((valor, _))) => Some(json!({ "valor": valor, "pago": false, "pix": null })),

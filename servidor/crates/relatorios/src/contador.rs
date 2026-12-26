@@ -120,7 +120,8 @@ static CAIXA: Modelo = parte(
            l.taxa as j, (select r.numero || ' de ' || r.ano from recibo_lancamentos n join recibos r on r.id = n.recibo_id \
              where n.lancamento_id = l.id and n.vale limit 1) as k, \
            (select 'NFS-e ' || t.numero_nfse from nota_lancamentos n join notas t on t.id = n.nota_id \
-             where n.lancamento_id = l.id and n.vale and t.situacao = 'emitida' and t.ambiente = 1 limit 1) as l, u.nome as m \
+             where n.lancamento_id = l.id and n.vale and t.situacao = 'emitida' and t.ambiente = 1 limit 1) as l, \
+           coalesce(u.nome, case when l.pelo_banco then 'O banco' end) as m \
          from p join lancamentos l on l.dia between p.de and p.ate and l.situacao = 'confirmado' \
          left join pacientes x on x.id = l.paciente_id left join convenios v on v.id = l.convenio_id \
          left join usuarios u on u.id = l.confirmado_por order by l.dia, l.confirmado_em, l.id"

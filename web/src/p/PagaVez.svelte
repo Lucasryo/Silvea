@@ -6,7 +6,7 @@
   import { tela } from './tela.svelte';
   import type { Aberto, ContaDaVez } from './tipos';
 
-  /** Pagar a própria consulta, antes ou depois dela. O valor é o da clínica, e quem confirma que caiu é ela. */
+  /** Pagar a própria consulta, antes ou depois dela. O valor é o da clínica, e quem confirma que caiu é ela, ou o banco dela. */
   const { a: inicial, ato, clinica, forte }: { a: ContaDaVez; forte: boolean; ato: 'consulta' | 'sessão'; clinica: string } = $props();
   // svelte-ignore state_referenced_locally
   let a = $state.raw<ContaDaVez | null>(inicial);
@@ -23,6 +23,13 @@
     }
     indo = false;
   }
+  // Com o banco da clínica ligado, a baixa leva segundos. Depois de dez minutos parado, quem volta à tela pergunta de novo.
+  $effect(() => {
+    if (!a?.pix?.sozinho) return;
+    let n = 0;
+    const t = setInterval(() => void (n++ < 60 ? volta() : clearInterval(t)), 10_000);
+    return () => clearInterval(t);
+  });
   /** Voltou do banco: a clínica pode já ter conferido. */
   async function volta(): Promise<void> {
     if (document.hidden || !a?.pix) return;

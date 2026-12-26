@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { adivinha, contas, ficou, troco, type Balcao } from './chave';
+import { adivinha, contas, ficou, PEDIDO, servemOsArquivos, troco, venceEm, type Balcao } from './chave';
 
 test('a chave colada diz o que é', () => {
   const v: [string, string | null][] = [
@@ -24,4 +24,18 @@ test('o que ainda está na clínica por esta visita', () => {
     recebidas: [{ ...r, id: 'a', valor: 30_000, devolvido: 10_000, daqui: true }, { ...r, id: 'b', valor: 5_000, devolvido: 5_000, daqui: true }, { ...r, id: 'c', valor: 9_000, devolvido: 0, daqui: false }],
   };
   expect(ficou(b).map((x) => x.id)).toEqual(['a']);
+});
+test('o certificado do banco avisa um mês antes', () => {
+  const agora = Date.parse('2026-12-21T13:00:00Z');
+  expect(['2027-03-01T00:00:00Z', '2026-12-31T13:00:00Z', '2026-12-01T00:00:00Z', null].map((t) => venceEm(t, agora))).toEqual([null, 10, 0, null]);
+});
+test('só passa arquivo que pode ser certificado', () => {
+  const a = (name: string, size = 2_000): { name: string; size: number } => ({ name, size });
+  expect(servemOsArquivos([a('banco.crt'), a('banco.KEY')])).toBe('');
+  expect(servemOsArquivos([a('a.pfx')])).toBe('');
+  expect([[a('foto.png')], [a('a.pem'), a('b.pem'), a('c.pem'), a('d.pem')], [a('a.pfx', 90_000)]].every((v) => servemOsArquivos(v).length > 0)).toBe(true);
+});
+test('o pedido ao banco é só de leitura e não cita banco nenhum', () => {
+  expect(PEDIDO).toContain('pix.read');
+  expect(PEDIDO).not.toMatch(/pix\.write|cob\.write/);
 });

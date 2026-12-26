@@ -126,6 +126,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(plataforma::bate_sempre(app.clone()));
     let (para, parou) = watch::channel(false);
     let rotinas = tokio::spawn(operacao::roda_rotinas(app.clone(), parou.clone()));
+    tokio::spawn(financeiro::pergunta_ao_banco(app.clone(), parou.clone()));
     let avisos = tokio::spawn(ligacoes::trabalha(app.clone(), parou));
 
     // Resposta curta sai na hora, sem esperar encher um pacote.

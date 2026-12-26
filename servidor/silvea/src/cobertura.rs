@@ -102,6 +102,7 @@ const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("plataforma_saude_dias", "conta de uso, da plataforma"),
     ("ajuda_chamados", "conversa com a Silvea: resolver e reabrir é na própria tela"),
     ("ajuda_mensagens", "o que a Silvea já leu"),
+    ("pix_banco", "ligar e desligar tem tela própria, e segredo não volta"),
     ("ligacoes", "ligar e desligar tem tela própria, e segredo não volta"),
     ("ligacoes_avisos", "segredo e endereço não voltam: faz outro"),
     ("ligacoes_calendarios", "endereço que é segredo não volta: faz outro"),

@@ -75,6 +75,12 @@
   let entrou = $state.raw<{ p: Pago; diz: string } | null>(null);
   /** Recibo de um que já tinha entrado hoje. */
   let ver = $state<Id | null>(null);
+  /** O banco contou que caiu, ou alguém confirmou em outra tela: ninguém precisa tocar. */
+  function caiu(): void {
+    if (entrou || !cobranca) return;
+    entrou = { p: { id: cobranca.id, valor: cobranca.valor, dia: sessao.hoje, paciente: b.paciente }, diz: `${primeiro(b.paciente.nome)}, no Pix. O banco confirmou.` };
+    onmudou();
+  }
   const recebe = (): Promise<void> =>
     faz(async () => {
       const ja = cobranca ?? conta?.aberta;
@@ -103,7 +109,7 @@
       {/if}
       <div data-mao data-mao-falta={forma ? undefined : ''} tabindex="-1"><Chips nome="Como vai pagar" opcoes={FORMAS} valor={forma} onmuda={(f) => (forma = f)} /></div>
       {#if forma === 'pix' && b.tem_pix}
-        {#if cobranca}<Codigo id={cobranca.id} />
+        {#if cobranca}<Codigo id={cobranca.id} onpago={caiu} />
         {:else}<button type="button" class="bt todo" disabled={!vale} onclick={mostraQr}>Mostrar o QR{valor ? ` de ${reais(valor)}` : ''}</button>{/if}
       {:else if forma === 'pix'}<p class="apoio sobe">A clínica ainda não tem chave Pix aqui. {#if sessao.pode('ConfigurarFaturamento')}<a href="/clinica" {@attach liga}>Cadastrar a chave</a> e o QR aparece nesta janela.{:else}A gerência cadastra em Dados da clínica, e o QR passa a aparecer aqui.{/if}</p>
       {:else if forma === 'dinheiro'}

@@ -51,7 +51,7 @@ async fn a_chave_da_clinica_vira_codigo_com_valor(dono: PgPool) {
     // O que já entrou não se cobra de novo.
     p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &l), json!({ "versao": 1, "forma": "pix" }))
         .await;
-    assert_eq!(p.erro(Financeiro, "GET", &pix, Value::Null).await, e(409, "passo_invalido"));
+    assert_eq!(p.erro(Financeiro, "GET", &pix, Value::Null).await, e(409, "ja_entrou"));
 
     // A chave volta para a de antes, com PIN.
     assert!(p.b.volta(0, Gerencia, trocou, "desfazer").await.0.is_success());

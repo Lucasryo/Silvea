@@ -16,6 +16,7 @@
   let botao = $state<HTMLButtonElement>();
   let codigo = $state.raw<CodigoPix | null>(null);
   let pix = $state<HTMLElement>();
+  let pago = $state(false);
   /** O desenho chega depois do cartão: sem descer de novo, nascia atrás da caixa. */
   async function veio(x: CodigoPix): Promise<void> {
     codigo = x;
@@ -45,17 +46,17 @@
   <section class="pronto surge" aria-label="{c.titulo}{c.fim === 'feito' ? ', feito' : ''}">
     {#if passou && !desfeito}<p class="apoio">{c.titulo}{nome ? `, ${nome}` : ''}: feito, e mudou logo abaixo.</p>
     {:else if c.fim === 'feito'}
-      {const t = $derived(desfeito ? `Desfeito. ${c.titulo} não vale mais.` : c.faz === 'marcar' ? `Marcado para ${nome}.` : c.faz === 'remarcar' ? `${nome} está no horário novo.` : c.faz === 'pix' ? `O Pix de ${nome} está pronto.` : c.diz || `${c.titulo}: feito.`)}
+      {const t = $derived(desfeito ? `Desfeito. ${c.titulo} não vale mais.` : c.faz === 'marcar' ? `Marcado para ${nome}.` : c.faz === 'remarcar' ? `${nome} está no horário novo.` : c.faz === 'pix' ? pago ? `O Pix de ${nome} caiu.` : `O Pix de ${nome} está pronto.` : c.diz || `${c.titulo}: feito.`)}
       {#key t}<p class="frase"><Frase {t} viva={f.fresca} /></p>{/key}
     {:else if c.fim === 'levado'}<p class="frase">Abri {c.titulo.toLowerCase()}{nome ? `, de ${nome},` : ''} com tudo preenchido. Terminar é com você.</p>
     {:else}<p class="apoio">{c.titulo}{nome ? `, ${nome}` : ''}: ficou sem fazer.</p>{/if}
     {#if c.horario && c.fim === 'feito' && !passou}<Canhoto horario={c.horario} campos={c.campos} {desfeito} />{/if}
-    {#if c.conta && c.fim === 'feito' && !desfeito}{#await import('../pix/Codigo.svelte') then { default: Codigo }}<div class="pix" bind:this={pix}><Codigo id={c.conta} onveio={veio} /></div>{/await}{/if}
+    {#if c.conta && c.fim === 'feito' && !desfeito}{#await import('../pix/Codigo.svelte') then { default: Codigo }}<div class="pix" bind:this={pix}><Codigo id={c.conta} onveio={veio} onpago={() => (pago = true)} /></div>{/await}{/if}
     <footer>
       {#if passou}{''}
       {:else if c.fim === 'feito' && !desfeito}
         {#if c.horario}<button class="bt" onclick={() => conversa.comprovante(c.horario!)}>Comprovante</button>{/if}
-        {#if codigo && c.quem}
+        {#if codigo && c.quem && !pago}
           {#if conversa.pode('mensagem')}<button class="bt" disabled={conversa.indo} onclick={() => conversa.mandaPix(c.quem!, codigo!.codigo, reais(codigo!.valor))}>Mandar para {nome}</button>{/if}
           <button class="bt" disabled={conversa.indo} onclick={() => conversa.manda(`Recebe o pix de ${reais(codigo!.valor)} de ${c.quem!.nome}`)}>Vi o Pix cair</button>
         {/if}

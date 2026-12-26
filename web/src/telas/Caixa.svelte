@@ -179,6 +179,7 @@
 </Faixa>
 
 <div class="pagina">
+  {#if sessao.tem('pix_automatico')}{#await import('../caixa/DoBanco.svelte') then { default: DoBanco }}<DoBanco onacha={(p) => { if (mesDe(p.dia) !== mes) vaiMes(mesDe(p.dia)); so = null; [estado, sentido, busca, quantos] = ['tudo', 'entrada', p.paciente?.nome ?? p.descricao, PAGINA]; void tick().then(() => controle?.scrollIntoView({ block: 'start' })); }} />{/await}{/if}
   {#if d && s && !d.itens.length && !passou}
     {#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="caixa" titulo="O seu mês aparece aqui" texto="Começa na primeira {pal.ato} paga, ou no que você lançar. O que ainda vai entrar já fica no lugar." botao={edita ? 'Lançar o primeiro' : undefined} onfaz={(e) => (pop = { q: 'lancar', de: origemDe(e) })} />{/await}
   {:else if d && s}

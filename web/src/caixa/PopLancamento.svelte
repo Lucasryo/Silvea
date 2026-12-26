@@ -25,7 +25,7 @@
       ['Forma', l.forma ? formaDe(l.forma) : 'Ainda sem forma'],
       ['Parcela', l.parcelas && l.parcelas > 1 ? `${l.parcela} de ${l.parcelas}` : null],
       ['Vence em', `${diaCheio(l.vence_em)}${l.situacao === 'previsto' && !diaFalado(l.vence_em, sessao.hoje).includes(',') ? `, ${diaFalado(l.vence_em, sessao.hoje)}` : ''}`],
-      ['Confirmado', l.confirmado_em && `${diaCheio(l.dia)}, ${horaDe(l.confirmado_em, sessao.fuso)}`],
+      ['Confirmado', l.confirmado_em && `${diaCheio(l.dia)}, ${horaDe(l.confirmado_em, sessao.fuso)}${l.pelo_banco ? ', pelo banco' : ''}`],
       ['Já devolvido', l.devolvido ? reais(l.devolvido) : null],
       ['Motivo', l.cancelado_motivo],
     ] as [string, string | null | undefined][]).filter((f): f is [string, string] => Boolean(f[1])),

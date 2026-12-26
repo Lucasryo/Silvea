@@ -521,7 +521,7 @@ const DE: Record<Faz, Regra> = {
     aqui: async (c) => (await cobra()).gera(c),
     leva: async (c) => (await cobra()).leva(c),
     botao: () => 'Gerar o Pix',
-    diz: () => 'Só entra no caixa quando alguém confirmar.',
+    diz: () => 'Só entra no caixa depois de confirmado.',
   },
   despesa: {
     titulo: () => 'Despesa',

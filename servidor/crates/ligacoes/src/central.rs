@@ -95,7 +95,12 @@ pub const LIGACOES: &[Ligacao] = &[
         "Ligar uma IA",
         "Claude, ChatGPT ou outra conversa com a agenda, e o que ela quer mudar espera o seu sim.",
     ),
-    espera("banco", "dinheiro", "Banco", "Receber com baixa automática. Falta escolher a instituição."),
+    l(
+        "banco",
+        "dinheiro",
+        "Banco da clínica",
+        "O Pix que cai fecha a conta sozinho. Só leitura, com a chave que o seu banco dá.",
+    ),
     espera(
         "tiss",
         "dinheiro",
@@ -133,6 +138,7 @@ struct Guardada {
 
 pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     entra(&app, &s).await?;
+    let com_banco = app.modulo_ligado(&s, "pix_automatico").await?;
     let online = app.modulo_ligado(&s, "agendamento_online").await?;
     let mut tx = app.tx(&s).await?;
     let saude: Vec<Saude> = sqlx::query_as(
@@ -144,9 +150,18 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
         sqlx::query_as("select ligacao, campos, finais, versao from ligacoes").fetch_all(&mut *tx).await?;
     let paradas: Vec<(String, String)> =
         sqlx::query_as("select ligacao, motivo from ligacoes_paradas").fetch_all(&mut *tx).await?;
+    // O banco da clínica se cuida na tela dele, e daqui só se vê como vai.
+    let banco: Option<Saude> = sqlx::query_as(
+        "select 'banco' as ligacao, (select count(*) from pix_entrou where situacao = 'baixou' and criado_em > now() - interval '30 days') as certas, \
+             0::bigint as erradas, olhou_em as ultima_em, erro as ultimo_erro, falhas > 0 as com_problema from pix_banco where ligada",
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
     tx.commit().await?;
+    let saude: Vec<Saude> = saude.into_iter().chain(banco).collect();
     let itens: Vec<Value> = LIGACOES
         .iter()
+        .filter(|l| l.id != "banco" || com_banco)
         .map(|l| {
             // As receitas rodam em cima das chaves.
             let onde = if l.id == "automacao" { "chaves" } else { l.id };
@@ -418,12 +433,14 @@ mod testes {
     use super::*;
 
     #[test]
-    fn o_banco_e_so_uma_linha_que_espera() {
+    fn o_que_espera_contrato_nao_liga() {
         let esperam: Vec<_> = LIGACOES.iter().filter(|l| l.espera).map(|l| l.id).collect();
-        assert_eq!(esperam, ["banco", "tiss", "laboratorio"]);
+        assert_eq!(esperam, ["tiss", "laboratorio"]);
         assert!(LIGACOES.iter().filter(|l| l.espera).all(|l| l.precisa.is_empty()));
-        assert!(matches!(que_liga("banco"), Err(Erro::Conflito { codigo: "espera_contrato", .. })));
-        assert!(matches!(que_liga("chaves"), Err(Erro::Conflito { codigo: "tem_tela_propria", .. })));
+        assert!(matches!(que_liga("tiss"), Err(Erro::Conflito { codigo: "espera_contrato", .. })));
+        for t in ["chaves", "banco"] {
+            assert!(matches!(que_liga(t), Err(Erro::Conflito { codigo: "tem_tela_propria", .. })));
+        }
         assert!(que_liga(LIGACAO).is_ok() && matches!(que_liga("nada"), Err(Erro::NaoEncontrado)));
     }
 }

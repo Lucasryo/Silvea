@@ -7,10 +7,10 @@ const l = (id: string, estado: Ligacao['estado'], grupo = 'dados'): Ligacao => (
 
 describe('o diretório', () => {
   it('põe o problema na frente, e o que espera contrato no fim', () => {
-    const v = separa([l('chaves', 'ligada'), l('banco', 'espera_contrato', 'dinheiro'), l('avisos', 'com_problema'), l('calendario', 'desligada', 'agenda')]);
+    const v = separa([l('chaves', 'ligada'), l('tiss', 'espera_contrato', 'dinheiro'), l('avisos', 'com_problema'), l('calendario', 'desligada', 'agenda')]);
     expect(v.ligadas.map((x) => x.id)).toEqual(['avisos', 'chaves']);
     expect(v.paraLigar.map((g) => g.t)).toEqual(['Agenda']);
-    expect(v.esperam.map((x) => x.id)).toEqual(['banco']);
+    expect(v.esperam.map((x) => x.id)).toEqual(['tiss']);
   });
   it('conta a saúde numa frase', () => {
     const s = (certas: number, erradas: number): string => saudeDe({ estado: 'ligada', saude: { certas, erradas, ultima_em: 'x', ultimo_erro: null } }, () => 'hoje, 10:20');

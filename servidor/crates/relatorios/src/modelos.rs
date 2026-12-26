@@ -279,7 +279,7 @@ pub const MODELOS: &[Modelo] = &[
                coalesce(x.nome_social, x.nome) as d, ",
             forma!(),
             " as e, case when l.tipo = 'entrada' then l.valor end as f, \
-               case when l.tipo = 'saida' then l.valor end as g, l.taxa as h, u.nome as i \
+               case when l.tipo = 'saida' then l.valor end as g, l.taxa as h, coalesce(u.nome, case when l.pelo_banco then 'O banco' end) as i \
              from p join lancamentos l on l.dia between p.de and p.ate and l.situacao = 'confirmado' \
              left join pacientes x on x.id = l.paciente_id left join usuarios u on u.id = l.confirmado_por \
              order by l.dia, l.confirmado_em, l.id"

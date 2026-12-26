@@ -1,4 +1,4 @@
-import type { Centavos, Id, Instante } from '../nucleo/tipos';
+import type { Centavos, Dia, Id, Instante } from '../nucleo/tipos';
 import type { Forma } from '../dinheiro/tipos';
 
 export type TipoChave = 'cnpj' | 'cpf' | 'telefone' | 'email' | 'aleatoria';
@@ -6,7 +6,31 @@ export const TIPOS: { v: TipoChave; t: string }[] = [
   { v: 'cnpj', t: 'CNPJ' }, { v: 'telefone', t: 'Celular' }, { v: 'email', t: 'E-mail' }, { v: 'cpf', t: 'CPF' }, { v: 'aleatoria', t: 'Aleatória' },
 ];
 export interface ChavePix { tipo: TipoChave; chave: string; nome: string; cidade: string; versao: number }
-export interface CodigoPix { codigo: string; qr: { lado: number; traco: string }; valor: Centavos; nome: string; marca: string }
+export interface CodigoPix { codigo: string; qr: { lado: number; traco: string }; valor: Centavos; nome: string; marca: string; /** O banco da clínica conta quando cair, e a conta fecha sozinha. */ sozinho: boolean }
+/** A ligação com o banco da clínica. Segredo nunca volta do servidor. */
+export interface BancoLigado {
+  estado: 'desligada' | 'certa' | 'com_problema';
+  mostra: { onde?: string; identificacao?: string; certificado?: string | null } | null;
+  certificado_ate: Instante | null; ligada_em: Instante | null; olhou_em: Instante | null; erro: string | null;
+  versao: number; /** Fechadas sozinhas em trinta dias. */ baixas: number; conferir: number; tem_chave: boolean;
+}
+export type PorqueConferir = 'valor' | 'ja_paga' | 'cancelada' | 'devolvido' | 'mes_fechado';
+export interface PixEstranho { id: Id; lancamento_id: Id; valor: Centavos; era: Centavos; /** O dia da conta no caixa. */ dia: Dia; entrou_em: Instante; porque: PorqueConferir; descricao: string; paciente: { id: Id; nome: string } | null; versao: number }
+export interface DoBanco { itens: PixEstranho[]; parou: string | null; certificado_ate: Instante | null }
+/** O que a pessoa pede ao gerente da conta. Nenhum banco é citado: o padrão é um só. */
+export const PEDIDO = 'Olá! Quero ligar o sistema da minha clínica à API Pix da nossa conta, no padrão do Banco Central. Preciso só da permissão de ler os Pix recebidos (pix.read), sem permissão de mandar nem devolver dinheiro. Vocês me enviam: o endereço da API Pix, o endereço de entrada (token), o Client ID, o Client Secret e o certificado, se for exigido?';
+/** Quantos dias faltam para o certificado do banco vencer. Avisa um mês antes: o banco demora a dar outro. */
+export function venceEm(ate: Instante | null, agora: number): number | null {
+  if (!ate) return null;
+  const d = Math.ceil((Date.parse(ate) - agora) / 864e5);
+  return d <= 30 ? Math.max(0, d) : null;
+}
+/** Os arquivos que o banco dá: um .pfx, ou o certificado e a chave. */
+export function servemOsArquivos(v: { name: string; size: number }[]): string {
+  if (v.some((a) => !/\.(pfx|p12|crt|cer|pem|key|der)$/i.test(a.name))) return 'O certificado termina em .pfx, .p12, .crt, .cer, .pem ou .key.';
+  if (v.length > 3) return 'São no máximo três arquivos: o certificado, a chave e o de quem emitiu.';
+  return v.some((a) => a.size > 48_000) ? 'Grande demais para ser um certificado. Confira o arquivo.' : '';
+}
 
 export interface Aberta { id: Id; descricao: string; valor: Centavos; vence_em: string; atrasado: boolean; parcela: number | null; parcelas: number | null; versao: number; daqui: boolean }
 export interface Recebida { id: Id; descricao: string; valor: Centavos; forma: Forma | null; quando: Instante; /** Quanto já voltou para quem pagou. */ devolvido: Centavos; /** Entrou por este horário, e não por outro do mesmo dia. */ daqui: boolean }

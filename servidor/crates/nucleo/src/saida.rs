@@ -104,10 +104,29 @@ pub struct Pedido {
 
 /// Uma ida e uma volta. Resposta de erro do outro lado não é falha daqui: chega com o número dela.
 pub async fn manda(app: &App, u: Url, p: Pedido) -> Result<Veio, Falha> {
+    manda_como(app, u, p, None).await
+}
+
+/// O certificado e a chave, em PEM, servem para se apresentar? Não sai nada daqui.
+#[must_use]
+pub fn serve_para_se_apresentar(pem: &[u8]) -> bool {
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    reqwest::Identity::from_pem(pem)
+        .and_then(|i| reqwest::Client::builder().timeout(Duration::from_secs(1)).identity(i).build())
+        .is_ok()
+}
+
+/// Como `manda`, mas se apresentando com um certificado, para quem só conversa com quem conhece.
+pub async fn manda_como(app: &App, u: Url, p: Pedido, identidade: Option<&[u8]>) -> Result<Veio, Falha> {
     let onde = acha(&u, solto(app), p.prazo).await.map_err(Falha::Endereco)?;
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
-    let cliente = reqwest::Client::builder()
+    let mut casa = reqwest::Client::builder();
+    if let Some(pem) = identidade {
+        casa = casa.identity(reqwest::Identity::from_pem(pem).map_err(|_| Falha::Montagem)?);
+    }
+    let cliente = casa
         .timeout(p.prazo)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())

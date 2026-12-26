@@ -3,6 +3,7 @@
 
 mod autorizacoes;
 mod balcao;
+mod banco;
 mod caixa;
 mod chance;
 mod conta;
@@ -41,6 +42,7 @@ use axum::{
 };
 use nucleo::{App, Erro};
 
+pub use banco::{olha_sempre as pergunta_ao_banco, uma_volta as pergunta_uma_vez};
 pub use desfazer::area;
 pub use pix::{da_vez as pix_da_vez, da_visita as pix_da_visita, paga_a_visita};
 
@@ -103,6 +105,11 @@ pub fn rotas() -> Router<App> {
         .route("/devedores/{paciente_id}/conversas", post(devedores::anota))
         .route("/devedores/{paciente_id}/parcelar", post(devedores::parcela))
         .route("/pix", get(pix::ve).put(pix::troca))
+        .route("/pix/banco", get(banco::ve).put(banco::liga))
+        .route("/pix/banco/olhar", post(banco::olha_agora))
+        .route("/pix/banco/desligar", post(banco::desliga))
+        .route("/pix/conferir", get(banco::estranhos))
+        .route("/pix/conferir/{id}", post(banco::confere))
         .route("/producao", post(producao::lanca))
         .route("/producao/{id}", patch(producao::muda))
         .route("/repasses", get(repasses::resumo))

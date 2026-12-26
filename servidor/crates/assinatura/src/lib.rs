@@ -15,6 +15,7 @@ pub mod cms;
 pub mod conferir;
 pub mod dados;
 mod der;
+pub mod ligacao;
 pub mod papeis;
 pub mod pdf;
 pub mod pfx;

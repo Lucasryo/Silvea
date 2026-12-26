@@ -18,7 +18,7 @@ Regras que valem para todas:
 | `POST /ligacoes/{id}/desligar` `{versao}` | Apaga o segredo e o endereço de volta. A mensagem aprovada que não saiu continua na lista, para alguém mandar por fora |
 | `GET /ligacoes/registro?ligacao&situacao&cursor` | `{itens: [{id, quando, ligacao, sentido: saiu | entrou, o_que, situacao: certa | errada | espera, status, ms, tentativa, erro, proxima_em}], cursor}`, 30 dias |
 
-Do começo: `chaves`, `avisos`, `calendario`, `botao_no_site`, `whatsapp_oficial` (Cloud API da Meta), `automacao` (receitas para n8n, Make e Zapier, que usam chaves e avisos). `espera_contrato`: `banco` (receber com baixa automática), `tiss`, `laboratorio`. O banco fica por último, e a instituição ainda não foi escolhida: nenhum código, campo ou nome de banco entra antes disso. O Pix da própria chave, que já existe, continua.
+Do começo: `chaves`, `avisos`, `calendario`, `botao_no_site`, `whatsapp_oficial` (Cloud API da Meta), `automacao` (receitas para n8n, Make e Zapier, que usam chaves e avisos), `banco` (o banco da própria clínica confirma o Pix; só aparece com o módulo `pix_automatico` e se cuida em `/pix/banco`, em `API-GESTAO.md`). `espera_contrato`: `tiss`, `laboratorio`.
 
 ## Chaves
 `GET`, `POST /ligacoes/chaves` `{id?, nome, alcance: [..], dias, pin}`, `DELETE /ligacoes/chaves/{id}` `{motivo}`. A chave (`slc_...`) aparece uma vez. `alcance`: `agenda.ler`, `agenda.marcar`, `pacientes.ler`, `pacientes.gravar`, `contatos.gravar`, `dinheiro.ler`, `opinioes.ler`. Item: `{id, nome, comeco, alcance, quem, criada_em, expira_em, usada_em, usos_hoje, cortada_em, versao}`. A lista traz também `alcances: [{id, texto}]`. Validade de 1 a 730 dias. Ao criar, `chave` traz o texto; repetir com o mesmo `id` devolve o item sem ela.

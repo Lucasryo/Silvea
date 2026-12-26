@@ -12,7 +12,7 @@ use nucleo::{
         Acao, Area, Barra, Futuro, Linha, NoLugar, Nomes, Olhar,
         Peso::{Forte, Leve, Motivo},
         Plano, Recusa,
-        Rota::{self, Passo},
+        Rota::{self, Passo, Sem},
         Tabela, Tipo,
     },
 };
@@ -94,6 +94,7 @@ const ACOES: &[Acao] = &[
     Acao::nova("glosa", "reabriu", "Recusa reaberta", Leve, GLOSA),
     Acao::nova("clinica", "trocou_pix", "Chave Pix trocada", Forte, PRECOS)
         .fica(&["O que já foi pago na chave de agora continua na conta dela."]),
+    Acao::nova("pix", "conferiu_pix", "Pix conferido", Leve, BAIXA),
     Acao::nova("meta", "definiu", "Meta do mês", Leve, &[DefinirMetas]),
 ];
 
@@ -146,6 +147,7 @@ const TABELAS: &[Tabela] = &[
             ("adiado_de", "", Tipo::Calado),
             ("confirmado_em", "", Tipo::Calado),
             ("confirmado_por", "", Tipo::Calado),
+            ("pelo_banco", "", Tipo::Calado),
             ("cancelado_em", "", Tipo::Calado),
             ("cancelado_por", "", Tipo::Calado),
             ("cancelado_motivo", "", Tipo::Calado),
@@ -258,6 +260,7 @@ const TABELAS: &[Tabela] = &[
             ("tipo", "", Tipo::Calado),
         ],
     ),
+    Tabela::nova("pix_entrou", "o Pix para conferir", &[]).frase(do_pix),
     Tabela::nova("caixa_saldos", "o saldo das contas", &[]).frase(do_saldo),
     Tabela::nova("custos_da_casa", "o gasto da casa", &[]).frase(do_custo),
     Tabela::nova(
@@ -424,6 +427,10 @@ fn da_glosa(l: &Linha, n: &Nomes) -> Option<String> {
 
 fn do_saldo(l: &Linha, n: &Nomes) -> Option<String> {
     Some(format!("O saldo de {} deixa de valer, e o de antes volta.", reais(l, n, "valor")))
+}
+
+fn do_pix(_: &Linha, _: &Nomes) -> Option<String> {
+    Some("O Pix volta para a lista do que falta conferir.".into())
 }
 
 fn do_custo(l: &Linha, _: &Nomes) -> Option<String> {
@@ -594,6 +601,18 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/extrato/maquininha/combinado", Passo(&["extrato.combinou"])),
     ("POST", "/precos/reajuste", Passo(&["clinica.reajustou_precos"])),
     ("PUT", "/pix", Passo(&["clinica.trocou_pix"])),
+    (
+        "PUT",
+        "/pix/banco",
+        Sem("O segredo antigo não volta: ninguém o tem. Troque de novo ou desligue na própria tela."),
+    ),
+    (
+        "POST",
+        "/pix/banco/olhar",
+        Sem("Só pergunta ao banco. O que ele contar volta como qualquer recebimento."),
+    ),
+    ("POST", "/pix/banco/desligar", Sem("O segredo antigo não volta: ninguém o tem. Ligue de novo.")),
+    ("POST", "/pix/conferir/{id}", Passo(&["pix.conferiu_pix"])),
     ("PUT", "/metas/{mes}", Passo(&["meta.definiu"])),
 ];
 

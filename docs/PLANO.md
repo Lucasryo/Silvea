@@ -21,7 +21,7 @@
 
 ## O que depende de contrato ou decisão
 - **WhatsApp:** conta oficial. Até lá a mensagem fica pronta e a pessoa abre a conversa com um toque.
-- **Pix e cartão:** o QR sai com a chave da clínica. Saber sozinho que o dinheiro entrou pede um provedor. Até lá quem confirma é gente.
+- **Pix e cartão:** o QR sai com a chave da clínica. Saber sozinho que o Pix entrou está pronto: a gerência liga a API Pix do banco dela. Falta provar com uma conta de empresa de verdade. Cartão continua à mão.
 - **E-mail:** a Silvea ainda não manda. Falta escolher quem entrega e o registro no domínio.
 - **Certificado:** o A1 da pessoa e o da empresa assinam de verdade. Falta conferir com um certificado real no validador do ITI.
 - **Nota de serviço:** padrão nacional 1.02, com fila, recusa, troca e cancelamento. Falta emitir uma no ambiente de teste do governo.

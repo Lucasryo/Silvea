@@ -76,7 +76,7 @@ export async function doPix(c: Caso, frente: Compromisso[], mudou = 'quem'): Pro
   if (x && l.length > 1) c.poe({ k: 'conta', nome: 'O que', jeito: 'escolha', v: x.k, t: x.nome, de: x.diz || 'do que falta receber', opcoes: l.map((y) => ({ v: y.k, t: y.nome, sub: [reais(y.valor), y.diz].filter(Boolean).join(', ') })) });
   c.poe(x ? { ...quanto(), v: x.valor, t: reais(x.valor), de: x.diz || 'do que falta receber' } : { ...quanto(), pede: b.convenio ? `É pelo ${b.convenio}. Quanto cobrar à parte?` : b.recebidas.some((y) => y.daqui) ? 'Esta visita já está paga. Quanto cobrar a mais?' : 'Quanto?' });
 }
-/** Gerar cria a conta a receber, ou usa a que já existe. O dinheiro só entra quando alguém confirma. */
+/** Gerar cria a conta a receber, ou usa a que já existe. O dinheiro só entra quando alguém, ou o banco da clínica, confirma. */
 export async function gera(c: Caso): Promise<boolean> {
   const b = lido.get(c)!, x = daConta(c);
   if (x?.aberta) c.conta = x.aberta.id;

@@ -127,10 +127,13 @@ const PERGUNTA = /^(?:quant[oa]s?|quem|qual|quais|quando|que horas|o que|onde|co
 
 /** "Amanhã às 10 marca a Nair": o quando veio na frente. */
 const ANTES_DO_VERBO = /^(?:(?:hoje|amanha|depois de amanha|(?:n?a )?(?:segunda|terca|quarta|quinta|sexta|sabado)(?:-feira)?|dia \d{1,2}(?:\/\d+)?|as \d{1,2}(?::\d\d|h\d*)?|\d{1,2}h\d*|de manha|a tarde)[, ]+)+(?=(?:re|des)?marc|agend|encaix|bloque|fech|cancel|bot|poe|coloc)/;
+const GERA = /\b(?:gera|gerar|gere|cria|criar|crie|emite|emitir|emita|faz|fazer|faca|prepara|preparar)\b[^,.;]{0,12}\bpix\b/;
 function intento(t: string, c: Contexto): Faz | null {
   let u = t.slice(semLead(t));
   u = u.slice(ANTES_DO_VERBO.exec(u)?.[0].length ?? 0);
   if (!u) return null;
+  // "Pix de 200 da Nair" é dinheiro que entrou; "gera o Pix de 200 da Nair" pede o código.
+  if (GERA.test(t) && /^pix\b/.test(u)) return 'pix';
   // "Não esquece de ligar" é pedido; "não marca a Nair" é o contrário de um.
   const nega = /^nao\b/.test(u);
   for (const [faz, r] of REGRAS) if (r(u, c) && (!nega || faz === 'tarefa' || faz === 'bloquear')) return faz;
