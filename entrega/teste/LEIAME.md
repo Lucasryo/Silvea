@@ -4,7 +4,7 @@ Para experimentar tudo com as clínicas de exemplo, e para provar o Pix com a ch
 
 ## Subir
 
-1. Instale o Docker Desktop (Windows, Mac ou Linux) e baixe este repositório.
+1. Instale o Docker Desktop (Windows, Mac ou Linux), abra e espere ele dizer que está rodando. Só depois abra o terminal, que não enxerga o que foi instalado com ele aberto. No Windows, abra o PowerShell comum, sem ser como administrador, e baixe este repositório na sua pasta de usuário (`cd $HOME`).
 2. Abra o terminal na pasta `entrega/teste` e crie a chave do cofre, uma vez só.
 
    Mac e Linux:

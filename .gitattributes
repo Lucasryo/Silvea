@@ -1,2 +1,3 @@
-# No Windows, roteiro com fim de linha trocado não roda.
+# No Windows, o Git troca o fim de linha ao baixar. Aqui cada arquivo chega igual ao que foi testado.
+* -text
 *.sh text eol=lf
