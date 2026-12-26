@@ -443,3 +443,26 @@ async fn banco_que_aceita_e_entrega_o_codigo_depois(dono: PgPool) {
     pergunta(&p).await;
     assert_eq!(b.como(&marca), "canceled");
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn desfazer_o_lancamento_de_um_pix_que_ja_caiu(dono: PgPool) {
+    let (p, b) = (com_chave(dono).await, sobe(true).await);
+    p.certo(Gerencia, "PUT", "/pix/banco", b.liga(0)).await;
+    let l = conta(&p, 100).await;
+    let passo = p.b.passo(0).await;
+    let k = codigo(&p, &l).await;
+    b.paga(&k["marca"], "processed");
+    volta(&p).await;
+    assert_eq!(como_esta(&p, &l).await["situacao"], "confirmado");
+    // Pede PIN e motivo, diz que foi o banco e que o dinheiro não volta com o clique.
+    let v = p.certo(Financeiro, "GET", &format!("/passos/{passo}/desfazer"), Value::Null).await;
+    assert_eq!(v["pede"], json!({ "motivo": true, "pin": true }));
+    assert!(v["junto"][0]["frase"].as_str().unwrap().ends_with("por Banco da clínica"), "{v}");
+    assert!(
+        v["fica"][0].as_str().unwrap().starts_with("O Pix de R$ 1,00 continua na conta da clínica"),
+        "{v}"
+    );
+    assert!(p.b.volta(0, Financeiro, passo, "desfazer").await.0.is_success());
+    volta(&p).await;
+    assert_eq!(como_esta(&p, &l).await["situacao"], "cancelado", "o mesmo Pix não fecha outra vez");
+}

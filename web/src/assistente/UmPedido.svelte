@@ -61,7 +61,8 @@
           <button class="bt" disabled={conversa.indo} onclick={() => conversa.manda(`Recebe o pix de ${reais(codigo!.valor)} de ${c.quem!.nome}`)}>Vi o Pix cair</button>
         {/if}
         {#if depois}<button class="bt" disabled={conversa.indo} onclick={() => conversa.manda(depois)}>Avisar {nome}</button>{/if}
-        {#if c.passo}<button class="bt solto" onclick={() => conversa.desfaz(f)}>Desfazer</button>{/if}
+        <!-- O dinheiro já entrou: voltar atrás é no Caixa, com PIN e motivo. -->
+        {#if c.passo && !pago}<button class="bt solto" onclick={() => conversa.desfaz(f)}>Desfazer</button>{/if}
       {:else if c.fim === 'aberto' || c.fim === 'deixado' || c.fim === 'levado'}<button class="bt" disabled={conversa.indo} onclick={() => conversa.manda(c.frase)}>{c.fim === 'levado' ? 'Abrir de novo' : 'Pedir de novo'}</button>{/if}
     </footer>
   </section>

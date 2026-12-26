@@ -210,7 +210,8 @@ pub(super) struct Previa {
 }
 
 const PASSO: &str = "select p.id, p.quando, to_char(p.quando at time zone $2, 'DD/MM \"às\" HH24:MI') as hora, \
-    (p.quando at time zone $2)::date = (now() at time zone $2)::date as e_hoje, p.usuario_id, u.nome as quem, \
+    (p.quando at time zone $2)::date = (now() at time zone $2)::date as e_hoje, p.usuario_id, \
+    coalesce(u.nome, case when p.usuario_id is null and p.alvo = 'caixa' and p.acao = 'confirmou' then 'Banco da clínica' end) as quem, \
     p.acao, p.alvo, p.alvo_id, case when p.alvo = 'repasse' then null else coalesce(c.nome_social, c.nome, case p.alvo \
         when 'estoque' then (select i.nome from estoque_itens i where i.id = p.alvo_id) \
         when 'sala' then (select i.nome from salas i where i.id = p.alvo_id) \

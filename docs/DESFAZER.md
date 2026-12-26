@@ -170,7 +170,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
 |---|---|---|---|---|---|
 | Lançar no caixa | `caixa.lancou` | Motivo | O lançamento fica cancelado | A linha, riscada | Mês fechado |
-| Confirmar recebimento | `caixa.confirmou` | Forte | Volta a previsto, e a produção volta a esperar | | Já devolvido: desfaça a devolução antes. Mês fechado |
+| Confirmar recebimento | `caixa.confirmou` | Forte | Volta a previsto, e a produção volta a esperar | O Pix que o banco contou continua na conta da clínica, e a prévia avisa | Já devolvido: desfaça a devolução antes. Mês fechado |
 | Receber no balcão | `caixa.recebeu` | Forte | O recebimento fica cancelado, e o atendimento volta a esperar | A linha, riscada. Devolva o dinheiro à pessoa | Já devolvido: desfaça a devolução antes. Mês fechado |
 | Dizer o saldo das contas | `caixa.disse_saldo` | Leve | O saldo de antes volta a valer | | |
 | Mudar o vencimento de uma conta | `caixa.adiou` | Leve | O vencimento de antes | | Já confirmada ou cancelada |

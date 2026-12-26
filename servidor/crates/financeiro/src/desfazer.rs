@@ -13,7 +13,7 @@ use nucleo::{
         Peso::{Forte, Leve, Motivo},
         Plano, Recusa,
         Rota::{self, Passo, Sem},
-        Tabela, Tipo,
+        Tabela, Tipo, brl,
     },
 };
 use serde_json::Value;
@@ -646,6 +646,21 @@ fn olha<'a>(tx: &'a mut Tx, s: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
                     .is_some_and(|b| b.alvo == "compromisso" && matches!(&*b.acao, "chegou" | "finalizou")),
         };
         let mut o = Olhar { fica: no_caixa(tx, s, &visitas, volta).await?, ..Olhar::default() };
+        if !p.refaz && p.tem("caixa", "confirmou") {
+            let pix: Option<i64> = sqlx::query_scalar(
+                "select sum(e.valor)::bigint from pix_entrou e join lancamentos l on l.id = e.lancamento_id \
+                 where l.id = any($1) and l.situacao = 'confirmado' and l.pelo_banco and e.situacao = 'baixou'",
+            )
+            .bind(ids(p, "lancamentos", |_| true))
+            .fetch_one(&mut **tx)
+            .await?;
+            if let Some(v) = pix {
+                o.fica.push(format!(
+                    "O Pix de {} continua na conta da clínica. Para devolver, use o aplicativo do banco.",
+                    brl(v)
+                ));
+            }
+        }
         // O mês fechou depois: abrir um mês inteiro nunca vai de carona num passo pequeno.
         let pediu_o_mes =
             p.passos.first().is_some_and(|b| b.alvo == "repasse" && matches!(&*b.acao, "fechou" | "reabriu"));
