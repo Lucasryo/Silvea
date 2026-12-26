@@ -30,6 +30,7 @@
       cancelada: 'A conta tinha sido cancelada.',
       devolvido: 'O banco já devolveu este Pix a quem pagou.',
       mes_fechado: 'O mês desta conta já estava fechado.',
+      desfeita: 'Alguém desfez a conta, e o dinheiro continua no banco. Refaça a conta, ou devolva pelo aplicativo do banco.',
     })[p.porque];
   const sobrou = $derived(v?.creditos.reduce((s, c) => s + c.valor, 0) ?? 0);
   async function confere(p: PixEstranho): Promise<void> {

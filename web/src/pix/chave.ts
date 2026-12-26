@@ -16,7 +16,7 @@ export interface BancoLigado {
   versao: number; /** Fechadas sozinhas em trinta dias. */ baixas: number; conferir: number; tem_chave: boolean;
   bancos: Qual[]; /** Só na máquina de quem desenvolve. */ pode_ensaiar: boolean; /** O da ficha da clínica. */ email: string | null;
 }
-export type PorqueConferir = 'valor' | 'ja_paga' | 'cancelada' | 'devolvido' | 'mes_fechado';
+export type PorqueConferir = 'valor' | 'ja_paga' | 'cancelada' | 'devolvido' | 'mes_fechado' | 'desfeita';
 export interface PixEstranho { id: Id; lancamento_id: Id; valor: Centavos; era: Centavos; /** O dia da conta no caixa. */ dia: Dia; entrou_em: Instante; porque: PorqueConferir; descricao: string; paciente: { id: Id; nome: string } | null; versao: number }
 /** O que houve com a conta que o código mostrava. */
 export interface Caiu { valor: Centavos; entrou: boolean; falta: { id: Id; valor: Centavos; versao: number } | null; /** Entrou a mais nesta conta. */ credito: Centavos; /** O crédito que a pessoa pode usar nesta conta. */ saldo: Centavos }

@@ -437,10 +437,11 @@ pub async fn estranhos(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<V
     s.exige(Permissao::VerFinanceiro)?;
     let mut tx = app.tx(&s).await?;
     let itens: Vec<Estranho> = sqlx::query_as(
-        "select x.id, x.lancamento_id, x.valor, l.valor as era, l.dia, x.entrou_em, x.porque, l.descricao, x.versao, \
+        "select x.id, x.lancamento_id, x.valor, l.valor as era, l.dia, x.entrou_em, coalesce(x.porque, 'desfeita') as porque, l.descricao, x.versao, \
            case when p.id is not null then jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)) end as paciente \
          from pix_entrou x join lancamentos l on l.id = x.lancamento_id left join pacientes p on p.id = l.paciente_id \
-         where x.situacao = 'conferir' and x.visto_em is null order by x.entrou_em desc limit 100",
+         where (x.situacao = 'conferir' or x.situacao = 'baixou' and l.situacao <> 'confirmado') and x.visto_em is null \
+         order by x.entrou_em desc limit 100",
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -487,8 +488,10 @@ pub async fn confere(
     let versao = escrita(
         concat!(
             "with m as (update pix_entrou set visto_em = now(), visto_por = $2, versao = versao + 1 \
-                 where clinica_id = $1 and id = $3 and versao = $4 and situacao = 'conferir' and visto_em is null \
-                 returning id, versao, jsonb_build_object('valor', valor, 'porque', porque) as detalhe)",
+                 where clinica_id = $1 and id = $3 and versao = $4 and visto_em is null \
+                   and (situacao = 'conferir' or situacao = 'baixou' and exists (select 1 from lancamentos l \
+                     where l.id = lancamento_id and l.situacao <> 'confirmado')) \
+                 returning id, versao, jsonb_build_object('valor', valor, 'porque', coalesce(porque, 'desfeita')) as detalhe)",
             com_historico!("conferiu_pix", "pix")
         ),
         &s,

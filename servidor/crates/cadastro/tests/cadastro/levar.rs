@@ -7,6 +7,9 @@ use sqlx::PgPool;
 
 use crate::{E, F, G, P, R, banca, erro};
 
+/// As vagas de saída são do servidor inteiro, e aqui todos os testes são o mesmo servidor: um de cada vez.
+static FILA: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn zip(b: &Banca, casa: usize) -> std::collections::BTreeMap<String, String> {
     let corpo = json!({ "pin": PIN }).to_string().into_bytes();
     let (st, h, v) = b.pede_arquivo(casa, G, "POST", "/levar", corpo).await;
@@ -92,6 +95,7 @@ async fn o_que_depende_da_pessoa_foi_decidido(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_clinica_leva_o_que_e_dela(dono: PgPool) {
+    let _fila = FILA.lock().await;
     let b = banca(dono).await;
     let c = &b.casas[0];
     sqlx::query("update pacientes set nome = '=1+1;\"Nair\"', telefone = '+55 11 90000-0001' where id = $1")
@@ -142,6 +146,7 @@ async fn a_clinica_leva_o_que_e_dela(dono: PgPool) {
 /// Só quem escreveu lê a conversa com o Assistente. O arquivo é da gerência, então ela não vai, nem o que a IA leu.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_conversa_de_cada_um_fica(dono: PgPool) {
+    let _fila = FILA.lock().await;
     let b = banca(dono).await;
     let c = &b.casas[0];
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
@@ -173,6 +178,7 @@ async fn a_conversa_de_cada_um_fica(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
+    let _fila = FILA.lock().await;
     let b = banca(dono).await;
     let c = &b.casas[0];
     sqlx::query("insert into alergias (clinica_id, id, paciente_id, substancia, gravidade, registrada_por) values ($1, gen_random_uuid(), $2, 'Penicilina', 'grave', $3)")
@@ -257,6 +263,7 @@ async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
 /// A vaga já foi uma só para o servidor inteiro: uma clínica com a rede lenta trancava todas as outras.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn quem_baixa_devagar_nao_tranca_a_vizinha(dono: PgPool) {
+    let _fila = FILA.lock().await;
     let b = banca(dono).await;
     let corpo = || json!({ "pin": PIN }).to_string().into_bytes();
     let parada = b.abre(0, G, "POST", "/levar", corpo(), &[]).await;

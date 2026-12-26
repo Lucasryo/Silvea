@@ -391,15 +391,17 @@ struct Vaga {
 }
 impl Vaga {
     fn pega(clinica: Uuid) -> Resposta<Self> {
-        let servidor = VAGAS.try_acquire().map_err(|_| {
-            Erro::conflito("levar_ocupado", "Há muitos arquivos saindo agora. Tente em alguns minutos.")
-        })?;
+        // Primeiro a da casa: com o servidor cheio, quem já está levando ouve isto, e não que há fila.
         if !LEVANDO.lock().unwrap_or_else(PoisonError::into_inner).insert(clinica) {
             return Err(Erro::conflito(
                 "ja_levando",
                 "O arquivo da clínica já está saindo. Espere terminar e peça de novo.",
             ));
         }
+        let servidor = VAGAS.try_acquire().map_err(|_| {
+            LEVANDO.lock().unwrap_or_else(PoisonError::into_inner).remove(&clinica);
+            Erro::conflito("levar_ocupado", "Há muitos arquivos saindo agora. Tente em alguns minutos.")
+        })?;
         Ok(Self { clinica, _servidor: servidor })
     }
 }

@@ -477,4 +477,26 @@ async fn desfazer_o_lancamento_de_um_pix_que_ja_caiu(dono: PgPool) {
     assert_eq!(como_esta(&p, &l).await["situacao"], "cancelado", "o mesmo Pix não fecha outra vez");
     let r = p.certo(Financeiro, "GET", "/pix/ultimos?dias=1", Value::Null).await;
     assert_eq!(r["itens"][0]["conta"]["desfeita"], true, "o dinheiro ficou no banco, e a lista conta");
+    let r = p.certo(Financeiro, "GET", "/pix/conferir", Value::Null).await;
+    let x = r["itens"][0].clone();
+    assert_eq!(
+        (&x["porque"], &x["valor"], &x["lancamento_id"]),
+        (&json!("desfeita"), &json!(100), &l["id"]),
+        "{r}"
+    );
+    // Não vira saída: a conta fica cancelada. Quem desfez por engano refaz, e ela volta a contar.
+    assert_eq!(p.conta("select count(*) from lancamentos where tipo = 'saida'").await, 0);
+    let v = p.b.volta(0, Financeiro, passo, "refazer").await;
+    assert!(v.0.is_success(), "{v:?}");
+    let c = como_esta(&p, &l).await;
+    assert_eq!((&c["situacao"], &c["forma"]), (&json!("confirmado"), &json!("pix")), "{c}");
+    let r = p.certo(Financeiro, "GET", "/pix/conferir", Value::Null).await;
+    assert_eq!(r["itens"], json!([]), "refeita, não há o que conferir");
+    // Desfeita outra vez e devolvida pelo aplicativo do banco: alguém diz que já conferiu.
+    assert!(p.b.volta(0, Financeiro, passo, "desfazer").await.0.is_success());
+    let rota = format!("/pix/conferir/{}", x["id"].as_str().unwrap());
+    p.barrados(&[Recepcao], "POST", &rota, json!({ "versao": x["versao"] })).await;
+    p.certo(Financeiro, "POST", &rota, json!({ "versao": x["versao"] })).await;
+    let r = p.certo(Financeiro, "GET", "/pix/conferir", Value::Null).await;
+    assert_eq!(r["itens"], json!([]));
 }

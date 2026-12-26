@@ -19,7 +19,7 @@ Para experimentar tudo com as clínicas de exemplo, e para provar o Pix com a ch
    "SILVEA_COFRE=" + (-join (1..64 | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })) | Out-File .env -Encoding ascii
    ```
 
-3. Suba. A primeira vez demora, porque monta o programa inteiro.
+3. Suba. A primeira vez demora uns quinze minutos, porque monta o programa inteiro. Nas outras, com o mesmo comando, só o que mudou se monta de novo.
 
    ```bash
    docker compose up --build
