@@ -24,6 +24,8 @@ struct Dentro {
     chave: &'static str,
     recusa: Option<(u16, &'static str)>,
     nao_le: bool,
+    /// Quantas perguntas até o código ficar pronto.
+    demora: usize,
     pedidos: Vec<(String, Value)>,
 }
 #[derive(Clone)]
@@ -49,6 +51,21 @@ async fn mercado_pago(d: Arc<Mutex<Dentro>>, r: Request) -> Response {
     let corpo = axum::body::to_bytes(corpo, 1 << 20).await.unwrap();
     let corpo: Value = if corpo.is_empty() { Value::Null } else { serde_json::from_slice(&corpo).unwrap() };
     let mut d = d.lock().unwrap();
+    if p.method == "GET" {
+        d.demora = d.demora.saturating_sub(1);
+    }
+    let fazendo = d.demora > 0;
+    let ordem = |o: &(String, String, String, String)| {
+        let mut v = ordem(o);
+        if fazendo {
+            v["transactions"]["payments"][0]["payment_method"].as_object_mut().unwrap().remove("qr_code");
+            if o.3 == "action_required" {
+                v["status"] = json!("processing");
+                v["status_detail"] = json!("in_process");
+            }
+        }
+        v
+    };
     d.pedidos.push((format!("{} {}", p.method, p.uri.path()), corpo.clone()));
     let cabeca = |k: &str| p.headers.get(k).map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
     if cabeca("authorization") != format!("Bearer {}", d.chave) || (p.method == "GET" && d.nao_le) {
@@ -371,4 +388,54 @@ async fn no_padrao_do_banco_central_o_codigo_tambem_nasce_la(dono: PgPool) {
     assert_eq!(b.como(&o), "REMOVIDA_PELO_USUARIO_RECEBEDOR");
     assert_eq!(p.conta("select count(*) from pix_codigos where situacao = 'aberto'").await, 0);
     assert!(Uuid::parse_str(k["marca"].as_str().unwrap()).is_ok());
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn banco_que_aceita_e_entrega_o_codigo_depois(dono: PgPool) {
+    let (p, b) = (com_chave(dono).await, sobe(true).await);
+    let demora = |n: usize| b.d.lock().unwrap().demora = n;
+    // Aceitou e lê, mas o código não veio: liga do mesmo jeito, e a tela conta.
+    demora(99);
+    let r = p.certo(Gerencia, "PUT", "/pix/banco", b.liga(0)).await;
+    assert_eq!((&r["estado"], &r["mostra"]["cria"]), (&json!("certa"), &json!(true)));
+    assert!(r["mostra"]["sem_codigo"].as_str().unwrap().contains("ainda não entregou"), "{r}");
+
+    // Demorou pouco: quem pediu espera e já recebe o do banco.
+    demora(2);
+    let k = codigo(&p, &conta(&p, 3_000).await).await;
+    assert_eq!((&k["sozinho"], &k["porque"]), (&json!(true), &Value::Null), "{k}");
+
+    // Demorou muito: sai o da chave, e o do banco aparece quando fica pronto, sem criar outra cobrança.
+    demora(99);
+    let l = conta(&p, 7_000).await;
+    let k = codigo(&p, &l).await;
+    assert_eq!(k["sozinho"], false);
+    assert!(k["porque"].as_str().unwrap().contains("ainda não entregou"), "{k}");
+    assert!(k["codigo"].as_str().unwrap().contains("caixa@lumiar.exemplo"), "{k}");
+    let criadas = b.criadas();
+    assert_eq!(codigo(&p, &l).await["porque"], k["porque"], "não insiste na hora");
+    volta(&p).await;
+    demora(0);
+    volta(&p).await;
+    let k = codigo(&p, &l).await;
+    assert_eq!((&k["sozinho"], b.criadas()), (&json!(true), criadas));
+    assert!(k["codigo"].as_str().unwrap().starts_with(COPIA), "{k}");
+
+    // Paga antes de o código aparecer aqui: a conta fecha igual.
+    demora(99);
+    let direto = conta(&p, 8_000).await;
+    codigo(&p, &direto).await;
+    let marca = json!(b.d.lock().unwrap().ordens.last().unwrap().1);
+    b.paga(&marca, "processed");
+    volta(&p).await;
+    assert_eq!(como_esta(&p, &direto).await["situacao"], "confirmado");
+
+    // Recebida em dinheiro enquanto o código não vinha: a cobrança morre lá também.
+    let outra = conta(&p, 9_000).await;
+    codigo(&p, &outra).await;
+    let marca = json!(b.d.lock().unwrap().ordens.last().unwrap().1);
+    p.sql("update pix_codigos set proxima_em = now() + interval '1 hour'").await;
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &outra), recebe("dinheiro")).await;
+    pergunta(&p).await;
+    assert_eq!(b.como(&marca), "canceled");
 }

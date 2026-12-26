@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use sqlx::FromRow;
 use zeroize::{Zeroize, Zeroizing};
 
-use super::{MODULO, codigos, fala, olha, quais};
+use super::{MODULO, codigos, fala, mercado_pago, olha, quais};
 use crate::tipos::{Hora, com_historico, escrita};
 
 #[derive(FromRow, Default)]
@@ -211,7 +211,12 @@ async fn prova(
     x.cria = true;
     fala::esquece(s.clinica.id);
     let banco = fala::Banco { app, clinica: s.clinica.id, versao, s: x };
-    let Err(r) = banco.prova(agora, Some(&cobranca)).await else { return Ok(None) };
+    let r = match banco.prova(agora, Some(&cobranca)).await {
+        Ok(true) => return Ok(None),
+        // Aceitou e lê: a ligação presta. Enquanto o código não vem, sai o da chave.
+        Ok(false) => return Ok(Some(mercado_pago::DEMORA)),
+        Err(r) => r,
+    };
     if quais::acha(&x.banco).is_none_or(|q| q.fala != quais::Fala::Padrao) {
         return Err(recusou(r));
     }

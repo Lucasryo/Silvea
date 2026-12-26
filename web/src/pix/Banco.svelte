@@ -107,7 +107,8 @@
     {#if b.estado === 'com_problema'}<p class="parou"><b>{b.erro ?? 'O banco não respondeu.'}</b> A Silvea continua tentando. Até voltar, confira o Pix no aplicativo do banco e receba com um toque.</p>
     {:else}<p class="diz">{b.baixas ? `${plural(b.baixas, 'conta fechou sozinha', 'contas fecharam sozinhas')} em 30 dias.` : 'Pronto. O próximo Pix fecha a conta sozinho.'}</p>{/if}
     {#if b.mostra?.ensaio}<p class="parou"><b>É uma ligação de teste.</b> O pagamento é de mentira e se aprova sozinho. Use só com pacientes inventados.</p>{/if}
-    {#if b.mostra?.sem_codigo}<p class="parou"><b>O código ainda sai da chave da clínica.</b> O banco deixou ler, mas não criar a cobrança nele: {b.mostra.sem_codigo}</p>{/if}
+    {#if b.mostra?.sem_codigo && b.mostra.cria}<p class="parou"><b>Ligado, com uma demora.</b> {b.mostra.sem_codigo} Enquanto ele não vem, sai o código da chave da clínica, e a Silvea continua perguntando.</p>
+    {:else if b.mostra?.sem_codigo}<p class="parou"><b>O código ainda sai da chave da clínica.</b> O banco deixou ler, mas não criar a cobrança nele: {b.mostra.sem_codigo}</p>{/if}
     {#if b.mostra?.lista === false}<p class="miudo">Vale para o código feito aqui. Pix que alguém faz direto pela chave, este banco não conta: esse se confere no aplicativo dele.</p>{/if}
     <p class="miudo">{b.mostra?.onde}{b.olhou_em ? `, olhado ${quando(b.olhou_em)}` : ''}{b.mostra?.identificacao ? `. Identificação termina em ${b.mostra.identificacao}` : ''}.</p>
   </div>

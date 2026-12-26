@@ -157,7 +157,8 @@ pub struct Cobranca<'a> {
 #[derive(Debug)]
 pub struct Criada {
     pub numero: String,
-    pub codigo: String,
+    /// Vazio: o banco aceitou a cobrança e ainda está fazendo o código.
+    pub codigo: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -427,7 +428,7 @@ impl Banco<'_> {
             })
             .filter(|c| serve_de_codigo(c))
             .ok_or(RESPOSTA_ESTRANHA)?;
-        Ok(Criada { numero: marca, codigo })
+        Ok(Criada { numero: marca, codigo: Some(codigo) })
     }
 
     /// Ninguém mais paga por este código. Falso: o banco não cancelou, talvez porque já foi paga.
@@ -444,17 +445,23 @@ impl Banco<'_> {
         }
     }
 
-    /// Antes de guardar a ligação: entra e lê. Com `cobra`, cria uma cobrança de um real, lê e cancela na hora.
-    pub async fn prova(&self, agora: OffsetDateTime, cobra: Option<&Cobranca<'_>>) -> Result<(), Recusa> {
+    /// Antes de guardar a ligação: entra e lê. Com `cobra`, cria uma cobrança de um real, lê e cancela na hora. Falso: o
+    /// banco aceitou e ainda não entregou o código.
+    pub async fn prova(&self, agora: OffsetDateTime, cobra: Option<&Cobranca<'_>>) -> Result<bool, Recusa> {
         let proprio = self.s.qual()?.fala == Fala::MercadoPago;
+        let mut veio = true;
         if let Some(c) = cobra {
             let nasceu = self.cria(c).await?;
             let leu = if proprio { self.mp_prova(c.id, &nasceu.numero).await } else { Ok(()) };
             // Mesmo sem conseguir ler, não fica cobrança de prova aberta.
             let _ = self.cancela(c.id, &nasceu.numero).await;
             leu?;
+            veio = nasceu.codigo.is_some();
         }
-        if proprio { Ok(()) } else { self.entrou(agora - super::VOLTA, agora).await.map(|_| ()) }
+        if !proprio {
+            self.entrou(agora - super::VOLTA, agora).await?;
+        }
+        Ok(veio)
     }
 
     /// Todos os Pix deste pedaço de tempo. `com_marca`: só os que vieram de um código.

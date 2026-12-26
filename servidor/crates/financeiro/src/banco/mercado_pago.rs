@@ -18,11 +18,30 @@ const NAO_LE: Recusa = nao(
 const EMAIL: Recusa = nao("O Mercado Pago não aceitou o e-mail. Use outro da clínica.");
 const NAO_CRIOU: Recusa =
     nao("O Mercado Pago não criou a cobrança. Confira se a conta dele já tem chave Pix cadastrada.");
+pub(super) const DEMORA: &str = "O Mercado Pago aceitou a cobrança e ainda não entregou o código.";
+/// Quanto esperar por um código que não veio na primeira resposta. Quem pediu está com a tela aberta.
+const ESPERAS_MS: [u64; 3] = [600, 1200, 1800];
 const ESTRANHA: Recusa = nao("O Mercado Pago respondeu de um jeito que a Silvea não conhece.");
 
 /// Recusou esta cobrança, e não a conversa: pedir de novo com o mesmo número traria a mesma resposta.
 pub(super) fn de_vez(r: &Recusa) -> bool {
     [NAO_CRIOU, EMAIL].contains(r)
+}
+
+/// Só a palavra do erro, sem o que veio escrito em volta.
+fn motivo(corpo: &[u8]) -> String {
+    let j: Value = serde_json::from_slice(corpo).unwrap_or_default();
+    let c = [&j["errors"][0]["code"], &j["code"], &j["error"]].into_iter().find_map(Value::as_str);
+    c.unwrap_or("sem motivo")
+        .chars()
+        .filter(|c| c.is_ascii_lowercase() || "_ ".contains(*c))
+        .take(60)
+        .collect()
+}
+
+fn o_codigo(j: &Value) -> Option<String> {
+    let c = j["transactions"]["payments"][0]["payment_method"]["qr_code"].as_str()?;
+    serve_de_codigo(c).then(|| c.to_owned())
 }
 
 fn da_falha(f: Falha) -> Recusa {
@@ -84,6 +103,7 @@ impl Banco<'_> {
         });
         let v = self.mp(Method::POST, &[], &marca, Some(corpo)).await?;
         if !v.certo() {
+            tracing::warn!(status = v.status, motivo = motivo(&v.corpo), "o Mercado Pago recusou a cobrança");
             let texto = String::from_utf8_lossy(&v.corpo).to_lowercase();
             return Err(match v.status {
                 400 | 422 if texto.contains("email") => EMAIL,
@@ -92,22 +112,45 @@ impl Banco<'_> {
             });
         }
         let j: Value = serde_json::from_slice(&v.corpo).map_err(|_| ESTRANHA)?;
-        let codigo = &j["transactions"]["payments"][0]["payment_method"]["qr_code"];
-        Ok(Criada {
-            numero: j["id"].as_str().filter(|n| so_letras(n)).ok_or(ESTRANHA)?.to_owned(),
-            codigo: codigo.as_str().filter(|c| serve_de_codigo(c)).ok_or(NAO_CRIOU)?.to_owned(),
-        })
+        let numero = j["id"].as_str().filter(|n| so_letras(n)).ok_or(ESTRANHA)?.to_owned();
+        let codigo = match o_codigo(&j) {
+            Some(c) => Some(c),
+            None => self.mp_espera(c.id, &numero).await?,
+        };
+        Ok(Criada { numero, codigo })
+    }
+
+    /// O Mercado Pago pode aceitar a cobrança e fazer o código depois.
+    pub(super) async fn mp_espera(&self, id: Uuid, numero: &str) -> Result<Option<String>, Recusa> {
+        for ms in ESPERAS_MS {
+            tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+            match self.mp_ve(id, numero).await {
+                Ok((_, Some(c))) => return Ok(Some(c)),
+                Ok((Como::Acabou, None)) => return Err(NAO_CRIOU),
+                Ok((Como::Paga(_), None)) => return Ok(None),
+                Ok((Como::Aberta, None)) => {}
+                Err(r) if r == CHAVE => return Err(NAO_LE),
+                Err(r) => return Err(r),
+            }
+        }
+        Ok(None)
     }
 
     pub(super) async fn mp_como(&self, id: Uuid, numero: &str) -> Result<Como, Recusa> {
+        self.mp_ve(id, numero).await.map(|v| v.0)
+    }
+
+    /// Como está, e o código, quando já há um.
+    pub(super) async fn mp_ve(&self, id: Uuid, numero: &str) -> Result<(Como, Option<String>), Recusa> {
         let v = self.mp(Method::GET, &[numero], "", None).await?;
         if v.status == 404 {
-            return Ok(Como::Acabou);
+            return Ok((Como::Acabou, None));
         }
         if !v.certo() {
             return Err(do_numero(&v));
         }
-        le(&serde_json::from_slice(&v.corpo).map_err(|_| ESTRANHA)?, id)
+        let j = serde_json::from_slice(&v.corpo).map_err(|_| ESTRANHA)?;
+        Ok((le(&j, id)?, o_codigo(&j)))
     }
 
     pub(super) async fn mp_cancela(&self, id: Uuid, numero: &str) -> Result<bool, Recusa> {

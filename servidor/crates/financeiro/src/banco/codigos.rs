@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::{
     chegou,
-    fala::{self, Banco, Cobranca, Como, Recusa},
+    fala::{self, Banco, Cobranca, Como, Criada, Recusa},
     mercado_pago, novos,
     quais::Fala,
 };
@@ -83,19 +83,24 @@ pub async fn gera(app: &App, clinica: Uuid, conta: Uuid) -> Resposta<Nasceu> {
         tx.commit().await?;
         return Ok(Nasceu::Sim(id, c));
     }
-    if b.cansou {
-        return Ok(Nasceu::Nao("O banco não criou o código agora há pouco."));
-    }
     // Dois toques juntos pedem com o mesmo número, e o banco devolve a mesma cobrança.
-    let meio: Option<Uuid> = sqlx::query_scalar(
-        "select id from pix_codigos where lancamento_id = $1 and valor = $2 and situacao = 'nasce' order by criado_em desc limit 1",
+    let meio: Option<(Uuid, Option<String>)> = sqlx::query_as(
+        "select id, numero from pix_codigos where lancamento_id = $1 and valor = $2 and situacao = 'nasce' order by criado_em desc limit 1",
     )
     .bind(conta)
     .bind(b.valor)
     .fetch_optional(&mut *tx)
     .await?;
-    let id = if let Some(id) = meio {
-        id
+    if b.cansou {
+        let demora = meio.is_some_and(|(_, numero)| numero.is_some());
+        return Ok(Nasceu::Nao(if demora {
+            mercado_pago::DEMORA
+        } else {
+            "O banco não criou o código agora há pouco."
+        }));
+    }
+    let (id, numero) = if let Some(m) = meio {
+        m
     } else {
         let id = novo_id();
         sqlx::query("insert into pix_codigos (clinica_id, id, lancamento_id, valor) values ($1, $2, $3, $4)")
@@ -105,7 +110,7 @@ pub async fn gera(app: &App, clinica: Uuid, conta: Uuid) -> Resposta<Nasceu> {
             .bind(b.valor)
             .execute(&mut *tx)
             .await?;
-        id
+        (id, None)
     };
     tx.commit().await?;
 
@@ -115,22 +120,37 @@ pub async fn gera(app: &App, clinica: Uuid, conta: Uuid) -> Resposta<Nasceu> {
     };
     let banco = Banco { app, clinica, versao: b.versao, s: &segredos };
     let pede = Cobranca { id, valor: b.valor, chave: &b.chave, nome: &b.nome, cidade: &b.cidade, dias: DIAS };
-    let veio = banco.cria(&pede).await;
+    let veio = match numero {
+        // O banco já aceitou, e só faltava o código.
+        Some(numero) => banco.mp_espera(id, &numero).await.map(|codigo| Criada { numero, codigo }),
+        None => banco.cria(&pede).await,
+    };
     let mut tx = app.tx_da_clinica(clinica).await?;
     let r = match veio {
-        Ok(c) => {
+        Ok(Criada { numero, codigo: None }) => {
+            sqlx::query(
+                "update pix_codigos set numero = $2, falhou_em = now(), visto_em = now(), proxima_em = now() + interval '8 seconds' \
+                 where id = $1 and situacao = 'nasce'",
+            )
+            .bind(id)
+            .bind(&numero)
+            .execute(&mut *tx)
+            .await?;
+            Nasceu::Nao(mercado_pago::DEMORA)
+        }
+        Ok(Criada { numero, codigo: Some(codigo) }) => {
             sqlx::query(
                 "update pix_codigos set situacao = 'aberto', numero = $2, codigo = $3, falhou_em = null, visto_em = now(), \
                    vale_ate = now() + make_interval(days => $4), proxima_em = now() + interval '8 seconds' \
                  where id = $1 and situacao = 'nasce'",
             )
             .bind(id)
-            .bind(&c.numero)
-            .bind(&c.codigo)
+            .bind(&numero)
+            .bind(&codigo)
             .bind(i32::from(DIAS))
             .execute(&mut *tx)
             .await?;
-            Nasceu::Sim(id, c.codigo)
+            Nasceu::Sim(id, codigo)
         }
         Err(r) => {
             tracing::warn!(diz = r.diz, "o banco da clínica não criou o código");
@@ -184,6 +204,8 @@ pub async fn fecha(app: &App, clinica: Uuid, ids: &[Uuid]) -> Resposta<()> {
 struct Aberto {
     id: Uuid,
     numero: String,
+    /// O código já está com alguém. Falso: o banco aceitou a cobrança e ainda está fazendo o código.
+    aberto: bool,
     venceu: bool,
     /// A conta fechou de outro jeito, ou agora é de outro valor.
     sobrou: bool,
@@ -203,9 +225,11 @@ pub async fn cuida(
     };
     let mut tx = app.tx_da_clinica(clinica).await?;
     let vez: Vec<Aberto> = sqlx::query_as(
-        "select * from (select c.id, c.numero, c.vale_ate < now() as venceu, c.proxima_em, \
+        "select * from (select c.id, c.numero, c.situacao = 'aberto' as aberto, c.proxima_em, \
+             coalesce(c.vale_ate, c.criado_em + interval '7 days') < now() as venceu, \
              l.situacao <> 'previsto' or l.valor <> c.valor as sobrou \
-           from pix_codigos c join lancamentos l on l.id = c.lancamento_id where c.situacao = 'aberto' and c.proxima_em <= now()) x \
+           from pix_codigos c join lancamentos l on l.id = c.lancamento_id \
+           where (c.situacao = 'aberto' or (c.situacao = 'nasce' and c.numero is not null)) and c.proxima_em <= now()) x \
          where $1 or venceu or sobrou order by proxima_em limit $2",
     )
     .bind(um_a_um)
@@ -214,21 +238,30 @@ pub async fn cuida(
     .await?;
     tx.commit().await?;
     for c in &vez {
-        let como = if um_a_um { banco.mp_como(c.id, &c.numero).await } else { Ok(Como::Aberta) };
+        let (como, codigo) =
+            match if um_a_um { banco.mp_ve(c.id, &c.numero).await } else { Ok((Como::Aberta, None)) } {
+                Ok(v) => v,
+                Err(r) => return Ok(Err(r)),
+            };
         let acabou = match como {
-            Err(r) => return Ok(Err(r)),
-            Ok(Como::Acabou) => true,
-            Ok(Como::Paga(e)) => {
+            Como::Acabou => true,
+            Como::Paga(e) => {
                 for e in novos(app, clinica, vec![e]).await? {
                     chegou(app, clinica, fuso, &e).await?;
                 }
                 true
             }
-            Ok(Como::Aberta) if c.sobrou => match banco.cancela(c.id, &c.numero).await {
-                Ok(foi) => foi,
+            Como::Aberta if c.sobrou || (c.venceu && !c.aberto) => match banco.cancela(c.id, &c.numero).await
+            {
+                Ok(foi) => foi || !c.sobrou,
                 Err(r) => return Ok(Err(r)),
             },
-            Ok(Como::Aberta) => c.venceu && !um_a_um,
+            Como::Aberta => {
+                if let Some(codigo) = codigo.filter(|_| !c.aberto) {
+                    chegou_o_codigo(app, clinica, c.id, &codigo).await?;
+                }
+                c.venceu && !um_a_um
+            }
         };
         if acabou {
             fecha(app, clinica, &[c.id]).await?;
@@ -239,12 +272,28 @@ pub async fn cuida(
     Ok(Ok(vez.len() >= usize::try_from(POR_VOLTA).unwrap_or(usize::MAX)))
 }
 
+/// O código que faltava. A próxima pessoa que abrir a conta já vê este.
+async fn chegou_o_codigo(app: &App, clinica: Uuid, id: Uuid, codigo: &str) -> Resposta<()> {
+    let mut tx = app.tx_da_clinica(clinica).await?;
+    sqlx::query(
+        "update pix_codigos set situacao = 'aberto', codigo = $2, falhou_em = null, \
+           vale_ate = criado_em + make_interval(days => $3) where id = $1 and situacao = 'nasce'",
+    )
+    .bind(id)
+    .bind(codigo)
+    .bind(i32::from(DIAS))
+    .execute(&mut *tx)
+    .await?;
+    Ok(tx.commit().await?)
+}
+
 /// A clínica vai trocar ou desligar este banco. O que já foi pago entra, e o resto se cancela lá, enquanto a chave ainda
 /// vale. Se o banco não ajudar, a troca segue: o código que sobrou deixa de contar aqui e vence sozinho.
 pub async fn larga(app: &App, fuso: &str, clinica: Uuid, versao: i32, s: &fala::Segredos) -> Resposta<()> {
     let mut tx = app.tx_da_clinica(clinica).await?;
     let abertos: Vec<(Uuid, String)> = sqlx::query_as(
-        "select id, numero from pix_codigos where situacao = 'aberto' and vale_ate > now() order by visto_em desc limit 200",
+        "select id, numero from pix_codigos where situacao <> 'fechado' and numero is not null \
+           and coalesce(vale_ate, criado_em + interval '7 days') > now() order by visto_em desc limit 200",
     )
     .fetch_all(&mut *tx)
     .await?;
