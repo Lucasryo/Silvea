@@ -6,12 +6,12 @@
   import type { Mes } from '../dinheiro/tipos';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { reais } from '../nucleo/dinheiro';
+  import { procura, reais } from '../nucleo/dinheiro';
   import { uuid7 } from '../nucleo/id';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, diaCurto, somaDias } from '../nucleo/tempo';
-  import { plural, semAcento } from '../nucleo/texto';
+  import { plural } from '../nucleo/texto';
   import type { Id, Lista } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Acha from '../pecas/novas/Acha.svelte';
@@ -73,10 +73,10 @@
   $effect(() => { void mes; void fazer.busca(); });
   $effect(() => { void [ver, paginas]; void saidas.busca(); });
 
-  const p = $derived(semAcento(acha.trim()));
-  const pagos = $derived((fazer.dado?.itens ?? []).filter((x) => !p || semAcento(`${x.paciente ?? ''} ${x.pagador ?? ''} ${x.descricao} ${reais(x.valor)}`).includes(p)));
+  const serve = $derived(procura(acha));
+  const pagos = $derived((fazer.dado?.itens ?? []).filter((x) => serve(`${x.paciente ?? ''} ${x.pagador ?? ''} ${x.descricao}`, x.valor)));
   const base = $derived(ver === 'aberto' ? aberto.dado : saidas.dado?.v === ver ? saidas.dado.itens : null);
-  const notas = $derived((base ?? []).filter((n) => !p || semAcento(`${n.numero_nfse ?? ''} ${n.tomador.nome} ${n.paciente ?? ''} ${reais(n.valor)}`).includes(p)));
+  const notas = $derived((base ?? []).filter((n) => serve(`${n.numero_nfse ?? ''} ${n.tomador.nome} ${n.paciente ?? ''}`, n.valor)));
   const fonte = $derived(ver === 'fazer' ? fazer : ver === 'aberto' ? aberto : saidas);
   const falta = $derived(respostas.dado?.falta ?? []);
   /** Antes do dia, a classificação que falta ainda não impede nada: só avisa. Confirmada, some. */

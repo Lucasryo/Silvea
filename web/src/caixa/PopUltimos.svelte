@@ -55,12 +55,11 @@
   <li class="conta"><span class="cresce"><b>{c.paciente?.nome ?? c.descricao}</b><small>{c.descricao}, {reais(c.valor)}: {serve ? seFor(p.valor, c.valor, reais) : 'só fecha com o valor inteiro'}</small></span>{#if serve}<button class="bt" disabled={indo} aria-label="É desta conta: {c.paciente?.nome ?? ''}, {c.descricao}, {reais(c.valor)}" onclick={() => eDesta(p, c)}>É desta</button>{/if}</li>
 {/snippet}
 
-<Pop titulo="Últimos Pix que caíram" sub="Lidos do seu banco agora" tipo="gaveta" {de} largura={460} {onfecha}>
+<Pop titulo="Últimos Pix que caíram" sub={v?.nao_conta ? 'Pagos pelo código feito aqui' : 'Lidos do seu banco agora'} tipo="gaveta" {de} largura={460} {onfecha}>
   {#snippet children()}
     <Segmento nome="Desde quando" opcoes={[{ v: '1', t: 'Hoje' }, { v: '7', t: '7 dias' }]} valor={dias} onmuda={(x) => { dias = x; v = null; busca(); }} />
     {#if erro || v?.parou}<p class="erro" role="alert">{erro || v?.parou}</p><button class="bt" onclick={busca}>Tentar de novo</button>
     {:else if !v}<Osso n={4} />
-    {:else if v.nao_conta}<p class="apoio vazio">O seu banco só conta o Pix pago pelo código feito aqui, e esse já fecha a conta sozinho. O que veio direto pela chave se vê no aplicativo dele.</p>
     {:else if !v.itens.length}<p class="apoio vazio">Nenhum Pix {dias === '1' ? 'caiu hoje' : 'caiu nos últimos 7 dias'}.</p>
     {:else}
       <ul class="lista">{#each v.itens as p (p.numero)}
@@ -68,6 +67,7 @@
           <p class="alto"><b class="cresce">{reais(p.valor)}</b><small>{alta(quando(p.quando))}</small></p>
           {#if p.nome || p.recado}<p class="de">{[p.nome, p.recado && `“${p.recado}”`].filter(Boolean).join(', ')}</p>{/if}
           {#if p.conta?.conferir}<p class="miudo">Não bateu com {p.conta.descricao}{p.conta.paciente ? `, de ${p.conta.paciente.nome}` : ''}. Está na lista para conferir.</p>
+          {:else if p.conta?.desfeita}<p class="miudo">A conta foi desfeita: {p.conta.descricao}{p.conta.paciente ? `, de ${p.conta.paciente.nome}` : ''}. O dinheiro continua no banco.</p>
           {:else if p.conta}<p class="miudo">No caixa: {p.conta.descricao}{p.conta.paciente ? `, de ${p.conta.paciente.nome}` : ''}.</p>
           {:else if p.devolvido}<p class="miudo">Devolvido a quem pagou.</p>
           {:else if p.ja_no_caixa}<p class="miudo">Parece o que já está no caixa: {p.ja_no_caixa.descricao}{p.ja_no_caixa.paciente ? `, de ${p.ja_no_caixa.paciente.nome}` : ''}.</p>
@@ -82,6 +82,7 @@
         </li>
       {/each}</ul>
     {/if}
+    {#if v?.nao_conta}<p class="apoio vazio">O seu banco só conta o Pix pago pelo código feito aqui. O que veio direto pela chave se vê no aplicativo dele.</p>{/if}
   {/snippet}
 </Pop>
 

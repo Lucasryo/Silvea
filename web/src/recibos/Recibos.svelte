@@ -4,11 +4,11 @@
   import { Fonte, tudo, vigia } from '../dinheiro/fonte.svelte';
   import { mesDe, mesFalado, primeiroDia, ultimoDia } from '../dinheiro/mes';
   import type { Mes } from '../dinheiro/tipos';
-  import { reais } from '../nucleo/dinheiro';
+  import { procura, reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCurto } from '../nucleo/tempo';
-  import { plural, semAcento } from '../nucleo/texto';
+  import { plural } from '../nucleo/texto';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Acha from '../pecas/novas/Acha.svelte';
   import { naLinha } from '../pecas/novas/linha';
@@ -34,8 +34,8 @@
     return vigia(['recibo'], f.busca);
   });
   const lista = $derived.by(() => {
-    const p = semAcento(acha.trim());
-    return (f.dado?.itens ?? []).filter((r) => (ver === 'todos' || Boolean(r.cancelado_em) === (ver === 'cancelados')) && (!p || semAcento(`${r.numero} ${r.pagador} ${r.paciente ?? ''} ${reais(r.valor)}`).includes(p)));
+    const serve = procura(acha);
+    return (f.dado?.itens ?? []).filter((r) => (ver === 'todos' || Boolean(r.cancelado_em) === (ver === 'cancelados')) && serve(`${r.numero} ${r.pagador} ${r.paciente ?? ''}`, r.valor));
   });
   const bons = $derived(valem(lista));
   const soma = $derived(bons.reduce((s, r) => s + (r.tipo === 'estorno' ? -r.valor : r.valor), 0));

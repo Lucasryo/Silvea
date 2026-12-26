@@ -25,7 +25,7 @@ export interface PixCredito { id: Id; valor: Centavos; descricao: string; dia: D
 export interface ContaDoPix { id: Id; descricao: string; valor: Centavos; paciente: { id: Id; nome: string } | null }
 export interface ContaPossivel extends ContaDoPix { vence_em: Dia; versao: number; /** Só fecha com o valor exato. */ inteira?: boolean; pelo_nome?: boolean }
 /** Um Pix que caiu na conta da clínica, lido do banco na hora. */
-export interface PixUltimo { numero: string; valor: Centavos; quando: Instante; nome: string | null; recado: string | null; devolvido: boolean; conta: (ContaDoPix & { conferir: boolean }) | null; ja_no_caixa: ContaDoPix | null; sugere: ContaPossivel[] }
+export interface PixUltimo { numero: string; valor: Centavos; quando: Instante; nome: string | null; recado: string | null; devolvido: boolean; conta: (ContaDoPix & { conferir: boolean; /** A conta que ele fechou voltou atrás, e o dinheiro ficou no banco. */ desfeita?: boolean }) | null; ja_no_caixa: ContaDoPix | null; sugere: ContaPossivel[] }
 /** O que acontece se este Pix for desta conta. */
 export function seFor(pix: Centavos, conta: Centavos, escreve: (v: Centavos) => string): string {
   if (pix < conta) return `faltam ${escreve(conta - pix)}`;

@@ -105,6 +105,33 @@ async fn conta_tudo(app: &App, s: &Sessao) -> Resposta<bool> {
     r.ok_or_else(|| Erro::conflito("banco_desligado", "O banco da clínica não está ligado."))
 }
 
+/// Os que o banco contou, um por um, pelo código feito aqui. Já têm conta: é o que a Silvea anotou quando caíram.
+async fn pelo_codigo(app: &App, s: &Sessao, dias: u8) -> Resposta<Vec<Value>> {
+    let mut tx = app.tx(s).await?;
+    let v: Vec<(String, i64, OffsetDateTime, bool, J<Value>)> = sqlx::query_as(
+        "select x.numero, x.valor, x.entrou_em, x.porque is not distinct from 'devolvido', \
+           jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, 'dia', l.dia, \
+             'conferir', x.situacao = 'conferir' and x.visto_em is null, \
+             'desfeita', x.situacao <> 'conferir' and l.situacao <> 'confirmado', \
+             'paciente', case when p.id is not null then jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome)) end) \
+         from pix_entrou x join lancamentos l on l.id = x.lancamento_id left join pacientes p on p.id = l.paciente_id \
+         where x.entrou_em >= ((now() at time zone $1)::date - $2::int)::timestamp at time zone $1 \
+         order by x.entrou_em desc, x.id desc limit $3",
+    )
+    .bind(&s.clinica.fuso)
+    .bind(i32::from(dias) - 1)
+    .bind(i64::try_from(CABEM).unwrap_or(200))
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(v.into_iter()
+        .map(|(numero, valor, quando, devolvido, J(conta))| {
+            json!({ "numero": numero, "valor": valor, "quando": Hora(quando), "nome": null, "recado": null,
+                "devolvido": devolvido, "conta": conta, "ja_no_caixa": null, "sugere": [] })
+        })
+        .collect())
+}
+
 /// Uma conta que pode ser a deste Pix.
 #[derive(FromRow)]
 struct Aberta {
@@ -144,7 +171,8 @@ pub async fn ultimos(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Quai
     app.exige_modulo(&s, MODULO).await?;
     let dias = q.dias.unwrap_or(1).clamp(1, 7);
     if !conta_tudo(&app, &s).await? {
-        return Ok(Json(json!({ "itens": [], "abertas": [], "parou": null, "nao_conta": true })));
+        let itens = pelo_codigo(&app, &s, dias).await?;
+        return Ok(Json(json!({ "itens": itens, "abertas": [], "parou": null, "nao_conta": true })));
     }
     let pix = match pergunta(&app, &s, dias).await? {
         Ok(p) => p,

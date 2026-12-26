@@ -19,6 +19,7 @@ describe('lista do caixa', () => {
     expect(filtra(itens, f({ busca: 'pedro sessoes' }))).toHaveLength(2);
     expect(filtra(itens, f({ busca: 'pix' })).map((x) => x.id)).toEqual(['b']);
     expect(filtra(itens, f({ busca: '99' })).map((x) => x.id)).toEqual(['b']);
+    expect(filtra(itens, f({ busca: 'aluguel R$ 99,00' })).map((x) => x.id)).toEqual(['b']);
   });
   it('ordena por dia e por valor', () => {
     expect(filtra(itens, f()).map((x) => x.id)).toEqual(['c', 'b', 'a']);

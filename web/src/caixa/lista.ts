@@ -1,9 +1,8 @@
 /** O que a tabela do caixa mostra: filtro, busca e ordem. Tudo na mão, sem ir ao servidor de novo. */
 import type { Forma, Lancamento, Mes, SomasCaixa } from '../dinheiro/tipos';
 import { mesDe } from '../dinheiro/mes';
-import { reais } from '../nucleo/dinheiro';
+import { procura } from '../nucleo/dinheiro';
 import { diaCurto } from '../nucleo/tempo';
-import { semAcento } from '../nucleo/texto';
 import type { Centavos, Dia } from '../nucleo/tipos';
 import { formaDe, nomeCategoria } from './rio';
 
@@ -18,12 +17,10 @@ export const quem = (l: Lancamento): string => l.paciente?.nome ?? l.convenio?.n
 export const oque = (l: Lancamento): string => [quem(l) === l.descricao ? '' : l.descricao.replace(`, ${quem(l)}`, ''), l.parcelas && l.parcelas > 1 ? `${l.parcela} de ${l.parcelas}` : ''].filter(Boolean).join(', ');
 
 export function filtra(itens: Lancamento[], f: Filtro): Lancamento[] {
-  const p = semAcento(f.busca.trim()).split(/\s+/).filter(Boolean);
+  const acha = f.busca.trim() ? procura(f.busca) : null;
   const v = itens.filter((l) => {
     if (!doEstado(l, f.estado) || (f.sentido !== 'tudo' && l.tipo !== f.sentido) || (f.dia && l.dia !== f.dia)) return false;
-    if (!p.length) return true;
-    const t = semAcento(`${quem(l)} ${l.descricao} ${nomeCategoria(l.categoria)} ${formaDe(l.forma)} ${reais(l.valor)} ${diaCurto(l.dia)}`);
-    return p.every((x) => t.includes(x));
+    return !acha || acha(`${quem(l)} ${l.descricao} ${nomeCategoria(l.categoria)} ${formaDe(l.forma)} ${diaCurto(l.dia)}`, l.valor);
   });
   const s = f.ordem.desce ? -1 : 1;
   const de = f.ordem.por;

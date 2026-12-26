@@ -240,9 +240,9 @@ async fn o_codigo_nasce_no_banco_e_fecha_a_conta(dono: PgPool) {
     volta(&p).await;
     assert_eq!(p.conta("select count(*) from pix_entrou").await, 1, "uma vez só");
     p.vizinho("GET", &rota("/caixa/{}/pix", &outra), Value::Null).await;
-    // Este banco não conta o Pix que veio direto pela chave, e a tela sabe.
+    // Este banco não conta o Pix que veio direto pela chave, e a tela sabe. O que caiu pelo código aparece.
     let r = p.certo(Financeiro, "GET", "/pix/ultimos", Value::Null).await;
-    assert_eq!((&r["nao_conta"], &r["itens"]), (&json!(true), &json!([])));
+    assert_eq!((&r["nao_conta"], r["itens"].as_array().unwrap().len()), (&json!(true), 1));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -454,6 +454,16 @@ async fn desfazer_o_lancamento_de_um_pix_que_ja_caiu(dono: PgPool) {
     b.paga(&k["marca"], "processed");
     volta(&p).await;
     assert_eq!(como_esta(&p, &l).await["situacao"], "confirmado");
+    // Aparece em Últimos Pix com o valor e de quem é, só na clínica dela.
+    let r = p.certo(Financeiro, "GET", "/pix/ultimos?dias=1", Value::Null).await;
+    let i = &r["itens"][0];
+    assert_eq!(
+        (&r["nao_conta"], &i["valor"], &i["conta"]["id"]),
+        (&json!(true), &json!(100), &l["id"]),
+        "{r}"
+    );
+    assert_eq!((&i["conta"]["desfeita"], &i["conta"]["conferir"]), (&json!(false), &json!(false)));
+    assert_eq!(p.b.pede(1, Gerencia, "GET", "/pix/ultimos", None).await.0, 409);
     // Pede PIN e motivo, diz que foi o banco e que o dinheiro não volta com o clique.
     let v = p.certo(Financeiro, "GET", &format!("/passos/{passo}/desfazer"), Value::Null).await;
     assert_eq!(v["pede"], json!({ "motivo": true, "pin": true }));
@@ -465,4 +475,6 @@ async fn desfazer_o_lancamento_de_um_pix_que_ja_caiu(dono: PgPool) {
     assert!(p.b.volta(0, Financeiro, passo, "desfazer").await.0.is_success());
     volta(&p).await;
     assert_eq!(como_esta(&p, &l).await["situacao"], "cancelado", "o mesmo Pix não fecha outra vez");
+    let r = p.certo(Financeiro, "GET", "/pix/ultimos?dias=1", Value::Null).await;
+    assert_eq!(r["itens"][0]["conta"]["desfeita"], true, "o dinheiro ficou no banco, e a lista conta");
 }

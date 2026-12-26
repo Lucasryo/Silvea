@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cento, comSinal, divide, leCento, leReais, noCampo, parteDe, reais, TETO } from './dinheiro';
+import { cento, comSinal, divide, leCento, leReais, noCampo, parteDe, procura, reais, TETO } from './dinheiro';
 
 /** O navegador separa `R$` com espaço que não quebra. */
 const limpo = (t: string): string => t.replace(/\u00a0/g, ' ');
@@ -33,5 +33,20 @@ describe('dinheiro', () => {
     expect(parteDe(TETO, 9999)).toBe(9_999_000_000);
     expect(divide(1000, 3)).toEqual([334, 333, 333]);
     expect(divide(2, 5).reduce((a, b) => a + b)).toBe(2);
+  });
+});
+
+describe('busca com valor', () => {
+  const acha = (b: string, v: number, t = 'Bruno Lacerda Consulta Pix'): boolean => procura(b)(t, v);
+  it('com os centavos, só o valor exato', () => {
+    for (const b of ['R$ 1,00', 'r$1,00', '1,00', 'bruno R$ 1,00', '1,00 pix']) expect(acha(b, 100), b).toBe(true);
+    for (const v of [10_100, 110_000, 150]) expect(acha('R$ 1,00', v)).toBe(false);
+    expect(acha('1.234,50', 123_450)).toBe(true);
+  });
+  it('sem os centavos, serve o pedaço, com ponto ou sem', () => {
+    for (const b of ['R$ 1', '1234', '1.234', 'R$ 1.234', '']) expect(acha(b, 123_400), b).toBe(true);
+    expect(acha('1,', 100), 'no meio da digitação a lista não some').toBe(true);
+    expect(acha('lacerda bruno', 100)).toBe(true);
+    expect(acha('nair', 100)).toBe(false);
   });
 });
