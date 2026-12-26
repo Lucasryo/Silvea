@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { emBase64 } from '../certificado/regra';
   import Fio from '../ligacoes/Fio.svelte';
   import { quandoFoi } from '../ligacoes/tipos';
@@ -11,7 +11,7 @@
   import { plural } from '../nucleo/texto';
   import Pin from '../pecas/Pin.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
-  import Segmento from '../pecas/Segmento.svelte';
+  import Marca from './Marca.svelte';
   import { ONDE_ACHA, ONDE_ACHA_TESTE, PEDIDO, servemOsArquivos, venceEm, type BancoLigado } from './chave';
 
   /** O banco da própria clínica cria o código e conta quando ele é pago. A gerência escolhe qual é, e a tela só pede o que aquele banco dá. */
@@ -49,6 +49,17 @@
     ruim = '';
     banco = b?.estado === 'desligada' ? '' : (b?.mostra?.banco ?? 'outro');
     ensaio = b?.mostra?.ensaio ?? false;
+  }
+  let raiz = $state<HTMLElement>();
+  /** Escolheu: a lista se recolhe no banco dela, e o que ele pede aparece. Sem banco, a lista volta. */
+  async function escolhe(x: string): Promise<void> {
+    const antes = banco;
+    banco = x;
+    arquivos = [];
+    ruim = '';
+    c = { ...VAZIO, email: c.email };
+    await tick();
+    raiz?.querySelector<HTMLElement>(x ? '.trocar' : `[data-banco='${antes}']`)?.focus();
   }
   function pega(v: FileList | null): void {
     const n = [...(v ?? [])];
@@ -90,7 +101,7 @@
 {:else if !ligada && !b.tem_chave}<p>Antes, cadastre a chave Pix da clínica, a mesma desta conta no banco. É ela que vale quando o banco não responde.</p><a class="bt tinta" href="/clinica?em=chave-pix" {@attach liga}>Cadastrar a chave</a>
 {:else if ligada && !muda}
   <div class={['vivo', { mal: b.estado === 'com_problema' }]}>
-    <span>{b.mostra?.nome && b.mostra.banco !== 'outro' ? b.mostra.nome : 'Seu banco'}</span><Fio estado={b.estado === 'certa' ? 'ligada' : 'com_problema'} /><span>Caixa</span>
+    <span class="seu">{#if b.mostra?.banco && b.mostra.banco !== 'outro'}<Marca id={b.mostra.banco} t={36} />{b.mostra.nome}{:else}Seu banco{/if}</span><Fio estado={b.estado === 'certa' ? 'ligada' : 'com_problema'} /><span>Caixa</span>
   </div>
   <div class="conta">
     {#if b.estado === 'com_problema'}<p class="parou"><b>{b.erro ?? 'O banco não respondeu.'}</b> A Silvea continua tentando. Até voltar, confira o Pix no aplicativo do banco e receba com um toque.</p>
@@ -106,9 +117,13 @@
   {#if certeza}<div class="certeza surge" role="alertdialog" aria-label="Desligar o banco?"><p><b>Desligar o banco?</b> O Pix volta a esperar alguém confirmar, os códigos em aberto são cancelados e os dados do banco são apagados daqui. O que já foi recebido continua.</p><div class="linha"><button class="bt critico" disabled={indo} onclick={async () => { if (await faz('/pix/banco/desligar', { versao: b!.versao })) { certeza = false; avisos.mostra('Banco desligado, e os dados dele foram apagados daqui.'); } }}>Desligar</button><button class="bt" onclick={() => (certeza = false)}>Deixar ligado</button></div></div>
   {:else}<div class="linha quebra"><button class="bt tinta" data-foco disabled={indo} onclick={() => faz('/pix/banco/olhar', {})}>{indo ? 'Perguntando' : 'Perguntar agora'}</button>{#if pode}<button class="bt" onclick={() => { comeca(); muda = true; }}>Trocar os dados</button><button class="bt critico" onclick={() => (certeza = true)}>Desligar</button>{/if}</div>{/if}
 {:else if pode}
-  <section aria-labelledby="t-qual">
-    <h3 id="t-qual">Onde a clínica recebe</h3>
-    <Segmento nome="Banco da clínica" opcoes={b.bancos.map((x) => ({ v: x.id, t: x.nome }))} valor={banco} onmuda={(x) => { banco = x; arquivos = []; ruim = ''; c = { ...VAZIO, email: c.email }; }} />
+  <section aria-labelledby="t-qual" bind:this={raiz}>
+    <h3 id="t-qual">{qual ? 'Onde a clínica recebe' : 'Onde a clínica recebe?'}</h3>
+    {#if qual}
+      <div class="escolhido surge"><Marca id={qual.id} /><span class="cresce"><b>{qual.nome}</b><small>{qual.pronto ? 'Pronto para ligar' : 'Com os dados do gerente da conta'}</small></span><button type="button" class="bt trocar" onclick={() => escolhe('')}>Trocar</button></div>
+    {:else}
+      <ul class="bancos">{#each b.bancos as x, i (x.id)}<li class="sobe" style:--i={i}><button type="button" data-banco={x.id} data-foco={i === 0 || undefined} onclick={() => escolhe(x.id)}><Marca id={x.id} />{x.nome}</button></li>{/each}</ul>
+    {/if}
   </section>
   {#if qual}
   {#key banco}
@@ -117,7 +132,7 @@
       <h3 id="t-pede">{ONDE_ACHA[banco] ? 'Onde achar' : 'Peça ao seu banco'}</h3>
       {#if ONDE_ACHA[banco]}<p class="apoio">{ensaio && mp ? ONDE_ACHA_TESTE : ONDE_ACHA[banco]}</p>
       {:else}
-        <p class="apoio">Serve a conta de empresa que tenha API Pix no padrão do Banco Central. Mande isto ao gerente da conta.</p>
+        <p class="apoio">Serve a conta de empresa com API Pix no padrão do Banco Central. Mande isto ao gerente. A Silvea testa ao ligar: se este banco fizer diferente, ela diz, e nada muda.</p>
         <blockquote>{PEDIDO}</blockquote>
         <button type="button" class="bt" onclick={copia}>{copiou ? 'Copiado' : 'Copiar o pedido'}</button>
       {/if}
@@ -180,6 +195,54 @@
   }
   section > .bt {
     justify-self: start;
+  }
+  .seu {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .bancos {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .bancos li {
+    display: grid;
+  }
+  .bancos button {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: 8px;
+    padding: 14px 4px 12px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r);
+    background: var(--papel);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    transition: transform 200ms var(--curva), border-color 200ms, box-shadow 200ms;
+  }
+  .bancos button:is(:hover, :focus-visible) {
+    border-color: var(--cor);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 8%);
+    transform: translateY(-2px);
+  }
+  .escolhido {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border: 1.5px solid var(--cor);
+    border-radius: var(--r-g);
+  }
+  .escolhido span {
+    display: grid;
+  }
+  .escolhido small {
+    color: var(--tinta-2);
+    font-size: 12.5px;
   }
   .ensaio input {
     width: 18px;
@@ -250,6 +313,12 @@
     display: grid;
     gap: 12px;
     background: var(--critico-suave);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bancos button {
+      transition: none;
+      transform: none !important;
+    }
   }
   @media (max-width: 460px) {
     .dois {

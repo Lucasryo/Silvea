@@ -1,6 +1,6 @@
 //! Os bancos que a gerência escolhe numa lista. Quase todo banco fala o padrão do Banco Central, e aí muda só o endereço.
-//! Quem tem API própria ganha um tradutor, e o resto da Silvea não nota a diferença. Banco só entra aqui com o endereço
-//! conferido na documentação dele: os outros cabem em "Outro banco", com os dados que a gerência recebeu.
+//! Quem tem API própria ganha um tradutor, e o resto da Silvea não nota a diferença. O endereço só vem
+//! pronto quando foi conferido na documentação do banco: nos outros, a gerência cola o que recebeu dele.
 
 use serde::Serialize;
 
@@ -37,6 +37,22 @@ pub struct Qual {
 
 pub const OUTRO: &str = "outro";
 
+/// Segue o padrão do Banco Central, e o endereço é o que o gerente da conta mandar.
+const fn pelo_gerente(id: &'static str, nome: &'static str) -> Qual {
+    Qual {
+        id,
+        nome,
+        fala: Fala::Padrao,
+        endereco: ["", ""],
+        entrada: ["", ""],
+        pronto: false,
+        certificado: false,
+        entra_em_json: false,
+        lista: true,
+        ensaia: false,
+    }
+}
+
 pub const BANCOS: &[Qual] = &[
     Qual {
         id: "mercado_pago",
@@ -62,18 +78,12 @@ pub const BANCOS: &[Qual] = &[
         lista: true,
         ensaia: true,
     },
-    Qual {
-        id: OUTRO,
-        nome: "Outro banco",
-        fala: Fala::Padrao,
-        endereco: ["", ""],
-        entrada: ["", ""],
-        pronto: false,
-        certificado: false,
-        entra_em_json: false,
-        lista: true,
-        ensaia: false,
-    },
+    pelo_gerente("sicredi", "Sicredi"),
+    pelo_gerente("bradesco", "Bradesco"),
+    pelo_gerente("santander", "Santander"),
+    pelo_gerente("inter", "Inter"),
+    pelo_gerente("btg", "BTG Pactual"),
+    pelo_gerente(OUTRO, "Outro banco"),
 ];
 
 /// Ligação de antes da lista não diz qual é: é pelo padrão, com o endereço que a gerência colou.
