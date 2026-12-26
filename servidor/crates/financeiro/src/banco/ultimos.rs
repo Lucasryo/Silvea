@@ -22,7 +22,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{Fim, MODULO, Veio, da_marca, decide, fala, fecha, prende};
-use crate::{credito, extrato, tipos::Hora};
+use crate::{
+    credito::{self, se_parte},
+    extrato,
+    tipos::Hora,
+};
 use fala::{Banco, Caiu, Recusa};
 
 /// Quem abre e fecha a lista várias vezes não vira enxurrada no banco.
@@ -93,6 +97,8 @@ async fn pergunta(app: &App, s: &Sessao, dias: u8) -> Resposta<Result<Vec<Caiu>,
 #[derive(FromRow)]
 struct Aberta {
     valor: i64,
+    /// Mensalidade do plano só fecha com o valor inteiro.
+    parte: bool,
     situacao: String,
     /// Dias entre a conta e hoje: na dúvida, a mais perto vem antes.
     longe: i32,
@@ -108,7 +114,7 @@ fn combinam<'a>(p: &Caiu, contas: &'a [Aberta]) -> Vec<(&'a Aberta, bool)> {
         .iter()
         .filter(|c| c.situacao == "previsto")
         .map(|c| (c, c.nomes.iter().any(|n| extrato::paga_por(&texto, n))))
-        .filter(|(c, nome)| *nome || c.valor == p.valor)
+        .filter(|(c, nome)| c.valor == p.valor || *nome && c.parte)
         .collect();
     v.sort_by_key(|(c, nome)| (!(*nome && c.valor == p.valor), !*nome, c.valor.abs_diff(p.valor), c.longe));
     v.truncate(3);
@@ -147,11 +153,15 @@ pub async fn ultimos(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Quai
     .await?;
     let de_quem: HashMap<String, Value> = de_quem.into_iter().map(|(n, J(v))| (n, v)).collect();
     // As contas abertas por perto, e as que alguém já confirmou na mão sem dizer qual Pix era.
-    let contas: Vec<Aberta> = sqlx::query_as(
-        "select l.valor, l.situacao, abs(l.dia - h.hoje) as longe, l.dia::timestamp at time zone 'UTC' as dia_utc, \
+    let contas: Vec<Aberta> = sqlx::query_as(concat!(
+        "select l.valor, ",
+        se_parte!(),
+        " as parte, l.situacao, abs(l.dia - h.hoje) as longe, l.dia::timestamp at time zone 'UTC' as dia_utc, \
            array_remove(array[p.nome, p.nome_social, f.responsavel_nome, t.nome], null) as nomes, \
            jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, 'vence_em', l.vence_em, 'versao', l.versao, \
-             'paciente', jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome))) as mostra \
+             'inteira', not ",
+        se_parte!(),
+        ", 'paciente', jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome))) as mostra \
          from (select (now() at time zone $1)::date as hoje) h join lancamentos l on l.dia between h.hoje - 60 and h.hoje + 30 \
          join pacientes p on p.id = l.paciente_id left join pacientes_ficha f on f.paciente_id = p.id \
          left join animais a on a.paciente_id = p.id left join tutores t on t.id = a.tutor_id \
@@ -159,7 +169,7 @@ pub async fn ultimos(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Quai
            and (l.situacao = 'previsto' or l.situacao = 'confirmado' and l.forma = 'pix' and l.dia >= h.hoje - 8 \
              and not exists (select 1 from pix_entrou x where x.lancamento_id = l.id)) \
          order by longe, l.id limit 2000",
-    )
+    ))
     .bind(&s.clinica.fuso)
     .fetch_all(&mut *tx)
     .await?;

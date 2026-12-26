@@ -5,6 +5,7 @@ use axum::{Router, body::Bytes, extract::Request, http::StatusCode, response::In
 use nucleo::Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::{
     comum::{Palco, e, palco, rota},
@@ -543,4 +544,42 @@ async fn quem_pagou_a_menos_antes_da_visita_deve_so_o_resto(dono: PgPool) {
     assert_eq!(p.conta(vivas).await, 2);
     poe(&p, visita, "finalizado").await;
     assert_eq!(p.conta(vivas).await, 2);
+}
+
+/// Mensalidade do plano é inteira: não se oferece o que o servidor vai recusar.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn mensalidade_do_plano_so_fecha_inteira(dono: PgPool) {
+    let (p, b) = ligada(dono).await;
+    p.sql("update pacientes set nome = 'Nair Coelho'").await;
+    let mes = conta(&p, 18_900).await;
+    let plano = Uuid::now_v7();
+    let adesao = Uuid::now_v7();
+    for q in [
+        "insert into clube_planos (clinica_id, id, nome, preco) values ($1, $2, 'Cuidado', 18900)",
+        "insert into clube_adesoes (clinica_id, id, plano_id, paciente_id, contrato, inicio, dia_vence, criada_por) \
+           select $1, $3, $2, l.paciente_id, '{}', current_date, 5, l.criado_por from lancamentos l where l.id = $4 and $2 is not null",
+        "insert into clube_mensalidades (clinica_id, adesao_id, numero, lancamento_id) select $1, $3, 1, $4 where $2::uuid is not null",
+    ] {
+        let mut x = sqlx::query(q).bind(p.b.casas[0].id).bind(plano);
+        if q.contains("$3") {
+            x = x.bind(adesao).bind(mes["id"].as_str().unwrap().parse::<Uuid>().unwrap());
+        }
+        x.execute(&p.b.dono).await.unwrap();
+    }
+    b.cai_solto("E1", "50.00", "NAIR COELHO");
+    b.cai_solto("E2", "189.00", "NAIR COELHO");
+    let r = p.certo(Financeiro, "GET", "/pix/ultimos", Value::Null).await;
+    let sugere =
+        |n: &str| r["itens"].as_array().unwrap().iter().find(|i| i["numero"] == n).unwrap()["sugere"].clone();
+    assert_eq!(sugere("E1"), json!([]));
+    assert_eq!((&sugere("E2")[0]["id"], &sugere("E2")[0]["inteira"]), (&mes["id"], &json!(true)));
+    let d = |n: &str| json!({ "numero": n, "lancamento_id": mes["id"], "versao": 1 });
+    assert_eq!(p.erro(Financeiro, "POST", "/pix/ultimos", d("E1")).await, e(409, "valor_diferente"));
+    let c = p.certo(Recepcao, "GET", &rota("/caixa/{}/caiu", &mes), Value::Null).await;
+    assert_eq!(c["saldo"], 0);
+    let u = json!({ "versao": 1 });
+    let usa = rota("/caixa/{}/credito", &mes);
+    assert_eq!(p.erro(Recepcao, "POST", &usa, u).await, e(409, "credito_nao_serve"));
+    p.certo(Financeiro, "POST", "/pix/ultimos", d("E2")).await;
+    assert_eq!(como_esta(&p, &mes).await["situacao"], "confirmado");
 }

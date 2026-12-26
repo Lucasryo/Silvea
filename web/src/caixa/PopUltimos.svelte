@@ -51,7 +51,8 @@
 </script>
 
 {#snippet conta(p: PixUltimo, c: ContaPossivel)}
-  <li class="conta"><span class="cresce"><b>{c.paciente?.nome ?? c.descricao}</b><small>{c.descricao}, {reais(c.valor)}: {seFor(p.valor, c.valor, reais)}</small></span><button class="bt" disabled={indo} aria-label="É desta conta: {c.paciente?.nome ?? ''}, {c.descricao}, {reais(c.valor)}" onclick={() => eDesta(p, c)}>É desta</button></li>
+  {const serve = $derived(!c.inteira || c.valor === p.valor)}
+  <li class="conta"><span class="cresce"><b>{c.paciente?.nome ?? c.descricao}</b><small>{c.descricao}, {reais(c.valor)}: {serve ? seFor(p.valor, c.valor, reais) : 'só fecha com o valor inteiro'}</small></span>{#if serve}<button class="bt" disabled={indo} aria-label="É desta conta: {c.paciente?.nome ?? ''}, {c.descricao}, {reais(c.valor)}" onclick={() => eDesta(p, c)}>É desta</button>{/if}</li>
 {/snippet}
 
 <Pop titulo="Últimos Pix que caíram" sub="Lidos do seu banco agora" tipo="gaveta" {de} largura={460} {onfecha}>
