@@ -1,7 +1,8 @@
+import { quanto } from '../agenda/quanto.svelte';
 import { ehErro, le, pede, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
 import { uuid7 } from '../nucleo/id';
-import { aoVivo } from '../nucleo/sessao.svelte';
+import { aoVivo, sessao } from '../nucleo/sessao.svelte';
 import type { Id } from '../nucleo/tipos';
 import { anda, emOrdem, noFim, reto, type Coisa, type Motivo, type Qual, type Tipo, type Tudo } from './catalogo';
 
@@ -48,13 +49,15 @@ export class Catalogo {
     const corpo = {
       versao, nome, ordem, ativo,
       ...(q === 'motivos' && { uso: m.uso }),
-      ...(q === 'tipos' && { duracao_min: t.duracao_min, cor: t.cor, preparo: t.preparo, preco: t.preco, retorno_dias: t.retorno_dias, online: t.online, por_video: t.por_video, ...(comQuem && { profissionais: t.profissionais }) }),
+      ...(q === 'tipos' && { duracao_min: t.duracao_min, cor: t.cor, preparo: t.preparo, preco: t.preco, retorno_dias: t.retorno_dias, online: t.online, por_video: t.por_video, especialidade: t.especialidade ?? null, ...(comQuem && { profissionais: t.profissionais }), ...(!versao && t.preco !== null && sessao.pode('ConfigurarFaturamento') && { na_tabela: true }) }),
     };
     this.indo = new Set([...this.indo, id]);
     try {
       const r = reto(await pede<Ficha[Q]>('PUT', `/agenda/${q}/${id}`, corpo));
       const novo = { ...x, ...r };
       this.#poe(q, novo);
+      // Quem abrir o Marcar agora já vê o preço novo.
+      if (q === 'tipos') quanto.esquece();
       return novo;
     } finally {
       this.indo = new Set([...this.indo].filter((i) => i !== id));

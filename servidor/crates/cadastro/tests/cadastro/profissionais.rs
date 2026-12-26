@@ -12,6 +12,9 @@ async fn quem_atende_nasce_muda_e_sai(dono: PgPool) {
     let (t1, t2) = (Uuid::now_v7(), Uuid::now_v7());
     sqlx::query("insert into tipos_atendimento (clinica_id, id, nome, duracao_min) values ($1, $2, 'Consulta', 45), ($1, $3, 'Retorno', 30)")
         .bind(c.id).bind(t1).bind(t2).execute(&b.dono).await.unwrap();
+    // De outra especialidade: não entra sozinho na agenda de quem é do coração.
+    sqlx::query("insert into tipos_atendimento (clinica_id, id, nome, duracao_min, especialidade) values ($1, $2, 'Consulta de gastro', 40, 'Gastroenterologia')")
+        .bind(c.id).bind(Uuid::now_v7()).execute(&b.dono).await.unwrap();
     sqlx::query("insert into horarios_clinica (clinica_id, dia, de_min, ate_min) values ($1, 1, 480, 1080)")
         .bind(c.id)
         .execute(&b.dono)

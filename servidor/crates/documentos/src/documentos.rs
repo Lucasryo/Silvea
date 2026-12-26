@@ -316,6 +316,9 @@ macro_rules! sozinhos {
                  'nascimento', to_char(p.nascimento, 'DD/MM/YYYY'), 'clinica', $4::text, \
                  'cpf', regexp_replace(p.cpf, '(\\d{3})(\\d{3})(\\d{3})(\\d{2})', '\\1.\\2.\\3-\\4'), \
                  'data', to_char(now() at time zone $3, 'DD/MM/YYYY'), \
+                 'endereco do paciente', (select nullif(concat_ws(', ', g.rua, g.numero, g.complemento, g.bairro, \
+                     nullif(concat_ws(' ', g.cidade, g.uf), ''), 'CEP ' || regexp_replace(g.cep, '(\\d{5})(\\d{3})', '\\1-\\2')), '') \
+                     from pacientes_ficha g where g.paciente_id = p.id), \
                  'hora de chegada', to_char(c.chegou_em at time zone $3, 'HH24:MI'), \
                  'hora de saida', to_char(c.terminou_em at time zone $3, 'HH24:MI'), \
                  'profissional', f.nome, 'registro', f.conselho) || coalesce(b.v, '{}')) \

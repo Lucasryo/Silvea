@@ -1,8 +1,8 @@
 import { reais } from '../nucleo/dinheiro';
 import { diaCheio, diaCurto } from '../nucleo/tempo';
-import { plural } from '../nucleo/texto';
+import { plural, semAcento } from '../nucleo/texto';
 import type { Dia } from '../nucleo/tipos';
-import type { Aviso, Conta, Glosa, Linha, Motivo, Parada, Solta } from './tipos';
+import type { Aviso, AVincular, Conta, Ficha, Glosa, Linha, LinhaDele, Motivo, Numeros, Parada, Solta } from './tipos';
 
 export const PARADAS: Parada[] = ['feito', 'enviado', 'negado', 'pago'];
 export const NOME: Record<Parada, string> = { feito: 'Feito', enviado: 'Enviado', negado: 'Negado', pago: 'Pago' };
@@ -101,3 +101,50 @@ export function sessoes(a: Aviso): string {
   const quantas = a.feita ? `${plural(x.restam, 'sessão depois desta', 'sessões depois desta')}` : x.restam === 1 ? 'Esta é a última sessão autorizada' : `Restam ${x.restam} sessões, contando esta`;
   return [quantas, ate].filter(Boolean).join(', ');
 }
+
+/** As partes do dinheiro no período. Uma linha paga a menos está em duas: o que entrou e o que foi negado. */
+export type Parte = 'recebido' | 'em_aberto' | 'negado';
+export const PARTES: { v: Parte; t: string }[] = [{ v: 'recebido', t: 'Entrou' }, { v: 'em_aberto', t: 'Falta vir' }, { v: 'negado', t: 'Negado' }];
+export const naParte = (l: LinhaDele, p: Parte | null): boolean => p === null || (p === 'recebido' ? l.recebido > 0 : p === 'negado' ? l.negado > 0 : l.situacao === 'feito' || l.situacao === 'enviado');
+/** O estado de uma linha do extrato em poucas palavras, com o dia que importa. */
+export function comoEsta(l: LinhaDele, hoje: Dia): Dito {
+  if (l.situacao === 'pago') return { t: l.negado > 0 ? `Pagou ${reais(l.recebido)}` : l.recebido_em ? `Entrou em ${diaCurto(l.recebido_em)}` : 'Entrou', tom: l.negado > 0 ? 'atencao' : '' };
+  if (l.situacao === 'negado') return { t: 'Negado', tom: 'critico' };
+  if (l.situacao === 'enviado') return l.paga_ate && l.paga_ate < hoje ? { t: `Era até ${diaCurto(l.paga_ate)}`, tom: 'atencao' } : { t: l.paga_ate ? `Pagam até ${diaCurto(l.paga_ate)}` : 'Enviado', tom: '' };
+  return { t: 'Por enviar', tom: '' };
+}
+/** O período numa frase, com o que a pessoa quer saber primeiro: quanto falta vir. */
+export function resumo(n: Numeros, quando: string): string {
+  if (!n.faturado) return `Nada cobrado ${quando}.`;
+  if (!n.em_aberto) return n.negado ? `Nada mais por vir ${quando}. ${reais(n.negado)} foram negados.` : `Tudo que foi feito ${quando} já entrou.`;
+  return `Falta vir ${reais(n.em_aberto)} de ${reais(n.faturado)} feitos ${quando}.`;
+}
+export interface Quem { id: string; nome: string; dias: Dia[]; servicos: string[] }
+/** Quem foi atendido por ele e em que dias: quem vem mais, primeiro. Dois serviços na mesma visita são um dia só. */
+export function quemVeio(l: LinhaDele[]): Quem[] {
+  const m = new Map<string, Quem>();
+  for (const x of l) {
+    const q = m.get(x.paciente.id) ?? { id: x.paciente.id, nome: x.paciente.nome, dias: [], servicos: [] };
+    if (!q.dias.includes(x.dia)) q.dias.push(x.dia);
+    if (!q.servicos.includes(x.servico)) q.servicos.push(x.servico);
+    m.set(x.paciente.id, q);
+  }
+  for (const q of m.values()) q.dias.sort();
+  return [...m.values()].sort((a, b) => b.dias.length - a.dias.length || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+/** Onde um dia cai no período, de 0 a 100. */
+export function lugarNo(dia: Dia, de: Dia, ate: Dia): number {
+  const t = (d: Dia): number => Date.parse(`${d}T00:00:00Z`);
+  return ate > de ? Math.max(0, Math.min(100, (100 * (t(dia) - t(de))) / (t(ate) - t(de)))) : 50;
+}
+/** O servidor troca a ficha inteira: cada tela manda o que mudou por cima do que já estava. */
+export const corpoFicha = (f: Ficha, muda: Partial<Ficha> = {}): Record<string, unknown> => {
+  const x = { ...f, ...muda };
+  return { versao: f.versao, tambem: x.tambem, contato: x.contato, dia_entrega: x.dia_entrega, enviar_em: x.enviar_em, contestar_em: x.contestar_em, responde_em: x.responde_em, paga_em: x.paga_em, dias_uteis: x.dias_uteis, cai_no_util: x.cai_no_util, contrato_em: x.contrato_em, observacao: x.observacao };
+};
+/** A visita que ninguém cobrou por causa do nome solto espera: ligar o nome responde as duas perguntas. */
+export const semOsSoltos = (s: Solta[], v: AVincular[]): Solta[] => {
+  const n = (t: string | null): string => semAcento(t ?? '').trim();
+  const textos = new Set(v.map((x) => n(x.texto)));
+  return s.filter((x) => x.convenio_id || !textos.has(n(x.texto)));
+};

@@ -288,7 +288,7 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
               join tipos_atendimento t on t.clinica_id = c.clinica_id and t.id = c.tipo_id \
               left join profissional_tipos pt on pt.clinica_id = c.clinica_id and pt.tipo_id = c.tipo_id \
                 and pt.profissional_id = c.profissional_id \
-              where coalesce(p.convenio, 'Particular') = 'Particular' and coalesce(pt.preco, t.preco) > 0 \
+              where (c.particular or coalesce(p.convenio, 'Particular') = 'Particular') and coalesce(pt.preco, t.preco) > 0 \
                 and not exists (select 1 from lancamentos l where l.clinica_id = c.clinica_id \
                   and l.paciente_id = c.paciente_id and l.tipo = 'entrada' and l.situacao <> 'cancelado' \
                   and (l.compromisso_id = c.id or l.dia = (now() at time zone $1)::date)) \

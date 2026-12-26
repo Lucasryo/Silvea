@@ -141,6 +141,8 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         ("convenio", "combinou") => "mudou o combinado com um convênio",
         ("convenio", "mudou_o_que_pede") => "mudou o que um convênio pede",
         ("convenio", "combinou_precos") => "mudou o preço combinado com um convênio",
+        ("convenio", "vinculou") => "ligou fichas a um convênio",
+        ("convenio", "fez_particular") => "passou fichas a particular",
         ("convenio", "cobrou") => "levou visitas à conta de um convênio",
         ("convenio", "enviou") => "marcou guias como enviadas ao convênio",
         ("convenio", "recebeu") => "recebeu de um convênio",

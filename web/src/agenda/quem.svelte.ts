@@ -1,6 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { le } from '../nucleo/api';
 import type { Dia, Id, Instante, Situacao } from '../nucleo/tipos';
+import type { DaFicha } from './servico';
 
 /** Com quem se está falando: o que já tem pela frente, a última vez que veio e as faltas do ano. */
 export interface QuemE {
@@ -8,6 +9,8 @@ export interface QuemE {
   faltas_ano: number; desmarcou_ano: number; veio_ano: number;
   ultima_visita: Dia | null; ultima_com: Id | null;
   aceita_mensagem: boolean; telefone: string | null;
+  /** Quem paga pela ficha. Nulo é particular; sem `id`, a clínica ainda não cadastrou o convênio. Só para quem marca. */
+  convenio?: DaFicha | null;
 }
 const VALE = 60_000;
 

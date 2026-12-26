@@ -182,6 +182,7 @@
       </div>
       {#if r.minha}
         <NaFarmacia folhas={r.dados.folhas ?? []} />
+        {#await import('../cadastro/Falta.svelte') then { default: Falta }}<Falta paciente={p.id} {nome} papel="a receita" />{/await}
         <div class="linha">
           <button class="bt tinta cresce assinar" data-mao-fim disabled={!r.linhas.length} onclick={(e) => { const de = origemDe(e); void r.guardaTudo().then(() => (pop = { q: 'assina', de })); }}>Assinar receita</button>
           <Espia>

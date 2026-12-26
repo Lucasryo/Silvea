@@ -32,7 +32,7 @@
   const pode = $derived(c && anda ? passos(c.situacao, edita) : []);
   let parte = $state<'' | 'cancela' | 'falta' | 'ajusta' | 'nota' | 'historia'>('');
   let nota = $state('');
-  const PARTES = { cancela: 'Por que cancelar', falta: 'Por que faltou', ajusta: 'Trocar tipo ou sala', nota: 'Recado para a equipe', historia: 'O que já aconteceu aqui' };
+  const PARTES = { cancela: 'Por que cancelar', falta: 'Por que faltou', ajusta: 'Trocar serviço, sala ou quem paga', nota: 'Recado para a equipe', historia: 'O que já aconteceu aqui' };
   let corpo = $state<HTMLElement>();
   let trocou = false;
   /** Trocar de parte tira da tela o botão tocado: o foco segue para a parte nova, e volta ao horário na saída. */
@@ -130,7 +130,7 @@
   <Pop titulo={c.paciente.nome} sub="{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)} às {horaDe(c.fim, sessao.fuso)}" {de} largura={400} {onfecha}>
     {#snippet children(fecha)}
       <div class="pilha" bind:this={corpo}>
-        <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.equipamento_id}, com {agenda.nomeAparelho(c.equipamento_id).toLowerCase()}{/if}{#if c.por_video && sessao.tem('telemedicina')}. Por vídeo{/if}{#if c.encaixe}. Encaixe{/if}{#if c.marcou_sozinho}. Marcou pelo celular{/if}</p>
+        <p class="apoio">{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}, {agenda.nomeSala(c.sala_id).toLowerCase()}{#if c.equipamento_id}, com {agenda.nomeAparelho(c.equipamento_id).toLowerCase()}{/if}{#if c.por_video && sessao.tem('telemedicina')}. Por vídeo{/if}{#if c.encaixe}. Encaixe{/if}{#if c.particular}. Particular desta vez{/if}{#if c.marcou_sozinho}. Marcou pelo celular{/if}</p>
         {#if legenda.dono.get(c.paciente.id)}<p class="apoio">{alta(legenda.dono.get(c.paciente.id)!)}</p>{/if}
         {#if legenda.sessao.get(c.id)}{const s = $derived(legenda.sessao.get(c.id)!)}<p class="sessao"><b>Sessão {s.n} de {s.total}</b><span class="apoio">{[s.nome, s.n === s.total ? 'É a última' : s.n === s.total - 1 && 'Falta uma depois desta'].filter(Boolean).join('. ')}</span><i style:--v={s.n / s.total}></i></p>{/if}
         {#if irmaos.length > 1}<p class="serie"><b>Horário {c.serie_n} de {irmaos.length}</b><span class="apoio">{ultimo ? 'É o último da série' : `Vai até ${diaCurto(partes(adiante.at(-1)!.inicio, sessao.fuso).dia)}`}</span>{#if ultimo && edita && c.situacao !== 'cancelado'}<button class="bt" onclick={() => continua(fecha)}>Continuar a série</button>{/if}</p>{/if}
@@ -161,7 +161,7 @@
         {/if}</div>
         {:else}
           {#if anda}<NoPlano paciente={c.paciente.id} compromisso={c.id} />{/if}
-          {#if sessao.eu?.convenios && c.situacao !== 'cancelado' && c.situacao !== 'faltou'}{#await import('../convenios/Aviso.svelte') then { default: AvisoConvenio }}<AvisoConvenio compromisso={c.id} vez={c.situacao} />{/await}{/if}
+          {#if sessao.eu?.convenios && !c.particular && c.situacao !== 'cancelado' && c.situacao !== 'faltou'}{#await import('../convenios/Aviso.svelte') then { default: AvisoConvenio }}<AvisoConvenio compromisso={c.id} vez={`${c.situacao}${c.tipo_id}${c.convenio_id ?? ''}`} />{/await}{/if}
           {#if anda}<Falta compromisso={c.id} so_veio={c.situacao === 'cancelado' || c.situacao === 'faltou'} />{/if}
           {#if atraso}
             <div class="tarde sobe"><p><b>Avisou que atrasa {atraso} min.</b> Deve chegar perto das {horaDe(new Date(Date.parse(c.inicio) + atraso * 60_000).toISOString(), sessao.fuso)}.</p>
@@ -177,7 +177,7 @@
             <div class="outros">
               {#each outros as p (p)}<button class="bt" onclick={() => (p === 'faltou' ? (parte = 'falta') : passa(p, fecha))}>{nomeDo(p)}</button>{/each}
               {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { const [faz, qual] = [onmuda, id]; fecha(); setTimeout(() => faz(qual), 150); }}>Mudar horário</button>{/if}
-              {#if edita && c.situacao !== 'faltou' && c.situacao !== 'cancelado'}<button class="bt" onclick={() => (parte = 'ajusta')}>{movel(c.situacao) ? 'Trocar tipo ou sala' : 'Trocar o tipo'}</button>{/if}
+              {#if edita && c.situacao !== 'faltou' && c.situacao !== 'cancelado'}<button class="bt" onclick={() => (parte = 'ajusta')}>{movel(c.situacao) ? 'Trocar serviço ou sala' : 'Trocar o serviço'}</button>{/if}
               {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { nota = c.nota ?? ''; parte = 'nota'; }}>{c.nota ? 'Mudar recado' : 'Deixar recado'}</button>{/if}
               {#if anda && sessao.pode('VerDocumentos') && (c.situacao === 'marcado' || c.situacao === 'confirmado') && c.fim > new Date(sessao.agora).toISOString()}<button class="bt" onclick={() => { const [faz, qual] = [oncelular, c]; fecha(); setTimeout(() => faz(qual), 150); }}>{pal.ato === 'sessão' ? 'Antes da sessão' : 'Pré-consulta'}</button>{/if}
               {#if pode.includes('cancelado')}<button class="bt critico" onclick={() => (parte = 'cancela')}>Cancelar</button>{/if}

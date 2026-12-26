@@ -26,6 +26,7 @@ import type { Mundo } from './mundo';
 import { daCasa, faz as fazArea } from './especialidade';
 import { diaClaro, longe } from './quando';
 import { noCatalogo } from './remedio';
+import { servicosDa, type Servico } from './servico';
 
 type Quem = { id: Id; nome: string };
 const nomeDe = (p: PacienteCurto): string => p.nome_social ?? p.nome;
@@ -148,36 +149,62 @@ async function quando(c: Caso, prof: Id | null, tipo: Id | null): Promise<void> 
 /** De quem é a agenda: de quem a frase disse, de quem fala, ou de quem atendeu a pessoa da última vez. */
 async function comQuem(c: Caso): Promise<void> {
   const { p, m } = c;
-  const base = { k: 'prof', nome: 'Com quem', jeito: 'escolha' as const, precisa: true, opcoes: agenda.profissionais.map((x) => ({ v: x.id, t: x.nome })) };
+  const area = p.area;
+  /** Os serviços de que a frase fala. Quem não faz nenhum deles não entra na conta. */
+  const pede_ = p.tipo || area ? servicosDa(p.frase, agenda.tipos, p.tipo?.v, area?.v) : [];
+  const fazem_ = agenda.profissionais.filter((x) => x.tipos.some((t) => pede_.some((y) => y.id === t.id)));
+  const quais = fazem_.length ? fazem_ : agenda.profissionais;
+  const base = { k: 'prof', nome: 'Com quem', jeito: 'escolha' as const, precisa: true, opcoes: quais.map((x) => ({ v: x.id, t: x.nome })) };
   const poe = (id: Id, mais: Pick<Campo, 'de'> & Partial<Campo>): void => c.poe({ ...base, v: id, t: agenda.prof(id)?.nome ?? '', ...mais });
   if (p.prof && agenda.prof(p.prof.v)) return poe(p.prof.v, daFrase(p.prof));
-  const area = p.area;
   if (area && !(agenda.profissionais.length === 1 && daCasa(area.v, sessao.areas))) {
-    const fazem = agenda.profissionais.map((x) => ({ x, e: fazArea(area.v, x.especialidades ?? []) })).filter((y) => y.e);
+    const fazem = agenda.profissionais.map((x) => ({ x, e: fazArea(area.v, x.especialidades ?? []) ?? pede_.find((t) => fazArea(area.v, [t.especialidade ?? '', t.nome]) && x.tipos.some((y) => y.id === t.id))?.nome ?? null })).filter((y) => y.e);
     if (fazem.length === 1) return poe(fazem[0]!.x.id, { ...daFrase(area), v: fazem[0]!.x.id, de: `faz ${fazem[0]!.e}` });
     if (fazem.length) return c.poe(vazio('prof', 'Com quem', 'escolha', `Qual ${area.v.toLowerCase()}?`, { trecho: area.trecho, opcoes: fazem.map(({ x, e }) => ({ v: x.id, t: x.nome, sub: e ?? '' })) }));
     if (!daCasa(area.v, sessao.areas)) return c.poe(vazio('prof', 'Com quem', 'escolha', `Ninguém aqui está no cadastro como ${area.v.toLowerCase()}. Com quem?`, { trecho: area.trecho, opcoes: agenda.profissionais.map((x) => ({ v: x.id, t: x.nome, sub: x.especialidades?.join(', ') ?? '' })) }));
   }
   if (agenda.profissionais.length === 1) return c.poe({ ...base, v: agenda.profissionais[0]!.id, t: agenda.profissionais[0]!.nome, de: 'só uma pessoa atende' });
-  if (m.eu.profissional_id && agenda.prof(m.eu.profissional_id)) return poe(m.eu.profissional_id, { de: 'a sua agenda' });
+  if (quais.length === 1) return poe(quais[0]!.id, { de: `faz ${pede_[0]!.nome}` });
+  if (m.eu.profissional_id && quais.some((x) => x.id === m.eu.profissional_id)) return poe(m.eu.profissional_id, { de: 'a sua agenda' });
   const q = pessoa(c);
   if (q && m.pode('VerFichaPaciente')) {
     const l = await le<{ itens: { tipo: string; situacao: string | null; por: string | null }[] }>(`/pacientes/${q.id}/movimentos`).catch(() => ({ itens: [] }));
-    const ultimo = agenda.profissionais.find((x) => x.nome === l.itens.find((i) => i.tipo === 'horario' && i.situacao === 'finalizado')?.por);
+    const ultimo = quais.find((x) => x.nome === l.itens.find((i) => i.tipo === 'horario' && i.situacao === 'finalizado')?.por);
     if (ultimo) return poe(ultimo.id, { de: 'da última visita' });
   }
   c.poe(vazio('prof', 'Com quem', 'escolha', 'Com quem?', { opcoes: base.opcoes }));
 }
+/** O preço desce depois, e sem ele também se marca. */
+let precos: typeof import('./preco') | null = null;
+async function preco(c: Caso): Promise<void> {
+  precos ??= await import('./preco').catch(() => null);
+  await precos?.busca(pessoa(c)?.id);
+}
+/** Até aqui, e sem ninguém ter dito o serviço, vai o primeiro. É o mesmo limite do Marcar (`agenda/servico.ts`). */
+const CABEM = 6;
+/** O serviço muda o preço e o tempo: na dúvida, pergunta. Só entre poucos, e sem ninguém ter dito nada, vai o primeiro, com o aviso de que foi ele. */
 function tipo(c: Caso): void {
-  const prof = agenda.prof(c.v<Id>('prof'));
-  const tipos = (prof?.tipos ?? agenda.tipos).map((t) => ({ v: t.id, t: agenda.nomeTipo(t.id) }));
-  const base = { k: 'tipo', nome: 'Tipo', jeito: 'escolha' as const, precisa: true, opcoes: tipos };
-  const dito = c.p.tipo;
+  const id = c.v<Id>('prof') ?? '';
+  const prof = agenda.prof(id || null);
+  const deles: Servico[] = agenda.tipos.filter((t) => !prof || prof.tipos.some((x) => x.id === t.id));
+  const opcao = (t: Servico): Opcao => ({ v: t.id, t: t.nome, sub: precos?.doServico(t.id, id, pessoa(c)?.id) ?? '' });
+  const tipos = deles.map(opcao);
+  const base = { k: 'tipo', nome: 'Serviço', jeito: 'escolha' as const, precisa: true, opcoes: tipos };
+  const { tipo: dito, area, frase } = c.p;
   const ja = c.acha('tipo');
   if (ja?.v && tipos.some((t) => t.v === ja.v)) return c.poe({ ...ja, opcoes: tipos });
-  if (dito && tipos.some((t) => t.v === dito.v)) return c.poe({ ...base, ...daFrase(dito), t: agenda.nomeTipo(dito.v) });
-  if (!tipos[0]) return c.poe(vazio('tipo', 'Tipo', 'escolha', 'Que tipo de horário?'));
-  c.poe({ ...base, v: tipos[0].v, t: tipos[0].t, de: 'você não disse', confere: dito ? `${prof?.curto ?? 'Essa pessoa'} não faz ${agenda.nomeTipo(dito.v)}.` : undefined });
+  // Procura na casa toda, e só depois no que esta pessoa faz: "consulta de cardio com o Davi" não pode virar a consulta comum dele.
+  const pedidos_ = servicosDa(frase, agenda.tipos, dito?.v, area?.v);
+  const da = pedidos_.length ? pedidos_.filter((t) => deles.includes(t)) : servicosDa(frase, deles, dito?.v, area?.v);
+  const trecho = [dito?.trecho, area?.trecho].filter(Boolean).join(' ') || undefined;
+  const semArea = area && prof && !da.some((t) => fazArea(area.v, [t.especialidade ?? '', t.nome])) && !fazArea(area.v, prof.especialidades ?? []) && !daCasa(area.v, sessao.areas);
+  if (da.length === 1) return c.poe({ ...base, v: da[0]!.id, t: da[0]!.nome, de: 'da sua frase', trecho: dito?.trecho ?? area?.trecho, confere: semArea ? `Não achei ${area.v.toLowerCase()} com ${prof.curto}. É ${da[0]!.nome.toLowerCase()} mesmo?` : dito?.palpite ? 'Entendi assim. Confira.' : undefined });
+  if (da.length) return c.poe(vazio('tipo', 'Serviço', 'escolha', 'Qual destes?', { trecho, opcoes: da.map(opcao) }));
+  // Alguém faz, mas não esta pessoa: trocar de serviço sem dizer mudaria o preço.
+  const [outro] = pedidos_;
+  if (outro && prof) return c.poe(vazio('tipo', 'Serviço', 'escolha', `${prof.curto} não faz ${outro.nome}. Qual serviço?`, { trecho, opcoes: tipos }));
+  if (!tipos[0] || tipos.length > CABEM) return c.poe(vazio('tipo', 'Serviço', 'escolha', 'Qual serviço?', { opcoes: tipos }));
+  c.poe({ ...base, v: tipos[0].v, t: tipos[0].t, de: 'você não disse' });
 }
 const encaixa = (c: Caso, x: { codigo?: string; message: string }, faz: () => Promise<boolean>): boolean => {
   c.erro = x.message;
@@ -348,11 +375,12 @@ const DE: Record<Faz, Regra> = {
     titulo: (c) => (c.p.encaixe ? 'Marcar encaixe' : 'Marcar horário'),
     async junta(c) {
       await quem(c);
-      await comQuem(c);
+      await Promise.all([comQuem(c), preco(c)]);
       tipo(c);
       await quando(c, c.v<Id>('prof'), c.v<Id>('tipo'));
     },
     async depois(c, k) {
+      if (k === 'quem') await preco(c);
       if (k === 'quem' && !c.v('prof')) await comQuem(c);
       if (k === 'prof' || k === 'quem') tipo(c);
       if (k !== 'quando' && c.acha('quando')?.de !== 'você disse agora') await quando(c, c.v<Id>('prof'), c.v<Id>('tipo'));
@@ -363,7 +391,7 @@ const DE: Record<Faz, Regra> = {
       return naAgenda(c);
     },
     botao: (c) => (c.p.encaixe ? 'Marcar o encaixe' : 'Marcar'),
-    diz: () => 'Dá para desfazer.',
+    diz: (c) => `${precos?.daConta(c.v<Id>('tipo'), c.v<Id>('prof'), pessoa(c)?.id) ?? ''}Dá para desfazer.`,
   },
   remarcar: {
     titulo: () => 'Mudar de horário',

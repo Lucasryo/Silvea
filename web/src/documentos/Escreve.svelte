@@ -134,6 +134,7 @@
           </ul>
         </section>
       {:else}<p class="ok linha sobe">Nada a preencher</p>{/if}
+      {#await import('../cadastro/Falta.svelte') then { default: Falta }}<Falta paciente={d.paciente.id} {nome} papel="o documento" semCpf={falta.some((n) => chave(n) === 'cpf')} semLugar={!campos.some(([k]) => k === 'endereco do paciente')} onpronto={() => void p.recarrega().catch(() => {})} />{/await}
       {#if noCadastro.length}<p class="apoio">Falta no cadastro: {noCadastro.join(', ')}.</p>{/if}
       <button class="bt tinta todo" data-mao-fim disabled={Boolean(falta.length)} onclick={(e) => (pop = { q: 'emite', de: origemDe(e) })}>Emitir</button>
       {#if modelo}<Fonte de={[modelo]} />{/if}

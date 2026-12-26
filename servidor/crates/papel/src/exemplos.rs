@@ -62,6 +62,7 @@ pub fn paciente() -> Paciente {
         sexo: t("Feminino"),
         endereco: t("Rua do Sol, 45, Jardim das Flores, Campinas, SP"),
         telefone: t("(19) 95555-0145"),
+        ..Paciente::default()
     }
 }
 

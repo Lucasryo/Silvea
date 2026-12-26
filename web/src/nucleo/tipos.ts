@@ -59,6 +59,9 @@ export interface Compromisso {
   situacao: Situacao;
   encaixe: boolean;
   equipamento_id?: Id | null;
+  /** Quem paga este horário. Sem convênio e sem `particular`, vale o da ficha. */
+  convenio_id?: Id | null;
+  particular?: boolean;
   nota: string | null;
   chegou_em: Instante | null;
   comecou_em: Instante | null;
@@ -88,7 +91,7 @@ export interface Profissional {
   especialidades?: string[];
 }
 export interface Sala { id: Id; nome: string }
-export interface TipoAtendimento { id: Id; nome: string; duracao_min: number; cor: string | null; por_video?: boolean }
+export interface TipoAtendimento { id: Id; nome: string; duracao_min: number; cor: string | null; por_video?: boolean; /** A mesma palavra da ficha de quem atende. */ especialidade?: string | null }
 export interface Bloqueio {
   id: Id;
   profissional_id: Id | null;
@@ -129,7 +132,10 @@ export interface PacienteCurto {
   nome_social: string | null;
   nascimento: Dia | null;
   telefone: string | null;
+  /** O nome de quem paga. Nulo é particular. */
   convenio: string | null;
+  /** O vínculo. Sem ele e com nome, o convênio está só escrito: falta ligar. Servidor antigo não manda. */
+  convenio_id?: Id | null;
   convenio_validade: Dia | null;
 }
 /** Uma linha da lista. O servidor antigo não manda as duas datas: aí as colunas não aparecem. */

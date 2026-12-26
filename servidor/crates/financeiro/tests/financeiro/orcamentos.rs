@@ -249,3 +249,34 @@ async fn orcamento_no_papel(dono: PgPool) {
     p.barrados(&[Enfermagem], "GET", &r, Value::Null).await;
     p.b.papel_do_vizinho(&r).await;
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_orcamento_usa_o_preco_de_quem_vai_fazer(dono: PgPool) {
+    let p = palco(dono).await;
+    sqlx::query(
+        "with t as (insert into tipos_atendimento (clinica_id, id, nome, duracao_min, preco, procedimento_id) \
+           values ($1, $2, 'Consulta', 30, 40000, $3) returning clinica_id, id) \
+         insert into profissional_tipos (clinica_id, profissional_id, tipo_id, preco) \
+           select clinica_id, x.p, id, x.preco from t, (values ($4::uuid, null::bigint), ($5, 52000)) x(p, preco)",
+    )
+    .bind(p.b.casas[0].id)
+    .bind(novo_id())
+    .bind(p.consulta)
+    .bind(p.marina())
+    .bind(p.davi)
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    let so = json!({ "itens": [{ "procedimento_id": p.consulta }] });
+    let o = p.monta(so.clone()).await;
+    assert_eq!(o["total"], 40_000, "sem dizer quem, o da tabela");
+    let com_ele = com(p.pedido(), com(so, json!({ "versao": 1, "profissional_id": p.davi })));
+    let r = rota("/orcamentos/{}", &o);
+    assert_eq!(p.certo(Recepcao, "PUT", &r, com_ele.clone()).await["total"], 52_000);
+    let com_ela = com(com_ele, json!({ "versao": 2, "profissional_id": p.marina() }));
+    assert_eq!(
+        p.certo(Recepcao, "PUT", &r, com_ela).await["total"],
+        40_000,
+        "quem não tem preço próprio segue a tabela"
+    );
+}

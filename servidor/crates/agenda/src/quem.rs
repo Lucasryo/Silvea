@@ -32,6 +32,8 @@ struct Passado {
     ultima: Option<Dia>,
     ultima_com: Option<Uuid>,
     telefone: Option<String>,
+    paga: Option<String>,
+    paga_id: Option<Uuid>,
 }
 
 pub async fn quem(
@@ -48,13 +50,16 @@ pub async fn quem(
                 count(*) filter (where c.situacao = 'finalizado' and c.inicio > now() - interval '1 year') as veio, \
                 (max(c.inicio) filter (where c.situacao = 'finalizado') at time zone $2)::date as ultima, \
                 (array_agg(c.profissional_id order by c.inicio desc) filter (where c.situacao = 'finalizado'))[1] as ultima_com, \
-                case when $3 then p.telefone end as telefone \
+                case when $3 then p.telefone end as telefone, \
+                case when $4 then nullif(p.convenio, 'Particular') end as paga, \
+                case when $4 then convenio_da_visita(p.clinica_id, null, nullif(p.convenio, 'Particular')) end as paga_id \
          from pacientes p left join compromissos c on c.clinica_id = p.clinica_id and c.paciente_id = p.id and c.inicio < now() \
          where p.id = $1 group by p.clinica_id, p.id",
     )
     .bind(paciente)
     .bind(&s.clinica.fuso)
     .bind(s.exige(Permissao::VerFichaPaciente).is_ok())
+    .bind(s.exige(Permissao::EditarAgenda).is_ok())
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
@@ -70,5 +75,7 @@ pub async fn quem(
     Ok(Json(json!({
         "proximos": proximos, "faltas_ano": p.faltas, "desmarcou_ano": p.desmarcou, "veio_ano": p.veio,
         "ultima_visita": p.ultima, "ultima_com": p.ultima_com, "aceita_mensagem": aceita, "telefone": p.telefone,
+        // Quem paga pela ficha. Sem `id`, a clínica ainda não cadastrou este convênio.
+        "convenio": p.paga.map(|nome| json!({ "id": p.paga_id, "nome": nome })),
     })))
 }

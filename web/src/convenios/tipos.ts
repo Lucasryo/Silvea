@@ -45,3 +45,16 @@ export interface Aviso {
   pedida: boolean; venceu: Dia | null; falta: Falta[];
 }
 export type Quando = Mes | '';
+
+/** O que o convênio diz de cada linha feita por ele. */
+export type Situacao = 'feito' | 'enviado' | 'pago' | 'negado';
+export interface LinhaDele {
+  id: Id; dia: Dia; paciente: Nome; servico: string; profissional: string; valor: Centavos; recebido: Centavos; negado: Centavos; situacao: Situacao;
+  compromisso_id: Id | null; senha: string | null; enviada_em: Dia | null; protocolo: string | null; paga_ate: Dia | null; recebido_em: Dia | null;
+}
+export interface Numeros {
+  de: Dia; ate: Dia; consultas: number; pacientes: number; faltas: number; atendimentos: number; faturado: Centavos; recebido: Centavos; em_aberto: Centavos; negado: Centavos;
+  ticket_medio: Centavos | null; dias_ate_pagar: number | null; dias_do_atendimento: number | null; fichas: number;
+}
+/** Fichas antigas com o convênio só escrito, juntas pelo que está escrito. */
+export interface AVincular { texto: string; fichas: number; sugestao: Nome | null }

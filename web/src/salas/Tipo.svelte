@@ -6,9 +6,10 @@
   import { duracao } from '../nucleo/tempo';
   import type { Id } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
+  import Area from './Area.svelte';
   import Campo from './Campo.svelte';
   import type { Catalogo } from './catalogo.svelte';
-  import { CORES, type Tipo } from './catalogo';
+  import { areasDaCasa, CORES, type Tipo } from './catalogo';
   import { guardaDias, guardaDuracao, guardaNome, guardaPreco } from './guarda';
   import Previa from './Previa.svelte';
 
@@ -18,6 +19,7 @@
   const lista = $derived(c.em('tipos'));
   const n = $derived(lista.findIndex((x) => x.id === t.id));
   const cores = $derived(t.cor && !CORES.some((x) => x.v.toLowerCase() === t.cor!.toLowerCase()) ? [...CORES, { v: t.cor, t: 'A de agora' }] : CORES);
+  const areas = $derived(areasDaCasa(agenda.profissionais, [...lista, ...c.fora('tipos')]));
   let preparo = $derived(t.preparo ?? '');
   /** O preço e o tempo que fogem do tipo ficam com a pessoa: abre só quem precisa. */
   let foge = $state<Id | ''>('');
@@ -53,6 +55,7 @@
   </fieldset>
   <div class="ficha video"><span class="cresce">Por vídeo<small>Quem abre o link lê que não precisa ir até a clínica</small></span><Chave nome="{t.nome} por vídeo" on={t.por_video} onmuda={() => c.muda('tipos', t, { por_video: !t.por_video }, t.por_video ? `${t.nome} volta a ser na clínica.` : `${t.nome} é por vídeo.`)} /></div>
   <label class="campo"><span>Preparo</span><textarea class="entrada" rows="2" maxlength="1000" placeholder="O que a pessoa precisa saber antes de vir" value={preparo} oninput={(e) => (preparo = e.currentTarget.value)} onblur={guardaPreparo}></textarea></label>
+  {#if areas.length > 1 || t.especialidade}<Area {areas} valor={t.especialidade ?? ''} onmuda={(x) => c.muda('tipos', t, { especialidade: x || null }, x ? `${t.nome}: ${x}.` : `${t.nome} ficou sem especialidade.`)} />{/if}
   {#if agenda.profissionais.length}
     <fieldset>
       <legend class="rotulo">Quem faz</legend>

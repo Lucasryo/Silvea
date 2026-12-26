@@ -9,7 +9,6 @@
   import { pedindo } from './estado.svelte';
   import Gotas from './Gotas.svelte';
   import { lePedido } from './leitor';
-  import { lembra, molde } from './moldes';
   import { contexto, quemAberto, type Aberto } from './mundo';
   import { caso, segue } from './regras';
 
@@ -75,7 +74,8 @@
     if (!x) return;
     const r = await segue(x, levar);
     if (!r) return;
-    lembra(sessao.eu!.usuario.id, molde(x.p, x.m));
+    const eu = sessao.eu!.usuario.id;
+    void import('./moldes').then((q) => q.lembra(eu, q.molde(x.p, x.m)), () => {});
     acabou(x, r === 'levado');
   }
   async function outra(): Promise<void> {

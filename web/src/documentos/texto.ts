@@ -16,7 +16,7 @@ export const chave = (nome: string): string => semAcento(nome.trim()).replace(/\
 /** O servidor põe nome, data e quem assina: ninguém troca. As horas e a ficha do animal ele sugere. */
 const FIXOS = ['nome do paciente', 'nome social', 'nascimento', 'cpf', 'data', 'profissional', 'registro', 'clinica', 'nome do animal', 'nome do tutor', 'cpf do tutor'];
 const HORAS = ['hora de chegada', 'hora de saida'];
-const DA_FICHA = ['especie', 'raca', 'sexo do animal', 'idade do animal', 'pelagem', 'microchip', 'peso do animal', 'endereco do tutor', 'telefone do tutor', 'dia do obito'];
+const DA_FICHA = ['endereco do paciente', 'especie', 'raca', 'sexo do animal', 'idade do animal', 'pelagem', 'microchip', 'peso do animal', 'endereco do tutor', 'telefone do tutor', 'dia do obito'];
 export const fixo = (nome: string): boolean => FIXOS.includes(chave(nome));
 /** Do cadastro, mas a pessoa pode dizer na hora: sem o CPF na ficha, o documento não pode ficar preso. */
 export const naHora = (nome: string): boolean => ['nascimento', 'cpf', 'cpf do tutor'].includes(chave(nome));
@@ -24,7 +24,7 @@ export const naHora = (nome: string): boolean => ['nascimento', 'cpf', 'cpf do t
 export const ehHora = (nome: string): boolean => HORAS.includes(chave(nome));
 export const sozinho = (nome: string): boolean => fixo(nome) || ehHora(nome) || DA_FICHA.includes(chave(nome));
 const DE_TODOS = ['data', 'hora de chegada', 'hora de saída', 'profissional', 'registro', 'clínica'];
-export const SOZINHOS = ['nome do paciente', 'nome social', 'nascimento', 'CPF', ...DE_TODOS];
+export const SOZINHOS = ['nome do paciente', 'nome social', 'nascimento', 'CPF', 'endereço do paciente', ...DE_TODOS];
 export const DO_ANIMAL = ['nome do animal', 'espécie', 'raça', 'sexo do animal', 'idade do animal', 'pelagem', 'microchip', 'peso do animal', 'nome do tutor', 'CPF do tutor', 'endereço do tutor', 'telefone do tutor', ...DE_TODOS];
 
 const literal = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

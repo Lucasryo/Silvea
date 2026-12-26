@@ -17,3 +17,4 @@ mod pacotes;
 mod pix;
 mod precos;
 mod repasses;
+mod vinculo;

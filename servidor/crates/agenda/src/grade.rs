@@ -181,7 +181,7 @@ async fn le(app: &App, s: &Sessao, de: Dia, ate: Dia) -> Resposta<Arc<Pronta>> {
            'salas', (select coalesce(json_agg(json_build_object('id', id, 'nome', nome) order by ordem, id), '[]') \
                      from salas where ativa), \
            'tipos', (select coalesce(json_agg(json_build_object('id', id, 'nome', nome, 'duracao_min', duracao_min, \
-                     'cor', cor, 'por_video', por_video) order by ordem, id), '[]') from tipos_atendimento where ativo), \
+                     'cor', cor, 'por_video', por_video, 'especialidade', especialidade) order by ordem, id), '[]') from tipos_atendimento where ativo), \
            'equipamentos', (select coalesce(json_agg(json_build_object('id', id, 'nome', nome) order by ordem, id), '[]') \
                      from equipamentos where ativo), \
            'bloqueios', (select coalesce(json_agg(json_build_object('id', id, 'profissional_id', profissional_id, \

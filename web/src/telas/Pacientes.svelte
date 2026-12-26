@@ -19,7 +19,6 @@
   import { fichas } from '../pecas/fichas.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import NovoPaciente from '../pecas/NovoPaciente.svelte';
   import Abas from '../pecas/novas/Abas.svelte';
   import Caixinha from '../pecas/novas/Caixinha.svelte';
   import Faixa from '../pecas/novas/Faixa.svelte';
@@ -224,7 +223,7 @@
     {const x = pop}
     {#if x.q === 'novo'}
       <Pop capa="paciente" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub="O nome já basta para começar." de={x.de} tipo="centro" largura={440} onfecha={() => some(x)}>
-        {#snippet children(fecha)}<NovoPaciente nome={/\d/.test(l.texto) ? '' : l.texto.trim()} onpronto={(n) => { fecha(); l.texto = ''; void l.busca(); rota.vai(`/pacientes/${n.id}`); }} />{/snippet}
+        {#snippet children(fecha)}{#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={/\d/.test(l.texto) ? '' : l.texto.trim()} onpronto={(n) => { fecha(); l.texto = ''; void l.busca(); rota.vai(`/pacientes/${n.id}`); }} />{/await}{/snippet}
       </Pop>
     {:else if x.q === 'horario'}{#await import('../agenda/PopCompromisso.svelte') then { default: PopCompromisso }}<PopCompromisso id={x.id} de={x.de} onfecha={() => some(x)} onmuda={(c) => { pedidos.muda = c; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />{/await}
     {:else if x.q === 'celular'}{#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />{/await}

@@ -2,9 +2,11 @@
 //! quando o atendimento acaba (`banco/migracoes/0098_convenios.sql`); daqui em diante quem a leva é a pessoa, em lote.
 
 pub mod aviso;
+pub mod conta;
 pub mod ficha;
 pub mod glosas;
 pub mod lote;
+pub mod vinculo;
 
 use axum::{Json, extract::State};
 use nucleo::{App, Permissao as P, Resposta, Sessao, banco::Tx, erro::Busca, sessao::Quem};
@@ -39,13 +41,13 @@ macro_rules! sem_conta {
     () => {
         "h as (select (now() at time zone $1)::date as hoje), \
          soltas as (select c.id, c.tipo_id, nullif(p.convenio, 'Particular') as texto, \
-         convenio_da_visita(c.clinica_id, c.convenio_id, nullif(p.convenio, 'Particular')) as convenio_id \
+         convenio_da_visita(c.clinica_id, c.convenio_id, nullif(p.convenio, 'Particular'), p.convenio_id) as convenio_id \
            from h join compromissos c on c.situacao = 'finalizado' \
              and c.inicio >= (coalesce($2::date, h.hoje - 62)::timestamp at time zone $1) \
              and ($2::date is null or c.inicio < (($2::date + interval '1 month') at time zone $1)) \
            join pacientes p on p.id = c.paciente_id join tipos_atendimento t on t.id = c.tipo_id and not \
            t.fora_do_convenio \
-           where (c.convenio_id is not null or coalesce(p.convenio, 'Particular') <> 'Particular') \
+           where not c.particular and (c.convenio_id is not null or coalesce(p.convenio, 'Particular') <> 'Particular') \
              and not exists (select 1 from producao o where o.compromisso_id = c.id and o.situacao <> \
              'cancelado') \
              and not exists (select 1 from pacote_usos u where u.compromisso_id = c.id and u.vale)) "

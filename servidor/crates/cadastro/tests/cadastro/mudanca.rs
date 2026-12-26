@@ -171,6 +171,12 @@ async fn com_tipo(b: &Banca) {
 async fn do_pacote_ate_a_prova_e_a_volta(dono: PgPool) {
     let b = banca(dono).await;
     com_tipo(&b).await;
+    // A casa chama de outro jeito o convênio que o arquivo traz.
+    sqlx::query("insert into convenios (clinica_id, id, nome, tambem) values ($1, gen_random_uuid(), 'Aurora Saúde', '{Plano Aurora}')")
+        .bind(b.casas[0].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
     let zip = antigo(false);
     let v = solta(&b, &[("tudo.zip", &zip)]).await;
 
@@ -245,7 +251,7 @@ async fn do_pacote_ate_a_prova_e_a_volta(dono: PgPool) {
     );
     assert_eq!(conta(&b, "select count(*) from trazidos where texto like '%Nega%'").await, 1);
     // A Nair, que já tinha ficha, só ganhou o que faltava.
-    assert_eq!(conta(&b, "select count(*) from pacientes where nome = 'Nair Coelho' and convenio = 'Plano Aurora' and telefone is not null").await, 1);
+    assert_eq!(conta(&b, "select count(*) from pacientes where nome = 'Nair Coelho' and convenio = 'Aurora Saúde' and convenio_id is not null and telefone is not null").await, 1);
     let (parentesco, resp): (String, String) = sqlx::query_as(
         "select f.responsavel_parentesco, f.responsavel_nome from pacientes_ficha f join pacientes p on p.id = f.paciente_id where p.nome = 'Caio Lima'",
     )
@@ -334,7 +340,7 @@ async fn do_pacote_ate_a_prova_e_a_volta(dono: PgPool) {
     assert_eq!(erro(&b, G, "POST", &rota, d("0000")).await.1, "pin_errado");
     passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "era só um ensaio" }), "desfeita").await;
     assert_eq!(conta(&b, "select count(*) from pacientes").await, 3, "as duas de antes e a Ana");
-    assert_eq!(conta(&b, "select count(*) from pacientes where nome = 'Nair Coelho' and convenio is null and telefone is null").await, 2, "a da casa volta ao que era, e a da vizinha nem mudou");
+    assert_eq!(conta(&b, "select count(*) from pacientes where nome = 'Nair Coelho' and convenio is null and convenio_id is null and telefone is null").await, 2, "a da casa volta ao que era, e a da vizinha nem mudou");
     assert_eq!(
         conta(&b, "select count(*) from alergias where trazida_de is not null").await,
         2,

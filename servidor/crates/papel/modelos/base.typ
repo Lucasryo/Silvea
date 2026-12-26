@@ -264,7 +264,8 @@
 
 #let nome-de-gente(n) = text(size: corpo + 3pt, weight: 600, tracking: -0.012em, n)
 
-#let quem(p, tudo: false, titulo: "Paciente", mais: ()) = faixa(titulo, traco: fio-forte, desce: 0.9mm, {
+// `lugar` leva o endereço: a receita pede por lei. Atestado não leva, porque vai para o patrão.
+#let quem(p, tudo: false, lugar: false, titulo: "Paciente", mais: ()) = faixa(titulo, traco: fio-forte, desce: 0.9mm, {
   nome-de-gente(p.nome)
   v(2.7mm, weak: true)
   pares((
@@ -272,7 +273,9 @@
     ("Nascimento", p.nascimento),
     ("Sexo", p.sexo),
     ("CPF", p.cpf),
-    ..if tudo { (("Endereço", p.endereco), ("Telefone", p.telefone)) },
+    ("Tutor", p.tutor),
+    ..if tudo or lugar { (("CPF do tutor", p.tutor_cpf), ("Endereço", p.endereco)) },
+    ..if tudo { (("Telefone", p.telefone),) },
     ..mais,
   ))
 })

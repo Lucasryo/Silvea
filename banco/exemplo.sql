@@ -598,6 +598,35 @@ insert into modulos_clinica (clinica_id, modulo, estado) values
 on conflict do nothing;
 commit;
 
+-- Serviços de especialidades diferentes na Lumiar, cada um com quem faz, tempo e preço. A avaliação antes de cirurgia tem
+-- preço próprio com o Dr. Davi. Tudo inventado.
+begin;
+select set_config('app.clinica', md5('lumiar')::uuid::text, true);
+create temp table novos on commit drop as select * from (values
+  ('Consulta de cardiologia', 'Cardiologia', 45, 42000, 30, true, '#B83A6E', 5, 'Traga os exames do coração que já fez.', 21000),
+  ('Consulta de gastro', 'Gastroenterologia', 40, 46000, 30, true, '#5B6BD6', 6, 'Traga os exames da barriga que já fez e a lista dos remédios que toma.', 23000),
+  ('Consulta de ortopedia', 'Ortopedia e traumatologia', 30, 40000, 30, true, '#8A6D3B', 7, 'Traga as radiografias que já fez.', 20000),
+  ('Avaliação antes de cirurgia', 'Clínica médica', 30, 38000, null, false, '#7A5AA6', 8, 'Traga o pedido de quem vai operar.', null),
+  ('Teste do hálito', 'Gastroenterologia', 60, 28000, null, false, '#5B6BD6', 9, 'Venha em jejum de seis horas.', null),
+  ('Infiltração no joelho', 'Ortopedia e traumatologia', 30, 52000, 30, false, '#8A6D3B', 10, 'Venha com alguém para acompanhar a volta.', null)
+) x(nome, area, dura, preco, volta, online, cor, ordem, preparo, cedro);
+insert into procedimentos (clinica_id, id, nome, preco)
+select clinica_atual(), md5('lumiar/proc/' || nome)::uuid, nome, preco from novos on conflict do nothing;
+insert into tipos_atendimento (clinica_id, id, nome, especialidade, duracao_min, preco, retorno_dias, online, cor, ordem, preparo, procedimento_id)
+select clinica_atual(), md5('lumiar/' || nome)::uuid, nome, area, dura, preco, volta, online, cor, ordem, preparo, md5('lumiar/proc/' || nome)::uuid
+from novos on conflict do nothing;
+insert into profissional_tipos (clinica_id, profissional_id, tipo_id, preco)
+select clinica_atual(), md5('lumiar/prof/' || p)::uuid, md5('lumiar/' || t)::uuid, preco
+from (values ('marina', 'Consulta de cardiologia', null::bigint), ('marina', 'Avaliação antes de cirurgia', null), ('davi', 'Avaliação antes de cirurgia', 34000),
+             ('davi', 'Consulta de gastro', null), ('davi', 'Consulta de ortopedia', null), ('davi', 'Teste do hálito', null), ('davi', 'Infiltração no joelho', null)) x(p, t, preco)
+on conflict do nothing;
+insert into convenio_precos (clinica_id, id, convenio_id, procedimento_id, preco, de, criado_por)
+select clinica_atual(), md5('lumiar/combinado/novo/' || nome)::uuid, md5('lumiar/conv/Cedro')::uuid, md5('lumiar/proc/' || nome)::uuid, cedro, date '2026-01-01', md5('lumiar/sofia')::uuid
+from novos where cedro is not null on conflict do nothing;
+update profissionais_ficha set especialidades = especialidades || '[{"nome": "Gastroenterologia", "rqe": "22223"}]'
+where clinica_id = clinica_atual() and profissional_id = md5('lumiar/prof/davi')::uuid and not especialidades @> '[{"nome": "Gastroenterologia"}]';
+commit;
+
 -- Papéis que a Dra. Marina começou de manhã e ainda não assinou: receita simples, controlada e atestado.
 begin;
 select set_config('app.clinica', md5('lumiar')::uuid::text, true);

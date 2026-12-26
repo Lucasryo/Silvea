@@ -7,7 +7,7 @@
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
-  import type { AvisoPaciente, Lista } from '../nucleo/tipos';
+  import type { AvisoPaciente, Lista, Paciente } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -16,6 +16,15 @@
   let itens = $state.raw<AvisoPaciente[]>([]);
   let mais = $state<string | null>(null);
   let aberto = $state<{ a: AvisoPaciente; de: Origem } | null>(null);
+  /** O convênio que a pessoa escreveu vira escolha na lista, sem sair daqui. */
+  let convenio = $state.raw<{ p: Paciente; disse: string; de: Origem } | null>(null);
+  async function escolheConvenio(a: AvisoPaciente, de: Origem): Promise<void> {
+    try {
+      convenio = { p: await le<Paciente>(`/pacientes/${a.paciente.id}`), disse: txt(a.dados.convenio), de };
+    } catch (e) {
+      erro = recado(e);
+    }
+  }
   let nota = $state('');
   let indo = $state(false);
   let erro = $state('');
@@ -93,7 +102,7 @@
       <div class="pilha">
         <p><b><Pessoa id={a.paciente.id} nome={a.paciente.nome} /></b></p>
         {#if a.tipo === 'cadastro'}
-          <dl>{#each Object.keys(CAMPO).filter((k) => k in a.dados) as k (k)}<div><dt>{CAMPO[k]}</dt><dd>{txt(a.dados[k])}</dd></div>{/each}</dl>
+          <dl>{#each Object.keys(CAMPO).filter((k) => k in a.dados) as k (k)}<div><dt>{CAMPO[k]}</dt><dd>{txt(a.dados[k])}{#if k === 'convenio' && sessao.pode('EditarPaciente')}<button class="trecho" onclick={(e) => void escolheConvenio(a, origemDe(e))}>Escolher na lista</button>{/if}</dd></div>{/each}</dl>
           <p class="apoio">Mude na ficha se estiver certo. O sistema não troca sozinho.</p>
         {:else if a.tipo === 'alergia'}
           <p>{x.s}.</p>
@@ -110,6 +119,8 @@
     {/snippet}
   </Pop>
 {/if}
+
+{#if convenio}{const c = $derived(convenio)}{#await import('../convenios/PopDoPaciente.svelte') then { default: PopDoPaciente }}<PopDoPaciente p={c.p} disse={c.disse} de={c.de} onfecha={() => (convenio = null)} onmudou={() => {}} />{/await}{/if}
 
 <style>
   h2 {
@@ -162,6 +173,11 @@
   }
   dt {
     color: var(--tinta-2);
+  }
+  dd .trecho {
+    display: block;
+    margin-left: auto;
+    font-weight: 500;
   }
   dd {
     font-weight: 600;

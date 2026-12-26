@@ -34,7 +34,8 @@ Os campos:\n\
 - `quem`: o paciente, pela marca ou pelo nome escrito. Se ele foi dito antes na conversa, use a marca de lá.\n\
 - `dela`: `sim` quando a frase fala do paciente que está aberto na tela.\n\
 - `prof`: o código de quem atende. Se a pessoa disse a especialidade e só um atende, use o código dele. Se há mais de um, deixe de fora.\n\
-- `tipo`: o código do tipo de atendimento.\n\
+- `tipo`: o código do tipo de atendimento, pelo nome ou pela especialidade: consulta de gastro é o de gastroenterologia. O preço muda de um para outro: \
+se mais de um serve, ou se a pessoa que atende não faz, deixe de fora.\n\
 - `dia` e `ate`: AAAA-MM-DD. Dia sem mês ou sem ano é o próximo que ainda vem. `ate` só quando é mais de um dia.\n\
 - `hora`: HH:MM, em 24 horas. `turno`: `manha`, `tarde` ou `noite`, quando não há hora.\n\
 - `encaixe`: `sim`, só se a pessoa pediu encaixe.\n\
@@ -618,7 +619,7 @@ async fn sabe(app: &App, s: &Sessao, e: &Entrada, textos: &[String]) -> Resposta
     };
     let mut k = Sabe { equipe: nomes(&e.equipe), daqui: nomes(&e.tipos), ..Sabe::default() };
     k.equipe.extend(nomes(&e.profissionais));
-    k.daqui.extend(e.profissionais.iter().flat_map(|o| palavras(&o.diz)));
+    k.daqui.extend(e.profissionais.iter().chain(&e.tipos).flat_map(|o| palavras(&o.diz)));
     for t in ["dos", "das", "dra", "enf", "sra"] {
         k.equipe.remove(t);
     }

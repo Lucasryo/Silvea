@@ -309,3 +309,30 @@ async fn na_veterinaria_o_termo_fala_do_animal(dono: PgPool) {
     let peso = v["perguntas"].as_array().unwrap().iter().find(|p| p["id"] == "peso").unwrap().clone();
     assert_eq!((&peso["tipo"], &peso["unidade"]), (&json!("numero"), &json!("kg")));
 }
+
+/// O endereço da ficha entra no documento que o pede, e a pessoa pode corrigir na hora.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_documento_leva_o_endereco_do_paciente(dono: PgPool) {
+    let b = banca(dono).await;
+    areas_da(&b, 0, &["veterinaria"]).await;
+    conselho(&b, "CRMV 1234 SP").await;
+    sqlx::query(
+        "insert into pacientes_ficha (clinica_id, paciente_id, rua, numero, cidade, uf) values ($1, $2, 'Rua do Sol', '45', 'Campinas', 'SP') \
+         on conflict (clinica_id, paciente_id) do update set (rua, numero, cidade, uf) = (excluded.rua, excluded.numero, excluded.cidade, excluded.uf)",
+    )
+    .bind(b.casas[0].id)
+    .bind(b.casas[0].paciente)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let modelo = folha(&b, "veterinaria", "Termo de cirurgia e anestesia").await;
+    let (_, d) = b.doc(Profissional, &modelo, json!({})).await;
+    let rota = format!("/documentos/{}", d["id"].as_str().unwrap());
+    let mut c = json!({ "versao": d["versao"], "base": "Mora em [endereço do paciente].", "campos": {} });
+    let (st, d) = b.pede(0, Profissional, "PUT", &rota, Some(c.clone())).await;
+    assert_eq!((st, &d["texto"]), (StatusCode::OK, &json!("Mora em Rua do Sol, 45, Campinas SP.")), "{d}");
+    c["versao"] = d["versao"].clone();
+    c["campos"] = json!({ "endereco do paciente": "Rua Nova, 1" });
+    let (_, d) = b.pede(0, Profissional, "PUT", &rota, Some(c)).await;
+    assert_eq!(d["texto"], "Mora em Rua Nova, 1.", "{d}");
+}

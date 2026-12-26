@@ -44,7 +44,7 @@ const LUGAR: Def[] = [
 const IBGE: Def = { id: 'ibge', nome: 'Código do município', tipo: 'tel', maximo: 7, arruma: numeros(7) };
 
 /** A ficha do paciente em blocos do tamanho de uma pergunta de balcão. */
-export type Bloco = 'endereco' | 'emergencia' | 'responsavel' | 'convenio' | 'pessoa' | 'conheceu' | 'recado';
+export type Bloco = 'endereco' | 'emergencia' | 'responsavel' | 'pessoa' | 'conheceu' | 'recado';
 export const BLOCOS: Record<Bloco, { nome: string; pergunta: string; campos: Def[] }> = {
   endereco: { nome: 'Endereço', pergunta: 'Onde mora?', campos: [...LUGAR, IBGE] },
   emergencia: {
@@ -66,7 +66,6 @@ export const BLOCOS: Record<Bloco, { nome: string; pergunta: string; campos: Def
       { id: 'responsavel_telefone', nome: 'Telefone', tipo: 'tel', maximo: 16, arruma: telefone },
     ],
   },
-  convenio: { nome: 'Carteirinha', pergunta: 'Número da carteirinha', campos: [{ id: 'carteirinha', nome: 'Carteirinha do convênio', maximo: 40, largo: true }] },
   pessoa: {
     nome: 'Registro',
     pergunta: 'Como está no documento?',
@@ -134,6 +133,16 @@ export function numaLinha(f: Valores): string {
   const a = [t(f, 'rua'), t(f, 'numero'), t(f, 'complemento'), t(f, 'bairro')].filter(Boolean).join(', ');
   return [a, [t(f, 'cidade'), t(f, 'uf')].filter(Boolean).join(' '), t(f, 'cep') && `CEP ${cep(t(f, 'cep'))}`].filter(Boolean).join(', ');
 }
+const DO_LUGAR = [...LUGAR, IBGE];
+/** O endereço de uma ficha como texto de campo, pronto para `Lugar.svelte`. */
+export const lugarVazio = (f: Valores = {}): Record<string, string> => Object.fromEntries(DO_LUGAR.map((c) => [c.id, c.arruma ? c.arruma(t(f, c.id)) : t(f, c.id)]));
+/** Só as partes do endereço que mudaram, como o servidor as recebe. */
+export function deLugar(v: Record<string, string>, f: Valores = {}): Valores {
+  const era = lugarVazio(f);
+  return Object.fromEntries(DO_LUGAR.filter((c) => (v[c.id] ?? '').trim() !== era[c.id]).map((c) => [c.id, (v[c.id] ?? '').trim() || null]));
+}
+/** O que falta para receita e documento saírem completos. Criança sem CPF vai pelo do responsável: quem diz é o servidor. */
+export const faltaNoPapel = (f: FichaBase): { cpf: boolean; lugar: boolean } => ({ cpf: (f.faltam.documento ?? []).includes('cpf'), lugar: !(t(f, 'rua') && t(f, 'cidade')) });
 /** "Lia Coelho, filha". */
 export const quemE = (f: Valores, k: 'emergencia' | 'responsavel'): string => [t(f, `${k}_nome`), t(f, `${k}_parentesco`).toLowerCase()].filter(Boolean).join(', ');
 export const vazio = (f: Valores, b: Bloco): boolean => BLOCOS[b].campos.every((c) => !f[c.id]);

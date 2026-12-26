@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { comecoDaCarta, emperrou, estadoDe, faltas, grossura, prazoDa, repete, sessoes } from './regra';
-import type { Aviso, Conta, Glosa, Linha } from './tipos';
+import { comecoDaCarta, comoEsta, corpoFicha, emperrou, estadoDe, faltas, grossura, lugarNo, naParte, prazoDa, quemVeio, repete, resumo, semOsSoltos, sessoes } from './regra';
+import type { Aviso, Conta, Ficha, Glosa, Linha, LinhaDele, Numeros, Solta } from './tipos';
 
 const linha = (m: Partial<Linha>): Linha => ({ id: 'a', nome: 'Convênio Cedro', ativo: true, dia_entrega: 5, sem_prazo: false, feito: null, enviado: null, pago: null, negado: null, ...m });
 const glosa = (m: Partial<Glosa>): Glosa => ({
@@ -61,5 +61,50 @@ describe('o aviso ao marcar', () => {
     expect(sessoes(aviso({ autorizacao }))).toBe('Restam 3 sessões, contando esta, até 20/01');
     expect(sessoes(aviso({ autorizacao: { ...autorizacao, restam: 1 } }))).toBe('Esta é a última sessão autorizada, até 20/01');
     expect(sessoes(aviso({}))).toBe('');
+  });
+});
+
+const dele = (m: Partial<LinhaDele>): LinhaDele => ({
+  id: 'l', dia: '2026-12-03', paciente: { id: 'p', nome: 'Nair Coelho' }, servico: 'Consulta', profissional: 'Dra. Marina', valor: 100, recebido: 0, negado: 0, situacao: 'feito',
+  compromisso_id: null, senha: null, enviada_em: null, protocolo: null, paga_ate: null, recebido_em: null, ...m,
+});
+const numeros = (m: Partial<Numeros>): Numeros => ({ de: '2026-12-01', ate: '2026-12-31', consultas: 0, pacientes: 0, faltas: 0, atendimentos: 0, faturado: 0, recebido: 0, em_aberto: 0, negado: 0, ticket_medio: null, dias_ate_pagar: null, dias_do_atendimento: null, fichas: 0, ...m });
+
+describe('o extrato do convênio', () => {
+  it('pago a menos está no que entrou e no que negaram, e não no que falta vir', () => {
+    const x = dele({ situacao: 'pago', recebido: 80, negado: 20 });
+    expect([naParte(x, 'recebido'), naParte(x, 'negado'), naParte(x, 'em_aberto'), naParte(x, null)]).toEqual([true, true, false, true]);
+    expect(naParte(dele({ situacao: 'enviado' }), 'em_aberto')).toBe(true);
+    expect(comoEsta(x, '2026-12-21').tom).toBe('atencao');
+  });
+  it('o dia prometido que passou chama atenção, o que ainda vem não', () => {
+    expect(comoEsta(dele({ situacao: 'enviado', paga_ate: '2026-12-20' }), '2026-12-21')).toEqual({ t: 'Era até 20/12', tom: 'atencao' });
+    expect(comoEsta(dele({ situacao: 'enviado', paga_ate: '2026-12-21' }), '2026-12-21')).toEqual({ t: 'Pagam até 21/12', tom: '' });
+    expect(comoEsta(dele({ situacao: 'enviado' }), '2026-12-21').t).toBe('Enviado');
+  });
+  it('a frase começa pelo que falta vir', () => {
+    expect(resumo(numeros({ faturado: 100000, em_aberto: 40000, recebido: 60000 }), 'em dezembro')).toMatch(/^Falta vir R\$\s400 de R\$\s1\.000 feitos em dezembro\.$/);
+    expect(resumo(numeros({}), 'em dezembro')).toBe('Nada cobrado em dezembro.');
+    expect(resumo(numeros({ faturado: 100, recebido: 100 }), 'em dezembro')).toBe('Tudo que foi feito em dezembro já entrou.');
+    expect(resumo(numeros({ faturado: 100, negado: 100 }), 'em dezembro')).toContain('foram negados');
+  });
+  it('dois serviços no mesmo dia são uma visita, e quem vem mais aparece antes', () => {
+    const q = quemVeio([dele({ dia: '2026-12-10' }), dele({ dia: '2026-12-03' }), dele({ dia: '2026-12-03', servico: 'Exame' }), dele({ paciente: { id: 'b', nome: 'Ana' } })]);
+    expect(q.map((x) => [x.nome, x.dias, x.servicos])).toEqual([['Nair Coelho', ['2026-12-03', '2026-12-10'], ['Consulta', 'Exame']], ['Ana', ['2026-12-03'], ['Consulta']]]);
+  });
+  it('o dia cai no lugar certo do período', () => {
+    expect([lugarNo('2026-12-01', '2026-12-01', '2026-12-31'), lugarNo('2026-12-16', '2026-12-01', '2026-12-31'), lugarNo('2027-01-09', '2026-12-01', '2026-12-31')]).toEqual([0, 50, 100]);
+  });
+});
+describe('o vínculo', () => {
+  it('visita parada por nome solto espera o nome ser ligado, com acento ou sem', () => {
+    const s = (m: Partial<Solta>): Solta => ({ texto: 'Saúde Cedro', convenio_id: null, convenio: null, tipo_id: 't', tipo: 'Consulta', n: 1, procedimento_id: null, ...m });
+    const v = [{ texto: 'saude cedro', fichas: 3, sugestao: null }];
+    expect(semOsSoltos([s({}), s({ convenio_id: 'c' }), s({ texto: 'Outro' })], v)).toHaveLength(2);
+  });
+  it('guardar uma parte da ficha não apaga as outras', () => {
+    const f = { versao: 3, tambem: ['Cedro'], contato: 'Lia', dia_entrega: 5, enviar_em: 30, contestar_em: null, responde_em: null, paga_em: 45, dias_uteis: false, cai_no_util: true, contrato_em: null, observacao: 'x', nome: 'Convênio Cedro' } as unknown as Ficha;
+    const c = corpoFicha(f, { paga_em: 60 });
+    expect(c).toEqual({ versao: 3, tambem: ['Cedro'], contato: 'Lia', dia_entrega: 5, enviar_em: 30, contestar_em: null, responde_em: null, paga_em: 60, dias_uteis: false, cai_no_util: true, contrato_em: null, observacao: 'x' });
   });
 });

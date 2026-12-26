@@ -1,10 +1,11 @@
+import { semAcento } from '../nucleo/texto';
 import type { Centavos, Id } from '../nucleo/tipos';
 
 /** O que a clínica arruma para marcar. Nada se apaga: sai de uso, e o que já foi marcado continua inteiro. */
 export type Qual = 'tipos' | 'salas' | 'equipamentos' | 'motivos';
 export interface Coisa { id: Id; nome: string; ordem: number; ativo: boolean; versao: number }
 export interface Motivo extends Coisa { uso: 'cancelamento' | 'falta' }
-export interface Tipo extends Coisa { duracao_min: number; cor: string | null; preparo: string | null; preco: Centavos | null; retorno_dias: number | null; online: boolean; por_video: boolean; profissionais: { id: Id; duracao_min: number | null; preco: Centavos | null }[] }
+export interface Tipo extends Coisa { duracao_min: number; cor: string | null; preparo: string | null; /** A mesma palavra da ficha de quem atende. Vazia quando o serviço é de todo mundo. */ especialidade?: string | null; preco: Centavos | null; retorno_dias: number | null; online: boolean; por_video: boolean; profissionais: { id: Id; duracao_min: number | null; preco: Centavos | null }[] }
 export interface Tudo { tipos: Tipo[]; salas: Coisa[]; equipamentos: Coisa[]; motivos: Motivo[] }
 
 /** A cor do tipo vai para o servidor escrita assim. São oito, com nome, longe o bastante uma da outra para achar na semana. */
@@ -36,6 +37,14 @@ export function anda(lista: Coisa[], id: Id, para: number): { id: Id; ordem: num
   return v.map((y, i) => ({ id: y.id, ordem: (i + 1) * 10 })).filter((n) => v.find((y) => y.id === n.id)!.ordem !== n.ordem);
 }
 export const noFim = (lista: Coisa[]): number => Math.min(32_000, Math.max(0, ...lista.map((x) => x.ordem)) + 10);
+
+/** As especialidades da casa: as da ficha de quem atende e as que os serviços já usam. Sem repetir. */
+export const areasDaCasa = (profs: { especialidades?: string[] }[], tipos: { especialidade?: string | null }[]): string[] => {
+  const v = [...profs.flatMap((p) => p.especialidades ?? []), ...tipos.flatMap((t) => t.especialidade ?? [])];
+  return v.filter((x, i) => v.findIndex((y) => semAcento(y) === semAcento(x)) === i).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+};
+/** O que a pessoa procura vale pelo nome do serviço e pela especialidade. */
+export const casa = (t: { nome: string; especialidade?: string | null }, busca: string): boolean => semAcento(`${t.nome} ${t.especialidade ?? ''}`).includes(semAcento(busca.trim()));
 
 /** `45`, `45 min`, `1h30`, `1 h 30`, `2h`. Fora de 5 minutos a 12 horas, nulo. */
 export function leDuracao(texto: string): number | null {

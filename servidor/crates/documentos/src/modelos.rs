@@ -134,6 +134,7 @@ const FIXOS: &[&str] = &[
 const SUGERIDOS: &[&str] = &[
     "hora de chegada",
     "hora de saida",
+    "endereco do paciente",
     "especie",
     "raca",
     "sexo do animal",

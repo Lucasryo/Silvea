@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { anda, emOrdem, leDias, leDuracao, noFim, type Coisa } from './catalogo';
+import { anda, areasDaCasa, casa, emOrdem, leDias, leDuracao, noFim, type Coisa } from './catalogo';
 
 const l = (...ordens: number[]): Coisa[] => ordens.map((ordem, i) => ({ id: 'abcdef'[i]!, nome: 'abcdef'[i]!, ordem, ativo: true, versao: 1 }));
 const fica = (v: Coisa[], id: string, para: number): string => {
@@ -28,4 +28,9 @@ it('lê a duração do jeito que se fala', () => {
 });
 it('retorno vazio é não volta, e texto torto é recusado', () => {
   expect(['', '30', '15 dias', '0', 'um mês'].map(leDias)).toEqual([null, 30, 15, undefined, undefined]);
+});
+it('as especialidades da casa vêm da equipe e dos serviços, uma vez cada', () => {
+  expect(areasDaCasa([{ especialidades: ['Clínica médica', 'Cardiologia'] }, {}], [{ especialidade: 'cardiologia' }, { especialidade: 'Gastroenterologia' }, { especialidade: null }])).toEqual(['Cardiologia', 'Clínica médica', 'Gastroenterologia']);
+  expect(casa({ nome: 'Consulta de estômago', especialidade: 'Gastroenterologia' }, ' gastro')).toBe(true);
+  expect(casa({ nome: 'Consulta' }, 'gastro')).toBe(false);
 });

@@ -206,14 +206,19 @@ pub async fn paciente(tx: &mut Tx, id: Uuid, hoje: Date) -> Resposta<Doente> {
         telefone: Option<String>,
         sexo: Option<String>,
         endereco: Option<String>,
+        tutor: Option<String>,
+        tutor_cpf: Option<String>,
     }
     let l: Linha = sqlx::query_as(
-        "select p.nome, nullif(trim(p.nome_social), '') as nome_social, p.cpf, p.nascimento, p.telefone, \
+        "select p.nome, nullif(trim(p.nome_social), '') as nome_social, p.cpf, p.nascimento, \
+             coalesce(p.telefone, t.telefone) as telefone, t.nome as tutor, t.cpf as tutor_cpf, \
              initcap(f.sexo) as sexo, \
-             nullif(concat_ws(', ', f.rua, f.numero, f.complemento, f.bairro, \
-                 nullif(concat_ws(' ', f.cidade, f.uf), ''), 'CEP ' || regexp_replace(f.cep, '(\\d{5})(\\d{3})', '\\1-\\2')), '') \
+             coalesce(t.endereco, nullif(concat_ws(', ', f.rua, f.numero, f.complemento, f.bairro, \
+                 nullif(concat_ws(' ', f.cidade, f.uf), ''), 'CEP ' || regexp_replace(f.cep, '(\\d{5})(\\d{3})', '\\1-\\2')), '')) \
                  as endereco \
-         from pacientes p left join pacientes_ficha f on f.paciente_id = p.id where p.id = $1",
+         from pacientes p left join pacientes_ficha f on f.paciente_id = p.id \
+         left join animais a on a.clinica_id = p.clinica_id and a.paciente_id = p.id \
+         left join tutores t on t.clinica_id = a.clinica_id and t.id = a.tutor_id where p.id = $1",
     )
     .bind(id)
     .fetch_optional(&mut **tx)
@@ -233,6 +238,8 @@ pub async fn paciente(tx: &mut Tx, id: Uuid, hoje: Date) -> Resposta<Doente> {
             sexo: l.sexo,
             endereco: l.endereco,
             telefone: l.telefone,
+            tutor: l.tutor,
+            tutor_cpf: l.tutor_cpf,
         },
     })
 }

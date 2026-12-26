@@ -138,13 +138,18 @@ impl Mesa {
         v
     }
 
-    /// O segredo só existe escrito no PDF. O `pdftotext` lê como a pessoa leria.
-    fn segredo(pdf: &[u8]) -> String {
+    /// O que está escrito no PDF. O `pdftotext` lê como a pessoa leria.
+    fn escrito(pdf: &[u8]) -> String {
         let f = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{}.pdf", novo_id()));
         std::fs::write(&f, pdf).unwrap();
         let s = std::process::Command::new("pdftotext").args(["-layout"]).arg(&f).arg("-").output().unwrap();
         std::fs::remove_file(&f).unwrap();
-        let t = String::from_utf8_lossy(&s.stdout).into_owned();
+        String::from_utf8_lossy(&s.stdout).into_owned()
+    }
+
+    /// O segredo só existe escrito no papel.
+    fn segredo(pdf: &[u8]) -> String {
+        let t = Self::escrito(pdf);
         let depois =
             t.split_once("Código secreto:").map(|(_, d)| d.to_owned()).expect("papel sem código secreto");
         depois
@@ -569,4 +574,46 @@ async fn depois_do_prazo_a_receita_retida_so_sai_no_papel(dono: PgPool) {
         (200, &Value::Null, &json!(true)),
         "{v}"
     );
+}
+
+/// A receita leva o endereço de quem recebe. No animal, o do tutor, com o nome e o CPF dele.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_receita_leva_o_endereco_e_o_tutor(dono: PgPool) {
+    let m = mesa(dono).await;
+    let (c, tutor) = (&m.b.casas[0], novo_id());
+    sqlx::query(
+        "insert into pacientes_ficha (clinica_id, paciente_id, rua, numero, cidade, uf, cep) \
+         values ($1, $2, 'Rua do Sol', '45', 'Campinas', 'SP', '13010000') \
+         on conflict (clinica_id, paciente_id) do update set (rua, numero, cidade, uf, cep) = \
+             (excluded.rua, excluded.numero, excluded.cidade, excluded.uf, excluded.cep)",
+    )
+    .bind(c.id)
+    .bind(c.paciente)
+    .execute(&m.b.dono)
+    .await
+    .unwrap();
+    let r = m.receita(json!([med(2)])).await;
+    let rota = format!("/receitas/{}/papel?folha=0", r["id"].as_str().unwrap());
+    let (st, _, pdf) = m.baixa(0, Profissional, &rota).await;
+    let t = Mesa::escrito(&pdf);
+    assert!(st == 200 && t.contains("Rua do Sol, 45, Campinas SP, CEP 13010-000"), "{t}");
+    assert!(!t.contains("Tutor"), "{t}");
+
+    sqlx::query("insert into tutores (clinica_id, id, nome, cpf, endereco) values ($1, $2, 'Otto Lemos', '52998224725', 'Rua das Figueiras, 8')")
+        .bind(c.id).bind(tutor).execute(&m.b.dono).await.unwrap();
+    sqlx::query(
+        "insert into animais (clinica_id, paciente_id, tutor_id, especie) values ($1, $2, $3, 'cao')",
+    )
+    .bind(c.id)
+    .bind(c.paciente)
+    .bind(tutor)
+    .execute(&m.b.dono)
+    .await
+    .unwrap();
+    let (_, _, pdf) = m.baixa(0, Profissional, &rota).await;
+    let t = Mesa::escrito(&pdf);
+    for x in ["Otto Lemos", "529.982.247-25", "Rua das Figueiras, 8"] {
+        assert!(t.contains(x), "falta {x}: {t}");
+    }
+    assert!(!t.contains("Rua do Sol"), "{t}");
 }

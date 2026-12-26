@@ -66,7 +66,7 @@ export interface Contexto {
   sozinho: boolean;
   equipe: { id: Id; nome: string; cargo: Cargo | null }[];
   profissionais: { id: Id; nome: string }[];
-  tipos: { id: Id; nome: string }[];
+  tipos: { id: Id; nome: string; especialidade?: string | null | undefined }[];
 }
 
 const LEAD = /^(?:(?:e|ai|entao|oi|ola|ei|por favor|silvea|agora|depois|tambem|mais|ja|me|eu|a gente|pode|poderia|consegue|precis(?:o|ar)(?: de)?|ve (?=um)|precisamos(?: de)?|quero|queria|gostaria de|vamos|vou|tem que|temos que|tenho que|faz(?:er)?|faca|gera|gerar|gere|cria|criar|crie|emite|emitir|emita|prepara|preparar|abre (?=um|uma)|novo|nova|um|uma|o|a|os|as|fazendo|favor)(?=[ ,:])[ ,:]*)+/;
@@ -74,7 +74,7 @@ const semLead = (t: string): number => LEAD.exec(t)?.[0].length ?? 0;
 
 const EXAMES = 'hemogram\\w*|glicemi\\w*|glicada|hemoglobina\\w*|tsh|t4|t3|colesterol|lipid\\w*|perfil lipidico|urin\\w+|eas|urocultura|creatinina|ureia|tgo|tgp|raios?[- ]?x|radiografia\\w*|ultrass?o\\w*|usg|ressonanci\\w*|tomografi\\w*|ecg|eletrocardiogram\\w*|eletro|ecocardiogram\\w*|mamografia|endoscopia|colonoscopia|densitometria|vitamina b12|vitamina d|ferritina|pcr|psa|beta hcg|holter|espirometria|panoramica|periapical|parasitologico|coagulograma|audiometria';
 const ESPECIAL = '\\w*(?:ologista|ologia|iatra|iatria)|\\w+ologo|\\w+ologa|cardio|dermato|fisio(?:terapia|terapeuta)?|nutri(?:cionista|cao)?|psico|dentista|ortodontista|ortopedista|ortopedia|endocrino|gastro|neuro|oftalmo|otorrino|oculista|cirurgia\\w*|cirurgiao|fono(?:audiologa|audiologo|audiologia)?|terapia ocupacional|pronto[- ]socorro|clinica medica|clinico geral';
-const ESPECIE = new RegExp(`\\b(?:para |pra |pro |ao |a |com )?(?:o |a |um |uma )?(?:medico |dra?\\.? )?((?:${ESPECIAL})(?: (?:vascular|pediatric[ao]|infantil|plastica|geral|esportiv[ao]))?)\\b`);
+const ESPECIE = new RegExp(`\\b(?:para |pra |pro |ao |a |com |de |da |do )?(?:o |a |um |uma )?(?:medico |dra?\\.? )?((?:${ESPECIAL})(?: (?:vascular|pediatric[ao]|infantil|plastica|geral|esportiv[ao]))?)\\b`);
 const UN = 'mg|mcg|g|ui|ml|gotas?|%';
 const DOSE = 'comprimidos?|cps?|cpr|capsulas?|caps|gotas?|ml|jatos?|ampolas?|saches?|colher(?:es)?|adesivos?|puffs?';
 /** Remédio escrito sem verbo: nome, tamanho e o jeito de tomar. */
@@ -389,7 +389,8 @@ function monta(faz: Faz, frase: string, c: Contexto): Passo | null {
         verbo(/\bretorno\b/);
         servico(r, p, c);
       }
-      if (!profi) especie(r, p);
+      // Mesmo com o nome de quem atende: "consulta de gastro com o Davi" diz qual é o serviço.
+      especie(r, p);
       tempo();
       if (volta && !c.pode('EditarAgenda') && c.pode('EditarProntuario') && p.dia) p.faz = 'volta';
       break;
@@ -720,7 +721,7 @@ export function ajuste(frase: string, c: Contexto): Ajuste | null {
   if (prof) a.prof = prof;
   const t = tipoDe(r, c);
   if (t) a.tipo = t;
-  if (!prof) especie(r, a);
+  especie(r, a);
   Object.assign(a, quandoDito(r, c.hoje, c.minuto));
   const e = r.pega(/\b(?:de |como |num |um )?encaixe\b/);
   if (e) a.encaixe = { v: true, trecho: e.trecho };

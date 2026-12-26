@@ -361,3 +361,34 @@ async fn planilha_com_dois_animais_do_mesmo_tutor(dono: PgPool) {
     passo(&b, &v, "confirmar", json!({}), "pronta").await;
     assert_eq!(conta(&b, "select count(*) from pacientes where nome in ('Thor', 'Luna')").await, 2);
 }
+
+/// O nome que o arquivo traz liga a ficha ao convênio da casa. O que não casa entra como veio, para alguém dizer qual é.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_convenio_do_arquivo_se_liga_ao_da_casa(dono: PgPool) {
+    let b = banca(dono).await;
+    let cedro = Uuid::now_v7();
+    sqlx::query("insert into convenios (clinica_id, id, nome, tambem) values ($1, $2, 'Cedro Saúde', '{Cedro}'), ($3, gen_random_uuid(), 'Lavanda', '{}')")
+        .bind(b.casas[0].id).bind(cedro).bind(b.casas[1].id).execute(&b.dono).await.unwrap();
+    let csv = "Nome;Nascimento;Convênio\nAna Souza;01/02/1980;CEDRO\nBia Lima;03/04/1990;Lavanda\nCaio Reis;05/06/1970;Particular\n";
+    let v = envia(&b, "pacientes", csv).await;
+    let v = passo(&b, &v, "conferir", json!({ "colunas": ["nome", "nascimento", "convenio"] }), "conferida")
+        .await;
+    let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    assert_eq!(v["contas"]["entrou"], 3, "{v}");
+    let l: Vec<(String, Option<String>, Option<Uuid>)> = sqlx::query_as(
+        "select nome, convenio, convenio_id from pacientes where nome <> 'Nair Coelho' order by nome",
+    )
+    .fetch_all(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(
+        l,
+        [
+            ("Ana Souza".into(), Some("Cedro Saúde".into()), Some(cedro)),
+            ("Bia Lima".into(), Some("Lavanda".into()), None),
+            ("Caio Reis".into(), None, None),
+        ]
+    );
+    passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "lista errada" }), "desfeita").await;
+    assert_eq!(conta(&b, "select count(*) from pacientes").await, 2);
+}

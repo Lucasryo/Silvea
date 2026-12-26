@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::{ENVIA, NEGA, RECEBE, exige, existe, glosas, sem_conta};
+use super::{ENVIA, NEGA, RECEBE, exige, existe, glosas, sem_conta, vinculo};
 use crate::{
     caixa::{self, Confirmar},
     dinheiro::TETO,
@@ -419,25 +419,9 @@ pub async fn cobra(State(app): State<App>, Quem(s): Quem, Corpo(n): Corpo<Cobrar
     .bind(procedimento)
     .execute(&mut *tx)
     .await?;
-    if let Some(t) = texto(n.texto.clone(), 120, "Convênio")? {
-        let dele: Option<Uuid> = sqlx::query_scalar(
-            "select convenio_da_visita($1, null, \
-         $2)",
-        )
-        .bind(s.clinica.id)
-        .bind(&t)
-        .fetch_one(&mut *tx)
-        .await?;
-        if dele.is_none() {
-            sqlx::query(
-                "update convenios set tambem = tambem || $2::text, versao = versao + 1 where id = \
-             $1",
-            )
-            .bind(convenio)
-            .bind(&t)
-            .execute(&mut *tx)
-            .await?;
-        }
+    let escrito = texto(n.texto.clone(), 120, "Convênio")?;
+    if let Some(t) = &escrito {
+        vinculo::aprende(&mut tx, t, convenio).await?;
     }
     let visitas: Vec<Uuid> = sqlx::query_scalar(concat!(
         "with ",
@@ -460,6 +444,18 @@ pub async fn cobra(State(app): State<App>, Quem(s): Quem, Corpo(n): Corpo<Cobrar
     .bind(&visitas)
     .fetch_one(&mut *tx)
     .await?;
+    // As fichas com este nome ficam ligadas, depois da conta: a ligação troca o texto pelo nome do convênio. Se o
+    // nome é de outro convênio, a resposta valeu só para estas visitas.
+    if let Some(t) = &escrito {
+        let dele: Option<Uuid> = sqlx::query_scalar("select convenio_do_texto($1, $2)")
+            .bind(s.clinica.id)
+            .bind(t)
+            .fetch_one(&mut *tx)
+            .await?;
+        if dele == Some(convenio) {
+            vinculo::liga(&mut tx, t, dele).await?;
+        }
+    }
     auditoria::registra(
         &mut tx,
         &s,

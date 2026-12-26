@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cep, cnpj, cnpjOuCpf, leRegistro, nomeDoCampo, numaLinha, quemE } from './campos';
+import { cep, cnpj, cnpjOuCpf, deLugar, faltaNoPapel, leRegistro, lugarVazio, nomeDoCampo, numaLinha, quemE } from './campos';
 import { pedidoDe } from './grava';
 import { leEndereco } from './endereco';
 
@@ -47,4 +47,17 @@ describe('registro escrito numa linha só', () => {
     ['CRO-SP 9876', 'CRO', '9876', 'SP'],
     ['CRM 123456', '', '', ''],
   ])('%s', (t, conselho, numero, uf) => expect(leRegistro(t)).toEqual({ conselho, numero, uf }));
+});
+
+describe('o que o papel usa da ficha', () => {
+  it('manda só a parte do endereço que mudou, e vazio apaga', () => {
+    const era = { rua: 'Rua das Flores', numero: '10', cidade: 'São Paulo', uf: 'SP' };
+    const v = { ...lugarVazio(era), numero: '12', cidade: '' };
+    expect(deLugar(v, era)).toEqual({ numero: '12', cidade: null });
+    expect(deLugar(lugarVazio(era), era)).toEqual({});
+  });
+  it('falta endereço sem rua ou sem cidade, e do CPF quem diz é o servidor', () => {
+    expect(faltaNoPapel({ versao: 1, faltam: { documento: ['cpf'] }, rua: 'Rua das Flores' })).toEqual({ cpf: true, lugar: true });
+    expect(faltaNoPapel({ versao: 1, faltam: { documento: [] }, rua: 'Rua das Flores', cidade: 'Santos' })).toEqual({ cpf: false, lugar: false });
+  });
 });

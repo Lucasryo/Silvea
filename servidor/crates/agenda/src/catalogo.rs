@@ -7,6 +7,7 @@ use axum::{Extension, Json, extract::State};
 use nucleo::{
     App, Erro, Permissao, Resposta,
     erro::{Caminho, Corpo},
+    novo_id,
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
@@ -15,7 +16,7 @@ use uuid::Uuid;
 
 use crate::{
     grade::Memoria,
-    tipos::{Mudanca, registra_e_avisa, texto, traduz},
+    tipos::{Mudanca, registra_e_avisa, texto, traduz, veio},
 };
 
 fn sim() -> bool {
@@ -70,6 +71,10 @@ pub struct Tipo {
     /// Ninguém precisa ir à clínica. Sem o campo, fica como está, e o tipo que nasce não é por vídeo.
     #[serde(skip_serializing_if = "Option::is_none")]
     por_video: Option<bool>,
+    /// A mesma palavra da ficha de quem atende: agrupa e acha. Sem o campo, fica como está; vazio, sai.
+    #[serde(default, deserialize_with = "veio", skip_serializing_if = "Option::is_none")]
+    #[allow(clippy::option_option)]
+    especialidade: Option<Option<String>>,
     #[serde(default)]
     ordem: i16,
     #[serde(default = "sim")]
@@ -77,6 +82,9 @@ pub struct Tipo {
     /// Quem atende este tipo. Sem o campo, fica como está.
     #[serde(skip_serializing)]
     profissionais: Option<Vec<DeQuem>>,
+    /// Serviço que nasce já entra na tabela com o mesmo nome e preço: é dela que saem repasse, orçamento e convênio.
+    #[serde(default, skip_serializing)]
+    na_tabela: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -119,8 +127,8 @@ const MOTIVO: Tabela =
 const TIPO: Tabela = tabela!(
     "tipo",
     "tipos_atendimento",
-    "nome, duracao_min, cor, preparo, preco, retorno_dias, online, por_video, ordem, ativo",
-    "r.nome, r.duracao_min, r.cor, r.preparo, r.preco, r.retorno_dias, r.online, coalesce(r.por_video, false), r.ordem, r.ativo"
+    "nome, duracao_min, cor, preparo, preco, retorno_dias, online, por_video, especialidade, ordem, ativo",
+    "r.nome, r.duracao_min, r.cor, r.preparo, r.preco, r.retorno_dias, r.online, coalesce(r.por_video, false), r.especialidade, r.ordem, r.ativo"
 );
 
 fn exige_nome(nome: String) -> Resposta<String> {
@@ -139,6 +147,7 @@ async fn guarda(
     versao: i32,
     ficha: Value,
     de_quem: Option<Vec<DeQuem>>,
+    na_tabela: bool,
 ) -> Resposta<Json<Value>> {
     let mut tx = app.tx(s).await?;
     let q = sqlx::query_as::<_, (Value, bool)>(if versao == 0 { t.insere } else { t.muda })
@@ -177,6 +186,26 @@ async fn guarda(
         .map_err(|e| traduz(e.into()))?;
         v["profissionais"] = json!(l);
     }
+    if nova && na_tabela {
+        // Com serviço de mesmo nome na tabela, os dois já andam juntos.
+        let feito: Option<Uuid> = sqlx::query_scalar(
+            "with n as (insert into procedimentos (clinica_id, id, nome, preco) \
+               select $1, $3, t.nome, t.preco from tipos_atendimento t \
+                 where t.id = $2 and t.preco is not null and servico_do_tipo($1, $2) is null \
+               on conflict do nothing returning id) \
+             update tipos_atendimento t set procedimento_id = n.id from n where t.id = $2 returning n.id",
+        )
+        .bind(s.clinica.id)
+        .bind(id)
+        .bind(novo_id())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| traduz(e.into()))?;
+        if let Some(p) = feito {
+            v["procedimento_id"] = json!(p);
+            sqlx::query("select avisa('procedimento', $1, 1)").bind(p).execute(&mut *tx).await?;
+        }
+    }
     // Todas as agendas abertas mostram nome, cor e sala: buscam o dia de novo.
     sqlx::query("select avisa('bloqueio', $1, 0)").bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
@@ -193,7 +222,7 @@ pub async fn sala(
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::GerenciarEquipe)?;
     let ficha = json!({ "nome": exige_nome(f.nome)?, "ordem": f.ordem, "ativa": f.ativa });
-    guarda(&app, &memoria, &s, &SALA, id, f.versao, ficha, None).await
+    guarda(&app, &memoria, &s, &SALA, id, f.versao, ficha, None, false).await
 }
 
 pub async fn equipamento(
@@ -205,7 +234,7 @@ pub async fn equipamento(
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::GerenciarEquipe)?;
     let ficha = json!({ "nome": exige_nome(f.nome)?, "ordem": f.ordem, "ativo": f.ativa });
-    guarda(&app, &memoria, &s, &EQUIPAMENTO, id, f.versao, ficha, None).await
+    guarda(&app, &memoria, &s, &EQUIPAMENTO, id, f.versao, ficha, None, false).await
 }
 
 pub async fn motivo(
@@ -217,7 +246,7 @@ pub async fn motivo(
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::GerenciarEquipe)?;
     f.nome = exige_nome(f.nome)?;
-    guarda(&app, &memoria, &s, &MOTIVO, id, f.versao, json!(f), None).await
+    guarda(&app, &memoria, &s, &MOTIVO, id, f.versao, json!(f), None, false).await
 }
 
 pub async fn tipo(
@@ -233,6 +262,13 @@ pub async fn tipo(
     let dura = |d: Option<i16>| d.is_none_or(|d| (5..=720).contains(&d));
     let custa = |p: Option<i64>| p.is_none_or(|p| (0..=10_000_000_000).contains(&p));
     let donos = f.profissionais.take();
+    f.especialidade = match f.especialidade.take() {
+        Some(e) => Some(texto(e, 80, "Especialidade")?.filter(|e| e.chars().count() > 1)),
+        None => None,
+    };
+    if f.na_tabela {
+        s.exige(Permissao::ConfigurarFaturamento)?;
+    }
     if !dura(Some(f.duracao_min)) || donos.iter().flatten().any(|p| !dura(p.duracao_min)) {
         return Err(Erro::invalido("duracao_invalida", "A duração vai de 5 minutos a 12 horas."));
     }
@@ -247,7 +283,7 @@ pub async fn tipo(
     if !f.cor.as_ref().is_none_or(cor_certa) {
         return Err(Erro::invalido("cor_invalida", "Escolha uma cor."));
     }
-    guarda(&app, &memoria, &s, &TIPO, id, f.versao, json!(f), donos).await
+    guarda(&app, &memoria, &s, &TIPO, id, f.versao, json!(f), donos, f.na_tabela).await
 }
 
 /// Tudo de uma vez: cabe numa tela e muda pouco.

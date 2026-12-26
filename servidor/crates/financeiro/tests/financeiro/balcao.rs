@@ -209,3 +209,47 @@ async fn material_do_atendimento_nao_abaixa_a_conta_do_paciente(dono: PgPool) {
     p.certo(Recepcao, "POST", &balcao, paga).await;
     assert_eq!(p.conta("select count(*) from producao where situacao = 'recebido'").await, 1);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn particular_desta_vez_cobra_da_pessoa_o_preco_de_quem_atende(dono: PgPool) {
+    let p = palco(dono).await;
+    let balcao = async |h: Uuid| p.certo(Recepcao, "GET", &format!("/balcao/{h}"), Value::Null).await;
+    let da_visita = async |h: Uuid| -> Value {
+        sqlx::query("update compromissos set situacao = 'atendimento' where id = $1")
+            .bind(h)
+            .execute(&p.b.dono)
+            .await
+            .unwrap();
+        sqlx::query("update compromissos set situacao = 'finalizado' where id = $1")
+            .bind(h)
+            .execute(&p.b.dono)
+            .await
+            .unwrap();
+        sqlx::query_scalar(
+            "select to_jsonb(o) from producao o where compromisso_id = $1 and situacao <> 'cancelado'",
+        )
+        .bind(h)
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap()
+    };
+    p.sql("update pacientes set convenio = 'Cedro Saúde'").await;
+    // Sem escolha, quem paga é o convênio da ficha.
+    let h = horario(&p).await;
+    p.sql(
+        "insert into profissional_tipos (clinica_id, profissional_id, tipo_id, preco) \
+         select clinica_id, profissional_id, tipo_id, 48000 from compromissos",
+    )
+    .await;
+    assert_eq!(balcao(h).await["convenio"], "Cedro Saúde");
+    // Particular desta vez: o balcão cobra da pessoa, no preço de quem atende, e nada vira conta de convênio.
+    p.sql("update compromissos set particular = true").await;
+    let v = balcao(h).await;
+    assert_eq!((&v["convenio"], &v["preco"]), (&Value::Null, &json!(48_000)));
+    let feito = da_visita(h).await;
+    assert_eq!((&feito["convenio_id"], &feito["valor"]), (&Value::Null, &json!(48_000)));
+    // Vale também quando o convênio da ficha a clínica nem cadastrou.
+    p.sql("update producao set situacao = 'cancelado'").await;
+    p.sql("update pacientes set convenio = 'Plano Desconhecido'").await;
+    assert_eq!(da_visita(h).await["valor"], 48_000);
+}

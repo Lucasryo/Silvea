@@ -1,0 +1,209 @@
+//! Serviço com especialidade, preço de quem atende e quem paga o horário.
+#![allow(clippy::unwrap_used)]
+mod comum;
+
+use axum::http::StatusCode;
+use comum::{DEZ, Palco, codigo, com, palco};
+use nucleo::{
+    Cargo::{self, Enfermagem, Gerencia, Profissional, Recepcao},
+    novo_id,
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+async fn convenio(p: &Palco, casa: usize, nome: &str) -> Uuid {
+    let id = novo_id();
+    sqlx::query("insert into convenios (clinica_id, id, nome) values ($1, $2, $3)")
+        .bind(p.b.casas[casa].id)
+        .bind(id)
+        .bind(nome)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    id
+}
+
+async fn guarda(p: &Palco, casa: usize, quem: Cargo, id: Uuid, ficha: Value) -> (StatusCode, Value) {
+    p.b.pede(casa, quem, "PUT", &format!("/agenda/tipos/{id}"), Some(ficha)).await
+}
+
+/// Consulta de gastro: 450 reais, 520 com o Davi. Também entra na tabela.
+async fn gastro(p: &Palco) -> (Uuid, Value) {
+    let id = novo_id();
+    let ficha = json!({ "versao": 0, "nome": "Consulta de gastro", "duracao_min": 40, "preco": 45_000, "ordem": 2,
+        "especialidade": " Gastroenterologia ", "na_tabela": true,
+        "profissionais": [{ "id": p.b.casas[0].profissional }, { "id": p.davi, "preco": 52_000 }] });
+    let (st, v) = guarda(p, 0, Gerencia, id, ficha).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    (id, v)
+}
+
+fn do_tipo(v: &Value, id: Uuid) -> Value {
+    v["itens"].as_array().unwrap().iter().find(|t| t["tipo_id"] == json!(id)).cloned().unwrap_or(Value::Null)
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_servico_nasce_com_especialidade_e_entra_na_tabela(dono: PgPool) {
+    let p = palco(dono).await;
+    let (id, v) = gastro(&p).await;
+    assert_eq!(v["especialidade"], "Gastroenterologia");
+    // Na tabela com o mesmo nome e preço: é dela que saem repasse, orçamento e convênio.
+    let tabela: (Uuid, String, i64) =
+        sqlx::query_as("select id, nome, preco from procedimentos").fetch_one(&p.b.dono).await.unwrap();
+    assert_eq!(
+        (json!(tabela.0), tabela.1.as_str(), tabela.2),
+        (v["procedimento_id"].clone(), "Consulta de gastro", 45_000)
+    );
+    // A grade diz a especialidade, e nunca o preço: a resposta é a mesma para todo cargo.
+    let dia = p.b.pede(0, Enfermagem, "GET", "/agenda?de=2026-12-21&ate=2026-12-21", None).await.1;
+    let t = dia["tipos"].as_array().unwrap().iter().find(|t| t["id"] == json!(id)).unwrap().clone();
+    assert_eq!((&t["especialidade"], t.get("preco")), (&json!("Gastroenterologia"), None));
+
+    // Tela antiga não manda o campo e nada se perde. Vazio tira, e desfazer devolve.
+    let ficha = |v: &Value, mais: Value| {
+        com(
+            json!({ "versao": v["versao"], "nome": "Consulta de gastro", "duracao_min": 40, "preco": 45_000 }),
+            mais,
+        )
+    };
+    let (_, v) = guarda(&p, 0, Gerencia, id, ficha(&v, json!({}))).await;
+    assert_eq!(v["especialidade"], "Gastroenterologia");
+    let rota = format!("/agenda/tipos/{id}");
+    let (sem, previa) =
+        p.b.vai_e_volta(Gerencia, "PUT", &rota, ficha(&v, json!({ "especialidade": "  " }))).await;
+    assert_eq!(sem["especialidade"], Value::Null);
+    assert!(previa["volta"][0].as_str().unwrap().contains("especialidade"), "{previa}");
+
+    // Já existe na tabela: não nasce outro.
+    let nova = json!({ "versao": 0, "nome": "consulta de gastro ", "duracao_min": 20, "preco": 1, "na_tabela": true });
+    assert_eq!(guarda(&p, 0, Gerencia, novo_id(), nova).await.0, StatusCode::OK);
+    let n: i64 = sqlx::query_scalar("select count(*) from procedimentos").fetch_one(&p.b.dono).await.unwrap();
+    assert_eq!(n, 1);
+    // Quem marca não cria serviço, e a vizinha não mexe neste.
+    let nova = json!({ "versao": 0, "nome": "Outro", "duracao_min": 20 });
+    assert_eq!(guarda(&p, 0, Recepcao, novo_id(), nova).await.0, StatusCode::FORBIDDEN);
+    assert_ne!(
+        guarda(&p, 1, Gerencia, id, ficha(&v, json!({ "especialidade": "Outra" }))).await.0,
+        StatusCode::OK
+    );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_preco_e_de_quem_atende_e_de_quem_paga(dono: PgPool) {
+    let p = palco(dono).await;
+    let (id, tipo) = gastro(&p).await;
+    let (cedro, longe) = (convenio(&p, 0, "Cedro").await, convenio(&p, 1, "Lavanda").await);
+    sqlx::query(
+        "insert into convenio_precos (clinica_id, id, convenio_id, procedimento_id, preco, de, criado_por) \
+                 values ($1, $2, $3, $4, 21000, '2026-01-01', $6), ($1, $5, $3, $4, 23000, '2027-01-01', $6)",
+    )
+    .bind(p.b.casas[0].id)
+    .bind(novo_id())
+    .bind(cedro)
+    .bind(tipo["procedimento_id"].as_str().unwrap().parse::<Uuid>().unwrap())
+    .bind(novo_id())
+    .bind(p.b.casas[0].pessoas[&Gerencia].id)
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    let ve = async |casa, quem, fim: String| {
+        p.b.pede(casa, quem, "GET", &format!("/agenda/precos{fim}"), None).await
+    };
+
+    let (st, v) = ve(0, Recepcao, String::new()).await;
+    assert_eq!((st, &v["convenio"]), (StatusCode::OK, &Value::Null), "{v}");
+    let davi = p.davi.to_string();
+    assert_eq!(
+        do_tipo(&v, id),
+        json!({ "tipo_id": id, "procedimento_id": tipo["procedimento_id"], "preco": 45_000, "nao_paga": false, "combinado": false, "pessoas": { davi: 52_000 } })
+    );
+    assert_eq!(do_tipo(&v, p.tipos[0])["preco"], Value::Null, "sem preço é sem preço, e não de graça");
+
+    // Com convênio, o combinado no dia, igual com qualquer pessoa.
+    let de = |c: Uuid, dia: &str| format!("?convenio_id={c}&dia={dia}");
+    let v = ve(0, Gerencia, de(cedro, "2026-12-21")).await.1;
+    assert_eq!(
+        (&v["convenio"], do_tipo(&v, id)),
+        (
+            &json!("Cedro"),
+            json!({ "tipo_id": id, "procedimento_id": tipo["procedimento_id"], "preco": 21_000, "nao_paga": false, "combinado": true, "pessoas": {} })
+        )
+    );
+    assert_eq!(do_tipo(&ve(0, Gerencia, de(cedro, "2027-02-01")).await.1, id)["preco"], 23_000);
+    sqlx::query("update tipos_atendimento set fora_do_convenio = true where id = $1")
+        .bind(id)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    let v = do_tipo(&ve(0, Gerencia, de(cedro, "2026-12-21")).await.1, id);
+    assert_eq!((&v["preco"], &v["nao_paga"]), (&Value::Null, &json!(true)));
+
+    // Preço só para quem vê dinheiro. O convênio e os serviços da vizinha não existem aqui.
+    for quem in [Enfermagem, Profissional] {
+        assert_eq!(ve(0, quem, String::new()).await.0, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(ve(0, Gerencia, de(longe, "2026-12-21")).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(do_tipo(&ve(1, Gerencia, String::new()).await.1, id), Value::Null);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn particular_desta_vez_nao_e_o_da_ficha(dono: PgPool) {
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    let (cedro, longe) = (convenio(&p, 0, "Cedro").await, convenio(&p, 1, "Lavanda").await);
+    let quem = format!("/agenda/quem/{}", casa.paciente);
+    let paga = async |c| p.b.pede(0, c, "GET", &quem, None).await.1["convenio"].clone();
+    assert_eq!(paga(Recepcao).await, Value::Null, "ficha sem convênio");
+    for (texto, espera) in [("Convênio Cedro", json!(cedro)), ("Plano Desconhecido", Value::Null)] {
+        sqlx::query("update pacientes set convenio = $2 where id = $1")
+            .bind(casa.paciente)
+            .bind(texto)
+            .execute(&p.b.dono)
+            .await
+            .unwrap();
+        assert_eq!(paga(Recepcao).await["id"], espera, "{texto}");
+    }
+    assert_eq!(paga(Enfermagem).await, Value::Null, "só para quem marca");
+
+    let c = p.marcado(DEZ).await;
+    assert_eq!((c.get("convenio_id"), c.get("particular")), (None, None), "vale o da ficha");
+    let rota = format!("/agenda/compromissos/{}", c["id"].as_str().unwrap());
+    let (a, previa) =
+        p.b.vai_e_volta(Recepcao, "PATCH", &rota, json!({ "versao": 1, "particular": true })).await;
+    assert_eq!(a["particular"], true);
+    assert!(previa["volta"][0].as_str().unwrap().contains("particular"), "{previa}");
+    let versao = async || p.b.pede(0, Recepcao, "GET", &rota, None).await.1["versao"].clone();
+    // Escolher um convênio, ou voltar ao da ficha, desliga o particular. O contrário tira o convênio.
+    let mut c = c;
+    for (pede, convenio_id, particular) in [
+        (json!({ "particular": true }), None, Some(json!(true))),
+        (json!({ "nota": "Trouxe exames" }), None, Some(json!(true))),
+        (json!({ "convenio_id": cedro }), Some(json!(cedro)), None),
+        (json!({ "particular": true }), None, Some(json!(true))),
+        (json!({ "convenio_id": null }), None, None),
+    ] {
+        let (st, v) = p.move_(&c, com(pede.clone(), json!({ "versao": versao().await }))).await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+        assert_eq!(
+            (v.get("convenio_id").cloned(), v.get("particular").cloned()),
+            (convenio_id, particular),
+            "{pede}"
+        );
+        c = v;
+    }
+    let dois = json!({ "convenio_id": cedro, "particular": true });
+    assert_eq!(
+        codigo(&p.move_(&c, com(dois.clone(), json!({ "versao": versao().await }))).await),
+        "quem_paga_invalido"
+    );
+    assert_eq!(codigo(&p.marca(com(p.pedido("2026-12-21T15:00:00Z"), dois)).await), "quem_paga_invalido");
+    let fora = p.marca(com(p.pedido("2026-12-21T15:00:00Z"), json!({ "convenio_id": longe }))).await;
+    assert_eq!(fora.0, StatusCode::NOT_FOUND, "convênio da vizinha");
+    // A série inteira guarda a escolha.
+    let serie = json!({ "paciente_id": casa.paciente, "profissional_id": casa.profissional, "tipo_id": p.tipos[0], "particular": true,
+        "inicios": ["2027-01-11T13:00:00Z", "2027-01-18T13:00:00Z"] });
+    let (st, v) = p.b.pede(0, Recepcao, "POST", "/agenda/series", Some(serie)).await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    assert!(v["itens"].as_array().unwrap().iter().all(|c| c["particular"] == true), "{v}");
+}

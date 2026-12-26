@@ -13,7 +13,7 @@ use nucleo::{
         Tabela, Tipo,
     },
 };
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use sqlx::FromRow;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -111,6 +111,7 @@ const TABELAS: &[Tabela] = &[
             ("sala_id", "a sala", Tipo::Nome),
             ("tipo_id", "o tipo", Tipo::Nome),
             ("convenio_id", "o convênio", Tipo::Nome),
+            ("particular", "ser particular desta vez", Tipo::SimNao),
             ("equipamento_id", "o equipamento", Tipo::Nome),
             ("inicio", "o começo", Tipo::Quando),
             ("fim", "o fim", Tipo::Quando),
@@ -176,6 +177,7 @@ const TABELAS: &[Tabela] = &[
             ("telefone", "o telefone", Tipo::Texto),
             ("email", "o e-mail", Tipo::Texto),
             ("convenio", "o convênio", Tipo::Texto),
+            ("convenio_id", "", Tipo::Calado),
             ("convenio_validade", "a validade do convênio", Tipo::Dia),
         ],
     )
@@ -197,6 +199,7 @@ const TABELAS: &[Tabela] = &[
             ("retorno_dias", "os dias para voltar", Tipo::Texto),
             ("online", "pelo link do paciente", Tipo::SimNao),
             ("por_video", "por vídeo", Tipo::SimNao),
+            ("especialidade", "a especialidade", Tipo::Texto),
             ("procedimento_id", "o serviço que o convênio paga", Tipo::Nome),
             ("fora_do_convenio", "o que o convênio não paga", Tipo::SimNao),
         ],
@@ -319,8 +322,25 @@ fn do_chamado(l: &Linha, n: &Nomes) -> Option<String> {
     })
 }
 
-fn do_paciente(l: &Linha, _: &Nomes) -> Option<String> {
-    l.nasceu.then(|| "O cadastro criado agora sai da lista de pacientes.".into())
+fn do_paciente(l: &Linha, n: &Nomes) -> Option<String> {
+    if l.nasceu {
+        return Some("O cadastro criado agora sai da lista de pacientes.".into());
+    }
+    // Trocou só quem paga. O nome e o vínculo são a mesma coisa para quem lê, e viram uma frase só.
+    if !l.mudou("convenio_id") || l.antes.keys().any(|k| k != "convenio" && k != "convenio_id") {
+        return None;
+    }
+    let atual = |c| l.atual.as_ref().and_then(|a| a.get(c));
+    let nome = |de: &Map<String, Value>| {
+        let texto = de.get("convenio").or_else(|| atual("convenio")).and_then(Value::as_str);
+        match (texto, de.get("convenio_id").is_some_and(Value::is_string)) {
+            (Some(t), true) => t.to_owned(),
+            (Some(t), false) => format!("{t}, só escrito"),
+            (None, _) => "particular".into(),
+        }
+    };
+    let quem = n.nome(atual("id")).unwrap_or("o paciente");
+    Some(format!("O convênio de {quem} volta de {} para {}.", nome(&l.depois), nome(&l.antes)))
 }
 
 fn de_quem_atende(l: &Linha, n: &Nomes) -> Option<String> {

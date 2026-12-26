@@ -79,7 +79,7 @@
       pares((("Endereço", onde), ("Contato", if not vazio(p.contato) { p.contato } else { dados.timbre.telefone })))
     })
   }
-  quem(r.paciente, tudo: especial)
+  quem(r.paciente, tudo: especial, lugar: true)
   risca(fio-forte)
   v(if a5 { 5mm } else { 7mm }, weak: true)
   let final = {

@@ -63,8 +63,12 @@ pub struct Paciente {
     /// Anos completos no dia do papel. [`idade`] faz a conta.
     pub idade: Option<u16>,
     pub sexo: Option<String>,
+    /// Do tutor, quando o paciente é animal.
     pub endereco: Option<String>,
     pub telefone: Option<String>,
+    pub tutor: Option<String>,
+    #[serde(serialize_with = "escrita::cpf")]
+    pub tutor_cpf: Option<String>,
 }
 
 /// Anos completos.

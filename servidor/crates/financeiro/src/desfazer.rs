@@ -82,6 +82,9 @@ const ACOES: &[Acao] = &[
     Acao::nova("convenio", "combinou", "Combinado do convênio", Leve, PRECOS),
     Acao::nova("convenio", "mudou_o_que_pede", "O que o convênio pede", Leve, PRECOS),
     Acao::nova("convenio", "combinou_precos", "Preço combinado com o convênio", Leve, PRECOS),
+    Acao::nova("convenio", "vinculou", "Fichas ligadas ao convênio", Leve, PRECOS)
+        .fica(&["O que já virou conta do convênio continua."]),
+    Acao::nova("convenio", "fez_particular", "Fichas passadas a particular", Leve, PRECOS),
     Acao::nova("convenio", "cobrou", "Visitas levadas à conta do convênio", Leve, PRECOS),
     Acao::nova("tipo", "nao_cobra", "Tipo que o convênio não paga", Leve, PRECOS),
     Acao::nova("convenio", "enviou", "Guias entregues ao convênio", Leve, ENTREGA)
@@ -560,6 +563,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/convenios/{id}/ficha", Passo(&["convenio.combinou"])),
     ("PUT", "/convenios/{id}/servicos", Passo(&["convenio.mudou_o_que_pede"])),
     ("POST", "/convenios/{id}/precos", Passo(&["convenio.combinou_precos"])),
+    ("POST", "/convenios/vincular", Passo(&["convenio.vinculou", "convenio.fez_particular"])),
     ("POST", "/convenios/cobrar", Passo(&["convenio.cobrou", "tipo.nao_cobra"])),
     ("POST", "/convenios/{id}/enviar", Passo(&["convenio.enviou"])),
     ("POST", "/convenios/{id}/receber", Passo(&["convenio.recebeu"])),

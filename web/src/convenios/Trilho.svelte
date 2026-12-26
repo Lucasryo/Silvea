@@ -1,7 +1,6 @@
 <script lang="ts">
   import { reais } from '../nucleo/dinheiro';
   import { plural } from '../nucleo/texto';
-  import { origemDe, type Origem } from '../pecas/lugar';
   import { emperrou, grossura, NOME, PARADAS } from './regra';
   import type { Linha, Parada } from './tipos';
 
@@ -9,14 +8,14 @@
    * O dinheiro de um convênio como uma linha com paradas. O trilho engrossa onde há mais dinheiro parado, e o que foi
    * negado sai da linha e volta para ela quando a clínica recupera. A gota fica na parada aberta.
    */
-  interface Props { l: Linha; maior: number; i: number; vez: Parada | null; onparada: (p: Parada) => void; onficha?: ((de: Origem) => void) | undefined }
-  const { l, maior, i, vez, onparada, onficha }: Props = $props();
+  interface Props { l: Linha; maior: number; i: number; vez: Parada | null; onparada: (p: Parada) => void; abre: () => void }
+  const { l, maior, i, vez, onparada, abre }: Props = $props();
   const desvio = $derived(Boolean(l.negado && (l.negado.n || l.negado.perdido)));
 </script>
 
 <section class={['linha-dele sobe', { aberta: vez }]} style:--i={i} aria-label={l.nome}>
   <div class="quem">
-    {#if onficha}<button class="nome" onclick={(e) => onficha(origemDe(e))}>{l.nome}<small>{l.sem_prazo ? 'Combinar os prazos' : 'O que foi combinado'}</small></button>{:else}<b class="nome">{l.nome}</b>{/if}
+    <button class="nome" onclick={abre}>{l.nome}<small>{l.sem_prazo ? 'Sem prazos combinados' : 'Extrato e regras'}</small></button>
   </div>
   <div class="via" role="group" aria-label="As paradas de {l.nome}">
     {#each PARADAS as p, k (p)}

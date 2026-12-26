@@ -6,7 +6,6 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { porHora } from '../precos/regra';
   import { duracao } from '../nucleo/tempo';
-  import { semAcento } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -16,7 +15,7 @@
   import { arrasta } from './arrasta';
   import Campo from './Campo.svelte';
   import type { Catalogo } from './catalogo.svelte';
-  import type { Tipo as T } from './catalogo';
+  import { casa, type Tipo as T } from './catalogo';
   import { guardaDias, guardaDuracao, guardaNome, guardaPreco } from './guarda';
   import Tipo from './Tipo.svelte';
 
@@ -25,7 +24,7 @@
   const lado = new MediaQuery('min-width: 1400px', true);
   const cel = new MediaQuery('max-width: 760px', false);
   const lista = $derived(c.em('tipos'));
-  const v = $derived(filtro.trim() ? lista.filter((t) => semAcento(t.nome).includes(semAcento(filtro.trim()))) : lista);
+  const v = $derived(filtro.trim() ? lista.filter((t) => casa(t, filtro)) : lista);
   /** A hora que mais rende é a régua das outras. */
   const maior = $derived(Math.max(1, ...lista.map((t) => porHora(t) ?? 0)));
   const fora = $derived(c.fora('tipos'));
@@ -41,7 +40,7 @@
     vez = t.id;
     if (!lado.current) pop = { id: t.id, de: origemDe(e) };
   };
-  const resumo = (t: T): string => [duracao(t.duracao_min), t.retorno_dias && `volta em ${t.retorno_dias} dias`, !t.profissionais.length && 'ninguém faz ainda'].filter(Boolean).join(', ');
+  const resumo = (t: T): string => [t.especialidade, duracao(t.duracao_min), t.retorno_dias && `volta em ${t.retorno_dias} dias`, !t.profissionais.length && 'ninguém faz ainda'].filter(Boolean).join(', ');
 </script>
 
 <div class={['mesa', { lado: lado.current }]}>
@@ -57,7 +56,7 @@
               <td class="dois"><b>{t.preco === null ? '' : t.preco ? reais(t.preco) : 'Sem custo'}</b></td>
               <td class="tres">{resumo(t)}</td>
             {:else}
-              <td class="um"><span class="com-cor"><u style:--t={t.cor ?? 'transparent'} class={{ sem: !t.cor }}></u><Campo valor={t.nome} nome="Nome de {t.nome}" forte onmuda={(x) => guardaNome(c, t, x)} /></span></td>
+              <td class="um"><span class="com-cor"><u style:--t={t.cor ?? 'transparent'} class={{ sem: !t.cor }}></u><Campo valor={t.nome} nome="Nome de {t.nome}" forte onmuda={(x) => guardaNome(c, t, x)} /></span>{#if t.especialidade}<small class="area">{t.especialidade}</small>{/if}</td>
               <td class="dura"><Campo valor={duracao(t.duracao_min)} nome="Duração de {t.nome}" max={12} onmuda={(x) => guardaDuracao(c, t, x)} /></td>
               {const m = $derived(t.preco ? empata?.(t) : null)}<td class="valor-curto"><Campo valor={noCampo(t.preco)} nome="Preço de {t.nome}, em reais" modo="decimal" dir vazio dica="Sem preço" max={14} onmuda={(x) => guardaPreco(c, t, x)} />{#if m && t.preco! < m}<small class="perde" title="Pelo tempo de sala e pelo que vai junto">perde abaixo de {reais(m)}</small>{/if}</td>
               {const h = $derived(porHora(t))}<td class="larga num hora">{#if h}<span title="{reais(t.preco!)} em {duracao(t.duracao_min)}">{reais(h)}<i class={{ mais: h === maior }} style:--p={h / maior}></i></span>{/if}</td>
@@ -121,6 +120,12 @@
   }
   .com-cor u {
     margin: 0;
+  }
+  .area {
+    display: block;
+    padding: 0 10px 3px 24px;
+    color: var(--tinta-3);
+    font-size: 12px;
   }
   .sem {
     box-shadow: inset 0 0 0 1px var(--linha-forte);

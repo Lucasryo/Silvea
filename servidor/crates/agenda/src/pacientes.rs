@@ -25,7 +25,9 @@ pub struct Curto {
     nome_social: Option<String>,
     nascimento: Option<Dia>,
     telefone: Option<String>,
+    /// Com vínculo, o nome de agora do convênio. Sem vínculo, o texto que alguém escreveu e falta dizer qual é.
     convenio: Option<String>,
+    convenio_id: Option<Uuid>,
     convenio_validade: Option<Dia>,
     falecido_em: Option<Dia>,
 }
@@ -113,7 +115,7 @@ macro_rules! gente {
 macro_rules! busca {
     ($vivos:literal, $mortos:literal) => {
         concat!(
-            "select c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_validade, \
+            "select c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_id, c.convenio_validade, \
                  case when q.morto then (select f.falecido_em from pacientes_ficha f \
                      where f.clinica_id = c.clinica_id and f.paciente_id = c.id) end as falecido_em \
              from (",
@@ -175,7 +177,7 @@ pub async fn lista(
 /// Colunas do `Completo`. O próximo horário vem junto: uma ida só ao banco.
 macro_rules! completo {
     () => {
-        "c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_validade, \
+        "c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_id, c.convenio_validade, \
          (select f.falecido_em from pacientes_ficha f where f.clinica_id = c.clinica_id and f.paciente_id = c.id) as falecido_em, c.cpf, c.email, \
          c.versao, (select jsonb_build_object('id', a.id, 'paciente', \
                jsonb_build_object('id', c.id, 'nome', coalesce(c.nome_social, c.nome)), \
@@ -238,6 +240,9 @@ pub struct Ficha {
     email: Option<Option<String>>,
     #[serde(deserialize_with = "veio", skip_serializing_if = "Option::is_none")]
     convenio: Option<Option<String>>,
+    /// Nulo é particular. Vindo os dois, vale este: o nome é o banco que põe.
+    #[serde(deserialize_with = "veio", skip_serializing_if = "Option::is_none")]
+    convenio_id: Option<Option<Uuid>>,
     #[serde(deserialize_with = "veio", skip_serializing_if = "Option::is_none")]
     convenio_validade: Option<Option<Dia>>,
 }
@@ -256,6 +261,9 @@ fn cpf_certo(cpf: &str) -> bool {
 
 impl Ficha {
     fn arruma(&mut self) -> Resposta<()> {
+        if let Some(id) = self.convenio_id {
+            self.convenio = id.is_none().then_some(None);
+        }
         if let Some(n) = self.nome.take() {
             let n = n.split_whitespace().collect::<Vec<_>>().join(" ");
             if !(2..=160).contains(&n.chars().count()) {
@@ -300,9 +308,34 @@ impl Ficha {
     /// Nome dos campos que vieram, para o histórico. O valor não vai: seria dado pessoal copiado.
     fn campos(&self) -> Resposta<(Value, Vec<String>)> {
         let v = serde_json::to_value(self).map_err(|e| Erro::Interno(e.to_string()))?;
-        let mut nomes: Vec<String> = v.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+        // O vínculo e o nome são o mesmo campo para quem lê.
+        let nome = |k: &String| if k == "convenio_id" { "convenio".to_owned() } else { k.clone() };
+        let mut nomes: Vec<String> = v.as_object().map(|o| o.keys().map(nome).collect()).unwrap_or_default();
         nomes.sort_unstable();
+        nomes.dedup();
         Ok((v, nomes))
+    }
+}
+
+/// Só se liga a convênio desta clínica e em uso. O que a ficha já tinha pode ficar: parar de aceitar um convênio não
+/// impede de corrigir o telefone de quem é dele.
+async fn confere_convenio(tx: &mut Tx, f: &Ficha, paciente: Uuid) -> Resposta<()> {
+    let Some(Some(id)) = f.convenio_id else { return Ok(()) };
+    let serve: Option<bool> = sqlx::query_scalar(
+        "select v.ativo or exists (select 1 from pacientes p where p.id = $2 and p.convenio_id = v.id) \
+         from convenios v where v.id = $1",
+    )
+    .bind(id)
+    .bind(paciente)
+    .fetch_optional(&mut **tx)
+    .await?;
+    match serve {
+        None => Err(Erro::NaoEncontrado),
+        Some(true) => Ok(()),
+        Some(false) => Err(Erro::invalido(
+            "convenio_desativado",
+            "A clínica não aceita mais este convênio. Escolha outro ou particular.",
+        )),
     }
 }
 
@@ -326,14 +359,15 @@ pub async fn cria(
     let id = n.id.unwrap_or_else(novo_id);
     let (valores, campos) = n.ficha.campos()?;
     let mut tx = app.tx(&s).await?;
+    confere_convenio(&mut tx, &n.ficha, id).await?;
     let novo = sqlx::query_as::<_, Completo>(
         "insert into pacientes as c (clinica_id, id, nome, nome_social, nascimento, cpf, telefone, email, convenio, \
-                                     convenio_validade) \
+                                     convenio_id, convenio_validade) \
          select $1, $2, r.nome, r.nome_social, r.nascimento, r.cpf, r.telefone, r.email, r.convenio, \
-                r.convenio_validade \
+                r.convenio_id, r.convenio_validade \
          from jsonb_populate_record(null::pacientes, $3) r \
          on conflict (clinica_id, id) do nothing \
-         returning id, nome, nome_social, nascimento, telefone, convenio, convenio_validade, null::date as falecido_em, cpf, email, versao, \
+         returning id, nome, nome_social, nascimento, telefone, convenio, convenio_id, convenio_validade, null::date as falecido_em, cpf, email, versao, \
                    null::jsonb as proximo",
     )
     .bind(s.clinica.id)
@@ -374,10 +408,11 @@ pub async fn muda(
     let avisa = m.ficha.nome.is_some() || m.ficha.nome_social.is_some();
     let (valores, campos) = m.ficha.campos()?;
     let mut tx = app.tx(&s).await?;
+    confere_convenio(&mut tx, &m.ficha, id).await?;
     // O registro começa igual ao que está no banco e só troca o que veio.
     let mudado = sqlx::query_as::<_, Completo>(concat!(
-        "update pacientes c set (nome, nome_social, nascimento, cpf, telefone, email, convenio, convenio_validade) = \
-             (select r.nome, r.nome_social, r.nascimento, r.cpf, r.telefone, r.email, r.convenio, r.convenio_validade \
+        "update pacientes c set (nome, nome_social, nascimento, cpf, telefone, email, convenio, convenio_id, convenio_validade) = \
+             (select r.nome, r.nome_social, r.nascimento, r.cpf, r.telefone, r.email, r.convenio, r.convenio_id, r.convenio_validade \
               from jsonb_populate_record(c, $3) r), versao = c.versao + 1 \
          where c.id = $1 and c.versao = $2 returning ",
         completo!()
@@ -433,5 +468,22 @@ mod testes {
         let (v, campos) = f.campos().unwrap();
         assert_eq!(v, json!({ "telefone": null, "email": null, "nome": "Nair Coelho" }));
         assert_eq!(campos.len(), 3);
+    }
+
+    #[test]
+    fn o_vinculo_manda_no_nome_escrito() {
+        let id = novo_id();
+        for (corpo, certo) in [
+            (json!({ "convenio": "Outro", "convenio_id": id }), json!({ "convenio_id": id })),
+            (
+                json!({ "convenio": "Outro", "convenio_id": null }),
+                json!({ "convenio": null, "convenio_id": null }),
+            ),
+            (json!({ "convenio": "Outro" }), json!({ "convenio": "Outro" })),
+        ] {
+            let mut f: Ficha = serde_json::from_value(corpo).unwrap();
+            f.arruma().unwrap();
+            assert_eq!(f.campos().unwrap(), (certo, vec!["convenio".to_owned()]));
+        }
     }
 }

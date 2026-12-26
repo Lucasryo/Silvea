@@ -45,7 +45,7 @@
   const fala = (i: Instante): string => `${diaFalado(partes(i, sessao.fuso).dia, sessao.hoje)} às ${horaDe(i, sessao.fuso)}`;
   async function marca(x: VagaPerto, fecha: () => void): Promise<void> {
     indo = x.inicio;
-    const erro = await agenda.marca({ paciente: c.paciente, profissional_id: c.profissional_id, sala_id: c.sala_id, tipo_id: c.tipo_id, inicio: x.inicio, duracao_min: Math.round((Date.parse(c.fim) - Date.parse(c.inicio)) / 60_000), encaixe: false, nota: null, espera_id: null, confirmado: true });
+    const erro = await agenda.marca({ paciente: c.paciente, profissional_id: c.profissional_id, sala_id: c.sala_id, tipo_id: c.tipo_id, inicio: x.inicio, duracao_min: Math.round((Date.parse(c.fim) - Date.parse(c.inicio)) / 60_000), encaixe: false, nota: null, espera_id: null, confirmado: true, ...(c.convenio_id && { convenio_id: c.convenio_id }), ...(c.particular && { particular: true }) });
     indo = '';
     if (erro) avisos.ruim(erro.message);
     else fecha();

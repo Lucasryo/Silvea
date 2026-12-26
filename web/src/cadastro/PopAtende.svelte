@@ -13,7 +13,7 @@
   import type { Atende } from '../primeiro/passos';
   import { CONSELHOS, leRegistro, maiuscula } from './campos';
 
-  /** Alguém passa a ter agenda. Nasce com o horário da clínica e com todos os tipos de atendimento. */
+  /** Alguém passa a ter agenda. Nasce com o horário da clínica e com os serviços da clínica, menos os de outra especialidade. */
   interface Props { livres: PessoaDaEquipe[]; comeca?: PessoaDaEquipe | null; pronto?: { nome: string; registro: string } | null; de: Origem; onfecha: () => void; onpronto: (a: Atende) => void }
   const { livres, comeca = null, pronto = null, de, onfecha, onpronto }: Props = $props();
   const id = uuid7();

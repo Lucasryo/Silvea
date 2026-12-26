@@ -412,3 +412,58 @@ async fn animais_so_se_juntam_com_o_mesmo_tutor(dono: PgPool) {
         .unwrap();
     assert_eq!(antes, depois);
 }
+
+/// O convênio e o vínculo andam juntos: completam a ficha que fica quando ela não tem quem pague, e voltam os dois.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn juntar_leva_o_convenio_ligado(dono: PgPool) {
+    let b = banca(dono).await;
+    let (casa, fica) = (b.casas[0].id, b.casas[0].paciente);
+    let (cedro, lavanda) = (Uuid::now_v7(), Uuid::now_v7());
+    sqlx::query(
+        "insert into convenios (clinica_id, id, nome) values ($1, $2, 'Cedro Saúde'), ($1, $3, 'Lavanda')",
+    )
+    .bind(casa)
+    .bind(cedro)
+    .bind(lavanda)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let sai = paciente(&b, 0, "Nair C. Coelho", None, None, None).await;
+    let paga = async |id: Uuid| -> (Option<String>, Option<Uuid>) {
+        sqlx::query_as("select convenio, convenio_id from pacientes where id = $1")
+            .bind(id)
+            .fetch_one(&b.dono)
+            .await
+            .unwrap()
+    };
+    let por = async |id: Uuid, texto: Option<&str>| {
+        sqlx::query("update pacientes set convenio = $2 where id = $1")
+            .bind(id)
+            .bind(texto)
+            .execute(&b.dono)
+            .await
+            .unwrap();
+    };
+    for (do_que_fica, certo) in [
+        (None, (Some("Cedro Saúde".to_owned()), Some(cedro))),
+        // Quem já tem convênio continua com o seu, ligado ou só escrito, sem misturar o nome de um com o vínculo do outro.
+        (Some("Lavanda"), (Some("Lavanda".into()), Some(lavanda))),
+        (Some("Plano Aurora"), (Some("Plano Aurora".into()), None)),
+    ] {
+        por(sai, Some("Cedro Saúde")).await;
+        por(fica, do_que_fica).await;
+        let antes = (paga(sai).await, paga(fica).await);
+        let rota = format!("/pacientes/{sai}/juntar/{fica}");
+        let v = b.pede(0, R, "GET", &rota, None).await.1;
+        let p =
+            pedido(v["sai"]["versao"].as_i64().unwrap() as i32, v["fica"]["versao"].as_i64().unwrap() as i32);
+        let (st, j) = b.pede(0, R, "POST", &rota, p).await;
+        assert_eq!(st, S::CREATED, "{j}");
+        assert_eq!(paga(fica).await, certo);
+        let d = format!("/juncoes/{}/desfazer", j["id"].as_str().unwrap());
+        let corpo = json!({ "versao": 1, "motivo": "eram duas pessoas", "pin": PIN });
+        let (st, v) = b.pede(0, R, "POST", &d, Some(corpo)).await;
+        assert_eq!(st, S::OK, "{v}");
+        assert_eq!((paga(sai).await, paga(fica).await), antes);
+    }
+}

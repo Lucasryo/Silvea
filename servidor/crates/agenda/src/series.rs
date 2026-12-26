@@ -21,7 +21,8 @@ use crate::{
     compromissos::{confere_duracao, por_que},
     grade::Memoria,
     tipos::{
-        Compromisso, Dia, Hora, Mudanca, colunas, confere_periodo, registra_e_avisa, texto, traduz, veio,
+        Compromisso, Dia, Hora, Mudanca, colunas, confere_periodo, confere_quem_paga, registra_e_avisa,
+        texto, traduz, veio,
     },
     vagas::{Procura, Vaga, procura},
 };
@@ -231,7 +232,10 @@ pub struct Criar {
     #[allow(clippy::option_option)]
     sala_id: Option<Option<Uuid>>,
     tipo_id: Uuid,
+    /// Quem paga todas as sessões, como em `POST /agenda/compromissos`.
     convenio_id: Option<Uuid>,
+    #[serde(default)]
+    particular: bool,
     equipamento_id: Option<Uuid>,
     duracao_min: Option<i32>,
     nota: Option<String>,
@@ -251,6 +255,7 @@ pub async fn cria(
 ) -> Resposta<(StatusCode, Json<Value>)> {
     s.exige(Permissao::EditarAgenda)?;
     confere_duracao(n.duracao_min)?;
+    confere_quem_paga(n.convenio_id, n.particular)?;
     n.inicios.sort_unstable();
     n.inicios.dedup();
     if !(2..=MAIOR).contains(&n.inicios.len()) {
@@ -283,9 +288,9 @@ pub async fn cria(
     }
     let feitos = sqlx::query(
         "insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, nota, \
-                                   criado_por, convenio_id, equipamento_id, serie_id, serie_n, por_video) \
+                                   criado_por, convenio_id, equipamento_id, serie_id, serie_n, por_video, particular) \
          select $1, x.id, $3, d.id, case when $5 then $6 else d.sala_id end, t.id, x.inicio, \
-                x.inicio + make_interval(mins => coalesce($8, p.duracao_min, t.duracao_min)), $9, $10, $11, $12, $2, x.n, nullif($15, t.por_video) \
+                x.inicio + make_interval(mins => coalesce($8, p.duracao_min, t.duracao_min)), $9, $10, $11, $12, $2, x.n, nullif($15, t.por_video), $16 \
          from unnest($13::uuid[], $14::timestamptz[]) with ordinality x(id, inicio, n) \
          join profissionais d on d.id = $4 and d.ativo join tipos_atendimento t on t.id = $7 and t.ativo \
          left join profissional_tipos p on p.profissional_id = d.id and p.tipo_id = t.id order by x.n",
@@ -305,6 +310,7 @@ pub async fn cria(
     .bind(&ids)
     .bind(&n.inicios)
     .bind(n.por_video)
+    .bind(n.particular)
     .execute(&mut *tx)
     .await
     .map_err(|e| traduz_da_serie(e.into()))?;

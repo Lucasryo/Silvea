@@ -42,7 +42,7 @@ pub async fn ve(
 pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<Option<Value>> {
     let v: Option<J<Value>> = sqlx::query_scalar(
         "with c as (select c.id, c.paciente_id, t.nome as tipo, coalesce(pt.preco, t.preco) as preco, \
-             coalesce(v.nome, nullif(p.convenio, 'Particular')) as convenio, coalesce(p.nome_social, p.nome) as nome, \
+             case when not c.particular then coalesce(v.nome, nullif(p.convenio, 'Particular')) end as convenio, coalesce(p.nome_social, p.nome) as nome, \
              (now() at time zone $2)::date as hoje, \
              (exists (select 1 from pacote_usos u where u.compromisso_id = c.id and u.vale) or c.convenio_id is null \
                 and not paga_sem_pacote(c.clinica_id, c.id, c.paciente_id, (c.inicio at time zone $2)::date) and exists (select 1 from pacotes k \

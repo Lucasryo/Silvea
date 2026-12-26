@@ -130,8 +130,8 @@ const FAZ: Record<Tema, (p: Pedido, de: DeQuem | null) => Promise<Resposta>> = {
     const nomes = new Map(g.tipos.map((x) => [x.id, x.nome]));
     const atendem = g.profissionais.filter((x) => x.tipos.length);
     const achei = p.quem ? atendem.filter((x) => semAcento(x.nome).split(' ').some((n) => n.startsWith(p.quem))) : [];
-    /** O tipo que a pessoa falou, ou o primeiro que cada um faz. */
-    const dito = g.tipos.find((x) => p.texto.includes(semAcento(x.nome)));
+    /** O serviço que a pessoa falou, ou o primeiro que cada um faz. O nome mais comprido vem antes: "consulta de gastro" não é "consulta". */
+    const dito = [...g.tipos].sort((a, b) => b.nome.length - a.nome.length).find((x) => p.texto.includes(semAcento(x.nome)));
     const profs = (achei.length ? achei : atendem).filter((x) => !dito || x.tipos.some((y) => y.id === dito.id)).slice(0, 4);
     // Olha além do dia pedido: se ele encheu, a resposta já traz o próximo.
     const dias = String(Math.min(42, Math.max(14, Math.round((Date.parse(ate) - Date.parse(de)) / 86_400_000) + 1)));

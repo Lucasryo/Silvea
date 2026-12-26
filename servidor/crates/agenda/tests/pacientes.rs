@@ -6,6 +6,7 @@ use comum::{Palco, codigo, com, palco};
 use nucleo::{Cargo, novo_id};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 async fn cria(p: &Palco, corpo: Value) -> (StatusCode, Value) {
     p.b.pede(0, Cargo::Recepcao, "POST", "/pacientes", Some(corpo)).await
@@ -281,4 +282,109 @@ async fn horario_volta_a_historia_quando_a_evolucao_foi_engano(dono: PgPool) {
         let horarios = l["itens"].as_array().unwrap().iter().filter(|i| i["tipo"] == "horario").count();
         assert_eq!(horarios, quantos, "engano: {engano}: {l}");
     }
+}
+
+async fn convenio(p: &Palco, casa: usize, nome: &str, tambem: &[&str], ativo: bool) -> Uuid {
+    let id = novo_id();
+    sqlx::query("insert into convenios (clinica_id, id, nome, tambem, ativo) values ($1, $2, $3, $4, $5)")
+        .bind(p.b.casas[casa].id)
+        .bind(id)
+        .bind(nome)
+        .bind(tambem)
+        .bind(ativo)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    id
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_paga_se_escolhe_na_lista(dono: PgPool) {
+    let p = palco(dono).await;
+    let cedro = convenio(&p, 0, "Cedro Saúde", &["Cedro"], true).await;
+    let lavanda = convenio(&p, 0, "Lavanda", &[], true).await;
+    let velho = convenio(&p, 0, "Orvalho", &[], false).await;
+    let longe = convenio(&p, 1, "Nevoeiro", &[], true).await;
+    let paga = |v: &Value| (v["convenio"].clone(), v["convenio_id"].clone());
+    // Pelo vínculo, o nome é o do cadastro, mesmo que venha outro escrito. Só escrito, o que casa se liga sozinho.
+    for (i, (pede, certo)) in [
+        (json!({ "convenio_id": cedro }), (json!("Cedro Saúde"), json!(cedro))),
+        (json!({ "convenio_id": cedro, "convenio": "Lavanda" }), (json!("Cedro Saúde"), json!(cedro))),
+        (json!({ "convenio": "convenio cedro" }), (json!("Cedro Saúde"), json!(cedro))),
+        (json!({ "convenio": "Plano Aurora" }), (json!("Plano Aurora"), Value::Null)),
+        (json!({ "convenio": "Orvalho" }), (json!("Orvalho"), Value::Null)),
+        (json!({ "convenio": "Nevoeiro" }), (json!("Nevoeiro"), Value::Null)),
+        (json!({ "convenio": "Particular" }), (Value::Null, Value::Null)),
+        (json!({ "convenio_id": null }), (Value::Null, Value::Null)),
+        (json!({}), (Value::Null, Value::Null)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (st, r) = cria(&p, com(json!({ "nome": format!("Ana Souza {i}") }), pede.clone())).await;
+        assert_eq!((st, paga(&r)), (StatusCode::CREATED, certo), "{pede}");
+    }
+    for (c, certo) in [
+        (longe, (StatusCode::NOT_FOUND, "nao_encontrado")),
+        (novo_id(), (StatusCode::NOT_FOUND, "nao_encontrado")),
+        (velho, (StatusCode::UNPROCESSABLE_ENTITY, "convenio_desativado")),
+    ] {
+        let r = cria(&p, json!({ "nome": "Bia Lima", "convenio_id": c })).await;
+        assert_eq!((r.0, codigo(&r)), certo);
+    }
+    assert!(acha(&p, 0, "Bia Lima").await.is_empty(), "recusado, não cria a ficha");
+
+    let nair = p.b.casas[0].paciente;
+    let rota = format!("/pacientes/{nair}");
+    let le = async || p.b.pede(0, Cargo::Recepcao, "GET", &rota, None).await.1;
+    let muda = async |m: Value| {
+        let versao = le().await["versao"].clone();
+        p.b.pede(0, Cargo::Recepcao, "PATCH", &rota, Some(com(m, json!({ "versao": versao })))).await
+    };
+    // Cada troca vai, volta e vai de novo, com o nome e o vínculo sempre juntos.
+    for (pede, certo) in [
+        (json!({ "convenio_id": cedro }), (json!("Cedro Saúde"), json!(cedro))),
+        (json!({ "convenio_id": lavanda }), (json!("Lavanda"), json!(lavanda))),
+        (json!({ "convenio": "Plano Aurora" }), (json!("Plano Aurora"), Value::Null)),
+        (json!({ "convenio": "Cedro" }), (json!("Cedro Saúde"), json!(cedro))),
+        (json!({ "convenio": "Outro Plano" }), (json!("Outro Plano"), Value::Null)),
+        (json!({ "convenio_id": null }), (Value::Null, Value::Null)),
+        (json!({ "convenio_id": lavanda }), (json!("Lavanda"), json!(lavanda))),
+        (json!({ "convenio": null }), (Value::Null, Value::Null)),
+    ] {
+        let versao = le().await["versao"].clone();
+        let corpo = com(pede.clone(), json!({ "versao": versao }));
+        p.b.vai_e_volta(Cargo::Recepcao, "PATCH", &rota, corpo).await;
+        let (st, r) = muda(pede.clone()).await;
+        assert_eq!((st, paga(&r)), (StatusCode::OK, certo.clone()), "{pede}");
+        let l = p.b.pede(0, Cargo::Recepcao, "GET", "/pacientes?busca=nair", None).await.1;
+        assert_eq!(paga(&l["itens"][0]), certo, "a lista diz o mesmo");
+    }
+    assert_eq!(muda(json!({ "convenio_id": longe })).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(codigo(&muda(json!({ "convenio_id": velho })).await), "convenio_desativado");
+    // O vínculo se guarda pelo nome do campo, e o valor não vai para o histórico.
+    let l = le().await;
+    let c =
+        p.b.pede(
+            0,
+            Cargo::Recepcao,
+            "PATCH",
+            &rota,
+            Some(json!({ "versao": l["versao"], "convenio_id": cedro })),
+        )
+        .await;
+    assert_eq!(c.0, StatusCode::OK);
+    let v = p.b.passo(0).await;
+    let (st, d) = p.b.pede(0, Cargo::Recepcao, "GET", &format!("/passos/{v}/desfazer"), None).await;
+    assert_eq!(st, StatusCode::OK, "{d}");
+    assert!(d.to_string().contains("O convênio de Nair Coelho volta de Cedro Saúde para particular."), "{d}");
+
+    // Parou de aceitar: a ficha fica com ele, e dá para corrigir o resto sem mexer nisso.
+    sqlx::query("update convenios set ativo = false where id = $1")
+        .bind(cedro)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    let (st, r) = muda(json!({ "telefone": "11 90000-0001", "convenio_id": cedro })).await;
+    assert_eq!((st, paga(&r)), (StatusCode::OK, (json!("Cedro Saúde"), json!(cedro))));
 }

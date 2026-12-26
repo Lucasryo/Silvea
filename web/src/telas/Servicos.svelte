@@ -7,7 +7,7 @@
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { duracao } from '../nucleo/tempo';
-  import { plural, semAcento } from '../nucleo/texto';
+  import { plural } from '../nucleo/texto';
   import type { Id, Procedimento } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
@@ -17,6 +17,7 @@
   import PopNovo from '../precos/PopNovo.svelte';
   import Procedimentos from '../precos/Procedimentos.svelte';
   import { sugeridos } from '../precos/regra';
+  import { casa } from '../salas/catalogo';
   import { Catalogo } from '../salas/catalogo.svelte';
   import Tipos from '../salas/Tipos.svelte';
 
@@ -49,7 +50,7 @@
   let novo = $state<Id | null>(null);
   let pop = $state.raw<{ q: 'novo'; nome: string; de: Origem } | { q: 'reajuste'; de: Origem } | null>(null);
   const tipos = $derived(c.em('tipos'));
-  const vistos = $derived(tipos.filter((t) => semAcento(t.nome).includes(semAcento(acha.trim()))));
+  const vistos = $derived(tipos.filter((t) => casa(t, acha)));
   const sem = $derived(tipos.filter((t) => t.preco === null));
   const sugere = $derived(sugeridos(sessao.eu?.areas ?? sessao.areas, [...tipos, ...(f.dado ?? [])]));
   const temPreco = $derived(tipos.some((t) => t.preco) || Boolean(f.dado?.some((p) => p.ativo !== false && p.preco)));
@@ -86,7 +87,7 @@
         {:else if !c.v}<Osso n={5} />
         {:else if arruma}<Tipos {c} {novo} filtro={acha} depois={aparte} {empata} />
         {:else}
-          <ul>{#each vistos as t (t.id)}<li><span class="cresce">{t.nome}<small>{duracao(t.duracao_min)}</small></span><b>{t.preco === null ? 'Sem preço' : t.preco ? reais(t.preco) : 'Sem custo'}</b></li>{:else}<li class="apoio">Nada com esse nome.</li>{/each}</ul>
+          <ul>{#each vistos as t (t.id)}<li><span class="cresce">{t.nome}<small>{[t.especialidade, duracao(t.duracao_min)].filter(Boolean).join(', ')}</small></span><b>{t.preco === null ? 'Sem preço' : t.preco ? reais(t.preco) : 'Sem custo'}</b></li>{:else}<li class="apoio">Nada com esse nome.</li>{/each}</ul>
         {/if}
       </section>
     {/if}

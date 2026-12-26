@@ -125,7 +125,8 @@ pub async fn mostra(
         .ok_or(Erro::NaoEncontrado)?;
     let l: Vec<Sorteado> = sqlx::query_as(
         "select a.n, coalesce(p.junto_de, a.pessoa_id) as pessoa_id, a.nome, a.antes, a.numeros, a.resposta, a.nota, \
-             case when p.id is not null then to_jsonb(p) || coalesce(to_jsonb(f), '{}') end as ficha, \
+             case when p.id is not null then to_jsonb(p) || coalesce(to_jsonb(f), '{}') || jsonb_build_object('nomes_do_convenio', \
+               (select v.tambem || v.nome from convenios v where v.id = p.convenio_id)) end as ficha, \
              jsonb_build_object( \
                'evolucoes', (select count(*) from trazidos t where t.paciente_id = q.id and t.tipo = 'evolucao'), \
                'anotacoes', (select count(*) from trazidos t where t.paciente_id = q.id and t.tipo in ('anotacao','cadastro')), \
@@ -193,6 +194,7 @@ fn compara(a: &Sorteado, ve: bool) -> Value {
             let igual = match onde {
                 "evolucao" | "anotacao" => !depois.is_empty(),
                 _ if c == "alergias" => mesmas(valor, &depois),
+                _ if c == "convenio" && atende(a.ficha.as_ref(), valor) => true,
                 _ => super::linha::como_na_ficha("pacientes", c, valor).map(|v| texto(Some(&v))).is_some_and(|v| v == depois) || limpo_igual(valor, &depois),
             };
             let nome = tipos::campos("pacientes").iter().find(|x| x.campo.id == c).map(|x| x.campo.nome);
@@ -229,6 +231,17 @@ fn mesmas(antes: &str, depois: &str) -> bool {
     let de: Vec<&str> = antes.split([',', ';', '\n']).filter(|x| !x.trim().is_empty()).collect();
     let aqui: Vec<&str> = depois.split(", ").filter(|x| !x.is_empty()).collect();
     !aqui.is_empty() && aqui.len() >= de.len() && aqui.iter().all(|x| la.contains(&l(x)))
+}
+
+/// O arquivo escreve "Cedro" e a ficha mostra o nome do cadastro, "Cedro Saúde": é o mesmo convênio, se ele atende
+/// pelos dois.
+fn atende(ficha: Option<&Value>, escrito: &str) -> bool {
+    let l = |t: &str| {
+        let t = super::super::entende::limpo(t);
+        t.strip_prefix("convenio ").or(t.strip_prefix("plano ")).map_or(t.clone(), str::to_owned)
+    };
+    let nomes = ficha.and_then(|f| f.get("nomes_do_convenio")).and_then(Value::as_array);
+    nomes.is_some_and(|n| n.iter().filter_map(Value::as_str).any(|n| l(n) == l(escrito)))
 }
 
 fn limpo_igual(a: &str, b: &str) -> bool {
@@ -277,10 +290,17 @@ pub async fn responde(
 
 #[cfg(test)]
 mod testes {
-    use super::{como_se_le, mesmas};
+    use serde_json::json;
+
+    use super::{atende, como_se_le, mesmas};
 
     #[test]
     fn a_comparacao_nao_acusa_o_que_e_igual() {
+        let f = json!({ "convenio": "Cedro Saúde", "nomes_do_convenio": ["Cedro", "Cedro Saúde"] });
+        assert!(atende(Some(&f), "Convênio CEDRO") && atende(Some(&f), "cedro saude"));
+        assert!(
+            !atende(Some(&f), "Lavanda") && !atende(Some(&json!({ "nomes_do_convenio": null })), "Cedro")
+        );
         assert!(mesmas("Penicilina, Iodo", "Iodo, Penicilina"));
         assert!(mesmas("Amoxicilina (vermelhidão)", "Amoxicilina"));
         assert!(!mesmas("Penicilina, Iodo", "Iodo"));

@@ -19,8 +19,8 @@ use crate::{
     grade::Memoria,
     situacao::{self, Situacao},
     tipos::{
-        Compromisso, Hora, Mudanca, colunas, confere_periodo, le_compromisso, libera_teto, registra_e_avisa,
-        texto, traduz, veio,
+        Compromisso, Hora, Mudanca, colunas, confere_periodo, confere_quem_paga, le_compromisso, libera_teto,
+        registra_e_avisa, texto, traduz, veio,
     },
 };
 
@@ -33,7 +33,10 @@ pub struct Marcar {
     #[allow(clippy::option_option)]
     sala_id: Option<Option<Uuid>>,
     tipo_id: Uuid,
+    /// Sem convênio aqui e sem `particular`, vale o da ficha.
     convenio_id: Option<Uuid>,
+    #[serde(default)]
+    particular: bool,
     equipamento_id: Option<Uuid>,
     inicio: Hora,
     duracao_min: Option<i32>,
@@ -79,6 +82,7 @@ pub async fn marca(
     s.exige(Permissao::EditarAgenda)?;
     confere_duracao(m.duracao_min)?;
     confere_periodo(m.inicio, Hora(m.inicio.0 + time::Duration::MINUTE))?;
+    confere_quem_paga(m.convenio_id, m.particular)?;
     let repetivel = m.id;
     let c = match insere(&app, &s, m).await {
         Ok(c) => c,
@@ -104,10 +108,10 @@ async fn insere(app: &App, s: &Sessao, m: Marcar) -> Resposta<Compromisso> {
     libera_teto(&mut tx, s, m.acima_do_teto).await?;
     let novo = sqlx::query_as::<_, Compromisso>(concat!(
         "with c as (insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, \
-                                              inicio, fim, encaixe, nota, criado_por, convenio_id, equipamento_id, situacao, por_video) \
+                                              inicio, fim, encaixe, nota, criado_por, convenio_id, equipamento_id, situacao, por_video, particular) \
            select $1, $2, $3, d.id, case when $5 then $6 else d.sala_id end, t.id, $8, \
                   $8 + make_interval(mins => coalesce($9, pt.duracao_min, t.duracao_min)), $10, $11, $12, $13, $14, \
-                  case when $15 then 'confirmado' else 'marcado' end, nullif($16, t.por_video) \
+                  case when $15 then 'confirmado' else 'marcado' end, nullif($16, t.por_video), $17 \
            from profissionais d join tipos_atendimento t on t.id = $7 and t.ativo \
            left join profissional_tipos pt on pt.profissional_id = d.id and pt.tipo_id = t.id \
            where d.id = $4 and d.ativo \
@@ -132,6 +136,7 @@ async fn insere(app: &App, s: &Sessao, m: Marcar) -> Resposta<Compromisso> {
     .bind(m.equipamento_id)
     .bind(m.confirmado)
     .bind(m.por_video)
+    .bind(m.particular)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(c) = novo else {
@@ -224,6 +229,8 @@ pub struct Mover {
     #[serde(default, deserialize_with = "veio")]
     #[allow(clippy::option_option)]
     convenio_id: Option<Option<Uuid>>,
+    /// Escolher um convênio, ou voltar para o da ficha (`convenio_id` nulo), desliga o particular sozinho.
+    particular: Option<bool>,
     #[serde(default, deserialize_with = "veio")]
     #[allow(clippy::option_option)]
     equipamento_id: Option<Option<Uuid>>,
@@ -247,6 +254,7 @@ pub async fn move_(
     if let Some(i) = m.inicio {
         confere_periodo(i, Hora(i.0 + time::Duration::MINUTE))?;
     }
+    confere_quem_paga(m.convenio_id.flatten(), m.particular == Some(true))?;
     let muda_nota = m.nota.is_some();
     let nota = texto(m.nota.flatten(), 500, "Nota")?;
     let muda_lugar = m.inicio.is_some()
@@ -255,7 +263,8 @@ pub async fn move_(
         || m.sala_id.is_some()
         || m.equipamento_id.is_some()
         || m.encaixe.is_some();
-    let muda_como = m.tipo_id.is_some() || m.convenio_id.is_some() || m.por_video.is_some();
+    let muda_quem_paga = m.convenio_id.is_some() || m.particular.is_some();
+    let muda_como = m.tipo_id.is_some() || muda_quem_paga || m.por_video.is_some();
     let mut tx = app.tx(&s).await?;
     libera_teto(&mut tx, &s, m.acima_do_teto).await?;
     let c = sqlx::query_as::<_, Compromisso>(concat!(
@@ -267,7 +276,8 @@ pub async fn move_(
                             when $5 <> a.profissional_id then (select d.sala_id from profissionais d where d.id = $5) \
                             else a.sala_id end, \
              encaixe = coalesce($8, a.encaixe), nota = case when $9 then $10 else a.nota end, \
-             tipo_id = coalesce($12, a.tipo_id), convenio_id = case when $13 then $14 else a.convenio_id end, \
+             tipo_id = coalesce($12, a.tipo_id), convenio_id = case when $20 then null when $13 then $14 else a.convenio_id end, \
+             particular = coalesce($20, not $13 and a.particular), \
              equipamento_id = case when $15 then $16 else a.equipamento_id end, \
              situacao = case when a.situacao in ('confirmado','chegou') and ($3::timestamptz at time zone $18)::date <> (a.inicio at time zone $18)::date then 'marcado' else a.situacao end, \
              chegou_em = case when a.situacao = 'chegou' and ($3::timestamptz at time zone $18)::date <> (a.inicio at time zone $18)::date then null else a.chegou_em end, \
@@ -303,13 +313,14 @@ pub async fn move_(
     .bind(muda_como)
     .bind(&s.clinica.fuso)
     .bind(m.por_video)
+    .bind(m.particular)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
     let Some(c) = c else { return Err(por_que(&mut tx, id, m.versao, None).await) };
     let detalhe = json!({ "inicio": c.inicio, "fim": c.fim, "profissional_id": c.profissional_id,
-        "sala_id": c.sala_id, "encaixe": c.encaixe, "tipo_id": c.tipo_id, "convenio_id": c.convenio_id, "por_video": c.por_video });
-    let acao = match (muda_lugar, m.tipo_id.is_some(), m.convenio_id.is_some()) {
+        "sala_id": c.sala_id, "encaixe": c.encaixe, "tipo_id": c.tipo_id, "convenio_id": c.convenio_id, "particular": c.particular, "por_video": c.por_video });
+    let acao = match (muda_lugar, m.tipo_id.is_some(), muda_quem_paga) {
         (true, ..) => "mudou_de_lugar",
         (_, true, _) => "mudou_o_tipo",
         (_, _, true) => "mudou_o_convenio",

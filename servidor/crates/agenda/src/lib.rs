@@ -11,6 +11,7 @@ mod grade;
 mod movimentos;
 mod pacientes;
 mod papel;
+mod precos;
 mod quem;
 mod retornos;
 mod series;
@@ -47,6 +48,7 @@ pub fn rotas() -> Router<App> {
         .route("/agenda/compromissos/{id}/retorno", post(retornos::pede))
         .route("/agenda/compromissos/{id}/pedido", post(confirmacoes::pede))
         .route("/agenda/confirmacoes", get(confirmacoes::lista))
+        .route("/agenda/precos", get(precos::precos))
         .route("/agenda/quem/{paciente_id}", get(quem::quem))
         .route("/agenda/abertas", get(abertas::lista))
         .route("/agenda/abertas/{id}", post(abertas::cuida))

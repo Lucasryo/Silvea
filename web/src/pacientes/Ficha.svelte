@@ -179,7 +179,7 @@
     </div>
     <div class="avisos">
       {#if h.aberto && (sessao.sistema.alergia || h.alergias.length)}<button class={['etiqueta dedo', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{/if}
-      {#if vencido}<button class="etiqueta critico dedo" onclick={() => vaiAba('cadastro')}>Convênio venceu em {diaCheio(p.convenio_validade!)}</button>{/if}
+      {#if vencido}<button class="etiqueta critico dedo" onclick={() => { vaiAba('cadastro'); completa = 'convenio'; }}>Convênio venceu em {diaCheio(p.convenio_validade!)}</button>{/if}
     </div>
     <div class="acoes">
       {#if p.telefone}<a class="bt so liga" href="tel:{p.telefone.replace(/\D/g, '')}" aria-label="Ligar para {primeiro(nome)}"><Icone nome="telefone" /></a>{/if}
@@ -236,6 +236,7 @@
         {#if p.telefone}<a class="dado" href="tel:{p.telefone.replace(/\D/g, '')}"><span>Telefone</span>{telefone(p.telefone)}</a>{/if}
         {#if p.email}<a class="dado" href="mailto:{p.email}"><span>E-mail</span><i class="corta">{p.email}</i></a>{/if}
         <p class="dado"><span>Convênio</span><i class="corta">{p.convenio ?? 'Particular'}</i></p>
+        {#if edita && p.convenio && p.convenio_id === null}<p class="faltam">O convênio está só escrito. <button class="trecho" onclick={() => { vaiAba('cadastro'); completa = 'convenio'; }}>Escolher na lista</button></p>{/if}
         {#if p.nascimento}<p class="dado"><span>Nascimento</span>{diaCheio(p.nascimento)}</p>{/if}
         {#if edita && faltam.length}<p class="faltam">Falta {lista(faltam.map((k) => FALTA[k]))}. <button class="trecho" onclick={() => { const k = faltam[0]!; vaiAba('cadastro'); completa = k; }}>Completar</button></p>{/if}
       </section>

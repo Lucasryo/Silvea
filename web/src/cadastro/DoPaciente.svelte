@@ -19,22 +19,21 @@
    * falta para alguma coisa diz para quê.
    */
   interface Ficha extends FichaBase { idade: number | null; menor: boolean; ativo: boolean; falecido_em: string | null; junto_de: { id: Id; nome: string } | null }
-  const { id, nome }: { id: Id; nome: string } = $props();
+  const { id, nome, onleu }: { id: Id; nome: string; /** Quem mostra outra parte da mesma ficha não precisa buscar de novo. */ onleu?: (f: FichaBase) => void } = $props();
   let f = $state.raw<Ficha | null>(null);
   let erro = $state('');
   let pop = $state.raw<{ q: Bloco; faltam: string[]; de: Origem } | { q: 'situacao'; de: Origem } | null>(null);
   const edita = $derived(sessao.pode('EditarPaciente') && !f?.junto_de);
   const rotaDaFicha = $derived(`/pacientes/${id}/ficha`);
-  const busca = (): Promise<void> => le<Ficha>(rotaDaFicha).then((x) => { f = x; erro = ''; }, (e: unknown) => void (erro = recado(e)));
+  const busca = (): Promise<void> => le<Ficha>(rotaDaFicha).then((x) => { f = x; erro = ''; onleu?.(x); }, (e: unknown) => void (erro = recado(e)));
   onMount(() => void busca());
   const s = (k: string): string => (typeof f?.[k] === 'string' ? (f[k] as string) : '');
   /** Bicho não tem mãe na ficha nem é menor de idade: quem responde por ele é o tutor, no cartão dele. */
-  const ORDEM = $derived((['endereco', 'emergencia', 'responsavel', 'convenio', 'pessoa', 'conheceu'] as Bloco[]).filter((b) => !pal.bicho || (b !== 'responsavel' && b !== 'pessoa')).map((b) => ({ b })));
+  const ORDEM = $derived((['endereco', 'emergencia', 'responsavel', 'pessoa', 'conheceu'] as Bloco[]).filter((b) => !pal.bicho || (b !== 'responsavel' && b !== 'pessoa')).map((b) => ({ b })));
   function diz(b: Bloco): string {
     if (b === 'endereco') return numaLinha(f!) || 'Endereço pela metade';
     if (b === 'emergencia') return `Emergência: ${quemE(f!, 'emergencia') || 'sem nome'}`;
     if (b === 'responsavel') return `Responde: ${quemE(f!, 'responsavel') || 'sem nome'}`;
-    if (b === 'convenio') return `Carteirinha ${s('carteirinha')}`;
     if (b === 'conheceu') return `Chegou por ${s('conheceu').toLowerCase()}`;
     return [s('sexo') && BLOCOS.pessoa.campos[1]!.opcoes!.find((o) => o.v === s('sexo'))?.t, s('tratamento') && `trata-se por ${s('tratamento')}`, s('mae') && `mãe: ${s('mae')}`].filter(Boolean).join(', ');
   }

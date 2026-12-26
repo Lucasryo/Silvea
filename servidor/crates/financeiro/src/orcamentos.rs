@@ -487,12 +487,13 @@ fn confere_conta(desconto: i64, parcelas: i16) -> Resposta<()> {
     Ok(())
 }
 
-/// Os itens que vieram em `$4`, com nome e preço da tabela. `t` só tem linha quando todos valem.
+/// Os itens que vieram em `$4`, com nome e preço da tabela, ou o preço de quem vai fazer (`$6`), se ele tem o dele. `t` só tem linha quando todos valem.
 macro_rules! soma_itens {
     () => {
         "with i as (select x.ordem, x.procedimento_id, coalesce(x.descricao, p.nome) as descricao, \
              nullif(x.detalhe, 'null') as detalhe, x.quantidade, \
-             case when x.procedimento_id is null then x.preco else p.preco end as preco \
+             case when x.procedimento_id is null then x.preco else coalesce((select min(k.preco) from tipos_atendimento t \
+               join profissional_tipos k on k.tipo_id = t.id and k.profissional_id = $6 where t.procedimento_id = p.id and t.ativo), p.preco) end as preco \
            from jsonb_to_recordset($4) x(ordem smallint, procedimento_id uuid, descricao text, detalhe jsonb, \
                                          quantidade smallint, preco bigint) \
            left join procedimentos p on p.id = x.procedimento_id and p.ativo), \

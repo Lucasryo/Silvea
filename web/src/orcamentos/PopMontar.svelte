@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { agenda } from '../agenda/estado.svelte';
+  import { quanto } from '../agenda/quanto.svelte';
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import Chips from '../dinheiro/Chips.svelte';
   import { tudo } from '../dinheiro/fonte.svelte';
@@ -37,6 +39,21 @@
   let desc = $state<Desconto>(base?.desconto ? { tipo: 'valor', v: base.desconto } : { tipo: 'cento', v: 0 });
   let parcelas = $state(base?.parcelas ?? 1);
   let vale = $state<Dia>(base?.valido_ate ?? somaDias(sessao.hoje, 30));
+  /** Quem vai fazer só aparece onde isso muda o preço. A soma do servidor usa a mesma regra. */
+  let quem = $state<string>(base?.profissional_id ?? '');
+  const proprios = $derived((quanto.de(null)?.itens ?? []).filter((x) => x.procedimento_id && Object.keys(x.pessoas).length));
+  const cobram = $derived(agenda.profissionais.filter((p) => proprios.some((x) => x.pessoas[p.id] !== undefined)));
+  function precoDe(p: Procedimento): Centavos {
+    const v = proprios.filter((x) => x.procedimento_id === p.id).flatMap((x) => x.pessoas[quem] ?? []);
+    return v.length ? Math.min(...v) : p.preco;
+  }
+  function trocaQuem(id: string): void {
+    quem = id;
+    for (const x of itens) {
+      const p = tabela.find((y) => y.id === x.procedimento_id);
+      if (p) x.preco = precoDe(p);
+    }
+  }
   let busca = $state('');
   let avulso = $state(false);
   let avulsoNome = $state('');
@@ -47,6 +64,7 @@
   const segue1 = $derived(Boolean(paciente) && itens.length > 0);
   let erro = $state('');
   let indo = $state(false);
+  onMount(() => void quanto.busca(null));
   onMount(() => void tudo<Procedimento>('/procedimentos').then((r) => (tabela = r.itens.filter((p) => p.ativo !== false)), (e) => (erro = recado(e))));
 
   const conta = $derived(soma(itens, desc));
@@ -60,7 +78,7 @@
   const pronto = $derived(paciente && itens.length > 0 && nome.trim().length > 1 && conta.total > 0 && !indo);
 
   function inclui(p: Procedimento): void {
-    itens.push({ chave: p.id, procedimento_id: p.id, descricao: p.nome, detalhe: null, preco: p.preco, quantidade: 1 });
+    itens.push({ chave: p.id, procedimento_id: p.id, descricao: p.nome, detalhe: null, preco: precoDe(p), quantidade: 1 });
     busca = '';
   }
   function incluiAvulso(): void {
@@ -80,14 +98,14 @@
       itens: itens.map((x) => ({ ...(x.procedimento_id ? { procedimento_id: x.procedimento_id } : { descricao: x.descricao, preco: x.preco }), quantidade: x.quantidade, ...(x.detalhe && { detalhe: x.detalhe }) })),
     };
     try {
-      const muda = (v: number): Promise<Orcamento> => pede('PUT', `/orcamentos/${id}`, { ...corpo, versao: v, profissional_id: base?.profissional_id ?? null });
+      const muda = (v: number): Promise<Orcamento> => pede('PUT', `/orcamentos/${id}`, { ...corpo, versao: v, profissional_id: quem || null });
       let r: Orcamento;
       if (versao) r = await muda(versao);
       else {
         // A primeira ida pode ter chegado e só a resposta se perdido: o que mudou depois vai por cima.
         const outra = tentou;
         tentou = true;
-        r = await pede<Orcamento>('POST', '/orcamentos', { ...corpo, id, paciente_id: paciente.id }, { repete: true });
+        r = await pede<Orcamento>('POST', '/orcamentos', { ...corpo, id, paciente_id: paciente.id, ...(quem && { profissional_id: quem }) }, { repete: true });
         if (outra) r = await muda(r.versao);
       }
       versao = r.versao;
@@ -111,6 +129,7 @@
         {#if base}<div><span class="rotulo">Para quem</span><p>{base.paciente.nome}</p></div>
         {:else}{#key paciente?.id}<AchaPaciente rotulo="Para quem" escolhido={paciente} foco={!paciente} onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />{/key}{/if}
 
+        {#if cobram.length}<Chips nome="Quem vai fazer" opcoes={[{ v: '', t: 'Ainda não sei' }, ...agenda.profissionais.map((p) => ({ v: p.id, t: p.curto }))]} valor={quem} onmuda={trocaQuem} />{/if}
         <section aria-label="O que entra">
           <span class="rotulo">O que entra</span>
           <ul class="dentro">
@@ -123,7 +142,7 @@
           <label class="busca"><Icone nome="busca" /><input class="entrada" type="search" autocomplete="off" placeholder={itens.length ? 'Incluir mais um' : 'Procure na tabela pelo nome'} aria-label="Procurar na tabela de preços" bind:value={busca} onkeydown={(e) => { if (e.key === 'Enter' && achados[0]) { e.preventDefault(); inclui(achados[0]); } }} /></label>
           {#if busca || !itens.length}
             <ul class="achados">
-              {#each achados as p, i (p.id)}<li class="sobe" style:--i={i}><button onclick={() => inclui(p)}><span class="cresce corta">{p.nome}</span><span>{reais(p.preco)}</span></button></li>
+              {#each achados as p, i (p.id)}<li class="sobe" style:--i={i}><button onclick={() => inclui(p)}><span class="cresce corta">{p.nome}</span><span>{reais(precoDe(p))}</span></button></li>
               {:else}<li class="apoio nada">Nada com esse nome na tabela.</li>{/each}
             </ul>
           {/if}

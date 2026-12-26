@@ -30,12 +30,12 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Qual>) ->
     let mut tx = app.tx(&s).await?;
     let v: Option<J<Value>> = sqlx::query_scalar(
         "with q as (select c.clinica_id, c.id, c.paciente_id, c.tipo_id, c.convenio_id, (c.inicio at time \
-         zone $1)::date as dia from compromissos c where c.id = $2 \
+         zone $1)::date as dia, c.particular from compromissos c where c.id = $2 \
            union all select clinica_atual(), null, $3, $4, null, coalesce($5, (now() at time zone \
-           $1)::date) where $2 is null), \
+           $1)::date), false where $2 is null), \
          v as (select q.*, nullif(p.convenio, 'Particular') as texto, p.convenio_validade as validade, \
          nullif(trim(f.carteirinha), '') as carteirinha, \
-             convenio_da_visita(q.clinica_id, q.convenio_id, nullif(p.convenio, 'Particular')) as quem, \
+             convenio_da_visita(q.clinica_id, q.convenio_id, nullif(p.convenio, 'Particular'), p.convenio_id) as quem, \
              servico_do_tipo(q.clinica_id, q.tipo_id) as servico, t.nome as tipo, t.fora_do_convenio \
            from q join pacientes p on p.id = q.paciente_id join tipos_atendimento t on t.id = q.tipo_id \
            left join pacientes_ficha f on f.paciente_id = p.id), \
@@ -51,7 +51,7 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Qual>) ->
          feita as (select o.senha, o.autorizacao_id, o.entrega_id from v join producao o on \
          o.compromisso_id = v.id and o.situacao <> 'cancelado' and o.convenio_id is not null order by \
          o.automatica desc limit 1) \
-         select case when v.quem is null and v.texto is null then 'null'::jsonb else jsonb_build_object( \
+         select case when v.particular or v.quem is null and v.texto is null then 'null'::jsonb else jsonb_build_object( \
            'convenio', coalesce((select nome from convenios where id = v.quem), v.texto), 'convenio_id', \
            v.quem, 'dia', v.dia, 'servico', coalesce((select nome from procedimentos where id = v.servico), \
            v.tipo), \

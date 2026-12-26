@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import DoPaciente from '../cadastro/DoPaciente.svelte';
+  import NaFicha from '../convenios/NaFicha.svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -14,15 +15,15 @@
   import { cpf, telefone } from './diz';
 
   /** A aba Cadastro: o que a clínica sabe da pessoa e o que ela autorizou. Cada linha se edita no lugar. */
-  type Chave = 'nome' | 'nome_social' | 'nascimento' | 'telefone' | 'email' | 'cpf' | 'convenio' | 'convenio_validade';
+  type Chave = 'nome' | 'nome_social' | 'nascimento' | 'telefone' | 'email' | 'cpf';
   const { p, nome, completa, onmudou }: { p: Paciente; nome: string; completa?: string | null; onmudou: (p: Paciente) => void } = $props();
   const edita = $derived(sessao.pode('EditarPaciente'));
-  const vencido = $derived(Boolean(p.convenio_validade && p.convenio_validade < sessao.hoje));
+  let carteirinha = $state<string | null>(null);
+  let convenio = $state<ReturnType<typeof NaFicha>>();
   const campos = $state<Partial<Record<Chave, ReturnType<typeof Campo>>>>({});
   $effect(() => {
-    const k = completa as Chave | null;
     // Só o pedido abre o campo: o que se digita nele não pode abrir de novo.
-    if (k) untrack(() => void campos[k]?.abre());
+    if (completa) untrack(() => void (completa === 'convenio' ? convenio?.abre() : campos[completa as Chave]?.abre()));
   });
 
   async function manda(k: Chave, v: string | null, de: Paciente): Promise<Paciente> {
@@ -39,7 +40,7 @@
       return pede<Paciente>('PATCH', `/pacientes/${de.id}`, { versao: nova.versao, [k]: v });
     }
   }
-  const DIZ: Record<Chave, string> = { nome: 'Nome', nome_social: 'Nome social', nascimento: 'Nascimento', telefone: 'Telefone', email: 'E-mail', cpf: 'CPF', convenio: 'Convênio', convenio_validade: 'Validade' };
+  const DIZ: Record<Chave, string> = { nome: 'Nome', nome_social: 'Nome social', nascimento: 'Nascimento', telefone: 'Telefone', email: 'E-mail', cpf: 'CPF' };
   /** Bicho não tem CPF nem telefone: esses são do tutor, e o banco repete os dele aqui. */
   const DO_TUTOR: Chave[] = ['nome_social', 'telefone', 'email', 'cpf'];
   const quais = $derived((Object.keys(DIZ) as Chave[]).filter((k) => !pal.bicho || !DO_TUTOR.includes(k)));
@@ -59,26 +60,26 @@
 <div class="duas">
   <section class="cartao" aria-label="Dados de {primeiro(nome)}">
     {#each quais as k (k)}
-      {#if edita ? k !== 'convenio_validade' || p.convenio : p[k]}
+      {#if edita || p[k]}
         <Campo
           bind:this={campos[k]}
           nome={DIZ[k]}
           valor={p[k]}
           pode={edita}
-          tipo={k === 'nascimento' || k === 'convenio_validade' ? 'date' : k === 'telefone' || k === 'cpf' ? 'tel' : k === 'email' ? 'email' : 'text'}
-          mostra={k === 'nascimento' || k === 'convenio_validade' ? (p[k] ? diaCheio(p[k]!) : '') : k === 'telefone' && p.telefone ? telefone(p.telefone) : k === 'cpf' && p.cpf ? cpf(p.cpf) : undefined}
-          vazio={k === 'nome_social' ? 'Usar outro nome' : k === 'convenio' ? 'Particular' : 'Completar'}
-          maximo={k === 'telefone' ? 16 : k === 'cpf' ? 14 : k === 'convenio' ? 80 : 160}
+          tipo={k === 'nascimento' ? 'date' : k === 'telefone' || k === 'cpf' ? 'tel' : k === 'email' ? 'email' : 'text'}
+          mostra={k === 'nascimento' ? (p[k] ? diaCheio(p[k]!) : '') : k === 'telefone' && p.telefone ? telefone(p.telefone) : k === 'cpf' && p.cpf ? cpf(p.cpf) : undefined}
+          vazio={k === 'nome_social' ? 'Usar outro nome' : 'Completar'}
+          maximo={k === 'telefone' ? 16 : k === 'cpf' ? 14 : 160}
           arruma={k === 'telefone' ? telefone : k === 'cpf' ? cpf : undefined}
-          ruim={k === 'convenio_validade' && vencido}
           onguarda={guarda(k)}
         />
       {/if}
     {/each}
+    <NaFicha bind:this={convenio} {p} {carteirinha} onmudou={(n, c) => { carteirinha = c; onmudou(n); }} />
     {#if pal.bicho}<p class="apoio">Telefone, e-mail e CPF são do tutor. Mude pelo cartão dele, na aba Tudo.</p>{/if}
   </section>
   <div class="lado">
-    <section class="cartao"><h2>Endereço, contatos e recados</h2><DoPaciente id={p.id} {nome} /></section>
+    <section class="cartao"><h2>Endereço, contatos e recados</h2><DoPaciente id={p.id} {nome} onleu={(f) => (carteirinha = typeof f.carteirinha === 'string' ? f.carteirinha : null)} /></section>
     <DoAntigo id={p.id} />
     {#if sessao.tem('consentimentos')}<section class="cartao"><h2>{pal.bicho ? 'O que o tutor autorizou' : `O que ${primeiro(nome)} autorizou`}</h2><Autoriza paciente={p.id} /></section>{/if}
   </div>

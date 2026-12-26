@@ -74,6 +74,9 @@ pub struct Compromisso {
     pub terminou_em: Option<Hora>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub convenio_id: Option<Uuid>,
+    /// Desta vez a pessoa paga do bolso dela, mesmo com convênio na ficha. Sem isto e sem convênio, vale a ficha.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub particular: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub equipamento_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -104,7 +107,7 @@ macro_rules! colunas {
     () => {
         "c.id, c.paciente_id, coalesce(p.nome_social, p.nome) as paciente_nome, c.profissional_id, c.sala_id, \
          c.tipo_id, c.inicio, c.fim, c.situacao, c.encaixe, c.nota, c.chegou_em, c.comecou_em, c.terminou_em, \
-         c.convenio_id, c.equipamento_id, c.serie_id, c.serie_n, c.senha, c.atraso_min, \
+         c.convenio_id, c.particular, c.equipamento_id, c.serie_id, c.serie_n, c.senha, c.atraso_min, \
          coalesce(c.motivo in ('Confirmou pelo celular', 'Desmarcou pelo celular', 'Pediu outro dia pelo celular'), false) \
          as pelo_celular, c.marcou_sozinho, \
          coalesce(c.por_video, (select t.por_video from tipos_atendimento t where t.id = c.tipo_id)) as por_video, c.versao"
@@ -213,6 +216,14 @@ pub fn texto(t: Option<String>, limite: usize, campo: &str) -> Resposta<Option<S
         return Err(Erro::invalido("texto_longo", format!("{campo}: use até {limite} letras.")));
     }
     Ok(t)
+}
+
+/// Um horário tem um pagador só: ou o convênio escolhido, ou a própria pessoa.
+pub fn confere_quem_paga(convenio: Option<Uuid>, particular: bool) -> Resposta<()> {
+    if particular && convenio.is_some() {
+        return Err(Erro::invalido("quem_paga_invalido", "Escolha particular ou um convênio, não os dois."));
+    }
+    Ok(())
 }
 
 /// Período com pé no chão: erro de digitação no ano não vira linha no banco.

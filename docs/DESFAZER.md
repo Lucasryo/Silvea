@@ -26,7 +26,7 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 | Marcar | `compromisso.marcou` | Leve | O horário sai da agenda, e a pessoa volta para a lista de espera se veio de lá | Mensagem que já saiu | Já há atendimento escrito: leve o texto para a pessoa certa |
 | Mudar dia, hora, profissional, sala ou encaixe | `compromisso.mudou_de_lugar` | Leve | O horário volta ao lugar de antes | Mensagem que já saiu | O lugar foi ocupado: oferece os livres mais perto |
 | Trocar o tipo | `compromisso.mudou_o_tipo` | Leve | O tipo de antes | | |
-| Trocar o convênio | `compromisso.mudou_o_convenio` | Leve | O convênio de antes | | |
+| Trocar quem paga: convênio, particular desta vez ou o da ficha | `compromisso.mudou_o_convenio` | Leve | Quem pagava antes | | |
 | Passar para vídeo, ou de volta para a clínica | `compromisso.mudou_o_jeito` | Leve | O jeito de antes | Mensagem que já saiu | |
 | Mudar a nota | `compromisso.mudou_a_nota` | Leve | A nota de antes | | |
 | Confirmar | `compromisso.confirmou` | Leve | Volta para marcado | | |
@@ -74,7 +74,7 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 | Mudar tutor | `tutor.mudou_tutor` | Leve | Os dados de antes, e o contato em cada animal dele | O recado que já saiu | O CPF de antes já está em outro |
 | Sala | `sala.criou`, `sala.mudou` | Leve | Como era antes | | Já tem horário nela: tire de uso |
 | Equipamento | `equipamento.criou`, `equipamento.mudou` | Leve | Como era antes | | Já tem horário: tire de uso |
-| Tipo de atendimento | `tipo.criou`, `tipo.mudou` | Leve | Como era antes, com quem atende | | Já tem horário: tire de uso |
+| Tipo de atendimento | `tipo.criou`, `tipo.mudou` | Leve | Como era antes, com quem atende e a especialidade. O serviço que nasceu junto na tabela de preços sai com ele | | Já tem horário: tire de uso |
 | Motivo da lista | `motivo.criou`, `motivo.mudou` | Leve | Como era antes | | Já foi usado: tire de uso |
 
 ## Prontuário
@@ -223,6 +223,8 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | O que o convênio pede | `convenio.mudou_o_que_pede` | Leve | O que pedia antes | | |
 | Preço combinado com o convênio | `convenio.combinou_precos` | Leve | O preço de antes, também no que foi acertado | O que já foi enviado | |
 | Levar visitas à conta do convênio | `convenio.cobrou` | Leve | As linhas saem, e a pergunta volta | | |
+| Ligar fichas a um convênio, pelo texto | `convenio.vinculou` | Leve | As fichas voltam ao texto que tinham, sem vínculo, e o convênio esquece o nome aprendido | O que já virou conta | Uma das fichas trocou de convênio depois: volte essa antes |
+| Passar fichas a particular, pelo texto | `convenio.fez_particular` | Leve | As fichas voltam ao texto que tinham | | Uma das fichas trocou de convênio depois: volte essa antes |
 | Convênio não paga este tipo | `tipo.nao_cobra` | Leve | A pergunta volta | | |
 | Guias entregues ao convênio | `convenio.enviou` | Leve | Voltam a esperar envio | O que o convênio já recebeu | |
 | Pagamento do convênio | `convenio.recebeu` | Forte | A entrada sai do caixa, e os atendimentos voltam a esperar. A que veio do extrato fica | O lançamento, riscado | Mês fechado |

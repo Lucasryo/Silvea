@@ -58,7 +58,7 @@ impl DoDia {
 /// O dia inteiro da clínica, sem os cancelados. `so_de` limita a um profissional.
 pub async fn le(tx: &mut Tx, fuso: &str, so_de: Option<Uuid>) -> Resposta<Vec<DoDia>> {
     Ok(sqlx::query_as(
-        "select c.id, c.paciente_id, coalesce(p.nome_social, p.nome) as paciente, p.convenio is null as particular, \
+        "select c.id, c.paciente_id, coalesce(p.nome_social, p.nome) as paciente, (c.particular or p.convenio is null and c.convenio_id is null) as particular, \
                 c.profissional_id, f.curto as profissional, s.nome as sala, c.inicio, c.fim, c.situacao, c.encaixe, \
                 c.chegou_em, c.comecou_em \
          from (select * from compromissos \

@@ -215,12 +215,15 @@ async fn grava_tipos(
     t: Option<&[Faz]>,
     padrao: Option<i16>,
 ) -> Resposta<()> {
-    // Lista vazia de `$3` é diferente de nenhuma: nenhuma quer dizer tudo o que a clínica faz.
+    // Lista vazia de `$3` é diferente de nenhuma: nenhuma quer dizer tudo o que a clínica faz e é da especialidade dela.
+    // Consulta de gastro não entra sozinha na agenda de quem é do coração.
     let n = sqlx::query(
         "insert into profissional_tipos (clinica_id, profissional_id, tipo_id, duracao_min) \
          select $1, $2, t.id, coalesce(x.duracao_min, $4) from tipos_atendimento t \
          left join jsonb_to_recordset($3) x(id uuid, duracao_min smallint) on x.id = t.id \
-         where case when $3 is null then t.ativo else x.id is not null end \
+         where case when $3 is not null then x.id is not null else t.ativo and (t.especialidade is null or exists ( \
+             select 1 from profissionais_ficha f, jsonb_array_elements(f.especialidades) e \
+             where f.profissional_id = $2 and sem_acento(e ->> 'nome') = sem_acento(t.especialidade))) end \
          on conflict (clinica_id, profissional_id, tipo_id) do update set duracao_min = excluded.duracao_min",
     )
     .bind(s.clinica.id)

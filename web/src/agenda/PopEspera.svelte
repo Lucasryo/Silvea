@@ -9,7 +9,10 @@
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { agenda, type Quando } from './estado.svelte';
+  import { quanto } from './quanto.svelte';
   import CampoQuando from './Quando.svelte';
+  import Servico from './Servico.svelte';
+  import { CABEM } from './servico';
   import { falaQuando } from './vaga';
 
   /** `cabe` filtra quem serve para um buraco: mostra só essas pessoas e marca direto nele. */
@@ -20,7 +23,10 @@
   let novo = $state(false);
   let paciente = $state<{ id: Id; nome: string } | null>(null);
   let prof = $state('');
-  let tipo = $state('');
+  /** Com poucos serviços o primeiro já vem marcado. Entre muitos, a tela pergunta. */
+  let tipo = $state(agenda.tipos.length > CABEM ? '' : (agenda.tipos[0]?.id ?? ''));
+  $effect(() => void (novo && quanto.busca(null)));
+  const fazem = $derived(tipo ? agenda.profissionais.filter((p) => p.tipos.some((t) => t.id === tipo)) : agenda.profissionais);
   const LIVRE: Quando = { dias: null, periodos: null, aviso_min: null, preferencia: null };
   let quando = $state.raw<Quando>(LIVRE);
   /** Quem já está na lista e mudou de ideia sobre quando pode. */
@@ -29,10 +35,10 @@
 
   async function poe(e: SubmitEvent): Promise<void> {
     e.preventDefault();
-    const t = tipo || agenda.tipos[0]?.id;
-    if (!muda && (!paciente || !t)) return void (erro = 'Escolha quem vai esperar.');
+    if (!muda && !paciente) return void (erro = 'Escolha quem vai esperar.');
+    if (!muda && !tipo) return void (erro = 'Escolha o serviço.');
     const q = { ...quando, preferencia: quando.preferencia?.trim() || null, profissional_id: prof || null };
-    const x = muda ? await agenda.mudaEspera(muda, q) : await agenda.poeNaEspera({ paciente: paciente!, tipo_id: t!, ...q });
+    const x = muda ? await agenda.mudaEspera(muda, q) : await agenda.poeNaEspera({ paciente: paciente!, tipo_id: tipo, ...q });
     if (x) return void (erro = x.message);
     volta();
   }
@@ -54,8 +60,8 @@
     {#if novo || muda}
       <form class="pilha" onsubmit={poe}>
         {#if !muda}<AchaPaciente foco onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} />
-        <label class="campo"><span>Tipo</span><select class="entrada" bind:value={tipo}>{#each agenda.tipos as t, i (t.id)}<option value={i ? t.id : ''}>{t.nome}</option>{/each}</select></label>{/if}
-        <label class="campo"><span>Com quem</span><select class="entrada" bind:value={prof}><option value="">Qualquer pessoa</option>{#each agenda.profissionais as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>
+        <Servico prof="" {tipo} precos={quanto.de(null)} onescolhe={(t, p) => { tipo = t; erro = ''; if (p) prof = p; else if (prof && !agenda.prof(prof)?.tipos.some((x) => x.id === t)) prof = ''; }} />{/if}
+        <label class="campo"><span>Com quem</span><select class="entrada" bind:value={prof}><option value="">Qualquer pessoa</option>{#each muda ? agenda.profissionais : fazem as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>
         <CampoQuando bind:v={quando} />
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         <div class="linha"><button type="button" class="bt cresce" onclick={volta}>Voltar</button><button class="bt tinta cresce">{muda ? 'Guardar' : 'Pôr na lista'}</button></div>
