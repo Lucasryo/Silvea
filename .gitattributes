@@ -1,0 +1,2 @@
+# No Windows, roteiro com fim de linha trocado não roda.
+*.sh text eol=lf

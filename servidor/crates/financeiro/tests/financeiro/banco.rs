@@ -1,4 +1,5 @@
-//! O banco daqui é de mentira: fala o padrão do Banco Central e mora neste computador.
+//! O banco daqui é de mentira: fala o padrão do Banco Central, só deixa ler e mora neste computador. Os que criam o
+//! código estão em `codigos.rs`.
 use std::sync::{Arc, Mutex};
 
 use axum::{Router, body::Bytes, extract::Request, http::StatusCode, response::IntoResponse};
@@ -34,7 +35,11 @@ async fn responde(d: Arc<Mutex<Dentro>>, r: Request) -> axum::response::Response
     let mut d = d.lock().unwrap();
     d.pedidos.push(format!("{} {} {corpo}", p.method, p.uri));
     if p.uri.path() == "/entra" {
-        assert!(corpo.contains("scope=pix.read") && !corpo.contains("write"), "só de ler: {corpo}");
+        // Este só deixa ler: o código continua saindo da chave da clínica.
+        if corpo.contains("write") {
+            return (StatusCode::BAD_REQUEST, r#"{"error":"invalid_scope"}"#).into_response();
+        }
+        assert!(corpo.contains("scope=pix.read"), "{corpo}");
         // `casa:segredo-do-banco`
         let certo = if d.so_no_corpo {
             quem.is_empty()
@@ -114,19 +119,19 @@ async fn ligada(dono: PgPool) -> (Palco, BancoFalso) {
     assert_eq!((&r["estado"], &r["versao"]), (&json!("certa"), &json!(1)));
     (p, b)
 }
-async fn conta(p: &Palco, valor: i64) -> Value {
+pub async fn conta(p: &Palco, valor: i64) -> Value {
     let c = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": valor, "vence_em": p.hoje.to_string(), "paciente_id": p.paciente() });
     p.certo(Financeiro, "POST", "/caixa", c).await["itens"][0].clone()
 }
-async fn codigo(p: &Palco, l: &Value) -> Value {
+pub async fn codigo(p: &Palco, l: &Value) -> Value {
     p.certo(Recepcao, "GET", &rota("/caixa/{}/pix", l), Value::Null).await
 }
 /// O caixa do dia, na linha desta conta.
-async fn como_esta(p: &Palco, l: &Value) -> Value {
+pub async fn como_esta(p: &Palco, l: &Value) -> Value {
     let r = p.certo(Financeiro, "GET", &format!("/caixa?de={0}&ate={0}", p.hoje), Value::Null).await;
     r["itens"].as_array().unwrap().iter().find(|x| x["id"] == l["id"]).unwrap().clone()
 }
-async fn pergunta(p: &Palco) {
+pub async fn pergunta(p: &Palco) {
     p.sql("update pix_banco set proxima_em = now()").await;
     assert_eq!(financeiro::pergunta_uma_vez(&p.b.app).await.unwrap(), 1);
 }

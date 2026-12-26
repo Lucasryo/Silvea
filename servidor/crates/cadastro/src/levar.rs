@@ -255,6 +255,7 @@ pub const FICA: &[(&str, &str)] = &[
     ("ponte_codigos", "segurança do programa que recebe dos aparelhos"),
     ("ponte_pedidos", "provas de conexão com os aparelhos"),
     ("pix_banco", "segurança da ligação com o banco da clínica"),
+    ("pix_codigos", "guarda interna: o código que nasceu no banco, e o pagamento está em lancamentos"),
     ("ligacoes", "segurança das ligações com outros sistemas"),
     ("ligacoes_avisos", "segurança das ligações com outros sistemas"),
     ("ligacoes_calendarios", "segurança das ligações com outros sistemas"),

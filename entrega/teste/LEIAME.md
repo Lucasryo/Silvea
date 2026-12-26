@@ -1,0 +1,45 @@
+# A Silvea no seu computador
+
+Para experimentar tudo com as clínicas de exemplo, e para provar o Pix com a chave de teste do banco. Nada aqui usa dinheiro nem paciente de verdade.
+
+## Subir
+
+1. Instale o Docker Desktop (Windows, Mac ou Linux) e baixe este repositório.
+2. Abra o terminal na pasta `entrega/teste` e crie a chave do cofre, uma vez só.
+
+   Mac e Linux:
+
+   ```bash
+   echo "SILVEA_COFRE=$(openssl rand -hex 32)" > .env
+   ```
+
+   Windows, no PowerShell:
+
+   ```powershell
+   "SILVEA_COFRE=" + (-join (1..64 | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })) | Out-File .env -Encoding ascii
+   ```
+
+3. Suba. A primeira vez demora, porque monta o programa inteiro.
+
+   ```bash
+   docker compose up --build
+   ```
+
+4. Abra no Chrome http://lumiar.localhost:8081 e entre como `sofia@lumiar.exemplo`, que é a gerência, com a senha `silvea-exemplo`. O PIN é `2468`.
+
+Para parar, Ctrl C. O que você fez continua lá da próxima vez.
+
+## Provar o Pix com o Mercado Pago
+
+1. No site do Mercado Pago para quem desenvolve, abra Suas integrações, crie uma aplicação e entre em Credenciais de teste. Copie o Access Token.
+2. Na Silvea, abra http://lumiar.localhost:8081/clinica, desça até Pix e toque em Confirmar sozinho. Escolha Mercado Pago, marque "É uma chave de teste", cole o Access Token e o e-mail, e assine com o PIN. A Silvea cria uma cobrança de R$ 1,00 e cancela, para provar que funciona.
+3. No Assistente, escreva "Gera um Pix de 280 reais para o Bruno" e toque em Gerar o Pix. No teste, o Mercado Pago aprova sozinho: em alguns segundos a tela diz que caiu e a conta fecha no Caixa.
+
+A chave se cola só na tela da Silvea. Não mande por mensagem nem ponha em arquivo do projeto.
+
+O que pode acontecer:
+
+- **"não deixou ler com esta chave"**: em Contas de teste, no site do Mercado Pago, crie uma conta de vendedor, entre com ela, crie uma aplicação e use a chave de produção dessa conta.
+- **"não aceitou o e-mail"** ou **"não criou a cobrança"**: confira se a conta tem chave Pix cadastrada no Mercado Pago.
+
+O teste prova a conversa com o banco. O QR de teste não se paga pelo aplicativo de um banco de verdade: isso só se prova com a chave de produção e um Pix de valor pequeno.

@@ -192,8 +192,10 @@ pub async fn paga(State(app): State<App>, b: Batida) -> Resposta<Json<Value>> {
         .bind(b.link_resumo().as_slice())
         .fetch_one(&mut *tx)
         .await?;
-    let v = financeiro::paga_a_visita(&mut tx, b.clinica.id, &b.clinica.fuso, l.assunto_id, criou).await?;
+    let mut v =
+        financeiro::paga_a_visita(&mut tx, b.clinica.id, &b.clinica.fuso, l.assunto_id, criou).await?;
     tx.commit().await?;
+    financeiro::completa_o_pix(&app, b.clinica.id, &mut v).await?;
     Ok(Json(v))
 }
 

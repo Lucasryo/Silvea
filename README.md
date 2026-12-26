@@ -22,6 +22,8 @@ psql "$SILVEA_BANCO" -f ../banco/exemplo.sql -f ../banco/exemplo-historia.sql
 cargo run -p silvea
 ```
 
+Só com Docker, sem instalar mais nada: `entrega/teste/LEIAME.md`.
+
 Abra http://lumiar.localhost:8081. As pessoas de exemplo e a senha estão em `banco/exemplo.sql`. Todos os dados são inventados.
 
 ## Antes de mexer

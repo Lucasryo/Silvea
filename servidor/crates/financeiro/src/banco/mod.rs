@@ -1,12 +1,16 @@
-//! O Pix que fecha a conta sozinho. A clínica liga a API Pix do banco dela, só para ler, e de tempo em tempo a Silvea
-//! pergunta o que entrou. Cada código que sai daqui leva o número da cobrança: quando o banco conta um Pix com esse
-//! número e o mesmo valor, a conta fecha, sem ninguém tocar. O que não bate espera uma pessoa.
+//! O Pix que fecha a conta sozinho. A clínica liga o banco dela, escolhido numa lista, e de tempo em tempo a Silvea
+//! pergunta o que entrou. O código nasce no banco (`codigos`), ou sai da chave Pix onde ele só deixa ler. Dos dois jeitos
+//! leva um número nosso: quando o banco conta um Pix com esse número e o mesmo valor, a conta fecha, sem ninguém tocar. O
+//! que não bate espera uma pessoa.
 //!
 //! Pergunta em vez de esperar o aviso do banco porque assim não depende de endereço público nem de um certificado nosso, e
 //! porque aviso que se perde não volta. A pergunta seguinte sempre relê a última hora.
 
+mod codigos;
 mod fala;
 mod liga;
+mod mercado_pago;
+mod quais;
 mod ultimos;
 
 use std::time::{Duration, Instant};
@@ -31,6 +35,7 @@ use crate::{
     producao,
     tipos::{Dia, Hora, NomeDoBanco, com_historico, escrita},
 };
+pub use codigos::{Nasceu, espera, gera, pronto};
 use fala::{Banco, Entrou, Recusa};
 pub use liga::{desliga, liga, olha_agora, ve};
 pub use ultimos::{e_desta, ultimos};
@@ -52,19 +57,31 @@ pub async fn ligado(app: &App, clinica: Uuid) -> Resposta<bool> {
     Ok(modulos::acha(MODULO).is_some_and(|m| modulos::funciona(&a, m)))
 }
 
-/// Alguém abriu um código agora: pelos próximos minutos a pergunta é a cada poucos segundos. Responde se dá para contar
-/// com o banco, para a tela não prometer o que não vai acontecer.
+/// Como está o banco para quem vai mostrar um código, para a tela não prometer o que não vai acontecer.
+#[derive(FromRow, Default, Clone, Copy)]
+pub struct Vivo {
+    /// Está respondendo.
+    pub bem: bool,
+    /// O código nasce nele.
+    pub cria: bool,
+    /// Conta também o Pix pago por um código feito aqui, com a chave.
+    pub ve_da_chave: bool,
+}
+
+/// Alguém abriu um código agora: pelos próximos minutos a pergunta é a cada poucos segundos.
 ///
 /// # Errors
 /// Banco de dados fora do ar.
-pub async fn esquenta(tx: &mut Tx) -> Resposta<bool> {
+pub async fn esquenta(tx: &mut Tx) -> Resposta<Vivo> {
     // Mesmo quieta, a ligação é olhada de hora em hora: passou disso, ninguém está perguntando.
-    let bem: Option<bool> = sqlx::query_scalar(
-        "select falhas = 0 and coalesce(olhou_em > now() - interval '70 minutes', false) from pix_banco where ligada",
+    let vivo: Option<Vivo> = sqlx::query_as(
+        "select falhas = 0 and coalesce(olhou_em > now() - interval '70 minutes', false) as bem, \
+           falhas = 0 and coalesce((mostra ->> 'cria')::boolean, false) as cria, \
+           coalesce((mostra ->> 'lista')::boolean, true) as ve_da_chave from pix_banco where ligada",
     )
     .fetch_optional(&mut **tx)
     .await?;
-    if bem.is_some() {
+    if vivo.is_some() {
         sqlx::query(
             "update pix_banco set quente_ate = now() + interval '15 minutes', \
                 proxima_em = least(proxima_em, now() + interval '8 seconds') \
@@ -73,7 +90,7 @@ pub async fn esquenta(tx: &mut Tx) -> Resposta<bool> {
         .execute(&mut **tx)
         .await?;
     }
-    Ok(bem == Some(true))
+    Ok(vivo.unwrap_or_default())
 }
 
 #[derive(FromRow)]
@@ -111,22 +128,29 @@ pub async fn olha(app: &App, clinica: Uuid) -> Resposta<()> {
     let de = l.lido_ate - VOLTA;
     let ate = l.agora.min(de + PEDACO);
     let banco = Banco { app, clinica, versao: l.versao, s: &segredos };
-    match banco.entrou(de, ate).await {
-        Ok(vieram) => {
-            for e in novos(app, clinica, vieram).await? {
-                chegou(app, clinica, &l.fuso, &e).await?;
-            }
-            deu_certo(app, clinica, &l, ate).await
-        }
+    // Quem não tem lista do que entrou responde código por código, em `cuida`.
+    let lista = banco.s.qual().is_ok_and(|q| q.lista);
+    let (vieram, ate) = if lista { (banco.entrou(de, ate).await, ate) } else { (Ok(vec![]), l.agora) };
+    let vieram = match vieram {
+        Ok(v) => v,
+        Err(r) => return deu_errado(app, clinica, &l, r).await,
+    };
+    let pagos: Vec<Uuid> = vieram.iter().filter_map(|e| codigos::do_codigo(&e.marca)).collect();
+    for e in novos(app, clinica, vieram).await? {
+        chegou(app, clinica, &l.fuso, &e).await?;
+    }
+    codigos::fecha(app, clinica, &pagos).await?;
+    match codigos::cuida(app, clinica, &l.fuso, &banco).await? {
+        Ok(resta) => deu_certo(app, clinica, &l, ate, resta).await,
         Err(r) => deu_errado(app, clinica, &l, r).await,
     }
 }
 
-async fn deu_certo(app: &App, clinica: Uuid, l: &Ligacao, ate: OffsetDateTime) -> Resposta<()> {
+async fn deu_certo(app: &App, clinica: Uuid, l: &Ligacao, ate: OffsetDateTime, resta: bool) -> Resposta<()> {
     let mut tx = app.tx_da_clinica(clinica).await?;
     sqlx::query(
         "with m as (update pix_banco set lido_ate = greatest(lido_ate, $2), olhou_em = now(), falhas = 0, erro = null, \
-             proxima_em = case when $2 < $3 then now() when quente_ate > now() then now() + interval '10 seconds' \
+             proxima_em = case when $2 < $3 or $5 then now() when quente_ate > now() then now() + interval '10 seconds' \
                when quente_ate > now() - interval '7 days' then now() + interval '5 minutes' \
                else now() + interval '1 hour' end \
            where ligada and versao = $1 returning clinica_id, versao) \
@@ -136,6 +160,7 @@ async fn deu_certo(app: &App, clinica: Uuid, l: &Ligacao, ate: OffsetDateTime) -
     .bind(ate)
     .bind(l.agora)
     .bind(l.falhas > 0)
+    .bind(resta)
     .execute(&mut *tx)
     .await?;
     Ok(tx.commit().await?)
@@ -170,12 +195,14 @@ fn da_marca(t: &str) -> Option<Uuid> {
 /// Só o que é cobrança desta clínica e ainda não foi visto. O resto do que entra na conta não é assunto nosso, e não fica
 /// guardado.
 async fn novos(app: &App, clinica: Uuid, vieram: Vec<Entrou>) -> Resposta<Vec<(Uuid, Entrou)>> {
-    let vieram: Vec<(Uuid, Entrou)> =
-        vieram.into_iter().filter_map(|e| Some((da_marca(&e.marca)?, e))).collect();
     if vieram.is_empty() {
         return Ok(vec![]);
     }
     let mut tx = app.tx_da_clinica(clinica).await?;
+    let marcas: Vec<Option<&str>> = vieram.iter().map(|e| Some(&*e.marca)).collect();
+    let contas = codigos::das_marcas(&mut tx, &marcas).await?;
+    let vieram: Vec<(Uuid, Entrou)> =
+        contas.into_iter().zip(vieram).filter_map(|(c, e)| Some((c?, e))).collect();
     let nossos: Vec<Uuid> = sqlx::query_scalar("select id from lancamentos where id = any($1)")
         .bind(vieram.iter().map(|v| v.0).collect::<Vec<_>>())
         .fetch_all(&mut *tx)
@@ -491,6 +518,9 @@ mod testes {
         let id = novo_id();
         assert_eq!(da_marca(&crate::pix::marca(id)), Some(id));
         assert_eq!(da_marca(&crate::pix::marca(id).to_uppercase()), Some(id), "há banco que muda a letra");
+        let c = novo_id();
+        assert_eq!(codigos::do_codigo(&c.simple().to_string()), Some(c));
+        assert_eq!(da_marca(&c.simple().to_string()), None, "os dois números não se confundem");
         for t in ["***", "+1", "pedido-12", &"z".repeat(26), &"z".repeat(25), ""] {
             assert_eq!(da_marca(t), None, "{t}");
         }

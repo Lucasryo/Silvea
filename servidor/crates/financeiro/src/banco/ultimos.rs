@@ -21,7 +21,7 @@ use sqlx::{FromRow, types::Json as J};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{Fim, MODULO, Veio, da_marca, decide, fala, fecha, prende};
+use super::{Fim, MODULO, Veio, codigos, decide, fala, fecha, prende};
 use crate::{
     credito::{self, se_parte},
     extrato,
@@ -93,6 +93,18 @@ async fn pergunta(app: &App, s: &Sessao, dias: u8) -> Resposta<Result<Vec<Caiu>,
     Ok(Ok(pix))
 }
 
+/// Há banco que só responde pelos códigos que ele criou: o que veio direto pela chave se vê no aplicativo dele.
+async fn conta_tudo(app: &App, s: &Sessao) -> Resposta<bool> {
+    let mut tx = app.tx(s).await?;
+    let r: Option<bool> = sqlx::query_scalar(
+        "select coalesce((mostra ->> 'lista')::boolean, true) from pix_banco where ligada",
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    r.ok_or_else(|| Erro::conflito("banco_desligado", "O banco da clínica não está ligado."))
+}
+
 /// Uma conta que pode ser a deste Pix.
 #[derive(FromRow)]
 struct Aberta {
@@ -131,13 +143,17 @@ pub async fn ultimos(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Quai
     s.exige(Permissao::VerFinanceiro)?;
     app.exige_modulo(&s, MODULO).await?;
     let dias = q.dias.unwrap_or(1).clamp(1, 7);
+    if !conta_tudo(&app, &s).await? {
+        return Ok(Json(json!({ "itens": [], "abertas": [], "parou": null, "nao_conta": true })));
+    }
     let pix = match pergunta(&app, &s, dias).await? {
         Ok(p) => p,
         Err(r) => return Ok(Json(json!({ "itens": [], "abertas": [], "parou": r.diz }))),
     };
     let numeros: Vec<&str> = pix.iter().map(|p| &*p.numero).collect();
-    let marcas: Vec<Option<Uuid>> = pix.iter().map(|p| da_marca(p.marca.as_deref()?)).collect();
     let mut tx = app.tx(&s).await?;
+    let marcas: Vec<Option<&str>> = pix.iter().map(|p| p.marca.as_deref()).collect();
+    let marcas = codigos::das_marcas(&mut tx, &marcas).await?;
     // De quem já é: o que a Silvea anotou, ou o que o código diz. O que uma pessoa reabriu volta a ficar solto.
     let de_quem: Vec<(String, J<Value>)> = sqlx::query_as(
         "select n.numero, jsonb_build_object('id', l.id, 'descricao', l.descricao, 'situacao', l.situacao, 'dia', l.dia, 'valor', l.valor, \
@@ -221,6 +237,9 @@ pub async fn e_desta(State(app): State<App>, Quem(s): Quem, Corpo(d): Corpo<Dest
     app.exige_modulo(&s, MODULO).await?;
     let nao_achou = || Erro::conflito("pix_sumiu", "O banco não achou este Pix. Atualize a lista.");
     if d.numero.is_empty() || d.numero.len() > 64 || !d.numero.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(nao_achou());
+    }
+    if !conta_tudo(&app, &s).await? {
         return Err(nao_achou());
     }
     let l = ligada(&app, &s, 1).await?;

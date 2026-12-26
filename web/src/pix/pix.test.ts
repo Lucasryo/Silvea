@@ -37,7 +37,9 @@ test('só passa arquivo que pode ser certificado', () => {
 });
 test('o pedido ao banco é só de leitura e não cita banco nenhum', () => {
   expect(PEDIDO).toContain('pix.read');
-  expect(PEDIDO).not.toMatch(/pix\.write|cob\.write/);
+  expect(PEDIDO).toContain('cob.write');
+  // Com esta se devolve dinheiro: nunca se pede.
+  expect(PEDIDO).not.toMatch(/pix\.write/);
 });
 test('antes de dizer de quem é o Pix, a tela diz o que acontece', () => {
   const r = (v: number): string => `R$ ${v / 100}`;

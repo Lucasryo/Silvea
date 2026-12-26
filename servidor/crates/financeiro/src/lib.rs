@@ -45,7 +45,7 @@ use nucleo::{App, Erro};
 
 pub use banco::{olha_sempre as pergunta_ao_banco, uma_volta as pergunta_uma_vez};
 pub use desfazer::area;
-pub use pix::{da_vez as pix_da_vez, da_visita as pix_da_visita, paga_a_visita};
+pub use pix::{completa as completa_o_pix, da_vez as pix_da_vez, da_visita as pix_da_visita, paga_a_visita};
 
 pub fn rotas() -> Router<App> {
     Router::new()

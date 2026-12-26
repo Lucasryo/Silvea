@@ -11,9 +11,10 @@
   import { plural } from '../nucleo/texto';
   import Pin from '../pecas/Pin.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
-  import { PEDIDO, servemOsArquivos, venceEm, type BancoLigado } from './chave';
+  import Segmento from '../pecas/Segmento.svelte';
+  import { ONDE_ACHA, ONDE_ACHA_TESTE, PEDIDO, servemOsArquivos, venceEm, type BancoLigado } from './chave';
 
-  /** O banco da própria clínica conta o que caiu. Quem liga é a gerência, com o que o banco dela deu, e só para ler. */
+  /** O banco da própria clínica cria o código e conta quando ele é pago. A gerência escolhe qual é, e a tela só pede o que aquele banco dá. */
   const { onmudou }: { onmudou?: () => void } = $props();
   let b = $state.raw<BancoLigado | null>(null);
   let erro = $state('');
@@ -21,17 +22,34 @@
   let muda = $state(false);
   let certeza = $state(false);
   let copiou = $state(false);
-  let c = $state({ endereco: '', entrada: '', identificacao: '', segredo: '', senha: '' });
+  const VAZIO = { endereco: '', entrada: '', identificacao: '', segredo: '', senha: '', email: '' };
+  let c = $state({ ...VAZIO });
+  let banco = $state('');
+  let ensaio = $state(false);
   let arquivos = $state.raw<File[]>([]);
   let ruim = $state('');
   let campo = $state<HTMLInputElement>();
   const ligada = $derived(b !== null && b.estado !== 'desligada');
   const pode = $derived(sessao.pode('ConfigurarFaturamento'));
   const pfx = $derived(arquivos.some((a) => /\.(pfx|p12)$/i.test(a.name)));
-  const pronto = $derived(ligada || Boolean(c.endereco.trim() && c.entrada.trim() && c.identificacao.trim() && c.segredo.trim()));
+  const qual = $derived(b?.bancos.find((x) => x.id === banco));
+  const mp = $derived(banco === 'mercado_pago');
+  /** Trocando os dados do mesmo banco: em branco, fica o de antes. */
+  const mesmo = $derived(ligada && (b?.mostra?.banco ?? 'outro') === banco);
+  const pronto = $derived(Boolean(qual) && (mesmo || Boolean(c.segredo.trim() && (mp ? c.email.trim() : c.identificacao.trim() && (qual!.pronto || (c.endereco.trim() && c.entrada.trim())) && (!qual!.certificado || arquivos.length)))));
   const quando = $derived(quandoFoi(sessao.fuso, sessao.hoje));
   const vence = $derived(venceEm(b?.certificado_ate ?? null, sessao.agora));
-  onMount(() => void le<BancoLigado>('/pix/banco').then((x) => (b = x), (e: unknown) => (erro = recado(e))));
+  onMount(() => void le<BancoLigado>('/pix/banco').then((x) => {
+    b = x;
+    comeca();
+  }, (e: unknown) => (erro = recado(e))));
+  function comeca(): void {
+    c = { ...VAZIO, email: b?.mostra?.email || b?.email || '' };
+    arquivos = [];
+    ruim = '';
+    banco = b?.estado === 'desligada' ? '' : (b?.mostra?.banco ?? 'outro');
+    ensaio = b?.mostra?.ensaio ?? false;
+  }
   function pega(v: FileList | null): void {
     const n = [...(v ?? [])];
     if (!n.length) return;
@@ -40,9 +58,8 @@
   }
   async function guarda(pin: string): Promise<void> {
     const nova = !ligada;
-    b = await pede<BancoLigado>('PUT', '/pix/banco', { versao: b!.versao, endereco: c.endereco, entrada: c.entrada, identificacao: c.identificacao, segredo: c.segredo, senha: c.senha, arquivos: await Promise.all(arquivos.map(emBase64)), pin }, { repete: false });
-    c = { endereco: '', entrada: '', identificacao: '', segredo: '', senha: '' };
-    arquivos = [];
+    b = await pede<BancoLigado>('PUT', '/pix/banco', { versao: b!.versao, banco, email: mp ? c.email : '', ensaio: ensaio && Boolean(qual?.ensaia), endereco: qual?.pronto ? '' : c.endereco, entrada: qual?.pronto ? '' : c.entrada, identificacao: c.identificacao, segredo: c.segredo, senha: c.senha, arquivos: await Promise.all(arquivos.map(emBase64)), pin }, { repete: false });
+    comeca();
     muda = false;
     onmudou?.();
     if (nova) festa.mostra('O banco respondeu', 'O próximo Pix fecha a conta sozinho.');
@@ -65,47 +82,69 @@
   const copia = (): void => void navigator.clipboard.writeText(PEDIDO).then(() => (copiou = true), () => (erro = 'O navegador não deixou copiar.'));
 </script>
 
-{#snippet texto(k: 'endereco' | 'entrada' | 'identificacao' | 'segredo', nome: string, diz: string, ph = '')}
-  <label class="campo"><span>{nome}</span><input class="entrada" type={k === 'segredo' ? 'password' : 'text'} inputmode={k === 'endereco' || k === 'entrada' ? 'url' : undefined} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="4000" placeholder={ligada ? 'Em branco, fica como está' : ph} bind:value={c[k]} /><small>{diz}</small></label>
+{#snippet texto(k: 'endereco' | 'entrada' | 'identificacao' | 'segredo' | 'email', nome: string, diz: string, ph = '')}
+  <label class="campo"><span>{nome}</span><input class="entrada" type={k === 'segredo' ? 'password' : k === 'email' ? 'email' : 'text'} inputmode={k === 'endereco' || k === 'entrada' ? 'url' : undefined} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="4000" placeholder={mesmo ? 'Em branco, fica como está' : ph} bind:value={c[k]} /><small>{diz}</small></label>
 {/snippet}
 
 {#if !b}{#if !erro}<Osso n={3} />{/if}
-{:else if !ligada && !b.tem_chave}<p>Antes, cadastre a chave Pix da clínica, a mesma desta conta no banco. É por ela que o QR sai.</p><a class="bt tinta" href="/clinica?em=chave-pix" {@attach liga}>Cadastrar a chave</a>
+{:else if !ligada && !b.tem_chave}<p>Antes, cadastre a chave Pix da clínica, a mesma desta conta no banco. É ela que vale quando o banco não responde.</p><a class="bt tinta" href="/clinica?em=chave-pix" {@attach liga}>Cadastrar a chave</a>
 {:else if ligada && !muda}
   <div class={['vivo', { mal: b.estado === 'com_problema' }]}>
-    <span>Seu banco</span><Fio estado={b.estado === 'certa' ? 'ligada' : 'com_problema'} /><span>Caixa</span>
+    <span>{b.mostra?.nome && b.mostra.banco !== 'outro' ? b.mostra.nome : 'Seu banco'}</span><Fio estado={b.estado === 'certa' ? 'ligada' : 'com_problema'} /><span>Caixa</span>
   </div>
-  <div>
+  <div class="conta">
     {#if b.estado === 'com_problema'}<p class="parou"><b>{b.erro ?? 'O banco não respondeu.'}</b> A Silvea continua tentando. Até voltar, confira o Pix no aplicativo do banco e receba com um toque.</p>
     {:else}<p class="diz">{b.baixas ? `${plural(b.baixas, 'conta fechou sozinha', 'contas fecharam sozinhas')} em 30 dias.` : 'Pronto. O próximo Pix fecha a conta sozinho.'}</p>{/if}
+    {#if b.mostra?.ensaio}<p class="parou"><b>É uma ligação de teste.</b> O pagamento é de mentira e se aprova sozinho. Use só com pacientes inventados.</p>{/if}
+    {#if b.mostra?.sem_codigo}<p class="parou"><b>O código ainda sai da chave da clínica.</b> O banco deixou ler, mas não criar a cobrança nele: {b.mostra.sem_codigo}</p>{/if}
+    {#if b.mostra?.lista === false}<p class="miudo">Vale para o código feito aqui. Pix que alguém faz direto pela chave, este banco não conta: esse se confere no aplicativo dele.</p>{/if}
     <p class="miudo">{b.mostra?.onde}{b.olhou_em ? `, olhado ${quando(b.olhou_em)}` : ''}{b.mostra?.identificacao ? `. Identificação termina em ${b.mostra.identificacao}` : ''}.</p>
   </div>
   {#if vence !== null}<p class="parou"><b>{vence ? `O certificado do banco vence em ${plural(vence, 'dia', 'dias')}.` : 'O certificado do banco venceu.'}</b> Peça outro ao banco e troque aqui.</p>
   {:else if b.certificado_ate}<p class="miudo">Certificado do banco vale até {diaCheio(partes(b.certificado_ate, sessao.fuso).dia)}.</p>{/if}
   {#if b.conferir}<p><a href="/caixa" {@attach liga}>{plural(b.conferir, 'Pix espera você conferir', 'Pix esperam você conferir')}</a>, no Caixa.</p>{/if}
-  {#if certeza}<div class="certeza surge" role="alertdialog" aria-label="Desligar o banco?"><p><b>Desligar o banco?</b> O Pix volta a esperar alguém confirmar, e os dados do banco são apagados daqui. O que já foi recebido continua.</p><div class="linha"><button class="bt critico" disabled={indo} onclick={async () => { if (await faz('/pix/banco/desligar', { versao: b!.versao })) { certeza = false; avisos.mostra('Banco desligado, e os dados dele foram apagados daqui.'); } }}>Desligar</button><button class="bt" onclick={() => (certeza = false)}>Deixar ligado</button></div></div>
-  {:else}<div class="linha quebra"><button class="bt tinta" data-foco disabled={indo} onclick={() => faz('/pix/banco/olhar', {})}>{indo ? 'Perguntando' : 'Perguntar agora'}</button>{#if pode}<button class="bt" onclick={() => (muda = true)}>Trocar os dados</button><button class="bt critico" onclick={() => (certeza = true)}>Desligar</button>{/if}</div>{/if}
+  {#if certeza}<div class="certeza surge" role="alertdialog" aria-label="Desligar o banco?"><p><b>Desligar o banco?</b> O Pix volta a esperar alguém confirmar, os códigos em aberto são cancelados e os dados do banco são apagados daqui. O que já foi recebido continua.</p><div class="linha"><button class="bt critico" disabled={indo} onclick={async () => { if (await faz('/pix/banco/desligar', { versao: b!.versao })) { certeza = false; avisos.mostra('Banco desligado, e os dados dele foram apagados daqui.'); } }}>Desligar</button><button class="bt" onclick={() => (certeza = false)}>Deixar ligado</button></div></div>
+  {:else}<div class="linha quebra"><button class="bt tinta" data-foco disabled={indo} onclick={() => faz('/pix/banco/olhar', {})}>{indo ? 'Perguntando' : 'Perguntar agora'}</button>{#if pode}<button class="bt" onclick={() => { comeca(); muda = true; }}>Trocar os dados</button><button class="bt critico" onclick={() => (certeza = true)}>Desligar</button>{/if}</div>{/if}
 {:else if pode}
-  {#if !ligada}
-    <section aria-labelledby="t-pede">
-      <h3 id="t-pede">1. Peça ao seu banco</h3>
-      <p class="apoio">Toda conta de empresa com API Pix serve: o padrão é do Banco Central. Mande isto ao gerente da conta.</p>
-      <blockquote>{PEDIDO}</blockquote>
-      <button type="button" class="bt" onclick={copia}>{copiou ? 'Copiado' : 'Copiar o pedido'}</button>
+  <section aria-labelledby="t-qual">
+    <h3 id="t-qual">Onde a clínica recebe</h3>
+    <Segmento nome="Banco da clínica" opcoes={b.bancos.map((x) => ({ v: x.id, t: x.nome }))} valor={banco} onmuda={(x) => { banco = x; arquivos = []; ruim = ''; c = { ...VAZIO, email: c.email }; }} />
+  </section>
+  {#if qual}
+  {#key banco}
+  {#if !mesmo}
+    <section class="sobe" aria-labelledby="t-pede">
+      <h3 id="t-pede">{ONDE_ACHA[banco] ? 'Onde achar' : 'Peça ao seu banco'}</h3>
+      {#if ONDE_ACHA[banco]}<p class="apoio">{ensaio && mp ? ONDE_ACHA_TESTE : ONDE_ACHA[banco]}</p>
+      {:else}
+        <p class="apoio">Serve a conta de empresa que tenha API Pix no padrão do Banco Central. Mande isto ao gerente da conta.</p>
+        <blockquote>{PEDIDO}</blockquote>
+        <button type="button" class="bt" onclick={copia}>{copiou ? 'Copiado' : 'Copiar o pedido'}</button>
+      {/if}
     </section>
   {/if}
-  <section aria-labelledby="t-cola">
-    <h3 id="t-cola">{ligada ? 'Só o que mudou' : '2. Cole o que ele mandou'}</h3>
+  <section class="sobe" aria-labelledby="t-cola">
+    <h3 id="t-cola">{mesmo ? 'Só o que mudou' : 'Cole aqui'}</h3>
+    {#if b.pode_ensaiar && qual.ensaia}<label class="linha ensaio"><input type="checkbox" bind:checked={ensaio} /><span>É uma chave de teste, sem dinheiro de verdade</span></label>{/if}
+    {#if mp}
+      {@render texto('segredo', 'Access Token', 'Começa com APP_USR. É longo: cole inteiro.')}
+      {@render texto('email', 'E-mail da clínica', 'O Mercado Pago exige um em cada cobrança. Vai o da clínica, nunca o do paciente.')}
+    {:else}
+    {#if !qual.pronto}
     {@render texto('endereco', 'Endereço da API Pix', 'Costuma terminar em /pix/v2 ou /v2.', 'https://')}
     {@render texto('entrada', 'Endereço de entrada', 'O que devolve o token. Costuma terminar em /oauth/token.', 'https://')}
+    {/if}
     <div class="dois">{@render texto('identificacao', 'Identificação', 'O banco chama de Client ID.')}{@render texto('segredo', 'Segredo', 'O banco chama de Client Secret.')}</div>
     <input class="so-leitor" type="file" multiple accept=".pfx,.p12,.crt,.cer,.pem,.key,.der" tabindex="-1" aria-label="Arquivos do certificado" bind:this={campo} onchange={(e) => { pega(e.currentTarget.files); e.currentTarget.value = ''; }} />
-    <button type="button" class={['solta', { tem: arquivos.length }]} onclick={() => campo?.click()} ondragover={(e) => e.preventDefault()} ondrop={(e) => { e.preventDefault(); pega(e.dataTransfer?.files ?? null); }}><b>{arquivos.length ? arquivos.map((a) => a.name).join(', ') : 'Certificado do banco'}</b><small>{arquivos.length ? 'Tocar para trocar' : ligada ? 'Sem arquivo novo, fica o de antes' : 'O .pfx, ou o certificado e a chave juntos. Quase todo banco pede'}</small></button>
+    <button type="button" class={['solta', { tem: arquivos.length }]} onclick={() => campo?.click()} ondragover={(e) => e.preventDefault()} ondrop={(e) => { e.preventDefault(); pega(e.dataTransfer?.files ?? null); }}><b>{arquivos.length ? arquivos.map((a) => a.name).join(', ') : 'Certificado do banco'}</b><small>{arquivos.length ? 'Tocar para trocar' : mesmo ? 'Sem arquivo novo, fica o de antes' : qual.certificado ? 'O .p12 que você baixou' : 'O .pfx, ou o certificado e a chave juntos. Quase todo banco pede'}</small></button>
     {#if ruim}<p class="erro" role="alert">{ruim}</p>{/if}
-    {#if pfx}<label class="campo sobe"><span>Senha do arquivo</span><input class="entrada" type="password" autocomplete="off" bind:value={c.senha} /><small>A que veio com o certificado. Ela não fica guardada.</small></label>{/if}
+    {#if pfx}<label class="campo sobe"><span>Senha do arquivo</span><input class="entrada" type="password" autocomplete="off" bind:value={c.senha} /><small>{qual.pronto ? 'Só se o arquivo tiver uma. Ela não fica guardada.' : 'A que veio com o certificado. Ela não fica guardada.'}</small></label>{/if}
+    {/if}
   </section>
+  {/key}
   <Pin acao={ligada ? 'Guardar e testar' : 'Ligar e testar'} {pronto} onassina={guarda} />
-  <p class="miudo">A Silvea só lê o que entrou. Não manda, não devolve e não vê o saldo. Pix que não é de cobrança daqui nem fica guardado.</p>
+  <p class="miudo">Ao ligar, a Silvea cria uma cobrança de R$ 1,00 e cancela em seguida, para provar que funciona. Depois, só cria, consulta e cancela cobranças: não manda nem devolve dinheiro. {mp ? 'O Access Token permite mais do que isso na sua conta: não mande por mensagem a ninguém.' : ''} O banco pode ter tarifa por Pix recebido.</p>
+  {/if}
   {#if ligada}<button class="bt todo" onclick={() => (muda = false)}>Deixar como está</button>{/if}
 {:else}<p>A gerência liga o banco da clínica aqui, e o Pix passa a fechar a conta sozinho.</p>{/if}
 {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
@@ -122,6 +161,10 @@
     background: var(--bandeja);
     font-weight: 600;
   }
+  .conta {
+    display: grid;
+    gap: 10px;
+  }
   .diz {
     font-size: 17px;
     font-weight: 600;
@@ -137,6 +180,15 @@
   }
   section > .bt {
     justify-self: start;
+  }
+  .ensaio input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--cor);
+  }
+  .ensaio {
+    min-height: 34px;
+    gap: 10px;
   }
   blockquote {
     margin: 0;

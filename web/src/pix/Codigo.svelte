@@ -72,6 +72,7 @@
     <div class="ao">
       <p class="valor">{reais(c.valor)}</p>
       <p class="miudo">Vai para {c.nome}. Peça para apontar a câmera do banco.</p>
+      {#if c.porque}<p class="miudo">{c.porque} Este código vale, mas confira no banco se caiu.</p>{/if}
       {#if c.sozinho}<p class="espera"><i aria-hidden="true"></i>Quando cair, esta tela avisa.</p>{/if}
       <button type="button" class="bt" onclick={copia}>{copiou ? 'Copiado' : 'Copiar código'}</button>
     </div>

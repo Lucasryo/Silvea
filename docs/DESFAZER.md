@@ -342,7 +342,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /p/documento/assinar` | Assinatura do paciente não se desfaz. A equipe cancela o documento e faz outro. |
 | `PUT /pix/banco` | O segredo antigo não volta: ninguém o tem. Troque de novo ou desligue na própria tela. A baixa que o banco fez volta como a de uma pessoa, e o mesmo Pix não fecha a conta outra vez. |
 | `POST /pix/banco/olhar` | Só pergunta ao banco. O que ele contar volta como qualquer recebimento. |
-| `POST /pix/banco/desligar` | O segredo antigo não volta: ninguém o tem. Ligue de novo. |
+| `POST /pix/banco/desligar` | O segredo antigo não volta: ninguém o tem. Ligue de novo. O código cancelado no banco não volta: abrir a conta faz nascer outro. |
 | `POST /p/pagar` | A cobrança nasce a receber. A equipe cancela no caixa, com o motivo. |
 | `POST /p/opiniao` | É a palavra do paciente, e a equipe não a desfaz. |
 | `POST /p/para-casa/marcar` | É a palavra do paciente. Ele mesmo desmarca, no mesmo dia. |

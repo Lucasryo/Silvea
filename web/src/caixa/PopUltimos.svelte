@@ -15,7 +15,7 @@
 
   /** O que caiu na conta da clínica, lido do banco na hora. Quem pagou direto pela chave chega sem dono: aqui se diz de qual conta é. */
   const { de, onfecha, onmudou }: { de: Origem; onfecha: () => void; onmudou: () => void } = $props();
-  type Lista = { itens: PixUltimo[]; abertas: ContaPossivel[]; parou: string | null };
+  type Lista = { itens: PixUltimo[]; abertas: ContaPossivel[]; parou: string | null; /** Este banco só responde pelo código que ele criou. */ nao_conta?: boolean };
   let dias = $state<'1' | '7'>('1');
   let v = $state.raw<Lista | null>(null);
   let erro = $state('');
@@ -60,6 +60,7 @@
     <Segmento nome="Desde quando" opcoes={[{ v: '1', t: 'Hoje' }, { v: '7', t: '7 dias' }]} valor={dias} onmuda={(x) => { dias = x; v = null; busca(); }} />
     {#if erro || v?.parou}<p class="erro" role="alert">{erro || v?.parou}</p><button class="bt" onclick={busca}>Tentar de novo</button>
     {:else if !v}<Osso n={4} />
+    {:else if v.nao_conta}<p class="apoio vazio">O seu banco só conta o Pix pago pelo código feito aqui, e esse já fecha a conta sozinho. O que veio direto pela chave se vê no aplicativo dele.</p>
     {:else if !v.itens.length}<p class="apoio vazio">Nenhum Pix {dias === '1' ? 'caiu hoje' : 'caiu nos últimos 7 dias'}.</p>
     {:else}
       <ul class="lista">{#each v.itens as p (p.numero)}

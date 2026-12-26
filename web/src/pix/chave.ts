@@ -6,13 +6,15 @@ export const TIPOS: { v: TipoChave; t: string }[] = [
   { v: 'cnpj', t: 'CNPJ' }, { v: 'telefone', t: 'Celular' }, { v: 'email', t: 'E-mail' }, { v: 'cpf', t: 'CPF' }, { v: 'aleatoria', t: 'Aleatória' },
 ];
 export interface ChavePix { tipo: TipoChave; chave: string; nome: string; cidade: string; versao: number }
-export interface CodigoPix { codigo: string; qr: { lado: number; traco: string }; valor: Centavos; nome: string; marca: string; /** O banco da clínica conta quando cair, e a conta fecha sozinha. */ sozinho: boolean }
+export interface CodigoPix { codigo: string; qr: { lado: number; traco: string }; valor: Centavos; nome: string; marca: string; /** O banco da clínica conta quando cair, e a conta fecha sozinha. */ sozinho: boolean; /** Por que este código não nasceu no banco, quando devia. */ porque?: string | null }
+export interface Qual { id: string; nome: string; /** O endereço dele a Silvea já sabe. */ pronto: boolean; certificado: boolean; /** Conta também o Pix feito direto pela chave. */ lista: boolean; ensaia: boolean }
 /** A ligação com o banco da clínica. Segredo nunca volta do servidor. */
 export interface BancoLigado {
   estado: 'desligada' | 'certa' | 'com_problema';
-  mostra: { onde?: string; identificacao?: string; certificado?: string | null } | null;
+  mostra: { banco?: string; nome?: string; onde?: string; identificacao?: string; email?: string; certificado?: string | null; lista?: boolean; ensaio?: boolean; cria?: boolean; /** O que o banco disse ao não deixar criar o código nele. */ sem_codigo?: string | null } | null;
   certificado_ate: Instante | null; ligada_em: Instante | null; olhou_em: Instante | null; erro: string | null;
   versao: number; /** Fechadas sozinhas em trinta dias. */ baixas: number; conferir: number; tem_chave: boolean;
+  bancos: Qual[]; /** Só na máquina de quem desenvolve. */ pode_ensaiar: boolean; /** O da ficha da clínica. */ email: string | null;
 }
 export type PorqueConferir = 'valor' | 'ja_paga' | 'cancelada' | 'devolvido' | 'mes_fechado';
 export interface PixEstranho { id: Id; lancamento_id: Id; valor: Centavos; era: Centavos; /** O dia da conta no caixa. */ dia: Dia; entrou_em: Instante; porque: PorqueConferir; descricao: string; paciente: { id: Id; nome: string } | null; versao: number }
@@ -30,8 +32,15 @@ export function seFor(pix: Centavos, conta: Centavos, escreve: (v: Centavos) => 
   return pix > conta ? `sobram ${escreve(pix - conta)} de crédito` : 'fecha a conta';
 }
 export interface DoBanco { itens: PixEstranho[]; faltas: PixFalta[]; creditos: PixCredito[]; parou: string | null; certificado_ate: Instante | null }
-/** O que a pessoa pede ao gerente da conta. Nenhum banco é citado: o padrão é um só. */
-export const PEDIDO = 'Olá! Quero ligar o sistema da minha clínica à API Pix da nossa conta, no padrão do Banco Central. Preciso só da permissão de ler os Pix recebidos (pix.read), sem permissão de mandar nem devolver dinheiro. Vocês me enviam: o endereço da API Pix, o endereço de entrada (token), o Client ID, o Client Secret e o certificado, se for exigido?';
+/** Onde achar, em cada banco da lista, o que a tela pede. */
+export const ONDE_ACHA: Record<string, string> = {
+  mercado_pago: 'No site do Mercado Pago, abra Suas integrações, crie uma aplicação e entre em Credenciais de produção. Copie o Access Token. A conta precisa ter uma chave Pix cadastrada lá.',
+  efi: 'Na sua conta Efí, abra API e crie uma aplicação com a API Pix e as permissões cob.write, cob.read e pix.read. Depois crie o certificado em Meus Certificados e baixe o arquivo.',
+};
+/** A do Mercado Pago sem dinheiro de verdade. Só aparece na máquina de quem desenvolve. */
+export const ONDE_ACHA_TESTE = 'Em Suas integrações, abra a aplicação e entre em Credenciais de teste. Copie o Access Token. Se a Silvea disser que não consegue ler com ele, crie em Contas de teste uma de vendedor e use a chave de produção dela.';
+/** O que a pessoa pede ao gerente da conta, nos bancos que seguem o padrão do Banco Central. */
+export const PEDIDO = 'Olá! Quero ligar o sistema da minha clínica à API Pix da nossa conta, no padrão do Banco Central. Preciso da permissão de criar e consultar cobranças (cob.write e cob.read) e de ler os Pix recebidos (pix.read), sem permissão de mandar nem devolver dinheiro. Vocês me enviam: o endereço da API Pix, o endereço de entrada (token), o Client ID, o Client Secret e o certificado, se for exigido?';
 /** Quantos dias faltam para o certificado do banco vencer. Avisa um mês antes: o banco demora a dar outro. */
 export function venceEm(ate: Instante | null, agora: number): number | null {
   if (!ate) return null;

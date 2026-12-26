@@ -37,7 +37,7 @@ pub async fn abre(State(app): State<App>, b: Batida, Corpo(e): Corpo<Dita>) -> R
         let (tx, l) = b.com_passe(&app).await?;
         (tx, l, None)
     };
-    let (nome, conteudo) = match l.assunto {
+    let (nome, mut conteudo) = match l.assunto {
         Assunto::Documento => documento(&mut tx, &l).await?,
         Assunto::Receita => receita(&mut tx, &l).await?,
         Assunto::Orcamento => orcamento(&mut tx, &l).await?,
@@ -58,6 +58,9 @@ pub async fn abre(State(app): State<App>, b: Batida, Corpo(e): Corpo<Dita>) -> R
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
+    if matches!(l.assunto, Assunto::Orcamento) && conteudo["a_pagar"].is_object() {
+        financeiro::completa_o_pix(&app, b.clinica.id, &mut conteudo["a_pagar"]).await?;
+    }
     let corpo = json!({
         "encarregado_dados": encarregado,
         "telefone": telefone,

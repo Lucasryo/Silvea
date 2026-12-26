@@ -3,6 +3,7 @@
 mod balcao;
 mod banco;
 mod caixa;
+mod codigos;
 mod comum;
 mod convenios;
 mod custo;

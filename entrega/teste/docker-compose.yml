@@ -1,0 +1,41 @@
+# A Silvea inteira no seu computador, com as clínicas de exemplo, para experimentar. Só responde nele mesmo.
+# Nunca use num servidor: aqui o banco de dados não tem senha e os pacientes são inventados. Ver LEIAME.md.
+name: silvea-teste
+
+services:
+  banco:
+    image: postgres:16-bookworm
+    environment: { POSTGRES_USER: silvea_admin, POSTGRES_DB: silvea, POSTGRES_HOST_AUTH_METHOD: trust }
+    volumes: ["dados:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U silvea_admin -d silvea"], interval: 2s, retries: 60 }
+
+  migrar:
+    image: silvea:teste
+    build: { context: ../.., dockerfile: entrega/Dockerfile }
+    command: [migrar]
+    healthcheck: { disable: true }
+    environment: { SILVEA_BANCO: "postgres://silvea_admin@banco/silvea" }
+    depends_on: { banco: { condition: service_healthy } }
+
+  exemplos:
+    image: postgres:16-bookworm
+    volumes: ["../../banco:/exemplos:ro", "./exemplos.sh:/exemplos.sh:ro"]
+    environment: { PGHOST: banco, PGUSER: silvea_admin, PGDATABASE: silvea, PGOPTIONS: "-c client_min_messages=warning" }
+    working_dir: /exemplos
+    command: [bash, /exemplos.sh]
+    depends_on: { migrar: { condition: service_completed_successfully } }
+
+  silvea:
+    image: silvea:teste
+    build: { context: ../.., dockerfile: entrega/Dockerfile }
+    ports: ["127.0.0.1:8081:8081"]
+    environment:
+      SILVEA_BANCO: postgres://silvea_admin@banco/silvea
+      SILVEA_DOMINIO: localhost
+      SILVEA_COOKIE_SEGURO: "false"
+      # Fecha a chave do banco da clínica. Cada computador faz a sua, no arquivo .env.
+      SILVEA_COFRE: ${SILVEA_COFRE:?falta o arquivo .env com a SILVEA_COFRE. Veja o passo 2 do LEIAME.md}
+    depends_on: { exemplos: { condition: service_completed_successfully } }
+
+volumes:
+  dados:

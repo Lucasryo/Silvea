@@ -158,6 +158,71 @@ fn codigo(r: &Recebe, centavos: i64, id: Uuid) -> String {
     t + &format!("{c:04X}")
 }
 
+/// O código de uma cobrança que mora no banco: ele leva o lugar dela, e o aplicativo de quem paga busca o valor lá.
+pub fn de_um_lugar(lugar: &str, nome: &str, cidade: &str) -> Option<String> {
+    let lugar = lugar.trim_start_matches("https://");
+    if lugar.is_empty() || lugar.len() > 77 || !lugar.bytes().all(|b| b.is_ascii_graphic()) {
+        return None;
+    }
+    let mut t = [
+        campo("00", "01"),
+        campo("01", "12"),
+        campo("26", &(campo("00", "br.gov.bcb.pix") + &campo("25", lugar))),
+        campo("52", "0000"),
+        campo("53", "986"),
+        campo("58", "BR"),
+        campo("59", nome),
+        campo("60", cidade),
+        campo("62", &campo("05", "***")),
+    ]
+    .concat();
+    t.push_str("6304");
+    let c = conta(&t);
+    Some(t + &format!("{c:04X}"))
+}
+
+/// O Pix de uma conta para a tela.
+fn para_a_tela(codigo: &str, nome: &str, sozinho: bool) -> Resposta<Value> {
+    Ok(json!({ "qr": desenho(codigo)?, "codigo": codigo, "nome": nome, "sozinho": sozinho }))
+}
+
+/// O Pix de uma conta, com o que já se tem: o código que nasceu no banco, ou o da chave onde o banco só deixa ler. Se ele
+/// ainda precisa nascer, volta só `{conta}`, e quem chama completa depois de fechar a transação.
+async fn da_conta(tx: &mut Tx, casa: &Recebe, id: Uuid, valor: i64) -> Resposta<Value> {
+    let vivo = banco::esquenta(tx).await?;
+    if vivo.cria {
+        return match banco::pronto(tx, id, valor).await? {
+            Some((_, c)) => para_a_tela(&c, &casa.nome, vivo.bem),
+            None => Ok(json!({ "conta": id })),
+        };
+    }
+    para_a_tela(&codigo(casa, valor, id), &casa.nome, vivo.bem && vivo.ve_da_chave)
+}
+
+/// Busca no banco o código que faltou em `v["pix"]`. Se ele não der, vale o da chave da clínica: ninguém deixa de pagar, só
+/// que aí uma pessoa confere. Sem transação aberta.
+///
+/// # Errors
+/// Banco de dados fora do ar.
+pub async fn completa(app: &App, clinica: Uuid, v: &mut Value) -> Resposta<()> {
+    let Some(id) = banco::espera(v) else { return Ok(()) };
+    let veio = banco::gera(app, clinica, id).await?;
+    let mut tx = app.tx_da_clinica(clinica).await?;
+    let casa = da_casa(&mut tx).await?;
+    let valor: Option<i64> =
+        sqlx::query_scalar("select valor from lancamentos where id = $1 and situacao = 'previsto'")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    tx.commit().await?;
+    v["pix"] = match (casa, valor, veio) {
+        (Some(casa), _, banco::Nasceu::Sim(_, c)) => para_a_tela(&c, &casa.nome, true)?,
+        (Some(casa), Some(valor), _) => para_a_tela(&codigo(&casa, valor, id), &casa.nome, false)?,
+        _ => Value::Null,
+    };
+    Ok(())
+}
+
 /// O desenho do QR em um traço só, para a tela pintar do tamanho que quiser.
 fn desenho(t: &str) -> Resposta<Value> {
     use std::fmt::Write as _;
@@ -255,7 +320,7 @@ pub async fn cobra(
         .fetch_optional(&mut *tx)
         .await?;
     let aberta = l.tipo == "entrada" && l.situacao == "previsto";
-    let sozinho = ligado && aberta && banco::esquenta(&mut tx).await?;
+    let vivo = if ligado && aberta { banco::esquenta(&mut tx).await? } else { banco::Vivo::default() };
     tx.commit().await?;
     // A tela que mostra o código pergunta de novo quando a conta muda: é assim que ela sabe que caiu.
     if l.tipo == "entrada" && l.situacao == "confirmado" {
@@ -265,14 +330,24 @@ pub async fn cobra(
         return Err(Erro::conflito("passo_invalido", "Só se cobra o que ainda não entrou."));
     }
     let r = r.ok_or_else(|| Erro::conflito("sem_pix", "A clínica ainda não cadastrou a chave Pix."))?;
-    let c = codigo(&r, l.valor, id);
-    Ok(Json(
-        json!({ "qr": desenho(&c)?, "codigo": c, "valor": l.valor, "nome": r.nome, "marca": marca(id), "sozinho": sozinho }),
-    ))
+    let nasceu = if vivo.cria { banco::gera(&app, s.clinica.id, id).await? } else { banco::Nasceu::Dispensa };
+    let (mut v, marca, porque) = match nasceu {
+        banco::Nasceu::Sim(n, c) => (para_a_tela(&c, &r.nome, vivo.bem)?, n.simple().to_string(), None),
+        n => {
+            let c = codigo(&r, l.valor, id);
+            let porque = if let banco::Nasceu::Nao(p) = n { Some(p) } else { None };
+            let sozinho = vivo.bem && vivo.ve_da_chave;
+            (para_a_tela(&c, &r.nome, sozinho)?, marca(id), porque.filter(|_| !sozinho))
+        }
+    };
+    v["valor"] = json!(l.valor);
+    v["marca"] = json!(marca);
+    v["porque"] = json!(porque);
+    Ok(Json(v))
 }
 
 /// A próxima parcela aberta de um orçamento fechado, com o Pix pronto. É o que o paciente vê no celular dele.
-/// Sem chave cadastrada vai só o valor e o dia: a clínica combina como recebe.
+/// Sem chave cadastrada vai só o valor e o dia: a clínica combina como recebe. Quem chama passa por `completa` depois.
 ///
 /// # Errors
 /// Banco fora do ar.
@@ -285,14 +360,10 @@ pub async fn da_vez(tx: &mut Tx, orcamento: Uuid) -> Resposta<Option<Value>> {
     .fetch_optional(&mut **tx)
     .await?;
     let Some((id, valor, vence_em, parcela, parcelas, resto)) = l else { return Ok(None) };
-    let sozinho = banco::esquenta(tx).await?;
-    let pix = da_casa(tx)
-        .await?
-        .map(|r| {
-            let c = codigo(&r, valor, id);
-            Ok::<_, Erro>(json!({ "qr": desenho(&c)?, "codigo": c, "nome": r.nome, "sozinho": sozinho }))
-        })
-        .transpose()?;
+    let pix = match da_casa(tx).await? {
+        Some(r) => da_conta(tx, &r, id, valor).await?,
+        None => Value::Null,
+    };
     Ok(Some(
         json!({ "valor": valor, "vence_em": vence_em, "parcela": parcela, "parcelas": parcelas, "resto": resto, "pix": pix }),
     ))
@@ -338,16 +409,22 @@ async fn da_casa(tx: &mut Tx) -> Resposta<Option<Recebe>> {
 /// # Errors
 /// Banco fora do ar.
 pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<Option<Value>> {
+    let mut v = a_da_visita(tx, fuso, compromisso).await?;
+    // Quem só abriu a página não faz nascer cobrança no banco: o código vem quando a pessoa toca em pagar.
+    if let Some(v) = v.as_mut().filter(|v| banco::espera(v).is_some()) {
+        v["pix"] = Value::Null;
+    }
+    Ok(v)
+}
+
+async fn a_da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<Option<Value>> {
     let Some(casa) = da_casa(tx).await? else { return Ok(None) };
     let Some(v) = balcao::da_visita(tx, fuso, compromisso).await? else { return Ok(None) };
     let c = no_celular(&v);
     let mut r = match (&c.aberta, &c.nova) {
         (Some((id, valor)), _) => {
-            let sozinho = banco::esquenta(tx).await?;
-            let t = codigo(&casa, *valor, *id);
-            Some(
-                json!({ "valor": valor, "pago": false, "pix": { "qr": desenho(&t)?, "codigo": t, "nome": casa.nome, "sozinho": sozinho } }),
-            )
+            let pix = da_conta(tx, &casa, *id, *valor).await?;
+            Some(json!({ "valor": valor, "pago": false, "pix": pix }))
         }
         (None, Some((valor, _))) => Some(json!({ "valor": valor, "pago": false, "pix": null })),
         (None, None) if c.pago > 0 => Some(json!({ "valor": c.pago, "pago": true, "pix": null })),
@@ -366,7 +443,8 @@ pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<O
 }
 
 /// "Pagar agora", do celular: a cobrança nasce com o preço da clínica, nunca com um valor vindo de fora. Tocar de novo
-/// acha a mesma. `criou` é quem fez o link: é a pessoa da equipe que responde pelo lançamento.
+/// acha a mesma. `criou` é quem fez o link: é a pessoa da equipe que responde pelo lançamento. Quem chama passa por
+/// `completa` depois de fechar a transação.
 ///
 /// # Errors
 /// `nada_a_pagar` quando não há conta por ali.
@@ -413,7 +491,7 @@ pub async fn paga_a_visita(
             crate::producao::cobre(tx, id, valor, &feitos).await?;
         }
     }
-    da_visita(tx, fuso, compromisso).await?.ok_or_else(nada)
+    a_da_visita(tx, fuso, compromisso).await?.ok_or_else(nada)
 }
 
 #[cfg(test)]

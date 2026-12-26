@@ -394,6 +394,38 @@ async fn paga_a_consulta_pelo_celular(dono: PgPool) {
     assert_eq!(codigo(&(r.0, r.1)), (409, "nada_a_pagar"));
 }
 
+/// Com o banco ligado, só abrir a página não cria cobrança nele. Se ele não responde, o código é o da chave da clínica.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn so_o_toque_faz_nascer_o_codigo_no_banco(dono: PgPool) {
+    let b = banca(dono).await;
+    sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) select id, 'pix_consulta', 'ligado' from clinicas")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let c = b.compromisso(0, "confirmado", "1").await;
+    sqlx::query("update tipos_atendimento set preco = 35000").execute(&b.dono).await.unwrap();
+    for q in [
+        "insert into pix_recebe (clinica_id, tipo, chave, nome, cidade) select id, 'email', 'a@b.exemplo', 'Clinica', 'Sao Paulo' from clinicas",
+        "insert into pix_banco (clinica_id, ligada, segredos, mostra, ligada_por, ligada_em, lido_ate, olhou_em) \
+           select c.id, true, '\\x00', '{\"cria\": true, \"lista\": false}', (select id from usuarios u where u.clinica_id = c.id limit 1), now(), now(), now() from clinicas c",
+    ] {
+        sqlx::query(q).execute(&b.dono).await.unwrap();
+    }
+    let (mut cel, v) = b.aberto(Recepcao, "chegada", c).await;
+    assert_eq!(v["chegada"]["a_pagar"], json!({ "valor": 35_000, "pago": false, "pix": null }), "{v}");
+    assert_eq!(b.conta("select count(*) from pix_codigos").await, 0);
+    let (st, v, _) = b.celular(&mut cel, "POST", "/p/pagar", json!({})).await;
+    assert_eq!((st, &v["pix"]["sozinho"]), (StatusCode::OK, &json!(false)), "{v}");
+    assert!(
+        v["pix"]["codigo"].as_str().unwrap().contains("a@b.exemplo") && v["pix"]["conta"].is_null(),
+        "{v}"
+    );
+    assert_eq!(b.conta("select count(*) from pix_codigos where situacao = 'nasce'").await, 1);
+    // E a página, olhada de novo, não quebra nem mostra número de conta.
+    let (_, v, _) = b.celular(&mut cel, "POST", "/p/abrir", json!({})).await;
+    assert_eq!(v["chegada"]["a_pagar"]["pix"], Value::Null, "{v}");
+}
+
 /// Sem ligar o módulo, o celular não fala de dinheiro.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn sem_ligar_ninguem_paga_pelo_celular(dono: PgPool) {

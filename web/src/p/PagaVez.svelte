@@ -35,7 +35,10 @@
     if (document.hidden || !a?.pix) return;
     const r = await chama<Aberto>('POST', '/abrir').catch(() => null);
     const v = r?.assunto === 'chegada' ? r.chegada : r?.assunto === 'preconsulta' ? r.preconsulta : null;
-    if (v) a = v.a_pagar ?? null;
+    if (!v) return;
+    const novo = v.a_pagar ?? null;
+    // O código que a pessoa já copiou não some da tela enquanto a conta é a mesma.
+    a = novo && !novo.pago && !novo.pix && novo.valor === a?.valor ? { ...novo, pix: a.pix } : novo;
   }
 </script>
 
