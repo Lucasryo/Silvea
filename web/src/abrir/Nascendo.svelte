@@ -2,20 +2,17 @@
   import type { Jeito } from '../areas/sistemas';
   import { iniciais } from '../nucleo/texto';
   import Gota from '../pecas/Gota.svelte';
-  import { imagemDe, type AreaAberta } from './dados';
+  import { paisagemDe, type AreaAberta } from './dados';
 
-  /** A clínica se formando: a gota se abre na peça da profissão, e a placa se escreve com o que a pessoa diz. */
+  /** A clínica se formando: a paisagem é a da profissão, e a placa se escreve com o que a pessoa diz. */
   interface Props { area: AreaAberta | null; jeito: Jeito; nome: string; endereco: string; pessoa: string; registro: string; atende: boolean; pronta: boolean; teste: number | null; onde: string }
   const { area, jeito, nome, endereco, pessoa, registro, atende, pronta, teste, onde }: Props = $props();
-  /** Guarda a peça só quando ela já chegou: a gota espera cheia, sem buraco no meio. */
-  let chegou = $state('');
+  const id = $derived(area?.id ?? null);
 </script>
 
 <aside class={{ pronta, quieta: onde === 'pediu' || onde === 'pedido' }} aria-label="A clínica até aqui">
-  <div class={['peca', { aberta: area && chegou === area.id }]}>
-    <span class="gota"><Gota t={132} /></span>
-    {#if area}{#key area.id}<img src={imagemDe(area.id)} alt="" width="320" height="320" onload={() => (chegou = area.id)} />{/key}{/if}
-  </div>
+  {#key id}<img class="paisagem" src={paisagemDe(id)} srcset="{paisagemDe(id)} 1000w, {paisagemDe(id, 2000)} 2000w" sizes="(max-width: 860px) 100vw, 100vw" alt="" />{/key}
+  {#if !area}<span class="gota"><Gota t={96} /></span>{/if}
   {#if area}
     <div class="placa sobe">
       <p class={['nome', { falta: !nome }]}>{nome || 'A sua clínica'}</p>
@@ -30,53 +27,46 @@
 
 <style>
   aside {
+    position: sticky;
+    top: 12px;
     display: grid;
-    justify-items: center;
+    align-content: end;
+    justify-items: start;
+    height: calc(100dvh - 80px);
+    min-height: 520px;
     min-width: 0;
+    padding: 20px;
+    border-radius: 26px;
+    overflow: hidden;
+    background: var(--nevoa);
   }
-  .peca {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 320px;
-    height: 320px;
-  }
-  .peca > * {
-    grid-area: 1 / 1;
-  }
-  .gota {
-    transition: opacity 260ms, scale 520ms var(--curva);
-  }
-  .aberta .gota {
-    opacity: 0;
-    scale: 1.9;
-  }
-  img {
+  .paisagem {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: contain;
-    clip-path: circle(0% at 50% 56%);
-    opacity: 0;
-  }
-  .aberta img {
-    opacity: 1;
-    clip-path: circle(75% at 50% 56%);
-    animation: abre 760ms var(--curva);
+    object-fit: cover;
+    animation: abre 900ms var(--curva);
   }
   @keyframes abre {
     from {
       opacity: 0;
-      clip-path: circle(12% at 50% 56%);
-      transform: scale(0.82);
+      scale: 1.1;
+      clip-path: circle(8% at 20% 80%);
     }
-    30% {
-      opacity: 1;
+    to {
+      clip-path: circle(150% at 20% 80%);
     }
   }
+  .gota {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
   .placa {
-    width: min(100%, 360px);
-    margin-top: -26px;
-    padding: 16px 18px 12px;
+    width: min(100%, 380px);
+    padding: 18px 20px 14px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
     background: #fff;
@@ -143,47 +133,40 @@
     display: none;
   }
   @media (max-width: 860px) {
-    /* No celular a peça e a placa ficam lado a lado, e a pergunta continua à vista. */
+    /* No celular a paisagem vira uma faixa, e a pergunta continua à vista. */
     aside {
-      grid-template-columns: 92px minmax(0, 1fr);
-      align-items: center;
-      justify-items: start;
-      gap: 12px;
-      min-height: 96px;
-    }
-    .peca {
-      width: 92px;
-      height: 92px;
+      position: relative;
+      top: 0;
+      height: 132px;
+      min-height: 0;
+      padding: 10px;
+      border-radius: 20px;
     }
     .gota :global(svg) {
       width: 54px;
       height: 54px;
     }
     .placa {
-      width: 100%;
-      margin: 0;
-      padding: 0;
-      border: 0;
-      background: none;
-      box-shadow: none;
+      width: auto;
+      max-width: 100%;
+      padding: 8px 14px;
     }
     .pronta .placa {
       transform: none;
-      box-shadow: none;
     }
     .nome {
       font-size: 16px;
     }
-    .quem {
+    .quem,
+    .end {
       display: none;
     }
     .rodape {
-      margin-top: 4px;
-      padding: 0;
-      border: 0;
-      justify-content: flex-start;
       flex-wrap: wrap;
       gap: 0 10px;
+      margin-top: 2px;
+      padding: 0;
+      border: 0;
     }
   }
 </style>

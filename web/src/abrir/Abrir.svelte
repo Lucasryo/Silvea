@@ -8,12 +8,13 @@
   import Nascendo from './Nascendo.svelte';
   import PopTermos from './PopTermos.svelte';
   import { resolve } from './conta';
-  import { enderecoDe, entradaDe, faltaNaSenha, jeitoDe, manda, pinFraco, telefoneBonito, UFS, type Comeco, type Endereco } from './dados';
+  import { areaDoEndereco, doSite, enderecoDe, entradaDe, faltaNaSenha, jeitoDe, manda, paisagemDe, pinFraco, telefoneBonito, UFS, type Comeco, type Endereco } from './dados';
 
   /** A clínica nasce em quatro perguntas, e ao lado ela vai se formando com o que se escreve. */
   type Onde = 'area' | 'clinica' | 'pessoa' | 'acesso' | 'pedido' | 'pediu' | 'pronta';
   const GUARDA = 'silvea.abrir';
   const PASSOS: Onde[] = ['area', 'clinica', 'pessoa', 'acesso'];
+  const NOMES: Partial<Record<Onde, string>> = { area: 'Profissão', clinica: 'Clínica', pessoa: 'Você', acesso: 'Acesso' };
 
   let c = $state.raw<Comeco | null>(null);
   let fora = $state('');
@@ -59,6 +60,8 @@
       g = JSON.parse(sessionStorage.getItem(GUARDA) ?? '{}') as typeof g;
     } catch { /* guarda de outra versão */ }
     const veio = location.hash.slice(1);
+    const busca = location.search;
+    if (busca && !veio) history.replaceState(null, '', location.pathname);
     const segredo = veio || g.segredo || '';
     if (g.f && (!veio || veio === g.segredo)) Object.assign(f, g.f);
     if (veio) {
@@ -77,6 +80,12 @@
     if (c.area) f.area = c.area;
     onde = c.area ? 'clinica' : 'area';
     guarda = segredo;
+    // Quem escolheu a profissão no site não escolhe de novo, e pode voltar para trocar.
+    const doSiteVeio = c.area ? null : areaDoEndereco(busca, c.areas ?? []);
+    if (doSiteVeio) {
+      f.area = doSiteVeio;
+      if (c.porta !== 'fila') void vai('clinica');
+    }
     if (f.nome) void confere();
   });
   let guarda = $state<string | null>(null);
@@ -180,17 +189,26 @@
 {#snippet pergunta(t: string, p: string)}<div class="sobe"><h1 tabindex="-1" bind:this={titulo}>{t}</h1><p class="apoio">{p}</p></div>{/snippet}
 
 <header class="alto">
-  <span class="linha"><Gota t={24} /><b>Silvea</b></span>
-  {#if n >= 0 && passos.length > 1}<span class="miudo" role="status">Passo {n + 1} de {passos.length}</span>{/if}
+  <a class="marca" href={doSite()}><Gota t={24} /><b>silvea</b></a>
+  {#if n >= 0 && passos.length > 1}
+    <ol class="trilha" aria-hidden="true">
+      {#each passos as p, i (p)}<li class={{ feito: i < n, agora: i === n, pronto: i === n && serve[onde] }}>{NOMES[p]}</li>{/each}
+    </ol>
+    <span class="so-leitor" role="status">Passo {n + 1} de {passos.length}</span>
+  {/if}
+  <a class="bt solto sai" href={doSite()}>Voltar ao site</a>
 </header>
-{#if n >= 0 && passos.length > 1}<div class="trilha" aria-hidden="true"><i style:scale="{(n + (serve[onde] ? 1 : 0.35)) / passos.length} 1"></i></div>{/if}
 
 {#if fora || c?.porta === 'fechada'}
   <main class="so">
+    <img class="fundo" src={paisagemDe(null, 2000)} alt="" />
+    <div class="cartao sobe">
     <Gota t={44} />
     <h1>{vencido ? 'Este convite não vale mais' : fora ? 'Este link não abriu' : 'A Silvea abre por convite'}</h1>
     <p class="apoio">{vencido ? 'Ele venceu ou já foi usado. Peça outro a quem mandou.' : fora || 'Quem conversa com você na Silvea manda um link pelo WhatsApp. É por ele que a sua clínica nasce.'}</p>
     {#if fora && !vencido}<button class="bt" onclick={() => location.reload()}>Tentar de novo</button>{/if}
+    <a class="bt tinta" href={doSite()}>Conhecer a Silvea</a>
+    </div>
   </main>
 {:else if c}
   <main class={['dupla', onde]}>
@@ -200,7 +218,10 @@
           {@render pergunta('Qual é a sua profissão?', 'O sistema inteiro vem dela: o menu, a consulta e as palavras.')}
           <div class="areas" role="radiogroup" aria-label="Profissão">
             {#each c.areas as a, i (a.id)}
-              <button type="button" class="pilula sobe" style:--i={i} role="radio" aria-checked={f.area === a.id} onclick={() => escolhe(a.id)}>{a.nome}</button>
+              <button type="button" class="opcao sobe" style:--i={i} role="radio" aria-checked={f.area === a.id} onclick={() => escolhe(a.id)}>
+                <img src={paisagemDe(a.id, 520)} alt="" width="520" height="650" />
+                <span>{a.nome}</span>
+              </button>
             {/each}
           </div>
           <p class="texto" aria-live="polite">{area?.texto ?? ''}</p>
@@ -278,13 +299,6 @@
   <main class="so espera" role="status"><Gota t={44} /><span class="so-leitor">Abrindo</span></main>
 {/if}
 
-<footer class="fim">
-  <details>
-    <summary>Créditos das imagens</summary>
-    <p>Modelos 3D modificados: coração (Freddan755), dentes (dewa), cachorro (Yury Misiyuk), joelho (Kayla Carter), mão (kevinruiz), rosto (Alexander Antipov), pé (mitch.harvey) e ossos do pé (IRevans), todos do Sketchfab. Licença <a href="https://creativecommons.org/licenses/by/4.0/deed.pt-br" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
-  </details>
-</footer>
-
 {#if lendo}<PopTermos de={lendo} onleu={(v) => (termos = v)} onaceita={() => (aceito = true)} onfecha={() => (lendo = null)} />{/if}
 
 <style>
@@ -292,74 +306,160 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 60px;
-    padding: 0 28px;
+    gap: 16px;
+    height: 68px;
+    padding: 0 clamp(18px, 3vw, 36px);
   }
-  .alto b {
-    font-size: 16px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
+  .marca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+  }
+  .marca b {
+    font-size: 19px;
+    font-weight: 650;
+    letter-spacing: -0.03em;
   }
   .trilha {
-    height: 2px;
+    display: flex;
+    gap: 6px;
+  }
+  .trilha li {
+    position: relative;
+    min-width: 92px;
+    padding-top: 10px;
+    color: var(--tinta-3);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .trilha li::before,
+  .trilha li::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 3px;
+    border-radius: 2px;
     background: var(--linha);
   }
-  .trilha i {
-    display: block;
-    height: 100%;
+  .trilha li::after {
     background: var(--cor);
     transform-origin: 0 0;
+    scale: 0 1;
     transition: scale 520ms var(--curva);
   }
+  .trilha .feito,
+  .trilha .agora {
+    color: var(--tinta);
+  }
+  .trilha .feito::after {
+    scale: 1 1;
+  }
+  .trilha .agora::after {
+    scale: 0.35 1;
+  }
+  .trilha .pronto::after {
+    scale: 1 1;
+  }
   main {
-    min-height: calc(100dvh - 118px);
+    min-height: calc(100dvh - 68px);
   }
   .so {
+    position: relative;
     display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 12px;
-    padding: 0 24px;
+    place-items: center;
+    margin: 0 12px 12px;
+    min-height: calc(100dvh - 80px);
+    padding: 24px;
+    border-radius: 26px;
+    overflow: hidden;
     text-align: center;
   }
-  .so p {
-    max-width: 380px;
+  .so .fundo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .cartao {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    width: min(100%, 460px);
+    padding: 36px 30px;
+    border-radius: 24px;
+    background: #fff;
+    box-shadow: var(--sombra-alta);
   }
   .espera {
     animation: surge 300ms 500ms backwards;
   }
   .dupla {
     display: grid;
-    grid-template-columns: minmax(0, 440px) minmax(0, 460px);
-    justify-content: center;
-    align-items: center;
-    gap: clamp(32px, 7vw, 110px);
-    padding: 24px 28px 40px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(24px, 4vw, 64px);
+    padding: 0 12px 12px clamp(18px, 3vw, 36px);
   }
   form {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
     align-content: center;
+    justify-self: center;
+    width: min(100%, 520px);
+    padding: 24px 0 40px;
   }
   h1 {
-    margin-bottom: 6px;
-    font-size: 29px;
-    letter-spacing: -0.032em;
+    margin-bottom: 8px;
+    font-family: Newsreader, Georgia, serif;
+    font-size: clamp(32px, 3.6vw, 46px);
+    font-weight: 420;
+    letter-spacing: -0.022em;
+    line-height: 1.08;
     outline: none;
   }
   form .apoio {
     font-size: 15px;
   }
   .areas {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+    gap: 10px;
   }
-  .areas .pilula {
-    min-height: 42px;
-    padding: 0 16px;
-    font-size: 14.5px;
+  .opcao {
+    display: grid;
+    gap: 7px;
+    padding: 5px 5px 9px;
+    border: 1px solid var(--linha);
+    border-radius: 16px;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.25;
+    align-content: start;
+    transition: translate 220ms var(--curva), box-shadow 220ms var(--curva), border-color 180ms;
+  }
+  .opcao:hover {
+    translate: 0 -3px;
+    box-shadow: var(--sombra);
+  }
+  .opcao[aria-checked='true'] {
+    border-color: var(--cor);
+    box-shadow: 0 0 0 3px var(--cor);
+    font-weight: 600;
+  }
+  .opcao img {
+    width: 100%;
+    height: 78px;
+    object-fit: cover;
+    border-radius: 11px;
+  }
+  .opcao span {
+    padding: 0 5px;
   }
   .texto {
     min-height: 21px;
@@ -445,55 +545,40 @@
     margin-top: 4px;
   }
   .pe .tinta {
-    min-width: 168px;
-    min-height: 44px;
-    padding-inline: 22px;
+    min-width: 180px;
+    min-height: 48px;
+    padding-inline: 24px;
     font-size: 15px;
   }
   .pe .solto {
     order: 1;
     min-height: 44px;
   }
-  .fim {
-    padding: 0 28px 20px;
-    color: var(--tinta-3);
-    font-size: 12.5px;
-  }
-  .fim summary {
-    width: fit-content;
-    padding: 6px 0;
-    cursor: pointer;
-  }
-  .fim p {
-    max-width: 620px;
-  }
-  .fim a {
-    text-decoration: underline;
-  }
   @media (max-width: 860px) {
-    .alto {
-      padding: 0 18px;
+    .trilha li {
+      min-width: 34px;
+      font-size: 0;
+    }
+    .sai {
+      white-space: nowrap;
+      font-size: 13px;
+      padding-inline: 8px;
     }
     .dupla {
-      grid-template-columns: minmax(0, 520px);
+      grid-template-columns: minmax(0, 1fr);
       align-content: start;
-      gap: 18px;
-      padding: 14px 18px 28px;
+      gap: 6px;
+      padding: 0 12px 24px;
     }
     .dupla > :global(aside) {
       order: -1;
     }
     form {
       gap: 17px;
-    }
-    h1 {
-      font-size: 25px;
+      padding: 14px 6px 24px;
     }
     .pe .tinta {
       flex: 1;
-    }
-    .fim {
-      padding: 0 18px 18px;
     }
   }
   @media (max-width: 360px) {

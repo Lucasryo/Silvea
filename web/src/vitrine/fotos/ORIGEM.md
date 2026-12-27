@@ -1,11 +1,20 @@
-# De onde vêm as paisagens do site
+# De onde vêm as paisagens do site e da abertura
 
 Recortes de panoramas do Poly Haven, https://polyhaven.com, em CC0 1.0 (domínio público): uso comercial livre, sem crédito obrigatório. Licença em https://polyhaven.com/license.
 
 | Foto | Panorama |
 |---|---|
-| `campo` e `compartilhar.jpg` | https://polyhaven.com/a/hilly_terrain_01 |
-| `lago` | https://polyhaven.com/a/lakeside_sunrise |
-| `mar` | https://polyhaven.com/a/umhlanga_sunrise |
+| `medica` e `compartilhar.jpg` | https://polyhaven.com/a/hilly_terrain_01 |
+| `odonto` | https://polyhaven.com/a/lakeside |
+| `veterinaria` | https://polyhaven.com/a/lilienstein |
+| `nutricao` | https://polyhaven.com/a/meadow_2 |
+| `psicologia` | https://polyhaven.com/a/kiara_1_dawn |
+| `fisioterapia` | https://polyhaven.com/a/alps_field |
+| `fono` | https://polyhaven.com/a/umhlanga_sunrise |
+| `terapia_ocupacional` | https://polyhaven.com/a/meadow |
+| `estetica` | https://polyhaven.com/a/lakeside_sunrise |
+| `podologia` | https://polyhaven.com/a/rainforest_trail |
+| `tarde` | https://polyhaven.com/a/immenstadter_horn |
+| `noite` | https://polyhaven.com/a/qwantani_dusk_2 |
 
-Refazer: baixar os três panoramas em JPG numa pasta e rodar `python -I ferramentas/vitrine_fotos.py PASTA`.
+Refazer: baixar os doze panoramas em JPG numa pasta e rodar `python -I ferramentas/vitrine_fotos.py PASTA`.

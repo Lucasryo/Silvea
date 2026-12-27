@@ -1,6 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { geraSite } from './ferramentas/site.mjs';
 
 const aqui = (f: string): string => fileURLToPath(new URL(f, import.meta.url));
 
@@ -16,8 +17,8 @@ export default defineConfig({
     modulePreload: { polyfill: false },
     manifest: true,
     reportCompressedSize: false,
-    // Seis portas: a equipe, o celular do paciente em /p, a televisão da sala em /tv, a plataforma, a abertura em /abrir e a vitrine, que é a página pública. Uma não baixa nada da outra.
-    rollupOptions: { input: { equipe: aqui('index.html'), paciente: aqui('p/index.html'), plataforma: aqui('plataforma/index.html'), tv: aqui('tv/index.html'), vitrine: aqui('vitrine/index.html'), abrir: aqui('abrir/index.html') } },
+    // Seis portas: a equipe, o celular do paciente em /p, a televisão da sala em /tv, a plataforma, a abertura em /abrir e a vitrine, que é o site público, com as páginas que `ferramentas/site.mjs` escreve. Uma não baixa nada da outra.
+    rollupOptions: { input: { equipe: aqui('index.html'), paciente: aqui('p/index.html'), plataforma: aqui('plataforma/index.html'), tv: aqui('tv/index.html'), ...geraSite(), abrir: aqui('abrir/index.html') } },
   },
   server: {
     allowedHosts: ['.localhost'],

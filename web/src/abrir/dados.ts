@@ -17,9 +17,13 @@ export const enderecoDe = (slug: string): string => `${slug}.${location.host.rep
 export const entradaDe = (slug: string, passe: string | null): string => `${location.protocol}//${enderecoDe(slug)}/${passe ? `#chegada=${passe}` : ''}`;
 export const manda = <T>(rota: string, corpo: unknown, repete = false): Promise<T> => pede<T>('POST', `/abertura/${rota}`, corpo, { publica: true, repete });
 
-const PECA: Partial<Record<AreaId, string>> = { odonto: 'odontologia', fono: 'fonoaudiologia', terapia_ocupacional: 'terapia-ocupacional' };
-const IMAGENS = import.meta.glob<string>('../vitrine/quadros/*.webp', { eager: true, query: '?url', import: 'default' });
-export const imagemDe = (a: AreaId): string => IMAGENS[`../vitrine/quadros/${PECA[a] ?? a}.webp`]!;
+const FOTOS = import.meta.glob<string>('../vitrine/fotos/*-{520,1000,2000}.avif', { eager: true, query: '?url', import: 'default' });
+/** A paisagem da profissão, a mesma do site. Sem profissão ainda, o fim do dia. */
+export const paisagemDe = (a: AreaId | null, largura: 520 | 1000 | 2000 = 1000): string => FOTOS[`../vitrine/fotos/${a ?? 'noite'}-${largura}.avif`]!;
+/** Quem vem do site já escolheu: `?area=veterinaria`. */
+export const areaDoEndereco = (busca: string, abertas: AreaAberta[]): AreaId | null => abertas.find((a) => a.id === new URLSearchParams(busca).get('area'))?.id ?? null;
+/** O site mora no endereço sem o `abrir`. */
+export const doSite = (): string => `${location.protocol}//${location.host.replace(/^abrir\./, '')}/vitrine/`;
 
 /** Trabalho comum de quem atende só. É sugestão: a pessoa troca. */
 export const jeitoDe = (a: AreaId | null): Jeito => (a === 'medica' || a === 'odonto' || a === 'veterinaria' ? 'equipe' : 'sozinho');

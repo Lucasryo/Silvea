@@ -1,4 +1,5 @@
 import '../app.css';
+import './abrir.css';
 import { gotaNoToque } from '../pecas/toque';
 import { mount } from 'svelte';
 import Abrir from './Abrir.svelte';

@@ -91,7 +91,7 @@ Todo documento sai do servidor em PDF, igual na tela, no e-mail, na impressora e
 De 0 a 10 e uma frase, pelo link, depois do atendimento. Uma vez por visita, no máximo uma por mês. Nota até 6 vira tarefa para a gerência no mesmo dia. O profissional vê a própria nota; comentário só com quem tem permissão. Nunca escolher quem recebe o convite pela nota esperada.
 
 ## Abrir a clínica sozinho
-O convite leva a pessoa a `abrir.<domínio>`: profissão, nome e endereço da clínica, quem atende, senha e PIN, em menos de três minutos, no celular ou no computador. A gota vira a peça da profissão escolhida, e no fim a pessoa já está dentro, sem entrar de novo.
+O convite leva a pessoa a `abrir.<domínio>`: profissão, nome e endereço da clínica, quem atende, senha e PIN, em menos de três minutos, no celular ou no computador. A paisagem da profissão escolhida ocupa a tela enquanto a clínica se forma, e no fim a pessoa já está dentro, sem entrar de novo.
 - **Horários numa frase:** "Atendo segunda a sexta, das 08:00 às 18:00, com almoço das 12:00 às 13:00." Cada palavra se troca com um toque, e a semana se monta ao lado. Os preços falam do mesmo jeito.
 - **Teste:** uma linha no menu diz quantos dias faltam. Quando acaba, nada para sozinho e nenhum dado fica preso: quem decide é uma pessoa da Silvea, depois de avisar, e levar tudo embora continua funcionando.
 - **Telas vazias que ensinam:** Hoje, Agenda, Pacientes, Atendimento, Caixa, Relatórios, Direção, Estoque, Orçamentos, Documentos e Retorno mostram um desenho vivo do que vão ser e um botão que dá o primeiro passo. Ver com exemplo escreve nomes inventados só no desenho, nunca nos números da clínica.
@@ -353,14 +353,15 @@ Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator ob
 Quanto devolve: vender o recurso a quem já pediu, parar um defeito sem tirar o sistema do ar, e saber do problema antes de a clínica ligar.
 
 ## O site
-Decisão do cliente em 27/12/2026, no lugar da imersão em 3D, que ficou feia: o site é branco, claro, com paisagens, conteúdo, números e planos. Fala pouco do sistema, porque concorrente também lê: sem tela, sem lista de recursos, sem Entrar e sem filme.
+Decisão do cliente em 27/12/2026, no lugar da imersão em 3D, que ficou feia: o site é branco, claro, com paisagens, conteúdo, números e planos, com o acabamento do salte.app como régua e o caminho até abrir a clínica. Fala pouco do sistema, porque concorrente também lê: sem tela e sem lista de ferramentas.
 
-- Uma página (`web/vitrine/index.html`), com texto no próprio HTML: chamada, números, as dez profissões, como começar, segurança, planos, perguntas e contato.
-- Só entra número e promessa que dá para provar. Sem cliente, depoimento ou porcentagem inventados. Preço não se escreve.
-- Para busca e para resposta de IA: título, descrição, dados estruturados (`Organization`, `SoftwareApplication`, `FAQPage`) e perguntas em texto. Mudou uma pergunta na tela, mude nos dados estruturados.
-- Paisagens CC0 do Poly Haven, com origem em `web/src/vitrine/fotos/ORIGEM.md`.
-- O contato fica em `web/src/vitrine/contato.ts`. Com o número, o botão abre a conversa já dizendo a clínica.
-- As imagens em `web/src/vitrine/quadros` sobraram para a tela de abertura (`web/src/abrir`).
+- **Cada profissão com a sua paisagem.** É a ideia que liga tudo: o topo troca de foto e de palavra com a profissão, cada uma tem a própria página, e a abertura da clínica continua na mesma paisagem.
+- **Páginas:** a inicial, uma por profissão, Segurança e Planos. O texto mora em `web/ferramentas/site-conteudo.mjs`, e `site.mjs` escreve o HTML antes de cada build. `web/vitrine` é gerada e não vai para o repositório.
+- **Botões:** Abrir minha clínica leva a `abrir.<domínio>/abrir/?area=...`, que já começa no segundo passo. Entrar pede o endereço da clínica. Conversar só aparece com o número em `web/src/vitrine/contato.ts`.
+- **Porta:** o que o visitante vê ao abrir depende do painel. Fechada, só quem tem convite; por pedido, deixa o contato; aberta, a clínica nasce na hora.
+- Só entra número e promessa que dá para provar. Sem cliente, depoimento ou porcentagem inventados. Preço não se escreve. Os avisos sobre a foto são exemplos com nomes inventados.
+- Para busca e para resposta de IA: texto no HTML, título e descrição por página e dados estruturados. Falta o domínio para endereço oficial, mapa do site e imagem de prévia.
+- A letra dos títulos, Newsreader, é só do site e da abertura. Paisagens CC0, com origem em `web/src/vitrine/fotos/ORIGEM.md`.
 
 ## Migrações
 
