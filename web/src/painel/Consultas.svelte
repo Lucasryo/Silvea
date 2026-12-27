@@ -6,6 +6,7 @@
   import { duracao, horaDe } from '../nucleo/tempo';
   import type { Compromisso } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import Vez from '../sala/Vez.svelte';
 
   /** O dia em um número, a barra de como ele anda e a próxima pessoa com a ação ao lado. */
   const { so, onabre }: { so: string | null; onabre: (c: Compromisso, de: Origem) => void } = $props();
@@ -33,7 +34,7 @@
       <div class="prox">
         <span class={['etiqueta', prox.situacao === 'chegou' ? 'agora' : '']}>{prox.situacao === 'chegou' ? `Espera há ${duracao(espera)}` : `Próxima, ${horaDe(prox.inicio, sessao.fuso)}`}</span>
         <button class="cresce corta" onclick={(e) => onabre(prox, origemDe(e))}><b>{prox.paciente.nome}</b> <span>{agenda.nomeTipo(prox.tipo_id)} com {agenda.prof(prox.profissional_id)?.curto ?? ''}</span></button>
-        {#if prox.situacao === 'chegou' && sessao.pode('MovimentarFila')}<button class="bt tinta" onclick={() => void agenda.passa(prox.id, 'atendimento')}>Chamar</button>
+        {#if prox.situacao === 'chegou' && sessao.pode('MovimentarFila')}{#key prox.id}<Vez c={prox} forte />{/key}
         {:else if sessao.pode('MovimentarFila')}<button class="bt" onclick={() => void agenda.passa(prox.id, 'chegou')}>Chegou</button>{/if}
       </div>
     {:else}<p class="prox apoio">{dia.length ? 'Ninguém mais marcado para hoje.' : 'Ninguém marcado para hoje.'}</p>{/if}
