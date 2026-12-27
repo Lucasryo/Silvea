@@ -9,6 +9,7 @@
   import type { Id, Instante } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import { chamadas } from './chamadas.svelte';
 
   /** Ligar uma televisão à clínica: ela mostra seis números, a recepção escreve aqui, pronto. */
   interface Tela { id: Id; nome: string; recado: string | null; so_o_primeiro: boolean; ligada_em: Instante; por: string; versao: number }
@@ -25,6 +26,7 @@
     try {
       telas = (await le<{ itens: Tela[] }>('/telas')).itens;
       nova ||= !telas.length;
+      chamadas.televisao = telas.length > 0;
     } catch (e) {
       erro = recado(e);
     }

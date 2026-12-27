@@ -3,6 +3,7 @@
   import { horaDe } from '../nucleo/tempo';
   import type { Compromisso } from '../nucleo/tipos';
   import { chamadas } from './chamadas.svelte';
+  import { daParaChamar } from './passo';
 
   /** Põe o nome na televisão da sala. Dá para chamar de novo e para tirar. */
   const { c, todo = false }: { c: Compromisso; todo?: boolean } = $props();
@@ -17,9 +18,9 @@
   }
 </script>
 
-{#if sessao.pode('MovimentarFila') && (c.situacao === 'chegou' || (c.situacao === 'atendimento' && ja))}
+{#if sessao.pode('MovimentarFila') && daParaChamar(c, Boolean(ja), sessao.agora, todo)}
   <div class={['chamar', { todo }]}>
-    <button class={['bt', { todo }]} disabled={indo} onclick={chama}>{ja ? 'Chamar de novo' : 'Chamar na tela'}</button>
+    <button class={['bt', { todo }]} disabled={indo} onclick={chama}>{ja ? 'Chamar de novo' : chamadas.televisao ? 'Chamar na tela' : 'Chamar'}</button>
     {#if ja}
       <p class="miudo">{ja.por.split(' ')[0]} chamou às {horaDe(ja.quando, sessao.fuso)}{ja.sala ? `, ${ja.sala}` : ''}{ja.vezes > 1 ? `. Já são ${ja.vezes} vezes` : ''}.<button class="bt link" onclick={() => chamadas.tira(ja)}>Tirar da tela</button></p>
     {/if}
