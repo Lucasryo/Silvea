@@ -4,13 +4,16 @@ import { semAcento } from '../nucleo/texto';
 
 const MIN = 60_000;
 export const TROCA = 5;
-export const VIAS: Record<Via, string> = { ev: 'Na veia', im: 'No músculo', sc: 'Sob a pele', vo: 'Pela boca' };
+export const VIAS: Record<Via, string> = { ev: 'Na veia', im: 'No músculo', sc: 'Sob a pele', vo: 'Pela boca', outra: 'Outra via' };
+/** As que a folha oferece. `outra` ainda não se escolhe: só aparece no item que já veio com ela. */
+export const viasDe = (v: Via): Via[] => (Object.keys(VIAS) as Via[]).filter((x) => x !== 'outra' || v === 'outra');
 const porMinuto = (i: ItemInfusao): number | null => (i.via === 'ev' && i.volume_ml && i.minutos ? i.volume_ml / i.minutos : null);
 /** Vinte gotas por mL, o equipo comum. */
 export const gotas = (i: ItemInfusao): number | null => ((v) => (v === null ? null : Math.round(v * 20)))(porMinuto(i));
 export const mlh = (i: ItemInfusao): number | null => ((v) => (v === null ? null : Math.round(v * 600) / 10))(porMinuto(i));
 export function faltaNoItem(i: ItemInfusao): string {
   if (!i.dose.trim()) return 'a dose';
+  if (i.via === 'outra') return i.observacao.trim() ? '' : 'dizer por onde';
   if (i.via !== 'ev') return '';
   return !i.volume_ml ? 'o volume' : !i.minutos ? 'o tempo' : '';
 }
