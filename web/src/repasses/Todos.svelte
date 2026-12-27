@@ -76,6 +76,15 @@
     .folga {
       display: none;
     }
+    th.num,
+    td.num {
+      padding-inline: 7px;
+    }
+  }
+  @media (max-width: 1260px) {
+    .larga {
+      display: none;
+    }
   }
   @media (min-width: 761px) {
     .celular {

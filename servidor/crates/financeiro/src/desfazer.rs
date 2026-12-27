@@ -347,7 +347,9 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
     // Pago em parte, a conta encolheu e entrou de uma vez. O que volta é ela inteira, sem forma de pagamento.
     let sem_forma =
         l.antes.get("forma").or_else(|| l.atual.as_ref()?.get("forma")).is_none_or(Value::is_null);
-    let era_esperado = !l.mudou("situacao") || diz(l.antes.get("situacao")) == "previsto";
+    // Quando a situação não mudou, vale a de agora: dinheiro trazido de outro sistema já entrou e pode não ter forma.
+    let era = if l.mudou("situacao") { l.antes.get("situacao") } else { l.v("situacao") };
+    let era_esperado = diz(era) == "previsto";
     if l.mudou("valor") && sem_forma && era_esperado {
         let inteira = n.escreve(Tipo::Reais, l.antes.get("valor"));
         return Some(match (entrada, n.nome(l.v("paciente_id"))) {
@@ -376,11 +378,12 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
     }
     if l.mudou("forma") || l.mudou("valor") {
         let v = |c: &str| l.antes.get(c).or_else(|| l.atual.as_ref()?.get(c));
-        return Some(format!(
-            "{o_que} volta a ser {} em {}.",
-            n.escreve(Tipo::Reais, v("valor")),
-            n.escreve(FORMAS, v("forma"))
-        ));
+        let inteiro = n.escreve(Tipo::Reais, v("valor"));
+        return Some(if sem_forma {
+            format!("{o_que} volta a ser {inteiro}, sem forma de pagamento.")
+        } else {
+            format!("{o_que} volta a ser {inteiro} em {}.", n.escreve(FORMAS, v("forma")))
+        });
     }
     None
 }
