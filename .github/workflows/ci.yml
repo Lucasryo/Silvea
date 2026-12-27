@@ -135,6 +135,14 @@ jobs:
             done
           done
 
+      - name: A cópia avulsa sai e volta
+        env: { SILVEA_BANCO_DONO: "postgres://silvea_admin:dev@localhost/zero" }
+        run: |
+          # Trava só se confere em linha que existe: sem limite preenchido, a cópia voltaria sem provar nada.
+          test "$(psql "$SILVEA_BANCO_DONO" -Atc "select exists (select from planos where limites <> '{}') and exists (select from limites_clinica where limites <> '{}')")" = t
+          copia=$(../entrega/copia.sh "$RUNNER_TEMP")
+          ../entrega/testa-copia.sh "$copia"
+
       - name: Uma clínica vai para o banco só dela
         env: { DE: "postgres://silvea_admin:dev@localhost/zero", PARA: "postgres://silvea_admin:dev@localhost/celula" }
         run: |

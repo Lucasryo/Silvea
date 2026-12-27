@@ -54,7 +54,7 @@ Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo,
 2. **Formatação e clippy**, sem aviso.
 3. **Testes do servidor**, com Postgres. `ferramentas/ci/molde.sh` põe as migrações uma vez no molde do banco, e cada teste nasce pronto.
 4. **Web**: tipos, testes, montagem e orçamento de peso.
-5. **Migrações e carga**: do zero, em cima do banco de antes, e a versão curta do teste de 1200 pessoas, com limite de tempo de resposta.
+5. **Migrações e carga**: do zero, em cima do banco de antes, a cópia avulsa que sai e volta, e a versão curta do teste de 1200 pessoas, com limite de tempo de resposta.
 6. **Segurança**: dependência com falha conhecida e segredo no código.
 7. **Telas** (`telas.yml`): sobe o sistema com os exemplos e passa pela clínica de cada profissão, no computador e no celular, com `volta.js` e `responsivo.js`. As capturas ficam guardadas só quando falha. Toda noite, na `main`, vão os outros tamanhos, as janelas e a consulta aberta.
 
