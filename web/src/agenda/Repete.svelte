@@ -13,7 +13,7 @@
 
   /** "Repete toda semana", dentro de Marcar. Devolve as datas já conferidas, ou nada enquanto é uma vez só. */
   export interface Serie { inicios: Instante[]; presas: number; lendo: boolean; fala: string }
-  interface Props { prof: Id; tipo: Id; sala: Id | null; aparelho: Id; dur: number; dia: Dia; min: number; ja?: boolean | undefined; /** O nome do serviço, quando ele é o de quem vem pela primeira vez. */ primeira?: string; /** O serviço da segunda vez em diante. */ segue?: { tipo: Id; nome: string; dur: number } | null; oniguais?: ((v: boolean) => void) | undefined; onmuda: (s: Serie | null) => void }
+  interface Props { prof: Id; tipo: Id; sala: Id | null; aparelho: Id; dur: number; dia: Dia; min: number; ja?: boolean | undefined; /** O nome do serviço, quando ele é o de quem vem pela primeira vez. */ primeira?: string; /** O serviço da segunda vez em diante. */ segue?: { tipo: Id; nome: string; dur: number; preco?: string } | null; oniguais?: ((v: boolean) => void) | undefined; onmuda: (s: Serie | null) => void }
   const { prof, tipo, sala, aparelho, dur, dia, min, ja, primeira = '', segue = null, oniguais, onmuda }: Props = $props();
   /** A série não entrou porque alguém marcou antes: confere de novo. */
   export const confere = (): void => void vez++;
@@ -117,7 +117,7 @@
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {#if primeira && outras > 0}
         <div class="so-uma linha quebra">
-          <p class="cresce" role="status">{#if segue}Só a primeira é <b>{primeira}</b>. {outras === 1 ? 'A outra entra' : `As outras ${outras} entram`} como <b>{segue.nome}</b>, {duracao(segue.dur)}.{:else}As {inicios.length} datas entram como <b>{primeira}</b>.{oniguais ? '' : ' Para mudar, escolha outro serviço ali em cima.'}{/if}</p>
+          <p class="cresce" role="status">{#if segue}Só a primeira é <b>{primeira}</b>. {outras === 1 ? 'A outra entra' : `As outras ${outras} entram`} como <b>{segue.nome}</b>, {[duracao(segue.dur), segue.preco].filter(Boolean).join(', ')}.{:else}As {inicios.length} datas entram como <b>{primeira}</b>.{oniguais ? '' : ' Para mudar, escolha outro serviço ali em cima.'}{/if}</p>
           {#if oniguais}<button type="button" class="bt" onclick={() => oniguais(Boolean(segue))}>{segue ? 'Deixar todas iguais' : 'Só a primeira'}</button>{/if}
         </div>
       {/if}

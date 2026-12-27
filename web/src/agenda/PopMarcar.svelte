@@ -77,7 +77,7 @@
   let iguais = $state(false);
   const primeira = $derived(ehPrimeira(agenda.nomeTipo(tipo)) ? agenda.nomeTipo(tipo) : '');
   const depois = $derived(primeira ? depoisDaPrimeira(faz, tipo) : undefined);
-  const segue = $derived(depois && !iguais ? { tipo: depois.id, nome: depois.nome, dur: agenda.duracaoDe(prof, depois.id) } : null);
+  const segue = $derived(depois && !iguais ? { tipo: depois.id, nome: depois.nome, dur: agenda.duracaoDe(prof, depois.id), preco: dizPreco(precos, depois.id, prof) } : null);
   /** A sala fixa de quem atende, enquanto estiver em uso. */
   const fixa = $derived(agenda.prof(prof)?.sala_id ?? null);
   const salaFinal = $derived(sala !== undefined ? sala : agenda.salas.some((s) => s.id === fixa) ? fixa : null);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { anda, dataFalada, datas, falaRegra, impede, porMes, type Regra } from './serie';
+import { anda, dataFalada, datas, falaRegra, impede, minutosDe, porJeito, porMes, type Regra } from './serie';
 
 const SP = 'America/Sao_Paulo';
 const toda = (dias: number[], mais: Partial<Regra> = {}): Regra => ({ dias, cada: 1, vezes: 4, ate: null, ...mais });
@@ -38,4 +38,23 @@ it('agrupa por mês e fala a data', () => {
 it('mudar um leva os outros a mesma distância, na hora do relógio', () => {
   const v = [{ id: 'a', inicio: '2026-12-22T17:00:00.000Z' }, { id: 'b', inicio: '2026-12-29T17:00:00.000Z' }];
   expect(anda(v, v[0]!.inicio, '2026-12-24T18:30:00.000Z', SP).map((x) => dataFalada(x.inicio, SP))).toEqual(['qui, 24/12 às 15:30', 'qui, 31/12 às 15:30']);
+});
+it('ao mudar a série, cada data é conferida com o próprio serviço e o próprio tempo', () => {
+  const v = [
+    { inicio: '2026-12-22T17:00:00Z', tipo: 'primeira', dur: 80 },
+    { inicio: '2026-12-29T17:00:00Z', tipo: 'sessao', dur: 50 },
+    { inicio: '2027-01-05T17:00:00Z', tipo: 'sessao', dur: 50 },
+  ];
+  expect(porJeito(v)).toEqual([
+    { tipo_id: 'primeira', duracao_min: 80, inicios: [v[0]!.inicio] },
+    { tipo_id: 'sessao', duracao_min: 50, inicios: [v[1]!.inicio, v[2]!.inicio] },
+  ]);
+  // A data trocada para antes da primeira continua sessão: a ordem não decide o serviço.
+  expect(porJeito([v[0]!, { ...v[1]!, inicio: '2026-12-21T17:00:00Z' }])[1]).toEqual({ tipo_id: 'sessao', duracao_min: 50, inicios: ['2026-12-21T17:00:00Z'] });
+});
+it('uma sessão mais longa ou com aparelho vai à parte, e série toda igual é um pedido só', () => {
+  const s = { tipo: 'sessao', dur: 50 };
+  expect(porJeito([{ ...s, inicio: 'a' }, { ...s, inicio: 'b' }, { ...s, inicio: 'b' }])).toEqual([{ tipo_id: 'sessao', duracao_min: 50, inicios: ['a', 'b'] }]);
+  expect(porJeito([{ ...s, inicio: 'a' }, { ...s, inicio: 'b', dur: 80 }, { ...s, inicio: 'c', aparelho: 'laser' }]).map((g) => [g.duracao_min, g.equipamento_id, g.inicios])).toEqual([[50, undefined, ['a']], [80, undefined, ['b']], [50, 'laser', ['c']]]);
+  expect(minutosDe({ inicio: '2026-12-22T17:00:00Z', fim: '2026-12-22T18:20:00Z' })).toBe(80);
 });

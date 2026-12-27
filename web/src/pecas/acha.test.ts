@@ -19,5 +19,11 @@ test('ao sair sem escolher, a frase só fala do que está na tela', () => {
 test('quem não pode criar ficha não recebe esse botão', () => {
   expect(daParaCriar({ ...nova, cria: false })).toBe(false);
   expect(aoSair({ ...nova, cria: false }, true)).toEqual({ fala: 'Nenhum animal com esse nome. Confira como está escrito.' });
-  expect(daParaCriar({ buscou: 'So', cria: true })).toBe(false);
+  expect(daParaCriar({ ...nova, texto: 'So', buscou: 'So' })).toBe(false);
+});
+test('enquanto o nome inteiro não foi procurado, não oferece criar a metade dele', () => {
+  const metade = { ...nova, buscou: 'Sofia' };
+  expect(daParaCriar(metade)).toBe(false);
+  expect(aoSair(metade, false)?.botao).toBeUndefined();
+  expect(daParaCriar({ ...nova, texto: 'Sofia Prado ' })).toBe(true);
 });

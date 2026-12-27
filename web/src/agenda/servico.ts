@@ -65,11 +65,14 @@ export const dizTudo = (o: { tipo: Id; prof: Id | ''; dur: number }, p: Precos |
 /** O serviço de quem vem pela primeira vez: "Primeira conversa", "Primeira consulta", "Avaliação". Reavaliação não é. */
 export const ehPrimeira = (nome: string): boolean => /\bprimeir[oa]\b|^avaliacao( inicial)?$/.test(semAcento(nome).trim());
 type Feito = Pick<TipoAtendimento, 'id' | 'nome' | 'especialidade'>;
-/** O que vem depois do primeiro com a mesma pessoa: a sessão, o retorno. Da mesma especialidade, quando há. Sem nenhum, nada. */
+/**
+ * O que vem depois do primeiro com a mesma pessoa, só quando o nome diz: "Sessão", "Retorno". Aplicação e limpeza são
+ * escolha de gente, porque o preço é outro. De outra especialidade também não: sem nenhum, nada.
+ */
 export function depoisDaPrimeira<T extends Feito>(faz: T[], primeira: Id): T | undefined {
   const area = faz.find((t) => t.id === primeira)?.especialidade ?? null;
-  const outros = faz.filter((t) => !ehPrimeira(t.nome));
-  return outros.find((t) => (t.especialidade ?? null) === area) ?? outros[0];
+  const segue = faz.filter((t) => /^(sessao|retorno)\b/.test(semAcento(t.nome).trim()));
+  return segue.find((t) => (t.especialidade ?? null) === area) ?? segue.find((t) => !t.especialidade);
 }
 /** O serviço que já vem marcado quando ninguém escolheu: o primeiro da lista, ou o que segue, para quem já teve a primeira vez. */
 export function tipoDeSaida(faz: Feito[], quem: { ultima_visita: unknown; proximos: { tipo_id: Id }[] } | undefined): Id | '' {

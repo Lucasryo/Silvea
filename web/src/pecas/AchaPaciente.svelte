@@ -42,7 +42,7 @@
   /** A peça pode chegar depois de a janela já ter escolhido onde pôr o foco. */
   onMount(() => void (foco && campo.focus({ preventScroll: true })));
   const nome = (p: PacienteCurto): string => p.nome_social ?? p.nome;
-  const total = $derived(itens.length + (daParaCriar({ buscou, cria: Boolean(onnovo) }) ? 1 : 0));
+  const total = $derived(itens.length + (daParaCriar({ texto, buscou, cria: Boolean(onnovo) }) ? 1 : 0));
   const estado = $derived({ texto, buscou, achou: itens.length, pego, cria: Boolean(onnovo) });
   const saida = $derived(saiu && !aberto ? aoSair(estado, Boolean(pal.bicho)) : null);
 

@@ -61,6 +61,22 @@ export function dataFalada(i: Instante, fuso: string): string {
   return `${SEMANA[diaDaSemana(dia)]!.slice(0, 3)}, ${diaCurto(dia)} às ${horaDe(i, fuso)}`;
 }
 
+/** Uma data da série com o que é só dela: o serviço, o tempo e o aparelho. */
+export interface Vestida { inicio: Instante; tipo: Id; dur: number; aparelho?: Id | null }
+export interface Conferir { tipo_id: Id; duracao_min: number; equipamento_id?: Id; inicios: Instante[] }
+/** Ao andar, cada horário fica com o próprio serviço e o próprio tempo. Confere os iguais juntos, um pedido para cada jeito. */
+export function porJeito(v: Vestida[]): Conferir[] {
+  const m = new Map<string, Conferir>();
+  for (const x of v) {
+    const chave = [x.tipo, x.dur, x.aparelho ?? ''].join('/');
+    const g = m.get(chave) ?? { tipo_id: x.tipo, duracao_min: x.dur, ...(x.aparelho && { equipamento_id: x.aparelho }), inicios: [] };
+    if (!g.inicios.includes(x.inicio)) g.inicios.push(x.inicio);
+    m.set(chave, g);
+  }
+  return [...m.values()];
+}
+export const minutosDe = (c: { inicio: Instante; fim: Instante }): number => (Date.parse(c.fim) - Date.parse(c.inicio)) / 60_000;
+
 /** O passeio inteiro da série quando um dos horários muda: todos andam a mesma distância, na hora do relógio. */
 export function anda(v: { id: Id; inicio: Instante }[], de: Instante, para: Instante, fuso: string): { id: Id; inicio: Instante }[] {
   const [a, b] = [partes(de, fuso), partes(para, fuso)];

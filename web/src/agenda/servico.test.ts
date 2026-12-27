@@ -69,6 +69,21 @@ test('quem já teve a primeira conversa abre com a sessão, e quem é novo com a
 test('o que vem depois da primeira é da mesma especialidade, quando há', () => {
   const faz = [tipo('a', 'Avaliação', 'Fisioterapia'), tipo('o', 'Sessão de fono', 'Fonoaudiologia'), tipo('f', 'Sessão de fisioterapia', 'Fisioterapia')];
   expect(depoisDaPrimeira(faz, 'a')?.id).toBe('f');
-  expect(depoisDaPrimeira(faz.slice(0, 2), 'a')?.id).toBe('o');
+  expect(depoisDaPrimeira(faz.slice(0, 2), 'a')).toBeUndefined();
+  expect(depoisDaPrimeira([...faz.slice(0, 2), tipo('r', 'Retorno')], 'a')?.id).toBe('r');
   expect(depoisDaPrimeira(faz.slice(0, 1), 'a')).toBeUndefined();
+});
+/** As listas de verdade das clínicas de exemplo, na ordem delas: `banco/exemplo-areas.sql` e `banco/exemplo.sql`. */
+const ALVA = ['Avaliação', 'Aplicação', 'Cuidado da pele', 'Podologia', 'Retorno'].map((n) => tipo(n, n));
+const AROEIRA = ['Avaliação', 'Limpeza', 'Restauração', 'Canal', 'Implante', 'Retorno'].map((n) => tipo(n, n));
+test('na estética e no dentista, quem volta não abre com aplicação nem limpeza', () => {
+  const volta = { ultima_visita: '2026-12-20', proximos: [] };
+  for (const casa of [ALVA, AROEIRA]) {
+    expect(tipoDeSaida(casa, volta)).toBe('Retorno');
+    expect(depoisDaPrimeira(casa, 'Avaliação')?.id).toBe('Retorno');
+    // Sem sessão nem retorno na lista, nada muda: fica o primeiro, e a série segue igual.
+    const sem = casa.filter((t) => t.nome !== 'Retorno');
+    expect(tipoDeSaida(sem, volta)).toBe('Avaliação');
+    expect(depoisDaPrimeira(sem, 'Avaliação')).toBeUndefined();
+  }
 });
