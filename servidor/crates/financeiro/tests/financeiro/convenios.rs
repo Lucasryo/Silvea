@@ -172,6 +172,69 @@ async fn particular_nasce_ligado_ao_que_ja_pagou(dono: PgPool) {
     assert_eq!(b.da_visita(v).await, Value::Null);
 }
 
+/// A conta já tinha desconto quando a consulta terminou. O atendimento nasce com ele, mesmo antes de o dinheiro entrar.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn desconto_dado_antes_do_fim_chega_a_quem_atendeu(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(None).await;
+    let v = b.marca(0).await;
+    let conta = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 35_000, "vence_em": p.hoje.to_string(),
+        "paciente_id": p.paciente(), "compromisso_id": v });
+    let l = p.certo(Financeiro, "POST", "/caixa", conta).await["itens"][0].clone();
+    let menos = json!({ "versao": 1, "valor": 5000, "motivo": "Cliente antigo", "pin": apoio::PIN });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/desconto", &l), menos).await;
+    let deu = p.b.passo(0).await;
+    b.passa(v, "finalizado").await;
+    let confere = async |situacao: &str, desconto: i64, nome: Value| {
+        let f = b.da_visita(v).await;
+        assert_eq!(
+            [&f["situacao"], &f["valor"], &f["desconto"], &f["abatido"], &f["taxa"], &f["desconto_nome"]],
+            [&json!(situacao), &json!(35_000), &json!(desconto), &json!(desconto), &json!(0), &nome]
+        );
+    };
+    let nome = || json!("Abatido no pagamento");
+    confere("aguarda", 5000, nome()).await;
+    // O desconto foi engano: a conta volta ao cheio, e o atendimento também. Refazer traz os dois.
+    for (ida, desconto) in [("desfazer", 0), ("refazer", 5000)] {
+        let (st, r) = p.b.volta(0, Gerencia, deu, ida).await;
+        assert_eq!(st.as_u16(), 200, "{ida}: {r}");
+        confere("aguarda", desconto, if desconto > 0 { nome() } else { Value::Null }).await;
+    }
+    let versao = p.conta("select versao::bigint from lancamentos").await;
+    let paga = json!({ "versao": versao, "forma": "pix" });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &l), paga).await;
+    confere("recebido", 5000, nome()).await;
+}
+
+/// Ligar à mão um atendimento a uma conta com desconto dá o mesmo que descontar depois de ligar.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn ligar_a_uma_conta_com_desconto_leva_o_desconto(dono: PgPool) {
+    let p = palco(dono).await;
+    for (paga, situacao) in [(false, "aguarda"), (true, "recebido")] {
+        let conta = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 40_000, "vence_em": p.hoje.to_string(),
+            "paciente_id": p.paciente() });
+        let l = p.certo(Financeiro, "POST", "/caixa", conta).await["itens"][0].clone();
+        let menos = json!({ "versao": 1, "valor": 5000, "motivo": "Cliente antigo", "pin": apoio::PIN });
+        let l = p.certo(Financeiro, "POST", &rota("/caixa/{}/desconto", &l), menos).await;
+        if paga {
+            p.confirma(&l, 0).await;
+        }
+        // Um já nasce ligado. O outro nasce solto, com um desconto só dele, e se liga depois.
+        let nasce = p.atende(json!({ "valor": 24_000, "lancamento_id": l["id"] })).await;
+        let solto = p.atende(json!({ "valor": 16_000, "desconto": 1000, "desconto_nome": "Material" })).await;
+        let liga = json!({ "versao": solto["versao"], "lancamento_id": l["id"] });
+        let solto = p.certo(Gerencia, "PATCH", &rota("/producao/{}", &solto), liga).await;
+        assert_eq!((&nasce["situacao"], &nasce["desconto"]), (&json!(situacao), &json!(3000)));
+        assert_eq!((&solto["situacao"], &solto["desconto"]), (&json!(situacao), &json!(3000)));
+        assert_eq!(solto["desconto_nome"], "Material");
+        // Tirou a ligação: fica só o desconto que era dele.
+        let tira = json!({ "versao": solto["versao"], "lancamento_id": null });
+        let solto = p.certo(Gerencia, "PATCH", &rota("/producao/{}", &solto), tira).await;
+        assert_eq!((&solto["situacao"], &solto["desconto"]), (&json!("aguarda"), &json!(1000)));
+    }
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn quem_ninguem_cobrou_pergunta_uma_vez_so(dono: PgPool) {
     let b = monta(dono).await;

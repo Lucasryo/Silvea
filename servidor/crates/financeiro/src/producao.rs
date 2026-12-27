@@ -33,6 +33,9 @@ pub struct Producao {
     mes: Mes,
     valor: i64,
     desconto: i64,
+    /// Quanto do desconto veio do pagamento ligado.
+    #[serde(skip)]
+    abatido: i64,
     desconto_nome: Option<String>,
     taxa: i64,
     situacao: String,
@@ -52,7 +55,7 @@ pub struct Producao {
 async fn le(tx: &mut Tx, id: Uuid) -> Resposta<Producao> {
     sqlx::query_as(
         "select id, profissional_id, paciente_id, procedimento_id, convenio_id, compromisso_id, lancamento_id, dia, mes, \
-            valor, desconto, desconto_nome, taxa, situacao, recebido_em, explicacao, fechamento_id is not null as fechado, \
+            valor, desconto, abatido, desconto_nome, taxa, situacao, recebido_em, explicacao, fechamento_id is not null as fechado, \
             repasse_fixo, automatica, entrega_id, senha, versao from producao where id = $1",
     )
     .bind(id)
@@ -517,6 +520,10 @@ pub async fn lanca(
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
+    if let Some(l) = n.lancamento_id {
+        // A conta pode já ter desconto ou devolução: a linha leva a parte dela.
+        acerta(&mut tx, &s, l, None, false, "").await?;
+    }
     let p = le(&mut tx, id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(p)))
@@ -606,9 +613,11 @@ pub async fn muda(
         ));
     }
     let valor = m.valor.unwrap_or(antes.valor);
-    let desconto = m.desconto.unwrap_or(antes.desconto);
     // Linha cancelada larga o pagamento: ele fica livre para cobrir outra.
     let lancamento = if cancela { None } else { m.lancamento_id.unwrap_or(antes.lancamento_id) };
+    // O abatimento veio do pagamento e fica com ele. O desconto que era só da linha continua nela.
+    let larga = antes.lancamento_id.is_some() && lancamento != antes.lancamento_id;
+    let desconto = m.desconto.unwrap_or(if larga { antes.desconto - antes.abatido } else { antes.desconto });
     let (mut situacao, mut recebido_em, mut taxa) = match m.situacao.as_deref() {
         Some(nova) => (nova, None, 0),
         // Sessão de pacote pago antes da Silvea: está paga, e não há lançamento para mostrar.
@@ -627,7 +636,8 @@ pub async fn muda(
             "with m as (update producao p set profissional_id = coalesce($5, p.profissional_id), \
                           procedimento_id = coalesce($6, p.procedimento_id), \
                           convenio_id = case when $7 then $8 else p.convenio_id end, dia = coalesce($9, p.dia), \
-                          valor = $10, desconto = $11, desconto_nome = coalesce($12, p.desconto_nome), \
+                          valor = $10, desconto = $11, abatido = case when $20 then 0 else least(p.abatido, $11) end, \
+                          desconto_nome = coalesce($12, case when $20 then nullif(p.desconto_nome, 'Abatido no pagamento') else p.desconto_nome end), \
                           lancamento_id = $13, situacao = $14, recebido_em = $15, taxa = $16, \
                           explicacao = case when $17::text is not null then $17 when $14 = p.situacao then p.explicacao end, \
                           senha = case when $18 then $19 else p.senha end, versao = p.versao + 1 \
@@ -655,11 +665,17 @@ pub async fn muda(
     .bind(explicacao)
     .bind(mexe_na_senha)
     .bind(senha)
+    .bind(larga)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
     if nova.is_none() {
         return Err(Erro::VersaoAntiga);
+    }
+    if let Some(l) = lancamento
+        && (Some(l) != antes.lancamento_id || m.valor.is_some() || m.desconto.is_some())
+    {
+        acerta(&mut tx, &s, l, None, false, "").await?;
     }
     if cancela {
         // As outras parcelas são do mesmo atendimento. A que já entrou fica: tirar dinheiro é no caixa.
