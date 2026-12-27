@@ -13,7 +13,10 @@ Uma foto por guia, do assunto do título, em dois cortes: o do cartão da lista 
 | `faltas` | https://www.pexels.com/photo/6812479/ |
 | `lgpd` | https://www.pexels.com/photo/29940222/ |
 | `escolher-sistema` | https://www.pexels.com/photo/6285362/ |
+| `mensagem-de-confirmacao` | https://www.pexels.com/photo/8367778/ |
+| `atestado-digital` | https://www.pexels.com/photo/5998454/ |
+| `prontuario-psicologico` | https://www.pexels.com/photo/5699456/ |
 
 O que mudou: corte, luz e cor. Na de receita digital, a placa em outro idioma saiu da parede.
 
-Refazer: baixar os nove originais numa pasta, um `<número>.jpg` por foto, e rodar `python -I ferramentas/vitrine_guias.py PASTA`.
+Refazer: baixar os doze originais numa pasta, um `<número>.jpg` por foto, e rodar `python -I ferramentas/vitrine_guias.py PASTA`.

@@ -77,14 +77,16 @@ ${PROFISSOES.map((p) => `        <li><a href="${casaDe(p.caminho)}">${oficio(p.a
         <li><a href="${BASE}#perguntas">Perguntas</a></li>
       </ul>
       ${abrir(`Testar ${TESTE} dias`)}
+      <button type="button" class="bt claro" popovertarget="pop-entrar">Entrar na clínica</button>
     </div>
 
     <div id="pop-entrar" class="pop pop-entrar" popover>
       <h2>Entrar na sua clínica</h2>
       <p>Cada clínica tem o próprio endereço. Qual é o seu?</p>
-      <form data-entrar>
+      <form data-entrar novalidate>
         <label for="slug">Endereço da clínica</label>
-        <span class="endereco"><input id="slug" name="slug" autocomplete="off" autocapitalize="none" spellcheck="false" required pattern="[a-z0-9\\-]{2,40}" /><small data-base></small></span>
+        <span class="endereco"><input id="slug" name="slug" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required aria-describedby="diz-slug" /><small data-base></small></span>
+        <p id="diz-slug" class="diz-slug" role="status">Não lembra? Está no link que a clínica mandou para você entrar.</p>
         <button class="bt">Entrar</button>
       </form>
     </div>`;
@@ -597,7 +599,7 @@ const paginaGuias = () => {
 ${fim('Menos papel, mais gente.', `São ${TESTE} dias para testar com a sua clínica.`)}`;
   return pagina({
     onde: 'guias', titulo: 'Guias para clínicas e consultórios | Silvea', migalhas: [['Guias', 'guias']], classe: 'guias-pag', corpo,
-    descricao: 'Prontuário, receita digital, Receita Saúde, atendimento por vídeo, LGPD, faltas e inteligência artificial na clínica: respostas diretas, com a norma ao lado.',
+    descricao: 'Prontuário, receita e atestado digital, Receita Saúde, vídeo, LGPD, confirmação, faltas e IA na clínica: respostas diretas, com a norma ao lado.',
     dados: [{ '@type': 'ItemList', itemListElement: GUIAS.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.titulo, url: inteiro(`guias/${g.caminho}`) })) }],
   });
 };
@@ -617,7 +619,7 @@ const paginaGuia = (g) => {
         <div class="meio-guia">
           <nav aria-label="Nesta página"><h2>Nesta página</h2><ol>${g.partes.map(([t]) => `<li><a href="#${ancora(t)}">${t}</a></li>`).join('')}</ol></nav>
           <div class="texto">
-${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n            ${h}`).join('\n')}
+${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n            ${h.replaceAll('{casa}', BASE)}`).join('\n')}
             <aside><p>${g.aqui}</p>${abrir(`Testar ${TESTE} dias`)}</aside>
             <footer>
               ${g.fontes.length ? `<h2 id="fontes">Fontes</h2>
