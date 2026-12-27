@@ -3,73 +3,130 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#000000" />
-    <title>Silvea, um sistema para cada clínica</title>
-    <meta name="description" content="Clínica médica, odontologia, veterinária, nutrição, psicologia, fisioterapia, fonoaudiologia, terapia ocupacional, estética e podologia. Cada profissão com o seu sistema." />
-    <meta property="og:title" content="Qual é a sua clínica?" />
-    <meta property="og:description" content="Dez profissões, dez sistemas. Silvea." />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Silvea | Sistema para clínicas e consultórios, um para cada profissão</title>
+    <meta name="description" content="Sistema de gestão para clínica médica, odontologia, veterinária, nutrição, psicologia, fisioterapia, fonoaudiologia, terapia ocupacional, estética e podologia." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Silvea, um sistema para cada profissão" />
+    <meta property="og:description" content="Gestão de clínicas e consultórios com as palavras e o ritmo de quem atende." />
+    <meta property="og:image" content="/src/vitrine/fotos/compartilhar.jpg" />
     <meta property="og:locale" content="pt_BR" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/gota.svg" type="image/svg+xml" />
     <link rel="preload" href="/src/fontes/inter.woff2" as="font" type="font/woff2" crossorigin />
     <script type="module" src="/src/vitrine/main.ts"></script>
+    <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "name": "Silvea", "description": "A Silvea é um sistema de gestão para clínicas e consultórios no Brasil. Cada profissão tem o seu: menu, palavras, consulta e papéis são os de quem atende."}, {"@type": "SoftwareApplication", "name": "Silvea", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "inLanguage": "pt-BR", "description": "A Silvea é um sistema de gestão para clínicas e consultórios no Brasil. Cada profissão tem o seu: menu, palavras, consulta e papéis são os de quem atende.", "audience": {"@type": "BusinessAudience", "audienceType": "Clínica médica, Odontologia, Veterinária, Nutrição, Psicologia, Fisioterapia, Fonoaudiologia, Terapia ocupacional, Estética, Podologia"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "O que é a Silvea?", "acceptedAnswer": {"@type": "Answer", "text": "A Silvea é um sistema de gestão para clínicas e consultórios no Brasil. Cada profissão tem o seu: menu, palavras, consulta e papéis são os de quem atende."}}, {"@type": "Question", "name": "Para quais profissões a Silvea serve?", "acceptedAnswer": {"@type": "Answer", "text": "Clínica médica, odontologia, veterinária, nutrição, psicologia, fisioterapia, fonoaudiologia, terapia ocupacional, estética e podologia."}}, {"@type": "Question", "name": "Serve para quem atende sozinho?", "acceptedAnswer": {"@type": "Answer", "text": "Sim. Quem atende sozinho recebe um sistema sem o que só faz sentido com equipe. Quem tem equipe recebe os papéis de cada pessoa."}}, {"@type": "Question", "name": "Preciso instalar alguma coisa?", "acceptedAnswer": {"@type": "Answer", "text": "Não. A Silvea abre no navegador do computador, do tablet e do celular, e pode ser instalada no aparelho por ele, se você quiser."}}, {"@type": "Question", "name": "Quanto custa?", "acceptedAnswer": {"@type": "Answer", "text": "O valor depende do tamanho da equipe e é combinado na conversa, antes de qualquer compromisso."}}, {"@type": "Question", "name": "A Silvea cuida da LGPD por mim?", "acceptedAnswer": {"@type": "Answer", "text": "Nenhum sistema cuida sozinho. A clínica continua responsável pelos dados dos seus pacientes. A Silvea ajuda com acesso por cargo, histórico de quem fez o quê e separação entre clínicas."}}]}]}</script>
   </head>
   <body>
-    <a class="pula" href="#clinicas">Ir para o conteúdo</a>
-    <canvas id="palco" aria-hidden="true"></canvas>
+    <a class="pula" href="#conteudo">Ir para o conteúdo</a>
     <header>
-      <a class="marca" href="#topo" aria-label="Silvea, voltar ao começo">
-        <svg width="24" height="24" viewBox="3 6.4 40 40" aria-hidden="true"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B" /><path class="veio" d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke-width="4.4" /></g></svg>
-        silvea
-      </a>
-      <a class="troca" href="#topo">Trocar de clínica</a>
-      <a class="quero" href="#fim" data-contato>Quero ver funcionando</a>
+      <a class="marca" href="#topo" aria-label="Silvea, voltar ao começo"><svg width="24" height="24" viewBox="3 6.4 40 40" aria-hidden="true"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B" /><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#fff" stroke-width="4.4" /></g></svg> silvea</a>
+      <nav aria-label="Partes da página">
+        <a href="#profissoes">Profissões</a>
+        <a href="#seguranca">Segurança</a>
+        <a href="#planos">Planos</a>
+        <a href="#perguntas">Perguntas</a>
+      </nav>
+      <a class="bt" href="#contato" data-contato>Conversar</a>
     </header>
-    <nav class="trilho" aria-label="Clínicas"></nav>
 
-    <main>
-      <section id="topo" data-cena="topo">
+    <main id="conteudo">
+      <section class="capa" id="topo">
         <div class="fala">
-          <h1>Qual é a sua clínica?</h1>
-          <p>Cada profissão tem o seu sistema. Toque na sua.</p>
-          <ul id="clinicas">
-            <li><a href="#medica">Clínica médica</a></li>
-            <li><a href="#odontologia">Odontologia</a></li>
-            <li><a href="#veterinaria">Veterinária</a></li>
-            <li><a href="#nutricao">Nutrição</a></li>
-            <li><a href="#psicologia">Psicologia</a></li>
-            <li><a href="#fisioterapia">Fisioterapia</a></li>
-            <li><a href="#fonoaudiologia">Fonoaudiologia</a></li>
-            <li><a href="#terapia-ocupacional">Terapia ocupacional</a></li>
-            <li><a href="#estetica">Estética</a></li>
-            <li><a href="#podologia">Podologia</a></li>
-          </ul>
+          <h1>O sistema da sua clínica fala a língua da sua profissão.</h1>
+          <p>A Silvea organiza o dia de clínicas e consultórios. Cada profissão tem o seu sistema, sem o que é do vizinho.</p>
+          <p class="acoes"><a class="bt" href="#contato" data-contato>Quero ver funcionando</a><a class="bt claro" href="#profissoes">Ver a minha profissão</a></p>
         </div>
+        <img class="paisagem" src="/src/vitrine/fotos/campo-2000.avif" srcset="/src/vitrine/fotos/campo-1000.avif 1000w, /src/vitrine/fotos/campo-2000.avif 2000w" sizes="100vw" width="2000" height="1000" alt="Campo e mata ao amanhecer" fetchpriority="high" />
       </section>
-      <section id="medica" data-cena="medica"><div class="fala"><h2><small>Clínica médica</small> Olhe para a pessoa.</h2><p>A tela acompanha, sem pedir a sua atenção.</p></div></section>
-      <section id="odontologia" data-cena="odontologia"><div class="fala"><h2><small>Odontologia</small> Explicar é mostrar.</h2><p>Quem senta na cadeira entende antes de decidir.</p></div></section>
-      <section id="veterinaria" data-cena="veterinaria"><div class="fala"><h2><small>Veterinária</small> Ele não fala.<br />Você entende.</h2><p>A história de cada bicho, do primeiro dia em diante.</p></div></section>
-      <section id="nutricao" data-cena="nutricao"><div class="fala"><h2><small>Nutrição</small> Comida de verdade, na vida de verdade.</h2><p>O plano sai do consultório e cabe na rotina.</p></div></section>
-      <section id="psicologia" data-cena="psicologia"><div class="fala"><h2><small>Psicologia</small> Um nó de cada vez.</h2><p>O que é dito na sala fica na sala.</p></div></section>
-      <section id="fisioterapia" data-cena="fisioterapia"><div class="fala"><h2><small>Fisioterapia</small> Um pouco mais longe a cada sessão.</h2><p>O avanço que a pessoa sente, ela também vê.</p></div></section>
-      <section id="fonoaudiologia" data-cena="fonoaudiologia"><div class="fala"><h2><small>Fonoaudiologia</small> Toda voz encontra o seu lugar.</h2><p>Do primeiro som à conversa inteira.</p></div></section>
-      <section id="terapia-ocupacional" data-cena="terapia-ocupacional"><div class="fala"><h2><small>Terapia ocupacional</small> Abotoar a camisa. De novo.</h2><p>As pequenas coisas que devolvem o dia.</p></div></section>
-      <section id="estetica" data-cena="estetica"><div class="fala"><h2><small>Estética</small> A pele muda devagar.<br />A luz mostra.</h2><p>Cuidado acompanhado com calma, sem promessa.</p></div></section>
-      <section id="podologia" data-cena="podologia"><div class="fala"><h2><small>Podologia</small> Tudo se apoia aqui.</h2><p>Do primeiro passo ao próximo retorno.</p></div></section>
-      <section id="todas" data-cena="roda"><div class="fala"><h2>Dez profissões. Dez sistemas.</h2><p>Cada um com as palavras, o ritmo e as ferramentas de quem usa. Nada de sobra, e nada do vizinho.</p></div></section>
-      <section id="fim" data-cena="fim">
+
+      <section class="numeros" aria-label="Em números">
+        <dl>
+          <div><dt>10</dt><dd>profissões da saúde e do bem-estar, cada uma com o seu sistema</dd></div>
+          <div><dt>2</dt><dd>jeitos de trabalhar: sozinho ou com equipe</dd></div>
+          <div><dt>3</dt><dd>aparelhos, um só sistema: computador, tablet e celular</dd></div>
+          <div><dt>0</dt><dd>programas para instalar antes de começar</dd></div>
+        </dl>
+      </section>
+
+      <section id="profissoes">
+        <h2>Para quem é</h2>
+        <p class="abre">Ninguém atende igual. Por isso não existe uma tela só para todo mundo.</p>
+        <ul class="profissoes">
+          <li id="medica"><h3>Clínica médica</h3><p class="lema">Olhe para a pessoa.</p><p>A tela acompanha, sem pedir a sua atenção.</p><a class="link" href="#contato" data-contato data-clinica="Clínica médica">Quero para a minha clínica</a></li>
+          <li id="odontologia"><h3>Odontologia</h3><p class="lema">Explicar é mostrar.</p><p>Quem senta na cadeira entende antes de decidir.</p><a class="link" href="#contato" data-contato data-clinica="Odontologia">Quero para a minha clínica</a></li>
+          <li id="veterinaria"><h3>Veterinária</h3><p class="lema">Ele não fala. Você entende.</p><p>A história de cada bicho, do primeiro dia em diante.</p><a class="link" href="#contato" data-contato data-clinica="Veterinária">Quero para a minha clínica</a></li>
+          <li id="nutricao"><h3>Nutrição</h3><p class="lema">Comida de verdade, na vida de verdade.</p><p>O plano sai do consultório e cabe na rotina.</p><a class="link" href="#contato" data-contato data-clinica="Nutrição">Quero para a minha clínica</a></li>
+          <li id="psicologia"><h3>Psicologia</h3><p class="lema">Um nó de cada vez.</p><p>O que é dito na sala fica na sala.</p><a class="link" href="#contato" data-contato data-clinica="Psicologia">Quero para a minha clínica</a></li>
+          <li id="fisioterapia"><h3>Fisioterapia</h3><p class="lema">Um pouco mais longe a cada sessão.</p><p>O avanço que a pessoa sente, ela também vê.</p><a class="link" href="#contato" data-contato data-clinica="Fisioterapia">Quero para a minha clínica</a></li>
+          <li id="fonoaudiologia"><h3>Fonoaudiologia</h3><p class="lema">Toda voz encontra o seu lugar.</p><p>Do primeiro som à conversa inteira.</p><a class="link" href="#contato" data-contato data-clinica="Fonoaudiologia">Quero para a minha clínica</a></li>
+          <li id="terapia-ocupacional"><h3>Terapia ocupacional</h3><p class="lema">Abotoar a camisa. De novo.</p><p>As pequenas coisas que devolvem o dia.</p><a class="link" href="#contato" data-contato data-clinica="Terapia ocupacional">Quero para a minha clínica</a></li>
+          <li id="estetica"><h3>Estética</h3><p class="lema">A pele muda devagar.</p><p>Cuidado acompanhado com calma, sem promessa.</p><a class="link" href="#contato" data-contato data-clinica="Estética">Quero para a minha clínica</a></li>
+          <li id="podologia"><h3>Podologia</h3><p class="lema">Tudo se apoia aqui.</p><p>Do primeiro passo ao próximo retorno.</p><a class="link" href="#contato" data-contato data-clinica="Podologia">Quero para a minha clínica</a></li>
+        </ul>
+      </section>
+
+      <section class="faixa">
+        <img class="paisagem" src="/src/vitrine/fotos/lago-1600.avif" srcset="/src/vitrine/fotos/lago-800.avif 800w, /src/vitrine/fotos/lago-1600.avif 1600w" sizes="100vw" width="1600" height="960" alt="Lago calmo com o sol nascendo" loading="lazy" />
+        <p>Menos tempo na tela.<br />Mais tempo com quem está na sua frente.</p>
+      </section>
+
+      <section>
+        <h2>Como é começar</h2>
+        <ol class="passos">
+          <li><h3>Uma conversa</h3><p>Você conta a rotina da clínica. A gente mostra a Silvea da sua profissão, ao vivo.</p></li>
+          <li><h3>A clínica preparada</h3><p>Ela nasce com a sua profissão e o seu jeito de trabalhar, com o nome e o endereço da casa.</p></li>
+          <li><h3>Cada pessoa no seu lugar</h3><p>Quem entra vê o que o próprio trabalho pede.</p></li>
+        </ol>
+      </section>
+
+      <section id="seguranca">
+        <h2>Dado de saúde é coisa séria</h2>
+        <p class="abre">É dado pessoal sensível pela Lei Geral de Proteção de Dados. A Silvea foi desenhada a partir disso.</p>
+        <ul class="garantias">
+          <li><h3>Cada clínica separada</h3><p>O que é de uma clínica não aparece para outra.</p></li>
+          <li><h3>Acesso por cargo</h3><p>Cada pessoa alcança o que o trabalho dela pede.</p></li>
+          <li><h3>Histórico</h3><p>Fica registrado quem fez o quê, e quando.</p></li>
+          <li><h3>Confirmação no que não volta</h3><p>Ação sem volta pede PIN e motivo.</p></li>
+          <li><h3>A gente não lê prontuário</h3><p>O nosso painel de operação não abre paciente, prontuário nem agenda.</p></li>
+          <li><h3>Decisão é de gente</h3><p>A tecnologia sugere. Quem decide e assina é o profissional.</p></li>
+        </ul>
+        <p class="nota">Para saber: pela <a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13787.htm" rel="noreferrer" target="_blank">Lei 13.787/2018</a>, o prontuário só pode ser eliminado depois de no mínimo 20 anos do último registro. Proteção de dados: <a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm" rel="noreferrer" target="_blank">Lei 13.709/2018</a>.</p>
+      </section>
+
+      <section id="planos">
+        <h2>Planos</h2>
+        <p class="abre">Pelo tamanho da sua equipe.</p>
+        <ul class="planos">
+          <li><h3>Essencial</h3><p class="tamanho">Até 5 pessoas</p><p>Para o consultório e a clínica que está começando.</p><p class="preco">Valor combinado na conversa</p><a class="bt claro" href="#contato" data-contato>Falar sobre o Essencial</a></li>
+          <li><h3>Clínica</h3><p class="tamanho">Até 25 pessoas</p><p>Para a equipe com recepção, quem atende e gerência.</p><p class="preco">Valor combinado na conversa</p><a class="bt claro" href="#contato" data-contato>Falar sobre o Clínica</a></li>
+          <li><h3>Rede</h3><p class="tamanho">Sem limite de pessoas</p><p>Para quem tem uma operação maior.</p><p class="preco">Valor combinado na conversa</p><a class="bt claro" href="#contato" data-contato>Falar sobre a Rede</a></li>
+        </ul>
+      </section>
+
+      <section id="perguntas" class="estreita">
+        <h2>Perguntas frequentes</h2>
+        <details><summary>O que é a Silvea?</summary><p>A Silvea é um sistema de gestão para clínicas e consultórios no Brasil. Cada profissão tem o seu: menu, palavras, consulta e papéis são os de quem atende.</p></details>
+        <details><summary>Para quais profissões a Silvea serve?</summary><p>Clínica médica, odontologia, veterinária, nutrição, psicologia, fisioterapia, fonoaudiologia, terapia ocupacional, estética e podologia.</p></details>
+        <details><summary>Serve para quem atende sozinho?</summary><p>Sim. Quem atende sozinho recebe um sistema sem o que só faz sentido com equipe. Quem tem equipe recebe os papéis de cada pessoa.</p></details>
+        <details><summary>Preciso instalar alguma coisa?</summary><p>Não. A Silvea abre no navegador do computador, do tablet e do celular, e pode ser instalada no aparelho por ele, se você quiser.</p></details>
+        <details><summary>Quanto custa?</summary><p>O valor depende do tamanho da equipe e é combinado na conversa, antes de qualquer compromisso.</p></details>
+        <details><summary>A Silvea cuida da LGPD por mim?</summary><p>Nenhum sistema cuida sozinho. A clínica continua responsável pelos dados dos seus pacientes. A Silvea ajuda com acesso por cargo, histórico de quem fez o quê e separação entre clínicas.</p></details>
+      </section>
+
+      <section class="fim" id="contato">
+        <img class="paisagem" src="/src/vitrine/fotos/mar-1600.avif" srcset="/src/vitrine/fotos/mar-800.avif 800w, /src/vitrine/fotos/mar-1600.avif 1600w" sizes="100vw" width="1600" height="960" alt="Praia ao nascer do sol" loading="lazy" />
         <div class="fala">
           <h2>O resto a gente mostra ao vivo.</h2>
           <p>Uma conversa, com a rotina da sua clínica na mesa.</p>
-          <p class="acao"><a class="quero" href="#fim" data-contato>Quero ver funcionando</a></p>
-          <footer>
-            <p>Silvea, sistemas para clínicas. Imagens ilustrativas.</p>
-            <details>
-              <summary>Créditos das imagens</summary>
-              <p>Modelos 3D usados nas imagens, modificados: coração (<a href="https://sketchfab.com/3d-models/3928acc031924b49af53b9be02423d5b" target="_blank" rel="noreferrer">Freddan755</a>), dentes (<a href="https://sketchfab.com/3d-models/3a0fb31b9d864b27a0846aca8579461c" target="_blank" rel="noreferrer">dewa</a>), cachorro (<a href="https://sketchfab.com/3d-models/a89b49b3d9c647a8805d8d5287f47f48" target="_blank" rel="noreferrer">Yury Misiyuk</a>), joelho (<a href="https://sketchfab.com/3d-models/e0401c95f53c46df97b1db1cf21f3a56" target="_blank" rel="noreferrer">Kayla Carter</a>), mão (<a href="https://sketchfab.com/3d-models/a43c9c9059b24e2aa4af08d1a76f0916" target="_blank" rel="noreferrer">kevinruiz</a>), rosto (<a href="https://sketchfab.com/3d-models/e774147bf2224e6f83ec89f67ec2ecb6" target="_blank" rel="noreferrer">Alexander Antipov</a>), pé (<a href="https://sketchfab.com/3d-models/509d9d6331ce4bafa386ae7b87d0e61b" target="_blank" rel="noreferrer">mitch.harvey</a>) e ossos do pé (<a href="https://sketchfab.com/3d-models/e80b6eb57bdb4eeea749fc23409e8022" target="_blank" rel="noreferrer">IRevans</a>). Licença <a href="https://creativecommons.org/licenses/by/4.0/deed.pt-br" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
-            </details>
-          </footer>
+          <p class="acoes"><a class="bt" href="#contato" data-contato>Quero ver funcionando</a></p>
         </div>
       </section>
     </main>
+
+    <footer>
+      <p class="marca"><svg width="24" height="24" viewBox="3 6.4 40 40" aria-hidden="true"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B" /><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#fff" stroke-width="4.4" /></g></svg> silvea</p>
+      <p>Sistemas para clínicas e consultórios. Imagens ilustrativas.</p>
+    </footer>
   </body>
 </html>

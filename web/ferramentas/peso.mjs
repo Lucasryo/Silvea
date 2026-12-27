@@ -55,11 +55,7 @@ linha('abertura, inteira', pesa('abrir/index.html') + soma(junto('abrir/index.ht
 // O site abre leve; as peças filmadas vêm depois, uma clínica de cada vez, no tamanho da tela.
 const vitrine = junto('vitrine/index.html');
 linha('vitrine, para abrir', pesa('vitrine/index.html') + soma(vitrine), 25 * KB);
-for (const k of m['vitrine/index.html'].dynamicImports) junto(k, vitrine);
-linha('vitrine, com o que monta o palco', pesa('vitrine/index.html') + soma(vitrine), 30 * KB);
-const quadros = Object.values(m).filter((e) => e.src?.startsWith('src/vitrine/quadros/'));
-for (const [fim, nome, teto] of [['-g.bin', 'clínica mais pesada, em tela larga', 4500], ['-p.bin', 'clínica mais pesada, no celular', 2600]]) linha(`vitrine, ${nome}`, Math.max(...quadros.filter((e) => e.src.endsWith(fim)).map((e) => pesa(e.file))), teto * KB);
-linha('vitrine, as dez imagens paradas', quadros.filter((e) => e.src.endsWith('.webp')).reduce((t, e) => t + pesa(e.file), 0), 700 * KB);
+linha('vitrine, a foto do alto em tela larga', Math.max(...Object.values(m).filter((e) => e.src?.endsWith('campo-2000.avif')).map((e) => pesa(e.file))), 220 * KB);
 for (const e of Object.values(m)) {
   if (e.file.endsWith('.woff2')) linha('fonte', pesa(e.file), FONTE);
   if (e.file.endsWith('.bin') && !e.src?.startsWith('src/vitrine/')) linha(`modelo ${e.src}`, pesa(e.file), e.src?.includes('pele') ? PELE : 0);

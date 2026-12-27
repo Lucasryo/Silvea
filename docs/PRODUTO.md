@@ -353,15 +353,14 @@ Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator ob
 Quanto devolve: vender o recurso a quem já pediu, parar um defeito sem tirar o sistema do ar, e saber do problema antes de a clínica ligar.
 
 ## O site
-Decisão do cliente em 24/12/2026: o site é uma imersão, não uma demonstração. Não mostra tela, recurso nem jeito de funcionar, porque concorrente também lê. Não tem Entrar, porque cada clínica entra pelo próprio endereço. Não tem filme por enquanto. Tem um botão só: Quero ver funcionando.
+Decisão do cliente em 27/12/2026, no lugar da imersão em 3D, que ficou feia: o site é branco, claro, com paisagens, conteúdo, números e planos. Fala pouco do sistema, porque concorrente também lê: sem tela, sem lista de recursos, sem Entrar e sem filme.
 
-- Abre com "Qual é a sua clínica?". Passar o mouse num nome transforma a gota na peça daquela profissão; tocar leva ao capítulo dela.
-- São dez capítulos, um por profissão, e cada um tem um acontecimento: o coração que se revela, a boca que se abre dente por dente, o cachorro que levanta os olhos, a laranja que se abre em rodelas, o novelo que vira um fio só, o joelho que estica, a voz na água, a mão que alcança o botão, a luz que passa pelo rosto e a que mostra os ossos do pé. A peça nasce dentro da gota, que se abre até a tela inteira, e no fim volta a ser gota: por isso nada corta.
-- O dourado é só da marca: a gota e o botão (pedido do cliente em 24/12/2026). Cada peça tem a cor da vida real.
-- As peças são imagens de estúdio, não 3D ao vivo (pedido do cliente em 24/12/2026: a qualidade do 3D não bastava). São de 36 a 132 quadros por clínica, em 1080 por 1080, com pele, osso, esmalte e pelo de verdade. Entre um quadro e o seguinte, cada ponto da imagem anda pelo caminho que foi medido antes, então a peça se move sem degrau em qualquer velocidade, também muito devagar. Na roda do mouse, que anda aos cliques, a cena desliza de um clique ao outro. O mouse gira a peça de leve. A gota continua ao vivo.
-- Cada clínica pesa de 1 a 4,5 MB, pouco mais da metade disso no celular, e só é baixada quando se chega perto dela; o celular recebe quadros menores. Quem prefere sem movimento vê um quadro parado por capítulo; sem placa de vídeo, a imagem parada fica ao lado do texto; sem JavaScript, a página é texto.
-- As frases não prometem resultado de saúde e não contam recurso. O teste `roteiro.test.ts` confere o crédito e recusa Entrar e filme.
+- Uma página (`web/vitrine/index.html`), com texto no próprio HTML: chamada, números, as dez profissões, como começar, segurança, planos, perguntas e contato.
+- Só entra número e promessa que dá para provar. Sem cliente, depoimento ou porcentagem inventados. Preço não se escreve.
+- Para busca e para resposta de IA: título, descrição, dados estruturados (`Organization`, `SoftwareApplication`, `FAQPage`) e perguntas em texto. Mudou uma pergunta na tela, mude nos dados estruturados.
+- Paisagens CC0 do Poly Haven, com origem em `web/src/vitrine/fotos/ORIGEM.md`.
 - O contato fica em `web/src/vitrine/contato.ts`. Com o número, o botão abre a conversa já dizendo a clínica.
+- As imagens em `web/src/vitrine/quadros` sobraram para a tela de abertura (`web/src/abrir`).
 
 ## Migrações
 
