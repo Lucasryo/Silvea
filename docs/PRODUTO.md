@@ -381,7 +381,7 @@ Decisão do cliente em 27/12/2026, no lugar da imersão em 3D, que ficou feia: o
 - **Para resposta de IA:** `/llms.txt` traz o que a Silvea é e a resposta de cada guia. O robô de IA pode ler o site inteiro.
 - **Guias:** nove, com a pergunta como título e a resposta logo abaixo, entre 40 e 65 palavras. Cada regra foi lida no texto da norma, com o link no fim da página e o dia em que foi conferida. Dizem o que a lei pede, nunca que a Silvea cumpre por alguém. Faltam a leitura de advogado e de profissional de saúde. Prazo que o sistema também usa sai do mesmo número.
 - **Quem está por trás:** o autor dos guias é a Silvea, sem pessoa inventada. Página Sobre só com nome, CNPJ e endereço de verdade.
-- A letra dos títulos, Funnel Display, é só do site e da abertura. Paisagens CC0, com origem em `web/src/vitrine/fotos/ORIGEM.md`; fotos das profissões do Pexels, com origem e licença em `web/src/vitrine/oficios/ORIGEM.md`.
+- A letra dos títulos, Funnel Display, é só do site e da abertura. Paisagens CC0, com origem em `web/src/vitrine/fotos/ORIGEM.md`; fotos das profissões do Pexels, com origem e licença em `web/src/vitrine/oficios/ORIGEM.md`. Cada guia tem a foto do assunto dele, nunca paisagem (pedido do cliente em 27/12/2026): a farmacêutica que lê o celular, a cadeira vazia, o armário trancado. A origem está em `web/src/vitrine/guias/ORIGEM.md`, e guia novo entra com a dele em `ferramentas/vitrine_guias.py`.
 
 ## Migrações
 

@@ -34,6 +34,11 @@ const RETRATO = {
 const oficio = (area, tamanhos, alt = '') =>
   `<img src="/src/vitrine/oficios/${area}-640.avif"${tamanhos ? ` srcset="/src/vitrine/oficios/${area}-640.avif 640w, /src/vitrine/oficios/${area}-1280.avif 1280w" sizes="${tamanhos}"` : ''} width="640" height="800" style="object-position:50% ${FOCO[area]}%" alt="${alt}" loading="lazy" decoding="async" />`;
 
+/** A foto do assunto de cada guia, em dois cortes: o do cartão da lista e o da capa, no alto da página. Nasce em `ferramentas/vitrine_guias.py`. */
+const cartaoGuia = (g) => `<img src="/src/vitrine/guias/${g.caminho}-cartao-900.avif" width="900" height="563" alt="" loading="lazy" decoding="async" />`;
+const capaGuia = (g) =>
+  `<img src="/src/vitrine/guias/${g.caminho}-capa-900.avif" srcset="/src/vitrine/guias/${g.caminho}-capa-900.avif 900w, /src/vitrine/guias/${g.caminho}-capa-1600.avif 1600w" sizes="(max-width: 900px) 96vw, 48vw" width="1600" height="1200" alt="${g.retrato}" fetchpriority="high" decoding="async" />`;
+
 const gota = (veio = '#fff') =>
   `<svg width="26" height="26" viewBox="3 6.4 40 40" aria-hidden="true"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B"/><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="${veio}" stroke-width="4.4"/></g></svg>`;
 
@@ -586,7 +591,7 @@ const paginaGuias = () => {
       <section class="guias todos">
         <div class="cabeca"><h1>Guias para quem cuida de uma clínica.</h1><p>A resposta na primeira frase, e a norma ao lado para você conferir.</p></div>
         <ol>${GUIAS.map((g) => `
-          <li data-revela><a href="${casaDe(`guias/${g.caminho}`)}"><span style="view-transition-name:guia-${g.caminho}">${foto(g.foto, '', '', { tamanhos: '(max-width: 620px) 92vw, (max-width: 1080px) 46vw, 30vw' })}</span><h2>${g.titulo}</h2><p>${g.descricao}</p></a></li>`).join('')}
+          <li data-revela><a href="${casaDe(`guias/${g.caminho}`)}"><span style="view-transition-name:guia-${g.caminho}">${cartaoGuia(g)}</span><h2>${g.titulo}</h2><p>${g.descricao}</p></a></li>`).join('')}
         </ol>
       </section>
 ${fim('Menos papel, mais gente.', `São ${TESTE} dias para testar com a sua clínica.`)}`;
@@ -607,7 +612,7 @@ const paginaGuia = (g) => {
             <p class="caminho"><a href="${casaDe('guias')}">Guias</a> / ${g.nome}</p>
             <h1>${g.titulo}</h1>
           </div>
-          <div class="resposta" style="view-transition-name:guia-${g.caminho}">${foto(g.foto, '', 'fundo', { primeiro: true, tamanhos: '(max-width: 900px) 160vw, 90vw' })}<p>${g.curta}</p></div>
+          <div class="resposta" style="view-transition-name:guia-${g.caminho}">${capaGuia(g)}<p>${g.curta}</p></div>
         </header>
         <div class="meio-guia">
           <nav aria-label="Nesta página"><h2>Nesta página</h2><ol>${g.partes.map(([t]) => `<li><a href="#${ancora(t)}">${t}</a></li>`).join('')}</ol></nav>

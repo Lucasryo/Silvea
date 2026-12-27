@@ -109,9 +109,10 @@ section.todos { padding-top: 168px !important; }
 .guia > header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 3vw, 44px); padding: var(--moldura); }
 .guia > header > div:first-child { align-self: center; padding: 120px 0 56px var(--borda); }
 .guia h1 { font-size: clamp(38px, 4.5vw, 66px); line-height: 1.02; }
-.resposta { position: relative; isolation: isolate; display: grid; align-items: end; min-height: min(calc(100svh - 2 * var(--moldura)), 640px); padding: 116px clamp(14px, 1.6vw, 22px) clamp(14px, 1.6vw, 22px); border-radius: 26px; overflow: hidden; background: var(--bandeja); }
-.resposta .fundo { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
-.resposta p { padding: clamp(22px, 2.4vw, 34px); border-radius: 18px; background: rgb(255 255 255 / 0.94); color: var(--tinta); font-size: clamp(17px, 1.4vw, 20px); line-height: 1.5; }
+/* A foto inteira em cima, e a resposta encosta nela por baixo: o texto nunca cobre o assunto. */
+.resposta { margin-top: 90px; border-radius: 26px; overflow: hidden; background: var(--bandeja); }
+.resposta img { display: block; width: 100%; height: auto; max-height: 560px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 26px; }
+.resposta p { position: relative; margin: -44px clamp(12px, 1.6vw, 22px) clamp(12px, 1.6vw, 22px); padding: clamp(20px, 2.2vw, 32px); border-radius: 18px; background: #fff; color: var(--tinta); font-size: clamp(17px, 1.4vw, 20px); line-height: 1.5; }
 .meio-guia { display: grid; grid-template-columns: minmax(0, 270px) minmax(0, 720px); justify-content: space-between; gap: 48px; max-width: 1296px; margin: 0 auto; padding: clamp(56px, 7vw, 104px) var(--margem) 0; }
 .meio-guia nav { position: sticky; top: 104px; align-self: start; }
 .meio-guia nav h2 { font: 600 14px/1.4 Inter, system-ui, sans-serif; letter-spacing: 0; }
@@ -178,7 +179,8 @@ section.nada-aqui { padding-top: 200px !important; }
   .guia > header, .meio-guia { grid-template-columns: minmax(0, 1fr); }
   .guia > header { gap: 0; }
   .guia > header > div:first-child { padding: 124px calc(var(--margem) - var(--moldura)) 36px; }
-  .resposta { min-height: 0; padding-top: clamp(150px, 34vw, 260px); }
+  .resposta { margin-top: 0; }
+  .resposta img { max-height: 420px; }
   .meio-guia nav { display: none; }
   .guias ol { grid-template-columns: repeat(2, 1fr); }
 }

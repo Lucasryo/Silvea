@@ -40,7 +40,7 @@ const F = {
 
 export const GUIAS = [
   {
-    caminho: 'prontuario-eletronico', nome: 'Prontuário eletrônico', foto: 'medica', areas: null,
+    caminho: 'prontuario-eletronico', nome: 'Prontuário eletrônico', retrato: 'Médico de jaleco digita no computador', areas: null,
     titulo: 'O que é prontuário eletrônico e o que ele precisa ter?',
     busca: 'Prontuário eletrônico: o que é e o que precisa ter | Silvea',
     descricao: 'O que é prontuário eletrônico, o que precisa constar nele, quando dá para dispensar o papel e o que conferir antes de escolher um sistema para a clínica.',
@@ -55,7 +55,7 @@ export const GUIAS = [
     fontes: [F.cfm1638, F.prontuario, F.cfm1821, F.cfp1],
   },
   {
-    caminho: 'guardar-prontuario', nome: 'Quanto tempo guardar o prontuário', foto: 'terapia_ocupacional', areas: ['medica', 'odonto', 'nutricao', 'psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional'],
+    caminho: 'guardar-prontuario', nome: 'Quanto tempo guardar o prontuário', retrato: 'Parede de gavetas de arquivo com etiqueta', areas: ['medica', 'odonto', 'nutricao', 'psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional'],
     titulo: 'Por quanto tempo a clínica precisa guardar o prontuário?',
     busca: 'Quanto tempo guardar o prontuário do paciente | Silvea',
     descricao: 'O prontuário fica guardado por no mínimo 20 anos depois do último registro, em papel ou em sistema. Veja a regra do psicólogo e como descartar depois.',
@@ -70,7 +70,7 @@ export const GUIAS = [
     fontes: [F.prontuario, F.cfp1, F.descarte],
   },
   {
-    caminho: 'receita-digital', nome: 'Receita digital', foto: 'veterinaria', areas: ['medica', 'odonto', 'veterinaria'],
+    caminho: 'receita-digital', nome: 'Receita digital', retrato: 'Farmacêutica lê o celular ao lado das prateleiras de remédio', areas: ['medica', 'odonto', 'veterinaria'],
     titulo: 'Quando a farmácia aceita receita digital?',
     busca: 'Receita digital: quando a farmácia aceita | Silvea',
     descricao: 'A receita digital vale na farmácia quando é assinada com assinatura avançada ou qualificada. Controlado pede ICP-Brasil, e em 4 de março de 2027 a regra muda.',
@@ -85,7 +85,7 @@ export const GUIAS = [
     fontes: [F.assinatura, F.rdc1046, F.sncr, F.validar],
   },
   {
-    caminho: 'receita-saude', nome: 'Receita Saúde', foto: 'psicologia', areas: ['medica', 'odonto', 'psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional'],
+    caminho: 'receita-saude', nome: 'Receita Saúde', retrato: 'Mãos separam recibos ao lado da calculadora', areas: ['medica', 'odonto', 'psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional'],
     titulo: 'Quem precisa emitir o Receita Saúde?',
     busca: 'Receita Saúde: quem precisa emitir e até quando | Silvea',
     descricao: 'O Receita Saúde é obrigatório desde 2025 para seis profissões que atendem como pessoa física. Veja quem emite, até quando dá para corrigir e qual é a multa.',
@@ -101,7 +101,7 @@ export const GUIAS = [
     fontes: [F.receita, F.receitaPrazo],
   },
   {
-    caminho: 'atendimento-por-video', nome: 'Atendimento por vídeo', foto: 'fono', areas: ['medica', 'odonto', 'veterinaria', 'nutricao', 'psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional'],
+    caminho: 'atendimento-por-video', nome: 'Atendimento por vídeo', retrato: 'Médica atende uma paciente por vídeo no computador', areas: ['medica', 'odonto', 'veterinaria', 'nutricao', 'psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional'],
     titulo: 'O que cada conselho pede para atender por vídeo?',
     busca: 'Atendimento por vídeo: a regra de cada conselho | Silvea',
     descricao: 'Teleconsulta na medicina, odontologia, veterinária, nutrição, psicologia, fisioterapia e fonoaudiologia: consentimento, registro e quando precisa ser presencial.',
@@ -123,7 +123,7 @@ export const GUIAS = [
     fontes: [F.cfm2314, F.cfo278, F.cfmv, F.cfn760, F.cfp9, F.coffito619, F.cffa],
   },
   {
-    caminho: 'ia-na-consulta', nome: 'IA na consulta', foto: 'odonto', areas: ['medica'],
+    caminho: 'ia-na-consulta', nome: 'IA na consulta', retrato: 'Médica explica ao paciente o que aparece no tablet', areas: ['medica'],
     titulo: 'O médico pode usar inteligência artificial na consulta?',
     busca: 'Médico pode usar IA na consulta? O que diz o CFM | Silvea',
     descricao: 'Pode, como apoio. A Resolução CFM 2.454/2026 pede que o médico decida, conte ao paciente e registre no prontuário o uso de IA. Veja o que muda na rotina.',
@@ -139,7 +139,7 @@ export const GUIAS = [
     fontes: [F.ia],
   },
   {
-    caminho: 'faltas', nome: 'Como diminuir faltas', foto: 'fisioterapia', areas: null,
+    caminho: 'faltas', nome: 'Como diminuir faltas', retrato: 'Cadeira de atendimento vazia, com o relógio na parede', areas: null,
     titulo: 'Como diminuir as faltas na clínica?',
     busca: 'Como diminuir faltas de pacientes na clínica | Silvea',
     descricao: 'Lembrete por mensagem aumenta o comparecimento: de 67,8% para 78,6% nos estudos reunidos pela Cochrane. Veja os números e seis passos para usar amanhã.',
@@ -153,7 +153,7 @@ export const GUIAS = [
     fontes: [F.cochrane],
   },
   {
-    caminho: 'lgpd', nome: 'LGPD na clínica', foto: 'nutricao', areas: null,
+    caminho: 'lgpd', nome: 'LGPD na clínica', retrato: 'Armário trancado, com a chave na fechadura', areas: null,
     titulo: 'O que a LGPD pede de uma clínica pequena?',
     busca: 'LGPD na clínica: o que fazer na prática | Silvea',
     descricao: 'Dado de saúde é dado sensível. Veja o que a LGPD pede de clínica e consultório: canal para o paciente, prazo para avisar vazamento e quem precisa de encarregado.',
@@ -169,7 +169,7 @@ export const GUIAS = [
     fontes: [F.lgpd, F.anpd2, F.anpd15],
   },
   {
-    caminho: 'escolher-sistema', nome: 'Como escolher um sistema', foto: 'estetica', areas: null,
+    caminho: 'escolher-sistema', nome: 'Como escolher um sistema', retrato: 'Duas pessoas da clínica avaliam a tela do computador', areas: null,
     titulo: 'Como escolher um sistema para a clínica?',
     busca: 'Como escolher um sistema para clínica: 10 perguntas | Silvea',
     descricao: 'Dez perguntas para fazer a qualquer fornecedor de sistema para clínica antes de assinar, e um jeito de testar em uma semana sem parar o atendimento.',

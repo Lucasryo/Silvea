@@ -413,7 +413,7 @@ details p { padding: 0 40px 24px 0; font-size: 16px; }
 .fim p { margin-top: 16px; }
 .fim .acoes { justify-content: center; margin-top: 32px; }
 
-/* Os guias: a resposta grande sobre a paisagem, e o texto numa coluna que se lê sem cansar. */
+/* Os guias: a resposta grande sobre a foto do assunto, e o texto numa coluna que se lê sem cansar. */
 .guias ul { border-top: 1px solid var(--forte); }
 .guias ul a { display: grid; grid-template-columns: 1fr auto; gap: 8px 32px; align-items: baseline; padding: 24px 0; border-bottom: 1px solid var(--linha); text-decoration: none; }
 .guias ul b { font: 560 clamp(20px, 2vw, 26px)/1.2 var(--titulo); letter-spacing: -0.03em; transition: translate 0.32s var(--curva); }

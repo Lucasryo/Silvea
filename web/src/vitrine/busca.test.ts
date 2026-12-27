@@ -70,6 +70,18 @@ describe('o que a busca e a IA leem no site', () => {
     }
   });
 
+  it('cada guia tem a foto do assunto dele, que não se repete', () => {
+    const pasta = new URL('./guias/', import.meta.url);
+    const origem = readFileSync(new URL('ORIGEM.md', pasta), 'utf8');
+    const fotos = GUIAS.map((g) => {
+      expect(g.retrato, g.caminho).toBeTruthy();
+      expect(origem, g.caminho).toContain(`\`${g.caminho}\``);
+      for (const corte of ['capa-900', 'capa-1600']) readFileSync(new URL(`${g.caminho}-${corte}.avif`, pasta));
+      return readFileSync(new URL(`${g.caminho}-cartao-900.avif`, pasta)).toString('base64');
+    });
+    expect(new Set(fotos).size).toBe(GUIAS.length);
+  });
+
   it('prazo citado no guia é o mesmo que o sistema usa', () => {
     const fonte = readFileSync(new URL('../../../servidor/crates/nucleo/src/prazos.rs', import.meta.url), 'utf8');
     const [, a, m, d] = /RECEITA_SEM_NUMERO: Date = date!\((\d+) - (\d+) - (\d+)\)/.exec(fonte)!;
