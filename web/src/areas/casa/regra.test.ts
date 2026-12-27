@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { andamento, dizDias, dizItem, EM_CASA, leItem, semana, type Programa } from './regra';
+import { andamento, dizDias, dizItem, leItem, semana, type Programa } from './regra';
+import { EM_CASA } from './profissoes';
 
 it('programa que começa hoje não é zero de zero', () => {
   const r = (esperados_7d: number, feitos_7d = 0): Programa['resumo'] => ({ feitos_7d, esperados_7d, ultimo_em: null, dor_media_7d: null, humor_media_7d: null });

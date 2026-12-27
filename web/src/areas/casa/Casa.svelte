@@ -11,7 +11,8 @@
   import Osso from '../../pecas/novas/Osso.svelte';
   import { escreve } from '../numero';
   import { pal } from '../palavras.svelte';
-  import { andamento, dizDias, dizItem, emCasa, leItem, semana, type Item, type Modelo, type Pergunta, type Programa, type Registro } from './regra';
+  import { andamento, dizDias, dizItem, leItem, semana, type Item, type Modelo, type Pergunta, type Programa, type Registro } from './regra';
+  import { emCasa } from './profissoes';
 
   /**
    * O que acontece entre um encontro e outro. A semana inteira numa grade, cheia até onde a pessoa fez, com a dor ou o humor dentro.
