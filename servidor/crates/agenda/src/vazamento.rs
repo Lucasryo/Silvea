@@ -157,7 +157,7 @@ pub async fn mapa(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Periodo
          where c.inicio >= $1::date::timestamp at time zone $3 \
            and c.inicio < least($2::date + 1, (now() at time zone $3)::date)::timestamp at time zone $3 \
            and ($4::uuid is null or c.profissional_id = $4) \
-           and (c.situacao <> 'cancelado' or c.cancelado_em > c.inicio - interval '1 day') limit 50000",
+           and (c.situacao <> 'cancelado' or not c.pelo_atendimento and c.cancelado_em > c.inicio - interval '1 day') limit 50000",
     )
     .bind(q.de)
     .bind(q.ate)

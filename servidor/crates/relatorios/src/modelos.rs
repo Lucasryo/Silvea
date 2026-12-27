@@ -95,7 +95,7 @@ pub const MODELOS: &[Modelo] = &[
              left join (select c.profissional_id, count(*) filter (where c.situacao <> 'cancelado') as marcados, \
                  count(*) filter (where c.situacao = 'finalizado') as atendidos, \
                  count(*) filter (where c.situacao = 'faltou') as faltas, \
-                 count(*) filter (where c.situacao = 'cancelado') as cancelados, \
+                 count(*) filter (where c.situacao = 'cancelado' and not c.pelo_atendimento) as cancelados, \
                  count(*) filter (where c.encaixe and c.situacao <> 'cancelado') as encaixes, \
                  count(*) filter (where c.situacao = 'finalizado' and not exists (select 1 from compromissos a \
                    where a.paciente_id = c.paciente_id and a.situacao = 'finalizado' and a.inicio < c.inicio)) as primeira \
@@ -195,7 +195,7 @@ pub const MODELOS: &[Modelo] = &[
             "select coalesce(nullif(trim(c.motivo), ''), 'Sem motivo escrito') as a, count(*) as b, \
                count(distinct c.paciente_id) as c, count(*) filter (where exists (select 1 from compromissos y \
                  where y.paciente_id = c.paciente_id and y.inicio > c.inicio and y.situacao not in ('cancelado','faltou'))) as d \
-             from p join compromissos c on c.inicio >= p.i_de and c.inicio < p.i_ate and c.situacao = 'cancelado' \
+             from p join compromissos c on c.inicio >= p.i_de and c.inicio < p.i_ate and c.situacao = 'cancelado' and not c.pelo_atendimento \
                and (p.prof is null or c.profissional_id = p.prof) group by 1 order by 2 desc, 1"
         ),
         definicoes: &["O período é o do horário cancelado, não o do dia em que cancelaram."],

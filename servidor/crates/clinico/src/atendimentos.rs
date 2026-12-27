@@ -197,7 +197,8 @@ async fn duvida(
         "select coalesce(p.nome_social, p.nome), \
              (select to_char(a.comecou_em at time zone $4, 'HH24:MI') from atendimentos a where a.paciente_id = p.id \
                  and a.profissional_id = $3 and a.situacao = 'encerrado' and a.enganado_em is null \
-                 and ($1::uuid is null or a.compromisso_id is null) \
+                 and ($1::uuid is null or a.compromisso_id is null \
+                      or exists (select from compromissos k where k.id = a.compromisso_id and k.pelo_atendimento)) \
                  and (a.comecou_em at time zone $4)::date = (now() at time zone $4)::date order by a.comecou_em desc limit 1), \
              (select f.nome from atendimentos a join profissionais f on f.id = a.profissional_id where a.paciente_id = p.id \
                  and a.profissional_id <> $3 and a.situacao = 'aberto' \
@@ -437,12 +438,15 @@ fn encerrado() -> Erro {
 pub struct Encerramento {
     versao: i32,
     pin: String,
+    /// O que foi feito, quando a consulta começou sem horário marcado.
+    tipo_id: Option<Uuid>,
 }
 
 #[derive(sqlx::FromRow)]
 struct Fechando {
     paciente_id: Uuid,
     profissional_id: Uuid,
+    compromisso_id: Option<Uuid>,
     situacao: String,
     texto: String,
     marcas: Value,
@@ -451,6 +455,82 @@ struct Fechando {
     ajuda_ia_contada_em: Option<OffsetDateTime>,
     versao: i32,
     agora: OffsetDateTime,
+}
+
+/// O horário da consulta que começou sem nenhum. Se a recepção marcou a pessoa enquanto ela estava na sala, é aquele.
+/// Senão nasce um encaixe na hora em que começou: é da agenda que o dia, a produção e o que falta receber partem. Só
+/// fica sem horário na clínica que não tem serviço nenhum.
+async fn horario_da_consulta(
+    tx: &mut Tx,
+    s: &Sessao,
+    id: Uuid,
+    tipo: Option<Uuid>,
+) -> Resposta<Option<Uuid>> {
+    // O que ainda nem começou fica para a hora dele. O que a recepção já finalizou com a pessoa na sala é este mesmo.
+    let marcado: Option<(Uuid, String)> = sqlx::query_as(
+        "select c.id, c.situacao from atendimentos a join compromissos c on c.paciente_id = a.paciente_id and c.profissional_id = a.profissional_id \
+             and (c.inicio at time zone $2)::date = (a.comecou_em at time zone $2)::date \
+         where a.id = $1 and not exists (select from atendimentos x where x.compromisso_id = c.id and x.enganado_em is null) \
+             and (c.situacao in ('atendimento', 'chegou') or c.situacao in ('marcado', 'confirmado') and c.inicio <= now() \
+                 or c.situacao = 'finalizado' and coalesce(c.terminou_em, now()) >= a.comecou_em) \
+         order by array_position(array['atendimento', 'chegou', 'confirmado', 'marcado', 'finalizado'], c.situacao), c.inicio desc \
+         limit 1 for update of c",
+    )
+    .bind(id)
+    .bind(&s.clinica.fuso)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if let Some((c, situacao)) = marcado {
+        if situacao != "finalizado" {
+            sqlx::query(
+                "update compromissos c set situacao = 'atendimento', chegou_em = coalesce(c.chegou_em, a.comecou_em), \
+                     comecou_em = coalesce(c.comecou_em, a.comecou_em) from atendimentos a where a.id = $1 and c.id = $2",
+            )
+            .bind(id)
+            .bind(c)
+            .execute(&mut **tx)
+            .await?;
+        }
+        return Ok(Some(c));
+    }
+    // Sem dizer o serviço, vale o primeiro de quem atende, e o por vídeo só se não houver outro. De quem ninguém disse o
+    // que faz, vale o que a clínica faz.
+    let feito: Option<Uuid> = sqlx::query_scalar(
+        "select t.id from atendimentos a join tipos_atendimento t on t.ativo and ($2::uuid is null or t.id = $2) \
+         left join profissional_tipos pt on pt.profissional_id = a.profissional_id and pt.tipo_id = t.id \
+         where a.id = $1 and (pt.tipo_id is not null or not exists (select from profissional_tipos f \
+             join tipos_atendimento y on y.id = f.tipo_id and y.ativo where f.profissional_id = a.profissional_id)) \
+         order by t.por_video, pt.tipo_id is null and t.especialidade is not null, t.ordem, t.id limit 1",
+    )
+    .bind(id)
+    .bind(tipo)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(feito) = feito else {
+        return if tipo.is_some() {
+            Err(Erro::invalido("servico_de_outro", "Escolha um serviço que você faz."))
+        } else {
+            Ok(None)
+        };
+    };
+    // Entra em atendimento, e quem encerra finaliza logo depois: é nessa passagem que nascem a produção e a sessão do pacote.
+    let novo = novo_id();
+    sqlx::query(
+        "insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, situacao, \
+             encaixe, pelo_atendimento, chegou_em, comecou_em, por_video, criado_por) \
+         select a.clinica_id, $2, a.paciente_id, d.id, d.sala_id, t.id, a.comecou_em, \
+             a.comecou_em + make_interval(mins => coalesce(pt.duracao_min, t.duracao_min)), 'atendimento', \
+             true, true, a.comecou_em, a.comecou_em, null, $4 \
+         from atendimentos a join profissionais d on d.id = a.profissional_id join tipos_atendimento t on t.id = $3 \
+         left join profissional_tipos pt on pt.profissional_id = d.id and pt.tipo_id = t.id where a.id = $1",
+    )
+    .bind(id)
+    .bind(novo)
+    .bind(feito)
+    .bind(s.usuario)
+    .execute(&mut **tx)
+    .await?;
+    Ok(Some(novo))
 }
 
 pub async fn encerra(
@@ -464,7 +544,7 @@ pub async fn encerra(
     app.exige_pin(&s, &e.pin).await?;
     let mut tx = app.tx(&s).await?;
     let a = sqlx::query_as::<_, Fechando>(
-        "select paciente_id, profissional_id, situacao, texto, marcas, exame, ajuda_ia, ajuda_ia_contada_em, versao, now() as agora \
+        "select paciente_id, profissional_id, compromisso_id, situacao, texto, marcas, exame, ajuda_ia, ajuda_ia_contada_em, versao, now() as agora \
          from atendimentos where id = $1 for update",
     )
     .bind(id)
@@ -486,10 +566,14 @@ pub async fn encerra(
     let dono = Dono { clinica: s.clinica.id, id, paciente: a.paciente_id, profissional, quando: a.agora };
     let r =
         resumo::de_atendimento(&dono, &a.texto, &a.marcas, &a.exame, (&a.ajuda_ia, a.ajuda_ia_contada_em));
+    let horario = match a.compromisso_id {
+        None => horario_da_consulta(&mut tx, &s, id, e.tipo_id).await?,
+        ja => ja,
+    };
     let (versao, _, _): (i32, Option<i32>, Option<i32>) = sqlx::query_as(
         "with fecha as ( \
              update atendimentos set situacao = 'encerrado', encerrado_em = $3, encerrado_por = $4, \
-                 resumo_hash = $5, versao = versao + 1 where id = $2 returning id, versao, compromisso_id), \
+                 resumo_hash = $5, compromisso_id = $8, versao = versao + 1 where id = $2 returning id, versao, compromisso_id), \
          comp as ( \
              update compromissos k set situacao = 'finalizado', terminou_em = $3, versao = k.versao + 1, \
                  retorno_em = coalesce(k.retorno_em, ($3 at time zone $7)::date + \
@@ -509,6 +593,7 @@ pub async fn encerra(
     .bind(r.as_slice())
     .bind(novo_id())
     .bind(&s.clinica.fuso)
+    .bind(horario)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

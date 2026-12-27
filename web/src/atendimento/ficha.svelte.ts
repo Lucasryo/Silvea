@@ -153,9 +153,10 @@ export class Ficha {
     const f = this.#fila.resto();
     if (f) void this.#manda(f, this.#fila.versao, true).catch(() => {});
   }
-  async encerra(pin: string): Promise<void> {
+  /** `servico` só conta quando a consulta começou sem horário: com um marcado, vale o dele. */
+  async encerra(pin: string, servico: Id | '' = ''): Promise<void> {
     if (!(await this.guardaTudo())) throw new ErroApi(0, 'sem_conexao', 'O texto ainda não foi salvo. Espere a conexão voltar.');
-    await pede('POST', `/atendimentos/${this.id}/encerrar`, { versao: this.#fila.versao, pin });
+    await pede('POST', `/atendimentos/${this.id}/encerrar`, { versao: this.#fila.versao, pin, ...(servico && { tipo_id: servico }) });
     await this.recarrega();
   }
   async recarrega(): Promise<void> {

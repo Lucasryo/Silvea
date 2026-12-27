@@ -742,6 +742,7 @@ dependencies = [
  "apoio",
  "assinatura",
  "axum",
+ "financeiro",
  "moka",
  "nucleo",
  "papel",

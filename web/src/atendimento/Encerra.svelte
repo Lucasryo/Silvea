@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { agenda } from '../agenda/estado.svelte';
+  import { deQuemAtende } from '../agenda/servico';
   import { pal } from '../areas/palavras.svelte';
   import { pendentes } from '../areas/pendente.svelte';
   import type { ParteId } from '../areas/sistemas';
@@ -27,6 +29,10 @@
   let escolha = $state<string | null>(null);
   const conta = $derived(escolha ?? (tratamentos.length === 1 ? tratamentos[0]!.id : ''));
   const t = $derived(tratamentos.find((x) => x.id === conta));
+  /** Sem horário marcado, quem atendeu diz o que fez: dali sai o que falta receber. Quem só faz uma coisa não escolhe. */
+  const faz = $derived(f.dados.compromisso_id ? [] : deQuemAtende(agenda.prof(f.dados.profissional.id), agenda.tipos));
+  let foi = $state('');
+  const servico = $derived(foi || (faz[0] ?? ''));
   const sessaoId = uuid7();
   const depois = (x: Falta) => (e: MouseEvent): void => {
     const de = origemDe(e);
@@ -67,7 +73,7 @@
   }
   async function encerra(pin: string): Promise<void> {
     const x = t;
-    await f.encerra(pin);
+    await f.encerra(pin, servico);
     fecha();
     scrollTo(0, 0);
     festa.mostra('Atendimento encerrado', `${primeiro(nome)} ${pal.sozinho ? 'já pode ir' : 'já pode ir para a recepção'}`);
@@ -93,6 +99,7 @@
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if f.estado === 'sem_conexao' || !naRede}<p class="aviso" role="status">Sem internet. O texto está guardado neste computador, e dá para encerrar quando ela voltar.</p>{/if}
   {#each falta.filter((x) => x.tipo === 'receita' || x.tipo === 'achado') as x (x.tipo)}<p class="aviso">{x.texto}. <button class="bt link" onclick={depois(x)}>{x.acao}</button></p>{/each}
+  {#if faz.length > 1}{#await import('./OQueFoi.svelte') then { default: OQueFoi }}<OQueFoi paciente={f.dados.paciente.id} prof={f.dados.profissional.id} tipo={servico} onescolhe={(t) => (foi = t)} />{/await}{/if}
   {#if tratamentos.length}
     <div class="campo"><span>No tratamento</span><div class="linha quebra" role="group" aria-label="Conta no tratamento">
       {#each tratamentos as x (x.id)}<button type="button" class="pilula" aria-pressed={conta === x.id} onclick={() => (escolha = x.id)}>Conta como sessão {x.feitas + 1} de {x.total}{tratamentos.length > 1 ? `, ${x.nome}` : ''}</button>{/each}

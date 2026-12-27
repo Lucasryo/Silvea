@@ -54,6 +54,7 @@ pub async fn ve(
                where c.paciente_id = $1 and c.inicio >= r.desde and c.inicio <= now() \
                  and (coalesce(a.profissional_id, c.profissional_id) = any($8)) is not true \
                  and (a.id is not null or c.situacao not in ('marcado', 'confirmado')) \
+                 and not (c.pelo_atendimento and c.situacao = 'cancelado') \
                union all \
                select a.comecou_em, a.id, a.profissional_id, 'veio' from r, atendimentos a \
                where a.paciente_id = $1 and a.compromisso_id is null and a.enganado_em is null and a.comecou_em >= r.desde \
