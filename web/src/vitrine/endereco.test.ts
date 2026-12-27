@@ -14,6 +14,13 @@ describe('o endereço da clínica, do jeito que a pessoa escreve', () => {
   it('o nome vira o endereço que a abertura sugere', () => {
     expect(['Clínica Lumiar', 'Clínica Horta Viva', 'Dra. Lia Prado Nutrição', 'Clínica'].map(de)).toEqual(['lumiar', 'horta-viva', 'lia-prado-nutricao', 'clinica']);
   });
+  it('apóstrofo e hífen separam palavra, como na abertura', () => {
+    expect(["Clínica D'Ávila", 'Clínica D’Ávila', "D'Ávila", 'Clínica Bem-Estar', 'Clínica Sol & Mar', 'dr.marcos'].map(de)).toEqual(['d-avila', 'd-avila', 'd-avila', 'bem-estar', 'sol-mar', 'marcos']);
+  });
+  it('nome comprido para na palavra inteira que passa do limite da abertura', () => {
+    expect(de('Clínica Integrada de Reabilitação e Fisioterapia do Vale')).toBe('integrada-de-reabilitacao-e');
+    expect(de('Clínica Integrada de Reabilitação Infantil')).toBe('integrada-de-reabilitacao-infantil');
+  });
   it('e-mail e o que não tem letra nem número não viram endereço', () => {
     expect(['bia@clinica.exemplo', '', '  ', '!!', '-'].map(de)).toEqual(['', '', '', '', '']);
   });
