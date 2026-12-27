@@ -81,7 +81,7 @@ export const GUIAS = [
       ['Foto da receita no celular vale?', p('Não. O que vale é o arquivo assinado, porque é nele que a farmácia confere a assinatura. Foto, captura de tela e papel digitalizado perdem isso.')],
       ['Como saber se a assinatura é verdadeira?', p('O governo mantém um validador público, do ITI. Basta enviar o arquivo e ele diz quem assinou e se algo mudou depois.')],
     ],
-    aqui: 'Na Silvea, a receita sai em PDF assinado com o seu certificado e o seu PIN, e a tela diz se a farmácia aceita aquela folha pelo celular ou só em papel.',
+    aqui: 'Na Silvea, a receita sai em PDF, com o seu PIN. Com o seu certificado A1, ela já sai assinada. Sem certificado, sai com a linha para assinar à caneta. A tela diz se a farmácia aceita aquela folha pelo celular ou só em papel.',
     fontes: [F.assinatura, F.rdc1046, F.sncr, F.validar],
   },
   {

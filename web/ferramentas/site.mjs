@@ -162,7 +162,7 @@ const RESPOSTA = {
               <p class="fazeres">${falso(r.botao, 'claro')}</p>`,
   pix: (r) => `<div class="papelzinho cobra">${qr}<div><p class="diz">${r.valor}</p><strong>${r.quem}</strong><small>${r.linha}</small>
                 <p class="fazeres">${falso('Copiar')}${falso('Mandar', 'claro')}</p></div></div>
-              <p class="sub">Quando o Pix cai, a conta fecha sozinha.</p>`,
+              <p class="sub">Do plano Clínica para cima, com o banco ligado, a conta fecha quando o Pix cai.</p>`,
 };
 const demo = (cenas) => `
         <div class="demo" data-demo>
@@ -284,7 +284,7 @@ const casa = (p = PROFISSOES[0]) => {
           ${bloco('g12 no-celular', 'celular', `O ${p.id === 'veterinaria' ? 'tutor' : 'paciente'} resolve pelo celular`, 'Confirma, avisa que chegou, assina, paga e guarda os papéis. É um link: ninguém baixa nada.')}
           ${bloco('g5', 'escreve', 'Escreva ou dite, sem formulário', 'O texto é livre. O que virou pedido aparece ao lado, para um toque.')}
           ${bloco('g7', 'gotas', 'Em que dia do mês a clínica se paga', 'Cada gota é um atendimento. As cinzas pagam a casa. As de cor são o que fica. Mude um preço e veja na hora.')}
-          ${bloco('g4', 'assina', 'Assinatura com certificado', `${p.casa.assina[2]} saem em PDF, assinados com o seu PIN.`)}
+          ${bloco('g4', 'assina', 'Assinatura com certificado', `${p.casa.assina[2]} saem em PDF, com o seu PIN. Com o seu certificado A1, a assinatura já vai junto. Sem certificado, fica a linha para assinar à caneta.`)}
           ${bloco('g4', 'convenio', 'Convênio sem dinheiro parado', 'Do feito ao pago, com o prazo de cada um e a carta para o que foi negado.')}
           ${bloco('g4', 'volta', 'Errou? Volta', 'Toda ação se desfaz, ou avisa antes que não tem volta.')}
         </ul>`;
@@ -521,7 +521,7 @@ const assistente = () => {
         <ul>
           <li data-revela><h3>Dite a evolução</h3><p>Você fala, e o texto entra na folha. Quem ouve é o navegador, e o som não fica na Silvea.</p><span class="onda" aria-hidden="true">${Array.from({ length: 34 }, (_, i) => `<i style="--a:${Math.round(18 + 82 * Math.abs(Math.sin(i * 1.7) * Math.sin(i * 0.31 + 0.6)))}%;--n:${i}"></i>`).join('')}</span></li>
           <li data-revela><h3>A frase vira ação</h3><p>Escreveu o retorno ou o exame, e ele aparece ao lado, para um toque.</p></li>
-          <li data-revela><h3>Lembra quem vai entrar</h3><p>Alergia, última vinda e convênio, antes de a pessoa sentar.</p></li>
+          <li data-revela><h3>Conta quem é a pessoa</h3><p>Pergunte pelo nome: alergia, última vinda e convênio.</p></li>
           <li data-revela><h3>Responde sobre o mês</h3><p>Pergunte quanto entrou, quem deve ou quem faltou. A conta sai do que a clínica registrou.</p></li>
           <li data-revela><h3>Sabe onde parar</h3><p>Não diz dose nem diagnóstico. Papel, dinheiro e mensagem esperam o seu toque.</p></li>
         </ul>

@@ -82,7 +82,7 @@ export const PROFISSOES = [
   {
     id: 'medica', area: 'medica', caminho: 'clinica-medica', nome: 'Clínica médica', fala: 'medicina',
     busca: ['Sistema para clínica médica e prontuário eletrônico | Silvea',
-      'Sistema para clínica médica e consultório com prontuário eletrônico, receita assinada com ICP-Brasil, corpo em 3D e um assistente que marca e cobra.'],
+      'Sistema para clínica médica e consultório com prontuário eletrônico, receita com o seu certificado ICP-Brasil, corpo em 3D e um assistente que marca e cobra.'],
     titulo: 'Sistema para clínica médica e consultório',
     lema: 'Olhe para a pessoa.',
     abre: 'A tela acompanha a consulta sem pedir a sua atenção. O que precisa de papel sai pronto para assinar.',
@@ -109,7 +109,7 @@ export const PROFISSOES = [
     cenas: [CENAS[1], CENAS[2], CENAS[0]],
     perguntas: [
       ['O que um sistema para clínica médica precisa ter?', 'Agenda, prontuário com data e autor em cada registro, receita e atestado com assinatura digital, e o dinheiro ligado à consulta. O que mais pesa no dia é escrever a mesma coisa duas vezes. Por isso, o que você escreve na consulta já abre a receita e o pedido ao lado do texto, com um toque.'],
-      ['A receita assinada na Silvea vale na farmácia?', 'A receita sai em PDF assinado com certificado ICP-Brasil, que é o que a farmácia confere. Quando a folha precisa ser de papel, a tela avisa antes. A notificação de receita continua no talonário oficial.'],
+      ['A receita assinada na Silvea vale na farmácia?', 'A receita sai em PDF, com o seu PIN. Com o seu certificado A1, ela já sai assinada no padrão ICP-Brasil, que é o que a farmácia confere. Sem certificado, sai com a linha para assinar à caneta. Quando a folha precisa ser de papel, a tela avisa antes. A notificação de receita continua no talonário oficial.'],
       ['Serve para consultório com um médico só?', 'Sim. Quem atende sozinho recebe o sistema sem o que só faz sentido com equipe.'],
       ['Dá para assinar com certificado digital?', 'Sim, com certificado A1. Sem certificado, o documento sai com a linha para assinar à mão.'],
     ],
