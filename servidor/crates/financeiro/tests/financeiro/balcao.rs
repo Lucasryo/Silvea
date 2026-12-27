@@ -406,7 +406,7 @@ async fn o_que_outra_pessoa_tirou_da_gaveta_nao_vira_falta(dono: PgPool) {
     assert_eq!(g["passou"], json!({ "seu": 35_000, "de_outros": 0, "devolvido": 4_000, "pago": 3_745 }));
     // A soma basta para contar: o que foi pago, e a quem, segue só no caixa.
     assert!(!g.to_string().contains("limpeza"), "{g}");
-    p.barrados(&[Recepcao], "GET", "/caixa", Value::Null).await;
+    p.barrados(&[Recepcao], "GET", &format!("/caixa?de={0}&ate={0}", p.hoje), Value::Null).await;
     assert_eq!(p.certo(Financeiro, "GET", "/caixa/gaveta", Value::Null).await["dinheiro"], 27_255);
 
     let g = p.certo(Recepcao, "POST", "/caixa/gaveta", json!({ "contado": 27_255 })).await;
