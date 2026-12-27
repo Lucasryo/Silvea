@@ -48,68 +48,60 @@ if (!quieto) {
   });
 }
 
-// O topo: a palavra, a paisagem, os avisos e os caminhos trocam juntos com a profissão.
-const palco = document.querySelector<HTMLElement>('.palco');
-if (palco) {
-  const URLS = import.meta.glob<string>('./fotos/*-{1000,2000}.avif', { eager: true, query: '?url', import: 'default' });
+// O Assistente trabalhando: a frase é escrita, sobe, a gota lê e a resposta chega. Tudo já está no HTML.
+const LE = 8000;
+for (const palco of todos<HTMLElement>('[data-palco]')) {
+  const demo = palco.querySelector<HTMLElement>('[data-demo]');
+  if (!demo) continue;
+  const cenas = todos<HTMLElement>('[data-cena]', demo);
   const botoes = todos<HTMLButtonElement>('.trilho button', palco);
-  const fotos = palco.querySelector<HTMLElement>('[data-fotos]')!;
   const pausa = palco.querySelector<HTMLButtonElement>('[data-pausa]')!;
-  const prontas = new Map([[botoes[0]!.dataset['area']!, fotos.querySelector('img')!]]);
+  const caixa = demo.querySelector<HTMLElement>('.caixa')!;
+  const digita = demo.querySelector<HTMLElement>('[data-digita]')!;
   let atual = 0;
   let parado = quieto;
   let visivel = true;
+  let vez = 0;
   let relogio: ReturnType<typeof setTimeout> | undefined;
+  const espera = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
 
-  const imagem = (area: string): HTMLImageElement => {
-    let img = prontas.get(area);
-    if (img) return img;
-    img = new Image();
-    img.alt = '';
-    img.sizes = '(max-width: 620px) 220vw, 100vw';
-    img.srcset = `${URLS[`./fotos/${area}-1000.avif`]} 1000w, ${URLS[`./fotos/${area}-2000.avif`]} 2000w`;
-    fotos.append(img);
-    prontas.set(area, img);
-    return img;
+  const anda = (dura = LE): void => {
+    clearTimeout(relogio);
+    const vai = !parado && visivel && !document.hidden;
+    palco.classList.toggle('andando', vai);
+    palco.style.setProperty('--dura', `${dura}ms`);
+    if (vai) relogio = setTimeout(() => void mostra(atual + 1), dura);
   };
-
-  const mostra = async (n: number): Promise<void> => {
-    atual = (n + botoes.length) % botoes.length;
+  async function mostra(n: number): Promise<void> {
+    clearTimeout(relogio);
+    const minha = (vez += 1);
+    atual = (n + cenas.length) % cenas.length;
+    const c = cenas[atual]!;
     const b = botoes[atual]!;
-    const { area, fala, caminho, abre, avisos } = b.dataset as Record<string, string>;
     botoes.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     // Só o trilho anda: rolar a página tiraria a pessoa de onde ela está lendo.
     const trilho = b.parentElement!;
     trilho.scrollTo({ left: b.offsetLeft - (trilho.clientWidth - b.offsetWidth) / 2, behavior: quieto ? 'auto' : 'smooth' });
-    const img = imagem(area!);
-    await img.decode().catch(() => {});
-    if (botoes[atual] !== b) return;
-    prontas.forEach((x) => x.classList.toggle('ligada', x === img));
-    palco.querySelector('[data-palavra]')!.textContent = `${fala}.`;
-    palco.querySelector('[data-abre]')!.textContent = abre!;
-    palco.querySelector<HTMLAnchorElement>('[data-conhecer]')!.href = `/vitrine/${caminho}/`;
-    const a = palco.querySelector<HTMLAnchorElement>('.acoes [data-abrir]')!;
-    a.dataset['area'] = area!;
-    ligaAbrir(a);
-    palco.querySelector('.avisos')!.replaceChildren(
-      ...(JSON.parse(avisos!) as [string, string][]).map(([t, d]) => {
-        const li = document.createElement('li');
-        const forte = document.createElement('b');
-        const fraco = document.createElement('span');
-        forte.textContent = t;
-        fraco.textContent = d;
-        li.append(forte, fraco);
-        return li;
-      }),
-    );
-  };
-
-  const anda = (): void => {
-    clearTimeout(relogio);
-    const vai = !parado && visivel && !document.hidden;
-    palco.classList.toggle('andando', vai);
-    if (vai) relogio = setTimeout(() => void mostra(atual + 1).then(anda), 6000);
-  };
+    cenas.forEach((x) => x.toggleAttribute('data-ligada', x === c));
+    if (quieto) return;
+    const texto = c.querySelector('.fala-dela')!.textContent!;
+    // A barra do botão corre pelo tempo todo da cena: escrever, ler e responder.
+    anda(texto.length * 26 + 1200 + LE);
+    demo!.dataset['passo'] = 'escreve';
+    for (let i = 1; i <= texto.length; i += 1) {
+      digita.textContent = texto.slice(0, i);
+      caixa.toggleAttribute('data-longa', digita.scrollWidth >= digita.clientWidth - 4);
+      await espera(26);
+      if (minha !== vez) return;
+    }
+    await espera(280);
+    if (minha !== vez) return;
+    digita.textContent = '';
+    caixa.removeAttribute('data-longa');
+    demo!.dataset['passo'] = 'pensa';
+    await espera(950);
+    if (minha === vez) demo!.dataset['passo'] = 'responde';
+  }
   const para = (v: boolean): void => {
     parado = v;
     pausa.setAttribute('aria-pressed', String(v));
@@ -119,44 +111,27 @@ if (palco) {
   // Quem escolheu passou a mandar: a volta automática para, e o botão dela sai do caminho.
   botoes.forEach((b, i) => b.addEventListener('click', () => { para(true); pausa.hidden = true; void mostra(i); }));
   pausa.addEventListener('click', () => para(!parado));
-  document.addEventListener('visibilitychange', anda);
-  new IntersectionObserver(([v]) => { visivel = v!.isIntersecting; anda(); }, { threshold: 0.4 }).observe(palco);
-  para(quieto);
+  document.addEventListener('visibilitychange', () => anda());
+  new IntersectionObserver(([v]) => { if (visivel !== v!.isIntersecting) { visivel = v!.isIntersecting; anda(); } }, { threshold: 0.2 }).observe(demo);
+  if (quieto) pausa.hidden = true;
+  else void mostra(0);
 }
 
-// A frase do meio acende palavra por palavra conforme a página desce.
-const frase = document.querySelector<HTMLElement>('[data-acende]');
-if (frase && !quieto) {
-  const palavras = frase.textContent!.trim().split(/\s+/).map((p) => {
-    const s = document.createElement('span');
-    s.textContent = `${p} `;
-    return s;
-  });
-  frase.replaceChildren(...palavras);
-  let pedido = 0;
-  const acende = (): void => {
-    pedido = 0;
-    const r = frase.getBoundingClientRect();
-    const quanto = (innerHeight * 0.85 - r.top) / (r.height + innerHeight * 0.3);
-    palavras.forEach((s, i) => s.classList.toggle('acesa', i / palavras.length < quanto));
-  };
-  addEventListener('scroll', () => (pedido ||= requestAnimationFrame(acende)), { passive: true });
-  acende();
+// Quem pede: uma lista por cargo.
+for (const caixa of todos<HTMLElement>('[data-abas]')) {
+  const botoes = todos<HTMLButtonElement>('.abas button', caixa);
+  const listas = todos<HTMLElement>('dl', caixa);
+  botoes.forEach((b, i) => b.addEventListener('click', () => {
+    botoes.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    listas.forEach((l, k) => { l.toggleAttribute('data-ligada', k === i); l.toggleAttribute('data-trocou', k === i); });
+  }));
 }
 
-// Um dia na clínica: a janela acompanha o momento que está no meio da tela.
-const momentos = todos<HTMLLIElement>('.dia li');
-if (momentos.length) {
-  const janela = todos<HTMLImageElement>('.janela img');
-  const relogio = document.querySelector<HTMLOutputElement>('[data-relogio]')!;
-  const liga = (n: number): void => {
-    momentos.forEach((m, i) => m.classList.toggle('agora', i === n));
-    janela.forEach((j, i) => j.classList.toggle('ligada', i === n));
-    relogio.textContent = momentos[n]!.dataset['hora']!;
-  };
-  const meio = new IntersectionObserver((vistos) => {
-    for (const v of vistos) if (v.isIntersecting) liga(momentos.indexOf(v.target as HTMLLIElement));
-  }, { rootMargin: '-48% 0px -48% 0px' });
-  momentos.forEach((m) => meio.observe(m));
-  liga(0);
+// O dia do canhoto é sempre o próximo de verdade: quem abre o site em junho não vê dezembro.
+for (const d of todos<HTMLElement>('[data-dia]')) {
+  const hoje = new Date();
+  const falta = (Number(d.dataset['dia']) - hoje.getDay() + 7) % 7 || 7;
+  const dia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + falta);
+  d.querySelector('b')!.textContent = String(dia.getDate());
+  d.querySelector('small:last-child')!.textContent = dia.toLocaleDateString('pt-BR', { month: 'long' });
 }

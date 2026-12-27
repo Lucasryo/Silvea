@@ -353,15 +353,19 @@ Para quem vende e cuida do sistema, em `painel.<domínio>`, com segundo fator ob
 Quanto devolve: vender o recurso a quem já pediu, parar um defeito sem tirar o sistema do ar, e saber do problema antes de a clínica ligar.
 
 ## O site
-Decisão do cliente em 27/12/2026, no lugar da imersão em 3D, que ficou feia: o site é branco, claro, com paisagens, conteúdo, números e planos, com o acabamento do salte.app como régua e o caminho até abrir a clínica. Fala pouco do sistema, porque concorrente também lê: sem tela e sem lista de ferramentas.
+Decisão do cliente em 27/12/2026, no lugar da imersão em 3D, que ficou feia: o site é branco, claro, com paisagens, conteúdo, números e planos, com o acabamento do salte.app como régua e o caminho até abrir a clínica. No mesmo dia ele recusou a frase "o sistema da clínica que fala" com a profissão trocando, e pediu a IA, as coisas boas do sistema e a diferença entre os planos.
 
-- **Cada profissão com a sua paisagem.** É a ideia que liga tudo: o topo troca de foto e de palavra com a profissão, cada uma tem a própria página, e a abertura da clínica continua na mesma paisagem.
-- **Páginas:** a inicial, uma por profissão, Segurança e Planos. O texto mora em `web/ferramentas/site-conteudo.mjs`, e `site.mjs` escreve o HTML antes de cada build. `web/vitrine` é gerada e não vai para o repositório.
-- **Botões:** Abrir minha clínica leva a `abrir.<domínio>/abrir/?area=...`, que já começa no segundo passo. Entrar pede o endereço da clínica. Conversar só aparece com o número em `web/src/vitrine/contato.ts`.
-- **Porta:** o que o visitante vê ao abrir depende do painel. Fechada, só quem tem convite; por pedido, deixa o contato; aberta, a clínica nasce na hora.
-- Só entra número e promessa que dá para provar. Sem cliente, depoimento ou porcentagem inventados. Preço não se escreve. Os avisos sobre a foto são exemplos com nomes inventados.
+- **A frase é "Você pede. A Silvea faz."**, e o topo prova na hora: o Assistente recebe um pedido, lê e responde, em seis cenas. É a demonstração da casa, com nomes inventados e aviso na tela.
+- **Nenhum pedido do site é inventado.** `web/src/vitrine/promessas.test.ts` passa cada frase pelo motor de verdade, com a permissão do cargo, e confere os planos com os módulos do servidor. Frase nova no site que a Silvea não entende quebra o teste.
+- **Cada profissão mostra a peça dela**, fotografada do próprio sistema por `ferramentas/vitrine_pecas.js`, e continua com a sua paisagem na página e na abertura. Origem e licença em `web/src/vitrine/pecas/ORIGEM.md`; o crédito do BodyParts3D fica no pé de toda página.
+- **O que se conta:** o Assistente e o limite dele, a vaga que abriu, o Pix, a consulta sem formulário, o celular do paciente, em que dia a clínica se paga, a assinatura, o convênio e o Desfazer. Como cada coisa funciona por dentro fica de fora, porque concorrente também lê.
+- **Páginas:** a inicial, Assistente, uma por profissão, Segurança e Planos. O texto mora em `web/ferramentas/site-conteudo.mjs`, e `site.mjs` escreve o HTML antes de cada build. `web/vitrine` é gerada e não vai para o repositório.
+- **Planos:** a divisão da tabela é proposta e precisa ser a mesma do painel. `SEM_NO_PLANO`, no mesmo arquivo, diz o que cada plano não tem. Hoje o painel entrega tudo aos três, e só o número de pessoas muda.
+- **Botões:** Testar leva a `abrir.<domínio>/abrir/?area=...`, que já começa no segundo passo. Entrar pede o endereço da clínica. Conversar só aparece com o número em `web/src/vitrine/contato.ts`.
+- **Porta:** o que o visitante vê ao abrir depende do painel. Fechada, só quem tem convite; por pedido, deixa o contato; aberta, a clínica nasce na hora. Os 14 dias de teste são os do painel: mudou lá, mude `TESTE`.
+- Só entra número e promessa que dá para provar. Sem cliente, depoimento ou porcentagem inventados. Preço não se escreve. Nota fiscal fica de fora até a primeira sair de verdade.
 - Para busca e para resposta de IA: texto no HTML, título e descrição por página e dados estruturados. Falta o domínio para endereço oficial, mapa do site e imagem de prévia.
-- A letra dos títulos, Newsreader, é só do site e da abertura. Paisagens CC0, com origem em `web/src/vitrine/fotos/ORIGEM.md`.
+- A letra dos títulos, Funnel Display, é só do site e da abertura. Paisagens CC0, com origem em `web/src/vitrine/fotos/ORIGEM.md`.
 
 ## Migrações
 

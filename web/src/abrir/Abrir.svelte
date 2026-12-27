@@ -415,10 +415,10 @@
   }
   h1 {
     margin-bottom: 8px;
-    font-family: Newsreader, Georgia, serif;
+    font-family: Funnel, Inter, sans-serif;
     font-size: clamp(32px, 3.6vw, 46px);
-    font-weight: 420;
-    letter-spacing: -0.022em;
+    font-weight: 560;
+    letter-spacing: -0.035em;
     line-height: 1.08;
     outline: none;
   }
