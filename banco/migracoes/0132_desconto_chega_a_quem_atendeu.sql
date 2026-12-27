@@ -38,3 +38,34 @@ begin
                               and p.chave = q.id::text)) x
     where o.clinica_id = clinica_atual() and o.id = x.id and o.abatido <> x.certo;
 end $$;
+
+-- 3. O que já estava gravado pelo preço cheio. Cada atendimento leva a parte dele no desconto e no que foi devolvido, com
+--    a mesma repartição de `acerta`, em producao.rs. Ficam como estão: o que já foi repassado em mês fechado, o que tem
+--    desconto escrito à mão, que pode ser este mesmo, e a devolução que já virou ajuste no repasse. Quantos são, diz
+--    ferramentas/desconto_antigo.sql, que só lê.
+do $$ declare k record; antes text := current_setting('app.clinica', true); begin
+  for k in select c.id from clinicas c order by c.id loop
+    perform set_config('app.clinica', k.id::text, true);
+    update producao o set desconto = x.certo, abatido = x.certo, desconto_nome = coalesce(o.desconto_nome, 'Abatido no pagamento'), versao = o.versao + 1
+      from (
+        with raiz as (select distinct coalesce(l.parte_de, l.id) as id from lancamentos l
+                where l.clinica_id = k.id and l.tipo = 'entrada' and l.situacao <> 'cancelado' and l.desconto > 0),
+          conta as (select r.id, sum(l.valor) as pago, sum(l.desconto) as desconto, sum(coalesce(d.valor, 0)) as devolvido
+                from raiz r join lancamentos t on t.clinica_id = k.id and t.id = r.id and t.situacao <> 'cancelado' and t.convenio_id is null
+                cross join lateral (select t.id, t.valor, t.desconto union all
+                  select p.id, p.valor, p.desconto from lancamentos p where p.clinica_id = k.id and p.parte_de = t.id and p.situacao <> 'cancelado') l
+                left join lateral (select sum(e.valor) as valor from lancamentos e
+                  where e.clinica_id = k.id and e.estorno_de = l.id and e.pacote_id is null and e.situacao <> 'cancelado') d on true
+                group by r.id),
+          linha as (select q.*, c.pago + c.desconto as cheio, c.desconto + c.devolvido as abate,
+                sum(q.valor) over (partition by q.lancamento_id order by q.id) as soma
+                from conta c join producao q on q.clinica_id = k.id and q.lancamento_id = c.id and q.situacao <> 'cancelado'
+                where c.devolvido < c.pago)
+        select q.id, least(div(q.abate * q.soma, q.cheio) - div(q.abate * (q.soma - q.valor), q.cheio), q.valor - q.taxa)::bigint as certo
+          from linha q where q.convenio_id is null and q.fechamento_id is null and q.desconto = 0 and q.abatido = 0
+            and not exists (select 1 from repasse_ajustes a join lancamentos e on e.clinica_id = k.id and e.id = a.estorno_id and e.estorno_de is not null
+                            where a.clinica_id = k.id and a.producao_id = q.id and a.desfeito_em is null)) x
+      where o.clinica_id = k.id and o.id = x.id and x.certo > 0;
+  end loop;
+  perform set_config('app.clinica', coalesce(antes, ''), true);
+end $$;

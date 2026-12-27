@@ -207,6 +207,59 @@ async fn desconto_dado_antes_do_fim_chega_a_quem_atendeu(dono: PgPool) {
     confere("recebido", 5000, nome()).await;
 }
 
+/// O que nasceu pelo preço cheio antes da 0132, com a conta já em desconto, se acerta com ela. O que já foi repassado em mês
+/// fechado fica como estava.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_nasceu_pelo_cheio_se_acerta_menos_o_ja_repassado(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(None).await;
+    p.regra(json!({})).await;
+    // `produz_da_visita` como era antes da 0132: o abatimento só existia na conta já paga.
+    p.sql(
+        "do $$ declare f text := pg_get_functiondef('produz_da_visita(uuid,uuid)'::regprocedure); \
+           de text := E'    abate := pago.abate * cheio / pago.cheio;\\n    if pago.situacao = ''confirmado'' then\\n'; begin \
+           if position(de in f) = 0 then raise exception 'produz_da_visita mudou'; end if; \
+           execute replace(f, de, E'    if pago.situacao = ''confirmado'' then\\n      abate := pago.abate * cheio / pago.cheio;\\n'); end $$",
+    )
+    .await;
+    let antigo = async |minutos: i32, paga: bool| {
+        let v = b.marca(minutos).await;
+        let conta = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 35_000, "vence_em": p.hoje.to_string(),
+            "paciente_id": p.paciente(), "compromisso_id": v });
+        let l = p.certo(Financeiro, "POST", "/caixa", conta).await["itens"][0].clone();
+        let menos = json!({ "versao": 1, "valor": 5000, "motivo": "Cliente antigo", "pin": apoio::PIN });
+        let l = p.certo(Financeiro, "POST", &rota("/caixa/{}/desconto", &l), menos).await;
+        b.passa(v, "finalizado").await;
+        if paga {
+            p.confirma(&l, 0).await;
+        }
+        v
+    };
+    let confere = async |v: Uuid, desconto: i64| {
+        let f = b.da_visita(v).await;
+        assert_eq!([&f["desconto"], &f["abatido"]], [&json!(desconto), &json!(desconto)], "{f}");
+    };
+    let repassado = antigo(0, true).await;
+    let (st, r) = p.fecha(&p.mes(), &json!(17_500)).await;
+    assert!(st.is_success(), "{st} {r}");
+    let (pago, aberto) = (antigo(60, true).await, antigo(120, false).await);
+    for v in [repassado, pago, aberto] {
+        confere(v, 0).await;
+    }
+    let (_, acerto) = include_str!("../../../../../banco/migracoes/0132_desconto_chega_a_quem_atendeu.sql")
+        .split_once("-- 3. ")
+        .unwrap();
+    // A segunda vez não acha mais nada para acertar.
+    for _ in 0..2 {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("-- {acerto}"))).execute(&p.b.dono).await.unwrap();
+        confere(repassado, 0).await;
+        confere(pago, 5000).await;
+        confere(aberto, 5000).await;
+    }
+    assert_eq!(p.conta("select sum(versao)::bigint from producao where abatido > 0").await, 5);
+}
+
 /// Ligar à mão um atendimento a uma conta com desconto dá o mesmo que descontar depois de ligar.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn ligar_a_uma_conta_com_desconto_leva_o_desconto(dono: PgPool) {
