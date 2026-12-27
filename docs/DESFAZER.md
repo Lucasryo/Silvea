@@ -196,6 +196,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Usar o crédito numa conta | `caixa.usou_credito` | Motivo | A conta volta a ficar aberta, e o crédito volta para a pessoa | | Mês fechado. Já devolvido |
 | Dar desconto | `caixa.deu_desconto` | Forte | O valor de antes | | Já recebido: devolva a diferença |
 | Lançar atendimento | `producao.lancou` | Motivo | O atendimento lançado fica cancelado | A linha, riscada | Mês fechado |
+| Anotar serviço cobrado à parte | `producao.fez` | Leve | O serviço e a conta dele ficam cancelados | A cobrança da própria visita | Já recebido: volte antes o recebimento. Mês fechado |
 | Mudar atendimento lançado | `producao.mudou` | Motivo | Como era antes | | Mês fechado |
 | Montar orçamento | `orcamento.montou` | Leve | O orçamento fica cancelado | | |
 | Mudar orçamento | `orcamento.mudou` | Leve | Itens, desconto e parcelas de antes | | |

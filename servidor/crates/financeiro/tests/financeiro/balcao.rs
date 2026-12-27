@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::comum::{Palco, com, e, palco, rota};
 
 /// Um horário de hoje, de um tipo que custa 400 reais.
-async fn horario(p: &Palco) -> Uuid {
+pub async fn horario(p: &Palco) -> Uuid {
     let (tipo, id) = (novo_id(), novo_id());
     let c = &p.b.casas[0];
     sqlx::query(

@@ -3,8 +3,8 @@
 
 use nucleo::{
     Permissao::{
-        self, BaixarGuia, ConfigurarFaturamento, DefinirMetas, EditarFinanceiro, GerenciarLotesTiss,
-        LancarAtendimento, ReceberNoBalcao, RegistrarGlosa, VenderPacote,
+        self, BaixarGuia, ConfigurarFaturamento, DefinirMetas, EditarFinanceiro, EditarProntuario,
+        GerenciarLotesTiss, LancarAtendimento, ReceberNoBalcao, RegistrarGlosa, VenderPacote,
     },
     Sessao,
     banco::Tx,
@@ -25,6 +25,8 @@ const DINHEIRO: &[Permissao] = &[EditarFinanceiro];
 /// O que a recepção faz com o dinheiro de quem está na frente dela.
 const BALCAO: &[Permissao] = &[ReceberNoBalcao, EditarFinanceiro];
 const LANCA: &[Permissao] = &[LancarAtendimento, EditarFinanceiro];
+/// Quem atende anota o que fez na própria visita, e volta atrás do mesmo jeito.
+const FEZ: &[Permissao] = &[LancarAtendimento, EditarFinanceiro, EditarProntuario];
 const PRECOS: &[Permissao] = &[ConfigurarFaturamento];
 const VENDE: &[Permissao] = &[VenderPacote];
 const ENTREGA: &[Permissao] = &[GerenciarLotesTiss, EditarFinanceiro];
@@ -60,6 +62,7 @@ const ACOES: &[Acao] = &[
     Acao::nova("caixa", "deu_desconto", "Desconto no pagamento", Forte, DINHEIRO),
     Acao::nova("caixa", "usou_credito", "Conta paga com crédito", Motivo, BALCAO),
     Acao::nova("producao", "lancou", "Atendimento lançado", Motivo, LANCA),
+    Acao::nova("producao", "fez", "Serviço cobrado à parte", Leve, FEZ),
     Acao::nova("producao", "mudou", "Atendimento lançado, mudança", Motivo, LANCA),
     Acao::nova("repasse", "criou_regra", "Regra de repasse criada", Motivo, DINHEIRO),
     Acao::nova("repasse", "encerrou_regra", "Regra de repasse encerrada", Motivo, DINHEIRO),
@@ -172,6 +175,7 @@ const TABELAS: &[Tabela] = &[
             ("procedimento_id", "o procedimento", Tipo::Nome),
             ("convenio_id", "o convênio", Tipo::Nome),
             ("lancamento_id", "", Tipo::Calado),
+            ("a_parte_de", "", Tipo::Calado),
             ("recebido_em", "", Tipo::Calado),
             ("explicacao", "", Tipo::Calado),
             ("desconto_nome", "", Tipo::Calado),
@@ -624,6 +628,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/caixa/{id}/desconto", Passo(&["caixa.deu_desconto"])),
     ("POST", "/caixa/{id}/credito", Passo(&["caixa.usou_credito"])),
     ("POST", "/producao", Passo(&["producao.lancou"])),
+    ("POST", "/producao/a-parte", Passo(&["producao.fez"])),
     ("PATCH", "/producao/{id}", Passo(&["producao.mudou"])),
     ("POST", "/repasses/regras", Passo(&["repasse.criou_regra"])),
     ("POST", "/repasses/regras/{id}/encerrar", Passo(&["repasse.encerrou_regra"])),

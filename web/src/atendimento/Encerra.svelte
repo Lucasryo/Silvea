@@ -4,6 +4,7 @@
   import type { ParteId } from '../areas/sistemas';
   import { dizCurto } from '../ia/ajuda';
   import type { Tratamento } from '../areas/tipos';
+  import Feitos from '../aparte/Feitos.svelte';
   import { pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
@@ -13,7 +14,7 @@
   import type { Falta } from './evolucao';
   import type { Ficha } from './ficha.svelte';
 
-  /** O fim da consulta: o que ainda falta, a sessão que conta no tratamento e o PIN. Desce logo depois da consulta, para abrir também sem internet. */
+  /** O fim da consulta: o que ainda falta, a sessão que conta no tratamento, o que se fez à parte e o PIN. Desce logo depois da consulta, para abrir também sem internet. */
   interface Props { f: Ficha; nome: string; falta: Falta[]; nLacunas: number; tratamentos: Tratamento[]; fecha: () => void; onresolve: (x: Falta, de: Origem) => void; onparte: (p: ParteId | null, ficha: string, de: Origem) => void; onguardou: (p: ParteId | null) => void }
   const { f, nome, falta, nLacunas, tratamentos, fecha, onresolve, onparte, onguardou }: Props = $props();
   const id = $derived(f.dados.id);
@@ -99,6 +100,7 @@
       <button type="button" class="pilula" aria-pressed={!t} onclick={() => (escolha = '')}>Não conta</button>
     </div></div>
   {/if}
+  {#if f.dados.compromisso_id && naRede}<Feitos compromisso={f.dados.compromisso_id} />{/if}
   {#if f.dados.ajuda_ia.length}
     <div class="campo"><span>{dizCurto(f.dados.ajuda_ia)} deste texto</span><div class="linha quebra"><button type="button" class="pilula" aria-pressed={Boolean(f.dados.ajuda_ia_contada_em)} disabled={Boolean(indo)} onclick={() => void contei()}>Contei ao {pal.dono}</button></div></div>
   {/if}

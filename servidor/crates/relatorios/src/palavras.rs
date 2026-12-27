@@ -173,6 +173,7 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         ("pacote_vendido", "parou") => "encerrou um pacote antes do fim",
         ("cobranca", "anotou") => "anotou a conversa com quem deve",
         ("producao", "lancou") => "lançou uma produção",
+        ("producao", "fez") => "anotou um serviço cobrado à parte",
         ("compromisso", "cancelou") => "cancelou um horário",
         ("paciente", "criou") => "cadastrou um paciente",
         ("rdo", "tirou") => "tirou uma anotação do dia",

@@ -1,6 +1,7 @@
 //! Preços, orçamentos, caixa, produção, repasses e a visão da direção.
 //! Contrato em `docs/API-GESTAO.md`.
 
+mod a_parte;
 mod autorizacoes;
 mod balcao;
 mod banco;
@@ -124,6 +125,7 @@ pub fn rotas() -> Router<App> {
         .route("/pix/conferir", get(banco::estranhos))
         .route("/pix/conferir/{id}", post(banco::confere))
         .route("/producao", post(producao::lanca))
+        .route("/producao/a-parte", get(a_parte::ve).post(a_parte::faz))
         .route("/producao/{id}", patch(producao::muda))
         .route("/repasses", get(repasses::resumo))
         .route("/repasses/{profissional_id}/linhas", get(repasses::linhas))

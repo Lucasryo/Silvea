@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formaDe } from '../caixa/rio';
+  import Feitos from '../aparte/Feitos.svelte';
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import Chips from '../dinheiro/Chips.svelte';
   import type { Forma, Lancamento } from '../dinheiro/tipos';
@@ -23,7 +24,7 @@
   import Credito from './Credito.svelte';
 
   /** Receber de quem está na frente: o que ela deve, quanto entra agora, como vai pagar, pronto. O que falta fica numa conta aberta, e o que sobra é crédito dela. */
-  interface Props { /** Sem horário, recebe pela ficha da pessoa. */ compromisso?: Id | undefined; b: Balcao; de: Origem; onfecha: () => void; onmudou: () => void; /** O que já foi dito: quanto, como e de qual conta. */ inicial?: { valor?: Centavos | null; forma?: Forma | null; conta?: Id | undefined } | undefined }
+  interface Props { /** Sem horário, recebe pela ficha da pessoa. */ compromisso?: Id | undefined; b: Balcao; de: Origem; onfecha: () => void; onmudou: () => void; /** O que já foi dito: quanto, como e de qual conta. */ inicial?: { valor?: Centavos | null; forma?: Forma | null; conta?: Id | undefined; /** Já abre no que cobrar, e não nas contas. */ outra?: boolean } | undefined }
   const { compromisso, b, de, onfecha, onmudou, inicial }: Props = $props();
   const FORMAS: { v: Forma; t: string }[] = [{ v: 'pix', t: 'Pix' }, { v: 'credito', t: 'Crédito' }, { v: 'debito', t: 'Débito' }, { v: 'dinheiro', t: 'Dinheiro' }];
   let devolvendo = $state.raw<{ id: Id; de: Origem } | null>(null);
@@ -39,7 +40,7 @@
   const soma = $derived(conta.reduce((s, c) => s + c.valor, 0));
   /** Outra coisa, que não é nenhuma destas contas. */
   // svelte-ignore state_referenced_locally
-  let outra = $state(!contas(b).length && (!b.recebidas.length || Boolean(inicial?.valor)));
+  let outra = $state(Boolean(inicial?.outra) || !contas(b).length && (!b.recebidas.length || Boolean(inicial?.valor)));
   // svelte-ignore state_referenced_locally
   let livre = $state<Centavos | null>(inicial?.valor ?? null);
   let que = $state('');
@@ -55,6 +56,16 @@
   let erro = $state('');
   let indo = $state(false);
   let eOutro = $state(false);
+  /** O serviço que acabou de entrar na conta. Quando ela chega na lista, já vem marcada. */
+  let chega = $state<Id | null>(null);
+  $effect(() => {
+    const k = chega;
+    if (!k || !todas.some((c) => c.k === k)) return;
+    chega = null;
+    marcadas = [...marcadas.filter((x) => x !== k), k];
+    entra = undefined;
+    outra = false;
+  });
   const valor = $derived(cobranca?.valor ?? (outra ? livre : conta.length ? (entra === undefined ? soma : entra) : null));
   /** Mais do que se deve vira crédito, menos fica aberto. */
   const dif = $derived(outra || cobranca || !valor ? 0 : valor - soma);
@@ -166,7 +177,8 @@
           {/if}
         {/if}
         {#if outra}
-          <div class="linha sobe livre" data-mao><div class="quanto-campo"><CampoReais rotulo="Quanto" valor={livre} onmuda={(v) => (livre = v)} foco={!inicial?.valor} /></div><label class="campo cresce"><span>Do que é</span><input class="entrada" maxlength="200" placeholder={b.tipo || 'Pagamento'} bind:value={que} /></label></div>
+          <Feitos {compromisso} paciente={b.paciente.id} titulo="Da tabela de preços" lista={false} onfez={(f) => { chega = f.lancamento_id ?? null; onmudou(); }} />
+          <div class="linha sobe livre" data-mao><div class="quanto-campo"><CampoReais rotulo="Ou outro valor" valor={livre} onmuda={(v) => (livre = v)} /></div><label class="campo cresce"><span>Do que é</span><input class="entrada" maxlength="200" placeholder={b.tipo || 'Pagamento'} bind:value={que} /></label></div>
           {#if igual}<div class="igual sobe" role="alert"><p><b>{reais(igual.valor)} já recebidos às {horaDe(igual.quando, sessao.fuso)}</b> de {nome}, {igual.descricao}.</p><label class="marca"><input type="checkbox" bind:checked={eOutro} />É outro pagamento, receber de novo</label></div>{/if}
           {#if todas.length}<button type="button" class="bt link" onclick={() => (outra = false)}>Voltar às contas de {nome}</button>{/if}
         {:else}
