@@ -31,6 +31,8 @@ const EXTRAS: [string, RegExp][] = [
 
 /** `7 dias`, `sete dias` e, como se escreve em receita, `7 (sete) dias`. "Meio dia" é hora. */
 export const PRAZO = `(?!mei[oa]\\b)(${PAL})(?:\\s*\\([^)]*\\))?\\s*(dias?|semanas?|mes(?:es)?)\\b`;
+/** `2 semanas` em dias: 14. */
+export const emDias = (n: string, tempo: string): number => Math.round(num(n) * (tempo.startsWith('sem') ? 7 : tempo.startsWith('mes') ? 30 : 1));
 
 export function leInstrucao(frase: string): Leitura {
   const t = semAcento(frase).replace(/\s+/g, ' ');
@@ -68,7 +70,7 @@ export function leInstrucao(frase: string): Leitura {
   const continuo = /continuo/.test(t);
   let dias = 0;
   if ((m = new RegExp(`(?:^|\\s)${PRAZO}`).exec(t))) {
-    dias = Math.round(num(m[1]!) * (m[2]!.startsWith('sem') ? 7 : m[2]!.startsWith('mes') ? 30 : 1));
+    dias = emDias(m[1]!, m[2]!);
   }
   if (continuo && !dias) dias = 30;
   const seNecessario = /se (tiver|precisar|necessario|houver)|em caso/.test(t);

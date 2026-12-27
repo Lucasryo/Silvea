@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FolhaDaReceita } from '../nucleo/tipos';
 import { ficaCom } from './dois';
-import { comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, faltaCaneta, faltaDe, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, totalDepois, unidades } from './leitura';
+import { ate, comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, faltaCaneta, faltaDe, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, totalDepois, unidades } from './leitura';
 
 describe('como tomar', () => {
   it.each([
@@ -50,6 +50,14 @@ describe('como tomar', () => {
     });
     it('o número repetido entre parênteses conta uma vez', () => {
       expect(itemDe(m, `${dose} por 7 (sete) dias`)).toMatchObject({ dias: 7, continuo: false, quantidade: 21 });
+    });
+    it.each([
+      ['1 comprimido à noite, 1 dia sim, 1 dia não, por 30 dias', 30], ['1 comprimido à noite a cada 3 dias por 30 dias', 30],
+      ['1 comprimido à noite, 5 dias por semana, durante 2 semanas', 14], ['Receita válida por 6 meses. 1 comprimido à noite por 7 dias', 7],
+      [ficaCom('dias', '1 comprimido à noite, 1 dia sim, 1 dia não, por 30 dias, uso contínuo'), 30],
+    ])('%s dura %i dias', (f, dias) => {
+      expect(itemDe(m, f)).toMatchObject({ dias, continuo: false, quantidade: dias });
+      expect(diaDela([itemDe(m, f)], '2026-12-21').notas[0]?.texto).toBe(`até ${ate('2026-12-21', dias)}.`);
     });
     it('meio dia é hora, não é prazo', () => {
       expect(itemDe(m, '1 comprimido ao meio dia por 7 dias')).toMatchObject({ dias: 7, quantidade: 7 });

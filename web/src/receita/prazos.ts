@@ -1,5 +1,5 @@
 import { semAcento } from '../nucleo/texto';
-import { leInstrucao as le, PRAZO, type Leitura as Lida } from './tomar';
+import { emDias, leInstrucao as le, PRAZO, type Leitura as Lida } from './tomar';
 
 export interface Leitura extends Lida {
   /** `7 dias`, quando a frase também diz uso contínuo: são dois prazos, e só quem receita sabe qual vale. */
@@ -14,22 +14,28 @@ const DEPOIS = /^\s+(?:(?:por|na|da|ao|no|do)\s+(?:semana|mes)|sim)\b/;
 const NAO = /^\s+nao\b/;
 /** Os dias, com o que os liga à frase: sem isso, tirar o prazo deixaria "para" ou "por até" sozinho. */
 const DIAS = new RegExp(`(?:\\b(?:por|durante|para)\\s+)?(?:\\bate\\s+)?(?<![\\p{L}\\d,])(${PRAZO})`, 'gu');
+/** O primeiro prazo de verdade: em "1 dia sim, 1 dia não, por 30 dias", os 30. */
+function prazo(t: string): { de: number; numero: number; ate: number; dias: number } | null {
+  const alterna = /\bsim\b/.test(t);
+  for (const d of t.matchAll(DIAS)) {
+    const ate = d.index + d[0].length, numero = ate - d[1]!.length, resto = t.slice(ate);
+    if (!ANTES.test(t.slice(0, numero)) && !DEPOIS.test(resto) && !(alterna && NAO.test(resto))) return { de: d.index, numero, ate, dias: emDias(d[2]!, d[3]!) };
+  }
+  return null;
+}
 /** Onde estão, na frase, os dias e o uso contínuo, quando ela diz os dois ao mesmo tempo. */
 export function doisPrazos(frase: string): { dias: [number, number]; sempre: [number, number]; fala: string } | null {
   const t = semAcento(frase);
   const s = /(?:\b(?:e|em|de)\s+)?(?:\buso\s+)?\bcontinuo\b/.exec(t);
-  if (!s || ETAPAS.test(t)) return null;
-  const alterna = /\bsim\b/.test(t);
-  for (const d of t.matchAll(DIAS)) {
-    const fim = d.index + d[0].length, numero = fim - d[1]!.length, resto = t.slice(fim);
-    if (ANTES.test(t.slice(0, numero)) || DEPOIS.test(resto) || (alterna && NAO.test(resto))) continue;
-    return { dias: [d.index, fim], sempre: [s.index, s.index + s[0].length], fala: frase.slice(numero, fim).toLowerCase() };
-  }
-  return null;
+  const p = s && !ETAPAS.test(t) ? prazo(t) : null;
+  return s && p && { dias: [p.de, p.ate], sempre: [s.index, s.index + s[0].length], fala: frase.slice(p.numero, p.ate).toLowerCase() };
 }
 /** A frase lida por quem receita: com dois prazos ela não está completa, e nada se conta por ela. */
 export function leInstrucao(frase: string): Leitura {
-  const l = le(frase);
+  const l = le(frase), t = semAcento(frase);
   const dois = doisPrazos(frase.normalize('NFC'))?.fala ?? '';
-  return dois ? { ...l, dois, quantidade: 0, completa: false } : { ...l, dois };
+  if (dois) return { ...l, dois, quantidade: 0, completa: false };
+  // O primeiro número com dias pode ser o intervalo ou o retorno: vale o que diz até quando.
+  const dias = (!ETAPAS.test(t) && prazo(t)?.dias) || l.dias;
+  return { ...l, dois, dias, quantidade: Math.ceil(l.dose * l.vezes * dias), completa: Boolean(l.dose && l.vezes && dias) };
 }
