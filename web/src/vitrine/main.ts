@@ -1,4 +1,5 @@
 import { conversa, WHATSAPP } from './contato';
+import { enderecoDe } from './endereco';
 
 const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const todos = <T extends Element>(s: string, de: ParentNode = document): T[] => [...de.querySelectorAll<T>(s)];
@@ -23,11 +24,29 @@ if (WHATSAPP) {
 
 const base = document.querySelector('[data-base]');
 if (base) base.textContent = `.${BASE}`;
-document.querySelector<HTMLFormElement>('[data-entrar]')?.addEventListener('submit', (ev) => {
+const entrar = document.querySelector<HTMLElement>('#pop-entrar')!;
+document.querySelector<HTMLFormElement>('[data-entrar]')!.addEventListener('submit', (ev) => {
   ev.preventDefault();
-  const slug = new FormData(ev.target as HTMLFormElement).get('slug');
-  location.assign(`${location.protocol}//${String(slug).toLowerCase()}.${BASE}/`);
+  const campo = document.querySelector<HTMLInputElement>('#slug')!;
+  const slug = enderecoDe(campo.value, BASE);
+  if (slug) return location.assign(`${location.protocol}//${slug}.${BASE}/`);
+  const diz = document.querySelector('#diz-slug')!;
+  diz.textContent = campo.value.includes('@') ? 'Aqui vai o endereço da clínica, não o seu e-mail. Está no link que ela mandou.' : 'Escreva o endereço da clínica. Está no link que ela mandou para você entrar.';
+  diz.classList.add('ruim');
+  campo.setAttribute('aria-invalid', 'true');
+  campo.focus();
 });
+// No celular, uma janela sai para a outra entrar.
+document.querySelector('.menu-celular [popovertarget="pop-entrar"]')!.addEventListener('click', (ev) => {
+  ev.preventDefault();
+  document.querySelector<HTMLElement>('#menu-celular')!.hidePopover();
+  entrar.showPopover();
+});
+// Quem errou o endereço volta para cá, já no lugar de escrever de novo.
+if (location.hash === '#entrar') {
+  entrar.showPopover();
+  history.replaceState(null, '', location.pathname);
+}
 
 /** O que entra na tela se mostra uma vez, em cascata. */
 const aparece = new IntersectionObserver(

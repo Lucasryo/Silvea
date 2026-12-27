@@ -15,6 +15,9 @@
   import Entrar from './telas/Entrar.svelte';
 
   let erro = $state('');
+  /** O endereço não é de nenhuma clínica: quase sempre foi uma letra errada. */
+  let semClinica = $state(false);
+  const [qual, ...resto] = location.host.split('.');
   let pronto = $state(false);
 
   /** O menu e o que mora nele. Quem está na porta não espera por isto: vem logo depois dela, e já chegou quando a senha confere. */
@@ -36,6 +39,10 @@
       }
     }
   }
+  function falhou(e: unknown): void {
+    semClinica = ehErro(e, 'nao_encontrado');
+    erro = recado(e);
+  }
   async function comeca(): Promise<void> {
     erro = '';
     // Junto com a sessão, não depois dela. Se falhar aqui, a espera lá embaixo tenta de novo e diz.
@@ -52,11 +59,11 @@
       }
     } catch (e) {
       // Sem sessão, a rota já virou /entrar. Falta só a marca da clínica.
-      if (!ehErro(e, 'sem_sessao')) return void (erro = recado(e));
+      if (!ehErro(e, 'sem_sessao')) return falhou(e);
       try {
         sessao.veste(await le<Clinica>('/clinica'));
       } catch (x) {
-        return void (erro = recado(x));
+        return falhou(x);
       }
     }
     pronto = true;
@@ -103,6 +110,10 @@
 {:else if pronto && sessao.eu && sessao.clinica && Casa}
   {#if montou || !parado.travada}<Casa telas={menu} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />{/if}
   {#if parado.travada}<Trava aberta={montou} />{/if}
+{:else if semClinica}
+  <Vazio titulo="Não achamos esta clínica" texto={`Não há clínica em ${qual}.${resto.join('.')}. Confira o endereço no link que ela mandou para você entrar.`}>
+    <a class="bt tinta" href={`${location.protocol}//${resto.join('.')}/#entrar`}>Escrever de novo</a>
+  </Vazio>
 {:else if erro}
   <Vazio titulo="Não deu para abrir" texto={erro}><button class="bt tinta" onclick={comeca}>Tentar de novo</button></Vazio>
 {:else}
