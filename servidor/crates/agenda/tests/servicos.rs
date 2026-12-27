@@ -207,3 +207,67 @@ async fn particular_desta_vez_nao_e_o_da_ficha(dono: PgPool) {
     assert_eq!(st, StatusCode::CREATED, "{v}");
     assert!(v["itens"].as_array().unwrap().iter().all(|c| c["particular"] == true), "{v}");
 }
+
+/// Repetir a primeira conversa: só a primeira é ela, e as outras são a sessão, no tempo da sessão.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn na_serie_so_a_primeira_e_a_primeira(dono: PgPool) {
+    use Cargo::Recepcao;
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    p.expediente(480, 1080).await;
+    let sessao = novo_id();
+    sqlx::query(
+        "insert into tipos_atendimento (clinica_id, id, nome, duracao_min) values ($1, $2, 'Sessão', 50)",
+    )
+    .bind(casa.id)
+    .bind(sessao)
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    // Alguém às 13h40 do segundo dia: a primeira, de 30 minutos, caberia; a sessão, de 50, não.
+    p.marcado("2027-01-18T13:40:00Z").await;
+    let base = json!({ "profissional_id": casa.profissional, "tipo_id": p.tipos[0], "depois_tipo_id": sessao, "duracao_min": 30 });
+    let ver = com(base.clone(), json!({ "inicios": ["2027-01-11T13:00:00Z", "2027-01-18T13:00:00Z"] }));
+    let (st, v) = p.b.pede(0, Recepcao, "POST", "/agenda/series/ver", Some(ver)).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!((&v["itens"][0]["livre"], &v["itens"][1]["livre"]), (&json!(true), &json!(false)), "{v}");
+    let ver = com(base.clone(), json!({ "inicio": "2027-01-11T13:00:00Z", "cada_dias": 7, "vezes": 3 }));
+    let (st, v) = p.b.pede(0, Recepcao, "POST", "/agenda/series/ver", Some(ver)).await;
+    assert_eq!((st, v["itens"].as_array().unwrap().len()), (StatusCode::OK, 3), "{v}");
+    assert_eq!(v["itens"][1]["livre"], false, "{v}");
+
+    let nova = com(
+        base,
+        json!({ "paciente_id": casa.paciente, "inicios": ["2027-01-25T13:00:00Z", "2027-01-11T13:00:00Z", "2027-02-01T13:00:00Z"] }),
+    );
+    let (st, r) = p.b.pede(0, Recepcao, "POST", "/agenda/series", Some(nova.clone())).await;
+    assert_eq!(st, StatusCode::CREATED, "{r}");
+    let como: Vec<(&str, &str)> = r["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["tipo_id"].as_str().unwrap(), c["fim"].as_str().unwrap()))
+        .collect();
+    let (primeira, segue) = (p.tipos[0].to_string(), sessao.to_string());
+    assert_eq!(
+        como,
+        [
+            (primeira.as_str(), "2027-01-11T13:30:00Z"),
+            (segue.as_str(), "2027-01-25T13:50:00Z"),
+            (segue.as_str(), "2027-02-01T13:50:00Z")
+        ]
+    );
+
+    // O serviço da vizinha não entra nem na conferência nem na série, e nada fica gravado pela metade.
+    let quantos = || async {
+        sqlx::query_scalar::<_, i64>("select count(*) from compromissos").fetch_one(&p.b.dono).await.unwrap()
+    };
+    let antes = quantos().await;
+    let vizinha =
+        json!({ "depois_tipo_id": p.tipos[1], "inicios": ["2027-03-01T13:00:00Z", "2027-03-08T13:00:00Z"] });
+    for rota in ["/agenda/series/ver", "/agenda/series"] {
+        let r = p.b.pede(0, Recepcao, "POST", rota, Some(com(nova.clone(), vizinha.clone()))).await;
+        assert_eq!(r.0, StatusCode::NOT_FOUND, "{rota}: {}", r.1);
+    }
+    assert_eq!(quantos().await, antes);
+}

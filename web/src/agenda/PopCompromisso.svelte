@@ -20,6 +20,7 @@
   import { passos as feitos } from '../desfazer/passos.svelte';
   import { antesDaHora, CAMINHO, espera, movel, NOME, passos } from './grade';
   import PorQue from './PorQue.svelte';
+  import { ehPrimeira } from './servico';
   import DaPessoa from '../atendimento/DaPessoa.svelte';
   import { comeca } from '../atendimento/comeca.svelte';
 
@@ -59,11 +60,11 @@
     fecha();
     void agenda.cancelaSerie(c, quais === 'adiante' ? c.id : undefined, m);
   }
-  /** A última da série é a hora de perguntar se continua: uma semana depois, na mesma hora, já repetindo. */
+  /** A última da série é a hora de perguntar se continua: uma semana depois, na mesma hora, já repetindo. A primeira conversa não se repete: quem segue volta com a sessão. */
   function continua(fecha: () => void): void {
     if (!c) return;
     const p = partes(c.inicio, sessao.fuso);
-    const quem = { paciente: { id: c.paciente.id, nome: c.paciente.nome }, tipo_id: c.tipo_id, repete: true, vaga: { inicio: instante(somaDias(p.dia, 7), p.min, sessao.fuso), profissional_id: c.profissional_id } };
+    const quem = { paciente: { id: c.paciente.id, nome: c.paciente.nome }, ...(!ehPrimeira(agenda.nomeTipo(c.tipo_id)) && { tipo_id: c.tipo_id }), repete: true, vaga: { inicio: instante(somaDias(p.dia, 7), p.min, sessao.fuso), profissional_id: c.profissional_id } };
     fecha();
     setTimeout(() => (pedidos.marcar = quem), 150);
   }

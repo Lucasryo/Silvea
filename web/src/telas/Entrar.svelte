@@ -87,14 +87,13 @@
       <input bind:this={campoEmail} class="entrada" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus bind:value={email} aria-describedby="recado" />
     </label>
     <div class="campo sobe" style:--i="3">
-      <div class="linha larga">
-        <label class="rotulo" for="senha">Senha</label>
-        <button type="button" class="ajuda" onclick={(e) => (ajuda = origemDe(e))}>Esqueci a senha</button>
-      </div>
+      <label class="rotulo" for="senha">Senha</label>
       <div class="com-olho">
         <input bind:this={campoSenha} id="senha" class="entrada" type={ve ? 'text' : 'password'} autocomplete="current-password" bind:value={senha} aria-invalid={erro ? 'true' : undefined} aria-describedby="recado" />
         <button type="button" class="bt solto so" aria-label="Mostrar a senha" aria-pressed={ve} onclick={() => (ve = !ve)}><Icone nome="olho" /></button>
       </div>
+      <!-- Depois do campo na ordem do teclado: do e-mail, o Tab cai na senha. Na tela ele fica no alto, ao lado do nome. -->
+      <button type="button" class="ajuda" onclick={(e) => (ajuda = origemDe(e))}>Esqueci a senha</button>
     </div>
     <p id="recado" class={['erro', { pausa: pausa.falta }]} role="alert">
       {#if pausa.falta}Muitas tentativas. Espere {pausa.diz}.{:else}{erro}{/if}
@@ -174,8 +173,14 @@
   .entrada {
     min-height: 44px;
   }
+  .campo {
+    position: relative;
+  }
   .ajuda {
-    margin: -12px 0;
+    position: absolute;
+    top: 10px;
+    right: 0;
+    transform: translateY(-50%);
     min-height: var(--alvo);
     color: var(--link);
     font-size: 13px;

@@ -78,6 +78,8 @@ pub struct Ver {
     equipamento_id: Option<Uuid>,
     /// Ao mudar uma série, os horários dela que vão andar não contam como ocupados.
     a_partir: Option<Uuid>,
+    /// O serviço do segundo horário em diante, no tempo dele: só a primeira conversa é a primeira.
+    depois_tipo_id: Option<Uuid>,
 }
 
 impl Ver {
@@ -120,16 +122,18 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Corpo(mut v): Corpo<Ver>)
     v.confere()?;
     let mut tx = app.tx(&s).await?;
     let pontos: Vec<Ponto> = sqlx::query_as(
-        "with t as (select coalesce($6, p.duracao_min, t.duracao_min)::int as dura, \
+        "with t as (select t.id, coalesce(case when t.id = $2 then $6 end, p.duracao_min, t.duracao_min)::int as dura, \
                            case when $9 then $10 else d.sala_id end as sala_id \
                     from tipos_atendimento t join profissionais d on d.id = $1 and d.ativo \
                     left join profissional_tipos p on p.tipo_id = t.id and p.profissional_id = d.id \
-                    where t.id = $2 and t.ativo), \
+                    where t.id in ($2, $13) and t.ativo), \
               x as (select ((($3::timestamptz at time zone $7) + make_interval(days => $4 * g)) at time zone $7) as inicio, \
                            (($3::timestamptz at time zone $7) + make_interval(days => $4 * g)) as aqui, \
-                           t.dura, t.sala_id from t, generate_series(0, $5 - 1) g where cardinality($8::timestamptz[]) = 0 \
+                           t.dura, t.sala_id from generate_series(0, $5 - 1) g join t on t.id = case when g = 0 then $2 else coalesce($13, $2) end \
+                    where cardinality($8::timestamptz[]) = 0 \
                     union all \
-                    select q, q at time zone $7, t.dura, t.sala_id from t, unnest($8::timestamptz[]) q) \
+                    select q, q at time zone $7, t.dura, t.sala_id from unnest($8::timestamptz[]) with ordinality u(q, n) \
+                    join t on t.id = case when n = 1 then $2 else coalesce($13, $2) end) \
          select x.inicio, x.aqui::date as dia, \
            exists (select 1 from compromissos c where c.inicio > x.inicio - interval '12 hours' \
                      and c.inicio < x.inicio + make_interval(mins => x.dura) and c.fim > x.inicio and not c.encaixe \
@@ -155,15 +159,19 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Corpo(mut v): Corpo<Ver>)
     .bind(v.sala_id.flatten())
     .bind(v.equipamento_id)
     .bind(v.a_partir)
+    .bind(v.depois_tipo_id)
     .fetch_all(&mut *tx)
     .await?;
-    if pontos.is_empty() {
+    // Falta algum quando um dos serviços não é desta clínica ou saiu de uso.
+    let quantos =
+        if v.inicios.is_empty() { v.vezes.map_or(0, i32::unsigned_abs) as usize } else { v.inicios.len() };
+    if pontos.is_empty() || pontos.len() != quantos {
         return Err(Erro::NaoEncontrado);
     }
     let mut itens = vec![];
     // Poucas buscas, e só para quem precisa: numa série torta de ponta a ponta o começo é errado, não os dias.
     let mut buscas = 0;
-    for p in pontos {
+    for (n, p) in pontos.into_iter().enumerate() {
         let porque = if p.fechado.is_some() {
             Some("bloqueado")
         } else if p.ocupado {
@@ -174,10 +182,14 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Corpo(mut v): Corpo<Ver>)
         let mut perto = vec![];
         if porque.is_some() && buscas < 6 {
             buscas += 1;
+            let (tipo_id, duracao_min) = match v.depois_tipo_id {
+                Some(outro) if n > 0 && outro != v.tipo_id => (outro, None),
+                _ => (v.tipo_id, v.duracao_min),
+            };
             let quer = Perto {
                 profissional_id: v.profissional_id,
-                tipo_id: v.tipo_id,
-                duracao_min: v.duracao_min,
+                tipo_id,
+                duracao_min,
                 inicio: p.inicio,
                 dia: p.dia,
             };
@@ -232,6 +244,8 @@ pub struct Criar {
     #[allow(clippy::option_option)]
     sala_id: Option<Option<Uuid>>,
     tipo_id: Uuid,
+    /// O serviço do segundo em diante, no tempo dele. Sem ele, todos são `tipo_id`.
+    depois_tipo_id: Option<Uuid>,
     /// Quem paga todas as sessões, como em `POST /agenda/compromissos`.
     convenio_id: Option<Uuid>,
     #[serde(default)]
@@ -290,9 +304,10 @@ pub async fn cria(
         "insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, nota, \
                                    criado_por, convenio_id, equipamento_id, serie_id, serie_n, por_video, particular) \
          select $1, x.id, $3, d.id, case when $5 then $6 else d.sala_id end, t.id, x.inicio, \
-                x.inicio + make_interval(mins => coalesce($8, p.duracao_min, t.duracao_min)), $9, $10, $11, $12, $2, x.n, nullif($15, t.por_video), $16 \
+                x.inicio + make_interval(mins => coalesce(case when t.id = $7 then $8 end, p.duracao_min, t.duracao_min)), $9, $10, $11, $12, $2, x.n, nullif($15, t.por_video), $16 \
          from unnest($13::uuid[], $14::timestamptz[]) with ordinality x(id, inicio, n) \
-         join profissionais d on d.id = $4 and d.ativo join tipos_atendimento t on t.id = $7 and t.ativo \
+         join profissionais d on d.id = $4 and d.ativo \
+         join tipos_atendimento t on t.id = case when x.n = 1 then $7 else coalesce($17, $7) end and t.ativo \
          left join profissional_tipos p on p.profissional_id = d.id and p.tipo_id = t.id order by x.n",
     )
     .bind(s.clinica.id)
@@ -311,10 +326,11 @@ pub async fn cria(
     .bind(&n.inicios)
     .bind(n.por_video)
     .bind(n.particular)
+    .bind(n.depois_tipo_id)
     .execute(&mut *tx)
     .await
     .map_err(|e| traduz_da_serie(e.into()))?;
-    if feitos.rows_affected() == 0 {
+    if feitos.rows_affected() != ids.len() as u64 {
         return Err(Erro::NaoEncontrado);
     }
     if let Some(espera) = n.espera_id {

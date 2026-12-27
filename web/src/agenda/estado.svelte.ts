@@ -295,7 +295,7 @@ class Agenda {
   }
 
   /** Vários horários da mesma pessoa de uma vez. Ou entram todos, ou nenhum. */
-  async marcaSerie(m: Omit<Marcacao, 'inicio' | 'encaixe' | 'confirmado'>, inicios: string[], fala: string): Promise<ErroApi | null> {
+  async marcaSerie(m: Omit<Marcacao, 'inicio' | 'encaixe' | 'confirmado'> & { /** O serviço da segunda vez em diante. */ depois_tipo_id?: Id }, inicios: string[], fala: string): Promise<ErroApi | null> {
     const { paciente, espera_id, id = uuid7(), ...resto } = m;
     try {
       const r = await pede<{ itens: Compromisso[] }>('POST', '/agenda/series', { id, paciente_id: paciente.id, ...resto, ...(espera_id && { espera_id }), inicios }, { repete: true });

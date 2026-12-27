@@ -6,6 +6,7 @@
   import { idadeDe } from '../nucleo/tempo';
   import type { Lista, PacienteCurto } from '../nucleo/tipos';
   import { telefone } from '../pacientes/telefone';
+  import { aoSair, daParaCriar, reabre } from './acha';
   import Rosto from './Rosto.svelte';
   import { andou } from './lugar';
 
@@ -18,8 +19,10 @@
     /** Se puder cadastrar, oferece o nome digitado. */
     onnovo?: ((nome: string) => void) | undefined;
     foco?: boolean;
+    /** O que dizer aqui quando a janela tentou seguir sem ninguém escolhido. */
+    falta?: string;
   }
-  const { rotulo = pal.Um, dica = pal.bicho ? 'Nome do animal ou telefone do tutor' : 'Nome, telefone ou CPF', escolhido = null, onescolhe, onnovo, foco = false }: Props = $props();
+  const { rotulo = pal.Um, dica = pal.bicho ? 'Nome do animal ou telefone do tutor' : 'Nome, telefone ou CPF', escolhido = null, onescolhe, onnovo, foco = false, falta = '' }: Props = $props();
   const id = $props.id();
   // svelte-ignore state_referenced_locally
   let texto = $state(escolhido?.nome ?? '');
@@ -28,17 +31,31 @@
   let aberto = $state(false);
   let erro = $state('');
   let buscou = $state('');
-  /** Nome digitado não é pessoa escolhida: ao sair do campo sem tocar na lista, a tela avisa. */
+  /** Nome digitado não é pessoa escolhida: ao sair do campo sem tocar na lista, a tela avisa e oferece o passo que falta. */
   // svelte-ignore state_referenced_locally
   let pego = $state(Boolean(escolhido));
   let saiu = $state(false);
   let t: ReturnType<typeof setTimeout> | undefined;
+  let fecha: ReturnType<typeof setTimeout> | undefined;
   let corta: AbortController | undefined;
   let campo: HTMLInputElement;
   /** A peça pode chegar depois de a janela já ter escolhido onde pôr o foco. */
   onMount(() => void (foco && campo.focus({ preventScroll: true })));
   const nome = (p: PacienteCurto): string => p.nome_social ?? p.nome;
-  const total = $derived(itens.length + (onnovo && buscou.length > 2 ? 1 : 0));
+  const total = $derived(itens.length + (daParaCriar({ buscou, cria: Boolean(onnovo) }) ? 1 : 0));
+  const estado = $derived({ texto, buscou, achou: itens.length, pego, cria: Boolean(onnovo) });
+  const saida = $derived(saiu && !aberto ? aoSair(estado, Boolean(pal.bicho)) : null);
+
+  function volta(): void {
+    clearTimeout(fecha);
+    if (reabre(estado)) aberto = true;
+  }
+  /** Leva a pessoa até aqui, com a lista aberta se já havia um nome escrito. */
+  export function aponta(): void {
+    campo.focus({ preventScroll: true });
+    volta();
+    campo.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
 
   function digita(): void {
     pego = saiu = false;
@@ -104,17 +121,24 @@
       bind:value={texto}
       oninput={digita}
       onkeydown={tecla}
-      onfocus={() => (aberto = !pego && itens.length > 0)}
-      onblur={() => setTimeout(() => { aberto = false; saiu = true; }, 150)}
+      onfocus={volta}
+      onclick={volta}
+      onblur={() => { clearTimeout(fecha); fecha = setTimeout(() => { aberto = false; saiu = true; }, 150); }}
       role="combobox"
       aria-expanded={aberto}
       aria-controls="{id}l"
       aria-activedescendant={aberto && total ? `${id}${vez}` : undefined}
+      aria-invalid={falta && !pego ? 'true' : undefined}
+      aria-describedby="{id}r"
       data-foco={foco || undefined}
     />
   </label>
-  {#if erro}<p class="erro" role="alert">{erro}</p>
-  {:else if saiu && !pego && !aberto && texto.trim()}<p class="miudo" role="status">Ninguém escolhido ainda. Toque no nome na lista para ligar {pal.bicho ? 'o animal' : 'a pessoa'}.</p>{/if}
+  <div id="{id}r">
+    {#if erro}<p class="erro" role="alert">{erro}</p>
+    {:else if saida}
+      <div class="linha quebra saida"><p class="miudo cresce" role="status">{saida.fala}</p>{#if saida.botao}<button type="button" class="bt" onclick={() => (saida.faz === 'cria' ? escolhe(itens.length) : aponta())}>{saida.botao}</button>{/if}</div>
+    {:else if falta && !pego}<p class="erro" role="alert">{falta}</p>{/if}
+  </div>
   <ul id="{id}l" role="listbox" aria-label="Pessoas encontradas" hidden={!aberto}>
     {#each itens as p, i (p.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -125,7 +149,7 @@
     {:else}
       <li class="nada" role="option" aria-selected="false" aria-disabled="true">Ninguém com esse nome.</li>
     {/each}
-    {#if onnovo && buscou.length > 2}
+    {#if total > itens.length}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <li id="{id}{itens.length}" role="option" aria-selected={vez === itens.length} class={['novo', { vez: vez === itens.length }]} onclick={() => escolhe(itens.length)} onpointermove={(e) => andou(e) && (vez = itens.length)}>Criar a ficha de {buscou}</li>
     {/if}
@@ -166,6 +190,10 @@
     font-size: 12.5px;
     font-weight: 400;
     color: var(--tinta-2);
+  }
+  .saida {
+    gap: 6px 10px;
+    margin-top: 6px;
   }
   .nada {
     color: var(--tinta-2);
