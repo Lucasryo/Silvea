@@ -106,7 +106,7 @@
           <p class="apoio">Mude na ficha se estiver certo. O sistema não troca sozinho.</p>
         {:else if a.tipo === 'alergia'}
           <p>{x.s}.</p>
-          <p class="apoio">Converse com {primeiro(a.paciente.nome)} e registre no atendimento. Só depois a receita avisa.</p>
+          <p class="apoio">Converse com {primeiro(a.paciente.nome)} e registre no atendimento. A receita já avisa que a pessoa contou, e só com o registro a alergia trava a assinatura.</p>
         {:else}<p>{x.s}</p><p class="apoio">A resposta não fecha o orçamento. Combine o pagamento com {primeiro(a.paciente.nome)}.</p>{/if}
         <label class="campo"><span>Nota, se precisar</span><input class="entrada" maxlength="300" bind:value={nota} /></label>
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

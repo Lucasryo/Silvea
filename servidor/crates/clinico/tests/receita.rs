@@ -29,6 +29,50 @@ async fn assina(b: &Banca, r: &Value, cientes: Value) -> (StatusCode, Value) {
     medica(b, "POST", &rota, json!({ "versao": r["versao"], "pin": PIN, "cientes": cientes })).await
 }
 
+/// O que a pessoa contou pelo celular, do jeito que a pré-consulta grava.
+async fn contou(b: &Banca, casa: usize, substancia: &str) {
+    sqlx::query("insert into avisos_paciente (clinica_id, id, paciente_id, tipo, assunto_id, chave, dados) values ($1, $2, $3, 'alergia', $2, lower($4), jsonb_build_object('substancia', $4, 'reacao', 'Coceira'))")
+        .bind(b.casas[casa].id).bind(novo_id()).bind(b.casas[casa].paciente).bind(substancia).execute(&b.dono).await.unwrap();
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn alergia_contada_aparece_e_a_assinatura_confere_fora_da_consulta(dono: PgPool) {
+    let b = banca(dono).await;
+    // Sem atendimento: é a receita aberta pelo menu Receitas ou pela ficha.
+    let r = cria(&b, json!([mao("Dipirona")])).await;
+    assert_eq!((&r["avisos"], &r["atendimento_id"]), (&json!([]), &Value::Null), "{r}");
+    contou(&b, 0, "Dipirona").await;
+    // A vizinha tem a dela, e uma não vê a da outra.
+    contou(&b, 1, "Iodo").await;
+
+    let rota = format!("/pacientes/{}/alergias", b.casas[0].paciente);
+    let (st, a) = medica(&b, "GET", &rota, json!({})).await;
+    assert_eq!((st, &a["itens"], a["contadas"].as_array().unwrap().len()), (StatusCode::OK, &json!([]), 1), "{a}");
+    assert_eq!(
+        (&a["contadas"][0]["substancia"], &a["contadas"][0]["reacao"]),
+        (&json!("Dipirona"), &json!("Coceira"))
+    );
+    let (st, v) = b.pede(1, nucleo::Cargo::Profissional, "GET", &rota, None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "a vizinha não lê: {v}");
+    let dela = format!("/pacientes/{}/alergias", b.casas[1].paciente);
+    let v = b.pede(1, nucleo::Cargo::Profissional, "GET", &dela, None).await.1;
+    assert_eq!((v["contadas"].as_array().unwrap().len(), &v["contadas"][0]["substancia"]), (1, &json!("Iodo")), "{v}");
+    let (st, t) = medica(&b, "GET", &format!("/atendimentos/{}", aberto(&b).await), json!({})).await;
+    assert_eq!((st, &t["alergias_contadas"]), (StatusCode::OK, &a["contadas"]), "dentro da consulta é a mesma");
+
+    // A tela não disse nada: quem segura é o servidor.
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
+    let (_, r) = medica(&b, "GET", &format!("/receitas/{}", r["id"].as_str().unwrap()), json!({})).await;
+    assert_eq!((&r["situacao"], r["avisos"].as_array().unwrap().len()), (&json!("rascunho"), 1), "{r}");
+    let (st, r) = assina(&b, &r, json!([{ "id": r["avisos"][0]["id"] }])).await;
+    assert_eq!((st, &r["situacao"]), (StatusCode::OK, &json!("assinada")), "{r}");
+
+    // Conferida ou retirada pela pessoa, para de aparecer.
+    sqlx::query("update avisos_paciente set dados = dados || '{\"retirada\": true}' where clinica_id = $1")
+        .bind(b.casas[0].id).execute(&b.dono).await.unwrap();
+    assert_eq!(medica(&b, "GET", &rota, json!({})).await.1["contadas"], json!([]));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn do_rascunho_ao_cancelamento(dono: PgPool) {
     let b = banca(dono).await;

@@ -1,6 +1,6 @@
 import { le } from '../nucleo/api';
 import { semAcento } from '../nucleo/texto';
-import type { Alergia, Atendimento, Id, Instante, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
+import type { Alergia, AlergiaContada, AlergiasDele, Atendimento, Id, Instante, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
 
 /** O começo da linha do tempo do paciente. */
 export const linhaDe = (p: Id): Promise<PassoDaLinha[]> => le<{ itens: PassoDaLinha[] }>(`/pacientes/${p}/linha`).then((r) => r.itens);
@@ -12,14 +12,14 @@ export const antesDesta = (l: PassoDaLinha[], esta?: Id): PassoDaLinha[] => l.fi
 export async function leAnterior(p: PassoDaLinha): Promise<Atendimento & { trazido?: Trazido }> {
   if (p.tipo !== 'trazido') return atendimento(p.id);
   const t = await le<Trazido>(`/trazidos/${p.id}`);
-  const vazio = { situacao: 'encerrado', marcas: [], exame: {}, alergias: [], adendos: [], receitas: [], ajuda_ia: [], ajuda_ia_contada_em: null, compromisso_id: null, encerrado_em: null } as unknown as Atendimento;
+  const vazio = { situacao: 'encerrado', marcas: [], exame: {}, alergias: [], alergias_contadas: [], adendos: [], receitas: [], ajuda_ia: [], ajuda_ia_contada_em: null, compromisso_id: null, encerrado_em: null } as unknown as Atendimento;
   return { ...vazio, id: t.id, texto: t.texto, comecou_em: t.quando, profissional: { id: '', nome: t.autor ?? 'quem atendia' }, trazido: t };
 }
 export const atendimento = (id: Id): Promise<Atendimento> => le<Atendimento>(`/atendimentos/${id}`);
 /** O que a pessoa respondeu no celular antes desta consulta. Sem envio, nada. */
 export const respostasDe = (compromisso: Id): Promise<RespostasDele | null> => le<RespostasDele>(`/preconsultas/${compromisso}`).then((x) => (x.respostas && x.enviada_em ? x : null));
 /** Alergia que a pessoa contou e ainda não está na ficha. A tela aponta; quem registra é quem atende. */
-export function alergiaContada(x: RespostasDele | null, ficha: Alergia[]): string | undefined {
-  const t = x?.respostas;
-  return t?.alergia === 'sim' ? t.alergias?.find((q) => !ficha.some((y) => semAcento(y.substancia) === semAcento(q.substancia)))?.substancia : undefined;
-}
+export const alergiaContada = (contadas: AlergiaContada[], ficha: Alergia[]): string | undefined =>
+  contadas.find((q) => !ficha.some((y) => semAcento(y.substancia) === semAcento(q.substancia)))?.substancia;
+/** As da ficha e as contadas, de uma vez: vale para a receita de dentro da consulta e para a de fora dela. */
+export const alergiasDe = (p: Id): Promise<AlergiasDele> => le<AlergiasDele>(`/pacientes/${p}/alergias`);

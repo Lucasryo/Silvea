@@ -274,6 +274,19 @@ macro_rules! alergias_de {
         )
     };
 }
+/// O que a pessoa contou pelo celular e ninguém conferiu, em JSON: aparece ao lado da ficha, onde quer que ela se abra.
+macro_rules! contadas_de {
+    ($paciente:literal) => {
+        concat!(
+            "(select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'substancia', v.dados ->> 'substancia', \
+                 'reacao', v.dados ->> 'reacao', 'em', v.criado_em) order by v.criado_em, v.id), '[]') from avisos_paciente v \
+                 where v.conferido_em is null and v.tipo = 'alergia' and v.dados ? 'substancia' and not v.dados ? 'retirada' \
+                     and v.paciente_id = ",
+            $paciente,
+            ")"
+        )
+    };
+}
 /// Receitas assinadas do último ano em JSON, para achar o que já está em uso. `$1` é o fuso.
 macro_rules! usos_de {
     ($paciente:literal) => {
@@ -288,7 +301,7 @@ macro_rules! usos_de {
         )
     };
 }
-pub(crate) use {alergias_de, perguntou_de, usos_de};
+pub(crate) use {alergias_de, contadas_de, perguntou_de, usos_de};
 
 /// Receita assinada do mesmo paciente.
 #[derive(Debug, Clone, Deserialize)]

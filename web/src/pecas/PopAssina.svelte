@@ -21,6 +21,9 @@
     /** Alergia que a pessoa contou e ninguém registrou. Avisa e leva a registrar; não trava, porque ela pode ter se enganado. */
     contada?: string | undefined;
     oncontada?: (() => void) | undefined;
+    /** As alergias ainda não chegaram, ou a leitura falhou. Enquanto isso a janela não diz que está tudo certo. */
+    semLer?: 'lendo' | 'falhou' | undefined;
+    onler?: (() => void) | undefined;
     vazia: boolean;
     de: Origem;
     onfecha: () => void;
@@ -29,7 +32,7 @@
     onassina: (pin: string, cientes: { id: string; justificativa?: string }[]) => Promise<void>;
     onpronto: () => void;
   }
-  const { titulo, sub, acao = 'Assinar', nota, ok, faltas, avisos, fora, contada, oncontada, vazia, de, onfecha, ontroca, onabre, onassina, onpronto }: Props = $props();
+  const { titulo, sub, acao = 'Assinar', nota, ok, faltas, avisos, fora, contada, oncontada, semLer, onler, vazia, de, onfecha, ontroca, onabre, onassina, onpronto }: Props = $props();
   let mantem = $state<Record<string, string>>({});
   let viu = $state<string[]>([]);
   const MINIMO = 10;
@@ -47,7 +50,9 @@
       {#each faltas as x, i (x.chave)}
         <button class="cx atencao linha sobe" style:--i={i} onclick={() => vai(fecha, onabre, x.chave)}><Icone nome="alerta" /><span class="cresce">{x.texto}</span><b>Completar</b></button>
       {/each}
-      {#if contada}<button class="cx critico linha sobe" onclick={() => vai(fecha, () => oncontada?.(), '')}><Icone nome="alerta" /><span class="cresce"><b>Contou alergia a {contada}</b><br />Ainda não está na ficha, e por isso não foi conferida nos remédios.</span><b>Registrar</b></button>{/if}
+      {#if semLer === 'falhou'}<button class="cx atencao linha sobe" onclick={() => onler?.()}><Icone nome="alerta" /><span class="cresce"><b>Não deu para ler as alergias</b><br />Nem as da ficha, nem as que a pessoa contou. Confira com ela antes de assinar.</span><b>Tentar de novo</b></button>
+      {:else if semLer}<p class="cx linha lendo" role="status">Lendo as alergias da ficha</p>{/if}
+      {#if contada}<button class="cx critico linha sobe" onclick={() => vai(fecha, () => oncontada?.(), '')}><Icone nome="alerta" /><span class="cresce"><b>Contou alergia a {contada}</b><br />Ainda não está na ficha. Confirme com a pessoa e registre.</span><b>Registrar</b></button>{/if}
       {#each avisos as a, i (a.id)}
         <section class={['cx sobe', a.trava ? 'critico' : 'atencao']} style:--i={i}>
           <p class="linha"><Icone nome="alerta" /><span class="cresce"><b>{a.nome}</b><br />{a.texto}</span></p>
@@ -63,7 +68,7 @@
             <label class="ciente"><input type="checkbox" checked={viu.includes(a.id)} onchange={(e) => (viu = e.currentTarget.checked ? [...viu, a.id] : viu.filter((x) => x !== a.id))} />Vi e quero manter</label>
           {/if}
         </section>
-      {:else}{#if !faltas.length && !fora.length && !contada}<p class="ok linha">{ok}</p>{/if}{/each}
+      {:else}{#if !faltas.length && !fora.length && !contada && !semLer}<p class="ok linha">{ok}</p>{/if}{/each}
       {#if fora.length}<p class="cx atencao linha"><Icone nome="alerta" /><span class="cresce"><b>{fora.join(', ')}</b> {fora.length > 1 ? 'não estão' : 'não está'} no catálogo. Os avisos podem não reconhecer: confira a alergia você.</span></p>{/if}
       <Pin {acao} {pronto} foco={pronto} onassina={async (pin) => {
         await onassina(pin, avisos.map((a) => ({ id: a.id, ...(a.trava && { justificativa: mantem[a.id]!.trim() }) })));
@@ -97,6 +102,10 @@
   .atencao {
     background: var(--atencao-suave);
     color: var(--atencao);
+  }
+  .lendo {
+    background: var(--nevoa);
+    color: var(--tinta-2);
   }
   .critico {
     background: var(--critico-suave);
