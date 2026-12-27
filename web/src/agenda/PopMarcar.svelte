@@ -201,7 +201,7 @@
         {#key paciente?.id}<div data-mao>
           <AchaPaciente escolhido={paciente} foco={!paciente} onescolhe={(p) => { paciente = p && { id: p.id, nome: p.nome_social ?? p.nome }; pagaQuer = undefined; erro = ''; }} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
         </div>{/key}
-        {#if paciente}{#key paciente.id}<Quem id={paciente.id} para={{ inicio: instante(dia, min, sessao.fuso), profissional_id: prof, sala_id: salaFinal }} onfoi={fecha} />{/key}{/if}
+        {#if paciente}{#key paciente.id}<Quem id={paciente.id} para={espera ? null : { inicio: instante(dia, min, sessao.fuso), profissional_id: prof, sala_id: salaFinal }} onfoi={fecha} />{/key}{/if}
         <Servico prof={espera ? '' : prof} {tipo} {precos} aviso={semServico} onescolhe={escolhe} />
         {#if agenda.profissionais.length > 1}
           <label class="campo"><span>Com quem</span><select class="entrada" data-mao bind:value={() => (espera ? '' : prof), (v) => { prof = v; disse = true; }} onchange={() => { sala = undefined; durQuer = null; mexe(); }}>
