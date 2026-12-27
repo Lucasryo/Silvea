@@ -119,7 +119,7 @@ export const GUIAS = [
       ['O que ter pronto antes da chamada', passos('A pessoa sabe os limites do vídeo e disse sim, com o registro guardado.', 'Você sabe onde ela está agora, para o caso de precisar de ajuda.', 'Os dois combinaram o que fazer se a conexão cair.', 'Há um lugar para continuar pessoalmente, se for preciso.')],
       ['Preciso gravar a consulta?', p('Nenhuma das normas acima pede a gravação do vídeo. O que elas pedem é o registro no prontuário. A do dentista diz com todas as letras que guardar áudio, imagem e vídeo não é obrigatório.')],
     ],
-    aqui: 'Na Silvea, a pessoa entra pelo link do celular, lê o termo da sua profissão e aceita. A hora do sim vai para o prontuário, e a imagem não é gravada.',
+    aqui: 'Na Silvea, o atendimento por vídeo ainda não está no ar. O que você escreve da consulta vai para o prontuário, com data e autor.',
     fontes: [F.cfm2314, F.cfo278, F.cfmv, F.cfn760, F.cfp9, F.coffito619, F.cffa],
   },
   {

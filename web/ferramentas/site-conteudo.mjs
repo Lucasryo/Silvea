@@ -37,7 +37,7 @@ export const CENAS = [
 export const MUDA = {
   dono: 'Dra. Marina Falcão', dias: ['terça', 'quarta', 'quinta', 'sexta'], horas: ['9h', '10h', '11h', '14h', '15h'],
   de: '0.1', mostra: '2.3', para: '2.4', espera: 'Lívia',
-  vizinhos: [['0.0', 'Ângela', 'primeira vez'], ['0.3', 'Igor', 'por vídeo'], ['1.1', 'Bruno', 'retorno'], ['1.4', 'Selma', 'exame'], ['2.0', 'Caio', 'retorno'], ['2.2', 'Nair', 'consulta'], ['3.1', 'Iara', 'primeira vez'], ['3.3', 'Otto', 'por vídeo']],
+  vizinhos: [['0.0', 'Ângela', 'primeira vez'], ['0.3', 'Igor', 'consulta'], ['1.1', 'Bruno', 'retorno'], ['1.4', 'Selma', 'exame'], ['2.0', 'Caio', 'retorno'], ['2.2', 'Nair', 'consulta'], ['3.1', 'Iara', 'primeira vez'], ['3.3', 'Otto', 'consulta']],
 };
 
 /** O que cada um pede, com o que acontece. */
@@ -234,7 +234,7 @@ export const PROFISSOES = [
   {
     id: 'psicologia', area: 'psicologia', caminho: 'psicologia', nome: 'Psicologia', fala: 'psicologia',
     busca: ['Sistema para psicólogo com prontuário sigiloso | Silvea',
-      'Sistema para psicólogo e clínica de psicologia: anotação que só você abre, mapa das relações, sessão por vídeo, agenda, cobrança e assistente que marca.'],
+      'Sistema para psicólogo e clínica de psicologia: anotação que só você abre, mapa das relações, escalas, agenda, cobrança e assistente que marca.'],
     titulo: 'Sistema para psicólogo e clínica de psicologia',
     lema: 'O que é dito na sala fica na sala.',
     abre: 'Sessões, recibos e documentos em ordem, com um espaço que só quem escreveu abre.',
@@ -248,7 +248,7 @@ export const PROFISSOES = [
       ['Só você lê', 'A anotação sigilosa fica à parte e só abre para quem escreveu.'],
       ['Escalas e humor no tempo', 'O caminho da pessoa numa linha, sessão a sessão.'],
       ['Entre sessões', 'A prática combinada vai por link, e a resposta espera você.'],
-      ['Sessão por vídeo', 'Dentro da consulta, sem instalar nada e sem gravar.'],
+      ['Horário de toda semana', 'A série inteira se marca de uma vez, e dá para voltar atrás.'],
     ],
     casa: {
       clinica: 'Ipê Psicologia', prof: 'Inara Veiga', curto: 'Inara', ato: 'Sessão', oi: 'Oi, André. É amanhã,', com: 'Sessão com Inara Veiga. Reserve 50 minutos.', para: 'A porta abre dez minutos antes.',
@@ -265,7 +265,7 @@ export const PROFISSOES = [
     ],
     perguntas: [
       ['O que um sistema para psicólogo precisa ter?', 'Registro de cada sessão, anotação sigilosa separada, horário que se repete toda semana, cobrança por sessão e documento no formato da profissão. O mais importante é quem abre o quê: o que é só seu não pode aparecer para a recepção nem sair no papel.'],
-      ['Dá para atender por vídeo?', 'Sim, dentro da própria consulta. A pessoa entra por um link, lê o termo e aceita. Nada é gravado.'],
+      ['Dá para atender por vídeo?', 'Pela Silvea, ainda não. A sessão que você faz por outro programa fica na agenda, e a anotação vai para o prontuário como as outras.'],
       ['Outras pessoas da clínica leem minhas anotações?', 'A anotação sigilosa só abre para quem a escreveu. Ela não vai para o papel nem para a busca.'],
       ['O sistema mostra receita de remédio?', 'Não. Psicólogo não prescreve remédio, e a Silvea de psicologia não tem receita.'],
     ],
@@ -364,7 +364,7 @@ export const PROFISSOES = [
       ['A casa por cômodos', 'Em 3D, com o risco de cada um e o ajuste sugerido.'],
       ['Atividades do dia', 'Vestir, comer, tomar banho: o que voltou e o que falta.'],
       ['Combinado para casa', 'Vai por link para a família, e volta marcado.'],
-      ['Sessão por vídeo', 'Dentro da consulta, sem instalar nada e sem gravar.'],
+      ['Horário de toda semana', 'A série inteira se marca de uma vez, e dá para voltar atrás.'],
       ['Sessões contadas', 'A de hoje, as que faltam e quem está acabando.'],
     ],
     casa: {
@@ -506,7 +506,7 @@ export const COMPARA = [
   ['Assistente', [['Pede, e a Silvea faz', 'assistente', T], ['Ditar a evolução', 'ditado', T]]],
   ['Atendimento', [
     ['O sistema da sua profissão', 'prontuario', T], ['Documentos em PDF', 'documentos', T], ['Assinatura com o seu certificado A1', null, T],
-    ['Link do paciente no celular', null, T], ['Consulta por vídeo', 'telemedicina', T], ['Assinar tudo de uma vez', 'assinar_lote', C],
+    ['Link do paciente no celular', null, T], ['Assinar tudo de uma vez', 'assinar_lote', C],
   ]],
   ['Agenda e retorno', [
     ['Agenda, encaixe e lista de espera', 'agenda', T], ['Confirmação com mensagem pronta', 'whatsapp', T], ['Retorno no prazo', 'retorno_no_prazo', T],
@@ -526,6 +526,7 @@ export const COMPARA = [
 ];
 /** Já tem plano definido, mas o site não mostra enquanto não funcionar para a clínica. Ligou, a linha sobe para `COMPARA`. */
 export const AINDA_NAO = [
+  ['Consulta por vídeo', 'telemedicina', T],
   ['IA que lê o pedido difícil', 'ia_conversa', T], ['Organizar as anotações da consulta', 'ia_escrita', C], ['Perguntar aos números', 'ia_numeros', C],
   ['Ouvir a consulta e escrever o rascunho', 'consulta_falada', R], ['Ligar Claude ou ChatGPT à agenda', 'ia_ligada', R],
 ];
