@@ -77,14 +77,16 @@ ${PROFISSOES.map((p) => `        <li><a href="${casaDe(p.caminho)}">${oficio(p.a
         <li><a href="${BASE}#perguntas">Perguntas</a></li>
       </ul>
       ${abrir(`Testar ${TESTE} dias`)}
+      <button type="button" class="bt claro" popovertarget="pop-entrar">Entrar na clínica</button>
     </div>
 
     <div id="pop-entrar" class="pop pop-entrar" popover>
       <h2>Entrar na sua clínica</h2>
       <p>Cada clínica tem o próprio endereço. Qual é o seu?</p>
-      <form data-entrar>
+      <form data-entrar novalidate>
         <label for="slug">Endereço da clínica</label>
-        <span class="endereco"><input id="slug" name="slug" autocomplete="off" autocapitalize="none" spellcheck="false" required pattern="[a-z0-9\\-]{2,40}" /><small data-base></small></span>
+        <span class="endereco"><input id="slug" name="slug" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus required aria-describedby="diz-slug" /><small data-base></small></span>
+        <p id="diz-slug" class="diz-slug" role="status">Não lembra? Está no link que a clínica mandou para você entrar.</p>
         <button class="bt">Entrar</button>
       </form>
     </div>`;

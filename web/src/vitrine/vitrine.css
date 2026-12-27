@@ -60,6 +60,7 @@ h3 { font-size: 22px; font-weight: 560; letter-spacing: -0.025em; line-height: 1
 .menu-celular { width: min(360px, calc(100% - 24px)); }
 .menu-celular a:not(.bt) { display: flex; align-items: center; min-height: 48px; border-bottom: 1px solid var(--linha); text-decoration: none; font-weight: 500; }
 .menu-celular .bt { width: 100%; margin-top: 16px; }
+.menu-celular .bt + .bt { margin-top: 10px; }
 .pop-entrar { width: min(420px, calc(100% - 24px)); }
 .pop-entrar h2 { font-size: 28px; }
 .pop-entrar p { margin: 8px 0 18px; font-size: 15px; }
@@ -69,6 +70,8 @@ h3 { font-size: 22px; font-weight: 560; letter-spacing: -0.025em; line-height: 1
 .endereco:focus-within { border-color: var(--tinta); box-shadow: 0 0 0 3px rgb(249 181 43 / 0.4); }
 .endereco input { flex: 1; min-width: 0; width: 0; min-height: 48px; border: 0; outline: 0; box-shadow: none; font-size: 16px; font-weight: 500; }
 .endereco small { font-size: 13px; color: var(--texto-3); }
+.pop-entrar .diz-slug { margin: 0 0 8px; font-size: 14px; }
+.pop-entrar .diz-slug.ruim { color: #a5430b; }
 
 /* O topo: a paisagem clara, a frase e o Assistente funcionando */
 .palco { position: relative; isolation: isolate; margin: var(--moldura); min-height: min(calc(100svh - 2 * var(--moldura)), 960px); border-radius: 26px; overflow: hidden; background: #f3efdf; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); grid-template-rows: 1fr auto; gap: 24px clamp(24px, 4vw, 64px); padding: 112px var(--moldura) var(--moldura); }
