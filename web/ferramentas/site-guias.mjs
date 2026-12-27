@@ -89,7 +89,7 @@ export const GUIAS = [
       ['Foto da receita no celular vale?', p('Não. O que vale é o arquivo assinado, porque é nele que a farmácia confere a assinatura. Foto, captura de tela e papel digitalizado perdem isso.')],
       ['Como saber se a assinatura é verdadeira?', p('O governo mantém um validador público, do ITI. Basta enviar o arquivo e ele diz quem assinou e se algo mudou depois.')],
     ],
-    aqui: 'Na Silvea, a receita sai em PDF assinado com o seu certificado e o seu PIN, e a tela diz se a farmácia aceita aquela folha pelo celular ou só em papel.',
+    aqui: 'Na Silvea, a receita sai em PDF, com o seu PIN. Com o seu certificado A1, ela já sai assinada. Sem certificado, sai com a linha para assinar à caneta. A tela diz se a farmácia aceita aquela folha pelo celular ou só em papel.',
     fontes: [F.assinatura, F.rdc1046, F.sncr, F.validar],
   },
   {
@@ -127,7 +127,7 @@ export const GUIAS = [
       ['O que ter pronto antes da chamada', passos('A pessoa sabe os limites do vídeo e disse sim, com o registro guardado.', 'Você sabe onde ela está agora, para o caso de precisar de ajuda.', 'Os dois combinaram o que fazer se a conexão cair.', 'Há um lugar para continuar pessoalmente, se for preciso.')],
       ['Preciso gravar a consulta?', p('Nenhuma das normas acima pede a gravação do vídeo. O que elas pedem é o registro no prontuário. A do dentista diz com todas as letras que guardar áudio, imagem e vídeo não é obrigatório.')],
     ],
-    aqui: 'Na Silvea, a pessoa entra pelo link do celular, lê o termo da sua profissão e aceita. A hora do sim vai para o prontuário, e a imagem não é gravada.',
+    aqui: 'Na Silvea, o atendimento por vídeo ainda não está no ar. O que você escreve da consulta vai para o prontuário, com data e autor.',
     fontes: [F.cfm2314, F.cfo278, F.cfmv, F.cfn760, F.cfp9, F.coffito619, F.cffa],
   },
   {
@@ -143,7 +143,7 @@ export const GUIAS = [
       ['O que perguntar ao fornecedor?', passos('O que sai da clínica quando a IA é usada, e para onde vai?', 'Os dados dos meus pacientes treinam o modelo?', 'Ela faz algo sozinha? Dá para desligar?', 'Fica registrado o que ela sugeriu e quem aceitou?')],
       ['Vale para as outras profissões?', p('Essa resolução é do Conselho Federal de Medicina e obriga médicos. Nas outras, vale a regra do próprio conselho. O princípio serve a todas: a pessoa decide, confere e assina.')],
     ],
-    aqui: 'Na Silvea, a IA mostra o que vai fazer e espera. Ela não diz dose nem diagnóstico, nada entra no prontuário sem o aceite de quem atende, e o que ela ajudou a escrever fica registrado nele.',
+    aqui: 'Na Silvea, nenhuma IA escreve no prontuário hoje. O Assistente marca, responde e prepara os papéis a pedido. Ele não diz dose nem diagnóstico, e quem confere e assina é você.',
     fontes: [F.ia],
   },
   {
