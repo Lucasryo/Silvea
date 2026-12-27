@@ -446,7 +446,7 @@ export const PROFISSOES = [
       ['Retorno que não some', 'Quem não marcou a volta aparece na lista.'],
     ],
     casa: {
-      clinica: 'Alva Estética', prof: 'Rita Sarmento', curto: 'Rita', ato: 'Sessão', oi: 'Oi, Neusa. É amanhã,', com: 'Podologia com Rita Sarmento. Reserve 40 minutos.', para: 'Venha com um sapato aberto, se puder.',
+      clinica: 'Passo Leve Podologia', prof: 'Rita Sarmento', curto: 'Rita', ato: 'Sessão', oi: 'Oi, Neusa. É amanhã,', com: 'Podologia com Rita Sarmento. Reserve 40 minutos.', para: 'Venha com um sapato aberto, se puder.',
       vez: ['Neusa,', 'é a sua vez.', 'Sala dos pés', 'Rita Sarmento espera você.'],
       fazer: ['Neusa, o de hoje.', 'Os pés em casa, por Rita Sarmento.', [['Olhar os pés', 'Também entre os dedos', 1, 1], ['Secar bem', 'Depois do banho', 1, 1], ['Passar o creme', 'No calcanhar', 2, 1]]],
       espera: ['Selma Duarte', 'Artur Lins', 'Joana Tavares'],
