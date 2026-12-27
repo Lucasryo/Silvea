@@ -29,10 +29,11 @@
   let escolha = $state<string | null>(null);
   const conta = $derived(escolha ?? (tratamentos.length === 1 ? tratamentos[0]!.id : ''));
   const t = $derived(tratamentos.find((x) => x.id === conta));
-  /** Sem horário marcado, quem atendeu diz o que fez: dali sai o que falta receber. Quem só faz uma coisa não escolhe. */
+  /** Sem horário marcado, quem atendeu diz o que fez antes do PIN: dali sai o que falta receber, e nada vem escolhido. Quem só faz uma coisa não escolhe. */
   const faz = $derived(f.dados.compromisso_id ? [] : deQuemAtende(agenda.prof(f.dados.profissional.id), agenda.tipos));
   let foi = $state('');
-  const servico = $derived(foi || (faz[0] ?? ''));
+  const servico = $derived(foi || (faz.length === 1 ? faz[0]! : ''));
+  const pronto = $derived(!trava && (faz.length < 2 || Boolean(foi)));
   const sessaoId = uuid7();
   const depois = (x: Falta) => (e: MouseEvent): void => {
     const de = origemDe(e);
@@ -99,7 +100,7 @@
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if f.estado === 'sem_conexao' || !naRede}<p class="aviso" role="status">Sem internet. O texto está guardado neste computador, e dá para encerrar quando ela voltar.</p>{/if}
   {#each falta.filter((x) => x.tipo === 'receita' || x.tipo === 'achado') as x (x.tipo)}<p class="aviso">{x.texto}. <button class="bt link" onclick={depois(x)}>{x.acao}</button></p>{/each}
-  {#if faz.length > 1}{#await import('./OQueFoi.svelte') then { default: OQueFoi }}<OQueFoi paciente={f.dados.paciente.id} prof={f.dados.profissional.id} tipo={servico} onescolhe={(t) => (foi = t)} />{/await}{/if}
+  {#if faz.length > 1}{#await import('./OQueFoi.svelte') then { default: OQueFoi }}<OQueFoi paciente={f.dados.paciente.id} prof={f.dados.profissional.id} tipo={foi} onescolhe={(t) => (foi = t)} />{:catch}<p class="aviso" role="alert">A lista de serviços não abriu. O texto está guardado. <button class="bt link" onclick={() => location.reload()}>Tentar de novo</button></p>{/await}{/if}
   {#if tratamentos.length}
     <div class="campo"><span>No tratamento</span><div class="linha quebra" role="group" aria-label="Conta no tratamento">
       {#each tratamentos as x (x.id)}<button type="button" class="pilula" aria-pressed={conta === x.id} onclick={() => (escolha = x.id)}>Conta como sessão {x.feitas + 1} de {x.total}{tratamentos.length > 1 ? `, ${x.nome}` : ''}</button>{/each}
@@ -109,7 +110,7 @@
   {#if f.dados.ajuda_ia.length}
     <div class="campo"><span>{dizCurto(f.dados.ajuda_ia)} deste texto</span><div class="linha quebra"><button type="button" class="pilula" aria-pressed={Boolean(f.dados.ajuda_ia_contada_em)} disabled={Boolean(indo)} onclick={() => void contei()}>Contei ao {pal.dono}</button></div></div>
   {/if}
-  <Pin acao="Assinar e encerrar" pronto={!trava} foco={!trava} onassina={encerra} />
+  <Pin acao="Assinar e encerrar" {pronto} foco={pronto} onassina={encerra} />
 </div>
 
 <style>

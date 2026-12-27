@@ -47,8 +47,8 @@ test('particular desta vez não é o mesmo que valer a ficha', () => {
   expect(paga(null, { id: null, nome: 'Plano sem cadastro' })).toEqual({ particular: true });
   expect(paga(null, undefined)).toEqual({ particular: true });
 });
-test('de quem atende vem só o que a pessoa faz, na ordem da clínica, e o por vídeo depois', () => {
-  const clinica = [{ ...tipo('v', 'Por vídeo'), por_video: true }, tipo('c', 'Consulta'), tipo('s', 'Sessão'), tipo('r', 'Retorno')];
-  expect(deQuemAtende(prof('m', 'Dra. Marina', ['r', 'v', 'c']), clinica)).toEqual(['c', 'r', 'v']);
+test('de quem atende vem só o que a pessoa faz, na ordem da clínica', () => {
+  const clinica = [tipo('c', 'Consulta'), tipo('s', 'Sessão'), tipo('r', 'Retorno')];
+  expect(deQuemAtende(prof('m', 'Dra. Marina', ['r', 'c']), clinica)).toEqual(['c', 'r']);
   expect(deQuemAtende(undefined, clinica)).toEqual([]);
 });

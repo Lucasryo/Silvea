@@ -19,9 +19,9 @@ export const opcoes = (profs: Profissional[], tipos: TipoAtendimento[]): Opcao[]
     return x ? [{ tipo: t.id, prof: p.id, nome: t.nome, area: t.especialidade ?? '', curto: p.curto, dur: x.duracao_min }] : [];
   }));
 
-/** O que a pessoa faz, com o que se supõe de quem está na sala na frente: o primeiro da clínica, e o por vídeo depois. */
+/** O que esta pessoa faz, na ordem da clínica. */
 export const deQuemAtende = (p: Profissional | undefined, tipos: TipoAtendimento[]): Id[] =>
-  tipos.filter((t) => p?.tipos.some((x) => x.id === t.id)).sort((a, b) => Number(Boolean(a.por_video)) - Number(Boolean(b.por_video))).map((t) => t.id);
+  tipos.filter((t) => p?.tipos.some((x) => x.id === t.id)).map((t) => t.id);
 
 /** Cada serviço uma vez só, na ordem da clínica. */
 export const semRepetir = (v: Opcao[]): Opcao[] => v.filter((o, i) => v.findIndex((x) => x.tipo === o.tipo) === i);
