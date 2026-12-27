@@ -555,8 +555,17 @@
     min-height: 44px;
   }
   @media (max-width: 860px) {
+    .alto {
+      gap: 12px;
+    }
+    /* A trilha cede o lugar: em 320 o link de voltar saía da tela. */
+    .trilha {
+      flex: 0 1 154px;
+      min-width: 0;
+    }
     .trilha li {
-      min-width: 34px;
+      flex: 1;
+      min-width: 0;
       font-size: 0;
     }
     .sai {

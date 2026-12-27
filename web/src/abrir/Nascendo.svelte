@@ -169,4 +169,11 @@
       border: 0;
     }
   }
+  /* Deitado, o `app.css` solta o que gruda. Esta faixa segura a própria foto: solta, a foto cobria a página. */
+  @media (max-height: 560px) {
+    :global(main.dupla) aside {
+      position: relative !important;
+      top: 0;
+    }
+  }
 </style>
