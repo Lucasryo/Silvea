@@ -1,12 +1,11 @@
 <script lang="ts">
-  import { agenda } from '../agenda/estado.svelte';
-  import { deQuemAtende } from '../agenda/servico';
+  import { untrack } from 'svelte';
   import { pal } from '../areas/palavras.svelte';
   import { pendentes } from '../areas/pendente.svelte';
   import type { ParteId } from '../areas/sistemas';
   import { dizCurto } from '../ia/ajuda';
   import type { Tratamento } from '../areas/tipos';
-  import { pede, recado } from '../nucleo/api';
+  import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
   import { primeiro } from '../nucleo/texto';
@@ -29,11 +28,30 @@
   let escolha = $state<string | null>(null);
   const conta = $derived(escolha ?? (tratamentos.length === 1 ? tratamentos[0]!.id : ''));
   const t = $derived(tratamentos.find((x) => x.id === conta));
-  /** Sem horário marcado, quem atendeu diz o que fez antes do PIN: dali sai o que falta receber, e nada vem escolhido. Quem só faz uma coisa não escolhe. */
-  const faz = $derived(f.dados.compromisso_id ? [] : deQuemAtende(agenda.prof(f.dados.profissional.id), agenda.tipos));
+  /**
+   * Sem horário marcado, quem atendeu diz o que fez antes do PIN: dali sai o que falta receber, e nada vem escolhido.
+   * Quem só faz uma coisa não escolhe. Enquanto o servidor não diz quais são, o PIN espera.
+   */
+  const pergunta = $derived(!f.dados.compromisso_id);
+  const faz = $derived((pergunta && f.servicos?.itens) || []);
+  const marcado = $derived(pergunta ? f.servicos?.marcado : null);
   let foi = $state('');
-  const servico = $derived(foi || (faz.length === 1 ? faz[0]! : ''));
-  const pronto = $derived(!trava && (faz.length < 2 || Boolean(foi)));
+  let semLista = $state('');
+  const sabe = $derived(!pergunta || Boolean(f.servicos));
+  const pronto = $derived(!trava && sabe && (faz.length < 2 || Boolean(foi || marcado)));
+  async function busca(): Promise<void> {
+    semLista = '';
+    try {
+      await f.buscaServicos();
+      // O que ela escolheu pode ter saído de uso enquanto a janela estava aberta.
+      if (foi && !faz.some((x) => x.id === foi)) foi = '';
+    } catch (e) {
+      semLista = recado(e);
+    }
+  }
+  $effect(() => {
+    if (naRede && pergunta) void untrack(busca);
+  });
   const sessaoId = uuid7();
   const depois = (x: Falta) => (e: MouseEvent): void => {
     const de = origemDe(e);
@@ -74,10 +92,18 @@
   }
   async function encerra(pin: string): Promise<void> {
     const x = t;
-    await f.encerra(pin, servico);
+    let valeu: string | null;
+    try {
+      // Só vai o que ela escolheu: o que a recepção marcou, e o serviço único, o servidor já sabe.
+      valeu = await f.encerra(pin, marcado?.fechado ? '' : foi);
+    } catch (e) {
+      if (ehErro(e, 'falta_servico', 'servico_de_outro')) void busca();
+      throw e;
+    }
     fecha();
     scrollTo(0, 0);
     festa.mostra('Atendimento encerrado', `${primeiro(nome)} ${pal.sozinho ? 'já pode ir' : 'já pode ir para a recepção'}`);
+    if (valeu) avisos.mostra(`A recepção já tinha fechado este horário como ${valeu}. É o que vale na conta.`);
     if (x) await contaSessao(x);
   }
 </script>
@@ -100,7 +126,10 @@
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if f.estado === 'sem_conexao' || !naRede}<p class="aviso" role="status">Sem internet. O texto está guardado neste computador, e dá para encerrar quando ela voltar.</p>{/if}
   {#each falta.filter((x) => x.tipo === 'receita' || x.tipo === 'achado') as x (x.tipo)}<p class="aviso">{x.texto}. <button class="bt link" onclick={depois(x)}>{x.acao}</button></p>{/each}
-  {#if faz.length > 1}{#await import('./OQueFoi.svelte') then { default: OQueFoi }}<OQueFoi paciente={f.dados.paciente.id} prof={f.dados.profissional.id} tipo={foi} onescolhe={(t) => (foi = t)} />{:catch}<p class="aviso" role="alert">A lista de serviços não abriu. O texto está guardado. <button class="bt link" onclick={() => location.reload()}>Tentar de novo</button></p>{/await}{/if}
+  {#if semLista && !f.servicos}<p class="aviso" role="alert">A lista de serviços não abriu. {semLista} <button class="bt link" onclick={() => void busca()}>Tentar de novo</button></p>
+  {:else if !sabe && naRede}<p class="miudo" role="status">Vendo os serviços desta consulta.</p>
+  {:else if marcado?.fechado}<p class="miudo">A recepção já fechou este horário como {marcado.nome}.</p>
+  {:else if faz.length > 1 || (marcado && !faz.some((x) => x.id === marcado.tipo_id))}{#await import('./OQueFoi.svelte') then { default: OQueFoi }}<OQueFoi paciente={f.dados.paciente.id} prof={f.dados.profissional.id} servicos={faz} {marcado} tipo={foi || marcado?.tipo_id || ''} onescolhe={(t) => (foi = t)} />{:catch}<p class="aviso" role="alert">A lista de serviços não abriu. O texto está guardado. <button class="bt link" onclick={() => location.reload()}>Tentar de novo</button></p>{/await}{/if}
   {#if tratamentos.length}
     <div class="campo"><span>No tratamento</span><div class="linha quebra" role="group" aria-label="Conta no tratamento">
       {#each tratamentos as x (x.id)}<button type="button" class="pilula" aria-pressed={conta === x.id} onclick={() => (escolha = x.id)}>Conta como sessão {x.feitas + 1} de {x.total}{tratamentos.length > 1 ? `, ${x.nome}` : ''}</button>{/each}
@@ -110,7 +139,7 @@
   {#if f.dados.ajuda_ia.length}
     <div class="campo"><span>{dizCurto(f.dados.ajuda_ia)} deste texto</span><div class="linha quebra"><button type="button" class="pilula" aria-pressed={Boolean(f.dados.ajuda_ia_contada_em)} disabled={Boolean(indo)} onclick={() => void contei()}>Contei ao {pal.dono}</button></div></div>
   {/if}
-  <Pin acao="Assinar e encerrar" {pronto} foco={pronto} onassina={encerra} />
+  {#key sabe}<Pin acao="Assinar e encerrar" {pronto} foco={pronto} onassina={encerra} />{/key}
 </div>
 
 <style>

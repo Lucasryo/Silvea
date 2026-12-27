@@ -36,6 +36,7 @@ pub fn rotas() -> Router<App> {
         .route("/atendimentos/abertos", get(atendimentos::abertos))
         .route("/atendimentos/{id}", get(atendimentos::le))
         .route("/atendimentos/{id}/rascunho", put(atendimentos::rascunho))
+        .route("/atendimentos/{id}/servicos", get(atendimentos::servicos))
         .route("/atendimentos/{id}/encerrar", post(atendimentos::encerra))
         .route("/atendimentos/{id}/papel", get(papel::atendimento))
         .route("/atendimentos/{id}/adendos", post(atendimentos::adendo))

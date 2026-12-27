@@ -661,6 +661,13 @@ impl Casa {
         let v = self.certo(Cargo::Recepcao, "GET", "/balcao/sem-conta", Value::Null).await;
         (v["n"].as_i64().unwrap(), v["soma"].as_i64().unwrap())
     }
+    /// O que a tela pergunta antes do PIN: os nomes, e o que a recepção marcou no meio.
+    async fn servicos(&self, a: &str) -> (Vec<String>, Value) {
+        let v =
+            self.certo(Cargo::Profissional, "GET", &format!("/atendimentos/{a}/servicos"), Value::Null).await;
+        let nomes = v["itens"].as_array().unwrap().iter().map(|x| x["nome"].as_str().unwrap().to_owned());
+        (nomes.collect(), v["marcado"].clone())
+    }
     async fn sql(&self, sql: &'static str) {
         sqlx::raw_sql(sql).execute(&self.b.dono).await.unwrap();
         self.b.app.esquece(self.b.casas[0].id).await;
@@ -818,7 +825,16 @@ async fn o_servico_da_consulta_sem_horario_se_escolhe(dono: PgPool) {
            from profissional_tipos p join tipos_atendimento t on t.clinica_id = p.clinica_id and t.nome in ('Retorno', 'Por vídeo')",
     )
     .await;
-    k.atende_sem_horario(json!({})).await;
+    // Com mais de um possível, a Silvea não escolhe por ela, e a consulta continua aberta.
+    let a = k.abre_pela_ficha().await;
+    assert_eq!(
+        k.servicos(&a).await,
+        (["Por vídeo", "Consulta", "Retorno"].map(Into::into).into(), Value::Null)
+    );
+    let (st, v) = k.tenta_encerrar(&a, json!({})).await;
+    assert_eq!((st.as_u16(), v["erro"]["codigo"].as_str()), (422, Some("falta_servico")), "{v}");
+    assert_eq!((k.do_dia().await, k.falta_receber().await), ([0, 0, 0], (0, 0)));
+    k.encerra(&a, json!({ "tipo_id": k.tipo })).await;
     assert_eq!(k.falta_receber().await, (1, 35_000));
     k.atende_sem_horario(json!({ "tipo_id": "00000000-0000-0000-0000-0000000000a1" })).await;
     assert_eq!(k.falta_receber().await, (2, 47_000));
@@ -827,13 +843,75 @@ async fn o_servico_da_consulta_sem_horario_se_escolhe(dono: PgPool) {
     assert_eq!((st.as_u16(), v["erro"]["codigo"].as_str()), (422, Some("servico_de_outro")), "{v}");
     let (st, _) = k.tenta_encerrar(&a, json!({ "tipo_id": novo_id() })).await;
     assert_eq!(st.as_u16(), 422);
-    // Ninguém disse o que ela faz: vale o que a clínica faz. Sem serviço nenhum, encerra do mesmo jeito.
+    // Ninguém disse o que ela faz: valem os da clínica, e ainda é ela quem diz. Sem serviço nenhum, encerra do mesmo jeito.
     k.sql("delete from profissional_tipos").await;
-    k.encerra(&a, json!({})).await;
+    assert_eq!(k.servicos(&a).await.0, ["Sessão", "Por vídeo", "Consulta", "Retorno"]);
+    let (st, v) = k.tenta_encerrar(&a, json!({})).await;
+    assert_eq!((st.as_u16(), v["erro"]["codigo"].as_str()), (422, Some("falta_servico")), "{v}");
+    k.encerra(&a, json!({ "tipo_id": "00000000-0000-0000-0000-0000000000a2" })).await;
     assert_eq!(k.falta_receber().await, (3, 56_000));
     k.sql("update tipos_atendimento set ativo = false").await;
     let v = k.atende_sem_horario(json!({})).await;
     assert_eq!((&v["situacao"], &v["compromisso_id"]), (&json!("encerrado"), &Value::Null));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn os_servicos_da_consulta_sao_so_de_quem_atende(dono: PgPool) {
+    let k = Casa::nova(dono).await;
+    let a = k.abre_pela_ficha().await;
+    // Quem atende sem ver a agenda também encerra.
+    k.sql("update usuarios set permissoes_menos = 1").await;
+    assert_eq!(k.servicos(&a).await, (vec!["Consulta".to_owned()], Value::Null));
+    let rota = format!("{V}/atendimentos/{a}/servicos");
+    assert_eq!(k.b.pede(1, Cargo::Profissional, "GET", &rota, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(k.b.pede(0, Cargo::Recepcao, "GET", &rota, None).await.0, StatusCode::FORBIDDEN);
+    // Com horário não há o que perguntar.
+    k.encerra(&a, json!({})).await;
+    assert_eq!(k.servicos(&a).await, (vec![], Value::Null));
+}
+
+/// A recepção marcou Consulta com a pessoa já na sala, e quem atendeu fez um retorno.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn marcado_no_meio_da_consulta_vale_o_que_quem_atendeu_fez(dono: PgPool) {
+    let k = Casa::nova(dono).await;
+    k.sql(
+        "update tipos_atendimento set preco = 35000; \
+         insert into tipos_atendimento (clinica_id, id, nome, duracao_min, preco) select clinica_id, '00000000-0000-0000-0000-0000000000a1', 'Retorno', 20, 12000 from tipos_atendimento; \
+         insert into profissional_tipos (clinica_id, profissional_id, tipo_id) select clinica_id, profissional_id, '00000000-0000-0000-0000-0000000000a1' from profissional_tipos",
+    )
+    .await;
+    let retorno = json!({ "tipo_id": "00000000-0000-0000-0000-0000000000a1" });
+    let a = k.abre_pela_ficha().await;
+    let c = k.hoje().await;
+    let (_, m) = k.servicos(&a).await;
+    assert_eq!((&m["nome"], &m["fechado"]), (&json!("Consulta"), &json!(false)));
+    let (st, _) = k.tenta_encerrar(&a, json!({ "tipo_id": novo_id() })).await;
+    assert_eq!(st.as_u16(), 422);
+    let (st, v) = k.tenta_encerrar(&a, retorno.clone()).await;
+    assert_eq!((st, &v["valeu_o_marcado"]), (StatusCode::OK, &Value::Null), "{v}");
+    assert_eq!((k.do_dia().await, k.falta_receber().await), ([1, 1, 0], (1, 12_000)));
+
+    // Sem dizer nada, vale o que a recepção escolheu.
+    let a = k.abre_pela_ficha().await;
+    k.hoje().await;
+    k.encerra(&a, json!({})).await;
+    assert_eq!(k.falta_receber().await, (2, 47_000));
+
+    // Já pago no balcão: vale o que foi cobrado, e a resposta diz qual.
+    let a = k.abre_pela_ficha().await;
+    let c2 = k.hoje().await;
+    assert_ne!(c, c2);
+    let pago = json!({ "forma": "pix", "valor": 35_000, "versao": 1 });
+    k.certo(Cargo::Recepcao, "POST", &format!("/balcao/{c2}"), pago).await;
+    assert_eq!(k.servicos(&a).await.1["fechado"], json!(true));
+    let (st, v) = k.tenta_encerrar(&a, retorno).await;
+    assert_eq!((st, &v["valeu_o_marcado"]), (StatusCode::OK, &json!("Consulta")), "{v}");
+    let de: Uuid = sqlx::query_scalar("select tipo_id from compromissos where id = $1::uuid")
+        .bind(&c2)
+        .fetch_one(&k.b.dono)
+        .await
+        .unwrap();
+    assert_eq!((de, k.falta_receber().await), (k.tipo, (2, 47_000)));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Profissional, TipoAtendimento } from '../nucleo/tipos';
-import { acha, agrupa, deQuemAtende, dizPreco, opcoes, paga, type Precos } from './servico';
+import { acha, agrupa, dizPreco, opcoes, paga, type Precos } from './servico';
 
 const tipo = (id: string, nome: string, especialidade: string | null = null): TipoAtendimento => ({ id, nome, duracao_min: 30, cor: null, especialidade });
 const prof = (id: string, curto: string, tipos: string[]): Profissional => ({ id, nome: curto, curto, sala_id: null, cor: null, tipos: tipos.map((t) => ({ id: t, duracao_min: 40 })) }) as unknown as Profissional;
@@ -46,9 +46,4 @@ test('particular desta vez não é o mesmo que valer a ficha', () => {
   expect(paga(null, null)).toEqual({});
   expect(paga(null, { id: null, nome: 'Plano sem cadastro' })).toEqual({ particular: true });
   expect(paga(null, undefined)).toEqual({ particular: true });
-});
-test('de quem atende vem só o que a pessoa faz, na ordem da clínica', () => {
-  const clinica = [tipo('c', 'Consulta'), tipo('s', 'Sessão'), tipo('r', 'Retorno')];
-  expect(deQuemAtende(prof('m', 'Dra. Marina', ['r', 'c']), clinica)).toEqual(['c', 'r']);
-  expect(deQuemAtende(undefined, clinica)).toEqual([]);
 });

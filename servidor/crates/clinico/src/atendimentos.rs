@@ -457,61 +457,150 @@ struct Fechando {
     agora: OffsetDateTime,
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Servico {
+    id: Uuid,
+    nome: String,
+    duracao_min: i16,
+    especialidade: Option<String>,
+}
+
+/// O que pode ter sido feito nesta consulta: o que quem atende faz. De quem ninguém disse o que faz, o que a clínica faz.
+async fn servicos_dela(tx: &mut Tx, id: Uuid) -> Resposta<Vec<Servico>> {
+    Ok(sqlx::query_as(
+        "select t.id, t.nome, coalesce(pt.duracao_min, t.duracao_min) as duracao_min, t.especialidade \
+         from atendimentos a join tipos_atendimento t on t.ativo \
+         left join profissional_tipos pt on pt.profissional_id = a.profissional_id and pt.tipo_id = t.id \
+         where a.id = $1 and (pt.tipo_id is not null or not exists (select from profissional_tipos f \
+             join tipos_atendimento y on y.id = f.tipo_id and y.ativo where f.profissional_id = a.profissional_id)) \
+         order by t.ordem, t.nome, t.id",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
+/// O horário que a recepção marcou com a pessoa já na sala.
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Marcado {
+    #[serde(skip)]
+    id: Uuid,
+    #[serde(skip)]
+    situacao: String,
+    tipo_id: Uuid,
+    nome: String,
+    duracao_min: i16,
+    especialidade: Option<String>,
+    /// A recepção já finalizou ou já pôs numa conta: o serviço não muda mais por aqui.
+    fechado: bool,
+}
+
+/// O que ainda nem começou fica para a hora dele. O que a recepção já finalizou com a pessoa na sala é este mesmo.
+macro_rules! marcado {
+    ($fim:literal) => {
+        concat!(
+            "select c.id, c.situacao, c.tipo_id, t.nome, t.duracao_min, t.especialidade, c.situacao = 'finalizado' \
+                 or exists (select from lancamentos l where l.compromisso_id = c.id and l.situacao <> 'cancelado') \
+                 or exists (select from pacote_usos u where u.compromisso_id = c.id and u.vale) as fechado \
+             from atendimentos a join compromissos c on c.paciente_id = a.paciente_id and c.profissional_id = a.profissional_id \
+                 and (c.inicio at time zone $2)::date = (a.comecou_em at time zone $2)::date \
+                 join tipos_atendimento t on t.id = c.tipo_id \
+             where a.id = $1 and not exists (select from atendimentos x where x.compromisso_id = c.id and x.enganado_em is null) \
+                 and (c.situacao in ('atendimento', 'chegou') or c.situacao in ('marcado', 'confirmado') and c.inicio <= now() \
+                     or c.situacao = 'finalizado' and coalesce(c.terminou_em, now()) >= a.comecou_em) \
+             order by array_position(array['atendimento', 'chegou', 'confirmado', 'marcado', 'finalizado'], c.situacao), c.inicio desc \
+             limit 1",
+            $fim
+        )
+    };
+}
+
+/// O que a tela pergunta antes do PIN quando a consulta começou sem horário. Sai daqui, e não da agenda: quem atende sem
+/// ver a agenda também precisa encerrar. Só quem atende lê, e só da própria consulta.
+pub async fn servicos(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+) -> Resposta<Json<Value>> {
+    s.exige(Permissao::EditarProntuario)?;
+    let profissional = s.exige_profissional()?;
+    let mut tx = app.tx(&s).await?;
+    let (dono, compromisso): (Uuid, Option<Uuid>) =
+        sqlx::query_as("select profissional_id, compromisso_id from atendimentos where id = $1")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Erro::NaoEncontrado)?;
+    if dono != profissional {
+        return Err(Erro::SemAcesso);
+    }
+    let (itens, marcado) = if compromisso.is_some() {
+        (Vec::new(), None)
+    } else {
+        let m: Option<Marcado> =
+            sqlx::query_as(marcado!("")).bind(id).bind(&s.clinica.fuso).fetch_optional(&mut *tx).await?;
+        (servicos_dela(&mut tx, id).await?, m)
+    };
+    tx.commit().await?;
+    Ok(Json(json!({ "itens": itens, "marcado": marcado })))
+}
+
+fn servico_de_outro() -> Erro {
+    Erro::invalido("servico_de_outro", "Escolha um serviço que você faz.")
+}
+
 /// O horário da consulta que começou sem nenhum. Se a recepção marcou a pessoa enquanto ela estava na sala, é aquele.
 /// Senão nasce um encaixe na hora em que começou: é da agenda que o dia, a produção e o que falta receber partem. Só
-/// fica sem horário na clínica que não tem serviço nenhum.
+/// fica sem horário na clínica que não tem serviço nenhum. Junto vem o nome do serviço da recepção, quando ele valeu no
+/// lugar do que quem atendeu disse.
 async fn horario_da_consulta(
     tx: &mut Tx,
     s: &Sessao,
     id: Uuid,
     tipo: Option<Uuid>,
-) -> Resposta<Option<Uuid>> {
-    // O que ainda nem começou fica para a hora dele. O que a recepção já finalizou com a pessoa na sala é este mesmo.
-    let marcado: Option<(Uuid, String)> = sqlx::query_as(
-        "select c.id, c.situacao from atendimentos a join compromissos c on c.paciente_id = a.paciente_id and c.profissional_id = a.profissional_id \
-             and (c.inicio at time zone $2)::date = (a.comecou_em at time zone $2)::date \
-         where a.id = $1 and not exists (select from atendimentos x where x.compromisso_id = c.id and x.enganado_em is null) \
-             and (c.situacao in ('atendimento', 'chegou') or c.situacao in ('marcado', 'confirmado') and c.inicio <= now() \
-                 or c.situacao = 'finalizado' and coalesce(c.terminou_em, now()) >= a.comecou_em) \
-         order by array_position(array['atendimento', 'chegou', 'confirmado', 'marcado', 'finalizado'], c.situacao), c.inicio desc \
-         limit 1 for update of c",
-    )
-    .bind(id)
-    .bind(&s.clinica.fuso)
-    .fetch_optional(&mut **tx)
-    .await?;
-    if let Some((c, situacao)) = marcado {
-        if situacao != "finalizado" {
-            sqlx::query(
-                "update compromissos c set situacao = 'atendimento', chegou_em = coalesce(c.chegou_em, a.comecou_em), \
-                     comecou_em = coalesce(c.comecou_em, a.comecou_em) from atendimentos a where a.id = $1 and c.id = $2",
-            )
-            .bind(id)
-            .bind(c)
-            .execute(&mut **tx)
-            .await?;
+) -> Resposta<(Option<Uuid>, Option<String>)> {
+    let marcado: Option<Marcado> = sqlx::query_as(marcado!(" for update of c"))
+        .bind(id)
+        .bind(&s.clinica.fuso)
+        .fetch_optional(&mut **tx)
+        .await?;
+    let muda = tipo.filter(|t| marcado.as_ref().is_none_or(|m| m.tipo_id != *t));
+    if let Some(m) = marcado {
+        if m.situacao == "finalizado" {
+            return Ok((Some(m.id), muda.map(|_| m.nome)));
         }
-        return Ok(Some(c));
+        // Vale o que quem atendeu disse que fez. Com dinheiro já ligado ao horário, vale o que foi cobrado, e a tela conta.
+        let troca = muda.filter(|_| !m.fechado);
+        if let Some(t) = troca
+            && !servicos_dela(tx, id).await?.iter().any(|x| x.id == t)
+        {
+            return Err(servico_de_outro());
+        }
+        sqlx::query(
+            "update compromissos c set situacao = 'atendimento', chegou_em = coalesce(c.chegou_em, a.comecou_em), \
+                 comecou_em = coalesce(c.comecou_em, a.comecou_em), tipo_id = coalesce($3, c.tipo_id) \
+             from atendimentos a where a.id = $1 and c.id = $2",
+        )
+        .bind(id)
+        .bind(m.id)
+        .bind(troca)
+        .execute(&mut **tx)
+        .await?;
+        return Ok((Some(m.id), muda.filter(|_| m.fechado).map(|_| m.nome)));
     }
-    // Sem dizer o serviço, vale o primeiro de quem atende, e o por vídeo só se não houver outro. De quem ninguém disse o
-    // que faz, vale o que a clínica faz.
-    let feito: Option<Uuid> = sqlx::query_scalar(
-        "select t.id from atendimentos a join tipos_atendimento t on t.ativo and ($2::uuid is null or t.id = $2) \
-         left join profissional_tipos pt on pt.profissional_id = a.profissional_id and pt.tipo_id = t.id \
-         where a.id = $1 and (pt.tipo_id is not null or not exists (select from profissional_tipos f \
-             join tipos_atendimento y on y.id = f.tipo_id and y.ativo where f.profissional_id = a.profissional_id)) \
-         order by t.por_video, pt.tipo_id is null and t.especialidade is not null, t.ordem, t.id limit 1",
-    )
-    .bind(id)
-    .bind(tipo)
-    .fetch_optional(&mut **tx)
-    .await?;
-    let Some(feito) = feito else {
-        return if tipo.is_some() {
-            Err(Erro::invalido("servico_de_outro", "Escolha um serviço que você faz."))
-        } else {
-            Ok(None)
-        };
+    // Daqui sai o que falta receber: com mais de um serviço possível, ninguém escolhe por quem atendeu.
+    let pode = servicos_dela(tx, id).await?;
+    let feito = match (tipo, pode.as_slice()) {
+        (Some(t), v) if v.iter().any(|x| x.id == t) => t,
+        (Some(_), _) => return Err(servico_de_outro()),
+        (None, []) => return Ok((None, None)),
+        (None, [um]) => um.id,
+        (None, _) => {
+            return Err(Erro::invalido(
+                "falta_servico",
+                "Diga o que foi feito antes de encerrar. Se a lista não aparecer, atualize a página: o texto está guardado.",
+            ));
+        }
     };
     // Entra em atendimento, e quem encerra finaliza logo depois: é nessa passagem que nascem a produção e a sessão do pacote.
     let novo = novo_id();
@@ -530,7 +619,7 @@ async fn horario_da_consulta(
     .bind(s.usuario)
     .execute(&mut **tx)
     .await?;
-    Ok(Some(novo))
+    Ok((Some(novo), None))
 }
 
 pub async fn encerra(
@@ -566,9 +655,9 @@ pub async fn encerra(
     let dono = Dono { clinica: s.clinica.id, id, paciente: a.paciente_id, profissional, quando: a.agora };
     let r =
         resumo::de_atendimento(&dono, &a.texto, &a.marcas, &a.exame, (&a.ajuda_ia, a.ajuda_ia_contada_em));
-    let horario = match a.compromisso_id {
+    let (horario, valeu) = match a.compromisso_id {
         None => horario_da_consulta(&mut tx, &s, id, e.tipo_id).await?,
-        ja => ja,
+        ja => (ja, None),
     };
     let (versao, _, _): (i32, Option<i32>, Option<i32>) = sqlx::query_as(
         "with fecha as ( \
@@ -598,7 +687,9 @@ pub async fn encerra(
     .await?;
     tx.commit().await?;
     let quando = a.agora.format(&time::format_description::well_known::Rfc3339);
-    Ok(Json(json!({ "versao": versao, "encerrado_em": quando.ok(), "resumo_hash": resumo::hexa(&r) })))
+    Ok(Json(
+        json!({ "versao": versao, "encerrado_em": quando.ok(), "resumo_hash": resumo::hexa(&r), "valeu_o_marcado": valeu }),
+    ))
 }
 
 #[derive(Deserialize)]
