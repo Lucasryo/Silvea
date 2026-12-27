@@ -4,13 +4,14 @@ import { semAcento } from '../nucleo/texto';
 
 const MIN = 60_000;
 export const TROCA = 5;
-export const VIAS: Record<Via, string> = { ev: 'Na veia', im: 'No músculo', sc: 'Sob a pele', vo: 'Pela boca' };
+export const VIAS: Record<Via, string> = { ev: 'Na veia', im: 'No músculo', sc: 'Sob a pele', vo: 'Pela boca', outra: 'Outra via' };
 const porMinuto = (i: ItemInfusao): number | null => (i.via === 'ev' && i.volume_ml && i.minutos ? i.volume_ml / i.minutos : null);
 /** Vinte gotas por mL, o equipo comum. */
 export const gotas = (i: ItemInfusao): number | null => ((v) => (v === null ? null : Math.round(v * 20)))(porMinuto(i));
 export const mlh = (i: ItemInfusao): number | null => ((v) => (v === null ? null : Math.round(v * 600) / 10))(porMinuto(i));
 export function faltaNoItem(i: ItemInfusao): string {
   if (!i.dose.trim()) return 'a dose';
+  if (i.via === 'outra') return i.observacao.trim() ? '' : 'dizer por onde';
   if (i.via !== 'ev') return '';
   return !i.volume_ml ? 'o volume' : !i.minutos ? 'o tempo' : '';
 }
@@ -76,7 +77,24 @@ export function leHora(t: string): number | null {
 export function quandoFoi(min: number, agora: number): 'hoje' | 'ontem' | 'futuro' {
   return min <= agora ? 'hoje' : min - agora > 720 ? 'ontem' : 'futuro';
 }
-export const novoItem = (id: string, m: { id: string | null; nome: string }): ItemInfusao => ({ id, medicamento_id: m.id, medicamento: m.nome, dose: '', diluente: '', volume_ml: null, minutos: null, via: 'ev', se_necessario: false, espera_min: null, observacao: '' });
+type Escolhido = { id: string | null; nome: string; unidade?: string };
+/** Só o que o servidor também reconhece, em `forma.rs`. O local vem antes: comprimido vaginal não se toma. */
+const INJETAVEL = /\b(injetave(l|is)|ampolas?)\b/;
+const LOCAL = /\b(creme|pomada|locao|xampu|adesivo|colirio|olhos|ouvido|nasal|inalar|inalacao|nebulizacao|vaginal|ovulos?|supositorios?|retal)\b/;
+const BOCA = /\b(xarope|comprimidos?|capsulas?|drageas?|gotas|saches?|sublingual|mastigavel|efervescente|oral)\b/;
+const DA_UNIDADE: Record<string, Via> = { ampola: 'ev', aplicação: 'outra', adesivo: 'outra', óvulo: 'outra', supositório: 'outra', jato: 'outra', comprimido: 'vo', cápsula: 'vo', sachê: 'vo', ml: 'vo', gota: 'vo' };
+/** Por onde o remédio foi feito para entrar. A unidade só vale no catálogo: a do nome escrito à mão é palpite. */
+export function feitoPara(m: Escolhido): Via | null {
+  const n = semAcento(m.nome);
+  return INJETAVEL.test(n) ? 'ev' : LOCAL.test(n) ? 'outra' : BOCA.test(n) ? 'vo' : ((m.id && m.unidade && DA_UNIDADE[m.unidade]) || null);
+}
+/** A via com que o item nasce. Repetir a folha antiga traz a de lá, menos quando ela não combina com o remédio. */
+export function viaDe(m: Escolhido, antes?: Via): Via {
+  const f = feitoPara(m);
+  const serve = antes && (!f || antes === f || antes === 'outra' || (f === 'ev' && antes !== 'vo'));
+  return serve ? antes : (f ?? 'ev');
+}
+export const novoItem = (id: string, m: Escolhido): ItemInfusao => ({ id, medicamento_id: m.id, medicamento: m.nome, dose: '', diluente: '', volume_ml: null, minutos: null, via: viaDe(m), se_necessario: false, espera_min: null, observacao: '' });
 /** Só o que a pessoa escreveu. A conta quem faz de novo é o servidor. */
 export const limpo = (i: ItemInfusao): ItemInfusao => ({ id: i.id, medicamento_id: i.medicamento_id, medicamento: i.medicamento, dose: i.dose, diluente: i.diluente, volume_ml: i.volume_ml, minutos: i.minutos, via: i.via, se_necessario: i.se_necessario, espera_min: i.espera_min, observacao: i.observacao });
 export const preparo = (i: ItemInfusao): string => [i.diluente, i.volume_ml ? `${i.volume_ml} mL` : '', VIAS[i.via].toLowerCase()].filter(Boolean).join(', ');

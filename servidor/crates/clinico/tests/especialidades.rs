@@ -280,6 +280,57 @@ async fn rascunho_da_folha_so_de_quem_escreveu(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn xarope_na_veia_nao_passa_calado(dono: PgPool) {
+    let b = ligada(dono).await;
+    sqlx::raw_sql(
+        "insert into medicamentos (id, nome, busca, unidade, tipo, substancias) values \
+         ('00000000-0000-0000-0000-000000000011', 'Dexametasona 0,1 mg/ml, xarope', 'dexametasona 0,1 mg/ml, xarope', 'ml', 'simples', '{dexametasona}'), \
+         ('00000000-0000-0000-0000-000000000012', 'Dexametasona 4 mg', 'dexametasona 4 mg', 'comprimido', 'simples', '{dexametasona}'), \
+         ('00000000-0000-0000-0000-000000000013', 'Fosfato de dexametasona 4 mg/ml, injetável', 'fosfato de dexametasona 4 mg/ml, injetavel', 'ampola', 'simples', '{dexametasona}')",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let nomes = |l: &Value| -> Vec<String> {
+        l["itens"].as_array().unwrap().iter().map(|m| m["nome"].as_str().unwrap().to_owned()).collect()
+    };
+    let (_, l) = medica(&b, "GET", "/medicamentos?busca=dexameta", json!({})).await;
+    assert!(nomes(&l)[2].ends_with("injetável"), "{l}");
+    let (_, l) = medica(&b, "GET", "/medicamentos?busca=dexameta&injetavel=true", json!({})).await;
+    assert!(nomes(&l)[0].ends_with("injetável"), "{l}");
+    assert_eq!(nomes(&l).len(), 3, "os outros continuam na lista");
+
+    let com = |n: u128, via: &str| {
+        let mut i = bolsa(n, "x");
+        (i["medicamento_id"], i["via"]) = (json!(med(n)), json!(via));
+        i
+    };
+    // O comprimido não traz a forma no nome: quem diz é o catálogo.
+    let f = folha(&b, json!([com(0x11, "ev"), com(0x12, "im"), com(0x13, "ev")])).await;
+    let da_via: Vec<&Value> = f["avisos"].as_array().unwrap().iter().filter(|a| a["tipo"] == "via").collect();
+    assert_eq!(da_via.iter().map(|a| &a["item"]).collect::<Vec<_>>(), [&json!(0), &json!(1)], "{f}");
+    let corpo = |cientes: Value| json!({ "versao": 1, "pin": "2468", "cientes": cientes });
+    let r = medica(&b, "POST", &rota(&f, "/assinar"), corpo(json!([]))).await;
+    assert_eq!(codigo(&r), (409, "aviso_sem_ciencia"));
+    let todos: Vec<Value> =
+        f["avisos"].as_array().unwrap().iter().map(|a| json!({ "id": a["id"] })).collect();
+    let (st, a) = medica(&b, "POST", &rota(&f, "/assinar"), corpo(json!(todos))).await;
+    assert_eq!(st, StatusCode::OK, "{a}");
+    assert!(
+        a["avisos"].as_array().unwrap().iter().any(|x| x["tipo"] == "via"),
+        "fica na folha assinada: {a}"
+    );
+
+    // Pela via certa, nada a dizer. E a outra via pede que se escreva qual.
+    let f = folha(&b, json!([com(0x11, "vo"), com(0x13, "outra")])).await;
+    assert!(f["avisos"].as_array().unwrap().iter().all(|a| a["tipo"] != "via"), "{f}");
+    let todos: Vec<Value> =
+        f["avisos"].as_array().unwrap().iter().map(|a| json!({ "id": a["id"] })).collect();
+    let r = medica(&b, "POST", &rota(&f, "/assinar"), corpo(json!(todos))).await;
+    assert_eq!(codigo(&r), (422, "falta_completar"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn arcada_guarda_cada_versao(dono: PgPool) {
     let b = ligada(dono).await;
     let r = format!("/pacientes/{}/arcada", b.casas[0].paciente);

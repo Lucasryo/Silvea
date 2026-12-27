@@ -62,7 +62,7 @@
       <div class="linha quebra">
         <button class="bt" aria-pressed={i.se_necessario} onclick={() => onmuda({ se_necessario: !i.se_necessario })}>{#if i.se_necessario}<Icone nome="certo" />{/if}Só se precisar</button>
         {#if !primeira && !i.se_necessario}<div class="espera"><Numero nome="Espera antes, em minutos" id="esp-{i.id}" valor={i.espera_min ?? TROCA} passo={5} max={1440} onmuda={(v) => onmuda({ espera_min: v ?? 0 })} /></div>{/if}
-        <label class="campo cresce obs"><span>Observação</span><input class="entrada" maxlength="500" autocomplete="off" value={i.observacao} oninput={(e) => onmuda({ observacao: e.currentTarget.value })} /></label>
+        <label class="campo cresce obs"><span>{i.via === 'outra' ? 'Observação, com por onde' : 'Observação'}</span><input id="obs-{i.id}" class="entrada" maxlength="500" autocomplete="off" placeholder={i.via === 'outra' ? 'Ex.: na pele do braço direito' : undefined} value={i.observacao} oninput={(e) => onmuda({ observacao: e.currentTarget.value })} /></label>
       </div>
       <div class="linha quebra acoes">
         <button class="bt solto" disabled={n === 0} onclick={() => onanda(-1)}><Icone nome="cima" />Antes</button><button class="bt solto" disabled={n === total - 1} onclick={() => onanda(1)}><Icone nome="baixo" />Depois</button>
