@@ -9,7 +9,17 @@ export interface Mapa { de: Dia; ate: Dia; dias: number; hora_vale: Centavos | n
 export type Olha = 'tudo' | 'vazio' | 'falta' | 'desmarcou' | 'atraso';
 
 export const parado = (c: Conta): number => c.vazio_min + c.falta_min + c.desmarcou_min;
-export const perdeu = (x: Celula): Centavos => (x.valor ? x.valor.falta + x.valor.desmarcou + x.valor.vazio : 0);
+/** A fala do alto. Arredondar nunca diz que tudo parou quando houve gente, nem que nada parou quando parou. */
+export function deCadaDez(parou: number, aberto: number): string {
+  if (aberto <= 0 || parou <= 0) return 'Toda hora aberta teve gente.';
+  if (parou >= aberto) return 'Nenhuma hora aberta teve gente.';
+  const [dez, cem] = [Math.round((10 * parou) / aberto), Math.round((100 * parou) / aberto)];
+  if (dez > 0 && dez < 10) return `De cada 10 horas abertas, ${dez === 1 ? '1 ficou parada' : `${dez} ficaram paradas`}.`;
+  if (cem < 1) return 'De cada 100 horas abertas, menos de uma ficou parada.';
+  return cem > 99 ? 'De cada 100 horas abertas, nem uma inteira teve gente.' : `De cada 100 horas abertas, ${cem === 1 ? '1 ficou parada' : `${cem} ficaram paradas`}.`;
+}
+/** O que estava marcado e não veio, pelo preço de cada um. Hora que nunca teve ninguém não é dinheiro perdido. */
+export const perdidoMarcado = (v: Celula[]): Centavos => v.reduce((s, x) => s + (x.valor ? x.valor.falta + x.valor.desmarcou : 0), 0);
 /** Quanto da hora se perdeu, de 0 a 1, pelo que se está olhando. */
 export function parte(x: Celula, o: Olha): number {
   const c = x.conta;
@@ -26,12 +36,9 @@ export function peso(x: Celula, o: Olha): number {
 export const passo = (p: number, maior: number): number => (p <= 0 || maior <= 0 ? 0 : Math.max(1, Math.min(5, Math.ceil((p / maior) * 5))));
 export const pior = (v: Celula[], o: Olha, n = 3): Celula[] => [...v].filter((x) => peso(x, o) > 0).sort((a, b) => peso(b, o) - peso(a, o) || a.dia - b.dia || a.hora - b.hora).slice(0, n);
 
-export function soma(v: Celula[]): Conta & { valor: Centavos } {
-  const z = { aberto_min: 0, usado_min: 0, vazio_min: 0, falta_min: 0, desmarcou_min: 0, faltas: 0, desmarcados: 0, vieram: 0, atrasados: 0, atraso_min: 0, valor: 0 };
-  for (const x of v) {
-    for (const k of Object.keys(x.conta) as (keyof Conta)[]) z[k] += x.conta[k];
-    z.valor += perdeu(x);
-  }
+export function soma(v: Celula[]): Conta {
+  const z = { aberto_min: 0, usado_min: 0, vazio_min: 0, falta_min: 0, desmarcou_min: 0, faltas: 0, desmarcados: 0, vieram: 0, atrasados: 0, atraso_min: 0 };
+  for (const x of v) for (const k of Object.keys(x.conta) as (keyof Conta)[]) z[k] += x.conta[k];
   return z;
 }
 

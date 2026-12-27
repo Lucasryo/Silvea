@@ -6,6 +6,7 @@
   import { partes } from '../../nucleo/tempo';
   import { plural } from '../../nucleo/texto';
   import { origemDe, type Origem } from '../../pecas/lugar';
+  import { soCuida } from '../../atendimento/alergia';
   import { SISTEMAS } from '../sistemas';
   import { fichasDaClinica } from '../ficha/estado.svelte';
   import { escreve } from '../numero';
@@ -102,14 +103,14 @@
     <button class="cel larga" onclick={abre('sessoes')}><span><b class="corta">Sessão {naVez} de {t.total}<small class="ao">{t.nome}</small></b>
       <span class="conta" aria-hidden="true">{#each { length: Math.min(t.total, 30) } as _, i (i)}<i class={{ feita: i < t.feitas, vez: i === t.feitas && !jaHoje }}></i>{/each}</span></span></button>
   {:else if tem.sessoes && trat && cabe('sessoes_fisio', trat)}{@render cel('Sessões contadas', minha ? 'Começar um tratamento' : 'Nenhum tratamento', abre('sessoes'))}{/if}
-  {#if ficha}{@render cel(fichas.length > 1 && !dela.length ? 'Fichas' : (fichas.find((f) => f.id === dela[0]?.ficha)?.nome ?? ficha.nome), dela[0] ? [medida, quando(dela[0].quando)].filter(Boolean).join(', ') : minha ? 'Preencher a primeira' : 'Nada medido ainda', abre('ficha'))}{/if}
+  {#if ficha}{@render cel(fichas.length > 1 && !dela.length ? 'Fichas' : (fichas.find((f) => f.id === dela[0]?.ficha)?.nome ?? ficha.nome), dela[0] ? [medida, quando(dela[0].quando)].filter(Boolean).join(', ') : minha || soCuida() ? 'Preencher a primeira' : 'Nada medido ainda', abre('ficha'))}{/if}
   {#if tem.plano && planos && cabe('nutricao', planos)}{@render cel('Plano alimentar', plano ? `${plano.situacao === 'valendo' ? 'Valendo' : 'Rascunho'}${plano.kcal ? `, ${escreve(plano.kcal, 0)} kcal` : ''}` : minha ? 'Montar o primeiro' : 'Nenhum plano', (e) => (plano ? rota.vai(`/plano/${plano.id}`) : (pop = { q: 'plano', de: origemDe(e) })))}{/if}
   {#if tem.vacinas && vac && cabe('vacinas', vac)}{@render cel(prox ? prox.nome : 'Vacinas', prox ? ate(prox.proxima!, sessao.hoje) : vac.length ? plural(vac.length, 'dose na carteira', 'doses na carteira') : 'Carteira em branco', abre('vacinas'), Boolean(prox && prox.proxima! <= sessao.hoje))}{/if}
   {#if tem.mapa && apl && cabe('mapa_aplicacao', apl)}{@render cel('Mapa de aplicação', ultimaApl ? `${ultimaApl.somas.map((s) => `${escreve(s.total)} ${s.unidade}`).join(' e ') || 'Sem quantidade'}, ${quando(ultimaApl.quando)}` : minha ? 'Marcar os pontos' : 'Nenhuma aplicação', abre('mapa'))}{/if}
   {#if tem.sigilosa && sig && cabe('nota_sigilosa', sig)}{@render cel('Anotação sigilosa', minhas ? `${plural(minhas, 'sua', 'suas')}, só você abre` : sig.length ? `${plural(sig.length, 'existe', 'existem')}, de outra pessoa` : 'Fora do prontuário', abre('sigilosa'))}{/if}
 </section>
 
-{#if pop?.q === 'ficha'}{const de = $derived(pop.de)}{#await import('../ficha/PopFicha.svelte') then { default: P }}<P {paciente} {nome} {atendimento} leitura={!minha} {de} ontexto={minha ? ontexto : undefined} onfecha={fecha} onpronto={() => { lerFichas(); onmudou?.(); }} />{/await}
+{#if pop?.q === 'ficha'}{const de = $derived(pop.de)}{#await import('../ficha/PopFicha.svelte') then { default: P }}<P {paciente} {nome} {atendimento} leitura={!minha} {de} ontexto={minha ? ontexto : undefined} onfecha={fecha} onmudou={() => { lerFichas(); onmudou?.(); }} />{/await}
 {:else if pop?.q === 'sessoes'}{const de = $derived(pop.de)}{#await import('../sessoes/PopSessoes.svelte') then { default: P }}<P {paciente} {nome} {atendimento} {de} onfecha={fecha} onmudou={lerTrat} />{/await}
 {:else if pop?.q === 'vacinas'}{const de = $derived(pop.de)}{#await import('../vacinas/PopVacinas.svelte') then { default: P }}<P {paciente} {nome} {de} onfecha={fecha} onmudou={lerVac} />{/await}
 {:else if pop?.q === 'mapa'}{const de = $derived(pop.de)}{#await import('../mapa/PopMapa.svelte') then { default: P }}<P {paciente} {nome} {atendimento} {de} leitura={!minha} ontexto={minha ? ontexto : undefined} onfecha={fecha} onmudou={lerApl} />{/await}

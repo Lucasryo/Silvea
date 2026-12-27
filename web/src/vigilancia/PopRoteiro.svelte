@@ -41,6 +41,7 @@
       indo = false;
     }
   }
+  const falta = $derived(nome.trim().length < 2 ? 'Falta o nome.' : !certos.length ? 'Escreva ao menos um item.' : '');
 </script>
 
 <Pop capa="tarefa" titulo={r ? r.nome : 'Roteiro novo'} sub="Escreva cada item como pergunta de sim ou não." tipo="gaveta" largura={480} {de} {onfecha}>
@@ -52,6 +53,7 @@
       <button class="bt mais" disabled={itens.length > 59} onclick={() => poe(itens.length - 1)}>Mais um item</button>
     </div>
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+    {#if falta && !erro}<p class="miudo" role="status">{falta}</p>{/if}
   </div>
   {#snippet pe(fecha)}{#if r}<button class="bt solto" disabled={indo} onclick={() => guarda(fecha, !r.ativo)}>{r.ativo ? 'Tirar de uso' : 'Voltar a usar'}</button><span class="cresce"></span>{/if}<button class="bt tinta" disabled={indo || nome.trim().length < 2 || !certos.length} onclick={() => guarda(fecha)}>Guardar</button>{/snippet}
 </Pop>

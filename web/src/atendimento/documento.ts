@@ -27,9 +27,10 @@ export function respostasDo(m: Pick<ModeloDocumento, 'perguntas'>, x: Achado | n
 export const criaPapel = (atendimento: Id, paciente: Id, m: ModeloDocumento, x: Achado | null): Promise<Documento> =>
   pede<Documento>('POST', '/documentos', { id: uuid7(), paciente_id: paciente, modelo_id: m.id, atendimento_id: atendimento, campos: respostasDo(m, x) }, { repete: true });
 
-const margens = new Map<Id, { ignorados: string[]; feitos: string[] }>();
-export function daConsulta(id: Id): { ignorados: string[]; feitos: string[] } {
+interface Margem { ignorados: string[]; feitos: string[]; /** O dia de volta que a pessoa escolheu. */ volta: string }
+const margens = new Map<Id, Margem>();
+export function daConsulta(id: Id): Margem {
   let m = margens.get(id);
-  if (!m) margens.set(id, (m = { ignorados: [], feitos: [] }));
+  if (!m) margens.set(id, (m = { ignorados: [], feitos: [], volta: '' }));
   return m;
 }

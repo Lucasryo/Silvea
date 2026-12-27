@@ -7,7 +7,7 @@ mod mesa;
 
 use axum::{Json, extract::State};
 use nucleo::{
-    App, Permissao, Resposta, Sessao,
+    App, Permissao, Resposta, Sessao, areas,
     banco::Tx,
     erro::{Caminho, Corpo},
     sessao::Quem,
@@ -62,9 +62,11 @@ async fn faz(app: &App, s: &Sessao, paciente: Uuid, trocados: &Map<String, Value
     let mut m = Mesa::nova(area, hoje(&mut tx, s).await?);
     if contas::AREAS.contains(&area) {
         do_cadastro(&mut tx, &mut m, paciente).await?;
-        das_medidas(&mut tx, s, &mut m, paciente).await?;
+        // A medida e o exame que outra profissão guardou não entram na conta desta.
+        let outra = areas::de_outra(&mut tx, s).await?.usuarios;
+        das_medidas(&mut tx, s, &mut m, paciente, &outra).await?;
         if area == "medica" {
-            dos_exames(&mut tx, &mut m, paciente).await?;
+            dos_exames(&mut tx, &mut m, paciente, &outra).await?;
             da_gestacao(&mut tx, s, &mut m, paciente).await?;
         }
     }
@@ -93,14 +95,14 @@ async fn do_cadastro(tx: &mut Tx, m: &mut Mesa, paciente: Uuid) -> Resposta<()> 
 }
 
 /// O último peso e a última altura das fichas desta área. O que foi escrito no prontuário errado não conta.
-async fn das_medidas(tx: &mut Tx, s: &Sessao, m: &mut Mesa, paciente: Uuid) -> Resposta<()> {
+async fn das_medidas(tx: &mut Tx, s: &Sessao, m: &mut Mesa, paciente: Uuid, outra: &[Uuid]) -> Resposta<()> {
     let fichas: Vec<&str> =
         FICHAS.iter().filter(|f| f.id != "gestacao" && f.areas.contains(&m.area)).map(|f| f.id).collect();
     let l: Vec<(String, f64, Date)> = sqlx::query_as(
         "select distinct on (c.id) c.id, (v.valores ->> c.id)::float8, (v.quando at time zone $4)::date \
          from avaliacoes v cross join (values ('peso'), ('altura')) c(id) \
          where v.paciente_id = $1 and v.ficha = any($2) and jsonb_typeof(v.valores -> c.id) = 'number' \
-           and (v.quando at time zone $4)::date <= $3 \
+           and (v.quando at time zone $4)::date <= $3 and (v.feita_por = any($5)) is not true \
            and not exists (select from atendimentos a where a.clinica_id = v.clinica_id and a.id = v.atendimento_id and a.enganado_em is not null) \
          order by c.id, v.quando desc, v.id desc",
     )
@@ -108,6 +110,7 @@ async fn das_medidas(tx: &mut Tx, s: &Sessao, m: &mut Mesa, paciente: Uuid) -> R
     .bind(&fichas)
     .bind(m.hoje)
     .bind(&s.clinica.fuso)
+    .bind(outra)
     .fetch_all(&mut **tx)
     .await?;
     for (id, v, em) in l {
@@ -116,16 +119,17 @@ async fn das_medidas(tx: &mut Tx, s: &Sessao, m: &mut Mesa, paciente: Uuid) -> R
     Ok(())
 }
 
-async fn dos_exames(tx: &mut Tx, m: &mut Mesa, paciente: Uuid) -> Resposta<()> {
+async fn dos_exames(tx: &mut Tx, m: &mut Mesa, paciente: Uuid, outra: &[Uuid]) -> Resposta<()> {
     let l: Vec<(String, String, f64, Option<String>, Date)> = sqlx::query_as(
         "select e.nome, i.nome, i.valor::float8, i.unidade, e.feito_em from exames e \
          join exame_itens i on i.clinica_id = e.clinica_id and i.exame_id = e.id \
          where e.paciente_id = $1 and e.retirado_em is null and i.valor is not null and i.nome ilike '%creatinina%' \
-           and e.feito_em <= $2 order by e.feito_em desc, e.id desc, i.ordem limit $3",
+           and e.feito_em <= $2 and (e.registrado_por = any($4)) is not true order by e.feito_em desc, e.id desc, i.ordem limit $3",
     )
     .bind(paciente)
     .bind(m.hoje)
     .bind(EXAMES)
+    .bind(outra)
     .fetch_all(&mut **tx)
     .await?;
     for (exame, item, v, unidade, em) in l.into_iter().rev() {

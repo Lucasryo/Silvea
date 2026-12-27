@@ -29,6 +29,50 @@ permissoes! {
     GerenciarLigacoes = 33, RegistrarRotina = 34,
 }
 
+impl Permissao {
+    /// Como a tela de acessos chama cada uma.
+    #[must_use]
+    pub const fn diz(self) -> &'static str {
+        match self {
+            Self::VerAgenda => "Ver a agenda",
+            Self::EditarAgenda => "Marcar e remarcar",
+            Self::MovimentarFila => "Mover a fila",
+            Self::VerFichaPaciente => "Ver a ficha",
+            Self::EditarPaciente => "Cadastrar e mudar a ficha",
+            Self::VerDocumentos => "Abrir os documentos",
+            Self::VerProntuario => "Ler o prontuário",
+            Self::EditarProntuario => "Escrever no prontuário",
+            Self::VenderPacote => "Fazer orçamento",
+            Self::VerFinanceiro => "Ver o caixa",
+            Self::EditarFinanceiro => "Lançar no caixa",
+            Self::VerFaturamento => "Ver os convênios",
+            Self::LancarAtendimento => "Lançar atendimento",
+            Self::BaixarGuia => "Dar baixa em guia",
+            Self::EstornarBaixa => "Estornar uma baixa",
+            Self::RegistrarGlosa => "Registrar e recorrer de glosa",
+            Self::GerenciarLotesTiss => "Enviar lote ao convênio",
+            Self::MarcarNaoConformidade => "Decidir não cobrar",
+            Self::ConfigurarFaturamento => "Configurar convênios e preços",
+            Self::DispensarRodadaPendencias => "Entrar sem resolver pendências",
+            Self::ColherAssinaturaPaciente => "Colher assinatura",
+            Self::GerenciarCampanhas => "Cuidar das mensagens",
+            Self::VerIndicadores => "Ver os números",
+            Self::DefinirMetas => "Definir as metas",
+            Self::GerenciarEquipe => "Cuidar da rotina",
+            Self::GerenciarUsuarios => "Dar e tirar acessos",
+            Self::VerAuditoria => "Ler o histórico",
+            Self::AnonimizarDados => "Anonimizar uma ficha",
+            Self::Prescrever => "Prescrever e assinar",
+            Self::ConfigurarModulos => "Configurar o sistema",
+            Self::ChecarInfusao => "Checar a infusão",
+            Self::DesfazerDosOutros => "Desfazer o que outra pessoa fez",
+            Self::ReceberNoBalcao => "Receber no balcão",
+            Self::GerenciarLigacoes => "Ligar a outros sistemas",
+            Self::RegistrarRotina => "Registrar a rotina da vigilância",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Permissoes(pub i64);
 
@@ -182,6 +226,14 @@ mod testes {
         let soma: i64 = Permissao::TODAS.iter().map(|p| 1i64 << *p as i64).sum();
         assert_eq!(soma, Permissoes::de(Permissao::TODAS).0);
         assert_eq!(Permissoes::de(Permissao::TODAS).nomes().len(), Permissao::TODAS.len());
+    }
+
+    #[test]
+    fn a_tela_e_o_servidor_dizem_o_mesmo_nome() {
+        let tela = include_str!("../../../../web/src/acesso/permissoes.ts");
+        for p in Permissao::TODAS.iter().filter(|p| **p != Permissao::Prescrever) {
+            assert!(tela.contains(&format!("'{}'", p.diz())), "{}", p.nome());
+        }
     }
 
     #[test]

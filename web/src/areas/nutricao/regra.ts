@@ -29,6 +29,16 @@ export function leQuanto(t: string): number | null {
   const n = f ? Number(f[1] ?? 0) + Number(f[2]) / Number(f[3]) : /^\d*\.?\d+$/.test(s) ? Number(s) : NaN;
   return Number.isFinite(n) && n > 0 && n <= 20000 ? n : null;
 }
+/** "7", "0730", "7:30": a hora da refeição. `null` tira a hora, e `undefined` é o que não dá para ler. */
+export function leHora(t: string): string | null | undefined {
+  const s = t.trim().replace(/h$/i, '');
+  if (!s) return null;
+  const m = /^(\d{1,2})(?:\s*[:h.]\s*(\d{2}))?$/i.exec(s) ?? /^(\d{1,2})(\d{2})$/.exec(s);
+  const h = Number(m?.[1]), min = Number(m?.[2] ?? 0);
+  return m && h < 24 && min < 60 ? `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}` : undefined;
+}
+/** Alimento que é a própria alergia não se repete: "Amendoim está no plano", e não "Amendoim tem amendoim". */
+export const temNele = (alimento: string, por: string): string => (alimento.toLowerCase().split(/[ ,]/)[0] === por.toLowerCase().split(/[ ,]/)[0] ? `${alimento} está no plano` : `${alimento} tem ${por.toLowerCase()}`);
 const FRACAO: [number, string][] = [[0.25, '1/4'], [1 / 3, '1/3'], [0.5, '1/2'], [2 / 3, '2/3'], [0.75, '3/4']];
 export function escreveQuanto(n: number): string {
   const i = Math.floor(n), r = n - i;

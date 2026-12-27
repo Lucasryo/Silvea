@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { arredonda, buracos, cruza, falaFechado, fechados, foraDoExpediente, livres, naRegua, ondeCabe, primeiroLivre, raias, regua } from './grade';
+import { antesDaHora, arredonda, comum, buracos, cruza, falaFechado, fechados, foraDoExpediente, leHora, livres, naRegua, ondeCabe, passos, primeiroLivre, raias, regua } from './grade';
+
+describe('a hora escrita à mão', () => {
+  it.each([['9', 540], ['930', 570], ['0930', 570], ['9:30', 570], ['9h', 540], ['9h30', 570], ['14.15', 855], ['23:59', 1439]])('%s', (t, m) => expect(leHora(t)).toBe(m));
+  it.each(['', 'abc', '24:00', '9:75', '9:3:1'])('não aceita "%s"', (t) => expect(leHora(t)).toBeNull());
+});
+
+it('o que duas agendas têm em comum', () => {
+  expect(comum([{ de: 480, ate: 720 }, { de: 780, ate: 1080 }], [{ de: 540, ate: 840 }])).toEqual([{ de: 540, ate: 720 }, { de: 780, ate: 840 }]);
+});
+
+describe('o que é do dia', () => {
+  const [hoje, f] = ['2026-12-21', 'America/Sao_Paulo'];
+  const agora = Date.parse('2026-12-21T13:20:00Z');
+  it('só se faz no dia, e a falta antes da hora pergunta', () => {
+    expect(antesDaHora({ inicio: '2026-12-22T13:00:00Z' }, agora, hoje, f)).toBe('dia');
+    expect(antesDaHora({ inicio: '2026-12-21T18:00:00Z' }, agora, hoje, f)).toBe('hora');
+    expect(antesDaHora({ inicio: '2026-12-21T12:00:00Z' }, agora, hoje, f)).toBe('');
+  });
+  it('horário que ainda vem não oferece chegada nem falta', () => {
+    const p = (futuro: boolean): string => JSON.stringify(passos('marcado', true, futuro));
+    expect(p(false)).toContain('chegou');
+    expect(p(true)).not.toMatch(/chegou|faltou|atendimento/);
+  });
+});
 
 describe('raias', () => {
   it('sozinho usa a largura toda', () => {

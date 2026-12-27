@@ -264,6 +264,12 @@ svg {
 .bt.critico:hover:not(:disabled) {
   background: var(--critico-forte, #fadde0);
 }
+/* Desligado parece desligado em todo botão, não só no principal. */
+.bt:disabled:not(.tinta) {
+  box-shadow: none;
+  color: var(--tinta-3);
+  opacity: 0.55;
+}
 .bt.solto {
   border-color: transparent;
   background: none;

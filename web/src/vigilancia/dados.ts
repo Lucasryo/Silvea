@@ -23,6 +23,10 @@ export interface Ocorrencia {
   id: Id; o_que: string; origem: 'leitura' | 'lista' | 'ciclo' | 'pessoa'; aparelho_id: Id | null; aparelho: string | null; ciclo_id: Id | null; lote: number | null; aberta_em: Instante; por: Gente;
   acao: string | null; responsavel: Gente | null; prazo: Dia | null; atrasada: boolean; conferida: { por: Gente; quando: Instante; como_ficou: string } | null;
   situacao: 'aberta' | 'andando' | 'fechada'; leituras: Leitura[]; versao: number;
+  /** A leitura que vale agora neste aparelho. */
+  ultima?: Leitura | null;
+  /** A leitura que abriu a ocorrência estava errada, e alguém a corrigiu. */
+  corrigida?: { atual: number; motivo: string } | null;
 }
 export interface Ocorrencias { itens: Ocorrencia[]; cursor: Id | null; equipe: Gente[] }
 export type Sinal = 'sim' | 'nao' | 'nao_se_aplica';

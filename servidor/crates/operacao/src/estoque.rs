@@ -462,8 +462,6 @@ async fn tenta(
     let (lotes, quantos): (Vec<Uuid>, Vec<i32>) =
         plano.linhas.iter().map(|(l, q)| (*l, i32::try_from(*q).unwrap_or(i32::MAX))).unzip();
     let ids: Vec<Uuid> = lotes.iter().map(|_| novo_id()).collect();
-    // Entrada e uso já ficam no movimento, que ninguém apaga, e só dão nome ao passo. Perda e acerto entram também
-    // no histórico geral.
     sqlx::query(
         "with l as (insert into estoque_lotes (clinica_id, id, item_id, lote, vence_em) \
                     select $1, $2, $3, $4, $5 where $2 is not null), \
@@ -472,9 +470,8 @@ async fn tenta(
                     select $1, x.id, $3, x.lote, $6, $7, x.quantos, $8, $9, $10 \
                     from unnest($11::uuid[], $12::uuid[], $13::int[]) x(id, lote, quantos)), \
               h as (insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
-                    select $1, id_em_ordem(), $10, $7, 'estoque', $3, jsonb_build_object('pedido', $6::uuid) \
-                    where $7 in ('perda','contagem')) \
-         select avisa('estoque', $3, 0), nomeia_passo($7, 'estoque', $3)",
+                    select $1, id_em_ordem(), $10, $7, 'estoque', $3, jsonb_build_object('pedido', $6::uuid)) \
+         select avisa('estoque', $3, 0)",
     )
     .bind(s.clinica.id)
     .bind(plano.novo)

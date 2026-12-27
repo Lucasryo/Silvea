@@ -22,7 +22,8 @@
   const tem = $derived(Boolean(numero.trim()) || Object.keys(mudaLugar).length > 0);
   async function guarda(e: SubmitEvent, fecha: () => void): Promise<void> {
     e.preventDefault();
-    if (indo || !tem) return;
+    if (indo) return;
+    if (!tem) return void (erro = `Escreva ${lista([...(cpfFalta ? ['o CPF'] : []), ...(lugarFalta ? ['o endereço'] : [])]).replace(' e ', ' ou ')} para guardar.`);
     indo = true;
     erro = '';
     try {
@@ -48,7 +49,7 @@
       {#if cpfFalta}<label class="campo"><span>CPF</span><input class="entrada" type="tel" autocomplete="off" maxlength="14" data-foco bind:value={numero} oninput={() => (numero = cpf(numero))} /></label>{/if}
       {#if lugarFalta}<Lugar {v} foco={!cpfFalta} />{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <button class="bt tinta todo" disabled={indo || !tem}>{#if indo}<span class="girando"></span>{/if}Guardar na ficha</button>
+      <button class="bt tinta todo" disabled={indo}>{#if indo}<span class="girando"></span>{/if}Guardar na ficha</button>
     </form>
   {/snippet}
 </Pop>

@@ -64,11 +64,7 @@ pub struct Tabela {
     pub cortada: bool,
 }
 
-/// De 0 a 10000, ou nada quando não há de quê.
-pub fn porcento(parte: i64, todo: i64) -> Option<i64> {
-    let r = (i128::from(parte) * 20_000 / i128::from(todo.max(1)) + 1).div_euclid(2);
-    (todo > 0).then(|| i64::try_from(r).unwrap_or(i64::MAX))
-}
+pub use nucleo::ocupacao::porcento;
 
 /// De -100 a 100, ou nada sem resposta.
 pub fn nps(bom: i64, ruim: i64, n: i64) -> Option<i64> {
@@ -164,12 +160,5 @@ mod testes {
     fn nps_vai_de_menos_cem_a_cem() {
         assert_eq!((nps(2, 0, 3), nps(0, 2, 3), nps(1, 1, 2)), (Some(67), Some(-67), Some(0)));
         assert_eq!((nps(0, 4, 4), nps(4, 0, 4), nps(0, 0, 0)), (Some(-100), Some(100), None));
-    }
-
-    #[test]
-    fn porcento_arredonda_e_nao_divide_por_zero() {
-        assert_eq!((porcento(1, 3), porcento(2, 3), porcento(0, 5)), (Some(3333), Some(6667), Some(0)));
-        assert_eq!((porcento(3, 0), porcento(15, 10)), (None, Some(15000)));
-        assert_eq!(porcento(i64::MAX / 2, i64::MAX), Some(5000));
     }
 }

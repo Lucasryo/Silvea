@@ -2,12 +2,13 @@
   import { pal } from '../areas/palavras.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaDaSemana, diaFalado, duracao, hora, horaDe, SEMANA } from '../nucleo/tempo';
-  import { lista, plural, primeiro } from '../nucleo/texto';
+  import { plural, primeiro } from '../nucleo/texto';
   import type { Dia, Id, Situacao } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { agenda } from './estado.svelte';
   import { buracos } from './grade';
+  import { nomesDe, quemEspera } from './vaga';
   import { visao } from './visao.svelte';
 
   /** O resumo do que está aberto. Cada cartão abre a lista de quem está nele. */
@@ -30,9 +31,10 @@
     for (const c of visao.colunas) {
       if (!c.profissional_id || c.dia < sessao.hoje) continue;
       const p = agenda.prof(c.profissional_id)!;
-      for (const b of buracos(c.livres, c.dia === sessao.hoje ? sessao.minuto : 0)) {
-        const cabe = agenda.espera.filter((e) => (!e.profissional_id || e.profissional_id === p.id) && p.tipos.some((t) => t.id === e.tipo_id && t.duracao_min <= b.ate - b.de));
-        if (cabe.length) return { b, c, p, cabe };
+      const vem = new Set(agenda.doDia(c.dia).map((x) => x.paciente.id));
+      for (const b of buracos(c.livres, c.dia === sessao.hoje ? sessao.minuto : 0, 10)) {
+        const x = quemEspera(p, b, agenda.espera, vem, { dia: c.dia, hoje: sessao.hoje, agora: sessao.minuto })[0];
+        if (x) return { b: { de: x.min, ate: b.ate }, c, p, cabe: x.quem };
       }
     }
     return null;
@@ -57,7 +59,7 @@
     {const x = $derived(buraco)}
     <button class="cartao carta sobe" style:--i="3" onclick={(e) => onburaco({ nome: `Cabem em ${alta(diaFalado(x.c.dia, sessao.hoje)).toLowerCase()} às ${hora(x.b.de)}`, ids: x.cabe.map((c) => c.id), prof: x.p.id, dia: x.c.dia, min: x.b.de, de: origemDe(e) })}>
       <span class="bola cor" style:--p="0"><b>{x.b.ate - x.b.de}</b></span>
-      <span class="cresce"><strong>Buraco {x.c.dia === sessao.hoje ? '' : `${SEMANA[diaDaSemana(x.c.dia)]} `}às {hora(x.b.de)}</strong><small class="link">{x.cabe.length === 1 ? 'Cabe' : 'Cabem'} {lista(x.cabe.slice(0, 2).map((c) => primeiro(c.paciente.nome)))}</small></span>
+      <span class="cresce"><strong>Buraco {x.c.dia === sessao.hoje ? '' : `${SEMANA[diaDaSemana(x.c.dia)]} `}às {hora(x.b.de)}</strong><small class="link">{x.cabe.length === 1 ? 'Cabe' : 'Cabem'} {nomesDe(x.cabe, primeiro)}</small></span>
       <Gota t={22} />
     </button>
   {:else}

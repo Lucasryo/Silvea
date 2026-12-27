@@ -6,10 +6,12 @@ export interface ItemMontado { chave: string; procedimento_id: Id | null; descri
 /** Desconto por porcentagem acompanha os itens. Em valor, fica parado. */
 export type Desconto = { tipo: 'cento'; v: number } | { tipo: 'valor'; v: Centavos };
 
-export function soma(itens: Pick<ItemMontado, 'preco' | 'quantidade'>[], d: Desconto): { total: Centavos; desconto: Centavos; pagar: Centavos } {
+/** `passou` é o quanto o desconto vai além do total: com ele, a conta não segue. */
+export function soma(itens: Pick<ItemMontado, 'preco' | 'quantidade'>[], d: Desconto): { total: Centavos; desconto: Centavos; pagar: Centavos; passou: Centavos } {
   const total = itens.reduce((t, x) => t + x.preco * x.quantidade, 0);
-  const desconto = Math.min(total, d.tipo === 'cento' ? parteDe(total, d.v) : d.v);
-  return { total, desconto, pagar: total - desconto };
+  const pedido = d.tipo === 'cento' ? parteDe(total, d.v) : d.v;
+  const desconto = Math.min(total, pedido);
+  return { total, desconto, pagar: total - desconto, passou: pedido - desconto };
 }
 /** Um nome para o orçamento a partir do que entrou. */
 export function batiza(itens: Pick<ItemMontado, 'descricao' | 'quantidade'>[]): string {

@@ -3,6 +3,7 @@
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import type { Compromisso, Situacao } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
+  import { disca, telefone as mostraFone } from '../pacientes/diz';
   import { fichas } from '../pecas/fichas.svelte';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -28,7 +29,7 @@
           <div class="cresce">
             <h3><Pessoa id={c.paciente.id} nome={c.paciente.nome} /></h3>
             <p class="miudo">{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)}, {agenda.prof(c.profissional_id)?.curto ?? ''}</p>
-            {#if fone}<a class="fone" href="tel:{fone.replace(/\D/g, '')}">{fone}</a>{/if}
+            {#if fone}<a class="fone" href="tel:{disca(fone)}">{mostraFone(fone)}</a>{/if}
           </div>
           {#if feito}<span class="ok">Feito</span>
           {:else if passo && (sessao.pode('MovimentarFila') || sessao.pode('EditarAgenda'))}<button class="bt" onclick={() => agenda.passa(c.id, passo[0])}>{passo[1]}</button>

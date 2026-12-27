@@ -8,6 +8,7 @@ use nucleo::{
     Permissao::{EditarProntuario, VerProntuario},
     Resposta, Sessao, auditoria,
     banco::Tx,
+    bicho::{self, Medido},
     erro::{Busca, Caminho, Corpo},
     eventos, novo_id,
     sessao::Quem,
@@ -137,6 +138,8 @@ async fn le(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Value> {
     .fetch_one(&mut **tx)
     .await?;
     c["roteiro"] = json!(ROTEIRO);
+    // Com elas a tela pergunta na hora, mesmo sem internet.
+    c["faixas"] = json!(c["paciente"]["especie"].as_str().and_then(bicho::faixas));
     Ok(c)
 }
 
@@ -208,7 +211,8 @@ pub async fn do_paciente(
     let mut tx = entra(&app, &s, VerProntuario, MODULO).await?;
     leu(&mut tx, &s, paciente).await?;
     let itens: Vec<Value> = sqlx::query_scalar(cirurgia!(
-        "and c.paciente_id = $2 order by coalesce(c.comecou_em, c.marcada_para, c.criada_em) desc, c.id desc limit 100"
+        "and c.paciente_id = $2 and not exists (select from atendimentos t where t.clinica_id = c.clinica_id and t.id = c.atendimento_id \
+             and t.enganado_em is not null) order by coalesce(c.comecou_em, c.marcada_para, c.criada_em) desc, c.id desc limit 100"
     ))
     .bind(s.clinica.id)
     .bind(paciente)
@@ -370,13 +374,33 @@ struct Presa {
     paciente_id: Uuid,
     situacao: String,
     descricao: Option<String>,
+    checagem: Jsonb<Checagem>,
     versao: i32,
+}
+
+/// "Foi pesado hoje" só se marca com o peso na ficha: é dele que sai a dose.
+async fn pesado_hoje(tx: &mut Tx, s: &Sessao, paciente: Uuid) -> Resposta<()> {
+    let tem: bool = sqlx::query_scalar(
+        "select coalesce(t.em > now() - interval '24 hours' or (t.em at time zone $2)::date = (now() at time zone $2)::date, false) \
+         from (select (peso_do_animal($1) ->> 'em')::timestamptz as em) t",
+    )
+    .bind(paciente)
+    .bind(&s.clinica.fuso)
+    .fetch_one(&mut **tx)
+    .await?;
+    if tem {
+        return Ok(());
+    }
+    Err(Erro::conflito(
+        "falta_o_peso",
+        "O peso de hoje não está na ficha. Escreva o peso, e o item se marca.",
+    ))
 }
 
 /// Trava a cirurgia aberta: ninguém encerra no meio de uma anotação.
 async fn trava(tx: &mut Tx, id: Uuid) -> Resposta<Presa> {
     let p: Presa = sqlx::query_as(
-        "select paciente_id, situacao, descricao, versao from cirurgias where id = $1 for update",
+        "select paciente_id, situacao, descricao, checagem, versao from cirurgias where id = $1 for update",
     )
     .bind(id)
     .fetch_optional(&mut **tx)
@@ -442,6 +466,13 @@ pub async fn muda(
         anda(&p.situacao, para)?;
     }
     do_atendimento(&mut tx, m.atendimento_id.flatten(), p.paciente_id).await?;
+    if m.checagem.as_ref().is_some_and(|c| c.antes.iter().any(|i| i == "peso"))
+        && !p.checagem.0.antes.iter().any(|i| i == "peso")
+        // Sem as fichas ligadas não há onde escrever o peso, e o item vale pela palavra de quem marca.
+        && app.modulo_ligado(&s, "modelos_especialidade").await?
+    {
+        pesado_hoje(&mut tx, &s, p.paciente_id).await?;
+    }
     let descricao = m.descricao.as_ref().and_then(|t| t.as_deref());
     let descricao = descricao.map(|t| texto(t, "a descrição", 0, 20_000)).transpose()?;
     let versao: i32 = sqlx::query_scalar(
@@ -491,6 +522,9 @@ pub struct Ponto {
     /// Há quantos segundos foi medido, contados pelo relógio do aparelho que não anda para trás. Vale para o ponto
     /// que esperou a internet voltar.
     ha_s: Option<i64>,
+    /// A pessoa olhou de novo o número que a Silvea estranhou.
+    #[serde(default)]
+    conferido: bool,
 }
 
 /// Duas horas. Mais do que isso não é espera, é outra ficha.
@@ -567,7 +601,13 @@ pub async fn anota(
         tx.commit().await?;
         return Ok((StatusCode::OK, Json(json!({ "ponto": v, "versao": versao }))));
     }
-    trava(&mut tx, id).await?;
+    let presa = trava(&mut tx, id).await?;
+    let especie: Option<String> = sqlx::query_scalar("select especie from animais where paciente_id = $1")
+        .bind(presa.paciente_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let m = Medido { peso: None, fc: p.fc.map(f64::from), fr: p.fr.map(f64::from), temp: p.temp };
+    bicho::confere(especie.as_deref(), &m, None, p.conferido)?;
     let novo = sqlx::query(
         // Nunca antes de a cirurgia começar, ou de ser aberta, enquanto está no preparo.
         "insert into cirurgia_linha (clinica_id, id, cirurgia_id, tipo, fc, fr, spo2, temp, pas, etco2, nota, remedio, dose, por, quando) \

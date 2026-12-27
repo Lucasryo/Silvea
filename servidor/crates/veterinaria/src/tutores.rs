@@ -8,7 +8,7 @@ use nucleo::{
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     eventos, novo_id,
-    registros::{cpf_certo, so_letras},
+    registros::{TELEFONE_PEDE, cpf_certo, so_letras, telefone_certo},
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
@@ -153,8 +153,8 @@ fn cpf(t: Option<&str>) -> Resposta<Option<String>> {
 }
 fn telefone(t: Option<&str>) -> Resposta<Option<String>> {
     let t = talvez(t, "o telefone", 1, 30)?;
-    if t.as_ref().is_some_and(|t| !(8..=15).contains(&t.chars().filter(char::is_ascii_digit).count())) {
-        return Err(Erro::invalido("telefone_invalido", "Confira os números do telefone, com o DDD."));
+    if t.as_ref().is_some_and(|t| !telefone_certo(t)) {
+        return Err(Erro::invalido("telefone_invalido", format!("Telefone: {TELEFONE_PEDE}")));
     }
     Ok(t)
 }
@@ -246,6 +246,14 @@ pub async fn muda(
 ) -> Resposta<Json<Tutor>> {
     let mut tx = entra(&app, &s, EditarPaciente, "veterinaria").await?;
     let nome = m.nome.as_deref().map(nome).transpose()?;
+    // O telefone antigo, que ninguém mexeu, não trava o resto da ficha.
+    let antes: Option<String> = sqlx::query_scalar("select telefone from tutores where id = $1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .flatten();
+    let pedido = m.telefone.as_ref().and_then(Option::as_deref).map(str::trim);
+    let fone = if pedido == antes.as_deref() { antes.clone() } else { telefone(pedido)? };
     let mudou = sqlx::query(
         "update tutores set nome = coalesce($4, nome), cpf = case when $5 then $6 else cpf end, \
              telefone = case when $7 then $8 else telefone end, email = case when $9 then $10 else email end, \
@@ -259,7 +267,7 @@ pub async fn muda(
     .bind(m.cpf.is_some())
     .bind(cpf(m.cpf.flatten().as_deref())?)
     .bind(m.telefone.is_some())
-    .bind(telefone(m.telefone.flatten().as_deref())?)
+    .bind(fone)
     .bind(m.email.is_some())
     .bind(email(m.email.flatten().as_deref())?)
     .bind(m.endereco.is_some())

@@ -3,6 +3,7 @@
 use axum::{Json, extract::State};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
+    banco::Tx,
     erro::{Busca, Caminho, Corpo},
     sessao::Quem,
 };
@@ -60,6 +61,15 @@ fn ligado() -> bool {
     true
 }
 
+/// O mesmo nome com outra letra ou outro acento é o mesmo nome: a conta não pode ir para o errado.
+async fn nome_livre(tx: &mut Tx, sql: &'static str, id: Uuid, nome: &str) -> Resposta<()> {
+    let ja: bool = sqlx::query_scalar(sql).bind(id).bind(nome).fetch_one(&mut **tx).await?;
+    if ja {
+        return Err(Erro::conflito("nome_repetido", "Já existe um com este nome."));
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct Preco {
     versao: i32,
@@ -97,6 +107,14 @@ pub async fn grava_procedimento(
         )
     };
     let mut tx = app.tx(&s).await?;
+    nome_livre(
+        &mut tx,
+        "select exists (select 1 from procedimentos x where x.id <> $1 and sem_acento(x.nome) = sem_acento($2) \
+           and not exists (select 1 from procedimentos y where y.id = $1 and sem_acento(y.nome) = sem_acento($2)))",
+        id,
+        &nome,
+    )
+    .await?;
     let nova = escrita(sql, &s)
         .bind(id)
         .bind(p.versao)
@@ -180,6 +198,14 @@ pub async fn grava_convenio(
         )
     };
     let mut tx = app.tx(&s).await?;
+    nome_livre(
+        &mut tx,
+        "select exists (select 1 from convenios x where x.id <> $1 and sem_acento(x.nome) = sem_acento($2) \
+           and not exists (select 1 from convenios y where y.id = $1 and sem_acento(y.nome) = sem_acento($2)))",
+        id,
+        &nome,
+    )
+    .await?;
     let nova = escrita(sql, &s)
         .bind(id)
         .bind(c.versao)

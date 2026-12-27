@@ -182,8 +182,8 @@ pub async fn colega(b: &Banca) -> (Uuid, String) {
         "with u as (insert into usuarios (clinica_id, id, nome, email, cargo, senha_hash, pin_hash) \
              select clinica_id, $2, 'Dr. Davi', 'davi@lumiar.exemplo', cargo, 'x', pin_hash from usuarios \
              where clinica_id = $1 and cargo = 'Profissional'), \
-         p as (insert into profissionais (clinica_id, id, usuario_id, nome, curto, area) \
-             select clinica_id, $3, $2, 'Dr. Davi', 'Davi', area from profissionais where id = $5) \
+         p as (insert into profissionais (clinica_id, id, usuario_id, nome, curto, area, conselho) \
+             select clinica_id, $3, $2, 'Dr. Davi', 'Davi', area, 'CRM 654321 SP' from profissionais where id = $5) \
          insert into sessoes (clinica_id, token_hash, usuario_id, expira_em) values ($1, $4, $2, now() + interval '1 hour')",
     )
     .bind(b.casas[0].id)

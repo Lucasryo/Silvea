@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leCabecalho, lugarDe, oQueFica, oQuePede, semPergunta, type Previa } from './regra';
+import { leCabecalho, lugarDe, motivosDe, oQueFica, oQuePede, semPergunta, type Previa } from './regra';
 
 const base: Previa = { versao: 'v', titulo: 'Chegada de Nair', quem: 'Bia', quando: 'hoje', peso: 'leve', pode: true, por_que_nao: null, no_lugar: null, volta: ['Volta para confirmado'], fica: [], junto: [], pede: { motivo: false, pin: false } };
 const junto = { id: 'j', frase: 'O pagamento de R$ 400,00', obrigatorio: false, pode: true, por_que_nao: null, pede: { motivo: true, pin: true } };
@@ -23,6 +23,11 @@ describe('desfazer', () => {
     const p = { ...base, junto: [junto], fica: ['R$ 400,00 já recebido por esta visita continua no caixa. Para tirar, marque o recebimento para voltar junto.', 'A mensagem que já saiu.'] };
     expect(oQueFica(p, new Set())).toHaveLength(2);
     expect(oQueFica(p, new Set(['j']))).toEqual(['A mensagem que já saiu.']);
+  });
+  it('os motivos prontos são do assunto do passo', () => {
+    expect(motivosDe('estoque', 'outro paciente')).not.toContain('A pessoa mudou de ideia');
+    expect(motivosDe('estoque', 'outro paciente')).toContain('Quantidade errada');
+    expect(motivosDe('compromisso', 'outro paciente')).toContain('Era outro paciente');
   });
   it('sabe para onde ir, e cala quando não sabe', () => expect([lugarDe('devolver'), lugarDe('pedir')]).toEqual(['/caixa', '']));
 });

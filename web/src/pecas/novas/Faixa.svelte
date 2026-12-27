@@ -25,8 +25,9 @@
   .faixa > :global([role='tablist']) {
     flex: none;
   }
+  /* A dica da busca cabe inteira. */
   .faixa > :global(.acha) {
-    min-width: 110px;
+    min-width: 168px;
     flex: 0 1 230px;
   }
   /* Aba, busca e botão não cabem lado a lado numa janela média: as abas ganham a própria linha antes das outras faixas. */
@@ -55,7 +56,7 @@
       display: none;
     }
     .faixa > :global(.acha) {
-      flex: 1 1 140px;
+      flex: 1 1 168px;
     }
     /* As abas descem para a própria linha e o traço delas encosta na borda da faixa. */
     .faixa > :global([role='tablist']) {

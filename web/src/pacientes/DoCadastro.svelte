@@ -12,7 +12,7 @@
   import Autoriza from './Autoriza.svelte';
   import Campo from './Campo.svelte';
   import DoAntigo from './DoAntigo.svelte';
-  import { cpf, telefone } from './diz';
+  import { cpf, telefone, TELEFONE_PEDE, telefoneCerto } from './diz';
 
   /** A aba Cadastro: o que a clínica sabe da pessoa e o que ela autorizou. Cada linha se edita no lugar. */
   type Chave = 'nome' | 'nome_social' | 'nascimento' | 'telefone' | 'email' | 'cpf';
@@ -46,6 +46,7 @@
   const quais = $derived((Object.keys(DIZ) as Chave[]).filter((k) => !pal.bicho || !DO_TUTOR.includes(k)));
   const guarda = (k: Chave) => async (v: string | null): Promise<string> => {
     const antes = p[k];
+    if (k === 'telefone' && v && !telefoneCerto(v)) return TELEFONE_PEDE;
     try {
       const n = await manda(k, v, p);
       onmudou(n);
@@ -69,7 +70,7 @@
           tipo={k === 'nascimento' ? 'date' : k === 'telefone' || k === 'cpf' ? 'tel' : k === 'email' ? 'email' : 'text'}
           mostra={k === 'nascimento' ? (p[k] ? diaCheio(p[k]!) : '') : k === 'telefone' && p.telefone ? telefone(p.telefone) : k === 'cpf' && p.cpf ? cpf(p.cpf) : undefined}
           vazio={k === 'nome_social' ? 'Usar outro nome' : 'Completar'}
-          maximo={k === 'telefone' ? 16 : k === 'cpf' ? 14 : 160}
+          maximo={k === 'telefone' ? 21 : k === 'cpf' ? 14 : 160}
           arruma={k === 'telefone' ? telefone : k === 'cpf' ? cpf : undefined}
           onguarda={guarda(k)}
         />

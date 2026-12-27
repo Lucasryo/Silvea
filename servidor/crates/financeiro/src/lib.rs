@@ -28,6 +28,7 @@ mod pix;
 mod precos;
 mod producao;
 mod reajuste;
+mod recebe;
 mod regras;
 mod repasses;
 mod tipos;
@@ -76,6 +77,7 @@ pub fn rotas() -> Router<App> {
         .route("/orcamentos/quadro", get(orcamentos::quadro))
         .route("/orcamentos/{id}", get(orcamentos::um).put(orcamentos::muda))
         .route("/orcamentos/{id}/papel", get(papel::orcamento))
+        .route("/orcamentos/{id}/aprovar", post(orcamentos::aprova_desconto))
         .route("/orcamentos/{id}/enviar", post(orcamentos::envia))
         .route("/orcamentos/{id}/resposta", post(orcamentos::responde))
         .route("/autorizacoes", get(autorizacoes::lista).post(autorizacoes::pede))
@@ -95,7 +97,9 @@ pub fn rotas() -> Router<App> {
         .route("/caixa/{id}/pix", get(pix::cobra))
         .route("/caixa/{id}/caiu", get(credito::caiu))
         .route("/caixa/{id}/credito", post(credito::usa))
-        .route("/balcao/{compromisso_id}", get(balcao::ve).post(balcao::recebe))
+        .route("/balcao/{compromisso_id}", get(balcao::ve).post(recebe::na_visita))
+        .route("/balcao/sem-conta", get(balcao::sem_conta))
+        .route("/balcao/paciente/{paciente_id}", get(balcao::ve_da_pessoa).post(recebe::da_pessoa))
         .route("/extrato", get(extrato::ve))
         .route("/extrato/linhas", get(extrato::linhas))
         .route("/extrato/responder", post(extrato::responde))

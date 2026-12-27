@@ -29,12 +29,13 @@ macro_rules! pedido {
 }
 
 /// Os que ainda esperam imagem. Depois de noventa dias, ninguém mais espera.
-pub async fn abertos(tx: &mut Tx, paciente: Uuid) -> Resposta<Vec<Value>> {
+pub async fn abertos(tx: &mut Tx, paciente: Uuid, outra: &[Uuid]) -> Resposta<Vec<Value>> {
     Ok(sqlx::query_scalar(pedido!(
         "where p.paciente_id = $1 and p.cancelado_em is null and p.comeca_em > now() - interval '90 days' \
-           and not exists (select 1 from estudos e where e.clinica_id = p.clinica_id and e.pedido_id = p.id) order by p.comeca_em, p.id limit 20"
+           and not exists (select 1 from estudos e where e.clinica_id = p.clinica_id and e.pedido_id = p.id) and (p.profissional_id = any($2)) is not true order by p.comeca_em, p.id limit 20"
     ))
     .bind(paciente)
+    .bind(outra)
     .fetch_all(&mut **tx)
     .await?)
 }
@@ -91,7 +92,7 @@ pub async fn cria(
         "insert into imagem_pedidos (clinica_id, id, paciente_id, atendimento_id, profissional_id, modalidade, descricao, indicacao, comeca_em, \
              acesso, estudo_uid, feita_por) \
          select $1, $2, p.id, a.id, coalesce(a.profissional_id, $5), $6, $7, $8, coalesce($9, now()), $10, $11, $12 \
-         from pacientes p left join atendimentos a on a.id = $4 and a.paciente_id = p.id \
+         from pacientes p left join atendimentos a on a.id = $4 and a.paciente_id = p.id and (a.profissional_id = any($13)) is not true \
          where p.id = $3 and p.junto_de is null and ($4::uuid is null or a.id is not null)",
     )
     .bind(s.clinica.id)
@@ -106,6 +107,7 @@ pub async fn cria(
     .bind(novo_acesso()?)
     .bind(format!("2.25.{}", novo_id().as_u128()))
     .bind(s.usuario)
+    .bind(nucleo::areas::de_outra(&mut tx, &s).await?.profissionais)
     .execute(&mut *tx)
     .await?;
     if entrou.rows_affected() == 0 {
@@ -130,19 +132,25 @@ pub async fn cancela(
     Corpo(v): Corpo<Versao>,
 ) -> Resposta<Json<Value>> {
     let mut tx = entra(&app, &s, EditarProntuario).await?;
+    let outra = nucleo::areas::de_outra(&mut tx, &s).await?.profissionais;
     let p: Option<Uuid> = sqlx::query_scalar(
-        "update imagem_pedidos set cancelado_em = now(), versao = versao + 1 where id = $1 and versao = $2 and cancelado_em is null returning paciente_id",
+        "update imagem_pedidos set cancelado_em = now(), versao = versao + 1 where id = $1 and versao = $2 and cancelado_em is null \
+             and (profissional_id = any($3)) is not true returning paciente_id",
     )
     .bind(id)
     .bind(v.versao)
+    .bind(&outra)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(paciente) = p else {
-        return Err(if um(&mut tx, id, None).await?.is_some() {
-            Erro::VersaoAntiga
-        } else {
-            Erro::NaoEncontrado
-        });
+        let ha: Option<i32> = sqlx::query_scalar(
+            "select 1 from imagem_pedidos where id = $1 and (profissional_id = any($2)) is not true",
+        )
+        .bind(id)
+        .bind(&outra)
+        .fetch_optional(&mut *tx)
+        .await?;
+        return Err(if ha.is_some() { Erro::VersaoAntiga } else { Erro::NaoEncontrado });
     };
     anota(
         &mut tx,

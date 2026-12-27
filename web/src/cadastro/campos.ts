@@ -53,7 +53,7 @@ export const BLOCOS: Record<Bloco, { nome: string; pergunta: string; campos: Def
     campos: [
       { id: 'emergencia_nome', nome: 'Nome', maximo: 160, largo: true },
       { id: 'emergencia_parentesco', nome: 'É o quê da pessoa', maximo: 40 },
-      { id: 'emergencia_telefone', nome: 'Telefone', tipo: 'tel', maximo: 16, arruma: telefone },
+      { id: 'emergencia_telefone', nome: 'Telefone', tipo: 'tel', maximo: 21, arruma: telefone },
     ],
   },
   responsavel: {
@@ -63,7 +63,7 @@ export const BLOCOS: Record<Bloco, { nome: string; pergunta: string; campos: Def
       { id: 'responsavel_nome', nome: 'Nome', maximo: 160, largo: true },
       { id: 'responsavel_parentesco', nome: 'É o quê da pessoa', maximo: 40 },
       { id: 'responsavel_cpf', nome: 'CPF', tipo: 'tel', maximo: 14, arruma: cpf },
-      { id: 'responsavel_telefone', nome: 'Telefone', tipo: 'tel', maximo: 16, arruma: telefone },
+      { id: 'responsavel_telefone', nome: 'Telefone', tipo: 'tel', maximo: 21, arruma: telefone },
     ],
   },
   pessoa: {
@@ -104,7 +104,7 @@ export const DE_QUEM_ASSINA: Record<'conselho' | 'cpf' | 'contato', { nome: stri
     nome: 'Contato no papel',
     campos: [
       { id: 'endereco', nome: 'Endereço', maximo: 200, largo: true, dica: 'Numa linha, como sai na folha.' },
-      { id: 'telefone', nome: 'Telefone', tipo: 'tel', maximo: 16, arruma: telefone, largo: true },
+      { id: 'telefone', nome: 'Telefone', tipo: 'tel', maximo: 21, arruma: telefone, largo: true },
     ],
   },
 };
@@ -122,7 +122,7 @@ export const DA_CLINICA: Record<DaClinica, { nome: string; campos: Def[] }> = {
       { id: 'cnes', nome: 'CNES', tipo: 'tel', maximo: 7, arruma: numeros(7) },
     ],
   },
-  contato: { nome: 'Contato da clínica', campos: [{ id: 'telefone', nome: 'Telefone', tipo: 'tel', maximo: 16, arruma: telefone, largo: true }, { id: 'email', nome: 'E-mail', tipo: 'email', maximo: 160, largo: true }] },
+  contato: { nome: 'Contato da clínica', campos: [{ id: 'telefone', nome: 'Telefone', tipo: 'tel', maximo: 21, arruma: telefone, largo: true }, { id: 'email', nome: 'E-mail', tipo: 'email', maximo: 160, largo: true }] },
   tecnico: { nome: 'Responsável técnico', campos: [{ id: 'responsavel_nome', nome: 'Nome', maximo: 160, largo: true }, { id: 'responsavel_registro', nome: 'Registro', maximo: 40, largo: true, get dica() { return pal.conselho ? `Por exemplo: ${pal.conselho} 000000 SP.` : 'Conselho, número e estado.'; } }] },
 };
 

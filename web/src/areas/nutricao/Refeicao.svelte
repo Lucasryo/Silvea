@@ -7,7 +7,7 @@
   import { escreve } from '../numero';
   import AchaComida from './AchaComida.svelte';
   import { despensa, medidas, type Mesa } from './mesa.svelte';
-  import { comMedida, comQuanto, emGramas, escreveQuanto, GRAMAS, leQuanto, MACROS, medidaNo, porHora, quantoDe } from './regra';
+  import { comMedida, comQuanto, emGramas, escreveQuanto, GRAMAS, leHora, leQuanto, MACROS, medidaNo, porHora, quantoDe } from './regra';
   import type { Alimento, Item, Refeicao } from './tipos';
 
   interface Props { m: Mesa; r: Refeicao; vez: string; onvez: (id: string) => void; ontrocas?: ((r: Refeicao, i: Item, de: Origem) => void) | undefined; onmedida: (r: Refeicao, i: Item, de: Origem) => void; onreceita: (id: string | null, nome: string, refeicao: string, de: Origem) => void; onalimento: (nome: string, refeicao: string, de: Origem) => void }
@@ -54,9 +54,8 @@
     e.preventDefault();
   }
   function hora(t: string): void {
-    const d = t.replace(/\D/g, '').padStart(t.includes(':') ? 0 : t.length <= 2 ? 0 : 4, '0');
-    const h = d.length <= 2 ? Number(d) : Number(d.slice(0, 2)), min = d.length <= 2 ? 0 : Number(d.slice(2, 4));
-    const v = !t.trim() ? null : h < 24 && min < 60 ? `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}` : r.hora;
+    const v = leHora(t);
+    if (v === undefined) return avisos.ruim(`Não entendi a hora. Escreva de 00:00 a 23:59.${r.hora ? ` Ficou ${r.hora}.` : ''}`);
     m.mexe(() => (m.refeicoes = porHora(m.refeicoes.map((x) => (x.id === r.id ? { ...x, hora: v } : x)))));
   }
   const aviso = (i: Item): string => {

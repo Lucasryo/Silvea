@@ -45,7 +45,7 @@ macro_rules! colunas {
             " end as usos, (select coalesce(jsonb_object_agg(j.chave, j.valor), '{}') from ajustes j \
                  where j.chave like 'receita%') as ajustes, \
              (coalesce(r.assinada_em, now()) at time zone $1)::date as dia, \
-             exists (select from animais n where n.paciente_id = r.paciente_id) as animal, \
+             (select n.especie from animais n where n.paciente_id = r.paciente_id) as especie, \
              (select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'tipo', k.tipo, 'titulo', k.titulo, 'ordem', k.ordem, \
                  'digital', k.certificado_id is not null, 'codigo', k.codigo, 'emitido_em', k.emitido_em, \
                  'cancelado_em', k.cancelado_em) order by k.ordem), '[]') \
@@ -84,7 +84,8 @@ struct Linha {
     papeis: Jsonb<Vec<Papel>>,
     /// O da assinatura, ou hoje.
     dia: Date,
-    animal: bool,
+    /// Só quando o paciente é animal.
+    especie: Option<String>,
     /// Só na gravação do rascunho: a versão nova, quando gravou.
     #[sqlx(default)]
     nova: Option<i32>,
@@ -136,7 +137,9 @@ impl Regra {
         }
         let alergias = l.alergias.as_ref().map_or(&[][..], |a| &a.0);
         let usos = l.usos.as_ref().map_or(&[][..], |u| &u.0);
-        avisos::avisos(alergias, usos, &l.itens, &self.catalogo, self.repeticao)
+        let mut lista = avisos::avisos(alergias, usos, &l.itens, &self.catalogo, self.repeticao);
+        lista.extend(avisos::da_especie(l.especie.as_deref(), &l.itens, &self.catalogo));
+        lista
     }
 }
 
@@ -154,7 +157,7 @@ impl Receita {
                 &l.ajustes,
                 &l.papeis,
                 l.situacao == "rascunho",
-                Quando { dia: l.dia, animal: l.animal },
+                Quando { dia: l.dia, animal: l.especie.is_some() },
             ),
             aviso_certificado: None,
             id: l.id,
@@ -233,11 +236,13 @@ pub async fn cria(
     let mut tx = app.tx(&s).await?;
     let cuidado = prescreve_cuidado(&mut tx, profissional).await?;
     arruma(&mut e.itens, cuidado, &regra)?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     let nova = sqlx::query_as::<_, Linha>(concat!(
         "with nova as ( \
              insert into receitas (clinica_id, id, paciente_id, profissional_id, atendimento_id, itens, cuidado) \
              select $2, $3, p.id, $5, $6, $7, $10 from pacientes p where p.id = $4 and ($6 is null \
-                 or exists (select from atendimentos a where a.id = $6 and a.paciente_id = p.id)) \
+                 or exists (select from atendimentos a where a.id = $6 and a.paciente_id = p.id \
+                     and (a.profissional_id = any($11)) is not true)) \
              on conflict do nothing returning *), \
          hist as ( \
              insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id) \
@@ -257,6 +262,7 @@ pub async fn cria(
     .bind(novo_id())
     .bind(s.usuario)
     .bind(cuidado)
+    .bind(outra.profissionais)
     .fetch_optional(&mut *tx)
     .await?;
     let l = if let Some(l) = nova {
@@ -375,17 +381,19 @@ pub async fn le(
     let regra = Regra::nova(&app, &s).await?;
     let leitura = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     let l = sqlx::query_as::<_, Linha>(concat!(
         "select ",
         colunas!(),
         ", case when $3 then anota_leitura($4, r.paciente_id) end as anotou from receitas r",
         gente!(),
-        "where r.id = $2"
+        "where r.id = $2 and (r.profissional_id = any($5)) is not true"
     ))
     .bind(&s.clinica.fuso)
     .bind(id)
     .bind(leitura.nova)
     .bind(s.usuario)
+    .bind(outra.profissionais)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
@@ -534,6 +542,7 @@ fn confere(
         return Err(Erro::invalido("receita_vazia", "Ponha ao menos um item antes de assinar."));
     }
     if l.cuidado {
+        cuidado::sem_remedio(&l.itens, &regra.catalogo)?;
         return match l.itens.iter().position(|i| !cuidado::completo(i)) {
             Some(n) => Err(Erro::invalido("falta_como_fazer", format!("Item {}: diga como fazer.", n + 1))),
             None => Ok(vec![]),
@@ -575,6 +584,7 @@ pub async fn assina_com(
         return Err(nao_receita("Sua profissão de agora"));
     }
     confere(&l, &regra, profissional, versao, cientes)?;
+    areas::exige_registro(&mut tx, profissional).await?;
     let partes = Partes::busca(&mut tx, app, s, l.paciente_id, profissional).await?;
     tx.commit().await?;
     let (com_certificado, a_mao) = partes.da_receita(id, &l.itens, l.cuidado, caneta);

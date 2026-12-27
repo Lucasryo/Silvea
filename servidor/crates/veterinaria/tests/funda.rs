@@ -308,6 +308,7 @@ async fn cirurgia_do_preparo_ao_papel(dono: PgPool) {
     let (st, t) = b.papel(0, P, &papel).await;
     assert_eq!(st, S::OK, "{t}");
     let fim = json!({ "versao": c["versao"], "descricao": "Sem intercorrência." });
+    roda(&b, "update profissionais set conselho = null").await;
     assert_eq!(
         erro(&b, P, "POST", &format!("{r}/encerrar"), fim.clone()).await,
         (409, "sem_conselho".into())
@@ -479,7 +480,9 @@ async fn obito_fecha_a_ficha_e_volta_se_foi_engano(dono: PgPool) {
     assert_eq!(ve(&b, P, &ficha).await["obito"], Value::Null);
     assert_eq!(ve(&b, R, "/prevencoes/vencendo").await["itens"].as_array().unwrap().len(), 1);
     assert_eq!(erro(&b, P, "POST", &volta, json!({ "versao": 1 })).await.0, 404);
-    faz(&b, E, "POST", &prev, vermifugo).await;
+    let mut outra = vermifugo;
+    outra["outra"] = json!(true);
+    faz(&b, E, "POST", &prev, outra).await;
 }
 
 /// O que a casa mais anota vira botão na tela: só o nome, e só o desta clínica.
@@ -604,4 +607,95 @@ async fn achado_do_prontuario_errado_sai_do_pe(dono: PgPool) {
     .await
     .unwrap();
     assert_eq!(ve(&b, E, &r).await["itens"], json!([]));
+}
+
+/// O peso e os sinais se comparam com a espécie e com o último peso. O estranho pergunta, o que não existe não entra.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn numero_estranho_pergunta_e_impossivel_nao_entra(dono: PgPool) {
+    let b = banca(dono).await;
+    let a = thor(&b).await;
+    let r = format!("/pacientes/{a}/prevencoes");
+    let hoje = dia(&b, 0).await;
+    let nova = |peso: f64| json!({ "tipo": "vermifugo", "produto": "Vermífugo Exemplo", "dado_em": hoje, "peso_kg": peso });
+    assert_eq!(erro(&b, E, "POST", &r, nova(336.0)).await, (422, "medida_impossivel".into()));
+    let mut certo = nova(336.0);
+    certo["conferido"] = json!(true);
+    assert_eq!(erro(&b, E, "POST", &r, certo).await.0, 422, "confirmar não cria um cão de 336 kg");
+    let mut grande = nova(99.0);
+    assert_eq!(erro(&b, E, "POST", &r, grande.clone()).await, (409, "confira_medida".into()));
+    grande["conferido"] = json!(true);
+    faz(&b, E, "POST", &r, grande).await;
+
+    let c = faz(&b, P, "POST", &format!("/pacientes/{a}/cirurgias"), json!({ "procedimento": "Castração" }))
+        .await;
+    let rota = format!("/cirurgias/{}", c["id"].as_str().unwrap());
+    assert_eq!(ve(&b, E, &rota).await["faixas"]["fc"]["max"], json!(400.0));
+    let linha = format!("{rota}/linha");
+    let ponto = |fc: i32, certo: bool| json!({ "tipo": "medida", "fc": fc, "conferido": certo });
+    assert_eq!(erro(&b, E, "POST", &linha, ponto(999, true)).await.0, 422);
+    assert_eq!(erro(&b, E, "POST", &linha, ponto(300, false)).await, (409, "confira_medida".into()));
+    faz(&b, E, "POST", &linha, ponto(300, true)).await;
+    faz(&b, E, "POST", &linha, ponto(0, false)).await;
+}
+
+/// "Foi pesado hoje" só se marca com o peso de hoje na ficha.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn foi_pesado_hoje_pede_o_peso(dono: PgPool) {
+    let b = banca(dono).await;
+    let a = thor(&b).await;
+    let c = faz(&b, P, "POST", &format!("/pacientes/{a}/cirurgias"), json!({ "procedimento": "Castração" }))
+        .await;
+    let r = format!("/cirurgias/{}", c["id"].as_str().unwrap());
+    let marca = json!({ "versao": 1, "checagem": { "antes": ["jejum", "peso"] } });
+    assert_eq!(erro(&b, E, "PATCH", &r, marca.clone()).await, (409, "falta_o_peso".into()));
+    let pesa = |ha: &'static str| {
+        let b = &b;
+        let a = a.clone();
+        async move {
+            sqlx::query(
+                "insert into avaliacoes (clinica_id, id, paciente_id, ficha, quando, valores, feita_por) \
+                 select clinica_id, gen_random_uuid(), $1::uuid, 'sinais_animal', now() - $2::interval, '{\"peso\": 33.6}', id \
+                 from usuarios where clinica_id = $3 limit 1",
+            )
+            .bind(a)
+            .bind(ha)
+            .bind(b.casas[0].id)
+            .execute(&b.dono)
+            .await
+            .unwrap();
+        }
+    };
+    pesa("3 days").await;
+    assert_eq!(erro(&b, E, "PATCH", &r, marca.clone()).await.0, 409, "o de três dias atrás não é o de hoje");
+    pesa("1 hour").await;
+    let c = faz(&b, E, "PATCH", &r, marca).await;
+    assert_eq!(c["checagem"]["antes"], json!(["jejum", "peso"]));
+    // Desmarcar o resto não pergunta de novo.
+    roda(&b, "delete from avaliacoes").await;
+    faz(&b, E, "PATCH", &r, json!({ "versao": c["versao"], "checagem": { "antes": ["peso"] } })).await;
+}
+
+/// Nada se dá antes de nascer, e a mesma dose no mesmo dia pergunta se é outra.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn prevencao_nao_repete_nem_vem_antes_de_nascer(dono: PgPool) {
+    let b = banca(dono).await;
+    let a = thor(&b).await;
+    let r = format!("/pacientes/{a}/prevencoes");
+    let nova = |produto: &str, em: &str| json!({ "id": Uuid::now_v7(), "tipo": "pulgas", "produto": produto, "dado_em": em });
+    assert_eq!(
+        erro(&b, E, "POST", &r, nova("Coleira", "2020-04-30")).await,
+        (422, "antes_do_nascimento".into())
+    );
+    faz(&b, E, "POST", &r, nova("Coleira", "2020-05-01")).await;
+    let hoje = dia(&b, 0).await;
+    let uma = nova("Coleira", &hoje);
+    faz(&b, E, "POST", &r, uma.clone()).await;
+    faz(&b, E, "POST", &r, uma).await;
+    let mut outra = nova("COLEIRA", &hoje);
+    let (st, v) = b.pede(0, P, "POST", &r, Some(outra.clone())).await;
+    assert_eq!((st.as_u16(), &v["erro"]["codigo"]), (409, &json!("ja_anotada")), "{v}");
+    assert!(v["erro"]["mensagem"].as_str().unwrap().contains("anotado por Enfermagem"), "{v}");
+    outra["outra"] = json!(true);
+    faz(&b, P, "POST", &r, outra).await;
+    assert_eq!(ve(&b, P, &r).await["itens"].as_array().unwrap().len(), 3);
 }

@@ -1,4 +1,5 @@
 import { recado } from '../nucleo/api';
+import { uuid7 } from '../nucleo/id';
 import { semAcento } from '../nucleo/texto';
 import type { Dia, Id } from '../nucleo/tipos';
 import type { Faz, Passo } from './entende';
@@ -7,7 +8,14 @@ import type { Dito } from './quando';
 
 export type Jeito = 'paciente' | 'escolha' | 'texto' | 'reais' | 'numero' | 'quando' | 'periodo' | 'dia' | 'remedio';
 export interface Opcao { v: string; t: string; sub?: string; /** Só no remédio: a folha em que ele sai. */ tipo?: Remedio['tipo'] }
-export interface Hora { dia: Dia; min: number }
+export interface Hora { dia: Dia; min: number; /** Por cima de quem já está marcado, porque a pessoa escolheu assim. */ encaixe?: true }
+/** No fim do valor de uma opção de hora: a pessoa escolheu ficar nela mesmo ocupada. */
+export const ENCAIXE = 'encaixe';
+/** A opção de hora que a pessoa tocou, ou escreveu, de volta em dia e hora. */
+export function deOpcao(v: string): Hora {
+  const [dia, min, e] = v.split('T') as [string, string, string?];
+  return { dia, min: Number(min), ...(e === ENCAIXE && { encaixe: true as const }) };
+}
 export interface Periodo { dia: Dia; ate: Dia; de: number; fim: number }
 export interface Remedio { id: string | null; nome: string; unidade: string; tipo: 'simples' | 'antibiotico' | 'controlado'; como: string }
 export interface Campo {
@@ -24,6 +32,8 @@ export interface Campo {
   trecho?: string | undefined;
   /** Dava para ler de outro jeito: a gota pede um olhar, e diz por quê. */
   confere?: string | undefined;
+  /** Vale do jeito que está, mas foge do normal: o botão diz "mesmo assim". */
+  mesmo?: boolean | undefined;
   precisa?: boolean;
   /** A pergunta, quando falta. */
   pede?: string | undefined;
@@ -62,6 +72,14 @@ export class Caso {
   horario = $state<Id>('');
   /** A cobrança que saiu daqui: é dela o código do Pix. */
   conta = $state<Id>('');
+  readonly #ids = new Map<string, Id>();
+  /** O número do que vai ser gravado. O mesmo conteúdo leva o mesmo número: tentar de novo depois de uma queda não grava dois. */
+  id(...dito: unknown[]): Id {
+    const k = JSON.stringify(dito);
+    const x = this.#ids.get(k) ?? uuid7();
+    this.#ids.set(k, x);
+    return x;
+  }
   constructor(readonly p: Passo, readonly m: Mundo, readonly r: Regra) {
     this.faz = p.faz;
   }
@@ -97,7 +115,7 @@ export class Caso {
     if (!c) return;
     this.erro = '';
     this.saida = null;
-    this.poe({ ...c, v, t, de: 'você disse agora', trecho: c.trecho && semAcento(t).includes(semAcento(c.trecho)) ? c.trecho : undefined, confere: undefined });
+    this.poe({ ...c, v, t, de: 'você disse agora', trecho: c.trecho && semAcento(t).includes(semAcento(c.trecho)) ? c.trecho : undefined, confere: undefined, mesmo: undefined });
     if (this.r.depois) {
       this.vendo = true;
       await this.r.depois(this, k).catch((e: unknown) => (this.erro = recado(e)));

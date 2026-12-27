@@ -6,7 +6,7 @@ import type { Centavos, Dia, Id } from '../nucleo/tipos';
 
 export type Passo = 'voltar' | 'falar' | 'decidir' | 'esperar' | 'prometeu' | 'parado';
 export type Como = 'falou' | 'sem_resposta' | 'prometeu' | 'parou' | 'voltou';
-export interface Conta { id: Id; versao: number; descricao: string; valor: Centavos; vence_em: Dia; parcela: number | null; parcelas: number | null }
+export interface Conta { id: Id; versao: number; descricao: string; valor: Centavos; vence_em: Dia; parcela: number | null; parcelas: number | null; resto_de?: Id | null }
 export interface Dito { id: Id; como: Como; texto: string | null; promete: Dia | null; dia: Dia; por: string }
 export interface Deve { paciente_id: Id; nome: string; telefone: string | null; soma: Centavos; dias: number; passo: Passo; hoje: boolean; contas: Conta[]; ditos: Dito[] }
 export interface Fila { hoje: Dia; soma: Centavos; prometido: Centavos; itens: Deve[] }
@@ -26,11 +26,12 @@ export const HOJE: Passo[] = ['voltar', 'falar', 'decidir'];
 export function mensagem(d: Deve, clinica: string): string {
   const oi = `Oi, ${primeiro(d.nome)}! Aqui é da ${clinica}.`;
   const conta = d.contas.length === 1 ? `${reais(d.soma)}, de ${diaCurto(d.contas[0]!.vence_em)}` : `${plural(d.contas.length, 'conta', 'contas')}, ${reais(d.soma)} no total`;
+  const ficou = d.contas.length === 1 ? 'ficou em aberto' : 'ficaram em aberto';
   const fim = 'Se já pagou, me avise e desconsidere.';
   if (d.passo === 'voltar') return `${oi} Tínhamos combinado para ${diaCurto(d.ditos.find((x) => x.promete)!.promete!)} e ainda não vi por aqui (${conta}). Quer escolher outro dia? ${fim}`;
-  if (d.dias <= 7) return `${oi} Acho que passou despercebido: ficou em aberto ${conta}. Quer que eu mande o Pix? ${fim}`;
-  if (d.dias <= 30) return `${oi} Ficou em aberto ${conta}. Qual é o melhor dia para você? ${fim}`;
-  return `${oi} Vi que ficou em aberto ${conta}. Se ajudar, dá para dividir. Me diga como fica melhor para você. ${fim}`;
+  if (d.dias <= 7) return `${oi} Acho que passou despercebido: ${ficou} ${conta}. Quer que eu mande o Pix? ${fim}`;
+  if (d.dias <= 30) return `${oi} ${ficou[0]!.toUpperCase()}${ficou.slice(1)} ${conta}. Qual é o melhor dia para você? ${fim}`;
+  return `${oi} Vi que ${ficou} ${conta}. Se ajudar, dá para dividir. Me diga como fica melhor para você. ${fim}`;
 }
 export const atraso = (n: number): string => (n === 1 ? 'desde ontem' : n < 60 ? `há ${n} dias` : `há ${Math.floor(n / 30)} meses`);
 export const COMO: Record<Como, string> = { falou: 'Conversaram', sem_resposta: 'Sem resposta', prometeu: 'Prometeu', parou: 'Parou de cobrar', voltou: 'Voltou a cobrar' };

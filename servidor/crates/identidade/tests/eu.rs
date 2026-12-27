@@ -417,6 +417,14 @@ async fn eu_diz_o_que_falta_para_assinar(dono: PgPool) {
     assert_eq!(falta(Cargo::Profissional).await, (json!(false), json!(false)));
     sqlx::query("update profissionais set conselho = 'CRM 123456 SP'").execute(&b.dono).await.unwrap();
     assert_eq!(falta(Cargo::Profissional).await.1, json!(true));
+    // Profissão sem conselho próprio assina com o nome: não há o que avisar.
+    sqlx::query("update profissionais set conselho = null").execute(&b.dono).await.unwrap();
+    sqlx::query("insert into clinica_areas (clinica_id, areas) values ($1, '{podologia}')")
+        .bind(b.casas[0].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(falta(Cargo::Profissional).await.1, Value::Null);
 }
 
 /// O sistema se monta pela profissão de quem entrou, dentro do que a Silvea deu à clínica.

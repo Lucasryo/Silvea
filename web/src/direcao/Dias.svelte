@@ -2,12 +2,12 @@
   import { reais as emReais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { alta, diaLongo } from '../nucleo/tempo';
-  import { media, melhor } from './leitura';
+  import { melhor } from './leitura';
   import type { Centavos, Dia } from '../nucleo/tipos';
-  /** Quanto entrou em cada dia. Arrastar ou setas escolhem o dia, e o valor aparece em texto. */
-  const { v, reais = emReais }: { v: { dia: Dia; entrou: Centavos }[]; reais?: (v: Centavos) => string } = $props();
-  const top = $derived(Math.max(1, melhor(v)?.entrou ?? 1));
-  const m = $derived(media(v));
+  import { plural } from '../nucleo/texto';
+  /** Quanto entrou em cada dia. Arrastar ou setas escolhem o dia, e o valor aparece em texto. A média é a do servidor, por dia aberto. */
+  const { v, media: m, abertos, reais = emReais }: { v: { dia: Dia; entrou: Centavos }[]; media: Centavos; abertos: number; reais?: (v: Centavos) => string } = $props();
+  const top = $derived(Math.max(1, m, melhor(v)?.entrou ?? 1));
   // svelte-ignore state_referenced_locally
   let i = $state(Math.max(0, v.findIndex((d) => d === melhor(v))));
   const c = $derived(v[Math.min(i, v.length - 1)]);
@@ -26,10 +26,10 @@
 </script>
 
 {#if c}
-  <div class="linha larga cima"><p><b>{diz}</b> <small>{c === melhor(v) ? 'O melhor dia do mês. A média é' : c.entrou >= m ? 'Acima da média, que é' : 'Abaixo da média, que é'} {reais(m)}</small></p><button class="bt" onclick={() => rota.vai(`/caixa?mes=${c.dia.slice(0, 7)}&dia=${c.dia}`)}>Ver o dia</button></div>
+  <div class="linha larga cima"><p><b>{diz}</b> <small>{c === melhor(v) ? 'O melhor dia do mês.' : c.entrou >= m ? 'Acima da média.' : 'Abaixo da média.'}{abertos ? ` A média é ${reais(m)} por dia, ${abertos === 1 ? 'no único dia aberto' : `nos ${plural(abertos, 'dia aberto', 'dias abertos')}`}` : ''}</small></p><button class="bt" onclick={() => rota.vai(`/caixa?mes=${c.dia.slice(0, 7)}&dia=${c.dia}`)}>Ver o dia</button></div>
   <div class="dias" role="slider" tabindex="0" aria-label="Dia" aria-valuemin={1} aria-valuemax={v.length} aria-valuenow={i + 1} aria-valuetext={diz} onkeydown={anda}
     onpointerdown={(e) => { puxa = true; e.currentTarget.setPointerCapture(e.pointerId); toca(e); }} onpointermove={(e) => puxa && toca(e)} onpointerup={() => (puxa = false)} onpointercancel={() => (puxa = false)}>
-    <span class="media" style:--r={m / top}></span>
+    <span class="media" style:--r={(abertos ? m : 0) / top}></span>
     {#each v as d, n (d.dia)}<span class={['dia', { vez: n === i }]} style:--i={Math.min(n, 20)}><i style:height="{(d.entrou / top) * 100}%"></i><small>{v.length > 16 && n % 2 && n !== i ? '' : Number(d.dia.slice(8))}</small></span>{/each}
   </div>
 {/if}

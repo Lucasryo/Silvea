@@ -3,6 +3,7 @@
   import Quando from '../dinheiro/Quando.svelte';
   import type { Orcamento, OrcamentoCurto, Resposta } from '../dinheiro/tipos';
   import { ehErro, pede, recado } from '../nucleo/api';
+  import { viraPacote } from '../pacotes/regra';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { divide, reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -12,7 +13,7 @@
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
 
-  const { o, de, inicial = null, onfecha, onmudou }: { o: OrcamentoCurto; de: Origem; inicial?: Resposta | null; onfecha: () => void; onmudou: () => void } = $props();
+  const { o, de, inicial = null, onfecha, onmudou, onpacote }: { /** Fechou mais de uma vez do mesmo serviço: as sessões podem ser contadas num pacote. */ onpacote?: ((o: Orcamento) => void) | undefined; o: OrcamentoCurto; de: Origem; inicial?: Resposta | null; onfecha: () => void; onmudou: () => void } = $props();
   const TODAS: { v: Resposta; t: string; s: string;  }[] = [
     { v: 'fechou', t: 'Fechou', s: 'quer fazer',  },
     { v: 'pensando', t: 'Está pensando', s: 'volta a falar',  },
@@ -45,12 +46,13 @@
     indo = true;
     erro = '';
     try {
-      await pede<Orcamento>('POST', `/orcamentos/${o.id}/resposta`, { versao: o.versao, resposta: r, ...(dito && { texto: dito }), ...(r === 'fechou' ? { primeira_em: dia } : dia && { chamar_em: dia }) }, { repete: true });
+      const feito = await pede<Orcamento>('POST', `/orcamentos/${o.id}/resposta`, { versao: o.versao, resposta: r, ...(dito && { texto: dito }), ...(r === 'fechou' ? { primeira_em: dia } : dia && { chamar_em: dia }) }, { repete: true });
       fecha();
       onmudou();
       const p = primeiro(o.paciente.nome);
       if (r === 'fechou') festa.mostra(`${p} fechou`, `${reais(o.a_pagar)} já estão previstos no caixa`);
-      else avisos.mostra(r === 'recusou' ? `Anotado. ${dia ? `${p} volta para a lista ${diaFalado(dia, h)}` : `Ninguém chama ${p} de novo`}` : `Anotado. ${p} volta para a lista ${diaFalado(dia as Dia, h)}`);
+      if (r === 'fechou' && onpacote && viraPacote(feito)) onpacote(feito);
+      if (r !== 'fechou') avisos.mostra(r === 'recusou' ? `Anotado. ${dia ? `${p} volta para a lista ${diaFalado(dia, h)}` : `Ninguém chama ${p} de novo`}` : `Anotado. ${p} volta para a lista ${diaFalado(dia as Dia, h)}`);
     } catch (e) {
       erro = recado(e);
       if (ehErro(e, 'versao_antiga', 'passo_invalido')) {
@@ -82,6 +84,7 @@
         {/key}
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      {#if !vale && !indo}<p class="miudo" role="status">{!r ? 'Escolha o que a pessoa disse.' : motivo === 'Outro' ? 'Conte o motivo.' : 'Escolha o motivo.'}</p>{/if}
       <button class="bt tinta todo" disabled={!vale}>{r === 'fechou' ? 'Fechar o orçamento' : 'Guardar a resposta'}</button>
     </form>
   {/snippet}

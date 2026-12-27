@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SISTEMAS } from '../areas/sistemas';
 import type { AreaId } from '../areas/tipos';
 import type { ModeloDocumento } from '../nucleo/tipos';
-import { chave, ehHora, fixo, grupos, junta, pedacos, pedeQuanto, situacao, sozinho, sugere, tracos, valores, naHora } from './texto';
+import { areaDaFolha, chave, ehHora, exemplo, fixo, grupos, junta, pedacos, pedeQuanto, situacao, sozinho, sugere, tracos, valores, naHora } from './texto';
 
 const BASE = 'Atesto que [nome do paciente] veio (hoje) em [data], das [hora de chegada] às [hora de saída].\n[exames]';
 describe('texto do documento', () => {
@@ -26,6 +26,12 @@ describe('texto do documento', () => {
     expect(sugere('exames', 'Hemograma completo, ferritina')).not.toContain('hemograma completo');
     expect(junta('exames', 'ferritina, ', 'TSH')).toBe('ferritina, TSH');
     expect([junta('validade', '', '30 dias'), sugere('outro', '')]).toEqual(['30 dias', []]);
+  });
+  it('o exemplo da lacuna é da profissão', () => {
+    expect([exemplo('procedimento', 'podologia'), exemplo('especialidade', 'podologia')]).toEqual(['corte das unhas e retirada do calo', 'angiologia']);
+    expect([exemplo('procedimento'), exemplo('especialidade'), exemplo('Hora de saída'), exemplo('achados', 'podologia')]).toEqual(['retirada de pontos', 'fisioterapia', '09:00', 'achados']);
+    for (const a of Object.keys(SISTEMAS) as AreaId[]) if (a !== 'medica') expect(exemplo('procedimento', a), a).not.toBe('retirada de pontos');
+    expect([areaDaFolha({ areas: ['podologia'] }, ['estetica', 'podologia']), areaDaFolha({ areas: [] }, ['estetica']), areaDaFolha(undefined, ['fono'])]).toEqual(['podologia', 'estetica', 'fono']);
   });
   it('a situação tem palavra, não só cor', () => {
     expect(situacao({ situacao: 'aguarda_paciente', visto_em: null, paciente_assinou_em: null }, String).t).toBe('Espera o paciente');

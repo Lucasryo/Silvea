@@ -1,9 +1,8 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
-  import { le, pede, recado } from '../nucleo/api';
-  import { avisos } from '../nucleo/avisos.svelte';
-  import { uuid7 } from '../nucleo/id';
+  import { comeca } from '../atendimento/comeca.svelte';
+  import { le } from '../nucleo/api';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { temVoz } from '../atendimento/voz.svelte';
   import { pedindo } from '../faz/estado.svelte';
@@ -11,14 +10,15 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { PALAVRAS } from '../nucleo/procura';
   import type { Tela } from '../nucleo/telas';
-  import { anos, horaDe, idade } from '../nucleo/tempo';
-  import type { Atendimento, Id, Lista, PacienteCurto } from '../nucleo/tipos';
+  import { horaDe, idadeDe } from '../nucleo/tempo';
+  import type { Id, Lista, PacienteCurto } from '../nucleo/tipos';
+  import { telefone } from '../pacientes/diz';
   import Icone from '../pecas/Icone.svelte';
   import { andou, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Rosto from '../pecas/Rosto.svelte';
   import type { Resposta } from '../pergunta/responde';
-  import { casa, pareceP, pedido, type Verbo } from './frase';
+  import { casa, pareceP, pedido, telasDe, type Verbo } from './frase';
 
   export interface Acao { nome: string; faz: () => void; /** O lugar do menu onde ela também aparece. */ onde?: string }
   interface Props { telas: Tela[]; tela?: string; acoes: Acao[]; de: Origem | undefined; onfecha: () => void }
@@ -65,12 +65,7 @@
     recado: { pode: () => sessao.tem('recados'), curto: 'Recado', frase: (n) => `Recado sobre ${n}`, vai: (q) => { pedidos.recado = q; rota.vai('/interno'); } },
   };
   async function abreAtendimento(q: Quem): Promise<void> {
-    try {
-      const a = await pede<Atendimento>('POST', '/atendimentos', { id: uuid7(), paciente_id: q.id }, { repete: true });
-      rota.vai(`/atendimento/${a.id}`);
-    } catch (e) {
-      avisos.ruim(recado(e));
-    }
+    await comeca.abre({ paciente_id: q.id });
   }
 
   interface Item { k: string; nome: string; sub: string; quem?: Quem; faz: () => void }
@@ -82,18 +77,21 @@
           .map((c) => ({ k: c.id, nome: c.paciente.nome, sub: c.situacao === 'atendimento' ? 'em atendimento' : c.situacao === 'chegou' ? pal.espera : `às ${horaDe(c.inicio, sessao.fuso)}`, quem: c.paciente, faz: () => FAZ.ficha.vai(c.paciente) }))
       : [],
   );
+  const achadas = $derived(telasDe(telas, PALAVRAS, texto));
+  const daTela = (x: Tela): Item => ({ k: x.raiz, nome: x.nome, sub: x.dentro ? 'Configurações' : 'Tela', faz: () => rota.vai(`/${x.raiz}`) });
   const itens = $derived<Item[]>(
     vazio
       ? [...deAgora, ...acoes.map((a) => ({ k: a.nome, nome: a.nome, sub: 'Ação', faz: a.faz }))]
       : [
+          ...achadas.exatas.map(daTela),
           ...pessoas.map((x): Item => {
             const q = { id: x.id, nome: nomeDe(x) };
             const f = p.verbo && FAZ[p.verbo].pode() ? FAZ[p.verbo] : null;
-            return { k: x.id, nome: f ? f.frase(q.nome) : q.nome, sub: [anos(idade(x.nascimento, sessao.hoje)), x.telefone].filter(Boolean).join(', '), quem: q, faz: () => (f ?? FAZ.ficha).vai(q) };
+            return { k: x.id, nome: f ? f.frase(q.nome) : q.nome, sub: [idadeDe(x, sessao.hoje), x.telefone && telefone(x.telefone)].filter(Boolean).join(', '), quem: q, faz: () => (f ?? FAZ.ficha).vai(q) };
           }),
           ...acoes.filter((a) => casa(a.nome, texto)).map((a) => ({ k: a.nome, nome: a.nome, sub: 'Ação', faz: a.faz })),
+          ...achadas.outras.map(daTela),
           ...(faz && / \S/.test(texto.trim()) && sessao.tem('assistente') && tela !== 'assistente' ? [{ k: 'assistente', nome: 'Pedir ao Assistente', sub: 'Conversa', faz: () => { pedidos.assistente = texto.trim(); rota.vai('/assistente'); } }] : []),
-          ...telas.filter((x) => casa(`${x.nome} ${PALAVRAS[x.raiz] ?? ''}`, texto)).map((x) => ({ k: x.raiz, nome: x.nome, sub: x.dentro ? 'Configurações' : 'Tela', faz: () => rota.vai(`/${x.raiz}`) })),
         ],
   );
   const pilulas = $derived(!pergunta && itens[vez]?.quem && !p.verbo ? (['marcar', 'atender', 'receita', 'recado'] as Verbo[]).filter((v) => FAZ[v].pode()) : []);

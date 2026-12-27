@@ -9,6 +9,7 @@
   import { uuid7 } from '../../nucleo/id';
   import { sessao } from '../../nucleo/sessao.svelte';
   import type { Id, Paciente } from '../../nucleo/tipos';
+  import { TELEFONE_PEDE, telefone, telefoneCerto } from '../../pacientes/diz';
   import type { Tutor } from '../tipos';
   import AchaTutor from './AchaTutor.svelte';
   import Campos, { paraMandar, vazio } from './Campos.svelte';
@@ -21,7 +22,7 @@
   let tutor = $state.raw<Tutor | null>(deQuem);
   let novo = $state<{ nome: string; telefone: string; cpf: string; email: string } | null>(null);
   let erro = $state('');
-  let onde = $state<'' | 'nome' | 'tutor'>('');
+  let onde = $state<'' | 'nome' | 'tutor' | 'fone'>('');
   let indo = $state(false);
   let convenio = $state<Id | null>(null);
   let numero = $state('');
@@ -34,7 +35,9 @@
     e.preventDefault();
     erro = onde = '';
     if (!a.nome.trim()) return void ((onde = 'nome'), (erro = 'Escreva o nome do animal.'));
+    if (a.idadeRuim) return void (erro = 'Confira a idade.');
     if (!tutor && !novo?.nome.trim()) return void ((onde = 'tutor'), (erro = 'Diga quem é o tutor.'));
+    if (!tutor && novo?.telefone.trim() && !telefoneCerto(novo.telefone)) return void ((onde = 'fone'), (erro = `Telefone: ${TELEFONE_PEDE}`));
     indo = true;
     try {
       const r = await pede<{ paciente_id?: string; id?: string }>('POST', '/animais', { id, nome: a.nome.trim(), ...paraMandar(a), ...(tutor ? { tutor_id: tutor.id } : { tutor: { nome: novo!.nome.trim(), telefone: novo!.telefone.trim() || null, cpf: novo!.cpf.replace(/\D/g, '') || null, email: novo!.email.trim() || null } }) }, { repete: true });
@@ -61,12 +64,12 @@
     <div class="linha larga"><b>Novo tutor</b><button type="button" class="bt solto" onclick={() => (novo = null)}>Procurar de novo</button></div>
     <div class="dois">
       <label class="campo"><span>Nome completo</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" bind:value={novo.nome} autocomplete="off" maxlength="120" autofocus={!novo.nome} aria-invalid={onde === 'tutor' ? 'true' : undefined} /></label>
-      <label class="campo"><span>Telefone</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" type="tel" bind:value={novo.telefone} autocomplete="off" placeholder="(11) 90000-0000" autofocus={Boolean(novo.nome)} /></label>
+      <label class="campo"><span>Telefone</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" type="tel" bind:value={() => novo!.telefone, (t) => (novo!.telefone = telefone(t))} aria-invalid={onde === 'fone' ? 'true' : undefined} autocomplete="off" placeholder="(11) 90000-0000" autofocus={Boolean(novo.nome)} /></label>
       <label class="campo"><span>CPF, para a nota</span><input class="entrada" bind:value={novo.cpf} inputmode="numeric" autocomplete="off" maxlength="14" /></label>
       <label class="campo"><span>E-mail</span><input class="entrada" type="email" bind:value={novo.email} autocomplete="off" maxlength="160" /></label>
     </div>
   {:else}
-    <AchaTutor escolhido={tutor} onescolhe={(t) => (tutor = t)} onnovo={(t) => (novo = { nome: comNumero(t) ? '' : t, telefone: comNumero(t) ? t : '', cpf: '', email: '' })} />
+    <AchaTutor escolhido={tutor} onescolhe={(t) => (tutor = t)} onnovo={(t) => (novo = { nome: comNumero(t) ? '' : t, telefone: comNumero(t) ? telefone(t) : '', cpf: '', email: '' })} />
   {/if}
   {#if sessao.eu?.convenios && !completa}
     <Escolhe valor={convenio} onmuda={(x) => { if (x !== convenio) numero = validade = ''; convenio = x; }} />

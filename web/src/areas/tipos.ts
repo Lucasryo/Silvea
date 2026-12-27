@@ -7,7 +7,7 @@ export interface Areas { itens: Area[]; ordem?: AreaId[]; minha: AreaId | null; 
 
 export interface Campo { id: string; nome: string; curto: string; tipo: 'numero' | 'escolha' | 'escala' | 'lado' | 'texto' | 'dia'; unidade: string | null; min: number | null; max: number | null; casas: number | null; opcoes: { v: string | number; t: string }[]; ajuda: string | null; comum?: { especie: string; de: number; ate: number; fonte: string }[] }
 export interface Conta { id: string; nome: string; unidade: string | null; casas: number | null; formula: string; fonte: string }
-export interface Ficha { id: string; area: AreaId; areas?: AreaId[]; nome: string; texto: string; partes: { nome: string; campos: Campo[] }[]; contas: Conta[]; linhas: string[]; credito?: string | null }
+export interface Ficha { id: string; area: AreaId; areas?: AreaId[]; nome: string; texto: string; partes: { nome: string; campos: Campo[] }[]; contas: Conta[]; linhas: string[]; credito?: string | null; /** A enfermagem também preenche esta: sinais, peso e triagem. */ enfermagem?: boolean }
 export interface Lados { d?: number | null; e?: number | null }
 export type Valor = number | string | Lados;
 export type Valores = Record<string, Valor>;
@@ -22,10 +22,10 @@ export interface TutorCurto { id: Id; nome: string; telefone: string | null }
 export interface Tutor extends TutorCurto { cpf: string | null; email: string | null; endereco: string | null; animais: { id: Id; nome: string; especie: Especie; obito?: Obito | null }[]; versao: number }
 export interface Animal { paciente_id: Id; tutor: TutorCurto; especie: Especie; raca: string | null; sexo: 'macho' | 'femea' | null; castrado: boolean | null; pelagem: string | null; microchip: string | null; porte: string | null; nascimento: Dia | null; nascimento_estimado: boolean; peso: { kg: number; em: Instante } | null; obito?: Obito | null; versao: number }
 
-export interface Cuidado { id: Id; texto: string; a_cada_h: number; ultimo: { quando: Instante; por: string; nota: string | null } | null; proximo: Instante }
-export interface Internado { id: Id; paciente: { id: Id; nome: string; especie: Especie; tutor: TutorCurto }; box: string; desde: Instante; motivo: string; por: string; cuidados: Cuidado[]; alta: { quando: Instante; por: string; nota: string } | null; versao: number }
+export interface Cuidado { id: Id; texto: string; a_cada_h: number; ultimo: { quando: Instante; por: string; nota: string | null } | null; proximo: Instante; /** O que o texto deste cuidado cita e está na alergia do animal. */ alergia?: string[] }
+export interface Internado { id: Id; paciente: { id: Id; nome: string; especie: Especie; tutor: TutorCurto; alergias?: string[] }; box: string; desde: Instante; motivo: string; por: string; cuidados: Cuidado[]; alta: { quando: Instante; por: string; nota: string } | null; versao: number }
 
-export interface Dose { id: Id; vacina: string; dose: string | null; aplicada_em: Dia; lote: string | null; fabricante: string | null; validade: Dia | null; local: string | null; por: string | null; fora: boolean; proxima_em: Dia | null; versao: number }
+export interface Dose { id: Id; vacina: string; dose: string | null; aplicada_em: Dia; lote: string | null; fabricante: string | null; validade: Dia | null; local: string | null; por: string | null; fora: boolean; proxima_em: Dia | null; /** Só no dia em que foi anotada. */ pode_apagar?: boolean; versao: number }
 export interface Vencendo { id: Id; paciente: { id: Id; nome: string }; tutor?: TutorCurto | null; telefone: string | null; /** Vazia para quem não lê prontuário, quando o paciente é gente. */ vacina: string | null; dose: string | null; proxima_em: Dia; mensagem: string }
 
 export type TipoPrevencao = 'vermifugo' | 'pulgas' | 'carrapato' | 'outro';

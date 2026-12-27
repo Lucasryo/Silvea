@@ -19,6 +19,7 @@
   const l = $derived(lida(texto));
   async function guarda(e: SubmitEvent, fecha: () => void): Promise<void> {
     e.preventDefault();
+    if (indo) return;
     if (!l.texto) return void (erro = 'Escreva o que precisa ser feito.');
     indo = true;
     erro = '';
@@ -37,7 +38,7 @@
 <Pop capa="tarefa" titulo={recado_id ? 'Virar tarefa' : 'Nova tarefa'} sub={paciente ? `Sobre ${paciente.nome}` : ''} {de} largura={460} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
-      <label class="campo"><span>O que fazer</span><textarea class="entrada" rows="2" maxlength="300" placeholder="Ligar para Nair às 15h" data-foco bind:value={texto} onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}></textarea></label>
+      <label class="campo"><span>O que fazer</span><textarea class="entrada" rows="2" maxlength="500" placeholder="Ligar para Nair às 15h" data-foco bind:value={texto} onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}></textarea></label>
       <p class="miudo prazo">{l.prazo ? `Para ${quandoVence(l.prazo)}` : 'Sem prazo. Escreva "às 15h" ou "amanhã" na frase.'}</p>
       <div class="campo"><span>Para quem</span><Quem valor={alvo} onmuda={(a) => (alvo = a)} /></div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

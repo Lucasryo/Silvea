@@ -82,8 +82,9 @@
     const r = ondeFica(de);
     if (r && (r.y < 120 || r.y > innerHeight - 160)) scrollBy({ top: r.y - innerHeight / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
-  export function lacuna(volta = false): void {
-    const l = proximaLacuna(campo.value, campo.selectionEnd, volta);
+  /** `desde`: procura a partir dali, e não do cursor. O modelo que acabou de entrar começa na primeira lacuna dele. */
+  export function lacuna(volta = false, desde?: number): void {
+    const l = proximaLacuna(campo.value, desde ?? campo.selectionEnd, volta);
     if (l) mostra(...l);
   }
   export function noFim(): void {

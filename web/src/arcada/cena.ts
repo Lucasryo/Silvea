@@ -85,6 +85,8 @@ export class CenaBoca {
   #olho = new ResizeObserver(() => this.acorda(400));
   #naVista: IntersectionObserver;
   #aparece = true;
+  /** Fora da vista ninguém desenha. Ao voltar, o quadro parado se refaz. */
+  #volta = (): void => void (document.hidden || this.acorda(400));
 
   constructor(alvo: Alvo, ouve: OuvinteBoca) {
     this.#alvo = alvo;
@@ -100,6 +102,17 @@ export class CenaBoca {
       if (this.#aparece) this.acorda(800);
     });
     this.tela.addEventListener('acorda', () => this.acorda(60));
+    // O navegador pode soltar a placa de vídeo com a tela longe da vista. Ele devolve, e a boca se remonta igual.
+    this.tela.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.#placa.clear();
+    });
+    this.tela.addEventListener('webglcontextrestored', () => {
+      if (this.#fim || !this.#pecas.size) return;
+      this.#poeNaPlaca();
+      this.acorda(800);
+    });
+    document.addEventListener('visibilitychange', this.#volta);
     this.#gestos();
   }
   get serve(): boolean {
@@ -110,15 +123,10 @@ export class CenaBoca {
     if (!gl) throw new Error('sem 3d');
     const m = await dentes();
     if (this.#fim) return;
-    this.#u = programa(gl, VERT, FRAG, UNIF);
-    const poePeca = (nome: string, de: Malha, vira: boolean, gengiva: boolean): void => {
-      const p = peca(de, vira, gengiva);
-      this.#pecas.set(nome, p);
-      this.#placa.set(nome, sobe(gl, p));
-    };
+    const poePeca = (nome: string, de: Malha, vira: boolean, gengiva: boolean): void => void this.#pecas.set(nome, peca(de, vira, gengiva));
     for (const n of TODOS) poePeca(String(n), m.get(String(molde(n)))!, sinal(n) < 0, false);
     for (const k of ['cima', 'baixo']) for (const vira of [false, true]) poePeca(k + (vira ? 'e' : ''), m.get(k)!, vira, true);
-    this.#placa.set('metal', sobe(gl, parafuso()));
+    this.#poeNaPlaca();
     const quer = this.#vista;
     if (parado()) this.pose(quer);
     else {
@@ -132,6 +140,12 @@ export class CenaBoca {
     }
     this.acorda(3400);
   }
+  #poeNaPlaca(): void {
+    const gl = this.#gl!;
+    this.#u = programa(gl, VERT, FRAG, UNIF);
+    for (const [nome, p] of this.#pecas) this.#placa.set(nome, sobe(gl, p));
+    this.#placa.set('metal', sobe(gl, parafuso()));
+  }
   poeEm(casa: HTMLElement): void {
     casa.prepend(this.tela);
     this.#olho.observe(casa);
@@ -143,6 +157,7 @@ export class CenaBoca {
     cancelAnimationFrame(this.#raf);
     this.#olho.disconnect();
     this.#naVista.disconnect();
+    document.removeEventListener('visibilitychange', this.#volta);
     this.tela.remove();
     this.#gl?.getExtension('WEBGL_lose_context')?.loseContext();
   }

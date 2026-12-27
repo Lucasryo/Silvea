@@ -108,6 +108,8 @@ export interface AgendaResposta {
   tipos: TipoAtendimento[];
   compromissos: Compromisso[];
   bloqueios: Bloqueio[];
+  /** O horário da clínica por dia da semana. Nulo é a clínica que não disse: não limita ninguém. */
+  aberto?: { dia: number; de_min: number; ate_min: number }[] | null;
 }
 export interface Vaga { profissional_id: Id; sala_id: Id | null; inicio: Instante; fim: Instante }
 export type Periodo = 'manha' | 'tarde' | 'noite';
@@ -131,6 +133,8 @@ export interface PacienteCurto {
   nome: string;
   nome_social: string | null;
   nascimento: Dia | null;
+  /** A ficha fica para leitura, e a idade para de contar. */
+  falecido_em?: Dia | null;
   telefone: string | null;
   /** O nome de quem paga. Nulo é particular. */
   convenio: string | null;
@@ -194,7 +198,8 @@ export type SituacaoReceita = 'rascunho' | 'assinada' | 'cancelada';
 export interface AvisoReceita {
   id: string;
   item: number;
-  tipo: 'alergia' | 'repetido';
+  /** `especie`: só em animal, o remédio que faz mal àquela espécie. */
+  tipo: 'alergia' | 'repetido' | 'especie';
   texto: string;
   certeza: string;
   trava: boolean;

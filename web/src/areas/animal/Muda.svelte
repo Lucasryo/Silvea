@@ -10,6 +10,7 @@
   let indo = $state(false);
   async function guarda(e: SubmitEvent): Promise<void> {
     e.preventDefault();
+    if (v.idadeRuim) return void (erro = 'Confira a idade.');
     indo = true;
     try {
       onpronto(await pede<Animal>('PATCH', `/pacientes/${a.paciente_id}/animal`, { versao: a.versao, ...paraMandar(v) }));

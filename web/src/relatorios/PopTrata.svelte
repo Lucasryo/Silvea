@@ -32,6 +32,7 @@
     <label class="campo"><span>Em uma frase</span><textarea class="entrada" rows="3" maxlength="500" data-foco bind:value={texto}></textarea></label>
     <div class="ideias">{#each IDEIAS as i (i)}<button type="button" class="pilula" onclick={() => (texto = texto ? `${texto.trim()} ${i}` : i)}>{i.slice(0, -1)}</button>{/each}</div>
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+    {#if texto.trim().length < 3 && !erro}<p class="miudo" role="status">Escreva o que foi feito, para guardar.</p>{/if}
   {/snippet}
   {#snippet pe(fecha)}<button class="bt tinta cresce" disabled={texto.trim().length < 3 || indo} onclick={() => guarda(fecha)}>Guardar</button>{/snippet}
 </Pop>

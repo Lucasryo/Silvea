@@ -125,6 +125,15 @@ describe('faltas', () => {
     expect(faltas(T, []).map((x) => [x.texto, x.impede])).toEqual([['1 lacuna no texto', false]]);
     expect(faltas(T, [], 1).map((x) => x.tipo)).toContain('receita');
   });
+  it('ficha preenchida e não guardada segura o encerramento', () => {
+    const l = faltas('Dor lombar. Repouso.', [], 0, 'Receita', [{ id: 'pe', nome: 'Ficha do pé', falta: '' }, { id: 'mapa', nome: 'Mapa de aplicação', falta: 'Falta tocar no desenho onde aplicou.' }]);
+    expect(l.map((x) => [x.id, x.texto, x.acao, x.impede])).toEqual([['pe', 'Ficha do pé sem guardar', 'Guardar', true], ['mapa', 'Mapa de aplicação sem guardar', 'Abrir', true]]);
+    expect(l[1]!.porque).toBe('Falta tocar no desenho onde aplicou.');
+  });
+  it('o modelo que entra começa na primeira lacuna dele', () => {
+    const t = 'Dor há ___ dias.\n\nQueixa: ___ há ___';
+    expect(proximaLacuna(t, t.indexOf('Queixa'))![0]).toBe(t.indexOf('___ há'));
+  });
 });
 
 describe('dois textos', () => {

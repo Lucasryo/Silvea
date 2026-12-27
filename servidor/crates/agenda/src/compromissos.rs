@@ -223,6 +223,7 @@ pub struct Mover {
     #[serde(default, deserialize_with = "veio")]
     #[allow(clippy::option_option)]
     sala_id: Option<Option<Uuid>>,
+    /// Sem ele, quem era encaixe e foi para uma hora livre deixa de ser.
     encaixe: Option<bool>,
     /// Trocar o tipo não muda o tempo reservado: quem quer outro tempo manda `duracao_min`.
     tipo_id: Option<Uuid>,
@@ -275,7 +276,13 @@ pub async fn move_(
              sala_id = case when $6 then $7 \
                             when $5 <> a.profissional_id then (select d.sala_id from profissionais d where d.id = $5) \
                             else a.sala_id end, \
-             encaixe = coalesce($8, a.encaixe), nota = case when $9 then $10 else a.nota end, \
+             encaixe = coalesce($8, a.encaixe and (not $11 or exists (select 1 from compromissos o \
+                 where o.clinica_id = a.clinica_id and o.id <> a.id and o.situacao not in ('cancelado','faltou') \
+                   and o.inicio > coalesce($3, a.inicio) - interval '12 hours' \
+                   and o.inicio < coalesce($3, a.inicio) + coalesce(make_interval(mins => $4), a.fim - a.inicio) and o.fim > coalesce($3, a.inicio) \
+                   and (o.profissional_id = coalesce($5, a.profissional_id) \
+                        or o.sala_id = case when $6 then $7 when $5 <> a.profissional_id then (select d.sala_id from profissionais d where d.id = $5) else a.sala_id end \
+                        or o.equipamento_id = case when $15 then $16 else a.equipamento_id end)))), nota = case when $9 then $10 else a.nota end, \
              tipo_id = coalesce($12, a.tipo_id), convenio_id = case when $20 then null when $13 then $14 else a.convenio_id end, \
              particular = coalesce($20, not $13 and a.particular), \
              equipamento_id = case when $15 then $16 else a.equipamento_id end, \
@@ -339,6 +346,39 @@ pub struct Passo {
     motivo: Option<String>,
     /// Um dos motivos da lista da clínica, para virar relatório.
     motivo_id: Option<Uuid>,
+    /// A falta foi dita antes da hora marcada, e a pessoa confirmou que é isso mesmo.
+    #[serde(default)]
+    antes_da_hora: bool,
+}
+
+/// O passo existe e a versão é esta: quem segurou foi o relógio. Chegar, faltar, atender e terminar são do dia do
+/// horário, contado no fuso da clínica.
+async fn fora_da_hora(tx: &mut Tx, id: Uuid, p: &Passo, fuso: &str, edita: bool) -> Resposta<Option<Erro>> {
+    let r: Option<(Situacao, i32, bool, bool, String)> = sqlx::query_as(
+        "select situacao, versao, (inicio at time zone $2)::date > (now() at time zone $2)::date, inicio > now(), \
+                to_char(inicio at time zone $2, 'DD/MM') from compromissos where id = $1",
+    )
+    .bind(id)
+    .bind(fuso)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((de, versao, outro_dia, cedo, dia)) = r else { return Ok(None) };
+    if versao != p.versao || !situacao::pode(de, p.para, edita) {
+        return Ok(None);
+    }
+    Ok(if outro_dia && situacao::so_no_dia(de, p.para) {
+        Some(Erro::conflito(
+            "ainda_nao",
+            format!("Este horário é do dia {dia}. Chegada, falta e atendimento se marcam no dia."),
+        ))
+    } else if cedo && p.para == Situacao::Faltou && !p.antes_da_hora {
+        Some(Erro::conflito(
+            "falta_cedo",
+            "A hora marcada ainda não chegou. Confirme se é falta mesmo assim.",
+        ))
+    } else {
+        None
+    })
 }
 
 /// O horário depois do passo, e o que continua no caixa por causa dele.
@@ -368,7 +408,7 @@ pub async fn situacao(
     if !edita {
         s.exige(Permissao::MovimentarFila)?;
     }
-    let motivo = texto(p.motivo, 300, "Motivo")?;
+    let motivo = texto(p.motivo.clone(), 300, "Motivo")?;
     if p.para == Situacao::Cancelado {
         s.exige(Permissao::EditarAgenda)?;
         if motivo.is_none() && p.motivo_id.is_none() {
@@ -398,6 +438,8 @@ pub async fn situacao(
              senha = case when $8 and a.senha is null then proxima_senha(a.clinica_id, (now() at time zone $9)::date) \
                           else a.senha end \
            from o where a.id = o.id and a.versao = $2 and a.situacao = any($4) \
+             and (not (a.situacao = any($10)) or (a.inicio at time zone $9)::date <= (now() at time zone $9)::date) \
+             and ($3 <> 'faltou' or $11 or a.inicio <= now()) \
              and ($6::uuid is null or exists (select 1 from motivos m where m.id = $6 and m.uso = $7)) \
              and not (a.situacao = 'finalizado' and exists (select 1 from atendimentos t \
                       where t.compromisso_id = $1 and t.situacao = 'encerrado' and t.enganado_em is null)) \
@@ -415,10 +457,15 @@ pub async fn situacao(
     .bind(uso)
     .bind(da_senha)
     .bind(&s.clinica.fuso)
+    .bind(situacao::origens_do_dia(p.para))
+    .bind(p.antes_da_hora)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
     let Some(Andou { de, c }) = r else {
+        if let Some(e) = fora_da_hora(&mut tx, id, &p, &s.clinica.fuso, edita).await? {
+            return Err(e);
+        }
         let e = por_que(&mut tx, id, p.versao, Some(p.para)).await;
         if p.motivo_id.is_some() && matches!(e, Erro::Conflito { codigo: "passo_invalido", .. }) {
             let da_lista: bool =

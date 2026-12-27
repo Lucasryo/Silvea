@@ -42,7 +42,7 @@
         <div bind:this={campos} onfocusin={(e) => (foco = celula(e))} onfocusout={() => (foco = null)}><Preenche ficha={f} {paciente} {atendimento} comTexto onvivo={comCorpo ? (valores, antes) => (vivo = { valores, antes }) : undefined} onpronto={(_, t) => { onpronto(); if (t) ontexto(t); ver = 'tempo'; }} /></div>
         {#if comCorpo && vivo}<div class="corpo">{#await import('../nutricao/corpo/DaConsulta.svelte') then { default: DaConsulta }}<DaConsulta {paciente} {...vivo} {foco} onfoca={(k) => campos?.querySelector<HTMLElement>(`[data-cel="${k}"]`)?.focus()} />{/await}</div>{/if}
       </div>
-    {:else}<NoTempo ficha={f} {paciente} />{/if}
+    {:else}<NoTempo ficha={f} {paciente} onmudou={onpronto} />{/if}
   {/key}
 {:else}<p class="apoio">Esta ficha não está ligada na clínica.</p>{/if}
 

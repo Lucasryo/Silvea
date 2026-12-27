@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { qualParcela } from '../dinheiro/tipos';
   import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { zap } from '../comercial/regra';
@@ -113,7 +114,7 @@
             <section class="bandeja carta surge" aria-labelledby="t-vez" bind:this={carta}>
               <header><h2 id="t-vez" class="cresce"><Pessoa id={atual.paciente_id} nome={atual.nome} /></h2><span class="nota">{reais(atual.soma)}, {atraso(atual.dias)}</span></header>
               <div class="miolo">
-                <ul class="contas">{#each atual.contas as c (c.id)}<li><span class="cresce">{c.descricao}{c.parcelas && c.parcelas > 1 ? `, ${c.parcela} de ${c.parcelas}` : ''}<small>Venceu em {diaCurto(c.vence_em)}</small></span><b>{reais(c.valor)}</b></li>{/each}</ul>
+                <ul class="contas">{#each atual.contas as c (c.id)}<li><span class="cresce">{c.descricao}{qualParcela(c, '') ? `, ${qualParcela(c, '')}` : ''}<small>Venceu em {diaCurto(c.vence_em)}</small></span><b>{reais(c.valor)}</b></li>{/each}</ul>
                 {#if edita && atual.passo === 'parado'}
                   <p class="apoio">A clínica decidiu parar. A conta continua no caixa, e nada é enviado.</p>
                   <button class="bt" disabled={indo} onclick={() => anota(atual, 'voltou')}>Voltar a cobrar</button>

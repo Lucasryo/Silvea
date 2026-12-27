@@ -2,7 +2,7 @@
 mod comum;
 use axum::http::StatusCode;
 use comum::*;
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -65,6 +65,35 @@ async fn atestado_do_rascunho_ao_cancelamento(dono: PgPool) {
         b.pelo_sql("update documentos set visto_em = now()").await.is_err(),
         "cancelado não muda em nada"
     );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn resposta_impossivel_nao_sai_no_papel(dono: PgPool) {
+    let b = banca(dono).await;
+    b.compromisso(0, "finalizado", "0").await;
+    let (_, mut d) = b.doc(Profissional, ATESTADO, json!({})).await;
+    let rota = format!("/documentos/{}", d["id"].as_str().unwrap());
+    for (chegada, saida, dias, certo) in [
+        ("25:99", "10:50", "2 dias", false),
+        ("10:20", "09:00", "2 dias", false),
+        ("10:20", "10:50", "-3 dias", false),
+        ("10:20", "10:50", "2 dias", true),
+    ] {
+        let campos =
+            json!({ "hora de chegada": chegada, "hora de saida": saida, "dias de afastamento": dias });
+        // O rascunho guarda o que a pessoa escreveu: quem não deixa passar é a emissão.
+        let (st, novo) = b
+            .pede(0, Profissional, "PUT", &rota, Some(json!({ "versao": d["versao"], "campos": campos })))
+            .await;
+        assert_eq!(st, StatusCode::OK, "{novo}");
+        d = novo;
+        let r = b.emite(Profissional, &d, json!({})).await;
+        if certo {
+            assert_eq!((r.0, &r.1["situacao"]), (StatusCode::OK, &json!("emitido")), "{}", r.1);
+        } else {
+            assert_eq!(codigo(&r), (422, "resposta_invalida"), "{chegada} {saida} {dias}");
+        }
+    }
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -261,4 +290,39 @@ async fn sem_permissao_nao_passa(dono: PgPool) {
     }
     let (st, _) = b.pede_com("lumiar", None, "GET", "/documentos", None).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
+}
+
+/// Clínica de duas profissões: atestado, link e resposta da pré-consulta são de quem é daquela área. O da recepção é de todos.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn documento_de_cada_profissao(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = b.compromisso(0, "chegou", "0").await;
+    let (_, token) = b.duas_profissoes("medica", "odonto").await;
+    let (_, ate) = b.doc(Profissional, ATESTADO, json!({})).await;
+    let (st, dec) =
+        b.doc(Recepcao, DECLARACAO, json!({ "hora de chegada": "10:00", "hora de saída": "11:00" })).await;
+    assert_eq!(st, StatusCode::CREATED, "{dec}");
+    let (ate, dec) = (ate["id"].as_str().unwrap(), dec["id"].as_str().unwrap());
+    let ela = async |m: &str, r: String, corpo: Value| {
+        b.pede_com("lumiar", Some(&token), m, &r, (m != "GET").then_some(corpo)).await
+    };
+    let lista = format!("/documentos?paciente_id={}", b.casas[0].paciente);
+    let (_, l) = ela("GET", lista.clone(), json!({})).await;
+    assert_eq!(
+        l["itens"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap()).collect::<Vec<_>>(),
+        [dec]
+    );
+    assert_eq!(ela("GET", format!("/documentos/{dec}"), json!({})).await.0, StatusCode::OK);
+    for (m, r, corpo) in [
+        ("GET", format!("/documentos/{ate}"), json!({})),
+        ("GET", format!("/documentos/{ate}/papel"), json!({})),
+        ("POST", "/links".into(), json!({ "assunto": "documento", "assunto_id": ate })),
+        ("GET", format!("/preconsultas/{c}"), json!({})),
+        ("POST", format!("/preconsultas/{c}/conferir"), json!({ "versao": 1 })),
+    ] {
+        let r2 = ela(m, r.clone(), corpo).await;
+        assert_eq!(codigo(&r2), (404, "nao_encontrado"), "{m} {r}: {}", r2.1);
+    }
+    assert_eq!(b.pede(0, Profissional, "GET", &lista, None).await.1["itens"].as_array().unwrap().len(), 2);
+    assert_eq!(b.pede(0, Profissional, "GET", &format!("/preconsultas/{c}"), None).await.0, StatusCode::OK);
 }

@@ -2,6 +2,7 @@
   import { pal } from '../areas/palavras.svelte';
   import { zap } from '../comercial/regra';
   import { avisos } from '../nucleo/avisos.svelte';
+  import { uuid7 } from '../nucleo/id';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -48,7 +49,11 @@
   const texto = (x: Cabe): string => convite(x.paciente.nome, { ...v, de: v.de.compromisso_id }, curto, sessao.clinica?.nome ?? '', sessao.hoje, sessao.fuso);
   const parte = (c: Chamado): number => Math.max(0, Math.min(1, (Date.parse(c.responder_ate) - sessao.agora) / (Date.parse(c.responder_ate) - Date.parse(c.chamado_em))));
 
+  /** Um horário por pessoa nesta vaga: o segundo toque é o mesmo pedido. */
+  const ids = new Map<string, string>();
+  const idDe = (x: Cabe): string => ids.get(x.id) ?? (ids.set(x.id, uuid7()), ids.get(x.id)!);
   async function com(x: Cabe, faz: () => Promise<unknown>): Promise<void> {
+    if (indo) return;
     indo = x.id;
     await faz();
     indo = '';
@@ -63,7 +68,7 @@
       if (!(await agenda.move(x.vem.id, { inicio: v.inicio, profissional_id: v.profissional_id, sala_id: v.sala_id }))) return;
       if (x.vem.situacao === 'marcado') void agenda.passa(x.vem.id, 'confirmado');
     } else {
-      const erro = await agenda.marca({ paciente: x.paciente, profissional_id: v.profissional_id, sala_id: v.sala_id, tipo_id: x.tipo_id, inicio: v.inicio, duracao_min: x.minutos, encaixe: false, nota: null, espera_id: x.espera?.id ?? null, confirmado: true });
+      const erro = await agenda.marca({ id: idDe(x), paciente: x.paciente, profissional_id: v.profissional_id, sala_id: v.sala_id, tipo_id: x.tipo_id, inicio: v.inicio, duracao_min: x.minutos, encaixe: false, nota: null, espera_id: x.espera?.id ?? null, confirmado: true });
       if (erro) return avisos.ruim(erro.message);
     }
     onpronto();
@@ -90,7 +95,7 @@
       {const q = $derived(quemSao.de(x.paciente.id))}
       {const c = $derived(chamado(x))}
       {const passou = $derived(c && !c.resposta && Date.parse(c.responder_ate) <= sessao.agora)}
-      {const fone = $derived(q?.telefone?.replace(/\D/g, ''))}
+      {const fone = $derived(q?.telefone?.replace(/[^\d+]/g, ''))}
       <li class="sobe" style:--i={i}>
         <div class="cresce">
           <b><Pessoa id={x.paciente.id} nome={x.paciente.nome} /></b>

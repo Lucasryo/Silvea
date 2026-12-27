@@ -52,6 +52,7 @@
         <label class="campo"><span>Por quê</span><input class="entrada" maxlength="300" placeholder="Cobriu um plantão" bind:value={motivo} /></label>
         <p class="previa" aria-live="polite">Prévia: {r.a_receber < 0 ? 'fica devendo' : 'a receber'} de <b>{reais(r.a_receber)}</b> para <b>{reais(r.a_receber + v)}</b></p>
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+        {#if !v || motivo.trim().length < 5}<p class="miudo" role="status">{!v ? 'Escreva um valor maior que zero.' : 'Conte o motivo com um pouco mais de detalhe.'}</p>{/if}
         <button class="bt tinta todo" disabled={!v || motivo.trim().length < 5 || indo}>Guardar o ajuste</button>
         <p class="miudo">A pessoa vê o ajuste, o motivo e o seu nome.</p>
       </form>

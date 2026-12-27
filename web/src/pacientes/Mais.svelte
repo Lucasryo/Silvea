@@ -5,6 +5,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Paciente } from '../nucleo/tipos';
   import { pal } from '../areas/palavras.svelte';
+  import { fazDocumento } from '../documentos/faz.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import PopLink from '../pecas/PopLink.svelte';
@@ -14,13 +15,14 @@
   type Q = '' | 'anual' | 'tarefa' | 'juntar' | 'levar' | 'viu' | 'mudou' | 'marcar' | 'papel' | 'obito';
   let q = $state<Q>('');
   const eu = $derived({ id: p.id, nome });
+  fazDocumento.olha();
   const itens = $derived(
     (
       [
         [sessao.pode('EditarAgenda') && sessao.tem('agendamento_online'), 'Mandar para marcar sozinho', 'marcar'],
         [sessao.pode('Prescrever') && Boolean(sessao.sistema.receita), 'Fazer uma receita', () => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/receita'); }],
         [sessao.pode('Prescrever') && Boolean(sessao.sistema.cuidado), 'Fazer uma prescrição', () => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/prescricao'); }],
-        [sessao.pode('VerDocumentos'), 'Fazer um documento', () => rota.vai(`/documentos/novo?paciente=${p.id}`)],
+        [fazDocumento.tem, 'Fazer um documento', () => rota.vai(`/documentos/novo?paciente=${p.id}`)],
         [sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro') || sessao.pode('VerFinanceiro'), 'Recibo para o imposto de renda', 'anual'],
         [sessao.tem('recados'), 'Mandar recado à equipe', () => { pedidos.recado = eu; rota.vai('/interno'); }],
         [sessao.tem('recados'), 'Criar uma tarefa', 'tarefa'],

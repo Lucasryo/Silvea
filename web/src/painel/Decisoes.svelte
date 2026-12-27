@@ -5,8 +5,9 @@
   import { le } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { hora, partes } from '../nucleo/tempo';
+  import { hora, partes, somaDias } from '../nucleo/tempo';
   import type { Compromisso, Lista } from '../nucleo/tipos';
+  import { disca, telefone } from '../pacientes/diz';
   import { fichas } from '../pecas/fichas.svelte';
   import Gota from '../pecas/Gota.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -30,7 +31,7 @@
   $effect(() => {
     const d = v.find((x) => x.id === viva);
     const c = d && horario(d);
-    if (c && (d.tipo === 'confirmar' || d.tipo === 'nao_chegou')) fichas.busca(c.paciente.id);
+    if (c && (d.tipo === 'confirmar' || d.tipo === 'nao_chegou' || d.tipo === 'fechado')) fichas.busca(c.paciente.id);
   });
 
   async function situacao(d: Decisao, para: 'confirmado' | 'chegou' | 'faltou'): Promise<void> {
@@ -76,7 +77,7 @@
         <button class="topo" aria-expanded={d.id === viva} onclick={() => (escolhida = d.id === viva ? '' : d.id)}>
           <i class={cara.tom}></i>
           <span class="cresce"><b>{d.titulo}</b></span>
-          {#if d.hora && d.id !== viva}<small>{hora(partes(d.hora, sessao.fuso).min)}</small>{/if}
+          {#if d.hora && d.id !== viva}{const q = $derived(partes(d.hora, sessao.fuso))}<small>{q.dia !== sessao.hoje ? `${q.dia === somaDias(sessao.hoje, -1) ? 'ontem' : `${q.dia.slice(8)}/${q.dia.slice(5, 7)}`}, ` : ''}{hora(q.min)}</small>{/if}
         </button>
         {#if mouse && d.id !== viva}<span class="rapida" title={d.texto}>{@render principal(d, c, 'bt')}</span>{/if}
         <div class="corpo" inert={d.id !== viva}>
@@ -84,7 +85,7 @@
             <p class="apoio">{d.texto}</p>
             <div class="acoes linha quebra">
               {const daFila = $derived((d.tipo === 'confirmar' || d.tipo === 'nao_chegou') && sessao.pode('MovimentarFila'))}
-              {#if daFila && c && fone}<a class="bt" href="tel:{fone.replace(/\D/g, '')}">{fone}</a>{/if}
+              {#if (daFila || d.tipo === 'fechado') && c && fone}<a class="bt" href="tel:{disca(fone)}">{telefone(fone)}</a>{/if}
               {@render principal(d, c, tinta)}
               {#if daFila && c}
                 {#if d.tipo === 'nao_chegou'}<button class="bt" disabled={indo === d.id} onclick={() => situacao(d, 'faltou')}>Faltou</button>{/if}

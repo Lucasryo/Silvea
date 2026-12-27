@@ -25,7 +25,7 @@ use uuid::Uuid;
 use crate::{
     casar::{Procura, sugestoes},
     chega::PEDACO,
-    comum::{anota, entra, entra_quem_liga, exige, leu},
+    comum::{alcanca, anota, da_profissao, entra, entra_quem_liga, exige, leu},
 };
 
 const SEM_DONO: i64 = 20;
@@ -58,13 +58,17 @@ pub async fn do_paciente(
 ) -> Resposta<Json<Value>> {
     let mut tx = entra(&app, &s, VerProntuario).await?;
     leu(&mut tx, &s, paciente).await?;
-    let estudos: Vec<Value> = sqlx::query_scalar(curto!(
-        "where e.paciente_id = $1 and e.tirado_em is null order by e.feito_em desc, e.id desc limit 200"
+    let outra = nucleo::areas::de_outra(&mut tx, &s).await?.profissionais;
+    let estudos: Vec<Value> = sqlx::query_scalar(concat!(
+        curto!("where e.paciente_id = $1 and e.tirado_em is null and"),
+        da_profissao!("$2"),
+        "order by e.feito_em desc, e.id desc limit 200"
     ))
     .bind(paciente)
+    .bind(&outra)
     .fetch_all(&mut *tx)
     .await?;
-    let pedidos = crate::pedidos::abertos(&mut tx, paciente).await?;
+    let pedidos = crate::pedidos::abertos(&mut tx, paciente, &outra).await?;
     tx.commit().await?;
     Ok(Json(json!({ "estudos": estudos, "pedidos": pedidos })))
 }
@@ -190,6 +194,7 @@ async fn inteiro(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Value> {
 
 pub async fn um(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Json<Value>> {
     let mut tx = entra(&app, &s, VerProntuario).await?;
+    alcanca(&mut tx, &s, id).await?;
     let v = inteiro(&mut tx, &s, id).await?;
     if let Some(p) = v["paciente"]["id"].as_str().and_then(|p| p.parse().ok()) {
         leu(&mut tx, &s, p).await?;
@@ -204,7 +209,8 @@ struct Preso {
     versao: i32,
     tirado: bool,
 }
-async fn prende(tx: &mut Tx, id: Uuid, versao: i32) -> Resposta<Preso> {
+async fn prende(tx: &mut Tx, s: &Sessao, id: Uuid, versao: i32) -> Resposta<Preso> {
+    alcanca(tx, s, id).await?;
     let e: Preso = sqlx::query_as(
         "select paciente_id, versao, tirado_em is not null as tirado from estudos where id = $1 for update",
     )
@@ -231,7 +237,7 @@ pub async fn liga(
     Corpo(l): Corpo<Ligar>,
 ) -> Resposta<Json<Value>> {
     let mut tx = entra_quem_liga(&app, &s).await?;
-    let e = prende(&mut tx, id, l.versao).await?;
+    let e = prende(&mut tx, &s, id, l.versao).await?;
     if e.tirado {
         return Err(Erro::conflito("exame_tirado", "Este exame foi tirado. Traga de volta antes de ligar."));
     }
@@ -248,9 +254,10 @@ pub async fn liga(
         .await?
         .ok_or(Erro::NaoEncontrado)?;
     if l.pedido_id.is_some() {
-        sqlx::query("select 1 from imagem_pedidos where id = $1 and paciente_id = $2")
+        sqlx::query("select 1 from imagem_pedidos where id = $1 and paciente_id = $2 and (profissional_id = any($3)) is not true")
             .bind(l.pedido_id)
             .bind(l.paciente_id)
+            .bind(nucleo::areas::de_outra(&mut tx, &s).await?.profissionais)
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(Erro::NaoEncontrado)?;
@@ -287,7 +294,7 @@ pub async fn solta(
 ) -> Resposta<Json<Value>> {
     let mut tx = entra(&app, &s, EditarProntuario).await?;
     let motivo = exige(&l.motivo, 3, 300, "Motivo")?;
-    let e = prende(&mut tx, id, l.versao).await?;
+    let e = prende(&mut tx, &s, id, l.versao).await?;
     if e.paciente_id.is_none() {
         return Err(Erro::conflito("ja_sem_dono", "Este exame já está sem dono."));
     }
@@ -312,7 +319,7 @@ pub async fn tira(
 ) -> Resposta<Json<Value>> {
     let mut tx = entra(&app, &s, EditarProntuario).await?;
     let motivo = exige(&l.motivo, 3, 300, "Motivo")?;
-    let e = prende(&mut tx, id, l.versao).await?;
+    let e = prende(&mut tx, &s, id, l.versao).await?;
     if e.tirado {
         return Err(Erro::conflito("exame_tirado", "Este exame já foi tirado."));
     }
@@ -338,6 +345,7 @@ pub struct Pedaco {
 struct Arquivo {
     formato: String,
     tamanho: i64,
+    estudo_id: Uuid,
     paciente_id: Option<Uuid>,
 }
 
@@ -349,13 +357,14 @@ pub async fn arquivo(
 ) -> Resposta<Response> {
     let mut tx = entra(&app, &s, VerProntuario).await?;
     let a: Arquivo = sqlx::query_as(
-        "select i.formato, i.tamanho, e.paciente_id from estudo_instancias i \
+        "select i.formato, i.tamanho, i.estudo_id, e.paciente_id from estudo_instancias i \
          join estudos e on e.clinica_id = i.clinica_id and e.id = i.estudo_id where i.id = $1 and i.situacao = 'pronto'",
     )
     .bind(id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
+    alcanca(&mut tx, &s, a.estudo_id).await?;
     if let Some(p) = a.paciente_id {
         leu(&mut tx, &s, p).await?;
     }

@@ -3,7 +3,7 @@ import { AoVivo, ESQUECIDA, type Fio } from './aovivo';
 import { depoisDe, espera } from './espera';
 import { uuid7 } from './id';
 import { ErroApi, pede, quandoPerderSessao } from './api';
-import { demora, idade, instante, partes, segunda, somaDias } from './tempo';
+import { demora, idade, instante, partes, segunda, semDomingo, somaDias } from './tempo';
 import { iniciais, primeiro } from './texto';
 import { destino } from './volta';
 
@@ -40,6 +40,7 @@ describe('tempo na hora da clínica', () => {
     expect(segunda('2026-12-27')).toBe('2026-12-21');
     expect(segunda('2026-12-21')).toBe('2026-12-21');
     expect(somaDias('2026-12-31', 1)).toBe('2027-01-01');
+    expect(['2026-12-27', '2026-12-26'].map(semDomingo)).toEqual(['2026-12-28', '2026-12-26']);
   });
   it('idade antes e depois do aniversário', () => {
     expect(idade('1968-05-14', '2026-12-21')).toBe(58);

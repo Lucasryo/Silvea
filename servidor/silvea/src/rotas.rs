@@ -565,7 +565,7 @@ mod testes {
                 "vale no pedido seguinte: {agora}"
             );
 
-            // Marca no primeiro atendimento da profissão dela, sem ninguém para dizer que o paciente chegou, e atende.
+            // Marca na primeira vaga do primeiro atendimento da profissão dela.
             let n = json!({ "nome": "Paciente Exemplo" });
             let nair = pede(slug, Some(&lia), "POST", "/pacientes", Some(n)).await.2;
             let agenda = pede(slug, Some(&lia), "GET", "/agenda/catalogo", None).await.2;
@@ -576,6 +576,12 @@ mod testes {
             let vagas = pede(slug, Some(&lia), "GET", &rota, None).await.2;
             assert_eq!(vagas["itens"][0]["profissional_id"], quem["id"], "{vagas}");
             let c = json!({ "paciente_id": nair["id"], "profissional_id": quem["id"], "tipo_id": tipo["id"], "inicio": vagas["itens"][0]["inicio"] });
+            let (st, _, c) = pede(slug, Some(&lia), "POST", "/agenda/compromissos", Some(c)).await;
+            assert_eq!(st, StatusCode::CREATED, "{c}");
+            // Atender é do dia: quem apareceu sem hora marcada entra agora.
+            let agora =
+                time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339);
+            let c = json!({ "paciente_id": nair["id"], "profissional_id": quem["id"], "tipo_id": tipo["id"], "inicio": agora.unwrap(), "encaixe": true });
             let (st, _, c) = pede(slug, Some(&lia), "POST", "/agenda/compromissos", Some(c)).await;
             assert_eq!(st, StatusCode::CREATED, "{c}");
             let a = json!({ "compromisso_id": c["id"] });

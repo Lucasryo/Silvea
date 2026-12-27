@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Alimento } from './tipos';
-import { comMedida, comQuanto, comprasEmTexto, dizDiferenca, escreveQuanto, leQuanto, medidaNo, porcaoDe, porHora, quantoDe, soma } from './regra';
+import { comMedida, comQuanto, comprasEmTexto, dizDiferenca, escreveQuanto, leHora, leQuanto, medidaNo, porcaoDe, porHora, quantoDe, soma, temNele } from './regra';
 
 const a = (id: string, por: Alimento['por_100g'], medidas: Alimento['medidas'] = []): Alimento => ({ id, nome: id, grupo: 'x', fonte: 'teste', por_100g: por, medidas, proprio: false });
 const pao = a('pão', { kcal: 300, proteina: 8, carbo: 58 }, [{ nome: 'fatia', gramas: 25 }, { nome: 'unidade média', gramas: 50 }]);
@@ -13,6 +13,14 @@ it('nutriente que faltou não vira zero calado', () => {
   expect(r.v['gordura']).toBe(4.75);
   expect(r.sem['gordura']).toEqual(['Pão']);
   expect(r.sem['kcal']).toBe(undefined);
+});
+it('hora da refeição que não dá para ler não vira outra hora', () => {
+  expect(['7', '0730', '7:30', '19h', '12h30', '23:59', ''].map(leHora)).toEqual(['07:00', '07:30', '07:30', '19:00', '12:30', '23:59', null]);
+  expect(['-50', '50', '24:00', '12:75', 'cedo', '1:2:3'].map(leHora)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+});
+it('o alimento que é a própria alergia não se repete', () => {
+  expect(temNele('Amendoim, grão, cru', 'Amendoim')).toBe('Amendoim, grão, cru está no plano');
+  expect(temNele('Paçoca', 'Amendoim')).toBe('Paçoca tem amendoim');
 });
 it('lê fração como se escreve na cozinha', () => {
   expect(['2', '1,5', '1/2', '1 1/2', '', '0', 'dois', '3/0'].map(leQuanto)).toEqual([2, 1.5, 0.5, 1.5, null, null, null, null]);

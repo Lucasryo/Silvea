@@ -77,6 +77,49 @@ async fn cada_um_ve_as_folhas_da_sua_area(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_norma_e_do_conselho_de_quem_usa_a_folha(dono: PgPool) {
+    let b = banca(dono).await;
+    let cita = async |area: &str, nome: &str| {
+        let rota = format!("/documentos/modelos?area={area}");
+        let (_, l) = b.pede(0, Gerencia, "GET", &rota, None).await;
+        let m = l["itens"].as_array().unwrap().iter().find(|m| m["nome"] == nome).unwrap().clone();
+        let nomes: Vec<String> =
+            m["normas"].as_array().unwrap().iter().map(|n| n["nome"].as_str().unwrap().into()).collect();
+        (nomes.join(", "), m["conferir"] == true, m["da_norma"] != "")
+    };
+    let c = "Resolução COFFITO";
+    for (area, normas) in [
+        ("fisioterapia", format!("{c} 414/2012, {c} 464/2016")),
+        ("terapia_ocupacional", format!("{c} 415/2012")),
+        ("fono", "Resolução CFFa 645/2021".to_owned()),
+    ] {
+        assert_eq!(cita(area, "Relatório de evolução").await, (normas, false, true), "{area}");
+    }
+    // Sem norma do conselho dela, a folha é texto da casa, a conferir.
+    assert_eq!(cita("fono", "Plano de tratamento").await, (String::new(), true, false));
+    assert_eq!(cita("estetica", "Autorização de uso de imagem").await.0, "Código Civil, artigo 20");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn papel_de_quem_atende_pede_registro_onde_ha_conselho(dono: PgPool) {
+    let b = banca(dono).await;
+    let sai = async |area: &str, nome: &str, campos: Value| {
+        areas_da(&b, 0, &[area]).await;
+        let (st, d) = b.doc(Profissional, &folha(&b, area, nome).await, campos).await;
+        assert_eq!(st, StatusCode::CREATED, "{d}");
+        b.emite(Profissional, &d, json!({})).await
+    };
+    sqlx::query("update profissionais set conselho = null").execute(&b.dono).await.unwrap();
+    let em = json!({ "especialidade": "cardiologia", "resumo": "Sopro." });
+    assert_eq!(codigo(&sai("medica", "Encaminhamento", em.clone()).await), (409, "sem_conselho"));
+    let pe = json!({ "cuidados": "Secar bem.", "outros sinais": "dor" });
+    let r = sai("podologia", "Cuidados com os pés em casa", pe).await;
+    assert_eq!(r.0, StatusCode::OK, "podologia não tem conselho próprio: {}", r.1);
+    conselho(&b, "CRM 1 SP").await;
+    assert_eq!(sai("medica", "Encaminhamento", em).await.0, StatusCode::OK);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_folha_de_uma_profissao_so_sai_dela(dono: PgPool) {
     let b = banca(dono).await;
     areas_da(&b, 0, &["medica", "psicologia"]).await;
@@ -178,7 +221,19 @@ async fn toda_folha_pronta_sai_no_papel(dono: PgPool) {
             let campos: serde_json::Map<String, Value> = [&m["perguntas"], &m["sozinhos"]]
                 .iter()
                 .flat_map(|l| l.as_array().unwrap().clone())
-                .map(|p| (p.as_str().unwrap().to_owned(), json!("ok")))
+                .map(|p| {
+                    // O que tem forma certa vai na forma certa; o resto é texto livre.
+                    let n = p.as_str().unwrap().to_owned();
+                    let v = match n.as_str() {
+                        "hora de chegada" => "08:00",
+                        "hora de saída" => "09:00",
+                        "dias de afastamento" => "2",
+                        x if x.starts_with("cpf") || x.starts_with("CPF") => "529.982.247-25",
+                        x if x.starts_with("data") || x.starts_with("dia do") => "10/12/2026",
+                        _ => "ok",
+                    };
+                    (n, json!(v))
+                })
                 .collect();
             let (st, d) = b.doc(cargo, m["id"].as_str().unwrap(), Value::Object(campos)).await;
             assert_eq!(st, StatusCode::CREATED, "{}: {d}", m["nome"]);

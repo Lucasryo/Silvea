@@ -27,7 +27,7 @@
 <Pop {titulo} capa={qual === 'como' ? 'grafico' : undefined} {sub} tipo={n ? 'gaveta' : 'lado'} largura={n ? 500 : 420} {de} {onfecha}>
   {#snippet children()}
     {#if n}
-      {#if qual === 'entrou' && d.dias.length}<Dias v={d.dias} />{/if}
+      {#if qual === 'entrou' && d.dias.length}<Dias v={d.dias} media={d.por_dia.valor} abertos={d.dias_abertos.valor} />{/if}
       <h3>{qual === 'entrou' ? 'Como entrou' : 'Para onde foi'}</h3>
       <ul>{#each n.partes as p, i (p.nome)}<li class="sobe" style:--i={i}><span class="linha larga"><b>{qual === 'entrou' ? formaDe(p.nome) : nomeCategoria(p.nome)}</b><b>{reais(p.valor)}</b></span><Tubo p={p.valor / maior} marca={p.antes ? p.antes / maior : null} cor={qual === 'entrou' ? 'var(--cor)' : 'var(--tinta-2)'} />{#if p.antes}<small>{contra(p, reais)}{p.valor === p.antes ? ' a' : ' que em'} {antes}</small>{:else if n.antes}<small>não apareceu em {antes}</small>{/if}</li>{:else}<li class="apoio">Nada confirmado ainda.</li>{/each}</ul>
       <p class="miudo">{#if n.antes}O traço escuro é {antes}{d.acabou ? '' : ' no mesmo dia'}.{' '}{/if}As partes somam {reais(n.valor)}.</p>

@@ -9,7 +9,7 @@
   const feitas = $derived(Math.ceil(faz / vale));
 </script>
 
-<div class="gotas" role="img" aria-label={precisa > faz ? `${faz} atendimentos feitos, todos para pagar a casa. Faltam ${precisa - faz}` : `${precisa} atendimentos pagam a casa e ${faz - precisa} sobram`}>
+<div class="gotas" role="img" aria-label={precisa > faz ? `${faz} atendimentos feitos, todos para pagar a casa. ${precisa - faz === 1 ? 'Falta' : 'Faltam'} ${precisa - faz}` : `${precisa} atendimentos pagam a casa e ${faz - precisa} sobram`}>
   {#each { length: n } as _, i (i)}<i class={{ paga: i < pagam, falta: i >= feitas }} style:--i={Math.min(i, 120)}></i>{/each}
 </div>
 <p class="legenda"><span><i class="paga"></i>Pagam a casa</span>{#if precisa > faz}<span><i class="falta"></i>Faltam</span>{:else}<span><i></i>Sobram</span>{/if}<span class="miudo">Cada gota {vale === 1 ? 'é um atendimento' : `vale ${vale} atendimentos`}</span></p>

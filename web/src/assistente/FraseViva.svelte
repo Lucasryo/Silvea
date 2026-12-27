@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Campo, Caso } from '../faz/caso.svelte';
+  import type { Campo, Caso, Hora } from '../faz/caso.svelte';
+  import { naoUsei } from '../faz/acesa';
   import { monta, mostra, porques } from './monta';
 
   /** O pedido lido de volta como frase. Cada parte se troca num toque, e a que falta pergunta. */
@@ -9,12 +10,13 @@
   let edita = $state('');
   let caixa = $state<HTMLElement>();
   const campo = $derived(c.acha(edita) ?? c.falta ?? c.campos.find((x) => x.confere && x.jeito === 'quando' && x.opcoes?.length));
-  const f = $derived(monta(c.faz, c.r.titulo(c), c.campos, Boolean(c.p.encaixe)));
+  const f = $derived(monta(c.faz, c.r.titulo(c), c.campos, Boolean(c.p.encaixe || c.v<Hora>('quando')?.encaixe)));
   const conferir = $derived(c.campos.filter((x) => x.confere));
+  const sobrou = $derived(naoUsei(c.p.sobrou, c.campos));
   const veio = $derived(porques(c.campos));
 
   function foca(): void {
-    const x = caixa?.querySelector<HTMLElement>('.editor [aria-pressed="true"], .editor [data-primeiro], .editor input, .editor textarea, .editor button');
+    const x = ['[aria-pressed="true"]', '[data-primeiro]', 'input, textarea', 'button'].reduce<HTMLElement | null>((a, s) => a ?? caixa?.querySelector<HTMLElement>(`.editor :is(${s})`) ?? null, null);
     x?.focus({ preventScroll: true });
     if (x instanceof HTMLInputElement && x.type === 'text') x.select();
   }
@@ -40,7 +42,7 @@
   {#each conferir as x (x.k)}<p class="duvida">{x.confere}</p>{/each}
   {#if campo && !c.vendo}{#key `${campo.k}${campo.v === null}`}{#await editor then { default: Editor }}<div class="surge"><Editor caso={c} {campo} onpronto={respondeu} /></div>{/await}{/key}{/if}
   {#if veio.length}<p class="miudo">{veio.join('. ')}.</p>{/if}
-  {#if c.p.sobrou}<p class="miudo">Não usei: {c.p.sobrou}.</p>{/if}
+  {#if sobrou}<p class="miudo">Não usei: {sobrou}.</p>{/if}
   {#if c.nao}<p class="duvida" role="status">{c.nao}</p>{/if}
   {#if c.erro}<p class="erro nega" role="alert">{c.erro}</p>{/if}
 </div>

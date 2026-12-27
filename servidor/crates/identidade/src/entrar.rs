@@ -406,7 +406,9 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     tx.commit().await?;
     let mut usuario = json!(quem(&s));
     usuario["tem_pin"] = e.tem_pin.into();
-    usuario["tem_conselho"] = e.tem_conselho.into();
+    // Profissão sem conselho próprio assina com o nome: nada a avisar.
+    let falta = areas::falta_registro(e.area.as_deref(), e.conselho.as_deref(), &e.areas);
+    usuario["tem_conselho"] = e.tem_conselho.filter(|tem| *tem || falta).into();
     let area = areas::da_pessoa(e.area.as_deref(), e.conselho.as_deref(), &e.areas);
     let da_casa: Vec<&str> = areas::da_clinica(&e.areas).iter().map(|a| a.id).collect();
     Ok(Json(json!({

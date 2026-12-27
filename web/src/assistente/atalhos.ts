@@ -1,4 +1,4 @@
-import type { Faz } from '../faz/entende';
+import type { Contexto, Faz } from '../faz/entende';
 import { semAcento } from '../nucleo/texto';
 import type { Id } from '../nucleo/tipos';
 
@@ -46,6 +46,6 @@ const CASA: { id: string; nome: string; passos: Pede[] }[] = [
   { id: '0192a000-0000-7000-8000-000000000007', nome: 'Antes da consulta', passos: ['O que preciso saber de ___?'] },
   { id: '0192a000-0000-7000-8000-000000000008', nome: 'Dúvida de remédio', passos: ['Posso receitar dipirona para ___?'] },
 ];
-export function prontos(pode: (x: Pede) => boolean): Atalho[] {
-  return CASA.map((a) => ({ id: a.id, nome: a.nome, passos: a.passos.filter(pode).map((p) => (typeof p === 'string' ? p : p.frase)) })).filter((a, i) => a.passos.length >= Math.min(2, CASA[i]!.passos.length));
+export function prontos(pode: (x: Pede) => boolean, atesta: Contexto['atesta'] = 'dias'): Atalho[] {
+  return CASA.map((a) => ({ id: a.id, nome: a.nome, passos: a.passos.filter(pode).map((p) => (typeof p === 'string' ? p : p.faz === 'atestado' && atesta === 'texto' ? 'Atestado para ___' : p.frase)) })).filter((a, i) => a.passos.length >= Math.min(2, CASA[i]!.passos.length));
 }

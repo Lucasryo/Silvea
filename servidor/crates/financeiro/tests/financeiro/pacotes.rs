@@ -523,3 +523,73 @@ async fn sessao_reaberta_nao_perde_o_centavo_que_sobra(dono: PgPool) {
     let soma = "select sum(valor)::bigint from producao where situacao <> 'cancelado'";
     assert_eq!(p.conta(soma).await, 1_000);
 }
+
+/// O orçamento fechado que vira pacote traz as parcelas dele: o dinheiro é um só, e parar o pacote cancela as mesmas contas.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_orcamento_fechado_vira_pacote_sem_cobrar_de_novo(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    let o = json!({ "paciente_id": p.b.casas[0].paciente, "titulo": "Fisioterapia", "parcelas": 2,
+        "itens": [{ "descricao": "Sessão", "preco": 10_000, "quantidade": 3 }] });
+    let o = p.certo(Recepcao, "POST", "/orcamentos", o).await;
+    let r = |x: &str| format!("/orcamentos/{}/{x}", o["id"].as_str().unwrap());
+    let e1 = p.certo(Recepcao, "POST", &r("enviar"), json!({ "versao": 1 })).await;
+    let de_orcamento = json!({ "id": Uuid::now_v7(), "paciente_id": p.b.casas[0].paciente, "nome": "Três sessões", "total": 3,
+        "preco": 1, "orcamento_id": o["id"] });
+    assert_eq!(
+        p.erro(Recepcao, "POST", "/pacotes-vendidos", de_orcamento.clone()).await.0,
+        404,
+        "ainda não fechou"
+    );
+    p.certo(Recepcao, "POST", &r("resposta"), json!({ "versao": e1["versao"], "resposta": "fechou" })).await;
+
+    // Vender o igual avisa. Dito que é outra venda, segue.
+    assert_eq!(p.erro(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await, e(409, "orcamento_fechado"));
+    p.vizinho("POST", "/pacotes-vendidos", de_orcamento.clone()).await;
+    // A venda que volta solta as parcelas do orçamento, e ele pode virar pacote de novo.
+    p.certo(Recepcao, "POST", "/pacotes-vendidos", de_orcamento.clone()).await;
+    let vendeu = p.b.passo(0).await;
+    assert_eq!(p.b.volta(0, Recepcao, vendeu, "desfazer").await.0, 200);
+    assert_eq!(p.conta("select count(*) from lancamentos where pacote_id is null and situacao = 'previsto' and valor = 15000").await, 2);
+    let v = p
+        .certo(
+            Recepcao,
+            "POST",
+            "/pacotes-vendidos",
+            crate::comum::com(de_orcamento.clone(), json!({ "id": Uuid::now_v7() })),
+        )
+        .await;
+    assert_eq!((&v["preco"], &v["a_receber"]), (&json!(30_000), &json!(30_000)));
+    assert_eq!(
+        p.conta("select sum(valor)::bigint from lancamentos where situacao = 'previsto'").await,
+        30_000
+    );
+    assert_eq!(
+        p.certo(Recepcao, "GET", r("").trim_end_matches('/'), Value::Null).await["pacote_id"],
+        v["id"]
+    );
+    let outro = crate::comum::com(de_orcamento, json!({ "id": Uuid::now_v7() }));
+    assert_eq!(p.erro(Recepcao, "POST", "/pacotes-vendidos", outro).await, e(409, "orcamento_com_pacote"));
+    let a_parte = crate::comum::com(venda(&p), json!({ "a_parte": true }));
+    p.certo(Recepcao, "POST", "/pacotes-vendidos", a_parte).await;
+    assert_eq!(
+        p.conta("select sum(valor)::bigint from lancamentos where situacao = 'previsto'").await,
+        130_000
+    );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_validade_nunca_vem_antes_da_venda_e_a_volta_diz_quantas_parcelas(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    let v = p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await;
+    let vendeu = p.b.passo(0).await;
+    let r = format!("/pacotes-vendidos/{}", v["id"].as_str().unwrap());
+    let ontem = json!({ "versao": 1, "validade": (p.hoje - Duration::days(1)).to_string() });
+    assert_eq!(p.erro(Recepcao, "PUT", &r, ontem).await, e(422, "dia_invalido"));
+    let previa =
+        p.certo(Gerencia, "GET", &format!("/passos/{vendeu}/desfazer"), Value::Null).await.to_string();
+    for t in ["parcela 1 de 2", "parcela 2 de 2", "São 2 parcelas, R$ 1.000,00 no total."] {
+        assert!(previa.replace('\u{a0}', " ").contains(t), "{t}: {previa}");
+    }
+}

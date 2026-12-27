@@ -27,6 +27,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import PopLink from '../pecas/PopLink.svelte';
   import Vazio from '../pecas/Vazio.svelte';
+  import Retornos from '../agenda/Retornos.svelte';
 
   /** A primeira tela de todo cargo: o que espera por esta pessoa, quem está na clínica e o dia correndo. */
   const f = new Fonte(() => le<Painel>('/painel'));
@@ -109,16 +110,17 @@
     {/each}
     {#snippet decide()}{#if decideIa()}{#await import('../ligacoes/PedidosDaIa.svelte') then { default: PedidosDaIa }}<PedidosDaIa />{:catch}{''}{/await}{/if}{#if decisoes.length || !atende}<Decisoes v={decisoes} vivo={!atende} onhorario={horario} onreceber={(d, de) => (pop = { q: 'receber', id: d.acao.id!, de })} onmensagens={(de) => (pop = { q: 'mensagens', de })} onmudou={f.busca} />{/if}{/snippet}
     {#snippet daArea()}{#if sessao.areas.some((a) => a !== 'medica')}{#await import('../areas/hoje/DaArea.svelte') then { default: DaArea }}{#each sessao.areas as area (area)}<DaArea {area} />{/each}{:catch}{''}{/await}{/if}{/snippet}
+    {#snippet retornos()}{#if sessao.pode('EditarAgenda') && sessao.tem('retorno_no_prazo')}<Retornos so={atende ? meu : null} />{/if}{/snippet}
     {#snippet anota()}{#if sessao.tem('recados')}<Anota oncriou={() => void f.busca()} />{/if}{/snippet}
     {#if !atende}<div class={['numeros', { um: !sessao.pode('VerFinanceiro') }]}><Consultas so={null} onabre={horario} />{#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}</div>{/if}
     <div class="colunas">
       {#if atende && meu}
         <div class="pilha"><MeuDia onabre={horario} />{#if sessao.pode('VerProntuario')}{#await import('../painel/Antes.svelte') then { default: Antes }}<Antes {meu} />{:catch}{''}{/await}{/if}</div>
-        <div class="pilha">{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render daArea()}{@render decide()}
+        <div class="pilha">{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render daArea()}{@render decide()}{@render retornos()}
           <!-- A dona que também atende: o consultório de um lado, a casa do outro. -->
           {#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}<Balanco />{/if}{@render anota()}</div>
       {:else}
-        <div class="pilha">{@render decide()}</div>
+        <div class="pilha">{@render decide()}{@render retornos()}</div>
         <div class="pilha">{@render daArea()}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
       {/if}
     </div>

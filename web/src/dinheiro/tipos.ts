@@ -5,7 +5,7 @@ export type Mes = string;
 export interface Nome { id: Id; nome: string }
 export interface Curto extends Nome { curto: string }
 
-export type SituacaoOrcamento = 'rascunho' | 'enviado' | 'fechado' | 'recusado';
+export type SituacaoOrcamento = 'rascunho' | 'enviado' | 'fechado' | 'recusado' | /** Desfeito. */ 'cancelado';
 export interface Sinal { sinal: string; texto: string }
 export interface OrcamentoCurto {
   id: Id;
@@ -18,6 +18,8 @@ export interface OrcamentoCurto {
   desconto: Centavos;
   a_pagar: Centavos;
   parcelas: number;
+  /** O pacote que conta as sessões dele, com as mesmas parcelas. */
+  pacote_id: Id | null;
   valido_ate: Dia | null;
   chamar_em: Dia | null;
   motivo: string | null;
@@ -37,7 +39,9 @@ export interface Orcamento extends OrcamentoCurto {
   itens: ItemOrcamento[];
   valor_das_parcelas: Centavos[];
   contatos: Contato[];
-  aprovacao: { desconto_livre: number; quem: Nome[] } | null;
+  aprovacao: { desconto_livre: number; quem: Nome[]; /** Não há outra pessoa que aprove: quem montou aprova, e fica no histórico. */ so_quem_montou: boolean } | null;
+  /** Pronta para copiar. Só depois do desconto aprovado. */
+  mensagem: string | null;
 }
 export type Coluna = 'hoje' | 'adiante' | 'fecharam' | 'recusaram';
 export interface Soma { n: number; valor: Centavos; esperado?: Centavos | null }
@@ -150,6 +154,8 @@ export interface Direcao {
   antes_ate: Dia | null;
   acabou: boolean;
   dias_abertos: Par;
+  /** Quanto entrou por dia aberto, agora e no mês anterior. */
+  por_dia: Par;
   entrou: Numero;
   saiu: Numero;
   taxas: Par;
@@ -164,3 +170,7 @@ export interface Direcao {
   orcamentos_parados: { n: number; valor: Centavos; maiores: { id: Id; paciente: string; titulo: string; valor: Centavos; dias: number }[] };
   autorizacoes: { esperando: number; vencendo: number; negadas: number; mais_antigas: { id: Id; paciente: string; convenio: string; descricao: string; dias: number }[] };
 }
+
+/** Qual parcela é. O que faltou de uma conta paga a menos não é parcela nova. */
+export const qualParcela = (l: { parcela: number | null; parcelas: number | null; resto_de?: Id | null }, antes = 'parcela '): string =>
+  l.resto_de ? 'o que faltou' : l.parcelas && l.parcelas > 1 ? `${antes}${l.parcela} de ${l.parcelas}` : '';

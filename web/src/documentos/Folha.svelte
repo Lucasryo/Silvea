@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AreaId } from '../areas/tipos';
   import { pal } from '../areas/palavras.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, horaDe, partes } from '../nucleo/tempo';
@@ -19,8 +20,9 @@
     sozinhos?: Record<string, string>;
     onresponde?: ((campo: string, v: string) => void) | undefined;
     papel?: boolean;
+    area?: AreaId | undefined;
   }
-  const { d, clinica, base, titulo, campos = {}, sozinhos = {}, onresponde, papel = false }: Props = $props();
+  const { d, clinica, base, titulo, campos = {}, sozinhos = {}, onresponde, papel = false, area = sessao.areas[0] }: Props = $props();
   const rascunho = $derived(d.situacao === 'rascunho');
   const dia = $derived(d.emitido_em ? partes(d.emitido_em, sessao.fuso).dia : sessao.hoje);
   /** Animal não assina: embaixo da linha vai o nome do tutor, quando se sabe. */
@@ -33,7 +35,7 @@
   <h2>{titulo}</h2>
   {#if rascunho}
     <p class="texto">
-      {#each pedacos(base) as p, i (i)}{#if 't' in p}{p.t}{:else if !onresponde || (fixo(p.campo) && (!naHora(p.campo) || sozinhos[chave(p.campo)]))}{#key valor(p.campo)}<span class={valor(p.campo) ? 'auto' : 'falta'}>{valor(p.campo) || p.campo}</span>{/key}{:else}{const v = $derived(valor(p.campo))}<span class={['lacuna', { cheia: v }]} data-mao={v ? '' : undefined}><i aria-hidden="true">{v || exemplo(p.campo)}&#8203;</i><textarea data-mao-falta={v ? undefined : ''} id="campo-{chave(p.campo)}" rows="1" aria-label={p.campo} placeholder={exemplo(p.campo)} maxlength="2000" value={v} oninput={(e) => onresponde(p.campo, e.currentTarget.value)}></textarea></span>{/if}{/each}
+      {#each pedacos(base) as p, i (i)}{#if 't' in p}{p.t}{:else if !onresponde || (fixo(p.campo) && (!naHora(p.campo) || sozinhos[chave(p.campo)]))}{#key valor(p.campo)}<span class={valor(p.campo) ? 'auto' : 'falta'}>{valor(p.campo) || p.campo}</span>{/key}{:else}{const v = $derived(valor(p.campo))}<span class={['lacuna', { cheia: v }]} data-mao={v ? '' : undefined}><i aria-hidden="true">{v || exemplo(p.campo, area)}&#8203;</i><textarea data-mao-falta={v ? undefined : ''} id="campo-{chave(p.campo)}" rows="1" aria-label={p.campo} placeholder={exemplo(p.campo, area)} maxlength="2000" value={v} oninput={(e) => onresponde(p.campo, e.currentTarget.value)}></textarea></span>{/if}{/each}
     </p>
   {:else}<p class="texto">{d.texto}</p>{/if}
   <footer>

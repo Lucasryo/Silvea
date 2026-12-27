@@ -83,9 +83,9 @@ Por lei, o que foi encerrado ou assinado não se apaga.
 | Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
 |---|---|---|---|---|---|
 | Abrir atendimento | `atendimento.abriu_atendimento` | Motivo | O atendimento sai, e a pessoa volta para a fila | | Já há texto: leve para a pessoa certa |
-| Levar o rascunho para a pessoa certa | `atendimento.mudou_de_paciente` | Motivo | Texto, marcas, exame, receita em rascunho e os dois horários | | Já encerrado |
+| Levar o rascunho para a pessoa certa | `atendimento.mudou_de_paciente` | Motivo | Texto, marcas, exame, medidas, a parte da arcada marcada nele nas duas bocas, a vacina, a prevenção, o tratamento e a alergia registrados nele, receita em rascunho, orçamento cancelado e os dois horários | As versões das duas arcadas, e a alergia retirada na ficha de antes | Já encerrado |
 | Encerrar | `atendimento.encerrou_atendimento` | Forte | Nada | Tudo | Sempre: adendo, ou marcar como registrada no paciente errado |
-| Marcar como registrada no paciente errado | `atendimento.marcou_engano` | Forte | Volta para a linha do paciente, sem a marca, e a sessão do pacote volta a contar | Texto, assinatura e resumo nunca mudam | |
+| Marcar como registrada no paciente errado | `atendimento.marcou_engano` | Forte | Volta para a linha do paciente, sem a marca, a arcada volta a ter o que foi marcado nele, e a sessão do pacote volta a contar | Texto, assinatura e resumo nunca mudam | |
 | Registrar alergia | `paciente.registrou_alergia` | Motivo | Sai da ficha | A história de que foi registrada e retirada | |
 | Retirar alergia | `paciente.retirou_alergia` | Leve | Volta para a ficha e para os avisos | | Já foi registrada de novo |
 | Guardar que perguntou e não tem alergia | `paciente.perguntou_alergia` | Leve | A ficha volta a pedir para perguntar | | |
@@ -138,7 +138,7 @@ Por lei, o que foi encerrado ou assinado não se apaga.
 | Mudar ou apagar vacina | `paciente.mudou_vacina`, `paciente.apagou_vacina` | Leve | A dose de antes | A carteira que já saiu no papel | |
 | Abrir tratamento | `paciente.abriu_tratamento` | Leve | O tratamento sai | | Já tem sessão contada: termine em vez de apagar |
 | Mudar tratamento | `paciente.mudou_tratamento` | Leve | Nome, total, objetivo e situação de antes | As sessões | |
-| Contar ou tirar sessão | `paciente.contou_sessao`, `paciente.tirou_sessao` | Leve | A conta de antes | | O atendimento já contou outra |
+| Contar ou tirar sessão, anotar falta ou desmarcação | `paciente.contou_sessao`, `paciente.anotou_falta`, `paciente.anotou_desmarque`, `paciente.tirou_sessao` | Leve | A conta de antes | | O atendimento já contou outra |
 | Criar meta | `paciente.criou_meta_do_tratamento` | Leve | A meta sai | | Já tem medida: deixe para trás em vez de apagar |
 | Mudar meta | `paciente.mudou_meta_do_tratamento` | Leve | Nome, começo, alvo, agora e situação de antes | As medidas já feitas | |
 | Medir ou tirar medida da meta | `paciente.mediu_meta_do_tratamento`, `paciente.tirou_medida_do_tratamento` | Leve | As medidas de antes | | O atendimento já encerrou, ou passou um dia: registre outra |
@@ -199,6 +199,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Mudar atendimento lançado | `producao.mudou` | Motivo | Como era antes | | Mês fechado |
 | Montar orçamento | `orcamento.montou` | Leve | O orçamento fica cancelado | | |
 | Mudar orçamento | `orcamento.mudou` | Leve | Itens, desconto e parcelas de antes | | |
+| Aprovar o desconto do orçamento | `orcamento.aprovou` | Leve | O desconto volta a esperar aprovação, e o papel não sai | | |
 | Enviar orçamento | `orcamento.enviou` | Motivo | Volta a rascunho | O paciente pode já ter visto | |
 | Fechou ou recusou | `orcamento.respondeu` | Motivo | Volta a enviado, e as parcelas previstas saem do caixa | | Uma parcela já foi recebida: volte o recebimento antes |
 | Pedir autorização | `autorizacao.pediu` | Leve | O pedido fica cancelado | | |
@@ -331,6 +332,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | Rota | Por quê |
 |---|---|
 | `POST /agenda/series/ver` | Só confere os horários, não grava nada. |
+| `POST /pacientes/parecidas` | Só procura ficha da mesma pessoa, não grava nada. |
 | `PUT /atendimentos/{id}/rascunho` | Grava a cada pausa de quem escreve. A volta é o desfazer do próprio texto, na tela. |
 | `POST /atendimentos/{id}/adendos` | Adendo é parte do prontuário e não se apaga. Errou, escreva outro. |
 | `PUT /receitas/{id}` | Rascunho: a volta é o desfazer da própria tela, antes de assinar. |

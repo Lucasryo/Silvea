@@ -3,7 +3,7 @@
   import { corDaForca, nomeDaMarca, textoDaForca } from '../corpo/dados';
   import { pede, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { alta, diaLongo, horaDe, partes } from '../nucleo/tempo';
+  import { alta, diaCheio, diaLongo, horaDe, partes } from '../nucleo/tempo';
   import type { PassoDaLinha, Atendimento } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
@@ -12,8 +12,8 @@
   import { leAnterior, type Trazido } from './linha';
 
   /** As consultas de antes, uma por vez, para ler e puxar só a parte que serve. */
-  interface Props { passos: PassoDaLinha[]; de: Origem; leitura: boolean; onfecha: () => void; onpuxa: (k: ChaveParte, t: string) => void; onmarcas: (a: Atendimento) => void }
-  const { passos, de, leitura, onfecha, onpuxa, onmarcas }: Props = $props();
+  interface Props { nome: string; passos: PassoDaLinha[]; de: Origem; leitura: boolean; onfecha: () => void; onpuxa: (k: ChaveParte, t: string) => void; onmarcas: (a: Atendimento) => void }
+  const { nome, passos, de, leitura, onfecha, onpuxa, onmarcas }: Props = $props();
   let i = $state(0);
   let a = $state.raw<(Atendimento & { trazido?: Trazido }) | null>(null);
   let erro = $state('');
@@ -40,7 +40,7 @@
   }
 </script>
 
-<Pop titulo={alta(diaLongo(partes(passos[i]!.quando, sessao.fuso).dia))} sub={daqui ? `${passos[i]!.profissional ?? ''}, às ${horaDe(passos[i]!.quando, sessao.fuso)}` : [passos[i]!.titulo, passos[i]!.profissional].filter(Boolean).join(', ')} {de} largura={460} {onfecha}>
+<Pop titulo={nome} sub={`${alta(diaLongo(partes(passos[i]!.quando, sessao.fuso).dia))}. ${daqui ? `${passos[i]!.profissional ?? ''}, às ${horaDe(passos[i]!.quando, sessao.fuso)}` : [passos[i]!.titulo, passos[i]!.profissional].filter(Boolean).join(', ')}`} {de} largura={460} {onfecha}>
   {#snippet children()}
     <div class="pilha">
       {#if passos.length > 1}
@@ -61,6 +61,13 @@
             <p>{p.t}</p>
           </section>
         {:else}<p class="apoio">Esta {pal.ato} não tem texto.</p>{/each}
+        {#each a.adendos ?? [] as d (d.id)}
+          <section class="adendo sobe">
+            <h3>Adendo de {diaCheio(partes(d.criado_em, sessao.fuso).dia)}, {horaDe(d.criado_em, sessao.fuso)}</h3>
+            <p>{d.texto}</p>
+            <small>{typeof d.autor === 'string' ? d.autor : (d.autor?.nome ?? '')}</small>
+          </section>
+        {/each}
       {/if}
     </div>
   {/snippet}

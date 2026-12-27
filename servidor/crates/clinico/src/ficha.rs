@@ -4,7 +4,7 @@
 use assinatura::{Casa, dados, papeis};
 use axum::{extract::State, response::Response};
 use nucleo::{
-    App, Erro, Permissao, Resposta, auditoria,
+    App, Erro, Permissao, Resposta, areas, auditoria,
     erro::{Busca, Caminho},
     sessao::Quem,
 };
@@ -117,6 +117,7 @@ pub async fn do_paciente(
     .ok_or(Erro::NaoEncontrado)?;
     let casa = Casa::busca(&mut tx, &app, &s).await?.em(Formato::A4);
     let paciente = dados::paciente(&mut tx, id, casa.hoje()).await?.papel;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     let d = json!({ "modelo": q.modelo.nome() });
     auditoria::registra(&mut tx, &s, "imprimiu", "paciente", Some(id), Some(d)).await?;
     // Só quem viu dado de saúde deixa a leitura anotada. Os outros não leram o prontuário.
@@ -145,7 +146,8 @@ pub async fn do_paciente(
             medidas: medidas(),
         }),
         Modelo::Cadastro => {
-            let usos = l.usos.map(|u| u.0).unwrap_or_default();
+            let mut usos = l.usos.map(|u| u.0).unwrap_or_default();
+            usos.retain(|u| !outra.tem(u.de));
             let remedios = correndo(&usos)
                 .into_iter()
                 .map(|(i, dia)| {

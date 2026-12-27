@@ -204,7 +204,10 @@ pub async fn paciente(tx: &mut Tx, id: Uuid, hoje: Date) -> Resposta<Doente> {
         cpf: Option<String>,
         nascimento: Option<Date>,
         telefone: Option<String>,
+        idade_escrita: Option<String>,
         sexo: Option<String>,
+        especie: Option<String>,
+        peso: Option<String>,
         endereco: Option<String>,
         tutor: Option<String>,
         tutor_cpf: Option<String>,
@@ -212,7 +215,17 @@ pub async fn paciente(tx: &mut Tx, id: Uuid, hoje: Date) -> Resposta<Doente> {
     let l: Linha = sqlx::query_as(
         "select p.nome, nullif(trim(p.nome_social), '') as nome_social, p.cpf, p.nascimento, \
              coalesce(p.telefone, t.telefone) as telefone, t.nome as tutor, t.cpf as tutor_cpf, \
-             initcap(f.sexo) as sexo, \
+             case when a.paciente_id is not null or p.nascimento > $2 - interval '2 years' then \
+                 case when a.nascimento_estimado then 'cerca de ' else '' end || idade_escrita(p.nascimento, $2) end as idade_escrita, \
+             case when a.paciente_id is null then initcap(f.sexo) else nullif(concat_ws(', ', \
+                 case a.sexo when 'macho' then 'macho' when 'femea' then 'fêmea' end, \
+                 case when a.castrado then case a.sexo when 'femea' then 'castrada' else 'castrado' end end), '') end as sexo, \
+             nullif(concat_ws(', ', case a.especie when 'cao' then 'cão' when 'reptil' then 'réptil' when 'outro' then null \
+                 else a.especie end, \
+                case when a.raca ilike 'sem raça%' then lower(a.raca) else a.raca end), '') as especie, \
+             case when a.paciente_id is not null then (select replace(w.p ->> 'kg', '.', ',') || ' kg, medido em ' \
+                 || to_char((w.p ->> 'em')::timestamptz at time zone (select c.fuso from clinicas c where c.id = p.clinica_id), 'DD/MM/YYYY') \
+                 from (select peso_do_animal(p.id) as p) w) end as peso, \
              coalesce(t.endereco, nullif(concat_ws(', ', f.rua, f.numero, f.complemento, f.bairro, \
                  nullif(concat_ws(' ', f.cidade, f.uf), ''), 'CEP ' || regexp_replace(f.cep, '(\\d{5})(\\d{3})', '\\1-\\2')), '')) \
                  as endereco \
@@ -221,6 +234,7 @@ pub async fn paciente(tx: &mut Tx, id: Uuid, hoje: Date) -> Resposta<Doente> {
          left join tutores t on t.clinica_id = a.clinica_id and t.id = a.tutor_id where p.id = $1",
     )
     .bind(id)
+    .bind(hoje)
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
@@ -235,7 +249,10 @@ pub async fn paciente(tx: &mut Tx, id: Uuid, hoje: Date) -> Resposta<Doente> {
             cpf: l.cpf,
             nascimento: l.nascimento,
             idade: l.nascimento.map(|n| papel::idade(n, hoje)),
+            idade_escrita: l.idade_escrita,
             sexo: l.sexo,
+            especie: l.especie,
+            peso: l.peso,
             endereco: l.endereco,
             telefone: l.telefone,
             tutor: l.tutor,

@@ -14,7 +14,7 @@
   let b = $state.raw<Balcao | null>(null);
   let pop = $state<Origem | null>(null);
   let devolvendo = $state.raw<{ id: Id; de: Origem } | null>(null);
-  const ve = $derived(sessao.pode('ReceberNoBalcao'));
+  const ve = $derived(sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro'));
   const busca = (): void => void le<Balcao>(`/balcao/${compromisso}`).then((x) => (b = x), () => {});
   // Todo passo dado ou desfeito pode mexer no que entrou.
   $effect(() => {

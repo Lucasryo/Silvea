@@ -18,6 +18,8 @@ export interface Rdo {
   mudou: { chave: string; nome: string; tipo: Forma; era: number | null; agora: number | null }[];
   por_quem: Mexida[];
   anotacoes: Anotacao[];
+  /** Quem já está na clínica: em consulta ou esperando. */
+  aqui?: { atendimento: number; chegou: number };
 }
 export interface Opiniao {
   id: Id;

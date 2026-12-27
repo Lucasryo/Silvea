@@ -27,6 +27,8 @@ describe('atalhos', () => {
     const l = prontos((x) => typeof x === 'string' && !/entrou|saiu|devendo/.test(x));
     expect(l.map((a) => a.nome)).toEqual(['Começo do dia', 'Fim do dia', 'Antes da consulta', 'Dúvida de remédio']);
     expect(l[1]!.passos).toHaveLength(2);
+    const at = (a?: 'dias' | 'texto') => prontos((x) => typeof x !== 'string' && x.faz === 'atestado', a).map((x) => x.passos[0]);
+    expect([at(), at('texto')]).toEqual([['Atestado de 2 dias para ___'], ['Atestado para ___']]);
   });
 });
 describe('fundo', () => {

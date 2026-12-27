@@ -1,9 +1,9 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { ErroApi, le, pede, quandoFizer, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
-import { sessao } from '../nucleo/sessao.svelte';
+import { naFolha } from '../areas/palavras.svelte';
 import type { Origem } from '../pecas/lugar';
-import { leCabecalho, semPergunta, type PassoFeito, type PassoNaLista, type Previa } from './regra';
+import { leCabecalho, semPergunta, type PassoFeito, type PassoNaLista, type Previa, TIRA } from './regra';
 
 export interface Aberto { id: string; refaz: boolean; previa: Previa | null; de?: Origem | undefined }
 
@@ -23,6 +23,13 @@ class Passos {
   /** O que foi desfeito nesta aba. Refazer tira daqui. */
   readonly desfeitos = new SvelteSet<string>();
   #calado = false;
+  #ouvem = new Set<() => void>();
+
+  /** Quem guarda dado na memória e precisa saber que um passo voltou. */
+  aoVoltar(f: () => void): () => void {
+    this.#ouvem.add(f);
+    return () => this.#ouvem.delete(f);
+  }
 
   liga(): () => void {
     quandoFizer((c) => {
@@ -36,8 +43,7 @@ class Passos {
     if (!p.desfaz) this.recente = p;
     if (this.#calado || !p.pode) return;
     const volta = (): void => void this.volta(p.original ?? p.id, !!p.desfaz);
-    // Na psicologia a folha assinada é prescrição de cuidado, nunca receita.
-    avisos.oferece(sessao.sistema.cuidado ? p.titulo.replace(/^Receita/, 'Prescrição') : p.titulo, volta);
+    avisos.oferece(naFolha(p.titulo), volta);
   }
 
   /** Volta o passo. Se há algo para a pessoa ler ou decidir antes, abre o cartão. */
@@ -79,6 +85,14 @@ class Passos {
       return false;
     }
   }
+  /** O que não some por ter história sai de uso, sem trocar de tela. Volta como qualquer outra mudança. */
+  async tiraDeUso(acao: string, id: string): Promise<void> {
+    const t = TIRA[acao]!;
+    const x = (await le<{ itens: { id: string; nome: string; ativo: boolean; versao: number }[] }>(t.lista)).itens.find((i) => i.id === id);
+    if (!x?.ativo) return void avisos.mostra(x ? `${x.nome} já está fora de uso.` : 'Já está fora de uso.');
+    await pede('PATCH', `${t.rota}/${id}`, { versao: x.versao, ativo: false }, { repete: true });
+    avisos.mostra(`${x.nome} saiu de uso. O que já foi registrado continua guardado.`);
+  }
   async confirma(id: string, refaz: boolean, p: Previa, o: { junto?: string[]; motivo?: string; pin?: string; em?: unknown }): Promise<void> {
     this.#calado = true;
     try {
@@ -88,6 +102,7 @@ class Passos {
     }
     if (refaz) this.desfeitos.delete(id);
     else this.desfeitos.add(id);
+    for (const f of this.#ouvem) f();
     avisos.mostra(refaz ? `Feito de novo: ${p.titulo}` : `Desfeito: ${p.titulo}`, () => void this.volta(id, !refaz), refaz ? 'Desfazer' : 'Refazer');
   }
   /** Ctrl+Z: o último passo desta pessoa que ainda dá para voltar. Com Shift, o último que ela voltou. */

@@ -44,6 +44,8 @@
       indo = false;
     }
   }
+  /** O que falta para guardar, dito antes de a pessoa tocar num botão apagado. */
+  const falta = $derived(!f.tipo ? 'Escolha o que é, para guardar.' : f.nome.trim().length < 2 ? 'Falta o nome.' : !f.vence_em ? 'Falta dizer até quando vale.' : '');
 </script>
 
 <Pop capa="papel" titulo={p ? p.nome : 'Guardar validade'} tipo="centro" largura={440} {de} {onfecha}>
@@ -58,6 +60,7 @@
       <label class="campo"><span>Onde está o papel</span><input class="entrada" maxlength="200" placeholder="Pasta azul do armário" bind:value={f.onde} /></label>
     {/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+    {#if falta && !erro}<p class="miudo" role="status">{falta}</p>{/if}
   </div>
   {#snippet pe(fecha)}{#if p}<button class="bt solto" disabled={indo} onclick={() => guarda(fecha, !p.ativo)}>{p.ativo ? 'Tirar de uso' : 'Voltar a usar'}</button><span class="cresce"></span>{/if}<button class="bt tinta" disabled={indo || !f.tipo || f.nome.trim().length < 2 || !f.vence_em} onclick={() => guarda(fecha)}>Guardar</button>{/snippet}
 </Pop>

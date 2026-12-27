@@ -48,7 +48,42 @@ pub async fn palco(dono: PgPool) -> Palco {
     Palco { b, tipos, davi, sala2 }
 }
 
+/// Daqui a tantos minutos, no dia de hoje. Peça `meio_dia` antes, para o dia não virar no meio.
+pub fn daqui(min: i64) -> String {
+    let i = time::OffsetDateTime::now_utc() + time::Duration::minutes(min);
+    let (d, h) = (i.date(), i.time());
+    format!("{d}T{:02}:{:02}:00Z", h.hour(), h.minute())
+}
+
 impl Palco {
+    /// Põe as clínicas num fuso em que agora é meio-dia: o teste vale a qualquer hora.
+    pub async fn meio_dia(&self) {
+        sqlx::query(
+            "update clinicas set fuso = 'Etc/GMT' || case when h > 12 then '+' || h - 12 else '-' || 12 - h end \
+             from (select extract(hour from now() at time zone 'UTC')::int h) x",
+        )
+        .execute(&self.b.dono)
+        .await
+        .unwrap();
+        for c in &self.b.casas {
+            self.b.app.esquece(c.id).await;
+        }
+    }
+    /// Quem atende na primeira clínica, todo dia da semana, neste pedaço do dia.
+    pub async fn expediente(&self, de_min: i32, ate_min: i32) {
+        let c = &self.b.casas[0];
+        sqlx::query(
+            "insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min) \
+                     select $1, gen_random_uuid(), $2, d, $3, $4 from generate_series(0, 6) d",
+        )
+        .bind(c.id)
+        .bind(c.profissional)
+        .bind(de_min)
+        .bind(ate_min)
+        .execute(&self.b.dono)
+        .await
+        .unwrap();
+    }
     pub fn pedido(&self, inicio: &str) -> Value {
         let c = &self.b.casas[0];
         json!({ "paciente_id": c.paciente, "profissional_id": c.profissional, "tipo_id": self.tipos[0], "inicio": inicio })

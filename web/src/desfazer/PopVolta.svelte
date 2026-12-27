@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { pal } from '../areas/palavras.svelte';
+  import { naFolha, pal } from '../areas/palavras.svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
@@ -7,14 +7,14 @@
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { passos, previaDe, type Aberto } from './passos.svelte';
-  import { lugarDe, oQueFica, oQuePede, type Previa } from './regra';
+  import { lugarDe, motivosDe, oQueFica, oQuePede, type Previa, TIRA } from './regra';
 
   /** Antes de voltar um passo, a pessoa vê o que volta, o que vai junto e o que fica. Foi o servidor que experimentou: não é palpite. */
   const { a, onfecha }: { a: Aberto & { previa: Previa }; onfecha: () => void } = $props();
   /** O motivo é obrigatório, digitar não: um toque responde o de sempre. */
-  const MOTIVOS = ['Toquei sem querer', `Era ${pal.outra}`, 'A pessoa mudou de ideia'];
   let nova = $state.raw<Previa | null>(null);
   const p = $derived(nova ?? a.previa);
+  const motivos = $derived(motivosDe(p.alvo, pal.outra));
   const marcados = new SvelteSet<string>();
   const pede = $derived(oQuePede(p, marcados));
   const ocupado = $derived(!p.pode && !!p.no_lugar?.opcoes?.length);
@@ -25,6 +25,19 @@
   const pronto = $derived((!pede.motivo || motivo.trim().length > 2) && (!ocupado || em !== undefined));
   const acao = $derived(a.refaz ? 'Fazer de novo' : 'Desfazer');
 
+  async function tira(fecha: () => void, acao: string, id: string): Promise<void> {
+    if (indo) return;
+    indo = true;
+    erro = '';
+    try {
+      await passos.tiraDeUso(acao, id);
+      fecha();
+    } catch (e) {
+      erro = recado(e);
+    } finally {
+      indo = false;
+    }
+  }
   async function faz(fecha: () => void, pin?: string): Promise<void> {
     indo = true;
     erro = '';
@@ -33,8 +46,9 @@
       fecha();
     } catch (e) {
       nova = previaDe(e) ?? nova;
-      erro = previaDe(e) ? 'Alguém mexeu nisto agora. Confira de novo.' : recado(e);
-      if (pin) throw e;
+      // O campo do PIN já diz o próprio erro: aqui embaixo ele sairia repetido.
+      erro = previaDe(e) ? 'Alguém mexeu nisto agora. Confira de novo.' : pin ? '' : recado(e);
+      if (pin && !previaDe(e)) throw e;
     } finally {
       indo = false;
     }
@@ -50,7 +64,7 @@
   {/if}
 {/snippet}
 
-<Pop titulo={p.titulo} sub={[p.quem ?? `O ${pal.dono}, pelo celular`, p.quando].join(', ')} de={a.de} tipo={a.de ? 'lado' : 'centro'} largura={430} {onfecha}>
+<Pop titulo={naFolha(p.titulo)} sub={[p.quem ?? `O ${pal.dono}, pelo celular`, p.quando].join(', ')} de={a.de} tipo={a.de ? 'lado' : 'centro'} largura={430} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if p.pode || ocupado}
@@ -78,8 +92,9 @@
         {/if}
         {@render lista('O que fica', oQueFica(p, marcados), 'fica', 2)}
         {#if pede.motivo}<label class="campo sobe"><span>Por quê?</span><input class="entrada" maxlength="300" data-foco bind:value={motivo} /></label>
-          <Chips nome="Motivos comuns" mostra={false} opcoes={MOTIVOS.map((m) => ({ v: m, t: m }))} valor={motivo} onmuda={(m) => (motivo = m)} />{/if}
+          <Chips nome="Motivos comuns" mostra={false} opcoes={motivos.map((m) => ({ v: m, t: m }))} valor={motivo} onmuda={(m) => (motivo = m)} />{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+        {#if !pronto && !erro}<p class="miudo" role="status">{pede.motivo && motivo.trim().length < 3 ? 'Escolha ou escreva o motivo.' : 'Escolha uma das opções.'}</p>{/if}
         {#if pede.pin}<Pin {acao} {pronto} onassina={(pin) => faz(fecha, pin)} />
         {:else}<button class="bt tinta todo" data-foco={!pede.motivo || undefined} disabled={!pronto || indo} onclick={() => faz(fecha)}>{acao}</button>{/if}
       {:else}
@@ -87,9 +102,11 @@
         {#if p.no_lugar}
           {const para = $derived(lugarDe(p.no_lugar.acao))}
           {#if p.no_lugar.acao === 'refazer'}<button class="bt tinta todo" data-foco onclick={() => { fecha(); void passos.volta(a.id, true); }}>{p.no_lugar.texto}</button>
+          {:else if p.no_lugar.id && TIRA[p.no_lugar.acao]}{const n = $derived(p.no_lugar)}<button class="bt tinta todo" data-foco disabled={indo} onclick={() => tira(fecha, n.acao, n.id!)}>{n.texto}</button>
           {:else if para}<button class="bt tinta todo" data-foco onclick={() => { fecha(); rota.vai(para); }}>{p.no_lugar.texto}</button>
           {:else}<p class="apoio">No lugar: {p.no_lugar.texto}.</p>{/if}
         {/if}
+        {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {/if}
       <button class="bt solto todo" onclick={fecha}>Deixar como está</button>
     </div>

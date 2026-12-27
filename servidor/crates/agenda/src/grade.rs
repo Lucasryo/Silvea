@@ -187,7 +187,9 @@ async fn le(app: &App, s: &Sessao, de: Dia, ate: Dia) -> Resposta<Arc<Pronta>> {
            'bloqueios', (select coalesce(json_agg(json_build_object('id', id, 'profissional_id', profissional_id, \
                      'sala_id', sala_id, 'inicio', inicio, 'fim', fim, 'motivo', motivo) order by inicio, id), '[]') \
                      from bloqueios where fim > ($2::date::timestamp at time zone $4) \
-                       and inicio < (($3::date + 1)::timestamp at time zone $4)))::text",
+                       and inicio < (($3::date + 1)::timestamp at time zone $4)), \
+           'aberto', (select json_agg(json_build_object('dia', dia, 'de_min', de_min, 'ate_min', ate_min) order by dia) \
+                     from horarios_clinica))::text",
     )
     .bind(donos)
     .bind(de)

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { telefone } from '../pacientes/diz';
   import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { tudo, vigia } from '../dinheiro/fonte.svelte';
@@ -81,7 +82,7 @@
 
 {#snippet folha(x: Mensagem, depois: () => void)}
   <div class="pilha">
-    <p class="linha larga quebra"><b>{#if x.paciente?.id}<Pessoa id={x.paciente.id} nome={nomeDe(x)} />{:else}{nomeDe(x)}{/if}</b>{#if x.telefone}<a class="tel" href="tel:{x.telefone.replace(/\D/g, '')}">{x.telefone}</a>{:else}<span class="etiqueta atencao">Sem telefone na ficha</span>{/if}</p>
+    <p class="linha larga quebra"><b>{#if x.paciente?.id}<Pessoa id={x.paciente.id} nome={nomeDe(x)} />{:else}{nomeDe(x)}{/if}</b>{#if x.telefone}<a class="tel" href="tel:{x.telefone.replace(/\D/g, '')}">{telefone(x.telefone)}</a>{:else}<span class="etiqueta atencao">Sem telefone na ficha</span>{/if}</p>
     <p class="balao">{x.texto}</p>
     {#if x.paciente_aceita === null}<p class="miudo">Ninguém perguntou a {primeiro(nomeDe(x))} se aceita mensagens. Aproveite para perguntar.</p>{:else if !x.paciente_aceita}<p class="etiqueta critico">Pediu para não receber mensagens</p>{/if}
     <button class={['bt todo', { tinta: copiada !== x.id }]} onclick={() => copia(x)}>{copiada === x.id ? 'Copiada' : 'Copiar mensagem'}</button>
@@ -103,7 +104,7 @@
               <tr data-id={x.id} class={['toca', { sim: larga && x.id === m?.id }]} onclick={naLinha((e) => abre(x, e))}>
                 <td class="um"><button class="nome" aria-current={larga && x.id === m?.id ? 'true' : undefined} onclick={(e) => abre(x, e)}>{nomeDe(x)}<span class="corta">{x.texto}</span></button></td>
                 <td class="tres">{ASSUNTO[x.assunto]}</td>
-                <td class="larga apagado">{x.telefone ?? 'sem telefone'}</td>
+                <td class="larga apagado">{x.telefone ? telefone(x.telefone) : 'sem telefone'}</td>
                 <td class="dois apagado">{alta(diaFalado(partes(x.criada_em, sessao.fuso).dia, sessao.hoje))}</td>
                 <td class="acao quatro"><button class="bt" aria-label="Copiar a mensagem de {nomeDe(x)}" onclick={() => { vez = x.id; void copia(x); }}>{copiada === x.id ? 'Copiada' : 'Copiar'}</button></td>
               </tr>

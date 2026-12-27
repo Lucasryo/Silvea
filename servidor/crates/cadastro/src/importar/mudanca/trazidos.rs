@@ -151,7 +151,7 @@ pub async fn confere_alergia(
     Caminho(id): Caminho<Uuid>,
     Corpo(c): Corpo<Conferir>,
 ) -> Resposta<Json<Value>> {
-    s.exige(Permissao::EditarProntuario)?;
+    s.exige_cuidado()?;
     let mut tx = app.tx(&s).await?;
     let paciente: Uuid = sqlx::query_scalar(
         "update alergias set conferida_em = case when $2 then now() end, conferida_por = case when $2 then $3::uuid end \

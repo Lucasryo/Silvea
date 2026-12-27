@@ -1,13 +1,14 @@
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { ehErro, ErroApi, le, pede, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
 import { uuid7 } from '../nucleo/id';
 import { aoVivo, sessao } from '../nucleo/sessao.svelte';
-import { diaFalado, horaDe, partes, segunda, somaDias } from '../nucleo/tempo';
+import { diaDaSemana, diaFalado, horaDe, partes, segunda, SEMANA, somaDias } from '../nucleo/tempo';
 import { primeiro } from '../nucleo/texto';
 import type { Tudo } from '../salas/catalogo';
 import type { AgendaResposta, Bloqueio, Compromisso, Dia, Espera, Id, Lista, Profissional, Sala, Situacao, TipoAtendimento } from '../nucleo/tipos';
-import { espera, NOME } from './grade';
+import { passos } from '../desfazer/passos.svelte';
+import { comum, espera, foraDoExpediente, NOME, type Faixa } from './grade';
 import { vagas } from './vagas.svelte';
 
 export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean; acima_do_teto?: boolean }
@@ -27,6 +28,8 @@ class Agenda {
   /** Motivos e preparo: só quem abre um horário precisa, e só então busca. */
   catalogo = $state.raw<Tudo | null>(null);
   espera = $state.raw<Espera[]>([]);
+  /** O horário da clínica por dia da semana. Nulo não limita. */
+  aberto = $state.raw<NonNullable<AgendaResposta['aberto']> | null>(null);
   carregando = $state(false);
   pronta = $state(false);
   erro = $state('');
@@ -34,7 +37,9 @@ class Agenda {
   faltou = $state.raw<Compromisso | null>(null);
   /** Quem chegou desde que esta página abriu. */
   chegadas = $state.raw<{ id: Id; nome: string; quando: string }[]>([]);
-  #semanas = new Map<Dia, { v: string }>();
+  #semanas = new Map<Dia, { v: string; /** O que veio na última leitura. */ ids?: Set<Id> }>();
+  /** As semanas que já estão na memória. */
+  readonly lidas = new SvelteSet<Dia>();
   #vista: Dia = '';
   #fila = new Map<Id, Promise<unknown>>();
   #solta: (() => void)[] = [];
@@ -45,6 +50,8 @@ class Agenda {
       aoVivo.ouve('compromisso', (d) => this.aplica(d as Compromisso, true)),
       aoVivo.ouve('espera', () => void this.buscaEspera()),
       aoVivo.ouve('recarregue', () => void this.recarrega()),
+      // Com o fio ligado, o servidor avisa o que voltou. Sem ele, a tela busca sozinha.
+      passos.aoVoltar(() => void (sessao.ligado || this.recarrega())),
     ];
     void this.mostra(sessao.hoje);
     void this.buscaEspera();
@@ -60,6 +67,13 @@ class Agenda {
     this.#vista = segunda(dia);
     if (!this.#semanas.has(this.#vista)) await this.#busca(this.#vista);
   }
+  /** Traz a semana deste dia para a memória, sem mudar a que está na tela. */
+  async traz(dia: Dia): Promise<void> {
+    if (dia && !this.#semanas.has(segunda(dia))) await this.#busca(segunda(dia));
+  }
+  leu(dia: Dia): boolean {
+    return this.lidas.has(segunda(dia));
+  }
   async buscaCatalogo(): Promise<void> {
     if (!this.catalogo) this.catalogo = await le<Tudo>('/agenda/catalogo').catch(() => null);
   }
@@ -67,17 +81,21 @@ class Agenda {
     this.catalogo = null;
     // A semana aberta e a de hoje. As outras são buscadas de novo quando alguém abrir.
     const fica = new Set([this.#vista, segunda(sessao.hoje)]);
-    for (const s of this.#semanas.keys()) if (!fica.has(s)) this.#semanas.delete(s);
+    for (const s of this.#semanas.keys()) if (!fica.has(s)) {
+      this.#semanas.delete(s);
+      this.lidas.delete(s);
+    }
     await Promise.all([...[...fica].filter(Boolean).map((s) => this.#busca(s)), this.buscaEspera()]);
   }
   async #busca(sem: Dia): Promise<void> {
-    const etiqueta = this.#semanas.get(sem) ?? { v: '' };
+    const etiqueta: { v: string; ids?: Set<Id> } = this.#semanas.get(sem) ?? { v: '' };
     this.carregando = true;
     try {
       const r = await le<AgendaResposta | undefined>(`/agenda?de=${sem}&ate=${somaDias(sem, 6)}`, { etiqueta });
       this.#semanas.set(sem, etiqueta);
       this.erro = '';
-      if (!r) return;
+      // Marcado e desfeito, o dia volta a ser igual ao que esta tela já tinha lido: o que nasceu no meio sai do mesmo jeito.
+      if (!r) return this.#sobra(sem, etiqueta.ids);
       sessao.acerta(r.agora);
       // Na ordem que a clínica escolheu: o primeiro é o que vem marcado.
       const ordem = new Map(r.tipos.map((t, i) => [t.id, i]));
@@ -85,16 +103,11 @@ class Agenda {
       this.salas = r.salas;
       this.tipos = r.tipos;
       this.equipamentos = r.equipamentos ?? [];
-      const veio = new Set(r.compromissos.map((c) => c.id));
-      const dentro = (inicio: string): boolean => {
-        const d = partes(inicio, sessao.fuso).dia;
-        return d >= sem && d <= somaDias(sem, 6);
-      };
-      for (const [id, c] of this.comps) if (c.versao > 0 && !veio.has(id) && dentro(c.inicio)) this.comps.delete(id);
+      this.aberto = r.aberto ?? null;
+      this.#sobra(sem, (etiqueta.ids = new Set([...r.compromissos, ...r.bloqueios].map((x) => x.id))));
       for (const c of r.compromissos) this.aplica(c);
-      const bs = new Set(r.bloqueios.map((b) => b.id));
-      for (const [id, b] of this.bloqueios) if (!bs.has(id) && dentro(b.inicio)) this.bloqueios.delete(id);
       for (const b of r.bloqueios) this.bloqueios.set(b.id, b);
+      this.lidas.add(sem);
       this.pronta = true;
       // O que saiu de uso não vem na agenda, mas o horário já marcado continua com nome.
       if (r.compromissos.some((c) => !r.tipos.some((t) => t.id === c.tipo_id) || (c.sala_id && !r.salas.some((s) => s.id === c.sala_id)))) void this.buscaCatalogo();
@@ -103,6 +116,14 @@ class Agenda {
     } finally {
       this.carregando = false;
     }
+  }
+  /** Tira da memória o que é desta semana e o servidor não tem mais. */
+  #sobra(sem: Dia, veio: Set<Id> | undefined): void {
+    if (!veio) return;
+    const dentro = (inicio: string): boolean => segunda(partes(inicio, sessao.fuso).dia) === sem;
+    for (const [id, c] of this.comps) if (c.versao > 0 && !veio.has(id) && dentro(c.inicio)) this.comps.delete(id);
+    for (const [id, b] of this.bloqueios) if (!veio.has(id) && dentro(b.inicio)) this.bloqueios.delete(id);
+    if (this.faltou && !this.comps.has(this.faltou.id)) this.faltou = null;
   }
   async buscaEspera(): Promise<void> {
     try {
@@ -117,6 +138,8 @@ class Agenda {
     const ja = this.comps.get(c.id);
     if (ja && ja.versao >= c.versao) return;
     this.comps.set(c.id, c);
+    // A falta voltou atrás: não há mais o que oferecer a quem não veio.
+    if (this.faltou?.id === c.id && c.situacao !== 'faltou') this.faltou = null;
     if (aoVivoMesmo && c.atraso_min && c.atraso_min !== ja?.atraso_min && espera(c)) avisos.mostra(`${primeiro(c.paciente.nome)} avisou: atrasa ${c.atraso_min} min.`);
     if (aoVivoMesmo && c.situacao === 'cancelado' && ja && ja.situacao !== 'cancelado' && c.pelo_celular) {
       avisos.mostra(`${c.paciente.nome} desmarcou pelo celular: ${this.onde(c)}.`);
@@ -133,6 +156,18 @@ class Agenda {
   }
   prof(id: Id | null): Profissional | undefined {
     return this.profissionais.find((p) => p.id === id);
+  }
+  /** Quando alguém atende neste dia: o turno dele, dentro do horário da clínica. */
+  abertas(id: Id | null, dia: Dia): Faixa[] {
+    const d = diaDaSemana(dia);
+    const faixa = (e: { de_min: number; ate_min: number }): Faixa => ({ de: e.de_min, ate: e.ate_min });
+    const turno = (this.prof(id)?.expediente ?? []).filter((e) => e.dia === d).map(faixa);
+    return this.aberto ? comum(turno, this.aberto.filter((e) => e.dia === d).map(faixa)) : turno;
+  }
+  /** Por que este horário fica fora do expediente, em uma frase. Vazio quando cabe. */
+  fora(id: Id | null, dia: Dia, f: Faixa): string {
+    const d = diaDaSemana(dia);
+    return foraDoExpediente(this.abertas(id, dia), f, `${d === 0 || d === 6 ? 'no' : 'na'} ${SEMANA[d]}`);
   }
   nomeTipo(id: Id): string {
     return (this.tipos.find((t) => t.id === id) ?? this.catalogo?.tipos.find((t) => t.id === id))?.nome ?? '';
@@ -183,7 +218,7 @@ class Agenda {
     return vez;
   }
 
-  async passa(id: Id, para: Situacao, porque: { motivo?: string; motivo_id?: Id } = {}): Promise<boolean> {
+  async passa(id: Id, para: Situacao, porque: { motivo?: string; motivo_id?: Id; /** A falta antes da hora marcada: só com a pessoa confirmando. */ antes_da_hora?: boolean } = {}): Promise<boolean> {
     const c = this.comps.get(id);
     if (!c) return false;
     const agora = new Date(sessao.agora).toISOString();
@@ -203,7 +238,7 @@ class Agenda {
       const texto = { marcado: 'voltou para a confirmar', confirmado: 'confirmou', chegou: 'chegou', atendimento: 'entrou em atendimento', finalizado: 'atendimento feito', faltou: 'faltou', cancelado: 'saiu da agenda' }[para];
       avisos.mostra(`${c.paciente.nome}: ${texto}.${noCaixa && ` ${noCaixa}`}`); // O Desfazer é o do servidor: de "faltou" não se volta direto para "confirmou" por outro passo.
       if (para === 'cancelado' && c.versao > 0) this.#abriu(c);
-      if (para === 'faltou' && sessao.pode('EditarAgenda')) this.faltou = c;
+      if (para === 'faltou' && sessao.pode('EditarAgenda') && this.comps.get(id)?.situacao === 'faltou') this.faltou = c;
     }
     return ok;
   }
@@ -244,12 +279,14 @@ class Agenda {
       id, paciente, profissional_id: m.profissional_id, sala_id: m.sala_id, tipo_id: m.tipo_id, inicio: m.inicio, fim: new Date(Date.parse(m.inicio) + m.duracao_min * 60_000).toISOString(),
       situacao: m.confirmado ? 'confirmado' : 'marcado', encaixe: m.encaixe, nota: m.nota, chegou_em: null, comecou_em: null, terminou_em: null, versao: 0,
     };
-    this.comps.set(id, vez);
+    // O mesmo pedido pela segunda vez: o que já está na tela fica até o servidor responder.
+    if (!this.comps.has(id)) this.comps.set(id, vez);
     const envia = { id, paciente_id: paciente.id, ...resto };
     try {
-      this.aplica(await pede<Compromisso>('POST', '/agenda/compromissos', envia, { repete: true }));
+      const feito = await pede<Compromisso>('POST', '/agenda/compromissos', envia, { repete: true });
+      this.aplica(feito);
       if (m.espera_id) this.espera = this.espera.filter((e) => e.id !== m.espera_id);
-      avisos.mostra(`Marcado: ${paciente.nome}, ${this.onde(m)}.`, () => void this.passa(id, 'cancelado', { motivo: 'Marcado por engano' }));
+      avisos.mostra(`Marcado: ${paciente.nome}, ${this.onde(feito)}.`, () => void this.passa(id, 'cancelado', { motivo: 'Marcado por engano' }));
       return null;
     } catch (e) {
       if (this.comps.get(id) === vez) this.comps.delete(id);
@@ -259,9 +296,9 @@ class Agenda {
 
   /** Vários horários da mesma pessoa de uma vez. Ou entram todos, ou nenhum. */
   async marcaSerie(m: Omit<Marcacao, 'inicio' | 'encaixe' | 'confirmado'>, inicios: string[], fala: string): Promise<ErroApi | null> {
-    const { paciente, espera_id, ...resto } = m;
+    const { paciente, espera_id, id = uuid7(), ...resto } = m;
     try {
-      const r = await pede<{ itens: Compromisso[] }>('POST', '/agenda/series', { id: uuid7(), paciente_id: paciente.id, ...resto, ...(espera_id && { espera_id }), inicios }, { repete: true });
+      const r = await pede<{ itens: Compromisso[] }>('POST', '/agenda/series', { id, paciente_id: paciente.id, ...resto, ...(espera_id && { espera_id }), inicios }, { repete: true });
       r.itens.forEach((c) => this.aplica(c));
       if (espera_id) this.espera = this.espera.filter((e) => e.id !== espera_id);
       avisos.mostra(`${paciente.nome}: ${inicios.length} horários marcados, ${fala}.`);
@@ -301,8 +338,7 @@ class Agenda {
     }
   }
 
-  async fechaHorario(b: Omit<Bloqueio, 'id'> & { manter?: boolean }): Promise<ErroApi | null> {
-    const id = uuid7();
+  async fechaHorario({ id = uuid7(), ...b }: Omit<Bloqueio, 'id'> & { id?: Id; manter?: boolean }): Promise<ErroApi | null> {
     try {
       const r = await pede<Bloqueio>('POST', '/agenda/bloqueios', { id, ...b }, { repete: true });
       this.bloqueios.set(id, r);
@@ -328,10 +364,10 @@ class Agenda {
     }
   }
 
-  async poeNaEspera(e: { paciente: { id: Id; nome: string }; profissional_id: Id | null; tipo_id: Id } & Quando): Promise<ErroApi | null> {
-    const { paciente, ...resto } = e;
+  async poeNaEspera(e: { id?: Id; paciente: { id: Id; nome: string }; profissional_id: Id | null; tipo_id: Id } & Quando): Promise<ErroApi | null> {
+    const { paciente, id = uuid7(), ...resto } = e;
     try {
-      const r = await pede<Espera>('POST', '/agenda/espera', { id: uuid7(), paciente_id: paciente.id, ...resto }, { repete: true });
+      const r = await pede<Espera>('POST', '/agenda/espera', { id, paciente_id: paciente.id, ...resto }, { repete: true });
       this.espera = [...this.espera.filter((x) => x.id !== r.id), r];
       avisos.mostra(`${paciente.nome} entrou na lista de espera.`, () => void this.tiraDaEspera(r, false));
       return null;

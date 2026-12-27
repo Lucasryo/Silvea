@@ -706,3 +706,34 @@ async fn o_que_muda_por_lei_espera_pela_gerencia(dono: PgPool) {
         .unwrap();
     assert!(prazos(&painel(&b, 0, Gerencia).await).is_empty(), "resolveu, sumiu");
 }
+
+/// Fechar um horário com gente dentro não avisa ninguém sozinho: a pendência fica no Hoje até cada um ter outra hora.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_ficou_no_horario_fechado_aparece_ate_remarcar(dono: PgPool) {
+    use Cargo::{Enfermagem, Recepcao};
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    meio_dia(&b).await;
+    let c = marca(&b, 0, 48 * 60, "confirmado", false).await;
+    let acha = |p: &Value| p["decisoes"].as_array().unwrap().iter().find(|d| d["tipo"] == "fechado").cloned();
+    assert_eq!(acha(&painel(&b, 0, Recepcao).await), None);
+    sqlx::query(
+        "insert into bloqueios (clinica_id, id, inicio, fim, motivo, sobre_marcados, criado_por) \
+         select clinica_id, $2, inicio - interval '1 hour', fim + interval '1 hour', 'Dedetização', true, criado_por from compromissos where id = $1",
+    )
+    .bind(c)
+    .bind(novo_id())
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let d = acha(&painel(&b, 0, Recepcao).await).expect("aparece para quem marca");
+    assert_eq!(d["acao"]["id"], json!(c));
+    assert!(d["texto"].as_str().unwrap().contains("Dedetização"), "{d}");
+    assert_eq!(acha(&painel(&b, 0, Enfermagem).await), None, "só para quem pode remarcar");
+    assert_eq!(acha(&painel(&b, 1, Recepcao).await), None);
+    sqlx::query("update compromissos set situacao = 'cancelado', motivo = 'Remarcou' where id = $1")
+        .bind(c)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(acha(&painel(&b, 0, Recepcao).await), None);
+}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
-  import type { Lancamento } from '../dinheiro/tipos';
+  import { qualParcela, type Lancamento } from '../dinheiro/tipos';
   import { reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -24,7 +24,7 @@
       ['Categoria', nomeCategoria(l.categoria)],
       ['Forma', l.forma ? formaDe(l.forma) : 'Ainda sem forma'],
       ['Por quê', l.resto_de ? 'Pagou a menos, e isto é o que falta' : l.credito_de ? `Pagou a mais. É crédito ${l.paciente ? 'da pessoa' : ''}`.trim() : null],
-      ['Parcela', l.parcelas && l.parcelas > 1 ? `${l.parcela} de ${l.parcelas}` : null],
+      ['Parcela', qualParcela(l, '') || null],
       ['Vence em', `${diaCheio(l.vence_em)}${l.situacao === 'previsto' && !diaFalado(l.vence_em, sessao.hoje).includes(',') ? `, ${diaFalado(l.vence_em, sessao.hoje)}` : ''}`],
       ['Confirmado', l.confirmado_em && `${diaCheio(l.dia)}, ${horaDe(l.confirmado_em, sessao.fuso)}${l.pelo_banco ? ', pelo banco' : ''}`],
       ['Já devolvido', l.devolvido ? reais(l.devolvido) : null],
@@ -45,7 +45,7 @@
     {#if temPapel(l) && !voltou(l) && sessao.pode('VerFinanceiro')}{#await import('../notas/DaNota.svelte') then { default: DaNota }}<DaNota p={{ id: l.id, valor: l.valor, dia: l.dia, paciente: l.paciente }} />{/await}{/if}
     {#if irmas.length}
       <h3>Outras parcelas neste mês</h3>
-      <ul>{#each irmas as x (x.id)}<li><button onclick={(e) => onvai('ver', x, origemDe(e))}><span>{diaCurto(x.dia)}</span><span class="cresce apoio">{x.parcela} de {x.parcelas}</span><Selo l={x} /><b>{reais(x.valor)}</b></button></li>{/each}</ul>
+      <ul>{#each irmas as x (x.id)}<li><button onclick={(e) => onvai('ver', x, origemDe(e))}><span>{diaCurto(x.dia)}</span><span class="cresce apoio">{qualParcela(x, '')}</span><Selo l={x} /><b>{reais(x.valor)}</b></button></li>{/each}</ul>
     {/if}
     {#if l.orcamento_id && sessao.pode('VenderPacote')}<button class="bt todo" onclick={() => rota.vai(`/orcamentos/${l.orcamento_id}`)}>Abrir o orçamento de onde veio</button>{/if}
     <Aconteceu alvo={l.id} />

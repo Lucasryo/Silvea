@@ -11,6 +11,7 @@ use axum::{
 use futures_util::{StreamExt as _, stream};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
+    areas::{self, DeOutra},
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     novo_id,
@@ -152,11 +153,33 @@ macro_rules! colunas {
     };
 }
 
-async fn pega(tx: &mut Tx, id: Uuid) -> Resposta<Option<Anexo>> {
-    Ok(sqlx::query_as(concat!(colunas!(), "where a.id = $1 and a.situacao <> 'subindo'"))
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?)
+/// Exame, laudo e foto de outra profissão não aparecem para quem atende na sua. Papel de balcão é de todos, e o arquivo que
+/// veio de outro sistema também: quem trouxe só apertou o botão. Os parâmetros são as contas e os profissionais de outra.
+macro_rules! da_profissao {
+    ($contas:literal, $gente:literal) => {
+        concat!(
+            "(a.tipo = 'documento' or ((a.enviado_por = any(",
+            $contas,
+            ") or exists (select from atendimentos t where t.id = a.atendimento_id and t.profissional_id = any(",
+            $gente,
+            "))) is not true) or (a.atendimento_id is null and exists (select from importacoes m join importacao_linhas l \
+                 on l.clinica_id = m.clinica_id and l.importacao_id = m.id where m.tipo = 'arquivos' and l.alvo_id = a.id)))"
+        )
+    };
+}
+pub(crate) use da_profissao;
+
+async fn pega(tx: &mut Tx, id: Uuid, outra: &DeOutra) -> Resposta<Option<Anexo>> {
+    Ok(sqlx::query_as(concat!(
+        colunas!(),
+        "where a.id = $1 and a.situacao <> 'subindo' and ",
+        da_profissao!("$2", "$3")
+    ))
+    .bind(id)
+    .bind(&outra.usuarios)
+    .bind(&outra.profissionais)
+    .fetch_optional(&mut **tx)
+    .await?)
 }
 
 #[derive(Deserialize)]
@@ -199,10 +222,14 @@ pub async fn envia(
 
     let mut tx = app.tx(&s).await?;
     sqlx::query("select tira_envios_pela_metade($1)").bind(id).execute(&mut *tx).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     if e.atendimento_id.is_some() {
-        sqlx::query("select 1 from atendimentos where id = $1 and paciente_id = $2")
+        sqlx::query(
+            "select 1 from atendimentos where id = $1 and paciente_id = $2 and (profissional_id = any($3)) is not true",
+        )
             .bind(e.atendimento_id)
             .bind(paciente)
+            .bind(&outra.profissionais)
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(Erro::NaoEncontrado)?;
@@ -225,7 +252,7 @@ pub async fn envia(
     .map_err(|e| traduz(e.into()))?;
     if nova.rows_affected() == 0 {
         // Chegou inteiro da outra vez, e a resposta se perdeu.
-        let a = pega(&mut tx, id).await?.filter(|a| a.paciente_id == paciente && a.tipo == e.tipo);
+        let a = pega(&mut tx, id, &outra).await?.filter(|a| a.paciente_id == paciente && a.tipo == e.tipo);
         return a
             .map(|a| (StatusCode::CREATED, Json(a)))
             .ok_or_else(|| Erro::conflito("id_repetido", "Este envio já foi usado para outro arquivo."));
@@ -250,7 +277,7 @@ pub async fn envia(
     .bind(conta.finalize().as_slice())
     .execute(&mut *tx)
     .await?;
-    let a = pega(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let a = pega(&mut tx, id, &outra).await?.ok_or(Erro::NaoEncontrado)?;
     let detalhe = json!({ "arquivo": id, "tipo": a.tipo, "tamanho": a.tamanho });
     let m = Mudanca {
         acao: "enviou_arquivo",
@@ -307,17 +334,22 @@ pub async fn lista(
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerFichaPaciente)?;
     let mut tx = app.tx(&s).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     let mut l: Vec<Anexo> = sqlx::query_as(concat!(
         colunas!(),
         "where a.paciente_id = $1 and (a.situacao = 'pronto' or (a.situacao = 'excluido' and $2)) and (a.tipo = 'documento' or $3) \
-           and ($4::uuid is null or (a.enviado_em, a.id) < (select x.enviado_em, x.id from anexos x where x.id = $4)) \
-         order by a.enviado_em desc, a.id desc limit $5"
+           and not exists (select from atendimentos t where t.clinica_id = a.clinica_id and t.id = a.atendimento_id and t.enganado_em is not null) \
+           and ($4::uuid is null or (a.enviado_em, a.id) < (select x.enviado_em, x.id from anexos x where x.id = $4)) and ",
+        da_profissao!("$6", "$7"),
+        " order by a.enviado_em desc, a.id desc limit $5"
     ))
     .bind(paciente)
     .bind(f.excluidos)
     .bind(s.permissoes.tem(Permissao::VerProntuario))
     .bind(f.cursor)
     .bind(PAGINA + 1)
+    .bind(outra.usuarios)
+    .bind(outra.profissionais)
     .fetch_all(&mut *tx)
     .await?;
     if l.is_empty() {
@@ -349,18 +381,23 @@ pub async fn series(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(Erro::NaoEncontrado)?;
-    let itens: Vec<Value> = sqlx::query_scalar(
+    let outra = areas::de_outra(&mut tx, &s).await?;
+    let itens: Vec<Value> = sqlx::query_scalar(concat!(
         "with f as (select a.id, a.serie, a.titulo, a.atendimento_id, a.enviado_em, \
                  coalesce(a.feito_em, (a.enviado_em at time zone $2)::date) as dia \
              from anexos a where a.paciente_id = $1 and a.serie is not null and a.situacao = 'pronto' \
-             order by a.enviado_em desc, a.id desc limit 1000) \
+                 and not exists (select from atendimentos t where t.clinica_id = a.clinica_id and t.id = a.atendimento_id and t.enganado_em is not null) and ",
+        da_profissao!("$3", "$4"),
+        " order by a.enviado_em desc, a.id desc limit 1000) \
          select jsonb_build_object('serie', (array_agg(serie order by enviado_em desc, id desc))[1], \
              'fotos', jsonb_agg(jsonb_build_object('anexo_id', id, 'feito_em', dia, 'titulo', titulo, \
                  'atendimento_id', atendimento_id) order by dia, enviado_em, id)) \
          from f group by sem_acento(serie) order by max(enviado_em) desc",
-    )
+    ))
     .bind(paciente)
     .bind(&s.clinica.fuso)
+    .bind(outra.usuarios)
+    .bind(outra.profissionais)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -388,7 +425,8 @@ fn nome_do_arquivo(titulo: &str, formato: &str) -> String {
 pub async fn baixa(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Response> {
     let mut tx = app.tx(&s).await?;
     // Quem não pode ver recebe a mesma resposta de arquivo que não existe.
-    let a = pega(&mut tx, id).await?.filter(|a| abre(&s, &a.tipo)).ok_or(Erro::NaoEncontrado)?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
+    let a = pega(&mut tx, id, &outra).await?.filter(|a| abre(&s, &a.tipo)).ok_or(Erro::NaoEncontrado)?;
     if a.situacao != "pronto" {
         return Err(Erro::NaoEncontrado);
     }
@@ -447,7 +485,8 @@ async fn para_mexer(
     pode: fn(&Sessao, &Anexo) -> bool,
 ) -> Resposta<Anexo> {
     sqlx::query("select 1 from anexos where id = $1 for update").bind(id).execute(&mut **tx).await?;
-    let a = pega(tx, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let outra = areas::de_outra(tx, s).await?;
+    let a = pega(tx, id, &outra).await?.ok_or(Erro::NaoEncontrado)?;
     if !pode(s, &a) {
         // Quem não pode abrir recebe a mesma resposta de arquivo que não existe.
         return Err(if abre(s, &a.tipo) { Erro::SemAcesso } else { Erro::NaoEncontrado });
@@ -511,7 +550,7 @@ pub async fn muda(
     .bind(serie)
     .execute(&mut *tx)
     .await?;
-    let novo = pega(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let novo = pega(&mut tx, id, &DeOutra::default()).await?.ok_or(Erro::NaoEncontrado)?;
     let detalhe = json!({ "arquivo": id, "tipo": { "de": a.tipo, "para": novo.tipo } });
     fecha(tx, &s, "mudou_arquivo", detalhe, novo).await
 }
@@ -557,7 +596,7 @@ pub async fn exclui(
     .bind(&motivo)
     .execute(&mut *tx)
     .await?;
-    let a = pega(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let a = pega(&mut tx, id, &DeOutra::default()).await?.ok_or(Erro::NaoEncontrado)?;
     fecha(tx, &s, "excluiu_arquivo", json!({ "arquivo": id, "motivo": motivo }), a).await
 }
 
@@ -584,7 +623,7 @@ pub async fn volta(
     .bind(id)
     .execute(&mut *tx)
     .await?;
-    let a = pega(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let a = pega(&mut tx, id, &DeOutra::default()).await?.ok_or(Erro::NaoEncontrado)?;
     fecha(tx, &s, "trouxe_arquivo", json!({ "arquivo": id }), a).await
 }
 

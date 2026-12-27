@@ -88,6 +88,11 @@ impl Catalogo {
         self.remedios.iter().find(|r| r.nome == nome)
     }
 
+    /// É o nome inteiro de uma substância do catálogo?
+    pub fn e_substancia(&self, nome: &str) -> bool {
+        self.por_substancia.contains_key(nome)
+    }
+
     /// Remédios do catálogo citados num nome escrito à mão, por substância de até três palavras.
     pub fn citados<'a>(&'a self, p: &'a [String]) -> impl Iterator<Item = &'a Remedio> {
         (1..=3)

@@ -70,6 +70,17 @@ pub fn deixa_dinheiro(de: Situacao, para: Situacao) -> bool {
         || matches!((de, para), (Chegou, Marcado | Confirmado) | (Cancelado | Faltou, Marcado | Chegou))
 }
 
+/// Passo para a frente que só existe no dia do horário. Voltar um passo dado por engano vale em qualquer dia.
+pub fn so_no_dia(de: Situacao, para: Situacao) -> bool {
+    matches!(para, Chegou | Atendimento | Finalizado | Faltou)
+        && !matches!((de, para), (Atendimento, Chegou) | (Finalizado, Atendimento))
+}
+
+/// De onde o passo até `para` só vale no dia do horário.
+pub fn origens_do_dia(para: Situacao) -> Vec<&'static str> {
+    Situacao::TODAS.into_iter().filter(|de| so_no_dia(*de, para)).map(Situacao::nome).collect()
+}
+
 /// De onde se chega a `para`. O banco confere no mesmo comando que muda.
 pub fn origens(para: Situacao, edita: bool) -> Vec<&'static str> {
     Situacao::TODAS.into_iter().filter(|de| pode(*de, para, edita)).map(Situacao::nome).collect()
@@ -78,6 +89,16 @@ pub fn origens(para: Situacao, edita: bool) -> Vec<&'static str> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn so_no_dia_o_que_anda_para_a_frente() {
+        assert_eq!(origens_do_dia(Finalizado).len(), 7);
+        assert!(!origens_do_dia(Chegou).contains(&"atendimento"), "voltar um passo vale sempre");
+        assert!(!origens_do_dia(Atendimento).contains(&"finalizado"));
+        for para in [Marcado, Confirmado, Cancelado] {
+            assert!(origens_do_dia(para).is_empty(), "{para:?}");
+        }
+    }
 
     #[test]
     fn dia_comum_vai_ate_o_fim() {

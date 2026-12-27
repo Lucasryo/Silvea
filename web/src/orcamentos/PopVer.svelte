@@ -44,29 +44,32 @@
   );
 </script>
 
-<Pop titulo={o.titulo} sub="{o.paciente.nome}{o.valido_ate && o.situacao !== 'fechado' && o.situacao !== 'recusado' ? `, vale até ${diaCheio(o.valido_ate)}` : ''}" tipo="gaveta" largura={480} {de} {onfecha}>
+<Pop titulo={o.titulo} sub="{o.paciente.nome}{o.valido_ate && ['rascunho', 'enviado'].includes(c?.situacao ?? o.situacao) ? `, vale até ${diaCheio(o.valido_ate)}` : ''}" tipo="gaveta" largura={480} {de} {onfecha}>
   {#snippet children()}
     {#if c}
-      <Itens o={c} />
+      {#if c.situacao === 'cancelado'}<p class="motivo"><b>Desfeito.</b> Nada a pagar por ele{c.motivo && c.motivo !== 'Desfeito' ? `. Motivo: ${c.motivo}` : ''}.</p>
+        <ul class="era">{#each c.itens as x (x.ordem)}<li>{x.quantidade > 1 ? `${x.quantidade}x ` : ''}{x.descricao}</li>{/each}</ul>
+      {:else}<Itens o={c} />{/if}
       {#if c.motivo && c.situacao === 'recusado'}<p class="motivo">Motivo: {c.motivo}{c.chamar_em ? `. Falar de novo ${diaFalado(c.chamar_em, sessao.hoje)}` : ''}</p>{/if}
       {#if c.situacao !== 'rascunho'}
         <h3>O caminho até aqui</h3>
         <ol>{#each passos as p, i (i)}<li class={['sobe', { vez: p.vez }]} style:--i={i}><span class="cresce"><b>{p.t}</b>{#if p.s}<small>{p.s}</small>{/if}</span><small>{p.q ? dia(p.q) : ''}</small></li>{/each}</ol>
       {/if}
-      <button class="bt todo" onclick={(e) => (papel = origemDe(e))}>Ver no papel</button>
+      {#if c.aprovacao}<p class="motivo">O desconto espera aprovação. A mensagem e o papel saem depois dela.</p>
+      {:else if c.situacao !== 'cancelado'}<button class="bt todo" onclick={(e) => (papel = origemDe(e))}>Ver no papel</button>{/if}
       <Aconteceu titulo="Desfazer um passo" vazio="Nada para desfazer." alvo={c.id} />
     {:else if f.erro}<p class="erro" role="alert">{f.erro}</p><button class="bt" onclick={f.busca}>Tentar de novo</button>
     {:else}<p class="apoio" role="status">Buscando a conta</p>{/if}
   {/snippet}
   {#snippet pe()}
     {#if c?.situacao === 'rascunho'}
-      <button class="bt cresce" onclick={(e) => onvai('montar', c, origemDe(e))}>Continuar montando</button><button class="bt tinta cresce" data-foco onclick={(e) => onvai('enviar', c, origemDe(e))}>Enviar</button>
+      <button class="bt cresce" onclick={(e) => onvai('montar', c, origemDe(e))}>Continuar montando</button><button class="bt tinta cresce" data-foco onclick={(e) => onvai('enviar', c, origemDe(e))}>{c.aprovacao ? 'Aprovar e enviar' : 'Enviar'}</button>
     {:else if c?.situacao === 'enviado'}
       <button class="bt so" aria-label="Mensagem pronta" onclick={(e) => onvai('conversa', c, origemDe(e))}><Icone nome="conversa" /></button>
       <button class="bt so" aria-label="Levar para o celular da pessoa" onclick={(e) => onvai('celular', c, origemDe(e))}><Icone nome="celular" /></button>
       <button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar resposta</button>
     {:else if c?.situacao === 'recusado'}<button class="bt tinta cresce" onclick={(e) => onvai('resposta', c, origemDe(e))}>Registrar nova resposta</button>
-    {:else if c}
+    {:else if c?.situacao === 'fechado'}
       {#if sessao.pode('VerFinanceiro')}<button class="bt cresce" onclick={() => { pedidos.caixa = `${c.paciente.nome} orçamentos`; rota.vai('/caixa'); }}>Ver no caixa</button>{/if}
       <button class="bt cresce" onclick={(e) => onvai('celular', c, origemDe(e))}>Parcela no celular</button>
     {/if}
@@ -80,6 +83,17 @@
     padding: 12px 14px;
     border-radius: var(--r);
     background: var(--nevoa);
+  }
+  .era {
+    margin: 12px 0 18px;
+    color: var(--tinta-2);
+  }
+  .era li {
+    padding: 4px 0;
+  }
+  .era li::before,
+  .era li::after {
+    content: none;
   }
   h3 {
     margin: 20px 0 10px;

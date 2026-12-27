@@ -11,7 +11,7 @@ import type { Compromisso, Dia, Id, Profissional, TipoAtendimento } from '../nuc
 import type { ItemEstoque } from '../gestao/tipos';
 import type { Lancamento } from '../dinheiro/tipos';
 import { frase as fraseDo, TIPOS, type Retorno } from '../retorno/regra';
-import { entende, type Pedido, type Tema } from './entende';
+import { entende, type Pedido, type Quando, type Tema } from './entende';
 import type { DeQuem, Quem } from './quem';
 
 export interface Linha { id: string; nome: string; sub: string; valor?: string; vai?: () => void; /** Tocar responde a mesma pergunta, desta pessoa. */ quem?: Quem }
@@ -22,6 +22,8 @@ export interface Resposta {
   linhas: Linha[];
   /** Quantas ficaram de fora da lista. */
   mais: number;
+  /** As que ficaram de fora, quando já vieram: a lista se abre inteira ali mesmo. */
+  resto?: Linha[];
   /** De onde veio, e a tela que mostra tudo. */
   fonte: string;
   abre?: () => void;
@@ -50,8 +52,12 @@ export function exemplos(): string[] {
 }
 
 const CABEM = 5;
-const corta = (l: Linha[]): Pick<Resposta, 'linhas' | 'mais'> => ({ linhas: l.slice(0, CABEM), mais: Math.max(0, l.length - CABEM) });
+const corta = (l: Linha[]): Pick<Resposta, 'linhas' | 'mais' | 'resto'> => ({ linhas: l.slice(0, CABEM), mais: Math.max(0, l.length - CABEM), ...(l.length > CABEM && { resto: l.slice(CABEM) }) });
 const ficha = (id: Id) => (): void => rota.vai(`/pacientes/${id}`);
+/** A agenda abre num dia. Pergunta de vários dias se responde na lista inteira: abrir o primeiro dia esconderia os outros. */
+const noDia = (q: Quando): Pick<Resposta, 'abre'> => (q.de === q.ate ? { abre: naAgenda(q.de) } : {});
+/** Uma pessoa pode ter vindo mais de uma vez: o número de cima conta horários, e este, gente. */
+const gente = (v: Compromisso[]): string => { const n = new Set(v.map((c) => c.paciente.id)).size; return n && n < v.length ? `De ${plural(n, pal.um, pal.uns)}.` : ''; };
 const naAgenda = (dia: Dia) => (): void => rota.vai(`/agenda${dia === sessao.hoje ? '' : `?dia=${dia}`}`);
 
 async function daAgenda(p: Pedido): Promise<{ v: Compromisso[]; prof: (id: Id) => string; nota: string }> {
@@ -97,27 +103,27 @@ const FAZ: Record<Tema, (p: Pedido, de: DeQuem | null) => Promise<Resposta>> = {
     const { v, prof, nota } = await daAgenda(p);
     const f = v.filter((c) => c.situacao === 'marcado');
     const um = p.quando.de === p.quando.ate;
-    return { frase: f.length ? `${plural(f.length, 'pessoa ainda não confirmou', 'pessoas ainda não confirmaram')} ${p.quando.diz}${nota}.` : `Todo mundo confirmou ${p.quando.diz}${nota}.`, sub: '', ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', abre: naAgenda(p.quando.de) };
+    return { frase: f.length ? `${plural(f.length, 'horário sem confirmação', 'horários sem confirmação')} ${p.quando.diz}${nota}.` : `Todo mundo confirmou ${p.quando.diz}${nota}.`, sub: gente(f), ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', ...noDia(p.quando) };
   },
   async faltou(p) {
     const { v, prof, nota } = await daAgenda(p);
     const f = v.filter((c) => c.situacao === 'faltou');
     const foram = v.filter((c) => c.situacao === 'finalizado').length;
     const um = p.quando.de === p.quando.ate;
-    return { frase: f.length ? `${plural(f.length, 'pessoa faltou', 'pessoas faltaram')} ${p.quando.diz}${nota}.` : `Ninguém faltou ${p.quando.diz}${nota}.`, sub: foram ? `${plural(foram, 'pessoa foi atendida', 'pessoas foram atendidas')}.` : '', ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', abre: naAgenda(p.quando.de) };
+    return { frase: f.length ? `${plural(f.length, 'falta', 'faltas')} ${p.quando.diz}${nota}.` : `Ninguém faltou ${p.quando.diz}${nota}.`, sub: [gente(f), foram ? `${plural(foram, 'atendimento foi feito', 'atendimentos foram feitos')}.` : ''].filter(Boolean).join(' '), ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', ...noDia(p.quando) };
   },
   async atendidos(p) {
     const { v, prof, nota } = await daAgenda(p);
     const f = v.filter((c) => c.situacao === 'finalizado');
     const cada = [...Map.groupBy(f, (c) => c.profissional_id)].sort((a, b) => b[1].length - a[1].length);
-    return { frase: f.length ? `${plural(f.length, 'pessoa atendida', 'pessoas atendidas')} ${p.quando.diz}${nota}.` : `Ninguém foi atendido ${p.quando.diz}${nota}.`, sub: '', ...corta(cada.map(([id, x]) => ({ id, nome: prof(id), sub: '', valor: String(x.length) }))), fonte: 'Agenda', abre: naAgenda(p.quando.de) };
+    return { frase: f.length ? `${plural(f.length, 'atendimento', 'atendimentos')} ${p.quando.diz}${nota}.` : `Nenhum atendimento ${p.quando.diz}${nota}.`, sub: gente(f), ...corta(cada.map(([id, x]) => ({ id, nome: prof(id), sub: '', valor: String(x.length) }))), fonte: 'Agenda', ...noDia(p.quando) };
   },
   async quem_vem(p) {
     const { v, prof, nota } = await daAgenda(p);
     const f = v.filter((c) => c.situacao !== 'cancelado' && c.situacao !== 'faltou');
     const falta = f.filter((c) => c.situacao === 'marcado').length;
     const um = p.quando.de === p.quando.ate;
-    return { frase: f.length ? `${plural(f.length, 'horário marcado', 'horários marcados')} ${p.quando.diz}${nota}.` : `Ninguém marcado ${p.quando.diz}${nota}.`, sub: falta ? `${plural(falta, 'ainda não confirmou', 'ainda não confirmaram')}.` : '', ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', abre: naAgenda(p.quando.de) };
+    return { frase: f.length ? `${plural(f.length, 'horário marcado', 'horários marcados')} ${p.quando.diz}${nota}.` : `Ninguém marcado ${p.quando.diz}${nota}.`, sub: falta ? `${plural(falta, 'ainda não confirmou', 'ainda não confirmaram')}.` : '', ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', ...noDia(p.quando) };
   },
   async esperando() {
     const v = agenda.doDia(sessao.hoje).filter((c) => c.situacao === 'chegou').sort((a, b) => ((a.chegou_em ?? '') < (b.chegou_em ?? '') ? -1 : 1));
@@ -185,6 +191,11 @@ export const deAlguem = (texto: string): boolean => ['remedio', 'pessoa'].includ
 export async function responde(texto: string, de: DeQuem | null = null): Promise<Resposta | 'sem_acesso' | null> {
   const p = entende(texto, sessao.hoje);
   if (!p) return null;
+  // Quem lê a ficha e não receita, como a enfermagem: a alergia é dela também. O remédio fica com quem receita.
+  if (p.tema === 'remedio' && !PEDE.remedio() && ['posso', 'dose'].includes(p.remedio!.quer) && sessao.pode('VerProntuario') && PEDE.pessoa()) {
+    const r = await (await import('./pessoa')).responde({ quer: 'alergia', quem: p.remedio!.quem }, de);
+    return r.quem ? { ...r, sub: [r.sub, sessao.sistema.receita ? 'Se pode dar, e quanto, é com quem receita.' : 'Receita de remédio não faz parte do sistema da sua profissão.'].filter(Boolean).join(' ') } : r;
+  }
   if (p.tema === 'remedio' && !PEDE.remedio()) return { frase: 'Dúvida de remédio é com quem receita.', sub: sessao.sistema.receita ? 'Deixe um recado para quem atende.' : 'Receita de remédio não faz parte do sistema da sua profissão.', linhas: [], mais: 0, fonte: '' };
   return PEDE[p.tema]() ? FAZ[p.tema](p, de) : 'sem_acesso';
 }

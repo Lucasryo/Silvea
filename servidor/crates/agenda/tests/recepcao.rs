@@ -55,6 +55,25 @@ async fn quem_precisava_voltar_e_nao_marcou(dono: PgPool) {
     let passo = p.b.passo(0).await;
     assert_eq!(p.b.volta(0, Recepcao, passo, "desfazer").await.0, StatusCode::OK);
     assert_eq!(lista(0, Recepcao).await.1["itens"].as_array().unwrap().len(), 1);
+    // Prazo longo: aparece no dia da visita, para marcar na saída, e volta quando faltarem 14 dias.
+    for (atras, n) in [(0, 1), (3, 0)] {
+        sqlx::query(
+            "update compromissos set inicio = now() - $2 * interval '1 day', fim = now() - $2 * interval '1 day' + interval '30 minutes', \
+                    retorno_em = (now() at time zone 'America/Sao_Paulo')::date + 45 where id = $1",
+        )
+        .bind(id)
+        .bind(atras)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+        assert_eq!(lista(0, Recepcao).await.1["itens"].as_array().unwrap().len(), n);
+    }
+    sqlx::query("update compromissos set retorno_em = (now() at time zone 'America/Sao_Paulo')::date + 5 where id = $1")
+        .bind(id)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    assert_eq!(lista(0, Recepcao).await.1["itens"].as_array().unwrap().len(), 1);
     // Marcou: sai da lista sozinha.
     let quando: String =
         sqlx::query_scalar("select to_char(now() + interval '3 days', 'YYYY-MM-DD') || 'T13:00:00Z'")

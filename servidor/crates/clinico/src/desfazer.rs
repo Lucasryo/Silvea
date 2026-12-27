@@ -2,7 +2,7 @@
 //! Nenhuma frase daqui leva texto clínico, nem o nome da substância.
 
 use nucleo::{
-    Permissao::{self, DesfazerDosOutros, EditarProntuario, Prescrever, VerProntuario},
+    Permissao::{self, ChecarInfusao, DesfazerDosOutros, EditarProntuario, Prescrever, VerProntuario},
     Sessao,
     banco::Tx,
     desfazer::{
@@ -14,8 +14,10 @@ use nucleo::{
     },
 };
 use serde_json::Value;
+use uuid::Uuid;
 
 const ESCREVE: &[Permissao] = &[EditarProntuario];
+const CUIDADO: &[Permissao] = &[EditarProntuario, ChecarInfusao];
 const RECEITA: &[Permissao] = &[Prescrever];
 const CUIDA: &[Permissao] = &[VerProntuario];
 
@@ -28,10 +30,10 @@ const ACOES: &[Acao] = &[
         "adendo",
     ),
     Acao::nova("atendimento", "marcou_engano", "Registro no paciente errado", Forte, ESCREVE),
-    Acao::nova("paciente", "registrou_alergia", "Alergia registrada", Motivo, ESCREVE)
+    Acao::nova("paciente", "registrou_alergia", "Alergia registrada", Motivo, CUIDADO)
         .fica(&["Fica na história que ela foi registrada e retirada."]),
-    Acao::nova("paciente", "retirou_alergia", "Alergia retirada", Leve, ESCREVE),
-    Acao::nova("paciente", "perguntou_alergia", "Pergunta sobre alergia", Leve, ESCREVE),
+    Acao::nova("paciente", "retirou_alergia", "Alergia retirada", Leve, CUIDADO),
+    Acao::nova("paciente", "perguntou_alergia", "Pergunta sobre alergia", Leve, CUIDADO),
     Acao::nova("receita", "criou_receita", "Receita começada", Leve, RECEITA),
     Acao::nova("receita", "apagou_receita", "Rascunho de receita apagado", Leve, RECEITA),
     Acao::nova("receita", "assinou_receita", "Receita assinada", Forte, RECEITA).nao(
@@ -145,15 +147,14 @@ fn da_receita(l: &Linha, n: &Nomes) -> Option<String> {
     None
 }
 
-fn da_arcada(l: &Linha, _: &Nomes) -> Option<String> {
-    Some(
-        if l.nasceu {
-            "A arcada volta a ficar em branco. Esta versão continua guardada."
-        } else {
-            "A arcada volta a ser a da versão anterior. Esta versão continua guardada."
-        }
-        .into(),
-    )
+fn da_arcada(l: &Linha, n: &Nomes) -> Option<String> {
+    let de_quem = Value::String(l.chave.clone());
+    let nome = n.nome(Some(&de_quem)).map(|n| format!(" de {n}")).unwrap_or_default();
+    Some(if l.nasceu {
+        format!("A arcada{nome} volta a ficar em branco. Esta versão continua guardada.")
+    } else {
+        format!("A arcada{nome} volta a ser a da versão anterior. Esta versão continua guardada.")
+    })
 }
 
 fn da_frase(l: &Linha, _: &Nomes) -> Option<String> {
@@ -207,7 +208,30 @@ pub fn area() -> Area {
     Area::nova("clinico", ACOES, TABELAS, ROTAS).socorre(socorre)
 }
 
-fn socorre<'a>(_: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Futuro<'a, Option<Barra>> {
+/// O que nasceu deste atendimento e segura ele no lugar, dito como está: rascunho não é papel que saiu.
+async fn o_que_ficou(tx: &mut Tx, atendimento: Option<Uuid>) -> nucleo::Resposta<&'static str> {
+    let (rascunho, saiu): (bool, bool) = sqlx::query_as(
+        "select coalesce(bool_or(s = 'rascunho'), false), coalesce(bool_or(s not in ('rascunho','cancelada','cancelado')), false) \
+         from (select situacao as s from receitas where atendimento_id = $1 \
+               union all select situacao from documentos where atendimento_id = $1) x",
+    )
+    .bind(atendimento)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(match (saiu, rascunho) {
+        (true, _) => {
+            "Já saiu receita ou documento deste atendimento. Cancele antes, ou leve o rascunho para a pessoa certa."
+        }
+        (_, true) => {
+            "Há uma receita ou um documento em rascunho neste atendimento. Apague o rascunho antes, e desfaça de novo."
+        }
+        _ => {
+            "Há receita ou documento cancelado neste atendimento. O registro fica guardado, e o atendimento não pode sumir."
+        }
+    })
+}
+
+fn socorre<'a>(tx: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Futuro<'a, Option<Barra>> {
     Box::pin(async move {
         let alvo = p.da("atendimentos").find_map(|l| l.chave.parse().ok());
         Ok(match (r.regra.as_deref(), r.tabela.as_deref()) {
@@ -215,12 +239,10 @@ fn socorre<'a>(_: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Fut
                 "Já há texto neste atendimento, e ele não pode sumir. Leve o que foi escrito para a pessoa certa.",
                 Some(NoLugar::novo("Levar para a pessoa certa", "mover_atendimento", alvo)),
             )),
-            // Receita, documento ou folha nasceu daqui e ficou.
-            (_, Some("receitas" | "documentos" | "infusoes"))
-                if p.tem("atendimento", "abriu_atendimento") =>
-            {
+            // Receita ou documento nasceu daqui e ficou.
+            (_, Some("receitas" | "documentos")) if p.tem("atendimento", "abriu_atendimento") => {
                 Some(Barra::nova(
-                    "Já saiu receita ou documento deste atendimento. Cancele antes, ou leve o rascunho para a pessoa certa.",
+                    o_que_ficou(tx, alvo).await?,
                     Some(NoLugar::novo("Abrir o atendimento", "abrir_atendimento", alvo)),
                 ))
             }

@@ -10,7 +10,7 @@
   import type { Lista } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
-  import { leValidade } from './conta';
+  import { leValidade, porQueNao } from './conta';
   import Aconteceu from '../pecas/novas/Aconteceu.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
@@ -44,12 +44,14 @@
     erro = '';
   }
   // A frase mostra o resultado antes de confirmar.
-  const depois = $derived(n === null ? null : tipo === 'entrada' ? item.saldo + n : tipo === 'contagem' ? (lote ? item.saldo - (conhecido?.saldo ?? 0) + n : n) : item.saldo - n);
+  const nao = $derived(porQueNao(n, tipo === 'contagem'));
+  const depois = $derived(n === null || nao ? null : tipo === 'entrada' ? item.saldo + n : tipo === 'contagem' ? (lote ? item.saldo - (conhecido?.saldo ?? 0) + n : n) : item.saldo - n);
 
   const dizDia = (q: string): string => `${alta(diaFalado(partes(q, sessao.fuso).dia, sessao.hoje))}, ${horaDe(q, sessao.fuso)}`;
   async function guarda(e: SubmitEvent, fecha: () => void): Promise<void> {
     e.preventDefault();
-    if (n === null || (tipo !== 'contagem' && n < 1)) return void (erro = 'Diga a quantidade.');
+    if (indo) return;
+    if (n === null || nao) return void (erro = nao);
     if (tipo === 'entrada' && !lote.trim()) return void (erro = 'O lote está na embalagem. Escreva como está lá.');
     if (tipo === 'entrada' && !conhecido && vence.trim() && !valida) return void (erro = leu ? 'Esse lote já venceu.' : 'Escreva a validade assim: 08/2028.');
     if ((tipo === 'perda' || tipo === 'contagem') && motivo.trim().length < 3) return void (erro = 'Diga o motivo em poucas palavras.');
@@ -58,7 +60,7 @@
     try {
       const m = await pede<ItemEstoque>('POST', '/estoque/movimentos', { id, item_id: item.id, tipo, quantidade: n, ...(lote.trim() && { lote: lote.trim() }), ...(tipo === 'entrada' && leu && !conhecido && { vence_em: leu }), ...(tipo === 'uso' && destino && { destino }), ...(motivo.trim() && { motivo: motivo.trim() }) }, { repete: true });
       const q = plural(n, m.unidade, m.unidades);
-      const diz = tipo === 'uso' ? `Saíram ${q}` : tipo === 'entrada' ? `Entraram ${q}` : tipo === 'perda' ? `Perda de ${q}` : 'Contagem guardada';
+      const diz = tipo === 'uso' ? `${n === 1 ? 'Saiu' : 'Saíram'} ${q}` : tipo === 'entrada' ? `${n === 1 ? 'Entrou' : 'Entraram'} ${q}` : tipo === 'perda' ? `Perda de ${q}` : 'Contagem guardada';
       avisos.mostra(`${diz}. ${plural(m.saldo, m.unidade, m.unidades)} de ${m.nome} na prateleira.`);
       onmudou(m);
       fecha();
@@ -82,13 +84,14 @@
 
 <Pop titulo={item.nome} sub="{plural(item.saldo, item.unidade, item.unidades)} na prateleira" tipo="gaveta" {de} largura={460} {onfecha}>
   {#snippet children(fecha)}
-    <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
+    <!-- Mudou qualquer campo, o aviso de antes não vale mais. -->
+    <form class="pilha" novalidate oninput={() => (erro = '')} onsubmit={(e) => guarda(e, fecha)}>
       <Segmento nome="O que aconteceu" opcoes={TIPOS} valor={tipo} onmuda={muda} cheio />
       <div class="conta" data-mao>
         <button type="button" class="bt so" aria-label="Menos" disabled={!n} onclick={() => (n = Math.max(0, (n ?? 0) - (tipo === 'entrada' ? item.passo : 1)))}><Icone nome="menos" /></button>
         <label><span class="so-leitor">Quantidade em {item.unidades}</span><input type="number" min="0" max="1000000" inputmode="numeric" data-foco bind:value={n} onfocus={(e) => e.currentTarget.select()} /></label>
         <button type="button" class="bt so" aria-label="Mais" onclick={() => (n = (n ?? 0) + (tipo === 'entrada' ? item.passo : 1))}><Icone nome="mais" /></button>
-        <span>{n === 1 ? item.unidade : item.unidades}{#if depois !== null}<small class={{ ruim: depois < 0 }}>{depois < 0 ? `só há ${item.saldo}` : tipo === 'contagem' && depois === item.saldo ? 'igual ao que já consta' : `ficam ${depois}`}</small>{/if}</span>
+        <span>{n === 1 ? item.unidade : item.unidades}{#if nao}<small class={{ ruim: n !== null && n !== 0 }} role="status">{nao}</small>{:else if depois !== null}<small class={{ ruim: depois < 0 }}>{depois < 0 ? `só há ${item.saldo}` : tipo === 'contagem' && depois === item.saldo ? 'igual ao que já consta' : `${depois === 1 ? 'fica' : 'ficam'} ${depois}`}</small>{/if}</span>
       </div>
       {#if tipo === 'uso' && salas.length}
         <div class="linha quebra" role="group" aria-label="Para onde foi">{#each salas as s (s)}<button type="button" class="pilula" aria-pressed={destino === s} onclick={() => (destino = destino === s ? '' : s)}>{s}</button>{/each}</div>
@@ -110,7 +113,7 @@
           <input class="entrada" maxlength="200" aria-label="Motivo" bind:value={motivo} placeholder="Ou escreva" /></div>
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <button class="bt tinta todo" data-mao-fim disabled={indo || (depois ?? 0) < 0}>{tipo === 'uso' ? 'Lançar o uso' : tipo === 'entrada' ? 'Dar entrada' : tipo === 'perda' ? 'Registrar a perda' : 'Guardar a contagem'}</button>
+      <button class="bt tinta todo" data-mao-fim disabled={indo || Boolean(nao) || (depois ?? 0) < 0}>{tipo === 'uso' ? 'Lançar o uso' : tipo === 'entrada' ? 'Dar entrada' : tipo === 'perda' ? 'Registrar a perda' : 'Guardar a contagem'}</button>
     </form>
     <section>
       <h3>Na prateleira</h3>

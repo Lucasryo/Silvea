@@ -16,7 +16,7 @@
   const COLUNAS: Coluna[] = [
     { q: 'produzido', t: 'Produzido', v: (r) => r.produzido, diz: reais },
     { q: 'nao_entrou', t: 'Não entrou', v: (r) => r.nao_entrou, diz: menos },
-    { q: 'descontos', t: 'Descontos', v: (r) => r.descontos, diz: menos, larga: true, folga: true },
+    { q: 'descontos', t: 'Descontos', v: (r) => r.descontos, diz: menos, larga: true },
     { q: 'fica', t: 'Fica na clínica', v: (r) => r.fica, diz: menos, larga: true },
     { q: 'ajuste', t: 'Ajuste', v: (r) => r.ajuste, diz: (v) => (v ? comSinal(v) : reais(0)), larga: true, folga: true },
   ];
@@ -71,7 +71,7 @@
   .soma td {
     font-weight: 600;
   }
-  /* No notebook, o nome inteiro vale mais que duas colunas que o caminho ao lado já mostra. */
+  /* No notebook, o nome inteiro vale mais que o ajuste, que o caminho ao lado já mostra. */
   @media (max-width: 1400px) {
     .folga {
       display: none;

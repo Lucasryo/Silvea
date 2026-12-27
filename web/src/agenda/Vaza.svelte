@@ -12,7 +12,7 @@
   import Segmento from '../pecas/Segmento.svelte';
   import { agenda } from './estado.svelte';
   import PopEspera from './PopEspera.svelte';
-  import { parado, parte, passo, perdeu, peso, pior, proximo, serve, soma, type Celula, type Mapa, type Olha } from './vaza';
+  import { deCadaDez, parado, parte, passo, perdidoMarcado, peso, pior, proximo, serve, soma, type Celula, type Mapa, type Olha } from './vaza';
 
   /**
    * Onde a agenda vaza: a semana de sempre, com cada hora pintada pelo tempo que se perde nela. Tocar numa hora abre a
@@ -52,7 +52,7 @@
   const horas10 = (min: number): string => (min >= 60 ? plural(Math.round(min / 60), 'hora parada', 'horas paradas') : `${min} minutos parados`);
   const dura = (min: number): string => (min >= 60 ? `${Math.round(min / 60)} h` : `${min} min`);
   const linhas = $derived(viva ? [
-    { t: 'Ficou vazio', min: viva.conta.vazio_min, s: '', v: viva.valor?.vazio },
+    { t: 'Ficou vazio', min: viva.conta.vazio_min, s: '', v: 0 },
     { t: 'Faltou', min: viva.conta.falta_min, s: viva.conta.faltas ? plural(viva.conta.faltas, pal.pessoa, pal.pessoas) : '', v: viva.valor?.falta },
     { t: 'Desmarcou em cima da hora', min: viva.conta.desmarcou_min, s: viva.conta.desmarcados ? plural(viva.conta.desmarcados, pal.pessoa, pal.pessoas) : '', v: viva.valor?.desmarcou },
   ] : []);
@@ -105,8 +105,8 @@
   {#if erro}<p class="erro" role="alert">{erro}</p>
   {:else if m && !horas.length}<p class="apoio">Ainda não há agenda aberta neste período para comparar.</p>
   {:else if m}
-    <p class="fala"><b>De cada 10 horas abertas, {Math.round((10 * parado(t)) / Math.max(1, t.aberto_min))} ficaram paradas.</b> {#if piores[0]}{alta(nome(piores[0]))} é onde mais {olha === 'atraso' ? 'atrasa' : 'vaza'}{olha === 'atraso' ? '' : `: ${horas10(peso(piores[0], olha))} em ${semanas} semanas`}.{/if}
-      {#if m.hora_vale}Perto de {R(perto(t.valor, 100))} deixaram de entrar, contando cada hora vazia pelo que a hora atendida rendeu, {R(perto(m.hora_vale))}.{/if}</p>
+    <p class="fala"><b>{deCadaDez(parado(t), t.aberto_min)}</b> {#if piores[0]}{alta(nome(piores[0]))} é onde mais {olha === 'atraso' ? 'atrasa' : 'vaza'}{olha === 'atraso' ? '' : `: ${horas10(peso(piores[0], olha))} em ${semanas} semanas`}.{/if}
+      {#if m.hora_vale}{#if perdidoMarcado(v)}O que estava marcado e não veio somava {R(perto(perdidoMarcado(v)))}.{' '}{/if}Cada hora vazia que encher traz perto de {R(perto(m.hora_vale))}, o que a hora atendida rendeu.{/if}</p>
     <div class="rola"><Segmento nome="O que olhar" opcoes={OLHA} valor={olha} onmuda={(x) => (olha = x)} /></div>
     <div class="dois">
       <div>
@@ -135,7 +135,7 @@
             {#each linhas as l, i (l.t)}<li style:--i={i}><span class="cresce">{l.t}{#if l.s}<small>{l.s}</small>{/if}</span><strong>{duracao(l.min)}{#if l.v}<small>{R(perto(l.v))}</small>{/if}</strong><i style:--v={l.min / Math.max(1, viva.conta.aberto_min)}></i></li>{/each}
             {#if viva.conta.atrasados}<li><span class="cresce">Começou atrasado<small>{viva.conta.atrasados} de {plural(viva.conta.vieram, 'atendimento', 'atendimentos')}</small></span><strong>{duracao(Math.round(viva.conta.atraso_min / viva.conta.atrasados))}<small>em média</small></strong></li>{/if}
           </ul>
-          {#if perdeu(viva)}<p class="miudo">Perto de {R(perto(perdeu(viva)))} no período.</p>{/if}
+          {#if perdidoMarcado([viva])}<p class="miudo">O que estava marcado aqui e não veio somava {R(perto(perdidoMarcado([viva])))}.</p>{/if}
           {#if sessao.pode('EditarAgenda')}<button class="bt" disabled={indo} onclick={abre}>Ver quem cabe na próxima {SEMANA[viva.dia]}</button>{/if}
           {#if sem}<p class="miudo" role="status">{sem}</p>{/if}
         </section>

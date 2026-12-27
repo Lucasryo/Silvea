@@ -229,13 +229,81 @@ pub struct Vender {
     pago_antes: i64,
     parcelas: Option<u8>,
     vence_em: Option<Dia>,
+    /// O orçamento fechado de onde o pacote vem: valem o preço e as parcelas dele, e nada novo é cobrado.
+    orcamento_id: Option<Uuid>,
+    /// A pessoa tem um orçamento fechado, e esta é outra venda.
+    #[serde(default)]
+    a_parte: bool,
+}
+
+/// O que o orçamento fechado custa, se ele ainda não virou pacote.
+async fn do_orcamento(tx: &mut Tx, paciente: Uuid, orcamento: Uuid) -> Resposta<i64> {
+    let preco: Option<i64> = sqlx::query_scalar(
+        "select total - desconto from orcamentos where id = $1 and paciente_id = $2 and situacao = 'fechado' for update",
+    )
+    .bind(orcamento)
+    .bind(paciente)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let preco = preco.ok_or(Erro::NaoEncontrado)?;
+    let ja: bool = sqlx::query_scalar(
+        "select exists (select 1 from lancamentos where orcamento_id = $1 and pacote_id is not null and situacao <> 'cancelado')",
+    )
+    .bind(orcamento)
+    .fetch_one(&mut **tx)
+    .await?;
+    if ja {
+        return Err(Erro::conflito("orcamento_com_pacote", "Este orçamento já virou um pacote."));
+    }
+    Ok(preco)
+}
+
+/// O mesmo tratamento já fechado num orçamento: vender o pacote de novo cobraria duas vezes.
+async fn ja_fechou(tx: &mut Tx, v: &Vender) -> Resposta<bool> {
+    Ok(sqlx::query_scalar(
+        "select exists (select 1 from orcamentos o where o.paciente_id = $1 and o.situacao = 'fechado' \
+           and o.respondido_em > now() - interval '12 months' \
+           and (o.total - o.desconto = $2 or exists (select 1 from orcamento_itens i where i.orcamento_id = o.id and i.quantidade = $3 and i.quantidade > 1)) \
+           and exists (select 1 from lancamentos l where l.orcamento_id = o.id and l.situacao <> 'cancelado') \
+           and not exists (select 1 from lancamentos l where l.orcamento_id = o.id and l.situacao <> 'cancelado' and l.pacote_id is not null))",
+    )
+    .bind(v.paciente_id)
+    .bind(v.preco)
+    .bind(i32::from(v.total))
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 /// `POST /pacotes-vendidos`: a venda e as parcelas nascem juntas. O que já foi pago antes da Silvea não volta ao caixa.
-pub async fn vende(State(app): State<App>, Quem(s): Quem, Corpo(v): Corpo<Vender>) -> Resposta<Json<Value>> {
+pub async fn vende(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Corpo(mut v): Corpo<Vender>,
+) -> Resposta<Json<Value>> {
     s.exige(Permissao::VenderPacote)?;
     app.exige_modulo(&s, "pacotes").await?;
-    let nome = texto_certo(v.nome, 2, 120, "Nome")?;
+    let nome = texto_certo(std::mem::take(&mut v.nome), 2, 120, "Nome")?;
+    let id = v.id.unwrap_or_else(novo_id);
+    let mut tx = app.tx(&s).await?;
+    let ja: bool = sqlx::query_scalar("select exists (select 1 from pacotes where id = $1)")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if ja {
+        let p = le(&mut tx, &s, id).await?;
+        tx.commit().await?;
+        return Ok(Json(json!(p)));
+    }
+    if let Some(o) = v.orcamento_id {
+        v.preco = do_orcamento(&mut tx, v.paciente_id, o).await?;
+        v.pago_antes = 0;
+        v.parcelas = None;
+    } else if !v.a_parte && ja_fechou(&mut tx, &v).await? {
+        return Err(Erro::conflito(
+            "orcamento_fechado",
+            "Esta pessoa já fechou um orçamento deste tratamento. Use o orçamento, ou diga que é outra venda.",
+        ));
+    }
     let parcelas = v.parcelas.unwrap_or(1);
     let falta = v.preco - v.pago_antes;
     if !(1..=200).contains(&v.total) || !(0..=v.total).contains(&v.antes) {
@@ -251,14 +319,12 @@ pub async fn vende(State(app): State<App>, Quem(s): Quem, Corpo(v): Corpo<Vender
         return Err(Erro::invalido("parcelas_demais", "São de 1 a 24 parcelas, de um centavo ou mais."));
     }
     confere_dia(v.vence_em)?;
-    let id = v.id.unwrap_or_else(novo_id);
-    let mut tx = app.tx(&s).await?;
     let hoje = extrato::hoje(&mut tx, &s).await?;
     if v.validade.is_some_and(|d| d.0 < hoje || (d.0 - hoje).whole_days() > 366 * 5) {
         return Err(Erro::invalido("dia_invalido", "A validade vai de hoje até cinco anos à frente."));
     }
     let vence = v.vence_em.map_or(hoje, |d| d.0);
-    let linhas: Vec<Value> = if falta > 0 { divide(falta, i16::from(parcelas)) } else { vec![] }
+    let linhas: Vec<Value> = if falta > 0 && v.orcamento_id.is_none() { divide(falta, i16::from(parcelas)) } else { vec![] }
         .into_iter()
         .zip(1usize..)
         .map(|(valor, i)| {
@@ -292,6 +358,17 @@ pub async fn vende(State(app): State<App>, Quem(s): Quem, Corpo(v): Corpo<Vender
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
+    if let Some(o) = v.orcamento_id {
+        // As parcelas do orçamento passam a pagar este pacote. O dinheiro é um só.
+        sqlx::query(
+            "update lancamentos set pacote_id = $2, versao = versao + 1 \
+             where orcamento_id = $1 and tipo = 'entrada' and situacao <> 'cancelado' and pacote_id is null",
+        )
+        .bind(o)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     let p = le(&mut tx, &s, id).await?;
     tx.commit().await?;
     Ok(Json(json!(p)))
@@ -314,6 +391,10 @@ pub async fn muda(
     app.exige_modulo(&s, "pacotes").await?;
     confere_dia(v.validade)?;
     let mut tx = app.tx(&s).await?;
+    let vendido = le(&mut tx, &s, id).await?.l.vendido_em;
+    if v.validade.is_some_and(|d| d < vendido) {
+        return Err(Erro::invalido("dia_invalido", "A validade não pode ser antes do dia da venda."));
+    }
     let nova = escrita(
         concat!(
             "with m as (update pacotes p set validade = $5, versao = p.versao + 1 from (select validade from pacotes where id = $3) a \

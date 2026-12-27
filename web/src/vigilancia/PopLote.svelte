@@ -81,7 +81,7 @@
   {#if erro}<p class="erro" role="alert">{erro} {#if !l}<button class="bt link" onclick={busca}>Tentar de novo</button>{/if}</p>{/if}
   {#snippet pe()}
     {#if l && l.situacao !== 'reprovado'}
-      {#if reprova}<button class="bt solto" onclick={() => (reprova = false)}>Não reprovar</button><button class="bt critico" disabled={motivo.trim().length < 3 || indo} onclick={() => faz('reprovar', { motivo: motivo.trim() }, 'Lote reprovado e pacotes recolhidos.')}>Reprovar o lote</button>
+      {#if reprova}{#if motivo.trim().length < 3}<span class="apoio cresce" role="status">Escreva o motivo.</span>{/if}<button class="bt solto" onclick={() => (reprova = false)}>Não reprovar</button><button class="bt critico" disabled={motivo.trim().length < 3 || indo} onclick={() => faz('reprovar', { motivo: motivo.trim() }, 'Lote reprovado e pacotes recolhidos.')}>Reprovar o lote</button>
       {:else}<button class="bt solto" onclick={() => (reprova = true)}>Reprovar</button><span class="cresce"></span><button class="bt" onclick={(e) => (papel = origemDe(e))}>Etiquetas</button>{#if l.situacao === 'esperando'}<button class="bt tinta" disabled={!l.indicador.quimico || esperaBio || indo} onclick={() => faz('liberar', {}, 'Lote liberado. Os pacotes já podem ser usados.')}>Liberar</button>{/if}{/if}
     {/if}
   {/snippet}

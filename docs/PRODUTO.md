@@ -256,6 +256,19 @@ A consulta tem tudo dentro, em partes no alto da folha. Cada parte já diz, em d
 
 Quanto devolve: abre clínicas que hoje usam papel ou sistema de médico adaptado, e cada uma compra o sistema dela, não um genérico.
 
+## O que a Silvea confere antes de gravar
+Regras que valem na tela e no servidor.
+- **Profissão.** Em clínica de duas profissões, quem atende lê e muda só o prontuário da sua. Alergia e o que a enfermagem registra são de todos.
+- **Alergia.** Todo mundo que atende e a enfermagem registram. Ela aparece na ficha, na janela do horário e no box da internação, e o cuidado que cita a alergia pede conferência.
+- **Nome.** Nome que ninguém tem não vira o parecido: a Silvea diz que não achou, mostra os parecidos e espera o toque.
+- **Dia.** Chegou, faltou e atender existem só no dia do horário. Fora do expediente, o botão diz Marcar mesmo assim.
+- **Dinheiro.** Veio menos, o resto fica numa conta aberta; veio mais, vira crédito. Desconto é aprovado por outra pessoa e, se só há uma que aprova, a tela e o histórico dizem isso. Atendimento sem conta não soma: aparece à parte, com a lista.
+- **Número.** Peso, sinal e temperatura estranhos pedem confirmação, e o impossível é recusado. Leitura errada se corrige com motivo, e as duas ficam.
+- **Papel.** Hora, data, dias e CPF impossíveis não saem. Receita de animal leva espécie, raça, sexo e o último peso, e diz que espécie e dose não são conferidas.
+- **Encerrar.** Ficha preenchida e não guardada segura o encerramento até a pessoa guardar ou descartar.
+- **Pessoa errada.** O atendimento leva o que nasceu nele, inclusive a boca, dente por dente. O que tem vida própria fica, e a tela diz o que conferir.
+- **Cargo.** Trocar o cargo tira os acessos a mais, a não ser que a gerência diga que ficam.
+
 ## No aparelho
 A Silvea se instala pelo navegador, sem loja, no Android, no iPhone, no iPad e no computador. Cada clínica instala a sua, com o nome dela.
 - **Convite:** no celular, uma faixa no alto, uma vez só. Depois fica no menu da pessoa e na busca. Onde o navegador sabe instalar é um botão; no iPhone, três passos.

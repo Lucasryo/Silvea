@@ -2,7 +2,7 @@
 // campo que faz o iPhone dar zoom e fim da página escondido atrás do menu de baixo. Com "janelas", abre os pop-outs.
 // node ferramentas/responsivo.js <320|360|390|deitado|tablet|tablet-deitado|1280> [dentro|janelas] [email...]
 // Com "dentro", entra na ficha, na consulta e em cada parte dela (abre consulta de verdade, no banco de exemplo).
-// Com janelas nada é gravado: todo pedido que grava é barrado. Precisa do servidor na 8081 com os exemplos e do Playwright.
+// Com janelas nada é gravado: todo pedido que grava é barrado. Precisa do servidor na 8081 (ou PORTA) com os exemplos e do Playwright.
 const { chromium } = require('playwright'); const fs = require('fs');
 const TAMANHOS = { 320: [320, 568, 1], 360: [360, 740, 1], 390: [390, 844, 1], deitado: [844, 390, 1], tablet: [820, 1180, 1], 'tablet-deitado': [1180, 820, 1], 1280: [1280, 720, 0], 1440: [1440, 900, 0] };
 const [, , qual = '390', ...resto] = process.argv; const JANELAS = resto.includes('janelas'), DENTRO = resto.includes('dentro'); const T = TAMANHOS[qual]; const PASTA = process.env.CAPTURAS || '';
@@ -54,7 +54,7 @@ const mede = (dedo) => {
 (async () => { const b = await chromium.launch(); const tudo = new Map(), abertas = new Set(); let telas = 0, janelas = 0;
   const conta = (o, l) => l.forEach((x) => { if (!tudo.has(x)) tudo.set(x, new Set()); tudo.get(x).add(o); });
   const gente = resto.filter((x) => x.includes('@')); const filaG = gente.length ? gente : [...GENTE];
-  await Promise.all([0, 1].map(async () => { while (filaG.length) { const quem = filaG.shift(), slug = quem.split('@')[1].split('.')[0], n = quem.split('@')[0], base = `http://${slug}.localhost:8081`;
+  await Promise.all([0, 1].map(async () => { while (filaG.length) { const quem = filaG.shift(), slug = quem.split('@')[1].split('.')[0], n = quem.split('@')[0], base = `http://${slug}.localhost:${process.env.PORTA || 8081}`;
     const c = await b.newContext({ viewport: { width: T[0], height: T[1] }, hasTouch: !!T[2], isMobile: !!T[2], timezoneId: 'America/Sao_Paulo', reducedMotion: 'reduce' });
     await c.addInitScript(() => localStorage.setItem('silvea:instalar', 'nao'));
     const p0 = await c.newPage(); await p0.goto(base + '/entrar'); conta(slug + ' /entrar', await p0.evaluate(mede, !!T[2])); await p0.fill('input[type=email]', quem); await p0.fill('input[type=password]', 'silvea-exemplo'); await p0.keyboard.press('Enter'); await p0.waitForURL(/hoje|comecar|agenda/, { timeout: 15000 }).catch(() => console.log('NAO ENTROU', quem)); await p0.close();

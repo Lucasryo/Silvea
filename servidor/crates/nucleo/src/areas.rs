@@ -1,9 +1,10 @@
 //! As áreas da saúde que a Silvea atende. Cada uma muda a palavra da tela, a ficha e as ferramentas; o resto é igual.
 
 use serde::Serialize;
+use uuid::Uuid;
 
 use crate::{
-    Erro, Resposta,
+    Erro, Permissao, Resposta, Sessao,
     banco::Tx,
     modulos::{self, Ajustes},
 };
@@ -174,6 +175,38 @@ pub fn alguma(escolhidas: &[String], so: &[&str]) -> bool {
 pub const RECEITAM: &[&str] = &["medica", "odonto", "veterinaria"];
 /// As que prescrevem cuidado, nunca remédio: práticas, exercícios e encaminhamento, assinados e em papel.
 pub const PRESCREVEM_CUIDADO: &[&str] = &["psicologia"];
+/// As que têm gente sem conselho próprio, como a esteticista e a podóloga: assinam com o nome. Nas outras, papel de quem
+/// atende só sai com o registro.
+pub const SEM_CONSELHO: &[&str] = &["estetica", "podologia"];
+
+/// Falta o registro a esta pessoa? `conselho` é o da ficha.
+#[must_use]
+pub fn falta_registro(dita: Option<&str>, conselho: Option<&str>, escolhidas: &[String]) -> bool {
+    conselho.is_none_or(|c| c.trim().is_empty())
+        && !SEM_CONSELHO.contains(&da_pessoa(dita, None, escolhidas).id)
+}
+
+/// Confere na hora de assinar o papel de quem atende.
+///
+/// # Errors
+/// `sem_conselho`.
+pub async fn exige_registro(tx: &mut Tx, profissional: Uuid) -> Resposta<()> {
+    let (dita, conselho): (Option<String>, Option<String>) = sqlx::query_as(
+        "select p.area, coalesce(f.conselho, p.conselho) from profissionais p \
+         left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id where p.id = $1",
+    )
+    .bind(profissional)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Erro::SemAcesso)?;
+    if falta_registro(dita.as_deref(), conselho.as_deref(), &da_casa(tx).await?) {
+        return Err(Erro::conflito(
+            "sem_conselho",
+            "Falta o seu registro no conselho para assinar. A gerência preenche em Equipe.",
+        ));
+    }
+    Ok(())
+}
 
 /// As áreas da clínica a que `tx` está presa, como o painel escolheu.
 ///
@@ -219,6 +252,63 @@ pub fn reconhece(
         .find(|a| dita == Some(a.id))
         .or_else(|| casa.iter().find(|a| a.conselho.iter().any(|c| c.eq_ignore_ascii_case(s))))
         .copied()
+}
+
+/// Quem é de outra profissão que a de quem pergunta: os que atendem, e a conta de cada um.
+#[derive(Debug, Default, Clone)]
+pub struct DeOutra {
+    pub profissionais: Vec<Uuid>,
+    pub usuarios: Vec<Uuid>,
+}
+
+impl DeOutra {
+    #[must_use]
+    pub fn tem(&self, profissional: Option<Uuid>) -> bool {
+        profissional.is_some_and(|p| self.profissionais.contains(&p))
+    }
+    #[must_use]
+    pub fn enviou(&self, usuario: Uuid) -> bool {
+        self.usuarios.contains(&usuario)
+    }
+    /// # Errors
+    /// `NaoEncontrado` quando o registro é de outra profissão: para quem pergunta, ele não existe.
+    pub fn exige(&self, profissional: Option<Uuid>) -> Resposta<()> {
+        if self.tem(profissional) { Err(Erro::NaoEncontrado) } else { Ok(()) }
+    }
+}
+
+/// O prontuário é por profissão: em clínica de duas ou mais, quem atende só alcança o que é da área dele. Vem vazio
+/// para a clínica de uma área, e para quem não escreve no prontuário (enfermagem, gerência com a permissão de ler),
+/// que segue vendo o que a permissão dá. Registro de quem não tem área reconhecida continua à vista, e alergia é de
+/// todos. O que a enfermagem anota também: ela cuida de quem é de qualquer profissão. Quem já saiu da clínica conta igual.
+///
+/// No comando, o filtro é `(x.profissional_id = any($n)) is not true`, para a linha sem ninguém também ficar.
+///
+/// # Errors
+/// Quando o banco não responde.
+pub async fn de_outra(tx: &mut Tx, s: &Sessao) -> Resposta<DeOutra> {
+    let Some(minha) = s.area.filter(|_| s.permissoes.tem(Permissao::EditarProntuario)) else {
+        return Ok(DeOutra::default());
+    };
+    let casa = da_casa(tx).await?;
+    type Linha = (Uuid, Option<Uuid>, Option<String>, Option<String>);
+    let todos: Vec<Linha> = sqlx::query_as(
+        "select p.id, p.usuario_id, p.area, coalesce(f.conselho, p.conselho) from profissionais p \
+         left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id \
+         left join usuarios u on u.clinica_id = p.clinica_id and u.id = p.usuario_id where u.cargo is distinct from 'Enfermagem'",
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut l = DeOutra::default();
+    for (id, usuario, dita, conselho) in todos {
+        let area = reconhece(dita.as_deref(), conselho.as_deref(), &casa);
+        if s.profissional == Some(id) || area.is_none_or(|a| a.id == minha) {
+            continue;
+        }
+        l.profissionais.push(id);
+        l.usuarios.extend(usuario);
+    }
+    Ok(l)
 }
 
 /// Os ids que o painel mandou, sem repetir e na ordem.

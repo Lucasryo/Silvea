@@ -7,13 +7,16 @@
   import Carteirinha from '../convenios/Carteirinha.svelte';
   import Escolhe from '../convenios/Escolhe.svelte';
   import { opcoes } from '../convenios/opcoes.svelte';
-  import { pede, recado } from '../nucleo/api';
+  import { tick } from 'svelte';
+  import { ErroApi, le, pede, recado } from '../nucleo/api';
   import { uuid7 } from '../nucleo/id';
-  import type { Id, Paciente } from '../nucleo/tipos';
-  import { cpf } from '../pacientes/diz';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import type { Id, Lista, Paciente } from '../nucleo/tipos';
+  import { cpf, telefone as arruma, TELEFONE_PEDE, telefoneCerto } from '../pacientes/diz';
+  import type { Parecida } from './parecida';
 
-  /** Ficha nova: só o nome segura. O resto entra se a pessoa estiver com o documento na mão, ou depois. */
-  const { nome: comeco = '', onpronto }: { nome?: string; onpronto: (p: Paciente) => void } = $props();
+  /** Ficha nova: só o nome segura. O resto entra se a pessoa estiver com o documento na mão, ou depois. `jaTinha` diz que a pessoa escolheu uma ficha que a clínica já guardava. */
+  const { nome: comeco = '', onpronto }: { nome?: string; onpronto: (p: Paciente, jaTinha?: boolean) => void } = $props();
   // svelte-ignore state_referenced_locally
   let nome = $state(comeco);
   let nascimento = $state('');
@@ -24,18 +27,74 @@
   let mais = $state(false);
   let doc = $state('');
   const v = $state(lugarVazio());
+  type Campo = 'nome' | 'nascimento' | 'telefone' | 'cpf';
+  /** Cada erro fica no seu campo, e some quando a pessoa mexe nele. O que não é de campo nenhum vai no pé. */
+  let ruins = $state<Partial<Record<Campo, string>>>({});
   let erro = $state('');
   let indo = $state(false);
+  let form = $state<HTMLFormElement>();
+  let dia = $state<HTMLInputElement>();
+  /** Fichas que podem ser desta pessoa. Perguntadas uma vez: dito que é outra, não se pergunta de novo por ela. */
+  let parecidas = $state.raw<Parecida[]>([]);
+  const outras = new Set<Id>();
   // O mesmo id em toda tentativa: apertar duas vezes não cria duas fichas.
   const id = uuid7();
   /** Criada, mas uma parte ainda não entrou: a próxima tentativa muda esta, em vez de criar outra. */
   let feita: Paciente | null = null;
   const quem = $derived(opcoes.itens?.find((o) => o.id === convenio)?.nome ?? '');
 
+  const DO_SERVIDOR: Record<string, Campo> = { nome_invalido: 'nome', nascimento_invalido: 'nascimento', telefone_invalido: 'telefone', cpf_invalido: 'cpf', cpf_repetido: 'cpf' };
+  async function aponta(r: Partial<Record<Campo, string>>): Promise<void> {
+    ruins = r;
+    if (r.cpf) mais = true;
+    await tick();
+    form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }
+  function confere(): Partial<Record<Campo, string>> {
+    const r: Partial<Record<Campo, string>> = {};
+    if (nome.trim().length < 3) r.nome = 'Escreva o nome completo.';
+    if (dia?.validity.badInput) r.nascimento = 'Complete a data ou apague.';
+    else if (nascimento && (nascimento > sessao.hoje || nascimento < '1900-01-01')) r.nascimento = 'Confira a data de nascimento.';
+    if (telefone.trim() && !telefoneCerto(telefone)) r.telefone = TELEFONE_PEDE;
+    return r;
+  }
+  /** Já existe ficha desta pessoa? Só pergunta: sem resposta do servidor, a ficha nasce do mesmo jeito. */
+  async function procura(): Promise<Parecida[]> {
+    if (feita || !sessao.pode('VerFichaPaciente') || !(nascimento || telefone.trim() || doc.trim())) return [];
+    const { itens } = await pede<Lista<Parecida>>('POST', '/pacientes/parecidas', { nome: nome.trim(), telefone: telefone.trim() || null, nascimento: nascimento || null, cpf: doc.trim() || null }).catch(() => ({ itens: [] }));
+    return itens.filter((x) => !outras.has(x.id));
+  }
+  async function usa(x: Parecida): Promise<void> {
+    if (indo) return;
+    indo = true;
+    erro = '';
+    try {
+      onpronto(await le<Paciente>(`/pacientes/${x.id}`), true);
+    } catch (e) {
+      erro = recado(e);
+    }
+    indo = false;
+  }
+  function eOutra(): void {
+    for (const x of parecidas) outras.add(x.id);
+    parecidas = [];
+    void cria();
+  }
+
   async function salva(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     if (indo) return;
-    if (nome.trim().length < 3) return void (erro = 'Escreva o nome completo.');
+    erro = '';
+    const r = confere();
+    if (Object.keys(r).length) return aponta(r);
+    ruins = {};
+    indo = true;
+    parecidas = await procura();
+    indo = false;
+    if (!parecidas.length) await cria();
+  }
+  async function cria(): Promise<void> {
+    if (indo) return;
     indo = true;
     erro = '';
     const corpo = { nome: nome.trim(), nascimento: nascimento || null, telefone: telefone.trim() || null, cpf: doc.trim() || null, convenio_id: convenio, convenio_validade: (convenio && validade) || null };
@@ -45,26 +104,33 @@
       if (Object.keys(resto).length) await grava(`/pacientes/${id}/ficha`, { versao: 0, faltam: {} }, resto);
       onpronto(feita);
     } catch (x) {
-      erro = recado(x);
+      const c = x instanceof ErroApi ? DO_SERVIDOR[x.codigo] : undefined;
+      if (c) await aponta({ [c]: recado(x) });
+      else erro = recado(x);
       // O que está errado pode estar no bloco fechado.
       if (doc || v.rua) mais = true;
     }
     indo = false;
   }
+  const eid = $props.id();
 </script>
 
+{#snippet ruim(c: Campo)}{#if ruins[c]}<small class="erro" id="{eid}{c}" role="alert">{ruins[c]}</small>{/if}{/snippet}
+
 {#if pal.bicho}{#await import('../areas/animal/NovoAnimal.svelte') then { default: NovoAnimal }}<NovoAnimal nome={comeco} {onpronto} />{/await}
-{:else}<form class="pilha" onsubmit={salva}>
-  <label class="campo"><span>Nome completo</span><input class="entrada" bind:value={nome} autocomplete="off" data-foco {@attach aoChegar} aria-invalid={erro && nome.trim().length < 3 ? 'true' : undefined} /></label>
+{:else}
+{#if parecidas.length}{#await import('./Parecidas.svelte') then { default: Parecidas }}<Parecidas itens={parecidas} {indo} {erro} onusa={usa} onoutra={eOutra} onvolta={() => { parecidas = []; erro = ''; }} />{/await}{/if}
+<form class="pilha" novalidate onsubmit={salva} bind:this={form} hidden={parecidas.length > 0}>
+  <label class="campo"><span>Nome completo</span><input class="entrada" bind:value={nome} autocomplete="off" data-foco {@attach aoChegar} oninput={() => delete ruins.nome} aria-invalid={ruins.nome ? 'true' : undefined} aria-describedby={ruins.nome ? `${eid}nome` : undefined} />{@render ruim('nome')}</label>
   <div class="dois">
-    <label class="campo"><span>Nascimento</span><input class="entrada" type="date" bind:value={nascimento} /></label>
-    <label class="campo"><span>Telefone</span><input class="entrada" type="tel" bind:value={telefone} autocomplete="off" placeholder="(11) 90000-0000" /></label>
+    <label class="campo"><span>Nascimento</span><input class="entrada" type="date" min="1900-01-01" max={sessao.hoje} bind:this={dia} bind:value={nascimento} oninput={() => delete ruins.nascimento} aria-invalid={ruins.nascimento ? 'true' : undefined} aria-describedby={ruins.nascimento ? `${eid}nascimento` : undefined} />{@render ruim('nascimento')}</label>
+    <label class="campo"><span>Telefone</span><input class="entrada" type="tel" bind:value={telefone} maxlength="21" autocomplete="off" placeholder="(11) 90000-0000" oninput={() => { telefone = arruma(telefone); delete ruins.telefone; }} aria-invalid={ruins.telefone ? 'true' : undefined} aria-describedby={ruins.telefone ? `${eid}telefone` : undefined} />{@render ruim('telefone')}</label>
   </div>
   <Escolhe valor={convenio} onmuda={(x) => { if (x !== convenio) numero = validade = ''; convenio = x; }} />
   {#if convenio}{#key convenio}<Carteirinha convenio={quem} pessoa={nome.trim()} bind:numero bind:validade />{/key}{/if}
   {#if mais}
     <section class="mais pilha sobe" aria-label="CPF e endereço">
-      <label class="campo"><span>CPF</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" type="tel" autofocus maxlength="14" autocomplete="off" bind:value={doc} oninput={() => (doc = cpf(doc))} /></label>
+      <label class="campo"><span>CPF</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" type="tel" autofocus maxlength="14" autocomplete="off" bind:value={doc} oninput={() => { doc = cpf(doc); delete ruins.cpf; }} aria-invalid={ruins.cpf ? 'true' : undefined} aria-describedby={ruins.cpf ? `${eid}cpf` : undefined} />{@render ruim('cpf')}</label>
       <Lugar {v} />
     </section>
   {:else}
@@ -79,6 +145,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+    align-items: start;
   }
   .abre {
     display: grid;
@@ -111,11 +178,14 @@
     z-index: 1;
     margin: 0 -2px -12px;
     padding: 8px 2px 14px;
-    background: var(--papel);
+    background: var(--fundo-pe, var(--papel));
   }
   /* O botão preso não pode cobrir o campo em que se escreve. */
   form :global(.entrada) {
     scroll-margin-bottom: 88px;
+  }
+  form[hidden] {
+    display: none;
   }
   .erro:empty {
     display: none;

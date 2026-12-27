@@ -120,7 +120,7 @@ class Conversa {
     const m = this.#m;
     if (!m) return [];
     const c = m.contexto();
-    return prontos((x) => (typeof x === 'string' ? m.sabe(x) : m.podePedir(x.faz, c))).filter((a) => !jeito.v.atalhos.some((b) => b.id === a.id || b.nome === a.nome));
+    return prontos((x) => (typeof x === 'string' ? m.sabe(x) : m.podePedir(x.faz, c)), c.atesta).filter((a) => !jeito.v.atalhos.some((b) => b.id === a.id || b.nome === a.nome));
   }
   /** O que ela mais pede, já em forma de atalho. */
   get costuma(): string[] {
@@ -318,7 +318,9 @@ class Conversa {
 
     const outra = this.#ultimaPergunta && this.#motor.mesmaPergunta(this.#ultimaPergunta, texto);
     if (outra && (await this.#pergunta(outra, f))) return;
-    if ((pareceP(texto) || this.#motor.deAlguem(texto)) && (await this.#pergunta(texto, f))) return;
+    // Ordem nunca recebe a resposta de uma pergunta: quem lê por cima acharia que foi feito.
+    const ordem = this.#motor.ehOrdem(texto);
+    if (((pareceP(texto) && !ordem) || this.#motor.deAlguem(texto)) && (await this.#pergunta(texto, f))) return;
 
     const querPapel = COM_PAPEL.test(texto);
     f.etapa = 'Entendendo o pedido';
@@ -327,14 +329,14 @@ class Conversa {
     const tela = texto.length < 40 ? doSistema(TELAS.filter((t) => t.pode() && t.raiz !== 'assistente')).find((t) => casa(t.nome, texto.replace(/^(?:abr\w+|ir para|vai para|mostra\w*|ver) (?:o |a |os |as )?/i, ''))) : undefined;
     if (tela) return void (f.c = { t: 'diz', texto: `${tela.nome} é uma tela. Quer ir para lá?`, tela: { raiz: tela.raiz, nome: tela.nome } });
     const fora = this.#motor.foraDaqui(texto, c);
-    if (fora) return void (f.c = { t: 'diz', texto: fora === 'receita' && !c.receita ? 'Receita de remédio não faz parte do sistema da sua profissão.' : fora === 'exame' && !c.exame ? 'Pedido de exame não faz parte do sistema da sua profissão.' : 'O seu acesso não inclui isso. A gerência pode mudar em Quem pode o quê.' });
+    if (fora) return void (f.c = { t: 'diz', texto: fora === 'receita' && !c.receita ? 'Receita de remédio não faz parte do sistema da sua profissão.' : fora === 'atestado' && c.atesta === false ? 'Atestado não faz parte do sistema da sua profissão. A declaração de comparecimento, sim: peça assim que eu levo para o papel.' : fora === 'exame' && !c.exame ? 'Pedido de exame não faz parte do sistema da sua profissão.' : 'O seu acesso não inclui isso. A gerência pode mudar em Quem pode o quê.' });
     // Só um nome: quem é, com a ficha a um toque.
     if (this.#motor.podePedir('ficha', c) && /^[\p{L}'. -]{3,60}$/u.test(texto) && texto.split(' ').length < 5) {
       f.etapa = 'Procurando quem é';
       const { itens } = await le<Lista<PacienteCurto>>(`/pacientes?busca=${encodeURIComponent(texto)}`).catch(() => ({ itens: [] as PacienteCurto[] }));
       if (itens.length) return this.#abre([{ faz: 'ficha', frase: texto, quem: { v: texto, trecho: texto } }], f);
     }
-    if (/ \S/.test(texto) && (await this.#pergunta(texto, f))) return;
+    if (!ordem && / \S/.test(texto) && (await this.#pergunta(texto, f))) return;
 
     if (await this.#motor.podeIa()) {
       const antes = this.falas.slice(0, -2).flatMap((x) => (x.c ? [{ quem: x.quem, texto: diz(x.c) }] : []));
@@ -345,8 +347,12 @@ class Conversa {
       if (this.#corta === corta) this.naIa = false;
       if (corta.signal.aborted) return void (f.c = { t: 'diz', texto: 'Parei de ler, e nada foi feito. Escreva de outro jeito, ou peça de novo.' });
       if (r?.passos.length) return this.#abre(r.passos, f, undefined, querPapel, true);
-      if (r?.pergunta && (await this.#pergunta(emPalavras(r.pergunta), f))) return;
-      if (r?.fala) return void (f.c = { t: 'diz', texto: r.fala });
+      if (!ordem && r?.pergunta && (await this.#pergunta(emPalavras(r.pergunta), f))) return;
+      if (!ordem && r?.fala) return void (f.c = { t: 'diz', texto: r.fala });
+    }
+    if (ordem) {
+      const abre = new Map(doSistema(TELAS.filter((t) => t.pode())).map((t) => [t.raiz, t.nome]));
+      return void (f.c = { t: 'diz', ...this.#motor.naoSei(texto, (raiz) => abre.get(raiz) ?? null) });
     }
     f.c = { t: 'diz', texto: 'Essa eu ainda não sei fazer. Diga com o que fazer, para quem e quando. Por exemplo:', sugere: this.sugestoes() };
   }
@@ -355,7 +361,7 @@ class Conversa {
     if (!this.#m) return [];
     const c = this.#motor.contexto();
     return [
-      ...(this.#motor.podePedir('marcar', c) ? ['Marcar ___ na sexta às 10h'] : []), ...(this.#motor.podePedir('atestado', c) ? ['Atestado de 2 dias para ___'] : []),
+      ...(this.#motor.podePedir('marcar', c) ? ['Marcar ___ na sexta às 10h'] : []), ...(this.#motor.podePedir('atestado', c) ? [c.atesta === 'texto' ? 'Atestado para ___' : 'Atestado de 2 dias para ___'] : []),
       ...this.#motor.exemplos().filter((x) => !/pagou/.test(x)).slice(0, 2), ...(this.#motor.podePedir('tarefa', c) ? ['Me lembra de ligar para ___ às 15h'] : []),
     ].slice(0, 4);
   }
@@ -521,7 +527,11 @@ class Conversa {
       if (!p.passo) return void (f.c = { t: 'diz', texto: 'Este não dá para desfazer daqui.' });
       const { r } = await avisos.quieto(() => passos.volta(p.passo!));
       void r;
-      f.c = { t: 'diz', texto: passos.desfeitos.has(p.passo) ? `Desfeito: ${p.titulo.toLowerCase()}${p.quem ? `, ${p.quem.nome}` : ''}.` : 'Antes de desfazer, veja o cartão que abriu.' };
+      // Mudou ou saiu da agenda e voltou: diz onde o horário está agora, lido de novo.
+      const h = p.horario && p.faz !== 'marcar' && passos.desfeitos.has(p.passo) ? await le<Compromisso>(`/agenda/compromissos/${p.horario}`).catch(() => null) : null;
+      if (h) agenda.aplica(h);
+      const era = h && partes(h.inicio, sessao.fuso);
+      f.c = { t: 'diz', texto: passos.desfeitos.has(p.passo) ? `Desfeito: ${p.titulo.toLowerCase()}${p.quem ? `, ${p.quem.nome}` : ''}.${era ? ` O horário está na agenda: ${this.#motor.diaClaro(era.dia, sessao.hoje).toLowerCase()} às ${hora(era.min)}.` : ''}` : 'Antes de desfazer, veja o cartão que abriu.' };
     } else if (s === 'comprovante' && comHorario) {
       await this.comprovante(pedidoDe(comHorario)!.horario!);
       f.c = { t: 'diz', texto: 'O comprovante está aberto.' };
@@ -538,7 +548,12 @@ class Conversa {
     if (!x?.opcoes?.length) return null;
     const v = x.opcoes.filter((o) => casa(o.t, texto.replace(/^(?:é |com |para |pra )?(?:o |a )?(?=\S)/i, '').replace(/[.!]+$/, '')));
     const o = v.length === 1 ? v[0] : undefined;
-    return o ? () => c.muda(x.k, x.jeito === 'paciente' ? { id: o.v, nome: o.t } : o.v, o.t) : null;
+    if (!o) return null;
+    if (x.jeito === 'quando') {
+      const h = this.#motor.deOpcao(o.v);
+      return () => c.muda(x.k, h, `${this.#motor.diaClaro(h.dia, sessao.hoje)} às ${hora(h.min)}`);
+    }
+    return () => c.muda(x.k, x.jeito === 'paciente' ? { id: o.v, nome: o.t } : o.v, o.t);
   }
   /** O cartão vai para baixo da frase nova: o de cima não fica pedindo resposta. */
   #desce(de: Fala, para: Fala, c: Caso): void {
@@ -557,10 +572,11 @@ class Conversa {
     if (a.hora && !a.dia && q) p.dia = { v: q.dia, trecho: c.p.dia?.trecho ?? '' };
     if (a.dia && !a.hora && !a.turno && c.p.hora) p.hora = c.p.hora;
     if (a.turno && !a.hora) delete p.hora;
-    if (a.area && !a.prof) delete p.prof;
+    if ((a.area || a.qual) && !a.prof) delete p.prof;
+    if (a.prof) delete p.qual;
     const novo = this.#regras.caso(p, { ...c.m, aberto: c.v<{ id: Id; nome: string }>('quem') ? { ...c.v<{ id: Id; nome: string }>('quem')!, de: 'desta conversa', consulta: c.m.aberto?.consulta ?? null } : c.m.aberto });
     await novo.olha();
-    const mudou = new Set([...(a.dia || a.hora || a.turno ? ['quando'] : []), ...(a.prof || a.area ? ['prof'] : []), ...(a.tipo ? ['tipo'] : [])]);
+    const mudou = new Set([...(a.dia || a.hora || a.turno ? ['quando'] : []), ...(a.prof || a.area || a.qual ? ['prof'] : []), ...(a.tipo ? ['tipo'] : [])]);
     for (const x of c.campos) if (x.de === 'você disse agora' && !mudou.has(x.k)) await novo.muda(x.k, x.v, x.t);
     if (this.#querem.has(c)) this.#querem.add(novo);
     this.#desce(f, da, novo);

@@ -5,7 +5,7 @@ import { chamar, conversa, faixa, prazo, quandoCurto, respondeu, urgencia } from
 const HOJE = '2026-12-21';
 const orc = (m: Partial<OrcamentoCurto> = {}): OrcamentoCurto => ({
   id: 'o', paciente: { id: 'p', nome: 'Bruno Lacerda' }, profissional_id: null, titulo: 'Fisioterapia, 10 sessões', origem: 'balcao', situacao: 'enviado',
-  total: 120000, desconto: 0, a_pagar: 120000, parcelas: 3, valido_ate: '2027-01-13', chamar_em: HOJE, motivo: null, chance: 80, chance_motivos: [],
+  total: 120000, desconto: 0, a_pagar: 120000, parcelas: 3, pacote_id: null, valido_ate: '2027-01-13', chamar_em: HOJE, motivo: null, chance: 80, chance_motivos: [],
   criado_em: '', enviado_em: '', visto_em: null, visto_vezes: 0, respondido_em: null, versao: 2, ...m,
 });
 const guia = (m: Partial<Guia> = {}): Guia => ({

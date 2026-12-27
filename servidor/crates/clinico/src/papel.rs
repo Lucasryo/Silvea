@@ -8,7 +8,7 @@ use assinatura::{
 };
 use axum::{extract::State, response::Response};
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao,
+    App, Erro, Permissao, Resposta, Sessao, areas,
     banco::Tx,
     erro::{Busca, Caminho},
     sessao::Quem,
@@ -422,13 +422,16 @@ pub async fn receita(
     s.exige(Permissao::VerProntuario)?;
     let lida = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     let l: Assinada = sqlx::query_as(
         "select paciente_id, profissional_id, situacao, itens, cuidado, \
-             case when $2 then anota_leitura($3, paciente_id) end as anotou from receitas where id = $1",
+             case when $2 then anota_leitura($3, paciente_id) end as anotou from receitas \
+         where id = $1 and (profissional_id = any($4)) is not true",
     )
     .bind(id)
     .bind(lida.nova)
     .bind(s.usuario)
+    .bind(outra.profissionais)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
@@ -548,6 +551,7 @@ pub async fn atendimento(
     s.exige(Permissao::VerProntuario)?;
     let lida = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     let l: Atendido = sqlx::query_as(
         "select a.paciente_id, a.profissional_id, a.texto, a.marcas, a.exame, a.situacao = 'aberto' as aberto, \
              to_char(a.comecou_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI') as quando, \
@@ -558,12 +562,14 @@ pub async fn atendimento(
                      to_char(v.aceito_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI'), ' e disse estar em ', v.lugar, '.', \
                      ' Sem consulta presencial antes: ' || v.excecao) \
                  from videos v where v.atendimento_id = a.id and v.comecou_em is not null order by v.comecou_em, v.id) as videos, \
-             case when $2 then anota_leitura($3, a.paciente_id) end as anotou from atendimentos a where a.id = $1",
+             case when $2 then anota_leitura($3, a.paciente_id) end as anotou from atendimentos a \
+         where a.id = $1 and (a.profissional_id = any($5)) is not true",
     )
     .bind(id)
     .bind(lida.nova)
     .bind(s.usuario)
     .bind(&s.clinica.fuso)
+    .bind(outra.profissionais)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;

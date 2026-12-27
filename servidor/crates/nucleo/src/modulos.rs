@@ -315,6 +315,12 @@ pub fn fora(
         .then_some(Fora::AindaNao)
 }
 
+/// Quem atende com conversa e papel não guarda material: o estoque nasce desligado, e a gerência liga se precisar.
+#[must_use]
+pub fn nasce_desligado(m: &Modulo, areas: &[String]) -> bool {
+    m.id == "estoque" && !areas.is_empty() && areas.iter().all(|a| SEM_SALA.contains(&a.as_str()))
+}
+
 /// Junta o que a clínica escolheu com o que a Silvea deixa. Quem ganhou o módulo da Silvea e nunca mexeu nele já o
 /// encontra ligado; quem desligou por conta própria continua com ele desligado.
 #[must_use]
@@ -330,7 +336,8 @@ pub fn junta(
         let excecao = excecoes.iter().find(|e| e.modulo == m.id);
         let porque = fora(m, clinica, areas, do_plano, alcances.iter().find(|a| a.modulo == m.id), excecao);
         let dado = porque.is_none() && m.padrao == Desligado && excecao.is_some_and(|e| e.estado == "ligado");
-        if porque.is_none() && !dado {
+        let nasce = porque.is_none() && excecao.is_none() && nasce_desligado(m, areas);
+        if porque.is_none() && !dado && !nasce {
             continue;
         }
         proprios
@@ -550,6 +557,23 @@ mod testes {
         assert!(de(&["odonto", "estetica"], "mapa_aplicacao").0, "quem atende as duas tem as duas");
         assert!(de(&[], "vacinas").0 && !de(&[], "grupos").0, "sem escolha é médica");
         assert!(de(&["psicologia"], "estoque").0, "o essencial é de todas");
+        // Sem ninguém ter escolhido: quem não usa material começa sem estoque, e a escolha da clínica vence.
+        let nasce = |areas: &[&str], proprios: Ajustes| {
+            let areas: Vec<String> = areas.iter().map(|a| (*a).to_owned()).collect();
+            ligado(&junta(proprios, c, &areas, &[], &[], &[]), "estoque", c, u, Cargo::Gerencia, None)
+        };
+        assert!(!nasce(&["nutricao"], Ajustes::new()) && nasce(&["nutricao", "estetica"], Ajustes::new()));
+        assert!(nasce(&["medica"], Ajustes::new()));
+        let quis = Ajuste {
+            modulo: "estoque".into(),
+            estado: "ligado".into(),
+            cargos: vec![],
+            usuarios: vec![],
+            porcentagem: 100,
+            versao: 1,
+            fora: None,
+        };
+        assert!(nasce(&["nutricao"], Ajustes::from([("estoque".to_owned(), quis)])));
     }
 
     /// Área digitada errada esconderia o módulo de todo mundo.

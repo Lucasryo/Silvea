@@ -70,11 +70,11 @@ export class Catalogo {
     } else avisos.ruim(recado(e));
   }
   /** Muda uma ficha. O Desfazer vem do passo que o servidor criou. */
-  async muda<Q extends Qual>(q: Q, x: Ficha[Q], m: Partial<Ficha[Q]>, diz: string): Promise<boolean> {
+  async muda<Q extends Qual>(q: Q, x: Ficha[Q], m: Partial<Ficha[Q]>, diz: string, volta?: () => void): Promise<boolean> {
     this.#poe(q, { ...x, ...m });
     try {
       await this.#grava(q, { ...x, ...m }, 'profissionais' in m);
-      avisos.mostra(diz);
+      avisos.mostra(diz, volta);
       return true;
     } catch (e) {
       this.#poe(q, x);

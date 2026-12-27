@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { pal } from '../areas/palavras.svelte';
+  import { naFala, naFolha, pal } from '../areas/palavras.svelte';
   import { le, recado } from '../nucleo/api';
   import { horaDe, partes } from '../nucleo/tempo';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -41,7 +41,8 @@
   <li class={['sobe', { riscado: p.desfeito, volta: p.desfaz }]} style:--i={Math.min(i, 8)}>
     <time datetime={p.quando}>{quando(p)}</time>
     <span class="oque">
-      <b>{p.titulo}</b>
+      <b>{naFolha(p.titulo)}</b>
+      {#if p.detalhe}<span class="mudou">{naFolha(naFala(p.detalhe, 'dono'))}</span>{/if}
       <small>{p.desfeito ? `Desfeito por ${p.desfeito.por ? primeiro(p.desfeito.por) : 'alguém'}, ${p.desfeito.hora}` : (p.quem ?? `O ${pal.dono}, pelo celular`)}</small>
     </span>
     {#if p.pode_desfazer}<button class="bt pequeno" onclick={(e) => passos.volta(p.id, false, origemDe(e))}>Desfazer</button>
@@ -101,6 +102,11 @@
   b {
     display: block;
     font-weight: 550;
+  }
+  .mudou {
+    display: block;
+    font-size: 13px;
+    overflow-wrap: anywhere;
   }
   small {
     color: var(--tinta-2);

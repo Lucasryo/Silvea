@@ -36,8 +36,6 @@ export interface Sistema {
   receita?: boolean;
   /** Prescreve prática, orientação e encaminhamento, em folha assinada. Nunca remédio. */
   cuidado?: boolean;
-  /** Atende com conversa e papel: o Estoque não entra no menu. */
-  semMaterial?: boolean;
 }
 /** Como a casa trabalha. Quem atende sozinha não tem recepção, recado interno nem sala para dividir. */
 export type Jeito = 'sozinho' | 'equipe';
@@ -64,7 +62,7 @@ export const SISTEMAS: Record<AreaId, Sistema> = {
     nomes: { arcada: 'Boca em 3D' },
   },
   nutricao: {
-    id: 'nutricao', nome: 'Nutrição', ato: 'consulta', conselho: 'CRN', semMaterial: true, alergia: true,
+    id: 'nutricao', nome: 'Nutrição', ato: 'consulta', conselho: 'CRN', alergia: true,
     partes: [
       { id: 'texto', nome: 'Conversa' },
       { id: 'medidas', nome: 'Medidas', modulo: 'modelos_especialidade', fichas: ['antropometria'], largo: true },
@@ -95,7 +93,7 @@ export const SISTEMAS: Record<AreaId, Sistema> = {
     nomes: { vacinas: 'Prevenção' },
   },
   psicologia: {
-    id: 'psicologia', nome: 'Psicologia', ato: 'sessão', conselho: 'CRP', semMaterial: true, cuidado: true,
+    id: 'psicologia', nome: 'Psicologia', ato: 'sessão', conselho: 'CRP', cuidado: true,
     partes: [
       { id: 'texto', nome: 'Sessão' },
       { id: 'sigilosa', nome: 'Só você lê', modulo: 'nota_sigilosa' },
@@ -114,12 +112,12 @@ export const SISTEMAS: Record<AreaId, Sistema> = {
     menu: DE_SESSAO, nomes: { atendimento: 'Sessões' },
   },
   fono: {
-    id: 'fono', nome: 'Fonoaudiologia', ato: 'sessão', conselho: 'CREFONO', semMaterial: true,
+    id: 'fono', nome: 'Fonoaudiologia', ato: 'sessão', conselho: 'CREFONO',
     partes: [{ id: 'texto', nome: 'Sessão' }, { id: 'garganta', nome: 'Boca e garganta', modulo: 'boca_garganta', largo: true }, { id: 'exame', nome: 'Fala e deglutição', modulo: 'modelos_especialidade', fichas: ['fala_e_degluticao'] }, CASA, TRATA],
     menu: DE_SESSAO, nomes: { atendimento: 'Sessões' },
   },
   terapia_ocupacional: {
-    id: 'terapia_ocupacional', nome: 'Terapia ocupacional', ato: 'sessão', conselho: 'CREFITO', semMaterial: true,
+    id: 'terapia_ocupacional', nome: 'Terapia ocupacional', ato: 'sessão', conselho: 'CREFITO',
     partes: [{ id: 'texto', nome: 'Sessão' }, { id: 'exame', nome: 'Atividades do dia', modulo: 'modelos_especialidade', fichas: ['atividades_do_dia'] }, { id: 'comodos', nome: 'A casa', modulo: 'casa_comodos', largo: true }, CASA, TRATA],
     menu: DE_SESSAO, nomes: { atendimento: 'Sessões' },
   },
@@ -159,7 +157,7 @@ export function ordemDoMenu(areas: AreaId[], jeito: Jeito = 'equipe'): string[] 
   return [...new Set([...COMUNS, ...s.flatMap((x) => x.menu.filter((m) => !FIM.includes(m))), ...FIM])].filter(cabe);
 }
 export const ehDoSistema = (raiz: string, areas: AreaId[], jeito: Jeito = 'equipe'): boolean =>
-  !(jeito === 'sozinho' && DE_EQUIPE.includes(raiz)) && !(raiz === 'estoque' && areas.length > 0 && areas.every((a) => SISTEMAS[a].semMaterial)) && (!DE_PROFISSAO.includes(raiz) || areas.some((a) => SISTEMAS[a].menu.includes(raiz)));
+  !(jeito === 'sozinho' && DE_EQUIPE.includes(raiz)) && (!DE_PROFISSAO.includes(raiz) || areas.some((a) => SISTEMAS[a].menu.includes(raiz)));
 /** O nome só muda quando todas as áreas à vista concordam: numa casa mista vale o comum. */
 export function nomeDaTela(raiz: string, areas: AreaId[]): string | undefined {
   const n = new Set(areas.map((a) => SISTEMAS[a].nomes?.[raiz]));

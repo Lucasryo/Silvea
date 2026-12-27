@@ -13,6 +13,7 @@
   import { alta, diaFalado, horaDe, partes, somaDias } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Compromisso, Dia, Profissional } from '../nucleo/tipos';
+  import { disca, telefone } from '../pacientes/diz';
   import { fichas } from '../pecas/fichas.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -136,7 +137,7 @@
                     {const fone = $derived(fichas.de(c.paciente.id)?.telefone)}
                     <div class="linha">
                       <span class="hora">{horaDe(c.inicio, sessao.fuso)}</span>
-                      <span class="cresce corta"><b>{c.paciente.nome}</b>{#if fone}<a href="tel:{fone.replace(/\D/g, '')}">{fone}</a>{:else}<small>{agenda.prof(c.profissional_id)?.curto ?? ''}</small>{/if}</span>
+                      <span class="cresce corta"><b>{c.paciente.nome}</b>{#if fone}<a href="tel:{disca(fone)}">{telefone(fone)}</a>{:else}<small>{agenda.prof(c.profissional_id)?.curto ?? ''}</small>{/if}</span>
                       {#if fone}<Pede {c} {fone} />{/if}
                       <button class="bt" onclick={() => agenda.passa(c.id, 'confirmado')}>Confirmou</button>
                     </div>

@@ -45,7 +45,7 @@
 {:else}
   <div class="campo acha">
     <label for={id}>Tutor</label>
-    <input {id} class="entrada" role="combobox" aria-expanded={Boolean(itens)} aria-controls="{id}-l" aria-activedescendant={itens ? `${id}-${vez}` : undefined} autocomplete="off" placeholder="Nome ou telefone" bind:value={texto} oninput={digita} onkeydown={tecla} />
+    <input {id} class="entrada" role="combobox" aria-expanded={Boolean(itens)} aria-controls="{id}-l" aria-activedescendant={itens ? `${id}-${vez}` : undefined} autocomplete="off" placeholder="Nome ou telefone" bind:value={texto} oninput={digita} onkeydown={tecla} onfocus={() => !itens && digita()} onblur={() => { n++; clearTimeout(t); itens = null; }} />
     {#if itens}
       <ul id="{id}-l" role="listbox" aria-label="Tutores">
         {#each itens as x, i (x.id)}<li id="{id}-{i}" role="option" aria-selected={vez === i} class={{ vez: vez === i }} onpointerdown={(e) => { e.preventDefault(); escolhe(i); }} onpointermove={() => (vez = i)}><b>{x.nome}</b><small>{[x.telefone && telefone(x.telefone), x.animais.length ? `traz ${lista(x.animais.map((a) => a.nome))}` : 'sem animal ainda'].filter(Boolean).join(', ')}</small></li>{/each}

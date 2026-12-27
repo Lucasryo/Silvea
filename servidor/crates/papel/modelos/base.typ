@@ -257,7 +257,7 @@
   v(if a5 { 3.4mm } else { 4.6mm }, weak: false)
 })
 
-#let anos(p) = if p.idade != none { if p.idade == 1 { "1 ano" } else { str(p.idade) + " anos" } }
+#let anos(p) = if not vazio(p.idade_escrita) { p.idade_escrita } else if p.idade != none { if p.idade == 1 { "1 ano" } else { str(p.idade) + " anos" } }
 
 // Letra muito grande passa da linha de cima: desce o que ela sobe.
 #let enorme(tamanho, x) = pad(top: tamanho * 0.12, text(size: tamanho, weight: 600, tracking: -0.04em, x))
@@ -269,9 +269,11 @@
   nome-de-gente(p.nome)
   v(2.7mm, weak: true)
   pares((
+    ("Espécie", p.especie),
     ("Idade", anos(p)),
     ("Nascimento", p.nascimento),
     ("Sexo", p.sexo),
+    ("Peso", p.peso),
     ("CPF", p.cpf),
     ("Tutor", p.tutor),
     ..if tudo or lugar { (("CPF do tutor", p.tutor_cpf), ("Endereço", p.endereco)) },

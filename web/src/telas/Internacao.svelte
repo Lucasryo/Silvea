@@ -5,7 +5,7 @@
   import { especie } from '../areas/dados';
   import PopBox from '../areas/internacao/PopBox.svelte';
   import PopInterna from '../areas/internacao/PopInterna.svelte';
-  import { andou, diz, emOrdem, falta, ronda, tempo, voltas } from '../areas/internacao/regra';
+  import { andou, diz, emOrdem, falta, RESPIRO, ronda, tempo, voltas } from '../areas/internacao/regra';
   import type { Cuidado, Internado } from '../areas/tipos';
   import { vigia } from '../dinheiro/fonte.svelte';
   import { ErroApi, le, pede, recado } from '../nucleo/api';
@@ -13,7 +13,9 @@
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
   import { horaDe } from '../nucleo/tempo';
+  import { lista } from '../nucleo/texto';
   import type { Instante } from '../nucleo/tipos';
+  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
 
@@ -30,6 +32,9 @@
   let vez = $state('');
   let pop = $state.raw<{ q: 'interna'; box: string; de: Origem } | { q: 'box' | 'muda'; id: string; cuidado: string; de: Origem } | null>(null);
   const edita = sessao.pode('EditarProntuario');
+  /** Quem cuida do box marca o que fez: a enfermagem checa sem escrever no prontuário. */
+  const cuida = edita || sessao.pode('ChecarInfusao');
+  let respira = $state(false);
   const HORAS = 12;
   async function busca(): Promise<void> {
     try {
@@ -54,8 +59,10 @@
   const horas = $derived(Array.from({ length: HORAS / 2 + 1 }, (_, i) => { const t = new Date(Math.ceil(agora / 7_200_000) * 7_200_000 + i * 7_200_000).getTime(); return { t, h: (t - agora) / 3_600_000 }; }).filter((x) => x.h <= HORAS - 0.7));
   const proxima = $derived(paradas.find((v) => v.h > 0));
   async function fiz(x: Internado, c: Cuidado): Promise<void> {
-    if (indo.includes(c.id)) return;
+    if (respira || indo.includes(c.id)) return;
     indo = [...indo, c.id];
+    respira = true;
+    setTimeout(() => (respira = false), RESPIRO);
     navigator.vibrate?.(20);
     try {
       const n = await pede<Internado>('POST', `/internacao/${x.id}/cuidados/${c.id}/fiz`, { id: uuid7() }, { repete: true });
@@ -91,13 +98,14 @@
       {#each mural as x, i (x.id)}
         {const pior = $derived(x.cuidados[0] ? falta(x.cuidados[0], agora) : 1)}
         <li id="box-{x.id}" class={['box sobe', { passou: pior < 0, vez: vez === x.id }]} style:--i={i} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 420 }}>
-          <button class="quem" onclick={(e) => (pop = { q: 'box', id: x.id, cuidado: '', de: origemDe(e) })}><span class="nb">{x.box}</span><b>{x.paciente.nome}</b><small>{especie(x.paciente.especie)}, de {x.paciente.tutor.nome}. {tempo(Math.round((agora - Date.parse(x.desde)) / 60_000))} aqui</small>{#if x.motivo}<small class="motivo">{x.motivo}</small>{/if}</button>
+          <button class="quem" onclick={(e) => (pop = { q: 'box', id: x.id, cuidado: '', de: origemDe(e) })}><span class="nb">{x.box}</span><b>{x.paciente.nome}</b>{#if x.paciente.alergias?.length}<span class="alergia"><Icone nome="alerta" />Alergia: {lista(x.paciente.alergias)}</span>{/if}<small>{especie(x.paciente.especie)}, de {x.paciente.tutor.nome}. {tempo(Math.round((agora - Date.parse(x.desde)) / 60_000))} aqui</small>{#if x.motivo}<small class="motivo">{x.motivo}</small>{/if}</button>
           <div class="cuidados">
             {#each x.cuidados as c (c.id)}{const f = $derived(falta(c, agora))}
-              <div class={['c', { passou: f < 0, indo: indo.includes(c.id) }]} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 420 }}>
-                <button class="oque" onclick={(e) => (pop = { q: 'box', id: x.id, cuidado: c.id, de: origemDe(e) })}><span>{c.texto}</span><small>{horaDe(c.proximo, sessao.fuso)}{c.ultimo ? `. ${c.ultimo.por.split(' ').slice(0, 2).join(' ')} fez ${horaDe(c.ultimo.quando, sessao.fuso)}` : `, a cada ${c.a_cada_h} h`}</small></button>
+              <div class={['c', { passou: f < 0, indo: indo.includes(c.id), cita: c.alergia }]} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 420 }}>
+                <button class="oque" onclick={(e) => (pop = { q: 'box', id: x.id, cuidado: c.id, de: origemDe(e) })}><span>{c.texto}</span>{#if c.alergia}<strong>{x.paciente.nome} tem alergia a {lista(c.alergia)}</strong>{/if}<small>{horaDe(c.proximo, sessao.fuso)}{c.ultimo ? `. ${c.ultimo.por.split(' ').slice(0, 2).join(' ')} fez ${horaDe(c.ultimo.quando, sessao.fuso)}` : `, a cada ${c.a_cada_h} h`}</small></button>
                 <b class="t">{diz(f)}</b>
-                {#if edita}<button class={['bt', { tinta: f < 0 }]} disabled={indo.includes(c.id)} aria-label="Fiz: {c.texto}, {x.paciente.nome}" onclick={() => fiz(x, c)}>Fiz</button>{/if}
+                {#if cuida && c.alergia}<button class="bt" aria-label="Conferir a alergia: {c.texto}, {x.paciente.nome}" onclick={(e) => (pop = { q: 'box', id: x.id, cuidado: c.id, de: origemDe(e) })}>Conferir</button>
+                {:else if cuida}<button class={['bt', { tinta: f < 0 }]} disabled={respira || indo.includes(c.id)} aria-label="Fiz: {c.texto}, {x.paciente.nome}" onclick={() => fiz(x, c)}>Fiz</button>{/if}
                 <span class="nivel" aria-hidden="true"><i style:transform="scaleX({andou(c, agora)})"></i></span>
               </div>
             {:else}<p class="apoio">Sem cuidado marcado.{#if edita} <button class="bt link" onclick={(e) => (pop = { q: 'muda', id: x.id, cuidado: '', de: origemDe(e) })}>Pôr cuidados</button>{/if}</p>{/each}
@@ -230,6 +238,23 @@
     color: var(--tinta-2);
     font-size: 12.5px;
     font-weight: 600;
+  }
+  .alergia {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 3px 0;
+    color: var(--critico);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .oque strong {
+    color: var(--critico);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .c.cita {
+    background: var(--critico-suave);
   }
   .motivo {
     display: -webkit-box;

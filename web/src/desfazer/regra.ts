@@ -9,6 +9,8 @@ export interface PassoNaLista {
   /** Nulo é o paciente, pelo celular. */
   quem: string | null;
   titulo: string;
+  /** De quanto para quanto, já em frase. Vazio quando o título diz tudo. */
+  detalhe?: string | null;
   alvo: string;
   alvo_id: string | null;
   acao: string;
@@ -23,6 +25,7 @@ export interface Junto { id: string; frase: string; obrigatorio: boolean; pode: 
 export interface Previa {
   versao: string;
   titulo: string;
+  alvo?: string;
   quem: string | null;
   quando: string;
   peso: Peso;
@@ -68,6 +71,20 @@ const LUGARES: Record<string, string> = {
   mensagem: '/interno', recado: '/interno', abrir_canal: '/interno',
   corrigir_leitura: '/vigilancia/temperatura', abrir_aparelho: '/vigilancia/temperatura', abrir_lote: '/vigilancia/esterilizacao', novo_lote: '/vigilancia/esterilizacao',
 };
+/** O que "Tirar de uso" muda, direto do cartão: a lista para achar a versão e a rota da coisa. */
+export const TIRA: Record<string, { lista: string; rota: string }> = {
+  abrir_item: { lista: '/estoque', rota: '/estoque/itens' },
+  abrir_aparelho: { lista: '/aparelhos', rota: '/aparelhos' },
+};
+/** Motivos de um toque, no assunto do passo: do estoque não se diz que a pessoa mudou de ideia. */
+export function motivosDe(alvo: string | undefined, outra: string): string[] {
+  const sem = 'Toquei sem querer';
+  if (alvo === 'estoque') return [sem, 'Quantidade errada', 'Era outro item'];
+  if (alvo === 'usuario') return [sem, 'Era outra pessoa da equipe', 'Mudou o combinado'];
+  if (['caixa', 'extrato', 'pix', 'repasse', 'custo', 'recibo', 'nota', 'convenio', 'glosa', 'meta'].includes(alvo ?? '')) return [sem, 'Valor errado', 'Era outra conta'];
+  if (['aparelho', 'leitura', 'ocorrencia', 'roteiro', 'roteiro_respondido', 'papel_da_casa', 'ciclo', 'pacote', 'uso_de_pacote', 'modulo', 'ajuste', 'regra', 'clinica', 'bloqueio', 'sala', 'equipamento', 'tipo', 'procedimento', 'motivo', 'convenio_servico', 'mural', 'canal', 'tarefa', 'passagem', 'rdo'].includes(alvo ?? '')) return [sem, 'Preenchi errado', 'Mudou o combinado'];
+  return [sem, `Era ${outra}`, 'A pessoa mudou de ideia'];
+}
 /** Quando não dá para voltar, para onde ir. Vazio é só o texto, sem botão. */
 export const lugarDe = (acao: string): string => LUGARES[acao] ?? '';
 

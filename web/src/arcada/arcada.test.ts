@@ -73,16 +73,53 @@ describe('boca', () => {
 
 describe('ditado', () => {
   it('lê número falado e escrito, com faces', () => {
-    expect(entende('quarenta e seis cárie oclusal e distal, 36 ausente').map((x) => [x.n, x.e, x.f])).toEqual([[46, 'carie', ['O', 'D']], [36, 'falta', []]]);
-    expect(entende('dois um quebrado')[0]).toMatchObject({ n: 21, e: 'trinca' });
+    expect(entende('quarenta e seis cárie oclusal e distal, 36 ausente').achados.map((x) => [x.n, x.e, x.f])).toEqual([[46, 'carie', ['O', 'D']], [36, 'falta', []]]);
+    expect(entende('dois um quebrado').achados[0]).toMatchObject({ n: 21, e: 'trinca' });
   });
-  it('sem cárie não é cárie, e face não dita pede conferência', () => {
-    expect(entende('17 sem cárie')[0]!.e).toBe('ok');
-    expect(entende('17 cárie')[0]!.certeza).toBe('média');
-    expect(entende('140 reais e 99')).toEqual([]);
+  const li = (t: string): [number, string, string][] => entende(t).achados.map((x) => [x.n, x.e, x.f.join('')]);
+  const nao = (t: string): string[] => entende(t).naoLidos.map((x) => x.texto);
+  it('sem cárie não é cárie, e só tira a cárie que havia', () => {
+    expect(li('17 sem cárie')).toEqual([[17, 'sem_carie', '']]);
+    expect(li('o 17 não tem cárie')).toEqual([[17, 'sem_carie', '']]);
+    expect(li('17 hígido')).toEqual([[17, 'ok', '']]);
+    expect(junta({ 17: { coroa: 1, f: { O: 'carie', D: 'rest' } } }, entende('17 sem cárie').achados)).toEqual({ 17: { coroa: 1, f: { D: 'rest' } } });
+  });
+  it('a face não dita é pergunta, nunca palpite', () => {
+    const x = entende('36 está com cárie').achados[0]!;
+    expect([x.f, x.falta]).toEqual([[], true]);
+    expect(junta({}, [x])).toEqual({});
+    expect(entende('36 com cárie do lado lingual').achados[0]!.f).toEqual(['L']);
+  });
+  it('número que não é dente não empresta nada ao vizinho', () => {
+    expect(li('36 canal feito, 49 quebrado')).toEqual([[36, 'canal', '']]);
+    expect(nao('36 canal feito, 49 quebrado')).toEqual(['49 quebrado']);
+    expect(li('36 canal feito e 49 quebrado')).toEqual([[36, 'canal', '']]);
+    expect(nao('36 ausente, 90, cárie distal')).toEqual(['90', 'cárie distal']);
+    expect(entende('55 cárie oclusal').naoLidos[0]!.porque).toContain('dente de leite');
+    expect(li('46 ausente há 2 meses')).toEqual([[46, 'falta', '']]);
+    expect(entende('140 reais e 99').achados).toEqual([]);
+  });
+  it('o mesmo dente pode ter mais de uma coisa, cada uma com a sua face', () => {
+    expect(li('36 canal feito e quebrado')).toEqual([[36, 'canal', ''], [36, 'trinca', '']]);
+    expect(li('46 cárie distal e restauração oclusal')).toEqual([[46, 'carie', 'D'], [46, 'rest', 'O']]);
+    expect(li('46 cárie oclusal, distal, canal feito')).toEqual([[46, 'carie', 'OD'], [46, 'canal', '']]);
+    expect(li('46 oclusal com cárie')).toEqual([[46, 'carie', 'O']]);
+  });
+  it('com o número no fim, a frase é dele', () => {
+    expect(li('cárie oclusal no 46, ausente o 36')).toEqual([[46, 'carie', 'O'], [36, 'falta', '']]);
+    expect(li('cárie no 46 e quebrado o 36')).toEqual([]);
+    expect(nao('cárie no 46 e quebrado o 36')).toHaveLength(1);
+  });
+  it('o que não entendeu, mostra', () => {
+    expect(nao('46 e 47 cárie oclusal')).toEqual(['46 e']);
+    expect(nao('36 cárie distal com mobilidade')).toEqual(['36: mobilidade']);
+    expect(li('36 precisa de canal')).toEqual([]);
+    expect(entende('36 precisa de canal').naoLidos[0]!.porque).toContain('caminho');
+    expect(li('36 ausente com cárie')).toEqual([]);
+    expect(nao('gengiva sangrando')).toEqual(['gengiva sangrando']);
   });
   it('junta sem apagar a nota nem a outra face', () => {
-    expect(junta({ 46: { nota: 'x', f: { O: 'rest' } } }, entende('46 cárie distal'))).toEqual({ 46: { nota: 'x', f: { O: 'rest', D: 'carie' } } });
-    expect(junta({ 46: { nota: 'x', trinca: 1 } }, entende('46 ausente'))).toEqual({ 46: { nota: 'x', falta: 1 } });
+    expect(junta({ 46: { nota: 'x', f: { O: 'rest' } } }, entende('46 cárie distal').achados)).toEqual({ 46: { nota: 'x', f: { O: 'rest', D: 'carie' } } });
+    expect(junta({ 46: { nota: 'x', trinca: 1 } }, entende('46 ausente').achados)).toEqual({ 46: { nota: 'x', falta: 1 } });
   });
 });

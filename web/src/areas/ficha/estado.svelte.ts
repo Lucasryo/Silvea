@@ -3,6 +3,8 @@ import { uuid7 } from '../../nucleo/id';
 import type { Id } from '../../nucleo/tipos';
 import type { Avaliacao, Contado, Ficha } from '../tipos';
 import { casa, ordemDe } from '../areas.svelte';
+import { pendentes } from '../pendente.svelte';
+import { SISTEMAS, type ParteId } from '../sistemas';
 import { celulas, erroDe, fichasDe, valoresDe, type Textos } from './regra';
 
 let lista: Promise<Ficha[]> | null = null;
@@ -16,7 +18,9 @@ export const fichasDaClinica = (): Promise<Ficha[]> =>
     }));
 
 /** O que foi digitado e ainda não foi guardado. Fechar a gaveta sem querer não perde medida nenhuma. */
-const meio = new Map<string, Textos>();
+const meio = new Map<string, { t: Textos; nota: string }>();
+/** Em que parte da consulta a ficha mora. Sem uma, ela abre por cima do texto. */
+const parteDe = (ficha: string): ParteId | null => Object.values(SISTEMAS).flatMap((s) => s.partes).find((p) => p.fichas?.includes(ficha))?.id ?? null;
 
 export class Folha {
   readonly f: Ficha;
@@ -28,6 +32,7 @@ export class Folha {
   conta = $state.raw<Contado>({ contas: {}, faltou: {} });
   contando = $state(false);
   leu = $state(false);
+  nota = $state('');
   #id = uuid7();
   readonly celulas;
   readonly valores = $derived.by(() => valoresDe(this.f, this.t));
@@ -40,7 +45,30 @@ export class Folha {
     this.atendimento = atendimento;
     this.#chave = `${paciente}/${f.id}`;
     this.celulas = celulas(f);
-    this.t = meio.get(this.#chave) ?? {};
+    const m = meio.get(this.#chave);
+    this.t = m ? { ...m.t } : {};
+    this.nota = m?.nota ?? '';
+    this.#avisa();
+  }
+  /** O que está digitado fica à mão e a consulta sabe. Tudo apagado, não há o que guardar. */
+  #avisa(): void {
+    const t = $state.snapshot(this.t), tem = Object.values(t).some((x) => x?.trim());
+    if (tem || this.nota.trim()) meio.set(this.#chave, { t, nota: this.nota });
+    else meio.delete(this.#chave);
+    if (!this.atendimento) return;
+    if (!tem) return pendentes.tira(this.atendimento, this.f.id);
+    const ruim = this.celulas.find((c) => erroDe(c.campo, t[c.k]));
+    pendentes.poe(this.atendimento, { id: this.f.id, nome: this.f.nome, parte: parteDe(this.f.id), falta: ruim ? `Confira ${ruim.campo.nome.toLowerCase()}.` : '', guarda: () => this.guarda(), larga: () => this.limpa() });
+  }
+  escreveNota(v: string): void {
+    this.nota = v;
+    this.#avisa();
+  }
+  limpa(): void {
+    this.#id = uuid7();
+    this.t = {};
+    this.nota = '';
+    this.#avisa();
   }
   async busca(): Promise<void> {
     const r = await le<{ itens: Avaliacao[] }>(`/pacientes/${this.paciente}/avaliacoes?ficha=${this.f.id}`);
@@ -49,7 +77,7 @@ export class Folha {
   }
   poe(k: string, v: string): void {
     this.t[k] = v;
-    meio.set(this.#chave, { ...this.t });
+    this.#avisa();
   }
   /** A conta ao vivo é do servidor: a mesma fórmula que vai gravar. A resposta de um pedido velho não passa por cima. */
   #vez = 0;
@@ -63,11 +91,9 @@ export class Folha {
       if (v === this.#vez) this.contando = false;
     }
   }
-  async guarda(nota: string): Promise<Avaliacao> {
-    const a = await pede<Avaliacao>('POST', `/pacientes/${this.paciente}/avaliacoes`, { id: this.#id, ficha: this.f.id, valores: this.valores, nota: nota.trim() || null, atendimento_id: this.atendimento }, { repete: true });
-    meio.delete(this.#chave);
-    this.#id = uuid7();
-    this.t = {};
+  async guarda(conferido = false): Promise<Avaliacao> {
+    const a = await pede<Avaliacao>('POST', `/pacientes/${this.paciente}/avaliacoes`, { id: this.#id, ficha: this.f.id, valores: valoresDe(this.f, this.t), nota: this.nota.trim() || null, atendimento_id: this.atendimento, ...(conferido && { conferido }) }, { repete: true });
+    this.limpa();
     this.antes = [a, ...this.antes];
     return a;
   }

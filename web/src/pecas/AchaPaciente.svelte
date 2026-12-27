@@ -3,8 +3,9 @@
   import { pal } from '../areas/palavras.svelte';
   import { le, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { anos, idade } from '../nucleo/tempo';
+  import { idadeDe } from '../nucleo/tempo';
   import type { Lista, PacienteCurto } from '../nucleo/tipos';
+  import { telefone } from '../pacientes/diz';
   import Rosto from './Rosto.svelte';
   import { andou } from './lugar';
 
@@ -119,7 +120,7 @@
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <li class={{ vez: i === vez }} id="{id}{i}" role="option" aria-selected={i === vez} onclick={() => escolhe(i)} onpointermove={(e) => andou(e) && (vez = i)}>
         <Rosto nome={nome(p)} t={34} />
-        <span class="cresce"><b class="corta">{nome(p)}</b><small class="corta">{[anos(idade(p.nascimento, sessao.hoje)), p.telefone].filter(Boolean).join(', ')}</small></span>
+        <span class="cresce"><b class="corta">{nome(p)}</b><small class="corta">{[idadeDe(p, sessao.hoje), p.telefone && telefone(p.telefone)].filter(Boolean).join(', ')}</small></span>
       </li>
     {:else}
       <li class="nada" role="option" aria-selected="false" aria-disabled="true">Ninguém com esse nome.</li>

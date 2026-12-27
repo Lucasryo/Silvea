@@ -614,3 +614,47 @@ async fn cada_acao_tem_volta(dono: PgPool) {
         "porta_invalida"
     );
 }
+
+/// Clínica de duas profissões: o exame é de quem pediu. O que chegou sem pedido ninguém sabe de quem foi, e fica à vista.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_exame_e_da_profissao_de_quem_pediu(dono: PgPool) {
+    let b = banca(dono).await;
+    let chave = pareia(&b, 0).await;
+    let p = b.casas[0].paciente;
+    let ficha = format!("/pacientes/{p}/imagens");
+    let (_, token) = b.duas_profissoes("medica", "odonto").await;
+    let pedido = pede(&b).await;
+    let acesso = t(&pedido["acesso"]);
+    let ela = async |m: &str, r: String, corpo: Value| {
+        b.pede_com("lumiar", Some(&token), m, &r, (m != "GET").then_some(corpo)).await
+    };
+    let quantos =
+        |v: &Value| (v["pedidos"].as_array().unwrap().len(), v["estudos"].as_array().unwrap().len());
+    assert_eq!(quantos(&ela("GET", ficha.clone(), json!({})).await.1), (0, 0));
+    assert_eq!(quantos(&ve(&b, P, &ficha).await), (1, 0));
+    let x = ultrassom(&Exame { acesso: &acesso, quadros: 3, ..Exame::default() }, CRU);
+    let instancia = t(&manda(&b, &chave, &x, "").await.1["id"]);
+    let estudo = t(&ve(&b, P, &ficha).await["estudos"][0]["id"]);
+    assert_eq!(quantos(&ela("GET", ficha.clone(), json!({})).await.1), (0, 0));
+    let marca =
+        json!({ "instancia_id": instancia, "quadro": 1, "tipo": "distancia", "pontos": [[1, 1], [9, 1]] });
+    let motivo = json!({ "versao": 1, "motivo": "Era de outra pessoa" });
+    for (m, r, corpo) in [
+        ("GET", format!("/imagens/estudos/{estudo}"), json!({})),
+        ("GET", format!("/imagens/instancias/{instancia}/arquivo"), json!({})),
+        ("POST", format!("/imagens/estudos/{estudo}/marcas"), marca),
+        ("POST", format!("/imagens/estudos/{estudo}/ligar"), json!({ "versao": 1, "paciente_id": p })),
+        ("POST", format!("/imagens/estudos/{estudo}/soltar"), motivo.clone()),
+        ("POST", format!("/imagens/estudos/{estudo}/tirar"), motivo),
+        ("POST", format!("/imagens/pedidos/{}/cancelar", t(&pedido["id"])), json!({ "versao": 1 })),
+    ] {
+        let (st, v) = ela(m, r.clone(), corpo).await;
+        assert_eq!(
+            (st, v["erro"]["codigo"].as_str()),
+            (S::NOT_FOUND, Some("nao_encontrado")),
+            "{m} {r}: {v}"
+        );
+    }
+    roda(&b, "update estudos set pedido_id = null").await;
+    assert_eq!(quantos(&ela("GET", ficha.clone(), json!({})).await.1), (0, 1));
+}

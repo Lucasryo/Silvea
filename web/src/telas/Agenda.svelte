@@ -4,7 +4,7 @@
   import Cartoes from '../agenda/Cartoes.svelte';
   import { agenda, type Lugar } from '../agenda/estado.svelte';
   import Grade from '../agenda/Grade.svelte';
-  import { falaFechado, foraDoExpediente, primeiroLivre } from '../agenda/grade';
+  import { falaFechado, primeiroLivre } from '../agenda/grade';
   import PopCalendario from '../agenda/PopCalendario.svelte';
   import PopVer from '../agenda/PopVer.svelte';
   import { pega } from '../agenda/mao';
@@ -83,11 +83,8 @@
   }
   /** O motivo, se quem atende não estiver no expediente neste horário. */
   function fora(c: Compromisso, l: Lugar): string {
-    const p = agenda.prof(l.profissional_id);
     const { dia, min } = partes(l.inicio, sessao.fuso);
-    const s = diaDaSemana(dia);
-    const abertas = (p?.expediente ?? []).filter((e) => e.dia === s).map((e) => ({ de: e.de_min, ate: e.ate_min }));
-    return foraDoExpediente(abertas, { de: min, ate: min + (Date.parse(c.fim) - Date.parse(c.inicio)) / 60_000 }, `${s === 0 || s === 6 ? 'no' : 'na'} ${SEMANA[s]}`);
+    return agenda.fora(l.profissional_id, dia, { de: min, ate: min + (Date.parse(c.fim) - Date.parse(c.inicio)) / 60_000 });
   }
   /** Muda direto quando cabe no expediente; fora dele, pergunta antes. */
   function leva(c: Compromisso, l: Lugar, de: Origem, so = false): void {
@@ -100,13 +97,13 @@
     const prof = col.profissional_id ?? agenda.profissionais.find((p) => p.sala_id === col.sala_id)?.id ?? agenda.profissionais[0]?.id;
     if (prof) pop = { q: 'marcar', de, r: { paciente: null, profissional_id: prof, dia: col.dia, min, ...(col.profissional_id === null && { sala_id: col.sala_id }) } };
   }
-  /** Sem horário dito, sugere o primeiro livre do dia aberto. */
+  /** Sem horário dito, quem tem a primeira hora livre do dia aberto. A hora quem propõe é a janela, com o tempo do serviço. */
   function novo(de?: Origem, paciente: { id: Id; nome: string } | null = null, tipo_id?: Id): void {
     const dia = visao.dia < sessao.hoje ? sessao.hoje : visao.dia;
     const desde = dia === sessao.hoje ? sessao.minuto : 0;
     const op = visao.colunas.filter((c) => c.profissional_id && c.dia === dia).map((c) => ({ c, m: primeiroLivre(c.livres, 30, desde) })).filter((x) => x.m !== null).sort((a, b) => a.m! - b.m!)[0];
-    const prof = op?.c.profissional_id ?? agenda.profissionais[0]?.id;
-    if (prof) pop = { q: 'marcar', de, r: { paciente, profissional_id: prof, dia, min: op?.m ?? Math.ceil(desde / 15) * 15, tipo_id } };
+    const prof = op?.c.profissional_id ?? visao.profId;
+    if (prof) pop = { q: 'marcar', de, r: { paciente, profissional_id: prof, dia, tipo_id } };
   }
   function solta(c: Compromisso, l: Lugar, choca: Compromisso | null, de: Origem): void {
     if (c.inicio === l.inicio && c.profissional_id === l.profissional_id && c.sala_id === l.sala_id) return;

@@ -3,6 +3,7 @@
   import { zap } from '../comercial/regra';
   import { busca, le } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
+  import { uuid7 } from '../nucleo/id';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -25,7 +26,7 @@
   const q = $derived(quemSao.de(c.paciente.id));
   const proximo = $derived(q?.proximos[0]);
   const curto = $derived(agenda.prof(c.profissional_id)?.curto ?? '');
-  const fone = $derived(q?.telefone?.replace(/\D/g, ''));
+  const fone = $derived(q?.telefone?.replace(/[^\d+]/g, ''));
 
   // A lista de vagas é curta: com a agenda vazia, um pedido só mal passa de três dias. Pede de semana em semana.
   onMount(() => {
@@ -43,9 +44,12 @@
     })();
   });
   const fala = (i: Instante): string => `${diaFalado(partes(i, sessao.fuso).dia, sessao.hoje)} às ${horaDe(i, sessao.fuso)}`;
+  /** Um por janela: tocar duas vezes marca uma. */
+  const id = uuid7();
   async function marca(x: VagaPerto, fecha: () => void): Promise<void> {
+    if (indo) return;
     indo = x.inicio;
-    const erro = await agenda.marca({ paciente: c.paciente, profissional_id: c.profissional_id, sala_id: c.sala_id, tipo_id: c.tipo_id, inicio: x.inicio, duracao_min: Math.round((Date.parse(c.fim) - Date.parse(c.inicio)) / 60_000), encaixe: false, nota: null, espera_id: null, confirmado: true, ...(c.convenio_id && { convenio_id: c.convenio_id }), ...(c.particular && { particular: true }) });
+    const erro = await agenda.marca({ id, paciente: c.paciente, profissional_id: c.profissional_id, sala_id: c.sala_id, tipo_id: c.tipo_id, inicio: x.inicio, duracao_min: Math.round((Date.parse(c.fim) - Date.parse(c.inicio)) / 60_000), encaixe: false, nota: null, espera_id: null, confirmado: true, ...(c.convenio_id && { convenio_id: c.convenio_id }), ...(c.particular && { particular: true }) });
     indo = '';
     if (erro) avisos.ruim(erro.message);
     else fecha();

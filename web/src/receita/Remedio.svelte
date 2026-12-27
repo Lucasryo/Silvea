@@ -53,13 +53,13 @@
     {#if !leitura}<button class="bt so solto" aria-label={aberto ? 'Fechar' : `Abrir ${x.nome}`} tabindex="-1" onclick={onabre}><Icone nome={aberto ? 'cima' : 'baixo'} /></button>{/if}
   </div>
   {#each avisos as a (a.id)}
-    <p class={['aviso sobe', { trava: a.trava }]}><Icone nome="alerta" /><span class="cresce"><b>{a.tipo === 'alergia' ? 'Alergia registrada.' : 'Já em uso.'}</b> {a.texto}{#if a.justificativa}<em>Justificativa: {a.justificativa}</em>{/if}</span>{#if a.trava && !leitura}<button class="bt" onclick={(e) => ontroca(origemDe(e))}>Trocar</button>{/if}</p>
+    <p class={['aviso sobe', { trava: a.trava }]}><Icone nome="alerta" /><span class="cresce"><b>{a.tipo === 'alergia' ? 'Alergia registrada.' : a.tipo === 'especie' ? 'Cuidado com a espécie.' : 'Já em uso.'}</b> {a.texto}{#if a.justificativa}<em>Justificativa: {a.justificativa}</em>{/if}</span>{#if a.trava && !leitura}<button class="bt" onclick={(e) => ontroca(origemDe(e))}>Trocar</button>{/if}</p>
   {/each}
   {#if aberto && !leitura}
     <div class="dentro" transition:slide={{ duration: calmo ? 0 : 260 }}>
-      <label class="campo"><span>Como tomar, do seu jeito</span><input bind:this={campo} data-mao-falta={falta ? '' : undefined} id="como-{x.chave}" class="entrada" value={como} maxlength="500" placeholder="1 {x.unidade} de 8 em 8 horas por 5 dias" oninput={(e) => onescreve(e.currentTarget.value)} /></label>
+      <label class="campo"><span>Como {animal ? 'dar' : 'tomar'}, do seu jeito</span><input bind:this={campo} data-mao-falta={falta ? '' : undefined} id="como-{x.chave}" class="entrada" value={como} maxlength="500" placeholder="1 {x.unidade} de 8 em 8 horas por 5 dias" oninput={(e) => onescreve(e.currentTarget.value)} /></label>
       <div class="dicas" role="group" aria-label="Completar a frase">
-        {#each dicas(l, x.unidade) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(como, d)); campo?.focus(); }}>{d.t}</button>{/each}
+        {#each dicas(l, x.unidade, animal !== null) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(como, d)); campo?.focus(); }}>{d.t}</button>{/each}
       </div>
       {#if animal}{#await import('../areas/animal/Dose.svelte') then { default: Dose }}<Dose paciente={animal} remedio={x.nome} unidade={x.unidade} onusa={(d) => { onescreve(x.dose ? como.replace(/^\S+\s+\S+/, d) : [d, como].filter(Boolean).join(' ')); campo?.focus(); }} />{/await}{/if}
       <div class="lido">

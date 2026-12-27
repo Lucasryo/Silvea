@@ -95,6 +95,7 @@ class Sessao {
     pal.sozinho = this.jeito === 'sozinho';
     pal.conselho = this.sistema.conselho ?? '';
     pal.receita = this.areas.some((a) => sistemas.SISTEMAS[a].receita);
+    pal.cuidado = Boolean(this.sistema.cuidado) && !pal.receita;
     pal.apoio = (eu.areas ?? this.areas).includes('medica') ? 'Enfermagem' : 'Auxiliar';
     this.veste(eu.clinica);
   }

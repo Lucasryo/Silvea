@@ -3,7 +3,7 @@
 
 use axum::{Json, extract::State};
 use nucleo::{
-    App, Erro, Permissao, Resposta,
+    App, Erro, Permissao, Resposta, areas,
     erro::{Busca, Caminho},
     sessao::Quem,
 };
@@ -39,6 +39,7 @@ pub async fn ve(
     let mut tx = app.tx(&s).await?;
     leu(&mut tx, &s, paciente).await?;
     let area = so_a_dela(&mut tx, &s).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     // A escala é de quem a usa: a outra profissão não vê nem que existe.
     let com_escalas = modelos && fichas::da_area(area).iter().any(|f| ESCALAS.iter().any(|e| e.0 == f.id));
     // Uma ida só. O período é de dias inteiros na hora da clínica, e hoje conta até agora. Em `s` vem o horário da
@@ -51,12 +52,14 @@ pub async fn ve(
                         when c.situacao = 'faltou' then 'faltou' else 'desmarcou' end as como \
                from r, compromissos c left join atendimentos a on a.clinica_id = c.clinica_id and a.compromisso_id = c.id and a.enganado_em is null \
                where c.paciente_id = $1 and c.inicio >= r.desde and c.inicio <= now() \
+                 and (coalesce(a.profissional_id, c.profissional_id) = any($8)) is not true \
                  and (a.id is not null or c.situacao not in ('marcado', 'confirmado')) \
                union all \
                select a.comecou_em, a.id, a.profissional_id, 'veio' from r, atendimentos a \
-               where a.paciente_id = $1 and a.compromisso_id is null and a.enganado_em is null and a.comecou_em >= r.desde), \
+               where a.paciente_id = $1 and a.compromisso_id is null and a.enganado_em is null and a.comecou_em >= r.desde \
+                 and (a.profissional_id = any($8)) is not true), \
          e as (select v.ficha, v.id, v.quando, v.contas from r, avaliacoes v \
-               where $4 and v.paciente_id = $1 and v.ficha = any($6) and v.quando >= r.desde and v.contas ? 'soma' \
+               where $4 and v.paciente_id = $1 and v.ficha = any($6) and v.quando >= r.desde and v.contas ? 'soma' and (v.feita_por = any($9)) is not true \
                  and not exists (select from atendimentos t where t.clinica_id = v.clinica_id and t.id = v.atendimento_id and t.enganado_em is not null)), \
          m as (select m.dia, round(avg(m.nota), 1)::float8 as media, count(*) as vezes \
                from r, casa_programas p join casa_marcas m on m.clinica_id = p.clinica_id and m.programa_id = p.id \
@@ -79,6 +82,8 @@ pub async fn ve(
     .bind(com_humor)
     .bind(ESCALAS.map(|e| e.0).as_slice())
     .bind(area)
+    .bind(outra.profissionais)
+    .bind(outra.usuarios)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

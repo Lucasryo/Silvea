@@ -23,6 +23,7 @@
   let motivo = $state<string | null>(null);
   let texto = $state('');
   const dito = $derived([motivo && motivo !== 'Outro' ? motivo : '', texto.trim()].filter(Boolean).join(': '));
+  const falta = $derived(faz === 'confirmar' ? (sem.length && !forma ? 'Diga como entrou o que ainda não tem forma.' : '') : !motivo ? 'Escolha o motivo.' : dito.length < 5 ? 'Conte o motivo com um pouco mais de detalhe.' : '');
   const vale = $derived(faz === 'confirmar' ? !sem.length || Boolean(forma) : dito.length >= 5);
   function pronto(fecha: () => void): void {
     if (!vale) return;
@@ -47,6 +48,7 @@
         {#if sem.length}<Chips nome={sem.length === itens.length ? 'Como foi pago' : `Como foi pago, nos ${sem.length} sem forma`} opcoes={FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => (forma = f)} />{/if}
         {#if cartao.length}<div class="sobe"><Chips nome="Taxa em {plural(cartao.length, 'pagamento', 'pagamentos')} de cartão ou boleto" opcoes={[{ v: '0', t: 'Sem taxa' }, { v: '200', t: '2%' }, { v: '300', t: '3%' }, { v: '400', t: '4%' }]} valor={taxa} onmuda={(t) => (taxa = t)} /><p class="miudo dica">Taxa diferente em cada um? Confirme esses separados.</p></div>{/if}
       {/if}
+      {#if falta}<p class="miudo" role="status">{falta}</p>{/if}
       <button class="bt tinta todo" disabled={!vale}>{faz === 'confirmar' ? `Confirmar ${itens.length}` : `Cancelar ${itens.length}`}</button>
       <p class="miudo">Você tem alguns segundos para desfazer o conjunto.</p>
     </form>

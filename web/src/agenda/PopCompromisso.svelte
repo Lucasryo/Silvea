@@ -4,13 +4,11 @@
   import { legenda } from '../areas/legenda.svelte';
   import { pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
-  import { uuid7 } from '../nucleo/id';
   import { pedidos } from '../nucleo/pedidos.svelte';
-  import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCurto, diaFalado, horaDe, instante, partes, duracao, somaDias } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
-  import type { Atendimento, Compromisso, Id, Situacao } from '../nucleo/tipos';
+  import type { Compromisso, Id, Situacao } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
@@ -20,8 +18,10 @@
   import Ajusta from './Ajusta.svelte';
   import { agenda } from './estado.svelte';
   import { passos as feitos } from '../desfazer/passos.svelte';
-  import { CAMINHO, espera, movel, NOME, passos } from './grade';
+  import { antesDaHora, CAMINHO, espera, movel, NOME, passos } from './grade';
   import PorQue from './PorQue.svelte';
+  import DaPessoa from '../atendimento/DaPessoa.svelte';
+  import { comeca } from '../atendimento/comeca.svelte';
 
   interface Props { id: Id; de: Origem; onfecha: () => void; onmuda: (id: Id) => void; oncelular: (c: Compromisso) => void }
   const { id, de, onfecha, onmuda, oncelular }: Props = $props();
@@ -29,7 +29,9 @@
   const edita = $derived(sessao.pode('EditarAgenda'));
   const anda = $derived(edita || sessao.pode('MovimentarFila'));
   const meu = $derived(sessao.pode('EditarProntuario') && c?.profissional_id === sessao.eu?.usuario.profissional_id);
-  const pode = $derived(c && anda ? passos(c.situacao, edita) : []);
+  /** Chegada, atendimento e falta são do dia. No dia, antes da hora, a falta pede confirmação. */
+  const cedo = $derived(c ? antesDaHora(c, sessao.agora, sessao.hoje, sessao.fuso) : '');
+  const pode = $derived(c && anda ? passos(c.situacao, edita, cedo === 'dia') : []);
   let parte = $state<'' | 'cancela' | 'falta' | 'ajusta' | 'nota' | 'historia'>('');
   let nota = $state('');
   const PARTES = { cancela: 'Por que cancelar', falta: 'Por que faltou', ajusta: 'Trocar serviço, sala ou quem paga', nota: 'Recado para a equipe', historia: 'O que já aconteceu aqui' };
@@ -70,7 +72,7 @@
 
   /** O passo que quase sempre vem agora. Quem atende abre o atendimento, não muda a situação à mão. */
   const PROXIMO: Partial<Record<Situacao, [Situacao, string]>> = {
-    marcado: ['confirmado', 'Confirmou presença'], confirmado: ['chegou', 'Chegou'], chegou: ['atendimento', 'Entrou para atender'], faltou: ['chegou', 'Chegou atrasada'], cancelado: ['marcado', 'Reabrir'],
+    marcado: ['confirmado', 'Confirmou presença'], confirmado: ['chegou', 'Chegou'], chegou: ['atendimento', 'Entrou para atender'], faltou: ['chegou', 'Chegou depois da hora'], cancelado: ['marcado', 'Reabrir'],
   };
   const primeiroPasso = $derived.by(() => {
     const p = c && PROXIMO[c.situacao];
@@ -87,7 +89,7 @@
   /** Os botões que andam para trás, e o passo que cada um desfaz. */
   const ATRAS: Partial<Record<`${Situacao}>${Situacao}`, string>> = { 'chegou>confirmado': 'chegou', 'atendimento>chegou': 'comecou', 'finalizado>atendimento': 'finalizou', 'faltou>marcado': 'faltou' };
 
-  async function passa(p: Situacao, fecha: () => void, m?: { motivo?: string; motivo_id?: Id }): Promise<void> {
+  async function passa(p: Situacao, fecha: () => void, m?: { motivo?: string; motivo_id?: Id; antes_da_hora?: boolean }): Promise<void> {
     if (!c) return;
     const nome = c.paciente.nome;
     const atras = ATRAS[`${c.situacao}>${p}`];
@@ -114,14 +116,9 @@
   }
   async function atende(fecha: () => void): Promise<void> {
     indo = true;
-    try {
-      const a = await pede<Atendimento>('POST', '/atendimentos', { id: uuid7(), compromisso_id: id }, { repete: true });
-      fecha();
-      rota.vai(`/atendimento/${a.id}`);
-    } catch (e) {
-      indo = false;
-      avisos.ruim(recado(e));
-    }
+    const abriu = await comeca.abre({ compromisso_id: id }, de);
+    if (abriu || comeca.duvida) fecha();
+    indo = false;
   }
 </script>
 
@@ -134,6 +131,7 @@
         {#if legenda.dono.get(c.paciente.id)}<p class="apoio">{alta(legenda.dono.get(c.paciente.id)!)}</p>{/if}
         {#if legenda.sessao.get(c.id)}{const s = $derived(legenda.sessao.get(c.id)!)}<p class="sessao"><b>Sessão {s.n} de {s.total}</b><span class="apoio">{[s.nome, s.n === s.total ? 'É a última' : s.n === s.total - 1 && 'Falta uma depois desta'].filter(Boolean).join('. ')}</span><i style:--v={s.n / s.total}></i></p>{/if}
         {#if irmaos.length > 1}<p class="serie"><b>Horário {c.serie_n} de {irmaos.length}</b><span class="apoio">{ultimo ? 'É o último da série' : `Vai até ${diaCurto(partes(adiante.at(-1)!.inicio, sessao.fuso).dia)}`}</span>{#if ultimo && edita && c.situacao !== 'cancelado'}<button class="bt" onclick={() => continua(fecha)}>Continuar a série</button>{/if}</p>{/if}
+        {#if sessao.pode('VerProntuario')}<DaPessoa paciente={c.paciente.id} nome={c.paciente.nome} />{/if}
         <div class="via" aria-hidden="true">{#each [1, 2, 3, 4, 5] as n (n)}<i class={{ feito: n <= CAMINHO[c.situacao] }} style:--i={n}></i>{/each}</div>
         <div class="linha larga estado">
           <b class={c.situacao}>{NOME[c.situacao]}{c.situacao === 'chegou' && c.chegou_em ? ` às ${horaDe(c.chegou_em, sessao.fuso)}` : c.situacao === 'atendimento' && c.comecou_em ? ` desde ${horaDe(c.comecou_em, sessao.fuso)}` : ''}</b>
@@ -146,7 +144,7 @@
           {#if alcance.length > 1}<Segmento nome="Quais cancelar" cheio opcoes={alcance} valor={quais} onmuda={(v) => (quais = v)} />{/if}
           <PorQue uso="cancelamento" onvolta={() => (parte = '')} onpronto={(m) => cancela(m, fecha)} />
         {:else if parte === 'falta'}
-          <PorQue uso="falta" onvolta={() => (parte = '')} onpronto={(m) => passa('faltou', fecha, m)} />
+          <PorQue uso="falta" cedo={cedo ? `O horário é às ${horaDe(c.inicio, sessao.fuso)}, e ainda não deu a hora.` : ''} onvolta={() => (parte = '')} onpronto={(m) => passa('faltou', fecha, { ...m, ...(cedo && { antes_da_hora: true }) })} />
         {:else if parte === 'ajusta'}<Ajusta {c} onvolta={() => (parte = '')} />
         {:else if parte === 'nota'}
           <form class="pilha sobe" onsubmit={(e) => { e.preventDefault(); parte = ''; void agenda.anota(id, nota.trim() || null); }}>
@@ -162,13 +160,13 @@
         {:else}
           {#if anda}<NoPlano paciente={c.paciente.id} compromisso={c.id} />{/if}
           {#if sessao.eu?.convenios && !c.particular && c.situacao !== 'cancelado' && c.situacao !== 'faltou'}{#await import('../convenios/Aviso.svelte') then { default: AvisoConvenio }}<AvisoConvenio compromisso={c.id} vez={`${c.situacao}${c.tipo_id}${c.convenio_id ?? ''}`} />{/await}{/if}
-          {#if anda}<Falta compromisso={c.id} so_veio={c.situacao === 'cancelado' || c.situacao === 'faltou'} />{/if}
+          {#if anda || sessao.pode('EditarFinanceiro')}<Falta compromisso={c.id} so_veio={c.situacao === 'cancelado' || c.situacao === 'faltou'} />{/if}
           {#if atraso}
             <div class="tarde sobe"><p><b>Avisou que atrasa {atraso} min.</b> Deve chegar perto das {horaDe(new Date(Date.parse(c.inicio) + atraso * 60_000).toISOString(), sessao.fuso)}.</p>
               {#if nolugar}<button class="bt" disabled={indo} onclick={() => troca(fecha)}>{primeiro(nolugar.paciente.nome)} já chegou: trocar os dois</button>{/if}</div>
           {/if}
           {#if c.nota}<p class="nota">{c.nota}</p>{/if}
-          {#if meu && (c.situacao === 'atendimento' || c.situacao === 'chegou' || c.situacao === 'confirmado' || c.situacao === 'marcado')}
+          {#if meu && cedo !== 'dia' && (c.situacao === 'atendimento' || c.situacao === 'chegou' || c.situacao === 'confirmado' || c.situacao === 'marcado')}
             <button class="bt tinta todo" data-foco disabled={indo} onclick={() => atende(fecha)}>{c.situacao === 'atendimento' ? 'Voltar ao atendimento' : `Atender ${primeiro(c.paciente.nome)}`}</button>
           {/if}
           {#if anda}<Chamar {c} todo />{/if}
@@ -183,6 +181,7 @@
               {#if pode.includes('cancelado')}<button class="bt critico" onclick={() => (parte = 'cancela')}>Cancelar</button>{/if}
             </div>
           {/if}
+          {#if cedo === 'dia' && (anda || meu) && espera(c)}<p class="miudo">Chegada, atendimento e falta se marcam no dia.</p>{/if}
           <div class="linha pe">
             {#if c.situacao !== 'cancelado'}<button class="bt solto cresce" onclick={() => (papel = true)}>{c.chegou_em ? 'Declaração' : 'Comprovante'}</button>{/if}
             <button class="bt solto cresce" onclick={() => (parte = 'historia')}>Histórico</button>

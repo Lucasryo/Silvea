@@ -39,6 +39,7 @@
   import Valor from '../pecas/novas/Valor.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
+  import SemConta from '../pix/SemConta.svelte';
   import { temPapel, voltou } from '../recibos/regra';
 
   // Quem vem da Direção já chega no mês, no dia ou na parte que tocou.
@@ -102,7 +103,6 @@
   const v = $derived(d ? rio(d.itens, d.mes, sessao.hoje) : []);
   const fila = $derived(d ? esperando(d.itens) : []);
   const atrasados = $derived(fila.filter((l) => l.dia < sessao.hoje));
-  const atraso = $derived(atrasados.length);
   /** Dinheiro que já devia ter entrado vem antes do que devia ter saído: é o que dá para cobrar hoje. */
   const cobra = $derived(atrasados.filter((l) => l.tipo === 'entrada'));
   const deHoje = $derived(v.find((x) => x.dia === sessao.hoje));
@@ -118,6 +118,7 @@
     return s.a_entrar ? `Faltam ${reais(s.a_entrar)} para entrar` : 'Tudo o que era para entrar entrou';
   });
   const lista = $derived(d ? filtra(d.itens, { estado, sentido, dia: so, busca, ordem }) : []);
+  const atraso = $derived(lista.filter((l) => l.situacao === 'previsto' && l.dia < sessao.hoje).length);
   const vistos = $derived(lista.slice(0, quantos));
   const conta = (e: Estado): number => (d?.itens ?? []).filter((l) => doEstado(l, e) && (!so || l.dia === so)).length;
   const ABAS = $derived<{ v: Estado; t: string; n?: number }[]>([
@@ -185,18 +186,19 @@
   {:else if d && s}
     <div class={['corpo', { indo: d.mes !== mes }]}>
       <section class="bandeja" aria-labelledby="t-mes">
-        <header><h2 id="t-mes" class="cresce">{manchete}</h2>{#if cobra.length && !passou}<button class="bt atraso" onclick={vaiCobrar}>{reais(cobra.reduce((t, l) => t + l.valor, 0))} em atraso, {plural(cobra.length, 'conta', 'contas')}</button>{/if}<span class="nota"><i class="listra"></i>Previsto, em listras</span></header>
+        <header><h2 id="t-mes" class="cresce">{manchete}</h2>{#if cobra.length && !passou}<button class="bt atraso" onclick={vaiCobrar}>{reais(cobra.reduce((t, l) => t + l.valor, 0))} em atraso em {nome}, {plural(cobra.length, 'conta', 'contas')}</button>{/if}<span class="nota"><i class="listra"></i>Previsto, em listras</span></header>
         <div class="miolo">
           <div class="numeros">
             {@render numero('entrou', 'a_entrar', 'var(--cor)')}
             {@render numero('saiu', 'a_sair', 'var(--tinta-2)')}
             <div class="quanto"><p><span><i class="agua"></i>{passou ? 'Sobrou no mês' : 'Sobra até aqui'}</span><Valor v={sobra} /></p>
-              <p class="falta">{#if passou}{s.taxas ? 'Já sem a taxa do cartão' : 'Nenhuma taxa cobrada'} {#if s.taxas}<b>{reais(s.taxas)}</b>{/if}{:else}Fim do mês, se tudo se confirmar <b>{fim < 0 ? '\u2212 ' : ''}{reais(Math.abs(fim))}</b>{/if}</p></div>
+              <p class="falta">{#if passou}{s.taxas ? 'Já sem a taxa do cartão' : 'Nenhuma taxa cobrada'} {#if s.taxas}<b>{reais(s.taxas)}</b>{/if}{:else}{#if s.taxas}Já sem a taxa do cartão <b>{reais(s.taxas)}</b><br />{/if}Fim do mês, se tudo se confirmar <b>{fim < 0 ? '\u2212 ' : ''}{reais(Math.abs(fim))}</b>{/if}</p></div>
           </div>
           <Rio {v} {dia} onmuda={noDia} />
         </div>
       </section>
 
+      {#if mes <= mesDe(sessao.hoje)}<SemConta de={primeiroDia(mes)} ate={ultimoDia(mes)} />{/if}
       <section aria-label="Lançamentos">
         <div class="controle" bind:this={controle}>
           <Abas nome="Estado" opcoes={ABAS} valor={estado} onmuda={(e) => { estado = e; quantos = PAGINA; }} />

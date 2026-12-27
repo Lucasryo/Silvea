@@ -21,7 +21,7 @@ export async function pedeConfirmacao(c: Pick<Compromisso, 'id' | 'paciente' | '
       j?.close();
       return false;
     }
-    const vai = zap(telefone.replace(/\D/g, ''), pedido(c, curto, sessao.clinica?.nome ?? 'clínica', url, sessao.hoje, sessao.fuso, c.por_video && sessao.tem('telemedicina')));
+    const vai = zap(telefone, pedido(c, curto, sessao.clinica?.nome ?? 'clínica', url, sessao.hoje, sessao.fuso, c.por_video && sessao.tem('telemedicina')));
     if (j) {
       j.opener = null;
       j.location.href = vai;

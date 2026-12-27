@@ -2,7 +2,7 @@
 mod comum;
 
 use axum::http::StatusCode;
-use comum::{Palco, codigo, com, palco};
+use comum::{Palco, codigo, com, daqui, palco};
 use nucleo::{Cargo, novo_id};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -28,6 +28,7 @@ async fn previa(p: &Palco, quem: Cargo, passo: Uuid) -> Value {
 async fn cada_acao_da_agenda_vai_volta_e_vai_de_novo(dono: PgPool) {
     use Cargo::{Gerencia, Recepcao};
     let p = palco(dono).await;
+    p.meio_dia().await;
     let casa = &p.b.casas[0];
     liga(&p, "painel_chamada").await;
     let (_, v) =
@@ -82,7 +83,8 @@ async fn cada_acao_da_agenda_vai_volta_e_vai_de_novo(dono: PgPool) {
         (vec!["faltou"], vec![("marcado", "")]),
     ];
     for (n, (caminho, saidas)) in depois_de.into_iter().enumerate() {
-        let c = p.marcado(&format!("{}:{:02}:00Z", &amanha(9)[..13], n)).await;
+        // Chegar e faltar são do dia: a hora já passou, e o dia é hoje.
+        let c = p.marcado(&daqui(-90 + i64::try_from(n).unwrap())).await;
         // Encaixe para seis cabem no mesmo horário.
         let (_, c) = p.move_(&c, json!({ "versao": 1, "encaixe": true })).await;
         for para in caminho {
@@ -390,8 +392,9 @@ async fn lugar_ocupado_oferece_os_livres_mais_perto(dono: PgPool) {
 async fn passo_no_meio_leva_os_que_vieram_depois(dono: PgPool) {
     use Cargo::Recepcao;
     let p = palco(dono).await;
+    p.meio_dia().await;
     let antes = p.b.foto(0).await;
-    let c = p.marcado(&amanha(13)).await;
+    let c = p.marcado(&daqui(60)).await;
     let marcou = p.b.passo(0).await;
     let so_marcado = p.b.foto(0).await;
     p.anda(&c, Recepcao, json!({ "versao": 1, "para": "confirmado" })).await;
@@ -429,7 +432,8 @@ async fn passo_no_meio_leva_os_que_vieram_depois(dono: PgPool) {
 async fn previa_velha_nao_executa_e_dois_ao_mesmo_tempo_fazem_uma_vez(dono: PgPool) {
     use Cargo::Recepcao;
     let p = palco(dono).await;
-    let c = p.marcado(&amanha(13)).await;
+    p.meio_dia().await;
+    let c = p.marcado(&daqui(60)).await;
     p.anda(&c, Recepcao, json!({ "versao": 1, "para": "chegou" })).await;
     let passo = p.b.passo(0).await;
     let v = previa(&p, Recepcao, passo).await;
@@ -451,7 +455,8 @@ async fn previa_velha_nao_executa_e_dois_ao_mesmo_tempo_fazem_uma_vez(dono: PgPo
         .unwrap();
     assert_eq!(n, 1);
     // Refazer passaria por cima de quem mexeu depois.
-    p.anda(&c, Recepcao, json!({ "versao": versao(&p, &c).await, "para": "faltou" })).await;
+    p.anda(&c, Recepcao, json!({ "versao": versao(&p, &c).await, "para": "faltou", "antes_da_hora": true }))
+        .await;
     let (_, v) = p.b.pede(0, Recepcao, "GET", &format!("/passos/{passo}/refazer"), None).await;
     assert_eq!(v["pode"], false, "{v}");
     assert!(v["por_que_nao"].as_str().unwrap().contains("Alguém mexeu depois"), "{v}");
@@ -461,7 +466,8 @@ async fn previa_velha_nao_executa_e_dois_ao_mesmo_tempo_fazem_uma_vez(dono: PgPo
 async fn quem_pode_desfazer(dono: PgPool) {
     use Cargo::{Enfermagem, Financeiro, Gerencia, Recepcao};
     let p = palco(dono).await;
-    let c = p.marcado(&amanha(13)).await;
+    p.meio_dia().await;
+    let c = p.marcado(&daqui(60)).await;
     p.anda(&c, Recepcao, json!({ "versao": 1, "para": "chegou" })).await;
     let passo = p.b.passo(0).await;
     let v = previa(&p, Enfermagem, passo).await;
@@ -515,8 +521,9 @@ async fn quem_pode_desfazer(dono: PgPool) {
 async fn evolucao_encerrada_segura_o_finalizado(dono: PgPool) {
     use Cargo::Recepcao;
     let p = palco(dono).await;
+    p.meio_dia().await;
     let casa = &p.b.casas[0];
-    let c = p.marcado(&amanha(13)).await;
+    let c = p.marcado(&daqui(60)).await;
     for (v, para) in [(1, "chegou"), (2, "atendimento"), (3, "finalizado")] {
         p.anda(&c, Recepcao, json!({ "versao": v, "para": para })).await;
     }

@@ -8,7 +8,7 @@ use assinatura::{
 };
 use axum::{Json, extract::State, http::StatusCode, response::Response};
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao,
+    App, Erro, Permissao, Resposta, Sessao, areas,
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     novo_id,
@@ -22,7 +22,7 @@ use time::{Date, OffsetDateTime, serde::rfc3339};
 use uuid::Uuid;
 
 use crate::{
-    de_que_area,
+    certo, de_que_area,
     modelos::{self, Campos, Modelo, clinico, modelo_json},
     resumo,
     texto::{self, aceita, le_cursor},
@@ -232,7 +232,7 @@ struct Curto {
 const PAGINA: usize = 50;
 
 /// Uma consulta por caminho, para cada filtro cair no seu índice. $1 e $2 são o cursor, $3 diz se vê o que é
-/// clínico, $4 a situação, $5 o dia no fuso $6 e $7 o paciente.
+/// clínico, $4 a situação, $5 o dia no fuso $6, $7 o paciente e $8 quem é de outra profissão.
 macro_rules! pagina {
     ($onde:literal) => {
         concat!(
@@ -244,7 +244,8 @@ macro_rules! pagina {
                  and ($4::text is null or d.situacao = $4) \
                  and ($5::date is null or (d.quando >= $5::date::timestamp at time zone $6 \
                      and d.quando < ($5::date + 1)::timestamp at time zone $6)) \
-                 and ($7::uuid is null or d.paciente_id = $7) and ",
+                 and ($7::uuid is null or d.paciente_id = $7) \
+                 and (d.assina in ('recepcao', 'paciente') or (d.profissional_id = any($8)) is not true) and ",
             $onde,
             " order by d.quando desc, d.id desc limit 51"
         )
@@ -267,6 +268,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
         (_, false, false) => pagina!("d.assina in ('recepcao', 'paciente')"),
     };
     let mut tx = app.tx(&s).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     let mut itens = sqlx::query_as::<_, Curto>(sql)
         .bind(quando)
         .bind(ultimo)
@@ -275,6 +277,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
         .bind(f.dia)
         .bind(&s.clinica.fuso)
         .bind(f.paciente_id)
+        .bind(outra.profissionais)
         .fetch_all(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -291,16 +294,18 @@ pub async fn le(
 ) -> Resposta<Json<Documento>> {
     s.exige(Permissao::VerDocumentos)?;
     let mut tx = app.tx(&s).await?;
-    // Documento com a palavra de um profissional é prontuário: a leitura entra no histórico no mesmo comando.
+    let outra = areas::de_outra(&mut tx, &s).await?;
+    // Documento com a palavra de um profissional é prontuário, e o de outra profissão não existe para quem pede. A leitura entra no histórico no mesmo comando.
     let l = sqlx::query_as::<_, Linha>(concat!(
         "select ",
         colunas!(),
         ", case when d.assina in ('profissional', 'os_dois') and $3 then anota_leitura($2, d.paciente_id) end as anotou \
-         from documentos d where d.id = $1"
+         from documentos d where d.id = $1 and (d.assina in ('recepcao', 'paciente') or (d.profissional_id = any($4)) is not true)"
     ))
     .bind(id)
     .bind(s.usuario)
     .bind(s.exige(Permissao::VerProntuario).is_ok())
+    .bind(outra.profissionais)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
@@ -379,13 +384,15 @@ pub async fn cria(
     let id = e.id.unwrap_or_else(novo_id);
     let respostas = respostas(&e.campos)?;
     let mut tx = app.tx(&s).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     type Achado = (Option<Jsonb<Modelo>>, Option<Jsonb<Campos>>, bool);
     let (modelo, sozinhos, atendimento_serve): Achado = sqlx::query_as(concat!(
         "select (select ",
         modelo_json!(),
         " from modelos_documento m where m.id = $5), ",
         sozinhos!(),
-        ", $6::uuid is null or exists (select from atendimentos a where a.id = $6 and a.paciente_id = $1)"
+        ", $6::uuid is null or exists (select from atendimentos a where a.id = $6 and a.paciente_id = $1 \
+             and (a.profissional_id = any($7)) is not true)"
     ))
     .bind(e.paciente_id)
     .bind(s.profissional)
@@ -393,6 +400,7 @@ pub async fn cria(
     .bind(&s.clinica.nome)
     .bind(e.modelo_id)
     .bind(e.atendimento_id)
+    .bind(outra.profissionais)
     .fetch_one(&mut *tx)
     .await?;
     let m = modelo.map(|m| m.0).or_else(|| modelos::acha_pronto(e.modelo_id)).ok_or(Erro::NaoEncontrado)?;
@@ -586,6 +594,11 @@ fn confere(s: &Sessao, l: &Linha, versao: i32, cid_autorizado: bool) -> Resposta
         let m = format!("Falta preencher: {}.", faltam.join(", "));
         return Err(Erro::invalido("falta_preencher", m));
     }
+    let errados = certo::errados(&l.base, &g.sozinhos, &g.respostas);
+    if !errados.is_empty() {
+        let m: Vec<_> = errados.iter().map(|(campo, porque)| format!("{campo}: {porque}")).collect();
+        return Err(Erro::invalido("resposta_invalida", m.join(" ")));
+    }
     if !cid_autorizado && modelos::cita_cid(&l.base, &g.respostas) {
         return Err(Erro::invalido(
             "falta_autorizacao_cid",
@@ -691,6 +704,9 @@ pub async fn emite_com(
     let mut tx = app.tx(s).await?;
     let l = busca(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
     let texto = confere(s, &l, versao, cid_autorizado)?;
+    if let Some(p) = l.profissional_id.filter(|_| clinico(&l.assina)) {
+        areas::exige_registro(&mut tx, p).await?;
+    }
     let partes = Partes::busca(&mut tx, app, s, &l).await?;
     tx.commit().await?;
     let tinta = Caneta::de_tinta();
@@ -749,6 +765,7 @@ pub async fn papel(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<U
     let l = busca(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
     pode_ler(&s, &l.assina)?;
     if clinico(&l.assina) {
+        areas::de_outra(&mut tx, &s).await?.exige(l.profissional_id)?;
         sqlx::query("select anota_leitura($1, $2)")
             .bind(s.usuario)
             .bind(l.paciente_id)

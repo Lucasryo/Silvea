@@ -602,7 +602,8 @@ async fn a_receita_leva_o_endereco_e_o_tutor(dono: PgPool) {
     sqlx::query("insert into tutores (clinica_id, id, nome, cpf, endereco) values ($1, $2, 'Otto Lemos', '52998224725', 'Rua das Figueiras, 8')")
         .bind(c.id).bind(tutor).execute(&m.b.dono).await.unwrap();
     sqlx::query(
-        "insert into animais (clinica_id, paciente_id, tutor_id, especie) values ($1, $2, $3, 'cao')",
+        "insert into animais (clinica_id, paciente_id, tutor_id, especie, raca, sexo, castrado) \
+         values ($1, $2, $3, 'cao', 'poodle', 'femea', true)",
     )
     .bind(c.id)
     .bind(c.paciente)
@@ -611,8 +612,27 @@ async fn a_receita_leva_o_endereco_e_o_tutor(dono: PgPool) {
     .await
     .unwrap();
     let (_, _, pdf) = m.baixa(0, Profissional, &rota).await;
+    assert!(!Mesa::escrito(&pdf).contains("Peso"), "sem peso na ficha, a linha não sai");
+    sqlx::query(
+        "insert into avaliacoes (clinica_id, id, paciente_id, ficha, quando, valores, feita_por) \
+         select $1, gen_random_uuid(), $2, 'sinais_animal', '2026-11-03 15:00Z', '{\"peso\": 8.4}', id from usuarios \
+         where clinica_id = $1 limit 1",
+    )
+    .bind(c.id)
+    .bind(c.paciente)
+    .execute(&m.b.dono)
+    .await
+    .unwrap();
+    let (_, _, pdf) = m.baixa(0, Profissional, &rota).await;
     let t = Mesa::escrito(&pdf);
-    for x in ["Otto Lemos", "529.982.247-25", "Rua das Figueiras, 8"] {
+    for x in [
+        "Otto Lemos",
+        "529.982.247-25",
+        "Rua das Figueiras, 8",
+        "cão, poodle",
+        "fêmea, castrada",
+        "8,4 kg, medido em 03/11/2026",
+    ] {
         assert!(t.contains(x), "falta {x}: {t}");
     }
     assert!(!t.contains("Rua do Sol"), "{t}");

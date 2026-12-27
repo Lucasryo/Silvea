@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { agenda } from '../agenda/estado.svelte';
+  import Marcados from '../agenda/Marcados.svelte';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado } from '../nucleo/tempo';
@@ -13,8 +15,10 @@
   let nome = $state('');
   let erro = $state('');
   let gente = $state('');
+  let quantos = $state(0);
   let indo = $state(false);
   async function fechaDia(fecha: () => void, manter = false): Promise<void> {
+    if (indo) return;
     if (!dia) return void (erro = 'Escolha o dia.');
     indo = true;
     erro = '';
@@ -24,7 +28,10 @@
       fecha();
       onpronto(f);
     } catch (e) {
-      if (ehErro(e, 'tem_compromisso')) gente = recado(e);
+      if (ehErro(e, 'tem_compromisso')) {
+        gente = recado(e);
+        void agenda.recarrega();
+      }
       else erro = recado(e);
     }
     indo = false;
@@ -38,7 +45,8 @@
       <label class="campo"><span>Dia</span><input class="entrada" type="date" min={sessao.hoje} data-foco bind:value={dia} oninput={() => (gente = '')} /></label>
       <label class="campo"><span>Motivo</span><input class="entrada" maxlength="80" bind:value={nome} placeholder="Reforma, treinamento" /></label>
       {#if dia}<p class="miudo">{alta(diaFalado(dia, sessao.hoje))}, o dia inteiro.</p>{/if}
-      {#if gente}<p class="gente surge" role="alert">{gente}</p><button type="button" class="bt critico todo" disabled={indo} onclick={() => fechaDia(fecha, true)}>Fechar e avisar cada um depois</button>
+      {#if dia}<Marcados {dia} onconta={(n) => (quantos = n)} />{/if}
+      {#if gente || quantos}{#if gente && !quantos}<p class="gente surge" role="alert">{gente}</p>{/if}{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<button type="button" class="bt critico todo" disabled={indo} onclick={() => fechaDia(fecha, true)}>Fechar mesmo assim</button>
       {:else}{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<button class="bt tinta todo" disabled={indo}>Fechar este dia</button>{/if}
     </form>
   {/snippet}

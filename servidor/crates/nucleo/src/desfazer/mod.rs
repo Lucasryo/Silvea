@@ -6,6 +6,7 @@
 //!
 //! A prévia não é um palpite: o banco desfaz de verdade, conta o que aconteceu, e a transação é devolvida.
 
+mod feito;
 mod frases;
 mod plano;
 mod rotas;
@@ -29,6 +30,7 @@ use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
+pub use feito::{cargo, mudancas};
 pub use frases::{Nomes, Tipo, brl};
 pub use plano::{Barra, Linha, NoLugar, Olhar, Opcao, Plano, Recusa, UmPasso};
 
@@ -116,6 +118,8 @@ pub struct Tabela {
     pub colunas: &'static [(&'static str, &'static str, Tipo)],
     /// Frase própria. Sem ela, ou quando devolve nada, vale a geral, feita com `colunas`.
     pub frase: Option<fn(&Linha, &Nomes) -> Option<String>>,
+    /// O que mudou, contado para a frente, quando a coluna sozinha não se explica.
+    pub feito: Option<fn(&Linha, &Nomes) -> Option<String>>,
     /// Colunas que a pessoa pode trocar na volta, quando o lugar de antes está ocupado. As outras não se tocam.
     pub lugar: &'static [&'static str],
 }
@@ -127,11 +131,16 @@ impl Tabela {
         coisa: &'static str,
         colunas: &'static [(&'static str, &'static str, Tipo)],
     ) -> Self {
-        Self { nome, coisa, colunas, frase: None, lugar: &[] }
+        Self { nome, coisa, colunas, frase: None, feito: None, lugar: &[] }
     }
     #[must_use]
     pub const fn frase(mut self, f: fn(&Linha, &Nomes) -> Option<String>) -> Self {
         self.frase = Some(f);
+        self
+    }
+    #[must_use]
+    pub const fn feito(mut self, f: fn(&Linha, &Nomes) -> Option<String>) -> Self {
+        self.feito = Some(f);
         self
     }
     #[must_use]
@@ -267,12 +276,18 @@ pub(crate) fn abre_passo(clinica: Uuid) -> Option<Uuid> {
 
 /// Por fora das rotas: diz se o pedido anota ou só lê, e devolve em `x-passo` o passo que ele gravou. No
 /// cabeçalho serve a toda resposta, com corpo ou sem, e a tela lê num lugar só.
-pub async fn camada(State((app, motor)): State<(App, Arc<Motor>)>, pedido: Request, segue: Next) -> Response {
+pub async fn camada(
+    State((app, motor)): State<(App, Arc<Motor>)>,
+    mut pedido: Request,
+    segue: Next,
+) -> Response {
     let leitura = pedido.method() == Method::GET
         || pedido
             .extensions()
             .get::<MatchedPath>()
             .is_some_and(|m| motor.rapida(pedido.method(), m.as_str()));
+    // O histórico também conta o que cada passo mudou.
+    pedido.extensions_mut().insert(Arc::clone(&motor));
     let (mut r, passos) = PEDIDO
         .scope(Pedido { leitura, ..Pedido::default() }, async {
             let r = segue.run(pedido).await;

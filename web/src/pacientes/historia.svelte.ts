@@ -24,6 +24,8 @@ export class Historia {
   erro = $state('');
   alergias = $state.raw<Alergia[]>([]);
   perguntada = $state.raw<Perguntada | null>(null);
+  /** A alergia aparece mesmo com o prontuário fechado. `falhou` é diferente de não ter. */
+  leuAlergias = $state<'' | 'sim' | 'falhou'>('');
   passos = $state.raw<PassoDaLinha[]>([]);
   arquivos = $state.raw<Anexo[]>([]);
   #f = $state.raw<Partial<Record<NomeFonte, Fonte & { cursor: string | null }>>>({});
@@ -109,7 +111,9 @@ export class Historia {
     const a = await le<{ itens: Alergia[]; perguntada?: Perguntada | null }>(`/pacientes/${this.id}/alergias`);
     this.alergias = a.itens;
     this.perguntada = a.perguntada ?? null;
+    this.leuAlergias = 'sim';
   };
+  readonly mostraAlergias = (): Promise<void> => this.buscaAlergias().catch(() => void (this.leuAlergias ||= 'falhou'));
   async maisAntigos(): Promise<void> {
     const l = Object.entries(this.#f).filter(([, f]) => f.mais);
     await Promise.all(l.map(([n, f]) => this.#busca[n as NomeFonte](f.cursor)));

@@ -10,6 +10,9 @@ use uuid::Uuid;
 pub struct Norma {
     pub nome: &'static str,
     pub link: &'static str,
+    /// De que profissão ela é. Vazia vale para todas que usam a folha.
+    #[serde(skip)]
+    pub areas: &'static [&'static str],
 }
 
 pub struct Pronto {
@@ -55,7 +58,18 @@ impl Pronto {
 }
 
 const fn norma(nome: &'static str, link: &'static str) -> Norma {
-    Norma { nome, link }
+    Norma { nome, link, areas: &[] }
+}
+
+impl Norma {
+    const fn de(self, areas: &'static [&'static str]) -> Self {
+        Self { areas, ..self }
+    }
+    /// A norma de um conselho só se mostra a quem é dele.
+    #[must_use]
+    pub fn serve(&self, areas: &[&str]) -> bool {
+        self.areas.is_empty() || self.areas.iter().any(|a| areas.contains(a))
+    }
 }
 
 const CFMV: Norma =
@@ -69,28 +83,26 @@ const CFP_6: Norma = norma(
 );
 const CFP_13: Norma = norma(
     "Resolução CFP 13/2022",
-    "https://abmes.org.br/public/arquivos/legislacoes/Resolucao-CFP-013-2022-06-15.pdf",
+    "https://site.cfp.org.br/resolucao-sobre-psicoterapia-e-publicada-no-diario-oficial-da-uniao/",
 );
 const CFN_306: Norma =
     norma("Resolução CFN 306/2003", "https://cfn.org.br/wp-content/uploads/resolucoes/Res_306_2003.htm");
-const COFFITO_414: Norma = norma(
-    "Resolução COFFITO 414/2012",
-    "https://www.normasbrasil.com.br/norma/resolucao-414-2012_240928.html",
-);
-const COFFITO_415: Norma = norma(
-    "Resolução COFFITO 415/2012",
-    "https://www.normasbrasil.com.br/norma/resolucao-415-2012_240931.html",
-);
-const COFFITO_424: Norma = norma(
-    "Resolução COFFITO 424/2013",
-    "https://www.normasbrasil.com.br/norma/resolucao-424-2013_254623.html",
-);
+const COFFITO_414: Norma =
+    norma("Resolução COFFITO 414/2012", "https://www.coffito.gov.br/nsite/?p=3177").de(&["fisioterapia"]);
+const COFFITO_415: Norma = norma("Resolução COFFITO 415/2012", "https://www.coffito.gov.br/nsite/?p=3178")
+    .de(&["terapia_ocupacional"]);
+const COFFITO_424: Norma =
+    norma("Resolução COFFITO 424/2013", "https://www.coffito.gov.br/nsite/?p=3187").de(&["fisioterapia"]);
 const COFFITO_464: Norma = norma(
     "Resolução COFFITO 464/2016",
-    "https://www.normasbrasil.com.br/norma/resolucao-464-2016_324103.html",
-);
-const CFFA_645: Norma =
-    norma("Resolução CFFa 645/2021", "https://www.normasbrasil.com.br/norma/resolucao-645-2021_425791.html");
+    "https://coffito.gov.br/nsite/wp-content/uploads/2016/08/DOU-25-5-2016-Res.-464-e-465-p-83.pdf",
+)
+.de(&["fisioterapia"]);
+const CFFA_645: Norma = norma(
+    "Resolução CFFa 645/2021",
+    "https://fonoaudiologia.org.br/resolucoes/resolucoes_html/CFFa_N_645_21.htm",
+)
+.de(&["fono"]);
 const LEI_13643: Norma =
     norma("Lei 13.643/2018", "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13643.htm");
 const CODIGO_CIVIL: Norma =
@@ -164,6 +176,7 @@ pub const PRONTOS: &[Pronto] = &[
     p(206, VET, "atestado", "Atestado de óbito", "profissional", concat!(animal!(), "Atesto o óbito do animal identificado acima, em [cidade e estado], [local do óbito], no dia [dia do óbito], às [hora do óbito].\n\nProvável causa da morte: [provável causa].\n\nNotificação obrigatória: [notificação obrigatória].\n\nOrientação para o destino do corpo, pelas regras sanitárias e ambientais: [destino do corpo].\n\nFeito em duas vias: uma fica com quem atende e a outra com o responsável pelo animal.")).pela(BICHO),
     p(207, VET, "termo", "Termo de saída sem alta", "os_dois", concat!(animal!(), "Retiro o animal identificado acima antes da alta, por minha decisão. O veterinário [profissional], [registro], não recomenda a saída.\n\nEstado do animal agora: [quadro geral].\nRiscos de tirá-lo do acompanhamento: [riscos].\n\nEntendi o estado dele e os riscos, e sei que posso trazê-lo de volta.\n\nSe o responsável não quiser assinar, assinam duas testemunhas que viram a recusa: [testemunhas].", duas_vias!())).pela(BICHO).conferir(),
     p(208, VET, "encaminhamento", "Encaminhamento do animal", "profissional", concat!(animal!(), "Encaminho o animal identificado acima para avaliação com [especialidade].\n\nResumo: [resumo].\nExames e tratamentos já feitos: [exames e tratamentos].\nAlergias e remédios em uso: [alergias e remédios].\n\nFico à disposição, [profissional].")).pela(BICHO).conferir(),
+    p(209, VET, "declaracao", "Declaração de presença do responsável", "recepcao", "Declaramos que [nome do tutor] esteve na [clínica] em [data], das [hora de chegada] às [hora de saída], acompanhando o atendimento de [nome do animal]."),
 
     // Psicologia
     p(301, PSI, "declaracao", "Declaração", "profissional", "Declaro, para fins de [finalidade], que [nome do paciente] compareceu a atendimento psicológico na [clínica], em [data], das [hora de chegada] às [hora de saída].\n\nFrequência do acompanhamento: [dias, horários e duração].\n\n[profissional], [registro]").pela(&[CFP_6]),
@@ -180,12 +193,12 @@ pub const PRONTOS: &[Pronto] = &[
     p(403, REABILITA, "outro", "Orientação para casa", "profissional", "Para [nome do paciente] fazer em casa:\n\n[exercícios e cuidados]\n\nQuantas vezes: [quantas vezes].\n\nPare e fale com a clínica se aparecer [sinais de alerta]."),
 
     // Estética
-    p(501, ESTETICA, "termo", "Termo do procedimento", "os_dois", "Eu, [nome do paciente], vou fazer [procedimento] com [profissional], em [região do corpo].\n\nRecebi por escrito e entendi: a técnica, os produtos e o lote [produtos], o orçamento [orçamento], o que esperar [o que esperar] e os riscos mais comuns [riscos].\n\nAvisei sobre gestação, amamentação, alergias, doenças e remédios em uso: [avisos de saúde].\n\nSei que o resultado muda de pessoa para pessoa, recebi os cuidados para depois e posso mudar de ideia antes de começar.").pela(&[LEI_13643]).conferir(),
+    p(501, ESTETICA, "termo", "Termo de consentimento do procedimento", "os_dois", "Eu, [nome do paciente], vou fazer [procedimento] com [profissional], em [região do corpo].\n\nRecebi por escrito e entendi: a técnica, os produtos e o lote [produtos], o orçamento [orçamento], o que esperar [o que esperar] e os riscos mais comuns [riscos].\n\nAvisei sobre gestação, amamentação, alergias, doenças e remédios em uso: [avisos de saúde].\n\nSei que o resultado muda de pessoa para pessoa, recebi os cuidados para depois e posso mudar de ideia antes de começar.").pela(&[LEI_13643]).conferir(),
     p(502, ESTETICA, "outro", "Cuidados depois do procedimento", "profissional", "[nome do paciente] fez [procedimento] em [data].\n\nNas primeiras 24 horas: [primeiras 24 horas].\n\nNos dias seguintes: [dias seguintes].\n\nEvite: [o que evitar].\n\nÉ esperado: [o que é esperado].\n\nFale com a clínica na hora, ou procure um pronto-socorro, se aparecer [sinais de alerta]."),
     p(503, &["estetica", "podologia", "fisioterapia"], "termo", "Autorização de uso de imagem", "paciente", "Eu, [nome do paciente], autorizo a [clínica] a usar as fotos e os vídeos do meu atendimento em [onde podem aparecer], por [prazo].\n\nMeu rosto e o que me identifica: [podem ou não podem aparecer].\n\nAs imagens não são vendidas nem usadas para outra coisa. Não recebo nem pago por isso, meu atendimento não depende desta autorização, e posso retirá-la quando quiser. O que já foi publicado sai do ar a partir do meu pedido.").pela(&[CODIGO_CIVIL, COFFITO_424]).conferir(),
 
     // Podologia
-    p(601, PE, "termo", "Termo de atendimento podológico", "os_dois", "Eu, [nome do paciente], concordo com o atendimento podológico: [procedimento].\n\nAvisei sobre diabetes, problema de circulação, perda de sensibilidade, uso de anticoagulante e alergias: [avisos de saúde].\n\n[profissional] me explicou o que será feito, os cuidados depois e os riscos: [riscos]. Tirei minhas dúvidas e sei que o podólogo encaminha ao médico o que não é da podologia."),
+    p(601, PE, "termo", "Termo de consentimento podológico", "os_dois", "Eu, [nome do paciente], concordo com o atendimento podológico: [procedimento].\n\nAvisei sobre diabetes, problema de circulação, perda de sensibilidade, uso de anticoagulante e alergias: [avisos de saúde].\n\n[profissional] me explicou o que será feito, os cuidados depois e os riscos: [riscos]. Tirei minhas dúvidas e sei que o podólogo encaminha ao médico o que não é da podologia."),
     p(602, PE, "outro", "Cuidados com os pés em casa", "profissional", "Para [nome do paciente]:\n\n[cuidados]\n\nOlhe os pés todos os dias, inclusive a sola e entre os dedos. Seque bem, use calçado que não aperte e não corte calo em casa.\n\nProcure atendimento médico logo se aparecer ferida, bolha, calor, inchaço, mudança de cor, secreção ou [outros sinais]."),
     p(603, PE, "encaminhamento", "Encaminhamento do pé de risco", "profissional", "Encaminho [nome do paciente] para avaliação médica com [especialidade], com prioridade [prioridade].\n\nO que foi visto: [achados], no pé [direito, esquerdo ou os dois].\nDiabetes: [diabetes]. Sensibilidade: [sensibilidade]. Pulsos e circulação: [circulação]. Ferida ou amputação antes: [histórico].\n\nO que já foi feito: [o que foi feito].\n\nFico à disposição, [profissional]."),
 ];
@@ -211,6 +224,21 @@ mod testes {
         for a in AREAS {
             let dela: Vec<_> = PRONTOS.iter().filter(|p| p.areas.contains(&a.id)).collect();
             assert!(dela.len() >= 5, "{}: {}", a.id, dela.len());
+            // Quem faz a folha escolhe pelo nome: a norma de outro conselho não aparece para ela.
+            for p in &dela {
+                for n in p.normas.iter().filter(|n| n.serve(&[a.id])) {
+                    let de_quem = [
+                        ("CRP", "CFP"),
+                        ("CRN", "CFN"),
+                        ("CRMV", "CFMV"),
+                        ("CREFITO", "COFFITO"),
+                        ("CREFONO", "CFFa"),
+                    ];
+                    let outro =
+                        de_quem.iter().any(|(c, sigla)| n.nome.contains(sigla) && !a.conselho.contains(c));
+                    assert!(!outro, "{}: {} em {}", a.id, n.nome, p.nome);
+                }
+            }
             let nomes: BTreeSet<_> = dela.iter().map(|p| p.nome).collect();
             assert_eq!(nomes.len(), dela.len(), "{}: dois com o mesmo nome", a.id);
         }

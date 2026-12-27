@@ -18,7 +18,7 @@
   import Osso from '../pecas/novas/Osso.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import Anotacoes from './Anotacoes.svelte';
-  import { apoioDoDia, cabeca, ehNumero, gotas, mancheteDoDia, mostra, type Gota } from './leitura';
+  import { apoioDoDia, cabeca, ehNumero, gotas, mancheteDoDia, mostra, semDesfecho, type Gota } from './leitura';
   import Partes from './Partes.svelte';
   import PopDia from './PopDia.svelte';
   import type { NumeroDoDia, Rdo, Tabela } from './tipos';
@@ -37,7 +37,8 @@
   const sem = $derived(segunda(dia));
   const semana = $derived(Array.from({ length: 7 }, (_, i) => somaDias(sem, i)));
   const g = $derived(r && gotas(r));
-  const NOMES: Record<Gota, [string, string]> = { atendido: ['atendido', 'atendidos'], espera: ['pela frente', 'pela frente'], faltou: ['faltou', 'faltaram'], cancelado: ['cancelou', 'cancelaram'] };
+  const falta = $derived(r && semDesfecho(r));
+  const NOMES: Record<Gota, [string, string]> = { atendido: ['atendido', 'atendidos'], espera: ['sem desfecho', 'sem desfecho'], faltou: ['faltou', 'faltaram'], cancelado: ['cancelou', 'cancelaram'] };
   const ORDEM: Gota[] = ['atendido', 'espera', 'faltou', 'cancelado'];
   const desenho = $derived(g ? ORDEM.flatMap((k) => Array.from({ length: g[k] }, () => k)) : []);
   const grupos = $derived(r ? [...new Set(r.numeros.map((n) => n.grupo))].map((x) => ({ x, v: r.numeros.filter((n) => n.grupo === x) })) : []);
@@ -121,7 +122,7 @@
           <header><h2>Antes de assinar</h2></header>
           <ul class="miolo conf">
             <li class={r.fechado_em ? 'ok' : 'falta'}><span>{#if fechou && r.fechado_em}<b>Dia fechado</b><small>{alta(diaFalado(fechou.dia, sessao.hoje))} às {horaDe(r.fechado_em, sessao.fuso)}</small>{:else if r.dia === r.hoje}<b>O dia ainda corre</b><small>Fecha sozinho de madrugada</small>{:else}<b>Sem foto de fechamento</b><small>Os números são os de agora</small>{/if}</span></li>
-            {#if g.espera}<li class="falta"><span><b>{plural(g.espera, 'horário sem desfecho', 'horários sem desfecho')}</b><small>{r.dia === r.hoje ? 'Ainda podem chegar.' : 'Diga se veio ou faltou.'}{' '}{#if sessao.pode('VerAgenda')} <a href="/agenda?dia={r.dia}" {@attach liga}>Abrir a agenda</a>{/if}</small></span></li>{/if}
+            {#if falta}<li class="falta"><span><b>{falta.t}</b><small>{falta.sub}{' '}{#if sessao.pode('VerAgenda')} <a href="/agenda?dia={r.dia}" {@attach liga}>Abrir a agenda</a>{/if}</small></span></li>{/if}
             {#if r.mudou.length}
               {const n = $derived(r.numeros.find((x) => x.chave === r.mudou[0]!.chave))}
               <li class="falta"><span><b>{plural(r.mudou.length, 'número mudou', 'números mudaram')} depois de fechado</b><small>{r.mudou[0]!.nome} era {mostra(r.mudou[0]!.tipo, r.mudou[0]!.era)}.{r.por_quem[0]?.quem ? ` ${r.por_quem[0].quem} mexeu.` : ''} <button class="link dedo" onclick={(ev) => n && (pop = { n, de: origemDe(ev) })}>Ver quem e por quê</button></small></span></li>

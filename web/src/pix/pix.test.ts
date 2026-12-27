@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { adivinha, contas, ficou, PEDIDO, seFor, servemOsArquivos, troco, venceEm, type Balcao } from './chave';
+import { adivinha, contas, escolhe, ficou, igualDeHoje, PEDIDO, seFor, servemOsArquivos, troco, venceEm, type Balcao } from './chave';
 
 test('a chave colada diz o que é', () => {
   const v: [string, string | null][] = [
@@ -44,4 +44,25 @@ test('o pedido ao banco é só de leitura e não cita banco nenhum', () => {
 test('antes de dizer de quem é o Pix, a tela diz o que acontece', () => {
   const r = (v: number): string => `R$ ${v / 100}`;
   expect([seFor(20_000, 20_000, r), seFor(15_000, 20_000, r), seFor(25_000, 20_000, r)]).toEqual(['fecha a conta', 'faltam R$ 50', 'sobram R$ 50 de crédito']);
+});
+
+const casa: Balcao = { paciente: { id: 'p', nome: 'Nair' }, tipo: 'Consulta', convenio: null, tem_pix: true, preco: 40_000, abertas: [], recebidas: [], feitos: [] };
+const parcela = (id: string, valor: number, vence_em: string): Balcao['abertas'][number] => ({ id, descricao: 'Plano', valor, vence_em, atrasado: false, parcela: 1, parcelas: 3, versao: 1, daqui: false });
+test('o que já vem marcado soma o que o botão disse', () => {
+  const l = contas({ ...casa, abertas: [parcela('a', 30_000, '2026-12-20'), parcela('b', 30_001, '2027-01-20')] });
+  expect(escolhe(l, '2026-12-21', false)).toEqual(['preco', 'a', 'b']);
+  // Pela ficha, a parcela que ainda vai vencer não vem marcada.
+  expect(escolhe(l.slice(1), '2026-12-21', true)).toEqual(['a']);
+  expect(escolhe(l.slice(2), '2026-12-21', true)).toEqual(['b']);
+  expect(escolhe(l, '2026-12-21', false, { conta: 'b' })).toEqual(['b']);
+  expect(escolhe(l, '2026-12-21', false, { valor: 30_000 })).toEqual(['a']);
+  // Um valor que não é o de nenhuma conta paga da primeira em diante.
+  expect(escolhe(l, '2026-12-21', false, { valor: 10_000 })).toEqual(['preco']);
+  expect(escolhe(l, '2026-12-21', false, { valor: 50_000 })).toEqual(['preco', 'a']);
+});
+test('pagamento igual de hoje pede certeza, e o devolvido não conta', () => {
+  const r = { id: 'r', descricao: 'Consulta', valor: 18_000, forma: 'pix' as const, quando: '2026-12-21T13:00:00Z', devolvido: 0, daqui: true };
+  expect(igualDeHoje({ ...casa, recebidas: [r] }, 18_000)?.id).toBe('r');
+  expect(igualDeHoje({ ...casa, recebidas: [r] }, 17_000)).toBeUndefined();
+  expect(igualDeHoje({ ...casa, recebidas: [{ ...r, devolvido: 18_000 }] }, 18_000)).toBeUndefined();
 });

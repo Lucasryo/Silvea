@@ -39,6 +39,14 @@ macro_rules! ocorrencias {
             leitura!(),
             " order by l.quando desc), '[]') from vig_leituras l join usuarios lu on lu.id = l.por \
                      where l.ocorrencia_id = o.id or l.corrige in (select x.id from vig_leituras x where x.ocorrencia_id = o.id)), \
+                 'ultima', case when o.origem = 'leitura' then (select ",
+            leitura!(),
+            " from vig_leituras l join usuarios lu on lu.id = l.por where l.aparelho_id = o.aparelho_id \
+                     and l.quando <= coalesce(o.conferida_em, now()) \
+                     and not exists (select from vig_leituras c where c.corrige = l.id) order by l.quando desc, l.id desc limit 1) end, \
+                 'corrigida', (select jsonb_build_object('atual', trim_scale(c.atual), 'motivo', c.motivo) \
+                     from vig_leituras l join vig_leituras c on c.corrige = l.id where l.ocorrencia_id = o.id and not c.fora \
+                     and not exists (select from vig_leituras x where x.ocorrencia_id = o.id and x.id <> l.id) limit 1), \
                  'versao', o.versao) \
              from vig_ocorrencias o join usuarios p on p.id = o.por left join usuarios r on r.id = o.responsavel_id \
              left join usuarios f on f.id = o.conferida_por left join vig_aparelhos a on a.id = o.aparelho_id \

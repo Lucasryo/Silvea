@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use axum::{Json, extract::State};
 use nucleo::{
     App, Erro, Permissao, Resposta,
-    areas::AreaDaSaude,
+    areas::{self, AreaDaSaude},
     banco::Tx,
     clinica::Clinica,
     erro::{Caminho, Corpo},
@@ -389,6 +389,7 @@ pub async fn le(
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerProntuario)?;
     let mut tx = app.tx(&s).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     let (v, _): (Value, Option<i32>) = sqlx::query_as(
         "select jsonb_build_object('compromisso_id', c.id, 'paciente_id', c.paciente_id, 'situacao', \
                  case when q.conferida_em is not null then 'conferida' when q.enviada_em is not null then 'enviada' \
@@ -399,10 +400,12 @@ pub async fn le(
                  'conferida_por', (select u.nome from usuarios u where u.id = q.conferida_por), \
                  'versao', coalesce(q.versao, 0)), \
              case when q.enviada_em is not null then anota_leitura($2, c.paciente_id) end \
-         from compromissos c left join preconsultas q on q.compromisso_id = c.id where c.id = $1",
+         from compromissos c left join preconsultas q on q.compromisso_id = c.id where c.id = $1 \
+             and (c.profissional_id = any($3)) is not true",
     )
     .bind(compromisso)
     .bind(s.usuario)
+    .bind(outra.profissionais)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
@@ -424,6 +427,12 @@ pub async fn confere(
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerProntuario)?;
     let mut tx = app.tx(&s).await?;
+    let dono: Option<Uuid> = sqlx::query_scalar("select profissional_id from compromissos where id = $1")
+        .bind(compromisso)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?;
+    areas::de_outra(&mut tx, &s).await?.exige(dono)?;
     let versao: Option<i32> = sqlx::query_scalar(
         "with q as ( \
              update preconsultas set conferida_em = now(), conferida_por = $3, versao = versao + 1 \

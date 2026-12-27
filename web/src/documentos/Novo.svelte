@@ -16,7 +16,7 @@
   import Folhinha from './Folhinha.svelte';
   import Mesa from './Mesa.svelte';
   import Fonte from './Fonte.svelte';
-  import { clinico, grupos, pedeQuanto } from './texto';
+  import { areaDaFolha, clinico, grupos, pedeQuanto } from './texto';
 
   /**
    * A folha já aparece com o que se sabe da pessoa, e muda conforme o modelo que se olha.
@@ -98,7 +98,7 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) rota.vai('/documentos'); }} />
 <Mesa soLado>
   {#snippet folha()}
-    {#if previa}{#key previa.modelo_id}<div class="troca"><Folha d={previa} clinica={sessao.clinica!} base={previa.base} titulo={previa.titulo} {sozinhos} /></div>{/key}{:else}<Osso n={6} />{/if}
+    {#if previa}{#key previa.modelo_id}<div class="troca"><Folha d={previa} clinica={sessao.clinica!} base={previa.base} titulo={previa.titulo} {sozinhos} area={areaDaFolha(m, sessao.areas)} /></div>{/key}{:else}<Osso n={6} />{/if}
   {/snippet}
   {#snippet lado()}
     <div><button class="bt solto volta" onclick={() => rota.vai('/documentos')}><Icone nome="esq" />Documentos</button><h1>Documento novo</h1></div>
@@ -124,8 +124,9 @@
             {#each g.itens as x (x.id)}
               <li><button class={['mod', { vez: x.id === m?.id }]} aria-pressed={x.id === escolhido} disabled={criando} onclick={() => modelo(x)} onpointerenter={() => (olhado = x.id)} onfocus={() => (olhado = x.id)}><Folhinha texto={x.texto} /><span class="cresce"><b>{x.nome}</b><small>{pedeQuanto(x)}</small></span></button></li>
             {/each}
-          {:else}<li class="apoio">Nenhum modelo para você assinar.</li>{/each}
+          {:else}<li class="apoio">Aqui, quem atende é que faz os documentos.</li>{/each}
         </ul>
+        {#if l?.length && !sessao.pode('Prescrever')}<p class="miudo miolo">Termo de consentimento e atestado levam a assinatura de quem atende, e quem faz é a própria pessoa.</p>{/if}
       {:else}<Osso n={3} />{/if}
     </section>
     {#if m}<div class="so-larga"><Fonte de={[m]} /></div>{/if}

@@ -1,5 +1,13 @@
-use axum::{Json, extract::State};
-use nucleo::{App, Permissao, Resposta, erro::Busca, modulos::acha, sessao::Quem};
+use std::{collections::HashMap, sync::Arc};
+
+use axum::{Extension, Json, extract::State};
+use nucleo::{
+    App, Permissao, Resposta,
+    desfazer::{self, Motor},
+    erro::Busca,
+    modulos::acha,
+    sessao::Quem,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, QueryBuilder, types::Json as Jsonb};
@@ -44,7 +52,12 @@ pub async fn acoes(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
     Ok(Json(json!({ "itens": l })))
 }
 
-pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro>) -> Resposta<Json<Value>> {
+pub async fn lista(
+    State(app): State<App>,
+    motor: Option<Extension<Arc<Motor>>>,
+    Quem(s): Quem,
+    Busca(f): Busca<Filtro>,
+) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerAuditoria)?;
     if f.paciente_id.is_some() {
         s.exige(Permissao::VerFichaPaciente)?;
@@ -79,6 +92,14 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
     );
     let mut tx = app.tx(&s).await?;
     let mut l: Vec<Linha> = q.build_query_as().fetch_all(&mut *tx).await?;
+    // De quanto para quanto: o mesmo que a lista do Desfazer conta.
+    let mut mudancas = match motor {
+        Some(Extension(m)) => {
+            let quais: Vec<(Uuid, OffsetDateTime)> = l.iter().map(|x| (x.id, x.quando)).collect();
+            desfazer::mudancas(&mut tx, &s, &m, &quais).await?
+        }
+        None => HashMap::new(),
+    };
     tx.commit().await?;
     // Pede uma a mais só para saber se existe próxima página.
     let tem_mais = l.len() as i64 > PAGINA;
@@ -101,6 +122,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
                 "alvo_id": x.alvo_id,
                 "alvo_nome": x.alvo_nome.or_else(|| x.paciente.clone().filter(|_| ve && x.alvo == "paciente")).or(modulo),
                 "paciente": x.paciente_id.filter(|_| ve).map(|id| json!({ "id": id, "nome": x.paciente })),
+                "mudanca": mudancas.remove(&x.id),
                 "detalhe": x.detalhe.map(|d| d.0),
             })
         })

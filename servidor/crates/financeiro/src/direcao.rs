@@ -7,6 +7,7 @@ use axum::{Json, extract::State};
 use nucleo::{
     App, Erro, Permissao, Resposta,
     erro::{Busca, Caminho, Corpo},
+    ocupacao::porcento,
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
@@ -16,7 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     dinheiro::TETO,
-    ocupacao::{Bloqueio, Expediente, Grade, Trecho, ocupacao, variacao},
+    ocupacao::{Bloqueio, Expediente, Grade, Trecho, variacao},
     tipos::{Dia, Mes, com_historico, escrita},
 };
 
@@ -38,7 +39,15 @@ struct Agenda {
     profissional_id: Uuid,
     faltou: bool,
     n: i64,
-    minutos: i64,
+}
+
+/// As horas de cada pessoa, pela mesma conta dos Relatórios.
+#[derive(Deserialize)]
+struct Hora {
+    atual: bool,
+    profissional_id: Uuid,
+    abertos: i64,
+    marcados: i64,
 }
 
 #[derive(Deserialize)]
@@ -56,6 +65,7 @@ struct Mesa {
     p1: Dia,
     p2: Dia,
     agenda: Jsonb<Vec<Agenda>>,
+    horas: Jsonb<Vec<Hora>>,
     profissionais: Jsonb<Vec<Pessoa>>,
     expedientes: Jsonb<Vec<Expediente>>,
     bloqueios: Jsonb<Vec<Bloqueio>>,
@@ -73,11 +83,16 @@ const MESA: &str = concat!(
           p1::timestamp at time zone $1 as i_p1, p2::timestamp at time zone $1 as i_p2 from dias) \
      select d.hoje, d.m1, d.a2, d.p1, d.p2, \
        (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from ( \
-          select p.atual, c.profissional_id, c.situacao = 'faltou' as faltou, count(*) as n, \
-                 sum(extract(epoch from c.fim - c.inicio) / 60)::bigint as minutos \
+          select p.atual, c.profissional_id, c.situacao = 'faltou' as faltou, count(*) as n \
           from (values (true, d.i_m1, d.i_a2), (false, d.i_p1, d.i_p2)) p(atual, de, ate) \
           join compromissos c on c.inicio >= p.de and c.inicio < p.ate \
           where c.situacao <> 'cancelado' group by 1, 2, 3) x) as agenda, \
+       (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from ( \
+          select q.atual, h.profissional_id, sum(h.abertos)::bigint as abertos, sum(h.marcados)::bigint as marcados \
+          from (values (true, d.m1, d.a2, d.i_m1, d.i_a2), (false, d.p1, d.p2, d.i_p1, d.i_p2)) q(atual, de, ate, i_de, i_ate) \
+          cross join lateral (with p as (select $1::text as fuso, q.de, q.ate - 1 as ate, q.i_de, q.i_ate) select * from ",
+    nucleo::horas_da_agenda!(),
+    " y) h group by 1, 2) x) as horas, \
        (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'nome', f.nome, 'curto', f.curto) \
           order by f.ordem, f.nome, f.id), '[]') from profissionais f where f.ativo) as profissionais, \
        (select coalesce(jsonb_agg(jsonb_build_object('profissional_id', e.profissional_id, 'dia', e.dia, \
@@ -234,7 +249,7 @@ pub struct Meta {
 struct MetaDoMes {
     #[serde(flatten)]
     meta: Meta,
-    /// Quanto falta para a previsão chegar nela. Zero quando já chega.
+    /// Quanto falta para a previsão chegar nela. Em mês fechado, vale o que sobrou de fato. Zero quando já chega.
     falta: i64,
 }
 
@@ -246,6 +261,8 @@ pub struct Direcao {
     antes_ate: Option<Dia>,
     acabou: bool,
     dias_abertos: Par,
+    /// Quanto entrou por dia aberto: a mesma divisão que faz a comparação do alto.
+    por_dia: Par,
     entrou: Numero,
     saiu: Numero,
     taxas: Par,
@@ -328,17 +345,21 @@ fn monta(mes: Mes, m: Mesa, dinheiro: Vec<Dinheiro>) -> Direcao {
         Par { valor: entrou.valor - taxas[0] - saiu.valor, antes: entrou.antes - taxas[1] - saiu.antes };
     let previsao = sobra.valor + hoje.entrou - hoje.saiu - taxa_de_hoje + vai_entrar.valor - vai_sair.valor;
 
-    let horas = |id: Uuid, t: Trecho, atual: bool| {
-        let mut h = Horas { abertas_min: grade.abertos(id, t), ..Horas::default() };
+    let sobra_do_mes = sobra.valor;
+
+    let horas = |id: Uuid, atual: bool| {
+        let mut h = Horas::default();
+        for x in m.horas.0.iter().filter(|x| x.profissional_id == id && x.atual == atual) {
+            h.abertas_min += x.abertos;
+            h.ocupadas_min += x.marcados;
+        }
         for a in m.agenda.0.iter().filter(|a| a.profissional_id == id && a.atual == atual) {
             h.horarios += a.n;
             if a.faltou {
                 h.faltas += a.n;
-            } else {
-                h.ocupadas_min += a.minutos;
             }
         }
-        h.ocupacao = ocupacao(h.abertas_min, h.ocupadas_min);
+        h.ocupacao = porcento(h.ocupadas_min, h.abertas_min).unwrap_or(0);
         h
     };
     let profissionais: Vec<Atende> = m
@@ -346,8 +367,8 @@ fn monta(mes: Mes, m: Mesa, dinheiro: Vec<Dinheiro>) -> Direcao {
         .0
         .into_iter()
         .map(|p| Atende {
-            agora: horas(p.id, agora, true),
-            antes: horas(p.id, antes, false),
+            agora: horas(p.id, true),
+            antes: horas(p.id, false),
             id: p.id,
             nome: p.nome,
             curto: p.curto,
@@ -361,7 +382,7 @@ fn monta(mes: Mes, m: Mesa, dinheiro: Vec<Dinheiro>) -> Direcao {
             horarios: t.horarios + h.horarios,
             faltas: t.faltas + h.faltas,
         });
-        t.ocupacao = ocupacao(t.abertas_min, t.ocupadas_min);
+        t.ocupacao = porcento(t.ocupadas_min, t.abertas_min).unwrap_or(0);
         t
     };
     let vespera = |de: Dia, ate: Dia| (ate > de).then(|| ate.0.previous_day().map(Dia)).flatten();
@@ -371,6 +392,7 @@ fn monta(mes: Mes, m: Mesa, dinheiro: Vec<Dinheiro>) -> Direcao {
         antes_ate: vespera(m.p1, m.p2),
         acabou,
         dias_abertos: Par { valor: abertos[0], antes: abertos[1] },
+        por_dia: Par { valor: entrou.valor / abertos[0].max(1), antes: entrou.antes / abertos[1].max(1) },
         entrou,
         saiu,
         taxas: Par { valor: taxas[0], antes: taxas[1] },
@@ -379,7 +401,10 @@ fn monta(mes: Mes, m: Mesa, dinheiro: Vec<Dinheiro>) -> Direcao {
         vai_entrar,
         vai_sair,
         previsao,
-        meta: m.meta.map(|t| MetaDoMes { falta: (t.0.valor - previsao).max(0), meta: t.0 }),
+        meta: m.meta.map(|t| MetaDoMes {
+            falta: (t.0.valor - if acabou { sobra_do_mes } else { previsao }).max(0),
+            meta: t.0,
+        }),
         dias: dias.into_iter().map(|(dia, entrou)| DoDia { dia, entrou }).collect(),
         agenda: Agendas { agora: junta(|a| a.agora), antes: junta(|a| a.antes), profissionais },
         orcamentos_parados: m.orcamentos,

@@ -8,7 +8,7 @@
   import { le, recado } from '../../nucleo/api';
   import { rota } from '../../nucleo/rota.svelte';
   import { sessao } from '../../nucleo/sessao.svelte';
-  import { anos, idade, partes } from '../../nucleo/tempo';
+  import { idadeDe, partes } from '../../nucleo/tempo';
   import type { Id } from '../../nucleo/tipos';
   import { telefone } from '../../pacientes/diz';
   import Icone from '../../pecas/Icone.svelte';
@@ -123,7 +123,7 @@
             {#each g!.pessoas as p (p.paciente.id)}
               <tr class="toca" onclick={naLinha(() => rota.vai(`/pacientes/${p.paciente.id}`))}>
                 <td class="um"><button class="nome" onclick={() => rota.vai(`/pacientes/${p.paciente.id}`)}>{p.paciente.nome}</button></td>
-                <td class="dois apagado">{anos(idade(p.paciente.nascimento, sessao.hoje))}</td>
+                <td class="dois apagado">{idadeDe(p.paciente, sessao.hoje)}</td>
                 <td class="tres apagado">entrou {faltaOuFaz(partes(p.entrou_em, sessao.fuso).dia, sessao.hoje)}</td>
               </tr>
             {/each}

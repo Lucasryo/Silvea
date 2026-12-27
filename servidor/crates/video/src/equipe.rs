@@ -2,7 +2,7 @@
 
 use axum::{Json, extract::State, http::StatusCode, response::Response};
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao, auditoria,
+    App, Erro, Permissao, Resposta, Sessao, areas, auditoria,
     banco::Tx,
     erro::{Caminho, Corpo},
     novo_id,
@@ -70,6 +70,7 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid
     let ligado = app.modulo_ligado(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
     let a = atendimento(&mut tx, id).await?;
+    areas::de_outra(&mut tx, &s).await?.exige(Some(a.profissional_id))?;
     let Some(compromisso) = a.compromisso_id else {
         return Ok(Json(json!({ "cabe": false, "conversas": [] })));
     };

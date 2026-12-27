@@ -1,4 +1,4 @@
-import type { Canal } from '../gestao/tipos';
+import type { Canal, Colega } from '../gestao/tipos';
 import { le } from './api';
 import type { Mudou } from './aovivo';
 import { aoVivo, sessao } from './sessao.svelte';
@@ -9,12 +9,9 @@ class Conversas {
   /** A conversa aberta na tela já conta como lida. */
   aberta = $state('');
   novos = $derived((this.canais ?? []).reduce((n, c) => n + (c.id === this.aberta ? 0 : c.novos), 0));
-  /** Quem trabalha comigo, tirado das conversas: a lista da equipe inteira só a gerência lê. */
-  gente = $derived.by(() => {
-    const m = new Map((this.canais ?? []).flatMap((c) => c.pessoas.map((p) => [p.id, p] as const)));
-    m.delete(sessao.eu?.usuario.id ?? '');
-    return [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  });
+  #casa = $state.raw<Colega[]>([]);
+  /** Quem trabalha comigo e ainda entra: nome e cargo, que é o que todos da equipe leem. */
+  gente = $derived(this.#casa.filter((p) => p.id !== sessao.eu?.usuario.id));
   #solta: (() => void)[] = [];
   #t: ReturnType<typeof setTimeout> | undefined;
 
@@ -26,9 +23,21 @@ class Conversas {
         const m = d as Mudou;
         if (m.tipo === 'recado') this.#logo(this.canais?.some((c) => c.id === m.id) ? 150 : 2000);
       }),
-      aoVivo.ouve('recarregue', () => this.#logo(300)),
+      aoVivo.ouve('recarregue', () => {
+        this.#logo(300);
+        void this.colegas();
+      }),
     ];
     this.#logo(600);
+    void this.colegas();
+  }
+  /** Lê de novo ao abrir uma janela de escolher gente: alguém pode ter entrado na equipe agora. */
+  async colegas(): Promise<void> {
+    try {
+      this.#casa = (await le<{ itens: Colega[] }>('/equipe/colegas')).itens;
+    } catch {
+      /* fica a lista de antes */
+    }
   }
   desliga(): void {
     clearTimeout(this.#t);

@@ -104,6 +104,7 @@ struct Resto {
     receitas: Jsonb<Vec<Rascunho>>,
     pagar: Jsonb<Vec<SemPagar>>,
     devolver: Jsonb<Vec<Devolver>>,
+    fechados: Jsonb<Vec<NoFechado>>,
     mensagens: i64,
     prazos: Option<Jsonb<Prazos>>,
     /// Clínica que só atende animal: quem espera e quem faltou são animais.
@@ -157,6 +158,16 @@ struct SemPagar {
     paciente: String,
     tipo: String,
 }
+/// Marcado num horário que alguém fechou depois. A pessoa vem à toa se ninguém avisar.
+#[derive(Deserialize)]
+struct NoFechado {
+    id: Uuid,
+    inicio: Hora,
+    quando: String,
+    paciente: String,
+    profissional: String,
+    motivo: String,
+}
 #[derive(Deserialize)]
 struct Devolver {
     id: Uuid,
@@ -206,6 +217,7 @@ struct Ve {
     rotinas: bool,
     nota: bool,
     papeis: bool,
+    internacao: bool,
     avisos: Vec<&'static str>,
 }
 
@@ -222,6 +234,7 @@ impl Ve {
             papeis: tem(P::ConfigurarModulos)
                 && (app.modulo_ligado(s, "vigilancia").await?
                     || app.modulo_ligado(s, "papeis_em_dia").await?),
+            internacao: tem(P::VerProntuario) && app.modulo_ligado(s, "internacao").await?,
             avisos: [
                 ("alergia", P::VerProntuario),
                 ("cadastro", P::EditarPaciente),
@@ -316,6 +329,16 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
                   and o.situacao not in ('cancelado', 'faltou') \
                   and o.inicio >= least(c.inicio, date_trunc('day', now() at time zone $1) at time zone $1)) \
               order by c.inicio limit 10) x) as devolver, \
+           (select coalesce(json_agg(x order by x.inicio), '[]') from ( \
+              select distinct on (c.inicio, c.id) c.id, c.inicio, to_char(c.inicio at time zone $1, 'DD/MM \"às\" HH24:MI') as quando, \
+                     coalesce(p.nome_social, p.nome) as paciente, d.curto as profissional, b.motivo \
+              from bloqueios b join compromissos c on c.clinica_id = b.clinica_id and c.inicio > b.inicio - interval '12 hours' \
+                and c.inicio < b.fim and c.fim > b.inicio and c.inicio > now() and c.situacao in ('marcado', 'confirmado') \
+                and (b.profissional_id = c.profissional_id or b.sala_id = c.sala_id or (b.profissional_id is null and b.sala_id is null)) \
+              join pacientes p on p.clinica_id = c.clinica_id and p.id = c.paciente_id \
+              join profissionais d on d.clinica_id = c.clinica_id and d.id = c.profissional_id \
+              where $17 and b.fim > now() and ($18::uuid is null or c.profissional_id = $18) \
+              order by c.inicio, c.id limit 30) x) as fechados, \
            case when $3 or $14 then json_build_object( \
               'nota', (select json_build_object('simples', simples, 'regular', ibscbs_regular, 'pronta', classe is not null) \
                  from nota_config where $14), \
@@ -346,17 +369,49 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
     .bind(ve.nota)
     .bind(nucleo::areas::RECEITAM)
     .bind(ve.papeis)
+    .bind(s.permissoes.tem(P::EditarAgenda))
+    .bind(so_de)
     .fetch_one(&mut *tx)
     .await?;
     let (rotinas, paradas) =
         if ve.rotinas { feitos::no_dia(&mut tx, &s.clinica.fuso).await? } else { (None, vec![]) };
+    let atrasados = if ve.internacao { cuidados_atrasados(&mut tx).await? } else { None };
     tx.commit().await?;
-    let mut p = monta(&s, &dia, resto, &paradas);
+    let mut p = monta(&s, &dia, resto, &paradas, atrasados);
     p.rotinas = rotinas;
     Ok(Json(p))
 }
 
-fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada]) -> Painel {
+/// Os cuidados de quem está internado que já passaram da hora, numa decisão só: a lista de cada um está na internação.
+async fn cuidados_atrasados(tx: &mut nucleo::banco::Tx) -> Resposta<Option<Decisao>> {
+    let (n, desde, bichos): (i64, Option<Hora>, Vec<String>) = sqlx::query_as(
+        "select count(*), min(x.proximo), coalesce(array_agg(distinct x.nome), '{}') from ( \
+             select p.nome, coalesce(u.quando + c.a_cada_h * interval '1 hour', c.desde) as proximo \
+             from internacoes i join pacientes p on p.clinica_id = i.clinica_id and p.id = i.paciente_id \
+             join internacao_cuidados c on c.clinica_id = i.clinica_id and c.internacao_id = i.id and c.ativo \
+             left join lateral (select f.quando from internacao_feitos f where f.clinica_id = c.clinica_id \
+                 and f.cuidado_id = c.id and f.desfeito_em is null order by f.quando desc, f.id desc limit 1) u on true \
+             where i.alta_em is null) x where x.proximo < now()",
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok((n > 0).then(|| Decisao {
+        id: "cuidado-atrasado".into(),
+        tipo: "cuidado",
+        titulo: format!("{} na internação", quantos(n, "cuidado atrasado", "cuidados atrasados")),
+        texto: match &bichos[..] {
+            [um] => format!("{um} está esperando."),
+            [um, dois] => format!("{um} e {dois} estão esperando."),
+            todos => format!("{}, {} e mais {} estão esperando.", todos[0], todos[1], todos.len() - 2),
+        },
+        hora: desde,
+        acao: Acao { texto: "Abrir a internação", tela: "internacao", id: None },
+        peso: 1,
+        quem: None,
+    }))
+}
+
+fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada], atrasados: Option<Decisao>) -> Painel {
     let itens: Vec<Item> =
         r.estoque.take().map(|e| e.0.into_iter().map(Item::from).collect()).unwrap_or_default();
     let regras: Vec<Regra> = std::mem::take(&mut r.regras.0)
@@ -373,6 +428,7 @@ fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada]) -> Painel 
         .collect();
     let mut decisoes = da_agenda(s, dia, &regras, &r);
     decisoes.extend(r.pagar.0.iter().map(sem_pagar));
+    decisoes.extend(r.fechados.0.iter().map(no_fechado));
     let mut decisoes = junta(decisoes);
     decisoes.extend(r.devolver.0.iter().map(devolver));
     decisoes.extend(do_resto(&r, &regras));
@@ -386,6 +442,7 @@ fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada]) -> Painel 
         peso: 1,
         quem: None,
     }));
+    decisoes.extend(atrasados);
     let hoje = r.agora.0.to_offset(fuso(r.fuso_seg)).date();
     decisoes.extend(do_estoque(&itens, hoje));
     decisoes.extend(r.prazos.iter().flat_map(|p| do_prazo(p, hoje)));
@@ -435,6 +492,16 @@ fn fuso(segundos: i32) -> UtcOffset {
 fn hora_local(h: Hora, fuso_seg: i32) -> String {
     let h = h.0.to_offset(fuso(fuso_seg));
     format!("{:02}:{:02}", h.hour(), h.minute())
+}
+
+/// "ontem" ou "sexta, 18/12", quando já passou o dia. De hoje, só a hora basta.
+fn dia_passado(h: Hora, agora: Hora, fuso_seg: i32) -> Option<String> {
+    let [h, agora] = [h, agora].map(|h| h.0.to_offset(fuso(fuso_seg)));
+    match (agora.date() - h.date()).whole_days() {
+        ..=0 => None,
+        1 => Some("ontem".into()),
+        _ => Some(crate::rotinas::dia_de_gente(h, agora)),
+    }
 }
 
 /// "1 hora e 5 minutos", para gente ler.
@@ -535,6 +602,23 @@ fn sem_pagar(x: &SemPagar) -> Decisao {
     }
 }
 
+/// Fecharam o horário e a pessoa continua marcada nele. Some quando ela muda de lugar, desmarca ou o horário reabre.
+fn no_fechado(x: &NoFechado) -> Decisao {
+    Decisao {
+        id: format!("fechado-{}", x.id),
+        tipo: "fechado",
+        titulo: format!("{} está num horário fechado", x.paciente),
+        texto: format!(
+            "{}, com {}. Fechado por: {}. Avise e combine outra hora.",
+            x.quando, x.profissional, x.motivo
+        ),
+        hora: Some(x.inicio),
+        acao: Acao { texto: "Remarcar", tela: "agenda", id: Some(x.id) },
+        peso: 2,
+        quem: Some(x.paciente.clone()),
+    }
+}
+
 /// Pagou antes, desmarcou e não remarcou. Pelo celular ninguém da equipe vê, e o dinheiro fica esquecido no caixa.
 fn devolver(x: &Devolver) -> Decisao {
     let valor = nucleo::desfazer::brl(x.valor);
@@ -557,6 +641,7 @@ fn junta(mut l: Vec<Decisao>) -> Vec<Decisao> {
         ("nao_chegou", "pessoas não chegaram", "Ver a agenda"),
         ("confirmar", "pessoas ainda não confirmaram", "Ver a agenda"),
         ("pagar", "pessoas atendidas e nada no caixa", "Ver a agenda"),
+        ("fechado", "pessoas estão em horários fechados", "Ver a agenda"),
     ];
     for (tipo, titulo, acao) in grupos {
         let mut dele = l.iter().filter(|d| d.tipo == tipo);
@@ -649,7 +734,9 @@ fn do_resto(r: &Resto, regras: &[Regra]) -> Vec<Decisao> {
     }
     for t in &r.tarefas.0 {
         let quando = hora_local(t.prazo, r.fuso_seg);
-        let texto = if t.prazo < r.agora {
+        let texto = if let Some(dia) = dia_passado(t.prazo, r.agora, r.fuso_seg) {
+            format!("Era para {dia}, às {quando}. Quem pediu foi {}.", t.de)
+        } else if t.prazo < r.agora {
             format!("Era para as {quando}. Quem pediu foi {}.", t.de)
         } else {
             format!("É para as {quando}. Quem pediu foi {}.", t.de)
@@ -887,7 +974,7 @@ fn resumo_escrito(r: &Resumo, faltam: usize, animal: bool) -> String {
 
 fn manchete(dia: &[DoDia], hora: i32, agora: Hora, animal: bool) -> String {
     let turno = match hora {
-        0..12 => "Manhã",
+        5..12 => "Manhã",
         12..18 => "Tarde",
         _ => "Noite",
     };
@@ -906,7 +993,10 @@ fn manchete(dia: &[DoDia], hora: i32, agora: Hora, animal: bool) -> String {
         };
     }
     let atraso = dia.iter().filter_map(|c| c.mede("passa", agora).map(|n| (n, c))).max_by_key(|(n, _)| *n);
+    // De madrugada ninguém chegou ainda: não há manhã para estar no horário.
+    let vazia = hora < 5 && dia.iter().all(|c| !matches!(c.situacao.as_str(), "chegou" | "atendimento"));
     let ritmo = match atraso {
+        _ if vazia => "O dia ainda não começou.".into(),
         Some((n, c)) if n >= 10 => format!("{} passou {} do horário.", c.profissional, tempo(n)),
         _ => format!("{turno} no horário."),
     };
@@ -968,6 +1058,15 @@ mod testes {
         let sala = [c("Nina", "chegou", 5), c("Pipoca", "chegou", 40)];
         assert_eq!(manchete(&sala, 10, AGORA, true), "Manhã no horário. Dois animais esperam.");
         assert_eq!(manchete(&sala, 10, AGORA, false), "Manhã no horário. Duas pessoas esperam.");
+    }
+
+    #[test]
+    fn de_madrugada_o_dia_ainda_nao_comecou() {
+        let dia = [c("Pipoca", "confirmado", 480)];
+        assert_eq!(manchete(&dia, 1, AGORA, true), "O dia ainda não começou.");
+        assert_eq!(manchete(&dia, 5, AGORA, true), "Manhã no horário.");
+        let plantao = [c("Pipoca", "atendimento", 0), c("Nina", "confirmado", 480)];
+        assert_eq!(manchete(&plantao, 1, AGORA, true), "Noite no horário.");
     }
 
     #[test]
@@ -1044,6 +1143,9 @@ mod testes {
     #[test]
     fn hora_no_fuso_da_clinica() {
         assert_eq!(hora_local(AGORA, -3 * 3600), "10:20");
+        let antes = |h: i64| dia_passado(Hora(AGORA.0 - time::Duration::hours(h)), AGORA, -3 * 3600);
+        assert_eq!((antes(0), antes(10), antes(11).as_deref()), (None, None, Some("ontem")));
+        assert_eq!(antes(72).as_deref(), Some("sexta, 18/12"));
         assert_eq!(tempo(61), "1 hora e 1 minuto");
     }
 }

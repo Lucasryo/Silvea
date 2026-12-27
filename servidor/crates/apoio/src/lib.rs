@@ -123,6 +123,33 @@ impl Banca {
         }
     }
 
+    /// A casa 0 com duas profissões: a de quem já atende nela e a de uma colega nova. Devolve o id e o token da colega.
+    pub async fn duas_profissoes(&self, minha: &str, dela: &str) -> (Uuid, String) {
+        self.atende(&[minha, dela]).await;
+        let (u, p) = (novo_id(), novo_id());
+        let (token, resumo) = novo_token().unwrap();
+        sqlx::query(
+            "with m as (update profissionais set area = $5 where id = $7), \
+             u as (insert into usuarios (clinica_id, id, nome, email, cargo, senha_hash, pin_hash) \
+                 select clinica_id, $2, 'Lia Prado', 'lia@lumiar.exemplo', cargo, 'x', pin_hash from usuarios \
+                 where clinica_id = $1 and cargo = 'Profissional'), \
+             p as (insert into profissionais (clinica_id, id, usuario_id, nome, curto, area, conselho) values ($1, $3, $2, 'Lia Prado', 'Lia', $6, 'CRN 12345 SP')) \
+             insert into sessoes (clinica_id, token_hash, usuario_id, expira_em) values ($1, $4, $2, now() + interval '1 hour')",
+        )
+        .bind(self.casas[0].id)
+        .bind(u)
+        .bind(p)
+        .bind(resumo.as_slice())
+        .bind(minha)
+        .bind(dela)
+        .bind(self.casas[0].profissional)
+        .execute(&self.dono)
+        .await
+        .unwrap();
+        self.app.esquece(self.casas[0].id).await;
+        (p, token)
+    }
+
     /// Pedido de uma pessoa da casa `n`. Devolve o status e o corpo.
     pub async fn pede(
         &self,
@@ -411,8 +438,8 @@ async fn casa(dono: &PgPool, slug: &'static str) -> Casa {
         .bind(id).bind(resumo.as_slice()).bind(u).bind(Duration::hours(1)).execute(dono).await.unwrap();
         if c == Cargo::Profissional {
             sqlx::query(
-                "insert into profissionais (clinica_id, id, usuario_id, nome, curto, sala_id) \
-                 values ($1, $2, $3, 'Dra. Marina Falcão', 'Dra. Marina', $4)",
+                "insert into profissionais (clinica_id, id, usuario_id, nome, curto, sala_id, conselho) \
+                 values ($1, $2, $3, 'Dra. Marina Falcão', 'Dra. Marina', $4, 'CRM 123456 SP')",
             )
             .bind(id)
             .bind(profissional)

@@ -74,7 +74,15 @@
     // Conteúdo que chega depois da rede muda a altura: a carta volta para dentro da janela.
     const olho = new ResizeObserver(arruma);
     olho.observe(carta);
+    // Recusa escrita fora da vista faz o botão parecer quebrado: ela vem para onde a pessoa está olhando.
+    const grita = new MutationObserver((l) => {
+      const novo = l.flatMap((m) => (m.type === 'characterData' ? [m.target.parentElement] : [...m.addedNodes])).find((n): n is HTMLElement => n instanceof HTMLElement && Boolean(n.closest('[role="alert"]') ?? n.querySelector('[role="alert"]')));
+      const alvo = novo?.closest('[role="alert"]') ?? novo?.querySelector('[role="alert"]');
+      if (alvo?.textContent?.trim()) alvo.scrollIntoView({ block: 'nearest' });
+    });
+    if (miolo) grita.observe(miolo, { childList: true, subtree: true, characterData: true });
     return () => {
+      grita.disconnect();
       olho.disconnect();
       clearTimeout(t);
       // O botão daqui levou para outra tela, e a janela sumiu antes de fechar.
@@ -121,7 +129,8 @@
   onpointerdown={(e) => e.target === dlg && fecha()}
 >
   {#if de}<span class="gota" aria-hidden="true"></span>{/if}
-  <div bind:this={carta} class="carta-pop" tabindex="-1" style:--largura="{largura}px" style:left={pos ? `${pos.x}px` : null} style:top={pos ? `${pos.y}px` : null}>
+  <!-- Fechando, ela ainda está à vista por um instante, e não aceita mais toque: o segundo clique faria tudo de novo. -->
+  <div bind:this={carta} class="carta-pop" tabindex="-1" inert={saindo} style:--largura="{largura}px" style:left={pos ? `${pos.x}px` : null} style:top={pos ? `${pos.y}px` : null}>
     {#if capa}<div bind:this={quadro} class={['foto', { faixa: aperto === 1, tira: aperto === 2 }]}>{#await import('./capas/Capa.svelte') then { default: Foto }}<Foto nome={capa} />{:catch}{''}{/await}</div>{/if}
     <header class={{ 'so-leitor': limpo, 'com-foto': capa }}>
       <div class="cresce">

@@ -3,7 +3,7 @@ mod comum;
 
 use apoio::PIN;
 use comum::*;
-use nucleo::{eventos::Aviso, novo_id};
+use nucleo::{Cargo, eventos::Aviso, novo_id};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -151,6 +151,15 @@ async fn horario_fechado_ou_de_outro_nao_abre(dono: PgPool) {
     let c = compromisso(&b, 0, davi, "chegou").await;
     let r = medica(&b, "POST", "/atendimentos", json!({ "compromisso_id": c })).await;
     assert_eq!(codigo(&r), (409, "outro_profissional"));
+    // O dia ainda não veio: não se atende a pessoa de depois de amanhã.
+    let c = compromisso(&b, 0, b.casas[0].profissional, "confirmado").await;
+    sqlx::query("update compromissos set inicio = inicio + interval '2 days', fim = fim + interval '2 days' where id = $1")
+        .bind(c)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let r = medica(&b, "POST", "/atendimentos", json!({ "compromisso_id": c })).await;
+    assert_eq!(codigo(&r), (409, "ainda_nao"));
     for corpo in [json!({}), json!({ "compromisso_id": c, "paciente_id": c })] {
         assert_eq!(codigo(&medica(&b, "POST", "/atendimentos", corpo).await), (422, "pedido_invalido"));
     }
@@ -300,11 +309,20 @@ async fn quem_nao_atende_nao_escreve_e_quem_nao_pode_nao_le(dono: PgPool) {
         ("PUT", format!("{rota}/rascunho"), json!({ "versao": 1, "texto": "x" })),
         ("POST", format!("{rota}/encerrar"), json!({ "versao": 1, "pin": PIN })),
         ("POST", format!("{rota}/adendos"), json!({ "texto": "x", "pin": PIN })),
-        ("POST", format!("/pacientes/{p}/alergias"), json!({ "substancia": "Dipirona" })),
         ("PUT", "/frases/oi".into(), json!({ "texto": "x" })),
         ("POST", "/receitas".into(), json!({ "paciente_id": p, "itens": [] })),
     ] {
         assert_eq!(codigo(&b.pede(0, Enfermagem, m, &r, Some(c)).await), (403, "sem_acesso"), "{r}");
+    }
+    let rota_da_alergia = format!("/pacientes/{p}/alergias");
+    // Alergia é a exceção: a enfermagem pergunta, registra e retira. Quem não lê prontuário não registra.
+    let alergia = |n: usize, c: Cargo| {
+        b.pede(n, c, "POST", &rota_da_alergia, Some(json!({ "substancia": "Dipirona" })))
+    };
+    assert_eq!(alergia(0, Enfermagem).await.0, 201);
+    assert_eq!(codigo(&alergia(1, Enfermagem).await), (404, "nao_encontrado"));
+    for c in [Recepcao, Gerencia, Financeiro] {
+        assert_eq!(codigo(&alergia(0, c).await), (403, "sem_acesso"), "{c:?}");
     }
     // Colega lê, mas não escreve no que é de outro.
     let (_, davi) = colega(&b).await;

@@ -5,6 +5,7 @@
   import { uuid7 } from '../nucleo/id';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import { porQueNaoCadastra } from './conta';
 
   const { item = null, de, onfecha, onmudou }: { item?: ItemEstoque | null; de: Origem; onfecha: () => void; onmudou: (i: ItemEstoque, novo: boolean) => void } = $props();
   const JEITOS = [['caixa', 'caixas'], ['pacote', 'pacotes'], ['frasco', 'frascos'], ['unidade', 'unidades'], ['rolo', 'rolos'], ['ampola', 'ampolas']] as const;
@@ -14,7 +15,10 @@
   let indo = $state(false);
   const id = uuid7();
   async function guarda(corpo: object, fecha: () => void): Promise<void> {
-    if (f.nome.trim().length < 2) return void (erro = 'Escreva o nome do item.');
+    if (indo) return;
+    const saindo = 'ativo' in corpo;
+    if (!saindo) erro = f.nome.trim().length < 2 ? 'Escreva o nome do item.' : porQueNaoCadastra(f.passo, f.entrega_dias);
+    if (!saindo && erro) return;
     indo = true;
     erro = '';
     try {
@@ -32,7 +36,7 @@
 
 <Pop capa="estoque" titulo={item ? 'Ajustar o item' : 'Item novo'} {de} largura={440} {onfecha}>
   {#snippet children(fecha)}
-    <form class="pilha" onsubmit={(e) => { e.preventDefault(); void guarda({ ...f, nome: f.nome.trim() }, fecha); }}>
+    <form class="pilha" novalidate onsubmit={(e) => { e.preventDefault(); void guarda({ ...f, nome: f.nome.trim() }, fecha); }}>
       <label class="campo"><span>Nome</span><input class="entrada" maxlength="80" data-foco bind:value={f.nome} placeholder="Luva M" /></label>
       <div class="campo"><span>Conta em</span><div class="linha quebra" role="radiogroup" aria-label="Conta em">{#each JEITOS as [u, us] (u)}<button type="button" class="pilula" role="radio" aria-checked={f.unidade === u} onclick={() => { f.unidade = u; f.unidades = us; }}>{us}</button>{/each}</div></div>
       <div class="par">

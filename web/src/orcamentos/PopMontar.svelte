@@ -75,7 +75,8 @@
     const v = tabela.filter((p) => !itens.some((x) => x.procedimento_id === p.id) && (!b || semAcento(p.nome).includes(b)));
     return b ? v.slice(0, 8) : v.slice(0, 5);
   });
-  const pronto = $derived(paciente && itens.length > 0 && nome.trim().length > 1 && conta.total > 0 && !indo);
+  const pronto = $derived(paciente && itens.length > 0 && nome.trim().length > 1 && conta.total > 0 && !conta.passou && !indo);
+  const falta = $derived(!paciente ? `Escolha para quem é.` : !itens.length ? 'Inclua o que entra.' : !conta.total ? 'O total está em zero.' : conta.passou ? `O desconto passa do total em ${reais(conta.passou)}. Diminua para seguir.` : nome.trim().length < 2 ? 'Dê um nome ao orçamento.' : '');
 
   function inclui(p: Procedimento): void {
     itens.push({ chave: p.id, procedimento_id: p.id, descricao: p.nome, detalhe: null, preco: precoDe(p), quantidade: 1 });
@@ -155,6 +156,7 @@
           <label class="campo"><span>Nome do orçamento</span><input class="entrada" maxlength="160" value={nome} oninput={(e) => { mexeu = true; titulo = e.currentTarget.value; }} /></label>
           <Chips nome="Desconto" opcoes={[{ v: '0', t: 'Sem' }, { v: '500', t: '5%' }, { v: '1000', t: '10%' }, { v: '1500', t: '15%' }, { v: 'valor', t: 'Em reais' }]} valor={desc.tipo === 'valor' ? 'valor' : String(desc.v)} onmuda={(v) => (desc = v === 'valor' ? { tipo: 'valor', v: conta.desconto } : { tipo: 'cento', v: Number(v) })} />
           {#if desc.tipo === 'valor'}<CampoReais rotulo="Desconto em reais" valor={desc.v} onmuda={(v) => (desc = { tipo: 'valor', v: v ?? 0 })} />{/if}
+          {#if conta.passou}<p class="erro" role="alert">O desconto de {reais(conta.desconto + conta.passou)} passa do total, que é {reais(conta.total)}.</p>{/if}
           <div class="campo"><span>Parcelas</span><Passo nome="Parcelas" texto={parcelas === 1 ? 'Em uma vez' : `${parcelas}x de ${reais(cada[0]!)}`} menos={parcelas > 1} mais={parcelas < 24} onmenos={() => parcelas--} onmais={() => parcelas++} /></div>
           <Quando nome="Vale até" opcoes={[15, 30, 60].map((n) => ({ v: somaDias(sessao.hoje, n), t: `${n} dias` }))} valor={vale} min={sessao.hoje} onmuda={(d) => d && (vale = d)} />
         {/if}
@@ -163,7 +165,8 @@
   {/snippet}
   {#snippet pe()}
     <div class="pe">
-      <div class="linha larga conta" aria-live="polite"><span>Prévia{#if conta.desconto}<small>{reais(conta.total)} menos {reais(conta.desconto)}</small>{/if}</span><strong>{reais(conta.pagar)}</strong></div>
+      <div class="linha larga conta" aria-live="polite"><span>Prévia{#if conta.desconto && !conta.passou}<small>{reais(conta.total)} menos {reais(conta.desconto)}</small>{/if}</span><strong>{conta.passou ? 'Confira o desconto' : reais(conta.pagar)}</strong></div>
+      {#if falta}<p class="miudo" role="status">{falta}</p>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <div class="linha"><button class="bt cresce" disabled={!pronto} onclick={(e) => guarda(false, e)}>Guardar rascunho</button>{#if passo === 0}<button class="bt tinta cresce" disabled={!segue1} onclick={() => (passo = 1)}>Continuar</button>{:else}<button class="bt tinta cresce" disabled={!pronto} onclick={(e) => guarda(true, e)}>Conferir e enviar</button>{/if}</div>
     </div>

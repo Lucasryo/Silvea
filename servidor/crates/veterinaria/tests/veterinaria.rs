@@ -130,6 +130,18 @@ async fn o_contato_do_tutor_vale_para_todos_os_animais(dono: PgPool) {
     let r = format!("/tutores/{}", t["id"].as_str().unwrap());
     let muda = json!({ "versao": 1, "telefone": "(19) 95555-0202", "nome": "Joana Prado Lima" });
     b.vai_e_volta(R, "PATCH", &r, muda.clone()).await;
+    // Telefone se confere só quando muda: o antigo, sem DDD, não trava o resto.
+    sqlx::query("update tutores set telefone = '5555-0101'").execute(&b.dono).await.unwrap();
+    let v: i32 = sqlx::query_scalar("select versao from tutores where id = $1::uuid")
+        .bind(t["id"].as_str().unwrap())
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    let fone = |f: &str| json!({ "versao": v, "telefone": f });
+    let (st, e) = b.pede(0, R, "PATCH", &r, Some(fone("5555-0102"))).await;
+    assert_eq!((st.as_u16(), &e["erro"]["codigo"]), (422, &json!("telefone_invalido")), "{e}");
+    assert_eq!(b.pede(0, R, "PATCH", &r, Some(fone("5555-0101"))).await.0, S::OK);
+    sqlx::query("update tutores set telefone = '(19) 95555-0202'").execute(&b.dono).await.unwrap();
     // O peso vem da última ficha de sinais, que é de outra área.
     sqlx::query("insert into avaliacoes (clinica_id, id, paciente_id, ficha, quando, valores, feita_por) \
                  select $1, gen_random_uuid(), $2::uuid, 'sinais_animal', now() - d * interval '1 day', jsonb_build_object('peso', kg), $3 \
@@ -701,6 +713,42 @@ async fn internacao_do_comeco_a_alta(dono: PgPool) {
 }
 
 /// Dois ao mesmo tempo no mesmo box: o banco deixa um só.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_alergia_aparece_no_box_e_no_cuidado_que_a_cita(dono: PgPool) {
+    let b = banca(dono).await;
+    let t = tutor(&b, "Joana Prado", "(19) 95555-0101").await;
+    let thor = animal(&b, "Thor", &t["id"]).await;
+    sqlx::query("insert into alergias (clinica_id, id, paciente_id, substancia, registrada_por) values ($1, $2, $3::uuid, 'Dipirona', $2)")
+        .bind(b.casas[0].id)
+        .bind(Uuid::now_v7())
+        .bind(thor["paciente_id"].as_str().unwrap())
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let novo = json!({ "paciente_id": thor["paciente_id"], "box": "Box 1", "motivo": "Febre", "cuidados": [{ "texto": "Aplicar novalgina", "a_cada_h": 8 }, { "texto": "Temperatura", "a_cada_h": 4 }] });
+    let i = b.pede(0, P, "POST", "/internacao", Some(novo)).await.1;
+    let r = format!("/internacao/{}", i["id"].as_str().unwrap());
+    let confere = |v: &Value| {
+        assert_eq!(v["paciente"]["alergias"], json!(["Dipirona"]), "{v}");
+        for c in v["cuidados"].as_array().unwrap() {
+            let cita = c["texto"] == "Aplicar novalgina";
+            assert_eq!(c["alergia"], if cita { json!(["Dipirona"]) } else { Value::Null }, "{c}");
+        }
+    };
+    confere(&i);
+    confere(&b.pede(0, E, "GET", "/internacao", None).await.1["itens"][0]);
+    confere(&b.pede(0, E, "GET", &r, None).await.1);
+
+    // Dois cliques seguidos são um cuidado feito. Com outra anotação, são dois.
+    let c = i["cuidados"].as_array().unwrap().iter().find(|c| c["texto"] == "Temperatura").unwrap();
+    let fiz = format!("{r}/cuidados/{}/fiz", c["id"].as_str().unwrap());
+    for nota in [json!({}), json!({}), json!({ "nota": "38,5" })] {
+        assert_eq!(b.pede(0, E, "POST", &fiz, Some(nota)).await.0, S::OK);
+    }
+    let v = b.pede(0, E, "GET", &r, None).await.1;
+    assert_eq!(v["feitos"].as_array().unwrap().len(), 2, "{v}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn dois_no_mesmo_box_ao_mesmo_tempo(dono: PgPool) {
     let b = banca(dono).await;

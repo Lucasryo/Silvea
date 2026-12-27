@@ -359,6 +359,7 @@ fn de_quem_atende(l: &Linha, n: &Nomes) -> Option<String> {
 
 const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/pacientes", Passo(&["paciente.criou"])),
+    ("POST", "/pacientes/parecidas", Sem("Só procura se a pessoa já tem ficha, não grava nada.")),
     ("PATCH", "/pacientes/{id}", Passo(&["paciente.mudou"])),
     ("POST", "/agenda/compromissos", Passo(&["compromisso.marcou"])),
     (
@@ -431,6 +432,8 @@ struct Ponto {
     dia: Dia,
     duracao_min: i32,
     dia_passou: bool,
+    /// Voltaria a ser chegada, atendimento ou falta num dia que ainda não veio.
+    cedo: bool,
     encerrada: bool,
     mensagens: i64,
 }
@@ -456,6 +459,8 @@ async fn pontos(tx: &mut Tx, s: &Sessao, p: &Plano) -> nucleo::Resposta<Vec<Pont
                 d.id as profissional_id, n.tipo_id, n.inicio, (n.inicio at time zone $3)::date as dia, \
                 (extract(epoch from n.fim - n.inicio) / 60)::int as duracao_min, \
                 (n.inicio at time zone $3)::date < (now() at time zone $3)::date as dia_passou, \
+                n.situacao in ('chegou','atendimento','finalizado','faltou') \
+                  and (n.inicio at time zone $3)::date > (now() at time zone $3)::date as cedo, \
                 exists (select 1 from atendimentos a where a.compromisso_id = x.id and a.situacao = 'encerrado' \
                           and a.enganado_em is null) as encerrada, \
                 (select count(*) from mensagens m where m.paciente_id = n.paciente_id and m.enviada_em >= $4 \
@@ -501,6 +506,16 @@ fn olha<'a>(tx: &'a mut Tx, s: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
                         q.paciente
                     ),
                     Some(NoLugar::novo("Escrever um adendo", "adendo", Some(q.id))),
+                ));
+                return Ok(o);
+            }
+            if q.cedo && (l.mudou("situacao") || l.mudou("inicio")) {
+                o.barra = Some(Barra::nova(
+                    format!(
+                        "O horário de {} é de um dia que ainda não veio. Chegada, falta e atendimento são do dia.",
+                        q.paciente
+                    ),
+                    Some(NoLugar::novo("Ver a agenda", "ver_agenda", None)),
                 ));
                 return Ok(o);
             }

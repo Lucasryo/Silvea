@@ -92,3 +92,28 @@ async fn modulo(dono: PgPool) {
     let v = b.vai_e_volta(G, "PUT", "/modulos/infusao", liga.clone()).await.1;
     assert!(v["volta"][0].as_str().unwrap().contains("padrão"), "{v}");
 }
+
+/// Quem lê o histórico vê de quanto para quanto, com o nome do módulo e do acesso.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_historico_diz_o_que_mudou(dono: PgPool) {
+    let b = banca(dono).await;
+    let bia = b.casas[0].pessoas[&Cargo::Recepcao].id;
+    let c = json!({ "versao": versao(&b, bia).await, "cargo": "Financeiro", "mais": ["EditarAgenda"] });
+    let (st, v) = b.pede(0, G, "PATCH", &format!("/equipe/{bia}"), Some(c)).await;
+    assert!(st.is_success(), "{v}");
+    let c = json!({ "estado": "desligado", "versao": 0 });
+    let (st, v) = b.pede(0, G, "PUT", "/modulos/recados", Some(c)).await;
+    assert!(st.is_success(), "{v}");
+    for rota in ["/auditoria", "/passos?todos=true"] {
+        let l = b.pede(0, G, "GET", rota, None).await.1;
+        let campo = if rota == "/auditoria" { "mudanca" } else { "detalhe" };
+        let ditos: Vec<&str> =
+            l["itens"].as_array().unwrap().iter().filter_map(|i| i[campo].as_str()).collect();
+        assert_eq!(ditos.len(), 2, "{rota}: {l}");
+        assert!(ditos[0].contains("ecados: desligado"), "{rota}: {ditos:?}");
+        assert_eq!(ditos[1], "Cargo: Recepção para Financeiro. Ganhou: Marcar e remarcar", "{rota}");
+    }
+    // O vizinho não vê nada disto.
+    let l = b.pede(1, G, "GET", "/auditoria", None).await.1;
+    assert!(!l.to_string().contains("Marcar e remarcar"), "{l}");
+}

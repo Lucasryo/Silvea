@@ -5,12 +5,13 @@
   import { agenda } from '../agenda/estado.svelte';
   import { NOME } from '../agenda/grade';
   import { pasta } from '../agenda/pasta';
-  import { recado } from '../nucleo/api';
+  import { passos } from '../desfazer/passos.svelte';
+  import { ehErro, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { anos, diaCurto, diaFalado, horaDe, idade, partes } from '../nucleo/tempo';
+  import { diaCurto, diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Compromisso, Id, Paciente, PacienteDaLista } from '../nucleo/tipos';
   import { faz, telefone } from '../pacientes/diz';
@@ -47,6 +48,16 @@
     p = untrack(() => fichas.de(x)) ?? null;
     fichas.traz(x).then((r) => x === id && (p = r), (e: unknown) => x === id && !p && (erroFicha = recado(e)));
   });
+  // Desfazer a ficha que acabou de nascer: ela não existe mais, e a tela volta para a lista.
+  onMount(() => passos.aoVoltar(() => {
+    const x = id;
+    void l.busca();
+    if (x) fichas.traz(x).then((r) => x === id && (p = r), (e: unknown) => {
+      if (!ehErro(e, 'nao_encontrado')) return;
+      fichas.esquece(x);
+      if (x === id) rota.vai('/pacientes', true);
+    });
+  }));
   function mudou(n: Paciente): void {
     p = n;
     fichas.poe(n);
@@ -75,8 +86,8 @@
     l.troca(v);
     if (repetidos) rota.vai('/pacientes');
   }
-  interface Linha { id: Id; nome: string; nascimento: string | null | undefined; telefone: string | null | undefined; convenio: string | null | undefined; validade: string | null | undefined; ultima: string | null | undefined; proximo: string | null | undefined; hoje: Compromisso | undefined }
-  const daLista = (x: PacienteDaLista): Linha => ({ id: x.id, nome: x.nome_social ?? x.nome, nascimento: x.nascimento, telefone: x.telefone, convenio: x.convenio, validade: x.convenio_validade, ultima: x.ultima, proximo: x.proximo, hoje: l.deHoje.get(x.id) });
+  interface Linha { id: Id; nome: string; nascimento: string | null | undefined; falecido_em?: string | null | undefined; telefone: string | null | undefined; convenio: string | null | undefined; validade: string | null | undefined; ultima: string | null | undefined; proximo: string | null | undefined; hoje: Compromisso | undefined }
+  const daLista = (x: PacienteDaLista): Linha => ({ id: x.id, nome: x.nome_social ?? x.nome, nascimento: x.nascimento, falecido_em: x.falecido_em, telefone: x.telefone, convenio: x.convenio, validade: x.convenio_validade, ultima: x.ultima, proximo: x.proximo, hoje: l.deHoje.get(x.id) });
   const vista = $derived.by((): Linha[] => {
     if (l.quais !== 'hoje') return l.itens.map(daLista);
     // Os de hoje vêm da agenda. O resto do cadastro chega depois, sem segurar a lista.
@@ -187,12 +198,11 @@
           {/snippet}
           {#snippet linhas()}
             {#each vista as x (x.id)}
-              {const i = $derived(idade(x.nascimento, sessao.hoje))}
               {const vencido = $derived(Boolean(x.validade && x.validade < sessao.hoje))}
               <tr data-id={x.id} class={['toca', { sim: marca.ids.has(x.id), vez: l.vez === x.id }]} onclick={naLinha(() => rota.vai(`/pacientes/${x.id}`))}>
                 <td class="marca"><Caixinha nome="Marcar {x.nome}" sim={marca.ids.has(x.id)} onmuda={(t) => marca.toca(x.id, l.ordem, t)} /></td>
-                <td class="um"><a class="nome" href="/pacientes/{x.id}" {@attach liga}>{x.nome}<span>{[donos.get(x.id)?.especie, anos(i)].filter(Boolean).join(', ')}</span></a></td>
-                <td class={['tres', { apagado: !x.telefone }]}>{#if donos.get(x.id)}<span class="tutor">{donos.get(x.id)!.tutor}</span>{/if}{x.telefone ? telefone(x.telefone) : x.telefone === null ? 'Sem telefone' : ''}</td>
+                <td class="um"><a class="nome" href="/pacientes/{x.id}" {@attach liga}>{x.nome}<span>{[donos.get(x.id)?.especie, idadeDe(x, sessao.hoje)].filter(Boolean).join(', ')}</span></a></td>
+                <td class={['tres', { apagado: !x.telefone }]}>{#if donos.get(x.id)}<span class="tutor">{donos.get(x.id)!.tutor}</span>{/if}{#if x.telefone}<span class="disca">{telefone(x.telefone)}</span>{:else if x.telefone === null}Sem telefone{/if}</td>
                 {#if !pal.bicho}<td class="larga">{x.convenio ?? (x.convenio === null ? 'Particular' : '')}{#if vencido}<span class="etiqueta critico vence">vencido</span>{/if}</td>{/if}
                 {#if comDatas}<td class="larga apagado">{x.ultima ? faz(partes(x.ultima, sessao.fuso).dia, sessao.hoje) : 'nunca veio'}</td><td>{x.proximo ? quando(x.proximo) : ''}</td>{/if}
                 <td class="quatro">{#if x.hoje}<span class={['etiqueta', tomHoje(x.hoje)]} style:--p={pasta(x.hoje.profissional_id)}>{#if vivo(x.hoje)}<i class="aqui"></i>{/if}{horaDe(x.hoje.inicio, sessao.fuso)}, {NOME[x.hoje.situacao].toLowerCase()}</span>{/if}</td>
@@ -289,6 +299,10 @@
   .hoje {
     min-width: 200px;
   }
+  .disca {
+    display: inline-block;
+    white-space: nowrap;
+  }
   .vence {
     margin-left: 8px;
   }
@@ -318,6 +332,13 @@
     .nome span {
       display: inline !important;
       margin-left: 8px !important;
+    }
+    /* Nome e idade têm a linha inteira, e o telefone desce antes de ser cortado. */
+    tr.toca.toca > td.um {
+      grid-column: 2 / -1;
+    }
+    tr.toca.toca > td.tres {
+      white-space: normal;
     }
   }
   @media (hover: none), (max-width: 900px) {

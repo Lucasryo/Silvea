@@ -1,16 +1,17 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { le as le_, recado } from '../../nucleo/api';
+  import { ehErro, le as le_, recado } from '../../nucleo/api';
   import { avisos } from '../../nucleo/avisos.svelte';
   import { sessao } from '../../nucleo/sessao.svelte';
   import { diaCurto, partes } from '../../nucleo/tempo';
   import { especie as nomeEspecie } from '../dados';
-  import { diferenca, escreve, leNumero } from '../numero';
+  import Duvida from '../Duvida.svelte';
+  import { deMetros, diferenca, escreve } from '../numero';
   import { pal } from '../palavras.svelte';
   import type { Animal, Avaliacao, Campo, Ficha } from '../tipos';
   import { Folha } from './estado.svelte';
   import Fio from './Fio.svelte';
-  import { anterior, conta, erroDe, le, pontosDe, resumo, type Celula } from './regra';
+  import { anterior, conta, erroDe, le, numeroDe, pontosDe, resumo, type Celula } from './regra';
 
   /**
    * A ficha como planilha: uma coluna de números para o teclado, e do lado o que era da última vez.
@@ -21,9 +22,11 @@
   // svelte-ignore state_referenced_locally
   const s = new Folha(ficha, paciente, atendimento);
   let erro = $state('');
+  /** O número estranho, e o botão que a pessoa tocou, para seguir de onde parou. Mexeu na ficha, a pergunta some. */
+  let duvida = $state.raw<{ diz: string; texto: boolean } | null>(null);
+  $effect(() => { void JSON.stringify(s.t); duvida = null; });
   let indo = $state(false);
   let caixa: HTMLElement;
-  let nota = $state('');
   onMount(() => void s.busca().catch((e: unknown) => (erro = recado(e))));
   $effect(() => {
     if (!s.n) return void (s.conta = { contas: {}, faltou: {} });
@@ -88,20 +91,22 @@
     e.preventDefault();
   }
 
-  async function guarda(texto: boolean): Promise<void> {
+  async function guarda(texto: boolean, conferido = false): Promise<void> {
     if (s.erros[0]) {
       caixa.querySelector<HTMLElement>(`[data-cel="${s.erros[0].k}"]`)?.focus();
       return;
     }
     indo = true;
     erro = '';
+    duvida = null;
     try {
-      const a = await s.guarda(nota);
+      const a = await s.guarda(conferido);
       await tick();
       avisos.mostra(`${ficha.nome}: guardado`);
       onpronto(a, texto ? resumo(ficha, a.valores, a) : null);
     } catch (e) {
-      erro = recado(e);
+      if (ehErro(e, 'confira_medida')) duvida = { diz: recado(e), texto };
+      else erro = recado(e);
     }
     indo = false;
   }
@@ -116,7 +121,7 @@
   {const e = $derived(erroDe(c.campo, s.t[c.k]))}
   <span class={['num', { ruim: e }]}>
     <input data-cel={c.k} data-foco={primeiro || undefined} inputmode={c.campo.min !== null && c.campo.min < 0 ? 'text' : 'decimal'} enterkeyhint="next" autocomplete="off" aria-label="{nome}{c.campo.unidade ? `, ${c.campo.unidade}` : ''}" aria-invalid={e ? 'true' : undefined} title={c.campo.ajuda ?? undefined}
-      value={s.t[c.k] ?? ''} oninput={(x) => s.poe(c.k, x.currentTarget.value.replace('=', ''))} onkeydown={(x) => tecla(x, c)} onfocus={(x) => x.currentTarget.select()} />
+      value={s.t[c.k] ?? ''} oninput={(x) => s.poe(c.k, x.currentTarget.value.replace('=', ''))} onkeydown={(x) => tecla(x, c)} onfocus={(x) => x.currentTarget.select()} onblur={() => { const m = deMetros(c.campo.id, s.t[c.k] ?? ''); if (m !== null) s.poe(c.k, escreve(m)); }} />
     {#if c.campo.unidade}<i>{c.campo.unidade}</i>{/if}
   </span>
 {/snippet}
@@ -129,7 +134,7 @@
         {#each parte.campos as c (c.id)}
           {const cels = $derived(s.celulas.filter((x) => x.campo.id === c.id))}
           {const a = $derived(anterior(s.antes, cels[0]!))}
-          {const n = $derived(leNumero(s.t[cels[0]!.k] ?? ''))}
+          {const n = $derived(numeroDe(c, s.t[cels[0]!.k] ?? ''))}
           {const valido = $derived(n !== null && !Number.isNaN(n) && !erroDe(c, s.t[cels[0]!.k]))}
           {const primeira = $derived(s.celulas[0]!.campo.id === c.id)}
           {#if c.tipo === 'escolha' || c.tipo === 'escala'}
@@ -151,9 +156,11 @@
               {#each cels as cel, j (cel.k)}
                 <span class="dupla">{#if cel.lado}<em>{cel.lado === 'd' ? 'D' : 'E'}</em>{/if}{#if c.opcoes.length}{@render opcoes(cel, primeira && j === 0, nomeDe(cel))}{:else}{@render campo(cel, primeira && j === 0, nomeDe(cel))}{/if}{#if cel.lado}<small class="antes">{leAntes(cel)}</small>{/if}</span>
               {/each}
+              {#if c.tipo === 'lado'}{const e = $derived(cels.map((q) => erroDe(c, s.t[q.k])).find(Boolean))}{#if e}<b class="ruim dos-lados" role="alert">{e}</b>{/if}{/if}
               {#if c.tipo === 'numero'}
                 {const e = $derived(erroDe(c, s.t[c.id]))}
-                <span class="antes" title={a ? `Medido em ${dia(a.quando)}. Tecla = repete` : undefined}>{#if e}<b class="ruim" role="alert">{e}</b>{:else if a}{le(cels[0]!, a.v)}{#if a.quando !== ultimo}<small>{dia(a.quando)}</small>{/if}{/if}</span>
+                {const m = $derived(deMetros(c.id, s.t[c.id] ?? ''))}
+                <span class="antes" title={a ? `Medido em ${dia(a.quando)}. Tecla = repete` : undefined}>{#if e}<b class="ruim" role="alert">{e}</b>{:else if m !== null}<b class="metros" role="status">São {escreve(m)} cm</b>{:else if a}{le(cels[0]!, a.v)}{#if a.quando !== ultimo}<small>{dia(a.quando)}</small>{/if}{/if}</span>
                 <span class="dif">{valido && typeof a?.v === 'number' ? diferenca(n!, a.v, c.casas ?? 1) || 'igual' : ''}</span>
                 <span class="fio"><Fio pontos={pontosDe(s.antes, cels[0]!)} agora={valido ? n : null} /></span>
               {/if}
@@ -165,7 +172,7 @@
     {#each s.conta.avisos ?? [] as x (x)}<p class="aviso sobe" role="alert">{x}</p>{/each}
     {#if fontes.length}<p class="miudo">O que é comum vem de {fontes.join('. ')}.</p>{/if}
     {#if ficha.credito}<p class="miudo">{ficha.credito}</p>{/if}
-    <label class="larga"><span class="nome">Nota</span><textarea class="entrada" rows="2" maxlength="2000" bind:value={nota} placeholder="Se quiser"></textarea></label>
+    <label class="larga"><span class="nome">Nota</span><textarea class="entrada" rows="2" maxlength="2000" value={s.nota} oninput={(e) => s.escreveNota(e.currentTarget.value)} placeholder="Se quiser"></textarea></label>
   </div>
 
   <aside>
@@ -186,6 +193,8 @@
       </div>
     {/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+    {#if duvida}<Duvida texto={duvida.diz} sim="Está certo, guardar" {indo} onsim={() => guarda(duvida!.texto, true)} />{/if}
+    {#if s.erros[0]}<p class="miudo">Antes de guardar, confira {nomeDe(s.erros[0]).toLowerCase()}.</p>{:else if !s.n}<p class="miudo">Preencha um campo para guardar.</p>{/if}
     <button class="bt tinta todo" data-guarda disabled={indo || !s.n} onclick={() => guarda(false)}>Guardar</button>
     {#if comTexto}<button class="bt todo" disabled={indo || !s.n} onclick={() => guarda(true)}>Guardar e pôr no texto</button>{/if}
     <p class="miudo so-mouse"><kbd>Enter</kbd> desce, <kbd>↑</kbd> volta{#if s.antes.length}, <kbd>=</kbd> repete o de antes{/if}.</p>
@@ -285,8 +294,16 @@
     color: var(--tinta-3);
     font-size: 12px;
   }
+  .dos-lados {
+    flex-basis: 100%;
+    grid-column: 1 / -1;
+  }
   b.ruim {
     color: var(--critico);
+    font-size: 12.5px;
+    font-weight: 550;
+  }
+  b.metros {
     font-size: 12.5px;
     font-weight: 550;
   }

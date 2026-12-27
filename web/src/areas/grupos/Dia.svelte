@@ -5,7 +5,7 @@
   import { recado } from '../../nucleo/api';
   import { festa } from '../../nucleo/avisos.svelte';
   import { sessao } from '../../nucleo/sessao.svelte';
-  import { anos, idade, partes } from '../../nucleo/tempo';
+  import { idadeDe, partes } from '../../nucleo/tempo';
   import type { Id } from '../../nucleo/tipos';
   import Icone from '../../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../../pecas/lugar';
@@ -103,7 +103,7 @@
         {#key vez.paciente.id}
           <div in:fly={{ x: 36, duration: prefersReducedMotion.current ? 0 : 320 }}>
             <header class="quem">
-              <div class="cresce"><h2>{vez.paciente.nome}</h2><p class="apoio">{[anos(idade(vez.paciente.nascimento, sessao.hoje)), vez.ultima_avaliacao ? `última medida ${faltaOuFaz(partes(vez.ultima_avaliacao.quando, sessao.fuso).dia, sessao.hoje)}` : 'primeira medida aqui'].filter(Boolean).join(', ')}</p></div>
+              <div class="cresce"><h2>{vez.paciente.nome}</h2><p class="apoio">{[idadeDe(vez.paciente, sessao.hoje), vez.ultima_avaliacao ? `última medida ${faltaOuFaz(partes(vez.ultima_avaliacao.quando, sessao.fuso).dia, sessao.hoje)}` : 'primeira medida aqui'].filter(Boolean).join(', ')}</p></div>
               {#if f.faltam.length > 1 && f.faltam.includes(vez)}<button class="bt" onclick={() => pula(vez!)}>Deixar para depois</button>{/if}
             </header>
             {#key campos.join()}<Preenche ficha={curta} paciente={vez.paciente.id} onpronto={(a) => guardou(vez!, a)} />{/key}

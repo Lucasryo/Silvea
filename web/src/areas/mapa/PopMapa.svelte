@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { le, pede, recado } from '../../nucleo/api';
+  import { le, recado } from '../../nucleo/api';
   import { avisos } from '../../nucleo/avisos.svelte';
   import { uuid7 } from '../../nucleo/id';
   import { sessao } from '../../nucleo/sessao.svelte';
@@ -13,6 +13,7 @@
   import { escreve, leNumero } from '../numero';
   import type { Aplicacao, Ponto } from '../tipos';
   import Corpo from './Corpo.svelte';
+  import { rascunhoDoMapa } from './rascunho.svelte';
   import { comLote, emTexto, jeitoDe, semLote, somas } from './regra';
   import Rosto from './Rosto.svelte';
 
@@ -26,18 +27,22 @@
   let erro = $state('');
   let indo = $state(false);
   let ver = $state('');
-  let desenho = $state<'rosto' | 'corpo'>('rosto');
-  let pontos = $state.raw<Ponto[]>([]);
+  // svelte-ignore state_referenced_locally
+  const r = rascunhoDoMapa(paciente, atendimento);
+  const mao = r.mao;
+  const limites = r.limites;
+  const pontos = $derived(r.pontos);
+  const desenho = $derived(r.desenho);
+  $effect(() => { if (!leitura) r.avisa(); });
   let pego = $state('');
-  let limites = $state<Record<string, string>>({});
-  const novoId = uuid7();
-  const mao = $state({ produto: '', lote: '', validade: '', quantidade: '', unidade: 'U' as 'U' | 'ml' });
-  onMount(() => void le<{ itens: Aplicacao[] }>(`/pacientes/${paciente}/aplicacoes`).then((r) => {
-    l = r.itens;
-    const a = r.itens[0];
-    if (a) desenho = a.desenho;
+  onMount(() => void le<{ itens: Aplicacao[] }>(`/pacientes/${paciente}/aplicacoes`).then(({ itens }) => {
+    l = itens;
+    const a = itens[0];
     if (leitura && a) ver = a.id;
-    for (const x of a?.limites ?? []) limites[x.produto.toLowerCase()] = escreve(x.maximo);
+    if (r.veio) return;
+    r.veio = true;
+    if (a && !r.mexido) r.desenho = a.desenho;
+    for (const x of a?.limites ?? []) limites[x.produto.toLowerCase()] ??= escreve(x.maximo);
   }, (e: unknown) => (erro = recado(e))));
   const dia = (a: Aplicacao): string => partes(a.quando, sessao.fuso).dia;
   const olhada = $derived(l?.find((a) => a.id === ver));
@@ -61,12 +66,12 @@
     if (!q || Number.isNaN(q) || q <= 0) return void (erro = 'Diga quanto vai em cada ponto.');
     if (vencido) return void (erro = `Este lote venceu em ${diaCheio(mao.validade)}. Use outro.`);
     const n: Ponto = { id: uuid7(), x: Math.round(x * 1e4) / 1e4, y: Math.round(y * 1e4) / 1e4, produto: mao.produto.trim(), lote: mao.lote.trim() || null, validade: mao.validade || null, quantidade: q, unidade: mao.unidade, plano: null, nota: null };
-    pontos = [...pontos, n];
+    r.pontos = [...pontos, n];
     pego = n.id;
   }
-  const muda = (id: string, m: Partial<Ponto>): void => void (pontos = pontos.map((x) => (x.id === id ? { ...x, ...m } : x)));
+  const muda = (id: string, m: Partial<Ponto>): void => void (r.pontos = r.pontos.map((x) => (x.id === id ? { ...x, ...m } : x)));
   function tira(id: string): void {
-    pontos = pontos.filter((x) => x.id !== id);
+    r.pontos = pontos.filter((x) => x.id !== id);
     pego = '';
     quadro?.focus();
   }
@@ -92,19 +97,19 @@
   // O navegador fecha a janela no Esc antes do teclado: solta o ponto na captura.
   function toque(e: PointerEvent): void {
     if (olhada || leitura || e.button) return;
-    const r = quadro!.getBoundingClientRect();
+    const q = quadro!.getBoundingClientRect();
     const alvo = (e.target as HTMLElement).closest<HTMLElement>('[data-p]');
-    if (!alvo) return poe((e.clientX - r.x) / r.width, (e.clientY - r.y) / r.height);
+    if (!alvo) return poe((e.clientX - q.x) / q.width, (e.clientY - q.y) / q.height);
     const id = alvo.dataset.p!;
     pego = id;
-    const move = (m: PointerEvent): void => muda(id, { x: cabe((m.clientX - r.x) / r.width), y: cabe((m.clientY - r.y) / r.height) });
+    const move = (m: PointerEvent): void => muda(id, { x: cabe((m.clientX - q.x) / q.width), y: cabe((m.clientY - q.y) / q.height) });
     const solta = (): void => (removeEventListener('pointermove', move), removeEventListener('pointerup', solta));
     addEventListener('pointermove', move);
     addEventListener('pointerup', solta);
   }
   function repete(a: Aplicacao): void {
-    pontos = semLote(a, uuid7);
-    desenho = a.desenho;
+    r.pontos = semLote(a, uuid7);
+    r.desenho = a.desenho;
     ver = pego = '';
     const x = a.pontos[0];
     if (x) Object.assign(mao, { produto: x.produto, unidade: x.unidade, quantidade: escreve(x.quantidade, 3), lote: '', validade: '' });
@@ -112,14 +117,13 @@
   }
   function lotePara(produto: string): void {
     if (vencido) return void (erro = `Este lote venceu em ${diaCheio(mao.validade)}. Use outro.`);
-    pontos = comLote(pontos, produto, mao.lote.trim() || null, mao.validade || null);
+    r.pontos = comLote(pontos, produto, mao.lote.trim() || null, mao.validade || null);
   }
   async function guarda(fecha: () => void, texto: boolean): Promise<void> {
     indo = true;
     erro = '';
     try {
-      const lim = soma.flatMap((s) => { const m = leNumero(limites[s.produto.toLowerCase()] ?? ''); return m ? [{ produto: s.produto, maximo: m, unidade: s.unidade }] : []; });
-      const a = await pede<Aplicacao>('POST', `/pacientes/${paciente}/aplicacoes`, { id: novoId, desenho, pontos, limites: lim, atendimento_id: atendimento }, { repete: true });
+      const a = await r.guarda();
       avisos.mostra('Mapa guardado');
       if (texto) ontexto?.(`Aplicação: ${emTexto(a.pontos)}.`);
       onmudou?.();
@@ -138,7 +142,7 @@
     <div class="mesa">
       <div class="lado-a">
         <div class="linha larga quebra alto">
-          {#if olhada}<b>Em {diaCheio(dia(olhada))}, por {olhada.por}</b>{:else}<Segmento nome="Desenho" opcoes={[{ v: 'rosto', t: 'Rosto' }, { v: 'corpo', t: 'Corpo' }]} valor={desenho} onmuda={(v) => (desenho = v)} />{/if}
+          {#if olhada}<b>Em {diaCheio(dia(olhada))}, por {olhada.por}</b>{:else}<Segmento nome="Desenho" opcoes={[{ v: 'rosto', t: 'Rosto' }, { v: 'corpo', t: 'Corpo' }]} valor={desenho} onmuda={(v) => (r.desenho = v)} />{/if}
           {#if antes && !olhada && !leitura && !pontos.length}<button class="bt" onclick={() => repete(antes)}>Repetir a de {diaCurto(dia(antes))}</button>{/if}
           {#if olhada && !leitura}<span class="linha"><button class="bt solto" onclick={() => (ver = '')}>Voltar à de hoje</button><button class="bt" onclick={() => repete(olhada)}>Repetir esta</button></span>{/if}
         </div>

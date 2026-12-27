@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { telefone } from '../pacientes/diz';
   import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import type { OrcamentoCurto } from '../dinheiro/tipos';
@@ -7,7 +8,7 @@
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { alta, anos, diaCheio, diaFalado, horaDe, idade, partes } from '../nucleo/tempo';
+  import { alta, diaCheio, diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
   import { reais } from '../nucleo/dinheiro';
   import type { DocumentoCurto, Id, Lista } from '../nucleo/tipos';
   import { fichas } from '../pecas/fichas.svelte';
@@ -50,11 +51,11 @@
 </script>
 
 <section aria-label="Sobre {nome}">
-  <header><Rosto {nome} t={40} /><div class="cresce"><h2>{nome}</h2><small>{f ? [anos(idade(f.nascimento, sessao.hoje)), f.convenio ?? 'Particular'].filter(Boolean).join(', ') : 'Buscando a ficha'}</small></div></header>
+  <header><Rosto {nome} t={40} /><div class="cresce"><h2>{nome}</h2><small>{f ? [idadeDe(f, sessao.hoje), f.convenio ?? 'Particular'].filter(Boolean).join(', ') : 'Buscando a ficha'}</small></div></header>
   {#if vencido}<p class="etiqueta atencao">Convênio venceu em {diaCheio(f!.convenio_validade!)}</p>{/if}
   <dl>
     <div><dt>{hoje?.situacao === 'atendimento' || hoje?.situacao === 'chegou' ? 'Agora' : 'Próxima vez'}</dt><dd>{vez.t}{#if vez.s}<small>{vez.s}</small>{/if}</dd></div>
-    <div><dt>Telefone</dt><dd>{#if f?.telefone}<a href="tel:{f.telefone.replace(/\D/g, '')}">{f.telefone}</a>{:else}{f ? 'Sem telefone na ficha' : ''}{/if}</dd></div>
+    <div><dt>Telefone</dt><dd>{#if f?.telefone}<a href="tel:{f.telefone.replace(/\D/g, '')}">{telefone(f.telefone)}</a>{:else}{f ? 'Sem telefone na ficha' : ''}{/if}</dd></div>
   </dl>
   <div class="botoes">
     {#if onresponde}<button class="bt" onclick={onresponde}>Citar</button>{/if}

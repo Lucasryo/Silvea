@@ -5,7 +5,9 @@ mod arcada;
 pub mod assinar;
 mod atendimentos;
 pub mod avisos;
+mod boca;
 mod catalogo;
+pub mod cita;
 mod cuidado;
 mod desfazer;
 mod duvida;
@@ -31,6 +33,7 @@ use nucleo::App;
 pub fn rotas() -> Router<App> {
     Router::new()
         .route("/atendimentos", post(atendimentos::abre))
+        .route("/atendimentos/abertos", get(atendimentos::abertos))
         .route("/atendimentos/{id}", get(atendimentos::le))
         .route("/atendimentos/{id}/rascunho", put(atendimentos::rascunho))
         .route("/atendimentos/{id}/encerrar", post(atendimentos::encerra))

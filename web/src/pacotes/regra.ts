@@ -2,6 +2,7 @@
 import { reais } from '../nucleo/dinheiro';
 import { diaCurto } from '../nucleo/tempo';
 import { plural } from '../nucleo/texto';
+import type { Orcamento } from '../dinheiro/tipos';
 import type { Centavos, Dia, Id } from '../nucleo/tipos';
 
 export interface Pacote {
@@ -49,4 +50,10 @@ export function situacao(p: Pacote): { t: string; pesa: boolean } {
 export function resumo(p: Pacote): string {
   const f = faltam(p);
   return `${p.feitas} de ${p.total} feitas${f ? `, ${f === 1 ? 'falta 1' : `faltam ${f}`}` : ''}`;
+}
+
+/** O orçamento fechado de um serviço só, feito mais de uma vez, é um pacote com outro nome. Devolve quantas sessões e do quê. */
+export function viraPacote(o: Pick<Orcamento, 'itens' | 'situacao' | 'pacote_id'>): { total: number; nome: string } | null {
+  const [x, ...resto] = o.itens;
+  return x && !resto.length && x.quantidade > 1 && x.quantidade <= 200 && o.situacao === 'fechado' && !o.pacote_id ? { total: x.quantidade, nome: x.descricao } : null;
 }

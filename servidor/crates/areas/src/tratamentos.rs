@@ -364,6 +364,12 @@ pub async fn conta(
         }
         _ => {}
     }
+    if e.como != Como::Feita && foi_atendido(&mut tx, &s, &t, quando).await? {
+        return Err(Erro::conflito(
+            "ja_atendido",
+            "Há atendimento desta pessoa neste dia. Conte como sessão feita, ou escolha outro dia para a falta.",
+        ));
+    }
     let entrou = sqlx::query(
         "insert into tratamento_sessoes (clinica_id, id, tratamento_id, quando, como, atendimento_id, nota, marcada_por) \
          select $1, $2, $3, $4, $5, $6, $7, $8 where $6::uuid is null or exists (select from atendimentos a where a.id = $6 and a.paciente_id = $9)",
@@ -392,9 +398,30 @@ pub async fn conta(
         return Err(Erro::NaoEncontrado);
     }
     let v = andou(&mut tx, id).await?;
-    anota(&mut tx, &s, "contou_sessao", t.paciente_id, "tratamento", id, t.versao + 1).await?;
+    let acao = match e.como {
+        Como::Feita => "contou_sessao",
+        Como::Faltou => "anotou_falta",
+        Como::Desmarcou => "anotou_desmarque",
+    };
+    anota(&mut tx, &s, acao, t.paciente_id, "tratamento", id, t.versao + 1).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(v)))
+}
+
+/// Quem foi atendido naquele dia, por quem cuida do tratamento ou por quem está na sessão, não faltou.
+async fn foi_atendido(tx: &mut Tx, s: &nucleo::Sessao, t: &Preso, quando: OffsetDateTime) -> Resposta<bool> {
+    Ok(sqlx::query_scalar(
+        "select exists (select from atendimentos a where a.paciente_id = $1 and a.profissional_id in ($2, $3) \
+             and a.enganado_em is null and (a.situacao = 'encerrado' or btrim(a.texto) <> '') \
+             and (a.comecou_em at time zone $5)::date = ($4 at time zone $5)::date)",
+    )
+    .bind(t.paciente_id)
+    .bind(t.profissional_id)
+    .bind(s.profissional)
+    .bind(quando)
+    .bind(&s.clinica.fuso)
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 async fn andou(tx: &mut Tx, id: Uuid) -> Resposta<Value> {

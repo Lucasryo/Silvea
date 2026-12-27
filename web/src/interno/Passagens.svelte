@@ -51,6 +51,7 @@
 
   async function passa(e: SubmitEvent): Promise<void> {
     e.preventDefault();
+    if (indo) return;
     if (!para) return void (falta = 'Escolha quem recebe.');
     if (texto.trim().length < 3) return void (falta = 'Conte como ficou, nem que seja "tudo em dia".');
     indo = true;
@@ -79,7 +80,7 @@
     <form class="bandeja sobe" style:--i={1} onsubmit={passa}>
       <header><h2>Passar o seu dia</h2></header>
       <div class="miolo">
-      <label class="campo"><span>Como ficou</span><textarea class="entrada" rows="5" maxlength="2000" bind:this={campo} bind:value={texto} oninput={() => rascunho.poe(texto)} placeholder="O que a próxima pessoa precisa saber"></textarea></label>
+      <label class="campo"><span>Como ficou</span><textarea class="entrada" rows="5" maxlength="4000" bind:this={campo} bind:value={texto} oninput={() => rascunho.poe(texto)} placeholder="O que a próxima pessoa precisa saber"></textarea></label>
       <div class="linha quebra">{#each SUGERE as s (s)}<button type="button" class="pilula" onclick={() => { texto = `${texto}${texto && !texto.endsWith('\n') ? '\n' : ''}${s}`; rascunho.poe(texto); campo?.focus(); }}>{s.trim()}</button>{/each}</div>
       {#if minhas.length}
         <fieldset><legend class="rotulo">{vao.length ? `${plural(vao.length, 'tarefa vai', 'tarefas vão')} junto` : 'Nenhuma tarefa vai junto'}</legend>

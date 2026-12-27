@@ -5,6 +5,7 @@ use comum::*;
 use nucleo::novo_id;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 /// Quem atende é a paciente de 58 anos do exemplo: mulher, para as contas que dependem disso.
@@ -143,7 +144,7 @@ async fn avaliacao_e_de_quem_fez_vale_um_dia_e_segue_o_atendimento(dono: PgPool)
     let rota = format!("/pacientes/{p}/avaliacoes");
     // Quem não atende vê as da clínica, e pode pedir as de uma área.
     let (_, todas) = b.pede(0, Enfermagem, "GET", "/fichas", None).await;
-    assert_eq!(todas["itens"].as_array().unwrap().len(), 10);
+    assert_eq!(todas["itens"].as_array().unwrap().len(), 11);
     let (_, so) = b.pede(0, Enfermagem, "GET", "/fichas?area=psicologia", None).await;
     assert!(
         so["itens"].as_array().unwrap().iter().all(|f| f["areas"].to_string().contains("psicologia")),
@@ -690,4 +691,110 @@ async fn dose_do_animal_fala_com_o_tutor(dono: PgPool) {
         gente["tutor"].is_null() && gente["mensagem"].as_str().unwrap().starts_with("Olá. A próxima visita"),
         "{gente}"
     );
+}
+
+/// Quem foi atendido no dia não faltou nele, e falta anotada nunca se chama sessão contada.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn falta_nao_cabe_em_dia_atendido(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    let t = certo(
+        &b,
+        "POST",
+        &format!("/pacientes/{}/tratamentos", c.paciente),
+        json!({ "nome": "Joelho", "total": 8 }),
+    )
+    .await;
+    let rota = format!("/tratamentos/{}/sessoes", id(&t));
+    certo(&b, "POST", &rota, json!({ "como": "desmarcou" })).await;
+    sqlx::query(
+        "insert into atendimentos (clinica_id, id, paciente_id, profissional_id, texto) values ($1, gen_random_uuid(), $2, $3, 'Veio e fez a série.')",
+    )
+    .bind(c.id).bind(c.paciente).bind(c.profissional).execute(&b.dono).await.unwrap();
+    recusa(&b, "POST", &rota, json!({ "como": "faltou" }), (409, "ja_atendido")).await;
+    let ontem = OffsetDateTime::now_utc() - Duration::days(2);
+    let ontem = ontem.format(&Rfc3339).unwrap();
+    certo(&b, "POST", &rota, json!({ "como": "faltou", "quando": ontem })).await;
+    let v = certo(&b, "POST", &rota, json!({ "como": "feita" })).await;
+    assert_eq!(v["feitas"], 1, "{v}");
+    let acoes: Vec<String> = sqlx::query_scalar(
+        "select acao from auditoria where clinica_id = $1 and acao in ('contou_sessao', 'anotou_falta', 'anotou_desmarque') order by quando, id",
+    )
+    .bind(c.id).fetch_all(&b.dono).await.unwrap();
+    assert_eq!(acoes, ["anotou_desmarque", "anotou_falta", "contou_sessao"]);
+}
+
+/// Nenhuma dose antes de nascer, a mesma dose no mesmo dia pergunta, e se tira no dia em que foi anotada, com qualquer data.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dose_errada_nao_entra_e_sai_no_dia(dono: PgPool) {
+    let b = banca(dono).await;
+    let p = b.casas[0].paciente;
+    let rota = format!("/pacientes/{p}/vacinas");
+    cadastro(&b, "2024-06-10", None).await;
+    let nova = |em: &str| json!({ "id": novo_id(), "vacina": "Tétano", "aplicada_em": em });
+    recusa(&b, "POST", &rota, nova("2024-06-09"), (422, "antes_do_nascimento")).await;
+    let v = certo(&b, "POST", &rota, nova("2024-06-10")).await;
+    assert_eq!(v["pode_apagar"], true, "{v}");
+    let dela = format!("/vacinas/{}", id(&v));
+    recusa(
+        &b,
+        "PATCH",
+        &dela,
+        json!({ "versao": 1, "aplicada_em": "2024-01-01" }),
+        (422, "antes_do_nascimento"),
+    )
+    .await;
+    let mut outra = nova("2024-06-10");
+    outra["vacina"] = json!("tetano");
+    recusa(&b, "POST", &rota, outra.clone(), (409, "ja_anotada")).await;
+    outra["outra"] = json!(true);
+    let outra = certo(&b, "POST", &rota, outra).await;
+    // A data errada é a que mais se tira: vale o dia em que foi anotada.
+    certo(&b, "DELETE", &dela, json!({ "versao": 1 })).await;
+    sqlx::query("update vacinas set criada_em = now() - interval '2 days'").execute(&b.dono).await.unwrap();
+    let v = certo(&b, "GET", &rota, json!({})).await["itens"][0].clone();
+    assert_eq!(v["pode_apagar"], false, "{v}");
+    recusa(
+        &b,
+        "DELETE",
+        &format!("/vacinas/{}", id(&outra)),
+        json!({ "versao": v["versao"] }),
+        (409, "passou_o_dia"),
+    )
+    .await;
+}
+
+/// O peso do animal se compara com a espécie e com o último peso dele. O estranho pergunta, o impossível não entra.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn peso_do_animal_se_confere(dono: PgPool) {
+    let b = banca(dono).await;
+    b.atende(&["veterinaria"]).await;
+    let c = &b.casas[0];
+    sqlx::query(
+        "with t as (insert into tutores (clinica_id, id, nome) values ($1, gen_random_uuid(), 'Rita Lemos') returning id) \
+         insert into animais (clinica_id, paciente_id, tutor_id, especie) select $1, $2, id, 'gato' from t",
+    )
+    .bind(c.id)
+    .bind(c.paciente)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let rota = format!("/pacientes/{}/avaliacoes", c.paciente);
+    let nova = |v: Value, certo: bool| json!({ "id": novo_id(), "ficha": "sinais_animal", "valores": v, "conferido": certo });
+    recusa(&b, "POST", &rota, nova(json!({ "peso": 34 }), true), (422, "medida_impossivel")).await;
+    recusa(&b, "POST", &rota, nova(json!({ "peso": 14 }), false), (409, "confira_medida")).await;
+    let v = certo(&b, "POST", &rota, nova(json!({ "peso": 4.2 }), false)).await;
+    recusa(&b, "POST", &rota, nova(json!({ "peso": 2.4 }), false), (409, "confira_medida")).await;
+    certo(&b, "POST", &rota, nova(json!({ "peso": 2.4 }), true)).await;
+    // Mudar outra coisa na mesma medida não pergunta do peso de novo.
+    let dela = format!("/avaliacoes/{}", id(&v));
+    certo(
+        &b,
+        "PATCH",
+        &dela,
+        json!({ "versao": v["versao"], "valores": { "peso": 4.2, "temperatura": 38.4 } }),
+    )
+    .await;
+    recusa(&b, "PATCH", &dela, json!({ "versao": 2, "valores": { "peso": 42 } }), (422, "medida_impossivel"))
+        .await;
 }

@@ -1,12 +1,12 @@
 <script lang="ts">
-  import type { Lancamento } from '../dinheiro/tipos';
+  import { qualParcela, type Lancamento } from '../dinheiro/tipos';
   import { reais } from '../nucleo/dinheiro';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { formaDe, nomeCategoria } from './rio';
   /** Um lançamento. Seta e palavra dizem se entrou ou saiu, nunca só a cor. */
   const { l, i = 0, onver }: { l: Lancamento; i?: number; onver: (l: Lancamento, de: Origem) => void } = $props();
   const entra = $derived(l.tipo === 'entrada');
-  const sub = $derived([l.paciente?.nome ?? l.convenio?.nome, l.parcelas && l.parcelas > 1 ? `parcela ${l.parcela} de ${l.parcelas}` : '', l.situacao === 'confirmado' ? formaDe(l.forma) : nomeCategoria(l.categoria)].filter(Boolean).join(', '));
+  const sub = $derived([l.paciente?.nome ?? l.convenio?.nome, qualParcela(l), l.situacao === 'confirmado' ? formaDe(l.forma) : nomeCategoria(l.categoria)].filter(Boolean).join(', '));
 </script>
 
 <li class="sobe" style:--i={Math.min(i, 10)}>

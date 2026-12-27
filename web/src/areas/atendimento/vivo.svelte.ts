@@ -3,7 +3,7 @@ import { sessao } from '../../nucleo/sessao.svelte';
 import { diaFalado, partes as emPartes } from '../../nucleo/tempo';
 import { plural } from '../../nucleo/texto';
 import type { ArcadaApi, Atendimento } from '../../nucleo/tipos';
-import type { Programa } from '../casa/regra';
+import { andamento, type Programa } from '../casa/regra';
 import type { Contas } from '../calculos/estado.svelte';
 import { fichasDaClinica } from '../ficha/estado.svelte';
 import { escreve } from '../numero';
@@ -141,7 +141,7 @@ export class Vivo {
     }
     if (p.id === 'casa') {
       const x = this.casa?.find((y) => y.situacao === 'andando');
-      return !this.casa ? '' : x ? `${x.resumo.feitos_7d} de ${x.resumo.esperados_7d} na semana` : 'Nada passado ainda';
+      return !this.casa ? '' : x ? andamento(x, sessao.hoje) : 'Nada passado ainda';
     }
     if (p.id === 'ontem') {
       const x = this.dias?.[0];

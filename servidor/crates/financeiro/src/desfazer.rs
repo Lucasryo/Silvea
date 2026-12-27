@@ -69,6 +69,7 @@ const ACOES: &[Acao] = &[
     Acao::nova("repasse", "reabriu", "Mês de repasse reaberto", Forte, DINHEIRO),
     Acao::nova("orcamento", "montou", "Orçamento montado", Leve, VENDE),
     Acao::nova("orcamento", "mudou", "Orçamento mudado", Leve, VENDE),
+    Acao::nova("orcamento", "aprovou", "Desconto do orçamento aprovado", Leve, VENDE),
     Acao::nova("orcamento", "enviou", "Orçamento enviado", Motivo, VENDE),
     Acao::nova("orcamento", "respondeu", "Resposta do orçamento", Motivo, VENDE),
     Acao::nova("autorizacao", "pediu", "Autorização pedida", Leve, &[LancarAtendimento]),
@@ -149,6 +150,7 @@ const TABELAS: &[Tabela] = &[
             ("dia", "o dia no caixa", Tipo::Dia),
             ("vence_em", "o vencimento", Tipo::Dia),
             ("adiado_de", "", Tipo::Calado),
+            ("pacote_id", "", Tipo::Calado),
             ("confirmado_em", "", Tipo::Calado),
             ("confirmado_por", "", Tipo::Calado),
             ("pelo_banco", "", Tipo::Calado),
@@ -301,6 +303,24 @@ fn diz(v: Option<&Value>) -> &str {
     v.and_then(Value::as_str).unwrap_or_default()
 }
 
+/// Qual parcela é, e de quantas. Conta de uma vez só não é parcela.
+fn da_parcela(l: &Linha) -> Option<(i64, i64)> {
+    let n = |c: &str| l.v(c).and_then(Value::as_i64);
+    n("parcela").zip(n("parcelas")).filter(|p| p.1 > 1)
+}
+
+/// Quantas parcelas saem do caixa e quanto somam: a lista corta nas primeiras, e o total não.
+fn somadas(p: &Plano) -> Option<String> {
+    let vazio = |l: &Linha, c: &str| l.v(c).is_none_or(Value::is_null);
+    let v: Vec<i64> = p
+        .da("lancamentos")
+        .filter(|l| l.nasceu && da_parcela(l).is_some())
+        .filter(|l| ["estorno_de", "resto_de", "credito_de", "parte_de"].iter().all(|c| vazio(l, c)))
+        .filter_map(|l| l.v("valor")?.as_i64())
+        .collect();
+    (v.len() > 1).then(|| format!("São {} parcelas, {} no total.", v.len(), brl(v.iter().sum())))
+}
+
 fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
     let (valor, o_que) = (reais(l, n, "valor"), diz(l.v("descricao")));
     let entrada = diz(l.v("tipo")) == "entrada";
@@ -318,6 +338,8 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
         }
         return Some(if l.v("parte_de").is_some_and(|v| !v.is_null()) {
             format!("A parte de {valor} volta para o pagamento inteiro.")
+        } else if let Some((qual, quantas)) = da_parcela(l) {
+            format!("{o_que}, parcela {qual} de {quantas}, {valor}, fica cancelada no caixa.")
         } else {
             format!("{o_que}, {valor}, fica cancelado no caixa.")
         });
@@ -575,6 +597,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ),
     ("POST", "/orcamentos", Passo(&["orcamento.montou"])),
     ("PUT", "/orcamentos/{id}", Passo(&["orcamento.mudou"])),
+    ("POST", "/orcamentos/{id}/aprovar", Passo(&["orcamento.aprovou"])),
     ("POST", "/orcamentos/{id}/enviar", Passo(&["orcamento.enviou"])),
     ("POST", "/orcamentos/{id}/resposta", Passo(&["orcamento.respondeu"])),
     ("POST", "/autorizacoes", Passo(&["autorizacao.pediu"])),
@@ -593,6 +616,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/devedores/{paciente_id}/conversas", Passo(&["cobranca.anotou"])),
     ("POST", "/devedores/{paciente_id}/parcelar", Passo(&["caixa.parcelou"])),
     ("POST", "/balcao/{compromisso_id}", Passo(&["caixa.recebeu", "caixa.lancou"])),
+    ("POST", "/balcao/paciente/{paciente_id}", Passo(&["caixa.recebeu", "caixa.lancou"])),
     ("POST", "/caixa/{id}/cancelar", Passo(&["caixa.cancelou"])),
     ("POST", "/caixa/{id}/devolver", Passo(&["caixa.devolveu"])),
     ("POST", "/caixa/{id}/forma", Passo(&["caixa.trocou_a_forma"])),
@@ -650,6 +674,19 @@ fn olha<'a>(tx: &'a mut Tx, s: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
                     .is_some_and(|b| b.alvo == "compromisso" && matches!(&*b.acao, "chegou" | "finalizou")),
         };
         let mut o = Olhar { fica: no_caixa(tx, s, &visitas, volta).await?, ..Olhar::default() };
+        if !p.refaz {
+            o.volta.extend(somadas(p));
+        }
+        if p.passos.first().is_some_and(|b| b.alvo == "orcamento" && b.acao == "aprovou") {
+            o.volta.push(
+                if p.refaz {
+                    "O desconto volta a valer."
+                } else {
+                    "O desconto volta a esperar a aprovação."
+                }
+                .into(),
+            );
+        }
         if !p.refaz && p.tem("caixa", "confirmou") {
             let pix: Option<i64> = sqlx::query_scalar(
                 "select sum(e.valor)::bigint from pix_entrou e join lancamentos l on l.id = e.lancamento_id \

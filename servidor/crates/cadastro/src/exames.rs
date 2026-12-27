@@ -3,7 +3,7 @@
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao,
+    App, Erro, Permissao, Resposta, Sessao, areas,
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     novo_id,
@@ -44,8 +44,13 @@ macro_rules! colunas {
     };
 }
 
-async fn pega(tx: &mut Tx, id: Uuid) -> Resposta<Option<Exame>> {
-    Ok(sqlx::query_as(concat!(colunas!(), "where e.id = $1")).bind(id).fetch_optional(&mut **tx).await?)
+/// `outra` são as contas de quem é de outra profissão: o exame que registraram não existe para quem pergunta.
+async fn pega(tx: &mut Tx, id: Uuid, outra: &[Uuid]) -> Resposta<Option<Exame>> {
+    Ok(sqlx::query_as(concat!(colunas!(), "where e.id = $1 and (e.registrado_por = any($2)) is not true"))
+        .bind(id)
+        .bind(outra)
+        .fetch_optional(&mut **tx)
+        .await?)
 }
 
 #[derive(Deserialize)]
@@ -140,16 +145,19 @@ pub async fn cria(
     let itens = e.itens.iter().enumerate().map(|(n, i)| i.arruma(n)).collect::<Resposta<Vec<_>>>()?;
     let id = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
-    // O arquivo de origem precisa ser deste paciente, e do prontuário.
-    let novo = sqlx::query(
+    let outra = areas::de_outra(&mut tx, &s).await?;
+    // O arquivo de origem precisa ser deste paciente, do prontuário e da mesma profissão.
+    let novo = sqlx::query(concat!(
         "with e as (insert into exames (clinica_id, id, paciente_id, nome, feito_em, laboratorio, anexo_id, registrado_por) \
              select $1, $2, $3, $4, $5, $6, $7, $8 where $7 is null or exists (select 1 from anexos a \
-               where a.id = $7 and a.paciente_id = $3 and a.situacao = 'pronto' and a.tipo <> 'documento') \
+               where a.id = $7 and a.paciente_id = $3 and a.situacao = 'pronto' and a.tipo <> 'documento' and ",
+        crate::anexos::da_profissao!("$10", "$11"),
+        ") \
              on conflict (clinica_id, id) do nothing returning id) \
          insert into exame_itens (clinica_id, exame_id, ordem, nome, valor, texto, unidade, faixa_min, faixa_max, faixa_texto) \
          select $1, e.id, i.ordem, i.nome, i.valor, i.texto, i.unidade, i.faixa_min, i.faixa_max, i.faixa_texto \
          from e cross join jsonb_populate_recordset(null::exame_itens, $9) i",
-    )
+    ))
     .bind(s.clinica.id)
     .bind(id)
     .bind(paciente)
@@ -159,6 +167,8 @@ pub async fn cria(
     .bind(e.anexo_id)
     .bind(s.usuario)
     .bind(Value::Array(itens))
+    .bind(&outra.usuarios)
+    .bind(&outra.profissionais)
     .execute(&mut *tx)
     .await
     .map_err(|e| match traduz(e.into()) {
@@ -167,7 +177,9 @@ pub async fn cria(
         }
         e => e,
     })?;
-    let x = pega(&mut tx, id).await?.filter(|x| novo.rows_affected() > 0 || x.paciente_id == paciente);
+    let x = pega(&mut tx, id, &outra.usuarios)
+        .await?
+        .filter(|x| novo.rows_affected() > 0 || x.paciente_id == paciente);
     let x = x.ok_or(Erro::NaoEncontrado)?;
     if novo.rows_affected() > 0 {
         let m = Mudanca {
@@ -197,14 +209,16 @@ pub async fn lista(
     s.exige(Permissao::VerProntuario)?;
     let mut tx = app.tx(&s).await?;
     le_prontuario(&mut tx, &s, paciente).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     let mut l: Vec<Exame> = sqlx::query_as(concat!(
         colunas!(),
         "where e.paciente_id = $1 and ($2::uuid is null or (e.feito_em, e.id) < (select x.feito_em, x.id from exames x where x.id = $2)) \
-         order by e.feito_em desc, e.id desc limit $3"
+           and (e.registrado_por = any($4)) is not true order by e.feito_em desc, e.id desc limit $3"
     ))
     .bind(paciente)
     .bind(f.cursor)
     .bind(PAGINA + 1)
+    .bind(outra.usuarios)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -237,17 +251,19 @@ pub async fn no_tempo(
     s.exige(Permissao::VerProntuario)?;
     let mut tx = app.tx(&s).await?;
     le_prontuario(&mut tx, &s, paciente).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     let l: Vec<Value> = sqlx::query_scalar(
         "with p as (select i.*, e.feito_em, sem_acento(i.nome) as chave, lower(coalesce(i.unidade, '')) as u, \
                       row_number() over (partition by sem_acento(i.nome), lower(coalesce(i.unidade, '')) order by e.feito_em desc, e.id desc) as ultimo \
                     from exames e join exame_itens i on i.clinica_id = e.clinica_id and i.exame_id = e.id \
-                    where e.paciente_id = $1 and e.retirado_em is null) \
+                    where e.paciente_id = $1 and e.retirado_em is null and (e.registrado_por = any($2)) is not true) \
          select jsonb_build_object('nome', max(nome) filter (where ultimo = 1), 'unidade', max(unidade) filter (where ultimo = 1), \
                   'pontos', jsonb_agg(jsonb_build_object('exame_id', exame_id, 'feito_em', feito_em, 'valor', valor, 'texto', texto, \
                     'faixa_min', faixa_min, 'faixa_max', faixa_max, 'faixa_texto', faixa_texto, 'fora', fora) order by ultimo desc)) \
          from p where ultimo <= 100 group by chave, u order by max(feito_em) desc, chave limit 300",
     )
     .bind(paciente)
+    .bind(outra.usuarios)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -293,17 +309,20 @@ async fn marca(
 ) -> Resposta<Json<Exame>> {
     s.exige(Permissao::EditarProntuario)?;
     let mut tx = app.tx(s).await?;
+    let outra = areas::de_outra(&mut tx, s).await?.usuarios;
     let mudou = sqlx::query(
         "update exames set retirado_em = case when $3::text is not null then now() end, retirado_por = case when $3 is not null then $4 end, \
-           retirado_motivo = $3, versao = versao + 1 where id = $1 and versao = $2 and (retirado_em is null) = ($3 is not null)",
+           retirado_motivo = $3, versao = versao + 1 where id = $1 and versao = $2 and (retirado_em is null) = ($3 is not null) \
+           and (registrado_por = any($5)) is not true",
     )
     .bind(id)
     .bind(versao)
     .bind(&motivo)
     .bind(s.usuario)
+    .bind(&outra)
     .execute(&mut *tx)
     .await?;
-    let x = pega(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let x = pega(&mut tx, id, &outra).await?.ok_or(Erro::NaoEncontrado)?;
     if mudou.rows_affected() == 0 {
         return Err(Erro::VersaoAntiga);
     }

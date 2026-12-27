@@ -119,6 +119,26 @@ fn grau(v: f64) -> Resposta<f64> {
     }
 }
 
+/// Longe demais para ser verdade sem olhar de novo: 85 numa geladeira de 2 a 8. Sair um pouco da faixa é achado, e entra
+/// direto. Sem faixa, vale o que aquele tipo de aparelho alcança.
+fn estranha(v: f64, tipo: &str, faixa: Option<(f64, f64)>) -> bool {
+    let (de, ate) = match (faixa, tipo) {
+        (Some((de, ate)), _) => {
+            let folga = ((ate - de) * 3.0).max(10.0);
+            (de - folga, ate + folga)
+        }
+        (None, "autoclave") => return false,
+        (None, "freezer") => (-90.0, 30.0),
+        (None, _) => (-30.0, 50.0),
+    };
+    v < de || v > ate
+}
+
+/// `5.2` vira `5,2`.
+fn escrita(v: f64) -> String {
+    v.to_string().replace('.', ",")
+}
+
 fn faixa(f: Option<Faixa>) -> Resposta<(Option<f64>, Option<f64>)> {
     let Some(f) = f else { return Ok((None, None)) };
     let (de, ate) = (grau(f.de)?, grau(f.ate)?);
@@ -269,6 +289,9 @@ pub struct Ler {
     /// A leitura errada, que continua escrita ao lado desta.
     corrige: Option<Uuid>,
     motivo: Option<String>,
+    /// A pessoa olhou de novo o visor, e o número estranho é aquele mesmo.
+    #[serde(default)]
+    confirmo: bool,
 }
 
 pub async fn le_agora(
@@ -301,6 +324,27 @@ pub async fn le_agora(
     .await?;
     if ja.is_some_and(|(a, igual)| a != aparelho || !igual) {
         return Err(repetido());
+    }
+    if ja.is_none() && !c.confirmo {
+        let a: Option<(String, Option<f64>, Option<f64>)> =
+            sqlx::query_as("select tipo, de::float8, ate::float8 from vig_aparelhos where id = $1")
+                .bind(aparelho)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let (tipo, de, ate) = a.ok_or(Erro::NaoEncontrado)?;
+        let faixa = de.zip(ate);
+        if let Some(v) =
+            [Some(atual), minima, maxima].into_iter().flatten().find(|v| estranha(*v, &tipo, faixa))
+        {
+            let longe = match faixa {
+                Some((de, ate)) => format!("muito longe da faixa, de {} a {} °C", escrita(de), escrita(ate)),
+                None => "fora do comum para este aparelho".to_owned(),
+            };
+            return Err(Erro::conflito(
+                "confirme_a_temperatura",
+                format!("{} °C está {longe}. Olhe de novo o visor antes de guardar.", escrita(v)),
+            ));
+        }
     }
     if ja.is_none() {
         sqlx::query(
@@ -425,6 +469,18 @@ mod testes {
             assert!(grau(v).is_err(), "{v}");
         }
         assert!(faixa(Some(Faixa { de: 8.0, ate: 2.0 })).is_err());
+    }
+
+    #[test]
+    fn longe_demais_pede_outra_olhada_e_perto_da_faixa_nao() {
+        let geladeira = Some((2.0, 8.0));
+        for (v, pede) in
+            [(85.0, true), (52.0, true), (-20.0, true), (9.4, false), (15.0, false), (0.5, false)]
+        {
+            assert_eq!(estranha(v, "geladeira_vacina", geladeira), pede, "{v}");
+        }
+        assert!(!estranha(134.0, "autoclave", None) && !estranha(-18.0, "freezer", None));
+        assert!(estranha(85.0, "ambiente", None));
     }
 
     #[test]

@@ -4,7 +4,7 @@
   import { pasta } from '../agenda/pasta';
   import EscolheMes from '../dinheiro/EscolheMes.svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
-  import { mesDe, nomeMes, somaMes } from '../dinheiro/mes';
+  import { mesDe, nomeMes, primeiroDia, somaMes, ultimoDia } from '../dinheiro/mes';
   import type { Direcao, Mes } from '../dinheiro/tipos';
   import Vaza from '../agenda/Vaza.svelte';
   import Dias from '../direcao/Dias.svelte';
@@ -23,6 +23,7 @@
   import { plural } from '../nucleo/texto';
   import type { Centavos } from '../nucleo/tipos';
   import type { Opinioes } from '../relatorios/tipos';
+  import SemConta from '../pix/SemConta.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Faixa from '../pecas/novas/Faixa.svelte';
   import { naLinha } from '../pecas/novas/linha';
@@ -61,7 +62,7 @@
   const resto = $derived<{ t: string; v: string; s: string; tom?: string; faz: (de: Origem) => Aberto }[]>(
     !d ? [] : [
       ...(d.hoje ? [{ t: 'Entrou hoje', v: R(d.hoje.entrou), s: d.hoje.saiu ? `e saiu ${R(d.hoje.saiu)}` : 'até agora', faz: (de: Origem): Aberto => ({ q: 'numero', qual: 'hoje', de }) }] : []),
-      { t: d.acabou ? 'Sobrou no mês' : 'Deve sobrar no mês', v: R(d.previsao), s: d.meta ? (d.meta.falta > 0 ? `faltam ${R(d.meta.falta)} para a meta` : `passa da meta de ${R(d.meta.valor)}`) : d.acabou ? 'não havia meta' : 'ainda sem meta', tom: d.meta && d.meta.falta > 0 ? 'falta' : '', faz: (de) => ({ q: 'meta', de }) },
+      { t: d.acabou ? 'Sobrou no mês' : 'Deve sobrar no mês', v: R(d.acabou ? d.sobra.valor : d.previsao), s: d.meta ? (d.meta.falta > 0 ? `${d.acabou ? 'faltaram' : 'faltam'} ${R(d.meta.falta)} para a meta` : `passa da meta de ${R(d.meta.valor)}`) : d.acabou ? 'não havia meta' : 'ainda sem meta', tom: d.meta && d.meta.falta > 0 ? 'falta' : '', faz: (de) => ({ q: 'meta', de }) },
       { t: 'Orçamentos parados', v: R(d.orcamentos_parados.valor), s: d.orcamentos_parados.n ? `${d.orcamentos_parados.n} sem resposta há 15 dias` : 'todos tiveram resposta', faz: (de) => ({ q: 'parados', de }) },
       { t: 'Autorizações esperando', v: String(d.autorizacoes.esperando), s: d.autorizacoes.mais_antigas[0] ? `a mais antiga há ${plural(d.autorizacoes.mais_antigas[0].dias, 'dia', 'dias')}` : 'nenhuma parada', faz: (de) => ({ q: 'guias', de }) },
       { t: 'Faltas na agenda', v: centoCheio(faltas(d.agenda)), s: !d.agenda.horarios ? 'nenhum horário ainda' : `${d.agenda.faltas} em ${plural(d.agenda.horarios, 'horário', 'horários')}${d.agenda.antes.horarios ? `, era ${centoCheio(faltas(d.agenda.antes))}` : ''}`, faz: (de) => ({ q: 'agenda', de }) },
@@ -87,7 +88,7 @@
           <button class="principal" onclick={num('entrou')}><span class="rotulinho">Entrou{d.acabou ? '' : ' até ontem'}</span><Valor v={d.entrou.valor} {esconde} />
             {#if d.entrou.variacao !== null}<span class={['etiqueta', d.entrou.variacao >= 100 ? 'feito' : d.entrou.variacao <= -100 ? 'atencao' : '']}>{Math.abs(d.entrou.variacao) < 100 ? 'Igual' : `${centoCheio(Math.abs(d.entrou.variacao))} a ${d.entrou.variacao > 0 ? 'mais' : 'menos'}`} por dia aberto</span>{/if}</button>
           <p class="porque">{porque(d, R)} <button class="como dedo" onclick={num('como')}>Como comparamos</button></p>
-          {#if d.dias.length}<Dias v={d.dias} reais={R} />{/if}
+          {#if d.dias.length}<Dias v={d.dias} media={d.por_dia.valor} abertos={d.dias_abertos.valor} reais={R} />{/if}
           <div class="tres">
             <button onclick={num('saiu')}><span class="rotulinho">Saiu</span><Valor v={d.saiu.valor} {esconde} /><small>{contra(d.saiu, R) || 'até aqui'}</small></button>
             <button onclick={num('sobra')}><span class="rotulinho">{d.sobra.valor < 0 ? 'Falta' : 'Sobra'}</span><Valor v={Math.abs(d.sobra.valor)} {esconde} /><small>{contra(d.sobra, R) || (d.acabou ? 'no mês' : 'até ontem')}</small></button>
@@ -96,6 +97,7 @@
         </div>
       </section>
 
+      <div class="inteira"><SemConta de={primeiroDia(d.mes)} ate={ultimoDia(d.mes)} {esconde} /></div>
       <Pede v={pede} onabre={(q, x, de) => (pop = q === 'agenda' ? { q, foco: x.id.replace('agenda-', ''), de } : { q, de })} />
 
       <section class="caixa" aria-labelledby="t-ocupa">

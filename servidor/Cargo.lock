@@ -5356,6 +5356,7 @@ dependencies = [
  "apoio",
  "assinatura",
  "axum",
+ "clinico",
  "nucleo",
  "papel",
  "serde",

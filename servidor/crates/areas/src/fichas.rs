@@ -115,6 +115,10 @@ impl Ficha {
         self.partes.iter().flat_map(|p| p.campos)
     }
     #[must_use]
+    pub fn da_enfermagem(&self) -> bool {
+        DA_ENFERMAGEM.contains(&self.id)
+    }
+    #[must_use]
     pub fn campo(&self, id: &str) -> Option<&'static Campo> {
         self.campos().find(|c| c.id == id)
     }
@@ -217,6 +221,49 @@ const SIM_NAO: &[Opcao] = &[o("sim", "Sim"), o("nao", "Não")];
 const JACKSON: &str = "Homem: Jackson e Pollock, British Journal of Nutrition, 1978, 40, 497. Mulher: Jackson, Pollock e Ward, \
     Medicine and Science in Sports and Exercise, 1980, 12, 175. Gordura: Siri, 1961";
 const MIFFLIN: &str = "Mifflin e St Jeor, American Journal of Clinical Nutrition, 1990, 51, 241";
+
+/// Fichas que a enfermagem também preenche: sinais, peso e triagem. As outras são de quem atende.
+const DA_ENFERMAGEM: &[&str] = &["sinais", "antropometria", "sinais_animal"];
+
+const SINAIS: Ficha = Ficha {
+    id: "sinais",
+    area: "medica",
+    areas: &["medica", "odonto", "estetica", "podologia", "fisioterapia"],
+    nome: "Sinais e triagem",
+    texto: "Pressão, batimentos, temperatura, dor, peso e o que trouxe a pessoa hoje.",
+    credito: None,
+    partes: &[
+        Parte {
+            nome: "Sinais",
+            campos: &[
+                numero("maxima", "Pressão máxima", "mmHg", 40.0, 300.0, 0),
+                numero("minima", "Pressão mínima", "mmHg", 20.0, 200.0, 0),
+                curto("Batimentos", numero("fc", "Frequência cardíaca", "por minuto", 20.0, 300.0, 0)),
+                curto("Respiração", numero("fr", "Frequência respiratória", "por minuto", 4.0, 100.0, 0)),
+                curto("Saturação", numero("saturacao", "Saturação de oxigênio", "%", 40.0, 100.0, 0)),
+                numero("temperatura", "Temperatura", "°C", 28.0, 44.0, 1),
+                curto("Glicose", numero("glicose", "Glicose na ponta do dedo", "mg/dL", 10.0, 900.0, 0)),
+            ],
+        },
+        Parte {
+            nome: "Peso e altura",
+            campos: &[
+                numero("peso", "Peso", "kg", 0.3, 500.0, 2),
+                numero("altura", "Altura", "cm", 30.0, 260.0, 1),
+            ],
+        },
+        Parte {
+            nome: "Triagem",
+            campos: &[
+                ajuda("Zero é sem dor, e 10 é a pior dor que a pessoa imagina.", escala("dor", "Dor")),
+                texto("queixa", "O que trouxe a pessoa hoje"),
+            ],
+        },
+    ],
+    contas: &[],
+    linhas: &["maxima", "minima", "fc", "fr", "saturacao", "temperatura", "glicose", "peso", "dor"],
+    grupo: &[],
+};
 
 const ANTROPOMETRIA: Ficha = Ficha {
     id: "antropometria",
@@ -484,7 +531,9 @@ const DOR_E_MOVIMENTO: Ficha = Ficha {
                     unidade: Some("graus"),
                     min: Some(-90.0),
                     max: Some(200.0),
-                    ajuda: Some("Negativo quando falta para chegar ao zero."),
+                    ajuda: Some(
+                        "De 0 a 200 graus. Na extensão e na dorsiflexão, negativo é o que falta para chegar ao zero.",
+                    ),
                     ..lados("graus", "Amplitude", &[])
                 },
                 lados("forca", "Força", FORCA),
@@ -905,6 +954,7 @@ const PELE: Ficha = Ficha {
 };
 
 pub const FICHAS: &[Ficha] = &[
+    SINAIS,
     ANTROPOMETRIA,
     GESTACAO,
     SINAIS_ANIMAL,
@@ -1003,6 +1053,33 @@ fn certo(c: &Campo, v: &Value) -> Resposta<Option<Value>> {
     })
 }
 
+/// O que só se confere olhando dois campos juntos. Devolve o campo e a recusa.
+fn combina(f: &Ficha, v: &Valores) -> Option<(&'static str, Erro)> {
+    let n = |id: &str| v.get(id).and_then(Value::as_f64);
+    match f.id {
+        "dor_e_movimento" => {
+            let negativo = v
+                .get("graus")
+                .and_then(Value::as_object)
+                .is_some_and(|l| l.values().any(|g| g.as_f64().is_some_and(|g| g < 0.0)));
+            let pode = matches!(v.get("movimento").and_then(Value::as_str), Some("extensao" | "dorsiflexao"));
+            (negativo && !pode).then(|| {
+                let e = Erro::invalido(
+                    "fora_da_faixa",
+                    "Amplitude: vai de 0 a 200 graus. Negativo só vale na extensão e na dorsiflexão, quando falta para chegar ao zero.",
+                );
+                ("graus", e)
+            })
+        }
+        "sinais" => n("maxima").zip(n("minima")).is_some_and(|(a, b)| a <= b).then(|| {
+            let e =
+                Erro::invalido("fora_da_faixa", "Pressão: a máxima é maior que a mínima. Confira as duas.");
+            ("minima", e)
+        }),
+        _ => None,
+    }
+}
+
 /// O que vai para o banco: só campo da ficha, dentro da faixa e com as casas dela. Vazio sai.
 pub fn confere(f: &Ficha, v: &Valores) -> Resposta<Valores> {
     let mut sai = Map::new();
@@ -1016,6 +1093,9 @@ pub fn confere(f: &Ficha, v: &Valores) -> Resposta<Valores> {
     }
     if sai.is_empty() {
         return Err(Erro::invalido("vazia", "Preencha pelo menos um campo."));
+    }
+    if let Some((_, e)) = combina(f, &sai) {
+        return Err(e);
     }
     Ok(sai)
 }
@@ -1031,6 +1111,10 @@ pub fn aproveita(f: &Ficha, v: &Valores) -> (Valores, Vec<&'static str>) {
             Some(Err(_)) => fora.push(c.id),
             _ => {}
         }
+    }
+    if let Some((id, _)) = combina(f, &sai) {
+        sai.remove(id);
+        fora.push(id);
     }
     (sai, fora)
 }
@@ -1112,8 +1196,9 @@ mod testes {
     #[test]
     fn lado_e_escolha() {
         let f = acha("dor_e_movimento").unwrap();
-        let bom =
-            v(json!({ "articulacao": "joelho", "graus": { "d": -5, "e": 130 }, "forca": { "d": 4.0 } }));
+        let bom = v(
+            json!({ "articulacao": "joelho", "movimento": "extensao", "graus": { "d": -5, "e": 130 }, "forca": { "d": 4.0 } }),
+        );
         let volta = confere(f, &bom).unwrap();
         assert_eq!(volta["forca"], json!({ "d": 4 }));
         for ruim in [
@@ -1130,6 +1215,29 @@ mod testes {
         assert!(
             confere(f, &v(json!({ "graus": { "d": null } }))).unwrap_err().to_string().starts_with("vazia")
         );
+    }
+
+    #[test]
+    fn negativo_so_onde_falta_para_o_zero() {
+        let f = acha("dor_e_movimento").unwrap();
+        let j = |m: &str, g: i32| v(json!({ "articulacao": "joelho", "movimento": m, "graus": { "d": g } }));
+        for (m, g) in [("extensao", -10), ("dorsiflexao", -5), ("flexao", 130), ("flexao", 0)] {
+            assert!(confere(f, &j(m, g)).is_ok(), "{m} {g}");
+        }
+        for (m, g) in [("flexao", -30), ("abducao", -1), ("flexao", 900), ("extensao", -120)] {
+            assert!(confere(f, &j(m, g)).is_err(), "{m} {g}");
+        }
+        assert!(confere(f, &v(json!({ "graus": { "e": -30 } }))).is_err());
+        assert_eq!(aproveita(f, &j("flexao", -30)).1, ["graus"]);
+    }
+
+    #[test]
+    fn a_enfermagem_preenche_sinais_e_nao_escala() {
+        let de: Vec<&str> = FICHAS.iter().filter(|f| f.da_enfermagem()).map(|f| f.id).collect();
+        assert_eq!(de, ["sinais", "antropometria", "sinais_animal"]);
+        let f = acha("sinais").unwrap();
+        assert!(confere(f, &v(json!({ "maxima": 120, "minima": 80 }))).is_ok());
+        assert!(confere(f, &v(json!({ "maxima": 80, "minima": 120 }))).is_err());
     }
 
     #[test]

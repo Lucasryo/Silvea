@@ -27,7 +27,7 @@ const UNIDADE = 'comprimidos?|capsulas?|gotas?|unidades?|ml|jatos?|ampolas?|sach
 const POR_INTERVALO: Record<number, number[]> = { 1: [8], 2: [8, 20], 3: [6, 14, 22], 4: [6, 12, 18, 24], 6: [2, 6, 10, 14, 18, 22] };
 const POR_DIA: Record<number, number[]> = { 1: [8], 2: [8, 20], 3: [8, 14, 20], 4: [8, 12, 16, 20] };
 const EXTRAS: [string, RegExp][] = [
-  ['depois de comer', /depois de comer|apos (as )?refeic/], ['em jejum', /jejum/], ['com um copo de água', /agua/], ['se tiver dor', /se tiver dor|em caso de dor/],
+  ['junto com a comida', /(junto )?com a (comida|racao)|na comida/], ['depois de comer', /depois de comer|apos (as )?refeic/], ['em jejum', /jejum/], ['com um copo de água', /agua/], ['se tiver dor', /se tiver dor|em caso de dor/],
 ];
 
 export function leInstrucao(frase: string): Leitura {
@@ -95,12 +95,12 @@ export function doseFalada(dose: number, un: string): string {
 }
 
 /** O que oferecer para completar a frase, sempre o próximo pedaço que falta. */
-export function dicas(l: Leitura, un: string): { t: string; junta: string }[] {
+export function dicas(l: Leitura, un: string, bicho = false): { t: string; junta: string }[] {
   const s = (t: string, junta = ' '): { t: string; junta: string } => ({ t, junta });
   if (!l.dose) return [s(`1 ${un}`), s(`2 ${unidades(un, 2)}`), s(`${feminina(un) ? 'meia' : 'meio'} ${un}`)];
   if (!l.vezes) return [s('de 8 em 8 horas'), s('de 12 em 12 horas'), s('uma vez por dia'), s('à noite')];
   if (!l.dias) return [s('por 5 dias'), s('por 7 dias'), s('por 10 dias'), s('uso contínuo', ', ')];
-  return ['depois de comer', 'com um copo de água', 'se tiver dor'].filter((x) => !l.extras.includes(x)).map((x) => s(x, ', '));
+  return (bicho ? ['junto com a comida', 'em jejum', 'se tiver dor'] : ['depois de comer', 'com um copo de água', 'se tiver dor']).filter((x) => !l.extras.includes(x)).map((x) => s(x, ', '));
 }
 export function completa(frase: string, d: { t: string; junta: string }): string {
   const base = frase.trim().replace(/,$/, '');
@@ -113,6 +113,12 @@ export function ate(hoje: string, dias: number): string {
   return `${SEMANA[diaDaSemana(d)]}, ${diaCurto(d)}`;
 }
 
+/** A quantidade que fica depois de mudar a frase: a digitada à mão continua, a que saiu da conta acompanha a duração. */
+export function totalDepois(i: Pick<ItemReceita, 'quantidade'> & { total: number }, era: string, agora: string): number {
+  const antes = leInstrucao(era).quantidade, nova = leInstrucao(agora).quantidade;
+  const digitada = i.total || (i.quantidade && i.quantidade !== antes ? i.quantidade : 0);
+  return nova && nova !== antes ? 0 : digitada;
+}
 export function itemDe(
   r: { id: string | null; nome: string; unidade: string; tipo: TipoMedicamento },
   frase: string,

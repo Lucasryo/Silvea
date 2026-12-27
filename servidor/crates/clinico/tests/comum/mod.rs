@@ -58,7 +58,7 @@ pub async fn colega(b: &Banca) -> (Uuid, String) {
         "with u as (insert into usuarios (clinica_id, id, nome, email, cargo, senha_hash, pin_hash) \
              select clinica_id, $2, 'Dr. Davi', 'davi@lumiar.exemplo', cargo, 'x', pin_hash from usuarios \
              where clinica_id = $1 and cargo = 'Profissional'), \
-         p as (insert into profissionais (clinica_id, id, usuario_id, nome, curto) values ($1, $3, $2, 'Dr. Davi', 'Davi')) \
+         p as (insert into profissionais (clinica_id, id, usuario_id, nome, curto, conselho) values ($1, $3, $2, 'Dr. Davi', 'Davi', 'CRM 654321 SP')) \
          insert into sessoes (clinica_id, token_hash, usuario_id, expira_em) values ($1, $4, $2, now() + interval '1 hour')",
     )
     .bind(c.id).bind(u).bind(p).bind(resumo.as_slice()).execute(&b.dono).await.unwrap();
@@ -66,14 +66,15 @@ pub async fn colega(b: &Banca) -> (Uuid, String) {
 }
 
 /// Na clínica de duas profissões, a arcada é de dentista e o resto de médica: a pessoa troca de área com a ferramenta.
-/// Na de uma só, nada muda.
+/// Na de uma só, nada muda, e colega fica na área dele.
 pub async fn veste(b: &Banca, casa: usize, rota: &str) {
     let mudou = sqlx::query(
-        "update profissionais p set area = $2 where p.clinica_id = $1 and p.area is distinct from $2 \
+        "update profissionais p set area = $2 where p.clinica_id = $1 and p.id = $3 and p.area is distinct from $2 \
              and exists (select from clinica_areas c where c.clinica_id = p.clinica_id and cardinality(c.areas) > 1)",
     )
     .bind(b.casas[casa].id)
     .bind(if rota.contains("/arcada") { "odonto" } else { "medica" })
+    .bind(b.casas[casa].profissional)
     .execute(&b.dono)
     .await
     .unwrap();

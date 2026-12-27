@@ -12,16 +12,24 @@ const r = (t: string): RegExp => new RegExp(`^${t}$`);
 /** Dia, dinheiro e agenda nunca são remédio nem gente. */
 const NAO = /^(?:(?:o |a )?(?:dia|semana|mes|ano|caixa|agenda|hoje|amanha|ontem|manha|tarde|noite|clinica|estoque|equipe|financeiro|dinheiro|quem|alguem|ninguem|gente|qual|quais|quant[oa]s?|proxim[oa]|dra?|enf|alta|desconto|atestado|baixa|encaixe|retorno|aviso|recado|pix|nota|recibo|horario|vaga|sala|convenio|comprovante|parcela|sistema|silvea|remedio|medicamento|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b)/;
 const DIA = /\b(?:amanha|hoje|ontem|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana|\d{1,2}h|as \d)\b/;
-const quem = (t = ''): string => (/^(?:el[ae]|(?:ess[ea] |est[ea] |minha |meu )?(?:pacientes?|animal|bicho|cliente))$/.test(t.trim()) ? '' : t.replace(/^(?:paciente|animal) /, '').trim());
+/** "Alergia a quê?", "a algum remédio?": a pergunta é da alergia, e não de um remédio chamado "quê". */
+const QUE = '(?:(?:a |de |do |com |em )?(?:que|o que|qual|quais|algo|alguma coisa|nada|remedios?|medicamentos?|algum (?:remedio|medicamento))(?: (?:remedios?|medicamentos?|coisas?))?)';
+/** "Para criança", "para dor": a dose é para um caso, e não para alguém com ficha. */
+const CASO = /^(?:criancas?|bebes?|recem.*|adult\w*|idos\w*|gestantes?|gravidas?|lactantes?|homem|mulher|filhotes?|cao|caes|cachorros?|gatos?|dor\b.*|febre\b.*|infec\w+.*|tosse\b.*|uso\b.*|tomar|dar|\d.*|quem .*|um .*|uma .*)$/;
+const quem = (t = ''): string => (/^(?:el[ae]|(?:ess[ea] |est[ea] |minha |meu )?(?:pacientes?|animal|bicho|cliente))$/.test(t.trim()) ? '' : t.replace(/^(?:(?:meu|minha) )?(?:paciente|animal|cliente|cachorr[oa]|cao|cadela|gat[oa]|seu|dona|senhora?) (?=\w)/, '').trim());
 
+const DOSE = '(?:dose|dosagem|posologia)(?: maxima| minima| certa| usual| ideal| correta| pediatrica| infantil| adulta)?';
 type LeRemedio = [DeRemedio['quer'], RegExp, x: 0 | 1 | 2, q?: 1 | 2];
 const REMEDIO: LeRemedio[] = [
   ['junto', r(`.*\\b(?:interag\\w*|interac\\w+)\\b.*`), 0],
   ['junto', r('(?:posso |pode |da para |da pra )?(?:misturar|associar|juntar) .+'), 0],
   ['posso', r(`(?:eu )?(?:posso|pode|devo|da (?:para|pra)|tem problema(?: em)?) (?:dar|receitar|prescrever|passar|indicar|aplicar|administrar) ${A}${X}(?: (?:para|pra|pro|com|na|no|em) ${A}${Q})?`), 1, 2],
   ['posso', r(`${A}${Q} (?:pode|poderia) (?:tomar|usar|receber) ${A}${X}`), 2, 1],
-  ['posso', r(`${A}${Q} (?:tem|e) (?:alguma )?(?:alergia|alergic[ao]) (?:a|ao|de|com) ${X}`), 2, 1],
-  ['dose', r(`(?:qual (?:e |seria )?(?:a )?)?(?:dose|dosagem|posologia)(?: maxima| minima| certa| usual| pediatrica| infantil| adulta)? (?:de|do|da) ${X}(?: (?:para|pra|em) .+)?`), 1],
+  ['posso', r(`${A}${Q} (?:tem|e) (?:alguma )?(?:alergia|alergic[ao]) (?:a|ao|de|do|da|com) (?!${QUE}$)${X}`), 2, 1],
+  ['posso', r(`${A}${X} (?:faz mal|e perigos[oa]|tem problema) (?:para|pra|pro) ${A}${Q}`), 1, 2],
+  ['dose', r(`(?:qual (?:e |seria )?(?:a )?)?${DOSE} ${DE} ${X}(?: (?:para|pra|pro|em|na|no) ${A}(.{2,48}))?`), 1, 2],
+  ['dose', r(`(?:qual (?:e |seria )?(?:a )?)?${DOSE} (?:para|pra|pro) ${A}(.{2,48}?) (?:de|do|da) ${X}`), 2, 1],
+  ['dose', r(`quant[oa]s? (?:(?:mg|ml|mcg|ui|g|gotas?|comprimidos?|capsulas?|miligramas|mililitros|ampolas?|jatos?) (?:de |do |da )?|de )${X}(?: (?:eu )?(?:posso |devo |pode |tenho que )?(?:dar|dou|receito|receitar|prescrevo|prescrever|passo|passar))?(?: (?:para|pra|pro|na|no) ${A}(.{2,48}))`), 1, 2],
   ['usa', r(`(?:o que|que remedios?|quais (?:os )?(?:remedios|medicamentos)) ${A}${Q} (?:toma|usa|esta (?:tomando|usando))`), 0, 1],
   ['usa', r(`(?:quais |ver |lista de )?(?:os |sao os )?(?:remedios|medicamentos|medicacoes) (?:em uso )?${DE} ${Q}(?: em uso)?`), 0, 1],
   ['geral', r(`(?:me )?(?:mostra |abre |ver |cade |quero )?(?:a )?bula ${DE} ${X}`), 1],
@@ -36,8 +44,11 @@ export function deRemedio(t: string): DeRemedio | null {
   for (const [quer, regra, x, q] of REMEDIO) {
     const m = regra.exec(t);
     if (!m) continue;
-    const nome = (x ? (m[x] ?? '') : '').replace(/^(?:remedio|medicamento) /, '').replace(/ de (?=\d)/, ' ').trim();
-    const dela = q ? (m[q] ?? '') : '';
+    // "Bula da dipirona pro Thor": o que vem depois de "para" é de quem, e não o nome do remédio.
+    const [dito, , depois] = (x ? (m[x] ?? '') : '').split(/ (para|pra|pro)(?: [oa])? /);
+    const nome = dito!.replace(/^(?:remedio|medicamento) /, '').replace(/ de (?=\d)/, ' ').trim();
+    let dela = (q ? (m[q] ?? '') : '') || (depois ?? '');
+    if (quer === 'dose' && CASO.test(dela)) dela = '';
     if (NAO.test(nome) || NAO.test(dela)) return null;
     return { quer, nome, quem: quem(dela) };
   }
@@ -52,7 +63,11 @@ const PESSOA: [DePessoa['quer'], RegExp][] = [
   ['tudo', r(`quem e ${A}${Q}`)],
   ['deve', r(`(?:quanto (?:que |e que )?)?${A}${Q} (?:nos )?(?:deve|esta devendo|tem (?:algo|alguma coisa|alguma conta|conta) (?:em aberto|atrasad[ao]|vencid[ao]|(?:para|pra) pagar))(?: algo| alguma coisa| quanto| aqui)?`)],
   ['alergia', r(`(?:quais |qual |ver |tem )?(?:e |sao )?${A}alergias? ${DE} ${Q}`)],
-  ['alergia', r(`${A}${Q} (?:tem|e) (?:alguma )?(?:alergias?|alergic[ao])(?: a algo| a alguma coisa)?`)],
+  ['alergia', r(`(?:a |de |do )?que(?: remedios?)? ${A}${Q} (?:tem alergias?|e alergic[ao])`)],
+  ['alergia', r(`${A}${Q} (?:tem|e) (?:alguma )?(?:alergias?|alergic[ao])(?: ${QUE})?`)],
+  ['alergia', r(`(?:quais |qual |que )(?:as |a )?alergias? (?:que )?${A}${Q} tem`)],
+  // Sem dizer de quem: é de quem está na conversa ou na tela.
+  ['alergia', r(`(?:(?:e |ver )?(?:tem |ha |quais |qual )?(?:e |sao )?(?:a |as |alguma )?alergias?|(?:e )?alergic[ao])(?: ${QUE})?`)],
   ['veio', r(`quando (?:foi )?(?:que )?${A}${Q} (?:veio|esteve aqui|passou aqui|foi atendid[ao])(?: aqui)?(?: (?:por|pela) ultim[ao] (?:vez)?)?`)],
   ['veio', r(`(?:quando foi |qual foi )?(?:a )?ultima (?:vez|visita|consulta|sessao|vinda) ${DE} ${Q}`)],
   ['volta', r(`quando (?:e que |que )?${A}${Q} (?:volta|retorna|vem|tem (?:horario|consulta|sessao))`)],

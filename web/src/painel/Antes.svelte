@@ -74,7 +74,7 @@
     </dl>
     {#if lido.falhou}<p class="apoio">Uma parte não chegou. Abra a ficha para ver tudo.</p>{/if}
   </section>
-  {#if ver}<PopUltima passos={lido.passos} de={ver} leitura onfecha={() => (ver = null)} onpuxa={() => {}} onmarcas={() => {}} />{/if}
+  {#if ver}<PopUltima nome={c?.paciente.nome ?? ''} passos={lido.passos} de={ver} leitura onfecha={() => (ver = null)} onpuxa={() => {}} onmarcas={() => {}} />{/if}
 {/if}
 
 <style>

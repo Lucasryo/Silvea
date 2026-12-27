@@ -8,6 +8,7 @@
   import { diaCurto } from '../nucleo/tempo';
   import type { Id, Lista } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import AbertoDaPessoa from '../pix/AbertoDaPessoa.svelte';
   import { mesmaPessoa } from './regra';
   import type { DoAno, Pago, PagoNoAno, Recibo } from './tipos';
 
@@ -57,6 +58,7 @@
   }
 </script>
 
+<AbertoDaPessoa {id} />
 <section class="bandeja" aria-labelledby="t-recibos">
   <header><h2 id="t-recibos" class="cresce">Pago em {ano}{#if f.dado?.itens.length}, {reais(f.dado.itens.reduce((s, i) => s + i.valor, 0))}{/if}</h2><button class="bt solto" onclick={(e) => (pop = { q: 'ano', de: origemDe(e) })}>Imposto de renda</button></header>
   <div class="miolo">

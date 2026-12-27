@@ -16,10 +16,16 @@ export function guardaDuracao(c: Catalogo, t: Tipo, x: string, poe?: (v: number 
   void c.muda('tipos', t, poe ? poe(v) : { duracao_min: v }, `${t.nome}${curto && ` com ${curto}`}: ${duracao(v)}. O que já está marcado não muda.`);
 }
 export function guardaPreco(c: Catalogo, t: Tipo, x: string): Recado {
-  if (!x) return void c.muda('tipos', t, { preco: null }, `${t.nome} ficou sem preço.`);
+  // Apagado ou zerado sem querer volta no mesmo recado.
+  const antes = t.preco;
+  const volta = antes ? (): void => {
+    const agora = c.em('tipos').find((y) => y.id === t.id);
+    if (agora) void c.muda('tipos', agora, { preco: antes }, `${t.nome}: ${reais(antes)} de novo.`);
+  } : undefined;
+  if (!x) return void c.muda('tipos', t, { preco: null }, `${t.nome} ficou sem preço. Era ${antes ? reais(antes) : 'sem custo'}.`, volta);
   const v = leReais(x);
   if (v === null) return 'Escreva só o valor, como 400 ou 80,50.';
-  void c.muda('tipos', t, { preco: v }, v ? `${t.nome}: ${reais(v)}.` : `${t.nome} não é cobrado.`);
+  void c.muda('tipos', t, { preco: v }, v ? `${t.nome}: ${reais(v)}.` : `${t.nome} não é cobrado.${antes ? ` Era ${reais(antes)}.` : ''}`, v ? undefined : volta);
 }
 export function guardaDias(c: Catalogo, t: Tipo, x: string): Recado {
   const v = leDias(x);

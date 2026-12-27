@@ -1,6 +1,6 @@
 <script lang="ts">
   import { sessao } from '../nucleo/sessao.svelte';
-  import { anos, diaCheio, idade, partes } from '../nucleo/tempo';
+  import { diaCheio, idadeDe, partes } from '../nucleo/tempo';
   import type { Clinica, ItemReceita, Receita } from '../nucleo/tipos';
   import Logo from '../pecas/Logo.svelte';
   import { comoTomar, extenso, folhas, unidades } from './leitura';
@@ -20,7 +20,7 @@
 {#each folhas(itens) as f, n (f.controlada)}
   <article class={['folha sempre-claro', { papel }]} aria-label={f.controlada ? 'Folha do controlado' : 'Folha da receita'}>
     <header><Logo t={papel ? 24 : 18} /><b>{clinica.nome}</b><span><b>{f.controlada ? 'Receita, medicamento controlado' : 'Receita'}</b>{diaCheio(dia)}</span></header>
-    <p class="quem"><b>{r.paciente.nome}</b>{#if r.paciente.nascimento}<span>{anos(idade(r.paciente.nascimento, dia))}</span>{/if}</p>
+    <p class="quem"><b>{r.paciente.nome}</b>{#if r.paciente.nascimento}<span>{idadeDe(r.paciente, dia)}</span>{/if}</p>
     <ol>
       {#each f.itens as i, k (k)}
         <li><p class="nome"><b>{k + 1}. {i.nome}</b><i></i><b>{quanto(i, f.controlada)}</b></p><p class={['como', { vazia: !comoTomar(i) }]}>{frase(comoTomar(i))}.</p></li>

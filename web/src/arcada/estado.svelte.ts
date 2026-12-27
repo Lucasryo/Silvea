@@ -6,7 +6,9 @@ import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
 import { lista } from '../nucleo/texto';
 import type { ArcadaApi, Id, Lista, PassoArcada, Procedimento, TipoCaminho } from '../nucleo/tipos';
+import { abertas } from './abertas';
 import { caminhos, doPlano, enxuga, novoPasso, precisa, TODOS, TRAT, visitas, type Dente, type Dentes } from './dados';
+import { diferencas, junta, type Difere } from './juntar';
 
 interface Folha { dentes: Dentes; plano: PassoArcada[] }
 
@@ -29,16 +31,20 @@ export class Arcada {
   visitas = $derived(visitas(this.plano, this.tabela));
   total = $derived(this.visitas.reduce((s, v) => s + v.val, 0));
   semPreco = $derived(this.visitas.reduce((s, v) => s + v.semPreco, 0));
+  /** A última boca que esta tela e o servidor tinham igual. Vazia quando a cópia do aparelho é de outra versão. */
+  #comum: Folha | null = null;
   #fila: Fila<Folha>;
   #copia: Copia<Folha>;
 
   constructor(paciente: Id, a: ArcadaApi) {
     this.paciente = paciente;
+    abertas.set(paciente, this);
     this.#copia = copia(`arcada.${paciente}`, () => this.#fila.versao);
     this.#fila = new Fila<Folha>(a.versao, {
       manda: async (f, versao) => {
         const r = await this.#sobe(f, versao);
         this.orcamento = r.orcamento;
+        this.#comum = { dentes: r.dentes, plano: r.plano };
         this.#copia.remarca(r.versao);
         return r;
       },
@@ -57,6 +63,7 @@ export class Arcada {
       this.plano = g.v.plano;
       if (g.versao === a.versao) this.#fila.poe(this.#agora());
       else {
+        this.#comum = null;
         this.estado = 'conflito';
         this.outro = a;
       }
@@ -67,6 +74,7 @@ export class Arcada {
     this.dentes = a.dentes;
     this.plano = a.plano;
     this.orcamento = a.orcamento;
+    this.#comum = { dentes: a.dentes, plano: a.plano };
   }
   #sobe(f: Folha, versao: number, segura = false): Promise<ArcadaApi> {
     return pede<ArcadaApi>('PUT', `/pacientes/${this.paciente}/arcada`, { versao, ...f }, { tentativas: 1, segura });
@@ -84,12 +92,24 @@ export class Arcada {
       setTimeout(() => this.estado === 'conflito' && !this.outro && void this.#confere(), 4000);
     }
   }
-  resolve(meu: boolean): void {
+  /** O que tem de diferente em cada dente, aqui e no que está salvo. */
+  get difere(): Difere[] {
+    return this.outro ? diferencas(this.#comum, this.#agora(), this.outro) : [];
+  }
+  resolve(como: 'junta' | 'daqui' | 'la'): void {
     const a = this.outro;
     if (!a) return;
+    const nossa = this.#agora();
     this.outro = null;
-    if (!meu) this.#recebe(a);
-    this.#fila.resolve(a.versao, meu ? this.#agora() : null);
+    if (como === 'la') this.#recebe(a);
+    else {
+      const f = como === 'junta' ? junta(this.#comum, nossa, a) : nossa;
+      this.#recebe(a);
+      this.dentes = f.dentes;
+      // Juntar pode deixar um caminho que o dente não pede mais.
+      this.plano = como === 'junta' ? doPlano(f.dentes, f.plano) : f.plano;
+    }
+    this.#fila.resolve(a.versao, como === 'la' ? null : this.#agora());
   }
 
   /** Toda mudança passa por aqui: salva, e o recado traz Desfazer. */
@@ -141,7 +161,15 @@ export class Arcada {
     const f = this.#fila.resto();
     if (f) void this.#sobe(f, this.#fila.versao, true).catch(() => {});
   }
+  /** A boca mudou no servidor por outro caminho, sem nada nosso esperando. */
+  async rele(): Promise<void> {
+    const a = await le<ArcadaApi>(`/pacientes/${this.paciente}/arcada`);
+    if (this.pendente) return;
+    this.#recebe(a);
+    this.#fila.resolve(a.versao, null);
+  }
   larga(): void {
+    if (abertas.get(this.paciente) === this) abertas.delete(this.paciente);
     const f = this.#fila;
     void f.esvazia().finally(() => f.encerra());
   }

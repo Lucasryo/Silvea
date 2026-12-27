@@ -19,14 +19,18 @@ export interface Mundo extends Contexto {
 
 /** Quem pede exame no papel. Psicologia e estética não pedem: o pedido nem é entendido. */
 const PEDE_EXAME = new Set(['medica', 'odonto', 'veterinaria', 'nutricao']);
+/** Atestado que afasta por dias. Na veterinária e na psicologia ele existe, e não conta dias. Nas outras, não existe. */
+const AFASTA = new Set(['medica', 'odonto', 'fisioterapia', 'fono']);
+const ATESTA = new Set(['veterinaria', 'psicologia']);
 
 export function contexto(): Contexto {
   const u = sessao.eu!.usuario;
   return {
     hoje: sessao.hoje, minuto: sessao.minuto, pode: (p) => sessao.pode(p), tem: (m) => sessao.tem(m),
     receita: Boolean(sessao.sistema.receita), exame: sessao.areas.some((a) => PEDE_EXAME.has(a)),
+    atesta: sessao.areas.some((a) => AFASTA.has(a)) ? 'dias' : sessao.areas.some((a) => ATESTA.has(a)) ? 'texto' : false,
     eu: { id: u.id, profissional_id: u.profissional_id ?? null }, sozinho: sessao.jeito === 'sozinho',
-    equipe: conversas.gente.map((p) => ({ id: p.id, nome: p.nome, cargo: null })),
+    equipe: conversas.gente,
     profissionais: agenda.profissionais, tipos: agenda.tipos,
   };
 }

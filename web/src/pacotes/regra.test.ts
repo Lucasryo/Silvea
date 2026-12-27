@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deFora, fita, nomeDoPacote, resumo, situacao, type Pacote } from './regra';
+import { deFora, fita, nomeDoPacote, resumo, situacao, viraPacote, type Pacote } from './regra';
 
 const p = (x: Partial<Pacote>): Pacote => ({ id: '1', versao: 1, paciente_id: 'p', paciente: 'Rui', nome: 'Dez sessões', tipo_id: null, tipo: null, total: 10, preco: 100_000, validade: null, vendido_em: '2026-12-01', antes: 0, feitas: 0, pago: 0, a_receber: 0, atrasado: 0, ultima: null, proxima: null, parado_em: null, parado_motivo: null, devolvido: null, a_devolver: 0, venceu: false, feito: 0, a_atender: 0, passou: 0, ...x });
 const conta = (v: string[]): Record<string, number> => v.reduce<Record<string, number>>((t, c) => ({ ...t, [c]: (t[c] ?? 0) + 1 }), {});
@@ -10,6 +10,12 @@ describe('pacotes', () => {
     expect(nomeDoPacote(1, 'Acupuntura')).toBe('1 sessão de acupuntura');
     expect(nomeDoPacote(5, 'RPG')).toBe('5 sessões de RPG');
     expect(nomeDoPacote(8)).toBe('Pacote de 8 sessões');
+  });
+  it('orçamento fechado de um serviço repetido vira pacote', () => {
+    const i = { ordem: 1, procedimento_id: null, descricao: 'Fisioterapia', detalhe: null, preco: 10_000, quantidade: 10 } as Parameters<typeof viraPacote>[0]['itens'][number];
+    const o = { itens: [i], situacao: 'fechado', pacote_id: null } as const;
+    expect(viraPacote({ ...o, itens: [i] })).toEqual({ total: 10, nome: 'Fisioterapia' });
+    expect([{ ...o, itens: [i], pacote_id: 'p' }, { ...o, itens: [i, i] }, { ...o, itens: [{ ...i, quantidade: 1 }] }, { ...o, itens: [i], situacao: 'enviado' as const }].map(viraPacote)).toEqual([null, null, null, null]);
   });
   it('a fita mostra o que cada lado deve', () => {
     expect(conta(fita(p({ feitas: 3, pago: 50_000 })))).toEqual({ feita: 3, paga: 2, livre: 5 });

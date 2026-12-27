@@ -9,6 +9,7 @@
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import type { Lista } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
+  import Pop from '../pecas/Pop.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
@@ -26,6 +27,8 @@
   let mais = $state<string | null>(null);
   let erro = $state('');
   let indo = $state<string[]>([]);
+  /** A linha mostra o começo do texto. Tocar nela abre a tarefa inteira. */
+  let aberta = $state.raw<{ t: Tarefa; de: Origem } | null>(null);
   const eu = $derived(sessao.eu?.usuario.id);
 
   async function busca(): Promise<void> {
@@ -110,7 +113,7 @@
             {#each g.v as t (t.id)}
               <tr data-id={t.id} class={{ indo: indo.includes(t.id) }}>
                 <td class="marca">{@render caixa(t)}</td>
-                <td class="um"><span class="nome"><b class="risca">{t.texto}</b></span>{#if t.paciente?.id && t.paciente.nome}<small>sobre <Pessoa id={t.paciente.id} nome={t.paciente.nome} /></small>{/if}</td>
+                <td class="um"><button class="nome" onclick={(e) => (aberta = { t, de: origemDe(e) })}><b class="risca">{t.texto}</b></button>{#if t.paciente?.id && t.paciente.nome}<small>sobre <Pessoa id={t.paciente.id} nome={t.paciente.nome} /></small>{/if}</td>
                 <td class="tres"><span class="gente">{#if t.para}<Rosto nome={t.para.nome} t={24} />{:else}{/if}{comQuem(t)}</span></td>
                 <td class="larga apagado">{t.de.id === eu ? 'Você' : t.de.nome}</td>
                 <td class={['dois num prazo', { ruim: passou(t) }]}>{t.prazo ? prazo(t.prazo) : ''}</td>
@@ -130,6 +133,14 @@
     {:else}<button class="bt solto antigas" onclick={() => { feitas = []; void busca(); }}>Ver as já feitas</button>{/if}
   {/if}
 </section>
+{#if aberta}
+  {const t = $derived(aberta.t)}
+  <Pop titulo="Tarefa" sub={quem(t)} de={aberta.de} largura={460} onfecha={() => (aberta = null)}>
+    <p class="inteira">{t.texto}</p>
+    {#if t.paciente?.id && t.paciente.nome}<p class="apoio">Sobre <Pessoa id={t.paciente.id} nome={t.paciente.nome} /></p>{/if}
+    {#snippet pe(fecha)}<button class="bt tinta cresce" disabled={indo.includes(t.id)} onclick={() => { const f = t; fecha(); void feita(f); }}>Marcar como feita</button>{/snippet}
+  </Pop>
+{/if}
 {#if nova}<PopTarefa de={nova} onfecha={() => (nova = null)} oncriou={() => void busca()} />{/if}
 
 <style>
@@ -165,6 +176,22 @@
   }
   td small {
     margin-top: -2px;
+  }
+  button.nome {
+    max-width: 100%;
+    min-height: var(--alvo);
+    text-align: left;
+  }
+  button.nome .risca {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .inteira {
+    font-weight: 400;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .gente {
     display: flex;
@@ -276,7 +303,8 @@
       padding: 10px 12px 5px;
       border: 0;
     }
-    .um .nome {
+    .um .nome,
+    .um .nome .risca {
       white-space: normal;
     }
     /* O prazo fica ao lado de quem, para o nome da tarefa ter a linha inteira. */

@@ -38,7 +38,8 @@ macro_rules! curto {
             o.chamar_em, o.motivo, o.enviado_em, o.visto_em, o.visto_vezes, o.respondido_em, o.criado_em, o.versao, \
             now() as agora, h.hoje, (o.enviado_em at time zone $1)::date as enviado_dia, \
             c.ultima, coalesce(c.sem_resposta, 0) as sem_resposta, coalesce(c.ja_recusou, false) as ja_recusou, \
-            coalesce(v.ja_atendido, false) as ja_atendido, v.vem_dia, v.vem_hora"
+            coalesce(v.ja_atendido, false) as ja_atendido, v.vem_dia, v.vem_hora, \
+            (select l.pacote_id from lancamentos l where l.orcamento_id = o.id and l.pacote_id is not null and l.situacao <> 'cancelado' limit 1) as pacote_id"
     };
 }
 macro_rules! de_onde {
@@ -94,6 +95,7 @@ pub struct Linha {
     ja_atendido: bool,
     vem_dia: Option<Dia>,
     vem_hora: Option<String>,
+    pacote_id: Option<Uuid>,
 }
 
 #[derive(Serialize)]
@@ -108,6 +110,8 @@ pub struct Curto {
     desconto: i64,
     a_pagar: i64,
     parcelas: i16,
+    /// O pacote que conta as sessões deste orçamento.
+    pacote_id: Option<Uuid>,
     valido_ate: Option<Dia>,
     chamar_em: Option<Dia>,
     motivo: Option<String>,
@@ -151,6 +155,7 @@ impl From<Linha> for Curto {
             desconto: l.desconto,
             a_pagar: l.total - l.desconto,
             parcelas: l.parcelas,
+            pacote_id: l.pacote_id,
             valido_ate: l.valido_ate,
             chamar_em: l.chamar_em,
             motivo: l.motivo,
@@ -209,14 +214,37 @@ pub struct Lido {
     pub itens: Jsonb<Vec<Item>>,
     contatos: Jsonb<Vec<Contato>>,
     livre: Option<i64>,
-    /// Só no rascunho com desconto.
+    /// Quem já aprovou este desconto. Mudou a conta, cai.
+    aprovou: Option<Uuid>,
+    /// Quem montou ou mudou a conta. Só no rascunho com desconto, como `usuarios`.
+    montaram: Option<Vec<Uuid>>,
     usuarios: Option<Jsonb<Vec<Usuario>>>,
 }
 
 impl Lido {
-    fn pede_aprovacao(&self) -> Option<i64> {
+    /// Quem aprova. Havendo outra pessoa, quem montou não aprova o próprio desconto. Sem ela, aprova, e fica escrito.
+    fn quem_aprova(&mut self) -> (Vec<Usuario>, bool) {
+        let podem: Vec<Usuario> = self
+            .usuarios
+            .take()
+            .map(|u| u.0)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(Usuario::aprova)
+            .collect();
+        let montaram = self.montaram.as_deref().unwrap_or_default();
+        if podem.iter().all(|u| montaram.contains(&u.id)) {
+            let ha = !podem.is_empty();
+            return (podem, ha);
+        }
+        (podem.into_iter().filter(|u| !montaram.contains(&u.id)).collect(), false)
+    }
+
+    /// O desconto passa do livre e ninguém aprovou. É o quanto se pode dar sem pedir.
+    pub fn pede_aprovacao(&self) -> Option<i64> {
         let livre = self.livre.unwrap_or(DESCONTO_LIVRE).clamp(0, CEM);
         (self.linha.situacao == "rascunho"
+            && self.aprovou.is_none()
             && desconto_pede_aprovacao(self.linha.total, self.linha.desconto, livre))
         .then_some(livre)
     }
@@ -226,6 +254,8 @@ impl Lido {
 struct Aprovacao {
     desconto_livre: i64,
     quem: Vec<Nome>,
+    /// Só quem montou pode aprovar: não há outra pessoa na clínica.
+    so_quem_montou: bool,
 }
 
 #[derive(Serialize)]
@@ -237,22 +267,20 @@ pub struct Orcamento {
     contatos: Vec<Contato>,
     /// Preenchido quando o desconto passa do livre e alguém precisa aprovar com o PIN.
     aprovacao: Option<Aprovacao>,
+    /// Pronta para a pessoa copiar. Só com o desconto aprovado, e nada sai daqui sozinho.
+    mensagem: Option<String>,
 }
 
 impl From<Lido> for Orcamento {
-    fn from(l: Lido) -> Self {
-        let aprovacao = l.pede_aprovacao().map(|desconto_livre| Aprovacao {
-            desconto_livre,
-            quem: l
-                .usuarios
-                .map(|u| u.0)
-                .unwrap_or_default()
-                .into_iter()
-                .filter(Usuario::aprova)
-                .map(|u| Nome { id: u.id, nome: u.nome })
-                .collect(),
+    fn from(mut l: Lido) -> Self {
+        let aprovacao = l.pede_aprovacao().map(|desconto_livre| {
+            let (quem, so_quem_montou) = l.quem_aprova();
+            let quem = quem.into_iter().map(|u| Nome { id: u.id, nome: u.nome }).collect();
+            Aprovacao { desconto_livre, quem, so_quem_montou }
         });
+        let vai = aprovacao.is_none() && matches!(&*l.linha.situacao, "rascunho" | "enviado");
         Self {
+            mensagem: vai.then(|| mensagem(&l.linha)),
             valor_das_parcelas: divide(l.linha.total - l.linha.desconto, l.linha.parcelas),
             curto: l.linha.into(),
             itens: l.itens.0,
@@ -275,7 +303,9 @@ pub async fn le(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Option<Lido>> {
                     order by y.quando desc, y.id desc limit 50) x \
               join usuarios u on u.id = x.usuario_id) as contatos, \
            (select case when jsonb_typeof(a.valor) = 'number' then a.valor::bigint end from ajustes a \
-              where a.chave = 'desconto_livre') as livre, \
+              where a.chave = 'desconto_livre') as livre, o.desconto_aprovado_por as aprovou, \
+           case when o.situacao = 'rascunho' and o.desconto > 0 then array_append(array(select distinct h.usuario_id from auditoria h \
+             where h.alvo_id = o.id and h.alvo = 'orcamento' and h.acao in ('montou','mudou','orcou_arcada') and h.usuario_id is not null), o.criado_por) end as montaram, \
            case when o.situacao = 'rascunho' and o.desconto > 0 then ( \
              select jsonb_agg(jsonb_build_object('id', u.id, 'nome', u.nome, 'cargo', u.cargo, \
                 'mais', u.permissoes_mais, 'menos', u.permissoes_menos) order by u.nome) \
@@ -584,7 +614,8 @@ pub async fn muda(
         concat!(
             soma_itens!(),
             "o as (update orcamentos o set profissional_id = $6, titulo = $7, desconto = $8, parcelas = $9, \
-                     valido_ate = coalesce($10, o.valido_ate), total = t.total, versao = o.versao + 1 \
+                     valido_ate = coalesce($10, o.valido_ate), total = t.total, versao = o.versao + 1, \
+                     desconto_aprovado_por = case when o.total = t.total and o.desconto = $8 then o.desconto_aprovado_por end \
                    from t where o.id = $3 and o.versao = $5 and o.situacao = 'rascunho' \
                    returning o.id, o.versao, o.total, o.desconto), \
              n as (insert into orcamento_itens (clinica_id, orcamento_id, ordem, procedimento_id, descricao, detalhe, \
@@ -628,14 +659,17 @@ pub struct Enviar {
     aprovado_por_pin: Option<String>,
     /// De quem é o PIN. Sem isto, é de quem está na tela.
     aprovado_por: Option<Uuid>,
+    /// Como a pessoa da equipe levou o orçamento. Sem dizer, a mensagem espera em Mensagens.
+    como: Option<Levou>,
 }
 
-#[derive(Serialize)]
-pub struct Enviado {
-    #[serde(flatten)]
-    orcamento: Orcamento,
-    /// Pronta para a pessoa copiar. Nada sai daqui sozinho.
-    mensagem: String,
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Levou {
+    /// Já mandou a mensagem por fora.
+    Mandei,
+    /// Vai abrir no celular de quem pediu: não há mensagem.
+    Celular,
 }
 
 fn mensagem(l: &Linha) -> String {
@@ -675,41 +709,112 @@ async fn aprova(app: &App, s: &Sessao, quem: Usuario, pin: &str) -> Resposta<Uui
     Ok(id)
 }
 
+/// Quem aprovou este desconto agora, já com o PIN conferido, e se foi quem montou. Sem transação aberta.
+async fn decide(
+    app: &App,
+    s: &Sessao,
+    o: &mut Lido,
+    por: Option<Uuid>,
+    pin: Option<String>,
+) -> Resposta<(Uuid, bool)> {
+    let pin = pin.ok_or_else(|| {
+        Erro::invalido(
+            "falta_aprovacao",
+            "Este desconto passa do livre. Alguém do financeiro precisa aprovar.",
+        )
+    })?;
+    let quem = por.unwrap_or(s.usuario);
+    let pode = o.usuarios.as_ref().is_some_and(|u| u.0.iter().any(|u| u.id == quem && u.aprova()));
+    let (podem, so_quem_montou) = o.quem_aprova();
+    let Some(quem) = podem.into_iter().find(|u| u.id == quem) else {
+        return Err(if pode {
+            Erro::conflito(
+                "quem_montou_nao_aprova",
+                "Quem montou não aprova o próprio desconto. Peça a outra pessoa.",
+            )
+        } else {
+            Erro::SemAcesso
+        });
+    };
+    Ok((aprova(app, s, quem, &pin).await?, so_quem_montou))
+}
+
+#[derive(Deserialize)]
+pub struct Aprovar {
+    versao: i32,
+    aprovado_por: Option<Uuid>,
+    aprovado_por_pin: Option<String>,
+}
+
+/// `POST /orcamentos/{id}/aprovar`: o desconto acima do livre passa a valer. O orçamento continua rascunho, e só então o
+/// papel e a mensagem saem.
+pub async fn aprova_desconto(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(e): Corpo<Aprovar>,
+) -> Resposta<Json<Orcamento>> {
+    s.exige(Permissao::VenderPacote)?;
+    let mut tx = app.tx(&s).await?;
+    let mut o = le(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
+    tx.commit().await?;
+    if o.linha.situacao != "rascunho" || o.linha.versao != e.versao {
+        return Err(barra(&o.linha, e.versao));
+    }
+    if o.pede_aprovacao().is_none() {
+        return Ok(Json(o.into()));
+    }
+    let (quem, so_quem_montou) = decide(&app, &s, &mut o, e.aprovado_por, e.aprovado_por_pin).await?;
+    let mut tx = app.tx(&s).await?;
+    escrita(
+        concat!(
+            "with m as (update orcamentos set desconto_aprovado_por = $5, versao = versao + 1 \
+               where id = $3 and versao = $4 and situacao = 'rascunho' \
+               returning id, versao, jsonb_strip_nulls(jsonb_build_object('total', total, 'desconto', desconto, \
+                 'aprovado_por', $5::uuid, 'quem_montou', nullif($6::bool, false))) as detalhe)",
+            com_historico!("aprovou", "orcamento")
+        ),
+        &s,
+    )
+    .bind(id)
+    .bind(e.versao)
+    .bind(quem)
+    .bind(so_quem_montou)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Erro::VersaoAntiga)?;
+    let o = le(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
+    tx.commit().await?;
+    Ok(Json(o.into()))
+}
+
+/// `POST /orcamentos/{id}/enviar`: a pessoa da equipe disse que mandou, ou vai abrir no celular de quem pediu.
 pub async fn envia(
     State(app): State<App>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
     Corpo(e): Corpo<Enviar>,
-) -> Resposta<Json<Enviado>> {
+) -> Resposta<Json<Orcamento>> {
     s.exige(Permissao::VenderPacote)?;
     let mut tx = app.tx(&s).await?;
     let mut o = le(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
     if o.linha.situacao == "enviado" && o.linha.versao == e.versao + 1 && o.linha.ultima.is_none() {
         // Dois cliques: já foi, com esta mesma versão.
         tx.commit().await?;
-        let mensagem = mensagem(&o.linha);
-        return Ok(Json(Enviado { orcamento: o.into(), mensagem }));
+        return Ok(Json(o.into()));
     }
     if o.linha.situacao != "rascunho" || o.linha.versao != e.versao {
         return Err(barra(&o.linha, e.versao));
     }
-    let mut aprovado = None;
+    let (mut aprovado, mut so_quem_montou) = (o.aprovou, false);
     if o.pede_aprovacao().is_some() {
-        let pin = e.aprovado_por_pin.ok_or_else(|| {
-            Erro::invalido(
-                "falta_aprovacao",
-                "Este desconto passa do livre. Alguém do financeiro precisa aprovar.",
-            )
-        })?;
-        let quem = e.aprovado_por.unwrap_or(s.usuario);
-        let usuarios = o.usuarios.take().map(|u| u.0).unwrap_or_default();
-        let quem =
-            usuarios.into_iter().find(|u| u.id == quem).filter(Usuario::aprova).ok_or(Erro::SemAcesso)?;
         // Conferir PIN é conta pesada: nunca com a transação aberta.
         tx.commit().await?;
-        aprovado = Some(aprova(&app, &s, quem, &pin).await?);
+        let (quem, so) = decide(&app, &s, &mut o, e.aprovado_por, e.aprovado_por_pin).await?;
+        (aprovado, so_quem_montou) = (Some(quem), so);
         tx = app.tx(&s).await?;
     }
+    o.aprovou = aprovado;
     let l = &mut o.linha;
     let chamar_em =
         l.chamar_em.filter(|d| *d >= l.hoje).unwrap_or(Dia(l.hoje.0 + Duration::days(CHAMAR_EM_DIAS)));
@@ -718,10 +823,11 @@ pub async fn envia(
         "with o as (update orcamentos set situacao = 'enviado', enviado_em = now(), chamar_em = $5, \
                desconto_aprovado_por = $6, versao = versao + 1 \
              where id = $3 and versao = $4 and situacao = 'rascunho' returning *), \
-           g as (insert into mensagens (clinica_id, id, paciente_id, texto, assunto, assunto_id) \
-             select $1, $7, o.paciente_id, $8, 'orcamento', o.id from o on conflict do nothing), \
-           m as (select id, versao, jsonb_build_object('total', total, 'desconto', desconto, 'aprovado_por', $6::uuid) \
-                   as detalhe from o)",
+           g as (insert into mensagens (clinica_id, id, paciente_id, texto, assunto, assunto_id, situacao, enviada_em, aprovada_por) \
+             select $1, $7, o.paciente_id, $8, 'orcamento', o.id, case when $9 then 'enviada' else 'pronta' end, \
+               case when $9 then now() end, case when $9 then $2 end from o where not $11 on conflict do nothing), \
+           m as (select id, versao, jsonb_strip_nulls(jsonb_build_object('total', total, 'desconto', desconto, 'aprovado_por', $6::uuid, \
+                   'quem_montou', nullif($10::bool, false))) as detalhe from o)",
         ", h as (insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
              select $1, id_em_ordem(), $2, 'enviou', 'orcamento', m.id, m.detalhe from m) \
            select avisa('orcamento', m.id, m.versao), now() from m"
@@ -734,6 +840,9 @@ pub async fn envia(
     .bind(aprovado)
     .bind(id_da_parcela(id, 0))
     .bind(&mensagem)
+    .bind(e.como == Some(Levou::Mandei))
+    .bind(so_quem_montou)
+    .bind(e.como == Some(Levou::Celular))
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::VersaoAntiga)?;
@@ -741,7 +850,7 @@ pub async fn envia(
     l.situacao = "enviado".into();
     (l.versao, l.chamar_em, l.enviado_em, l.enviado_dia) =
         (versao, Some(chamar_em), Some(agora), Some(l.hoje));
-    Ok(Json(Enviado { orcamento: o.into(), mensagem }))
+    Ok(Json(o.into()))
 }
 
 #[derive(Deserialize)]

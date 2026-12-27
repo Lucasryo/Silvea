@@ -5,6 +5,7 @@ use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
     erro::{Caminho, Corpo},
     eventos::publica,
+    registros::{TELEFONE_PEDE, telefone_certo},
     sessao::Quem,
 };
 use serde::Deserialize;
@@ -98,6 +99,26 @@ pub struct Mudar {
     campos: Map<String, Value>,
 }
 
+/// Telefone novo precisa de DDD. O que já estava escrito na ficha fica: ninguém é travado por um número antigo ao
+/// corrigir outra coisa.
+pub fn confere_fones(
+    campos: &[Campo],
+    antes: &Value,
+    novos: &Map<String, Value>,
+    da_empresa: bool,
+) -> Resposta<()> {
+    for c in campos.iter().filter(|c| c.tipo == Tipo::Telefone) {
+        let Some(t) = novos.get(c.id).and_then(Value::as_str) else { continue };
+        // 0800 e 4004 são de empresa, e não têm DDD.
+        let n: String = t.chars().filter(char::is_ascii_digit).collect();
+        let empresa = da_empresa && (n.starts_with("0800") || (n.len() == 8 && n.starts_with("400")));
+        if antes[c.id] != *t && !empresa && !telefone_certo(t) {
+            return Err(Erro::invalido("campo_invalido", format!("{}: {TELEFONE_PEDE}", c.nome)));
+        }
+    }
+    Ok(())
+}
+
 fn sem_nada(c: &Map<String, Value>) -> Resposta<()> {
     if c.is_empty() { Err(Erro::invalido("pedido_invalido", "Nada mudou.")) } else { Ok(()) }
 }
@@ -155,7 +176,7 @@ pub async fn muda_paciente(
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::EditarPaciente)?;
     sem_nada(&m.campos)?;
-    let novos = Value::Object(arruma(DO_PACIENTE, &m.campos)?);
+    let novos = arruma(DO_PACIENTE, &m.campos)?;
     let mut tx = app.tx(&s).await?;
     if m.versao == 0 {
         sqlx::query(
@@ -189,7 +210,8 @@ pub async fn muda_paciente(
     if antes["versao"] != m.versao {
         return Err(Erro::VersaoAntiga);
     }
-    sqlx::query("select troca_ficha($1, $2)").bind(id).bind(&novos).execute(&mut *tx).await?;
+    confere_fones(DO_PACIENTE, &antes, &novos, false)?;
+    sqlx::query("select troca_ficha($1, $2)").bind(id).bind(J(&novos)).execute(&mut *tx).await?;
     let f: Value = sqlx::query_scalar(FICHA).bind(id).bind(&s.clinica.fuso).fetch_one(&mut *tx).await?;
     confere_lugar(&f)?;
     let campos = mudaram(&antes, &f, DO_PACIENTE);
@@ -279,6 +301,7 @@ pub async fn muda_profissional(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(Erro::NaoEncontrado)?;
+    confere_fones(DO_PROFISSIONAL, &antes, &novos, false)?;
     let Value::Object(mut toda) = antes.clone() else { return Err(Erro::Interno("ficha".into())) };
     toda.extend(novos);
     let gravou = sqlx::query(
@@ -418,6 +441,7 @@ async fn grava_clinica(
         .any(|k| matches!(k.as_str(), "cep" | "rua" | "numero" | "complemento" | "bairro" | "cidade" | "uf"));
     let mut tx = app.tx(s).await?;
     let antes: Value = sqlx::query_scalar(DADOS).bind(s.clinica.id).fetch_one(&mut *tx).await?;
+    confere_fones(DA_CLINICA, &antes, &novos, true)?;
     // `?` pergunta se o campo veio: nulo que veio limpa, campo que não veio fica.
     let mudou = sqlx::query(
         "update clinicas set nome = coalesce($2->>'nome', nome), \

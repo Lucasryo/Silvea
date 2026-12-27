@@ -211,9 +211,6 @@
     padding-inline: 13px;
     color: var(--tinta-2);
   }
-  .acoes .bt:disabled {
-    color: var(--fio-3, #9b9da1);
-  }
   @media (max-width: 760px) {
     .grade,
     .tres {

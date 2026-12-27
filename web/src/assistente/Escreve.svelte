@@ -5,7 +5,7 @@
   import { temVoz } from '../atendimento/voz.svelte';
   import { le } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { anos, horaDe, idade } from '../nucleo/tempo';
+  import { horaDe, idadeDe } from '../nucleo/tempo';
   import { semAcento } from '../nucleo/texto';
   import type { Lista, PacienteCurto } from '../nucleo/tipos';
   import type { Quem } from '../pergunta/quem';
@@ -84,7 +84,7 @@
     let vale = true;
     const espera = setTimeout(() => {
       le<Lista<PacienteCurto>>(`/pacientes?busca=${encodeURIComponent(q)}`).then((r) => {
-        if (vale) gente = r.itens.slice(0, 6).map((x) => ({ id: x.id, nome: x.nome_social ?? x.nome, sub: [anos(idade(x.nascimento, sessao.hoje)), x.convenio].filter(Boolean).join(', ') }));
+        if (vale) gente = r.itens.slice(0, 6).map((x) => ({ id: x.id, nome: x.nome_social ?? x.nome, sub: [idadeDe(x, sessao.hoje), x.convenio].filter(Boolean).join(', ') }));
       }, () => vale && (gente = []));
     }, 140);
     return () => {

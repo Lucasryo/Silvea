@@ -23,6 +23,11 @@ describe('anotar depressa', () => {
     expect(le('fechar escala na sexta')).toEqual(['Fechar escala', '2026-12-25', 1080]);
     expect(le('fechar escala até segunda-feira')).toEqual(['Fechar escala', '2026-12-28', 1080]);
   });
+  it('pedido de horário: o dia é da consulta, e a hora fica no texto para quem marca', () => {
+    for (const t of ['Marcar a Nair sexta às 10', 'marcar Nair amanhã às 15h', 'Remarcar o Bruno para amanhã às 9h', 'pedir para a recepção marcar a Nair na sexta às 10h', 'Agendar retorno da Nair às 16h']) expect(le(t), t).toEqual([t, null, null]);
+    expect(le('marcar a Nair até sexta')).toEqual(['Marcar a Nair', '2026-12-25', 1080]);
+    expect(le('ligar para marcar o exame às 15h')).toEqual(['Ligar para marcar o exame', HOJE, 900]);
+  });
   it('lê daqui a pouco', () => {
     expect(le('ver a sala em 20 minutos')).toEqual(['Ver a sala', HOJE, 640]);
     expect(le('ligar daqui a 2 horas')).toEqual(['Ligar', HOJE, 740]);

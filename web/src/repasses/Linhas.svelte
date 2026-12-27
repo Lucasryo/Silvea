@@ -10,7 +10,8 @@
   import { quanto, type Qual } from './conta';
   /** Cada atendimento com a sua conta em palavras, para conferir com a calculadora. A conta vem do servidor. */
   const { linhas, qual }: { linhas: LinhaRepasse[]; qual: Qual } = $props();
-  const v = $derived(linhas.filter((l) => qual === 'produzido' || quanto(l, qual) !== 0 || (qual === 'a_receber' && l.retido)));
+  /** O que ainda não entrou também aparece no que a pessoa tem a receber, depois do que já vale. */
+  const v = $derived(qual === 'a_receber' ? linhas.toSorted((a, b) => Number(!quanto(a, qual)) - Number(!quanto(b, qual))) : linhas.filter((l) => qual === 'produzido' || quanto(l, qual) !== 0));
   const soma = $derived(v.reduce((s, l) => s + quanto(l, qual), 0));
   const tira = $derived(qual === 'nao_entrou' || qual === 'descontos');
   let aberta = $state<string | null>(null);

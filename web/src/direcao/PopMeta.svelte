@@ -20,11 +20,11 @@
   let erro = $state('');
   let indo = $state(false);
   const pode = $derived(sessao.pode('DefinirMetas') && !d.acabou);
-  const fim = $derived(eSe(d, entra, fecha));
+  const fim = $derived(d.acabou ? d.sobra.valor : eSe(d, entra, fecha));
   const alvo = $derived(d.meta?.valor ?? 0);
   const teto = $derived(Math.max(1, alvo, fim, d.previsao) * 1.08);
   const mexeu = $derived(entra !== 100 || fecha !== 0);
-  const partes = $derived<[string, number][]>([[`Sobra ${d.acabou ? 'do mês' : 'até ontem'}`, d.sobra.valor], ...(d.hoje ? ([['Hoje, até agora', d.hoje.entrou - d.hoje.saiu]] as [string, number][]) : []), ['Vai entrar', d.vai_entrar.valor], ['Vai sair', -d.vai_sair.valor]]);
+  const partes = $derived<[string, number][]>([...((d.acabou ? [['Entrou', d.entrou.valor], ['Taxas do cartão', -d.taxas.valor], ['Saiu', -d.saiu.valor]] : [['Sobra até ontem', d.sobra.valor]]) as [string, number][]), ...(d.hoje ? ([['Hoje, até agora', d.hoje.entrou - d.hoje.saiu]] as [string, number][]) : []), ...((d.acabou ? [] : [['Vai entrar', d.vai_entrar.valor], ['Vai sair', -d.vai_sair.valor]]) as [string, number][])]);
   async function guarda(): Promise<void> {
     if (!meta || indo) return;
     indo = true;
@@ -42,7 +42,7 @@
   }
 </script>
 
-<Pop capa="grafico" titulo={mexeu ? `E se: ${reais(fim)}` : `Previsão: ${reais(d.previsao)}`} sub="Quanto deve sobrar em {nomeMes(d.mes)}" tipo="gaveta" largura={480} {de} {onfecha}>
+<Pop capa="grafico" titulo={d.acabou ? `${d.sobra.valor < 0 ? 'Faltou' : 'Sobrou'}: ${reais(Math.abs(d.sobra.valor))}` : mexeu ? `E se: ${reais(fim)}` : `Previsão: ${reais(d.previsao)}`} sub={d.acabou ? `O que ficou em ${nomeMes(d.mes)}, só com o que foi confirmado` : `Quanto deve sobrar em ${nomeMes(d.mes)}`} tipo="gaveta" largura={480} {de} {onfecha}>
   {#snippet children()}
     <div class="vista" aria-live="polite">
       <Tubo p={Math.max(0, fim) / teto} marca={alvo ? alvo / teto : null} alto={22} cor={alvo && fim >= alvo ? 'var(--feito)' : 'var(--cor)'} />
@@ -54,13 +54,14 @@
       {#if d.orcamentos_parados.n}<label class="se"><span class="linha larga"><span>Dos orçamentos parados, fecha</span><b>{fecha}%</b></span><input class="puxador" type="range" min="0" max="100" step="10" bind:value={fecha} style:--p="{fecha}%" aria-valuetext="{fecha}%, {reais(Math.round((d.orcamentos_parados.valor * fecha) / 100))}" /><small>{reais(Math.round((d.orcamentos_parados.valor * fecha) / 100))} de {reais(d.orcamentos_parados.valor)}, pagos ainda neste mês</small></label>{/if}
       {#if mexeu}<button class="bt link" onclick={() => { entra = 100; fecha = 0; }}>Voltar à previsão</button>{/if}
     {/if}
-    <h3>De onde vem a previsão</h3>
-    <dl>{#each partes as [k, v] (k)}<div><dt>{k}</dt><dd>{v < 0 ? comSinal(v) : reais(v)}</dd></div>{/each}<div class="soma"><dt>Previsão</dt><dd>{reais(d.previsao)}</dd></div></dl>
+    <h3>{d.acabou ? 'A conta do mês' : 'De onde vem a previsão'}</h3>
+    <dl>{#each partes as [k, v] (k)}<div><dt>{k}</dt><dd>{v < 0 ? comSinal(v) : reais(v)}</dd></div>{/each}<div class="soma"><dt>{d.acabou ? 'Sobrou' : 'Previsão'}</dt><dd>{reais(d.acabou ? d.sobra.valor : d.previsao)}</dd></div></dl>
     {#if pode}
       <form onsubmit={(e) => { e.preventDefault(); void guarda(); }}>
         <CampoReais rotulo="Meta: quanto a clínica quer que sobre" valor={meta} onmuda={(v) => (meta = v)} />
         <button class="bt tinta" disabled={!meta || meta === d.meta?.valor || indo}>Guardar</button>
       </form>
+      {#if !meta}<p class="miudo" role="status">A meta é quanto deve sobrar, em um valor maior que zero.</p>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     {/if}
   {/snippet}

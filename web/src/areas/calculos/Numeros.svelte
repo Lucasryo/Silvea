@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { sessao } from '../../nucleo/sessao.svelte';
-  import { leNumero } from '../numero';
+  import { deMetros, escreve, leNumero } from '../numero';
   import type { Contas } from './estado.svelte';
   import { OPCOES, origem, paraDigitar, temValor } from './regra';
   import type { Falta, Usou } from './tipos';
@@ -71,7 +71,7 @@
           <input id="n-{x.id}" type={x.tipo === 'dia' ? 'date' : 'text'} max={x.tipo === 'dia' ? sessao.hoje : undefined} inputmode={x.casas ? 'decimal' : 'numeric'} autocomplete="off" enterkeyhint="done" aria-invalid={contas.fora[x.id] ? 'true' : undefined} value={texto} oninput={(e) => digita(x, e.currentTarget.value)} onkeydown={(e) => tecla(e, x)} onblur={() => aberto === x.id && void fecha(false)} />
           {#if x.unidade}<i>{x.unidade}</i>{/if}
         </span>
-        <small role="alert" class={{ ruim: contas.fora[x.id] }}>{contas.fora[x.id] ?? 'Enter guarda, Esc volta'}</small>
+        <small role="alert" class={{ ruim: contas.fora[x.id] }}>{contas.fora[x.id] ?? (deMetros(x.id, texto) === null ? 'Enter guarda, Esc volta' : `São ${escreve(deMetros(x.id, texto))} cm`)}</small>
       {:else}
         <button type="button" class="toca" data-n={x.id} data-foco={primeiroVazio === x.id || undefined} aria-label="{x.nome}: {tem ? `${tem.texto} ${x.unidade ?? ''}` : 'falta'}. Trocar" onclick={() => abre(x)}>
           <span class="nome">{x.nome}</span>

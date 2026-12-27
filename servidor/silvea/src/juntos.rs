@@ -497,12 +497,19 @@ async fn cpf_da_clinica_so_fica_guardado(dono: PgPool) {
     k.certo(Gerencia, "PATCH", "/clinica/dados", m).await;
     let v = k.certo(Gerencia, "GET", &format!("/passos/{}/desfazer", k.b.passo(0).await), Value::Null).await;
     assert!(
-        v["volta"]
-            .as_array()
+        v["volta"][0]
+            .as_str()
             .unwrap()
-            .contains(&json!("O CPF e os outros dados da clínica voltam a ser como eram.")),
+            .starts_with("O CPF e os outros dados da clínica voltam a ser como eram. Rua:"),
         "{v}"
     );
+    // O número não sai na prévia, na lista do Desfazer nem no Histórico, com ou sem ponto.
+    let lista = k.certo(Gerencia, "GET", "/passos?todos=true", Value::Null).await;
+    let historico = k.certo(Gerencia, "GET", "/auditoria", Value::Null).await;
+    for v in [&v, &lista, &historico] {
+        let t = v.to_string();
+        assert!(t.contains("Rua") && !t.contains("52998224725") && !t.contains("529.982.247-25"), "{t}");
+    }
 }
 
 /// A regra que não se discute: com o plano estourado em tudo, a consulta acontece do começo ao fim.

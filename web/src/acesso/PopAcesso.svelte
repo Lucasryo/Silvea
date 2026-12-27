@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Entrega from './Entrega.svelte';
-  import { alertas, conta, DIZ_CARGO, efetivas, estado, GRUPOS, igual, noCargo, OFERECE, podeDar, podeDeixar, senhaNova, vira, type Acesso, type QuemDa } from './permissoes';
+  import { alertas, aMais, conta, DIZ_CARGO, efetivas, estado, extrasFicam, GRUPOS, igual, noCargo, OFERECE, podeDar, podeDeixar, senhaNova, vira, type Acesso, type QuemDa } from './permissoes';
   import DoProfissional from '../cadastro/DoProfissional.svelte';
   import Item from '../config/Item.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
@@ -27,6 +27,9 @@
   let indo = $state(false);
   let pop = $state.raw<{ q: 'cargo' | 've' | 'nome' | 'sai' | 'fator' | 'papel' | 'agenda' | 'mudou' | 'senha'; de: Origem; atende?: Id } | null>(null);
   let nome = $state('');
+  /** O que a pessoa tinha a mais no cargo de antes sai junto, a não ser que alguém diga que fica. */
+  let tiraExtras = $state(true);
+  const noOutro = (cargo: Acesso['cargo']): Acesso => noCargo(tiraExtras && cargo !== a.cargo ? { ...a, mais: [] } : a, cargo);
   /** A senha que acabou de ser dada. Some quando a janela fecha: não há como ver de novo. */
   let dada = $state.raw<{ nome: string; email: string; senha: string } | null>(null);
   const eu = $derived(sessao.eu!.usuario.id);
@@ -46,7 +49,7 @@
   async function manda(alvo: PessoaDaEquipe, corpo: object): Promise<PessoaDaEquipe | null> {
     indo = true;
     try {
-      const n = await pede<PessoaDaEquipe>('PATCH', `/equipe/${alvo.id}`, { versao: alvo.versao, ...corpo });
+      const n = await pede<PessoaDaEquipe>('PATCH', `/equipe/${alvo.id}`, { versao: alvo.versao, ...corpo, ...('cargo' in corpo && extrasFicam(corpo as Acesso, alvo) && { extras_ficam: true }) });
       ontroca(n);
       return n;
     } catch (e) {
@@ -95,7 +98,7 @@
       {:else if !p.ativo}<p class="nota linha larga"><span>{primeiro(p.nome)} não entra mais. Nada do que fez se perdeu.</span>{#if !daGerencia}<button class="bt" disabled={indo} onclick={() => liga(true)}>Deixar entrar de novo</button>{/if}</p>
       {:else if travada}<p class="nota">Só a gerência mexe em quem é da gerência ou dá acessos.</p>{/if}
       <div class="caixa">
-        <Item nome="Cargo" diz={a.cargo === 'Gerencia' && a.atende ? 'Cuida da casa e também atende' : DIZ_CARGO[a.cargo]}><button class="bt" disabled={travada} onclick={(e) => (pop = { q: 'cargo', de: origemDe(e) })}>{nomeCargo(a.cargo)}<Icone nome="baixo" /></button></Item>
+        <Item nome="Cargo" diz={a.cargo === 'Gerencia' && a.atende ? 'Cuida da casa e também atende' : DIZ_CARGO[a.cargo]}><button class="bt" disabled={travada} onclick={(e) => { tiraExtras = true; pop = { q: 'cargo', de: origemDe(e) }; }}>{nomeCargo(a.cargo)}<Icone nome="baixo" /></button></Item>
         <Item nome="Menu que aparece" diz={telas.length ? `${telas.length === 1 ? '1 tela' : `${telas.length} telas`} com este acesso` : 'Nenhuma tela com este acesso'}><button class="bt" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}>O que {primeiro(p.nome)} vê</button></Item>
         {#if p.ativo && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem')}<Item nome="Carimbo" diz="Conselho, número e contato que saem no papel"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>Carimbo</button></Item>
         {:else if p.ativo && p.cargo === 'Gerencia' && sessao.eu!.usuario.cargo === 'Gerencia'}<Item nome="Também atende" diz={p.atende ? 'Tem agenda, e por isso lê e escreve prontuário' : 'Com registro no conselho, ganha agenda e prontuário'}><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>{p.atende ? 'Carimbo' : 'Pôr na agenda'}</button></Item>{/if}
@@ -119,7 +122,10 @@
 </Pop>
 
 {#if pop?.q === 'cargo'}
-  <Pop titulo="Cargo de {primeiro(p.nome)}" de={pop.de} largura={380} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="cargos">{#each CARGOS.filter((c) => c.v === antes.cargo || podeDeixar(quem, noCargo(a, c.v), antes)) as c (c.v)}<button class={{ vez: a.cargo === c.v }} aria-pressed={a.cargo === c.v} onclick={() => { novo = noCargo(a, c.v); fecha(); }}><b>{c.t}</b><small>{DIZ_CARGO[c.v]}</small></button>{/each}</div>{/snippet}</Pop>
+  <Pop titulo="Cargo de {primeiro(p.nome)}" de={pop.de} largura={380} onfecha={() => (pop = null)}>{#snippet children(fecha)}
+    {#if conta(a.mais)}<label class="extras"><input type="checkbox" bind:checked={tiraExtras} /><span><b>Tirar também o que tem a mais</b><small>{aMais(a).join(', ')}. {tiraExtras ? 'Sai junto com o cargo de antes.' : 'Continua no cargo novo.'}</small></span></label>{/if}
+    <div class="cargos">{#each CARGOS.filter((c) => c.v === antes.cargo || podeDeixar(quem, noOutro(c.v), antes)) as c (c.v)}<button class={{ vez: a.cargo === c.v }} aria-pressed={a.cargo === c.v} onclick={() => { novo = noOutro(c.v); fecha(); }}><b>{c.t}</b><small>{DIZ_CARGO[c.v]}</small></button>{/each}</div>
+  {/snippet}</Pop>
 {:else if pop?.q === 've'}
   <Pop titulo="O menu de {primeiro(p.nome)}" sub={mudou ? 'Já com o que você mudou, antes de guardar.' : 'O que aparece quando a pessoa entra.'} de={pop.de} largura={320} onfecha={() => (pop = null)}>
     {#snippet children()}<ul class="menu">{#each telas as t, i (t.raiz)}<li class={['sobe', { filha: t.dentro }]} style:--i={i}>{t.nome}</li>{:else}<li class="apoio">Nenhuma tela. Ligue ao menos Ver a agenda.</li>{/each}</ul>{/snippet}
@@ -141,6 +147,21 @@
 {#if dada}<Pop capa="ficha" titulo="Entregue a {primeiro(dada.nome)}" sub="A senha aparece só agora." tipo="centro" largura={440} onfecha={() => (dada = null)}>{#snippet children(fecha)}<Entrega {...dada!} volta onentregue={fecha} />{/snippet}</Pop>{/if}
 
 <style>
+  .extras {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    border-radius: var(--r);
+    background: var(--nevoa);
+    cursor: pointer;
+  }
+  .extras input {
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+    accent-color: var(--cor);
+  }
   .quem {
     display: grid;
     gap: 14px;

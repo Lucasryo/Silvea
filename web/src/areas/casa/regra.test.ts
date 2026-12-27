@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { dizDias, dizItem, EM_CASA, leItem, semana, type Programa } from './regra';
+import { andamento, dizDias, dizItem, EM_CASA, leItem, semana, type Programa } from './regra';
 
+it('programa que começa hoje não é zero de zero', () => {
+  const r = (esperados_7d: number, feitos_7d = 0): Programa['resumo'] => ({ feitos_7d, esperados_7d, ultimo_em: null, dor_media_7d: null, humor_media_7d: null });
+  expect(andamento({ de: '2026-12-21', resumo: r(0) }, '2026-12-21')).toBe('Começa hoje');
+  expect(andamento({ de: '2026-12-24', resumo: r(0) }, '2026-12-21')).toBe('Começa em 24/12');
+  expect(andamento({ de: '2026-12-01', resumo: r(7, 3) }, '2026-12-21')).toBe('3 de 7 em sete dias');
+});
 describe('uma linha vira um item', () => {
   it('lê quantas, quando e o que perguntar', () => {
     expect(leItem('elevar a perna 3x12, 2x ao dia, seg qua e sex, dor?')).toEqual({ tipo: 'fazer', nome: 'Elevar a perna', como: null, quantas: '3 vezes de 12', dias: [1, 3, 5], vezes_por_dia: 2, pergunta: 'dor' });

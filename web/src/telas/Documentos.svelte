@@ -5,7 +5,8 @@
   import Folhinha from '../documentos/Folhinha.svelte';
   import Novo from '../documentos/Novo.svelte';
   import Recebidos from '../documentos/Recebidos.svelte';
-  import { clinico, grupos, pedeQuanto, situacao } from '../documentos/texto';
+  import { assino } from '../documentos/faz.svelte';
+  import { grupos, pedeQuanto, situacao } from '../documentos/texto';
   import { agenda } from '../agenda/estado.svelte';
   import { busca, ErroApi, le, pede, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
@@ -106,7 +107,7 @@
   });
 
   /** Quem não assina este tipo não começa: o servidor recusaria. */
-  const pode = (m: ModeloDocumento): boolean => (clinico(m) ? sessao.pode('Prescrever') && Boolean(sessao.eu?.usuario.profissional_id) : sessao.pode('ColherAssinaturaPaciente'));
+  const pode = assino;
   const emGrupos = (l: ModeloDocumento[]): ReturnType<typeof grupos> => grupos(l, sessao.areas, sessao.sistemas!.SISTEMAS);
   const usaveis = $derived((modelos ?? []).filter((m) => arruma || (m.ativo && pode(m))));
   const deles = $derived.by((): DocumentoCurto[] => {

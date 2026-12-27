@@ -99,7 +99,7 @@ async fn a_medida_de_uma_profissao_nao_aparece_na_outra(dono: PgPool) {
     assert_eq!(fichas(&certo(&b, "GET", &feitas, json!({})).await), ["phq9"]);
     let (_, v) = ela("GET", "/fichas".into(), None).await;
     let ids: Vec<&str> = v["itens"].as_array().unwrap().iter().map(|f| f["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["dor_e_movimento", "atividades_do_dia"]);
+    assert_eq!(ids, ["sinais", "dor_e_movimento", "atividades_do_dia"]);
     let entre = format!("/pacientes/{p}/entre-sessoes");
     assert_eq!(ela("GET", entre.clone(), None).await.1["escalas"], json!(null));
     assert_eq!(certo(&b, "GET", &entre, json!({})).await["escalas"][0]["itens"][0]["total"], 9);
@@ -116,6 +116,70 @@ async fn a_medida_de_uma_profissao_nao_aparece_na_outra(dono: PgPool) {
     // A enfermagem não tem profissão própria aqui: vê as duas.
     let (_, v) = b.pede(0, Enfermagem, "GET", &feitas, None).await;
     assert_eq!(fichas(&v).len(), 2, "{v}");
+}
+
+/// A mesma escala em duas profissões: cada uma lê a que ela aplicou, e o que a enfermagem mediu serve às duas.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_mesma_ficha_em_duas_profissoes_nao_se_mistura(dono: PgPool) {
+    let b = banca(dono).await;
+    let token = duas(&b, ["medica", "nutricao"]).await;
+    let p = b.casas[0].paciente;
+    let feitas = format!("/pacientes/{p}/avaliacoes");
+    let peso = |kg: i32| json!({ "ficha": "antropometria", "valores": { "peso": kg } });
+    certo(&b, "POST", &feitas, peso(70)).await;
+    let (st, v) = b.pede_com("lumiar", Some(&token), "POST", &feitas, Some(peso(71))).await;
+    assert_eq!(st, S::CREATED, "{v}");
+    let (st, v) = b.pede(0, Enfermagem, "POST", &feitas, Some(peso(72))).await;
+    assert_eq!(st, S::CREATED, "{v}");
+    let pesos = |v: &Value| -> Vec<i64> {
+        v["itens"].as_array().unwrap().iter().map(|x| x["valores"]["peso"].as_f64().unwrap() as i64).collect()
+    };
+    assert_eq!(pesos(&certo(&b, "GET", &feitas, json!({})).await), [72, 70]);
+    let (_, v) = b.pede_com("lumiar", Some(&token), "GET", &feitas, None).await;
+    assert_eq!(pesos(&v), [72, 71]);
+    let linhas = format!("{feitas}/linhas?ficha=antropometria");
+    let (_, v) = b.pede_com("lumiar", Some(&token), "GET", &linhas, None).await;
+    assert_eq!(v["linhas"][0]["pontos"].as_array().unwrap().len(), 2, "{v}");
+}
+
+/// Sinais, peso e triagem são também de quem checa infusão. O resto da ficha, não, e a medida é de quem fez.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_enfermagem_registra_sinais_peso_e_triagem(dono: PgPool) {
+    let b = banca(dono).await;
+    areas_da(&b, b.casas[0].id, &["medica"]).await;
+    let feitas = format!("/pacientes/{}/avaliacoes", b.casas[0].paciente);
+    let sinais = json!({ "ficha": "sinais", "valores": { "maxima": 120, "minima": 80, "fc": 72, "peso": 70.5, "queixa": "Dor de cabeça" } });
+    let dela = async |m: &str, r: String, corpo: Value| {
+        b.pede(0, Enfermagem, m, &r, (m != "GET").then_some(corpo)).await
+    };
+    let (_, l) = dela("GET", "/fichas".into(), json!({})).await;
+    let libera: Vec<&str> = l["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["enfermagem"] == true)
+        .map(|f| f["id"].as_str().unwrap())
+        .collect();
+    assert!(
+        libera.contains(&"sinais") && libera.contains(&"antropometria") && !libera.contains(&"phq9"),
+        "{libera:?}"
+    );
+    let (st, v) = dela("POST", feitas.clone(), sinais.clone()).await;
+    assert_eq!((st, &v["pode_mudar"]), (S::CREATED, &json!(true)), "{v}");
+    let uma = format!("/avaliacoes/{}", id(&v));
+    let r =
+        dela("PATCH", uma.clone(), json!({ "versao": 1, "valores": { "maxima": 130, "minima": 80 } })).await;
+    assert_eq!(r.0, S::OK, "{}", r.1);
+    assert_eq!(dela("DELETE", uma, json!({ "versao": 2 })).await.0, S::NO_CONTENT);
+    let phq = json!({ "ficha": "phq9", "valores": { "p1": 1 } });
+    assert_eq!(codigo(&dela("POST", feitas.clone(), phq).await), (403, "sem_acesso"));
+    for c in [Recepcao, Financeiro] {
+        assert_eq!(codigo(&b.pede(0, c, "POST", &feitas, Some(sinais.clone())).await), (403, "sem_acesso"));
+    }
+    // E o que a enfermagem mediu, quem atende lê.
+    assert_eq!(dela("POST", feitas.clone(), sinais).await.0, S::CREATED);
+    let v = certo(&b, "GET", &feitas, json!({})).await;
+    assert_eq!(v["itens"][0]["ficha"], "sinais", "{v}");
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

@@ -5,6 +5,7 @@
   import { diaCheio, partes } from '../../nucleo/tempo';
   import type { Dia } from '../../nucleo/tipos';
   import { diferenca, escreve } from '../numero';
+  import { pal } from '../palavras.svelte';
   import type { Avaliacao, Ficha, Linha } from '../tipos';
   import { celulas, conta, le as leCelula, daCelula } from './regra';
 
@@ -55,6 +56,9 @@
     }
   }
   const minha = $derived(av[0]?.pode_mudar ?? false);
+  /** Tirar pede um segundo toque, e o botão diz de que dia ela é. */
+  let tirando = $state(false);
+  let indo = $state(false);
 </script>
 
 {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
@@ -88,7 +92,9 @@
       </tbody>
     </table>
   </div>
-  {#if minha}<p class="linha larga"><span class="miudo">A última ainda pode sair, até o atendimento encerrar.</span><button class="bt solto" onclick={() => tira(av[0]!)}>Tirar a última</button></p>{/if}
+  {#if minha && av[0]}{const a = $derived(av[0])}{const qual = $derived(dia(a.quando) === sessao.hoje ? 'de hoje' : `de ${diaCheio(dia(a.quando))}`)}
+    {#if tirando}<div class="linha larga quebra sobe" role="group" aria-label="Tirar a medida {qual}"><b>Tirar a medida {qual}, feita por {a.por}?</b><span class="linha"><button class="bt" onclick={() => (tirando = false)}>Deixar</button><button class="bt critico" disabled={indo} onclick={async () => { indo = true; await tira(a); indo = tirando = false; }}>Tirar</button></span></div>
+    {:else}<p class="linha larga quebra"><span class="miudo">{a.atendimento_id ? `A ${qual} ainda pode sair, até ${pal.ato === 'sessão' ? 'a sessão' : 'a consulta'} encerrar.` : `A ${qual} ainda pode sair, até 24 horas depois de guardada.`}</span><button class="bt solto" onclick={() => (tirando = true)}>Tirar a {qual}</button></p>{/if}{/if}
 {/if}
 
 <style>

@@ -75,10 +75,11 @@
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#snippet pe()}
     {#if p}
-      {#if recolhe}<button class="bt solto" onclick={() => (recolhe = false)}>Voltar</button><button class="bt critico" disabled={motivo.trim().length < 3 || indo} onclick={() => faz(() => anda(`${caminho}/recolher`, { versao: p!.versao, motivo: motivo.trim() }), 'Pacote recolhido.')}>Recolher</button>
+      {#if recolhe}{#if motivo.trim().length < 3}<span class="apoio cresce" role="status">Escreva o motivo.</span>{/if}<button class="bt solto" onclick={() => (recolhe = false)}>Voltar</button><button class="bt critico" disabled={motivo.trim().length < 3 || indo} onclick={() => faz(() => anda(`${caminho}/recolher`, { versao: p!.versao, motivo: motivo.trim() }), 'Pacote recolhido.')}>Recolher</button>
       {:else}
         {#if ['pronto', 'vencido', 'esperando'].includes(p.situacao)}<button class="bt solto" onclick={() => (recolhe = true)}>Recolher</button>{/if}
         {#if onlote}<button class="bt" onclick={(e) => onlote(p!.ciclo_id, origemDe(e))}>Ver o lote</button>{/if}
+        {#if p.situacao === 'pronto' && !quem && !atendimento && sessao.pode('VerFichaPaciente')}<span class="apoio" role="status">Escolha em quem foi usado.</span>{/if}
         {#if p.situacao === 'pronto' && (atendimento || sessao.pode('VerFichaPaciente'))}<button class="bt tinta cresce" disabled={(!quem && !atendimento) || indo} onclick={() => faz(() => pede('POST', `${caminho}/usar`, atendimento ? { id: uso, atendimento_id: atendimento.id } : { id: uso, paciente_id: quem!.id }, { repete: true }), 'Uso registrado.')}>Registrar o uso</button>{/if}
       {/if}
     {/if}

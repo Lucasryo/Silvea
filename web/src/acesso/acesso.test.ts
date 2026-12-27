@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, test } from 'vitest';
 import type { Registro } from '../gestao/tipos';
 import { detalhes, escolhas, frase, linhas, olhar, sobreO, sujeito, tipo } from './historico';
-import { alertas, conta, DO_CARGO, efetivas, estado, noCargo, PERMS, podeDar, podeDeixar, senhaNova, vira, type Acesso, type QuemDa } from './permissoes';
+import { alertas, aMais, conta, DO_CARGO, efetivas, estado, extrasFicam, noCargo, PERMS, podeDar, podeDeixar, senhaNova, vira, type Acesso, type QuemDa } from './permissoes';
 import { faltaNaSenha } from './senha';
 
 const bia: Acesso = { cargo: 'Recepcao', mais: [], menos: [] };
@@ -64,7 +64,21 @@ test('o registro vira frase', () => {
   expect(olhar({ acao: 'entrou', alvo: 'usuario', detalhe: null }, 600)).toBeNull();
   // Horário desmarcado por outro sistema não é papel assinado que caiu.
   expect(olhar({ acao: 'cancelou_pela_ligacao', alvo: 'compromisso', detalhe: null }, 600)).toBeNull();
-  expect(detalhes({ aparelho: 'Chrome', paciente_id: 'x', aceita: true, para: { valor: 3 } })).toEqual([{ nome: 'Aparelho', valor: 'Chrome' }, { nome: 'Aceitou', valor: 'sim' }, { nome: 'Para', valor: 'valor 3' }]);
+  expect(detalhes({ aparelho: 'Chrome', paciente_id: 'x', aceita: true, para: { tipo: 'pix' } })).toEqual([{ nome: 'Aparelho', valor: 'Chrome' }, { nome: 'Aceitou', valor: 'sim' }, { nome: 'Para', valor: 'tipo Pix' }]);
+  expect(frase({ acao: 'desfez', alvo: 'modulo', detalhe: { acao: 'mudou_modulo' } })).toBe('desfez: mudou um módulo');
+  expect(frase({ acao: 'confirmou', alvo: 'caixa' })).toBe('confirmou um pagamento');
+});
+test('dinheiro, data e nome de acesso saem escritos como gente lê', () => {
+  const t = (d: Record<string, unknown>, mudanca?: string): string => detalhes(d, { fuso: 'America/Sao_Paulo', mudanca }).map((x) => `${x.nome}: ${x.valor}`).join(' | ').replaceAll('\u00a0', ' ');
+  expect(t({ valor: 10050, enviada_em: '2026-12-21', mes: '2026-12-01', em: '2026-12-21T13:20:00Z' })).toBe('Valor: R$ 100,50 | Enviada em: 21/12/2026 | Mês: 12/2026 | Em: 21/12/2026 às 10:20');
+  expect(t({ mais: ['EditarAgenda'], menos: [], tipo: 'entrada', pedido: 'a', acao: 'mudou' })).toBe('Acessos a mais: Marcar e remarcar | Tipo: entrada');
+  expect(t({ de: 'ligado', para: 'desligado', modulo: 'recados', motivo: 'Teste' }, 'Recados: ligado para desligado')).toBe('Motivo: Teste');
+});
+test('trocar de cargo diz o que a pessoa tem a mais e continua no cargo novo', () => {
+  const antes = { cargo: 'Gerencia' as const, mais: ['VerProntuario'], menos: [] };
+  expect(aMais(antes)).toHaveLength(1);
+  expect(extrasFicam({ cargo: 'Recepcao', mais: ['VerProntuario'], menos: [] }, antes)).toBe(true);
+  expect(extrasFicam({ cargo: 'Recepcao', mais: [], menos: [] }, antes)).toBe(false);
 });
 
 test('entradas seguidas viram uma linha com os nomes, e o resto continua à vista', () => {

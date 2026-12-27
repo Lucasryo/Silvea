@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 
 use axum::{Json, extract::State};
 use nucleo::{
-    App, Erro, Permissao, Resposta, areas, auditoria,
+    App, Erro, Permissao, Resposta,
+    areas::{self, AreaDaSaude},
+    auditoria,
     erro::{Busca, Caminho, Corpo},
     sessao::Quem,
 };
@@ -151,6 +153,14 @@ fn sozinho(nome: &str) -> bool {
     FIXOS.contains(&nome) || SUGERIDOS.contains(&nome)
 }
 
+/// O que vai para o papel naquele campo: o que ninguém troca vem do sistema, e no resto vale o que a pessoa escreveu.
+#[must_use]
+pub fn valor<'a>(c: &str, sozinhos: &'a Campos, respostas: &'a Campos) -> Option<&'a str> {
+    let (s, r) = (sozinhos.get(c), respostas.get(c));
+    let v = if FIXOS.contains(&c) { s.or(r) } else { r.or(s) };
+    v.map(String::as_str).filter(|v| !v.trim().is_empty())
+}
+
 /// Preenche numa passada só: resposta com colchete dentro não vira campo.
 /// Devolve o texto e os campos que ficaram sem resposta, na ordem em que aparecem.
 #[must_use]
@@ -161,9 +171,7 @@ pub fn preenche(base: &str, sozinhos: &Campos, respostas: &Campos) -> (String, V
             Parte::Texto(x) => t.push_str(x),
             Parte::Campo(nome) => {
                 let c = chave(nome);
-                let (s, r) = (sozinhos.get(&c), respostas.get(&c));
-                let v = if FIXOS.contains(&c.as_str()) { s.or(r) } else { r.or(s) };
-                if let Some(v) = v.filter(|v| !v.trim().is_empty()) {
+                if let Some(v) = valor(&c, sozinhos, respostas) {
                     t.push_str(v.trim());
                 } else {
                     t.push('[');
@@ -202,15 +210,16 @@ pub struct ParaTela {
     sozinhos: Vec<String>,
     perguntas: Vec<String>,
     /// O que manda ter esta folha. Vazio quando a Silvea não achou norma.
-    normas: &'static [Norma],
+    normas: Vec<Norma>,
     /// O texto que segue a norma, como saiu da fábrica: o que está nele não sai por frase. Vazio sem norma.
     da_norma: &'static str,
     /// Texto da casa que ainda pede a leitura de um profissional. Some quando a clínica põe o dela.
     conferir: bool,
 }
 
-impl From<Modelo> for ParaTela {
-    fn from(modelo: Modelo) -> Self {
+impl ParaTela {
+    /// Como `delas`, as profissões de quem vai ler, encontram a folha.
+    fn para(modelo: Modelo, delas: &[&'static AreaDaSaude]) -> Self {
         let (mut sozinhos, mut perguntas) = (Vec::<String>::new(), Vec::<String>::new());
         for p in partes(&modelo.texto) {
             if let Parte::Campo(n) = p {
@@ -221,9 +230,19 @@ impl From<Modelo> for ParaTela {
             }
         }
         let p = pronto(modelo.id);
-        let conferir = modelo.versao == 0 && p.is_some_and(|p| p.conferir);
-        let da_norma = p.filter(|p| !p.normas.is_empty()).map_or("", |p| p.texto);
-        Self { modelo, sozinhos, perguntas, normas: p.map_or(&[], |p| p.normas), da_norma, conferir }
+        // Só as profissões que usam a folha: numa casa de duas, a norma de uma não aparece na folha da outra.
+        let usam: Vec<&str> = delas
+            .iter()
+            .map(|a| a.id)
+            .filter(|a| modelo.areas.is_empty() || modelo.areas.iter().any(|x| x == a))
+            .collect();
+        let normas: Vec<Norma> =
+            p.map_or(&[][..], |p| p.normas).iter().filter(|n| n.serve(&usam)).copied().collect();
+        // Folha com base na norma de outra profissão é, para esta, texto da casa.
+        let conferir = modelo.versao == 0
+            && p.is_some_and(|p| p.conferir || (!p.normas.is_empty() && normas.is_empty()));
+        let da_norma = p.filter(|_| !normas.is_empty()).map_or("", |p| p.texto);
+        Self { modelo, sozinhos, perguntas, normas, da_norma, conferir }
     }
 }
 
@@ -268,11 +287,11 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
     let mut itens: Vec<ParaTela> = PRONTOS
         .iter()
         .map(|p| match da_clinica.iter().position(|m| m.id == p.id) {
-            Some(i) => da_clinica.remove(i).into(),
-            None => Modelo::from(p).into(),
+            Some(i) => ParaTela::para(da_clinica.remove(i), &delas),
+            None => ParaTela::para(p.into(), &delas),
         })
         .collect();
-    itens.extend(da_clinica.into_iter().map(ParaTela::from));
+    itens.extend(da_clinica.into_iter().map(|m| ParaTela::para(m, &delas)));
     itens.retain(|m| {
         m.modelo.areas.is_empty() || delas.iter().any(|a| m.modelo.areas.iter().any(|x| x == a.id))
     });
@@ -362,8 +381,9 @@ pub async fn grava(
         return Err(if existe { Erro::VersaoAntiga } else { Erro::NaoEncontrado });
     };
     auditoria::registra(&mut tx, &s, "mudou_modelo", "modelo_documento", Some(id), None).await?;
+    let delas = de_que_area::da_sessao(&mut tx, &s).await?;
     tx.commit().await?;
-    Ok(Json(m.0.into()))
+    Ok(Json(ParaTela::para(m.0, &delas)))
 }
 
 #[cfg(test)]

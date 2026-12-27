@@ -21,15 +21,17 @@ const APLICA: &[Permissao] = &[EditarProntuario, ChecarInfusao];
 
 const ACOES: &[Acao] = &[
     Acao::nova("profissional", "mudou_area", "Área do profissional", Leve, &[GerenciarUsuarios]),
-    Acao::nova("paciente", "fez_avaliacao", "Avaliação feita", Motivo, ESCREVE),
-    Acao::nova("paciente", "mudou_avaliacao", "Avaliação mudada", Leve, ESCREVE),
-    Acao::nova("paciente", "apagou_avaliacao", "Avaliação apagada", Leve, ESCREVE),
+    Acao::nova("paciente", "fez_avaliacao", "Avaliação feita", Motivo, APLICA),
+    Acao::nova("paciente", "mudou_avaliacao", "Avaliação mudada", Leve, APLICA),
+    Acao::nova("paciente", "apagou_avaliacao", "Avaliação apagada", Leve, APLICA),
     Acao::nova("paciente", "registrou_vacina", "Vacina registrada", Motivo, APLICA),
     Acao::nova("paciente", "mudou_vacina", "Vacina mudada", Leve, APLICA),
     Acao::nova("paciente", "apagou_vacina", "Vacina apagada", Leve, APLICA),
     Acao::nova("paciente", "abriu_tratamento", "Tratamento aberto", Leve, ESCREVE),
     Acao::nova("paciente", "mudou_tratamento", "Tratamento mudado", Leve, ESCREVE),
     Acao::nova("paciente", "contou_sessao", "Sessão contada", Leve, ESCREVE),
+    Acao::nova("paciente", "anotou_falta", "Falta anotada", Leve, ESCREVE),
+    Acao::nova("paciente", "anotou_desmarque", "Desmarcação anotada", Leve, ESCREVE),
     Acao::nova("paciente", "tirou_sessao", "Sessão tirada", Leve, ESCREVE),
     Acao::nova("paciente", "criou_meta_do_tratamento", "Meta criada", Leve, ESCREVE),
     Acao::nova("paciente", "mudou_meta_do_tratamento", "Meta mudada", Leve, ESCREVE)
@@ -173,7 +175,11 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("DELETE", "/vacinas/{id}", Passo(&["paciente.apagou_vacina"])),
     ("POST", "/pacientes/{id}/tratamentos", Passo(&["paciente.abriu_tratamento"])),
     ("PATCH", "/tratamentos/{id}", Passo(&["paciente.mudou_tratamento"])),
-    ("POST", "/tratamentos/{id}/sessoes", Passo(&["paciente.contou_sessao"])),
+    (
+        "POST",
+        "/tratamentos/{id}/sessoes",
+        Passo(&["paciente.contou_sessao", "paciente.anotou_falta", "paciente.anotou_desmarque"]),
+    ),
     ("DELETE", "/tratamentos/{id}/sessoes/{sessao}", Passo(&["paciente.tirou_sessao"])),
     ("POST", "/tratamentos/{id}/metas", Passo(&["paciente.criou_meta_do_tratamento"])),
     ("PATCH", "/tratamentos/metas/{id}", Passo(&["paciente.mudou_meta_do_tratamento"])),

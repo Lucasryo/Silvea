@@ -133,6 +133,26 @@ async fn desconto_grande_pede_pin_de_quem_pode(dono: PgPool) {
     let v = p.certo(Recepcao, "POST", &r, pin(gente[&Gerencia].id, apoio::PIN)).await;
     assert_eq!((&v["situacao"], &v["aprovacao"]), (&json!("enviado"), &Value::Null));
     assert_eq!(p.conta("select count(*) from orcamentos where desconto_aprovado_por is not null").await, 1);
+    // Aprovou, e o papel e a mensagem saem. A conta mudou, e a aprovação cai.
+    let o = p.monta(json!({ "desconto": 10_001 })).await;
+    let (r, papel) = (rota("/orcamentos/{}/aprovar", &o), rota("/orcamentos/{}/papel", &o));
+    assert_eq!((&o["mensagem"], &o["aprovacao"]["so_quem_montou"]), (&Value::Null, &json!(false)));
+    let (st, t) = p.b.papel(0, Recepcao, &papel).await;
+    assert!(st == 409 && t.contains("falta_aprovacao"), "{st} {t}");
+    p.barrados(&[Profissional, Enfermagem], "POST", &r, pin(gente[&Gerencia].id, apoio::PIN)).await;
+    p.vizinho("POST", &r, pin(de_fora, apoio::PIN)).await;
+    assert_eq!(p.erro(Recepcao, "POST", &r, json!({ "versao": 1 })).await, e(422, "falta_aprovacao"));
+    p.b.vai_e_volta(Recepcao, "POST", &r, pin(gente[&Gerencia].id, apoio::PIN)).await;
+    let versao = p.certo(Recepcao, "GET", &rota("/orcamentos/{}", &o), Value::Null).await["versao"].clone();
+    let aprova = com(pin(gente[&Gerencia].id, apoio::PIN), json!({ "versao": versao }));
+    let v = p.certo(Recepcao, "POST", &r, aprova).await;
+    assert_eq!((&v["situacao"], &v["aprovacao"]), (&json!("rascunho"), &Value::Null));
+    assert!(v["mensagem"].as_str().unwrap().contains("Fisioterapia"));
+    assert_eq!(p.b.papel(0, Recepcao, &papel).await.0, 200);
+    let muda = com(p.pedido(), json!({ "versao": v["versao"], "desconto": 20_000 }));
+    let v = p.certo(Recepcao, "PUT", &rota("/orcamentos/{}", &o), muda).await;
+    assert_eq!(v["aprovacao"]["desconto_livre"], 1_000);
+    assert_eq!(p.b.papel(0, Recepcao, &papel).await.0, 409);
 
     // A clínica mudou o limite para 5%.
     p.sql("insert into ajustes (clinica_id, chave, valor) select id, 'desconto_livre', '500' from clinicas where slug = 'lumiar'").await;
@@ -279,4 +299,47 @@ async fn o_orcamento_usa_o_preco_de_quem_vai_fazer(dono: PgPool) {
         40_000,
         "quem não tem preço próprio segue a tabela"
     );
+}
+
+/// Havendo outra pessoa que aprova, quem montou não aprova o próprio desconto. Sozinha, aprova, e fica escrito.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_desconto_e_aprovado_por_outra_pessoa(dono: PgPool) {
+    let p = palco(dono).await;
+    let pedido = com(p.pedido(), json!({ "desconto": 30_000 }));
+    let o = p.certo(Gerencia, "POST", "/orcamentos", pedido.clone()).await;
+    let quem: Vec<_> = o["aprovacao"]["quem"].as_array().unwrap().iter().map(|q| &q["nome"]).collect();
+    assert_eq!(quem, ["Financeiro"]);
+    let pin = json!({ "versao": 1, "aprovado_por_pin": apoio::PIN });
+    for passo in ["aprovar", "enviar"] {
+        let r = rota("/orcamentos/{}/", &o) + passo;
+        assert_eq!(p.erro(Gerencia, "POST", &r, pin.clone()).await, e(409, "quem_montou_nao_aprova"));
+    }
+    p.vizinho("POST", &rota("/orcamentos/{}/aprovar", &o), pin.clone()).await;
+    p.barrados(&[Enfermagem], "POST", &rota("/orcamentos/{}/aprovar", &o), pin.clone()).await;
+    p.certo(Financeiro, "POST", &rota("/orcamentos/{}/aprovar", &o), pin.clone()).await;
+
+    // Sem mais ninguém que aprove, a mesma pessoa aprova.
+    p.sql("update usuarios set ativo = false where cargo = 'Financeiro'").await;
+    let o = p.certo(Gerencia, "POST", "/orcamentos", pedido).await;
+    assert_eq!(o["aprovacao"]["so_quem_montou"], true);
+    p.certo(Gerencia, "POST", &rota("/orcamentos/{}/aprovar", &o), pin).await;
+    assert_eq!(p.conta("select count(*) from auditoria where detalhe ->> 'quem_montou' = 'true'").await, 1);
+}
+
+/// Quem diz que já mandou não deixa a mensagem na fila de outra pessoa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn ja_mandei_nao_deixa_mensagem_por_mandar(dono: PgPool) {
+    let p = palco(dono).await;
+    let o = p.monta(Value::Null).await;
+    assert!(o["mensagem"].is_string(), "a mensagem se copia antes de dizer que mandou");
+    let r = rota("/orcamentos/{}/enviar", &o);
+    p.certo(Recepcao, "POST", &r, json!({ "versao": 1, "como": "mandei" })).await;
+    assert_eq!(
+        p.conta("select count(*) from mensagens where situacao = 'enviada' and enviada_em is not null").await,
+        1
+    );
+    let o = p.monta(Value::Null).await;
+    p.certo(Recepcao, "POST", &rota("/orcamentos/{}/enviar", &o), json!({ "versao": 1, "como": "celular" }))
+        .await;
+    assert_eq!(p.conta("select count(*) from mensagens").await, 1);
 }

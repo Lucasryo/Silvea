@@ -173,10 +173,10 @@ macro_rules! alergias_de {
 macro_rules! usos_de {
     ($paciente:literal) => {
         concat!(
-            "(select jsonb_agg(jsonb_build_object('id', u.id, 'itens', u.itens, \
+            "(select jsonb_agg(jsonb_build_object('id', u.id, 'de', u.profissional_id, 'itens', u.itens, \
                  'dia', to_char(u.assinada_em at time zone $1, 'DD/MM'), \
                  'idade', extract(epoch from now() - u.assinada_em) / 86400) order by u.assinada_em desc) \
-             from (select o.id, o.itens, o.assinada_em, o.situacao from receitas o where not o.cuidado and o.paciente_id = ",
+             from (select o.id, o.profissional_id, o.itens, o.assinada_em, o.situacao from receitas o where not o.cuidado and o.paciente_id = ",
             $paciente,
             " and o.criada_em > now() - interval '1 year' order by o.criada_em desc, o.id desc limit 40) u \
              where u.situacao = 'assinada')"
@@ -189,6 +189,10 @@ pub(crate) use {alergias_de, perguntou_de, usos_de};
 #[derive(Debug, Clone, Deserialize)]
 pub struct Uso {
     pub id: Uuid,
+    /// Quem receitou. O aviso ao assinar olha todos, porque só repete o remédio que a pessoa acabou de escrever; a lista
+    /// do que está em uso é só da profissão de quem lê.
+    #[serde(default)]
+    pub de: Option<Uuid>,
     /// Dia da assinatura para mostrar, já no fuso da clínica: `28/09`.
     pub dia: String,
     /// Dias desde a assinatura.
@@ -201,6 +205,8 @@ pub struct Uso {
 pub enum Tipo {
     Alergia,
     Repetido,
+    /// Só em animal: o remédio é conhecido por fazer mal àquela espécie.
+    Especie,
     /// Só na infusão: gotas depressa demais para contar.
     Ritmo,
 }
@@ -523,6 +529,59 @@ pub fn avisos_em(
     lista
 }
 
+/// Remédio que as referências publicadas dizem para não dar, ou que intoxica fácil, naquela espécie.
+struct Toxico {
+    especie: &'static str,
+    remedios: &'static [&'static str],
+    /// O que a referência diz, sem dose.
+    porque: &'static str,
+    fonte: &'static str,
+}
+const MSD: &str = "Manual Veterinário MSD";
+/// Só o que é consenso publicado, com a fonte em cada linha. Curta de propósito: o que não está aqui não gera aviso.
+/// - Paracetamol, ibuprofeno e naproxeno: <https://www.merckvetmanual.com/toxicology/toxicoses-from-human-analgesics>
+/// - Permetrina: Sutton, Bates e Campbell, J Feline Med Surg 2007, <https://pmc.ncbi.nlm.nih.gov/articles/pmid/17627861>
+/// - Coelho: <https://www.merckvetmanual.com/exotic-and-laboratory-animals/rabbits/management-of-rabbits>
+#[rustfmt::skip]
+const TOXICOS: [Toxico; 6] = [
+    Toxico { especie: "gato", remedios: &["paracetamol"],
+        porque: "o gato se intoxica com muito menos que o cão", fonte: MSD },
+    Toxico { especie: "gato", remedios: &["ibuprofeno", "naproxeno"],
+        porque: "o gato é ainda mais sensível que o cão", fonte: MSD },
+    Toxico { especie: "gato", remedios: &["permetrina"],
+        porque: "na pele, é contraindicada em gato pelo risco de intoxicação", fonte: "Journal of Feline Medicine and Surgery, 2007" },
+    Toxico { especie: "cao", remedios: &["ibuprofeno", "naproxeno"],
+        porque: "em cão, a margem de segurança é estreita, com úlcera e lesão do rim", fonte: MSD },
+    Toxico { especie: "coelho", remedios: &["clindamicina", "lincomicina", "eritromicina", "ampicilina", "amoxicilina", "cefalexina",
+            "cefadroxila"],
+        porque: "por boca, é contraindicado em coelho pelo efeito no intestino", fonte: MSD },
+    Toxico { especie: "coelho", remedios: &["fipronil"],
+        porque: "é contraindicado em coelho pelo risco de reação grave", fonte: MSD },
+];
+
+/// O que se sabe que faz mal à espécie. Nunca trava e nunca diz dose: quem decide é quem assina.
+#[must_use]
+pub fn da_especie(especie: Option<&str>, itens: &[Item], catalogo: &Catalogo) -> Vec<Aviso> {
+    let Some(especie) = especie else { return vec![] };
+    let mut lista = Vec::new();
+    for (n, item) in itens.iter().enumerate() {
+        let r = conhece(item, catalogo);
+        for t in TOXICOS.iter().filter(|t| t.especie == especie) {
+            let Some(qual) = t.remedios.iter().find(|m| r.leva.contains(**m)) else { continue };
+            lista.push(Aviso {
+                id: format!("especie:{qual}:{}", r.chave),
+                item: n,
+                tipo: Tipo::Especie,
+                texto: format!("{}: {}. Fonte: {}.", item.nome, t.porque, t.fonte),
+                certeza: Certeza::Alta,
+                trava: false,
+                justificativa: None,
+            });
+        }
+    }
+    lista
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Ciente {
     pub id: String,
@@ -590,6 +649,37 @@ mod testes {
         assert!(l[0].texto.contains("possível, não certa"));
         assert_eq!(certeza("cefalosporina", cat(5)), Some(Certeza::Media));
         assert_eq!(certeza("Cefalexina", mao("Ceftriaxona 1 g")), Some(Certeza::Alta));
+    }
+
+    #[test]
+    fn o_que_faz_mal_a_especie_avisa_e_nao_trava() {
+        let l = |e: &str, nome: &str| da_especie(Some(e), &[mao(nome)], &exemplo());
+        for (e, nome) in [
+            ("gato", "Tylenol 750 mg"),
+            ("gato", "Paracetamol gotas"),
+            ("gato", "Permetrina loção"),
+            ("gato", "Flanax"),
+            ("cao", "Advil"),
+            ("cao", "naproxeno 250"),
+            ("coelho", "Clavulin"),
+            ("coelho", "Fipronil spray"),
+        ] {
+            let l = l(e, nome);
+            assert_eq!(l.len(), 1, "{nome} em {e}");
+            assert!(!l[0].trava && l[0].tipo == Tipo::Especie && l[0].texto.contains("Fonte: "));
+            assert!(!l[0].texto.contains(" mg/") && !l[0].texto.to_lowercase().contains("dose"));
+        }
+        for (e, nome) in [
+            ("cao", "Paracetamol"),
+            ("cao", "Permetrina"),
+            ("gato", "Meloxicam"),
+            ("cavalo", "Ibuprofeno"),
+            ("coelho", "Enrofloxacino"),
+            ("outro", "Ibuprofeno"),
+        ] {
+            assert!(l(e, nome).is_empty(), "{nome} em {e}");
+        }
+        assert!(da_especie(None, &[mao("Ibuprofeno")], &exemplo()).is_empty(), "gente não tem espécie");
     }
 
     #[test]
@@ -696,7 +786,13 @@ mod testes {
             l.iter().map(|a| (a.item, a.certeza)).collect::<Vec<_>>(),
             [(2, Certeza::Alta), (3, Certeza::Media)]
         );
-        let uso = |i: Item, idade| Uso { id: Uuid::from_u128(5), dia: "28/09".into(), idade, itens: vec![i] };
+        let uso = |i: Item, idade| Uso {
+            id: Uuid::from_u128(5),
+            de: None,
+            dia: "28/09".into(),
+            idade,
+            itens: vec![i],
+        };
         let cinco = Item { dias: Some(5), ..cat(1) };
         let sempre = Item { continuo: true, dose: Some(1.0), vezes: Some(1), quantidade: Some(30), ..cat(2) };
         let conta = |u: Uso| avisos(&[], &[u], &[cat(1), cat(2)], &c, true).len();

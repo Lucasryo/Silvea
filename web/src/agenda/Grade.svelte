@@ -6,7 +6,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Cartao from './Cartao.svelte';
   import type { Lugar } from './estado.svelte';
-  import { arredonda, cruza, movel, ondeCabe } from './grade';
+  import { arredonda, cruza, movel, ondeCabe, raias } from './grade';
   import { pasta } from './pasta';
   import { opcoes, visao, type Coluna } from './visao.svelte';
 
@@ -103,6 +103,13 @@
       fechado: col.fechados.some((k) => k.bloqueio && cruza(f, k)),
     };
   }
+  /** Os botões de hora de uma coluna. O que ficaria um por cima do outro vai lado a lado. */
+  function vagas(c: Coluna, dur: number): { m: number; alt: number; raia: number; de: number }[] {
+    const alt = Math.max(visao.estreita ? 32 : 24, Math.min(dur, 30) * PX - 3);
+    const l = opcoes(c, dur, c.dia < sessao.hoje ? 1440 : c.dia === sessao.hoje ? sessao.minuto : 0);
+    const r = raias(l.map((m) => ({ id: String(m), de: m, ate: m + (alt + 2) / PX })));
+    return l.map((m) => ({ m, alt, ...r.get(String(m))! }));
+  }
   function vazio(e: MouseEvent, col: Coluna): void {
     if (engole || !podeMarcar || pondo || e.target !== e.currentTarget) return;
     const min = Math.floor((r.de + (e.clientY - corpo.getBoundingClientRect().top) / PX) / 15) * 15;
@@ -157,8 +164,8 @@
           <div class={['sombra', { ruim: a.choca || a.fechado }]} style:top="{y(a.min)}px" style:height="{leva.dur * PX}px"><b>{hora(a.min)}</b> {a.fechado ? 'fechado' : a.choca ? `${a.choca.paciente.nome} está aqui` : ''}</div>
         {/if}
         {#if pondo && (!pondo.prof || !c.profissional_id || pondo.prof === c.profissional_id)}
-          {#each opcoes(c, pondo.dur, c.dia < sessao.hoje ? 1440 : c.dia === sessao.hoje ? sessao.minuto : 0) as m, n (m)}
-            <button class="vaga" style:--i={n} style:top="{y(m) + 1}px" style:height="{Math.max(24, Math.min(pondo.dur, 30) * PX - 3)}px" aria-label="{c.nome}, {hora(m)}" onclick={(e) => onpoe(c, m, origemDe(e))}>{hora(m)}</button>
+          {#each vagas(c, pondo.dur) as { m, alt, raia, de }, n (m)}
+            <button class="vaga" style:--i={n} style:top="{y(m) + 1}px" style:height="{alt}px" style:left="calc({(raia / de) * 100}% + 5px)" style:width="calc({100 / de}% - 10px)" aria-label="{c.nome}, {hora(m)}" onclick={(e) => onpoe(c, m, origemDe(e))}>{hora(m)}</button>
           {/each}
         {/if}
       </div>
@@ -336,8 +343,6 @@
   }
   .vaga {
     position: absolute;
-    left: 5px;
-    right: 5px;
     z-index: 3;
     border: 1px dashed var(--cor);
     border-radius: var(--r);
@@ -379,9 +384,6 @@
   @media (max-width: 760px) {
     .cab {
       display: none;
-    }
-    .vaga {
-      min-height: 32px;
     }
   }
 </style>

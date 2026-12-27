@@ -4,7 +4,7 @@ import { copia, igual, type Copia } from '../nucleo/guarda';
 import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
 import type { AvisoReceita, Id, ItemReceita, Medicamento, Receita } from '../nucleo/tipos';
-import { comoTomar, faltaDe, itemDe } from './leitura';
+import { comoTomar, faltaDe, itemDe, leInstrucao, totalDepois } from './leitura';
 
 /** Um item na tela. A chave não muda quando a ordem muda: é ela que liga o aviso ao remédio certo. */
 export interface Linha extends ItemReceita { chave: string; total: number }
@@ -16,6 +16,9 @@ const mesmos = (a: ItemReceita[], b: ItemReceita[]): boolean => {
   const so = (v: ItemReceita[]): unknown[] => v.map((i) => limpo({ chave: '', total: 0, ...i }));
   return igual(so(a), so(b));
 };
+
+/** Item sem nome ainda não é item: fica só na tela até a pessoa dizer o que é. */
+const comNome = (v: Linha[]): Linha[] => v.filter((x) => x.nome.trim().length >= 2);
 
 export class Receituario {
   dados = $state.raw<Receita>() as Receita;
@@ -67,6 +70,7 @@ export class Receituario {
     this.avisos = r.avisos.flatMap((a) => (de[a.item] ? [{ ...a, chave: de[a.item]!.chave }] : []));
   }
   async #manda(v: Linha[], versao: number, segura = false): Promise<{ versao: number }> {
+    v = comNome(v);
     this.#tentou = v;
     const r = await pede<Receita>('PUT', `/receitas/${this.id}`, { versao, itens: v.map(limpo) }, { tentativas: 1, segura });
     this.#copia.remarca(r.versao);
@@ -79,7 +83,7 @@ export class Receituario {
   async #confere(): Promise<void> {
     try {
       const r = await le<Receita>(`/receitas/${this.id}`);
-      const nossa = mesmos(r.itens, this.linhas) || (this.#tentou && mesmos(r.itens, this.#tentou));
+      const nossa = mesmos(r.itens, comNome(this.linhas)) || (this.#tentou && mesmos(r.itens, this.#tentou));
       if (r.situacao === 'rascunho' && nossa) {
         this.dados = r;
         this.#fila.resolve(r.versao, mesmos(r.itens, this.linhas) ? null : this.linhas);
@@ -107,7 +111,7 @@ export class Receituario {
     this.#fila.poe(v);
   }
   poe(m: Pick<Medicamento, 'nome' | 'unidade' | 'tipo'> & { id: Id | null }, frase = '', quantidade = 0): string {
-    const n: Linha = { ...itemDe(m, frase, quantidade), chave: chave(), total: quantidade };
+    const n: Linha = { ...itemDe(m, frase, quantidade), chave: chave(), total: quantidade === leInstrucao(frase).quantidade ? 0 : quantidade };
     this.#muda([...this.linhas, n]);
     return n.chave;
   }
@@ -126,7 +130,11 @@ export class Receituario {
     this.#muda(this.linhas.map((x) => (x.chave === k ? { ...itemDe(m, x.unidade === m.unidade ? comoTomar(x) : ''), chave: k, total: 0 } : x)));
   }
   escreve(k: string, frase: string): void {
-    this.#muda(this.linhas.map((x) => (x.chave === k ? { ...x, ...itemDe({ id: x.medicamento_id, nome: x.nome, unidade: x.unidade, tipo: x.tipo }, frase, x.total) } : x)));
+    this.#muda(this.linhas.map((x) => {
+      if (x.chave !== k) return x;
+      const total = totalDepois(x, comoTomar(x), frase);
+      return { ...x, ...itemDe({ id: x.medicamento_id, nome: x.nome, unidade: x.unidade, tipo: x.tipo }, frase, total), total };
+    }));
   }
   conta(k: string, total: number): void {
     this.#muda(this.linhas.map((x) => (x.chave === k ? { ...x, total, quantidade: total } : x)));

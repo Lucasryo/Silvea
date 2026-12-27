@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { recado } from '../nucleo/api';
+  import { ErroApi, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -22,6 +22,8 @@
   let motivo = $state('');
   let indo = $state(false);
   let erro = $state('');
+  /** O número está longe demais da faixa: a pessoa olha de novo o visor antes de guardar. */
+  let estranha = $state('');
   let saiu = $state.raw<Ocorrencia | null>(null);
   let fiz = $state('');
   const a = $derived(ronda[vez]!);
@@ -39,7 +41,7 @@
 
   function toca(k: string): void {
     v[campo] = tecla(v[campo], k);
-    erro = '';
+    erro = estranha = '';
   }
   function teclado(e: KeyboardEvent): void {
     if (saiu || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest('input, textarea')) return;
@@ -61,6 +63,7 @@
     vez++;
     campo = 'atual';
     v = { atual: '', minima: '', maxima: '' };
+    estranha = '';
   }
   // O mesmo pedido, se a rede falhar no meio: tocar de novo não grava duas.
   let pedido: { chave: string; id: Id } | null = null;
@@ -72,8 +75,9 @@
       const corpo = { atual, minima, maxima, ...(corrige && { corrige: corrige.id, motivo: motivo.trim() }) };
       const chave = `${a.id}${JSON.stringify(corpo)}`;
       if (pedido?.chave !== chave) pedido = { chave, id: uuid7() };
-      const r = await cria<{ leitura: Leitura; aparelho: Aparelho; ocorrencia: Ocorrencia | null }>(`/aparelhos/${a.id}/leituras`, { ...corpo, id: pedido.id });
+      const r = await cria<{ leitura: Leitura; aparelho: Aparelho; ocorrencia: Ocorrencia | null }>(`/aparelhos/${a.id}/leituras`, { ...corpo, id: pedido.id, ...(estranha && { confirmo: true }) });
       onmudou(r.aparelho);
+      estranha = '';
       if (r.ocorrencia) saiu = r.ocorrencia;
       else {
         const nome = a.nome;
@@ -82,7 +86,8 @@
         avisos.mostra(fim ? `Ronda da ${TURNO[turno]} completa.` : `${nome}: ${grau(r.leitura.atual)} °C guardado.`);
       }
     } catch (e) {
-      erro = recado(e);
+      if (e instanceof ErroApi && e.codigo === 'confirme_a_temperatura') estranha = e.message;
+      else erro = recado(e);
     } finally {
       indo = false;
     }
@@ -122,7 +127,7 @@
           <p class={['numero', { fora: atual !== null && fora(atual, a.faixa), vazio: !v.atual }]} aria-live="polite"><span>{v.atual ? v.atual.replace('-', '\u2212') : '0'}</span><small>°C</small></p>
           {#if a.faixa}<Regua faixa={a.faixa} valor={atual} {minima} {maxima} grande />{/if}
           <p class="diz" role="status">
-            {#if virgula}<button class="bt" onclick={() => (v[campo] = virgula)}>Quis dizer {virgula}?</button>
+            {#if virgula}<button class="bt" onclick={() => { v[campo] = virgula; estranha = ''; }}>Quis dizer {virgula}?</button>
             {:else if trocado}<b class="fora">A mínima não passa da atual, e a máxima não fica abaixo dela.</b>
             {:else if ruim}<b class="fora">Fora da faixa</b>
             {:else if atual !== null && a.faixa}Dentro da faixa
@@ -148,11 +153,13 @@
         <div class="linha quebra motivos">{#each MOTIVOS as t (t)}<button class="pilula" aria-pressed={motivo === t} onclick={() => (motivo = t)}>{t}</button>{/each}</div>
       {/if}
     {/if}
+    {#if saiu ? fiz.trim().length < 3 : corrige && atual !== null && !motivoCerto}<p class="miudo" role="status">{saiu ? 'Escreva o que você fez, para guardar.' : 'Escolha ou escreva o motivo da correção.'}</p>{/if}
+    {#if estranha}<p class="erro" role="alert">{estranha}</p>{/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {/snippet}
   {#snippet pe()}
     {#if saiu}<button class="bt g" onclick={segue}>Escrever depois</button><button class="bt tinta g cresce" disabled={fiz.trim().length < 3 || indo} onclick={guardaAcao}>Guardar</button>
-    {:else}<button class="bt tinta g cresce" disabled={atual === null || trocado || indo || !motivoCerto} onclick={guarda}>{indo ? 'Guardando' : corrige ? 'Guardar a correção' : 'Guardar'}{#if resta && !corrige}<small>{resta === 1 ? 'falta mais 1' : `faltam mais ${resta}`}</small>{/if}</button>{/if}
+    {:else}<button class="bt tinta g cresce" disabled={atual === null || trocado || indo || !motivoCerto} onclick={guarda}>{indo ? 'Guardando' : estranha ? `É isso mesmo, ${grau(atual!)} °C` : corrige ? 'Guardar a correção' : 'Guardar'}{#if resta && !corrige && !estranha}<small>{resta === 1 ? 'falta mais 1' : `faltam mais ${resta}`}</small>{/if}</button>{/if}
   {/snippet}
 </Pop>
 

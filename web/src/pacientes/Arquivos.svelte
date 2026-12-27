@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { fazDocumento } from '../documentos/faz.svelte';
   import { busca as q, le, recado } from '../nucleo/api';
+  import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
@@ -27,12 +29,14 @@
       erro = recado(e);
     }
   }
+  fazDocumento.olha();
   $effect(() => {
     void vez;
     void busca(null, fora);
   });
 </script>
 
+{#if fazDocumento.tem}<p><button class="bt" onclick={() => rota.vai(`/documentos/novo?paciente=${id}`)}>Fazer um documento</button></p>{/if}
 {#if l?.length || fora}
   <section class="sobe" aria-label="Arquivos">
     <header class="linha larga"><h3>Arquivos</h3><button class="bt solto" aria-pressed={fora} onclick={() => (fora = !fora)}>{fora ? 'Voltar aos arquivos' : 'Retirados'}</button></header>

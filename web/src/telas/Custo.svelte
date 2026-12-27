@@ -51,7 +51,7 @@
     if (!c.meses.length) return 'O caixa ainda não tem um mês inteiro. Com ele, aparece quantos atendimentos pagam a casa.';
     if (k.traz === null) return 'Nos meses olhados não houve atendimento com dinheiro no caixa.';
     if (k.precisa === null) return 'Do jeito que está, cada atendimento não deixa nada para a casa.';
-    if (k.precisa > k.atendimentos) return `Faltam ${plural(k.precisa - k.atendimentos, 'atendimento', 'atendimentos')} por mês para a casa se pagar: são ${k.precisa}, e você faz ${k.atendimentos}.`;
+    if (k.precisa > k.atendimentos) return `${k.precisa - k.atendimentos === 1 ? 'Falta' : 'Faltam'} ${plural(k.precisa - k.atendimentos, 'atendimento', 'atendimentos')} por mês para a casa se pagar: são ${k.precisa}, e você faz ${k.atendimentos}.`;
     return `${k.precisa} dos ${k.atendimentos} atendimentos do mês pagam a casa${dias ? `: são os primeiros ${plural(dias, 'dia', 'dias')} de trabalho` : ''}. Dali em diante, sobra.`;
   });
   const GRUPOS: { onde: Onde; t: string; diz: string }[] = [

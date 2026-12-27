@@ -2,7 +2,7 @@
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Permissao, Resposta, auditoria,
+    App, Erro, Permissao, Resposta, areas, auditoria,
     erro::{Busca, Caminho, Corpo},
     novo_id,
     sessao::Quem,
@@ -85,6 +85,7 @@ pub async fn linha(
     let (quando, ultimo) = le_cursor(p.cursor.as_deref())?;
     let leitura = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     // Cada lado traz só uma página pelo índice; a soma corta de novo. Paciente sem nada vem com uma linha vazia.
     let linhas = sqlx::query_as::<_, LinhaTempo>(
         "select l.tipo, l.id, l.quando, f.nome as profissional, l.comeco, l.situacao, l.autor, l.escrito, l.titulo, \
@@ -93,12 +94,13 @@ pub async fn linha(
              (select 'atendimento' as tipo, a.id, a.comecou_em as quando, a.profissional_id, \
                   left(a.texto, 600) as comeco, a.situacao, null::text as autor, null::text as escrito, null::text as titulo \
               from atendimentos a where a.paciente_id = $1 and (a.comecou_em, a.id) < ($2, $3) \
-                  and (a.enganado_em is not null) = $7 \
+                  and (a.enganado_em is not null) = $7 and (a.profissional_id = any($8)) is not true \
               order by a.comecou_em desc, a.id desc limit $4) \
              union all \
              (select case when r.cuidado then 'prescricao' else 'receita' end, r.id, r.criada_em, r.profissional_id, \
                   (select string_agg(i ->> 'nome', ', ') from jsonb_array_elements(r.itens) i), r.situacao, null, null, null \
               from receitas r where r.paciente_id = $1 and (r.criada_em, r.id) < ($2, $3) and not $7 \
+                  and (r.profissional_id = any($8)) is not true \
               order by r.criada_em desc, r.id desc limit $4) \
              union all \
              (select 'trazido', t.id, t.quando, null, left(t.texto, 600), t.tipo, t.autor, t.quando_texto, t.titulo \
@@ -115,6 +117,7 @@ pub async fn linha(
     .bind(leitura.nova)
     .bind(s.usuario)
     .bind(p.enganos)
+    .bind(outra.profissionais)
     .fetch_all(&mut *tx)
     .await?;
     if linhas.is_empty() {
@@ -193,7 +196,7 @@ pub async fn registra_alergia(
     Caminho(paciente): Caminho<Uuid>,
     Corpo(e): Corpo<NovaAlergia>,
 ) -> Resposta<(StatusCode, Json<Alergia>)> {
-    s.exige(Permissao::EditarProntuario)?;
+    s.exige_cuidado()?;
     let substancia = aceita(e.substancia, 120)?.trim().to_owned();
     if substancia.chars().count() < 2 {
         return Err(Erro::invalido("pedido_invalido", "Diga a que o paciente é alérgico."));
@@ -255,7 +258,7 @@ pub async fn sem_alergia(
     Quem(s): Quem,
     Caminho(paciente): Caminho<Uuid>,
 ) -> Resposta<StatusCode> {
-    s.exige(Permissao::EditarProntuario)?;
+    s.exige_cuidado()?;
     let mut tx = app.tx(&s).await?;
     let tem: bool = sqlx::query_scalar(
         "select exists (select from alergias a where a.paciente_id = p.id and a.retirada_em is null) \
@@ -294,7 +297,7 @@ pub async fn retira_alergia(
     Caminho((paciente, id)): Caminho<(Uuid, Uuid)>,
     Corpo(e): Corpo<Retirada>,
 ) -> Resposta<StatusCode> {
-    s.exige(Permissao::EditarProntuario)?;
+    s.exige_cuidado()?;
     let motivo = aceita(e.motivo, 300)?.trim().to_owned();
     if motivo.chars().count() < 3 {
         return Err(Erro::invalido("falta_motivo", "Diga por que está retirando."));

@@ -23,6 +23,8 @@ export function monta(faz: Faz, titulo: string, campos: Campo[], encaixe = false
   const o = ORDEM[faz];
   const textos = campos.filter(longo);
   const curtos = campos.filter((c) => !longo(c));
+  // "Pedir para a recepção" já diz para quem, e o campo diz de novo: a frase fala uma vez só.
+  if (faz === 'tarefa') return { abre: titulo.replace(/ para a .+$/, ''), pecas: curtos.map((c) => ({ antes: c.k === 'quem' ? 'sobre' : (LIGA[c.k] ?? ''), c })), textos };
   if (!o) return { abre: titulo, pecas: curtos.map((c) => ({ antes: faz === 'imprimir' ? 'de' : (LIGA[c.k] ?? ''), c })), textos };
   const [abre, ...ordem] = o;
   const pecas = ordem.flatMap(([antes, k]) => curtos.filter((c) => c.k === k).map((c) => ({ antes, c })));

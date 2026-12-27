@@ -344,6 +344,46 @@ async fn so_receita_quem_e_de_profissao_que_receita(dono: PgPool) {
     }
 }
 
+/// Em animal, o remédio que faz mal à espécie avisa com a fonte, pede só a ciência e nunca trava.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn receita_de_animal_avisa_o_que_faz_mal_a_especie(dono: PgPool) {
+    let b = banca(dono).await;
+    b.atende(&["veterinaria"]).await;
+    let c = &b.casas[0];
+    let r = cria(&b, json!([item(2)])).await;
+    assert_eq!(r["avisos"], json!([]), "sem espécie não há o que comparar");
+    let especie = async |qual: &str| {
+        sqlx::query(
+            "with t as (insert into tutores (clinica_id, id, nome) values ($1, gen_random_uuid(), 'Rita Lemos') returning id) \
+             insert into animais (clinica_id, paciente_id, tutor_id, especie) select $1, $2, id, $3 from t \
+             on conflict (clinica_id, paciente_id) do update set especie = $3",
+        )
+        .bind(c.id)
+        .bind(c.paciente)
+        .bind(qual)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    };
+    let rota = format!("/receitas/{}", r["id"].as_str().unwrap());
+    let duvida = format!("/medicamentos/duvida?busca=tylenol&paciente_id={}", c.paciente);
+    especie("cao").await;
+    assert_eq!(medica(&b, "GET", &rota, Value::Null).await.1["avisos"], json!([]));
+    assert_eq!(medica(&b, "GET", &duvida, Value::Null).await.1["paciente"]["avisos"], json!([]));
+    especie("gato").await;
+    let a = medica(&b, "GET", &rota, Value::Null).await.1["avisos"].clone();
+    assert_eq!(
+        (&a[0]["tipo"], &a[0]["trava"], a.as_array().unwrap().len()),
+        (&json!("especie"), &json!(false), 1)
+    );
+    assert!(a[0]["texto"].as_str().unwrap().contains("Fonte: Manual Veterinário MSD"), "{a}");
+    let d = medica(&b, "GET", &duvida, Value::Null).await.1;
+    assert_eq!(d["paciente"]["avisos"][0]["tipo"], json!("especie"), "{d}");
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
+    let (st, v) = assina(&b, &r, json!([{ "id": a[0]["id"] }])).await;
+    assert_eq!((st.as_u16(), &v["situacao"]), (200, &json!("assinada")), "{v}");
+}
+
 /// A psicologia prescreve cuidado: assina, tem papel e cancela, e o remédio não entra em nenhum caminho.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_psicologia_prescreve_cuidado_e_nunca_remedio(dono: PgPool) {
@@ -377,6 +417,20 @@ async fn a_psicologia_prescreve_cuidado_e_nunca_remedio(dono: PgPool) {
     assert_eq!(r["folhas"][0]["papel"]["titulo"], "Prescrição");
     let linha = medica(&b, "GET", &format!("/pacientes/{p}/linha"), Value::Null).await.1;
     assert!(linha["itens"].as_array().unwrap().iter().any(|x| x["tipo"] == "prescricao"), "{linha}");
+
+    // A assinatura confere de novo o que está guardado: rascunho antigo com remédio não vira papel.
+    let r = medica(&b, "POST", "/receitas", corpo(json!([respira]))).await.1;
+    for dito in
+        ["Frontal", "Tomar meio miligrama de alprazolam à noite", "Respirar e, se piorar, usar Rivotril"]
+    {
+        sqlx::query("update receitas set itens = jsonb_set(itens, '{0,nome}', to_jsonb($2::text)) where id = $1::uuid")
+            .bind(r["id"].as_str().unwrap())
+            .bind(dito)
+            .execute(&b.dono)
+            .await
+            .unwrap();
+        assert_eq!(codigo(&assina(&b, &r, json!([])).await), (422, "remedio_na_prescricao"), "{dito}");
+    }
 
     // Quem receita remédio na mesma casa não a vê como remédio em uso.
     b.atende(&["medica"]).await;

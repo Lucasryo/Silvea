@@ -8,7 +8,7 @@ use sqlx::{FromRow, types::Json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{Acao, Motor, Peso, frases, frases::Nomes, pode_fazer};
+use super::{Acao, Motor, Peso, feito, frases, frases::Nomes, pode_fazer};
 use crate::{Erro, Permissao, Resposta, Sessao, banco::Tx};
 
 /// Cadeia maior que isto não é um engano para voltar com um toque.
@@ -42,6 +42,8 @@ pub struct UmPasso {
     pub alvo_id: Option<Uuid>,
     /// O paciente, ou a coisa em que se mexeu.
     pub de_que: Option<String>,
+    /// Preenchido quando `de_que` é o paciente.
+    pub paciente: Option<String>,
     /// Quanto, quando o passo é do caixa.
     pub valor: Option<i64>,
     pub compromisso_id: Option<Uuid>,
@@ -197,6 +199,8 @@ pub(super) struct Junto {
 pub(super) struct Previa {
     pub versao: String,
     pub titulo: String,
+    /// De que tipo de coisa é o passo: a tela escolhe por ele os motivos comuns.
+    pub alvo: String,
     pub quem: Option<String>,
     pub quando: String,
     pub peso: Peso,
@@ -221,7 +225,25 @@ const PASSO: &str = "select p.id, p.quando, to_char(p.quando at time zone $2, 'D
         when 'profissional' then (select i.nome from profissionais i where i.id = p.alvo_id) \
         when 'usuario' then (select i.nome from usuarios i where i.id = p.alvo_id) \
         when 'caixa' then (select i.descricao from lancamentos i where i.id = p.alvo_id) \
-        when 'extrato' then (select i.nome from extrato_cargas i where i.id = p.alvo_id) end) end as de_que, case when p.alvo = 'caixa' then (select i.valor from lancamentos i where i.id = p.alvo_id) end as valor, \
+        when 'extrato' then (select i.nome from extrato_cargas i where i.id = p.alvo_id) \
+        when 'convenio' then (select i.nome from convenios i where i.id = p.alvo_id) \
+        when 'pacote_vendido' then (select i.nome from pacotes i where i.id = p.alvo_id) \
+        when 'canal' then (select i.nome from canais i where i.id = p.alvo_id and not i.direta) \
+        when 'recado' then (select i.nome from recados r join canais i on i.id = r.canal_id where r.id = p.alvo_id and not i.direta) \
+        when 'tarefa' then (select case when length(i.texto) > 60 then rtrim(left(i.texto, 57)) || '...' else i.texto end from tarefas i where i.id = p.alvo_id) \
+        when 'mural' then (select i.titulo from mural i where i.id = p.alvo_id) \
+        when 'motivo' then (select i.nome from motivos i where i.id = p.alvo_id) \
+        when 'aparelho' then (select i.nome from vig_aparelhos i where i.id = p.alvo_id) \
+        when 'leitura' then (select i.nome from vig_leituras l join vig_aparelhos i on i.id = l.aparelho_id where l.id = p.alvo_id) \
+        when 'ocorrencia' then (select case when length(i.o_que) > 60 then rtrim(left(i.o_que, 57)) || '...' else i.o_que end from vig_ocorrencias i where i.id = p.alvo_id) \
+        when 'ciclo' then (select 'lote ' || i.numero from vig_ciclos i where i.id = p.alvo_id) \
+        when 'roteiro_respondido' then (select i.nome from vig_respostas i where i.id = p.alvo_id) \
+        when 'empresa' then (select i.nome from empresas i where i.id = p.alvo_id) \
+        when 'grupo' then (select i.nome from grupos i where i.id = p.alvo_id) \
+        when 'tutor' then (select i.nome from tutores i where i.id = p.alvo_id) \
+        when 'alimento' then (select i.nome from alimentos_da_clinica i where i.id = p.alvo_id) \
+        when 'modelo_documento' then (select i.nome from modelos_documento i where i.id = p.alvo_id) end) end as de_que, \
+    case when p.alvo = 'repasse' then null else coalesce(c.nome_social, c.nome) end as paciente, case when p.alvo = 'caixa' then (select i.valor from lancamentos i where i.id = p.alvo_id) end as valor, \
     p.compromisso_id, p.desfaz, p.refaz, \
     p.previa, p.desfeito_por, to_char(p.desfeito_em at time zone $2, 'DD/MM \"às\" HH24:MI') as desfeito_hora, \
     (select v.nome from passos d join usuarios v on v.id = d.usuario_id where d.id = p.desfeito_por) as desfeito_quem \
@@ -290,12 +312,13 @@ fn frase_do_junto(motor: &Motor, s: &Sessao, p: &UmPasso) -> String {
     format!("{titulo}, em {}, por {por}", p.hora)
 }
 
-/// O nome da ação já conta algo de saúde ("Alergia registrada"), e esta pessoa não lê prontuário.
+/// O nome da ação já conta algo de saúde ("Alergia registrada"), e esta pessoa não lê prontuário. O que a enfermagem
+/// registra também é saúde.
 fn do_prontuario(a: &Acao, s: &Sessao) -> bool {
-    use Permissao::{EditarProntuario, Prescrever, VerProntuario};
+    use Permissao::{ChecarInfusao, EditarProntuario, Prescrever, VerProntuario};
     !s.permissoes.tem(VerProntuario)
         && !pode_fazer(a, s)
-        && a.exige.iter().all(|p| matches!(p, VerProntuario | EditarProntuario | Prescrever))
+        && a.exige.iter().all(|p| matches!(p, VerProntuario | EditarProntuario | Prescrever | ChecarInfusao))
 }
 
 /// Com o valor na frente, para quem cuida do dinheiro saber o que está marcando.
@@ -496,6 +519,7 @@ pub(super) async fn pensa(
     let previa = Previa {
         versao,
         titulo: titulo(motor, &base),
+        alvo: base.alvo.clone(),
         quem: base.quem.clone(),
         quando: base.hora.clone(),
         peso,
@@ -661,6 +685,8 @@ pub(super) struct NaLista {
     hora: String,
     quem: Option<String>,
     titulo: String,
+    /// O que mudou, de quanto para quanto. Nada quando o título já diz tudo.
+    detalhe: Option<String>,
     alvo: String,
     alvo_id: Option<Uuid>,
     acao: String,
@@ -714,6 +740,7 @@ pub(super) async fn lista(
     let alvo = match f {
         Filtro::Sobre(a) | Filtro::De(a) | Filtro::Todos(a) => a,
     };
+    let ve_paciente = s.permissoes.tem(Permissao::VerFichaPaciente);
     let mut l: Vec<UmPasso> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(cursor.unwrap_or(Uuid::max()))
         .bind(&s.clinica.fuso)
@@ -724,21 +751,41 @@ pub(super) async fn lista(
     let tem_mais = l.len() > PAGINA;
     l.truncate(PAGINA);
     let proximo = l.last().filter(|_| tem_mais).map(|p| p.id);
+    let sem_nome = |mut p: UmPasso| {
+        if !ve_paciente && p.paciente.is_some() {
+            p.de_que = None;
+        }
+        p
+    };
     let originais: Vec<Uuid> = l.iter().filter_map(|p| p.desfaz.or(p.refaz)).collect();
-    let nomes: HashMap<Uuid, String> = if originais.is_empty() {
+    // O título e o nome da ação do original: é ela que diz quem pode ler.
+    let nomes: HashMap<Uuid, (String, String)> = if originais.is_empty() {
         HashMap::new()
     } else {
-        le(tx, &s.clinica.fuso, &originais).await?.iter().map(|p| (p.id, titulo(motor, p))).collect()
+        let l = le(tx, &s.clinica.fuso, &originais).await?;
+        l.into_iter()
+            .map(sem_nome)
+            .map(|p| (p.id, (titulo(motor, &p), format!("{}.{}", p.alvo, p.acao))))
+            .collect()
     };
+    let quais: Vec<(Uuid, String, Option<Uuid>)> = l
+        .iter()
+        .map(|p| {
+            let do_original = p.desfaz.or(p.refaz).and_then(|o| nomes.get(&o)).map(|n| n.1.clone());
+            (p.id, do_original.unwrap_or_else(|| format!("{}.{}", p.alvo, p.acao)), p.alvo_id)
+        })
+        .collect();
+    let mut detalhes = feito::conta(tx, s, motor, &quais).await?;
     let itens = l
         .into_iter()
+        .map(sem_nome)
         .map(|p| {
             let a = motor.acao(&p.alvo, &p.acao);
             let original = p.desfaz.or(p.refaz);
             let deixa = original.is_none()
                 && a.is_some_and(|a| a.nao.is_none())
                 && (meu(&p, s) || s.permissoes.tem(Permissao::DesfazerDosOutros));
-            let titulo = match original.map(|o| nomes.get(&o).cloned().unwrap_or_default()) {
+            let titulo = match original.map(|o| nomes.get(&o).map(|n| n.0.clone()).unwrap_or_default()) {
                 Some(t) if p.desfaz.is_some() => format!("Desfez: {t}"),
                 Some(t) => format!("Refez: {t}"),
                 None => titulo(motor, &p),
@@ -749,6 +796,7 @@ pub(super) async fn lista(
                 hora: p.hora,
                 quem: p.quem,
                 titulo,
+                detalhe: detalhes.remove(&p.id),
                 alvo: p.alvo,
                 alvo_id: p.alvo_id,
                 acao: p.acao,

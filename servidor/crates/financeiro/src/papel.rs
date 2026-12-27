@@ -94,6 +94,12 @@ pub async fn orcamento(
     s.exige(Permissao::VenderPacote)?;
     let mut tx = app.tx(&s).await?;
     let o = orcamentos::le(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
+    if o.pede_aprovacao().is_some() {
+        return Err(Erro::conflito(
+            "falta_aprovacao",
+            "O desconto deste orçamento espera aprovação. O papel sai depois dela.",
+        ));
+    }
     let casa = Casa::busca(&mut tx, &app, &s).await?;
     let paciente = dados::paciente(&mut tx, o.linha.paciente.id, casa.hoje()).await?.papel;
     let profissional = match o.linha.profissional_id {

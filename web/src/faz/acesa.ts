@@ -25,3 +25,10 @@ export function acende(t: string, campos: Pick<Campo, 'k' | 'trecho'>[], sobrou?
   }
   return v;
 }
+/** O que a frase disse e o cartão não mostra em lugar nenhum. Palavra que está num campo foi usada, venha de onde vier. */
+export function naoUsei(sobrou: string | undefined, campos: Pick<Campo, 't' | 'trecho' | 'v'>[]): string {
+  if (!sobrou) return '';
+  const pal = (t: string): string[] => plano(t).split(/[^a-z0-9]+/).filter((x) => x.length > 2 || /\d/.test(x));
+  const usei = new Set(campos.filter((x) => x.v !== null).flatMap((x) => pal(`${x.t} ${x.trecho ?? ''}`)));
+  return sobrou.split(', ').filter((x) => { const w = pal(x); return !w.length || w.some((y) => !usei.has(y)); }).join(', ');
+}

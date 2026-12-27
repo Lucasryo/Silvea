@@ -1,4 +1,4 @@
-import { entende, podePedir, type Contexto, type Pedido } from './entende';
+import { alcanca, entende, type Contexto, type Pedido } from './entende';
 
 /**
  * Quem lê a frase. Hoje são regras, aqui mesmo no aparelho: nada sai da clínica. Outro leitor que venha no lugar
@@ -12,5 +12,5 @@ export const troca = (outro: Leitor): void => void (leitor = outro);
 export async function lePedido(frase: string, c: Contexto): Promise<Pedido> {
   // O leitor que falha não deixa a pessoa na mão: as regras estão sempre aqui.
   const r = await Promise.resolve().then(() => leitor(frase, c)).catch(() => entende(frase, c));
-  return { lida: r.lida, passos: r.passos.filter((p) => podePedir(p.faz, c)) };
+  return { lida: r.lida, passos: r.passos.filter((p) => alcanca(p, c)) };
 }

@@ -6,7 +6,7 @@
   import type { Centavos } from '../nucleo/tipos';
   import { pal } from '../areas/palavras.svelte';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
-  import type { Campo, Caso, Hora, Periodo, Remedio } from './caso.svelte';
+  import { deOpcao, type Campo, type Caso, type Hora, type Periodo, type Remedio } from './caso.svelte';
   import { diaClaro } from './quando';
   import { dizPeriodo } from './regras';
 
@@ -62,8 +62,8 @@
   }
   function escolhe(v: string, t: string): void {
     if (c.jeito === 'quando') {
-      const [d, m] = v.split('T') as [string, string];
-      return pronto({ dia: d, min: Number(m) }, `${diaClaro(d, sessao.hoje)} às ${hora(Number(m))}`);
+      const h = deOpcao(v);
+      return pronto(h, `${diaClaro(h.dia, sessao.hoje)} às ${hora(h.min)}`);
     }
     if (c.jeito === 'paciente') return pronto({ id: v, nome: t }, t);
     if (c.jeito === 'remedio') return void (qual = v), guarda();
@@ -80,15 +80,17 @@
 {:else}
 <form class="editor surge" onsubmit={guarda} aria-label={nome}>
   <p class="pergunta" id="{id}p">{nome}</p>
+  {#if c.novo && cria}<button type="button" class="bt" data-primeiro onclick={() => (novo = c.novo ?? '')}>Cadastrar {c.novo}</button>{/if}
+  {#if c.novo && c.opcoes?.length}<p class="miudo">{c.opcoes.length === 1 ? 'Um nome parecido' : 'Nomes parecidos'}</p>
+  {:else if c.jeito === 'quando' && c.confere && c.opcoes?.length}<p class="miudo">{c.opcoes.length === 1 ? 'Esta hora está livre' : 'Estas horas estão livres'}</p>{/if}
   {#if c.opcoes?.length}
     <div class="opcoes" role="group" aria-labelledby="{id}p">
       {#each c.opcoes as o, i (o.v)}
-        <button type="button" class="sobe" style:--i={Math.min(i, 8)} aria-pressed={c.jeito === 'remedio' ? qual === o.v : c.v === o.v} data-primeiro={i === 0 || undefined} onclick={() => escolhe(o.v, o.t)}><b>{o.t}</b>{#if o.sub}<small>{o.sub}</small>{/if}</button>
+        <button type="button" class="sobe" style:--i={Math.min(i, 8)} aria-pressed={c.jeito === 'remedio' ? qual === o.v : c.v === o.v} data-primeiro={(i === 0 && !c.novo) || undefined} onclick={() => escolhe(o.v, o.t)}><b>{o.t}</b>{#if o.sub}<small>{o.sub}</small>{/if}</button>
       {/each}
     </div>
   {/if}
-  {#if c.jeito === 'paciente' && !c.opcoes?.length}
-    {#if c.novo && cria}<button type="button" class="bt" data-primeiro onclick={() => (novo = c.novo ?? '')}>Cadastrar {c.novo}</button>{/if}
+  {#if c.jeito === 'paciente' && (c.novo || !c.opcoes?.length)}
     <AchaPaciente rotulo={c.novo && cria ? `Ou procurar ${pal.outra}` : pal.Um} escolhido={null} onnovo={cria ? (n) => (novo = n) : undefined} onescolhe={(x) => x && pronto({ id: x.id, nome: x.nome_social ?? x.nome }, x.nome_social ?? x.nome)} />
   {:else if c.jeito === 'texto'}
     {#if c.k === 'texto' && c.nome !== 'O que é'}<textarea class="entrada" rows="3" maxlength="1000" aria-labelledby="{id}p" data-primeiro bind:value={escrito} onkeydown={(e) => e.key === 'Enter' && !e.shiftKey && guarda(e)}></textarea>
@@ -116,6 +118,7 @@
 
 <style>
   .inteiro {
+    --fundo-pe: var(--bandeja);
     justify-items: stretch !important;
     max-width: 460px;
   }

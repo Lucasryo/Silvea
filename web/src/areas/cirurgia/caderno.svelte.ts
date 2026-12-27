@@ -7,7 +7,7 @@ import { horaDe } from '../../nucleo/tempo';
 import type { Id } from '../../nucleo/tipos';
 import type { Ponto } from './regra';
 
-export type Anotado = Omit<Ponto, 'id' | 'quando' | 'por' | 'pode_tirar' | 'preso'>;
+export type Anotado = Omit<Ponto, 'id' | 'quando' | 'por' | 'pode_tirar' | 'preso'> & { /** A pessoa olhou de novo o número estranho. */ conferido?: boolean };
 interface Preso { id: Id; p: Anotado; /** O instante na tela, para desenhar. */ em: number; /** Dois relógios: o que só anda para a frente, e o da parede, para quem recarregou a página. */ corre: number; origem: number; parede: number }
 export const MAXIMO = 7200;
 

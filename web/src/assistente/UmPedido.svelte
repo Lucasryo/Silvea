@@ -46,11 +46,11 @@
   <section class="pronto surge" aria-label="{c.titulo}{c.fim === 'feito' ? ', feito' : ''}">
     {#if passou && !desfeito}<p class="apoio">{c.titulo}{nome ? `, ${nome}` : ''}: feito, e mudou logo abaixo.</p>
     {:else if c.fim === 'feito'}
-      {const t = $derived(desfeito ? `Desfeito. ${c.titulo} não vale mais.` : c.faz === 'marcar' ? `Marcado para ${nome}.` : c.faz === 'remarcar' ? `${nome} está no horário novo.` : c.faz === 'pix' ? pago ? `O Pix de ${nome} caiu.` : `O Pix de ${nome} está pronto.` : c.diz || `${c.titulo}: feito.`)}
+      {const t = $derived(desfeito ? (c.faz === 'remarcar' || c.faz === 'desmarcar') && c.horario ? `Desfeito. ${nome} continua na agenda, como era antes.` : `Desfeito. ${c.titulo} não vale mais.` : c.faz === 'marcar' ? `Marcado para ${nome}.` : c.faz === 'remarcar' ? `${nome} está no horário novo.` : c.faz === 'pix' ? pago ? `O Pix de ${nome} caiu.` : `O Pix de ${nome} está pronto.` : c.diz || `${c.titulo}: feito.`)}
       {#key t}<p class="frase"><Frase {t} viva={f.fresca} /></p>{/key}
     {:else if c.fim === 'levado'}<p class="frase">Abri {c.titulo.toLowerCase()}{nome ? `, de ${nome},` : ''} com tudo preenchido. Terminar é com você.</p>
     {:else}<p class="apoio">{c.titulo}{nome ? `, ${nome}` : ''}: ficou sem fazer.</p>{/if}
-    {#if c.horario && c.fim === 'feito' && !passou}<Canhoto horario={c.horario} campos={c.campos} {desfeito} />{/if}
+    {#if c.horario && c.fim === 'feito' && !passou}<Canhoto horario={c.horario} campos={c.campos} {desfeito} nasceu={c.faz === 'marcar'} />{/if}
     {#if c.conta && c.fim === 'feito' && !desfeito}{#await import('../pix/Codigo.svelte') then { default: Codigo }}<div class="pix" bind:this={pix}><Codigo id={c.conta} onveio={veio} onpago={() => (pago = true)} /></div>{/await}{/if}
     <footer>
       {#if passou}{''}

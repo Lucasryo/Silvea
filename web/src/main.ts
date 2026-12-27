@@ -1,5 +1,6 @@
 import './app.css';
 import './escura.css';
+import { avisaLimite } from './pecas/limite';
 import { gotaNoToque } from './pecas/toque';
 import { mount } from 'svelte';
 import App from './App.svelte';
@@ -25,3 +26,4 @@ else {
   mount(App, { target: document.getElementById('app')! });
 }
 gotaNoToque();
+avisaLimite();

@@ -1,17 +1,21 @@
 <script lang="ts">
   import Icone from '../../pecas/Icone.svelte';
+  import { lista } from '../../nucleo/texto';
   import { escreve } from '../numero';
-  import { cabe, completo, foraDoPossivel, FREQUENCIA, MEDIDAS, valorDe, type Medida, type Medidas } from './regra';
+  import { cabe, completo, estranhos, foraDoPossivel, FREQUENCIA, MEDIDAS, valorDe, type Faixas, type Medida, type Medidas } from './regra';
 
   /**
    * Os números do monitor, com o menor número de toques: o que não cabe mais algarismo passa a vez sozinho, e cada um traz o
    * de antes para comparar. Serve para dedo de luva e para teclado: algarismos, Enter segue, Ctrl Enter anota.
    */
-  interface Props { ultimas: Partial<Record<Medida, { v: number; em: number }>>; agora: number; sem: number | null; onanota: (m: Medidas) => void }
-  const { ultimas, agora, sem, onanota }: Props = $props();
+  interface Props { ultimas: Partial<Record<Medida, { v: number; em: number }>>; agora: number; sem: number | null; faixas?: Faixas | null | undefined; onanota: (m: Medidas, conferido: boolean) => void }
+  const { ultimas, agora, sem, faixas, onanota }: Props = $props();
   let vez = $state<Medida>('fc');
   let d = $state<Partial<Record<Medida, string>>>({});
   let erro = $state('');
+  /** O número estranho que ainda espera um segundo olhar. Tocou de novo sem mudar, vale. */
+  let duvida = $state('');
+  $effect(() => { void JSON.stringify(d); duvida = ''; });
   let caixa: HTMLDivElement;
   const tem = $derived(MEDIDAS.some((m) => d[m.k]));
   const ordem = MEDIDAS.map((m) => m.k);
@@ -46,7 +50,11 @@
       m[x.k] = v;
     }
     if (!Object.keys(m).length) return void (erro = 'Escreva pelo menos um número.');
-    onanota(m);
+    const l = estranhos(m, faixas);
+    const nunca = l.find((x) => !x.existe);
+    if (nunca) return void ((erro = `Confira: ${nunca.diz} não existe nesta espécie.`), vai(nunca.k));
+    if (l.length && !duvida) return void ((duvida = `Confira no monitor: ${lista(l.map((x) => x.diz))}.`), vai(l[0]!.k));
+    onanota(m, l.length > 0);
     d = {};
     vai('fc');
   }
@@ -80,10 +88,17 @@
     <button type="button" tabindex="-1" class="p" disabled={!ultimas[vez]} onclick={igual}>Igual</button><button type="button" tabindex="-1" onclick={() => algarismo('0')}>0</button><button type="button" tabindex="-1" aria-label="Apagar" onclick={apaga}><Icone nome="esq" /></button>
   </div>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-  <div class="linha"><button type="button" class="bt grande" disabled={vez === ordem.at(-1)} onclick={segue}>Pular</button><button type="button" class="bt tinta grande cresce" disabled={!tem} onclick={anota}>Anotar</button></div>
+  {#if duvida}<p class="duvida surge" role="alert">{duvida}</p>{/if}
+  <div class="linha"><button type="button" class="bt grande" disabled={vez === ordem.at(-1)} onclick={segue}>Pular</button><button type="button" class="bt tinta grande cresce" disabled={!tem} onclick={anota}>{duvida ? 'Está certo, anotar' : 'Anotar'}</button></div>
 </div>
 
 <style>
+  .duvida {
+    padding: 8px 12px;
+    border-radius: var(--r);
+    background: var(--atencao-suave);
+    font-weight: 600;
+  }
   .teclado {
     display: grid;
     gap: 10px;

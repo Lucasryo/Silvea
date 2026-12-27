@@ -34,6 +34,7 @@
     const d = dias ?? visto?.dias;
     linhas.push({ o_que: n, quantos, vence_em: d === undefined ? null : somaDias(sessao.hoje, d) });
   }
+  const falta = $derived(!linhas.length ? 'Ponha ao menos um pacote.' : linhas.some((l) => !l.vence_em) ? 'Falta dizer até quando usar cada pacote.' : metodo.trim().length < 2 ? 'Falta o método.' : total > 200 ? 'Cabem até 200 pacotes num lote.' : '');
   const certo = $derived(metodo.trim().length > 1 && linhas.length > 0 && linhas.every((l) => l.vence_em) && total <= 200);
   async function guarda(): Promise<void> {
     indo = true;
@@ -64,7 +65,7 @@
     {#if implante}<p class="apoio">Carga com implante só libera depois do biológico negativo.</p>{/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   </div>
-  {#snippet pe()}<span class="apoio cresce">{total ? `${plural(total, 'etiqueta', 'etiquetas')}${linhas[0]?.vence_em && linhas.every((l) => l.vence_em === linhas[0]!.vence_em) ? `, até ${diaCheio(linhas[0].vence_em)}` : ''}` : ''}</span><button class="bt tinta" disabled={!certo || indo} onclick={guarda}>{indo ? 'Guardando' : 'Guardar e etiquetar'}</button>{/snippet}
+  {#snippet pe()}<span class="apoio cresce" role="status">{falta ? falta : total ? `${plural(total, 'etiqueta', 'etiquetas')}${linhas[0]?.vence_em && linhas.every((l) => l.vence_em === linhas[0]!.vence_em) ? `, até ${diaCheio(linhas[0].vence_em)}` : ''}` : ''}</span><button class="bt tinta" disabled={!certo || indo} onclick={guarda}>{indo ? 'Guardando' : 'Guardar e etiquetar'}</button>{/snippet}
 </Pop>
 
 <style>

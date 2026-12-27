@@ -16,7 +16,8 @@
   let erro = $state('');
   let indo = $state(false);
   const dito = $derived([motivo && motivo !== 'Outro' ? motivo : '', texto.trim()].filter(Boolean).join(': '));
-  const vale = $derived(dito.length >= 5 && dito.length <= 200 && !indo);
+  const falta = $derived(!motivo ? 'Escolha o motivo.' : dito.length < 5 ? 'Conte o motivo com um pouco mais de detalhe.' : '');
+  const vale = $derived(!falta && dito.length <= 200 && !indo);
   async function cancela(fecha: () => void, pin?: string): Promise<void> {
     indo = true;
     erro = '';
@@ -41,6 +42,7 @@
       <Chips nome="Por quê?" opcoes={MOTIVOS.map((m) => ({ v: m, t: m }))} valor={motivo} onmuda={(m) => (motivo = m)} />
       <label class="campo"><span>{motivo === 'Outro' ? 'Conte o motivo' : 'Algo mais?'}</span><input class="entrada" maxlength="170" bind:value={texto} /></label>
       {#if conta && l.tipo === 'entrada'}<p class="aviso">Se um repasse já contava com este valor, ele volta a esperar. Em mês fechado, vira um ajuste no próximo. Se o dinheiro voltou para a pessoa, use Devolver.</p>{/if}
+      {#if falta}<p class="miudo" role="status">{falta}</p>{/if}
       {#if conta}<Pin acao="Cancelar com meu PIN" pronto={vale || indo} onassina={(p) => cancela(fecha, p)} />
       {:else}{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<div class="linha"><button class="bt cresce" data-foco onclick={fecha}>Deixar como está</button><button class="bt tinta cresce" disabled={!vale} onclick={() => cancela(fecha)}>Cancelar lançamento</button></div>{/if}
     </div>

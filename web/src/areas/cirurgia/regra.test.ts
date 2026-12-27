@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cabe, completo, dizPonto, emOrdem, escala, janela, rascunho, relogio, repetir, riscos, semMedida, ultimas, valorDe, type Cirurgia, type Ponto } from './regra';
+import { cabe, completo, dizPonto, emOrdem, escala, estranhos, janela, rascunho, relogio, repetir, riscos, semMedida, ultimas, valorDe, type Cirurgia, type Ponto } from './regra';
 
 const FUSO = 'America/Sao_Paulo';
 const em = (min: number): string => new Date(Date.parse('2026-12-21T13:00:00Z') + min * 60_000).toISOString();
@@ -42,4 +42,11 @@ it('relógio, frases e ordem do dia', () => {
   expect(rascunho(c, [p(1, { tipo: 'remedio', remedio: 'Propofol', dose: '2 ml' }), p(5, { tipo: 'evento', nota: 'Início do corte' })], FUSO)).toBe('Castração. Começou às 10:00 e terminou às 10:40.\nRemédios: Propofol, 2 ml às 10:01.\nDurante: Início do corte (10:05).\nComo foi: ');
   const x = (id: string, situacao: Cirurgia['situacao'], marcada_para: string | null): Cirurgia => ({ id, situacao, marcada_para, comecou_em: null }) as Cirurgia;
   expect(emOrdem([x('a', 'encerrada', em(0)), x('b', 'preparo', em(90)), x('c', 'preparo', em(60)), x('d', 'preparo', null), x('e', 'andando', em(30))]).map((y) => y.id)).toEqual(['e', 'c', 'b', 'd', 'a']);
+});
+it('o sinal estranho para a espécie pergunta, e o que não existe nem entra', () => {
+  const x = { de: 40, ate: 260, max: 400 }, faixas = { peso: x, fc: x, fr: { de: 4, ate: 200, max: 400 }, temp: { de: 32, ate: 42.5, max: 46 } };
+  expect(estranhos({ fc: 90, fr: 20, temp: 38.4 }, faixas)).toEqual([]);
+  expect(estranhos({ fc: 999, temp: 28.4 }, faixas).map((e) => [e.k, e.existe])).toEqual([['fc', false], ['temp', true]]);
+  expect(estranhos({ fc: 0 }, faixas)).toEqual([]);
+  expect(estranhos({ fc: 999 }, null)).toEqual([]);
 });

@@ -16,6 +16,8 @@ class Fala {
   conselho = $state('CRM');
   /** A profissão receita remédio. Sem isto, a tela fala de documento e nunca de receita. */
   receita = $state(true);
+  /** A folha assinada é prescrição de cuidado, sem remédio: aqui ninguém lê receita. */
+  cuidado = $state(false);
   /** Quem ajuda quem atende. Enfermagem é da clínica médica. */
   apoio = $state<'Enfermagem' | 'Auxiliar'>('Enfermagem');
   #p = $derived(this.bicho ? BICHO : GENTE);
@@ -35,6 +37,10 @@ class Fala {
   get Dono(): string { return grande(this.#p.dono); }
 }
 export const pal = new Fala();
+
+/** O nome da folha assinada, na fala da profissão: onde não há remédio, receita se lê prescrição. */
+export const naFolha = (t: string): string =>
+  pal.cuidado ? t.replace(/\breceita(s?)\b/gi, (m, s: string) => { const n = s ? 'prescrições' : 'prescrição'; return m[0] === 'R' ? grande(n) : n; }) : t;
 
 /**
  * O que o servidor escreve igual para todas as profissões, com as palavras desta. `quem` diz de quem a frase fala:

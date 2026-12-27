@@ -29,7 +29,7 @@ export function vizinhos(n: number): number[] {
 }
 export const lugar = (n: number): string => `${n < 30 ? 'em cima' : 'embaixo'}, à ${sinal(n) > 0 ? 'direita' : 'esquerda'}`;
 export const simples = (n: number): string => `dente ${n % 10 < 4 ? 'da frente' : 'de trás'}, ${lugar(n)}`;
-export const DIZ: Record<string, string> = { falta: 'ausente', polpa: 'nervo atingido', trinca: 'quebrado', carie: 'cárie', rest: 'restaurado', canal: 'canal feito', coroa: 'coroa', impl: 'implante', ponte: 'ponte', ok: 'sem alteração' };
+export const DIZ: Record<string, string> = { falta: 'ausente', polpa: 'nervo atingido', trinca: 'quebrado', carie: 'cárie', rest: 'restaurado', canal: 'canal feito', coroa: 'coroa', impl: 'implante', ponte: 'ponte', ok: 'sem alteração', sem_carie: 'sem cárie' };
 
 /** O que o dente tem, em uma linha. */
 export function resumo(n: number, t: Dente | undefined): string {

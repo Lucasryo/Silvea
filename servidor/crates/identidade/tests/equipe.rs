@@ -218,3 +218,48 @@ async fn a_clinica_nunca_fica_sem_gerencia(dono: PgPool) {
     .unwrap();
     assert_eq!(n, 1);
 }
+
+/// Conversar e passar o dia é de todos. A lista só diz nome e cargo, de quem ainda entra, e só da própria casa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn todos_veem_os_colegas_e_so_o_nome_e_o_cargo(dono: PgPool) {
+    let b = banca(dono).await;
+    let casa = &b.casas[0];
+    sqlx::query("update usuarios set ativo = false where id = $1")
+        .bind(casa.pessoas[&Cargo::Financeiro].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    for c in [Cargo::Recepcao, Cargo::Profissional, Cargo::Enfermagem, Cargo::Gerencia] {
+        let (st, l) = b.pede(0, c, "GET", "/equipe/colegas", None).await;
+        assert_eq!(st, S::OK, "{c:?}");
+        let itens = l["itens"].as_array().unwrap();
+        assert_eq!(itens.len(), 4, "quem saiu não aparece");
+        for x in itens {
+            let mut chaves: Vec<_> = x.as_object().unwrap().keys().map(String::as_str).collect();
+            chaves.sort_unstable();
+            assert_eq!(chaves, ["cargo", "id", "nome"]);
+        }
+        let ids = l.to_string();
+        assert!(ids.contains(&casa.pessoas[&Cargo::Recepcao].id.to_string()));
+        assert!(b.casas[1].pessoas.values().all(|p| !ids.contains(&p.id.to_string())), "ninguém da vizinha");
+    }
+    assert_eq!(b.pede_com("lumiar", None, "GET", "/equipe/colegas", None).await.0, S::UNAUTHORIZED);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn trocar_de_cargo_tira_o_que_havia_a_mais_se_ninguem_disser_que_fica(dono: PgPool) {
+    let b = banca(dono).await;
+    let rota = format!("/equipe/{}", b.casas[0].pessoas[&Cargo::Financeiro].id);
+    let muda = async |c: serde_json::Value| b.pede(0, Cargo::Gerencia, "PATCH", &rota, Some(c)).await.1;
+    let p = muda(json!({ "versao": 1, "mais": ["GerenciarUsuarios", "VerIndicadores"] })).await;
+    assert_eq!(p["mais"].as_array().unwrap().len(), 2);
+    // A tela repete a lista de antes sem dizer que fica: não basta.
+    let p = muda(json!({ "versao": 2, "cargo": "Recepcao", "mais": ["GerenciarUsuarios", "VerIndicadores", "EditarFinanceiro"] })).await;
+    assert_eq!(p["mais"], json!(["EditarFinanceiro"]), "o que se deu agora fica: {p}");
+    let p = muda(json!({ "versao": 3, "cargo": "Enfermagem" })).await;
+    assert_eq!(p["mais"], json!([]));
+    let p = muda(json!({ "versao": 4, "mais": ["VerIndicadores"] })).await;
+    assert_eq!(p["mais"], json!(["VerIndicadores"]));
+    let p = muda(json!({ "versao": 5, "cargo": "Recepcao", "extras_ficam": true })).await;
+    assert_eq!((p["cargo"].as_str(), &p["mais"]), (Some("Recepcao"), &json!(["VerIndicadores"])));
+}

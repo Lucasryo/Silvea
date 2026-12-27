@@ -6,6 +6,7 @@ use nucleo::{
     Permissao::{VerFichaPaciente, VerProntuario},
     Resposta, Sessao, auditoria,
     banco::Tx,
+    bicho::{self, Antes, Medido},
     erro::{Busca, Caminho, Corpo},
     eventos, novo_id,
     sessao::Quem,
@@ -88,6 +89,12 @@ pub struct Nova {
     proxima_em: Option<Dia>,
     #[serde(default)]
     em_casa: bool,
+    /// A pessoa viu que o mesmo produto já está neste dia e disse que foi dado de novo.
+    #[serde(default)]
+    outra: bool,
+    /// A pessoa olhou de novo o peso que a Silvea estranhou.
+    #[serde(default)]
+    conferido: bool,
 }
 
 impl Nova {
@@ -108,6 +115,80 @@ impl Nova {
             return Err(Erro::invalido("peso_invalido", "Confira o peso, em quilos."));
         }
         Ok(())
+    }
+}
+
+/// O peso da ficha, com o dia, para comparar com o que está sendo escrito.
+async fn ultimo_peso(tx: &mut Tx, paciente: Uuid) -> Resposta<Option<Antes>> {
+    let l: Option<(Option<f64>, Option<Date>, bool)> = sqlx::query_as(
+        "select (w.p ->> 'kg')::float8, ((w.p ->> 'em')::timestamptz at time zone c.fuso)::date, \
+             coalesce(p.nascimento > (now() - interval '18 months')::date, false) \
+         from pacientes p join clinicas c on c.id = p.clinica_id, lateral (select peso_do_animal(p.id) as p) w where p.id = $1",
+    )
+    .bind(paciente)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(l.and_then(|(kg, em, cresce)| Some(Antes { kg: kg?, em: em?, cresce })))
+}
+
+/// Nada se dá antes de nascer, e o mesmo produto no mesmo dia costuma ser a mesma dose anotada em duas telas: pergunta,
+/// e quem sabe responde. Prende a ficha, para as duas não entrarem juntas.
+async fn cabe(tx: &mut Tx, paciente: Uuid, id: Uuid, n: &Nova, produto: &str) -> Resposta<()> {
+    let nascimento: Option<Dia> =
+        sqlx::query_scalar("select nascimento from pacientes where id = $1 for no key update")
+            .bind(paciente)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or(Erro::NaoEncontrado)?;
+    if let Some(d) = nascimento.filter(|d| n.dado_em < *d) {
+        return Err(Erro::invalido(
+            "antes_do_nascimento",
+            format!(
+                "Esta data é de antes do nascimento, em {}. Confira as duas.",
+                ::papel::escrita::em_data(d.0)
+            ),
+        ));
+    }
+    // O mesmo envio de novo já passou por aqui.
+    let repetiu: bool = sqlx::query_scalar("select exists (select from prevencoes where id = $1)")
+        .bind(id)
+        .fetch_one(&mut **tx)
+        .await?;
+    if repetiu {
+        return Ok(());
+    }
+    if n.peso_kg.is_some() {
+        let especie: Option<String> =
+            sqlx::query_scalar("select especie from animais where paciente_id = $1")
+                .bind(paciente)
+                .fetch_optional(&mut **tx)
+                .await?;
+        let m = Medido { peso: n.peso_kg, ..Medido::default() };
+        bicho::confere(especie.as_deref(), &m, ultimo_peso(tx, paciente).await?, n.conferido)?;
+    }
+    if n.outra {
+        return Ok(());
+    }
+    let quem: Option<String> = sqlx::query_scalar(
+        "select u.nome from prevencoes v join usuarios u on u.clinica_id = v.clinica_id and u.id = v.por \
+         where v.paciente_id = $1 and v.dado_em = $2 and v.tipo = $3 and sem_acento(v.produto) = sem_acento($4) \
+           and not exists (select from obitos o where o.paciente_id = v.paciente_id) limit 1",
+    )
+    .bind(paciente)
+    .bind(n.dado_em)
+    .bind(&n.tipo)
+    .bind(produto)
+    .fetch_optional(&mut **tx)
+    .await?;
+    match quem {
+        Some(q) => Err(Erro::conflito(
+            "ja_anotada",
+            format!(
+                "{produto} já está na carteira em {}, anotado por {q}.",
+                ::papel::escrita::em_data(n.dado_em.0)
+            ),
+        )),
+        None => Ok(()),
     }
 }
 
@@ -136,6 +217,7 @@ pub async fn cria(
     let produto = talvez(Some(&n.produto), "o nome do produto", 2, 120)?
         .ok_or_else(|| Erro::invalido("texto_invalido", "Escreva o nome do produto."))?;
     let id = n.id.unwrap_or_else(novo_id);
+    cabe(&mut tx, paciente, id, &n, &produto).await?;
     // `segue_cadastro` leva para a ficha certa quem escreveu na que já foi juntada.
     let dono: Option<Uuid> = sqlx::query_scalar(
         "insert into prevencoes (clinica_id, id, paciente_id, tipo, produto, dado_em, peso_kg, proxima_em, em_casa, por) \

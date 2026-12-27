@@ -32,6 +32,7 @@ pub fn rotas() -> Router<App> {
         .route("/plano", get(plano::plano))
         .route("/comunicados", get(entrar::comunicados))
         .route("/equipe", get(equipe::lista).post(equipe::cria))
+        .route("/equipe/colegas", get(equipe::colegas))
         .route("/equipe/{id}", patch(equipe::muda))
         .route("/equipe/{id}/senha", post(senha::da_provisoria))
         .route("/auditoria", get(auditoria::lista))

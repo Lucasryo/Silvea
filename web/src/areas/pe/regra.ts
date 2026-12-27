@@ -28,7 +28,8 @@ export function lugar(p: Pick<Achado, 'lado' | 'vista' | 'x' | 'y'>): string {
   if (p.vista === 'dorso') return p.y > 0.8 ? 'no tornozelo' : 'em cima do pé';
   if (p.y < 0.42) return u < 0.4 ? 'embaixo do dedão' : u < 0.68 ? 'na bola do pé' : 'embaixo do dedinho';
   if (p.y > 0.76) return 'no calcanhar';
-  return u < 0.5 ? 'no arco' : 'na borda de fora';
+  // O meio da sola vai do arco, do lado do dedão, até a borda, que é só a faixa de fora.
+  return u < 0.42 ? 'no arco' : u < 0.68 ? 'no meio da sola' : 'na borda de fora';
 }
 export const onde = (p: Pick<Achado, 'lado' | 'vista' | 'x' | 'y'>): string => `${lugar(p)}, pé ${p.lado}`;
 

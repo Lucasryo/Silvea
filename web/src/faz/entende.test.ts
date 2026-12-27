@@ -69,9 +69,9 @@ const SIM = {
     ['manda ela pro ortopedista', 'encaminha area=ortopedista dela'],
     ['retorno em 30 dias para a Nair', 'volta tipo=t-retorno dia=2027-01-20 quem=Nair'],
     ['retorno em 15 dias', 'volta tipo=t-retorno dia=2027-01-05'],
-    ['marca a Nair sexta às 10', 'tarefa<marcar para=Recepção texto=Marca a Nair sexta às 10 quem=Nair'],
-    ['desmarca a Selma de amanhã', 'tarefa<desmarcar para=Recepção texto=Desmarca a Selma de amanhã quem=Selma'],
-    ['fecha minha sexta à tarde', 'tarefa<bloquear para=Recepção texto=Fecha minha sexta à tarde'],
+    ['marca a Nair sexta às 10', 'tarefa<marcar para=Recepção texto=Marca a Nair sexta às 10 (sexta, 25/12) quem=Nair'],
+    ['desmarca a Selma de amanhã', 'tarefa<desmarcar para=Recepção texto=Desmarca a Selma de amanhã (terça, 22/12) quem=Selma'],
+    ['fecha minha sexta à tarde', 'tarefa<bloquear para=Recepção texto=Fecha minha sexta à tarde (sexta, 25/12)'],
     ['avisa a Nair que o exame chegou', 'tarefa<mensagem para=Recepção texto=Avisa a Nair que o exame chegou quem=Nair'],
     ['estou 20 minutos atrasada', 'atraso minutos=20'],
     ['vou atrasar meia hora', 'atraso minutos=30'],
@@ -143,7 +143,7 @@ const SIM = {
     ['retorno da Nair em três meses', 'volta tipo=t-retorno dia=2027-03-21 quem=Nair'],
     ['a Nair volta em 30 dias', 'volta tipo=t-retorno dia=2027-01-20 quem=Nair'],
     ['preciso remarcar o Bruno', 'tarefa<remarcar para=Recepção texto=Remarcar o Bruno quem=Bruno'],
-    ['bloqueia minha agenda amanhã de manhã, vou a um congresso', 'tarefa<bloquear para=Recepção texto=Bloqueia minha agenda amanhã de manhã, vou a um congresso'],
+    ['bloqueia minha agenda amanhã de manhã, vou a um congresso', 'tarefa<bloquear para=Recepção texto=Bloqueia minha agenda amanhã de manhã, vou a um congresso (terça, 22/12)'],
     ['avisa que vou me atrasar uns 15 minutos', 'atraso minutos=15'],
     ['estou 1 hora atrasada', 'atraso minutos=60'],
     ['estou presa no trânsito, 30 min de atraso', 'atraso minutos=30'],
@@ -154,6 +154,26 @@ const SIM = {
   ],
   recepcao: [
     ['marca a Nair sexta às 10', 'marcar dia=2026-12-25 hora=10:00 quem=Nair'],
+    ['desmarca a Nair amanhã, ela pediu', 'desmarcar motivo=ela pediu dia=2026-12-22 quem=Nair'],
+    ['desmarca a Nair amanhã, pediu para cancelar', 'desmarcar motivo=pediu para cancelar dia=2026-12-22 quem=Nair'],
+    ['desmarca a Nair porque pediu para cancelar', 'desmarcar motivo=pediu para cancelar quem=Nair'],
+    ['desmarca a Nair amanhã por motivo de viagem', 'desmarcar motivo=viagem dia=2026-12-22 quem=Nair'],
+    ['cancela a consulta da Nair de amanhã, motivo: viagem', 'desmarcar motivo=viagem dia=2026-12-22 quem=Nair'],
+    ['desmarca a Nair a pedido dela', 'desmarcar motivo=a pedido dela quem=Nair'],
+    ['desmarca a Nair amanhã o carro quebrou', 'desmarcar dia=2026-12-22 quem=Nair motivo=Carro quebrou'],
+    ['desmarca a Nair por hoje', 'desmarcar dia=2026-12-21 quem=Nair'],
+    ['recado para a recepção: três pessoas esperando', 'recado para=Recepção texto=Três pessoas esperando'],
+    ['marca a Nair com o Davi Souza amanhã às 10', 'marcar qual=Davi Souza dia=2026-12-22 hora=10:00 quem=Nair'],
+    ['marca a nair com o davi souza amanhã às 10', 'marcar qual=davi souza dia=2026-12-22 hora=10:00 quem=Nair~'],
+    ['marca a Nair com o Davi Arantes amanhã às 10', 'marcar prof=p-davi dia=2026-12-22 hora=10:00 quem=Nair'],
+    ['marca a Nair amanhã às 10 com a Dra. Carla', 'marcar dia=2026-12-22 hora=10:00 qual=Carla quem=Nair'],
+    ['marca a Nair amanhã às 10 com o Carlos', 'marcar dia=2026-12-22 hora=10:00 qual=Carlos quem=Nair'],
+    ['marca com a Nair amanhã às 10', 'marcar dia=2026-12-22 hora=10:00 quem=Nair'],
+    ['remarca a Nair para sexta às 10 com a Dra. Carla', 'remarcar dia=2026-12-25 hora=10:00 qual=Carla quem=Nair'],
+    ['fecha a agenda da Carla sexta à tarde', 'bloquear qual=Carla dia=2026-12-25 turno=à tarde'],
+    ['avisa o Davi Souza que a consulta mudou', 'mensagem quem=Davi Souza texto=A consulta mudou'],
+    ['recado para o Davi Arantes: a Nair chegou', 'recado para=Dr. Davi Arantes texto=A Nair chegou'],
+    ['tarefa para o Davi Luz: ligar para a Nair', 'tarefa qual=Davi Luz texto=Ligar para a Nair'],
     ['marcar nair amanhã às 10h com a dra marina', 'marcar prof=p-marina dia=2026-12-22 hora=10:00 quem=Nair~'],
     ['marca consulta para o Bruno Lacerda amanhã 14h30 com o Dr. Davi', 'marcar prof=p-davi tipo=t-consulta dia=2026-12-22 hora=14:30 quem=Bruno Lacerda'],
     ['agenda a Rosa pra quinta de manhã', 'marcar dia=2026-12-24 turno=de manhã quem=Rosa'],
@@ -275,7 +295,7 @@ const SIM = {
     ['comprei luvas por 145,90 no pix', 'despesa forma=pix valor=14590 texto=Luvas'],
     ['lançar boleto de 230 da internet vence sexta', 'despesa dia=2026-12-25 valor=23000 texto=Internet'],
     ['recebe 200 da Nair no pix', 'receber forma=pix valor=20000 quem=Nair'],
-    ['marca a Nair sexta às 10', 'tarefa<marcar para=Recepção texto=Marca a Nair sexta às 10 quem=Nair'],
+    ['marca a Nair sexta às 10', 'tarefa<marcar para=Recepção texto=Marca a Nair sexta às 10 (sexta, 25/12) quem=Nair'],
     ['lança a conta de internet de 129,90 pro dia 15', 'despesa dia=2027-01-15 valor=12990 texto=Conta de internet'],
     ['paguei o aluguel 3200 hoje no pix', 'despesa forma=pix dia=2026-12-21 valor=320000 texto=Aluguel'],
     ['despesa de duzentos e trinta e cinco reais com limpeza', 'despesa valor=23500 texto=Limpeza'],
@@ -440,6 +460,14 @@ const NAO: Partial<Record<keyof typeof quem, string[]>> = {
 for (const [c, casos] of Object.entries(SIM)) describe(`entende: ${c}`, () => it.each(casos as [string, string][])('%s', (f, r) => expect(le(c as keyof typeof SIM, f)).toBe(r)));
 for (const [c, casos] of Object.entries(NAO)) describe(`não vira ação: ${c}`, () => it.each(casos)('%s', (f) => expect(entende(f, quem[c as keyof typeof quem]).passos).toEqual([])));
 
+describe('o que se escreve sai como foi dito', () => {
+  const de = (t: string, c = quem.dona): unknown => { const [p] = entende(t, c).passos; return p?.texto?.v ?? p?.remedios?.map((x) => [x.nome, x.como, p.quem?.v]); };
+  it.each([['lança despesa de três pinças 45 reais', 'Três pinças'], ['despesa Três Irmãos Materiais 200 reais', 'Três Irmãos Materiais'], ['despesa de vinte e cinco luvas 45 reais', 'Vinte e cinco luvas'], ['despesa de 3 pinças 45 reais', '3 pinças'], ['paga cento e vinte reais de luz', 'Luz']])('%s', (t, v) => expect(de(t)).toBe(v));
+  it.each([
+    ['receita de apoquel pro Thor', [['Apoquel', '', 'Thor']]], ['receita dipirona gotas pro Thor 3 vezes ao dia', [['Dipirona gotas', '3 vezes ao dia', 'Thor']]],
+    ['receita de cefalexina 500 mg 12 em 12 horas pro Thor', [['Cefalexina 500 mg', '12 em 12 horas', 'Thor']]], ['receita apoquel pro Thor 1x ao dia', [['Apoquel', '1 vez por dia', 'Thor']]],
+  ])('%s', (t, v) => expect(de(t, quem.veterinaria)).toEqual(v));
+});
 describe('peças', () => {
   it('arruma número por extenso e dedo trocado, sem mexer em nome', () => {
     expect(arruma('duzentos e cinquenta reais')).toBe('250 reais');
@@ -481,6 +509,13 @@ describe('peças', () => {
     expect([b?.quem?.v, b?.tipo, b?.sobrou]).toEqual(['Thor', undefined, 'banho']);
     const [d] = entende('marca a Nair amanhã às 10', c).passos;
     expect([d?.quem?.v, d?.sobrou]).toEqual(['Nair', undefined]);
+  });
+  it('dois com o mesmo nome na equipe: a tela pergunta qual, e o sobrenome resolve', () => {
+    const c = { ...quem.recepcao, profissionais: [...quem.recepcao.profissionais, { id: 'p-davi2', nome: 'Dr. Davi Souza' }] };
+    const le = (t: string): (string | undefined)[] => { const [p] = entende(t, c).passos; return [p?.prof?.v, p?.qual?.v]; };
+    expect(le('marca a Nair com o Davi amanhã às 10')).toEqual([undefined, 'Davi']);
+    expect(le('marca a Nair com o Davi Souza amanhã às 10')).toEqual(['p-davi2', undefined]);
+    expect(le('marca a Nair com o Dr. Davi Arantes amanhã às 10')).toEqual(['p-davi', undefined]);
   });
   it('pedido que não é desta pessoa é reconhecido, para a tela dizer', () => {
     const c = { ...quem.recepcao, receita: false, exame: false };

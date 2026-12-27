@@ -134,7 +134,7 @@ export function ordena(t: Tabela, i: number, desce: boolean): Celula[][] {
 const VITRINE: Record<string, { coluna?: string; nome?: string; linhas?: [string, string] }> = {
   a_receber: { nome: 'em aberto' }, receita_saude: { nome: 'a lançar' }, orcamentos: { nome: 'em orçamentos' }, equipe: { nome: 'registros' },
   faltas: { linhas: ['falta', 'faltas'] }, novos: { linhas: ['paciente', 'pacientes'] }, sumidos: { linhas: ['paciente', 'pacientes'] },
-  estoque: { linhas: ['item', 'itens'] }, estornos: { linhas: ['cancelado', 'cancelados'] }, opiniao: { coluna: 'NPS' }, espera: { coluna: 'Atraso' },
+  estoque: { linhas: ['item', 'itens'] }, estornos: { linhas: ['cancelado', 'cancelados'] }, devolucoes: { linhas: ['devolução', 'devoluções'] }, opiniao: { coluna: 'NPS' }, espera: { coluna: 'Atraso' },
 };
 const somaDe = (v: Celula[][], i: number): number => v.reduce((s, l) => s + (typeof l[i] === 'number' ? l[i] : 0), 0);
 export interface Vitrine { tipo: Forma; valor: number; nome: string; i: number }
@@ -221,7 +221,7 @@ export function recorta(t: Tabela, texto: string, so: Record<number, string[]>):
 /** De que relatório cada linha do dia saiu. */
 export const DE_ONDE: Record<string, string> = {
   marcados: 'atendimentos', atendidos: 'atendimentos', faltas: 'atendimentos', cancelados: 'cancelamentos', encaixes: 'atendimentos', primeira_vez: 'atendimentos',
-  ocupacao: 'atendimentos', recebido: 'recebido', taxas: 'recebido', saiu: 'saidas', a_receber: 'a_receber', estornos: 'estornos', estornado: 'estornos',
+  ocupacao: 'atendimentos', recebido: 'recebido', taxas: 'recebido', saiu: 'saidas', a_receber: 'a_receber', devolucoes: 'devolucoes', devolvido: 'devolucoes',
   descontos: 'orcamentos', produzido: 'producao', glosado: 'producao', novos: 'novos', opinioes: 'opiniao', nps: 'opiniao',
 };
 export const valor = (r: Rdo, c: string): number | null => r.numeros.find((n) => n.chave === c)?.dia ?? null;
@@ -230,6 +230,17 @@ export type Gota = 'atendido' | 'faltou' | 'espera' | 'cancelado';
 export function gotas(r: Rdo): Record<Gota, number> {
   const n = (c: string): number => valor(r, c) ?? 0;
   return { atendido: n('atendidos'), faltou: n('faltas'), espera: Math.max(0, n('marcados') - n('atendidos') - n('faltas')), cancelado: n('cancelados') };
+}
+/** O que falta para o dia fechar. Quem está em consulta ou na espera já chegou: só dos outros se diz que podem vir. */
+export function semDesfecho(r: Rdo): { t: string; sub: string } | null {
+  const n = gotas(r).espera;
+  if (!n) return null;
+  const t = `${n} ${n === 1 ? 'horário sem desfecho' : 'horários sem desfecho'}`;
+  if (r.dia !== r.hoje) return { t, sub: 'Diga se veio ou faltou.' };
+  const { atendimento = 0, chegou = 0 } = r.aqui ?? {};
+  const vem = Math.max(0, n - atendimento - chegou);
+  const sub = [atendimento && `${atendimento} em atendimento`, chegou && `${chegou} já na clínica`, vem && (atendimento || chegou ? `${vem} ${vem === 1 ? 'ainda pode chegar' : 'ainda podem chegar'}` : vem === 1 ? 'Ainda pode chegar' : 'Ainda podem chegar')].filter(Boolean).join(', ');
+  return { t, sub: `${sub}.` };
 }
 export function mancheteDoDia(r: Rdo): string {
   const m = valor(r, 'marcados');

@@ -1,4 +1,4 @@
-import { escreve, leNumero } from '../numero';
+import { deMetros, escreve, leNumero } from '../numero';
 import { diaCheio } from '../../nucleo/tempo';
 import type { AreaId, Avaliacao, Campo, Contado, Conta, Ficha, Valor, Valores } from '../tipos';
 
@@ -10,13 +10,16 @@ export const celulas = (f: Ficha): Celula[] => camposDe(f).flatMap((campo): Celu
 export type Textos = Record<string, string>;
 const numerico = (c: Campo): boolean => c.tipo === 'escala' || ((c.tipo === 'numero' || c.tipo === 'lado') && !c.opcoes.length);
 
+/** O número da célula, já na unidade em que se guarda. */
+export const numeroDe = (c: Campo, t: string): number | null => deMetros(c.id, t) ?? leNumero(t);
 /** O que está errado numa célula, na voz de quem lê. Vazio é permitido em todas. */
 export function erroDe(c: Campo, t: string | undefined): string {
   if (!t?.trim() || !numerico(c)) return '';
-  const n = leNumero(t);
+  const n = numeroDe(c, t);
   if (n === null) return '';
   if (Number.isNaN(n)) return 'Só número';
   const un = c.unidade && !c.unidade.startsWith('de ') ? ` ${c.unidade}` : '';
+  if (c.id === 'altura' && c.min !== null && n < c.min) return 'Em centímetros, como 172';
   if (c.min !== null && n < c.min) return `O menor é ${escreve(c.min)}${un}`;
   if (c.max !== null && n > c.max) return `O maior é ${escreve(c.max)}${un}`;
   return '';
@@ -28,7 +31,7 @@ export function valoresDe(f: Ficha, t: Textos): Valores {
     const s = t[k]?.trim();
     if (!s || erroDe(campo, s)) continue;
     // A opção volta como veio: quem manda 5 espera 5, e não "5".
-    const x: string | number = numerico(campo) ? leNumero(s)! : (campo.opcoes.find((o) => String(o.v) === s)?.v ?? s);
+    const x: string | number = numerico(campo) ? numeroDe(campo, s)! : (campo.opcoes.find((o) => String(o.v) === s)?.v ?? s);
     if (lado) v[campo.id] = { ...(v[campo.id] as object | undefined), [lado]: x };
     else v[campo.id] = x;
   }

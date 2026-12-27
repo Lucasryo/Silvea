@@ -32,7 +32,7 @@
 
 <form onsubmit={guarda} class={{ cheio: texto }}>
   
-  <input aria-label="Anotar uma tarefa para você" placeholder={dica} maxlength="300" bind:value={texto} oninput={() => rascunho.poe(texto)} />
+  <input aria-label="Anotar uma tarefa para você" placeholder={dica} maxlength="500" bind:value={texto} oninput={() => rascunho.poe(texto)} />
   {#if l.prazo}<span class="etiqueta cor surge">{quandoVence(l.prazo)}</span>{/if}
   {#if texto}<button class="bt tinta surge" disabled={!l.texto || indo}>Anotar</button>{/if}
 </form>

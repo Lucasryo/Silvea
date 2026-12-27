@@ -8,7 +8,10 @@
   const { f, c }: { f: Fala; c: Extract<Conteudo, { t: 'resposta' }> } = $props();
   /** A de agora. A guardada pode ter menos: o que é da ficha não fica na conversa. */
   const d = $derived(f.resposta ?? c);
-  const vivas = $derived(f.resposta?.linhas);
+  let inteira = $state(false);
+  const resto = $derived(f.resposta?.resto);
+  const linhas = $derived(inteira && resto ? [...d.linhas, ...resto] : d.linhas);
+  const vivas = $derived(f.resposta && linhas as typeof f.resposta.linhas);
   const abre = $derived(f.resposta?.abre);
   const manda = (quem = c.quem): void => void conversa.manda(quem && !c.pergunta.includes(quem.nome) ? comQuem(c.pergunta, quem) : c.pergunta, { apontados: quem ? [quem] : [] });
   /** O nome curto da pergunta vira a pessoa certa. */
@@ -27,16 +30,17 @@
   {#if d.sub}<p class={['apoio', { sobe: f.fresca }]} style:--i={3}>{d.sub}</p>{/if}
   {#if d.linhas.length}
     <ul>
-      {#each d.linhas as l, i (i)}
+      {#each linhas as l, i (i)}
         {const q = $derived(vivas?.[i]?.quem)}
         {const vai = $derived(q ? () => manda(q) : vivas?.[i]?.vai)}
-        <li class={{ sobe: f.fresca }} style:--i={i + 3}>
+        <li class={{ sobe: f.fresca }} style:--i={Math.min(i, 9) + 3}>
           <svelte:element this={vai ? 'button' : 'div'} class="linha-r" role={vai ? undefined : 'presentation'} onclick={vai}><b class="corta">{l.nome}</b><span class="miudo cresce corta">{l.sub}</span>{#if l.valor}<span class="valor-r">{l.valor}</span>{/if}</svelte:element>
         </li>
       {/each}
     </ul>
   {/if}
-  {#if abre}<button class={['bt', { sobe: f.fresca }]} style:--i={8} onclick={abre}>{d.mais ? `Ver mais ${d.mais} em ${d.fonte}` : `Abrir ${d.fonte}`}</button>
+  {#if resto && !inteira}<button class={['bt', { sobe: f.fresca }]} style:--i={8} onclick={() => (inteira = true)}>Ver mais {d.mais}</button>{/if}
+  {#if abre}<button class={['bt', { sobe: f.fresca }]} style:--i={8} onclick={abre}>{d.mais && !resto ? `Ver mais ${d.mais} em ${d.fonte}` : `Abrir ${d.fonte}`}</button>
   {:else if !f.resposta}<button class="bt" disabled={conversa.indo} onclick={() => manda()}>Perguntar de novo</button>{/if}
 </section>
 

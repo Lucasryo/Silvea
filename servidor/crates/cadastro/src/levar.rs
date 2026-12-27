@@ -18,6 +18,7 @@ use axum::{
 use futures_util::{StreamExt as _, stream};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
+    areas::{self, DeOutra},
     banco::Tx,
     erro::{Caminho, Corpo},
     sessao::Quem,
@@ -369,13 +370,96 @@ const ESCONDE: &[&str] = &["clinica_id", "senha_hash", "pin_hash", "pin_erros", 
 const COLUNA_DE_SAUDE: &[&str] = &["alergia_perguntada_em", "alergia_perguntada_por"];
 /// O mesmo para linhas: o aviso de alergia traz a substância que a pessoa contou na pré-consulta, e o que a IA leu para o
 /// Assistente é da conversa de quem escreveu, que ninguém mais abre.
-fn linhas_que_vao(tabela: &str, ve: bool) -> &'static str {
-    match tabela {
+fn linhas_que_vao(tabela: &str, ve: bool, separa: &Separa) -> String {
+    let base = match tabela {
         "avisos_paciente" if !ve => "x.tipo <> 'alergia'",
         "ia_pedidos" => "x.assunto <> 'conversa'",
         _ => "true",
+    };
+    match separa.as_ref().and_then(|(minha, outra)| da_profissao(tabela, minha, outra)) {
+        Some(c) => format!("{base} and {c}"),
+        None => base.to_owned(),
     }
 }
+
+/// Do prontuário, o que é de todas as profissões: alergia, o que veio de outro sistema, o óbito e o que a casa cadastra.
+#[cfg(test)]
+const DE_TODAS: &[&str] = &["alergias", "trazidos", "obitos", "alimentos_da_clinica"];
+
+/// O prontuário é por profissão: quem atende numa leva o da sua. Diz que linha `x` fica, ou nada quando a tabela é de todas.
+/// Só entram na frase os ids que o banco deu e a área, que é da lista fixa.
+fn da_profissao(tabela: &str, minha: &str, outra: &DeOutra) -> Option<String> {
+    let lista = |l: &[Uuid]| {
+        let l: Vec<String> = l.iter().map(|i| format!("'{i}'")).collect();
+        format!("array[{}]::uuid[]", l.join(","))
+    };
+    let (gente, contas) = (lista(&outra.profissionais), lista(&outra.usuarios));
+    let de = |coluna: &str| format!("({coluna} = any({gente})) is not true");
+    let por = |coluna: &str| format!("({coluna} = any({contas})) is not true");
+    let em = |coluna: &str, mae: &str| {
+        da_profissao(mae, minha, outra).map(|c| format!("{coluna} in (select x.id from {mae} x where {c})"))
+    };
+    Some(match tabela {
+        "atendimentos" | "receitas" | "infusoes" | "imagem_pedidos" => de("x.profissional_id"),
+        "planos_alimentares" => de("x.profissional_id"),
+        "documentos" => {
+            format!("(x.assina not in ('profissional', 'os_dois') or {})", de("x.profissional_id"))
+        }
+        "aplicacoes" | "avaliacoes" | "pes_achados" | "mapa_achados" | "degluticoes" => por("x.feita_por"),
+        "anexos" => format!(
+            "(x.tipo = 'documento' or {} or exists (select from importacoes m join importacao_linhas l \
+                 on l.importacao_id = m.id where m.tipo = 'arquivos' and l.alvo_id = x.id))",
+            por("x.enviado_por")
+        ),
+        "exames" => por("x.registrado_por"),
+        "vacinas" => por("x.registrada_por"),
+        "arcadas" => por("x.mudada_por"),
+        "arcada_versoes" | "ia_pedidos" => por("x.usuario_id"),
+        "sigilosas" | "relacoes" => por("x.autor_id"),
+        "recordatorios" | "receitas_de_cozinha" => por("x.criado_por"),
+        // Não dizem quem fez, ou só existem numa profissão.
+        "internacoes"
+        | "internacao_cuidados"
+        | "internacao_feitos"
+        | "cirurgias"
+        | "cirurgia_linha"
+        | "prevencoes" => format!("'{minha}' = 'veterinaria'"),
+        "tratamentos" | "casa_programas" | "casa_modelos" => {
+            format!("(x.area is null or x.area = '{minha}')")
+        }
+        "adendos" => em("x.atendimento_id", "atendimentos")?,
+        "vig_usos" => format!("(x.atendimento_id is null or {})", em("x.atendimento_id", "atendimentos")?),
+        "checagens" => em("x.infusao_id", "infusoes")?,
+        "exame_itens" => em("x.exame_id", "exames")?,
+        "relacoes_versoes" => em("x.relacao_id", "relacoes")?,
+        "casa_marcas" => em("x.programa_id", "casa_programas")?,
+        "tratamento_sessoes" | "tratamento_metas" => em("x.tratamento_id", "tratamentos")?,
+        "tratamento_meta_passos" => em("x.meta_id", "tratamento_metas")?,
+        "estudos" => format!("(x.pedido_id is null or {})", em("x.pedido_id", "imagem_pedidos")?),
+        "estudo_series" | "estudo_instancias" | "estudo_marcas" => em("x.estudo_id", "estudos")?,
+        "preconsultas" | "videos" => {
+            format!(
+                "x.compromisso_id not in (select c.id from compromissos c where c.profissional_id = any({gente}))"
+            )
+        }
+        "papeis" => format!(
+            "(not x.clinico or case x.alvo when 'receita' then {} when 'documento' then {} when 'infusao' then {} else true end)",
+            em("x.alvo_id", "receitas")?,
+            em("x.alvo_id", "documentos")?,
+            em("x.alvo_id", "infusoes")?
+        ),
+        _ => return None,
+    })
+}
+
+/// A área de quem pede e quem é de outra, quando há o que separar.
+type Separa = Option<(&'static str, DeOutra)>;
+
+async fn separa(tx: &mut Tx, s: &Sessao) -> Resposta<Separa> {
+    let outra = areas::de_outra(tx, s).await?;
+    Ok(s.area.filter(|_| !outra.profissionais.is_empty()).map(|a| (a, outra)))
+}
+
 fn escondidas(ve: bool) -> Vec<&'static str> {
     if ve { ESCONDE.to_vec() } else { [ESCONDE, COLUNA_DE_SAUDE].concat() }
 }
@@ -439,17 +523,18 @@ pub async fn clinica(State(app): State<App>, Quem(s): Quem, Corpo(p): Corpo<Pedi
         avisa: None,
     };
     registra(&mut tx, &s, m).await?;
+    let separa = separa(&mut tx, &s).await?;
     tx.commit().await?;
 
     let (manda, recebe) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
     let (clinica, nome) = (s.clinica.id, format!("silvea-{}.zip", s.clinica.slug));
-    let leia = leia_me(&s);
+    let leia = leia_me(&s, separa.is_some());
     let ve = s.permissoes.tem(P::VerProntuario);
     tokio::spawn(async move {
         let _vaga = vaga;
         let r = tokio::time::timeout(
             Duration::from_mins(15),
-            Box::pin(monta(&app, clinica, leia, (&tabelas, ve), &manda)),
+            Box::pin(monta(&app, clinica, leia, (&tabelas, ve, &separa), &manda)),
         )
         .await;
         if !matches!(r, Ok(Ok(()))) {
@@ -474,7 +559,10 @@ pub async fn clinica(State(app): State<App>, Quem(s): Quem, Corpo(p): Corpo<Pedi
         .into_response())
 }
 
-fn leia_me(s: &Sessao) -> String {
+const SO_DA_MINHA: &str = "O prontuário é por profissão. Aqui está o da profissão de quem pediu, e ficou de fora o das outras: peça também \
+    a quem atende em cada uma, ou a quem tem acesso ao prontuário e não atende.";
+
+fn leia_me(s: &Sessao, separado: bool) -> String {
     let mut t = String::from(
         "Dados da clínica\r\n\r\nCada arquivo é uma tabela, com ponto e vírgula entre as colunas e acentos em UTF-8.\r\n\
          Dinheiro está em centavos e horário em UTC. As colunas que terminam em _id ligam uma tabela à outra.\r\n\
@@ -486,6 +574,9 @@ fn leia_me(s: &Sessao) -> String {
         for f in faltam {
             t.push_str(&format!("- {f}\r\n"));
         }
+    }
+    if separado {
+        t.push_str(&format!("\r\n{SO_DA_MINHA}\r\n"));
     }
     if s.permissoes.tem(P::VerProntuario) {
         t.push_str(
@@ -557,7 +648,7 @@ async fn monta(
     app: &App,
     clinica: Uuid,
     leia: String,
-    (tabelas, ve): (&[&'static str], bool),
+    (tabelas, ve, separa): (&[&'static str], bool, &Separa),
     manda: &Canal,
 ) -> Resposta<()> {
     let sai = Sai::default();
@@ -574,7 +665,7 @@ async fn monta(
         let mut tx = app.tx_da_clinica(clinica).await?;
         // Uma tabela grande passa dos 5 segundos dos pedidos comuns. Só lê: não prende ninguém.
         sqlx::query("select set_config('statement_timeout', '300s', true)").execute(&mut *tx).await?;
-        let sql = copia(&mut tx, t, ve).await?;
+        let sql = copia(&mut tx, t, ve, separa).await?;
         z = escreve(z, &sai, manda, move |z| {
             z.start_file(format!("{t}.csv"), como)?;
             z.write_all("\u{feff}".as_bytes())?;
@@ -612,7 +703,7 @@ async fn colunas(tx: &mut Tx, tabela: &str, ve: bool) -> Resposta<Vec<(String, S
 }
 
 /// Os nomes saem da lista fixa daqui e do catálogo do banco, sempre entre aspas: nada que alguém digitou entra no texto.
-async fn copia(tx: &mut Tx, tabela: &str, ve: bool) -> Resposta<String> {
+async fn copia(tx: &mut Tx, tabela: &str, ve: bool, separa: &Separa) -> Resposta<String> {
     let c: Vec<String> = colunas(tx, tabela, ve)
         .await?
         .into_iter()
@@ -630,7 +721,7 @@ async fn copia(tx: &mut Tx, tabela: &str, ve: bool) -> Resposta<String> {
     Ok(format!(
         "copy (select {} from \"{tabela}\" x where {}) to stdout with (format csv, header, delimiter ';')",
         c.join(", "),
-        linhas_que_vao(tabela, ve)
+        linhas_que_vao(tabela, ve, separa)
     ))
 }
 
@@ -647,6 +738,7 @@ pub async fn paciente(
     let mut tx = app.tx(&s).await?;
     let ha = sqlx::query("select 1 from pacientes where id = $1").bind(id).fetch_optional(&mut *tx).await?;
     ha.ok_or(Erro::NaoEncontrado)?;
+    let separa = separa(&mut tx, &s).await?;
     // Uma ida só: cada tabela que ela tem, com a coluna que diz de quem é a linha.
     let do_paciente: Vec<String> =
         sqlx::query_scalar("select tabela from tabelas_do_paciente() order by tabela")
@@ -664,7 +756,7 @@ pub async fn paciente(
                      (select coalesce(array_agg(a.attname::text), '{{}}') from pg_attribute a \
                       where a.attrelid = 'public.\"{t}\"'::regclass and a.atttypid = 'bytea'::regtype))) \
                    from \"{t}\" x where {onde} and {}) as l",
-                linhas_que_vao(t, ve)
+                linhas_que_vao(t, ve, &separa)
             )
         })
         .collect();
@@ -696,6 +788,8 @@ pub async fn paciente(
     r.insert(
         "aviso".into(),
         json!(match (ve, s.permissoes.tem(P::VerFinanceiro)) {
+            (true, true) if separa.is_some() =>
+                "Os arquivos estão na lista de anexos e são baixados um a um.",
             (true, true) =>
                 "Tudo que a clínica guarda desta pessoa. Os arquivos estão na lista de anexos e são baixados um a um.",
             (true, false) =>
@@ -705,7 +799,30 @@ pub async fn paciente(
                 "Sem o prontuário e sem os pagamentos: quem pediu não tem acesso a eles. Peça também a quem tem.",
         }),
     );
+    if separa.is_some() {
+        r.insert("aviso_da_profissao".into(), json!(SO_DA_MINHA));
+    }
     r.insert("dados".into(), v);
     let nome = HeaderValue::from_static("attachment; filename=\"ficha.json\"");
     Ok(([(header::CONTENT_DISPOSITION, nome)], Json(r)).into_response())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// Se falhou: tabela nova de prontuário. Diga em `da_profissao` de quem é cada linha, ou em `DE_TODAS` por que é comum.
+    #[test]
+    fn toda_tabela_do_prontuario_diz_de_que_profissao_e() {
+        let outra = DeOutra { profissionais: vec![Uuid::from_u128(1)], usuarios: vec![Uuid::from_u128(2)] };
+        for (t, p) in VAI {
+            let separa = da_profissao(t, "fono", &outra).is_some();
+            let comum = DE_TODAS.contains(t);
+            if *p == P::VerProntuario {
+                assert!(separa != comum, "{t}");
+            } else {
+                assert!(!separa && !comum, "{t} não é do prontuário");
+            }
+        }
+    }
 }

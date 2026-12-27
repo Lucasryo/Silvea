@@ -62,7 +62,13 @@ pub struct Paciente {
     pub nascimento: Option<Date>,
     /// Anos completos no dia do papel. [`idade`] faz a conta.
     pub idade: Option<u16>,
+    /// "3 meses": criança e filhote não têm ano para contar. Vale no lugar de `idade` quando vem.
+    pub idade_escrita: Option<String>,
     pub sexo: Option<String>,
+    /// "Gato, siamês". Só animal tem.
+    pub especie: Option<String>,
+    /// O último medido, com a data: "4,2 kg, medido em 12/12/2026". Só animal tem.
+    pub peso: Option<String>,
     /// Do tutor, quando o paciente é animal.
     pub endereco: Option<String>,
     pub telefone: Option<String>,

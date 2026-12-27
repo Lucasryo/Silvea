@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { le, pede, recado } from '../../nucleo/api';
+  import { ehErro, le, pede, recado } from '../../nucleo/api';
   import { avisos } from '../../nucleo/avisos.svelte';
   import { uuid7 } from '../../nucleo/id';
   import { sessao } from '../../nucleo/sessao.svelte';
@@ -9,6 +9,7 @@
   import Osso from '../../pecas/novas/Osso.svelte';
   import Pop from '../../pecas/Pop.svelte';
   import { tudo, vigia } from '../../dinheiro/fonte.svelte';
+  import Duvida from '../Duvida.svelte';
   import { pal } from '../palavras.svelte';
   import { ate } from '../tempo';
   import type { Dose, Prevencao, TipoPrevencao } from '../tipos';
@@ -25,6 +26,9 @@
   const vacina = sessao.tem('vacinas'), previne = pal.bicho && sessao.tem('veterinaria');
   let erro = $state('');
   let indo = $state(false);
+  /** A mesma vacina já está neste dia: quem sabe se é outra dose é quem aplicou. */
+  let duvida = $state('');
+  $effect(() => { void JSON.stringify(v); duvida = ''; });
   let papel = $state.raw<Origem | null>(null);
   let v = $state<{ id: string; vacina: string; dose: string; aplicada_em: string; lote: string; fabricante: string; validade: string; local: string; fora: boolean; proxima_em: string } | null>(null);
   // A enfermagem dá a vacina e escreve na carteira.
@@ -52,21 +56,22 @@
   const daqui = (dias: number): string => somaDias(v!.aplicada_em || sessao.hoje, dias);
   const ATALHOS = [[21, '21 dias'], [30, '30 dias'], [180, '6 meses'], [365, '1 ano']] as const;
   const vencido = $derived(Boolean(v?.validade && v.validade < v.aplicada_em));
-  async function guarda(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function guarda(e?: SubmitEvent, outra = false): Promise<void> {
+    e?.preventDefault();
     if (!v!.vacina.trim()) return void (erro = 'Diga qual vacina.');
     if (vencido) return void (erro = 'Este lote já tinha vencido no dia da dose. Confira a validade.');
     indo = true;
-    erro = '';
+    erro = duvida = '';
     try {
       const { fora, ...x } = v!;
-      await pede('POST', `/pacientes/${paciente}/vacinas`, { ...Object.fromEntries(Object.entries(x).map(([k, q]) => [k, q.trim() || null])), fora }, { repete: true });
+      await pede('POST', `/pacientes/${paciente}/vacinas`, { ...Object.fromEntries(Object.entries(x).map(([k, q]) => [k, q.trim() || null])), fora, ...(outra && { outra }) }, { repete: true });
       avisos.mostra(`${x.vacina.trim()} na carteira`);
       v = null;
       await busca();
       onmudou?.();
     } catch (x) {
-      erro = recado(x);
+      if (ehErro(x, 'ja_anotada')) duvida = recado(x);
+      else erro = recado(x);
     }
     indo = false;
   }
@@ -92,7 +97,7 @@
           <label class="campo"><span>Vacina</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" list="{id}-v" bind:value={v.vacina} autofocus={!v.vacina} autocomplete="off" maxlength="80" /><datalist id="{id}-v">{#each grupos as g (g.nome)}<option value={g.nome}></option>{/each}</datalist></label>
           <label class="campo"><span>Dose</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" bind:value={v.dose} autofocus={Boolean(v.vacina)} autocomplete="off" maxlength="40" placeholder="Primeira, reforço" /></label>
           <label class="campo"><span>Dia da dose</span><input class="entrada" type="date" max={sessao.hoje} bind:value={v.aplicada_em} /></label>
-          <label class="campo"><span>Onde aplicou</span><input class="entrada" bind:value={v.local} autocomplete="off" maxlength="60" placeholder="Braço esquerdo" /></label>
+          <label class="campo"><span>Onde aplicou</span><input class="entrada" bind:value={v.local} autocomplete="off" maxlength="60" placeholder={pal.bicho ? 'Coxa direita' : 'Braço esquerdo'} /></label>
         </div>
         <label class="marca"><input type="checkbox" bind:checked={v.fora} /><span>Foi tomada em outro lugar</span></label>
         {#if !v.fora}<div class="dois tres sobe">
@@ -104,6 +109,7 @@
           <div class="linha quebra"><input id="{id}-p" class="entrada data" type="date" min={v.aplicada_em} bind:value={v.proxima_em} />{#each ATALHOS as [n, t] (n)}<button type="button" class="pilula" aria-pressed={v.proxima_em === daqui(n)} onclick={() => (v!.proxima_em = v!.proxima_em === daqui(n) ? '' : daqui(n))}>{t}</button>{/each}</div>
           <small class="apoio">Quem diz é você. Em branco, ninguém é chamado.</small></div>
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+        {#if duvida}<Duvida texto={duvida} sim="É outra dose" {indo} onsim={() => guarda(undefined, true)} />{/if}
         <div class="linha"><button type="button" class="bt cresce" onclick={() => (v = null)}>Voltar</button><button class="bt tinta cresce" disabled={indo}>Guardar a dose</button></div>
       </form>
     {:else if p}<DaPrevencao {paciente} {...p} {usados} onvolta={() => (p = null)} onpronto={() => { p = null; void busca(); onmudou?.(); }} />
@@ -117,7 +123,7 @@
         {#each grupos as g, i (g.nome)}
           <li class="sobe" style:--i={i}>
             <div class="linha larga"><b>{g.nome}</b>{#if g.proxima}<span class={['prox', { tarde: g.proxima <= sessao.hoje }]}>{ate(g.proxima, sessao.hoje)}</span>{/if}{#if edita}<button class="bt solto" aria-label="Registrar outra dose de {g.nome}" onclick={() => nova(g.nome, g.doses[0]?.fabricante)}>Outra dose</button>{/if}</div>
-            <ol>{#each g.doses as d (d.id)}<li class="dose"><span class="dia">{diaCheio(d.aplicada_em)}</span><span class="cresce">{d.dose ?? 'Dose'}<small>{[d.fora ? 'tomada em outro lugar' : '', d.lote && `lote ${d.lote}`, d.fabricante, d.local?.toLowerCase(), d.por && !d.fora && `por ${d.por}`].filter(Boolean).join(', ')}</small></span>{#if edita && d.aplicada_em === sessao.hoje}<button class="bt solto" aria-label="Tirar a dose de {g.nome} de hoje" onclick={() => tira(d)}>Tirar</button>{/if}</li>{/each}</ol>
+            <ol>{#each g.doses as d (d.id)}<li class="dose"><span class="dia">{diaCheio(d.aplicada_em)}</span><span class="cresce">{d.dose ?? 'Dose'}<small>{[d.fora ? 'tomada em outro lugar' : '', d.lote && `lote ${d.lote}`, d.fabricante, d.local?.toLowerCase(), d.por && !d.fora && `por ${d.por}`].filter(Boolean).join(', ')}</small></span>{#if edita && (d.pode_apagar ?? d.aplicada_em === sessao.hoje)}<button class="bt solto" aria-label="Tirar a dose de {g.nome}, {diaCheio(d.aplicada_em)}" onclick={() => tira(d)}>Tirar</button>{/if}</li>{/each}</ol>
           </li>
         {/each}
       </ul>{/if}

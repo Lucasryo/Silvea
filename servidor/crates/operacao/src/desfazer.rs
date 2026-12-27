@@ -15,6 +15,12 @@ use nucleo::{
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::{
+    ajustes,
+    frases::{Regra, frase},
+    rotinas::gatilhos::{self, Voz},
+};
+
 /// Depois disto, apagar um recado para todos esconderia uma conversa que já serviu de base para alguém.
 const PRAZO_DO_RECADO_MIN: i32 = 60;
 
@@ -69,7 +75,7 @@ const TABELAS: &[Tabela] = &[
             NOME,
             ("unidade", "a unidade", Tipo::Texto),
             ("unidades", "o plural da unidade", Tipo::Texto),
-            ("passo", "de quanto em quanto conta", Tipo::Texto),
+            ("passo", "o fornecedor vende de", Tipo::Texto),
             ("entrega_dias", "os dias de entrega", Tipo::Texto),
             ATIVO,
         ],
@@ -119,7 +125,7 @@ const TABELAS: &[Tabela] = &[
     )
     .frase(do_horario),
     Tabela::nova("feriados", "o feriado", &[NOME]).frase(do_feriado),
-    Tabela::nova("ajustes", "o ajuste", &[]).frase(do_ajuste),
+    Tabela::nova("ajustes", "o ajuste", &[]).frase(do_ajuste).feito(ajuste_mudado),
     Tabela::nova(
         "regras",
         "a regra",
@@ -129,7 +135,8 @@ const TABELAS: &[Tabela] = &[
             ("limite", "o limite", Tipo::Texto),
         ],
     )
-    .frase(da_regra),
+    .frase(da_regra)
+    .feito(regra_mudada),
     Tabela::nova("rotina_feitos", "o que a rotina fez", &[]).frase(calada),
 ];
 
@@ -243,12 +250,53 @@ fn do_feriado(l: &Linha, _: &Nomes) -> Option<String> {
 }
 
 fn do_ajuste(l: &Linha, _: &Nomes) -> Option<String> {
-    let nome = l.chave.replace('_', " ");
-    Some(if l.nasceu {
-        format!("O ajuste {nome} volta ao padrão.")
+    let (nome, antes, depois) = ajustes::diz(&l.chave, l.antes.get("valor"), l.depois.get("valor"))?;
+    Some(format!("{nome} volta de {depois} para {antes}."))
+}
+
+fn ajuste_mudado(l: &Linha, _: &Nomes) -> Option<String> {
+    let (nome, antes, depois) = ajustes::diz(&l.chave, l.antes.get("valor"), l.depois.get("valor"))?;
+    Some(format!("{nome}: {antes} para {depois}"))
+}
+
+/// "Desligada. Quando o paciente não confirma até 1 hora antes, avisar a recepção para ligar."
+fn regra_mudada(l: &Linha, n: &Nomes) -> Option<String> {
+    if l.antes.len() == 1 && l.mudou("ordem") {
+        return Some("As regras trocaram de ordem".into());
+    }
+    let mut sai: Vec<String> = vec![];
+    if l.mudou("ligada") {
+        let ligou = l.v("ligada").and_then(Value::as_bool) == Some(true);
+        sai.push(if ligou { "Ligada" } else { "Desligada" }.into());
+    }
+    let jeito = |v: Option<&Value>| match v.and_then(Value::as_str) {
+        Some("sozinha") => "Faz sozinha",
+        Some("prepara") => "Espera o sim",
+        _ => "Só mostra",
+    };
+    if l.mudou("nivel") {
+        sai.push(format!("{} para {}", jeito(l.antes.get("nivel")), jeito(l.depois.get("nivel"))));
+    }
+    if l.mudou("passos") {
+        sai.push("O caminho mudou".into());
+    }
+    let quando = l.t("quando")?;
+    sai.push(if l.t("acao") == Some(gatilhos::ACAO) {
+        let voz = Voz { um: "paciente", dono: "paciente", ato: "consulta" };
+        format!("Quando {}", gatilhos::acha(quando)?.quando(&voz))
     } else {
-        format!("O ajuste {nome} volta ao que era antes.")
-    })
+        let r = Regra {
+            id: Uuid::nil(),
+            quando: quando.to_owned(),
+            limite: l.v("limite").and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok()),
+            acao: l.t("acao")?.to_owned(),
+            exceto: l.t("exceto").map(str::to_owned),
+            profissional: None,
+            ligada: true,
+        };
+        frase(&r, n.nome(l.v("profissional_id"))).trim_end_matches('.').to_owned()
+    });
+    Some(sai.join(". "))
 }
 
 fn da_regra(l: &Linha, _: &Nomes) -> Option<String> {

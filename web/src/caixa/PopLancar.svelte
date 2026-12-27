@@ -41,7 +41,8 @@
   onMount(() => void tudo<Convenio>('/convenios').then((r) => (convenios = r.itens.filter((c) => c.ativo)), () => {}));
   const cada = $derived(divide(valor ?? 0, parcelas));
   const quando = $derived(datas(vence, parcelas));
-  const vale = $derived(descricao.trim().length > 1 && Boolean(valor) && !indo);
+  const falta = $derived(!valor ? 'Escreva um valor maior que zero.' : descricao.trim().length < 2 ? 'Diga o que é.' : '');
+  const vale = $derived(!falta && !indo);
   async function lanca(e: SubmitEvent, fecha: () => void): Promise<void> {
     e.preventDefault();
     if (!vale) return;
@@ -80,7 +81,7 @@
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     </form>
   {/snippet}
-  {#snippet pe()}<button class="bt tinta todo" data-mao-fim form="lancar" disabled={!vale}>{valor ? `Prever ${reais(valor)}` : 'Prever'}</button>{/snippet}
+  {#snippet pe()}{#if falta}<p class="miudo" role="status">{falta}</p>{/if}<button class="bt tinta todo" data-mao-fim form="lancar" disabled={!vale}>{valor ? `Prever ${reais(valor)}` : 'Prever'}</button>{/snippet}
 </Pop>
 
 <style>

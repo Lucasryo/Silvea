@@ -3,14 +3,14 @@
   import { le, recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { alta, diaCurto, diaFalado, partes, somaDias } from '../nucleo/tempo';
+  import { alta, diaCurto, diaFalado, horaDe, partes, somaDias } from '../nucleo/tempo';
   import type { Id, Instante } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { naLinha } from '../pecas/novas/linha';
   import Osso from '../pecas/novas/Osso.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Segmento from '../pecas/Segmento.svelte';
-  import type { Ocorrencia, Ocorrencias } from './dados';
+  import { grau, type Ocorrencia, type Ocorrencias } from './dados';
   import type { Dados } from './dados.svelte';
   import PopOcorrencia from './PopOcorrencia.svelte';
 
@@ -55,6 +55,12 @@
     const x = partes(q, sessao.fuso).dia;
     return x === sessao.hoje || x === somaDias(sessao.hoje, -1) ? alta(diaFalado(x, sessao.hoje)) : diaCurto(x);
   };
+  /** O que abriu a ocorrência fica escrito; embaixo, como o aparelho está agora. */
+  const agora = (o: Ocorrencia): string => {
+    if (o.corrigida) return `A leitura foi corrigida para ${grau(o.corrigida.atual)} °C`;
+    if (!o.ultima || o.conferida) return '';
+    return `Última leitura: ${grau(o.ultima.atual)} °C, ${diaFalado(o.ultima.dia, sessao.hoje)} às ${horaDe(o.ultima.quando, sessao.fuso)}${o.ultima.fora ? ', ainda fora da faixa' : ', de volta à faixa'}`;
+  };
   const passo = (o: Ocorrencia): { t: string; tom: string } => (o.conferida ? { t: 'Conferida', tom: 'feito' } : o.atrasada ? { t: 'Prazo passou', tom: 'critico' } : !o.acao ? { t: 'Falta a ação', tom: 'atencao' } : !o.responsavel ? { t: 'Falta o responsável', tom: 'atencao' } : { t: 'Falta conferir', tom: '' });
 </script>
 
@@ -71,7 +77,7 @@
       {#each v!.itens as o (o.id)}
         {const p = $derived(passo(o))}
         <tr data-id={o.id} class="toca" onclick={naLinha((e) => (pop = { o, de: origemDe(e.target as Element) }))}>
-          <td class="um"><button class="nome" onclick={(e) => (pop = { o, de: origemDe(e) })}>{o.o_que}</button></td>
+          <td class="um"><button class="nome" onclick={(e) => (pop = { o, de: origemDe(e) })}>{o.o_que}</button>{#if agora(o)}<small class="agora">{agora(o)}</small>{/if}</td>
           <td class="tres apagado">{dia(o.aberta_em)}</td>
           <td class="larga apagado">{o.responsavel?.nome ?? ''}</td>
           <td class="larga apagado">{o.prazo ? diaCurto(o.prazo) : ''}</td>
@@ -89,6 +95,11 @@
 <style>
   .alto {
     margin-bottom: 14px;
+  }
+  .agora {
+    display: block;
+    color: var(--tinta-2);
+    white-space: normal;
   }
   .nada {
     max-width: 520px;

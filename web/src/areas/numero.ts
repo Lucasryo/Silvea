@@ -6,6 +6,11 @@ export function leNumero(t: string): number | null {
   const n = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
   return /^-?\d*\.?\d+\.?$|^-?\d+\.?$/.test(n) ? Number(n) : NaN;
 }
+/** Altura se guarda em centímetros. "1,72" é a mesma altura dita em metros: vira 172. Nulo é o que não está em metros. */
+export function deMetros(campo: string, t: string): number | null {
+  const n = campo === 'altura' && /[.,]/.test(t) ? leNumero(t) : null;
+  return n !== null && n >= 0.3 && n <= 2.6 ? Math.round(n * 1000) / 10 : null;
+}
 /** Sem zero sobrando no fim: 72, 72,4. Com `casas`, no máximo tantas. */
 export function escreve(n: number | null | undefined, casas = 2): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '';

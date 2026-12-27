@@ -60,6 +60,19 @@ describe('de remédio e de pessoa', () => {
     expect(m('a Nair pode tomar ibuprofeno?')).toEqual(['posso', 'ibuprofeno', 'nair']);
     expect(m('A Nair tem alergia a dipirona?')).toEqual(['posso', 'dipirona', 'nair']);
     expect(m('qual a dose de amoxicilina para criança?')).toEqual(['dose', 'amoxicilina', '']);
+    expect(m('qual a dose de dipirona para a Nair?')).toEqual(['dose', 'dipirona', 'nair']);
+    expect(m('dose de amoxicilina pra ela')).toEqual(['dose', 'amoxicilina', '']);
+    expect(m('qual a dose de amoxicilina para o Lucas Prado')).toEqual(['dose', 'amoxicilina', 'lucas prado']);
+    expect(m('qual a dose para a Nair de amoxicilina?')).toEqual(['dose', 'amoxicilina', 'nair']);
+    expect(m('quantos mg de amoxicilina dou para a Nair?')).toEqual(['dose', 'amoxicilina', 'nair']);
+    expect(m('quantas gotas de dipirona para o Lucas?')).toEqual(['dose', 'dipirona', 'lucas']);
+    expect(m('dose de dipirona para dor de cabeça')).toEqual(['dose', 'dipirona', '']);
+    expect(m('qual a dose de dipirona')).toEqual(['dose', 'dipirona', '']);
+    expect(m('posso dar apoquel pro Thor?')).toEqual(['posso', 'apoquel', 'thor']);
+    expect(m('bula do apoquel pro Thor')).toEqual(['geral', 'apoquel', 'thor']);
+    expect(m('posso dar dipirona pro cachorro Thor')).toEqual(['posso', 'dipirona', 'thor']);
+    expect(m('dipirona faz mal para a Nair?')).toEqual(['posso', 'dipirona', 'nair']);
+    expect(m('posso dar dipirona?')).toEqual(['posso', 'dipirona', '']);
     expect(m('bula da dipirona')).toEqual(['geral', 'dipirona', '']);
     expect(m('losartana é controlado?')).toEqual(['geral', 'losartana', '']);
     expect(m('clonazepam precisa de receita especial?')).toEqual(['geral', 'clonazepam', '']);
@@ -79,13 +92,15 @@ describe('de remédio e de pessoa', () => {
     expect(g('a Nair está devendo?')).toEqual(['deve', 'nair']);
     expect(g('quais as alergias da Nair?')).toEqual(['alergia', 'nair']);
     expect(g('a Nair tem alergia?')).toEqual(['alergia', 'nair']);
+    for (const t of ['a Nair tem alergia a quê?', 'A Nair é alérgica?', 'alergia da Nair', 'a Nair é alérgica a quê', 'a Nair tem alergia a algum remédio?', 'a Nair tem alergia de quê?', 'a que a Nair é alérgica?', 'que alergia a Nair tem?', 'quais alergias a Nair tem?']) expect(g(t), t).toEqual(['alergia', 'nair']);
+    for (const t of ['tem alergia a quê?', 'ela é alérgica?', 'ela tem alergia a quê?', 'tem alergia?', 'alérgica a quê?', 'tem alguma alergia?', 'alergias dela', 'alergia?', 'ela tem alergia a alguma coisa?', 'o paciente tem alergia a que remédio?']) expect(g(t), t).toEqual(['alergia', '']);
     expect(g('quando a Nair veio pela última vez?')).toEqual(['veio', 'nair']);
     expect(g('última consulta da Nair')).toEqual(['veio', 'nair']);
     expect(g('quando a Nair volta?')).toEqual(['volta', 'nair']);
     expect(g('próxima sessão do Lucas')).toEqual(['volta', 'lucas']);
   });
   it('não toma o lugar do que já era outra coisa', () => {
-    for (const [t, tema] of [['quem está devendo?', 'deve'], ['resumo do dia', undefined], ['quem é o próximo?', undefined], ['próximo horário livre da Dra. Marina', 'livre'], ['quanto entrou hoje', 'entrou'], ['posso passar a Nair para amanhã?', undefined], ['posso dar desconto para a Nair?', undefined], ['quem tem alergia?', undefined], ['quem vem amanhã?', 'quem_vem'], ['última consulta do dia', 'atendidos'], ['receita amoxicilina 500 para a Nair', undefined], ['marca a Nair amanhã às 15h', undefined], ['atestado de 2 dias para a Nair', undefined]] as const) {
+    for (const [t, tema] of [['quem está devendo?', 'deve'], ['resumo do dia', undefined], ['quem é o próximo?', undefined], ['próximo horário livre da Dra. Marina', 'livre'], ['quanto entrou hoje', 'entrou'], ['posso passar a Nair para amanhã?', undefined], ['posso dar desconto para a Nair?', undefined], ['quem tem alergia?', undefined], ['quantos horários para a Marina?', undefined], ['quantas pessoas para o Davi hoje?', 'atendidos'], ['quem vem amanhã?', 'quem_vem'], ['última consulta do dia', 'atendidos'], ['receita amoxicilina 500 para a Nair', undefined], ['marca a Nair amanhã às 15h', undefined], ['atestado de 2 dias para a Nair', undefined]] as const) {
       const p = entende(t, HOJE);
       expect(p?.remedio ?? p?.pessoa, t).toBeUndefined();
       if (tema) expect(p?.tema, t).toBe(tema);

@@ -1,7 +1,7 @@
 import { diaCurto, diaDaSemana, diaFalado, duracao, horaDe, partes, SEMANA } from '../nucleo/tempo';
 import { lista as junta, plural, primeiro } from '../nucleo/texto';
 import type { Compromisso, Dia, Espera, Id, Instante, Periodo, Profissional } from '../nucleo/tipos';
-import { espera } from './grade';
+import { espera, sobe, type Faixa } from './grade';
 
 export const PERIODOS: { v: Periodo; t: string }[] = [{ v: 'manha', t: 'de manhã' }, { v: 'tarde', t: 'de tarde' }, { v: 'noite', t: 'de noite' }];
 export const periodoDe = (min: number): Periodo => (min < 720 ? 'manha' : min < 1080 ? 'tarde' : 'noite');
@@ -14,8 +14,46 @@ export function falaQuando(e: Pick<Espera, 'dias' | 'periodos' | 'aviso_min'>): 
 }
 const duracaoLonga = (min: number): string => (min >= 1440 ? plural(Math.round(min / 1440), 'dia', 'dias') : duracao(min));
 
+/** O dia do buraco, o de hoje e o minuto de agora: é o que falta para saber quanto aviso dá para dar. */
+export interface Quando { dia: Dia; hoje: Dia; agora: number }
+/**
+ * O primeiro começo que serve a quem espera dentro de um pedaço livre: o dia e a parte do dia que a pessoa pediu, o
+ * aviso de que precisa e o tempo do serviço. Nulo é não serve. A lista de Cabe alguém e a vaga que abriu usam esta conta.
+ */
+export function comecoPara(e: Pick<Espera, 'dias' | 'periodos' | 'aviso_min'>, f: Faixa, dura: number, q: Quando): number | null {
+  if (e.dias?.length && !e.dias.includes(diaDaSemana(q.dia))) return null;
+  const ate = (Date.parse(q.dia) - Date.parse(q.hoje)) / 60_000 - q.agora;
+  for (let m = f.de; m + dura <= f.ate; m = sobe(m + 1)) {
+    if (ate + m >= (e.aviso_min ?? 0) && (!e.periodos?.length || e.periodos.includes(periodoDe(m)))) return m;
+  }
+  return null;
+}
+/** A preferência escrita à mão que fala de outra parte do dia: a pessoa continua na lista, mas depois. */
+const contra = (e: Espera, m: number): number => Number(/manh/i.test(e.preferencia ?? '') ? m >= 720 : /tarde/i.test(e.preferencia ?? '') ? m < 720 : /noite/i.test(e.preferencia ?? '') && m < 1080);
+const naVez = (m: number) => (a: Espera, b: Espera): number => contra(a, m) - contra(b, m) || a.criado_em.localeCompare(b.criado_em);
+
+/**
+ * Quem da espera cabe num pedaço livre de alguém, separado pela hora em que cada um pode começar. `fora` é quem já vem
+ * neste dia.
+ */
+export function quemEspera(prof: Profissional, f: Faixa, esperam: Espera[], fora: Set<Id>, q: Quando): { min: number; quem: Espera[] }[] {
+  const por = new Map<number, Espera[]>();
+  for (const e of esperam) {
+    const dura = prof.tipos.find((t) => t.id === e.tipo_id)?.duracao_min;
+    if (!dura || (e.profissional_id && e.profissional_id !== prof.id) || fora.has(e.paciente.id)) continue;
+    const m = comecoPara(e, f, dura, q);
+    if (m !== null) por.set(m, [...(por.get(m) ?? []), e]);
+  }
+  return [...por].sort(([a], [b]) => a - b).map(([m, quem]) => ({ min: m, quem: quem.sort(naVez(m)) }));
+}
+/** "Rosa e Bruno", e quantos mais. */
+export const nomesDe = (quem: Espera[], nome: (n: string) => string = (n) => n): string => {
+  const n = quem.slice(0, 2).map((e) => nome(e.paciente.nome));
+  return quem.length > 2 ? `${n.join(', ')} e mais ${quem.length - 2}` : junta(n);
+};
+
 /** Um horário que acabou de abrir porque alguém saiu dele. */
-export interface Vaga { inicio: Instante; fim: Instante; profissional_id: Id; sala_id: Id | null; de: Id }
+export interface Vaga { inicio: Instante; fim: Instante; profissional_id: Id; sala_id: Id | null; de: Id; /** Quantos minutos seguem livres a partir do começo, quando é mais do que quem saiu ocupava. */ livre_min?: number }
 export interface Cabe { id: Id; paciente: { id: Id; nome: string }; tipo_id: Id; minutos: number; porque: string; pede: string | null; espera?: Espera; vem?: Compromisso }
 
 const DIA = 86_400_000;
@@ -26,7 +64,7 @@ const min = (a: Instante, b: Instante): number => Math.round((Date.parse(b) - Da
  * pessoa e ganharia dias. Só soma e compara: ninguém é marcado sem dizer que sim.
  */
 export function quemCabe(v: Vaga, esperam: Espera[], marcados: Compromisso[], prof: Profissional | undefined, hoje: Dia, fuso: string, agora = 0): Cabe[] {
-  const cabe = min(v.inicio, v.fim);
+  const cabe = Math.max(min(v.inicio, v.fim), v.livre_min ?? 0);
   const dia = partes(v.inicio, fuso).dia;
   const dura = (t: Id): number => prof?.tipos.find((x) => x.id === t)?.duracao_min ?? Infinity;
   // Quem já vem neste dia, ou acabou de sair desta vaga, não é candidato.
@@ -37,16 +75,11 @@ export function quemCabe(v: Vaga, esperam: Espera[], marcados: Compromisso[], pr
     fora.add(x.paciente.id);
     lista.push(x);
   };
-  const h = partes(v.inicio, fuso).min / 60;
-  const falta = agora ? (Date.parse(v.inicio) - agora) / 60_000 : Infinity;
-  /** O que não combina com o que ela disse. */
-  const foge = (e: Espera): string =>
-    e.dias?.length && !e.dias.includes(diaDaSemana(dia)) ? 'Prefere outro dia' : e.periodos?.length && !e.periodos.includes(periodoDe(h * 60)) ? 'Prefere outra hora' : (e.aviso_min ?? 0) > falta ? `Pediu ${duracaoLonga(e.aviso_min!)} de aviso` : '';
-  // Quem pediu outra parte do dia continua na lista, mas depois de quem serve.
-  const contra = (e: Espera): number => Number(Boolean(foge(e)) || (/manh/i.test(e.preferencia ?? '') ? h >= 12 : /tarde/i.test(e.preferencia ?? '') ? h < 12 : /noite/i.test(e.preferencia ?? '') && h < 18));
-  for (const e of [...esperam].sort((a, b) => contra(a) - contra(b) || a.criado_em.localeCompare(b.criado_em))) {
-    if ((e.profissional_id && e.profissional_id !== v.profissional_id) || dura(e.tipo_id) > cabe) continue;
-    poe({ id: e.id, paciente: e.paciente, tipo_id: e.tipo_id, minutos: dura(e.tipo_id), porque: `Na espera desde ${diaFalado(partes(e.criado_em, fuso).dia, hoje)}${foge(e) && `. ${foge(e)}`}`, pede: [falaQuando(e), e.preferencia].filter(Boolean).join('. ') || null, espera: e });
+  const h = partes(v.inicio, fuso).min;
+  const q: Quando = agora ? { dia, hoje: partes(agora, fuso).dia, agora: partes(agora, fuso).min } : { dia, hoje, agora: -Infinity };
+  for (const e of [...esperam].sort(naVez(h))) {
+    if ((e.profissional_id && e.profissional_id !== v.profissional_id) || comecoPara(e, { de: h, ate: h + cabe }, dura(e.tipo_id), q) !== h) continue;
+    poe({ id: e.id, paciente: e.paciente, tipo_id: e.tipo_id, minutos: dura(e.tipo_id), porque: `Na espera desde ${diaFalado(partes(e.criado_em, fuso).dia, hoje)}`, pede: [falaQuando(e), e.preferencia].filter(Boolean).join('. ') || null, espera: e });
   }
   const depois = marcados.filter((c) => c.profissional_id === v.profissional_id && espera(c) && Date.parse(c.inicio) - Date.parse(v.inicio) >= 2 * DIA && min(c.inicio, c.fim) <= cabe);
   for (const c of depois.sort((a, b) => b.inicio.localeCompare(a.inicio))) {

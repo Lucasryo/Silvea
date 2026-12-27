@@ -13,17 +13,21 @@
    * O canhoto do horário: o que saiu da conversa, do jeito que a pessoa leva. É vivo: se alguém mudar o horário na
    * agenda, ele muda aqui também. Sem achar o horário, mostra o que ficou escrito.
    */
-  const { horario, campos, desfeito }: { horario: Id; campos: Linha[]; desfeito: boolean } = $props();
+  const { horario, campos, desfeito, nasceu }: { horario: Id; campos: Linha[]; desfeito: boolean; /** Foi este pedido que criou o horário: desfazer tira da agenda. Nos outros, o horário volta ao que era. */ nasceu: boolean } = $props();
   const c = $derived(agenda.comps.get(horario));
   $effect(() => {
     if (!agenda.comps.has(horario)) le<Compromisso>(`/agenda/compromissos/${horario}`).then((x) => agenda.aplica(x), () => {});
   });
   const p = $derived(c && partes(c.inicio, sessao.fuso));
-  const saiu = $derived(desfeito || c?.situacao === 'cancelado');
+  // Desfeito, vale o que está na agenda agora, e não o que o cartão guardou.
+  $effect(() => {
+    if (desfeito && !nasceu) le<Compromisso>(`/agenda/compromissos/${horario}`).then((x) => agenda.aplica(x), () => {});
+  });
+  const saiu = $derived((desfeito && nasceu) || c?.situacao === 'cancelado');
   /** Cada mês com a sua luz, para o olho reconhecer o papel. */
   const LUZ = ['mar', 'praia', 'serra', 'nuvem', 'lago', 'luz'] as const;
   const foto = $derived(p ? LUZ[Number(p.dia.slice(5, 7)) % LUZ.length]! : 'mar');
-  const sit = $derived(saiu ? 'Fora da agenda' : c ? NOME[c.situacao] : '');
+  const sit = $derived(saiu ? 'Fora da agenda' : desfeito ? 'De volta' : c ? NOME[c.situacao] : '');
 </script>
 
 {#if c && p}
@@ -35,7 +39,7 @@
       <p class="miudo">{[agenda.nomeTipo(c.tipo_id), agenda.prof(c.profissional_id)?.nome, c.sala_id && !pal.sozinho ? agenda.nomeSala(c.sala_id) : ''].filter(Boolean).join(', ')}</p>
     </div>
   </div>
-{:else}
+{:else if !desfeito}
   <dl class="escrito">{#each campos as x (x.n)}<div><dt>{x.n}</dt><dd>{x.v}</dd></div>{/each}</dl>
 {/if}
 

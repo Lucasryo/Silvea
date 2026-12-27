@@ -5,7 +5,7 @@ use nucleo::{
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-use crate::comum::{e, palco};
+use crate::comum::{com, e, palco};
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn preco_nasce_muda_e_nao_repete(dono: PgPool) {
@@ -153,7 +153,14 @@ async fn reajuste_grava_o_que_foi_visto_e_volta_inteiro(dono: PgPool) {
     let dobrado = json!({ "procedimentos": [linha(&lista[0], 1), linha(&lista[0], 2)] });
     assert_eq!(p.erro(Gerencia, "POST", rota, dobrado).await, e(422, "valor_invalido"));
 
-    p.certo(Gerencia, "POST", rota, corpo.clone()).await;
+    // Dois pedidos iguais ao mesmo tempo: os preços sobem uma vez só.
+    let (a, b) = tokio::join!(
+        p.pede(Gerencia, "POST", rota, corpo.clone()),
+        p.pede(Gerencia, "POST", rota, corpo.clone())
+    );
+    let mut st = [a.0.as_u16(), b.0.as_u16()];
+    st.sort_unstable();
+    assert_eq!(st, [200, 409], "{a:?} {b:?}");
     let agora = p.certo(Gerencia, "GET", "/procedimentos", Value::Null).await["itens"].clone();
     assert_eq!((&agora[0]["preco"], &agora[1]["preco"]), (&json!(44_000), &json!(66_000)));
     let t = do_tipo().await;
@@ -173,4 +180,18 @@ async fn reajuste_grava_o_que_foi_visto_e_volta_inteiro(dono: PgPool) {
     assert_eq!((&volta[0]["preco"], &volta[1]["preco"]), (&lista[0]["preco"], &lista[1]["preco"]));
     let t = do_tipo().await;
     assert_eq!((t.0, t.1), (antes.0, antes.1));
+}
+
+/// Maiúscula e acento não fazem outro nome.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn nome_igual_com_outra_letra_nao_entra(dono: PgPool) {
+    let p = palco(dono).await;
+    for (rota, extra) in [("/convenios", json!({})), ("/procedimentos", json!({ "preco": 100 }))] {
+        let novo = |nome: &str| com(json!({ "versao": 0, "nome": nome }), extra.clone());
+        let id = format!("{rota}/{}", novo_id());
+        p.certo(Gerencia, "PUT", &id, novo("São Lucas")).await;
+        let outro = format!("{rota}/{}", novo_id());
+        assert_eq!(p.erro(Gerencia, "PUT", &outro, novo("SAO LUCAS")).await, e(409, "nome_repetido"));
+        p.certo(Gerencia, "PUT", &id, com(novo("São LUCAS"), json!({ "versao": 1 }))).await;
+    }
 }

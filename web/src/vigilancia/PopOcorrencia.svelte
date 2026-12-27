@@ -45,6 +45,8 @@
     }
   }
   const corpo = $derived({ acao: acao.trim() || null, responsavel_id: acao.trim() || prazo ? quem : null, prazo });
+  const curto = (t: string): boolean => t.trim().length < 3;
+  const falta = $derived(!o ? (curto(oQue) ? 'Escreva o que aconteceu.' : '') : o.conferida ? '' : mexe ? (curto(acao) ? 'Escreva o que foi feito.' : '') : curto(como) ? 'Escreva como ficou.' : '');
 </script>
 
 {#snippet feito()}
@@ -64,7 +66,7 @@
     </div>
   {:else}
     <ol>
-      <li class="foi"><h3>Aconteceu</h3><p>{o.o_que}</p>{#each o.leituras as l (l.id)}<p class="apoio">{diaFalado(l.dia, sessao.hoje)}, {TURNO[l.turno]}: {grau(l.atual)} °C{l.corrigida_por ? ', corrigida depois' : l.fora ? ', fora da faixa' : ''}</p>{/each}</li>
+      <li class="foi"><h3>Aconteceu</h3><p>{o.o_que}</p>{#if o.corrigida}<p>A leitura estava errada e foi corrigida para {grau(o.corrigida.atual)} °C. {o.corrigida.motivo}</p>{:else if o.ultima && !o.leituras.some((l) => l.id === o!.ultima!.id)}<p>Última leitura: {grau(o.ultima.atual)} °C, {diaFalado(o.ultima.dia, sessao.hoje)} às {horaDe(o.ultima.quando, sessao.fuso)}.</p>{/if}{#each o.leituras as l (l.id)}<p class="apoio">{diaFalado(l.dia, sessao.hoje)}, {TURNO[l.turno]}: {grau(l.atual)} °C{l.corrigida_por ? ', corrigida depois' : l.fora ? ', fora da faixa' : ''}</p>{/each}</li>
       <li class={{ foi: o.acao && o.responsavel, agora: !o.acao || !o.responsavel }}><h3>Feito</h3>
         {#if mexe && !o.conferida}<div class="pilha">{@render feito()}</div>
         {:else}<p class="texto">{o.acao}</p><p class="apoio">{o.responsavel?.nome ?? 'Sem responsável'}{o.prazo ? `. Conferir até ${diaFalado(o.prazo, sessao.hoje)}` : ''}</p>{#if !o.conferida}<button class="bt link" onclick={() => (mexe = true)}>Mudar</button>{/if}{/if}
@@ -78,6 +80,7 @@
   {/if}
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#snippet pe(fecha)}
+    {#if falta && !erro}<span class="apoio cresce" role="status">{falta}</span>{/if}
     {#if !o}<button class="bt tinta" disabled={indo || oQue.trim().length < 3} onclick={() => faz(() => cria<Ocorrencia>('/ocorrencias', { o_que: oQue.trim(), ...corpo }), 'Ocorrência aberta.', fecha)}>Abrir ocorrência</button>
     {:else if mexe && !o.conferida}<button class="bt tinta" disabled={indo || acao.trim().length < 3} onclick={() => faz(() => muda<Ocorrencia>(`/ocorrencias/${o!.id}`, { versao: o!.versao, ...corpo }), 'Anotado. Falta conferir se resolveu.')}>Guardar o que foi feito</button>
     {:else if !o.conferida}<button class="bt tinta" disabled={indo || como.trim().length < 3} onclick={() => faz(() => anda<Ocorrencia>(`/ocorrencias/${o!.id}/conferir`, { versao: o!.versao, como_ficou: como.trim() }), 'Conferida e fechada.', fecha)}>Conferi, está resolvido</button>

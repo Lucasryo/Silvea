@@ -27,9 +27,10 @@
     {#if l.faixa}<Regua faixa={l.faixa} valor={l.atual} minima={l.minima} maxima={l.maxima} />{/if}
     {#if l.minima !== null || l.maxima !== null}<p>{[l.minima !== null && `Mínima ${grau(l.minima)} °C`, l.maxima !== null && `máxima ${grau(l.maxima)} °C`].filter(Boolean).join(', ')}</p>{/if}
     {#if l.nota}<p class="apoio">{l.nota}</p>{/if}
-    {#each antes as v, i (v.id)}<p class="antes">Antes estava {grau(v.atual)} °C, escrito por {v.por.nome}. {i === 0 ? l.motivo : antes[i - 1]!.motivo}</p>{/each}
+    <p class="apoio">Leitura não se apaga. A errada fica na folha, ao lado da certa e com o motivo.</p>
+    {#each antes as v, i (v.id)}<p class="antes">Antes estava {grau(v.atual)} °C, escrito por {v.por.nome}. Motivo da correção: {i === 0 ? l.motivo : antes[i - 1]!.motivo}</p>{/each}
   </div>
-  {#snippet pe()}<button class="bt" onclick={(e) => oncorrige(l, origemDe(e))}>Corrigir</button>{/snippet}
+  {#snippet pe()}<button class="bt" onclick={(e) => oncorrige(l, origemDe(e))}>Está errada, corrigir</button>{/snippet}
 </Pop>
 
 <style>

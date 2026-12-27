@@ -67,6 +67,37 @@ pub fn cnpj_certo(c: &str) -> bool {
     u32::from(b[12] - b'0') == digito(12) && u32::from(b[13] - b'0') == digito(13)
 }
 
+const DDDS: &[u8] = &[
+    11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 24, 27, 28, 31, 32, 33, 34, 35, 37, 38, 41, 42, 43, 44, 45,
+    46, 47, 48, 49, 51, 53, 54, 55, 61, 62, 63, 64, 65, 66, 67, 68, 69, 71, 73, 74, 75, 77, 79, 81, 82, 83,
+    84, 85, 86, 87, 88, 89, 91, 92, 93, 94, 95, 96, 97, 98, 99,
+];
+
+/// O que se diz a quem escreveu um telefone que não disca.
+pub const TELEFONE_PEDE: &str = "use o DDD e 8 ou 9 números. De outro país, comece com +.";
+
+/// Telefone que dá para discar: DDD do Brasil e 8 ou 9 números, com ou sem o 55 e o zero na frente. Começando com `+`,
+/// é de outro país, e vale de 8 a 15 números. O que vem depois de uma letra, como o ramal, não conta.
+#[must_use]
+pub fn telefone_certo(t: &str) -> bool {
+    let t = t.trim();
+    let n: String = t.chars().take_while(|c| !c.is_alphabetic()).filter(char::is_ascii_digit).collect();
+    if t.starts_with('+') && !n.starts_with("55") {
+        return (8..=15).contains(&n.len());
+    }
+    let n = match n.len() {
+        // Com o `+`, o 55 é sempre o país: depois dele ainda falta o DDD.
+        _ if t.starts_with('+') => &n[2..],
+        12 | 13 if n.starts_with("55") => &n[2..],
+        11 | 12 if n.starts_with('0') => &n[1..],
+        _ => &n,
+    };
+    let b = n.as_bytes();
+    matches!(b.len(), 10 | 11)
+        && DDDS.contains(&((b[0] - b'0') * 10 + b[1] - b'0'))
+        && if b.len() == 11 { b[2] == b'9' } else { b[2] >= b'2' }
+}
+
 /// Tira ponto, barra, traço, parêntese e espaço, e põe em maiúscula.
 #[must_use]
 pub fn so_letras(t: &str) -> String {
@@ -92,6 +123,35 @@ pub fn municipio_certo(ibge: &str, uf: Option<&str>) -> bool {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn telefone_que_da_para_discar() {
+        for certo in [
+            "(11) 90000-0101",
+            "11 4000-0000",
+            "011 90000 0101",
+            "+55 11 90000-0101",
+            "5511900000101",
+            "(11) 4000-0000 ramal 22",
+            "+351 912 345 678",
+            "+1 (212) 555-0100",
+        ] {
+            assert!(telefone_certo(certo), "{certo}");
+        }
+        for errado in [
+            "",
+            "123",
+            "90000-0101",
+            "4000-0000",
+            "(10) 90000-0101",
+            "(11) 80000-01012",
+            "119000001010",
+            "+55 90000-0101",
+            "+123",
+        ] {
+            assert!(!telefone_certo(errado), "{errado}");
+        }
+    }
 
     #[test]
     fn cpf_e_cnpj() {

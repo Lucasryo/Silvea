@@ -108,9 +108,9 @@ export class Contas {
     this.#solta();
   }
   /** O digitado vira ficha de verdade, com volta pelo desfazer de sempre. */
-  async guarda(fichas: Map<string, Record<string, number | string>>, atendimento: string | null): Promise<void> {
+  async guarda(fichas: Map<string, Record<string, number | string>>, atendimento: string | null, conferido = false): Promise<void> {
     for (const [ficha, valores] of fichas) {
-      await pede<Avaliacao>('POST', `/pacientes/${this.paciente}/avaliacoes`, { id: uuid7(), ficha, valores, atendimento_id: atendimento }, { repete: true });
+      await pede<Avaliacao>('POST', `/pacientes/${this.paciente}/avaliacoes`, { id: uuid7(), ficha, valores, atendimento_id: atendimento, ...(conferido && { conferido }) }, { repete: true });
       this.#vence({ ...this.#vencidos, ...vence(this.#texto, valores) });
       this.ditos = semVencidos(this.ditos, this.#vencidos);
       this.trocas = Object.fromEntries(Object.entries(this.trocas).filter(([k]) => !(k in valores)));

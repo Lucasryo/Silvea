@@ -4,7 +4,7 @@
   import { Mesa } from './mesa.svelte';
   import Regua from './Regua.svelte';
   import Tabela from './Tabela.svelte';
-  import { COMUNS } from './regra';
+  import { COMUNS, temNele } from './regra';
   import type { Item, Plano, PlanoCurto, Refeicao as R } from './tipos';
   import { escreve } from '../numero';
   import { le, pede, recado } from '../../nucleo/api';
@@ -13,7 +13,7 @@
   import { pedidos } from '../../nucleo/pedidos.svelte';
   import { rota } from '../../nucleo/rota.svelte';
   import { sessao } from '../../nucleo/sessao.svelte';
-  import { anos, diaCheio, idade } from '../../nucleo/tempo';
+  import { diaCheio, idade, idadeDe } from '../../nucleo/tempo';
   import type { Paciente } from '../../nucleo/tipos';
   import { primeiro } from '../../nucleo/texto';
   import { origemDe, type Origem } from '../../pecas/lugar';
@@ -90,7 +90,7 @@
     <header class="linha larga quebra">
       <div class="cresce">
         {#if m.edita}<svelte:element this={folha ? 'h2' : 'h1'}><span class="so-leitor">Plano alimentar</span><input aria-label="Nome do plano" value={m.nome} maxlength="120" oninput={(e) => { const v = e.currentTarget.value; m.mexe(() => (m.nome = v)); }} /></svelte:element>{:else}<svelte:element this={folha ? 'h2' : 'h1'}>{m.nome}</svelte:element>{/if}
-        <p class="sub">{#if dono && !folha}<b><Pessoa id={dono.id} {nome} /></b>{idade(dono.nascimento, sessao.hoje) === null ? '' : ` ${anos(idade(dono.nascimento, sessao.hoje))}`}{'. '}{/if}{SIT[m.p.situacao]}{datas ? ` ${datas}` : ''}{m.p.por && !m.edita ? `, por ${m.p.por}` : ''}{#if m.edita}.<span class={['salvo', m.estado]} role="status">{salvo}{#if m.estado === 'conflito'}<button class="bt link" onclick={() => m.busca()}>Ver o que está salvo</button>{/if}</span>{/if}</p>
+        <p class="sub">{#if dono && !folha}<b><Pessoa id={dono.id} {nome} /></b>{idade(dono.nascimento, sessao.hoje) === null ? '' : ` ${idadeDe(dono, sessao.hoje)}`}{'. '}{/if}{SIT[m.p.situacao]}{datas ? ` ${datas}` : ''}{m.p.por && !m.edita ? `, por ${m.p.por}` : ''}{#if m.edita}.<span class={['salvo', m.estado]} role="status">{salvo}{#if m.estado === 'conflito'}<button class="bt link" onclick={() => m.busca()}>Ver o que está salvo</button>{/if}</span>{/if}</p>
       </div>
       <div class="linha quebra acoes">
         {#if folha}<button class="bt solto" onclick={folha.onoutros}>Outros planos</button>{:else if pedidos.consulta && pedidos.consulta.paciente === m.p.paciente_id}<button class="bt solto" onclick={() => rota.vai(`/atendimento/${pedidos.consulta!.id}`)}>Voltar à consulta</button>{/if}
@@ -138,7 +138,7 @@
     <Pop capa="papel" titulo="Passar a valer" sub="O texto fica travado. O plano de antes, se houver, encerra." {de} largura={400} onfecha={fecha}>{#snippet children(f)}
       <form class="pilha" onsubmit={(e) => { e.preventDefault(); void faz(async () => { if (!m.de) m.mexe(() => (m.de = sessao.hoje)); await m.faz('valer'); f(); festa.mostra('Plano valendo', nome ? `${primeiro(nome)} já pode levar no papel ou no celular` : ''); }); }}>
         <div class="dois"><label class="campo"><span>A partir de</span><input class="entrada" type="date" value={m.de || sessao.hoje} onchange={(e) => { const v = e.currentTarget.value; m.mexe(() => (m.de = v)); }} /></label><label class="campo"><span>Até, se quiser</span><input class="entrada" type="date" min={m.de || sessao.hoje} value={m.ate} onchange={(e) => { const v = e.currentTarget.value; m.mexe(() => (m.ate = v)); }} /></label></div>
-        {#each avisosDaFicha as a (a.alimento + a.alergia)}<p class="aviso">{a.alimento} tem {a.por.toLowerCase()}, e a ficha diz alergia a {a.alergia.toLowerCase()}.</p>{/each}
+        {#each avisosDaFicha as a (a.alimento + a.alergia)}<p class="aviso">{temNele(a.alimento, a.por)}, e a ficha diz alergia a {a.alergia.toLowerCase()}.</p>{/each}
         {#if m.refeicoes.some((r) => !r.itens.length)}<p class="aviso">Sem comida: {m.refeicoes.filter((r) => !r.itens.length).map((r) => r.nome.toLowerCase()).join(', ')}.</p>{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         <button class="bt tinta todo" data-foco disabled={indo}>Passar a valer</button>

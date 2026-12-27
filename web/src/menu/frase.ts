@@ -27,5 +27,13 @@ export function casa(alvo: string, digitado: string): boolean {
   return semAcento(digitado).split(/\s+/).filter(Boolean).every((b) => palavras.some((p) => p.startsWith(b)));
 }
 
+/** As telas que respondem ao que se digitou: o nome exato vem antes de tudo, depois quem tem isso no nome, e por fim o assunto. */
+export function telasDe<T extends { nome: string; raiz: string }>(telas: T[], assunto: Record<string, string | undefined>, digitado: string): { exatas: T[]; outras: T[] } {
+  const t = semAcento(digitado.trim()).replace(/\s+/g, ' ').replace(/^(?:abr(?:e|ir)|ir para|vai para|mostra(?:r)?|ver) (?:o |a |os |as )?/, '');
+  const exatas = t ? telas.filter((x) => semAcento(x.nome) === t) : [];
+  const nome = telas.filter((x) => !exatas.includes(x) && casa(x.nome, digitado));
+  return { exatas, outras: [...nome, ...telas.filter((x) => !exatas.includes(x) && !nome.includes(x) && casa(`${x.nome} ${assunto[x.raiz] ?? ''}`, digitado))] };
+}
+
 /** Barato e no ar sempre: decide se vale buscar o resto do módulo. */
 export const pareceP = (t: string): boolean => /^(quant[oa]s?|quem|qual|quando|que horas|o que|tem|ha|proxim[oa]s?|cabe)\b/.test(semAcento(t.trim())) || t.trim().endsWith('?');

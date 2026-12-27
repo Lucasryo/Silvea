@@ -81,6 +81,25 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
     Ok(Json(json!({ "itens": l.iter().map(Pessoa::json).collect::<Vec<_>>() })))
 }
 
+#[derive(sqlx::FromRow, serde::Serialize)]
+pub struct Colega {
+    id: Uuid,
+    nome: String,
+    cargo: Cargo,
+}
+
+/// Quem trabalha na casa, para mandar recado, pedir tarefa e passar o dia. É de todos da equipe, e por isso só diz
+/// nome e cargo, de quem ainda entra. O resto é de quem cuida dos acessos.
+pub async fn colegas(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+    let mut tx = app.tx(&s).await?;
+    let itens: Vec<Colega> =
+        sqlx::query_as("select id, nome, cargo from usuarios where ativo order by nome, id limit 500")
+            .fetch_all(&mut *tx)
+            .await?;
+    tx.commit().await?;
+    Ok(Json(json!({ "itens": itens })))
+}
+
 pub async fn pega(tx: &mut Tx, id: Uuid) -> Resposta<Option<Pessoa>> {
     // Texto fixo, montado só com a lista de colunas acima.
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("{COLUNAS} where id = $1 for update")))
@@ -188,6 +207,9 @@ pub struct Mudanca {
     mais: Option<Vec<Permissao>>,
     menos: Option<Vec<Permissao>>,
     ativo: Option<bool>,
+    /// Na troca de cargo, o que a pessoa tinha a mais só fica se quem troca disser que fica.
+    #[serde(default)]
+    extras_ficam: bool,
 }
 
 pub async fn muda(
@@ -210,6 +232,9 @@ pub async fn muda(
     p.ativo = c.ativo.unwrap_or(p.ativo);
     p.menos = c.menos.map_or(p.menos, |l| Permissoes::de(&l).0);
     p.mais = c.mais.map_or(p.mais, |l| Permissoes::de(&l).0) & !p.menos;
+    if p.cargo != antes.cargo && !c.extras_ficam {
+        p.mais &= !antes.mais;
+    }
     p.versao += 1;
 
     let acesso = (antes.cargo, antes.mais, antes.menos, antes.ativo) != (p.cargo, p.mais, p.menos, p.ativo);

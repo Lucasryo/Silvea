@@ -14,7 +14,8 @@ class Pedindo {
   resto = $state.raw<Caso[]>([]);
   /** A busca abre de novo com a fila na mesa. */
   volta = $state.raw<Caso[] | null>(null);
-  receber = $state.raw<{ compromisso: Id; b: Balcao; valor: Centavos | null; forma: Forma | null; que: string } | null>(null);
+  /** `caminho` é o do balcão: o do horário ou o da ficha. */
+  receber = $state.raw<{ compromisso?: Id; caminho: string; b: Balcao; valor: Centavos | null; forma: Forma | null } | null>(null);
   papel = $state.raw<{ dia: Dia; quanto: 'dia' | 'semana'; quem: Id | '' } | null>(null);
   readonly ativo = $derived(Boolean(this.mao || this.resto.length || this.receber || this.papel));
 

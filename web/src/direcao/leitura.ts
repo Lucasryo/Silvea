@@ -74,5 +74,4 @@ export function insatisfeitos(v: { paciente: string | null; nota: number; texto:
 
 /** "E se": prévia da sobra do mês. As duas partes são porcentagens inteiras. */
 export const eSe = (d: Direcao, entra: number, fecha: number): Centavos => d.previsao - Math.round((d.vai_entrar.valor * (100 - entra)) / 100) + Math.round((d.orcamentos_parados.valor * fecha) / 100);
-export const media = (v: { entrou: Centavos }[]): Centavos => (v.length ? Math.round(v.reduce((s, x) => s + x.entrou, 0) / v.length) : 0);
 export const melhor = <T extends { entrou: Centavos }>(v: T[]): T | null => v.reduce<T | null>((m, x) => (!m || x.entrou > m.entrou ? x : m), null);

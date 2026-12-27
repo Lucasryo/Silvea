@@ -12,6 +12,9 @@ class Fichas {
   poe(p: Paciente): void {
     this.#m.set(p.id, p);
   }
+  esquece(id: Id): void {
+    this.#m.delete(id);
+  }
   async traz(id: Id): Promise<Paciente> {
     const p = await le<Paciente>(`/pacientes/${id}`);
     this.poe(p);

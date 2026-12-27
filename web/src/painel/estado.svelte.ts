@@ -2,6 +2,7 @@ import { agenda } from '../agenda/estado.svelte';
 import type { Decisao } from '../gestao/tipos';
 import { rota } from '../nucleo/rota.svelte';
 import { sessao } from '../nucleo/sessao.svelte';
+import { partes } from '../nucleo/tempo';
 
 export const CARA: Record<Decisao['tipo'], { tom: 'critico' | 'atencao' | 'cor' }> = {
   contrato: { tom: 'critico' },
@@ -11,6 +12,7 @@ export const CARA: Record<Decisao['tipo'], { tom: 'critico' | 'atencao' | 'cor' 
   aviso: { tom: 'atencao' },
   confirmar: { tom: 'atencao' },
   nao_chegou: { tom: 'atencao' },
+  fechado: { tom: 'atencao' },
   pagar: { tom: 'atencao' },
   devolver: { tom: 'atencao' },
   receita: { tom: 'cor' },
@@ -22,6 +24,7 @@ export const CARA: Record<Decisao['tipo'], { tom: 'critico' | 'atencao' | 'cor' 
   mensagem: { tom: 'cor' },
   rotina: { tom: 'atencao' },
   prazo: { tom: 'atencao' },
+  cuidado: { tom: 'atencao' },
 };
 
 /** Para onde leva o que não se resolve aqui mesmo. */
@@ -48,13 +51,16 @@ export function leva(d: Decisao): void {
       return rota.vai(id ? `/regras?abre=${id}` : '/regras');
     case 'configuracoes':
       return rota.vai('/configuracoes');
+    case 'internacao':
+      return rota.vai('/internacao');
     case 'interno':
       return rota.vai('/interno/tarefas');
     case 'pacientes':
     case 'prontuario':
       return rota.vai(sessao.pode('VerDocumentos') ? '/documentos' : '/pacientes');
     default:
-      return rota.vai('/agenda');
+      // O horário pode ser de outra semana, que ainda não está na memória: a agenda abre no dia dele.
+      return rota.vai(d.tipo === 'fechado' && d.hora ? `/agenda?dia=${partes(d.hora, sessao.fuso).dia}` : '/agenda');
   }
 }
 /** O horário de que a decisão fala, se já está na memória. */

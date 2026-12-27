@@ -24,7 +24,7 @@
 {/if}
 {#if pedindo.receber}{const r = $derived(pedindo.receber)}{#await import('../pix/PopReceber.svelte') then { default: PopReceber }}
   <PopReceber compromisso={r.compromisso} b={r.b} de={{ x: innerWidth / 2, y: innerHeight / 3, w: 0, h: 0 }} inicial={{ valor: r.valor, forma: r.forma }} onfecha={() => (pedindo.receber = null)}
-    onmudou={() => void le<Balcao>(`/balcao/${r.compromisso}`).then((b) => pedindo.receber && (pedindo.receber = { ...pedindo.receber, b }), () => {})} />{/await}{/if}
+    onmudou={() => void le<Balcao>(`/balcao/${r.caminho}`).then((b) => pedindo.receber && (pedindo.receber = { ...pedindo.receber, b }), () => {})} />{/await}{/if}
 {#if pedindo.papel}{const p = $derived(pedindo.papel)}{#await import('../agenda/PopPapel.svelte') then { default: PopPapel }}<PopPapel de={undefined} inicial={p} onfecha={() => (pedindo.papel = null)} />{/await}{/if}
 
 <style>

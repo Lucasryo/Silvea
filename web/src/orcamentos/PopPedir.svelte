@@ -57,6 +57,7 @@
       <div class="campo"><span>Sessões</span><Passo nome="Sessões" texto={String(sessoes)} menos={sessoes > 1} mais={sessoes < 999} onmenos={() => sessoes--} onmais={() => sessoes++} /></div>
       <Quando nome="Pedida em" opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: somaDias(sessao.hoje, -1), t: 'Ontem' }]} valor={dia} max={sessao.hoje} onmuda={(d) => (dia = d)} />
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      {#if !vale && !indo}<p class="miudo" role="status">{!paciente ? 'Escolha para quem é.' : !convenio ? 'Escolha o convênio.' : 'Diga o que precisa de autorização.'}</p>{/if}
       <button class="bt tinta todo" disabled={!vale}>Começar a acompanhar</button>
     </form>
   {/snippet}

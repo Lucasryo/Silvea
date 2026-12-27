@@ -156,8 +156,11 @@ async fn cargo_sem_prontuario_nao_passa(dono: PgPool) {
             let r = b.pede(0, c, metodo, &rota, corpo.clone()).await;
             assert_eq!(codigo(&r), (403, "sem_acesso"), "{c:?} {metodo} {rota}: {}", r.1);
         }
-        // Lê o prontuário e não escreve nele. A carteira de vacinas é a exceção: quem dá a dose é ela.
-        if metodo != "GET" && !rota.contains("vacinas") {
+        // Lê o prontuário e não escreve nele. As exceções são a carteira de vacinas e as fichas de sinais e medidas:
+        // quem dá a dose e quem mede é ela.
+        if metodo != "GET"
+            && !["vacinas", "avaliacoes", "/fichas/antropometria"].iter().any(|x| rota.contains(x))
+        {
             let r = b.pede(0, Enfermagem, metodo, &rota, corpo).await;
             assert_eq!(codigo(&r), (403, "sem_acesso"), "{metodo} {rota}: {}", r.1);
         }

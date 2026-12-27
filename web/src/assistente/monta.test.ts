@@ -9,6 +9,8 @@ describe('o pedido lido de volta', () => {
   it('sai na ordem de quem fala, venha como vier', () => {
     expect(le(monta('marcar', 'Marcar horário', [c('quem', 'Nair'), c('prof', 'Dra. Marina'), c('tipo', 'Consulta'), c('quando', 'Quarta às 10:00')]))).toBe('Marcar [Consulta] para [Nair] com [Dra. Marina] [quarta às 10:00]');
     expect(le(monta('atestado', 'Atestado', [c('quem', 'Nair'), c('dias', '2 dias')]))).toBe('Atestado para [Nair] de [2 dias]');
+    expect(le(monta('tarefa', 'Pedir para a recepção', [c('para', 'Recepção'), c('quem', 'Nair')]))).toBe('Pedir para [Recepção] sobre [Nair]');
+    expect(le(monta('tarefa', 'Tarefa', [c('para', 'Você')]))).toBe('Tarefa para [Você]');
   });
   it('pergunta o que falta e põe o texto corrido embaixo', () => {
     const f = monta('mensagem', 'Mensagem', [c('quem', '', { v: null }), c('texto', 'Oi', { jeito: 'texto' })]);

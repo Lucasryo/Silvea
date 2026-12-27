@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FolhaDaReceita } from '../nucleo/tipos';
-import { comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, faltaCaneta, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, unidades } from './leitura';
+import { comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, faltaCaneta, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, totalDepois, unidades } from './leitura';
 
 describe('como tomar', () => {
   it.each([
@@ -14,6 +14,16 @@ describe('como tomar', () => {
     ['5 ml duas vezes por dia por 1 mês', 5, 2, 30, 300],
   ])('%s', (f, dose, vezes, dias, q) => {
     expect(leInstrucao(f)).toMatchObject({ dose, vezes, dias, quantidade: q, completa: true });
+  });
+  it('a quantidade acompanha a duração, e a digitada à mão continua', () => {
+    const [sete, quatorze] = ['1 cápsula de 12 em 12 horas por 7 dias', '1 cápsula de 12 em 12 horas por 14 dias'];
+    // Veio de "Você costuma receitar", com 14 que saíram da conta: vira 28.
+    expect(totalDepois({ total: 14, quantidade: 14 }, sete, quatorze)).toBe(0);
+    expect(totalDepois({ total: 0, quantidade: 14 }, sete, quatorze)).toBe(0);
+    // Digitada à mão, fica enquanto a frase não disser outra conta.
+    expect(totalDepois({ total: 20, quantidade: 20 }, sete, `${sete}, depois de comer`)).toBe(20);
+    expect(totalDepois({ total: 0, quantidade: 20 }, sete, `${sete}, depois de comer`)).toBe(20);
+    expect(totalDepois({ total: 20, quantidade: 20 }, sete, quatorze)).toBe(0);
   });
   it('de 8 em 8 horas não vira dose', () => {
     expect(leInstrucao('de 8 em 8 horas').dose).toBe(0);
@@ -31,6 +41,11 @@ describe('como tomar', () => {
     }
     expect(leInstrucao(f).completa).toBe(true);
     expect(dicas(leInstrucao(f), 'comprimido').map((x) => x.t)).toContain('depois de comer');
+  });
+  it('para animal, oferece o que se faz com animal', () => {
+    const l = leInstrucao('1 comprimido de 12 em 12 horas por 5 dias');
+    expect(dicas(l, 'comprimido', true).map((x) => x.t)).toEqual(['junto com a comida', 'em jejum', 'se tiver dor']);
+    expect(leInstrucao('1 comprimido de 12 em 12 horas por 5 dias, junto com a comida').extras).toEqual(['junto com a comida']);
   });
 });
 

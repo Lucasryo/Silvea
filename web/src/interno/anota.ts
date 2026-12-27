@@ -5,12 +5,17 @@ import type { Dia, Instante } from '../nucleo/tipos';
 export interface Anotado { texto: string; prazo: Instante | null }
 const NOMES = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
 
+/** "Marcar a Nair sexta às 10": o dia é o da consulta, e não o prazo da tarefa. "Até sexta" continua sendo prazo. */
+const DE_CONSULTA = /^ (?:(?:(?:pedir|falar|avisar|lembrar) (?:para |pra |de )?(?:a |o )?(?:[a-z]+ )?(?:para |pra |de )?)?)(?:(?:re|des)?marc(?:a|ar|que|acao)|(?:re)?agend(?:a|ar|e)|encaix(?:a|ar|e)) /;
+
 /**
  * Lê "ligar para Nair às 15h" ou "pedir luva amanhã" e separa o que fazer do prazo. O que não entende fica no texto.
  * Só dia, sem hora, vence às 18:00. Hora que já passou hoje vale para amanhã.
  */
 export function anotado(cru: string, hoje: Dia, minuto: number, fuso: string): Anotado {
   let texto = ` ${cru.trim().replace(/\s+/g, ' ')} `;
+  const liso = semAcento(texto);
+  if (DE_CONSULTA.test(liso) && !/ ate (?:as?|o|amanha|hoje|depois|dia|domingo|segunda|terca|quarta|quinta|sexta|sabado|\d)/.test(liso)) return { texto: texto.trim(), prazo: null };
   let dia: Dia | null = null;
   let min: number | null = null;
   // Procura sem acento, corta no original: as duas versões têm o mesmo tamanho.

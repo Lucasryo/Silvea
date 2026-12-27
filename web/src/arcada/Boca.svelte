@@ -5,7 +5,7 @@
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { anos, idade } from '../nucleo/tempo';
+  import { idadeDe } from '../nucleo/tempo';
   import { lista, primeiro } from '../nucleo/texto';
   import type { FaceDente, Paciente, TipoCaminho } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
@@ -56,7 +56,10 @@
   const noPlano = $derived(new Set(passo ? [] : a.plano.map((x) => x.n)));
   const rotulos = $derived.by((): Rotulo[] => {
     if (passo) return V[passo - 1]!.it.map((x) => ({ n: x.n, texto: mostra ? 'pronto' : x.nome.toLowerCase(), tom: 'feito', falta: x.k === 'impl' && !x.j }));
-    if (lidos.length) return lidos.slice(0, 8).map((x) => ({ n: x.n, texto: `${DIZ[x.e]}${x.f.length ? ` ${lista(x.f.map((f) => faceNome(f, x.n)))}` : ''}` === 'ok' ? 'certo' : 'ponto', tom: 'atencao', falta: x.e === 'falta' }));
+    if (lidos.length) return [...new Set(lidos.map((x) => x.n))].slice(0, 8).map((n) => {
+      const dele = lidos.filter((x) => x.n === n);
+      return { n, texto: dele.map((x) => `${DIZ[x.e]}${x.f.length ? ` ${lista(x.f.map((f) => faceNome(f, n)))}` : ''}`).join(', '), tom: 'atencao', falta: dele.some((x) => x.e === 'falta') };
+    });
     return a.pedem.slice(0, 8).map((n) => {
       const t = a.dentes[n]!;
       const tom = gravidade(t);
@@ -153,7 +156,7 @@
       <div class="cresce">
         {#if mostra}<p class="apoio">{passo ? nomeVisita(passo) : 'Como está hoje'}</p>
         {:else if folha}<p class="apoio"><span class={['estado', a.estado]} role="status">{ESTADO}</span></p>
-        {:else}<p class="apoio"><b><PessoaNome id={p.id} {nome} /></b>{p.nascimento ? anos(idade(p.nascimento, sessao.hoje)) : ''}<span class={['estado', a.estado]} role="status">{ESTADO}</span></p>{/if}
+        {:else}<p class="apoio"><b><PessoaNome id={p.id} {nome} /></b>{p.nascimento ? idadeDe(p, sessao.hoje) : ''}<span class={['estado', a.estado]} role="status">{ESTADO}</span></p>{/if}
         {#key titulo}<svelte:element this={folha ? 'h2' : 'h1'} class="manchete surge">{titulo}</svelte:element>{/key}
       </div>
       {#if mostra}<button class="bt" id="sai" onclick={() => paraPaciente(false)}>Voltar</button>
@@ -210,7 +213,7 @@
       {#if V.length}
         <div class="pe">
           {#if a.orcamento}<p class="linha apoio">{a.orcamento.situacao === 'rascunho' ? 'Já existe um rascunho de orçamento.' : 'O último orçamento já foi enviado.'}</p>{/if}
-          {#if a.vePreco}<p class="linha larga"><span class="apoio">Total{a.semPreco ? ', falta preço' : ''}</span><strong>{reais(a.total)}</strong></p>{/if}
+          {#if a.vePreco}<p class="linha larga"><span class="apoio">Total{a.semPreco ? ', falta preço' : ''}</span><strong>{reais(a.total)}</strong></p>{:else}<p class="miudo">O valor não aparece porque o seu acesso não mostra dinheiro. Quem cuida do orçamento vê.</p>{/if}
           {#if a.podeOrcar}<button class="bt tinta todo" onclick={(e) => { para(); fecha(); orc = origemDe(e); }}>{a.orcamento?.situacao === 'rascunho' ? 'Atualizar o orçamento' : 'Virar orçamento'}</button>{/if}
         </div>
       {/if}
@@ -220,12 +223,16 @@
 {#if orc}<PopOrcamento {a} de={orc} onfecha={() => (orc = null)} />{/if}
 {#if a.outro}
   {const o = $derived(a.outro)}
-  <Pop titulo="A arcada mudou em outro lugar" sub={o.mudada_por ? `${o.mudada_por} salvou enquanto você marcava.` : 'Outra tela salvou enquanto você marcava.'} tipo="centro" onfecha={() => a.outro && avisos.ruim('A arcada ainda espera a sua escolha.', () => (a.outro = o), 'Escolher')}>
+  <Pop titulo="A arcada mudou em outro lugar" sub={o.mudada_por ? `${o.mudada_por} salvou enquanto você marcava.` : 'Outra tela salvou enquanto você marcava.'} tipo="centro" largura={480} onfecha={() => a.outro && avisos.ruim('A arcada ainda espera a sua escolha.', () => (a.outro = o), 'Escolher')}>
     {#snippet children(sai)}
       <div class="pilha">
-        <p class="apoio">Lá: {Object.keys(o.dentes).length} dentes anotados e {o.plano.length} no plano. Aqui: {Object.keys(a.dentes).length} e {a.plano.length}. A versão que sair fica guardada no histórico.</p>
-        <button class="bt tinta todo" data-foco onclick={() => { a.resolve(true); sai(); }}>Ficar com a minha</button>
-        <button class="bt todo" onclick={() => { a.resolve(false); sai(); }}>Usar a que está salva</button>
+        <ul class="difere" aria-label="O que está diferente">
+          {#each a.difere as x (x.n)}<li><b>{x.n}</b><span><small>Aqui</small>{alta(x.aqui)}</span><span><small>Salvo</small>{alta(x.la)}</span>{#if x.choca}<em>As duas mudaram a mesma marca. Juntando, fica a daqui.</em>{/if}</li>{/each}
+        </ul>
+        <button class="bt tinta todo" data-foco onclick={() => { a.resolve('junta'); sai(); }}>Juntar as duas</button>
+        <button class="bt todo" onclick={() => { a.resolve('daqui'); sai(); }}>Ficar só com a minha</button>
+        <button class="bt todo" onclick={() => { a.resolve('la'); sai(); }}>Ficar só com a que está salva</button>
+        <p class="apoio">A que sair continua guardada nas versões da arcada.</p>
       </div>
     {/snippet}
   </Pop>
@@ -269,6 +276,32 @@
   }
   .estado.sem_conexao {
     color: var(--atencao);
+    font-weight: 600;
+  }
+  .difere {
+    display: grid;
+    gap: 8px;
+    max-height: 44vh;
+    overflow-y: auto;
+  }
+  .difere li {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2px 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r);
+  }
+  .difere small {
+    display: block;
+    color: var(--tinta-2);
+    font-size: 12.5px;
+  }
+  .difere em {
+    grid-column: 2 / -1;
+    color: var(--atencao);
+    font-size: 12.5px;
+    font-style: normal;
     font-weight: 600;
   }
   .credito {

@@ -3,7 +3,7 @@
   import { avisos } from '../../nucleo/avisos.svelte';
   import { rota } from '../../nucleo/rota.svelte';
   import { sessao } from '../../nucleo/sessao.svelte';
-  import { anos, diaCheio, idade, partes } from '../../nucleo/tempo';
+  import { diaCheio, idadeDe, partes } from '../../nucleo/tempo';
   import type { Id } from '../../nucleo/tipos';
   import type { Origem } from '../../pecas/lugar';
   import Pop from '../../pecas/Pop.svelte';
@@ -40,7 +40,7 @@
 
 {#if novo}<PopNovo paciente={p.paciente.id} {nome} {de} {onfecha} />
 {:else}
-  <Pop titulo={nome} sub={[anos(idade(p.paciente.nascimento, sessao.hoje)), `no grupo desde ${diaCheio(partes(p.entrou_em, sessao.fuso).dia)}`].filter(Boolean).join(', ')} {de} largura={360} {onfecha}>
+  <Pop titulo={nome} sub={[idadeDe(p.paciente, sessao.hoje), `no grupo desde ${diaCheio(partes(p.entrou_em, sessao.fuso).dia)}`].filter(Boolean).join(', ')} {de} largura={360} {onfecha}>
     {#snippet children(fecha)}
       <dl>
         <div><dt>Última medida</dt><dd>{#if dia}{#if p.ultima_avaliacao!.peso !== null}<b>{escreve(p.ultima_avaliacao!.peso, 1)} kg</b>{:else}<b>Sem peso</b>{/if}<small>{faltaOuFaz(dia, sessao.hoje)}, em {diaCheio(dia)}</small>{:else}Sem medida ainda{/if}</dd></div>

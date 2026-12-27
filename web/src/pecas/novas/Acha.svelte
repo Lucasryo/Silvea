@@ -12,7 +12,8 @@
     display: block;
     width: 230px;
     flex: 0 1 auto;
-    min-width: 0;
+    /* Cabe a dica inteira. Ao lado de muitos botões, quem cede é a linha, não a palavra. */
+    min-width: 168px;
   }
   .acha > :global(svg) {
     position: absolute;

@@ -87,6 +87,10 @@ export function vira(a: Acesso, id: string): Acesso {
 }
 /** Trocar de cargo guarda só a diferença que ainda é diferença. */
 export const noCargo = (a: Acesso, cargo: Cargo): Acesso => ({ cargo, mais: a.mais.filter((x) => !DO_CARGO[cargo].includes(x)), menos: a.menos.filter((x) => DO_CARGO[cargo].includes(x)), ...(a.atende && { atende: true }) });
+/** O que a pessoa tem além do cargo dela, com o nome que a tela usa. */
+export const aMais = (a: Acesso): string[] => OFERECE.filter((x) => a.mais.includes(x.id)).map((x) => x.nome);
+/** Na troca de cargo, o que já era a mais só fica se alguém disser que fica. O servidor tira quando a resposta não vai. */
+export const extrasFicam = (novo: Acesso, antes: Acesso): boolean => novo.cargo !== antes.cargo && novo.mais.some((x) => antes.mais.includes(x));
 export const igual = (a: Acesso, b: Acesso): boolean => a.cargo === b.cargo && [...a.mais].sort().join() === [...b.mais].sort().join() && [...a.menos].sort().join() === [...b.menos].sort().join();
 
 /** Quem está mexendo no acesso de outra pessoa. */

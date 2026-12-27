@@ -93,9 +93,9 @@ const ARQUIVO: Record<Anexo['tipo'], string> = { exame: 'Exame em arquivo', laud
 export const dosArquivos = (l: Anexo[], dia: DiaDe): Evento[] =>
   l.filter((a) => !a.excluido_em).map((a) => ({ chave: `arquivo:${a.id}`, tipo: 'arquivo', id: a.id, dia: a.feito_em ?? dia(a.enviado_em), quando: a.enviado_em, titulo: a.titulo, texto: ARQUIVO[a.tipo], quem: a.enviado_por_nome, prof: null }));
 
-const ORCAMENTO: Record<OrcamentoCurto['situacao'], Evento['etiqueta']> = { rascunho: { t: 'rascunho', tom: '' }, enviado: { t: 'sem resposta', tom: 'atencao' }, fechado: { t: 'fechou', tom: 'feito' }, recusado: { t: 'não quis', tom: '' } };
+const ORCAMENTO: Record<OrcamentoCurto['situacao'], Evento['etiqueta']> = { rascunho: { t: 'rascunho', tom: '' }, enviado: { t: 'sem resposta', tom: 'atencao' }, fechado: { t: 'fechou', tom: 'feito' }, recusado: { t: 'não quis', tom: '' }, cancelado: { t: 'desfeito', tom: '' } };
 export const dosOrcamentos = (l: OrcamentoCurto[], dia: DiaDe): Evento[] =>
-  l.map((o) => ({ chave: `orcamento:${o.id}`, tipo: 'orcamento', id: o.id, dia: dia(o.enviado_em ?? o.criado_em), quando: o.enviado_em ?? o.criado_em, titulo: o.titulo, texto: `Orçamento${o.parcelas > 1 ? ` em ${o.parcelas} vezes` : ''}`, quem: null, prof: o.profissional_id, valor: o.a_pagar, etiqueta: ORCAMENTO[o.situacao] }));
+  l.map((o) => ({ chave: `orcamento:${o.id}`, tipo: 'orcamento', id: o.id, dia: dia(o.enviado_em ?? o.criado_em), quando: o.enviado_em ?? o.criado_em, titulo: o.titulo, texto: `Orçamento${o.parcelas > 1 ? ` em ${o.parcelas} vezes` : ''}`, quem: null, prof: o.profissional_id, valor: o.situacao === 'cancelado' ? undefined : o.a_pagar, etiqueta: ORCAMENTO[o.situacao] }));
 
 export const dosHorarios = (l: Compromisso[], dia: DiaDe, tipo: (id: Id) => string): Evento[] =>
   l.map((c) => ({ chave: `horario:${c.id}`, tipo: 'horario', id: c.id, dia: dia(c.inicio), quando: c.inicio, titulo: tipo(c.tipo_id) || 'Horário', texto: c.nota ?? '', quem: null, prof: c.profissional_id, etiqueta: doHorario(c.situacao) }));

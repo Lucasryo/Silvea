@@ -1,5 +1,6 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
+  import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCurto, duracao, partes } from '../nucleo/tempo';
   import type { Espera, Id } from '../nucleo/tipos';
@@ -32,14 +33,21 @@
   /** Quem já está na lista e mudou de ideia sobre quando pode. */
   let muda = $state.raw<Espera | null>(null);
   let erro = $state('');
+  let indo = $state(false);
+  /** Um por pessoa posta na lista: o mesmo pedido mandado duas vezes é um lugar só. */
+  let desta = uuid7();
 
   async function poe(e: SubmitEvent): Promise<void> {
     e.preventDefault();
+    if (indo) return;
     if (!muda && !paciente) return void (erro = 'Escolha quem vai esperar.');
     if (!muda && !tipo) return void (erro = 'Escolha o serviço.');
     const q = { ...quando, preferencia: quando.preferencia?.trim() || null, profissional_id: prof || null };
-    const x = muda ? await agenda.mudaEspera(muda, q) : await agenda.poeNaEspera({ paciente: paciente!, tipo_id: tipo, ...q });
+    indo = true;
+    const x = muda ? await agenda.mudaEspera(muda, q) : await agenda.poeNaEspera({ id: desta, paciente: paciente!, tipo_id: tipo, ...q });
+    indo = false;
     if (x) return void (erro = x.message);
+    desta = uuid7();
     volta();
   }
   function volta(): void {

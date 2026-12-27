@@ -144,6 +144,8 @@ export class Cena {
     const pele = this.#pecas.get('pele');
     if (!pele) return;
     this.#marcas = m.slice(0, 10).map((x) => ({ ...x, i: perto(pele, x.p) }));
+    // A marca que saiu leva a força dela: se voltar, nasce de novo.
+    for (const id of this.#forca.keys()) if (!m.some((x) => x.id === id)) this.#forca.delete(id);
     this.acorda();
   }
   /** `ja` é o arrasto: o corpo acompanha a mão, sem atraso. */
@@ -189,6 +191,7 @@ export class Cena {
     const p = agora(pele, i);
     const n = paraFora(pele, i);
     this.#escolhida = id;
+    this.#larga();
     this.vira(g ?? (Math.abs(n[0]) > 0.25 || Math.abs(p[0]) > 0.02 ? -Math.sign(n[0] || p[0]) * (p[2] < -0.3 ? 1.9 : 1.15) : p[2] > 0.3 ? -0.5 : -1.2));
     this.#incA = inc ?? Math.max(-0.35, Math.min(0.9, n[1] * 0.9));
     this.#zA = 0.55;
@@ -205,11 +208,16 @@ export class Cena {
   }
   inteiro(): void {
     this.#escolhida = this.#orgao = null;
+    this.#larga();
     this.#focoA = this.#meio;
     this.#zA = 1;
     // Quem viu de baixo volta à altura do olho.
     this.#incA = Math.max(0.1, this.#incA);
     this.acorda();
+  }
+  /** Tira o destaque do ponteiro. A janela que fecha leva o botão embora sem avisar que o mouse saiu dele. */
+  #larga(): void {
+    this.#hov = this.#hovO = null;
   }
   zoom(f: number): void {
     this.#zA = Math.max(0.28, Math.min(1, this.#zA * f));
@@ -442,6 +450,8 @@ export class Cena {
     gl.uniform1f(u.uGato, this.#esp === 'gato' ? 1 : 0);
     gl.uniform1f(u.uFundo, 0);
     if (this.#hov) this.#hp = this.#hov;
+    // Sem ponteiro em cima, o destaque vai para longe do corpo: nenhum pingo fica no pelo.
+    else if (this.#hv < 0.12) this.#hp = [0, 9, 0];
     gl.uniform4f(u.uH, ...this.#hp, 0.008 + 0.04 * this.#hv);
 
     // A sombra no chão é o próprio animal achatado: o tom mais forte vence, e onde o pé pisa fica mais escuro.

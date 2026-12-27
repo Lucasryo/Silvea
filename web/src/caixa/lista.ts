@@ -1,5 +1,5 @@
 /** O que a tabela do caixa mostra: filtro, busca e ordem. Tudo na mão, sem ir ao servidor de novo. */
-import type { Forma, Lancamento, Mes, SomasCaixa } from '../dinheiro/tipos';
+import { qualParcela, type Forma, type Lancamento, type Mes, type SomasCaixa } from '../dinheiro/tipos';
 import { mesDe } from '../dinheiro/mes';
 import { procura } from '../nucleo/dinheiro';
 import { diaCurto } from '../nucleo/tempo';
@@ -14,7 +14,7 @@ export interface Filtro { estado: Estado; sentido: Sentido; dia: Dia | null; bus
 export const doEstado = (l: Lancamento, e: Estado): boolean => e === 'tudo' || l.situacao === (e === 'espera' ? 'previsto' : e === 'feito' ? 'confirmado' : 'cancelado');
 export const quem = (l: Lancamento): string => l.paciente?.nome ?? l.convenio?.nome ?? l.descricao;
 /** O que vem apagado ao lado do nome. */
-export const oque = (l: Lancamento): string => [quem(l) === l.descricao ? '' : l.descricao.replace(`, ${quem(l)}`, ''), l.parcelas && l.parcelas > 1 ? `${l.parcela} de ${l.parcelas}` : ''].filter(Boolean).join(', ');
+export const oque = (l: Lancamento): string => [quem(l) === l.descricao ? '' : l.descricao.replace(`, ${quem(l)}`, ''), qualParcela(l, '')].filter(Boolean).join(', ');
 
 export function filtra(itens: Lancamento[], f: Filtro): Lancamento[] {
   const acha = f.busca.trim() ? procura(f.busca) : null;

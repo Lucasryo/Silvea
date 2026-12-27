@@ -56,6 +56,7 @@ async fn mes_inteiro_contra_o_anterior(dono: PgPool) {
     assert_eq!(d["sobra"], json!({ "valor": 119_000, "antes": 40_000 }), "a taxa do cartão sai da sobra");
     assert_eq!((&d["previsao"], &d["hoje"], &d["meta"]), (&json!(119_000), &Value::Null, &Value::Null));
     assert_eq!(d["dias_abertos"], json!({ "valor": 3, "antes": 4 }));
+    assert_eq!(d["por_dia"], json!({ "valor": 50_000, "antes": 15_000 }), "a média sai dos dias abertos");
     // 50 mil por dia aberto contra 15 mil: 233,33% a mais.
     assert_eq!(d["entrou"]["variacao"], 23_333);
     assert_eq!(

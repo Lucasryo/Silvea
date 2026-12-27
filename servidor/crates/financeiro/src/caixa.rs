@@ -15,7 +15,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::{
-    balcao,
+    balcao, credito,
     dinheiro::{TETO, divide, id_da_parcela, soma_meses},
     producao,
     tipos::{
@@ -49,7 +49,7 @@ pub struct Lancamento {
     paciente: NomeDoBanco,
     convenio: NomeDoBanco,
     orcamento_id: Option<Uuid>,
-    parcela: i16,
+    pub parcela: i16,
     parcelas: i16,
     /// Quanto saiu do valor de tabela no balcão. `valor` já vem sem ele.
     pub desconto: i64,
@@ -81,6 +81,9 @@ impl Lancamento {
     }
     pub fn descricao(&self) -> &str {
         &self.descricao
+    }
+    pub fn vence(&self) -> Dia {
+        self.vence_em
     }
     /// Conta de paciente, que ele paga ali na frente. Convênio e saída são de quem cuida do caixa.
     pub fn do_balcao(&self) -> bool {
@@ -350,15 +353,18 @@ pub async fn lanca(
 
 #[derive(Deserialize)]
 pub struct Confirmar {
-    versao: i32,
-    forma: String,
+    pub versao: i32,
+    pub forma: String,
     #[serde(default)]
-    taxa: i64,
+    pub taxa: i64,
+    /// Quanto entrou de verdade. Sem isto, a conta inteira. Menos: o resto fica numa conta aberta. Mais: a sobra é crédito
+    /// da pessoa.
+    pub valor: Option<i64>,
 }
 
 impl Confirmar {
     pub fn nova(versao: i32, forma: String, taxa: i64) -> Self {
-        Self { versao, forma, taxa }
+        Self { versao, forma, taxa, valor: None }
     }
     pub fn e_pix(&self) -> bool {
         self.forma == "pix"
@@ -367,6 +373,9 @@ impl Confirmar {
         confere_forma(Some(&self.forma))?;
         if !(0..=TETO).contains(&self.taxa) {
             return Err(Erro::invalido("taxa_maior", "Confira a taxa."));
+        }
+        if self.valor.is_some_and(|v| !(1..=TETO).contains(&v)) {
+            return Err(Erro::invalido("valor_invalido", "Diga quanto entrou."));
         }
         Ok(())
     }
@@ -386,17 +395,20 @@ pub async fn confirma(
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
     Corpo(c): Corpo<Confirmar>,
-) -> Resposta<Json<Lancamento>> {
+) -> Resposta<Json<Value>> {
     balcao::exige(&s)?;
     c.confere()?;
     let mut tx = app.tx(&s).await?;
-    if !s.permissoes.tem(Permissao::EditarFinanceiro) && !le(&mut tx, &s.clinica.fuso, id).await?.do_balcao()
-    {
+    // Trava num comando e lê em outro: quem esperou precisa ver o que a outra pessoa gravou.
+    sqlx::query("select 1 from lancamentos where id = $1 for update").bind(id).execute(&mut *tx).await?;
+    let antes = le(&mut tx, &s.clinica.fuso, id).await?;
+    if !s.permissoes.tem(Permissao::EditarFinanceiro) && !antes.do_balcao() {
         return Err(Erro::SemAcesso);
     }
-    let l = confirma_em(&mut tx, &s, id, &c, None).await?;
+    let l = credito::quita(&mut tx, &s, &antes, &c).await?;
+    let v = credito::com_o_resto(&mut tx, &l).await?;
     tx.commit().await?;
-    Ok(Json(l))
+    Ok(Json(v))
 }
 
 /// Marca que o dinheiro entrou, dentro de uma transação já aberta. Sem `dia`, conta hoje.
@@ -430,7 +442,8 @@ pub async fn confirma_em(
     if nova.is_none() {
         // Dois cliques: o segundo encontra o que o primeiro fez.
         let repetido = l.situacao == "confirmado"
-            && l.versao == c.versao + 1
+            // Pago a menos, a conta mudou duas vezes: encolheu e entrou.
+            && (l.versao == c.versao + 1 || c.valor == Some(l.valor) && l.versao == c.versao + 2)
             && l.confirmado_por == Some(s.usuario)
             && (l.forma.as_deref(), l.taxa) == (Some(c.forma.as_str()), c.taxa);
         // O banco confirmou enquanto a pessoa olhava: é o mesmo dinheiro, e não há o que corrigir.

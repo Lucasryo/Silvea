@@ -21,6 +21,15 @@ it('diz o limite que passou', () => {
   const c = f.partes[0]!.campos[0]!;
   expect([erroDe(c, '300'), erroDe(c, '0'), erroDe(c, 'a'), erroDe(c, ''), erroDe(c, '72')]).toEqual(['O maior é 200 kg', 'O menor é 1 kg', 'Só número', '', '']);
 });
+it('altura em metros vira centímetros, e só ela', () => {
+  const h = campo('altura', { nome: 'Altura', min: 30, max: 260 }), g: Ficha = { ...f, partes: [{ nome: 'A', campos: [h, campo('cintura', { min: 20 })] }] };
+  for (const [t, cm] of [['1,72', 172], ['1.72', 172], ['1,7', 170], ['1,725', 172.5], ['0,52', 52], ['172', 172], ['172,5', 172.5]] as const) {
+    expect(erroDe(h, t), t).toBe('');
+    expect(valoresDe(g, { altura: t }), t).toEqual({ altura: cm });
+  }
+  expect([erroDe(h, '1'), erroDe(h, '2'), erroDe(h, '2,8'), erroDe(h, '300')]).toEqual(['Em centímetros, como 172', 'Em centímetros, como 172', 'Em centímetros, como 172', 'O maior é 260 cm']);
+  expect(valoresDe(g, { cintura: '1,72' })).toEqual({});
+});
 it('o que guardou volta igual para o campo', () => {
   const v = { peso: 1072.45, flexao: { d: -6, e: 0 }, p1: '0' };
   expect(textosDe(f, v)).toEqual({ peso: '1072,45', 'flexao.d': '-6', 'flexao.e': '0', p1: '0' });

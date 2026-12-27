@@ -37,7 +37,7 @@
         <button class="pilula" aria-pressed={quer === 'parar'} onclick={() => (quer = 'parar')}>Não vem mais à clínica</button>
         {#if pal.bicho}<p class="apoio">Se o animal morreu, registre o óbito no menu da ficha: os horários e os lembretes param juntos.</p>{:else}<button class="pilula" aria-pressed={quer === 'falecimento'} onclick={() => (quer = 'falecimento')}>Faleceu</button>{/if}
         {#if quer === 'falecimento'}<label class="campo surge"><span>Dia do falecimento</span><input class="entrada" type="date" max={sessao.hoje} bind:value={dia} /></label><p class="apoio">As mensagens param. Confira se há horário marcado.</p>{/if}
-        <button class="bt tinta todo" disabled={indo || !quer || (quer === 'falecimento' && !dia)} onclick={() => faz(quer === 'parar' ? { ativo: false } : { falecido_em: dia }, 'Ficha guardada.', fecha)}>Guardar</button>
+        <button class="bt tinta todo" disabled={indo} onclick={() => !quer ? (erro = 'Diga primeiro o que aconteceu.') : quer === 'falecimento' && !dia ? (erro = 'Escolha o dia do falecimento.') : faz(quer === 'parar' ? { ativo: false } : { falecido_em: dia }, 'Ficha guardada.', fecha)}>Guardar</button>
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     </div>

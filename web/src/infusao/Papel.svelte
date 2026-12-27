@@ -1,6 +1,6 @@
 <script lang="ts">
   import { sessao } from '../nucleo/sessao.svelte';
-  import { anos, diaCheio, horaDe, idade, partes } from '../nucleo/tempo';
+  import { diaCheio, horaDe, idadeDe, partes } from '../nucleo/tempo';
   import type { Clinica, Infusao, Instante, ItemInfusao } from '../nucleo/tipos';
   import Logo from '../pecas/Logo.svelte';
   import { gotas, horarios, preparo, valeDe } from './conta';
@@ -16,7 +16,7 @@
 <article class="folha sempre-claro" aria-label="Folha de infusão">
   <header><Logo t={18} /><b>{clinica.nome}</b><span>{diaCheio(dia)}</span></header>
   <h3>Prescrição de infusão, uso interno</h3>
-  <p><b>{d.paciente.nome}</b>{d.paciente.nascimento ? `, ${anos(idade(d.paciente.nascimento, dia))}` : ''}{#if d.poltrona}, poltrona {d.poltrona}{/if}</p>
+  <p><b>{d.paciente.nome}</b>{d.paciente.nascimento ? `, ${idadeDe(d.paciente, dia)}` : ''}{#if d.poltrona}, poltrona {d.poltrona}{/if}</p>
   {#if indicacao}<p>Indicação: {indicacao}</p>{/if}
   <p class={['al', { tem: alergias.length }]}>{alergias.length ? `Alergia a ${alergias.join(', ')}` : 'Sem alergia no registro'}</p>
   <ol>

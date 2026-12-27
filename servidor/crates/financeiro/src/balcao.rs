@@ -1,25 +1,19 @@
 //! Receber de quem está na frente: o que este paciente deve hoje, e o dinheiro que ele entrega. É da recepção, que
 //! não vê o caixa da clínica. Tudo sai de um horário da agenda, e nada aqui mexe em conta de convênio.
 
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{Json, extract::State};
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao, auditoria,
+    App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
-    erro::{Caminho, Corpo},
-    eventos, novo_id,
+    erro::{Busca, Caminho},
     sessao::Quem,
 };
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use sqlx::types::Json as J;
 use uuid::Uuid;
 
-use crate::{
-    caixa::{self, Confirmar, Lancamento},
-    dinheiro::TETO,
-    extrato, producao,
-    tipos::{Dia, com_historico, escrita, texto, traduz},
-};
+use crate::tipos::Dia;
 
 pub fn exige(s: &Sessao) -> Resposta<()> {
     s.exige(Permissao::ReceberNoBalcao).or_else(|_| s.exige(Permissao::EditarFinanceiro))
@@ -63,7 +57,7 @@ pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<O
          select jsonb_build_object('paciente', jsonb_build_object('id', c.paciente_id, 'nome', c.nome), 'tipo', c.tipo, \
            'convenio', c.convenio, 'no_pacote', c.no_pacote, 'tem_pix', exists (select 1 from pix_recebe), \
            'abertas', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, \
-               'vence_em', l.vence_em, 'atrasado', l.atrasado, 'parcela', l.parcela, 'parcelas', l.parcelas, \
+               'vence_em', l.vence_em, 'atrasado', l.atrasado, 'parcela', l.parcela, 'parcelas', l.parcelas, 'resto_de', l.resto_de, \
                'versao', l.versao, 'daqui', l.daqui, 'usa_credito', exists (select 1 from lancamentos x where x.id = l.id and x.parte_de is null) \
                  and not exists (select 1 from clube_mensalidades m where m.lancamento_id = l.id)) order by not l.daqui, l.vence_em, l.id) \
              from l where l.situacao = 'previsto'), '[]'), \
@@ -82,182 +76,94 @@ pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<O
     Ok(v.map(|J(v)| v))
 }
 
-#[derive(Deserialize)]
-pub struct Receber {
-    /// O id do pagamento. Mandar de novo o mesmo não recebe duas vezes.
-    id: Option<Uuid>,
-    valor: i64,
-    /// Sem isto, o nome do tipo de atendimento.
-    descricao: Option<String>,
-    /// Sem forma, vira cobrança a receber: é assim que nasce o QR do Pix.
-    forma: Option<String>,
-    #[serde(default)]
-    taxa: i64,
-    /// Atendimentos já lançados neste horário que o dinheiro cobre.
-    #[serde(default)]
-    feitos: Vec<Uuid>,
-    /// Quantas cobranças e recebimentos deste horário a tela mostrava (`abertas` e `recebidas` com `daqui`).
-    vistos: Option<i64>,
-}
-
-/// Duas pessoas no balcão, a mesma visita: a segunda não recebe de novo sem ver o que a primeira fez.
-async fn ninguem_mexeu(tx: &mut Tx, compromisso: Uuid, id: Uuid, vistos: i64) -> Resposta<()> {
-    // Trava em um comando e conta em outro: quem esperou precisa ler o que a outra gravou.
-    sqlx::query("select 1 from compromissos where id = $1 for no key update")
-        .bind(compromisso)
-        .execute(&mut **tx)
-        .await?;
-    let (ha, repetido): (i64, bool) = sqlx::query_as(
-        "select count(*), coalesce(bool_or(id = $2), false) from lancamentos \
-         where compromisso_id = $1 and tipo = 'entrada' and convenio_id is null and estorno_de is null \
-           and (situacao = 'confirmado' or situacao = 'previsto' and parte_de is null)",
-    )
-    .bind(compromisso)
-    .bind(id)
-    .fetch_one(&mut **tx)
-    .await?;
-    // O mesmo pedido de novo, por queda de rede, segue e acha o que já fez.
-    if repetido || ha == vistos {
-        Ok(())
-    } else {
-        Err(Erro::conflito(
-            "balcao_mudou",
-            "O dinheiro deste horário mudou enquanto você olhava. Confira antes de receber.",
-        ))
-    }
-}
-
-/// O Pix desta visita que já entrou no caixa pelo extrato, sem ninguém dizer de quem era: mesmo valor, com o nome da
-/// pessoa ou de quem responde por ela, de cinco dias antes da visita a um mês e meio depois.
-async fn do_extrato(tx: &mut Tx, fuso: &str, compromisso: Uuid, valor: i64) -> Resposta<Option<(Uuid, Dia)>> {
-    let soltos: Vec<(Uuid, Dia, String, Vec<String>)> = sqlx::query_as(
-        "select l.id, l.dia, l.descricao, array_remove(array[p.nome, p.nome_social, f.responsavel_nome, t.nome], null) \
-         from compromissos c join pacientes p on p.id = c.paciente_id left join pacientes_ficha f on f.paciente_id = p.id \
-         left join animais a on a.paciente_id = p.id left join tutores t on t.id = a.tutor_id \
-         join lancamentos l on l.dia between (c.inicio at time zone $3)::date - 5 and (c.inicio at time zone $3)::date + 45 \
-         where c.id = $1 and l.valor = $2 and l.tipo = 'entrada' and l.situacao = 'confirmado' and l.forma = 'pix' \
-           and l.categoria = 'atendimentos' and l.paciente_id is null and l.convenio_id is null \
-           and exists (select 1 from extrato_fechadas x where x.lancamento_id = l.id and x.vale and x.nasceu) \
-           and not exists (select 1 from producao o where o.lancamento_id = l.id and o.situacao <> 'cancelado') \
-           and not exists (select 1 from lancamentos d where (d.estorno_de = l.id or d.parte_de = l.id) and d.situacao <> 'cancelado') \
-         order by abs(l.dia - (c.inicio at time zone $3)::date), l.id limit 100 for update of l",
-    )
-    .bind(compromisso)
-    .bind(valor)
-    .bind(fuso)
-    .fetch_all(&mut **tx)
-    .await?;
-    Ok(soltos
-        .into_iter()
-        .find(|(_, _, texto, nomes)| nomes.iter().any(|n| extrato::paga_por(texto, n)))
-        .map(|(id, dia, ..)| (id, dia)))
-}
-
-/// O mesmo pedido de novo, depois que ele achou o dinheiro no extrato: o pagamento não tem o id que a tela mandou.
-async fn ja_do_extrato(
-    tx: &mut Tx,
-    compromisso: Uuid,
-    valor: i64,
-    feitos: &[Uuid],
-) -> Resposta<Option<Uuid>> {
-    Ok(sqlx::query_scalar(
-        "select l.id from lancamentos l where l.compromisso_id = $1 and l.valor = $2 and l.situacao = 'confirmado' \
-           and exists (select 1 from extrato_fechadas x where x.lancamento_id = l.id and x.vale and x.nasceu) \
-           and (select count(*) from producao o where o.lancamento_id = l.id and o.id = any($3)) = $4",
-    )
-    .bind(compromisso)
-    .bind(valor)
-    .bind(feitos)
-    .bind(i64::try_from(feitos.len()).unwrap_or(0))
-    .fetch_optional(&mut **tx)
-    .await?)
-}
-
-/// `POST /balcao/{compromisso_id}`: cobra ou recebe por este horário.
-pub async fn recebe(
+/// `GET /balcao/paciente/{paciente_id}`: o mesmo, sem horário na agenda. Traz também a parcela que ainda vai vencer e o
+/// atendimento lançado que ninguém pagou.
+pub async fn ve_da_pessoa(
     State(app): State<App>,
     Quem(s): Quem,
-    Caminho(compromisso): Caminho<Uuid>,
-    Corpo(r): Corpo<Receber>,
-) -> Resposta<(StatusCode, Json<Lancamento>)> {
+    Caminho(paciente): Caminho<Uuid>,
+) -> Resposta<Json<Value>> {
     exige(&s)?;
-    if !(1..=TETO).contains(&r.valor) {
-        return Err(Erro::invalido("valor_invalido", "Confira o valor."));
-    }
-    if r.feitos.len() > 50 {
-        return Err(Erro::invalido("producao_invalida", "São atendimentos demais para um pagamento."));
-    }
-    let descricao = texto(r.descricao, 200, "Descrição")?.filter(|d| d.chars().count() >= 2);
-    let entrou = r.forma.map(|f| Confirmar::nova(1, f, r.taxa));
-    if let Some(c) = &entrou {
-        c.confere()?;
-    }
-    let id = r.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
-    // Só procura no extrato o que diz qual atendimento paga: sem isso, seria palpite sobre dinheiro.
-    let pix = entrou.as_ref().is_some_and(Confirmar::e_pix) && !r.feitos.is_empty();
-    if pix && let Some(l) = ja_do_extrato(&mut tx, compromisso, r.valor, &r.feitos).await? {
-        return Ok((StatusCode::OK, Json(caixa::le(&mut tx, &s.clinica.fuso, l).await?)));
-    }
-    if let Some(v) = r.vistos {
-        ninguem_mexeu(&mut tx, compromisso, id, v).await?;
-    }
-    if pix && let Some((l, dia)) = do_extrato(&mut tx, &s.clinica.fuso, compromisso, r.valor).await? {
-        let d = json!({ "valor": r.valor, "balcao": true, "do_extrato": true });
-        auditoria::registra(&mut tx, &s, "recebeu", "caixa", Some(l), Some(d)).await?;
-        sqlx::query(
-            "update lancamentos l set paciente_id = c.paciente_id, compromisso_id = c.id, versao = l.versao + 1 \
-             from compromissos c where l.id = $1 and c.id = $2",
-        )
-        .bind(l)
-        .bind(compromisso)
-        .execute(&mut *tx)
-        .await?;
-        producao::cobre(&mut tx, l, r.valor, &r.feitos).await?;
-        producao::recebe(&mut tx, l, r.valor, 0, dia).await?;
-        let l = caixa::le(&mut tx, &s.clinica.fuso, l).await?;
-        eventos::publica(&mut tx, s.clinica.id, "caixa", l.id, l.versao).await?;
-        tx.commit().await?;
-        return Ok((StatusCode::CREATED, Json(l)));
-    }
-    if entrou.is_some() {
-        // Dá nome ao passo antes do lançamento, senão a história diria só que foi lançado.
-        sqlx::query("select nomeia_passo('recebeu', 'caixa', $1)").bind(id).execute(&mut *tx).await?;
-    }
-    let nova = escrita(
-        concat!(
-            "with m as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, \
-                          paciente_id, compromisso_id, criado_por) \
-                        select $1, $3, 'entrada', coalesce($5, t.nome), 'atendimentos', $6, h.hoje, h.hoje, c.paciente_id, c.id, $2 \
-                        from compromissos c join tipos_atendimento t on t.id = c.tipo_id, \
-                          (select (now() at time zone $7)::date as hoje) h where c.id = $4 \
-                        on conflict (clinica_id, id) do nothing \
-                        returning id, versao, jsonb_build_object('tipo', tipo, 'valor', valor, 'vence_em', vence_em, \
-                          'balcao', true) as detalhe)",
-            com_historico!("lancou", "caixa")
-        ),
-        &s,
+    let v: Option<J<Value>> = sqlx::query_scalar(
+        "with c as (select p.id, coalesce(p.nome_social, p.nome) as nome, (now() at time zone $2)::date as hoje from pacientes p where p.id = $1), \
+           l as (select l.*, l.vence_em < c.hoje as atrasado from c join lancamentos l on l.paciente_id = c.id \
+             where l.tipo = 'entrada' and l.convenio_id is null and l.estorno_de is null and l.credito_de is null \
+               and (l.situacao = 'previsto' and l.parte_de is null or l.situacao = 'confirmado' and l.dia = c.hoje)), \
+           a as (select * from l where situacao = 'previsto' order by vence_em, parcela, id limit 60), \
+           f as (select o.id, r.nome, o.valor - o.abatido as valor, o.dia from c join producao o on o.paciente_id = c.id \
+             join procedimentos r on r.id = o.procedimento_id \
+             where o.situacao = 'aguarda' and o.lancamento_id is null and o.convenio_id is null and o.pacote_uso_id is null \
+             order by o.dia, o.id limit 40) \
+         select jsonb_build_object('paciente', jsonb_build_object('id', c.id, 'nome', c.nome), 'tipo', '', 'convenio', null, \
+           'no_pacote', false, 'tem_pix', exists (select 1 from pix_recebe), \
+           'abertas', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'descricao', a.descricao, 'valor', a.valor, \
+               'vence_em', a.vence_em, 'atrasado', a.atrasado, 'parcela', a.parcela, 'parcelas', a.parcelas, 'resto_de', a.resto_de, 'versao', a.versao, 'daqui', false, \
+               'usa_credito', not exists (select 1 from clube_mensalidades m where m.lancamento_id = a.id)) order by a.vence_em, a.parcela, a.id) from a), '[]'), \
+           'recebidas', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, \
+               'devolvido', (select coalesce(sum(d.valor), 0) from lancamentos d where d.estorno_de = l.id and d.situacao = 'confirmado'), \
+               'daqui', false, 'forma', l.forma, 'quando', l.confirmado_em) order by l.confirmado_em) from l where l.situacao = 'confirmado'), '[]'), \
+           'credito', credito_da_pessoa(c.id), \
+           'feitos', coalesce((select jsonb_agg(to_jsonb(f) order by f.dia, f.id) from f), '[]'), 'preco', null) from c",
     )
-    .bind(id)
-    .bind(compromisso)
-    .bind(descricao)
-    .bind(r.valor)
+    .bind(paciente)
     .bind(&s.clinica.fuso)
     .fetch_optional(&mut *tx)
-    .await
-    .map_err(|e| traduz(e.into()))?;
-    if nova.is_none() {
-        // Dois cliques: o segundo encontra o que o primeiro fez. Horário de outra casa não acha nada.
-        let ja = caixa::le(&mut tx, &s.clinica.fuso, id).await?;
-        return Ok((StatusCode::OK, Json(ja)));
-    }
-    if !r.feitos.is_empty() {
-        producao::cobre(&mut tx, id, r.valor, &r.feitos).await?;
-    }
-    let l = match entrou {
-        Some(c) => caixa::confirma_em(&mut tx, &s, id, &c, None).await?,
-        None => caixa::le(&mut tx, &s.clinica.fuso, id).await?,
-    };
+    .await?;
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(l)))
+    v.map(|J(v)| Json(v)).ok_or(Erro::NaoEncontrado)
+}
+
+#[derive(Deserialize)]
+pub struct Quando {
+    de: Option<Dia>,
+    ate: Option<Dia>,
+}
+
+/// `GET /balcao/sem-conta`: o que foi atendido e ninguém pôs numa conta. Não é dinheiro previsto, e por isso não soma em
+/// lugar nenhum: a tela diz quantos são e leva até eles. Sem dias, vale o último ano. Convênio, pacote, plano da clínica e
+/// orçamento fechado têm o caminho deles.
+pub async fn sem_conta(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Busca(q): Busca<Quando>,
+) -> Resposta<Json<Value>> {
+    exige(&s)
+        .or_else(|_| s.exige(Permissao::VerFinanceiro))
+        .or_else(|_| s.exige(Permissao::VerIndicadores))?;
+    let mut tx = app.tx(&s).await?;
+    let J(v): J<Value> = sqlx::query_scalar(
+        "with d as (select greatest(coalesce($2::date, x.hoje - 365), x.hoje - 365) as de, least(coalesce($3::date, x.hoje), x.hoje) as ate \
+                    from (select (now() at time zone $1)::date as hoje) x), \
+           v as (select o.id, o.compromisso_id, o.paciente_id, r.nome, o.dia, o.valor - o.abatido as valor \
+                   from d join producao o on o.dia between d.de and d.ate join procedimentos r on r.id = o.procedimento_id \
+                   where o.situacao = 'aguarda' and o.lancamento_id is null and o.convenio_id is null and o.pacote_uso_id is null and o.valor > o.abatido \
+                 union all \
+                 select c.id, c.id, c.paciente_id, t.nome, (c.inicio at time zone $1)::date, coalesce(pt.preco, t.preco) \
+                   from d join compromissos c on c.inicio >= d.de::timestamp at time zone $1 and c.inicio < (d.ate + 1)::timestamp at time zone $1 \
+                   join pacientes p on p.id = c.paciente_id join tipos_atendimento t on t.id = c.tipo_id \
+                   left join profissional_tipos pt on pt.tipo_id = c.tipo_id and pt.profissional_id = c.profissional_id \
+                   where c.situacao = 'finalizado' and coalesce(pt.preco, t.preco) > 0 \
+                     and (c.particular or c.convenio_id is null and coalesce(p.convenio, 'Particular') = 'Particular') \
+                     and not exists (select 1 from producao o where o.compromisso_id = c.id) \
+                     and not exists (select 1 from lancamentos l where l.compromisso_id = c.id and l.situacao <> 'cancelado') \
+                     and not exists (select 1 from pacote_usos u where u.compromisso_id = c.id and u.vale) \
+                     and not exists (select 1 from clube_usos u where u.paciente_id = c.paciente_id and u.desfeito_em is null \
+                                       and (u.compromisso_id = c.id or u.dia = (c.inicio at time zone $1)::date)) \
+                     and not exists (select 1 from orcamentos o join lancamentos l on l.orcamento_id = o.id and l.situacao <> 'cancelado' \
+                                       where o.paciente_id = c.paciente_id and o.situacao = 'fechado')), \
+           a as (select v.*, coalesce(p.nome_social, p.nome) as paciente from v join pacientes p on p.id = v.paciente_id \
+                 order by v.dia desc, v.id limit 200) \
+         select jsonb_build_object('n', (select count(*) from v), 'soma', (select coalesce(sum(valor), 0)::bigint from v), \
+           'itens', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'compromisso_id', a.compromisso_id, \
+             'paciente', jsonb_build_object('id', a.paciente_id, 'nome', a.paciente), 'nome', a.nome, 'dia', a.dia, 'valor', a.valor) \
+             order by a.dia desc, a.id) from a), '[]'))",
+    )
+    .bind(&s.clinica.fuso)
+    .bind(q.de)
+    .bind(q.ate)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(v))
 }

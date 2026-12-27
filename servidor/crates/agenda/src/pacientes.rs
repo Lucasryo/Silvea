@@ -6,6 +6,7 @@ use nucleo::{
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     novo_id,
+    registros::{TELEFONE_PEDE, telefone_certo},
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
@@ -305,6 +306,11 @@ impl Ficha {
         Ok(())
     }
 
+    /// O telefone que veio e não dá para discar.
+    fn fone_errado(&self) -> Option<&str> {
+        self.telefone.as_ref().and_then(Option::as_deref).filter(|t| !telefone_certo(t))
+    }
+
     /// Nome dos campos que vieram, para o histórico. O valor não vai: seria dado pessoal copiado.
     fn campos(&self) -> Resposta<(Value, Vec<String>)> {
         let v = serde_json::to_value(self).map_err(|e| Erro::Interno(e.to_string()))?;
@@ -339,6 +345,10 @@ async fn confere_convenio(tx: &mut Tx, f: &Ficha, paciente: Uuid) -> Resposta<()
     }
 }
 
+fn telefone_invalido() -> Erro {
+    Erro::invalido("telefone_invalido", format!("Telefone: {TELEFONE_PEDE}"))
+}
+
 #[derive(Deserialize)]
 pub struct Novo {
     id: Option<Uuid>,
@@ -355,6 +365,9 @@ pub async fn cria(
     n.ficha.arruma()?;
     if n.ficha.nome.is_none() {
         return Err(Erro::invalido("nome_invalido", "Escreva o nome completo."));
+    }
+    if n.ficha.fone_errado().is_some() {
+        return Err(telefone_invalido());
     }
     let id = n.id.unwrap_or_else(novo_id);
     let (valores, campos) = n.ficha.campos()?;
@@ -389,6 +402,127 @@ pub async fn cria(
     Ok((StatusCode::CREATED, c.para(&s)))
 }
 
+/// O que já se sabe de quem está sendo cadastrado.
+#[derive(Deserialize)]
+pub struct Quase {
+    nome: String,
+    telefone: Option<String>,
+    nascimento: Option<Dia>,
+    cpf: Option<String>,
+}
+
+#[derive(FromRow)]
+struct Candidata {
+    #[sqlx(flatten)]
+    curto: Curto,
+    nome_sem: String,
+    social_sem: Option<String>,
+    pelo_cpf: bool,
+    pelo_telefone: bool,
+    pelo_nascimento: bool,
+}
+
+/// Uma ficha que pode ser da mesma pessoa, e no que ela bate.
+#[derive(Serialize)]
+pub struct Parecida {
+    #[serde(flatten)]
+    curto: Curto,
+    /// `cpf`, `telefone` e `nascimento`: o que é igual, além do nome.
+    por: Vec<&'static str>,
+}
+
+/// Nomes de uma pessoa só: o primeiro é o mesmo, ou um é o começo do outro. Mãe e filha
+/// no mesmo telefone têm o primeiro nome diferente, e não são perguntadas.
+fn nome_parecido(a: &str, b: &str) -> bool {
+    let partes = |t: &str| -> Vec<String> {
+        t.replace(['\'', '`', '´', '’'], "")
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|p| p.chars().count() > 1)
+            .map(str::to_owned)
+            .collect()
+    };
+    let (a, b) = (partes(a), partes(b));
+    let (Some(x), Some(y)) = (a.first(), b.first()) else { return false };
+    uma_letra(x, y)
+        || (x.len() > 2 && y.starts_with(x.as_str()))
+        || (y.len() > 2 && x.starts_with(y.as_str()))
+}
+
+/// A mesma palavra, com no máximo uma letra trocada, a mais ou a menos. Nome curto precisa ser igual.
+fn uma_letra(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a.len().min(b.len()) < 4 || a.len().abs_diff(b.len()) > 1 {
+        return false;
+    }
+    let comeco = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let resto = a.len().min(b.len()) - comeco;
+    let fim = a.iter().rev().zip(b.iter().rev()).take(resto).take_while(|(x, y)| x == y).count();
+    a.len().max(b.len()) - comeco - fim <= 1
+}
+
+/// Antes de criar: já existe ficha desta pessoa? Só pergunta, nunca impede. O pedido vai no corpo, para nome e CPF não
+/// irem parar no endereço.
+pub async fn parecidas(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Corpo(q): Corpo<Quase>,
+) -> Resposta<Json<Value>> {
+    s.exige(Permissao::EditarPaciente)?;
+    s.exige(Permissao::VerFichaPaciente)?;
+    if q.nome.len() > 400 || q.telefone.as_ref().is_some_and(|t| t.len() > 60) {
+        return Err(Erro::invalido("texto_longo", "O nome é grande demais."));
+    }
+    let cpf =
+        q.cpf.map(|c| c.chars().filter(char::is_ascii_digit).collect::<String>()).filter(|c| c.len() == 11);
+    let fone = q.telefone.filter(|t| t.chars().filter(char::is_ascii_digit).count() >= 8);
+    let mut tx = app.tx(&s).await?;
+    // Três perguntas, cada uma no seu índice. O nome se compara depois, em quem sobrou.
+    let l: Vec<Candidata> = sqlx::query_as(
+        "select p.id, p.nome, p.nome_social, p.nascimento, p.telefone, p.convenio, p.convenio_id, p.convenio_validade, \
+                (select f.falecido_em from pacientes_ficha f where f.clinica_id = p.clinica_id and f.paciente_id = p.id) as falecido_em, \
+                sem_acento(p.nome) as nome_sem, sem_acento(p.nome_social) as social_sem, \
+                coalesce(p.cpf = $1, false) as pelo_cpf, \
+                coalesce(fim_do_telefone(p.telefone) = fim_do_telefone($2), false) as pelo_telefone, \
+                coalesce(p.nascimento = $3, false) as pelo_nascimento \
+         from pacientes p where p.junto_de is null and p.id in ( \
+              select id from pacientes where junto_de is null and cpf = $1 \
+              union (select id from pacientes where junto_de is null and telefone is not null \
+                       and fim_do_telefone(telefone) = fim_do_telefone($2) limit 40) \
+              union (select id from pacientes where junto_de is null and nascimento = $3 limit 200)) \
+           and not exists (select 1 from animais a where a.clinica_id = p.clinica_id and a.paciente_id = p.id)",
+    )
+    .bind(&cpf)
+    .bind(&fone)
+    .bind(q.nascimento)
+    .fetch_all(&mut *tx)
+    .await?;
+    let nome: String = sqlx::query_scalar("select sem_acento($1)").bind(&q.nome).fetch_one(&mut *tx).await?;
+    tx.commit().await?;
+    let mut itens: Vec<Parecida> = l
+        .into_iter()
+        .filter(|c| {
+            c.pelo_cpf
+                || nome_parecido(&nome, &c.nome_sem)
+                || c.social_sem.as_deref().is_some_and(|n| nome_parecido(&nome, n))
+        })
+        .map(|c| Parecida {
+            por: [("cpf", c.pelo_cpf), ("telefone", c.pelo_telefone), ("nascimento", c.pelo_nascimento)]
+                .into_iter()
+                .filter_map(|(n, sim)| sim.then_some(n))
+                .collect(),
+            curto: c.curto,
+        })
+        .collect();
+    itens.sort_by_key(|p| {
+        (std::cmp::Reverse(p.por.contains(&"cpf")), std::cmp::Reverse(p.por.len()), p.curto.id)
+    });
+    itens.truncate(3);
+    Ok(Json(json!({ "itens": itens })))
+}
+
 #[derive(Deserialize)]
 pub struct Mudar {
     versao: i32,
@@ -408,6 +542,18 @@ pub async fn muda(
     let avisa = m.ficha.nome.is_some() || m.ficha.nome_social.is_some();
     let (valores, campos) = m.ficha.campos()?;
     let mut tx = app.tx(&s).await?;
+    // O número que a ficha já tinha, escrito de qualquer jeito, não trava quem corrige outra coisa.
+    if let Some(t) = m.ficha.fone_errado() {
+        let ja: bool =
+            sqlx::query_scalar("select exists (select 1 from pacientes where id = $1 and telefone = $2)")
+                .bind(id)
+                .bind(t)
+                .fetch_one(&mut *tx)
+                .await?;
+        if !ja {
+            return Err(telefone_invalido());
+        }
+    }
     confere_convenio(&mut tx, &m.ficha, id).await?;
     // O registro começa igual ao que está no banco e só troca o que veio.
     let mudado = sqlx::query_as::<_, Completo>(concat!(
@@ -446,6 +592,25 @@ mod testes {
         }
         for errado in ["52998224724", "11111111111", "5299822472", ""] {
             assert!(!cpf_certo(errado), "{errado}");
+        }
+    }
+
+    #[test]
+    fn nome_da_mesma_pessoa() {
+        for (a, b) in [
+            ("marta reis", "marta reis"),
+            ("marta reis", "marta souza reis"),
+            ("tereza lima", "teresa lima"),
+            ("ana", "ana paula prado"),
+            ("fran dias", "francisca dias"),
+            ("joao d'avila", "joao davila"),
+        ] {
+            assert!(nome_parecido(a, b) && nome_parecido(b, a), "{a} e {b}");
+        }
+        for (a, b) in
+            [("marta reis", "clara reis"), ("ana lima", "eva lima"), ("bia", "beatriz"), ("", "ana")]
+        {
+            assert!(!nome_parecido(a, b) && !nome_parecido(b, a), "{a} e {b}");
         }
     }
 

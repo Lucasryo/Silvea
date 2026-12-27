@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daLinha, desdeAUltima, dosExames, dosMovimentos, junta, porDia, type Evento, type TipoEvento } from './historia';
+import { daLinha, desdeAUltima, dosExames, dosMovimentos, dosOrcamentos, junta, porDia, type Evento, type TipoEvento } from './historia';
 
 const dia = (q: string): string => q.slice(0, 10);
 const e = (tipo: TipoEvento, d: string, o: Partial<Evento> = {}): Evento => ({ chave: `${tipo}:${o.id ?? d}`, tipo, id: d, dia: d, quando: `${d}T12:00:00Z`, titulo: tipo, texto: '', quem: null, prof: null, ...o });
@@ -45,6 +45,11 @@ describe('a linha do tempo única', () => {
     const [x] = dosExames([{ id: 'x', nome: 'Hemograma', feito_em: '2026-12-03', laboratorio: null, anexo_id: null, registrado_por: '', registrado_em: '2026-12-04T10:00:00Z', retirado_em: null, retirado_motivo: null, versao: 1, itens: [i('TSH', 'acima'), i('Glicose', 'dentro')] }]);
     expect(x!.texto).toBe('TSH 4,9');
     expect(x!.etiqueta?.t).toBe('1 fora da faixa');
+  });
+  it('orçamento desfeito fica escrito assim, sem valor a pagar', () => {
+    const o = { id: 'o', titulo: 'Clareamento', parcelas: 1, a_pagar: 50_000, profissional_id: null, criado_em: '2026-12-21T12:00:00Z', enviado_em: null };
+    const [a, b] = dosOrcamentos([{ ...o, situacao: 'cancelado' }, { ...o, situacao: 'fechado' }] as Parameters<typeof dosOrcamentos>[0], (q) => q.slice(0, 10));
+    expect([a!.valor, a!.etiqueta?.t, b!.valor]).toEqual([undefined, 'desfeito', 50_000]);
   });
   it('dinheiro, mensagem e horário vêm do mesmo lugar com a etiqueta certa', () => {
     const m = (tipo: 'horario' | 'dinheiro' | 'mensagem', situacao: string) => ({ tipo, id: situacao, quando: '2026-12-01T10:00:00Z', titulo: 'x', texto: null, situacao, valor: tipo === 'dinheiro' ? 35000 : null, por: null });

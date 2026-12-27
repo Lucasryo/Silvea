@@ -11,7 +11,7 @@
   import Osso from '../../pecas/novas/Osso.svelte';
   import { escreve } from '../numero';
   import { pal } from '../palavras.svelte';
-  import { dizDias, dizItem, emCasa, leItem, semana, type Item, type Modelo, type Pergunta, type Programa, type Registro } from './regra';
+  import { andamento, dizDias, dizItem, emCasa, leItem, semana, type Item, type Modelo, type Pergunta, type Programa, type Registro } from './regra';
 
   /**
    * O que acontece entre um encontro e outro. A semana inteira numa grade, cheia até onde a pessoa fez, com a dor ou o humor dentro.
@@ -157,7 +157,7 @@
     <div class="linha quebra">{#if pode}<button class="bt" onclick={() => comeca(p)}>Mudar</button>{/if}<button class="bt tinta" onclick={(e) => (pop = { de: origemDe(e) })}>No celular de {quem}</button></div>
   </header>
   <div class="numeros">
-    <p><b>{p.resumo.feitos_7d}</b> de {p.resumo.esperados_7d} em sete dias</p>
+    <p>{#if p.resumo.esperados_7d}<b>{p.resumo.feitos_7d}</b> de {p.resumo.esperados_7d} em sete dias{:else}<b>{andamento(p, sessao.hoje)}</b>{/if}</p>
     {#if p.resumo.dor_media_7d !== null}<p><b>{escreve(p.resumo.dor_media_7d, 1)}</b> de dor, na média</p>{/if}
     {#if p.resumo.humor_media_7d !== null}<p><b>{escreve(p.resumo.humor_media_7d, 1)}</b> de humor, na média</p>{/if}
   </div>

@@ -3,7 +3,7 @@
 
 use axum::{Json, extract::State};
 use nucleo::{
-    App, Erro, Permissao, Resposta,
+    App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
     erro::{Caminho, Corpo},
     novo_id,
@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::{
     balcao,
-    caixa::{self, barra},
+    caixa::{self, Confirmar, Lancamento, barra},
     corrige::libera,
     dinheiro::reparte,
     producao,
@@ -72,6 +72,43 @@ pub async fn parte(tx: &mut Tx, clinica: Uuid, conta: Uuid, paga: i64) -> Respos
     producao::muda_de_conta(tx, clinica, &[conta], &[(conta, paga + d_paga), (nova, falta + d_falta)])
         .await?;
     Ok(nova)
+}
+
+/// O dinheiro entra na conta `l`, já presa por quem chama. Veio menos: ela fecha com o que veio, e o que falta continua
+/// aberto. Veio mais: ela fecha, e a sobra é crédito da pessoa. Convênio, saída e mensalidade só se pagam inteiras.
+pub async fn quita(tx: &mut Tx, s: &Sessao, l: &Lancamento, c: &Confirmar) -> Resposta<Lancamento> {
+    let veio = c.valor.unwrap_or(l.valor);
+    // Conta que mudou, ou que já entrou: quem confirma sabe dizer o que houve.
+    if veio == l.valor || l.situacao != "previsto" || l.versao != c.versao {
+        return caixa::confirma_em(tx, s, l.id, c, None).await;
+    }
+    let aceita: bool =
+        sqlx::query_scalar(concat!("select ", se_parte!(), " from lancamentos l where l.id = $1"))
+            .bind(l.id)
+            .fetch_one(&mut **tx)
+            .await?;
+    if !aceita {
+        return Err(Erro::conflito("conta_inteira", "Esta conta só se recebe inteira."));
+    }
+    let mut certo = Confirmar::nova(c.versao, c.forma.clone(), c.taxa);
+    if veio < l.valor {
+        parte(tx, s.clinica.id, l.id, veio).await?;
+        certo.versao += 1;
+    }
+    let paga = caixa::confirma_em(tx, s, l.id, &certo, None).await?;
+    if veio > l.valor {
+        guarda(tx, s.clinica.id, l.id, veio - l.valor).await?;
+    }
+    Ok(paga)
+}
+
+/// A conta que entrou, com `falta` (a que ficou aberta com o resto) e `credito` (o que veio a mais).
+pub async fn com_o_resto(tx: &mut Tx, l: &Lancamento) -> Resposta<Value> {
+    let mut v = serde_json::to_value(l).map_err(|e| Erro::Interno(e.to_string()))?;
+    let ficou = como_ficou(tx, l.id).await?;
+    v["falta"] = ficou["falta"].clone();
+    v["credito"] = ficou["credito"].clone();
+    Ok(v)
 }
 
 /// O que sobrou de um pagamento que já fechou a conta. Fica no caixa, no mesmo dia, em nome da pessoa.

@@ -40,11 +40,8 @@ class Visao {
 
   #coluna(chave: string, nome: string, dia: Dia, profissional_id: Id | null, sala_id: Id | null): Coluna {
     const fuso = sessao.fuso;
-    const semana = diaDaSemana(dia);
     const p = agenda.prof(profissional_id);
-    const abertas: Faixa[] = p
-      ? p.expediente.filter((e) => e.dia === semana).map((e) => ({ de: e.de_min, ate: e.ate_min }))
-      : uniao(agenda.profissionais.flatMap((x) => x.expediente.filter((e) => e.dia === semana).map((e) => ({ de: e.de_min, ate: e.ate_min }))));
+    const abertas = p ? agenda.abertas(p.id, dia) : uniao(agenda.profissionais.flatMap((x) => agenda.abertas(x.id, dia)));
     const meus = agenda.doDia(dia).filter((c) => (p ? c.profissional_id === p.id : c.sala_id === sala_id));
     const faixas = meus.map((c) => ({ c, ...faixaNoDia(c.inicio, c.fim, dia, fuso)! })).filter((x) => x.ate > x.de);
     const r = raias(faixas.map((x) => ({ id: x.c.id, de: x.de, ate: x.ate })));
@@ -117,8 +114,18 @@ function uniao(f: Faixa[]): Faixa[] {
 }
 export const visao = new Visao();
 
+/** O que sobra do dia de alguém com esta sala e este aparelho livres também. Quem se vai mudar de lugar não ocupa. */
+export function livresDe(prof: Id, dia: Dia, sala: Id | null, aparelho: Id | null = null, sem?: Id): Faixa[] {
+  const f = sessao.fuso;
+  const ocupa = [
+    ...agenda.doDia(dia).filter((c) => c.id !== sem && c.versao > 0 && c.situacao !== 'faltou' && (c.profissional_id === prof || (sala && c.sala_id === sala) || (aparelho && c.equipamento_id === aparelho))),
+    ...[...agenda.bloqueios.values()].filter((b) => (!b.profissional_id && !b.sala_id) || b.profissional_id === prof || (sala && b.sala_id === sala)),
+  ];
+  return livres(agenda.abertas(prof, dia), ocupa.flatMap((x) => faixaNoDia(x.inicio, x.fim, dia, f) ?? []));
+}
+
 /** Os horários que servem para tantos minutos: na meia hora cheia, e também logo no começo de cada buraco. */
-export function opcoes(c: Coluna, dur: number, desde: number): number[] {
+export function opcoes(c: { livres: Faixa[] }, dur: number, desde: number): number[] {
   const r = new Set<number>();
   for (const v of c.livres) {
     const de = sobe(Math.max(v.de, desde));

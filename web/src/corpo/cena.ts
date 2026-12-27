@@ -375,6 +375,8 @@ export class Cena {
     gl.uniform1f(u.uNivel, this.#nivel);
     gl.uniform1f(u.uRaio, this.#raio);
     if (this.#hov) this.#hp = this.#hov;
+    // Sem ponteiro em cima, o destaque vai para longe do corpo: nenhum pingo fica na pele.
+    else if (this.#hv < 0.12) this.#hp = [0, 9, 0];
     gl.uniform4f(u.uH, ...this.#hp, 0.012 + 0.055 * this.#hv);
 
     const desenha = (m: NaPlaca, mat: M4): void => {

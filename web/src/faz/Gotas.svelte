@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Campo, Caso } from './caso.svelte';
-  import { acende } from './acesa';
+  import { acende, naoUsei } from './acesa';
 
   /**
    * A frase acesa e as gotas de um pedido: cada campo diz de onde veio, e olhar a gota acende o pedaço da frase. Serve à
@@ -17,7 +17,7 @@
 
   export const temAberto = (): boolean => Boolean(campo);
   export function foca(): void {
-    const x = caixa?.querySelector<HTMLElement>('.editor [aria-pressed="true"], .editor [data-primeiro], .editor input, .editor textarea, .editor button');
+    const x = ['[aria-pressed="true"]', '[data-primeiro]', 'input, textarea', 'button'].reduce<HTMLElement | null>((a, s) => a ?? caixa?.querySelector<HTMLElement>(`.editor :is(${s})`) ?? null, null);
     x?.focus();
     if (x instanceof HTMLInputElement && x.type === 'text') x.select();
   }
@@ -34,12 +34,13 @@
     });
   }
 
-  const frase = $derived(acende(c.p.frase, c.campos, c.p.sobrou));
+  const sobrou = $derived(naoUsei(c.p.sobrou, c.campos));
+  const frase = $derived(acende(c.p.frase, c.campos, sobrou));
 </script>
 
 <div class="caixa" bind:this={caixa}>
   <p class="frase" aria-label="Da sua frase">{#each frase as f, i (i)}{#if f.k === '-'}<s title="Não usei esta parte">{f.t}</s>{:else if f.k}<mark class={{ acesa: olha === f.k || edita === f.k }}>{f.t}</mark>{:else}{f.t}{/if}{/each}</p>
-  {#if c.p.sobrou}<p class="miudo">Não usei: {c.p.sobrou}.</p>{/if}
+  {#if sobrou}<p class="miudo">Não usei: {sobrou}.</p>{/if}
   <div class="gotas" role="group" aria-label="Campos">
     {#each c.campos as x, i (x.k)}
       <button type="button" class={['sobe', { falta: x.v === null, confere: x.confere, sim: campo?.k === x.k }]} style:--i={i} aria-expanded={campo?.k === x.k}

@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 nucleo.workspace = true
 assinatura.workspace = true
+clinico.workspace = true
 papel.workspace = true
 axum.workspace = true
 serde.workspace = true

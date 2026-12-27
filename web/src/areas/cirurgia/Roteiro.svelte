@@ -3,7 +3,7 @@
   import { faltam, type Checagem, type Etapa, type Parada, type Situacao } from './regra';
 
   /** As três paradas de segurança. Nada aqui tranca a cirurgia: o que falta fica à vista, e quem decide é a equipe. */
-  interface Props { roteiro: Etapa[]; checagem: Checagem; situacao: Situacao; edita: boolean; onmarca: (q: Parada, item: string) => void }
+  interface Props { roteiro: Etapa[]; checagem: Checagem; situacao: Situacao; edita: boolean; onmarca: (q: Parada, item: string, de: Event) => void }
   const { roteiro, checagem, situacao, edita, onmarca }: Props = $props();
   /** A parada do momento abre sozinha, enquanto ninguém escolhe outra. */
   let quis = $state<Parada | '' | null>(null);
@@ -35,7 +35,7 @@
   {#if e}{#key e.id}
     <div class="itens surge"><p class="apoio">{e.quando}</p>
       <ul>{#each e.itens as i (i.id)}{const on = $derived(checagem[e.id].includes(i.id))}
-        <li><button class={{ on }} role="checkbox" aria-checked={on} disabled={!edita} onclick={() => onmarca(e.id, i.id)}><span class="caixa">{#if on}<Icone nome="certo" />{/if}</span>{i.texto}</button></li>{/each}</ul>
+        <li><button class={{ on }} role="checkbox" aria-checked={on} disabled={!edita} onclick={(x) => onmarca(e.id, i.id, x)}><span class="caixa">{#if on}<Icone nome="certo" />{/if}</span>{i.texto}</button></li>{/each}</ul>
     </div>{/key}{/if}
 </section>
 

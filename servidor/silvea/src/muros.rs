@@ -89,6 +89,7 @@ const QUALQUER_SESSAO: &[(&str, &str)] = &[
     ("/mural/{id}/lido", "a própria leitura do aviso"),
     ("/tarefas", "as tarefas da equipe"),
     ("/tarefas/{id}/feita", "as tarefas da equipe"),
+    ("/equipe/colegas", "nome e cargo de quem trabalha na mesma casa"),
     ("/passagem", "a passagem de quem passou ou recebeu"),
     ("/recados", "as conversas de que a pessoa participa"),
     ("/recados/{id}", "só quem participa da conversa"),
@@ -192,7 +193,7 @@ fn cobra(fontes: &[Fonte], de: &Fonte, corpo: &str, fundo: u8) -> bool {
     if corpo.contains("Erro::SemAcesso") {
         return true;
     }
-    for chama in [".exige(", ".exige_profissional("] {
+    for chama in [".exige(", ".exige_profissional(", ".exige_cuidado("] {
         for (i, _) in corpo.match_indices(chama) {
             let depois = dentro(&corpo[i + chama.len()..]).1.trim_start();
             if ![".is_ok", ".is_err", ".ok("].iter().any(|x| depois.starts_with(x)) {

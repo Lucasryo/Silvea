@@ -23,6 +23,10 @@ describe('de quem se fala', () => {
     const q = await quemE('nair', { id: 'b', nome: 'Bruno Lacerda' });
     expect(q).toMatchObject({ frase: 'Qual Nair?', linhas: [{ quem: nair }, { quem: { id: 'n2' } }] });
   });
+  it('sobrenome que não bate e nome pela metade não respondem por outra pessoa', async () => {
+    expect(await quemE('bruno souza', null)).toMatchObject({ frase: 'Não achei Bruno souza no cadastro.', linhas: [{ quem: { id: 'b' } }] });
+    expect(await quemE('nai', null)).toMatchObject({ frase: 'Não achei Nai no cadastro.', linhas: [{ quem: nair }, { quem: { id: 'n2' } }] });
+  });
   it('sem nome vale quem está na conversa; sem ninguém, nulo', async () => {
     expect(await quemE('', nair)).toEqual(nair);
     expect(await quemE('', null)).toBeNull();

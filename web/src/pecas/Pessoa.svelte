@@ -1,6 +1,7 @@
 <script lang="ts">
   import { sessao } from '../nucleo/sessao.svelte';
-  import { anos, diaCheio, diaFalado, horaDe, idade, partes } from '../nucleo/tempo';
+  import { diaCheio, diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
+  import { telefone } from '../pacientes/diz';
   import Espia from './Espia.svelte';
   import { fichas } from './fichas.svelte';
   import Rosto from './Rosto.svelte';
@@ -20,12 +21,12 @@
         <Rosto {nome} t={44} />
         <div class="cresce">
           <h3>{nome}</h3>
-          <p class="apoio">{f ? anos(idade(f.nascimento, sessao.hoje)) || 'Sem nascimento na ficha' : 'Buscando a ficha'}</p>
+          <p class="apoio">{f ? idadeDe(f, sessao.hoje) || 'Sem nascimento na ficha' : 'Buscando a ficha'}</p>
         </div>
       </div>
       {#if f}
         <dl>
-          {#if f.telefone}<div><dt>Telefone</dt><dd>{f.telefone}</dd></div>{/if}
+          {#if f.telefone}<div><dt>Telefone</dt><dd>{telefone(f.telefone)}</dd></div>{/if}
           <div>
             <dt>Convênio</dt>
             <dd class={{ erro: vencido }}>{f.convenio ?? 'Particular'}{vencido ? `, venceu em ${diaCheio(f.convenio_validade!)}` : ''}</dd>

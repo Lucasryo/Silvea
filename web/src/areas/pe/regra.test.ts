@@ -7,6 +7,11 @@ it('diz a parte do pé, e a sola é vista por baixo', () => {
   expect([lugar(a('1')), lugar(a('2', { x: 0.2, y: 0.3 })), lugar(a('3', { lado: 'esquerdo', x: 0.8, y: 0.3 })), lugar(a('4', { vista: 'dorso', x: 0.27, y: 0.1 })), lugar(a('5', { lado: 'esquerdo', vista: 'dorso', x: 0.72, y: 0.12 })), lugar(a('6', { x: 0.18, y: 0.2 })), lugar(a('7', { vista: 'dorso', y: 0.5 }))])
     .toEqual(['no calcanhar', 'embaixo do dedinho', 'embaixo do dedinho', 'no dedão', 'no dedão', 'no dedinho', 'em cima do pé']);
 });
+it('o meio da sola é o meio da sola, e a borda de fora é só a faixa de fora', () => {
+  const em = (x: number, lado: 'direito' | 'esquerdo'): string => lugar(a('1', { x, y: 0.6, lado }));
+  expect([0.5, 0.42, 0.75, 0.2].map((x) => em(x, 'direito'))).toEqual(['no meio da sola', 'no meio da sola', 'no arco', 'na borda de fora']);
+  expect([0.5, 0.42, 0.25, 0.8].map((x) => em(x, 'esquerdo'))).toEqual(['no meio da sola', 'no meio da sola', 'no arco', 'na borda de fora']);
+});
 it('na sola o pé direito fica à esquerda de quem olha, e de cima não', () => {
   expect([ladosDe('planta')[0], ladosDe('dorso')[0]]).toEqual(['direito', 'esquerdo']);
 });

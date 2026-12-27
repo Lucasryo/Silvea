@@ -261,7 +261,8 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid
     s.exige(Permissao::VerDocumentos).or_else(|_| s.exige(Permissao::VerProntuario))?;
     let ve = s.exige(Permissao::VerProntuario).is_ok();
     let mut tx = app.tx(&s).await?;
-    // Quem não pode ler recebe a recusa sem que o arquivo saia do banco. A leitura entra no mesmo comando.
+    let outra = nucleo::areas::de_outra(&mut tx, &s).await?;
+    // Papel clínico de outra profissão não existe para quem pede. Quem não pode ler recebe a recusa sem que o arquivo saia do banco. A leitura entra no mesmo comando.
     type Achado = (bool, String, String, Option<Vec<u8>>, Option<i32>);
     let (clinico, tipo, codigo, bytes, _): Achado = sqlx::query_as(
         "select p.clinico, p.tipo, p.codigo, \
@@ -270,11 +271,15 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid
                  when 'receita' then (select r.paciente_id from receitas r where r.id = p.alvo_id) \
                  when 'infusao' then (select i.paciente_id from infusoes i where i.id = p.alvo_id) \
                  when 'documento' then (select d.paciente_id from documentos d where d.id = p.alvo_id) end) end \
-         from papeis p where p.id = $1",
+         from papeis p where p.id = $1 and (not p.clinico or (case p.alvo \
+             when 'receita' then (select r.profissional_id from receitas r where r.id = p.alvo_id) \
+             when 'infusao' then (select i.profissional_id from infusoes i where i.id = p.alvo_id) \
+             when 'documento' then (select d.profissional_id from documentos d where d.id = p.alvo_id) end = any($4)) is not true)",
     )
     .bind(id)
     .bind(ve)
     .bind(s.usuario)
+    .bind(outra.profissionais)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;

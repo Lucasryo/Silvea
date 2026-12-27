@@ -71,7 +71,8 @@
     <Tabela nome={previne ? 'Vacina e prevenção que vencem' : 'Quem está para tomar dose'}>
       {#snippet alto()}<th>{pal.Um}</th>{#if comNome}<th>{previne ? 'O que vence' : 'Vacina'}</th>{/if}<th>{previne ? 'Quando' : 'Próxima dose'}</th><th class="larga">Telefone</th><th></th>{/snippet}
       {#snippet linhas()}{#each l.itens as v (v.id)}
-        <tr data-id={v.id}><td class="um"><b><Pessoa id={v.paciente.id} nome={v.paciente.nome} /></b>{#if v.tutor}<small>de {v.tutor.nome}</small>{/if}</td>
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <tr data-id={v.id} class={{ abre: veCarteira }} onclick={(e) => { if (veCarteira && !(e.target as Element).closest('a, button')) pop = { q: 'carteira', v, de: origemDe(e) }; }}><td class="um"><b><Pessoa id={v.paciente.id} nome={v.paciente.nome} /></b>{#if v.tutor}<small>de {v.tutor.nome}</small>{/if}</td>
           {#if comNome}<td class="tres">{v.o_que ?? ''}</td>{/if}
           <td class="quatro"><span class={{ atrasou: v.proxima_em < sessao.hoje }}>{v.proxima_em < sessao.hoje ? `passou ${faltaOuFaz(v.proxima_em, sessao.hoje)}` : faltaOuFaz(v.proxima_em, sessao.hoje)}</span> <small>{diaCheio(v.proxima_em)}</small></td>
           <td class="larga">{fone(v) ? telefone(fone(v)!) : 'sem telefone'}</td>
@@ -104,6 +105,9 @@
   }
   .acao {
     text-align: right;
+  }
+  .abre {
+    cursor: pointer;
   }
   .dentro {
     display: none;

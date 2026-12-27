@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
 };
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao,
+    App, Erro, Permissao, Resposta, Sessao, areas,
     chave::Chave,
     erro::Corpo,
     novo_id,
@@ -71,6 +71,11 @@ struct Alvo {
     serve: bool,
     /// Só documento: quem assina diz quem pode ler.
     assina: Option<String>,
+    /// De quem é o que o link abre, quando é de um profissional, e a área do programa para casa.
+    #[sqlx(default)]
+    de: Option<Uuid>,
+    #[sqlx(default)]
+    da_area: Option<String>,
     expira_em: OffsetDateTime,
     agora: OffsetDateTime,
 }
@@ -102,14 +107,15 @@ pub async fn cria(
             s.exige(Permissao::VerDocumentos)?;
             alvo!(
                 "x.situacao in ('emitido', 'aguarda_paciente', 'assinado') as serve, x.assina, \
-                 (date_trunc('day', now() at time zone $2 + interval '2 hours') + interval '1 day') at time zone $2 as expira_em",
+                 (date_trunc('day', now() at time zone $2 + interval '2 hours') + interval '1 day') at time zone $2 as expira_em, \
+                 case when x.assina in ('profissional', 'os_dois') then x.profissional_id end as de",
                 "documentos"
             )
         }
         Assunto::Receita => {
             s.exige(Permissao::VerProntuario)?;
             alvo!(
-                "x.situacao = 'assinada' and $2 <> '' as serve, null::text as assina, now() + interval '7 days' as expira_em",
+                "x.situacao = 'assinada' and $2 <> '' as serve, null::text as assina, now() + interval '7 days' as expira_em, x.profissional_id as de",
                 "receitas"
             )
         }
@@ -167,7 +173,7 @@ pub async fn cria(
             app.exige_modulo(&s, "para_casa").await?;
             alvo!(
                 "x.situacao = 'andando' as serve, null::text as assina, least(now() + interval '90 days', \
-                 coalesce((x.ate + 1)::timestamp at time zone $2, now() + interval '90 days')) as expira_em",
+                 coalesce((x.ate + 1)::timestamp at time zone $2, now() + interval '90 days')) as expira_em, x.area as da_area",
                 "casa_programas"
             )
         }
@@ -182,6 +188,10 @@ pub async fn cria(
         .ok_or(Erro::NaoEncontrado)?;
     if let Some(assina) = &a.assina {
         pode_ler(&s, assina)?;
+    }
+    areas::de_outra(&mut tx, &s).await?.exige(a.de)?;
+    if s.area.zip(a.da_area.as_deref()).is_some_and(|(minha, dela)| minha != dela) {
+        return Err(Erro::NaoEncontrado);
     }
     if e.assunto == Assunto::PlanoAlimentar && !a.serve {
         return Err(Erro::conflito("rascunho", "Ponha o plano para valer antes de mandar ao paciente."));

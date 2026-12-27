@@ -107,12 +107,13 @@ async fn mostra(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Json<Value>> {
         .await?
         .ok_or(Erro::NaoEncontrado)?;
     let clinico = s.permissoes.tem(Permissao::VerProntuario);
+    let outra = nucleo::areas::de_outra(tx, s).await?.usuarios;
     let l: Vec<Pessoa> = sqlx::query_as(
         "select p.id, coalesce(p.nome_social, p.nome) as nome, p.nascimento, g.entrou_em, a.v as avaliacao, v.v as plano, r.v as rascunho, \
              case when $3 then anota_leitura($4, p.id) end as leu \
          from grupo_pessoas g join pacientes p on p.clinica_id = g.clinica_id and p.id = g.paciente_id \
          left join lateral (select jsonb_build_object('quando', a.quando, 'peso', a.valores -> 'peso') as v from avaliacoes a \
-             where $3 and a.clinica_id = g.clinica_id and a.paciente_id = p.id and a.ficha = 'antropometria' \
+             where $3 and a.clinica_id = g.clinica_id and a.paciente_id = p.id and a.ficha = 'antropometria' and (a.feita_por = any($5)) is not true \
                  and not exists (select from atendimentos t where t.clinica_id = a.clinica_id and t.id = a.atendimento_id and t.enganado_em is not null) \
              order by a.quando desc, a.id desc limit 1) a on true \
          left join lateral (select jsonb_build_object('id', x.id, 'situacao', x.situacao, 'kcal', x.kcal) as v from planos_alimentares x \
@@ -127,6 +128,7 @@ async fn mostra(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Json<Value>> {
     .bind(id)
     .bind(clinico)
     .bind(s.usuario)
+    .bind(outra)
     .fetch_all(&mut **tx)
     .await?;
     let pessoas: Vec<Value> = l
@@ -614,12 +616,13 @@ pub async fn metas(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(Erro::NaoEncontrado)?;
+    let outra = nucleo::areas::de_outra(&mut tx, &s).await?.usuarios;
     let l: Vec<Gasto> = sqlx::query_as(
         "select p.id, coalesce(p.nome_social, p.nome) as nome, a.quando, (a.contas ->> 'gasto_dia')::float8 as kcal, \
              (a.contas ->> 'gasto_repouso')::float8 as repouso, a.faltou ->> 'gasto_dia' as falta, anota_leitura($3, p.id) as leu \
          from grupo_pessoas g join pacientes p on p.clinica_id = g.clinica_id and p.id = g.paciente_id \
          left join lateral (select a.quando, a.contas, a.faltou from avaliacoes a \
-             where a.clinica_id = g.clinica_id and a.paciente_id = p.id and a.ficha = 'antropometria' \
+             where a.clinica_id = g.clinica_id and a.paciente_id = p.id and a.ficha = 'antropometria' and (a.feita_por = any($4)) is not true \
                  and not exists (select from atendimentos t where t.clinica_id = a.clinica_id and t.id = a.atendimento_id and t.enganado_em is not null) \
              order by a.quando desc, a.id desc limit 1) a on true \
          where g.clinica_id = $1 and g.grupo_id = $2 order by sem_acento(coalesce(p.nome_social, p.nome)), p.id limit 200",
@@ -627,6 +630,7 @@ pub async fn metas(
     .bind(s.clinica.id)
     .bind(id)
     .bind(s.usuario)
+    .bind(outra)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;

@@ -67,7 +67,7 @@
         {#if p.a_atender && !p.parado_em}<div><dt>Pago e ainda não atendido</dt><dd>{reais(p.a_atender)}</dd></div>{/if}
         {#if p.passou}<div><dt>Feito e ainda não pago</dt><dd class="ruim">{reais(p.passou)}</dd></div>{/if}
         <div><dt>Gasta uma sessão</dt><dd>{p.tipo ?? 'Qualquer atendimento'}</dd></div>
-        <div><dt>Vale até</dt><dd>{#if vende && !p.parado_em}<input class="entrada" type="date" aria-label="Validade" value={p.validade ?? ''} disabled={indo} onchange={(e) => void faz('PUT', `/pacotes-vendidos/${id}`, { versao: p.versao, validade: e.currentTarget.value || null }, 'Validade mudada')} />{:else}{p.validade ? diaCheio(p.validade) : 'Não vence'}{/if}</dd></div>
+        <div><dt>Vale até</dt><dd>{#if vende && !p.parado_em}<input class="entrada" type="date" aria-label="Validade" min={p.vendido_em} value={p.validade ?? ''} disabled={indo} onchange={(e) => void faz('PUT', `/pacotes-vendidos/${id}`, { versao: p.versao, validade: e.currentTarget.value || null }, 'Validade mudada')} />{:else}{p.validade ? diaCheio(p.validade) : 'Não vence'}{/if}</dd></div>
         {#if p.parado_em}<div><dt>Parou</dt><dd>{diaCheio(p.parado_em)}. {p.parado_motivo}</dd></div>{/if}
       </dl>
       {#if d.parcelas.length}
@@ -88,6 +88,7 @@
             <p>{p.passou ? `Fez ${reais(p.passou)} a mais do que pagou.` : p.a_atender ? `Pagou ${reais(p.pago)} e fez ${reais(p.feito)}. Sobram ${reais(p.a_atender)}.` : 'O que foi pago é o que foi feito.'} {p.a_receber ? 'As parcelas abertas saem do caixa.' : ''}</p>
             <CampoReais rotulo="Devolver" valor={devolver} onmuda={(v) => (devolver = v)} apoio="Pelo preço da sessão dentro do pacote. Se o contrato diz outra conta, vale o contrato." />
             <label class="campo"><span>Por que parou</span><input class="entrada" maxlength="300" bind:value={motivo} /></label>
+            {#if devolver === null || devolver > p.pago || motivo.trim().length < 5}<p class="miudo" role="status">{devolver === null ? 'Escreva quanto devolver, ou 0.' : devolver > p.pago ? `Dá para devolver até ${reais(p.pago)}.` : 'Conte por que parou.'}</p>{/if}
             <div class="linha"><button type="button" class="bt" onclick={() => (parando = false)}>Continuar o pacote</button><button class="bt tinta" disabled={indo || motivo.trim().length < 5 || devolver === null || devolver > p.pago}>{devolver ? `Parar e devolver ${reais(devolver)}` : 'Parar o pacote'}</button></div>
           </form>
         {:else if sessao.pode('EditarFinanceiro')}<button class="bt solto" onclick={() => { devolver = p.a_atender; parando = true; }}>Parar antes do fim{p.a_atender ? `, devolver ${reais(p.a_atender)}` : ''}</button>{/if}

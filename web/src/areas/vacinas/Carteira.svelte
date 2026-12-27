@@ -15,7 +15,7 @@
       ? [x.d.dose?.toLowerCase(), x.d.fora ? 'tomada em outro lugar' : '', x.d.lote && `lote ${x.d.lote}`, x.d.fabricante, x.d.por && !x.d.fora && `por ${x.d.por}`]
       : [x.d.peso_kg && `${escreve(x.d.peso_kg)} kg`, x.d.em_casa ? `o tutor deu em casa${x.d.por ? `, anotado por ${x.d.por}` : ''}` : x.d.por && `por ${x.d.por}`]
     ).filter(Boolean).join(', ');
-  const tira = (x: Dado): boolean => edita && (x.q === 'vacina' ? x.em === sessao.hoje : x.d.pode_apagar);
+  const tira = (x: Dado): boolean => edita && (x.d.pode_apagar ?? x.em === sessao.hoje);
 </script>
 
 <ol>

@@ -214,12 +214,13 @@ export function barraEm(t: string, cursor: number): { de: number; ate: number; b
 
 const PEDIDO: Partial<Record<Achado['tipo'], string>> = { retorno: 'Retorno', atestado: 'Atestado', receita: 'Receita de', exame: 'Pedido de', alergia: 'Registrar alergia a' };
 const emFalta = (a: Achado): string => `${PEDIDO[a.tipo] ?? `${a.titulo}:`} ${a.texto[0]!.toLowerCase()}${a.texto.slice(1)}`;
-export interface Falta { tipo: 'lacuna' | 'texto' | 'receita' | 'achado'; texto: string; acao: string; impede: boolean }
-/** O que falta para encerrar, na ordem em que importa. Só a folha vazia impede. */
-export function faltas(t: string, pendentes: Achado[], rascunhos = 0, folha = 'Receita'): Falta[] {
+export interface Falta { tipo: 'lacuna' | 'texto' | 'receita' | 'achado' | 'ficha'; texto: string; acao: string; impede: boolean; /** Por que segura, ou o que ainda falta nela. */ porque?: string; /** Qual ficha, quando é uma. */ id?: string }
+/** O que falta para encerrar, na ordem em que importa. Impedem a folha vazia e a ficha preenchida que ninguém guardou: depois de encerrar ela se perderia. */
+export function faltas(t: string, pendentes: Achado[], rascunhos = 0, folha = 'Receita', fichas: { id: string; nome: string; falta: string }[] = []): Falta[] {
   const l: Falta[] = [];
   const n = lacunas(t).length;
-  if (vazia(t)) l.push({ tipo: 'texto', texto: 'Evolução em branco', acao: 'Escrever', impede: true });
+  if (vazia(t)) l.push({ tipo: 'texto', texto: 'Evolução em branco', acao: 'Escrever', impede: true, porque: 'Sem ela não dá para encerrar' });
+  for (const x of fichas) l.push({ tipo: 'ficha', id: x.id, texto: `${x.nome} sem guardar`, acao: x.falta ? 'Abrir' : 'Guardar', impede: true, porque: x.falta || 'Preenchida, e ainda fora do prontuário' });
   if (n) l.push({ tipo: 'lacuna', texto: n === 1 ? '1 lacuna no texto' : `${n} lacunas no texto`, acao: 'Completar', impede: false });
   if (rascunhos) l.push({ tipo: 'receita', texto: `${folha} sem assinar`, acao: 'Abrir', impede: false });
   const a = pendentes.filter((x) => x.tipo !== 'corpo' && x.tipo !== 'conta');

@@ -2,7 +2,7 @@
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao,
+    App, Erro, Permissao, Resposta, Sessao, areas,
     banco::Tx,
     erro::{Caminho, Corpo},
     novo_id,
@@ -84,13 +84,16 @@ pub async fn le(
     s.exige(Permissao::VerProntuario)?;
     let leitura = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
-    let a = sqlx::query_as::<_, Atendimento>(tela!("a.id = $1"))
-        .bind(id)
-        .bind(leitura.nova)
-        .bind(s.usuario)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(Erro::NaoEncontrado)?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
+    let a =
+        sqlx::query_as::<_, Atendimento>(tela!("a.id = $1 and (a.profissional_id = any($4)) is not true"))
+            .bind(id)
+            .bind(leitura.nova)
+            .bind(s.usuario)
+            .bind(outra.profissionais)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Erro::NaoEncontrado)?;
     leitura.fecha(tx).await?;
     Ok(Json(a))
 }
@@ -100,6 +103,9 @@ pub struct Abertura {
     id: Option<Uuid>,
     compromisso_id: Option<Uuid>,
     paciente_id: Option<Uuid>,
+    /// A tela sabe perguntar: quem já foi atendido hoje ou está com um colega volta como dúvida, e nada abre sozinho.
+    #[serde(default)]
+    pergunta: bool,
 }
 
 pub async fn abre(
@@ -111,8 +117,16 @@ pub async fn abre(
     let profissional = s.exige_profissional()?;
     let id = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
+    let compromisso = match (e.compromisso_id, e.paciente_id) {
+        (None, Some(p)) => o_de_hoje(&mut tx, &s, p, profissional).await?,
+        (c, _) => c,
+    };
+    if e.pergunta {
+        duvida(&mut tx, &s, compromisso, e.paciente_id, profissional).await?;
+    }
+    let paciente = if compromisso.is_some() && e.compromisso_id.is_none() { None } else { e.paciente_id };
     // Dois comandos de propósito: quem perdeu a corrida só enxerga o que o outro abriu num comando novo.
-    let (abriu, a) = match (e.compromisso_id, e.paciente_id) {
+    let (abriu, a) = match (compromisso, paciente) {
         (Some(c), None) => {
             let (abriu, recusa) = abre_compromisso(&mut tx, &s, c, id, profissional).await?;
             let a = sqlx::query_as::<_, Atendimento>(tela!(
@@ -146,6 +160,97 @@ pub async fn abre(
     Ok((if abriu { StatusCode::CREATED } else { StatusCode::OK }, Json(a)))
 }
 
+/// Quem abre pela ficha abre o horário de hoje da pessoa com ele, se houver: quem está na sala primeiro, depois o mais
+/// perto de agora. Com um atendimento já aberto, é ele que continua.
+async fn o_de_hoje(tx: &mut Tx, s: &Sessao, paciente: Uuid, profissional: Uuid) -> Resposta<Option<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "select c.id from compromissos c where c.paciente_id = $1 and c.profissional_id = $2 \
+             and c.situacao in ('marcado', 'confirmado', 'chegou', 'atendimento') \
+             and c.inicio >= date_trunc('day', now() at time zone $3) at time zone $3 \
+             and c.inicio < (date_trunc('day', now() at time zone $3) + interval '1 day') at time zone $3 \
+             and not exists (select from atendimentos x where x.paciente_id = $1 and x.profissional_id = $2 and x.situacao = 'aberto') \
+             and not exists (select from atendimentos x where x.compromisso_id = c.id and x.enganado_em is null) \
+         order by (c.situacao in ('chegou', 'atendimento')) desc, abs(extract(epoch from c.inicio - now())) limit 1",
+    )
+    .bind(paciente)
+    .bind(profissional)
+    .bind(&s.clinica.fuso)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// O que merece uma pergunta antes de nascer outra folha: a pessoa já foi atendida hoje fora deste horário, ou está
+/// agora com um colega. Continuar o que está aberto nunca pergunta.
+async fn duvida(
+    tx: &mut Tx,
+    s: &Sessao,
+    compromisso: Option<Uuid>,
+    paciente: Option<Uuid>,
+    profissional: Uuid,
+) -> Resposta<()> {
+    type Achado = (String, Option<String>, Option<String>, bool);
+    let Some((nome, hora, colega, marcado)): Option<Achado> = sqlx::query_as(
+        "select coalesce(p.nome_social, p.nome), \
+             (select to_char(a.comecou_em at time zone $4, 'HH24:MI') from atendimentos a where a.paciente_id = p.id \
+                 and a.profissional_id = $3 and a.situacao = 'encerrado' and a.enganado_em is null \
+                 and ($1::uuid is null or a.compromisso_id is null) \
+                 and (a.comecou_em at time zone $4)::date = (now() at time zone $4)::date order by a.comecou_em desc limit 1), \
+             (select f.nome from atendimentos a join profissionais f on f.id = a.profissional_id where a.paciente_id = p.id \
+                 and a.profissional_id <> $3 and a.situacao = 'aberto' \
+                 and (a.comecou_em at time zone $4)::date = (now() at time zone $4)::date order by a.comecou_em desc limit 1), \
+             $1::uuid is not null \
+         from pacientes p where p.id = coalesce($2, (select c.paciente_id from compromissos c where c.id = $1)) \
+             and not exists (select from atendimentos a where a.paciente_id = p.id and a.profissional_id = $3 \
+                 and a.situacao = 'aberto' and ($1::uuid is null or a.compromisso_id = $1))",
+    )
+    .bind(compromisso)
+    .bind(paciente)
+    .bind(profissional)
+    .bind(&s.clinica.fuso)
+    .fetch_optional(&mut **tx)
+    .await?
+    else {
+        return Ok(());
+    };
+    match (hora, colega) {
+        (Some(h), _) => {
+            Err(Erro::conflito("ja_atendeu_hoje", format!("Você já atendeu {nome} hoje, às {h}.")))
+        }
+        // Com horário marcado também com você, a pessoa só troca de sala: não há o que perguntar.
+        (None, Some(c)) if !marcado => {
+            Err(Erro::conflito("com_colega", format!("{nome} está agora com {c}.")))
+        }
+        _ => Ok(()),
+    }
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct EmAberto {
+    id: Uuid,
+    paciente_id: Uuid,
+    paciente: String,
+    compromisso_id: Option<Uuid>,
+    #[serde(with = "rfc3339")]
+    comecou_em: OffsetDateTime,
+}
+
+/// O que quem atende começou e ainda não encerrou, com horário ou sem, de hoje ou de antes.
+pub async fn abertos(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+    s.exige(Permissao::EditarProntuario)?;
+    let profissional = s.exige_profissional()?;
+    let mut tx = app.tx(&s).await?;
+    let itens = sqlx::query_as::<_, EmAberto>(
+        "select a.id, a.paciente_id, coalesce(p.nome_social, p.nome) as paciente, a.compromisso_id, a.comecou_em \
+         from atendimentos a join pacientes p on p.id = a.paciente_id \
+         where a.profissional_id = $1 and a.situacao = 'aberto' order by a.comecou_em desc, a.id limit 50",
+    )
+    .bind(profissional)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(json!({ "itens": itens })))
+}
+
 pub fn id_repetido() -> Erro {
     Erro::conflito("id_repetido", "Este registro já existe em outro lugar. Tente de novo.")
 }
@@ -159,14 +264,16 @@ async fn abre_compromisso(
     profissional: Uuid,
 ) -> Resposta<(bool, Erro)> {
     // O `for update` põe os cliques em fila; o índice único garante mesmo que alguém fure a fila.
-    type Aberto = (bool, String, bool, Option<i32>, Option<i32>);
-    let (abriu, situacao, meu, _, _): Aberto = sqlx::query_as(
+    type Aberto = (bool, String, bool, bool, Option<i32>, Option<i32>);
+    let (abriu, situacao, meu, outro_dia, _, _): Aberto = sqlx::query_as(
         "with c as materialized ( \
-             select id, paciente_id, profissional_id, situacao from compromissos where id = $2 for update), \
+             select id, paciente_id, profissional_id, situacao, \
+                 (inicio at time zone $7)::date > (now() at time zone $7)::date as outro_dia \
+             from compromissos where id = $2 for update), \
          novo as ( \
              insert into atendimentos (clinica_id, id, paciente_id, profissional_id, compromisso_id) \
              select $1, $3, c.paciente_id, c.profissional_id, c.id from c \
-             where c.profissional_id = $4 and c.situacao in ('marcado', 'confirmado', 'chegou', 'atendimento') \
+             where c.profissional_id = $4 and not c.outro_dia and c.situacao in ('marcado', 'confirmado', 'chegou', 'atendimento') \
              on conflict do nothing returning id, versao), \
          comp as ( \
              update compromissos k set situacao = 'atendimento', chegou_em = coalesce(k.chegou_em, now()), \
@@ -175,7 +282,7 @@ async fn abre_compromisso(
          hist as ( \
              insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id) \
              select $1, $5, $6, 'abriu_atendimento', 'atendimento', novo.id from novo) \
-         select exists (select from novo), c.situacao, c.profissional_id = $4, \
+         select exists (select from novo), c.situacao, c.profissional_id = $4, c.outro_dia, \
              (select avisa('atendimento', id, versao) from novo), \
              (select avisa('compromisso', id, versao) from comp) \
          from c",
@@ -186,6 +293,7 @@ async fn abre_compromisso(
     .bind(profissional)
     .bind(novo_id())
     .bind(s.usuario)
+    .bind(&s.clinica.fuso)
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
@@ -195,6 +303,11 @@ async fn abre_compromisso(
         Erro::conflito(
             "nao_abre",
             "Este horário já foi fechado. Se o paciente está aí, abra pela ficha dele.",
+        )
+    } else if outro_dia {
+        Erro::conflito(
+            "ainda_nao",
+            "Este horário é de um dia que ainda não veio. Se o paciente está aí, abra pela ficha dele.",
         )
     } else {
         id_repetido()
@@ -427,17 +540,19 @@ pub async fn adendo(
     app.exige_pin(&s, &e.pin).await?;
     let novo = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     let (situacao, criado_em, _): (String, Option<OffsetDateTime>, Option<i32>) = sqlx::query_as(
         "with novo as ( \
              insert into adendos (clinica_id, id, atendimento_id, texto, usuario_id) \
              select $1, $3, a.id, $4, $5 from atendimentos a where a.id = $2 and a.situacao = 'encerrado' \
+                 and (a.profissional_id = any($7)) is not true \
              on conflict do nothing returning criado_em), \
          hist as ( \
              insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id, detalhe) \
              select $1, $6, $5, 'emendou_atendimento', 'atendimento', $2, jsonb_build_object('adendo', $3) from novo) \
          select a.situacao, (select criado_em from novo), \
              (select avisa('atendimento', a.id, a.versao) from novo) \
-         from atendimentos a where a.id = $2",
+         from atendimentos a where a.id = $2 and (a.profissional_id = any($7)) is not true",
     )
     .bind(s.clinica.id)
     .bind(id)
@@ -445,6 +560,7 @@ pub async fn adendo(
     .bind(&texto)
     .bind(s.usuario)
     .bind(novo_id())
+    .bind(outra.profissionais)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;

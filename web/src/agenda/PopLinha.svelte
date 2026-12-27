@@ -1,10 +1,11 @@
 <script lang="ts">
   import { sessao } from '../nucleo/sessao.svelte';
-  import { alta, anos, diaFalado, horaDe, idade, partes } from '../nucleo/tempo';
+  import { alta, diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
   import type { Id, PacienteCurto } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import { fichas } from '../pecas/fichas.svelte';
   import type { Origem } from '../pecas/lugar';
+  import { telefone } from '../pacientes/diz';
   import NovoPaciente from '../pecas/NovoPaciente.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { agenda } from './estado.svelte';
@@ -32,7 +33,7 @@
       {#if p}
         <div class="ficha sobe">
           <h3>{nome}</h3>
-          <p class="apoio">{[anos(idade(p.nascimento, sessao.hoje)), p.convenio ?? 'particular', p.telefone].filter(Boolean).join(', ')}</p>
+          <p class="apoio">{[idadeDe(p, sessao.hoje), p.convenio ?? 'particular', p.telefone && telefone(p.telefone)].filter(Boolean).join(', ')}</p>
           {#if f?.proximo}
             {const c = $derived(agenda.comps.get(f.proximo.id) ?? f.proximo)}
             <p class="prox"><b>{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)}</b>{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}</p>

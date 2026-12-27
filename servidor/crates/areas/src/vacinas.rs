@@ -25,7 +25,8 @@ macro_rules! dose {
         "jsonb_build_object('id', v.id, 'paciente_id', v.paciente_id, 'vacina', v.vacina, 'dose', v.dose, 'aplicada_em', v.aplicada_em, \
              'lote', v.lote, 'fabricante', v.fabricante, 'validade', v.validade, 'local', v.local, 'fora', v.fora, \
              'por', (select u.nome from usuarios u where u.clinica_id = v.clinica_id and u.id = v.registrada_por), \
-             'proxima_em', v.proxima_em, 'versao', v.versao)"
+             'proxima_em', v.proxima_em, 'pode_apagar', (select (v.criada_em at time zone c.fuso)::date = (now() at time zone c.fuso)::date \
+                 from clinicas c where c.id = v.clinica_id), 'versao', v.versao)"
     };
 }
 
@@ -72,6 +73,9 @@ pub struct Nova {
     fora: bool,
     #[serde(default, with = "dia::option")]
     proxima_em: Option<Date>,
+    /// A pessoa viu que a mesma vacina já está neste dia e disse que é outra dose.
+    #[serde(default)]
+    outra: bool,
 }
 
 /// O que vai para o banco, conferido.
@@ -120,10 +124,44 @@ impl Certa {
     }
 }
 
-/// Quem dá a vacina escreve na carteira: quem atende e a enfermagem, que checa o que foi feito.
-fn aplica(s: &Sessao) -> Resposta<()> {
-    let p = Permissao::ChecarInfusao;
-    s.exige(if s.permissoes.tem(p) { p } else { Permissao::EditarProntuario })
+/// A dose não vem antes de quem toma. Prende a ficha, para duas janelas não anotarem a mesma dose juntas.
+async fn cabe_na_vida(tx: &mut Tx, paciente: Uuid, aplicada_em: Date) -> Resposta<()> {
+    let nascimento: Option<Date> =
+        sqlx::query_scalar("select nascimento from pacientes where id = $1 for no key update")
+            .bind(paciente)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or(Erro::NaoEncontrado)?;
+    match nascimento.filter(|n| aplicada_em < *n) {
+        Some(n) => Err(Erro::invalido(
+            "antes_do_nascimento",
+            format!("Esta data é de antes do nascimento, em {}. Confira as duas.", br(n)),
+        )),
+        None => Ok(()),
+    }
+}
+
+/// A mesma vacina no mesmo dia costuma ser a mesma dose anotada em duas telas. Pergunta, e quem sabe responde.
+async fn ja_tem(tx: &mut Tx, paciente: Uuid, id: Uuid, c: &Certa) -> Resposta<()> {
+    let quem: Option<String> = sqlx::query_scalar(
+        "select u.nome from vacinas v join usuarios u on u.clinica_id = v.clinica_id and u.id = v.registrada_por \
+         where v.paciente_id = $1 and v.aplicada_em = $2 and sem_acento(v.vacina) = sem_acento($3) \
+           and not exists (select from vacinas m where m.id = $4) \
+           and not exists (select from obitos o where o.paciente_id = v.paciente_id) limit 1",
+    )
+    .bind(paciente)
+    .bind(c.aplicada_em)
+    .bind(&c.vacina)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    match quem {
+        Some(q) => Err(Erro::conflito(
+            "ja_anotada",
+            format!("{} já está na carteira em {}, anotada por {q}.", c.vacina, br(c.aplicada_em)),
+        )),
+        None => Ok(()),
+    }
 }
 
 pub async fn cria(
@@ -132,7 +170,7 @@ pub async fn cria(
     Caminho(paciente): Caminho<Uuid>,
     Corpo(e): Corpo<Nova>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
-    aplica(&s)?;
+    s.exige_cuidado()?;
     app.exige_modulo(&s, MODULO).await?;
     let id = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
@@ -148,6 +186,10 @@ pub async fn cria(
         proxima_em: e.proxima_em,
     }
     .confere(hoje(&mut tx, &s).await?)?;
+    cabe_na_vida(&mut tx, paciente, c.aplicada_em).await?;
+    if !e.outra {
+        ja_tem(&mut tx, paciente, id, &c).await?;
+    }
     let nova: Option<Value> = sqlx::query_scalar(concat!(
         "with v as (insert into vacinas (clinica_id, id, paciente_id, vacina, dose, aplicada_em, lote, fabricante, validade, local, fora, \
                  proxima_em, registrada_por) \
@@ -222,9 +264,17 @@ pub async fn muda(
     Caminho(id): Caminho<Uuid>,
     Corpo(e): Corpo<Mudanca>,
 ) -> Resposta<Json<Value>> {
-    aplica(&s)?;
+    s.exige_cuidado()?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
+    let dono: Uuid = sqlx::query_scalar("select paciente_id from vacinas where id = $1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?;
+    if let Some(d) = e.aplicada_em {
+        cabe_na_vida(&mut tx, dono, d).await?;
+    }
     let a: Certa = sqlx::query_as(
         "select vacina, dose, aplicada_em, lote, fabricante, validade, local, fora, proxima_em from vacinas where id = $1 for update",
     )
@@ -276,18 +326,29 @@ pub async fn apaga(
     Caminho(id): Caminho<Uuid>,
     Corpo(e): Corpo<Versao>,
 ) -> Resposta<StatusCode> {
-    aplica(&s)?;
+    s.exige_cuidado()?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
-    let foi: Option<Uuid> =
-        sqlx::query_scalar("delete from vacinas where id = $1 and versao = $2 returning paciente_id")
-            .bind(id)
-            .bind(e.versao)
-            .fetch_optional(&mut *tx)
-            .await?;
+    // Vale o dia em que foi anotada, e não o da dose: é a data errada que mais se tira.
+    let foi: Option<Uuid> = sqlx::query_scalar(
+        "delete from vacinas where id = $1 and versao = $2 \
+             and (criada_em at time zone $3)::date = (now() at time zone $3)::date returning paciente_id",
+    )
+    .bind(id)
+    .bind(e.versao)
+    .bind(&s.clinica.fuso)
+    .fetch_optional(&mut *tx)
+    .await?;
     let Some(paciente) = foi else {
-        uma(&mut tx, id, None).await?;
-        return Err(Erro::VersaoAntiga);
+        let v = uma(&mut tx, id, None).await?;
+        return Err(if v["versao"] == json!(e.versao) {
+            Erro::conflito(
+                "passou_o_dia",
+                "Só dá para tirar no dia em que foi anotada. Agora isto faz parte do prontuário.",
+            )
+        } else {
+            Erro::VersaoAntiga
+        });
     };
     anota(&mut tx, &s, "apagou_vacina", paciente, "vacina", id, e.versao).await?;
     tx.commit().await?;

@@ -17,6 +17,11 @@ describe('quem deve', () => {
       expect(m).not.toMatch(/dívida|devedor|inadimpl|negativ|protest|judicial|SPC|Serasa|suspen|cancel|urgente|última/i);
     }
   });
+  it('mais de uma conta fica no plural', () => {
+    const x = d({}).contas[0]!;
+    for (const dias of [3, 20, 90]) expect(mensagem(d({ dias, contas: [x, { ...x, id: '2' }] }), 'Clínica Ipê')).toMatch(/ficaram em aberto 2/i);
+    expect(mensagem(d({}), 'Clínica Ipê')).toContain('ficou em aberto');
+  });
   it('parcelas, atraso e frase da conversa', () => {
     expect(divide(10_000, 3)).toEqual([3334, 3333, 3333]);
     expect([divide(500, 0), divide(500, 99).length]).toEqual([[500], 24]);

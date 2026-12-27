@@ -24,7 +24,7 @@
   const logo = $derived(resto.filter((i) => i.urgencia === 'logo'));
   const COMECA = { manha: '', tarde: '12h', noite: '18h' };
   const proximo = $derived(TURNOS.find((t) => TURNOS.indexOf(t) > TURNOS.indexOf(turno) && le.some((a) => a.hoje.some((h) => h.turno === t))));
-  const titulo = $derived(faltam ? `${faltam === 1 ? 'Falta 1 leitura' : `Faltam ${faltam} leituras`} da ${TURNO[turno]}` : proximo ? `Leitura da ${TURNO[turno]} feita. A da ${TURNO[proximo]} é a partir das ${COMECA[proximo]}` : pede.length > feitas ? `O dia fechou com ${pede.length - feitas} ${pede.length - feitas === 1 ? 'leitura a menos' : 'leituras a menos'}` : 'As leituras de hoje estão feitas');
+  const titulo = $derived(faltam ? `${faltam === 1 ? 'Falta 1 leitura' : `Faltam ${faltam} leituras`} da ${TURNO[turno]}` : proximo ? `Leitura da ${TURNO[turno]} feita. A da ${TURNO[proximo]} é a partir das ${COMECA[proximo]}` : pede.length > feitas ? `O dia fechou com ${pede.length - feitas} ${pede.length - feitas === 1 ? 'leitura a menos' : 'leituras a menos'}` : pede.length ? 'As leituras de hoje estão feitas' : 'Hoje não há leitura a fazer');
   const falta = (a: Aparelho): boolean => a.hoje.some((h) => h.turno === turno && h.falta);
   const celula = (a: Aparelho, h: DoTurno): string => (h.leitura ? `${grau(h.leitura.atual)} °C` : h.falta ? (h.turno === turno ? 'falta' : 'sem leitura') : a.turnos.includes(h.turno) ? `às ${COMECA[h.turno]}` : '');
   const ABRE: Record<ItemHoje['tipo'], { t: string; vai: (i: ItemHoje) => void }> = {
@@ -51,9 +51,9 @@
   <div class={['duas', { so: !le.length || !resto.length }]}>
     {#if le.length}
       <section aria-labelledby="vig-ler">
-        <header><div class="cresce"><h2 id="vig-ler">{titulo}</h2><p class="apoio">{feitas} de {plural(pede.length, 'leitura feita', 'leituras feitas')} hoje, até agora</p></div>
+        <header><div class="cresce"><h2 id="vig-ler">{titulo}</h2><p class="apoio">{pede.length ? `${feitas} de ${plural(pede.length, 'leitura feita', 'leituras feitas')} hoje, até agora` : 'A clínica não abre ou nenhum aparelho pede leitura hoje.'}</p></div>
           {#if faltam > 1}<button class="bt tinta" onclick={(e) => onler(undefined, origemDe(e))}>Ler os {faltam}</button>{/if}</header>
-        <div class="barra" aria-hidden="true"><i style:width="{pede.length ? (feitas / pede.length) * 100 : 100}%"></i></div>
+        {#if pede.length}<div class="barra" aria-hidden="true"><i style:width="{(feitas / pede.length) * 100}%"></i></div>{/if}
         <ul class="visores">
           {#each le as a, k (a.id)}
             {const u = $derived(ultimaDe(a))}

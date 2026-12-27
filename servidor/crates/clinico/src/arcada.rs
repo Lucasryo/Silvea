@@ -170,7 +170,7 @@ macro_rules! colunas {
     () => {
         "coalesce(a.dentes, '{}') as dentes, coalesce(a.plano, '[]') as plano, coalesce(a.versao, 0) as versao, a.mudada_em, \
          (select u.nome from usuarios u where u.id = a.mudada_por) as mudada_por, \
-         (select jsonb_build_object('id', o.id, 'situacao', o.situacao) from orcamentos o where o.id = a.orcamento_id) \
+         (select jsonb_build_object('id', o.id, 'situacao', o.situacao) from orcamentos o where o.id = a.orcamento_id and o.situacao <> 'cancelado') \
              as orcamento "
     };
 }
@@ -207,7 +207,8 @@ pub struct Mudanca {
     plano: Vec<Passo>,
 }
 
-/// Cada gravação vira uma versão que não muda mais: o que estava marcado antes continua guardado.
+/// Cada gravação vira uma versão que não muda mais: o que estava marcado antes continua guardado. Com atendimento
+/// aberto por quem marca, a versão fica ligada a ele: se era outra pessoa, a boca vai junto com o texto.
 pub async fn grava(
     State(app): State<App>,
     Quem(s): Quem,
@@ -222,15 +223,18 @@ pub async fn grava(
         (serde_json::to_value(&e.dentes).map_err(interno)?, serde_json::to_value(&e.plano).map_err(interno)?);
     let mut tx = app.tx(&s).await?;
     let nova = sqlx::query_as::<_, Arcada>(concat!(
-        "with a as ( \
+        "with nele as ( \
+             select t.id from atendimentos t where t.paciente_id = $2 and t.profissional_id = $8 and t.situacao = 'aberto' \
+             order by t.comecou_em desc, t.id desc limit 1 for share), \
+         a as ( \
              insert into arcadas (clinica_id, paciente_id, dentes, plano, mudada_por) \
              select $1, p.id, $3, $4, $5 from pacientes p where p.id = $2 \
                  and ($6 = 0 or exists (select from arcadas x where x.paciente_id = p.id)) \
              on conflict (clinica_id, paciente_id) do update set dentes = $3, plano = $4, mudada_por = $5, \
                  mudada_em = now(), versao = arcadas.versao + 1 where arcadas.versao = $6 returning *), \
          guarda as ( \
-             insert into arcada_versoes (clinica_id, paciente_id, versao, dentes, plano, usuario_id) \
-             select $1, $2, a.versao, $3, $4, $5 from a), \
+             insert into arcada_versoes (clinica_id, paciente_id, versao, dentes, plano, usuario_id, atendimento_id) \
+             select $1, $2, a.versao, $3, $4, $5, (select id from nele) from a), \
          hist as ( \
              insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id) \
              select $1, $7, $5, 'mudou_arcada', 'paciente', $2 from a) \
@@ -245,6 +249,7 @@ pub async fn grava(
     .bind(s.usuario)
     .bind(e.versao)
     .bind(novo_id())
+    .bind(s.profissional)
     .fetch_optional(&mut *tx)
     .await?;
     let a = match nova {
@@ -468,6 +473,7 @@ pub async fn orca(
          o as ( \
              update orcamentos x set total = soma.total, desconto = least(x.desconto, soma.total), \
                  parcelas = least(x.parcelas, greatest(1, soma.total - least(x.desconto, soma.total))), \
+                 desconto_aprovado_por = case when x.total = soma.total then x.desconto_aprovado_por end, \
                  versao = x.versao + 1 \
              from soma where x.id = $2 returning x.total), \
          liga as (update arcadas set orcamento_id = $2 where paciente_id = $4), \

@@ -388,3 +388,74 @@ async fn quem_paga_se_escolhe_na_lista(dono: PgPool) {
     let (st, r) = muda(json!({ "telefone": "11 90000-0001", "convenio_id": cedro })).await;
     assert_eq!((st, paga(&r)), (StatusCode::OK, (json!("Cedro Saúde"), json!(cedro))));
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn telefone_pede_ddd_e_nao_trava_ficha_antiga(dono: PgPool) {
+    let p = palco(dono).await;
+    for ruim in ["90000-0001", "123", "(11) 1234"] {
+        let r = cria(&p, json!({ "nome": "Raul Pimenta", "telefone": ruim })).await;
+        assert_eq!((r.0, codigo(&r)), (StatusCode::UNPROCESSABLE_ENTITY, "telefone_invalido"), "{ruim}");
+    }
+    for bom in ["(11) 90000-0001", "11 4000-0000", "+351 912 345 678", ""] {
+        let (st, r) = cria(&p, json!({ "nome": "Raul Pimenta", "telefone": bom })).await;
+        assert_eq!(st, StatusCode::CREATED, "{bom}: {r}");
+    }
+    let casa = &p.b.casas[0];
+    sqlx::query("update pacientes set telefone = '90000-0001' where id = $1")
+        .bind(casa.paciente)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    let rota = format!("/pacientes/{}", casa.paciente);
+    let muda = |corpo: Value| p.b.pede(0, Cargo::Recepcao, "PATCH", &rota, Some(corpo));
+    let v: i32 = sqlx::query_scalar("select versao from pacientes where id = $1")
+        .bind(casa.paciente)
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap();
+    let (st, r) = muda(json!({ "versao": v, "telefone": "90000-0001", "email": "nair@exemplo.com" })).await;
+    assert_eq!(st, StatusCode::OK, "o número que já estava lá não trava: {r}");
+    let r = muda(json!({ "versao": v + 1, "telefone": "90000-0002" })).await;
+    assert_eq!(codigo(&r), "telefone_invalido");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn antes_de_criar_pergunta_se_e_a_mesma_pessoa(dono: PgPool) {
+    let p = palco(dono).await;
+    let raul = json!({ "nome": "Raul Pimenta", "telefone": "(11) 90000-0001", "nascimento": "1985-08-02", "cpf": "52998224725" });
+    let (_, feito) = cria(&p, raul).await;
+    let acha = async |corpo: Value| {
+        let (st, r) = p.b.pede(0, Cargo::Recepcao, "POST", "/pacientes/parecidas", Some(corpo)).await;
+        assert_eq!(st, StatusCode::OK, "{r}");
+        r["itens"].as_array().unwrap().iter().map(|i| (i["id"].clone(), i["por"].clone())).collect::<Vec<_>>()
+    };
+    let id = &feito["id"];
+    for (corpo, por) in [
+        (json!({ "nome": "raul pimenta", "telefone": "11900000001" }), json!(["telefone"])),
+        (json!({ "nome": "Raúl P.", "nascimento": "1985-08-02" }), json!(["nascimento"])),
+        (json!({ "nome": "Outro Nome", "cpf": "529.982.247-25" }), json!(["cpf"])),
+    ] {
+        assert_eq!(acha(corpo).await, [(id.clone(), por)]);
+    }
+    // A filha no mesmo telefone, e o xará sem nada igual além do nome, passam direto.
+    assert!(acha(json!({ "nome": "Clara Pimenta", "telefone": "11900000001" })).await.is_empty());
+    assert!(acha(json!({ "nome": "Raul Pimenta", "nascimento": "1990-01-01" })).await.is_empty());
+
+    let corpo = json!({ "nome": "Raul Pimenta", "telefone": "11900000001" });
+    let r = p.b.pede(0, Cargo::Financeiro, "POST", "/pacientes/parecidas", Some(corpo.clone())).await;
+    assert_eq!(r.0, StatusCode::FORBIDDEN);
+    let (st, r) = p.b.pede(1, Cargo::Recepcao, "POST", "/pacientes/parecidas", Some(corpo)).await;
+    assert_eq!((st, &r["itens"]), (StatusCode::OK, &json!([])), "a ficha do vizinho não aparece");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn nome_com_apostrofo_se_acha_dos_dois_jeitos(dono: PgPool) {
+    let p = palco(dono).await;
+    for nome in ["Rita D'Ávila", "João D’Ávila Prado"] {
+        assert_eq!(cria(&p, json!({ "nome": nome })).await.0, StatusCode::CREATED);
+    }
+    for busca in ["davila", "d'avila", "avila", "D'%C3%81vila"] {
+        assert_eq!(acha(&p, 0, busca).await.len(), 2, "{busca}");
+    }
+    assert_eq!(acha(&p, 0, "rita davila").await, ["Rita D'Ávila"]);
+}

@@ -33,6 +33,11 @@ export function raias(blocos: Bloco[]): Map<string, { raia: number; de: number }
 
 export const cruza = (a: Faixa, b: Faixa): boolean => a.de < b.ate && b.de < a.ate;
 
+/** O que as duas listas têm em comum: o turno de quem atende dentro do horário da clínica. */
+export function comum(a: Faixa[], b: Faixa[]): Faixa[] {
+  return a.flatMap((x) => b.filter((y) => cruza(x, y)).map((y) => ({ de: Math.max(x.de, y.de), ate: Math.min(x.ate, y.ate) }))).sort((x, y) => x.de - y.de);
+}
+
 /** O que sobra das faixas abertas depois de tirar as ocupadas. */
 export function livres(abertas: Faixa[], ocupadas: Faixa[]): Faixa[] {
   const o = ocupadas.filter((x) => x.ate > x.de).sort((a, b) => a.de - b.de);
@@ -55,6 +60,14 @@ export const PASSO = 15;
 export const arredonda = (min: number, passo = PASSO): number => Math.round(min / passo) * passo;
 /** Sobe para o próximo quarto de hora. */
 export const sobe = (min: number, passo = PASSO): number => Math.ceil(min / passo) * passo;
+
+/** "9", "930", "9:30", "9h30" e "14 30" em minutos do dia. Nulo quando não é hora. */
+export function leHora(t: string): number | null {
+  const m = /^(\d{1,2})(?:\s*(?:[:h.]|\s)\s*(\d{2})?|(\d{2}))?\s*(?:h|min)?$/i.exec(t.trim());
+  if (!m) return null;
+  const [h, min] = [Number(m[1]), Number(m[2] ?? m[3] ?? 0)];
+  return h < 24 && min < 60 ? h * 60 + min : null;
+}
 
 /** Primeiro começo possível para tantos minutos, a partir de uma hora. */
 export function primeiroLivre(vagas: Faixa[], dur: number, desde = 0): number | null {
@@ -133,8 +146,11 @@ export const PASSOS: Record<Situacao, Situacao[]> = {
   faltou: ['chegou', 'marcado', 'cancelado'],
   cancelado: ['marcado'],
 };
-/** Cancelar e reabrir são só de quem edita a agenda. */
-export const passos = (s: Situacao, edita: boolean): Situacao[] => PASSOS[s].filter((p) => edita || (p !== 'cancelado' && s !== 'cancelado'));
+/** O que só acontece no dia: chegar, entrar, terminar e faltar. */
+const DO_DIA: Situacao[] = ['chegou', 'atendimento', 'finalizado', 'faltou'];
+/** Cancelar e reabrir são só de quem edita a agenda. Num dia que ainda não veio, `futuro`, só se confirma, se cancela e se volta um passo dado por engano. */
+export const passos = (s: Situacao, edita: boolean, futuro = false): Situacao[] =>
+  PASSOS[s].filter((p) => (edita || (p !== 'cancelado' && s !== 'cancelado')) && !(futuro && DO_DIA.includes(p) && !(s === 'atendimento' && p === 'chegou')));
 export const NOME: Record<Situacao, string> = {
   marcado: 'A confirmar',
   confirmado: 'Confirmou',
@@ -144,6 +160,8 @@ export const NOME: Record<Situacao, string> = {
   faltou: 'Faltou',
   cancelado: 'Cancelado',
 };
+/** Ainda vai acontecer noutro dia, ou é de hoje e a hora não chegou. */
+export const antesDaHora = (c: { inicio: Instante }, agora: number, hoje: string, fuso: string): 'dia' | 'hora' | '' => (partes(c.inicio, fuso).dia > hoje ? 'dia' : Date.parse(c.inicio) > agora ? 'hora' : '');
 /** Quantos dos cinco trechos do caminho já foram andados. */
 export const CAMINHO: Record<Situacao, number> = {
   marcado: 1, confirmado: 2, chegou: 3, atendimento: 4, finalizado: 5, faltou: 0, cancelado: 0,

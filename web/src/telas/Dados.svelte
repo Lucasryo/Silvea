@@ -20,12 +20,12 @@
   /** Os dados da empresa em linhas, e ao lado o papel onde eles saem. Os dois se tocam para mudar. */
   let f = $state.raw<FichaBase | null>(null);
   let erro = $state('');
-  let pop = $state.raw<{ q: DaClinica; de: Origem } | null>(null);
+  let pop = $state.raw<{ q: DaClinica; foca?: string | undefined; de: Origem } | null>(null);
   const clinica = $derived(sessao.clinica as Clinica);
   const busca = (): Promise<void> => le<FichaBase>('/clinica/dados').then((x) => { f = x; erro = ''; }, (e: unknown) => void (erro = recado(e)));
   onMount(() => void busca());
   const s = (k: string): string => (typeof f?.[k] === 'string' ? (f[k] as string) : '');
-  const abre = (q: DaClinica) => (e: Event): void => void (pop = { q, de: origemDe(e) });
+  const abre = (q: DaClinica, foca?: string) => (e: Event): void => void (pop = { q, foca, de: origemDe(e) });
   let papel = $state<'documento' | 'nota'>('documento');
   const faltam = $derived(f?.faltam[papel] ?? []);
   // O endereço pode existir numa linha só, de antes da ficha em partes.
@@ -35,14 +35,14 @@
     const em = (['documento', 'nota'] as const).filter((x) => k.some((c) => f?.faltam[x]?.includes(c)));
     return em.length === 2 ? 'Falta na folha e na nota' : em[0] === 'documento' ? 'Falta na folha' : em[0] ? 'Falta na nota' : '';
   };
-  const grupos = $derived<{ t: string; v: { nome: string; q: DaClinica; valor: string; falta: string }[] }[]>([
-    { t: 'Como a clínica aparece', v: [{ nome: 'Nome', q: 'nome', valor: s('nome') || clinica.nome, falta: '' }, { nome: 'Embaixo do nome', q: 'nome', valor: s('subtitulo'), falta: '' }, { nome: 'Telefone', q: 'contato', valor: s('telefone') && telefone(s('telefone')), falta: onde('telefone') }, { nome: 'E-mail', q: 'contato', valor: s('email'), falta: onde('email') }, { nome: 'Endereço', q: 'lugar', valor: lugar, falta: onde('rua', 'numero', 'bairro', 'cidade', 'uf', 'cep', 'ibge', 'endereco') }] },
-    { t: 'Empresa', v: [{ nome: 'Razão social', q: 'fiscal', valor: s('razao_social'), falta: onde('razao_social') }, { nome: 'CNPJ', q: 'fiscal', valor: s('cnpj') && cnpj(s('cnpj')), falta: onde('cnpj') }, ...(pal.sozinho || s('cpf') ? [{ nome: 'CPF', q: 'fiscal' as const, valor: s('cpf') && cpf(s('cpf')), falta: '' }] : []), { nome: 'Inscrição municipal', q: 'fiscal', valor: s('inscricao_municipal'), falta: onde('inscricao_municipal') }, { nome: 'CNES', q: 'fiscal', valor: s('cnes'), falta: onde('cnes') }] },
-    { t: 'Responsável técnico', v: [{ nome: 'Nome', q: 'tecnico', valor: s('responsavel_nome'), falta: onde('responsavel_nome') }, { nome: 'Registro', q: 'tecnico', valor: s('responsavel_registro'), falta: onde('responsavel_registro') }] },
+  const grupos = $derived<{ t: string; v: { nome: string; q: DaClinica; foca?: string; valor: string; falta: string }[] }[]>([
+    { t: 'Como a clínica aparece', v: [{ nome: 'Nome', q: 'nome', foca: 'nome', valor: s('nome') || clinica.nome, falta: '' }, { nome: 'Embaixo do nome', q: 'nome', foca: 'subtitulo', valor: s('subtitulo'), falta: '' }, { nome: 'Telefone', q: 'contato', foca: 'telefone', valor: s('telefone') && telefone(s('telefone')), falta: onde('telefone') }, { nome: 'E-mail', q: 'contato', foca: 'email', valor: s('email'), falta: onde('email') }, { nome: 'Endereço', q: 'lugar', valor: lugar, falta: onde('rua', 'numero', 'bairro', 'cidade', 'uf', 'cep', 'ibge', 'endereco') }] },
+    { t: 'Empresa', v: [{ nome: 'Razão social', q: 'fiscal', foca: 'razao_social', valor: s('razao_social'), falta: onde('razao_social') }, { nome: 'CNPJ', q: 'fiscal', foca: 'cnpj', valor: s('cnpj') && cnpj(s('cnpj')), falta: onde('cnpj') }, ...(pal.sozinho || s('cpf') ? [{ nome: 'CPF', q: 'fiscal' as const, foca: 'cpf', valor: s('cpf') && cpf(s('cpf')), falta: '' }] : []), { nome: 'Inscrição municipal', q: 'fiscal', foca: 'inscricao_municipal', valor: s('inscricao_municipal'), falta: onde('inscricao_municipal') }, { nome: 'CNES', q: 'fiscal', foca: 'cnes', valor: s('cnes'), falta: onde('cnes') }] },
+    { t: 'Responsável técnico', v: [{ nome: 'Nome', q: 'tecnico', foca: 'responsavel_nome', valor: s('responsavel_nome'), falta: onde('responsavel_nome') }, { nome: 'Registro', q: 'tecnico', foca: 'responsavel_registro', valor: s('responsavel_registro'), falta: onde('responsavel_registro') }] },
   ]);
 </script>
 
-{#snippet toca(q: DaClinica, texto: string, vazio: string)}<Trecho fraco={!texto} onabre={abre(q)}>{texto || vazio}</Trecho>{/snippet}
+{#snippet toca(q: DaClinica, texto: string, vazio: string, foca?: string)}<Trecho fraco={!texto} onabre={abre(q, foca)}>{texto || vazio}</Trecho>{/snippet}
 
 <div class="pagina">
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={busca}>Tentar de novo</button></p>{/if}
@@ -53,7 +53,7 @@
         {#each grupos as g (g.t)}
           <Grupo titulo={g.t}>
             {#each g.v as x (x.nome)}
-              <button class="dado" onclick={abre(x.q)}><span class="nome">{x.nome}</span><span class={['cresce', { vazio: !x.valor }]}>{x.valor || 'Não informado'}</span>{#if x.falta}<span class="etiqueta atencao">{x.falta}</span>{/if}</button>
+              <button class="dado" onclick={abre(x.q, x.foca)}><span class="nome">{x.nome}</span><span class={['cresce', { vazio: !x.valor }]}>{x.valor || 'Não informado'}</span>{#if x.falta}<span class="etiqueta atencao">{x.falta}</span>{/if}</button>
             {/each}
           </Grupo>
         {/each}
@@ -64,23 +64,23 @@
         <div class="mesa">
           <div class="papel">
             {#if papel === 'documento'}
-              <div class="timbre"><Logo t={18} /><p>{@render toca('nome', s('nome') || clinica.nome, '')}{#if s('subtitulo')}<br />{@render toca('nome', s('subtitulo'), '')}{/if}</p></div>
+              <div class="timbre"><Logo t={18} /><p>{@render toca('nome', s('nome') || clinica.nome, '', 'nome')}{#if s('subtitulo')}<br />{@render toca('nome', s('subtitulo'), '', 'subtitulo')}{/if}</p></div>
               <i></i><i></i><i></i><i class="curta"></i>
               <footer>
                 <p>{@render toca('lugar', lugar, 'Endereço da clínica')}</p>
-                <p>{@render toca('contato', s('telefone') && telefone(s('telefone')), 'Telefone')}{#if s('email')}, {@render toca('contato', s('email'), '')}{/if}</p>
-                <p>{@render toca('fiscal', s('cnpj') && `CNPJ ${cnpj(s('cnpj'))}`, 'CNPJ')}{#if s('cnes')}, {@render toca('fiscal', `CNES ${s('cnes')}`, '')}{/if}</p>
+                <p>{@render toca('contato', s('telefone') && telefone(s('telefone')), 'Telefone', 'telefone')}{#if s('email')}, {@render toca('contato', s('email'), '', 'email')}{/if}</p>
+                <p>{@render toca('fiscal', s('cnpj') && `CNPJ ${cnpj(s('cnpj'))}`, 'CNPJ', 'cnpj')}{#if s('cnes')}, {@render toca('fiscal', `CNES ${s('cnes')}`, '', 'cnes')}{/if}</p>
                 <p>Responsável técnico: {@render toca('tecnico', [s('responsavel_nome'), s('responsavel_registro')].filter(Boolean).join(', '), 'nome e registro')}</p>
               </footer>
             {:else}
               <h3>Quem presta o serviço</h3>
               <dl>
-                <div class="larga"><dt>Razão social</dt><dd>{@render toca('fiscal', s('razao_social'), 'completar')}</dd></div>
-                <div><dt>CNPJ</dt><dd>{@render toca('fiscal', s('cnpj') && cnpj(s('cnpj')), 'completar')}</dd></div>
-                <div><dt>Inscrição municipal</dt><dd>{@render toca('fiscal', s('inscricao_municipal'), 'completar')}</dd></div>
+                <div class="larga"><dt>Razão social</dt><dd>{@render toca('fiscal', s('razao_social'), 'completar', 'razao_social')}</dd></div>
+                <div><dt>CNPJ</dt><dd>{@render toca('fiscal', s('cnpj') && cnpj(s('cnpj')), 'completar', 'cnpj')}</dd></div>
+                <div><dt>Inscrição municipal</dt><dd>{@render toca('fiscal', s('inscricao_municipal'), 'completar', 'inscricao_municipal')}</dd></div>
                 <div class="larga"><dt>Endereço</dt><dd>{@render toca('lugar', [s('rua'), s('numero'), s('complemento'), s('bairro')].filter(Boolean).join(', '), 'completar')}</dd></div>
                 <div><dt>Cidade</dt><dd>{@render toca('lugar', [s('cidade'), s('uf')].filter(Boolean).join(' '), 'completar')}</dd></div>
-                <div><dt>CEP</dt><dd>{@render toca('lugar', s('cep') && cep(s('cep')), 'completar')}</dd></div>
+                <div><dt>CEP</dt><dd>{@render toca('lugar', s('cep') && cep(s('cep')), 'completar', 'cep')}</dd></div>
               </dl>
               <p class="miudo">É assim que os dados vão para a nota. A nota em si sai pela prefeitura.</p>
             {/if}
@@ -91,7 +91,7 @@
     </div>
   {/if}
 </div>
-{#if pop && f}{const b = $derived(DA_CLINICA[pop.q])}<PopCampos capa="empresa" titulo={b.nome} campos={b.campos} ficha={f} faltam={[...f.faltam.documento!, ...f.faltam.nota!]} de={pop.de} onfecha={() => (pop = null)} onguarda={(m) => gravaComVolta('/clinica/dados', f!, m, `${b.nome}: guardado.`, (n) => { f = n; const k = n as unknown as { nome?: string }; if (k.nome) sessao.veste({ ...clinica, nome: k.nome }); })} />{/if}
+{#if pop && f}{const b = $derived(DA_CLINICA[pop.q])}<PopCampos capa="empresa" titulo={b.nome} campos={b.campos} foca={pop.foca} ficha={f} faltam={[...f.faltam.documento!, ...f.faltam.nota!]} de={pop.de} onfecha={() => (pop = null)} onguarda={(m) => gravaComVolta('/clinica/dados', f!, m, `${b.nome}: guardado.`, (n) => { f = n; const k = n as unknown as { nome?: string }; if (k.nome) sessao.veste({ ...clinica, nome: k.nome }); })} />{/if}
 
 <style>
   .duas {

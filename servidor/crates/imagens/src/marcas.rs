@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
-    comum::{anota, entra, leu, texto},
+    comum::{alcanca, anota, da_profissao, entra, leu, texto},
     estudos::marca,
 };
 
@@ -115,6 +115,7 @@ pub async fn cria(
     if n.tipo == "nota" && nome.is_none() {
         return Err(Erro::invalido("falta_texto", "Escreva a nota."));
     }
+    alcanca(&mut tx, &s, estudo).await?;
     let id = n.id.unwrap_or_else(novo_id);
     if let Some(v) = uma(&mut tx, &s, id).await? {
         tx.commit().await?;
@@ -238,17 +239,21 @@ pub async fn no_tempo(
 ) -> Resposta<Json<Value>> {
     let mut tx = entra(&app, &s, VerProntuario).await?;
     leu(&mut tx, &s, paciente).await?;
-    let itens: Vec<Value> = sqlx::query_scalar(
+    let outra = nucleo::areas::de_outra(&mut tx, &s).await?.profissionais;
+    let itens: Vec<Value> = sqlx::query_scalar(concat!(
         "with u as (select distinct on (sem_acento(m.nome), m.unidade, m.estudo_id) m.*, e.feito_em from estudo_marcas m \
              join estudos e on e.clinica_id = m.clinica_id and e.id = m.estudo_id \
-             where e.paciente_id = $1 and e.tirado_em is null and m.apagada_em is null and m.nome is not null and m.valor is not null \
+             where e.paciente_id = $1 and e.tirado_em is null and m.apagada_em is null and m.nome is not null and m.valor is not null and",
+        da_profissao!("$2"),
+        "\
              order by sem_acento(m.nome), m.unidade, m.estudo_id, m.criada_em desc) \
          select jsonb_build_object('nome', (array_agg(nome order by feito_em desc))[1], 'unidade', unidade, \
              'pontos', jsonb_agg(jsonb_build_object('marca_id', id, 'estudo_id', estudo_id, 'instancia_id', instancia_id, 'quadro', quadro, \
                  'feito_em', to_jsonb(feito_em), 'valor', valor) order by feito_em, id)) \
          from u group by sem_acento(nome), unidade order by max(feito_em) desc, 1 limit 60",
-    )
+    ))
     .bind(paciente)
+    .bind(outra)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;

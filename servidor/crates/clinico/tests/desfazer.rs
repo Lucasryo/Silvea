@@ -31,6 +31,46 @@ async fn outra_pessoa(b: &apoio::Banca) -> Uuid {
     id
 }
 
+/// O motivo da recusa é o que de fato há no atendimento: um rascunho não é receita que já saiu.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn recusa_diz_se_ha_rascunho_ou_papel_que_saiu(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = compromisso(&b, 0, b.casas[0].profissional, "chegou").await;
+    let a = certo(&b, "POST", "/atendimentos", json!({ "compromisso_id": c })).await;
+    let abriu = b.passo(0).await;
+    let remedio = json!({ "medicamento_id": med(2), "nome": "Paracetamol 500 mg", "dose": 1, "unidade": "comprimido",
+        "vezes": 3, "dias": 5, "quantidade": 15 });
+    let corpo = json!({ "paciente_id": b.casas[0].paciente, "atendimento_id": a["id"], "itens": [remedio] });
+    let r = certo(&b, "POST", "/receitas", corpo).await;
+    let v = previa(&b, abriu).await;
+    assert_eq!(acao(&v), (true, ""), "o rascunho vai junto: {v}");
+    assert!(v["junto"][0]["frase"].as_str().unwrap().starts_with("Receita começada"), "{v}");
+    assert!(!v.to_string().contains("Já saiu"), "{v}");
+
+    let assina = format!("/receitas/{}/assinar", r["id"].as_str().unwrap());
+    certo(&b, "POST", &assina, json!({ "versao": r["versao"], "pin": PIN })).await;
+    let v = previa(&b, abriu).await;
+    assert_eq!(acao(&v), (false, "cancelar_receita"), "{v}");
+    assert!(v["por_que_nao"].as_str().unwrap().contains("Receita assinada"), "{v}");
+
+    // Rascunho sem passo próprio: segura o atendimento, e o motivo diz que é rascunho.
+    let a = certo(&b, "POST", "/atendimentos", json!({ "paciente_id": outra_pessoa(&b).await })).await;
+    let abriu = b.passo(0).await;
+    sqlx::query(
+        "insert into receitas (clinica_id, id, paciente_id, profissional_id, atendimento_id) \
+         select clinica_id, $2, paciente_id, profissional_id, id from atendimentos where id = $1",
+    )
+    .bind(a["id"].as_str().unwrap().parse::<Uuid>().unwrap())
+    .bind(novo_id())
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let v = previa(&b, abriu).await;
+    assert_eq!(acao(&v), (false, "abrir_atendimento"), "{v}");
+    let porque = v["por_que_nao"].as_str().unwrap();
+    assert!(porque.contains("em rascunho") && !porque.contains("Já saiu"), "{porque}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn aberto_sem_texto_some_e_com_texto_oferece_levar(dono: PgPool) {
     let b = banca(dono).await;
@@ -249,4 +289,127 @@ async fn arcada_e_infusao(dono: PgPool) {
     let v = certo(&b, "GET", &rota, json!({})).await["versao"].clone();
     let corpo = json!({ "versao": v, "pin": PIN, "motivo": "Pressão caiu" });
     b.vai_e_volta(Profissional, "POST", &format!("{rota}/suspender"), corpo).await;
+}
+
+async fn liga(b: &apoio::Banca, modulo: &str) {
+    sqlx::query(
+        "insert into modulos_clinica (clinica_id, modulo, estado) select id, $1, 'ligado' from clinicas",
+    )
+    .bind(modulo)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+}
+async fn boca(b: &apoio::Banca, de: Uuid) -> (Value, Value) {
+    let v = certo(b, "GET", &format!("/pacientes/{de}/arcada"), json!({})).await;
+    (v["dentes"].clone(), v["plano"].clone())
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_boca_vai_com_o_atendimento_para_a_pessoa_certa(dono: PgPool) {
+    let b = banca(dono).await;
+    liga(&b, "arcada_3d").await;
+    b.atende(&["medica", "odonto"]).await;
+    let (nair, raul) = (b.casas[0].paciente, outra_pessoa(&b).await);
+    let rota = |p: Uuid| format!("/pacientes/{p}/arcada");
+    let grava = async |p: Uuid, versao: i32, dentes: Value, plano: Value| {
+        certo(&b, "PUT", &rota(p), json!({ "versao": versao, "dentes": dentes, "plano": plano })).await
+    };
+    // Antes da consulta, cada um já tinha a sua boca.
+    let (dela, dele) =
+        (json!({ "36": { "f": { "O": "carie" } } }), json!({ "36": { "f": { "M": "rest" } } }));
+    grava(nair, 0, dela.clone(), json!([])).await;
+    grava(raul, 0, dele.clone(), json!([])).await;
+
+    let abre = async |p: Uuid| certo(&b, "POST", "/atendimentos", json!({ "paciente_id": p })).await;
+    let a = abre(nair).await;
+    let id = a["id"].as_str().unwrap().to_owned();
+    let plano = json!([{ "id": 1, "n": 46, "k": "canal" }]);
+    let com = json!({ "36": { "f": { "O": "carie", "D": "carie" } }, "46": { "polpa": 1 } });
+    grava(nair, 1, com.clone(), plano.clone()).await;
+    let pedido = json!({ "versao": 2 });
+    let orc =
+        certo(&b, "POST", &format!("{}/orcamento", rota(nair)), pedido).await["orcamento"]["id"].clone();
+    certo(&b, "POST", &format!("/pacientes/{nair}/alergias"), json!({ "substancia": "Dipirona" })).await;
+
+    let mover = format!("/atendimentos/{id}/mover");
+    let v = certo(&b, "GET", &format!("{mover}?paciente_id={raul}"), json!({})).await;
+    let diz = v["volta"].to_string();
+    for frase in [
+        "A arcada de Nair Coelho fica sem o que foi marcado neste atendimento.",
+        "Os dentes 36 e 46 vão para a arcada de Raul Pimenta.",
+        "O orçamento em rascunho de Nair Coelho é cancelado",
+        "A alergia a Dipirona sai da ficha de Nair Coelho e entra na de Raul Pimenta.",
+    ] {
+        assert!(diz.contains(frase), "{frase}: {diz}");
+    }
+    assert_eq!(boca(&b, nair).await, (com.clone(), plano.clone()), "a prévia não muda nada");
+
+    let corpo = json!({ "versao": v["versao"], "paciente_id": raul, "motivo": "Ficha errada" });
+    b.vai_e_volta(Profissional, "POST", &mover, corpo).await;
+    assert_eq!(boca(&b, nair).await, (com, plano.clone()), "desfeito, a boca volta para quem estava");
+    assert_eq!(boca(&b, raul).await.0, dele);
+    let v = certo(&b, "GET", &format!("{mover}?paciente_id={raul}"), json!({})).await;
+    certo(
+        &b,
+        "POST",
+        &mover,
+        json!({ "versao": v["versao"], "paciente_id": raul, "motivo": "Ficha errada" }),
+    )
+    .await;
+
+    let juntas = json!({ "36": { "f": { "D": "carie", "M": "rest" } }, "46": { "polpa": 1 } });
+    assert_eq!(boca(&b, nair).await, (dela.clone(), json!([])), "volta ao que era");
+    assert_eq!(boca(&b, raul).await, (juntas, plano), "a dele ganha só o que foi visto");
+    let situacao: String = sqlx::query_scalar("select situacao from orcamentos where id = $1::uuid")
+        .bind(orc.as_str().unwrap())
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(situacao, "cancelado");
+    let alergias =
+        async |p: Uuid| certo(&b, "GET", &format!("/pacientes/{p}/alergias"), json!({})).await.to_string();
+    assert!(!alergias(nair).await.contains("Dipirona") && alergias(raul).await.contains("Dipirona"));
+    // As versões de antes continuam guardadas, dos dois lados.
+    let v = certo(&b, "GET", &format!("{}/versoes/2", rota(nair)), json!({})).await;
+    assert_eq!(v["dentes"]["46"], json!({ "polpa": 1 }));
+
+    // Era engano de novo: do Raul volta para a Nair, e a boca dele fica como estava antes de tudo.
+    let v = certo(&b, "GET", &format!("{mover}?paciente_id={nair}"), json!({})).await;
+    certo(&b, "POST", &mover, json!({ "versao": v["versao"], "paciente_id": nair, "motivo": "Era ela" }))
+        .await;
+    assert_eq!(boca(&b, raul).await, (dele, json!([])));
+    assert_eq!(boca(&b, nair).await.0["46"], json!({ "polpa": 1 }));
+
+    // Encerrado, a marca de engano também devolve a boca, e a volta da marca põe de novo.
+    let r = format!("/atendimentos/{id}");
+    let versao = certo(&b, "GET", &r, json!({})).await["versao"].clone();
+    let v = certo(&b, "PUT", &format!("{r}/rascunho"), json!({ "versao": versao, "texto": TEXTO })).await;
+    certo(&b, "POST", &format!("{r}/encerrar"), json!({ "versao": v["versao"], "pin": PIN })).await;
+    let marca = async || {
+        let versao = certo(&b, "GET", &r, json!({})).await["versao"].clone();
+        json!({ "versao": versao, "pin": PIN, "motivo": "Era outra pessoa" })
+    };
+    b.vai_e_volta(Profissional, "POST", &format!("{r}/engano"), marca().await).await;
+    let v = certo(&b, "POST", &format!("{r}/engano"), marca().await).await;
+    assert!(v["feito"].to_string().contains("A arcada de Nair Coelho fica sem"), "{v}");
+    assert_eq!(boca(&b, nair).await, (dela, json!([])));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn boca_marcada_fora_do_atendimento_nao_anda(dono: PgPool) {
+    let b = banca(dono).await;
+    liga(&b, "arcada_3d").await;
+    b.atende(&["medica", "odonto"]).await;
+    let (nair, raul) = (b.casas[0].paciente, outra_pessoa(&b).await);
+    let r = format!("/pacientes/{nair}/arcada");
+    let boca_dela = json!({ "11": { "trinca": 1 } });
+    certo(&b, "PUT", &r, json!({ "versao": 0, "dentes": boca_dela, "plano": [] })).await;
+    let a = certo(&b, "POST", "/atendimentos", json!({ "paciente_id": nair })).await;
+    let mover = format!("/atendimentos/{}/mover", a["id"].as_str().unwrap());
+    let v = certo(&b, "GET", &format!("{mover}?paciente_id={raul}"), json!({})).await;
+    assert!(!v["volta"].to_string().contains("arcada"), "{v}");
+    certo(&b, "POST", &mover, json!({ "versao": 1, "paciente_id": raul, "motivo": "Ficha errada" })).await;
+    assert_eq!(boca(&b, nair).await.0, boca_dela);
+    assert_eq!(boca(&b, raul).await.0, json!({}));
 }

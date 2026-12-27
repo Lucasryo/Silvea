@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { recado } from '../../nucleo/api';
+  import { ehErro, recado } from '../../nucleo/api';
   import { avisos } from '../../nucleo/avisos.svelte';
   import { sessao } from '../../nucleo/sessao.svelte';
   import type { Contas } from './estado.svelte';
@@ -28,14 +28,15 @@
     onpronto();
     avisos.mostra('Entrou no texto da consulta', typeof volta === 'function' ? (volta as () => void) : undefined);
   }
-  async function guarda(f: Map<string, Record<string, number | string>>): Promise<void> {
+  async function guarda(f: Map<string, Record<string, number | string>>, conferido = false): Promise<void> {
     indo = true;
     try {
-      await contas.guarda(f, atendimento);
+      await contas.guarda(f, atendimento, conferido);
       pergunta = false;
       onguardou?.();
     } catch (e) {
-      avisos.ruim(recado(e));
+      if (ehErro(e, 'confira_medida')) avisos.ruim(recado(e), () => void guarda(f, true), 'Está certo, guardar');
+      else avisos.ruim(recado(e));
     }
     indo = false;
   }

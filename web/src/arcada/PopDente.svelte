@@ -148,16 +148,18 @@
     background: var(--suave);
     color: var(--link);
   }
+  /* Cada face tem a largura da própria palavra: Vestibular é a mais comprida. */
   .faces {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 5px;
   }
   .faces button {
     display: grid;
+    flex: 1 1 auto;
     align-content: center;
     min-height: 44px;
-    padding: 4px 1px;
+    padding: 4px 6px;
     border: 1px solid var(--linha-forte);
     border-radius: var(--r);
     text-align: center;

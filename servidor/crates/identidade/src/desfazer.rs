@@ -10,7 +10,7 @@ use nucleo::{
         Peso::{Forte, Leve, Motivo},
         Plano, Recusa,
         Rota::{self, Passo, Sem},
-        Tabela, Tipo,
+        Tabela, Tipo, cargo,
     },
     modulos::{self, MODULOS, acha, estado},
     permissao::Permissoes,
@@ -73,7 +73,10 @@ fn da_pessoa(l: &Linha, _: &Nomes) -> Option<String> {
         });
     }
     if l.mudou("cargo") {
-        let c = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or_default().to_owned();
+        if l.mudou("permissoes_mais") || l.mudou("permissoes_menos") {
+            return Some(format!("{nome} volta ao cargo e às permissões de antes."));
+        }
+        let c = |v: Option<&Value>| cargo(v.and_then(Value::as_str).unwrap_or_default()).to_owned();
         return Some(format!(
             "{nome} volta de {} para {}.",
             c(l.depois.get("cargo")),

@@ -1,4 +1,5 @@
-//! Quanto da agenda aberta teve gente. Hora aberta é o expediente menos folga, bloqueio e feriado.
+//! Quantos dias e quantas horas a casa abre, para comparar por dia aberto e para o custo da hora. Quanto disso teve
+//! gente está em `nucleo::ocupacao`. Hora aberta é o expediente menos folga, bloqueio e feriado.
 //! Tudo em minutos contados a partir de um primeiro dia, na hora da clínica.
 
 use std::collections::HashSet;
@@ -97,11 +98,6 @@ impl Grade {
     }
 }
 
-/// De 0 a 10000. Encaixe pode encher mais que a hora aberta: para no 100%.
-pub fn ocupacao(abertos: i64, ocupados: i64) -> i64 {
-    if abertos <= 0 { 0 } else { (ocupados * 10_000 / abertos).clamp(0, 10_000) }
-}
-
 /// Quanto mudou por dia aberto, em centésimos: 1250 é 12,5% a mais. Mês com feriado não perde na comparação.
 /// Nada quando não há com o que comparar.
 pub fn variacao(agora: i64, dias: i64, antes: i64, dias_antes: i64) -> Option<i64> {
@@ -162,6 +158,5 @@ mod testes {
         assert_eq!(variacao(150, 10, 100, 10), Some(5000));
         assert_eq!(variacao(50, 10, 100, 10), Some(-5000));
         assert_eq!((variacao(50, 10, 0, 10), variacao(0, 0, 0, 0)), (None, None));
-        assert_eq!((ocupacao(0, 10), ocupacao(3, 1), ocupacao(60, 90)), (0, 3333, 10_000));
     }
 }

@@ -27,6 +27,31 @@ pub async fn entra(app: &App, s: &Sessao, p: Permissao) -> Resposta<Tx> {
     app.tx(s).await
 }
 
+/// Exame pedido por outra profissão não aparece. Sem pedido, ninguém sabe de quem foi, e continua à vista.
+macro_rules! da_profissao {
+    ($n:literal) => {
+        concat!(
+            " not exists (select from imagem_pedidos q where q.clinica_id = e.clinica_id and q.id = e.pedido_id \
+                 and q.profissional_id = any(",
+            $n,
+            ")) "
+        )
+    };
+}
+pub(crate) use da_profissao;
+
+/// O exame existe para quem pergunta. Vale antes de abrir, medir, ligar, soltar e tirar.
+pub async fn alcanca(tx: &mut Tx, s: &Sessao, estudo: Uuid) -> Resposta<()> {
+    let outra = nucleo::areas::de_outra(tx, s).await?.profissionais;
+    sqlx::query(concat!("select 1 from estudos e where e.id = $1 and", da_profissao!("$2")))
+        .bind(estudo)
+        .bind(outra)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?;
+    Ok(())
+}
+
 /// Dizer de quem é a imagem é trabalho de quem atende e de quem cadastra.
 pub async fn entra_quem_liga(app: &App, s: &Sessao) -> Resposta<Tx> {
     if !s.permissoes.tem(Permissao::EditarProntuario) && !s.permissoes.tem(Permissao::EditarPaciente) {

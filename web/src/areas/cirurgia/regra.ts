@@ -11,13 +11,15 @@ export type Parada = 'antes' | 'pausa' | 'fim';
 export type Checagem = Record<Parada, string[]>;
 export interface Etapa { id: Parada; titulo: string; quando: string; itens: { id: string; texto: string }[] }
 export type Medida = 'fc' | 'fr' | 'spo2' | 'temp' | 'pas' | 'etco2';
+/** De `de` a `ate` entra sem pergunta. Acima de `max` não existe na espécie. As faixas vêm do servidor. */
+export type Faixas = Partial<Record<Medida | 'peso', { de: number; ate: number; max: number }>>;
 export type Medidas = Partial<Record<Medida, number | null>>;
 export interface Ponto extends Medidas { id: Id; quando: Instante; chegou_em?: Instante; tipo: 'medida' | 'remedio' | 'evento'; nota?: string | null; remedio?: string | null; dose?: string | null; por?: string | null; pode_tirar?: boolean; /** Ainda não chegou ao servidor. */ preso?: boolean }
 export interface Cirurgia {
   id: Id; paciente: { id: Id; nome: string; especie: Especie | null; raca: string | null; tutor: TutorCurto | null; peso: { kg: number; em: Instante } | null; alergias: string[] };
   atendimento_id: Id | null; procedimento: string; situacao: Situacao; marcada_para: Instante | null; jejum_desde: Instante | null; risco: number | null; equipe: DaEquipe[]; checagem: Checagem;
   comecou_em: Instante | null; terminou_em: Instante | null; descricao: string | null; encerrada: { quando: Instante; por: string; conselho: string | null } | null; pontos: number; versao: number;
-  linha?: Ponto[]; roteiro?: Etapa[];
+  linha?: Ponto[]; roteiro?: Etapa[]; faixas?: Faixas | null;
 }
 
 export const SITUACAO: Record<Situacao, string> = { preparo: 'Preparo', andando: 'Em cirurgia', recuperacao: 'Recuperação', encerrada: 'Encerrada' };
@@ -42,6 +44,15 @@ export const cabe = (k: Medida, d: string): boolean => d.length <= 4 && (medida(
 /** Nenhum algarismo a mais caberia: a vez passa sozinha para a próxima medida. */
 export const completo = (k: Medida, d: string): boolean => d !== '' && Number(d) > 0 && !cabe(k, `${d}0`);
 export const foraDoPossivel = (k: Medida, v: number): boolean => v < medida(k).min || v > medida(k).max;
+
+/** O que está fora do que a espécie costuma ter, em palavras. Zero é parada, e se anota sem pergunta. */
+export function estranhos(m: Medidas, faixas: Faixas | null | undefined): { k: Medida; diz: string; existe: boolean }[] {
+  return MEDIDAS.flatMap(({ k, nome }) => {
+    const v = m[k], f = faixas?.[k];
+    if (!v || !f || (v >= f.de && v <= f.ate)) return [];
+    return [{ k, diz: `${nome.toLowerCase()} ${escreve(v, 1)}`, existe: v <= f.max }];
+  });
+}
 
 export const FREQUENCIA = 5;
 /** Minutos desde a última medida, ou desde o começo quando ainda não houve nenhuma. */

@@ -28,6 +28,7 @@
   const situacao = $derived(r.dados.situacao);
   const dia = $derived(r.dados.assinada_em ? partes(r.dados.assinada_em, sessao.fuso).dia : sessao.hoje);
   const faltam = $derived(r.linhas.filter((x) => falta(x)));
+  const semNome = $derived(r.linhas.some((x) => x.nome.trim().length < 2));
   const prontas = $derived(folhasProntas(r.dados));
   const clinica = $derived(sessao.clinica!);
   let costumo = $state.raw<ItemReceita[]>([]);
@@ -62,12 +63,12 @@
   }
 </script>
 
-<svelte:window onbeforeunload={(e) => r.pendente && e.preventDefault()} onpagehide={() => r.despede()} ononline={() => r.acorda()} />
+<svelte:window onbeforeunload={(e) => (r.pendente || r.linhas.some((x) => x.nome.trim().length < 2 && x.instrucao.trim())) && e.preventDefault()} onpagehide={() => r.despede()} ononline={() => r.acorda()} />
 
 <div class="fora"><div class="duas">
   <div class="escreve">
     {#if situacao === 'cancelada'}<p class="erro">Cancelada: {r.dados.cancelada_motivo}. Fica no histórico e não vale mais.</p>{/if}
-    {#if r.minha}<p class={['miudo', { ruim: r.estado !== 'salvo' && r.estado !== 'salvando' }]} role="status">{salvo}</p>{/if}
+    {#if r.minha}<p class={['miudo', { ruim: r.estado !== 'salvo' && r.estado !== 'salvando' }]} role="status">{semNome && r.estado === 'salvo' ? 'Diga o que é, e o item fica guardado' : salvo}</p>{/if}
     <ol>
       {#each r.linhas as x, n (x.chave)}
         <li class={['cartao item sobe', { aberto: aberto === x.chave }]} style:--i={n}>
@@ -124,7 +125,7 @@
 {:else if pop?.q === 'papel'}{const de = $derived(pop.de)}{#await import('../../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Prescrição de {nome}" folhas={prontas} {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'celular'}<PopLink assunto="receita" id={r.id} {nome} de={pop.de} onfecha={() => (pop = null)} />
 {:else if pop?.q === 'descarta'}
-  <Pop titulo="Descartar este rascunho?" sub="Ele some da ficha. Não dá para desfazer." de={pop.de} onfecha={() => (pop = null)}>
+  <Pop titulo="Descartar este rascunho?" sub="Ele some da ficha. Logo depois, dá para desfazer." de={pop.de} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<div class="linha"><button class="bt cresce" data-foco onclick={fecha}>Continuar escrevendo</button><button class="bt critico cresce" onclick={() => descarta(fecha)}>Descartar</button></div>{/snippet}
   </Pop>
 {:else if pop?.q === 'cancela'}

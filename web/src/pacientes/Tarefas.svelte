@@ -12,12 +12,13 @@
   /** O que a equipe ficou de fazer por esta pessoa. Cada um só vê as que já podia ver, e sem nada a fazer a parte some. */
   const { id }: { id: Id } = $props();
   let l = $state.raw<Tarefa[]>([]);
+  let de = '';
   let indo = $state<Id | null>(null);
   async function busca(x: Id): Promise<void> {
     const r = await le<Lista<Tarefa>>(`/tarefas?paciente_id=${x}`).catch(() => null);
-    if (r && x === id) l = r.itens;
+    // `de` e não `id`: a resposta pode chegar com a ficha já fechada.
+    if (r && x === de) l = r.itens;
   }
-  let de = '';
   $effect(() => {
     const x = id;
     // Desfez o feito: a tarefa volta para a lista.

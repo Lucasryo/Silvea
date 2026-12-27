@@ -50,7 +50,7 @@
   {:else if f.falecido_em}<p class="faixa">Falecimento em {diaCheio(f.falecido_em)}. Nenhuma mensagem sai para esta ficha.{#if edita && !pal.bicho} <button class="trecho" onclick={(e) => (pop = { q: 'situacao', de: origemDe(e) })}>Corrigir</button>{/if}</p>
   {:else if !f.ativo}<p class="faixa">Esta ficha está parada.{#if edita} <button class="trecho" onclick={(e) => (pop = { q: 'situacao', de: origemDe(e) })}>Voltar a usar</button>{/if}</p>{/if}
   {#if menor.length && edita}
-    <button class="chama carta sobe" onclick={(e) => (pop = { q: 'responsavel', faltam: menor, de: origemDe(e) })}><span class="cresce"><b>{primeiro(nome)} tem {anos(f.idade)}. Quem responde?</b><small>Falta {lista(menor.map(nomeDoCampo))}. Sai no termo e na nota.</small></span></button>
+    <button class="chama carta sobe" onclick={(e) => (pop = { q: 'responsavel', faltam: menor, de: origemDe(e) })}><span class="cresce"><b>{primeiro(nome)} tem {anos(f.idade) === '0 anos' ? 'menos de 1 ano' : anos(f.idade)}. Quem responde?</b><small>Falta {lista(menor.map(nomeDoCampo))}. Sai no termo e na nota.</small></span></button>
   {/if}
   {#if s('observacao')}
     <button class="post sobe" disabled={!edita} onclick={(e) => (pop = { q: 'recado', faltam: [], de: origemDe(e) })}><span class="so-leitor">Recado de balcão: </span>{s('observacao')}</button>

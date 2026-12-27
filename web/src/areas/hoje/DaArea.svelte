@@ -94,7 +94,6 @@
     return linhas.length ? [{ titulo: vencem.length ? 'Planos para refazer' : 'Planos em rascunho', nota: '', ver: 'Abrir os planos', vai: '/plano', linhas }] : [];
   });
   const daVet = $derived.by((): Parte[] => {
-    const atrasados = box.reduce((t, x) => t + x.cuidados.filter((c) => falta(c, agora) < 0).length, 0);
     const dentro = emOrdem(box).map((x): Linha => {
       const c = x.cuidados[0], f = c ? falta(c, agora) : 0;
       return { id: x.id, quem: x.paciente.nome, oque: `${x.box}. ${c?.texto ?? 'Sem cuidado marcado'}`, quando: c ? diz(f) : '', pede: f < 0, vai: '/internacao' };
@@ -104,7 +103,7 @@
     // Cinco linhas no cartão todo: quem está internado escolhe primeiro, sem expulsar as vacinas.
     const n = Math.min(dentro.length, Math.max(3, CABEM - vacinas.length));
     return [
-      { titulo: 'Internados', nota: atrasados ? plural(atrasados, 'cuidado atrasado', 'cuidados atrasados') : '', ver: 'Abrir a internação', vai: '/internacao', linhas: dentro.slice(0, n) },
+      { titulo: 'Internados', nota: '', ver: 'Abrir a internação', vai: '/internacao', linhas: dentro.slice(0, n) },
       { titulo: 'Vacinas em 7 dias', nota: passaram ? plural(passaram, 'atrasada', 'atrasadas') : '', ver: 'Abrir as vacinas', vai: '/vacinas', linhas: vacinas.slice(0, CABEM - n) },
     ].filter((p) => p.linhas.length);
   });

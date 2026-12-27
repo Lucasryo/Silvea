@@ -44,7 +44,7 @@
     e.preventDefault();
     if (indo) return;
     const v = texto.trim() || null;
-    if (v === valor) return volta();
+    if (v === valor || (valor && arruma && v === arruma(valor))) return volta();
     indo = true;
     erro = await onguarda(v);
     indo = false;

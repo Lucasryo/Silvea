@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Permissao, Resposta, Sessao,
+    App, Erro, Permissao, Resposta, Sessao, areas,
     banco::Tx,
+    bicho::{self, Antes, Medido},
     erro::{Busca, Caminho, Corpo},
     novo_id,
     sessao::Quem,
@@ -43,7 +44,23 @@ pub async fn fichas(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DaAre
     tx.commit().await?;
     let mut itens = fichas::da_area(area);
     itens.retain(|f| q.area.as_deref().is_none_or(|a| f.areas.contains(&a)));
+    let itens: Vec<Value> = itens
+        .into_iter()
+        .map(|f| {
+            let mut v = json!(f);
+            v["enfermagem"] = f.da_enfermagem().into();
+            v
+        })
+        .collect();
     Ok(Json(json!({ "itens": itens })))
+}
+
+/// Quem atende preenche todas. Quem é da enfermagem, sinais, peso e triagem, sem abrir o resto do prontuário.
+fn preenche(s: &Sessao, f: &Ficha) -> Resposta<()> {
+    if f.da_enfermagem() && s.permissoes.tem(Permissao::ChecarInfusao) {
+        return Ok(());
+    }
+    s.exige(Permissao::EditarProntuario)
 }
 
 /// A ficha de uma profissão não se lê nem se preenche por outra.
@@ -92,12 +109,14 @@ pub async fn lista(
     leu(&mut tx, &s, paciente).await?;
     let da_area: Option<Vec<&str>> =
         so_a_dela(&mut tx, &s).await?.map(|a| fichas::da_area(Some(a)).iter().map(|f| f.id).collect());
+    // Duas profissões usam a mesma escala, e cada uma lê a que ela aplicou.
+    let outra = areas::de_outra(&mut tx, &s).await?;
     // O que foi escrito no prontuário errado sai da linha, como o atendimento.
     let itens: Vec<(Value, OffsetDateTime, Uuid)> = sqlx::query_as(concat!(
         "select ",
         avaliacao!(),
         ", v.quando, v.id from avaliacoes v where v.paciente_id = $2 and ($3::text is null or v.ficha = $3) \
-             and ($6::text[] is null or v.ficha = any($6)) \
+             and ($6::text[] is null or v.ficha = any($6)) and (v.feita_por = any($7)) is not true \
              and (v.quando, v.id) < ($4, $5) \
              and not exists (select from atendimentos a where a.clinica_id = v.clinica_id and a.id = v.atendimento_id and a.enganado_em is not null) \
          order by v.quando desc, v.id desc limit 31"
@@ -108,6 +127,7 @@ pub async fn lista(
     .bind(ate.0)
     .bind(ate.1)
     .bind(da_area)
+    .bind(outra.usuarios)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -150,9 +170,10 @@ pub async fn conta(
     Caminho(ficha): Caminho<String>,
     Corpo(e): Corpo<Rascunho>,
 ) -> Resposta<Json<Value>> {
-    s.exige(Permissao::EditarProntuario)?;
+    s.exige_cuidado()?;
     app.exige_modulo(&s, MODULO).await?;
     let f = fichas::acha(&ficha)?;
+    preenche(&s, f)?;
     let mut tx = app.tx(&s).await?;
     da_minha_area(&mut tx, &s, f).await?;
     let quem = do_cadastro(&mut tx, &s, e.paciente_id, OffsetDateTime::now_utc()).await?;
@@ -173,6 +194,51 @@ pub struct Nova {
     valores: Valores,
     nota: Option<String>,
     atendimento_id: Option<Uuid>,
+    /// A pessoa olhou de novo o número que a Silvea estranhou.
+    #[serde(default)]
+    conferido: bool,
+}
+
+/// Peso e sinais do bicho contra a espécie e o último peso dele. Só olha o que mudou nesta escrita.
+async fn confere_bicho(
+    tx: &mut Tx,
+    f: &Ficha,
+    paciente: Uuid,
+    novo: &Valores,
+    antes: Option<(Uuid, &Valores)>,
+    conferido: bool,
+) -> Resposta<()> {
+    if f.id != "sinais_animal" {
+        return Ok(());
+    }
+    let v = |id: &str| {
+        novo.get(id).filter(|v| antes.is_none_or(|(_, a)| a.get(id) != Some(*v))).and_then(Value::as_f64)
+    };
+    let m = Medido { peso: v("peso"), fc: v("fc"), fr: v("fr"), temp: v("temperatura") };
+    let especie: Option<String> = sqlx::query_scalar("select especie from animais where paciente_id = $1")
+        .bind(paciente)
+        .fetch_optional(&mut **tx)
+        .await?;
+    let ultimo = bicho_antes(tx, paciente, antes.map(|a| a.0)).await?;
+    bicho::confere(especie.as_deref(), &m, ultimo, conferido)
+}
+
+async fn bicho_antes(tx: &mut Tx, paciente: Uuid, menos: Option<Uuid>) -> Resposta<Option<Antes>> {
+    let l: Option<(f64, Date, bool)> = sqlx::query_as(
+        "select (v.valores ->> 'peso')::float8, (v.quando at time zone c.fuso)::date, \
+             coalesce(p.nascimento > (now() - interval '18 months')::date, false) \
+         from avaliacoes v join pacientes p on p.clinica_id = v.clinica_id and p.id = v.paciente_id \
+             join clinicas c on c.id = v.clinica_id \
+         where v.paciente_id = $1 and v.ficha = 'sinais_animal' and v.id is distinct from $2 \
+             and jsonb_typeof(v.valores -> 'peso') = 'number' \
+             and not exists (select from atendimentos a where a.clinica_id = v.clinica_id and a.id = v.atendimento_id and a.enganado_em is not null) \
+         order by v.quando desc, v.id desc limit 1",
+    )
+    .bind(paciente)
+    .bind(menos)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(l.map(|(kg, em, cresce)| Antes { kg, em, cresce }))
 }
 
 pub async fn cria(
@@ -181,9 +247,10 @@ pub async fn cria(
     Caminho(paciente): Caminho<Uuid>,
     Corpo(e): Corpo<Nova>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
-    s.exige(Permissao::EditarProntuario)?;
+    s.exige_cuidado()?;
     app.exige_modulo(&s, MODULO).await?;
     let f = fichas::acha(&e.ficha)?;
+    preenche(&s, f)?;
     let valores = fichas::confere(f, &e.valores)?;
     let nota = texto(e.nota, 4000, "A nota")?;
     let quando = ja_foi(e.quando.unwrap_or_else(OffsetDateTime::now_utc))?;
@@ -193,6 +260,14 @@ pub async fn cria(
     da_minha_area(&mut tx, &s, f).await?;
     let quem = do_cadastro(&mut tx, &s, paciente, quando).await?;
     let Feitas { contas, faltou } = contas::faz(f, &valores, quem);
+    // O mesmo envio de novo não se compara com ele mesmo.
+    let repetiu: bool = sqlx::query_scalar("select exists (select from avaliacoes where id = $1)")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if !repetiu {
+        confere_bicho(&mut tx, f, paciente, &valores, None, e.conferido).await?;
+    }
     let nova: Option<Value> = sqlx::query_scalar(concat!(
         "with v as (insert into avaliacoes (clinica_id, id, paciente_id, ficha, quando, valores, contas, faltou, nota, atendimento_id, feita_por) \
              values ($2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $1) on conflict (clinica_id, id) do nothing returning *) select ",
@@ -243,6 +318,8 @@ pub struct Mudanca {
     nota: Option<Option<String>>,
     #[serde(default, with = "rfc3339::option")]
     quando: Option<OffsetDateTime>,
+    #[serde(default)]
+    conferido: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -277,12 +354,20 @@ pub async fn muda(
     Caminho(id): Caminho<Uuid>,
     Corpo(e): Corpo<Mudanca>,
 ) -> Resposta<Json<Value>> {
-    s.exige(Permissao::EditarProntuario)?;
+    s.exige_cuidado()?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
     let g = minha(&mut tx, &s, id, e.versao).await?;
+    preenche(&s, fichas::acha(&g.ficha)?)?;
     let f = fichas::acha(&g.ficha)?;
-    let valores = e.valores.map_or_else(|| Ok(g.valores.0), |v| fichas::confere(f, &v))?;
+    let valores = match &e.valores {
+        Some(v) => {
+            let v = fichas::confere(f, v)?;
+            confere_bicho(&mut tx, f, g.paciente_id, &v, Some((id, &g.valores.0)), e.conferido).await?;
+            v
+        }
+        None => g.valores.0,
+    };
     let nota = e.nota.map_or(Ok(g.nota), |n| texto(n, 4000, "A nota"))?;
     let quando = e.quando.map_or(Ok(g.quando), ja_foi)?;
     let quem = do_cadastro(&mut tx, &s, g.paciente_id, quando).await?;
@@ -314,10 +399,11 @@ pub async fn apaga(
     Caminho(id): Caminho<Uuid>,
     Corpo(e): Corpo<Versao>,
 ) -> Resposta<StatusCode> {
-    s.exige(Permissao::EditarProntuario)?;
+    s.exige_cuidado()?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
     let g = minha(&mut tx, &s, id, e.versao).await?;
+    preenche(&s, fichas::acha(&g.ficha)?)?;
     sqlx::query("delete from avaliacoes where id = $1")
         .bind(id)
         .execute(&mut *tx)
@@ -345,14 +431,16 @@ pub async fn linhas(
     let mut tx = app.tx(&s).await?;
     da_minha_area(&mut tx, &s, f).await?;
     leu(&mut tx, &s, paciente).await?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
     // 300 de uma vez: numa ficha com grupo, cada linha tem os próprios 60 pontos.
     let mut itens: Vec<(Value, Jsonb<Valores>, Jsonb<Valores>)> = sqlx::query_as(
-        "select to_jsonb(v.quando), v.valores, v.contas from avaliacoes v where v.paciente_id = $1 and v.ficha = $2 \
+        "select to_jsonb(v.quando), v.valores, v.contas from avaliacoes v where v.paciente_id = $1 and v.ficha = $2 and (v.feita_por = any($3)) is not true \
              and not exists (select from atendimentos a where a.clinica_id = v.clinica_id and a.id = v.atendimento_id and a.enganado_em is not null) \
          order by v.quando desc, v.id desc limit 300",
     )
     .bind(paciente)
     .bind(f.id)
+    .bind(outra.usuarios)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;

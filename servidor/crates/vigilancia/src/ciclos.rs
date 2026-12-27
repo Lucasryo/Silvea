@@ -438,7 +438,18 @@ pub async fn acha(
     esteriliza(&app, &s).await?;
     let c = codigo(&c)?;
     let mut tx = app.tx(&s).await?;
-    let p = pacote(&mut tx, &s, &c).await?;
+    // Quem está com o pacote na mão precisa saber que o número é que não bate, e que por enquanto não se usa.
+    let p = pacote(&mut tx, &s, &c).await.map_err(|e| match e {
+        Erro::NaoEncontrado => Erro::Recusa {
+            status: StatusCode::NOT_FOUND,
+            codigo: "etiqueta_nao_achada",
+            mensagem: format!(
+                "Não achei o número {c}. Confira na etiqueta, e não use o pacote enquanto ele não aparecer aqui."
+            ),
+            espera: None,
+        },
+        e => e,
+    })?;
     tx.commit().await?;
     Ok(Json(p))
 }

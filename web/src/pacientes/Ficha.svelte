@@ -4,16 +4,17 @@
   import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { pasta } from '../agenda/pasta';
-  import { le, pede, recado } from '../nucleo/api';
+  import { registraAlergia, soCuida } from '../atendimento/alergia';
+  import { comeca } from '../atendimento/comeca.svelte';
+  import { le, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { uuid7 } from '../nucleo/id';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
-  import { alta, anos, diaCheio, diaFalado, horaDe, idade, partes } from '../nucleo/tempo';
+  import { alta, diaCheio, diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
   import { lista, primeiro } from '../nucleo/texto';
-  import type { Atendimento, Compromisso, Paciente } from '../nucleo/tipos';
+  import type { Compromisso, Paciente } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
@@ -39,7 +40,7 @@
   const lePront = $derived(sessao.pode('VerProntuario'));
   const edita = $derived(sessao.pode('EditarPaciente'));
   /** Quem morreu não tem próximo horário nem consulta: a ficha é só para ler. */
-  const morreu = $derived(Boolean((p as { falecido_em?: string | null }).falecido_em));
+  const morreu = $derived(Boolean(p.falecido_em));
   const atende = $derived(!morreu && sessao.pode('EditarProntuario') && Boolean(sessao.eu?.usuario.profissional_id));
   /** Quem recebe ou cuida do dinheiro vê o que foi pago e dá o recibo daqui. */
   const recebe = $derived(sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro') || sessao.pode('VerFinanceiro'));
@@ -70,7 +71,7 @@
       if (sempre || n) l.push({ v, t, n: n || undefined });
     };
     poe('consultas', pal.ato === 'sessão' ? 'Sessões' : 'Consultas', true);
-    poe('receitas', 'Receitas', lePront && Boolean(sessao.sistema.receita));
+    poe('receitas', sessao.sistema.cuidado ? 'Prescrições' : 'Receitas', lePront && Boolean(sessao.sistema.receita || sessao.sistema.cuidado));
     poe('exames', 'Exames', lePront);
     if (lePront && sessao.tem('imagens')) l.push({ v: 'imagens', t: 'Imagens' });
     poe('documentos', 'Documentos', true);
@@ -88,7 +89,7 @@
   const VAZIO: Record<Aba, string> = $derived({
     '': `Ainda não há nada aqui. O primeiro horário de ${primeiro(nome)} começa a história.`,
     consultas: `Nenhuma ${pal.ato} até hoje.`,
-    receitas: 'Nenhuma receita até hoje.',
+    receitas: `Nenhuma ${sessao.sistema.cuidado ? 'prescrição' : 'receita'} até hoje.`,
     exames: 'Nenhum resultado digitado. Arraste o laudo para a ficha ou digite o resultado.',
     imagens: '',
     documentos: 'Nenhum papel até hoje. Arraste um arquivo para cá.',
@@ -108,7 +109,10 @@
     const m = d as Mudou;
     if ((m.tipo === 'anexo' || m.tipo === 'exame') && m.id === p.id) chegou();
   }));
-  onMount(() => void h.fora());
+  onMount(() => {
+    void h.fora();
+    if (sessao.pode('VerProntuario') && !h.aberto) void h.mostraAlergias();
+  });
   $effect(() => {
     void [...agenda.comps.values()].length;
     const x = p;
@@ -121,22 +125,20 @@
   }
 
   let indo = $state(false);
-  async function comeca(): Promise<void> {
+  async function atendeAgora(de: Origem): Promise<void> {
     indo = true;
-    try {
-      const a = await pede<Atendimento>('POST', '/atendimentos', { id: uuid7(), paciente_id: p.id }, { repete: true });
-      rota.vai(`/atendimento/${a.id}`);
-    } catch (e) {
-      avisos.ruim(recado(e));
-      indo = false;
-    }
+    await comeca.abre({ paciente_id: p.id }, de);
+    indo = false;
   }
+  /** A consulta aberta agora é minha: o botão volta para ela. A do colega não é minha para voltar. */
+  const minhaAgora = $derived(hoje?.situacao === 'atendimento' && hoje.profissional_id === sessao.eu?.usuario.profissional_id);
+  const sinais = soCuida() && sessao.tem('modelos_especialidade');
   const marca = (): void => {
     pedidos.marcar = { paciente: eu };
     rota.vai('/agenda');
   };
 
-  type Aberto = { q: 'mais' | 'alergia'; de: Origem } | { q: 'consulta' | 'arquivo'; i: number; de: Origem } | { q: 'mensagem' | 'pago'; e: Evento; de: Origem };
+  type Aberto = { q: 'mais' | 'alergia' | 'sinais'; de: Origem } | { q: 'consulta' | 'arquivo'; i: number; de: Origem } | { q: 'mensagem' | 'pago'; e: Evento; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (): void => void (pop = null);
   const consultas = $derived(h.passos.filter((x) => x.tipo === 'atendimento' || x.tipo === 'trazido'));
@@ -175,19 +177,21 @@
     <Rosto {nome} t={40} vivo={Boolean(hoje)} />
     <div class="nome">
       <h1 class="corta">{nome}</h1>
-      <p class="corta">{[p.nome_social && `registro: ${p.nome}`, !morreu && anos(idade(p.nascimento, sessao.hoje)), p.convenio ?? 'Particular'].filter(Boolean).join(', ')}{#if p.telefone}<span class="fone">{telefone(p.telefone)}</span>{/if}</p>
+      <p class="corta">{[p.nome_social && `registro: ${p.nome}`, idadeDe(p, sessao.hoje), p.convenio ?? 'Particular'].filter(Boolean).join(', ')}{#if p.telefone}<span class="fone">{telefone(p.telefone)}</span>{/if}</p>
     </div>
     <div class="avisos">
-      {#if h.aberto && (sessao.sistema.alergia || h.alergias.length)}<button class={['etiqueta dedo', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{/if}
+      {#if h.leuAlergias === 'falhou'}<button class="etiqueta atencao dedo" onclick={h.mostraAlergias}>Não deu para ver as alergias. Tentar de novo</button>
+      {:else if h.leuAlergias}<button class={['etiqueta dedo', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{/if}
       {#if vencido}<button class="etiqueta critico dedo" onclick={() => { vaiAba('cadastro'); completa = 'convenio'; }}>Convênio venceu em {diaCheio(p.convenio_validade!)}</button>{/if}
     </div>
     <div class="acoes">
       {#if p.telefone}<a class="bt so liga" href="tel:{p.telefone.replace(/\D/g, '')}" aria-label="Ligar para {primeiro(nome)}"><Icone nome="telefone" /></a>{/if}
       {#if antes || depois}<span class="passa"><button class="bt solto so" aria-label="{pal.bicho ? 'Animal' : 'Pessoa'} anterior da lista" title="Anterior (K)" disabled={!antes} onclick={() => vaiPara(antes)}><Icone nome="cima" /></button><button class="bt solto so" aria-label="{pal.bicho ? 'Próximo animal' : 'Próxima pessoa'} da lista" title="Próxima (J)" disabled={!depois} onclick={() => vaiPara(depois)}><Icone nome="baixo" /></button></span>{/if}
+      {#if sinais && !morreu}<button class="bt" onclick={(e) => (pop = { q: 'sinais', de: origemDe(e) })}>Sinais e peso</button>{/if}
       {#if edita || lePront}<Solta id={p.id} {nome} onpronto={chegou} />{/if}
       <button class="bt so" aria-label="Mais ações" onclick={(e) => (pop = { q: 'mais', de: origemDe(e) })}><Icone nome="tres" /></button>
       {#if sessao.pode('EditarAgenda') && !morreu}<button class={['bt', { tinta: !atende }]} onclick={marca}>Marcar</button>{/if}
-      {#if atende}<button class="bt tinta" disabled={indo} onclick={comeca}>{hoje?.situacao === 'atendimento' ? `Voltar à ${pal.ato}` : 'Atender'}</button>{/if}
+      {#if atende}<button class="bt tinta" disabled={indo} onclick={(e) => atendeAgora(origemDe(e))}>{minhaAgora ? `Voltar à ${pal.ato}` : 'Atender'}</button>{/if}
     </div>
   </div>
   <div class="abas-daqui"><Abas nome="Partes da ficha" opcoes={abas} valor={aba} onmuda={vaiAba} /></div>
@@ -212,7 +216,7 @@
       {#if aba === 'imagens'}{#if h.aberto}{#await import('../imagens/NaConsulta.svelte') then { default: Imagens }}<div class="cartao mesa">{#key p.id}<Imagens paciente={p.id} {nome} />{/key}</div>{/await}{/if}
       {:else if aba === 'dinheiro' && recebe}{#await import('../recibos/DaPessoa.svelte') then { default: DaPessoa }}<DaPessoa id={p.id} {nome} />{/await}{/if}
       {#if aba === 'documentos'}{#await import('./Arquivos.svelte') then { default: Arquivos }}<Arquivos id={p.id} {nome} {vez} onmudou={chegou} />{/await}{/if}
-      {#if aba !== 'imagens' && !(falta && (aba === 'receitas' || aba === 'exames'))}<Rio {h} {nome} so={aba ? DA_ABA[aba] : null} vazio={falta && aba === '' ? 'Nada fora do prontuário.' : VAZIO[aba]} {fixo} onabre={toca} />{/if}
+      {#if aba !== 'imagens' && !(falta && (aba === 'receitas' || aba === 'exames'))}<Rio {h} {nome} so={aba ? DA_ABA[aba] : null} vazio={falta ? (aba ? 'Abra o prontuário para ver o que há aqui.' : 'Nada fora do prontuário.') : VAZIO[aba]} {fixo} onabre={toca} />{/if}
     </div>
     <aside aria-label="Resumo de {primeiro(nome)}">
       {#if pal.bicho}{#key p.id}{#await import('../areas/animal/Cartao.svelte') then { default: Cartao }}<Cartao paciente={p.id} {nome} onobito={() => void le<Paciente>(`/pacientes/${p.id}`).then(onmudou, () => {})} />{/await}{/key}{/if}
@@ -245,8 +249,9 @@
 </div>
 
 {#if pop?.q === 'mais'}{const de = $derived(pop.de)}{#await import('./Mais.svelte') then { default: Mais }}<Mais {p} {nome} {de} onfecha={some} {onmudou} />{/await}
-{:else if pop?.q === 'alergia'}{#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={h.alergias} perguntada={h.perguntada} de={pop!.de} leitura={!sessao.pode('EditarProntuario')} onfecha={some} onmuda={h.buscaAlergias} />{/await}
-{:else if pop?.q === 'consulta'}{const x = $derived(pop)}{#await import('../atendimento/PopUltima.svelte') then { default: PopUltima }}<PopUltima passos={consultas.slice(x.i)} de={x.de} leitura onfecha={some} onpuxa={() => {}} onmarcas={() => {}} />{/await}
+{:else if pop?.q === 'alergia'}{#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={h.alergias} perguntada={h.perguntada} de={pop!.de} leitura={!registraAlergia()} onfecha={some} onmuda={h.buscaAlergias} />{/await}
+{:else if pop?.q === 'sinais'}{const de = $derived(pop.de)}{#await import('../areas/ficha/PopFicha.svelte') then { default: PopFicha }}<PopFicha paciente={p.id} {nome} leitura {de} onfecha={some} />{/await}
+{:else if pop?.q === 'consulta'}{const x = $derived(pop)}{#await import('../atendimento/PopUltima.svelte') then { default: PopUltima }}<PopUltima {nome} passos={consultas.slice(x.i)} de={x.de} leitura onfecha={some} onpuxa={() => {}} onmarcas={() => {}} />{/await}
 {:else if pop?.q === 'arquivo'}{const x = $derived(pop)}{#await import('./PopArquivo.svelte') then { default: PopArquivo }}<PopArquivo paciente={p.id} itens={h.arquivos} i={x.i} de={x.de} onfecha={some} onmudou={chegou} />{/await}
 {:else if pop?.q === 'pago'}{const x = $derived(pop)}{#await import('../recibos/PopPago.svelte') then { default: PopPago }}<PopPago p={{ id: x.e.id, valor: x.e.valor ?? 0, dia: x.e.dia, paciente: eu }} titulo={x.e.titulo} caixa de={x.de} onfecha={some} />{/await}
 {:else if pop?.q === 'mensagem'}{const x = $derived(pop)}{#await import('../pecas/Pop.svelte') then { default: Pop }}<Pop titulo={x.e.titulo} sub="{diaCheio(x.e.dia)}, {horaDe(x.e.quando, sessao.fuso)}" de={x.de} largura={400} onfecha={some}>{#snippet children()}<p class="carta-dela">{x.e.texto}</p>{/snippet}</Pop>{/await}{/if}

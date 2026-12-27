@@ -118,7 +118,7 @@
     <td class="um"><button class="nome" onclick={(e) => abre(x, e)}>{x.nome}</button></td>
     <td class={['tres', { falta: !x.telefone }]}>{x.telefone ? telefone(x.telefone) : 'Sem telefone'}</td>
     <td class="inteira"><div class="bichos">
-      {#each x.animais.slice(0, CABEM) as a (a.id)}<a class="bicho" href="/pacientes/{a.id}" {@attach liga}>{a.nome}<small>{especie(a.especie).toLowerCase()}</small></a>
+      {#each x.animais.slice(0, CABEM) as a (a.id)}<a class="bicho" href="/pacientes/{a.id}" {@attach liga}>{a.nome}<small>{especie(a.especie).toLowerCase()}{a.obito ? ', morreu' : ''}</small></a>
       {:else}<span class="apoio">Nenhum animal ainda</span>{/each}
       {#if x.animais.length > CABEM}<button class="bicho resto" onclick={(e) => abre(x, e)}>mais {x.animais.length - CABEM}</button>{/if}
     </div></td>

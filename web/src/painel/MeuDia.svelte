@@ -3,15 +3,16 @@
   import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { antesDesta, linhaDe } from '../atendimento/linha';
-  import { pede, recado } from '../nucleo/api';
+  import { le, recado } from '../nucleo/api';
+  import { comeca } from '../atendimento/comeca.svelte';
+  import { passos } from '../desfazer/passos.svelte';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { uuid7 } from '../nucleo/id';
   import { rota } from '../nucleo/rota.svelte';
-  import { sessao } from '../nucleo/sessao.svelte';
+  import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import type { videosDeHoje } from '../video/dia.svelte';
-  import { alta, duracao, horaDe } from '../nucleo/tempo';
+  import { alta, diaFalado, duracao, horaDe, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import type { Atendimento, Compromisso, PacienteCurto, PassoDaLinha } from '../nucleo/tipos';
+  import type { Compromisso, PacienteCurto, PassoDaLinha } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -22,6 +23,7 @@
    * O dia de quem atende, numa lista só: quem está com você, quem espera, quem ainda vem. Um toque começa a consulta.
    * Serve à tela Hoje e à tela Atendimento. Sem agenda própria, mostra o dia da clínica inteira.
    */
+  interface EmAberto { id: string; paciente_id: string; paciente: string; compromisso_id: string | null; comecou_em: string }
   const { onabre }: { onabre: (c: Compromisso, de: Origem) => void } = $props();
   const meu = $derived(sessao.eu?.usuario.profissional_id);
   const atende = $derived(Boolean(meu) && sessao.pode('EditarProntuario'));
@@ -46,7 +48,18 @@
   let verFeitos = $state(false);
   let indo = $state('');
   let busca = $state<Origem | null>(null);
-  let antes = $state<{ passos: PassoDaLinha[]; de: Origem } | null>(null);
+  let antes = $state<{ nome: string; passos: PassoDaLinha[]; de: Origem } | null>(null);
+  /** O que ficou aberto sem horário de hoje na lista: encaixe, ou de outro dia. Sem isto, ninguém lembra de encerrar. */
+  let abertos = $state.raw<EmAberto[]>([]);
+  const soltos = $derived(abertos.filter((a) => !fila.some((c) => c.id === a.compromisso_id)));
+  const lerAbertos = (): void => void (atende && le<{ itens: EmAberto[] }>('/atendimentos/abertos').then((r) => (abertos = r.itens), () => {}));
+  $effect(() => {
+    if (!atende) return;
+    void passos.vez;
+    lerAbertos();
+    const soltas = [aoVivo.ouve('atendimento', lerAbertos), aoVivo.ouve('recarregue', lerAbertos)];
+    return () => soltas.forEach((s) => s());
+  });
   const minutos = (q: string): number => Math.max(0, Math.floor((sessao.agora - Date.parse(q)) / 60_000));
   const estado = (c: Compromisso): string =>
     c.situacao === 'atendimento' ? (minutos(c.comecou_em ?? c.inicio) ? `com você há ${duracao(minutos(c.comecou_em ?? c.inicio))}` : 'acabou de entrar')
@@ -55,20 +68,16 @@
     : c.atraso_min ? `avisou que atrasa ${c.atraso_min} min`
     : c.situacao === 'confirmado' ? 'confirmou' : 'ainda não confirmou';
 
-  async function abre(corpo: { compromisso_id: string } | { paciente_id: string }, chave: string): Promise<void> {
+  async function abre(corpo: { compromisso_id: string } | { paciente_id: string }, chave: string, de?: Origem): Promise<void> {
     if (indo) return;
     indo = chave;
-    try {
-      rota.vai(`/atendimento/${(await pede<Atendimento>('POST', '/atendimentos', { id: uuid7(), ...corpo }, { repete: true })).id}`);
-    } catch (e) {
-      avisos.ruim(recado(e));
-    }
+    await comeca.abre(corpo, de);
     indo = '';
   }
-  async function historico(paciente: string, de: Origem): Promise<void> {
+  async function historico(paciente: string, nome: string, de: Origem): Promise<void> {
     try {
       const passos = antesDesta(await linhaDe(paciente));
-      if (passos.length) antes = { passos, de };
+      if (passos.length) antes = { nome, passos, de };
       else avisos.mostra(`Nenhuma ${pal.ato} anterior`);
     } catch (e) {
       avisos.ruim(recado(e));
@@ -87,8 +96,8 @@
       {#if c.nota && c.situacao !== 'finalizado'}<small class="nota">{c.nota}</small>{/if}
       {#if primeira && c.situacao === 'chegou'}<Chamar {c} />{/if}
     </div>
-    {#if sessao.pode('VerProntuario')}<button class="bt solto antes" onclick={(e) => historico(c.paciente.id, origemDe(e))}>Anteriores</button>{/if}
-    {#if atende && c.situacao !== 'finalizado'}<button class={['bt', { tinta: primeira }]} disabled={indo === c.id} aria-label="{c.situacao === 'atendimento' ? 'Continuar com' : 'Atender'} {c.paciente.nome}" onclick={() => abre({ compromisso_id: c.id }, c.id)}>{c.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</button>{/if}
+    {#if sessao.pode('VerProntuario')}<button class="bt solto antes" onclick={(e) => historico(c.paciente.id, c.paciente.nome, origemDe(e))}>Anteriores</button>{/if}
+    {#if atende && c.situacao !== 'finalizado'}<button class={['bt', { tinta: primeira }]} disabled={indo === c.id} aria-label="{c.situacao === 'atendimento' ? 'Continuar com' : 'Atender'} {c.paciente.nome}" onclick={(e) => abre({ compromisso_id: c.id }, c.id, origemDe(e))}>{c.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</button>{/if}
   </li>
 {/snippet}
 
@@ -99,6 +108,15 @@
   </header>
   {#if agenda.pronta && !fila.length}<p class="livre apoio">{hoje.length ? 'Você atendeu todo mundo de hoje. Se alguém encaixar, aparece aqui na hora.' : 'Ninguém marcado para hoje. Quando marcarem, aparece aqui.'}</p>{/if}
   <ul>{#each fila as c, i (c.id)}{@render pessoa(c, i)}{/each}</ul>
+  {#if soltos.length}
+    <h3 class="soltos">Abertos sem encerrar</h3>
+    <ul>{#each soltos as a, i (a.id)}{const d = $derived(partes(a.comecou_em, sessao.fuso).dia)}
+      <li class="sobe" style:--i={Math.min(i, 10)}>
+        <span class="hora">{horaDe(a.comecou_em, sessao.fuso)}</span><Rosto nome={a.paciente} t={34} />
+        <div class="cresce"><b><Pessoa id={a.paciente_id} nome={a.paciente} /></b><small>{d === sessao.hoje ? 'Começou hoje, sem horário marcado' : `Começou ${diaFalado(d, sessao.hoje)}`}. Falta encerrar</small></div>
+        <button class="bt" aria-label="Continuar com {a.paciente}" onclick={() => rota.vai(`/atendimento/${a.id}`)}>Continuar</button>
+      </li>{/each}</ul>
+  {/if}
   {#if feitos.length}
     <button class="mais" aria-expanded={verFeitos} onclick={() => (verFeitos = !verFeitos)}>{verFeitos ? 'Esconder' : 'Ver'} {plural(feitos.length, 'já atendido', 'já atendidos')}</button>
     {#if verFeitos}<ul>{#each feitos as c, i (c.id)}{@render pessoa(c, i)}{/each}</ul>{/if}
@@ -108,13 +126,13 @@
 {#if busca}
   <Pop titulo="Quem você vai atender?" de={busca} largura={420} onfecha={() => (busca = null)}>
     {#snippet children(fecha)}
-      {#await import('../pecas/AchaPaciente.svelte') then { default: AchaPaciente }}<AchaPaciente rotulo="Nome ou telefone" escolhido={null} foco onescolhe={(x: PacienteCurto | null) => { if (!x) return; const de = busca!; fecha(); setTimeout(() => void (atende ? abre({ paciente_id: x.id }, x.id) : historico(x.id, de)), 150); }} />{/await}
+      {#await import('../pecas/AchaPaciente.svelte') then { default: AchaPaciente }}<AchaPaciente rotulo="Nome ou telefone" escolhido={null} foco onescolhe={(x: PacienteCurto | null) => { if (!x) return; const de = busca!; fecha(); setTimeout(() => void (atende ? abre({ paciente_id: x.id }, x.id, de) : historico(x.id, x.nome_social ?? x.nome, de)), 150); }} />{/await}
     {/snippet}
   </Pop>
 {/if}
 {#if antes}
   {const x = $derived(antes)}
-  {#await import('../atendimento/PopUltima.svelte') then { default: PopUltima }}<PopUltima passos={x.passos} de={x.de} leitura onfecha={() => (antes = null)} onpuxa={() => {}} onmarcas={() => {}} />{/await}
+  {#await import('../atendimento/PopUltima.svelte') then { default: PopUltima }}<PopUltima nome={x.nome} passos={x.passos} de={x.de} leitura onfecha={() => (antes = null)} onpuxa={() => {}} onmarcas={() => {}} />{/await}
 {/if}
 
 <style>
@@ -194,6 +212,12 @@
   .feito b {
     font-weight: 500;
     color: var(--tinta-2);
+  }
+  .soltos {
+    padding: 14px 24px 6px;
+    border-top: 1px solid var(--linha);
+    font-size: 13px;
+    font-weight: 600;
   }
   .livre {
     padding: 4px 24px 18px;

@@ -21,6 +21,7 @@
   const TIPOS = $derived(Object.entries(TIPO).filter(([t]) => t !== 'geladeira_vacina' || vacina));
   const sug = $derived(sugestoes.find((s) => s.tipo === f.tipo));
   const le = (t: string): number | null => numero(t.trim().replace('\u2212', '-').replace('.', ','));
+  const falta = $derived(!f.tipo ? 'Escolha o que é, para guardar.' : f.nome.trim().length < 2 ? 'Falta o nome.' : '');
   const vaziaFaixa = $derived(!f.de.trim() && !f.ate.trim());
   const faixaCerta = $derived(vaziaFaixa || (le(f.de) !== null && le(f.ate) !== null && le(f.de)! < le(f.ate)!));
   function escolhe(t: TipoAparelho): void {
@@ -74,6 +75,7 @@
       {@render data('Revisão até', 'revisado_ate', 'Escolher a data da revisão')}
     {/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+    {#if falta && !erro}<p class="miudo" role="status">{falta}</p>{/if}
   </div>
   {#snippet pe(fecha)}
     {#if a}<button class="bt solto" disabled={indo} onclick={() => guarda(fecha, !a.ativo)}>{a.ativo ? 'Tirar de uso' : 'Voltar a usar'}</button><span class="cresce"></span>{/if}

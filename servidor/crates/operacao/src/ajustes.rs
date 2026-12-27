@@ -106,6 +106,35 @@ fn mostra(x: &Ajuste, guardado: Option<&Linha>) -> Value {
     })
 }
 
+/// O nome do ajuste e os dois valores, como a pessoa lê. Quem nunca foi mexido vale o padrão.
+pub(crate) fn diz(
+    chave: &str,
+    antes: Option<&Value>,
+    depois: Option<&Value>,
+) -> Option<(&'static str, String, String)> {
+    let x = AJUSTES.iter().find(|a| a.chave == chave)?;
+    let nome = x.nome.split(['.', ',']).next().unwrap_or(x.nome);
+    let escreve = |v: Option<&Value>| {
+        let v = v.filter(|v| !v.is_null()).cloned().unwrap_or_else(|| x.aceita.padrao());
+        match (chave, v) {
+            ("desconto_livre", Value::Number(n)) => {
+                let c = n.as_i64().unwrap_or(0);
+                if c % 100 == 0 { format!("{}%", c / 100) } else { format!("{},{:02}%", c / 100, c % 100) }
+            }
+            ("confirma_ate", v) => format!("{v}h"),
+            ("papel", Value::String(t)) => t.to_uppercase(),
+            ("horario_mensagens", Value::String(t)) => match t.split_once('a') {
+                Some((de, ate)) => format!("{de}h às {ate}h"),
+                None => t,
+            },
+            (_, Value::String(t)) if t.is_empty() => "ninguém".into(),
+            (_, Value::String(t)) => t,
+            (_, v) => v.to_string(),
+        }
+    };
+    Some((nome, escreve(antes), escreve(depois)))
+}
+
 /// Qualquer pessoa lê: a tela dela precisa saber o papel e o tempo de travar. Só quem configura muda.
 pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     let mut tx = app.tx(&s).await?;

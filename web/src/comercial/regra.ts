@@ -48,7 +48,11 @@ export function mensagem(c: Contato, clinica: string): string {
   if (c.passo === 'perdido') return `${oi} Passando para dizer que, se mudar de ideia${sobre}, é só responder aqui.`;
   return `${oi} Conversamos${sobre}. Ainda quer marcar? Posso separar um horário esta semana.`;
 }
-export const zap = (telefone: string, texto: string): string => `https://wa.me/${telefone.length > 11 ? telefone : `55${telefone}`}?text=${encodeURIComponent(texto)}`;
+/** Começando com +, o número já traz o país. */
+export function zap(telefone: string, texto: string): string {
+  const n = telefone.replace(/\D/g, '');
+  return `https://wa.me/${telefone.trim().startsWith('+') || n.length > 11 ? n : `55${n}`}?text=${encodeURIComponent(texto)}`;
+}
 export function mostraFone(t: string | null): string {
   if (!t) return 'Sem telefone';
   const n = t.length > 11 && t.startsWith('55') ? t.slice(2) : t;

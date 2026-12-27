@@ -1,12 +1,18 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { passos } from '../desfazer/passos.svelte';
+  import { busca, ehErro, le } from '../nucleo/api';
+  import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { alta, diaFalado, duracao, hora, horaDe, instante, somaDias } from '../nucleo/tempo';
-  import type { Dia, Id } from '../nucleo/tipos';
+  import { alta, diaFalado, duracao, hora, horaDe, instante, partes } from '../nucleo/tempo';
+  import type { Dia, Id, Lista, Vaga } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import type { Origem } from '../pecas/lugar';
+  import { fichas } from '../pecas/fichas.svelte';
   import NovoPaciente from '../pecas/NovoPaciente.svelte';
   import Passo from '../pecas/Passo.svelte';
   import Pop from '../pecas/Pop.svelte';
+  import CampoHora from './CampoHora.svelte';
   import type { Conta } from './Encaixe.svelte';
   import { agenda } from './estado.svelte';
   import { quanto } from './quanto.svelte';
@@ -16,19 +22,23 @@
   import Repete, { type Serie } from './Repete.svelte';
   import Servico from './Servico.svelte';
   import { CABEM, dizPreco, paga } from './servico';
-  import { visao } from './visao.svelte';
+  import { livresDe, opcoes, visao } from './visao.svelte';
 
-  export interface Rascunho { paciente: { id: Id; nome: string } | null; profissional_id: Id; dia: Dia; min: number; tipo_id?: Id | undefined; sala_id?: Id | null | undefined; espera_id?: Id | null; repete?: boolean | undefined }
+  export interface Rascunho { paciente: { id: Id; nome: string } | null; profissional_id: Id; dia: Dia; /** A hora que alguém escolheu. Sem ela, a janela propõe a primeira livre. */ min?: number; tipo_id?: Id | undefined; sala_id?: Id | null | undefined; espera_id?: Id | null; repete?: boolean | undefined }
   interface Props { r: Rascunho; de: Origem | undefined; onfecha: () => void; onsombra: (s: { chave: string; de: number; ate: number } | null) => void }
   const { r, de, onfecha, onsombra }: Props = $props();
 
   // O pop-out começa do que foi tocado e depois é da pessoa.
   // svelte-ignore state_referenced_locally
   const ini = r;
+  /** Um por janela: o mesmo pedido mandado duas vezes é o mesmo horário. */
+  const [este, desta] = [uuid7(), uuid7()];
   let paciente = $state(ini.paciente);
   let prof = $state(ini.profissional_id);
   let dia = $state(ini.dia);
-  let min = $state(ini.min);
+  /** A hora que a pessoa escolheu. Enquanto ela não mexe, vale a primeira livre do dia, de quem atende e do tempo do serviço. */
+  let quer = $state<number | null>(ini.min ?? null);
+  let horaRuim = $state(false);
   let nova = $state<string | null>(null);
   const tipos = $derived(agenda.prof(prof)?.tipos ?? []);
   let tipoQuer = $state<Id | undefined>(ini.tipo_id);
@@ -60,6 +70,42 @@
   let indo = $state(false);
   let serie = $state.raw<Serie | null>(null);
   let repete = $state<Repete>();
+  /** A sala fixa de quem atende, enquanto estiver em uso. */
+  const fixa = $derived(agenda.prof(prof)?.sala_id ?? null);
+  const salaFinal = $derived(sala !== undefined ? sala : agenda.salas.some((s) => s.id === fixa) ? fixa : null);
+
+  $effect(() => void (agenda.leu(dia) || agenda.traz(dia)));
+  /** As horas livres do dia, ou nada enquanto a semana não chega. */
+  const livres = $derived(agenda.leu(dia) ? opcoes({ livres: livresDe(prof, dia, salaFinal, aparelho || null) }, dur, dia < sessao.hoje ? 1440 : dia === sessao.hoje ? sessao.minuto : 0) : null);
+  const abre = $derived(Math.max(agenda.abertas(prof, dia)[0]?.de ?? 480, dia === sessao.hoje ? Math.min(1425, Math.ceil(sessao.minuto / 15) * 15) : 0));
+  const min = $derived(quer ?? livres?.[0] ?? abre);
+  const CABEM_HORAS = 8;
+  let todas = $state(false);
+  const pilulas = $derived(todas || !livres || livres.length <= CABEM_HORAS + 1 ? (livres ?? []) : livres.slice(0, CABEM_HORAS));
+  /** Dia sem hora livre: a próxima que há com esta pessoa. */
+  let proxima = $state.raw<{ dia: Dia; min: number } | null>(null);
+  let trocouDia = $state(false);
+  let pulou = $state('');
+  $effect(() => {
+    proxima = null;
+    if (!livres || livres.length || quer !== null) return;
+    const q = busca({ profissional_id: prof, tipo_id: tipo || undefined, duracao_min: dur, de: dia < sessao.hoje ? sessao.hoje : dia, dias: 42 });
+    let vale = true;
+    le<Lista<Vaga>>(`/agenda/vagas${q}`).then(({ itens }) => {
+      if (!vale || !itens[0]) return;
+      const p = partes(itens[0].inicio, sessao.fuso);
+      proxima = p;
+      // Ninguém escolheu o dia ainda: a janela já abre no que tem lugar, e diz.
+      if (untrack(() => trocouDia)) return;
+      pulou = `${agenda.prof(prof)?.curto ?? 'Esta pessoa'} não tem hora livre ${diaFalado(dia, sessao.hoje)}. Esta é a próxima.`;
+      dia = p.dia;
+    }, () => {});
+    return () => (vale = false);
+  });
+  /** Fora do expediente não trava: a tela diz, e o botão passa a dizer que é mesmo assim. */
+  const fora = $derived(agenda.leu(dia) ? agenda.fora(prof, dia, { de: min, ate: min + dur }) : '');
+  const passou = $derived(dia < sessao.hoje ? 'Este dia já passou.' : dia === sessao.hoje && min + 15 < sessao.minuto ? 'Este horário já passou.' : '');
+
   /** Quem já está neste lugar: o encaixe se mostra antes de alguém tentar marcar por cima. */
   const choca = $derived(serie ? undefined : agenda.doDia(dia).find((c) => c.profissional_id === prof && c.situacao !== 'faltou' && c.versao > 0 && Date.parse(c.inicio) < Date.parse(instante(dia, min, sessao.fuso)) + dur * 60_000 && Date.parse(c.fim) > Date.parse(instante(dia, min, sessao.fuso))));
   const cheio = $derived(Boolean(ocupado || choca));
@@ -76,30 +122,49 @@
     onsombra(dia === visao.dia || visao.modo === 'semana' ? { chave: visao.modo === 'semana' ? dia : visao.por === 'prof' ? prof : (salaFinal ?? ''), de: min, ate: min + dur } : null);
     return () => onsombra(null);
   });
-  /** A sala fixa de quem atende, enquanto estiver em uso. */
-  const fixa = $derived(agenda.prof(prof)?.sala_id ?? null);
-  const salaFinal = $derived(sala !== undefined ? sala : agenda.salas.some((s) => s.id === fixa) ? fixa : null);
-
   const comPreco = (p: { id: Id; nome: string }): string => [p.nome, pedido && dizPreco(precos, pedido, p.id)].filter(Boolean).join(', ');
   function mexe(): void {
     erro = '';
     ocupado = encaixe = false;
   }
+  function poeHora(m: number): void {
+    quer = m;
+    horaRuim = false;
+    mexe();
+  }
+  function poeDia(d: Dia, m: number | null = quer): void {
+    trocouDia = true;
+    pulou = '';
+    dia = d;
+    quer = m;
+    mexe();
+  }
+  // Desfizeram a ficha que estava escolhida: não há mais quem marcar.
+  $effect(() => passos.aoVoltar(() => {
+    const x = paciente?.id;
+    if (x) fichas.traz(x).catch((e: unknown) => {
+      if (!ehErro(e, 'nao_encontrado')) return;
+      fichas.esquece(x);
+      if (paciente?.id === x) paciente = null;
+    });
+  }));
   async function marca(e: SubmitEvent, fecha: () => void): Promise<void> {
     e.preventDefault();
+    if (indo) return;
     if (!paciente) return void (erro = 'Escolha quem vem.');
     if (!tipo) return void (faltou = true);
+    if (horaRuim) return void (erro = 'Confira a hora do começo.');
     const pagador = paga(pagaQuer, ficha);
     if (serie) {
       indo = true;
-      const x = await agenda.marcaSerie({ paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, duracao_min: dur, nota: nota.trim() || null, espera_id: ini.espera_id ?? null, ...(aparelho && { equipamento_id: aparelho }), ...(longe !== null && longe !== doTipo && { por_video: longe }), ...pagador }, serie.inicios, serie.fala);
+      const x = await agenda.marcaSerie({ id: desta, paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, duracao_min: dur, nota: nota.trim() || null, espera_id: ini.espera_id ?? null, ...(aparelho && { equipamento_id: aparelho }), ...(longe !== null && longe !== doTipo && { por_video: longe }), ...pagador }, serie.inicios, serie.fala);
       indo = false;
       if (!x) return fecha();
       erro = x.message;
       return repete?.confere();
     }
     indo = true;
-    const x = await agenda.marca({ paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, inicio: instante(dia, min, sessao.fuso), duracao_min: dur, encaixe: encaixe || Boolean(choca), nota: nota.trim() || null, espera_id: ini.espera_id ?? null, ...(aparelho && { equipamento_id: aparelho }), ...(longe !== null && longe !== doTipo && { por_video: longe }), ...(cheio && conta.acima && { acima_do_teto: true }), ...pagador });
+    const x = await agenda.marca({ id: este, paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, inicio: instante(dia, min, sessao.fuso), duracao_min: dur, encaixe: encaixe || Boolean(choca), nota: nota.trim() || null, espera_id: ini.espera_id ?? null, ...(aparelho && { equipamento_id: aparelho }), ...(longe !== null && longe !== doTipo && { por_video: longe }), ...(cheio && conta.acima && { acima_do_teto: true }), ...pagador });
     indo = false;
     if (!x) return fecha();
     erro = x.message;
@@ -127,17 +192,30 @@
         {#if paciente && sessao.eu?.convenios}<QuemPaga {ficha} quer={pagaQuer} onmuda={(v) => (pagaQuer = v)} />{/if}
         {#if sessao.tem('telemedicina')}<fieldset><legend class="rotulo">Onde</legend><div class="tipos">{#each [false, true] as q (q)}<button type="button" class={{ sim: (longe ?? doTipo) === q }} aria-pressed={(longe ?? doTipo) === q} onclick={() => (longe = q)}>{q ? 'Por vídeo' : 'Na clínica'}</button>{/each}</div></fieldset>{/if}
         <div class="dois" data-mao>
-          <div class="campo"><span>Dia</span><input class="entrada" type="date" aria-label="Dia" min={sessao.hoje} bind:value={() => dia, (v) => { if (v) { dia = v; mexe(); } }} /></div>
+          <div class="campo"><span>Dia</span><input class="entrada" type="date" aria-label="Dia" min={sessao.hoje} bind:value={() => dia, (v) => v && poeDia(v)} /></div>
           <div class="campo"><span>Sala</span><select class="entrada" aria-label="Sala" value={salaFinal ?? ''} onchange={(e) => { sala = e.currentTarget.value || null; mexe(); }}><option value="">Sem sala</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></div>
-          <div class="campo"><span>Início</span><Passo nome="Início" texto={hora(min)} onmenos={() => { min -= 15; mexe(); }} onmais={() => { min += 15; mexe(); }} menos={min >= 15} mais={min + dur < 1425} /></div>
+          <CampoHora nome="Início" {min} ate={1439 - dur} onmuda={poeHora} onruim={(x) => (horaRuim = x)} />
           <div class="campo"><span>Duração</span><Passo nome="Duração" texto={duracao(dur)} onmenos={() => { durQuer = dur - 5; mexe(); }} onmais={() => { durQuer = dur + 5; mexe(); }} menos={dur > 5} mais={dur < 720} /></div>
+          {#if pulou}<p class="tudo miudo" role="status">{pulou}</p>{/if}
+          {#if pilulas.length}
+            <div class="tudo"><p class="rotulo">Horas livres {diaFalado(dia, sessao.hoje)}</p>
+              <div class="horas" role="group" aria-label="Horas livres">
+                {#each pilulas as m (m)}<button type="button" class="pilula" aria-pressed={m === min} onclick={() => poeHora(m)}>{hora(m)}</button>{/each}
+                {#if pilulas.length < (livres?.length ?? 0)}<button type="button" class="pilula" onclick={() => (todas = true)}>Mais {livres!.length - pilulas.length}</button>{/if}
+              </div>
+            </div>
+          {:else if proxima && quer === null}
+            {const p = $derived(proxima)}
+            <div class="tudo linha quebra"><p class="cresce apoio">Nenhuma hora livre {diaFalado(dia, sessao.hoje)} com {agenda.prof(prof)?.curto ?? 'esta pessoa'}.</p><button type="button" class="bt" onclick={() => poeDia(p.dia, null)}>Ir para {diaFalado(p.dia, sessao.hoje)} às {hora(p.min)}</button></div>
+          {/if}
           {#if agenda.equipamentos.length}<div class="campo tudo"><span>Aparelho</span><select class="entrada" aria-label="Aparelho" bind:value={aparelho} onchange={mexe}><option value="">Nenhum</option>{#each agenda.equipamentos as x (x.id)}<option value={x.id}>{x.nome}</option>{/each}</select></div>{/if}
         </div>
         {#if sessao.eu?.convenios && pagaQuer === undefined && tipo}{#await import('../convenios/Aviso.svelte') then { default: AvisoConvenio }}<AvisoConvenio paciente={paciente?.id} {tipo} {dia} />{/await}{/if}
         {#if cheio}
           <p class="cheio"><b>{choca ? `${choca.paciente.nome} está neste horário` : 'Este horário já está ocupado'}</b>{choca ? `, até ${horaDe(choca.fim, sessao.fuso)}` : ''}.{mostra && !conta.pode ? '' : ' Dá para entrar como encaixe.'}</p>
-          {#if mostra && tipo}{#await import('./Encaixe.svelte') then { default: Encaixe }}<Encaixe {prof} {tipo} {dur} {dia} {min} onmin={(m) => { min = m; mexe(); }} onconta={(c) => (conta = c)} />{/await}{/if}
+          {#if mostra && tipo}{#await import('./Encaixe.svelte') then { default: Encaixe }}<Encaixe {prof} {tipo} {dur} {dia} {min} onmin={poeHora} onconta={(c) => (conta = c)} />{/await}{/if}
         {/if}
+        {#if fora}<p class="cheio" role="status"><b>Fora do expediente.</b> {fora}</p>{/if}
         <Repete bind:this={repete} ja={ini.repete} {prof} {tipo} sala={salaFinal} {aparelho} {dur} {dia} {min} onmuda={(s) => (serie = s)} />
         {#if preparo}<p class="preparo"><b>Avise antes de desligar</b>{preparo}</p>{/if}
         <input class="entrada" aria-label="Recado para a equipe, sem dado de saúde" placeholder="Recado, sem dado de saúde" maxlength="500" bind:value={nota} />
@@ -150,13 +228,13 @@
     {:else}
       <div class="fim-marcar">
         {#if serie}
-          <button class="bt tinta todo" form="marcar" data-mao-fim disabled={indo || !tipo || serie.lendo || serie.presas > 0 || serie.inicios.length < 2}>{serie.presas ? (serie.presas === 1 ? 'Falta escolher uma data' : `Faltam ${serie.presas} datas`) : `Marcar ${serie.inicios.length} horários`}</button>
+          <button class="bt tinta todo" form="marcar" data-mao-fim disabled={indo || serie.lendo || serie.presas > 0 || serie.inicios.length < 2}>{serie.presas ? (serie.presas === 1 ? 'Falta escolher uma data' : `Faltam ${serie.presas} datas`) : `Marcar ${serie.inicios.length} horários`}</button>
         {:else if cheio}
-          <button type="submit" class="bt tinta todo" form="marcar" data-mao-fim disabled={indo || (mostra && !conta.pode)} onclick={() => (encaixe = true)}>Encaixar às {hora(min)}</button>
+          <button type="submit" class="bt tinta todo" form="marcar" data-mao-fim disabled={indo || (mostra && !conta.pode)} onclick={() => (encaixe = true)}>{fora ? 'Encaixar mesmo assim' : `Encaixar às ${hora(min)}`}</button>
         {:else}
-          <button class="bt tinta todo" form="marcar" data-mao-fim disabled={indo}>Marcar às {hora(min)}</button>
+          <button class="bt tinta todo" form="marcar" data-mao-fim disabled={indo}>{fora || passou ? 'Marcar mesmo assim' : `Marcar às ${hora(min)}`}</button>
         {/if}
-        <p class="miudo fim">Termina às {hora(min + dur)}{dia < sessao.hoje ? '. Este dia já passou' : dia === somaDias(sessao.hoje, 0) && min + 15 < sessao.minuto ? '. Este horário já passou' : ''}.</p>
+        <p class="miudo fim">Termina às {hora(min + dur)}.{passou && ` ${passou}`}</p>
       </div>
     {/if}
   {/snippet}
@@ -199,6 +277,15 @@
   }
   .tudo {
     grid-column: 1 / -1;
+  }
+  .horas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .horas .pilula {
+    font-variant-numeric: tabular-nums;
   }
   .cheio {
     color: var(--tinta-2);

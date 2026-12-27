@@ -5,6 +5,7 @@
 //! `porta`, com o segredo do link e a chave de quem abre, e enxerga um assunto só.
 
 mod avisos;
+mod certo;
 mod chegada;
 mod consentimentos;
 mod de_que_area;

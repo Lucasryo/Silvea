@@ -5,7 +5,7 @@
   import { uuid7 } from '../nucleo/id';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { anos, hora, horaDe, idade, instante, partes, somaDias } from '../nucleo/tempo';
+  import { hora, horaDe, idadeDe, instante, partes, somaDias } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Alergia, Checagem, ItemInfusao } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
@@ -75,7 +75,7 @@
 <div class="pagina checa">
   <button class="bt solto volta" onclick={() => rota.vai('/infusao')}><Icone nome="esq" />Sala de infusão</button>
   <header class="linha larga quebra">
-    <div><h1><Pessoa id={d.paciente.id} {nome} /></h1><p class="apoio">{[anos(idade(d.paciente.nascimento, sessao.hoje)), `prescrita por ${d.profissional.nome}`, d.assinada_em ? `assinada às ${hm(d.assinada_em)}` : ''].filter(Boolean).join(', ')}</p></div>
+    <div><h1><Pessoa id={d.paciente.id} {nome} /></h1><p class="apoio">{[idadeDe(d.paciente, sessao.hoje), `prescrita por ${d.profissional.nome}`, d.assinada_em ? `assinada às ${hm(d.assinada_em)}` : ''].filter(Boolean).join(', ')}</p></div>
     {#if aberta}<button class="bt" onclick={(e) => (pop = { q: 'poltrona', de: origemDe(e) })}>{d.poltrona ? `Poltrona ${d.poltrona}` : 'Escolher poltrona'}<Icone nome="baixo" /></button>
     {:else}<span class={['etiqueta', d.situacao === 'encerrada' ? 'feito' : 'critico']}>{d.situacao === 'encerrada' ? 'Encerrada' : 'Suspensa'} às {hm(d.encerrada_em!)}</span>{/if}
   </header>

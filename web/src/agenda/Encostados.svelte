@@ -1,5 +1,6 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
+  import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
@@ -26,7 +27,8 @@
   const falta = $derived(remarca ? null : agenda.faltou);
 </script>
 
-<div class="pe">
+<!-- No Assistente, o pé da tela é a caixa de escrever: o aviso encosta no alto. -->
+<div class={['pe', { alto: rota.pedacos[0] === 'assistente' }]}>
   {#if falta}{#key falta.id}
     <Encostado titulo="{falta.paciente.nome} não veio" sub="Três horários e a mensagem já estão prontos." botao="Oferecer outro" tempo={20_000} dispensa="Agora não" onabre={(de) => { remarca = { c: falta, de }; agenda.faltou = null; }} onsai={() => (agenda.faltou = null)} />
   {/key}{/if}
@@ -47,8 +49,12 @@
     gap: 10px;
     pointer-events: none;
   }
+  .pe.alto {
+    top: 76px;
+    bottom: auto;
+  }
   @media (max-width: 760px) {
-    .pe {
+    .pe:not(.alto) {
       right: 12px;
       bottom: calc(136px + env(safe-area-inset-bottom));
     }

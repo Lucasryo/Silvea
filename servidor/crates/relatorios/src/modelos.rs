@@ -89,8 +89,8 @@ pub const MODELOS: &[Modelo] = &[
         sql: consulta!(
             "select f.nome as a, coalesce(x.marcados, 0) as b, coalesce(x.atendidos, 0) as c, coalesce(x.faltas, 0) as d, \
                round(10000.0 * x.faltas / nullif(x.marcados, 0))::bigint as e, coalesce(x.cancelados, 0) as f, \
-               coalesce(x.encaixes, 0) as g, coalesce(x.primeira, 0) as h, coalesce(x.minutos, 0) as i, \
-               coalesce(g.abertos, 0) as j, round(10000.0 * x.minutos / nullif(g.abertos, 0))::bigint as k \
+               coalesce(x.encaixes, 0) as g, coalesce(x.primeira, 0) as h, coalesce(g.marcados, 0) as i, \
+               coalesce(g.abertos, 0) as j, round(10000.0 * g.marcados / nullif(g.abertos, 0))::bigint as k \
              from p cross join profissionais f \
              left join (select c.profissional_id, count(*) filter (where c.situacao <> 'cancelado') as marcados, \
                  count(*) filter (where c.situacao = 'finalizado') as atendidos, \
@@ -98,19 +98,20 @@ pub const MODELOS: &[Modelo] = &[
                  count(*) filter (where c.situacao = 'cancelado') as cancelados, \
                  count(*) filter (where c.encaixe and c.situacao <> 'cancelado') as encaixes, \
                  count(*) filter (where c.situacao = 'finalizado' and not exists (select 1 from compromissos a \
-                   where a.paciente_id = c.paciente_id and a.situacao = 'finalizado' and a.inicio < c.inicio)) as primeira, \
-                 (sum(extract(epoch from c.fim - c.inicio) / 60) filter (where c.situacao not in ('cancelado','faltou')))::bigint \
-                   as minutos \
+                   where a.paciente_id = c.paciente_id and a.situacao = 'finalizado' and a.inicio < c.inicio)) as primeira \
                from p join compromissos c on c.inicio >= p.i_de and c.inicio < p.i_ate group by 1) x on x.profissional_id = f.id \
-             left join (select m.profissional_id, sum(m.minutos)::bigint as abertos \
-               from p, minutos_abertos(p.fuso, p.de, p.ate) m group by 1) g on g.profissional_id = f.id \
+             left join (select m.profissional_id, sum(m.abertos)::bigint as abertos, sum(m.marcados)::bigint as marcados \
+               from ",
+            nucleo::horas_da_agenda!(),
+            " m group by 1) g on g.profissional_id = f.id \
              where (p.prof is null or f.id = p.prof) and (x.marcados > 0 or x.cancelados > 0 or g.abertos > 0) \
              order by f.ordem, f.nome, f.id"
         ),
         definicoes: &[
             "Marcados: tudo que ocupou a agenda, menos os cancelados. Encaixe e falta contam.",
             "Falta: faltas divididas pelos marcados.",
-            "Ocupação: tempo marcado, sem cancelados nem faltas, dividido pelo tempo aberto, que é o expediente menos folga, bloqueio e feriado. Encaixe pode passar de 100%.",
+            "Ocupação: tempo marcado, sem cancelados nem faltas, dividido pelo tempo aberto, que é o expediente menos folga, bloqueio e feriado. Encaixe pode passar de 100%. É a mesma conta da Direção.",
+            "As horas e a ocupação contam só os dias em que a pessoa abriu a agenda, e param em ontem quando o período passa por hoje: o dia de hoje ainda não acabou.",
             "Primeira vez: pacientes sem nenhum atendimento finalizado antes.",
         ],
     },
@@ -336,9 +337,34 @@ pub const MODELOS: &[Modelo] = &[
         definicoes: &["O período é o do vencimento. Para ver tudo que já venceu, comece alguns meses atrás."],
     },
     Modelo {
+        id: "devolucoes",
+        grupo: "Dinheiro",
+        nome: "Devoluções",
+        diz: "Dinheiro que voltou para quem tinha pago, no dia em que saiu.",
+        pede: &[VerFinanceiro],
+        por_profissional: false,
+        tem_paciente: true,
+        colunas: &[
+            c("Dia", Dia, Nada),
+            c("Descrição", Texto, Nada),
+            c("Paciente", Texto, Nada),
+            c("Valor", Dinheiro, Soma),
+            c("Pago em", Dia, Nada),
+            c("Quem devolveu", Texto, Nada),
+        ],
+        sql: consulta!(
+            "select l.dia as a, l.descricao as b, coalesce(x.nome_social, x.nome) as c, l.valor as d, o.dia as e, u.nome as f \
+             from p join lancamentos l on l.dia between p.de and p.ate and l.tipo = 'saida' and l.situacao = 'confirmado' \
+               and (l.estorno_de is not null or l.categoria = 'devolucoes') \
+             left join lancamentos o on o.id = l.estorno_de left join pacientes x on x.id = l.paciente_id \
+             left join usuarios u on u.id = l.confirmado_por order by l.dia desc, l.id"
+        ),
+        definicoes: &["Pagamento cancelado e conta da clínica cancelada estão em Cancelados no caixa."],
+    },
+    Modelo {
         id: "estornos",
         grupo: "Dinheiro",
-        nome: "Estornos e cancelamentos",
+        nome: "Cancelados no caixa",
         diz: "Dinheiro que tinha entrado ou saído e foi cancelado, com quem e por quê.",
         pede: &[VerFinanceiro],
         por_profissional: false,

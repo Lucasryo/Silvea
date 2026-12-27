@@ -41,8 +41,8 @@ export function valores(base: string, texto: string): Record<string, string> {
   }
   return r;
 }
-const EXEMPLO: Record<string, string> = { 'dias de afastamento': '1 dia', exames: 'hemograma completo', motivo: 'acompanhamento', procedimento: 'retirada de pontos', especialidade: 'fisioterapia', resumo: 'em uma ou duas frases', validade: '30 dias', 'hora de chegada': '08:00', 'hora de saida': '09:00' };
-export const exemplo = (campo: string): string => EXEMPLO[chave(campo)] ?? campo;
+const EXEMPLO: Record<string, string> = { 'dias de afastamento': '1 dia', exames: 'hemograma completo', motivo: 'acompanhamento', resumo: 'em uma ou duas frases', validade: '30 dias', 'hora de chegada': '08:00', 'hora de saida': '09:00' };
+
 
 /** Respostas de um toque para o que mais se pergunta. As marcadas com `varias` somam. */
 const RESPOSTAS: Record<string, { v: string[]; varias?: true }> = {
@@ -63,6 +63,18 @@ const DA_AREA: Partial<Record<AreaId, Record<string, string[]>>> = {
   estetica: { especialidade: ['dermatologia', 'endocrinologia', 'nutrição'] },
   podologia: { especialidade: ['angiologia', 'ortopedia', 'endocrinologia', 'dermatologia'], prioridade: ['imediata', 'nesta semana'], 'direito, esquerdo ou os dois': ['direito', 'esquerdo', 'os dois'] },
 };
+/** O que se faz em cada profissão, para o exemplo dentro da lacuna. */
+const FAZ: Record<AreaId, string> = {
+  medica: 'retirada de pontos', odonto: 'extração do siso', nutricao: 'avaliação física', veterinaria: 'limpeza dos dentes', psicologia: 'entrevista e observação', fisioterapia: 'terapia manual',
+  fono: 'avaliação da deglutição', terapia_ocupacional: 'treino das atividades do dia', estetica: 'limpeza de pele', podologia: 'corte das unhas e retirada do calo',
+};
+/** O exemplo na lacuna é da profissão de quem escreve: sem um que sirva, o nome do campo. */
+export function exemplo(campo: string, area: AreaId = 'medica'): string {
+  const c = chave(campo);
+  return c === 'procedimento' ? FAZ[area] : (DA_AREA[area]?.[c]?.[0] ?? EXEMPLO[c] ?? RESPOSTAS[c]?.v[0] ?? campo);
+}
+/** A profissão da folha: a única que a usa, ou a de quem está na tela. */
+export const areaDaFolha = (m: Pick<ModeloDocumento, 'areas'> | undefined, minhas: AreaId[]): AreaId | undefined => (m?.areas.length === 1 ? (m.areas[0] as AreaId) : minhas[0]);
 /** O que ainda dá para responder com um toque, dado o que já está escrito. */
 export function sugere(campo: string, valor: string, area?: AreaId): string[] {
   const dela = area && DA_AREA[area]?.[chave(campo)];

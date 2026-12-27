@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { antesDe, apoioDoDia, cabe, contra, filtraveis, dizAntes, dizPeriodo, gotas, grupos, mancheteDaOpiniao, mancheteDoDia, mostra, ordena, perfil, periodo, principal, recorta, noPeriodo, vazias, vitrine } from './leitura';
+import { antesDe, apoioDoDia, cabe, contra, filtraveis, dizAntes, dizPeriodo, gotas, grupos, mancheteDaOpiniao, mancheteDoDia, mostra, ordena, perfil, periodo, principal, recorta, semDesfecho, noPeriodo, vazias, vitrine } from './leitura';
 import { fitas, porHora, semRepasse } from './margem';
 import type { Forma, Rdo, Tabela } from './tipos';
 
@@ -118,6 +118,12 @@ describe('o dia', () => {
     expect(mancheteDoDia(r({ marcados: 3, atendidos: 3, faltas: 0 }))).toBe('As 3 pessoas marcadas vieram');
     expect(mancheteDoDia(r({ marcados: 8, atendidos: 2, faltas: 0 }, HOJE))).toBe('2 de 8 já atendidos');
     expect(sem(mancheteDoDia(r({ recebido: 65000 })))).toBe('Entrou R$ 650');
+  });
+  it('quem está em consulta não aparece como quem ainda pode chegar', () => {
+    const d = { ...r({ marcados: 6, atendidos: 1, faltas: 0 }, HOJE), aqui: { atendimento: 1, chegou: 2 } };
+    expect(semDesfecho(d)?.sub).toBe('1 em atendimento, 2 já na clínica, 2 ainda podem chegar.');
+    expect(semDesfecho(r({ marcados: 1, atendidos: 0, faltas: 0 }, HOJE))?.sub).toBe('Ainda pode chegar.');
+    expect(semDesfecho(r({ marcados: 2, atendidos: 2, faltas: 0 }, HOJE))).toBeNull();
   });
 });
 describe('opinião', () => {

@@ -8,6 +8,7 @@
   let r = $state.raw<Resposta | null>(null);
   let estado = $state<'busca' | 'pronta' | 'nao_sei' | 'sem_acesso' | 'erro'>('busca');
   let erro = $state('');
+  let inteira = $state(false);
   $effect(() => {
     const t = texto.trim();
     let vale = true;
@@ -23,6 +24,7 @@
         else if (x === 'sem_acesso') estado = 'sem_acesso';
         else {
           r = x;
+          inteira = false;
           estado = 'pronta';
           onpronta(x);
         }
@@ -52,8 +54,8 @@
         {#if r.sub}<p class="apoio sobe" style:--i={1}>{r.sub}</p>{/if}
         {#if r.linhas.length}
           <ul>
-            {#each r.linhas as l, i (l.id)}
-              <li class="sobe" style:--i={i + 2}>
+            {#each inteira ? [...r.linhas, ...(r.resto ?? [])] : r.linhas as l, i (l.id)}
+              <li class="sobe" style:--i={Math.min(i, 9) + 2}>
                 <svelte:element this={l.vai ? 'button' : 'div'} class="linha-r" role={l.vai ? undefined : 'presentation'} onclick={l.vai ? () => vai(l.vai!) : undefined}>
                   <b class="corta">{l.nome}</b><span class="miudo cresce corta">{l.sub}</span>{#if l.valor}<span class="valor-r">{l.valor}</span>{/if}{#if l.vai}{/if}
                 </svelte:element>
@@ -61,7 +63,8 @@
             {/each}
           </ul>
         {/if}
-        {#if r.abre}{const abre = $derived(r.abre)}<button class="bt solto" onclick={() => vai(abre)}>{r.mais ? `Ver mais ${r.mais} em ${r.fonte}` : `Abrir ${r.fonte}`}</button>{/if}
+        {#if r.resto && !inteira}<button class="bt solto" onclick={() => (inteira = true)}>Ver mais {r.mais}</button>{/if}
+        {#if r.abre}{const abre = $derived(r.abre)}<button class="bt solto" onclick={() => vai(abre)}>{r.mais && !r.resto ? `Ver mais ${r.mais} em ${r.fonte}` : `Abrir ${r.fonte}`}</button>{/if}
       {/key}
     {:else if estado === 'sem_acesso'}<p class="frase">Seu acesso não inclui essa parte.</p><p class="apoio">A gerência pode mudar em Quem pode o quê.</p>
     {:else if estado === 'erro'}<p class="erro" role="alert">{erro}</p>

@@ -132,7 +132,10 @@ async fn leitura_nao_se_apaga_e_a_correcao_fica_ao_lado(dono: PgPool) {
     let a = geladeira(&b).await;
     let rota = format!("/aparelhos/{a}/leituras");
     let meu = novo_id();
-    let corpo = json!({ "id": meu, "atual": 45 });
+    // Longe demais da faixa: só entra depois de alguém olhar de novo o visor.
+    let torto = json!({ "id": meu, "atual": 45 });
+    nega(&b, ENFERMAGEM, "POST", &rota, torto, "confirme_a_temperatura").await;
+    let corpo = json!({ "id": meu, "atual": 45, "confirmo": true });
     let r = faz(&b, ENFERMAGEM, "POST", &rota, corpo.clone()).await;
     // O mesmo pedido chegando de novo não grava outra.
     let de_novo = faz(&b, ENFERMAGEM, "POST", &rota, corpo).await;
@@ -149,6 +152,13 @@ async fn leitura_nao_se_apaga_e_a_correcao_fica_ao_lado(dono: PgPool) {
     )
     .await;
     assert_eq!((&c["leitura"]["fora"], &c["leitura"]["corrige"]), (&json!(false), &json!(meu)));
+    // A ocorrência que a errada abriu diz que foi corrigida, e mostra a leitura que vale agora.
+    let o = &faz(&b, ENFERMAGEM, "GET", "/ocorrencias", Value::Null).await["itens"][0];
+    assert_eq!(
+        (&o["ultima"]["atual"], &o["corrigida"]),
+        (&json!(4.5), &json!({ "atual": 4.5, "motivo": "Faltou a vírgula" })),
+        "{o}"
+    );
     let outra = json!({ "atual": 5, "corrige": meu, "motivo": "De novo" });
     nega(&b, ENFERMAGEM, "POST", &rota, outra, "ja_corrigida").await;
     let l = faz(&b, ENFERMAGEM, "GET", &rota, Value::Null).await;
@@ -336,6 +346,8 @@ async fn lote_so_libera_com_indicador_e_pacote_so_se_usa_uma_vez(dono: PgPool) {
     .await;
     assert_eq!(r["situacao"], "recolhido");
     nega(&b, ENFERMAGEM, "POST", &usar(&cod[1]), em(paciente), "pacote_recolhido").await;
+    // Número que não está na etiqueta de nenhum pacote: a resposta fala da etiqueta.
+    nega(&b, ENFERMAGEM, "GET", "/pacotes/999-99", Value::Null, "etiqueta_nao_achada").await;
 
     let v = lote(&b, &a, 1, 1).await;
     let v = libera(&b, &v).await;

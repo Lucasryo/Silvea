@@ -2,6 +2,7 @@
 //! próximo, contada do último que alguém fez.
 
 use axum::{Json, extract::State, http::StatusCode};
+use clinico::cita::Cita;
 use nucleo::{
     App, Erro,
     Permissao::{ChecarInfusao, EditarProntuario, VerProntuario},
@@ -24,7 +25,9 @@ macro_rules! internado {
         concat!(
             "select jsonb_build_object('id', i.id, 'box', i.box, 'desde', to_jsonb(i.desde), 'motivo', i.motivo, 'por', (select u.nome from usuarios u where u.clinica_id = i.clinica_id and u.id = i.por), \
                  'paciente', jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome), 'especie', a.especie, \
-                     'tutor', case when t.id is not null then jsonb_build_object('id', t.id, 'nome', t.nome, 'telefone', t.telefone) end), \
+                     'tutor', case when t.id is not null then jsonb_build_object('id', t.id, 'nome', t.nome, 'telefone', t.telefone) end, \
+                     'alergias', (select coalesce(jsonb_agg(l.substancia order by l.substancia), '[]') from alergias l \
+                         where l.clinica_id = i.clinica_id and l.paciente_id = i.paciente_id and l.retirada_em is null)), \
                  'cuidados', coalesce(c.l, '[]'), 'versao', i.versao, \
                  'alta', case when i.alta_em is not null then jsonb_build_object('quando', to_jsonb(i.alta_em), 'por', (select u.nome from usuarios u where u.clinica_id = i.clinica_id and u.id = i.alta_por), 'nota', i.alta_nota) end) \
              from internacoes i join pacientes p on p.clinica_id = i.clinica_id and p.id = i.paciente_id \
@@ -44,18 +47,36 @@ macro_rules! internado {
     };
 }
 
-async fn le(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Value> {
-    sqlx::query_scalar(internado!("and i.id = $2"))
+/// O cuidado que cita uma alergia do animal diz qual: quem vai dar o remédio vê antes de tocar em "Fiz".
+fn destaca(cita: &Cita, i: &mut Value) {
+    let alergias = i["paciente"]["alergias"].clone();
+    let alergias: Vec<&str> = alergias.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if alergias.is_empty() {
+        return;
+    }
+    for c in i["cuidados"].as_array_mut().into_iter().flatten() {
+        let bate = cita.em(c["texto"].as_str().unwrap_or_default(), &alergias);
+        if !bate.is_empty() {
+            c["alergia"] = json!(bate);
+        }
+    }
+}
+
+async fn le(tx: &mut Tx, s: &Sessao, cita: &Cita, id: Uuid) -> Resposta<Value> {
+    let mut i: Value = sqlx::query_scalar(internado!("and i.id = $2"))
         .bind(s.clinica.id)
         .bind(id)
         .fetch_optional(&mut **tx)
         .await?
-        .ok_or(Erro::NaoEncontrado)
+        .ok_or(Erro::NaoEncontrado)?;
+    destaca(cita, &mut i);
+    Ok(i)
 }
 
 /// Quem está internado agora, o mais atrasado na frente. O painel mostra texto do prontuário de cada um: a leitura fica
 /// no histórico, uma por hora.
 pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+    let cita = Cita::le(&app, &s).await?;
     let mut tx = entra(&app, &s, VerProntuario, "internacao").await?;
     sqlx::query(
         "select anota_leitura($2, paciente_id) from internacoes where clinica_id = $1 and alta_em is null",
@@ -64,7 +85,7 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Valu
     .bind(s.usuario)
     .execute(&mut *tx)
     .await?;
-    let itens: Vec<Value> =
+    let mut itens: Vec<Value> =
         sqlx::query_scalar(internado!("and i.alta_em is null order by c.proximo nulls last, i.id limit 300"))
             .bind(s.clinica.id)
             .fetch_all(&mut *tx)
@@ -78,13 +99,15 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Valu
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
+    itens.iter_mut().for_each(|i| destaca(&cita, i));
     Ok(Json(json!({ "agora": agora, "itens": itens, "boxes": boxes })))
 }
 
 /// Uma internação, aberta ou encerrada, com tudo o que foi feito nela, do mais novo para o mais antigo.
 pub async fn ve(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Json<Value>> {
+    let cita = Cita::le(&app, &s).await?;
     let mut tx = entra(&app, &s, VerProntuario, "internacao").await?;
-    let mut i = le(&mut tx, &s, id).await?;
+    let mut i = le(&mut tx, &s, &cita, id).await?;
     i["feitos"] = sqlx::query_scalar(
         "select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'cuidado_id', f.cuidado_id, 'texto', f.texto, 'quando', to_jsonb(f.quando), \
              'por', (select u.nome from usuarios u where u.clinica_id = f.clinica_id and u.id = f.por), 'nota', f.nota, 'valores', f.valores) order by f.quando desc, f.id desc), '[]') \
@@ -106,6 +129,7 @@ pub async fn do_paciente(
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
 ) -> Resposta<Json<Value>> {
+    let cita = Cita::le(&app, &s).await?;
     let mut tx = entra(&app, &s, VerProntuario, "internacao").await?;
     sqlx::query("select anota_leitura($3, p.id) from pacientes p where p.clinica_id = $1 and p.id = $2")
         .bind(s.clinica.id)
@@ -114,13 +138,14 @@ pub async fn do_paciente(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(Erro::NaoEncontrado)?;
-    let itens: Vec<Value> =
+    let mut itens: Vec<Value> =
         sqlx::query_scalar(internado!("and i.paciente_id = $2 order by i.desde desc, i.id desc limit 50"))
             .bind(s.clinica.id)
             .bind(id)
             .fetch_all(&mut *tx)
             .await?;
     tx.commit().await?;
+    itens.iter_mut().for_each(|i| destaca(&cita, i));
     Ok(Json(json!({ "itens": itens })))
 }
 
@@ -209,6 +234,7 @@ pub async fn interna(
     Quem(s): Quem,
     Corpo(n): Corpo<Novo>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
+    let cita = Cita::le(&app, &s).await?;
     let mut tx = entra(&app, &s, EditarProntuario, "internacao").await?;
     let id = n.id.unwrap_or_else(novo_id);
     let ja: Option<bool> = sqlx::query_scalar(
@@ -235,7 +261,7 @@ pub async fn interna(
         auditoria::registra(&mut tx, &s, "internou", "internacao", Some(id), None).await?;
         eventos::publica(&mut tx, s.clinica.id, "internacao", id, 1).await?;
     }
-    let i = le(&mut tx, &s, id).await?;
+    let i = le(&mut tx, &s, &cita, id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(i)))
 }
@@ -274,6 +300,7 @@ pub async fn muda(
     Caminho(id): Caminho<Uuid>,
     Corpo(m): Corpo<Mudar>,
 ) -> Resposta<Json<Value>> {
+    let cita = Cita::le(&app, &s).await?;
     let mut tx = entra(&app, &s, EditarProntuario, "internacao").await?;
     if trava(&mut tx, &s, id).await? != m.versao {
         return Err(Erro::VersaoAntiga);
@@ -318,7 +345,7 @@ pub async fn muda(
     }
     auditoria::registra(&mut tx, &s, "mudou_internacao", "internacao", Some(id), None).await?;
     eventos::publica(&mut tx, s.clinica.id, "internacao", id, versao).await?;
-    let i = le(&mut tx, &s, id).await?;
+    let i = le(&mut tx, &s, &cita, id).await?;
     tx.commit().await?;
     Ok(Json(i))
 }
@@ -338,17 +365,22 @@ pub async fn fiz(
 ) -> Resposta<Json<Value>> {
     // Quem cuida do box é a enfermagem, que checa mas não escreve no prontuário.
     let quem = if s.permissoes.tem(ChecarInfusao) { ChecarInfusao } else { EditarProntuario };
+    let cita = Cita::le(&app, &s).await?;
     let mut tx = entra(&app, &s, quem, "internacao").await?;
     let versao = trava(&mut tx, &s, id).await?;
     let nota = talvez(f.nota.as_deref(), "a nota", 1, 2000)?;
     if f.valores.as_ref().is_some_and(|v| v.len() > 30 || json!(v).to_string().len() > 4000) {
         return Err(Erro::invalido("valores_demais", "São números demais para um cuidado só."));
     }
-    // O mesmo toque que chegou duas vezes, com o mesmo id, conta uma.
+    // O mesmo toque que chegou duas vezes, com o mesmo id, conta uma. O segundo clique da mesma pessoa no mesmo cuidado,
+    // com a mesma anotação e em menos de um minuto, também: ninguém dá o mesmo remédio de novo em segundos.
     let feito: Option<bool> = sqlx::query_scalar(
         "with c as (select id, texto from internacao_cuidados where clinica_id = $1 and internacao_id = $2 and id = $3 and ativo), \
               n as (insert into internacao_feitos (clinica_id, id, internacao_id, cuidado_id, texto, por, nota, valores) \
-                  select $1, $4, $2, c.id, c.texto, $5, $6, $7 from c on conflict do nothing returning 1) \
+                  select $1, $4, $2, c.id, c.texto, $5, $6, $7 from c where not exists (select from internacao_feitos f \
+                      where f.clinica_id = $1 and f.cuidado_id = c.id and f.por = $5 and f.desfeito_em is null \
+                          and f.quando > now() - interval '1 minute' and f.nota is not distinct from $6 and f.valores is not distinct from $7) \
+                  on conflict do nothing returning 1) \
          select exists (select 1 from n) from c",
     )
     .bind(s.clinica.id)
@@ -364,7 +396,7 @@ pub async fn fiz(
         auditoria::registra(&mut tx, &s, "fez_cuidado", "internacao", Some(id), None).await?;
         eventos::publica(&mut tx, s.clinica.id, "internacao", id, versao).await?;
     }
-    let i = le(&mut tx, &s, id).await?;
+    let i = le(&mut tx, &s, &cita, id).await?;
     tx.commit().await?;
     Ok(Json(i))
 }
@@ -381,6 +413,7 @@ pub async fn alta(
     Caminho(id): Caminho<Uuid>,
     Corpo(a): Corpo<Alta>,
 ) -> Resposta<Json<Value>> {
+    let cita = Cita::le(&app, &s).await?;
     let mut tx = entra(&app, &s, EditarProntuario, "internacao").await?;
     if trava(&mut tx, &s, id).await? != a.versao {
         return Err(Erro::VersaoAntiga);
@@ -398,7 +431,7 @@ pub async fn alta(
     .await?;
     auditoria::registra(&mut tx, &s, "deu_alta", "internacao", Some(id), None).await?;
     eventos::publica(&mut tx, s.clinica.id, "internacao", id, versao).await?;
-    let i = le(&mut tx, &s, id).await?;
+    let i = le(&mut tx, &s, &cita, id).await?;
     tx.commit().await?;
     Ok(Json(i))
 }

@@ -3,7 +3,7 @@ import { le } from '../nucleo/api';
 import { reais } from '../nucleo/dinheiro';
 import { rota } from '../nucleo/rota.svelte';
 import { sessao } from '../nucleo/sessao.svelte';
-import { anos, diaCheio, diaFalado, horaDe, idade, partes } from '../nucleo/tempo';
+import { diaCheio, diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
 import { plural, primeiro } from '../nucleo/texto';
 import type { Alergia, Id, Instante, Paciente, Perguntada } from '../nucleo/tipos';
 import type { DePessoa } from './dito';
@@ -57,5 +57,5 @@ export async function responde(d: DePessoa, de: DeQuem | null): Promise<Resposta
     f.convenio && { id: 'co', nome: 'Convênio', sub: `${f.convenio}${f.convenio_validade && f.convenio_validade < sessao.hoje ? ', carteira vencida' : ''}` },
     f.telefone && { id: 'te', nome: 'Telefone', sub: f.telefone },
   ];
-  return { ...base, frase: prox ? `${eu} vem ${volta}.` : `${eu} não tem horário marcado.`, sub: [f.nascimento && anos(idade(f.nascimento, sessao.hoje)), dinheiro && !deve && 'nada vencido'].filter(Boolean).join(', '), linhas: linhas.filter((x): x is Linha => Boolean(x)) };
+  return { ...base, frase: prox ? `${eu} vem ${volta}.` : `${eu} não tem horário marcado.`, sub: [f.nascimento && idadeDe(f, sessao.hoje), dinheiro && !deve && 'nada vencido'].filter(Boolean).join(', '), linhas: linhas.filter((x): x is Linha => Boolean(x)) };
 }

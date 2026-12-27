@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Compromisso, Espera, Profissional } from '../nucleo/tipos';
-import { convite, falaQuando, pedido, quemCabe, recadoDaFalta, tresPerto, type Vaga } from './vaga';
+import { comecoPara, convite, falaQuando, nomesDe, pedido, quemCabe, quemEspera, recadoDaFalta, tresPerto, type Vaga } from './vaga';
 
 const F = 'America/Sao_Paulo';
 const HOJE = '2026-12-21';
@@ -50,11 +50,35 @@ describe('quando a pessoa da espera pode vir', () => {
     expect(falaQuando({ dias: null, periodos: null, aviso_min: 1440 })).toBe('com 1 dia de aviso');
     expect(falaQuando({ dias: [], periodos: null, aviso_min: null })).toBe('');
   });
-  it('quem não pode naquele dia, naquela hora ou com tão pouco aviso vai para depois, com o porquê', () => {
+  it('quem não pode naquele dia, naquela hora ou com tão pouco aviso não é oferecido', () => {
     const agora = Date.parse('2026-12-21T17:00:00Z');
     const lista = quemCabe(v, [e('1', 'Só terça', { dias: [2] }), e('2', 'Só de manhã', { periodos: ['manha'] }), e('3', 'Um dia antes', { aviso_min: 1440 }), e('4', 'Serve', { dias: [1], periodos: ['tarde'], aviso_min: 30, criado_em: '2026-12-20T12:00:00Z' })], [], marina, HOJE, F, agora);
-    expect(lista.map((x) => x.paciente.nome)).toEqual(['Serve', 'Só terça', 'Só de manhã', 'Um dia antes']);
-    expect(lista.slice(1).map((x) => x.porque.split('. ')[1])).toEqual(['Prefere outro dia', 'Prefere outra hora', 'Pediu 1 dia de aviso']);
+    expect(lista.map((x) => x.paciente.nome)).toEqual(['Serve']);
+  });
+  it('o pedaço que segue livre depois da vaga conta para quem precisa de mais tempo', () => {
+    expect(nomes([e('1', 'Longa', { tipo_id: 'longa' })], [])).toEqual([]);
+    expect(quemCabe({ ...v, livre_min: 90 }, [e('1', 'Longa', { tipo_id: 'longa' })], [], marina, HOJE, F).map((x) => x.minutos)).toEqual([90]);
+  });
+});
+
+describe('quem da espera cabe num pedaço livre', () => {
+  const q = { dia: HOJE, hoje: HOJE, agora: 620 };
+  const tudo = { dias: null, periodos: null, aviso_min: null };
+  it('começa na primeira hora que serve ao que a pessoa pediu', () => {
+    const f = { de: 660, ate: 900 };
+    expect(comecoPara(tudo, f, 45, q)).toBe(660);
+    expect(comecoPara({ ...tudo, periodos: ['tarde'] }, f, 45, q)).toBe(720);
+    expect(comecoPara({ ...tudo, aviso_min: 120 }, f, 45, q)).toBe(750);
+    expect(comecoPara({ ...tudo, dias: [2] }, f, 45, q)).toBeNull();
+    expect(comecoPara({ ...tudo, periodos: ['tarde'] }, { de: 660, ate: 740 }, 45, q)).toBeNull();
+  });
+  it('separa pela hora e deixa de fora quem já vem no dia', () => {
+    const l = quemEspera(marina, { de: 660, ate: 900 }, [e('1', 'Rosa'), e('2', 'De tarde', { periodos: ['tarde'] }), e('3', 'Vem hoje')], new Set(['Vem hoje']), q);
+    expect(l.map((x) => [x.min, x.quem.map((y) => y.paciente.nome)])).toEqual([[660, ['Rosa']], [720, ['De tarde']]]);
+  });
+  it('diz dois nomes e quantos mais', () => {
+    expect(nomesDe([e('1', 'Rosa'), e('2', 'Bruno')])).toBe('Rosa e Bruno');
+    expect(nomesDe([e('1', 'Rosa'), e('2', 'Bruno'), e('3', 'Selma')])).toBe('Rosa, Bruno e mais 1');
   });
 });
 

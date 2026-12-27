@@ -1,5 +1,5 @@
 import type { Centavos, Dia, Id, Instante } from '../nucleo/tipos';
-import type { Forma } from '../dinheiro/tipos';
+import { qualParcela, type Forma } from '../dinheiro/tipos';
 
 export type TipoChave = 'cnpj' | 'cpf' | 'telefone' | 'email' | 'aleatoria';
 export const TIPOS: { v: TipoChave; t: string }[] = [
@@ -54,10 +54,11 @@ export function servemOsArquivos(v: { name: string; size: number }[]): string {
   return v.some((a) => a.size > 48_000) ? 'Grande demais para ser um certificado. Confira o arquivo.' : '';
 }
 
-export interface Aberta { id: Id; descricao: string; valor: Centavos; vence_em: string; atrasado: boolean; parcela: number | null; parcelas: number | null; versao: number; daqui: boolean; /** Mensalidade do plano não se paga com crédito. */ usa_credito?: boolean }
+export interface Aberta { id: Id; descricao: string; valor: Centavos; vence_em: string; atrasado: boolean; parcela: number | null; parcelas: number | null; /** É o que faltou daquela conta, paga a menos. */ resto_de?: Id | null; versao: number; daqui: boolean; /** Mensalidade do plano não se paga com crédito. */ usa_credito?: boolean }
 export interface Recebida { id: Id; descricao: string; valor: Centavos; forma: Forma | null; quando: Instante; /** Quanto já voltou para quem pagou. */ devolvido: Centavos; /** Entrou por este horário, e não por outro do mesmo dia. */ daqui: boolean }
 export interface Balcao {
   paciente: { id: Id; nome: string };
+  /** Vazio quando se recebe pela ficha, sem horário. */
   tipo: string;
   convenio: string | null;
   tem_pix: boolean;
@@ -74,13 +75,35 @@ export interface Balcao {
 /** O que dá para receber, na ordem em que a recepção resolveria: o de hoje, depois o que ficou para trás. */
 export type Conta = { k: string; nome: string; diz: string; valor: Centavos; aberta?: Aberta; feitos?: Id[] };
 export function contas(b: Balcao): Conta[] {
-  const r: Conta[] = b.abertas.map((a) => ({ k: a.id, nome: a.descricao, diz: [a.parcelas && a.parcelas > 1 ? `parcela ${a.parcela} de ${a.parcelas}` : '', a.atrasado ? 'venceu' : ''].filter(Boolean).join(', '), valor: a.valor, aberta: a }));
+  const r: Conta[] = b.abertas.map((a) => ({ k: a.id, nome: a.descricao, diz: [qualParcela(a), a.atrasado ? 'venceu' : ''].filter(Boolean).join(', '), valor: a.valor, aberta: a }));
   const feito = b.feitos.reduce((s, f) => s + f.valor, 0);
-  if (feito) r.unshift({ k: 'feitos', nome: b.feitos.map((f) => f.nome).join(', '), diz: 'feito nesta visita', valor: feito, feitos: b.feitos.map((f) => f.id) });
+  if (feito) r.unshift({ k: 'feitos', nome: b.feitos.map((f) => f.nome).join(', '), diz: b.tipo ? 'feito nesta visita' : 'atendimento já feito', valor: feito, feitos: b.feitos.map((f) => f.id) });
   // O preço do tipo só vale enquanto ninguém lançou nada deste horário.
   else if (b.preco && !b.convenio) r.unshift({ k: 'preco', nome: b.tipo, diz: 'preço da tabela', valor: b.preco });
   return r;
 }
+
+/** O que já vem marcado. No horário, tudo que o botão somou. Pela ficha, só o que venceu ou vence hoje, e sem isso a próxima parcela. */
+export function escolhe(l: Conta[], hoje: Dia, sem_horario: boolean, dito?: { valor?: Centavos | null; conta?: Id | undefined }): string[] {
+  const so = l.find((c) => c.k === dito?.conta) ?? (dito?.valor ? l.find((c) => c.valor === dito.valor) : undefined);
+  if (so) return [so.k];
+  if (dito?.valor) {
+    // Um valor que não é o de nenhuma conta paga da primeira em diante, até onde der.
+    const v: string[] = [];
+    let soma = 0;
+    for (const c of l) {
+      if (soma >= dito.valor) break;
+      v.push(c.k);
+      soma += c.valor;
+    }
+    return v;
+  }
+  if (!sem_horario) return l.map((c) => c.k);
+  const vence = l.filter((c) => !c.aberta || c.aberta.vence_em <= hoje);
+  return (vence.length ? vence : l.slice(0, 1)).map((c) => c.k);
+}
+/** Um pagamento igual que já entrou hoje e não voltou: antes de receber de novo, a pessoa confirma que é outro. */
+export const igualDeHoje = (b: Balcao, valor: Centavos | null): Recebida | undefined => (valor ? b.recebidas.find((r) => r.valor === valor && r.devolvido === 0) : undefined);
 
 /** CPF e celular têm 11 números: a conta do CPF desempata. */
 function ehCpf(n: string): boolean {

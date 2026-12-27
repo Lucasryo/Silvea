@@ -2,7 +2,6 @@ import { agenda } from '../agenda/estado.svelte';
 import type { Forma, Lancamento } from '../dinheiro/tipos';
 import { le, pede } from '../nucleo/api';
 import { reais } from '../nucleo/dinheiro';
-import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
 import { hora, partes } from '../nucleo/tempo';
 import type { Centavos, Compromisso, Id } from '../nucleo/tipos';
@@ -18,7 +17,7 @@ const diz = (x: Compromisso): string => {
 };
 const deHoje = (q: Quem): Compromisso[] => agenda.doDia(sessao.hoje).filter((x) => x.paciente.id === q.id && x.situacao !== 'faltou' && x.situacao !== 'cancelado');
 
-/** Só o horário de hoje recebe no balcão. Sem ele, quem cuida do caixa lança. */
+/** O horário de hoje diz do que é o dinheiro. Sem ele, recebe pela ficha: a parcela, ou o que ficou para trás. */
 export async function doBalcao(c: Caso): Promise<void> {
   const q = c.v<Quem>('quem');
   c.tira('horario');
@@ -28,12 +27,12 @@ export async function doBalcao(c: Caso): Promise<void> {
   const x = h.find((y) => ['atendimento', 'finalizado', 'chegou'].includes(y.situacao)) ?? h[0];
   if (x) {
     c.poe({ k: 'horario', nome: 'Da visita', jeito: 'escolha', v: x.id, t: diz(x), de: 'da agenda de hoje', opcoes: h.length > 1 ? h.map((y) => ({ v: y.id, t: diz(y) })) : undefined });
-    if (!c.acha('valor')?.v) {
-      const b = await le<Balcao>(`/balcao/${x.id}`).catch(() => null);
-      const conta = b && contas(b)[0];
-      if (conta) c.poe({ k: 'valor', nome: 'Valor', jeito: 'reais', v: conta.valor, t: reais(conta.valor), de: conta.diz || 'do que falta receber', precisa: true });
-    }
-  } else if (!sessao.pode('EditarFinanceiro')) c.nao = `${q.nome} não tem horário hoje. Quem cuida do caixa lança este valor.`;
+  }
+  if (!c.acha('valor')?.v) {
+    const b = await le<Balcao>(`/balcao/${x?.id ?? `paciente/${q.id}`}`).catch(() => null);
+    const conta = b && contas(b)[0];
+    if (conta) c.poe({ k: 'valor', nome: 'Valor', jeito: 'reais', v: conta.valor, t: reais(conta.valor), de: conta.diz || 'do que falta receber', precisa: true });
+  }
   if (!c.acha('valor')) c.poe(quanto());
 }
 const quanto = () => ({ k: 'valor', nome: 'Valor', jeito: 'reais' as const, v: null, t: '', de: '', precisa: true, pede: 'Quanto?' });
@@ -82,13 +81,13 @@ export async function gera(c: Caso): Promise<boolean> {
   if (x?.aberta) c.conta = x.aberta.id;
   else {
     const vistos = [...b.abertas, ...b.recebidas].filter((l) => l.daqui).length;
-    const l = await pede<Lancamento>('POST', `/balcao/${c.v<Id>('horario')!}`, { id: uuid7(), valor: c.v<Centavos>('valor')!, vistos, ...(x?.feitos && { feitos: x.feitos, descricao: x.nome.slice(0, 200) }) }, { repete: true });
+    const l = await pede<Lancamento>('POST', `/balcao/${c.v<Id>('horario')!}`, { id: c.id('pix', c.v('horario'), c.v('valor'), x?.k), valor: c.v<Centavos>('valor')!, vistos, ...(x?.feitos && { feitos: x.feitos, descricao: x.nome.slice(0, 200) }) }, { repete: true });
     c.conta = l.id;
   }
   return true;
 }
 export async function leva(c: Caso): Promise<void> {
   const h = c.v<Id>('horario')!;
-  pedindo.receber = { compromisso: h, b: await le<Balcao>(`/balcao/${h}`), valor: c.v<Centavos>('valor'), forma: 'pix' satisfies Forma, que: '' };
+  pedindo.receber = { compromisso: h, caminho: h, b: await le<Balcao>(`/balcao/${h}`), valor: c.v<Centavos>('valor'), forma: 'pix' satisfies Forma };
   pedindo.preenche('Mostre o QR, e confirme quando o Pix cair.');
 }

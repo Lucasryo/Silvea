@@ -36,6 +36,8 @@ struct Conta {
     vence_em: Dia,
     parcela: Option<i16>,
     parcelas: Option<i16>,
+    /// É o que faltou daquela conta, paga a menos.
+    resto_de: Option<Uuid>,
     #[serde(skip)]
     paciente_id: Uuid,
     #[serde(skip)]
@@ -110,7 +112,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
     let hoje = extrato::hoje(&mut tx, &s).await?;
     // Convênio tem prazo e caminho próprios: aqui só o que a pessoa paga.
     let contas: Vec<Conta> = sqlx::query_as(
-        "select l.id, l.versao, l.descricao, l.valor, l.vence_em, l.parcela, l.parcelas, l.paciente_id, \
+        "select l.id, l.versao, l.descricao, l.valor, l.vence_em, l.parcela, l.parcelas, l.resto_de, l.paciente_id, \
                 coalesce(p.nome_social, p.nome) as nome, p.telefone \
          from lancamentos l join pacientes p on p.id = l.paciente_id \
          where l.situacao = 'previsto' and l.tipo = 'entrada' and l.convenio_id is null and l.vence_em < $1 \

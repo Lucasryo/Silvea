@@ -36,6 +36,7 @@ pub use tipos::{Dia, Hora, traduz};
 pub fn rotas() -> Router<App> {
     Router::new()
         .route("/pacientes", get(pacientes::lista).post(pacientes::cria))
+        .route("/pacientes/parecidas", post(pacientes::parecidas))
         .route("/pacientes/{id}", get(pacientes::um).patch(pacientes::muda))
         .route("/pacientes/{id}/movimentos", get(movimentos::lista))
         .route("/agenda", get(grade::agenda))

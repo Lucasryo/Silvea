@@ -36,9 +36,9 @@ describe('um sistema por profissão', () => {
       expect(ehDoSistema('prescricao', [s.id])).toBe(s.id === 'psicologia');
     }
   });
-  it('o estoque só aparece onde alguém usa material', () => {
-    expect(ehDoSistema('estoque', ['psicologia'])).toBe(false);
-    expect(ehDoSistema('estoque', ['fono'])).toBe(false);
+  it('o estoque aparece onde estiver ligado: quem não usa material começa com ele desligado, no servidor', () => {
+    expect(ehDoSistema('estoque', ['nutricao'])).toBe(true);
+    expect(ehDoSistema('estoque', ['fono'])).toBe(true);
     expect(ehDoSistema('estoque', ['fono', 'fisioterapia'])).toBe(true);
     expect(ehDoSistema('estoque', ['medica'])).toBe(true);
   });

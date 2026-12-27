@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { telefone } from '../pacientes/diz';
   import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import type { Mensagem } from '../gestao/tipos';
@@ -67,7 +68,7 @@
     {#if m}
       {#key m.id}
         <div class="pilha sobe">
-          <p class="linha larga">{#if m.paciente?.id}<b><Pessoa id={m.paciente.id} nome={quem} /></b>{/if}{#if m.telefone}<a class="bt solto" href="tel:{m.telefone.replace(/\D/g, '')}">{m.telefone}</a>{/if}</p>
+          <p class="linha larga">{#if m.paciente?.id}<b><Pessoa id={m.paciente.id} nome={quem} /></b>{/if}{#if m.telefone}<a class="bt solto" href="tel:{m.telefone.replace(/\D/g, '')}">{telefone(m.telefone)}</a>{/if}</p>
           <p class="balao">{m.texto}</p>
           {#if m.paciente_aceita === null}<p class="miudo">Ninguém perguntou a {primeiro(quem)} se aceita mensagens. Aproveite para perguntar.</p>{/if}
           {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

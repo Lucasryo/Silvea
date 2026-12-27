@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Atende, Direcao } from '../dinheiro/tipos';
-import { caiu, contra, decisoes, eSe, faltas, insatisfeitos, manchete, media, melhor, porque } from './leitura';
+import { caiu, contra, decisoes, eSe, faltas, insatisfeitos, manchete, melhor, porque } from './leitura';
 
 const reais = (v: number): string => `R$ ${v / 100}`;
 const h = (ocupacao: number, m = 0): { abertas_min: number; ocupadas_min: number; ocupacao: number; horarios: number; faltas: number } => ({ abertas_min: 1000, ocupadas_min: ocupacao / 10, ocupacao, horarios: 50, faltas: m });
 const quem = (curto: string, agora: number, antes: number): Atende => ({ id: curto, nome: curto, curto, ...h(agora), antes: h(antes) });
 const base = (m: Partial<Direcao> = {}): Direcao => ({
-  mes: '2026-12', ate: '2026-12-20', antes_ate: '2026-11-20', acabou: false, dias_abertos: { valor: 16, antes: 14 },
+  mes: '2026-12', ate: '2026-12-20', antes_ate: '2026-11-20', acabou: false, dias_abertos: { valor: 16, antes: 14 }, por_dia: { valor: 0, antes: 0 },
   entrou: { valor: 8500000, antes: 7500000, variacao: 50, partes: [] }, saiu: { valor: 5200000, antes: 4800000, variacao: 0, partes: [] }, taxas: { valor: 3600, antes: 0 }, sobra: { valor: 3296400, antes: 2700000 },
   hoje: { entrou: 0, saiu: 0 }, vai_entrar: { valor: 2600000, atrasado: 0 }, vai_sair: { valor: 1400000, atrasado: 0 }, previsao: 4496400, meta: { mes: '2026-12', valor: 5000000, versao: 1, falta: 503600 },
   dias: [], agenda: { ...h(7600, 3), antes: h(8000, 4), profissionais: [quem('Dra. Marina', 8800, 8800), quem('Dr. Davi', 6000, 7600)] },
@@ -60,8 +60,7 @@ describe('contas de desenho', () => {
   it('faltas, média e melhor dia não quebram com nada', () => {
     expect(faltas({ horarios: 0, faltas: 0 })).toBe(0);
     expect(faltas({ horarios: 236, faltas: 14 })).toBe(593);
-    expect([media([]), melhor([])]).toEqual([0, null]);
-    expect(media([{ entrou: 100 }, { entrou: 201 }])).toBe(151);
+    expect(melhor([])).toBeNull();
   });
   it('e se: tudo como previsto dá a previsão', () => {
     const d = base({ orcamentos_parados: { n: 1, valor: 1000000, maiores: [] } });

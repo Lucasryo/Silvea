@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use axum::{Json, extract::State};
-use nucleo::{App, Erro, Permissao, Resposta, erro::Busca, sessao::Quem};
+use nucleo::{App, Erro, Permissao, Resposta, areas, erro::Busca, sessao::Quem};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::types::Json as Jsonb;
@@ -24,8 +24,15 @@ pub struct Duvida {
     paciente_id: Option<Uuid>,
 }
 
-/// A alergia, o que está em uso, quem perguntou, o nome e a anotação da leitura.
-type DaFicha = (Option<Jsonb<Vec<Alergia>>>, Option<Jsonb<Vec<Uso>>>, Option<Value>, String, Option<i32>);
+/// A alergia, o que está em uso, quem perguntou, o nome, a espécie do animal e a anotação da leitura.
+type DaFicha = (
+    Option<Jsonb<Vec<Alergia>>>,
+    Option<Jsonb<Vec<Uso>>>,
+    Option<Value>,
+    String,
+    Option<String>,
+    Option<i32>,
+);
 
 /// "Amoxicilina com clavulanato 875 mg" sem o tamanho.
 fn sem_tamanho(nome: &str) -> &str {
@@ -72,14 +79,15 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Busca(d): Busca<Duvida>) 
     if let Some(id) = d.paciente_id {
         s.exige(Permissao::VerProntuario)?;
         let leitura = leitura::comeca(&s, id).await;
-        let (alergias, usos, perguntada, nome, _): DaFicha = sqlx::query_as(concat!(
+        let (alergias, usos, perguntada, nome, especie, _): DaFicha = sqlx::query_as(concat!(
             "select ",
             alergias_de!("p.id"),
             ", ",
             usos_de!("p.id"),
             ", ",
             perguntou_de!(),
-            ", coalesce(p.nome_social, p.nome), case when $3 then anota_leitura($4, p.id) end from pacientes p where p.id = $2"
+            ", coalesce(p.nome_social, p.nome), \
+                 (select n.especie from animais n where n.paciente_id = p.id), case when $3 then anota_leitura($4, p.id) end from pacientes p where p.id = $2"
         ))
         .bind(&s.clinica.fuso)
         .bind(id)
@@ -88,11 +96,18 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Busca(d): Busca<Duvida>) 
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(Erro::NaoEncontrado)?;
+        let outra = areas::de_outra(&mut tx, &s).await?;
         leitura.fecha(tx).await?;
-        let (alergias, usos) = (alergias.map_or_else(Vec::new, |a| a.0), usos.map_or_else(Vec::new, |u| u.0));
+        let (alergias, mut usos) =
+            (alergias.map_or_else(Vec::new, |a| a.0), usos.map_or_else(Vec::new, |u| u.0));
         let contra = contra(&texto, &achados, |item| {
-            avisos::avisos(&alergias, &usos, std::slice::from_ref(item), &catalogo, repeticao)
+            let item = std::slice::from_ref(item);
+            let mut lista = avisos::avisos(&alergias, &usos, item, &catalogo, repeticao);
+            lista.extend(avisos::da_especie(especie.as_deref(), item, &catalogo));
+            lista
         });
+        // O aviso só repete o remédio que a pessoa perguntou. A lista do que ele usa é da profissão dela.
+        usos.retain(|u| !outra.tem(u.de));
         dela = json!({
             "id": id, "nome": nome, "perguntada": perguntada,
             "alergias": alergias.iter().map(|a| json!({ "substancia": a.substancia, "informada": a.informada })).collect::<Vec<_>>(),

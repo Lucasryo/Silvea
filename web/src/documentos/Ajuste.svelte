@@ -91,7 +91,7 @@
   }
 </script>
 
-{#snippet escrito(t: string)}{#each pedacos(t) as p, i (i)}{#if 't' in p}{p.t}{:else}<span class={['campo-dela', { cor: sozinho(p.campo) }]}>{sozinho(p.campo) ? p.campo : exemplo(p.campo)}</span>{/if}{/each}{/snippet}
+{#snippet escrito(t: string)}{#each pedacos(t) as p, i (i)}{#if 't' in p}{p.t}{:else}<span class={['campo-dela', { cor: sozinho(p.campo) }]}>{sozinho(p.campo) ? p.campo : exemplo(p.campo, sessao.areas[0])}</span>{/if}{/each}{/snippet}
 
 <section class="ajuste" aria-label="Mudar por frase">
   <form onsubmit={(e) => { e.preventDefault(); pedeAjuste(frase); }}>

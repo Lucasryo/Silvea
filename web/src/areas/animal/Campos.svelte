@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { Especie } from '../tipos';
-  export interface DoAnimal { nome: string; especie: Especie; raca: string; sexo: 'macho' | 'femea' | null; castrado: boolean | null; pelagem: string; microchip: string; nascimento: string; estimado: boolean }
+  export interface DoAnimal { nome: string; especie: Especie; raca: string; sexo: 'macho' | 'femea' | null; castrado: boolean | null; pelagem: string; microchip: string; nascimento: string; estimado: boolean; /** O que está errado na idade digitada. A ficha não se guarda assim. */ idadeRuim?: string }
   export const vazio = (nome = ''): DoAnimal => ({ nome, especie: 'cao', raca: '', sexo: null, castrado: null, pelagem: '', microchip: '', nascimento: '', estimado: false });
   /** O corpo do pedido: campo em branco vai nulo, para a ficha não guardar texto vazio. */
   export const paraMandar = (a: DoAnimal): Record<string, unknown> => ({ especie: a.especie, raca: a.raca.trim() || null, sexo: a.sexo, castrado: a.castrado, pelagem: a.pelagem.trim() || null, microchip: a.microchip.trim() || null, nascimento: a.nascimento || null, nascimento_estimado: a.estimado });
@@ -23,8 +23,14 @@
   let em = $state<'anos' | 'meses'>('anos');
   /** Quem adotou não sabe o dia: diz a idade, e o dia fica marcado como estimado. */
   function pelaIdade(): void {
-    const n = Number(quanto);
-    if (!quanto || !Number.isFinite(n) || n < 0 || n > 60) return;
+    const n = Number(quanto.trim().replace(',', '.'));
+    a.idadeRuim = '';
+    if (!quanto.trim()) return void (a.estimado && ((a.nascimento = ''), (a.estimado = false)));
+    if (!Number.isInteger(n) || n < 0 || n > 99) {
+      a.nascimento = '';
+      a.estimado = false;
+      return void (a.idadeRuim = 'Escreva só o número, de 0 a 99. Meio ano, conte em meses.');
+    }
     a.nascimento = nascimentoDe(n, em, sessao.hoje);
     a.estimado = true;
   }
@@ -39,8 +45,8 @@
   <div class="campo"><span id="{id}-s">Sexo</span><div class="ops" role="group" aria-labelledby="{id}-s">{#each SEXO as s (s.v)}<button type="button" class="pilula" aria-pressed={a.sexo === s.v} onclick={() => (a.sexo = a.sexo === s.v ? null : s.v)}>{s.t}</button>{/each}<button type="button" class="pilula" aria-pressed={a.castrado === true} onclick={() => (a.castrado = a.castrado ? null : true)}>{a.sexo === 'femea' ? 'Castrada' : 'Castrado'}</button></div></div>
 </div>
 <div class="dois">
-  <div class="campo"><label for="{id}-q">Idade</label><div class="idade"><input id="{id}-q" class="entrada" inputmode="numeric" maxlength="2" bind:value={quanto} oninput={pelaIdade} autocomplete="off" />{#each ['anos', 'meses'] as const as v (v)}<button type="button" class="pilula" aria-pressed={em === v} onclick={() => { em = v; pelaIdade(); }}>{v}</button>{/each}</div></div>
-  <label class="campo"><span>Ou o dia em que nasceu</span><input class="entrada" type="date" max={sessao.hoje} bind:value={a.nascimento} oninput={() => { a.estimado = false; quanto = ''; }} />{#if a.nascimento}<small class="apoio">{idadeCurta(a.nascimento, sessao.hoje)}{a.estimado ? ', pela idade contada' : ''}</small>{/if}</label>
+  <div class="campo"><label for="{id}-q">Idade</label><div class="idade"><input id="{id}-q" class="entrada" inputmode="numeric" maxlength="4" bind:value={quanto} oninput={pelaIdade} autocomplete="off" aria-invalid={a.idadeRuim ? 'true' : undefined} aria-describedby={a.idadeRuim ? `${id}-r2` : undefined} />{#each ['anos', 'meses'] as const as v (v)}<button type="button" class="pilula" aria-pressed={em === v} onclick={() => { em = v; pelaIdade(); }}>{v}</button>{/each}</div>{#if a.idadeRuim}<small class="erro" role="alert" id="{id}-r2">{a.idadeRuim}</small>{/if}</div>
+  <label class="campo"><span>Ou o dia em que nasceu</span><input class="entrada" type="date" max={sessao.hoje} bind:value={a.nascimento} oninput={() => { a.estimado = false; a.idadeRuim = quanto = ''; }} />{#if a.nascimento}<small class="apoio">{idadeCurta(a.nascimento, sessao.hoje)}{a.estimado ? ', pela idade contada' : ''}</small>{/if}</label>
 </div>
 {#if completo}
   <div class="dois">

@@ -3,7 +3,7 @@
 mod comum;
 
 use axum::http::StatusCode;
-use comum::{Palco, codigo, com, palco};
+use comum::{Palco, codigo, com, daqui, palco};
 use nucleo::{Cargo, novo_id};
 use serde_json::{Value, json};
 use sqlx::{Executor, PgPool};
@@ -34,6 +34,7 @@ async fn abertas(p: &Palco) -> Vec<Value> {
 async fn a_vaga_fica_ate_alguem_fechar(dono: PgPool) {
     use Cargo::{Enfermagem, Recepcao};
     let p = palco(dono).await;
+    p.expediente(0, 1440).await;
     let casa = &p.b.casas[0];
     let c = p.marcado(&dia(2, 14)).await;
     let longe = p.marcado(&dia(30, 14)).await;
@@ -147,6 +148,7 @@ async fn a_vaga_fica_ate_alguem_fechar(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn mudar_de_dia_abre_vaga_e_mudar_de_hora_nao(dono: PgPool) {
     let p = palco(dono).await;
+    p.expediente(0, 1440).await;
     let c = p.marcado(&dia(2, 14)).await;
     let (st, c) = p.move_(&c, json!({ "versao": 1, "nota": "Vem de cadeira de rodas" })).await;
     assert_eq!((st, abertas(&p).await.len()), (StatusCode::OK, 0));
@@ -396,11 +398,33 @@ async fn a_troca_respeita_o_teto_e_a_chegada(dono: PgPool) {
     assert_eq!(codigo(&r), "teto_de_encaixe");
 
     // Chegou hoje e trocou com alguém de outro dia: não fica esperando na recepção do dia novo.
-    let (st, chegou) = p.anda(&normal, Cargo::Recepcao, json!({ "versao": 3, "para": "chegou" })).await;
+    p.meio_dia().await;
+    let normal = p.marcado(&daqui(30)).await;
+    let (st, chegou) = p.anda(&normal, Cargo::Recepcao, json!({ "versao": 1, "para": "chegou" })).await;
     assert_eq!(st, StatusCode::OK, "{chegou}");
     let longe = p.marcado(&dia(4, 14)).await;
-    let troca = json!({ "a": { "id": normal["id"], "versao": 4 }, "b": { "id": longe["id"], "versao": 1 } });
+    let troca = json!({ "a": { "id": normal["id"], "versao": 2 }, "b": { "id": longe["id"], "versao": 1 } });
     let (r, _) = p.b.vai_e_volta(Cargo::Recepcao, "POST", "/agenda/trocar", troca).await;
     let c = r["itens"].as_array().unwrap().iter().find(|c| c["id"] == normal["id"]).unwrap();
     assert_eq!((&c["situacao"], &c["chegou_em"]), (&json!("marcado"), &Value::Null), "{r}");
+}
+
+/// A vaga que a lista oferece é a que `GET /agenda/vagas` deixaria marcar: dentro do expediente e da clínica aberta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vaga_fora_do_expediente_nao_se_oferece(dono: PgPool) {
+    let p = palco(dono).await;
+    p.expediente(480, 720).await;
+    // Um encaixe de madrugada, um que passa do fim do turno e um no meio da manhã.
+    for (h, dentro) in [(6, false), (15, false), (14, true)] {
+        let c = p.marcado(&dia(2, h)).await;
+        cancela(&p, &c).await;
+        assert_eq!(!abertas(&p).await.is_empty(), dentro, "{h}h UTC");
+    }
+    let v = abertas(&p).await.remove(0);
+    sqlx::query("insert into horarios_clinica (clinica_id, dia, de_min, ate_min) select $1, d, 480, 660 from generate_series(0, 6) d")
+        .bind(p.b.casas[0].id).execute(&p.b.dono).await.unwrap();
+    assert!(abertas(&p).await.is_empty(), "a clínica fecha antes do fim da vaga");
+    let chama = json!({ "paciente_id": p.b.casas[0].paciente, "por": "ligacao", "minutos": 60 });
+    let rota = format!("/agenda/abertas/{}/chamados", v["id"].as_str().unwrap());
+    assert_eq!(codigo(&p.b.pede(0, Cargo::Recepcao, "POST", &rota, Some(chama)).await), "vaga_preenchida");
 }

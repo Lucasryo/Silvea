@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::{
     campos::arruma,
     comum::{Mudanca, registra, traduz},
-    fichas::{DO_PROFISSIONAL, especialidades},
+    fichas::{DO_PROFISSIONAL, confere_fones, especialidades},
 };
 
 fn pode(s: &Sessao) -> Resposta<()> {
@@ -286,6 +286,7 @@ pub async fn cria(
     }
     let lista = n.ficha.remove("especialidades").map(|v| especialidades(&v)).transpose()?;
     let mut ficha = arruma(DO_PROFISSIONAL, &n.ficha)?;
+    confere_fones(DO_PROFISSIONAL, &Value::Null, &ficha, false)?;
     let t = |c: &str| ficha.get(c).and_then(Value::as_str);
     let conselho = match (t("conselho"), t("numero"), t("uf")) {
         (Some(c), Some(n), Some(u)) => Some(format!("{c} {n} {u}")),

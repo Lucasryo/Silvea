@@ -20,6 +20,10 @@ describe('levar tudo da ficha', () => {
     expect(h).not.toContain('abc');
     expect(h).not.toContain('zz');
   });
+  it('diz quando só saiu o prontuário de uma profissão', () => {
+    const h = pagina({ clinica: 'Vértice', aviso: 'Os arquivos vão um a um.', aviso_da_profissao: 'O prontuário é por profissão.', dados: {} }, 'Breno Falcato', 'America/Sao_Paulo', Date.parse('2026-12-21T13:20:00Z'));
+    expect(h).toContain('O prontuário é por profissão. Os arquivos vão um a um.');
+  });
   it('tabela que a tela não conhece ainda sai, com o nome dela, no fim', () => {
     const h = t({ coisa_nova: [{ oi: 'olá' }], pacientes: [{ nome: 'Nair' }] });
     expect(h.indexOf('Coisa nova')).toBeGreaterThan(h.indexOf('Cadastro'));

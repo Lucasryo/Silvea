@@ -2,6 +2,7 @@
   import { pal } from './areas/palavras.svelte';
   import type { Component, Snippet } from 'svelte';
   import { agenda } from './agenda/estado.svelte';
+  import { comeca } from './atendimento/comeca.svelte';
   import { vagas } from './agenda/vagas.svelte';
   import { liga, rota } from './nucleo/rota.svelte';
   import { ajuda } from './nucleo/ajuda.svelte';
@@ -207,6 +208,7 @@
 </div>
 
 {#if ajuda.pedido}{#await import('./ligacoes/PedeAjuda.svelte') then { default: PedeAjuda }}<PedeAjuda tela={atual} />{/await}{/if}
+{#if comeca.duvida}{#await import('./atendimento/PopComeca.svelte') then { default: PopComeca }}<PopComeca />{/await}{/if}
 {#if pedidos.video}<pedidos.video />{/if}
 {#if Camada}<Camada />{/if}
 {#if Faz}<Faz oncontinua={() => abre('busca')} />{/if}

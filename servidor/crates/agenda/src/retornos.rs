@@ -40,7 +40,8 @@ pub struct Pedido {
     cursor: Option<Uuid>,
 }
 
-/// Vence nos próximos 14 dias ou venceu nos últimos 180. Primeiro o que vence antes.
+/// Vence nos próximos 14 dias ou venceu nos últimos 180. Quem foi atendido hoje aparece com qualquer prazo: é na
+/// saída que se marca. Primeiro o que vence antes.
 pub async fn lista(
     State(app): State<App>,
     Quem(s): Quem,
@@ -57,7 +58,8 @@ pub async fn lista(
          where c.situacao = 'finalizado' and c.retorno_em is not null and c.retorno_dispensado is null \
            and not exists (select 1 from pacientes_ficha f where f.clinica_id = c.clinica_id and f.paciente_id = c.paciente_id \
                              and f.falecido_em is not null) \
-           and c.retorno_em between (now() at time zone $1)::date - 180 and (now() at time zone $1)::date + 14 \
+           and (c.retorno_em between (now() at time zone $1)::date - 180 and (now() at time zone $1)::date + 14 \
+                or (c.inicio at time zone $1)::date = (now() at time zone $1)::date) \
            and ($2::uuid is null or c.profissional_id = $2) \
            and not exists (select 1 from compromissos n where n.clinica_id = c.clinica_id and n.paciente_id = c.paciente_id \
                              and n.profissional_id = c.profissional_id and n.inicio > c.inicio \

@@ -95,7 +95,7 @@ async fn todo_relatorio_roda_e_so_abre_para_quem_pode(dono: PgPool) {
     let todos = b.pede(0, Cargo::Gerencia, "GET", "/relatorios", None).await.1;
     let ids: Vec<&str> =
         todos["itens"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap()).collect();
-    assert_eq!(ids.len(), 20, "a gerência vê todos");
+    assert_eq!(ids.len(), 21, "a gerência vê todos");
     for id in &ids {
         for mais in ["", "&formato=csv", "&formato=xlsx"] {
             let r = um(&b, Cargo::Gerencia, id, mais).await;
@@ -482,4 +482,79 @@ async fn a_nota_da_linha_e_a_do_total(dono: PgPool) {
     let r = um(&b, Cargo::Gerencia, "opiniao", "").await;
     let tela = b.pede(0, Cargo::Gerencia, "GET", &format!("/opinioes?{DIA}"), None).await.1;
     assert_eq!((&r["linhas"][0][5], &r["total"][5], &tela["nps"]), (&json!(-12), &json!(-12), &json!(-12)));
+}
+
+/// A ocupação do mês é uma conta só: a Direção e o relatório de atendimentos dão o mesmo número, no total e por pessoa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn direcao_e_relatorios_dizem_a_mesma_ocupacao(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas().merge(financeiro::rotas())).await;
+    dia_cheio(&b, 0).await;
+    let c = &b.casas[0];
+    let u = c.pessoas[&Cargo::Financeiro].id;
+    // Novembro inteiro: uma segunda com encaixe fora da hora e um domingo, quando ninguém abriu a agenda.
+    // E, neste mês, um horário de hoje, que ainda não acabou.
+    let marca = "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, encaixe, criado_por) \
+        select $1, gen_random_uuid(), $2, $3, (select id from tipos_atendimento where clinica_id = $1), h, h + interval '50 minutes', \
+          s, true, $4 from (values ('2026-11-09 08:00-03'::timestamptz, 'finalizado'), ('2026-11-09 19:00-03', 'finalizado'), \
+            ('2026-11-15 09:00-03', 'finalizado'), ('2026-11-16 08:00-03', 'faltou'), \
+            (now() + interval '1 minute', 'marcado')) x(h, s)";
+    roda(&b, marca, &[c.id, c.paciente, c.profissional, u]).await;
+    let (hoje, mes): (String, String) = sqlx::query_as(
+        "select to_char(now() at time zone fuso, 'YYYY-MM-DD'), to_char(now() at time zone fuso, 'YYYY-MM') from clinicas where id = $1",
+    )
+    .bind(c.id)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    let de_hoje = (format!("{mes}-01"), hoje, mes.clone());
+    for (de, ate, mes) in [("2026-11-01".into(), "2026-11-30".into(), "2026-11".into()), de_hoje] {
+        let (_, d) = b.pede(0, Cargo::Gerencia, "GET", &format!("/direcao?mes={mes}"), None).await;
+        let (_, r) = b
+            .pede(0, Cargo::Gerencia, "GET", &format!("/relatorios/atendimentos?de={de}&ate={ate}"), None)
+            .await;
+        let (a, t) = (&d["agenda"], &r["total"]);
+        // No dia 1 a Direção ainda não tem dia fechado, e o relatório só tem o de hoje.
+        if de == ate {
+            continue;
+        }
+        let zero = |v: &Value| v.as_i64().unwrap_or(0);
+        assert_eq!(
+            (zero(&a["ocupadas_min"]), zero(&a["abertas_min"]), zero(&a["ocupacao"])),
+            (zero(&t[8]), zero(&t[9]), zero(&t[10])),
+            "{mes}: {a} e {t}"
+        );
+        if mes == "2026-11" {
+            // Cinco segundas de 4 horas; duas vezes 50 minutos na segunda, e o domingo e a falta de fora.
+            assert_eq!((&t[8], &t[9], &t[10]), (&json!(100), &json!(1200), &json!(833)));
+            assert_eq!(a["profissionais"][0]["ocupacao"], r["linhas"][0][10]);
+        }
+    }
+}
+
+/// A folha que se assina conta como devolução só o dinheiro que voltou para quem pagou. Despesa cancelada não é devolução.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn devolucao_e_o_que_voltou_para_quem_pagou(dono: PgPool) {
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
+    dia_cheio(&b, 0).await;
+    let c = &b.casas[0];
+    sqlx::query(
+        "insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, confirmado_por, \
+           paciente_id, criado_por, cancelado_em, cancelado_por, cancelado_motivo, estorno_de) \
+         select $1, gen_random_uuid(), 'saida', s, d, g, v, 'pix', '2026-12-07', '2026-12-07', '2026-12-07 11:00-03', $2, p, $2, \
+           case when s = 'cancelado' then '2026-12-07 12:00-03'::timestamptz end, case when s = 'cancelado' then $2 end, \
+           case when s = 'cancelado' then 'Conta errada' end, \
+           case when p is not null then (select id from lancamentos where clinica_id = $1 and valor = 30000) end \
+         from (values ('confirmado', 'Devolução: Consulta', 'devolucoes', 4000, $3::uuid), ('cancelado', 'Luz', 'outros', 9000, null)) x(s, d, g, v, p)",
+    )
+    .bind(c.id)
+    .bind(c.pessoas[&Cargo::Financeiro].id)
+    .bind(c.paciente)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let r = rdo(&b, Cargo::Financeiro, "2026-12-07").await;
+    assert_eq!(
+        (&numero(&r, "devolucoes")["dia"], &numero(&r, "devolvido")["dia"]),
+        (&json!(1), &json!(4000))
+    );
 }

@@ -48,7 +48,7 @@
       {/each}
     </div>
     {#if a.vePreco}<p class="linha larga total"><span>Total</span><strong>{reais(a.total)}</strong></p>{/if}
-    {#if !a.vePreco}<p class="apoio">Os preços saem da tabela da clínica quando você confirmar.</p>
+    {#if !a.vePreco}<p class="apoio">O valor não aparece aqui porque o seu acesso não mostra dinheiro. Ele sai da tabela da clínica, e quem cuida do orçamento vê e ajusta.</p>
     {:else if a.semPreco}<p class="aviso linha"><Gota />Falta preço na tabela para {a.semPreco === 1 ? 'um item' : `${a.semPreco} itens`}. Ele entra com zero, e o balcão completa.</p>{/if}
     {#if a.semCaminho.length}<p class="apoio">{lista(a.semCaminho.map(String))} {a.semCaminho.length === 1 ? 'ainda espera uma escolha e não entra' : 'ainda esperam uma escolha e não entram'} aqui.</p>{/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

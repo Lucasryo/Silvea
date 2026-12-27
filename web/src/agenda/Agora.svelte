@@ -8,6 +8,7 @@
   import { agenda } from './estado.svelte';
   import { buracos, espera } from './grade';
   import { pasta } from './pasta';
+  import { nomesDe, quemEspera } from './vaga';
   import { visao } from './visao.svelte';
 
   /** O que pede uma mão agora, na ordem em que a recepção resolve: quem chegou, quem está dentro, quem falta confirmar, quem cabe. */
@@ -39,12 +40,10 @@
       .flatMap((c) => {
         const p = agenda.prof(c.profissional_id);
         if (!p || c.dia < sessao.hoje) return [];
-        return buracos(c.livres, c.dia === sessao.hoje ? sessao.minuto : 0).map((b) => ({
-          c, p, b,
-          quem: agenda.espera.filter((e) => (!e.profissional_id || e.profissional_id === p.id) && p.tipos.some((t) => t.id === e.tipo_id && t.duracao_min <= b.ate - b.de)),
-        }));
+        const vem = new Set(agenda.doDia(c.dia).map((x) => x.paciente.id));
+        const q = { dia: c.dia, hoje: sessao.hoje, agora: sessao.minuto };
+        return buracos(c.livres, c.dia === sessao.hoje ? sessao.minuto : 0, 10).flatMap((b) => quemEspera(p, b, agenda.espera, vem, q).map((x) => ({ c, p, b: { de: x.min, ate: b.ate }, quem: x.quem })));
       })
-      .filter((x) => x.quem.length)
       .slice(0, 3),
   );
 </script>
@@ -92,7 +91,7 @@
       <h2>Cabe alguém<span>{agenda.espera.length} na espera</span></h2>
       {#each cabem as x (`${x.c.chave}${x.b.de}`)}
         <button class="p" style:--p={pasta(x.p.id)} onclick={(e) => onburaco({ nome: `Cabem às ${hora(x.b.de)}`, ids: x.quem.map((q) => q.id), prof: x.p.id, dia: x.c.dia, min: x.b.de, de: origemDe(e) })}>
-          <span class="cresce"><b>{hora(x.b.de)} às {hora(x.b.ate)}</b><small class="corta">{x.quem.slice(0, 2).map((q) => q.paciente.nome).join(' e ')}</small></span>
+          <span class="cresce"><b>{hora(x.b.de)} às {hora(x.b.ate)}</b><small class="corta">{nomesDe(x.quem)}</small></span>
         </button>
       {/each}
     </section>

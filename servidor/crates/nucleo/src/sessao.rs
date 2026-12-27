@@ -66,6 +66,14 @@ impl Sessao {
     pub fn exige_profissional(&self) -> Resposta<Uuid> {
         self.profissional.ok_or(Erro::SemAcesso)
     }
+    /// Quem escreve no prontuário e a enfermagem: alergia, vacina, sinais, peso e triagem.
+    ///
+    /// # Errors
+    /// `SemAcesso` quando a pessoa não cuida de ninguém.
+    pub fn exige_cuidado(&self) -> Resposta<()> {
+        let p = Permissao::ChecarInfusao;
+        self.exige(if self.permissoes.tem(p) { p } else { Permissao::EditarProntuario })
+    }
     /// Este módulo funciona para esta pessoa? A tela e as rotas perguntam aqui.
     #[must_use]
     pub fn usa(&self, ajustes: &Ajustes, modulo: &str) -> bool {

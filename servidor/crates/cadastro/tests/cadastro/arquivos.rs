@@ -397,3 +397,75 @@ async fn sem_o_modulo_nao_ha_serie(dono: PgPool) {
     assert_eq!(erro(&b, P, "PATCH", &r, muda).await.1, "modulo_desligado");
     assert_eq!(b.pede(0, P, "GET", &format!("/pacientes/{nair}/fotos/series"), None).await.0, S::FORBIDDEN);
 }
+
+/// Clínica de duas profissões: exame, laudo e foto são de quem atende numa delas. Papel de balcão, o que a enfermagem ou a
+/// recepção enviou e o que veio de outro sistema são de todas.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn arquivo_e_exame_de_cada_profissao(dono: PgPool) {
+    let b = banca(dono).await;
+    let nair = b.casas[0].paciente;
+    let (_, token) = b.duas_profissoes("medica", "odonto").await;
+    let manda = async |c: Cargo, q: &str| {
+        let (st, v) = envia(&b, c, nair, q, pdf(100)).await;
+        assert_eq!(st, S::CREATED, "{v}");
+        v["id"].as_str().unwrap().to_owned()
+    };
+    let laudo = manda(P, "tipo=laudo&titulo=Hemograma").await;
+    let rg = manda(R, "tipo=documento&titulo=Identidade").await;
+    let da_enfermagem = manda(E, "tipo=exame&titulo=Glicemia").await;
+    let importado = manda(P, "tipo=exame&titulo=De%20antes").await;
+    sqlx::query(
+        "with m as (insert into importacoes (clinica_id, id, tipo, arquivo, colunas, total, criada_por) \
+             select clinica_id, gen_random_uuid(), 'arquivos', 'fotos.zip', '[]', 1, enviado_por from anexos where id = $1::uuid returning *) \
+         insert into importacao_linhas (clinica_id, importacao_id, n, situacao, alvo_id) select clinica_id, id, 1, 'entrou', $1::uuid from m",
+    )
+    .bind(&importado)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let exames = format!("/pacientes/{nair}/exames");
+    let exame = json!({ "nome": "Glicemia", "feito_em": "2026-06-01", "itens": [{ "nome": "Glicose", "valor": 90, "unidade": "mg/dL" }] });
+    let (st, x) = b.pede(0, P, "POST", &exames, Some(exame.clone())).await;
+    assert_eq!(st, S::CREATED, "{x}");
+
+    let ela = async |m: &str, r: String, corpo: Value| {
+        b.pede_com("lumiar", Some(&token), m, &r, (m != "GET").then_some(corpo)).await
+    };
+    let anexos = format!("/pacientes/{nair}/anexos");
+    let (_, l) = ela("GET", anexos.clone(), json!({})).await;
+    let mut vistos: Vec<&str> =
+        l["itens"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect();
+    vistos.sort_unstable();
+    let mut certo = vec![rg.as_str(), &da_enfermagem, &importado];
+    certo.sort_unstable();
+    assert_eq!(vistos, certo);
+    assert_eq!(ela("GET", exames.clone(), json!({})).await.1["itens"], json!([]));
+    assert_eq!(ela("GET", format!("{exames}/no-tempo"), json!({})).await.1["itens"], json!([]));
+    let motivo = json!({ "versao": 1, "motivo": "Era de outra pessoa" });
+    let mut com_laudo = exame;
+    com_laudo["anexo_id"] = json!(laudo);
+    for (m, r, corpo) in [
+        ("GET", format!("/anexos/{laudo}/arquivo"), json!({})),
+        ("PATCH", format!("/anexos/{laudo}"), json!({ "versao": 1, "titulo": "Outro" })),
+        ("POST", format!("/anexos/{laudo}/excluir"), motivo.clone()),
+        ("POST", format!("/exames/{}/retirar", x["id"].as_str().unwrap()), motivo),
+        ("POST", exames.clone(), com_laudo),
+    ] {
+        let (st, v) = ela(m, r.clone(), corpo).await;
+        assert_eq!((st, codigo(&v)), (S::NOT_FOUND, "nao_encontrado"), "{m} {r}: {v}");
+    }
+    // O arquivo da pessoa, pedido por ela, leva só o que ela lê, e diz isso.
+    let (st, v) = ela("POST", format!("/pacientes/{nair}/levar"), json!({ "pin": apoio::PIN })).await;
+    assert_eq!(st, S::OK, "{v}");
+    assert_eq!(v["dados"]["anexos"].as_array().unwrap().len(), 3);
+    assert!(v["dados"]["exames"].is_null() && v["aviso_da_profissao"].is_string(), "{v}");
+    assert!(!v["aviso"].as_str().unwrap().contains("Tudo que a clínica guarda"), "{v}");
+
+    // Quem fez vê tudo o que é seu, e quem só lê vê as duas.
+    for c in [P, E] {
+        let (_, l) = b.pede(0, c, "GET", &anexos, None).await;
+        assert_eq!(l["itens"].as_array().unwrap().len(), 4, "{c:?}");
+        let (_, l) = b.pede(0, c, "GET", &exames, None).await;
+        assert_eq!(l["itens"].as_array().unwrap().len(), 1, "{c:?}");
+    }
+}

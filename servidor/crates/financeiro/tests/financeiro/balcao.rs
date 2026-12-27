@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::comum::{Palco, e, palco, rota};
+use crate::comum::{Palco, com, e, palco, rota};
 
 /// Um horário de hoje, de um tipo que custa 400 reais.
 async fn horario(p: &Palco) -> Uuid {
@@ -87,9 +87,19 @@ async fn no_balcao_so_entra_conta_do_paciente(dono: PgPool) {
     let l = p.certo(Recepcao, "POST", &balcao, json!({ "valor": 25_000, "descricao": "Entrada" })).await;
     assert_eq!(l["situacao"], "previsto");
     let v = p.certo(Recepcao, "GET", &balcao, Value::Null).await;
-    assert_eq!((&v["abertas"][0]["valor"], &v["abertas"][0]["daqui"]), (&json!(25_000), &json!(true)));
+    assert_eq!((&v["abertas"][0]["daqui"], &v["preco"]), (&json!(true), &Value::Null));
+    assert_eq!(
+        abertas(&v),
+        [15_000, 25_000],
+        "a visita custa 400: o que não se cobrou agora continua aberto"
+    );
     let l = p
-        .certo(Recepcao, "POST", &rota("/caixa/{}/confirmar", &l), json!({ "versao": 1, "forma": "pix" }))
+        .certo(
+            Recepcao,
+            "POST",
+            &rota("/caixa/{}/confirmar", &l),
+            json!({ "versao": l["versao"], "forma": "pix" }),
+        )
         .await;
     assert_eq!(l["situacao"], "confirmado");
 
@@ -111,11 +121,210 @@ async fn no_balcao_so_entra_conta_do_paciente(dono: PgPool) {
     ] {
         assert_eq!(p.erro(Recepcao, "POST", &balcao, corpo).await, e(422, codigo));
     }
-    // O dinheiro não cobre o atendimento: nada fica pela metade.
-    let feito = p.atende(json!({ "compromisso_id": h })).await;
-    let curto = json!({ "valor": 100, "forma": "pix", "feitos": [feito["id"]] });
-    assert_eq!(p.erro(Gerencia, "POST", &balcao, curto).await, e(409, "pagamento_menor"));
-    assert_eq!(p.conta("select count(*) from lancamentos where valor = 100").await, 0);
+}
+
+fn abertas(v: &Value) -> Vec<i64> {
+    let mut v: Vec<i64> =
+        v["abertas"].as_array().unwrap().iter().map(|a| a["valor"].as_i64().unwrap()).collect();
+    v.sort_unstable();
+    v
+}
+
+/// O que o horário tem aberto, com a versão, para mandar de volta.
+fn contas(v: &Value) -> Vec<Value> {
+    v["abertas"].as_array().unwrap().iter().map(|a| json!({ "id": a["id"], "versao": a["versao"] })).collect()
+}
+
+const RECEBIDO: &str = "select coalesce(sum(valor), 0)::bigint from producao where situacao = 'recebido'";
+const ESPERA: &str = "select coalesce(sum(valor), 0)::bigint from producao where situacao = 'aguarda'";
+const ENTROU: &str = "select coalesce(sum(valor), 0)::bigint from lancamentos where situacao = 'confirmado'";
+const ABERTO: &str = "select coalesce(sum(valor), 0)::bigint from lancamentos where situacao = 'previsto'";
+
+impl Palco {
+    async fn balcao(&self, r: &str) -> Value {
+        self.certo(Recepcao, "GET", r, Value::Null).await
+    }
+    /// Entrou, falta, atendido pago e atendido a receber.
+    async fn dinheiro(&self) -> (i64, i64, i64, i64) {
+        (
+            self.conta(ENTROU).await,
+            self.conta(ABERTO).await,
+            self.conta(RECEBIDO).await,
+            self.conta(ESPERA).await,
+        )
+    }
+    async fn finaliza(&self) {
+        self.sql("update compromissos set situacao = 'atendimento'").await;
+        self.sql("update compromissos set situacao = 'finalizado'").await;
+    }
+}
+
+/// Uma parte antes da consulta: o resto fica aberto, e quem atendeu recebe pelo que entrou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn uma_parte_antes_da_consulta_deixa_o_resto_aberto(dono: PgPool) {
+    let p = palco(dono).await;
+    let r = format!("/balcao/{}", horario(&p).await);
+    let paga = json!({ "id": novo_id(), "valor": 10_000, "forma": "pix", "vistos": 0 });
+    let l = p.certo(Recepcao, "POST", &r, paga.clone()).await;
+    assert_eq!(
+        (&l["valor"], &l["falta"]["valor"], &l["credito"]),
+        (&json!(10_000), &json!(30_000), &json!(0))
+    );
+    let parte = p.b.passo(0).await;
+    // O mesmo pedido de novo não recebe outra vez.
+    assert_eq!(p.certo(Recepcao, "POST", &r, paga).await["falta"]["valor"], 30_000);
+    assert_eq!(p.dinheiro().await, (10_000, 30_000, 0, 0));
+    p.finaliza().await;
+    assert_eq!(p.dinheiro().await, (10_000, 30_000, 10_000, 30_000), "a visita não cobra outra vez");
+    let v = p.balcao(&r).await;
+    assert_eq!((&v["preco"], &v["feitos"], abertas(&v)), (&Value::Null, &json!([]), vec![30_000]));
+
+    // Paga o que falta, e a conta fecha no preço da consulta.
+    let resto =
+        json!({ "id": novo_id(), "valor": 30_000, "forma": "debito", "contas": contas(&v), "vistos": 2 });
+    let l = p.certo(Recepcao, "POST", &r, resto.clone()).await;
+    assert_eq!((&l["valor"], &l["falta"]), (&json!(30_000), &Value::Null));
+    let fim = p.b.passo(0).await;
+    p.certo(Recepcao, "POST", &r, resto).await;
+    assert_eq!(p.dinheiro().await, (40_000, 0, 40_000, 0));
+    assert!(p.b.volta(0, Recepcao, fim, "desfazer").await.0.is_success());
+    assert_eq!(p.dinheiro().await, (10_000, 30_000, 10_000, 30_000));
+    // A consulta acabou depois do primeiro pagamento. Desfeito ele, quem atendeu volta a esperar, e o balcão cobra tudo.
+    assert!(p.b.volta(0, Recepcao, parte, "desfazer").await.0.is_success());
+    assert_eq!(p.dinheiro().await, (0, 0, 0, 40_000));
+    let v = p.balcao(&r).await;
+    let feitos: i64 = v["feitos"].as_array().unwrap().iter().map(|f| f["valor"].as_i64().unwrap()).sum();
+    assert_eq!((feitos, abertas(&v)), (40_000, vec![]));
+}
+
+/// Depois da consulta, o dinheiro paga o atendimento lançado, a mais ou a menos.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn atendimento_lancado_se_paga_em_partes_e_volta(dono: PgPool) {
+    let p = palco(dono).await;
+    let r = format!("/balcao/{}", horario(&p).await);
+    p.finaliza().await;
+    let v = p.balcao(&r).await;
+    let feitos = json!([v["feitos"][0]["id"]]);
+    let menos = json!({ "valor": 15_000, "forma": "dinheiro", "feitos": feitos, "vistos": 0 });
+    let l = p.certo(Recepcao, "POST", &r, menos).await;
+    assert_eq!(l["falta"]["valor"], 25_000);
+    assert_eq!(p.dinheiro().await, (15_000, 25_000, 15_000, 25_000));
+    let passo = p.b.passo(0).await;
+    assert!(p.b.volta(0, Recepcao, passo, "desfazer").await.0.is_success());
+    assert_eq!(p.dinheiro().await, (0, 0, 0, 40_000), "desfazer volta tudo");
+
+    let mais = json!({ "valor": 45_000, "forma": "dinheiro", "feitos": feitos, "vistos": 0 });
+    let l = p.certo(Recepcao, "POST", &r, mais).await;
+    assert_eq!((&l["valor"], &l["credito"], &l["falta"]), (&json!(40_000), &json!(5_000), &Value::Null));
+    assert_eq!(p.dinheiro().await, (45_000, 0, 40_000, 0));
+    assert_eq!(p.balcao(&r).await["credito"], 5_000);
+    let passo = p.b.passo(0).await;
+    assert!(p.b.volta(0, Recepcao, passo, "desfazer").await.0.is_success());
+    assert_eq!(p.dinheiro().await, (0, 0, 0, 40_000));
+}
+
+/// Quem não tem horário paga a parcela pela ficha. Várias contas juntas fecham da mais antiga para a mais nova.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_parcela_se_recebe_sem_horario(dono: PgPool) {
+    let p = palco(dono).await;
+    let o = json!({ "paciente_id": p.paciente(), "titulo": "Fisioterapia", "parcelas": 3,
+        "itens": [{ "descricao": "Sessões", "preco": 90_000 }] });
+    let o = p.certo(Recepcao, "POST", "/orcamentos", o).await;
+    let o = p.certo(Recepcao, "POST", &rota("/orcamentos/{}/enviar", &o), json!({ "versao": 1 })).await;
+    let fechou = json!({ "versao": o["versao"], "resposta": "fechou" });
+    p.certo(Recepcao, "POST", &rota("/orcamentos/{}/resposta", &o), fechou).await;
+
+    let r = format!("/balcao/paciente/{}", p.paciente());
+    p.barrados(&[Enfermagem, Profissional], "GET", &r, Value::Null).await;
+    p.barrados(&[Enfermagem, Profissional], "POST", &r, json!({ "valor": 1 })).await;
+    p.vizinho("GET", &r, Value::Null).await;
+    p.vizinho("POST", &r, json!({ "valor": 100, "forma": "pix" })).await;
+    let v = p.balcao(&r).await;
+    assert_eq!(abertas(&v), [30_000, 30_000, 30_000]);
+    assert_eq!((&v["abertas"][0]["parcela"], &v["paciente"]["nome"]), (&json!(1), &json!("Nair Coelho")));
+
+    let duas = contas(&v)[..2].to_vec();
+    let paga = json!({ "id": novo_id(), "valor": 40_000, "forma": "credito", "taxa": 1_000, "contas": duas });
+    let l = p.certo(Recepcao, "POST", &r, paga.clone()).await;
+    assert_eq!(l["pagas"].as_array().unwrap().len(), 2);
+    let passo = p.b.passo(0).await;
+    p.certo(Recepcao, "POST", &r, paga.clone()).await;
+    assert_eq!((p.conta(ENTROU).await, p.conta(ABERTO).await), (40_000, 50_000));
+    assert_eq!(p.conta("select sum(taxa)::bigint from lancamentos").await, 1_000);
+    assert_eq!(abertas(&p.balcao(&r).await), [20_000, 30_000]);
+    // Quem olhava a lista de antes não paga de novo.
+    let velho = com(paga, json!({ "id": novo_id() }));
+    assert_eq!(p.erro(Financeiro, "POST", &r, velho).await.0, 409);
+    assert!(p.b.volta(0, Recepcao, passo, "desfazer").await.0.is_success());
+    assert_eq!((p.conta(ENTROU).await, p.conta(ABERTO).await), (0, 90_000));
+
+    // O código Pix é de uma conta: cobrar uma parte reparte só ela.
+    let v = p.balcao(&r).await;
+    let varias = json!({ "valor": 60_000, "contas": contas(&v)[..2] });
+    assert_eq!(p.erro(Recepcao, "POST", &r, varias).await, e(422, "um_codigo_por_conta"));
+    let uma = json!({ "id": novo_id(), "valor": 5_000, "contas": contas(&v)[..1] });
+    let l = p.certo(Recepcao, "POST", &r, uma.clone()).await;
+    assert_eq!((&l["situacao"], &l["valor"]), (&json!("previsto"), &json!(5_000)));
+    assert_eq!(p.certo(Recepcao, "POST", &r, uma).await["id"], l["id"]);
+    assert_eq!((p.conta(ENTROU).await, p.conta(ABERTO).await), (0, 90_000));
+}
+
+/// Pela confirmação da conta, no caixa ou no balcão, vale a mesma regra.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn confirmar_com_outro_valor_reparte_ou_credita(dono: PgPool) {
+    let p = palco(dono).await;
+    let conta = json!({ "tipo": "entrada", "descricao": "Exame", "valor": 20_000, "vence_em": p.hoje.to_string(), "paciente_id": p.paciente() });
+    let l = p.certo(Financeiro, "POST", "/caixa", conta.clone()).await["itens"][0].clone();
+    let r = rota("/caixa/{}/confirmar", &l);
+    assert_eq!(
+        p.erro(Recepcao, "POST", &r, json!({ "versao": 1, "forma": "pix", "valor": 0 })).await,
+        e(422, "valor_invalido")
+    );
+    let c = json!({ "versao": 1, "forma": "pix", "valor": 5_000 });
+    let v = p.certo(Recepcao, "POST", &r, c.clone()).await;
+    assert_eq!((&v["valor"], &v["falta"]["valor"]), (&json!(5_000), &json!(15_000)));
+    let passo = p.b.passo(0).await;
+    assert_eq!(
+        p.certo(Recepcao, "POST", &r, c).await["falta"]["valor"],
+        15_000,
+        "dois cliques, um pagamento"
+    );
+    assert_eq!((p.conta(ENTROU).await, p.conta(ABERTO).await), (5_000, 15_000));
+    assert!(p.b.volta(0, Recepcao, passo, "desfazer").await.0.is_success());
+    assert_eq!((p.conta(ENTROU).await, p.conta(ABERTO).await), (0, 20_000));
+
+    let versao =
+        p.balcao(&format!("/balcao/paciente/{}", p.paciente())).await["abertas"][0]["versao"].clone();
+    let v = p.certo(Recepcao, "POST", &r, json!({ "versao": versao, "forma": "pix", "valor": 21_000 })).await;
+    assert_eq!((&v["valor"], &v["credito"]), (&json!(20_000), &json!(1_000)));
+
+    // Conta sem pessoa não se parte: não haveria de quem cobrar o resto.
+    let conta = com(conta, json!({ "paciente_id": null }));
+    let l = p.certo(Financeiro, "POST", "/caixa", conta).await["itens"][0].clone();
+    let c = json!({ "versao": 1, "forma": "pix", "valor": 5_000 });
+    assert_eq!(
+        p.erro(Financeiro, "POST", &rota("/caixa/{}/confirmar", &l), c).await,
+        e(409, "conta_inteira")
+    );
+}
+
+/// Outra coisa que a pessoa paga no balcão não encosta no preço da consulta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn outra_cobranca_nao_paga_a_consulta(dono: PgPool) {
+    let p = palco(dono).await;
+    let r = format!("/balcao/{}", horario(&p).await);
+    let outra = json!({ "valor": 3_000, "forma": "pix", "descricao": "Cópia de exame", "a_parte": true });
+    let l = p.certo(Recepcao, "POST", &r, outra).await;
+    assert_eq!((&l["falta"], &l["descricao"]), (&Value::Null, &json!("Cópia de exame")));
+    assert_eq!(p.balcao(&r).await["preco"], 40_000);
+    // Uma conta antiga e a consulta de hoje, num pagamento só.
+    let conta = json!({ "tipo": "entrada", "descricao": "Exame", "valor": 20_000, "vence_em": p.hoje.to_string(), "paciente_id": p.paciente() });
+    p.certo(Financeiro, "POST", "/caixa", conta).await;
+    let v = p.balcao(&r).await;
+    let tudo = json!({ "valor": 60_000, "forma": "pix", "contas": contas(&v), "visita": true, "vistos": 0 });
+    let l = p.certo(Recepcao, "POST", &r, tudo).await;
+    assert_eq!(l["pagas"].as_array().unwrap().len(), 2);
+    assert_eq!((p.conta(ENTROU).await, p.conta(ABERTO).await), (63_000, 0));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -252,4 +461,32 @@ async fn particular_desta_vez_cobra_da_pessoa_o_preco_de_quem_atende(dono: PgPoo
     p.sql("update producao set situacao = 'cancelado'").await;
     p.sql("update pacientes set convenio = 'Plano Desconhecido'").await;
     assert_eq!(da_visita(h).await["valor"], 48_000);
+}
+
+/// Atendimento feito que não virou conta não soma no dinheiro, e aparece com quem é e quanto vale.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_atendido_sem_conta_se_acha(dono: PgPool) {
+    let p = palco(dono).await;
+    let r = "/balcao/sem-conta";
+    p.barrados(&[Enfermagem, Profissional], "GET", r, Value::Null).await;
+    assert_eq!(p.certo(Recepcao, "GET", r, Value::Null).await["n"], 0);
+    horario(&p).await;
+    p.finaliza().await;
+    let v = p.certo(Recepcao, "GET", r, Value::Null).await;
+    assert_eq!((&v["n"], &v["soma"]), (&json!(1), &json!(40_000)), "{v}");
+    let outra = p.b.pede(1, Recepcao, "GET", r, None).await;
+    assert_eq!((outra.0.as_u16(), &outra.1["n"]), (200, &json!(0)), "a clínica ao lado não vê");
+    let da_pessoa = format!("/balcao/paciente/{}", v["itens"][0]["paciente"]["id"].as_str().unwrap());
+    let feitos = p.balcao(&da_pessoa).await["feitos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["id"].clone())
+        .collect::<Vec<_>>();
+    p.certo(Recepcao, "POST", &da_pessoa, json!({ "valor": 40_000, "forma": "pix", "feitos": feitos })).await;
+    assert_eq!(p.certo(Recepcao, "GET", r, Value::Null).await["n"], 0);
+    assert_eq!(
+        p.certo(Recepcao, "GET", &format!("{r}?de=2020-01-01&ate=2020-01-31"), Value::Null).await["n"],
+        0
+    );
 }

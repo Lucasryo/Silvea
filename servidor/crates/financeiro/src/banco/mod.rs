@@ -451,7 +451,7 @@ pub async fn estranhos(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<V
            where (l.resto_de is not null and l.situacao = 'previsto') or (l.credito_de is not null and l.situacao = 'confirmado')) \
          select (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'valor', f.valor, 'veio', o.valor, 'descricao', f.descricao, \
              'dia', f.dia, 'paciente', f.paciente, 'credito', f.saldo, 'versao', f.versao) order by f.id desc), '[]') \
-             from (select * from n where resto_de is not null order by id desc limit 50) f join lancamentos o on o.id = f.resto_de), \
+             from (select * from n where resto_de is not null order by id desc limit 50) f join lancamentos o on o.id = f.resto_de and o.situacao = 'confirmado'), \
            (select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'valor', k.resta, 'descricao', k.descricao, \
              'dia', k.dia, 'paciente', k.paciente) order by k.id desc), '[]') \
              from (select n.*, n.valor - (select coalesce(sum(d.valor), 0) from lancamentos d where d.estorno_de = n.id \

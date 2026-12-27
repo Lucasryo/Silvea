@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use super::{Linha, Motor, Tabela};
+use super::{Linha, Motor, Tabela, feito};
 use crate::{Resposta, banco::Tx};
 
 /// Como escrever o valor de uma coluna.
@@ -60,6 +60,16 @@ fn dia(t: &str) -> String {
 
 impl Nomes {
     pub(super) async fn busca(tx: &mut Tx, fuso: &str, linhas: &[Linha]) -> Resposta<Self> {
+        Self::busca_de(tx, fuso, linhas, true).await
+    }
+
+    /// Sem `pacientes`, o nome deles não sai: é para quem não abre a ficha.
+    pub(super) async fn busca_de(
+        tx: &mut Tx,
+        fuso: &str,
+        linhas: &[Linha],
+        pacientes: bool,
+    ) -> Resposta<Self> {
         let (mut ids, mut horas) = (HashSet::new(), HashSet::new());
         for v in linhas
             .iter()
@@ -74,10 +84,11 @@ impl Nomes {
                 horas.insert(t.to_owned());
             }
         }
+        ids.extend(linhas.iter().flat_map(|l| l.chave.split('/')).filter_map(|p| p.parse::<Uuid>().ok()));
         type Achados = (Json<HashMap<Uuid, String>>, Json<HashMap<String, String>>);
         let (nomes, horas): Achados = sqlx::query_as(
             "select (select coalesce(jsonb_object_agg(id, nome), '{}') from ( \
-                 select id, coalesce(nome_social, nome) as nome from pacientes where id = any($1) \
+                 select id, coalesce(nome_social, nome) as nome from pacientes where id = any($1) and $4 \
                  union all select id, curto from profissionais where id = any($1) \
                  union all select id, nome from usuarios where id = any($1) \
                  union all select id, nome from salas where id = any($1) \
@@ -87,6 +98,7 @@ impl Nomes {
                  union all select id, nome from procedimentos where id = any($1) \
                  union all select id, nome from convenios where id = any($1) \
                  union all select id, nome from estoque_itens where id = any($1) \
+                 union all select id, nome from vig_aparelhos where id = any($1) \
                  union all select id, nome from canais where id = any($1) and not direta) x), \
                (select coalesce(jsonb_object_agg(t, to_char(t::timestamptz at time zone $3, 'DD/MM \"às\" HH24:MI')), '{}') \
                  from unnest($2::text[]) t)",
@@ -94,6 +106,7 @@ impl Nomes {
         .bind(ids.into_iter().collect::<Vec<_>>())
         .bind(horas.into_iter().collect::<Vec<_>>())
         .bind(fuso)
+        .bind(pacientes)
         .fetch_one(&mut **tx)
         .await?;
         Ok(Self { nomes: nomes.0, horas: horas.0 })
@@ -200,7 +213,15 @@ pub(super) fn conta(motor: &Motor, linhas: &[Linha], n: &Nomes) -> Vec<String> {
     let mut frases: Vec<String> = Vec::new();
     for l in linhas {
         let Some(t) = motor.tabela(&l.tabela) else { continue };
-        let f = t.frase.and_then(|f| f(l, n)).or_else(|| geral(t, l, n));
+        let f = t.frase.and_then(|f| f(l, n)).or_else(|| geral(t, l, n)).map(|f| {
+            let vaga = !l.nasceu
+                && !l.sumiu
+                && [" era.", " eram.", " antes.", " estava."].iter().any(|x| f.ends_with(x));
+            match vaga.then(|| feito::de_volta(motor, l, n)).flatten() {
+                Some(como) => format!("{f} {como}."),
+                None => f,
+            }
+        });
         if let Some(f) = f.filter(|f| !f.is_empty() && !frases.contains(f)) {
             frases.push(f);
         }

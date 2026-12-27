@@ -67,7 +67,7 @@ export function exemplos(c: Contexto, tela: string, aberto: string | null, outro
   const marca = c.pode('EditarAgenda');
   const l: [string[], string | null | false][] = [
     [['atendimento', 'pacientes', 'receita'], repete && atende && c.receita && c.pode('Prescrever') && q('Repetir a última receita')],
-    [['atendimento', 'pacientes', 'documentos'], atende && q('Atestado de 2 dias')],
+    [['atendimento', 'pacientes', 'documentos'], atende && c.atesta !== false && q(c.atesta === 'texto' ? 'Atestado' : 'Atestado de 2 dias')],
     [['atendimento', 'pacientes', 'documentos'], atende && c.exame && q('Pedir hemograma e glicemia')],
     [['atendimento', 'agenda'], atende && !marca && q('Retorno em 15 dias')],
     [['agenda', 'pacientes', ''], marca && q(`Marcar ${tipo(/retorno|sess/i)} na sexta de manhã`)],

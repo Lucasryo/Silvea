@@ -16,9 +16,10 @@
   import { faltaOuFaz } from '../tempo';
   import Linha from './Linha.svelte';
   import { Mesa } from './mesa.svelte';
+  import Pesa from './Pesa.svelte';
   import Prepara from './Prepara.svelte';
   import Rapido from './Rapido.svelte';
-  import { dizPonto, faltam, PAPEIS, rascunho, relogio, semMedida, SITUACAO, ultimas, type Cirurgia, type Ponto, type Situacao } from './regra';
+  import { dizPonto, faltam, PAPEIS, rascunho, relogio, semMedida, SITUACAO, ultimas, type Cirurgia, type Parada, type Ponto, type Situacao } from './regra';
   import Roteiro from './Roteiro.svelte';
   import Teclado from './Teclado.svelte';
 
@@ -34,7 +35,7 @@
   const manda = $derived(!leitura && viva && sessao.pode('EditarProntuario'));
   const anota = $derived(!leitura && viva && (sessao.pode('EditarProntuario') || sessao.pode('ChecarInfusao')));
   let usados = $state.raw<{ remedios: string[]; eventos: string[] }>({ remedios: [], eventos: [] });
-  let pop = $state.raw<{ q: 'muda' | 'papel' | 'encerra' | 'desiste'; de: Origem } | null>(null);
+  let pop = $state.raw<{ q: 'muda' | 'papel' | 'encerra' | 'desiste' | 'pesa'; de: Origem } | null>(null);
   onMount(() => {
     // O que a clínica mais usa é conforto: sem a lista, dá para escrever.
     if (!leitura) void le<{ remedios: string[]; eventos: string[] }>('/cirurgias/usados', { tentativas: 1 }).then((r) => (usados = r), () => {});
@@ -69,6 +70,13 @@
     // Quem sai do campo para tocar em Encerrar não pode perder o toque: por isso o botão não apaga enquanto o texto sobe.
     if (!c || !manda || m.indo || (texto.trim() || null) === c.descricao) return;
     if (await m.muda({ descricao: texto.trim() || null })) guarda.tira();
+  }
+  /** "Foi pesado hoje" pede o peso, quando o de hoje não está na ficha: é dele que sai a dose. */
+  function marca(q: Parada, i: string, e: Event): void {
+    const kg = c?.paciente.peso;
+    const pesou = kg && (partes(kg.em, sessao.fuso).dia === sessao.hoje || m.agora - Date.parse(kg.em) < 86_400_000);
+    if (q === 'antes' && i === 'peso' && !pesou && !m.checagem.antes.includes('peso') && sessao.tem('modelos_especialidade')) pop = { q: 'pesa', de: origemDe(e) };
+    else m.marca(q, i);
   }
   let motivo = $state('');
   let indo = $state(false);
@@ -126,7 +134,7 @@
     {#each m.caderno.recusados as r (r.p.id)}<p class="rede recusa" role="alert"><span class="cresce"><b>Não entrou: {dizPonto(r.p)}, às {horaDe(r.p.quando, sessao.fuso)}.</b> {r.motivo}</span><button class="bt" onclick={() => m.caderno.viu(r.p.id)}>Entendi</button></p>{/each}
 
     <div class={['corpo', { so: !anota }]}>
-      {#if c.roteiro}<div class="roteiro"><Roteiro roteiro={c.roteiro} checagem={m.checagem} situacao={c.situacao} edita={anota} onmarca={(q, i) => m.marca(q, i)} /></div>{/if}
+      {#if c.roteiro}<div class="roteiro"><Roteiro roteiro={c.roteiro} checagem={m.checagem} situacao={c.situacao} edita={anota} onmarca={marca} /></div>{/if}
       <div class="meio">
         {#if emCurso}{@render linhaViva()}{/if}
         <dl>
@@ -142,7 +150,7 @@
             <textarea id="{id}-t" class="entrada" rows="7" maxlength="20000" bind:value={texto} oninput={() => guarda.poe(texto)} onblur={sobeTexto}></textarea></section>
         {:else if c.descricao && c.situacao !== 'preparo'}<section class="texto"><h3>Como foi a cirurgia</h3><p>{c.descricao}</p></section>{/if}
       </div>
-      {#if anota}<aside aria-label="Anotar" bind:clientHeight={alto} style:top="{Math.min(76, janela - barra - alto - 14)}px"><Teclado ultimas={ultimas(m.linha)} agora={m.agora} {sem} onanota={(x) => m.anota({ tipo: 'medida', ...x })} /><Rapido {c} linha={m.linha} {usados} onanota={(x) => m.anota(x)} /></aside>{/if}
+      {#if anota}<aside aria-label="Anotar" bind:clientHeight={alto} style:top="{Math.min(76, janela - barra - alto - 14)}px"><Teclado ultimas={ultimas(m.linha)} agora={m.agora} {sem} faixas={c.faixas} onanota={(x, conferido) => m.anota({ tipo: 'medida', ...x, ...(conferido && { conferido }) })} /><Rapido {c} linha={m.linha} {usados} onanota={(x) => m.anota(x)} /></aside>{/if}
       <section class="diario" aria-label="Tudo o que foi anotado">
         <div class="linha larga"><h3>{!m.linha.length ? 'Nada anotado ainda' : m.linha.length === 1 ? '1 anotação' : `${m.linha.length} anotações`}</h3>{#if m.linha.length}<button class="bt" onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}>Ver a ficha em papel</button>{/if}</div>
         <ol>{#each diario as x (x.id)}<li class={{ preso: x.preso }}><time>{horaDe(x.quando, sessao.fuso)}</time>{#if x.tipo === 'remedio'}<span class="n">{numeros.get(x.id)}</span>{:else}<span class={['ponto', { ev: x.tipo === 'evento' }]}></span>{/if}<span class="cresce">{dizPonto(x)}{#if x.nota && x.tipo !== 'evento'}<small>{x.nota}</small>{/if}</span><small class="por">{x.preso ? 'subindo' : (x.por ?? '')}</small>{#if tira(x)}<button class="bt solto" aria-label="Tirar: {dizPonto(x)}, {horaDe(x.quando, sessao.fuso)}" onclick={() => m.tira(x)}>Tirar</button>{/if}</li>{/each}</ol>
@@ -151,6 +159,7 @@
   </div>
 
   {#if pop?.q === 'muda'}<Pop titulo="Antes da cirurgia" sub={nomePac} de={pop.de} tipo="gaveta" largura={500} onfecha={() => (pop = null)}>{#snippet children(fecha)}<Prepara paciente={c!.paciente} c={c!} onpronto={(n: Cirurgia) => { m.c = n; onmudou(); fecha(); }} />{/snippet}</Pop>
+  {:else if pop?.q === 'pesa'}<Pop titulo="Quanto {nomePac} pesa hoje?" sub="O peso entra na ficha, e as doses passam a usar este." de={pop.de} onfecha={() => (pop = null)}>{#snippet children(fecha)}<Pesa antes={peso} onpesa={(kg, ok) => m.pesa(kg, ok)} onpronto={() => { fecha(); onmudou(); }} />{/snippet}</Pop>
   {:else if pop?.q === 'papel'}{#await import('../../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Ficha anestésica de {nomePac}" folhas={[{ nome: 'Ficha', caminho: `/cirurgias/${id}/papel` }]} de={pop!.de} onfecha={() => (pop = null)} />{/await}
   {:else if pop?.q === 'encerra'}<Pop capa="assina" titulo="Encerrar a ficha?" sub="Depois disso ela não muda mais, e sai com o seu conselho." de={pop.de} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="pilha">
       {#if !texto.trim()}<p>Falta escrever como foi a cirurgia.</p>{/if}

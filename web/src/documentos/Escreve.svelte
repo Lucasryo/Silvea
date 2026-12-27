@@ -16,6 +16,7 @@
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { porQueAMao } from '../certificado/regra';
+  import { errados } from './certo';
   import { Papelada } from './estado.svelte';
   import Folha from './Folha.svelte';
   import Fonte from './Fonte.svelte';
@@ -39,8 +40,11 @@
   /** Lacuna sem resposta na tela, mesmo antes de o servidor confirmar. */
   const campos = $derived([...new Map(pedacos(p.folha.base).flatMap((x) => ('campo' in x ? [[chave(x.campo), x.campo] as const] : []))).entries()]);
   const falta = $derived(campos.filter(([c]) => !p.folha.campos[c]?.trim() && !p.sozinhos[c]).map(([, n]) => n));
-  const perguntas = $derived(campos.filter(([c, n]) => (!fixo(n) || naHora(n)) && (!p.sozinhos[c] || p.folha.campos[c])).map(([, n]) => n));
-  const respondidas = $derived(perguntas.filter((n) => !falta.includes(n)).length);
+  /** O que não pode ir para o papel, com o porquê. Só se diz depois que a pessoa sai da lacuna. */
+  const erros = $derived(errados(p.folha.base, (n) => { const c = chave(n), v = p.folha.campos[c]?.trim(), s = p.sozinhos[c]; return (fixo(n) ? s || v : v || s) ?? ''; }));
+  let escrevendo = $state('');
+  const perguntas = $derived(campos.filter(([c, n]) => (!fixo(n) || naHora(n)) && (!p.sozinhos[c] || p.folha.campos[c] || erros[c])).map(([, n]) => n));
+  const respondidas = $derived(perguntas.filter((n) => !falta.includes(n) && !erros[chave(n)]).length);
   const noCadastro = $derived(falta.filter((n) => fixo(n) && !naHora(n)));
   /** Quem lê e assina. Do animal, é o tutor. */
   const assinante = $derived(primeiro(d.paciente_assinatura?.nome ?? (pal.dono === pal.um ? nome : (p.sozinhos['nome do tutor'] ?? ''))) || `O ${pal.dono}`);
@@ -108,6 +112,8 @@
   const ESTADO = $derived({ salvo: 'Salvo', salvando: 'Salvando', sem_conexao: 'Sem conexão, guardado aqui', conflito: 'Conferindo com o servidor', recusado: p.recusa || 'Não salvou' }[p.estado]);
 </script>
 
+<svelte:document onfocusin={(e) => (escrevendo = (e.target as HTMLElement).id)} onfocusout={() => (escrevendo = '')} />
+
 <Mesa>
   {#snippet folha()}<Folha {d} {clinica} base={p.folha.base} titulo={p.folha.titulo} campos={p.folha.campos} sozinhos={p.sozinhos} onresponde={p.escreve ? (c, v) => p.responde(c, v) : undefined} />{/snippet}
   {#snippet lado()}
@@ -121,12 +127,14 @@
     {#if p.escreve}
       {#if perguntas.length}
         <section class="bandeja">
-          <header><h2 class="cresce">{falta.length ? 'Falta preencher' : 'Tudo preenchido'}</h2><small>{respondidas} de {perguntas.length}</small></header>
+          <header><h2 class="cresce">{falta.length ? 'Falta preencher' : respondidas < perguntas.length ? 'Falta acertar' : 'Tudo preenchido'}</h2><small>{respondidas} de {perguntas.length}</small></header>
           <ul class="miolo">
             {#each perguntas as c, i (c)}
-              {const v = $derived(p.folha.campos[chave(c)]?.trim() ?? '')}
-              <li class={['sobe', { ok: v }]} style:--i={i}>
-                <button class="vai" onclick={() => vaiAte(c)}><i>{#if v}<Icone nome="certo" />{/if}</i><span class="cresce corta">{v || c}</span></button>
+              {const v = $derived(p.folha.campos[chave(c)]?.trim() || (erros[chave(c)] ? (p.sozinhos[chave(c)] ?? '') : ''))}
+              {const erro = $derived(escrevendo === `campo-${chave(c)}` ? '' : erros[chave(c)])}
+              <li class={['sobe', { ok: v && !erros[chave(c)] }]} style:--i={i}>
+                <button class="vai" onclick={() => vaiAte(c)}><i>{#if v && !erros[chave(c)]}<Icone nome="certo" />{/if}</i><span class="cresce corta">{v || c}</span></button>
+                {#if erro}<p class="erro" role="alert">{alta(c)}: {erro}</p>{/if}
                 {const toque = $derived(ehHora(c) && !v ? [h(new Date(sessao.agora).toISOString())] : sugere(c, v, sessao.areas[0]))}
                 {#if toque.length}<p class="linha quebra">{#each toque as x (x)}<button class="bt pequeno" onclick={() => p.responde(c, junta(c, v, x))}>{x}</button>{/each}</p>{/if}
               </li>
@@ -136,7 +144,7 @@
       {:else}<p class="ok linha sobe">Nada a preencher</p>{/if}
       {#await import('../cadastro/Falta.svelte') then { default: Falta }}<Falta paciente={d.paciente.id} {nome} papel="o documento" semCpf={falta.some((n) => chave(n) === 'cpf')} semLugar={!campos.some(([k]) => k === 'endereco do paciente')} onpronto={() => void p.recarrega().catch(() => {})} />{/await}
       {#if noCadastro.length}<p class="apoio">Falta no cadastro: {noCadastro.join(', ')}.</p>{/if}
-      <button class="bt tinta todo" data-mao-fim disabled={Boolean(falta.length)} onclick={(e) => (pop = { q: 'emite', de: origemDe(e) })}>Emitir</button>
+      <button class="bt tinta todo" data-mao-fim disabled={falta.length > 0 || Object.keys(erros).length > 0} onclick={(e) => (pop = { q: 'emite', de: origemDe(e) })}>Emitir</button>
       {#if modelo}<Fonte de={[modelo]} />{/if}
       {#if mexeTexto}
         <label class="campo sobe"><span>Texto só deste documento</span><textarea class="entrada" rows="8" maxlength="20000" value={p.folha.base} oninput={(e) => p.poe({ base: e.currentTarget.value })}></textarea></label>
@@ -272,6 +280,11 @@
   li .quebra {
     gap: 6px;
     padding: 0 8px 10px 36px;
+  }
+  li .erro {
+    padding: 0 8px 10px 36px;
+    color: var(--critico);
+    font-size: 13px;
   }
   p.ok {
     padding: 12px 14px;

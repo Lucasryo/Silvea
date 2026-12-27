@@ -1,6 +1,8 @@
 import type { Cuidado, Internado } from '../tipos';
 
 const MIN = 60_000;
+/** Depois de um "Fiz", os outros esperam este tempo: o cuidado feito muda de lugar, e o segundo clique cairia no vizinho. */
+export const RESPIRO = 900;
 export const falta = (c: Pick<Cuidado, 'proximo'>, agora: number): number => Math.round((Date.parse(c.proximo) - agora) / MIN);
 /** Quanto do intervalo já passou, de 0 a 1. Sem nenhum feito, conta do intervalo inteiro antes do próximo. */
 export function andou(c: Cuidado, agora: number): number {

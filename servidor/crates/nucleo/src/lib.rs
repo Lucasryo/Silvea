@@ -4,6 +4,7 @@
 pub mod areas;
 pub mod auditoria;
 pub mod banco;
+pub mod bicho;
 pub mod chave;
 pub mod clinica;
 pub mod cofre;
@@ -17,6 +18,7 @@ pub mod limites;
 pub mod limites_plano;
 pub mod medidas;
 pub mod modulos;
+pub mod ocupacao;
 pub mod ordem;
 pub mod permissao;
 pub mod prazos;

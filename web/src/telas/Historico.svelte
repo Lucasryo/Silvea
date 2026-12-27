@@ -1,7 +1,7 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
-  import { detalhes, escolhas, frase, linhas, olhar, sobreO, sujeito, tipo, TIPOS, type Tipo } from '../acesso/historico';
+  import { detalhes, escolhas, frase, linhas, mudou, olhar, sobreO, sujeito, tipo, TIPOS, type Tipo } from '../acesso/historico';
   import PopPeca from '../config/PopPeca.svelte';
   import type { PessoaDaEquipe, Registro } from '../gestao/tipos';
   import { le, recado } from '../nucleo/api';
@@ -110,9 +110,9 @@
             <tr class="toca" onclick={naLinha((e) => (pop = { q: 'ver', r, de: origemDe(e) }))}>
               <td class="dois apagado">{horaDe(r.quando, sessao.fuso)}</td>
               <td class="tres pessoa">{q}{#if sobreO(r)}<span class="cel">{' sobre '}{sobreO(r)}</span>{/if}</td>
-              <td class="um"><button class="nome" onclick={(e) => (pop = { q: 'ver', r, de: origemDe(e) })}>{f}{#if n > 1}<span>{n} vezes</span>{/if}</button></td>
+              <td class="um"><button class="nome" onclick={(e) => (pop = { q: 'ver', r, de: origemDe(e) })}>{f}{#if n > 1}<span>{n} vezes</span>{/if}</button>{#if mudou(r)}<small class="mudou">{mudou(r)}</small>{/if}</td>
               <td class="sobre">{#if r.paciente}<Pessoa id={r.paciente.id} nome={r.paciente.nome} />{:else}{sobreO(r)}{/if}</td>
-              <td class="quatro">{#if porque}<span class="etiqueta atencao">{porque}</span>{/if}</td>
+              <td class="quatro aviso">{#if porque}<span class="etiqueta atencao">{porque}</span>{/if}</td>
             </tr>
           {/each}
         {/snippet}
@@ -131,7 +131,7 @@
   {const alvo = $derived(r.paciente ?? (r.alvo_id && r.alvo_nome && r.alvo_id !== r.usuario?.id ? { id: r.alvo_id, nome: r.alvo_nome } : null))}
   <Pop titulo="{sujeito(r)} {frase(r)}" sub="{alta(diaFalado(dia(r), sessao.hoje))}, {horaDe(r.quando, sessao.fuso)}" de={pop.de} tipo="gaveta" largura={440} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
-      <dl>{#if r.paciente}<dt>{pal.Um}</dt><dd>{r.paciente.nome}</dd>{/if}{#if r.alvo_nome && r.alvo_nome !== r.paciente?.nome && r.alvo_nome !== r.usuario?.nome}<dt>Sobre</dt><dd>{r.alvo_nome}</dd>{/if}{#each detalhes(r.detalhe) as d (d.nome)}<dt>{d.nome}</dt><dd>{d.valor}</dd>{/each}<dt>Registro</dt><dd class="miudo">{r.id}</dd></dl>
+      <dl>{#if r.paciente}<dt>{pal.Um}</dt><dd>{r.paciente.nome}</dd>{/if}{#if r.alvo_nome && r.alvo_nome !== r.paciente?.nome && r.alvo_nome !== r.usuario?.nome}<dt>Sobre</dt><dd>{r.alvo_nome}</dd>{/if}{#if mudou(r)}<dt>O que mudou</dt><dd>{mudou(r)}</dd>{/if}{#each detalhes(r.detalhe, { fuso: sessao.fuso, mudanca: r.mudanca }) as d (d.nome)}<dt>{d.nome}</dt><dd>{d.valor}</dd>{/each}<dt>Registro</dt><dd class="miudo">{r.id}</dd></dl>
       <div class="linha quebra">{#if r.usuario}<button class="bt" onclick={() => { quem = r.usuario!.id; fecha(); }}>Tudo de {r.usuario.nome}</button>{/if}{#if alvo}<button class="bt" onclick={() => { sobre = alvo; fecha(); }}>Tudo sobre {alvo.nome}</button>{/if}</div>
     {/snippet}
   </Pop>
@@ -160,6 +160,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .mudou {
+    display: block;
+    max-width: 460px;
+    color: var(--tinta-2);
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .cel {
     display: none;
   }
@@ -169,6 +177,11 @@
     }
     .pessoa {
       max-width: none;
+    }
+    /* No telefone o aviso desce para a linha dele: do lado, ele espremia o que mudou. */
+    tr.toca td.quatro.aviso {
+      grid-area: 3 / 2 / 4 / 4;
+      justify-self: start;
     }
   }
   .sobre {

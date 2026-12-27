@@ -52,7 +52,7 @@
     indo = true;
     erro = '';
     try {
-      r = await pede<Recibo>('POST', '/recibos', { id, lancamentos: [p.id], ...(outro && { pagador: { nome: v.nome.trim(), ...(v.cpf && { cpf: v.cpf }) } }) }, { repete: true });
+      r = await pede<Recibo>('POST', '/recibos', { id, lancamentos: [p.id, ...(p.mais ?? [])], ...(outro && { pagador: { nome: v.nome.trim(), ...(v.cpf && { cpf: v.cpf }) } }) }, { repete: true });
       id = uuid7();
       outro = false;
       pop = { r, novo: true, de };

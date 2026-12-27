@@ -191,3 +191,44 @@ async fn recado_so_quem_escreveu_e_no_prazo(dono: PgPool) {
     // A volta não diz o que estava escrito.
     assert!(!v.to_string().contains("Oi"), "{v}");
 }
+
+/// A lista diz o que mudou, de quanto para quanto, e o histórico diz o mesmo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_lista_diz_o_que_mudou(dono: PgPool) {
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    let item = json!({ "id": novo_id(), "nome": "Agulha", "unidade": "unidade", "unidades": "unidades" });
+    certo(&b, G, "POST", "/estoque/itens", item.clone()).await;
+    let mov = |tipo: &str, q: i64, lote: &str| {
+        json!({ "id": novo_id(), "item_id": item["id"], "tipo": tipo,
+        "quantidade": q, "motivo": "Caiu no chão", "lote": (tipo == "entrada").then_some(lote) })
+    };
+    certo(&b, G, "POST", "/estoque/movimentos", mov("entrada", 50, "A")).await;
+    certo(&b, G, "POST", "/estoque/movimentos", mov("entrada", 50, "B")).await;
+    certo(&b, G, "POST", "/estoque/movimentos", mov("uso", 80, "")).await;
+    certo(&b, G, "PUT", "/feriados/2031-04-21", json!({ "nome": "Tiradentes" })).await;
+    certo(&b, G, "PUT", "/ajustes/desconto_livre", json!({ "versao": 0, "valor": 1500 })).await;
+    let l = certo(&b, G, "GET", "/passos?todos=true", Value::Null).await;
+    let ditos: Vec<(&str, Option<&str>)> = l["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| (i["titulo"].as_str().unwrap(), i["detalhe"].as_str()))
+        .collect();
+    assert_eq!(
+        ditos,
+        [
+            ("Ajuste da clínica", Some("Desconto que não pede aprovação: 10% para 15%")),
+            ("Feriado criado", Some("Nome: Tiradentes. Dia: 21/04/2031")),
+            ("Uso de material, Agulha", Some("Quantidade: 80. Motivo: Caiu no chão")),
+            ("Entrada no estoque, Agulha", Some("Quantidade: 50. Motivo: Caiu no chão")),
+            ("Entrada no estoque, Agulha", Some("Quantidade: 50. Motivo: Caiu no chão")),
+            ("Item de estoque criado, Agulha", ditos.last().unwrap().1),
+        ]
+    );
+    let n: i64 =
+        sqlx::query_scalar("select count(*) from auditoria where alvo = 'estoque' and acao = 'entrada'")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(n, 2, "a entrada também vai para o histórico");
+}

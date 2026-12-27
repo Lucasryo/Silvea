@@ -70,6 +70,7 @@
         <label class="campo"><span>O que ela escreve</span><textarea class="entrada" rows="5" required maxlength="4000" bind:value={texto} bind:this={campo}></textarea></label>
         <button type="button" class="bt solto lac" onclick={lacuna}>Pôr uma lacuna ___<small>No atendimento, F2 pula de uma para outra</small></button>
         {#if ruim}<p class="erro" role="alert">{ruim}</p>{/if}
+        {#if !ruim && (!atalho || !texto.trim())}<p class="miudo" role="status">{!atalho ? 'Falta a palavra que chama.' : 'Falta o texto que ela escreve.'}</p>{/if}
         <div class="linha">{#if f?.minha}<button type="button" class="bt critico" onclick={() => apaga(f, fecha)}>Apagar</button>{/if}<button class="bt tinta cresce" disabled={!atalho || !texto.trim() || texto.trim() === f?.texto}>Guardar</button></div>
       </form>
     {/snippet}

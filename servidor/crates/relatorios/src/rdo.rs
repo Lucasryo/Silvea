@@ -78,14 +78,21 @@ const LINHAS: &[Linha] = &[
         "Contas que vencem no período e seguem abertas.",
     ),
     l(
-        "estornos",
+        "devolucoes",
         "Dinheiro",
-        "Estornos",
-        "estornos",
+        "Devoluções",
+        "devolucoes",
         None,
-        "Quantas entradas ou saídas confirmadas foram canceladas.",
+        "Quantas vezes o dinheiro voltou para quem tinha pago.",
     ),
-    l("estornado", "Dinheiro", "Valor estornado", "estornos", Some(3), "O que deixou de valer no caixa."),
+    l(
+        "devolvido",
+        "Dinheiro",
+        "Valor devolvido",
+        "devolucoes",
+        Some(3),
+        "O que voltou para quem tinha pago.",
+    ),
     l("descontos", "Dinheiro", "Descontos", "orcamentos", Some(6), "Dados nos orçamentos enviados."),
     l(
         "produzido",
@@ -195,6 +202,14 @@ pub struct Rdo {
     pub desfeito: Vec<Desfeito>,
     /// O que nenhum número conta, por quem estava lá.
     pub anotacoes: Vec<Anotacao>,
+    /// Quem já está na casa: sem isto, a pessoa em consulta parece que ainda vai chegar.
+    pub aqui: Aqui,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct Aqui {
+    atendimento: i64,
+    chegou: i64,
 }
 
 pub async fn le(State(app): State<App>, Quem(s): Quem, Busca(b): Busca<Pedido>) -> Resposta<Json<Rdo>> {
@@ -251,6 +266,14 @@ pub async fn monta(tx: &mut Tx, s: &Sessao, dia: Option<Dia>) -> Resposta<Rdo> {
     };
     let desfeito = desfeito::do_dia(tx, s, dia).await?;
     let anotacoes = anotacoes::do_dia(tx, s, dia).await?;
+    let aqui = sqlx::query_as(
+        "select count(*) filter (where situacao = 'atendimento') as atendimento, count(*) filter (where situacao = 'chegou') as chegou \
+         from compromissos where inicio >= $1::date::timestamp at time zone $2 and inicio < ($1::date + 1)::timestamp at time zone $2",
+    )
+    .bind(dia)
+    .bind(fuso)
+    .fetch_one(&mut **tx)
+    .await?;
     do_dia.tabelas.retain(|k, _| TABELAS.contains(k));
     Ok(Rdo {
         dia,
@@ -262,6 +285,7 @@ pub async fn monta(tx: &mut Tx, s: &Sessao, dia: Option<Dia>) -> Resposta<Rdo> {
         por_quem,
         desfeito,
         anotacoes,
+        aqui,
     })
 }
 

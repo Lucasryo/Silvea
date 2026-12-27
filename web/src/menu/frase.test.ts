@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { casa, pedido } from './frase';
+import { telasDe, casa, pedido } from './frase';
 
 describe('frase da busca', () => {
   it('separa o que fazer de quem é', () => {
@@ -17,4 +17,14 @@ describe('frase da busca', () => {
     expect(casa('Quem pode o quê', 'pode quem')).toBe(true);
     expect(casa('Estoque', 'toque')).toBe(false);
   });
+});
+
+it('o nome exato da tela vem antes, e o assunto por último', () => {
+  const t = [{ raiz: 'interno', nome: 'Recados' }, { raiz: 'servicos', nome: 'Serviços e preços' }, { raiz: 'equipe', nome: 'Equipe' }, { raiz: 'equipamentos', nome: 'Equipe de apoio' }];
+  const q = (d: string) => { const r = telasDe(t, { interno: 'conversa equipe', servicos: 'tabela' }, d); return [r.exatas.map((x) => x.raiz), r.outras.map((x) => x.raiz)]; };
+  expect(q('equipe')).toEqual([['equipe'], ['equipamentos', 'interno']]);
+  expect(q('servicos e precos')).toEqual([['servicos'], []]);
+  expect(q('abrir equipe')).toEqual([['equipe'], []]);
+  expect(q('tabela')).toEqual([[], ['servicos']]);
+  expect(q(' ')).toEqual([[], [...t.map((x) => x.raiz)]]);
 });
