@@ -8,7 +8,7 @@
   import { origemDe, type Origem } from '../../pecas/lugar';
   import { soCuida } from '../../atendimento/alergia';
   import { SISTEMAS } from '../sistemas';
-  import { fichasDaClinica } from '../ficha/estado.svelte';
+  import { fichasDaClinica } from '../ficha/lista';
   import { escreve } from '../numero';
   import { ate, faltaOuFaz } from '../tempo';
   import { proximaDose } from '../vacinas/regra';

@@ -2,7 +2,7 @@
   import { diaCheio, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Clinica } from '../nucleo/tipos';
-  import { comoTomar, unidades } from '../receita/leitura';
+  import { comoTomar, unidades } from '../receita/tomar';
   import { MOMENTOS, momentos } from './marca';
   import Pdfs from './Pdfs.svelte';
   import { por } from './respostas';

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { hora } from '../nucleo/tempo';
 import * as quem from './contextos';
-import { entende, foraDaqui, simples, type ParaQuem, type Passo } from './entende';
+import { entende, foraDaqui, type ParaQuem, type Passo } from './entende';
+import { simples } from './vazias';
 import { arruma, distancia, plano, Riscada } from './frase';
 import { quandoDito, type Dito } from './quando';
 

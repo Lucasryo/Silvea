@@ -6,7 +6,7 @@
   import Pop from '../../pecas/Pop.svelte';
   import type { Avaliacao, Ficha } from '../tipos';
   import { sessao } from '../../nucleo/sessao.svelte';
-  import { fichasDaClinica } from './estado.svelte';
+  import { fichasDaClinica } from './lista';
   import { daProfissao } from './regra';
   import { soCuida } from '../../atendimento/alergia';
   import NoTempo from './NoTempo.svelte';

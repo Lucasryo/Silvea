@@ -5,6 +5,7 @@ import { semAcento } from '../nucleo/texto';
 import type { Cargo, Centavos, Dia, Id, Permissao } from '../nucleo/tipos';
 import { arruma, plano, Riscada } from './frase';
 import { quandoDito, type Dito, type Tempo } from './quando';
+import { DO_TEMPO, VAZIAS } from './vazias';
 
 /**
  * O pedido em português vira uma fila de passos que o sistema já sabe fazer. É por regras: nada sai do navegador,
@@ -186,12 +187,7 @@ const TITULO = new Set(['seu', 'dona', 'sr', 'sra', 'senhor', 'senhora', 'pacien
 const LIGA = new Set(['de', 'da', 'do', 'dos', 'das', 'e']);
 const PARA = new Set(['para', 'pra', 'pro']);
 const DELE = new Set(['da', 'do', 'de', 'dela', 'dele']);
-const VAZIAS = new Set(('para pra pro pros pras a o as os da do de das dos em no na nos nas com sem por pelo pela favor um uma e ou que se ao aos ela ele dela dele eles hoje amanha agora consulta consultas horario hora horas agenda agendar sessao atendimento vez vezes meu minha meus medico medica uns umas so ai entao depois tambem urgente urgencia logo cedo la aqui ja mais ate dia dias semana mes manha tarde noite '
-  + 'dor febre tosse alergia enjoo pressao dormir infeccao gripe nausea coceira ansiedade casa trabalho escola empresa caixa clinica estoque valor pagamento parcela receita atestado exame exames pedido retorno encaixe recado mensagem tarefa ficha prontuario cadastro historico confirmacao lembrete whatsapp zap novo nova outro outra mesmo mesma ultima ultimo pode poderia faz fazer quero quer precisa vai vou precisar querer uso continuo avaliacao procedimento primeira rotina controle checkup jejum completo '
-  + 'causa motivo conta particular convenio possivel quanto antes tempo perto fim final comeco meio entre reuniao ferias almoco congresso feriado folga curso viagem mim voce gente nome aquele aquela esse essa este esta isso tudo certo ok obrigado obrigada ainda sempre bem muito pouco mundo qualquer algum alguma nenhum chegar sair vir marca marcar').split(' '));
-const DO_TEMPO = /^(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|feira|proxim[oa]|\d+h?)$/;
-/** Palavra que é do pedido, e não do nome: pode sobrar sem mudar de quem se fala. */
-export const ehDoPedido = (w: string, c: Pick<Contexto, 'tipos'>): boolean => VAZIAS.has(w) || DO_TEMPO.test(w) || (w.length > 3 && c.tipos.some((t) => semAcento(t.nome).split(/[^a-z]+/).includes(w)));
+
 interface Pal { t: string; i: number; f: number; alta: boolean; quebra: boolean }
 function palavras(r: Riscada): Pal[] {
   const v: Pal[] = [];
@@ -811,6 +807,3 @@ export function ajuste(frase: string, c: Contexto): Ajuste | null {
   const resta = r.resta.replace(/[|,.;:]+/g, ' ').replace(NO_AR, ' ').trim();
   return Object.keys(a).length && !resta ? a : null;
 }
-/** Só um verbo e um nome: a lista de nomes da busca já resolve com um Enter. */
-export const simples = (p: Passo[]): boolean =>
-  p.length === 1 && ['marcar', 'ficha', 'receita', 'recado', 'mensagem'].includes(p[0]!.faz) && !p[0]!.vira && Object.keys(p[0]!).filter((k) => !['faz', 'frase', 'quem', 'papel', 'sobrou'].includes(k)).length === 0 && p[0]!.faz !== 'mensagem';

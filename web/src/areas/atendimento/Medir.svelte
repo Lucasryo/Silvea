@@ -2,7 +2,7 @@
   import { recado } from '../../nucleo/api';
   import Abas from '../../pecas/novas/Abas.svelte';
   import Osso from '../../pecas/novas/Osso.svelte';
-  import { fichasDaClinica } from '../ficha/estado.svelte';
+  import { fichasDaClinica } from '../ficha/lista';
   import NoTempo from '../ficha/NoTempo.svelte';
   import Preenche from '../ficha/Preenche.svelte';
   import type { Avaliacao, Ficha } from '../tipos';

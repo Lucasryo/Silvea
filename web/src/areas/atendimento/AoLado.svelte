@@ -3,7 +3,7 @@
   import { sessao } from '../../nucleo/sessao.svelte';
   import { diaCheio, partes } from '../../nucleo/tempo';
   import { origemDe, type Origem } from '../../pecas/lugar';
-  import { fichasDaClinica } from '../ficha/estado.svelte';
+  import { fichasDaClinica } from '../ficha/lista';
   import Curva from '../ficha/Curva.svelte';
   import type { Ficha as Consulta } from '../../atendimento/ficha.svelte';
   import type Bicho3D from '../animal/corpo/Bicho3D.svelte';

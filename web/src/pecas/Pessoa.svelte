@@ -1,7 +1,7 @@
 <script lang="ts">
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
-  import { telefone } from '../pacientes/diz';
+  import { telefone } from '../pacientes/telefone';
   import Espia from './Espia.svelte';
   import { fichas } from './fichas.svelte';
   import Rosto from './Rosto.svelte';

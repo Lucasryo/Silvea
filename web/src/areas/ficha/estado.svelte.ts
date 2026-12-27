@@ -2,20 +2,9 @@ import { le, pede } from '../../nucleo/api';
 import { uuid7 } from '../../nucleo/id';
 import type { Id } from '../../nucleo/tipos';
 import type { Avaliacao, Contado, Ficha } from '../tipos';
-import { casa, ordemDe } from '../areas.svelte';
 import { pendentes } from '../pendente.svelte';
 import { SISTEMAS, type ParteId } from '../sistemas';
-import { celulas, erroDe, fichasDe, valoresDe, type Textos } from './regra';
-
-let lista: Promise<Ficha[]> | null = null;
-/** As definições moram no servidor e não mudam no meio do dia. A ordem é a de quem atende: primeiro as da área dele, depois as outras da clínica. */
-export const fichasDaClinica = (): Promise<Ficha[]> =>
-  (lista ??= Promise.all([le<{ itens: Ficha[] }>('/fichas'), casa.busca()])
-    .then(([r, a]) => fichasDe(r.itens, a.minha, ordemDe(a)))
-    .catch((e: unknown) => {
-      lista = null;
-      throw e;
-    }));
+import { celulas, erroDe, valoresDe, type Textos } from './regra';
 
 /** O que foi digitado e ainda não foi guardado. Fechar a gaveta sem querer não perde medida nenhuma. */
 const meio = new Map<string, { t: Textos; nota: string }>();

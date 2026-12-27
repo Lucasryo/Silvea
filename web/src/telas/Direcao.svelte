@@ -23,7 +23,6 @@
   import { plural } from '../nucleo/texto';
   import type { Centavos } from '../nucleo/tipos';
   import type { Opinioes } from '../relatorios/tipos';
-  import SemConta from '../pix/SemConta.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Faixa from '../pecas/novas/Faixa.svelte';
   import { naLinha } from '../pecas/novas/linha';
@@ -97,7 +96,7 @@
         </div>
       </section>
 
-      <div class="inteira"><SemConta de={primeiroDia(d.mes)} ate={ultimoDia(d.mes)} {esconde} /></div>
+      <div class="inteira">{#await import('../pix/SemConta.svelte') then { default: SemConta }}<SemConta de={primeiroDia(d.mes)} ate={ultimoDia(d.mes)} {esconde} />{/await}</div>
       <Pede v={pede} onabre={(q, x, de) => (pop = q === 'agenda' ? { q, foco: x.id.replace('agenda-', ''), de } : { q, de })} />
 
       <section class="caixa" aria-labelledby="t-ocupa">

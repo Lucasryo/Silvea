@@ -4,7 +4,7 @@
   import type { ParteId } from '../areas/sistemas';
   import { legenda } from '../areas/legenda.svelte';
   import { pal } from '../areas/palavras.svelte';
-  import { comoTomar } from '../receita/leitura';
+  import { comoTomar } from '../receita/tomar';
   import { onMount, untrack } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import type Corpo from '../corpo/Corpo.svelte';
@@ -18,8 +18,6 @@
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { naoTem, registraAlergia } from './alergia';
   import { comeca } from './comeca.svelte';
-  import Encerra from './Encerra.svelte';
-  import Sinais from './Sinais.svelte';
   import { passos as desfaz } from '../desfazer/passos.svelte';
   import { alta, diaCheio, diaLongo, duracao, horaDe, idadeDe, partes, semDomingo, somaDias } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
@@ -149,6 +147,8 @@
     }
   });
   onMount(() => {
+    // Desce depois da tela, e fica: a internet pode cair antes de encerrar.
+    if (f.minha && aberta) import('./Encerra.svelte').catch(() => {});
     if (f.minha && sessao.tem('ia_escrita')) {
       ia.busca().catch(() => {});
       if (sessao.tem('consulta_falada')) {
@@ -363,7 +363,7 @@
     <button class={['cel', { alergia: f.dados.alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', ...(contada && { sub: contada }), de: origemDe(e) })}>
       <Icone nome={f.dados.alergias.length || contada ? 'alerta' : f.dados.alergia_perguntada ? 'certo' : 'duvida'} /><span class="cresce"><b class="inteiro">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : f.dados.alergia_perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{contada ? `Contou alergia a ${contada}. Confira` : f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : f.dados.alergia_perguntada ? naoTem(f.dados.alergia_perguntada) : registraAlergia() ? 'Pergunte, e toque para guardar' : 'Toque para ver')}</small></span>
     </button>
-    {#if sessao.tem('modelos_especialidade')}<Sinais paciente={p.id} onabre={(de) => (pop = { q: 'medidas', ficha: 'sinais', de })} />{/if}
+    {#if sessao.tem('modelos_especialidade')}{#await import('./Sinais.svelte') then { default: Sinais }}<Sinais paciente={p.id} onabre={(de) => (pop = { q: 'medidas', ficha: 'sinais', de })} />{/await}{/if}
     {#if passos[0]}
       <button class="cel" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>
         <span class="cresce"><b class="corta">{alta(diaLongo(doDia(passos[0].quando)).split(', ')[1]!)}</b><small class="corta">{ultima?.marcas[0] ? `${nomeDaMarca(ultima.marcas[0])}, ${dizMarca(ultima.marcas[0])}` : (passos[0].resumo ?? `Com ${passos[0].profissional ?? ''}`)}</small></span>
@@ -504,11 +504,12 @@
     {/snippet}
   </Pop>
 {:else if pop?.q === 'encerrar'}
-  <Pop capa="assina" titulo="Encerrar o atendimento" sub="Depois disso o texto não muda. O que faltar entra como adendo." de={pop.de} largura={420} onfecha={fecha}>
+  {const de = $derived(pop.de)}
+  {#await import('./Encerra.svelte') then { default: Encerra }}<Pop capa="assina" titulo="Encerrar o atendimento" sub="Depois disso o texto não muda. O que faltar entra como adendo." {de} largura={420} onfecha={fecha}>
     {#snippet children(fechaPop)}
       <Encerra {f} {nome} {falta} {nLacunas} tratamentos={porContar} fecha={fechaPop} onresolve={resolve} onparte={abreParte} onguardou={guardou} />
     {/snippet}
-  </Pop>
+  </Pop>{/await}
 {:else if pop?.q === 'adendo'}
   {const de = $derived(pop.de)}
   {#await import('./PopAdendo.svelte') then { default: PopAdendo }}<PopAdendo atendimento={a.id} bind:texto={adendo} dita={Boolean(dita)} {de} onfecha={fecha} onassinado={() => f.recarrega()} />{/await}

@@ -12,7 +12,7 @@
   import Faixa from '../../pecas/novas/Faixa.svelte';
   import Osso from '../../pecas/novas/Osso.svelte';
   import Pop from '../../pecas/Pop.svelte';
-  import { fichasDaClinica } from '../ficha/estado.svelte';
+  import { fichasDaClinica } from '../ficha/lista';
   import Preenche from '../ficha/Preenche.svelte';
   import { diferenca, escreve } from '../numero';
   import { faltaOuFaz } from '../tempo';

@@ -170,6 +170,7 @@ const FALA_DIRETO = {
   'web/src/plataforma/console.ts': 'arquivo do painel',
   'web/src/corpo/modelo.ts': 'arquivo do próprio site',
   'web/src/areas/nutricao/corpo/modelo.ts': 'arquivo do próprio site',
+  'web/src/nucleo/pecaVelha.ts': 'só pergunta se a página do próprio site responde, antes de recarregar',
   'web/src/areas/animal/corpo/modelo.ts': 'arquivo do próprio site',
 };
 export const pedidoSolto = {

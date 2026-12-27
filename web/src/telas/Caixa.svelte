@@ -4,8 +4,6 @@
   import { aplica, doEstado, filtra, oque, quem, somas, type Coluna, type Estado, type Feito, type Sentido } from '../caixa/lista';
   import PopCancelar from '../caixa/PopCancelar.svelte';
   import PopConfirmar from '../caixa/PopConfirmar.svelte';
-  import PopLancamento from '../caixa/PopLancamento.svelte';
-  import PopLote from '../caixa/PopLote.svelte';
   import PopOrigem from '../caixa/PopOrigem.svelte';
   import Rio from '../caixa/Rio.svelte';
   import { esperando, formaDe, LADOS, nomeCategoria, rio, type Lado } from '../caixa/rio';
@@ -39,7 +37,6 @@
   import Valor from '../pecas/novas/Valor.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import SemConta from '../pix/SemConta.svelte';
   import { temPapel, voltou } from '../recibos/regra';
 
   // Quem vem da Direção já chega no mês, no dia ou na parte que tocou.
@@ -198,7 +195,7 @@
         </div>
       </section>
 
-      {#if mes <= mesDe(sessao.hoje)}<SemConta de={primeiroDia(mes)} ate={ultimoDia(mes)} />{/if}
+      {#if mes <= mesDe(sessao.hoje)}{#await import('../pix/SemConta.svelte') then { default: SemConta }}<SemConta de={primeiroDia(mes)} ate={ultimoDia(mes)} />{/await}{/if}
       <section aria-label="Lançamentos">
         <div class="controle" bind:this={controle}>
           <Abas nome="Estado" opcoes={ABAS} valor={estado} onmuda={(e) => { estado = e; quantos = PAGINA; }} />
@@ -265,12 +262,12 @@
   {#key pop}
     <!-- svelte-ignore state_referenced_locally -->
     {const p = pop}
-    {#if p.q === 'ver'}<PopLancamento l={p.l} irmas={irmas(p.l)} de={p.de} onfecha={() => some(p)} onvai={(q, l, de) => (pop = { q, l, de })} />
+    {#if p.q === 'ver'}{#await import('../caixa/PopLancamento.svelte') then { default: PopLancamento }}<PopLancamento l={p.l} irmas={irmas(p.l)} de={p.de} onfecha={() => some(p)} onvai={(q, l, de) => (pop = { q, l, de })} />{/await}
     {:else if p.q === 'confirmar'}<PopConfirmar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
     {:else if p.q === 'devolver'}{#await import('../pix/PopDevolver.svelte') then { default: PopDevolver }}<PopDevolver id={p.l.id} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />{/await}
     {:else if p.q === 'cancelar'}<PopCancelar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
     {:else if p.q === 'papel'}{#await import('../recibos/PopPago.svelte') then { default: PopPago }}<PopPago p={{ id: p.l.id, valor: p.l.valor, dia: p.l.dia, paciente: p.l.paciente, volta: voltou(p.l) }} titulo={p.l.descricao} de={p.de} onfecha={() => some(p)} />{/await}
-    {:else if p.q === 'lote'}<PopLote v={p.v} faz={p.faz} de={p.de} onfecha={() => some(p)} onpronto={(x) => { marca.limpa(); lote.poe(x); }} />
+    {:else if p.q === 'lote'}{#await import('../caixa/PopLote.svelte') then { default: PopLote }}<PopLote v={p.v} faz={p.faz} de={p.de} onfecha={() => some(p)} onpronto={(x) => { marca.limpa(); lote.poe(x); }} />{/await}
     {:else if p.q === 'ultimos'}{#await import('../caixa/PopUltimos.svelte') then { default: PopUltimos }}<PopUltimos de={p.de} onfecha={() => some(p)} onmudou={f.busca} />{/await}
     {:else if p.q === 'lancar'}{#await import('../caixa/PopLancar.svelte') then { default: PopLancar }}<PopLancar {dia} inicial={p.inicial} de={p.de} onfecha={() => some(p)} onmudou={(l) => { if (mesDe(l.dia) === mes) { so = null; estado = 'espera'; } void f.busca(); }} />{/await}
     {:else if p.q === 'origem' && d}<PopOrigem itens={d.itens} lado={p.lado} total={d.s[p.lado]} quando="Em {nome}. Toque numa parte para ver os lançamentos." de={p.de} onfecha={() => some(p)} onver={ver} />{/if}

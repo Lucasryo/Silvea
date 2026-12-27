@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fichasDaClinica } from '../areas/ficha/estado.svelte';
+  import { fichasDaClinica } from '../areas/ficha/lista';
   import { resumo } from '../areas/ficha/regra';
   import type { Avaliacao, Ficha } from '../areas/tipos';
   import { le } from '../nucleo/api';

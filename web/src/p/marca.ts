@@ -2,7 +2,7 @@
 import { diaDaSemana, partes, SEMANA } from '../nucleo/tempo';
 import type { Dia, Id, Instante, ItemReceita } from '../nucleo/tipos';
 import { semAcento } from '../nucleo/texto';
-import { leInstrucao } from '../receita/leitura';
+import { leInstrucao } from '../receita/tomar';
 
 export interface Vaga { profissional_id: Id; inicio: Instante; fim: Instante }
 /** Um horário do dia, com quem pode atender nele. */

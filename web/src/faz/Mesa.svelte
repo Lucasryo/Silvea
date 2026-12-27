@@ -5,10 +5,10 @@
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import type { Caso } from './caso.svelte';
-  import { simples, type Passo } from './entende';
+  import type { Passo } from './entende';
+  import { simples } from './vazias';
   import { pedindo } from './estado.svelte';
   import Gotas from './Gotas.svelte';
-  import { lePedido } from './leitor';
   import { contexto, quemAberto, type Aberto } from './mundo';
   import { caso, segue } from './regras';
 
@@ -27,6 +27,8 @@
   let gotas = $state<ReturnType<typeof Gotas>>();
   let botao = $state<HTMLButtonElement>();
   pedindo.volta = null;
+  // O leitor desce enquanto a pessoa ainda escreve.
+  const leitor = import('./leitor').catch(() => null);
   let aberto: Promise<Aberto | null> | undefined;
   const c = $derived(casos[vez]);
   $effect(() => ontem(casos.length));
@@ -37,8 +39,8 @@
     // Espera a pessoa parar: "marca a Nair" não pode virar pedido no meio do nome.
     let vale = true;
     const id = setTimeout(async () => {
-      const r = await lePedido(t, contexto());
-      if (!vale) return;
+      const r = await (await leitor)?.lePedido(t, contexto());
+      if (!vale || !r) return;
       const v = simples(r.passos) ? [] : r.passos;
       lida = r.lida;
       visto = t;

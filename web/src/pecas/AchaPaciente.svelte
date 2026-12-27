@@ -5,7 +5,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { idadeDe } from '../nucleo/tempo';
   import type { Lista, PacienteCurto } from '../nucleo/tipos';
-  import { telefone } from '../pacientes/diz';
+  import { telefone } from '../pacientes/telefone';
   import Rosto from './Rosto.svelte';
   import { andou } from './lugar';
 

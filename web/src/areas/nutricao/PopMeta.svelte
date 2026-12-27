@@ -3,7 +3,7 @@
   import { le } from '../../nucleo/api';
   import type { Origem } from '../../pecas/lugar';
   import Pop from '../../pecas/Pop.svelte';
-  import { fichasDaClinica } from '../ficha/estado.svelte';
+  import { fichasDaClinica } from '../ficha/lista';
   import { escreve, leNumero } from '../numero';
   import type { Avaliacao, Conta } from '../tipos';
   import type { Mesa } from './mesa.svelte';

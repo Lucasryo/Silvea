@@ -10,7 +10,7 @@ const le = vi.fn(async (u: string) => {
 });
 vi.mock('../nucleo/api', () => ({ le }));
 const { acha } = await import('./acha');
-const { ehDoPedido } = await import('./entende');
+const { ehDoPedido } = await import('./vazias');
 const { recepcao } = await import('./contextos');
 const doPedido = (w: string): boolean => ehDoPedido(w, recepcao);
 const v = async (t: string, tutor = false) => { const r = await acha(t, { doPedido, tutor }); return [r.por, r.certos.map((x) => x.id), r.quase.map((x) => x.id)]; };

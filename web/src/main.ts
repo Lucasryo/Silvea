@@ -5,17 +5,10 @@ import { gotaNoToque } from './pecas/toque';
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { app } from './nucleo/app.svelte';
+import { recarrega } from './nucleo/pecaVelha';
 import { ouveTropecos } from './nucleo/tropeco';
 
-// Depois de publicar uma versão nova, a peça antiga some do servidor. Recarrega uma vez só.
-addEventListener('vite:preloadError', (e) => {
-  const k = 'silvea.recarregou';
-  if (Date.now() - Number(sessionStorage.getItem(k) ?? 0) < 60_000) return;
-  e.preventDefault();
-  sessionStorage.setItem(k, String(Date.now()));
-  location.reload();
-});
-
+addEventListener('vite:preloadError', () => void recarrega(Date.now(), '/', () => location.reload()));
 ouveTropecos('/api/v1/tropeco', () => location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || location.pathname.split('/')[1] || 'inicio');
 // Em `painel` só existe a plataforma, que é outro pacote. Hoje o servidor entrega esta página lá também.
 if (location.hostname.startsWith('painel.')) location.replace('/plataforma/');

@@ -327,8 +327,11 @@
   .opc .dupla {
     grid-template-columns: 14px minmax(0, 1fr);
   }
+  /* Aqui o de antes é uma frase inteira, não um número: pode quebrar. */
   .opc .antes {
     grid-column: 2;
+    white-space: normal;
+    line-height: 1.3;
   }
   .opc .antes:empty {
     display: none;

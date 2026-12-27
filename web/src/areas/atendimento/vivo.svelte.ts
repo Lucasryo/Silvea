@@ -5,7 +5,6 @@ import { plural } from '../../nucleo/texto';
 import type { ArcadaApi, Atendimento } from '../../nucleo/tipos';
 import { andamento, type Programa } from '../casa/regra';
 import type { Contas } from '../calculos/estado.svelte';
-import { fichasDaClinica } from '../ficha/estado.svelte';
 import { escreve } from '../numero';
 import type { PlanoCurto } from '../nutricao/tipos';
 import type { Parte, ParteId } from '../sistemas';
@@ -62,7 +61,7 @@ export class Vivo {
   }
   async #busca(id: ParteId): Promise<void> {
     if (id === 'medidas' || id === 'exame' || id === 'escalas') {
-      this.fichas = await fichasDaClinica();
+      this.fichas = await (await import('../ficha/lista')).fichasDaClinica();
       this.av = await this.#itens<Avaliacao>('avaliacoes');
     } else if (id === 'plano') this.planos = await this.#itens<PlanoCurto>('planos-alimentares');
     else if (id === 'tratamento') this.trat = await this.#itens<Tratamento>('tratamentos');

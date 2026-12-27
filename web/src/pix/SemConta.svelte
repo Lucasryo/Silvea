@@ -11,7 +11,6 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import type { Balcao } from './chave';
-  import PopReceber from './PopReceber.svelte';
 
   /** O que foi atendido e ninguém pôs numa conta. Não soma no dinheiro: a tela diz quantos são e leva até eles. */
   const { de, ate, esconde = false }: { de?: Dia; ate?: Dia; esconde?: boolean } = $props();
@@ -49,7 +48,7 @@
     {/snippet}
   </Pop>
 {/if}
-{#if cobra}<PopReceber compromisso={cobra.visita} b={cobra.b} de={cobra.de} onfecha={() => (cobra = null)} onmudou={f.busca} />{/if}
+{#if cobra}{const c = $derived(cobra)}{#await import('./PopReceber.svelte') then { default: PopReceber }}<PopReceber compromisso={c.visita} b={c.b} de={c.de} onfecha={() => (cobra = null)} onmudou={f.busca} />{/await}{/if}
 
 <style>
   li {

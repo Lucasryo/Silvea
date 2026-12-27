@@ -12,7 +12,7 @@
   import type { Falta } from './evolucao';
   import type { Ficha } from './ficha.svelte';
 
-  /** O fim da consulta: o que ainda falta, a sessão que conta no tratamento e o PIN. Vem junto com a consulta, para abrir também sem internet. */
+  /** O fim da consulta: o que ainda falta, a sessão que conta no tratamento e o PIN. Desce logo depois da consulta, para abrir também sem internet. */
   interface Props { f: Ficha; nome: string; falta: Falta[]; nLacunas: number; tratamentos: Tratamento[]; fecha: () => void; onresolve: (x: Falta, de: Origem) => void; onparte: (p: ParteId | null, ficha: string, de: Origem) => void; onguardou: (p: ParteId | null) => void }
   const { f, nome, falta, nLacunas, tratamentos, fecha, onresolve, onparte, onguardou }: Props = $props();
   const id = $derived(f.dados.id);
