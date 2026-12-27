@@ -173,7 +173,7 @@
   <EscolheMes {mes} onmuda={vaiMes} />
   {#if mes !== mesDe(sessao.hoje)}<button class="bt surge" onclick={() => vaiMes(mesDe(sessao.hoje))}>Este mês</button>{/if}
   <span class="cresce"></span>
-  {#if sessao.tem('pix_automatico')}<button class="bt" onclick={(e) => (pop = { q: 'ultimos', de: origemDe(e) })}>Últimos Pix</button>{/if}{#if edita}<button class="bt" onclick={() => rota.vai('/extrato')}>Conferir com o banco</button>{/if}<button class="bt" onclick={() => rota.vai('/adiante')}>Próximos 90 dias</button><button class="bt" onclick={() => rota.vai('/devedores')}>Quem deve</button>{#if edita}<button class="bt tinta" onclick={(e) => (pop = { q: 'lancar', de: origemDe(e) })}>Lançar</button>{/if}
+  {#if sessao.tem('pix_automatico')}<button class="bt" onclick={(e) => (pop = { q: 'ultimos', de: origemDe(e) })}>Últimos Pix</button>{/if}{#if edita}<button class="bt" onclick={() => rota.vai('/extrato')}>Conferir com o banco</button>{/if}{#if sessao.tem('previsao_caixa')}<button class="bt" onclick={() => rota.vai('/adiante')}>Próximos 90 dias</button>{/if}<button class="bt" onclick={() => rota.vai('/devedores')}>Quem deve</button>{#if edita}<button class="bt tinta" onclick={(e) => (pop = { q: 'lancar', de: origemDe(e) })}>Lançar</button>{/if}
 </Faixa>
 
 <div class="pagina">

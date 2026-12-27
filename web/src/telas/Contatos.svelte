@@ -27,8 +27,12 @@
   /** Quem procurou a clínica e ainda não veio. Marcou ou chegou: a agenda anda com o cartão sozinha. */
   type Parte = '' | 'origens' | 'campanhas';
   type Aberto = { q: 'contato'; id: Id; de: Ponto } | { q: 'ficha'; c: Contato | null; de: Ponto } | { q: 'origem'; o: DaOrigem; de: Ponto } | { q: 'motivo'; c: Contato; de: Ponto };
-  const parte = $derived((rota.pedacos[1] ?? '') as Parte);
   const temQuadro = $derived(sessao.tem('novos_contatos'));
+  /** Endereço guardado de uma parte que a clínica não tem mais abre a que ela tem. */
+  const parte = $derived.by((): Parte => {
+    const p = (rota.pedacos[1] ?? '') as Parte;
+    return !temQuadro ? 'campanhas' : p === 'campanhas' && !sessao.tem('campanhas') ? '' : p;
+  });
   let pop = $state<Aberto | null>(null);
   let filtro = $state('');
   let dias = $state(30);
@@ -91,13 +95,13 @@
   <header class="ferramentas">
     <nav class="abas" aria-label="Partes de Contatos">{#each ABAS as a (a.v)}<a href="/contatos{a.v ? `/${a.v}` : ''}" aria-current={parte === a.v ? 'page' : undefined} {@attach liga}>{a.t}</a>{/each}</nav>
     <span class="cresce"></span>
-    {#if !parte && temQuadro}
+    {#if !parte}
       <label class="acha"><Icone nome="busca" /><input type="search" placeholder="Achar no quadro" aria-label="Achar no quadro" bind:value={filtro} /></label>
       <button class="bt tinta" onclick={(e) => (pop = { q: 'ficha', c: null, de: origemDe(e) })}>Novo contato</button>
     {/if}
   </header>
 
-  {#if parte === 'campanhas' || !temQuadro}
+  {#if parte === 'campanhas'}
     <Campanhas />
   {:else if parte === 'origens'}
     <div class="linha larga quebra"><p class="apoio">Cada faixa afina de quem falou para quem marcou e quem veio.</p>

@@ -46,6 +46,7 @@ if (!quieto) {
     el.style.setProperty('--i', String([...el.parentElement!.children].indexOf(el) % 5));
     aparece.observe(el);
   });
+  todos('.barras').forEach((el) => aparece.observe(el));
 }
 
 // O Assistente trabalhando: a frase é escrita, sobe, a gota lê e a resposta chega. Tudo já está no HTML.
@@ -115,14 +116,47 @@ for (const palco of todos<HTMLElement>('[data-palco]')) {
   else void mostra(0);
 }
 
-// Quem pede: uma lista por cargo.
+// A cena de arrastar só desce quando está para aparecer. Sem ela, fica na tela a resposta pronta.
+for (const m of todos<HTMLElement>('[data-muda]')) {
+  const chega = new IntersectionObserver(([v]) => {
+    if (!v!.isIntersecting) return;
+    chega.disconnect();
+    void import('./arrasta').then(({ ligaMuda }) => ligaMuda(m, quieto), () => undefined);
+  }, { rootMargin: '600px' });
+  chega.observe(m);
+}
+
+// Quem pede: uma lista por cargo. O fundo branco escorrega de um para o outro.
 for (const caixa of todos<HTMLElement>('[data-abas]')) {
   const botoes = todos<HTMLButtonElement>('.abas button', caixa);
   const listas = todos<HTMLElement>('dl', caixa);
+  const abas = botoes[0]!.parentElement!;
+  const marca = (b: HTMLElement): void => {
+    abas.style.setProperty('--x', `${b.offsetLeft}px`);
+    abas.style.setProperty('--y', `${b.offsetTop}px`);
+    abas.style.setProperty('--l', `${b.offsetWidth}px`);
+    abas.classList.add('corre');
+  };
+  new ResizeObserver(() => marca(botoes.find((x) => x.getAttribute('aria-pressed') === 'true')!)).observe(abas);
   botoes.forEach((b, i) => b.addEventListener('click', () => {
     botoes.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    marca(b);
     listas.forEach((l, k) => { l.toggleAttribute('data-ligada', k === i); l.toggleAttribute('data-trocou', k === i); });
   }));
+}
+
+// Nesta página: a gota desce com a leitura e para na parte que está na tela.
+for (const indice of todos<HTMLElement>('.meio-guia nav ol')) {
+  const links = todos<HTMLAnchorElement>('a', indice);
+  const partes = links.map((a) => document.getElementById(a.hash.slice(1))!);
+  const marca = (): void => {
+    const n = Math.max(0, partes.findLastIndex((h) => h.getBoundingClientRect().top < innerHeight * 0.35));
+    links.forEach((a, i) => a.setAttribute('aria-current', i === n ? 'location' : 'false'));
+    indice.style.setProperty('--y', `${links[n]!.offsetTop + links[n]!.offsetHeight / 2 - 4.5}px`);
+    indice.classList.add('le');
+  };
+  addEventListener('scroll', () => requestAnimationFrame(marca), { passive: true });
+  new ResizeObserver(marca).observe(indice);
 }
 
 // O dia do canhoto é sempre o próximo de verdade: quem abre o site em junho não vê dezembro.

@@ -19,6 +19,7 @@
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import PopRecebi, { type Marcada } from './PopRecebi.svelte';
+  import { difere } from './noSite';
   import Planos from './Planos.svelte';
   import { atraso, type Fatura, type Mes } from './sistema';
 
@@ -67,7 +68,7 @@
 </script>
 
 <Faixa>
-  <Abas nome="Cobrança" opcoes={[{ v: 'mes', t: 'Mensalidades' }, { v: 'planos', t: 'Planos' }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : 'planos')} naFaixa />
+  <Abas nome="Cobrança" opcoes={[{ v: 'mes', t: 'Mensalidades' }, { v: 'planos', t: 'Planos', ponto: planos.some((p) => difere(p)) }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : 'planos')} naFaixa />
   <span class="cresce"></span>
   {#if aba === 'planos'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Criar plano</button>{/if}{:else}<Acha bind:valor={busca} nome="Achar clínica" dica="Achar clínica" />{/if}
 </Faixa>

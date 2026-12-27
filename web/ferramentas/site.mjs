@@ -1,12 +1,22 @@
 /**
- * As páginas do site, escritas a partir de `site-conteudo.mjs` antes de o Vite ler as entradas. O texto sai pronto
- * no HTML, para a busca e para quem responde com IA. O que é gerado não vai para o repositório.
+ * As páginas do site, escritas a partir de `site-conteudo.mjs` e `site-guias.mjs` antes de o Vite ler as entradas. O
+ * texto sai pronto no HTML, para a busca e para quem responde com IA. O que é gerado não vai para o repositório.
+ *
+ * O endereço de cada página é limpo, `/odontologia/`, e quem serve assim é `servidor/silvea/src/site.rs`, que também
+ * troca `https://silvea.invalid` pelo domínio de verdade. No Vite de desenvolvimento, as páginas ficam em `/vitrine/`.
  */
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CENAS, COMPARA, CONTROLE, GARANTIAS, PEDIDOS, PERGUNTAS, PERGUNTAS_IA, PLANOS, PROFISSOES, TESTE } from './site-conteudo.mjs';
+import { ATUALIZADO, CENAS, COMPARA, CONTROLE, GARANTIAS, MUDA, PEDIDOS, PERGUNTAS, PERGUNTAS_IA, PLANOS, PROFISSOES, TESTE } from './site-conteudo.mjs';
+import { CONFERIDO, GUIAS } from './site-guias.mjs';
 
 const RAIZ = fileURLToPath(new URL('../vitrine/', import.meta.url));
+const DOMINIO = 'https://silvea.invalid';
+/** Onde as páginas moram enquanto se escreve: `/` no site de verdade, `/vitrine/` no Vite. */
+let BASE = '/vitrine/';
+const casaDe = (caminho = '') => `${BASE}${caminho && `${caminho}/`}`;
+const inteiro = (caminho = '') => `${DOMINIO}/${caminho && `${caminho}/`}`;
+const porExtenso = (dia) => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${dia}T00:00:00Z`));
 const e = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const foto = (nome, alt, classe, { primeiro = false, tamanhos = '(max-width: 620px) 220vw, 100vw' } = {}) =>
@@ -18,8 +28,11 @@ const peca = (area, alt) => {
 };
 /** A foto da profissão, em pé. O foco diz onde está o assunto, para o corte deitado não perder o rosto. */
 const FOCO = JSON.parse(readFileSync(new URL('../src/vitrine/oficios/foco.json', import.meta.url), 'utf8'));
-const oficio = (area, tamanhos) =>
-  `<img src="/src/vitrine/oficios/${area}-640.avif"${tamanhos ? ` srcset="/src/vitrine/oficios/${area}-640.avif 640w, /src/vitrine/oficios/${area}-1280.avif 1280w" sizes="${tamanhos}"` : ''} width="640" height="800" style="object-position:50% ${FOCO[area]}%" alt="" loading="lazy" decoding="async" />`;
+const RETRATO = {
+  medica: 'Médica ausculta um paciente que sorri', odonto: 'Sorriso de perto', veterinaria: 'Cachorro caramelo sentado no campo', nutricao: 'Cesta com legumes e frutas colhidos', psicologia: 'Poltrona vazia ao lado da janela, com sol da tarde', fisioterapia: 'Fisioterapeuta avalia as costas de uma paciente sentada', fono: 'Mulher sopra bolhas de sabão ao ar livre', terapia_ocupacional: 'Mãos de criança encaixam blocos de madeira', estetica: 'Massagem no rosto com pedra de quartzo rosa', podologia: 'Pés descalços na grama',
+};
+const oficio = (area, tamanhos, alt = '') =>
+  `<img src="/src/vitrine/oficios/${area}-640.avif"${tamanhos ? ` srcset="/src/vitrine/oficios/${area}-640.avif 640w, /src/vitrine/oficios/${area}-1280.avif 1280w" sizes="${tamanhos}"` : ''} width="640" height="800" style="object-position:50% ${FOCO[area]}%" alt="${alt}" loading="lazy" decoding="async" />`;
 
 const gota = (veio = '#fff') =>
   `<svg width="26" height="26" viewBox="3 6.4 40 40" aria-hidden="true"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B"/><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="${veio}" stroke-width="4.4"/></g></svg>`;
@@ -30,13 +43,13 @@ const conversar = (texto, classe = 'bt claro', clinica = '') => `<a class="${cla
 const topo = () => `
     <a class="pula" href="#conteudo">Ir para o conteúdo</a>
     <header class="barra">
-      <a class="marca" href="/vitrine/">${gota()} silvea</a>
+      <a class="marca" href="${BASE}">${gota()} silvea</a>
       <nav aria-label="Principal">
-        <a href="/vitrine/assistente/">Assistente</a>
+        <a href="${casaDe('assistente')}">Assistente</a>
         <button type="button" popovertarget="menu-profissoes">Profissões</button>
-        <a href="/vitrine/planos/">Planos</a>
-        <a href="/vitrine/seguranca/">Segurança</a>
-        <a href="/vitrine/#perguntas">Perguntas</a>
+        <a href="${casaDe('planos')}">Planos</a>
+        <a href="${casaDe('seguranca')}">Segurança</a>
+        <a href="${casaDe('guias')}">Guias</a>
       </nav>
       <button type="button" class="entrar" popovertarget="pop-entrar">Entrar</button>
       ${abrir(`Testar ${TESTE} dias`, 'bt so-largo')}
@@ -45,17 +58,18 @@ const topo = () => `
 
     <div id="menu-profissoes" class="pop menu-profissoes" popover>
       <ul>
-${PROFISSOES.map((p) => `        <li><a href="/vitrine/${p.caminho}/">${oficio(p.area)}<span>${p.nome}</span></a></li>`).join('\n')}
+${PROFISSOES.map((p) => `        <li><a href="${casaDe(p.caminho)}">${oficio(p.area)}<span>${p.nome}</span></a></li>`).join('\n')}
       </ul>
     </div>
 
     <div id="menu-celular" class="pop menu-celular" popover>
       <ul>
-        <li><a href="/vitrine/assistente/">Assistente</a></li>
-        <li><a href="/vitrine/#profissoes">Profissões</a></li>
-        <li><a href="/vitrine/planos/">Planos</a></li>
-        <li><a href="/vitrine/seguranca/">Segurança</a></li>
-        <li><a href="/vitrine/#perguntas">Perguntas</a></li>
+        <li><a href="${casaDe('assistente')}">Assistente</a></li>
+        <li><a href="${BASE}#profissoes">Profissões</a></li>
+        <li><a href="${casaDe('planos')}">Planos</a></li>
+        <li><a href="${casaDe('seguranca')}">Segurança</a></li>
+        <li><a href="${casaDe('guias')}">Guias</a></li>
+        <li><a href="${BASE}#perguntas">Perguntas</a></li>
       </ul>
       ${abrir(`Testar ${TESTE} dias`)}
     </div>
@@ -79,15 +93,19 @@ const rodape = () => `
         </div>
         <nav aria-label="Profissões">
           <h2>Profissões</h2>
-          <ul class="duas">${PROFISSOES.map((p) => `<li><a href="/vitrine/${p.caminho}/">${p.nome}</a></li>`).join('')}</ul>
+          <ul class="duas">${PROFISSOES.map((p) => `<li><a href="${casaDe(p.caminho)}">${p.nome}</a></li>`).join('')}</ul>
+        </nav>
+        <nav aria-label="Guias">
+          <h2>Guias</h2>
+          <ul>${GUIAS.map((g) => `<li><a href="${casaDe(`guias/${g.caminho}`)}">${g.nome}</a></li>`).join('')}</ul>
         </nav>
         <nav aria-label="Silvea">
           <h2>Silvea</h2>
           <ul>
-            <li><a href="/vitrine/assistente/">Assistente com IA</a></li>
-            <li><a href="/vitrine/planos/">Planos</a></li>
-            <li><a href="/vitrine/seguranca/">Segurança</a></li>
-            <li><a href="/vitrine/#perguntas">Perguntas</a></li>
+            <li><a href="${casaDe('assistente')}">Assistente com IA</a></li>
+            <li><a href="${casaDe('planos')}">Planos</a></li>
+            <li><a href="${casaDe('seguranca')}">Segurança</a></li>
+            <li><a href="${BASE}#perguntas">Perguntas</a></li>
             <li>${abrir('Abrir minha clínica', '')}</li>
             <li>${conversar('Conversar no WhatsApp', '')}</li>
           </ul>
@@ -166,6 +184,32 @@ const pedidos = () => `
           <div class="abas" role="group" aria-label="Quem pede">${PEDIDOS.map((g, i) => `<button type="button" aria-pressed="${i === 0}">${g.quem}</button>`).join('')}</div>
 ${PEDIDOS.map((g, i) => `          <dl${i ? '' : ' data-ligada'} aria-label="${g.quem}">${g.frases.map(([f, r]) => `<div><dt>${f}</dt><dd>${r}</dd></div>`).join('')}</dl>`).join('\n')}
         </div>`;
+/** Arrastar ou falar: a agenda e a frase são a mesma coisa. Sem o código, fica a cena pronta, que se entende parada. */
+const muda = () => {
+  const { dono, dias, horas, de, para, vizinhos } = MUDA;
+  const [d, h] = para.split('.').map(Number);
+  const casa = (onde) => { const [x, y] = onde.split('.').map(Number); return `style="grid-area:${y + 2}/${x + 2}"`; };
+  const troca = (nome, lista, i) => `<span class="troca" data-largo="${lista.reduce((a, b) => (b.length > a.length ? b : a))}"><span class="giro" aria-hidden="true"><b>${lista[i]}</b></span><select aria-label="${nome}">${lista.map((x, k) => `<option${k === i ? ' selected' : ''}>${x}</option>`).join('')}</select></span>`;
+  return `<div class="mesa" data-muda>
+          <p class="frase">Muda a Rosa para ${troca('Dia', dias, d)} às ${troca('Hora', horas, h)}</p>
+          <div class="agenda">
+            <p class="dono"><b>${dono}</b><small>Nomes inventados</small></p>
+            <div class="dias" data-de="${de}" data-para="${para}" data-mostra="${MUDA.mostra}" data-ocupadas="${vizinhos.map(([o]) => o).join(' ')}">
+              ${dias.map((x, i) => `<span data-dia-nome style="grid-area:1/${i + 2}"${i === d ? ' class="vale"' : ''} aria-hidden="true">${x}</span>`).join('')}
+              ${horas.map((x, i) => `<span data-hora-nome style="grid-area:${i + 2}/1"${i === h ? ' class="vale"' : ''} aria-hidden="true">${x}</span><i style="grid-row:${i + 2}"></i>`).join('')}
+              ${vizinhos.map(([o, n, q]) => `<span class="vizinho" ${casa(o)} aria-hidden="true">${n}<small>${q}</small></span>`).join('')}
+              <span class="abriu" ${casa(de)} aria-hidden="true"><b>abriu</b><small>${MUDA.espera}<span> pode vir</span></small></span>
+              <span class="mira" ${casa(para)} aria-hidden="true"></span>
+              <button type="button" class="carta" ${casa(para)} aria-label="Rosa, retorno, ${dias[d]} às ${horas[h]}"><b>Rosa</b><small>retorno</small></button>
+            </div>
+          </div>
+          <div class="folga">
+            <p class="saiu">Rosa está na ${dias[d]}, às ${horas[h]}. A vaga da ${dias[de.split('.')[0]]} às ${horas[de.split('.')[1]]} já tem quem queira.</p>
+            <p class="volta"><button type="button" class="bt claro" data-volta hidden disabled>Desfazer</button><button type="button" class="liso" data-denovo hidden>Ver de novo</button></p>
+          </div>
+          <svg class="mao" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" hidden><path d="M2 2l6.4 18.2 3.1-7.5 7.7-2.9z"/><circle cx="2" cy="2" r="13"/></svg>
+        </div>`;
+};
 const controle = () => `<div class="na-paisagem">${foto('fisioterapia', '', 'fundo')}<ul class="controle">${CONTROLE.map(([t, d, l]) => `
           <li data-revela><h3>${t}</h3><p>${d}</p><ul>${l.map((x) => `<li>${x}</li>`).join('')}</ul></li>`).join('')}
         </ul></div>`;
@@ -173,7 +217,7 @@ const controle = () => `<div class="na-paisagem">${foto('fisioterapia', '', 'fun
 /* ---------- planos ---------- */
 const planos = (nivel = 'h3') => `<ul class="planos">${PLANOS.map((p, i) => `
           <li data-revela${i === 1 ? ' class="meio"' : ''}><${nivel}>${p.nome}</${nivel}><p class="tamanho">${p.tamanho}</p><p>${p.para}</p>
-            ${abrir(`Testar ${TESTE} dias`, i === 1 ? 'bt' : 'bt claro')}
+            ${abrir(`Testar ${TESTE} dias`)}
             <p class="antes">${p.antes}</p><ul>${p.mais.map((m) => `<li>${m}</li>`).join('')}</ul></li>`).join('')}
         </ul>`;
 const celula = (v) => (typeof v === 'string' ? `<td>${v}</td>` : v ? '<td><i class="tem"></i><span class="so-leitor">Incluído</span></td>' : '<td><i class="nao"></i><span class="so-leitor">Não incluído</span></td>');
@@ -184,7 +228,7 @@ ${COMPARA.map(([grupo, linhas]) => `          <tbody><tr><th scope="rowgroup" co
         </table></div>`;
 
 const galeria = () => `<ul class="galeria">${PROFISSOES.map((p) => `
-          <li data-revela><a href="/vitrine/${p.caminho}/" class="a-${p.id}">
+          <li data-revela><a href="${casaDe(p.caminho)}" class="a-${p.id}">
             <b>${p.nome}</b><small>${p.tem[0][0]}</small>
             ${peca(p.area, `${p.tem[0][0]}, no sistema para ${p.fala}`)}
           </a></li>`).join('')}
@@ -196,7 +240,7 @@ const outras = (menos) => `
         <div class="alto-passa"><h2>Outras profissões</h2>
           <p class="setas" hidden><button type="button" data-lado="-1" aria-label="Ver as anteriores" disabled>${seta('M15 5l-7 7 7 7')}</button><button type="button" data-lado="1" aria-label="Ver as próximas">${seta('M9 5l7 7-7 7')}</button></p></div>
         <ul class="fila">${PROFISSOES.filter((p) => p.id !== menos).map((p) => `
-          <li><a href="/vitrine/${p.caminho}/" draggable="false"><span class="vt-${p.id}">${oficio(p.area)}</span><b>${p.nome}</b><small>${p.tem[0][0]}</small></a></li>`).join('')}
+          <li><a href="${casaDe(p.caminho)}" draggable="false"><span class="vt-${p.id}">${oficio(p.area)}</span><b>${p.nome}</b><small>${p.tem[0][0]}</small></a></li>`).join('')}
         </ul>
         <p class="andou" aria-hidden="true"><i></i></p>
       </section>`;
@@ -248,14 +292,48 @@ const NUMEROS = [
   ['0', 'para instalar: abre no celular e no computador'],
 ];
 
-const ORGANIZACAO = { '@type': 'Organization', name: 'Silvea' };
-const app = (descricao, publico) => ({
-  '@type': 'SoftwareApplication', name: 'Silvea', applicationCategory: 'BusinessApplication', operatingSystem: 'Web', inLanguage: 'pt-BR',
-  description: descricao, publisher: ORGANIZACAO, audience: { '@type': 'BusinessAudience', audienceType: publico },
+/* ---------- o que a busca e a IA leem ---------- */
+const QUEM = { '@id': `${DOMINIO}/#silvea` };
+const FIGURA = { '@type': 'ImageObject', url: `${DOMINIO}/compartilhar.jpg`, width: 1200, height: 630 };
+const ORGANIZACAO = {
+  '@type': 'Organization', ...QUEM, name: 'Silvea', url: `${DOMINIO}/`, slogan: 'Você pede. A Silvea faz.', description: PERGUNTAS[0][1],
+  logo: { '@type': 'ImageObject', url: `${DOMINIO}/app/icone-512.png`, width: 512, height: 512 }, image: FIGURA, areaServed: { '@type': 'Country', name: 'Brasil' }, knowsLanguage: 'pt-BR',
+};
+const SITE = { '@type': 'WebSite', '@id': `${DOMINIO}/#site`, name: 'Silvea', url: `${DOMINIO}/`, inLanguage: 'pt-BR', publisher: QUEM };
+const app = (onde, descricao, publico, tem) => ({
+  '@type': 'SoftwareApplication', '@id': `${inteiro(onde)}#sistema`, name: 'Silvea', url: inteiro(onde), applicationCategory: 'BusinessApplication', operatingSystem: 'Web', inLanguage: 'pt-BR',
+  description: descricao, featureList: tem, image: FIGURA, publisher: QUEM, audience: { '@type': 'BusinessAudience', audienceType: publico },
 });
 const faqDados = (lista) => ({ '@type': 'FAQPage', mainEntity: lista.map(([q, r]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: r } })) });
 
-const pagina = ({ titulo, descricao, classe, corpo, dados }) => `<!doctype html>
+/**
+ * `onde` é o endereço da página, `migalhas` é o caminho até ela, e `guia` diz quando o texto foi conferido na norma.
+ * Página que não é para a busca vem sem `onde`.
+ */
+const pagina = ({ onde, titulo, descricao, classe, corpo, dados = [], migalhas = [], guia = null }) => {
+  const endereco = inteiro(onde);
+  const folha = {
+    '@type': 'WebPage', '@id': `${endereco}#pagina`, url: endereco, name: titulo, description: descricao, inLanguage: 'pt-BR', isPartOf: { '@id': SITE['@id'] }, primaryImageOfPage: FIGURA, dateModified: guia ?? ATUALIZADO,
+    ...(guia ? {} : { about: QUEM }),
+    ...(migalhas.length ? { breadcrumb: { '@id': `${endereco}#caminho` } } : {}),
+  };
+  const caminho = migalhas.length ? [{ '@type': 'BreadcrumbList', '@id': `${endereco}#caminho`, itemListElement: [['Silvea', ''], ...migalhas].map(([name, para], i) => ({ '@type': 'ListItem', position: i + 1, name, item: inteiro(para) })) }] : [];
+  const busca = onde === undefined ? '<meta name="robots" content="noindex" />' : `<link rel="canonical" href="${endereco}" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta property="og:type" content="${guia ? 'article' : 'website'}" />
+    <meta property="og:site_name" content="Silvea" />
+    <meta property="og:title" content="${e(titulo)}" />
+    <meta property="og:description" content="${e(descricao)}" />
+    <meta property="og:url" content="${endereco}" />
+    <meta property="og:image" content="${FIGURA.url}" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Colinas verdes sob o céu claro, com o nome Silvea" />
+    <meta property="og:locale" content="pt_BR" />${guia ? `
+    <meta property="article:modified_time" content="${guia}" />` : ''}
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': [ORGANIZACAO, SITE, folha, ...caminho, ...dados] }).replace(/</g, '\\u003c')}</script>`;
+  return `<!doctype html>
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
@@ -264,19 +342,14 @@ const pagina = ({ titulo, descricao, classe, corpo, dados }) => `<!doctype html>
     <meta name="color-scheme" content="only light" />
     <title>${e(titulo)}</title>
     <meta name="description" content="${e(descricao)}" />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Silvea" />
-    <meta property="og:title" content="${e(titulo)}" />
-    <meta property="og:description" content="${e(descricao)}" />
-    <meta property="og:image" content="/src/vitrine/fotos/compartilhar.jpg" />
-    <meta property="og:locale" content="pt_BR" />
-    <meta name="twitter:card" content="summary_large_image" />
+    ${busca}
     <link rel="icon" href="/gota.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/app/toque-180.png" />
     <link rel="preload" href="/src/fontes/funnel.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/src/fontes/inter.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/src/vitrine/vitrine.css" />
+    <link rel="stylesheet" href="/src/vitrine/vitrine.css" />${onde === '' ? '' : `
+    <link rel="stylesheet" href="/src/vitrine/dentro.css" />`}
     <script type="module" src="/src/vitrine/main.ts"></script>
-    <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': dados }).replace(/</g, '\\u003c')}</script>
   </head>
   <body class="${classe}">${topo()}
 
@@ -287,6 +360,7 @@ ${rodape()}
   </body>
 </html>
 `;
+};
 
 const inicio = () => {
   const corpo = `
@@ -295,7 +369,7 @@ const inicio = () => {
         <div class="fala">
           <h1>Você pede.<br />A Silvea faz.</h1>
           <p class="abre">O sistema com inteligência artificial para clínicas e consultórios. Marca, responde, cobra e prepara os papéis. Você confere e volta para quem está na sua frente.</p>
-          <p class="acoes">${abrir(`Testar ${TESTE} dias`)}<a class="bt claro" href="/vitrine/assistente/">Ver o que ela faz</a></p>
+          <p class="acoes">${abrir(`Testar ${TESTE} dias`)}<a class="bt claro" href="${casaDe('assistente')}">Ver o que ela faz</a></p>
         </div>
         ${demo(CENAS)}
         ${trilho(CENAS)}
@@ -303,6 +377,11 @@ const inicio = () => {
 
       <section class="numeros">
         <ul>${NUMEROS.map(([n, t]) => `<li data-revela><b>${n}</b><span>${t}</span></li>`).join('')}</ul>
+      </section>
+
+      <section class="muda">
+        <div class="cabeca"><h2>Fale ou arraste. Dá no mesmo.</h2><p>Leve a Rosa para outro horário e veja a frase mudar. Troque uma palavra da frase, e a agenda obedece.</p></div>
+        ${muda()}
       </section>
 
       <section class="pede">
@@ -326,26 +405,28 @@ const inicio = () => {
       </section>
 
       <section class="confianca">
-        <div class="cabeca"><h2>Dado de saúde é coisa séria.</h2><p><a class="mais" href="/vitrine/seguranca/">Ver como a Silvea protege</a></p></div>
+        <div class="cabeca"><h2>Dado de saúde é coisa séria.</h2><p><a class="mais" href="${casaDe('seguranca')}">Ver como a Silvea protege</a></p></div>
         <ul>
 ${[0, 4, 5].map((i) => GARANTIAS[i]).map(([t, d]) => `          <li data-revela><h3>${t}</h3><p>${d}</p></li>`).join('\n')}
         </ul>
       </section>
 
       <section id="planos" class="precos">
-        <div class="cabeca"><h2>Três planos. O Assistente vem em todos.</h2><p><a class="mais" href="/vitrine/planos/">Comparar linha por linha</a></p></div>
+        <div class="cabeca"><h2>Três planos. O Assistente vem em todos.</h2><p><a class="mais" href="${casaDe('planos')}">Comparar linha por linha</a></p></div>
         ${planos()}
         <p class="nota">O valor é combinado com você antes de qualquer compromisso.</p>
       </section>
 ${comeco()}
+${guiasDe(GUIAS.slice(0, 4), 'O que a clínica precisa saber.', `<a class="mais" href="${casaDe('guias')}">Ver todos os guias</a>`)}
 ${perguntas(PERGUNTAS)}
 ${fim('Comece pela agenda de amanhã.', 'Quatro passos, e a sua clínica está no ar.')}`;
   return pagina({
     titulo: 'Silvea | Sistema com IA para clínicas e consultórios',
     descricao: 'Você pede, a Silvea faz: marca, responde, cobra no Pix e prepara receita e atestado. Sistema com inteligência artificial para dez profissões da saúde.',
+    onde: '',
     classe: 'inicio',
     corpo,
-    dados: [ORGANIZACAO, app(PERGUNTAS[0][1], PROFISSOES.map((p) => p.nome).join(', ')), faqDados(PERGUNTAS)],
+    dados: [app('', PERGUNTAS[0][1], PROFISSOES.map((p) => p.nome).join(', '), CENAS.map((c) => c.rotulo)), faqDados(PERGUNTAS.filter(([q]) => !PERGUNTAS_IA.some(([x]) => x === q)))],
   });
 };
 
@@ -376,9 +457,11 @@ const alto = ({ nome, classe = '', caminho = '', titulo, texto, acoes, cenas = n
       </section>`;
 
 const profissao = (p) => {
+  // Nos dados da busca vão só as perguntas da profissão: a mesma pergunta não se marca em duas páginas.
   const faq = [...p.perguntas, PERGUNTAS[1], ...PERGUNTAS.filter(([q]) => /dados que já|teste|Quanto custa/.test(q))];
+  const [titulo, descricao] = p.busca;
   const corpo = `${alto({
-    nome: p.area, classe: `vt-${p.id}`, caminho: `<a href="/vitrine/#profissoes">Profissões</a> / ${p.nome}`, titulo: p.titulo, texto: p.abre,
+    nome: p.area, classe: `vt-${p.id}`, caminho: `<a href="${BASE}#profissoes">Profissões</a> / ${p.nome}`, titulo: p.titulo, texto: p.abre,
     acoes: `${abrir(`Testar ${TESTE} dias`, 'bt', p.area)}${conversar('Conversar antes', 'bt claro', p.nome)}`,
     cenas: p.cenas,
   })}
@@ -391,7 +474,7 @@ ${p.tem.map(([t, d], i) => `          <li data-revela><h3>${t}</h3><p>${d}</p>${
       </section>
 
       <section class="roteiro">
-        <figure>${oficio(p.area, '(max-width: 900px) 92vw, 46vw')}</figure>
+        <figure>${oficio(p.area, '(max-width: 900px) 92vw, 46vw', RETRATO[p.area])}</figure>
         <div><h2>${p.lema}</h2>
         <ol>
 ${p.dia.map(([q, t, d]) => `          <li data-revela><span>${q}</span><h3>${t}</h3><p>${d}</p></li>`).join('\n')}
@@ -403,13 +486,12 @@ ${p.dia.map(([q, t, d]) => `          <li data-revela><span>${q}</span><h3>${t}<
         ${casa(p)}
       </section>
 ${perguntas(faq, `Perguntas de quem trabalha com ${p.fala}`)}
+${guiasDe(guiasDa(p.area).slice(0, 4), 'Guias para o seu dia.', `<a class="mais" href="${casaDe('guias')}">Ver todos os guias</a>`)}
 ${outras(p.id)}
 ${fim('Comece pela agenda de amanhã.', 'Quatro passos, e o sistema já abre na sua profissão.', p.area, p.nome)}`;
-  const descricao = `${p.titulo}, com assistente de IA: ${p.tem.slice(0, 3).map(([t]) => t.toLowerCase()).join(', ')}, agenda, documentos e Pix.`;
   return pagina({
-    titulo: `${p.titulo} | Silvea`, descricao, classe: `profissao p-${p.id}`, corpo,
-    dados: [app(descricao, p.nome), faqDados(faq), { '@type': 'BreadcrumbList', itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Silvea', item: '/vitrine/' }, { '@type': 'ListItem', position: 2, name: p.nome, item: `/vitrine/${p.caminho}/` }] }],
+    onde: p.caminho, titulo, descricao, classe: `profissao p-${p.id}`, corpo, migalhas: [[p.nome, p.caminho]],
+    dados: [app(p.caminho, descricao, p.nome, p.tem.map(([t]) => t)), faqDados(p.perguntas)],
   });
 };
 
@@ -442,9 +524,9 @@ const assistente = () => {
 ${perguntas(PERGUNTAS_IA, 'Perguntas sobre a IA')}
 ${fim('Peça a primeira coisa hoje.', `São ${TESTE} dias para ver se ela entende a sua clínica.`)}`;
   return pagina({
-    titulo: 'IA para clínica: o assistente que marca, cobra e prepara os papéis | Silvea',
-    descricao: 'O Assistente da Silvea entende o pedido escrito ou falado e faz: agenda, confirmação, Pix, receita, atestado e exame. O que se assina ou se paga espera você.',
-    classe: 'assistente', corpo, dados: [app(PERGUNTAS[1][1], 'Clínicas e consultórios'), faqDados(PERGUNTAS_IA)],
+    onde: 'assistente', titulo: 'IA para clínica: o assistente que marca e cobra | Silvea', migalhas: [['Assistente', 'assistente']],
+    descricao: 'O Assistente da Silvea entende o pedido escrito ou falado e faz: agenda, confirmação, Pix, receita e atestado. O que se assina ou se paga espera você.',
+    classe: 'assistente', corpo, dados: [app('assistente', PERGUNTAS[1][1], 'Clínicas e consultórios', CENAS.map((c) => c.rotulo)), faqDados(PERGUNTAS_IA)],
   });
 };
 
@@ -462,10 +544,11 @@ ${GARANTIAS.map(([t, d]) => `          <li data-revela><h2>${t}</h2><p>${d}</p><
         <h2>Para saber</h2>
         <p>Pela <a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13787.htm" rel="noreferrer" target="_blank">Lei 13.787/2018</a>, o prontuário só pode ser eliminado depois de no mínimo 20 anos do último registro.</p>
         <p>A <a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm" rel="noreferrer" target="_blank">Lei 13.709/2018</a> trata o dado de saúde como sensível. A clínica continua responsável por ele, com a Silvea ou sem.</p>
+        <p>Dois guias explicam o que fazer: <a href="${casaDe('guias/guardar-prontuario')}">quanto tempo guardar o prontuário</a> e <a href="${casaDe('guias/lgpd')}">a LGPD na clínica</a>.</p>
       </section>
 ${perguntas(faq)}
 ${fim('Comece sabendo onde os dados ficam.', 'E como levá-los embora, se um dia quiser.')}`;
-  return pagina({ titulo: 'Segurança e proteção de dados de clínica | Silvea', descricao: 'Como a Silvea separa as clínicas, controla o acesso por cargo, registra quem fez o quê e deixa os dados saírem com você.', classe: 'seguranca', corpo, dados: [ORGANIZACAO, faqDados(faq)] });
+  return pagina({ onde: 'seguranca', titulo: 'Segurança e LGPD: os dados da sua clínica | Silvea', migalhas: [['Segurança', 'seguranca']], descricao: 'Como a Silvea separa uma clínica da outra, controla o acesso por cargo, registra quem fez o quê e deixa os dados saírem com você, em qualquer plano.', classe: 'seguranca', corpo });
 };
 
 const paginaPlanos = () => {
@@ -484,18 +567,134 @@ const paginaPlanos = () => {
       </section>
 ${perguntas(faq, 'Sobre os planos')}
 ${fim('Escolha depois de testar.', `São ${TESTE} dias com a sua clínica de verdade.`)}`;
-  return pagina({ titulo: 'Planos para clínicas e consultórios | Silvea', descricao: 'Compare Essencial, Clínica e Rede: pessoas, inteligência artificial, agenda, dinheiro e segurança, linha por linha. Teste por 14 dias.', classe: 'planos-pag', corpo, dados: [ORGANIZACAO, faqDados(faq)] });
+  return pagina({ onde: 'planos', titulo: 'Planos do sistema para clínicas e consultórios | Silvea', migalhas: [['Planos', 'planos']], descricao: `Compare Essencial, Clínica e Rede: pessoas, inteligência artificial, agenda, dinheiro e segurança, linha por linha. Teste por ${TESTE} dias antes de escolher.`, classe: 'planos-pag', corpo });
 };
 
+/* ---------- os guias ---------- */
+const guiasDa = (area) => [...GUIAS.filter((g) => g.areas?.includes(area)), ...GUIAS.filter((g) => !g.areas)];
+const guiasDe = (lista, titulo, texto = '') => `
+      <section class="guias">
+        <div class="cabeca"><h2>${titulo}</h2>${texto ? `<p>${texto}</p>` : ''}</div>
+        <ul>${lista.map((g) => `
+          <li data-revela><a href="${casaDe(`guias/${g.caminho}`)}"><b>${g.titulo}</b><small>${g.nome}</small></a></li>`).join('')}
+        </ul>
+      </section>`;
+const ancora = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+const paginaGuias = () => {
+  const corpo = `
+      <section class="guias todos">
+        <div class="cabeca"><h1>Guias para quem cuida de uma clínica.</h1><p>A resposta na primeira frase, e a norma ao lado para você conferir.</p></div>
+        <ol>${GUIAS.map((g) => `
+          <li data-revela><a href="${casaDe(`guias/${g.caminho}`)}"><span style="view-transition-name:guia-${g.caminho}">${foto(g.foto, '', '', { tamanhos: '(max-width: 620px) 92vw, (max-width: 1080px) 46vw, 30vw' })}</span><h2>${g.titulo}</h2><p>${g.descricao}</p></a></li>`).join('')}
+        </ol>
+      </section>
+${fim('Menos papel, mais gente.', `São ${TESTE} dias para testar com a sua clínica.`)}`;
+  return pagina({
+    onde: 'guias', titulo: 'Guias para clínicas e consultórios | Silvea', migalhas: [['Guias', 'guias']], classe: 'guias-pag', corpo,
+    descricao: 'Prontuário, receita digital, Receita Saúde, atendimento por vídeo, LGPD, faltas e inteligência artificial na clínica: respostas diretas, com a norma ao lado.',
+    dados: [{ '@type': 'ItemList', itemListElement: GUIAS.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.titulo, url: inteiro(`guias/${g.caminho}`) })) }],
+  });
+};
+
+const paginaGuia = (g) => {
+  const onde = `guias/${g.caminho}`;
+  const irmas = GUIAS.filter((x) => x !== g && (!g.areas || !x.areas || x.areas.some((a) => g.areas.includes(a)))).slice(0, 4);
+  const corpo = `
+      <article class="guia">
+        <header>
+          <div>
+            <p class="caminho"><a href="${casaDe('guias')}">Guias</a> / ${g.nome}</p>
+            <h1>${g.titulo}</h1>
+          </div>
+          <div class="resposta" style="view-transition-name:guia-${g.caminho}">${foto(g.foto, '', 'fundo', { primeiro: true, tamanhos: '(max-width: 900px) 160vw, 90vw' })}<p>${g.curta}</p></div>
+        </header>
+        <div class="meio-guia">
+          <nav aria-label="Nesta página"><h2>Nesta página</h2><ol>${g.partes.map(([t]) => `<li><a href="#${ancora(t)}">${t}</a></li>`).join('')}</ol></nav>
+          <div class="texto">
+${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n            ${h}`).join('\n')}
+            <aside><p>${g.aqui}</p>${abrir(`Testar ${TESTE} dias`)}</aside>
+            <footer>
+              ${g.fontes.length ? `<h2 id="fontes">Fontes</h2>
+              <ul>${g.fontes.map(([n, u]) => `<li><a href="${u}" rel="noreferrer" target="_blank">${n}</a></li>`).join('')}</ul>` : ''}
+              <p>Escrito pela Silvea${g.fontes.length ? ' e conferido nas fontes acima' : ''} em <time datetime="${CONFERIDO}">${porExtenso(CONFERIDO)}</time>. Regra muda: antes de decidir, confirme com o seu conselho, o seu contador ou um advogado.</p>
+            </footer>
+          </div>
+        </div>
+      </article>
+${guiasDe(irmas, 'Leia também')}
+${fim('Comece pela agenda de amanhã.', 'Quatro passos, e a sua clínica está no ar.')}`;
+  return pagina({
+    onde, titulo: g.busca, descricao: g.descricao, classe: 'guia-pag', corpo, guia: CONFERIDO, migalhas: [['Guias', 'guias'], [g.nome, onde]],
+    dados: [{
+      '@type': 'Article', '@id': `${inteiro(onde)}#guia`, headline: g.titulo, description: g.descricao, abstract: g.curta, inLanguage: 'pt-BR', image: FIGURA, mainEntityOfPage: { '@id': `${inteiro(onde)}#pagina` },
+      author: QUEM, publisher: QUEM, datePublished: g.saiu ?? CONFERIDO, dateModified: CONFERIDO, ...(g.fontes.length ? { citation: g.fontes.map(([name, url]) => ({ '@type': 'CreativeWork', name, url })) } : {}),
+    }],
+  });
+};
+
+/** O que não existe. Fica fora da busca e diz para onde ir. */
+const naoAchei = () => pagina({
+  titulo: 'Página não encontrada | Silvea', descricao: 'Esta página não existe ou mudou de endereço.', classe: 'nada',
+  corpo: `
+      <section class="nada-aqui">
+        <h1>Esta página não existe.</h1>
+        <p class="abre">O endereço pode ter mudado. Procura a sua clínica? Ela tem o próprio endereço, e o botão Entrar leva até ela.</p>
+        <p class="acoes"><a class="bt" href="${BASE}">Ir para o início</a><button type="button" class="bt claro" popovertarget="pop-entrar">Entrar na clínica</button></p>
+      </section>
+${guiasDe(GUIAS.slice(0, 4), 'Talvez você procure')}`,
+});
+
+/** Tudo o que o site tem: o endereço e o HTML de cada página. */
+export function paginas(base = '/') {
+  BASE = base;
+  return [
+    ['', inicio()], ['assistente', assistente()], ['seguranca', seguranca()], ['planos', paginaPlanos()], ...PROFISSOES.map((p) => [p.caminho, profissao(p)]),
+    ['guias', paginaGuias()], ...GUIAS.map((g) => [`guias/${g.caminho}`, paginaGuia(g)]), ['nao-achei', naoAchei()],
+  ];
+}
+
+/** Os arquivos que o robô procura na raiz: o mapa, a permissão e o resumo em texto para quem responde com IA. */
+export function paraRobos() {
+  const mapa = paginas().filter(([c]) => c !== 'nao-achei').map(([c]) => `  <url><loc>${inteiro(c)}</loc><lastmod>${c.startsWith('guias') ? CONFERIDO : ATUALIZADO}</lastmod></url>`);
+  const item = (nome, caminho, texto) => `- [${nome}](${inteiro(caminho)}): ${texto}`;
+  return {
+    'sitemap.xml': `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mapa.join('\n')}\n</urlset>\n`,
+    'robots.txt': `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${DOMINIO}/sitemap.xml\n`,
+    'llms.txt': `# Silvea
+
+> ${PERGUNTAS[0][1]}
+
+A Silvea é brasileira e atende em português. Cada clínica tem o próprio endereço e só vê o que é dela. O preço é combinado antes de qualquer compromisso, com ${TESTE} dias de teste.
+
+## O sistema
+
+${[item('Assistente', 'assistente', PERGUNTAS[1][1]), item('Planos', 'planos', PLANOS.map((p) => `${p.nome}, ${p.tamanho.toLowerCase()}`).join('; ')), item('Segurança', 'seguranca', GARANTIAS.map(([t]) => t).join('; '))].join('\n')}
+
+## Uma Silvea para cada profissão
+
+${PROFISSOES.map((p) => item(p.nome, p.caminho, p.busca[1])).join('\n')}
+
+## Guias, com a norma ao lado
+
+${GUIAS.map((g) => item(g.titulo, `guias/${g.caminho}`, g.curta)).join('\n')}
+
+## Perguntas
+
+${PERGUNTAS.map(([q, r]) => `### ${q}\n\n${r}`).join('\n\n')}
+`,
+  };
+}
+
 /** Escreve tudo e devolve as entradas do Vite. */
-export function geraSite() {
-  const paginas = [['', inicio()], ['assistente', assistente()], ['seguranca', seguranca()], ['planos', paginaPlanos()], ...PROFISSOES.map((p) => [p.caminho, profissao(p)])];
+export function geraSite(base = '/vitrine/') {
+  const todas = paginas(base);
   rmSync(RAIZ, { recursive: true, force: true });
-  return Object.fromEntries(paginas.map(([caminho, html]) => {
+  return Object.fromEntries(todas.map(([caminho, html]) => {
     const pasta = `${RAIZ}${caminho}`;
     mkdirSync(pasta, { recursive: true });
     const arquivo = `${pasta}${caminho ? '/' : ''}index.html`;
     writeFileSync(arquivo, html);
-    return [caminho ? `vitrine-${caminho}` : 'vitrine', arquivo];
+    return [caminho ? `vitrine-${caminho.replace('/', '-')}` : 'vitrine', arquivo];
   }));
 }

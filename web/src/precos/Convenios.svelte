@@ -36,7 +36,7 @@
 
 {#if c.dado}
   <section>
-    <div class="topo"><h2>{vistos.length ? plural(vistos.filter((x) => x.ativo).length, 'convênio aceito', 'convênios aceitos') : 'Nenhum convênio ainda'}</h2><p class="apoio">Aparecem nas guias, no caixa e nas regras de repasse. Quem só atende particular não precisa de nenhum.</p></div>
+    <div class="topo"><h2>{vistos.length ? plural(vistos.filter((x) => x.ativo).length, 'convênio aceito', 'convênios aceitos') : 'Nenhum convênio ainda'}</h2><p class="apoio">Aparecem nas guias{sessao.tem('repasses') ? ', no caixa e nas regras de repasse' : ' e no caixa'}. Quem só atende particular não precisa de nenhum.</p></div>
     {#if vistos.length || pode}
       <ul class="lista">
         {#each vistos as x, i (x.id)}<li class={['sobe', { guardado: !x.ativo }]} style:--i={Math.min(i, 12)}><span class="cresce nome">{x.nome}{#if !x.ativo}<small>guardado</small>{/if}</span>{#if x.ativo && sessao.eu?.convenios && (sessao.pode('VerFaturamento') || sessao.pode('VerFinanceiro'))}<button class="bt solto combinado" onclick={() => rota.vai(`/convenios?ficha=${x.id}`)}>O que foi combinado</button>{/if}{#if pode}<button class="bt solto so" aria-label={x.ativo ? `Guardar ${x.nome}` : `Voltar ${x.nome}`} onclick={() => grava(x, { ativo: !x.ativo })}><Icone nome={x.ativo ? 'x' : 'volta'} /></button>{/if}</li>{/each}

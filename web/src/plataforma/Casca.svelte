@@ -91,7 +91,7 @@
       {:else if aqui.v === 'implantacao'}{#await import('./Implantacao.svelte') then { default: Implantacao }}<Implantacao onclinica={naClinica} />{/await}
       {:else if aqui.v === 'chamados'}{#await import('./Chamados.svelte') then { default: Chamados }}<Chamados {qual} {casas} {eu} onclinica={naClinica} onmudou={olhaContas} />{/await}
       {:else if aqui.v === 'saude'}{#if parte === 'uso'}{#await import('./Uso.svelte') then { default: Uso }}<Uso {qual} />{/await}{:else}{#await import('./SaudeDasClinicas.svelte') then { default: SaudeDasClinicas }}<SaudeDasClinicas onclinica={naClinica} />{/await}{/if}
-      {:else if aqui.v === 'limites'}{#await import('./Limites.svelte') then { default: Limites }}<Limites aba={qual === 'planos' ? 'planos' : 'perto'} {planos} onclinica={(id) => vai(`clinicas/${id}/limites`)} />{/await}
+      {:else if aqui.v === 'limites'}{#await import('./Limites.svelte') then { default: Limites }}<Limites aba={qual === 'planos' ? 'planos' : 'perto'} {planos} onplano={mudouPlano} onclinica={(id) => vai(`clinicas/${id}/limites`)} />{/await}
       {:else if aqui.v === 'tarefas'}{#await import('./Tarefas.svelte') then { default: Tarefas }}<Tarefas nova={qual === 'nova'} {casas} {eu} onclinica={naClinica} />{/await}
       {:else if aqui.v === 'recursos'}{#await import('./Recursos.svelte') then { default: Recursos }}<Recursos abre={qual} onmexeu={recarrega} />{/await}
       {:else if aqui.v === 'estrutura'}{#await import('./Estrutura.svelte') then { default: Estrutura }}<Estrutura />{/await}

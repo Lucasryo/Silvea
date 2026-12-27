@@ -1,0 +1,34 @@
+{
+  "essencial": {
+    "ate": 5,
+    "fora": [
+      "agendamento_online",
+      "api",
+      "assinar_lote",
+      "campanhas",
+      "consulta_falada",
+      "ia_escrita",
+      "ia_ligada",
+      "ia_numeros",
+      "margem",
+      "pasta_contador",
+      "pix_automatico",
+      "previsao_caixa",
+      "repasses",
+      "rotinas"
+    ]
+  },
+  "clinica": {
+    "ate": 25,
+    "fora": [
+      "api",
+      "consulta_falada",
+      "ia_ligada",
+      "margem"
+    ]
+  },
+  "rede": {
+    "ate": null,
+    "fora": []
+  }
+}

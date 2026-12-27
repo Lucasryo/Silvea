@@ -352,7 +352,7 @@ class Conversa {
     }
     if (ordem) {
       const abre = new Map(doSistema(TELAS.filter((t) => t.pode())).map((t) => [t.raiz, t.nome]));
-      return void (f.c = { t: 'diz', ...this.#motor.naoSei(texto, (raiz) => abre.get(raiz) ?? null) });
+      return void (f.c = { t: 'diz', ...this.#motor.naoSei(texto, (raiz) => abre.get(raiz) ?? null, (m) => sessao.tem(m)) });
     }
     f.c = { t: 'diz', texto: 'Essa eu ainda não sei fazer. Diga com o que fazer, para quem e quando. Por exemplo:', sugere: this.sugestoes() };
   }

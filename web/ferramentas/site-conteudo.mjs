@@ -4,6 +4,8 @@
  * leitor de verdade em `src/vitrine/promessas.test.ts`: o site não mostra o que o Assistente não entende.
  */
 export const TESTE = 14;
+/** O dia em que o texto do site mudou pela última vez. Vai no mapa do site, para a busca saber o que reler. */
+export const ATUALIZADO = '2026-12-27';
 
 /* Um pedido de demonstração. Na frase, o que fica entre colchetes é o que o Assistente sublinha. */
 const feito = (diz, dia, hora, quem, linha, botoes = ['Comprovante', 'Avisar', 'Desfazer']) => ({ tipo: 'feito', diz, dia, hora, quem, linha, botoes });
@@ -28,10 +30,20 @@ export const CENAS = [
     cartao('Avisar que atrasou [20 min] para [Recepção]', 'Avisar', 'Vai para a equipe, não para quem espera.', 'Vou atrasar 20 minutos. Os próximos são Bruno Lacerda, 11:00, e Selma Duarte, 14:00.')),
 ];
 
+/**
+ * A cena de arrastar: a consulta da Rosa sai de `de`, a mão leva até `mostra`, e a palavra trocada na frase leva até
+ * `para`, que é a mesma resposta do topo da página. Posição é `dia.hora`, a partir de zero.
+ */
+export const MUDA = {
+  dono: 'Dra. Marina Falcão', dias: ['terça', 'quarta', 'quinta', 'sexta'], horas: ['9h', '10h', '11h', '14h', '15h'],
+  de: '0.1', mostra: '2.3', para: '2.4', espera: 'Lívia',
+  vizinhos: [['0.0', 'Ângela', 'primeira vez'], ['0.3', 'Igor', 'por vídeo'], ['1.1', 'Bruno', 'retorno'], ['1.4', 'Selma', 'exame'], ['2.0', 'Caio', 'retorno'], ['2.2', 'Nair', 'consulta'], ['3.1', 'Iara', 'primeira vez'], ['3.3', 'Otto', 'por vídeo']],
+};
+
 /** O que cada um pede, com o que acontece. */
 export const PEDIDOS = [
   { quem: 'Recepção', chave: 'recepcao', frases: [
-    ['Muda a Rosa Amaral para quinta às 15h', 'Muda na hora e entrega o comprovante novo.'],
+    ['Marca o retorno do Igor na sexta às 10h', 'Marca na hora e entrega o comprovante.'],
     ['Manda a confirmação para todo mundo de amanhã', 'As mensagens ficam escritas. Você tira quem não deve receber.'],
     ['Próximo horário livre do Dr. Davi', 'Mostra as vagas. Um toque marca.'],
     ['Gera o Pix da consulta do Bruno', 'O QR aparece com o valor certo e a mensagem pronta.'],
@@ -69,6 +81,8 @@ export const CONTROLE = [
 export const PROFISSOES = [
   {
     id: 'medica', area: 'medica', caminho: 'clinica-medica', nome: 'Clínica médica', fala: 'medicina',
+    busca: ['Sistema para clínica médica e prontuário eletrônico | Silvea',
+      'Sistema para clínica médica e consultório com prontuário eletrônico, receita assinada com ICP-Brasil, corpo em 3D e um assistente de IA que marca e cobra.'],
     titulo: 'Sistema para clínica médica e consultório',
     lema: 'Olhe para a pessoa.',
     abre: 'A tela acompanha a consulta sem pedir a sua atenção. O que precisa de papel sai pronto para assinar.',
@@ -94,12 +108,16 @@ export const PROFISSOES = [
     },
     cenas: [CENAS[1], CENAS[2], CENAS[0]],
     perguntas: [
+      ['O que um sistema para clínica médica precisa ter?', 'Agenda, prontuário com data e autor em cada registro, receita e atestado com assinatura digital, e o dinheiro ligado à consulta. O que mais pesa no dia é escrever a mesma coisa duas vezes. Por isso, o que você escreve na consulta já abre a receita e o pedido ao lado do texto, com um toque.'],
+      ['A receita assinada na Silvea vale na farmácia?', 'A receita sai em PDF assinado com certificado ICP-Brasil, que é o que a farmácia confere. Quando a folha precisa ser de papel, a tela avisa antes. A notificação de receita continua no talonário oficial.'],
       ['Serve para consultório com um médico só?', 'Sim. Quem atende sozinho recebe o sistema sem o que só faz sentido com equipe.'],
       ['Dá para assinar com certificado digital?', 'Sim, com certificado A1. Sem certificado, o documento sai com a linha para assinar à mão.'],
     ],
   },
   {
     id: 'odontologia', area: 'odonto', caminho: 'odontologia', nome: 'Odontologia', fala: 'odontologia',
+    busca: ['Software odontológico com a boca em 3D | Silvea',
+      'Software para dentista e clínica odontológica: arcada em 3D com o preço de cada caminho, orçamento, prontuário, material rastreado e assistente de IA.'],
     titulo: 'Sistema para dentista e clínica odontológica',
     lema: 'Explicar é mostrar.',
     abre: 'Quem senta na cadeira entende antes de decidir. O plano e o orçamento andam juntos.',
@@ -129,12 +147,16 @@ export const PROFISSOES = [
       cena('Ver quem deve', 'dentista', 'Quem deve?', 'Olhando as contas', lista('2 contas venceram sem pagar.', [['Teresa Nunes', 'venceu ontem'], ['Úrsula Viana', 'venceu há 6 dias']], 'Abrir Caixa')),
     ],
     perguntas: [
+      ['O que um software odontológico precisa ter?', 'Odontograma, plano de tratamento com orçamento, agenda, prontuário e o recebimento ligado ao que foi feito. O que decide o tratamento é a pessoa entender o plano. Por isso, na Silvea a boca aparece em 3D, dente a dente, com o preço de cada caminho.'],
+      ['Dá para rastrear o material esterilizado?', 'Sim. Cada pacote tem ciclo e validade, e fica ligado ao paciente em que foi usado.'],
       ['A Silvea faz orçamento odontológico?', 'Sim. O orçamento sai do plano de tratamento, e o recebimento fica ligado a ele.'],
       ['Precisa de computador potente?', 'Não. A Silvea abre no navegador do computador, do tablet e do celular.'],
     ],
   },
   {
     id: 'veterinaria', area: 'veterinaria', caminho: 'veterinaria', nome: 'Veterinária', fala: 'veterinária',
+    busca: ['Sistema para clínica veterinária | Silvea',
+      'Sistema para clínica veterinária com ficha do animal, dose por quilo, vacinas com aviso ao tutor, internação por box e um assistente de IA que marca.'],
     titulo: 'Sistema para clínica veterinária',
     lema: 'Ele não fala. Você entende.',
     abre: 'O paciente é o animal, o contato é o tutor, e a história de cada um fica inteira.',
@@ -164,12 +186,16 @@ export const PROFISSOES = [
       cena('Saber quem vem', 'veterinaria', 'Quem vem amanhã?', 'Olhando a agenda', lista('3 animais amanhã.', [['Paçoca', '09:00, vacina'], ['Mingau', '10:30, retorno'], ['Bidu', '15:00, consulta']], 'Abrir Agenda')),
     ],
     perguntas: [
+      ['O que um sistema para clínica veterinária precisa ter?', 'Ficha do animal separada da do tutor, peso e espécie à vista, vacinas com a próxima data, receita com dose por quilo e internação com o próximo cuidado de cada um. Programa feito para gente não tem nada disso, e a equipe acaba anotando no papel.'],
+      ['A Silvea avisa quando a vacina vai vencer?', 'Vacina, vermífugo e antipulgas ficam numa linha só, com a próxima data e a mensagem ao tutor pronta para mandar.'],
       ['A ficha é do animal ou do tutor?', 'Do animal. Os contatos e o pagamento são do tutor, que pode ter vários animais.'],
       ['Serve para clínica com internação?', 'Sim. Internação e cirurgia fazem parte das ferramentas de veterinária.'],
     ],
   },
   {
     id: 'nutricao', area: 'nutricao', caminho: 'nutricao', nome: 'Nutrição', fala: 'nutrição',
+    busca: ['Software para nutricionista: plano, medidas e agenda | Silvea',
+      'Software para nutricionista com 596 alimentos da TACO, plano alimentar e lista de compras no celular, corpo em 3D com as medidas e assistente de IA.'],
     titulo: 'Sistema para nutricionista',
     lema: 'Comida de verdade, na vida de verdade.',
     abre: 'O plano sai do consultório e cabe na rotina de quem vai segui-lo.',
@@ -199,12 +225,16 @@ export const PROFISSOES = [
       cena('Achar uma vaga', 'nutri', 'Próximo horário livre', 'Olhando a agenda', lista('O próximo é amanhã, às 08:00.', [['Amanhã, às 08:00', 'primeira consulta'], ['Amanhã, às 14:00', 'retorno'], ['Amanhã, às 16:30', 'retorno']], 'Abrir Agenda')),
     ],
     perguntas: [
+      ['O que um software para nutricionista precisa ter?', 'Cálculo do plano alimentar com uma tabela que diga a fonte, medidas comparadas entre as visitas, plano que a pessoa abre no celular e agenda. A Silvea usa a tabela TACO, com 596 alimentos, e mostra a fonte em cada um.'],
+      ['A pessoa vê o plano alimentar no celular?', 'Sim, por um link. Ela abre as refeições, as trocas e a lista de compras, sem baixar nada.'],
       ['Atendo grupos e empresas. Serve?', 'Sim. Há lugar para turmas de academia e para a visita técnica em empresa de alimento.'],
       ['Preciso de recepção para usar?', 'Não. Para quem atende só, a Silvea nasce sem recepção, recados nem salas.'],
     ],
   },
   {
     id: 'psicologia', area: 'psicologia', caminho: 'psicologia', nome: 'Psicologia', fala: 'psicologia',
+    busca: ['Sistema para psicólogo com prontuário sigiloso | Silvea',
+      'Sistema para psicólogo e clínica de psicologia: anotação que só você abre, mapa das relações, sessão por vídeo, agenda, cobrança e assistente de IA.'],
     titulo: 'Sistema para psicólogo e clínica de psicologia',
     lema: 'O que é dito na sala fica na sala.',
     abre: 'Sessões, recibos e documentos em ordem, com um espaço que só quem escreveu abre.',
@@ -234,12 +264,16 @@ export const PROFISSOES = [
       cena('Fechar um horário', 'psicologa', 'Bloqueia minha agenda [sexta à tarde]', 'Vendo quem está marcado', cartao('Fechar a sua agenda na [sexta], [à tarde]', 'Fechar', 'Ninguém marcado nesse horário. Dá para desfazer.')),
     ],
     perguntas: [
+      ['O que um sistema para psicólogo precisa ter?', 'Registro de cada sessão, anotação sigilosa separada, horário que se repete toda semana, cobrança por sessão e documento no formato da profissão. O mais importante é quem abre o quê: o que é só seu não pode aparecer para a recepção nem sair no papel.'],
+      ['Dá para atender por vídeo?', 'Sim, dentro da própria consulta. A pessoa entra por um link, lê o termo e aceita. Nada é gravado.'],
       ['Outras pessoas da clínica leem minhas anotações?', 'A anotação sigilosa só abre para quem a escreveu. Ela não vai para o papel nem para a busca.'],
       ['O sistema mostra receita de remédio?', 'Não. Psicólogo não prescreve remédio, e a Silvea de psicologia não tem receita.'],
     ],
   },
   {
     id: 'fisioterapia', area: 'fisioterapia', caminho: 'fisioterapia', nome: 'Fisioterapia', fala: 'fisioterapia',
+    busca: ['Sistema para fisioterapia: sessões e pacotes | Silvea',
+      'Sistema para fisioterapeuta e clínica de fisioterapia: sessões contadas, pacotes, dor e movimento medidos, exercícios por link e assistente de IA.'],
     titulo: 'Sistema para fisioterapeuta e clínica de fisioterapia',
     lema: 'Um pouco mais longe a cada sessão.',
     abre: 'As sessões contadas e o avanço que a pessoa sente, agora também à vista.',
@@ -269,12 +303,16 @@ export const PROFISSOES = [
       cena('Ver quem faltou', 'fisio', 'Quem faltou esta semana?', 'Olhando a agenda', lista('2 faltas nesta semana.', [['Selma Duarte', 'segunda, 09:00'], ['Pedro Vidal', 'quarta, 14:45']], 'Abrir Agenda')),
     ],
     perguntas: [
+      ['O que um sistema para fisioterapia precisa ter?', 'Sessões e pacotes contados, evolução rápida entre um paciente e outro, dor e movimento comparados com a primeira visita e exercícios que a pessoa leva para casa. Com isso, dá para mostrar a melhora em vez de só dizer que melhorou.'],
+      ['Os exercícios vão para o paciente?', 'Vão por link. A pessoa vê o que fazer e marca o que fez, e você encontra isso na próxima sessão.'],
       ['Dá para vender pacote de sessões?', 'Sim. A conta mostra o que foi pago, o que foi feito e o que falta.'],
       ['Funciona no tablet, ao lado da maca?', 'Sim. A Silvea abre no navegador e se ajusta ao tamanho da tela.'],
     ],
   },
   {
     id: 'fonoaudiologia', area: 'fono', caminho: 'fonoaudiologia', nome: 'Fonoaudiologia', fala: 'fonoaudiologia',
+    busca: ['Sistema para fonoaudiólogo com prontuário | Silvea',
+      'Sistema para fonoaudiólogo com ficha de fala e deglutição, boca e garganta em corte para explicar à família, treino por link e assistente de IA.'],
     titulo: 'Sistema para fonoaudiólogo',
     lema: 'Toda voz encontra o seu lugar.',
     abre: 'Do primeiro som à conversa inteira, cada sessão deixa a próxima mais clara.',
@@ -304,12 +342,16 @@ export const PROFISSOES = [
       cena('Saber quem vem', 'sessao', 'Quem vem amanhã?', 'Olhando a agenda', lista('3 sessões amanhã.', [['Alice Rocha', '09:00'], ['Davi Moreira', '10:00'], ['Lúcia Prates', '14:00']], 'Abrir Agenda')),
     ],
     perguntas: [
+      ['O que um sistema para fonoaudiólogo precisa ter?', 'Ficha de fala, linguagem e deglutição, sessões contadas, treino que a família acompanha em casa e agenda. Ajuda muito poder mostrar o que acontece por dentro: na Silvea, a boca e a garganta aparecem em corte para explicar.'],
+      ['Serve para quem trabalha com deglutição?', 'Sim. Cada sessão guarda as consistências já liberadas e onde sobrou, e a linha mostra o avanço.'],
       ['Atendo crianças. Os pais acompanham?', 'O que é para fazer em casa abre pelo celular, por um link que a clínica manda.'],
       ['Serve para quem atende só?', 'Sim. A Silvea nasce no tamanho de quem atende sozinho e cresce se a equipe crescer.'],
     ],
   },
   {
     id: 'terapia-ocupacional', area: 'terapia_ocupacional', caminho: 'terapia-ocupacional', nome: 'Terapia ocupacional', fala: 'terapia ocupacional',
+    busca: ['Sistema para terapeuta ocupacional | Silvea',
+      'Sistema para terapeuta ocupacional com a casa por cômodos em 3D, atividades do dia a dia, combinado para a família por link, agenda e assistente de IA.'],
     titulo: 'Sistema para terapeuta ocupacional',
     lema: 'Abotoar a camisa. De novo.',
     abre: 'As pequenas coisas que devolvem o dia, acompanhadas uma a uma.',
@@ -339,12 +381,16 @@ export const PROFISSOES = [
       cena('Achar uma vaga', 'sessao', 'Tem vaga na quinta?', 'Olhando a agenda', lista('3 horários livres na quinta.', [['08:00', 'sessão'], ['11:00', 'sessão'], ['16:00', 'sessão']], 'Abrir Agenda')),
     ],
     perguntas: [
+      ['O que um sistema para terapeuta ocupacional precisa ter?', 'Registro das atividades do dia a dia, avaliação da casa, sessões contadas e um combinado que a família consiga seguir. Sistema de médico não tem lugar para nada disso, e a parte mais importante do trabalho acaba num campo de observação.'],
+      ['Dá para avaliar a casa da pessoa?', 'Sim. A casa aparece por cômodos, com o risco de cada um e o ajuste sugerido. Quem decide o que mudar é você.'],
       ['Atendo em domicílio. Funciona no celular?', 'Sim. A Silvea abre no navegador do celular e pode ser instalada nele.'],
       ['O sistema tem coisas de médico no meio?', 'Não. Cada profissão tem o seu menu e as suas palavras.'],
     ],
   },
   {
     id: 'estetica', area: 'estetica', caminho: 'estetica', nome: 'Estética', fala: 'estética',
+    busca: ['Sistema para clínica de estética: antes e depois | Silvea',
+      'Sistema para clínica de estética com mapa de aplicação e lote, antes e depois no mesmo ângulo, pacotes, termo assinado no celular e assistente de IA.'],
     titulo: 'Sistema para clínica de estética',
     lema: 'A pele muda devagar.',
     abre: 'Cuidado acompanhado com calma, com o que foi aplicado sempre registrado.',
@@ -374,12 +420,16 @@ export const PROFISSOES = [
       cena('Ver o que entrou', 'estetica', 'Quanto entrou esta semana?', 'Somando o caixa', lista('R$ 4.320 nesta semana.', [['Pix', 'R$ 2.160'], ['Cartão', 'R$ 1.740'], ['Dinheiro', 'R$ 420']], 'Abrir Caixa')),
     ],
     perguntas: [
+      ['O que um sistema para clínica de estética precisa ter?', 'Mapa de aplicação com produto e lote, fotos de antes e depois no mesmo ângulo, pacotes com o que falta fazer e pagar, termo assinado e agenda. É o registro que protege a clínica quando alguém pergunta o que foi aplicado, quanto e quando.'],
+      ['Quem consegue ver as fotos de antes e depois?', 'Elas ficam na ficha da pessoa, e só abre quem tem acesso a ela. Divulgar é outra conversa, e pede a autorização de quem aparece.'],
       ['Dá para registrar o lote do que apliquei?', 'Sim. Produto, lote e quantidade ficam no registro da aplicação.'],
       ['O sistema promete resultado ao cliente?', 'Não. Ele registra e compara. Quem avalia e decide é o profissional.'],
     ],
   },
   {
     id: 'podologia', area: 'podologia', caminho: 'podologia', nome: 'Podologia', fala: 'podologia',
+    busca: ['Sistema para podólogo com mapa do pé | Silvea',
+      'Sistema para podólogo e clínica de podologia: mapa do pé, fotos em série, material esterilizado rastreado, aviso de retorno, agenda e assistente de IA.'],
     titulo: 'Sistema para podólogo e clínica de podologia',
     lema: 'Tudo se apoia aqui.',
     abre: 'Do primeiro passo ao próximo retorno, cada pé com a sua história.',
@@ -409,6 +459,8 @@ export const PROFISSOES = [
       cena('Ver quem deve', 'sessao', 'Quem deve?', 'Olhando as contas', lista('1 conta venceu sem pagar.', [['Neusa Prado', 'venceu ontem']], 'Abrir Caixa')),
     ],
     perguntas: [
+      ['O que um sistema para podólogo precisa ter?', 'Mapa do pé para marcar calo, fissura e unha no lugar certo, fotos em série, controle do material esterilizado e a data do retorno. Com as visitas lado a lado, a pessoa vê que está sarando e volta.'],
+      ['Dá para rastrear o material esterilizado?', 'Sim. Cada pacote tem ciclo e validade, e fica ligado ao atendimento em que foi usado.'],
       ['Serve para atendimento em casa?', 'Sim. A Silvea abre no celular, onde você estiver com internet.'],
       ['Preciso de conselho profissional para abrir?', 'Não. Na podologia o registro em conselho não é pedido.'],
     ],
@@ -440,7 +492,7 @@ export const PERGUNTAS_IA = [
 export const PLANOS = [
   { nome: 'Essencial', tamanho: 'Até 5 pessoas', para: 'Para quem atende sozinho ou está começando a equipe.', antes: 'Já vem com', mais: ['O sistema da sua profissão', 'Assistente com IA', 'Agenda, espera e confirmação', 'Documentos com assinatura digital', 'Caixa, recibo e Pix com QR', 'Link do paciente no celular'] },
   { nome: 'Clínica', tamanho: 'Até 25 pessoas', para: 'Para a casa com recepção, vários profissionais e gerência.', antes: 'Tudo do Essencial, e', mais: ['Pix que se confirma sozinho', 'Rotinas que andam sozinhas', 'Paciente marca pelo link', 'IA que organiza as anotações', 'Repasse de cada profissional', 'Previsão de caixa e pasta do contador'] },
-  { nome: 'Rede', tamanho: 'Pessoas sem limite', para: 'Para operação grande, com direção e outros sistemas.', antes: 'Tudo do Clínica, e', mais: ['IA que ouve a consulta e escreve o rascunho', 'Margem de cada procedimento', 'Contas com aprovação da direção', 'Ligação com outros sistemas', 'Claude e ChatGPT ligados à agenda'] },
+  { nome: 'Rede', tamanho: 'Pessoas sem limite', para: 'Para operação grande, com direção e outros sistemas.', antes: 'Tudo do Clínica, e', mais: ['IA que ouve a consulta e escreve o rascunho', 'Margem de cada procedimento', 'Ligação com outros sistemas', 'Claude e ChatGPT ligados à agenda'] },
 ];
 const T = [1, 1, 1];
 const C = [0, 1, 1];
@@ -467,10 +519,10 @@ export const COMPARA = [
   ['Dinheiro', [
     ['Caixa, contas e recibo', null, T], ['Pix com QR e valor certo', 'pix', T], ['Convênios, do feito ao pago', null, T],
     ['Pix que se confirma sozinho', 'pix_automatico', C], ['Repasse de cada profissional', 'repasses', C], ['Previsão de caixa', 'previsao_caixa', C],
-    ['Pasta do contador', 'pasta_contador', C], ['Margem de cada procedimento', 'margem', R], ['Contas com aprovação da direção', 'aprovar_contas', R],
+    ['Pasta do contador', 'pasta_contador', C], ['Margem de cada procedimento', 'margem', R], ['Desconto aprovado por outra pessoa', null, T],
   ]],
   ['Casa em ordem', [
-    ['Estoque com lote e validade', 'estoque', T], ['Escala e folgas', 'escala', C], ['Metas da equipe', 'metas', C], ['Ligação com outros sistemas', 'api', R],
+    ['Estoque com lote e validade', 'estoque', T], ['Vigilância em dia, pronta para o fiscal', 'vigilancia', T], ['Ligação com outros sistemas', 'api', R],
   ]],
   ['Segurança', [
     ['Acesso por cargo e histórico', 'permissoes', T], ['Desfazer', null, T], ['Levar todos os dados embora', 'levar_dados', T],

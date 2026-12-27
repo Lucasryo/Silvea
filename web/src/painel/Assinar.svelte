@@ -21,6 +21,8 @@
   let itens = $state.raw<Papel[]>([]);
   let de = $state.raw<Origem | null>(null);
   const fora = new SvelteSet<Id>();
+  /** Sem o módulo, a lista continua: papel esquecido aparece, e cada um se abre e se assina no lugar dele. */
+  const lote = $derived(sessao.tem('assinar_lote'));
   let feito = $state.raw<Record<Id, Resposta['itens'][number]>>({});
   let aviso = $state('');
   const vao = $derived(itens.filter((x) => !fora.has(x.id) && !feito[x.id]?.assinado));
@@ -47,20 +49,20 @@
 {#if itens.length}
   <button class="cartao falta sobe" onclick={(e) => (de = origemDe(e))}>
     <svg viewBox="0 0 64 28" width="64" height="28" aria-hidden="true"><path pathLength="1" d="M3 20c6-14 12-18 13-12 1 5-8 14-4 14s8-12 12-12-2 10 2 10 5-8 9-8 0 7 4 7 6-6 10-6 6 4 12 1" /></svg>
-    <span class="cresce"><b>{plural(itens.length, 'papel espera', 'papéis esperam')} a sua assinatura</b><small>De {plural(pessoas, pal.um, pal.uns)}. Um PIN assina tudo.</small></span>
+    <span class="cresce"><b>{plural(itens.length, 'papel espera', 'papéis esperam')} a sua assinatura</b><small>De {plural(pessoas, pal.um, pal.uns)}. {lote ? 'Um PIN assina tudo.' : 'Toque para ver quais.'}</small></span>
     
   </button>
 {/if}
 
 {#if de}
-  <Pop capa="assina" titulo="Assinar tudo de uma vez" sub="Confira a lista. Toque no nome para abrir e ler antes." tipo="centro" largura={470} {de} onfecha={fecha}>
+  <Pop capa="assina" titulo={lote ? 'Assinar tudo de uma vez' : 'Esperam a sua assinatura'} sub={lote ? 'Confira a lista. Toque no nome para abrir e ler antes.' : 'Toque no nome para abrir, ler e assinar.'} tipo="centro" largura={470} {de} onfecha={fecha}>
     {#snippet children(sai)}
       <ul>
         {#each itens as x, i (x.id)}
           {const r = $derived(feito[x.id])}
-          <li class={['sobe', { pronto: r?.assinado }]} style:--i={i}>
+          <li class={['sobe', { pronto: r?.assinado, um: !lote }]} style:--i={i}>
             {#if r?.assinado}<span class="ok"><Icone nome="certo" /></span>
-            {:else}<Caixinha nome="Assinar {x.titulo} de {x.paciente.nome}" sim={!fora.has(x.id)} onmuda={() => void (fora.has(x.id) ? fora.delete(x.id) : fora.add(x.id))} />{/if}
+            {:else if lote}<Caixinha nome="Assinar {x.titulo} de {x.paciente.nome}" sim={!fora.has(x.id)} onmuda={() => void (fora.has(x.id) ? fora.delete(x.id) : fora.add(x.id))} />{/if}
             <button class="nome" onclick={() => { sai(); rota.vai(`${x.tipo === 'receita' && !sessao.sistema.receita ? '/prescricao' : ONDE[x.tipo]}/${x.id}`); }}>
               <b>{x.paciente.nome}</b><span class="corta">{x.titulo}{x.dentro ? `: ${x.dentro}` : ''}</span>
               {#if r?.erro}<small class="ruim">{r.erro.mensagem}</small>{:else if r?.em_papel}<small class="ruim">Falta imprimir e assinar à mão. A farmácia só aceita no papel.</small>{/if}
@@ -72,7 +74,7 @@
       {#if aviso}<p class="aviso">{aviso}</p>{/if}
     {/snippet}
     {#snippet pe(sai)}
-      {#if vao.length && !Object.keys(feito).length}<Pin acao="Assinar {plural(vao.length, 'papel', 'papéis')}" foco onassina={assina} />
+      {#if lote && vao.length && !Object.keys(feito).length}<Pin acao="Assinar {plural(vao.length, 'papel', 'papéis')}" foco onassina={assina} />
       {:else}<button class="bt tinta todo" onclick={sai}>Pronto</button>{/if}
     {/snippet}
   </Pop>
@@ -122,6 +124,9 @@
     align-items: center;
     min-height: 58px;
     border-bottom: 1px solid var(--linha);
+  }
+  .um {
+    grid-template-columns: 1fr auto;
   }
   .nome {
     display: grid;

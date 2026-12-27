@@ -12,7 +12,7 @@
   import { Fonte } from '../nucleo/fonte.svelte';
 
   /** Quem está chegando no fim do plano, que é conversa e não bloqueio, e o que cabe em cada plano. */
-  const { aba, planos, onclinica }: { aba: 'perto' | 'planos'; planos: Plano[]; onclinica: (id: Id) => void } = $props();
+  const { aba, planos, onplano, onclinica }: { aba: 'perto' | 'planos'; planos: Plano[]; onplano: (p: Plano) => void; onclinica: (id: Id) => void } = $props();
   const f = new Fonte<{ itens: Perto[] }>(() => '/plataforma/limites/perto');
   onMount(() => void f.olha());
   /** Uma linha por clínica, a mais apertada primeiro. */
@@ -23,7 +23,7 @@
 
 <Faixa><Abas nome="Limites" opcoes={[{ v: 'perto', t: 'Perto do fim', ...(casas.length ? { n: casas.length } : {}) }, { v: 'planos', t: 'Por plano' }]} valor={aba} onmuda={(x) => (location.hash = x === 'planos' ? 'limites/planos' : 'limites')} naFaixa /></Faixa>
 <div class="pagina-p">
-  {#if aba === 'planos'}{#await import('./LimitesDosPlanos.svelte') then { default: LimitesDosPlanos }}<LimitesDosPlanos {planos} />{/await}
+  {#if aba === 'planos'}{#await import('./LimitesDosPlanos.svelte') then { default: LimitesDosPlanos }}<LimitesDosPlanos {planos} {onplano} />{/await}
   {:else}
     <Espera {f} n={5} />
     {#if f.v && !casas.length}<Vazio titulo="Todas com folga" texto="Quando uma clínica passar de 80% de um limite, ela aparece aqui para vocês conversarem antes de faltar." />

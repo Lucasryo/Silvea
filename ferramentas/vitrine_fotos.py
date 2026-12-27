@@ -65,7 +65,7 @@ def main() -> None:
         print(nome, [(saida / f'{nome}-{w}.avif').stat().st_size // 1024 for w in TAMANHOS])
     # A imagem que aparece quando o endereço é compartilhado: os aplicativos de conversa pedem JPG.
     im = Image.open(saida / 'inicio-2000.avif').convert('RGB')
-    im.crop((0, 150, 2000, 1200)).resize((1200, 630), Image.LANCZOS).save(saida / 'compartilhar.jpg', quality=80)
+    im.crop((0, 150, 2000, 1200)).resize((1200, 630), Image.LANCZOS).save(aqui.parent / 'web/public/compartilhar.jpg', quality=80)
 
 
 if __name__ == '__main__':

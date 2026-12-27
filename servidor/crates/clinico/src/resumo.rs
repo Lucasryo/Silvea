@@ -10,6 +10,8 @@
 //! O tamanho impede que um texto se passe por outro campo. Os campos e a ordem:
 //! - atendimento: `silvea` = `atendimento.1`, `clinica`, `id`, `paciente`, `profissional`, `encerrado_em`,
 //!   `texto`, `marcas`, `exame`
+//! - atendimento que a IA ajudou a escrever: `atendimento.2`, com os mesmos campos e mais `ajuda_ia` e
+//!   `ajuda_ia_contada_em` (vazio se quem foi atendido não soube). Sem ajuda, continua `atendimento.1`
 //! - receita: `silvea` = `receita.1`, `clinica`, `id`, `paciente`, `profissional`, `assinada_em`, `itens`, `avisos`
 //! - infusão: `silvea` = `infusao.1`, `clinica`, `id`, `paciente`, `profissional`, `assinada_em`, `indicacao`,
 //!   `orientacao`, `inicio` (vazio sem horário), `itens`, `avisos`
@@ -61,12 +63,28 @@ impl Conta {
     }
 }
 
+/// A hora como entra na conta: vazia quando não há.
+fn micros(q: Option<OffsetDateTime>) -> String {
+    q.map(|q| (q.unix_timestamp_nanos() / 1000).to_string()).unwrap_or_default()
+}
+
 #[must_use]
-pub fn de_atendimento(d: &Dono, texto: &str, marcas: &Value, exame: &Value) -> [u8; 32] {
-    let mut c = Conta::nova("atendimento.1", d, "encerrado_em");
+pub fn de_atendimento(
+    d: &Dono,
+    texto: &str,
+    marcas: &Value,
+    exame: &Value,
+    (ajuda, contada_em): (&Value, Option<OffsetDateTime>),
+) -> [u8; 32] {
+    let ajudou = ajuda.as_array().is_some_and(|l| !l.is_empty());
+    let mut c = Conta::nova(if ajudou { "atendimento.2" } else { "atendimento.1" }, d, "encerrado_em");
     c.campo("texto", texto);
     c.json("marcas", marcas);
     c.json("exame", exame);
+    if ajudou {
+        c.json("ajuda_ia", ajuda);
+        c.campo("ajuda_ia_contada_em", &micros(contada_em));
+    }
     c.fim()
 }
 
@@ -89,7 +107,7 @@ pub fn de_infusao(
     let mut c = Conta::nova("infusao.1", d, "assinada_em");
     c.campo("indicacao", indicacao);
     c.campo("orientacao", orientacao);
-    c.campo("inicio", &inicio.map(|q| (q.unix_timestamp_nanos() / 1000).to_string()).unwrap_or_default());
+    c.campo("inicio", &micros(inicio));
     c.json("itens", itens);
     c.json("avisos", avisos);
     c.fim()
@@ -116,19 +134,35 @@ mod testes {
         }
     }
 
+    /// Escrito à mão, que é o de sempre.
+    fn a_mao(d: &Dono, texto: &str, m: &Value, e: &Value) -> [u8; 32] {
+        de_atendimento(d, texto, m, e, (&json!([]), None))
+    }
+
+    #[test]
+    fn a_ajuda_da_ia_entra_no_resumo() {
+        let (m, e) = (json!([]), json!({}));
+        let com = |linhas: i32, contada| {
+            de_atendimento(&dono(), "x", &m, &e, (&json!([{ "linhas": linhas }]), contada))
+        };
+        assert_ne!(com(1, None), a_mao(&dono(), "x", &m, &e));
+        assert_ne!(com(1, None), com(2, None));
+        assert_ne!(com(1, None), com(1, Some(dono().quando)));
+    }
+
     #[test]
     fn uma_letra_muda_o_resumo() {
         let (m, e) = (json!([{"id": 1, "forca": 6}]), json!({}));
-        let a = de_atendimento(&dono(), "Conduta\nRepouso.", &m, &e);
-        assert_eq!(a, de_atendimento(&dono(), "Conduta\nRepouso.", &m, &e));
-        assert_ne!(a, de_atendimento(&dono(), "Conduta\nrepouso.", &m, &e));
-        assert_ne!(a, de_atendimento(&dono(), "Conduta\nRepouso.", &json!([{"id": 1, "forca": 7}]), &e));
-        assert_ne!(a, de_atendimento(&dono(), "Conduta\nRepouso.", &m, &json!({"a": 1})));
+        let a = a_mao(&dono(), "Conduta\nRepouso.", &m, &e);
+        assert_eq!(a, a_mao(&dono(), "Conduta\nRepouso.", &m, &e));
+        assert_ne!(a, a_mao(&dono(), "Conduta\nrepouso.", &m, &e));
+        assert_ne!(a, a_mao(&dono(), "Conduta\nRepouso.", &json!([{"id": 1, "forca": 7}]), &e));
+        assert_ne!(a, a_mao(&dono(), "Conduta\nRepouso.", &m, &json!({"a": 1})));
     }
 
     #[test]
     fn paciente_profissional_e_hora_mudam_o_resumo() {
-        let faz = |d: Dono| de_atendimento(&d, "x", &json!([]), &json!({}));
+        let faz = |d: Dono| a_mao(&d, "x", &json!([]), &json!({}));
         let base = faz(dono());
         let um = Uuid::from_u128(9);
         for d in [
@@ -155,7 +189,7 @@ mod testes {
     #[test]
     fn forma_nao_muda_sem_querer() {
         assert_eq!(
-            hexa(&de_atendimento(&dono(), "Conduta\nRepouso e água.", &json!([{"id": 1}]), &json!({}))),
+            hexa(&a_mao(&dono(), "Conduta\nRepouso e água.", &json!([{"id": 1}]), &json!({}))),
             "95492e334d1eb0ced791b50f1e486819a0a7e92b4a74d693b6c293264676b3fa"
         );
         assert_eq!(

@@ -32,7 +32,7 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-use crate::{comercio, distancia, fichas, online};
+use crate::{comercio, distancia, fichas, online, site};
 
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
     frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -160,6 +160,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
     };
     let seguro = app.config.cookie_seguro;
     let recusas = app.clone();
+    let site = site::Site::novo(app.clone(), web);
     Router::new()
         .route("/saude", get(async || "ok"))
         .route("/pronto", get(pronto))
@@ -179,6 +180,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .nest_service("/pecas", pecas)
         .fallback_service(telas)
         .with_state(app)
+        .layer(from_fn_with_state(site, site::camada))
         // PDF e zip já vêm apertados: apertar de novo só gasta máquina e esconde o tamanho de quem baixa.
         .layer(
             CompressionLayer::new().quality(CompressionLevel::Fastest).compress_when(
@@ -239,17 +241,20 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         }))
 }
 
-/// Câmera, som e tela só onde alguém atende ou é atendido. A televisão da sala, o painel, a página pública e a de situação
+/// Câmera, som e tela só onde alguém atende ou é atendido. A televisão da sala, o painel e a página de situação
 /// não pedem nenhum dos três, e o navegador nem deixa pedir.
 async fn aparelhos(p: Request<Body>, segue: Next) -> Response {
     let alto = p.uri().path().split('/').nth(1).unwrap_or("");
-    let regra = if matches!(alto, "tv" | "plataforma" | "vitrine" | "situacao") {
+    let regra = if matches!(alto, "tv" | "plataforma" | "situacao") {
         "camera=(), display-capture=(), geolocation=(), microphone=()"
     } else {
         "camera=(self), display-capture=(self), geolocation=(), microphone=(self)"
     };
     let mut r = segue.run(p).await;
-    r.headers_mut().insert(HeaderName::from_static("permissions-policy"), HeaderValue::from_static(regra));
+    // O site já disse a dele.
+    r.headers_mut()
+        .entry(HeaderName::from_static("permissions-policy"))
+        .or_insert(HeaderValue::from_static(regra));
     r
 }
 
@@ -439,7 +444,6 @@ mod testes {
             ("/p/abc", true),
             ("/tv/abc", false),
             ("/plataforma", false),
-            ("/vitrine/x", false),
             ("/situacao", false),
         ] {
             let (_, h, _) = b.pede_arquivo(0, Cargo::Profissional, "GET", rota, vec![]).await;

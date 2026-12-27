@@ -97,6 +97,12 @@ impl App {
         endereco(h).is_some_and(|e| self.slug(&e) == Some(ABRIR))
     }
 
+    /// O pedido veio para o próprio domínio, onde mora o site?
+    #[must_use]
+    pub fn na_raiz(&self, h: &HeaderMap) -> bool {
+        endereco(h).is_some_and(|e| e == self.config.dominio_base)
+    }
+
     /// Alguém atende neste endereço? Quem pergunta é a porta de https, antes de pedir um certificado novo.
     pub async fn atende(&self, onde: &str) -> Resposta<bool> {
         let Some(onde) = limpo(onde) else { return Ok(false) };

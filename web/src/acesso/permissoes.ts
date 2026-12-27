@@ -1,4 +1,5 @@
 import { pal } from '../areas/palavras.svelte';
+import { sessao } from '../nucleo/sessao.svelte';
 import type { Cargo } from '../nucleo/tipos';
 
 /** Cada permissão dita como a clínica fala. Quem decide o que ela abre é o servidor. */
@@ -32,7 +33,7 @@ export const PERMS: Perm[] = [
   { ...p('ChecarInfusao', 'clin', 'Checar a infusão', 'Afirma que o prescrito foi feito.'), saude: true, modulo: 'infusao' },
   p('VenderPacote', 'fin', 'Fazer orçamento', 'Montar, enviar e fechar.'),
   p('ReceberNoBalcao', 'agenda', 'Receber no balcão', 'Cobrar e receber de quem está na frente, sem ver o caixa da clínica.'),
-  p('VerFinanceiro', 'fin', 'Ver o caixa', 'Entradas, saídas, contas e repasses.'),
+  { id: 'VerFinanceiro', g: 'fin', nome: 'Ver o caixa', get diz() { return sessao.tem('repasses') ? 'Entradas, saídas, contas e repasses.' : 'Entradas, saídas e contas.'; } },
   p('EditarFinanceiro', 'fin', 'Lançar no caixa', 'Lançar, confirmar e cancelar.'),
   p('VerFaturamento', 'fat', 'Ver os convênios', 'Guias, pendências e lotes. Só leitura.'),
   p('LancarAtendimento', 'fat', 'Lançar atendimento', 'Cria a guia pela regra do convênio.'),

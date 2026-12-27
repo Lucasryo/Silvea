@@ -15,10 +15,8 @@
 	}
 }
 
-# O endereço da Silvea abre a página pública. Quem procura a clínica dela é levado daqui.
+# O endereço da Silvea é o site. Quem procura a clínica dela é levado daqui.
 {$SILVEA_DOMINIO} {
-	@raiz path /
-	redir @raiz /vitrine/
 	reverse_proxy balanceador:80
 }
 

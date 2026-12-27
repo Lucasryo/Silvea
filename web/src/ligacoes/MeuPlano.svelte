@@ -14,7 +14,9 @@
   onMount(() => void f.olha());
   const PESO = { cheio: 0, perto: 1, cabe: 2, livre: 3 } as const;
   const com = $derived((f.v?.limites ?? []).filter((l) => l.teto !== null).sort((a, b) => PESO[folgaDe(a)] - PESO[folgaDe(b)] || parte(b.usado, b.teto) - parte(a.usado, a.teto)));
-  const livres = $derived((f.v?.limites ?? []).filter((l) => l.teto === null));
+  /** Sem limite naquilo que a clínica não tem seria promessa: quem não leva chaves não ouve falar de chamada de outro sistema. */
+  const DE: Partial<Record<Limite['id'], string[]>> = { mensagens_mes: ['rotinas', 'campanhas'], chamadas_dia: ['api'], avisos: ['api'], ia_mes: ['ia_conversa', 'ia_escrita', 'ia_numeros', 'consulta_falada'] };
+  const livres = $derived((f.v?.limites ?? []).filter((l) => l.teto === null && (DE[l.id]?.some((m) => sessao.tem(m)) ?? true)));
   const apertado = $derived(com.filter((l) => folgaDe(l) !== 'cabe'));
   const nome = (l: Limite): string => LIMITES[l.id]?.t ?? l.nome;
   function renova(l: Limite): string {
@@ -27,7 +29,7 @@
 <div class="pagina">
   <Espera {f} n={5} />
   {#if f.v}
-    <p class="frase">{f.v.plano ? `Plano ${f.v.plano.nome}.` : 'Sem plano marcado.'} <span>{apertado.length ? `${apertado.length === 1 ? 'Um item está' : `${apertado.length} itens estão`} perto do limite, e vêm primeiro.` : 'Cabe tudo com folga.'} Nenhum limite impede atender, ler, prescrever, assinar nem cobrar.</span></p>
+    <p class="frase">{f.v.plano ? `Plano ${f.v.plano.nome}.` : 'Sem plano marcado.'} <span>{apertado.length ? `${apertado.length === 1 ? 'Um item está perto do limite, e vem' : `${apertado.length} itens estão perto do limite, e vêm`} primeiro.` : 'Cabe tudo com folga.'} Nenhum limite impede atender, ler, prescrever, assinar nem cobrar.</span></p>
     <ul>{#each com as l, i (l.id)}{const g = $derived(folgaDe(l))}<li class={['sobe', g]} style:--i={i}><div class="nome"><h2>{nome(l)}</h2><p>{resta(l)}.{renova(l) ? ` ${renova(l)}` : ''}</p></div><div class="conta"><div class="barra" role="img" aria-label="{quanto(l.id, l.usado)} de {so(l.id, l.teto!)}"><i style:--p={parte(l.usado, l.teto)}></i></div><p><b>{so(l.id, l.usado)}</b> de {quanto(l.id, l.teto!)}</p></div>{#if g !== 'cabe'}<p class="passou">{LIMITES[l.id]?.passou ?? ''}</p>{/if}</li>{/each}</ul>
     {#if livres.length}<p class="livres"><b>Sem limite:</b> {lista(livres.map((l) => nome(l).toLowerCase().replace(/\bia\b/, 'IA')))}.</p>{/if}
     <div class="linha quebra fala"><p class="cresce">Precisa de mais espaço, ou de menos plano? Uma pessoa responde, e nada muda sem você concordar.</p><button class="bt" onclick={(e) => ajuda.abre({ assunto: 'Mudar o plano', de: origemDe(e) })}>Falar sobre o plano</button></div>

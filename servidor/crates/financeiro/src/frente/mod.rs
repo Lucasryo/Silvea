@@ -425,6 +425,7 @@ struct OCostume {
 /// `GET /caixa/frente`
 pub async fn ve(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerFinanceiro)?;
+    app.exige_modulo(&s, "previsao_caixa").await?;
     let mut tx = app.tx(&s).await?;
     let hoje = extrato::hoje(&mut tx, &s).await?;
     let r = monta(&mut tx, &s, hoje).await?;

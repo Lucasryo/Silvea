@@ -1,12 +1,22 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath } from 'node:url';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { geraSite } from './ferramentas/site.mjs';
+import { geraSite, paraRobos } from './ferramentas/site.mjs';
 
 const aqui = (f: string): string => fileURLToPath(new URL(f, import.meta.url));
 
-export default defineConfig({
-  plugins: [svelte()],
+/** O mapa do site, o `robots.txt` e o `llms.txt` saem ao lado das páginas, e o servidor os entrega na raiz do domínio. */
+const robos: Plugin = {
+  name: 'silvea-robos',
+  apply: 'build',
+  generateBundle() {
+    for (const [nome, source] of Object.entries(paraRobos())) this.emitFile({ type: 'asset', fileName: `vitrine/${nome}`, source });
+  },
+};
+
+export default defineConfig(({ command }) => ({
+  plugins: [svelte(), robos],
   // Sem isto o Svelte carrega a versão de servidor nos testes.
   resolve: process.env.VITEST ? { conditions: ['browser'] } : {},
   build: {
@@ -18,7 +28,8 @@ export default defineConfig({
     manifest: true,
     reportCompressedSize: false,
     // Seis portas: a equipe, o celular do paciente em /p, a televisão da sala em /tv, a plataforma, a abertura em /abrir e a vitrine, que é o site público, com as páginas que `ferramentas/site.mjs` escreve. Uma não baixa nada da outra.
-    rollupOptions: { input: { equipe: aqui('index.html'), paciente: aqui('p/index.html'), plataforma: aqui('plataforma/index.html'), tv: aqui('tv/index.html'), ...geraSite(), abrir: aqui('abrir/index.html') } },
+    rollupOptions: { input: { equipe: aqui('index.html'), paciente: aqui('p/index.html'), plataforma: aqui('plataforma/index.html'), tv: aqui('tv/index.html'), // O teste lê as páginas direto, sem escrever por cima das de quem está compilando.
+      ...(process.env.VITEST ? {} : geraSite(command === 'build' ? '/' : '/vitrine/')), abrir: aqui('abrir/index.html') } },
   },
   server: {
     allowedHosts: ['.localhost'],
@@ -28,4 +39,4 @@ export default defineConfig({
     },
   },
   test: { include: ['src/**/*.test.ts'], environment: 'node' },
-});
+}));

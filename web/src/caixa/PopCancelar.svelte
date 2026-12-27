@@ -1,6 +1,7 @@
 <script lang="ts">
   import Chips from '../dinheiro/Chips.svelte';
   import type { Lancamento } from '../dinheiro/tipos';
+  import { sessao } from '../nucleo/sessao.svelte';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
@@ -41,7 +42,7 @@
     <div class="pilha">
       <Chips nome="Por quê?" opcoes={MOTIVOS.map((m) => ({ v: m, t: m }))} valor={motivo} onmuda={(m) => (motivo = m)} />
       <label class="campo"><span>{motivo === 'Outro' ? 'Conte o motivo' : 'Algo mais?'}</span><input class="entrada" maxlength="170" bind:value={texto} /></label>
-      {#if conta && l.tipo === 'entrada'}<p class="aviso">Se um repasse já contava com este valor, ele volta a esperar. Em mês fechado, vira um ajuste no próximo. Se o dinheiro voltou para a pessoa, use Devolver.</p>{/if}
+      {#if conta && l.tipo === 'entrada'}<p class="aviso">{#if sessao.tem('repasses')}Se um repasse já contava com este valor, ele volta a esperar. Em mês fechado, vira um ajuste no próximo.{' '}{/if}Se o dinheiro voltou para a pessoa, use Devolver.</p>{/if}
       {#if falta}<p class="miudo" role="status">{falta}</p>{/if}
       {#if conta}<Pin acao="Cancelar com meu PIN" pronto={vale || indo} onassina={(p) => cancela(fecha, p)} />
       {:else}{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<div class="linha"><button class="bt cresce" data-foco onclick={fecha}>Deixar como está</button><button class="bt tinta cresce" disabled={!vale} onclick={() => cancela(fecha)}>Cancelar lançamento</button></div>{/if}

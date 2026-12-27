@@ -47,10 +47,18 @@
   const dias = $derived(Object.entries(Object.groupBy([...(f.dado?.itens ?? []), ...mais], (x) => partes(x.criado_em, sessao.fuso).dia)) as [string, Feito[]][]);
   const porCento = $derived(s?.sugeridas ? Math.round((s.aceitas / s.sugeridas) * 100) : null);
   const custo = (n: number): string => (n ? `US$ ${(n / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: n < 10_000 ? 4 : 2 })}` : '');
-  const FEZ = { organiza: 'Organizou anotações', numeros: 'Achou um relatório' };
+  const FEZ: Record<Feito['assunto'], string> = { organiza: 'Organizou anotações', numeros: 'Achou um relatório', conversa: 'Leu um pedido ao Assistente' };
+  /** Cada clínica lê só do que ela usa: no plano sem as anotações, a IA só lê o pedido difícil. */
+  const PARTES = $derived([
+    { m: 'ia_conversa', sai: 'O pedido ao Assistente, com nome, telefone e documento trocados por marcas, e a lista da equipe e dos tipos de atendimento.', onde: 'no Assistente' },
+    { m: 'ia_escrita', sai: `As anotações que a pessoa mandar organizar, com a idade do ${pal.um}.`, onde: 'no atendimento' },
+    { m: 'ia_numeros', sai: 'As perguntas sobre relatórios.', onde: 'nos relatórios' },
+  ].filter((x) => sessao.tem(x.m)));
+  const ouve = $derived(sessao.tem('consulta_falada'));
   function fim(x: Feito): string {
     if (x.situacao === 'falhou') return x.erro ?? 'Não deu certo';
     if (x.situacao === 'indo') return 'Trabalhando';
+    if (x.assunto === 'conversa') return x.total ? 'Entendeu' : 'Não entendeu';
     if (x.assunto === 'numeros') return x.aceitos ? 'Abriu' : x.total ? 'Voltou atrás' : 'Não achou';
     if (x.aceitos === null) return `Sugeriu ${plural(x.total, 'linha', 'linhas')}, ninguém usou`;
     return x.aceitos === 0 ? `Sugeriu ${x.total}, desfeito` : `${x.aceitos} de ${plural(x.total, 'linha entrou', 'linhas entraram')}`;
@@ -80,7 +88,7 @@
           {#if cuida}<button class="bt" onclick={abre('teto')}>Mudar o limite</button>{/if}
         </Item>
       {/if}
-      <Item nome={s.ouvido ? `Pronta para ouvir ${pal.ato === 'sessão' ? 'sessões' : 'consultas'}` : `Ainda não ouve ${pal.ato === 'sessão' ? 'sessões' : 'consultas'}`} diz={s.ouvido ? `O som vira texto no nosso servidor e some na hora. Só com o sim do ${pal.dono}.` : 'Falta o servidor que transforma som em texto.'} />
+      {#if ouve}<Item nome={s.ouvido ? `Pronta para ouvir ${pal.ato === 'sessão' ? 'sessões' : 'consultas'}` : `Ainda não ouve ${pal.ato === 'sessão' ? 'sessões' : 'consultas'}`} diz={s.ouvido ? `O som vira texto no nosso servidor e some na hora. Só com o sim do ${pal.dono}.` : 'Falta o servidor que transforma som em texto.'} />{/if}
     </Grupo>
   {/if}
 
@@ -97,7 +105,7 @@
       {/snippet}
     </Tabela>
   {:else if f.erro}<Vazio titulo="Não deu para buscar" texto={f.erro}><button class="bt" onclick={f.busca}>Tentar de novo</button></Vazio>
-  {:else if f.dado && s?.acordo?.aceita}<Vazio titulo="Nenhum pedido ainda" texto="Quando alguém pedir ajuda no atendimento ou nos relatórios, cada pedido aparece aqui, com o que saiu daqui.">{#if cuida}<button class="bt" onclick={() => rota.vai('/modulos')}>Escolher quem usa</button>{/if}</Vazio>{/if}
+  {:else if f.dado && s?.acordo?.aceita}<Vazio titulo="Nenhum pedido ainda" texto="Quando alguém pedir ajuda {PARTES.map((x) => x.onde).join(' ou ')}, cada pedido aparece aqui, com o que saiu daqui.">{#if cuida}<button class="bt" onclick={() => rota.vai('/modulos')}>Escolher quem usa</button>{/if}</Vazio>{/if}
   {#if cursor}<button class="bt mais" onclick={() => void vaiAlem()}>Mostrar mais</button>{/if}
 </div>
 
@@ -115,8 +123,8 @@
         {#snippet children(fecha)}
           <div class="pilha">
             <div class="lados">
-              <div class="sobe"><b>Sai daqui</b><p>As anotações que a pessoa mandar organizar, a idade do {pal.um} e as perguntas sobre relatórios.</p></div>
-              <div class="sobe fica" style:--i={1}><b>Fica aqui</b><p>Nome, documento, telefone, e-mail, som da {pal.ato} e os números da clínica.</p></div>
+              <div class="sobe"><b>Sai daqui</b>{#each PARTES as x (x.m)}<p>{x.sai}</p>{/each}</div>
+              <div class="sobe fica" style:--i={1}><b>Fica aqui</b><p>Nome, documento, telefone, e-mail do {pal.um}{ouve ? `, o som da ${pal.ato}` : ''} e os números da clínica.</p></div>
             </div>
             <p class="apoio">O fornecedor da IA pode guardar o que recebe por até 30 dias, por segurança. Fale com quem cuida dos dados da clínica antes de ligar.</p>
             {@render limite()}
@@ -180,6 +188,9 @@
     background: var(--atencao-suave);
     font-size: 13px;
     line-height: 1.45;
+  }
+  .lados p + p {
+    margin-top: 6px;
   }
   .lados .fica {
     background: var(--feito-suave);

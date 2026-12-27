@@ -2,6 +2,7 @@
 //! sim do paciente. O fornecedor fica atrás de `porta.rs`.
 
 mod aberto;
+mod ajuda;
 mod assistente;
 mod claude;
 mod confere;
@@ -42,6 +43,7 @@ pub fn rotas(ia: Ia) -> Router<App> {
         .route("/assistente/conversas/{id}/falas", post(assistente::fala))
         .route("/assistente/conversas/{id}/voltar", post(assistente::volta))
         .route("/atendimentos/{id}/organizar", post(organiza::organiza))
+        .route("/atendimentos/{id}/ajuda-ia", put(ajuda::conta))
         .route("/atendimentos/{id}/gravacoes", get(gravacoes::ultima).post(gravacoes::comeca))
         .route("/gravacoes/{id}", get(gravacoes::le).delete(gravacoes::apaga))
         .route("/gravacoes/{id}/pedacos/{n}", put(gravacoes::pedaco))

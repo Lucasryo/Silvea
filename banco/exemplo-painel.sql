@@ -38,8 +38,6 @@ where c.situacao in ('ativa', 'atencao', 'suspensa') and c.desde < m + interval 
   and not (m = date_trunc('month', current_date) and (c.dia_vence > extract(day from current_date) or c.situacao <> 'ativa'))
 on conflict do nothing;
 
-update planos set fora = '{margem,pasta_contador,campanhas,previsao_caixa,repasses,assinar_lote,consulta_falada}' where id = 'essencial' and fora = '{}';
-update planos set fora = '{consulta_falada,margem}' where id = 'clinica' and fora = '{}';
 insert into recursos (modulo, alcance, porcentagem, motivo) values
   ('agendamento_online', 'parte', 45, null), ('nota_fiscal', 'nenhuma', 0, 'A prefeitura mudou o formato. Volta amanhã de manhã.') on conflict do nothing;
 insert into recursos_clinica (clinica_id, modulo, estado, ate) values

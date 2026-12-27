@@ -56,13 +56,16 @@ export function onde(frase: string): { assunto: string; telas: string[] } | null
   const x = ONDE.find(([r]) => r.test(t));
   return x ? { assunto: x[2], telas: x[1] } : null;
 }
-/** O que se responde a uma ordem que não se sabe cumprir. `ve` diz se a pessoa abre aquela tela. */
-export function naoSei(frase: string, ve: (raiz: string) => string | null): { texto: string; tela?: { raiz: string; nome: string } } {
+/** As telas que só existem com o módulo, que tem o mesmo nome. Faltou ele, ninguém da clínica abre: pedir a alguém não resolve. */
+const DO_MODULO = ['repasses', 'pacotes', 'estoque', 'vacinas', 'internacao'];
+/** O que se responde a uma ordem que não se sabe cumprir. `ve` diz se a pessoa abre aquela tela, e `tem`, se a clínica usa o módulo. */
+export function naoSei(frase: string, ve: (raiz: string) => string | null, tem: (modulo: string) => boolean = () => true): { texto: string; tela?: { raiz: string; nome: string } } {
   const o = onde(frase);
   if (!o) return { texto: 'Isso eu não sei fazer, e nada foi feito.' };
   for (const raiz of o.telas) {
     const nome = ve(raiz);
     if (nome) return { texto: `Isso eu não sei fazer, e nada foi feito. ${o.assunto} é em ${nome}.`, tela: { raiz, nome } };
   }
+  if (o.telas.every((r) => DO_MODULO.includes(r) && !tem(r))) return { texto: `Isso eu não sei fazer, e nada foi feito. ${o.assunto} não está em uso nesta clínica.` };
   return { texto: `Isso eu não sei fazer, e nada foi feito. ${o.assunto} também não faz parte do seu acesso: peça a quem cuida disso.` };
 }

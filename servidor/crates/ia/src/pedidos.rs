@@ -18,7 +18,10 @@ use serde_json::{Value, json};
 use time::{OffsetDateTime, serde::rfc3339};
 use uuid::Uuid;
 
-use crate::porta::{Falha, Ia, Pergunta};
+use crate::{
+    ajuda::{self, Ajuda},
+    porta::{Falha, Ia, Pergunta},
+};
 
 const TETO_PADRAO: i32 = 1000;
 const POR_PAGINA: i64 = 50;
@@ -200,26 +203,45 @@ pub struct Decisao {
     aceitos: i32,
 }
 
-/// Quantas linhas entraram. Desfazer manda de novo, com zero: vale a última.
+#[derive(Serialize)]
+pub struct Decidido {
+    #[serde(flatten)]
+    pedido: Pedido,
+    /// Só quando o que entrou foi para o texto de um atendimento.
+    #[serde(flatten)]
+    ajuda: Option<Ajuda>,
+}
+
+/// Quantas linhas entraram. Desfazer manda de novo, com zero: vale a última. No texto de um atendimento, fica escrito
+/// nele na mesma gravação: ou os dois ficam, ou nenhum.
 pub async fn decide(
     State(app): State<App>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
     Corpo(e): Corpo<Decisao>,
-) -> Resposta<Json<Pedido>> {
+) -> Resposta<Json<Decidido>> {
     let mut tx = app.tx(&s).await?;
     let p = acha(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
     if p.situacao != "pronto" || !(0..=p.total).contains(&e.aceitos) {
         return Err(Erro::invalido("pedido_invalido", "Isto não combina com o que a IA sugeriu."));
     }
+    let ajuda = match p.atendimento_id {
+        // Só a frase ouvida traz o momento da conversa.
+        Some(a) if p.assunto == "organiza" => {
+            let frases = p.resultado.as_ref().and_then(|r| r["frases"].as_array());
+            let da_conversa = frases.is_some_and(|l| l.iter().any(|f| !f["de"].is_null()));
+            Some(ajuda::anota(&mut tx, &s, a, id, da_conversa, e.aceitos).await?)
+        }
+        _ => None,
+    };
     sqlx::query("update ia_pedidos set aceitos = $2, decidido_em = now(), versao = versao + 1 where id = $1")
         .bind(id)
         .bind(e.aceitos)
         .execute(&mut *tx)
         .await?;
-    let p = acha(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
+    let pedido = acha(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
     tx.commit().await?;
-    Ok(Json(p))
+    Ok(Json(Decidido { pedido, ajuda }))
 }
 
 async fn painel(tx: &mut Tx, ia: &Ia, s: &Sessao) -> Resposta<Json<Value>> {

@@ -108,7 +108,7 @@ async fn resumo_confere_com_o_que_esta_no_banco(dono: PgPool) {
         profissional: b.casas[0].profissional,
         quando,
     };
-    let conta = clinico::resumo::de_atendimento(&d, &texto, &marcas, &exame);
+    let conta = clinico::resumo::de_atendimento(&d, &texto, &marcas, &exame, (&json!([]), None));
     assert_eq!(r["resumo_hash"], clinico::resumo::hexa(&conta));
 }
 
@@ -256,6 +256,72 @@ async fn encerrar_confere_tudo(dono: PgPool) {
         medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), json!({ "versao": 3, "texto": "outro" }))
             .await;
     assert_eq!(codigo(&r), (409, "encerrado"));
+}
+
+/// O que a IA ajudou a escrever aparece na leitura, no papel e no resumo que tranca. O escrito à mão não diz nada.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_ajuda_da_ia_fica_no_prontuario(dono: PgPool) {
+    let b = banca(dono).await;
+    let a_mao = encerrado(&b).await;
+    let v = b.pede(0, Profissional, "GET", &format!("/atendimentos/{a_mao}"), None).await.1;
+    assert_eq!((&v["ajuda_ia"], &v["ajuda_ia_contada_em"]), (&json!([]), &Value::Null));
+    let (_, papel) = b.papel(0, Profissional, &format!("/atendimentos/{a_mao}/papel")).await;
+    assert!(!papel.contains("artificial"), "{papel}");
+
+    let id = aberto(&b).await;
+    let corpo = json!({ "versao": 1, "texto": TEXTO, "marcas": [], "exame": {} });
+    medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), corpo).await;
+    sqlx::query(
+        "update atendimentos set ajuda_ia_contada_em = '2026-12-21T13:25:00Z', ajuda_ia = \
+             '[{\"pedido_id\":\"00000000-0000-0000-0000-000000000009\",\"de\":\"notas\",\"linhas\":2,\"em\":\"2026-12-21T13:20:00Z\"}]' \
+         where id::text = $1",
+    )
+    .bind(&id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let r =
+        medica(&b, "POST", &format!("/atendimentos/{id}/encerrar"), json!({ "versao": 2, "pin": PIN })).await;
+    assert_eq!(r.0, 200, "{}", r.1);
+    let v = b.pede(0, Profissional, "GET", &format!("/atendimentos/{id}"), None).await.1;
+    assert_eq!((v["ajuda_ia"][0]["linhas"].as_i64(), v["ajuda_ia_contada_em"].is_string()), (Some(2), true));
+    let (_, papel) = b.papel(0, Profissional, &format!("/atendimentos/{id}/papel")).await;
+    let papel = papel.split_whitespace().collect::<Vec<_>>().join(" ");
+    for t in [
+        "Uma inteligência artificial organizou 2 linhas deste texto, a partir das anotações.",
+        "Dra. Marina Falcão conferiu em 21/12/2026 às 10:20.",
+        "A ajuda foi contada durante o atendimento, em 21/12/2026 às 10:25.",
+    ] {
+        assert!(papel.contains(t), "{t}: {papel}");
+    }
+
+    // A conta que tranca muda com a ajuda, e nem o dono do banco a apaga depois.
+    let quando: time::OffsetDateTime =
+        sqlx::query_scalar("select encerrado_em from atendimentos where id::text = $1")
+            .bind(&id)
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    let d = clinico::resumo::Dono {
+        clinica: b.casas[0].id,
+        id: id.parse().unwrap(),
+        paciente: v["paciente"]["id"].as_str().unwrap().parse().unwrap(),
+        profissional: b.casas[0].profissional,
+        quando,
+    };
+    let conta = |ajuda: &Value, contada| {
+        let r = clinico::resumo::de_atendimento(&d, TEXTO, &json!([]), &json!({}), (ajuda, contada));
+        clinico::resumo::hexa(&r)
+    };
+    let contada = Some(time::macros::datetime!(2026-12-21 13:25 UTC));
+    assert_eq!(v["resumo_hash"], conta(&v["ajuda_ia"], contada));
+    assert_ne!(v["resumo_hash"], conta(&json!([]), None));
+    for sql in
+        ["update atendimentos set ajuda_ia = '[]'", "update atendimentos set ajuda_ia_contada_em = null"]
+    {
+        let e = sqlx::query(sql).execute(&b.dono).await.unwrap_err().to_string();
+        assert!(e.contains("não pode ser alterado"), "{sql}: {e}");
+    }
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

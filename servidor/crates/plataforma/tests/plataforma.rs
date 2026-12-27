@@ -965,3 +965,29 @@ async fn mudar_o_tipo_muda_a_clinica_na_hora(dono: PgPool) {
         b.pede(0, Cargo::Gerencia, "PUT", &format!("/plataforma/clinicas/{id}/areas"), Some(json!({}))).await;
     assert_eq!(r.0, S::NOT_FOUND, "do endereço da clínica a rota nem existe");
 }
+
+/// O que o site mostra em Planos é o que a clínica recebe: a mesma lista nas migrações e em `no-site.json`.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn os_planos_nascem_iguais_aos_do_site(dono: PgPool) {
+    let site: serde_json::Map<String, Value> =
+        serde_json::from_str(include_str!("../../../../web/src/vitrine/no-site.json")).unwrap();
+    let planos: Vec<(String, Vec<String>, Option<i32>)> =
+        sqlx::query_as("select id, fora, usuarios_ate from planos order by id")
+            .fetch_all(&dono)
+            .await
+            .unwrap();
+    assert_eq!(planos.len(), site.len());
+    for (id, mut fora, ate) in planos {
+        fora.sort();
+        assert_eq!((json!(fora), json!(ate)), (site[&id]["fora"].clone(), site[&id]["ate"].clone()), "{id}");
+        // O que vai em toda clínica não sai por plano: na lista, seria promessa que o servidor não cumpre.
+        for m in &fora {
+            let m = nucleo::modulos::acha(m).unwrap();
+            assert!(
+                !matches!(m.padrao, nucleo::modulos::Padrao::Fixo | nucleo::modulos::Padrao::EmBreve),
+                "{}",
+                m.id
+            );
+        }
+    }
+}

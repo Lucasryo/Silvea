@@ -27,7 +27,7 @@
 <Pop titulo="Pergunte a {nome}" {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
-      <blockquote class="sobe">Posso deixar o computador ouvir a {pal.ato} e escrever as anotações por mim? O som não fica guardado, e você pode pedir para parar quando quiser.</blockquote>
+      <blockquote class="sobe">Posso deixar uma inteligência artificial ouvir a {pal.ato} e escrever as anotações para mim? Eu confiro tudo. O som não fica guardado, e você pode pedir para parar quando quiser.</blockquote>
       <ul>
         <li class="sobe" style:--i={1}>O som vira texto neste servidor e some na hora.</li>
         <li class="sobe" style:--i={2}>O texto da conversa some sete dias depois da {pal.ato}.</li>

@@ -295,6 +295,7 @@ struct Vence {
 /// `GET /extrato`: o financeiro montado, de uma vez.
 pub async fn ve(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerFinanceiro)?;
+    let preve = app.modulo_ligado(&s, "previsao_caixa").await?;
     let mut tx = app.tx(&s).await?;
     let hoje = hoje(&mut tx, &s).await?;
     let mesa = poe_a_mesa(&mut tx, &s, hoje).await?;
@@ -335,7 +336,7 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     let a_sair: i64 = vencem.iter().map(|v| v.valor).sum();
     let a_entrar: i64 = previstas.iter().filter(|p| p.3 == "entrada").map(|p| p.2).sum();
     let costuma = quadro::de_costume(&mesa.movs, hoje);
-    let previsao = saldo.map(|v| {
+    let previsao = saldo.filter(|_| preve).map(|v| {
         // O que já está combinado e o que costuma entrar falam do mesmo dinheiro: vale o maior, nunca a soma.
         let entra = a_entrar.max(costuma.unwrap_or(0));
         json!({ "saldo": v, "entra": entra, "costuma": costuma, "a_entrar": a_entrar, "a_sair": a_sair,

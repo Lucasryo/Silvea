@@ -442,6 +442,14 @@ async fn lote_assina_o_que_da_e_diz_o_que_nao_deu(dono: PgPool) {
     errado["pin"] = json!("1111");
     assert_eq!(m.pede(Profissional, "POST", "/assinar-lote", errado).await.0, 422);
     assert_eq!(m.pede(Recepcao, "POST", "/assinar-lote", lote.clone()).await.0, 403);
+    // Plano sem assinar em lote: a fila continua à vista, e cada papel se assina no lugar dele.
+    let casa = m.b.casas[0].id;
+    m.b.recurso(casa, "assinar_lote", "fora").await;
+    let (st, v) = m.pede(Profissional, "POST", "/assinar-lote", lote.clone()).await;
+    assert_eq!((st, &v["erro"]["codigo"]), (403, &json!("modulo_desligado")));
+    let (_, fila) = m.pede(Profissional, "GET", "/para-assinar", Value::Null).await;
+    assert_eq!(fila["itens"].as_array().map(Vec::len), Some(3));
+    m.b.recurso(casa, "assinar_lote", "ligado").await;
     let (st, v) = m.pede(Profissional, "POST", "/assinar-lote", lote).await;
     assert_eq!((st, &v["digital"]), (200, &json!(true)), "{v}");
     let deu: Vec<bool> =

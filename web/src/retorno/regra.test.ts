@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { escada, frase, type Caso, type Retorno } from './regra';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { escada, frase, TIPOS, type Caso, type Retorno } from './regra';
+
+const casa = vi.hoisted(() => ({ modulos: [] as string[], pode: true }));
+vi.mock('../nucleo/sessao.svelte', () => ({ sessao: { tem: (m: string) => casa.modulos.includes(m), pode: () => casa.pode } }));
 
 const caso = (quando: string, recebido: number, tipo: Caso['tipo'] = 'espera'): Caso => ({ tipo, compromisso_id: quando, orcamento_id: null, paciente_id: null, paciente: null, profissional: null, desde: quando, quando, recebido });
 const r = (casos: Caso[], mensalidade: number | null): Retorno => ({
@@ -7,6 +10,18 @@ const r = (casos: Caso[], mensalidade: number | null): Retorno => ({
   grupos: [{ tipo: 'orcamento', quantos: casos.filter((c) => c.tipo === 'orcamento').length, recebido: 0 }],
 });
 const dias = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
+
+describe('para onde o grupo leva', () => {
+  beforeEach(() => Object.assign(casa, { modulos: ['campanhas', 'novos_contatos'], pode: true }));
+  const vai = (): string[] => [TIPOS.campanha.vai, TIPOS.contato.vai];
+  it('campanha e contato só levam quem tem a parte e pode abrir', () => {
+    expect(vai()).toEqual(['/contatos/campanhas', '/contatos']);
+    casa.modulos = ['novos_contatos'];
+    expect(vai()).toEqual(['', '/contatos']);
+    Object.assign(casa, { modulos: ['campanhas', 'novos_contatos'], pode: false });
+    expect(vai()).toEqual(['', '']);
+  });
+});
 
 describe('retorno', () => {
   it('soma dia a dia na hora da clínica e acha o dia em que passou da mensalidade', () => {

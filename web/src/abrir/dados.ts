@@ -26,7 +26,7 @@ export const focoDe = (a: AreaId | null): string => `50% ${a ? foco[a] : 50}%`;
 /** Quem vem do site já escolheu: `?area=veterinaria`. */
 export const areaDoEndereco = (busca: string, abertas: AreaAberta[]): AreaId | null => abertas.find((a) => a.id === new URLSearchParams(busca).get('area'))?.id ?? null;
 /** O site mora no endereço sem o `abrir`. */
-export const doSite = (): string => `${location.protocol}//${location.host.replace(/^abrir\./, '')}/vitrine/`;
+export const doSite = (): string => `${location.protocol}//${location.host.replace(/^abrir\./, '')}${import.meta.env.DEV ? '/vitrine/' : '/'}`;
 
 /** Trabalho comum de quem atende só. É sugestão: a pessoa troca. */
 export const jeitoDe = (a: AreaId | null): Jeito => (a === 'medica' || a === 'odonto' || a === 'veterinaria' ? 'equipe' : 'sozinho');

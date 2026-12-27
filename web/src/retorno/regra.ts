@@ -1,4 +1,5 @@
 import { pal } from '../areas/palavras.svelte';
+import { sessao } from '../nucleo/sessao.svelte';
 import { partes } from '../nucleo/tempo';
 import { plural } from '../nucleo/texto';
 import type { Centavos, Dia, Id, Instante } from '../nucleo/tipos';
@@ -11,11 +12,13 @@ export interface Caso {
 interface Soma { quantos: number; recebido: Centavos | null }
 export interface Retorno { de: Dia; ate: Dia; total: Soma; grupos: (Soma & { tipo: Tipo })[]; casos: Caso[]; cortada: boolean; mensalidade: Centavos | null }
 
+const contatos = (modulo: string, para: string): string => (sessao.tem(modulo) && sessao.pode('GerenciarCampanhas') ? para : '');
+/** `vai` é onde se faz mais daquilo. Vazio quando a clínica não tem a parte ou a pessoa não a abre: aí não há botão. */
 export const TIPOS: Record<Tipo, { t: string; diz: string; foi: string; vazio: string; vai: string; botao: string }> = {
   espera: { t: 'Vaga ocupada', diz: 'Alguém desmarcou e a lista de espera entrou no lugar', foi: 'Entrou na espera', vazio: 'Nenhuma vaga foi ocupada pela espera.', vai: '/agenda', botao: 'Ver quem espera' },
-  campanha: { t: 'Respondeu à mensagem', diz: 'Recebeu uma mensagem e marcou em até 30 dias', foi: 'Recebeu a mensagem', get vazio() { return `Nenhuma mensagem virou ${pal.ato} ainda.`; }, vai: '/contatos/campanhas', botao: 'Chamar quem sumiu' },
+  campanha: { t: 'Respondeu à mensagem', diz: 'Recebeu uma mensagem e marcou em até 30 dias', foi: 'Recebeu a mensagem', get vazio() { return `Nenhuma mensagem virou ${pal.ato} ainda.`; }, get vai() { return contatos('campanhas', '/contatos/campanhas'); }, botao: 'Chamar quem sumiu' },
   falta: { t: 'Faltou e voltou', diz: 'Faltou, e alguém remarcou em até 30 dias', foi: 'Faltou', vazio: 'Ninguém que faltou voltou neste mês.', vai: '/hoje', botao: 'Ver faltas de hoje' },
-  contato: { get t() { return pal.bicho ? 'Ganhou ficha' : 'Virou paciente'; }, diz: 'Procurou a clínica e veio pela primeira vez', foi: 'Falou com a clínica', vazio: 'Nenhum contato novo veio neste mês.', vai: '/contatos', botao: 'Responder contatos' },
+  contato: { get t() { return pal.bicho ? 'Ganhou ficha' : 'Virou paciente'; }, diz: 'Procurou a clínica e veio pela primeira vez', foi: 'Falou com a clínica', vazio: 'Nenhum contato novo veio neste mês.', get vai() { return contatos('novos_contatos', '/contatos'); }, botao: 'Responder contatos' },
   orcamento: { t: 'Orçamento que fechou', diz: 'Estava parado, alguém chamou e a pessoa fechou', foi: 'Última conversa', vazio: 'Nenhum orçamento chamado fechou neste mês.', vai: '/orcamentos', botao: 'Ver quem chamar' },
 };
 

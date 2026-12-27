@@ -4,7 +4,7 @@ Recortes de panoramas do Poly Haven, https://polyhaven.com, em CC0 1.0 (domínio
 
 | Foto | Panorama |
 |---|---|
-| `inicio`, `medica` e `compartilhar.jpg` | https://polyhaven.com/a/hilly_terrain_01 |
+| `inicio`, `medica` e `web/public/compartilhar.jpg` | https://polyhaven.com/a/hilly_terrain_01 |
 | `odonto` | https://polyhaven.com/a/lakeside |
 | `veterinaria` | https://polyhaven.com/a/lilienstein |
 | `nutricao` | https://polyhaven.com/a/meadow_2 |

@@ -123,6 +123,21 @@ impl Banca {
         }
     }
 
+    /// A Silvea dá (`ligado`) ou tira (`fora`) um recurso de uma clínica, como a exceção que se faz no painel.
+    pub async fn recurso(&self, clinica: Uuid, modulo: &str, estado: &str) {
+        sqlx::query(
+            "insert into recursos_clinica (clinica_id, modulo, estado) values ($1, $2, $3) \
+             on conflict (clinica_id, modulo) do update set estado = excluded.estado",
+        )
+        .bind(clinica)
+        .bind(modulo)
+        .bind(estado)
+        .execute(&self.dono)
+        .await
+        .unwrap();
+        self.app.esquece_modulos(clinica).await;
+    }
+
     /// A casa 0 com duas profissões: a de quem já atende nela e a de uma colega nova. Devolve o id e o token da colega.
     pub async fn duas_profissoes(&self, minha: &str, dela: &str) -> (Uuid, String) {
         self.atende(&[minha, dela]).await;
@@ -384,7 +399,8 @@ impl Banca {
         .unwrap()
     }
 
-    async fn manda(&self, p: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
+    /// Um pedido como ele é, para quem precisa escolher o endereço ou um cabeçalho.
+    pub async fn manda(&self, p: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
         le(self.rotas.clone().oneshot(p).await.unwrap()).await
     }
 }

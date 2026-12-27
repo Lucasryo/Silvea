@@ -124,6 +124,8 @@ describe('faltas', () => {
     expect(faltas('Dor lombar. Repouso.', [])).toEqual([]);
     expect(faltas(T, []).map((x) => [x.texto, x.impede])).toEqual([['1 lacuna no texto', false]]);
     expect(faltas(T, [], 1).map((x) => x.tipo)).toContain('receita');
+    // Contar da IA lembra, e nunca segura.
+    expect(faltas('Dor lombar.', [], 0, 'Receita', [], true)).toMatchObject([{ tipo: 'ia', impede: false }]);
   });
   it('ficha preenchida e não guardada segura o encerramento', () => {
     const l = faltas('Dor lombar. Repouso.', [], 0, 'Receita', [{ id: 'pe', nome: 'Ficha do pé', falta: '' }, { id: 'mapa', nome: 'Mapa de aplicação', falta: 'Falta tocar no desenho onde aplicou.' }]);

@@ -28,6 +28,8 @@
   });
   onMount(() => vigia(['compromisso', 'caixa', 'orcamento'], f.busca));
   const d = $derived(f.dado);
+  /** Zero só aparece se der para fazer alguma coisa. */
+  const grupos = $derived((d?.grupos ?? []).filter((g) => g.quantos || TIPOS[g.tipo].vai));
   const dias = $derived(diasDo(mes));
   const e = $derived(d ? escada(d, dias, sessao.hoje, sessao.fuso) : null);
   const temValor = $derived(d?.total.recebido !== null && d?.total.recebido !== undefined);
@@ -86,10 +88,10 @@
         </div>
       </div>
     </section>
-    {:else}{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="retorno" titulo="Quem voltou por causa da equipe" texto="Cada pessoa da espera que ocupou uma vaga, cada orçamento parado que fechou. A conta se faz sozinha." botao={d.grupos[0] && TIPOS[d.grupos[0].tipo].botao} onfaz={() => rota.vai(TIPOS[d!.grupos[0]!.tipo].vai)} />{/await}{/if}
+    {:else}{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="retorno" titulo="Quem voltou por causa da equipe" texto="Cada pessoa da espera que ocupou uma vaga, cada orçamento parado que fechou. A conta se faz sozinha." botao={grupos[0] && TIPOS[grupos[0].tipo].botao} onfaz={() => rota.vai(TIPOS[grupos[0]!.tipo].vai)} />{/await}{/if}
 
     <div class="motivos" role="group" aria-label="Por que voltaram">
-      {#each d.grupos as g (g.tipo)}
+      {#each grupos as g (g.tipo)}
         {const t = $derived(TIPOS[g.tipo])}
         <button class={{ vez: tipo === g.tipo }} aria-pressed={g.quantos ? tipo === g.tipo : undefined} onclick={() => { if (!g.quantos) return rota.vai(t.vai); tipo = tipo === g.tipo ? null : g.tipo; mostra = 12; }}>
           <span class="linha"><i class={['t', g.tipo]}></i><b class="cresce">{t.t}</b><strong>{g.quantos}</strong></span>
@@ -100,7 +102,7 @@
     </div>
 
     {#if d.grupos.some((g) => g.quantos)}
-    <div class="linha larga"><h2>{tipo ? TIPOS[tipo].t : 'Todo mundo que voltou'}{dia === null ? '' : `, dia ${dia + 1}`}</h2>{#if tipo}<button class="bt" onclick={() => rota.vai(TIPOS[tipo!].vai)}>{TIPOS[tipo].botao}</button>{/if}</div>
+    <div class="linha larga"><h2>{tipo ? TIPOS[tipo].t : 'Todo mundo que voltou'}{dia === null ? '' : `, dia ${dia + 1}`}</h2>{#if tipo && TIPOS[tipo].vai}<button class="bt" onclick={() => rota.vai(TIPOS[tipo!].vai)}>{TIPOS[tipo].botao}</button>{/if}</div>
     {#if lista.length}
       <table class="tabela">
         <thead><tr><th>Quem</th><th class="larga-so">Por quê</th><th>O que foi feito</th><th>{tipo === 'orcamento' ? 'Fechou' : 'Veio'}</th>{#if temValor}<th class="n">Recebido</th>{/if}</tr></thead>

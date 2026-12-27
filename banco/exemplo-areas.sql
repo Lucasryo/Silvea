@@ -32,7 +32,7 @@ begin
   update clinicas set subtitulo = p_sub, endereco = p_rua || ', Jardim Exemplo, São Paulo SP' where id = clinica_atual() and endereco is null;
   insert into clinica_ficha (clinica_id, telefone, email, cidade, uf, ibge, responsavel_nome, responsavel_registro)
     values (clinica_atual(), p_tel, 'contato@' || p_slug || '.exemplo', 'São Paulo', 'SP', '3550308', p_quem, p_registro) on conflict do nothing;
-  insert into contratos (clinica_id, plano_id, situacao, passo, area, responsavel, desde) values (clinica_atual(), 'clinica', 'ativa', 5, p_especialidade, p_quem, pg_temp.hoje() - 90) on conflict do nothing;
+  insert into contratos (clinica_id, plano_id, situacao, passo, area, responsavel, desde) values (clinica_atual(), 'rede', 'ativa', 5, p_especialidade, p_quem, pg_temp.hoje() - 90) on conflict do nothing;
   insert into clinica_areas (clinica_id, areas, jeito) values (clinica_atual(), p_areas, p_jeito) on conflict do nothing;
   insert into modulos_clinica (clinica_id, modulo, estado) select clinica_atual(), m, 'ligado' from unnest(p_modulos || '{modelos_especialidade}'::text[]) m on conflict do nothing;
   insert into horarios_clinica (clinica_id, dia, de_min, ate_min) select clinica_atual(), d, 480, 1140 from generate_series(1, 5) d on conflict do nothing;

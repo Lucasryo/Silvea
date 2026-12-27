@@ -1,12 +1,20 @@
 <script lang="ts">
   import type { Plano } from '../gestao/tipos';
+  import { plural } from '../nucleo/texto';
   import { precoDe } from './dados';
-  /** Os planos em linhas. O que não cabe na clínica diz por quê e não se escolhe. */
-  const { planos, valor, usuarios = 0, parado = false, onmuda }: { planos: Plano[]; valor: string; usuarios?: number; parado?: boolean; onmuda: (id: string) => void } = $props();
+  /** Os planos em linhas. O que não cabe na clínica diz por quê e não se escolhe. Na ficha, `troca` diz o que muda para quem já usa. */
+  const { planos, valor, usuarios = 0, parado = false, troca = false, onmuda }: { planos: Plano[]; valor: string; usuarios?: number; parado?: boolean; troca?: boolean; onmuda: (id: string) => void } = $props();
   const cabe = (p: Plano): boolean => p.usuarios_ate === null || usuarios <= p.usuarios_ate;
+  const agora = $derived(planos.find((p) => p.id === valor));
+  function muda(p: Plano): string {
+    if (!troca || !agora || p === agora) return '';
+    const menos = p.fora.filter((m) => !agora.fora.includes(m)).length;
+    const mais = agora.fora.filter((m) => !p.fora.includes(m)).length;
+    return [menos && plural(menos, 'recurso a menos', 'recursos a menos'), mais && plural(mais, 'recurso a mais', 'recursos a mais')].filter(Boolean).map((x) => `, ${x}`).join('');
+  }
 </script>
 
-<div class="planos" role="radiogroup" aria-label="Plano">{#each planos as p (p.id)}<button type="button" role="radio" aria-checked={valor === p.id} disabled={parado || !cabe(p)} onclick={() => valor === p.id || onmuda(p.id)}><i></i><span><b>{p.nome}</b><small>{cabe(p) ? (p.usuarios_ate === null ? 'Sem limite de pessoas' : `Até ${p.usuarios_ate} pessoas`) : `Não cabe, já são ${usuarios}`}</small></span><em>{precoDe(p)}</em></button>{/each}</div>
+<div class="planos" role="radiogroup" aria-label="Plano">{#each planos as p (p.id)}<button type="button" role="radio" aria-checked={valor === p.id} disabled={parado || !cabe(p)} onclick={() => valor === p.id || onmuda(p.id)}><i></i><span><b>{p.nome}</b><small>{cabe(p) ? (p.usuarios_ate === null ? 'Sem limite de pessoas' : `Até ${p.usuarios_ate} pessoas`) : `Não cabe, já são ${usuarios}`}{cabe(p) ? muda(p) : ''}</small></span><em>{precoDe(p)}</em></button>{/each}</div>
 
 <style>
   .planos {

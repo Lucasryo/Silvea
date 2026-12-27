@@ -1,4 +1,6 @@
-# Origem das skills de auditoria
+# Origem das skills
+
+São dois grupos: as 36 de auditoria, logo abaixo, e as duas de movimento, no fim.
 
 As 36 pastas `*-audit` vêm de https://github.com/gkpacker/skills, licença MIT (em `LICENSE`, ao lado), commit `3085772a6a12e4dbc77be0cada93de330f64f6f7`, copiadas em 25/12/2026. Cada arquivo foi lido inteiro antes de entrar.
 
@@ -35,6 +37,16 @@ A última coluna já é cobrada em todo envio: não gaste a skill com isso. Regr
 | Limpeza | `duplication`, `dead-code`, `yagni`, `domain-language` | clippy sem aviso, `npm run check` | clippy sem aviso, `npm run check` |
 
 Todos os nomes levam `-audit` no fim.
+
+## As duas de movimento
+`d3motion-updated` e `showcase-motion` foram mandadas pelo cliente em 27/12/2026, para o site e a divulgação. Entraram como vieram, lidas inteiras: são só texto, nada roda sozinho. Vieram sem autor e sem licença, e a segunda cita um guia de coreografia que não veio junto.
+
+| Quando | Use | O que tirar dela |
+|---|---|---|
+| Cena do site em que se mexe, demonstração com a mão andando | `d3motion-updated` | os testes da troca, do congelar e do conjunto; a palavra que rola no próprio espaço; interromper no meio sem pulo |
+| Peça para divulgar, feita das telas do sistema | `showcase-motion` | uma ligação visual entre as cenas, primeiro quadro que se entende parado |
+
+O que não vale aqui: as cores que elas sugerem (coral, menta, verde), serifa em itálico e a curva delas. Mandam `docs/IDENTIDADE.md` e a curva única. Nada se repete sozinho por mais de cinco segundos sem botão de parar, e quem pede menos movimento vê a cena parada.
 
 ## O que ficou de fora
 - Elixir, produto e tudo que só serve a eles; GraphQL, metaprogramação e tradução, porque a Silvea fala só português.

@@ -43,7 +43,9 @@ sudo ./instala.sh
 ```
 Ele pergunta o que falta e faz o resto: fecha as portas que não são https nem ssh, liga as correções automáticas do sistema, sobe tudo, guarda a primeira cópia fora da máquina e agenda as próximas. No fim diz o que falta você fazer. **Guarde o `.env` num cofre de senhas, fora do servidor: sem ele a cópia não abre.**
 
-**Https.** O Caddy tira o certificado de cada clínica no primeiro acesso e renova sozinho. Antes de pedir, pergunta ao servidor (`/atende`) se a clínica existe, então endereço inventado não vira certificado. O emissor aceita umas 50 clínicas novas por semana no mesmo domínio. Todo certificado fica numa lista pública na internet, então o endereço da clínica não é segredo. O domínio sozinho abre a página pública.
+**Https.** O Caddy tira o certificado de cada clínica no primeiro acesso e renova sozinho. Antes de pedir, pergunta ao servidor (`/atende`) se a clínica existe, então endereço inventado não vira certificado. O emissor aceita umas 50 clínicas novas por semana no mesmo domínio. Todo certificado fica numa lista pública na internet, então o endereço da clínica não é segredo. O domínio sozinho abre o site.
+
+**Contar à busca que o site existe.** Uma vez, depois de instalar. No Google Search Console, crie uma propriedade do tipo Domínio e prove que ela é sua com a linha TXT que ele pede no DNS: não há arquivo para pôr no servidor. Em Sitemaps, mande `https://seudominio/sitemap.xml`. No Bing Webmaster Tools, importe do Search Console: ele leva a prova e o mapa. O resto anda sozinho: o mapa, o `robots.txt` e o endereço oficial de cada página saem com o seu domínio, e as clínicas, o painel e a abertura pedem para ficar fora da busca. Mudou de domínio, faça de novo.
 
 **Aviso de queda.** Ponha em `AVISO_BATIDA` um endereço que espera uma batida a cada 5 minutos e avisa por e-mail ou celular quando ela falta (healthchecks.io ou parecido, tolerância de 10 minutos). Fica do lado de fora: avisa mesmo se a máquina inteira cair. O texto nunca leva nome de clínica nem de paciente.
 
@@ -140,7 +142,7 @@ A célula é o mesmo programa em outra máquina, com um banco que só tem aquela
 
 Para voltar atrás antes de alguém gravar na célula: apague a linha de DNS e reative no geral. A sessão de cada pessoa vai junto: ninguém precisa entrar de novo por causa da mudança.
 
-Antes de a célula virar rotina, faltam duas coisas no programa: o painel geral saber que a clínica mora em outra máquina, para não mostrá-la como suspensa, e juntar a situação das células numa tela só. Com uma ou duas, dá para viver sem.
+Antes de a célula virar rotina, faltam três coisas no programa: o painel geral saber que a clínica mora em outra máquina, para não mostrá-la como suspensa, juntar a situação das células numa tela só, e o domínio da célula não mostrar uma segunda cópia do site. Até lá, não mande o mapa do site da célula à busca. Com uma ou duas, dá para viver sem.
 
 ## A consulta por vídeo
 Imagem e som vão direto do aparelho do paciente para o de quem atende, cifrados, e não passam pelos nossos servidores nem ficam gravados. O servidor só apresenta um ao outro. O módulo nasce desligado, e a clínica liga em Configurações.

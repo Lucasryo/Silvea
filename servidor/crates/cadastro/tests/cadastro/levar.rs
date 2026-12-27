@@ -189,6 +189,8 @@ async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
            values ('{0}', '{0}', '{1}', '{2}', '{0}', '2026-12-21T13:00Z', '2026-12-21T13:30Z', '{3}'); \
          insert into videos (clinica_id, id, compromisso_id, paciente_id, passe_equipe) \
            values ('{0}', '{0}', '{0}', '{1}', sha256('exemplo')); \
+         insert into atendimentos (clinica_id, id, paciente_id, profissional_id, texto, ajuda_ia) \
+           values ('{0}', '{0}', '{1}', '{2}', 'Dor no joelho.', '[{{\"de\":\"notas\",\"linhas\":2}}]'); \
          insert into pacotes (clinica_id, id, paciente_id, nome, total, preco, vendido_em, criado_por) \
            values ('{0}', '{0}', '{1}', 'Dez sessões', 10, 100000, '2026-11-01', '{3}'); \
          insert into pacote_usos (clinica_id, id, pacote_id, dia) values ('{0}', '{0}', '{0}', '2026-12-01')",
@@ -209,6 +211,7 @@ async fn a_pessoa_leva_a_ficha_dela(dono: PgPool) {
         "{v}"
     );
     assert!(v["dados"]["alergias"][0].get("clinica_id").is_none());
+    assert_eq!(v["dados"]["atendimentos"][0]["ajuda_ia"][0]["linhas"], 2, "a ajuda da IA vai junto: {v}");
     // A sessão gasta do pacote vai junto do pacote, e nenhum resumo ou segredo sai para a pessoa.
     assert!(
         v["aviso"].as_str().unwrap().starts_with("Sem os pagamentos"),

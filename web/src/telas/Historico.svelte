@@ -178,6 +178,10 @@
     .pessoa {
       max-width: none;
     }
+    /* Quem e sobre o quê vão até o fim: cortado no meio, o registro não diz de quem é. */
+    td.pessoa.tres {
+      white-space: normal;
+    }
     /* No telefone o aviso desce para a linha dele: do lado, ele espremia o que mudou. */
     tr.toca td.quatro.aviso {
       grid-area: 3 / 2 / 4 / 4;

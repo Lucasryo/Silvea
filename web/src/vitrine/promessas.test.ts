@@ -1,10 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CENAS, COMPARA, PEDIDOS, PROFISSOES, SEM_NO_PLANO } from '../../ferramentas/site-conteudo.mjs';
 import { entende as leTexto } from '../atendimento/evolucao';
 import * as quem from '../faz/contextos';
 import { alcanca, entende, type Contexto } from '../faz/entende';
+import { NO_AR } from '../modulos/regra';
 import { entende as pergunta } from '../pergunta/entende';
+import noSite from './no-site.json';
 
 /** Quem atende por sessão e não tem exemplo próprio: fono, terapia ocupacional e podologia usam o mesmo jeito. */
 const sessao: Contexto = { ...quem.psicologa, sozinho: false };
@@ -49,6 +52,16 @@ describe('o que o site promete', () => {
     const fonte = readFileSync(new URL('../../../servidor/crates/nucleo/src/modulos.rs', import.meta.url), 'utf8');
     const estado = new Map([...fonte.matchAll(/^\s+m\("\w+", "(\w+)", "[^"]*", "[^"]*", (\w+)/gm)].map((m) => [m[1]!, m[2]!]));
     const ruins = COMPARA.flatMap(([, l]) => l).filter(([, m]) => m && ['EmBreve', undefined].includes(estado.get(m)));
+    expect(ruins).toEqual([]);
+  });
+  it('o plano do painel é o do site, e o que muda de um para o outro trava de verdade', () => {
+    expect(SEM_NO_PLANO.map((l) => [...l].sort())).toEqual(['essencial', 'clinica', 'rede'].map((p) => noSite[p as keyof typeof noSite].fora));
+    // Recurso que ninguém confere no servidor iria em todos os planos, dissesse o site o que dissesse.
+    // Só o código: a pasta de compilação, ao lado, muda enquanto o teste lê.
+    const casa = fileURLToPath(new URL('../../../servidor/', import.meta.url));
+    const pastas = [...readdirSync(`${casa}crates`).map((c) => `crates/${c}/src/`), 'silvea/src/'].filter((d) => existsSync(casa + d));
+    const fontes = pastas.flatMap((d) => readdirSync(casa + d, { recursive: true, encoding: 'utf8' }).map((f) => d + f)).filter((f) => f.endsWith('.rs') && f !== 'crates/nucleo/src/modulos.rs').map((f) => readFileSync(casa + f, 'utf8')).join('\n');
+    const ruins = SEM_NO_PLANO[0]!.filter((m) => !NO_AR.has(m) || !fontes.includes(`"${m}"`));
     expect(ruins).toEqual([]);
   });
   it('plano maior nunca leva menos', () => {

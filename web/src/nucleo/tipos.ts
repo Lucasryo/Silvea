@@ -249,8 +249,14 @@ export interface Atendimento {
   /** Encerrado no prontuário da pessoa errada: fica legível, e fora da história dela. */
   enganado_em?: Instante | null;
   enganado_motivo?: string | null;
+  /** O que a IA ajudou a escrever e a pessoa conferiu. Vazio no que foi escrito à mão. */
+  ajuda_ia: AjudaIa[];
+  /** Quando quem foi atendido soube. */
+  ajuda_ia_contada_em: Instante | null;
   versao: number;
 }
+/** Uma ajuda aceita: de onde a IA partiu e quantas linhas entraram. */
+export interface AjudaIa { pedido_id: Id; de: 'notas' | 'conversa'; linhas: number; em: Instante }
 export interface PassoDaLinha {
   /** `trazido` veio do sistema antigo. A situação dele diz o que é: evolucao, anotacao, remedio ou horario. */
   tipo: 'atendimento' | 'receita' | 'prescricao' | 'trazido';

@@ -377,8 +377,9 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /assistente/conversas/{id}/falas` | Só guarda a conversa. O que foi feito tem a própria volta. |
 | `DELETE /assistente/conversas/{id}` | Traga de volta na própria tela, por 7 dias. |
 | `POST /assistente/conversas/{id}/voltar` | Apague de novo na própria tela. |
-| `POST /ia/pedidos/{id}/decidir` | Só anota o que foi aceito. O texto muda na evolução, enquanto aberta. |
+| `POST /ia/pedidos/{id}/decidir` | Só anota o que foi aceito, no pedido e no atendimento. O texto muda na evolução. Mandar zero tira a marca, enquanto o atendimento está aberto. Encerrou, a marca de que a IA ajudou fica para sempre. |
 | `POST /atendimentos/{id}/organizar` | Só sugere. O texto muda quando a pessoa aceita. |
+| `PUT /atendimentos/{id}/ajuda-ia` | Quem foi atendido soube que a IA ajudou. Toque de novo e desmarca, enquanto aberto. Encerrou, fica como está, e o que faltou se conta num adendo. |
 | `POST /atendimentos/{id}/gravacoes` | Pare ou apague a conversa. O sim do paciente muda na ficha. |
 | `PUT /gravacoes/{id}/pedacos/{n}` | Vai com a conversa, que se apaga inteira. |
 | `POST /gravacoes/{id}/parar` | Comece a ouvir de novo quando quiser. |

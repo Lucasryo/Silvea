@@ -500,8 +500,9 @@ async fn nada_do_prontuario_sai_por_rota_nem_por_aviso(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn sessenta_por_minuto_e_o_teto_do_dia(dono: PgPool) {
     let m = Mesa::nova(dono).await;
-    m.faz("update planos set limites = limites || '{\"chamadas_dia\": 3}' where id = 'essencial'").await;
-    m.faz("insert into contratos (clinica_id, plano_id, responsavel) select id, 'essencial', 'Sofia Lins' from clinicas where slug = 'lumiar'").await;
+    // Só a Rede tem a API aberta.
+    m.faz("update planos set limites = limites || '{\"chamadas_dia\": 3}' where id = 'rede'").await;
+    m.faz("insert into contratos (clinica_id, plano_id, responsavel) select id, 'rede', 'Sofia Lins' from clinicas where slug = 'lumiar'").await;
     let k = m.chave(0, &TUDO).await;
     for restam in ["2", "1", "0"] {
         let r = m.fora("lumiar", &k, "GET", "/aberta/tipos", Value::Null, &[]).await;

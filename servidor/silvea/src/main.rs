@@ -17,8 +17,11 @@ mod muros;
 mod online;
 mod ouvido;
 #[cfg(test)]
+mod planos;
+#[cfg(test)]
 mod profissoes;
 mod rotas;
+mod site;
 
 use std::{env, error::Error, path::Path, str::FromStr, time::Duration};
 

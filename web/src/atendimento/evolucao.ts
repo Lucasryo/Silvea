@@ -214,9 +214,9 @@ export function barraEm(t: string, cursor: number): { de: number; ate: number; b
 
 const PEDIDO: Partial<Record<Achado['tipo'], string>> = { retorno: 'Retorno', atestado: 'Atestado', receita: 'Receita de', exame: 'Pedido de', alergia: 'Registrar alergia a' };
 const emFalta = (a: Achado): string => `${PEDIDO[a.tipo] ?? `${a.titulo}:`} ${a.texto[0]!.toLowerCase()}${a.texto.slice(1)}`;
-export interface Falta { tipo: 'lacuna' | 'texto' | 'receita' | 'achado' | 'ficha'; texto: string; acao: string; impede: boolean; /** Por que segura, ou o que ainda falta nela. */ porque?: string; /** Qual ficha, quando é uma. */ id?: string }
+export interface Falta { tipo: 'lacuna' | 'texto' | 'receita' | 'achado' | 'ficha' | 'ia'; texto: string; acao: string; impede: boolean; /** Por que segura, ou o que ainda falta nela. */ porque?: string; /** Qual ficha, quando é uma. */ id?: string }
 /** O que falta para encerrar, na ordem em que importa. Impedem a folha vazia e a ficha preenchida que ninguém guardou: depois de encerrar ela se perderia. */
-export function faltas(t: string, pendentes: Achado[], rascunhos = 0, folha = 'Receita', fichas: { id: string; nome: string; falta: string }[] = []): Falta[] {
+export function faltas(t: string, pendentes: Achado[], rascunhos = 0, folha = 'Receita', fichas: { id: string; nome: string; falta: string }[] = [], semContar = false): Falta[] {
   const l: Falta[] = [];
   const n = lacunas(t).length;
   if (vazia(t)) l.push({ tipo: 'texto', texto: 'Evolução em branco', acao: 'Escrever', impede: true, porque: 'Sem ela não dá para encerrar' });
@@ -225,6 +225,7 @@ export function faltas(t: string, pendentes: Achado[], rascunhos = 0, folha = 'R
   if (rascunhos) l.push({ tipo: 'receita', texto: `${folha} sem assinar`, acao: 'Abrir', impede: false });
   const a = pendentes.filter((x) => x.tipo !== 'corpo' && x.tipo !== 'conta');
   if (a.length) l.push({ tipo: 'achado', texto: a.length === 1 ? emFalta(a[0]!) : `${a.length} pedidos escritos e não preparados`, acao: 'Ver', impede: false });
+  if (semContar) l.push({ tipo: 'ia', texto: 'Contar que a IA ajudou', acao: 'Contei', impede: false, porque: 'O Conselho Federal de Medicina pede que o paciente saiba' });
   return l;
 }
 

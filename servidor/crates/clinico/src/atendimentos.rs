@@ -38,6 +38,10 @@ pub struct Atendimento {
     #[serde(with = "rfc3339::option")]
     encerrado_em: Option<OffsetDateTime>,
     resumo_hash: Option<String>,
+    /// O que a IA ajudou a escrever e a pessoa conferiu. Quem grava é `ia/src/ajuda.rs`.
+    ajuda_ia: Value,
+    #[serde(with = "rfc3339::option")]
+    ajuda_ia_contada_em: Option<OffsetDateTime>,
     /// Escrito no prontuário errado: continua legível, com a marca, e fora da linha do paciente.
     #[serde(with = "rfc3339::option")]
     enganado_em: Option<OffsetDateTime>,
@@ -52,7 +56,7 @@ macro_rules! tela {
     ($onde:literal) => {
         concat!(
             "select a.id, a.situacao, a.compromisso_id, a.texto, a.marcas, a.exame, a.comecou_em, a.encerrado_em, \
-                encode(a.resumo_hash, 'hex') as resumo_hash, a.enganado_em, a.enganado_motivo, a.versao, \
+                encode(a.resumo_hash, 'hex') as resumo_hash, a.ajuda_ia, a.ajuda_ia_contada_em, a.enganado_em, a.enganado_motivo, a.versao, \
                 jsonb_build_object('id', p.id, 'nome', p.nome, 'nome_social', p.nome_social, \
                     'nascimento', p.nascimento, 'convenio', p.convenio) as paciente, \
                 jsonb_build_object('id', f.id, 'nome', f.nome) as profissional, \
@@ -443,6 +447,8 @@ struct Fechando {
     texto: String,
     marcas: Value,
     exame: Value,
+    ajuda_ia: Value,
+    ajuda_ia_contada_em: Option<OffsetDateTime>,
     versao: i32,
     agora: OffsetDateTime,
 }
@@ -458,7 +464,7 @@ pub async fn encerra(
     app.exige_pin(&s, &e.pin).await?;
     let mut tx = app.tx(&s).await?;
     let a = sqlx::query_as::<_, Fechando>(
-        "select paciente_id, profissional_id, situacao, texto, marcas, exame, versao, now() as agora \
+        "select paciente_id, profissional_id, situacao, texto, marcas, exame, ajuda_ia, ajuda_ia_contada_em, versao, now() as agora \
          from atendimentos where id = $1 for update",
     )
     .bind(id)
@@ -478,7 +484,8 @@ pub async fn encerra(
         return Err(Erro::invalido("falta_evolucao", "Escreva a evolução antes de encerrar."));
     }
     let dono = Dono { clinica: s.clinica.id, id, paciente: a.paciente_id, profissional, quando: a.agora };
-    let r = resumo::de_atendimento(&dono, &a.texto, &a.marcas, &a.exame);
+    let r =
+        resumo::de_atendimento(&dono, &a.texto, &a.marcas, &a.exame, (&a.ajuda_ia, a.ajuda_ia_contada_em));
     let (versao, _, _): (i32, Option<i32>, Option<i32>) = sqlx::query_as(
         "with fecha as ( \
              update atendimentos set situacao = 'encerrado', encerrado_em = $3, encerrado_por = $4, \

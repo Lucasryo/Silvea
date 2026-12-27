@@ -20,6 +20,14 @@ describe('levar tudo da ficha', () => {
     expect(h).not.toContain('abc');
     expect(h).not.toContain('zz');
   });
+  it('diz o que a IA ajudou a escrever, e não diz nada do que foi escrito à mão', () => {
+    const uso = { pedido_id: 'abc', de: 'notas', linhas: 2, em: '2026-12-21T13:20:00Z' };
+    const h = t({ atendimentos: [{ texto: 'Dor no joelho.', ajuda_ia: [uso], ajuda_ia_contada_em: '2026-12-21T13:25:00Z' }] });
+    expect(h).toContain('<dt>Ajuda de inteligência artificial</dt><dd><ul><li>2 linhas, a partir das anotações. Quem atendeu conferiu em 21/12/2026, 10:20</li></ul></dd>');
+    expect(h).toContain('contada em</dt><dd>21/12/2026, 10:25</dd>');
+    expect(h).not.toContain('abc');
+    expect(t({ atendimentos: [{ texto: 'Dor no joelho.', ajuda_ia: [], ajuda_ia_contada_em: null }] })).not.toContain('nteligência');
+  });
   it('diz quando só saiu o prontuário de uma profissão', () => {
     const h = pagina({ clinica: 'Vértice', aviso: 'Os arquivos vão um a um.', aviso_da_profissao: 'O prontuário é por profissão.', dados: {} }, 'Breno Falcato', 'America/Sao_Paulo', Date.parse('2026-12-21T13:20:00Z'));
     expect(h).toContain('O prontuário é por profissão. Os arquivos vão um a um.');

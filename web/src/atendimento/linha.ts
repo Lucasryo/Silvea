@@ -12,7 +12,7 @@ export const antesDesta = (l: PassoDaLinha[], esta?: Id): PassoDaLinha[] => l.fi
 export async function leAnterior(p: PassoDaLinha): Promise<Atendimento & { trazido?: Trazido }> {
   if (p.tipo !== 'trazido') return atendimento(p.id);
   const t = await le<Trazido>(`/trazidos/${p.id}`);
-  const vazio = { situacao: 'encerrado', marcas: [], exame: {}, alergias: [], adendos: [], receitas: [], compromisso_id: null, encerrado_em: null } as unknown as Atendimento;
+  const vazio = { situacao: 'encerrado', marcas: [], exame: {}, alergias: [], adendos: [], receitas: [], ajuda_ia: [], ajuda_ia_contada_em: null, compromisso_id: null, encerrado_em: null } as unknown as Atendimento;
   return { ...vazio, id: t.id, texto: t.texto, comecou_em: t.quando, profissional: { id: '', nome: t.autor ?? 'quem atendia' }, trazido: t };
 }
 export const atendimento = (id: Id): Promise<Atendimento> => le<Atendimento>(`/atendimentos/${id}`);

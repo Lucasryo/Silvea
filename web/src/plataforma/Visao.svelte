@@ -2,13 +2,14 @@
   import type { Plano } from '../gestao/tipos';
   import { le, recado } from '../nucleo/api';
   import { alta, horaDe } from '../nucleo/tempo';
-  import { plural } from '../nucleo/texto';
+  import { lista, plural } from '../nucleo/texto';
   import { deTempos } from '../pecas/novas/tempos.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import { codigoDe, fala, ha, milhar, mudou, ORIGENS, quando, type OrigemErro, type Resumo } from './console';
   import { FUSO } from './dados';
   import Dia24 from './Dia24.svelte';
   import Folga from './Folga.svelte';
+  import { difere } from './noSite';
   import { tempoDe } from './sistema';
 
   /** A primeira tela: uma frase que diz como está, a fila do que pede alguém e o dia passando. */
@@ -25,6 +26,8 @@
     const f: { t: string; s: string; h: string; faz: string; tom: string }[] = r.incidentes.map((i) => ({ t: i.titulo, s: `${i.texto} ${i.assumido ? 'Alguém já assumiu.' : `Aberto ${ha(i.abriu_em)}.`}`, h: `alertas/${i.id}`, faz: i.assumido ? 'Acompanhar' : 'Assumir', tom: i.nivel }));
     if (r.erros.voltaram) f.push({ t: `${plural(r.erros.voltaram, 'erro resolvido voltou', 'erros resolvidos voltaram')}`, s: 'Aconteceu de novo depois de marcado como resolvido.', h: 'erros', faz: 'Ver os erros', tom: 'olhar' });
     if (r.erros.novos) f.push({ t: plural(r.erros.novos, 'erro novo em 24 horas', 'erros novos em 24 horas'), s: 'Nunca tinha acontecido antes.', h: 'erros/ordem=novo', faz: 'Ver os novos', tom: 'olhar' });
+    const fogem = planos.filter((p) => difere(p)).map((p) => p.nome);
+    if (fogem.length) f.push({ t: `${fogem.length > 1 ? 'Os planos' : 'O plano'} ${lista(fogem)} ${fogem.length > 1 ? 'estão diferentes' : 'está diferente'} do site`, s: 'Quem compra pela página de planos conta com uma coisa e recebe outra.', h: 'planos', faz: 'Ver os planos', tom: 'olhar' });
     if (r.pedidos) f.push({ t: plural(r.pedidos, 'pedido de recurso sem resposta', 'pedidos de recurso sem resposta'), s: 'Uma clínica quer usar algo que o plano dela não leva.', h: 'recursos', faz: 'Responder', tom: '' });
     if (r.atrasadas) f.push({ t: plural(r.atrasadas, 'mensalidade atrasada', 'mensalidades atrasadas'), s: 'Venceu neste mês e ainda não foi marcada como paga.', h: 'cobranca', faz: 'Ver a cobrança', tom: '' });
     if (r.paradas) f.push({ t: plural(r.paradas, 'clínica parada', 'clínicas paradas'), s: 'Está ativa, e ninguém entra há cinco dias ou mais.', h: 'uso/ordem=parada', faz: 'Ver quem', tom: '' });

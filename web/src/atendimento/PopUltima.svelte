@@ -5,6 +5,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaCheio, diaLongo, horaDe, partes } from '../nucleo/tempo';
   import type { PassoDaLinha, Atendimento } from '../nucleo/tipos';
+  import { dizAjuda } from '../ia/ajuda';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
@@ -61,6 +62,7 @@
             <p>{p.t}</p>
           </section>
         {:else}<p class="apoio">Esta {pal.ato} não tem texto.</p>{/each}
+        {#if a.ajuda_ia.length}<p class="miudo sobe">{dizAjuda(a, a.profissional.nome, pal.dono)}</p>{/if}
         {#each a.adendos ?? [] as d (d.id)}
           <section class="adendo sobe">
             <h3>Adendo de {diaCheio(partes(d.criado_em, sessao.fuso).dia)}, {horaDe(d.criado_em, sessao.fuso)}</h3>

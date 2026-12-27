@@ -2,6 +2,7 @@
   import { pal } from '../areas/palavras.svelte';
   import { pendentes } from '../areas/pendente.svelte';
   import type { ParteId } from '../areas/sistemas';
+  import { dizCurto } from '../ia/ajuda';
   import type { Tratamento } from '../areas/tipos';
   import { pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
@@ -39,6 +40,16 @@
       await p.guarda();
       avisos.mostra(`${p.nome}: guardado`);
       onguardou(p.parte);
+    } catch (e) {
+      erro = recado(e);
+    }
+    indo = '';
+  }
+  async function contei(): Promise<void> {
+    indo = 'ia';
+    erro = '';
+    try {
+      await f.contaDaIa(!f.dados.ajuda_ia_contada_em);
     } catch (e) {
       erro = recado(e);
     }
@@ -87,6 +98,9 @@
       {#each tratamentos as x (x.id)}<button type="button" class="pilula" aria-pressed={conta === x.id} onclick={() => (escolha = x.id)}>Conta como sessão {x.feitas + 1} de {x.total}{tratamentos.length > 1 ? `, ${x.nome}` : ''}</button>{/each}
       <button type="button" class="pilula" aria-pressed={!t} onclick={() => (escolha = '')}>Não conta</button>
     </div></div>
+  {/if}
+  {#if f.dados.ajuda_ia.length}
+    <div class="campo"><span>{dizCurto(f.dados.ajuda_ia)} deste texto</span><div class="linha quebra"><button type="button" class="pilula" aria-pressed={Boolean(f.dados.ajuda_ia_contada_em)} disabled={Boolean(indo)} onclick={() => void contei()}>Contei ao {pal.dono}</button></div></div>
   {/if}
   <Pin acao="Assinar e encerrar" pronto={!trava} foco={!trava} onassina={encerra} />
 </div>

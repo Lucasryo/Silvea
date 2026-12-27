@@ -21,6 +21,7 @@
   import { passos as desfaz } from '../desfazer/passos.svelte';
   import { alta, diaCheio, diaLongo, duracao, horaDe, idadeDe, partes, semDomingo, somaDias } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
+  import { dizAjuda, dizCurto } from '../ia/ajuda';
   import { ia } from '../ia/pede.svelte';
   import { videoAqui } from '../video/aqui.svelte';
   import { semTitulos } from '../ia/rascunho';
@@ -106,7 +107,7 @@
     | { q: 'retorno'; a: Achado | null; dias: number; de: Origem }
     | { q: 'medidas'; ficha?: string; de: Origem }
     | { q: 'modelos' | 'vacinas' | 'frases' | 'ultima' | 'contou' | 'encerrar' | 'falta' | 'adendo'; de: Origem }
-    | { q: 'documento' | 'engano'; de: Origem }
+    | { q: 'documento' | 'engano' | 'ajuda'; de: Origem }
     | { q: 'ouvir'; de: Origem }
     | { q: 'organiza'; gravacao?: string; de?: Origem }
     | { q: 'papel'; de: Origem }
@@ -214,7 +215,7 @@
   const notas = $derived(contas?.naMargem(naMargem, numerosDitos, f.texto, ignorados) ?? naMargem);
   /** Ficha preenchida e não guardada segura o encerramento: depois dele, ela não entra mais. */
   const soltas = $derived(f.minha ? pendentes.de(a.id) : []);
-  const falta = $derived(faltas(f.texto, naMargem.filter((x) => !x.feito), f.dados.receitas.filter((r) => r.situacao === 'rascunho').length, sis.cuidado ? 'Prescrição' : 'Receita', soltas));
+  const falta = $derived(faltas(f.texto, naMargem.filter((x) => !x.feito), f.dados.receitas.filter((r) => r.situacao === 'rascunho').length, sis.cuidado ? 'Prescrição' : 'Receita', soltas, sis.id === 'medica' && f.dados.ajuda_ia.length > 0 && !f.dados.ajuda_ia_contada_em));
   /** Tratamento andando em que esta sessão ainda não entrou: encerrar pergunta se conta. */
   const porContar = $derived((vivo.trat ?? []).filter((t) => t.situacao === 'andando' && t.feitas < t.total && !t.sessoes.some((x) => x.atendimento_id === a.id)));
   const nLacunas = $derived(lacunas(f.texto).length);
@@ -310,6 +311,7 @@
     else if (x.tipo === 'lacuna') noTextoFaz(() => escrita?.lacuna());
     else if (x.tipo === 'receita') void vaiReceita();
     else if (x.tipo === 'texto') noTextoFaz(() => escrita?.noFim());
+    else if (x.tipo === 'ia') f.contaDaIa(true).then(() => avisos.mostra('Anotado: o paciente soube da ajuda da IA', () => void f.contaDaIa(false).catch((e: unknown) => avisos.ruim(recado(e)))), (e: unknown) => avisos.ruim(recado(e)));
     else {
       const q = naMargem.find((n) => !n.feito && n.tipo !== 'corpo');
       if (q) age(q, de);
@@ -397,13 +399,14 @@
             <span class={['salvo', f.estado]} role="status">{#if f.estado === 'sem_conexao'}<Icone nome="semrede" />{/if}{salvo}{#if f.outro && !pop}<button class="bt link" onclick={() => (pop = { q: 'conflito' })}>Resolver</button>{/if}</span>
             {#if nLacunas}<button class="bt lac sobe" title="F2 leva para a próxima" onclick={() => escrita?.lacuna()}>{nLacunas === 1 ? '1 lacuna' : `${nLacunas} lacunas`}<kbd>F2</kbd></button>{/if}
           </div>
-          {#if f.marcas.length || Object.keys(f.exame).length}<div class="fichas" role="group" aria-label="Marcado no corpo">
+          {#if f.marcas.length || Object.keys(f.exame).length || f.dados.ajuda_ia.length}<div class="fichas" role="group" aria-label="Vai junto do texto">
             {#each f.marcas as m (m.id)}
               <button class="ficha sobe" onclick={() => corpo?.abreMarca(m.id)}>{#if m.forca !== null}<b class="n" style:color={textoDaForca(m.forca)}>{m.forca}</b>{/if}<span><b>{nomeDaMarca(m)}</b>{m.tipo ? `, ${m.tipo.toLowerCase()}` : ''}</span></button>
             {/each}
             {#each Object.entries(f.exame) as [k, x] (k)}
               <button class="ficha sobe" onclick={() => corpo?.abreOrgao(k)}><i class="ponto" style:background="var(--{ESTADOS[x.e].tom})"></i><span><b>{orgaoDe(k)?.nome ?? k}</b>{x.t[0] ? `: ${x.t[0].toLowerCase()}` : ''}</span></button>
             {/each}
+            {#if f.dados.ajuda_ia.length}<button class="ficha ajudou sobe" onclick={(e) => (pop = { q: 'ajuda', de: origemDe(e) })}>{dizCurto(f.dados.ajuda_ia)}{f.dados.ajuda_ia_contada_em ? `, e o ${pal.dono} soube` : ''}</button>{/if}
           </div>{/if}
           <Escrita bind:this={escrita} texto={f.texto} parcial={voz.parcial} convite={`Escreva ${dita ? 'ou dite ' : ''}a ${sis.partes[0]!.nome.toLowerCase()}`} achados={notas} frases={[...frases, ...frasesDe(sis.id).filter((x) => !frases.some((y) => y.atalho === x.atalho))]} onescreve={(t) => f.escreve(t)} onachado={age} onignora={(x) => { ignorados.push(x.chave); avisos.mostra('Deixado de lado. O texto fica como está', () => (ignorados = ignorados.filter((k) => k !== x.chave))); }} />
         </section>
@@ -413,6 +416,7 @@
           <dl>
             {#each lido as x (x.k)}<div class={['parte', { inteira: !x.nome }]}><dt class={{ 'so-leitor': !x.nome }}>{x.nome || 'Evolução'}</dt><dd>{x.t}</dd></div>{:else}<p class="apoio">Nada escrito{aberta ? ' ainda' : ''}.</p>{/each}
             {#if f.marcas.length || Object.keys(f.exame).length}<div class="parte"><dt>No corpo</dt><dd>{[...f.marcas.map((m) => `${nomeDaMarca(m)}, ${dizMarca(m)}`), ...Object.entries(f.exame).map(([k, x]) => `${orgaoDe(k)?.nome ?? k}: ${x.t.join(', ').toLowerCase() || ESTADOS[x.e].nome.toLowerCase()}`)].join('\n')}</dd></div>{/if}
+            {#if f.dados.ajuda_ia.length}<div class="parte"><dt>Ajuda da IA</dt><dd>{dizAjuda(f.dados, f.dados.profissional.nome, pal.dono)}</dd></div>{/if}
           </dl>
           {#each f.dados.adendos as d (d.id)}
             <div class="parte sobe"><div><b>Adendo</b><p class="miudo">{diaCheio(doDia(d.criado_em))}, {horaDe(d.criado_em, sessao.fuso)}</p></div><div><p class="lido">{d.texto}</p><p class="miudo">{typeof d.autor === 'string' ? d.autor : (d.autor?.nome ?? '')}</p></div></div>
@@ -447,7 +451,7 @@
     </div>
     <div class="linha fecho">
       {#if a.compromisso_id && sessao.eu?.convenios}{#await import('../convenios/Aviso.svelte') then { default: AvisoConvenio }}<AvisoConvenio compromisso={a.compromisso_id} linha />{/await}{/if}
-      {#if falta[0]}<button class="bt solto falta" onclick={(e) => (falta.length > 1 ? (pop = { q: 'falta', de: origemDe(e) }) : resolve(falta[0]!, origemDe(e)))}><i></i>Falta: {falta[0].texto.toLowerCase()}{falta.length > 1 ? ` e mais ${falta.length - 1}` : ''}</button>
+      {#if falta[0]}<button class="bt solto falta" onclick={(e) => (falta.length > 1 ? (pop = { q: 'falta', de: origemDe(e) }) : resolve(falta[0]!, origemDe(e)))}><i></i>Falta: {falta[0].texto[0]!.toLowerCase()}{falta[0].texto.slice(1)}{falta.length > 1 ? ` e mais ${falta.length - 1}` : ''}</button>
       {:else}<span class="linha certo tudo">Tudo no lugar</span>{/if}
       <button class="bt tinta" onclick={(e) => (pop = { q: 'encerrar', de: origemDe(e) })}>Encerrar atendimento</button>
     </div>
@@ -494,7 +498,10 @@
   {#await import('../ia/PopOuvir.svelte') then { default: PopOuvir }}<PopOuvir atendimento={a.id} nome={primeiro(nome)} de={(pop as { de: Origem }).de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'organiza'}
   {const g = $derived(pop.gravacao)}{const de = $derived(pop.de)}
-  {#await import('../ia/PopRascunho.svelte') then { default: PopRascunho }}<PopRascunho atendimento={a.id} texto={f.texto} gravacao={g} {de} onfecha={fecha} onaplica={(t) => escrita?.tudo(t)} onapaga={() => (conversa = '')} />{/await}
+  {#await import('../ia/PopRascunho.svelte') then { default: PopRascunho }}<PopRascunho atendimento={a.id} texto={f.texto} gravacao={g} {de} onfecha={fecha} onaplica={(t) => escrita?.tudo(t)} onajuda={(x) => f.ajudou(x)} onapaga={() => (conversa = '')} />{/await}
+{:else if pop?.q === 'ajuda'}
+  {const de = $derived(pop.de)}
+  {#await import('../ia/PopAjuda.svelte') then { default: PopAjuda }}<PopAjuda {f} {de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'conflito' && f.outro}
   {#await import('./PopConflito.svelte') then { default: PopConflito }}<PopConflito {f} onfecha={fecha} />{/await}
 {:else if pop?.q === 'falta'}
@@ -746,6 +753,11 @@
     border-radius: var(--r-p);
     background: var(--papel);
     font-size: 13px;
+  }
+  @media (pointer: coarse) {
+    .ficha {
+      min-height: var(--alvo);
+    }
   }
   .fichas b {
     font-weight: 600;

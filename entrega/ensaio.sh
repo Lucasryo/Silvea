@@ -66,7 +66,10 @@ ok "a clínica abre" "$(st $l https://$l/)" 200
 ok "o painel abre" "$(st painel.$d https://painel.$d/plataforma/)" 200
 ok "http vira https" "$(st $l http://$l/)" 308
 ok "endereço inventado não ganha certificado" "$(st nada.$d https://nada.$d/)" 000
-ok "o domínio abre a página pública" "$(pede $d -o /dev/null -w '%{redirect_url}' https://$d/)" "https://$d/vitrine/"
+ok "o domínio abre o site" "$(st $d https://$d/)$(st $d https://$d/planos/)$(st $d https://$d/nao-existe)" 200200404
+ok "o site diz o próprio endereço" "$(pede $d https://$d/ | grep -cF "rel=\"canonical\" href=\"https://$d/\"")" 1
+ok "o mapa do site também" "$(pede $d https://$d/sitemap.xml | grep -cF "<loc>https://$d/</loc>")" 1
+ok "a clínica fica fora da busca, e o site não" "$(pede $l -I https://$l/ | grep -ci '^x-robots-tag: noindex')$(pede $d -I https://$d/ | grep -ci '^x-robots-tag')" 10
 ok "números de dentro não saem" "$(st $l https://$l/pronto)$(st $l "https://$l/atende?domain=$l")" 404404
 ok "o navegador é obrigado a usar https" "$(pede $l -I https://$l/ | grep -ci strict-transport-security)" 1
 

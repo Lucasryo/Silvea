@@ -25,6 +25,7 @@ Valem para gente e para agente. Quem quebrar uma regra explica no pedido de muda
 6. O que não tem volta pede `pin` e `motivo`, conferidos no servidor.
 7. Regra que não pode falhar mora no banco: choque de horário, documento assinado, histórico.
 8. Lista sempre tem limite e cursor. Nunca `offset`.
+9. Página que o servidor escreve e que deve abrir também no domínio principal entra em `silvea/src/site.rs`. Sem isso, ali ela é 404.
 
 ## Rust
 - `unwrap`, `expect`, `panic`, `todo` e `unsafe` são barrados fora de teste.

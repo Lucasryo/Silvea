@@ -20,6 +20,8 @@ describe('ordem que a Silvea não cumpre', () => {
     const ve = (r: string) => (r === 'caixa' ? 'Caixa' : null);
     expect(naoSei('lança a despesa de luz', ve)).toEqual({ texto: 'Isso eu não sei fazer, e nada foi feito. Dinheiro que entra e que sai é em Caixa.', tela: { raiz: 'caixa', nome: 'Caixa' } });
     expect(naoSei('cadastra um convênio', ve).texto).toContain('não faz parte do seu acesso');
+    expect(naoSei('paga o repasse da Marina', ve, () => false).texto).toBe('Isso eu não sei fazer, e nada foi feito. Repasse não está em uso nesta clínica.');
+    expect(naoSei('paga o repasse da Marina', ve, () => true).texto).toContain('não faz parte do seu acesso');
     expect(naoSei('inicia o foguete', ve)).toEqual({ texto: 'Isso eu não sei fazer, e nada foi feito.' });
   });
 });

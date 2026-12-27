@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Consentimento, Consentimentos } from '../gestao/tipos';
+  import type { Consentimento, Consentimentos, Finalidade } from '../gestao/tipos';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
@@ -17,6 +17,8 @@
   let c = $state.raw<Consentimentos | null>(null);
   let falhou = $state('');
   let pop = $state.raw<{ q: (typeof AUTORIZA)[number]; de: Origem } | null>(null);
+  /** Pergunta que só serve a uma parte da Silvea não se faz em quem não a tem. O que já foi respondido continua à vista. */
+  const PARA: Partial<Record<Finalidade, string[]>> = { gravacao: ['consulta_falada'], campanhas: ['campanhas', 'rotinas'] };
   const COMO = ['No balcão', 'Por telefone', 'No papel'];
   let como = $state(COMO[0]!);
   let indo = $state(false);
@@ -44,7 +46,7 @@
 </script>
 
 <ul>
-  {#each AUTORIZA.filter((q) => q.v !== 'gravacao' || sessao.tem('consulta_falada') || c?.atual.gravacao) as q (q.v)}
+  {#each AUTORIZA.filter((q) => c?.atual[q.v] || !PARA[q.v] || PARA[q.v]!.some((m) => sessao.tem(m))) as q (q.v)}
     {const x = $derived(c?.atual[q.v])}
     <li><button disabled={!c || (!pode && !x)} onclick={(e) => { erro = ''; pop = { q, de: origemDe(e) }; }}>
       <i class={{ sim: x?.aceita, nao: x && !x.aceita }}><Icone nome={x ? (x.aceita ? 'certo' : 'x') : 'duvida'} /></i>

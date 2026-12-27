@@ -55,6 +55,12 @@ async fn sem_saldo_nao_inventa_e_com_saldo_diz_o_dia_que_falta(dono: PgPool) {
             .await;
         assert_eq!(ve(&p).await["saldo"]["valor"], soma, "{forma}");
     }
+    // Plano sem a previsão: os 90 dias não abrem, e o extrato segue sem ela.
+    let casa = p.b.casas[0].id;
+    p.b.recurso(casa, "previsao_caixa", "fora").await;
+    assert_eq!(p.erro(Financeiro, "GET", "/caixa/frente", Value::Null).await.1, "modulo_desligado");
+    assert_eq!(p.certo(Financeiro, "GET", "/extrato", Value::Null).await["previsao"], Value::Null);
+    p.b.recurso(casa, "previsao_caixa", "ligado").await;
     // A outra clínica não vê saldo nem conta.
     let (_, v) = p.b.pede(1, Gerencia, "GET", "/caixa/frente", None).await;
     assert_eq!((&v["saldo"], &v["itens"]), (&Value::Null, &json!([])));

@@ -475,6 +475,8 @@ struct Atendido {
     adendos: Vec<String>,
     /// Uma linha por conversa por vídeo que começou. O que os conselhos pedem que o registro diga.
     videos: Vec<String>,
+    /// Uma linha por ajuda da IA que entrou no texto, e a de que quem foi atendido soube.
+    ajuda: Vec<String>,
 }
 
 /// Os órgãos do corpo em 3D, com o nome que a tela mostra.
@@ -562,6 +564,13 @@ pub async fn atendimento(
                      to_char(v.aceito_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI'), ' e disse estar em ', v.lugar, '.', \
                      ' Sem consulta presencial antes: ' || v.excecao) \
                  from videos v where v.atendimento_id = a.id and v.comecou_em is not null order by v.comecou_em, v.id) as videos, \
+             array(select concat('Uma inteligência artificial organizou ', case when u.linhas = 1 then '1 linha' else u.linhas || ' linhas' end, \
+                     ' deste texto, a partir ', case u.de when 'conversa' then 'da conversa ouvida' else 'das anotações' end, '. ', \
+                     (select f.nome from profissionais f where f.id = a.profissional_id), ' conferiu em ', \
+                     to_char(u.em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI'), '.') \
+                 from jsonb_to_recordset(a.ajuda_ia) as u(de text, linhas int, em timestamptz) order by u.em) \
+             || case when a.ajuda_ia_contada_em is null then '{}'::text[] else array[to_char(a.ajuda_ia_contada_em at time zone $4, \
+                     '\"A ajuda foi contada durante o atendimento, em \"DD/MM/YYYY \"às\" HH24:MI\".\"')] end as ajuda, \
              case when $2 then anota_leitura($3, a.paciente_id) end as anotou from atendimentos a \
          where a.id = $1 and (a.profissional_id = any($5)) is not true",
     )
@@ -586,6 +595,12 @@ pub async fn atendimento(
         .chain((!corpo.is_empty()).then(|| Secao { titulo: "No corpo".into(), texto: corpo.join("\n") }))
         .chain(
             (!l.videos.is_empty()).then(|| Secao { titulo: "Por vídeo".into(), texto: l.videos.join("\n") }),
+        )
+        .chain(
+            (!l.ajuda.is_empty()).then(|| Secao {
+                titulo: "Ajuda de inteligência artificial".into(),
+                texto: l.ajuda.join("\n"),
+            }),
         )
         .chain(l.adendos.into_iter().filter_map(adendo))
         .collect();

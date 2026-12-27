@@ -3,6 +3,8 @@ import { copia, igual, type Copia } from '../nucleo/guarda';
 import { sessao } from '../nucleo/sessao.svelte';
 import type { Atendimento, Exame, Id, Marca } from '../nucleo/tipos';
 import { Fila, type EstadoFila } from '../nucleo/fila';
+import type { Ajuda } from '../ia/ajuda';
+import { conta } from '../ia/pede.svelte';
 import { vazia } from './evolucao';
 
 
@@ -158,9 +160,16 @@ export class Ficha {
   }
   async recarrega(): Promise<void> {
     const a = await le<Atendimento>(`/atendimentos/${this.id}`);
-    if (this.pendente) return void (this.dados = { ...this.dados, alergias: a.alergias, alergia_perguntada: a.alergia_perguntada, receitas: a.receitas });
+    if (this.pendente) return void (this.dados = { ...this.dados, alergias: a.alergias, alergia_perguntada: a.alergia_perguntada, receitas: a.receitas, ajuda_ia: a.ajuda_ia, ajuda_ia_contada_em: a.ajuda_ia_contada_em });
     this.#recebe(a);
     this.#fila.resolve(a.versao, null);
+  }
+  /** O que o prontuário passou a dizer da ajuda da IA. Não mexe no texto nem na versão. */
+  ajudou(a: Ajuda): void {
+    this.dados = { ...this.dados, ajuda_ia: a.ajuda_ia, ajuda_ia_contada_em: a.ajuda_ia_contada_em };
+  }
+  async contaDaIa(contada: boolean): Promise<void> {
+    this.ajudou(await conta(this.id, contada));
   }
   larga(): void {
     const f = this.#fila;

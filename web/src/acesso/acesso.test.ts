@@ -1,10 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { describe, expect, it, test } from 'vitest';
+import { describe, expect, it, test, vi } from 'vitest';
 import type { Registro } from '../gestao/tipos';
 import { detalhes, escolhas, frase, linhas, olhar, sobreO, sujeito, tipo } from './historico';
 import { alertas, aMais, conta, DO_CARGO, efetivas, estado, extrasFicam, noCargo, PERMS, podeDar, podeDeixar, senhaNova, vira, type Acesso, type QuemDa } from './permissoes';
 import { faltaNaSenha } from './senha';
 
+vi.mock('../nucleo/sessao.svelte', () => ({ sessao: { tem: () => true } }));
 const bia: Acesso = { cargo: 'Recepcao', mais: [], menos: [] };
 test('liga e desliga sempre em relação ao cargo', () => {
   const a = vira(bia, 'VerFinanceiro');

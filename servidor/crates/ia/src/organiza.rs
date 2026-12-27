@@ -145,10 +145,12 @@ fn arruma(v: Value, frases: &[Frase], chama: &str) -> Result<(Value, i32), Falha
             .map(|(t, f)| json!({ "texto": t, "fontes": f }))
             .collect()
     };
-    let total = i32::try_from(itens.len()).unwrap_or(0);
+    let lembretes = pontos(v.lembretes);
+    // O dito de passagem também pode entrar no texto, e conta como linha.
+    let total = i32::try_from(itens.len() + lembretes.len()).unwrap_or(0);
     Ok((
         json!({
-            "itens": itens, "sem_resposta": pontos(v.sem_resposta), "lembretes": pontos(v.lembretes),
+            "itens": itens, "sem_resposta": pontos(v.sem_resposta), "lembretes": lembretes,
             "do_profissional": existe(v.do_profissional), "frases": frases,
         }),
         total,

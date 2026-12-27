@@ -53,7 +53,9 @@ linha('televisão da sala, inteira', pesa('tv/index.html') + soma(junto('tv/inde
 linha('plataforma, inteira', pesa('plataforma/index.html') + soma(junto('plataforma/index.html')), CADA);
 linha('abertura, inteira', pesa('abrir/index.html') + soma(junto('abrir/index.html')), CADA);
 // O site abre leve; as peças filmadas vêm depois, uma clínica de cada vez, no tamanho da tela.
-const vitrine = junto('vitrine/index.html');
+// As páginas do site dividem o mesmo código, e o manifesto junta todas numa só: quem diz o que a inicial baixa é o HTML dela.
+const vitrine = new Set([...readFileSync(`${dist}vitrine/index.html`, 'utf8').matchAll(/(?:src|href)="\/(pecas\/[^"]+\.(?:js|css))"/g)].map((x) => x[1]));
+if (!vitrine.size) throw new Error('O HTML do site não aponta código nem estilo: o peso dele não foi medido.');
 linha('vitrine, para abrir', pesa('vitrine/index.html') + soma(vitrine), 25 * KB);
 linha('vitrine, a paisagem mais pesada em tela larga', Math.max(...Object.values(m).filter((e) => e.src?.startsWith('src/vitrine/fotos/') && e.src.endsWith('-2000.avif')).map((e) => pesa(e.file))), 380 * KB);
 linha('vitrine, a foto de profissão mais pesada', Math.max(...Object.values(m).filter((e) => e.src?.startsWith('src/vitrine/oficios/')).map((e) => pesa(e.file))), 130 * KB);

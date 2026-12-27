@@ -54,9 +54,16 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     (
         "POST",
         "/ia/pedidos/{id}/decidir",
-        Sem("Só anota o que foi aceito. O texto muda na evolução, enquanto aberta."),
+        Sem(
+            "Só anota o que foi aceito, no pedido e no atendimento. Mandar zero tira a marca, enquanto aberto.",
+        ),
     ),
     ("POST", "/atendimentos/{id}/organizar", Sem("Só sugere. O texto muda quando a pessoa aceita.")),
+    (
+        "PUT",
+        "/atendimentos/{id}/ajuda-ia",
+        Sem("Toque de novo e desmarca, enquanto a evolução está aberta. Encerrou, fica como está."),
+    ),
     (
         "POST",
         "/atendimentos/{id}/gravacoes",

@@ -9,13 +9,14 @@
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import { apagaConversa } from './gravador.svelte';
-  import { decide, pergunta } from './pede.svelte';
+  import type { Ajuda } from './ajuda';
+  import { anota, pergunta } from './pede.svelte';
   import { aplica, deInicio, dizAlertas, relogio, semTitulos } from './rascunho';
   import type { Pedido, Rascunho } from './tipos';
 
   /** De um lado o que foi dito, do outro o rascunho. Tocar numa linha puxa um fio até as frases de onde ela veio. */
-  interface Props { atendimento: Id; texto: string; gravacao?: Id | undefined; de?: Origem | undefined; onfecha: () => void; onaplica: (t: string) => void; onapaga: () => void }
-  const { atendimento, texto, gravacao, de, onfecha, onaplica, onapaga }: Props = $props();
+  interface Props { atendimento: Id; texto: string; gravacao?: Id | undefined; de?: Origem | undefined; onfecha: () => void; onaplica: (t: string) => void; /** O que o prontuário passa a dizer da ajuda. */ onajuda: (a: Ajuda) => void; onapaga: () => void }
+  const { atendimento, texto, gravacao, de, onfecha, onaplica, onajuda, onapaga }: Props = $props();
   let p = $state.raw<(Pedido<Rascunho> & { resultado: Rascunho }) | null>(null);
   let r = $state.raw<Rascunho | null>(null);
   let vale = $state<boolean[]>([]);
@@ -24,6 +25,8 @@
   let muda = $state<number | null>(null);
   let erro = $state('');
   let semFala = $state(false);
+  let pondo = $state(false);
+  let naoPos = $state('');
   let quadro = $state<HTMLElement>();
   let ditos = $state<HTMLElement>();
   let fios = $state.raw<string[]>([]);
@@ -89,15 +92,34 @@
     vale[i] = !vale[i];
     void mostra(i);
   }
-  function poe(fecha: () => void): void {
-    if (!r || !p) return;
-    const [antes, id, total] = [texto, p.id, p.total];
+  /** Tirar o texto não espera a rede. A marca espera, e se ela não sair a pessoa fica sabendo. */
+  async function tira(id: string): Promise<void> {
+    try {
+      onajuda(await anota(id, 0));
+    } catch (e) {
+      if (ehErro(e, 'encerrado')) return void avisos.ruim('O atendimento já foi encerrado, e nada mudou nele.');
+      avisos.ruim(`O texto saiu, mas o prontuário ainda diz que a IA ajudou. ${recado(e)}`, () => void tira(id));
+    }
+  }
+  /** Primeiro o prontuário guarda que a IA ajudou, depois o texto entra: nunca um sem o outro. */
+  async function poe(fecha: () => void): Promise<void> {
+    if (!r || !p || pondo) return;
+    const [antes, id, quantas] = [texto, p.id, Math.min(n, p.total)];
+    pondo = true;
+    naoPos = '';
+    try {
+      onajuda(await anota(id, quantas));
+    } catch (e) {
+      naoPos = `Nada entrou na folha. ${recado(e)}`;
+      return;
+    } finally {
+      pondo = false;
+    }
     onaplica(aplica(texto, r, vale, textos));
-    decide(id, Math.min(n, total));
     fecha();
     avisos.mostra(n === 1 ? 'Uma linha entrou na folha' : `${n} linhas entraram na folha`, () => {
       onaplica(antes);
-      decide(id, 0);
+      void tira(id);
     });
   }
   async function apaga(fecha: () => void): Promise<void> {
@@ -165,9 +187,9 @@
 </Pop>
 {#snippet pe(fecha: () => void)}
       <div class="linha larga quebra pe-pop">
-        <span class="miudo cresce">Foi para a IA: {p?.saiu.join(', ')}. Quem confere e assina é você.</span>
+        {#if naoPos}<span class="erro cresce" role="alert">{naoPos}</span>{:else}<span class="miudo cresce">Foi para a IA: {p?.saiu.join(', ')}. Você confere e assina, e a ajuda fica escrita no prontuário.</span>{/if}
         {#if gravacao}<button class="bt solto" onclick={() => void apaga(fecha)}>Apagar a conversa</button>{/if}
-        <button class="bt tinta" disabled={!n} onclick={() => poe(fecha)}>{n === 1 ? 'Pôr 1 linha na folha' : `Pôr ${n || ''} linhas na folha`}</button>
+        <button class="bt tinta" disabled={!n || pondo} onclick={() => void poe(fecha)}>{pondo ? 'Pondo na folha' : n === 1 ? 'Pôr 1 linha na folha' : `Pôr ${n || ''} linhas na folha`}</button>
       </div>
 {/snippet}
 
@@ -372,6 +394,9 @@
     from {
       stroke-dashoffset: 1;
     }
+  }
+  .pe-pop > .cresce {
+    min-width: min(230px, 100%);
   }
   .pe-pop {
     width: 100%;

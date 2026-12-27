@@ -353,7 +353,7 @@ pub const SO_DA_CASA: &[(&str, &str)] = &[
     ("extrato_linhas", "conferência do caixa: o pagamento está em lancamentos"),
     ("extrato_movimentos", "conferência do caixa: o pagamento está em lancamentos"),
     ("pix_entrou", "conferência do banco: o pagamento está em lancamentos"),
-    ("ia_pedidos", "rascunho: o que valeu está no atendimento"),
+    ("ia_pedidos", "rascunho: o que valeu, e que a IA ajudou, está no atendimento"),
     ("nota_arquivos", "o arquivo da nota: ela está em notas"),
     ("nota_lancamentos", "que pagamento entrou em que nota: os dois já vão"),
     ("orcamento_contatos", "o que a equipe anotou ao oferecer o orçamento"),

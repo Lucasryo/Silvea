@@ -38,7 +38,8 @@ pub struct Lote {
     itens: Vec<Item>,
 }
 
-/// `GET /para-assinar`: o que esta pessoa começou e ainda não assinou, do mais antigo.
+/// `GET /para-assinar`: o que esta pessoa começou e ainda não assinou, do mais antigo. Não depende do módulo: papel
+/// esquecido aparece em qualquer plano, e quem não assina em lote abre um por um.
 pub async fn fila(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     s.exige(Permissao::Prescrever)?;
     let eu = s.exige_profissional()?;
@@ -71,6 +72,7 @@ pub async fn fila(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>
 pub async fn assina(State(app): State<App>, Quem(s): Quem, Corpo(e): Corpo<Lote>) -> Resposta<Json<Value>> {
     s.exige(Permissao::Prescrever)?;
     s.exige_profissional()?;
+    app.exige_modulo(&s, "assinar_lote").await?;
     if e.itens.is_empty() || e.itens.len() > MAIOR {
         return Err(Erro::invalido("pedido_invalido", format!("Escolha de 1 a {MAIOR} para assinar.")));
     }

@@ -1,5 +1,7 @@
 import { reais } from '../nucleo/dinheiro';
+import { dizUso } from '../ia/ajuda';
 import { diaCheio, horaDe, partes } from '../nucleo/tempo';
+import type { AjudaIa } from '../nucleo/tipos';
 
 /** O que `POST /pacientes/{id}/levar` devolve: as linhas da pessoa, tabela por tabela. */
 export interface Tudo { clinica: string; aviso: string; /** Só o prontuário da profissão de quem pediu saiu. */ aviso_da_profissao?: string; dados: Record<string, Record<string, unknown>[]> }
@@ -9,6 +11,7 @@ const TABELAS: Record<string, string> = {
   pacientes: 'Cadastro', pacientes_ficha: 'Endereço e contatos', alergias: 'Alergias', atendimentos: 'Consultas', adendos: 'Complementos do atendimento', receitas: 'Receitas', exames: 'Exames', exame_itens: 'Resultados de exame', documentos: 'Documentos', anexos: 'Arquivos', papeis: 'Papéis assinados', infusoes: 'Infusões', checagens: 'Checagens de infusão', arcadas: 'Arcada dentária', preconsultas: 'Respostas de antes do atendimento', compromissos: 'Horários', autorizacoes: 'Autorizações do convênio', consentimentos: 'O que autorizou', orcamentos: 'Orçamentos', orcamento_itens: 'Itens de orçamento', lancamentos: 'Pagamentos', mensagens: 'Mensagens', avisos_paciente: 'Avisos', opinioes: 'Opiniões', espera: 'Lista de espera',
 };
 const CAMPOS: Record<string, string> = {
+  ajuda_ia: 'Ajuda de inteligência artificial', ajuda_ia_contada_em: 'Ajuda da inteligência artificial contada em',
   cpf: 'CPF', nome: 'Nome', nome_social: 'Nome social', email: 'E-mail', telefone: 'Telefone', nascimento: 'Nascimento', convenio: 'Convênio', convenio_validade: 'Validade do convênio', criado_em: 'Criado em', criada_em: 'Criada em', cep: 'CEP', uf: 'Estado', ibge: 'Código da cidade', rua: 'Rua', numero: 'Número', mae: 'Mãe', observacao: 'Observação', substancia: 'Substância', reacao: 'Reação', gravidade: 'Gravidade', comecou_em: 'Começou em', encerrado_em: 'Encerrado em', texto: 'Texto', situacao: 'Situação', titulo: 'Título', itens: 'Itens', inicio: 'Início', fim: 'Fim', instrucao: 'Como usar', se_precisar: 'Se precisar', continuo: 'Uso contínuo', vezes: 'Vezes por dia', dias: 'Dias', dose: 'Dose', unidade: 'Unidade', quantidade: 'Quantidade', assinada_em: 'Assinada em', emitido_em: 'Emitido em', valor: 'Valor', nota: 'Nota', complemento: 'Complemento', profissao: 'Profissão', conheceu: 'Como conheceu a clínica', emergencia_nome: 'Contato de emergência', emergencia_telefone: 'Telefone de emergência', registrada_em: 'Registrada em', feito_em: 'Feito em', laboratorio: 'Laboratório', descricao: 'Descrição', chegou_em: 'Chegou em', terminou_em: 'Terminou em',
 };
 /** O que só serve ao sistema por dentro. */
@@ -27,6 +30,7 @@ function diz(k: string, v: unknown, fuso: string): string {
     return seguro(v).replaceAll('\n', '<br>');
   }
   if (Array.isArray(v)) return v.length ? `<ul>${v.map((x) => `<li>${diz(k, x, fuso)}</li>`).join('')}</ul>` : '';
+  if (k === 'ajuda_ia' && v) return seguro(`${dizUso(v as AjudaIa)}. Quem atendeu conferiu em ${diaCheio(partes((v as AjudaIa).em, fuso).dia)}, ${horaDe((v as AjudaIa).em, fuso)}`);
   if (v && typeof v === 'object') return campos(v as Record<string, unknown>, fuso);
   return '';
 }

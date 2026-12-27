@@ -145,6 +145,87 @@ async fn organiza_sem_mandar_nome_e_marca_o_que_ninguem_disse(dono: PgPool) {
     assert!(!l.to_string().contains("joelho"), "{l}");
 }
 
+/// Aceitou, o prontuário diz. Desfez, não diz mais. Encerrou, fica como está.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_entra_no_texto_fica_escrito_no_prontuario(dono: PgPool) {
+    let c = cena(dono).await;
+    c.liga(100).await;
+    c.diz(Ok(sugestao()));
+    let conta = format!("/atendimentos/{}/ajuda-ia", c.atendimento);
+    let contei = async |sim: bool| c.p("PUT", &conta, Some(json!({ "contada": sim }))).await;
+    let r = contei(true).await;
+    assert_eq!(r.1["erro"]["codigo"], "sem_ajuda", "{}", r.1);
+
+    let p = c.p("POST", &c.organizar(), Some(json!({ "texto": "Dor no joelho." }))).await.1;
+    let p = c.pronto(&p["id"]).await;
+    let decidir = format!("/ia/pedidos/{}/decidir", p["id"].as_str().unwrap());
+    let aceita = async |n: i32| c.p("POST", &decidir, Some(json!({ "aceitos": n }))).await;
+    let guardado = async || {
+        sqlx::query_as::<_, (Value, bool, i32)>(
+            "select ajuda_ia, ajuda_ia_contada_em is not null, versao from atendimentos where id = $1",
+        )
+        .bind(c.atendimento)
+        .fetch_one(&c.b.dono)
+        .await
+        .unwrap()
+    };
+    // Só pedir não marca nada: o que a pessoa recusou nunca esteve no prontuário.
+    assert_eq!(guardado().await, (json!([]), false, 1));
+    for n in [1, 2, 2] {
+        let r = aceita(n).await.1;
+        assert_eq!(
+            (r["ajuda_ia"].as_array().unwrap().len(), r["ajuda_ia"][0]["linhas"].as_i64()),
+            (1, Some(n.into()))
+        );
+    }
+    let (ajuda, contada, versao) = guardado().await;
+    assert_eq!((&ajuda[0]["pedido_id"], &ajuda[0]["de"]), (&p["id"], &json!("notas")));
+    assert_eq!((contada, versao), (false, 1), "quem está escrevendo continua salvando sem choque");
+
+    assert!(contei(true).await.1["ajuda_ia_contada_em"].is_string());
+    assert!(contei(false).await.1["ajuda_ia_contada_em"].is_null());
+    contei(true).await;
+    // Tirou o texto: some a marca, e não fica dito que se contou o que não houve.
+    assert_eq!(aceita(0).await.1["ajuda_ia"], json!([]));
+    assert_eq!(guardado().await, (json!([]), false, 1));
+    aceita(1).await;
+
+    // Vizinho, colega sem ser quem atende e quem não escreve prontuário não mexem.
+    let corpo = || Some(json!({ "contada": true }));
+    assert_eq!(c.b.pede(1, Cargo::Profissional, "PUT", &conta, corpo()).await.0, StatusCode::NOT_FOUND);
+    for cargo in [Cargo::Recepcao, Cargo::Gerencia] {
+        assert_eq!(c.b.pede(0, cargo, "PUT", &conta, corpo()).await.0, StatusCode::FORBIDDEN);
+    }
+    assert!(!guardado().await.1);
+
+    sqlx::query(
+        "update atendimentos set situacao = 'encerrado', encerrado_em = now(), encerrado_por = $2, \
+             resumo_hash = sha256('x') where id = $1",
+    )
+    .bind(c.atendimento)
+    .bind(c.b.casas[0].pessoas[&Cargo::Profissional].id)
+    .execute(&c.b.dono)
+    .await
+    .unwrap();
+    for r in [aceita(0).await, contei(true).await] {
+        assert_eq!((r.0, r.1["erro"]["codigo"].as_str()), (StatusCode::CONFLICT, Some("encerrado")));
+    }
+    // A mesma resposta de novo, depois de uma queda de rede, não é erro.
+    assert_eq!(aceita(1).await.0, StatusCode::OK);
+    let (ajuda, contada, _) = guardado().await;
+    assert_eq!((ajuda[0]["linhas"].as_i64(), contada), (Some(1), false));
+    let aceitos: i32 =
+        sqlx::query_scalar("select aceitos from ia_pedidos").fetch_one(&c.b.dono).await.unwrap();
+    assert_eq!(aceitos, 1, "o pedido e o prontuário contam a mesma coisa");
+    let ditos: Vec<String> = sqlx::query_scalar(
+        "select distinct acao from auditoria where alvo = 'atendimento' and acao like '%ia' order by 1",
+    )
+    .fetch_all(&c.b.dono)
+    .await
+    .unwrap();
+    assert_eq!(ditos, ["contou_da_ia", "tirou_ia", "usou_ia"]);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn falha_teto_e_repeticao(dono: PgPool) {
     let c = cena(dono).await;
@@ -239,6 +320,14 @@ async fn ouve_com_consentimento_e_apaga(dono: PgPool) {
     let p = c.p("POST", &c.organizar(), Some(json!({ "gravacao_id": id }))).await.1;
     let p = c.pronto(&p["id"]).await;
     assert_eq!(p["resultado"]["frases"][0]["de"], 15000, "{p}");
+    // Quem deixou ouvir já sabe que é uma IA: a pergunta diz.
+    let rota = format!("/ia/pedidos/{}/decidir", p["id"].as_str().unwrap());
+    let r = c.p("POST", &rota, Some(json!({ "aceitos": 1 }))).await.1;
+    assert_eq!(
+        (&r["ajuda_ia"][0]["de"], r["ajuda_ia_contada_em"].is_string()),
+        (&json!("conversa"), true),
+        "{r}"
+    );
 
     assert!(!c.p("POST", &format!("{g}/parar"), None).await.1["parou_em"].is_null());
     assert_eq!(c.p("DELETE", &g, None).await.0, StatusCode::NO_CONTENT);

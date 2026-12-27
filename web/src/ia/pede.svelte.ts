@@ -2,6 +2,7 @@ import { ErroApi, le, pede } from '../nucleo/api';
 import type { Mudou } from '../nucleo/aovivo';
 import { uuid7 } from '../nucleo/id';
 import { aoVivo } from '../nucleo/sessao.svelte';
+import type { Ajuda } from './ajuda';
 import type { Pedido, Situacao } from './tipos';
 
 /** O que há ligado aqui. Pergunta uma vez por visita: a tela só oferece o que existe. */
@@ -39,5 +40,10 @@ export async function pergunta<T>(caminho: string, corpo: object, sinal?: AbortS
   }
 }
 
-/** Conta quantas linhas a pessoa aceitou. Se não chegar, só a estatística perde. */
+/** As linhas que entram no texto de um atendimento, zero para tirar. O prontuário guarda na mesma hora: sem resposta, o texto não entra. */
+export const anota = (id: string, aceitos: number): Promise<Ajuda> => pede<Ajuda>('POST', `/ia/pedidos/${id}/decidir`, { aceitos }, { repete: true });
+/** Quem foi atendido soube que a IA ajudou, ou o toque foi engano. */
+export const conta = (atendimento: string, contada: boolean): Promise<Ajuda> => pede<Ajuda>('PUT', `/atendimentos/${atendimento}/ajuda-ia`, { contada }, { repete: true });
+
+/** Conta quantas a pessoa aceitou, fora do prontuário. Se não chegar, só a estatística perde. */
 export const decide = (id: string, aceitos: number): void => void pede('POST', `/ia/pedidos/${id}/decidir`, { aceitos }).catch(() => {});

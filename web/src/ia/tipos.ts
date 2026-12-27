@@ -34,7 +34,7 @@ export interface Conversa { id: Id; atendimento_id: Id; comecou_em: Instante; pa
 
 export interface Feito {
   id: Id;
-  assunto: 'organiza' | 'numeros';
+  assunto: 'organiza' | 'numeros' | 'conversa';
   quem: string;
   saiu: string[];
   situacao: Pedido<unknown>['situacao'];
