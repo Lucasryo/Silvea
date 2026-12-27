@@ -35,6 +35,11 @@ describe('como tomar', () => {
       [`${dose} por sete dias ou uso contínuo.`, 'sete dias', `${dose} por sete dias.`, `${dose} uso contínuo.`],
       ['5 ml de 8 em 8 horas durante 2 semanas, contínuo', '2 semanas', '5 ml de 8 em 8 horas durante 2 semanas', '5 ml de 8 em 8 horas, contínuo'],
       [`${dose} por 1 mês em uso contínuo`, '1 mês', `${dose} por 1 mês`, `${dose} em uso contínuo`],
+      [`${dose} por 7 (sete) dias, uso contínuo`, '7 (sete) dias', `${dose} por 7 (sete) dias`, `${dose}, uso contínuo`],
+      [`${dose} para 7 dias, uso contínuo`, '7 dias', `${dose} para 7 dias`, `${dose}, uso contínuo`],
+      // O que não é prazo fica na frase, e o prazo de verdade ainda pede a escolha.
+      [`${dose} por 7 dias, uso contínuo. Caixa para 30 dias`, '7 dias', `${dose} por 7 dias. Caixa para 30 dias`, `${dose}, uso contínuo. Caixa para 30 dias`],
+      [`${dose} por 40 (quarenta) dias, uso contínuo, retorno em 60 (sessenta) dias`, '40 (quarenta) dias', `${dose} por 40 (quarenta) dias, retorno em 60 (sessenta) dias`, `${dose}, uso contínuo, retorno em 60 (sessenta) dias`],
     ])('%s pede que a pessoa escolha', (f, fala, dias, sempre) => {
       const i = itemDe(m, f);
       expect(i).toMatchObject({ dias: null, continuo: false, quantidade: null });
@@ -42,6 +47,12 @@ describe('como tomar', () => {
       expect(leInstrucao(f).completa).toBe(false);
       expect([ficaCom('dias', f), ficaCom('sempre', f)]).toEqual([dias, sempre]);
       for (const x of [dias, sempre]) expect(faltaDe(itemDe(m, x))).toBe('');
+    });
+    it('o número repetido entre parênteses conta uma vez', () => {
+      expect(itemDe(m, `${dose} por 7 (sete) dias`)).toMatchObject({ dias: 7, continuo: false, quantidade: 21 });
+    });
+    it('meio dia é hora, não é prazo', () => {
+      expect(itemDe(m, '1 comprimido ao meio dia por 7 dias')).toMatchObject({ dias: 7, quantidade: 7 });
     });
     it('a tela, a quantidade e a folha da pessoa dizem o prazo escolhido', () => {
       const f = `${dose} por 7 dias uso contínuo`;
@@ -56,9 +67,14 @@ describe('como tomar', () => {
       `${dose} por 7 dias`, `${dose}, uso contínuo`, `${dose}, uso contínuo, retorno em 30 dias`,
       '1 comprimido a cada 3 dias, uso contínuo', '1 comprimido uma vez por dia, 5 dias por semana, uso contínuo',
       '1 comprimido uma vez por dia por 21 dias, pausa de 7 dias, uso contínuo', '2 comprimidos à noite por 7 dias, depois 1 comprimido, uso contínuo',
+      '1 comprimido 1 dia sim, 1 dia não, uso contínuo', '1 comprimido à noite, 1 (um) dia sim e 1 (um) dia não, uso contínuo',
+      '1 comprimido à noite nos primeiros 7 dias e 2 a seguir, uso contínuo', `${dose}, uso contínuo. Caixa para 30 dias`,
+      `${dose}, uso contínuo. 1 caixa com 30 comprimidos para 30 dias`, `${dose}, uso contínuo, receita válida por 6 meses`,
+      `${dose}, uso contínuo. Validade: 6 meses`, `${dose}, uso contínuo, retorno em 30 (trinta) dias`,
+      '1 comprimido ao meio dia, uso contínuo',
     ])('%s segue como estava', (f) => {
       expect(leInstrucao(f).dois).toBe('');
-      expect(ficaCom('dias', f)).toBe(f);
+      expect([ficaCom('dias', f), ficaCom('sempre', f)]).toEqual([f, f]);
     });
   });
   it('de 8 em 8 horas não vira dose', () => {

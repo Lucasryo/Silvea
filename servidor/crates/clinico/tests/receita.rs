@@ -117,6 +117,7 @@ async fn dias_e_uso_continuo_nao_se_assinam_juntos(dono: PgPool) {
     for (i, quer) in [
         (com(json!(7), false, frase), 422),
         (com(json!(7), false, "1 comprimido de 8 em 8 horas, uso contínuo"), 422),
+        (com(Value::Null, true, "1 comprimido de 8 em 8 horas por 7 (sete) dias, uso contínuo"), 422),
         (com(json!(7), false, "1 comprimido de 8 em 8 horas por 7 dias"), 200),
     ] {
         let (st, g) = medica(&b, "PUT", &rota, json!({ "versao": versao, "itens": [i] })).await;
@@ -125,10 +126,20 @@ async fn dias_e_uso_continuo_nao_se_assinam_juntos(dono: PgPool) {
         let (st, a) = assina(&b, &g, json!([])).await;
         assert_eq!(st.as_u16(), quer, "{a}");
     }
-    let r = cria(&b, json!([com(Value::Null, true, "1 comprimido de 8 em 8 horas, uso contínuo")])).await;
-    // O mesmo remédio já está em uso, pela receita de cima: é aviso, e a pessoa diz que viu.
-    let cientes: Vec<_> = r["avisos"].as_array().unwrap().iter().map(|a| json!({ "id": a["id"] })).collect();
-    assert_eq!(assina(&b, &r, json!(cientes)).await.0, 200, "só uso contínuo segue como hoje");
+    for t in [
+        "1 comprimido de 8 em 8 horas, uso contínuo",
+        // Têm dias e não têm dois prazos.
+        "1 comprimido 1 dia sim, 1 dia não, uso contínuo",
+        "1 comprimido à noite nos primeiros 7 dias e 2 a seguir, uso contínuo",
+        "1 comprimido à noite, uso contínuo. Caixa para 30 dias",
+        "1 comprimido à noite, uso contínuo, receita válida por 6 meses",
+    ] {
+        let r = cria(&b, json!([com(Value::Null, true, t)])).await;
+        // O mesmo remédio já está em uso, pela receita de cima: é aviso, e a pessoa diz que viu.
+        let cientes: Vec<_> =
+            r["avisos"].as_array().unwrap().iter().map(|a| json!({ "id": a["id"] })).collect();
+        assert_eq!(assina(&b, &r, json!(cientes)).await.0, 200, "{t}");
+    }
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

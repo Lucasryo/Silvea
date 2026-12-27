@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     catalogo::{Catalogo, Folha},
-    texto::palavras,
+    texto::{limpa, palavras},
 };
 
 /// Letras da justificativa para assinar com alergia registrada.
@@ -77,16 +77,46 @@ impl Item {
     }
 }
 
-/// O que a frase diz de até quando: dias e uso contínuo. Fica de fora o que tem dias e não é prazo ("a cada 3 dias",
-/// "retorno em 30 dias", "5 dias por semana") e o tratamento em etapas ou com pausa, em que os dois cabem. A tela tem a
-/// mesma leitura, em `web/src/receita/tomar.ts`: mudou uma, muda a outra.
-fn prazos(frase: &str) -> (bool, bool) {
-    const NUMEROS: [&str; 20] = [
-        "um", "uma", "meio", "meia", "dois", "duas", "tres", "quatro", "cinco", "seis", "sete", "oito",
-        "dez", "quatorze", "catorze", "quinze", "vinte", "trinta", "nove", "doze",
+fn tempo(x: &str) -> bool {
+    matches!(x, "dia" | "dias" | "semana" | "semanas" | "mes" | "meses")
+}
+
+/// Número de dias como se escreve em receita, em algarismo ou por extenso. "Meio dia" é hora.
+fn numero(x: &str) -> bool {
+    const NUMEROS: [&str; 18] = [
+        "um", "uma", "dois", "duas", "tres", "quatro", "cinco", "seis", "sete", "oito", "dez", "quatorze",
+        "catorze", "quinze", "vinte", "trinta", "nove", "doze",
     ];
-    let tempo = |x: &str| matches!(x, "dia" | "dias" | "semana" | "semanas" | "mes" | "meses");
-    let p = palavras(frase);
+    NUMEROS.contains(&x) || (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// `7 (sete) dias` vira `7 dias`: o número repetido entre parênteses não é outro número.
+fn sem_repetir(frase: &str) -> String {
+    let limpo = limpa(frase);
+    let (mut saida, mut resto) = (String::with_capacity(limpo.len()), limpo.as_str());
+    let fora = |c: char| !c.is_alphanumeric();
+    while let Some((antes, dentro_e_depois)) = resto.split_once('(') {
+        let Some((dentro, depois)) = dentro_e_depois.split_once(')') else { break };
+        let repete = numero(antes.trim_end().rsplit(fora).next().unwrap_or(""))
+            && tempo(depois.trim_start().split(fora).next().unwrap_or(""));
+        saida.push_str(antes);
+        saida.push(' ');
+        if !repete {
+            saida.push_str(dentro);
+            saida.push(' ');
+        }
+        resto = depois;
+    }
+    saida.push_str(resto);
+    saida
+}
+
+/// O que a frase diz de até quando: dias e uso contínuo. Fica de fora o que tem dias e não é prazo ("a cada 3 dias",
+/// "retorno em 30 dias", "5 dias por semana", "1 dia sim, 1 dia não", "nos primeiros 7 dias", "receita válida por
+/// 6 meses", "caixa para 30 dias") e o tratamento em etapas ou com pausa, em que os dois cabem. A tela tem a mesma
+/// leitura, em `web/src/receita/prazos.ts`: mudou uma, muda a outra.
+fn prazos(frase: &str) -> (bool, bool) {
+    let p = palavras(&sem_repetir(frase));
     let em = |n: usize| p.get(n).map_or("", String::as_str);
     let antes = |n: usize, k: usize| n.checked_sub(k).map_or("", em);
     let etapas = (0..p.len()).any(|n| match em(n) {
@@ -98,16 +128,48 @@ fn prazos(frase: &str) -> (bool, bool) {
     if etapas {
         return (false, false);
     }
+    let alterna = p.iter().any(|x| x == "sim");
+    let embalagem = |x: &str| {
+        matches!(
+            x,
+            "caixa"
+                | "caixas"
+                | "frasco"
+                | "frascos"
+                | "cartela"
+                | "cartelas"
+                | "embalagem"
+                | "embalagens"
+                | "quantidade"
+                | "suficiente"
+        )
+    };
     let dias = (0..p.len()).any(|n| {
         // `7 dias` ou `7dias`: onde começa o número e onde acaba o tempo.
-        let numero = em(n).trim_start_matches(|c: char| c.is_ascii_digit());
-        let fim = if numero.is_empty() || NUMEROS.contains(&em(n)) { n + 1 } else { n };
-        let junto = fim == n && numero.len() < em(n).len() && tempo(numero);
-        (junto || (fim > n && tempo(em(fim))))
-            && !matches!(antes(n, 1), "em" | "cada" | "apos" | "ha")
-            && !matches!((antes(n, 2), antes(n, 1)), ("daqui", "a") | ("dentro", "de"))
-            && !(matches!(em(fim + 1), "por" | "na" | "da" | "ao" | "no" | "do")
-                && matches!(em(fim + 2), "semana" | "mes"))
+        let colado = em(n).trim_start_matches(|c: char| c.is_ascii_digit());
+        let fim = if numero(em(n)) && tempo(em(n + 1)) {
+            n + 1
+        } else if colado.len() < em(n).len() && tempo(colado) {
+            n
+        } else {
+            return false;
+        };
+        let liga = antes(n, 1);
+        let vale = |x: &str| x.starts_with("valid") || x == "vale";
+        let fora_antes = matches!(liga, "em" | "cada" | "apos" | "ha" | "primeiros" | "primeiras")
+            || matches!((antes(n, 2), liga), ("daqui", "a") | ("dentro", "de"))
+            || vale(liga)
+            || matches!(liga, "por" | "de" | "para" | "ate") && vale(antes(n, 2))
+            // `caixa para 30 dias` e `caixa com 30 comprimidos para 30 dias`.
+            || liga == "para"
+                && (embalagem(antes(n, 2)) || matches!(antes(n, 4), "com" | "de") && embalagem(antes(n, 5)));
+        let fora_depois = match em(fim + 1) {
+            "por" | "na" | "da" | "ao" | "no" | "do" => matches!(em(fim + 2), "semana" | "mes"),
+            "sim" => true,
+            "nao" => alterna,
+            _ => false,
+        };
+        !fora_antes && !fora_depois
     });
     (dias, p.iter().any(|x| x == "continuo"))
 }
@@ -921,6 +983,14 @@ mod testes {
             "Uso contínuo, durante duas semanas",
             "1 comprimido à noite, 7dias, contínuo",
             "por 1 mês, depois de comer, uso contínuo",
+            "1 comprimido à noite por 7 (sete) dias, uso contínuo",
+            "1 comprimido à noite por 40 (quarenta) dias, uso contínuo",
+            "1 comprimido à noite para 7 dias, uso contínuo",
+            "1 comprimido à noite (por 7 dias), uso contínuo",
+            "1 comprimido à noite por 7 dias, não tomar com leite, uso contínuo",
+            // O que não é prazo não esconde o prazo de verdade.
+            "1 comprimido à noite por 7 dias, uso contínuo. Caixa para 30 dias",
+            "1 comprimido à noite, 1 dia sim, 1 dia não, por 30 dias, uso contínuo",
         ] {
             assert!(dois(None, true, t) && dois(Some(7), false, t) && dois(None, false, t), "{t}");
         }
@@ -935,6 +1005,15 @@ mod testes {
             "uma vez por dia, 5 dias por semana, uso contínuo",
             "por 21 dias, pausa de 7 dias, uso contínuo",
             "2 por 7 dias, depois 1 comprimido, uso contínuo",
+            "1 comprimido 1 dia sim, 1 dia não, uso contínuo",
+            "1 comprimido à noite, 1 (um) dia sim e 1 (um) dia não, uso contínuo",
+            "1 comprimido à noite nos primeiros 7 dias e 2 a seguir, uso contínuo",
+            "1 comprimido à noite, uso contínuo. Caixa para 30 dias",
+            "1 comprimido à noite, uso contínuo. 1 caixa com 30 comprimidos para 30 dias",
+            "1 comprimido à noite, uso contínuo, receita válida por 6 meses",
+            "1 comprimido à noite, uso contínuo. Validade: 6 meses",
+            "1 comprimido à noite, uso contínuo, retorno em 30 (trinta) dias",
+            "1 comprimido ao meio dia, uso contínuo",
         ] {
             assert!(!dois(None, true, t), "{t}");
         }
