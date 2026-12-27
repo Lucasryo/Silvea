@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FolhaDaReceita } from '../nucleo/tipos';
-import { comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, faltaCaneta, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, totalDepois, unidades } from './leitura';
+import { ficaCom } from './dois';
+import { comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, faltaCaneta, faltaDe, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, totalDepois, unidades } from './leitura';
 
 describe('como tomar', () => {
   it.each([
@@ -24,6 +25,41 @@ describe('como tomar', () => {
     expect(totalDepois({ total: 20, quantidade: 20 }, sete, `${sete}, depois de comer`)).toBe(20);
     expect(totalDepois({ total: 0, quantidade: 20 }, sete, `${sete}, depois de comer`)).toBe(20);
     expect(totalDepois({ total: 20, quantidade: 20 }, sete, quatorze)).toBe(0);
+  });
+  describe('dias e uso contínuo na mesma frase', () => {
+    const m = { id: null, nome: 'Paracetamol 500 mg', unidade: 'comprimido', tipo: 'simples' as const };
+    const dose = '1 comprimido de 8 em 8 horas';
+    it.each([
+      [`${dose} por 7 dias uso contínuo`, '7 dias', `${dose} por 7 dias`, `${dose} uso contínuo`],
+      [`${dose}, uso contínuo, por 7 dias, depois de comer`, '7 dias', `${dose}, por 7 dias, depois de comer`, `${dose}, uso contínuo, depois de comer`],
+      [`${dose} por sete dias ou uso contínuo.`, 'sete dias', `${dose} por sete dias.`, `${dose} uso contínuo.`],
+      ['5 ml de 8 em 8 horas durante 2 semanas, contínuo', '2 semanas', '5 ml de 8 em 8 horas durante 2 semanas', '5 ml de 8 em 8 horas, contínuo'],
+      [`${dose} por 1 mês em uso contínuo`, '1 mês', `${dose} por 1 mês`, `${dose} em uso contínuo`],
+    ])('%s pede que a pessoa escolha', (f, fala, dias, sempre) => {
+      const i = itemDe(m, f);
+      expect(i).toMatchObject({ dias: null, continuo: false, quantidade: null });
+      expect(faltaDe(i)).toBe(`escolher entre ${fala} e uso contínuo`);
+      expect(leInstrucao(f).completa).toBe(false);
+      expect([ficaCom('dias', f), ficaCom('sempre', f)]).toEqual([dias, sempre]);
+      for (const x of [dias, sempre]) expect(faltaDe(itemDe(m, x))).toBe('');
+    });
+    it('a tela, a quantidade e a folha da pessoa dizem o prazo escolhido', () => {
+      const f = `${dose} por 7 dias uso contínuo`;
+      expect(itemDe(m, ficaCom('dias', f))).toMatchObject({ dias: 7, continuo: false, quantidade: 21 });
+      expect(diaDela([itemDe(m, ficaCom('dias', f))], '2026-12-21').notas[0]?.texto).toBe('até domingo, 27/12.');
+      expect(diaDela([itemDe(m, ficaCom('sempre', f))], '2026-12-21').notas[0]?.texto).toBe('todos os dias.');
+      expect(diaDela([itemDe(m, f)], '2026-12-21').notas[0]?.texto).toBe('falta escolher até quando.');
+      // Assinada antes desta conferência: a folha da pessoa não escolhe por ela.
+      expect(diaDela([{ ...itemDe(m, f), continuo: true }], '2026-12-21').notas[0]?.texto).toContain('7 dias e também uso contínuo');
+    });
+    it.each([
+      `${dose} por 7 dias`, `${dose}, uso contínuo`, `${dose}, uso contínuo, retorno em 30 dias`,
+      '1 comprimido a cada 3 dias, uso contínuo', '1 comprimido uma vez por dia, 5 dias por semana, uso contínuo',
+      '1 comprimido uma vez por dia por 21 dias, pausa de 7 dias, uso contínuo', '2 comprimidos à noite por 7 dias, depois 1 comprimido, uso contínuo',
+    ])('%s segue como estava', (f) => {
+      expect(leInstrucao(f).dois).toBe('');
+      expect(ficaCom('dias', f)).toBe(f);
+    });
   });
   it('de 8 em 8 horas não vira dose', () => {
     expect(leInstrucao('de 8 em 8 horas').dose).toBe(0);

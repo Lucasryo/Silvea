@@ -50,6 +50,14 @@ impl Item {
         self.lista.as_deref().is_some_and(|l| !matches!(l, "C1" | "C5"))
     }
 
+    /// Diz dias e também uso contínuo, nos campos ou na frase: cada papel mostraria um prazo, e só quem receita sabe qual vale.
+    #[must_use]
+    pub fn dois_prazos(&self) -> bool {
+        let (dias, sempre) = prazos(&self.instrucao);
+        // Sem a frase, os campos já não deixam os dois juntos.
+        (dias || self.dias.is_some()) && (sempre || self.continuo) && (dias || sempre)
+    }
+
     /// Diz quanto, quando, até quando e a quantidade.
     #[must_use]
     pub fn completo(&self) -> bool {
@@ -67,6 +75,41 @@ impl Item {
         let por_dia = self.dose? * f64::from(self.vezes?);
         (por_dia > 0.0).then(|| f64::from(self.quantidade.unwrap_or(0)) / por_dia)
     }
+}
+
+/// O que a frase diz de até quando: dias e uso contínuo. Fica de fora o que tem dias e não é prazo ("a cada 3 dias",
+/// "retorno em 30 dias", "5 dias por semana") e o tratamento em etapas ou com pausa, em que os dois cabem. A tela tem a
+/// mesma leitura, em `web/src/receita/tomar.ts`: mudou uma, muda a outra.
+fn prazos(frase: &str) -> (bool, bool) {
+    const NUMEROS: [&str; 20] = [
+        "um", "uma", "meio", "meia", "dois", "duas", "tres", "quatro", "cinco", "seis", "sete", "oito",
+        "dez", "quatorze", "catorze", "quinze", "vinte", "trinta", "nove", "doze",
+    ];
+    let tempo = |x: &str| matches!(x, "dia" | "dias" | "semana" | "semanas" | "mes" | "meses");
+    let p = palavras(frase);
+    let em = |n: usize| p.get(n).map_or("", String::as_str);
+    let antes = |n: usize, k: usize| n.checked_sub(k).map_or("", em);
+    let etapas = (0..p.len()).any(|n| match em(n) {
+        "depois" => !matches!(em(n + 1), "de" | "da" | "das" | "do" | "dos"),
+        "em" => em(n + 1) == "seguida",
+        "intervalo" | "ciclo" | "ciclos" => true,
+        x => x.starts_with("pausa"),
+    });
+    if etapas {
+        return (false, false);
+    }
+    let dias = (0..p.len()).any(|n| {
+        // `7 dias` ou `7dias`: onde começa o número e onde acaba o tempo.
+        let numero = em(n).trim_start_matches(|c: char| c.is_ascii_digit());
+        let fim = if numero.is_empty() || NUMEROS.contains(&em(n)) { n + 1 } else { n };
+        let junto = fim == n && numero.len() < em(n).len() && tempo(numero);
+        (junto || (fim > n && tempo(em(fim))))
+            && !matches!(antes(n, 1), "em" | "cada" | "apos" | "ha")
+            && !matches!((antes(n, 2), antes(n, 1)), ("daqui", "a") | ("dentro", "de"))
+            && !(matches!(em(fim + 1), "por" | "na" | "da" | "ao" | "no" | "do")
+                && matches!(em(fim + 2), "semana" | "mes"))
+    });
+    (dias, p.iter().any(|x| x == "continuo"))
 }
 
 /// Confere as faixas e completa com o catálogo: nome, unidade e folha.
@@ -866,6 +909,36 @@ mod testes {
         );
         assert!(!ok(Item { dias: Some(7), continuo: true, ..mao("Xis") }));
         assert!(!ok(Item { medicamento_id: Some(Uuid::from_u128(999)), ..mao("Xis") }));
+    }
+
+    #[test]
+    fn dias_e_uso_continuo_sao_dois_prazos() {
+        let dois = |dias: Option<i32>, continuo: bool, t: &str| {
+            Item { dias, continuo, instrucao: t.into(), ..Item::default() }.dois_prazos()
+        };
+        for t in [
+            "1 comprimido de 8 em 8 horas por 7 dias uso contínuo",
+            "Uso contínuo, durante duas semanas",
+            "1 comprimido à noite, 7dias, contínuo",
+            "por 1 mês, depois de comer, uso contínuo",
+        ] {
+            assert!(dois(None, true, t) && dois(Some(7), false, t) && dois(None, false, t), "{t}");
+        }
+        // Um no campo e o outro na frase também.
+        assert!(dois(Some(7), false, "1 comprimido à noite, uso contínuo"));
+        assert!(dois(None, true, "1 comprimido à noite por 7 dias"));
+        for t in [
+            "",
+            "1 comprimido de 8 em 8 horas, uso contínuo",
+            "uso contínuo, retorno em 30 dias",
+            "1 comprimido a cada 3 dias, uso contínuo",
+            "uma vez por dia, 5 dias por semana, uso contínuo",
+            "por 21 dias, pausa de 7 dias, uso contínuo",
+            "2 por 7 dias, depois 1 comprimido, uso contínuo",
+        ] {
+            assert!(!dois(None, true, t), "{t}");
+        }
+        assert!(!dois(Some(7), false, "1 comprimido de 8 em 8 horas por 7 dias"));
     }
 
     #[test]

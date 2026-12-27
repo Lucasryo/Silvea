@@ -58,16 +58,18 @@
   {#if aberto && !leitura}
     <div class="dentro" transition:slide={{ duration: calmo ? 0 : 260 }}>
       <label class="campo"><span>Como {animal ? 'dar' : 'tomar'}, do seu jeito</span><input bind:this={campo} data-mao-falta={falta ? '' : undefined} id="como-{x.chave}" class="entrada" value={como} maxlength="500" placeholder="1 {x.unidade} de 8 em 8 horas por 5 dias" oninput={(e) => onescreve(e.currentTarget.value)} /></label>
-      <div class="dicas" role="group" aria-label="Completar a frase">
+      {#if l.dois}
+        {#await import('./Dois.svelte') then { default: Dois }}<Dois {como} dias={l.dois} onfica={(f) => { onescreve(f); campo?.focus(); }} />{/await}
+      {:else}<div class="dicas" role="group" aria-label="Completar a frase">
         {#each dicas(l, x.unidade, animal !== null) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(como, d)); campo?.focus(); }}>{d.t}</button>{/each}
-      </div>
+      </div>{/if}
       {#if animal}{#await import('../areas/animal/Dose.svelte') then { default: Dose }}<Dose paciente={animal} remedio={x.nome} unidade={x.unidade} onusa={(d) => { onescreve(x.dose ? como.replace(/^\S+\s+\S+/, d) : [d, como].filter(Boolean).join(' ')); campo?.focus(); }} />{/await}{/if}
       <div class="lido">
         <div class="tres">
           <i class="nivel"><b style:transform="scaleX({parte})"></b></i>
           <p><small>Quanto</small><b class={{ vazia: !x.dose }}>{x.dose ? doseFalada(x.dose, x.unidade) : 'falta'}</b></p>
           <p><small>Quando</small><b class={{ vazia: !l.quando }}>{l.quando || 'falta'}</b></p>
-          <p><small>Até</small><b class={{ vazia: !x.dias && !x.continuo }}>{x.continuo ? 'uso contínuo' : x.dias ? ate(sessao.hoje, x.dias) : 'falta'}</b></p>
+          <p><small>Até</small><b class={{ vazia: !x.dias && !x.continuo }}>{x.continuo ? 'uso contínuo' : x.dias ? ate(sessao.hoje, x.dias) : l.dois ? 'escolha' : 'falta'}</b></p>
         </div>
         <div class="conta" role="group" aria-label="Total">
           <button aria-label="Menos" disabled={!x.quantidade || x.quantidade < 2} onclick={() => onconta(x.quantidade! - 1)}><Icone nome="menos" /></button>
