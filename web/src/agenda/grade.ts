@@ -162,6 +162,14 @@ export const NOME: Record<Situacao, string> = {
 };
 /** Ainda vai acontecer noutro dia, ou é de hoje e a hora não chegou. */
 export const antesDaHora = (c: { inicio: Instante }, agora: number, hoje: string, fuso: string): 'dia' | 'hora' | '' => (partes(c.inicio, fuso).dia > hoje ? 'dia' : Date.parse(c.inicio) > agora ? 'hora' : '');
+/** O passo que quase sempre vem agora, no botão grande. No dia, quem ainda não confirmou e está no balcão chegou: confirmar por telefone é o botão pequeno. */
+export function proximo(s: Situacao, futuro: boolean): [Situacao, string] | undefined {
+  if (s === 'marcado') return futuro ? ['confirmado', 'Confirmou que vem'] : ['chegou', 'Chegou'];
+  if (s === 'confirmado') return ['chegou', 'Chegou'];
+  if (s === 'chegou') return ['atendimento', 'Entrou para atender'];
+  if (s === 'faltou') return ['chegou', 'Chegou depois da hora'];
+  return s === 'cancelado' ? ['marcado', 'Reabrir'] : undefined;
+}
 /** Quantos dos cinco trechos do caminho já foram andados. */
 export const CAMINHO: Record<Situacao, number> = {
   marcado: 1, confirmado: 2, chegou: 3, atendimento: 4, finalizado: 5, faltou: 0, cancelado: 0,

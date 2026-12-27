@@ -18,7 +18,7 @@
   import Ajusta from './Ajusta.svelte';
   import { agenda } from './estado.svelte';
   import { passos as feitos } from '../desfazer/passos.svelte';
-  import { antesDaHora, CAMINHO, espera, movel, NOME, passos } from './grade';
+  import { antesDaHora, CAMINHO, espera, movel, NOME, passos, proximo } from './grade';
   import PorQue from './PorQue.svelte';
   import DaPessoa from '../atendimento/DaPessoa.svelte';
   import { comeca } from '../atendimento/comeca.svelte';
@@ -71,18 +71,15 @@
   let indo = $state(false);
 
   /** O passo que quase sempre vem agora. Quem atende abre o atendimento, não muda a situação à mão. */
-  const PROXIMO: Partial<Record<Situacao, [Situacao, string]>> = {
-    marcado: ['confirmado', 'Confirmou presença'], confirmado: ['chegou', 'Chegou'], chegou: ['atendimento', 'Entrou para atender'], faltou: ['chegou', 'Chegou depois da hora'], cancelado: ['marcado', 'Reabrir'],
-  };
   const primeiroPasso = $derived.by(() => {
-    const p = c && PROXIMO[c.situacao];
+    const p = c && proximo(c.situacao, cedo === 'dia');
     return p && pode.includes(p[0]) && !(meu && p[0] === 'atendimento') ? p : undefined;
   });
   function nomeDo(p: Situacao): string {
     if (c?.situacao === 'chegou' && p === 'confirmado') return 'Desfazer chegada';
     if (c?.situacao === 'atendimento' && p === 'chegou') return pal.sozinho ? 'Ainda está esperando' : 'Voltar à recepção';
     if (c?.situacao === 'finalizado' && p === 'atendimento') return 'Reabrir o atendimento';
-    return { chegou: 'Já chegou', faltou: 'Faltou', confirmado: 'Confirmou', marcado: 'Ainda não confirmou', atendimento: 'Já entrou', finalizado: 'Atendimento feito', cancelado: 'Cancelar' }[p];
+    return { chegou: 'Já chegou', faltou: 'Faltou', confirmado: 'Confirmou que vem', marcado: 'Ainda não confirmou', atendimento: 'Já entrou', finalizado: 'Atendimento feito', cancelado: 'Cancelar' }[p];
   }
   const outros = $derived(pode.filter((p) => p !== primeiroPasso?.[0] && p !== 'cancelado' && !(meu && p === 'atendimento') && !(p === 'marcado' && c?.situacao === 'chegou')));
 

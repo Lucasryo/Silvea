@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { antesDaHora, arredonda, comum, buracos, cruza, falaFechado, fechados, foraDoExpediente, leHora, livres, naRegua, ondeCabe, passos, primeiroLivre, raias, regua } from './grade';
+import { antesDaHora, arredonda, comum, buracos, cruza, falaFechado, fechados, foraDoExpediente, leHora, livres, naRegua, ondeCabe, passos, primeiroLivre, proximo, raias, regua } from './grade';
 
 describe('a hora escrita à mão', () => {
   it.each([['9', 540], ['930', 570], ['0930', 570], ['9:30', 570], ['9h', 540], ['9h30', 570], ['14.15', 855], ['23:59', 1439]])('%s', (t, m) => expect(leHora(t)).toBe(m));
@@ -22,6 +22,14 @@ describe('o que é do dia', () => {
     const p = (futuro: boolean): string => JSON.stringify(passos('marcado', true, futuro));
     expect(p(false)).toContain('chegou');
     expect(p(true)).not.toMatch(/chegou|faltou|atendimento/);
+  });
+  it('no dia, o botão grande de quem não confirmou é a chegada', () => {
+    expect(proximo('marcado', false)).toEqual(['chegou', 'Chegou']);
+    expect(proximo('confirmado', false)).toEqual(['chegou', 'Chegou']);
+  });
+  it('antes do dia, confirmar diz que a pessoa vem, e nunca que está presente', () => {
+    expect(proximo('marcado', true)).toEqual(['confirmado', 'Confirmou que vem']);
+    expect(proximo('marcado', true)![1]).not.toMatch(/presença|chegou/i);
   });
 });
 
