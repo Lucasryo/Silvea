@@ -1,6 +1,6 @@
 /**
  * O número de WhatsApp de quem atende quem quer ver o sistema, só com números e com o 55 na frente.
- * Fica público. Vazio, o botão leva ao fim da página, que diz que o contato vem depois.
+ * Fica público. Vazio, o botão Conversar não aparece.
  */
 export const WHATSAPP: string = '';
 

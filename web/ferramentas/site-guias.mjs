@@ -157,7 +157,7 @@ export const GUIAS = [
     titulo: 'O que a LGPD pede de uma clínica pequena?',
     busca: 'LGPD na clínica: o que fazer na prática | Silvea',
     descricao: 'Dado de saúde é dado sensível. Veja o que a LGPD pede de clínica e consultório: canal para o paciente, prazo para avisar vazamento e quem precisa de encarregado.',
-    curta: 'Dado de saúde é dado pessoal sensível, e a clínica responde por ele mesmo quando usa um sistema de terceiros. Na prática: colete só o que usa, limite quem vê, tenha um canal para o paciente pedir informações e avise a ANPD e as pessoas atingidas em até três dias úteis se houver vazamento com risco.',
+    curta: 'Dado de saúde é dado pessoal sensível, e a clínica responde por ele mesmo quando usa um sistema de terceiros. Na prática: colete só o que usa, limite quem vê, tenha um canal para o paciente pedir informações e, se houver vazamento com risco, avise a ANPD e as pessoas atingidas em até três dias úteis, ou seis para o agente de pequeno porte.',
     partes: [
       ['Preciso de autorização do paciente para atender?', p('Para o cuidado em si, a lei tem base própria: o artigo 11 permite tratar o dado de saúde para a tutela da saúde, em procedimento feito por profissionais da área. O consentimento entra quando o uso é outro, como foto em rede social, pesquisa ou mensagem de divulgação.')],
       ['Clínica pequena precisa de encarregado?', p('A regra geral é indicar um encarregado de dados. A Resolução CD/ANPD 2/2022 dispensa o agente de pequeno porte, como microempresa e profissional que atua sozinho, mas pede um canal de contato para o paciente. A dispensa não vale para quem faz tratamento de alto risco. Como saúde é dado sensível, confira com um advogado em qual caso você está.')],

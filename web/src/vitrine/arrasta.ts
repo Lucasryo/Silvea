@@ -239,7 +239,7 @@ export function ligaMuda(cena: HTMLElement, quieto: boolean): void {
   denovo.addEventListener('click', mostra);
 
   volta.hidden = false;
-  carta.setAttribute('aria-label', 'Rosa, retorno. Arraste, ou use as setas do teclado, para mudar de horário.');
+  carta.setAttribute('aria-label', 'Rosa retorno. Arraste, ou use as setas do teclado, para mudar de horário.');
   // Só quando a frase e a agenda cabem juntas na tela: é a ligação entre as duas que se mostra.
   const olho = new IntersectionObserver(([v]) => { if (v!.isIntersecting) { olho.disconnect(); setTimeout(() => { if (saiu.getAttribute('aria-live') !== 'polite') mostra(); }, 400); } }, { threshold: 0.8, rootMargin: '-70px 0px 0px' });
   if (quieto) return;
