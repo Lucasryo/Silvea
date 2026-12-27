@@ -205,7 +205,7 @@ const muda = () => {
               ${vizinhos.map(([o, n, q]) => `<span class="vizinho" ${casa(o)} aria-hidden="true">${n}<small>${q}</small></span>`).join('')}
               <span class="abriu" ${casa(de)} aria-hidden="true"><b>abriu</b><small>${MUDA.espera}<span> pode vir</span></small></span>
               <span class="mira" ${casa(para)} aria-hidden="true"></span>
-              <button type="button" class="carta" ${casa(para)} aria-label="Rosa, retorno, ${dias[d]} às ${horas[h]}"><b>Rosa</b><small>retorno</small></button>
+              <button type="button" class="carta" ${casa(para)} aria-label="Rosa retorno, ${dias[d]} às ${horas[h]}"><b>Rosa</b><small>retorno</small></button>
             </div>
           </div>
           <div class="folga">
@@ -333,7 +333,7 @@ const pagina = ({ onde, titulo, descricao, classe, corpo, dados = [], migalhas =
     <meta property="og:image" content="${FIGURA.url}" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Colinas verdes sob o céu claro, com o nome Silvea" />
+    <meta property="og:image:alt" content="Colinas verdes sob o céu claro, com o nome silvea e a frase Você pede. A Silvea faz." />
     <meta property="og:locale" content="pt_BR" />${guia ? `
     <meta property="article:modified_time" content="${guia}" />` : ''}
     <meta name="twitter:card" content="summary_large_image" />
