@@ -199,9 +199,13 @@ fn da_folha(alergias: &[Alergia], usos: &[Uso], itens: &[Item], regra: &Regra) -
                 ),
                 certeza: Certeza::Alta,
                 trava: false,
+                geral: false,
                 justificativa: None,
             });
         }
+    }
+    if !itens.is_empty() {
+        l.extend(avisos::contadas(alergias, &l));
     }
     l
 }

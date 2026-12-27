@@ -242,7 +242,7 @@ pub fn arruma(itens: &mut [Item], catalogo: &Catalogo) -> Resposta<()> {
 pub struct Alergia {
     pub id: Uuid,
     pub substancia: String,
-    /// O paciente disse pelo celular e ninguém conferiu ainda: avisa, mas não trava.
+    /// O paciente disse pelo celular e ainda não está na ficha: avisa, mas não trava.
     #[serde(default)]
     pub informada: bool,
 }
@@ -256,7 +256,21 @@ macro_rules! perguntou_de {
     };
 }
 
-/// Alergias do paciente em JSON: as registradas e as que ele informou e esperam conferência.
+/// O aviso `v` é de alergia que a pessoa contou e que ainda não está na ficha. Dizer que registrou não basta: sem o registro
+/// com esse nome, continua valendo. Param de valer a que não se aplica, a que a pessoa retirou, a que está na ficha e a que
+/// já saiu dela depois de contada.
+macro_rules! por_registrar {
+    () => {
+        "v.tipo = 'alergia' and v.dados ? 'substancia' and not v.dados ? 'retirada' \
+             and (v.conferido_em is null or (v.resultado <> 'descartado' and not exists ( \
+                 select from alergias y where y.paciente_id = v.paciente_id \
+                     and (y.retirada_em is null or y.retirada_em > v.criado_em) \
+                     and position(' ' || sem_acento(btrim(v.dados ->> 'substancia')) || ' ' \
+                         in ' ' || sem_acento(y.substancia) || ' ') > 0)))"
+    };
+}
+
+/// Alergias do paciente em JSON: as registradas e as que ele informou e ainda não estão nela.
 macro_rules! alergias_de {
     ($paciente:literal) => {
         concat!(
@@ -267,21 +281,23 @@ macro_rules! alergias_de {
             $paciente,
             " and a.retirada_em is null union all \
                  select v.id, v.dados ->> 'substancia', v.criado_em, true from avisos_paciente v \
-                 where v.conferido_em is null and v.tipo = 'alergia' and v.dados ? 'substancia' and not v.dados ? 'retirada' \
-                     and v.paciente_id = ",
+                 where ",
+            crate::avisos::por_registrar!(),
+            " and v.paciente_id = ",
             $paciente,
             ") l)"
         )
     };
 }
-/// O que a pessoa contou pelo celular e ninguém conferiu, em JSON: aparece ao lado da ficha, onde quer que ela se abra.
+/// O que a pessoa contou pelo celular e não está na ficha, em JSON: aparece ao lado da ficha, onde quer que ela se abra.
 macro_rules! contadas_de {
     ($paciente:literal) => {
         concat!(
             "(select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'substancia', v.dados ->> 'substancia', \
                  'reacao', v.dados ->> 'reacao', 'em', v.criado_em) order by v.criado_em, v.id), '[]') from avisos_paciente v \
-                 where v.conferido_em is null and v.tipo = 'alergia' and v.dados ? 'substancia' and not v.dados ? 'retirada' \
-                     and v.paciente_id = ",
+                 where ",
+            crate::avisos::por_registrar!(),
+            " and v.paciente_id = ",
             $paciente,
             ")"
         )
@@ -301,7 +317,7 @@ macro_rules! usos_de {
         )
     };
 }
-pub(crate) use {alergias_de, contadas_de, perguntou_de, usos_de};
+pub(crate) use {alergias_de, contadas_de, perguntou_de, por_registrar, usos_de};
 
 /// Receita assinada do mesmo paciente.
 #[derive(Debug, Clone, Deserialize)]
@@ -348,6 +364,9 @@ pub struct Aviso {
     pub certeza: Certeza,
     /// Só assina com justificativa escrita.
     pub trava: bool,
+    /// É da pessoa, e não de um item: `item` não aponta nada. Falso não vai para o banco: papel antigo continua com o mesmo resumo.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub geral: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub justificativa: Option<String>,
 }
@@ -609,6 +628,7 @@ pub fn avisos_em(
                     texto: format!("{}: {origem} a {}. {porque}.", item.nome, a.substancia),
                     certeza,
                     trava: certeza == Certeza::Alta,
+                    geral: false,
                     justificativa: None,
                 });
             }
@@ -627,6 +647,7 @@ pub fn avisos_em(
         texto,
         certeza,
         trava: false,
+        geral: false,
         justificativa: None,
     };
     for (n, r) in remedios.iter().enumerate() {
@@ -679,6 +700,35 @@ const TOXICOS: [Toxico; 6] = [
         porque: "é contraindicado em coelho pelo risco de reação grave", fonte: MSD },
 ];
 
+/// Alergia contada que não achou parente em `vistos`. As listas daqui são curtas: não achar não é dizer que pode, e quem
+/// assina precisa saber que a pessoa contou. Uma vez por nome, e nunca trava.
+#[must_use]
+pub fn contadas(alergias: &[Alergia], vistos: &[Aviso]) -> Vec<Aviso> {
+    let nome = |a: &Alergia| palavras(&a.substancia).join("-");
+    let mut ditas: BTreeSet<String> = alergias
+        .iter()
+        .filter(|a| !a.informada || vistos.iter().any(|v| v.id.starts_with(&format!("alergia:{}:", a.id))))
+        .map(nome)
+        .collect();
+    alergias
+        .iter()
+        .filter(|a| ditas.insert(nome(a)))
+        .map(|a| Aviso {
+            id: format!("contada:{}", nome(a)),
+            item: 0,
+            tipo: Tipo::Alergia,
+            texto: format!(
+                "Contou alergia a {}, e ela ainda não está na ficha. Não achei parentesco com o que está aqui: confirme antes de assinar.",
+                a.substancia
+            ),
+            certeza: Certeza::Media,
+            trava: false,
+            geral: true,
+            justificativa: None,
+        })
+        .collect()
+}
+
 /// O que se sabe que faz mal à espécie. Nunca trava e nunca diz dose: quem decide é quem assina.
 #[must_use]
 pub fn da_especie(especie: Option<&str>, itens: &[Item], catalogo: &Catalogo) -> Vec<Aviso> {
@@ -695,6 +745,7 @@ pub fn da_especie(especie: Option<&str>, itens: &[Item], catalogo: &Catalogo) ->
                 texto: format!("{}: {}. Fonte: {}.", item.nome, t.porque, t.fonte),
                 certeza: Certeza::Alta,
                 trava: false,
+                geral: false,
                 justificativa: None,
             });
         }

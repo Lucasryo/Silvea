@@ -203,6 +203,8 @@ export interface AvisoReceita {
   texto: string;
   certeza: string;
   trava: boolean;
+  /** Alergia que a pessoa contou e não está na ficha, sem parentesco com os remédios: é da pessoa, e `item` não vale. */
+  geral?: boolean;
   justificativa?: string | null;
 }
 /** `digital`: assinada com certificado. Sem ele, o papel tem a linha para assinar à mão. */
@@ -423,7 +425,7 @@ export interface Infusao {
   itens: ItemInfusao[];
   checagens: Checagem[];
   faltam: number;
-  avisos: { id: string; item: number; tipo: 'alergia' | 'repetido' | 'ritmo' | 'via'; texto: string; trava: boolean; justificativa?: string | null }[];
+  avisos: { id: string; item: number; tipo: 'alergia' | 'repetido' | 'ritmo' | 'via'; texto: string; trava: boolean; geral?: boolean; justificativa?: string | null }[];
   criada_em: Instante;
   assinada_em: Instante | null;
   resumo_hash: string | null;
