@@ -56,7 +56,6 @@ for (const palco of todos<HTMLElement>('[data-palco]')) {
   const cenas = todos<HTMLElement>('[data-cena]', demo);
   const botoes = todos<HTMLButtonElement>('.trilho button', palco);
   const pausa = palco.querySelector<HTMLButtonElement>('[data-pausa]')!;
-  const caixa = demo.querySelector<HTMLElement>('.caixa')!;
   const digita = demo.querySelector<HTMLElement>('[data-digita]')!;
   let atual = 0;
   let parado = quieto;
@@ -90,14 +89,13 @@ for (const palco of todos<HTMLElement>('[data-palco]')) {
     demo!.dataset['passo'] = 'escreve';
     for (let i = 1; i <= texto.length; i += 1) {
       digita.textContent = texto.slice(0, i);
-      caixa.toggleAttribute('data-longa', digita.scrollWidth >= digita.clientWidth - 4);
+      digita.scrollLeft = digita.scrollWidth;
       await espera(26);
       if (minha !== vez) return;
     }
     await espera(280);
     if (minha !== vez) return;
     digita.textContent = '';
-    caixa.removeAttribute('data-longa');
     demo!.dataset['passo'] = 'pensa';
     await espera(950);
     if (minha === vez) demo!.dataset['passo'] = 'responde';
