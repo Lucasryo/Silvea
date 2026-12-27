@@ -18,7 +18,7 @@ use crate::{
     caixa::{self, Confirmar, Lancamento, barra},
     credito,
     dinheiro::{TETO, reparte},
-    extrato, producao,
+    extrato, producao, taxas,
     tipos::{Dia, com_historico, escrita, texto, traduz},
 };
 
@@ -34,8 +34,8 @@ pub struct Receber {
     descricao: Option<String>,
     /// Sem forma, vira cobrança a receber: é assim que nasce o QR do Pix.
     forma: Option<String>,
-    #[serde(default)]
-    taxa: i64,
+    /// O que a maquininha tirou. Sem dizer, no cartão vale a taxa combinada.
+    taxa: Option<i64>,
     /// Atendimentos já lançados que o dinheiro cobre.
     #[serde(default)]
     feitos: Vec<Uuid>,
@@ -260,7 +260,7 @@ fn confere(s: &Sessao, mut r: Receber) -> Resposta<(Receber, Option<Confirmar>)>
         return Err(Erro::invalido("contas_misturadas", "Receba a outra cobrança sozinha."));
     }
     r.descricao = texto(r.descricao, 200, "Descrição")?.filter(|d| d.chars().count() >= 2);
-    let entrou = r.forma.take().map(|f| Confirmar::nova(1, f, r.taxa));
+    let entrou = r.forma.take().map(|forma| Confirmar { versao: 1, forma, taxa: r.taxa, valor: None });
     if let Some(c) = &entrou {
         c.confere()?;
     } else if r.contas.len() > 1 || (r.contas.len() == 1 && (r.visita == Some(true) || !r.feitos.is_empty()))
@@ -409,10 +409,11 @@ async fn segue(
         ultima.2 += resta;
     }
     let valores: Vec<i64> = pagas.iter().map(|p| p.2).collect();
-    let taxas = reparte(c.taxa, r.valor, &valores);
+    let taxa = taxas::desta_venda(&mut tx, &c.forma, r.valor, c.taxa).await?;
+    let taxas = reparte(taxa, r.valor, &valores);
     for (&(id, versao, valor), taxa) in pagas.iter().zip(taxas) {
         let l = caixa::le(&mut tx, &s.clinica.fuso, id).await?;
-        let certo = Confirmar { versao, forma: c.forma.clone(), taxa, valor: Some(valor) };
+        let certo = Confirmar { versao, forma: c.forma.clone(), taxa: Some(taxa), valor: Some(valor) };
         credito::quita(&mut tx, s, &l, &certo).await?;
     }
     if !r.contas.is_empty() {

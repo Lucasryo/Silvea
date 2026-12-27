@@ -4,7 +4,7 @@
   import { qualParcela, type Forma, type Lancamento } from '../dinheiro/tipos';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { parteDe, reais } from '../nucleo/dinheiro';
+  import { reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio } from '../nucleo/tempo';
   import type { Centavos } from '../nucleo/tipos';
@@ -15,13 +15,14 @@
   import Credito from '../pix/Credito.svelte';
   import Recebido from '../recibos/Recebido.svelte';
   import { FORMAS, temTaxa } from './rio';
+  import Taxa from './Taxa.svelte';
 
   /** Quem confirma é uma pessoa que viu o dinheiro. No Pix, com o banco ligado, a janela se fecha sozinha quando cai. */
   const { l, de, onfecha, onmudou }: { l: Lancamento; de: Origem; onfecha: () => void; onmudou: () => void } = $props();
   const entra = $derived(l.tipo === 'entrada');
   // svelte-ignore state_referenced_locally
   let forma = $state<Forma | null>(l.forma ?? (l.convenio ? 'convenio' : null));
-  let taxa = $state<Centavos | null>(0);
+  let taxa = $state<Centavos | null>(null);
   let erro = $state('');
   let indo = $state(false);
   let semChave = $state(false);
@@ -57,15 +58,17 @@
   const valor = $derived(reparte ? (quanto === undefined ? k.valor : (quanto ?? 0)) : k.valor);
   const dif = $derived(valor - k.valor);
   const cobra = $derived(entra && temTaxa(forma));
-  const tira = $derived(cobra ? (taxa ?? 0) : 0);
-  const falta = $derived(!valor ? 'Escreva quanto entrou.' : !forma ? (entra ? 'Diga como entrou.' : 'Diga como saiu.') : cobra && taxa === null ? 'Escreva a taxa, ou 0.' : cobra && taxa! > valor ? 'A taxa passou do valor.' : '');
+  /** O que entrou de taxa, dito aqui ou posto pelo servidor. */
+  let tira = $state<Centavos>(0);
+  const falta = $derived(!valor ? 'Escreva quanto entrou.' : !forma ? (entra ? 'Diga como entrou.' : 'Diga como saiu.') : cobra && taxa !== null && taxa > valor ? 'A taxa passou do valor.' : '');
   const vale = $derived(!falta && !indo);
   async function confirma(fecha: () => void): Promise<void> {
     if (!vale) return;
     indo = true;
     erro = '';
     try {
-      const r = await pede<Lancamento & { falta: { valor: Centavos } | null; credito: Centavos }>('POST', `/caixa/${k.id}/confirmar`, { versao: k.versao, forma, ...(tira && { taxa: tira }), ...(dif && { valor }) }, { repete: true });
+      const r = await pede<Lancamento & { falta: { valor: Centavos } | null; credito: Centavos }>('POST', `/caixa/${k.id}/confirmar`, { versao: k.versao, forma, ...(cobra && taxa !== null && { taxa }), ...(dif && { valor }) }, { repete: true });
+      tira = r.taxa;
       if (dif > 0) sobrou = dif;
       if (dif < 0) [ficou, k] = [-dif, { ...r }];
       onmudou();
@@ -88,18 +91,12 @@
     {:else}<form class="pilha" onsubmit={(e) => { e.preventDefault(); void confirma(fecha); }}>
       <p class="valor">{reais(k.valor)}<small>{k.id !== l.id ? `falta de ${reais(l.valor)}, ` : ''}{l.vence_em < sessao.hoje ? 'venceu' : 'vence'} em {diaCheio(l.vence_em)}{qualParcela(l) ? `, ${qualParcela(l)}` : ''}</small></p>
       {#if saldo}<Credito credito={saldo} valor={k.valor} {indo} onusa={usaCredito} />{/if}
-      <Chips nome={entra ? 'Como entrou' : 'Como saiu'} opcoes={entra ? FORMAS : FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => (forma = f)} />
+      <Chips nome={entra ? 'Como entrou' : 'Como saiu'} opcoes={entra ? FORMAS : FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => { forma = f; taxa = null; }} />
       {#if reparte}
         <CampoReais rotulo="Quanto entrou" valor={quanto === undefined ? k.valor : quanto} onmuda={(v) => (quanto = v === k.valor ? undefined : v)} />
         {#if valor && dif}<p class="apoio" role="status">{#if dif < 0}Faltam <b>{reais(-dif)}</b>, e a conta continua aberta.{:else}Sobram <b>{reais(dif)}</b>, de crédito para {l.paciente?.nome}.{/if}</p>{/if}
       {/if}
-      {#if cobra}
-        <div class="taxa sobe">
-          <CampoReais rotulo="Taxa cobrada" valor={taxa} onmuda={(v) => (taxa = v)} apoio="Está no extrato da maquininha. Sem taxa, deixe 0." />
-          <div class="linha atalhos">{#each [200, 300, 400] as p (p)}<button type="button" class="bt" onclick={() => (taxa = parteDe(valor, p))}>{p / 100}%</button>{/each}</div>
-        </div>
-        {#if taxa}<p class="apoio">Prévia: {taxa > valor ? 'a taxa passou do valor' : `ficam ${reais(valor - taxa)} para a clínica`}.</p>{/if}
-      {/if}
+      {#if cobra && valor}{#key forma}<Taxa forma={forma!} {valor} {taxa} onmuda={(v) => (taxa = v)} />{/key}{/if}
       {#if entra && forma === 'pix' && !dif}
         {#if semChave}<p class="miudo sobe">Com a chave Pix da clínica cadastrada, o QR aparece aqui.{#if sessao.pode('ConfigurarFaturamento')} <a href="/clinica?em=chave-pix">Cadastrar a chave</a>{/if}</p>
         {:else}<Codigo id={k.id} onsem={() => (semChave = true)} onfalta={(f) => { k = f; onmudou(); }} onpago={(_, foi) => { if (indo || entrou) return; sobrou = foi?.credito ?? 0; entrou = true; onmudou(); }} />{/if}
@@ -124,13 +121,5 @@
     font-weight: 400;
     letter-spacing: 0;
     color: var(--tinta-2);
-  }
-  .taxa {
-    display: grid;
-    gap: 8px;
-  }
-  .atalhos .bt {
-    flex: 1;
-    padding: 8px;
   }
 </style>

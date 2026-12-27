@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::{
     balcao, credito,
     dinheiro::{TETO, divide, id_da_parcela, soma_meses},
-    producao,
+    producao, taxas,
     tipos::{
         Dia, Hora, Lista, NomeDoBanco, com_historico, confere_dia, escrita, motivo, texto, texto_certo,
         traduz,
@@ -355,8 +355,8 @@ pub async fn lanca(
 pub struct Confirmar {
     pub versao: i32,
     pub forma: String,
-    #[serde(default)]
-    pub taxa: i64,
+    /// O que a maquininha tirou. Sem dizer, no cartão vale a taxa combinada; zero dito é zero.
+    pub taxa: Option<i64>,
     /// Quanto entrou de verdade. Sem isto, a conta inteira. Menos: o resto fica numa conta aberta. Mais: a sobra é crédito
     /// da pessoa.
     pub valor: Option<i64>,
@@ -364,14 +364,14 @@ pub struct Confirmar {
 
 impl Confirmar {
     pub fn nova(versao: i32, forma: String, taxa: i64) -> Self {
-        Self { versao, forma, taxa, valor: None }
+        Self { versao, forma, taxa: Some(taxa), valor: None }
     }
     pub fn e_pix(&self) -> bool {
         self.forma == "pix"
     }
     pub fn confere(&self) -> Resposta<()> {
         confere_forma(Some(&self.forma))?;
-        if !(0..=TETO).contains(&self.taxa) {
+        if !(0..=TETO).contains(&self.taxa.unwrap_or(0)) {
             return Err(Erro::invalido("taxa_maior", "Confira a taxa."));
         }
         if self.valor.is_some_and(|v| !(1..=TETO).contains(&v)) {
@@ -394,7 +394,7 @@ pub async fn confirma(
     State(app): State<App>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
-    Corpo(c): Corpo<Confirmar>,
+    Corpo(mut c): Corpo<Confirmar>,
 ) -> Resposta<Json<Value>> {
     balcao::exige(&s)?;
     c.confere()?;
@@ -404,6 +404,10 @@ pub async fn confirma(
     let antes = le(&mut tx, &s.clinica.fuso, id).await?;
     if !s.permissoes.tem(Permissao::EditarFinanceiro) && !antes.do_balcao() {
         return Err(Erro::SemAcesso);
+    }
+    // No cartão da clínica, numa conta a pagar, quem paga a taxa é quem vende.
+    if antes.tipo == "entrada" {
+        c.taxa = Some(taxas::desta_venda(&mut tx, &c.forma, c.valor.unwrap_or(antes.valor), c.taxa).await?);
     }
     let l = credito::quita(&mut tx, &s, &antes, &c).await?;
     let v = credito::com_o_resto(&mut tx, &l).await?;
@@ -432,7 +436,7 @@ pub async fn confirma_em(
     .bind(id)
     .bind(c.versao)
     .bind(&c.forma)
-    .bind(c.taxa)
+    .bind(c.taxa.unwrap_or(0))
     .bind(&s.clinica.fuso)
     .bind(dia)
     .fetch_optional(&mut **tx)
@@ -445,7 +449,7 @@ pub async fn confirma_em(
             // Pago a menos, a conta mudou duas vezes: encolheu e entrou.
             && (l.versao == c.versao + 1 || c.valor == Some(l.valor) && l.versao == c.versao + 2)
             && l.confirmado_por == Some(s.usuario)
-            && (l.forma.as_deref(), l.taxa) == (Some(c.forma.as_str()), c.taxa);
+            && (l.forma.as_deref(), l.taxa) == (Some(c.forma.as_str()), c.taxa.unwrap_or(0));
         // O banco confirmou enquanto a pessoa olhava: é o mesmo dinheiro, e não há o que corrigir.
         let foi_o_banco = l.situacao == "confirmado" && l.pelo_banco && c.forma == "pix";
         if !repetido && !foi_o_banco {

@@ -55,7 +55,7 @@ const ACOES: &[Acao] = &[
     Acao::nova("caixa", "cancelou", "Lançamento cancelado", Forte, DINHEIRO),
     Acao::nova("caixa", "devolveu", "Dinheiro devolvido", Forte, DINHEIRO)
         .fica(&["O sistema não busca o dinheiro de volta. Confira com quem recebeu a devolução."]),
-    Acao::nova("caixa", "trocou_a_forma", "Forma de pagamento trocada", Motivo, DINHEIRO),
+    Acao::nova("caixa", "trocou_a_forma", "Forma ou taxa corrigida", Motivo, DINHEIRO),
     Acao::nova("caixa", "dividiu", "Pagamento dividido em formas", Motivo, DINHEIRO),
     Acao::nova("caixa", "deu_desconto", "Desconto no pagamento", Forte, DINHEIRO),
     Acao::nova("caixa", "usou_credito", "Conta paga com crédito", Motivo, BALCAO),

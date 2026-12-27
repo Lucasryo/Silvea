@@ -42,9 +42,8 @@ async fn prende(tx: &mut Tx, id: Uuid, versao: i32) -> Resposta<()> {
 }
 
 /// Confere o PIN sem segurar nada no banco.
-async fn com_pin(app: &App, s: &Sessao, pin: Option<String>) -> Resposta<()> {
-    let pin =
-        pin.ok_or_else(|| Erro::invalido("falta_pin", "Mexer em dinheiro que já entrou pede o PIN."))?;
+async fn com_pin(app: &App, s: &Sessao, pin: Option<String>, porque: &'static str) -> Resposta<()> {
+    let pin = pin.ok_or_else(|| Erro::invalido("falta_pin", porque))?;
     app.exige_pin(s, &pin).await
 }
 
@@ -104,7 +103,7 @@ pub async fn devolve(
     if valor < 1 {
         return Err(Erro::invalido("valor_invalido", "Confira o valor da devolução."));
     }
-    com_pin(&app, &s, d.pin).await?;
+    com_pin(&app, &s, d.pin, "Mexer em dinheiro que já entrou pede o PIN.").await?;
     let mut tx = app.tx(&s).await?;
     prende(&mut tx, id, d.versao).await?;
     escrita(
@@ -349,7 +348,7 @@ pub async fn desconta(
     if !(0..l.valor + l.desconto).contains(&d.valor) {
         return Err(Erro::invalido("desconto_maior", "O desconto precisa ser menor que o valor."));
     }
-    com_pin(&app, &s, d.pin).await?;
+    com_pin(&app, &s, d.pin, "Baixar o valor de uma conta pede o seu PIN.").await?;
     let mut tx = app.tx(&s).await?;
     escrita(
         concat!(

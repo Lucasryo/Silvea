@@ -490,3 +490,82 @@ async fn o_atendido_sem_conta_se_acha(dono: PgPool) {
         0
     );
 }
+
+/// O cartão passado no balcão entra com a taxa: digitada na hora, ou a combinada da maquininha. E se corrige depois.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_cartao_no_balcao_leva_a_taxa_ate_o_repasse(dono: PgPool) {
+    let p = palco(dono).await;
+    p.regra(json!({})).await;
+    let taxas = "/caixa/taxas";
+    p.barrados(&[Enfermagem, Profissional], "GET", taxas, Value::Null).await;
+    assert_eq!(p.certo(Recepcao, "GET", taxas, Value::Null).await["itens"], json!([]));
+    let recebe = async |mais: Value| {
+        let feito = p.atende(json!({ "valor": 34_790 })).await;
+        let corpo = json!({ "id": novo_id(), "valor": 34_790, "forma": "credito", "feitos": [feito["id"]] });
+        p.certo(Recepcao, "POST", &format!("/balcao/paciente/{}", p.paciente()), com(corpo, mais)).await
+    };
+    let repasse = async || p.repasses(&p.mes()).await["total"].clone();
+
+    // Digitada na hora: ficam 336,80 para a clínica, e metade disso é de quem atendeu.
+    let l = recebe(json!({ "taxa": 1110 })).await;
+    assert_eq!((&l["valor"], &l["taxa"]), (&json!(34_790), &json!(1110)), "{l}");
+    assert_eq!(repasse().await, 16_840);
+
+    // Sem taxa combinada e sem ninguém dizer, entra zero, e o financeiro põe depois.
+    let l = recebe(json!({})).await;
+    assert_eq!(l["taxa"], 0);
+    assert_eq!(repasse().await, 16_840 + 17_395);
+    let forma = rota("/caixa/{}/forma", &l);
+    let corpo =
+        json!({ "versao": l["versao"], "forma": "debito", "taxa": 1110, "motivo": "Era débito, com taxa" });
+    p.barrados(&[Recepcao, Enfermagem, Profissional], "POST", &forma, corpo.clone()).await;
+    p.vizinho("POST", &forma, corpo.clone()).await;
+    let certo = p.certo(Financeiro, "POST", &forma, corpo).await;
+    assert_eq!((&certo["forma"], &certo["taxa"]), (&json!("debito"), &json!(1110)));
+    assert_eq!(repasse().await, 16_840 * 2);
+    let passo = p.b.passo(0).await;
+    let r = p.b.volta(0, Financeiro, passo, "desfazer").await;
+    assert!(r.0.is_success(), "{r:?}");
+    assert_eq!(repasse().await, 16_840 + 17_395);
+
+    // Combinada: vale sozinha, e quem disse zero disse zero.
+    for (de, ate, taxa) in [(1, 1, 319), (2, 6, 450)] {
+        let c = json!({ "forma": "credito", "de": de, "ate": ate, "taxa": taxa });
+        p.certo(Financeiro, "PUT", "/extrato/maquininha/combinado", c).await;
+    }
+    let v = p.certo(Recepcao, "GET", taxas, Value::Null).await;
+    assert_eq!(v["itens"][1], json!({ "forma": "credito", "de": 2, "ate": 6, "taxa": 450 }), "{v}");
+    assert_eq!(p.b.pede(1, Gerencia, "GET", taxas, None).await.1["itens"], json!([]), "a vizinha não vê");
+    assert_eq!(recebe(json!({})).await["taxa"], 1110);
+    assert_eq!(recebe(json!({ "taxa": 0 })).await["taxa"], 0);
+    assert_eq!(recebe(json!({ "forma": "dinheiro" })).await["taxa"], 0);
+    assert_eq!(recebe(json!({ "forma": "debito" })).await["taxa"], 0, "a do crédito não vale no débito");
+
+    // A conta que já estava aberta segue a mesma regra, pelo que entrou de verdade.
+    let hoje = p.hoje.to_string();
+    let aberta = async |tipo: &str| {
+        let c = json!({ "tipo": tipo, "descricao": "Conta", "valor": 34_790, "vence_em": hoje });
+        p.certo(Financeiro, "POST", "/caixa", c).await["itens"][0].clone()
+    };
+    let c = json!({ "versao": 1, "forma": "credito" });
+    let l = aberta("entrada").await;
+    assert_eq!(p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &l), c.clone()).await["taxa"], 1110);
+    let l = aberta("saida").await;
+    assert_eq!(p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &l), c).await["taxa"], 0);
+}
+
+/// O desconto antes de receber fala da conta aberta, não de dinheiro que já entrou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_desconto_sem_pin_fala_da_conta_aberta(dono: PgPool) {
+    let p = palco(dono).await;
+    let c = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 40_000, "vence_em": p.hoje.to_string() });
+    let l = p.certo(Financeiro, "POST", "/caixa", c).await["itens"][0].clone();
+    let r = rota("/caixa/{}/desconto", &l);
+    let corpo = json!({ "versao": 1, "valor": 5000, "motivo": "Cliente antigo" });
+    p.barrados(&[Recepcao], "POST", &r, corpo.clone()).await;
+    let (st, v) = p.pede(Financeiro, "POST", &r, corpo.clone()).await;
+    assert_eq!((st.as_u16(), v["erro"]["codigo"].as_str()), (422, Some("falta_pin")), "{v}");
+    assert!(!v["erro"]["mensagem"].as_str().unwrap().contains("já entrou"), "{v}");
+    let l = p.certo(Financeiro, "POST", &r, com(corpo, json!({ "pin": apoio::PIN }))).await;
+    assert_eq!((&l["valor"], &l["desconto"]), (&json!(35_000), &json!(5000)));
+}
