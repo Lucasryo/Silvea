@@ -548,6 +548,10 @@ fn confere(
             None => Ok(vec![]),
         };
     }
+    if let Some(n) = l.itens.iter().position(Item::dois_prazos) {
+        let m = format!("Item {}: diz dias e também uso contínuo. Escolha um dos dois.", n + 1);
+        return Err(Erro::invalido("dois_prazos", m));
+    }
     if let Some(n) = l.itens.iter().position(|i| !i.completo()) {
         let m = format!("Item {}: diga quanto, quando, até quando e a quantidade.", n + 1);
         return Err(Erro::invalido("falta_como_tomar", m));

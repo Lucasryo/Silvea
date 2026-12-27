@@ -18,7 +18,6 @@
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import PopAssina from '../pecas/PopAssina.svelte';
-  import PopLink from '../pecas/PopLink.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import AchaRemedio from './AchaRemedio.svelte';
   import Dia from './Dia.svelte';
@@ -230,7 +229,7 @@
     faltas={r.faltando.map((x) => ({ chave: x.chave, texto: `${x.nome}: falta ${faltaDe(x)}` }))} avisos={vistos.map((a) => ({ ...a, nome: r.linhas.find((x) => x.chave === a.chave)?.nome ?? '' }))}
     ok="Nenhum aviso para esta receita" nota={r.dados.folhas?.some((f) => f.farmacia?.eletronica === false) ? 'O que a farmácia só aceita em papel sai com a linha para assinar à mão, mesmo com certificado digital.' : 'Com certificado digital, o papel já sai assinado. Sem ele, sai com a linha para assinar à mão.'} onassina={(pin, cientes) => r.assina(pin, cientes.flatMap((c) => (vistos.find((a) => a.id === c.id)?.ids ?? [c.id]).map((id) => ({ ...c, id }))))} onfecha={fecha} onabre={escreveNele} ontroca={(k) => (pop = { q: 'troca', k, de })} onpronto={() => { aberto = null; festa.mostra('Receita assinada', caneta.length ? `Falta imprimir e assinar à mão: ${lista(caneta)}` : r.dados.folhas?.some((f) => f.papel?.digital) ? 'O papel já saiu assinado por você' : 'É só imprimir e assinar à mão'); }} />
 {:else if pop?.q === 'celular'}
-  <PopLink assunto="receita" id={r.id} {nome} de={pop.de} onfecha={fecha} />
+  {#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="receita" id={r.id} {nome} de={pop.de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'descarta'}
   <Pop titulo="Descartar este rascunho?" sub="Ele some da ficha. Logo depois, dá para desfazer." de={pop.de} onfecha={fecha}>
     {#snippet children(fechaPop)}<div class="linha"><button class="bt cresce" data-foco onclick={fechaPop}>Continuar escrevendo</button><button class="bt critico cresce" onclick={() => descarta(fechaPop)}>Descartar</button></div>{/snippet}
