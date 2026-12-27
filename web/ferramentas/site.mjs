@@ -560,7 +560,7 @@ const paginaPlanos = () => {
   const faq = PERGUNTAS.filter(([q]) => /Quanto custa|sozinho|teste|sair/.test(q));
   const corpo = `
       <section class="precos topo-planos">
-        <div class="cabeca"><h1>Três planos. O Assistente vem em todos.</h1><p>A profissão não muda o plano. O que muda é o tamanho da equipe e até onde o sistema trabalha sozinho.</p></div>
+        <div class="cabeca"><h1>Três planos. O Assistente vem em todos.</h1><p>A profissão não muda o plano. O que muda é o tamanho da equipe e os recursos para cuidar da gestão.</p></div>
         ${planos('h2')}
         <p class="nota">O valor é combinado com você antes de qualquer compromisso.</p>
       </section>

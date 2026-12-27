@@ -490,8 +490,8 @@ export const PERGUNTAS_IA = [
 
 /** Os planos. `mais` é o que o cartão mostra; a tabela inteira está em `COMPARA`. */
 export const PLANOS = [
-  { nome: 'Essencial', tamanho: 'Até 5 pessoas', para: 'Para quem atende sozinho ou está começando a equipe.', antes: 'Já vem com', mais: ['O sistema da sua profissão', 'Assistente que marca e cobra', 'Agenda, espera e confirmação', 'Documentos com assinatura digital', 'Caixa, recibo e Pix com QR', 'Link do paciente no celular'] },
-  { nome: 'Clínica', tamanho: 'Até 25 pessoas', para: 'Para a casa com recepção, vários profissionais e gerência.', antes: 'Tudo do Essencial, e', mais: ['Pix que se confirma sozinho', 'Rotinas que andam sozinhas', 'Paciente marca pelo link', 'Assinar tudo de uma vez', 'Repasse de cada profissional', 'Previsão de caixa e pasta do contador'] },
+  { nome: 'Essencial', tamanho: 'Até 5 pessoas', para: 'Para quem atende sozinho ou está começando a equipe.', antes: 'Já vem com', mais: ['O sistema da sua profissão', 'Assistente que marca e cobra', 'Agenda, espera e confirmação', 'Assinatura com o seu certificado A1', 'Caixa, recibo e Pix com QR', 'Link do paciente no celular'] },
+  { nome: 'Clínica', tamanho: 'Até 25 pessoas', para: 'Para a casa com recepção, vários profissionais e gerência.', antes: 'Tudo do Essencial, e', mais: ['Pix que se confirma sozinho', 'Rotinas com a mensagem pronta', 'Paciente marca pelo link', 'Assinar tudo de uma vez', 'Repasse de cada profissional', 'Previsão de caixa e pasta do contador'] },
   { nome: 'Rede', tamanho: 'Pessoas sem limite', para: 'Para operação grande, com direção e outros sistemas.', antes: 'Tudo do Clínica, e', mais: ['Margem de cada procedimento', 'Ligação com outros sistemas'] },
 ];
 const T = [1, 1, 1];
@@ -505,12 +505,12 @@ export const COMPARA = [
   ['Tamanho', [['Pessoas com acesso', null, ['Até 5', 'Até 25', 'Sem limite']]]],
   ['Assistente', [['Pede, e a Silvea faz', 'assistente', T], ['Ditar a evolução', 'ditado', T]]],
   ['Atendimento', [
-    ['O sistema da sua profissão', 'prontuario', T], ['Documentos em PDF', 'documentos', T], ['Assinatura com certificado digital', null, T],
+    ['O sistema da sua profissão', 'prontuario', T], ['Documentos em PDF', 'documentos', T], ['Assinatura com o seu certificado A1', null, T],
     ['Link do paciente no celular', null, T], ['Consulta por vídeo', 'telemedicina', T], ['Assinar tudo de uma vez', 'assinar_lote', C],
   ]],
   ['Agenda e retorno', [
     ['Agenda, encaixe e lista de espera', 'agenda', T], ['Confirmação com mensagem pronta', 'whatsapp', T], ['Retorno no prazo', 'retorno_no_prazo', T],
-    ['Paciente marca pelo link', 'agendamento_online', C], ['Rotinas que andam sozinhas', 'rotinas', C], ['Campanhas com permissão', 'campanhas', C],
+    ['Paciente marca pelo link', 'agendamento_online', C], ['Rotinas com a mensagem pronta', 'rotinas', C], ['Campanha pronta para quem autorizou', 'campanhas', C],
   ]],
   ['Dinheiro', [
     ['Caixa, contas e recibo', null, T], ['Pix com QR e valor certo', 'pix', T], ['Convênios, do feito ao pago', null, T],
