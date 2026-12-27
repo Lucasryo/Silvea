@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { formaDe } from '../caixa/rio';
+  import { formaDe, temTaxa } from '../caixa/rio';
+  import Taxa from '../caixa/Taxa.svelte';
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import Chips from '../dinheiro/Chips.svelte';
   import type { Forma, Lancamento } from '../dinheiro/tipos';
@@ -49,6 +50,9 @@
   // svelte-ignore state_referenced_locally
   let forma = $state<Forma | null>(inicial?.forma && ['pix', 'credito', 'debito', 'dinheiro'].includes(inicial.forma) ? inicial.forma : null);
   let veio = $state<Centavos | null>(null);
+  /** O que a maquininha tira. Em branco, o servidor põe a combinada. */
+  let taxa = $state<Centavos | null>(null);
+  const cartao = $derived(temTaxa(forma));
   /** A cobrança que o QR mostra. Nasce quando a pessoa pede o código. */
   let cobranca = $state.raw<{ id: Id; versao: number; valor: Centavos } | null>(null);
   let id = uuid7();
@@ -65,6 +69,7 @@
     if (!valor) return outra ? 'Escreva quanto vai receber.' : conta.length ? 'Escreva quanto entra agora.' : todas.length ? 'Marque o que vai receber.' : '';
     if (igual && !eOutro) return 'Diga se é outro pagamento.';
     if (curto) return 'O dinheiro entregue não chega ao valor.';
+    if (cartao && taxa !== null && taxa > valor) return 'A taxa passou do valor.';
     return forma ? '' : 'Escolha como vai pagar.';
   });
   const vale = $derived(!falta && !indo);
@@ -135,8 +140,9 @@
   const recebe = (): Promise<void> =>
     faz(async () => {
       const troca = volta;
+      const como = { forma, ...(cartao && taxa !== null && { taxa }) };
       const sobra = todas.reduce((s, c) => s + c.valor, 0) - (outra ? 0 : (valor ?? 0));
-      const l = cobranca ? await pede<Resposta>('POST', `/caixa/${cobranca.id}/confirmar`, { versao: cobranca.versao, forma }, { repete: true }) : await pede<Resposta>('POST', alvo, { id, ...novo, forma }, { repete: true });
+      const l = cobranca ? await pede<Resposta>('POST', `/caixa/${cobranca.id}/confirmar`, { versao: cobranca.versao, ...como }, { repete: true }) : await pede<Resposta>('POST', alvo, { id, ...novo, ...como }, { repete: true });
       const pagas = l.pagas ?? [{ id: l.id, valor: l.valor }];
       const diz = [
         troca ? `Troco de ${reais(troca)} para ${quem}` : `${nome}, ${forma === 'pix' ? 'no Pix' : `${forma === 'dinheiro' ? 'em' : 'no'} ${formaDe(forma).toLowerCase()}`}`,
@@ -176,7 +182,8 @@
       {/if}
       {#if outra || todas.length || cobranca}
       {#if credito && valor}<Credito {credito} valor={cobranca?.valor ?? soma} {indo} onusa={usaCredito} />{/if}
-      <div data-mao data-mao-falta={forma ? undefined : ''} tabindex="-1"><Chips nome="Como vai pagar" opcoes={FORMAS} valor={forma} onmuda={(f) => (forma = f)} /></div>
+      <div data-mao data-mao-falta={forma ? undefined : ''} tabindex="-1"><Chips nome="Como vai pagar" opcoes={FORMAS} valor={forma} onmuda={(f) => { forma = f; taxa = null; }} /></div>
+      {#if cartao && valor}{#key forma}<Taxa forma={forma!} {valor} {taxa} onmuda={(v) => (taxa = v)} />{/key}{/if}
       {#if forma === 'pix' && b.tem_pix}
         {#if cobranca}<Codigo id={cobranca.id} onfalta={(f) => { cobranca = f; onmudou(); }} onpago={caiu} />
         {:else if !outra && conta.length > 1}

@@ -91,6 +91,12 @@ export interface Lancamento {
   parcelas: number | null;
   /** Quanto deste dinheiro já voltou para quem pagou. */
   devolvido?: Centavos;
+  /** O que já foi abatido antes de receber. `valor` já vem sem isto. */
+  desconto?: Centavos;
+  /** É uma devolução daquele pagamento. */
+  estorno_de?: Id | null;
+  /** É parte de um pagamento dividido em formas. */
+  parte_de?: Id | null;
   /** É o que faltou daquela conta, paga a menos. */
   resto_de?: Id | null;
   /** É o que sobrou daquela conta: crédito da pessoa. */

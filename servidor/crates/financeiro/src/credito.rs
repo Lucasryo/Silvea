@@ -90,7 +90,7 @@ pub async fn quita(tx: &mut Tx, s: &Sessao, l: &Lancamento, c: &Confirmar) -> Re
     if !aceita {
         return Err(Erro::conflito("conta_inteira", "Esta conta só se recebe inteira."));
     }
-    let mut certo = Confirmar::nova(c.versao, c.forma.clone(), c.taxa);
+    let mut certo = Confirmar { versao: c.versao, forma: c.forma.clone(), taxa: c.taxa, valor: None };
     if veio < l.valor {
         parte(tx, s.clinica.id, l.id, veio).await?;
         certo.versao += 1;

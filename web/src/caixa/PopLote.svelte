@@ -7,6 +7,7 @@
   import Pop from '../pecas/Pop.svelte';
   import { quem, type Feito } from './lista';
   import { formaDe, FORMAS, temTaxa } from './rio';
+  import { combinadas, deUma, type Combinada } from './taxas';
   /** Vários de uma vez. A pessoa vê a soma e o que falta dizer antes de confirmar. */
   const { v, faz, de, onfecha, onpronto }: { v: Lancamento[]; faz: 'confirmar' | 'cancelar'; de: Origem; onfecha: () => void; onpronto: (v: Feito[]) => void } = $props();
   // svelte-ignore state_referenced_locally
@@ -17,8 +18,20 @@
   const sem = itens.filter((l) => !sabida(l));
   let forma = $state<Forma | null>(null);
   let taxa = $state('0');
+  let todas = $state.raw<Combinada[]>([]);
   const formaCerta = (l: Lancamento): Forma | null => sabida(l) ?? forma;
   const cartao = $derived(itens.filter((l) => l.tipo === 'entrada' && temTaxa(formaCerta(l))));
+  /** Só oferece a combinada quando ela existe para todos os cartões marcados. */
+  const temCombinada = $derived(cartao.length > 0 && cartao.every((l) => deUma(todas, formaCerta(l))));
+  const opcoes = $derived([...(temCombinada ? [{ v: 'combinada', t: 'A combinada' }] : []), { v: '0', t: 'Sem taxa' }, { v: '200', t: '2%' }, { v: '300', t: '3%' }, { v: '400', t: '4%' }]);
+  let mexeu = false;
+  $effect(() => {
+    if (temCombinada && !mexeu) taxa = 'combinada';
+    else if (!temCombinada && taxa === 'combinada') taxa = '0';
+  });
+  // svelte-ignore state_referenced_locally
+  if (faz === 'confirmar') void combinadas().then((v) => (todas = v));
+  const daVez = (f: Forma): number => (taxa === 'combinada' ? (deUma(todas, f)?.taxa ?? 0) : Number(taxa));
   const MOTIVOS = ['Lançado errado', 'Lançado duas vezes', 'Não vai acontecer', 'Outro'];
   let motivo = $state<string | null>(null);
   let texto = $state('');
@@ -30,7 +43,7 @@
     onpronto(itens.map((l): Feito => {
       if (faz === 'cancelar') return { l, faz, motivo: dito };
       const f = formaCerta(l)!;
-      return { l, faz, forma: f, taxa: l.tipo === 'entrada' && temTaxa(f) ? parteDe(l.valor, Number(taxa)) : 0 };
+      return { l, faz, forma: f, taxa: l.tipo === 'entrada' && temTaxa(f) ? parteDe(l.valor, daVez(f)) : 0 };
     }));
     fecha();
   }
@@ -46,7 +59,7 @@
         <label class="campo"><span>{motivo === 'Outro' ? 'Conte o motivo' : 'Algo mais?'}</span><input class="entrada" maxlength="170" bind:value={texto} /></label>
       {:else}
         {#if sem.length}<Chips nome={sem.length === itens.length ? 'Como foi pago' : `Como foi pago, nos ${sem.length} sem forma`} opcoes={FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => (forma = f)} />{/if}
-        {#if cartao.length}<div class="sobe"><Chips nome="Taxa em {plural(cartao.length, 'pagamento', 'pagamentos')} de cartão ou boleto" opcoes={[{ v: '0', t: 'Sem taxa' }, { v: '200', t: '2%' }, { v: '300', t: '3%' }, { v: '400', t: '4%' }]} valor={taxa} onmuda={(t) => (taxa = t)} /><p class="miudo dica">Taxa diferente em cada um? Confirme esses separados.</p></div>{/if}
+        {#if cartao.length}<div class="sobe"><Chips nome="Taxa em {plural(cartao.length, 'pagamento', 'pagamentos')} de cartão ou boleto" {opcoes} valor={taxa} onmuda={(t) => { mexeu = true; taxa = t; }} /><p class="miudo dica">Taxa diferente em cada um? Confirme esses separados.</p></div>{/if}
       {/if}
       {#if falta}<p class="miudo" role="status">{falta}</p>{/if}
       <button class="bt tinta todo" disabled={!vale}>{faz === 'confirmar' ? `Confirmar ${itens.length}` : `Cancelar ${itens.length}`}</button>

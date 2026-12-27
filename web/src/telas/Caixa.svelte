@@ -88,7 +88,7 @@
   const lote = new Adia<Feito>(
     (x, saindo) =>
       x.faz === 'confirmar'
-        ? pede('POST', `/caixa/${x.l.id}/confirmar`, { versao: x.l.versao, forma: x.forma, ...(x.taxa && { taxa: x.taxa }) }, { repete: true, segura: saindo })
+        ? pede('POST', `/caixa/${x.l.id}/confirmar`, { versao: x.l.versao, forma: x.forma, ...(x.l.tipo === 'entrada' && { taxa: x.taxa }) }, { repete: true, segura: saindo })
         : pede('POST', `/caixa/${x.l.id}/cancelar`, { versao: x.l.versao, motivo: x.motivo }, { repete: true, segura: saindo }),
     async (falharam, erro) => {
       if (falharam.length) avisos.ruim(`${plural(falharam.length, 'lançamento ficou', 'lançamentos ficaram')} como estava. ${recado(erro)}`);
@@ -127,7 +127,7 @@
   const temForma = $derived(vistos.some((l) => l.forma));
   const comCaixinha = $derived(edita && (estado === 'espera' || estado === 'tudo'));
 
-  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar' | 'devolver' | 'papel'; l: Lancamento; de: Origem } | { q: 'ultimos'; de: Origem } | { q: 'lancar'; de: Origem; inicial?: LancaPedido } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
+  type Aberto = { q: 'ver' | 'confirmar' | 'cancelar' | 'devolver' | 'papel' | 'acertar' | 'desconto'; l: Lancamento; de: Origem } | { q: 'ultimos'; de: Origem } | { q: 'lancar'; de: Origem; inicial?: LancaPedido } | { q: 'lote'; faz: 'confirmar' | 'cancelar'; v: Lancamento[]; de: Origem } | { q: 'origem'; lado: Lado; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   // O pedido veio em palavras: a janela abre com o que foi dito.
   $effect(() => {
@@ -265,6 +265,8 @@
     {#if p.q === 'ver'}{#await import('../caixa/PopLancamento.svelte') then { default: PopLancamento }}<PopLancamento l={p.l} irmas={irmas(p.l)} de={p.de} onfecha={() => some(p)} onvai={(q, l, de) => (pop = { q, l, de })} />{/await}
     {:else if p.q === 'confirmar'}<PopConfirmar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
     {:else if p.q === 'devolver'}{#await import('../pix/PopDevolver.svelte') then { default: PopDevolver }}<PopDevolver id={p.l.id} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />{/await}
+    {:else if p.q === 'acertar'}{#await import('../caixa/PopAcertar.svelte') then { default: PopAcertar }}<PopAcertar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />{/await}
+    {:else if p.q === 'desconto'}{#await import('../caixa/PopDesconto.svelte') then { default: PopDesconto }}<PopDesconto l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />{/await}
     {:else if p.q === 'cancelar'}<PopCancelar l={p.l} de={p.de} onfecha={() => some(p)} onmudou={f.busca} />
     {:else if p.q === 'papel'}{#await import('../recibos/PopPago.svelte') then { default: PopPago }}<PopPago p={{ id: p.l.id, valor: p.l.valor, dia: p.l.dia, paciente: p.l.paciente, volta: voltou(p.l) }} titulo={p.l.descricao} de={p.de} onfecha={() => some(p)} />{/await}
     {:else if p.q === 'lote'}{#await import('../caixa/PopLote.svelte') then { default: PopLote }}<PopLote v={p.v} faz={p.faz} de={p.de} onfecha={() => some(p)} onpronto={(x) => { marca.limpa(); lote.poe(x); }} />{/await}

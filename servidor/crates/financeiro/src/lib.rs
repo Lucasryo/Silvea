@@ -31,6 +31,7 @@ mod reajuste;
 mod recebe;
 mod regras;
 mod repasses;
+mod taxas;
 mod tipos;
 
 use std::time::Duration;
@@ -86,6 +87,7 @@ pub fn rotas() -> Router<App> {
         .route("/caixa/maiores", get(caixa::maiores))
         .route("/caixa/gaveta", get(gaveta::ve).post(gaveta::confere))
         .route("/caixa/frente", get(frente::ve))
+        .route("/caixa/taxas", get(taxas::ve))
         .route("/caixa/saldo", post(frente::diz_o_saldo))
         .route("/caixa/{id}/adiar", post(caixa::adia))
         .route("/caixa/{id}/confirmar", post(caixa::confirma))
