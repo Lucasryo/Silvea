@@ -135,7 +135,7 @@ export const GUIAS = [
       ['O que perguntar ao fornecedor?', passos('O que sai da clínica quando a IA é usada, e para onde vai?', 'Os dados dos meus pacientes treinam o modelo?', 'Ela faz algo sozinha? Dá para desligar?', 'Fica registrado o que ela sugeriu e quem aceitou?')],
       ['Vale para as outras profissões?', p('Essa resolução é do Conselho Federal de Medicina e obriga médicos. Nas outras, vale a regra do próprio conselho. O princípio serve a todas: a pessoa decide, confere e assina.')],
     ],
-    aqui: 'Na Silvea, a IA mostra o que vai fazer e espera. Ela não diz dose nem diagnóstico, nada entra no prontuário sem o aceite de quem atende, e o que ela ajudou a escrever fica registrado nele.',
+    aqui: 'Na Silvea, nenhuma IA escreve no prontuário hoje. O Assistente marca, responde e prepara os papéis a pedido. Ele não diz dose nem diagnóstico, e quem confere e assina é você.',
     fontes: [F.ia],
   },
   {

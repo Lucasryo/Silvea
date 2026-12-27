@@ -107,7 +107,7 @@ const rodape = () => `
         <nav aria-label="Silvea">
           <h2>Silvea</h2>
           <ul>
-            <li><a href="${casaDe('assistente')}">Assistente com IA</a></li>
+            <li><a href="${casaDe('assistente')}">Assistente</a></li>
             <li><a href="${casaDe('planos')}">Planos</a></li>
             <li><a href="${casaDe('seguranca')}">Segurança</a></li>
             <li><a href="${BASE}#perguntas">Perguntas</a></li>
@@ -373,7 +373,7 @@ const inicio = () => {
         ${foto('inicio', '', 'fundo', { primeiro: true })}
         <div class="fala">
           <h1>Você pede.<br />A Silvea faz.</h1>
-          <p class="abre">O sistema com inteligência artificial para clínicas e consultórios. Marca, responde, cobra e prepara os papéis. Você confere e volta para quem está na sua frente.</p>
+          <p class="abre">O sistema para clínicas e consultórios com assistente próprio. Marca, responde, cobra e prepara os papéis. Você confere e volta para quem está na sua frente.</p>
           <p class="acoes">${abrir(`Testar ${TESTE} dias`)}<a class="bt claro" href="${casaDe('assistente')}">Ver o que ela faz</a></p>
         </div>
         ${demo(CENAS)}
@@ -426,8 +426,8 @@ ${guiasDe(GUIAS.slice(0, 4), 'O que a clínica precisa saber.', `<a class="mais"
 ${perguntas(PERGUNTAS)}
 ${fim('Comece pela agenda de amanhã.', 'Quatro passos, e a sua clínica está no ar.')}`;
   return pagina({
-    titulo: 'Silvea | Sistema com IA para clínicas e consultórios',
-    descricao: 'Você pede, a Silvea faz: marca, responde, cobra no Pix e prepara receita e atestado. Sistema com inteligência artificial para dez profissões da saúde.',
+    titulo: 'Silvea | Sistema para clínicas: o assistente marca e cobra',
+    descricao: 'Você pede, a Silvea faz: marca, responde, cobra no Pix e prepara receita e atestado. Sistema para clínicas e consultórios de dez profissões da saúde.',
     onde: '',
     classe: 'inicio',
     corpo,
@@ -502,7 +502,7 @@ ${fim('Comece pela agenda de amanhã.', 'Quatro passos, e o sistema já abre na 
 
 const assistente = () => {
   const corpo = `${alto({
-    nome: 'fono', titulo: 'A inteligência artificial que trabalha na sua clínica', texto: 'Ela não fica só conversando. Marca, muda, responde, cobra e prepara os papéis, dentro do sistema e com a permissão de quem pediu.',
+    nome: 'fono', titulo: 'O assistente que trabalha na sua clínica', texto: 'Ele não fica só conversando. Marca, muda, responde, cobra e prepara os papéis, dentro do sistema e com a permissão de quem pediu.',
     acoes: abrir(`Testar ${TESTE} dias`), cenas: CENAS,
   })}
 
@@ -517,19 +517,19 @@ const assistente = () => {
       </section>
 
       <section class="proprio">
-        <div class="cabeca"><h2>E na consulta, ela ajuda a escrever.</h2><p>Você escolhe o que liga. Nada entra no prontuário sem o seu aceite.</p></div>
+        <div class="cabeca"><h2>E na consulta, menos digitação.</h2><p>Você escreve do seu jeito. Quem confere, encerra e assina é você.</p></div>
         <ul>
-          <li data-revela><h3>Ouve a consulta</h3><p>Com o sim do paciente, a conversa vira rascunho, separado por quem falou. O som não é guardado.</p><span class="onda" aria-hidden="true">${Array.from({ length: 34 }, (_, i) => `<i style="--a:${Math.round(18 + 82 * Math.abs(Math.sin(i * 1.7) * Math.sin(i * 0.31 + 0.6)))}%;--n:${i}"></i>`).join('')}</span></li>
-          <li data-revela><h3>Organiza as anotações</h3><p>Suas notas soltas viram a evolução. Cada linha mostra de onde veio.</p></li>
-          <li data-revela><h3>Confere o que escreveu</h3><p>Número que ninguém disse ou um não que sumiu aparecem marcados, antes de você ler.</p></li>
-          <li data-revela><h3>Lê os números com você</h3><p>Pergunte pelo mês e o relatório certo se abre. Nenhum número sai da clínica.</p></li>
-          <li data-revela><h3>Trabalha com a IA que você já usa</h3><p>Ligue Claude ou ChatGPT à agenda. O que eles querem mudar espera uma pessoa, e o prontuário não sai.</p></li>
+          <li data-revela><h3>Dite a evolução</h3><p>Você fala, e o texto entra na folha. Quem ouve é o navegador, e o som não fica na Silvea.</p><span class="onda" aria-hidden="true">${Array.from({ length: 34 }, (_, i) => `<i style="--a:${Math.round(18 + 82 * Math.abs(Math.sin(i * 1.7) * Math.sin(i * 0.31 + 0.6)))}%;--n:${i}"></i>`).join('')}</span></li>
+          <li data-revela><h3>A frase vira ação</h3><p>Escreveu o retorno ou o exame, e ele aparece ao lado, para um toque.</p></li>
+          <li data-revela><h3>Lembra quem vai entrar</h3><p>Alergia, última vinda e convênio, antes de a pessoa sentar.</p></li>
+          <li data-revela><h3>Responde sobre o mês</h3><p>Pergunte quanto entrou, quem deve ou quem faltou. A conta sai do que a clínica registrou.</p></li>
+          <li data-revela><h3>Sabe onde parar</h3><p>Não diz dose nem diagnóstico. Papel, dinheiro e mensagem esperam o seu toque.</p></li>
         </ul>
       </section>
-${perguntas(PERGUNTAS_IA, 'Perguntas sobre a IA')}
+${perguntas(PERGUNTAS_IA, 'Perguntas sobre o Assistente')}
 ${fim('Peça a primeira coisa hoje.', `São ${TESTE} dias para ver se ela entende a sua clínica.`)}`;
   return pagina({
-    onde: 'assistente', titulo: 'IA para clínica: o assistente que marca e cobra | Silvea', migalhas: [['Assistente', 'assistente']],
+    onde: 'assistente', titulo: 'Assistente para clínica: marca, responde e cobra | Silvea', migalhas: [['Assistente', 'assistente']],
     descricao: 'O Assistente da Silvea entende o pedido escrito ou falado e faz: agenda, confirmação, Pix, receita e atestado. O que se assina ou se paga espera você.',
     classe: 'assistente', corpo, dados: [app('assistente', PERGUNTAS[1][1], 'Clínicas e consultórios', CENAS.map((c) => c.rotulo)), faqDados(PERGUNTAS_IA)],
   });
@@ -572,7 +572,7 @@ const paginaPlanos = () => {
       </section>
 ${perguntas(faq, 'Sobre os planos')}
 ${fim('Escolha depois de testar.', `São ${TESTE} dias com a sua clínica de verdade.`)}`;
-  return pagina({ onde: 'planos', titulo: 'Planos do sistema para clínicas e consultórios | Silvea', migalhas: [['Planos', 'planos']], descricao: `Compare Essencial, Clínica e Rede: pessoas, inteligência artificial, agenda, dinheiro e segurança, linha por linha. Teste por ${TESTE} dias antes de escolher.`, classe: 'planos-pag', corpo });
+  return pagina({ onde: 'planos', titulo: 'Planos do sistema para clínicas e consultórios | Silvea', migalhas: [['Planos', 'planos']], descricao: `Compare Essencial, Clínica e Rede: pessoas, assistente, agenda, consulta, dinheiro e segurança, linha por linha. Teste por ${TESTE} dias antes de escolher.`, classe: 'planos-pag', corpo });
 };
 
 /* ---------- os guias ---------- */
