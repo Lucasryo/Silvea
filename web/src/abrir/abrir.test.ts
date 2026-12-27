@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { resolve, serve, sha256 } from './conta';
-import { areaDoEndereco, faltaNaSenha, paisagemDe, pinFraco, telefoneBonito, type AreaAberta } from './dados';
+import { areaDoEndereco, faltaNaSenha, focoDe, fotoDe, pinFraco, telefoneBonito, type AreaAberta } from './dados';
 
 const hex = (v: Uint32Array): string => [...v].map((x) => x.toString(16).padStart(8, '0')).join('');
 
@@ -24,9 +24,11 @@ describe('o que se escreve', () => {
     expect([pinFraco('1234'), pinFraco('0000'), pinFraco('4815'), pinFraco('12')]).toEqual([true, true, false, false]);
     expect(['1', '119', '1190000', '1130000000', '11900000000'].map(telefoneBonito)).toEqual(['1', '(11) 9', '(11) 9000-0', '(11) 3000-0000', '(11) 90000-0000']);
   });
-  it('toda profissão tem a sua paisagem, nos três tamanhos', () => {
-    for (const a of ['medica', 'odonto', 'nutricao', 'veterinaria', 'psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional', 'estetica', 'podologia', null] as const)
-      for (const l of [520, 1000, 2000] as const) expect(paisagemDe(a, l)).toMatch(/\.avif/);
+  it('toda profissão tem a sua foto, nos dois tamanhos, e o foco dela', () => {
+    for (const a of ['medica', 'odonto', 'nutricao', 'veterinaria', 'psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional', 'estetica', 'podologia', null] as const) {
+      expect([fotoDe(a), fotoDe(a, true)].every((f) => /\.avif/.test(f)), String(a)).toBe(true);
+      expect(focoDe(a)).toMatch(/^50% \d+%$/);
+    }
   });
   it('a profissão escolhida no site só vale se estiver aberta', () => {
     const abertas = [{ id: 'fono', nome: 'Fonoaudiologia', texto: '', conselhos: [] }] satisfies AreaAberta[];

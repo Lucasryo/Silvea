@@ -8,7 +8,7 @@
   import Nascendo from './Nascendo.svelte';
   import PopTermos from './PopTermos.svelte';
   import { resolve } from './conta';
-  import { areaDoEndereco, doSite, enderecoDe, entradaDe, faltaNaSenha, jeitoDe, manda, paisagemDe, pinFraco, telefoneBonito, UFS, type Comeco, type Endereco } from './dados';
+  import { areaDoEndereco, doSite, enderecoDe, entradaDe, faltaNaSenha, focoDe, fotoDe, jeitoDe, manda, pinFraco, telefoneBonito, UFS, type Comeco, type Endereco } from './dados';
 
   /** A clínica nasce em quatro perguntas, e ao lado ela vai se formando com o que se escreve. */
   type Onde = 'area' | 'clinica' | 'pessoa' | 'acesso' | 'pedido' | 'pediu' | 'pronta';
@@ -201,7 +201,7 @@
 
 {#if fora || c?.porta === 'fechada'}
   <main class="so">
-    <img class="fundo" src={paisagemDe(null, 2000)} alt="" />
+    <img class="fundo" src={fotoDe(null, true)} alt="" />
     <div class="cartao sobe">
     <Gota t={44} />
     <h1>{vencido ? 'Este convite não vale mais' : fora ? 'Este link não abriu' : 'A Silvea abre por convite'}</h1>
@@ -219,7 +219,7 @@
           <div class="areas" role="radiogroup" aria-label="Profissão">
             {#each c.areas as a, i (a.id)}
               <button type="button" class="opcao sobe" style:--i={i} role="radio" aria-checked={f.area === a.id} onclick={() => escolhe(a.id)}>
-                <img src={paisagemDe(a.id, 520)} alt="" width="520" height="650" />
+                <img src={fotoDe(a.id)} style:object-position={focoDe(a.id)} alt="" width="640" height="800" />
                 <span>{a.nome}</span>
               </button>
             {/each}
@@ -427,7 +427,7 @@
   }
   .areas {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
     gap: 10px;
   }
   .opcao {
@@ -454,7 +454,7 @@
   }
   .opcao img {
     width: 100%;
-    height: 78px;
+    height: 96px;
     object-fit: cover;
     border-radius: 11px;
   }

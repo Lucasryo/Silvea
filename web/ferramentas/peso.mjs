@@ -56,6 +56,7 @@ linha('abertura, inteira', pesa('abrir/index.html') + soma(junto('abrir/index.ht
 const vitrine = junto('vitrine/index.html');
 linha('vitrine, para abrir', pesa('vitrine/index.html') + soma(vitrine), 25 * KB);
 linha('vitrine, a paisagem mais pesada em tela larga', Math.max(...Object.values(m).filter((e) => e.src?.startsWith('src/vitrine/fotos/') && e.src.endsWith('-2000.avif')).map((e) => pesa(e.file))), 380 * KB);
+linha('vitrine, a foto de profissão mais pesada', Math.max(...Object.values(m).filter((e) => e.src?.startsWith('src/vitrine/oficios/')).map((e) => pesa(e.file))), 130 * KB);
 for (const e of Object.values(m)) {
   if (e.file.endsWith('.woff2')) linha('fonte', pesa(e.file), FONTE);
   if (e.file.endsWith('.bin') && !e.src?.startsWith('src/vitrine/')) linha(`modelo ${e.src}`, pesa(e.file), e.src?.includes('pele') ? PELE : 0);

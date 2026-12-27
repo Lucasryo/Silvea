@@ -2,16 +2,16 @@
   import type { Jeito } from '../areas/sistemas';
   import { iniciais } from '../nucleo/texto';
   import Gota from '../pecas/Gota.svelte';
-  import { paisagemDe, type AreaAberta } from './dados';
+  import { focoDe, fotoDe, type AreaAberta } from './dados';
 
-  /** A clínica se formando: a paisagem é a da profissão, e a placa se escreve com o que a pessoa diz. */
+  /** A clínica se formando: a foto é a da profissão, e a placa se escreve com o que a pessoa diz. */
   interface Props { area: AreaAberta | null; jeito: Jeito; nome: string; endereco: string; pessoa: string; registro: string; atende: boolean; pronta: boolean; teste: number | null; onde: string }
   const { area, jeito, nome, endereco, pessoa, registro, atende, pronta, teste, onde }: Props = $props();
   const id = $derived(area?.id ?? null);
 </script>
 
 <aside class={{ pronta, quieta: onde === 'pediu' || onde === 'pedido' }} aria-label="A clínica até aqui">
-  {#key id}<img class="paisagem" src={paisagemDe(id)} srcset="{paisagemDe(id)} 1000w, {paisagemDe(id, 2000)} 2000w" sizes="(max-width: 860px) 100vw, 100vw" alt="" />{/key}
+  {#key id}<img class="paisagem" src={fotoDe(id)} srcset="{fotoDe(id)} {id ? 640 : 1000}w, {fotoDe(id, true)} {id ? 1280 : 2000}w" sizes={id ? '(max-width: 860px) 100vw, 50vw' : '100vw'} style:object-position={focoDe(id)} alt="" />{/key}
   {#if !area}<span class="gota"><Gota t={96} /></span>{/if}
   {#if area}
     <div class="placa sobe">

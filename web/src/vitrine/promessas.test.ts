@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CENAS, COMPARA, PEDIDOS, PROFISSOES, SEM_NO_PLANO } from '../../ferramentas/site-conteudo.mjs';
+import { entende as leTexto } from '../atendimento/evolucao';
 import * as quem from '../faz/contextos';
 import { alcanca, entende, type Contexto } from '../faz/entende';
 import { entende as pergunta } from '../pergunta/entende';
@@ -33,6 +34,15 @@ describe('o que o site promete', () => {
     for (const x of [...CENAS, ...PROFISSOES.flatMap((p) => p.cenas)]) {
       const { passos } = entende(x.frase.replace(/[[\]]/g, ''), CONTEXTOS[x.quem]!);
       if (passos.length) expect(x.resp.length, x.frase).toBe(passos.length);
+    }
+  });
+  it('o texto da consulta de cada profissão liga nas partes que o site sublinha, e em mais nada', () => {
+    for (const p of PROFISSOES) {
+      const t = p.casa.texto.replace(/[[\]]/g, '');
+      const riscado = [...p.casa.texto.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]!);
+      const achou = leTexto(t);
+      expect(achou.length, p.id).toBe(riscado.length);
+      achou.forEach((a, i) => expect(riscado[i]!.toLowerCase(), p.id).toContain(t.slice(a.de, a.ate).toLowerCase()));
     }
   });
   it('todo recurso da tabela de planos existe e já funciona', () => {

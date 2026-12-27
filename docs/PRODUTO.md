@@ -91,7 +91,7 @@ Todo documento sai do servidor em PDF, igual na tela, no e-mail, na impressora e
 De 0 a 10 e uma frase, pelo link, depois do atendimento. Uma vez por visita, no máximo uma por mês. Nota até 6 vira tarefa para a gerência no mesmo dia. O profissional vê a própria nota; comentário só com quem tem permissão. Nunca escolher quem recebe o convite pela nota esperada.
 
 ## Abrir a clínica sozinho
-O convite leva a pessoa a `abrir.<domínio>`: profissão, nome e endereço da clínica, quem atende, senha e PIN, em menos de três minutos, no celular ou no computador. A paisagem da profissão escolhida ocupa a tela enquanto a clínica se forma, e no fim a pessoa já está dentro, sem entrar de novo.
+O convite leva a pessoa a `abrir.<domínio>`: profissão, nome e endereço da clínica, quem atende, senha e PIN, em menos de três minutos, no celular ou no computador. A foto da profissão escolhida ocupa a tela enquanto a clínica se forma, e no fim a pessoa já está dentro, sem entrar de novo.
 - **Horários numa frase:** "Atendo segunda a sexta, das 08:00 às 18:00, com almoço das 12:00 às 13:00." Cada palavra se troca com um toque, e a semana se monta ao lado. Os preços falam do mesmo jeito.
 - **Teste:** uma linha no menu diz quantos dias faltam. Quando acaba, nada para sozinho e nenhum dado fica preso: quem decide é uma pessoa da Silvea, depois de avisar, e levar tudo embora continua funcionando.
 - **Telas vazias que ensinam:** Hoje, Agenda, Pacientes, Atendimento, Caixa, Relatórios, Direção, Estoque, Orçamentos, Documentos e Retorno mostram um desenho vivo do que vão ser e um botão que dá o primeiro passo. Ver com exemplo escreve nomes inventados só no desenho, nunca nos números da clínica.
@@ -357,15 +357,18 @@ Decisão do cliente em 27/12/2026, no lugar da imersão em 3D, que ficou feia: o
 
 - **A frase é "Você pede. A Silvea faz."**, e o topo prova na hora: o Assistente recebe um pedido, lê e responde, em seis cenas. É a demonstração da casa, com nomes inventados e aviso na tela.
 - **Nenhum pedido do site é inventado.** `web/src/vitrine/promessas.test.ts` passa cada frase pelo motor de verdade, com a permissão do cargo, e confere os planos com os módulos do servidor. Frase nova no site que a Silvea não entende quebra o teste.
-- **Cada profissão mostra a peça dela**, fotografada do próprio sistema por `ferramentas/vitrine_pecas.js`, e continua com a sua paisagem na página e na abertura. Origem e licença em `web/src/vitrine/pecas/ORIGEM.md`; o crédito do BodyParts3D fica no pé de toda página.
+- **Cada profissão mostra a peça dela**, fotografada do próprio sistema por `ferramentas/vitrine_pecas.js`, e tem a sua foto (pedido do cliente em 27/12/2026): quem vê reconhece o trabalho. A foto em pé, `web/src/vitrine/oficios`, está no menu, em Outras profissões, no dia dela e na abertura; a paisagem fica atrás do Assistente, no alto da página. Origem e licença em `web/src/vitrine/pecas/ORIGEM.md`; o crédito do BodyParts3D fica no pé de toda página.
 - **O que se conta:** o Assistente e o limite dele, a vaga que abriu, o Pix, a consulta sem formulário, o celular do paciente, em que dia a clínica se paga, a assinatura, o convênio e o Desfazer. Como cada coisa funciona por dentro fica de fora, porque concorrente também lê.
+- **O celular é um aparelho de verdade**, desenhado em CSS (`.fone`), com as telas do link do paciente: a presença, a vez e o papel ou o Para casa. Nome, papel e tarefa são os da profissão da página (`casa`, em `site-conteudo.mjs`), e o texto da consulta passa pelo motor do prontuário no teste. Psicologia e estética não mostram remédio.
+- **Outras profissões** é um passador de ponta a ponta: setas, dedo, mouse puxando e a linha âmbar que mostra onde se está. Barra de rolagem do navegador não aparece.
+- **O site é claro sempre**, com o aparelho no escuro ou não (`color-scheme: only light`). Campo novo diz a cor do fundo e a da letra.
 - **Páginas:** a inicial, Assistente, uma por profissão, Segurança e Planos. O texto mora em `web/ferramentas/site-conteudo.mjs`, e `site.mjs` escreve o HTML antes de cada build. `web/vitrine` é gerada e não vai para o repositório.
 - **Planos:** a divisão da tabela é proposta e precisa ser a mesma do painel. `SEM_NO_PLANO`, no mesmo arquivo, diz o que cada plano não tem. Hoje o painel entrega tudo aos três, e só o número de pessoas muda.
 - **Botões:** Testar leva a `abrir.<domínio>/abrir/?area=...`, que já começa no segundo passo. Entrar pede o endereço da clínica. Conversar só aparece com o número em `web/src/vitrine/contato.ts`.
 - **Porta:** o que o visitante vê ao abrir depende do painel. Fechada, só quem tem convite; por pedido, deixa o contato; aberta, a clínica nasce na hora. Os 14 dias de teste são os do painel: mudou lá, mude `TESTE`.
 - Só entra número e promessa que dá para provar. Sem cliente, depoimento ou porcentagem inventados. Preço não se escreve. Nota fiscal fica de fora até a primeira sair de verdade.
 - Para busca e para resposta de IA: texto no HTML, título e descrição por página e dados estruturados. Falta o domínio para endereço oficial, mapa do site e imagem de prévia.
-- A letra dos títulos, Funnel Display, é só do site e da abertura. Paisagens CC0, com origem em `web/src/vitrine/fotos/ORIGEM.md`.
+- A letra dos títulos, Funnel Display, é só do site e da abertura. Paisagens CC0, com origem em `web/src/vitrine/fotos/ORIGEM.md`; fotos das profissões do Pexels, com origem e licença em `web/src/vitrine/oficios/ORIGEM.md`.
 
 ## Migrações
 

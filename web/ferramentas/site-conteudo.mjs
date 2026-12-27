@@ -65,6 +65,7 @@ export const CONTROLE = [
   ['Prepara e espera você', 'Abre preenchido e para antes do fim.', ['Receita, atestado e exame', 'Cobrança e despesa', 'Mensagem ao paciente', 'Baixa no estoque']],
   ['Nunca faz', 'Não por falta de jeito. Por regra.', ['Dizer dose ou diagnóstico', 'Assinar no seu lugar', 'Pagar ou dar desconto sozinho']],
 ];
+/** `casa` é o que se repete em toda página (consulta, papel e celular), dito com a cara de cada profissão. O texto passa pelo motor em `promessas.test.ts`. */
 export const PROFISSOES = [
   {
     id: 'medica', area: 'medica', caminho: 'clinica-medica', nome: 'Clínica médica', fala: 'medicina',
@@ -83,6 +84,14 @@ export const PROFISSOES = [
       ['Exames no tempo', 'Cada resultado vira uma linha que mostra a direção.'],
       ['Imagem direto do aparelho', 'O ultrassom e o raio-x abrem na ficha certa.'],
     ],
+    casa: {
+      clinica: 'Clínica Lumiar', prof: 'Dra. Marina Falcão', curto: 'Dra. Marina', ato: 'Consulta', oi: 'Oi, Nair. É amanhã,', com: 'Consulta com a Dra. Marina Falcão. Reserve 30 minutos.', para: 'Traga os exames que você já tem.',
+      vez: ['Nair,', 'é a sua vez.', 'Consultório 2', 'A Dra. Marina espera você.'],
+      papel: ['Receita', 'Losartana 50 mg', '1 comprimido por dia, de manhã.'],
+      espera: ['Selma Duarte', 'Artur Lins', 'Joana Tavares'],
+      texto: 'Dor de cabeça há três dias, melhora com repouso. Pressão 130 por 80. [Peço hemograma]. [Volta em 30 dias].',
+      assina: ['Receita', 'Losartana 50 mg, 1 comprimido por dia', 'Receita, atestado e exame'],
+    },
     cenas: [CENAS[1], CENAS[2], CENAS[0]],
     perguntas: [
       ['Serve para consultório com um médico só?', 'Sim. Quem atende sozinho recebe o sistema sem o que só faz sentido com equipe.'],
@@ -106,6 +115,14 @@ export const PROFISSOES = [
       ['Orçamento com volta', 'O que ficou sem resposta vira lista de quem chamar.'],
       ['Material rastreado', 'Do pacote esterilizado ao paciente, com ciclo e validade.'],
     ],
+    casa: {
+      clinica: 'Aroeira Odontologia', prof: 'Dra. Tainá Rocha', curto: 'Dra. Tainá', ato: 'Consulta', oi: 'Oi, Raul. É amanhã,', com: 'Avaliação com a Dra. Tainá Rocha. Reserve 40 minutos.', para: 'Traga as radiografias que você já tem.',
+      vez: ['Raul,', 'é a sua vez.', 'Cadeira 1', 'A Dra. Tainá espera você.'],
+      papel: ['Pedido de exame', 'Radiografia periapical', 'Dente 26. Traga na próxima visita.'],
+      espera: ['Teresa Nunes', 'Artur Lins', 'Joana Tavares'],
+      texto: 'Sensível ao frio no dente 26 há duas semanas. Mordida confortável. [Peço radiografia periapical]. [Volta em 15 dias].',
+      assina: ['Pedido de exame', 'Radiografia periapical, dente 26', 'Receita, atestado e exame'],
+    },
     cenas: [
       cena('Marcar', 'dentista', 'Marca [limpeza] para o [Raul Pimenta] na [quinta às 14h]', 'Procurando uma vaga', feito('Raul está marcado.', 4, '14:00', 'Raul Pimenta', 'Limpeza, Dra. Tainá Rocha')),
       cena('Preparar papéis', 'dentista', 'Atestado de comparecimento para o [Raul Pimenta]', 'Olhando a visita de hoje', cartao('Comparecimento para [Raul Pimenta]', 'Levar para o papel', PIN)),
@@ -133,6 +150,14 @@ export const PROFISSOES = [
       ['Internação por box', 'O próximo cuidado de cada um, e o atrasado na frente.'],
       ['Cirurgia e anestesia', 'Conferência antes de começar e a ficha pronta no fim.'],
     ],
+    casa: {
+      clinica: 'Quintal Veterinária', prof: 'Dra. Yara Monte', curto: 'Dra. Yara', ato: 'Consulta', oi: 'Oi. Paçoca vem amanhã,', com: 'Vacina com a Dra. Yara Monte. Reserve 20 minutos.', para: 'Traga a carteira de vacinas e venha com a guia.',
+      vez: ['', 'É a vez de Paçoca.', 'Consultório 1', 'A Dra. Yara espera vocês.'],
+      papel: ['Atestado de vacinação', 'Paçoca, cão, 4 anos', 'Antirrábica, dose do ano, com o lote e a validade.'],
+      espera: ['Mel', 'Bidu', 'Frida'],
+      texto: 'Comeu bem e voltou a brincar. Peso 8,4 quilos, estável desde a última visita. [Peço hemograma]. [Volta em 21 dias].',
+      assina: ['Atestado de vacinação', 'Paçoca, cão, 4 anos', 'Receita, atestado e encaminhamento'],
+    },
     cenas: [
       cena('Marcar', 'veterinaria', 'Marca [vacina] para o [Paçoca] na [sexta às 10h]', 'Procurando uma vaga', feito('Paçoca está marcado.', 5, '10:00', 'Paçoca', 'Vacina, Dra. Yara Monte', ['Comprovante', 'Avisar o tutor', 'Desfazer'])),
       cena('Preparar a receita', 'veterinaria', 'Repete a última receita do [Paçoca]', 'Olhando a ficha', cartao('Receita para [Paçoca], igual à [última]', 'Levar para a receita', 'Assinar é com você.')),
@@ -160,6 +185,14 @@ export const PROFISSOES = [
       ['Plano e compras no celular', 'Refeições, trocas e a lista do mercado, por um link.'],
       ['Grupos e visitas técnicas', 'A turma da academia e a empresa de alimento, no mesmo sistema.'],
     ],
+    casa: {
+      clinica: 'Horta Nutrição', prof: 'Lia Prado', curto: 'Lia', ato: 'Consulta', oi: 'Oi, Clara. É amanhã,', com: 'Retorno com Lia Prado. Reserve 40 minutos.', para: 'Anote o que você comeu ontem.',
+      vez: ['Clara,', 'é a sua vez.', '', 'Lia Prado espera você.'],
+      fazer: ['Clara, o de hoje.', 'Combinados da semana, por Lia Prado.', [['Beber água', '8 copos ao longo do dia', 4, 3], ['Fruta no lanche', 'Uma, na bolsa', 1, 1], ['Jantar sem pressa', 'Sentada, sem tela', 1, 0]]],
+      espera: ['Selma Duarte', 'Artur Lins', 'Joana Tavares'],
+      texto: 'Seguiu o plano em quase todos os dias. No fim de semana jantou fora duas vezes. [Peço ferritina e vitamina D]. [Volta em 30 dias].',
+      assina: ['Relatório nutricional', 'Clara Dias, acompanhamento desde agosto', 'Orientação, relatório e pedido de exame'],
+    },
     cenas: [
       cena('Marcar', 'nutri', 'Marca [retorno] para a [Clara Dias] na [terça às 9h]', 'Procurando uma vaga', feito('Clara está marcada.', 2, '09:00', 'Clara Dias', 'Retorno, Lia Prado')),
       cena('Pedir exame', 'nutri', 'Pede [ferritina e vitamina D] para a [Clara Dias]', 'Olhando a ficha', cartao('Pedido de exame para [Clara Dias] com [ferritina e vitamina D]', 'Levar para o papel', PIN)),
@@ -187,6 +220,14 @@ export const PROFISSOES = [
       ['Entre sessões', 'A prática combinada vai por link, e a resposta espera você.'],
       ['Sessão por vídeo', 'Dentro da consulta, sem instalar nada e sem gravar.'],
     ],
+    casa: {
+      clinica: 'Ipê Psicologia', prof: 'Inara Veiga', curto: 'Inara', ato: 'Sessão', oi: 'Oi, André. É amanhã,', com: 'Sessão com Inara Veiga. Reserve 50 minutos.', para: 'A porta abre dez minutos antes.',
+      vez: ['André,', 'é a sua vez.', '', 'Inara Veiga espera você.'],
+      fazer: ['André, o de hoje.', 'Entre uma sessão e outra, por Inara Veiga.', [['Caminhar', '20 minutos, sem fone', 1, 1], ['Respirar devagar', 'Antes de dormir', 2, 1], ['Anotar o dia', 'Uma frase basta', 1, 0]]],
+      espera: ['Selma Duarte', 'Artur Lins', 'Joana Tavares'],
+      texto: 'Semana difícil no trabalho, dormiu pouco. Voltou a caminhar com a irmã. [Encaminho ao psiquiatra]. [Volta em 7 dias].',
+      assina: ['Declaração', 'André Lima, sessão de hoje, às 16:00', 'Declaração, relatório e laudo'],
+    },
     cenas: [
       cena('Marcar', 'psicologa', 'Marca [sessão] para o [André Lima] na [terça às 16h]', 'Procurando uma vaga', feito('André está marcado.', 2, '16:00', 'André Lima', 'Sessão, Inara Veiga')),
       cena('Declarar presença', 'psicologa', 'Declaração de comparecimento para o [André Lima]', 'Olhando a sessão de hoje', cartao('Comparecimento para [André Lima]', 'Levar para o papel', PIN)),
@@ -214,6 +255,14 @@ export const PROFISSOES = [
       ['Para casa', 'Os exercícios vão por link, e a pessoa marca o que fez.'],
       ['Pacotes', 'O que foi pago, o que foi feito e o que devolver se parar.'],
     ],
+    casa: {
+      clinica: 'Vértice Reabilitação', prof: 'Caetano Brito', curto: 'Caetano', ato: 'Sessão', oi: 'Oi, Otávio. É amanhã,', com: 'Sessão com Caetano Brito. Reserve 50 minutos.', para: 'Venha com roupa confortável.',
+      vez: ['Otávio,', 'é a sua vez.', 'Ginásio', 'Caetano Brito espera você.'],
+      fazer: ['Otávio, o de hoje.', 'Ombro em casa, por Caetano Brito.', [['Elevar com bastão', '3 séries de 10', 2, 2], ['Girar com elástico', '3 séries de 12', 2, 1], ['Alongar na porta', '30 segundos', 3, 1]]],
+      espera: ['Selma Duarte', 'Pedro Vidal', 'Joana Tavares'],
+      texto: 'Alcança a prateleira do meio sem ajuda. Ainda tem [dor no ombro direito] ao dormir de lado. [Volta em 7 dias].',
+      assina: ['Relatório de evolução', 'Otávio Reis, dez sessões', 'Relatório, plano de tratamento e atestado'],
+    },
     cenas: [
       cena('Marcar', 'fisio', 'Marca [sessão] para o [Otávio Reis] na [quarta às 8h]', 'Procurando uma vaga', feito('Otávio está marcado.', 3, '08:00', 'Otávio Reis', 'Sessão, Caetano Brito')),
       cena('Mudar um horário', 'fisio', 'Muda o [Otávio Reis] para [quinta às 9h]', 'Procurando quem é', feito('Otávio está no horário novo.', 4, '09:00', 'Otávio Reis', 'Sessão, Caetano Brito')),
@@ -241,6 +290,14 @@ export const PROFISSOES = [
       ['Treino para casa', 'Vai por link para quem cuida, e volta marcado.'],
       ['Sessões contadas', 'A de hoje, as que faltam e quem está acabando.'],
     ],
+    casa: {
+      clinica: 'Vértice Reabilitação', prof: 'Nara Lisboa', curto: 'Nara', ato: 'Sessão', oi: 'Oi, Alice. É amanhã,', com: 'Sessão com Nara Lisboa. Reserve 40 minutos.', para: 'Traga o caderno de treino.',
+      vez: ['Alice,', 'é a sua vez.', 'Sala da fala', 'Nara Lisboa espera você.'],
+      fazer: ['Alice, o de hoje.', 'Treino em casa, por Nara Lisboa.', [['Soprar a bolinha', '5 vezes', 2, 2], ['Ler em voz alta', '10 minutos', 1, 1], ['Estalar a língua', '10 vezes', 3, 1]]],
+      espera: ['Davi Moreira', 'Lúcia Prates', 'Artur Lins'],
+      texto: 'Leu em voz alta por dez minutos e trocou menos letras. A mãe treina com ela todo dia. [Encaminho ao otorrino]. [Volta em 7 dias].',
+      assina: ['Relatório de evolução', 'Alice Rocha, de agosto a dezembro', 'Relatório, plano de tratamento e atestado'],
+    },
     cenas: [
       cena('Marcar', 'sessao', 'Marca [sessão] para a [Alice Rocha] na [quarta às 10h30]', 'Procurando uma vaga', feito('Alice está marcada.', 3, '10:30', 'Alice Rocha', 'Sessão, com você')),
       cena('Encaminhar', 'sessao', 'Encaminha a [Alice Rocha] para o [otorrino]', 'Olhando a ficha', cartao('Encaminhar [Alice Rocha] para [otorrino]', 'Levar para o papel', PIN)),
@@ -268,6 +325,14 @@ export const PROFISSOES = [
       ['Sessão por vídeo', 'Dentro da consulta, sem instalar nada e sem gravar.'],
       ['Sessões contadas', 'A de hoje, as que faltam e quem está acabando.'],
     ],
+    casa: {
+      clinica: 'Vértice Reabilitação', prof: 'Dora Quintela', curto: 'Dora', ato: 'Sessão', oi: 'Oi, Olavo. É amanhã,', com: 'Sessão com Dora Quintela. Reserve 50 minutos.', para: 'Venha com a camisa de botão.',
+      vez: ['Olavo,', 'é a sua vez.', 'Oficina', 'Dora Quintela espera você.'],
+      fazer: ['Olavo, o de hoje.', 'Combinado de casa, por Dora Quintela.', [['Abotoar a camisa', 'Sentado, sem pressa', 1, 1], ['Servir a água', 'Com as duas mãos', 3, 2], ['Guardar a louça', 'Só a leve', 1, 0]]],
+      espera: ['Selma Duarte', 'Artur Lins', 'Joana Tavares'],
+      texto: 'Abotoou a camisa sozinho, em seis minutos. Ainda pede ajuda no banho. [Encaminho para a fisioterapia]. [Volta em 7 dias].',
+      assina: ['Relatório de evolução', 'Olavo Pires, atividades do dia', 'Relatório, plano de tratamento e encaminhamento'],
+    },
     cenas: [
       cena('Marcar', 'sessao', 'Marca [sessão] para o [Olavo Pires] na [segunda às 15h]', 'Procurando uma vaga', feito('Olavo está marcado.', 1, '15:00', 'Olavo Pires', 'Sessão, com você')),
       cena('Declarar presença', 'sessao', 'Declaração de comparecimento para o [Olavo Pires]', 'Olhando a sessão de hoje', cartao('Comparecimento para [Olavo Pires]', 'Levar para o papel', PIN)),
@@ -295,6 +360,14 @@ export const PROFISSOES = [
       ['Pacotes', 'Quantas faltam, o que falta pagar e o que devolver se parar.'],
       ['Termo assinado no celular', 'O combinado antes do procedimento, com registro.'],
     ],
+    casa: {
+      clinica: 'Alva Estética', prof: 'Dra. Noemi Prata', curto: 'Dra. Noemi', ato: 'Consulta', oi: 'Oi, Bruna. É amanhã,', com: 'Limpeza de pele com a Dra. Noemi Prata. Reserve 60 minutos.', para: 'Venha sem maquiagem.',
+      vez: ['Bruna,', 'é a sua vez.', 'Sala de estética', 'A Dra. Noemi espera você.'],
+      papel: ['Cuidados depois', 'Limpeza de pele', 'Nas primeiras 24 horas, água fria e nada de sol.'],
+      espera: ['Selma Duarte', 'Lívia Monteiro', 'Joana Tavares'],
+      texto: 'Pele menos marcada que na primeira visita. Mancha nova perto da orelha. [Encaminho ao dermatologista]. [Volta em 15 dias].',
+      assina: ['Encaminhamento', 'Bruna Sales, para o dermatologista', 'Termo, cuidados e encaminhamento'],
+    },
     cenas: [
       cena('Marcar', 'estetica', 'Marca [limpeza de pele] para a [Bruna Sales] na [sexta às 11h]', 'Procurando uma vaga', feito('Bruna está marcada.', 5, '11:00', 'Bruna Sales', 'Limpeza de pele, Dra. Noemi Prata')),
       cena('Cobrar no Pix', 'estetica', 'Gera o Pix da [Bruna Sales]', 'Olhando a conta', pix('Bruna Sales', 'R$ 180,00', 'Limpeza de pele, hoje')),
@@ -322,6 +395,14 @@ export const PROFISSOES = [
       ['Cuidado para casa', 'O combinado vai por link, e a pessoa marca o que fez.'],
       ['Retorno que não some', 'Quem não marcou a volta aparece na lista.'],
     ],
+    casa: {
+      clinica: 'Alva Estética', prof: 'Rita Sarmento', curto: 'Rita', ato: 'Sessão', oi: 'Oi, Neusa. É amanhã,', com: 'Podologia com Rita Sarmento. Reserve 40 minutos.', para: 'Venha com um sapato aberto, se puder.',
+      vez: ['Neusa,', 'é a sua vez.', 'Sala dos pés', 'Rita Sarmento espera você.'],
+      fazer: ['Neusa, o de hoje.', 'Os pés em casa, por Rita Sarmento.', [['Olhar os pés', 'Também entre os dedos', 1, 1], ['Secar bem', 'Depois do banho', 1, 1], ['Passar o creme', 'No calcanhar', 2, 1]]],
+      espera: ['Selma Duarte', 'Artur Lins', 'Joana Tavares'],
+      texto: 'Fissura do calcanhar fechando. Sente menos o toque no pé esquerdo. [Encaminho ao vascular]. [Volta em 15 dias].',
+      assina: ['Encaminhamento', 'Neusa Prado, pé de risco', 'Encaminhamento, termo e cuidados para casa'],
+    },
     cenas: [
       cena('Marcar', 'sessao', 'Marca a [Neusa Prado] [sábado às 9h]', 'Procurando uma vaga', feito('Neusa está marcada.', 6, '09:00', 'Neusa Prado', 'Sessão, com você')),
       cena('Lembrar', 'sessao', 'Me lembra de [repor as lâminas] [amanhã]', 'Anotando', feito('Anotado para amanhã.', 2, '08:00', 'Repor as lâminas', 'Lembrete, só para você', ['Desfazer'])),

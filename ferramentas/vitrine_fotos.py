@@ -31,8 +31,8 @@ FOTOS = {
     'tarde': ('immenstadter_horn', -40, 4, 76, 1.08, 1.0),
     'noite': ('qwantani_dusk_2', 42, 7, 70, 1.0, 1.0),
 }
-# largura: proporção. A grande enche a tela, a média serve o celular e a pequena é o quadro da galeria.
-TAMANHOS = {2000: 0.6, 1000: 0.6, 520: 1.25}
+# largura: proporção. A grande enche a tela e a média serve o celular. A foto em pé de cada profissão vem de `vitrine_oficios.py`.
+TAMANHOS = {2000: 0.6, 1000: 0.6}
 
 
 def sem_torre(im: Image.Image) -> Image.Image:
@@ -54,12 +54,10 @@ def main() -> None:
             continue
         foto = np.asarray(Image.open(pasta / f'{pano}.jpg').convert('RGB'))
         for largura, prop in TAMANHOS.items():
-            # O quadro em pé olha o mesmo lugar, com a lente proporcional à largura menor.
-            abre = lente if prop < 1 else lente * 0.62
             alto = round(largura * prop)
-            im = Image.fromarray(np.clip(capas.recorta(foto, rumo, olhar, abre, largura * 2, alto * 2), 0, 255).astype(np.uint8))
+            im = Image.fromarray(np.clip(capas.recorta(foto, rumo, olhar, lente, largura * 2, alto * 2), 0, 255).astype(np.uint8))
             im = capas.amansa(im.resize((largura, alto), Image.LANCZOS), claro, cor)
-            if nome == 'inicio' and prop < 1:
+            if nome == 'inicio':
                 im = sem_torre(im)
             # Folhagem pesa: a foto grande de mata sai um pouco mais apertada.
             q = 40 if largura == 2000 and nome in ('podologia', 'terapia_ocupacional', 'nutricao') else 50

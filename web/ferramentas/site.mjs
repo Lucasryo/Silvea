@@ -16,7 +16,10 @@ const peca = (area, alt) => {
   const b = readFileSync(new URL(`../src/vitrine/pecas/${area}.webp`, import.meta.url));
   return `<img src="/src/vitrine/pecas/${area}.webp" width="${b.readUIntLE(24, 3) + 1}" height="${b.readUIntLE(27, 3) + 1}" alt="${alt}" loading="lazy" decoding="async" />`;
 };
-const quadro = (nome, alt) => `<img src="/src/vitrine/fotos/${nome}-520.avif" width="520" height="650" alt="${alt}" loading="lazy" decoding="async" />`;
+/** A foto da profissão, em pé. O foco diz onde está o assunto, para o corte deitado não perder o rosto. */
+const FOCO = JSON.parse(readFileSync(new URL('../src/vitrine/oficios/foco.json', import.meta.url), 'utf8'));
+const oficio = (area, tamanhos) =>
+  `<img src="/src/vitrine/oficios/${area}-640.avif"${tamanhos ? ` srcset="/src/vitrine/oficios/${area}-640.avif 640w, /src/vitrine/oficios/${area}-1280.avif 1280w" sizes="${tamanhos}"` : ''} width="640" height="800" style="object-position:50% ${FOCO[area]}%" alt="" loading="lazy" decoding="async" />`;
 
 const gota = (veio = '#fff') =>
   `<svg width="26" height="26" viewBox="3 6.4 40 40" aria-hidden="true"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B"/><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="${veio}" stroke-width="4.4"/></g></svg>`;
@@ -42,7 +45,7 @@ const topo = () => `
 
     <div id="menu-profissoes" class="pop menu-profissoes" popover>
       <ul>
-${PROFISSOES.map((p) => `        <li><a href="/vitrine/${p.caminho}/">${quadro(p.area, '')}<span>${p.nome}</span></a></li>`).join('\n')}
+${PROFISSOES.map((p) => `        <li><a href="/vitrine/${p.caminho}/">${oficio(p.area)}<span>${p.nome}</span></a></li>`).join('\n')}
       </ul>
     </div>
 
@@ -186,36 +189,57 @@ const galeria = () => `<ul class="galeria">${PROFISSOES.map((p) => `
             ${peca(p.area, `${p.tem[0][0]}, no sistema para ${p.fala}`)}
           </a></li>`).join('')}
         </ul>`;
-const outras = (menos) => `<ul class="outras-lista">${PROFISSOES.filter((p) => p.id !== menos).map((p) => `
-          <li><a href="/vitrine/${p.caminho}/"><span class="vt-${p.id}">${quadro(p.area, '')}</span><b>${p.nome}</b></a></li>`).join('')}
-        </ul>`;
+const seta = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+/** O passador: anda com o dedo, com o mouse puxando e com as setas. Sem o código, continua rolando com o dedo. */
+const outras = (menos) => `
+      <section class="quem outras" data-passa>
+        <div class="alto-passa"><h2>Outras profissões</h2>
+          <p class="setas" hidden><button type="button" data-lado="-1" aria-label="Ver as anteriores" disabled>${seta('M15 5l-7 7 7 7')}</button><button type="button" data-lado="1" aria-label="Ver as próximas">${seta('M9 5l7 7-7 7')}</button></p></div>
+        <ul class="fila">${PROFISSOES.filter((p) => p.id !== menos).map((p) => `
+          <li><a href="/vitrine/${p.caminho}/" draggable="false"><span class="vt-${p.id}">${oficio(p.area)}</span><b>${p.nome}</b><small>${p.tem[0][0]}</small></a></li>`).join('')}
+        </ul>
+        <p class="andou" aria-hidden="true"><i></i></p>
+      </section>`;
 
 /* ---------- o que a casa inteira ganha: cada desenho diz o que o recurso faz, com nomes inventados ---------- */
 const PAGAM = 54;
-const PECAS = {
-  vaga: `<div class="peca vaga"><p class="abriu"><b>14:00</b><span>abriu agora<small>quarta, Dra. Marina</small></span></p>
-              <ol><li><b>Selma Duarte</b><small>pode à tarde, vem com 1 hora de aviso</small>${falso('Oferecer')}</li><li><b>Artur Lins</b><small>espera desde segunda</small></li><li><b>Joana Tavares</b><small>prefere de manhã</small></li></ol></div>`,
+/** O celular é o aparelho inteiro: metal, borda, câmera e barra. As telas são as do link do paciente, em `web/src/p`. */
+const fone = (classe, clinica, tela, agua = '') => `<div class="fone ${classe}"><div class="metal"><div class="vidro ${agua}">
+                <p class="barrinha"><b>10:20</b><i></i><svg viewBox="0 0 46 12"><path d="M0 8.5h2.4V12H0zM4 6h2.4v6H4zM8 3.4h2.4V12H8zM12 .8h2.4V12H12z"/><path d="M23.5 1.1h17a2.6 2.6 0 0 1 2.6 2.6v4.6a2.6 2.6 0 0 1-2.6 2.6h-17a2.6 2.6 0 0 1-2.6-2.6V3.7a2.6 2.6 0 0 1 2.6-2.6z" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".45"/><path d="M24 2.8h13.2c.6 0 1 .4 1 1v4.4c0 .6-.4 1-1 1H24c-.6 0-1-.4-1-1V3.8c0-.6.4-1 1-1zM44.6 4.4c.8.2 1.4.8 1.4 1.6s-.6 1.4-1.4 1.6z"/></svg></p>
+                <div class="tela"><p class="casa-dela">${gota(agua === 'cheia' ? '#F9B52B' : '#fff')}<b>${clinica}</b></p>${tela}</div><s></s></div></div></div>`;
+const copos = (n, feitas) => `<span class="copos">${Array.from({ length: n }, (_, i) => `<i${i < feitas ? ' class="cheio"' : ''}></i>`).join('')}</span>`;
+const telaDe = (c) => (c.fazer
+  ? `<h4>${c.fazer[0]}</h4><p>${c.fazer[1]}</p><ol class="semana">${[1, 0.6, 1, 0.75, 1, 1, 0.5].map((n, i) => `<li style="--n:${n}"><i></i><span>${'TQQSSDS'[i]}</span></li>`).join('')}</ol>${c.fazer[2].map(([a, b, n, f]) => `<p class="tarefa"><span><b>${a}</b><small>${b}</small></span>${copos(n, f)}</p>`).join('')}`
+  : `<h4>${c.papel[0]}</h4><p>${c.clinica}, hoje</p><div class="folhinha"><b>${c.papel[1]}</b><p>${c.papel[2]}</p><svg viewBox="0 0 120 34"><path d="M4 26C16 4 24 4 22 18s8 14 16 0 10-8 9 2 12 8 20-4 10-4 12 3 16 5 37-6"/></svg><small>${c.prof}</small></div><p class="pe"><span class="faz">Baixar o PDF assinado</span></p>`);
+const pecas = (c) => ({
+  vaga: `<div class="peca vaga"><p class="abriu"><b>14:00</b><span>abriu agora<small>quarta, ${c.curto}</small></span></p>
+              <ol><li><b>${c.espera[0]}</b><small>pode à tarde, vem com 1 hora de aviso</small>${falso('Oferecer')}</li><li><b>${c.espera[1]}</b><small>espera desde segunda</small></li><li><b>${c.espera[2]}</b><small>prefere de manhã</small></li></ol></div>`,
   pix: `<div class="peca recebe"><div>${qr}</div><p><b>Recebido</b><small>R$ 280,00, Bruno Lacerda</small></p></div>`,
-  escreve: `<div class="peca folha"><p>Dor de cabeça há três dias, melhora com repouso. Pressão 130 por 80. Pedi <u>hemograma</u>. <u>Volta em 30 dias</u><i></i></p><ul><li>Pedir hemograma</li><li>Marcar o retorno</li></ul></div>`,
-  celular: `<div class="peca celulares"><div class="tel"><b>Oi, Nair.</b><p>Sua consulta é amanhã, às 10:00, com a Dra. Marina.</p>${falso('Confirmar')}${falso('Preciso mudar', 'claro')}</div>
-              <div class="tel"><b>Seus documentos</b><p class="linha">Receita<small>segunda</small></p><p class="linha">Pedido de exame<small>segunda</small></p><p class="linha">Recibo<small>segunda</small></p></div>
-              <div class="tel"><b>Já chegou?</b><p>Avise daqui. A recepção vê na hora.</p>${falso('Cheguei')}</div></div>`,
+  escreve: `<div class="peca folha"><p>${marcas(c.texto, 'u')}<i></i></p><ul>${[...c.texto.matchAll(/\[([^\]]+)\]/g)].map(([, f]) => `<li>${/^Volta/.test(f) ? 'Marcar o retorno' : /^Pe/.test(f) ? 'Pedir o exame' : /^Enc/.test(f) ? 'Encaminhar' : 'Marcar no corpo'}</li>`).join('')}</ul></div>`,
+  celular: `<div class="peca fones">
+              ${fone('tras', c.clinica, `<p class="diz-la">${c.oi}</p><h4 class="hora">09:00</h4><p class="diz-la">${c.com}</p><div class="folhinha"><b>Para esse dia</b><p>${c.para}</p></div><p class="pe"><span class="faz">Vou sim</span><u>Não vou conseguir ir</u></p>`, 'pouca')}
+              ${fone('frente', c.clinica, `<div class="meio">${c.vez[0] ? `<p class="diz-la">${c.vez[0]}</p>` : ''}<h4 class="hora vez">${c.vez[1]}</h4>${c.vez[2] ? `<p class="sala">${c.vez[2]}</p>` : ''}<p class="diz-la">${c.vez[3]}</p></div>`, 'cheia')}
+              ${fone('tras depois', c.clinica, telaDe(c), 'pouca')}
+            </div>`,
   gotas: `<div class="peca gotas">${Array.from({ length: 96 }, (_, i) => `<i${i >= PAGAM ? ' class="fica"' : ''} style="--n:${i}"></i>`).join('')}</div>`,
-  assina: `<div class="peca assina"><p><b>Receita</b><small>Losartana 50 mg, 1 comprimido por dia</small></p><svg viewBox="0 0 120 34"><path pathLength="1" d="M4 26C16 4 24 4 22 18s8 14 16 0 10-8 9 2 12 8 20-4 10-4 12 3 16 5 37-6"/></svg><small>Dra. Marina Falcão, certificado digital</small></div>`,
+  assina: `<div class="peca assina"><p><b>${c.assina[0]}</b><small>${c.assina[1]}</small></p><svg viewBox="0 0 120 34"><path pathLength="1" d="M4 26C16 4 24 4 22 18s8 14 16 0 10-8 9 2 12 8 20-4 10-4 12 3 16 5 37-6"/></svg><small>${c.prof}, certificado digital</small></div>`,
   convenio: `<div class="peca trilha"><p><b>31</b>feitos</p><p><b>24</b>enviados</p><p><b>19</b>pagos</p><p class="fora"><b>2</b>negados, 6 dias para responder</p></div>`,
-  volta: `<div class="peca volta"><p>Consulta desmarcada${falso('Desfazer', 'claro')}</p><p>Horário trocado${falso('Desfazer', 'claro')}</p><p>Lembrete criado${falso('Desfazer', 'claro')}</p></div>`,
-};
-const bloco = (classe, peca, titulo, texto) => `<li class="${classe}" data-revela>${PECAS[peca].replace('<div class="peca', '<div aria-hidden="true" class="peca')}<div><h3>${titulo}</h3><p>${texto}</p></div></li>`;
-const casa = () => `<ul class="mosaico">
+  volta: `<div class="peca volta"><p>${c.ato} desmarcada${falso('Desfazer', 'claro')}</p><p>Horário trocado${falso('Desfazer', 'claro')}</p><p>Lembrete criado${falso('Desfazer', 'claro')}</p></div>`,
+});
+const casa = (p = PROFISSOES[0]) => {
+  const desenho = pecas(p.casa);
+  const bloco = (classe, qual, titulo, texto) => `<li class="${classe}" data-revela>${desenho[qual].replace('<div class="peca', '<div aria-hidden="true" class="peca')}<div><h3>${titulo}</h3><p>${texto}</p></div></li>`;
+  return `<ul class="mosaico">
           ${bloco('g7', 'vaga', 'A vaga que abriu não se perde', 'Quem desmarca deixa a vaga à vista, com quem está esperando e pode vir.')}
           ${bloco('g5', 'pix', 'O Pix cai e a conta fecha', 'O código sai com o valor certo e se confirma pelo banco da própria clínica.')}
+          ${bloco('g12 no-celular', 'celular', `O ${p.id === 'veterinaria' ? 'tutor' : 'paciente'} resolve pelo celular`, 'Confirma, avisa que chegou, assina, paga e guarda os papéis. É um link: ninguém baixa nada.')}
           ${bloco('g5', 'escreve', 'Escreva ou dite, sem formulário', 'O texto é livre. O que virou pedido aparece ao lado, para um toque.')}
-          ${bloco('g7', 'celular', 'O paciente resolve pelo celular', 'Confirma, avisa que chegou, assina, paga e guarda os papéis. É um link: ninguém baixa nada.')}
-          ${bloco('g12', 'gotas', 'Em que dia do mês a clínica se paga', 'Cada gota é um atendimento. As cinzas pagam a casa. As de cor são o que fica. Mude um preço e veja na hora.')}
-          ${bloco('g4', 'assina', 'Assinatura com certificado', 'Receita, atestado e exame saem em PDF, assinados com o seu PIN.')}
+          ${bloco('g7', 'gotas', 'Em que dia do mês a clínica se paga', 'Cada gota é um atendimento. As cinzas pagam a casa. As de cor são o que fica. Mude um preço e veja na hora.')}
+          ${bloco('g4', 'assina', 'Assinatura com certificado', `${p.casa.assina[2]} saem em PDF, assinados com o seu PIN.`)}
           ${bloco('g4', 'convenio', 'Convênio sem dinheiro parado', 'Do feito ao pago, com o prazo de cada um e a carta para o que foi negado.')}
           ${bloco('g4', 'volta', 'Errou? Volta', 'Toda ação se desfaz, ou avisa antes que não tem volta.')}
         </ul>`;
+};
 
 const NUMEROS = [
   ['10', 'profissões, cada uma com o próprio sistema'],
@@ -237,6 +261,7 @@ const pagina = ({ titulo, descricao, classe, corpo, dados }) => `<!doctype html>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="only light" />
     <title>${e(titulo)}</title>
     <meta name="description" content="${e(descricao)}" />
     <meta property="og:type" content="website" />
@@ -366,22 +391,19 @@ ${p.tem.map(([t, d], i) => `          <li data-revela><h3>${t}</h3><p>${d}</p>${
       </section>
 
       <section class="roteiro">
-        <h2>${p.lema}</h2>
+        <figure>${oficio(p.area, '(max-width: 900px) 92vw, 46vw')}</figure>
+        <div><h2>${p.lema}</h2>
         <ol>
 ${p.dia.map(([q, t, d]) => `          <li data-revela><span>${q}</span><h3>${t}</h3><p>${d}</p></li>`).join('\n')}
-        </ol>
+        </ol></div>
       </section>
 
       <section class="essencial">
         <div class="cabeca"><h2>E o resto da clínica anda junto.</h2><p>Agenda, papéis e dinheiro no mesmo lugar, sem copiar de um para o outro.</p></div>
-        ${casa()}
+        ${casa(p)}
       </section>
 ${perguntas(faq, `Perguntas de quem trabalha com ${p.fala}`)}
-
-      <section class="quem outras">
-        <h2>Outras profissões</h2>
-        ${outras(p.id)}
-      </section>
+${outras(p.id)}
 ${fim('Comece pela agenda de amanhã.', 'Quatro passos, e o sistema já abre na sua profissão.', p.area, p.nome)}`;
   const descricao = `${p.titulo}, com assistente de IA: ${p.tem.slice(0, 3).map(([t]) => t.toLowerCase()).join(', ')}, agenda, documentos e Pix.`;
   return pagina({

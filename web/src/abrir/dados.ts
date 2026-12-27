@@ -1,6 +1,7 @@
 import type { Jeito } from '../areas/sistemas';
 import type { AreaId } from '../areas/tipos';
 import { pede } from '../nucleo/api';
+import foco from '../vitrine/oficios/foco.json';
 
 export interface AreaAberta { id: AreaId; nome: string; texto: string; conselhos: string[] }
 export interface Comeco {
@@ -17,9 +18,11 @@ export const enderecoDe = (slug: string): string => `${slug}.${location.host.rep
 export const entradaDe = (slug: string, passe: string | null): string => `${location.protocol}//${enderecoDe(slug)}/${passe ? `#chegada=${passe}` : ''}`;
 export const manda = <T>(rota: string, corpo: unknown, repete = false): Promise<T> => pede<T>('POST', `/abertura/${rota}`, corpo, { publica: true, repete });
 
-const FOTOS = import.meta.glob<string>('../vitrine/fotos/*-{520,1000,2000}.avif', { eager: true, query: '?url', import: 'default' });
-/** A paisagem da profissão, a mesma do site. Sem profissão ainda, o fim do dia. */
-export const paisagemDe = (a: AreaId | null, largura: 520 | 1000 | 2000 = 1000): string => FOTOS[`../vitrine/fotos/${a ?? 'noite'}-${largura}.avif`]!;
+const FOTOS = import.meta.glob<string>(['../vitrine/oficios/*-{640,1280}.avif', '../vitrine/fotos/noite-{1000,2000}.avif'], { eager: true, query: '?url', import: 'default' });
+/** A foto da profissão, a mesma do site. Sem profissão ainda, o fim do dia. */
+export const fotoDe = (a: AreaId | null, grande = false): string => FOTOS[a ? `../vitrine/oficios/${a}-${grande ? 1280 : 640}.avif` : `../vitrine/fotos/noite-${grande ? 2000 : 1000}.avif`]!;
+/** Onde está o assunto da foto, de cima para baixo: o corte deitado não pode perder o rosto. */
+export const focoDe = (a: AreaId | null): string => `50% ${a ? foco[a] : 50}%`;
 /** Quem vem do site já escolheu: `?area=veterinaria`. */
 export const areaDoEndereco = (busca: string, abertas: AreaAberta[]): AreaId | null => abertas.find((a) => a.id === new URLSearchParams(busca).get('area'))?.id ?? null;
 /** O site mora no endereço sem o `abrir`. */
