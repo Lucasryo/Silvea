@@ -336,3 +336,23 @@ async fn dois_pedidos_ao_mesmo_tempo_devolvem_uma_vez(dono: PgPool) {
         0
     );
 }
+
+/// Pago em parte: a prévia diz quanto volta para a conta de quem, sem frase cortada nem palavra de dentro da casa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pago_em_parte_diz_que_a_conta_volta_inteira(dono: PgPool) {
+    let p = palco(dono).await;
+    let feito = p.atende(json!({})).await;
+    let lancar = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 40_000, "vence_em": p.hoje.to_string(),
+        "paciente_id": p.paciente(), "producao": [feito["id"]] });
+    let l = p.certo(F, "POST", "/caixa", lancar).await["itens"][0].clone();
+    let corpo = json!({ "versao": l["versao"], "forma": "pix", "valor": 25_000 });
+    let v = p.vai("POST", &rota("/caixa/{}/confirmar", &l), corpo).await;
+    let volta: Vec<&str> = v["volta"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+    assert!(
+        volta.contains(&"A conta de Nair Coelho volta a ficar em aberto, com R$ 400,00 a receber."),
+        "{volta:?}"
+    );
+    for frase in &volta {
+        assert!(!frase.contains("em nada") && !frase.contains("produção"), "{volta:?}");
+    }
+}

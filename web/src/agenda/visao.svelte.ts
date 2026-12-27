@@ -92,7 +92,9 @@ class Visao {
     const a = this.dias[0]!;
     const b = this.dias[this.dias.length - 1]!;
     const mes = (d: Dia): string => MESES[+d.slice(5, 7) - 1]!;
-    return `${Number(a.slice(8))}${mes(a) === mes(b) ? '' : ` de ${mes(a)}`} a ${Number(b.slice(8))} de ${mes(b)}`;
+    if (mes(a) === mes(b)) return `${Number(a.slice(8))} a ${Number(b.slice(8))} de ${mes(b)}`;
+    // Dois meses por extenso empurram os botões para outra linha.
+    return `${Number(a.slice(8))} de ${mes(a).slice(0, 3)} a ${Number(b.slice(8))} de ${mes(b).slice(0, 3)}`;
   });
   anda(n: number): void {
     this.vai(somaDias(this.dia, this.modo === 'semana' ? n * 7 : n));

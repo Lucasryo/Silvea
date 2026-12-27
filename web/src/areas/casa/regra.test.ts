@@ -34,3 +34,10 @@ it('dia em que não cabia não vira falta', () => {
   const r = semana(p, [{ id: 'r', item_id: 'a', item: 'Alongar', pergunta: null, dia: '2026-12-21', quando: '', vez: 1, nota: 4, texto: null }], ['2026-12-14', '2026-12-20', '2026-12-21']);
   expect(r[0]!.casas.map((c) => [c.feitas, c.cabem, c.nota])).toEqual([[0, 0, null], [0, 0, null], [1, 1, 4]]);
 });
+it('o exemplo dos campos é da profissão: só quem trata dor fala em dor', () => {
+  for (const [a, e] of Object.entries(EM_CASA)) {
+    expect(e.exemplo.quantas && e.exemplo.recado, a).toBeTruthy();
+    if (a !== 'fisioterapia') expect(e.exemplo.recado, a).not.toMatch(/\bdo(?:er|r)\b/i);
+  }
+  expect(EM_CASA.psicologia!.exemplo.quantas).not.toMatch(/vezes de/);
+});

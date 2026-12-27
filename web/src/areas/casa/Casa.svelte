@@ -133,7 +133,7 @@
           {#if mexe === i.id}
             <div class="ajusta surge">
               <label class="campo"><span>O quê</span><input class="entrada" maxlength="120" bind:value={i.nome} /></label>
-              <label class="campo"><span>Quantas</span><input class="entrada" maxlength="60" value={i.quantas ?? ''} oninput={(e) => (i.quantas = e.currentTarget.value || null)} placeholder="3 vezes de 12" /></label>
+              <label class="campo"><span>Quantas</span><input class="entrada" maxlength="60" value={i.quantas ?? ''} oninput={(e) => (i.quantas = e.currentTarget.value || null)} placeholder={jeito.exemplo.quantas} /></label>
               <label class="campo todo"><span>Como fazer</span><textarea class="entrada" rows="2" maxlength="600" value={i.como ?? ''} oninput={(e) => (i.como = e.currentTarget.value || null)}></textarea></label>
               <div class="campo"><span>Dias</span><div class="dias">{#each D as d, n (n)}<button type="button" aria-label={dizDias([n])} aria-pressed={!i.dias.length || i.dias.includes(n)} onclick={() => vira(i, n)}>{d}</button>{/each}</div></div>
               <div class="campo"><span>Vezes no dia</span><div class="dias">{#each [1, 2, 3, 4, 5, 6] as n (n)}<button type="button" aria-pressed={i.vezes_por_dia === n} onclick={() => (i.vezes_por_dia = n)}>{n}</button>{/each}</div></div>
@@ -146,7 +146,7 @@
     {#if r.itens.length > 5}<p class="muito">São {r.itens.length}. Com mais de cinco, quase ninguém faz todos.</p>{/if}
     {#if modelos?.length && !r.itens.length}<div><h3>Modelos da clínica</h3><div class="linha quebra">{#each modelos as m (m.id)}<button type="button" class="pilula" onclick={() => comeca(undefined, m)}>{m.nome}</button>{/each}</div></div>{/if}
     {#if jeito.prontos.length}<div><h3>Para começar</h3><div class="prontos">{#each jeito.prontos.filter((t) => !r!.itens.some((i) => i.nome === leItem(t).nome)) as t (t)}<button type="button" class="pilula" onclick={() => poe(t)}>{leItem(t).nome}</button>{/each}</div></div>{/if}
-    <label class="campo"><span>Recado para {quem}</span><textarea class="entrada" rows="2" maxlength="600" bind:value={r.recado} placeholder="Se doer mais do que hoje, pare e me chame."></textarea></label>
+    <label class="campo"><span>Recado para {quem}</span><textarea class="entrada" rows="2" maxlength="600" bind:value={r.recado} placeholder={jeito.exemplo.recado}></textarea></label>
     <div class="campo"><span>Até quando</span><div class="linha quebra">{#each PRAZOS as [t, n] (t)}{const d = $derived(n === null ? null : somaDias(r.de ?? sessao.hoje, n))}<button type="button" class="pilula" aria-pressed={r.ate === d} onclick={() => (r!.ate = d)}>{t}</button>{/each}{#if r.ate}<span class="apoio">{diaCheio(r.ate)}</span>{/if}</div></div>
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     <div class="linha quebra"><button type="button" class="bt tinta" disabled={indo || !r.itens.length || r.nome.trim().length < 2} onclick={guarda}>{r.versao === null ? 'Passar para casa' : 'Guardar'}</button><button type="button" class="bt solto" disabled={!r.itens.length} onclick={viraModelo}>Guardar como modelo</button></div>

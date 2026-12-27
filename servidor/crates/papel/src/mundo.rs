@@ -319,6 +319,40 @@ mod testes {
     }
 
     #[test]
+    fn recibo_sem_cpf_nao_leva_virgula_solta() {
+        let mut f = exemplos::recibo();
+        assert!(paginas(&f)[0].contains("NairCoelho,CPF111.444.777-35,aquantia"), "{:?}", paginas(&f));
+        if let Peca::Recibo(r) = &mut f.peca {
+            r.cpf = None;
+        }
+        assert!(paginas(&f)[0].contains("RecebemosdeNairCoelhoaquantiaacima"), "{:?}", paginas(&f));
+    }
+
+    /// O modelo da pessoa pode terminar com o nome e o registro dela. A assinatura já escreve os dois.
+    #[test]
+    fn nome_de_quem_assina_sai_uma_vez_so() {
+        let conta = |fim: &str, secao: bool| {
+            let mut f = exemplos::termo();
+            let Peca::Texto(t) = &mut f.peca else { panic!("não é texto") };
+            t.assinam = vec![];
+            t.texto = "Declaro que Nair Coelho faz acompanhamento.".into();
+            t.secoes.truncate(usize::from(secao));
+            let onde = if secao { &mut t.secoes[0].texto } else { &mut t.texto };
+            onde.push_str(fim);
+            let p = exemplos::profissional();
+            (paginas(&f).concat().matches(&sem_espaco(&p.nome)).count(), p)
+        };
+        let p = conta("", false).1;
+        let dele = format!("\n\n{}, {}", p.nome, p.conselho.unwrap());
+        for secao in [false, true] {
+            assert_eq!(conta(&dele, secao).0, conta("", secao).0, "seção: {secao}");
+            // Citada no meio da frase, continua no texto.
+            let citada = format!("\nQuem atende é {}.", p.nome);
+            assert_eq!(conta(&citada, secao).0, conta("", secao).0 + 1, "seção: {secao}");
+        }
+    }
+
+    #[test]
     fn texto_de_pessoa_nunca_vira_codigo() {
         let mau = "#let x = 1 #panic(\"oi\") $x^2$ @fulano <capa> \\ \\u{41} *a* _b_ `c` // d /* e */ = f \"g\" 'h' [i] {j} ~ -- ... https://x.exemplo ${k} </script>";
         let f = receita(|r| {

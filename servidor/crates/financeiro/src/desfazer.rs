@@ -344,6 +344,20 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
             format!("{o_que}, {valor}, fica cancelado no caixa.")
         });
     }
+    // Pago em parte, a conta encolheu e entrou de uma vez. O que volta é ela inteira, sem forma de pagamento.
+    let sem_forma =
+        l.antes.get("forma").or_else(|| l.atual.as_ref()?.get("forma")).is_none_or(Value::is_null);
+    let era_esperado = !l.mudou("situacao") || diz(l.antes.get("situacao")) == "previsto";
+    if l.mudou("valor") && sem_forma && era_esperado {
+        let inteira = n.escreve(Tipo::Reais, l.antes.get("valor"));
+        return Some(match (entrada, n.nome(l.v("paciente_id"))) {
+            (true, Some(quem)) => {
+                format!("A conta de {quem} volta a ficar em aberto, com {inteira} a receber.")
+            }
+            (true, None) => format!("{o_que} volta a ficar em aberto, com {inteira} a receber."),
+            _ => format!("{o_que} volta a ficar em aberto, com {inteira} a pagar."),
+        });
+    }
     if l.mudou("situacao") {
         return Some(match (diz(l.depois.get("situacao")), diz(l.antes.get("situacao"))) {
             ("confirmado", _) if entrada => {
@@ -375,7 +389,7 @@ fn da_producao(l: &Linha, n: &Nomes) -> Option<String> {
     let quem = n.nome(l.v("paciente_id")).unwrap_or("o paciente");
     let com = n.nome(l.v("profissional_id")).unwrap_or("quem atendeu");
     if l.nasceu {
-        return Some(format!("O atendimento de {quem} sai da produção de {com}."));
+        return Some(format!("O atendimento de {quem} deixa de contar no que a clínica paga para {com}."));
     }
     if l.mudou("situacao") {
         return Some(format!(

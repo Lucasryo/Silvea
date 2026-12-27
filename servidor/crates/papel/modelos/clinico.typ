@@ -308,9 +308,14 @@
   risca(fio-forte)
   v(if a5 { 5mm } else { 7mm }, weak: true)
   let final = assinatura(t.assinatura, t.profissional, mais: t.assinam)
+  let limpo(x) = sem-repetir(x, t.assinatura, t.profissional)
   let sem-secao = t.secoes.len() == 0
-  no-eixo(corrido(t.texto, fecho: if sem-secao { final }))
-  if not sem-secao { v(7mm, weak: true); secoes(t.secoes, fecho: final) }
+  no-eixo(corrido(if sem-secao { limpo(t.texto) } else { t.texto }, fecho: if sem-secao { final }))
+  if not sem-secao {
+    let ultima = t.secoes.last()
+    v(7mm, weak: true)
+    secoes((..t.secoes.slice(0, -1), (..ultima, texto: limpo(ultima.texto))), fecho: final)
+  }
 }
 
 // Folha de infusão
