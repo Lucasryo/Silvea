@@ -99,6 +99,49 @@ async fn do_rascunho_ao_cancelamento(dono: PgPool) {
     assert!(!d.unwrap().contains("Dose"), "motivo não vai para o histórico geral");
 }
 
+/// O papel saía com "por 7 dias uso contínuo", a tela com uso contínuo e a folha da pessoa sem fim.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dias_e_uso_continuo_nao_se_assinam_juntos(dono: PgPool) {
+    let b = banca(dono).await;
+    let com = |dias: Value, continuo: bool, instrucao: &str| {
+        json!({ "medicamento_id": med(2), "dose": 1, "vezes": 3, "dias": dias, "continuo": continuo,
+            "quantidade": 21, "instrucao": instrucao })
+    };
+    let frase = "1 comprimido de 8 em 8 horas por 7 dias uso contínuo";
+    // O rascunho guarda: a pessoa ainda está escrevendo.
+    let r = cria(&b, json!([com(Value::Null, true, frase)])).await;
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (422, "dois_prazos"));
+
+    let rota = format!("/receitas/{}", r["id"].as_str().unwrap());
+    let mut versao = r["versao"].clone();
+    for (i, quer) in [
+        (com(json!(7), false, frase), 422),
+        (com(json!(7), false, "1 comprimido de 8 em 8 horas, uso contínuo"), 422),
+        (com(Value::Null, true, "1 comprimido de 8 em 8 horas por 7 (sete) dias, uso contínuo"), 422),
+        (com(json!(7), false, "1 comprimido de 8 em 8 horas por 7 dias"), 200),
+    ] {
+        let (st, g) = medica(&b, "PUT", &rota, json!({ "versao": versao, "itens": [i] })).await;
+        assert_eq!(st, 200, "{g}");
+        versao = g["versao"].clone();
+        let (st, a) = assina(&b, &g, json!([])).await;
+        assert_eq!(st.as_u16(), quer, "{a}");
+    }
+    for t in [
+        "1 comprimido de 8 em 8 horas, uso contínuo",
+        // Têm dias e não têm dois prazos.
+        "1 comprimido 1 dia sim, 1 dia não, uso contínuo",
+        "1 comprimido à noite nos primeiros 7 dias e 2 a seguir, uso contínuo",
+        "1 comprimido à noite, uso contínuo. Caixa para 30 dias",
+        "1 comprimido à noite, uso contínuo, receita válida por 6 meses",
+    ] {
+        let r = cria(&b, json!([com(Value::Null, true, t)])).await;
+        // O mesmo remédio já está em uso, pela receita de cima: é aviso, e a pessoa diz que viu.
+        let cientes: Vec<_> =
+            r["avisos"].as_array().unwrap().iter().map(|a| json!({ "id": a["id"] })).collect();
+        assert_eq!(assina(&b, &r, json!(cientes)).await.0, 200, "{t}");
+    }
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn alergia_trava_ate_ter_justificativa(dono: PgPool) {
     let b = banca(dono).await;

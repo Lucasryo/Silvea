@@ -4,11 +4,12 @@
   import { agenda } from '../agenda/estado.svelte';
   import Pede from '../agenda/Pede.svelte';
   import { espera, parado } from '../agenda/grade';
+  import { deOnde, type Passou } from '../caixa/gaveta';
   import { formaDe } from '../caixa/rio';
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import { le, pede, recado } from '../nucleo/api';
   import { festa } from '../nucleo/avisos.svelte';
-  import { reais } from '../nucleo/dinheiro';
+  import { comSinal, reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes, somaDias } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
@@ -20,7 +21,7 @@
   import Pop from '../pecas/Pop.svelte';
 
   /** O fim do dia em três paradas: quem ficou sem desfecho, a gaveta e quem vem no próximo dia. */
-  interface Gaveta { so_minha: boolean; formas: { forma: string; quantos: number; soma: number }[]; dinheiro: number; conferida: { quando: string; contado: number; esperado: number } | null }
+  interface Gaveta { so_minha: boolean; formas: { forma: string; quantos: number; soma: number }[]; dinheiro: number; passou: Passou; conferida: { quando: string; contado: number; esperado: number } | null }
   interface Grade { profissionais: Profissional[]; compromissos: Compromisso[] }
   interface Props { de: Origem | undefined; onfecha: () => void; onabre: (c: Compromisso, de: Origem) => void; onmensagens: (de: Origem) => void }
   const { de, onfecha, onabre, onmensagens }: Props = $props();
@@ -67,7 +68,7 @@
   type Parada = 'soltos' | 'gaveta' | 'amanha';
   const paradas = $derived<{ id: Parada; ok: boolean; titulo: string; diz: string }[]>([
     { id: 'soltos', ok: !soltos.length, titulo: 'Quem ficou sem desfecho', diz: soltos.length ? `${plural(soltos.length, 'horário já passou e segue', 'horários já passaram e seguem')} em aberto` : 'Todo horário que passou tem desfecho' },
-    ...(recebe ? [{ id: 'gaveta' as const, ok: Boolean(g?.conferida) && !mudou, titulo: g && !g.so_minha ? 'A gaveta do dia' : 'O que você recebeu', diz: mudou ? 'O dinheiro mudou depois da contagem' : g?.conferida ? bate(g.conferida.contado - g.conferida.esperado) : g ? `${reais(g.dinheiro)} em dinheiro para conferir` : '' }] : []),
+    ...(recebe ? [{ id: 'gaveta' as const, ok: Boolean(g?.conferida) && !mudou, titulo: 'A gaveta do dia', diz: mudou ? 'O dinheiro mudou depois da contagem' : g?.conferida ? bate(g.conferida.contado - g.conferida.esperado) : g ? `${reais(g.dinheiro)} em dinheiro para conferir` : '' }] : []),
     { id: 'amanha', ok: !calados.length, titulo: depois ? `Quem vem ${quando}` : 'Quem vem nos próximos dias', diz: !depois ? 'Ninguém marcado nos próximos cinco dias' : calados.length ? `${plural(calados.length, 'pessoa ainda não confirmou', 'pessoas ainda não confirmaram')}, de ${amanha.length}` : `${plural(amanha.length, 'pessoa confirmada', 'pessoas confirmadas')}` },
   ]);
   const feitas = $derived(paradas.filter((x) => x.ok).length);
@@ -122,8 +123,13 @@
                   {:else}<p class="apoio">Nada esquecido na agenda de hoje.</p>{/each}
                 {:else if x.id === 'gaveta' && g}
                   {#if g.formas.length}
-                    <dl>{#each g.formas as f (f.forma)}<div><dt>{formaDe(f.forma)}</dt><dd>{reais(f.soma)}<small>{plural(f.quantos, 'recebimento', 'recebimentos')}</small></dd></div>{/each}</dl>
-                  {:else}<p class="apoio">Nada entrou hoje{g.so_minha ? ' pelas suas mãos' : ''}.</p>{/if}
+                    <dl>
+                      {#each g.formas as f (f.forma)}
+                        <div><dt>{formaDe(f.forma)}{f.forma === 'dinheiro' ? ' na gaveta' : g.so_minha ? ' que você recebeu' : ''}</dt><dd>{reais(f.soma)}<small>{plural(f.quantos, 'recebimento', 'recebimentos')}</small></dd></div>
+                        {#if f.forma === 'dinheiro'}{#each deOnde(g.passou) as [diz, valor] (diz)}<div class="parte"><dt>{diz}</dt><dd>{comSinal(valor)}</dd></div>{/each}{/if}
+                      {/each}
+                    </dl>
+                  {:else}<p class="apoio">{g.so_minha ? 'Você não recebeu nada hoje, e a gaveta não mudou.' : 'Nada entrou hoje.'}</p>{/if}
                   <form onsubmit={(e) => { e.preventDefault(); void confere(); }}>
                     <CampoReais rotulo="Dinheiro contado na gaveta" valor={contado} onmuda={(v) => { contado = v; erro = ''; }} apoio="Sem contar o fundo de troco" />
                     <button class="bt tinta" disabled={indo}>{g.conferida ? 'Contar de novo' : 'Conferir'}</button>
@@ -242,6 +248,14 @@
     align-items: baseline;
   }
   dt {
+    color: var(--tinta-2);
+  }
+  .parte {
+    padding-left: 12px;
+    font-size: 13px;
+  }
+  .parte dd {
+    font-weight: 400;
     color: var(--tinta-2);
   }
   dd {

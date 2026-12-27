@@ -103,7 +103,7 @@
     const desde = dia === sessao.hoje ? sessao.minuto : 0;
     const op = visao.colunas.filter((c) => c.profissional_id && c.dia === dia).map((c) => ({ c, m: primeiroLivre(c.livres, 30, desde) })).filter((x) => x.m !== null).sort((a, b) => a.m! - b.m!)[0];
     const prof = op?.c.profissional_id ?? visao.profId;
-    if (prof) pop = { q: 'marcar', de, r: { paciente, profissional_id: prof, dia, tipo_id } };
+    if (prof) pop = { q: 'marcar', de, r: { paciente, profissional_id: prof, dia, tipo_id, ...(!tipo_id && { aberto: visao.modo === 'semana' ? ('servico' as const) : ('tudo' as const) }) } };
   }
   function solta(c: Compromisso, l: Lugar, choca: Compromisso | null, de: Origem): void {
     if (c.inicio === l.inicio && c.profissional_id === l.profissional_id && c.sala_id === l.sala_id) return;

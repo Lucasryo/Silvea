@@ -10,6 +10,7 @@
   import { pasta } from './pasta';
   import { nomesDe, quemEspera } from './vaga';
   import { visao } from './visao.svelte';
+  import Vez from '../sala/Vez.svelte';
 
   /** O que pede uma mão agora, na ordem em que a recepção resolve: quem chegou, quem está dentro, quem falta confirmar, quem cabe. */
   interface Props {
@@ -61,7 +62,7 @@
       {#each chegou as c (c.id)}
         <div class="com sobe">
           {@render pessoa(c, duracao(passou(c.chegou_em)), `${horaDe(c.inicio, sessao.fuso)} com ${curto(c)}`, passou(c.chegou_em) >= 20)}
-          {#if edita}<button class={['bt', { tinta: c.id === vez }]} onclick={() => void agenda.passa(c.id, 'atendimento')}>Chamar</button>{/if}
+          {#if edita || sessao.pode('MovimentarFila')}<Vez {c} forte={c.id === vez} />{/if}
         </div>
       {:else}<p>Ninguém esperando.</p>{/each}
     </section>

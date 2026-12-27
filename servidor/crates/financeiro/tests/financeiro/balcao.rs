@@ -328,7 +328,7 @@ async fn outra_cobranca_nao_paga_a_consulta(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-async fn cada_um_confere_a_gaveta_que_mexeu(dono: PgPool) {
+async fn a_gaveta_e_a_mesma_para_quem_recebe_e_para_o_caixa(dono: PgPool) {
     let p = palco(dono).await;
     let h = horario(&p).await;
     p.barrados(&[Enfermagem, Profissional], "GET", "/caixa/gaveta", Value::Null).await;
@@ -336,18 +336,24 @@ async fn cada_um_confere_a_gaveta_que_mexeu(dono: PgPool) {
     for (valor, forma) in [(30_000, "dinheiro"), (10_000, "pix")] {
         p.certo(Recepcao, "POST", &format!("/balcao/{h}"), json!({ "valor": valor, "forma": forma })).await;
     }
-    // Outra pessoa também recebeu em dinheiro: a recepção não vê essa parte, e o caixa vê tudo.
+    // Outra pessoa também recebeu: o dinheiro está na mesma gaveta, e o cartão dela a recepção não vê.
     let l = p
         .certo(Financeiro, "POST", &format!("/balcao/{h}"), json!({ "valor": 5_000, "forma": "dinheiro" }))
         .await;
+    p.certo(Financeiro, "POST", &format!("/balcao/{h}"), json!({ "valor": 1_000, "forma": "debito" })).await;
     let g = p.certo(Recepcao, "GET", "/caixa/gaveta", Value::Null).await;
     assert_eq!(
         (&g["so_minha"], &g["dinheiro"], &g["conferida"]),
-        (&json!(true), &json!(30_000), &Value::Null)
+        (&json!(true), &json!(35_000), &Value::Null)
     );
-    assert_eq!(g["formas"][0], json!({ "forma": "dinheiro", "quantos": 1, "soma": 30_000 }));
+    assert_eq!(
+        g["formas"],
+        json!([{ "forma": "dinheiro", "quantos": 2, "soma": 35_000 }, { "forma": "pix", "quantos": 1, "soma": 10_000 }])
+    );
+    assert_eq!(g["passou"], json!({ "seu": 30_000, "de_outros": 5_000, "devolvido": 0, "pago": 0 }));
     let g = p.certo(Financeiro, "GET", "/caixa/gaveta", Value::Null).await;
     assert_eq!((&g["so_minha"], &g["dinheiro"]), (&json!(false), &json!(35_000)));
+    assert_eq!(g["formas"].as_array().unwrap().len(), 3);
 
     // Devolver em dinheiro tira da gaveta.
     let devolve =
@@ -376,6 +382,40 @@ async fn cada_um_confere_a_gaveta_que_mexeu(dono: PgPool) {
     // A vizinha tem a própria gaveta, vazia.
     let (_, v) = p.b.pede(1, Gerencia, "GET", "/caixa/gaveta", None).await;
     assert_eq!((&v["dinheiro"], &v["formas"], &v["conferida"]), (&json!(0), &json!([]), &Value::Null));
+}
+
+/// Quem recebeu conta a gaveta depois de outra pessoa devolver e pagar em dinheiro: a falta não existe, e a folha do
+/// dia não acusa ninguém.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_outra_pessoa_tirou_da_gaveta_nao_vira_falta(dono: PgPool) {
+    let p = palco(dono).await;
+    let h = horario(&p).await;
+    let recebe = json!({ "valor": 35_000, "forma": "dinheiro" });
+    let l = p.certo(Recepcao, "POST", &format!("/balcao/{h}"), recebe).await;
+    let devolve = json!({ "versao": l["versao"], "motivo": "Cobrado a mais", "forma": "dinheiro", "valor": 4_000,
+        "pin": apoio::PIN });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/devolver", &l), devolve).await;
+    let limpeza = json!({ "tipo": "saida", "descricao": "Material de limpeza", "valor": 3_745,
+        "vence_em": p.hoje.to_string() });
+    let c = p.certo(Financeiro, "POST", "/caixa", limpeza).await["itens"][0].clone();
+    let paga = json!({ "versao": c["versao"], "forma": "dinheiro" });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &c), paga).await;
+
+    let g = p.certo(Recepcao, "GET", "/caixa/gaveta", Value::Null).await;
+    assert_eq!(g["dinheiro"], 27_255);
+    assert_eq!(g["passou"], json!({ "seu": 35_000, "de_outros": 0, "devolvido": 4_000, "pago": 3_745 }));
+    // A soma basta para contar: o que foi pago, e a quem, segue só no caixa.
+    assert!(!g.to_string().contains("limpeza"), "{g}");
+    p.barrados(&[Recepcao], "GET", &format!("/caixa?de={0}&ate={0}", p.hoje), Value::Null).await;
+    assert_eq!(p.certo(Financeiro, "GET", "/caixa/gaveta", Value::Null).await["dinheiro"], 27_255);
+
+    let g = p.certo(Recepcao, "POST", "/caixa/gaveta", json!({ "contado": 27_255 })).await;
+    assert_eq!((&g["conferida"]["contado"], &g["conferida"]["esperado"]), (&json!(27_255), &json!(27_255)));
+    let folha: Vec<String> = sqlx::query_scalar("select texto from rdo_anotacoes where tirada_em is null")
+        .fetch_all(&p.b.dono)
+        .await
+        .unwrap();
+    assert_eq!(folha, ["Gaveta conferida: R$ 272,55. Bateu."]);
 }
 
 /// A mesma visita aberta em dois balcões: o preço aparece nos dois, e só um recebe.

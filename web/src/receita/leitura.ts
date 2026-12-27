@@ -1,9 +1,11 @@
 import type { Farmacia, FolhaDaReceita, ItemReceita, Receita, TipoMedicamento } from '../nucleo/tipos';
 import { diaCurto, diaDaSemana, SEMANA, somaDias } from '../nucleo/tempo';
 import { lista, remedioSolto } from '../nucleo/texto';
-import { comoTomar, doseFalada, feminina, leInstrucao, unidades, type Leitura } from './tomar';
+import { leInstrucao, type Leitura } from './prazos';
+import { comoTomar, doseFalada, feminina, unidades } from './tomar';
 
-export { comoTomar, doseFalada, leInstrucao, unidades } from './tomar';
+export { leInstrucao } from './prazos';
+export { comoTomar, doseFalada, unidades } from './tomar';
 
 /** O que oferecer para completar a frase, sempre o próximo pedaço que falta. */
 export function dicas(l: Leitura, un: string, bicho = false): { t: string; junta: string }[] {
@@ -44,8 +46,9 @@ export function itemDe(
     vezes: l.quando === 'se precisar' ? null : cabe(l.vezes, 24),
     se_precisar: l.seNecessario,
     // Uso contínuo não tem último dia: os 30 só servem para sugerir a quantidade.
+    // Com os dois na frase, nenhum vale até a pessoa escolher.
     dias: l.continuo ? null : cabe(l.dias, 365),
-    continuo: l.continuo,
+    continuo: l.continuo && !l.dois,
     instrucao: frase,
     quantidade: cabe(quantidade || l.quantidade, 2000),
   };
@@ -55,6 +58,8 @@ export function itemDe(
 export function faltaDe(i: ItemReceita): string {
   if (!i.dose) return 'quanto tomar';
   if (!i.vezes && !i.se_precisar) return 'quantas vezes';
+  const { dois } = leInstrucao(i.instrucao);
+  if (dois) return `escolher entre ${dois} e uso contínuo`;
   if (!i.dias && !i.continuo) return 'até quando';
   return i.quantidade ? '' : 'a quantidade';
 }
@@ -118,7 +123,8 @@ export function diaDela(itens: ItemReceita[], hoje: string): { horas: { h: numbe
       continue;
     }
     for (const h of l.horas) por.set(h, [...(por.get(h) ?? []), `${q} de ${i.nome}`]);
-    if (l.dias) notas.push({ nome: i.nome, texto: `${l.continuo ? 'todos os dias' : l.dias === 1 ? 'só hoje' : `até ${ate(hoje, l.dias)}`}${ex ? `, ${ex}` : ''}.` });
+    if (l.dois) notas.push({ nome: i.nome, texto: `${i.continuo ? `a receita diz ${l.dois} e também uso contínuo. Confirme com quem receitou` : 'falta escolher até quando'}${ex ? `, ${ex}` : ''}.` });
+    else if (l.dias) notas.push({ nome: i.nome, texto: `${l.continuo ? 'todos os dias' : l.dias === 1 ? 'só hoje' : `até ${ate(hoje, l.dias)}`}${ex ? `, ${ex}` : ''}.` });
   }
   return { horas: [...por].sort((a, b) => a[0] - b[0]).map(([h, toma]) => ({ h, toma })), notas };
 }

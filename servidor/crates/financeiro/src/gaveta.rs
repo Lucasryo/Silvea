@@ -1,5 +1,6 @@
-//! A gaveta no fim do dia: quanto entrou em cada forma, e se o dinheiro contado bate. Quem recebe no balcão sem ver
-//! o caixa confere só o que recebeu. A diferença não corrige nada sozinha: vira anotação na folha do dia.
+//! A gaveta no fim do dia: quanto entrou em cada forma, e se o dinheiro contado bate. A gaveta é da clínica: o que
+//! outra pessoa recebeu, devolveu ou pagou em dinheiro também passou por ela. Quem recebe no balcão sem ver o caixa
+//! sabe a soma, sem o nome nem o motivo de cada saída, e nas outras formas só o que recebeu. A diferença não corrige nada sozinha: vira anotação na folha do dia.
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
@@ -20,6 +21,21 @@ struct Forma {
     forma: String,
     quantos: i64,
     soma: i64,
+    #[serde(skip)]
+    seu: i64,
+    #[serde(skip)]
+    devolvido: i64,
+    #[serde(skip)]
+    pago: i64,
+}
+
+/// De onde vem o dinheiro que devia estar na gaveta: `seu + de_outros - devolvido - pago`.
+#[derive(Serialize, Default)]
+struct Passou {
+    seu: i64,
+    de_outros: i64,
+    devolvido: i64,
+    pago: i64,
 }
 
 #[derive(Serialize, FromRow)]
@@ -31,11 +47,12 @@ struct Conferida {
 
 #[derive(Serialize)]
 pub struct Gaveta {
-    /// Só o que esta pessoa recebeu. Quem vê o caixa confere o dia inteiro.
+    /// Fora o dinheiro, só o que esta pessoa recebeu. Quem vê o caixa confere o dia inteiro.
     so_minha: bool,
     formas: Vec<Forma>,
     /// O que devia estar na gaveta, sem o fundo de troco: entrou em dinheiro menos o que saiu dela.
     dinheiro: i64,
+    passou: Passou,
     conferida: Option<Conferida>,
 }
 
@@ -43,9 +60,14 @@ async fn monta(tx: &mut Tx, s: &Sessao) -> Resposta<Gaveta> {
     let so_minha = !s.permissoes.tem(Permissao::VerFinanceiro);
     let formas: Vec<Forma> = sqlx::query_as(
         "select coalesce(forma, 'outra') as forma, count(*) filter (where tipo = 'entrada') as quantos, \
-             sum(case when tipo = 'entrada' then valor else -valor end)::bigint as soma from lancamentos \
+             sum(case when tipo = 'entrada' then valor else -valor end)::bigint as soma, \
+             coalesce(sum(valor) filter (where tipo = 'entrada' and confirmado_por = $3), 0)::bigint as seu, \
+             coalesce(sum(valor) filter (where tipo = 'saida' and estorno_de is not null), 0)::bigint as devolvido, \
+             coalesce(sum(valor) filter (where tipo = 'saida' and estorno_de is null), 0)::bigint as pago \
+         from lancamentos \
          where situacao = 'confirmado' and dia = (now() at time zone $1)::date \
-             and (tipo = 'entrada' or estorno_de is not null or forma = 'dinheiro') and (not $2 or confirmado_por = $3) \
+             and (tipo = 'entrada' or estorno_de is not null or forma = 'dinheiro') \
+             and (not $2 or forma = 'dinheiro' or confirmado_por = $3) \
          group by 1 order by 3 desc, 1",
     )
     .bind(&s.clinica.fuso)
@@ -62,8 +84,15 @@ async fn monta(tx: &mut Tx, s: &Sessao) -> Resposta<Gaveta> {
     .bind(s.usuario)
     .fetch_optional(&mut **tx)
     .await?;
-    let dinheiro = formas.iter().find(|f| f.forma == "dinheiro").map_or(0, |f| f.soma);
-    Ok(Gaveta { so_minha, formas, dinheiro, conferida })
+    let notas = formas.iter().find(|f| f.forma == "dinheiro");
+    let dinheiro = notas.map_or(0, |f| f.soma);
+    let passou = notas.map_or_else(Passou::default, |f| Passou {
+        seu: f.seu,
+        de_outros: f.soma + f.devolvido + f.pago - f.seu,
+        devolvido: f.devolvido,
+        pago: f.pago,
+    });
+    Ok(Gaveta { so_minha, formas, dinheiro, passou, conferida })
 }
 
 pub async fn ve(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Gaveta>> {

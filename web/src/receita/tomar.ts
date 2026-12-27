@@ -18,7 +18,7 @@ export interface Leitura {
 }
 
 const N: Record<string, number> = {
-  um: 1, uma: 1, meio: 0.5, meia: 0.5, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, dez: 10, quatorze: 14, catorze: 14, quinze: 15, vinte: 20, trinta: 30,
+  um: 1, uma: 1, meio: 0.5, meia: 0.5, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, doze: 12, quatorze: 14, catorze: 14, quinze: 15, vinte: 20, trinta: 30,
 };
 const num = (t: string): number => N[t] ?? (parseFloat(t.replace(',', '.')) || 0);
 const PAL = '\\d+(?:,\\d+)?|' + Object.keys(N).join('|');
@@ -28,6 +28,11 @@ const POR_DIA: Record<number, number[]> = { 1: [8], 2: [8, 20], 3: [8, 14, 20], 
 const EXTRAS: [string, RegExp][] = [
   ['junto com a comida', /(junto )?com a (comida|racao)|na comida/], ['depois de comer', /depois de comer|apos (as )?refeic/], ['em jejum', /jejum/], ['com um copo de água', /agua/], ['se tiver dor', /se tiver dor|em caso de dor/],
 ];
+
+/** `7 dias`, `sete dias` e, como se escreve em receita, `7 (sete) dias`. "Meio dia" é hora. */
+export const PRAZO = `(?!mei[oa]\\b)(${PAL})(?:\\s*\\([^)]*\\))?\\s*(dias?|semanas?|mes(?:es)?)\\b`;
+/** `2 semanas` em dias: 14. */
+export const emDias = (n: string, tempo: string): number => Math.round(num(n) * (tempo.startsWith('sem') ? 7 : tempo.startsWith('mes') ? 30 : 1));
 
 export function leInstrucao(frase: string): Leitura {
   const t = semAcento(frase).replace(/\s+/g, ' ');
@@ -64,8 +69,8 @@ export function leInstrucao(frase: string): Leitura {
   }
   const continuo = /continuo/.test(t);
   let dias = 0;
-  if ((m = new RegExp(`(?:^|\\s)(${PAL})\\s*(dias?|semanas?|mes(?:es)?)\\b`).exec(t))) {
-    dias = Math.round(num(m[1]!) * (m[2]!.startsWith('sem') ? 7 : m[2]!.startsWith('mes') ? 30 : 1));
+  if ((m = new RegExp(`(?:^|\\s)${PRAZO}`).exec(t))) {
+    dias = emDias(m[1]!, m[2]!);
   }
   if (continuo && !dias) dias = 30;
   const seNecessario = /se (tiver|precisar|necessario|houver)|em caso/.test(t);

@@ -94,7 +94,7 @@
       <b><Pessoa id={c.paciente.id} nome={c.paciente.nome} /></b>
       <small>{legenda.dono.has(c.paciente.id) ? `${alta(legenda.dono.get(c.paciente.id)!)}. ` : ''}{agenda.nomeTipo(c.tipo_id)}{contada(c.id) ? ` ${contada(c.id)}` : ''}, {estado(c)}{longe(c)}{!meu ? `. ${agenda.prof(c.profissional_id)?.curto ?? ''}` : ''}</small>
       {#if c.nota && c.situacao !== 'finalizado'}<small class="nota">{c.nota}</small>{/if}
-      {#if primeira && c.situacao === 'chegou'}<Chamar {c} />{/if}
+      <Chamar {c} />
     </div>
     {#if sessao.pode('VerProntuario')}<button class="bt solto antes" onclick={(e) => historico(c.paciente.id, c.paciente.nome, origemDe(e))}>Anteriores</button>{/if}
     {#if atende && c.situacao !== 'finalizado'}<button class={['bt', { tinta: primeira }]} disabled={indo === c.id} aria-label="{c.situacao === 'atendimento' ? 'Continuar com' : 'Atender'} {c.paciente.nome}" onclick={(e) => abre({ compromisso_id: c.id }, c.id, origemDe(e))}>{c.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</button>{/if}
