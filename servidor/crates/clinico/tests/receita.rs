@@ -47,7 +47,11 @@ async fn alergia_contada_aparece_e_a_assinatura_confere_fora_da_consulta(dono: P
 
     let rota = format!("/pacientes/{}/alergias", b.casas[0].paciente);
     let (st, a) = medica(&b, "GET", &rota, json!({})).await;
-    assert_eq!((st, &a["itens"], a["contadas"].as_array().unwrap().len()), (StatusCode::OK, &json!([]), 1), "{a}");
+    assert_eq!(
+        (st, &a["itens"], a["contadas"].as_array().unwrap().len()),
+        (StatusCode::OK, &json!([]), 1),
+        "{a}"
+    );
     assert_eq!(
         (&a["contadas"][0]["substancia"], &a["contadas"][0]["reacao"]),
         (&json!("Dipirona"), &json!("Coceira"))
@@ -56,9 +60,17 @@ async fn alergia_contada_aparece_e_a_assinatura_confere_fora_da_consulta(dono: P
     assert_eq!(st, StatusCode::NOT_FOUND, "a vizinha não lê: {v}");
     let dela = format!("/pacientes/{}/alergias", b.casas[1].paciente);
     let v = b.pede(1, nucleo::Cargo::Profissional, "GET", &dela, None).await.1;
-    assert_eq!((v["contadas"].as_array().unwrap().len(), &v["contadas"][0]["substancia"]), (1, &json!("Iodo")), "{v}");
+    assert_eq!(
+        (v["contadas"].as_array().unwrap().len(), &v["contadas"][0]["substancia"]),
+        (1, &json!("Iodo")),
+        "{v}"
+    );
     let (st, t) = medica(&b, "GET", &format!("/atendimentos/{}", aberto(&b).await), json!({})).await;
-    assert_eq!((st, &t["alergias_contadas"]), (StatusCode::OK, &a["contadas"]), "dentro da consulta é a mesma");
+    assert_eq!(
+        (st, &t["alergias_contadas"]),
+        (StatusCode::OK, &a["contadas"]),
+        "dentro da consulta é a mesma"
+    );
 
     // A tela não disse nada: quem segura é o servidor.
     assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
@@ -69,7 +81,10 @@ async fn alergia_contada_aparece_e_a_assinatura_confere_fora_da_consulta(dono: P
 
     // Conferida ou retirada pela pessoa, para de aparecer.
     sqlx::query("update avisos_paciente set dados = dados || '{\"retirada\": true}' where clinica_id = $1")
-        .bind(b.casas[0].id).execute(&b.dono).await.unwrap();
+        .bind(b.casas[0].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
     assert_eq!(medica(&b, "GET", &rota, json!({})).await.1["contadas"], json!([]));
 }
 
