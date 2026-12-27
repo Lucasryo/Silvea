@@ -597,7 +597,7 @@ const paginaGuias = () => {
 ${fim('Menos papel, mais gente.', `São ${TESTE} dias para testar com a sua clínica.`)}`;
   return pagina({
     onde: 'guias', titulo: 'Guias para clínicas e consultórios | Silvea', migalhas: [['Guias', 'guias']], classe: 'guias-pag', corpo,
-    descricao: 'Prontuário, receita digital, Receita Saúde, atendimento por vídeo, LGPD, faltas e inteligência artificial na clínica: respostas diretas, com a norma ao lado.',
+    descricao: 'Prontuário, receita e atestado digital, Receita Saúde, vídeo, LGPD, confirmação, faltas e IA na clínica: respostas diretas, com a norma ao lado.',
     dados: [{ '@type': 'ItemList', itemListElement: GUIAS.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.titulo, url: inteiro(`guias/${g.caminho}`) })) }],
   });
 };
@@ -617,7 +617,7 @@ const paginaGuia = (g) => {
         <div class="meio-guia">
           <nav aria-label="Nesta página"><h2>Nesta página</h2><ol>${g.partes.map(([t]) => `<li><a href="#${ancora(t)}">${t}</a></li>`).join('')}</ol></nav>
           <div class="texto">
-${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n            ${h}`).join('\n')}
+${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n            ${h.replaceAll('{casa}', BASE)}`).join('\n')}
             <aside><p>${g.aqui}</p>${abrir(`Testar ${TESTE} dias`)}</aside>
             <footer>
               ${g.fontes.length ? `<h2 id="fontes">Fontes</h2>

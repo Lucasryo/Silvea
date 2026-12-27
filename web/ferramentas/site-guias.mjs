@@ -10,6 +10,8 @@ export const RECEITA_SEM_NUMERO = '2027-03-03';
 const lista = (...l) => `<ul>${l.map((x) => `<li>${x}</li>`).join('')}</ul>`;
 const passos = (...l) => `<ol>${l.map((x) => `<li>${x}</li>`).join('')}</ol>`;
 const p = (...l) => l.map((x) => `<p>${x}</p>`).join('');
+/** Leva a outro guia, de dentro do texto. `site.mjs` troca `{casa}` pelo começo do endereço. */
+const leva = (caminho, nome) => `<a href="{casa}guias/${caminho}/">${nome}</a>`;
 const tabela = (nome, alto, linhas) => `<div class="rola" tabindex="0" role="region" aria-label="${nome}"><table><thead><tr>${alto.map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${linhas.map(([a, ...r]) => `<tr><th scope="row">${a}</th>${r.map((x) => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
 const F = {
@@ -35,6 +37,12 @@ const F = {
   lgpd: ['Lei 13.709/2018, LGPD', 'https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm'],
   anpd2: ['Resolução CD/ANPD 2/2022, agentes de pequeno porte', 'https://www.normasbrasil.com.br/norma/resolucao-2-2022_426801.html'],
   anpd15: ['Resolução CD/ANPD 15/2024, incidente de segurança', 'https://www.legisweb.com.br/legislacao/?id=458235'],
+  cfpManual: ['CFP, manual de registro e documentos psicológicos (2025)', 'https://site.cfp.org.br/wp-content/uploads/2025/11/Manual_Orientativo.pdf'],
+  cfm2381: ['Resolução CFM 2.381/2024, documentos médicos', 'https://sistemas.cfm.org.br/normas/arquivos/resolucoes/BR/2024/2381_2024.pdf'],
+  cfm2475: ['Resolução CFM 2.475/2026, identificação do paciente', 'https://sistemas.cfm.org.br/normas/arquivos/resolucoes/BR/2026/2475_2026.pdf'],
+  cfm2382: ['Resolução CFM 2.382/2024, Atesta CFM (suspensa)', 'https://sistemas.cfm.org.br/normas/arquivos/resolucoes/BR/2024/2382_2024.pdf'],
+  lei5081: ['Lei 5.081/1966, exercício da odontologia', 'https://www.planalto.gov.br/ccivil_03/leis/l5081.htm'],
+  lei605: ['Lei 605/1949, falta por doença', 'https://www.planalto.gov.br/ccivil_03/leis/l0605.htm'],
   cochrane: ['Cochrane, lembretes por celular e comparecimento', 'https://pubmed.ncbi.nlm.nih.gov/24310741/'],
 };
 
@@ -182,5 +190,54 @@ export const GUIAS = [
     ],
     aqui: 'A Silvea foi pensada para responder bem a essas dez. Faça as mesmas perguntas a nós, e teste 14 dias com a sua clínica.',
     fontes: [],
+  },
+  {
+    caminho: 'mensagem-de-confirmacao', nome: 'Mensagem de confirmação', retrato: 'Mulher escreve no celular, com o caderno aberto na mesa', areas: null,
+    titulo: 'O que escrever na mensagem de confirmação de consulta?',
+    busca: 'Mensagem de confirmação de consulta: modelos | Silvea',
+    descricao: 'Modelos prontos para confirmar, lembrar e remarcar consulta por mensagem, o que não pode faltar no texto e o que é melhor nunca escrever nele.',
+    curta: 'Escreva quem está falando, o dia, a hora, com quem é e como responder. Termine com uma pergunta só: você vem? Deixe fora do texto o motivo da consulta, o nome do exame e o valor em aberto, porque a mensagem aparece na tela do celular e outra pessoa pode ler.',
+    partes: [
+      ['Modelos para copiar', p('Troque os nomes, que são inventados, e mande como está.') + lista('<b>Confirmar:</b> Oi, Rosa! Aqui é da Clínica Lumiar. Você tem horário amanhã, terça, às 15h, com a Dra. Marina. Você vem? Responda sim, não ou outro dia.', '<b>Lembrar no dia:</b> Oi, Rosa! Seu horário é hoje, às 15h, na Rua das Flores, 120. Até já.', '<b>Atendimento por vídeo:</b> Oi, Rosa! Seu horário por vídeo é amanhã, às 15h. Este é o link para entrar. Você pode?', '<b>Quem não respondeu:</b> Oi, Rosa! Ainda não sei se você vem amanhã, às 15h. Se não puder, me avise e eu ofereço a vaga a outra pessoa.', '<b>Remarcar:</b> Tudo bem, Rosa. Tenho quarta às 10h, quinta às 16h ou sexta às 9h. Qual fica melhor?')],
+      ['O que não pode faltar?', lista('O nome da clínica logo no começo. Número desconhecido sem nome parece golpe.', 'O dia da semana junto da data. É o que a pessoa confere na cabeça.', 'O endereço ou o link, para quem vem pela primeira vez.', 'Um jeito de dizer não. Quem pode remarcar com uma palavra avisa antes.')],
+      ['O que é melhor não escrever?', p('Dado de saúde é dado sensível no artigo 5º da LGPD, e o artigo 6º manda usar só o mínimo necessário. Para confirmar um horário, o mínimo é o horário. Por isso, deixe fora:') + lista('O motivo da consulta, a doença, o remédio e o nome do exame.', 'O resultado de qualquer coisa.', 'Quanto a pessoa deve.') + p('Se o exame pede preparo, diga que há um preparo e mande a orientação por um lugar que só ela abre.')],
+      ['Quando mandar?', p('Cedo o bastante para oferecer a vaga a outra pessoa se a resposta for não. Comece pela véspera e ajuste pelo que acontece na sua clínica. Horário longo é mais difícil de preencher, então peça a resposta antes.', `Lembrar funciona: os números estão no guia ${leva('faltas', 'como diminuir faltas')}.`)],
+    ],
+    aqui: 'Na Silvea, a mensagem de confirmação sai escrita, com o dia, a hora e um link para a pessoa responder. Você lê e manda, e quem não quer receber mensagem fica na lista de ligação.',
+    fontes: [F.lgpd, F.cochrane],
+  },
+  {
+    caminho: 'atestado-digital', nome: 'Atestado digital', retrato: 'Médica escreve em uma folha, ao lado do computador', areas: ['medica', 'odonto'],
+    titulo: 'Atestado digital vale? A empresa pode recusar?',
+    busca: 'Atestado médico digital: quando vale e o que ter | Silvea',
+    descricao: 'O atestado digital vale quando tem assinatura qualificada, com ICP-Brasil. Veja o que precisa constar, como a empresa confere e quando o CID pode aparecer.',
+    curta: 'Vale, desde que seja assinado com assinatura eletrônica qualificada, feita com certificado ICP-Brasil. Está no artigo 13 da Lei 14.063/2020. Ser digital não é motivo para recusa. O que a empresa pode fazer é conferir a assinatura e seguir a ordem de atestados que a Lei 605/1949 prevê para abonar a falta.',
+    partes: [
+      ['O que o atestado precisa ter?', p('Para o médico, a lista está nos artigos 2º e 4º da Resolução CFM 2.381/2024:') + lista('Nome do médico, CRM com o estado e RQE, quando houver.', 'Nome do paciente e CPF, quando houver.', 'Data de emissão e quantos dias de afastamento.', 'Telefone ou e-mail profissional, e o endereço.', 'Assinatura qualificada, se for digital. No papel, assinatura com carimbo ou número do CRM.') + p('Antes de emitir, confira um documento oficial com foto e o CPF. A Resolução CFM 2.475/2026 voltou a pedir isso de todos, inclusive de crianças.')],
+      ['Como a empresa confere?', passos('Peça o arquivo original. Foto, captura de tela e folha impressa não levam a assinatura junto.', 'Envie o arquivo ao validador do ITI, que é público e gratuito.', 'Veja se o nome de quem assinou é o do atestado e se nada mudou depois.')],
+      ['Então quando ela pode não aceitar?', p('A Lei 605/1949, artigo 6º, põe os atestados em ordem: primeiro o do médico da previdência, depois o do Sesc ou do Sesi, o da empresa ou indicado por ela, o do serviço público e, se não houver nenhum no lugar, o do médico que a pessoa escolher. Empresa com serviço médico próprio pode se apoiar nessa ordem.', 'Já o atestado eletrônico sem assinatura qualificada não vale, e aí a recusa está certa.')],
+      ['O CID precisa aparecer?', p('Não. O diagnóstico, com código ou sem, só entra por justa causa, por dever legal ou a pedido do paciente. Quando é ele quem pede, a concordância fica escrita no atestado e no prontuário.')],
+      ['Comparecimento é a mesma coisa?', p('Não. A declaração de comparecimento diz que a pessoa esteve na clínica e pode ser feita pela recepção. Ela não recomenda afastamento, e só abona a falta se o empregador aceitar.')],
+      ['Dentista pode dar atestado?', p('Pode, na área dele, inclusive para justificar falta ao emprego. Está na Lei 5.081/1966, artigo 6º. A Lei 14.063 fala em atestado médico, então o mais seguro é o dentista usar a mesma assinatura qualificada.')],
+      ['O Atesta CFM é obrigatório?', p('Hoje, não. A Resolução CFM 2.382/2024 criou a plataforma, mas o texto publicado pelo próprio conselho traz o aviso de que ela está suspensa por decisão judicial. Isso pode mudar, então confira antes de decidir.')],
+    ],
+    aqui: 'Na Silvea, o atestado sai em PDF assinado com o seu certificado e o seu PIN. Se o texto citar um CID, a tela pergunta se o paciente autorizou antes de emitir.',
+    fontes: [F.assinatura, F.cfm2381, F.cfm2475, F.lei605, F.lei5081, F.cfm2382, F.validar],
+  },
+  {
+    caminho: 'prontuario-psicologico', nome: 'Prontuário do psicólogo', retrato: 'Mãos anotam em uma prancheta, com o divã ao fundo', areas: ['psicologia'],
+    titulo: 'O que o psicólogo precisa registrar no prontuário?',
+    busca: 'Prontuário psicológico: o que registrar | Silvea',
+    descricao: 'As quatro partes que o CFP pede no prontuário psicológico, como escrever a evolução da sessão e o que fica fora dele, no registro que só você abre.',
+    curta: 'Quatro coisas: quem é a pessoa, o que ela procura e o objetivo do trabalho, a evolução de cada sessão com o que foi feito, e o encaminhamento ou o encerramento. Está na Resolução CFP 1/2009. A pessoa atendida tem direito de ler tudo, então o que é só seu fica em outro registro.',
+    partes: [
+      ['O que vai em cada parte?', lista('<b>Identificação:</b> nome completo ou social e contato. O manual do CFP recomenda também nascimento e documento e, se for criança ou adolescente, os responsáveis.', '<b>Demanda e objetivos:</b> por que a pessoa veio, o que foi combinado, com que frequência e por quanto tempo.', '<b>Evolução:</b> a data de cada sessão e uma síntese do que foi feito.', '<b>Encaminhamento ou encerramento:</b> como terminou, inclusive por desistência, para onde foi e por quê, com data e assinatura.')],
+      ['Prontuário ou registro documental?', lista('<b>Prontuário:</b> conta o atendimento, com sessões, objetivos e encaminhamentos. A pessoa atendida pode pedir e ler tudo.', '<b>Registro documental:</b> guarda o que não pode ser compartilhado, como hipóteses, folhas de teste e o que a pessoa pediu para não constar. Fica com o psicólogo, em sigilo.') + p('O prontuário é a forma prioritária. O registro documental entra quando é preciso restringir o acesso, e continua à disposição do conselho para fiscalização.')],
+      ['Como escrever a evolução?', lista('Resuma. Transcrever a sessão não é evolução, diz o manual do CFP.', 'Use palavras técnicas que a pessoa também entenda, porque ela pode ler.', 'Cite a fala dela só quando fizer falta.', 'Escreva logo depois da sessão, de preferência, e não deixe espaço em branco.') + p('Um exemplo inventado: 12/03, sessão 4. Falou da volta ao trabalho e do sono. Trabalhamos a rotina da noite. Combinado: registrar os horários até a próxima.')],
+      ['E no grupo ou na equipe?', p('Em grupo que se repete, há o registro do grupo e um de cada pessoa. Com outros profissionais, o prontuário é um só, e nele entra apenas o que a equipe precisa saber para cuidar.')],
+      ['Pode ser em sistema?', p('Pode. O CFP aceita papel e digital. No digital, confira se o sistema tem as quatro partes, mostra quem escreveu e protege o acesso, e conte à pessoa que recursos você usa.', `Sobre o prazo, veja ${leva('guardar-prontuario', 'por quanto tempo guardar o prontuário')}.`)],
+    ],
+    aqui: 'Na Silvea, a evolução é um texto livre e há uma anotação sigilosa à parte, que o sistema só abre para quem escreveu e que não vai para o papel. O que entra em cada uma é você quem decide.',
+    fontes: [F.cfp1, F.cfpManual],
   },
 ];
