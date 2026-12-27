@@ -233,7 +233,7 @@ export const PROFISSOES = [
   },
   {
     id: 'psicologia', area: 'psicologia', caminho: 'psicologia', nome: 'Psicologia', fala: 'psicologia',
-    busca: ['Sistema para psicólogo com prontuário sigiloso | Silvea',
+    busca: ['Sistema para psicólogos com prontuário sigiloso | Silvea',
       'Sistema para psicólogo e clínica de psicologia: anotação que só você abre, mapa das relações, sessão por vídeo, agenda, cobrança e assistente de IA.'],
     titulo: 'Sistema para psicólogo e clínica de psicologia',
     lema: 'O que é dito na sala fica na sala.',
@@ -311,7 +311,7 @@ export const PROFISSOES = [
   },
   {
     id: 'fonoaudiologia', area: 'fono', caminho: 'fonoaudiologia', nome: 'Fonoaudiologia', fala: 'fonoaudiologia',
-    busca: ['Sistema para fonoaudiólogo com prontuário | Silvea',
+    busca: ['Software para fonoaudiologia com prontuário | Silvea',
       'Sistema para fonoaudiólogo com ficha de fala e deglutição, boca e garganta em corte para explicar à família, treino por link e assistente de IA.'],
     titulo: 'Sistema para fonoaudiólogo',
     lema: 'Toda voz encontra o seu lugar.',
@@ -428,7 +428,7 @@ export const PROFISSOES = [
   },
   {
     id: 'podologia', area: 'podologia', caminho: 'podologia', nome: 'Podologia', fala: 'podologia',
-    busca: ['Sistema para podólogo com mapa do pé | Silvea',
+    busca: ['Sistema para podologia com mapa do pé | Silvea',
       'Sistema para podólogo e clínica de podologia: mapa do pé, fotos em série, material esterilizado rastreado, aviso de retorno, agenda e assistente de IA.'],
     titulo: 'Sistema para podólogo e clínica de podologia',
     lema: 'Tudo se apoia aqui.',
