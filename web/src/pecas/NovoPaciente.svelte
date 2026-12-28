@@ -16,7 +16,7 @@
   import type { Parecida } from './parecida';
 
   /** Ficha nova: só o nome segura. O resto entra se a pessoa estiver com o documento na mão, ou depois. `jaTinha` diz que a pessoa escolheu uma ficha que a clínica já guardava. */
-  const { nome: comeco = '', onpronto }: { nome?: string; onpronto: (p: Paciente, jaTinha?: boolean) => void } = $props();
+  const { nome: comeco = '', curto = false, botao = 'Criar a ficha', forte = true, onpronto }: { nome?: string; /** Só nome e telefone, dentro da página: o resto fica para a ficha. */ curto?: boolean; botao?: string; forte?: boolean; onpronto: (p: Paciente, jaTinha?: boolean) => void } = $props();
   // svelte-ignore state_referenced_locally
   let nome = $state(comeco);
   let nascimento = $state('');
@@ -116,15 +116,18 @@
 </script>
 
 {#snippet ruim(c: Campo)}{#if ruins[c]}<small class="erro" id="{eid}{c}" role="alert">{ruins[c]}</small>{/if}{/snippet}
+{#snippet fone()}<label class="campo"><span>{curto ? 'Telefone, se tiver à mão' : 'Telefone'}</span><input class="entrada" type="tel" bind:value={telefone} maxlength="21" autocomplete="off" placeholder="(11) 90000-0000" oninput={() => { telefone = arruma(telefone); delete ruins.telefone; }} aria-invalid={ruins.telefone ? 'true' : undefined} aria-describedby={ruins.telefone ? `${eid}telefone` : undefined} />{@render ruim('telefone')}</label>{/snippet}
 
 {#if pal.bicho}{#await import('../areas/animal/NovoAnimal.svelte') then { default: NovoAnimal }}<NovoAnimal nome={comeco} {onpronto} />{/await}
 {:else}
 {#if parecidas.length}{#await import('./Parecidas.svelte') then { default: Parecidas }}<Parecidas itens={parecidas} {indo} {erro} onusa={usa} onoutra={eOutra} onvolta={() => { parecidas = []; erro = ''; }} />{/await}{/if}
 <form class="pilha" novalidate onsubmit={salva} bind:this={form} hidden={parecidas.length > 0}>
-  <label class="campo"><span>Nome completo</span><input class="entrada" bind:value={nome} autocomplete="off" data-foco {@attach aoChegar} oninput={() => delete ruins.nome} aria-invalid={ruins.nome ? 'true' : undefined} aria-describedby={ruins.nome ? `${eid}nome` : undefined} />{@render ruim('nome')}</label>
+  <label class="campo"><span>Nome completo</span><input class="entrada" bind:value={nome} autocomplete="off" data-foco {@attach !curto || matchMedia('(hover: hover)').matches ? aoChegar : undefined} oninput={() => delete ruins.nome} aria-invalid={ruins.nome ? 'true' : undefined} aria-describedby={ruins.nome ? `${eid}nome` : undefined} />{@render ruim('nome')}</label>
+  {#if curto}{@render fone()}
+  {:else}
   <div class="dois">
     <label class="campo"><span>Nascimento</span><input class="entrada" type="date" min="1900-01-01" max={sessao.hoje} bind:this={dia} bind:value={nascimento} oninput={() => delete ruins.nascimento} aria-invalid={ruins.nascimento ? 'true' : undefined} aria-describedby={ruins.nascimento ? `${eid}nascimento` : undefined} />{@render ruim('nascimento')}</label>
-    <label class="campo"><span>Telefone</span><input class="entrada" type="tel" bind:value={telefone} maxlength="21" autocomplete="off" placeholder="(11) 90000-0000" oninput={() => { telefone = arruma(telefone); delete ruins.telefone; }} aria-invalid={ruins.telefone ? 'true' : undefined} aria-describedby={ruins.telefone ? `${eid}telefone` : undefined} />{@render ruim('telefone')}</label>
+    {@render fone()}
   </div>
   <Escolhe valor={convenio} onmuda={(x) => { if (x !== convenio) numero = validade = ''; convenio = x; }} />
   {#if convenio}{#key convenio}<Carteirinha convenio={quem} pessoa={nome.trim()} bind:numero bind:validade />{/key}{/if}
@@ -136,8 +139,9 @@
   {:else}
     <button type="button" class="abre" aria-expanded="false" onclick={() => (mais = true)}><b>CPF e endereço</b><small>{pal.receita ? 'Receita e documento usam os dois.' : 'Os documentos usam os dois.'} Dá para completar depois.</small></button>
   {/if}
+  {/if}
   <p class="erro" role="alert">{erro}</p>
-  <div class="pe"><button class="bt tinta todo" disabled={indo}>{#if indo}<span class="girando"></span>{/if}Criar a ficha</button></div>
+  <div class={{ pe: !curto }}><button class={['bt', 'todo', { tinta: forte }]} disabled={indo}>{#if indo}<span class="girando"></span>{/if}{botao}</button></div>
 </form>{/if}
 
 <style>

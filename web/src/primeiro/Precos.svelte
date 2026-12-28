@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { leReais, noCampo, reais } from '../nucleo/dinheiro';
+  import { onMount, tick } from 'svelte';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { leReais, noCampo } from '../nucleo/dinheiro';
   import { duracao } from '../nucleo/tempo';
   import { semAcento } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
@@ -8,75 +10,141 @@
   import Pop from '../pecas/Pop.svelte';
   import Trecho from '../pecas/Trecho.svelte';
   import type { Catalogo } from '../salas/catalogo.svelte';
-  import { CORES } from '../salas/catalogo';
-  import { guardaDuracao, guardaNome, guardaPreco } from '../salas/guarda';
+  import { CORES, type Tipo } from '../salas/catalogo';
+  import { guardaDuracao, guardaNome, mudaPreco, SO_O_VALOR } from '../salas/guarda';
 
-  /** O que a clínica atende, numa frase por atendimento, já escrita com o que quase toda clínica tem. Falta acertar o tempo e o preço. */
-  const { c, atendem }: { c: Catalogo; atendem: Id[] } = $props();
+  /** O que a clínica atende, já escrito com o que quase toda clínica tem. O preço é o que falta, então ele é o campo aberto. */
+  const { c, atendem, onsegue }: { c: Catalogo; atendem: Id[]; /** Enter no último preço. */ onsegue: () => void } = $props();
   const v = $derived(c.em('tipos'));
-  const semPreco = $derived(v.filter((t) => t.preco === null).length);
-  type Parte = 'nome' | 'dura' | 'preco';
-  let pop = $state.raw<{ q: Parte; id: Id; de: Origem } | null>(null);
-  const alvo = $derived(v.find((t) => t.id === pop?.id));
-  let escrito = $state('');
-  let ruim = $state('');
+
+  /** O que está no campo e ainda não foi guardado. Sem nada aqui, o campo mostra o que a clínica tem. */
+  let escrito = $state<Record<Id, string>>({});
+  let ruins = $state<Record<Id, string>>({});
+  const campos: Record<Id, HTMLInputElement | undefined> = {};
+  /** Uma gravação por vez em cada atendimento: a seguinte espera e parte da ficha já nova. */
+  const indoJa: Record<Id, Promise<boolean> | undefined> = {};
+  const ficha = (id: Id): Tipo | undefined => v.find((t) => t.id === id);
+
+  async function poe(id: Id): Promise<boolean> {
+    const x = escrito[id]?.trim();
+    if (x === undefined) return (await indoJa[id]) ?? true;
+    const valor = x ? leReais(x) : null;
+    if (x && valor === null) {
+      ruins[id] = SO_O_VALOR;
+      return false;
+    }
+    await indoJa[id];
+    const t = ficha(id);
+    if (t && t.preco !== valor) {
+      // O primeiro preço já se vê no campo, e o recado cobriria o botão de seguir. Trocar ou apagar avisa, com Desfazer.
+      indoJa[id] = t.preco === null ? avisos.quieto(() => mudaPreco(c, t, valor)).then((q) => q.r) : mudaPreco(c, t, valor);
+      // Não guardou: o que a pessoa escreveu continua no campo.
+      if (!(await indoJa[id])) return false;
+    }
+    if (escrito[id]?.trim() === x) delete escrito[id];
+    return true;
+  }
+  async function tira(id: Id): Promise<void> {
+    await indoJa[id];
+    const t = ficha(id);
+    if (t && (await c.muda('tipos', t, { ativo: false }, `${t.nome} saiu da lista.`))) delete escrito[id];
+  }
+  /** Do preço para o próximo preço, como numa planilha. O nome e o tempo ficam no caminho de volta. */
+  function anda(e: KeyboardEvent, id: Id): void {
+    if (e.key !== 'Enter' && (e.key !== 'Tab' || e.shiftKey)) return;
+    const depois = v[v.findIndex((t) => t.id === id) + 1];
+    if (depois) campos[depois.id]?.focus();
+    else if (e.key === 'Enter') onsegue();
+    else return;
+    e.preventDefault();
+  }
+  onMount(() => {
+    // No celular o foco abriria o teclado por cima da lista.
+    const falta = matchMedia('(hover: hover)').matches && v.find((t) => t.preco === null);
+    if (falta) campos[falta.id]?.focus({ preventScroll: true });
+  });
+
+  export const temPreco = (): boolean => v.some((t) => t.preco !== null || Boolean(escrito[t.id]?.trim()));
+  /** Guarda o que ainda está nos campos. Falso quando algum precisa de conserto, e o cursor vai para ele. */
+  export async function salva(): Promise<boolean> {
+    for (const { id } of v) {
+      if (await poe(id)) continue;
+      campos[id]?.focus();
+      return false;
+    }
+    return nome.trim() || preco.trim() ? cria() : true;
+  }
+
+  let outro = $state(false);
+  let campoNome = $state<HTMLInputElement>();
   let nome = $state('');
   let preco = $state('');
   let erro = $state('');
   let indo = $state(false);
-  const TEMPOS = [15, 20, 30, 40, 50, 60, 90, 120];
-  const TITULO: Record<Parte, string> = { nome: 'Como se chama?', dura: 'Quanto tempo dura?', preco: 'Quanto custa?' };
+  async function cria(): Promise<boolean> {
+    const n = nome.trim();
+    const p = preco.trim() ? leReais(preco) : null;
+    erro = n.length < 2 ? 'Escreva o nome do atendimento.' : preco.trim() && p === null ? SO_O_VALOR : v.some((t) => semAcento(t.nome) === semAcento(n)) ? `${n} já está na lista.` : '';
+    if (erro || indo) return false;
+    indo = true;
+    const cor = CORES.find((x) => !v.some((t) => t.cor?.toLowerCase() === x.v.toLowerCase()))?.v ?? null;
+    const foi = await c.cria('tipos', n, { duracao_min: 30, cor, preparo: null, preco: p, retorno_dias: null, online: false, por_video: false, profissionais: atendem.map((id) => ({ id, duracao_min: null, preco: null })) }, `${n} entrou na lista.`);
+    if (foi) {
+      nome = preco = '';
+      outro = false;
+    }
+    indo = false;
+    return Boolean(foi);
+  }
 
-  const abre = (q: Parte, t: (typeof v)[number]) => (e: Event): void => {
-    escrito = q === 'nome' ? t.nome : q === 'dura' ? duracao(t.duracao_min) : noCampo(t.preco);
+  const TEMPOS = [15, 20, 30, 40, 50, 60, 90, 120];
+  let pop = $state.raw<{ q: 'nome' | 'dura'; id: Id; de: Origem } | null>(null);
+  const alvo = $derived(pop && ficha(pop.id));
+  let texto = $state('');
+  let ruim = $state('');
+  const abre = (q: 'nome' | 'dura', t: Tipo) => (e: Event): void => {
+    texto = q === 'nome' ? t.nome : duracao(t.duracao_min);
     ruim = '';
     pop = { q, id: t.id, de: origemDe(e) };
   };
-  function guarda(e: SubmitEvent, fecha: () => void): void {
-    e.preventDefault();
+  async function guarda(x: string, fecha: () => void): Promise<void> {
+    await indoJa[pop!.id];
     if (!pop || !alvo) return;
-    const faz = { nome: guardaNome, dura: guardaDuracao, preco: guardaPreco }[pop.q];
-    ruim = faz(c, alvo, escrito.trim()) ?? '';
+    ruim = (pop.q === 'nome' ? guardaNome : guardaDuracao)(c, alvo, x.trim()) ?? '';
     if (!ruim) fecha();
   }
-  async function cria(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
-    const n = nome.trim();
-    const p = preco.trim() ? leReais(preco) : null;
-    if (n.length < 2) return void (erro = 'Escreva o nome do atendimento.');
-    if (preco.trim() && p === null) return void (erro = 'Escreva só o valor, como 400 ou 80,50.');
-    if (v.some((t) => semAcento(t.nome) === semAcento(n))) return void (erro = `${n} já está na lista.`);
-    indo = true;
-    const cor = CORES.find((x) => !v.some((t) => t.cor?.toLowerCase() === x.v.toLowerCase()))?.v ?? null;
-    if (await c.cria('tipos', n, { duracao_min: 30, cor, preparo: null, preco: p, retorno_dias: null, online: false, por_video: false, profissionais: atendem.map((id) => ({ id, duracao_min: null, preco: null })) }, `${n} entrou na lista.`)) nome = preco = erro = '';
-    indo = false;
-  }
+  const eid = $props.id();
 </script>
 
 {#each v as t (t.id)}
   <div class="linha-preco surge">
-    <p><Trecho nome="{t.nome}. Trocar o nome" onabre={abre('nome', t)}>{t.nome}</Trecho> dura <Trecho nome="{duracao(t.duracao_min)}. Trocar o tempo" onabre={abre('dura', t)}>{duracao(t.duracao_min)}</Trecho> {t.preco === 0 ? 'e' : 'e custa'} <Trecho nome="Preço de {t.nome}: {t.preco === null ? 'falta dizer' : t.preco ? reais(t.preco) : 'não é cobrado'}. Trocar" fraco={t.preco === null} onabre={abre('preco', t)}>{t.preco === null ? 'quanto?' : t.preco ? reais(t.preco) : 'não é cobrado'}</Trecho></p>
-    <button type="button" class="bt solto so" aria-label="Tirar {t.nome}" disabled={v.length < 2} onclick={() => c.muda('tipos', t, { ativo: false }, `${t.nome} saiu da lista.`)}><Icone nome="x" /></button>
+    <div class="cresce">
+      <b><Trecho nome="{t.nome}. Trocar o nome" onabre={abre('nome', t)}>{t.nome}</Trecho></b>
+      <small><Trecho nome="{duracao(t.duracao_min)}. Trocar o tempo" onabre={abre('dura', t)}>{duracao(t.duracao_min)}</Trecho>{#if t.preco === 0}{' '}e não é cobrado{/if}</small>
+    </div>
+    <label class="quanto"><i aria-hidden="true">R$</i><input class="entrada" inputmode="decimal" maxlength="14" autocomplete="off" enterkeyhint="next" aria-label="Preço de {t.nome}, em reais" aria-invalid={ruins[t.id] ? 'true' : undefined} aria-describedby={ruins[t.id] ? `${eid}${t.id}` : undefined} bind:this={campos[t.id]} value={escrito[t.id] ?? noCampo(t.preco)} oninput={(e) => { escrito[t.id] = e.currentTarget.value; delete ruins[t.id]; }} onchange={() => void poe(t.id)} onkeydown={(e) => anda(e, t.id)} /></label>
+    <button type="button" class="bt solto so" aria-label="Tirar {t.nome}" disabled={v.length < 2} onclick={() => tira(t.id)}><Icone nome="x" /></button>
+    {#if ruins[t.id]}<p class="erro" id="{eid}{t.id}" role="alert">{ruins[t.id]}</p>{/if}
   </div>
 {/each}
-<form class="outro" onsubmit={cria}>
-  <input class="entrada cresce" maxlength="80" aria-label="Outro atendimento" placeholder="Outro atendimento" autocomplete="off" bind:value={nome} oninput={() => (erro = '')} />
-  <input class="entrada quanto" inputmode="decimal" aria-label="Preço do outro atendimento" placeholder="Preço" maxlength="14" autocomplete="off" bind:value={preco} oninput={() => (erro = '')} />
-  <button class="bt" disabled={indo || nome.trim().length < 2}>Incluir</button>
-</form>
-{#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-{#if semPreco}<p class="miudo">Sem preço também dá para marcar.</p>{/if}
+{#if outro}
+  <form class="linha-preco surge" novalidate onsubmit={(e) => { e.preventDefault(); void cria(); }}>
+    <input class="entrada cresce" maxlength="80" aria-label="Nome do atendimento" placeholder="Nome do atendimento" autocomplete="off" bind:this={campoNome} bind:value={nome} oninput={() => (erro = '')} />
+    <label class="quanto"><i aria-hidden="true">R$</i><input class="entrada" inputmode="decimal" aria-label="Preço, em reais" maxlength="14" autocomplete="off" bind:value={preco} oninput={() => (erro = '')} /></label>
+    <button class="bt" disabled={indo}>Incluir</button>
+    {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+  </form>
+{:else}<button type="button" class="bt link outro" onclick={async () => { outro = true; await tick(); campoNome?.focus(); }}>Incluir outro atendimento</button>{/if}
 
 {#if pop && alvo}
-  <Pop capa="preco" titulo={TITULO[pop.q]} sub={pop.q === 'nome' ? '' : alvo.nome} de={pop.de} largura={320} onfecha={() => (pop = null)}>
+  <Pop capa="preco" titulo={pop.q === 'nome' ? 'Como se chama?' : 'Quanto tempo dura?'} sub={pop.q === 'nome' ? '' : alvo.nome} de={pop.de} largura={320} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}
-      {#if pop!.q === 'dura'}<div class="tempos">{#each TEMPOS as m (m)}<button type="button" class="pilula" aria-pressed={alvo!.duracao_min === m} onclick={() => { guardaDuracao(c, alvo!, String(m)); fecha(); }}>{duracao(m)}</button>{/each}</div>{/if}
-      <form class="um" novalidate onsubmit={(e) => guarda(e, fecha)}>
-        <label class="campo cresce"><span class={{ 'so-leitor': pop!.q !== 'dura' }}>{pop!.q === 'dura' ? 'Outro tempo' : TITULO[pop!.q]}</span><input class="entrada" data-foco maxlength={pop!.q === 'nome' ? 80 : 14} inputmode={pop!.q === 'preco' ? 'decimal' : 'text'} placeholder={pop!.q === 'preco' ? 'R$ 0,00' : ''} autocomplete="off" aria-invalid={ruim ? 'true' : undefined} bind:value={escrito} /></label>
+      {#if pop!.q === 'dura'}<div class="tempos">{#each TEMPOS as m (m)}<button type="button" class="pilula" aria-pressed={alvo!.duracao_min === m} onclick={() => guarda(String(m), fecha)}>{duracao(m)}</button>{/each}</div>{/if}
+      <form class="um" novalidate onsubmit={(e) => { e.preventDefault(); void guarda(texto, fecha); }}>
+        <label class="campo cresce"><span class={{ 'so-leitor': pop!.q === 'nome' }}>{pop!.q === 'dura' ? 'Outro tempo' : 'Nome'}</span><input class="entrada" data-foco maxlength={pop!.q === 'nome' ? 80 : 14} autocomplete="off" aria-invalid={ruim ? 'true' : undefined} bind:value={texto} /></label>
         <button class="bt tinta">Guardar</button>
       </form>
-      {#if ruim}<p class="ruim" role="alert">{ruim}</p>{/if}
-      {#if pop!.q === 'preco' && alvo!.preco !== 0}<button type="button" class="bt solto nao" onclick={() => { guardaPreco(c, alvo!, '0'); fecha(); }}>Não é cobrado</button>{/if}
+      {#if ruim}<p class="erro" role="alert">{ruim}</p>{/if}
     {/snippet}
   </Pop>
 {/if}
@@ -84,42 +152,63 @@
 <style>
   .linha-preco {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    min-height: 54px;
-    padding: 6px 8px 6px 16px;
+    gap: 6px 8px;
+    min-height: 62px;
+    padding: 9px 6px 9px 16px;
     border-bottom: 1px solid var(--linha);
   }
-  .linha-preco p {
-    flex: 1;
+  .cresce {
     min-width: 0;
-    font-size: 15.5px;
-    line-height: 1.75;
+  }
+  /* O nome quebra dentro do lugar dele: o preço e o X não descem de linha. */
+  .linha-preco > .cresce {
+    flex: 1 1 0;
+    overflow-wrap: anywhere;
+  }
+  b,
+  .linha-preco small {
+    display: block;
+  }
+  b {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .linha-preco small {
+    margin-top: 2px;
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
+  .quanto {
+    position: relative;
+    width: 128px;
+    flex: none;
+  }
+  .quanto i {
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    color: var(--tinta-3);
+    font-style: normal;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+  .quanto .entrada {
+    padding-left: 36px;
   }
   .so {
     flex: none;
     color: var(--tinta-3);
   }
+  form .bt {
+    flex: none;
+  }
+  .linha-preco .erro {
+    flex-basis: 100%;
+  }
   .outro {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 8px 10px 14px;
-  }
-  .outro .bt {
-    flex: none;
-  }
-  .outro .cresce {
-    min-width: 0;
-  }
-  .quanto {
-    width: 96px;
-    flex: none;
-    text-align: right;
-  }
-  .erro,
-  .miudo {
-    padding: 0 16px 12px;
+    margin: 4px 7px;
   }
   .tempos {
     display: flex;
@@ -138,17 +227,36 @@
   .um .bt {
     min-height: var(--alvo-g);
   }
-  .ruim {
+  .um + .erro {
     margin-top: 8px;
-    color: var(--critico);
-    font-size: 13px;
-  }
-  .nao {
-    margin: 8px 0 0 -13px;
   }
   @media (max-width: 480px) {
     .quanto {
-      width: 78px;
+      width: 112px;
+    }
+    /* O nome novo precisa da linha inteira para se ler. */
+    form.linha-preco > .cresce {
+      flex-basis: 100%;
+    }
+    form .quanto {
+      flex: 1;
+    }
+  }
+  /* Celular estreito: o nome fica inteiro na linha dele, com o X, e o preço desce. */
+  @media (max-width: 360px) {
+    div.linha-preco > .cresce {
+      flex-basis: calc(100% - 60px);
+    }
+    div .so {
+      order: 1;
+    }
+    div .quanto {
+      order: 2;
+      margin-right: 10px;
+      flex: 1;
+    }
+    .linha-preco .erro {
+      order: 3;
     }
   }
 </style>
