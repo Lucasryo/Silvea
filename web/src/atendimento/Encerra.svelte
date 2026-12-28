@@ -36,9 +36,11 @@
   const faz = $derived((pergunta && f.servicos?.itens) || []);
   const marcado = $derived(pergunta ? f.servicos?.marcado : null);
   let foi = $state('');
+  /** O que aparece escolhido, por ela ou pela recepção. É isto que vai para o servidor: trocado do outro lado, vale o que ela viu. */
+  const naTela = $derived(marcado?.fechado ? '' : foi || marcado?.tipo_id || '');
   let semLista = $state('');
   const sabe = $derived(!pergunta || Boolean(f.servicos));
-  const pronto = $derived(!trava && sabe && (faz.length < 2 || Boolean(foi || marcado)));
+  const pronto = $derived(!trava && sabe && (faz.length < 2 || Boolean(naTela || marcado)));
   async function busca(): Promise<void> {
     semLista = '';
     try {
@@ -94,8 +96,8 @@
     const x = t;
     let valeu: string | null;
     try {
-      // Só vai o que ela escolheu: o que a recepção marcou, e o serviço único, o servidor já sabe.
-      valeu = await f.encerra(pin, marcado?.fechado ? '' : foi);
+      // Sem nada escolhido na tela, é serviço único ou horário já fechado: o servidor sabe qual é.
+      valeu = await f.encerra(pin, naTela);
     } catch (e) {
       if (ehErro(e, 'falta_servico', 'servico_de_outro')) void busca();
       throw e;
@@ -129,7 +131,7 @@
   {#if semLista && !f.servicos}<p class="aviso" role="alert">A lista de serviços não abriu. {semLista} <button class="bt link" onclick={() => void busca()}>Tentar de novo</button></p>
   {:else if !sabe && naRede}<p class="miudo" role="status">Vendo os serviços desta consulta.</p>
   {:else if marcado?.fechado}<p class="miudo">A recepção já fechou este horário como {marcado.nome}.</p>
-  {:else if faz.length > 1 || (marcado && !faz.some((x) => x.id === marcado.tipo_id))}{#await import('./OQueFoi.svelte') then { default: OQueFoi }}<OQueFoi paciente={f.dados.paciente.id} prof={f.dados.profissional.id} servicos={faz} {marcado} tipo={foi || marcado?.tipo_id || ''} onescolhe={(t) => (foi = t)} />{:catch}<p class="aviso" role="alert">A lista de serviços não abriu. O texto está guardado. <button class="bt link" onclick={() => location.reload()}>Tentar de novo</button></p>{/await}{/if}
+  {:else if faz.length > 1 || (marcado && !faz.some((x) => x.id === marcado.tipo_id))}{#await import('./OQueFoi.svelte') then { default: OQueFoi }}<OQueFoi paciente={f.dados.paciente.id} prof={f.dados.profissional.id} servicos={faz} {marcado} tipo={naTela} onescolhe={(t) => (foi = t)} />{:catch}<p class="aviso" role="alert">A lista de serviços não abriu. O texto está guardado. <button class="bt link" onclick={() => location.reload()}>Tentar de novo</button></p>{/await}{/if}
   {#if tratamentos.length}
     <div class="campo"><span>No tratamento</span><div class="linha quebra" role="group" aria-label="Conta no tratamento">
       {#each tratamentos as x (x.id)}<button type="button" class="pilula" aria-pressed={conta === x.id} onclick={() => (escolha = x.id)}>Conta como sessão {x.feitas + 1} de {x.total}{tratamentos.length > 1 ? `, ${x.nome}` : ''}</button>{/each}
