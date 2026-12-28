@@ -39,7 +39,23 @@ begin
     where o.clinica_id = clinica_atual() and o.id = x.id and o.abatido <> x.certo;
 end $$;
 
--- 3. O que já estava gravado pelo preço cheio. Cada atendimento leva a parte dele no desconto e no que foi devolvido, com
+-- 3. Cancelar a conta, ou desligar o atendimento dela, tira também o desconto que veio dela. Na linha já repassada por valor
+--    fixo o banco recusava, porque só deixava mudar o pagamento. O valor fixo não depende do desconto: o repasse fica igual.
+--    O desconto que é só da linha continua preso. Desfazer traz de volta o que saiu.
+do $$ declare
+  f text := pg_get_functiondef('producao_no_mes()'::regprocedure);
+  de text := '    raise exception ''esta linha já foi repassada'''; begin
+  if position(de in f) = 0 then raise exception 'producao_no_mes mudou'; end if;
+  execute replace(f, de, '    if old.repasse_fixo and new.situacao <> ''cancelado'' and new.lancamento_id is distinct from old.lancamento_id
+       and (new.abatido = 0 or desfazendo()) and new.desconto - new.abatido = old.desconto - old.abatido
+       and to_jsonb(new) - pagamento - ''{desconto,abatido,desconto_nome}''::text[]
+         = to_jsonb(old) - pagamento - ''{desconto,abatido,desconto_nome}''::text[] then
+      return new;
+    end if;
+' || de);
+end $$;
+
+-- 4. O que já estava gravado pelo preço cheio. Cada atendimento leva a parte dele no desconto e no que foi devolvido, com
 --    a mesma repartição de `acerta`, em producao.rs. Ficam como estão: o que já foi repassado em mês fechado, o que tem
 --    desconto escrito à mão, que pode ser este mesmo, e a devolução que já virou ajuste no repasse. Quantos são, diz
 --    ferramentas/desconto_antigo.sql, que só lê.

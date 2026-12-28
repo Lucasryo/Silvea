@@ -248,7 +248,7 @@ async fn o_que_nasceu_pelo_cheio_se_acerta_menos_o_ja_repassado(dono: PgPool) {
         confere(v, 0).await;
     }
     let (_, acerto) = include_str!("../../../../../banco/migracoes/0132_desconto_chega_a_quem_atendeu.sql")
-        .split_once("-- 3. ")
+        .split_once("-- 4. ")
         .unwrap();
     // A segunda vez não acha mais nada para acertar.
     for _ in 0..2 {
@@ -258,6 +258,84 @@ async fn o_que_nasceu_pelo_cheio_se_acerta_menos_o_ja_repassado(dono: PgPool) {
         confere(aberto, 5000).await;
     }
     assert_eq!(p.conta("select sum(versao)::bigint from producao where abatido > 0").await, 5);
+}
+
+/// Repassado por valor fixo e com o mês fechado, o atendimento ainda larga a conta: cancelar e desligar tiram o desconto que
+/// veio dela, tenha ele sido dado antes ou depois da consulta. O repasse fechado não muda, e desfazer traz tudo de volta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn mes_fechado_com_valor_fixo_ainda_larga_a_conta_com_desconto(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(None).await;
+    p.regra(json!({ "tipo": "fixo", "valor": 4500 })).await;
+    // Desconto antes de a consulta acabar, desliga em vez de cancelar, conta já paga.
+    let casos = [
+        (true, false, false),
+        (true, false, true),
+        (true, true, true),
+        (false, false, false),
+        (false, false, true),
+        (false, true, true),
+    ];
+    let mut contas = vec![];
+    for ((antes, desliga, paga), minutos) in casos.into_iter().zip((0..).step_by(60)) {
+        let v = b.marca(minutos).await;
+        let conta = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 35_000, "vence_em": p.hoje.to_string(),
+            "paciente_id": p.paciente(), "compromisso_id": v });
+        let l = p.certo(Financeiro, "POST", "/caixa", conta).await["itens"][0].clone();
+        if !antes {
+            b.passa(v, "finalizado").await;
+        }
+        let menos = json!({ "versao": 1, "valor": 5000, "motivo": "Cliente antigo", "pin": apoio::PIN });
+        let l = p.certo(Financeiro, "POST", &rota("/caixa/{}/desconto", &l), menos).await;
+        if antes {
+            b.passa(v, "finalizado").await;
+        }
+        let f = b.da_visita(v).await;
+        assert_eq!([&f["desconto"], &f["abatido"]], [&json!(5000), &json!(5000)], "{f}");
+        contas.push((v, l, desliga, paga));
+    }
+    let aberto = p.repasses(&p.mes()).await;
+    assert_eq!(aberto["total"], 6 * 4500);
+    let (st, r) = p.fecha(&p.mes(), &aberto["total"]).await;
+    assert_eq!(st.as_u16(), 200, "{r}");
+    let fechado = p.repasses(&p.mes()).await;
+    let confere = async |v: Uuid, situacao: &str, desconto: i64, conta: &Value| {
+        let f = b.da_visita(v).await;
+        assert_eq!(
+            [&f["situacao"], &f["desconto"], &f["abatido"], &f["lancamento_id"]],
+            [&json!(situacao), &json!(desconto), &json!(desconto), conta],
+            "{f}"
+        );
+    };
+    for (v, l, desliga, paga) in contas {
+        let l = if paga { p.confirma(&l, 0).await } else { l };
+        let era = if paga { "recebido" } else { "aguarda" };
+        confere(v, era, 5000, &l["id"]).await;
+        if desliga {
+            let f = b.da_visita(v).await;
+            let r = rota("/producao/{}", &f);
+            // Sem largar a conta, o desconto continua preso.
+            let mexe = json!({ "versao": f["versao"], "desconto": 1 });
+            assert_eq!(p.erro(Gerencia, "PATCH", &r, mexe).await, e(409, "mes_fechado"));
+            let tira = json!({ "versao": f["versao"], "lancamento_id": null });
+            p.certo(Gerencia, "PATCH", &r, tira).await;
+        } else {
+            let cancela = json!({ "versao": l["versao"], "motivo": "Cobrada por engano", "pin": apoio::PIN });
+            p.certo(Financeiro, "POST", &rota("/caixa/{}/cancelar", &l), cancela).await;
+        }
+        confere(v, "aguarda", 0, &Value::Null).await;
+        let fez = p.b.passo(0).await;
+        for (ida, situacao, desconto, conta) in
+            [("desfazer", era, 5000, &l["id"]), ("refazer", "aguarda", 0, &Value::Null)]
+        {
+            let (st, r) = p.b.volta(0, Gerencia, fez, ida).await;
+            assert_eq!((st.as_u16(), r["pode"] == json!(false)), (200, false), "{ida}: {r}");
+            confere(v, situacao, desconto, conta).await;
+        }
+    }
+    assert_eq!(p.repasses(&p.mes()).await["total"], fechado["total"]);
+    assert_eq!(p.conta("select count(*) from repasse_ajustes").await, 0);
 }
 
 /// Ligar à mão um atendimento a uma conta com desconto dá o mesmo que descontar depois de ligar.
