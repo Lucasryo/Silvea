@@ -1,6 +1,7 @@
 import { semAcento } from '../nucleo/texto';
+import { entre } from './tomar';
 
-const NUMERO = /^(?:\d+|uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta)$/;
+const NUMERO = new RegExp(`^(?:\\d+|${entre(1, 999)})$`);
 const TEMPO = /^(?:dias?|semanas?|mes(?:es)?)$/;
 const SEMANA = /^(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)$/;
 /** O pedaço que fala de outra coisa: "medir a pressão 2 vezes por semana" não diz quando tomar. */
@@ -14,7 +15,8 @@ export function temDiasCertos(frase: string): boolean {
   /** Depois de "a cada" ou "de 3 em": passa de um dia? */
   const espaca = (n: number): boolean => {
     let k = n;
-    while (NUMERO.test(em(k))) k++;
+    // "Vinte e um" é um número só.
+    while (NUMERO.test(em(k)) || (k > n && em(k) === 'e' && NUMERO.test(em(k + 1)))) k++;
     if (tempo(k)) return !em(k).startsWith('dia') || (k > n && !/^(?:1|uma?)$/.test(em(n)));
     const h = /^(\d+)(?:h|hs|horas?)$/.exec(em(n) + (k > n ? em(k) : ''));
     return Boolean(h && +h[1]! > 24);

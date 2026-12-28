@@ -101,7 +101,7 @@ const DEZENAS: [&str; 8] =
 const CENTENAS: [&str; 4] = ["cem", "cento", "duzentos", "trezentos"];
 
 /// Número de dias como se escreve em receita, em algarismo ou por extenso. "Meio dia" é hora.
-fn numero(x: &str) -> bool {
+pub(crate) fn numero(x: &str) -> bool {
     [&UNIDADES[..], &DEZ_A_DEZENOVE, &DEZENAS, &CENTENAS].iter().any(|l| l.contains(&x))
         || (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
 }

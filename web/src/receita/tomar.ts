@@ -24,7 +24,7 @@ conta(20, 10, 'vinte trinta quarenta cinquenta sessenta setenta oitenta noventa'
 conta(100, 100, 'cem duzentos trezentos');
 /** `7`, `1,5`, `sete` e, somando as partes, `cento e vinte e um`. */
 const num = (t: string): number => parseFloat(t.replace(',', '.')) || t.split(/\s+e\s+/).reduce((s, p) => s + (N[p] ?? 0), 0);
-const entre = (de: number, ate: number): string => Object.keys(N).filter((p) => N[p]! >= de && N[p]! < ate).join('|');
+export const entre = (de: number, ate: number): string => Object.keys(N).filter((p) => N[p]! >= de && N[p]! < ate).join('|');
 /** Um número, em algarismo ou por extenso. O composto vem antes: em "vinte e um dias" são 21, e não 1. O servidor lê igual, em `clinico/src/avisos.rs`. */
 export const PAL = `\\d+(?:,\\d+)?|(?:(?:${entre(100, 999)})\\s+e\\s+)?(?:(?:${entre(20, 100)})\\s+e\\s+(?:${entre(1, 10)})|${entre(0, 999)})`;
 const UNIDADE = 'comprimidos?|capsulas?|gotas?|unidades?|ml|jatos?|ampolas?|saches?|colher(?:es)?|aplicac(?:ao|oes)|adesivos?|doses?';

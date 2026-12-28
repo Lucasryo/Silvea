@@ -1,26 +1,9 @@
 //! Em que dias tomar, quando não é todo dia.
 
-use crate::texto::{limpa, palavras};
-
-fn numero(x: &str) -> bool {
-    matches!(
-        x,
-        "um" | "uma"
-            | "dois"
-            | "duas"
-            | "tres"
-            | "quatro"
-            | "cinco"
-            | "seis"
-            | "sete"
-            | "oito"
-            | "nove"
-            | "dez"
-            | "quinze"
-            | "vinte"
-            | "trinta"
-    ) || (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
-}
+use crate::{
+    avisos::numero,
+    texto::{limpa, palavras},
+};
 
 fn dia(x: &str) -> bool {
     matches!(x, "dia" | "dias")
@@ -61,7 +44,11 @@ fn outra(x: &str) -> bool {
 /// Depois de "a cada" ou "de 3 em": passa de um dia?
 fn espaca(p: &[String]) -> bool {
     let em = |n: usize| p.get(n).map_or("", String::as_str);
-    let k = p.iter().take_while(|x| numero(x)).count();
+    // "Vinte e um" é um número só.
+    let mut k = 0;
+    while numero(em(k)) || (k > 0 && em(k) == "e" && numero(em(k + 1))) {
+        k += 1;
+    }
     if tempo(em(k)) {
         return !dia(em(k)) || (k > 0 && !matches!(em(0), "1" | "um" | "uma"));
     }
