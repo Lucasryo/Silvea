@@ -30,6 +30,8 @@ export function ate(hoje: string, dias: number): string {
 /** A quantidade que fica depois de mudar a frase: a digitada à mão continua, a que saiu da conta acompanha a duração. */
 export function totalDepois(i: Pick<ItemReceita, 'quantidade'> & { total: number }, era: string, agora: string): number {
   const antes = leInstrucao(era).quantidade, nova = leInstrucao(agora).quantidade;
+  // Passou a ser em dias certos: a conta de todo dia não serve mais, nem a digitada para ela.
+  if (temDiasCertos(agora) && !temDiasCertos(era)) return 0;
   const digitada = i.total || (i.quantidade && i.quantidade !== antes ? i.quantidade : 0);
   return nova && nova !== antes ? 0 : digitada;
 }

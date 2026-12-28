@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     catalogo::{Catalogo, Folha},
+    ritmo::barra,
     texto::{limpa, palavras},
 };
 
@@ -96,9 +97,9 @@ const DEZ_A_DEZENOVE: [&str; 11] = [
     "dezoito",
     "dezenove",
 ];
-const DEZENAS: [&str; 8] =
+pub(crate) const DEZENAS: [&str; 8] =
     ["vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
-const CENTENAS: [&str; 4] = ["cem", "cento", "duzentos", "trezentos"];
+pub(crate) const CENTENAS: [&str; 4] = ["cem", "cento", "duzentos", "trezentos"];
 
 /// Número de dias como se escreve em receita, em algarismo ou por extenso. "Meio dia" é hora.
 pub(crate) fn numero(x: &str) -> bool {
@@ -153,7 +154,7 @@ fn sem_repetir(frase: &str) -> String {
 /// 6 meses", "caixa para 30 dias") e o tratamento em etapas ou com pausa, em que os dois cabem. A tela tem a mesma
 /// leitura, em `web/src/receita/prazos.ts`: mudou uma, muda a outra.
 fn prazos(frase: &str) -> (bool, bool) {
-    let p = junta_numeros(palavras(&sem_repetir(frase)));
+    let p = junta_numeros(palavras(&sem_repetir(&barra(&limpa(frase)))));
     let em = |n: usize| p.get(n).map_or("", String::as_str);
     let antes = |n: usize, k: usize| n.checked_sub(k).map_or("", em);
     let etapas = (0..p.len()).any(|n| match em(n) {
@@ -1048,6 +1049,9 @@ mod testes {
             "uso contínuo, retorno em 30 dias",
             "1 comprimido a cada 3 dias, uso contínuo",
             "uma vez por dia, 5 dias por semana, uso contínuo",
+            "1 comprimido à noite, 5 dias/semana, uso contínuo",
+            "1 comprimido à noite, 5 dias/sem, uso contínuo",
+            "1 comprimido à noite de 15/15 dias, uso contínuo",
             "por 21 dias, pausa de 7 dias, uso contínuo",
             "2 por 7 dias, depois 1 comprimido, uso contínuo",
             "1 comprimido 1 dia sim, 1 dia não, uso contínuo",
