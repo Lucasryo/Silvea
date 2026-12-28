@@ -279,6 +279,45 @@ async fn rascunho_da_folha_so_de_quem_escreveu(dono: PgPool) {
     assert_eq!(codigo(&medica(&b, "PUT", &rota(&f, ""), repetido).await), (422, "item_invalido"));
 }
 
+/// A versão seguinte grava a via `outra` e o aviso `via`. Se ela precisar voltar para esta, a folha tem de abrir.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn folha_da_versao_seguinte_abre_nesta(dono: PgPool) {
+    let b = ligada(dono).await;
+    let creme = json!({ "id": Uuid::from_u128(1), "medicamento": "Dexametasona creme", "dose": "1 g", "via": "outra", "observacao": "Na pele do braço" });
+
+    // O rascunho abre, grava e pede por onde antes de assinar.
+    let mut calada = creme.clone();
+    calada["observacao"] = json!("");
+    let f = folha(&b, json!([calada])).await;
+    let (st, v) = medica(&b, "GET", &rota(&f, ""), json!({})).await;
+    assert_eq!((st, &v["itens"][0]["via"]), (StatusCode::OK, &json!("outra")), "{v}");
+    let r = medica(&b, "POST", &rota(&f, "/assinar"), json!({ "versao": 1, "pin": "2468" })).await;
+    assert_eq!(codigo(&r), (422, "falta_completar"));
+
+    // A assinada, como a versão seguinte deixa no banco: a via no item e o aviso guardado.
+    let aviso = json!([{ "id": "via:x", "item": 0, "tipo": "via", "texto": "Confira por onde.", "certeza": "alta", "trava": false, "justificativa": null }]);
+    sqlx::query(
+        "update infusoes i set itens = $2, avisos_vistos = $3, situacao = 'assinada', assinada_em = now(), \
+         assinada_por = (select usuario_id from profissionais p where p.id = i.profissional_id), \
+         resumo_hash = decode(repeat('00', 32), 'hex') where id = $1",
+    )
+    .bind(Uuid::parse_str(f["id"].as_str().unwrap()).unwrap())
+    .bind(json!([creme]))
+    .bind(aviso)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let (st, v) = medica(&b, "GET", &rota(&f, ""), json!({})).await;
+    assert_eq!((st, &v["avisos"][0]["tipo"]), (StatusCode::OK, &json!("via")), "{v}");
+    let (st, sala) = b.pede(0, Enfermagem, "GET", "/infusoes/sala", None).await;
+    assert_eq!((st, &sala["itens"][0]["itens"][0]["via"]), (StatusCode::OK, &json!("outra")), "{sala}");
+    let (st, papel) = b.papel(0, Enfermagem, &rota(&f, "/papel")).await;
+    assert_eq!(st, StatusCode::OK, "{papel}");
+    assert!(papel.contains("Outra") && papel.contains("Na pele do braço"), "{papel}");
+    let (st, v) = checa(&b, &f, json!({ "item_id": Uuid::from_u128(1), "tipo": "feito" })).await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn arcada_guarda_cada_versao(dono: PgPool) {
     let b = ligada(dono).await;

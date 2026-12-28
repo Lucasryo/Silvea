@@ -55,7 +55,7 @@
   function completa(k: string): void {
     aberto = k;
     const i = itens.find((x) => x.id === k);
-    const alvo = i && { 'a dose': 'dose', 'o volume': 'vol', 'o tempo': 'min' }[faltaNoItem(i)];
+    const alvo = i && { 'a dose': 'dose', 'o volume': 'vol', 'o tempo': 'min', 'dizer por onde': 'obs' }[faltaNoItem(i)];
     setTimeout(() => document.getElementById(`${alvo ?? 'dose'}-${k}`)?.focus(), 170);
   }
   function comecaEm(min: number): void {

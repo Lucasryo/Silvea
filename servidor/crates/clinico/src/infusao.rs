@@ -49,6 +49,8 @@ enum Via {
     Im,
     Sc,
     Vo,
+    /// Pele, olho, nariz, supositório: a observação diz por onde. A tela ainda não oferece, só mostra a que vier.
+    Outra,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -92,7 +94,12 @@ impl Item {
         })
     }
     fn completo(&self) -> bool {
-        !self.dose.is_empty() && (self.via != Via::Ev || self.por_minuto().is_some())
+        !self.dose.is_empty()
+            && match self.via {
+                Via::Ev => self.por_minuto().is_some(),
+                Via::Outra => !self.observacao.is_empty(),
+                Via::Im | Via::Sc | Via::Vo => true,
+            }
     }
 }
 
@@ -691,7 +698,11 @@ fn confere(
         return Err(Erro::invalido("folha_vazia", "Ponha ao menos um item antes de assinar."));
     }
     if let Some(n) = l.itens.iter().position(|i| !i.completo()) {
-        let m = format!("Item {}: diga a dose e, na veia, o volume e o tempo.", n + 1);
+        let m = if l.itens[n].via == Via::Outra && !l.itens[n].dose.is_empty() {
+            format!("Item {}: escreva por onde na observação.", n + 1)
+        } else {
+            format!("Item {}: diga a dose e, na veia, o volume e o tempo.", n + 1)
+        };
         return Err(Erro::invalido("falta_completar", m));
     }
     let mut vistos = l.avisos(regra);
@@ -810,6 +821,7 @@ fn no_papel(l: &Linha, partes: &Partes, assinatura: papel::Assinatura, sala: boo
             Via::Im => "IM",
             Via::Sc => "SC",
             Via::Vo => "VO",
+            Via::Outra => "Outra",
         };
         papel::ItemInfusao {
             nome: format!("{}, {}", i.medicamento, i.dose),

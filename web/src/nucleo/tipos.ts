@@ -378,7 +378,7 @@ export interface AvisoPaciente {
   criado_em: Instante;
 }
 
-export type Via = 'ev' | 'im' | 'sc' | 'vo';
+export type Via = 'ev' | 'im' | 'sc' | 'vo' | 'outra';
 export interface ItemInfusao {
   id: Id;
   medicamento_id: Id | null;
@@ -417,7 +417,7 @@ export interface Infusao {
   itens: ItemInfusao[];
   checagens: Checagem[];
   faltam: number;
-  avisos: { id: string; item: number; tipo: 'alergia' | 'repetido' | 'ritmo'; texto: string; trava: boolean; justificativa?: string | null }[];
+  avisos: { id: string; item: number; tipo: 'alergia' | 'repetido' | 'ritmo' | 'via'; texto: string; trava: boolean; justificativa?: string | null }[];
   criada_em: Instante;
   assinada_em: Instante | null;
   resumo_hash: string | null;
