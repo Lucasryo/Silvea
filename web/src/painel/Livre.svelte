@@ -24,8 +24,10 @@
   const { atendidos, busca, indo, onabre, onatende, onprocura, onnovo }: Props = $props();
   const meu = $derived(sessao.eu?.usuario.profissional_id);
   // A semana de hoje já está na memória. No sábado e no domingo, quem vem depois está na outra.
-  $effect(() => void agenda.traz(somaDias(sessao.hoje, 7)));
-  const leu = $derived(agenda.leu(sessao.hoje) && agenda.leu(somaDias(sessao.hoje, 7)));
+  const outra = $derived(somaDias(sessao.hoje, 7));
+  // Quando a agenda relê tudo, esta semana sai da memória: aqui ela volta.
+  $effect(() => void (agenda.leu(outra) || agenda.traz(outra)));
+  const leu = $derived(agenda.leu(sessao.hoje) && agenda.leu(outra));
   const proximo = $derived(proximoDe(agenda.comps.values(), sessao.hoje, meu, sessao.fuso));
   const diz = $derived(dizLivre({ atendidos, proximo, hoje: sessao.hoje, fuso: sessao.fuso }));
   const cria = $derived(sessao.pode('EditarPaciente'));
