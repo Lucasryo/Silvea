@@ -72,7 +72,7 @@
     if (cartao && taxa !== null && taxa > valor) return 'A taxa passou do valor.';
     return forma ? '' : 'Escolha como vai pagar.';
   });
-  const vale = $derived(!falta && !indo);
+  const vale = $derived(Boolean(valor) && !falta && !indo);
   /** O servidor recusa se outra pessoa mexeu no dinheiro deste horário depois que esta tela leu. */
   const vistos = $derived([...b.abertas, ...b.recebidas].filter((l) => l.daqui).length);
   const alvo = $derived(compromisso ? `/balcao/${compromisso}` : `/balcao/paciente/${b.paciente.id}`);
@@ -158,7 +158,7 @@
 <Pop capa="recebe" titulo="Receber de {nome}" sub={b.convenio ? `${b.tipo}, ${b.convenio}` : b.tipo || 'Pela ficha, sem horário na agenda'} {de} largura={430} {onfecha}>
   {#snippet children(fecha)}
     {#if entrou}<Recebido p={entrou.p} diz={entrou.diz} {fecha} />
-    {:else}<form class="pilha" onsubmit={(e) => { e.preventDefault(); if (vale) void recebe(); }}>
+    {:else}<div class="pilha"><form class="pilha" onsubmit={(e) => { e.preventDefault(); if (vale) void recebe(); }}>
       {#if !cobranca}
         {#if todas.length && !outra}
           <div class="contas" data-mao role="group" aria-label="O que vai pagar">
@@ -199,10 +199,12 @@
       <button class="bt tinta todo" data-mao-fim disabled={!vale}>{forma === 'pix' ? `Vi o Pix cair, receber${valor ? ` ${reais(valor)}` : ''}` : `Receber${valor ? ` ${reais(valor)}` : ''}`}</button>
       {#if falta && !indo}<p class="miudo" role="status">{falta}</p>{/if}
       {:else if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      </form>
+      <!-- Fora do formulário: o recibo do que já entrou abre papel e outro formulário, e o envio deles receberia o que falta. -->
       {#if b.recebidas.length}
         <ul class="ja">{#each b.recebidas as r (r.id)}<li><span class="cresce">{r.descricao}, {r.forma === 'pix' ? 'Pix' : formaDe(r.forma).toLowerCase()} às {horaDe(r.quando, sessao.fuso)}{#if r.devolvido}. {r.devolvido < r.valor ? `${reais(r.devolvido)} já voltaram` : 'Devolvido'}{/if}</span>{reais(r.valor)}<button type="button" class="bt solto" aria-expanded={ver === r.id} aria-label="Recibo de {r.descricao}, {reais(r.valor)}" onclick={() => (ver = ver === r.id ? null : r.id)}>Recibo</button>{#if r.valor > r.devolvido}<button type="button" class="bt solto" aria-label="Devolver {r.descricao}, {reais(r.valor)}" onclick={(e) => devolve(r.id, origemDe(e))}>Devolver</button>{/if}</li>{#if ver === r.id}<li class="do"><DoPagamento p={{ id: r.id, valor: r.valor, dia: sessao.hoje, paciente: b.paciente }} /></li>{/if}{/each}</ul>
       {/if}
-    </form>{/if}
+    </div>{/if}
   {/snippet}
 </Pop>
 {#each devolvendo ? [devolvendo] : [] as v (v)}{#await import('./PopDevolver.svelte') then { default: PopDevolver }}<PopDevolver id={v.id} de={v.de} onfecha={() => (devolvendo = null)} {onmudou} />{/await}{/each}

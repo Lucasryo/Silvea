@@ -70,15 +70,15 @@
   <div class="papel-do sobe">
     {#if r}
       {const x = $derived(r)}
-      <button class="tem" onclick={(e) => (pop = { r: x, novo: false, de: origemDe(e) })}><span class="cresce"><b>{nomeDo(x)}</b><small>{noNomeDe({ nome: x.pagador, cpf: x.pagador_cpf })}</small></span></button>
+      <button type="button" class="tem" onclick={(e) => (pop = { r: x, novo: false, de: origemDe(e) })}><span class="cresce"><b>{nomeDo(x)}</b><small>{noNomeDe({ nome: x.pagador, cpf: x.pagador_cpf })}</small></span></button>
     {:else if outro}
       <form class="pilha" onsubmit={(e) => { e.preventDefault(); if (certo) void faz(origemDe(e.submitter ?? (e.target as Element))); }}>
         <QuemPagou bind:v bind:vale={certo} sugere={outros} />
         <div class="linha"><button type="button" class="bt" onclick={() => (outro = false)}>Voltar</button><button class={['bt cresce', { tinta: forte }]} disabled={!certo || indo}>{diz}</button></div>
       </form>
     {:else}
-      <button class={['bt todo', { tinta: forte }]} disabled={indo} {@attach (n) => { if (forte) n.focus({ preventScroll: true }); }} onclick={(e) => { if (p.paciente || quem || p.volta) void faz(origemDe(e)); else outro = true; }}>{indo ? 'Numerando' : diz}</button>
-      {#if !p.volta}<p class="nome"><span class="cresce">{quem ? noNomeDe(quem) : p.paciente ? '' : 'Diga de quem é antes'}</span><button class="bt link" onclick={() => (outro = true)}>Outra pessoa pagou</button></p>{/if}
+      <button type="button" class={['bt todo', { tinta: forte }]} disabled={indo} {@attach (n) => { if (forte) n.focus({ preventScroll: true }); }} onclick={(e) => { if (p.paciente || quem || p.volta) void faz(origemDe(e)); else outro = true; }}>{indo ? 'Numerando' : diz}</button>
+      {#if !p.volta}<p class="nome"><span class="cresce">{quem ? noNomeDe(quem) : p.paciente ? '' : 'Diga de quem é antes'}</span><button type="button" class="bt link" onclick={() => (outro = true)}>Outra pessoa pagou</button></p>{/if}
     {/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   </div>

@@ -1,0 +1,126 @@
+// @vitest-environment happy-dom
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sessao } from '../nucleo/sessao.svelte';
+import type { Eu } from '../nucleo/tipos';
+import type { Recibo } from '../recibos/tipos';
+import type { Balcao } from './chave';
+import PopReceber from './PopReceber.svelte';
+
+/**
+ * A janela Receber inteira, com toque de verdade. Do dinheiro que já entrou só se vê ou se dá o recibo: nenhum toque
+ * ali pode receber o que ainda falta pagar.
+ */
+const pago = { id: 'pago', descricao: 'Limpeza', valor: 10_000, forma: 'dinheiro' as const, quando: '2026-12-27T13:00:00Z', devolvido: 0, daqui: true };
+const falta = { id: 'falta', descricao: 'Limpeza', valor: 12_000, vence_em: '2026-12-27', atrasado: false, parcela: null, parcelas: null, versao: 1, daqui: true };
+const balcao: Balcao = { paciente: { id: 'marta', nome: 'Marta Vilela' }, tipo: 'Limpeza', convenio: null, tem_pix: false, preco: null, abertas: [falta], recebidas: [pago], feitos: [] };
+const recibo = { id: 'r1', tipo: 'recibo', numero: '2026/00003', paciente_id: 'marta', paciente: 'Marta Vilela', pagador: 'Marta Vilela', pagador_cpf: null, valor: 10_000, pago_em: '2026-12-27', emitido_em: '2026-12-27T13:01:00Z', emitido_por: null, cancelado_em: null, cancelado_motivo: null, refaz: null, refeito_por: null, lancamentos: ['pago'], versao: 1 } satisfies Recibo;
+
+let guardados: Recibo[];
+let gravou: { caminho: string; corpo: Record<string, unknown> }[];
+let janela: Record<string, unknown> | undefined;
+
+function responde(caminho: string, o?: RequestInit): Response {
+  const diz = (v: unknown): Response => new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } });
+  if (o?.method === 'POST') {
+    const corpo = JSON.parse(String(o.body)) as Record<string, unknown>;
+    gravou.push({ caminho, corpo });
+    if (caminho !== '/recibos') return diz({ id: 'novo', valor: 12_000, versao: 1, falta: null, credito: 0 });
+    guardados = [recibo];
+    return diz(recibo);
+  }
+  if (caminho.startsWith('/recibos?')) return diz({ itens: guardados });
+  if (caminho.includes('/pagamentos')) return diz({ ano: 2026, pagadores: [], itens: [{ lancamento_id: 'pago', pagador: 'Marta Vilela', cpf: null }] });
+  if (caminho.includes('/pdf')) return new Response('%PDF-1.7\n%%EOF');
+  return diz({ itens: [] });
+}
+const botoes = (dentro: ParentNode = document): HTMLButtonElement[] => [...dentro.querySelectorAll('button')];
+/** Acha pelo que a pessoa lê, espera aparecer e toca. */
+async function toca(diz: string): Promise<void> {
+  const b = await vi.waitUntil(() => botoes().find((x) => !x.disabled && (x.textContent.trim().startsWith(diz) || x.getAttribute('aria-label')?.startsWith(diz))), { timeout: 10_000 });
+  b.click();
+  flushSync();
+}
+/** O recibo no papel, por cima da janela de receber. */
+const papel = (): Promise<HTMLDialogElement> => vi.waitUntil(() => [...document.querySelectorAll('dialog')].find((d) => d.querySelector('h2')?.textContent === 'Recibo 2026/00003'), { timeout: 10_000 });
+const assenta = (): Promise<void> => new Promise((ok) => setTimeout(ok, 60));
+const caminhos = (): string[] => gravou.map((g) => g.caminho);
+function abre(b: Balcao): void {
+  janela = mount(PopReceber, { target: document.body, props: { compromisso: 'visita', b, de: { x: 0, y: 0, w: 0, h: 0 }, onfecha: () => {}, onmudou: () => {} } });
+  flushSync();
+}
+
+// A janela carrega o recibo, o papel e a foto só na hora: com a máquina cheia, isso passa dos cinco segundos de sempre.
+vi.setConfig({ testTimeout: 30_000 });
+beforeEach(() => {
+  guardados = [];
+  gravou = [];
+  sessao.eu = { permissoes: ['ReceberNoBalcao'], modulos: [], usuario: { id: 'u' } } as unknown as Eu;
+  vi.stubGlobal('fetch', async (c: string, o?: RequestInit) => responde(c.replace('/api/v1', ''), o));
+  vi.stubGlobal('print', () => {});
+  vi.stubGlobal('open', () => null);
+});
+afterEach(async () => {
+  if (janela) await unmount(janela);
+  janela = undefined;
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+});
+
+describe('faltam R$ 120, a forma já está escolhida, e a pessoa mexe no recibo dos R$ 100 que entraram', () => {
+  beforeEach(async () => {
+    abre(balcao);
+    await toca('Pix');
+  });
+  it('tocar no recibo guardado abre o recibo, e nada nele recebe', async () => {
+    guardados = [recibo];
+    await toca('Recibo de Limpeza');
+    await toca('Recibo 2026/00003');
+    await assenta();
+    expect(caminhos()).toEqual([]);
+    const p = await papel();
+    // Imprimir, guardar, trocar de via e fechar também são toques em cima da janela de receber.
+    await vi.waitUntil(() => botoes(p).every((b) => !b.disabled), { timeout: 10_000 });
+    expect(botoes(p).length).toBeGreaterThan(2);
+    for (const b of botoes(p)) b.click();
+    await assenta();
+    expect(caminhos()).toEqual([]);
+  });
+  it('dar recibo só faz o recibo', async () => {
+    await toca('Recibo de Limpeza');
+    await toca('Dar recibo');
+    await assenta();
+    expect(caminhos()).toEqual(['/recibos']);
+    await papel();
+    expect(gravou[0]!.corpo.lancamentos).toEqual(['pago']);
+  });
+  it('dar recibo no nome de outra pessoa, até o fim, só faz o recibo', async () => {
+    await toca('Recibo de Limpeza');
+    await toca('Outra pessoa pagou');
+    await assenta();
+    expect(caminhos()).toEqual([]);
+    const nome = document.querySelector<HTMLInputElement>('input[maxlength="160"]')!;
+    nome.value = 'Rui Vilela';
+    nome.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    await toca('Dar recibo');
+    await assenta();
+    expect(caminhos()).toEqual(['/recibos']);
+    await papel();
+    expect(gravou[0]!.corpo.pagador).toEqual({ nome: 'Rui Vilela' });
+  });
+  it('quem recebe é o botão Receber, uma vez só', async () => {
+    await toca('Vi o Pix cair, receber');
+    await vi.waitUntil(() => document.body.textContent.includes('recebidos'));
+    expect(gravou.map((g) => [g.caminho, g.corpo.valor, g.corpo.forma])).toEqual([['/balcao/visita', 12_000, 'pix']]);
+  });
+});
+it('com nada em aberto, abrir o recibo não manda um recebimento vazio', async () => {
+  guardados = [recibo];
+  abre({ ...balcao, abertas: [] });
+  await toca('Recibo de Limpeza');
+  await toca('Recibo 2026/00003');
+  await assenta();
+  expect(caminhos()).toEqual([]);
+  await papel();
+});
