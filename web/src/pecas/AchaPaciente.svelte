@@ -21,8 +21,10 @@
     foco?: boolean;
     /** O que dizer aqui quando a janela tentou seguir sem ninguém escolhido. */
     falta?: string;
+    /** Quem veio sugerido, sem ninguém ter escolhido: diz por quê. Tocar no campo já deixa o nome pronto para trocar. */
+    sugerido?: string;
   }
-  const { rotulo = pal.Um, dica = pal.bicho ? 'Nome do animal ou telefone do tutor' : 'Nome, telefone ou CPF', escolhido = null, onescolhe, onnovo, foco = false, falta = '' }: Props = $props();
+  const { rotulo = pal.Um, dica = pal.bicho ? 'Nome do animal ou telefone do tutor' : 'Nome, telefone ou CPF', escolhido = null, onescolhe, onnovo, foco = false, falta = '', sugerido = '' }: Props = $props();
   const id = $props.id();
   // svelte-ignore state_referenced_locally
   let texto = $state(escolhido?.nome ?? '');
@@ -49,6 +51,10 @@
   function volta(): void {
     clearTimeout(fecha);
     if (reabre(estado)) aberto = true;
+  }
+  function toca(): void {
+    if (sugerido && pego) campo.select();
+    volta();
   }
   /** Leva a pessoa até aqui, com a lista aberta se já havia um nome escrito. */
   export function aponta(): void {
@@ -122,7 +128,7 @@
       oninput={digita}
       onkeydown={tecla}
       onfocus={volta}
-      onclick={volta}
+      onclick={toca}
       onblur={() => { clearTimeout(fecha); fecha = setTimeout(() => { aberto = false; saiu = true; }, 150); }}
       role="combobox"
       aria-expanded={aberto}
@@ -137,7 +143,8 @@
     {#if erro}<p class="erro" role="alert">{erro}</p>
     {:else if saida}
       <div class="linha quebra saida"><p class="miudo cresce" role="status">{saida.fala}</p>{#if saida.botao}<button type="button" class="bt" onclick={() => (saida.faz === 'cria' ? escolhe(itens.length) : aponta())}>{saida.botao}</button>{/if}</div>
-    {:else if falta && !pego}<p class="erro" role="alert">{falta}</p>{/if}
+    {:else if falta && !pego}<p class="erro" role="alert">{falta}</p>
+    {:else if sugerido && pego}<p class="miudo sugerido">{sugerido}</p>{/if}
   </div>
   <ul id="{id}l" role="listbox" aria-label="Pessoas encontradas" hidden={!aberto}>
     {#each itens as p, i (p.id)}
@@ -193,6 +200,9 @@
   }
   .saida {
     gap: 6px 10px;
+    margin-top: 6px;
+  }
+  .sugerido {
     margin-top: 6px;
   }
   .nada {

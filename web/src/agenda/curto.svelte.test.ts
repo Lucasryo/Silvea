@@ -1,0 +1,127 @@
+// @vitest-environment happy-dom
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** O Marcar curto, com toque de verdade: o que a pessoa já disse vira uma linha, e o que avisa nunca se esconde. */
+vi.mock('../nucleo/api', async (o) => ({ ...(await o<object>()), le: async () => ({ itens: [], tipos: [], salas: [], equipamentos: [], proximos: [] }) }));
+vi.mock('./quanto.svelte', () => ({ quanto: { busca: () => {}, de: () => null } }));
+
+import { sessao } from '../nucleo/sessao.svelte';
+import type { Eu, Profissional } from '../nucleo/tipos';
+import { recente } from '../pecas/recente.svelte';
+import { agenda } from './estado.svelte';
+import PopMarcar, { type Rascunho } from './PopMarcar.svelte';
+
+const tipos = [{ id: 'consulta', nome: 'Consulta', duracao_min: 45 }, { id: 'retorno', nome: 'Retorno', duracao_min: 30 }];
+let janela: Record<string, unknown> | undefined;
+let marca: ReturnType<typeof vi.spyOn>;
+const texto = (): string => document.body.textContent.replace(/\s+/g, ' ');
+const botao = (diz: string): HTMLButtonElement => {
+  const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith(diz));
+  if (!b) throw new Error(`Sem botão ${diz} em: ${texto()}`);
+  return b;
+};
+const campo = (): HTMLInputElement => document.querySelector('input[role="combobox"]')!;
+const tem = (nome: string): boolean => Boolean(document.querySelector(`[aria-label="${nome}"]`));
+async function abre(r: Partial<Rascunho> = {}): Promise<void> {
+  janela = mount(PopMarcar, { target: document.body, props: { r: { paciente: null, profissional_id: 'marina', dia: '2027-01-06', min: 480, ...r }, de: undefined, onfecha: () => {}, onsombra: () => {} } });
+  await vi.waitFor(() => { flushSync(); expect(document.querySelector('#marcar')).toBeTruthy(); });
+}
+
+beforeEach(() => {
+  sessao.eu = { usuario: { id: 'ana' }, modulos: [], permissoes: ['EditarPaciente'] } as unknown as Eu;
+  agenda.profissionais = [{ id: 'marina', nome: 'Marina', curto: 'Marina', tipos, sala_id: 's1' }] as unknown as Profissional[];
+  agenda.tipos = tipos as unknown as typeof agenda.tipos;
+  agenda.salas = [{ id: 's1', nome: 'Consultório 1' }] as unknown as typeof agenda.salas;
+  vi.spyOn(agenda, 'traz').mockResolvedValue(undefined);
+  marca = vi.spyOn(agenda, 'marca').mockResolvedValue(null as never);
+});
+afterEach(async () => {
+  if (janela) await unmount(janela);
+  janela = undefined;
+  recente.esquece('joao');
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+describe('Marcar numa hora já tocada', () => {
+  it('resume o dia, a sala e o fim, sem perguntar de novo', async () => {
+    await abre();
+    expect(texto()).toContain('Termina às 08:45');
+    expect(texto()).toContain('Consultório 1, uma vez só, sem recado');
+    for (const c of ['Dia', 'Sala', 'Duração', 'Horas livres', 'Recado para a equipe, sem dado de saúde']) expect(tem(c), c).toBe(false);
+  });
+  it('trocar o serviço muda o fim na linha', async () => {
+    await abre();
+    botao('Retorno').click();
+    flushSync();
+    expect(texto()).toContain('Termina às 08:30');
+  });
+  it('Mudar abre o resto e leva o foco para ele', async () => {
+    await abre();
+    botao('Mudar').click();
+    await vi.waitFor(() => { flushSync(); expect(document.activeElement?.getAttribute('aria-label')).toBe('Dia, hora e sala'); });
+    for (const c of ['Dia', 'Sala', 'Duração', 'Recado para a equipe, sem dado de saúde']) expect(tem(c), c).toBe(true);
+    expect(texto()).not.toContain('uma vez só, sem recado');
+  });
+  it('com mais de uma pessoa, a linha diz com quem', async () => {
+    agenda.profissionais = [...agenda.profissionais, { id: 'davi', nome: 'Davi', curto: 'Davi', tipos }] as unknown as Profissional[];
+    await abre();
+    expect(texto()).toContain('Com Marina, consultório 1');
+  });
+  it('o serviço que esta pessoa não faz abre tudo, para trocar de pessoa', async () => {
+    agenda.profissionais = [{ ...agenda.profissionais[0]!, tipos: [tipos[1]!] }, { id: 'davi', nome: 'Davi', curto: 'Davi', tipos }] as unknown as Profissional[];
+    await abre({ tipo_id: 'consulta' });
+    expect(texto()).toContain('Marina não faz Consulta');
+    expect(texto()).toContain('Com quem');
+  });
+  it('horário que já passou continua avisado, mesmo curto', async () => {
+    await abre({ dia: '2020-01-06' });
+    expect(tem('Dia')).toBe(false);
+    expect(texto()).toContain('Este dia já passou.');
+    expect(botao('Marcar mesmo assim')).toBeTruthy();
+  });
+});
+
+describe('Marcar sem a hora dita', () => {
+  it('pelo botão, ou para repetir, tudo vem à vista', async () => {
+    await abre({ min: undefined as never });
+    expect(tem('Dia')).toBe(true);
+    await unmount(janela!);
+    await abre({ repete: true });
+    expect(tem('Dia')).toBe(true);
+  });
+});
+
+describe('quem acabou de entrar', () => {
+  it('é sugerido, entra num toque, e deixa de ser sugerido depois de marcado', async () => {
+    recente.poe({ id: 'joao', nome: 'João Pereira' });
+    await abre();
+    expect(campo().value).toBe('');
+    botao('João Pereira').click();
+    await vi.waitFor(() => { flushSync(); expect(campo().value).toBe('João Pereira'); });
+    expect(texto()).toContain('Acabou de entrar. Toque para trocar.');
+    document.querySelector<HTMLFormElement>('#marcar')!.dispatchEvent(new SubmitEvent('submit', { cancelable: true, bubbles: true }));
+    await vi.waitFor(() => expect(marca).toHaveBeenCalledOnce());
+    expect(marca.mock.calls[0]![0]).toMatchObject({ paciente: { id: 'joao' }, profissional_id: 'marina', sala_id: 's1', tipo_id: 'consulta', duracao_min: 45 });
+    await vi.waitFor(() => expect(recente.quem).toBe(null));
+  });
+  it('trocar o nome não perde a primeira letra', async () => {
+    await abre({ paciente: { id: 'joao', nome: 'João Pereira' } });
+    campo().value = 'R';
+    campo().dispatchEvent(new InputEvent('input', { bubbles: true }));
+    flushSync();
+    expect(campo().value).toBe('R');
+  });
+  it('a sugestão é só de quem criou a ficha, e por pouco tempo', () => {
+    vi.useFakeTimers();
+    recente.poe({ id: 'joao', nome: 'João Pereira' });
+    expect(recente.quem?.id).toBe('joao');
+    sessao.eu = { usuario: { id: 'outra' }, modulos: [], permissoes: [] } as unknown as Eu;
+    expect(recente.quem).toBe(null);
+    sessao.eu = { usuario: { id: 'ana' }, modulos: [], permissoes: [] } as unknown as Eu;
+    vi.advanceTimersByTime(16 * 60_000);
+    expect(recente.quem).toBe(null);
+    vi.useRealTimers();
+  });
+});
