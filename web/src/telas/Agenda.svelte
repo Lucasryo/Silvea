@@ -6,6 +6,7 @@
   import Grade from '../agenda/Grade.svelte';
   import { falaFechado, primeiroLivre } from '../agenda/grade';
   import PopCalendario from '../agenda/PopCalendario.svelte';
+  import { naBarra } from '../agenda/barra';
   import PopVer from '../agenda/PopVer.svelte';
   import { pega } from '../agenda/mao';
   import type { Conta } from '../agenda/Encaixe.svelte';
@@ -146,6 +147,8 @@
   const vendo = $derived(visao.modo === 'semana' ? `Semana, ${agenda.prof(visao.profId)?.curto ?? ''}` : visao.por === 'prof' ? 'Dia, por profissional' : 'Dia, por sala');
   const curto = $derived(visao.modo === 'semana' ? visao.titulo : `${alta(SEMANA[diaDaSemana(visao.dia)]!)}, ${Number(visao.dia.slice(8))} de ${MESES[+visao.dia.slice(5, 7) - 1]!.slice(0, 3)}`);
   const pessoas = $derived(agenda.profissionais.map((p) => ({ v: p.id, t: p.curto })));
+  let largura = $state(0);
+  const barra = $derived(naBarra(largura, visao.modo, pessoas.map((p) => p.t)));
 </script>
 
 <svelte:window
@@ -167,7 +170,7 @@
   m.addEventListener('change', f);
   return () => m.removeEventListener('change', f);
 }}>
-  <header class="topo">
+  <header class="topo" bind:clientWidth={largura}>
     {#if !visao.estreita}<Segmento nome="Ver" opcoes={[{ v: 'dia', t: 'Dia' }, { v: 'semana', t: 'Semana' }]} valor={visao.modo} onmuda={(v) => { visao.modo = v; visao.coluna = 0; }} />{/if}
     <div class="linha setas">
       <button class="bt solto so" aria-label={visao.modo === 'dia' ? 'Dia anterior' : 'Semana anterior'} onclick={() => visao.anda(-1)}><Icone nome="esq" /></button>
@@ -177,7 +180,7 @@
     </div>
     {#if !visao.estreita}
       {#if visao.modo === 'semana'}
-        {#if pessoas.length > 1 && visao.profId}<div class="rolagem"><Segmento nome="Profissional" opcoes={pessoas} valor={visao.profId} onmuda={(v) => (visao.prof = v)} /></div>{/if}
+        {#if pessoas.length > 1 && visao.profId}{#if barra.nomes}<div class="rolagem"><Segmento nome="Profissional" opcoes={pessoas} valor={visao.profId} onmuda={(v) => (visao.prof = v)} /></div>{:else}<select class="entrada quem" aria-label="Profissional" value={visao.profId} onchange={(e) => (visao.prof = e.currentTarget.value)}>{#each pessoas as p (p.v)}<option value={p.v}>{p.t}</option>{/each}</select>{/if}{/if}
       {:else}
         <Segmento nome="Colunas" opcoes={[{ v: 'prof', t: 'Profissional' }, { v: 'sala', t: 'Sala' }]} valor={visao.por} onmuda={(v) => { visao.por = v; visao.coluna = 0; }} />
       {/if}
@@ -185,7 +188,7 @@
       <button class="bt solto so" aria-label="Mais da agenda" title="Mais" onclick={(e) => (pop = { q: 'ver', de: origemDe(e) })}><Icone nome="tres" /></button>
       <button class="bt" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}>Espera{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
       {#if edita}
-        <button class="bt" title="Alguém ligou? Comece pelo nome ou pelo telefone" onclick={(e) => (pop = { q: 'linha', de: origemDe(e) })}>Na linha</button>
+        {#if barra.linha}<button class="bt" title="Alguém ligou? Comece pelo nome ou pelo telefone" onclick={(e) => (pop = { q: 'linha', de: origemDe(e) })}>Na linha</button>{/if}
         <button class="bt tinta" onclick={(e) => novo(origemDe(e))}>Marcar</button>
       {/if}
     {/if}
@@ -352,6 +355,14 @@
   }
   .titulo:hover {
     background: var(--nevoa);
+  }
+  .topo .bt {
+    flex: none;
+    white-space: nowrap;
+  }
+  .quem {
+    width: 152px;
+    min-height: var(--alvo);
   }
   .setas {
     gap: 2px;

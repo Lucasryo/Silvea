@@ -69,7 +69,7 @@
   abertura("Recibo", r.de, lado: numero-e-data(r.numero, extra: via), resumo: if bobina { r.numero + if via != none { ", segunda via" } else { "" } })
   valor-grande("Valor recebido", r.valor.texto, r.valor.extenso)
   let frase = par(leading: 0.75em)[
-    Recebemos de #strong(r.de)#if r.cpf != none [, CPF #r.cpf], a quantia acima#if r.paciente != none [, pelo atendimento de #strong(r.paciente)], em #r.pago_em.
+    Recebemos de #strong(r.de)#if r.cpf != none [, CPF #r.cpf,] a quantia acima#if r.paciente != none [, pelo atendimento de #strong(r.paciente)], em #r.pago_em.
   ]
   if bobina { frase } else { faixa("De quem", frase) }
   lista-de-valores("Pelo quê", r.itens)

@@ -344,6 +344,22 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
             format!("{o_que}, {valor}, fica cancelado no caixa.")
         });
     }
+    // Pago em parte, a conta encolheu e entrou de uma vez. O que volta é ela inteira, sem forma de pagamento.
+    let sem_forma =
+        l.antes.get("forma").or_else(|| l.atual.as_ref()?.get("forma")).is_none_or(Value::is_null);
+    // Quando a situação não mudou, vale a de agora: dinheiro trazido de outro sistema já entrou e pode não ter forma.
+    let era = if l.mudou("situacao") { l.antes.get("situacao") } else { l.v("situacao") };
+    let era_esperado = diz(era) == "previsto";
+    if l.mudou("valor") && sem_forma && era_esperado {
+        let inteira = n.escreve(Tipo::Reais, l.antes.get("valor"));
+        return Some(match (entrada, n.nome(l.v("paciente_id"))) {
+            (true, Some(quem)) => {
+                format!("A conta de {quem} volta a ficar em aberto, com {inteira} a receber.")
+            }
+            (true, None) => format!("{o_que} volta a ficar em aberto, com {inteira} a receber."),
+            _ => format!("{o_que} volta a ficar em aberto, com {inteira} a pagar."),
+        });
+    }
     if l.mudou("situacao") {
         return Some(match (diz(l.depois.get("situacao")), diz(l.antes.get("situacao"))) {
             ("confirmado", _) if entrada => {
@@ -362,11 +378,12 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
     }
     if l.mudou("forma") || l.mudou("valor") {
         let v = |c: &str| l.antes.get(c).or_else(|| l.atual.as_ref()?.get(c));
-        return Some(format!(
-            "{o_que} volta a ser {} em {}.",
-            n.escreve(Tipo::Reais, v("valor")),
-            n.escreve(FORMAS, v("forma"))
-        ));
+        let inteiro = n.escreve(Tipo::Reais, v("valor"));
+        return Some(if sem_forma {
+            format!("{o_que} volta a ser {inteiro}, sem forma de pagamento.")
+        } else {
+            format!("{o_que} volta a ser {inteiro} em {}.", n.escreve(FORMAS, v("forma")))
+        });
     }
     None
 }
@@ -375,7 +392,7 @@ fn da_producao(l: &Linha, n: &Nomes) -> Option<String> {
     let quem = n.nome(l.v("paciente_id")).unwrap_or("o paciente");
     let com = n.nome(l.v("profissional_id")).unwrap_or("quem atendeu");
     if l.nasceu {
-        return Some(format!("O atendimento de {quem} sai da produção de {com}."));
+        return Some(format!("O atendimento de {quem} deixa de contar no que a clínica paga para {com}."));
     }
     if l.mudou("situacao") {
         return Some(format!(

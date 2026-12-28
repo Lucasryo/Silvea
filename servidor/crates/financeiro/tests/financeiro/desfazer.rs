@@ -336,3 +336,58 @@ async fn dois_pedidos_ao_mesmo_tempo_devolvem_uma_vez(dono: PgPool) {
         0
     );
 }
+
+/// Pago em parte: a prévia diz quanto volta para a conta de quem, sem frase cortada nem palavra de dentro da casa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pago_em_parte_diz_que_a_conta_volta_inteira(dono: PgPool) {
+    let p = palco(dono).await;
+    let feito = p.atende(json!({})).await;
+    let lancar = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 40_000, "vence_em": p.hoje.to_string(),
+        "paciente_id": p.paciente(), "producao": [feito["id"]] });
+    let l = p.certo(F, "POST", "/caixa", lancar).await["itens"][0].clone();
+    let corpo = json!({ "versao": l["versao"], "forma": "pix", "valor": 25_000 });
+    let v = p.vai("POST", &rota("/caixa/{}/confirmar", &l), corpo).await;
+    let volta: Vec<&str> = v["volta"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+    assert!(
+        volta.contains(&"A conta de Nair Coelho volta a ficar em aberto, com R$ 400,00 a receber."),
+        "{volta:?}"
+    );
+    for frase in &volta {
+        assert!(!frase.contains("em nada") && !frase.contains("produção"), "{volta:?}");
+    }
+}
+
+/// Pagamento trazido de outro sistema, já recebido e sem forma: dividir e desfazer não reabre a conta de ninguém.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn trazido_sem_forma_dividido_volta_recebido(dono: PgPool) {
+    let p = palco(dono).await;
+    let (clinica, de, id) = (p.b.casas[0].id, novo_id(), novo_id());
+    sqlx::query(
+        "with u as (select id from usuarios where clinica_id = $1 limit 1), \
+              i as (insert into importacoes (clinica_id, id, tipo, arquivo, situacao, colunas, total, criada_por) \
+                    select $1, $2, 'financeiro', 'caixa.csv', 'pronta', '[]', 1, u.id from u returning id) \
+         insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, vence_em, dia, \
+             confirmado_em, confirmado_por, paciente_id, criado_por, trazido_de, trazida_linha) \
+         select $1, $3, 'entrada', 'confirmado', 'Consulta', 'consultas', 40000, $4, $4, now(), u.id, $5, u.id, i.id, 1 from u, i",
+    )
+    .bind(clinica)
+    .bind(de)
+    .bind(id)
+    .bind(p.hoje)
+    .bind(p.paciente())
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    let partes = json!([{ "forma": "pix", "valor": 25_000 }, { "forma": "dinheiro", "valor": 15_000 }]);
+    let corpo = json!({ "versao": 1, "partes": partes, "motivo": "Foi metade no Pix" });
+    let v = p.vai("POST", &format!("/caixa/{id}/dividir"), corpo).await;
+    let volta: Vec<&str> = v["volta"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+    assert!(volta.contains(&"Consulta volta a ser R$ 400,00, sem forma de pagamento."), "{volta:?}");
+    for frase in &volta {
+        assert!(!frase.contains("em aberto") && !frase.contains("em nada"), "{volta:?}");
+    }
+    assert_eq!(
+        p.conta("select count(*) from lancamentos where trazido_de is not null and situacao = 'confirmado' and valor = 40000 and forma is null").await,
+        1
+    );
+}

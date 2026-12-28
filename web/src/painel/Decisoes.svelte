@@ -10,6 +10,7 @@
   import { disca, telefone } from '../pacientes/diz';
   import { fichas } from '../pecas/fichas.svelte';
   import Gota from '../pecas/Gota.svelte';
+  import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import { CARA, horario, leva } from './estado.svelte';
 
@@ -78,6 +79,7 @@
           <i class={cara.tom}></i>
           <span class="cresce"><b>{d.titulo}</b></span>
           {#if d.hora && d.id !== viva}{const q = $derived(partes(d.hora, sessao.fuso))}<small>{q.dia !== sessao.hoje ? `${q.dia === somaDias(sessao.hoje, -1) ? 'ontem' : `${q.dia.slice(8)}/${q.dia.slice(5, 7)}`}, ` : ''}{hora(q.min)}</small>{/if}
+          <span class="seta"><Icone nome="baixo" /></span>
         </button>
         {#if mouse && d.id !== viva}<span class="rapida" title={d.texto}>{@render principal(d, c, 'bt')}</span>{/if}
         <div class="corpo" inert={d.id !== viva}>
@@ -160,7 +162,7 @@
   /* A ação da linha entra no lugar da hora: em repouso, só o que se lê. */
   .rapida {
     position: absolute;
-    right: 8px;
+    right: 44px;
     top: 6px;
     opacity: 0;
     translate: 6px 0;
@@ -170,6 +172,16 @@
   .rapida:focus-within {
     opacity: 1;
     translate: 0 0;
+  }
+  /* Diz que a linha abre. Com o mouse em cima, a ação da linha entra no lugar da hora, e a seta fica. */
+  .seta {
+    display: flex;
+    flex: none;
+    color: var(--tinta-3);
+    transition: rotate 220ms var(--curva);
+  }
+  .viva .seta {
+    rotate: 180deg;
   }
   .topo small {
     transition: opacity 140ms;

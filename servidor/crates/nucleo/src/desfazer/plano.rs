@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{Acao, Motor, Peso, feito, frases, frases::Nomes, pode_fazer};
-use crate::{Erro, Permissao, Resposta, Sessao, banco::Tx};
+use crate::{Erro, Permissao, Resposta, Sessao, banco::Tx, permissao::Cargo};
 
 /// Cadeia maior que isto não é um engano para voltar com um toque.
 const CADEIA: usize = 40;
@@ -423,6 +423,13 @@ pub(super) async fn pensa(
     };
 
     let mut peso = Peso::Leve;
+    // Só se manda pedir à gerência o que ela alcança inteiro: o prontuário e o que já saiu assinado, não.
+    let da_casa = Cargo::Gerencia.padrao();
+    let gerencia = passos
+        .iter()
+        .filter_map(|p| motor.acao(&p.alvo, &p.acao))
+        .all(|a| a.nao.is_none() && (a.exige.is_empty() || a.exige.iter().any(|p| da_casa.tem(*p))));
+    let mut so_quem_fez = None;
     for p in &passos {
         let Some(a) = motor.acao(&p.alvo, &p.acao) else {
             if p.desfaz.is_none() && p.refaz.is_none() {
@@ -450,6 +457,18 @@ pub(super) async fn pensa(
         }
         if !meu(p, s) && !s.permissoes.tem(Permissao::DesfazerDosOutros) {
             let por = p.quem.as_deref().unwrap_or("outra pessoa");
+            if !gerencia {
+                // Fica por último: se o passo tem outro caminho, é esse que se diz.
+                so_quem_fez.get_or_insert_with(|| {
+                    if p.id == id {
+                        format!("Isto foi feito por {por} em {}. Só quem fez desfaz, e no mesmo dia.", p.hora)
+                    } else {
+                        let veio = frase_do_junto(motor, s, p);
+                        format!("Depois disto veio: {veio}. Só quem fez desfaz essa parte, e no mesmo dia.")
+                    }
+                });
+                continue;
+            }
             let porque = if p.id == id {
                 format!(
                     "Isto foi feito por {por} em {}. Quem fez desfaz no mesmo dia; depois, a gerência.",
@@ -463,6 +482,9 @@ pub(super) async fn pensa(
             };
             para(Barra::nova(porque, Some(NoLugar::novo("Pedir à gerência", "pedir", Some(id)))));
         }
+    }
+    if let Some(porque) = so_quem_fez {
+        para(Barra::nova(porque, None));
     }
 
     let retrato: Json<Retrato> =

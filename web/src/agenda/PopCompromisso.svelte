@@ -172,7 +172,7 @@
           {#if outros.length || edita}
             <div class="outros">
               {#each outros as p (p)}<button class="bt" onclick={() => (p === 'faltou' ? (parte = 'falta') : passa(p, fecha))}>{nomeDo(p)}</button>{/each}
-              {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { const [faz, qual] = [onmuda, id]; fecha(); setTimeout(() => faz(qual), 150); }}>Mudar horário</button>{/if}
+              {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { const [faz, qual] = [onmuda, id]; fecha(); setTimeout(() => faz(qual), 150); }}>Remarcar</button>{/if}
               {#if edita && c.situacao !== 'faltou' && c.situacao !== 'cancelado'}<button class="bt" onclick={() => (parte = 'ajusta')}>{movel(c.situacao) ? 'Trocar serviço ou sala' : 'Trocar o serviço'}</button>{/if}
               {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { nota = c.nota ?? ''; parte = 'nota'; }}>{c.nota ? 'Mudar recado' : 'Deixar recado'}</button>{/if}
               {#if anda && sessao.pode('VerDocumentos') && (c.situacao === 'marcado' || c.situacao === 'confirmado') && c.fim > new Date(sessao.agora).toISOString()}<button class="bt" onclick={() => { const [faz, qual] = [oncelular, c]; fecha(); setTimeout(() => faz(qual), 150); }}>{pal.ato === 'sessão' ? 'Antes da sessão' : 'Pré-consulta'}</button>{/if}

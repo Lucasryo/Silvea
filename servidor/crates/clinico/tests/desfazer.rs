@@ -413,3 +413,27 @@ async fn boca_marcada_fora_do_atendimento_nao_anda(dono: PgPool) {
     assert_eq!(boca(&b, nair).await.0, boca_dela);
     assert_eq!(boca(&b, raul).await.0, json!({}));
 }
+
+/// Alergia é do prontuário, e a gerência não alcança: a colega lê que só quem fez desfaz, e não é mandada pedir a quem
+/// também seria recusada. Abrir o atendimento a gerência volta, e aí o caminho continua.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_prontuario_de_outro_nao_se_pede_a_gerencia(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = compromisso(&b, 0, b.casas[0].profissional, "chegou").await;
+    certo(&b, "POST", "/atendimentos", json!({ "compromisso_id": c })).await;
+    let abriu = b.passo(0).await;
+    let alergias = format!("/pacientes/{}/alergias", b.casas[0].paciente);
+    certo(&b, "POST", &alergias, json!({ "substancia": "Penicilina" })).await;
+    let alergia = b.passo(0).await;
+    let (_, token) = colega(&b).await;
+    for (passo, caminho, diz) in [
+        (alergia, "", "Só quem fez desfaz, e no mesmo dia."),
+        (abriu, "pedir", "Quem fez desfaz no mesmo dia; depois, a gerência."),
+    ] {
+        let (st, v) =
+            b.pede_com("lumiar", Some(&token), "GET", &format!("/passos/{passo}/desfazer"), None).await;
+        assert_eq!(st, S::OK, "{v}");
+        assert_eq!(acao(&v), (false, caminho), "{v}");
+        assert!(v["por_que_nao"].as_str().unwrap().ends_with(diz), "{v}");
+    }
+}

@@ -385,6 +385,14 @@
 
 #let quem-assina(p) = (p.conselho, p.especialidade).filter(x => not vazio(x)).map(x => x.replace(regex("(CRM|CRO|COREN|RQE|CRP|CREFITO|CRN) "), m => m.captures.first() + "\u{a0}")).join(", ")
 
+// O texto pode terminar com o nome e o registro, e a assinatura escreve os dois de novo logo abaixo. No papel fica um.
+#let sem-repetir(texto, a, p) = {
+  if a.modo == "nenhuma" or p == none { return texto }
+  let linhas = texto.trim(at: end).split("\n")
+  let dele = (p.nome, p.conselho).filter(x => not vazio(x)).join(", ")
+  if linhas.len() > 1 and linhas.last().trim().trim(".", at: end) == dele { linhas.slice(0, -1).join("\n").trim(at: end) } else { texto }
+}
+
 // `ao-lado` troca o contato por outra coisa, como a linha de quem executa.
 #let assinatura(a, p, mais: (), ao-lado: none) = {
   set par(leading: 0.55em)
