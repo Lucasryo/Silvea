@@ -9,7 +9,7 @@
    * As datas de uma série numa olhada só: a que cabe é um número quieto, a que não cabe chama e se abre com os
    * livres mais perto. Qualquer uma troca, uma por uma, sem perder as outras.
    */
-  export interface Data { chave: string; inicio: Instante; trocada: boolean }
+  export interface Data { chave: string; inicio: Instante; trocada: boolean; /** Quando esta data é de outro serviço que o da série. */ tipo?: Id; dur?: number }
   interface Props { itens: Data[]; pontos: ReadonlyMap<Instante, Ponto>; prof: Id; tipo: Id; dur: number; ontroca: (chave: string, inicio: Instante | null) => void; onpula?: ((chave: string) => void) | undefined; pula?: string; deixa?: string }
   const { itens, pontos, prof, tipo, dur, ontroca, onpula, pula = 'Pular esta', deixa = 'Voltar à data de antes' }: Props = $props();
 
@@ -27,7 +27,7 @@
   async function buscaDia(dia: Dia): Promise<void> {
     outroDia = dia;
     if (!dia) return void (doDia = null);
-    const r = await le<Lista<VagaPerto>>(`/agenda/vagas${busca({ profissional_id: prof, tipo_id: tipo, de: dia, dias: 1, duracao_min: dur })}`).catch(() => ({ itens: [] as VagaPerto[] }));
+    const r = await le<Lista<VagaPerto>>(`/agenda/vagas${busca({ profissional_id: prof, tipo_id: aberta?.tipo ?? tipo, de: dia, dias: 1, duracao_min: aberta?.dur ?? dur })}`).catch(() => ({ itens: [] as VagaPerto[] }));
     if (outroDia === dia) doDia = r.itens;
   }
   function toca(x: Data): void {

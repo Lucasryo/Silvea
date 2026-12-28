@@ -12,6 +12,12 @@ describe('o serviço de quem está marcando', () => {
     expect(servicoAgora({ ...base, dele: ['consulta', 'retorno'], aberto: false })).toBe('consulta');
     expect(servicoAgora({ ...base, dele: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], aberto: false })).toBe('');
   });
+  it('quem já teve a primeira conversa vem com a sessão ao tocar na coluna, e com nada pelo botão', () => {
+    const volta = { ...base, dele: ['primeira', 'sessao'], saida: 'sessao' };
+    expect(servicoAgora({ ...volta, aberto: false })).toBe('sessao');
+    expect(servicoAgora(volta)).toBe('');
+    expect(servicoAgora({ ...volta, aberto: false, quer: 'primeira' })).toBe('primeira');
+  });
   it('o escolhido vale, e some quando a pessoa não faz', () => {
     expect(servicoAgora({ ...base, quer: 'consulta', dele: ['exame', 'consulta'] })).toBe('consulta');
     expect(servicoAgora({ ...base, quer: 'consulta' })).toBe('');

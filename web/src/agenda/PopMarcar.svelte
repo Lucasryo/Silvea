@@ -22,7 +22,7 @@
   import Repete, { type Serie } from './Repete.svelte';
   import Servico from './Servico.svelte';
   import { quemPrimeiro, servicoAgora } from './marcar';
-  import { dizPreco, paga } from './servico';
+  import { depoisDaPrimeira, dizPreco, ehPrimeira, paga, tipoDeSaida } from './servico';
   import { livresDe, opcoes, visao } from './visao.svelte';
 
   export interface Rascunho { paciente: { id: Id; nome: string } | null; profissional_id: Id; dia: Dia; /** A hora que alguém escolheu. Sem ela, a janela propõe a primeira livre. */ min?: number; tipo_id?: Id | undefined; sala_id?: Id | null | undefined; espera_id?: Id | null; repete?: boolean | undefined; /** Veio do botão de marcar, sem tocar num lugar da agenda: o serviço ninguém disse, e `tudo` é que nem quem atende. */ aberto?: 'servico' | 'tudo' | undefined }
@@ -42,8 +42,9 @@
   let horaRuim = $state(false);
   let nova = $state<string | null>(null);
   const tipos = $derived(agenda.prof(prof)?.tipos ?? []);
+  const faz = $derived(tipos.flatMap((t) => agenda.tipos.find((x) => x.id === t.id) ?? []));
   let tipoQuer = $state<Id | undefined>(ini.tipo_id);
-  const tipo = $derived(servicoAgora({ quer: tipoQuer, dele: tipos.map((t) => t.id), clinica: agenda.tipos.length, aberto: Boolean(ini.aberto) }));
+  const tipo = $derived(servicoAgora({ quer: tipoQuer, dele: tipos.map((t) => t.id), clinica: agenda.tipos.length, aberto: Boolean(ini.aberto), saida: tipoDeSaida(faz, quemSao.de(paciente?.id)) }));
   /** Alguém disse quem atende. Antes disso, e sem serviço, pessoa, sala e hora seriam palpite: a tela não mostra. */
   let disse = $state(ini.aberto !== 'tudo');
   const espera = $derived(!disse && !tipo);
@@ -73,6 +74,13 @@
   let indo = $state(false);
   let serie = $state.raw<Serie | null>(null);
   let repete = $state<Repete>();
+  let acha = $state<AchaPaciente>();
+  let semQuem = $state(false);
+  /** Repetir a primeira conversa: só a primeira é a primeira, e as outras são o serviço que vem depois. */
+  let iguais = $state(false);
+  const primeira = $derived(ehPrimeira(agenda.nomeTipo(tipo)) ? agenda.nomeTipo(tipo) : '');
+  const depois = $derived(primeira ? depoisDaPrimeira(faz, tipo) : undefined);
+  const segue = $derived(depois && !iguais ? { tipo: depois.id, nome: depois.nome, dur: agenda.duracaoDe(prof, depois.id), preco: dizPreco(precos, depois.id, prof) } : null);
   /** A sala fixa de quem atende, enquanto estiver em uso. */
   const fixa = $derived(agenda.prof(prof)?.sala_id ?? null);
   const salaFinal = $derived(sala !== undefined ? sala : agenda.salas.some((s) => s.id === fixa) ? fixa : null);
@@ -171,13 +179,16 @@
   async function marca(e: SubmitEvent, fecha: () => void): Promise<void> {
     e.preventDefault();
     if (indo) return;
-    if (!paciente) return void (erro = 'Escolha quem vem.');
+    if (!paciente) {
+      semQuem = true;
+      return acha?.aponta();
+    }
     if (!tipo) return void (faltou = true);
     if (horaRuim) return void (erro = 'Confira a hora do começo.');
     const pagador = paga(pagaQuer, ficha);
     if (serie) {
       indo = true;
-      const x = await agenda.marcaSerie({ id: desta, paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, duracao_min: dur, nota: nota.trim() || null, espera_id: ini.espera_id ?? null, ...(aparelho && { equipamento_id: aparelho }), ...(longe !== null && longe !== doTipo && { por_video: longe }), ...pagador }, serie.inicios, serie.fala);
+      const x = await agenda.marcaSerie({ id: desta, paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, ...(segue && { depois_tipo_id: segue.tipo }), duracao_min: dur, nota: nota.trim() || null, espera_id: ini.espera_id ?? null, ...(aparelho && { equipamento_id: aparelho }), ...(longe !== null && (longe !== doTipo || segue) && { por_video: longe }), ...pagador }, serie.inicios, serie.fala);
       indo = false;
       if (!x) return fecha();
       erro = x.message;
@@ -192,14 +203,14 @@
   }
 </script>
 
-<Pop capa="agenda" titulo={nova !== null ? 'Ficha nova' : espera ? 'Marcar' : `Marcar às ${hora(min)}`} sub={nova !== null ? 'O nome já basta para começar.' : espera ? alta(diaFalado(dia, sessao.hoje)) : `${alta(diaFalado(dia, sessao.hoje))}, ${agenda.prof(prof)?.curto ?? ''}, ${agenda.nomeSala(salaFinal).toLowerCase()}`} {de} largura={420} {onfecha}>
+<Pop capa="agenda" titulo={nova !== null ? 'Ficha nova' : espera ? 'Marcar' : `Marcar às ${hora(min)}`} sub={nova !== null ? 'O nome já basta para começar.' : espera ? alta(diaFalado(dia, sessao.hoje)) : `${alta(diaFalado(dia, sessao.hoje))}, ${agenda.prof(prof)?.curto ?? ''}${agenda.salas.length > 1 ? `, ${agenda.nomeSala(salaFinal).toLowerCase()}` : ''}`} {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     {#if nova !== null}
       <NovoPaciente nome={nova} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} />
     {:else}
       <form id="marcar" class="pilha" onsubmit={(e) => marca(e, fecha)}>
         {#key paciente?.id}<div data-mao>
-          <AchaPaciente escolhido={paciente} foco={!paciente} onescolhe={(p) => { paciente = p && { id: p.id, nome: p.nome_social ?? p.nome }; pagaQuer = undefined; erro = ''; }} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
+          <AchaPaciente bind:this={acha} escolhido={paciente} foco={!paciente} falta={semQuem ? 'Escolha quem vem.' : ''} onescolhe={(p) => { semQuem = false; paciente = p && { id: p.id, nome: p.nome_social ?? p.nome }; pagaQuer = undefined; erro = ''; }} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
         </div>{/key}
         {#if paciente}{#key paciente.id}<Quem id={paciente.id} para={espera ? null : { inicio: instante(dia, min, sessao.fuso), profissional_id: prof, sala_id: salaFinal }} onfoi={fecha} />{/key}{/if}
         <Servico prof={espera ? '' : prof} {tipo} {precos} aviso={semServico} onescolhe={escolhe} />
@@ -237,7 +248,7 @@
           {#if mostra && tipo}{#await import('./Encaixe.svelte') then { default: Encaixe }}<Encaixe {prof} {tipo} {dur} {dia} {min} onmin={poeHora} onconta={(c) => (conta = c)} />{/await}{/if}
         {/if}
         {#if fora}<p class="cheio" role="status"><b>Fora do expediente.</b> {fora}</p>{/if}
-        {#if !espera}<Repete bind:this={repete} ja={ini.repete} {prof} {tipo} sala={salaFinal} {aparelho} {dur} {dia} {min} onmuda={(s) => (serie = s)} />{/if}
+        {#if !espera}<Repete bind:this={repete} ja={ini.repete} {prof} {tipo} sala={salaFinal} {aparelho} {dur} {dia} {min} {primeira} {segue} oniguais={depois && ((v) => (iguais = v))} onmuda={(s) => (serie = s)} />{/if}
         {#if preparo}<p class="preparo"><b>Avise antes de desligar</b>{preparo}</p>{/if}
         <input class="entrada" aria-label="Recado para a equipe, sem dado de saúde" placeholder="Recado, sem dado de saúde" maxlength="500" bind:value={nota} />
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
