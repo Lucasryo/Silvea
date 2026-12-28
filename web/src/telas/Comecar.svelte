@@ -7,6 +7,7 @@
   import { Catalogo } from '../salas/catalogo.svelte';
   import { recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { passos } from '../desfazer/passos.svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
@@ -60,7 +61,11 @@
       erro = recado(e);
     }
   }
-  onMount(() => void busca());
+  onMount(() => {
+    void busca();
+    // O que se desfaz volta na hora para a lista desta tela.
+    return passos.aoVoltar(() => void busca());
+  });
   // Quem volta continua de onde parou, e guardar um passo não troca a tela antes da hora.
   $effect(() => {
     if (veio && !pedida && falta) rota.vai(`/comecar/${falta}`, true);
