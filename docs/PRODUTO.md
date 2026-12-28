@@ -360,6 +360,8 @@ Quanto devolve: vender o recurso a quem já pediu, parar um defeito sem tirar o 
 ## O site
 Decisão do cliente em 27/12/2026, no lugar da imersão em 3D, que ficou feia: o site é branco, claro, com paisagens, conteúdo, números e planos, com o acabamento do salte.app como régua e o caminho até abrir a clínica. No mesmo dia ele recusou a frase "o sistema da clínica que fala" com a profissão trocando, e pediu a IA, as coisas boas do sistema e a diferença entre os planos.
 
+Por enquanto, o site conta só o que já funciona. Ele fala do Assistente, e a IA que ouve a consulta, organiza as anotações ou liga Claude e ChatGPT volta ao texto quando estiver ligada e provada. É decisão da Nina em 27/12/2026, que o cliente ainda pode mudar, e não apaga o pedido dele.
+
 - **A frase é "Você pede. A Silvea faz."**, e o topo prova na hora: o Assistente recebe um pedido, lê e responde, em seis cenas. É a demonstração da casa, com nomes inventados e aviso na tela.
 - **Nenhum pedido do site é inventado.** `web/src/vitrine/promessas.test.ts` passa cada frase pelo motor de verdade, com a permissão do cargo, e confere os planos com os módulos do servidor. Frase nova no site que a Silvea não entende quebra o teste.
 - **Cada profissão mostra a peça dela**, fotografada do próprio sistema por `ferramentas/vitrine_pecas.js`, e tem a sua foto (pedido do cliente em 27/12/2026): quem vê reconhece o trabalho. A foto em pé, `web/src/vitrine/oficios`, está no menu, em Outras profissões, no dia dela e na abertura; a paisagem fica atrás do Assistente, no alto da página. Origem e licença em `web/src/vitrine/pecas/ORIGEM.md`; o crédito do BodyParts3D fica no pé de toda página.
