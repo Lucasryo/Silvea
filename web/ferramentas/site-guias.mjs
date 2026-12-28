@@ -1,7 +1,7 @@
 /**
  * Os guias do site: o que a clínica pergunta à busca e à IA, respondido na primeira frase e com a norma ao lado.
  * Só entra o que foi lido no texto da própria norma. Mudou a regra, mude aqui e em `CONFERIDO`: a data sai na página,
- * no mapa do site e nos dados que a busca lê. Prazo que o sistema também usa é conferido em `web/src/vitrine/busca.test.ts`.
+ * no mapa do site e nos dados que a busca lê. Guia conferido em outro dia leva o próprio `conferido`. Prazo que o sistema também usa é conferido em `web/src/vitrine/busca.test.ts`.
  */
 export const CONFERIDO = '2026-12-27';
 /** O último dia da receita com retenção sem o número do SNCR, igual a `nucleo::prazos::RECEITA_SEM_NUMERO`. */
@@ -43,6 +43,12 @@ const F = {
   cfm2382: ['Resolução CFM 2.382/2024, Atesta CFM (suspensa)', 'https://sistemas.cfm.org.br/normas/arquivos/resolucoes/BR/2024/2382_2024.pdf'],
   lei5081: ['Lei 5.081/1966, exercício da odontologia', 'https://www.planalto.gov.br/ccivil_03/leis/l5081.htm'],
   lei605: ['Lei 605/1949, falta por doença', 'https://www.planalto.gov.br/ccivil_03/leis/l0605.htm'],
+  paciente: ['Lei 15.378/2026, Estatuto dos Direitos do Paciente', 'https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/lei/l15378.htm'],
+  cfm1: ['Recomendação CFM 1/2016, consentimento livre e esclarecido', 'https://portal.cfm.org.br/images/Recomendacoes/1_2016.pdf'],
+  cfm2217: ['Resolução CFM 2.217/2018, Código de Ética Médica', 'https://sistemas.cfm.org.br/normas/arquivos/resolucoes/BR/2018/2217_2018.pdf'],
+  cfo118: ['Resolução CFO 118/2012, Código de Ética Odontológica', 'https://website.cfo.org.br/wp-content/uploads/2018/03/codigo_etica.pdf'],
+  cfoManual: ['CFO, manual do prontuário do paciente (2026)', 'https://website.cfo.org.br/wp-content/uploads/2026/03/CFO_Manual_do_Prontuario_Ebook.pdf'],
+  lei13643: ['Lei 13.643/2018, profissão de esteticista', 'https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13643.htm'],
   cochrane: ['Cochrane, lembretes por celular e comparecimento', 'https://pubmed.ncbi.nlm.nih.gov/24310741/'],
 };
 
@@ -239,5 +245,27 @@ export const GUIAS = [
     ],
     aqui: 'Na Silvea, a evolução é um texto livre e há uma anotação sigilosa à parte, que o sistema só abre para quem escreveu e que não vai para o papel. O que entra em cada uma é você quem decide.',
     fontes: [F.cfp1, F.cfpManual],
+  },
+  {
+    caminho: 'termo-de-consentimento', nome: 'Termo de consentimento', retrato: 'Paciente assina uma folha na prancheta, ao lado de quem atende', areas: ['medica', 'odonto', 'estetica'], saiu: '2026-12-28', conferido: '2026-12-28',
+    titulo: 'O que não pode faltar no termo de consentimento?',
+    busca: 'Termo de consentimento: o que não pode faltar | Silvea',
+    descricao: 'O que escrever no termo de consentimento na medicina, na odontologia e na estética, quando ele precisa ser escrito, quem assina e o que diz a lei de 2026.',
+    curta: 'O procedimento em palavras simples, os benefícios, os riscos, as outras opções, os cuidados depois e a frase de que a pessoa pode desistir. No fim, a assinatura dela e a de quem explicou. A Lei 15.378/2026 dá ao paciente o direito de conhecer riscos, benefícios e alternativas antes de decidir.',
+    partes: [
+      ['O que escrever no termo?', p('A lista mais completa que lemos é a do CFM, na Recomendação 1/2016. Ela foi feita para médicos e ajuda as outras profissões a conferir o próprio termo:') + lista('O que vai ser feito, por que e com que objetivo.', 'Quanto tempo leva e que desconforto pode dar.', 'Benefícios esperados, riscos, outras opções e o que pode acontecer se a pessoa não fizer.', 'Cuidados para depois.', 'Que a pessoa entendeu e que pode dizer não, sem prejuízo do cuidado.', 'Que o profissional explicou tudo com clareza.', 'Nome completo dos dois, com endereço e telefone de quem atende.', 'Assinatura dos dois, em duas vias: uma fica com o paciente e a outra no prontuário.') + p('O CFM também recomenda letra de tamanho 12 ou maior e nada de palavra técnica sem explicação.')],
+      ['O que cada profissão pede?', tabela('O que cada profissão pede', ['Profissão', 'O que a norma diz', 'Onde está'], [
+        ['Medicina', 'O médico não pode deixar de obter o consentimento depois de explicar o procedimento, salvo risco iminente de morte.', 'Código de Ética Médica, artigo 22'],
+        ['Odontologia', 'O dentista explica propósitos, riscos, custos e alternativas, e não começa sem o consentimento, salvo urgência ou emergência.', 'Código de Ética Odontológica, artigo 11'],
+        ['Estética', 'A esteticista informa a técnica, os produtos usados e o orçamento.', 'Lei 13.643/2018, artigo 7º'],
+      ])],
+      ['Precisa ser por escrito?', p('Nem sempre, mas é o mais seguro. O manual do prontuário do CFO, de 2026, diz que o consentimento falado não é proibido, só que fica difícil de provar. O CFM recomenda o termo escrito para o que é mais complexo, como cirurgia e exame invasivo.', 'Quando for só de voz, anote no prontuário o que foi explicado e que a pessoa concordou.')],
+      ['Posso usar um modelo pronto?', p('Só como começo. O CFM recomenda um texto para cada procedimento, e o CFO avisa que o modelo dele precisa ser completado pelo dentista, conforme o caso. Peça a um advogado que leia os seus antes de usar.', 'O termo assinado também não tira a responsabilidade de quem atende, diz o mesmo manual. Ele registra uma conversa, e não substitui essa conversa.')],
+      ['O paciente pode mudar de ideia?', p('Pode, a qualquer tempo e sem sofrer represália. Está no artigo 14 da Lei 15.378/2026. O artigo 18 garante também tempo para decidir e segunda opinião, salvo em emergência.', 'Se a pessoa recusar, o CFM orienta a explicar as consequências, propor outra opção, se houver, e preencher um termo de recusa.')],
+      ['Quem assina quando é menor de idade?', lista('<b>Até 15 anos:</b> assina o responsável legal.', '<b>16 e 17 anos:</b> a pessoa pode assinar, e o responsável assina também.', '<b>18 anos ou mais:</b> assina a própria pessoa.') + p('É a orientação do manual do CFO, com base no Código Civil. A criança e o adolescente também são ouvidos: o CFM recomenda explicar de um jeito que eles entendam.')],
+      ['Dá para assinar pelo celular?', p('Dá, e a Lei 14.063/2020 separa três tipos de assinatura eletrônica: simples, avançada e qualificada, da menos para a mais segura. Para o documento de saúde que o profissional assina, ela pede a avançada ou a qualificada.', 'Para a assinatura do paciente, essa lei não diz qual tipo usar. Quanto maior o risco do procedimento, mais vale perguntar ao advogado qual delas serve.')],
+    ],
+    aqui: 'Na Silvea, o termo sai do modelo da clínica e só é emitido com tudo preenchido. O paciente lê e assina no celular, por um link. Essa assinatura é um registro interno da clínica, com data e hora, e não uma assinatura com certificado ICP-Brasil. O modelo que já vem é um começo: complete com o seu procedimento.',
+    fontes: [F.paciente, F.cfm1, F.cfm2217, F.cfo118, F.cfoManual, F.lei13643, F.assinatura],
   },
 ];
