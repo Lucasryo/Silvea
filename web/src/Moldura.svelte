@@ -141,6 +141,8 @@
   $effect(() => (decideIa() ? pedemIa.liga() : undefined));
   // O desfazer vale no sistema inteiro. A gaveta e o cartão dele só carregam quando alguém pede.
   $effect(() => passos.liga());
+  // O passo que voltou pode ser o que deu agenda a esta pessoa: o menu volta junto.
+  $effect(() => passos.aoVoltar(() => void sessao.abre().catch(() => {})));
   let Camada = $state.raw<Component | null>(null);
   $effect(() => {
     if (!Camada && (passos.historia || passos.aberto)) import('./desfazer/Camada.svelte').then((m) => (Camada = m.default), () => {});
