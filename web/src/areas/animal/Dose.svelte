@@ -6,6 +6,7 @@
   import { escreve, leNumero } from '../numero';
   import { faltaOuFaz } from '../tempo';
   import type { Animal } from '../tipos';
+  import { doNome, leMg } from './miligramas';
 
   /** A conta da dose, com a conta escrita. Os números são de quem receita: aqui ninguém sugere dose. */
   const { paciente, remedio, unidade, onusa }: { paciente: string; remedio: string; unidade: string; onusa: (dose: string) => void } = $props();
@@ -13,9 +14,9 @@
   let peso = $state('');
   let em = $state('');
   let dose = $state('');
-  /** O que o nome do remédio já diz: "100 mg/ml", "500 mg". */
+  /** O que o nome do remédio já diz: "100 mg/ml", "500 mg", "1.200 mg". */
   // svelte-ignore state_referenced_locally
-  let tem = $state((['ml', 'gota'].includes(unidade) ? /(\d+(?:,\d+)?)\s*mg\/ml/i : /(\d+(?:,\d+)?)\s*mg(?!\/)/i).exec(remedio)?.[1] ?? '');
+  let tem = $state(doNome(remedio, ['ml', 'gota'].includes(unidade)));
   let r = $state.raw<Conta | null>(null);
   let erro = $state('');
   let aberta = $state(false);
@@ -27,7 +28,7 @@
     em = faltaOuFaz(partes(a.peso.em, sessao.fuso).dia, sessao.hoje);
   }, () => {}));
   async function conta(): Promise<void> {
-    const p = leNumero(peso), d = leNumero(dose), c = leNumero(tem), v = ++n;
+    const p = leNumero(peso), d = leNumero(dose), c = leMg(tem), v = ++n;
     if (!p || !d || Number.isNaN(p) || Number.isNaN(d) || Number.isNaN(c)) return void (r = null);
     try {
       const x = await pede<Conta>('POST', '/doses', { peso_kg: p, dose_mg_kg: d, ...(c && (liquido ? { concentracao_mg_ml: c } : { mg_por_comprimido: c })) });
