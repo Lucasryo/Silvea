@@ -1,13 +1,11 @@
 import type { AreaId } from '../tipos';
 import type { Dia, Id, Instante } from '../../nucleo/tipos';
-import { diaCurto } from '../../nucleo/tempo';
+
+export { andamento } from './andamento';
 
 export type Pergunta = 'dor' | 'humor' | 'livre' | null;
 export interface Item { id: Id; tipo: 'fazer' | 'registrar'; nome: string; como: string | null; quantas: string | null; dias: number[]; vezes_por_dia: number; pergunta: Pergunta; desde?: Dia }
 export interface Resumo { feitos_7d: number; esperados_7d: number; ultimo_em: Instante | null; dor_media_7d: number | null; humor_media_7d: number | null }
-/** "3 de 7 em sete dias". Programa que ainda não teve dia nenhum não é zero de zero. */
-export const andamento = (p: Pick<Programa, 'de' | 'resumo'>, hoje: Dia): string =>
-  p.resumo.esperados_7d ? `${p.resumo.feitos_7d} de ${p.resumo.esperados_7d} em sete dias` : p.de > hoje ? `Começa em ${diaCurto(p.de)}` : p.de === hoje ? 'Começa hoje' : 'Nada para fazer nestes sete dias';
 export interface Programa { id: Id; paciente_id: Id; nome: string; situacao: 'andando' | 'encerrado'; de: Dia; ate: Dia | null; itens: Item[]; recado: string | null; encerrado_em: Instante | null; criado_em: Instante; por: { id: Id; nome: string }; versao: number; resumo: Resumo }
 export interface Registro { id: Id; item_id: Id; item: string; pergunta: Pergunta; dia: Dia; quando: Instante; vez: number; nota: number | null; texto: string | null }
 export interface Modelo { id: Id; area: AreaId | null; nome: string; itens: Item[]; recado: string | null; por: string; versao: number }

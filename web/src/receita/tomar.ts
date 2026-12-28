@@ -17,11 +17,16 @@ export interface Leitura {
   completa: boolean;
 }
 
-const N: Record<string, number> = {
-  um: 1, uma: 1, meio: 0.5, meia: 0.5, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, doze: 12, quatorze: 14, catorze: 14, quinze: 15, vinte: 20, trinta: 30,
-};
-const num = (t: string): number => N[t] ?? (parseFloat(t.replace(',', '.')) || 0);
-const PAL = '\\d+(?:,\\d+)?|' + Object.keys(N).join('|');
+const N: Record<string, number> = { meio: 0.5, meia: 0.5, uma: 1, duas: 2, catorze: 14, cento: 100 };
+const conta = (de: number, passo: number, nomes: string): void => nomes.split(' ').forEach((p, i) => (N[p] = de + i * passo));
+conta(1, 1, 'um dois tres quatro cinco seis sete oito nove dez onze doze treze quatorze quinze dezesseis dezessete dezoito dezenove');
+conta(20, 10, 'vinte trinta quarenta cinquenta sessenta setenta oitenta noventa');
+conta(100, 100, 'cem duzentos trezentos');
+/** `7`, `1,5`, `sete` e, somando as partes, `cento e vinte e um`. */
+const num = (t: string): number => parseFloat(t.replace(',', '.')) || t.split(/\s+e\s+/).reduce((s, p) => s + (N[p] ?? 0), 0);
+const entre = (de: number, ate: number): string => Object.keys(N).filter((p) => N[p]! >= de && N[p]! < ate).join('|');
+/** Um número, em algarismo ou por extenso. O composto vem antes: em "vinte e um dias" são 21, e não 1. O servidor lê igual, em `clinico/src/avisos.rs`. */
+export const PAL = `\\d+(?:,\\d+)?|(?:(?:${entre(100, 999)})\\s+e\\s+)?(?:(?:${entre(20, 100)})\\s+e\\s+(?:${entre(1, 10)})|${entre(0, 999)})`;
 const UNIDADE = 'comprimidos?|capsulas?|gotas?|unidades?|ml|jatos?|ampolas?|saches?|colher(?:es)?|aplicac(?:ao|oes)|adesivos?|doses?';
 const POR_INTERVALO: Record<number, number[]> = { 1: [8], 2: [8, 20], 3: [6, 14, 22], 4: [6, 12, 18, 24], 6: [2, 6, 10, 14, 18, 22] };
 const POR_DIA: Record<number, number[]> = { 1: [8], 2: [8, 20], 3: [8, 14, 20], 4: [8, 12, 16, 20] };
