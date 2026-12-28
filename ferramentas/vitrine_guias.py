@@ -23,6 +23,7 @@ FOTOS = {
     'atestado-digital': (5998454, (0.0, 0.0, 1.0), (0.11, 0.0, 0.89), 1.04, 0.95),
     'prontuario-psicologico': (5699456, (0.0, 0.0, 1.0), (0.0, 0.0, 0.89), 1.04, 0.95),
     'termo-de-consentimento': (8413176, (0.0, 0.155, 1.0), (0.0, 0.1, 1.0), 1.02, 0.9),
+    'ficha-de-anamnese': (7446684, (0.0, 0.03, 1.0), (0.08, 0.0, 0.89), 1.0, 0.95),
 }
 # nome do corte: (alto dividido pela largura, larguras)
 CORTES = {'cartao': (0.625, (900,)), 'capa': (0.75, (900, 1600))}
