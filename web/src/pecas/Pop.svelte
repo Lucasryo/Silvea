@@ -137,7 +137,7 @@
         <h2 {id}>{titulo}</h2>
         {#if sub}<p class="apoio">{sub}</p>{/if}
       </div>
-      {#if !limpo}<button class="bt solto so" aria-label="Fechar" onclick={fecha}><Icone nome="x" /></button>{/if}
+      {#if !limpo}<button type="button" class="bt solto so" aria-label="Fechar" onclick={fecha}><Icone nome="x" /></button>{/if}
     </header>
     <div bind:this={miolo} class="miolo">{@render children(fecha)}</div>
     {#if pe}<footer>{@render pe(fecha)}</footer>{/if}
