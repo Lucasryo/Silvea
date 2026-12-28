@@ -57,7 +57,8 @@ describe('como tomar', () => {
       [ficaCom('dias', '1 comprimido à noite, 1 dia sim, 1 dia não, por 30 dias, uso contínuo'), 30],
     ])('%s dura %i dias', (f, dias) => {
       expect(itemDe(m, f)).toMatchObject({ dias, continuo: false, quantidade: dias });
-      expect(diaDela([itemDe(m, f)], '2026-12-21').notas[0]?.texto).toBe(`até ${ate('2026-12-21', dias)}.`);
+      // Em dias certos a folha traz a frase inteira antes do último dia: ver ritmo.test.ts.
+      expect(diaDela([itemDe(m, f)], '2026-12-21').notas[0]?.texto.toLowerCase()).toMatch(new RegExp(`(?:^|\\. )até ${ate('2026-12-21', dias)}\\.$`));
     });
     it('meio dia é hora, não é prazo', () => {
       expect(itemDe(m, '1 comprimido ao meio dia por 7 dias')).toMatchObject({ dias: 7, quantidade: 7 });

@@ -26,6 +26,7 @@ use crate::{
     cuidado,
     farmacia::{self, Farmacia},
     leitura,
+    ritmo::{tem_dias_certos, tempo},
     texto::{em_partes, palavras},
 };
 
@@ -233,8 +234,11 @@ pub fn posologia(i: &Item) -> String {
         };
         t = format!("{quanto} {}", plural(&i.unidade, d));
     }
+    // Os campos só sabem contar por dia. Em dias certos, quem diz quais são é a frase, que vai logo depois.
+    let certos = tem_dias_certos(&i.instrucao);
     if let Some(v) = i.vezes {
         t += &match (v, i.se_precisar) {
+            (1, _) if certos => " uma vez no dia".to_owned(),
             (1, _) => " uma vez por dia".to_owned(),
             (v, true) => format!(" até {v} vezes por dia"),
             (v, false) if 24 % v == 0 && v <= 12 => format!(" de {0} em {0} horas", 24 / v),
@@ -243,6 +247,9 @@ pub fn posologia(i: &Item) -> String {
     }
     if i.se_precisar {
         t += ", se precisar";
+    }
+    if certos {
+        t += ", só nos dias escritos a seguir";
     }
     if let Some(d) = i.dias {
         t += &format!(", por {d} {}", if d == 1 { "dia" } else { "dias" });
@@ -258,11 +265,16 @@ fn diz_tudo(i: &Item) -> bool {
     let tem = |lista: &[&str]| p.iter().any(|x| lista.contains(&x.as_str()));
     // O que vem antes de "de 8 em 8" ou "por 7 dias" é a dose. Sem número ali, ninguém disse quanto.
     let corte = p.iter().position(|x| matches!(x.as_str(), "de" | "por" | "a" | "cada")).unwrap_or(p.len());
-    let dose = p[..corte].iter().any(|x| {
+    let numero = |x: &String| {
         x.starts_with(|c: char| c.is_ascii_digit())
             || matches!(x.as_str(), "um" | "uma" | "dois" | "duas" | "tres" | "quatro" | "meio" | "meia")
-    });
+    };
+    let certos = tem_dias_certos(&i.instrucao);
+    // Em "1 dia sim, 1 dia não" o número é do dia, e não da dose.
+    let do_dia = |n: usize| p[n..].iter().find(|x| !numero(x)).is_some_and(|x| tempo(x));
+    let dose = (0..corte).any(|n| numero(&p[n]) && !(certos && do_dia(n)));
     let quando = i.se_precisar
+        || (certos && i.vezes.is_none_or(|v| v == 1))
         || tem(&["vez", "vezes", "hora", "horas", "noite", "manha", "deitar", "almoco", "jantar", "semana"]);
     let ate = i.dias.is_none_or(|d| {
         p.contains(&d.to_string()) || tem(&["semana", "semanas", "mes", "meses", "quinzena"])
@@ -724,6 +736,43 @@ mod testes {
             assert_eq!(i, "1 cápsula de 8 em 8 horas, por 7 dias.", "{falta}");
             assert!(n.is_some());
         }
+    }
+
+    /// O papel dizia "uma vez por dia" em cima da frase que dizia dia sim, dia não.
+    #[test]
+    fn o_papel_nao_diz_todo_dia_quando_a_frase_da_os_dias() {
+        let com = |t: &str, vezes| {
+            let i = Item {
+                instrucao: t.into(),
+                vezes: Some(vezes),
+                dias: None,
+                continuo: true,
+                ..item(Folha::Simples, None)
+            };
+            let p = item_no_papel(&i, false);
+            (p.instrucao, p.nota)
+        };
+        for t in [
+            "1 cápsula por dia, 1 dia sim, 1 dia não, uso contínuo",
+            "1 cápsula 1 dia sim, 1 dia não, uso contínuo",
+            "1 cápsula por dia, segunda, quarta e sexta, uso contínuo",
+        ] {
+            assert_eq!(com(t, 1), (format!("{t}."), None));
+        }
+        // Falta a dose ou quantas vezes: os campos completam, e mandam olhar os dias.
+        assert_eq!(
+            com("1 dia sim, 1 dia não, uso contínuo", 1),
+            (
+                "1 cápsula uma vez no dia, só nos dias escritos a seguir, uso contínuo.".into(),
+                Some("1 dia sim, 1 dia não, uso contínuo.".into())
+            )
+        );
+        assert_eq!(
+            com("1 cápsula, dia sim, dia não, uso contínuo", 3).0,
+            "1 cápsula de 8 em 8 horas, só nos dias escritos a seguir, uso contínuo."
+        );
+        // Todo dia continua todo dia.
+        assert_eq!(com("com água", 1).0, "1 cápsula uma vez por dia, uso contínuo.");
     }
 
     #[test]

@@ -21,6 +21,7 @@ mod pacientes;
 pub mod papel;
 mod receitas;
 pub mod resumo;
+mod ritmo;
 mod texto;
 
 use axum::{
