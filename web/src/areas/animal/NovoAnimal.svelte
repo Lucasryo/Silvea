@@ -1,5 +1,6 @@
 <script lang="ts">
   import { aoChegar } from '../../pecas/chegada';
+  import { recente } from '../../pecas/recente.svelte';
   import type { FichaBase } from '../../cadastro/campos';
   import { grava } from '../../cadastro/grava';
   import Carteirinha from '../../convenios/Carteirinha.svelte';
@@ -47,6 +48,7 @@
         p = (await grava(dele, p as unknown as FichaBase, { convenio_id: convenio, convenio_validade: validade || null })) as unknown as Paciente;
         if (numero.trim()) await grava(`${dele}/ficha`, await le<FichaBase>(`${dele}/ficha`), { carteirinha: numero.trim() });
       }
+      if (!completa) recente.poe(p);
       onpronto(p);
     } catch (x) {
       erro = recado(x);

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { aoChegar } from './chegada';
+  import { recente } from './recente.svelte';
   import { pal } from '../areas/palavras.svelte';
   import { deLugar, type FichaBase, lugarVazio } from '../cadastro/campos';
   import { grava } from '../cadastro/grava';
@@ -102,6 +103,7 @@
       feita = feita ? ((await grava(`/pacientes/${id}`, feita as unknown as FichaBase, corpo)) as unknown as Paciente) : await pede<Paciente>('POST', '/pacientes', { id, ...corpo }, { repete: true });
       const resto = { ...deLugar(v), ...(convenio && numero.trim() && { carteirinha: numero.trim() }) };
       if (Object.keys(resto).length) await grava(`/pacientes/${id}/ficha`, { versao: 0, faltam: {} }, resto);
+      recente.poe(feita);
       onpronto(feita);
     } catch (x) {
       const c = x instanceof ErroApi ? DO_SERVIDOR[x.codigo] : undefined;
