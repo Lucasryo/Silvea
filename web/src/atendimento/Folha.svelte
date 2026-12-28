@@ -37,7 +37,7 @@
   import { blocos, entende, faltas, juntaParte, lacunas, remediosDitos, type Achado, type Falta } from './evolucao';
   import { Ficha } from './ficha.svelte';
   import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
-  import { alergiaContada, antesDesta, atendimento, leAnterior, linhaDe, respostasDe } from './linha';
+  import { alergiaContada, atendimento, consultasDe, leAnterior, respostasDe } from './linha';
   import { frasesDe } from './prontas';
   import { temVoz, voz } from './voz.svelte';
 
@@ -94,7 +94,7 @@
   let frases = $state.raw<Frase[]>([]);
   /** A história só diz "Primeira vez aqui" depois de lida. Enquanto não chega, ou se a leitura falha, a tela diz isso. */
   // svelte-ignore state_referenced_locally
-  const historia = new Leitura(() => linhaDe(a.paciente.id).then((l) => antesDesta(l, a.id)));
+  const historia = new Leitura(() => consultasDe(a.paciente.id, a.id));
   const passos = $derived(historia.valor ?? []);
   const anterior = new Leitura<Atendimento | null>(() => (passos[0] ? leAnterior(passos[0]) : Promise.resolve(null)));
   const ultima = $derived(anterior.valor ?? null);

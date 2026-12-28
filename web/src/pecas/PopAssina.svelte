@@ -50,7 +50,7 @@
       {#each faltas as x, i (x.chave)}
         <button class="cx atencao linha sobe" style:--i={i} onclick={() => vai(fecha, onabre, x.chave)}><Icone nome="alerta" /><span class="cresce">{x.texto}</span><b>Completar</b></button>
       {/each}
-      {#if semLer === 'falhou'}<button class="cx atencao linha sobe" onclick={() => onler?.()}><Icone nome="alerta" /><span class="cresce"><b>Não deu para ler as alergias</b><br />Nem as da ficha, nem as que a pessoa contou. Confira com ela antes de assinar.</span><b>Tentar de novo</b></button>
+      {#if semLer === 'falhou'}<button class="cx atencao linha sobe" onclick={() => onler?.()}><Icone nome="alerta" /><span class="cresce"><b>Não deu para ler as alergias</b><br />Pode faltar aviso aqui. Confira com a pessoa antes de assinar.</span><b>Tentar de novo</b></button>
       {:else if semLer}<p class="cx linha lendo" role="status">Lendo as alergias da ficha</p>{/if}
       {#if contada && !avisos.some((a) => a.geral && a.texto.includes(contada))}<button class="cx critico linha sobe" onclick={() => vai(fecha, () => oncontada?.(), '')}><Icone nome="alerta" /><span class="cresce"><b>Contou alergia a {contada}</b><br />Ainda não está na ficha. Confirme com a pessoa e registre.</span><b>Registrar</b></button>{/if}
       {#each avisos as a, i (a.id)}
