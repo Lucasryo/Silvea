@@ -11,6 +11,10 @@ import { vazia } from './evolucao';
 export interface Folha { texto: string; marcas: Marca[]; exame: Exame }
 const mesma = (a: Folha, b: Folha): boolean => a.texto === b.texto && igual(a.marcas, b.marcas) && igual(a.exame, b.exame);
 
+/** O que pode ter sido feito na consulta que começou sem horário, e o que a recepção marcou no meio dela. */
+interface Feito { nome: string; duracao_min: number; especialidade: string | null }
+export interface Servicos { itens: (Feito & { id: Id })[]; marcado: (Feito & { tipo_id: Id; /** Já finalizado ou numa conta: não muda mais por aqui. */ fechado: boolean }) | null }
+
 /** Um atendimento aberto na tela: o que a pessoa escreve, o que já subiu e o que ainda falta. */
 export class Ficha {
   dados = $state.raw<Atendimento>() as Atendimento;
@@ -23,6 +27,8 @@ export class Ficha {
   /** O que está no servidor quando os dois mudaram. */
   outro = $state.raw<Atendimento | null>(null);
   recuperou = $state(false);
+  /** Nulo é que o servidor ainda não disse. */
+  servicos = $state.raw<Servicos | null>(null);
   /** Pode escrever: é de quem atende e está aberto. */
   minha = $derived.by(() => this.dados?.situacao === 'aberto' && sessao.pode('EditarProntuario') && this.dados.profissional.id === sessao.eu?.usuario.profissional_id);
   #fila!: Fila<Folha>;
@@ -153,10 +159,15 @@ export class Ficha {
     const f = this.#fila.resto();
     if (f) void this.#manda(f, this.#fila.versao, true).catch(() => {});
   }
-  async encerra(pin: string): Promise<void> {
+  async buscaServicos(): Promise<void> {
+    this.servicos = await le<Servicos>(`/atendimentos/${this.id}/servicos`);
+  }
+  /** `servico` só conta quando a consulta começou sem horário. Devolve o nome do serviço da recepção, se ele valeu no lugar deste. */
+  async encerra(pin: string, servico: Id | '' = ''): Promise<string | null> {
     if (!(await this.guardaTudo())) throw new ErroApi(0, 'sem_conexao', 'O texto ainda não foi salvo. Espere a conexão voltar.');
-    await pede('POST', `/atendimentos/${this.id}/encerrar`, { versao: this.#fila.versao, pin });
+    const r = await pede<{ valeu_o_marcado?: string | null }>('POST', `/atendimentos/${this.id}/encerrar`, { versao: this.#fila.versao, pin, ...(servico && { tipo_id: servico }) });
     await this.recarrega();
+    return r.valeu_o_marcado ?? null;
   }
   async recarrega(): Promise<void> {
     const a = await le<Atendimento>(`/atendimentos/${this.id}`);

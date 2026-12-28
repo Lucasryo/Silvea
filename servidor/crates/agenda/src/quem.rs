@@ -45,7 +45,7 @@ pub async fn quem(
     let mut tx = app.tx(&s).await?;
     let p: Passado = sqlx::query_as(
         "select count(*) filter (where c.situacao = 'faltou' and c.inicio > now() - interval '1 year') as faltas, \
-                count(*) filter (where c.situacao = 'cancelado' and c.cancelado_em > c.inicio - interval '1 day' \
+                count(*) filter (where c.situacao = 'cancelado' and not c.pelo_atendimento and c.cancelado_em > c.inicio - interval '1 day' \
                                    and c.inicio > now() - interval '1 year') as desmarcou, \
                 count(*) filter (where c.situacao = 'finalizado' and c.inicio > now() - interval '1 year') as veio, \
                 (max(c.inicio) filter (where c.situacao = 'finalizado') at time zone $2)::date as ultima, \

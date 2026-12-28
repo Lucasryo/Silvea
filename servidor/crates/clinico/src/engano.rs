@@ -372,6 +372,28 @@ fn o_que_fica(nasceu: &[Nascido], de: &str, tudo: bool) -> Option<String> {
     })
 }
 
+/// O encaixe que nasceu desta consulta sai com ela, e leva o que faltava cobrar. O horário que alguém marcou fica: a
+/// pessoa podia estar mesmo na clínica. Dinheiro que já entrou e conta que alguém abriu, só gente desfaz.
+async fn sai_do_dia(tx: &mut Tx, s: &Sessao, atendimento: Uuid, nome: &str) -> Resposta<Vec<String>> {
+    let saiu: Option<(Uuid, Option<i32>, bool)> = sqlx::query_as(
+        "with c as (update compromissos c set situacao = 'cancelado', motivo = 'Registrada no paciente errado', versao = c.versao + 1 \
+             from atendimentos a where a.id = $1 and c.id = a.compromisso_id and c.pelo_atendimento and c.situacao <> 'cancelado' \
+             returning c.id, c.versao) \
+         select id, avisa('compromisso', id, versao), exists (select from lancamentos l where l.compromisso_id = c.id \
+             and l.tipo = 'entrada' and l.situacao not in ('confirmado', 'cancelado')) from c",
+    )
+    .bind(atendimento)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((horario, _, aberta)) = saiu else { return Ok(vec![]) };
+    let mut feito = vec![format!("O encaixe de {nome} sai do dia e do que falta receber.")];
+    if aberta {
+        feito.push("A conta aberta desta visita continua no caixa. Cancele lá.".into());
+    }
+    feito.extend(financeiro::fica::no_caixa(tx, s, &[horario], financeiro::fica::Volta::default()).await?);
+    Ok(feito)
+}
+
 #[derive(Deserialize)]
 pub struct Engano {
     versao: i32,
@@ -433,6 +455,7 @@ pub async fn marca(
     .fetch_one(&mut *tx)
     .await?;
     let mut feito = separa_do_atendimento(&mut tx, &s, id, (paciente, &nome), None).await?;
+    feito.extend(sai_do_dia(&mut tx, &s, id, &nome).await?);
     feito.extend(o_que_fica(&nascidos(&mut tx, &s, id, paciente).await?, &nome, true));
     if vao_junto(&mut tx, id).await?.iter().any(|t| t == "as imagens") {
         feito.push(format!(

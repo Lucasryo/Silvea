@@ -17,12 +17,14 @@
     onescolhe: (tipo: Id, prof: Id | '') => void;
     /** Só o que esta pessoa faz: trocar de pessoa é mudar o horário de lugar. */
     so?: boolean;
+    /** Os serviços que valem, quando não é a agenda quem diz. */
+    lista?: Opcao[];
     /** Por que está sem nada escolhido. */
     aviso?: string;
   }
-  const { prof, tipo, precos, onescolhe, so = false, aviso = '' }: Props = $props();
+  const { prof, tipo, precos, onescolhe, so = false, lista: dados, aviso = '' }: Props = $props();
   const id = $props.id();
-  const todos = $derived(opcoes(so ? agenda.profissionais.filter((p) => p.id === prof) : agenda.profissionais, agenda.tipos));
+  const todos = $derived(dados ?? opcoes(so ? agenda.profissionais.filter((p) => p.id === prof) : agenda.profissionais, agenda.tipos));
   const dele = $derived(acha(todos, '', prof));
   /** O que só outra pessoa faz: também se oferece, com o nome dela. */
   const outros = $derived(prof ? semRepetir(todos.filter((o) => !dele.some((d) => d.tipo === o.tipo))) : []);

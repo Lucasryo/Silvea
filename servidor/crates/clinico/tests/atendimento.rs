@@ -422,6 +422,7 @@ async fn vizinho_recebe_404(dono: PgPool) {
     let c = compromisso(&b, 0, b.casas[0].profissional, "chegou").await;
     for (m, r, c) in [
         ("GET", format!("/atendimentos/{id}"), None),
+        ("GET", format!("/atendimentos/{id}/servicos"), None),
         ("PUT", format!("/atendimentos/{id}/rascunho"), Some(json!({ "versao": 1, "texto": "x" }))),
         ("POST", format!("/atendimentos/{id}/encerrar"), Some(json!({ "versao": 1, "pin": PIN }))),
         ("POST", format!("/atendimentos/{id}/adendos"), Some(json!({ "texto": "x", "pin": PIN }))),

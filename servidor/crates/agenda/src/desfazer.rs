@@ -129,6 +129,7 @@ const TABELAS: &[Tabela] = &[
             ("retorno_em", "o prazo de retorno", Tipo::Dia),
             ("retorno_dispensado", "a dispensa do retorno", Tipo::Texto),
             ("cancelado_em", "a hora em que desmarcou", Tipo::Calado),
+            ("pelo_atendimento", "a consulta sem horário marcado", Tipo::Calado),
         ],
     )
     .frase(do_horario)
