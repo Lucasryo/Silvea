@@ -150,7 +150,6 @@ section.todos { padding-top: 168px !important; }
 .texto th[scope='row'], .texto thead th:first-child { width: 27%; }
 .texto td:last-child { white-space: nowrap; }
 .texto td { font-weight: 400; color: var(--texto); }
-.texto .rola + p { margin-top: 22px; }
 .barras > div { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; padding: 12px 0; color: var(--tinta); }
 .barras dd { font: 560 24px/1.2 var(--titulo); letter-spacing: -0.03em; }
 .barras > div::after { content: ''; grid-column: 1 / -1; height: 14px; border-radius: 0 7px 7px 0; background: linear-gradient(#8b8d91, #8b8d91) 0 / var(--base) 100% no-repeat, linear-gradient(var(--ambar), var(--ambar)) 0 / var(--v) 100% no-repeat var(--bandeja); }
@@ -162,7 +161,6 @@ section.nada-aqui { padding-top: 200px !important; }
 
 @media (max-width: 1080px), (pointer: coarse) {
   .texto footer li a, .meio-guia nav a, .caminho a { display: inline-flex; align-items: center; min-height: 44px; }
-  .texto footer li a { padding: 7px 0; line-height: 1.4; }
   .caminho a { padding-right: 7px; }
 }
 @media (max-width: 1080px) {

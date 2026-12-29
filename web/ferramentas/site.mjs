@@ -315,13 +315,12 @@ const faqDados = (lista) => ({ '@type': 'FAQPage', mainEntity: lista.map(([q, r]
 
 /**
  * `onde` é o endereço da página, `migalhas` é o caminho até ela, e `guia` diz quando o texto foi conferido na norma.
- * `dia` é a data da página que não é guia e muda fora do dia do site, como a lista dos guias.
  * Página que não é para a busca vem sem `onde`.
  */
-const pagina = ({ onde, titulo, descricao, classe, corpo, dados = [], migalhas = [], guia = null, dia = ATUALIZADO }) => {
+const pagina = ({ onde, titulo, descricao, classe, corpo, dados = [], migalhas = [], guia = null }) => {
   const endereco = inteiro(onde);
   const folha = {
-    '@type': 'WebPage', '@id': `${endereco}#pagina`, url: endereco, name: titulo, description: descricao, inLanguage: 'pt-BR', isPartOf: { '@id': SITE['@id'] }, primaryImageOfPage: FIGURA, dateModified: guia ?? dia,
+    '@type': 'WebPage', '@id': `${endereco}#pagina`, url: endereco, name: titulo, description: descricao, inLanguage: 'pt-BR', isPartOf: { '@id': SITE['@id'] }, primaryImageOfPage: FIGURA, dateModified: guia ?? ATUALIZADO,
     ...(guia ? {} : { about: QUEM }),
     ...(migalhas.length ? { breadcrumb: { '@id': `${endereco}#caminho` } } : {}),
   };
@@ -590,10 +589,6 @@ const guiasDe = (lista, titulo, texto = '') => `
       </section>`;
 const ancora = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-const conferido = (g) => g.conferido ?? CONFERIDO;
-/** A lista muda quando o guia mais novo muda. O mapa do site e os dados da página dizem o mesmo dia. */
-const diaDosGuias = () => GUIAS.map(conferido).sort().at(-1);
-
 const paginaGuias = () => {
   const corpo = `
       <section class="guias todos">
@@ -604,7 +599,7 @@ const paginaGuias = () => {
       </section>
 ${fim('Menos papel, mais gente.', `São ${TESTE} dias para testar com a sua clínica.`)}`;
   return pagina({
-    onde: 'guias', dia: diaDosGuias(), titulo: 'Guias para clínicas e consultórios | Silvea', migalhas: [['Guias', 'guias']], classe: 'guias-pag', corpo,
+    onde: 'guias', titulo: 'Guias para clínicas e consultórios | Silvea', migalhas: [['Guias', 'guias']], classe: 'guias-pag', corpo,
     descricao: 'Prontuário, receita e atestado digital, Receita Saúde, vídeo, LGPD, confirmação, faltas e IA na clínica: respostas diretas, com a norma ao lado.',
     dados: [{ '@type': 'ItemList', itemListElement: GUIAS.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.titulo, url: inteiro(`guias/${g.caminho}`) })) }],
   });
@@ -630,7 +625,7 @@ ${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n       
             <footer>
               ${g.fontes.length ? `<h2 id="fontes">Fontes</h2>
               <ul>${g.fontes.map(([n, u]) => `<li><a href="${u}" rel="noreferrer" target="_blank">${n}</a></li>`).join('')}</ul>` : ''}
-              <p>Escrito pela Silvea${g.fontes.length ? ' e conferido nas fontes acima' : ''} em <time datetime="${conferido(g)}">${porExtenso(conferido(g))}</time>. Regra muda: antes de decidir, confirme com o seu conselho, o seu contador ou um advogado.</p>
+              <p>Escrito pela Silvea${g.fontes.length ? ' e conferido nas fontes acima' : ''} em <time datetime="${CONFERIDO}">${porExtenso(CONFERIDO)}</time>. Regra muda: antes de decidir, confirme com o seu conselho, o seu contador ou um advogado.</p>
             </footer>
           </div>
         </div>
@@ -638,10 +633,10 @@ ${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n       
 ${guiasDe(irmas, 'Leia também')}
 ${fim('Comece pela agenda de amanhã.', 'Quatro passos, e a sua clínica está no ar.')}`;
   return pagina({
-    onde, titulo: g.busca, descricao: g.descricao, classe: 'guia-pag', corpo, guia: conferido(g), migalhas: [['Guias', 'guias'], [g.nome, onde]],
+    onde, titulo: g.busca, descricao: g.descricao, classe: 'guia-pag', corpo, guia: CONFERIDO, migalhas: [['Guias', 'guias'], [g.nome, onde]],
     dados: [{
       '@type': 'Article', '@id': `${inteiro(onde)}#guia`, headline: g.titulo, description: g.descricao, abstract: g.curta, inLanguage: 'pt-BR', image: FIGURA, mainEntityOfPage: { '@id': `${inteiro(onde)}#pagina` },
-      author: QUEM, publisher: QUEM, datePublished: g.saiu ?? CONFERIDO, dateModified: conferido(g), ...(g.fontes.length ? { citation: g.fontes.map(([name, url]) => ({ '@type': 'CreativeWork', name, url })) } : {}),
+      author: QUEM, publisher: QUEM, datePublished: g.saiu ?? CONFERIDO, dateModified: CONFERIDO, ...(g.fontes.length ? { citation: g.fontes.map(([name, url]) => ({ '@type': 'CreativeWork', name, url })) } : {}),
     }],
   });
 };
@@ -669,8 +664,7 @@ export function paginas(base = '/') {
 
 /** Os arquivos que o robô procura na raiz: o mapa, a permissão e o resumo em texto para quem responde com IA. */
 export function paraRobos() {
-  const dia = Object.fromEntries([['guias', diaDosGuias()], ...GUIAS.map((g) => [`guias/${g.caminho}`, conferido(g)])]);
-  const mapa = paginas().filter(([c]) => c !== 'nao-achei').map(([c]) => `  <url><loc>${inteiro(c)}</loc><lastmod>${dia[c] ?? ATUALIZADO}</lastmod></url>`);
+  const mapa = paginas().filter(([c]) => c !== 'nao-achei').map(([c]) => `  <url><loc>${inteiro(c)}</loc><lastmod>${c.startsWith('guias') ? CONFERIDO : ATUALIZADO}</lastmod></url>`);
   const item = (nome, caminho, texto) => `- [${nome}](${inteiro(caminho)}): ${texto}`;
   return {
     'sitemap.xml': `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mapa.join('\n')}\n</urlset>\n`,

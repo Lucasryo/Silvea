@@ -1,12 +1,12 @@
 <script lang="ts">
   import { sessao } from '../nucleo/sessao.svelte';
   import { horaDe } from '../nucleo/tempo';
-  import type { ItemInfusao, Via } from '../nucleo/tipos';
+  import type { ItemInfusao } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import { origemDe } from '../pecas/lugar';
   import Bolsa from './Bolsa.svelte';
-  import { cheia, corDa, faltaNoItem, gotas, mlh, preparo, TROCA, VIAS } from './conta';
+  import { cheia, corDa, faltaNoItem, gotas, mlh, preparo, TROCA, VIAS, viasDe } from './conta';
   import Numero from './Numero.svelte';
 
   interface Props {
@@ -45,7 +45,7 @@
       {#each avisos as a (a.id)}<div class={['aviso linha quebra', { trava: a.trava }]}><Icone nome="alerta" /><span class="cresce">{a.texto}</span>{#if a.trava}<button class="bt" onclick={(e) => ontroca(origemDe(e))}>Trocar</button>{/if}</div>{/each}
       <div class="grade">
         <label class="campo"><span>Dose, com a unidade</span><input id="dose-{i.id}" class="entrada" autocomplete="off" maxlength="60" placeholder="Ex.: 100 mg" value={i.dose} oninput={(e) => onmuda({ dose: e.currentTarget.value })} /></label>
-        <div class="campo"><span id="via-{i.id}">Por onde</span><div class="vias" role="radiogroup" aria-labelledby="via-{i.id}">{#each Object.entries(VIAS) as [v, t] (v)}<button role="radio" aria-checked={i.via === v} onclick={() => onmuda({ via: v as Via })}>{t}</button>{/each}</div></div>
+        <div class="campo"><span id="via-{i.id}">Por onde</span><div class="vias" role="radiogroup" aria-labelledby="via-{i.id}">{#each viasDe(i.via) as v (v)}<button role="radio" aria-checked={i.via === v} onclick={() => onmuda({ via: v })}>{VIAS[v]}</button>{/each}</div></div>
       </div>
       {#if i.via === 'ev'}
         <div class="grade tres">
@@ -62,7 +62,7 @@
       <div class="linha quebra">
         <button class="bt" aria-pressed={i.se_necessario} onclick={() => onmuda({ se_necessario: !i.se_necessario })}>{#if i.se_necessario}<Icone nome="certo" />{/if}Só se precisar</button>
         {#if !primeira && !i.se_necessario}<div class="espera"><Numero nome="Espera antes, em minutos" id="esp-{i.id}" valor={i.espera_min ?? TROCA} passo={5} max={1440} onmuda={(v) => onmuda({ espera_min: v ?? 0 })} /></div>{/if}
-        <label class="campo cresce obs"><span>{i.via === 'outra' ? 'Observação, com por onde' : 'Observação'}</span><input id="obs-{i.id}" class="entrada" maxlength="500" autocomplete="off" placeholder={i.via === 'outra' ? 'Ex.: na pele do braço direito' : undefined} value={i.observacao} oninput={(e) => onmuda({ observacao: e.currentTarget.value })} /></label>
+        <label class="campo cresce obs"><span>{i.via === 'outra' ? 'Observação, com por onde' : 'Observação'}</span><input id="obs-{i.id}" class="entrada" maxlength="500" autocomplete="off" value={i.observacao} oninput={(e) => onmuda({ observacao: e.currentTarget.value })} /></label>
       </div>
       <div class="linha quebra acoes">
         <button class="bt solto" disabled={n === 0} onclick={() => onanda(-1)}><Icone nome="cima" />Antes</button><button class="bt solto" disabled={n === total - 1} onclick={() => onanda(1)}><Icone nome="baixo" />Depois</button>

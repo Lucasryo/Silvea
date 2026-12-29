@@ -41,16 +41,6 @@ describe('o que a busca e a IA leem no site', () => {
     expect(nada).not.toContain('canonical');
   });
 
-  it('o mapa e os dados da página dizem o mesmo dia', () => {
-    const mapa = paraRobos()['sitemap.xml']!;
-    for (const [c, h] of PUBLICAS) {
-      const [dia] = acha(mapa, new RegExp(`<loc>https://silvea\\.invalid/${c && `${c}/`}</loc><lastmod>(.*?)</lastmod>`, 'g'));
-      const [bruto] = acha(h, /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g);
-      const folha = (JSON.parse(bruto!) as { '@graph': Record<string, unknown>[] })['@graph'].find((g) => g['@type'] === 'WebPage')!;
-      expect(folha['dateModified'], c).toBe(dia);
-    }
-  });
-
   it('os dados da busca se leem, e o que eles dizem está escrito na página', () => {
     for (const [c, h] of PUBLICAS) {
       const [bruto] = acha(h, /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g);

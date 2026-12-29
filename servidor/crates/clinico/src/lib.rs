@@ -14,7 +14,6 @@ mod duvida;
 mod engano;
 pub mod farmacia;
 mod ficha;
-mod forma;
 mod frases;
 mod infusao;
 mod leitura;

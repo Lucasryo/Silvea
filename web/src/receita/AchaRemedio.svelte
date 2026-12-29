@@ -3,11 +3,11 @@
   import type { Id, Medicamento } from '../nucleo/tipos';
   import { andou } from '../pecas/lugar';
   import Icone from '../pecas/Icone.svelte';
+  import { injetaveisAntes } from './injetavel';
 
   /** Busca no catálogo. Fora dele também vale: entra como a pessoa escreveu. */
   type Escolha = Pick<Medicamento, 'nome' | 'unidade' | 'tipo'> & { id: Id | null };
-  /** `injetavel`: na folha de infusão, os de injetar vêm antes. */
-  interface Props { onescolhe: (m: Escolha) => void; ja?: string[]; foco?: boolean; solta?: boolean; injetavel?: boolean }
+  interface Props { onescolhe: (m: Escolha) => void; ja?: string[]; foco?: boolean; solta?: boolean; /** Na sala de infusão o injetável vem primeiro. */ injetavel?: boolean }
   const { onescolhe, ja = [], foco = false, solta = false, injetavel = false }: Props = $props();
   const id = $props.id();
   let texto = $state('');
@@ -35,10 +35,11 @@
     }
     t = setTimeout(() => {
       const c = (corta = new AbortController());
-      le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(b)}${injetavel ? '&injetavel=true' : ''}`, { sinal: c.signal }).then(
+      le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(b)}`, { sinal: c.signal }).then(
         (r) => {
-          itens = r.itens.slice(0, 7);
-          sobram = r.itens.length - itens.length;
+          const l = injetavel ? injetaveisAntes(r.itens) : r.itens;
+          itens = l.slice(0, 7);
+          sobram = l.length - itens.length;
           buscou = b;
           vez = 0;
           aberto = true;
@@ -81,7 +82,7 @@
   <ul id="{id}l" role="listbox" aria-label="Medicamentos" hidden={!aberto}>
     {#each itens as m, i (m.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <li id="{id}{i}" role="option" aria-selected={i === vez} onclick={() => escolhe(i)} onpointermove={(e) => andou(e) && (vez = i)}><b>{m.nome}</b><small>{[m.unidade, TIPO[m.tipo], ja.includes(m.id) ? (injetavel ? 'já na folha' : 'já na receita') : ''].filter(Boolean).join(', ')}</small></li>
+      <li id="{id}{i}" role="option" aria-selected={i === vez} onclick={() => escolhe(i)} onpointermove={(e) => andou(e) && (vez = i)}><b>{m.nome}</b><small>{[m.unidade, TIPO[m.tipo], ja.includes(m.id) ? 'já na receita' : ''].filter(Boolean).join(', ')}</small></li>
     {/each}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <li id="{id}{itens.length}" role="option" aria-selected={vez === itens.length} onclick={() => escolhe(itens.length)} onpointermove={(e) => andou(e) && (vez = itens.length)}><b>Usar "{buscou}"</b><small>fora do catálogo, os avisos podem não reconhecer</small></li>

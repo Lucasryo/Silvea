@@ -16,7 +16,6 @@ use uuid::Uuid;
 
 use crate::{
     avisos,
-    forma::{Forma, forma},
     texto::{limpa, palavras},
 };
 
@@ -103,26 +102,16 @@ impl Catalogo {
 
     /// Cada palavra da busca é começo de alguma palavra do nome. Quem começa pela busca vem antes.
     fn busca(&self, texto: &str) -> Vec<&Remedio> {
-        self.acham(texto).take(20).collect()
-    }
-
-    /// A mesma busca com os injetáveis na frente. Na infusão, a dipirona de injetar não pode ficar atrás de nove de boca.
-    fn busca_injetavel(&self, texto: &str) -> Vec<&Remedio> {
-        let (antes, depois): (Vec<_>, Vec<_>) =
-            self.acham(texto).partition(|r| forma(&r.nome, Some(&r.unidade)) == Some(Forma::Injetavel));
-        antes.into_iter().chain(depois).take(20).collect()
-    }
-
-    fn acham(&self, texto: &str) -> impl Iterator<Item = &Remedio> {
         let (inteira, busca) = (limpa(texto.trim()), palavras(texto));
-        let serve = move |r: &&Remedio| {
+        let serve = |r: &&Remedio| {
             busca.iter().all(|b| {
                 r.nome_limpo.split(|c: char| !c.is_alphanumeric()).any(|p| p.starts_with(b.as_str()))
             })
         };
-        let (primeiros, outros): (Vec<_>, Vec<_>) =
-            self.remedios.iter().filter(serve).partition(|r| r.nome_limpo.starts_with(&inteira));
-        primeiros.into_iter().chain(outros)
+        let comeca = |r: &&Remedio| r.nome_limpo.starts_with(&inteira);
+        let primeiros = self.remedios.iter().filter(serve).filter(comeca);
+        let outros = self.remedios.iter().filter(serve).filter(|r| !comeca(r));
+        primeiros.chain(outros).take(20).collect()
     }
 }
 
@@ -169,9 +158,6 @@ pub async fn do_banco(app: &App, s: &Sessao) -> Resposta<Arc<Catalogo>> {
 pub struct Procura {
     #[serde(default)]
     busca: String,
-    /// A folha de infusão pede: os de injetar vêm antes.
-    #[serde(default)]
-    injetavel: bool,
 }
 
 pub async fn busca(State(app): State<App>, Quem(s): Quem, Busca(p): Busca<Procura>) -> Resposta<Json<Value>> {
@@ -179,8 +165,7 @@ pub async fn busca(State(app): State<App>, Quem(s): Quem, Busca(p): Busca<Procur
     let c = do_banco(&app, &s).await?;
     // Ninguém digita nome de remédio com mais de 80 letras.
     let texto: String = p.busca.chars().take(80).collect();
-    let itens = if p.injetavel { c.busca_injetavel(&texto) } else { c.busca(&texto) };
-    Ok(Json(json!({ "itens": itens })))
+    Ok(Json(json!({ "itens": c.busca(&texto) })))
 }
 
 #[cfg(test)]

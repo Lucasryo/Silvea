@@ -318,7 +318,7 @@ O preço vem de Procedimentos: o `procedimento_id` escolhido, o de mesmo nome (R
 ### Infusão, módulo `infusao`
 | Rota | O que faz |
 |---|---|
-| `POST /infusoes` [Prescrever] `{id?, paciente_id, compromisso_id?, indicacao, orientacao, inicio?, itens}` | 201 Folha em rascunho, com `avisos`. A `via` do item: `ev`, `im`, `sc`, `vo` ou `outra`, esta com a `observacao` dizendo por onde. Remédio e via que não combinam (xarope na veia, injetável pela boca) dão um aviso `via`, que pede ciência e não trava |
+| `POST /infusoes` [Prescrever] `{id?, paciente_id, compromisso_id?, indicacao, orientacao, inicio?, itens}` | 201 Folha em rascunho, com `avisos`. A `via` do item: `ev`, `im`, `sc`, `vo` ou `outra`, esta com a `observacao` dizendo por onde. A tela ainda não oferece `outra`, só mostra a que já estiver na folha |
 | `GET /infusoes?paciente_id&cursor` [VerProntuario] | `{itens: [{id, situacao, indicacao, medicamentos, profissional, criada_em, assinada_em, encerrada_em}], cursor}` |
 | `GET /infusoes/sala` [VerProntuario] | Todas as folhas abertas, também a esquecida de ontem: `{itens: [{id, situacao, poltrona, paciente, alergias, profissional, inicio, assinada_em, termina_em, faltam, itens, checagens, versao}]}` |
 | `GET /infusoes/{id}` [VerProntuario] | Folha: o que foi escrito, mais `checagens`, `faltam`, `avisos`, `resumo_hash`, `poltrona`, `encerrada_em`, `encerrada_por`, `suspensa_motivo`, `versao` |
