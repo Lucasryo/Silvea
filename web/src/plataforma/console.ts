@@ -77,7 +77,7 @@ export interface ErroInteiro extends Erro {
 
 export type SituacaoNota = 'investigando' | 'identificado' | 'acompanhando' | 'resolvido';
 export const SITUACOES: Record<SituacaoNota, string> = { investigando: 'Investigando', identificado: 'Causa encontrada', acompanhando: 'Corrigido, de olho', resolvido: 'Resolvido' };
-export interface Incidente { id: Id; regra: string; nivel: 'mal' | 'olhar'; titulo: string; texto: string; recurso: string | null; erro_id: Id | null; abriu_em: Instante; visto_em: Instante; fechou_em: Instante | null; assumido_em: Instante | null; assumido_por: string | null; publico: boolean; versao: number; notas: { id: Id; quando: Instante; quem: string | null; situacao: SituacaoNota; texto: string; publico: boolean }[] }
+export interface Incidente { id: Id; regra: string; nivel: 'mal' | 'olhar'; titulo: string; titulo_publico: string | null; texto: string; recurso: string | null; erro_id: Id | null; abriu_em: Instante; visto_em: Instante; fechou_em: Instante | null; assumido_em: Instante | null; assumido_por: string | null; publico: boolean; versao: number; notas: { id: Id; quando: Instante; quem: string | null; situacao: SituacaoNota; texto: string; publico: boolean }[] }
 export interface Regra { id: string; nome: string; conta: string; nivel: 'mal' | 'olhar'; padrao: number | null; unidade: string | null; limite: number | null; ligada: boolean; silencio_ate: Instante | null; versao: number }
 /** 1 pedido, 3 minutos, 5%. */
 export const limiteDe = (n: number, u: string | null): string => (u === '%' ? `${n}%` : `${n} ${n === 1 && u ? u.replace(/^vezes$/, 'vez').replace(/s$/, (x) => (u === 'ms' ? x : '')) : u}`);

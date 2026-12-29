@@ -49,7 +49,10 @@
     indo = false;
     return false;
   }
-  const muda = (i: Incidente, m: { assumir?: boolean; publico?: boolean }, disse: string): Promise<boolean> => faz(() => pede('PATCH', `/plataforma/incidentes/${i.id}`, { versao: i.versao, ...m }, { repete: false }), disse);
+  const muda = (i: Incidente, m: { assumir?: boolean; publico?: boolean; titulo?: string }, disse: string): Promise<boolean> => faz(() => pede('PATCH', `/plataforma/incidentes/${i.id}`, { versao: i.versao, ...m }, { repete: false }), disse);
+  /** Contar às clínicas pede o texto de fora: o título das regras é interno. */
+  let conta = $state.raw<{ i: Incidente; de: Origem } | null>(null);
+  let paraFora = $state('');
   let nota = $state('');
   let situacao = $state<SituacaoNota>('investigando');
   let publica = $state(false);
@@ -93,7 +96,7 @@
                 {#if manda && !i.fechou_em}<button class={['bt', { tinta: !i.assumido_por }]} disabled={indo} onclick={() => muda(i, { assumir: !i.assumido_por }, i.assumido_por ? 'Ninguém está com ele agora.' : 'Está com você.')}>{i.assumido_por ? 'Largar' : 'Assumir'}</button>{/if}
                 {#if i.erro_id}<a class="bt" href="#erros/{i.erro_id}">Abrir o erro</a>{/if}
                 {#if i.recurso}<a class="bt" href="#recursos/{i.recurso}">Abrir o recurso</a>{/if}
-                {#if manda}<button class="bt solto" disabled={indo} onclick={() => muda(i, { publico: !i.publico }, i.publico ? 'Saiu da página de situação.' : 'As clínicas já veem na página de situação.')}>{i.publico ? 'Tirar da página de situação' : 'Contar na página de situação'}</button>{/if}
+                {#if manda}<button class="bt solto" disabled={indo} onclick={(e) => i.publico ? void muda(i, { publico: false }, 'Saiu da página de situação.') : ((paraFora = i.titulo_publico ?? (i.regra === 'manual' ? i.titulo : '')), (conta = { i, de: origemDe(e) }))}>{i.publico ? 'Tirar da página de situação' : 'Contar na página de situação'}</button>{/if}
               </div>{/if}
               <ol class="fio">
                 {#if i.fechou_em}<li><time>{quando(i.fechou_em)}</time><b>Fechou{i.regra === 'manual' ? '' : ', o sinal sumiu'}</b></li>{/if}
@@ -112,6 +115,12 @@
       {#if !v.itens.length}<Vazio titulo="Nenhum incidente" texto="Quando uma regra disparar, o incidente abre sozinho e avisa os canais ligados." />{/if}
     {/if}
   </div>{/if}
+{#if conta}{const x = $derived(conta.i)}<Pop titulo="Contar na página de situação" sub="Todas as clínicas leem isto na hora. Diga o que elas sentem, sem jargão." de={conta.de} largura={420} onfecha={() => (conta = null)}>{#snippet children(fecha)}
+  <form class="pilha" onsubmit={async (e) => { e.preventDefault(); if (await muda(x, { publico: true, titulo: paraFora.trim() }, 'As clínicas já veem na página de situação.')) fecha(); }}>
+    <label class="campo"><span>O que as clínicas vão ler</span><input class="entrada" required minlength="3" maxlength="120" data-foco placeholder="Ex.: A agenda está mais lenta que o normal" bind:value={paraFora} /></label>
+    {#if x.regra !== 'manual'}<p class="apoio">Aqui dentro o nome continua: {x.titulo}</p>{/if}
+    <button class="bt tinta todo" disabled={indo || paraFora.trim().length < 3}>Contar às clínicas</button>
+  </form>{/snippet}</Pop>{/if}
 {#if novo}<Pop titulo="Abrir incidente" sub="Para o que as regras não enxergam, como um serviço de fora parado." de={novo} largura={440} onfecha={() => (novo = null)}>{#snippet children(fecha)}
   <form class="pilha" onsubmit={(e) => cria(e, fecha)}>
     <label class="campo"><span>O que está acontecendo</span><input class="entrada" required minlength="3" maxlength="200" data-foco bind:value={titulo} /></label>

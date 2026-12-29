@@ -228,7 +228,10 @@ async fn sinais(tx: &mut Tx, f: &Foto, r: &Regras) -> Resposta<Vec<Sinal>> {
         ..sinal(
             "tarefa_parada",
             format!("Uma tarefa de fundo {}", if falhou { "falha sem parar" } else { "não roda mais" }),
-            format!("{nome}, em {servidor}. A última vez foi há {min} minutos."),
+            format!(
+                "{nome}, em {servidor}. A última vez foi há {min} {}.",
+                crate::saude::plural(i64::from(min), "minuto", "minutos")
+            ),
         )
     }));
     let tentativas: i64 = sqlx::query_scalar(
@@ -344,7 +347,7 @@ pub async fn confere(casa: &Casa) -> Resposta<()> {
 }
 
 const LISTA: &str = "select coalesce(jsonb_agg(to_jsonb(x)), '[]') from ( \
-    select i.id, i.regra, i.nivel, i.titulo, i.texto, i.recurso, i.erro_id, i.abriu_em, i.visto_em, i.fechou_em, i.assumido_em, \
+    select i.id, i.regra, i.nivel, i.titulo, i.titulo_publico, i.texto, i.recurso, i.erro_id, i.abriu_em, i.visto_em, i.fechou_em, i.assumido_em, \
       u.nome as assumido_por, i.publico, i.versao, \
       (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'quando', n.quando, 'quem', q.nome, 'situacao', n.situacao, \
          'texto', n.texto, 'publico', n.publico) order by n.quando desc, n.id desc), '[]') from plataforma_incidentes_notas n \
@@ -509,6 +512,8 @@ pub struct MudaIncidente {
     versao: i32,
     assumir: Option<bool>,
     publico: Option<bool>,
+    /// O que as clínicas leem na página de situação.
+    titulo: Option<String>,
 }
 
 pub async fn muda(
@@ -517,9 +522,22 @@ pub async fn muda(
     Caminho(id): Caminho<Uuid>,
     Corpo(m): Corpo<MudaIncidente>,
 ) -> Resposta<StatusCode> {
+    let para_fora = m.titulo.as_deref().map(|t| medido(t, 3, 120, "Título")).transpose()?;
     let mut tx = casa.tx().await?;
+    if m.publico == Some(true) && para_fora.is_none() {
+        // O título das regras é interno, com nome de caminho e número: não sai sem alguém escrever o de fora.
+        let interno: bool = sqlx::query_scalar(
+            "select exists (select from plataforma_incidentes where id = $1 and regra <> 'manual' and titulo_publico is null)",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if interno {
+            return Err(Erro::invalido("falta_titulo", "Escreva o que as clínicas vão ler."));
+        }
+    }
     let titulo: Option<String> = sqlx::query_scalar(
-        "update plataforma_incidentes set versao = versao + 1, publico = coalesce($3, publico), \
+        "update plataforma_incidentes set versao = versao + 1, publico = coalesce($3, publico), titulo_publico = coalesce($6, titulo_publico), \
            assumido_em = case $4 when true then now() when false then null else assumido_em end, \
            assumido_por = case $4 when true then $5 when false then null else assumido_por end \
          where id = $1 and versao = $2 returning titulo",
@@ -529,6 +547,7 @@ pub async fn muda(
     .bind(m.publico)
     .bind(m.assumir)
     .bind(q.id)
+    .bind(para_fora)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(titulo) = titulo else {

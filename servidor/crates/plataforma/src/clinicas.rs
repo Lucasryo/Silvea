@@ -424,6 +424,21 @@ pub async fn muda(
 
     let mut tx = casa.tx().await?;
     let antes = uma(&mut tx, id).await?;
+    let mut m = m;
+    // Voltar a funcionar é voltar ao que era: quem parou no meio da chegada continua a chegada.
+    if m.situacao.as_deref() == Some("ativa") && matches!(antes.situacao.as_str(), "suspensa" | "encerrada") {
+        let era: Option<String> = sqlx::query_scalar(
+            "select detalhe -> 'de' ->> 'situacao' from plataforma_historico where clinica_id = $1 and acao = 'mudou_contrato' \
+               and detalhe -> 'para' ->> 'situacao' in ('suspensa', 'encerrada') \
+               and detalhe -> 'de' ->> 'situacao' not in ('suspensa', 'encerrada') order by quando desc, id desc limit 1",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if era.as_deref() == Some("implantacao") {
+            m.situacao = era;
+        }
+    }
     let mudou = sqlx::query(
         "update contratos set plano_id = coalesce($3, plano_id), situacao = coalesce($4, situacao), \
            passo = coalesce($5, passo), area = coalesce($6, area), responsavel = coalesce($7, responsavel), \
@@ -454,6 +469,22 @@ pub async fn muda(
         return Err(Erro::VersaoAntiga);
     }
     let c = uma(&mut tx, id).await?;
+    if m.valor.is_some() || m.plano.is_some() {
+        // O desconto sai do valor cheio: mensalidade menor do que ele ficaria negativa.
+        let passa: bool = sqlx::query_scalar(
+            "select exists (select from contratos k join planos p on p.id = k.plano_id where k.clinica_id = $1 \
+               and k.desconto > coalesce(k.valor, p.preco) and k.desconto_ate >= (now() at time zone 'America/Sao_Paulo')::date)",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if passa {
+            return Err(Erro::invalido(
+                "desconto_maior",
+                "O desconto que vale hoje é maior do que essa mensalidade. Tire o desconto antes.",
+            ));
+        }
+    }
     let foto = |c: &Linha| {
         json!({ "plano": c.plano_id, "situacao": c.situacao, "passo": c.passo, "aviso": c.aviso,
             "valor": c.valor, "dia_vence": c.dia_vence })

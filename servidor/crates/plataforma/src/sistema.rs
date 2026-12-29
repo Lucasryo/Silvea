@@ -416,7 +416,10 @@ fn das_copias(marcas: &[Marca], b: &Banco, agora: OffsetDateTime, r: &Regras) ->
         Some((h, _)) if h > r.limite("copia_atrasada") => v.push(sinal(
             "copia_atrasada",
             "Sem cópia nova fora da máquina",
-            format!("A última saiu há {h} horas. Toda noite deveria sair uma."),
+            format!(
+                "A última saiu há {h} {}. Toda noite deveria sair uma.",
+                crate::saude::plural(h, "hora", "horas")
+            ),
         )),
         _ => {}
     }
@@ -444,7 +447,10 @@ fn das_copias(marcas: &[Marca], b: &Banco, agora: OffsetDateTime, r: &Regras) ->
         Some((h, _)) if h >= 1 => v.push(sinal(
             "vigia_parada",
             "A vigia parou de olhar",
-            format!("Ela olha a máquina a cada cinco minutos, e a última vez foi há {h} horas."),
+            format!(
+                "Ela olha a máquina a cada cinco minutos, e a última vez foi há {h} {}.",
+                crate::saude::plural(h, "hora", "horas")
+            ),
         )),
         Some((_, m)) if !m.certo => {
             v.push(sinal("vigia_achou", "A vigia achou um problema", m.detalhe.clone().unwrap_or_default()));
