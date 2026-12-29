@@ -28,7 +28,8 @@ it('todo nome do catálogo com um princípio só e ponto de milhar em mg vale o 
 });
 
 it('remédio de um princípio só continua entrando preenchido, em comprimido e em líquido', () => {
-  expect(UM_SO.filter((n) => principios(n, false) ?? principios(n, true))).toEqual([]);
+  // Só um nome de um princípio traz dois números de força: o sachê "250 mg/1,25 g", que pergunta do lado seguro.
+  expect(UM_SO.filter((n) => principios(n, false) ?? principios(n, true))).toEqual(UM_SO.filter((n) => n.startsWith('Saccharomyces boulardii 250 mg/1,25 g')));
   const liquidos = UM_SO.filter((n) => espera(n, 'mg/ml') !== undefined);
   expect(liquidos.length).toBeGreaterThan(300);
   for (const n of liquidos) expect([n, leMg(doNome(n, true))]).toEqual([n, espera(n, 'mg/ml')]);
@@ -62,6 +63,20 @@ it('nome escrito à mão: cada número com o seu dono, e sem dono quando o texto
   // O outro número em outra unidade não vira miligrama.
   expect(le('Alendronato com colecalciferol 70 mg + 5.600 UI')).toEqual(['Alendronato|70']);
   expect([le('Ambroxol 15 mg/5ml, xarope', true), le('Azitromicina 500 mg')]).toEqual([undefined, undefined]);
+});
+
+it('nome escrito à mão com dois números de força pergunta, mesmo sem saber o dono de cada um', () => {
+  const le = (n: string, liquido = false): string[] | undefined => principios(n, liquido)?.map((p) => `${p.nome}|${p.mg}`);
+  expect(le('Amoxicilina/clavulanato 500 mg/125 mg')).toEqual(['|500', '|125']);
+  expect(le('Sulfametoxazol/trimetoprima 400 mg/80 mg')).toEqual(['|400', '|80']);
+  expect(le('Amoxicilina 500 mg e clavulanato 125 mg')).toEqual(['Amoxicilina|500', 'Clavulanato|125']);
+  expect(le('Amoxicilina 500 mg com clavulanato 125 mg')).toEqual(['Amoxicilina|500', 'Clavulanato|125']);
+  expect(le('Amoxicilina 500 mg, clavulanato 125 mg')).toEqual(['Amoxicilina|500', 'Clavulanato|125']);
+  expect(le('Amoxicilina 50 mg/ml e clavulanato 12,5 mg/ml', true)).toEqual(['Amoxicilina|50', 'Clavulanato|12,5']);
+  expect(['Amoxicilina/clavulanato 500 mg/125 mg', 'Amoxicilina 500 mg e clavulanato 125 mg'].map((n) => doNome(n, false))).toEqual(['', '']);
+  expect(doNome('Amoxicilina 50 mg/ml e clavulanato 12,5 mg/ml', true)).toBe('');
+  // Um número só, ou um número por quilo ou por mililitro, segue entrando preenchido.
+  expect([doNome('Amoxicilina 250 mg/5 ml', false), doNome('Dipirona 500 mg/ml', true), doNome('Azitromicina 500 mg', false)]).toEqual(['', '500', '500']);
 });
 
 it('no campo de miligramas, 1.000 é mil, e o decimal continua decimal', () => {
