@@ -2,7 +2,7 @@
  * O número de WhatsApp de quem atende quem quer ver o sistema, só com números e com o 55 na frente.
  * Fica público. Vazio, o botão Conversar não aparece.
  */
-export const WHATSAPP: string = '';
+export const WHATSAPP: string = '5522997775254';
 
 /** A conversa já começa dizendo de que clínica se trata. */
 export const conversa = (numero: string, clinica: string | null): string =>
