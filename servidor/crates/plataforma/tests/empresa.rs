@@ -286,6 +286,16 @@ async fn atraso_so_de_quem_o_painel_acompanha(dono: PgPool) {
     // Preço de prova: o de verdade não mora no repositório.
     let preco = 40_000;
     // Vence dia 28, e a outra não tem nada anotado antes deste mês.
+    // A receita nasce hoje; do dia 29 em diante o dia 28 ficaria antes dela e a conta daria zero.
+    // Por isso a linha volta ao primeiro dia do mês. A trava de só-acrescentar sai e volta num
+    // lote só, que é uma transação: se algo falhar no meio, a trava continua ligada.
+    roda(
+        &b,
+        "alter table plataforma_receita disable trigger plataforma_receita_fixa; \
+         update plataforma_receita set quando = date_trunc('month', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'; \
+         alter table plataforma_receita enable trigger plataforma_receita_fixa",
+    )
+    .await;
     roda(&b, "update contratos set dia_vence = 28").await;
     let antes = le(&b, &c, "/plataforma/financeiro").await;
     assert_eq!(
