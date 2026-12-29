@@ -48,3 +48,8 @@ it('a palavra de todo dia é a comida do prato, e não o pó nem o cru', () => {
 it('o que veio antes do almoço, sem nome, é o café da manhã', () => {
   expect(leDia('Café com leite e um pão francês com manteiga. Almoço arroz e feijão').map((r) => r.nome)).toEqual(['Café da manhã', 'Almoço']);
 });
+it('manteiga sem medida não entra com 100 g', () => {
+  const g = (nome: string) => comDito({ ...arroz, nome, medidas: [] }, { nome, quanto: null, medida: null });
+  expect([g('Manteiga, com sal').porcao.gramas, g('Azeite, de oliva, extra virgem').porcao.gramas, g('Mamão, papaia, cru').porcao.gramas]).toEqual([10, 10, 100]);
+  expect(g('Manteiga, com sal').certo).toBe(false);
+});
