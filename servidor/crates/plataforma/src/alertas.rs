@@ -230,7 +230,7 @@ async fn sinais(tx: &mut Tx, f: &Foto, r: &Regras) -> Resposta<Vec<Sinal>> {
             format!("Uma tarefa de fundo {}", if falhou { "falha sem parar" } else { "não roda mais" }),
             format!(
                 "{nome}, em {servidor}. A última vez foi há {min} {}.",
-                crate::saude::plural(i64::from(min), "minuto", "minutos")
+                crate::saude::plural(min, "minuto", "minutos")
             ),
         )
     }));

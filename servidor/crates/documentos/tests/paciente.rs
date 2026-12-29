@@ -37,7 +37,7 @@ async fn chegada_por_video_vale_com_a_consulta_aberta(dono: PgPool) {
     let c = b.compromisso(0, "atendimento", "0").await;
     let pedido = json!({ "assunto": "chegada", "assunto_id": c });
     let (st, v) = b.pede(0, Recepcao, "POST", "/links", Some(pedido)).await;
-    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+    assert_eq!(st, StatusCode::CONFLICT, "{v}");
     sqlx::query("update compromissos set por_video = true").execute(&b.dono).await.unwrap();
     b.aberto(Recepcao, "chegada", c).await;
 }
