@@ -251,4 +251,18 @@
       flex: 1 1 auto;
     }
   }
+  /* No celular estreito, a hora desce e a frase fica com a linha inteira. */
+  @media (max-width: 360px) {
+    .topo {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .topo .cresce {
+      flex-basis: calc(100% - 60px);
+    }
+    .topo small {
+      order: 1;
+      margin-left: 18px;
+    }
+  }
 </style>
