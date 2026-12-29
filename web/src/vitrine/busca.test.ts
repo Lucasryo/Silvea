@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GUIAS, RECEITA_SEM_NUMERO } from '../../ferramentas/site-guias.mjs';
+import { PROFISSOES } from '../../ferramentas/site-conteudo.mjs';
+import { SISTEMAS } from '../../ferramentas/site-sistemas.mjs';
 import { paginas, paraRobos } from '../../ferramentas/site.mjs';
 
 const TODAS = paginas();
@@ -32,6 +34,13 @@ describe('o que a busca e a IA leem no site', () => {
     expect(ruins).toEqual([]);
   });
 
+  it('o endereço antigo de cada profissão leva a uma página que existe', () => {
+    const fonte = readFileSync(new URL('../../../servidor/silvea/src/site.rs', import.meta.url), 'utf8');
+    const pares = [.../PROFISSOES_DE_ANTES[^;]*;[^;]*;/.exec(fonte)![0].matchAll(/\("([\w-]+)", "([\w-]+)"\)/g)].map((m) => [m[1]!, m[2]!] as const);
+    expect(pares.map(([, novo]) => novo).sort()).toEqual(PROFISSOES.map((p) => p.caminho).sort());
+    expect(pares.filter(([velho]) => PUBLICAS.some(([c]) => c === velho))).toEqual([]);
+  });
+
   it('o endereço oficial é o da própria página, e o mapa tem todas e só elas', () => {
     for (const [c, h] of PUBLICAS) expect(acha(h, /rel="canonical" href="(.*?)"/g)).toEqual([`https://silvea.invalid/${c && `${c}/`}`]);
     const mapa = acha(paraRobos()['sitemap.xml']!, /<loc>(.*?)<\/loc>/g);
@@ -59,6 +68,21 @@ describe('o que a busca e a IA leem no site', () => {
     const marcadas = PUBLICAS.flatMap(([, h]) => acha(h, /"@type":"Question","name":"(.*?)"/g));
     // As duas profissões que rastreiam material fazem a mesma pergunta, com respostas diferentes.
     expect(repetido(marcadas).filter((q) => !/esterilizado/.test(q))).toEqual([]);
+  });
+
+  // O aviso do Pix na demonstração é o mesmo de propósito: diz em que plano aquilo vale.
+  it('as páginas de sistema não repetem frase entre si nem com as de profissão', () => {
+    const corpo = (h: string): string[] => limpo(/<main[\s\S]*?<\/main>/.exec(h)![0].replace(/<section class="(fim|guias|quem outras)"[\s\S]*?<\/section>/g, '').replace(/<(\/)?(p|h1|h2|h3|li|td|th)\b[^>]*>/g, ' | '))
+      .split('|').map((x) => x.trim()).filter((x) => x.split(' ').length > 7 && !x.startsWith('Do plano Clínica para cima, com o banco ligado'));
+    const ditas = new Map<string, string>();
+    for (const [c, h] of PUBLICAS.filter(([c]) => SISTEMAS.some((s) => s.caminho === c))) {
+      for (const f of new Set(corpo(h))) {
+        expect(ditas.get(f), `${c}: ${f}`).toBeUndefined();
+        ditas.set(f, c);
+      }
+    }
+    const outras = PUBLICAS.filter(([c]) => PROFISSOES.some((p) => p.caminho === c) || c === '').flatMap(([, h]) => corpo(h));
+    expect(outras.filter((f) => ditas.has(f))).toEqual([]);
   });
 
   it('o guia responde na primeira frase, do tamanho que se lê em voz alta', () => {

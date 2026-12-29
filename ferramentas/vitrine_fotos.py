@@ -29,6 +29,9 @@ FOTOS = {
     'estetica': ('lakeside_sunrise', 20, 2, 70, 1.04, 0.95),
     'podologia': ('rainforest_trail', -96, -10, 76, 1.04, 0.92),
     'tarde': ('immenstadter_horn', -40, 4, 76, 1.08, 1.0),
+    'clinicas': ('spaichingen_hill', 140, 6, 76, 1.05, 0.95),
+    'consultorios': ('secluded_beach', 14, 3, 76, 1.06, 0.9),
+    'fisioterapeuta': ('lauter_waterfall', 62, 2, 78, 1.08, 0.94),
     'noite': ('qwantani_dusk_2', 42, 7, 70, 1.0, 1.0),
 }
 # largura: proporção. A grande enche a tela e a média serve o celular. A foto em pé de cada profissão vem de `vitrine_oficios.py`.
@@ -60,7 +63,7 @@ def main() -> None:
             if nome == 'inicio':
                 im = sem_torre(im)
             # Folhagem pesa: a foto grande de mata sai um pouco mais apertada.
-            q = 40 if largura == 2000 and nome in ('podologia', 'terapia_ocupacional', 'nutricao') else 50
+            q = 40 if largura == 2000 and nome in ('podologia', 'terapia_ocupacional', 'nutricao', 'clinicas', 'fisioterapeuta') else 50
             im.save(saida / f'{nome}-{largura}.avif', quality=q, speed=4)
         print(nome, [(saida / f'{nome}-{w}.avif').stat().st_size // 1024 for w in TAMANHOS])
 

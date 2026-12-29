@@ -84,6 +84,22 @@ section.roteiro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0,
 section.topo-planos { padding-top: 168px !important; }
 .topo-planos h1 { font-size: clamp(42px, 5.6vw, 82px); }
 .compara h2 { margin-bottom: 28px; }
+
+/* As páginas de sistema: a pergunta de um lado, a resposta do outro. Os passos usam a largura toda. */
+section.parte { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 24px clamp(28px, 5.5vw, 88px); }
+.parte h2 { font-size: clamp(32px, 3.5vw, 50px); text-wrap: balance; }
+.parte > div > p { max-width: 62ch; font-size: 18px; line-height: 1.6; }
+.parte > div > p + p { margin-top: 16px; }
+.parte p a, .quem .cabeca p a { color: var(--tinta); text-underline-offset: 3px; }
+section.parte-passos { grid-template-columns: minmax(0, 1fr); }
+.parte .nota { margin-top: 20px !important; font-size: 15px !important; color: var(--texto-3); }
+.parte table { table-layout: auto; }
+.parte thead th { position: static; padding: 0 20px 14px 0; text-align: left; font: 600 14px/1.4 Inter, system-ui, sans-serif; letter-spacing: 0; }
+.parte th[scope='row'], .parte td { width: auto; padding: 16px 20px 16px 0; text-align: left; vertical-align: top; font-size: 16px; font-weight: 400; line-height: 1.45; }
+.parte th[scope='row'] { font-weight: 600; }
+.parte th[scope='row'], .parte thead th:first-child { width: 26%; }
+.parte tbody tr { border-bottom: 1px solid var(--linha); }
+.parte tbody tr:hover { background: none; }
 table { width: 100%; border-collapse: collapse; font-size: 16px; table-layout: fixed; }
 thead th { position: sticky; top: 76px; z-index: 2; padding: 18px 10px; background: #fff; font: 560 21px/1.1 var(--titulo); letter-spacing: -0.03em; color: var(--tinta); box-shadow: 0 1px 0 var(--forte); }
 th[scope='col']:first-child, th[scope='row'] { width: 46%; text-align: left; }
@@ -174,6 +190,7 @@ section.nada-aqui { padding-top: 200px !important; }
 }
 @media (max-width: 900px) {
   section.roteiro, .confianca.cheia ul { grid-template-columns: 1fr; }
+  section.parte { grid-template-columns: minmax(0, 1fr); }
   .roteiro figure { min-height: 0; aspect-ratio: 1; max-height: 620px; width: 100%; }
   .roteiro > div { gap: 30px; padding: 0; }
   .guia > header, .meio-guia { grid-template-columns: minmax(0, 1fr); }
@@ -206,6 +223,15 @@ section.nada-aqui { padding-top: 200px !important; }
   thead th { font-size: 15px; padding: 16px 2px; top: 72px; }
   td { font-size: 13px; padding: 13px 2px; }
   th[scope='col']:first-child, th[scope='row'] { width: 43%; }
+}
+@media (max-width: 620px) {
+  /* Cada linha vira uma ficha, com o nome da coluna antes do valor. */
+  .parte thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .parte table, .parte tbody, .parte tr, .parte th[scope='row'] { display: block; width: auto; }
+  .parte tbody tr { padding: 16px 0; }
+  .parte th[scope='row'] { padding: 0; font-size: 17px; }
+  .parte td { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding: 6px 0 0; font-size: 15.5px; }
+  .parte td::before { content: attr(data-coluna); color: var(--texto-3); }
 }
 .vt-medica { view-transition-name: foto-medica; }
 .vt-odontologia { view-transition-name: foto-odontologia; }

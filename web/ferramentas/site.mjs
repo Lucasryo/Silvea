@@ -1,5 +1,5 @@
 /**
- * As páginas do site, escritas a partir de `site-conteudo.mjs` e `site-guias.mjs` antes de o Vite ler as entradas. O
+ * As páginas do site, escritas a partir de `site-conteudo.mjs`, `site-sistemas.mjs` e `site-guias.mjs` antes de o Vite ler as entradas. O
  * texto sai pronto no HTML, para a busca e para quem responde com IA. O que é gerado não vai para o repositório.
  *
  * O endereço de cada página é limpo, `/sistema-para-clinica-odontologica/`, e quem serve assim é `servidor/silvea/src/site.rs`, que também
@@ -9,6 +9,7 @@ import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ATUALIZADO, CENAS, COMPARA, CONTROLE, GARANTIAS, MUDA, PEDIDOS, PERGUNTAS, PERGUNTAS_IA, PLANOS, PROFISSOES, TESTE } from './site-conteudo.mjs';
 import { CONFERIDO, GUIAS } from './site-guias.mjs';
+import { SISTEMAS } from './site-sistemas.mjs';
 
 const RAIZ = fileURLToPath(new URL('../vitrine/', import.meta.url));
 const DOMINIO = 'https://silvea.invalid';
@@ -109,6 +110,7 @@ const rodape = () => `
         <nav aria-label="Silvea">
           <h2>Silvea</h2>
           <ul>
+            ${SISTEMAS.map((s) => `<li><a href="${casaDe(s.caminho)}">${s.nome}</a></li>`).join('')}
             <li><a href="${casaDe('assistente')}">Assistente</a></li>
             <li><a href="${casaDe('planos')}">Planos</a></li>
             <li><a href="${casaDe('seguranca')}">Segurança</a></li>
@@ -242,9 +244,9 @@ const galeria = () => `<ul class="galeria">${PROFISSOES.map((p) => `
         </ul>`;
 const seta = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 /** O passador: anda com o dedo, com o mouse puxando e com as setas. Sem o código, continua rolando com o dedo. */
-const outras = (menos) => `
+const outras = (menos, titulo = 'Outras profissões') => `
       <section class="quem outras" data-passa>
-        <div class="alto-passa"><h2>Outras profissões</h2>
+        <div class="alto-passa"><h2>${titulo}</h2>
           <p class="setas" hidden><button type="button" data-lado="-1" aria-label="Ver as anteriores" disabled>${seta('M15 5l-7 7 7 7')}</button><button type="button" data-lado="1" aria-label="Ver as próximas">${seta('M9 5l7 7-7 7')}</button></p></div>
         <ul class="fila">${PROFISSOES.filter((p) => p.id !== menos).map((p) => `
           <li><a href="${casaDe(p.caminho)}" draggable="false"><span class="vt-${p.id}">${oficio(p.area)}</span><b>${p.nome}</b><small>${p.tem[0][0]}</small></a></li>`).join('')}
@@ -408,7 +410,7 @@ const inicio = () => {
       </section>
 
       <section id="profissoes" class="quem">
-        <div class="cabeca"><h2>Dentista não usa sistema de médico.</h2><p>São dez profissões, e cada uma abre no próprio menu, com as próprias ferramentas e palavras.</p></div>
+        <div class="cabeca"><h2>Dentista não usa sistema de médico.</h2><p>São dez profissões, e cada uma abre no próprio menu, com as próprias ferramentas e palavras. O tamanho também muda: há um <a href="${casaDe('sistema-para-clinicas')}">sistema para clínicas</a> com equipe e um <a href="${casaDe('sistema-para-consultorios')}">sistema para consultórios</a> de quem atende sozinho.</p></div>
         ${galeria()}
       </section>
 
@@ -493,6 +495,8 @@ ${p.dia.map(([q, t, d]) => `          <li data-revela><span>${q}</span><h3>${t}<
         <div class="cabeca"><h2>E o resto da clínica anda junto.</h2><p>Agenda, papéis e dinheiro no mesmo lugar, sem copiar de um para o outro.</p></div>
         ${casa(p)}
       </section>
+${SISTEMAS.filter((s) => s.area === p.area).map((s) => `
+      <section class="parte"><h2>Atende por conta própria?</h2><div><p>Quem trabalha sem recepção, em sala alugada ou em domicílio, tem uma página só para isso: <a href="${casaDe(s.caminho)}">${s.titulo.toLowerCase()}</a>.</p></div></section>`).join('')}
 ${perguntas(faq, `Perguntas de quem trabalha com ${p.fala}`)}
 ${guiasDe(guiasDa(p.area).slice(0, 4), 'Guias para o seu dia.', `<a class="mais" href="${casaDe('guias')}">Ver todos os guias</a>`)}
 ${outras(p.id)}
@@ -500,6 +504,34 @@ ${fim('Comece pela agenda de amanhã.', 'Quatro passos, e o sistema já abre na 
   return pagina({
     onde: p.caminho, titulo, descricao, classe: `profissao p-${p.id}`, corpo, migalhas: [[p.nome, p.caminho]],
     dados: [app(p.caminho, descricao, p.nome, p.tem.map(([t]) => t)), faqDados(p.perguntas)],
+  });
+};
+
+/* ---------- quem procura pelo tamanho do lugar, e não pela profissão ---------- */
+const PARTE = {
+  texto: ({ l }) => l.map((x) => `<p>${x.replaceAll('{casa}', BASE)}</p>`).join(''),
+  tabela: ({ nome, alto: colunas, linhas }) => `<div class="rola" tabindex="0" role="region" aria-label="${nome}"><table><thead><tr>${colunas.map((x) => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${linhas.map(([a, ...r]) => `<tr><th scope="row">${a}</th>${r.map((x, i) => `<td data-coluna="${colunas[i + 1]}">${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
+  passos: ({ l }) => `<ol class="passos">${l.map(([t, d]) => `<li data-revela><h3>${t}</h3><p>${d}</p></li>`).join('')}</ol>`,
+};
+const sistema = (s) => {
+  const [titulo, descricao] = s.busca;
+  const guias = (s.area ? GUIAS.filter((g) => g.areas?.includes(s.area)) : GUIAS.filter((g) => !g.areas)).slice(0, 4);
+  const corpo = `${alto({
+    nome: s.foto, titulo: s.titulo, texto: s.abre, cenas: s.cenas,
+    acoes: `${abrir(`Testar ${TESTE} dias`, 'bt', s.area ?? '')}${conversar('Conversar antes', 'bt claro', s.nome)}`,
+  })}
+${s.partes.map(([t, parte, nota]) => `
+      <section class="parte parte-${parte.tipo}">
+        <h2>${t}</h2>
+        <div>${PARTE[parte.tipo](parte)}${nota ? `<p class="nota">${nota}</p>` : ''}</div>
+      </section>`).join('')}
+${perguntas(s.perguntas, 'O que costumam perguntar')}
+${guiasDe(guias, 'Para ler antes de escolher.', `<a class="mais" href="${casaDe('guias')}">Ver todos os guias</a>`)}
+${s.area ? '' : outras('', 'Escolha a sua profissão')}
+${fim(...s.fim, s.area ?? '', s.nome)}`;
+  return pagina({
+    onde: s.caminho, titulo, descricao, classe: 'sistema', corpo, migalhas: [[s.nome, s.caminho]],
+    dados: [app(s.caminho, descricao, s.publico, s.partes.map(([t]) => t).filter((t) => !t.endsWith('?'))), faqDados(s.perguntas)],
   });
 };
 
@@ -657,7 +689,7 @@ ${guiasDe(GUIAS.slice(0, 4), 'Talvez você procure')}`,
 export function paginas(base = '/') {
   BASE = base;
   return [
-    ['', inicio()], ['assistente', assistente()], ['seguranca', seguranca()], ['planos', paginaPlanos()], ...PROFISSOES.map((p) => [p.caminho, profissao(p)]),
+    ['', inicio()], ['assistente', assistente()], ['seguranca', seguranca()], ['planos', paginaPlanos()], ...SISTEMAS.map((s) => [s.caminho, sistema(s)]), ...PROFISSOES.map((p) => [p.caminho, profissao(p)]),
     ['guias', paginaGuias()], ...GUIAS.map((g) => [`guias/${g.caminho}`, paginaGuia(g)]), ['nao-achei', naoAchei()],
   ];
 }
@@ -677,7 +709,7 @@ A Silvea é brasileira e atende em português. Cada clínica tem o próprio ende
 
 ## O sistema
 
-${[item('Assistente', 'assistente', PERGUNTAS[1][1]), item('Planos', 'planos', PLANOS.map((p) => `${p.nome}, ${p.tamanho.toLowerCase()}`).join('; ')), item('Segurança', 'seguranca', GARANTIAS.map(([t]) => t).join('; '))].join('\n')}
+${[item('Assistente', 'assistente', PERGUNTAS[1][1]), item('Planos', 'planos', PLANOS.map((p) => `${p.nome}, ${p.tamanho.toLowerCase()}`).join('; ')), item('Segurança', 'seguranca', GARANTIAS.map(([t]) => t).join('; ')), ...SISTEMAS.map((s) => item(s.nome, s.caminho, s.busca[1]))].join('\n')}
 
 ## Uma Silvea para cada profissão
 

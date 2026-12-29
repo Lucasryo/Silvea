@@ -5,14 +5,14 @@
  */
 export const TESTE = 14;
 /** O dia em que o texto do site mudou pela última vez. Vai no mapa do site, para a busca saber o que reler. */
-export const ATUALIZADO = '2026-12-27';
+export const ATUALIZADO = '2026-12-29';
 
 /* Um pedido de demonstração. Na frase, o que fica entre colchetes é o que o Assistente sublinha. */
-const feito = (diz, dia, hora, quem, linha, botoes = ['Comprovante', 'Avisar', 'Desfazer']) => ({ tipo: 'feito', diz, dia, hora, quem, linha, botoes });
-const cartao = (frase, botao, nota, texto = '') => ({ tipo: 'cartao', frase, botao, nota, texto });
-const lista = (titulo, linhas, botao, sub = '', alerta = false) => ({ tipo: 'lista', titulo, linhas, botao, sub, alerta });
-const pix = (quem, valor, linha) => ({ tipo: 'pix', quem, valor, linha });
-const cena = (rotulo, quem, frase, pensa, ...resp) => ({ rotulo, quem, frase, pensa, resp });
+export const feito = (diz, dia, hora, quem, linha, botoes = ['Comprovante', 'Avisar', 'Desfazer']) => ({ tipo: 'feito', diz, dia, hora, quem, linha, botoes });
+export const cartao = (frase, botao, nota, texto = '') => ({ tipo: 'cartao', frase, botao, nota, texto });
+export const lista = (titulo, linhas, botao, sub = '', alerta = false) => ({ tipo: 'lista', titulo, linhas, botao, sub, alerta });
+export const pix = (quem, valor, linha) => ({ tipo: 'pix', quem, valor, linha });
+export const cena = (rotulo, quem, frase, pensa, ...resp) => ({ rotulo, quem, frase, pensa, resp });
 const PIN = 'Você confere e emite com o seu PIN.';
 
 export const CENAS = [
@@ -274,7 +274,7 @@ export const PROFISSOES = [
     id: 'fisioterapia', area: 'fisioterapia', caminho: 'sistema-para-fisioterapia', nome: 'Fisioterapia', fala: 'fisioterapia',
     busca: ['Sistema para fisioterapia | Silvea, sistema para clínicas',
       'Silvea, sistema para clínicas: sessões contadas, pacotes, dor e movimento medidos, exercícios por link, agenda e Assistente que marca.'],
-    titulo: 'Sistema para fisioterapeuta e clínica de fisioterapia',
+    titulo: 'Sistema para clínica de fisioterapia',
     lema: 'Um pouco mais longe a cada sessão.',
     abre: 'As sessões contadas e o avanço que a pessoa sente, agora também à vista.',
     dia: [

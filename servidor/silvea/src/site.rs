@@ -1,4 +1,4 @@
-//! O site da Silvea, no domínio principal: endereço limpo (`/odontologia/`), mapa, `robots.txt` e o resumo para quem
+//! O site da Silvea, no domínio principal: endereço limpo (`/planos/`), mapa, `robots.txt` e o resumo para quem
 //! responde com IA. As páginas saem prontas de `web/ferramentas/site.mjs`. Aqui entra só o domínio, que se conhece ao
 //! instalar, e o que não existe responde que não existe.
 //!
@@ -54,7 +54,7 @@ pub struct Site {
     paginas: Arc<Paginas>,
 }
 
-/// `vitrine/odontologia/index.html` responde em `/odontologia/`, e `vitrine/sitemap.xml` em `/sitemap.xml`.
+/// `vitrine/planos/index.html` responde em `/planos/`, e `vitrine/sitemap.xml` em `/sitemap.xml`.
 fn junta(pasta: &Path, onde: &str, origem: &str, para: &mut Paginas) {
     let Ok(itens) = std::fs::read_dir(pasta) else { return };
     for i in itens.flatten() {
@@ -218,7 +218,8 @@ pub async fn camada(State(site): State<Arc<Site>>, mut p: Request, segue: Next) 
     if alto == "abrir" {
         return muda_para(&format!("{}/abrir/", site.em("abrir.", p.headers())), pergunta.as_deref());
     }
-    if let Some((_, novo)) = PROFISSOES_DE_ANTES.iter().find(|(velho, _)| caminho.trim_matches('/') == *velho) {
+    if let Some((_, novo)) = PROFISSOES_DE_ANTES.iter().find(|(velho, _)| caminho.trim_matches('/') == *velho)
+    {
         return muda_para(&format!("{}/{novo}/", site.em("", p.headers())), pergunta.as_deref());
     }
     if caminho != NAO_ACHEI {
@@ -285,7 +286,10 @@ mod testes {
                 ("vitrine/sistema-para-clinica-odontologica/index.html", "<a href=\"/planos/\">"),
                 ("vitrine/guias/lgpd/index.html", "lgpd"),
                 ("vitrine/nao-achei/index.html", NADA),
-                ("vitrine/sitemap.xml", "<loc>https://silvea.invalid/sistema-para-clinica-odontologica/</loc>"),
+                (
+                    "vitrine/sitemap.xml",
+                    "<loc>https://silvea.invalid/sistema-para-clinica-odontologica/</loc>",
+                ),
                 ("vitrine/robots.txt", "Sitemap: https://silvea.invalid/sitemap.xml"),
                 ("vitrine/llms.txt", "https://silvea.invalid/"),
                 ("vitrine/index.html.br", "apertado"),
@@ -351,7 +355,11 @@ mod testes {
         );
 
         for (rota, tipo, texto) in [
-            ("/sitemap.xml", "application/xml", "<loc>http://localhost/sistema-para-clinica-odontologica/</loc>"),
+            (
+                "/sitemap.xml",
+                "application/xml",
+                "<loc>http://localhost/sistema-para-clinica-odontologica/</loc>",
+            ),
             ("/robots.txt", "text/plain", "Sitemap: http://localhost/sitemap.xml"),
             ("/llms.txt", "text/plain", "http://localhost/"),
             ("/guias/lgpd/", "text/html", "lgpd"),
@@ -376,8 +384,16 @@ mod testes {
         let casa = Casa::nova();
         let b = no_ar(dono, &casa).await;
         for (onde, rota, para) in [
-            (RAIZ, "/sistema-para-clinica-odontologica", "http://localhost:8081/sistema-para-clinica-odontologica/"),
-            (RAIZ, "/vitrine/sistema-para-clinica-odontologica/?de=papel", "http://localhost:8081/sistema-para-clinica-odontologica/?de=papel"),
+            (
+                RAIZ,
+                "/sistema-para-clinica-odontologica",
+                "http://localhost:8081/sistema-para-clinica-odontologica/",
+            ),
+            (
+                RAIZ,
+                "/vitrine/sistema-para-clinica-odontologica/?de=papel",
+                "http://localhost:8081/sistema-para-clinica-odontologica/?de=papel",
+            ),
             (RAIZ, "/vitrine", "http://localhost:8081/"),
             (RAIZ, "/odontologia", "http://localhost:8081/sistema-para-clinica-odontologica/"),
             (RAIZ, "/psicologia/?de=papel", "http://localhost:8081/sistema-para-psicologos/?de=papel"),
@@ -392,7 +408,11 @@ mod testes {
             // Endereço inventado no pedido também não.
             ("mal.exemplo", "/vitrine/planos/", "http://localhost/planos/"),
             ("mal.exemplo:80@outro", "/vitrine/planos/", "http://localhost/planos/"),
-            ("localhost.", "/sistema-para-clinica-odontologica", "http://localhost/sistema-para-clinica-odontologica/"),
+            (
+                "localhost.",
+                "/sistema-para-clinica-odontologica",
+                "http://localhost/sistema-para-clinica-odontologica/",
+            ),
         ] {
             for metodo in ["GET", "HEAD"] {
                 let (st, h, _) = pede(&b, metodo, onde, rota, &[]).await;
@@ -520,7 +540,10 @@ mod testes {
             guardada.clone().unwrap().oneshot(p).await.unwrap()
         };
         let r = pede("silvea.exemplo:6666", "/sistema-para-clinica-odontologica").await;
-        assert_eq!(r.headers()[header::LOCATION], "https://silvea.exemplo/sistema-para-clinica-odontologica/");
+        assert_eq!(
+            r.headers()[header::LOCATION],
+            "https://silvea.exemplo/sistema-para-clinica-odontologica/"
+        );
         let r = pede("lumiar.silvea.exemplo:6666", "/vitrine/").await;
         assert_eq!(r.headers()[header::LOCATION], "https://silvea.exemplo/");
         let r = pede("silvea.exemplo", "/sitemap.xml").await;
