@@ -637,11 +637,15 @@ const paginaGuias = () => {
           <li data-revela><a href="${casaDe(`guias/${g.caminho}`)}"><span style="view-transition-name:guia-${g.caminho}">${cartaoGuia(g)}</span><h2>${g.titulo}</h2><p>${g.descricao}</p></a></li>`).join('')}
         </ol>
       </section>
-${POR_AREA.map(([id, nome, l]) => `
-      <section class="guias por-area" id="${id}">
-        <h2>${nome}</h2>
-        <ul>${l.map((g) => `<li><a href="${casaDe(`guias/${g.caminho}`)}">${g.titulo}</a></li>`).join('')}</ul>
-      </section>`).join('')}
+
+      <section class="guias por-area">
+        <h2>Perguntas de todo dia, por profissão</h2>
+        ${POR_AREA.map(([id, nome, l]) => `
+        <details id="${id}">
+          <summary><h3>${nome}</h3><span>${l.length} perguntas</span></summary>
+          <ul>${l.map((g) => `<li><a href="${casaDe(`guias/${g.caminho}`)}">${g.titulo}</a></li>`).join('')}</ul>
+        </details>`).join('')}
+      </section>
 ${fim('Menos papel, mais gente.', `São ${TESTE} dias para testar com a sua clínica.`)}`;
   return pagina({
     onde: 'guias', titulo: 'Guias para clínicas e consultórios | Silvea', migalhas: [['Guias', 'guias']], classe: 'guias-pag', corpo,

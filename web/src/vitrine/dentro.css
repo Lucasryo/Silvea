@@ -122,7 +122,11 @@ section.todos { padding-top: 168px !important; }
 .guias ol h2 { margin-top: 20px; font-size: 25px; line-height: 1.12; letter-spacing: -0.03em; }
 .guias ol p { margin-top: 10px; font-size: 15.5px; line-height: 1.5; color: var(--texto); }
 
-.por-area ul { columns: 2; column-gap: clamp(28px, 5vw, 72px); margin-top: 26px; }
+.por-area > h2 { margin-bottom: 26px; }
+.por-area details { scroll-margin-top: 110px; }
+.por-area summary h3 { flex: 1; font-size: clamp(20px, 2.4vw, 26px); }
+.por-area summary span { font-size: 15px; font-weight: 400; color: var(--texto-3); }
+.por-area ul { columns: 2; column-gap: clamp(28px, 5vw, 72px); padding-bottom: 26px; }
 .por-area li { break-inside: avoid; border-bottom: 1px solid var(--linha); }
 .por-area li a { display: block; padding: 13px 0; font-size: 17px; line-height: 1.35; color: var(--tinta); text-decoration: none; }
 .por-area li a:hover { text-decoration: underline; text-underline-offset: 3px; }
