@@ -265,7 +265,7 @@ const telaDe = (c) => (c.fazer
 const pecas = (c) => ({
   vaga: `<div class="peca vaga"><p class="abriu"><b>14:00</b><span>abriu agora<small>quarta, ${c.curto}</small></span></p>
               <ol><li><b>${c.espera[0]}</b><small>pode à tarde, vem com 1 hora de aviso</small>${falso('Oferecer')}</li><li><b>${c.espera[1]}</b><small>espera desde segunda</small></li><li><b>${c.espera[2]}</b><small>prefere de manhã</small></li></ol></div>`,
-  pix: `<div class="peca recebe"><div>${qr}</div><p><b>Recebido</b><small>R$ 280,00, Bruno Lacerda</small></p></div>`,
+  pix: `<div class="peca recebe"><div>${qr}</div><p><b>Recebido</b><small>Bruno Lacerda, consulta de hoje</small></p></div>`,
   escreve: `<div class="peca folha"><p>${marcas(c.texto, 'u')}<i></i></p><ul>${[...c.texto.matchAll(/\[([^\]]+)\]/g)].map(([, f]) => `<li>${/^Volta/.test(f) ? 'Marcar o retorno' : /^Pe/.test(f) ? 'Pedir o exame' : /^Enc/.test(f) ? 'Encaminhar' : 'Marcar no corpo'}</li>`).join('')}</ul></div>`,
   celular: `<div class="peca fones">
               ${fone('tras', c.clinica, `<p class="diz-la">${c.oi}</p><h4 class="hora">09:00</h4><p class="diz-la">${c.com}</p><div class="folhinha"><b>Para esse dia</b><p>${c.para}</p></div><p class="pe"><span class="faz">Vou sim</span><u>Não vou conseguir ir</u></p>`, 'pouca')}
