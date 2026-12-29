@@ -7,11 +7,12 @@
   import { Catalogo } from '../salas/catalogo.svelte';
   import { recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { passos } from '../desfazer/passos.svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { lista } from '../nucleo/texto';
-  import type { Id } from '../nucleo/tipos';
+  import type { Id, Paciente } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
@@ -33,6 +34,10 @@
   let veio = $state(false);
   let erro = $state('');
   let ficha = $state.raw<Origem | null>(null);
+  let vez = $state(0);
+  let excel = $state(false);
+  let precos = $state<ReturnType<typeof Precos>>();
+  let salvando = $state(false);
   let porDia = $state(false);
   let planilha = $state<Id | null>(null);
   const vivo = $state({ nome: '', lugar: '' });
@@ -56,7 +61,11 @@
       erro = recado(e);
     }
   }
-  onMount(() => void busca());
+  onMount(() => {
+    void busca();
+    // O que se desfaz volta na hora para a lista desta tela.
+    return passos.aoVoltar(() => void busca());
+  });
   // Quem volta continua de onde parou, e guardar um passo não troca a tela antes da hora.
   $effect(() => {
     if (veio && !pedida && falta) rota.vai(`/comecar/${falta}`, true);
@@ -67,6 +76,22 @@
   };
   const muda = (m: Partial<Casa>): void => void (base = { ...base, ...m });
   const segue = (): void => vai(proxima(casa, etapa ?? undefined));
+  const adiante = (): void => vai(ETAPAS[n + 1]!.v);
+  async function salvaPrecos(): Promise<void> {
+    if (salvando || !precos) return;
+    if (!precos.temPreco()) return adiante();
+    salvando = true;
+    if (await precos.salva()) segue();
+    salvando = false;
+  }
+  /** O primeiro leva ao passo seguinte. Do segundo em diante, a pessoa está cadastrando vários. */
+  function nasceu(p: Paciente, jaTinha = false): void {
+    const um = !casa.pacientes;
+    if (!jaTinha) muda({ pacientes: casa.pacientes + 1 });
+    avisos.mostra(`${p.nome} tem ficha.`);
+    if (um) segue();
+    else vez++;
+  }
   async function fechouHorario(): Promise<void> {
     const antes = casa.marcado;
     const m = await primeiroMarcado().catch(() => null);
@@ -85,9 +110,9 @@
   const AJUDA: Record<Etapa, string> = $derived({
     dados: sessao.sistema.receita ? pal.receita ? 'Saem no alto e no pé de receita, atestado e recibo.' : 'Saem no alto e no pé de documento, declaração e recibo.' : 'Saem no alto e no pé de declaração, relatório e recibo.',
     salas: 'Toque na palavra para trocar. Tudo isto muda depois, em Configurações.',
-    equipe: pal.sozinho ? 'O conselho exige o número em todo papel assinado. Sem ele, ninguém escreve em prontuário.' : 'Quem atende ganha uma coluna na agenda. Quem ajuda ganha só o acesso.',
-    precos: 'O tempo reserva a agenda. O preço já vem escrito na hora de receber.',
-    pacientes: 'Do sistema antigo ou do Excel. Você confere antes, e tudo que entra se desfaz.',
+    equipe: pal.sozinho ? 'O conselho exige o número em todo papel assinado. Sem ele, ninguém escreve em prontuário.' : 'Cada pessoa entra com a própria senha. Quem atende ganha uma coluna na agenda.',
+    precos: 'Deixe em branco o que ainda não sabe e ponha 0 no que não se cobra.',
+    pacientes: pal.bicho ? 'O nome do animal e o do tutor já bastam. O resto se completa na consulta.' : 'O nome já basta. O resto se completa na consulta.',
     marcar: 'Toque numa vaga. Fica na agenda de verdade.',
   });
 </script>
@@ -121,21 +146,25 @@
               {:else}<button class="bt link dia-a-dia" onclick={() => (porDia = true)}>Ajustar dia por dia</button>{/if}
               {#if !pal.sozinho}<Lista c={cat} q="salas" titulo="Salas" sub="Toque no nome para mudar" um="Nome da sala nova" dica="Outra sala" vazio="Nenhuma sala ainda." minimo={1} porque="A agenda precisa de pelo menos uma" />{/if}
             </div>
-          {:else if etapa === 'precos'}<Grupo titulo="Atendimentos" sub="Toque na palavra para trocar"><Precos c={cat} atendem={casa.atendem.filter((a) => a.ativo).map((a) => a.id)} /></Grupo>
+          {:else if etapa === 'precos'}<Grupo titulo="Atendimentos" sub="Toque no nome ou no tempo para trocar"><Precos bind:this={precos} c={cat} onsegue={salvaPrecos} atendem={casa.atendem.filter((a) => a.ativo).map((a) => a.id)} /></Grupo>
           {:else if etapa === 'pacientes'}
             {#if planilha}
               <button class="bt solto volta" onclick={() => (planilha = null)}><Icone nome="esq" />Outra planilha</button>
               {#await import('../importar/Uma.svelte')}<Osso n={5} />{:then { default: Uma }}<Uma id={planilha} onmudou={entrou} />{/await}
             {:else}
               <div class="pilha">
-                <a class="vim" href="/importar/mudanca?volta=comecar" {@attach liga}><span class="cresce"><b>Vim de outro sistema</b><small>Solte tudo que ele exportou, até o ZIP inteiro: {pal.uns}, evoluções, agenda, contas e fotos.</small></span><span class="bt tinta">Trazer tudo</span></a>
-                <Grupo titulo="De uma planilha">{#await import('../importar/Traz.svelte') then { default: Traz }}<Traz tipos={['pacientes', 'agenda']} onpronto={(id) => void (planilha = id)} />{/await}</Grupo>
-                <Grupo titulo="Um por um"><div class="um"><span class="cresce">{casa.pacientes ? diz('pacientes', casa) : 'O nome já basta para começar.'}</span><button class="bt" onclick={(e) => (ficha = origemDe(e))}>Cadastrar {pal.um}</button></div></Grupo>
+                {#if pal.bicho}<div><button class={['bt', 'grande', { tinta: !casa.pacientes }]} onclick={(e) => (ficha = origemDe(e))}>Cadastrar {casa.pacientes ? 'outro' : 'o primeiro'} {pal.um}</button></div>
+                {:else}{#await import('../pecas/NovoPaciente.svelte')}<Osso n={3} alto={56} />{:then { default: NovoPaciente }}{#key vez}<NovoPaciente curto forte={!casa.pacientes} botao={casa.pacientes ? 'Cadastrar mais um' : 'Cadastrar e seguir'} onpronto={nasceu} />{/key}{/await}{/if}
+                <Grupo titulo="Já tem {pal.uns} em outro lugar?" sub="Você confere antes, e tudo que entra se desfaz">
+                  <a class="agora" href="/importar/mudanca?volta=comecar" {@attach liga}><b class="cresce">De outro sistema</b><small>O ZIP inteiro</small></a>
+                  <button type="button" class="agora" aria-expanded={excel} onclick={() => (excel = !excel)}><b class="cresce">De uma planilha</b><small>Excel ou CSV</small></button>
+                  {#if excel}<div class="excel surge">{#await import('../importar/Traz.svelte') then { default: Traz }}<Traz tipos={['pacientes', 'agenda']} onpronto={(id) => void (planilha = id)} />{/await}</div>{/if}
+                </Grupo>
               </div>
             {/if}
           {:else if casa.marcado}<div class="feito"><b>{casa.marcado.paciente.nome}</b><span>{alta(quando)}</span><a href="/agenda" {@attach liga}>Ver na agenda</a></div>
           {:else}<Marcar onfechou={fechouHorario} />{/if}
-          {#if etapa !== 'dados'}<div class="pe"><button class="bt" onclick={() => vai(ETAPAS[n - 1]!.v)}>Voltar</button>{#if FEITO[etapa](casa)}<button class="bt tinta grande" onclick={segue}>{falta ? 'Seguir' : 'Terminar'}</button>{:else if etapa === 'salas'}<button class="bt tinta grande" disabled={!casa.salas.length} onclick={async () => { if (await cat.muda('salas', cat.em('salas')[0]!, {}, pal.sozinho ? 'Horário conferido.' : 'Salas e horário conferidos.')) segue(); }}>É isso mesmo, seguir</button>{:else if etapa !== 'marcar'}<button class="bt solto" onclick={() => vai(ETAPAS[n + 1]!.v)}>Fazer depois</button>{/if}</div>
+          {#if etapa !== 'dados'}<div class="pe"><button class="bt" onclick={() => vai(ETAPAS[n - 1]!.v)}>Voltar</button>{#if etapa === 'precos'}{const tem = $derived(precos?.temPreco())}<button class={['bt', 'grande', { tinta: tem }]} disabled={salvando} onclick={salvaPrecos}>{!tem ? 'Seguir sem preço' : ETAPAS.some((e) => e.v !== 'precos' && !FEITO[e.v](casa)) ? 'Salvar e seguir' : 'Salvar e terminar'}</button>{:else if FEITO[etapa](casa)}<button class="bt tinta grande" onclick={segue}>{falta ? 'Seguir' : 'Terminar'}</button>{:else if etapa === 'salas'}<button class="bt tinta grande" disabled={!casa.salas.length} onclick={async () => { if (await cat.muda('salas', cat.em('salas')[0]!, {}, pal.sozinho ? 'Horário conferido.' : 'Salas e horário conferidos.')) segue(); }}>É isso mesmo, seguir</button>{:else if etapa !== 'marcar'}<button class="bt solto" onclick={adiante}>{etapa === 'equipe' && !pal.sozinho && casa.atendem.some((a) => a.ativo) ? 'Só eu, por enquanto' : 'Fazer depois'}</button>{/if}</div>
           {:else if FEITO.dados(casa) && falta}<p class="apoio">Já está completo. <button class="bt link" onclick={segue}>Seguir sem mudar</button></p>{/if}
         {:else}
           <h2 id="passo">A clínica está funcionando</h2>
@@ -154,7 +183,7 @@
     <aside><Nasce {casa} {vivo} />{#if prontas.length && falta}<p class="miudo">Falta {lista(ETAPAS.filter((e) => !prontas.includes(e.v)).map((e) => e.curto.toLowerCase()))}.</p>{/if}</aside>
   </div>
 {/if}
-{#if ficha}<Pop capa="paciente" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub="O nome já basta para começar." de={ficha} largura={420} onfecha={() => (ficha = null)}>{#snippet children(fecha)}{#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente onpronto={(p, jaTinha) => { if (!jaTinha) muda({ pacientes: casa.pacientes + 1 }); avisos.mostra(`${p.nome} tem ficha.`); fecha(); }} />{/await}{/snippet}</Pop>{/if}
+{#if ficha}<Pop capa="paciente" titulo="Novo {pal.um}" sub="O resto se completa na consulta." de={ficha} largura={420} onfecha={() => (ficha = null)}>{#snippet children(fecha)}{#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente onpronto={(p, jaTinha) => { fecha(); nasceu(p, jaTinha); }} />{/await}{/snippet}</Pop>{/if}
 
 <style>
   .casa {
@@ -262,33 +291,6 @@
     justify-self: start;
     margin-top: -4px;
   }
-  .vim {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px 14px;
-    padding: 16px;
-    border-radius: var(--r-g);
-    background: var(--suave);
-  }
-  .vim .cresce {
-    min-width: 200px;
-  }
-  .vim b,
-  .vim small {
-    display: block;
-  }
-  .vim small {
-    color: var(--tinta-2);
-    font-size: 13px;
-  }
-  .um {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 14px;
-  }
   .volta {
     margin-bottom: 12px;
   }
@@ -321,6 +323,8 @@
   }
   .agora {
     display: flex;
+    width: 100%;
+    text-align: left;
     align-items: center;
     gap: 12px;
     min-height: 58px;
@@ -329,6 +333,9 @@
     text-decoration: none;
   }
   .agora + .agora {
+    border-top: 1px solid var(--linha);
+  }
+  .excel {
     border-top: 1px solid var(--linha);
   }
   .agora:hover {

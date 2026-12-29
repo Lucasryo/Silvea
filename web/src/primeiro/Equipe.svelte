@@ -7,7 +7,7 @@
   import { primeiro, semAcento } from '../nucleo/texto';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Rosto from '../pecas/Rosto.svelte';
-  import type { Atende, Casa } from './passos';
+  import { FEITO, semNinguem, type Atende, type Casa } from './passos';
 
   /** Duas listas: quem tem agenda e quem entra no sistema. Quase sempre a mesma pessoa está nas duas, e uma puxa a outra. */
   interface Props { casa: Casa; onatende: (a: Atende) => void; onpessoa: (p: PessoaDaEquipe) => void }
@@ -24,9 +24,11 @@
   const mesma = (a: string, b: string): boolean => { const [x, y] = [partesDe(a), partesDe(b)]; return x.length > 0 && x[0] === y[0] && x.at(-1) === y.at(-1); };
   const souEu = $derived(Boolean(eu && mesma(eu.nome, tecnico.nome)));
   const falta = $derived(tecnico.nome && !souEu && !casa.atendem.some((a) => mesma(a.nome, tecnico.nome)) ? tecnico : null);
+  const so = $derived(semNinguem(casa));
   const cargo = (c: string): string => CARGOS.find((x) => x.v === c)?.t ?? c;
 </script>
 
+{#snippet dar()}<button class={['bt', { tinta: !FEITO.equipe(casa) && atendem.length }]} onclick={(e) => (pop = { q: 'pessoa', de: origemDe(e) })}>Dar acesso</button>{/snippet}
 <div class="pilha">
   <Grupo titulo={pal.sozinho ? 'Você' : 'Quem atende'} sub={pal.sozinho ? 'O registro vai em tudo o que você assina' : 'Uma coluna na agenda para cada um'}>
     {#snippet acao()}{#if !pal.sozinho}<button class="bt" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: livres[0] ?? null })}>Pôr na agenda</button>{/if}{/snippet}
@@ -38,8 +40,9 @@
     </div>{/if}
   </Grupo>
   {#if !pal.sozinho}<Grupo titulo="Quem entra no sistema" sub="Cada um com a própria senha">
-    {#snippet acao()}<button class="bt" onclick={(e) => (pop = { q: 'pessoa', de: origemDe(e) })}>Dar acesso</button>{/snippet}
+    {#snippet acao()}{#if !so}{@render dar()}{/if}{/snippet}
     {#each dentro as p (p.id)}<div class="gente surge"><Rosto nome={p.nome} t={30} /><span class="cresce"><b>{p.nome}{p.id === sessao.eu?.usuario.id ? ', você' : ''}</b><small>{cargo(p.cargo)}</small></span>{#if livres.includes(p)}<button class="bt solto" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: p })}>Pôr na agenda</button>{/if}</div>{/each}
+    {#if so}<div class="gente chama surge"><span class="cresce"><b>Quem mais trabalha aqui?</b><small>Recepção, financeiro ou quem atende. Cada pessoa vê só o que é dela.</small></span>{@render dar()}</div>{/if}
   </Grupo>{/if}
 </div>
 
@@ -66,6 +69,13 @@
   }
   .gente + .gente {
     border-top: 1px solid var(--linha);
+  }
+  .chama {
+    flex-wrap: wrap;
+    padding-block: 12px;
+  }
+  .chama .cresce {
+    min-width: 200px;
   }
   i {
     width: 4px;

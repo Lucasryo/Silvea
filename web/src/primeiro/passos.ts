@@ -19,19 +19,24 @@ export type Etapa = 'dados' | 'salas' | 'equipe' | 'precos' | 'pacientes' | 'mar
 export const ETAPAS: { v: Etapa; t: string; curto: string }[] = [
   { v: 'dados', t: 'Dados da clínica', curto: 'Dados' },
   { v: 'salas', get t() { return pal.sozinho ? 'O seu horário' : 'Salas e horário'; }, get curto() { return pal.sozinho ? 'Horário' : 'Salas'; } },
-  { v: 'equipe', get t() { return pal.sozinho ? 'O seu registro' : 'Quem atende e quem ajuda'; }, get curto() { return pal.sozinho ? 'Registro' : 'Equipe'; } },
-  { v: 'precos', t: 'O que se atende, e o preço', curto: 'Preços' },
-  { v: 'pacientes', get t() { return `Trazer os ${pal.uns}`; }, get curto() { return pal.Uns; } },
+  { v: 'equipe', get t() { return pal.sozinho ? 'O seu registro' : 'Quem trabalha com você'; }, get curto() { return pal.sozinho ? 'Registro' : 'Equipe'; } },
+  { v: 'precos', t: 'Quanto custa cada atendimento', curto: 'Preços' },
+  { v: 'pacientes', get t() { return `Os seus ${pal.uns}`; }, get curto() { return pal.Uns; } },
   { v: 'marcar', t: 'O primeiro horário', curto: 'Marcar' },
 ];
 const atendem = (c: Casa): Atende[] => c.atendem.filter((a) => a.ativo);
 const salas = (c: Casa): Coisa[] => c.salas.filter((s) => s.ativo);
 const precos = (c: Casa): Tipo[] => c.tipos.filter((t) => t.ativo && t.preco !== null);
+/** Quem tem acesso, e quem só atende sem entrar no sistema. */
+const gente = (c: Casa): number => c.equipe.filter((p) => p.ativo).length + atendem(c).filter((a) => !a.usuario).length;
+/** Disse que tem equipe, e por enquanto só há uma pessoa: ela não conta como equipe. */
+export const semNinguem = (c: Casa): boolean => !pal.sozinho && gente(c) < 2;
 export const FEITO: Record<Etapa, (c: Casa) => boolean> = {
   dados: (c) => Boolean(c.dados && !c.dados.faltam.documento?.length),
   // A clínica nasce com uma sala e de segunda a sexta. Só conta quando alguém mexeu, ou disse que é isso mesmo.
   salas: (c) => Boolean(c.horarios?.dias.length) && salas(c).length > 0 && (c.salas.length > 1 || c.salas.some((s) => s.versao > 1)),
-  equipe: (c) => atendem(c).length > 0,
+  // Quem seguiu sozinha e já fez um passo de depois não volta para cá.
+  equipe: (c) => atendem(c).length > 0 && (!semNinguem(c) || precos(c).length > 0 || c.pacientes > 0 || Boolean(c.marcado)),
   precos: (c) => precos(c).length > 0,
   pacientes: (c) => c.pacientes > 0,
   marcar: (c) => Boolean(c.marcado),
@@ -53,8 +58,9 @@ export function diz(e: Etapa, c: Casa): string {
   if (e === 'salas' && pal.sozinho) return FEITO.salas(c) ? alta(dias(c.horarios!.dias.map((d) => d.dia))) : 'Os dias e as horas em que você atende';
   if (e === 'salas') return FEITO.salas(c) ? `${plural(salas(c).length, 'sala', 'salas')}, ${dias(c.horarios!.dias.map((d) => d.dia))}` : 'Onde se atende e quando abre';
   if (e === 'equipe' && pal.sozinho) return a.length ? (a[0]!.conselho ?? a[0]!.nome) : 'Abre a sua agenda e o prontuário';
+  if (e === 'equipe' && a.length && semNinguem(c)) return FEITO.equipe(c) ? 'Só você, por enquanto' : 'Quem mais entra no sistema';
   if (e === 'equipe') return a.length ? `${plural(a.length, 'pessoa atende', 'pessoas atendem')}, ${plural(c.equipe.filter((x) => x.ativo).length, 'tem acesso', 'têm acesso')}` : 'Quem aparece na agenda';
   if (e === 'precos') return p.length ? (p.length === 1 ? `${p[0]!.nome} por ${reais(p[0]!.preco!)}` : `${p.length} atendimentos com preço`) : 'Quanto dura e quanto custa';
-  if (e === 'pacientes') return c.pacientes ? `${c.mais ? 'Mais de ' : ''}${plural(c.pacientes, pal.um, pal.uns)} na clínica` : 'Da planilha, ou um por um';
+  if (e === 'pacientes') return c.pacientes ? `${c.mais ? 'Mais de ' : ''}${plural(c.pacientes, pal.um, pal.uns)} na clínica` : 'O nome já basta para começar';
   return c.marcado ? `${c.marcado.paciente.nome}, o primeiro` : 'Um horário de verdade na agenda';
 }
