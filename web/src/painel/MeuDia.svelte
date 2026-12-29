@@ -2,7 +2,7 @@
   import { contada, legenda } from '../areas/legenda.svelte';
   import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
-  import { antesDesta, linhaDe } from '../atendimento/linha';
+  import { consultasDe } from '../atendimento/linha';
   import { le, recado } from '../nucleo/api';
   import { comeca } from '../atendimento/comeca.svelte';
   import { passos } from '../desfazer/passos.svelte';
@@ -24,7 +24,8 @@
    * Serve à tela Hoje e à tela Atendimento. Sem agenda própria, mostra o dia da clínica inteira.
    */
   interface EmAberto { id: string; paciente_id: string; paciente: string; compromisso_id: string | null; comecou_em: string }
-  const { onabre }: { onabre: (c: Compromisso, de: Origem) => void } = $props();
+  /** `inicio` é a tela Atendimento: no dia vazio, a busca já vem aberta. */
+  const { onabre, inicio = false }: { onabre: (c: Compromisso, de: Origem) => void; inicio?: boolean } = $props();
   const meu = $derived(sessao.eu?.usuario.profissional_id);
   const atende = $derived(Boolean(meu) && sessao.pode('EditarProntuario'));
   const hoje = $derived(agenda.doDia(sessao.hoje).filter((c) => !meu || c.profissional_id === meu));
@@ -48,6 +49,10 @@
   let verFeitos = $state(false);
   let indo = $state('');
   let busca = $state<Origem | null>(null);
+  let novo = $state.raw<{ nome: string; de: Origem } | null>(null);
+  const livre = $derived(agenda.pronta && !fila.length);
+  /** Uma janela por vez: a de agora sai antes de a próxima nascer. */
+  const depois = (f: () => void): void => void setTimeout(f, 150);
   let antes = $state<{ nome: string; passos: PassoDaLinha[]; de: Origem } | null>(null);
   /** O que ficou aberto sem horário de hoje na lista: encaixe, ou de outro dia. Sem isto, ninguém lembra de encerrar. */
   let abertos = $state.raw<EmAberto[]>([]);
@@ -76,7 +81,7 @@
   }
   async function historico(paciente: string, nome: string, de: Origem): Promise<void> {
     try {
-      const passos = antesDesta(await linhaDe(paciente));
+      const passos = await consultasDe(paciente);
       if (passos.length) antes = { nome, passos, de };
       else avisos.mostra(`Nenhuma ${pal.ato} anterior`);
     } catch (e) {
@@ -104,9 +109,11 @@
 <section class="cartao" aria-label={meu ? 'Seu dia' : 'O dia'}>
   <header>
     <h2>{meu ? 'Seu dia' : 'O dia da clínica'}{#if hoje.length}<small>{fila.length ? plural(fila.length, `${pal.um} pela frente`, `${pal.uns} pela frente`) : 'todos atendidos'}</small>{/if}</h2>
-    {#if atende || sessao.pode('VerProntuario')}<button class="bt solto" onclick={(e) => (busca = origemDe(e))}>{pal.bicho ? 'Outro animal' : 'Outra pessoa'}</button>{/if}
+    {#if atende ? !livre : sessao.pode('VerProntuario')}<button class="bt solto" onclick={(e) => (busca = origemDe(e))}>{pal.bicho ? 'Outro animal' : 'Outra pessoa'}</button>{/if}
   </header>
-  {#if agenda.pronta && !fila.length}<p class="livre apoio">{hoje.length ? 'Você atendeu todo mundo de hoje. Se alguém encaixar, aparece aqui na hora.' : 'Ninguém marcado para hoje. Quando marcarem, aparece aqui.'}</p>{/if}
+  {#if livre && atende}
+    {#await import('./Livre.svelte') then { default: Livre }}<Livre atendidos={feitos.length} busca={inicio} {indo} {onabre} onatende={(p, de) => void abre({ paciente_id: p }, p, de)} onprocura={(de) => (busca = de)} onnovo={(nome, de) => (novo = { nome, de })} />{/await}
+  {:else if livre}<p class="livre apoio">{hoje.length ? 'Você atendeu todo mundo de hoje. Se alguém encaixar, aparece aqui na hora.' : 'Ninguém marcado para hoje. Quando marcarem, aparece aqui.'}</p>{/if}
   <ul>{#each fila as c, i (c.id)}{@render pessoa(c, i)}{/each}</ul>
   {#if soltos.length}
     <h3 class="soltos">Abertos sem encerrar</h3>
@@ -126,8 +133,14 @@
 {#if busca}
   <Pop titulo="Quem você vai atender?" de={busca} largura={420} onfecha={() => (busca = null)}>
     {#snippet children(fecha)}
-      {#await import('../pecas/AchaPaciente.svelte') then { default: AchaPaciente }}<AchaPaciente rotulo="Nome ou telefone" escolhido={null} foco onescolhe={(x: PacienteCurto | null) => { if (!x) return; const de = busca!; fecha(); setTimeout(() => void (atende ? abre({ paciente_id: x.id }, x.id, de) : historico(x.id, x.nome_social ?? x.nome, de)), 150); }} />{/await}
+      {#await import('../pecas/AchaPaciente.svelte') then { default: AchaPaciente }}<AchaPaciente rotulo="Nome ou telefone" escolhido={null} foco onescolhe={(x: PacienteCurto | null) => { if (!x) return; const de = busca!; fecha(); depois(() => void (atende ? abre({ paciente_id: x.id }, x.id, de) : historico(x.id, x.nome_social ?? x.nome, de))); }} onnovo={atende && sessao.pode('EditarPaciente') ? (nome: string) => { const de = busca!; fecha(); depois(() => (novo = { nome, de })); } : undefined} />{/await}
     {/snippet}
+  </Pop>
+{/if}
+{#if novo}
+  {const n = $derived(novo)}
+  <Pop capa="paciente" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub="O nome já basta para começar." de={n.de} largura={420} onfecha={() => (novo = null)}>
+    {#snippet children(fecha)}{#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={n.nome} onpronto={(p) => { const de = n.de; fecha(); depois(() => void abre({ paciente_id: p.id }, p.id, de)); }} />{/await}{/snippet}
   </Pop>
 {/if}
 {#if antes}

@@ -1,12 +1,19 @@
 /** Lê a frase de como tomar: quanto, quantas vezes e até quando. À parte da receita: a consulta e o celular só precisam disto. */
 import type { ItemReceita } from '../nucleo/tipos';
 import { semAcento } from '../nucleo/texto';
+import { lesTomadas, num, PAL, UNIDADE } from './doses';
 
 export interface Leitura {
   dose: number;
   vezes: number;
   /** Horas do dia sugeridas, só para desenhar o dia. */
   horas: number[];
+  /** Quanto em cada uma das horas, na mesma ordem. */
+  doses: number[];
+  /** Quanto no dia inteiro. Zero quando a frase não deixa somar com certeza. */
+  porDia: number;
+  /** A dose muda no meio do tratamento, ou a frase diz mais de uma e não dá para somar. */
+  incerta: boolean;
   quando: string;
   dias: number;
   continuo: boolean;
@@ -17,12 +24,6 @@ export interface Leitura {
   completa: boolean;
 }
 
-const N: Record<string, number> = {
-  um: 1, uma: 1, meio: 0.5, meia: 0.5, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, doze: 12, quatorze: 14, catorze: 14, quinze: 15, vinte: 20, trinta: 30,
-};
-const num = (t: string): number => N[t] ?? (parseFloat(t.replace(',', '.')) || 0);
-const PAL = '\\d+(?:,\\d+)?|' + Object.keys(N).join('|');
-const UNIDADE = 'comprimidos?|capsulas?|gotas?|unidades?|ml|jatos?|ampolas?|saches?|colher(?:es)?|aplicac(?:ao|oes)|adesivos?|doses?';
 const POR_INTERVALO: Record<number, number[]> = { 1: [8], 2: [8, 20], 3: [6, 14, 22], 4: [6, 12, 18, 24], 6: [2, 6, 10, 14, 18, 22] };
 const POR_DIA: Record<number, number[]> = { 1: [8], 2: [8, 20], 3: [8, 14, 20], 4: [8, 12, 16, 20] };
 const EXTRAS: [string, RegExp][] = [
@@ -36,37 +37,39 @@ export const emDias = (n: string, tempo: string): number => Math.round(num(n) * 
 
 export function leInstrucao(frase: string): Leitura {
   const t = semAcento(frase).replace(/\s+/g, ' ');
-  let m = new RegExp(`(?:^|\\s)(${PAL})\\s+(?:${UNIDADE})\\b`).exec(t);
+  let m = new RegExp(`(?:^|\\s)(${PAL})(\\s+e\\s+mei[oa])?\\s*(?:${UNIDADE})\\b(\\s+e\\s+mei[oa]\\b)?`).exec(t);
   let dose = m ? num(m[1]!) : 0;
-  if (m && /\be meio\b|\be meia\b/.test(t.slice(m.index, m.index + m[0].length + 8)) && dose >= 1) dose += 0.5;
+  if (m && (m[2] || m[3]) && dose >= 1) dose += 0.5;
   let vezes = 0;
   let horas: number[] = [];
   let quando = '';
-  if ((m = /(?:\bde|\ba cada)\s+(\d+)(?:\s+em\s+\d+)?\s*(?:h\b|hs\b|horas?)/.exec(t)) && +m[1]! > 0 && +m[1]! <= 24) {
-    vezes = Math.max(1, Math.round(24 / +m[1]!));
+  const intervalo = new RegExp(`\\b(?:de|(?:a )?cada)\\s+(${PAL})\\s*(?:h|hs|horas?)?(?:\\s*(?:em|/)\\s*(?:${PAL}))?\\s*(?:h|hs|horas?)\\b|(?<![\\d/])(\\d+)\\s*h?/\\2\\s*(?:h|hs|horas?)\\b|\\bde\\s+(\\d+)/\\3\\b`).exec(t);
+  const deTantas = intervalo ? num((intervalo[1] ?? intervalo[2] ?? intervalo[3])!) : 0;
+  const lidas = lesTomadas(t, dose, deTantas > 0 || /\b(?:vezes|vez|x)\s*(?:por|ao|no|a)\s*dia/.test(t));
+  const { tomadas, incerta } = lidas;
+  if (deTantas > 0 && deTantas <= 24) {
+    vezes = Math.max(1, Math.round(24 / deTantas));
     horas = POR_INTERVALO[vezes] ?? [];
     quando = `${vezes}x por dia`;
   } else if ((m = new RegExp(`(?:^|\\s)(${PAL})\\s*(?:vezes|vez|x)\\s*(?:por|ao|no|a)\\s*dia`).exec(t))) {
     vezes = Math.round(num(m[1]!));
     horas = POR_DIA[vezes] ?? [];
     quando = `${vezes}x por dia`;
-  } else {
-    const v = /de manha e (?:a|de) noite|manha e noite/.test(t) ? [8, 20] : [];
-    if (!v.length) {
-      if (/de manha|pela manha|em jejum|cafe da manha/.test(t)) v.push(8);
-      if (/no almoco|ao meio.dia/.test(t)) v.push(12);
-      if (/a noite|ao deitar|antes de dormir/.test(t)) v.push(21);
-    }
-    if (v.length) {
-      vezes = v.length;
-      horas = v;
-      quando = v.length > 1 ? `${v.length}x por dia` : v[0] === 8 ? 'de manhã' : v[0] === 12 ? 'no almoço' : 'à noite';
-    } else if (/todos os dias|por dia|ao dia|diariamente/.test(t)) {
-      vezes = 1;
-      horas = [8];
-      quando = '1x por dia';
-    }
+  } else if (tomadas.length) {
+    vezes = tomadas.length;
+    horas = tomadas.map((x) => x.h);
+    // Só manhã e noite: doze horas entre uma e outra.
+    if (String(horas) === '8,21') horas = [8, 20];
+    quando = vezes > 1 ? `${vezes}x por dia` : ({ 8: 'de manhã', 12: 'no almoço', 16: 'à tarde', 19: 'no jantar', 21: 'à noite' } as Record<number, string>)[horas[0]!]!;
+    // "De manhã 1 comprimido": a primeira hora diz a dose que a frase traz sem unidade.
+    dose ||= tomadas[0]!.dose;
+  } else if (/todos os dias|por dia|ao dia|diariamente/.test(t)) {
+    vezes = 1;
+    horas = [8];
+    quando = '1x por dia';
   }
+  const pelaHora = !deTantas && !m && tomadas.length > 0;
+  const doses = horas.map((_, i) => (pelaHora ? tomadas[i]!.dose : 0) || dose);
   const continuo = /continuo/.test(t);
   let dias = 0;
   if ((m = new RegExp(`(?:^|\\s)${PRAZO}`).exec(t))) {
@@ -78,10 +81,11 @@ export function leInstrucao(frase: string): Leitura {
     vezes = 1;
     quando = 'se precisar';
   }
+  const porDia = incerta || !dose ? 0 : pelaHora ? doses.reduce((s, d) => s + d, 0) : dose * vezes;
   return {
-    dose, vezes, horas, quando, dias, continuo, seNecessario,
+    dose, vezes, horas, doses, porDia, incerta, quando, dias, continuo, seNecessario,
     extras: EXTRAS.filter(([, r]) => r.test(t)).map(([n]) => n),
-    quantidade: dose && vezes && dias ? Math.ceil(dose * vezes * dias) : 0,
+    quantidade: Math.ceil(porDia * dias),
     completa: Boolean(dose && vezes && dias),
   };
 }

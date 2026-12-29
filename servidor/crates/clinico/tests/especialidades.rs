@@ -108,6 +108,15 @@ async fn infusao_do_rascunho_ao_encerramento(dono: PgPool) {
         (422, "item_invalido")
     );
 
+    // Antes da assinatura só com o porquê, que fica escrito.
+    let hora: String =
+        sqlx::query_scalar("select to_char(now() - interval '30 minutes', 'YYYY-MM-DD\"T\"HH24:MI:SSOF:00')")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    let cedo = json!({ "item_id": i2, "tipo": "feito", "hora": hora });
+    assert_eq!(codigo(&checa(&b, &f, cedo).await), (422, "antes_da_prescricao"));
+
     // Errou: a linha nova diz o que era, e a antiga fica.
     let sem = json!({ "item_id": i1, "tipo": "nao_feito", "motivo": "Paciente recusou", "corrige": id });
     assert_eq!(codigo(&checa(&b, &f, sem).await), (422, "falta_motivo"));
@@ -211,6 +220,12 @@ async fn alergia_que_o_paciente_informou_avisa_sem_travar(dono: PgPool) {
         "{r}"
     );
     assert_eq!(folha(&b, json!([bolsa(1, "Ampicilina")])).await["avisos"][0]["trava"], false);
+    // Sem parentesco com o que vai na veia, ainda assim quem assina precisa saber.
+    let f = folha(&b, json!([bolsa(2, "Dexametasona")])).await;
+    assert_eq!((&f["avisos"][0]["geral"], &f["avisos"][0]["trava"]), (&json!(true), &json!(false)), "{f}");
+    let sem = medica(&b, "POST", &rota(&f, "/assinar"), json!({ "versao": 1, "pin": "2468" })).await;
+    assert_eq!(codigo(&sem), (409, "aviso_sem_ciencia"));
+    assert_eq!(assinada(&b, json!([bolsa(3, "Dexametasona")])).await["avisos"].as_array().unwrap().len(), 1);
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -369,12 +384,14 @@ async fn plano_vira_orcamento_em_rascunho_uma_vez(dono: PgPool) {
         medica(&b, "POST", &o, json!({ "versao": 1 }))
     );
     assert_eq!(
-        (x.0, &x.1["total"], &x.1["sem_preco"]),
-        (StatusCode::CREATED, &json!(24_000), &json!(1)),
+        (x.0, &x.1["total"], &x.1["itens"][0]["preco"], &x.1["sem_preco"]),
+        (StatusCode::CREATED, &Value::Null, &Value::Null, &json!(1)),
         "{}",
         x.1
     );
     assert_eq!(x.1["orcamento"], y.1["orcamento"], "dois toques, um orçamento");
+    // Este cargo não vê dinheiro: a conta está certa no balcão, e aqui ela não vem.
+    assert_eq!(conta(&b, "select total from orcamentos").await, 24_000);
     // O que o balcão acrescentou fica quando o plano muda.
     sqlx::query("insert into orcamento_itens (clinica_id, orcamento_id, ordem, descricao, preco) select clinica_id, id, 90, 'Limpeza', 10000 from orcamentos")
         .execute(&b.dono).await.unwrap();
@@ -385,10 +402,16 @@ async fn plano_vira_orcamento_em_rascunho_uma_vez(dono: PgPool) {
         json!({ "versao": 1, "dentes": {}, "plano": [{ "id": 1, "n": 46, "k": "coroa" }] }),
     )
     .await;
+    // O balcão deu nome ao rascunho: mudou o tanto de itens, o nome volta a dizer o que há dentro.
+    sqlx::query("update orcamentos set titulo = 'Duas restaurações'").execute(&b.dono).await.unwrap();
     let (_, v) = medica(&b, "POST", &o, json!({ "versao": 2 })).await;
+    assert_eq!(conta(&b, "select count(*) from orcamentos where titulo = 'Plano da arcada'").await, 1);
     assert_eq!(
-        (&v["total"], conta(&b, "select count(*) from orcamento_itens").await),
-        (&json!(175_000), 2),
+        (
+            conta(&b, "select total from orcamentos").await,
+            conta(&b, "select count(*) from orcamento_itens").await
+        ),
+        (175_000, 2),
         "{v}"
     );
     assert_eq!(

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { detalheFalado } from '../dinheiro/detalhe';
   import { recado } from '../nucleo/api';
   import { reais } from '../nucleo/dinheiro';
   import { diaCheio } from '../nucleo/tempo';
@@ -70,7 +71,7 @@
   {:else if o.situacao === 'fechado' && !recebeu}<p class="recebeu sobe">Nada a pagar por aqui agora.</p>{/if}
   <section class="conta sobe" style:--i={1}>
     <ul>
-      {#each o.itens as i, k (k)}<li><span class="cresce"><b>{i.descricao}</b>{#if i.detalhe || i.quantidade > 1}<span class="apoio">{[i.detalhe, i.quantidade > 1 ? `${i.quantidade} de ${reais(i.preco)}` : ''].filter(Boolean).join(', ')}</span>{/if}</span><b>{reais(i.preco * i.quantidade)}</b></li>{/each}
+      {#each o.itens as i, k (k)}{const explica = $derived(detalheFalado(i.descricao, i.detalhe))}<li><span class="cresce"><b>{i.descricao}</b>{#if explica || i.quantidade > 1}<span class="apoio">{[explica, i.quantidade > 1 ? `${i.quantidade} de ${reais(i.preco)}` : ''].filter(Boolean).join(', ')}</span>{/if}</span><b>{reais(i.preco * i.quantidade)}</b></li>{/each}
       {#if o.desconto}<li><span class="cresce">Desconto</span><b>menos {reais(o.desconto)}</b></li>{/if}
     </ul>
     <p class="total"><span>Total</span><b>{reais(pagar)}</b></p>

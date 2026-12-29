@@ -113,6 +113,17 @@ export function ondeCabe(f: Faixa, porCima: Faixa[], minimo: number): Faixa | nu
   return livres([f], porCima).find((v) => v.ate - v.de >= Math.min(minimo, f.ate - f.de)) ?? null;
 }
 
+/**
+ * Quem está na sala nesse horário. A coluna é de quem atende, e o buraco dela não diz nada da sala: sem isto a agenda
+ * oferecia a hora e o servidor recusava depois.
+ */
+export function naSala<T extends { id: string; sala_id: string | null; inicio: Instante; fim: Instante; situacao: Situacao }>(l: Iterable<T>, sala: string | null, inicio: Instante, fim: Instante, menos: string): T | null {
+  if (!sala) return null;
+  const [de, ate] = [Date.parse(inicio), Date.parse(fim)];
+  for (const c of l) if (c.id !== menos && c.sala_id === sala && c.situacao !== 'cancelado' && c.situacao !== 'faltou' && Date.parse(c.inicio) < ate && Date.parse(c.fim) > de) return c;
+  return null;
+}
+
 /** Os intervalos fechados da coluna, com o do meio do dia chamado de almoço. */
 export function fechados(abertas: Faixa[], r: Faixa): (Faixa & { nome: string })[] {
   if (!abertas.length) return [{ ...r, nome: 'Não atende' }];

@@ -182,7 +182,7 @@ A academia, o box, a turma. `Grupo`: `{id, nome, onde, contato, telefone, situac
 | Rota | O que faz |
 |---|---|
 | `GET /grupos?situacao` [VerFichaPaciente] | `{itens: [Grupo]}`, os ativos primeiro, em ordem de nome. Até 200 |
-| `POST /grupos` [EditarProntuario] | `{id?, nome, onde?, contato?, telefone?}`: 201, como em `GET /grupos/{id}` |
+| `POST /grupos` [EditarProntuario] | `{id?, nome, onde?, contato?, telefone?}`: 201, como em `GET /grupos/{id}`. Telefone que não disca: 422 `telefone_invalido`, aqui e na empresa |
 | `GET /grupos/{id}` [VerFichaPaciente] | O `Grupo` com `pessoas: [{paciente: {id, nome, nascimento}, entrou_em, ultima_avaliacao: {quando, peso} ou null, plano: {id, situacao, kcal} ou null, rascunho: {id, kcal} ou null}]` no lugar do número. `plano` é o que vale; sem ele, o rascunho mais novo. As três últimas chaves só vêm para quem tem `VerProntuario`, e a leitura fica no histórico de cada pessoa |
 | `PATCH /grupos/{id}` [EditarProntuario] | `{versao, nome?, onde?, contato?, telefone?, situacao?}`. Volta como em `GET` |
 | `POST /grupos/{id}/pessoas` [EditarProntuario] | `{paciente_id}` ou `{ids: [..]}`. Quem já está continua. Até 200 no grupo. Volta como em `GET` |

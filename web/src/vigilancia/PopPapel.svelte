@@ -1,16 +1,31 @@
 <script lang="ts">
-  import { recado } from '../nucleo/api';
+  import { ehErro, le, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { somaDias } from '../nucleo/tempo';
+  import { diaCheio, somaDias } from '../nucleo/tempo';
   import type { Dia } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Data from '../pecas/novas/Data.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Cita from './Cita.svelte';
-  import { cria, muda, type Papeis, type Papel, TIPO_PAPEL, type TipoPapel } from './dados';
+  import { cria, juntaPapel, muda, type NoPapel, type Papeis, type Papel, TIPO_PAPEL, type TipoPapel } from './dados';
   interface Props { p: Papel | null; ajuda: Papeis['ajuda']; tipos: TipoPapel[]; de: Origem; onmudou: () => void; onfecha: () => void }
   const { p, ajuda, tipos, de, onmudou, onfecha }: Props = $props();
+  /** Como o papel está no servidor, pelo que se sabe. Muda se outra pessoa guardar no meio. */
+  // svelte-ignore state_referenced_locally
+  let la = $state.raw(p);
+  const DIZ: Record<keyof NoPapel, string> = { tipo: 'o que é', nome: 'o nome', numero: 'o número', onde: 'onde está', vence_em: 'a validade' };
+  /** A janela não fecha nem perde o que foi digitado: junta com o que chegou, diz o que mudou e deixa guardar. */
+  async function confereDeNovo(): Promise<void> {
+    const antes = la!;
+    const novo = (await le<Papeis>('/papeis-da-casa')).itens.find((x) => x.id === antes.id);
+    if (!novo) return;
+    const r = juntaPapel({ ...f }, antes, novo);
+    Object.assign(f, { ...r.f, numero: r.f.numero ?? '', onde: r.f.onde ?? '' });
+    la = novo;
+    const v = r.troca.map((k) => `${DIZ[k]} (${k === 'vence_em' ? diaCheio(novo.vence_em) : k === 'tipo' ? TIPO_PAPEL[novo.tipo] : (novo[k] ?? 'vazio')})`);
+    erro = `Outra pessoa mudou este papel agora. ${v.length ? `Ela trocou ${v.join(', ')}. O que você escreveu continua aqui, e guardar põe o seu no lugar.` : 'O que ela mudou já está aqui, junto com o que você escreveu. Confira e toque em Guardar.'}`;
+  }
   // svelte-ignore state_referenced_locally
   let f = $state({ tipo: (p?.tipo ?? null) as TipoPapel | null, nome: p?.nome ?? '', numero: p?.numero ?? '', onde: p?.onde ?? '', vence_em: (p?.vence_em ?? null) as Dia | null });
   let indo = $state(false);
@@ -34,12 +49,13 @@
     erro = '';
     const corpo = { nome: f.nome.trim(), tipo: f.tipo, numero: f.numero.trim() || null, onde: f.onde.trim() || null, vence_em: f.vence_em };
     try {
-      await (p ? muda(`/papeis-da-casa/${p.id}`, ativo === undefined ? { versao: p.versao, ...corpo } : { versao: p.versao, ativo }) : cria('/papeis-da-casa', corpo));
+      await (p ? muda(`/papeis-da-casa/${p.id}`, ativo === undefined ? { versao: la!.versao, ...corpo } : { versao: la!.versao, ativo }) : cria('/papeis-da-casa', corpo));
       onmudou();
       fecha();
       avisos.mostra(ativo === false ? 'Fora de uso. Não avisa mais.' : p && p.vence_em !== f.vence_em ? 'Validade renovada. A de antes fica no histórico.' : 'Guardado. O sistema avisa antes de vencer.');
     } catch (e) {
       erro = recado(e);
+      if (p && ehErro(e, 'versao_antiga')) await confereDeNovo().catch(() => {});
     } finally {
       indo = false;
     }

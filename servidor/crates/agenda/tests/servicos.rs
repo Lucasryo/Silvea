@@ -89,6 +89,35 @@ async fn o_servico_nasce_com_especialidade_e_entra_na_tabela(dono: PgPool) {
     );
 }
 
+/// A clínica nova recebe os tipos prontos, sem preço. O preço que o dono põe depois também vai para a tabela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_preco_posto_depois_tambem_entra_na_tabela(dono: PgPool) {
+    let p = palco(dono).await;
+    let id = novo_id();
+    let ficha = |v: i64, preco: Value, nome: &str| json!({ "versao": v, "nome": nome, "duracao_min": 30, "preco": preco, "na_tabela": true });
+    let (st, v) = guarda(&p, 0, Gerencia, id, ficha(0, Value::Null, "Procedimento")).await;
+    assert_eq!(
+        (st, &v["procedimento_id"]),
+        (StatusCode::OK, &Value::Null),
+        "sem preço não há o que pôr: {v}"
+    );
+    let versao = v["versao"].as_i64().unwrap();
+    let rota = format!("/agenda/tipos/{id}");
+    p.b.vai_e_volta(Gerencia, "PUT", &rota, ficha(versao, json!(60_000), "Procedimento")).await;
+    let v = p.b.pede(0, Gerencia, "GET", "/agenda/catalogo", None).await.1;
+    let versao = v["tipos"].as_array().unwrap().iter().find(|t| t["id"] == json!(id)).unwrap()["versao"]
+        .as_i64()
+        .unwrap();
+    let (st, v) = guarda(&p, 0, Gerencia, id, ficha(versao, json!(60_000), "Procedimento")).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let tabela: (Uuid, i64, bool) =
+        sqlx::query_as("select id, preco, ativo from procedimentos where nome = 'Procedimento'")
+            .fetch_one(&p.b.dono)
+            .await
+            .unwrap();
+    assert_eq!((json!(tabela.0), tabela.1, tabela.2), (v["procedimento_id"].clone(), 60_000, true));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn o_preco_e_de_quem_atende_e_de_quem_paga(dono: PgPool) {
     let p = palco(dono).await;
@@ -270,4 +299,69 @@ async fn na_serie_so_a_primeira_e_a_primeira(dono: PgPool) {
         assert_eq!(r.0, StatusCode::NOT_FOUND, "{rota}: {}", r.1);
     }
     assert_eq!(quantos().await, antes);
+}
+
+/// Trocar o serviço de quem já pagou uma parte refaz a conta: o que passou do preço novo vira crédito, o que falta é a
+/// diferença, e desfazer devolve tudo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn trocar_o_servico_refaz_o_que_falta_pagar(dono: PgPool) {
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    let novo_tipo = async |nome: &str, preco: i64| {
+        let id = novo_id();
+        sqlx::query("insert into tipos_atendimento (clinica_id, id, nome, duracao_min, preco) values ($1, $2, $3, 30, $4)")
+            .bind(casa.id).bind(id).bind(nome).bind(preco).execute(&p.b.dono).await.unwrap();
+        id
+    };
+    let (caro, barato, meio) = (
+        novo_tipo("Procedimento", 90_000).await,
+        novo_tipo("Retorno", 15_000).await,
+        novo_tipo("Exame", 50_000).await,
+    );
+    let (st, c) = p.marca(com(p.pedido(DEZ), json!({ "tipo_id": caro }))).await;
+    assert_eq!(st, StatusCode::CREATED, "{c}");
+    // Pagou 300 de 900: 600 em aberto, ligados ao que entrou.
+    let quem: Uuid =
+        sqlx::query_scalar("select id from usuarios limit 1").fetch_one(&p.b.dono).await.unwrap();
+    let paga = novo_id();
+    for (id, valor, situacao, resto) in
+        [(paga, 30_000_i64, "confirmado", None), (novo_id(), 60_000, "previsto", Some(paga))]
+    {
+        sqlx::query(
+            "insert into lancamentos (clinica_id, id, tipo, situacao, descricao, valor, forma, vence_em, dia, confirmado_em, confirmado_por, \
+               paciente_id, compromisso_id, resto_de, criado_por) \
+             values ($1, $2, 'entrada', $3, 'Procedimento', $4, case $3 when 'confirmado' then 'pix' end, '2026-12-21', '2026-12-21', \
+               case $3 when 'confirmado' then now() end, case $3 when 'confirmado' then $5::uuid end, $6, $7, $8, $5)",
+        )
+        .bind(casa.id).bind(id).bind(situacao).bind(valor).bind(quem).bind(casa.paciente)
+        .bind(c["id"].as_str().unwrap().parse::<Uuid>().unwrap()).bind(resto)
+        .execute(&p.b.dono).await.unwrap();
+    }
+    let como = async || -> (i64, i64, i64) {
+        sqlx::query_as(
+            "select coalesce(sum(valor) filter (where situacao = 'confirmado' and credito_de is null), 0)::bigint, \
+               coalesce(sum(valor) filter (where situacao = 'previsto'), 0)::bigint, \
+               coalesce(sum(valor) filter (where situacao = 'confirmado' and credito_de is not null), 0)::bigint from lancamentos",
+        )
+        .fetch_one(&p.b.dono).await.unwrap()
+    };
+    let rota = format!("/agenda/compromissos/{}", c["id"].as_str().unwrap());
+    let para = |v: i64, t: Uuid| json!({ "versao": v, "tipo_id": t });
+    p.b.vai_e_volta(Recepcao, "PATCH", &rota, para(1, barato)).await;
+    assert_eq!(como().await, (30_000, 60_000, 0), "desfeito");
+
+    let v = async || -> i64 {
+        sqlx::query_scalar::<_, i32>("select versao from compromissos")
+            .fetch_one(&p.b.dono)
+            .await
+            .unwrap()
+            .into()
+    };
+    assert_eq!(p.move_(&c, para(v().await, meio)).await.0, StatusCode::OK);
+    assert_eq!(como().await, (30_000, 20_000, 0), "500 menos os 300 que entraram");
+    assert_eq!(p.move_(&c, para(v().await, barato)).await.0, StatusCode::OK);
+    assert_eq!(como().await, (15_000, 0, 15_000), "sobraram 150 de crédito");
+    // De novo para um mais caro: o crédito continua da pessoa, e o que falta aparece.
+    assert_eq!(p.move_(&c, para(v().await, meio)).await.0, StatusCode::OK);
+    assert_eq!(como().await, (15_000, 35_000, 15_000));
 }

@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::{
     atendimentos::id_repetido,
-    avisos::perguntou_de,
+    avisos::{contadas_de, perguntou_de},
     leitura,
     texto::{aceita, aceita_opcional, primeira_linha},
 };
@@ -163,23 +163,26 @@ pub async fn alergias(
     s.exige(Permissao::VerProntuario)?;
     let leitura = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
-    let (itens, perguntada, _): (Value, Option<Value>, Option<i32>) = sqlx::query_as(concat!(
-        "select (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'substancia', l.substancia, \
+    let (itens, perguntada, contadas, _): (Value, Option<Value>, Value, Option<i32>) =
+        sqlx::query_as(concat!(
+            "select (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'substancia', l.substancia, \
                  'reacao', l.reacao, 'gravidade', l.gravidade, 'registrada_em', l.registrada_em, \
                  'trazida', l.trazida_de is not null, 'conferida', l.conferida_em is not null) \
                  order by l.registrada_em), '[]') \
              from alergias l where l.paciente_id = p.id and l.retirada_em is null), ",
-        perguntou_de!(),
-        ", case when $2 then anota_leitura($3, p.id) end from pacientes p where p.id = $1",
-    ))
-    .bind(id)
-    .bind(leitura.nova)
-    .bind(s.usuario)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(Erro::NaoEncontrado)?;
+            perguntou_de!(),
+            ", ",
+            contadas_de!("p.id"),
+            ", case when $2 then anota_leitura($3, p.id) end from pacientes p where p.id = $1",
+        ))
+        .bind(id)
+        .bind(leitura.nova)
+        .bind(s.usuario)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?;
     leitura.fecha(tx).await?;
-    Ok(Json(json!({ "itens": itens, "perguntada": perguntada })))
+    Ok(Json(json!({ "itens": itens, "perguntada": perguntada, "contadas": contadas })))
 }
 
 #[derive(Deserialize)]

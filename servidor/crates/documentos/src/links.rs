@@ -128,12 +128,24 @@ pub async fn cria(
                 "orcamentos"
             )
         }
-        Assunto::Preconsulta | Assunto::Chegada => {
+        Assunto::Preconsulta => {
             if s.exige(Permissao::EditarAgenda).is_err() {
                 s.exige(Permissao::MovimentarFila)?;
             }
             alvo!(
                 "x.situacao in ('marcado', 'confirmado', 'chegou') as serve, null::text as assina, \
+                 (date_trunc('day', x.inicio at time zone $2) + interval '1 day') at time zone $2 as expira_em",
+                "compromissos"
+            )
+        }
+        // Por vídeo, quem caiu ou perdeu o link volta com a consulta já aberta.
+        Assunto::Chegada => {
+            if s.exige(Permissao::EditarAgenda).is_err() {
+                s.exige(Permissao::MovimentarFila)?;
+            }
+            alvo!(
+                "(x.situacao in ('marcado', 'confirmado', 'chegou') or x.situacao = 'atendimento' and coalesce(x.por_video, \
+                     (select y.por_video from tipos_atendimento y where y.id = x.tipo_id))) as serve, null::text as assina, \
                  (date_trunc('day', x.inicio at time zone $2) + interval '1 day') at time zone $2 as expira_em",
                 "compromissos"
             )

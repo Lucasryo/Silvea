@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FolhaDaReceita } from '../nucleo/tipos';
 import { ficaCom } from './dois';
 import { ate, comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, faltaCaneta, faltaDe, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, totalDepois, unidades } from './leitura';
+import { temDiasCertos } from './ritmo';
 
 describe('como tomar', () => {
   it.each([
@@ -13,8 +14,58 @@ describe('como tomar', () => {
     ['um comprimido de manhã e à noite por 10 dias', 1, 2, 10, 20],
     ['1 comprimido e meio 1x ao dia por 2 dias', 1.5, 1, 2, 3],
     ['5 ml duas vezes por dia por 1 mês', 5, 2, 30, 300],
+    // Número por extenso se lê inteiro: "vinte e um dias" já contou como um dia.
+    ['1 comprimido de 8 em 8 horas por vinte e um dias', 1, 3, 21, 63],
+    ['1 comprimido à noite por 21 (vinte e um) dias', 1, 1, 21, 21],
+    ['1 comprimido à noite por trinta e uma semanas', 1, 1, 217, 217],
+    ['vinte e cinco gotas duas vezes por dia por quarenta e cinco dias', 25, 2, 45, 2250],
+    ['um comprimido à noite por cento e vinte dias', 1, 1, 120, 120],
+    ['um comprimido à noite por trezentos e sessenta e cinco dias', 1, 1, 365, 365],
+    ['1 comprimido à noite por cem dias', 1, 1, 100, 100],
   ])('%s', (f, dose, vezes, dias, q) => {
     expect(leInstrucao(f)).toMatchObject({ dose, vezes, dias, quantidade: q, completa: true });
+  });
+  it.each([
+    ['5 ml à noite por vinte e um dias', 21, 105],
+    ['1 comprimido de manhã por cento e vinte dias', 120, 120],
+    ['1 comprimido de 12/12h por dez dias', 10, 20],
+    ['1 comprimido de 8/8 por 5 dias', 5, 15],
+    ['5ml de oito em oito horas por 7 dias', 7, 105],
+    ['1 e meio comprimido 1x ao dia por 2 dias', 2, 3],
+    ['1 comprimido no café, 1 no almoço e 1 no jantar por 7 dias', 7, 21],
+    ['1 comprimido de manhã e 2 à noite por 10 dias', 10, 30],
+    ['5 ml de manhã e 10 ml à noite por 10 dias', 10, 150],
+    ['De manhã, 1 comprimido; à noite, 2 comprimidos, por 10 dias', 10, 30],
+    ['1 comprimido de manhã, à tarde e à noite por 10 dias', 10, 30],
+    ['1 comprimido no café da manhã, em jejum, por 10 dias', 10, 10],
+    ['1 comprimido com 200 ml de água, de 8 em 8 horas por 5 dias', 5, 15],
+    ['1 comprimido de manhã por 10 dias. Não tomar à noite', 10, 10],
+    ['1 comprimido de manhã, não tomar à noite, por 10 dias', 10, 10],
+    ['1 comprimido depois do almoço e do jantar por 5 dias', 5, 10],
+    ['1 comprimido à noite, no máximo 3 comprimidos, por 5 dias', 5, 5],
+  ])('soma as doses do dia: %s', (f, dias, q) => {
+    expect(leInstrucao(f)).toMatchObject({ dias, quantidade: q, incerta: false, completa: true });
+  });
+  it.each([
+    '5 ml agora e depois 2,5 ml de 12 em 12 horas por 4 dias',
+    '2 comprimidos de manhã por 3 dias, depois 1 de manhã por 3 dias',
+    '1 comprimido de 8/8h por 5 dias e depois 1 ao dia por 5 dias',
+    '1 comprimido de 8 em 8 horas e 2 comprimidos ao deitar por 5 dias',
+    '2 comprimidos no primeiro dia e 1 ao dia por 4 dias',
+  ])('não soma o que não tem certeza, e pede a quantidade: %s', (f) => {
+    const i = itemDe({ id: null, nome: 'Prednisona 5 mg', unidade: 'comprimido', tipo: 'simples' }, f);
+    expect(leInstrucao(f)).toMatchObject({ quantidade: 0, incerta: true });
+    expect(faltaDe(i)).toBe('a quantidade');
+    // O que a pessoa leva diz a frase inteira, e não um dia que não existe.
+    expect(diaDela([i], '2026-12-21')).toEqual({ horas: [], notas: [{ nome: i.nome, texto: `como está na receita: ${f}.` }] });
+  });
+  it('o dia da pessoa mostra a dose de cada hora', () => {
+    const i = itemDe({ id: null, nome: 'Losartana', unidade: 'comprimido', tipo: 'simples' }, '1 comprimido no café e 2 no jantar por 7 dias');
+    expect(diaDela([i], '2026-12-21').horas).toEqual([{ h: 8, toma: ['1 comprimido de Losartana'] }, { h: 19, toma: ['2 comprimidos de Losartana'] }]);
+  });
+  it('todo prazo que cabe na receita se lê por extenso', () => {
+    const errados = Array.from({ length: 365 }, (_, i) => i + 1).filter((n) => leInstrucao(`1 comprimido à noite por ${extenso(n)} dias`).quantidade !== n);
+    expect(errados).toEqual([]);
   });
   it('a quantidade acompanha a duração, e a digitada à mão continua', () => {
     const [sete, quatorze] = ['1 cápsula de 12 em 12 horas por 7 dias', '1 cápsula de 12 em 12 horas por 14 dias'];
@@ -37,6 +88,8 @@ describe('como tomar', () => {
       [`${dose} por 1 mês em uso contínuo`, '1 mês', `${dose} por 1 mês`, `${dose} em uso contínuo`],
       [`${dose} por 7 (sete) dias, uso contínuo`, '7 (sete) dias', `${dose} por 7 (sete) dias`, `${dose}, uso contínuo`],
       [`${dose} para 7 dias, uso contínuo`, '7 dias', `${dose} para 7 dias`, `${dose}, uso contínuo`],
+      [`${dose} por vinte e um dias, uso contínuo`, 'vinte e um dias', `${dose} por vinte e um dias`, `${dose}, uso contínuo`],
+      [`${dose} por onze dias, uso contínuo`, 'onze dias', `${dose} por onze dias`, `${dose}, uso contínuo`],
       // O que não é prazo fica na frase, e o prazo de verdade ainda pede a escolha.
       [`${dose} por 7 dias, uso contínuo. Caixa para 30 dias`, '7 dias', `${dose} por 7 dias. Caixa para 30 dias`, `${dose}, uso contínuo. Caixa para 30 dias`],
       [`${dose} por 40 (quarenta) dias, uso contínuo, retorno em 60 (sessenta) dias`, '40 (quarenta) dias', `${dose} por 40 (quarenta) dias, retorno em 60 (sessenta) dias`, `${dose}, uso contínuo, retorno em 60 (sessenta) dias`],
@@ -56,8 +109,34 @@ describe('como tomar', () => {
       ['1 comprimido à noite, 5 dias por semana, durante 2 semanas', 14], ['Receita válida por 6 meses. 1 comprimido à noite por 7 dias', 7],
       [ficaCom('dias', '1 comprimido à noite, 1 dia sim, 1 dia não, por 30 dias, uso contínuo'), 30],
     ])('%s dura %i dias', (f, dias) => {
-      expect(itemDe(m, f)).toMatchObject({ dias, continuo: false, quantidade: dias });
-      expect(diaDela([itemDe(m, f)], '2026-12-21').notas[0]?.texto).toBe(`até ${ate('2026-12-21', dias)}.`);
+      // Em dias certos, a quantidade é de quem receita: 30 dias não são 30 comprimidos.
+      expect(itemDe(m, f)).toMatchObject({ dias, continuo: false, quantidade: temDiasCertos(f) ? null : dias });
+      // Em dias certos a folha traz a frase inteira antes do último dia: ver ritmo.test.ts.
+      expect(diaDela([itemDe(m, f)], '2026-12-21').notas[0]?.texto.toLowerCase()).toMatch(new RegExp(`(?:^|\\. )até ${ate('2026-12-21', dias)}\\.$`));
+    });
+    it.each([
+      ['1 comprimido à noite, uso contínuo, receita válida por 6 meses', 30],
+      // A caixa diz para quanto tempo é a quantidade, e a cartela com pausa também.
+      ['1 comprimido à noite, uso contínuo. Quantidade para 60 dias', 60], ['1 comprimido à noite por 21 dias, pausa de 7 dias, uso contínuo', 21],
+    ])('em uso contínuo, %s sugere %i', (f, quantidade) => {
+      expect(itemDe(m, f)).toMatchObject({ dias: null, continuo: true, quantidade });
+    });
+    it.each([
+      '1 comprimido por dia, 1 dia sim, 1 dia não, uso contínuo', '1 comprimido à noite a cada 3 dias, uso contínuo', '1 comprimido à noite a cada 21 dias, uso contínuo',
+      '1 comprimido à noite, uma vez por semana, uso contínuo', '1 comprimido por dia, 1 dia sim, 1 dia não, por 30 dias',
+      '1 comprimido à noite, 3x/semana, uso contínuo', '1 comprimido à noite, seg, qua e sex, uso contínuo', '1 comprimido à noite, 5 dias/semana, uso contínuo',
+      '1 comprimido à noite de 15/15 dias, uso contínuo', '1 comprimido à noite com intervalo de 2 dias, uso contínuo', '1 comprimido à noite, dia sim, dia não, por 21 dias, pausa de 7 dias',
+      // A dose muda no caminho: 30 comprimidos não dariam para o mês.
+      '1 comprimido à noite nos primeiros 7 dias e 2 a seguir, uso contínuo',
+    ])('%s pede a quantidade, sem sugerir', (f) => {
+      expect(itemDe(m, f).quantidade).toBeNull();
+      expect(faltaDe(itemDe(m, f))).toBe('a quantidade');
+      expect(faltaDe(itemDe(m, f, 15))).toBe('');
+    });
+    it('passou a ser em dias certos: a conta de todo dia sai', () => {
+      const [todo, certo] = ['1 comprimido à noite por 30 dias', '1 comprimido à noite por 30 dias, 1 dia sim, 1 dia não'];
+      for (const total of [0, 30]) expect(totalDepois({ total, quantidade: 30 }, todo, certo)).toBe(0);
+      expect(totalDepois({ total: 15, quantidade: 15 }, certo, `${certo}, depois de comer`)).toBe(15);
     });
     it('meio dia é hora, não é prazo', () => {
       expect(itemDe(m, '1 comprimido ao meio dia por 7 dias')).toMatchObject({ dias: 7, quantidade: 7 });
@@ -79,7 +158,8 @@ describe('como tomar', () => {
       '1 comprimido à noite nos primeiros 7 dias e 2 a seguir, uso contínuo', `${dose}, uso contínuo. Caixa para 30 dias`,
       `${dose}, uso contínuo. 1 caixa com 30 comprimidos para 30 dias`, `${dose}, uso contínuo, receita válida por 6 meses`,
       `${dose}, uso contínuo. Validade: 6 meses`, `${dose}, uso contínuo, retorno em 30 (trinta) dias`,
-      '1 comprimido ao meio dia, uso contínuo',
+      '1 comprimido ao meio dia, uso contínuo', '1 comprimido a cada vinte e um dias, uso contínuo',
+      `${dose}, uso contínuo, retorno em quarenta e cinco dias`, `${dose}, uso contínuo. Cartela com vinte e um comprimidos para vinte e um dias`,
     ])('%s segue como estava', (f) => {
       expect(leInstrucao(f).dois).toBe('');
       expect([ficaCom('dias', f), ficaCom('sempre', f)]).toEqual([f, f]);

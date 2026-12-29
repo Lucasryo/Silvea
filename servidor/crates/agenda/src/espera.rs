@@ -120,6 +120,24 @@ pub async fn entra(
     let preferencia = texto(n.preferencia, 200, "Preferência")?;
     let (dias, periodos) = confere(n.dias, n.periodos, n.aviso_min)?;
     let mut tx = app.tx(&s).await?;
+    // Dois pedidos ao mesmo tempo passam um de cada vez, senão os dois não se veem.
+    sqlx::query("select 1 from pacientes where id = $1 for no key update")
+        .bind(n.paciente_id)
+        .execute(&mut *tx)
+        .await?;
+    let ja: bool = sqlx::query_scalar(
+        "select exists (select from espera where paciente_id = $1 and tipo_id = $2 and situacao = 'esperando' and id <> $3 \
+           and profissional_id is not distinct from $4)",
+    )
+    .bind(n.paciente_id)
+    .bind(n.tipo_id)
+    .bind(id)
+    .bind(n.profissional_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if ja {
+        return Err(Erro::conflito("ja_espera", "Esta pessoa já está na lista de espera para este serviço."));
+    }
     let nova = sqlx::query_as::<_, Espera>(concat!(
         "with e as (insert into espera (clinica_id, id, paciente_id, profissional_id, tipo_id, preferencia, dias, periodos, aviso_min) \
                     values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (clinica_id, id) do nothing returning *) \

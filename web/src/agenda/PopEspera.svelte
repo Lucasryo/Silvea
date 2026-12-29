@@ -67,7 +67,7 @@
   {#snippet children(fecha)}
     {#if novo || muda}
       <form class="pilha" onsubmit={poe}>
-        {#if !muda}<AchaPaciente foco onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} />
+        {#if !muda}<AchaPaciente vivo foco onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} />
         <Servico prof="" {tipo} precos={quanto.de(null)} onescolhe={(t, p) => { tipo = t; erro = ''; if (p) prof = p; else if (prof && !agenda.prof(prof)?.tipos.some((x) => x.id === t)) prof = ''; }} />{/if}
         <label class="campo"><span>Com quem</span><select class="entrada" bind:value={prof}><option value="">Qualquer pessoa</option>{#each muda ? agenda.profissionais : fazem as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>
         <CampoQuando bind:v={quando} />

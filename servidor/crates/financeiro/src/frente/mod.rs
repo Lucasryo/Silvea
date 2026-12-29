@@ -58,7 +58,7 @@ async fn saldo(tx: &mut Tx, b: &DoBanco, hoje: Date) -> Resposta<Option<Saldo>> 
         "select (select coalesce(sum(case l.tipo when 'entrada' then l.valor - l.taxa else -l.valor end), 0) from lancamentos l \
                  where l.situacao = 'confirmado' and l.dia >= $1 and l.dia <= $2 \
                    and (case when $3::timestamptz is null then l.dia > $1 else l.confirmado_em > $3 end) \
-                   and not (l.tipo = 'entrada' and l.forma in ('credito','debito')) \
+                   and not ((l.tipo = 'entrada' or l.estorno_de is not null) and l.forma in ('credito','debito')) \
                    and not exists (select 1 from extrato_fechadas f where f.lancamento_id = l.id and f.vale))::bigint \
               + (select coalesce(sum(v.bruto - v.taxa), 0) from maquininha_vendas v \
                  where v.vale and v.recebe_em > $1 and v.recebe_em <= $2)::bigint",
@@ -504,11 +504,13 @@ async fn monta(tx: &mut Tx, s: &Sessao, hoje: Date) -> Resposta<Value> {
         Some(c) => certo.iter().zip(c.entra.iter().zip(&c.sai)).map(|(v, (e, s))| v + e - s).collect(),
         None => certo.clone(),
     };
-    // Venda no cartão sem dia para cair: a pessoa precisa saber que ela não está na linha.
+    // Venda no cartão sem dia para cair: a pessoa precisa saber que ela não está na linha. O que foi devolvido no
+    // próprio crédito não cai mais.
     let sem_dia: i64 = sqlx::query_scalar(
         "select case when exists (select 1 from maquininha_vendas where vale and recebe_em > $1) then 0 else \
-           (select coalesce(sum(valor - taxa), 0)::bigint from lancamentos where tipo = 'entrada' and situacao = 'confirmado' \
-              and forma = 'credito' and dia > $1 - 30 and dia <= $1) end",
+           (select coalesce(sum(greatest(0, l.valor - l.taxa - coalesce((select sum(d.valor) from lancamentos d where d.estorno_de = l.id \
+                and d.situacao = 'confirmado' and d.forma = 'credito'), 0))), 0)::bigint from lancamentos l \
+              where l.tipo = 'entrada' and l.situacao = 'confirmado' and l.forma = 'credito' and l.dia > $1 - 30 and l.dia <= $1) end",
     )
     .bind(hoje)
     .fetch_one(&mut **tx)

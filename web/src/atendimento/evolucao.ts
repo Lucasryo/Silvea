@@ -34,6 +34,9 @@ export function conteudo(t: string): Record<ChaveParte, string> {
 }
 
 /** Só espaço e título não é evolução. */
+const liso = (t: string): string => t.replace(/\s+/g, ' ').trim();
+/** Se o bloco inteiro já está escrito, sem contar espaço e linha a mais. */
+export const jaEsta = (texto: string, bloco: string): boolean => liso(texto).includes(liso(bloco));
 export const vazia = (t: string): boolean => !Object.values(conteudo(t)).some(Boolean);
 /** Para ler: um bloco por título. Sem título, o texto inteiro num bloco só. */
 export function blocos(t: string): { k: ChaveParte; nome: string; t: string }[] {
@@ -228,27 +231,3 @@ export function faltas(t: string, pendentes: Achado[], rascunhos = 0, folha = 'R
   if (semContar) l.push({ tipo: 'ia', texto: 'Contar que a IA ajudou', acao: 'Contei', impede: false, porque: 'O Conselho Federal de Medicina pede que o paciente saiba' });
   return l;
 }
-
-/** Compara linha a linha, para mostrar o que mudou quando duas pessoas mexeram no mesmo texto. */
-export function diferenca(meu: string, outro: string): { t: string; de: 'igual' | 'meu' | 'outro' }[] {
-  const a = meu.split('\n');
-  const b = outro.split('\n');
-  const m = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) m[i]![j] = a[i] === b[j] ? m[i + 1]![j + 1]! + 1 : Math.max(m[i + 1]![j]!, m[i]![j + 1]!);
-  }
-  const r: { t: string; de: 'igual' | 'meu' | 'outro' }[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      r.push({ t: a[i]!, de: 'igual' });
-      i++;
-      j++;
-    } else if (j >= b.length || (i < a.length && m[i + 1]![j]! >= m[i]![j + 1]!)) r.push({ t: a[i++]!, de: 'meu' });
-    else r.push({ t: b[j++]!, de: 'outro' });
-  }
-  return r;
-}
-/** Fica com as linhas dos dois lados. */
-export const junta = (meu: string, outro: string): string => diferenca(meu, outro).map((x) => x.t).join('\n');

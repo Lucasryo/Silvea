@@ -4,6 +4,7 @@ import { copia, igual, type Copia } from '../nucleo/guarda';
 import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
 import type { AvisoReceita, Id, ItemReceita, Medicamento, Receita } from '../nucleo/tipos';
+import { aindaValem, ligaAvisos } from './avisa';
 import { comoTomar, faltaDe, itemDe, leInstrucao, totalDepois } from './leitura';
 
 /** Um item na tela. A chave não muda quando a ordem muda: é ela que liga o aviso ao remédio certo. */
@@ -65,9 +66,8 @@ export class Receituario {
     this.linhas = linhas(r.itens);
     this.#avisa(r, this.linhas);
   }
-  /** O aviso fala da posição na lista que subiu, não na de agora. */
   #avisa(r: Receita, de: Linha[]): void {
-    this.avisos = r.avisos.flatMap((a) => (de[a.item] ? [{ ...a, chave: de[a.item]!.chave }] : []));
+    this.avisos = ligaAvisos(r.avisos, de.map((x) => x.chave));
   }
   async #manda(v: Linha[], versao: number, segura = false): Promise<{ versao: number }> {
     v = comNome(v);
@@ -106,7 +106,7 @@ export class Receituario {
   }
   #muda(v: Linha[]): void {
     this.linhas = v;
-    this.avisos = this.avisos.filter((a) => v.some((x) => x.chave === a.chave));
+    this.avisos = aindaValem(this.avisos, v.map((x) => x.chave));
     // Remédio sem nome ainda não é item: espera a pessoa escolher.
     this.#fila.poe(v);
   }

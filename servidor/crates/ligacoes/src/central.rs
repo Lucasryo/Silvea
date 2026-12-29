@@ -163,9 +163,8 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
         .iter()
         .filter(|l| l.id != "banco" || com_banco)
         .map(|l| {
-            // As receitas rodam em cima das chaves.
-            let onde = if l.id == "automacao" { "chaves" } else { l.id };
-            let h = saude.iter().find(|h| h.ligacao == onde);
+            // As receitas prontas não se ligam: usam uma chave, e é ela que aparece ligada.
+            let h = saude.iter().find(|h| h.ligacao == l.id);
             let g = guardadas.iter().find(|g| g.0 == l.id);
             let estado = match h {
                 _ if l.espera => "espera_contrato",

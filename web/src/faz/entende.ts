@@ -127,6 +127,10 @@ const TEMPO = /\b(?:hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|semana|
 const HORA = /\b(?:as \d{1,2}|\d{1,2} ?h\b|\d{1,2}h\d\d|\d{1,2}:\d\d|meio[- ]dia)\b/;
 /** Conversa sobre o que já foi não é pedido. */
 const JA_FOI = /\b(?:pediu|trouxe|veio|tomou|tomava|fez|fiz|tinha|usava|estava|disse|falou|ontem|anteontem|faltou|recebeu|marcou|remarcou|desmarcou|cancelou|entregou|levou|chegou|semana passada|mes passado|ja (?:tem|toma|fez|foi)|foi (?:marcad|feit|entreg)\w+|esta tomando|ha \d+ (?:dias|meses|anos)|perdeu|rasgou)\b/;
+/** "Marca a Nair ontem": é pedido, com o dia errado. Só quando nenhum outro dia foi dito. */
+const ONTEM = /\b(?:para |pra )?(?:ante)?ontem\b/;
+const soOntem = (faz: Faz, s: string): boolean => faz === 'marcar' && ONTEM.test(s) && !TEMPO_DIA.test(s) && !JA_FOI.test(s.replace(ONTEM, ''));
+const TEMPO_DIA = /\b(?:hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana|mes|dia \d+|\d+\/\d+|em \d+ dias)\b/;
 const LIVRE = new Set<Faz>(['recado', 'tarefa', 'mensagem']);
 const PERGUNTA = /^(?:quant[oa]s?|quem|qual|quais|quando|que horas|o que|onde|como|por ?que|sera|tem|ha|cabe|proxim[oa]s?|da (?:para|pra))\b/;
 
@@ -438,7 +442,9 @@ function monta(faz: Faz, frase: string, c: Contexto): Passo | null {
       }
       // Mesmo com o nome de quem atende: "consulta de gastro com o Davi" diz qual é o serviço.
       especie(r, p);
+      const foi = r.pega(ONTEM);
       tempo();
+      if (foi && !p.dia) p.naoServe = { v: `${alta(foi.trecho.replace(/^(?:para|pra) /i, ''))} já passou.`, trecho: foi.trecho };
       comOutro(r, p);
       if (volta && !c.pode('EditarAgenda') && c.pode('EditarProntuario') && p.dia) p.faz = 'volta';
       break;
@@ -734,7 +740,7 @@ function doJeito(frase: string, c: Contexto): Pedido {
       return;
     }
     // O motivo de sair da agenda já aconteceu: "desmarca a Nair, ela pediu".
-    if (JA_FOI.test(faz === 'desmarcar' ? s.split(/, | (?:porque|pois) /)[0]! : s) && !['recado', 'tarefa', 'mensagem', 'despesa', 'ficha', 'atraso'].includes(faz)) return;
+    if (JA_FOI.test(faz === 'desmarcar' ? s.split(/, | (?:porque|pois) /)[0]! : s) && !['recado', 'tarefa', 'mensagem', 'despesa', 'ficha', 'atraso'].includes(faz) && !soOntem(faz, s)) return;
     const p = monta(faz, pedaco, c);
     if (!p) return;
     const { mais, ...um } = p;

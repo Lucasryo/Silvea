@@ -54,6 +54,8 @@ export function leDia(texto: string): RefeicaoDita[] {
     if (!vez) r.push((vez = { nome: 'Refeição', hora: null, itens: [] }));
     vez.itens.push(d);
   }
+  // Contou o começo do dia sem dizer o nome da refeição, e depois veio o almoço: o que ficou antes é o café da manhã.
+  if (r[0]?.nome === 'Refeição' && r[1] && ['Lanche da manhã', 'Almoço'].includes(r[1].nome)) r[0] = { ...r[0], nome: 'Café da manhã', hora: '07:30' };
   return r;
 }
 /** "pães franceses" vira "pão francês": a tabela escreve no singular. */
@@ -63,11 +65,14 @@ export function serve(a: Alimento, nome: string): boolean {
   const n = semAcento(a.nome).split(/[^a-z0-9]+/);
   return semAcento(nome).split(/[^a-z0-9]+/).filter((p) => p.length > 2 && !['com', 'sem', 'dos', 'das'].includes(p)).every((p) => n.some((x) => x.startsWith(p.slice(0, Math.max(3, p.length - 2)))));
 }
+/** O que se passa no pão, se rega ou se adoça. */
+const PASSADO = /^(?:manteiga|margarina|azeite|óleo|açúcar|mel|melado|geléia),/i;
 /** Põe a medida dita. `certo` é falso quando a medida não existe para o alimento: o peso fica para a pessoa conferir. */
 export function comDito(a: Alimento, d: Dito): { porcao: ReturnType<typeof porcaoDe>; certo: boolean } {
   const p = porcaoDe(a);
   if (d.medida === GRAMAS) return { porcao: { ...p, gramas: d.quanto!, medida: null, quantidade: null }, certo: true };
   const m = d.medida ? a.medidas.find((x) => semAcento(x.nome).startsWith(d.medida!)) : a.medidas.find((x) => /^unidade/i.test(x.nome)) ?? a.medidas[0];
-  if (!m) return { porcao: p, certo: false };
+  // Sem medida na tabela o padrão é 100 g. De gordura e açúcar ninguém come isso: entram 10 g, que a pessoa confere.
+  if (!m) return { porcao: PASSADO.test(a.nome) ? { ...p, gramas: 10 } : p, certo: false };
   return { porcao: comQuanto({ ...p, medida: m.nome }, a, d.quanto ?? 1), certo: d.quanto !== null };
 }

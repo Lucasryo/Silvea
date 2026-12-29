@@ -108,6 +108,17 @@ async fn suspender_deixa_ler_e_nunca_apaga(dono: PgPool) {
     let r = muda(json!({ "versao": 2, "situacao": "ativa" })).await.1;
     assert_eq!((&r["situacao"], &r["aviso"]), (&json!("ativa"), &Value::Null));
     assert_ne!(codigo(&escreve(0).await.1), "clinica_suspensa");
+    // Parou no meio da chegada: volta à chegada, e não ao ar.
+    sqlx::query(
+        "update contratos set situacao = 'implantacao', passo = 2, versao = 1 where clinica_id = $1::uuid",
+    )
+    .bind(id.to_string())
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    muda(json!({ "versao": 1, "situacao": "encerrada", "aviso": "A pedido." })).await;
+    let r = muda(json!({ "versao": 2, "situacao": "ativa" })).await.1;
+    assert_eq!((&r["situacao"], &r["passo"]), (&json!("implantacao"), &json!(2)), "{r}");
     let n: i64 = sqlx::query_scalar("select count(*) from pacientes").fetch_one(&b.dono).await.unwrap();
     assert_eq!(n, 2);
     for v in [
@@ -578,6 +589,9 @@ async fn cobra_avisa_e_cuida_da_equipe(dono: PgPool) {
     );
     let fatura = format!("/plataforma/cobranca/{id}/{}", &mes["mes"].as_str().unwrap()[..7]);
     let paga = json!({ "versao": 0, "situacao": "paga", "valor": 9900, "como": "Pix" });
+    // Receber nada não é receber: sem dinheiro, ou fica em aberto ou se perdoa.
+    let nada = json!({ "versao": 0, "situacao": "paga", "valor": 0, "como": "Pix" });
+    assert_eq!(codigo(&pede("PUT", &fatura, Some(nada)).await.1), "nada_entrou");
     let r = pede("PUT", &fatura, Some(paga.clone())).await;
     assert_eq!((r.0, &r.1["em"], &r.1["versao"]), (S::OK, &mes["hoje"], &json!(1)), "{}", r.1);
     assert_eq!(pede("PUT", &fatura, Some(paga)).await.0, S::CONFLICT, "não marca duas vezes");

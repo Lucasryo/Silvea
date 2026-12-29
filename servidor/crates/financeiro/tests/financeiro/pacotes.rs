@@ -593,3 +593,70 @@ async fn a_validade_nunca_vem_antes_da_venda_e_a_volta_diz_quantas_parcelas(dono
         assert!(previa.replace('\u{a0}', " ").contains(t), "{t}: {previa}");
     }
 }
+
+/// Parou devendo: o já atendido continua a receber, e o repasse dele segue esperando essa parcela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn parar_mantem_a_receber_o_que_ja_foi_atendido(dono: PgPool) {
+    let p = palco(dono).await;
+    com_repasse(&p).await;
+    let mut v = venda(&p);
+    v["parcelas"] = json!(4);
+    let id = p.certo(Recepcao, "POST", "/pacotes-vendidos", v).await["id"].clone();
+    let rota = format!("/pacotes-vendidos/{}", id.as_str().unwrap());
+    let parcelas = um(&p, &id).await["parcelas"].clone();
+    p.confirma(&json!({ "id": parcelas[0]["id"], "versao": 1 }), 0).await;
+    for h in [8, 10] {
+        poe(&p, marca(&p, h).await, "finalizado").await;
+    }
+    let v = um(&p, &id).await["pacote"].clone();
+    let (deve, aberto) = (v["passou"].as_i64().unwrap(), v["a_receber"].as_i64().unwrap());
+    assert!(deve > 0 && deve < aberto, "{v}");
+    let r = format!("{rota}/parar");
+    let corpo = |versao: &Value, devolver: i64| json!({ "versao": versao, "devolver": devolver, "motivo": "Mudou de cidade" });
+    let v = p.certo(Gerencia, "POST", &r, corpo(&v["versao"], 0)).await;
+    assert_eq!((&v["a_receber"], &v["passou"]), (&json!(deve), &json!(deve)), "{v}");
+    let passo = p.b.passo(0).await;
+    let lista = p.certo(Gerencia, "GET", "/pacotes-vendidos", Value::Null).await;
+    assert_eq!(lista["soma"]["a_receber"], json!(deve));
+    // Desfazer devolve cada parcela com o valor de antes.
+    let volta = p.b.volta(0, Gerencia, passo, "desfazer").await;
+    assert!(volta.0.is_success(), "{volta:?}");
+    let v = um(&p, &id).await;
+    assert_eq!(v["pacote"]["a_receber"], json!(aberto));
+    assert_eq!(v["parcelas"][2]["valor"], parcelas[2]["valor"]);
+    // Parou de novo e a pessoa pagou: ninguém deve nada, e o repasse das duas sessões sai.
+    p.certo(Gerencia, "POST", &r, corpo(&v["pacote"]["versao"], 0)).await;
+    let v = um(&p, &id).await;
+    // Uma fica inteira, outra só com o que falta, e a última sai.
+    let abertas: Vec<(Uuid, i64, i32)> = sqlx::query_as(
+        "select id, valor, versao from lancamentos where pacote_id is not null and situacao = 'previsto' order by vence_em, parcela",
+    )
+    .fetch_all(&p.b.dono)
+    .await
+    .unwrap();
+    assert_eq!(abertas.iter().map(|x| x.1).collect::<Vec<_>>(), [25_000, 16_667], "{v}");
+    for (l, _, versao) in abertas {
+        p.confirma(&json!({ "id": l, "versao": versao }), 0).await;
+    }
+    let v = um(&p, &id).await["pacote"].clone();
+    assert_eq!((&v["a_receber"], &v["passou"], &v["a_atender"]), (&json!(0), &json!(0), &json!(0)), "{v}");
+    let m = do_mes(&p).await;
+    assert_eq!((&m["retido"], &m["linhas"]), (&json!(0), &json!(2)), "{m}");
+}
+
+/// Quem devolve dinheiro não cobra ao mesmo tempo: as parcelas abertas saem todas.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn parar_devolvendo_tira_todas_as_parcelas(dono: PgPool) {
+    let p = palco(dono).await;
+    liga(&p).await;
+    let id = p.certo(Recepcao, "POST", "/pacotes-vendidos", venda(&p)).await["id"].clone();
+    let parcelas = um(&p, &id).await["parcelas"].clone();
+    p.confirma(&json!({ "id": parcelas[0]["id"], "versao": 1 }), 0).await;
+    for h in [8, 10] {
+        poe(&p, marca(&p, h).await, "finalizado").await;
+    }
+    let v = um(&p, &id).await["pacote"].clone();
+    let r = format!("/pacotes-vendidos/{}/parar", id.as_str().unwrap());
+    let d = json!({ "versao": v["versao"], "devolver": 5_000, "motivo": "Acordo com a pessoa" });
+    assert_eq!(p.certo(Gerencia, "POST", &r, d).await["a_receber"], 0);
+}

@@ -3,15 +3,17 @@
   import type { Id, Medicamento } from '../nucleo/tipos';
   import { andou } from '../pecas/lugar';
   import Icone from '../pecas/Icone.svelte';
+  import { injetaveisAntes } from './injetavel';
 
   /** Busca no catálogo. Fora dele também vale: entra como a pessoa escreveu. */
   type Escolha = Pick<Medicamento, 'nome' | 'unidade' | 'tipo'> & { id: Id | null };
-  interface Props { onescolhe: (m: Escolha) => void; ja?: string[]; foco?: boolean; solta?: boolean }
-  const { onescolhe, ja = [], foco = false, solta = false }: Props = $props();
+  interface Props { onescolhe: (m: Escolha) => void; ja?: string[]; foco?: boolean; solta?: boolean; /** Na sala de infusão o injetável vem primeiro. */ injetavel?: boolean }
+  const { onescolhe, ja = [], foco = false, solta = false, injetavel = false }: Props = $props();
   const id = $props.id();
   let texto = $state('');
   let itens = $state.raw<Medicamento[]>([]);
   let buscou = $state('');
+  let sobram = $state(0);
   let vez = $state(0);
   let aberto = $state(false);
   let erro = $state('');
@@ -35,7 +37,9 @@
       const c = (corta = new AbortController());
       le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(b)}`, { sinal: c.signal }).then(
         (r) => {
-          itens = r.itens.slice(0, 7);
+          const l = injetavel ? injetaveisAntes(r.itens) : r.itens;
+          itens = l.slice(0, 7);
+          sobram = l.length - itens.length;
           buscou = b;
           vez = 0;
           aberto = true;
@@ -82,6 +86,7 @@
     {/each}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <li id="{id}{itens.length}" role="option" aria-selected={vez === itens.length} onclick={() => escolhe(itens.length)} onpointermove={(e) => andou(e) && (vez = itens.length)}><b>Usar "{buscou}"</b><small>fora do catálogo, os avisos podem não reconhecer</small></li>
+    {#if sobram}<li class="resto" role="option" aria-selected="false" aria-disabled="true"><small>{sobram === 1 ? 'Há mais um.' : `Há mais ${sobram}.`} Escreva mais do nome para ver.</small></li>{/if}
   </ul>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 </div>
@@ -118,6 +123,9 @@
   .solta ul {
     position: static;
     box-shadow: none;
+  }
+  .resto {
+    cursor: default;
   }
   li {
     display: grid;

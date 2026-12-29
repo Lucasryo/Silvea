@@ -3,7 +3,7 @@
   import { agenda } from '../agenda/estado.svelte';
   import { conteudo } from '../atendimento/evolucao';
   import { porQueVeio } from '../atendimento/contou';
-  import { antesDesta, leAnterior, linhaDe } from '../atendimento/linha';
+  import { consultasDe, leAnterior } from '../atendimento/linha';
   import PopUltima from '../atendimento/PopUltima.svelte';
   import { le } from '../nucleo/api';
   import { naoTem } from '../atendimento/alergia';
@@ -31,10 +31,7 @@
     const ou = <T, R>(q: Promise<T>, r: R): Promise<T | R> => q.catch(() => ((falhou = true), r));
     void Promise.all([
       ou(le<{ itens: Alergia[]; perguntada?: Perguntada | null }>(`/pacientes/${p}/alergias`), null),
-      ou(linhaDe(p).then(async (l) => {
-        const passos = antesDesta(l);
-        return { passos, ultima: passos[0] ? await leAnterior(passos[0]) : null };
-      }), { passos: [], ultima: null }),
+      ou(consultasDe(p).then(async (passos) => ({ passos, ultima: passos[0] ? await leAnterior(passos[0]) : null })), { passos: [], ultima: null }),
       ou(le<RespostasDele>(`/preconsultas/${h}`), null),
     ]).then(([alergias, l, contou]) => id === h && (lido = { alergias: alergias?.itens ?? null, perguntada: alergias?.perguntada ?? null, ...l, contou, falhou }));
   });

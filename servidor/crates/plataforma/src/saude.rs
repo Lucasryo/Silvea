@@ -46,7 +46,7 @@ struct Parte {
 fn reparte(de: i64, tem: i64, basta: i64) -> i64 {
     if basta <= 0 { de } else { (de * tem.clamp(0, basta) + basta / 2) / basta }
 }
-fn plural<'a>(n: i64, um: &'a str, muitos: &'a str) -> &'a str {
+pub(crate) fn plural<'a>(n: i64, um: &'a str, muitos: &'a str) -> &'a str {
     if n == 1 { um } else { muitos }
 }
 

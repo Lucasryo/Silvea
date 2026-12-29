@@ -124,7 +124,7 @@
       </form>
     {:else}
       <div class="linha quebra">
-        {#if parada || c.situacao === 'atencao'}<button class="bt tinta" disabled={indo} onclick={() => situa('ativa', `${c.nome} está ativa.`)}>{parada ? 'Voltar a funcionar' : 'Resolvido'}</button>{:else}<button class="bt" onclick={() => { aviso = ''; parar = 'atencao'; }}>Pede atenção</button>{/if}
+        {#if parada || c.situacao === 'atencao'}<button class="bt tinta" disabled={indo} onclick={() => situa('ativa', parada ? `${c.nome} voltou a funcionar.` : `${c.nome} está ativa.`)}>{parada ? 'Voltar a funcionar' : 'Resolvido'}</button>{:else}<button class="bt" onclick={() => { aviso = ''; parar = 'atencao'; }}>Pede atenção</button>{/if}
         {#if !parada}<button class="bt critico" onclick={() => { aviso = ''; parar = 'suspensa'; }}>Suspender</button>{/if}
         {#if c.situacao !== 'encerrada'}<button class="bt solto" onclick={() => { aviso = ''; parar = 'encerrada'; }}>Encerrar o contrato</button>{/if}
       </div>

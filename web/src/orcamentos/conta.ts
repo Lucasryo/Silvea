@@ -1,8 +1,9 @@
 /** A conta do orçamento enquanto ele é montado. É prévia: quem soma de verdade é o servidor. */
 import { parteDe } from '../nucleo/dinheiro';
+import type { Detalhe } from '../dinheiro/tipos';
 import type { Centavos, Id } from '../nucleo/tipos';
 
-export interface ItemMontado { chave: string; procedimento_id: Id | null; descricao: string; detalhe: string | null; preco: Centavos; quantidade: number }
+export interface ItemMontado { chave: string; procedimento_id: Id | null; descricao: string; detalhe: Detalhe; preco: Centavos; quantidade: number }
 /** Desconto por porcentagem acompanha os itens. Em valor, fica parado. */
 export type Desconto = { tipo: 'cento'; v: number } | { tipo: 'valor'; v: Centavos };
 

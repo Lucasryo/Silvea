@@ -54,6 +54,7 @@ async fn o_servidor_soma_e_o_preco_e_o_da_tabela(dono: PgPool) {
         (json!({ "itens": [{ "descricao": "Sem preço" }] }), "itens_invalidos"),
         (json!({ "itens": [{ "descricao": "Barato", "preco": 2 }] }), "parcelas_demais"),
         (json!({ "parcelas": 25 }), "parcelas_demais"),
+        (json!({ "valido_ate": "2020-01-01" }), "validade_vencida"),
     ] {
         assert_eq!(p.erro(Recepcao, "POST", "/orcamentos", com(p.pedido(), mais)).await, e(422, codigo));
     }

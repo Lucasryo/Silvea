@@ -435,6 +435,26 @@ async fn incidente_abre_fecha_e_so_publica_quando_mandam(dono: PgPool) {
     assert!(acha(&l, "manual")[0]["fechou_em"].is_string());
 }
 
+/// O título que a regra escreve é interno: contar às clínicas pede outro, e só ele sai na página.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn incidente_vai_para_fora_com_o_texto_de_fora(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let (c, ..) = liga(&b).await;
+    quebra(&b, 6).await;
+    plataforma::confere_ja(&b.app).await.unwrap();
+    let l = pede(&b, &c, "GET", "/plataforma/incidentes", None).await.1["itens"].clone();
+    let i = l.as_array().unwrap().iter().find(|i| i["regra"] == "falhas").unwrap();
+    let rota = format!("/plataforma/incidentes/{}", i["id"].as_str().unwrap());
+    let conta = async |v: Value| pede(&b, &c, "PATCH", &rota, Some(v)).await;
+    let v = &i["versao"];
+    assert_eq!(codigo(&conta(json!({ "versao": v, "publico": true })).await.1), "falta_titulo");
+    let certo = json!({ "versao": v, "publico": true, "titulo": "A agenda está lenta" });
+    assert_eq!(conta(certo).await.0, S::NO_CONTENT);
+    let t = texto(&b, "lumiar", "", "/situacao").await.1;
+    assert!(t.contains("A agenda está lenta") && !t.contains(i["titulo"].as_str().unwrap()), "{t}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn chave_le_so_o_que_diz_e_acaba(dono: PgPool) {
     longe_da_virada();

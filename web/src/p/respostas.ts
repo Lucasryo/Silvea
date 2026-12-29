@@ -56,6 +56,13 @@ export function leData(t: string): Dia | null {
   const d = new Date(`${dia}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === dia && d.getTime() < Date.now() ? dia : null;
 }
+/** Data inteira que não serve: por que não. Pela metade, a pessoa ainda está digitando. */
+export function erroDaData(t: string): string {
+  if (t.length < 10 || leData(t)) return '';
+  const [d, m, a] = t.split('/').map(Number) as [number, number, number];
+  const q = new Date(Date.UTC(a, m - 1, d));
+  return q.getUTCMonth() === m - 1 && q.getUTCDate() === d ? 'Essa data ainda não chegou. Confira o ano.' : `O dia ${t} não existe. Confira o dia e o mês.`;
+}
 export const nomeInteiro = (t: string): boolean => t.trim().split(/\s+/).filter((p) => /\p{L}/u.test(p)).length > 1;
 /** Doutora e doutor levam artigo. Os outros, só o nome: a tela não adivinha. */
 export const quem = (nome: string): string => (/^dra\./i.test(nome) ? `a ${nome}` : /^dr\./i.test(nome) ? `o ${nome}` : nome);

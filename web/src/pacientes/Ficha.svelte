@@ -146,6 +146,7 @@
   async function toca(e: Evento, de: Origem): Promise<void> {
     if (e.tipo === 'consulta') pop = { q: 'consulta', i: consultas.findIndex((c) => c.id === e.id), de };
     else if (e.tipo === 'receita') rota.vai(`/${e.cuidado ? 'prescricao' : 'receita'}/${e.id}`);
+    else if (e.tipo === 'infusao') rota.vai(`/infusao/${e.id}`);
     else if (e.tipo === 'documento') rota.vai(`/documentos/${e.id}`);
     else if (e.tipo === 'orcamento') rota.vai(`/orcamentos/${e.id}`);
     else if (e.tipo === 'dinheiro') {

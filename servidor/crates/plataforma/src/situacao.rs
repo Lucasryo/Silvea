@@ -67,7 +67,7 @@ async fn monta(casa: &Casa) -> Resposta<String> {
     let mut tx = casa.tx().await?;
     let m = medidas::meta(&mut tx).await?;
     let l: Vec<Incidente> = sqlx::query_as(
-        "select id, titulo, nivel, abriu_em, fechou_em from plataforma_incidentes \
+        "select id, coalesce(titulo_publico, titulo) as titulo, nivel, abriu_em, fechou_em from plataforma_incidentes \
          where publico and (fechou_em is null or fechou_em > now() - interval '30 days') order by fechou_em is not null, abriu_em desc limit 20",
     )
     .fetch_all(&mut *tx)

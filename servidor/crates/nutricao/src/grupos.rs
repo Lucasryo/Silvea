@@ -21,7 +21,7 @@ use crate::{
     despensa::Despensa,
     nutrientes::arredonda,
     planos::{Meta, Refeicao, acha, caloria, citados, nomeia, traduz},
-    tipos::{Dia, Hora, talvez, texto, veio},
+    tipos::{Dia, Hora, talvez, telefone, texto, veio},
 };
 
 /// Quantas pessoas cabem num grupo.
@@ -183,7 +183,7 @@ pub async fn cria(
     .bind(texto(&e.nome, "o nome do grupo", 2, 120)?)
     .bind(talvez(e.onde.as_deref(), "o lugar", 200)?)
     .bind(talvez(e.contato.as_deref(), "o contato", 120)?)
-    .bind(talvez(e.telefone.as_deref(), "o telefone", 30)?)
+    .bind(telefone(e.telefone.as_deref())?)
     .bind(s.usuario)
     .execute(&mut *tx)
     .await?
@@ -250,7 +250,7 @@ pub async fn muda(
     let qual = e.situacao.as_deref().map(situacao_certa).transpose()?;
     let onde = campo(&e.onde, "o lugar", 200)?;
     let contato = campo(&e.contato, "o contato", 120)?;
-    let telefone = campo(&e.telefone, "o telefone", 30)?;
+    let fone = (e.telefone.is_some(), telefone(e.telefone.as_ref().and_then(Option::as_deref))?);
     if trava(&mut tx, &s, id).await?.1 != e.versao {
         return Err(Erro::VersaoAntiga);
     }
@@ -267,8 +267,8 @@ pub async fn muda(
     .bind(onde.1)
     .bind(contato.0)
     .bind(contato.1)
-    .bind(telefone.0)
-    .bind(telefone.1)
+    .bind(fone.0)
+    .bind(fone.1)
     .execute(&mut *tx)
     .await?;
     auditoria::registra(&mut tx, &s, "mudou_grupo", "grupo", Some(id), None).await?;

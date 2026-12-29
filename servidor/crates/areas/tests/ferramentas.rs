@@ -798,3 +798,28 @@ async fn peso_do_animal_se_confere(dono: PgPool) {
     recusa(&b, "PATCH", &dela, json!({ "versao": 2, "valores": { "peso": 42 } }), (422, "medida_impossivel"))
         .await;
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn so_o_peso_de_hoje_usa_a_ultima_altura_do_adulto(dono: PgPool) {
+    let b = banca(dono).await;
+    let p = b.casas[0].paciente;
+    let rota = format!("/pacientes/{p}/avaliacoes");
+    cadastro(&b, "1986-01-10", Some("feminino")).await;
+    let com = |v: Value| json!({ "ficha": "antropometria", "valores": v });
+    certo(&b, "POST", &rota, com(json!({ "peso": 70, "altura": 170 }))).await;
+    // 72 / 1,7² = 24,9: o índice é o do peso de hoje, e não o da primeira vez.
+    let viva = json!({ "paciente_id": p, "valores": { "peso": 72 } });
+    let v = certo(&b, "POST", "/fichas/antropometria/conta", viva.clone()).await;
+    assert_eq!(v["contas"]["imc"], 24.9, "{v}");
+    let v = certo(&b, "POST", &rota, com(json!({ "peso": 72 }))).await;
+    assert_eq!(v["contas"]["imc"], 24.9, "{v}");
+    assert!(
+        v["valores"].get("altura").is_none(),
+        "a altura de antes entra na conta, e não vira medida de hoje"
+    );
+
+    // Criança cresce: a altura de antes não serve, e a conta pede a de hoje.
+    cadastro(&b, "2018-01-10", Some("feminino")).await;
+    let v = certo(&b, "POST", "/fichas/antropometria/conta", viva).await;
+    assert!(v["contas"].get("imc").is_none_or(Value::is_null) && v["faltou"]["imc"].is_string(), "{v}");
+}

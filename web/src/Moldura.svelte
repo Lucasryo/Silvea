@@ -3,6 +3,7 @@
   import type { Component, Snippet } from 'svelte';
   import { agenda } from './agenda/estado.svelte';
   import { comeca } from './atendimento/comeca.svelte';
+  import { segueAgenda } from './agenda/segue.svelte';
   import { vagas } from './agenda/vagas.svelte';
   import { liga, rota } from './nucleo/rota.svelte';
   import { ajuda } from './nucleo/ajuda.svelte';
@@ -53,11 +54,7 @@
       () => (falhou = t === atual),
     );
   });
-  $effect(() => {
-    if (!sessao.pode('VerAgenda')) return;
-    agenda.liga();
-    return () => agenda.desliga();
-  });
+  segueAgenda();
   // O dono do bicho e a sessão contada só interessam a quem tem o módulo: o pedaço nem baixa nas outras clínicas.
   $effect(() => {
     if (!sessao.pode('VerAgenda') || !(sessao.tem('veterinaria') || sessao.tem('sessoes_fisio'))) return;
@@ -141,6 +138,8 @@
   $effect(() => (decideIa() ? pedemIa.liga() : undefined));
   // O desfazer vale no sistema inteiro. A gaveta e o cartão dele só carregam quando alguém pede.
   $effect(() => passos.liga());
+  // O passo que voltou pode ser o que deu agenda a esta pessoa: o menu volta junto.
+  $effect(() => passos.aoVoltar(() => void sessao.abre().catch(() => {})));
   let Camada = $state.raw<Component | null>(null);
   $effect(() => {
     if (!Camada && (passos.historia || passos.aberto)) import('./desfazer/Camada.svelte').then((m) => (Camada = m.default), () => {});

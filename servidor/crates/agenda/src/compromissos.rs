@@ -268,6 +268,16 @@ pub async fn move_(
     let muda_como = m.tipo_id.is_some() || muda_quem_paga || m.por_video.is_some();
     let mut tx = app.tx(&s).await?;
     libera_teto(&mut tx, &s, m.acima_do_teto).await?;
+    let muda_preco = m.tipo_id.is_some() || m.profissional_id.is_some();
+    let custava = if muda_preco {
+        sqlx::query("select 1 from compromissos where id = $1 for no key update")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        financeiro::refaz::preco(&mut tx, id).await?
+    } else {
+        None
+    };
     let c = sqlx::query_as::<_, Compromisso>(concat!(
         "with c as (update compromissos a set \
              inicio = coalesce($3, a.inicio), \
@@ -325,6 +335,9 @@ pub async fn move_(
     .await
     .map_err(|e| traduz(e.into()))?;
     let Some(c) = c else { return Err(por_que(&mut tx, id, m.versao, None).await) };
+    if muda_preco {
+        financeiro::refaz::conta(&mut tx, &s, id, custava).await?;
+    }
     let detalhe = json!({ "inicio": c.inicio, "fim": c.fim, "profissional_id": c.profissional_id,
         "sala_id": c.sala_id, "encaixe": c.encaixe, "tipo_id": c.tipo_id, "convenio_id": c.convenio_id, "particular": c.particular, "por_video": c.por_video });
     let acao = match (muda_lugar, m.tipo_id.is_some(), muda_quem_paga) {

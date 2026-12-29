@@ -483,6 +483,22 @@ pub struct Montar {
     valido_ate: Option<Dia>,
 }
 
+/// Orçamento que nasce vencido não serve: a pessoa abriria um link morto.
+async fn ainda_vale(tx: &mut Tx, s: &Sessao, ate: Option<Dia>) -> Resposta<()> {
+    let passou: bool = sqlx::query_scalar("select coalesce($1 < (now() at time zone $2)::date, false)")
+        .bind(ate)
+        .bind(&s.clinica.fuso)
+        .fetch_one(&mut **tx)
+        .await?;
+    if passou {
+        return Err(Erro::invalido(
+            "validade_vencida",
+            "A validade já passou. Escolha um dia de hoje em diante.",
+        ));
+    }
+    Ok(())
+}
+
 fn confere_itens(itens: Vec<ItemNovo>) -> Resposta<Value> {
     if itens.is_empty() || itens.len() > 100 {
         return Err(Erro::invalido("itens_invalidos", "O orçamento leva de 1 a 100 itens."));
@@ -547,6 +563,7 @@ pub async fn cria(
     }
     let itens = confere_itens(m.itens)?;
     let mut tx = app.tx(&s).await?;
+    ainda_vale(&mut tx, &s, m.valido_ate).await?;
     escrita(
         concat!(
             soma_itens!(),
@@ -610,6 +627,7 @@ pub async fn muda(
     let quantos = i16::try_from(m.itens.len()).unwrap_or(i16::MAX);
     let itens = confere_itens(m.itens)?;
     let mut tx = app.tx(&s).await?;
+    ainda_vale(&mut tx, &s, m.valido_ate).await?;
     let nova = escrita(
         concat!(
             soma_itens!(),

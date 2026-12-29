@@ -36,6 +36,20 @@ export interface Roteiro { id: string; nome: string; da_casa: boolean; vale: str
 export interface Resposta extends Ultima { lista: string; nome: string; itens: (ItemRoteiro & { resposta: Sinal; nota: string | null; ocorrencia_id: Id | null })[] }
 export type TipoPapel = 'alvara' | 'licenca' | 'conselho' | 'cnes' | 'seguro' | 'certificado' | 'contrato' | 'manutencao' | 'pragas' | 'agua' | 'residuos' | 'treinamento' | 'outro';
 export interface Papel { id: Id; nome: string; tipo: TipoPapel; numero: string | null; onde: string | null; vence_em: Dia; faltam: number; aviso: 'vencido' | '7' | '30' | '60' | null; ativo: boolean; versao: number }
+/** O que se escreve num papel. */
+export type NoPapel = Pick<Papel, 'nome' | 'numero' | 'onde'> & { tipo: TipoPapel | null; vence_em: Dia | null };
+/**
+ * Outra pessoa guardou o mesmo papel no meio. O que esta não tocou passa a ser o que está lá, o que digitou fica, e
+ * `troca` diz onde os dois mexeram na mesma coisa.
+ */
+export function juntaPapel(meu: NoPapel, antes: NoPapel, la: NoPapel): { f: NoPapel; troca: (keyof NoPapel)[] } {
+  const f = { ...meu }, troca: (keyof NoPapel)[] = [];
+  for (const k of ['tipo', 'nome', 'numero', 'onde', 'vence_em'] as const) {
+    if ((meu[k] || null) === (antes[k] || null)) Object.assign(f, { [k]: la[k] });
+    else if ((la[k] || null) !== (antes[k] || null) && (la[k] || null) !== (meu[k] || null)) troca.push(k);
+  }
+  return { f, troca };
+}
 export interface Papeis { itens: Papel[]; tipos: TipoPapel[]; ajuda: { tipo: TipoPapel; texto: string; norma: Norma; onde: string; meses?: number }[] }
 export type SituacaoPacote = 'pronto' | 'esperando' | 'usado' | 'vencido' | 'recolhido';
 export interface Pacote {

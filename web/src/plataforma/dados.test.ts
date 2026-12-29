@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ClinicaDaPlataforma } from '../gestao/tipos';
-import { conta, convite, pior, saude, slugDe, usou } from './dados';
+import { conta, convite, pior, precoReal, saude, slugDe, usou } from './dados';
 
 const agora = Date.parse('2026-12-21T13:20:00Z');
 const c = (m: Partial<ClinicaDaPlataforma>): ClinicaDaPlataforma => ({ usada_em: '2026-12-21T12:00:00Z', situacao: 'ativa', desde: '2026-10-01', aviso: null, usuarios: 4, ...m }) as ClinicaDaPlataforma;
@@ -58,4 +58,13 @@ it('o histórico conta o que mudou nos recursos, no plano e no dinheiro', () => 
   expect(d('mudou_recurso_da_clinica', { nome: 'Margem', juntos: [], para: 'fora', ate: null })).toBe('tirou Margem');
   expect(d('marcou_mensalidade', { mes: '2026-12-01', situacao: 'perdoada', valor: 100, como: null })).toBe('perdoou a mensalidade de dezembro');
   expect(d('mudou_plano', { nome: 'Um', criou: false, preco: { de: 100, para: 100 }, saiu: ['Estoque'], entrou: [] })).toBe('mudou o plano Um: perdeu Estoque');
+});
+it('a mensalidade da lista já vem com o desconto, como na Receita', () => {
+  const planos = [{ id: 'p', preco: 10_000 }] as Parameters<typeof precoReal>[1];
+  const plano = { id: 'p', nome: 'P' };
+  const desconto = { valor: 3_000, ate: null, motivo: 'x' };
+  expect(precoReal({ plano, valor: null, desconto: null }, planos)).toBe(10_000);
+  expect(precoReal({ plano, valor: null, desconto }, planos)).toBe(7_000);
+  expect(precoReal({ plano, valor: 8_000, desconto }, planos)).toBe(5_000);
+  expect(precoReal({ plano, valor: 1_000, desconto }, planos)).toBe(0);
 });

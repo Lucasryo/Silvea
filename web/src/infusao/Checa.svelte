@@ -43,10 +43,14 @@
   }
   const min = $derived(f ? leHora(f.hora) : null);
   const quando = $derived(min === null ? null : quandoFoi(min, sessao.minuto));
+  const foi = $derived(min === null || quando === 'futuro' ? null : instante(quando === 'ontem' ? somaDias(sessao.hoje, -1) : sessao.hoje, min, sessao.fuso));
+  /** Dado antes de assinar: a ordem foi dita de boca, e isso fica escrito. */
+  const cedo = $derived(f?.tipo === 'feito' && foi !== null && d.assinada_em !== null && Date.parse(foi) < Math.floor(Date.parse(d.assinada_em) / 60_000) * 60_000);
   const trava = $derived.by((): string => {
     if (!f) return '';
     if (f.tipo === 'feito' && min === null) return 'Escreva a hora com quatro números, como 09:56.';
     if (f.tipo === 'feito' && quando === 'futuro') return `Agora são ${hora(sessao.minuto)}. A hora não pode estar no futuro.`;
+    if (cedo && f.motivo.trim().length < 3) return 'Diga por que foi dado antes da prescrição.';
     if (f.tipo === 'nao_feito' && f.motivo.trim().length < 3) return 'Escreva o motivo.';
     if (f.corrige && f.correcao.trim().length < 3) return 'Escreva o que estava errado no registro anterior.';
     return '';
@@ -58,7 +62,7 @@
     erro = '';
     const x = f;
     try {
-      await p.checa({ id: x.id, item_id: x.item, tipo: x.tipo, ...(x.tipo === 'feito' ? { hora: instante(quando === 'ontem' ? somaDias(sessao.hoje, -1) : sessao.hoje, min!, sessao.fuso) } : { motivo: x.motivo.trim() }), ...(x.corrige && { corrige: x.corrige.id, correcao: x.correcao.trim() }) });
+      await p.checa({ id: x.id, item_id: x.item, tipo: x.tipo, ...(x.tipo === 'feito' ? { hora: foi!, ...(cedo && { motivo: x.motivo.trim() }) } : { motivo: x.motivo.trim() }), ...(x.corrige && { corrige: x.corrige.id, correcao: x.correcao.trim() }) });
       f = null;
     } catch (y) {
       erro = recado(y);
@@ -106,7 +110,7 @@
           <dl>{#each campos(i) as [r, v] (r)}<div><dt>{r}</dt><dd>{v}</dd></div>{/each}</dl>
           {#if i.observacao}<p>{i.observacao}</p>{/if}
           {#if c}
-            {#if c.motivo}<p>Motivo: {c.motivo}</p>{/if}
+            {#if c.motivo}<p>{c.tipo === 'feito' ? 'Dado antes da prescrição' : 'Motivo'}: {c.motivo}</p>{/if}
             <p class="apoio">{h[k] ? `Prevista para ${hm(h[k].de)}. ` : ''}Registrado às {hm(c.registrada_em)}{c.por ? ` por ${c.por}` : ''}</p>
           {/if}
           {#each velhas as a (a.id)}<p class="velha"><s>{a.tipo === 'feito' ? `Feito às ${hm(a.hora)}` : `Não feito: ${a.motivo}`}</s> Corrigido: {d.checagens.find((x) => x.corrige === a.id)?.correcao}</p>{/each}
@@ -123,6 +127,7 @@
                 <label class="campo"><span>Por que não foi feito?</span><input class="entrada" maxlength="500" bind:value={f.motivo} {@attach (x) => x.focus()} /></label>
                 <div class="linha quebra">{#each MOTIVOS as m (m)}<button type="button" class="bt" onclick={() => (f!.motivo = m)}>{m}</button>{/each}</div>
               {/if}
+              {#if cedo}<label class="campo"><span>A prescrição foi assinada às {hm(d.assinada_em!)}. Por que foi dado antes?</span><input class="entrada" maxlength="500" placeholder="Ex.: ordem dita de boca na urgência" bind:value={f.motivo} /></label>{/if}
               {#if f.corrige}<label class="campo"><span>O que estava errado no registro anterior?</span><input class="entrada" maxlength="500" bind:value={f.correcao} /></label>{/if}
               {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
               <div class="acoes"><button class="bt tinta" disabled={Boolean(trava) || indo}>{indo ? 'Registrando' : f.corrige ? 'Corrigir registro' : f.tipo === 'feito' ? `Confirmar feito às ${f.hora}` : 'Confirmar que não foi feito'}</button><button type="button" class="bt" onclick={() => (f = null)}>Voltar</button></div>

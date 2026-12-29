@@ -17,7 +17,7 @@ use crate::{
     grupos::campo,
     nutrientes::arredonda,
     roteiros,
-    tipos::{Dia, Hora, hoje, talvez, texto, veio},
+    tipos::{Dia, Hora, hoje, talvez, telefone, texto, veio},
 };
 
 pub const PAGINA: usize = 30;
@@ -259,7 +259,7 @@ pub async fn cria(
     .bind(tipo_certo(&e.tipo)?)
     .bind(talvez(e.endereco.as_deref(), "o endereço", 300)?)
     .bind(talvez(e.contato.as_deref(), "o contato", 120)?)
-    .bind(talvez(e.telefone.as_deref(), "o telefone", 30)?)
+    .bind(telefone(e.telefone.as_deref())?)
     .bind(email_certo(e.email.as_deref())?)
     .bind(horas_certas(e.horas_mes)?)
     .bind(e.responsavel_tecnica)
@@ -310,7 +310,7 @@ pub async fn muda(
     let nome = e.nome.as_deref().map(|n| texto(n, "o nome da empresa", 2, 160)).transpose()?;
     let endereco = campo(&e.endereco, "o endereço", 300)?;
     let contato = campo(&e.contato, "o contato", 120)?;
-    let telefone = campo(&e.telefone, "o telefone", 30)?;
+    let fone = (e.telefone.is_some(), telefone(e.telefone.as_ref().and_then(Option::as_deref))?);
     let versao: i32 =
         sqlx::query_scalar("select versao from empresas where clinica_id = $1 and id = $2 for update")
             .bind(s.clinica.id)
@@ -341,8 +341,8 @@ pub async fn muda(
     .bind(endereco.1)
     .bind(contato.0)
     .bind(contato.1)
-    .bind(telefone.0)
-    .bind(telefone.1)
+    .bind(fone.0)
+    .bind(fone.1)
     .bind(e.email.is_some())
     .bind(email_certo(e.email.flatten().as_deref())?)
     .bind(e.horas_mes.is_some())

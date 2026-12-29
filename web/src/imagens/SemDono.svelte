@@ -22,6 +22,8 @@
   let indo = $state('');
   let outro = $state('');
   let saindo = $state('');
+  /** O aparelho disse outra pessoa: a frase do servidor, e quem foi escolhida. */
+  let difere = $state.raw<{ de: string; diz: string; p: { id: string; nome: string }; pedido: string | null } | null>(null);
   async function busca(): Promise<void> {
     try {
       const r = await le<{ itens: SemDono[]; total: number }>('/imagens/sem-dono');
@@ -36,11 +38,12 @@
     void busca();
     return vigia(['imagem'], () => void busca());
   });
-  async function eDe(e: SemDono, p: { id: string; nome: string }, pedido: string | null): Promise<void> {
+  async function eDe(e: SemDono, p: { id: string; nome: string }, pedido: string | null, confere = false): Promise<void> {
     if (indo) return;
     indo = e.id;
+    difere = null;
     try {
-      await pede('POST', `/imagens/estudos/${e.id}/ligar`, { versao: e.versao, paciente_id: p.id, pedido_id: pedido });
+      await pede('POST', `/imagens/estudos/${e.id}/ligar`, { versao: e.versao, paciente_id: p.id, pedido_id: pedido, ...(confere && { confere }) });
       saindo = e.id;
       avisos.mostra(`${nomeDo(e)} foi para a ficha de ${p.nome}.`);
       setTimeout(() => {
@@ -50,7 +53,8 @@
         onmudou?.();
       }, 280);
     } catch (x) {
-      avisos.ruim(recado(x));
+      if (ehErro(x, 'outra_pessoa')) difere = { de: e.id, diz: recado(x), p, pedido };
+      else avisos.ruim(recado(x));
       if (ehErro(x, 'versao_antiga', 'nao_encontrado')) void busca();
     }
     indo = '';
@@ -75,6 +79,9 @@
             <h3>{nomeDo(e)}</h3>
             <p class="apoio">{quando(e.feito_em)}{e.aparelho ? `, ${e.aparelho}` : ''}, {quanto(e)}</p>
             <p>{#if e.dito.nome}O aparelho diz <b>{e.dito.nome}</b>{e.dito.nascimento ? `, ${diaCheio(e.dito.nascimento)}` : ''}.{:else}O aparelho não disse nome nenhum.{/if}{#if e.duvida}{' '}<em>{e.duvida}</em>{/if}</p>
+            {#if difere?.de === e.id}{const d = $derived(difere)}
+              <div class="difere" role="alert"><p>{d.diz}</p><div class="linha quebra"><button class="bt" onclick={() => (difere = null)}>Não, escolher de novo</button><button class="bt" disabled={Boolean(indo)} onclick={() => eDe(e, d.p, d.pedido, true)}>Sim, guardar em {d.p.nome}</button></div></div>
+            {/if}
             {#each e.sugestoes as s (s.paciente.id + (s.pedido_id ?? ''))}
               <button class="parece" disabled={Boolean(indo)} onclick={() => eDe(e, s.paciente, s.pedido_id)}><span class="cresce"><b>{s.paciente.nome}</b><small>{PARECE[s.certeza]}: {s.porque.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join(', ')}</small></span><span class="diz">É {pal.bicho ? 'este' : 'desta pessoa'}</span></button>
             {/each}
@@ -147,6 +154,14 @@
   .diz {
     flex: none;
     font-weight: 600;
+  }
+  .difere {
+    display: grid;
+    gap: 10px;
+    margin-top: 10px;
+    padding: 12px;
+    border-radius: var(--r);
+    background: var(--atencao-suave);
   }
   .outro {
     margin: 6px 0 0 -10px;

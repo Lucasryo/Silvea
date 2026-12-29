@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leCabecalho, lugarDe, motivosDe, oQueFica, oQuePede, semPergunta, type Previa } from './regra';
+import { alcanca, leCabecalho, lugarDe, motivosDe, oQueFica, oQuePede, semPergunta, type Previa } from './regra';
 
 const base: Previa = { versao: 'v', titulo: 'Chegada de Nair', quem: 'Bia', quando: 'hoje', peso: 'leve', pode: true, por_que_nao: null, no_lugar: null, volta: ['Volta para confirmado'], fica: [], junto: [], pede: { motivo: false, pin: false } };
 const junto = { id: 'j', frase: 'O pagamento de R$ 400,00', obrigatorio: false, pode: true, por_que_nao: null, pede: { motivo: true, pin: true } };
@@ -30,4 +30,9 @@ describe('desfazer', () => {
     expect(motivosDe('compromisso', 'outro paciente')).toContain('Era outro paciente');
   });
   it('sabe para onde ir, e cala quando não sabe', () => expect([lugarDe('devolver'), lugarDe('pedir')]).toEqual(['/caixa', '']));
+});
+it('cancelar o recibo é de quem cuida do financeiro', () => {
+  expect(alcanca('cancelar_recibo', () => false)).toBe(false);
+  expect(alcanca('cancelar_recibo', () => true)).toBe(true);
+  expect(alcanca('outra', () => false)).toBe(true);
 });

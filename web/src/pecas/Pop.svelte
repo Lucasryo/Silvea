@@ -1,3 +1,8 @@
+<script module lang="ts">
+  import { semDuplo } from './duplo';
+  semDuplo();
+</script>
+
 <script lang="ts">
   import { getContext, onMount, setContext, tick, type Snippet } from 'svelte';
   import type { Capa } from './capas/capas';

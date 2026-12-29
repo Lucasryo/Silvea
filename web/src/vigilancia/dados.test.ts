@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Aparelho, faltouVirgula, fora, grau, numero, prazo, regua, ronda, tecla, type Turno } from './dados';
+import { type Aparelho, faltouVirgula, fora, grau, juntaPapel, numero, prazo, regua, ronda, tecla, type Turno } from './dados';
 
 const digita = (t: string): string => [...t].reduce(tecla, '');
 const vacina = { de: 2, ate: 8 };
@@ -54,4 +54,10 @@ describe('ronda', () => {
 });
 it('prazo dito como se fala', () => {
   expect([-3, -1, 0, 1, 30].map(prazo)).toEqual(['Venceu há 3 dias', 'Venceu ontem', 'Vence hoje', 'Vence amanhã', 'Vence em 30 dias']);
+});
+it('papel mudado por duas pessoas junta: o digitado fica, o resto vem do servidor', () => {
+  const antes = { tipo: 'alvara', nome: 'Alvará', numero: '10', onde: null, vence_em: '2027-01-10' } as const;
+  const la = { ...antes, onde: 'Pasta azul', vence_em: '2028-01-10' };
+  expect(juntaPapel({ ...antes, numero: '11', onde: '' }, antes, la)).toEqual({ f: { ...la, numero: '11' }, troca: [] });
+  expect(juntaPapel({ ...antes, vence_em: '2029-01-10' }, antes, la)).toEqual({ f: { ...la, vence_em: '2029-01-10' }, troca: ['vence_em'] });
 });

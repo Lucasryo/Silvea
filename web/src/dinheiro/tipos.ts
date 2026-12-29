@@ -32,7 +32,9 @@ export interface OrcamentoCurto {
   respondido_em: Instante | null;
   versao: number;
 }
-export interface ItemOrcamento { ordem: number; procedimento_id: Id | null; descricao: string; detalhe: string | null; quantidade: number; preco: Centavos }
+/** O que explica o item: texto escrito por alguém, ou o que a arcada guardou. Na tela, sempre por `detalheFalado`. */
+export type Detalhe = string | { dente?: number; faces?: string[]; visita?: number } | null;
+export interface ItemOrcamento { ordem: number; procedimento_id: Id | null; descricao: string; detalhe: Detalhe; quantidade: number; preco: Centavos }
 export type Resposta = 'fechou' | 'pensando' | 'sem_resposta' | 'recusou';
 export interface Contato { id: Id; quando: Instante; usuario: Nome | null; resposta: string; texto: string | null; chamar_em: Dia | null }
 export interface Orcamento extends OrcamentoCurto {
@@ -123,7 +125,9 @@ export interface Repasse {
   ajustes: Ajuste[];
   sem_regra: SemRegra[];
 }
-export interface Repasses { mes: Mes; fechado: { id: string; em: Instante; por: string | null } | null; total: Centavos; itens: Repasse[] }
+/** Atendimento feito que não virou produção. `conta` entra com um toque; `convenio` se responde em Convênios. */
+export interface ForaDaConta { id: Id; dia: Dia; paciente: string; servico: string; profissional: Curto; valor: Centavos | null; porque: 'conta' | 'convenio'; convenio: string | null }
+export interface Repasses { mes: Mes; fechado: { id: string; em: Instante; por: string | null } | null; total: Centavos; itens: Repasse[]; fora_da_conta?: { n: number; soma: Centavos; convenio: number; itens: ForaDaConta[] } }
 export type TipoRegra = 'percentual' | 'fixo';
 export interface LinhaRepasse {
   id: Id;

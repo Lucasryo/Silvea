@@ -60,7 +60,7 @@ export function momentos(i: Pick<ItemReceita, 'instrucao' | 'se_precisar'>): num
   if (/de \d+ em \d+|a cada \d+/.test(t)) return [5];
   // "Não tomar à noite" fala de um lugar onde o remédio não entra.
   const sim = t.split(/[.,;]/).filter((x) => !/\b(nao|nunca|evit\w*|sem)\b/.test(x)).join('.');
-  const r = [/\bmanha|jejum|acordar/, /almoco|meio.dia/, /(?:a|de|pela) tarde/, /jantar/, /(?:a|de|pela) noite|e noite|deitar|dormir/].flatMap((x, k) => (x.test(sim) ? [k] : []));
+  const r = [/\bmanha|jejum|acordar|\b(?:no|do|o) cafe\b/, /almoco|meio.dia/, /(?:a|de|pela) tarde/, /jantar/, /(?:a|de|pela) noite|e noite|deitar|dormir/].flatMap((x, k) => (x.test(sim) ? [k] : []));
   // "Três vezes ao dia, uma de manhã": a frase pede mais do que os lugares que ela diz.
   return r.length && leInstrucao(t).vezes <= r.length ? r : [5];
 }

@@ -254,6 +254,7 @@
     flex: 1;
     display: grid;
     grid-template-rows: 1fr;
+    container-type: inline-size;
   }
   .escrita {
     display: grid;
@@ -449,7 +450,8 @@
   .frases p {
     padding: 10px 12px;
   }
-  @media (max-width: 760px) {
+  /* É o espaço da folha que manda, não a tela: ao lado de outra parte ela é estreita mesmo no computador. */
+  @container (max-width: 520px) {
     .com .escrita {
       margin-right: 0;
     }

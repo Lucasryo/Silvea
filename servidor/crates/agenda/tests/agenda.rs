@@ -319,6 +319,10 @@ async fn lista_de_espera_entra_marca_e_sai(dono: PgPool) {
     let (st, e) = p.b.pede(0, Cargo::Recepcao, "POST", "/agenda/espera", Some(entra.clone())).await;
     assert_eq!((st, &e["preferencia"]), (StatusCode::CREATED, &json!("De manhã")));
     assert_eq!(p.b.pede(0, Cargo::Recepcao, "POST", "/agenda/espera", Some(entra.clone())).await.1, e);
+    // A mesma pessoa, para o mesmo serviço, não entra duas vezes: marcar tiraria só uma.
+    let outra_vez = com(entra.clone(), json!({ "id": novo_id() }));
+    let (st, x) = p.b.pede(0, Cargo::Recepcao, "POST", "/agenda/espera", Some(outra_vez)).await;
+    assert_eq!((st, &x["erro"]["codigo"]), (StatusCode::CONFLICT, &json!("ja_espera")));
     let lista = async |n| p.b.pede(n, Cargo::Recepcao, "GET", "/agenda/espera", None).await.1;
     assert_eq!(lista(0).await, json!({ "itens": [e], "cursor": null }));
     assert_eq!(lista(1).await["itens"], json!([]));

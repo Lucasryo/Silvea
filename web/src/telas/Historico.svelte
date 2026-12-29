@@ -101,7 +101,7 @@
   {:else if vistas.length}
     <div aria-busy={indo}>
       <Tabela nome="Histórico">
-        {#snippet alto()}<th>Hora</th><th>Quem</th><th>O que fez</th><th>Sobre</th><th><span class="so-leitor">Aviso</span></th>{/snippet}
+        {#snippet alto()}<th>Hora</th><th>Quem</th><th>O que fez</th><th class="sobre">Sobre</th><th><span class="so-leitor">Aviso</span></th>{/snippet}
         {#snippet linhas()}
           {#each vistas as { r, n, quem: q }, i (r.id)}
             {const porque = $derived(olhar(r, min(r)))}
@@ -192,6 +192,27 @@
     max-width: 220px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* Com os dois menus abertos a coluna "Sobre" não cabe: ela entra em "Quem", como no telefone, e o que a pessoa fez fica. */
+  @media (min-width: 761px) and (max-width: 1180px) {
+    .cel {
+      display: inline;
+    }
+    .sobre {
+      display: none;
+    }
+    td.pessoa.tres {
+      min-width: 150px;
+      max-width: 190px;
+      white-space: normal;
+    }
+    .nome,
+    .aviso .etiqueta {
+      white-space: normal;
+    }
+    .aviso .etiqueta {
+      min-width: 82px;
+    }
   }
   .mais {
     display: flex;

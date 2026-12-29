@@ -38,7 +38,7 @@
   let mexeu = $state(Boolean(base && base.titulo !== batiza(base.itens)));
   let desc = $state<Desconto>(base?.desconto ? { tipo: 'valor', v: base.desconto } : { tipo: 'cento', v: 0 });
   let parcelas = $state(base?.parcelas ?? 1);
-  let vale = $state<Dia>(base?.valido_ate ?? somaDias(sessao.hoje, 30));
+  let vale = $state<Dia>(base?.valido_ate && base.valido_ate >= sessao.hoje ? base.valido_ate : somaDias(sessao.hoje, 30));
   /** Quem vai fazer só aparece onde isso muda o preço. A soma do servidor usa a mesma regra. */
   let quem = $state<string>(base?.profissional_id ?? '');
   const proprios = $derived((quanto.de(null)?.itens ?? []).filter((x) => x.procedimento_id && Object.keys(x.pessoas).length));

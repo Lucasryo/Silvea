@@ -5,7 +5,7 @@
   import type { Vivo } from './vivo.svelte';
 
   /** O meio da folha, conforme a parte. Cada ferramenta é a mesma que abre por cima em outras telas, aqui morando na consulta. */
-  interface Props { p: Parte; paciente: string; nome: string; atendimento: string; leitura: boolean; vivo: Vivo; ontexto: (t: string) => unknown; onmediu: () => void; onvai: (p: ParteId) => void; frases: () => Promise<string[]>; onreceita: () => void }
+  interface Props { p: Parte; paciente: string; nome: string; atendimento: string; leitura: boolean; vivo: Vivo; ontexto: (t: string) => (() => void) | undefined; onmediu: () => void; onvai: (p: ParteId) => void; frases: () => Promise<string[]>; onreceita: () => void }
   const { p, paciente, nome, atendimento, leitura, vivo, ontexto, onmediu, onvai, frases, onreceita }: Props = $props();
   /** A ferramenta que terminou nasce de novo, pronta para a próxima. */
   let vez = $state(0);

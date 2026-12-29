@@ -128,6 +128,9 @@ export function entende(texto: string): Leitura {
   return { achados, naoLidos };
 }
 
+/** O que não deu para ler fica no campo depois de anotar: Enter rápido não joga fora o que a pessoa escreveu. */
+export const sobra = (l: Leitura): string => l.naoLidos.map((x) => x.texto).join(', ');
+
 /** Põe na boca o que a pessoa conferiu. Cárie sem face não entra: a boca só guarda o que tem lugar. */
 export function junta(dentes: Dentes, l: Achado[]): Dentes {
   const d = { ...dentes };

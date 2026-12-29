@@ -34,7 +34,7 @@
     const [h, m] = hora.split(':').map(Number);
     try {
       const p = await pede<Pedido>('POST', `/pacientes/${paciente}/imagens/pedidos`, { id, atendimento_id: atendimento, modalidade, descricao: descricao.trim(), indicacao: indicacao.trim() || null, comeca_em: marcado ? instante(dia, (h ?? 0) * 60 + (m ?? 0), sessao.fuso) : null });
-      avisos.mostra(`${p.descricao} pedido. ${nome.split(' ')[0]} já está na lista do aparelho.`);
+      avisos.mostra(`Pedido feito: ${p.descricao}. ${nome.split(' ')[0]} já está na lista do aparelho.`);
       onpediu(p);
       fecha();
     } catch (e) {

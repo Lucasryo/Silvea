@@ -43,6 +43,15 @@
   /** O que não pode ir para o papel, com o porquê. Só se diz depois que a pessoa sai da lacuna. */
   const erros = $derived(errados(p.folha.base, (n) => { const c = chave(n), v = p.folha.campos[c]?.trim(), s = p.sozinhos[c]; return (fixo(n) ? s || v : v || s) ?? ''; }));
   let escrevendo = $state('');
+  /** Quem ainda digita não ouve bronca. Parou com a resposta torta, lê o porquê sem precisar sair do campo: o Emitir já apagou. */
+  let parou = $state(false);
+  const agora = $derived(p.folha.campos[escrevendo.replace(/^campo-/, '')] ?? '');
+  $effect(() => {
+    void [escrevendo, agora];
+    parou = false;
+    const t = setTimeout(() => (parou = true), 900);
+    return () => clearTimeout(t);
+  });
   const perguntas = $derived(campos.filter(([c, n]) => (!fixo(n) || naHora(n)) && (!p.sozinhos[c] || p.folha.campos[c] || erros[c])).map(([, n]) => n));
   const respondidas = $derived(perguntas.filter((n) => !falta.includes(n) && !erros[chave(n)]).length);
   const noCadastro = $derived(falta.filter((n) => fixo(n) && !naHora(n)));
@@ -131,7 +140,7 @@
           <ul class="miolo">
             {#each perguntas as c, i (c)}
               {const v = $derived(p.folha.campos[chave(c)]?.trim() || (erros[chave(c)] ? (p.sozinhos[chave(c)] ?? '') : ''))}
-              {const erro = $derived(escrevendo === `campo-${chave(c)}` ? '' : erros[chave(c)])}
+              {const erro = $derived(escrevendo === `campo-${chave(c)}` && !parou ? '' : erros[chave(c)])}
               <li class={['sobe', { ok: v && !erros[chave(c)] }]} style:--i={i}>
                 <button class="vai" onclick={() => vaiAte(c)}><i>{#if v && !erros[chave(c)]}<Icone nome="certo" />{/if}</i><span class="cresce corta">{v || c}</span></button>
                 {#if erro}<p class="erro" role="alert">{alta(c)}: {erro}</p>{/if}

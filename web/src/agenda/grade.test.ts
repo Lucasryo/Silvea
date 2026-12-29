@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { antesDaHora, arredonda, comum, buracos, cruza, falaFechado, fechados, foraDoExpediente, leHora, livres, naRegua, ondeCabe, passos, primeiroLivre, proximo, raias, regua } from './grade';
+import { antesDaHora, arredonda, comum, buracos, cruza, falaFechado, fechados, foraDoExpediente, leHora, livres, naRegua, naSala, ondeCabe, passos, primeiroLivre, proximo, raias, regua } from './grade';
 
 describe('a hora escrita à mão', () => {
   it.each([['9', 540], ['930', 570], ['0930', 570], ['9:30', 570], ['9h', 540], ['9h30', 570], ['14.15', 855], ['23:59', 1439]])('%s', (t, m) => expect(leHora(t)).toBe(m));
@@ -148,4 +148,12 @@ describe('fora do expediente', () => {
   it('diz quando a pessoa não atende no dia', () => {
     expect(foraDoExpediente([], { de: 600, ate: 630 }, 'no domingo')).toBe('Não atende no domingo.');
   });
+});
+
+it('a sala tomada por outra pessoa aparece antes de mudar', () => {
+  const c = (id: string, sala_id: string | null, h: number, situacao: 'marcado' | 'cancelado' = 'marcado') => ({ id, sala_id, situacao, inicio: `2026-12-21T${h}:00:00Z`, fim: `2026-12-21T${h}:30:00Z` });
+  const l = [c('a', 's1', 13), c('b', 's1', 14, 'cancelado'), c('d', null, 15)];
+  const ve = (sala: string | null, h: number, menos = 'x') => naSala(l, sala, `2026-12-21T${h}:15:00Z`, `2026-12-21T${h}:45:00Z`, menos)?.id ?? null;
+  expect([ve('s1', 13), ve('s2', 13), ve(null, 13), ve('s1', 14), ve('s1', 13, 'a')]).toEqual(['a', null, null, null, null]);
+  expect(naSala(l, 's1', '2026-12-21T13:30:00Z', '2026-12-21T14:00:00Z', 'x')).toBeNull();
 });

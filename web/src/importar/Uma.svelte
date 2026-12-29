@@ -10,7 +10,7 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import PopCampo from './PopCampo.svelte';
-  import { andando, PARTES, partes, quantos, troca, type Importacao, type Linha, type SituacaoLinha } from './regra';
+  import { andando, dizEmBranco, dizParte, PARTES, partes, quantos, troca, type Importacao, type Linha, type SituacaoLinha } from './regra';
 
   /** Uma planilha, do arquivo ao fim: o que entendi de cada coluna, o que cada linha vai virar, e só então entra. */
   const { id, onmudou }: { id: Id; onmudou: () => void } = $props();
@@ -112,9 +112,10 @@
       <section class={['contas', { velho: mudou }]} aria-label="O que cada linha vira">
         <h2>{v.situacao === 'conferida' ? (novas ? `De ${v.total.toLocaleString('pt-BR')} linhas, ${novas.toLocaleString('pt-BR')} vão entrar` : 'Nada para entrar') : v.situacao === 'pronta' ? `${naFala(quantos(v.contas.entrou ?? 0, v.tipo))} ${v.contas.entrou === 1 ? 'entrou' : 'entraram'}` : 'Esta planilha foi desfeita'}</h2>
         <div class="barra" aria-hidden="true">{#each p as x (x.v)}<i class={PARTES[x.v].tom} style:flex-grow={x.n}></i>{/each}</div>
-        <div class="linha quebra" role="group" aria-label="Mostrar linhas">{#each p as x (x.v)}<button class="pilula" aria-pressed={so === x.v} onclick={() => { so = x.v; abre = null; void buscaLinhas(null); }}><i class={PARTES[x.v].tom}></i>{x.n.toLocaleString('pt-BR')} {x.v === 'nova' && x.n === 1 ? 'vai entrar' : PARTES[x.v].t}</button>{/each}</div>
+        <div class="linha quebra" role="group" aria-label="Mostrar linhas">{#each p as x (x.v)}<button class="pilula" aria-pressed={so === x.v} onclick={() => { so = x.v; abre = null; void buscaLinhas(null); }}><i class={PARTES[x.v].tom}></i>{dizParte(x.v, x.n)}</button>{/each}</div>
+        {#if v.situacao === 'conferida' && v.contas.com_aviso}<p class="branco" role="status"><b>{dizEmBranco(v.contas.com_aviso)}</b> Para não perder, conserte na planilha e mande de novo.{#if so !== 'nova'} <button class="bt link" onclick={() => { so = 'nova'; abre = null; void buscaLinhas(null); }}>Ver quais</button>{/if}</p>{/if}
         {#if so === 'erro'}<p class="apoio">Conserte estas linhas na planilha e mande o arquivo de novo depois. Quem já entrou é reconhecido e não repete.</p>
-        {:else if so === 'nova' && v.contas.com_aviso}<p class="apoio">{plural(v.contas.com_aviso, 'linha entra com um campo em branco', 'linhas entram com algum campo em branco')}, porque o que estava escrito não serve.</p>{/if}
+        {:else if so === 'entrou' && v.contas.com_aviso}<p class="apoio">{plural(v.contas.com_aviso, 'linha entrou com um campo em branco', 'linhas entraram com algum campo em branco')}, porque o que estava escrito não serve.</p>{/if}
         <ol>{#each linhas as l (l.linha)}
           <li><button aria-expanded={abre === l.linha} disabled={!l.celulas} onclick={() => (abre = abre === l.linha ? null : l.linha)}><span class="n">linha {l.linha}</span><b class="corta">{l.nome ?? 'Sem nome'}</b><span class={['porque', { ruim: l.situacao === 'erro' }]}>{l.porque ?? ''}</span></button>
             {#if abre === l.linha && l.celulas}<dl class="surge">{#each v.colunas as c, i (i)}{#if l.celulas[i]}<div><dt>{c.nome}</dt><dd>{l.celulas[i]}</dd></div>{/if}{/each}</dl>{/if}</li>{/each}</ol>
@@ -240,6 +241,12 @@
     width: 9px;
     height: 9px;
     border-radius: 3px;
+  }
+  .branco {
+    margin-top: 12px;
+    padding: 12px 16px;
+    border-radius: var(--r);
+    background: var(--atencao-suave);
   }
   .contas .apoio {
     margin-top: 12px;

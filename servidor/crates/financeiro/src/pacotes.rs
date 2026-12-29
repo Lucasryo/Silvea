@@ -115,10 +115,10 @@ macro_rules! linhas {
     };
 }
 const UM: &str = linhas!();
-/// Os vivos primeiro, com quem está devendo na frente. Os parados saem da lista depois de três meses.
+/// Os vivos primeiro, com quem está devendo na frente. Os parados saem da lista depois de três meses, se nada falta receber.
 const LISTA: &str = concat!(
     linhas!(),
-    "and coalesce(p.parado_em > (now() at time zone $1)::date - 90, true) \
+    "and (coalesce(p.parado_em > (now() at time zone $1)::date - 90, true) or d.a_receber > 0) \
      and not (p.parado_em is null and p.antes + u.n >= p.total and d.a_receber = 0 and coalesce(u.ultima < (now() at time zone $1)::date - 90, false)) \
      order by p.parado_em is not null, d.atrasado > 0 desc, p.vendido_em desc, p.id limit 5000"
 );
@@ -158,7 +158,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DeQuem
             "a_atender": vivos().map(|p| p.conta.a_atender).sum::<i64>(),
             "passou": vivos().map(|p| p.conta.passou).sum::<i64>(),
             "sessoes": vivos().map(|p| (i64::from(p.l.total) - p.l.feitas).max(0)).sum::<i64>(),
-            "a_receber": vivos().map(|p| p.l.a_receber).sum::<i64>(),
+            "a_receber": itens.iter().map(|p| p.l.a_receber).sum::<i64>(),
         })
     });
     let mais = itens.len().saturating_sub(A_VISTA);
@@ -552,7 +552,8 @@ fn de_onde_volta(devolver: i64, pagos: &[(Uuid, i64)]) -> Vec<(Option<Uuid>, i64
     v
 }
 
-/// `POST /pacotes-vendidos/{id}/parar`: as parcelas abertas saem do caixa, e a devolução entra como conta a pagar, ligada ao
+/// `POST /pacotes-vendidos/{id}/parar`: o já atendido e não pago continua a receber, nas parcelas que vencem primeiro. O resto
+/// das parcelas abertas sai do caixa, e a devolução entra como conta a pagar, ligada ao
 /// pagamento que ela devolve: é assim que recibo, nota e declaração do ano sabem que o dinheiro voltou.
 pub async fn para(
     State(app): State<App>,
@@ -565,6 +566,13 @@ pub async fn para(
     let porque = motivo(Some(d.motivo))?;
     let mut tx = app.tx(&s).await?;
     let hoje = extrato::hoje(&mut tx, &s).await?;
+    // Quem recebe uma parcela agora espera: a conta do que fica sai do que já entrou.
+    sqlx::query(
+        "select 1 from lancamentos where pacote_id = $1 and situacao = 'previsto' order by id for update",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     let antes = le(&mut tx, &s, id).await?;
     if antes.l.parado_em.is_some() && antes.l.versao == d.versao + 1 && antes.l.devolvido == Some(d.devolver)
     {
@@ -580,6 +588,8 @@ pub async fn para(
     .bind(id)
     .fetch_all(&mut *tx)
     .await?;
+    // Quem devolve dinheiro não cobra ao mesmo tempo.
+    let fica = if d.devolver == 0 { antes.conta.passou } else { 0 };
     let voltas: Vec<Value> = de_onde_volta(d.devolver, &pagos)
         .into_iter()
         .map(|(de, valor)| json!({ "id": novo_id(), "de": de, "valor": valor }))
@@ -588,9 +598,13 @@ pub async fn para(
         concat!(
             "with n as (update pacotes p set parado_em = $5, parado_motivo = $6, devolvido = $7, versao = p.versao + 1 \
                         where p.id = $3 and p.versao = $4 and p.parado_em is null returning p.*), \
+                  f as (select l.id, least(l.valor, greatest($9 - (sum(l.valor) over (order by l.vence_em, l.parcela, l.id) - l.valor), 0))::bigint as fica \
+                        from lancamentos l join n on l.pacote_id = n.id where l.situacao = 'previsto' and l.tipo = 'entrada'), \
                   a as (update lancamentos l set situacao = 'cancelado', cancelado_em = now(), cancelado_por = $2, \
                           cancelado_motivo = 'O pacote parou', versao = l.versao + 1 \
-                        from n where l.pacote_id = n.id and l.situacao = 'previsto'), \
+                        from f where l.id = f.id and f.fica = 0 and l.situacao = 'previsto'), \
+                  r as (update lancamentos l set valor = f.fica, taxa = least(l.taxa, f.fica), versao = l.versao + 1 \
+                        from f where l.id = f.id and f.fica > 0 and f.fica < l.valor and l.situacao = 'previsto'), \
                   v as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, pacote_id, estorno_de, criado_por) \
                           select $1, x.id, 'saida', 'Devolver do pacote ' || n.nome, 'devolucoes', x.valor, $5, $5, n.paciente_id, n.id, x.de, $2 \
                           from n, jsonb_to_recordset($8) x(id uuid, de uuid, valor bigint)), \
@@ -605,13 +619,14 @@ pub async fn para(
     .bind(&porque)
     .bind(d.devolver)
     .bind(Value::from(voltas))
+    .bind(fica)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
     if nova.is_none() {
         return Err(Erro::VersaoAntiga);
     }
-    // A sessão feita e nunca paga larga a parcela que saiu do caixa. O repasse dela espera, e não entra sozinho.
+    // A sessão ligada a uma parcela que saiu do caixa larga dela. O repasse dela espera, e não entra sozinho.
     sqlx::query(
         "update producao p set lancamento_id = null, desconto = greatest(p.desconto - p.abatido, 0), abatido = 0, \
             desconto_nome = nullif(p.desconto_nome, 'Abatido no pagamento'), versao = p.versao + 1 \

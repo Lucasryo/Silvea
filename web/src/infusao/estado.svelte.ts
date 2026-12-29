@@ -4,6 +4,7 @@ import { copia, igual, type Copia } from '../nucleo/guarda';
 import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
 import type { Id, Infusao, Instante, ItemInfusao } from '../nucleo/tipos';
+import { aindaValem, ligaAvisos } from '../receita/avisa';
 import { faltaNoItem, limpo, novoItem } from './conta';
 
 interface Escrita { indicacao: string; orientacao: string; inicio: Instante | null; itens: ItemInfusao[] }
@@ -46,9 +47,8 @@ export class Folha {
     this.f = escrita(d);
     this.#avisa(d, d.itens);
   }
-  /** O aviso fala da posição na lista que subiu, não na de agora. */
   #avisa(d: Infusao, de: ItemInfusao[]): void {
-    this.avisos = d.avisos.flatMap((a) => (de[a.item] ? [{ ...a, chave: de[a.item]!.id }] : []));
+    this.avisos = ligaAvisos(d.avisos, de.map((i) => i.id));
   }
   async #manda(f: Escrita, versao: number, segura = false): Promise<Infusao> {
     const d = await pede<Infusao>('PUT', `/infusoes/${this.dados.id}`, { versao, ...escrita(f) }, { tentativas: 1, segura });
@@ -74,7 +74,7 @@ export class Folha {
   }
   poe(p: Partial<Escrita>): void {
     this.f = { ...this.f, ...p };
-    this.avisos = this.avisos.filter((a) => this.f.itens.some((i) => i.id === a.chave));
+    this.avisos = aindaValem(this.avisos, this.f.itens.map((i) => i.id));
     this.#fila.poe(this.f);
   }
   muda(id: Id, p: Partial<ItemInfusao>): void {

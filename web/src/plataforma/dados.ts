@@ -186,6 +186,6 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
 }
 /** Quem está no ar paga; quem está chegando, ainda não. */
 export const paga = (c: Pick<ClinicaDaPlataforma, 'situacao'>): boolean => c.situacao === 'ativa' || c.situacao === 'atencao';
-/** O combinado com a clínica, ou o preço do plano dela. */
-export const precoReal = (c: Pick<ClinicaDaPlataforma, 'valor' | 'plano'>, planos: Plano[]): number => c.valor ?? planos.find((p) => p.id === c.plano.id)?.preco ?? 0;
+/** O que ela paga por mês hoje: o combinado, ou o preço do plano, menos o desconto que ainda vale. É a mesma conta da Receita. */
+export const precoReal = (c: Pick<ClinicaDaPlataforma, 'valor' | 'plano' | 'desconto'>, planos: Plano[]): number => Math.max(0, (c.valor ?? planos.find((p) => p.id === c.plano.id)?.preco ?? 0) - (c.desconto?.valor ?? 0));
 export const precoDe = (p: Plano | undefined): string => (p ? `${reais(p.preco)} por mês` : '');

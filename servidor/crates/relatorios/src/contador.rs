@@ -371,7 +371,7 @@ async fn monta(tx: &mut Tx, s: &Sessao, mes: &str, com_repasse: bool) -> Respost
          union all select 'nota_sem_xml', count(*), null from notas n \
            where n.chave is not null and n.ambiente = 1 and n.competencia between $1 and $2 \
              and not exists (select 1 from nota_arquivos a where a.nota_id = n.id and a.tipo = 'nfse') \
-         union all select 'repasse_aberto', count(*), sum(valor)::bigint from producao \
+         union all select 'repasse_aberto', count(*), sum(valor - abatido)::bigint from producao \
            where $4 and mes = $1 and situacao = 'recebido' and fechamento_id is null \
          union all select 'sem_papel', count(*), sum(valor)::bigint from lancamentos l \
            where l.situacao = 'confirmado' and l.tipo = 'entrada' and l.paciente_id is not null and l.convenio_id is null and l.trazido_de is null \

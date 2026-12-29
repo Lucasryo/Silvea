@@ -147,6 +147,8 @@ export interface ClinicaDaPlataforma {
   passo: number;
   aviso: string | null;
   plano: { id: string; nome: string };
+  /** O desconto que ainda vale. */
+  desconto?: { valor: number; ate: Dia | null; motivo: string } | null;
   responsavel: string;
   desde: Dia;
   usuarios: number;

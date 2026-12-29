@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { vigia } from '../../dinheiro/fonte.svelte';
   import { le, recado } from '../../nucleo/api';
+  import { avisos } from '../../nucleo/avisos.svelte';
   import { sessao } from '../../nucleo/sessao.svelte';
   import type { Id } from '../../nucleo/tipos';
   import { origemDe, type Origem } from '../../pecas/lugar';
@@ -13,7 +14,7 @@
   import { COMODOS, comodoDe, emTexto, tiposDe, type ComodoId } from './regra';
 
   /** A casa da pessoa, cômodo por cômodo: o risco, o que se combinou e o que já mudou. */
-  interface Props { paciente: Id; nome: string; atendimento: Id; leitura: boolean; ontexto: (t: string) => void; onmudou: () => void }
+  interface Props { paciente: Id; nome: string; atendimento: Id; leitura: boolean; ontexto: (t: string) => (() => void) | undefined; onmudou: () => void }
   const { paciente, nome, atendimento, leitura, ontexto, onmudou }: Props = $props();
   const quem = $derived(nome.split(' ')[0]!);
   const edita = $derived(!leitura && sessao.pode('EditarProntuario'));
@@ -22,6 +23,10 @@
   let vez = $state<ComodoId | null>(null);
   let pop = $state.raw<{ a: Achado | null; lugar: ComodoId; tipo: string | null; de: Origem } | null>(null);
   const busca = (): Promise<void> => le<{ itens: Achado[] }>(`/pacientes/${paciente}/mapas/casa`).then((r) => { l = r.itens; erro = ''; }, (e: unknown) => void (erro = recado(e)));
+  function poe(): void {
+    const volta = ontexto(texto);
+    if (volta) avisos.mostra('Entrou na evolução.', volta);
+  }
   onMount(() => {
     void busca();
     return vigia(['mapa'], () => void busca());
@@ -53,7 +58,7 @@
           <Lista itens={itens.filter((a) => a.lugar === c.v)} tipos={c.riscos} titulo={c.t} passou="Resolvido" vazio="Nada marcado {c.em}." onabre={abre} />
           {#if edita && falta.length}<section><h3>O que você achou {c.em}?</h3><div class="chips">{#each falta as r (r.v)}<button class="pilula" onclick={(e) => (pop = { a: null, lugar: c.v, tipo: r.v, de: origemDe(e) })}>{r.t}</button>{/each}</div></section>{/if}
         {:else}
-          <header class="linha larga"><h2>{comodos.length ? `A casa de ${quem}` : `Por onde ${quem} anda em casa?`}</h2>{#if texto && !leitura}<button class="bt solto" onclick={() => ontexto(texto)}>Pôr na evolução</button>{/if}</header>
+          <header class="linha larga"><h2>{comodos.length ? `A casa de ${quem}` : `Por onde ${quem} anda em casa?`}</h2>{#if texto && !leitura}<button class="bt solto" onclick={poe}>Pôr na evolução</button>{/if}</header>
           {#each comodos as x (x.v)}<Lista itens={itens.filter((a) => a.lugar === x.v)} tipos={tiposDe(x.v)} titulo={x.t} passou="Resolvido" vazio="" onabre={abre} />
           {:else}<p class="apoio">{edita ? 'Toque num cômodo e marque o risco que você viu, ou que a pessoa contou. O que se combina já vem escrito, para você ajustar.' : 'Ninguém marcou nada na casa.'}</p>{/each}
         {/if}

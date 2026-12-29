@@ -88,6 +88,25 @@ pub fn parecido(dito: &str, nomes: [Option<&str>; 2]) -> u8 {
         .unwrap_or(0)
 }
 
+/// O que o aparelho disse não bate com a ficha escolhida: a frase que a tela mostra antes de ligar.
+pub fn outra_pessoa(
+    dito: &Value,
+    nomes: [Option<&str>; 2],
+    nascimento: Option<time::Date>,
+) -> Option<String> {
+    let nome = dito["nome"].as_str().unwrap_or("");
+    let ficha = nomes[1].or(nomes[0]).unwrap_or("");
+    if !palavras(nome).is_empty() && parecido(nome, nomes) < 2 {
+        return Some(format!("O aparelho disse {nome}, e esta ficha é de {ficha}. É a mesma pessoa?"));
+    }
+    match (dito["nascimento"].as_str(), nascimento.map(|d| d.to_string())) {
+        (Some(a), Some(b)) if a != b => {
+            Some(format!("O nascimento que o aparelho disse não é o da ficha de {ficha}. É a mesma pessoa?"))
+        }
+        _ => None,
+    }
+}
+
 /// O que o arquivo diz da pessoa.
 #[derive(Debug, Clone, Default)]
 pub struct Dito {

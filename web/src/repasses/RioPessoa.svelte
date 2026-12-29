@@ -12,7 +12,7 @@
   const menos = (v: number): string => (v ? comSinal(-v) : reais(0));
   const v = $derived<{ q: Qual | 'ajuste'; y: number; t: string; s: string; v: string; c?: string }[]>([
     { q: 'produzido', y: 0, t: 'Produzido', s: plural(r.linhas, 'atendimento', 'atendimentos'), v: reais(r.produzido) },
-    { q: 'nao_entrou', y: 62, t: 'Ainda não entrou', s: r.nao_entrou ? (r.retido ? `segura ${reais(r.retido)} do repasse` : 'não muda o valor fixo') : 'todo o dinheiro entrou', v: menos(r.nao_entrou), ...(r.nao_entrou && { c: 'atencao' }) },
+    { q: 'nao_entrou', y: 62, t: 'Ainda não entrou', s: r.nao_entrou ? (r.retido ? `segura ${reais(r.retido)} do repasse` : r.sem_regra.length ? 'sem regra de repasse ainda' : 'não muda o valor fixo') : 'todo o dinheiro entrou', v: menos(r.nao_entrou), ...(r.nao_entrou && { c: 'atencao' }) },
     { q: 'descontos', y: 124, t: 'Descontos', s: r.descontos ? 'taxa e material' : 'nada descontado', v: menos(r.descontos) },
     { q: 'base', y: 178, t: 'Base', s: 'entrou, já sem descontos', v: reais(r.base) },
     { q: 'fica', y: 236, t: r.fica < 0 ? 'A clínica completa' : 'Fica na clínica', s: r.fica < 0 ? 'o valor fixo passou da base' : 'base menos o repasse', v: r.fica < 0 ? comSinal(-r.fica) : menos(r.fica) },
@@ -38,6 +38,7 @@
     {/each}
     <button class="recebe" onclick={(e) => onver('a_receber', origemDe(e))} onpointerenter={() => (aceso = 'a_receber')} onpointerleave={() => (aceso = null)}><span>{r.a_receber < 0 ? 'Fica devendo' : 'A receber'}</span><strong>{reais(Math.abs(r.a_receber))}</strong></button>
   </div>
+  {#if so && r.sem_regra.length}<p class="apoio" role="status">{r.sem_regra.length === 1 ? '1 atendimento ainda não tem' : `${r.sem_regra.length} atendimentos ainda não têm`} regra de repasse, e por isso não {r.sem_regra.length === 1 ? 'soma' : 'somam'} aqui. Fale com quem cuida dos repasses.</p>{/if}
   <div class="linha">{#if !so}<button class="bt cresce" onclick={(e) => onver('a_receber', origemDe(e))}>Ver linha a linha</button>{/if}{#if onpapel}<button class="bt cresce" onclick={(e) => onpapel(origemDe(e))}>Ver no papel</button>{/if}</div>
 </section>
 

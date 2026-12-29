@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daLinha, desdeAUltima, dosExames, dosMovimentos, dosOrcamentos, junta, porDia, type Evento, type TipoEvento } from './historia';
+import { DA_ABA, daLinha, dasInfusoes, desdeAUltima, dosExames, dosMovimentos, dosOrcamentos, junta, porDia, type Evento, type TipoEvento } from './historia';
 
 const dia = (q: string): string => q.slice(0, 10);
 const e = (tipo: TipoEvento, d: string, o: Partial<Evento> = {}): Evento => ({ chave: `${tipo}:${o.id ?? d}`, tipo, id: d, dia: d, quando: `${d}T12:00:00Z`, titulo: tipo, texto: '', quem: null, prof: null, ...o });
@@ -45,6 +45,13 @@ describe('a linha do tempo única', () => {
     const [x] = dosExames([{ id: 'x', nome: 'Hemograma', feito_em: '2026-12-03', laboratorio: null, anexo_id: null, registrado_por: '', registrado_em: '2026-12-04T10:00:00Z', retirado_em: null, retirado_motivo: null, versao: 1, itens: [i('TSH', 'acima'), i('Glicose', 'dentro')] }]);
     expect(x!.texto).toBe('TSH 4,9');
     expect(x!.etiqueta?.t).toBe('1 fora da faixa');
+  });
+  it('a infusão encerrada fica na história, com o que foi dado, e abre a folha', () => {
+    const f = { id: 'f', situacao: 'encerrada' as const, indicacao: 'Infecção urinária', medicamentos: ['Ceftriaxona', 'Dipirona'], profissional: 'Dra. Marina', criada_em: '2026-12-20T10:00:00Z', assinada_em: '2026-12-20T10:05:00Z', encerrada_em: '2026-12-21T12:00:00Z' };
+    const [a, b] = dasInfusoes([f, { ...f, id: 'g', situacao: 'suspensa' }], dia);
+    expect(a).toMatchObject({ chave: 'infusao:f', tipo: 'infusao', dia: '2026-12-21', texto: 'Ceftriaxona, Dipirona. Infecção urinária', quem: 'Dra. Marina', etiqueta: undefined });
+    expect(b!.etiqueta?.t).toBe('suspensa');
+    expect(DA_ABA.consultas).toContain('infusao');
   });
   it('orçamento desfeito fica escrito assim, sem valor a pagar', () => {
     const o = { id: 'o', titulo: 'Clareamento', parcelas: 1, a_pagar: 50_000, profissional_id: null, criado_em: '2026-12-21T12:00:00Z', enviado_em: null };

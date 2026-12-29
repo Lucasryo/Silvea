@@ -26,7 +26,7 @@
   let vez = $state('');
   let copiada = $state('');
   let pop = $state.raw<Origem | null>(null);
-  let larga = $state(innerWidth > 1000);
+  let larga = $state(innerWidth > 1180);
   const ASSUNTO = { confirmacao: 'Confirmar horário', aviso: 'Aviso', retorno: 'Chamar de volta' };
   async function busca(): Promise<void> {
     try {
@@ -78,7 +78,7 @@
   }
 </script>
 
-<svelte:window onresize={() => (larga = innerWidth > 1000)} />
+<svelte:window onresize={() => (larga = innerWidth > 1180)} />
 
 {#snippet folha(x: Mensagem, depois: () => void)}
   <div class="pilha">
@@ -148,7 +148,18 @@
   .etiqueta {
     justify-self: start;
   }
-  @media (max-width: 1000px) {
+  /* A prévia ocupa o que sobra ao lado do nome, sem empurrar a linha. */
+  @media (min-width: 761px) {
+    tr.toca td.um .nome {
+      display: flex;
+      align-items: baseline;
+    }
+    tr.toca td.um .corta {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+  }
+  @media (max-width: 1180px) {
     .duas {
       grid-template-columns: minmax(0, 1fr);
     }

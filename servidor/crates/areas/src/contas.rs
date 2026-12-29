@@ -26,6 +26,8 @@ pub enum Sexo {
 pub struct Quem {
     pub idade: Option<u16>,
     pub sexo: Option<Sexo>,
+    /// A última altura medida, só do adulto: vale na conta de quem hoje só mediu o peso.
+    pub altura: Option<f64>,
 }
 
 impl Quem {
@@ -36,7 +38,7 @@ impl Quem {
             Some("intersexo") => Some(Sexo::Intersexo),
             _ => None,
         };
-        Self { idade, sexo }
+        Self { idade, sexo, altura: None }
     }
 }
 
@@ -69,7 +71,8 @@ impl Mesa<'_> {
         let mut sai = [0.0; N];
         let mut faltam = vec![];
         for (i, id) in ids.iter().enumerate() {
-            match self.v.get(*id).and_then(Value::as_f64) {
+            let de_antes = self.q.altura.filter(|_| *id == "altura");
+            match self.v.get(*id).and_then(Value::as_f64).or(de_antes) {
                 Some(v) => sai[i] = v,
                 None => faltam.push(self.f.campo(id).map_or("", |c| c.curto)),
             }
@@ -210,8 +213,8 @@ mod testes {
     use super::*;
     use crate::fichas::acha;
 
-    const ELE: Quem = Quem { idade: Some(40), sexo: Some(Sexo::Homem) };
-    const ELA: Quem = Quem { idade: Some(30), sexo: Some(Sexo::Mulher) };
+    const ELE: Quem = Quem { idade: Some(40), sexo: Some(Sexo::Homem), altura: None };
+    const ELA: Quem = Quem { idade: Some(30), sexo: Some(Sexo::Mulher), altura: None };
 
     fn conta(ficha: &str, v: Value, q: Quem) -> Feitas {
         faz(acha(ficha).unwrap(), &serde_json::from_value(v).unwrap(), q)

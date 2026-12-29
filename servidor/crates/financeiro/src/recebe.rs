@@ -189,6 +189,14 @@ pub async fn na_visita(
         if preco.is_none() && r.contas.is_empty() {
             r.contas = daqui(&v, entrou.is_none().then_some(r.valor));
         }
+        // A consulta que acabou já virou atendimento a receber. Quem paga o preço dela paga esse atendimento, mesmo sem dizer
+        // qual: a tela aberta antes do fim ainda não o mostrava, e sem isto ele seria cobrado de novo.
+        if preco.is_some() && r.contas.is_empty() {
+            let f = v["feitos"].as_array().map(Vec::as_slice).unwrap_or_default();
+            if f.iter().filter_map(|x| x["valor"].as_i64()).sum::<i64>() == preco.unwrap_or(0) {
+                r.feitos = f.iter().filter_map(|x| x["id"].as_str()?.parse().ok()).collect();
+            }
+        }
         preco.or_else(|| r.contas.is_empty().then_some(r.valor))
     };
     let onde = Onde { paciente, compromisso: (!r.a_parte).then_some(compromisso) };

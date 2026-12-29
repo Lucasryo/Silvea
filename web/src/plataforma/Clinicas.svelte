@@ -85,7 +85,7 @@
             <td class="tres estado"><Saude {s} />{#if c.pedidos.length}<small class="pediu">Pediu {plural(c.pedidos.length, 'recurso', 'recursos')}</small>{/if}</td>
             <td class="larga contrato">{#if c.situacao === 'implantacao'}<span class="gotas" aria-hidden="true">{#each PASSOS as _, k (k)}<i class={{ cheia: k < c.passo - 1, vez: k === c.passo - 1 }}></i>{/each}</span><small>{c.passo} de 5, {PASSOS[c.passo - 1]!.toLowerCase()}</small>{:else}<span class={['etiqueta', SITUACAO[c.situacao].tom]}>{SITUACAO[c.situacao].t}</span>{/if}</td>
             <td class="dois">{#if p?.usuarios_ate}<span class="cabe">{c.usuarios} de {p.usuarios_ate}<i style:--p={Math.min(1, c.usuarios / p.usuarios_ate)} class={{ cheio: c.usuarios >= p.usuarios_ate }}></i></span>{:else}{c.usuarios}{/if}</td>
-            <td class="larga">{c.plano.nome}<small>{reais(precoReal(c, planos))} por mês{c.valor === null ? '' : ', combinado'}</small></td>
+            <td class="larga">{c.plano.nome}<small>{reais(precoReal(c, planos))} por mês{c.desconto ? ', com desconto' : c.valor === null ? '' : ', combinado'}</small></td>
             <td class="quatro apagado">{usou(c, agora)}</td>
             <td class="acao">{#if c.situacao === 'implantacao' && posso('clientes')}<button class="bt" onclick={() => passo(c)}>{c.passo < 5 ? 'Passo pronto' : 'Pôr no ar'}</button>{/if}</td>
           </tr>

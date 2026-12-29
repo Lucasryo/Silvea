@@ -76,7 +76,7 @@
 {#if !d.aparelhos}<Osso n={6} />
 {:else}
   <div class="alto">
-    <div class="escolhe" role="radiogroup" aria-label="Aparelho">{#each itens as x (x.id)}<button class="pilula" role="radio" aria-checked={x.id === a?.id} onclick={() => { qual = x.id; f = null; recuo = 0; }}>{x.nome}{#if !x.ativo}<small> fora de uso</small>{/if}</button>{/each}</div>
+    <div class="escolhe" role="radiogroup" aria-label="Aparelho">{#each itens as x (x.id)}<button class="pilula" role="radio" aria-checked={x.id === a?.id} onclick={() => { if (x.id !== a?.id) { qual = x.id; f = null; recuo = 0; } }}>{x.nome}{#if !x.ativo}<small> fora de uso</small>{/if}</button>{/each}</div>
     {#if configura}<button class={['bt', { tinta: !itens.length }]} onclick={(e) => (pop = { q: 'aparelho', a: null, de: origemDe(e) })}>Aparelho novo</button>{/if}
   </div>
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => a && busca(a.id)}>Tentar de novo</button></p>{/if}

@@ -12,6 +12,7 @@
   import { ErroApi, le, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
+  import { Leitura } from '../nucleo/leitura.svelte';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import type { Mudou } from '../nucleo/aovivo';
   import { rota } from '../nucleo/rota.svelte';
@@ -26,17 +27,17 @@
   import { videoAqui } from '../video/aqui.svelte';
   import { semTitulos } from '../ia/rascunho';
   import type { OGravador } from '../ia/gravador.svelte';
-  import type { Atendimento, Frase, Compromisso, DocumentoCurto, ModeloDocumento, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
+  import type { Atendimento, Frase, Compromisso, DocumentoCurto, ModeloDocumento, RespostasDele } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Escrita from './Escrita.svelte';
-  import { blocos, entende, faltas, juntaParte, lacunas, remediosDitos, type Achado, type Falta } from './evolucao';
+  import { blocos, entende, faltas, jaEsta, juntaParte, lacunas, remediosDitos, type Achado, type Falta } from './evolucao';
   import { Ficha } from './ficha.svelte';
   import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
-  import { alergiaContada, antesDesta, atendimento, leAnterior, linhaDe, respostasDe } from './linha';
+  import { alergiaContada, atendimento, consultasDe, leAnterior, respostasDe } from './linha';
   import { frasesDe } from './prontas';
   import { temVoz, voz } from './voz.svelte';
 
@@ -69,8 +70,9 @@
     untrack(() => void (abertas.includes(q) || q === 'texto' || abertas.push(q)));
   });
   const vaiParte = (q: ParteId): void => rota.vai(q === 'texto' ? `/atendimento/${a.id}` : `/atendimento/${a.id}/${q}`, true);
-  /** Devolve a volta: tira só o que entrou, mesmo que a pessoa já tenha escrito mais. */
-  const poeNoTexto = (t: string): (() => void) => {
+  /** Devolve a volta: tira só o que entrou, mesmo que a pessoa já tenha escrito mais. Sem volta, o bloco já estava lá. */
+  const poeNoTexto = (t: string): (() => void) | undefined => {
+    if (jaEsta(f.texto, t)) return void avisos.mostra('Isto já está na evolução.');
     f.escreve(f.texto.trim() ? `${f.texto.trimEnd()}\n\n${t}` : t);
     return () => {
       const i = f.texto.lastIndexOf(t);
@@ -91,9 +93,17 @@
   let mediu = $state(0);
   let corpoFalhou = $state(false);
   let frases = $state.raw<Frase[]>([]);
-  let passos = $state.raw<PassoDaLinha[]>([]);
-  let ultima = $state.raw<Atendimento | null>(null);
-  let contou = $state.raw<RespostasDele | null>(null);
+  /** A história só diz "Primeira vez aqui" depois de lida. Enquanto não chega, ou se a leitura falha, a tela diz isso. */
+  // svelte-ignore state_referenced_locally
+  const historia = new Leitura(() => consultasDe(a.paciente.id, a.id));
+  const passos = $derived(historia.valor ?? []);
+  const anterior = new Leitura<Atendimento | null>(() => (passos[0] ? leAnterior(passos[0]) : Promise.resolve(null)));
+  const ultima = $derived(anterior.valor ?? null);
+  /** O que a pessoa respondeu no celular. Sem consulta marcada ou sem resposta, o cartão nem aparece. */
+  // svelte-ignore state_referenced_locally
+  const respostas = new Leitura<RespostasDele | null>(() => (a.compromisso_id ? respostasDe(a.compromisso_id) : Promise.resolve(null)));
+  const contou = $derived(respostas.valor ?? null);
+  const leituras = [historia, anterior, respostas];
   /** O que já foi resolvido na margem continua resolvido quando a pessoa vai à receita ou ao atestado e volta. */
   // svelte-ignore state_referenced_locally
   const margem = daConsulta(a.id);
@@ -126,10 +136,6 @@
     indo = false;
   }
   const lerFrases = (): Promise<void> => le<{ itens: Frase[] }>('/frases').then((r) => void (frases = r.itens));
-  /** O que a pessoa respondeu no celular. Sem consulta marcada ou sem resposta, o cartão nem aparece. */
-  function lerContou(): void {
-    if (a.compromisso_id) respostasDe(a.compromisso_id).then((x) => (contou = x), () => {});
-  }
   function buscaCorpo(): void {
     corpoFalhou = false;
     import('../corpo/Corpo.svelte').then((m) => (Corpo3d = m.default), () => (corpoFalhou = true));
@@ -158,12 +164,9 @@
       }
     }
     if (f.minha) lerFrases().catch(() => {});
-    lerContou();
+    void respostas.le();
     lerPapeis();
-    linhaDe(a.paciente.id).then((l) => {
-      passos = antesDesta(l, a.id);
-      if (passos[0]) leAnterior(passos[0]).then((x) => (ultima = x)).catch(() => {});
-    }).catch(() => {});
+    void historia.le();
     // O corpo vem depois da folha: escrever não espera o modelo.
     const t = setTimeout(() => {
       // Só quem aponta onde dói tem o corpo ao lado. Nas outras, o lado é das medidas no tempo.
@@ -187,9 +190,13 @@
       clearTimeout(t);
       clearTimeout(cedo);
       for (const s of soltas) s();
+      for (const l of leituras) l.larga();
       vivo.contas?.larga();
       f.larga();
     };
+  });
+  $effect(() => {
+    if (passos[0]) untrack(() => void anterior.le());
   });
   $effect(() => {
     if (f.outro) pop = { q: 'conflito' };
@@ -237,7 +244,7 @@
     { salvo: `Salvo às ${horaDe(f.salvoEm, sessao.fuso)}`, salvando: 'Salvando', sem_conexao: 'Sem conexão. Guardado neste computador', conflito: 'O texto mudou em outro lugar', recusado: f.recusa || 'Não foi salvo' }[f.estado],
   );
   /** Remédios das receitas assinadas da última vez: o que ela já toma. */
-  const contada = $derived(alergiaContada(contou, f.dados.alergias));
+  const contada = $derived(alergiaContada(f.dados.alergias_contadas, f.dados.alergias));
   const remedios = $derived((ultima?.receitas ?? []).filter((r) => r.situacao === 'assinada').flatMap((r) => r.itens).slice(0, 2));
 
   function age(x: Achado, de: Origem): void {
@@ -333,7 +340,7 @@
 <svelte:window
   onbeforeunload={sai}
   onpagehide={() => f.despede()}
-  ononline={() => f.acorda()}
+  ononline={() => { f.acorda(); for (const l of leituras) l.acorda(); }}
   onkeydown={(e) => {
     if (e.key === 'F2' && f.minha && !document.querySelector('dialog[open]')) {
       e.preventDefault();
@@ -370,8 +377,11 @@
       <button class="cel" onclick={(e) => (pop = { q: 'ultima', de: origemDe(e) })}>
         <span class="cresce"><b class="corta">{alta(diaLongo(doDia(passos[0].quando)).split(', ')[1]!)}</b><small class="corta">{ultima?.marcas[0] ? `${nomeDaMarca(ultima.marcas[0])}, ${dizMarca(ultima.marcas[0])}` : (passos[0].resumo ?? `Com ${passos[0].profissional ?? ''}`)}</small></span>
       </button>
+    {:else if historia.estado === 'lendo'}<div class="cel" role="status"><span><b>Lendo a história</b><small>As consultas de antes aparecem aqui</small></span></div>
+    {:else if historia.estado === 'falhou'}<button class="cel" onclick={() => void historia.le()}><span class="cresce"><b>Não deu para ler a história</b><small>Toque para tentar de novo</small></span></button>
     {:else}<div class="cel"><span><b>Primeira vez aqui</b><small>Sem {pal.ato} anterior</small></span></div>{/if}
-    {#if contou}<button class={['cel', { contou: contou.situacao === 'enviada' }]} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || contou.perguntas?.[0]?.resposta || 'Toque para ler'}</small></span></button>{/if}
+    {#if contou}<button class={['cel', { contou: contou.situacao === 'enviada' }]} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || contou.perguntas?.[0]?.resposta || 'Toque para ler'}</small></span></button>
+    {:else if respostas.estado === 'falhou'}<button class="cel" onclick={() => void respostas.le()}><span class="cresce"><b>Não deu para ler o que contou</b><small>Toque para tentar de novo</small></span></button>{/if}
     {#each remedios as r (r.nome)}
       <button class="cel" disabled={!f.minha || !sis.receita || !sessao.pode('Prescrever')} onclick={() => vaiReceita()}><span class="cresce"><b class="corta">{r.nome}</b><small class="corta">{comoTomar(r) || (r.continuo ? 'uso contínuo' : '')}</small></span></button>
     {/each}
@@ -480,7 +490,7 @@
   {#await import('./PopUltima.svelte') then { default: PopUltima }}<PopUltima {nome} {passos} {de} leitura={!f.minha} onfecha={fecha} onpuxa={(k, t) => f.escreve(juntaParte(f.texto, k, t))} onmarcas={puxaMarcas} />{/await}
 {:else if pop?.q === 'contou' && contou}
   {const de = $derived(pop.de)}{const x = $derived(contou)}
-  {#await import('./PopRespostas.svelte') then { default: PopRespostas }}<PopRespostas {x} {de} leitura={!f.minha} onfecha={fecha} onpuxa={(t) => f.escreve(juntaParte(f.texto, 'queixa', t))} onconfere={lerContou} />{/await}
+  {#await import('./PopRespostas.svelte') then { default: PopRespostas }}<PopRespostas {x} {de} leitura={!f.minha} onfecha={fecha} onpuxa={(t) => f.escreve(juntaParte(f.texto, 'queixa', t))} onconfere={() => void respostas.le()} />{/await}
 {:else if pop?.q === 'modelos' || pop?.q === 'frases'}
   {const q = $derived(pop.q)}{const de = $derived(pop.de)}
   {#await import('./PopTexto.svelte') then { default: PopTexto }}<PopTexto {q} {de} {frases} area={sis.id} prontas={frasesDe(sis.id)} selecao={escrita?.selecao() ?? ''} temTexto={lido.length > 0} onfecha={fecha} extras={partesDela.filter((x) => x.id !== 'imagens' && x.id !== 'calculos').length > 1 ? [] : ([['modelos_especialidade', 'medidas', 'Medidas e escalas'], ['vacinas', 'vacinas', 'Carteira de vacinas']] as const).filter(([m]) => sessao.tem(m)).map(([, q, nome]) => ({ nome, faz: () => (pop = { q, de }) }))} onmudou={lerFrases} onfrase={(t) => escrita?.insere(t)}

@@ -39,6 +39,7 @@ export const faltam = (p: Pacote): number => Math.max(0, p.total - p.feitas);
 export const vivo = (p: Pacote): boolean => !p.parado_em && faltam(p) > 0;
 /** A frase de cada pacote: o que mais importa saber agora, uma coisa só. */
 export function situacao(p: Pacote): { t: string; pesa: boolean } {
+  if (p.parado_em && p.a_receber) return { t: `Parou em ${diaCurto(p.parado_em)}, falta pagar ${reais(p.a_receber)}`, pesa: true };
   if (p.parado_em) return { t: `Parou em ${diaCurto(p.parado_em)}${p.a_devolver ? `, ${reais(p.a_devolver)} a devolver` : p.devolvido ? `, ${reais(p.devolvido)} de volta à pessoa` : ''}`, pesa: false };
   if (p.venceu) return { t: `Venceu em ${diaCurto(p.validade!)} com ${plural(faltam(p), 'sessão', 'sessões')}`, pesa: true };
   if (p.atrasado) return { t: `${reais(p.atrasado)} em atraso`, pesa: true };
@@ -46,6 +47,13 @@ export function situacao(p: Pacote): { t: string; pesa: boolean } {
   if (p.passou) return { t: `Já fez ${reais(p.passou)} a mais do que pagou`, pesa: true };
   if (!p.proxima) return { t: 'Nada marcado', pesa: true };
   return { t: `Próxima em ${diaCurto(p.proxima)}`, pesa: false };
+}
+/** O que acontece com as parcelas abertas ao parar. O já atendido fica a receber, menos quando a clínica devolve dinheiro. */
+export function dasParcelas(p: Pick<Pacote, 'a_receber' | 'passou'>, devolver: Centavos | null): string {
+  if (!p.a_receber) return '';
+  const fica = devolver ? 0 : Math.min(p.passou, p.a_receber);
+  if (!fica) return 'As parcelas abertas saem do caixa.';
+  return `${reais(fica)} continuam a receber.${fica < p.a_receber ? ' O resto das parcelas sai do caixa.' : ''}`;
 }
 export function resumo(p: Pacote): string {
   const f = faltam(p);

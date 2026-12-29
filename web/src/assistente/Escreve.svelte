@@ -239,7 +239,7 @@
     box-shadow: 0 0 0 3px var(--suave), var(--sombra);
   }
   form :global(.bt) {
-    min-height: 38px;
+    min-height: max(38px, var(--alvo));
     border-radius: 999px;
   }
   .vai {
@@ -362,6 +362,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--tinta-3);
+  }
+  /* No dedo a caixa e o Falar têm 44, como todo alvo. */
+  @media (pointer: coarse) {
+    textarea {
+      min-height: 44px;
+      padding-block: 11px;
+    }
   }
   @media (hover: none) {
     .tira {

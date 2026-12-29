@@ -11,7 +11,7 @@
   import Fio from './Fio.svelte';
   import PopLigacao from './PopLigacao.svelte';
   import Registro from './Registro.svelte';
-  import { quandoFoi, saudeDe, separa, type Ligacao } from './tipos';
+  import { propria, quandoFoi, saudeDe, separa, type Ligacao } from './tipos';
 
   /** A clínica ligada a outros sistemas: o que está ligado e como vai, no alto; o que dá para ligar, embaixo. */
   const f = new Fonte<{ itens: Ligacao[] }>(() => '/ligacoes');
@@ -21,7 +21,7 @@
   const temApi = $derived(sessao.tem('api')), temImagem = $derived(sessao.tem('imagens'));
   const aba = $derived(parte === 'aparelhos' || !temApi ? 'aparelhos' : parte === 'registro' ? 'registro' : 'todas');
   const v = $derived(separa(f.v?.itens ?? []));
-  const aberta = $derived(f.v?.itens.find((x) => x.id === parte && x.estado !== 'espera_contrato'));
+  const aberta = $derived(f.v?.itens.map(propria).find((x) => x.id === parte && x.estado !== 'espera_contrato'));
   const mal = $derived(v.ligadas.filter((x) => x.estado === 'com_problema'));
   const quando = $derived(quandoFoi(sessao.fuso, sessao.hoje));
   let de = $state.raw<Origem | undefined>();
@@ -39,7 +39,7 @@
   {#if f.v}
     <p class="frase">{#if mal.length}{mal.length === 1 ? `1 ligação precisa de você: ${mal[0]!.nome}.` : `${mal.length} ligações precisam de você.`} <span>O trabalho segue, e a fila espera.</span>{:else if v.ligadas.length}{plural(v.ligadas.length, 'ligação funcionando', 'ligações funcionando')}. <span>Nenhuma leva prontuário, receita nem exame.</span>{:else}Nada ligado ainda. <span>A Silvea não fala com ninguém de fora sem você mandar.</span>{/if}</p>
     {#if v.ligadas.length}<ul class="ligadas">{#each v.ligadas as l, i (l.id)}<li class="sobe" style:--i={i} style:--d="{300 + i * 140}ms"><button class={{ mal: l.estado === 'com_problema' }} onclick={abre(l.id)}><Fio estado={l.parada ? 'com_problema' : l.estado} /><span class="cresce"><b>{l.nome}</b><small>{#if l.parada}<em>Parada pela Silvea. {l.parada}</em>{:else if l.estado === 'com_problema' && l.saude?.ultimo_erro}<em>{l.saude.ultimo_erro}</em>{:else}{saudeDe(l, quando)}{/if}</small></span><span class="abre">{l.estado === 'com_problema' ? 'Ver o que houve' : 'Abrir'}</span></button></li>{/each}</ul>{/if}
-    {#if v.paraLigar.length}<section aria-label="Para ligar"><h2>Para ligar</h2><div class="grupos">{#each v.paraLigar as g (g.t)}<div class="grupo"><h3>{g.t}</h3><ul>{#each g.v as l (l.id)}<li><button onclick={abre(l.id)}><Fio estado="desligada" /><span class="cresce"><b>{l.nome}</b><small>{l.texto}</small></span><span class="abre">Ligar</span></button></li>{/each}</ul></div>{/each}</div></section>{/if}
+    {#if v.paraLigar.length}<section aria-label="Para ligar"><h2>Para ligar</h2><div class="grupos">{#each v.paraLigar as g (g.t)}<div class="grupo"><h3>{g.t}</h3><ul>{#each g.v as l (l.id)}<li><button onclick={abre(l.id)}><Fio estado="desligada" /><span class="cresce"><b>{l.nome}</b><small>{l.texto}</small></span><span class="abre">{l.id === 'automacao' ? 'Ver como' : 'Ligar'}</span></button></li>{/each}</ul></div>{/each}</div></section>{/if}
     {#if v.esperam.length}<section class="esperam" aria-label="Ainda não dá"><h2>Ainda não dá</h2><ul>{#each v.esperam as l (l.id)}<li><b>{l.nome}</b><span>{l.texto}</span></li>{/each}</ul><p class="apoio">Cada uma depende de um contrato com quem está do outro lado. Quer que alguma venha antes? <a href="/ajuda?assunto=Quero%20ligar" {@attach liga}>Conte para a Silvea</a>.</p></section>{/if}
   {/if}
 </div>{/if}

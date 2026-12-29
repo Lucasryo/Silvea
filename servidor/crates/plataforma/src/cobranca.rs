@@ -188,6 +188,12 @@ pub async fn marca(
             "Confira o valor e o que aconteceu com a mensalidade.",
         ));
     }
+    if m.situacao == "paga" && m.valor == 0 {
+        return Err(Erro::invalido(
+            "nada_entrou",
+            "Escreva quanto entrou. Se o mês não vai ser cobrado, perdoe a mensalidade.",
+        ));
+    }
     let em = match m.em.as_deref() {
         Some(d) => Some(dia(d)?),
         None => Some(hoje()),

@@ -558,3 +558,35 @@ async fn devolucao_e_o_que_voltou_para_quem_pagou(dono: PgPool) {
         (&json!(1), &json!(4000))
     );
 }
+
+/// O convênio pagou 100 de 140: o que ele recusou é glosa, e não dinheiro que entrou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_o_convenio_pagou_a_menos_e_glosa(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas()).await;
+    let c = &b.casas[0];
+    let i = [c.id, c.profissional, c.paciente, novo_id(), c.pessoas[&Cargo::Financeiro].id];
+    for sql in [
+        "insert into convenios (clinica_id, id, nome) select $1, $4, 'Cedro' where $2::uuid is not null and $3::uuid is not null and $5::uuid is not null",
+        "insert into procedimentos (clinica_id, id, nome, preco) select $1, $4, 'Consulta', 14000 where $2::uuid is not null and $3::uuid is not null and $5::uuid is not null",
+        "insert into lancamentos (clinica_id, id, tipo, situacao, descricao, valor, forma, vence_em, dia, confirmado_em, confirmado_por, paciente_id, criado_por) \
+         select $1, $4, 'entrada', 'confirmado', 'Consulta', 10000, 'pix', '2026-12-07', '2026-12-07', now(), $5, $3, $5 where $2::uuid is not null",
+        "insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, convenio_id, lancamento_id, dia, valor, desconto, abatido, situacao, recebido_em) \
+         select $1, $4, $2, $3, $4, $4, $4, '2026-12-07', 14000, 4000, 4000, 'recebido', '2026-12-07' where $5::uuid is not null",
+        "insert into glosas (clinica_id, id, convenio_id, paciente_id, producao_id, motivo, valor, soube_em, criada_por) \
+         select $1, $4, $4, $3, $4, 'pagou_menos', 4000, '2026-12-07', $5 where $2::uuid is not null",
+    ] {
+        roda(&b, sql, &i).await;
+    }
+    let r = um(&b, Cargo::Gerencia, "producao", "").await;
+    assert_eq!(
+        r["total"].as_array().unwrap()[3..],
+        [json!(14000), json!(10000), json!(0), json!(4000)],
+        "{r}"
+    );
+    let r = um(&b, Cargo::Gerencia, "convenios", "").await;
+    assert_eq!(
+        r["linhas"][0].as_array().unwrap()[..6],
+        [json!("Cedro"), json!(1), json!(14000), json!(10000), json!(4000), json!(2857)],
+        "{r}"
+    );
+}

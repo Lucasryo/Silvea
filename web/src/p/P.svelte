@@ -6,7 +6,7 @@
   import Icone from '../pecas/Icone.svelte';
   import Logo from '../pecas/Logo.svelte';
   import { chama, insiste, type Chave, type Porta } from './porta';
-  import { leData, mascaraData, quatro } from './respostas';
+  import { erroDaData, leData, mascaraData, quatro } from './respostas';
   import { tela } from './tela.svelte';
   import type { Aberto } from './tipos';
 
@@ -54,6 +54,7 @@
     if (tem) void abre();
   });
   const dia = $derived(leData(data));
+  const torta = $derived(erroDaData(data));
   const chave = $derived<Chave | null>(qual === 'telefone' ? (fim.length === 4 ? { telefone_final: fim } : null) : dia ? { nascimento: dia } : null);
 </script>
 
@@ -85,7 +86,8 @@
           <label class="campo"><span>Fim do telefone</span><!-- svelte-ignore a11y_autofocus --><input class="entrada data" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="0000" autofocus value={fim} oninput={(e) => (fim = e.currentTarget.value = quatro(e.currentTarget.value))} /></label>
         {:else}
           <p class="diz">Diga sua data de nascimento. Assim, só você abre.</p>
-          <label class="campo"><span>Dia, mês e ano</span><!-- svelte-ignore a11y_autofocus --><input class="entrada data" inputmode="numeric" autocomplete="off" placeholder="00/00/0000" autofocus value={data} oninput={(e) => { data = mascaraData(e.currentTarget.value); e.currentTarget.value = data; }} /></label>
+          <label class="campo"><span>Dia, mês e ano</span><!-- svelte-ignore a11y_autofocus --><input class="entrada data" inputmode="numeric" autocomplete="off" placeholder="00/00/0000" autofocus value={data} oninput={(e) => { data = mascaraData(e.currentTarget.value); e.currentTarget.value = data; erro = ''; }} aria-invalid={torta ? true : undefined} /></label>
+          {#if torta}<p class="erro" role="alert">{torta}</p>{/if}
         {/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         {#if errou && erro}<p class="apoio">Depois de cinco {qual === 'telefone' ? 'tentativas erradas' : 'datas erradas'}, este endereço para de abrir.</p>{/if}

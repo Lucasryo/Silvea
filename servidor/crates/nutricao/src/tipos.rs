@@ -1,4 +1,4 @@
-use nucleo::{Erro, Resposta, Sessao, banco::Tx};
+use nucleo::{Erro, Resposta, Sessao, banco::Tx, registros};
 use serde::{Deserialize, Deserializer, Serialize};
 use time::{Date, OffsetDateTime};
 
@@ -47,6 +47,15 @@ pub fn texto(t: &str, campo: &str, de: usize, ate: usize) -> Resposta<String> {
 /// `texto_invalido`, com o nome do campo.
 pub fn talvez(t: Option<&str>, campo: &str, ate: usize) -> Resposta<Option<String>> {
     Ok(t.map(|t| texto(t, campo, 0, ate)).transpose()?.filter(|t| !t.is_empty()))
+}
+
+/// Em branco limpa; escrito, tem de dar para discar, como no cadastro do paciente.
+pub fn telefone(t: Option<&str>) -> Resposta<Option<String>> {
+    let t = talvez(t, "o telefone", 30)?;
+    if t.as_deref().is_some_and(|t| !registros::telefone_certo(t)) {
+        return Err(Erro::invalido("telefone_invalido", format!("Telefone: {}", registros::TELEFONE_PEDE)));
+    }
+    Ok(t)
 }
 
 /// Minúsculas e sem acento, para comparar o que uma pessoa escreveu com o que está guardado.

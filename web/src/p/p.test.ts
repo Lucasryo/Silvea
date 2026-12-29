@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { convite, momentos, porDia, porTurno } from './marca';
-import { comResposta, faltam, leData, leNumero, mascaraData, nomeInteiro, ondeParou, passosDe, por, quem, Traco, vazias } from './respostas';
+import { comResposta, erroDaData, faltam, leData, leNumero, mascaraData, nomeInteiro, ondeParou, passosDe, por, quem, Traco, vazias } from './respostas';
 import type { Pergunta } from './tipos';
 
 describe('celular do paciente', () => {
@@ -91,4 +91,9 @@ describe('marcar pelo celular', () => {
     expect(m('Começar amanhã')).toEqual([5]);
     expect(m('Se tiver dor. No máximo três por dia.')).toEqual([6]);
   });
+});
+it('data torta diz por quê, e só depois de inteira', () => {
+  expect(['31/0', '14/03/1985'].map(erroDaData)).toEqual(['', '']);
+  expect(erroDaData('31/02/1985')).toContain('não existe');
+  expect(erroDaData('01/01/2999')).toContain('ainda não chegou');
 });

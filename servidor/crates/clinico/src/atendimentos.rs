@@ -28,6 +28,8 @@ pub struct Atendimento {
     paciente: Value,
     alergias: Value,
     alergia_perguntada: Option<Value>,
+    /// O que a pessoa contou pelo celular e ainda não está na ficha.
+    alergias_contadas: Value,
     profissional: Value,
     compromisso_id: Option<Uuid>,
     texto: String,
@@ -65,7 +67,9 @@ macro_rules! tela {
                         'conferida', l.conferida_em is not null) order by l.registrada_em), '[]') \
                     from alergias l where l.paciente_id = a.paciente_id and l.retirada_em is null) as alergias, ",
             crate::avisos::perguntou_de!(),
-            " as alergia_perguntada, \
+            " as alergia_perguntada, ",
+            crate::avisos::contadas_de!("a.paciente_id"),
+            " as alergias_contadas, \
                 (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'texto', d.texto, 'autor', u.nome, \
                         'criado_em', d.criado_em) order by d.criado_em, d.id), '[]') \
                     from adendos d left join usuarios u on u.id = d.usuario_id where d.atendimento_id = a.id) as adendos, \

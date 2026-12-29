@@ -115,6 +115,7 @@ async function quando(c: Caso, prof: Id | null, tipo: Id | null): Promise<void> 
   const { p, m } = c;
   const base = { k: 'quando', nome: 'Quando', jeito: 'quando' as const, precisa: true };
   const trecho = [p.dia?.trecho, p.turno?.trecho, p.hora?.trecho].filter(Boolean).join(' ') || undefined;
+  if (p.naoServe && !p.dia) return c.poe(vazio('quando', 'Quando', 'quando', `${p.naoServe.v} Que dia?`, { trecho: p.naoServe.trecho }));
   const palpite = p.dia?.palpite || p.hora?.palpite;
   // "18/10" dito em dezembro: este ano já passou. A pessoa confirma o ano antes de marcar tão longe.
   const outroAno = p.dia && longe(p.dia.v, m.hoje) && !/\d{4}|\/\d+\/\d|ano que vem/.test(p.dia.trecho) ? `Este ano já passou. É em ${p.dia.v.slice(0, 4)}?` : undefined;
@@ -223,7 +224,8 @@ function tipo(c: Caso): void {
   // Alguém faz, mas não esta pessoa: trocar de serviço sem dizer mudaria o preço.
   const [outro] = pedidos_;
   if (outro && prof) return c.poe(vazio('tipo', 'Serviço', 'escolha', `${prof.curto} não faz ${outro.nome}. Qual serviço?`, { trecho, opcoes: tipos }));
-  if (!tipos[0] || tipos.length > CABEM) return c.poe(vazio('tipo', 'Serviço', 'escolha', 'Qual serviço?', { opcoes: tipos }));
+  // Disse a profissão numa casa de várias, e nenhum serviço tem esse nome: o primeiro da lista seria palpite no preço.
+  if (!tipos[0] || tipos.length > CABEM || (area && sessao.areas.length > 1)) return c.poe(vazio('tipo', 'Serviço', 'escolha', 'Qual serviço?', { trecho, opcoes: tipos }));
   c.poe({ ...base, v: tipos[0].v, t: tipos[0].t, de: 'você não disse' });
 }
 const encaixa = (c: Caso, x: { codigo?: string; message: string }, faz: () => Promise<boolean>): boolean => {
@@ -461,6 +463,7 @@ const DE: Record<Faz, Regra> = {
     titulo: () => 'Desmarcar',
     async junta(c) {
       await quem(c);
+      if (c.p.naoServe && !c.p.dia) return void (c.nao = `${c.p.naoServe.v} Diga o dia certo.`);
       await marcado(c, (x) => ['marcado', 'confirmado', 'chegou'].includes(x.situacao), c.p.dia?.v, c.p.hora?.v, c.p.dia?.trecho);
       await agenda.buscaCatalogo();
       const opcoes = (agenda.catalogo?.motivos ?? []).filter((m) => m.ativo && m.uso === 'cancelamento').map((m) => ({ v: m.nome, t: m.nome }));
@@ -526,6 +529,7 @@ const DE: Record<Faz, Regra> = {
       else if (m.eu.profissional_id) c.poe({ ...base, v: `p:${m.eu.profissional_id}`, t: agenda.prof(m.eu.profissional_id)?.nome ?? '', de: 'a sua agenda' });
       else if (agenda.profissionais.length === 1) c.poe({ ...base, v: `p:${agenda.profissionais[0]!.id}`, t: agenda.profissionais[0]!.nome, de: 'só uma pessoa atende' });
       else c.poe(vazio('prof', 'De quem', 'escolha', 'De quem é a agenda?', { opcoes }));
+      if (p.naoServe && !p.dia) c.nao = `${p.naoServe.v} Diga o dia certo.`;
       const dia = p.dia?.v ?? m.hoje;
       const prof = agenda.prof(p.prof?.v ?? m.eu.profissional_id);
       const turnos = (prof ? [prof] : agenda.profissionais).flatMap((x) => x.expediente.filter((e) => e.dia === diaDaSemana(dia)));
@@ -605,7 +609,7 @@ const DE: Record<Faz, Regra> = {
       c.poe(texto('texto', 'O que é', p.texto, 'Do que é a despesa?'));
       c.poe(p.valor ? { k: 'valor', nome: 'Valor', jeito: 'reais', ...daFrase(p.valor), t: reais(p.valor.v), precisa: true } : vazio('valor', 'Valor', 'reais', 'Quanto?'));
       const passou = p.dia && p.dia.v < sessao.hoje;
-      c.poe(p.dia && !passou ? { k: 'dia', nome: 'Vence', jeito: 'dia', ...daFrase(p.dia), t: diaClaro(p.dia.v, sessao.hoje) } : { k: 'dia', nome: 'Vence', jeito: 'dia', v: sessao.hoje, t: 'Hoje', de: passou ? 'esse dia já passou' : 'você não disse', trecho: p.dia?.trecho });
+      c.poe(p.dia && !passou ? { k: 'dia', nome: 'Vence', jeito: 'dia', ...daFrase(p.dia), t: diaClaro(p.dia.v, sessao.hoje) } : { k: 'dia', nome: 'Vence', jeito: 'dia', v: sessao.hoje, t: 'Hoje', de: passou ? 'esse dia já passou' : p.naoServe ? p.naoServe.v : 'você não disse', trecho: p.dia?.trecho });
       if (p.vezes) c.poe({ k: 'vezes', nome: 'Parcelas', jeito: 'numero', ...daFrase(p.vezes), t: `${p.vezes.v} vezes` });
       for (const f of formaDita(c)) c.poe(f);
       return Promise.resolve();

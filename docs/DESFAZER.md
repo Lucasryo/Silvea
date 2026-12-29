@@ -25,7 +25,7 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 |---|---|---|---|---|---|
 | Marcar | `compromisso.marcou` | Leve | O horário sai da agenda, e a pessoa volta para a lista de espera se veio de lá | Mensagem que já saiu | Já há atendimento escrito: leve o texto para a pessoa certa |
 | Mudar dia, hora, profissional, sala ou encaixe | `compromisso.mudou_de_lugar` | Leve | O horário volta ao lugar de antes | Mensagem que já saiu | O lugar foi ocupado: oferece os livres mais perto |
-| Trocar o tipo | `compromisso.mudou_o_tipo` | Leve | O tipo de antes | | |
+| Trocar o tipo | `compromisso.mudou_o_tipo` | Leve | O tipo de antes, e a conta em aberto com o valor de antes | | |
 | Trocar quem paga: convênio, particular desta vez ou o da ficha | `compromisso.mudou_o_convenio` | Leve | Quem pagava antes | | |
 | Passar para vídeo, ou de volta para a clínica | `compromisso.mudou_o_jeito` | Leve | O jeito de antes | Mensagem que já saiu | |
 | Mudar a nota | `compromisso.mudou_a_nota` | Leve | A nota de antes | | |
@@ -194,8 +194,9 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Corrigir a forma ou a taxa | `caixa.trocou_a_forma` | Motivo | A forma e a taxa de antes | | Mês fechado |
 | Dividir em formas | `caixa.dividiu` | Motivo | As partes saem, e fica o pagamento único | | Uma parte já foi devolvida |
 | Usar o crédito numa conta | `caixa.usou_credito` | Motivo | A conta volta a ficar aberta, e o crédito volta para a pessoa | | Mês fechado. Já devolvido |
-| Dar desconto | `caixa.deu_desconto` | Forte | O valor de antes | | Já recebido: devolva a diferença |
+| Dar desconto | `caixa.deu_desconto` | Forte | O valor de antes, na conta e em quem atendeu | | Já recebido: devolva a diferença |
 | Lançar atendimento | `producao.lancou` | Motivo | O atendimento lançado fica cancelado | A linha, riscada | Mês fechado |
+| Levar à conta o que ficou de fora | `producao.contou` | Leve | Os atendimentos voltam para a lista do que ficou fora da conta | As linhas, riscadas. O serviço criado na tabela | Mês fechado |
 | Mudar atendimento lançado | `producao.mudou` | Motivo | Como era antes | | Mês fechado |
 | Montar orçamento | `orcamento.montou` | Leve | O orçamento fica cancelado | | |
 | Mudar orçamento | `orcamento.mudou` | Leve | Itens, desconto e parcelas de antes | | |

@@ -25,3 +25,8 @@ test('consulta, onde só há consultas com sobrenome, é dúvida', () => {
   expect(ids(servicosDa('marca a Nair amanhã', duas))).toBe('');
   expect(ids(servicosDa('marca consulta', duas, 'outro'))).toBe('');
 });
+test('fono, dito pela metade, é a sessão de fonoaudiologia, e não a avaliação', () => {
+  const reab = ['Avaliação', 'Sessão de fisioterapia', 'Sessão de fonoaudiologia', 'Sessão de terapia ocupacional'].map((nome, i) => ({ id: `${i}`, nome }));
+  expect(ids(servicosDa('marcar Lorenzo amanhã 10h fono com Nara', reab, undefined, 'fono'))).toBe('2');
+  expect(ids(servicosDa('marcar Lorenzo amanhã 10h fisio', reab, undefined, 'fisio'))).toBe('1');
+});

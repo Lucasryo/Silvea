@@ -56,6 +56,8 @@ export const opcao = (c: Campo, v: string | number | null): string => (v === nul
 export const le = (c: Celula, v: number | string | null): string => (v === null ? '' : c.campo.opcoes.length ? opcao(c.campo, v) : typeof v === 'number' ? escreve(v, c.campo.casas ?? 2) : c.campo.tipo === 'dia' ? diaCheio(v) : v);
 export const conta = (c: Conta, v: number | string | null | undefined): string => (v === null || v === undefined ? '' : typeof v === 'number' ? v.toLocaleString('pt-BR', { minimumFractionDigits: c.casas ?? 1, maximumFractionDigits: c.casas ?? 1 }) : v);
 
+/** No meio da frase a opção começa em minúscula, e só ela: o III do fototipo e a sigla ficam como estão. */
+const miuda = (t: string): string => t.replace(/^\S(?= ?\p{Ll})/u, (l) => l.toLowerCase());
 /** A linha que entra na evolução, para quem quer ler tudo num lugar só. */
 export function resumo(f: Ficha, v: Valores, r: Contado): string {
   const p: string[] = [];
@@ -64,10 +66,10 @@ export function resumo(f: Ficha, v: Valores, r: Contado): string {
     if (x === undefined) continue;
     const un = c.unidade ? (c.unidade === '°' || c.unidade === '%' ? c.unidade : ` ${c.unidade}`) : '';
     if (typeof x === 'object') {
-      const um = (v: number | string): string => (c.opcoes.length ? opcao(c, v).toLowerCase() : `${typeof v === 'number' ? escreve(v) : v}${un}`);
+      const um = (v: number | string): string => (c.opcoes.length ? miuda(opcao(c, v)) : `${typeof v === 'number' ? escreve(v) : v}${un}`);
       const l = [x.d != null && `direito ${um(x.d)}`, x.e != null && `esquerdo ${um(x.e)}`].filter(Boolean);
-      if (l.length) p.push(`${c.nome.toLowerCase()} ${l.join(' e ')}`);
-    } else p.push(`${c.nome.toLowerCase()} ${c.tipo === 'escolha' ? opcao(c, x).toLowerCase() : typeof x === 'number' ? `${escreve(x, c.casas ?? 2)}${un}` : c.tipo === 'dia' ? diaCheio(x) : x}`);
+      if (l.length) p.push(`${c.nome.toLowerCase()}${c.opcoes.length ? ':' : ''} ${l.join(' e ')}`);
+    } else p.push(`${c.nome.toLowerCase()} ${c.tipo === 'escolha' ? miuda(opcao(c, x)) : typeof x === 'number' ? `${escreve(x, c.casas ?? 2)}${un}` : c.tipo === 'dia' ? diaCheio(x) : x.replace(/[\s.;,]+$/, '')}`);
   }
   for (const c of f.contas) {
     const x = r.contas[c.id];

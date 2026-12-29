@@ -3,6 +3,7 @@
   import { pede, recado } from '../../nucleo/api';
   import { avisos } from '../../nucleo/avisos.svelte';
   import { uuid7 } from '../../nucleo/id';
+  import { TELEFONE_PEDE, telefoneCerto } from '../../pacientes/diz';
   import type { Origem } from '../../pecas/lugar';
   import Pop from '../../pecas/Pop.svelte';
   import { escreve, leNumero } from '../numero';
@@ -19,6 +20,7 @@
   const horas = $derived(leNumero(v.horas));
   async function guarda(fecha: () => void, situacao?: Empresa['situacao']): Promise<void> {
     if (indo || (!situacao && v.nome.trim().length < 2)) return;
+    if (!situacao && v.telefone.trim() && v.telefone !== (e?.telefone ?? '') && !telefoneCerto(v.telefone)) return void (erro = `Telefone: ${TELEFONE_PEDE}`);
     indo = true;
     erro = '';
     const corpo = { nome: v.nome.trim(), tipo: v.tipo, cnpj: ou(v.cnpj.replace(/[^0-9A-Za-z]/g, '')), endereco: ou(v.endereco), contato: ou(v.contato), telefone: ou(v.telefone), email: ou(v.email), horas_mes: horas, responsavel_tecnica: v.rt };

@@ -128,6 +128,16 @@
     font-size: 13px;
     font-weight: 500;
   }
+  /* No bolso, os botões descem: do lado, eles espremiam o texto numa coluna de duas palavras. */
+  @media (max-width: 440px) {
+    li {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    li > .cresce {
+      flex-basis: 100%;
+    }
+  }
   @media (hover: hover) {
     .depois {
       opacity: 0;

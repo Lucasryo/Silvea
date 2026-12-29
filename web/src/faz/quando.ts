@@ -5,7 +5,7 @@ import type { Riscada } from './frase';
 
 export interface Dito<T> { v: T; /** O pedaço da frase de onde veio. */ trecho: string; /** Dava para ler de outro jeito: a tela pede para conferir. */ palpite?: true }
 export interface Turno { de: number; ate: number; diz: string }
-export interface Tempo { dia?: Dito<Dia>; ate?: Dito<Dia>; hora?: Dito<number>; fim?: Dito<number>; turno?: Dito<Turno>; /** "Em 15 dias": perto disso, não nisso. */ perto?: true }
+export interface Tempo { dia?: Dito<Dia>; ate?: Dito<Dia>; hora?: Dito<number>; fim?: Dito<number>; turno?: Dito<Turno>; /** "Em 15 dias": perto disso, não nisso. */ perto?: true; /** O dia que não serve: "31/02" não existe, "ontem" já passou. Diz por quê, e a tela pergunta outro. */ naoServe?: Dito<string> }
 
 const D7 = 'domingo|segunda|terca|quarta|quinta|sexta|sabado';
 const UNID: Record<string, number> = { d: 1, s: 7, q: 15, m: 30 };
@@ -45,6 +45,7 @@ export function quandoDito(r: Riscada, hoje: Dia, minuto: number): Tempo {
   const t: Tempo = {};
   const poe = <K extends 'dia' | 'ate'>(k: K, v: Dia | null, trecho: string, palpite = false): void => {
     if (v) t[k] = { v, trecho, ...(palpite && { palpite: true as const }) };
+    else if (k === 'dia') t.naoServe = { v: `${alta(trecho.replace(/^(?:n?o |do |para o |pro |at[eé] o )/i, ''))} não existe.`, trecho };
   };
   // Prazo: "em 15 dias", "daqui a 2 semanas", "daqui a um mês".
   let p = r.pega(/\b(?:daqui a|daqui|em|dentro de|pra daqui a|para daqui a) (uma?|\d{1,3}) (dias?|semanas?|quinzenas?|mes(?:es)?)\b/) ?? r.pega(/\b(\d{1,3}) (dias?|semanas?|mes(?:es)?)\b(?= *(?:$|[,.|]))/);
@@ -143,6 +144,8 @@ export function quandoDito(r: Riscada, hoje: Dia, minuto: number): Tempo {
       t.turno = { v: q === 'manha' ? { de: 0, ate: 720, diz: 'de manhã' } : q === 'noite' ? { de: 1080, ate: 1440, diz: 'à noite' } : /fi|dinha/.test(q) ? { de: 960, ate: 1200, diz: 'no fim do dia' } : { de: 720, ate: 1080, diz: 'à tarde' }, trecho: p.trecho };
     }
   }
+  // Um pedaço que não era data não estraga a que veio depois.
+  if (t.dia) delete t.naoServe;
   return t;
 }
 function proximo(nome: string, hoje: Dia): Dia {

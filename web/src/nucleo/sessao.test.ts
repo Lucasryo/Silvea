@@ -5,7 +5,8 @@ const foi: string[] = [];
 const guarda = new Map<string, string>();
 const ouvem = new Map<string, ((e: { key: string; newValue: string | null }) => void)[]>();
 const caixa = { getItem: (k: string) => guarda.get(k) ?? null, setItem: (k: string, v: string) => void guarda.set(k, v), removeItem: (k: string) => void guarda.delete(k) };
-const eu = (id: string) => ({ usuario: { id, profissional_id: null }, clinica: { fuso: 'America/Sao_Paulo' }, permissoes: [], modulos: [], areas: ['medica'], area: 'medica' });
+let atende: string | null = null;
+const eu = (id: string) => ({ usuario: { id, profissional_id: atende }, clinica: { fuso: 'America/Sao_Paulo' }, permissoes: atende ? ['VerProntuario', 'EditarProntuario'] : [], modulos: [], areas: ['medica'], area: 'medica' });
 let quem = 'marina';
 
 beforeEach(() => {
@@ -14,6 +15,7 @@ beforeEach(() => {
   guarda.clear();
   ouvem.clear();
   quem = 'marina';
+  atende = null;
   vi.stubGlobal('document', { addEventListener: () => {}, hidden: false, title: '' });
   vi.stubGlobal('location', { pathname: '/pacientes/1', search: '', replace: (u: string) => void foi.push(u) });
   vi.stubGlobal('history', { pushState: () => {}, replaceState: () => {} });
@@ -53,6 +55,20 @@ describe('a sessão e quem está nela', () => {
     await sessao.abre();
     await deixa();
     expect([sessao.eu, foi]).toEqual([null, ['/']]);
+  });
+  it('a dona que passa a atender ganha o prontuário sem recarregar a página', async () => {
+    const { sessao } = await import('./sessao.svelte');
+    const { TELAS } = await import('./telas');
+    const noMenu = () => TELAS.filter((t) => t.pode()).some((t) => t.raiz === 'atendimento');
+    await sessao.abre();
+    expect([sessao.pode('EditarProntuario'), noMenu()]).toEqual([false, false]);
+    atende = 'p1';
+    // Pôr outra pessoa na agenda não muda nada nesta aba.
+    await sessao.mudou('bia');
+    await sessao.mudou('');
+    expect(sessao.eu?.usuario.profissional_id).toBeNull();
+    await sessao.mudou('marina');
+    expect([sessao.eu?.usuario.profissional_id, sessao.pode('EditarProntuario'), noMenu(), foi]).toEqual(['p1', true, true, []]);
   });
   it('sair sobe antes o que falta; se não sobe, avisa e fica', async () => {
     const { sessao } = await import('./sessao.svelte');

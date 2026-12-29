@@ -14,8 +14,8 @@
   import { posso } from './posso.svelte';
 
   /** Quanto esta clínica paga, o combinado com ela e como esse valor mudou desde que chegou. */
-  interface Desconto { valor: number; ate: Dia | null; motivo: string }
-  interface Props { c: ClinicaDaPlataforma & { desconto?: Desconto | null }; planos: Plano[]; vai: Vai; ocupado: boolean; onmudou: (c: ClinicaDaPlataforma) => void }
+  interface Props { c: ClinicaDaPlataforma; planos: Plano[]; vai: Vai; ocupado: boolean; onmudou: (c: ClinicaDaPlataforma) => void }
+  type Desconto = NonNullable<ClinicaDaPlataforma['desconto']>;
   const { c, planos, vai, ocupado, onmudou }: Props = $props();
   const UM: Record<TipoMovimento, string> = { nova: 'Começou a pagar', voltou: 'Voltou', cresceu: 'Passou a pagar mais', encolheu: 'Passou a pagar menos', perdida: 'Deixou de pagar' };
   const manda = $derived(posso('cobranca'));
@@ -27,6 +27,7 @@
   async function combina(): Promise<void> {
     const v = preco!.trim() ? leReais(preco!) : doPlano;
     if (v === null) return void avisos.ruim('Escreva o valor só com números.');
+    if (c.desconto && v < c.desconto.valor) return void avisos.ruim(`O desconto de ${reais(c.desconto.valor)} é maior do que essa mensalidade. Tire o desconto antes.`);
     if (await vai({ valor: v === doPlano ? -1 : v, dia_vence: dia }, `${c.nome}: ${reais(v)} por mês, no dia ${dia}.`, { valor: c.valor ?? -1, dia_vence: c.dia_vence })) preco = null;
   }
   const mov = new Fonte<Lista<Movimento>>(() => `/plataforma/financeiro/movimentos${busca({ clinica: c.id })}`);

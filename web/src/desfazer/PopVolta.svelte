@@ -3,11 +3,12 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
   import Chips from '../dinheiro/Chips.svelte';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { passos, previaDe, type Aberto } from './passos.svelte';
-  import { lugarDe, motivosDe, oQueFica, oQuePede, type Previa, TIRA } from './regra';
+  import { alcanca, lugarDe, motivosDe, oQueFica, oQuePede, type Previa, TIRA } from './regra';
 
   /** Antes de voltar um passo, a pessoa vê o que volta, o que vai junto e o que fica. Foi o servidor que experimentou: não é palpite. */
   const { a, onfecha }: { a: Aberto & { previa: Previa }; onfecha: () => void } = $props();
@@ -103,6 +104,7 @@
           {const para = $derived(lugarDe(p.no_lugar.acao))}
           {#if p.no_lugar.acao === 'refazer'}<button class="bt tinta todo" data-foco onclick={() => { fecha(); void passos.volta(a.id, true); }}>{p.no_lugar.texto}</button>
           {:else if p.no_lugar.id && TIRA[p.no_lugar.acao]}{const n = $derived(p.no_lugar)}<button class="bt tinta todo" data-foco disabled={indo} onclick={() => tira(fecha, n.acao, n.id!)}>{n.texto}</button>
+          {:else if para && !alcanca(p.no_lugar.acao, (x) => sessao.pode(x))}<p class="apoio">Quem cuida do financeiro faz isto: {p.no_lugar.texto.toLowerCase()}. Peça a essa pessoa.</p>
           {:else if para}<button class="bt tinta todo" data-foco onclick={() => { fecha(); rota.vai(para); }}>{p.no_lugar.texto}</button>
           {:else}<p class="apoio">No lugar: {p.no_lugar.texto}.</p>{/if}
         {/if}

@@ -11,7 +11,7 @@
   import type { Calculo } from './tipos';
 
   /** Uma conta inteira: o número, a faixa de quem publicou, com o que foi feita, e a frase que entra no texto. */
-  interface Props { c: Calculo; contas: Contas; atendimento: string | null; leitura: boolean; ontexto?: ((frase: string) => unknown) | undefined; onpronto: () => void; onguardou?: (() => void) | undefined }
+  interface Props { c: Calculo; contas: Contas; atendimento: string | null; leitura: boolean; ontexto?: ((frase: string) => (() => void) | undefined) | undefined; onpronto: () => void; onguardou?: (() => void) | undefined }
   const { c, contas, atendimento, leitura, ontexto, onpronto, onguardou }: Props = $props();
   const l = $derived([...c.usou, ...c.falta]);
   const guardar = $derived(paraGuardar([c]));
@@ -26,7 +26,8 @@
     if (!c.frase || !ontexto) return;
     const volta = ontexto(c.frase);
     onpronto();
-    avisos.mostra('Entrou no texto da consulta', typeof volta === 'function' ? (volta as () => void) : undefined);
+    if (!volta) return;
+    avisos.mostra('Entrou no texto da consulta', volta);
   }
   async function guarda(f: Map<string, Record<string, number | string>>, conferido = false): Promise<void> {
     indo = true;

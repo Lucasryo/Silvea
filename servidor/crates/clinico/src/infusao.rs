@@ -199,9 +199,13 @@ fn da_folha(alergias: &[Alergia], usos: &[Uso], itens: &[Item], regra: &Regra) -
                 ),
                 certeza: Certeza::Alta,
                 trava: false,
+                geral: false,
                 justificativa: None,
             });
         }
+    }
+    if !itens.is_empty() {
+        l.extend(avisos::contadas(alergias, &l));
     }
     l
 }
@@ -963,7 +967,8 @@ pub async fn checa(
         return Err(Erro::invalido("hora_antiga", "A hora passou de um dia atrás. Confira."));
     }
     let (tipo, motivo) = match e.tipo {
-        Feito::Feito => ("feito", None),
+        // O porquê de um feito só conta quando ele veio antes da assinatura: a ordem foi dita de boca.
+        Feito::Feito => ("feito", e.motivo),
         Feito::NaoFeito => {
             ("nao_feito", Some(escrito(e.motivo, "falta_motivo", "Diga por que não foi feito.")?))
         }
@@ -976,6 +981,25 @@ pub async fn checa(
     };
     let checagem = e.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
+    // No minuto: a hora se escreve sem segundos.
+    let antes = tipo == "feito"
+        && sqlx::query_scalar::<_, bool>(
+            "select coalesce($2 < date_trunc('minute', i.assinada_em), false) from infusoes i where i.id = $1",
+        )
+        .bind(id)
+        .bind(hora)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or(false);
+    let motivo = match (tipo, antes) {
+        ("feito", true) => Some(escrito(
+            motivo,
+            "antes_da_prescricao",
+            "A hora é antes da prescrição assinada. Confira, ou diga por que foi dado antes dela.",
+        )?),
+        ("feito", false) => None,
+        _ => motivo,
+    };
     // Motivo fica no registro, não no histórico geral: pode ter dado de saúde.
     let entrou: bool = sqlx::query_scalar(
         "with c as ( \

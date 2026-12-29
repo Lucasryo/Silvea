@@ -236,6 +236,10 @@ async fn cada_toque_no_contrato_vira_movimento(dono: PgPool) {
         (Some(1000), Some(ate.as_str()))
     );
     assert_eq!(hoje("recorrente").await, preco * 2 - 1000);
+    // Mensalidade menor do que o desconto que vale ficaria negativa.
+    let curta = json!({ "versao": v["versao"], "valor": 999 });
+    let r = pede(&b, &c, "PATCH", &format!("/plataforma/clinicas/{a}"), Some(curta)).await;
+    assert_eq!(codigo(&r.1), "desconto_maior");
     // Daqui a três meses ele acabou sozinho, e a previsão já sabe.
     let p = le(&b, &c, "/plataforma/financeiro").await["previsao"].clone();
     assert_eq!((p[0]["certo"].as_i64(), p[5]["certo"].as_i64()), (Some(preco * 2 - 1000), Some(preco * 2)));
