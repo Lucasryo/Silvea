@@ -23,7 +23,7 @@ export const CENAS = [
   cena('Preparar papéis', 'medica', 'Atestado [de 2 dias] para o [Bruno Lacerda] e pede [hemograma]', 'Separando os dois pedidos',
     cartao('Atestado para [Bruno Lacerda] de [2 dias]', 'Levar para o papel', PIN), cartao('Pedido de exame para [Bruno Lacerda] com [hemograma]', 'Levar para o papel', PIN)),
   cena('Cobrar no Pix', 'recepcao', 'Gera o Pix da consulta do [Bruno Lacerda]', 'Olhando a conta',
-    pix('Bruno Lacerda', 'R$ 280,00', 'Consulta de hoje, às 11:00')),
+    pix('Bruno Lacerda', 'Pix da consulta', 'Consulta de hoje, às 11:00')),
   cena('Saber quem falta', 'recepcao', 'Quem falta confirmar amanhã?', 'Olhando a agenda',
     lista('3 horários sem confirmação amanhã.', [['Ângela Moura', '10:00, Dra. Marina'], ['Lívia Monteiro', '10:30, Enf. Paula'], ['Igor Matos', '11:00, Dr. Davi']], 'Abrir Agenda')),
   cena('Avisar do atraso', 'medica', 'Vou atrasar [20 minutos]', 'Vendo quem está esperando',
@@ -416,8 +416,8 @@ export const PROFISSOES = [
     },
     cenas: [
       cena('Marcar', 'estetica', 'Marca [limpeza de pele] para a [Bruna Sales] na [sexta às 11h]', 'Procurando uma vaga', feito('Bruna está marcada.', 5, '11:00', 'Bruna Sales', 'Limpeza de pele, Dra. Noemi Prata')),
-      cena('Cobrar no Pix', 'estetica', 'Gera o Pix da [Bruna Sales]', 'Olhando a conta', pix('Bruna Sales', 'R$ 180,00', 'Limpeza de pele, hoje')),
-      cena('Ver o que entrou', 'estetica', 'Quanto entrou esta semana?', 'Somando o caixa', lista('R$ 4.320 nesta semana.', [['Pix', 'R$ 2.160'], ['Cartão', 'R$ 1.740'], ['Dinheiro', 'R$ 420']], 'Abrir Caixa')),
+      cena('Cobrar no Pix', 'estetica', 'Gera o Pix da [Bruna Sales]', 'Olhando a conta', pix('Bruna Sales', 'Pix da sessão', 'Limpeza de pele, hoje')),
+      cena('Ver o que entrou', 'estetica', 'Quanto entrou esta semana?', 'Somando o caixa', lista('Esta semana entrou por três caminhos.', [['Pix', 'confirmado pelo banco'], ['Cartão', 'conferido no Caixa'], ['Dinheiro', 'conferido no Caixa']], 'Abrir Caixa')),
     ],
     perguntas: [
       ['O que um sistema para clínica de estética precisa ter?', 'Mapa de aplicação com produto e lote, fotos de antes e depois no mesmo ângulo, pacotes com o que falta fazer e pagar, termo assinado e agenda. É o registro que protege a clínica quando alguém pergunta o que foi aplicado, quanto e quando.'],
