@@ -55,10 +55,8 @@ class Agenda {
     ];
     void this.mostra(sessao.hoje);
     void this.buscaEspera();
-    vagas.liga();
   }
   desliga(): void {
-    vagas.desliga();
     for (const f of this.#solta) f();
     this.#solta = [];
   }
