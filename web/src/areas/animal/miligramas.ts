@@ -33,6 +33,25 @@ const limpa = (t: string): string => {
 const nomes = (t: string, por: RegExp): string[] => t.split(por).map(limpa).filter(Boolean);
 
 /**
+ * Nome escrito à mão, sem "+": "Amoxicilina 500 mg e clavulanato 125 mg", "500 mg/125 mg". Com dois ou mais números de força,
+ * o número não tem dono certo, então a pessoa escolhe. O dono só vem quando o texto antes do número é um nome só.
+ */
+function porForca(t: string, liquido: boolean): Principio[] | null {
+  const todos = [...t.matchAll(/(\d[\d.,]*)\s*(mg|mcg|µg|g|ui)\b(\s*\/\s*ml\b)?/gi)];
+  if (todos.length < 2) return null;
+  let fim = 0;
+  const lista: Principio[] = [];
+  for (const m of todos) {
+    const antes = t.slice(fim, m.index).replace(/^[\s,+/]+|\s+(?:com|e)\s*$/gi, '').replace(/^(?:com|e)\s+/i, '');
+    fim = m.index! + m[0].length;
+    const vale = m[2]!.toLowerCase() === 'mg' && !!m[3] === liquido && leMg(m[1]!);
+    const espaco = /^\d{3}$/.test(m[1]!) && /\d $/.test(t.slice(0, m.index));
+    if (vale && !espaco) lista.push({ nome: /[/+,]|\s(?:com|e)\s/i.test(antes) ? '' : limpa(antes), mg: m[1]! });
+  }
+  return lista.length ? lista : null;
+}
+
+/**
  * Remédio com mais de um princípio: os números do nome, cada um com o seu princípio, na ordem em que estão escritos.
  * Nulo é remédio de um princípio só. Quem escolhe de qual é a dose é a pessoa: aqui nada é somado nem escolhido.
  */
@@ -41,7 +60,7 @@ export function principios(remedio: string, liquido: boolean): Principio[] | nul
   const partes = t.split('+');
   const forcas = partes.filter((p) => FORCA.test(p));
   const antes = t.slice(0, FORCA.exec(t)?.index ?? t.length);
-  if (partes.length < 2 && nomes(antes, /\s(?:com|e)\s/i).length < 2) return null;
+  if (partes.length < 2 && nomes(antes, /\s(?:com|e)\s/i).length < 2) return porForca(t, liquido);
   // "Amoxicilina 500 mg + clavulanato 125 mg": cada número já vem com o nome dele.
   const donos = forcas.map((p) => limpa(p.slice(0, FORCA.exec(p)!.index)));
   const solto = FORCA.test(partes[0]!) && donos.every((d) => d && nomes(d, /\s(?:com|e)\s/i).length === 1);
