@@ -94,7 +94,7 @@
       {:else}
         <div class="vazio sobe"><Bolsa nivel={0} cor="#D9D7D1" w={64} /><div><h2>A folha está em branco</h2><p class="apoio">Busque o primeiro medicamento. A ordem daqui é a ordem da poltrona.</p></div></div>
       {/if}
-      <AchaRemedio ja={itens.flatMap((i) => (i.medicamento_id ? [i.medicamento_id] : []))} foco={!itens.length} onescolhe={(m) => completa(p.inclui(m))} />
+      <AchaRemedio injetavel ja={itens.flatMap((i) => (i.medicamento_id ? [i.medicamento_id] : []))} foco={!itens.length} onescolhe={(m) => completa(p.inclui(m))} />
       {#if antes.length}
         <section aria-label="Da última folha desta pessoa"><h3>Da última folha desta pessoa</h3><div class="favs">{#each antes as i, n (i.id)}{const ja = $derived(tem(i))}<button class="cartao carta linha sobe" style:--i={n} disabled={ja} onclick={() => (aberto = p.inclui({ id: i.medicamento_id, nome: i.medicamento }, i))}><span class="cresce"><b class="corta">{i.medicamento} {i.dose}</b><small class="corta">{ja ? 'Já na folha' : preparo(i)}</small></span></button>{/each}</div></section>
       {/if}
@@ -127,7 +127,7 @@
 {:else if pop?.q === 'troca'}
   {const k = $derived(pop.k)}
   <Pop titulo="Trocar {itens.find((i) => i.id === k)?.medicamento ?? 'o medicamento'}" sub="A dose e o preparo começam em branco: são de outro remédio." de={pop.de} largura={420} onfecha={fecha}>
-    {#snippet children(f)}<AchaRemedio foco solta onescolhe={(m) => { const q = k; p.troca(q, m); f(); completa(q); }} />{/snippet}
+    {#snippet children(f)}<AchaRemedio injetavel foco solta onescolhe={(m) => { const q = k; p.troca(q, m); f(); completa(q); }} />{/snippet}
   </Pop>
 {:else if pop?.q === 'assina'}
   {const de = $derived(pop.de)}

@@ -381,7 +381,7 @@ pub enum Tipo {
     Especie,
     /// Só na infusão: gotas depressa demais para contar.
     Ritmo,
-    /// Só na infusão: remédio e via que não combinam. Por enquanto só se lê; quem avisa vem na versão seguinte.
+    /// Só na infusão: xarope na veia, injetável pela boca.
     Via,
 }
 
