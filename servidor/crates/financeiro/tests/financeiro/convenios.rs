@@ -39,10 +39,14 @@ impl Balcao {
     }
     /// Uma visita que ainda não acabou. `h` são as horas a partir de agora, para uma não bater na outra.
     async fn marca(&self, h: i32) -> Uuid {
+        self.nasce(h, "atendimento").await
+    }
+    /// Já nasce na situação dita. Finalizada assim, fica sem produção, como as de antes de a conta ser automática.
+    async fn nasce(&self, h: i32, situacao: &str) -> Uuid {
         let (id, c) = (novo_id(), &self.p.b.casas[0]);
         sqlx::query(
             "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, encaixe, criado_por) \
-             values ($1, $2, $3, $4, $5, now() + make_interval(mins => $6), now() + make_interval(mins => $6 + 30), 'atendimento', true, $7)",
+             values ($1, $2, $3, $4, $5, now() + make_interval(mins => $6), now() + make_interval(mins => $6 + 30), $8, true, $7)",
         )
         .bind(c.id)
         .bind(id)
@@ -51,10 +55,23 @@ impl Balcao {
         .bind(self.tipo)
         .bind(h)
         .bind(c.pessoas[&Recepcao].id)
+        .bind(situacao)
         .execute(&self.p.b.dono)
         .await
         .unwrap();
         id
+    }
+    /// O tipo da clínica nova: vem pronto, com outro nome, e sem serviço na tabela de preços.
+    async fn tipo_pronto(&self, nome: &str, preco: Option<i64>) {
+        sqlx::query("update tipos_atendimento set nome = $1, preco = $2, procedimento_id = null")
+            .bind(nome)
+            .bind(preco)
+            .execute(&self.p.b.dono)
+            .await
+            .unwrap();
+    }
+    async fn fora(&self) -> Value {
+        self.p.repasses(&self.p.mes()).await["fora_da_conta"].clone()
     }
     async fn passa(&self, visita: Uuid, situacao: &str) {
         sqlx::query("update compromissos set situacao = $2 where id = $1")
@@ -887,4 +904,132 @@ async fn guia_entregue_entra_na_previsao_no_dia_em_que_o_convenio_paga(dono: PgP
     p.certo(Gerencia, "POST", &b.r("/receber"), json!({ "linhas": [{ "id": um, "pago": 40_000 }] })).await;
     let v = frente().await;
     assert_eq!((&v["itens"], &v["devem"]["soma"]), (&json!([]), &json!(0)), "{v}");
+}
+
+/// O caso do Igor Matos: Procedimento de R$ 600, recebido no crédito e atendido, numa clínica que pôs preço no tipo que já
+/// vinha pronto. Quem atendeu ficava com zero, e nada dizia por quê.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn atendimento_pago_entra_na_conta_sem_servico_na_tabela(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    p.regra(json!({ "valor": 6000 })).await;
+    b.ficha(None).await;
+    b.tipo_pronto("Procedimento", Some(60_000)).await;
+    let v = b.marca(0).await;
+    let paga = |valor: i64| json!({ "valor": valor, "forma": "credito" });
+    p.certo(Recepcao, "POST", &format!("/balcao/{v}"), paga(60_000)).await;
+    b.passa(v, "finalizado").await;
+    let f = b.da_visita(v).await;
+    assert_eq!((&f["valor"], &f["situacao"]), (&json!(60_000), &json!("recebido")), "{f}");
+    let r = p.repasses(&p.mes()).await;
+    assert_eq!((&r["itens"][0]["produzido"], &r["total"]), (&json!(60_000), &json!(36_000)), "{r}");
+    assert_eq!((&r["fora_da_conta"]["n"], &r["fora_da_conta"]["itens"]), (&json!(0), &json!([])));
+    // O serviço nasceu do tipo, com o preço dele, e a segunda visita usa o mesmo.
+    let feitos = "select count(*) from procedimentos where nome = 'Procedimento' and preco = 60000 and ativo";
+    assert_eq!(p.conta(feitos).await, 1);
+    let v = b.marca(60).await;
+    b.passa(v, "finalizado").await;
+    assert_eq!(b.da_visita(v).await["procedimento_id"], f["procedimento_id"]);
+    assert_eq!(p.conta(feitos).await, 1);
+
+    // Ninguém disse o preço, e a pessoa pagou: vale o que ela pagou, e a tabela não ganha um preço inventado.
+    b.tipo_pronto("Avaliação", None).await;
+    let v = b.marca(120).await;
+    p.certo(Recepcao, "POST", &format!("/balcao/{v}"), paga(25_000)).await;
+    b.passa(v, "finalizado").await;
+    let f = b.da_visita(v).await;
+    assert_eq!((&f["valor"], &f["situacao"]), (&json!(25_000), &json!("recebido")), "{f}");
+    assert_eq!(
+        p.conta("select count(*) from procedimentos where nome = 'Avaliação' and preco = 0 and not ativo")
+            .await,
+        1
+    );
+    // Sem preço e sem cobrança continua não sendo dívida. Dito o preço, a visita aparece para entrar.
+    b.tipo_pronto("Conversa", None).await;
+    let v = b.marca(180).await;
+    b.passa(v, "finalizado").await;
+    assert_eq!((b.da_visita(v).await, b.fora().await["n"].clone()), (Value::Null, json!(0)));
+    b.tipo_pronto("Conversa", Some(30_000)).await;
+    let f = b.fora().await;
+    assert_eq!((&f["n"], &f["soma"], &f["itens"][0]["id"]), (&json!(1), &json!(30_000), &json!(v)));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn sessao_de_pacote_entra_na_conta_sem_servico_na_tabela(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    p.sql("insert into pacotes (clinica_id, id, paciente_id, nome, total, preco, vendido_em, criado_por) select a.clinica_id, gen_random_uuid(), a.id, 'Duas sessões', 2, 60000, current_date - 9, (select id from usuarios u where u.clinica_id = a.clinica_id limit 1) from pacientes a").await;
+    b.ficha(None).await;
+    b.tipo_pronto("Drenagem", None).await;
+    let f = b.acaba().await;
+    assert_eq!((&f["valor"], f["pacote_uso_id"].is_null()), (&json!(30_000), false), "{f}");
+}
+
+/// O que ficou para trás aparece com nome e valor, e entra com um toque.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_ficou_fora_da_conta_aparece_e_entra(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    let mes = p.mes();
+    b.ficha(None).await;
+    let (uma, outra) = (b.nasce(0, "finalizado").await, b.nasce(60, "finalizado").await);
+    let f = b.fora().await;
+    assert_eq!((&f["n"], &f["soma"], &f["convenio"]), (&json!(2), &json!(70_000), &json!(0)), "{f}");
+    let i = &f["itens"][0];
+    assert_eq!(
+        (&i["id"], &i["paciente"], &i["servico"], &i["valor"], &i["porque"]),
+        (&json!(outra), &json!("Nair Coelho"), &json!("Consulta"), &json!(35_000), &json!("conta"))
+    );
+    // Quem atende vê a própria linha do repasse, e não o que falta à clínica.
+    let r = p.certo(Profissional, "GET", &format!("/repasses?mes={mes}"), Value::Null).await;
+    assert_eq!(r["fora_da_conta"]["n"], 0);
+
+    let corpo = json!({ "mes": mes, "visitas": [uma] });
+    p.barrados(&[Recepcao, Profissional, Enfermagem], "POST", "/repasses/contar", corpo.clone()).await;
+    // A vizinha, com o número certo na mão, não acha a visita nem mexe nela.
+    let (st, v) = p.b.pede(1, Gerencia, "POST", "/repasses/contar", Some(corpo.clone())).await;
+    assert_eq!((st.as_u16(), &v["erro"]["codigo"]), (409, &json!("nada_a_contar")));
+    assert_eq!(p.conta("select count(*) from producao").await, 0);
+    assert_eq!(
+        p.erro(Gerencia, "POST", "/repasses/contar", json!({ "mes": mes, "visitas": [] })).await,
+        e(422, "visitas_invalidas")
+    );
+    // Só a pedida entra. Desfazer a devolve para a lista.
+    p.b.vai_e_volta(Gerencia, "POST", "/repasses/contar", corpo.clone()).await;
+    assert_eq!(b.fora().await["n"], 2);
+    assert_eq!(p.certo(Financeiro, "POST", "/repasses/contar", corpo.clone()).await["quantos"], 1);
+    assert_eq!(b.da_visita(uma).await["valor"], 35_000);
+    assert_eq!(p.erro(Financeiro, "POST", "/repasses/contar", corpo).await, e(409, "nada_a_contar"));
+    // Sem dizer quais, entram todas as que faltam, uma vez cada.
+    assert_eq!(p.certo(Financeiro, "POST", "/repasses/contar", json!({ "mes": mes })).await["quantos"], 1);
+    assert_eq!(
+        (b.fora().await["n"].clone(), p.repasses(&mes).await["itens"][0]["produzido"].clone()),
+        (json!(0), json!(70_000))
+    );
+
+    // Cancelada à mão foi decidida: não volta a perguntar.
+    p.sql("update producao set situacao = 'cancelado', explicacao = 'Foi cortesia'").await;
+    assert_eq!(b.fora().await["n"], 0);
+}
+
+/// Convênio não se adivinha: a visita aparece, com o nome dele, e quem responde é a clínica em Convênios.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn visita_de_convenio_sem_servico_espera_a_resposta(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(Some("Convênio Cedro Saúde")).await;
+    b.tipo_pronto("Procedimento", Some(60_000)).await;
+    assert_eq!(b.acaba().await, Value::Null);
+    let f = b.fora().await;
+    assert_eq!((&f["n"], &f["convenio"]), (&json!(0), &json!(1)), "{f}");
+    let i = &f["itens"][0];
+    assert_eq!(
+        (&i["porque"], &i["convenio"], &i["valor"]),
+        (&json!("convenio"), &json!("Cedro Saúde"), &Value::Null)
+    );
+    assert_eq!(
+        p.erro(Gerencia, "POST", "/repasses/contar", json!({ "mes": p.mes() })).await,
+        e(409, "nada_a_contar")
+    );
+    assert_eq!(p.conta("select count(*) from procedimentos where nome = 'Procedimento'").await, 0);
 }

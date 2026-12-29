@@ -123,7 +123,9 @@ export interface Repasse {
   ajustes: Ajuste[];
   sem_regra: SemRegra[];
 }
-export interface Repasses { mes: Mes; fechado: { id: string; em: Instante; por: string | null } | null; total: Centavos; itens: Repasse[] }
+/** Atendimento feito que não virou produção. `conta` entra com um toque; `convenio` se responde em Convênios. */
+export interface ForaDaConta { id: Id; dia: Dia; paciente: string; servico: string; profissional: Curto; valor: Centavos | null; porque: 'conta' | 'convenio'; convenio: string | null }
+export interface Repasses { mes: Mes; fechado: { id: string; em: Instante; por: string | null } | null; total: Centavos; itens: Repasse[]; fora_da_conta?: { n: number; soma: Centavos; convenio: number; itens: ForaDaConta[] } }
 export type TipoRegra = 'percentual' | 'fixo';
 export interface LinhaRepasse {
   id: Id;
