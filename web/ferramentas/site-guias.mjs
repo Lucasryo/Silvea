@@ -1,7 +1,7 @@
 /**
  * Os guias do site: o que a clínica pergunta à busca e à IA, respondido na primeira frase e com a norma ao lado.
  * Só entra o que foi lido no texto da própria norma. Mudou a regra, mude aqui e em `CONFERIDO`: a data sai na página,
- * no mapa do site e nos dados que a busca lê. Prazo que o sistema também usa é conferido em `web/src/vitrine/busca.test.ts`.
+ * no mapa do site e nos dados que a busca lê. Guia conferido em outro dia leva o próprio `conferido`. Prazo que o sistema também usa é conferido em `web/src/vitrine/busca.test.ts`.
  */
 export const CONFERIDO = '2026-12-27';
 /** O último dia da receita com retenção sem o número do SNCR, igual a `nucleo::prazos::RECEITA_SEM_NUMERO`. */
@@ -43,6 +43,15 @@ const F = {
   cfm2382: ['Resolução CFM 2.382/2024, Atesta CFM (suspensa)', 'https://sistemas.cfm.org.br/normas/arquivos/resolucoes/BR/2024/2382_2024.pdf'],
   lei5081: ['Lei 5.081/1966, exercício da odontologia', 'https://www.planalto.gov.br/ccivil_03/leis/l5081.htm'],
   lei605: ['Lei 605/1949, falta por doença', 'https://www.planalto.gov.br/ccivil_03/leis/l0605.htm'],
+  paciente: ['Lei 15.378/2026, Estatuto dos Direitos do Paciente', 'https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/lei/l15378.htm'],
+  cfm1: ['Recomendação CFM 1/2016, consentimento livre e esclarecido', 'https://portal.cfm.org.br/images/Recomendacoes/1_2016.pdf'],
+  cfm2217: ['Resolução CFM 2.217/2018, Código de Ética Médica', 'https://sistemas.cfm.org.br/normas/arquivos/resolucoes/BR/2018/2217_2018.pdf'],
+  cfo118: ['Resolução CFO 118/2012, Código de Ética Odontológica', 'https://website.cfo.org.br/wp-content/uploads/2018/03/codigo_etica.pdf'],
+  cfoManual: ['CFO, manual do prontuário do paciente (2026)', 'https://website.cfo.org.br/wp-content/uploads/2026/03/CFO_Manual_do_Prontuario_Ebook.pdf'],
+  lei13643: ['Lei 13.643/2018, profissão de esteticista', 'https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13643.htm'],
+  cfn594: ['Resolução CFN 594/2017, prontuário do nutricionista', 'https://cfn.org.br/wp-content/uploads/resolucoes/Res_594_2017.htm'],
+  anvisaEstetica: ['Anvisa, roteiro de inspeção dos serviços de estética (2025)', 'https://www.gov.br/anvisa/pt-br/assuntos/servicosdesaude/projeto-de-melhoria-do-processo-de-inspecao-sanitaria-em-servicos-de-saude-e-de-interesse-para-a-saude/harmonizacao-de-roteiros-objetivos-de-inspecao-roi/RoteirodeEsttica_GGTES_verso1.3.pdf'],
+  peDiabetico: ['Ministério da Saúde, Manual do Pé Diabético (2016)', 'https://www.gov.br/saude/pt-br/centrais-de-conteudo/publicacoes/guias-e-manuais/2016/manual-do-pe-diabetico.pdf/view'],
   cochrane: ['Cochrane, lembretes por celular e comparecimento', 'https://pubmed.ncbi.nlm.nih.gov/24310741/'],
 };
 
@@ -239,5 +248,45 @@ export const GUIAS = [
     ],
     aqui: 'Na Silvea, a evolução é um texto livre e há uma anotação sigilosa à parte, que o sistema só abre para quem escreveu e que não vai para o papel. O que entra em cada uma é você quem decide.',
     fontes: [F.cfp1, F.cfpManual],
+  },
+  {
+    caminho: 'termo-de-consentimento', nome: 'Termo de consentimento', retrato: 'Paciente assina uma folha na prancheta, ao lado de quem atende', areas: ['medica', 'odonto', 'estetica'], saiu: '2026-12-28', conferido: '2026-12-28',
+    titulo: 'O que não pode faltar no termo de consentimento?',
+    busca: 'Termo de consentimento: o que não pode faltar | Silvea',
+    descricao: 'O que escrever no termo de consentimento na medicina, na odontologia e na estética, quando ele precisa ser escrito, quem assina e o que diz a lei de 2026.',
+    curta: 'O procedimento em palavras simples, os benefícios, os riscos, as outras opções, os cuidados depois e a frase de que a pessoa pode desistir. No fim, a assinatura dela e a de quem explicou. A Lei 15.378/2026 dá ao paciente o direito de conhecer riscos, benefícios e alternativas antes de decidir.',
+    partes: [
+      ['O que escrever no termo?', p('A lista mais completa que lemos é a do CFM, na Recomendação 1/2016. Ela foi feita para médicos e ajuda as outras profissões a conferir o próprio termo:') + lista('O que vai ser feito, por que e com que objetivo.', 'Quanto tempo leva e que desconforto pode dar.', 'Benefícios esperados, riscos, outras opções e o que pode acontecer se a pessoa não fizer.', 'Cuidados para depois.', 'Que a pessoa entendeu e que pode dizer não, sem prejuízo do cuidado.', 'Que o profissional explicou tudo com clareza.', 'Nome completo dos dois, com endereço e telefone de quem atende.', 'Assinatura dos dois, em duas vias: uma fica com o paciente e a outra no prontuário.') + p('O CFM também recomenda letra de tamanho 12 ou maior e nada de palavra técnica sem explicação.')],
+      ['O que cada profissão pede?', tabela('O que cada profissão pede', ['Profissão', 'O que a norma diz', 'Onde está'], [
+        ['Medicina', 'O médico não pode deixar de obter o consentimento depois de explicar o procedimento, salvo risco iminente de morte.', 'Código de Ética, artigo 22'],
+        ['Odontologia', 'O dentista explica propósitos, riscos, custos e alternativas, e não começa sem o consentimento, salvo urgência ou emergência.', 'Código de Ética, artigo 11'],
+        ['Estética', 'A esteticista informa a técnica, os produtos usados e o orçamento.', 'Lei 13.643/2018, artigo 7º'],
+      ]) + p('A Lei 15.378/2026, no artigo 14, é mais estreita: só abre exceção quando há risco de morte e a pessoa está inconsciente.')],
+      ['Precisa ser por escrito?', p('Nem sempre, mas é o mais seguro. O manual do prontuário do CFO, de 2026, diz que o consentimento falado não é proibido, só que fica difícil de provar. O CFM recomenda o termo escrito para o que é mais complexo, como cirurgia e exame invasivo.', 'Quando for só de voz, anote no prontuário o que foi explicado e que a pessoa concordou.')],
+      ['Posso usar um modelo pronto?', p('Só como começo. O CFM recomenda um texto para cada procedimento, e o CFO avisa que o modelo dele precisa ser completado pelo dentista, conforme o caso. Peça a um advogado que leia os seus antes de usar.', 'O termo assinado também não tira a responsabilidade de quem atende, diz o mesmo manual. Ele registra uma conversa, e não substitui essa conversa.')],
+      ['O paciente pode mudar de ideia?', p('Pode, a qualquer tempo e sem sofrer represália. Está no artigo 14 da Lei 15.378/2026. O artigo 18 garante também tempo para decidir e segunda opinião, salvo em emergência.', 'Se a pessoa recusar, o CFM orienta a explicar as consequências, propor outra opção, se houver, e preencher um termo de recusa.')],
+      ['Quem assina quando é menor de idade?', lista('<b>Até 15 anos:</b> assina o responsável legal.', '<b>16 e 17 anos:</b> a pessoa pode assinar, e o responsável assina também.', '<b>18 anos ou mais:</b> assina a própria pessoa.') + p('É a orientação do manual do CFO, com base no Código Civil. A criança e o adolescente também são ouvidos: o CFM recomenda explicar de um jeito que eles entendam.')],
+      ['Dá para assinar pelo celular?', p('Dá, e a Lei 14.063/2020 separa três tipos de assinatura eletrônica: simples, avançada e qualificada, da menos para a mais segura. Para o termo que o profissional assina, ela aceita a avançada ou a qualificada. Atestado médico e receita de controle especial só valem com a qualificada.', 'Para a assinatura do paciente, essa lei não diz qual tipo usar. Quanto maior o risco do procedimento, mais vale perguntar ao advogado qual delas serve.')],
+    ],
+    aqui: 'Na Silvea, o termo sai do modelo da clínica e só é emitido com tudo preenchido. O paciente lê e assina no celular, por um link. Essa assinatura é um registro interno da clínica, com data e hora, e não uma assinatura com certificado ICP-Brasil. O modelo que já vem é um começo: complete com o seu procedimento.',
+    fontes: [F.paciente, F.cfm1, F.cfm2217, F.cfo118, F.cfoManual, F.lei13643, F.assinatura],
+  },
+  {
+    caminho: 'ficha-de-anamnese', nome: 'Ficha de anamnese', retrato: 'Cliente responde no tablet, ao lado de quem atende', areas: ['estetica', 'odonto', 'nutricao', 'podologia'], saiu: '2026-12-28', conferido: '2026-12-28',
+    titulo: 'O que perguntar na ficha de anamnese?',
+    busca: 'Ficha de anamnese: o que perguntar em cada área | Silvea',
+    descricao: 'As perguntas que servem para qualquer ficha de anamnese e as próprias da estética, da odontologia, da nutrição e da podologia, com a fonte de cada lista.',
+    curta: 'O motivo da visita, doenças e cirurgias que a pessoa já teve, remédios em uso, alergias, gravidez ou amamentação e hábitos. Depois vêm as perguntas da sua profissão. Odontologia e nutrição têm lista do próprio conselho. Para estética e podologia, não encontramos uma lista oficial.',
+    partes: [
+      ['O que perguntar em qualquer profissão?', p('Estas perguntas vêm principalmente das listas da odontologia e da nutrição, e servem de começo para as outras fichas:') + lista('O que trouxe a pessoa e desde quando.', 'Doenças que tem ou já teve, internações e cirurgias.', 'Doenças na família.', 'Remédios em uso.', 'Alergias, e o que aconteceu.', 'Gravidez ou amamentação.', 'Hábitos, como cigarro, bebida e atividade física.') + p('O artigo 22 da Lei 15.378/2026 diz que cabe ao paciente contar doenças passadas, internações e remédios que usa. Pergunta clara ajuda a pessoa a lembrar.')],
+      ['Estética', p('Não encontramos lista oficial de perguntas. A Lei 13.643/2018 manda a esteticista zelar pela segurança de quem atende e pela transparência. Além das perguntas gerais, sugerimos:') + lista('O que incomoda e em que parte do corpo ou do rosto.', 'Que procedimentos já fez, quando e como a pele reagiu.', 'Se usa ácido na pele, isotretinoína ou anticoagulante.', 'Se tem prescrição ou orientação de médico ou fisioterapeuta.') + p('Ficou em dúvida com uma resposta? A mesma lei prevê seguir a prescrição que a pessoa trouxer ou pedir avaliação médica ou fisioterápica.', 'Se a clínica é serviço de saúde, o roteiro de inspeção da Anvisa também confere se há prontuário de cada paciente que fez procedimento.')],
+      ['Odontologia', p('O manual do prontuário do CFO, de 2026, sugere um questionário de saúde completo. Entre as perguntas:') + lista('Pressão, arritmia, marca-passo, válvula e endocardite.', 'Anticoagulante, sangramento demorado e cicatrização.', 'Alergia a remédio, alimento ou anestésico, e reação a anestesia.', 'Diabetes, tireoide, rins, fígado e pulmão.', 'Osteoporose e os remédios para ela.', 'Doença infecciosa, câncer e tratamentos em andamento.') + p('Há também a parte da boca: o último tratamento, se houve problema, a escovação e o fio dental.')],
+      ['Nutrição', p('Aqui a lista é obrigatória. Para a anamnese da primeira consulta, a Resolução CFN 594/2017 manda registrar:') + lista('Atividade física e mobilidade.', 'História de saúde da pessoa e da família, e o que já passou ligado à nutrição.', 'O que come no dia a dia, com a situação socioeconômica.', 'Intolerâncias, aversões, alergias e restrições.', 'Mudança recente de peso.', 'Remédios em uso.', 'Queixas e sintomas, principalmente da digestão.', 'Exames de sangue e outros exames bioquímicos, antigos e atuais.') + p('A anamnese é uma parte do registro. Na primeira consulta, a resolução também exige peso, altura e IMC, entre outros itens.', 'Ela pede ainda que a fala do paciente venha entre aspas ou seguida da sigla SIC.')],
+      ['Podologia', p('Não encontramos lista oficial para a profissão. O Manual do Pé Diabético, do Ministério da Saúde, foi feito para a atenção básica e ajuda a montar as perguntas para quem tem diabetes:') + lista('Há quanto tempo tem diabetes e como está o controle.', 'Se já teve ferida no pé, amputação ou cirurgia de circulação na perna.', 'Se já teve infarto, derrame ou problema nos olhos ou nos rins.', 'Se sente queimação, formigamento, picada ou dormência, e se piora à noite.', 'Se sente câimbra ou peso ao andar, que passa com o descanso.', 'Se fuma, se enxerga bem e como cuida dos pés em casa.') + p('Para todo mundo, pergunte também o calçado que mais usa e o que já tentou para o problema. Essas duas são sugestão nossa.')],
+      ['O paciente pode preencher sozinho?', p('Pode adiantar, mas alguém precisa conferir. O manual do CFO diz que o dentista deve conduzir a conversa. Se o paciente respondeu antes, o dentista passa por tudo de novo, para ter certeza de que cada pergunta foi entendida. É um bom cuidado para qualquer profissão.')],
+      ['Que cuidado ter com as respostas?', p('Informação de saúde é dado sensível na LGPD. Pergunte só o que vai usar no atendimento e guarde junto do prontuário, não em papel solto nem em conversa de aplicativo.', `Remédio, alergia e gravidez mudam: confirme de novo antes de cada procedimento. Veja também ${leva('lgpd', 'o que a LGPD pede da clínica')}.`)],
+    ],
+    aqui: 'Na Silvea, o paciente pode responder pelo celular, antes da consulta: o motivo, as alergias, os remédios em uso e, na estética, na nutrição e na podologia, perguntas da profissão. Você lê antes de atender. Alergia nova chega como aviso para você conferir, e não entra sozinha na ficha.',
+    fontes: [F.cfoManual, F.cfn594, F.lei13643, F.anvisaEstetica, F.peDiabetico, F.paciente, F.lgpd],
   },
 ];

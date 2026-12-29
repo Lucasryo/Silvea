@@ -89,6 +89,35 @@ async fn o_servico_nasce_com_especialidade_e_entra_na_tabela(dono: PgPool) {
     );
 }
 
+/// A clínica nova recebe os tipos prontos, sem preço. O preço que o dono põe depois também vai para a tabela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_preco_posto_depois_tambem_entra_na_tabela(dono: PgPool) {
+    let p = palco(dono).await;
+    let id = novo_id();
+    let ficha = |v: i64, preco: Value, nome: &str| json!({ "versao": v, "nome": nome, "duracao_min": 30, "preco": preco, "na_tabela": true });
+    let (st, v) = guarda(&p, 0, Gerencia, id, ficha(0, Value::Null, "Procedimento")).await;
+    assert_eq!(
+        (st, &v["procedimento_id"]),
+        (StatusCode::OK, &Value::Null),
+        "sem preço não há o que pôr: {v}"
+    );
+    let versao = v["versao"].as_i64().unwrap();
+    let rota = format!("/agenda/tipos/{id}");
+    p.b.vai_e_volta(Gerencia, "PUT", &rota, ficha(versao, json!(60_000), "Procedimento")).await;
+    let v = p.b.pede(0, Gerencia, "GET", "/agenda/catalogo", None).await.1;
+    let versao = v["tipos"].as_array().unwrap().iter().find(|t| t["id"] == json!(id)).unwrap()["versao"]
+        .as_i64()
+        .unwrap();
+    let (st, v) = guarda(&p, 0, Gerencia, id, ficha(versao, json!(60_000), "Procedimento")).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let tabela: (Uuid, i64, bool) =
+        sqlx::query_as("select id, preco, ativo from procedimentos where nome = 'Procedimento'")
+            .fetch_one(&p.b.dono)
+            .await
+            .unwrap();
+    assert_eq!((json!(tabela.0), tabela.1, tabela.2), (v["procedimento_id"].clone(), 60_000, true));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn o_preco_e_de_quem_atende_e_de_quem_paga(dono: PgPool) {
     let p = palco(dono).await;

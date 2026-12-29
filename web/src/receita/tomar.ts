@@ -46,9 +46,7 @@ export function leInstrucao(frase: string): Leitura {
   const intervalo = new RegExp(`\\b(?:de|(?:a )?cada)\\s+(${PAL})\\s*(?:h|hs|horas?)?(?:\\s*(?:em|/)\\s*(?:${PAL}))?\\s*(?:h|hs|horas?)\\b|(?<![\\d/])(\\d+)\\s*h?/\\2\\s*(?:h|hs|horas?)\\b|\\bde\\s+(\\d+)/\\3\\b`).exec(t);
   const deTantas = intervalo ? num((intervalo[1] ?? intervalo[2] ?? intervalo[3])!) : 0;
   const lidas = lesTomadas(t, dose, deTantas > 0 || /\b(?:vezes|vez|x)\s*(?:por|ao|no|a)\s*dia/.test(t));
-  const { tomadas } = lidas;
-  // De dois em dois dias ou mais, vezes por dia não diz quantos são.
-  const incerta = lidas.incerta || deTantas > 24;
+  const { tomadas, incerta } = lidas;
   if (deTantas > 0 && deTantas <= 24) {
     vezes = Math.max(1, Math.round(24 / deTantas));
     horas = POR_INTERVALO[vezes] ?? [];

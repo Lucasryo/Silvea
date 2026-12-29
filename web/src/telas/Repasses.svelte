@@ -21,6 +21,7 @@
   import Valor from '../pecas/novas/Valor.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import { impede, teto, type Qual } from '../repasses/conta';
+  import Antes from '../repasses/Antes.svelte';
   import Linhas from '../repasses/Linhas.svelte';
   import PopAjuste from '../repasses/PopAjuste.svelte';
   import PopEncerrar from '../repasses/PopEncerrar.svelte';
@@ -70,8 +71,6 @@
   });
   /** Quem atende sozinho não deve repasse a si: a tela diz isso em vez de cobrar regra. */
   const so = $derived(Boolean(d && !d.fechado && d.itens.length < 2 && g.dado && atendeSo(g.dado.equipe.length, g.dado.regras.length)));
-  const sem = $derived((d?.itens ?? []).flatMap((r) => r.sem_regra.map((s) => ({ s, r }))));
-  const fora = $derived((d?.itens ?? []).filter((r) => r.nao_entrou > 0));
   const trava = $derived(d ? impede(d.mes, sessao.hoje, d.itens) : '');
   const nomeRegra = (r: Regra): string => {
     const p = g.dado?.procs.find((x) => x.id === r.procedimento_id)?.nome ?? (r.procedimento_id ? 'Procedimento desligado' : '');
@@ -91,6 +90,10 @@
   const papel = (r: Repasse) => (de: Origem): void => void (pop = { q: 'papel', r, de });
 </script>
 
+{#snippet antes(d: Repasses)}
+  <Antes {d} podeRegra={Boolean(g.dado)} onregra={(r, falta, de) => (pop = { q: 'regra', para: { quem: r.profissional.id, falta }, de })} onver={(r, de) => ver(r)('nao_entrou', de)} onmudou={busca} />
+{/snippet}
+
 <h1 class="so-leitor">Repasses</h1>
 <Faixa>
   {#if edita}<Abas naFaixa nome="O que ver" opcoes={[{ v: 'caminho', t: 'O mês' }, { v: 'regras', t: 'Regras' }]} valor={aba} onmuda={(v) => rota.vai(v === 'regras' ? '/repasses/regras' : '/repasses', true)} /><span class="cresce"></span>{/if}
@@ -108,6 +111,7 @@
   {:else if aba === 'caminho' && so && d}
     {const r = $derived(d.itens[0])}
     <Vazio titulo={r ? `${reais(r.produzido)} de ${nome}, tudo da clínica` : 'Aqui não há repasse a fazer'} texto="{g.dado!.equipe[0]!.curto} atende sem dividir com ninguém, então não há mês para fechar. Quando mais alguém atender, diga quanto cada pessoa recebe."><button class="bt" onclick={() => rota.vai('/repasses/regras')}>Criar uma regra</button></Vazio>
+    {@render antes(d)}
   {:else if aba === 'caminho' && d?.itens.length}
     <div class={['corpo', { indo: d.mes !== mes, so: !todos }]}>
       {#if todos}
@@ -119,15 +123,7 @@
           </header>
           <Todos itens={d.itens} total={d.total} vez={estreita.current ? '' : (uma?.profissional.id ?? '')} onpessoa={(r, de) => { escolhida = r.profissional.id; if (estreita.current) pop = { q: 'rio', id: r.profissional.id, de }; }} onver={(r, q, de) => ver(r)(q, de)} />
           {#if d.fechado}<Aconteceu alvo={d.fechado.id} />{/if}
-          {#if !d.fechado && (sem.length || fora.length)}
-            <section class="bandeja" aria-labelledby="t-antes">
-              <header><h2 id="t-antes">{sem.length ? 'Antes de fechar' : 'Não segura o fechamento'}</h2></header>
-              <ul class="miolo">
-                {#each sem as x (x.s.id)}<li><span class="cresce"><b>{x.s.procedimento ?? 'Atendimento'} de {x.s.paciente ?? 'paciente'} está sem regra</b><small>{reais(x.s.valor)}, em {diaCurto(x.s.dia)}. Sem regra, {x.r.profissional.curto} recebe zero por ele.</small></span>{#if edita}<button class="bt" disabled={!g.dado} onclick={(e) => (pop = { q: 'regra', para: { quem: x.r.profissional.id, falta: x.s }, de: origemDe(e) })}>Criar regra</button>{/if}</li>{/each}
-                {#each fora as r (r.profissional.id)}<li><span class="cresce"><b>{r.profissional.curto}: {reais(r.nao_entrou)} ainda não {r.nao_entrou === 100 ? 'entrou' : 'entraram'}</b><small>{r.retido ? `Seguram ${reais(r.retido)} de repasse. Contam no mês em que o dinheiro chegar.` : r.sem_regra.length ? 'Ainda sem regra de repasse.' : 'O repasse é fixo e não espera por eles.'}</small></span><button class="bt" onclick={(e) => ver(r)('nao_entrou', origemDe(e))}>Ver quais</button></li>{/each}
-              </ul>
-            </section>
-          {/if}
+          {@render antes(d)}
         </div>
         {#if uma && !estreita.current}
           <section class="bandeja rio" aria-label="Caminho do dinheiro de {uma.profissional.nome}">
@@ -145,6 +141,7 @@
       {/if}
     </div>
   {:else if d && aba === 'caminho'}<Vazio titulo="Nenhum atendimento em {nome}" texto={g.dado && !g.dado.equipe.length ? 'Primeiro ponha na agenda quem atende. Depois diga quanto cada pessoa recebe.' : g.dado && !g.dado.regras.length ? 'Primeiro diga quanto cada pessoa recebe. Depois, o que for atendido e pago aparece aqui com a conta feita.' : 'O que for atendido e pago aparece aqui, já com a conta do repasse.'}>{#if edita && g.dado && !g.dado.equipe.length && sessao.pode('EditarAgenda')}<a class="bt" href="/equipe" {@attach liga}>Pôr na agenda quem atende</a>{:else if edita && g.dado && !g.dado.regras.length}<button class="bt tinta" onclick={() => rota.vai('/repasses/regras')}>Definir quem recebe</button>{:else if sessao.pode('VerAgenda')}<a class="bt" href="/agenda" {@attach liga}>Abrir a agenda</a>{/if}</Vazio>
+    {@render antes(d)}
   {:else if f.erro || g.erro}<Vazio titulo="Não deu para buscar" texto={f.erro || g.erro}><button class="bt tinta" onclick={busca}>Tentar de novo</button></Vazio>
   {:else}<Osso n={7} />{/if}
 </div>
@@ -209,26 +206,6 @@
     height: 16px;
     border-radius: 2px;
   }
-  .miolo:is(ul) {
-    padding: 0;
-  }
-  li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 9px 12px;
-  }
-  li + li {
-    border-top: 1px solid var(--linha);
-  }
-  b {
-    font-weight: 600;
-  }
-  small {
-    display: block;
-    color: var(--tinta-2);
-    font-size: 13px;
-  }
   @media (max-width: 1180px) {
     .corpo:not(.so) {
       grid-template-columns: minmax(0, 1fr);
@@ -237,17 +214,6 @@
   @media (max-width: 1000px) {
     .so {
       grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  @media (max-width: 560px) {
-    li {
-      flex-wrap: wrap;
-    }
-    li .cresce {
-      flex-basis: 70%;
-    }
-    li .bt {
-      margin-left: 29px;
     }
   }
 </style>

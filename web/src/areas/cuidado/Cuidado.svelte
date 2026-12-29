@@ -11,7 +11,6 @@
   import { origemDe, type Origem } from '../../pecas/lugar';
   import Pin from '../../pecas/Pin.svelte';
   import Pop from '../../pecas/Pop.svelte';
-  import PopLink from '../../pecas/PopLink.svelte';
   import Segmento from '../../pecas/Segmento.svelte';
   import { porQueAMao } from '../../certificado/regra';
   import { Receituario } from '../../receita/estado.svelte';
@@ -123,7 +122,7 @@
     {#snippet children(fecha)}<div class="pilha"><ul class="vai">{#each r.linhas as x (x.chave)}<li>{x.nome}</li>{/each}</ul><Pin acao="Assinar" foco onassina={async (pin) => { await r.assina(pin, []); aberto = null; fecha(); festa.mostra('Prescrição assinada', `Pronta para ${quem} levar`); }} /></div>{/snippet}
   </Pop>
 {:else if pop?.q === 'papel'}{const de = $derived(pop.de)}{#await import('../../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Prescrição de {nome}" folhas={prontas} {de} onfecha={() => (pop = null)} />{/await}
-{:else if pop?.q === 'celular'}<PopLink assunto="receita" id={r.id} {nome} de={pop.de} onfecha={() => (pop = null)} />
+{:else if pop?.q === 'celular'}{const de = $derived(pop.de)}{#await import('../../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="receita" id={r.id} {nome} {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'descarta'}
   <Pop titulo="Descartar este rascunho?" sub="Ele some da ficha. Logo depois, dá para desfazer." de={pop.de} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<div class="linha"><button class="bt cresce" data-foco onclick={fecha}>Continuar escrevendo</button><button class="bt critico cresce" onclick={() => descarta(fecha)}>Descartar</button></div>{/snippet}

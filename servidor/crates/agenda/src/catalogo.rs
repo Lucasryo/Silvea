@@ -82,7 +82,7 @@ pub struct Tipo {
     /// Quem atende este tipo. Sem o campo, fica como está.
     #[serde(skip_serializing)]
     profissionais: Option<Vec<DeQuem>>,
-    /// Serviço que nasce já entra na tabela com o mesmo nome e preço: é dela que saem repasse, orçamento e convênio.
+    /// Serviço com preço e sem par entra na tabela com o mesmo nome e preço: é dela que saem repasse, orçamento e convênio.
     #[serde(default, skip_serializing)]
     na_tabela: bool,
 }
@@ -186,13 +186,15 @@ async fn guarda(
         .map_err(|e| traduz(e.into()))?;
         v["profissionais"] = json!(l);
     }
-    if nova && na_tabela {
-        // Com serviço de mesmo nome na tabela, os dois já andam juntos.
+    if na_tabela {
+        // Com serviço de mesmo nome na tabela, os dois já andam juntos. O tipo que já vem pronto na clínica nova passa por
+        // aqui quando ganha preço. O que está desligado e sem preço nasceu de um atendimento pago: agora tem quanto custa.
         let feito: Option<Uuid> = sqlx::query_scalar(
             "with n as (insert into procedimentos (clinica_id, id, nome, preco) \
                select $1, $3, t.nome, t.preco from tipos_atendimento t \
                  where t.id = $2 and t.preco is not null and servico_do_tipo($1, $2) is null \
-               on conflict do nothing returning id) \
+               on conflict (clinica_id, nome) do update set preco = excluded.preco, ativo = true, versao = procedimentos.versao + 1 \
+                 where not procedimentos.ativo and procedimentos.preco = 0 returning id) \
              update tipos_atendimento t set procedimento_id = n.id from n where t.id = $2 returning n.id",
         )
         .bind(s.clinica.id)

@@ -16,7 +16,9 @@ Uma foto por guia, do assunto do título, em dois cortes: o do cartão da lista 
 | `mensagem-de-confirmacao` | https://www.pexels.com/photo/8367778/ |
 | `atestado-digital` | https://www.pexels.com/photo/5998454/ |
 | `prontuario-psicologico` | https://www.pexels.com/photo/5699456/ |
+| `termo-de-consentimento` | https://www.pexels.com/photo/8413176/ |
+| `ficha-de-anamnese` | https://www.pexels.com/photo/7446684/ |
 
-O que mudou: corte, luz e cor. Na de receita digital, a placa em outro idioma saiu da parede.
+O que mudou: corte, luz e cor. Na de receita digital, a placa em outro idioma saiu da parede. Na do termo, o texto da folha, em outro idioma, ficou desfocado.
 
-Refazer: baixar os doze originais numa pasta, um `<número>.jpg` por foto, e rodar `python -I ferramentas/vitrine_guias.py PASTA`.
+Refazer: baixar os catorze originais numa pasta, um `<número>.jpg` por foto, e rodar `python -I ferramentas/vitrine_guias.py PASTA`.

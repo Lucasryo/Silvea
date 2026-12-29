@@ -203,6 +203,8 @@ export interface AvisoReceita {
   texto: string;
   certeza: string;
   trava: boolean;
+  /** Alergia que a pessoa contou e não está na ficha, sem parentesco com os remédios: é da pessoa, e `item` não vale. */
+  geral?: boolean;
   justificativa?: string | null;
 }
 /** `digital`: assinada com certificado. Sem ele, o papel tem a linha para assinar à mão. */
@@ -231,12 +233,18 @@ export interface Adendo {
   autor: string | { id: Id; nome: string } | null;
   criado_em: Instante;
 }
+/** Contada pela pessoa, de fora: não é registro. Quem registra é quem atende. */
+export interface AlergiaContada { id: Id; substancia: string; reacao: string | null; em: Instante }
+/** `GET /pacientes/{id}/alergias` */
+export interface AlergiasDele { itens: Alergia[]; perguntada: Perguntada | null; contadas: AlergiaContada[] }
 export interface Atendimento {
   id: Id;
   situacao: 'aberto' | 'encerrado';
   paciente: { id: Id; nome: string; nome_social: string | null; nascimento: Dia | null; convenio: string | null };
   alergias: Alergia[];
   alergia_perguntada?: Perguntada | null;
+  /** O que a pessoa contou pelo celular e ninguém conferiu ainda. */
+  alergias_contadas: AlergiaContada[];
   profissional: { id: Id; nome: string };
   compromisso_id: Id | null;
   texto: string;
@@ -418,7 +426,7 @@ export interface Infusao {
   itens: ItemInfusao[];
   checagens: Checagem[];
   faltam: number;
-  avisos: { id: string; item: number; tipo: 'alergia' | 'repetido' | 'ritmo' | 'via'; texto: string; trava: boolean; justificativa?: string | null }[];
+  avisos: { id: string; item: number; tipo: 'alergia' | 'repetido' | 'ritmo' | 'via'; texto: string; trava: boolean; geral?: boolean; justificativa?: string | null }[];
   criada_em: Instante;
   assinada_em: Instante | null;
   resumo_hash: string | null;

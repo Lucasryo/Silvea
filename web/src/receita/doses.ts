@@ -1,13 +1,15 @@
 /** Quanto a pessoa toma em cada hora do dia, quando a frase diz mais de uma dose. Conta só o que tem certeza: no resto, quem receita escreve a quantidade. */
 
-/** Número como se escreve em receita: `7`, `2,5`, `dez`, `vinte e um`, `cento e vinte`. */
-const N: Record<string, number> = {
-  um: 1, uma: 1, meio: 0.5, meia: 0.5, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19,
-  vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90, cem: 100, cento: 100,
-};
-const DEZENAS = 'vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa';
-export const PAL = `\\d+(?:,\\d+)?|(?:cento\\s+e\\s+)?(?:${DEZENAS})(?:\\s+e\\s+(?:uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?|${Object.keys(N).filter((x) => N[x]! < 20 || x === 'cem').join('|')}`;
-export const num = (t: string): number => (/^\d/.test(t) ? parseFloat(t.replace(',', '.')) : t.split(/\s+e\s+/).reduce((s, x) => s + (N[x] ?? 0), 0)) || 0;
+const N: Record<string, number> = { meio: 0.5, meia: 0.5, uma: 1, duas: 2, catorze: 14, cento: 100 };
+const conta = (de: number, passo: number, nomes: string): void => nomes.split(' ').forEach((p, i) => (N[p] = de + i * passo));
+conta(1, 1, 'um dois tres quatro cinco seis sete oito nove dez onze doze treze quatorze quinze dezesseis dezessete dezoito dezenove');
+conta(20, 10, 'vinte trinta quarenta cinquenta sessenta setenta oitenta noventa');
+conta(100, 100, 'cem duzentos trezentos');
+/** `7`, `1,5`, `sete` e, somando as partes, `cento e vinte e um`. */
+export const num = (t: string): number => (/^\d/.test(t) ? parseFloat(t.replace(',', '.')) : t.split(/\s+e\s+/).reduce((s, p) => s + (N[p] ?? 0), 0));
+export const entre = (de: number, ate: number): string => Object.keys(N).filter((p) => N[p]! >= de && N[p]! < ate).join('|');
+/** Um número, em algarismo ou por extenso. O composto vem antes: em "vinte e um dias" são 21, e não 1. O servidor lê igual, em `clinico/src/avisos.rs`. */
+export const PAL = `\\d+(?:,\\d+)?|(?:(?:${entre(100, 999)})\\s+e\\s+)?(?:(?:${entre(20, 100)})\\s+e\\s+(?:${entre(1, 10)})|${entre(0, 999)})`;
 export const UNIDADE = 'comprimidos?|capsulas?|gotas?|unidades?|ml|jatos?|ampolas?|saches?|colher(?:es)?|aplicac(?:ao|oes)|adesivos?|doses?';
 
 const REFEICAO = '(?:(?:n[oa]|(?:antes|depois) d[oa]|apos [oa]|junto (?:com|d)[ oa]+|e d?[oa]?) ?)?';

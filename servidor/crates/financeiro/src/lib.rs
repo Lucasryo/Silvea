@@ -17,6 +17,7 @@ mod dinheiro;
 mod direcao;
 mod extrato;
 pub mod fica;
+mod fora_da_conta;
 mod frente;
 mod gaveta;
 mod leitor;
@@ -134,6 +135,7 @@ pub fn rotas() -> Router<App> {
         .route("/repasses/regras", get(regras::lista).post(regras::cria))
         .route("/repasses/regras/{id}/encerrar", post(regras::encerra))
         .route("/repasses/ajustes", post(regras::ajusta))
+        .route("/repasses/contar", post(fora_da_conta::conta))
         .route("/repasses/fechar", post(repasses::fecha))
         .route("/repasses/reabrir", post(repasses::reabre))
         .route("/direcao", get(direcao::direcao))

@@ -419,6 +419,7 @@ pub const MODELOS: &[Modelo] = &[
         ),
         definicoes: &[
             "O período é o do dia do atendimento, mesmo que o dinheiro entre depois.",
+            "Produzido é o preço cheio. Já entrou e Aguarda são sem o desconto e sem o que foi devolvido.",
             "O que o convênio pagou a menos conta em Glosado, e não em Já entrou.",
         ],
     },
@@ -514,6 +515,7 @@ pub const MODELOS: &[Modelo] = &[
              left join convenios v on v.id = d.convenio_id group by v.id, v.nome order by 3 desc, 1"
         ),
         definicoes: &[
+            "Produzido é o preço cheio. Já entrou é sem o desconto e sem o que foi devolvido.",
             "Dias até pagar: média entre o atendimento e o dinheiro na conta, só do que já entrou.",
         ],
     },
@@ -568,7 +570,7 @@ pub const MODELOS: &[Modelo] = &[
         ],
         sql: consulta!(
             "select d.recebido_em as a, f.nome as b, x.nome as c, \
-               coalesce(regexp_replace(x.cpf, '(...)(...)(...)(..)', '\\1.\\2.\\3-\\4'), 'Falta o CPF') as d, q.nome as e, d.valor as f \
+               coalesce(regexp_replace(x.cpf, '(...)(...)(...)(..)', '\\1.\\2.\\3-\\4'), 'Falta o CPF') as d, q.nome as e, d.valor - d.abatido as f \
              from p join producao d on d.recebido_em between p.de and p.ate and d.situacao = 'recebido' and d.convenio_id is null \
                and (p.prof is null or d.profissional_id = p.prof) \
              join profissionais f on f.id = d.profissional_id join procedimentos q on q.id = d.procedimento_id \
@@ -576,6 +578,7 @@ pub const MODELOS: &[Modelo] = &[
         ),
         definicoes: &[
             "Quem lança no aplicativo da Receita Federal é o profissional. Esta lista só ajuda a não esquecer nenhum.",
+            "Valor é o que a pessoa pagou, sem o desconto e sem o que foi devolvido.",
             "Quem recebe pela clínica, como empresa, não usa o Receita Saúde. Confirme com o contador.",
         ],
     },

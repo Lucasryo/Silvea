@@ -14,6 +14,7 @@ mod duvida;
 mod engano;
 pub mod farmacia;
 mod ficha;
+mod forma;
 mod frases;
 mod infusao;
 mod leitura;
@@ -21,6 +22,7 @@ mod pacientes;
 pub mod papel;
 mod receitas;
 pub mod resumo;
+mod ritmo;
 mod texto;
 
 use axum::{

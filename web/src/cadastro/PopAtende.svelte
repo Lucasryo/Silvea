@@ -5,6 +5,7 @@
   import type { PessoaDaEquipe } from '../gestao/tipos';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { uuid7 } from '../nucleo/id';
+  import { sessao } from '../nucleo/sessao.svelte';
   import { duracao } from '../nucleo/tempo';
   import type { Id } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
@@ -54,6 +55,8 @@
     erro = '';
     try {
       const a = await pede<Atende>('POST', '/profissionais', { id, nome: nome.trim(), ...(quem && { usuario_id: quem }), ...(sala && { sala_id: sala }), ...(dura && { duracao_min: dura }), ...(conselho && { conselho, numero: numero.trim(), uf }) }, { repete: true });
+      // Quem se pôs na agenda agora lê e escreve prontuário. Se a resposta não vier, a agenda nova já está guardada.
+      await sessao.mudou(quem).catch(() => {});
       onpronto(a);
       void agenda.recarrega();
       fecha();

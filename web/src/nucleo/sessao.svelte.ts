@@ -99,6 +99,10 @@ class Sessao {
     pal.apoio = (eu.areas ?? this.areas).includes('medica') ? 'Enfermagem' : 'Auxiliar';
     this.veste(eu.clinica);
   }
+  /** O acesso desta pessoa mudou sem ela sair, como a dona que passou a atender: o menu e os botões mudam na hora. */
+  async mudou(usuario: string | null | undefined): Promise<void> {
+    if (usuario && usuario === this.eu?.usuario.id) await this.abre();
+  }
   /** Com segundo fator ligado, a senha certa ainda não abre: volta o que falta. */
   async entra(email: string, senha: string): Promise<Falta | null> {
     const falta = await pede<Falta | undefined>('POST', '/entrar', { email, senha }, { publica: true });

@@ -173,6 +173,9 @@ async fn a_enfermagem_registra_sinais_peso_e_triagem(dono: PgPool) {
     assert_eq!(dela("DELETE", uma, json!({ "versao": 2 })).await.0, S::NO_CONTENT);
     let phq = json!({ "ficha": "phq9", "valores": { "p1": 1 } });
     assert_eq!(codigo(&dela("POST", feitas.clone(), phq).await), (403, "sem_acesso"));
+    // Ficha de animal só existe onde se atende animal.
+    let bicho = json!({ "ficha": "sinais_animal", "valores": { "peso": 4 }, "conferido": true });
+    assert_eq!(codigo(&dela("POST", feitas.clone(), bicho).await), (422, "outra_area"));
     for c in [Recepcao, Financeiro] {
         assert_eq!(codigo(&b.pede(0, c, "POST", &feitas, Some(sinais.clone())).await), (403, "sem_acesso"));
     }

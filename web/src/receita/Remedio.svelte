@@ -7,6 +7,7 @@
   import Segmento from '../pecas/Segmento.svelte';
   import type { Linha } from './estado.svelte';
   import { ate, comoTomar, completa, dicas, faltaDe, folhaDe, leInstrucao, quantoFalado, unidades, deTalonario } from './leitura';
+  import { temDiasCertos } from './ritmo';
 
   /** Um remédio. Fechado é uma linha; aberto, a frase vira quanto, quando e até quando na frente da pessoa. */
   interface Props {
@@ -27,6 +28,8 @@
   const { x, n, aberto, leitura, avisos, onabre, onescreve, onconta, onajusta, ontroca, ontira, animal = null }: Props = $props();
   const como = $derived(comoTomar(x));
   const l = $derived(leInstrucao(como));
+  /** Em dias certos, "1x por dia" enganaria: a frase diz quais são. */
+  const quando = $derived(l.quando && temDiasCertos(como) ? `${l.quando.replace(/ por dia$/, '')}, nos dias certos` : l.quando);
   const falta = $derived(faltaDe(x));
   const parte = $derived([x.dose, x.vezes || x.se_precisar, x.dias || x.continuo].filter(Boolean).length / 3);
   const total = $derived(x.quantidade ? `${x.quantidade} ${unidades(x.unidade, x.quantidade)}` : '');
@@ -63,12 +66,12 @@
       {:else}<div class="dicas" role="group" aria-label="Completar a frase">
         {#each dicas(l, x.unidade, animal !== null) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(como, d)); campo?.focus(); }}>{d.t}</button>{/each}
       </div>{/if}
-      {#if animal}{#await import('../areas/animal/Dose.svelte') then { default: Dose }}<Dose paciente={animal} remedio={x.nome} unidade={x.unidade} onusa={(d) => { onescreve(x.dose ? como.replace(/^\S+\s+\S+/, d) : [d, como].filter(Boolean).join(' ')); campo?.focus(); }} />{/await}{/if}
+      {#if animal}{#await import('../areas/animal/Dose.svelte') then { default: Dose }}{#key `${x.nome} ${x.unidade}`}<Dose paciente={animal} remedio={x.nome} unidade={x.unidade} onusa={(d) => { onescreve(x.dose ? como.replace(/^\S+\s+\S+/, d) : [d, como].filter(Boolean).join(' ')); campo?.focus(); }} />{/key}{/await}{/if}
       <div class="lido">
         <div class="tres">
           <i class="nivel"><b style:transform="scaleX({parte})"></b></i>
           <p><small>Quanto</small><b class={{ vazia: !x.dose }}>{x.dose ? quantoFalado(l, x.dose, x.unidade) : 'falta'}</b></p>
-          <p><small>Quando</small><b class={{ vazia: !l.quando }}>{l.quando || 'falta'}</b></p>
+          <p><small>Quando</small><b class={{ vazia: !quando }}>{quando || 'falta'}</b></p>
           <p><small>Até</small><b class={{ vazia: !x.dias && !x.continuo }}>{x.continuo ? 'uso contínuo' : x.dias ? ate(sessao.hoje, x.dias) : l.dois ? 'escolha' : 'falta'}</b></p>
         </div>
         <div class="conta" role="group" aria-label="Total">

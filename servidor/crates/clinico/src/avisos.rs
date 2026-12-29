@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     catalogo::{Catalogo, Folha},
+    ritmo::barra,
     texto::{limpa, palavras},
 };
 
@@ -81,42 +82,50 @@ fn tempo(x: &str) -> bool {
     matches!(x, "dia" | "dias" | "semana" | "semanas" | "mes" | "meses")
 }
 
+const UNIDADES: [&str; 11] =
+    ["um", "uma", "dois", "duas", "tres", "quatro", "cinco", "seis", "sete", "oito", "nove"];
+const DEZ_A_DEZENOVE: [&str; 11] = [
+    "dez",
+    "onze",
+    "doze",
+    "treze",
+    "quatorze",
+    "catorze",
+    "quinze",
+    "dezesseis",
+    "dezessete",
+    "dezoito",
+    "dezenove",
+];
+pub(crate) const DEZENAS: [&str; 8] =
+    ["vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
+pub(crate) const CENTENAS: [&str; 4] = ["cem", "cento", "duzentos", "trezentos"];
+
 /// Número de dias como se escreve em receita, em algarismo ou por extenso. "Meio dia" é hora.
-fn numero(x: &str) -> bool {
-    const NUMEROS: [&str; 31] = [
-        "um",
-        "uma",
-        "dois",
-        "duas",
-        "tres",
-        "quatro",
-        "cinco",
-        "seis",
-        "sete",
-        "oito",
-        "dez",
-        "quatorze",
-        "catorze",
-        "quinze",
-        "vinte",
-        "trinta",
-        "nove",
-        "doze",
-        "onze",
-        "treze",
-        "dezesseis",
-        "dezessete",
-        "dezoito",
-        "dezenove",
-        "quarenta",
-        "cinquenta",
-        "sessenta",
-        "setenta",
-        "oitenta",
-        "noventa",
-        "cem",
-    ];
-    NUMEROS.contains(&x) || (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
+pub(crate) fn numero(x: &str) -> bool {
+    [&UNIDADES[..], &DEZ_A_DEZENOVE, &DEZENAS, &CENTENAS].iter().any(|l| l.contains(&x))
+        || (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// "Vinte e um" é um número só: fica a última parte, porque aqui só importa que ali há um número.
+fn junta_numeros(p: Vec<String>) -> Vec<String> {
+    let continua = |a: &str, b: &str| {
+        let (unidade, dezena) = (UNIDADES.contains(&b), DEZ_A_DEZENOVE.contains(&b) || DEZENAS.contains(&b));
+        DEZENAS.contains(&a) && unidade || CENTENAS.contains(&a) && (unidade || dezena)
+    };
+    let mut saida: Vec<String> = Vec::with_capacity(p.len());
+    let mut p = p.into_iter().peekable();
+    while let Some(x) = p.next() {
+        if x == "e"
+            && let Some(ultima) = saida.last_mut()
+            && let Some(parte) = p.next_if(|b| continua(ultima, b))
+        {
+            *ultima = parte;
+        } else {
+            saida.push(x);
+        }
+    }
+    saida
 }
 
 /// `7 (sete) dias` vira `7 dias`: o número repetido entre parênteses não é outro número.
@@ -145,7 +154,7 @@ fn sem_repetir(frase: &str) -> String {
 /// 6 meses", "caixa para 30 dias") e o tratamento em etapas ou com pausa, em que os dois cabem. A tela tem a mesma
 /// leitura, em `web/src/receita/prazos.ts`: mudou uma, muda a outra.
 fn prazos(frase: &str) -> (bool, bool) {
-    let p = palavras(&sem_repetir(frase));
+    let p = junta_numeros(palavras(&sem_repetir(&barra(&limpa(frase)))));
     let em = |n: usize| p.get(n).map_or("", String::as_str);
     let antes = |n: usize, k: usize| n.checked_sub(k).map_or("", em);
     let etapas = (0..p.len()).any(|n| match em(n) {
@@ -271,7 +280,7 @@ pub fn arruma(itens: &mut [Item], catalogo: &Catalogo) -> Resposta<()> {
 pub struct Alergia {
     pub id: Uuid,
     pub substancia: String,
-    /// O paciente disse pelo celular e ninguém conferiu ainda: avisa, mas não trava.
+    /// O paciente disse pelo celular e ainda não está na ficha: avisa, mas não trava.
     #[serde(default)]
     pub informada: bool,
 }
@@ -285,7 +294,21 @@ macro_rules! perguntou_de {
     };
 }
 
-/// Alergias do paciente em JSON: as registradas e as que ele informou e esperam conferência.
+/// O aviso `v` é de alergia que a pessoa contou e que ainda não está na ficha. Dizer que registrou não basta: sem o registro
+/// com esse nome, continua valendo. Param de valer a que não se aplica, a que a pessoa retirou, a que está na ficha e a que
+/// já saiu dela depois de contada.
+macro_rules! por_registrar {
+    () => {
+        "v.tipo = 'alergia' and v.dados ? 'substancia' and not v.dados ? 'retirada' \
+             and (v.conferido_em is null or (v.resultado <> 'descartado' and not exists ( \
+                 select from alergias y where y.paciente_id = v.paciente_id \
+                     and (y.retirada_em is null or y.retirada_em > v.criado_em) \
+                     and position(' ' || sem_acento(btrim(v.dados ->> 'substancia')) || ' ' \
+                         in ' ' || sem_acento(y.substancia) || ' ') > 0)))"
+    };
+}
+
+/// Alergias do paciente em JSON: as registradas e as que ele informou e ainda não estão nela.
 macro_rules! alergias_de {
     ($paciente:literal) => {
         concat!(
@@ -296,10 +319,25 @@ macro_rules! alergias_de {
             $paciente,
             " and a.retirada_em is null union all \
                  select v.id, v.dados ->> 'substancia', v.criado_em, true from avisos_paciente v \
-                 where v.conferido_em is null and v.tipo = 'alergia' and v.dados ? 'substancia' and not v.dados ? 'retirada' \
-                     and v.paciente_id = ",
+                 where ",
+            crate::avisos::por_registrar!(),
+            " and v.paciente_id = ",
             $paciente,
             ") l)"
+        )
+    };
+}
+/// O que a pessoa contou pelo celular e não está na ficha, em JSON: aparece ao lado da ficha, onde quer que ela se abra.
+macro_rules! contadas_de {
+    ($paciente:literal) => {
+        concat!(
+            "(select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'substancia', v.dados ->> 'substancia', \
+                 'reacao', v.dados ->> 'reacao', 'em', v.criado_em) order by v.criado_em, v.id), '[]') from avisos_paciente v \
+                 where ",
+            crate::avisos::por_registrar!(),
+            " and v.paciente_id = ",
+            $paciente,
+            ")"
         )
     };
 }
@@ -317,7 +355,7 @@ macro_rules! usos_de {
         )
     };
 }
-pub(crate) use {alergias_de, perguntou_de, usos_de};
+pub(crate) use {alergias_de, contadas_de, perguntou_de, por_registrar, usos_de};
 
 /// Receita assinada do mesmo paciente.
 #[derive(Debug, Clone, Deserialize)]
@@ -343,7 +381,7 @@ pub enum Tipo {
     Especie,
     /// Só na infusão: gotas depressa demais para contar.
     Ritmo,
-    /// Só na infusão: remédio e via que não combinam. Por enquanto só se lê; quem avisa vem na versão seguinte.
+    /// Só na infusão: xarope na veia, injetável pela boca.
     Via,
 }
 
@@ -364,6 +402,9 @@ pub struct Aviso {
     pub certeza: Certeza,
     /// Só assina com justificativa escrita.
     pub trava: bool,
+    /// É da pessoa, e não de um item: `item` não aponta nada. Falso não vai para o banco: papel antigo continua com o mesmo resumo.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub geral: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub justificativa: Option<String>,
 }
@@ -625,6 +666,7 @@ pub fn avisos_em(
                     texto: format!("{}: {origem} a {}. {porque}.", item.nome, a.substancia),
                     certeza,
                     trava: certeza == Certeza::Alta,
+                    geral: false,
                     justificativa: None,
                 });
             }
@@ -643,6 +685,7 @@ pub fn avisos_em(
         texto,
         certeza,
         trava: false,
+        geral: false,
         justificativa: None,
     };
     for (n, r) in remedios.iter().enumerate() {
@@ -695,6 +738,35 @@ const TOXICOS: [Toxico; 6] = [
         porque: "é contraindicado em coelho pelo risco de reação grave", fonte: MSD },
 ];
 
+/// Alergia contada que não achou parente em `vistos`. As listas daqui são curtas: não achar não é dizer que pode, e quem
+/// assina precisa saber que a pessoa contou. Uma vez por nome, e nunca trava.
+#[must_use]
+pub fn contadas(alergias: &[Alergia], vistos: &[Aviso]) -> Vec<Aviso> {
+    let nome = |a: &Alergia| palavras(&a.substancia).join("-");
+    let mut ditas: BTreeSet<String> = alergias
+        .iter()
+        .filter(|a| !a.informada || vistos.iter().any(|v| v.id.starts_with(&format!("alergia:{}:", a.id))))
+        .map(nome)
+        .collect();
+    alergias
+        .iter()
+        .filter(|a| ditas.insert(nome(a)))
+        .map(|a| Aviso {
+            id: format!("contada:{}", nome(a)),
+            item: 0,
+            tipo: Tipo::Alergia,
+            texto: format!(
+                "Contou alergia a {}, e ela ainda não está na ficha. Não achei parentesco com o que está aqui: confirme antes de assinar.",
+                a.substancia
+            ),
+            certeza: Certeza::Media,
+            trava: false,
+            geral: true,
+            justificativa: None,
+        })
+        .collect()
+}
+
 /// O que se sabe que faz mal à espécie. Nunca trava e nunca diz dose: quem decide é quem assina.
 #[must_use]
 pub fn da_especie(especie: Option<&str>, itens: &[Item], catalogo: &Catalogo) -> Vec<Aviso> {
@@ -711,6 +783,7 @@ pub fn da_especie(especie: Option<&str>, itens: &[Item], catalogo: &Catalogo) ->
                 texto: format!("{}: {}. Fonte: {}.", item.nome, t.porque, t.fonte),
                 certeza: Certeza::Alta,
                 trava: false,
+                geral: false,
                 justificativa: None,
             });
         }
@@ -1019,6 +1092,14 @@ mod testes {
             "1 comprimido à noite para 7 dias, uso contínuo",
             "1 comprimido à noite (por 7 dias), uso contínuo",
             "1 comprimido à noite por 7 dias, não tomar com leite, uso contínuo",
+            // Número por extenso se lê inteiro.
+            "1 comprimido à noite por onze dias, uso contínuo",
+            "1 comprimido à noite por dezenove dias, uso contínuo",
+            "1 comprimido à noite por vinte e um dias, uso contínuo",
+            "1 comprimido à noite por quarenta dias, uso contínuo",
+            "1 comprimido à noite por cento e vinte dias, uso contínuo",
+            "1 comprimido à noite por 21 (vinte e um) dias, uso contínuo",
+            "1 comprimido à noite por vinte e um (21) dias, uso contínuo",
             // O que não é prazo não esconde o prazo de verdade.
             "1 comprimido à noite por 7 dias, uso contínuo. Caixa para 30 dias",
             "1 comprimido à noite, 1 dia sim, 1 dia não, por 30 dias, uso contínuo",
@@ -1035,6 +1116,9 @@ mod testes {
             "uso contínuo, retorno em 30 dias",
             "1 comprimido a cada 3 dias, uso contínuo",
             "uma vez por dia, 5 dias por semana, uso contínuo",
+            "1 comprimido à noite, 5 dias/semana, uso contínuo",
+            "1 comprimido à noite, 5 dias/sem, uso contínuo",
+            "1 comprimido à noite de 15/15 dias, uso contínuo",
             "por 21 dias, pausa de 7 dias, uso contínuo",
             "2 por 7 dias, depois 1 comprimido, uso contínuo",
             "1 comprimido 1 dia sim, 1 dia não, uso contínuo",
@@ -1046,6 +1130,9 @@ mod testes {
             "1 comprimido à noite, uso contínuo. Validade: 6 meses",
             "1 comprimido à noite, uso contínuo, retorno em 30 (trinta) dias",
             "1 comprimido ao meio dia, uso contínuo",
+            "1 comprimido a cada vinte e um dias, uso contínuo",
+            "1 comprimido à noite, uso contínuo, retorno em quarenta e cinco dias",
+            "1 comprimido à noite, uso contínuo. Cartela com vinte e um comprimidos para vinte e um dias",
         ] {
             assert!(!dois(None, true, t), "{t}");
         }

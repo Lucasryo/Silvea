@@ -30,6 +30,18 @@ async fn link_que_nao_abre_responde_sempre_igual(dono: PgPool) {
     assert_eq!(b.conta("select count(*) from compromissos where situacao = 'marcado'").await, 1);
 }
 
+/// Por vídeo, quem perdeu o link volta com a consulta já aberta. Na clínica, quem já entrou não precisa dele.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn chegada_por_video_vale_com_a_consulta_aberta(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = b.compromisso(0, "atendimento", "0").await;
+    let pedido = json!({ "assunto": "chegada", "assunto_id": c });
+    let (st, v) = b.pede(0, Recepcao, "POST", "/links", Some(pedido)).await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+    sqlx::query("update compromissos set por_video = true").execute(&b.dono).await.unwrap();
+    b.aberto(Recepcao, "chegada", c).await;
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn cinco_erros_encerram_mesmo_juntos(dono: PgPool) {
     let b = banca(dono).await;

@@ -4,7 +4,8 @@ import { copia, igual, type Copia } from '../nucleo/guarda';
 import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
 import type { Id, Infusao, Instante, ItemInfusao } from '../nucleo/tipos';
-import { faltaNoItem, limpo, novoItem } from './conta';
+import { aindaValem, ligaAvisos } from '../receita/avisa';
+import { faltaNoItem, limpo, novoItem, viaDe } from './conta';
 
 interface Escrita { indicacao: string; orientacao: string; inicio: Instante | null; itens: ItemInfusao[] }
 const escrita = (f: Escrita): Escrita => ({ indicacao: f.indicacao, orientacao: f.orientacao, inicio: f.inicio, itens: f.itens.map(limpo) });
@@ -46,9 +47,8 @@ export class Folha {
     this.f = escrita(d);
     this.#avisa(d, d.itens);
   }
-  /** O aviso fala da posição na lista que subiu, não na de agora. */
   #avisa(d: Infusao, de: ItemInfusao[]): void {
-    this.avisos = d.avisos.flatMap((a) => (de[a.item] ? [{ ...a, chave: de[a.item]!.id }] : []));
+    this.avisos = ligaAvisos(d.avisos, de.map((i) => i.id));
   }
   async #manda(f: Escrita, versao: number, segura = false): Promise<Infusao> {
     const d = await pede<Infusao>('PUT', `/infusoes/${this.dados.id}`, { versao, ...escrita(f) }, { tentativas: 1, segura });
@@ -74,20 +74,20 @@ export class Folha {
   }
   poe(p: Partial<Escrita>): void {
     this.f = { ...this.f, ...p };
-    this.avisos = this.avisos.filter((a) => this.f.itens.some((i) => i.id === a.chave));
+    this.avisos = aindaValem(this.avisos, this.f.itens.map((i) => i.id));
     this.#fila.poe(this.f);
   }
   muda(id: Id, p: Partial<ItemInfusao>): void {
     this.poe({ itens: this.f.itens.map((i) => (i.id === id ? { ...i, ...p } : i)) });
   }
   /** O que é só se precisar fica no fim: a ordem da lista é a ordem da poltrona. */
-  inclui(m: { id: Id | null; nome: string }, base: Partial<ItemInfusao> = {}): Id {
-    const n = { ...novoItem(uuid7(), m), ...base, id: uuid7(), medicamento_id: m.id, medicamento: m.nome };
+  inclui(m: { id: Id | null; nome: string; unidade?: string }, base: Partial<ItemInfusao> = {}): Id {
+    const n = { ...novoItem(uuid7(), m), ...base, id: uuid7(), medicamento_id: m.id, medicamento: m.nome, via: viaDe(m, base.via) };
     const k = n.se_necessario ? -1 : this.f.itens.findIndex((i) => i.se_necessario);
     this.poe({ itens: k < 0 ? [...this.f.itens, n] : this.f.itens.toSpliced(k, 0, n) });
     return n.id;
   }
-  troca(id: Id, m: { id: Id | null; nome: string }): void {
+  troca(id: Id, m: { id: Id | null; nome: string; unidade?: string }): void {
     this.avisos = this.avisos.filter((a) => a.chave !== id);
     // Outro remédio pede outra dose e outro preparo: nada é copiado.
     this.poe({ itens: this.f.itens.map((i) => (i.id === id ? { ...novoItem(i.id, m), espera_min: i.espera_min, se_necessario: i.se_necessario } : i)) });

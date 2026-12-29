@@ -21,6 +21,7 @@ use crate::{
     conta::{Linha, Parte, Regra, Resumo, acha, em_palavras, parte},
     corrige,
     dinheiro::id_da_parcela,
+    fora_da_conta,
     tipos::{Dia, Hora, Lista, Mes, Nome, NomeDoBanco, com_historico, escrita, motivo, traduz},
 };
 
@@ -89,6 +90,8 @@ pub struct Repasses {
     itens: Vec<Item>,
     /// Fechamentos deste mês que alguém reabriu. Ficam guardados como estavam.
     reabertos: Vec<Reaberto>,
+    /// Feito e sem produção. Só para quem vê o dinheiro da clínica, e nunca segura o fechamento.
+    fora_da_conta: fora_da_conta::Fora,
 }
 
 /// Um fechamento que não vale mais, com quem reabriu e por quê.
@@ -278,7 +281,7 @@ fn guardado(mut mesa: Mesa, mes: Mes, todos: bool) -> Repasses {
             }),
         })
         .collect();
-    Repasses { mes, fechado, total: soma(&itens), itens, reabertos }
+    Repasses { mes, fechado, total: soma(&itens), itens, reabertos, fora_da_conta: Default::default() }
 }
 
 fn soma(itens: &[Item]) -> i64 {
@@ -300,16 +303,24 @@ pub async fn resumo(
     app.exige_modulo(&s, "repasses").await?;
     let mut tx = app.tx(&s).await?;
     let mut mesa = mesa(&mut tx, &s, q.mes, so).await?;
+    let fora = if so.is_none() { fora_da_conta::acha(&mut tx, &s, q.mes).await? } else { Default::default() };
     if mesa.esta_fechado {
         tx.commit().await?;
-        return Ok(Json(guardado(mesa, q.mes, so.is_some())));
+        return Ok(Json(Repasses { fora_da_conta: fora, ..guardado(mesa, q.mes, so.is_some()) }));
     }
     let linhas = linhas_do_mes(&mut tx, q.mes, so).await?;
     let reabertos = std::mem::take(&mut mesa.reabertos.0);
     let mut itens = calcula(mesa, linhas, q.mes, so.is_some()).itens;
     da_nome(&mut tx, &mut itens).await?;
     tx.commit().await?;
-    Ok(Json(Repasses { mes: q.mes, fechado: None, total: soma(&itens), itens, reabertos }))
+    Ok(Json(Repasses {
+        mes: q.mes,
+        fechado: None,
+        total: soma(&itens),
+        itens,
+        reabertos,
+        fora_da_conta: fora,
+    }))
 }
 
 /// Só vai ao banco quando há linha sem regra, que é o caso raro.
@@ -645,6 +656,7 @@ pub async fn fecha(
         return Err(total_mudou());
     }
     let (em, id) = guarda(&mut tx, &s, f.mes, hoje, &itens, &contas).await.map_err(traduz)?;
+    let fora = fora_da_conta::acha(&mut tx, &s, f.mes).await?;
     tx.commit().await?;
     Ok(Json(Repasses {
         mes: f.mes,
@@ -652,6 +664,7 @@ pub async fn fecha(
         total,
         itens,
         reabertos,
+        fora_da_conta: fora,
     }))
 }
 
@@ -869,6 +882,14 @@ pub async fn reabre(
     let reabertos = std::mem::take(&mut mesa.reabertos.0);
     let mut itens = calcula(mesa, linhas, r.mes, false).itens;
     da_nome(&mut tx, &mut itens).await?;
+    let fora = fora_da_conta::acha(&mut tx, &s, r.mes).await?;
     tx.commit().await?;
-    Ok(Json(Repasses { mes: r.mes, fechado: None, total: soma(&itens), itens, reabertos }))
+    Ok(Json(Repasses {
+        mes: r.mes,
+        fechado: None,
+        total: soma(&itens),
+        itens,
+        reabertos,
+        fora_da_conta: fora,
+    }))
 }
