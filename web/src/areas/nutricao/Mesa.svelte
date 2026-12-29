@@ -252,6 +252,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
+  @media (max-width: 400px) {
+    .dois {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .aviso {
     padding: 9px 12px;
     border-radius: var(--r);

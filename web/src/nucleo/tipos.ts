@@ -308,8 +308,9 @@ export interface ArcadaApi {
 }
 export interface OrcamentoDaArcada {
   orcamento: { id: Id; situacao: string };
-  itens: { procedimento_id: Id | null; descricao: string; detalhe: string | null; preco: Centavos; sem_preco: boolean }[];
-  total: Centavos;
+  /** Preço e total vêm nulos para quem não vê dinheiro. */
+  itens: { procedimento_id: Id | null; descricao: string; detalhe: Record<string, unknown> | null; preco: Centavos | null; sem_preco: boolean }[];
+  total: Centavos | null;
   sem_preco: number;
 }
 

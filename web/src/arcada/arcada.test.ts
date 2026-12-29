@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Procedimento } from '../nucleo/tipos';
 import { faceEm } from './cena';
 import { aplica, bocaDe, caminhos, doPlano, enxuga, novoPasso, precisa, preco, resumo, tomDe, visitas } from './dados';
-import { entende, junta } from './ditado';
+import { entende, junta, sobra } from './ditado';
 
 const tabela = (l: Record<string, number>): Procedimento[] => Object.entries(l).map(([nome, preco], i) => ({ id: String(i), nome, preco, versao: 1 }));
 
@@ -122,4 +122,9 @@ describe('ditado', () => {
     expect(junta({ 46: { nota: 'x', f: { O: 'rest' } } }, entende('46 cárie distal').achados)).toEqual({ 46: { nota: 'x', f: { O: 'rest', D: 'carie' } } });
     expect(junta({ 46: { nota: 'x', trinca: 1 } }, entende('46 ausente').achados)).toEqual({ 46: { nota: 'x', falta: 1 } });
   });
+});
+
+it('o que não foi entendido sobra para continuar escrito', () => {
+  expect(sobra(entende('46 cárie oclusal, 99 cárie'))).toContain('99');
+  expect(sobra(entende('46 cárie oclusal'))).toBe('');
 });

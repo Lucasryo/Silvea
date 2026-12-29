@@ -83,9 +83,38 @@ fn tempo(x: &str) -> bool {
 
 /// Número de dias como se escreve em receita, em algarismo ou por extenso. "Meio dia" é hora.
 fn numero(x: &str) -> bool {
-    const NUMEROS: [&str; 18] = [
-        "um", "uma", "dois", "duas", "tres", "quatro", "cinco", "seis", "sete", "oito", "dez", "quatorze",
-        "catorze", "quinze", "vinte", "trinta", "nove", "doze",
+    const NUMEROS: [&str; 31] = [
+        "um",
+        "uma",
+        "dois",
+        "duas",
+        "tres",
+        "quatro",
+        "cinco",
+        "seis",
+        "sete",
+        "oito",
+        "dez",
+        "quatorze",
+        "catorze",
+        "quinze",
+        "vinte",
+        "trinta",
+        "nove",
+        "doze",
+        "onze",
+        "treze",
+        "dezesseis",
+        "dezessete",
+        "dezoito",
+        "dezenove",
+        "quarenta",
+        "cinquenta",
+        "sessenta",
+        "setenta",
+        "oitenta",
+        "noventa",
+        "cem",
     ];
     NUMEROS.contains(&x) || (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
 }
@@ -999,6 +1028,7 @@ mod testes {
         // Um no campo e o outro na frase também.
         assert!(dois(Some(7), false, "1 comprimido à noite, uso contínuo"));
         assert!(dois(None, true, "1 comprimido à noite por 7 dias"));
+        assert!(dois(None, true, "1 comprimido à noite por dezesseis dias"));
         for t in [
             "",
             "1 comprimido de 8 em 8 horas, uso contínuo",

@@ -73,5 +73,10 @@ it('campo de dois lados com opções guarda a opção como veio, e lê pelo nome
   expect(erroDe(forca, '5')).toBe('');
   expect(valoresDe(g, { 'forca.d': '5', 'forca.e': '0' })).toEqual({ forca: { d: 5, e: 0 } });
   expect(textosDe(g, { forca: { d: 5, e: 0 } })).toEqual({ 'forca.d': '5', 'forca.e': '0' });
-  expect(resumo(g, { forca: { d: 5, e: 0 } }, { contas: {}, faltou: {} })).toContain('força direito 5, força completa e esquerdo 0, sem contração');
+  expect(resumo(g, { forca: { d: 5, e: 0 } }, { contas: {}, faltou: {} })).toContain('força: direito 5, força completa e esquerdo 0, sem contração');
+});
+it('no meio da frase só a primeira letra da opção desce, e a sigla não', () => {
+  const op = (k: string, ...t: string[]): Campo => campo(k, { nome: k, tipo: 'escolha', unidade: null, min: null, max: null, opcoes: t.map((x, i) => ({ v: String(i), t: x })) });
+  const g = { ...f, linhas: [], contas: [], partes: [{ nome: 'M', campos: [op('Fototipo', 'III, bronzeia aos poucos'), op('Refluxo', 'V, raramente'), op('Base', 'DUM pela última menstruação'), op('Pele', 'Oleosa no Nariz'), campo('queixa', { nome: 'Queixa', tipo: 'texto', unidade: null })] }] } as Ficha;
+  expect(resumo(g, { Fototipo: '0', Refluxo: '0', Base: '0', Pele: '0', queixa: 'Manchas na testa.' }, { contas: {}, faltou: {} })).toBe('Medidas: fototipo III, bronzeia aos poucos; refluxo V, raramente; base DUM pela última menstruação; pele oleosa no Nariz; queixa Manchas na testa.');
 });

@@ -5,10 +5,10 @@ import { sessao } from '../nucleo/sessao.svelte';
 import { partes } from '../nucleo/tempo';
 import type { Alergia, Perguntada, Dia, DocumentoCurto, Id, Instante, Lista, Paciente, PassoDaLinha } from '../nucleo/tipos';
 import type { Anexo, Exame } from './exames';
-import { daLinha, dosArquivos, dosExames, dosHorarios, dosMovimentos, dosOrcamentos, dosPapeis, junta, type Evento, type Fonte, type Movimento } from './historia';
+import { daLinha, dasInfusoes, dosArquivos, dosExames, dosHorarios, dosMovimentos, dosOrcamentos, dosPapeis, junta, type Evento, type FolhaCurta, type Fonte, type Movimento } from './historia';
 
 const dia = (q: Instante): Dia => partes(q, sessao.fuso).dia;
-type NomeFonte = 'linha' | 'documentos' | 'exames' | 'arquivos' | 'orcamentos' | 'movimentos';
+type NomeFonte = 'linha' | 'documentos' | 'exames' | 'arquivos' | 'orcamentos' | 'movimentos' | 'infusoes';
 /** O servidor pode ainda não ter esta rota. Uma resposta basta para a sessão inteira não perguntar de novo. */
 let semMovimentos = false;
 
@@ -53,6 +53,7 @@ export class Historia {
     linha: (c) => this.#pega<PassoDaLinha>('linha', `/pacientes/${this.id}/linha`, (l) => daLinha(l, dia), c, (l) => (this.passos = c ? [...this.passos, ...l] : l)),
     documentos: (c) => this.#pega<DocumentoCurto>('documentos', `/documentos?paciente_id=${this.id}`, (l) => dosPapeis(l, dia), c),
     exames: (c) => this.#pega<Exame>('exames', `/pacientes/${this.id}/exames`, dosExames, c),
+    infusoes: (c) => this.#pega<FolhaCurta>('infusoes', `/infusoes?paciente_id=${this.id}`, (l) => dasInfusoes(l, dia), c),
     arquivos: (c) => this.#pega<Anexo>('arquivos', `/pacientes/${this.id}/anexos`, (l) => dosArquivos(l, dia), c, (l) => (this.arquivos = c ? [...this.arquivos, ...l] : l)),
     orcamentos: (c) => this.#pega<OrcamentoCurto>('orcamentos', `/orcamentos?paciente_id=${this.id}`, (l) => dosOrcamentos(l, dia), c),
     movimentos: async (c) => {
@@ -93,7 +94,7 @@ export class Historia {
     await this.#traz(this.aberto ? ['exames', 'arquivos'] : ['arquivos']);
   }
   #dentro(): NomeFonte[] {
-    return ['linha', 'exames', 'arquivos', ...(sessao.pode('VerDocumentos') ? (['documentos'] as const) : [])];
+    return ['linha', 'exames', 'arquivos', ...(sessao.tem('infusao') ? (['infusoes'] as const) : []), ...(sessao.pode('VerDocumentos') ? (['documentos'] as const) : [])];
   }
   async abre(): Promise<void> {
     if (this.aberto || this.abrindo) return;

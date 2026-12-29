@@ -3,7 +3,7 @@
   import Gota from '../pecas/Gota.svelte';
   import type { FaceDente } from '../nucleo/tipos';
   import { alta, DIZ, faceNome, FACES } from './dados';
-  import { entende, junta, type Achado } from './ditado';
+  import { entende, junta, sobra, type Achado } from './ditado';
   import type { Arcada } from './estado.svelte';
 
   /** O exame em frase vira dente marcado, depois que a pessoa confere. A leitura é por regras e não sai do aparelho. */
@@ -30,11 +30,11 @@
   $effect(() => onle(vale));
   function anota(): void {
     if (!vale.length || semFace.length) return;
-    const l = vale, n = dentes;
-    texto = '';
+    const l = vale, n = dentes, resto = sobra(leitura);
+    texto = resto;
     fora = [];
     faces = {};
-    a.anota(junta(a.dentes, l), `${plural(n, 'dente anotado', 'dentes anotados')}.`);
+    a.anota(junta(a.dentes, l), `${plural(n, 'dente anotado', 'dentes anotados')}.${resto ? ' O que não entrou continua escrito.' : ''}`);
   }
 </script>
 

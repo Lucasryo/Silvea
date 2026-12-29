@@ -12,7 +12,7 @@
   import { uuid7 } from '../../../nucleo/id';
   import { sessao } from '../../../nucleo/sessao.svelte';
   import { alta, diaCurto, diaFalado, somaDias } from '../../../nucleo/tempo';
-  import { lista, primeiro } from '../../../nucleo/texto';
+  import { lista, primeiro, semAcento } from '../../../nucleo/texto';
   import type { Dia, Id } from '../../../nucleo/tipos';
   import Osso from '../../../pecas/novas/Osso.svelte';
   import { temVoz, voz } from '../../../atendimento/voz.svelte';
@@ -22,6 +22,7 @@
   import { COMUNS, porHora } from '../regra';
   import Tabela from '../Tabela.svelte';
   import type { Alimento, Item, Meta, PlanoCurto, Refeicao } from '../tipos';
+  import { escolhe, naTabela } from './comum';
   import { comDito, leDia, leDito, noSingular, serve } from './regra';
 
   /**
@@ -100,12 +101,12 @@
   });
 
   async function acha(d: { nome: string }): Promise<Alimento | undefined> {
-    const s = noSingular(d.nome);
-    for (const q of new Set([d.nome, s])) {
-      const x = (await procura(q)).find((a) => serve(a, q));
-      if (x) return x;
-    }
-    return undefined;
+    const s = noSingular(d.nome), certo = naTabela(s);
+    const da = async (q: string): Promise<Alimento[]> => (await procura(q)).filter((a) => serve(a, q));
+    const achados = [...await da(d.nome), ...(s === d.nome ? [] : await da(s))];
+    // O alimento que a clínica cadastrou com esse nome vale mais do que a tabela.
+    const dela = achados.find((a) => a.proprio && semAcento(a.nome) === semAcento(s));
+    return dela ?? (certo ? (await procura(certo)).find((a) => a.nome === certo) : undefined) ?? escolhe(achados, s);
   }
   async function poe(e?: SubmitEvent): Promise<void> {
     e?.preventDefault();
@@ -217,7 +218,7 @@
         {#if voz.erro}<p class="erro" role="alert">{voz.erro}</p>{/if}
       </form>
     {/if}
-    {#if faltou.length}<p class="aviso surge" role="status">Não achei na tabela: {lista(faltou)}. Ponha pela busca da refeição, com outro nome.</p>{/if}
+    {#if faltou.length}<p class="aviso surge" role="status">Não sei qual é na tabela: {lista(faltou)}. Escolha pela busca da refeição.</p>{/if}
     {#if confere.length}<p class="aviso leve surge" role="status">Confira a quantidade, que ficou no padrão: {lista(confere)}.</p>{/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     {#if m.refeicoes.length}

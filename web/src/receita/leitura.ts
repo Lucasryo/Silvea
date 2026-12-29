@@ -26,9 +26,13 @@ export function ate(hoje: string, dias: number): string {
   return `${SEMANA[diaDaSemana(d)]}, ${diaCurto(d)}`;
 }
 
+/** `1 comprimido`, ou o que a pessoa soma no dia quando cada hora tem a sua dose. */
+export const quantoFalado = (l: Leitura, dose: number, un: string): string => (l.incerta ? 'muda, como na frase' : new Set(l.doses).size > 1 ? `${doseFalada(l.porDia, un)} no dia` : doseFalada(dose, un));
+
 /** A quantidade que fica depois de mudar a frase: a digitada à mão continua, a que saiu da conta acompanha a duração. */
 export function totalDepois(i: Pick<ItemReceita, 'quantidade'> & { total: number }, era: string, agora: string): number {
   const antes = leInstrucao(era).quantidade, nova = leInstrucao(agora).quantidade;
+  // A frase passou a dizer doses que não se somam: o número da conta de antes não serve.
   const digitada = i.total || (i.quantidade && i.quantidade !== antes ? i.quantidade : 0);
   return nova && nova !== antes ? 0 : digitada;
 }
@@ -110,7 +114,7 @@ export function diaDela(itens: ItemReceita[], hoje: string): { horas: { h: numbe
   const por = new Map<number, string[]>();
   const notas: { nome: string; texto: string }[] = [];
   for (const i of itens) {
-    const l = leInstrucao(comoTomar(i));
+    const como = comoTomar(i), l = leInstrucao(como);
     if (!l.dose || !l.vezes) {
       notas.push({ nome: i.nome, texto: 'falta dizer como tomar.' });
       continue;
@@ -122,7 +126,12 @@ export function diaDela(itens: ItemReceita[], hoje: string): { horas: { h: numbe
       notas.push({ nome: i.nome, texto: `${l.extras.includes('se tiver dor') ? 'só se tiver dor' : 'só se precisar'}, ${q}${max}${ex ? `, ${ex}` : ''}.` });
       continue;
     }
-    for (const h of l.horas) por.set(h, [...(por.get(h) ?? []), `${q} de ${i.nome}`]);
+    // Dose que muda no meio do tratamento não cabe num dia desenhado: vale a frase de quem receitou, inteira.
+    if (l.incerta) {
+      notas.push({ nome: i.nome, texto: `como está na receita: ${como.replace(/[\s.]+$/, '')}.` });
+      continue;
+    }
+    l.horas.forEach((h, n) => por.set(h, [...(por.get(h) ?? []), `${doseFalada(l.doses[n]!, i.unidade)} de ${i.nome}`]));
     if (l.dois) notas.push({ nome: i.nome, texto: `${i.continuo ? `a receita diz ${l.dois} e também uso contínuo. Confirme com quem receitou` : 'falta escolher até quando'}${ex ? `, ${ex}` : ''}.` });
     else if (l.dias) notas.push({ nome: i.nome, texto: `${l.continuo ? 'todos os dias' : l.dias === 1 ? 'só hoje' : `até ${ate(hoje, l.dias)}`}${ex ? `, ${ex}` : ''}.` });
   }

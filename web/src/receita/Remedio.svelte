@@ -6,7 +6,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Segmento from '../pecas/Segmento.svelte';
   import type { Linha } from './estado.svelte';
-  import { ate, comoTomar, completa, dicas, doseFalada, faltaDe, folhaDe, leInstrucao, unidades, deTalonario } from './leitura';
+  import { ate, comoTomar, completa, dicas, faltaDe, folhaDe, leInstrucao, quantoFalado, unidades, deTalonario } from './leitura';
 
   /** Um remédio. Fechado é uma linha; aberto, a frase vira quanto, quando e até quando na frente da pessoa. */
   interface Props {
@@ -67,7 +67,7 @@
       <div class="lido">
         <div class="tres">
           <i class="nivel"><b style:transform="scaleX({parte})"></b></i>
-          <p><small>Quanto</small><b class={{ vazia: !x.dose }}>{x.dose ? doseFalada(x.dose, x.unidade) : 'falta'}</b></p>
+          <p><small>Quanto</small><b class={{ vazia: !x.dose }}>{x.dose ? quantoFalado(l, x.dose, x.unidade) : 'falta'}</b></p>
           <p><small>Quando</small><b class={{ vazia: !l.quando }}>{l.quando || 'falta'}</b></p>
           <p><small>Até</small><b class={{ vazia: !x.dias && !x.continuo }}>{x.continuo ? 'uso contínuo' : x.dias ? ate(sessao.hoje, x.dias) : l.dois ? 'escolha' : 'falta'}</b></p>
         </div>

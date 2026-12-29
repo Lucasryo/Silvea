@@ -9,7 +9,7 @@
   import { mesa, oQueFalta } from './regra';
 
   /** A mesa: os números em cima, uma vez só, e embaixo todas as contas que eles fazem. Trocou um, todas andam. */
-  interface Props { contas: Contas; atendimento: string; leitura: boolean; ontexto: (frase: string) => unknown; onmudou: () => void }
+  interface Props { contas: Contas; atendimento: string; leitura: boolean; ontexto: (frase: string) => (() => void) | undefined; onmudou: () => void }
   const { contas, atendimento, leitura, ontexto, onmudou }: Props = $props();
   const l = $derived(contas.lista);
   const servem = $derived(l?.filter((c) => !c.nao_vale) ?? []);

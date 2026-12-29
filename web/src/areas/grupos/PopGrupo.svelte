@@ -2,6 +2,7 @@
   import { pede, recado } from '../../nucleo/api';
   import { avisos } from '../../nucleo/avisos.svelte';
   import { uuid7 } from '../../nucleo/id';
+  import { TELEFONE_PEDE, telefoneCerto } from '../../pacientes/diz';
   import type { Origem } from '../../pecas/lugar';
   import Pop from '../../pecas/Pop.svelte';
   import type { GrupoAberto } from './tipos';
@@ -15,6 +16,7 @@
   const id = uuid7();
   async function guarda(fecha: () => void, situacao?: 'ativo' | 'encerrado'): Promise<void> {
     if (indo || (!situacao && v.nome.trim().length < 2)) return;
+    if (!situacao && v.telefone.trim() && v.telefone !== (g?.telefone ?? '') && !telefoneCerto(v.telefone)) return void (erro = `Telefone: ${TELEFONE_PEDE}`);
     indo = true;
     erro = '';
     const corpo = { nome: v.nome.trim(), onde: v.onde.trim() || null, contato: v.contato.trim() || null, telefone: v.telefone.trim() || null };

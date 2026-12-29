@@ -17,7 +17,7 @@
   import { DIZ_LIBERA, emTexto, LIBERA, lugarDe, MANOBRAS, NIVEIS, nomeDoNivel, SINAIS, TIPOS, valendo, type Libera, type Prova } from './regra';
 
   /** O corte da boca à garganta e a régua do que já se pode engolir, do líquido fino à comida de sempre. */
-  interface Props { paciente: Id; nome: string; atendimento: Id; leitura: boolean; ontexto: (t: string) => void; onmudou: () => void }
+  interface Props { paciente: Id; nome: string; atendimento: Id; leitura: boolean; ontexto: (t: string) => (() => void) | undefined; onmudou: () => void }
   const { paciente, nome, atendimento, leitura, ontexto, onmudou }: Props = $props();
   const quem = $derived(nome.split(' ')[0]!);
   const edita = $derived(!leitura && sessao.pode('EditarProntuario'));
@@ -37,6 +37,10 @@
   let indo = $state(false);
   let errou = $state('');
   const busca = (): Promise<void> => le<{ itens: Achado[]; provas: Prova[] }>(`/pacientes/${paciente}/mapas/garganta`).then((r) => { v = r; erro = ''; }, (e: unknown) => void (erro = recado(e)));
+  function poe(): void {
+    const volta = ontexto(resumo);
+    if (volta) avisos.mostra('Entrou na evolução.', volta);
+  }
   onMount(() => {
     void busca();
     return vigia(['mapa'], () => void busca());
@@ -101,7 +105,7 @@
     </div>
     <div class="lado">
       <section>
-        <header class="linha larga"><h2>O que {quem} já pode engolir</h2>{#if resumo && !leitura}<button class="bt solto" onclick={() => ontexto(resumo)}>Pôr na evolução</button>{/if}</header>
+        <header class="linha larga"><h2>O que {quem} já pode engolir</h2>{#if resumo && !leitura}<button class="bt solto" onclick={poe}>Pôr na evolução</button>{/if}</header>
         <ul class="regua">
           {#each NIVEIS as x (x.n)}{const p = $derived(vale[x.n])}
             <li class={{ aberta: nivel === x.n }}>

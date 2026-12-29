@@ -438,15 +438,17 @@ pub async fn orca(
         return Err(Erro::invalido("plano_vazio", "Ponha ao menos um tratamento no plano."));
     }
     // Só tira os itens antigos se o orçamento ainda é rascunho, e já o deixa travado.
-    let antigo: Option<Uuid> = sqlx::query_scalar(
+    let antigo: Option<(Uuid, i64)> = sqlx::query_as(
         "with o as (select id from orcamentos where id = $1 and situacao = 'rascunho' for update), \
-         d as (delete from orcamento_itens i using o where i.orcamento_id = o.id and i.detalhe ? 'tratamento') \
-         select id from o",
+         d as (delete from orcamento_itens i using o where i.orcamento_id = o.id and i.detalhe ? 'tratamento' returning 1) \
+         select id, (select count(*) from d) from o",
     )
     .bind(a.orcamento_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let id = antigo.unwrap_or_else(novo_id);
+    let id = antigo.map_or_else(novo_id, |a| a.0);
+    // "Duas restaurações" com quatro dentro engana quem lê: mudou o tanto de itens, o nome volta a ser o da arcada.
+    let outro_nome = antigo.is_some_and(|a| usize::try_from(a.1) != Ok(novos.len()));
     if antigo.is_none() {
         sqlx::query(
             "insert into orcamentos (clinica_id, id, paciente_id, profissional_id, titulo, origem, criado_por) \
@@ -474,7 +476,7 @@ pub async fn orca(
              update orcamentos x set total = soma.total, desconto = least(x.desconto, soma.total), \
                  parcelas = least(x.parcelas, greatest(1, soma.total - least(x.desconto, soma.total))), \
                  desconto_aprovado_por = case when x.total = soma.total then x.desconto_aprovado_por end, \
-                 versao = x.versao + 1 \
+                 titulo = case when $7 then 'Plano da arcada' else x.titulo end, versao = x.versao + 1 \
              from soma where x.id = $2 returning x.total), \
          liga as (update arcadas set orcamento_id = $2 where paciente_id = $4), \
          hist as ( \
@@ -488,16 +490,25 @@ pub async fn orca(
     .bind(paciente)
     .bind(novo_id())
     .bind(s.usuario)
+    .bind(outro_nome)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
     let sem_preco = novos.iter().filter(|i| i.sem_preco).count();
-    Ok((
-        StatusCode::CREATED,
-        Json(json!({
-            "orcamento": { "id": id, "situacao": "rascunho" }, "itens": novos, "total": total, "sem_preco": sem_preco,
-        })),
-    ))
+    let mut v = json!({
+        "orcamento": { "id": id, "situacao": "rascunho" }, "itens": novos, "total": total, "sem_preco": sem_preco,
+    });
+    // Quem não vê preço na clínica não o lê aqui.
+    if ![Permissao::VerFinanceiro, Permissao::VenderPacote, Permissao::LancarAtendimento]
+        .into_iter()
+        .any(|p| s.permissoes.tem(p))
+    {
+        v["total"] = Value::Null;
+        for i in v["itens"].as_array_mut().into_iter().flatten() {
+            i["preco"] = Value::Null;
+        }
+    }
+    Ok((StatusCode::CREATED, Json(v)))
 }
 
 #[cfg(test)]

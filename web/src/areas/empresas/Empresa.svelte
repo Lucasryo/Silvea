@@ -161,7 +161,9 @@
     font-size: 13px;
   }
   .fala a {
-    padding-block: 8px;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--alvo);
     margin-block: -4px;
     text-decoration: underline;
     text-decoration-color: var(--cor);

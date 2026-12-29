@@ -25,7 +25,7 @@
       {const a = $derived(d.avisos.find((x) => x.item === k && x.justificativa))}
       <li>
         <span class="n">{k + 1}</span>
-        <span class="cresce"><b>{i.medicamento} {i.dose}</b><small>{preparo(i)}{i.minutos && i.via === 'ev' ? `, ${i.minutos} min` : ''}{gotas(i) ? `, ${gotas(i)} gotas/min` : ''}</small>{#if i.observacao}<small>{i.observacao}</small>{/if}{#if a}<small>Alergia, mantido porque: {a.justificativa}</small>{/if}{#if c?.motivo}<small>Não feito: {c.motivo}</small>{/if}</span>
+        <span class="cresce"><b>{i.medicamento} {i.dose}</b><small>{preparo(i)}{i.minutos && i.via === 'ev' ? `, ${i.minutos} min` : ''}{gotas(i) ? `, ${gotas(i)} gotas/min` : ''}</small>{#if i.observacao}<small>{i.observacao}</small>{/if}{#if a}<small>Alergia, mantido porque: {a.justificativa}</small>{/if}{#if c?.motivo}<small>{c.tipo === 'feito' ? 'Dado antes da prescrição' : 'Não feito'}: {c.motivo}</small>{/if}</span>
         <b class="hr">{i.se_necessario ? 'Se precisar' : h[k] ? hora(h[k].de) : ''}</b>
         <span class="caixa">{c ? (c.tipo === 'feito' ? hora(c.hora) : 'não') : ''}</span>
       </li>

@@ -65,6 +65,11 @@ fn preenche(s: &Sessao, f: &Ficha) -> Resposta<()> {
 
 /// A ficha de uma profissão não se lê nem se preenche por outra.
 async fn da_minha_area(tx: &mut Tx, s: &Sessao, f: &Ficha) -> Resposta<()> {
+    // Medida de animal só onde se atende animal, também quando a clínica tem uma área só.
+    let de_animal = |a: &areas::AreaDaSaude| a.palavras.responsavel.is_some();
+    if f.id == "sinais_animal" && !areas::da_clinica(&areas::da_casa(tx).await?).into_iter().any(de_animal) {
+        return Err(outra_area());
+    }
     match so_a_dela(tx, s).await? {
         Some(a) if !f.areas.contains(&a) => Err(outra_area()),
         _ => Ok(()),
@@ -141,6 +146,7 @@ async fn do_cadastro(
     s: &Sessao,
     paciente: Uuid,
     quando: OffsetDateTime,
+    f: &Ficha,
 ) -> Resposta<contas::Quem> {
     let (nasceu, sexo, dia): (Option<Date>, Option<String>, Date) = sqlx::query_as(
         "select p.nascimento, f.sexo, ($2 at time zone $3)::date \
@@ -153,7 +159,23 @@ async fn do_cadastro(
     .await?
     .ok_or(Erro::NaoEncontrado)?;
     let idade = nasceu.filter(|n| *n <= dia).map(|n| ::papel::idade(n, dia));
-    Ok(contas::Quem::novo(idade, sexo.as_deref()))
+    let mut quem = contas::Quem::novo(idade, sexo.as_deref());
+    // A altura do adulto quase não muda: a de até cinco anos serve, como nos cálculos. A da criança se mede de novo.
+    if idade.is_some_and(|i| i >= 18) && f.campo("altura").is_some() {
+        quem.altura = sqlx::query_scalar(
+            "select (v.valores ->> 'altura')::float8 from avaliacoes v \
+             where v.paciente_id = $1 and v.ficha = $2 and v.quando <= $3 and v.quando > $3 - interval '1825 days' \
+               and jsonb_typeof(v.valores -> 'altura') = 'number' \
+               and not exists (select from atendimentos a where a.clinica_id = v.clinica_id and a.id = v.atendimento_id and a.enganado_em is not null) \
+             order by v.quando desc, v.id desc limit 1",
+        )
+        .bind(paciente)
+        .bind(f.id)
+        .bind(quando)
+        .fetch_optional(&mut **tx)
+        .await?;
+    }
+    Ok(quem)
 }
 
 #[derive(Deserialize)]
@@ -176,7 +198,7 @@ pub async fn conta(
     preenche(&s, f)?;
     let mut tx = app.tx(&s).await?;
     da_minha_area(&mut tx, &s, f).await?;
-    let quem = do_cadastro(&mut tx, &s, e.paciente_id, OffsetDateTime::now_utc()).await?;
+    let quem = do_cadastro(&mut tx, &s, e.paciente_id, OffsetDateTime::now_utc(), f).await?;
     tx.commit().await?;
     let (valores, fora) = fichas::aproveita(f, &e.valores);
     let Feitas { contas, faltou } = contas::faz(f, &valores, quem);
@@ -258,7 +280,7 @@ pub async fn cria(
 
     let mut tx = app.tx(&s).await?;
     da_minha_area(&mut tx, &s, f).await?;
-    let quem = do_cadastro(&mut tx, &s, paciente, quando).await?;
+    let quem = do_cadastro(&mut tx, &s, paciente, quando, f).await?;
     let Feitas { contas, faltou } = contas::faz(f, &valores, quem);
     // O mesmo envio de novo não se compara com ele mesmo.
     let repetiu: bool = sqlx::query_scalar("select exists (select from avaliacoes where id = $1)")
@@ -370,7 +392,7 @@ pub async fn muda(
     };
     let nota = e.nota.map_or(Ok(g.nota), |n| texto(n, 4000, "A nota"))?;
     let quando = e.quando.map_or(Ok(g.quando), ja_foi)?;
-    let quem = do_cadastro(&mut tx, &s, g.paciente_id, quando).await?;
+    let quem = do_cadastro(&mut tx, &s, g.paciente_id, quando, f).await?;
     let Feitas { contas, faltou } = contas::faz(f, &valores, quem);
     let v: Value = sqlx::query_scalar(concat!(
         "with v as (update avaliacoes set valores = $3, contas = $4, faltou = $5, nota = $6, quando = $7, versao = versao + 1 \

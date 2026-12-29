@@ -27,7 +27,7 @@
       const r = await pede<OrcamentoDaArcada>('POST', `/pacientes/${a.paciente}/arcada/orcamento`, { versao: a.versao });
       a.orcamento = r.orcamento;
       fecha();
-      festa.mostra(atualizou ? 'Orçamento atualizado' : 'Orçamento em rascunho', r.sem_preco ? `${r.sem_preco === 1 ? 'Um item está' : `${r.sem_preco} itens estão`} sem preço. O balcão completa antes de enviar.` : `${reais(r.total)}. O balcão combina o pagamento e envia.`);
+      festa.mostra(atualizou ? 'Orçamento atualizado' : 'Orçamento em rascunho', r.sem_preco ? `${r.sem_preco === 1 ? 'Um item está' : `${r.sem_preco} itens estão`} sem preço. O balcão completa antes de enviar.` : r.total !== null ? `${reais(r.total)}. O balcão combina o pagamento e envia.` : 'O balcão confere os valores, combina o pagamento e envia.');
     } catch (e) {
       erro = a.pendente ? 'O plano ainda não foi salvo. Espere a conexão voltar.' : recado(e);
     }

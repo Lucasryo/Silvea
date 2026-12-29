@@ -658,3 +658,28 @@ async fn o_exame_e_da_profissao_de_quem_pediu(dono: PgPool) {
     roda(&b, "update estudos set pedido_id = null").await;
     assert_eq!(quantos(&ela("GET", ficha.clone(), json!({})).await.1), (0, 1));
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn ligar_a_outra_pessoa_mostra_a_diferenca_antes(dono: PgPool) {
+    let b = banca(dono).await;
+    let chave = pareia(&b, 0).await;
+    let outro = uuid::Uuid::now_v7();
+    sqlx::query("insert into pacientes (clinica_id, id, nome) values ($1, $2, 'Raul Pimenta')")
+        .bind(b.casas[0].id)
+        .bind(outro)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    manda(&b, &chave, &ultrassom(&Exame::default(), CRU), "").await;
+    let e = t(&ve(&b, R, "/imagens/sem-dono").await["itens"][0]["id"]);
+    let r = format!("/imagens/estudos/{e}/ligar");
+    // O aparelho disse Nair, e a ficha é do Raul: nada se grava antes de alguém confirmar.
+    let pedido = json!({ "versao": 1, "paciente_id": outro });
+    assert_eq!(erro(&b, 0, R, "POST", &r, pedido).await, (409, "outra_pessoa".into()));
+    let dela = "select paciente_id from estudos";
+    let ligado: Option<uuid::Uuid> = sqlx::query_scalar(dela).fetch_one(&b.dono).await.unwrap();
+    assert_eq!(ligado, None);
+    faz(&b, R, "POST", &r, json!({ "versao": 1, "paciente_id": outro, "confere": true })).await;
+    let ligado: Option<uuid::Uuid> = sqlx::query_scalar(dela).fetch_one(&b.dono).await.unwrap();
+    assert_eq!(ligado, Some(outro));
+}

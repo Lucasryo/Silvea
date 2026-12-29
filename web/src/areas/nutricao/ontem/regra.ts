@@ -54,6 +54,8 @@ export function leDia(texto: string): RefeicaoDita[] {
     if (!vez) r.push((vez = { nome: 'Refeição', hora: null, itens: [] }));
     vez.itens.push(d);
   }
+  // Contou o começo do dia sem dizer o nome da refeição, e depois veio o almoço: o que ficou antes é o café da manhã.
+  if (r[0]?.nome === 'Refeição' && r[1] && ['Lanche da manhã', 'Almoço'].includes(r[1].nome)) r[0] = { ...r[0], nome: 'Café da manhã', hora: '07:30' };
   return r;
 }
 /** "pães franceses" vira "pão francês": a tabela escreve no singular. */

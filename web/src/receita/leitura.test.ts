@@ -16,6 +16,45 @@ describe('como tomar', () => {
   ])('%s', (f, dose, vezes, dias, q) => {
     expect(leInstrucao(f)).toMatchObject({ dose, vezes, dias, quantidade: q, completa: true });
   });
+  it.each([
+    ['5 ml à noite por vinte e um dias', 21, 105],
+    ['1 comprimido de manhã por cento e vinte dias', 120, 120],
+    ['1 comprimido de 12/12h por dez dias', 10, 20],
+    ['1 comprimido de 8/8 por 5 dias', 5, 15],
+    ['5ml de oito em oito horas por 7 dias', 7, 105],
+    ['1 e meio comprimido 1x ao dia por 2 dias', 2, 3],
+    ['1 comprimido no café, 1 no almoço e 1 no jantar por 7 dias', 7, 21],
+    ['1 comprimido de manhã e 2 à noite por 10 dias', 10, 30],
+    ['5 ml de manhã e 10 ml à noite por 10 dias', 10, 150],
+    ['De manhã, 1 comprimido; à noite, 2 comprimidos, por 10 dias', 10, 30],
+    ['1 comprimido de manhã, à tarde e à noite por 10 dias', 10, 30],
+    ['1 comprimido no café da manhã, em jejum, por 10 dias', 10, 10],
+    ['1 comprimido com 200 ml de água, de 8 em 8 horas por 5 dias', 5, 15],
+    ['1 comprimido de manhã por 10 dias. Não tomar à noite', 10, 10],
+    ['1 comprimido de manhã, não tomar à noite, por 10 dias', 10, 10],
+    ['1 comprimido depois do almoço e do jantar por 5 dias', 5, 10],
+    ['1 comprimido à noite, no máximo 3 comprimidos, por 5 dias', 5, 5],
+  ])('soma as doses do dia: %s', (f, dias, q) => {
+    expect(leInstrucao(f)).toMatchObject({ dias, quantidade: q, incerta: false, completa: true });
+  });
+  it.each([
+    '5 ml agora e depois 2,5 ml de 12 em 12 horas por 4 dias',
+    '2 comprimidos de manhã por 3 dias, depois 1 de manhã por 3 dias',
+    '1 comprimido de 8/8h por 5 dias e depois 1 ao dia por 5 dias',
+    '1 comprimido de 8 em 8 horas e 2 comprimidos ao deitar por 5 dias',
+    '2 comprimidos no primeiro dia e 1 ao dia por 4 dias',
+    '1 comprimido à noite de 48 em 48 horas por 10 dias',
+  ])('não soma o que não tem certeza, e pede a quantidade: %s', (f) => {
+    const i = itemDe({ id: null, nome: 'Prednisona 5 mg', unidade: 'comprimido', tipo: 'simples' }, f);
+    expect(leInstrucao(f)).toMatchObject({ quantidade: 0, incerta: true });
+    expect(faltaDe(i)).toBe('a quantidade');
+    // O que a pessoa leva diz a frase inteira, e não um dia que não existe.
+    expect(diaDela([i], '2026-12-21')).toEqual({ horas: [], notas: [{ nome: i.nome, texto: `como está na receita: ${f}.` }] });
+  });
+  it('o dia da pessoa mostra a dose de cada hora', () => {
+    const i = itemDe({ id: null, nome: 'Losartana', unidade: 'comprimido', tipo: 'simples' }, '1 comprimido no café e 2 no jantar por 7 dias');
+    expect(diaDela([i], '2026-12-21').horas).toEqual([{ h: 8, toma: ['1 comprimido de Losartana'] }, { h: 19, toma: ['2 comprimidos de Losartana'] }]);
+  });
   it('a quantidade acompanha a duração, e a digitada à mão continua', () => {
     const [sete, quatorze] = ['1 cápsula de 12 em 12 horas por 7 dias', '1 cápsula de 12 em 12 horas por 14 dias'];
     // Veio de "Você costuma receitar", com 14 que saíram da conta: vira 28.

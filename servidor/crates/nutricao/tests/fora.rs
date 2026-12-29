@@ -210,6 +210,9 @@ async fn grupo(b: &Banca) -> String {
 async fn grupo_e_quem_esta_nele(dono: PgPool) {
     let b = banca(dono).await;
     let n = b.casas[0].paciente;
+    let torto = json!({ "nome": "Turma das seis", "telefone": "123" });
+    let r = b.pede(0, P, "POST", "/grupos", Some(torto)).await;
+    assert_eq!((r.0, &r.1["erro"]["codigo"]), (S::UNPROCESSABLE_ENTITY, &json!("telefone_invalido")));
     let novo = json!({ "nome": "Turma das seis", "onde": "Galpão 3", "telefone": " " });
     let (g, _) = b.vai_e_volta(P, "POST", "/grupos", novo).await;
     assert_eq!((&g["situacao"], &g["telefone"], &g["pessoas"]), (&json!("ativo"), &Value::Null, &json!([])));

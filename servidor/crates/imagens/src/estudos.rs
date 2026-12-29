@@ -23,9 +23,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
-    casar::{Procura, sugestoes},
+    casar::{self, Procura, sugestoes},
     chega::PEDACO,
-    comum::{alcanca, anota, da_profissao, entra, entra_quem_liga, exige, leu},
+    comum::{Dia, alcanca, anota, da_profissao, entra, entra_quem_liga, exige, leu},
 };
 
 const SEM_DONO: i64 = 20;
@@ -208,11 +208,12 @@ struct Preso {
     paciente_id: Option<Uuid>,
     versao: i32,
     tirado: bool,
+    dito: Value,
 }
 async fn prende(tx: &mut Tx, s: &Sessao, id: Uuid, versao: i32) -> Resposta<Preso> {
     alcanca(tx, s, id).await?;
     let e: Preso = sqlx::query_as(
-        "select paciente_id, versao, tirado_em is not null as tirado from estudos where id = $1 for update",
+        "select paciente_id, versao, tirado_em is not null as tirado, dito from estudos where id = $1 for update",
     )
     .bind(id)
     .fetch_optional(&mut **tx)
@@ -227,6 +228,9 @@ pub struct Ligar {
     paciente_id: Uuid,
     pedido_id: Option<Uuid>,
     motivo: Option<String>,
+    /// A tela já mostrou que o aparelho disse outra pessoa, e quem liga confirmou.
+    #[serde(default)]
+    confere: bool,
 }
 
 /// Dizer de quem é, ou trocar de pessoa. Trocar mexe no prontuário de duas pessoas: pede quem escreve nele, e o motivo.
@@ -248,11 +252,21 @@ pub async fn liga(
     } else {
         None
     };
-    sqlx::query("select 1 from pacientes where id = $1 and junto_de is null")
-        .bind(l.paciente_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(Erro::NaoEncontrado)?;
+    let dela: (String, Option<String>, Option<Dia>) = sqlx::query_as(
+        "select nome, nome_social, nascimento from pacientes where id = $1 and junto_de is null",
+    )
+    .bind(l.paciente_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)?;
+    // Quem troca de pessoa já escreveu o motivo. Quem diz de quem é pela primeira vez vê a diferença antes.
+    if !troca
+        && !l.confere
+        && let Some(diz) =
+            casar::outra_pessoa(&e.dito, [Some(&dela.0), dela.1.as_deref()], dela.2.map(|d| d.0))
+    {
+        return Err(Erro::conflito("outra_pessoa", diz));
+    }
     if l.pedido_id.is_some() {
         sqlx::query("select 1 from imagem_pedidos where id = $1 and paciente_id = $2 and (profissional_id = any($3)) is not true")
             .bind(l.pedido_id)

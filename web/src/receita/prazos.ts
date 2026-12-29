@@ -37,5 +37,5 @@ export function leInstrucao(frase: string): Leitura {
   if (dois) return { ...l, dois, quantidade: 0, completa: false };
   // O primeiro número com dias pode ser o intervalo ou o retorno: vale o que diz até quando.
   const dias = (!ETAPAS.test(t) && prazo(t)?.dias) || l.dias;
-  return { ...l, dois, dias, quantidade: Math.ceil(l.dose * l.vezes * dias), completa: Boolean(l.dose && l.vezes && dias) };
+  return { ...l, dois, dias, quantidade: Math.ceil(l.porDia * dias), completa: Boolean(l.dose && l.vezes && dias) };
 }

@@ -34,7 +34,7 @@ Ver imagem pede `VerProntuario`. Escrever pede `EditarProntuario`. Dizer de quem
 | `GET /pacientes/{id}/imagens/medidas` | A mesma medida, visita a visita: `{itens: [{nome, unidade, pontos: [{estudo_id, feito_em, valor, ...}]}]}`. O nome é que junta, sem ligar para acento. |
 | `GET /imagens/sem-dono` | Até 20, com até 4 sugestões cada: `{paciente, pedido_id, porque: [frases], certeza: alta\|media\|baixa}`. `?so_total=true` só conta. |
 | `GET /imagens/estudos/{id}` | O exame inteiro: séries, imagens com `dados`, marcas. Anota a leitura do prontuário. |
-| `POST /imagens/estudos/{id}/ligar` | `{versao, paciente_id, pedido_id, motivo}`. Trocar de pessoa pede `EditarProntuario` e motivo. |
+| `POST /imagens/estudos/{id}/ligar` | `{versao, paciente_id, pedido_id, motivo, confere}`. Trocar de pessoa pede `EditarProntuario` e motivo. Se o nome ou o nascimento que o aparelho disse não é o da ficha, responde 409 `outra_pessoa` com a frase, e só liga com `confere: true`. |
 | `POST /imagens/estudos/{id}/soltar` e `/tirar` | `{versao, motivo}`. |
 | `GET /imagens/instancias/{id}/arquivo?de&n` | Os bytes. Com `de` e `n`, só aquele pedaço: é assim que o visor pega um quadro. |
 | `POST /imagens/estudos/{id}/marcas` | `{id, instancia_id, quadro, tipo, pontos, nome, media, desvio}`. `tipo` é `distancia`, `angulo`, `elipse` ou `nota`, e os pontos são da imagem, do canto de cima à esquerda. A conta é do servidor. |

@@ -6,7 +6,7 @@ import { semTitulos } from './diz';
 import { dizValor, type Anexo, type Exame } from './exames';
 
 /** Tudo que aconteceu com uma pessoa, na mesma língua, venha de onde vier. */
-export type TipoEvento = 'consulta' | 'horario' | 'receita' | 'documento' | 'exame' | 'arquivo' | 'orcamento' | 'dinheiro' | 'mensagem';
+export type TipoEvento = 'consulta' | 'horario' | 'receita' | 'documento' | 'exame' | 'arquivo' | 'orcamento' | 'dinheiro' | 'mensagem' | 'infusao';
 export type Tom = 'feito' | 'atencao' | 'critico' | 'cor' | '';
 export interface Evento {
   /** Tipo e id juntos: o mesmo id nunca repete na tela. */
@@ -33,7 +33,7 @@ export interface Movimento { tipo: 'horario' | 'dinheiro' | 'mensagem'; id: Id; 
 
 export type Aba = '' | 'consultas' | 'receitas' | 'exames' | 'imagens' | 'documentos' | 'dinheiro' | 'mensagens' | 'cadastro';
 export const DA_ABA: Record<Exclude<Aba, '' | 'cadastro' | 'imagens'>, TipoEvento[]> = {
-  consultas: ['consulta', 'horario'],
+  consultas: ['consulta', 'horario', 'infusao'],
   receitas: ['receita'],
   exames: ['exame'],
   documentos: ['documento', 'arquivo'],
@@ -69,6 +69,16 @@ export function daLinha(l: PassoDaLinha[], dia: DiaDe): Evento[] {
 }
 export const dosPapeis = (l: DocumentoCurto[], dia: DiaDe): Evento[] =>
   l.map((d) => ({ chave: `documento:${d.id}`, tipo: 'documento', id: d.id, dia: dia(d.quando), quando: d.quando, titulo: d.titulo, texto: '', quem: d.por, prof: null, etiqueta: d.situacao === 'rascunho' ? { t: 'rascunho', tom: 'atencao' } : d.situacao === 'cancelado' ? { t: 'cancelado', tom: '' } : undefined }));
+
+/** O que `GET /infusoes?paciente_id` devolve de cada folha. */
+export interface FolhaCurta { id: Id; situacao: 'rascunho' | 'assinada' | 'em_curso' | 'encerrada' | 'suspensa'; indicacao: string; medicamentos: string[]; profissional: string; criada_em: Instante; assinada_em: Instante | null; encerrada_em: Instante | null }
+const INFUSAO: Record<string, Evento['etiqueta']> = { rascunho: { t: 'rascunho', tom: 'atencao' }, assinada: { t: 'por fazer', tom: 'atencao' }, em_curso: { t: 'na sala', tom: 'cor' }, suspensa: { t: 'suspensa', tom: 'critico' } };
+/** A folha de infusão fica na história: encerrada, ela sai da sala, e é por aqui que se acha de novo. */
+export const dasInfusoes = (l: FolhaCurta[], dia: DiaDe): Evento[] =>
+  l.map((f) => {
+    const quando = f.encerrada_em ?? f.assinada_em ?? f.criada_em;
+    return { chave: `infusao:${f.id}`, tipo: 'infusao', id: f.id, dia: dia(quando), quando, titulo: 'Infusão', texto: [f.medicamentos.join(', '), f.indicacao].filter(Boolean).join('. '), quem: f.profissional, prof: null, etiqueta: INFUSAO[f.situacao] };
+  });
 
 export const dosExames = (l: Exame[]): Evento[] =>
   l.filter((x) => !x.retirado_em).map((x) => {
@@ -155,7 +165,7 @@ export function porDia(l: Evento[]): DoDia[] {
 export function desdeAUltima(l: Evento[], eu: { id: Id; nomes: string[] } | null, hoje: Dia): { ultima: Evento | null; novos: Set<string> } {
   const minha = (e: Evento): boolean => Boolean(eu && (e.prof === eu.id || (e.quem && eu.nomes.includes(e.quem))));
   const ultima = l.find((e) => e.tipo === 'consulta' && e.dia < hoje && minha(e)) ?? null;
-  const conta: TipoEvento[] = ['consulta', 'receita', 'documento', 'exame', 'arquivo'];
+  const conta: TipoEvento[] = ['consulta', 'receita', 'documento', 'exame', 'arquivo', 'infusao'];
   return { ultima, novos: new Set(ultima ? l.filter((e) => conta.includes(e.tipo) && e.dia > ultima.dia && !minha(e)).map((e) => e.chave) : []) };
 }
 
