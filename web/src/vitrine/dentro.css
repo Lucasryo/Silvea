@@ -122,6 +122,12 @@ section.todos { padding-top: 168px !important; }
 .guias ol h2 { margin-top: 20px; font-size: 25px; line-height: 1.12; letter-spacing: -0.03em; }
 .guias ol p { margin-top: 10px; font-size: 15.5px; line-height: 1.5; color: var(--texto); }
 
+.por-area ul { columns: 2; column-gap: clamp(28px, 5vw, 72px); margin-top: 26px; }
+.por-area li { break-inside: avoid; border-bottom: 1px solid var(--linha); }
+.por-area li a { display: block; padding: 13px 0; font-size: 17px; line-height: 1.35; color: var(--tinta); text-decoration: none; }
+.por-area li a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.texto blockquote { margin: 20px 0; padding: 20px 24px; border-radius: 18px; background: var(--nevoa); color: var(--tinta); }
+
 .guia > header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 3vw, 44px); padding: var(--moldura); }
 .guia > header > div:first-child { align-self: center; padding: 120px 0 56px var(--borda); }
 .guia h1 { font-size: clamp(38px, 4.5vw, 66px); line-height: 1.02; }
@@ -165,6 +171,8 @@ section.todos { padding-top: 168px !important; }
 .texto th[scope='row'] { font-weight: 600; }
 .texto th[scope='row'], .texto thead th:first-child { width: 27%; }
 .texto td:last-child { white-space: nowrap; }
+.artigo .texto td:last-child { white-space: normal; }
+.artigo .texto th[scope='row'], .artigo .texto thead th:first-child { width: 24%; }
 .texto td { font-weight: 400; color: var(--texto); }
 .barras > div { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; padding: 12px 0; color: var(--tinta); }
 .barras dd { font: 560 24px/1.2 var(--titulo); letter-spacing: -0.03em; }
@@ -203,6 +211,7 @@ section.nada-aqui { padding-top: 200px !important; }
 }
 @media (max-width: 620px) {
   .guias ol { grid-template-columns: 1fr; gap: 44px; }
+  .por-area ul { columns: 1; }
   .texto { font-size: 17px; }
   .texto aside { display: grid; justify-items: start; }
   /* A tabela do guia vira ficha: três colunas não cabem no celular. */
@@ -212,6 +221,10 @@ section.nada-aqui { padding-top: 200px !important; }
   .texto th[scope='row'], .texto td { width: auto; padding: 0; white-space: normal; }
   .texto td { margin-top: 5px; }
   .texto td:last-child { font-size: 14.5px; color: var(--texto-3); }
+  .texto .rola, .parte .rola { position: relative; overflow: hidden; }
+  .artigo .texto th[scope='row'] { width: auto; }
+  .artigo .texto td, .artigo .texto td:last-child { font-size: 15.5px; color: var(--texto); }
+  .artigo .texto td::before { content: attr(data-coluna); display: block; font-size: 13.5px; color: var(--texto-3); }
   .fila li { width: 66vw; max-width: 260px; }
   .setas button { width: 48px; height: 48px; }
   .roteiro li { grid-template-columns: 1fr; gap: 6px; }
@@ -243,3 +256,5 @@ section.nada-aqui { padding-top: 200px !important; }
 .vt-terapia-ocupacional { view-transition-name: foto-terapia-ocupacional; }
 .vt-estetica { view-transition-name: foto-estetica; }
 .vt-podologia { view-transition-name: foto-podologia; }
+.artigo .texto .rola + p { margin-top: 20px; }
+@media (max-width: 360px) { .guia h1 { font-size: 33px; } }

@@ -22,13 +22,13 @@ describe('o que a busca e a IA leem no site', () => {
 
   it('todo endereço de dentro existe, e nenhum fala da pasta em que a página é escrita', () => {
     const existe = new Set(['/', '/abrir/', '#', ...PUBLICAS.map(([c]) => (c ? `/${c}/` : '/'))]);
+    const partes = new Map(PUBLICAS.map(([c, h]) => [c ? `/${c}/` : '/', new Set(acha(h, /\sid="([^"]+)"/g))]));
     const ruins = TODAS.flatMap(([c, h]) => {
       const ids = new Set(acha(h, /\sid="([^"]+)"/g));
-      const casa = new Set(acha(TODAS[0]![1], /\sid="([^"]+)"/g));
       return acha(h, /<a [^>]*href="([^"]+)"/g).filter((a) => {
         if (a.startsWith('https://')) return false;
         const [onde, parte] = a.split('#');
-        return a.startsWith('#') ? parte && !ids.has(parte) : !existe.has(onde!) || (parte && !casa.has(parte));
+        return a.startsWith('#') ? parte && !ids.has(parte) : !existe.has(onde!) || (parte && !(partes.get(onde!) ?? new Set()).has(parte));
       }).map((a) => `${c}: ${a}`);
     });
     expect(ruins).toEqual([]);
