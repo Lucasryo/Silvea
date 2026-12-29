@@ -954,6 +954,47 @@ async fn atendimento_pago_entra_na_conta_sem_servico_na_tabela(dono: PgPool) {
     assert_eq!((&f["n"], &f["soma"], &f["itens"][0]["id"]), (&json!(1), &json!(30_000), &json!(v)));
 }
 
+/// Sem serviço e sem preço na tabela, e com desconto na conta: vale o cheio que se cobrou, e o desconto chega junto.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn sem_servico_na_tabela_o_desconto_tambem_chega(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(None).await;
+    b.tipo_pronto("Avaliação", None).await;
+    let v = b.marca(0).await;
+    let conta = json!({ "tipo": "entrada", "descricao": "Avaliação", "valor": 35_000, "vence_em": p.hoje.to_string(),
+        "paciente_id": p.paciente(), "compromisso_id": v });
+    let l = p.certo(Financeiro, "POST", "/caixa", conta).await["itens"][0].clone();
+    let menos = json!({ "versao": 1, "valor": 5000, "motivo": "Cliente antigo", "pin": apoio::PIN });
+    let l = p.certo(Financeiro, "POST", &rota("/caixa/{}/desconto", &l), menos).await;
+    b.passa(v, "finalizado").await;
+    p.confirma(&l, 0).await;
+    let f = b.da_visita(v).await;
+    assert_eq!(
+        [&f["situacao"], &f["valor"], &f["desconto"], &f["abatido"]],
+        [&json!("recebido"), &json!(35_000), &json!(5000), &json!(5000)],
+        "{f}"
+    );
+}
+
+/// A tela do balcão abriu antes de a consulta acabar e não diz qual atendimento paga: o preço da visita paga o atendimento
+/// dela, e ninguém é cobrado de novo. Quem paga outra coisa, à parte, continua devendo a consulta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pagar_a_visita_que_acabou_paga_o_atendimento_dela(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(None).await;
+    b.tipo_pronto("Procedimento", Some(60_000)).await;
+    for (minutos, a_parte, situacao) in [(0, false, "recebido"), (60, true, "aguarda")] {
+        let v = b.marca(minutos).await;
+        b.passa(v, "finalizado").await;
+        let paga = json!({ "valor": 60_000, "forma": "pix", "a_parte": a_parte });
+        p.certo(Recepcao, "POST", &format!("/balcao/{v}"), paga).await;
+        let f = b.da_visita(v).await;
+        assert_eq!((&f["situacao"], f["lancamento_id"].is_null()), (&json!(situacao), a_parte), "{f}");
+    }
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn sessao_de_pacote_entra_na_conta_sem_servico_na_tabela(dono: PgPool) {
     let b = monta(dono).await;
