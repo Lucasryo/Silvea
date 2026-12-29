@@ -197,7 +197,7 @@ export default [
       ['Assinado em papel ou na tela', p('Os dois podem valer, com pesos diferentes conforme o tipo de assinatura e o uso. Se foi à caneta, digitalize de forma legível, com a página inteira, e confira a imagem antes de arquivar o original. Se foi pelo celular, guarde o arquivo que a ferramenta gerou, e não a foto da tela.', 'Documento que você assina com certificado digital só é conferível no arquivo original. Impresso e escaneado de novo, ele perde essa prova.')],
       ['Faxina de quinze minutos', p('Uma vez por mês, abra cinco pastas ao acaso. Procure em cada uma o contrato e a última autorização. Se faltar em duas das cinco, o problema está no momento da assinatura, não no arquivo: alguém está deixando para digitalizar depois.', `O prazo de guarda e o descarte estão em ${leva('guias/guardar-prontuario', 'por quanto tempo guardar o prontuário')}.`)],
     ],
-    aqui: 'Na Silvea, os documentos ficam na ficha da pessoa, em PDF, assinados com certificado ou à caneta. Os consentimentos têm um lugar só, com a data de cada um.',
+    aqui: 'Na Silvea, os documentos ficam na ficha da pessoa, em PDF, assinados com certificado ou à caneta, cada um com a sua data.',
     fontes: [F.registro],
   },
   {
@@ -1168,7 +1168,7 @@ export default [
       ['Por quanto tempo guardar', p('A Resolução CFP nº 1/2009 fala em no mínimo cinco anos. O manual de 2025 recomenda não tomar esse número como parâmetro para criança e adolescente, e lembra que prontuário de saúde tem prazo de vinte anos na Lei nº 13.787/2018. Na dúvida, guarde mais.')],
       ['Quem pede cópia depois', p('Durante a infância, o representante legal tem acesso ao prontuário. Aos dezoito, a pessoa pede por si, e pode querer ler o que você escreveu quando ela tinha oito anos. Escreva hoje pensando nela.', `Sobre o que contar aos pais no caminho, leia ${leva('guias/atendimento-infantil-psicologia-pais-sigilo', 'crianças, pais e sigilo')}.`)],
     ],
-    aqui: 'Na Silvea, o responsável fica ligado à ficha da criança, e a autorização assinada entra na central de consentimentos com a data.',
+    aqui: 'Na Silvea, o responsável fica na ficha da criança, com nome, CPF e telefone, e a autorização assinada é guardada entre os documentos, com a data.',
     fontes: [F.psicoterapia, F.etica, F.manual, F.registro],
   },
   {
@@ -1243,7 +1243,7 @@ export default [
       ['E se ela disser não', p('Não insista na mesma sessão. O motivo costuma ser concreto: brigou com o médico, teme que a escola espalhe, mora em cidade pequena. Anote a recusa e siga. Às vezes a saída é ela levar uma carta, ou contar ela mesma na consulta.', 'Situação de risco de vida segue outra lógica: o Código permite romper o sigilo pelo menor prejuízo, restrito ao necessário. Nesse caso não se espera assinatura.', `Se o contato é com o psiquiatra, veja ${leva('guias/comunicacao-psicologo-psiquiatra', 'o que perguntar e o que contar')}.`)],
       ['Prazo curto é melhor', p('Autorização de três anos atrás foi dada por alguém em outro momento. Seis meses ou um ano obrigam a perguntar de novo, e a pergunta mostra se o contato ainda serve.')],
     ],
-    aqui: 'Na Silvea, a central de consentimentos guarda cada autorização com a data, e quem retira um consentimento tem isso registrado também.',
+    aqui: 'Na Silvea, essa autorização pode virar um modelo da clínica: sai com os dados da pessoa, é assinada e fica guardada na ficha com a data.',
     fontes: [F.etica],
   },
   {

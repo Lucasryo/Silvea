@@ -481,7 +481,7 @@ export default [
       ['Recepção e agenda', p('No balcão, diga “fisioterapia” e nada mais. No lembrete, também. A ficha pode ter a queixa. A tela virada para a sala de espera, não. Combine com ela como prefere ser chamada, em que telefone receber mensagem e se alguém da casa costuma ler.')],
       ['O que escrever', p('Registre a orientação dada, o consentimento, o que foi avaliado, os achados em linguagem técnica e a resposta dela. “Preferiu não realizar o exame hoje. Orientada sobre ___, combinado ___.” Sem comentário. Se ela contar uma violência, escute, não interrogue, e siga o fluxo de cuidado e de notificação que se aplica ao caso, com a sua equipe.', `Quem acessa essa ficha deve ser pouca gente: veja ${leva('guias/lgpd', 'LGPD na clínica')}.`)],
     ],
-    aqui: 'Na Silvea, o termo pode ser assinado e fica na central de consentimentos, e o acesso à ficha segue o cargo: a recepção não lê a evolução.',
+    aqui: 'Na Silvea, o termo sai pronto para assinar e fica na ficha dela, e o acesso segue o cargo: a recepção não lê a evolução.',
   },
   {
     caminho: 'higiene-clinica-fisioterapia', nome: 'Higiene entre pacientes', area: 'fisioterapia', saude: true,
