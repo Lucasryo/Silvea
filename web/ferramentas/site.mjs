@@ -351,6 +351,7 @@ const pagina = ({ onde, titulo, descricao, classe, corpo, dados = [], migalhas =
     <meta name="description" content="${e(descricao)}" />
     ${busca}
     <link rel="icon" href="/gota.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="apple-touch-icon" href="/app/toque-180.png" />
     <link rel="preload" href="/src/fontes/funnel.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/src/fontes/inter.woff2" as="font" type="font/woff2" crossorigin />
