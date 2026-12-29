@@ -43,6 +43,16 @@ document.querySelector('.menu-celular [popovertarget="pop-entrar"]')!.addEventLi
   entrar.showPopover();
 });
 // Quem errou o endereço volta para cá, já no lugar de escrever de novo.
+// "Ver todos os guias" chega já com a profissão aberta.
+const abreArea = (): void => {
+  const area = document.querySelector<HTMLDetailsElement>(`.por-area details[id="${CSS.escape(location.hash.slice(1))}"]`);
+  if (!area) return;
+  area.open = true;
+  area.scrollIntoView();
+};
+abreArea();
+addEventListener('hashchange', abreArea);
+
 if (location.hash === '#entrar') {
   entrar.showPopover();
   history.replaceState(null, '', location.pathname);

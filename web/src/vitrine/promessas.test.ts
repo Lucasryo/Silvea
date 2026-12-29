@@ -2,6 +2,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CENAS, COMPARA, PEDIDOS, PROFISSOES, SEM_NO_PLANO } from '../../ferramentas/site-conteudo.mjs';
+import { ARTIGOS } from '../../ferramentas/site-artigos.mjs';
+import { EXERCICIO, SISTEMAS } from '../../ferramentas/site-sistemas.mjs';
+import { dizDias, dizVezes, leItem } from '../areas/casa/regra';
 import { entende as leTexto } from '../atendimento/evolucao';
 import * as quem from '../faz/contextos';
 import { alcanca, entende, type Contexto } from '../faz/entende';
@@ -27,14 +30,20 @@ function confere(frase: string, chave: string): string | null {
 
 describe('o que o site promete', () => {
   it('todo pedido de demonstração é entendido por quem o faz', () => {
-    const cenas = [...CENAS, ...PROFISSOES.flatMap((p) => p.cenas)];
+    const cenas = [...CENAS, ...PROFISSOES.flatMap((p) => p.cenas), ...SISTEMAS.flatMap((s) => s.cenas)];
     expect(cenas.map((x) => confere(x.frase, x.quem)).filter(Boolean)).toEqual([]);
   });
   it('todo pedido da lista também', () => {
     expect(PEDIDOS.flatMap((g) => g.frases.map(([f]) => confere(f, g.chave))).filter(Boolean)).toEqual([]);
   });
+  it('todo pedido que um artigo mostra entre aspas também', () => {
+    const donos: Record<string, string> = { '': 'dona', odonto: 'dentista', psicologia: 'psicologa', fisioterapia: 'fisio' };
+    const falas = ARTIGOS.flatMap((a) => [...a.aqui.matchAll(/“([^”]+)”/g)].map((m) => confere(m[1]!, donos[a.area ?? ''] ?? 'medica')));
+    expect(falas.length).toBeGreaterThan(0);
+    expect(falas.filter(Boolean)).toEqual([]);
+  });
   it('dois pedidos numa frase viram dois cartões', () => {
-    for (const x of [...CENAS, ...PROFISSOES.flatMap((p) => p.cenas)]) {
+    for (const x of [...CENAS, ...PROFISSOES.flatMap((p) => p.cenas), ...SISTEMAS.flatMap((s) => s.cenas)]) {
       const { passos } = entende(x.frase.replace(/[[\]]/g, ''), CONTEXTOS[x.quem]!);
       if (passos.length) expect(x.resp.length, x.frase).toBe(passos.length);
     }
@@ -47,6 +56,11 @@ describe('o que o site promete', () => {
       expect(achou.length, p.id).toBe(riscado.length);
       achou.forEach((a, i) => expect(riscado[i]!.toLowerCase(), p.id).toContain(t.slice(a.de, a.ate).toLowerCase()));
     }
+  });
+  it('o exercício escrito numa linha vira o que a página do fisioterapeuta diz', () => {
+    const i = leItem(EXERCICIO.linha);
+    expect({ nome: i.nome, quantas: i.quantas, vezes: dizVezes(i.vezes_por_dia), dias: dizDias(i.dias) }).toEqual(EXERCICIO.vira);
+    expect(i.pergunta).toBe('dor');
   });
   it('todo recurso da tabela de planos existe e já funciona', () => {
     const fonte = readFileSync(new URL('../../../servidor/crates/nucleo/src/modulos.rs', import.meta.url), 'utf8');
