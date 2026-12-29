@@ -227,7 +227,7 @@ A rotina é uma regra com `acao: "rotina"`, `passos` e `nivel`: um motor só. En
 | `GET /pacientes/{id}/consentimentos` [VerFichaPaciente] | `{atual: {mensagens, campanhas, imagem, pesquisa, gravacao}, itens}`. Nulo é que ninguém perguntou, e não vale como sim |
 | `POST /pacientes/{id}/consentimentos` [EditarPaciente] `{id?, finalidade, aceita, origem}` | 201. Cada resposta é uma linha nova; vale a última |
 | `GET /avisos?paciente_id&cursor` | O que o paciente disse pelo celular e espera alguém, do mais antigo: `{itens: [{id, tipo, paciente, assunto_id, dados, criado_em}], cursor}`. `alergia` só com `VerProntuario`, `cadastro` com `EditarPaciente`, `orcamento` com `VenderPacote` |
-| `POST /avisos/{id}/conferir` `{resultado: registrado, descartado ou visto, nota?}` | 204. Não registra nada sozinho: alergia se registra no prontuário e cadastro se muda na ficha. 409 `ja_conferido` |
+| `POST /avisos/{id}/conferir` `{resultado: registrado, descartado ou visto, nota?}` | 204. Não registra nada sozinho: alergia se registra no prontuário e cadastro se muda na ficha. Alergia dada como `registrado` sem estar na ficha continua avisando na receita. 409 `ja_conferido` |
 | `GET /preconsultas/{compromisso_id}` [VerProntuario] | `{compromisso_id, paciente_id, situacao: nao_comecou, comecou, enviada ou conferida, respostas, perguntas: [{id, pergunta, resposta, valor}], termo, enviada_em, conferida_em, conferida_por, versao}`. As respostas só depois do envio. `perguntas` são as da área, na ordem, com o texto que a pessoa leu e a resposta já em palavras ("5,2 kg", "Menos que o normal"): a tela só escreve |
 | `POST /preconsultas/{compromisso_id}/conferir` [VerProntuario] `{versao}` | Daí em diante o paciente não muda mais. 409 `falta_enviar`, `ja_conferida` |
 

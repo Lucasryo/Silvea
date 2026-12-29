@@ -211,6 +211,12 @@ async fn alergia_que_o_paciente_informou_avisa_sem_travar(dono: PgPool) {
         "{r}"
     );
     assert_eq!(folha(&b, json!([bolsa(1, "Ampicilina")])).await["avisos"][0]["trava"], false);
+    // Sem parentesco com o que vai na veia, ainda assim quem assina precisa saber.
+    let f = folha(&b, json!([bolsa(2, "Dexametasona")])).await;
+    assert_eq!((&f["avisos"][0]["geral"], &f["avisos"][0]["trava"]), (&json!(true), &json!(false)), "{f}");
+    let sem = medica(&b, "POST", &rota(&f, "/assinar"), json!({ "versao": 1, "pin": "2468" })).await;
+    assert_eq!(codigo(&sem), (409, "aviso_sem_ciencia"));
+    assert_eq!(assinada(&b, json!([bolsa(3, "Dexametasona")])).await["avisos"].as_array().unwrap().len(), 1);
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

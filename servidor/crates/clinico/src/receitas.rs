@@ -139,6 +139,10 @@ impl Regra {
         let usos = l.usos.as_ref().map_or(&[][..], |u| &u.0);
         let mut lista = avisos::avisos(alergias, usos, &l.itens, &self.catalogo, self.repeticao);
         lista.extend(avisos::da_especie(l.especie.as_deref(), &l.itens, &self.catalogo));
+        // Receita vazia ainda não tem o que conferir.
+        if !l.itens.is_empty() {
+            lista.extend(avisos::contadas(alergias, &lista));
+        }
         lista
     }
 }

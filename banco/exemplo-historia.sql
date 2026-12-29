@@ -176,6 +176,12 @@ from (values ('Bruno Lacerda', 'Dor ou incômodo', 'Desde sexta sinto tontura qu
 join compromissos c on c.clinica_id = clinica_atual() and c.paciente_id = md5('lumiar/pac/' || v.quem)::uuid and c.profissional_id = md5('lumiar/prof/marina')::uuid
   and (c.inicio at time zone 'America/Sao_Paulo')::date = (now() at time zone 'America/Sao_Paulo')::date and c.situacao in ('chegou', 'confirmado', 'marcado')
 on conflict do nothing;
+-- Enviar pelo celular grava também o aviso: é dele que a receita sabe da alergia contada, mesmo fora da consulta.
+insert into avisos_paciente (clinica_id, id, paciente_id, tipo, assunto_id, chave, dados, criado_em)
+select p.clinica_id, md5('lumiar/contou/' || p.compromisso_id || (x.a ->> 'substancia'))::uuid, c.paciente_id, 'alergia', p.compromisso_id, lower(x.a ->> 'substancia'), x.a, p.enviada_em
+from preconsultas p join compromissos c on c.clinica_id = p.clinica_id and c.id = p.compromisso_id, jsonb_array_elements(p.respostas -> 'alergias') x(a)
+where p.clinica_id = clinica_atual() and p.enviada_em is not null and p.respostas ->> 'alergia' = 'sim'
+on conflict do nothing;
 
 insert into opinioes (clinica_id, id, compromisso_id, paciente_id, profissional_id, nota, texto, quando)
 select clinica_atual(), md5('lumiar/opiniao/' || c.id)::uuid, c.id, c.paciente_id, c.profissional_id, h.nota,
