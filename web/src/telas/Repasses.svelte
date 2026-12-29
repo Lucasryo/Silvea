@@ -124,7 +124,7 @@
               <header><h2 id="t-antes">{sem.length ? 'Antes de fechar' : 'Não segura o fechamento'}</h2></header>
               <ul class="miolo">
                 {#each sem as x (x.s.id)}<li><span class="cresce"><b>{x.s.procedimento ?? 'Atendimento'} de {x.s.paciente ?? 'paciente'} está sem regra</b><small>{reais(x.s.valor)}, em {diaCurto(x.s.dia)}. Sem regra, {x.r.profissional.curto} recebe zero por ele.</small></span>{#if edita}<button class="bt" disabled={!g.dado} onclick={(e) => (pop = { q: 'regra', para: { quem: x.r.profissional.id, falta: x.s }, de: origemDe(e) })}>Criar regra</button>{/if}</li>{/each}
-                {#each fora as r (r.profissional.id)}<li><span class="cresce"><b>{r.profissional.curto}: {reais(r.nao_entrou)} ainda não {r.nao_entrou === 100 ? 'entrou' : 'entraram'}</b><small>{r.retido ? `Seguram ${reais(r.retido)} de repasse. Contam no mês em que o dinheiro chegar.` : 'O repasse é fixo e não espera por eles.'}</small></span><button class="bt" onclick={(e) => ver(r)('nao_entrou', origemDe(e))}>Ver quais</button></li>{/each}
+                {#each fora as r (r.profissional.id)}<li><span class="cresce"><b>{r.profissional.curto}: {reais(r.nao_entrou)} ainda não {r.nao_entrou === 100 ? 'entrou' : 'entraram'}</b><small>{r.retido ? `Seguram ${reais(r.retido)} de repasse. Contam no mês em que o dinheiro chegar.` : r.sem_regra.length ? 'Ainda sem regra de repasse.' : 'O repasse é fixo e não espera por eles.'}</small></span><button class="bt" onclick={(e) => ver(r)('nao_entrou', origemDe(e))}>Ver quais</button></li>{/each}
               </ul>
             </section>
           {/if}

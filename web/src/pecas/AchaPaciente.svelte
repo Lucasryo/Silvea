@@ -23,8 +23,10 @@
     falta?: string;
     /** Quem veio sugerido, sem ninguém ter escolhido: diz por quê. Tocar no campo já deixa o nome pronto para trocar. */
     sugerido?: string;
+    /** Para marcar: quem morreu aparece, com a data, e não se escolhe. */
+    vivo?: boolean;
   }
-  const { rotulo = pal.Um, dica = pal.bicho ? 'Nome do animal ou telefone do tutor' : 'Nome, telefone ou CPF', escolhido = null, onescolhe, onnovo, foco = false, falta = '', sugerido = '' }: Props = $props();
+  const { rotulo = pal.Um, dica = pal.bicho ? 'Nome do animal ou telefone do tutor' : 'Nome, telefone ou CPF', escolhido = null, onescolhe, onnovo, foco = false, falta = '', sugerido = '', vivo = false }: Props = $props();
   const id = $props.id();
   // svelte-ignore state_referenced_locally
   let texto = $state(escolhido?.nome ?? '');
@@ -89,10 +91,12 @@
       }
     }, 220);
   }
+  const parado = (p: PacienteCurto | undefined): boolean => vivo && Boolean(p?.falecido_em);
   function escolhe(i: number): void {
+    const p = itens[i];
+    if (parado(p)) return;
     aberto = false;
     pego = true;
-    const p = itens[i];
     if (p) {
       texto = nome(p);
       onescolhe(p);
@@ -149,7 +153,7 @@
   <ul id="{id}l" role="listbox" aria-label="Pessoas encontradas" hidden={!aberto}>
     {#each itens as p, i (p.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <li class={{ vez: i === vez }} id="{id}{i}" role="option" aria-selected={i === vez} onclick={() => escolhe(i)} onpointermove={(e) => andou(e) && (vez = i)}>
+      <li class={{ vez: i === vez, parado: parado(p) }} aria-disabled={parado(p) || undefined} id="{id}{i}" role="option" aria-selected={i === vez} onclick={() => escolhe(i)} onpointermove={(e) => andou(e) && (vez = i)}>
         <Rosto nome={nome(p)} t={34} />
         <span class="cresce"><b class="corta">{nome(p)}</b><small class="corta">{[idadeDe(p, sessao.hoje), p.telefone && telefone(p.telefone)].filter(Boolean).join(', ')}</small></span>
       </li>
@@ -183,6 +187,10 @@
     padding: 5px 8px;
     border-radius: var(--r-p);
     cursor: pointer;
+  }
+  li.parado {
+    opacity: 0.6;
+    cursor: default;
   }
   li.vez {
     background: var(--suave);

@@ -4,7 +4,7 @@
   import Cartoes from '../agenda/Cartoes.svelte';
   import { agenda, type Lugar } from '../agenda/estado.svelte';
   import Grade from '../agenda/Grade.svelte';
-  import { falaFechado, primeiroLivre } from '../agenda/grade';
+  import { falaFechado, naSala, primeiroLivre } from '../agenda/grade';
   import PopCalendario from '../agenda/PopCalendario.svelte';
   import { naBarra } from '../agenda/barra';
   import PopVer from '../agenda/PopVer.svelte';
@@ -45,7 +45,8 @@
     | { q: 'encaixe'; c: Compromisso; l: Lugar; choca: Compromisso; de: Origem }
     | { q: 'celular'; c: Compromisso; de: Origem }
     | { q: 'serie'; c: Compromisso; l: Lugar; choca: Compromisso | null; de: Origem }
-    | { q: 'fora'; c: Compromisso; l: Lugar; porque: string; de: Origem };
+    | { q: 'fora'; c: Compromisso; l: Lugar; porque: string; de: Origem }
+    | { q: 'sala'; c: Compromisso; l: Lugar; com: Compromisso; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   let conta = $state<Conta>({ pode: true, acima: false });
   let sombra = $state<{ chave: string; de: number; ate: number } | null>(null);
@@ -87,12 +88,26 @@
     const { dia, min } = partes(l.inicio, sessao.fuso);
     return agenda.fora(l.profissional_id, dia, { de: min, ate: min + (Date.parse(c.fim) - Date.parse(c.inicio)) / 60_000 });
   }
+  /** Quem recebe pode não fazer o serviço: mudar de pessoa mudaria o atendimento sem ninguém dizer. */
+  function naoFaz(c: Compromisso, l: Lugar): string {
+    const p = agenda.prof(l.profissional_id);
+    return !p || l.profissional_id === c.profissional_id || p.tipos.some((t) => t.id === c.tipo_id) ? '' : `Não faz ${agenda.nomeTipo(c.tipo_id)}. Depois de mudar, troque o serviço em Trocar.`;
+  }
+  const ateQuando = (c: Compromisso, l: Lugar): string => new Date(Date.parse(l.inicio) + Date.parse(c.fim) - Date.parse(c.inicio)).toISOString();
+  const tomada = (c: Compromisso, l: Lugar, sala = l.sala_id): Compromisso | null => naSala(agenda.comps.values(), sala, l.inicio, ateQuando(c, l), c.id);
+  const salasLivres = (c: Compromisso, l: Lugar) => agenda.salas.filter((s) => s.id !== l.sala_id && !tomada(c, l, s.id));
+  /** Com a sala livre, muda. Sem ela, mostra quem está lá e as que sobram. */
+  function vai(c: Compromisso, l: Lugar, de: Origem): void {
+    const com = tomada(c, l);
+    if (com && com.profissional_id !== l.profissional_id) pop = { q: 'sala', c, l, com, de };
+    else void agenda.move(c.id, l);
+  }
   /** Muda direto quando cabe no expediente; fora dele, pergunta antes. */
   function leva(c: Compromisso, l: Lugar, de: Origem, so = false): void {
     if (c.serie_id && !so) return void (pop = { q: 'serie', c, l, choca: null, de });
-    const porque = fora(c, l);
+    const porque = [naoFaz(c, l), fora(c, l)].filter(Boolean).join(' ');
     if (porque) pop = { q: 'fora', c, l, porque, de };
-    else void agenda.move(c.id, l);
+    else vai(c, l, de);
   }
   function vazio(col: Coluna, min: number, de: Origem): void {
     const prof = col.profissional_id ?? agenda.profissionais.find((p) => p.sala_id === col.sala_id)?.id ?? agenda.profissionais[0]?.id;
@@ -292,6 +307,7 @@
   <Pop titulo="Já tem alguém às {horaDe(p.choca.inicio, sessao.fuso)}" sub="{p.choca.paciente.nome}, {horaDe(p.choca.inicio, sessao.fuso)} às {horaDe(p.choca.fim, sessao.fuso)}." de={p.de} largura={360} onfecha={fecha}>
     {#snippet children(f)}
       <div class="pilha">
+        {#if naoFaz(p.c, p.l)}<p class="aviso"><span><b>{agenda.prof(p.l.profissional_id)?.curto}.</b> {naoFaz(p.c, p.l)}</span></p>{/if}
         {#if fora(p.c, p.l)}<p class="aviso"><span><b>{agenda.prof(p.l.profissional_id)?.curto}, fora do expediente.</b> {fora(p.c, p.l)}</span></p>{/if}
         <p>Quer pôr {p.c.paciente.nome} como encaixe? Os dois ficam lado a lado.</p>
         {#if sessao.tem('encaixe_certo')}{const q = $derived(partes(p.l.inicio, sessao.fuso))}{#await import('../agenda/Encaixe.svelte') then { default: Encaixe }}<Encaixe prof={p.l.profissional_id} tipo={p.c.tipo_id} dur={(Date.parse(p.c.fim) - Date.parse(p.c.inicio)) / 60_000} dia={q.dia} min={q.min} sem={p.c.id} onmin={(m) => (pop = { ...p, l: { ...p.l, inicio: instante(q.dia, m, sessao.fuso) } })} onconta={(x) => (conta = x)} />{/await}{/if}
@@ -306,13 +322,28 @@
 {:else if pop?.q === 'fora'}
   {const p = $derived(pop)}
   {const nome = $derived(agenda.prof(p.l.profissional_id)?.curto ?? 'Quem atende')}
-  <Pop titulo="Fora do expediente" sub="{p.c.paciente.nome}, {agenda.onde(p.l)}." de={p.de} largura={380} onfecha={fecha}>
+  <Pop titulo={naoFaz(p.c, p.l) ? `${nome} não faz este serviço` : 'Fora do expediente'} sub="{p.c.paciente.nome}, {agenda.onde(p.l)}." de={p.de} largura={380} onfecha={fecha}>
     {#snippet children(f)}
       <div class="pilha">
         <p class="aviso"><span><b>{nome}.</b> {p.porque}</span></p>
         <p>Confirme só se já combinou com {nome}.</p>
-        <button class="bt tinta todo" onclick={() => { f(); void agenda.move(p.c.id, p.l); }}>Mudar mesmo assim</button>
+        <button class="bt tinta todo" onclick={() => { f(); setTimeout(() => vai(p.c, p.l, p.de), 150); }}>Mudar mesmo assim</button>
         <button class="bt todo" data-foco onclick={f}>Deixar onde estava</button>
+      </div>
+    {/snippet}
+  </Pop>
+{:else if pop?.q === 'sala'}
+  {const p = $derived(pop)}
+  {const outras = $derived(salasLivres(p.c, p.l))}
+  <Pop titulo="{agenda.nomeSala(p.l.sala_id!)} está ocupada" sub="{p.com.paciente.nome} com {agenda.prof(p.com.profissional_id)?.curto ?? 'outra pessoa'}, {horaDe(p.com.inicio, sessao.fuso)} às {horaDe(p.com.fim, sessao.fuso)}." de={p.de} largura={380} onfecha={fecha}>
+    {#snippet children(f)}
+      <div class="pilha">
+        <p>{outras.length ? `Onde ${p.c.paciente.nome} vai ficar às ${horaDe(p.l.inicio, sessao.fuso)}?` : 'Nenhuma outra sala está livre nesse horário.'}</p>
+        <div class="linha quebra">
+          {#each outras as s, i (s.id)}<button class="bt" data-foco={i === 0 || undefined} onclick={() => { f(); void agenda.move(p.c.id, { ...p.l, sala_id: s.id }); }}>{s.nome}</button>{/each}
+          <button class="bt" onclick={() => { f(); void agenda.move(p.c.id, { ...p.l, sala_id: null }); }}>Sem sala</button>
+        </div>
+        <button class="bt todo" onclick={f}>Deixar onde estava</button>
       </div>
     {/snippet}
   </Pop>

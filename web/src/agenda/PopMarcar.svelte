@@ -253,7 +253,7 @@
     {:else}
       <form id="marcar" class="pilha" onsubmit={(e) => marca(e, fecha)}>
         {#key refaz}<div class="vem" data-mao bind:this={vem} tabindex="-1" role="group" aria-label={pal.Um}>
-          <AchaPaciente bind:this={acha} escolhido={paciente} foco={!paciente} sugerido={paciente && paciente.id === recente.quem?.id ? 'Acabou de entrar. Toque para trocar.' : ''} falta={semQuem ? 'Escolha quem vem.' : ''} onescolhe={(p) => { semQuem = false; paciente = p && { id: p.id, nome: p.nome_social ?? p.nome }; pagaQuer = undefined; erro = ''; }} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
+          <AchaPaciente vivo bind:this={acha} escolhido={paciente} foco={!paciente} sugerido={paciente && paciente.id === recente.quem?.id ? 'Acabou de entrar. Toque para trocar.' : ''} falta={semQuem ? 'Escolha quem vem.' : ''} onescolhe={(p) => { semQuem = false; paciente = p && { id: p.id, nome: p.nome_social ?? p.nome }; pagaQuer = undefined; erro = ''; }} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
         </div>{/key}
         {#if acabou}{const p = $derived(acabou)}<button type="button" class="acabou" onclick={() => sugere(p)}><b>{p.nome}</b><small>Acabou de entrar. Toque para marcar.</small></button>{/if}
         {#if paciente}{#key paciente.id}<Quem id={paciente.id} para={espera ? null : { inicio: instante(dia, min, sessao.fuso), profissional_id: prof, sala_id: salaFinal }} onfoi={fecha} />{/key}{/if}

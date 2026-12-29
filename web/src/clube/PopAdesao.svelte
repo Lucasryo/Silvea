@@ -75,7 +75,7 @@
       parte = '';
       libera = null;
       texto = '';
-      avisos.mostra(`${nome} usada pelo plano`, () => void desfaz(d?.usos.find((u) => u.id === uso)));
+      avisos.mostra(`${nome}: uso anotado no plano`, () => void desfaz(d?.usos.find((u) => u.id === uso)));
     } else if (porque) {
       erro = '';
       libera = { procedimento_id, nome, porque };

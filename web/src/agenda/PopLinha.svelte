@@ -28,7 +28,7 @@
     <div class="pilha">
       {#if nova !== null}<NovoPaciente nome={nova} onpronto={(x) => { p = x; fichas.busca(x.id); nova = null; }} />
       {:else}
-        <AchaPaciente rotulo="Nome ou telefone" escolhido={p && { id: p.id, nome }} foco onescolhe={(x) => { p = x; if (x) fichas.busca(x.id); }} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
+        <AchaPaciente vivo rotulo="Nome ou telefone" escolhido={p && { id: p.id, nome }} foco onescolhe={(x) => { p = x; if (x) fichas.busca(x.id); }} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
       {/if}
       {#if p}
         <div class="ficha sobe">

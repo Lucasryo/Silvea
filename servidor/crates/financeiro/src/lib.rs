@@ -29,6 +29,7 @@ mod precos;
 mod producao;
 mod reajuste;
 mod recebe;
+pub mod refaz;
 mod regras;
 mod repasses;
 mod taxas;

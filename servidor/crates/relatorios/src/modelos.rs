@@ -407,15 +407,20 @@ pub const MODELOS: &[Modelo] = &[
         ],
         sql: consulta!(
             "select f.nome as a, q.nome as b, count(distinct coalesce(d.parte_de, d.id)) as c, sum(d.valor)::bigint as d, \
-               coalesce(sum(d.valor) filter (where d.situacao = 'recebido'), 0)::bigint as e, \
-               coalesce(sum(d.valor) filter (where d.situacao = 'aguarda'), 0)::bigint as f, \
-               coalesce(sum(d.valor) filter (where d.situacao = 'glosa'), 0)::bigint as g \
+               coalesce(sum(d.valor - greatest(d.abatido, g.falta)) filter (where d.situacao = 'recebido'), 0)::bigint as e, \
+               coalesce(sum(d.valor - d.abatido) filter (where d.situacao = 'aguarda'), 0)::bigint as f, \
+               coalesce(sum(case d.situacao when 'recebido' then g.falta when 'glosa' then d.valor - d.abatido else 0 end), 0)::bigint as g \
              from p join producao d on d.dia between p.de and p.ate and d.situacao <> 'cancelado' \
                and (p.prof is null or d.profissional_id = p.prof) \
+             left join lateral (select least(d.valor, coalesce(sum(x.valor - x.recuperado), 0))::bigint as falta from glosas x \
+                 where x.producao_id = d.id and x.situacao <> 'cancelada') g on true \
              join profissionais f on f.id = d.profissional_id join procedimentos q on q.id = d.procedimento_id \
              group by f.id, f.ordem, f.nome, q.nome order by f.ordem, f.nome, 4 desc, 2"
         ),
-        definicoes: &["O período é o do dia do atendimento, mesmo que o dinheiro entre depois."],
+        definicoes: &[
+            "O período é o do dia do atendimento, mesmo que o dinheiro entre depois.",
+            "O que o convênio pagou a menos conta em Glosado, e não em Já entrou.",
+        ],
     },
     Modelo {
         id: "margem",
@@ -498,12 +503,14 @@ pub const MODELOS: &[Modelo] = &[
         ],
         sql: consulta!(
             "select coalesce(v.nome, 'Particular') as a, count(distinct coalesce(d.parte_de, d.id)) as b, sum(d.valor)::bigint as c, \
-               coalesce(sum(d.valor) filter (where d.situacao = 'recebido'), 0)::bigint as d, \
-               coalesce(sum(d.valor) filter (where d.situacao = 'glosa'), 0)::bigint as e, \
-               round(10000.0 * coalesce(sum(d.valor) filter (where d.situacao = 'glosa'), 0) / nullif(sum(d.valor), 0))::bigint as f, \
+               coalesce(sum(d.valor - greatest(d.abatido, g.falta)) filter (where d.situacao = 'recebido'), 0)::bigint as d, \
+               coalesce(sum(case d.situacao when 'recebido' then g.falta when 'glosa' then d.valor - d.abatido else 0 end), 0)::bigint as e, \
+               round(10000.0 * coalesce(sum(case d.situacao when 'recebido' then g.falta when 'glosa' then d.valor - d.abatido else 0 end), 0) / nullif(sum(d.valor), 0))::bigint as f, \
                round(avg(d.recebido_em - d.dia) filter (where d.situacao = 'recebido'))::bigint as g \
              from p join producao d on d.dia between p.de and p.ate and d.situacao <> 'cancelado' \
                and (p.prof is null or d.profissional_id = p.prof) \
+             left join lateral (select least(d.valor, coalesce(sum(x.valor - x.recuperado), 0))::bigint as falta from glosas x \
+                 where x.producao_id = d.id and x.situacao <> 'cancelada') g on true \
              left join convenios v on v.id = d.convenio_id group by v.id, v.nome order by 3 desc, 1"
         ),
         definicoes: &[

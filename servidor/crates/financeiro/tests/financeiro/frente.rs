@@ -53,7 +53,16 @@ async fn sem_saldo_nao_inventa_e_com_saldo_diz_o_dia_que_falta(dono: PgPool) {
         let l = lanca(&p, "entrada", "Avulsa", 25_000, 0, json!({})).await;
         p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &l), json!({ "versao": 1, "forma": forma }))
             .await;
-        assert_eq!(ve(&p).await["saldo"]["valor"], soma, "{forma}");
+        let v = ve(&p).await;
+        assert_eq!(v["saldo"]["valor"], soma, "{forma}");
+        if forma == "credito" {
+            // Devolver no crédito tira do que ia cair, e não da conta.
+            let cai = v["cartao_sem_dia"].as_i64().unwrap();
+            let d = json!({ "versao": 2, "valor": 10_000, "forma": "credito", "pin": "2468", "motivo": "Desistiu" });
+            p.certo(Financeiro, "POST", &rota("/caixa/{}/devolver", &l), d).await;
+            let v = ve(&p).await;
+            assert_eq!((&v["cartao_sem_dia"], &v["saldo"]["valor"]), (&json!(cai - 10_000), &json!(soma)));
+        }
     }
     // Plano sem a previsão: os 90 dias não abrem, e o extrato segue sem ela.
     let casa = p.b.casas[0].id;

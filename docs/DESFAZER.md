@@ -25,7 +25,7 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 |---|---|---|---|---|---|
 | Marcar | `compromisso.marcou` | Leve | O horário sai da agenda, e a pessoa volta para a lista de espera se veio de lá | Mensagem que já saiu | Já há atendimento escrito: leve o texto para a pessoa certa |
 | Mudar dia, hora, profissional, sala ou encaixe | `compromisso.mudou_de_lugar` | Leve | O horário volta ao lugar de antes | Mensagem que já saiu | O lugar foi ocupado: oferece os livres mais perto |
-| Trocar o tipo | `compromisso.mudou_o_tipo` | Leve | O tipo de antes | | |
+| Trocar o tipo | `compromisso.mudou_o_tipo` | Leve | O tipo de antes, e a conta em aberto com o valor de antes | | |
 | Trocar quem paga: convênio, particular desta vez ou o da ficha | `compromisso.mudou_o_convenio` | Leve | Quem pagava antes | | |
 | Passar para vídeo, ou de volta para a clínica | `compromisso.mudou_o_jeito` | Leve | O jeito de antes | Mensagem que já saiu | |
 | Mudar a nota | `compromisso.mudou_a_nota` | Leve | A nota de antes | | |

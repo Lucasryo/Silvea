@@ -286,7 +286,8 @@ class Agenda {
       const feito = await pede<Compromisso>('POST', '/agenda/compromissos', envia, { repete: true });
       this.aplica(feito);
       if (m.espera_id) this.espera = this.espera.filter((e) => e.id !== m.espera_id);
-      avisos.mostra(`Marcado: ${paciente.nome}, ${this.onde(feito)}.`, () => void this.passa(id, 'cancelado', { motivo: 'Marcado por engano' }));
+      // O Desfazer é o do servidor: ele tira o horário e devolve à lista de espera quem veio de lá.
+      avisos.mostra(`Marcado: ${paciente.nome}, ${this.onde(feito)}.`);
       return null;
     } catch (e) {
       if (this.comps.get(id) === vez) this.comps.delete(id);
