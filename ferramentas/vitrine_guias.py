@@ -6,7 +6,7 @@ A origem e a licença de cada uma estão em `web/src/vitrine/guias/ORIGEM.md`. P
 import pathlib
 import sys
 
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 # guia: (foto, cartão, capa, luz, cor). Cada corte é (esquerda, topo, largura), de 0 a 1 da largura e do alto da foto.
 FOTOS = {
@@ -22,6 +22,8 @@ FOTOS = {
     'mensagem-de-confirmacao': (8367778, (0.0, 0.3, 1.0), (0.0, 0.26, 1.0), 1.02, 0.86),
     'atestado-digital': (5998454, (0.0, 0.0, 1.0), (0.11, 0.0, 0.89), 1.04, 0.95),
     'prontuario-psicologico': (5699456, (0.0, 0.0, 1.0), (0.0, 0.0, 0.89), 1.04, 0.95),
+    'termo-de-consentimento': (8413176, (0.0, 0.155, 1.0), (0.0, 0.1, 1.0), 1.02, 0.9),
+    'ficha-de-anamnese': (7446684, (0.0, 0.03, 1.0), (0.08, 0.0, 0.89), 1.0, 0.95),
 }
 # nome do corte: (alto dividido pela largura, larguras)
 CORTES = {'cartao': (0.625, (900,)), 'capa': (0.75, (900, 1600))}
@@ -38,6 +40,18 @@ def sem_placa(im: Image.Image) -> Image.Image:
     return im
 
 
+def sem_leitura(im: Image.Image) -> Image.Image:
+    """O termo da foto está em outro idioma: o texto fica desfocado, e a mão, a caneta e a assinatura não."""
+    w, h = im.size
+    mascara = Image.new('L', im.size, 0)
+    de_cima = ((0.113, 0.209), (0.212, 0.189), (0.247, 0.176), (0.389, 0.133), (0.431, 0.185), (0.487, 0.277), (0.470, 0.302), (0.216, 0.368))
+    de_baixo = ((0.219, 0.378), (0.350, 0.346), (0.476, 0.313), (0.562, 0.409), (0.591, 0.435), (0.531, 0.448), (0.491, 0.454), (0.485, 0.469), (0.480, 0.480), (0.454, 0.485), (0.451, 0.509), (0.350, 0.533), (0.334, 0.529))
+    for folha in (de_cima, de_baixo):
+        ImageDraw.Draw(mascara).polygon([(round(w * x), round(h * y)) for x, y in folha], fill=255)
+    im.paste(im.filter(ImageFilter.GaussianBlur(w / 170)), (0, 0), mascara.filter(ImageFilter.GaussianBlur(w / 600)))
+    return im
+
+
 def main() -> None:
     pasta = pathlib.Path(sys.argv[1])
     saida = pathlib.Path(__file__).resolve().parent.parent / 'web/src/vitrine/guias'
@@ -49,6 +63,8 @@ def main() -> None:
         foto = Image.open(pasta / f'{numero}.jpg').convert('RGB')
         if guia == 'receita-digital':
             foto = sem_placa(foto)
+        if guia == 'termo-de-consentimento':
+            foto = sem_leitura(foto)
         foto = ImageEnhance.Color(ImageEnhance.Brightness(foto).enhance(luz)).enhance(cor)
         w, h = foto.size
         pesos = []
