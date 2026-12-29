@@ -90,6 +90,7 @@ async fn sem_o_modulo_ninguem_ve_repasse(dono: PgPool) {
         ("POST", "/repasses/regras".into(), regra),
         ("POST", "/repasses/ajustes".into(), ajuste),
         ("POST", "/repasses/fechar".into(), json!({ "mes": mes, "pin": apoio::PIN, "conferido": 0 })),
+        ("POST", "/repasses/contar".into(), json!({ "mes": mes })),
     ] {
         assert_eq!(p.erro(Gerencia, metodo, &r, corpo).await.1, "modulo_desligado", "{metodo} {r}");
     }
