@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     catalogo::{Catalogo, Folha},
+    ritmo::barra,
     texto::{limpa, palavras},
 };
 
@@ -81,13 +82,50 @@ fn tempo(x: &str) -> bool {
     matches!(x, "dia" | "dias" | "semana" | "semanas" | "mes" | "meses")
 }
 
+const UNIDADES: [&str; 11] =
+    ["um", "uma", "dois", "duas", "tres", "quatro", "cinco", "seis", "sete", "oito", "nove"];
+const DEZ_A_DEZENOVE: [&str; 11] = [
+    "dez",
+    "onze",
+    "doze",
+    "treze",
+    "quatorze",
+    "catorze",
+    "quinze",
+    "dezesseis",
+    "dezessete",
+    "dezoito",
+    "dezenove",
+];
+pub(crate) const DEZENAS: [&str; 8] =
+    ["vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
+pub(crate) const CENTENAS: [&str; 4] = ["cem", "cento", "duzentos", "trezentos"];
+
 /// Número de dias como se escreve em receita, em algarismo ou por extenso. "Meio dia" é hora.
-fn numero(x: &str) -> bool {
-    const NUMEROS: [&str; 18] = [
-        "um", "uma", "dois", "duas", "tres", "quatro", "cinco", "seis", "sete", "oito", "dez", "quatorze",
-        "catorze", "quinze", "vinte", "trinta", "nove", "doze",
-    ];
-    NUMEROS.contains(&x) || (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
+pub(crate) fn numero(x: &str) -> bool {
+    [&UNIDADES[..], &DEZ_A_DEZENOVE, &DEZENAS, &CENTENAS].iter().any(|l| l.contains(&x))
+        || (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// "Vinte e um" é um número só: fica a última parte, porque aqui só importa que ali há um número.
+fn junta_numeros(p: Vec<String>) -> Vec<String> {
+    let continua = |a: &str, b: &str| {
+        let (unidade, dezena) = (UNIDADES.contains(&b), DEZ_A_DEZENOVE.contains(&b) || DEZENAS.contains(&b));
+        DEZENAS.contains(&a) && unidade || CENTENAS.contains(&a) && (unidade || dezena)
+    };
+    let mut saida: Vec<String> = Vec::with_capacity(p.len());
+    let mut p = p.into_iter().peekable();
+    while let Some(x) = p.next() {
+        if x == "e"
+            && let Some(ultima) = saida.last_mut()
+            && let Some(parte) = p.next_if(|b| continua(ultima, b))
+        {
+            *ultima = parte;
+        } else {
+            saida.push(x);
+        }
+    }
+    saida
 }
 
 /// `7 (sete) dias` vira `7 dias`: o número repetido entre parênteses não é outro número.
@@ -116,7 +154,7 @@ fn sem_repetir(frase: &str) -> String {
 /// 6 meses", "caixa para 30 dias") e o tratamento em etapas ou com pausa, em que os dois cabem. A tela tem a mesma
 /// leitura, em `web/src/receita/prazos.ts`: mudou uma, muda a outra.
 fn prazos(frase: &str) -> (bool, bool) {
-    let p = palavras(&sem_repetir(frase));
+    let p = junta_numeros(palavras(&sem_repetir(&barra(&limpa(frase)))));
     let em = |n: usize| p.get(n).map_or("", String::as_str);
     let antes = |n: usize, k: usize| n.checked_sub(k).map_or("", em);
     let etapas = (0..p.len()).any(|n| match em(n) {
@@ -990,6 +1028,14 @@ mod testes {
             "1 comprimido à noite para 7 dias, uso contínuo",
             "1 comprimido à noite (por 7 dias), uso contínuo",
             "1 comprimido à noite por 7 dias, não tomar com leite, uso contínuo",
+            // Número por extenso se lê inteiro.
+            "1 comprimido à noite por onze dias, uso contínuo",
+            "1 comprimido à noite por dezenove dias, uso contínuo",
+            "1 comprimido à noite por vinte e um dias, uso contínuo",
+            "1 comprimido à noite por quarenta dias, uso contínuo",
+            "1 comprimido à noite por cento e vinte dias, uso contínuo",
+            "1 comprimido à noite por 21 (vinte e um) dias, uso contínuo",
+            "1 comprimido à noite por vinte e um (21) dias, uso contínuo",
             // O que não é prazo não esconde o prazo de verdade.
             "1 comprimido à noite por 7 dias, uso contínuo. Caixa para 30 dias",
             "1 comprimido à noite, 1 dia sim, 1 dia não, por 30 dias, uso contínuo",
@@ -1005,6 +1051,9 @@ mod testes {
             "uso contínuo, retorno em 30 dias",
             "1 comprimido a cada 3 dias, uso contínuo",
             "uma vez por dia, 5 dias por semana, uso contínuo",
+            "1 comprimido à noite, 5 dias/semana, uso contínuo",
+            "1 comprimido à noite, 5 dias/sem, uso contínuo",
+            "1 comprimido à noite de 15/15 dias, uso contínuo",
             "por 21 dias, pausa de 7 dias, uso contínuo",
             "2 por 7 dias, depois 1 comprimido, uso contínuo",
             "1 comprimido 1 dia sim, 1 dia não, uso contínuo",
@@ -1016,6 +1065,9 @@ mod testes {
             "1 comprimido à noite, uso contínuo. Validade: 6 meses",
             "1 comprimido à noite, uso contínuo, retorno em 30 (trinta) dias",
             "1 comprimido ao meio dia, uso contínuo",
+            "1 comprimido a cada vinte e um dias, uso contínuo",
+            "1 comprimido à noite, uso contínuo, retorno em quarenta e cinco dias",
+            "1 comprimido à noite, uso contínuo. Cartela com vinte e um comprimidos para vinte e um dias",
         ] {
             assert!(!dois(None, true, t), "{t}");
         }
