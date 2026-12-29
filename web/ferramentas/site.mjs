@@ -2,7 +2,7 @@
  * As páginas do site, escritas a partir de `site-conteudo.mjs` e `site-guias.mjs` antes de o Vite ler as entradas. O
  * texto sai pronto no HTML, para a busca e para quem responde com IA. O que é gerado não vai para o repositório.
  *
- * O endereço de cada página é limpo, `/odontologia/`, e quem serve assim é `servidor/silvea/src/site.rs`, que também
+ * O endereço de cada página é limpo, `/sistema-para-clinica-odontologica/`, e quem serve assim é `servidor/silvea/src/site.rs`, que também
  * troca `https://silvea.invalid` pelo domínio de verdade. No Vite de desenvolvimento, as páginas ficam em `/vitrine/`.
  */
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
@@ -428,8 +428,8 @@ ${guiasDe(GUIAS.slice(0, 4), 'O que a clínica precisa saber.', `<a class="mais"
 ${perguntas(PERGUNTAS)}
 ${fim('Comece pela agenda de amanhã.', 'Quatro passos, e a sua clínica está no ar.')}`;
   return pagina({
-    titulo: 'Silvea | Sistema para clínicas: o assistente marca e cobra',
-    descricao: 'Você pede, a Silvea faz: marca, responde, cobra no Pix e prepara receita e atestado. Sistema para clínicas e consultórios de dez profissões da saúde.',
+    titulo: 'Silvea, sistema para clínicas e consultórios',
+    descricao: 'Silvea, sistema para clínicas: agenda, prontuário, cobrança por Pix e um Assistente que marca e cobra. Um sistema para cada profissão.',
     onde: '',
     classe: 'inicio',
     corpo,
