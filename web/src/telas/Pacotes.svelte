@@ -33,7 +33,7 @@
   let acha = $state('');
   const d = $derived(f.dado);
   const andam = $derived(d?.itens.filter(vivo) ?? []);
-  const olhar = $derived(d?.itens.filter((p) => !p.parado_em && situacao(p).pesa) ?? []);
+  const olhar = $derived(d?.itens.filter((p) => situacao(p).pesa) ?? []);
   const fim = $derived(d?.itens.filter((p) => !vivo(p)) ?? []);
   const vistos = $derived((aba === 'andando' ? andam : aba === 'olhar' ? olhar : fim).filter((p) => semAcento(`${p.paciente} ${p.nome}`).includes(semAcento(acha.trim()))));
   let pop = $state.raw<{ q: 'vender'; de: Origem } | { q: 'abre'; id: Id; nome: string; de: Origem } | null>(null);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deFora, fita, nomeDoPacote, resumo, situacao, viraPacote, type Pacote } from './regra';
+import { dasParcelas, deFora, fita, nomeDoPacote, resumo, situacao, viraPacote, type Pacote } from './regra';
 
 const p = (x: Partial<Pacote>): Pacote => ({ id: '1', versao: 1, paciente_id: 'p', paciente: 'Rui', nome: 'Dez sessões', tipo_id: null, tipo: null, total: 10, preco: 100_000, validade: null, vendido_em: '2026-12-01', antes: 0, feitas: 0, pago: 0, a_receber: 0, atrasado: 0, ultima: null, proxima: null, parado_em: null, parado_motivo: null, devolvido: null, a_devolver: 0, venceu: false, feito: 0, a_atender: 0, passou: 0, ...x });
 const conta = (v: string[]): Record<string, number> => v.reduce<Record<string, number>>((t, c) => ({ ...t, [c]: (t[c] ?? 0) + 1 }), {});
@@ -28,6 +28,10 @@ describe('pacotes', () => {
     expect(situacao(p({ venceu: true, validade: '2026-12-10', atrasado: 5 }))).toEqual({ t: 'Venceu em 10/12 com 10 sessões', pesa: true });
     expect(situacao(p({ proxima: '2026-12-28' }))).toEqual({ t: 'Próxima em 28/12', pesa: false });
     expect(situacao(p({ feitas: 10, passou: 20_000 })).t).toMatch(/Terminou, falta pagar R\$\s200/);
+    expect(situacao(p({ parado_em: '2026-12-20', devolvido: 0, a_receber: 3_334 }))).toMatchObject({ t: expect.stringMatching(/falta pagar R\$\s33,34/), pesa: true });
+    expect(dasParcelas({ a_receber: 50_000, passou: 16_667 }, 0)).toMatch(/166,67 continuam a receber\. O resto/);
+    expect(dasParcelas({ a_receber: 50_000, passou: 16_667 }, 5_000)).toBe('As parcelas abertas saem do caixa.');
+    expect(dasParcelas({ a_receber: 0, passou: 5 }, 0)).toBe('');
     expect(situacao(p({ parado_em: '2026-12-20', devolvido: 0 })).t).toBe('Parou em 20/12');
     expect(situacao(p({ parado_em: '2026-12-20', devolvido: 5_000, a_devolver: 5_000 })).t).toMatch(/50 a devolver/);
     expect(situacao(p({ parado_em: '2026-12-20', devolvido: 5_000 })).t).toMatch(/50 de volta à pessoa/);

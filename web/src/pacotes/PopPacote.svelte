@@ -14,7 +14,7 @@
   import Osso from '../pecas/novas/Osso.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Fita from './Fita.svelte';
-  import { faltam, resumo, situacao, type Aberto, type Pacote } from './regra';
+  import { dasParcelas, faltam, resumo, situacao, type Aberto, type Pacote } from './regra';
 
   /** Um pacote por dentro: as sessões, o dinheiro e a conta de parar, à vista antes de alguém pedir. */
   const { id, nome, de, onfecha, onmudou }: { id: Id; nome: string; de: Origem; onfecha: () => void; onmudou: () => void } = $props();
@@ -85,7 +85,7 @@
         <div class="linha anota"><input class="entrada" type="date" aria-label="Dia da sessão" max={sessao.hoje} bind:value={dia} /><button class="bt" disabled={indo || !dia} onclick={() => void faz('POST', `/pacotes-vendidos/${id}/usos`, { id: uuid7(), dia }, 'Sessão anotada')}>Anotar uma sessão</button></div>
         {#if parando}
           <form class="parar sobe" onsubmit={(e) => { e.preventDefault(); void faz('POST', `/pacotes-vendidos/${id}/parar`, { versao: p.versao, devolver: devolver ?? 0, motivo }, 'Pacote encerrado').then((x) => x && (parando = false)); }}>
-            <p>{p.passou ? `Fez ${reais(p.passou)} a mais do que pagou.` : p.a_atender ? `Pagou ${reais(p.pago)} e fez ${reais(p.feito)}. Sobram ${reais(p.a_atender)}.` : 'O que foi pago é o que foi feito.'} {p.a_receber ? 'As parcelas abertas saem do caixa.' : ''}</p>
+            <p>{p.passou ? `Fez ${reais(p.passou)} a mais do que pagou.` : p.a_atender ? `Pagou ${reais(p.pago)} e fez ${reais(p.feito)}. Sobram ${reais(p.a_atender)}.` : 'O que foi pago é o que foi feito.'} {dasParcelas(p, devolver)}</p>
             <CampoReais rotulo="Devolver" valor={devolver} onmuda={(v) => (devolver = v)} apoio="Pelo preço da sessão dentro do pacote. Se o contrato diz outra conta, vale o contrato." />
             <label class="campo"><span>Por que parou</span><input class="entrada" maxlength="300" bind:value={motivo} /></label>
             {#if devolver === null || devolver > p.pago || motivo.trim().length < 5}<p class="miudo" role="status">{devolver === null ? 'Escreva quanto devolver, ou 0.' : devolver > p.pago ? `Dá para devolver até ${reais(p.pago)}.` : 'Conte por que parou.'}</p>{/if}
