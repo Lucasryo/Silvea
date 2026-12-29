@@ -42,9 +42,14 @@ describe('os artigos do site', () => {
       const l = palavras(inteiro(a));
       return new Set(l.slice(2).map((x, i) => `${l[i]} ${l[i + 1]} ${x}`));
     });
+    // Quem usa cada trio: só se contam os pares que têm algo em comum, e a conta aguenta mais artigos.
+    const quem = new Map<string, number[]>();
+    trios.forEach((s, i) => s.forEach((t) => { const l = quem.get(t); if (l) l.push(i); else quem.set(t, [i]); }));
+    const comuns = trios.map(() => new Uint32Array(trios.length));
+    for (const l of quem.values()) for (let i = 1; i < l.length; i += 1) for (let j = 0; j < i; j += 1) comuns[l[i]!]![l[j]!]! += 1;
     const ruins: string[] = [];
     for (let i = 0; i < trios.length; i += 1) for (let j = 0; j < i; j += 1) {
-      const comum = [...trios[i]!].filter((t) => trios[j]!.has(t)).length / Math.min(trios[i]!.size, trios[j]!.size);
+      const comum = comuns[i]![j]! / Math.min(trios[i]!.size, trios[j]!.size);
       if (comum > 0.12) ruins.push(`${ARTIGOS[i]!.caminho} e ${ARTIGOS[j]!.caminho}: ${Math.round(comum * 100)}%`);
     }
     expect(ruins).toEqual([]);
