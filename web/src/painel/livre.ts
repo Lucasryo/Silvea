@@ -18,9 +18,10 @@ export function dizLivre(o: { atendidos: number; proximo: Compromisso | null; ho
   };
 }
 /** Só o que faz falta na hora de atender, assinar ou receber. Sala e planilha não seguram ninguém. */
-const SEGURA: { v: Etapa; diz: string }[] = [
-  { v: 'equipe', diz: 'Falta dizer quem atende' },
-  { v: 'precos', diz: 'Falta o preço do que você atende' },
-  { v: 'dados', diz: 'Faltam os dados que saem no papel' },
+const SEGURA: { v: Etapa; diz: string; feito: (c: Casa) => boolean }[] = [
+  // Aqui basta alguém que atenda. No primeiro dia o passo da equipe pede mais gente, e isso não segura uma consulta.
+  { v: 'equipe', diz: 'Falta dizer quem atende', feito: (c) => c.atendem.some((a) => a.ativo) },
+  { v: 'precos', diz: 'Falta o preço do que você atende', feito: FEITO.precos },
+  { v: 'dados', diz: 'Faltam os dados que saem no papel', feito: FEITO.dados },
 ];
-export const oQueFalta = (c: Casa): { v: Etapa; diz: string } | null => SEGURA.find((e) => !FEITO[e.v](c)) ?? null;
+export const oQueFalta = (c: Casa): { v: Etapa; diz: string } | null => SEGURA.find((e) => !e.feito(c)) ?? null;

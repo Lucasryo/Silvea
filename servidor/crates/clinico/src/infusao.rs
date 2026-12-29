@@ -221,6 +221,7 @@ fn da_folha(alergias: &[Alergia], usos: &[Uso], itens: &[Item], regra: &Regra) -
                 texto,
                 certeza: Certeza::Alta,
                 trava: false,
+                geral: false,
                 justificativa: None,
             });
         }
