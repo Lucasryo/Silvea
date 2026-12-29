@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { doNome, leMg } from './miligramas';
+import { doNome, leMg, principios } from './miligramas';
 
 const NOMES = readFileSync('../banco/catalogo/medicamentos.tsv', 'utf8').split('\n').map((l) => l.split('\t')[0]!);
 
@@ -9,19 +9,59 @@ it('no nome do remédio, o ponto de milhar entra inteiro', () => {
   expect([doNome('Dipirona 500 mg/ml, gotas', true), doNome('Dipirona 500 mg/ml, gotas', false), doNome('Amoxicilina 250 mg/5 ml', true), doNome('Betaína 1.000 mg/g, sachê', false)]).toEqual(['500', '', '', '']);
 });
 
-it('todo nome do catálogo com ponto de milhar em mg vale o que está escrito', () => {
-  // O primeiro número em mg do nome, lido por outro caminho: palavra por palavra.
-  const espera = (n: string): number | undefined => {
-    const p = n.replace(/,(?!\d)/g, '').split(' ');
-    const i = p.indexOf('mg');
-    return i > 0 ? Number(p[i - 1]!.replace(/\./g, '').replace(',', '.')) : undefined;
-  };
-  const primeiro = NOMES.filter((n) => /\d\.\d{3} mg(?!\/)/.test(n) && (espera(n) ?? 0) >= 1000);
-  expect(primeiro.length).toBeGreaterThanOrEqual(37);
+const UM_SO = NOMES.filter((n) => !n.includes('+'));
+const MISTOS = NOMES.filter((n) => n.includes('+'));
+/** O número em mg de um pedaço do nome, lido por outro caminho: palavra por palavra. */
+const espera = (n: string, un = 'mg'): number | undefined => {
+  const p = n.replace(/,(?!\d)/g, '').split(' ');
+  const i = p.indexOf(un);
+  return i > 0 ? Number(p[i - 1]!.replace(/\./g, '').replace(',', '.')) : undefined;
+};
+
+it('todo nome do catálogo com um princípio só e ponto de milhar em mg vale o que está escrito', () => {
+  const milhar = UM_SO.filter((n) => /\d\.\d{3} mg(?!\/)/.test(n) && (espera(n) ?? 0) >= 1000);
+  expect(milhar.length).toBeGreaterThanOrEqual(25);
   // "Saccharomyces boulardii - 17 200 mg" se lê de dois jeitos: fica vazio, e a pessoa escreve.
-  const vazios = NOMES.filter((n) => espera(n) !== undefined && !doNome(n, false));
-  expect(vazios).toEqual(NOMES.filter((n) => n.startsWith('Saccharomyces') && n.includes('17 200 mg')));
-  for (const n of NOMES) if (espera(n) !== undefined && !vazios.includes(n)) expect([n, leMg(doNome(n, false))]).toEqual([n, espera(n)]);
+  const vazios = UM_SO.filter((n) => espera(n) !== undefined && !doNome(n, false));
+  expect(vazios).toEqual(UM_SO.filter((n) => n.startsWith('Saccharomyces') && n.includes('17 200 mg')));
+  for (const n of UM_SO) if (espera(n) !== undefined && !vazios.includes(n)) expect([n, leMg(doNome(n, false))]).toEqual([n, espera(n)]);
+});
+
+it('remédio de um princípio só continua entrando preenchido, em comprimido e em líquido', () => {
+  expect(UM_SO.filter((n) => principios(n, false) ?? principios(n, true))).toEqual([]);
+  const liquidos = UM_SO.filter((n) => espera(n, 'mg/ml') !== undefined);
+  expect(liquidos.length).toBeGreaterThan(300);
+  for (const n of liquidos) expect([n, leMg(doNome(n, true))]).toEqual([n, espera(n, 'mg/ml')]);
+});
+
+it('todo nome do catálogo com mais de um princípio fica vazio e traz cada número com o seu nome', () => {
+  const comprimidos = MISTOS.filter((n) => / mg \+/.test(n)), liquidos = MISTOS.filter((n) => n.includes(' mg/ml +'));
+  expect([comprimidos.length, liquidos.length]).toEqual([88, 13]);
+  for (const [lista, liquido] of [[comprimidos, false], [liquidos, true]] as const) for (const n of lista) {
+    // Por outro caminho: os nomes antes do primeiro algarismo, os números entre os "+".
+    const nomes = n.slice(0, n.search(/\d/)).trim().split(/ com | e /);
+    const numeros = n.split('+').map((p) => espera(p.trim(), liquido ? 'mg/ml' : 'mg'));
+    expect(numeros.length).toBe(nomes.length);
+    expect([n, doNome(n, liquido)]).toEqual([n, '']);
+    expect([n, principios(n, liquido)!.map((p) => [p.nome.toLowerCase(), leMg(p.mg)])]).toEqual([n, nomes.map((x, i) => [x.toLowerCase(), numeros[i]])]);
+  }
+  expect(comprimidos.filter((n) => principios(n, false)!.length === 3)).toHaveLength(4);
+});
+
+it('nome escrito à mão: cada número com o seu dono, e sem dono quando o texto não diz', () => {
+  const le = (n: string, liquido = false): string[] | undefined => principios(n, liquido)?.map((p) => `${p.nome}|${p.mg}`);
+  expect(le('Amoxicilina 500 mg + clavulanato 125 mg')).toEqual(['Amoxicilina|500', 'Clavulanato|125']);
+  expect(le('amoxicilina + clavulanato 500 mg + 125 mg')).toEqual(['Amoxicilina|500', 'Clavulanato|125']);
+  expect(le('Amoxicilina com clavulanato 500/125 mg')).toEqual(['Amoxicilina|500', 'Clavulanato|125']);
+  expect(le('Amoxicilina com clavulanato 50 + 12,5 mg/ml', true)).toEqual(['Amoxicilina|50', 'Clavulanato|12,5']);
+  expect(le('Fulano, beltrano e sicrano 1 mg + 2 mg + 3 mg')).toEqual(['Fulano|1', 'Beltrano|2', 'Sicrano|3']);
+  // Marca, ou menos números que nomes: mostra o número e não inventa de quem é.
+  expect(le('Marca Tal 875 mg + 125 mg')).toEqual(['|875', '|125']);
+  expect(le('Amoxicilina com clavulanato 500 mg')).toEqual(['|500']);
+  expect(le('Amoxicilina + clavulanato 500 mg')).toEqual(['|500']);
+  // O outro número em outra unidade não vira miligrama.
+  expect(le('Alendronato com colecalciferol 70 mg + 5.600 UI')).toEqual(['Alendronato|70']);
+  expect([le('Ambroxol 15 mg/5ml, xarope', true), le('Azitromicina 500 mg')]).toEqual([undefined, undefined]);
 });
 
 it('no campo de miligramas, 1.000 é mil, e o decimal continua decimal', () => {

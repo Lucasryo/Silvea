@@ -66,7 +66,7 @@
       {:else}<div class="dicas" role="group" aria-label="Completar a frase">
         {#each dicas(l, x.unidade, animal !== null) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(como, d)); campo?.focus(); }}>{d.t}</button>{/each}
       </div>{/if}
-      {#if animal}{#await import('../areas/animal/Dose.svelte') then { default: Dose }}<Dose paciente={animal} remedio={x.nome} unidade={x.unidade} onusa={(d) => { onescreve(x.dose ? como.replace(/^\S+\s+\S+/, d) : [d, como].filter(Boolean).join(' ')); campo?.focus(); }} />{/await}{/if}
+      {#if animal}{#await import('../areas/animal/Dose.svelte') then { default: Dose }}{#key `${x.nome} ${x.unidade}`}<Dose paciente={animal} remedio={x.nome} unidade={x.unidade} onusa={(d) => { onescreve(x.dose ? como.replace(/^\S+\s+\S+/, d) : [d, como].filter(Boolean).join(' ')); campo?.focus(); }} />{/key}{/await}{/if}
       <div class="lido">
         <div class="tres">
           <i class="nivel"><b style:transform="scaleX({parte})"></b></i>
