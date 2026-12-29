@@ -24,6 +24,8 @@ use nucleo::App;
 /// O domínio que `site.mjs` escreve no lugar do nosso.
 const MARCA: &str = "https://silvea.invalid";
 const NAO_ACHEI: &str = "/nao-achei/";
+/// Uma linha por desvio, de onde e para onde. Sai de `web/ferramentas/site-desvios.mjs` e não se entrega a ninguém.
+const DESVIOS: &str = "/desvios.txt";
 /// A única página que o programa escreve e que também vale no domínio principal.
 const SITUACAO: &str = "/situacao";
 const FORA_DA_BUSCA: &str = "noindex, nofollow";
@@ -44,6 +46,8 @@ struct Pagina {
     corpo: Bytes,
     tipo: &'static str,
     selo: HeaderValue,
+    /// Pergunta que já tem resposta em outra página: o endereço só leva até lá.
+    vai: Option<String>,
 }
 
 type Paginas = HashMap<String, Pagina>;
@@ -75,13 +79,27 @@ fn junta(pasta: &Path, onde: &str, origem: &str, para: &mut Paginas) {
         texto.hash(&mut h);
         let Ok(selo) = HeaderValue::from_str(&format!("W/\"{:x}\"", h.finish())) else { continue };
         let endereco = if nome == "index.html" { onde.to_owned() } else { format!("{onde}{nome}") };
-        para.insert(endereco, Pagina { corpo: Bytes::from(texto), tipo, selo });
+        para.insert(endereco, Pagina { corpo: Bytes::from(texto), tipo, selo, vai: None });
+    }
+}
+
+/// Só vale o desvio que chega a uma página que existe, e nunca no lugar de uma.
+fn desvia(p: &mut Paginas) {
+    let Some(lista) = p.remove(DESVIOS) else { return };
+    for l in String::from_utf8_lossy(&lista.corpo).lines() {
+        let Some((de, para)) = l.split_once(' ') else { continue };
+        if p.contains_key(de) || p.get(para).is_none_or(|x| x.vai.is_some()) {
+            continue;
+        }
+        let (tipo, selo) = ("text/html; charset=utf-8", HeaderValue::from_static(""));
+        p.insert(de.to_owned(), Pagina { corpo: Bytes::new(), tipo, selo, vai: Some(para.to_owned()) });
     }
 }
 
 fn le(pasta: &Path, origem: &str) -> Paginas {
     let mut p = Paginas::new();
     junta(pasta, "/", origem, &mut p);
+    desvia(&mut p);
     p
 }
 
@@ -222,6 +240,10 @@ pub async fn camada(State(site): State<Arc<Site>>, mut p: Request, segue: Next) 
     {
         return muda_para(&format!("{}/{novo}/", site.em("", p.headers())), pergunta.as_deref());
     }
+    let com_barra = format!("{}/", caminho.trim_end_matches('/'));
+    if let Some(para) = paginas.get(&com_barra).and_then(|x| x.vai.as_deref()) {
+        return muda_para(&format!("{}{para}", site.em("", p.headers())), pergunta.as_deref());
+    }
     if caminho != NAO_ACHEI {
         if let Some(x) = paginas.get(&caminho) {
             return mostra(x, StatusCode::OK, p.headers().get(header::IF_NONE_MATCH), so_topo);
@@ -285,6 +307,10 @@ mod testes {
                 ("vitrine/index.html", &longa),
                 ("vitrine/sistema-para-clinica-odontologica/index.html", "<a href=\"/planos/\">"),
                 ("vitrine/guias/lgpd/index.html", "lgpd"),
+                (
+                    "vitrine/desvios.txt",
+                    "/guias/dados/ /guias/lgpd/\n/guias/perdido/ /guias/nada/\n/guias/lgpd/ /planos/\n",
+                ),
                 ("vitrine/nao-achei/index.html", NADA),
                 (
                     "vitrine/sitemap.xml",
@@ -397,6 +423,9 @@ mod testes {
             (RAIZ, "/vitrine", "http://localhost:8081/"),
             (RAIZ, "/odontologia", "http://localhost:8081/sistema-para-clinica-odontologica/"),
             (RAIZ, "/psicologia/?de=papel", "http://localhost:8081/sistema-para-psicologos/?de=papel"),
+            // A pergunta repetida chega de uma vez, com ou sem a barra.
+            (RAIZ, "/guias/dados/", "http://localhost:8081/guias/lgpd/"),
+            (RAIZ, "/guias/dados?de=papel", "http://localhost:8081/guias/lgpd/?de=papel"),
             (RAIZ, "/abrir/?area=odonto", "http://abrir.localhost:8081/abrir/?area=odonto"),
             (RAIZ, "/abrir", "http://abrir.localhost:8081/abrir/"),
             ("lumiar.localhost:8081", "/vitrine/planos/", "http://localhost:8081/planos/"),
@@ -436,6 +465,9 @@ mod testes {
             "/index.html",
             "/index.html.br",
             "/sistema-para-clinica-odontologica/nada",
+            // A lista de desvios é só do servidor, e desvio para o nada não leva a lugar nenhum.
+            "/desvios.txt",
+            "/guias/perdido/",
             // Arquivo que não existe também não vira a tela do sistema.
             "/foto.jpg",
             "/gota.svg/",

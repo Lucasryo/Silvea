@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { ATUALIZADO, CENAS, COMPARA, CONTROLE, GARANTIAS, MUDA, PEDIDOS, PERGUNTAS, PERGUNTAS_IA, PLANOS, PROFISSOES, TESTE } from './site-conteudo.mjs';
 import { CONFERIDO, GUIAS } from './site-guias.mjs';
 import { ARTIGOS, ESCRITO } from './site-artigos.mjs';
+import { DESVIOS } from './site-desvios.mjs';
 import { SISTEMAS } from './site-sistemas.mjs';
 
 const RAIZ = fileURLToPath(new URL('../vitrine/', import.meta.url));
@@ -42,7 +43,7 @@ const capaGuia = (g) =>
   `<img src="/src/vitrine/guias/${g.caminho}-capa-900.avif" srcset="/src/vitrine/guias/${g.caminho}-capa-900.avif 900w, /src/vitrine/guias/${g.caminho}-capa-1600.avif 1600w" sizes="(max-width: 900px) 96vw, 48vw" width="1600" height="1200" alt="${g.retrato}" fetchpriority="high" decoding="async" />`;
 
 /** A paisagem do artigo, uma por página. Nasce em `ferramentas/vitrine_artigos.py`. */
-const capaArtigo = (g) => `<img src="/src/vitrine/artigos/${g.caminho}.avif" width="1200" height="900" alt="" fetchpriority="high" decoding="async" />`;
+const capaArtigo = (g) => `<img src="/src/vitrine/artigos/${g.caminho}.avif" width="1000" height="750" alt="" fetchpriority="high" decoding="async" />`;
 
 const gota = (veio = '#fff') =>
   `<svg width="26" height="26" viewBox="3 6.4 40 40" aria-hidden="true"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B"/><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="${veio}" stroke-width="4.4"/></g></svg>`;
@@ -673,9 +674,9 @@ const paginaGuia = (g) => {
 ${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n            ${h.replaceAll('{casa}', BASE)}`).join('\n')}
             <aside><p>${g.aqui}${daArea ? ` <a href="${casaDe(daArea.caminho)}">${daArea.titulo}</a>.` : ''}</p>${abrir(`Testar ${TESTE} dias`, 'bt', g.area ?? '')}</aside>
             <footer>
-              ${artigo ? `<p>Escrito pela Silvea em <time datetime="${dia}">${porExtenso(dia)}</time>. Os nomes dos exemplos são inventados.</p>` : `${g.fontes.length ? `<h2 id="fontes">Fontes</h2>
+              ${g.fontes?.length ? `<h2 id="fontes">Fontes</h2>
               <ul>${g.fontes.map(([n, u]) => `<li><a href="${u}" rel="noreferrer" target="_blank">${n}</a></li>`).join('')}</ul>` : ''}
-              <p>Escrito pela Silvea${g.fontes.length ? ' e conferido nas fontes acima' : ''} em <time datetime="${CONFERIDO}">${porExtenso(CONFERIDO)}</time>. Regra muda: antes de decidir, confirme com o seu conselho, o seu contador ou um advogado.</p>`}
+              <p>Escrito pela Silvea${g.fontes?.length ? ' e conferido nas fontes acima' : ''} em <time datetime="${dia}">${porExtenso(dia)}</time>.${artigo ? ' Os nomes dos exemplos são inventados.' : ''}${g.saude ? ' Esta página trata de registro e organização: avaliação e conduta são de quem atende.' : ''}${!artigo || g.fontes?.length ? ' Regra muda: antes de decidir, confirme com o seu conselho, o seu contador ou um advogado.' : ''}</p>
             </footer>
           </div>
         </div>
@@ -719,6 +720,8 @@ export function paraRobos() {
   return {
     'sitemap.xml': `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mapa.join('\n')}\n</urlset>\n`,
     'robots.txt': `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${DOMINIO}/sitemap.xml\n`,
+    // Só para o servidor, que não o entrega a ninguém: de onde, para onde.
+    'desvios.txt': DESVIOS.map(([de, para]) => `/guias/${de}/ /guias/${para}/\n`).join(''),
     'llms.txt': `# Silvea
 
 > ${PERGUNTAS[0][1]}

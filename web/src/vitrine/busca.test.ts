@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GUIAS, RECEITA_SEM_NUMERO } from '../../ferramentas/site-guias.mjs';
+import { DESVIOS } from '../../ferramentas/site-desvios.mjs';
 import { PROFISSOES } from '../../ferramentas/site-conteudo.mjs';
 import { SISTEMAS } from '../../ferramentas/site-sistemas.mjs';
 import { paginas, paraRobos } from '../../ferramentas/site.mjs';
@@ -39,6 +40,13 @@ describe('o que a busca e a IA leem no site', () => {
     const pares = [.../PROFISSOES_DE_ANTES[^;]*;[^;]*;/.exec(fonte)![0].matchAll(/\("([\w-]+)", "([\w-]+)"\)/g)].map((m) => [m[1]!, m[2]!] as const);
     expect(pares.map(([, novo]) => novo).sort()).toEqual(PROFISSOES.map((p) => p.caminho).sort());
     expect(pares.filter(([velho]) => PUBLICAS.some(([c]) => c === velho))).toEqual([]);
+  });
+
+  it('a pergunta repetida leva, de uma vez, a uma página que existe', () => {
+    const tem = new Set(PUBLICAS.map(([c]) => c));
+    expect(DESVIOS.filter(([de, para]) => tem.has(`guias/${de}`) || !tem.has(`guias/${para}`))).toEqual([]);
+    expect(repetido(DESVIOS.map(([de]) => de))).toEqual([]);
+    expect(paraRobos()['desvios.txt']!.trim().split('\n')).toHaveLength(DESVIOS.length);
   });
 
   it('o endereço oficial é o da própria página, e o mapa tem todas e só elas', () => {

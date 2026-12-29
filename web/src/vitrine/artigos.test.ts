@@ -56,6 +56,12 @@ describe('os artigos do site', () => {
     expect(ARTIGOS.filter((a) => !existsSync(new URL(`${a.caminho}.avif`, pasta)) || !origem.includes(`\`${a.caminho}\``)).map((a) => a.caminho)).toEqual([]);
   });
 
+  it('norma citada tem a fonte ao lado, e toda fonte é endereço seguro', () => {
+    const norma = /\b(Lei n?º? ?\d|Leis? \d|Resoluç(ão|ões)|RDC|Portaria|Decreto|Código de Ética|Instrução Normativa|LGPD|ANPD|Anvisa)\b/u;
+    expect(ARTIGOS.filter((a) => norma.test(limpo(inteiro(a))) && !a.fontes?.length && !/guias\//.test(inteiro(a))).map((a) => a.caminho)).toEqual([]);
+    expect(ARTIGOS.flatMap((a) => a.fontes ?? []).filter(([n, u]) => !n || !/^https:\/\/[^ ]+$/.test(u))).toEqual([]);
+  });
+
   it('sem preço, sem travessão e sem palavra de enfeite', () => {
     const feio = /R\$|[–—]|\p{Extended_Pictographic}|\b(crucial|fundamental|essencial|otimiz\w+|potencializ\w+|jornada|robust[oa]|holístic\w+|em resumo|em suma|vale ressaltar|é importante|vale lembrar|no mundo|nos dias de hoje|descubra|eleve)\b/iu;
     expect(ARTIGOS.flatMap((a) => { const m = feio.exec(limpo(inteiro(a) + a.titulo + a.descricao)); return m ? [`${a.caminho}: ${m[0]}`] : []; })).toEqual([]);
