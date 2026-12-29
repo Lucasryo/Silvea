@@ -26,6 +26,7 @@ use crate::{
     atendimentos::id_repetido,
     avisos::{self, Alergia, Aviso, Certeza, Ciente, Tipo, Uso, alergias_de, usos_de},
     catalogo::Catalogo,
+    forma::{Forma, forma},
     leitura,
     pacientes::{Pagina, cursor, le_cursor},
     papel::Partes,
@@ -49,8 +50,20 @@ enum Via {
     Im,
     Sc,
     Vo,
-    /// Pele, olho, nariz, supositório: a observação diz por onde. A tela ainda não oferece, só mostra a que vier.
+    /// Pele, olho, nariz, supositório: a observação diz por onde.
     Outra,
+}
+
+impl Via {
+    fn falada(self) -> &'static str {
+        match self {
+            Self::Ev => "na veia",
+            Self::Im => "no músculo",
+            Self::Sc => "sob a pele",
+            Self::Vo => "pela boca",
+            Self::Outra => "por outra via",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -100,6 +113,18 @@ impl Item {
                 Via::Outra => !self.observacao.is_empty(),
                 Via::Im | Via::Sc | Via::Vo => true,
             }
+    }
+    /// Remédio feito para um caminho, e a folha manda por outro. Forma que não se sabe não gera aviso.
+    fn via_estranha(&self, c: &Catalogo) -> Option<String> {
+        let unidade = self.medicamento_id.and_then(|id| c.acha(id)).map(|r| r.unidade.as_str());
+        let feito = match (forma(&self.medicamento, unidade)?, self.via) {
+            (Forma::Injetavel, Via::Vo) => "é injetável",
+            (Forma::Boca, Via::Ev | Via::Im | Via::Sc) => "é de tomar pela boca",
+            (Forma::Local, Via::Ev | Via::Im | Via::Sc | Via::Vo) => "não é de injetar nem de tomar",
+            _ => return None,
+        };
+        let via = self.via.falada();
+        Some(format!("{} {feito}, e a folha diz {via}. Confira o remédio e por onde.", self.medicamento))
     }
 }
 
@@ -167,7 +192,7 @@ fn horarios(inicio: Option<OffsetDateTime>, itens: &[Item]) -> Vec<Option<(Offse
         .collect()
 }
 
-/// Os avisos da receita, mais o do ritmo. Alergia registrada trava igual.
+/// Os avisos da receita, mais o do ritmo e o da via. Alergia registrada trava igual.
 fn da_folha(alergias: &[Alergia], usos: &[Uso], itens: &[Item], regra: &Regra) -> Vec<Aviso> {
     let como_receita: Vec<avisos::Item> = itens
         .iter()
@@ -187,6 +212,18 @@ fn da_folha(alergias: &[Alergia], usos: &[Uso], itens: &[Item], regra: &Regra) -
         }
     }
     for (n, i) in itens.iter().enumerate() {
+        if let Some(texto) = i.via_estranha(&regra.catalogo) {
+            l.push(Aviso {
+                // Trocou o remédio ou a via, é outro aviso.
+                id: format!("via:{}:{:?}:{}", i.id, i.via, i.medicamento),
+                item: n,
+                tipo: Tipo::Via,
+                texto,
+                certeza: Certeza::Alta,
+                trava: false,
+                justificativa: None,
+            });
+        }
         if i.gotas_min().is_some_and(|g| g > GOTAS_DEMAIS) {
             l.push(Aviso {
                 // Mudou o volume ou o tempo, é outro aviso.
@@ -1286,6 +1323,38 @@ mod testes {
             "200 em ponto ainda se conta"
         );
         assert!(l.iter().any(|a| a.texto.ends_with("aparece duas vezes nesta folha.")));
+    }
+
+    #[test]
+    fn via_que_nao_combina_avisa() {
+        let regra = Regra { catalogo: std::sync::Arc::default(), repeticao: true };
+        let avisa = |nome: &str, via| {
+            let i = Item { medicamento: nome.into(), via, ..item(1, 10.0, 240) };
+            da_folha(&[], &[], &[i], &regra).into_iter().find(|a| a.tipo == Tipo::Via)
+        };
+        let a = avisa("Dexametasona 0,1 mg/ml, xarope", Via::Ev).unwrap();
+        assert!(!a.trava);
+        assert_eq!(
+            a.texto,
+            "Dexametasona 0,1 mg/ml, xarope é de tomar pela boca, e a folha diz na veia. Confira o remédio e por onde."
+        );
+        let m = avisa("Dexametasona 0,1 mg/ml, xarope", Via::Im).unwrap();
+        assert_ne!(a.id, m.id, "mudou a via, pede ciência de novo");
+        for (nome, via, avisou) in [
+            ("Dexametasona 0,1 mg/ml, xarope", Via::Vo, false),
+            ("Dexametasona 1 mg/g, creme", Via::Vo, true),
+            ("Dexametasona 1 mg/g, creme", Via::Outra, false),
+            ("Dipirona 500 mg/ml, injetável", Via::Ev, false),
+            ("Dipirona 500 mg/ml, injetável", Via::Im, false),
+            ("Dipirona 500 mg/ml, injetável", Via::Vo, true),
+            // Escrito à mão, sem dizer a forma: segue como sempre.
+            ("Dipirona", Via::Ev, false),
+        ] {
+            assert_eq!(avisa(nome, via).is_some(), avisou, "{nome} {via:?}");
+        }
+        let creme = Item { via: Via::Outra, ..item(1, 10.0, 5) };
+        assert!(!creme.completo(), "falta dizer por onde");
+        assert!(Item { observacao: "No braço direito".into(), ..creme }.completo());
     }
 
     #[test]
