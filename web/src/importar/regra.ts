@@ -24,14 +24,17 @@ export const quantos = (n: number, t: TipoPlanilha): string => plural(n, ...NOME
 export const andando = (p: Passo): boolean => p.endsWith('ndo');
 
 /** As partes da barra, na ordem em que a pessoa precisa olhar. */
-export const PARTES: Record<SituacaoLinha, { t: string; tom: 'feito' | 'atencao' | 'critico' | 'neutro' }> = {
-  nova: { t: 'vão entrar', tom: 'feito' },
-  entrou: { t: 'entraram', tom: 'feito' },
-  ficou: { t: 'ficaram, já em uso', tom: 'atencao' },
-  repete: { t: 'já estavam aqui', tom: 'neutro' },
-  erro: { t: 'com problema', tom: 'critico' },
-  voltou: { t: 'saíram', tom: 'neutro' },
+export const PARTES: Record<SituacaoLinha, { um: string; t: string; tom: 'feito' | 'atencao' | 'critico' | 'neutro' }> = {
+  nova: { um: 'vai entrar', t: 'vão entrar', tom: 'feito' },
+  entrou: { um: 'entrou', t: 'entraram', tom: 'feito' },
+  ficou: { um: 'ficou, já em uso', t: 'ficaram, já em uso', tom: 'atencao' },
+  repete: { um: 'já estava aqui', t: 'já estavam aqui', tom: 'neutro' },
+  erro: { um: 'com problema', t: 'com problema', tom: 'critico' },
+  voltou: { um: 'saiu', t: 'saíram', tom: 'neutro' },
 };
+export const dizParte = (v: SituacaoLinha, n: number): string => `${n.toLocaleString('pt-BR')} ${n === 1 ? PARTES[v].um : PARTES[v].t}`;
+/** Dito antes de confirmar: o dado que não serve não segura a linha, mas também não entra. */
+export const dizEmBranco = (n: number): string => (n === 1 ? '1 linha tem dado que não serve. Ela entra, e esse campo fica em branco.' : `${n.toLocaleString('pt-BR')} linhas têm dado que não serve. Elas entram, e esses campos ficam em branco.`);
 const ORDEM: SituacaoLinha[] = ['nova', 'entrou', 'ficou', 'repete', 'erro', 'voltou'];
 export const partes = (i: Importacao): { v: SituacaoLinha; n: number }[] => ORDEM.map((v) => ({ v, n: i.contas[v] ?? 0 })).filter((p) => p.n);
 

@@ -33,7 +33,7 @@
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Escrita from './Escrita.svelte';
-  import { blocos, entende, faltas, juntaParte, lacunas, remediosDitos, type Achado, type Falta } from './evolucao';
+  import { blocos, entende, faltas, jaEsta, juntaParte, lacunas, remediosDitos, type Achado, type Falta } from './evolucao';
   import { Ficha } from './ficha.svelte';
   import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
   import { alergiaContada, antesDesta, atendimento, leAnterior, linhaDe, respostasDe } from './linha';
@@ -69,8 +69,9 @@
     untrack(() => void (abertas.includes(q) || q === 'texto' || abertas.push(q)));
   });
   const vaiParte = (q: ParteId): void => rota.vai(q === 'texto' ? `/atendimento/${a.id}` : `/atendimento/${a.id}/${q}`, true);
-  /** Devolve a volta: tira só o que entrou, mesmo que a pessoa já tenha escrito mais. */
-  const poeNoTexto = (t: string): (() => void) => {
+  /** Devolve a volta: tira só o que entrou, mesmo que a pessoa já tenha escrito mais. Sem volta, o bloco já estava lá. */
+  const poeNoTexto = (t: string): (() => void) | undefined => {
+    if (jaEsta(f.texto, t)) return void avisos.mostra('Isto já está na evolução.');
     f.escreve(f.texto.trim() ? `${f.texto.trimEnd()}\n\n${t}` : t);
     return () => {
       const i = f.texto.lastIndexOf(t);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { barraEm, blocos, conteudo, diferenca, entende, faltas, junta, juntaParte, lacunas, pedacos, poeParte, proximaLacuna, remediosDitos, vazia } from './evolucao';
+import { diferenca, junta } from './conflito';
+import { barraEm, blocos, conteudo, entende, faltas, jaEsta, juntaParte, lacunas, pedacos, poeParte, proximaLacuna, remediosDitos, vazia } from './evolucao';
 
 const T = 'Queixa\nDor lombar voltou.\n\nExame\nPalpação lombar: ___\n\nConduta\nPeço radiografia lombar.\nRetorno em 30 dias.\n\nOrientações\n';
 
@@ -144,4 +145,8 @@ describe('dois textos', () => {
     expect(d.map((x) => x.de)).toEqual(['igual', 'meu', 'outro', 'igual']);
     expect(junta('a\nmeu\nc', 'a\noutro\nc')).toBe('a\nmeu\noutro\nc');
   });
+});
+it('o bloco que já está no texto não entra de novo', () => {
+  expect(jaEsta('Bem.\n\nCasa: banheiro\n  sem barra.\n', 'Casa: banheiro sem barra.')).toBe(true);
+  expect(jaEsta('Bem.', 'Casa: banheiro sem barra.')).toBe(false);
 });

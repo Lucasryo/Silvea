@@ -135,3 +135,18 @@ describe('tentar de novo', () => {
     expect(c.id('marca', 'n', 1)).not.toBe(c.id('marca', 'n', 2));
   });
 });
+
+describe('dia que não serve', () => {
+  beforeEach(() => void (livres = ['2026-12-22T10:00', '2026-12-22T11:00']));
+  it('31/02 não vira outro dia: pergunta', async () => {
+    const c = await mesa('marca consulta para a Nair Coelho 31/02 às 10h com o Davi');
+    expect([c.pronto, sozinho(c)]).toEqual([false, false]);
+    expect(c.acha('quando')).toMatchObject({ v: null, pede: '31/02 não existe. Que dia?', trecho: '31/02' });
+  });
+  it('ontem já passou, e o pedido segue sendo de marcar', async () => {
+    const c = await mesa('marca consulta para a Nair Coelho ontem às 10h com o Davi');
+    expect(c.acha('quando')).toMatchObject({ v: null, pede: 'Ontem já passou. Que dia?' });
+    expect(entende('a Nair veio ontem às 10h', quemPede.recepcao).passos).toEqual([]);
+    expect(entende('marcou a Nair ontem', quemPede.recepcao).passos).toEqual([]);
+  });
+});

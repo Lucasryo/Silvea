@@ -71,6 +71,10 @@ const LUGARES: Record<string, string> = {
   mensagem: '/interno', recado: '/interno', abrir_canal: '/interno',
   corrigir_leitura: '/vigilancia/temperatura', abrir_aparelho: '/vigilancia/temperatura', abrir_lote: '/vigilancia/esterilizacao', novo_lote: '/vigilancia/esterilizacao',
 };
+/** O que só o financeiro faz: a recepção chegaria a uma tela que não abre para ela. */
+const DO_FINANCEIRO = ['cancelar_recibo', 'cancelar_nota', 'corrigir_nota', 'recolher_nota', 'abrir_caixa', 'ver_notas'];
+/** Se a pessoa alcança o que o cartão propõe no lugar. Sem isto, o botão levaria para o Hoje e nada aconteceria. */
+export const alcanca = (acao: string, pode: (p: 'EditarFinanceiro' | 'VerFinanceiro') => boolean): boolean => !DO_FINANCEIRO.includes(acao) || pode(/^(?:abrir|ver)_/.test(acao) ? 'VerFinanceiro' : 'EditarFinanceiro');
 /** O que "Tirar de uso" muda, direto do cartão: a lista para achar a versão e a rota da coisa. */
 export const TIRA: Record<string, { lista: string; rota: string }> = {
   abrir_item: { lista: '/estoque', rota: '/estoque/itens' },

@@ -1,6 +1,6 @@
 <script lang="ts">
   import Pop from '../pecas/Pop.svelte';
-  import { diferenca, junta } from './evolucao';
+  import { diferenca, junta } from './conflito';
   import type { Ficha } from './ficha.svelte';
 
   /** O texto mudou em outro lugar. Mostra os dois e deixa a pessoa escolher. Nada se perde sem ela mandar. */

@@ -10,6 +10,8 @@ const palavras = (t: string): string[] => semAcento(t).split(/[^a-z]+/).filter((
 function parecem(a: string, b: string): boolean {
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;
+  // "Fono" é o começo inteiro de "fonoaudiologia", mesmo sendo curto.
+  if (i === a.length && i >= 4) return true;
   return i >= 5 && i >= Math.min(a.length, b.length) * 0.6;
 }
 export function faz(dito: string, especialidades: string[]): string | null {

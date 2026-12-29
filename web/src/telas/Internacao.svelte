@@ -152,13 +152,15 @@
   }
   @media (pointer: coarse) {
     .parada {
+      width: 44px;
       height: 44px;
+      margin-left: -22px;
     }
   }
   .parada i {
     position: absolute;
     bottom: 11px;
-    left: 11px;
+    left: calc(50% - 2px);
     width: 4px;
     height: calc(6px + var(--n) * 5px);
     border-radius: 2px;

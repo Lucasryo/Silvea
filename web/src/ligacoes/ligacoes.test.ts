@@ -6,6 +6,11 @@ import { codigoNo, enderecoRuim, levaDe, muda, pareceDado, podeEmPalavras, saude
 const l = (id: string, estado: Ligacao['estado'], grupo = 'dados'): Ligacao => ({ id, nome: id, texto: '', grupo, estado, saude: null, precisa: [], final: null, versao: 0 });
 
 describe('o diretório', () => {
+  it('n8n, Make e Zapier não aparecem como ligados por causa das chaves', () => {
+    const v = separa([l('chaves', 'ligada'), l('automacao', 'com_problema')]);
+    expect(v.ligadas.map((x) => x.id)).toEqual(['chaves']);
+    expect(v.paraLigar.flatMap((g) => g.v).map((x) => x.id)).toEqual(['automacao']);
+  });
   it('põe o problema na frente, e o que espera contrato no fim', () => {
     const v = separa([l('chaves', 'ligada'), l('tiss', 'espera_contrato', 'dinheiro'), l('avisos', 'com_problema'), l('calendario', 'desligada', 'agenda')]);
     expect(v.ligadas.map((x) => x.id)).toEqual(['avisos', 'chaves']);

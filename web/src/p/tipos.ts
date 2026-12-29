@@ -1,5 +1,6 @@
 import type { AreaId } from '../areas/tipos';
 import type { Compras, Cozinha, Refeicao } from '../areas/nutricao/tipos';
+import type { Detalhe } from '../dinheiro/tipos';
 import type { Centavos, Dia, Id, Instante, ItemReceita, Situacao } from '../nucleo/tipos';
 
 export interface Assinatura { nome: string; traco?: string }
@@ -94,7 +95,7 @@ export interface Orcamento {
   parcelas: number;
   valido_ate: Dia | null;
   profissional: string | null;
-  itens: { descricao: string; detalhe: string | null; quantidade: number; preco: Centavos }[];
+  itens: { descricao: string; detalhe: Detalhe; quantidade: number; preco: Centavos }[];
   resposta: { resposta: Vontade; texto?: string | null } | null;
   /** A próxima parcela, depois que a clínica fechou. Sem chave Pix cadastrada, só o valor e o dia. */
   a_pagar?: { valor: Centavos; vence_em: Dia; parcela: number | null; parcelas: number | null; /** É o que faltou de uma parcela paga a menos. */ resto?: boolean; pix: PixDaCasa | null } | null;

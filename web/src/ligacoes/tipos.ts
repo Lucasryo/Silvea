@@ -43,8 +43,14 @@ export function levaDe(id: string): { sai: string; nunca: string } {
 export const GRUPOS: Record<string, string> = { mensagens: 'Mensagens', dinheiro: 'Dinheiro', agenda: 'Agenda', site: 'Site', automacao: 'Automação', dados: 'Dados' };
 export const ESTADOS: Record<EstadoLigacao, string> = { ligada: 'Ligada', desligada: 'Desligada', com_problema: 'Com problema', espera_contrato: 'Ainda não dá' };
 
+/**
+ * As receitas do n8n, Make e Zapier usam as chaves e os avisos, e o servidor empresta a saúde deles. Ninguém ligou isto: não
+ * conta como funcionando, nem repete as falhas de outra ligação.
+ */
+export const propria = (x: Ligacao): Ligacao => (x.id === 'automacao' && !x.parada && x.estado !== 'espera_contrato' ? { ...x, estado: 'desligada', saude: null } : x);
 /** Ligada vem primeiro, e a que tem problema antes de todas. */
-export function separa(l: Ligacao[]): { ligadas: Ligacao[]; paraLigar: { t: string; v: Ligacao[] }[]; esperam: Ligacao[] } {
+export function separa(todas: Ligacao[]): { ligadas: Ligacao[]; paraLigar: { t: string; v: Ligacao[] }[]; esperam: Ligacao[] } {
+  const l = todas.map(propria);
   const livres = l.filter((x) => x.estado === 'desligada');
   const grupos = [...new Set(livres.map((x) => x.grupo))];
   return {
