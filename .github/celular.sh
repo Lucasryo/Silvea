@@ -55,8 +55,9 @@ teima() { for _ in 1 2 3 4 5; do "$@" && return; sleep 4; adb wait-for-device; d
 # Em português e no fuso das clínicas de exemplo. Trocar a língua reinicia o Android: feito aqui, com espera, ele não reinicia no meio do teste.
 # O aparelho reinicia a conversa para virar administrador, e às vezes responde antes de virar.
 vira_root() { adb root; sleep 3; adb wait-for-device; [ "$(adb shell id -u | tr -d '\r')" = 0 ]; }
-teima vira_root
-teima adb shell "setprop persist.sys.locale pt-BR; setprop sys.boot_completed 0; stop; start"
+# E pode deixar de ser logo depois: cada tentativa confere de novo antes de trocar a língua.
+em_portugues() { vira_root && adb shell "setprop persist.sys.locale pt-BR; setprop sys.boot_completed 0; stop; start"; }
+teima em_portugues
 espera_ligar
 sleep 5
 teima adb shell settings put global auto_time_zone 0
