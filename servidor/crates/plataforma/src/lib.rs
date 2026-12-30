@@ -41,14 +41,15 @@ mod tropecos;
 mod uso;
 
 pub use abertura::DO_SITE as PLANOS_DO_SITE;
+pub use assinatura::trabalha::cobra_ja;
 pub use correio::manda_ja;
 pub use sistema::{bate_ja, bate_sempre, confere_ja};
 
 use std::{sync::Arc, time::Duration};
 
 use axum::{
-    Router,
-    extract::{FromRef, Request, State},
+    Extension, Router,
+    extract::{DefaultBodyLimit, FromRef, Request, State},
     http::Method,
     middleware::{Next, from_fn_with_state},
     response::{IntoResponse, Response},
@@ -243,10 +244,26 @@ pub fn rota_do_tropeco() -> Router<App> {
         .route("/ajuda/{id}/resolvido", post(ajuda::resolve))
 }
 
-/// Fora da API e sem sessão: a página que diz se está tudo bem.
+/// A assinatura vista por dentro da clínica, com a sessão dela. Quem lê e escreve é o papel da Silvea, sempre com o
+/// número da clínica da sessão, e num grupo de conexões só.
+pub fn rotas_da_assinatura(app: &App) -> Router<App> {
+    Router::new()
+        .route("/assinatura", get(assinatura::rotas::le))
+        .route("/assinatura/pagar", post(assinatura::rotas::paga))
+        .route("/assinatura/conferir", post(assinatura::rotas::confere))
+        .route("/assinatura/portal", post(assinatura::rotas::portal))
+        .layer(Extension(Casa::nova(app)))
+}
+
+/// Fora da API e sem sessão: a página que diz se está tudo bem, e o aviso de quem cobra, que só vale em `abrir`.
 pub fn rota_publica(app: &App) -> Router<App> {
-    let p = situacao::Pagina { casa: Casa::nova(app), pronta: Arc::default() };
-    Router::new().route("/situacao", get(situacao::pagina)).with_state(p)
+    let casa = Casa::nova(app);
+    let aviso = Router::new()
+        .route("/chega/cobranca/stripe", post(assinatura::chega::chega))
+        .layer(DefaultBodyLimit::max(assinatura::chega::CORPO))
+        .with_state(casa.clone());
+    let p = situacao::Pagina { casa, pronta: Arc::default() };
+    Router::new().route("/situacao", get(situacao::pagina)).with_state(p).merge(aviso)
 }
 
 /// Vai em volta de toda a API. No endereço `painel` só existe a plataforma, em `abrir` só a abertura, e nos outros

@@ -55,6 +55,7 @@ const OUTRA_CHAVE: &[(&str, &str)] = &[
     ("/mcp", "o passe da IA de fora"),
     ("/oauth/passe", "o código e o passe da IA de fora"),
     ("/calendario/{arquivo}", "o segredo do calendário, no próprio endereço"),
+    ("/chega/cobranca/stripe", "a assinatura de quem cobra, conferida no corpo do aviso"),
     ("/chega/{ligacao}/{segredo}", "o segredo da ligação, no próprio endereço"),
     ("/tv", "o passe da própria televisão"),
     ("/entrar/", "os passos seguintes da porta, com a senha já conferida"),

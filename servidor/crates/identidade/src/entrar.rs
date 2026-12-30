@@ -408,6 +408,7 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     .fetch_one(&mut *tx)
     .await?;
     let teste = crate::teste::prazo(&mut tx, &s).await?;
+    let assinatura = crate::teste::assinatura(&mut tx, &s).await?;
     let correio = app.correio_ligado(&mut tx).await?;
     tx.commit().await?;
     let mut usuario = json!(quem(&s));
@@ -431,6 +432,7 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         "jeito": e.jeito,
         // Só para quem cuida do sistema, e só enquanto a clínica está em teste.
         "teste": teste,
+        "assinatura": assinatura,
         // Clínica só particular não vê nada de convênio.
         "convenios": e.convenios,
     })))

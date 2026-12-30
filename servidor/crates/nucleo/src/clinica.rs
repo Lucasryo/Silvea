@@ -16,8 +16,8 @@ pub const PAINEL: &str = "painel";
 /// `abrir.<base>` é onde a clínica nova nasce. Também não é de clínica nenhuma.
 pub const ABRIR: &str = "abrir";
 /// O que a equipe ainda faz com a clínica suspensa, além de ler: entrar, sair, cuidar do próprio acesso e levar os
-/// dados, que são dela, inclusive a pasta do contador. Levar é `POST` só porque pede o PIN.
-const LIVRES: [&str; 11] = [
+/// dados, que são dela, inclusive a pasta do contador, e pagar. Levar é `POST` só porque pede o PIN.
+const LIVRES: [&str; 15] = [
     "/entrar",
     "/entrar/chegada",
     "/entrar/ligar",
@@ -29,6 +29,10 @@ const LIVRES: [&str; 11] = [
     "/acessos/encerrar",
     "/levar",
     "/contador",
+    "/assinatura",
+    "/assinatura/pagar",
+    "/assinatura/conferir",
+    "/assinatura/portal",
 ];
 
 fn livre(rota: &str) -> bool {

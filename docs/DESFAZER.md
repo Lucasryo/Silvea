@@ -445,6 +445,10 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /abertura/endereco` | Só confere se o endereço está livre. Não guarda nada. |
 | `POST /abertura/criar` | A clínica nasce. O painel suspende ou encerra, e o histórico dela começa ali. |
 | `POST /abertura/pedido` | Só avisa a Silvea. Recusar tira da fila. |
+| `POST /assinatura/pagar` | Só abre a página de pagamento. Saiu sem pagar, nada acontece. |
+| `POST /assinatura/conferir` | Só pergunta se o pagamento entrou. |
+| `POST /assinatura/portal` | Só abre a página do cartão e dos recibos. |
+| `POST /chega/cobranca/stripe` | Quem avisa é o serviço de cobrança. Só apressa a conferência. |
 | `POST /ajuda` | A Silvea já recebeu. Quem abriu marca como resolvido. |
 | `POST /ajuda/{id}/mensagens` | A Silvea já leu. Errou, escreve outra. |
 | `POST /ajuda/{id}/resolvido` | Escrever de novo abre outra vez. |

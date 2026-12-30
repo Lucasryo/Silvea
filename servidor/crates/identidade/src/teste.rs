@@ -4,19 +4,22 @@
 use axum::{extract::State, http::StatusCode};
 use nucleo::{App, Permissao, Resposta, Sessao, banco::Tx, sessao::Quem};
 use serde_json::{Value, json};
+use sqlx::types::Json as J;
 use time::Date;
 
 /// Daqui em diante a linha do prazo aparece em toda tela, e vale como aviso.
 const PERTO_DIAS: i32 = 7;
 
-/// O que vai no `/eu`. Nada para quem não cuida do sistema, e nada para clínica que não está em teste.
+/// O que vai no `/eu`. Nada para quem não cuida do sistema, nada para clínica que não está em teste, e nada
+/// para a que já assinou: a cobrança dela já está marcada.
 pub async fn prazo(tx: &mut Tx, s: &Sessao) -> Resposta<Option<Value>> {
     if !s.permissoes.tem(Permissao::ConfigurarModulos) {
         return Ok(None);
     }
     let t: Option<(Date, i32, bool)> = sqlx::query_as(
         "select teste_ate, teste_ate - (now() at time zone 'America/Sao_Paulo')::date, teste_aviso_em is not null \
-         from contratos where clinica_id = $1 and teste_ate is not null",
+         from contratos k where clinica_id = $1 and teste_ate is not null \
+           and not exists (select 1 from assinaturas a where a.clinica_id = k.clinica_id and a.situacao = 'marcada')",
     )
     .bind(s.clinica.id)
     .fetch_optional(&mut **tx)
@@ -24,6 +27,20 @@ pub async fn prazo(tx: &mut Tx, s: &Sessao) -> Resposta<Option<Value>> {
     Ok(t.map(|(ate, dias, avisada)| {
         json!({ "ate": ate.to_string(), "dias": dias, "perto": dias <= PERTO_DIAS, "avisada": avisada })
     }))
+}
+
+/// A mensalidade no `/eu`, para a tela avisar quando ela está em aberto. Só para quem cuida do sistema.
+pub async fn assinatura(tx: &mut Tx, s: &Sessao) -> Resposta<Option<J<Value>>> {
+    if !s.permissoes.tem(Permissao::ConfigurarModulos) {
+        return Ok(None);
+    }
+    Ok(sqlx::query_scalar(
+        "select jsonb_build_object('situacao', situacao, 'atrasada_desde', atrasada_desde, 'leitura_em', leitura_em, \
+           'cancela_em', cancela_em) from assinaturas where clinica_id = $1 and situacao <> 'espera'",
+    )
+    .bind(s.clinica.id)
+    .fetch_optional(&mut **tx)
+    .await?)
 }
 
 /// `POST /teste/visto`: a gerência viu na tela que o prazo está no fim. Vale a primeira vez.

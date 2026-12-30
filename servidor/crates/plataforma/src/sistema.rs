@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::{
     Casa,
     alertas::{self, Regras, Sinal, sinal},
-    chamados, correio,
+    assinatura, chamados, correio,
     quem::Quem,
     saude, tropecos,
 };
@@ -39,7 +39,7 @@ pub fn versao() -> String {
 }
 
 /// Corre enquanto o servidor viver: leva os tropeços a cada poucos segundos, e a cada minuto anota a saúde e confere
-/// se algo pede alguém. O correio anda junto, com as mesmas poucas conexões.
+/// se algo pede alguém. O correio e a cobrança andam junto, com as mesmas poucas conexões.
 pub async fn bate_sempre(app: App) {
     let casa = Casa::nova(&app);
     let leva = async {
@@ -50,7 +50,12 @@ pub async fn bate_sempre(app: App) {
             }
         }
     };
-    tokio::join!(leva, minuto_a_minuto(&casa), correio::manda_sempre(&casa));
+    tokio::join!(
+        leva,
+        minuto_a_minuto(&casa),
+        correio::manda_sempre(&casa),
+        assinatura::trabalha::cobra_sempre(&casa)
+    );
 }
 
 async fn minuto_a_minuto(casa: &Casa) {

@@ -95,6 +95,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(desfazer::rotas(motor.clone()))
         .merge(plataforma::rotas(&app))
         .merge(plataforma::rota_do_tropeco())
+        .merge(plataforma::rotas_da_assinatura(&app))
         .merge(plataforma::rotas_da_abertura(&app))
         .fallback(async || Erro::NaoEncontrado)
         .layer(from_fn_with_state((app.clone(), motor.clone()), desfazer::camada))

@@ -41,9 +41,22 @@ pub async fn conta(casa: &Casa) -> Resposta<Option<Conta>> {
             .await?;
     let Some((J(campos), fechado)) = l else { return Ok(None) };
     let claro = casa.app.cofre()?.abre(SEGREDO, &fechado)?;
-    let segredos = serde_json::from_slice(&claro)
-        .map_err(|_| Erro::Interno("a chave da cobrança não abriu".into()))?;
+    let segredos =
+        serde_json::from_slice(&claro).map_err(|_| Erro::Interno("a chave da cobrança não abriu".into()))?;
     let de_mentira = campos.endereco.filter(|_| !casa.app.config.cookie_seguro);
     let endereco = de_mentira.unwrap_or_else(|| NO_AR.into()).trim_end_matches('/').to_owned();
     Ok(Some(Conta { endereco, segredos }))
+}
+
+/// O que o painel mostra: quando foi a última conversa, e o que o fornecedor respondeu quando não deu certo. A página
+/// aberta pergunta a cada poucos segundos: sem novidade, uma escrita por minuto basta.
+pub async fn anota(casa: &Casa, erro: Option<&str>) -> Resposta<()> {
+    sqlx::query(
+        "update plataforma_provedores set usado_em = now(), ultimo_erro = left($1, 200) where id = 'cobranca' \
+           and (ultimo_erro is distinct from left($1, 200) or usado_em is null or usado_em < now() - interval '1 minute')",
+    )
+    .bind(erro)
+    .execute(&casa.banco)
+    .await?;
+    Ok(())
 }

@@ -129,6 +129,16 @@ Do plano, com exceção por clínica. `nucleo::limites_plano`, banco na `0073_li
 **Limite nunca impede atender, ler, prescrever, assinar nem cobrar.**
 `GET /plano` [ConfigurarModulos]: `{plano: {id, nome}, limites: [{id, nome, usado, teto ou null, passou: barra | avisa, renova_em}]}`. Teto nulo é sem limite.
 
+## A mensalidade
+Só [ConfigurarModulos], e tudo responde também com a clínica só para leitura. O cartão é digitado na página de quem cobra, nunca aqui. A volta do navegador e o aviso de quem cobra não liberam nada: só apressam a pergunta que decide.
+- `GET /assinatura`: `{ligada, so_leitura, teste: {ate, dias} ou null, plano: {id, nome} ou null, pessoas, assinatura, planos: [{id, nome, valor, ate, cabe}], comeca_em, abertas, faturas: [{id, valor, situacao: aberta | paga | devolvida | contestada | perdida, de, ate, paga_em, ver}], termos: {versao, partes: [[titulo, texto]]}}`. `valor` em centavos, o que esta clínica pagaria. `ate` nulo é sem limite de pessoas. `comeca_em` nulo cobra na hora. `abertas`: há uma página de pagamento aberta. Boleto emitido e não pago: `assinatura` nula e a fatura `aberta` com `ver`.
+- `assinatura`: `{situacao: marcada | ativa | atrasada | cancelada, plano: {id, nome}, valor, como: cartao | boleto | null, final, cobra_em, pago_ate, cancela_em, atrasada_desde, leitura_em, versao}`, ou nula para quem ainda não assinou.
+- `POST /assinatura/pagar` `{plano, termos}` → `{ir}`, a página de pagamento. Repetir devolve a mesma. 409 `cobranca_desligada`, `ja_assina`, `plano_nao_cabe`, `termos_mudaram`; 422 `plano_desconhecido`; 503 `cobranca_fora`; 429.
+- `POST /assinatura/conferir`: pergunta agora e devolve o mesmo do `GET`. Vinte por minuto. Quem cobra fora do ar: sai o que já se sabe.
+- `POST /assinatura/portal` → `{ir}`: trocar o cartão, ver recibos, cancelar. 409 `sem_assinatura`; 503 `cobranca_fora`.
+- `GET /eu` traz `assinatura: {situacao, atrasada_desde, leitura_em, cancela_em}` ou nulo, e `teste` fica nulo para quem já assinou.
+- `POST /chega/cobranca/stripe`, só em `abrir.<base>`: o aviso de quem cobra, conferido pela assinatura do corpo. 200 mesmo repetido ou de cliente desconhecido; 400 sem assinatura certa; 404 com a cobrança desligada ou em outro endereço.
+
 ## Pedir ajuda
 `GET`, `POST /ajuda` `{id?, assunto, texto, tela?, codigo?}`, `GET /ajuda/{id}`, `POST /ajuda/{id}/mensagens` `{texto}`, `POST /ajuda/{id}/resolvido` `{nota?: 1 a 5}`. A tela avisa: não escreva nome de paciente. O servidor tira CPF, CNPJ, telefone e e-mail do assunto e do texto antes de gravar, e deixa data, hora e valor. Quem abriu e a gerência veem. Clínica suspensa também pede. 30 por hora por pessoa. Escrever num resolvido abre de novo.
 
