@@ -16,7 +16,7 @@ export const DEGRAUS = ['abriu', 'profissao', 'clinica', 'pessoa', 'senha', 'cri
 export type Degrau = (typeof DEGRAUS)[number];
 export type Funil = Record<Degrau, number> & { dias: number; visitas: Visita[] };
 export interface Abertura { porta: Porta; convites: ConviteFeito[]; pedidos: Pedido[]; funil: Funil; testes: EmTeste[] }
-export interface Feito { id: Id; para: string; endereco: string; segredo: string; vale_dias: number; teste_dias: number | null; nome?: string; telefone?: string }
+export interface Feito { id: Id; para: string; endereco: string; segredo: string; vale_dias: number; teste_dias: number | null; nome?: string; telefone?: string; email?: { foi: boolean } | null }
 
 export const NOME: Record<Degrau, string> = { abriu: 'Abriu o link', profissao: 'Profissão', clinica: 'Nome da clínica', pessoa: 'Quem é', senha: 'Senha e PIN', criou: 'Clínica no ar', paciente: 'Primeiro paciente', consulta: 'Primeira consulta' };
 export const PORTA: Record<Porta['porta'], { t: string; faz: string }> = {

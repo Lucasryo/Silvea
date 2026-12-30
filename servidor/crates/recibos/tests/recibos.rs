@@ -880,3 +880,15 @@ async fn antes_de_devolver_diz_do_recibo_e_da_nota(dono: PgPool) {
 async fn versao(p: &Palco, rota: &str) -> Value {
     p.certo(Cargo::Financeiro, "GET", rota, Value::Null).await["versao"].clone()
 }
+
+/// O recibo emitido deixa o e-mail na fila, só onde a Silvea liberou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn recibo_avisa_por_email_so_na_clinica_liberada(dono: PgPool) {
+    let p = Palco::novo(dono, false).await;
+    let na_fila = "select count(*) from correio_avisos where tipo = 'recibo' and dados = '{}'";
+    p.recibo(&p.pago(20000, json!({})).await).await;
+    assert_eq!(p.quantos(na_fila).await, 0, "nasce desligado");
+    p.b.recurso(p.b.casas[0].id, "email_paciente", "ligado").await;
+    p.recibo(&p.pago(30000, json!({})).await).await;
+    assert_eq!(p.quantos(na_fila).await, 1);
+}

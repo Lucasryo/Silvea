@@ -14,6 +14,7 @@ use axum::{
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
+    correio::avisa_sobre,
     erro::{Busca, Caminho, Corpo},
     novo_id,
     registros::{cpf_certo, so_letras},
@@ -388,6 +389,9 @@ async fn emite(
     .execute(&mut **tx)
     .await
     .map_err(traduz)?;
+    if estorno.is_none() && l[0].paciente_id.is_some() {
+        avisa_sobre(tx, "recibo", id).await?;
+    }
     let detalhe = json!({ "numero": numero, "valor": valor, "refaz": refaz });
     registra(tx, de_quem(s), "emitiu", ("recibo", id, 1), detalhe).await
 }

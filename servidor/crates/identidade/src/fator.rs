@@ -6,6 +6,7 @@ use nucleo::{
     App, Cargo, Erro, Permissao, Resposta, Sessao, auditoria,
     banco::Tx,
     clinica::Clinica,
+    correio::avisa_da_conta,
     erro::{Caminho, Corpo},
     eventos::publica,
     fator::{self, Digitado, Guardado},
@@ -247,6 +248,7 @@ pub async fn confirma(
         .execute(&mut *tx)
         .await?;
     auditoria::registra(&mut tx, &s, "ligou_fator", "usuario", Some(s.usuario), None).await?;
+    avisa_da_conta(&mut tx, s.usuario, "dois_passos").await?;
     publica(&mut tx, s.clinica.id, "sessao", s.usuario, 0).await?;
     tx.commit().await?;
     app.esquece_pessoa(s.clinica.id, s.usuario).await;
@@ -314,6 +316,7 @@ pub async fn desliga(
     }
     tira(&mut tx, s.usuario).await?;
     auditoria::registra(&mut tx, &s, "desligou_fator", "usuario", Some(s.usuario), None).await?;
+    avisa_da_conta(&mut tx, s.usuario, "um_passo").await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -383,6 +386,7 @@ pub async fn zera(
     sqlx::query("delete from sessoes where usuario_id = $1").bind(id).execute(&mut *tx).await?;
     let detalhe = json!({ "motivo": motivo });
     auditoria::registra(&mut tx, &s, "zerou_fator", "usuario", Some(id), Some(detalhe)).await?;
+    avisa_da_conta(&mut tx, id, "um_passo").await?;
     publica(&mut tx, s.clinica.id, "sessao", id, 0).await?;
     tx.commit().await?;
     app.esquece_pessoa(s.clinica.id, id).await;

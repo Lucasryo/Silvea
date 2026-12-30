@@ -8,10 +8,10 @@ use axum::{
     http::{HeaderMap, Method, StatusCode},
 };
 use nucleo::{
-    App, Erro, Resposta, auditoria,
+    App, Cargo, Erro, Resposta, auditoria,
     banco::Tx,
     clinica::DoEndereco,
-    correio::resume_codigo,
+    correio::{avisa_da_conta, avisa_pessoa, resume_codigo},
     erro::Corpo,
     eventos::publica,
     limites,
@@ -143,6 +143,7 @@ pub async fn nova_senha(
     .execute(&mut *tx)
     .await?;
     auditoria::registra_de(&mut tx, c.id, Some(id), "recuperou_senha", "usuario", Some(id), None).await?;
+    avisa_da_conta(&mut tx, id, "senha_trocada").await?;
     publica(&mut tx, c.id, "sessao", id, 0).await?;
     tx.commit().await?;
     app.esquece_pessoa(c.id, id).await;
@@ -224,6 +225,12 @@ pub async fn confirma(
             Erro::invalido("codigo_errado", "O código não confere. Olhe a última mensagem que chegou.")
         });
     }
+    let primeira: bool = sqlx::query_scalar(
+        "select not exists (select from emails_confirmados k where k.usuario_id = u.id) from usuarios u where u.id = $1",
+    )
+    .bind(s.usuario)
+    .fetch_one(&mut *tx)
+    .await?;
     sqlx::query(
         "with gasto as (update correio set resumo = null, expira_em = null, situacao = 'saiu' \
                         where usuario_id = $2 and tipo = 'confirma') \
@@ -236,6 +243,11 @@ pub async fn confirma(
     .execute(&mut *tx)
     .await?;
     auditoria::registra(&mut tx, &s, "confirmou_email", "usuario", Some(s.usuario), None).await?;
+    // As boas-vindas esperam a prova do endereço: antes dela, qualquer um escreveria o e-mail de outra pessoa.
+    if primeira && s.cargo == Cargo::Gerencia {
+        let chave = s.usuario.to_string();
+        avisa_pessoa(&mut tx, s.usuario, "boas_vindas", &chave, json!({}), 48).await?;
+    }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

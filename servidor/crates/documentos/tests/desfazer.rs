@@ -53,3 +53,15 @@ async fn modelo_volta(dono: PgPool) {
     m["nome"] = json!("Atestado curto");
     b.vai_e_volta(Gerencia, "PUT", &format!("/documentos/modelos/{ATESTADO}"), m).await;
 }
+
+/// Emitir deixa o e-mail na fila, só onde a Silvea liberou, e a fila guarda o número da folha e mais nada.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn emitir_avisa_por_email_so_na_clinica_liberada(dono: PgPool) {
+    let b = banca(dono).await;
+    let na_fila = "select count(*) from correio_avisos where tipo = 'documento' and dados = '{}'";
+    b.termo().await;
+    assert_eq!(b.conta(na_fila).await, 0, "nasce desligado");
+    b.recurso(b.casas[0].id, "email_paciente", "ligado").await;
+    b.termo().await;
+    assert_eq!(b.conta(na_fila).await, 1);
+}

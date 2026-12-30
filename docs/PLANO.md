@@ -17,12 +17,12 @@
 | 13 | Tela escura e modelo de documento por frase | pronta. Na escura, falta olhar as peças menos usadas e aparelho real |
 | 13a | Assistente: conversa que faz o serviço, responde e entrega o comprovante, em toda profissão. Conversas guardadas por pessoa. Atalhos em sequência, fundo com foto e o jeito de cada um. Apontar com `@`, resumo da pessoa, dúvida de remédio com a fonte, e Pix da consulta na conversa e no celular do paciente | pronta por regras. A leitura por IA está escrita e desligada: falta o contrato e a prova com o fornecedor |
 | 13b | Bula e protocolo com fonte, curvas de crescimento (a OMS pede autorização), folga por tipo e por sala | a fazer |
-| 14 | O que depende de contrato: WhatsApp oficial, e-mail, convênio (TISS), SNCR. O banco fica por último, por decisão do cliente | WhatsApp preparado, e-mail escrito à espera de quem entregue, o resto espera |
+| 14 | O que depende de contrato: WhatsApp oficial, e-mail, convênio (TISS), SNCR. O banco fica por último, por decisão do cliente | WhatsApp preparado, e-mail pronto, com o do paciente desligado, o resto espera |
 
 ## O que depende de contrato ou decisão
 - **WhatsApp:** conta oficial. Até lá a mensagem fica pronta e a pessoa abre a conversa com um toque.
 - **Pix e cartão:** o QR sai com a chave da clínica. Saber sozinho que o Pix entrou está pronto: a gerência escolhe o banco dela na lista (Mercado Pago, Efí ou outro no padrão do Banco Central) e o código nasce nele. Provado com uma conta de verdade do Mercado Pago em 26/12/2026: um Pix de R$ 1,00 fechou a conta sozinho. Falta provar a Efí e os outros, e pôr mais bancos na lista conforme as clínicas pedirem. Cartão continua à mão.
-- **E-mail:** a Silvea ainda não manda. Falta escolher quem entrega e o registro no domínio.
+- **E-mail:** os 19 momentos estão ligados, da senha esquecida ao recibo, pela conta do painel. Os do paciente (horário marcado, mudado e cancelado, lembrete, documento e recibo) nascem desligados em toda clínica, e quem libera é o painel. Falta conferir o desenho no Gmail e no Outlook de verdade.
 - **Certificado:** o A1 da pessoa e o da empresa assinam de verdade. Falta conferir com um certificado real no validador do ITI.
 - **Nota de serviço:** padrão nacional 1.02, com fila, recusa, troca e cancelamento. Falta emitir uma no ambiente de teste do governo.
 - **Convênio (TISS):** sem guia eletrônica por enquanto. O controle do caminho, da autorização, da glosa e do prazo está pronto.

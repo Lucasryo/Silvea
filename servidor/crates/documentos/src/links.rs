@@ -246,7 +246,7 @@ async fn grava(
     // O `insert` lê a conta de quem foi encerrado para vir depois: o índice só aceita um link vivo por assunto.
     sqlx::query(
         "with fecha as ( \
-             update links set encerrado_em = now() where assunto = $4 and assunto_id = $5 and encerrado_em is null \
+             update links set encerrado_em = now() where assunto = $4 and assunto_id = $5 and encerrado_em is null and not por_email \
              returning 1), \
          novo as ( \
              insert into links (clinica_id, token_hash, paciente_id, assunto, assunto_id, expira_em, criado_por) \

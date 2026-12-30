@@ -108,7 +108,7 @@ pub async fn chega(
         .bind(paciente)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("update links set encerrado_em = now() where assunto = 'chegada' and assunto_id = $1 and encerrado_em is null")
+    sqlx::query("update links set encerrado_em = now() where assunto = 'chegada' and assunto_id = $1 and encerrado_em is null and not por_email")
         .bind(compromisso)
         .execute(&mut *tx)
         .await?;

@@ -182,7 +182,7 @@ async fn entra_pelo_site(app: &App, c: &Clinica, v: &Veio) -> Resposta<String> {
         .await?;
         id
     };
-    sqlx::query("update links set encerrado_em = now() where assunto = 'agendar' and assunto_id = $1 and encerrado_em is null")
+    sqlx::query("update links set encerrado_em = now() where assunto = 'agendar' and assunto_id = $1 and encerrado_em is null and not por_email")
         .bind(paciente)
         .execute(&mut *tx)
         .await?;

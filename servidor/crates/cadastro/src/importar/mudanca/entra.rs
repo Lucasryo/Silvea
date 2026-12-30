@@ -496,6 +496,8 @@ impl Leva<'_> {
         self.junto(tx, &com.iter().filter(|c| c.2.get("sobra").is_some()).copied().collect::<Vec<_>>())
             .await?;
         let ids: Vec<Uuid> = vem.iter().map(|_| novo_id()).collect();
+        // Horário trazido de outro sistema já foi combinado com a pessoa: marcar aqui não vira e-mail.
+        sqlx::query("select set_config('app.sem_aviso', 'sim', true)").execute(&mut *tx).await?;
         let foram: Vec<Uuid> = sqlx::query_scalar(
             "insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, nota, encaixe, criado_por) \
              select $1, x.id, coalesce(p.junto_de, p.id), d.id, d.sala_id, r.tipo_id, r.inicio, r.fim, r.nota, $5 or coalesce(r.encaixe, false), $6 \
