@@ -1,11 +1,13 @@
 /**
  * O que o site diz. Cada profissão tem texto próprio: página repetida não serve a quem lê nem à busca.
- * Só entra o que a Silvea faz hoje. Sem número de cliente, depoimento ou preço. Toda frase de pedido passa pelo
+ * Só entra o que a Silvea faz hoje. Sem número de cliente nem depoimento. O preço aparece na página, mas nunca aqui:
+ * vem do painel, por `GET /api/v1/oferta`, e quem o põe no lugar é `src/vitrine/oferta.ts`. Toda frase de pedido passa pelo
  * leitor de verdade em `src/vitrine/promessas.test.ts`: o site não mostra o que o Assistente não entende.
  */
-export const TESTE = 14;
+/** Os dias para se arrepender e receber tudo de volta. É o artigo 49 do Código de Defesa do Consumidor, e está nos termos. */
+export const GARANTIA = 7;
 /** O dia em que o texto do site mudou pela última vez. Vai no mapa do site, para a busca saber o que reler. */
-export const ATUALIZADO = '2026-12-29';
+export const ATUALIZADO = '2026-12-31';
 
 /* Um pedido de demonstração. Na frase, o que fica entre colchetes é o que o Assistente sublinha. */
 export const feito = (diz, dia, hora, quem, linha, botoes = ['Comprovante', 'Avisar', 'Desfazer']) => ({ tipo: 'feito', diz, dia, hora, quem, linha, botoes });
@@ -474,10 +476,22 @@ export const PERGUNTAS = [
   ['Serve para quem atende sozinho?', 'Sim. Quem atende sozinho recebe um sistema sem recepção, recados nem salas. Se a equipe crescer, o sistema cresce junto.'],
   ['Dá para trazer os dados que já tenho?', 'Sim. Planilhas, contatos, agenda, fotos e PDF que o sistema antigo exporta podem ser trazidos. A Silvea confere linha por linha, mostra o que ficou de fora e deixa desfazer a importação inteira.'],
   ['Preciso instalar alguma coisa?', 'Não. A Silvea abre no navegador do computador, do tablet e do celular, e pode ser instalada no aparelho por ele, se você quiser. O paciente também não baixa nada: recebe um link.'],
-  ['Como funciona o teste?', `São ${TESTE} dias com a sua clínica de verdade. Quando acaba, nada some: você decide se segue, e os seus dados continuam podendo sair.`],
-  ['Quanto custa?', 'O valor depende do plano e do tamanho da equipe, e é combinado com você antes de qualquer compromisso.'],
-  ['E se eu quiser sair?', 'Os seus dados saem com você, em arquivo aberto, em qualquer plano.'],
+  ['Quanto custa?', 'A assinatura é por mês, e o valor depende do plano. Ele aparece em cada plano e de novo antes de você pagar. A profissão não muda o preço.'],
+  ['E se eu não gostar?', `Peça em até ${GARANTIA} dias depois da compra e devolvemos tudo o que você pagou, no mesmo cartão. Não precisa explicar o motivo.`],
+  ['Tem fidelidade?', 'Não. Você cancela em Meu plano quando quiser, sem multa e sem falar com ninguém. O acesso vai até o fim do mês já pago.'],
+  ['Como eu pago?', 'Com cartão de crédito, uma vez por mês. O número é digitado na página do Stripe, a empresa que cuida do pagamento, e a Silvea não vê nem guarda. Pagou, você entra.'],
+  ['E se eu quiser sair?', 'Os seus dados saem com você, em arquivo aberto, em qualquer plano, mesmo com a assinatura encerrada.'],
   ['A Silvea cuida da LGPD por mim?', 'Nenhum sistema cuida sozinho. A clínica continua responsável pelos dados dos seus pacientes. A Silvea ajuda com acesso por cargo, histórico de quem fez o quê e separação entre clínicas.'],
+];
+
+/** Dinheiro e tempo que a clínica perde num dia comum, e o que a Silvea faz com cada um. */
+export const GANHA = [
+  ['Alguém desmarcou cedo', 'O horário aberto aparece na hora, com quem espera e pode vir.', 'Dinheiro'],
+  ['Ficou uma conta para trás', 'A lista mostra quem deve, e o Pix sai com o valor pronto.', 'Dinheiro'],
+  ['A pessoa sumiu do retorno', 'Quem não marcou a volta entra na lista, com a mensagem escrita.', 'Dinheiro'],
+  ['Atestado, receita, recibo', 'O papel abre preenchido. Você confere e assina.', 'Tempo'],
+  ['Confirmar a agenda de amanhã', 'As mensagens já vêm escritas, e a resposta chega por link.', 'Tempo'],
+  ['Escrever depois do expediente', 'Dite a evolução com a pessoa ainda na sala.', 'Tempo'],
 ];
 
 /** Só da página do Assistente. */
@@ -490,9 +504,9 @@ export const PERGUNTAS_IA = [
 
 /** Os planos. `mais` é o que o cartão mostra; a tabela inteira está em `COMPARA`. */
 export const PLANOS = [
-  { id: 'essencial', nome: 'Essencial', tamanho: 'Até 5 pessoas', para: 'Para quem atende sozinho ou está começando a equipe.', antes: 'Já vem com', mais: ['O sistema da sua profissão', 'Assistente que marca e cobra', 'Agenda, espera e confirmação', 'Assinatura com o seu certificado A1', 'Caixa, recibo e Pix com QR', 'Link do paciente no celular'] },
-  { id: 'clinica', nome: 'Clínica', tamanho: 'Até 25 pessoas', para: 'Para a casa com recepção, vários profissionais e gerência.', antes: 'Tudo do Essencial, e', mais: ['Pix que se confirma sozinho', 'Rotinas com a mensagem pronta', 'Paciente marca pelo link', 'Assinar tudo de uma vez', 'Repasse de cada profissional', 'Previsão de caixa e pasta do contador'] },
-  { id: 'rede', nome: 'Rede', tamanho: 'Pessoas sem limite', para: 'Para operação grande, com direção e outros sistemas.', antes: 'Tudo do Clínica, e', mais: ['Margem de cada procedimento', 'Ligação com outros sistemas'] },
+  { id: 'essencial', nome: 'Essencial', tamanho: 'Até 5 pessoas', para: 'Para quem atende sozinho ou está começando a equipe.', resolve: 'Agenda, consulta, papel e dinheiro saem do caderno e ficam num lugar só.', antes: 'Já vem com', mais: ['O sistema da sua profissão', 'Assistente que marca e cobra', 'Agenda, espera e confirmação', 'Assinatura com o seu certificado A1', 'Caixa, recibo e Pix com QR', 'Link do paciente no celular'] },
+  { id: 'clinica', nome: 'Clínica', tamanho: 'Até 25 pessoas', para: 'Para a casa com recepção, vários profissionais e gerência.', resolve: 'Ninguém mais confere Pix na mão nem fecha repasse em planilha.', antes: 'Tudo do Essencial, e', mais: ['Pix que se confirma sozinho', 'Rotinas com a mensagem pronta', 'Paciente marca pelo link', 'Assinar tudo de uma vez', 'Repasse de cada profissional', 'Previsão de caixa e pasta do contador'] },
+  { id: 'rede', nome: 'Rede', tamanho: 'Pessoas sem limite', para: 'Para operação grande, com direção e outros sistemas.', resolve: 'Você vê quanto cada procedimento deixa e liga a Silvea ao que já usa.', antes: 'Tudo do Clínica, e', mais: ['Margem de cada procedimento', 'Ligação com outros sistemas'] },
 ];
 const T = [1, 1, 1];
 const C = [0, 1, 1];

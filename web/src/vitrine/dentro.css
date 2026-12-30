@@ -1,5 +1,4 @@
 /* O que só as páginas de dentro usam: profissões, planos, segurança, Assistente e guias. A inicial não baixa isto. */
-.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* O topo das outras páginas */
 .alto { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 3vw, 44px); padding: var(--moldura); }
@@ -262,3 +261,19 @@ section.nada-aqui { padding-top: 200px !important; }
 .vt-podologia { view-transition-name: foto-podologia; }
 .artigo .texto .rola + p { margin-top: 20px; }
 @media (max-width: 360px) { .guia h1 { font-size: 33px; } }
+
+/* Termos e privacidade: o resumo no alto, e o texto inteiro na coluna dos guias. */
+.legal .guia > header { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); align-items: end; max-width: 1296px; margin: 0 auto; padding: 0 var(--margem); }
+.legal .guia > header > div:first-child { align-self: end; padding: 170px 0 0; }
+.legal .dono { margin-top: 20px; font-size: 15px; }
+.em-resumo { margin-top: 160px; padding: clamp(22px, 2.6vw, 34px); border-radius: 26px; background: var(--ambar); color: var(--sobre); }
+.em-resumo h2 { font: 600 14px/1.4 Inter, system-ui, sans-serif; letter-spacing: 0; color: inherit; }
+.em-resumo li { display: grid; gap: 2px; padding: 14px 0; border-bottom: 1px solid rgb(29 22 8 / 0.2); }
+.em-resumo li:last-child { padding-bottom: 0; border: 0; }
+.em-resumo b { font: 560 22px/1.2 var(--titulo); letter-spacing: -0.03em; }
+.em-resumo span { font-size: 16px; line-height: 1.4; }
+@media (max-width: 900px) {
+  .legal .guia > header { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .legal .guia > header > div:first-child { padding: 144px 0 0; }
+  .em-resumo { margin-top: 0; }
+}

@@ -487,7 +487,7 @@ export default [
       ['Hora de adiar', p('Não comece se quem recebe ainda precisa de ajuda para marcar, ou se o dinheiro do teste não fechou. Uma semana a mais custa pouco perto de uma segunda-feira com a sala cheia e ninguém achando a agenda.', 'Já uma queixa de cor, de ordem do menu ou de “o outro era diferente” não segura a data. Isso passa em quinze dias.', 'Decida antes do teste quem dá a palavra final e em que dia. Sem isso, cada um defende o sistema de que gostou, a decisão escorrega para o mês seguinte e a clínica paga dois ao mesmo tempo.')],
       ['Ainda não escolheu qual?', p('Então este teste vem depois. Primeiro use ' + leva('guias/escolher-sistema', 'as dez perguntas para fazer ao fornecedor') + ', que cortam a lista para dois ou três nomes.')],
     ],
-    aqui: 'O teste da Silvea dura 14 dias, com cada pessoa da equipe entrando no próprio cargo. O que vier do sistema antigo se confere linha por linha e se desfaz inteiro, se preciso.',
+    aqui: 'Na Silvea, a primeira semana serve de teste com a equipe inteira: até o sétimo dia, quem não gostou recebe o dinheiro de volta. O que vier do sistema antigo se confere linha por linha e se desfaz inteiro, se preciso.',
   },
   {
     caminho: 'sistema-lento-clinica', nome: 'Sistema lento', area: null,
@@ -508,7 +508,7 @@ export default [
       ['Como reclamar e ser ouvido', p('“Está lento” não dá pista a ninguém. Mande hora, tarefa e tempo:') + modelo('Hoje, às 10h15, abrir a ficha de um paciente levou 14 segundos, em dois computadores. A internet estava normal. Às 8h levava 2. Podem verificar?')],
       ['Lento só com o tempo', p('Alguns sistemas são ágeis no teste, com vinte pacientes, e pesam depois de três anos de fotos e fichas. Antes de contratar, peça para falar com uma clínica de tamanho parecido que use há mais de dois anos. Pergunte quanto demora para abrir a ficha mais antiga.', 'E lembre que um sistema rápido na tela pode ser lento no dia. Se marcar pede oito campos que você nunca usa, veja se dá para tirá-los antes de culpar a velocidade.')],
     ],
-    aqui: 'Na Silvea, marcar pede o paciente e o serviço, porque o toque na agenda já disse o dia, a hora e com quem. Faça a medição acima durante os 14 dias de teste.',
+    aqui: 'Na Silvea, marcar pede o paciente e o serviço, porque o toque na agenda já disse o dia, a hora e com quem. Faça a medição acima nos primeiros 7 dias, enquanto a compra ainda pode ser desfeita.',
   },
   {
     caminho: 'quando-contratar-recepcionista', nome: 'A primeira recepcionista', area: null,

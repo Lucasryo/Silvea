@@ -1,0 +1,43 @@
+/* A janela de entrada desce sozinha, só quando vai aparecer. As cores são as de `vitrine.css`. */
+.entrada { position: fixed; inset: 0; margin: auto; width: min(480px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 26px; background: #fff; color: var(--texto); box-shadow: 0 50px 100px -40px rgb(23 24 26 / 0.6); overflow: auto; overscroll-behavior: contain; scrollbar-width: none; opacity: 0; scale: 0.96; translate: 0 14px; transition: opacity 0.14s, scale 0.14s, translate 0.14s, display 0.14s allow-discrete, overlay 0.14s allow-discrete; }
+.entrada:focus { outline: 0; }
+.entrada[open] { opacity: 1; scale: 1; translate: 0 0; transition-duration: 0.36s; transition-timing-function: var(--curva); }
+@starting-style { .entrada[open] { opacity: 0; scale: 0.94; translate: 0 26px; } }
+.entrada::backdrop { background: rgb(23 24 26 / 0.42); opacity: 0; transition: opacity 0.28s, display 0.14s allow-discrete, overlay 0.14s allow-discrete; }
+.entrada[open]::backdrop { opacity: 1; }
+@starting-style { .entrada[open]::backdrop { opacity: 0; } }
+.entrada > img { width: 100%; height: 168px; object-fit: cover; object-position: 50% 78%; }
+.entrada .dentro { position: relative; padding: 26px 28px 26px; }
+.entrada h2 { font-size: clamp(30px, 8vw, 40px); overflow-wrap: anywhere; }
+.entrada .conta-tudo { margin-top: 12px; font-size: 16.5px; line-height: 1.45; overflow-wrap: anywhere; }
+/* O canhoto: a parte âmbar se destaca pelo picote, como o comprovante do Assistente. */
+.canhoto-d { position: relative; display: grid; grid-template-columns: minmax(118px, auto) 1fr; margin-top: 20px; border-radius: 18px; background: #fff; box-shadow: 0 22px 38px -28px rgb(23 24 26 / 0.55), 0 0 0 1px var(--linha); overflow: hidden; }
+.menos { display: grid; align-content: center; padding: 18px; background: var(--ambar); color: var(--sobre); border-right: 2px dashed #fff; }
+.menos b { font: 600 46px/1 var(--titulo); letter-spacing: -0.05em; white-space: nowrap; }
+.menos .longo { font-size: 32px; }
+.menos small { margin-top: 5px; max-width: 9em; font-size: 13.5px; line-height: 1.25; }
+.canhoto-d dl { align-self: center; padding: 6px 18px; }
+.canhoto-d dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 9px 0; color: var(--tinta); font-size: 15px; }
+.canhoto-d dl > div + div { border-top: 1px solid var(--linha); }
+.canhoto-d dd { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.canhoto-d s { margin-right: 4px; color: var(--texto-3); font-size: 14px; }
+.canhoto-d dd b { font-weight: 650; }
+.codigo { align-self: center; padding: 14px 18px; color: var(--tinta); }
+.codigo small { display: block; color: var(--texto-3); font-size: 13px; }
+.codigo b { font: 600 22px/1.2 var(--titulo); letter-spacing: -0.02em; }
+.entrada .acoes { flex-wrap: nowrap; margin-top: 22px; }
+.entrada .acoes .bt { flex: 1; white-space: normal; text-align: center; padding: 10px 20px; line-height: 1.25; }
+.entrada .liso { flex: none; min-height: 48px; padding: 0 16px; border-radius: 12px; color: var(--tinta); font-size: 15px; font-weight: 500; }
+.entrada .liso:hover { background: var(--bandeja); }
+.letrinha { margin-top: 16px; font-size: 13.5px; line-height: 1.45; color: var(--texto-3); }
+.entrada .fecha { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; position: absolute; z-index: 1; right: 14px; top: 14px; background: rgb(255 255 255 / 0.92); color: var(--tinta); }
+.entrada .fecha::before { content: '+'; font: 400 27px/1 Inter, system-ui, sans-serif; rotate: 45deg; }
+@media (max-width: 420px) {
+  .entrada > img { height: 132px; }
+  .entrada .dentro { padding: 22px 20px; }
+  .canhoto-d { grid-template-columns: 1fr; }
+  .menos { display: flex; align-items: baseline; gap: 8px; padding: 14px 18px; border: 0; border-bottom: 2px dashed #fff; }
+  .menos b { font-size: 38px; } .menos .longo { font-size: 30px; } .menos small { max-width: none; font-size: 15px; }
+}
+@media (max-height: 560px) { .entrada > img { display: none; } .entrada .dentro { padding-top: 30px; } .entrada h2 { padding-right: 48px; } }
+@media (prefers-reduced-motion: reduce) { .entrada, .entrada[open], .entrada::backdrop { transition: none; } }

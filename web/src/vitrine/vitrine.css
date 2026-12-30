@@ -38,8 +38,18 @@ h3 { font-size: 22px; font-weight: 560; letter-spacing: -0.025em; line-height: 1
 .bt.claro { background: #fff; color: var(--tinta); box-shadow: inset 0 0 0 2px var(--ambar); }
 .bt.claro:hover { background: #fff4db; }
 .acoes { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+/* O preço chega depois da página. O lugar dele já tem a altura certa, e a frase de reserva só aparece se ele demorar. */
+.garante { display: flex; flex-direction: column; gap: 2px; margin-top: 20px; min-height: 52px; font-size: 15.5px; line-height: 1.5; color: var(--tinta); }
+.partir:not(.veio), .preco .sem { animation: surge 0.3s 1.2s backwards; }
+.partir.veio, .preco.veio > * { animation: surge 0.3s; }
+.partir b { font: 600 20px/1.2 var(--titulo); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.partir small { margin-left: 8px; font-size: 14px; }
+/* Sobre a paisagem, a frase tem o próprio fundo: a mata é escura. */
+.palco .garante { width: fit-content; padding: 9px 16px; border-radius: 14px; background: rgb(255 255 255 / 0.88); }
+.fim .garante { align-items: center; margin-top: 22px; color: #fff; }
 .mais { font-weight: 600; font-size: 15px; display: inline-flex; min-height: 44px; align-items: center; }
 
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .barra { position: fixed; z-index: 30; top: calc(var(--moldura) + 10px); left: 50%; translate: -50% 0; width: min(1200px, calc(100% - 2 * var(--moldura) - 20px)); display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 18px; border-radius: 18px; background: rgb(255 255 255 / 0.9); backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 1px 0 rgb(23 24 26 / 0.04), 0 18px 40px -26px rgb(23 24 26 / 0.45); }
 .marca { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--tinta); font-size: 21px; font-weight: 650; letter-spacing: -0.035em; text-decoration: none; }
 .barra nav { display: flex; gap: 2px; margin: 0 auto; }
@@ -72,6 +82,16 @@ h3 { font-size: 22px; font-weight: 560; letter-spacing: -0.025em; line-height: 1
 .endereco small { font-size: 13px; color: var(--texto-3); }
 .pop-entrar .diz-slug { margin: 0 0 8px; font-size: 14px; }
 .pop-entrar .diz-slug.ruim { color: #a5430b; }
+
+/* No celular, o botão de assinar fica à mão enquanto se lê. */
+.fixa { display: none; }
+@media (max-width: 900px) {
+  .fixa { position: fixed; z-index: 20; inset: auto 8px calc(8px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 18px; background: rgb(255 255 255 / 0.96); box-shadow: 0 18px 40px -18px rgb(23 24 26 / 0.5), 0 0 0 1px var(--linha); font-variant-numeric: tabular-nums; translate: 0 calc(100% + 24px); visibility: hidden; transition: translate 0.32s var(--curva), visibility 0s 0.32s; font-size: 13.5px; line-height: 1.25; color: var(--texto); }
+  .fixa .bt { padding: 0 18px; }
+  .fixa.la { translate: 0 0; visibility: visible; transition-delay: 0s; }
+  .fixa b { color: var(--tinta); font-size: 17px; }
+  .fixa small { display: block; margin: 1px 0 0; font-size: 12.5px; }
+}
 
 /* O topo: a paisagem clara, a frase e o Assistente funcionando */
 .palco { position: relative; isolation: isolate; margin: var(--moldura); min-height: min(calc(100svh - 2 * var(--moldura)), 960px); border-radius: 26px; overflow: hidden; background: #f3efdf; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); grid-template-rows: 1fr auto; gap: 24px clamp(24px, 4vw, 64px); padding: 112px var(--moldura) var(--moldura); }
@@ -166,6 +186,21 @@ section.numeros { padding-top: clamp(48px, 6vw, 84px) !important; }
 .numeros ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px clamp(20px, 4vw, 56px); }
 .numeros b { display: block; font: 560 clamp(64px, 8vw, 116px)/0.95 var(--titulo); letter-spacing: -0.06em; color: var(--tinta); }
 .numeros span { display: block; margin-top: 10px; max-width: 15em; font-size: 15.5px; line-height: 1.4; }
+
+/* A conta é uma frase, e os números dela são de quem lê. */
+.conta { margin-bottom: 14px; padding: clamp(24px, 4vw, 56px); border-radius: 26px; background: var(--ambar); color: var(--sobre); }
+.conta p { font: 540 clamp(28px, 4.1vw, 58px)/1.24 var(--titulo); letter-spacing: -0.04em; text-wrap: pretty; }
+.conta label { white-space: nowrap; }
+.conta input { width: 3.6ch; min-width: 44px; height: 1.2em; line-height: 1.2; padding: 0; border: 0; border-bottom: 3px solid var(--sobre); border-radius: 0; background: none; color: inherit; font: inherit; font-weight: 640; letter-spacing: inherit; text-align: center; appearance: textfield; -moz-appearance: textfield; }
+.conta input::-webkit-inner-spin-button { appearance: none; }
+.conta input:is(:hover, :focus) { background: rgb(255 255 255 / 0.4); }
+.conta output { font-weight: 640; text-decoration: underline; text-decoration-color: #fff; text-decoration-thickness: 0.11em; text-underline-offset: 0.14em; text-decoration-skip-ink: none; }
+.conta small { display: block; margin-top: 22px; font-size: 15px; }
+.ganha ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.ganha li { display: flex; flex-direction: column; min-height: 200px; padding: 24px; border-radius: 22px; background: var(--nevoa); }
+.ganha li small { font-size: 14px; color: var(--texto-3); }
+.ganha h3 { margin-top: 6px; font-size: 24px; }
+.ganha li p { margin-top: auto; padding-top: 20px; font-size: 16px; line-height: 1.45; }
 
 /* A frase e a agenda são a mesma coisa: mexeu numa, a outra muda. Os nomes daqui só valem dentro de `.mesa`. */
 .mesa { position: relative; display: grid; grid-template: 1fr 1fr / minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 0 clamp(28px, 5vw, 72px); padding: clamp(20px, 3.4vw, 48px); border-radius: 26px; background: var(--nevoa); }
@@ -386,8 +421,21 @@ section.manda { max-width: none !important; padding-left: var(--moldura) !import
 .planos :is(h2, h3) { font-size: 40px; letter-spacing: -0.045em; }
 .planos .tamanho { margin: 6px 0 16px; color: var(--tinta); font-weight: 600; font-size: 16px; }
 .planos p { font-size: 16px; line-height: 1.45; }
-.planos > li > p:nth-of-type(2) { min-height: 2.9em; }
-.planos .bt { margin: 24px 0 28px; }
+.planos > li > p:nth-of-type(2) { min-height: 5.8em; }
+.planos .bt { margin: 16px 0 28px; }
+.preco { display: flex; flex-direction: column; justify-content: end; min-height: 116px; }
+.preco .valor { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; color: var(--tinta); }
+.preco b { font: 560 clamp(38px, 3.5vw, 50px)/1.05 var(--titulo); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.preco s { flex-basis: 100%; font-size: 17px; line-height: 1.2; }
+.preco .quando { margin-top: 4px; font-size: 14.5px; }
+.planos .meio .valor { color: #fff; }
+
+.garantia { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 20px clamp(20px, 3vw, 44px); margin-top: 14px; padding: 24px 28px; border-radius: 26px; background: var(--nevoa); }
+.dias-g { display: grid; place-items: center; align-content: center; width: 104px; aspect-ratio: 1; border-radius: 50% 0 50% 50%; rotate: -45deg; background: var(--ambar); color: var(--sobre); font-size: 14px; font-weight: 600; line-height: 1.1; }
+.dias-g span { rotate: 45deg; text-align: center; }
+.dias-g b { display: block; font: 600 44px/0.9 var(--titulo); letter-spacing: -0.05em; }
+.garantia h3 { font-size: clamp(24px, 2.4vw, 32px); letter-spacing: -0.035em; }
+.garantia div p { margin-top: 6px; max-width: 58ch; font-size: 16.5px; line-height: 1.5; }
 .planos .antes { font-weight: 600; font-size: 15px; color: var(--tinta); }
 .planos ul { margin-top: 6px; }
 .planos ul li { padding: 11px 0; border-top: 1px solid var(--linha); color: var(--tinta); font-size: 15.5px; line-height: 1.35; }
@@ -460,6 +508,10 @@ footer { max-width: 1296px; margin: 0 auto; padding: 72px var(--margem) 36px; fo
   .g4 { grid-column: 1 / -1; }
   .controle > li { min-height: 0; }
   .planos > li > p:nth-of-type(2) { min-height: 0; }
+  .preco { min-height: 92px; margin-top: 14px; }
+  .ganha ul { grid-template-columns: 1fr 1fr; }
+  .garantia { grid-template-columns: auto minmax(0, 1fr); }
+  .garantia .mais { grid-column: 2; }
   section.perguntas { display: block; }
   .perguntas h2 { margin-bottom: 28px; }
   .colunas { grid-template-columns: 1fr; }
@@ -492,7 +544,10 @@ footer { max-width: 1296px; margin: 0 auto; padding: 72px var(--margem) 36px; fo
   [data-dia-nome] { padding: 4px 0 0 8px; }
   [data-hora-nome] { padding: 8px 0 0; font-size: 12.5px; }
   .guias ul a { grid-template-columns: 1fr; gap: 4px; padding: 18px 0; }
-  .palco { padding-top: 112px; row-gap: 28px; }
+  .palco { padding-top: 132px; row-gap: 28px; }
+  .garante { min-height: 74px; }
+  .palco .garante { min-height: 92px; }
+  .garante small { display: block; margin: 0; }
   .palco .demo { margin: 0; width: 100%; }
   .demo { min-height: 480px; font-size: 14.5px; }
   .cabo small { font-size: 12px; }
@@ -520,7 +575,12 @@ footer { max-width: 1296px; margin: 0 auto; padding: 72px var(--margem) 36px; fo
   .fones { padding: 34px 0 44px; }
   .fone { width: 200px; margin: 24px -40px 0; }
   .fone.frente { width: 236px; margin: 0; }
-  .passos { grid-template-columns: 1fr; }
+  .passos, .ganha ul { grid-template-columns: 1fr; }
+  .ganha ul { gap: 10px; }
+  .ganha li { min-height: 0; padding: 20px; }
+  .ganha li p { padding-top: 6px; }
+  .garantia { grid-template-columns: 1fr; padding: 24px 22px; }
+  .garantia .mais { grid-column: auto; }
   .passos li { min-height: 0; }
   .na-paisagem { padding-top: 170px; }
   .controle > li { padding: 22px; }

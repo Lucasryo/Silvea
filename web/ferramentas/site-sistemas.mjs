@@ -4,7 +4,7 @@
  * fisioterapia tem a página da profissão, em `site-conteudo.mjs`. Nenhuma repete frase, pergunta ou desenho da outra.
  * Valem as regras de lá: só o que a Silvea faz hoje, e todo pedido passa pelo motor em `promessas.test.ts`.
  */
-import { cartao, cena, feito, lista, pix, TESTE } from './site-conteudo.mjs';
+import { cartao, cena, feito, lista, pix } from './site-conteudo.mjs';
 
 const tabela = (nome, alto, linhas) => ({ tipo: 'tabela', nome, alto, linhas });
 const texto = (...l) => ({ tipo: 'texto', l });
@@ -22,7 +22,7 @@ export const SISTEMAS = [
   {
     id: 'clinicas', caminho: 'sistema-para-clinicas', nome: 'Sistema para clínicas', foto: 'clinicas', publico: 'Clínicas com recepção e equipe',
     busca: ['Sistema para clínicas com equipe e recepção | Silvea',
-      `Sistema para clínicas com recepção, vários profissionais e gerência: agendas lado a lado, acesso por cargo, convênio e repasse. Teste por ${TESTE} dias.`],
+      'Sistema para clínicas com recepção, vários profissionais e gerência: agendas lado a lado, acesso por cargo, convênio e repasse. Sem fidelidade.'],
     titulo: 'Sistema para clínicas com equipe',
     abre: 'Uma pessoa marca, outra atende, outra recebe. A Silvea põe as três diante da mesma informação, e cada uma vê só a parte que é dela.',
     cenas: [
@@ -62,12 +62,12 @@ export const SISTEMAS = [
       ['O sistema calcula o repasse dos profissionais?', 'Calcula, a partir do plano Clínica. A conta sai do que foi atendido e recebido, e alguém da clínica confere antes de fechar.'],
       ['Serve para clínica com mais de uma profissão?', 'Serve. Você escolhe as profissões da casa, cada pessoa trabalha com as ferramentas da sua e a recepção vê a agenda de todas.'],
     ],
-    fim: ['Chame a recepção para testar junto.', 'É ela quem vai dizer em um dia se funciona.'],
+    fim: ['Chame a recepção para ver junto.', 'É ela quem vai dizer em um dia se funciona.'],
   },
   {
     id: 'consultorios', caminho: 'sistema-para-consultorios', nome: 'Sistema para consultórios', foto: 'consultorios', publico: 'Profissionais de saúde que atendem sozinhos',
     busca: ['Sistema para consultórios de quem atende sozinho | Silvea',
-      `Sistema para consultório sem recepção: agenda, prontuário, recibo e Pix no mesmo lugar, com um menu curto e um Assistente. Teste por ${TESTE} dias.`],
+      'Sistema para consultório sem recepção: agenda, prontuário, recibo e Pix no mesmo lugar, com um menu curto e um Assistente. Sem fidelidade.'],
     titulo: 'Sistema para consultórios sem recepção',
     abre: 'Você atende, marca, cobra e ainda responde mensagem. Aqui, o que é de equipe sai do menu, e o resto cabe no intervalo entre um paciente e outro.',
     cenas: [
@@ -116,7 +116,7 @@ export const SISTEMAS = [
   {
     id: 'fisioterapeuta', area: 'fisioterapia', caminho: 'sistema-para-fisioterapeuta', nome: 'Sistema para fisioterapeuta', foto: 'fisioterapeuta', publico: 'Fisioterapeutas autônomos',
     busca: ['Sistema para fisioterapeuta autônomo | Silvea',
-      `Para o fisioterapeuta que atende por conta própria, em sala ou em domicílio: dor, ângulo e força por sessão, exercício por link e pacote. Teste ${TESTE} dias.`],
+      'Para o fisioterapeuta que atende por conta própria, em sala ou em domicílio: dor, ângulo e força por sessão, exercício por link e pacote. Por mês.'],
     titulo: 'Sistema para fisioterapeuta autônomo',
     abre: 'Na sala alugada ou na casa do paciente, a ficha abre no seu celular. Você mede, anota e mostra à pessoa o quanto ela já andou.',
     cenas: [
