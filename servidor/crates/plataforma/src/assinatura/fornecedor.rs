@@ -1,0 +1,110 @@
+//! O que a Silvea precisa de quem cobra, dito sem o nome de ninguém. Trocar de fornecedor é escrever outro arquivo como
+//! `stripe.rs` com estas mesmas funções.
+
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+#[derive(Debug, Clone)]
+pub struct Falha {
+    /// Em português, sem segredo e sem dado de quem paga. Vai para o painel.
+    pub porque: String,
+    /// Tentar de novo não adianta.
+    pub de_vez: bool,
+}
+pub type Volta<T> = Result<T, Falha>;
+
+pub struct NovoCliente {
+    pub clinica: Uuid,
+    pub nome: String,
+    pub email: Option<String>,
+}
+
+/// A página de pagamento que vai ser aberta. O preço vai dito aqui, e não mora no fornecedor.
+pub struct Pedido {
+    /// Também é a chave que impede duas páginas pelo mesmo clique.
+    pub tentativa: Uuid,
+    pub cliente: String,
+    pub plano: String,
+    /// Centavos por mês.
+    pub valor: i64,
+    /// A primeira cobrança. `None` é na hora. Quem chama já conferiu que está a mais de 48 horas.
+    pub comeca: Option<OffsetDateTime>,
+    pub deu_certo: String,
+    pub desistiu: String,
+}
+
+pub struct Pagina {
+    pub fora: String,
+    pub ir: String,
+    pub expira_em: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComoFicou {
+    Aberta,
+    /// Terminou. Traz o número da assinatura, que ainda se lê com `assinatura`.
+    Assinou(String),
+    Venceu,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Situacao {
+    /// Assinou e o primeiro pagamento ainda não entrou.
+    Espera,
+    /// A primeira cobrança é adiante.
+    Marcada,
+    Ativa,
+    Atrasada,
+    Cancelada,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Como {
+    Cartao,
+    Boleto,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SituacaoDaFatura {
+    Aberta,
+    Paga,
+    Devolvida,
+    Contestada,
+    Perdida,
+}
+
+#[derive(Debug, Clone)]
+pub struct Fatura {
+    pub fora: String,
+    pub valor: i64,
+    pub situacao: SituacaoDaFatura,
+    pub de: Date,
+    pub ate: Date,
+    pub paga_em: Option<Date>,
+    pub ver: Option<String>,
+}
+
+/// A assinatura inteira como está agora lá fora. Os dias são de Brasília.
+#[derive(Debug, Clone)]
+pub struct Foto {
+    pub fora: String,
+    pub cliente: String,
+    pub situacao: Situacao,
+    pub valor: i64,
+    pub como: Option<Como>,
+    /// Os quatro últimos números do cartão.
+    pub final_do_cartao: Option<String>,
+    pub pago_ate: Option<Date>,
+    pub cobra_em: Option<Date>,
+    pub cancela_em: Option<Date>,
+    /// Da mais nova para a mais velha, até doze.
+    pub faturas: Vec<Fatura>,
+}
+
+/// O que se aproveita de um aviso: que chegou, e de quem perguntar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Aviso {
+    pub evento: String,
+    pub tipo: String,
+    pub cliente: Option<String>,
+}

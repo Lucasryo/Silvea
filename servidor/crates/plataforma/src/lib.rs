@@ -6,6 +6,7 @@ mod afazeres;
 mod ajuda;
 mod alertas;
 mod areas;
+mod assinatura;
 mod auditoria;
 mod canais;
 mod chamados;
