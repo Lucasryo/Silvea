@@ -4,7 +4,7 @@ mod comum;
 
 use apoio::Banca;
 use axum::http::{HeaderMap, StatusCode as S, header};
-use comum::{banca, codigo, contrata, entra};
+use comum::{banca, codigo, contrata, entra, versao_dos_termos};
 use nucleo::sessao::resume;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -33,7 +33,7 @@ fn ficha(visita: &Value, slug: &str) -> Value {
     json!({
         "visita": visita, "area": "nutricao", "jeito": "sozinho", "nome": "Clínica Quintal Verde", "slug": slug,
         "pessoa": "Lia Prado", "atende": true, "registro": { "conselho": "CRN", "numero": "12345", "uf": "SP" },
-        "email": "Lia@quintal.exemplo", "senha": "uma frase bem comprida", "pin": "4815", "termos": "2026-12-30",
+        "email": "Lia@quintal.exemplo", "senha": "uma frase bem comprida", "pin": "4815", "termos": versao_dos_termos(),
     })
 }
 fn com(mut v: Value, campo: &str, novo: Value) -> Value {
@@ -144,7 +144,8 @@ async fn do_convite_ate_dentro_da_clinica(dono: PgPool) {
     );
 
     assert_eq!(conta(&b, "select count(*) from expedientes e join clinicas c on c.id = e.clinica_id and c.slug = 'quintal-verde'").await, 5);
-    assert_eq!(conta(&b, "select count(*) from aceites where versao = '2026-12-30'").await, 1);
+    let aceita: String = sqlx::query_scalar("select versao from aceites").fetch_one(&b.dono).await.unwrap();
+    assert_eq!(aceita, versao_dos_termos());
     let (_, v) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
     assert_eq!(
         (&v["funil"]["criou"], &v["funil"]["paciente"], &v["convites"][0]["estado"]),
@@ -530,16 +531,18 @@ async fn o_plano_escolhido_no_site_e_o_que_a_clinica_recebe(dono: PgPool) {
     .execute(&b.dono)
     .await
     .unwrap();
-    sqlx::query("update abertura_porta set porta = 'aberta', plano_id = 'clinica', por_dia = 9")
-        .execute(&b.dono)
-        .await
-        .unwrap();
+    sqlx::query(
+        "update abertura_porta set porta = 'aberta', plano_id = 'clinica', por_dia = 9, teste_dias = 7",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
     let (_, v) = fora(&b, "/abertura/comeco", json!({})).await;
     assert_eq!(
         (ids(&v), &v["plano"]),
         (["essencial", "clinica", "rede"].map(String::from).to_vec(), &json!("clinica"))
     );
-    assert!(!v.to_string().contains("preco"), "preço não sai para fora: {v}");
+    assert!(!v.to_string().contains("90000"), "o preço combinado com uma clínica não sai para fora: {v}");
     let f = com(ficha(&v["visita"], "da-porta"), "conta", json!(acha_a_conta(&v["enigma"]["sal"])));
     for inventado in ["combinado", "gratis", ""] {
         let (st, r) = fora(&b, "/abertura/criar", com(f.clone(), "plano", json!(inventado))).await;

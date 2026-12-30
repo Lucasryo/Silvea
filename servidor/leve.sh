@@ -5,7 +5,7 @@ set -eu
 guarda=/obra/servidor/target/leve
 mkdir -p "$guarda"
 cd /obra
-lista() { find banco servidor -path servidor/target -prune -o -type f -print; }
+lista() { find banco servidor web -path servidor/target -prune -o -type f -print; }
 lista | while IFS= read -r f; do
   cmp -s "$f" "$guarda/$f" && continue
   mkdir -p "$guarda/$(dirname "$f")"

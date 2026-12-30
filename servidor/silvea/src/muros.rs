@@ -34,6 +34,7 @@ const PUBLICAS: &[(&str, &str, &str)] = &[
     ("POST", "/c/{codigo}", "o segredo do papel, digitado por quem confere"),
     ("GET", "/c/{codigo}/arquivo", "o arquivo que o validador do ITI busca"),
     ("GET", "/situacao", "a página pública de situação da Silvea"),
+    ("GET", "/oferta", "os preços e os anúncios que o site mostra a qualquer visitante"),
     ("GET", "/aberta/openapi.json", "a descrição da API aberta, igual para todo mundo"),
     ("POST", "/tv", "a TV da sala pede o código que a recepção confirma"),
     ("GET", "/app.webmanifest", "o manifesto do app, que o navegador lê sem sessão"),

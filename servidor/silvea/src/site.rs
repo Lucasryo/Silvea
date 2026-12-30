@@ -525,6 +525,10 @@ mod testes {
             }
             assert_eq!(pede(&b, "HEAD", RAIZ, rota, &[]).await.0, 404, "HEAD {rota}");
         }
+        // Os preços e a promoção o site pede daqui mesmo, sem sessão.
+        let (st, h, c) = le(&b, RAIZ, "/api/v1/oferta").await;
+        assert!(st == 200 && c.contains("planos"), "{c}");
+        assert_eq!(h[header::CACHE_CONTROL], "public, max-age=60");
         // A API fala com programa, e peça que falta não se guarda.
         let (st, _, c) = le(&b, RAIZ, "/api/v1/nada").await;
         assert!(st == 404 && c.contains("nao_encontrado"), "{c}");

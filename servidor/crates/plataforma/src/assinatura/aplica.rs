@@ -7,7 +7,10 @@ use sqlx::FromRow;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::fornecedor::{Como, Fatura, Foto, Situacao, SituacaoDaFatura};
+use super::{
+    cupons,
+    fornecedor::{Como, Fatura, Foto, Situacao, SituacaoDaFatura},
+};
 use crate::{
     Casa,
     clinicas::{avisa_plano, historia_de},
@@ -225,6 +228,40 @@ fn como_fica(
     }
 }
 
+/// O desconto da página que a clínica pagou.
+#[derive(FromRow)]
+struct Prometido {
+    valor: i64,
+    cheio: i64,
+    ate: Date,
+    cupom: Option<Uuid>,
+}
+
+/// Começou a valer: o que a página prometeu vira o desconto do contrato, e a assinatura guarda para quanto e quando volta.
+/// Boleto é pago dias depois, por isso vale a última página terminada, e não só a de agora.
+async fn prometido(tx: &mut Tx, clinica: Uuid) -> Resposta<Option<(Prometido, Option<String>)>> {
+    let p: Option<Prometido> = sqlx::query_as(
+        "select valor, cheio, desconto_ate as ate, cupom_id as cupom from ( \
+           select * from assinatura_tentativas where clinica_id = $1 and situacao = 'paga' order by criada_em desc limit 1) t \
+         where cheio is not null",
+    )
+    .bind(clinica)
+    .fetch_optional(&mut **tx)
+    .await?;
+    sqlx::query("update assinaturas set volta_para = $2, volta_em = $3 where clinica_id = $1")
+        .bind(clinica)
+        .bind(p.as_ref().map(|p| p.cheio))
+        .bind(p.as_ref().map(|p| p.ate))
+        .execute(&mut **tx)
+        .await?;
+    let Some(p) = p else { return Ok(None) };
+    let codigo = match p.cupom {
+        Some(c) => Some(cupons::usou(tx, clinica, c).await?),
+        None => None,
+    };
+    Ok(Some((p, codigo)))
+}
+
 /// Deixa tudo como a foto diz. `tentativa` é a página que a pessoa terminou, quando foi por ela que se chegou aqui, e
 /// `perguntada_em` é a hora do banco antes de a pergunta sair.
 pub async fn aplica(
@@ -285,15 +322,19 @@ pub async fn aplica(
     }
     faturas(&mut tx, clinica, foto).await?;
     grava(&mut tx, clinica, &a, a != g.a, perguntada_em).await?;
-    let do_contrato = n != k.c;
+    let dado = if comecou { prometido(&mut tx, clinica).await? } else { None };
+    // Desconto que alguém da Silvea deu já está no contrato. O do cupom entra agora, com o código como motivo.
+    let cupom = dado.as_ref().and_then(|(p, codigo)| codigo.as_ref().map(|c| (p, c)));
+    let do_contrato = n != k.c || cupom.is_some();
     let outro_plano = n.plano_id != k.c.plano_id;
     if do_contrato {
         // O valor combinado e o desconto eram do plano de antes: no novo vale o que a clínica viu e aceitou pagar.
         let versao: i32 = sqlx::query_scalar(
             "update contratos set situacao = $2, plano_id = $3, teste_ate = $4, aviso = $5, por_cobranca = $6, \
-               valor = case when $7 then null else valor end, desconto = case when $7 then null else desconto end, \
-               desconto_ate = case when $7 then null else desconto_ate end, \
-               desconto_motivo = case when $7 then null else desconto_motivo end, \
+               valor = case when $7 then null else valor end, \
+               desconto = case when $8::bigint is not null then $8 when $7 then null else desconto end, \
+               desconto_ate = case when $8::bigint is not null then $9 when $7 then null else desconto_ate end, \
+               desconto_motivo = case when $8::bigint is not null then $10 when $7 then null else desconto_motivo end, \
                versao = versao + 1 where clinica_id = $1 returning versao",
         )
         .bind(clinica)
@@ -303,6 +344,9 @@ pub async fn aplica(
         .bind(&n.aviso)
         .bind(n.por_cobranca)
         .bind(outro_plano)
+        .bind(cupom.map(|(p, _)| p.cheio - p.valor))
+        .bind(cupom.map(|(p, _)| p.ate))
+        .bind(cupom.map(|(_, c)| format!("Cupom {c}")))
         .fetch_one(&mut *tx)
         .await?;
         publica(&mut tx, clinica, "cache", clinica, versao).await?;
@@ -317,7 +361,10 @@ pub async fn aplica(
                 "assinatura": a.situacao, "cobra": a.valor })
         };
         let valor = k.valor.filter(|_| !outro_plano);
-        let d = json!({ "de": diz(&k.c, k.valor, &g.a), "para": diz(&n, valor, &a) });
+        let mut d = json!({ "de": diz(&k.c, k.valor, &g.a), "para": diz(&n, valor, &a) });
+        if let Some((_, c)) = cupom {
+            d["cupom"] = json!(c);
+        }
         historia_de(&mut tx, None, "assinatura_mudou", clinica, d, None, None).await?;
     }
     tx.commit().await?;

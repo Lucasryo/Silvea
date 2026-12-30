@@ -27,6 +27,8 @@ pub struct Pedido {
     pub plano: String,
     /// Centavos por mês.
     pub valor: i64,
+    /// Com desconto, por quantas cobranças ele vale e quanto fica depois. A pessoa lê isto antes de pagar.
+    pub desconto: Option<(u16, i64)>,
     /// A primeira cobrança. `None` é na hora. Quem chama já conferiu que está a mais de 48 horas.
     pub comeca: Option<OffsetDateTime>,
     pub deu_certo: String,

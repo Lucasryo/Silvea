@@ -5,6 +5,7 @@
 mod aplica;
 pub mod chega;
 pub mod conta;
+pub mod cupons;
 mod fornecedor;
 pub mod painel;
 pub mod rotas;

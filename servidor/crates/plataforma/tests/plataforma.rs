@@ -266,6 +266,8 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "clinicas",
         "comunicados",
         "contratos",
+        "cupom_usos",
+        "cupons",
         "ligacoes",
         "ligacoes_avisos",
         "ligacoes_calendarios",
@@ -312,6 +314,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "recursos",
         "recursos_clinica",
         "recursos_pedidos",
+        "site_banners",
     ];
     assert_eq!(le, espera);
     assert!(tabelas.len() > 40, "a lista precisa ser a de verdade: {}", tabelas.len());

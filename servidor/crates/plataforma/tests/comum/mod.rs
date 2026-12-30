@@ -2,6 +2,13 @@
 pub mod caixa;
 pub mod stripe;
 
+/// A versão dos termos que vale agora, do mesmo arquivo que o site mostra.
+pub fn versao_dos_termos() -> String {
+    let t: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../../web/src/vitrine/termos.json")).unwrap();
+    t["versao"].as_str().unwrap().to_owned()
+}
+
 use apoio::{Banca, codigo_de};
 use axum::http::{HeaderMap, StatusCode as S, header};
 use nucleo::novo_id;
@@ -25,6 +32,7 @@ pub async fn banca(dono: PgPool) -> Banca {
             .merge(plataforma::rota_do_tropeco())
             .merge(plataforma::rotas_da_assinatura(&app))
             .merge(plataforma::rotas_da_abertura(&app))
+            .merge(plataforma::rota_da_oferta(&app))
             .merge(identidade::rotas())
             .route("/quebra/{id}", axum::routing::get(quebra))
             .merge(identidade::rota_de_entrar())
