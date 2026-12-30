@@ -1,66 +1,551 @@
-//! O Stripe. Só fala e traduz: não lê nem escreve o banco.
+//! O Stripe. Só fala e traduz: não lê nem escreve o banco. Cada campo foi conferido em docs.stripe.com em 30/12/2026, na
+//! versão da API que vai em todo pedido.
+//!
+//! Só cartão. O boleto não guarda meio de pagamento sem cobrar, então não serve para quem ainda está em teste, e não se
+//! cobra sozinho no mês seguinte (docs.stripe.com/payments/boleto). Se um dia uma assinatura vier com boleto, a tradução
+//! daqui já não conta como paga a fatura que ainda está aberta.
 
-use nucleo::App;
-use time::OffsetDateTime;
+use std::{collections::HashMap, time::Duration};
+
+use hmac::{Hmac, KeyInit as _, Mac as _};
+use nucleo::{
+    App,
+    saida::{self, Method, Pedido as Ida, Url, header},
+};
+use serde_json::Value;
+use sha2::Sha256;
+use time::{Date, OffsetDateTime, UtcOffset};
 
 use super::{
     Conta,
-    fornecedor::{Aviso, ComoFicou, Falha, Foto, NovoCliente, Pagina, Pedido, Volta},
+    fornecedor::{
+        Aviso, Como, ComoFicou, Falha, Fatura, Foto, NovoCliente, Pagina, Pedido, Situacao, SituacaoDaFatura,
+        Volta,
+    },
 };
 
-fn ainda_nao<T>() -> Volta<T> {
-    Err(Falha { porque: "a cobrança ainda não fala com o fornecedor".into(), de_vez: true })
+/// Fixa: a conta pode mudar de versão no painel do Stripe sem mudar o que chega aqui.
+const VERSAO: &str = "2026-12-16.endive";
+const PRAZO: Duration = Duration::from_secs(15);
+/// Uma lista de pagamentos cheia fica bem abaixo disto. O que passar chega cortado, e não vale.
+const LE: usize = 4 * 1024 * 1024;
+/// Quanto um aviso pode demorar entre ser assinado e chegar.
+const TOLERANCIA_S: i64 = 5 * 60;
+
+type Campos<'a> = Vec<(&'a str, String)>;
+
+fn falha<T>(porque: impl Into<String>, de_vez: bool) -> Volta<T> {
+    Err(Falha { porque: porque.into(), de_vez })
 }
 
-/// A chave serve? Não muda nada lá.
-pub async fn prova(_app: &App, _c: &Conta) -> Volta<()> {
-    ainda_nao()
+/// O que o Stripe recusou, ou o que nem chegou nele.
+enum Nao {
+    Recusou { status: u16, tipo: String, codigo: String },
+    Falhou(Falha),
+}
+impl From<Nao> for Falha {
+    fn from(n: Nao) -> Self {
+        let (status, tipo, codigo) = match n {
+            Nao::Falhou(f) => return f,
+            Nao::Recusou { status, tipo, codigo } => (status, tipo, codigo),
+        };
+        // A mensagem deles fica de fora: em inglês, e às vezes com um pedaço da chave.
+        let (porque, de_vez) = match status {
+            401 => ("a chave não serve".into(), true),
+            403 => ("a chave não serve: falta permissão nela".into(), true),
+            404 => ("o Stripe não tem o que foi pedido".into(), true),
+            408 | 409 | 425 | 429 => ("o Stripe pediu para tentar daqui a pouco".into(), false),
+            500.. => ("o Stripe está com problema agora".into(), false),
+            _ if tipo == "idempotency_error" => ("a mesma tentativa voltou com outros dados".into(), true),
+            _ if codigo.is_empty() => (format!("o Stripe recusou o pedido ({status})"), true),
+            _ => (format!("o Stripe recusou o pedido ({status}, {codigo})"), true),
+        };
+        Self { porque, de_vez }
+    }
 }
 
-/// Repetir com a mesma clínica devolve o mesmo cliente.
-pub async fn cria_cliente(_app: &App, _c: &Conta, _n: &NovoCliente) -> Volta<String> {
-    ainda_nao()
+/// Uma ida. `chave` é o que faz o mesmo pedido, repetido, não valer duas vezes.
+async fn pede(
+    app: &App,
+    c: &Conta,
+    metodo: Method,
+    caminho: &str,
+    campos: Campos<'_>,
+    chave: Option<&str>,
+) -> Result<Value, Nao> {
+    let montagem = |porque: &str| Nao::Falhou(Falha { porque: porque.into(), de_vez: true });
+    let mut u: Url =
+        format!("{}/v1/{caminho}", c.endereco).parse().map_err(|_| montagem("o endereço não serve"))?;
+    if !campos.is_empty() {
+        u.query_pairs_mut().extend_pairs(campos);
+    }
+    let mut h = header::HeaderMap::new();
+    let mut quem = header::HeaderValue::from_str(&format!("Bearer {}", c.segredos.chave))
+        .map_err(|_| montagem("a chave não serve"))?;
+    quem.set_sensitive(true);
+    h.insert(header::AUTHORIZATION, quem);
+    h.insert("stripe-version", header::HeaderValue::from_static(VERSAO));
+    let mut corpo = vec![];
+    if metodo == Method::POST {
+        // A mesma escrita serve para o endereço e para o corpo.
+        corpo = u.query().unwrap_or_default().as_bytes().to_vec();
+        u.set_query(None);
+        h.insert(header::CONTENT_TYPE, header::HeaderValue::from_static("application/x-www-form-urlencoded"));
+    }
+    if let Some(k) = chave {
+        let k = header::HeaderValue::from_str(k).map_err(|_| montagem("a tentativa não serve"))?;
+        h.insert("idempotency-key", k);
+    }
+    let ida = Ida { metodo, cabecalhos: h, corpo, prazo: PRAZO, le: LE };
+    let veio = saida::manda(app, u, ida).await.map_err(|f| {
+        Nao::Falhou(match f {
+            saida::Falha::Endereco(p) => Falha { porque: p.into(), de_vez: false },
+            saida::Falha::Montagem => {
+                Falha { porque: "não deu para falar com o Stripe".into(), de_vez: true }
+            }
+            saida::Falha::Demorou => Falha { porque: "o Stripe demorou a responder".into(), de_vez: false },
+            saida::Falha::Caiu => Falha { porque: "a conversa com o Stripe caiu".into(), de_vez: false },
+        })
+    })?;
+    let v: Option<Value> = serde_json::from_slice(&veio.corpo).ok();
+    if !veio.certo() {
+        let codigo = |k: &str| {
+            let t = v.as_ref().and_then(|v| v["error"][k].as_str()).unwrap_or_default();
+            let serve = t.len() <= 80 && t.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+            if serve { t.to_owned() } else { String::new() }
+        };
+        return Err(Nao::Recusou { status: veio.status, tipo: codigo("type"), codigo: codigo("code") });
+    }
+    v.ok_or_else(|| {
+        Nao::Falhou(Falha { porque: "a resposta do Stripe não deu para ler".into(), de_vez: false })
+    })
 }
 
-pub async fn abre_pagina(_app: &App, _c: &Conta, _p: &Pedido) -> Volta<Pagina> {
-    ainda_nao()
+async fn le(app: &App, c: &Conta, caminho: &str, campos: Campos<'_>) -> Result<Value, Nao> {
+    pede(app, c, Method::GET, caminho, campos, None).await
 }
 
-pub async fn pagina(_app: &App, _c: &Conta, _fora: &str) -> Volta<ComoFicou> {
-    ainda_nao()
+/// Cria ou muda algo uma vez só. O Stripe guarda por um dia a primeira resposta de cada chave, mesmo quando ela foi um
+/// erro dele: por isso, depois de um erro desses, vale uma segunda chave, que também é sempre a mesma.
+async fn escreve(app: &App, c: &Conta, caminho: &str, campos: Campos<'_>, chave: &str) -> Volta<Value> {
+    match pede(app, c, Method::POST, caminho, campos.clone(), Some(chave)).await {
+        Err(Nao::Recusou { status: 500.., .. }) => {
+            Ok(pede(app, c, Method::POST, caminho, campos, Some(&format!("{chave}-2"))).await?)
+        }
+        r => Ok(r?),
+    }
+}
+
+/// O número entra no caminho do pedido: só letra, algarismo e traço baixo.
+fn numero(t: &str) -> Volta<&str> {
+    let serve = (3..=200).contains(&t.len())
+        && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    if serve { Ok(t) } else { falha("o número guardado não é do Stripe", true) }
+}
+
+/// Um campo que vem só com o número, ou inteiro quando se pede.
+fn id(v: &Value) -> Option<&str> {
+    v.as_str().or_else(|| v["id"].as_str()).filter(|t| (3..=200).contains(&t.len()))
+}
+
+fn texto(v: &Value) -> Volta<String> {
+    v.as_str().map_or_else(|| falha("a resposta do Stripe veio sem um campo", false), |t| Ok(t.to_owned()))
+}
+
+fn hora(v: &Value) -> Option<OffsetDateTime> {
+    OffsetDateTime::from_unix_timestamp(v.as_i64()?).ok()
+}
+
+/// O dia em Brasília, que não muda de hora desde 2019.
+fn dia(v: &Value) -> Option<Date> {
+    Some(hora(v)?.to_offset(UtcOffset::from_hms(-3, 0, 0).ok()?).date())
+}
+
+fn itens(v: &Value) -> &[Value] {
+    v["data"].as_array().map_or(&[], Vec::as_slice)
+}
+
+/// A chave serve? Lê um de cada coisa que a cobrança usa, para a falta de permissão aparecer agora, e confere se a página
+/// do cliente já foi salva no painel do Stripe. Não muda nada lá.
+pub async fn prova(app: &App, c: &Conta) -> Volta<()> {
+    for o_que in
+        ["customers", "checkout/sessions", "subscriptions", "invoices", "payment_intents", "disputes"]
+    {
+        le(app, c, o_que, vec![("limit", "1".into())]).await?;
+    }
+    let campos = vec![("is_default", "true".into()), ("active", "true".into()), ("limit", "1".into())];
+    let portal = le(app, c, "billing_portal/configurations", campos).await?;
+    if itens(&portal).is_empty() {
+        return falha(SEM_PORTAL, true);
+    }
+    Ok(())
+}
+const SEM_PORTAL: &str = "falta salvar o portal do cliente no painel do Stripe";
+
+/// Repetir com a mesma clínica e os mesmos dados devolve o mesmo cliente. Se os dados mudaram no meio, nasce outro, e o que
+/// ficou para trás não tem página nem assinatura.
+pub async fn cria_cliente(app: &App, c: &Conta, n: &NovoCliente) -> Volta<String> {
+    use sha2::Digest as _;
+    let mut campos = vec![("name", n.nome.clone()), ("metadata[clinica]", n.clinica.to_string())];
+    if let Some(e) = &n.email {
+        campos.push(("email", e.clone()));
+    }
+    let dados = Sha256::digest(format!("{}\n{}", n.nome, n.email.as_deref().unwrap_or_default()));
+    let resumo: String = dados.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    let v = escreve(app, c, "customers", campos, &format!("cliente-{}-{resumo}", n.clinica)).await?;
+    texto(&v["id"])
+}
+
+pub async fn abre_pagina(app: &App, c: &Conta, p: &Pedido) -> Volta<Pagina> {
+    if p.valor <= 0 {
+        // Valor zero abriria uma assinatura de graça.
+        return falha("o plano está sem preço", true);
+    }
+    // `expires_at` fica de fora: sem ele a página vale um dia, e o pedido repetido precisa ser igual ao primeiro.
+    let mut campos = vec![
+        ("mode", "subscription".into()),
+        ("customer", p.cliente.clone()),
+        ("client_reference_id", p.tentativa.to_string()),
+        ("locale", "pt-BR".into()),
+        ("allowed_payment_method_types[0]", "card".into()),
+        ("line_items[0][quantity]", "1".into()),
+        ("line_items[0][price_data][currency]", "brl".into()),
+        ("line_items[0][price_data][unit_amount]", p.valor.to_string()),
+        ("line_items[0][price_data][recurring][interval]", "month".into()),
+        ("line_items[0][price_data][product_data][name]", format!("Silvea, plano {}", p.plano)),
+        ("success_url", p.deu_certo.clone()),
+        ("cancel_url", p.desistiu.clone()),
+    ];
+    if let Some(t) = p.comeca {
+        campos.push(("subscription_data[trial_end]", t.unix_timestamp().to_string()));
+    }
+    let v = escreve(app, c, "checkout/sessions", campos, &format!("pagina-{}", p.tentativa)).await?;
+    let expira_em = hora(&v["expires_at"]);
+    let Some(expira_em) = expira_em else { return falha("a página de pagamento veio sem prazo", false) };
+    Ok(Pagina { fora: texto(&v["id"])?, ir: texto(&v["url"])?, expira_em })
+}
+
+fn como_ficou(v: &Value) -> Volta<ComoFicou> {
+    match (v["status"].as_str(), id(&v["subscription"])) {
+        (Some("open"), _) => Ok(ComoFicou::Aberta),
+        (Some("complete"), Some(s)) => Ok(ComoFicou::Assinou(s.to_owned())),
+        (Some("expired"), _) => Ok(ComoFicou::Venceu),
+        _ => falha("a página de pagamento está numa situação que a Silvea não conhece", false),
+    }
+}
+
+pub async fn pagina(app: &App, c: &Conta, fora: &str) -> Volta<ComoFicou> {
+    como_ficou(&le(app, c, &format!("checkout/sessions/{}", numero(fora)?), vec![]).await?)
 }
 
 /// Fecha a página para ninguém mais pagar por ela. Já paga ou já vencida não é falha: devolve como ficou.
-pub async fn fecha_pagina(_app: &App, _c: &Conta, _fora: &str) -> Volta<ComoFicou> {
-    ainda_nao()
+pub async fn fecha_pagina(app: &App, c: &Conta, fora: &str) -> Volta<ComoFicou> {
+    let caminho = format!("checkout/sessions/{}/expire", numero(fora)?);
+    match pede(app, c, Method::POST, &caminho, vec![], None).await {
+        Ok(v) => como_ficou(&v),
+        // Só fecha a que está aberta. As outras respondem com recusa, e aí a pergunta diz qual das duas é.
+        Err(Nao::Recusou { status: 400, .. }) => match pagina(app, c, fora).await? {
+            ComoFicou::Aberta => falha("a página de pagamento ainda não fechou", false),
+            f => Ok(f),
+        },
+        Err(n) => Err(n.into()),
+    }
 }
 
-pub async fn assinatura(_app: &App, _c: &Conta, _fora: &str) -> Volta<Foto> {
-    ainda_nao()
+pub async fn assinatura(app: &App, c: &Conta, fora: &str) -> Volta<Foto> {
+    let fora = numero(fora)?;
+    let caminho = format!("subscriptions/{fora}");
+    let (s, f) = tokio::try_join!(
+        le(
+            app,
+            c,
+            &caminho,
+            vec![
+                ("expand[0]", "default_payment_method".into()),
+                ("expand[1]", "customer.invoice_settings.default_payment_method".into()),
+            ],
+        ),
+        // Vêm da mais nova para a mais velha.
+        le(
+            app,
+            c,
+            "invoices",
+            vec![
+                ("subscription", fora.to_owned()),
+                ("limit", "24".into()),
+                ("expand[0]", "data.payments".into())
+            ],
+        ),
+    )?;
+    let mut mexidos = HashMap::new();
+    if itens(&f).iter().any(|f| f["status"] == "paid" && f["total"].as_i64() > Some(0)) {
+        let Some(cliente) = id(&s["customer"]) else { return falha("a assinatura veio sem cliente", false) };
+        mexidos = devolvidos(app, c, cliente).await?;
+    }
+    traduz(&s, itens(&f), &mexidos)
 }
 
-/// Onde a gerência troca o cartão, vê os recibos e cancela.
-pub async fn portal(_app: &App, _c: &Conta, _cliente: &str, _volta: &str) -> Volta<String> {
-    ainda_nao()
+/// Os pagamentos deste cliente que entraram e saíram de novo. A fatura continua `paid` lá: quem conta é a cobrança.
+async fn devolvidos(app: &App, c: &Conta, cliente: &str) -> Volta<HashMap<String, SituacaoDaFatura>> {
+    let campos = vec![
+        ("customer", cliente.to_owned()),
+        ("limit", "100".into()),
+        ("expand[0]", "data.latest_charge".into()),
+    ];
+    let l = le(app, c, "payment_intents", campos).await?;
+    let mut mexidos = HashMap::new();
+    for p in itens(&l) {
+        let (Some(pi), cobranca) = (id(p), &p["latest_charge"]) else { continue };
+        // Devolvida em parte ainda é paga.
+        if cobranca["refunded"] == true {
+            mexidos.insert(pi.to_owned(), SituacaoDaFatura::Devolvida);
+        } else if cobranca["disputed"] == true {
+            let campos = vec![("payment_intent", pi.to_owned()), ("limit", "10".into())];
+            let d = le(app, c, "disputes", campos).await?;
+            // Enquanto se discute, o dinheiro sai da conta. Pergunta do banco (`warning_`) não tira nada, e ganha volta.
+            let saiu = |d: &Value| {
+                let s = d["status"].as_str().unwrap_or_default();
+                !(s.starts_with("warning_") || s == "won" || s == "prevented")
+            };
+            if itens(&d).iter().any(saiu) {
+                mexidos.insert(pi.to_owned(), SituacaoDaFatura::Contestada);
+            }
+        }
+    }
+    Ok(mexidos)
+}
+
+/// O período que a fatura cobre está na linha da mensalidade: o da fatura inteira, na primeira, é só o instante dela.
+fn periodo(f: &Value) -> Option<(Date, Date)> {
+    let da_linha = |l: &Value| {
+        let acerto = l["parent"]["subscription_item_details"]["proration"] == true;
+        let (de, ate) = (l["period"]["start"].as_i64()?, l["period"]["end"].as_i64()?);
+        (!acerto && ate > de).then_some((ate, de))
+    };
+    let (ate, de) = itens(&f["lines"])
+        .iter()
+        .filter_map(da_linha)
+        .max()
+        .or_else(|| Some((f["period_end"].as_i64()?, f["period_start"].as_i64()?)))?;
+    Some((dia(&de.into())?, dia(&ate.into())?))
+}
+
+fn da_fatura(f: &Value, mexidos: &HashMap<String, SituacaoDaFatura>) -> SituacaoDaFatura {
+    match f["status"].as_str() {
+        Some("paid") => {
+            let pagos = itens(&f["payments"]).iter().filter(|p| p["status"] == "paid");
+            let achou = pagos.filter_map(|p| mexidos.get(id(&p["payment"]["payment_intent"])?)).next();
+            achou.copied().unwrap_or(SituacaoDaFatura::Paga)
+        }
+        Some("open") => SituacaoDaFatura::Aberta,
+        // `void` e `uncollectible`: ninguém vai cobrar mais.
+        _ => SituacaoDaFatura::Perdida,
+    }
+}
+
+/// O que veio de lá, nas palavras daqui. `faturas` vem da mais nova para a mais velha.
+fn traduz(s: &Value, faturas: &[Value], mexidos: &HashMap<String, SituacaoDaFatura>) -> Volta<Foto> {
+    use SituacaoDaFatura::{Aberta, Devolvida, Paga};
+    let (Some(fora), Some(cliente)) = (id(s), id(&s["customer"])) else {
+        return falha("a assinatura veio sem número", false);
+    };
+    let item = &s["items"]["data"][0];
+    let Some(preco) = item["price"]["unit_amount"].as_i64() else {
+        return falha("a assinatura veio sem preço", false);
+    };
+    // A de valor zero é a do teste, e o rascunho ainda vai virar cobrança: nenhuma das duas diz se pagou.
+    let valem: Vec<&Value> =
+        faturas.iter().filter(|f| f["status"] != "draft" && f["total"].as_i64() > Some(0)).collect();
+    // A anulada nunca foi devida, e a que ninguém tentou receber ainda não está atrasada.
+    let devida =
+        valem.iter().find(|f| f["status"] != "void" && (f["status"] != "open" || f["attempted"] != false));
+    let entrou = |f: &Value| matches!(da_fatura(f, mexidos), Paga | Devolvida);
+    let ja_entrou = valem.iter().any(|f| f["status"] == "paid");
+
+    let de_que = [&s["default_payment_method"], &s["customer"]["invoice_settings"]["default_payment_method"]]
+        .into_iter()
+        .find(|m| m.is_object());
+    let tem_meio =
+        de_que.is_some() || !s["default_source"].is_null() || !s["customer"]["default_source"].is_null();
+
+    let situacao = match s["status"].as_str() {
+        Some("trialing") if tem_meio => Situacao::Marcada,
+        Some("trialing" | "incomplete") => Situacao::Espera,
+        // `active` quer dizer que o período começou, e não que o dinheiro entrou. Devolver é escolha da Silvea, e não
+        // deixa ninguém em atraso; contestar tira o dinheiro, e deixa.
+        Some("active") => match devida {
+            Some(f) if entrou(f) => Situacao::Ativa,
+            Some(f) if da_fatura(f, mexidos) == Aberta && !ja_entrou => Situacao::Espera,
+            Some(_) => Situacao::Atrasada,
+            // O teste acabou agora, e a primeira cobrança sai dentro de uma hora.
+            None if !s["trial_end"].is_null() => Situacao::Marcada,
+            None => Situacao::Espera,
+        },
+        Some("past_due" | "unpaid") => Situacao::Atrasada,
+        // Parou de cobrar sem terminar: não paga mais, e pode voltar. Quem nunca pagou continua como estava.
+        Some("paused") if ja_entrou => Situacao::Atrasada,
+        Some("paused") => Situacao::Espera,
+        Some("canceled" | "incomplete_expired") => Situacao::Cancelada,
+        _ => return falha("a assinatura está numa situação que a Silvea não conhece", false),
+    };
+
+    // Desde 2025 o período mora no item, e não na assinatura.
+    let vira = &item["current_period_end"];
+    let cancela_em = if situacao == Situacao::Cancelada {
+        dia(&s["ended_at"]).or_else(|| dia(&s["canceled_at"]))
+    } else {
+        dia(&s["cancel_at"]).or_else(|| (s["cancel_at_period_end"] == true).then(|| dia(vira)).flatten())
+    };
+    let cobra_em = match situacao {
+        Situacao::Marcada => dia(&s["trial_end"]),
+        Situacao::Ativa => dia(vira),
+        Situacao::Atrasada => valem
+            .iter()
+            .filter(|f| f["status"] == "open")
+            .filter_map(|f| f["next_payment_attempt"].as_i64())
+            .min()
+            .and_then(|t| dia(&t.into())),
+        Situacao::Espera | Situacao::Cancelada => None,
+    }
+    .filter(|c| situacao == Situacao::Atrasada || cancela_em.is_none_or(|t| *c < t));
+
+    let mut l = vec![];
+    for f in &valem {
+        let (Some(fora), Some((de, ate))) = (id(f), periodo(f)) else {
+            return falha("uma fatura veio sem período", false);
+        };
+        let situacao = da_fatura(f, mexidos);
+        let paga_em = dia(&f["status_transitions"]["paid_at"])
+            .or_else(|| (f["status"] == "paid").then(|| dia(&f["created"])).flatten());
+        let ver = f["hosted_invoice_url"].as_str();
+        let ver = ver.filter(|u| u.starts_with("http") && u.len() <= 2000).map(str::to_owned);
+        let valor = f["amount_due"].as_i64().unwrap_or(0).max(0);
+        l.push(Fatura { fora: fora.to_owned(), valor, situacao, de, ate, paga_em, ver });
+    }
+    let pago_ate = l.iter().filter(|f| f.situacao == Paga).map(|f| f.ate).max();
+    l.truncate(12);
+
+    let como = de_que.and_then(|m| match m["type"].as_str() {
+        Some("card") => Some(Como::Cartao),
+        Some("boleto") => Some(Como::Boleto),
+        _ => None,
+    });
+    let final_do_cartao =
+        de_que.and_then(|m| m["card"]["last4"].as_str()).filter(|f| f.len() <= 4).map(str::to_owned);
+    Ok(Foto {
+        fora: fora.to_owned(),
+        cliente: cliente.to_owned(),
+        situacao,
+        valor: preco * item["quantity"].as_i64().unwrap_or(1),
+        como,
+        final_do_cartao,
+        pago_ate,
+        cobra_em,
+        cancela_em,
+        faturas: l,
+    })
+}
+
+/// Onde a gerência troca o cartão, vê os recibos e cancela. O que aparece lá se escolhe no painel do Stripe.
+pub async fn portal(app: &App, c: &Conta, cliente: &str, volta: &str) -> Volta<String> {
+    let campos = vec![
+        ("customer", numero(cliente)?.to_owned()),
+        ("return_url", volta.to_owned()),
+        ("locale", "pt-BR".into()),
+    ];
+    match pede(app, c, Method::POST, "billing_portal/sessions", campos, None).await {
+        Ok(v) => texto(&v["url"]),
+        // Sem o portal salvo no painel deles, a recusa vem sem código nenhum.
+        Err(Nao::Recusou { status: 400, codigo, .. }) if codigo.is_empty() => falha(SEM_PORTAL, true),
+        Err(n) => Err(n.into()),
+    }
 }
 
 /// Passa a cobrar outro valor da próxima vez. Nada é cobrado agora.
-pub async fn muda_valor(_app: &App, _c: &Conta, _fora: &str, _valor: i64) -> Volta<()> {
-    ainda_nao()
+pub async fn muda_valor(app: &App, c: &Conta, fora: &str, valor: i64) -> Volta<()> {
+    if valor <= 0 {
+        return falha("o plano está sem preço", true);
+    }
+    let caminho = format!("subscriptions/{}", numero(fora)?);
+    let s = le(app, c, &caminho, vec![]).await?;
+    if matches!(s["status"].as_str(), Some("canceled" | "incomplete_expired")) {
+        return falha("a assinatura já terminou", true);
+    }
+    let item = &s["items"]["data"][0];
+    let (Some(linha), Some(preco), Some(produto)) =
+        (id(item), id(&item["price"]), id(&item["price"]["product"]))
+    else {
+        return falha("a assinatura veio sem preço", false);
+    };
+    if item["price"]["unit_amount"] == valor && item["quantity"] == 1 {
+        return Ok(());
+    }
+    let campos = vec![
+        ("items[0][id]", linha.to_owned()),
+        ("items[0][quantity]", "1".into()),
+        ("items[0][price_data][currency]", "brl".into()),
+        ("items[0][price_data][product]", produto.to_owned()),
+        ("items[0][price_data][unit_amount]", valor.to_string()),
+        ("items[0][price_data][recurring][interval]", "month".into()),
+        ("proration_behavior", "none".into()),
+    ];
+    // Cada mudança cria um preço novo: com o de antes na chave, ir e voltar no mesmo dia são pedidos diferentes.
+    escreve(app, c, &caminho, campos, &format!("valor-{linha}-{preco}-{valor}")).await?;
+    Ok(())
 }
 
 /// Para de cobrar já. Não devolve o que entrou. Já cancelada não é falha.
-pub async fn cancela(_app: &App, _c: &Conta, _fora: &str) -> Volta<()> {
-    ainda_nao()
+pub async fn cancela(app: &App, c: &Conta, fora: &str) -> Volta<()> {
+    let caminho = format!("subscriptions/{}", numero(fora)?);
+    match pede(app, c, Method::DELETE, &caminho, vec![], None).await {
+        Ok(_) => Ok(()),
+        Err(n @ Nao::Recusou { status: 400 | 404, .. }) => {
+            let s = le(app, c, &caminho, vec![]).await?;
+            let terminou = matches!(s["status"].as_str(), Some("canceled" | "incomplete_expired"));
+            if terminou { Ok(()) } else { Err(n.into()) }
+        }
+        Err(n) => Err(n.into()),
+    }
 }
 
-/// O aviso veio mesmo do Stripe, e agora? Confere o corpo como chegou, antes de ler qualquer coisa dele.
+/// O aviso veio mesmo do Stripe, e agora? Confere o corpo como chegou, antes de ler qualquer coisa dele. O cabeçalho é
+/// `t=<hora>,v1=<hex>`, com um `v1` para cada segredo que vale durante a troca, e outras partes que não provam nada.
 #[must_use]
-pub fn confere_aviso(
-    _segredo: &str,
-    _corpo: &[u8],
-    _cabecalho: &str,
-    _agora: OffsetDateTime,
-) -> Option<Aviso> {
-    None
+pub fn confere_aviso(segredo: &str, corpo: &[u8], cabecalho: &str, agora: OffsetDateTime) -> Option<Aviso> {
+    // Sem segredo, qualquer um saberia assinar.
+    if segredo.is_empty() || cabecalho.len() > 4000 {
+        return None;
+    }
+    let partes = || cabecalho.split(',').filter_map(|p| p.trim().split_once('='));
+    let t = partes().find(|(k, _)| *k == "t")?.1;
+    let mut m = Hmac::<Sha256>::new_from_slice(segredo.as_bytes()).ok()?;
+    m.update(t.as_bytes());
+    m.update(b".");
+    m.update(corpo);
+    // `verify_slice` leva o mesmo tempo para qualquer engano.
+    let certo = partes()
+        .filter(|(k, _)| *k == "v1")
+        .any(|(_, h)| hexa(h).is_some_and(|h| m.clone().verify_slice(&h).is_ok()));
+    let passou = agora.unix_timestamp().checked_sub(t.parse().ok()?)?;
+    if !certo || !(-TOLERANCIA_S..=TOLERANCIA_S).contains(&passou) {
+        return None;
+    }
+    let v: Value = serde_json::from_slice(corpo).ok()?;
+    let objeto = &v["data"]["object"];
+    let cliente = if objeto["object"] == "customer" { id(objeto) } else { id(&objeto["customer"]) };
+    Some(Aviso {
+        evento: id(&v["id"])?.to_owned(),
+        tipo: v["type"].as_str().filter(|t| !t.is_empty())?.chars().take(100).collect(),
+        cliente: cliente.map(str::to_owned),
+    })
 }
+
+fn hexa(t: &str) -> Option<Vec<u8>> {
+    if t.len() != 64 || !t.is_ascii() {
+        return None;
+    }
+    (0..64).step_by(2).map(|i| u8::from_str_radix(&t[i..i + 2], 16).ok()).collect()
+}
+
+#[cfg(test)]
+mod testes;

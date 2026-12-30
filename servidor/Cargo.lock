@@ -3113,6 +3113,7 @@ version = "0.1.0"
 dependencies = [
  "apoio",
  "axum",
+ "hmac",
  "identidade",
  "lettre",
  "nucleo",
@@ -3120,6 +3121,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "time",
  "tokio",
