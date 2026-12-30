@@ -44,6 +44,8 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
             // O aviso de quem cobra chega antes de se saber de que clínica é, e sem dizer.
             "assinatura_avisos",
             "clinicas",
+            // O código e o que ele dá são da Silvea. Quem digitou fica em `cupom_usos`, com dono.
+            "cupons",
             "ligacoes_paradas",
             "medicamentos",
             "municipios",
@@ -71,13 +73,15 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
             "plataforma_sessoes",
             "plataforma_tarefas",
             "plataforma_usuarios",
-            "recursos"
+            "recursos",
+            // O que o site anuncia, para quem ainda nem é clínica.
+            "site_banners"
         ]
     );
     // O que é da plataforma fica com ela: o servidor das clínicas só lê o próprio contrato e os planos.
     let abertas: Vec<String> = sqlx::query_scalar(
         "select c.relname::text from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' \
-           and c.relname like 'plataforma%' and has_table_privilege('silvea_app', c.oid, 'select,insert,update,delete')",
+           and (c.relname like 'plataforma%' or c.relname in ('cupons', 'site_banners')) and has_table_privilege('silvea_app', c.oid, 'select,insert,update,delete')",
     )
     .fetch_all(&dono)
     .await
