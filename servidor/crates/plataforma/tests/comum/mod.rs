@@ -1,4 +1,6 @@
 #![allow(clippy::unwrap_used, dead_code)]
+pub mod stripe;
+
 use apoio::{Banca, codigo_de};
 use axum::http::{HeaderMap, StatusCode as S, header};
 use nucleo::novo_id;

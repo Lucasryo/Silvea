@@ -41,8 +41,8 @@ pub async fn conta(casa: &Casa) -> Resposta<Option<Conta>> {
             .await?;
     let Some((J(campos), fechado)) = l else { return Ok(None) };
     let claro = casa.app.cofre()?.abre(SEGREDO, &fechado)?;
-    let segredos = serde_json::from_slice(&claro)
-        .map_err(|_| Erro::Interno("a chave da cobrança não abriu".into()))?;
+    let segredos =
+        serde_json::from_slice(&claro).map_err(|_| Erro::Interno("a chave da cobrança não abriu".into()))?;
     let de_mentira = campos.endereco.filter(|_| !casa.app.config.cookie_seguro);
     let endereco = de_mentira.unwrap_or_else(|| NO_AR.into()).trim_end_matches('/').to_owned();
     Ok(Some(Conta { endereco, segredos }))
