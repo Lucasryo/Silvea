@@ -537,7 +537,7 @@ impl Silvea {
                 dados(&[("Vencimento", &format!("{}, {}", vence.semana(), vence.data()))]),
                 botao("Ver a mensalidade", &link),
             ],
-            fim: "Já pagou? Então está tudo certo. A Silvea não cobra nem para a clínica sozinha.",
+            fim: "Já pagou? Então está tudo certo. Este aviso não muda nada no seu acesso.",
             leva: Some(&link),
             quem: None,
         })

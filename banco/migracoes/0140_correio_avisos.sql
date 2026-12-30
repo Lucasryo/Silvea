@@ -155,6 +155,15 @@ create trigger avisa_incidente_novo after insert on plataforma_incidentes for ea
 create trigger avisa_incidente after update on plataforma_incidentes for each row
   when (old.publico is distinct from new.publico or old.fechou_em is distinct from new.fechou_em) execute function avisa_incidente();
 
+-- Não há mensalidade a lembrar: quem assina, ou já assinou, é avisado por quem cobra e por Meu plano, e o mês pago não se cobra.
+-- Vale ao pôr na fila e de novo na hora de mandar, porque a clínica pode pagar ou assinar no meio.
+create function sem_mensalidade_a_lembrar(p_clinica uuid, p_dia date) returns boolean language sql stable as $$
+  select exists (select from assinaturas s where s.clinica_id = p_clinica and s.situacao <> 'espera')
+    or exists (select from plataforma_faturas f where f.clinica_id = p_clinica and f.mes = date_trunc('month', p_dia)::date
+      and f.situacao in ('paga', 'perdoada'))
+$$;
+revoke execute on function sem_mensalidade_a_lembrar(uuid, date) from public;
+
 -- O que está na hora, uma vez cada, com três minutos para quem pegou. Segurança vai na frente e não conta no limite do dia.
 create function avisos_na_vez(p_cabem int, p_por_dia int)
 returns table (clinica uuid, id uuid, tipo text, usuario uuid, para text, alvo uuid, dados jsonb, versao int, casa text, dominio text,
@@ -163,6 +172,7 @@ language sql security definer set search_path = public, pg_temp as $$
   with velhos as (
     update correio_avisos a set situacao = 'desistiu'
     where a.situacao = 'espera' and a.proxima_em <= now() and (a.vale_ate < now()
+      or case when a.tipo = 'vencimento' then sem_mensalidade_a_lembrar(a.clinica_id, (a.dados ->> 'dia')::date) else false end
       or not exists (select from clinicas c where c.id = a.clinica_id and c.ativa and not (c.suspensa and a.alvo_id is not null))
       or a.usuario_id is not null and a.tipo <> 'email_trocado' and not exists (
         select from usuarios u where u.clinica_id = a.clinica_id and u.id = a.usuario_id and u.ativo and u.email = a.email))
@@ -174,6 +184,7 @@ language sql security definer set search_path = public, pg_temp as $$
       extract(epoch from (now() at time zone c.fuso) - (now() at time zone 'UTC'))::int as fuso from correio_avisos a
     join clinicas c on c.id = a.clinica_id and c.ativa and not (c.suspensa and a.alvo_id is not null)
     where a.situacao = 'espera' and a.proxima_em <= now() and a.vale_ate >= now()
+      and not case when a.tipo = 'vencimento' then sem_mensalidade_a_lembrar(a.clinica_id, (a.dados ->> 'dia')::date) else false end
       and (aviso_de_seguranca(a.tipo) or (select n from hoje) < p_por_dia)
       and (a.usuario_id is null or a.tipo = 'email_trocado' or exists (
         select from usuarios u where u.clinica_id = a.clinica_id and u.id = a.usuario_id and u.ativo and u.email = a.email))
@@ -205,15 +216,13 @@ create function prepara_avisos() returns void language plpgsql
 security definer set search_path = public, pg_temp as $$
 declare hoje date := (now() at time zone 'America/Sao_Paulo')::date;
 begin
-  -- Quem assina com cartão já é avisado por quem cobra, e quem está em teste ou já pagou não deve nada.
+  -- Quem está em teste não deve nada, e quem assina ou já pagou não precisa de lembrete.
   perform avisa_da_silvea(v.clinica_id, null, 'vencimento', to_char(v.vence, 'YYYY-MM'), jsonb_build_object('dia', v.vence),
     greatest(now(), (hoje + time '09:00') at time zone 'America/Sao_Paulo'), (v.vence + 1)::timestamp at time zone 'America/Sao_Paulo')
   from (select k.clinica_id, k.teste_ate, (date_trunc('month', hoje) + case when k.dia_vence < extract(day from hoje) then interval '1 month' else interval '0' end)::date
       + k.dia_vence - 1 as vence from contratos k where k.situacao in ('ativa', 'atencao')) v
   where v.vence <= hoje + 3 and coalesce(v.teste_ate, hoje - 1) < v.vence and coalesce(receita_vale(v.clinica_id, v.vence), 0) > 0
-    and not exists (select from assinaturas s where s.clinica_id = v.clinica_id and s.situacao in ('marcada', 'ativa', 'atrasada'))
-    and not exists (select from plataforma_faturas f where f.clinica_id = v.clinica_id and f.mes = date_trunc('month', v.vence)::date
-      and f.situacao in ('paga', 'perdoada'));
+    and not sem_mensalidade_a_lembrar(v.clinica_id, v.vence);
 
   -- De dia, na hora da clínica. Quem marcou nas últimas 24 horas acabou de receber o aviso.
   insert into correio_avisos (clinica_id, tipo, alvo_id, chave, vale_ate)

@@ -11,6 +11,7 @@ use comum::{
     banca,
     caixa::{Correio, SENHA, confirmado, lido, liga, poe_senha, qual},
     codigo, contrata, entra,
+    stripe::Stripe,
 };
 use nucleo::{Cargo, novo_id};
 use serde_json::{Value, json};
@@ -71,6 +72,18 @@ impl Cena {
         let (st, _, v) = self.b.pede_cru("painel", Some(&self.painel), metodo, rota, Some(corpo)).await;
         assert!(st.is_success(), "{metodo} {rota}: {st} {v}");
         v
+    }
+    /// A mensalidade da primeira clínica vence hoje, ou no dia 1º se hoje passa do 28. A outra segue em teste.
+    async fn com_mensalidade_perto(&self) {
+        let k = self.b.casas[0].id;
+        self.roda(&format!(
+            "update contratos set dia_vence = case when extract(day from h) <= 28 then extract(day from h)::int else 1 end, \
+                 nasceu_em_teste = clinica_id <> '{k}', teste_ate = case when clinica_id <> '{k}' then current_date + 40 end \
+               from (select now() at time zone 'America/Sao_Paulo' as h) x; \
+             insert into plataforma_receita (clinica_id, quando, tipo, contava, conta, de, para, cheio) \
+               select id, now() - interval '1 minute', 'entrou', false, true, 0, 100, 100 from clinicas"
+        ))
+        .await;
     }
     async fn entra_de(&self, email: &str, navegador: &str) {
         let p = Request::post("/entrar")
@@ -275,19 +288,92 @@ async fn o_painel_conta_da_ajuda_do_plano_e_do_vencimento(dono: PgPool) {
     }
 
     // A mensalidade: perto do dia, uma vez no mês, só a quem deve. A vizinha ainda está em teste.
-    c.roda(&format!(
-        "update contratos set dia_vence = case when extract(day from h) <= 28 then extract(day from h)::int else 1 end, \
-             nasceu_em_teste = clinica_id <> '{k}', teste_ate = case when clinica_id <> '{k}' then current_date + 40 end \
-           from (select now() at time zone 'America/Sao_Paulo' as h) x; \
-         insert into plataforma_receita (clinica_id, quando, tipo, contava, conta, de, para, cheio) \
-           select id, now() - interval '1 minute', 'entrou', false, true, 0, 100, 100 from clinicas"
-    ))
-    .await;
+    c.com_mensalidade_perto().await;
     c.roda("select prepara_avisos(); select prepara_avisos()").await;
     let m = c.chega_uma(GERENCIA, "vencimento").await;
     assert!(!m.contains("R$"), "o valor se vê lá dentro: {m}");
     c.roda("select prepara_avisos()").await;
     c.nada("uma vez no mês").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vencimento_so_a_quem_ainda_deve(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    c.com_mensalidade_perto().await;
+    let k = c.b.casas[0].id;
+    let assina = |s: &str| {
+        format!(
+            "insert into assinaturas (clinica_id, fornecedor, cliente, fora, situacao, plano_id, valor, atrasada_desde) \
+               values ('{k}', 'stripe', 'cus_1', 'sub_1', '{s}', 'essencial', 100, \
+                 case when '{s}' in ('atrasada', 'cancelada') then current_date end)"
+        )
+    };
+    // `meses` conta a partir do mês que vence.
+    let fatura = |s: &str, meses: i32| {
+        format!(
+            "insert into plataforma_faturas (clinica_id, mes, valor, situacao, em, como) \
+               select '{k}', m, 100, '{s}', case when '{s}' = 'paga' then m end, case when '{s}' = 'paga' then 'Pix' end \
+               from (select (date_trunc('month', h) + make_interval(months => {meses} + (extract(day from h) > 28)::int))::date as m \
+                 from (select now() at time zone 'America/Sao_Paulo' as h) x) y"
+        )
+    };
+    let limpa = "delete from assinaturas; delete from plataforma_faturas; delete from correio_avisos";
+    let prepara = "select prepara_avisos()";
+    let na_fila = "select count(*) from correio_avisos where tipo = 'vencimento' and situacao = 'espera'";
+
+    let quites = ["marcada", "ativa", "atrasada", "cancelada"].map(|s| (s, assina(s)));
+    for (qual, sql) in quites.into_iter().chain(["paga", "perdoada"].map(|s| (s, fatura(s, 0)))) {
+        c.roda(&sql).await;
+        c.roda(prepara).await;
+        c.nada(&format!("{qual} antes do aviso")).await;
+        c.roda(limpa).await;
+
+        // O aviso já esperava a hora quando a clínica assinou ou pagou.
+        c.roda(prepara).await;
+        assert_eq!(c.conta(na_fila).await, 1, "{qual}");
+        c.roda(&sql).await;
+        c.nada(&format!("{qual} com o aviso na fila")).await;
+        assert_eq!(c.conta(na_fila).await, 0, "{qual}: o aviso não fica esperando");
+        c.roda(limpa).await;
+    }
+
+    // Só abriu a página de pagar, a conta segue aberta, ou o pago foi o mês de antes: ainda deve, e recebe um só.
+    for (qual, sql) in
+        [("espera", assina("espera")), ("aberta", fatura("aberta", 0)), ("mês de antes", fatura("paga", -1))]
+    {
+        c.roda(&sql).await;
+        c.roda(prepara).await;
+        c.roda(prepara).await;
+        assert_eq!(c.conta(na_fila).await, 1, "{qual}");
+        let m = c.chega_uma(GERENCIA, "vencimento").await;
+        assert!(!m.contains("não cobra"), "a mensalidade é cobrada, e o aviso não diz o contrário: {m}");
+        c.roda(limpa).await;
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn assinar_outro_plano_avisa_uma_vez(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    c.roda("update planos set usuarios_ate = 200, preco = 100").await;
+    let s = Stripe::liga().await;
+    s.guarda(&c.b).await;
+    let confere = async || {
+        c.roda("update assinaturas set proxima_em = now()").await;
+        plataforma::cobra_ja(&c.b.app).await.unwrap();
+    };
+    let (_, v) = c.b.pede(0, Cargo::Gerencia, "GET", "/assinatura", None).await;
+    let corpo = json!({ "plano": "clinica", "termos": v["termos"]["versao"] });
+    let (st, v) = c.b.pede(0, Cargo::Gerencia, "POST", "/assinatura/pagar", Some(corpo)).await;
+    assert_eq!(st, S::OK, "{v}");
+    confere().await;
+    c.nada("abrir a página de pagar não muda o plano").await;
+    s.paga(v["ir"].as_str().unwrap().rsplit('/').next().unwrap());
+    confere().await;
+    let m = c.chega_uma(GERENCIA, "plano").await;
+    assert!(m.contains("Essencial"), "diz de qual plano saiu: {m}");
+    confere().await;
+    confere().await;
+    c.nada("a mesma resposta do fornecedor não é outra mudança").await;
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -342,6 +428,30 @@ async fn o_convite_sai_na_hora_ou_diz_que_nao_saiu(dono: PgPool) {
     assert!(v["email"].is_null(), "{v}");
     let (st, _, v) = c.b.pede_cru("painel", Some(&c.painel), "POST", rota, Some(com("lia arroba"))).await;
     assert_eq!((st, codigo(&v)), (S::UNPROCESSABLE_ENTITY, "email_invalido"));
+}
+
+/// O link só aparece nesta resposta: nada do que acontece com o e-mail pode levar ele embora.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_convite_volta_com_o_link_mesmo_se_o_correio_nao_responde(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let rota = "/plataforma/abertura/convites";
+    let com = json!({ "para": "Lia, da Horta", "plano": "essencial", "email": "lia@horta.exemplo" });
+    let erro = "select count(*) from plataforma_provedores where id = 'email' and ultimo_erro like '%a tempo'";
+
+    // Atende a ligação e nunca fala.
+    let mudo = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    liga(&c.b, &c.painel, mudo.local_addr().unwrap().port()).await;
+    let v = c.no_painel("POST", rota, com.clone()).await;
+    assert!(v["email"]["foi"] == false && v["segredo"].is_string(), "{v}");
+    assert_eq!(c.conta(erro).await, 1, "o painel conta por que não saiu");
+
+    // O e-mail saiu e a anotação falhou: o convite volta do mesmo jeito.
+    liga(&c.b, &c.painel, c.correio.porta).await;
+    c.roda("alter table plataforma_provedores rename column usado_em to usado_em_fora").await;
+    let v = c.no_painel("POST", rota, com).await;
+    assert!(v["email"]["foi"] == true && v["segredo"].is_string(), "{v}");
+    assert_eq!(c.correio.tira().len(), 1);
+    assert_eq!(c.conta("select count(*) from abertura_convites").await, 2);
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
