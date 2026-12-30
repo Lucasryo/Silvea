@@ -102,7 +102,7 @@ pub fn resume(token: &str) -> [u8; 32] {
     Sha256::digest(token.as_bytes()).into()
 }
 
-fn token_do_cookie(h: &HeaderMap) -> Option<&str> {
+pub(crate) fn token_do_cookie(h: &HeaderMap) -> Option<&str> {
     h.get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())

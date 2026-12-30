@@ -94,7 +94,13 @@ async fn suspensa_so_cuida_do_proprio_acesso(dono: PgPool) {
     sqlx::query("insert into contratos (clinica_id, plano_id, situacao, aviso, responsavel) values ($1, 'clinica', 'suspensa', 'Falta o pagamento.', 'Sofia Lins')")
         .bind(b.casas[0].id).execute(&b.dono).await.unwrap();
     let g = Cargo::Gerencia;
-    assert_eq!(b.pede(0, g, "GET", "/clinica", None).await.1["suspensa"], true);
+    assert_eq!(
+        b.pede_com("lumiar", None, "GET", "/clinica", None).await.1.get("suspensa"),
+        None,
+        "é da equipe"
+    );
+    let (_, v) = b.pede_com("lumiar", None, "PUT", "/acessos/fator", Some(json!({ "exigido": true }))).await;
+    assert_eq!(codigo(&v), "sem_sessao", "quem não entrou não sabe que ela parou");
     assert_eq!(b.pede(0, g, "GET", "/eu", None).await.1["clinica"]["suspensa"], true);
     assert_eq!(
         codigo(&b.pede(0, g, "PUT", "/acessos/fator", Some(json!({ "exigido": true }))).await.1),

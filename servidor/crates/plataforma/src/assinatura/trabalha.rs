@@ -183,10 +183,12 @@ async fn volta(casa: &Casa) -> Resposta<usize> {
         .execute(&casa.banco)
         .await?;
     let Some(c) = conta(casa).await? else { return Ok(0) };
-    // Quem pega leva três minutos: caiu no meio, outro pega depois disso.
+    // Quem pega leva três minutos: caiu no meio, outro pega depois disso. O dia de ficar só para leitura também chama,
+    // mesmo a assinatura que terminou faz tempo e que ninguém mais pergunta.
     let vez: Vec<Uuid> = sqlx::query_scalar(
         "update assinaturas a set proxima_em = now() + interval '3 minutes' from \
-           (select clinica_id from assinaturas where proxima_em <= now() order by proxima_em limit $1 for update skip locked) v \
+           (select clinica_id from assinaturas where proxima_em <= now() \
+              or (leitura_em <= now() and falhas = 0 and proxima_em > now() + interval '3 minutes') order by proxima_em limit $1 for update skip locked) v \
          where a.clinica_id = v.clinica_id returning a.clinica_id",
     )
     .bind(JUNTOS)

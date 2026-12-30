@@ -25,7 +25,7 @@ O que cada ação volta está em `DESFAZER.md`. Toda escrita que muda dado da cl
 ## Identidade
 | Rota | O que faz |
 |---|---|
-| `GET /clinica` | Público. `{id, slug, nome, fuso, suspensa, chave, recupera}`. `chave` é o que a tela pública pergunta a quem chega: `nascimento`, `telefone` (só animal) ou `as_duas` (gente e animal), pelas áreas da clínica. `recupera` diz se a Silvea manda o link de quem esqueceu a senha |
+| `GET /clinica` | Público. `{id, slug, nome, fuso, chave, recupera}`. `chave` é o que a tela pública pergunta a quem chega: `nascimento`, `telefone` (só animal) ou `as_duas` (gente e animal), pelas áreas da clínica. `recupera` diz se a Silvea manda o link de quem esqueceu a senha |
 | `POST /entrar` `{email, senha}` | 204 e o cookie, quando a pessoa não tem segundo fator ou está num aparelho confiável. Senão 200 `{falta: codigo ou ligar, passe, segundos}`, sem cookie: o resto está em `API-GESTAO.md`, em Segundo fator. 422 `entrada_errada`, 429 depois de 5 erros. 503 `cheio` quando muita gente entra junto, com a espera certa em `Retry-After` |
 | `POST /sair` | 204 |
 | `POST /tropeco` `{texto, onde, pilha}` | 204, com ou sem sessão. A tela quebrou: vai o nome do defeito, a tela e a linha do código, sem nada digitado. O servidor limpa de novo, junta os iguais e recusa enxurrada |

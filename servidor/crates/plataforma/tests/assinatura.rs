@@ -563,6 +563,13 @@ async fn aviso_no_meio_da_pergunta_nao_se_perde(dono: PgPool) {
     s.escreve(&a, "ended_at", json!(s.agora().unix_timestamp() - 40 * 86_400));
     confere(&b).await;
     assert!(um::<bool>(&b, longe).await);
+    assert_eq!(plataforma::cobra_ja(&b.app).await.unwrap(), 0);
+    // Só o dia que uma pessoa marcou.
+    roda(&b, "update assinaturas set leitura_em = now() - interval '1 minute', leitura_aviso = 'A assinatura terminou.'")
+        .await;
+    assert_eq!(plataforma::cobra_ja(&b.app).await.unwrap(), 1);
+    assert_eq!(contrato(&b).await, fica("suspensa", "clinica", true));
+    assert_eq!(plataforma::cobra_ja(&b.app).await.unwrap(), 0);
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

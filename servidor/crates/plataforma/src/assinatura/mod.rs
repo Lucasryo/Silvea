@@ -4,8 +4,9 @@
 
 mod aplica;
 pub mod chega;
-mod conta;
+pub mod conta;
 mod fornecedor;
+pub mod painel;
 pub mod rotas;
 mod stripe;
 pub mod trabalha;
