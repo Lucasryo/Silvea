@@ -139,7 +139,7 @@
 {/if}
 {#if novo}
   {const n = $derived(novo)}
-  <Pop capa="paciente" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub="O nome já basta para começar." de={n.de} largura={420} onfecha={() => (novo = null)}>
+  <Pop capa="paciente" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub={pal.bicho ? 'O nome do animal e o do tutor já bastam.' : 'O nome já basta para começar.'} de={n.de} largura={420} onfecha={() => (novo = null)}>
     {#snippet children(fecha)}{#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={n.nome} onpronto={(p) => { const de = n.de; fecha(); depois(() => void abre({ paciente_id: p.id }, p.id, de)); }} />{/await}{/snippet}
   </Pop>
 {/if}

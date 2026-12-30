@@ -14,7 +14,6 @@
   import ListaDeles from '../orcamentos/Lista.svelte';
   import PopChance from '../orcamentos/PopChance.svelte';
   import PopColuna from '../orcamentos/PopColuna.svelte';
-  import PopConta from '../orcamentos/PopConta.svelte';
   import PopConversa from '../orcamentos/PopConversa.svelte';
   import PopEnviar from '../orcamentos/PopEnviar.svelte';
   import PopResposta from '../orcamentos/PopResposta.svelte';
@@ -175,7 +174,7 @@
     {:else if p.q === 'resposta'}<PopResposta o={p.o} de={p.de} inicial={p.r ?? null} onfecha={() => pop === p && some()} onmudou={() => { if (vivo?.o.id === p.o.id) largaVivo(); buscaTudo(); }} onpacote={sessao.tem('pacotes') && sessao.pode('VenderPacote') ? (o) => setTimeout(() => (pop === null || pop === p) && (pop = { q: 'pacote', o, de: p.de }), 900) : undefined} />
     {:else if p.q === 'pacote'}{#await import('../pacotes/DoOrcamento.svelte') then { default: DoOrcamento }}<DoOrcamento o={p.o} de={p.de} onfecha={() => pop === p && some()} onmudou={buscaTudo} />{/await}
     {:else if p.q === 'chance'}<PopChance o={p.o} de={p.de} onfecha={() => pop === p && some()} onresposta={() => setTimeout(() => (pop = { q: 'resposta', o: p.o, de: p.de }), 160)} />
-    {:else if p.q === 'conta'}<PopConta o={p.o} de={p.de} onfecha={() => pop === p && some()} />
+    {:else if p.q === 'conta'}{#await import('../orcamentos/PopConta.svelte') then { default: PopConta }}<PopConta o={p.o} de={p.de} onfecha={() => pop === p && some()} />{/await}
     {:else if p.q === 'conversa'}<PopConversa fila={[p.o]} de={p.de} onfecha={() => pop === p && some()} onresposta={(o, de) => (pop = { q: 'resposta', o, de })} />
     {:else if p.q === 'fila'}<PopConversa fila={p.v} de={p.de} onfecha={() => pop === p && some()} onresposta={(o, de) => (pop = { q: 'resposta', o, de })} />
     {:else if p.q === 'coluna' && d}<PopColuna q={d} c={p.c} de={p.de} onfecha={() => pop === p && some()} onver={(o, de) => (pop = { q: 'ver', o, de })} />

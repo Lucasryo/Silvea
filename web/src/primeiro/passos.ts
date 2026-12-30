@@ -61,6 +61,6 @@ export function diz(e: Etapa, c: Casa): string {
   if (e === 'equipe' && a.length && semNinguem(c)) return FEITO.equipe(c) ? 'Só você, por enquanto' : 'Quem mais entra no sistema';
   if (e === 'equipe') return a.length ? `${plural(a.length, 'pessoa atende', 'pessoas atendem')}, ${plural(c.equipe.filter((x) => x.ativo).length, 'tem acesso', 'têm acesso')}` : 'Quem aparece na agenda';
   if (e === 'precos') return p.length ? (p.length === 1 ? `${p[0]!.nome} por ${reais(p[0]!.preco!)}` : `${p.length} atendimentos com preço`) : 'Quanto dura e quanto custa';
-  if (e === 'pacientes') return c.pacientes ? `${c.mais ? 'Mais de ' : ''}${plural(c.pacientes, pal.um, pal.uns)} na clínica` : 'O nome já basta para começar';
+  if (e === 'pacientes') return c.pacientes ? `${c.mais ? 'Mais de ' : ''}${plural(c.pacientes, pal.um, pal.uns)} na clínica` : pal.bicho ? 'O nome dele e o do tutor bastam' : 'O nome já basta para começar';
   return c.marcado ? `${c.marcado.paciente.nome}, o primeiro` : 'Um horário de verdade na agenda';
 }
