@@ -41,7 +41,7 @@ use time::{
 use uuid::Uuid;
 
 use crate::{
-    Casa,
+    Casa, avisos,
     cartas::{Carta, Silvea},
     provedores::{SEGREDO, so_email},
     quem::Manda,
@@ -51,7 +51,9 @@ const PAUSA: Duration = Duration::from_secs(3);
 /// Cada resposta do outro lado, e a conversa inteira. Quatro conversas cabem no tempo que a fila dá a quem pegou.
 const PRAZO: Duration = Duration::from_secs(10);
 const CONVERSA: Duration = Duration::from_secs(40);
-const JUNTOS: i32 = 4;
+pub(crate) const JUNTOS: i32 = 4;
+/// De quanto em quanto se olha o que o dia trouxe: a mensalidade perto e o horário de amanhã.
+const PREPARA: Duration = Duration::from_secs(600);
 
 #[derive(Deserialize)]
 struct Campos {
@@ -61,15 +63,15 @@ struct Campos {
     usuario: String,
 }
 
-struct Conta {
+pub(crate) struct Conta {
     campos: Campos,
     segredo: String,
 }
 
 /// Não saiu. `de_vez` é o que esperar não conserta: o outro lado recusou esta mensagem.
-struct NaoFoi {
-    porque: String,
-    de_vez: bool,
+pub(crate) struct NaoFoi {
+    pub(crate) porque: String,
+    pub(crate) de_vez: bool,
 }
 impl NaoFoi {
     fn agora(porque: impl Into<String>) -> Self {
@@ -147,7 +149,7 @@ fn deixa_na_pasta(pasta: &Path, para: &str, carta: &Carta) -> Result<(), NaoFoi>
         .map_err(|_| NaoFoi::agora("a pasta do correio não aceitou a mensagem"))
 }
 
-async fn conta(casa: &Casa) -> Resposta<Option<Conta>> {
+pub(crate) async fn conta(casa: &Casa) -> Resposta<Option<Conta>> {
     let l: Option<(J<Campos>, Vec<u8>)> =
         sqlx::query_as("select campos, segredo from plataforma_provedores where id = 'email' and ligado")
             .fetch_optional(&casa.banco)
@@ -159,7 +161,7 @@ async fn conta(casa: &Casa) -> Resposta<Option<Conta>> {
 }
 
 /// Por onde sai: a pasta, quando existe, ou a conta do painel. Nenhuma das duas, a fila fica parada.
-async fn despacha(casa: &Casa, c: Option<&Conta>, para: &str, carta: Carta) -> Result<(), NaoFoi> {
+pub(crate) async fn despacha(casa: &Casa, c: Option<&Conta>, para: &str, carta: Carta) -> Result<(), NaoFoi> {
     if let Some(p) = &casa.app.config.correio_pasta {
         return deixa_na_pasta(p, para, &carta);
     }
@@ -169,7 +171,7 @@ async fn despacha(casa: &Casa, c: Option<&Conta>, para: &str, carta: Carta) -> R
 }
 
 /// O que o painel mostra: quando foi a última, e o que o serviço respondeu quando não saiu.
-async fn anota(casa: &Casa, erro: Option<&str>) -> Resposta<()> {
+pub(crate) async fn anota(casa: &Casa, erro: Option<&str>) -> Resposta<()> {
     sqlx::query(
         "update plataforma_provedores set usado_em = now(), ultimo_erro = left($1, 200) where id = 'email'",
     )
@@ -189,19 +191,16 @@ struct Vez {
     dominio: Option<String>,
 }
 
-impl Vez {
-    /// O endereço que a clínica usa todo dia. A porta só aparece no computador de quem desenvolve.
-    fn endereco(&self, app: &App) -> (String, String) {
-        let c = &app.config;
-        let casa = self.dominio.clone().unwrap_or_else(|| format!("{}.{}", self.casa, c.dominio_base));
-        let url =
-            if c.cookie_seguro { format!("https://{casa}") } else { format!("http://{casa}:{}", c.porta) };
-        (casa, url)
-    }
+/// O endereço que a clínica usa todo dia, e ele como link. A porta só aparece no computador de quem desenvolve.
+pub(crate) fn endereco(app: &App, slug: &str, dominio: Option<&str>) -> (String, String) {
+    let c = &app.config;
+    let casa = dominio.map_or_else(|| format!("{slug}.{}", c.dominio_base), str::to_owned);
+    let url = if c.cookie_seguro { format!("https://{casa}") } else { format!("http://{casa}:{}", c.porta) };
+    (casa, url)
 }
 
 async fn manda(casa: &Casa, c: Option<&Conta>, v: &Vez) -> Resposta<()> {
-    let (onde, url) = v.endereco(&casa.app);
+    let (onde, url) = endereco(&casa.app, &v.casa, v.dominio.as_deref());
     let (segredo, sorte) = novo_token()?;
     let silvea = Silvea::de(&casa.app);
     let (carta, resumo, minutos) = if v.tipo == "senha" {
@@ -238,7 +237,8 @@ async fn manda(casa: &Casa, c: Option<&Conta>, v: &Vez) -> Resposta<()> {
     anota(casa, r.err().map(|e| e.porque).as_deref()).await
 }
 
-/// Uma volta: o que está na hora, uma mensagem de cada vez. Devolve quantas pegou.
+/// Uma volta: o que está na hora, uma mensagem de cada vez. Quem espera um código na tela vai na frente dos avisos.
+/// Devolve quantas pegou.
 async fn volta(casa: &Casa) -> Resposta<usize> {
     let c = if casa.app.config.correio_pasta.is_some() { None } else { conta(casa).await? };
     if c.is_none() && casa.app.config.correio_pasta.is_none() {
@@ -249,23 +249,35 @@ async fn volta(casa: &Casa) -> Resposta<usize> {
     for v in &vez {
         manda(casa, c.as_ref(), v).await?;
     }
-    Ok(vez.len())
+    Ok(vez.len() + avisos::volta(casa, c.as_ref()).await?)
 }
 
 /// Corre enquanto o servidor viver. O que for cortado no meio volta para a fila quando o tempo de quem pegou vence.
 pub async fn manda_sempre(casa: &Casa) {
+    let mut preparou: Option<Instant> = None;
     loop {
         let t = Instant::now();
+        if preparou.is_none_or(|p| p.elapsed() >= PREPARA) {
+            preparou = Some(t);
+            if let Err(e) = prepara(casa).await {
+                tracing::warn!(erro = %e, "os avisos do dia não se prepararam");
+            }
+        }
         let r = volta(casa).await;
         nucleo::diario::rodou("Mandar os e-mails", 30, r.is_ok(), t.elapsed());
         match r {
             // Pegou o que cabia: pode haver mais.
-            Ok(n) if n == usize::try_from(JUNTOS).unwrap_or(0) => continue,
+            Ok(n) if n >= usize::try_from(JUNTOS).unwrap_or(0) => continue,
             Ok(_) => {}
             Err(e) => tracing::warn!(erro = %e, "o correio não andou"),
         }
         tokio::time::sleep(PAUSA).await;
     }
+}
+
+async fn prepara(casa: &Casa) -> Resposta<()> {
+    let ligado = casa.app.config.correio_pasta.is_some() || conta(casa).await?.is_some();
+    avisos::prepara(casa, ligado).await
 }
 
 /// Uma volta, já. Para os testes não esperarem o relógio.

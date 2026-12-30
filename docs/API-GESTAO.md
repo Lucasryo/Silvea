@@ -520,7 +520,7 @@ Quem recebe um convite abre a própria clínica em `abrir.<base>`; o lado de for
 | Rota | O que faz |
 |---|---|
 | `GET /plataforma/abertura` | `{porta: {porta, plano, teste_dias, por_dia, versao}, convites, pedidos, funil, testes}`. `funil` são os últimos 30 dias, de quem abriu o link até a primeira consulta, com `visitas` dizendo só a área e o passo em que cada uma parou. Nome só de quem pediu para entrar, nunca de paciente |
-| `POST /plataforma/abertura/convites` `{id?, para, plano, teste_dias?, area?, jeito?, usos, vale_dias}` | `segredo` aparece uma vez: no banco fica só o resumo. Sem `area`, a pessoa escolhe. Sem `teste_dias`, a clínica nasce contratada |
+| `POST /plataforma/abertura/convites` `{id?, para, plano, teste_dias?, area?, jeito?, usos, vale_dias, email?}` | `segredo` aparece uma vez: no banco fica só o resumo. Com `email`, a Silvea manda o convite na hora e responde `email: {foi}`: não saiu, o convite vale do mesmo jeito. 422 `email_invalido`. Sem `area`, a pessoa escolhe. Sem `teste_dias`, a clínica nasce contratada |
 | `DELETE /plataforma/abertura/convites/{id}` | Corta na hora. A clínica que já nasceu dele continua |
 | `PUT /plataforma/abertura/porta` `{versao, porta, plano, teste_dias, por_dia}` [dono] | `porta`: `fechada`, como ela nasce, `fila` ou `aberta`. `por_dia` é quantas clínicas nascem por dia sem convite; passou disso, vira fila |
 | `POST /plataforma/abertura/pedidos/{id}/aprovar`, `.../recusar` | Aprovar devolve um convite de um uso, para mandar a quem pediu, com o plano que a pessoa escolheu ou, sem escolha, o da porta. O contato de quem foi recusado sai da lista |

@@ -8,6 +8,7 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 - Nada se apaga. Dinheiro, estoque, recado e chamada ficam guardados como desfeitos, com quem, quando e por quê. O próprio desfazer é um passo, e se refaz.
 - O que veio depois sobre a mesma coisa volta junto, com a frase na prévia. Se uma parte não pode voltar, nada volta, e a tela mostra o caminho.
 - Prévia velha não executa: volta 409 com a prévia nova.
+- E-mail que já saiu não volta. Desfez o horário depois disso, o paciente recebe outro, dizendo como ficou. Desfez em até dois minutos, não sai nenhum.
 
 ## Quem pode
 - Quem fez desfaz o próprio passo no mesmo dia, se ainda tem a permissão da ação.

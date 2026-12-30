@@ -272,6 +272,7 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         (_, "criou_feriado") => "fechou um dia",
         (_, "criou_infusao") => "começou uma folha de infusão",
         (_, "criou_link") => "criou um link para o celular do paciente",
+        (_, "mandou_email") => "mandou um e-mail ao paciente",
         (_, "criou_pessoa") => "criou o acesso de alguém",
         (_, "criou_receita") => "começou uma receita",
         (_, "criou_regra") => "criou uma regra de repasse",

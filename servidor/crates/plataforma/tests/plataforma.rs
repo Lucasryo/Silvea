@@ -363,6 +363,10 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         f,
         [
             "abre_clinica",
+            "avisa_da_silvea",
+            "aviso_falhou",
+            "aviso_resolvido",
+            "avisos_na_vez",
             "chegada_das_clinicas",
             "contas_das_clinicas",
             "correio_esperando",
@@ -375,7 +379,9 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "ia_das_clinicas",
             "liga_modulos",
             "limites_das_clinicas",
+            "limpa_avisos",
             "modulos_das_clinicas",
+            "prepara_avisos",
             "prepara_clinica",
             "repete_passe",
             "uso_da_clinica"

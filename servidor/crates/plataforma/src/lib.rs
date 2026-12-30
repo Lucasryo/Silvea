@@ -8,6 +8,7 @@ mod alertas;
 mod areas;
 mod assinatura;
 mod auditoria;
+mod avisos;
 mod canais;
 mod cartas;
 mod chamados;

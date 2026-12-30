@@ -403,6 +403,8 @@ async fn entra(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, quem: Uuid) -> Re
         let q = if tipo == "agenda" { q.bind(quem) } else { q };
         q.execute(tx).await
     };
+    // Horário trazido de outro sistema já foi combinado com a pessoa: marcar aqui não vira e-mail.
+    sqlx::query("select set_config('app.sem_aviso', 'sim', true)").execute(&mut **tx).await?;
     let mut ponto = tx.begin().await?;
     if grava(&mut ponto, &n, &ids, &dados).await.is_ok() {
         ponto.commit().await?;

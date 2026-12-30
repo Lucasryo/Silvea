@@ -1,0 +1,558 @@
+#![allow(clippy::unwrap_used)]
+//! Cada aviso por e-mail, do que acontece na clínica até a caixa de quem precisa saber. E quem não pode receber nada.
+mod comum;
+
+use apoio::Banca;
+use axum::{
+    body::Body,
+    http::{Request, StatusCode as S, header},
+};
+use comum::{
+    banca,
+    caixa::{Correio, SENHA, confirmado, lido, liga, poe_senha, qual},
+    codigo, contrata, entra,
+};
+use nucleo::{Cargo, novo_id};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use time::{Duration, OffsetDateTime};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+const NOVA: &str = "ponte larga 41";
+const NAIR: &str = "nair@lumiar.exemplo";
+const GERENCIA: &str = "gerencia@lumiar.exemplo";
+
+struct Cena {
+    b: Banca,
+    painel: String,
+    correio: Correio,
+}
+
+impl Cena {
+    /// Correio ligado, as duas clínicas com contrato e todo mundo com o e-mail provado.
+    async fn nova(dono: PgPool) -> Self {
+        let b = banca(dono).await;
+        contrata(&b).await;
+        let painel = entra(&b).await;
+        let correio = Correio::abre().await;
+        liga(&b, &painel, correio.porta).await;
+        poe_senha(&b).await;
+        confirmado(&b).await;
+        Self { b, painel, correio }
+    }
+    async fn roda(&self, sql: &str) {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&self.b.dono).await.unwrap();
+    }
+    async fn conta(&self, sql: &str) -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_one(&self.b.dono).await.unwrap()
+    }
+    /// Passa a folga de todo aviso e entrega o que houver: para quem foi, qual é e a mensagem.
+    async fn chega(&self) -> Vec<(String, String, String)> {
+        self.roda("update correio_avisos set proxima_em = now() where situacao = 'espera'").await;
+        while plataforma::manda_ja(&self.b.app).await.unwrap() > 0 {}
+        let mut l: Vec<_> =
+            self.correio.tira().into_iter().map(|(para, m)| (para, qual(&m), lido(&m))).collect();
+        l.sort();
+        l
+    }
+    /// Uma mensagem só, e é esta.
+    async fn chega_uma(&self, para: &str, qual: &str) -> String {
+        let mut l = self.chega().await;
+        let quais: Vec<_> = l.iter().map(|x| (&*x.0, &*x.1)).collect();
+        assert_eq!(quais, [(para, qual)]);
+        l.remove(0).2
+    }
+    async fn nada(&self, porque: &str) {
+        let l = self.chega().await;
+        assert!(l.is_empty(), "{porque}: {:?}", l.iter().map(|x| (&x.0, &x.1)).collect::<Vec<_>>());
+    }
+    async fn no_painel(&self, metodo: &str, rota: &str, corpo: Value) -> Value {
+        let (st, _, v) = self.b.pede_cru("painel", Some(&self.painel), metodo, rota, Some(corpo)).await;
+        assert!(st.is_success(), "{metodo} {rota}: {st} {v}");
+        v
+    }
+    async fn entra_de(&self, email: &str, navegador: &str) {
+        let p = Request::post("/entrar")
+            .header(header::HOST, "lumiar.localhost:8081")
+            .header("x-silvea", "1")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::USER_AGENT, navegador)
+            .body(Body::from(json!({ "email": email, "senha": SENHA }).to_string()))
+            .unwrap();
+        assert_eq!(self.b.rotas.clone().oneshot(p).await.unwrap().status(), S::NO_CONTENT);
+    }
+
+    /// Os dois pacientes, um em cada clínica, com e-mail e nascimento. Só a primeira clínica manda e-mail a paciente.
+    async fn com_pacientes(dono: PgPool) -> Self {
+        let c = Self::nova(dono).await;
+        c.roda(
+            "update pacientes p set nascimento = '1968-03-14', email = 'nair@' || c.slug || '.exemplo' \
+               from clinicas c where c.id = p.clinica_id; \
+             insert into tipos_atendimento (clinica_id, id, nome, duracao_min) select id, id, 'Infusão de ferro', 30 from clinicas",
+        )
+        .await;
+        c.b.recurso(c.b.casas[0].id, "email_paciente", "ligado").await;
+        c.b.recurso(c.b.casas[1].id, "email_paciente", "fora").await;
+        c
+    }
+    async fn marca(&self, n: usize, em: OffsetDateTime, serie: Option<(Uuid, i16)>) -> Uuid {
+        let (id, k) = (novo_id(), &self.b.casas[n]);
+        sqlx::query(
+            "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, criado_por, serie_id, serie_n) \
+             values ($1, $2, $3, $4, $1, $5, $5 + interval '30 minutes', $6, $7, $8)",
+        )
+        .bind(k.id)
+        .bind(id)
+        .bind(k.paciente)
+        .bind(k.profissional)
+        .bind(em)
+        .bind(k.pessoas[&Cargo::Recepcao].id)
+        .bind(serie.map(|s| s.0))
+        .bind(serie.map(|s| s.1))
+        .execute(&self.b.dono)
+        .await
+        .unwrap();
+        id
+    }
+    async fn cancela(&self, id: Uuid, motivo: &str) {
+        self.roda(&format!(
+            "update compromissos set situacao = 'cancelado', motivo = '{motivo}' where id = '{id}'"
+        ))
+        .await;
+    }
+    async fn muda(&self, id: Uuid, em: OffsetDateTime) {
+        sqlx::query("update compromissos set inicio = $2, fim = $2 + interval '30 minutes' where id = $1")
+            .bind(id)
+            .bind(em)
+            .execute(&self.b.dono)
+            .await
+            .unwrap();
+    }
+    /// Como as rotas do documento e do recibo avisam.
+    async fn sobre(&self, n: usize, tipo: &'static str, alvo: Uuid) {
+        let mut tx = self.b.app.tx_da_clinica(self.b.casas[n].id).await.unwrap();
+        nucleo::correio::avisa_sobre(&mut tx, tipo, alvo).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+}
+
+fn daqui(dias: i64) -> OffsetDateTime {
+    OffsetDateTime::now_utc().replace_nanosecond(0).unwrap() + Duration::days(dias)
+}
+
+/// O que nunca pode estar numa mensagem a paciente.
+fn sem_saude(m: &str) {
+    for t in ["Nair", "Infusão", "ferro", "Marina", "Falcão", "CRM"] {
+        assert!(!m.contains(t), "{t}: {m}");
+    }
+}
+
+/// O código de seis números, no texto da mensagem.
+fn seis(m: &str) -> String {
+    let d: Vec<char> = m.chars().collect();
+    let vale = |w: &&[char]| {
+        w[1..7].iter().all(char::is_ascii_digit) && w[0].is_whitespace() && w[7].is_whitespace()
+    };
+    d.windows(8).find(vale).map(|w| w[1..7].iter().collect()).unwrap()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn boas_vindas_so_depois_de_provar_o_email(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    c.roda("delete from emails_confirmados").await;
+    let prova = async |quem: Cargo| {
+        assert_eq!(c.b.pede(0, quem, "POST", "/eu/email/codigo", None).await.0, S::NO_CONTENT);
+        plataforma::manda_ja(&c.b.app).await.unwrap();
+        let m = c.correio.tira().remove(0).1;
+        assert_eq!(qual(&m), "codigo", "antes da prova, só o código");
+        let corpo = json!({ "codigo": seis(&lido(&m)), "senha": SENHA });
+        let (st, v) = c.b.pede(0, quem, "POST", "/eu/email/confirmar", Some(corpo)).await;
+        assert_eq!(st, S::NO_CONTENT, "{v}");
+    };
+    prova(Cargo::Gerencia).await;
+    let m = c.chega_uma(GERENCIA, "boas-vindas").await;
+    assert!(m.contains("http://lumiar.localhost:8081"), "{m}");
+    prova(Cargo::Recepcao).await;
+    c.nada("quem não abriu a clínica não recebe as boas-vindas dela").await;
+    // Trocou de endereço e provou de novo: já é de casa.
+    c.roda("update usuarios set email = 'outra@lumiar.exemplo' where email = 'gerencia@lumiar.exemplo'")
+        .await;
+    c.roda("delete from correio").await;
+    c.chega_uma(GERENCIA, "email-trocado").await;
+    prova(Cargo::Gerencia).await;
+    c.nada("boas-vindas é uma vez").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_entra_na_equipe_recebe_um_aviso_sem_segredo(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    c.roda("update contratos set plano_id = 'clinica'").await;
+    let id = novo_id();
+    let bia = "bia@lumiar.exemplo";
+    let nova = json!({ "id": id, "nome": "Bia Reis", "email": bia, "cargo": "Recepcao", "senha": NOVA });
+    for _ in 0..2 {
+        let (st, v) = c.b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(nova.clone())).await;
+        assert!(st.is_success(), "{v}");
+    }
+    let m = c.chega_uma(bia, "equipe").await;
+    assert!(!m.contains(NOVA) && !m.contains("Bia") && !m.contains("#nova="), "{m}");
+    // Ela ainda não provou que o endereço é dela: o que mexer na conta não vai para lá.
+    c.roda(&format!("select avisa_pessoa('{id}', 'senha_trocada', 'x', '{{}}', interval '1 day')")).await;
+    c.nada("endereço sem prova").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn mexeram_na_conta_a_pessoa_fica_sabendo(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let r = Cargo::Recepcao;
+    let eu = "recepcao@lumiar.exemplo";
+
+    // A primeira entrada é a pessoa chegando. O segundo aparelho avisa, e uma vez só.
+    let pc = "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/140.0 Safari/537.36";
+    let cel =
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Version/19.0 Mobile/15E148 Safari/604.1";
+    c.entra_de(eu, pc).await;
+    c.nada("a primeira de todas").await;
+    c.entra_de(eu, pc).await;
+    c.nada("o mesmo aparelho").await;
+    c.entra_de(eu, cel).await;
+    c.chega_uma(eu, "aparelho").await;
+    c.entra_de(eu, cel).await;
+    c.nada("já avisou deste").await;
+
+    let (_, f) = c.b.pede(0, r, "POST", "/eu/fator", Some(json!({ "senha": SENHA }))).await;
+    let com = |n: i64| json!({ "codigo": apoio::codigo_de(&f["segredo"], n), "senha": SENHA });
+    let (st, v) = c.b.pede(0, r, "POST", "/eu/fator/confirmar", Some(com(0))).await;
+    assert!(st.is_success(), "{v}");
+    c.chega_uma(eu, "dois-passos").await;
+    let (st, v) = c.b.pede(0, r, "POST", "/eu/fator/desligar", Some(com(1))).await;
+    assert!(st.is_success(), "{v}");
+    c.chega_uma(eu, "um-passo").await;
+
+    let troca = json!({ "atual": SENHA, "nova": NOVA });
+    let (st, v) = c.b.pede(0, r, "PUT", "/eu/senha", Some(troca)).await;
+    assert!(st.is_success(), "{v}");
+    let m = c.chega_uma(eu, "senha-trocada").await;
+    assert!(!m.contains(NOVA) && !m.contains("#nova="), "{m}");
+
+    // O e-mail trocado conta ao endereço de antes, sem dizer o novo inteiro.
+    c.roda("update usuarios set email = 'invasor@fora.exemplo' where email = 'recepcao@lumiar.exemplo'")
+        .await;
+    let m = c.chega_uma(eu, "email-trocado").await;
+    assert!(m.contains("i***@fora.exemplo") && !m.contains("invasor"), "{m}");
+    let fora = format!("select count(*) from correio_avisos where clinica_id = '{}'", c.b.casas[1].id);
+    assert_eq!(c.conta(&fora).await, 0, "a vizinha não tem nada com isso");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_painel_conta_da_ajuda_do_plano_e_do_vencimento(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let k = c.b.casas[0].id;
+    let id = novo_id();
+    c.roda(&format!(
+        "insert into ajuda_chamados (clinica_id, id, usuario_id, quem, assunto) values ('{k}', '{id}', '{}', 'Bia', 'A agenda não abre')",
+        c.b.casas[0].pessoas[&Cargo::Recepcao].id
+    ))
+    .await;
+    let rota = format!("/plataforma/chamados/{id}/mensagens");
+    c.no_painel("POST", &rota, json!({ "texto": "Só entre nós: ligar amanhã", "interna": true })).await;
+    c.nada("a conversa de dentro fica dentro").await;
+    let m = json!({ "id": novo_id(), "texto": "Já arrumamos a sala" });
+    c.no_painel("POST", &rota, m.clone()).await;
+    c.no_painel("POST", &rota, m).await;
+    let m = c.chega_uma("recepcao@lumiar.exemplo", "ajuda").await;
+    assert!(!m.contains("arrumamos") && !m.contains("não abre"), "o texto fica no sistema: {m}");
+
+    let rota = format!("/plataforma/clinicas/{k}");
+    for versao in [1, 2] {
+        c.no_painel("PATCH", &rota, json!({ "versao": versao, "plano": "clinica" })).await;
+        if versao == 1 {
+            assert!(c.chega_uma(GERENCIA, "plano").await.contains("Essencial"));
+        } else {
+            c.nada("o mesmo plano não é mudança").await;
+        }
+    }
+
+    // A mensalidade: perto do dia, uma vez no mês, só a quem deve. A vizinha ainda está em teste.
+    c.roda(&format!(
+        "update contratos set dia_vence = case when extract(day from h) <= 28 then extract(day from h)::int else 1 end, \
+             nasceu_em_teste = clinica_id <> '{k}', teste_ate = case when clinica_id <> '{k}' then current_date + 40 end \
+           from (select now() at time zone 'America/Sao_Paulo' as h) x; \
+         insert into plataforma_receita (clinica_id, quando, tipo, contava, conta, de, para, cheio) \
+           select id, now() - interval '1 minute', 'entrou', false, true, 0, 100, 100 from clinicas"
+    ))
+    .await;
+    c.roda("select prepara_avisos(); select prepara_avisos()").await;
+    let m = c.chega_uma(GERENCIA, "vencimento").await;
+    assert!(!m.contains("R$"), "o valor se vê lá dentro: {m}");
+    c.roda("select prepara_avisos()").await;
+    c.nada("uma vez no mês").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn falha_publica_avisa_e_a_volta_so_quem_soube(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    c.roda(&format!(
+        "insert into plataforma_incidentes (id, regra, nivel, titulo, texto) values ('{}', 'demora', 'mal', 'Disco cheio', 'interno')",
+        novo_id()
+    ))
+    .await;
+    c.nada("ninguém decidiu contar").await;
+    c.roda("update plataforma_incidentes set publico = true, titulo_publico = 'A agenda está demorando'")
+        .await;
+    let l = c.chega().await;
+    assert_eq!(l.len(), 2, "a gerência das duas clínicas");
+    assert!(
+        l.iter().all(|x| x.1 == "instavel" && x.0.starts_with("gerencia@") && !x.2.contains("Disco cheio"))
+    );
+    c.roda("update plataforma_incidentes set fechou_em = now()").await;
+    let l = c.chega().await;
+    assert!(l.len() == 2 && l.iter().all(|x| x.1 == "de-volta"));
+    c.nada("acabou").await;
+
+    // Caiu e voltou antes de a mensagem sair: ninguém precisa saber de nada.
+    c.roda(&format!(
+        "insert into plataforma_incidentes (id, regra, nivel, titulo, texto, publico, titulo_publico) \
+           values ('{}', 'outra', 'mal', 'Falha', 'interno', true, 'Entrar está falhando'); \
+         update plataforma_incidentes set fechou_em = now() where fechou_em is null",
+        novo_id()
+    ))
+    .await;
+    c.nada("durou menos que a folga").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_convite_sai_na_hora_ou_diz_que_nao_saiu(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let rota = "/plataforma/abertura/convites";
+    let com =
+        |e: &str| json!({ "para": "Lia, da Horta", "plano": "essencial", "teste_dias": 14, "email": e });
+    let v = c.no_painel("POST", rota, com(" Lia@Horta.exemplo ")).await;
+    assert_eq!(v["email"], json!({ "foi": true }));
+    let (para, m) = c.correio.tira().remove(0);
+    assert_eq!((&*para, &*qual(&m)), ("lia@horta.exemplo", "abrir"));
+    let m = lido(&m);
+    assert!(m.contains(&format!("/abrir/#{}", v["segredo"].as_str().unwrap())), "{m}");
+    assert!(!m.contains("Lia, da Horta"), "a anotação de quem convida não vai: {m}");
+    // Não saiu: o convite vale do mesmo jeito, e a tela sabe.
+    let v = c.no_painel("POST", rota, com("recusado@horta.exemplo")).await;
+    assert!(v["email"]["foi"] == false && v["segredo"].is_string(), "{v}");
+    let v = c.no_painel("POST", rota, com("")).await;
+    assert!(v["email"].is_null(), "{v}");
+    let (st, _, v) = c.b.pede_cru("painel", Some(&c.painel), "POST", rota, Some(com("lia arroba"))).await;
+    assert_eq!((st, codigo(&v)), (S::UNPROCESSABLE_ENTITY, "email_invalido"));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_paciente_nao_recebe_nada_ate_a_silvea_liberar(dono: PgPool) {
+    let c = Cena::com_pacientes(dono).await;
+    c.roda("delete from recursos_clinica").await;
+    for n in 0..2 {
+        c.b.app.esquece_modulos(c.b.casas[n].id).await;
+        c.sobre(n, "documento", novo_id()).await;
+        c.marca(n, daqui(5), None).await;
+    }
+    assert_eq!(c.conta("select count(*) from correio_avisos").await, 0, "nasce desligado em todas");
+    // A gerência não libera sozinha o que a Silvea não deu.
+    c.roda(
+        "insert into modulos_clinica (clinica_id, modulo, estado) select id, 'email_paciente', 'ligado' from clinicas",
+    )
+    .await;
+    c.b.app.esquece_modulos(c.b.casas[0].id).await;
+    c.marca(0, daqui(6), None).await;
+    c.nada("ligado na clínica e não liberado no painel").await;
+
+    c.roda("delete from modulos_clinica where modulo = 'email_paciente'").await;
+    c.b.recurso(c.b.casas[0].id, "email_paciente", "ligado").await;
+    for n in 0..2 {
+        c.marca(n, daqui(7), None).await;
+    }
+    c.chega_uma(NAIR, "marcada").await;
+    // Saiu do ar com um aviso na fila: ele não sai.
+    c.marca(0, daqui(8), None).await;
+    c.b.recurso(c.b.casas[0].id, "email_paciente", "fora").await;
+    c.nada("tirado pelo painel").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_horario_conta_so_o_que_a_pessoa_nao_sabe(dono: PgPool) {
+    let c = Cena::com_pacientes(dono).await;
+    let h = c.marca(0, daqui(5), None).await;
+    assert_eq!(plataforma::manda_ja(&c.b.app).await.unwrap(), 0, "dois minutos de folga");
+    let m = c.chega_uma(NAIR, "marcada").await;
+    sem_saude(&m);
+    assert!(m.contains("http://lumiar.localhost:8081/p#"), "{m}");
+
+    // Mexeu três vezes antes de sair: uma mensagem, do que ela sabia para o que ficou.
+    let fica = daqui(7);
+    for em in [daqui(6), daqui(9), fica] {
+        c.muda(h, em).await;
+    }
+    sem_saude(&c.chega_uma(NAIR, "remarcada").await);
+    c.muda(h, daqui(8)).await;
+    c.muda(h, fica).await;
+    c.nada("foi e voltou ao mesmo lugar").await;
+    c.cancela(h, "A agenda da casa mudou").await;
+    let m = c.chega_uma(NAIR, "cancelada").await;
+    sem_saude(&m);
+    assert!(!m.contains("da casa mudou"), "o motivo fica na clínica: {m}");
+
+    let h = c.marca(0, daqui(3), None).await;
+    c.cancela(h, "Engano").await;
+    c.nada("marcou e desmarcou na folga").await;
+    let h = c.marca(0, daqui(3), None).await;
+    c.chega_uma(NAIR, "marcada").await;
+    c.cancela(h, "Desmarcou pelo celular").await;
+    c.nada("foi ela mesma").await;
+    c.marca(0, daqui(-2), None).await;
+    c.nada("já passou").await;
+    // Apagado de vez, ainda conta que não vale mais.
+    let h = c.marca(0, daqui(4), None).await;
+    c.chega_uma(NAIR, "marcada").await;
+    c.roda(&format!("delete from compromissos where id = '{h}'")).await;
+    c.chega_uma(NAIR, "cancelada").await;
+
+    let n = c.conta("select count(*) from auditoria where acao = 'mandou_email' and alvo = 'compromisso'");
+    assert_eq!(n.await, 6, "cada mensagem fica no histórico");
+    let n = c.conta("select count(*) from correio_avisos where dados::text ~* 'nair|infus|@'");
+    assert_eq!(n.await, 0, "a fila não guarda nome, serviço nem endereço");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn serie_conta_uma_vez(dono: PgPool) {
+    let c = Cena::com_pacientes(dono).await;
+    let (k, s) = (&c.b.casas[0], novo_id());
+    c.roda(&format!(
+        "insert into series (clinica_id, id, paciente_id, total, criado_por) values ('{}', '{s}', '{}', 3, '{}')",
+        k.id,
+        k.paciente,
+        k.pessoas[&Cargo::Recepcao].id
+    ))
+    .await;
+    let mut l = vec![];
+    for n in 1..=3_i16 {
+        l.push(c.marca(0, daqui(i64::from(n) * 7), Some((s, n))).await);
+    }
+    let m = c.chega_uma(NAIR, "marcada").await;
+    assert!(m.contains("Mais 2 horários já marcados"), "{m}");
+    c.cancela(l[1], "Feriado").await;
+    c.chega_uma(NAIR, "cancelada").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_nao_quer_ou_nao_pode_nao_recebe(dono: PgPool) {
+    let c = Cena::com_pacientes(dono).await;
+    let k = &c.b.casas[0];
+    let quer = async |sim: bool| {
+        c.roda(&format!(
+            "insert into consentimentos (clinica_id, id, paciente_id, finalidade, aceita, origem) \
+             values ('{}', '{}', '{}', 'mensagens', {sim}, 'balcão')",
+            k.id,
+            novo_id(),
+            k.paciente
+        ))
+        .await;
+    };
+    quer(false).await;
+    c.marca(0, daqui(3), None).await;
+    c.nada("pediu para não receber").await;
+    quer(true).await;
+    c.marca(0, daqui(4), None).await;
+    c.chega_uma(NAIR, "marcada").await;
+    c.roda("update pacientes set nascimento = null").await;
+    c.marca(0, daqui(5), None).await;
+    let m = c.chega_uma(NAIR, "marcada").await;
+    assert!(!m.contains("/p#"), "sem a data de nascimento, o link não abriria: {m}");
+    c.roda("update pacientes set email = null").await;
+    c.marca(0, daqui(6), None).await;
+    c.nada("sem e-mail na ficha").await;
+    c.roda("update pacientes set email = 'nair@lumiar.exemplo'; update clinicas set suspensa = true").await;
+    c.marca(0, daqui(7), None).await;
+    c.nada("clínica suspensa").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn lembrete_da_vespera_uma_vez(dono: PgPool) {
+    let c = Cena::com_pacientes(dono).await;
+    // O teste roda a qualquer hora: a clínica muda para onde agora é meio-dia.
+    let h = i32::from(OffsetDateTime::now_utc().hour());
+    c.roda(&format!("update clinicas set fuso = 'Etc/GMT{:+}'", h - 12)).await;
+    let id = c.marca(0, daqui(1), None).await;
+    c.marca(1, daqui(1), None).await;
+    c.chega_uma(NAIR, "marcada").await;
+    c.roda("select prepara_avisos()").await;
+    c.nada("acabou de saber do horário").await;
+    c.roda("update correio_avisos set saiu_em = saiu_em - interval '2 days'").await;
+    c.roda("select prepara_avisos(); select prepara_avisos()").await;
+    sem_saude(&c.chega_uma(NAIR, "lembrete").await);
+    c.roda("select prepara_avisos()").await;
+    c.nada("um por dia").await;
+
+    c.roda("delete from correio_avisos; select prepara_avisos()").await;
+    c.cancela(id, "Desmarcou pelo celular").await;
+    c.nada("desmarcou antes de o lembrete sair").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn documento_e_recibo_chegam_sem_o_conteudo(dono: PgPool) {
+    let c = Cena::com_pacientes(dono).await;
+    let k = &c.b.casas[0];
+    let (d, r, quem) = (novo_id(), novo_id(), k.pessoas[&Cargo::Recepcao].id);
+    c.roda(&format!(
+        "insert into documentos (clinica_id, id, paciente_id, tipo, assina, titulo, base, texto, situacao, emitido_em, emitido_por, resumo_hash, criado_por) \
+           values ('{0}', '{d}', '{1}', 'declaracao', 'recepcao', 'Declaração de infusão', 'x', 'Nair fez infusão', 'emitido', now(), '{quem}', '\\x00', '{quem}'); \
+         insert into recibos (clinica_id, id, tipo, ano, numero, paciente_id, pagador, valor, pago_em, dados, emitido_por) \
+           values ('{0}', '{r}', 'recibo', 2026, 1, '{1}', 'Nair Coelho', 25000, current_date, '{{\"formas\": [[\"Pix\", 25000]], \"linhas\": [\"Infusão\"]}}', '{quem}')",
+        k.id, k.paciente
+    ))
+    .await;
+    c.sobre(0, "documento", d).await;
+    c.sobre(0, "documento", d).await;
+    let m = c.chega_uma(NAIR, "documento").await;
+    sem_saude(&m);
+    assert!(!m.contains("Declaração") && m.contains("data de nascimento") && m.contains("/p#"), "{m}");
+    let dura = "select count(*) from links where por_email and expira_em > now() + interval '6 days'";
+    assert_eq!(c.conta(dura).await, 1, "e-mail se lê dias depois");
+    // O link do e-mail e o da recepção valem juntos.
+    c.roda(&format!(
+        "insert into links (clinica_id, token_hash, paciente_id, assunto, assunto_id, expira_em, criado_por) \
+         values ('{}', sha256('x'), '{}', 'documento', '{d}', now() + interval '1 day', '{quem}')",
+        k.id, k.paciente
+    ))
+    .await;
+    assert_eq!(c.conta("select count(*) from links where encerrado_em is null").await, 2);
+
+    c.sobre(0, "recibo", r).await;
+    let m = c.chega_uma(NAIR, "recibo").await;
+    sem_saude(&m);
+    assert!(m.contains("250,00") && m.contains("Pix"), "{m}");
+
+    // Cancelado na folga, e o número de um documento do vizinho: nada sai.
+    c.roda(
+        "delete from correio_avisos; \
+         update recibos set cancelado_em = now(), cancelado_por = emitido_por, cancelado_motivo = 'Valor errado'",
+    )
+    .await;
+    c.sobre(0, "recibo", r).await;
+    c.b.recurso(c.b.casas[1].id, "email_paciente", "ligado").await;
+    c.sobre(1, "documento", d).await;
+    c.nada("cancelado, e o que é do vizinho").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_limite_do_dia_nunca_segura_a_seguranca(dono: PgPool) {
+    let c = Cena::com_pacientes(dono).await;
+    c.roda(&format!(
+        "insert into correio_avisos (clinica_id, tipo, alvo_id, chave, situacao, vale_ate, saiu_em) \
+         select '{}', 'recibo', gen_random_uuid(), n::text, 'saiu', now() + interval '1 day', now() from generate_series(1, 60) n",
+        c.b.casas[0].id
+    ))
+    .await;
+    c.marca(0, daqui(5), None).await;
+    let troca = json!({ "atual": SENHA, "nova": NOVA });
+    c.b.pede(0, Cargo::Recepcao, "PUT", "/eu/senha", Some(troca)).await;
+    c.chega_uma("recepcao@lumiar.exemplo", "senha-trocada").await;
+    c.roda("update correio_avisos set saiu_em = now() - interval '2 days' where tipo = 'recibo'").await;
+    c.chega_uma(NAIR, "marcada").await;
+}

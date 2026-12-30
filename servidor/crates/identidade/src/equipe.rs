@@ -191,6 +191,18 @@ pub async fn cria(
             .await?;
         let detalhe = json!({ "cargo": p.cargo });
         auditoria::registra(&mut tx, &s, "criou_pessoa", "usuario", Some(id), Some(detalhe)).await?;
+        if app.correio_ligado(&mut tx).await? {
+            // Ainda não se sabe se o endereço é dela: vai um aviso só, sem o nome de ninguém e sem abrir nada.
+            sqlx::query(
+                "insert into correio_avisos (clinica_id, tipo, usuario_id, email, chave, vale_ate) \
+                 values ($1, 'equipe', $2, $3, $2::text, now() + interval '2 days') on conflict do nothing",
+            )
+            .bind(s.clinica.id)
+            .bind(id)
+            .bind(&email)
+            .execute(&mut *tx)
+            .await?;
+        }
     } else if p.email != email || p.nome != nome || p.cargo != c.cargo {
         // Repetir o mesmo pedido devolve o mesmo resultado. Mesmo id com outra pessoa é engano.
         return Err(Erro::conflito("id_repetido", "Este cadastro já foi usado para outra pessoa."));

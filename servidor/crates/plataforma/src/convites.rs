@@ -13,12 +13,14 @@ use nucleo::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::types::Json as J;
+use time::{Duration, OffsetDateTime, PrimitiveDateTime, macros::offset};
 use uuid::Uuid;
 
 use crate::{
     Casa,
-    clinicas::{historia, medido, traduz},
-    prazos,
+    cartas::{Hora, Silvea},
+    clinicas::{historia, medido, parece_email, traduz},
+    correio, prazos,
     quem::{Atende, Manda, Quem},
 };
 
@@ -101,6 +103,9 @@ pub struct Novo {
     jeito: Option<String>,
     usos: Option<i16>,
     vale_dias: Option<i16>,
+    /// Para a Silvea mandar o convite. Vazio, quem convida manda o link por onde quiser.
+    #[serde(default)]
+    email: Option<String>,
 }
 
 fn entre(n: i16, de: i16, ate: i16, campo: &str) -> Resposta<i16> {
@@ -161,15 +166,44 @@ async fn faz(casa: &Casa, tx: &mut Tx, q: &Quem, n: Novo) -> Resposta<Value> {
     )
 }
 
+async fn leva(casa: &Casa, r: &Value, para: &str, usos: i16) -> Resposta<bool> {
+    let conta = correio::conta(casa).await?;
+    if conta.is_none() && casa.app.config.correio_pasta.is_none() {
+        return Ok(false);
+    }
+    let (_, url) = correio::endereco(&casa.app, ABRIR, None);
+    let link = format!("{url}/abrir/#{}", r["segredo"].as_str().unwrap_or_default());
+    let vale = OffsetDateTime::now_utc().to_offset(offset!(-3))
+        + Duration::days(r["vale_dias"].as_i64().unwrap_or(0));
+    let vale = Hora(PrimitiveDateTime::new(vale.date(), vale.time()));
+    let foi =
+        correio::despacha(casa, conta.as_ref(), para, Silvea::de(&casa.app).do_convite(&link, vale, usos))
+            .await;
+    if let Err(e) = &foi {
+        tracing::warn!(convite = %r["id"], porque = %e.porque, "o convite não saiu por e-mail");
+    }
+    correio::anota(casa, foi.as_ref().err().map(|e| e.porque.as_str())).await?;
+    Ok(foi.is_ok())
+}
+
 /// `POST /plataforma/abertura/convites`.
 pub async fn cria(
     State(casa): State<Casa>,
     Atende(q): Atende,
     Corpo(n): Corpo<Novo>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
+    let para = n.email.as_deref().map(str::trim).filter(|e| !e.is_empty()).map(str::to_lowercase);
+    if para.as_deref().is_some_and(|e| !parece_email(e)) {
+        return Err(Erro::invalido("email_invalido", "Confira o e-mail de quem você convida."));
+    }
+    let usos = n.usos.unwrap_or(1);
     let mut tx = casa.tx().await?;
-    let r = faz(&casa, &mut tx, &q, n).await?;
+    let mut r = faz(&casa, &mut tx, &q, n).await?;
     tx.commit().await?;
+    if let Some(para) = para {
+        // O convite já vale. O segredo não fica guardado, então o e-mail sai agora ou não sai: quem convidou vê, e tem o link.
+        r["email"] = json!({ "foi": leva(&casa, &r, &para, usos).await? });
+    }
     Ok((StatusCode::CREATED, Json(r)))
 }
 
@@ -268,6 +302,7 @@ pub async fn aprova(
         jeito: None,
         usos: None,
         vale_dias: None,
+        email: None,
     };
     let mut r = faz(&casa, &mut tx, &q, novo).await?;
     let convite: Uuid = serde_json::from_value(r["id"].clone()).map_err(|e| Erro::Interno(e.to_string()))?;

@@ -1,4 +1,5 @@
 #![allow(clippy::unwrap_used, dead_code)]
+pub mod caixa;
 pub mod stripe;
 
 use apoio::{Banca, codigo_de};

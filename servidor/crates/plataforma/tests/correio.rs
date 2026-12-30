@@ -2,108 +2,20 @@
 //! Do pedido na tela de entrar até a mensagem na caixa, com um servidor de e-mail de mentira do outro lado.
 mod comum;
 
-use std::sync::{Arc, Mutex};
-
 use apoio::Banca;
 use axum::http::{StatusCode as S, header};
-use comum::{banca, codigo, entra};
-use nucleo::{Cargo, senha::embaralha};
+use comum::{
+    banca,
+    caixa::{Correio, SENHA, confirmado, liga, poe_senha, qual},
+    codigo, entra,
+};
+use nucleo::Cargo;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    net::TcpListener,
-};
+use tokio::net::TcpListener;
 
-const SENHA: &str = "lagoa clara 82";
 const NOVA: &str = "ponte larga 41";
 
-/// Fala o bastante de SMTP para uma mensagem passar. Quem escreve para `recusado@` leva um não.
-#[derive(Clone, Default)]
-struct Correio {
-    porta: u16,
-    caixa: Arc<Mutex<Vec<(String, String)>>>,
-    senhas: Arc<Mutex<Vec<String>>>,
-}
-
-impl Correio {
-    async fn abre() -> Self {
-        let porta = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let c = Self { porta: porta.local_addr().unwrap().port(), ..Self::default() };
-        let eu = c.clone();
-        tokio::spawn(async move {
-            while let Ok((s, _)) = porta.accept().await {
-                let eu = eu.clone();
-                tokio::spawn(async move { eu.conversa(s).await });
-            }
-        });
-        c
-    }
-    async fn conversa(&self, s: tokio::net::TcpStream) {
-        let (le, mut fala) = s.into_split();
-        let mut l = BufReader::new(le).lines();
-        let mut para = String::new();
-        fala.write_all(b"220 mentira\r\n").await.unwrap();
-        while let Ok(Some(t)) = l.next_line().await {
-            let r: &[u8] = match t.split([' ', ':']).next().unwrap_or("") {
-                "EHLO" => b"250-mentira\r\n250-8BITMIME\r\n250 AUTH PLAIN\r\n",
-                "AUTH" => {
-                    self.senhas.lock().unwrap().push(t.clone());
-                    b"235 entrou\r\n"
-                }
-                "RCPT" if t.contains("recusado@") => b"550 nao existe\r\n",
-                "RCPT" => {
-                    para = t.split(['<', '>']).nth(1).unwrap().to_owned();
-                    b"250 certo\r\n"
-                }
-                "DATA" => {
-                    fala.write_all(b"354 manda\r\n").await.unwrap();
-                    let mut m = String::new();
-                    while let Ok(Some(t)) = l.next_line().await {
-                        if t == "." {
-                            break;
-                        }
-                        m.push_str(&t);
-                        m.push('\n');
-                    }
-                    // Desfaz a quebra e o `=3D` de quem manda acento por e-mail.
-                    let m = m.replace("=\n", "").replace("=3D", "=");
-                    self.caixa.lock().unwrap().push((para.clone(), m));
-                    b"250 recebida\r\n"
-                }
-                "QUIT" => b"221 ate\r\n",
-                _ => b"250 certo\r\n",
-            };
-            fala.write_all(r).await.unwrap();
-        }
-    }
-    fn tira(&self) -> Vec<(String, String)> {
-        std::mem::take(&mut *self.caixa.lock().unwrap())
-    }
-}
-
-/// Liga a conta pelo painel, como a pessoa faz.
-async fn liga(b: &Banca, painel: &str, porta: u16) {
-    let r = "/plataforma/provedores/email";
-    let v = b.pede_cru("painel", Some(painel), "GET", r, None).await.2;
-    let c = json!({ "versao": v["versao"], "ligado": true, "remetente": "avisos@silvea.exemplo", "servidor": "127.0.0.1",
-        "porta": porta, "usuario": "avisos", "segredo": "segredo-de-mentira-9Z8Y" });
-    let (st, _, v) = b.pede_cru("painel", Some(painel), "PUT", r, Some(c)).await;
-    assert_eq!(st, S::OK, "{v}");
-}
-
-async fn poe_senha(b: &Banca) {
-    let h = embaralha(SENHA.into()).await.unwrap();
-    sqlx::query("update usuarios set senha_hash = $1").bind(h).execute(&b.dono).await.unwrap();
-}
-async fn confirmado(b: &Banca) {
-    sqlx::query(
-        "insert into emails_confirmados (clinica_id, usuario_id, email) select clinica_id, id, email from usuarios",
-    )
-    .execute(&b.dono)
-    .await
-    .unwrap();
-}
 async fn passa(b: &Banca, minutos: i32) {
     sqlx::query(
         "update correio set pedido_em = pedido_em - make_interval(mins => $1), desde = desde - make_interval(mins => $1), \
@@ -228,7 +140,11 @@ async fn quem_nao_existe_ou_nao_confirmou_recebe_a_mesma_resposta_e_nada_sai(don
     assert!(situacao(&b).await.is_empty());
     // A rede inteira espera, venha com o e-mail que vier.
     assert_eq!(esqueci(&b, "lumiar", "mais-um@x.exemplo").await.0, S::TOO_MANY_REQUESTS);
-    assert_eq!(plataforma::manda_ja(&b.app).await.unwrap(), 0);
+    // Só sai o aviso da troca, para o endereço de antes: nenhum link de senha.
+    assert_eq!(plataforma::manda_ja(&b.app).await.unwrap(), 1);
+    let caixa = correio.tira();
+    assert_eq!((&*caixa[0].0, &*qual(&caixa[0].1)), ("gerencia@lumiar.exemplo", "email-trocado"));
+    assert!(!caixa[0].1.contains("#nova="));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -285,6 +201,9 @@ async fn servico_fora_do_ar_a_mensagem_sai_depois(dono: PgPool) {
     let caixa = correio.tira();
     assert_eq!(caixa.len(), 1);
     assert_eq!(troca(&b, "lumiar", &token(&caixa[0].1), NOVA).await.0, S::OK);
+    // Trocou, e o aviso da troca sai em seguida.
+    assert_eq!(plataforma::manda_ja(&b.app).await.unwrap(), 1);
+    assert_eq!(qual(&correio.tira()[0].1), "senha-trocada");
     let v = conta().await;
     assert!(v["ultimo_erro"].is_null() && !v["usado_em"].is_null() && v["esperando"] == 0, "{v}");
 
@@ -298,6 +217,7 @@ async fn servico_fora_do_ar_a_mensagem_sai_depois(dono: PgPool) {
     .execute(&b.dono)
     .await
     .unwrap();
+    assert_eq!(plataforma::manda_ja(&b.app).await.unwrap(), 1, "o endereço de antes fica sabendo");
     sqlx::query("update emails_confirmados set email = 'recusado@lumiar.exemplo' where email = 'profissional@lumiar.exemplo'")
         .execute(&b.dono)
         .await

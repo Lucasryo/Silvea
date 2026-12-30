@@ -101,6 +101,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         rele: Rele::le(&le("SILVEA_RELE", String::new())?, &le("SILVEA_RELE_SEGREDO", String::new())?)?,
         porta: le("SILVEA_PORTA", 8081)?,
         correio_pasta: env::var_os("SILVEA_CORREIO_PASTA").filter(|v| !v.is_empty()).map(Into::into),
+        correio_por_dia: le("SILVEA_CORREIO_DIA", 60)?,
         banco_url,
     };
     if config.cofre.is_none() {
