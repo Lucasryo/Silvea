@@ -145,14 +145,16 @@ async fn marca(casa: &Casa, clinica: Uuid, vez: OffsetDateTime, falhou: bool) ->
              where clinica_id = $1",
         )
     } else {
-        // Sem nada a perguntar, a próxima vez fica longe: quem abre a página de pagamento é que chama.
+        // Dia de cobrar também é de hora em hora. Sem nada a perguntar, a próxima vez fica longe: quem abre a página
+        // de pagamento é que chama.
         sqlx::query(
             "update assinaturas a set falhas = 0, proxima_em = case when a.proxima_em <> $2 then a.proxima_em else least( \
                coalesce((select now() + case when t.criada_em > now() - interval '1 hour' then interval '20 seconds' \
                                              else interval '10 minutes' end \
                  from assinatura_tentativas t where t.clinica_id = a.clinica_id and t.situacao = 'aberta'), 'infinity'), \
                now() + case when a.fora is null then interval '100 years' \
-                 when a.situacao in ('espera', 'atrasada') then interval '1 hour' \
+                 when a.situacao in ('espera', 'atrasada') \
+                   or a.cobra_em <= (now() at time zone 'America/Sao_Paulo')::date then interval '1 hour' \
                  when a.situacao in ('marcada', 'ativa') then interval '12 hours' \
                  when a.cancela_em >= (now() at time zone 'America/Sao_Paulo')::date - 30 then interval '1 day' \
                  else interval '100 years' end, \

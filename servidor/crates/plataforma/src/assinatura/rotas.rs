@@ -365,7 +365,16 @@ async fn com_pagina(
     let feita = match stripe::abre_pagina(&casa.app, c, &pedido).await {
         Ok(p) => p,
         // O outro clique pode estar no meio do mesmo pedido: a página dele serve aos dois.
-        Err(f) => return Ok(a_do_outro(casa, t.id).await?.ok_or(f)?),
+        Err(f) => {
+            if let Some(p) = a_do_outro(casa, t.id).await? {
+                return Ok(p);
+            }
+            // Com esta chave a resposta será sempre a mesma: o próximo toque começa outra.
+            if f.de_vez {
+                venceu(casa, t.id).await?;
+            }
+            return Err(f.into());
+        }
     };
     sqlx::query(
         "with t as (update assinatura_tentativas set fora = $2, ir = $3, expira_em = $4 where id = $1 and fora is null returning 1) \

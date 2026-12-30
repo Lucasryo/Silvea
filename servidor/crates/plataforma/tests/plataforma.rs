@@ -257,6 +257,10 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "abertura_visitas",
         "ajuda_chamados",
         "ajuda_mensagens",
+        "assinatura_avisos",
+        "assinatura_faturas",
+        "assinatura_tentativas",
+        "assinaturas",
         // O tipo de sistema, escolhido na venda. É configuração do contrato: não diz nada de paciente.
         "clinica_areas",
         "clinicas",
