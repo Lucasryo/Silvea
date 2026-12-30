@@ -191,7 +191,7 @@ A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, susp
 | `GET /plataforma/limites/perto` | Quem passou de 80%: é conversa de venda, não bloqueio |
 | `GET /plataforma/ligacoes` | Cada ligação com quantas clínicas usam, certas e erradas em 24 h, e as que estão com problema |
 | `POST /plataforma/ligacoes/{id}/parar` `{motivo}`, `/voltar` | [operacao]. Para em todas |
-| `GET`, `PUT /plataforma/provedores/{id}` | [dono]. As nossas. Hoje, só `email` |
+| `GET`, `PUT /plataforma/provedores/{id}` | [dono]. As nossas: `email`. A conta de quem cobra a mensalidade tem rota própria, `/plataforma/provedores/cobranca`, em `API-GESTAO.md` |
 | `POST /plataforma/provedores/{id}/provar` | [dono]. Manda um teste para o e-mail de quem pediu. `{chegou, erro}`. 409 `correio_desligado` |
 
 - Limite do plano: `{plano: {id, nome}, versao, limites: {id: n ou null}}`, com a versão do plano. Da clínica: `{itens: [{id, nome, passou, usado, teto, do_plano, excecao: {teto, ate, motivo} ou null}], versao}`, versão 0 quando não há nada combinado. Perto: `{itens: [{clinica, plano, id, nome, passou, usado, teto}]}`. Nos dois `PUT`, só o que vier muda. 422 `limite_desconhecido`, `teto_invalido`.
