@@ -180,7 +180,7 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
     case 'mudou_limites_da_clinica': return 'combinou outros limites com a clínica';
     case 'parou_ligacao': return `parou ${nome} em todas as clínicas: ${x.motivo}`;
     case 'voltou_ligacao': return `voltou ${nome} em todas as clínicas`;
-    case 'mudou_provedor': return `${x.ligado ? 'mudou' : 'desligou'} o correio dos avisos`;
+    case 'mudou_provedor': return `${x.ligado ? 'mudou' : 'desligou'} o correio da Silvea`;
     default: return null;
   }
 }

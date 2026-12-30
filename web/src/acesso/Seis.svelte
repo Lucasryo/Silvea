@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
 
   /**
-   * Os seis números do aplicativo. O sexto já manda: ninguém procura botão com o código correndo.
+   * Os seis números do aplicativo, ou os que chegaram por e-mail. O sexto já manda: ninguém procura botão com o código correndo.
    * O nível sobe a cada número, como água. Quem perdeu o celular troca aqui mesmo para o código reserva.
    */
   interface Props {
@@ -11,9 +11,10 @@
     /** Deixa trocar para o código de reserva. Ao ligar ainda não existe nenhum. */
     reserva?: boolean;
     acao?: string;
+    rotulo?: string;
     onmanda: (codigo: string) => Promise<void>;
   }
-  const { indo, erro, reserva = false, acao = 'Continuar', onmanda }: Props = $props();
+  const { indo, erro, reserva = false, acao = 'Continuar', rotulo = 'Os 6 números do aplicativo', onmanda }: Props = $props();
   let v = $state('');
   let outro = $state(false);
   let vez = $state(0);
@@ -54,7 +55,7 @@
 
 <form onsubmit={manda} class="pilha">
   <label class="campo">
-    <span>{outro ? 'Código reserva' : 'Os 6 números do aplicativo'}</span>
+    <span>{outro ? 'Código reserva' : rotulo}</span>
     {#if outro}<input bind:this={campo} class="entrada reserva" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="13" placeholder="ABCDE-FGHJK" data-foco disabled={indo} aria-invalid={erro ? 'true' : undefined} bind:value={v} oninput={escreve} />
     {:else}
       {#key vez}

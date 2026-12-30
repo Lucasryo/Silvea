@@ -17,11 +17,13 @@ pub const PAINEL: &str = "painel";
 pub const ABRIR: &str = "abrir";
 /// O que a equipe ainda faz com a clínica suspensa, além de ler: entrar, sair, cuidar do próprio acesso e levar os
 /// dados, que são dela, inclusive a pasta do contador. Levar é `POST` só porque pede o PIN.
-const LIVRES: [&str; 9] = [
+const LIVRES: [&str; 11] = [
     "/entrar",
     "/entrar/chegada",
     "/entrar/ligar",
     "/entrar/codigo",
+    "/entrar/esqueci",
+    "/entrar/nova-senha",
     "/sair",
     "/eu/senha",
     "/acessos/encerrar",

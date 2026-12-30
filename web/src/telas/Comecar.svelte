@@ -171,6 +171,7 @@
           <p class="apoio ajuda">{#if ['marcado', 'confirmado'].includes(casa.marcado!.situacao)}{casa.marcado!.paciente.nome} vem {quando.toLowerCase()}.{' '}{/if}O que foi feito aqui muda quando você quiser, em Configurações.</p>
           <div class="fim">{#await import('../pix/Chave.svelte') then { default: Chave }}<Chave nome={String(casa.dados?.nome ?? '')} cidade={String(casa.dados?.cidade ?? '')} />{/await}
           <Grupo titulo="O que vale fazer agora">
+            {#if sessao.eu?.usuario.email_confirmado === false}<a class="agora" href="/conta?em=email" {@attach liga}><span class="cresce"><b>Confirmar o seu e-mail</b><small>É por ele que você volta se esquecer a senha.</small></span></a>{/if}
             {#if !pal.sozinho}<a class="agora" href="/equipe" {@attach liga}><span class="cresce"><b>Entregar o acesso à equipe</b><small>Cada pessoa troca a senha e cria o próprio PIN.</small></span></a>{/if}
             <a class="agora" href="/modulos" {@attach liga}><span class="cresce"><b>Escolher os módulos</b><small>Ligue só o que a clínica usa. O resto não aparece.</small></span></a>
             <a class="agora" href="/regras" {@attach liga}><span class="cresce"><b>Conferir as regras</b><small>O que o sistema avisa e o que ele não deixa passar.</small></span></a>

@@ -283,6 +283,8 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         (_, "desligou_ia") => "desligou a IA",
         (_, "deu_desconto") => "deu desconto num pagamento",
         (_, "deu_senha") => "deu uma senha nova a alguém",
+        (_, "recuperou_senha") => "trocou a senha pelo link do e-mail",
+        (_, "confirmou_email") => "confirmou o próprio e-mail",
         (_, "disse_pessoas_diferentes") => "disse que são pessoas diferentes",
         (_, "dispensou_retorno") => "dispensou o retorno",
         (_, "dividiu") => "dividiu um pagamento em formas",

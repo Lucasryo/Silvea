@@ -1,5 +1,6 @@
 use std::{
     hash::Hash,
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering::SeqCst},
@@ -37,6 +38,10 @@ pub struct Config {
     pub cofre: Option<Cofre>,
     /// Por onde passa o vídeo quando os dois aparelhos não se alcançam. Sem ele, só o caminho direto.
     pub rele: Option<Rele>,
+    /// A porta em que o servidor atende. Só entra em link no computador de quem desenvolve: no ar é sempre https.
+    pub porta: u16,
+    /// Onde o e-mail cai em vez de sair, só no computador de quem desenvolve. No ar é sempre vazia.
+    pub correio_pasta: Option<PathBuf>,
 }
 
 /// O servidor que apresenta um aparelho ao outro e, se preciso, leva a imagem cifrada entre eles (coturn, `entrega/`).
@@ -94,6 +99,8 @@ impl Config {
             cookie_seguro: false,
             cofre: Cofre::sorteado().ok(),
             rele: None,
+            porta: 8081,
+            correio_pasta: None,
         }
     }
 }

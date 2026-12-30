@@ -182,10 +182,12 @@ A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, susp
 | `GET /plataforma/ligacoes` | Cada ligação com quantas clínicas usam, certas e erradas em 24 h, e as que estão com problema |
 | `POST /plataforma/ligacoes/{id}/parar` `{motivo}`, `/voltar` | [operacao]. Para em todas |
 | `GET`, `PUT /plataforma/provedores/{id}` | [dono]. As nossas. Hoje, só `email` |
+| `POST /plataforma/provedores/{id}/provar` | [dono]. Manda um teste para o e-mail de quem pediu. `{chegou, erro}`. 409 `correio_desligado` |
 
 - Limite do plano: `{plano: {id, nome}, versao, limites: {id: n ou null}}`, com a versão do plano. Da clínica: `{itens: [{id, nome, passou, usado, teto, do_plano, excecao: {teto, ate, motivo} ou null}], versao}`, versão 0 quando não há nada combinado. Perto: `{itens: [{clinica, plano, id, nome, passou, usado, teto}]}`. Nos dois `PUT`, só o que vier muda. 422 `limite_desconhecido`, `teto_invalido`.
 - Ligação: `{id, nome, clinicas, certas, erradas, esperando, parada: {motivo, desde, quem} ou null, com_problema: [{clinica, erro, erradas, desde}]}`, até 20 com problema.
-- Provedor: `PUT {versao, ligado, remetente?, servidor?, porta?, usuario?, segredo?}`. Responde `{id, ligado, final, remetente, servidor, porta, usuario, mudou_em, versao}`. Segredo em branco mantém, e desligar apaga. 422 `falta_segredo`, `segredo_invalido`, `email_invalido`, `servidor_invalido`. Nenhum e-mail sai ainda: falta quem mande.
+- Provedor: `PUT {versao, ligado, remetente?, servidor?, porta?, usuario?, segredo?}`. Responde `{id, ligado, final, remetente, servidor, porta, usuario, mudou_em, versao, usado_em, ultimo_erro, esperando}`. Segredo em branco mantém, e desligar apaga. 422 `falta_segredo`, `segredo_invalido`, `email_invalido`, `servidor_invalido`. Só duas mensagens saem, o link da senha nova e o código que confirma o e-mail, sempre por TLS. O que não sai na hora tenta de novo sozinho até o link vencer. O segredo do link nasce na hora do envio e não fica no banco, só o resumo dele.
+- Para ver as mensagens sem contratar ninguém: `SILVEA_CORREIO_PASTA=/tmp/correio cargo run -p silvea` guarda cada uma em arquivo, texto e página, e não manda nada. Só no computador de quem programa: com o cookie seguro ligado, o servidor não sobe assim.
 
 ## Desenvolvedor e estrutura
 | Rota | O que faz |

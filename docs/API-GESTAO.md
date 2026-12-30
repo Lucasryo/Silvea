@@ -520,7 +520,7 @@ Quem recebe um convite abre a própria clínica em `abrir.<base>`; o lado de for
 | `POST /plataforma/abertura/convites` `{id?, para, plano, teste_dias?, area?, jeito?, usos, vale_dias}` | `segredo` aparece uma vez: no banco fica só o resumo. Sem `area`, a pessoa escolhe. Sem `teste_dias`, a clínica nasce contratada |
 | `DELETE /plataforma/abertura/convites/{id}` | Corta na hora. A clínica que já nasceu dele continua |
 | `PUT /plataforma/abertura/porta` `{versao, porta, plano, teste_dias, por_dia}` [dono] | `porta`: `fechada`, como ela nasce, `fila` ou `aberta`. `por_dia` é quantas clínicas nascem por dia sem convite; passou disso, vira fila |
-| `POST /plataforma/abertura/pedidos/{id}/aprovar`, `.../recusar` | Aprovar devolve um convite de um uso, para mandar a quem pediu. O contato de quem foi recusado sai da lista |
+| `POST /plataforma/abertura/pedidos/{id}/aprovar`, `.../recusar` | Aprovar devolve um convite de um uso, para mandar a quem pediu, com o plano que a pessoa escolheu ou, sem escolha, o da porta. O contato de quem foi recusado sai da lista |
 | `POST /plataforma/clinicas/{id}/teste` `{versao, faz, dias?, aviso?}` | `faz`: `estender` (também devolve quem ficou só leitura), `avisei`, `cliente` ou `leitura`. O fim do prazo não muda nada sozinho: quem passa para só leitura é uma pessoa daqui, só em clínica que nasceu em teste, com o prazo vencido e o aviso dado há três dias ou mais. 409 `sem_teste`, `teste_sem_aviso`, `versao_antiga`. Em só leitura, levar os dados embora continua funcionando |
 
 ### Papéis da equipe

@@ -17,7 +17,7 @@
 | 13 | Tela escura e modelo de documento por frase | pronta. Na escura, falta olhar as peças menos usadas e aparelho real |
 | 13a | Assistente: conversa que faz o serviço, responde e entrega o comprovante, em toda profissão. Conversas guardadas por pessoa. Atalhos em sequência, fundo com foto e o jeito de cada um. Apontar com `@`, resumo da pessoa, dúvida de remédio com a fonte, e Pix da consulta na conversa e no celular do paciente | pronta por regras. A leitura por IA está escrita e desligada: falta o contrato e a prova com o fornecedor |
 | 13b | Bula e protocolo com fonte, curvas de crescimento (a OMS pede autorização), folga por tipo e por sala | a fazer |
-| 14 | O que depende de contrato: WhatsApp oficial, e-mail, convênio (TISS), SNCR. O banco fica por último, por decisão do cliente | WhatsApp preparado, o resto espera |
+| 14 | O que depende de contrato: WhatsApp oficial, e-mail, convênio (TISS), SNCR. O banco fica por último, por decisão do cliente | WhatsApp preparado, e-mail escrito à espera de quem entregue, o resto espera |
 
 ## O que depende de contrato ou decisão
 - **WhatsApp:** conta oficial. Até lá a mensagem fica pronta e a pessoa abre a conversa com um toque.

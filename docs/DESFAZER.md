@@ -362,11 +362,15 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /regras/provar` | Só conta o que teria acontecido, não grava nada. |
 | `POST /entrar` | Entrar não muda nada da clínica. |
 | `POST /entrar/chegada` | Entrar não muda nada da clínica. O bilhete vale uma vez. |
+| `POST /entrar/esqueci` | Só manda um link para o e-mail da pessoa. Nada muda até ela usar. |
+| `POST /entrar/nova-senha` | Segredo não se guarda para voltar. Peça outro link e troque de novo. |
 | `POST /teste/visto` | Só guarda que a gerência viu o prazo do teste. |
 | `POST /sair` | Para voltar, entre de novo. |
 | `PUT /eu/pin` | Segredo não se guarda para voltar. Troque de novo. |
 | `PUT /eu/senha` | Segredo não se guarda para voltar. Troque de novo. |
 | `POST /eu/conferir` | Só destrava a tela. Não muda nada da clínica. |
+| `POST /eu/email/codigo` | Só manda o código para o e-mail da pessoa. |
+| `POST /eu/email/confirmar` | Diz que o e-mail é da pessoa. Mudou o e-mail, confirma o novo. |
 | `POST /eu/aparelhos/encerrar` | Para voltar naquele aparelho, entre de novo. |
 | `POST /equipe/{id}/senha` | Segredo não se guarda para voltar. Dê outra senha, ou a pessoa troca na conta dela. |
 | `POST /acessos/encerrar` | A pessoa entra de novo com a senha dela. |
@@ -426,6 +430,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /plataforma/tarefas-da-equipe` | É do painel da Silvea, fora de qualquer clínica. Tirar a tarefa é a volta. Fica no histórico de lá. |
 | `PATCH /plataforma/tarefas-da-equipe/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
 | `DELETE /plataforma/tarefas-da-equipe/{id}` | É do painel da Silvea, fora de qualquer clínica. Põe a tarefa de novo. Fica no histórico de lá. |
+| `POST /plataforma/provedores/{id}/provar` | É do painel da Silvea, fora de qualquer clínica. Só manda uma mensagem de teste a quem pediu. |
 | `PUT /plataforma/provedores/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo. A senha apagada se cola outra vez. Fica no histórico de lá. |
 | `POST /plataforma/ligacoes/{id}/parar` | É do painel da Silvea, fora de qualquer clínica. Voltar é a volta, e a fila anda de onde parou. Fica no histórico de lá. |
 | `POST /plataforma/ligacoes/{id}/voltar` | É do painel da Silvea, fora de qualquer clínica. Parar é a volta. Fica no histórico de lá. |

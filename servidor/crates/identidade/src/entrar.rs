@@ -30,14 +30,17 @@ pub struct Publica {
     clinica: Arc<Clinica>,
     /// O que a tela pública pergunta a quem chega: `nascimento`, `telefone` do tutor, ou `as_duas`.
     chave: &'static str,
+    /// Quem esqueceu a senha recebe um link por e-mail. Desligado, a tela manda falar com a gerência.
+    recupera: bool,
 }
 
 pub async fn clinica(State(app): State<App>, DoEndereco(c): DoEndereco) -> Resposta<Json<Publica>> {
     let mut tx = app.tx_da_clinica(c.id).await?;
     let casa: Option<Vec<String>> =
         sqlx::query_scalar("select areas from clinica_areas").fetch_optional(&mut *tx).await?;
+    let recupera = app.correio_ligado(&mut tx).await?;
     tx.commit().await?;
-    Ok(Json(Publica { chave: areas::chave_do_link(&casa.unwrap_or_default()), clinica: c }))
+    Ok(Json(Publica { chave: areas::chave_do_link(&casa.unwrap_or_default()), recupera, clinica: c }))
 }
 
 #[derive(Deserialize)]
@@ -376,6 +379,7 @@ struct Eu<'a> {
 #[derive(sqlx::FromRow)]
 struct DeQuem {
     tem_pin: bool,
+    email_confirmado: bool,
     tem_conselho: Option<bool>,
     conselho: Option<String>,
     area: Option<String>,
@@ -391,6 +395,7 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     // O que falta para assinar, para a tela avisar antes, e a área que dá a cara do sistema a esta pessoa.
     let e: DeQuem = sqlx::query_as(
         "select u.pin_hash is not null as tem_pin, \
+                exists (select 1 from emails_confirmados e where e.usuario_id = u.id and e.email = u.email) as email_confirmado, \
                 case when p.id is not null then nullif(trim(p.conselho), '') is not null end as tem_conselho, \
                 coalesce(f.conselho, p.conselho) as conselho, p.area, \
                 coalesce(c.areas, '{}') as areas, coalesce(c.jeito, 'equipe') as jeito, \
@@ -403,9 +408,12 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     .fetch_one(&mut *tx)
     .await?;
     let teste = crate::teste::prazo(&mut tx, &s).await?;
+    let correio = app.correio_ligado(&mut tx).await?;
     tx.commit().await?;
     let mut usuario = json!(quem(&s));
     usuario["tem_pin"] = e.tem_pin.into();
+    // Sem correio ligado não há como confirmar: nulo, e a tela não pede.
+    usuario["email_confirmado"] = correio.then_some(e.email_confirmado).into();
     // Profissão sem conselho próprio assina com o nome: nada a avisar.
     let falta = areas::falta_registro(e.area.as_deref(), e.conselho.as_deref(), &e.areas);
     usuario["tem_conselho"] = e.tem_conselho.filter(|tem| *tem || falta).into();

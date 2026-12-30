@@ -15,16 +15,26 @@
   import Pop from '../pecas/Pop.svelte';
   import Logo from '../pecas/Logo.svelte';
 
-  const { clinica }: { clinica: Clinica } = $props();
-  let email = $state('');
+  interface Props {
+    clinica: Clinica;
+    /** Quem veio do link da senha nova: já com o e-mail, a segunda chave por passar, ou o recado do que houve. */
+    veio?: { email: string; falta?: Falta; recado?: string } | null;
+  }
+  const { clinica, veio = null }: Props = $props();
+  // svelte-ignore state_referenced_locally
+  let email = $state(veio?.email ?? '');
   let senha = $state('');
   let ve = $state(false);
-  let erro = $state('');
+  // svelte-ignore state_referenced_locally
+  let erro = $state(veio?.recado ?? '');
   let indo = $state(false);
   let entrou = $state(false);
   const pausa = presa();
   let ajuda = $state<Origem | null>(null);
-  let falta = $state.raw<Falta | null>(null);
+  /** O recado de quem veio do link não é erro do que se escreveu aqui. */
+  const aviso = $derived(Boolean(erro) && erro === veio?.recado);
+  // svelte-ignore state_referenced_locally
+  let falta = $state.raw<Falta | null>(veio?.falta ?? null);
   let campoEmail = $state<HTMLInputElement>();
   let campoSenha = $state<HTMLInputElement>();
 
@@ -89,13 +99,13 @@
     <div class="campo sobe" style:--i="3">
       <label class="rotulo" for="senha">Senha</label>
       <div class="com-olho">
-        <input bind:this={campoSenha} id="senha" class="entrada" type={ve ? 'text' : 'password'} autocomplete="current-password" bind:value={senha} aria-invalid={erro ? 'true' : undefined} aria-describedby="recado" />
+        <input bind:this={campoSenha} id="senha" class="entrada" type={ve ? 'text' : 'password'} autocomplete="current-password" bind:value={senha} aria-invalid={erro && !aviso ? 'true' : undefined} aria-describedby="recado" />
         <button type="button" class="bt solto so" aria-label="Mostrar a senha" aria-pressed={ve} onclick={() => (ve = !ve)}><Icone nome="olho" /></button>
       </div>
       <!-- Depois do campo na ordem do teclado: do e-mail, o Tab cai na senha. Na tela ele fica no alto, ao lado do nome. -->
       <button type="button" class="ajuda" onclick={(e) => (ajuda = origemDe(e))}>Esqueci a senha</button>
     </div>
-    <p id="recado" class={['erro', { pausa: pausa.falta }]} role="alert">
+    <p id="recado" class={['erro', { pausa: pausa.falta, aviso }]} role="alert">
       {#if pausa.falta}Muitas tentativas. Espere {pausa.diz}.{:else}{erro}{/if}
     </p>
     <button class="bt tinta todo sobe" style:--i="4" disabled={indo || pausa.falta > 0}>
@@ -108,11 +118,12 @@
 {#if ajuda}
   <Pop capa="aviso" titulo="Esqueceu a senha?" de={ajuda} onfecha={() => (ajuda = null)}>
     {#snippet children(fecha)}
-      <div class="pilha">
+      {#if clinica.recupera}{#await import('../acesso/Esqueci.svelte') then { default: Esqueci }}<Esqueci {email} />{/await}
+      {:else}<div class="pilha">
         <p>Fale com a gerência da {clinica.nome}. Só quem cuida da equipe cria uma senha nova para você.</p>
         <p class="apoio">Ninguém da clínica precisa saber a sua senha antiga. Se alguém pedir, não passe.</p>
         <button class="bt tinta todo" data-foco onclick={fecha}>Entendi</button>
-      </div>
+      </div>{/if}
     {/snippet}
   </Pop>
 {/if}
@@ -202,6 +213,9 @@
     min-height: 22px;
     margin: -8px 0;
     font-size: 14px;
+  }
+  .aviso {
+    color: var(--tinta);
   }
   .pausa {
     color: var(--atencao);

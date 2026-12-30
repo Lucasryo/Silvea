@@ -5,8 +5,8 @@
   import { focoDe, fotoDe, type AreaAberta } from './dados';
 
   /** A clínica se formando: a foto é a da profissão, e a placa se escreve com o que a pessoa diz. */
-  interface Props { area: AreaAberta | null; jeito: Jeito; nome: string; endereco: string; pessoa: string; registro: string; atende: boolean; pronta: boolean; teste: number | null; onde: string }
-  const { area, jeito, nome, endereco, pessoa, registro, atende, pronta, teste, onde }: Props = $props();
+  interface Props { area: AreaAberta | null; jeito: Jeito; nome: string; endereco: string; pessoa: string; registro: string; atende: boolean; pronta: boolean; teste: number | null; plano: string; onde: string }
+  const { area, jeito, nome, endereco, pessoa, registro, atende, pronta, teste, plano, onde }: Props = $props();
   const id = $derived(area?.id ?? null);
 </script>
 
@@ -20,7 +20,7 @@
       {#if pessoa}
         <div class="quem surge"><span class="rosto" aria-hidden="true">{iniciais(pessoa)}</span><span class="cresce"><b class="corta">{pessoa}</b><small>{atende ? registro || area.nome : 'Gerência'}</small></span></div>
       {/if}
-      <p class="miudo rodape">{area.nome}, {jeito === 'sozinho' ? 'só você' : 'com equipe'}{#if teste}<span>{teste} dias de teste</span>{/if}</p>
+      <p class="miudo rodape">{area.nome}, {jeito === 'sozinho' ? 'só você' : 'com equipe'}{#if teste || plano}<span>{plano ? `Plano ${plano}` : ''}{plano && teste ? ', ' : ''}{teste ? `${teste} dias de teste` : ''}</span>{/if}</p>
     </div>
   {/if}
 </aside>

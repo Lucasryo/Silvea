@@ -30,7 +30,7 @@ const FEZ: Record<string, string> = {
   juntou_fichas: 'juntou duas fichas', separou_fichas: 'separou duas fichas', disse_pessoas_diferentes: 'disse que são pessoas diferentes', voltou_a_comparar: 'voltou a comparar duas fichas', levou_ficha: 'baixou a ficha inteira', levou_dados: 'baixou todos os dados da clínica', baixou_pasta: 'baixou a pasta do contador',
   registrou_exame: 'registrou um exame', trouxe_mudanca: 'trouxe os dados do sistema antigo', desfez_mudanca: 'desfez a mudança de sistema', largou_mudanca: 'apagou os arquivos da mudança antes de entrarem', conferiu_trazido: 'conferiu um registro do sistema antigo', desmarcou_trazido: 'tirou a marca de conferido de um registro trazido', importou: 'trouxe uma planilha', desfez_importacao: 'desfez uma planilha', ligou_fator: 'ligou a segunda chave', desligou_fator: 'desligou a segunda chave', trocou_reservas: 'fez novos códigos de reserva', exigiu_fator: 'mudou quem precisa da segunda chave', zerou_fator: 'tirou a segunda chave de alguém', esqueceu_aparelho: 'pediu o código de novo num aparelho',
   enviou_arquivo: 'guardou um arquivo na ficha', excluiu_arquivo: 'tirou um arquivo da ficha', trouxe_arquivo: 'trouxe de volta um arquivo', mudou_arquivo: 'mudou os dados de um arquivo', retirou_exame: 'retirou um exame', trouxe_exame: 'trouxe de volta um exame', ligou_paciente: 'ligou o contato à ficha',
-  deu_senha: 'deu uma senha nova a alguém', ligou_certificado: 'ligou o certificado digital', tirou_certificado: 'tirou o certificado digital',
+  deu_senha: 'deu uma senha nova a alguém', recuperou_senha: 'trocou a senha pelo link do e-mail', confirmou_email: 'confirmou o próprio e-mail', ligou_certificado: 'ligou o certificado digital', tirou_certificado: 'tirou o certificado digital',
   vendeu_plano: 'pôs alguém num plano da clínica', renovou_plano: 'renovou um plano', cancelou_plano: 'cancelou um plano', reabriu_plano: 'reabriu um plano', usou_plano: 'usou uma consulta do plano', desfez_uso: 'devolveu um uso do plano', gravou_plano: 'mudou um plano da clínica',
   ligou_tela: 'ligou a tela de chamada', desligou_tela: 'desligou a tela de chamada', mudou_tela: 'mudou a tela de chamada', chamou: 'chamou na tela', tirou_da_tela: 'tirou o nome da tela',
   mudou_etapa: 'mudou a etapa de um contato', virou_paciente: 'transformou o contato em paciente', soltou_paciente: 'separou o contato do paciente', gravou_origem: 'disse de onde veio o contato', gravou_gasto: 'anotou quanto gastou em divulgação', preparou: 'preparou uma campanha',
@@ -109,6 +109,7 @@ export function olhar(r: Pick<Registro, 'acao' | 'alvo' | 'detalhe'>, minuto: nu
   if (r.acao === 'link_encerrado_por_erros') return 'Alguém errou a data cinco vezes';
   if (/estorn/.test(r.acao) || (r.alvo === 'caixa' && r.acao === 'devolveu')) return 'Dinheiro que voltou';
   if (r.acao === 'deu_senha') return 'Senha dada por outra pessoa';
+  if (r.acao === 'recuperou_senha') return 'Senha trocada pelo e-mail';
   if (r.alvo === 'usuario' && /^(mudou|criou)/.test(r.acao)) return 'Mudou quem pode o quê';
   if ((r.acao === 'leu_prontuario' || r.acao === 'entrou') && (minuto < 360 || minuto >= 1320)) return 'Fora do horário';
   return null;

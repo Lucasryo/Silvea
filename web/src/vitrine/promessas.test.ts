@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CENAS, COMPARA, PEDIDOS, PROFISSOES, SEM_NO_PLANO } from '../../ferramentas/site-conteudo.mjs';
+import { CENAS, COMPARA, PEDIDOS, PLANOS, PROFISSOES, SEM_NO_PLANO } from '../../ferramentas/site-conteudo.mjs';
 import { ARTIGOS } from '../../ferramentas/site-artigos.mjs';
 import { EXERCICIO, SISTEMAS } from '../../ferramentas/site-sistemas.mjs';
 import { dizDias, dizVezes, leItem } from '../areas/casa/regra';
@@ -77,6 +77,10 @@ describe('o que o site promete', () => {
     const fontes = pastas.flatMap((d) => readdirSync(casa + d, { recursive: true, encoding: 'utf8' }).map((f) => d + f)).filter((f) => f.endsWith('.rs') && f !== 'crates/nucleo/src/modulos.rs').map((f) => readFileSync(casa + f, 'utf8')).join('\n');
     const ruins = SEM_NO_PLANO[0]!.filter((m) => !NO_AR.has(m) || !fontes.includes(`"${m}"`));
     expect(ruins).toEqual([]);
+  });
+  it('o cartão leva o plano que diz: é com esse nome que a abertura o conhece', () => {
+    expect(PLANOS.map((p) => p.id)).toEqual(Object.keys(noSite));
+    expect(PLANOS.map((p) => /^Até (\d+)/.exec(p.tamanho)?.[1] ?? null)).toEqual(Object.values(noSite).map((p) => (p.ate === null ? null : String(p.ate))));
   });
   it('plano maior nunca leva menos', () => {
     const [a, b, c] = SEM_NO_PLANO.map((x) => new Set(x));
