@@ -511,11 +511,10 @@ on conflict do nothing;
 insert into plataforma_usuarios (id, nome, email, senha_hash)
 values (md5('plataforma/equipe')::uuid, 'Equipe Silvea', 'equipe@silvea.exemplo', '$argon2id$v=19$m=19456,t=2,p=1$2wPFmDC9oOu13MzGf2/S1A$jsf85e+vG4RvWAWF3rjGf4/C2XcEUGwdSSMGR/kVQdk') on conflict do nothing;
 -- Valores de mentira, redondos de propósito: preço de verdade não se escreve neste repositório.
-update planos set preco = x.preco, usuarios_ate = x.ate
-from (values ('essencial', 10000, 5), ('clinica', 20000, 25), ('rede', 30000, null)) x(id, preco, ate) where planos.id = x.id and planos.preco = 0;
+update planos set preco = x.preco from (values ('essencial', 10000), ('clinica', 20000), ('rede', 30000)) x(id, preco) where planos.id = x.id and planos.preco = 0;
 insert into contratos (clinica_id, plano_id, situacao, passo, area, responsavel, desde) values
   (md5('lumiar')::uuid, 'rede', 'ativa', 5, 'Clínica médica', 'Sofia Lins', '2026-03-02'),
-  (md5('aroeira')::uuid, 'clinica', 'implantacao', 2, 'Odontologia', 'Dra. Tainá Rocha', '2026-12-01')
+  (md5('aroeira')::uuid, 'rede', 'implantacao', 2, 'Odontologia', 'Dra. Tainá Rocha', '2026-12-01')
 on conflict do nothing;
 commit;
 

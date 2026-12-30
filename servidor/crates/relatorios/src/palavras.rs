@@ -495,6 +495,8 @@ pub fn fez(alvo: &str, acao: &str) -> String {
         (_, "trocou_segredo") => "trocou o segredo de um aviso",
         (_, "desligou_sozinho") => "desligou um aviso que falhava há cinco dias",
         (_, "foi_pagar_plano") => "abriu a página de pagamento da Silvea",
+        (_, "mudou_de_plano") => "mudou o plano da Silvea",
+        (_, "desistiu_da_troca") => "desistiu de trocar o plano da Silvea",
         (_, "abriu_assinatura") => "abriu os recibos e o cartão da Silvea",
         (_, "pediu_ajuda") => "pediu ajuda à Silvea",
         (_, "escreveu_ajuda") => "escreveu no pedido de ajuda",

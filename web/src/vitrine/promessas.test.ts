@@ -80,7 +80,9 @@ describe('o que o site promete', () => {
   });
   it('o cartão leva o plano que diz: é com esse nome que a abertura o conhece', () => {
     expect(PLANOS.map((p) => p.id)).toEqual(Object.keys(noSite));
-    expect(PLANOS.map((p) => /^Até (\d+)/.exec(p.tamanho)?.[1] ?? null)).toEqual(Object.values(noSite).map((p) => (p.ate === null ? null : String(p.ate))));
+    const ate = Object.values(noSite).map((p) => p.ate);
+    expect(PLANOS.map((p) => p.tamanho)).toEqual(ate.map((n) => (n === 1 ? '1 pessoa com acesso' : `Até ${n} pessoas com acesso`)));
+    expect(COMPARA[0]![1][0]![2]).toEqual(ate.map((n) => (n === 1 ? '1' : `Até ${n}`)));
   });
   it('plano maior nunca leva menos', () => {
     const [a, b, c] = SEM_NO_PLANO.map((x) => new Set(x));

@@ -175,6 +175,50 @@ struct Combinado {
     #[sqlx(flatten)]
     c: Contrato,
     valor: Option<i64>,
+    a_mais: i32,
+    a_mais_valor: i64,
+}
+
+/// Uma troca de plano que ainda não terminou.
+#[derive(Debug, Clone, FromRow)]
+struct Mudanca {
+    id: Uuid,
+    situacao: String,
+    plano_id: String,
+    a_mais: i32,
+    a_mais_valor: i64,
+    cheio: i64,
+    /// O preço de antes dela, sem desconto.
+    de_cheio: i64,
+    vale_em: Option<Date>,
+    /// Ninguém espera mais por ela: se o fornecedor não sabe dela até agora, não vai saber.
+    velha: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Passo {
+    Espera,
+    /// O fornecedor já sabe, e aqui vale mais adiante.
+    Marca,
+    Vale,
+    Desistiu,
+    Caiu,
+}
+
+/// O que a foto diz da troca. O número dela escrito na assinatura é a única prova: vale para a resposta que se perdeu e
+/// para o servidor que caiu no meio.
+fn passo(m: &Mudanca, f: &Foto) -> Passo {
+    let la = f.mudanca == Some(m.id);
+    let virou = m.vale_em.is_none_or(|v| f.vira_em.is_some_and(|x| x > v));
+    match (m.situacao == "marcada", la) {
+        _ if f.situacao == Situacao::Cancelada => Passo::Caiu,
+        (_, true) if virou => Passo::Vale,
+        (false, true) => Passo::Marca,
+        (true, true) => Passo::Espera,
+        (true, false) => Passo::Desistiu,
+        (false, false) if m.velha => Passo::Caiu,
+        (false, false) => Passo::Espera,
+    }
 }
 
 /// Já entrou dinheiro por ela?
@@ -240,6 +284,17 @@ struct Prometido {
 /// Começou a valer: o que a página prometeu vira o desconto do contrato, e a assinatura guarda para quanto e quando volta.
 /// Boleto é pago dias depois, por isso vale a última página terminada, e não só a de agora.
 async fn prometido(tx: &mut Tx, clinica: Uuid) -> Resposta<Option<(Prometido, Option<String>)>> {
+    // Quem já trocou de plano depois dela segue no que combinou na troca: tirar o cartão e pôr outro não é começar.
+    let ja_trocou: bool = sqlx::query_scalar(
+        "select exists (select from assinatura_mudancas m where m.clinica_id = $1 and m.situacao = 'feita' and m.criada_em > \
+           (select max(t.criada_em) from assinatura_tentativas t where t.clinica_id = $1 and t.situacao = 'paga'))",
+    )
+    .bind(clinica)
+    .fetch_one(&mut **tx)
+    .await?;
+    if ja_trocou {
+        return Ok(None);
+    }
     let p: Option<Prometido> = sqlx::query_as(
         "select valor, cheio, desconto_ate as ate, cupom_id as cupom from ( \
            select * from assinatura_tentativas where clinica_id = $1 and situacao = 'paga' order by criada_em desc limit 1) t \
@@ -274,7 +329,7 @@ pub async fn aplica(
     let mut tx = casa.tx().await?;
     // Sempre nesta ordem: contrato e depois assinatura.
     let k: Combinado = sqlx::query_as(
-        "select situacao, plano_id, teste_ate, aviso, por_cobranca, valor from contratos where clinica_id = $1 for update",
+        "select situacao, plano_id, teste_ate, aviso, por_cobranca, valor, a_mais, a_mais_valor from contratos where clinica_id = $1 for update",
     )
     .bind(clinica)
     .fetch_optional(&mut *tx)
@@ -315,7 +370,13 @@ pub async fn aplica(
         plano: a.plano_id.as_deref().filter(|_| comecou),
         leitura: g.a.leitura_aviso.as_deref().filter(|_| g.vencida),
     };
-    let n = decide(&k.c, &visto);
+    let mut n = decide(&k.c, &visto);
+    let troca = muda(&mut tx, clinica, foto).await?;
+    let vale = troca.as_ref().filter(|(_, p)| *p == Passo::Vale).map(|(m, _)| m);
+    if let Some(m) = vale {
+        n.plano_id.clone_from(&m.plano_id);
+        a.plano_id = Some(m.plano_id.clone());
+    }
     if g.vencida {
         // Valeu, ou não cabia mais: a marca já foi lida.
         (a.leitura_em, a.leitura_aviso) = (None, None);
@@ -325,16 +386,24 @@ pub async fn aplica(
     let dado = if comecou { prometido(&mut tx, clinica).await? } else { None };
     // Desconto que alguém da Silvea deu já está no contrato. O do cupom entra agora, com o código como motivo.
     let cupom = dado.as_ref().and_then(|(p, codigo)| codigo.as_ref().map(|c| (p, c)));
-    let do_contrato = n != k.c || cupom.is_some();
+    let do_contrato = n != k.c || cupom.is_some() || vale.is_some();
     let outro_plano = n.plano_id != k.c.plano_id;
+    // Quem troca por aqui leva o desconto junto, no mesmo valor e até o mesmo dia. Quem assina de novo começa do zero.
+    let zera = outro_plano && vale.is_none();
+    let (a_mais, a_mais_valor) = match vale {
+        Some(m) => (m.a_mais, m.a_mais_valor),
+        None if zera => (0, 0),
+        None => (k.a_mais, k.a_mais_valor),
+    };
     if do_contrato {
         // O valor combinado e o desconto eram do plano de antes: no novo vale o que a clínica viu e aceitou pagar.
         let versao: i32 = sqlx::query_scalar(
             "update contratos set situacao = $2, plano_id = $3, teste_ate = $4, aviso = $5, por_cobranca = $6, \
                valor = case when $7 then null else valor end, \
-               desconto = case when $8::bigint is not null then $8 when $7 then null else desconto end, \
-               desconto_ate = case when $8::bigint is not null then $9 when $7 then null else desconto_ate end, \
-               desconto_motivo = case when $8::bigint is not null then $10 when $7 then null else desconto_motivo end, \
+               desconto = case when $8::bigint is not null then $8 when $11 then null else desconto end, \
+               desconto_ate = case when $8::bigint is not null then $9 when $11 then null else desconto_ate end, \
+               desconto_motivo = case when $8::bigint is not null then $10 when $11 then null else desconto_motivo end, \
+               a_mais = $12, a_mais_valor = $13, \
                versao = versao + 1 where clinica_id = $1 returning versao",
         )
         .bind(clinica)
@@ -347,6 +416,9 @@ pub async fn aplica(
         .bind(cupom.map(|(p, _)| p.cheio - p.valor))
         .bind(cupom.map(|(p, _)| p.ate))
         .bind(cupom.map(|(_, c)| format!("Cupom {c}")))
+        .bind(zera)
+        .bind(a_mais)
+        .bind(a_mais_valor)
         .fetch_one(&mut *tx)
         .await?;
         publica(&mut tx, clinica, "cache", clinica, versao).await?;
@@ -372,6 +444,59 @@ pub async fn aplica(
         casa.app.esquece(clinica).await;
     }
     Ok(())
+}
+
+/// Leva adiante a troca de plano da clínica, se houver uma. Devolve a que mudou de passo.
+async fn muda(tx: &mut Tx, clinica: Uuid, foto: &Foto) -> Resposta<Option<(Mudanca, Passo)>> {
+    let m: Option<Mudanca> = sqlx::query_as(
+        "select id, situacao, plano_id, a_mais, a_mais_valor, cheio, coalesce(de_volta_para, de_valor) as de_cheio, vale_em, \
+           criada_em < now() - interval '10 minutes' as velha \
+         from assinatura_mudancas where clinica_id = $1 and situacao in ('aberta', 'marcada') for update",
+    )
+    .bind(clinica)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(m) = m else { return Ok(None) };
+    let p = passo(&m, foto);
+    let fica = match p {
+        Passo::Espera => return Ok(None),
+        Passo::Marca => "marcada",
+        Passo::Vale => "feita",
+        Passo::Desistiu => "desistiu",
+        Passo::Caiu => "caiu",
+    };
+    sqlx::query("update assinatura_mudancas set situacao = $2, mudou_em = now() where id = $1")
+        .bind(m.id)
+        .bind(fica)
+        .execute(&mut **tx)
+        .await?;
+    // Com desconto valendo, o que volta no fim dele é o cheio do plano que a assinatura passou a ter lá fora.
+    let volta = match p {
+        Passo::Marca => Some(m.cheio),
+        Passo::Vale if m.situacao == "aberta" => Some(m.cheio),
+        Passo::Desistiu => Some(m.de_cheio),
+        _ => None,
+    };
+    if volta.is_some() {
+        sqlx::query("update assinaturas set volta_para = $2 where clinica_id = $1 and volta_em is not null")
+            .bind(clinica)
+            .bind(volta)
+            .execute(&mut **tx)
+            .await?;
+    }
+    if p == Passo::Vale {
+        let d: Value = sqlx::query_scalar(
+            "select jsonb_build_object('em', m.vale_em, \
+               'de', jsonb_build_object('plano', a.nome, 'a_mais', m.de_a_mais, 'valor', coalesce(m.de_volta_para, m.de_valor)), \
+               'para', jsonb_build_object('plano', b.nome, 'a_mais', m.a_mais, 'valor', m.cheio)) \
+             from assinatura_mudancas m join planos a on a.id = m.de_plano join planos b on b.id = m.plano_id where m.id = $1",
+        )
+        .bind(m.id)
+        .fetch_one(&mut **tx)
+        .await?;
+        historia_de(tx, None, "trocou_plano", clinica, d, None, None).await?;
+    }
+    Ok(Some((m, p)))
 }
 
 async fn grava(
@@ -410,10 +535,20 @@ fn cabe(t: &str, min: usize, max: usize) -> bool {
     (min..=max).contains(&t.chars().count())
 }
 
-/// Guarda cada fatura e leva a paga para as contas do painel, no mês em que ela começa.
+/// Guarda cada fatura e leva a paga para as contas do painel, no mês em que ela começa. O acerto de uma troca soma no mês
+/// da mensalidade que ele acerta, uma vez só.
 async fn faturas(tx: &mut Tx, clinica: Uuid, foto: &Foto) -> Resposta<()> {
     // A de valor zero é só o fornecedor abrindo o teste.
-    for f in foto.faturas.iter().filter(|f| f.valor > 0 && cabe(&f.fora, 3, 200)) {
+    let mut l: Vec<&Fatura> = foto.faturas.iter().filter(|f| f.valor > 0 && cabe(&f.fora, 3, 200)).collect();
+    // Primeiro a mensalidade, depois o que a acerta.
+    l.sort_by_key(|f| (f.acerto, f.de));
+    for f in &l {
+        let antes: Option<String> =
+            sqlx::query_scalar("select situacao from assinatura_faturas where clinica_id = $1 and fora = $2")
+                .bind(clinica)
+                .bind(&f.fora)
+                .fetch_optional(&mut **tx)
+                .await?;
         let paga = f.situacao == SituacaoDaFatura::Paga;
         let paga_em = f.paga_em.or_else(|| paga.then(|| f.de.min(hoje())));
         sqlx::query(
@@ -434,24 +569,28 @@ async fn faturas(tx: &mut Tx, clinica: Uuid, foto: &Foto) -> Resposta<()> {
         .bind(f.ver.as_ref().filter(|v| cabe(v, 8, 2000)))
         .execute(&mut **tx)
         .await?;
-        if !paga {
+        // Paga que foi contestada e voltou já está na conta.
+        if !paga || (f.acerto && antes.is_some_and(|s| s != "aberta" && s != "perdida")) {
             continue;
         }
+        let do_mes = l.iter().filter(|x| f.acerto && !x.acerto && x.de <= f.de).map(|x| x.de).max();
         // O que uma pessoa perdoou ou já deu como pago fica como ela deixou.
         sqlx::query(
             "insert into plataforma_faturas as f (clinica_id, mes, situacao, valor, em, como) \
              values ($1, date_trunc('month', $2::date)::date, 'paga', $3, $4, $5) \
-             on conflict (clinica_id, mes) do update set situacao = 'paga', valor = excluded.valor, em = excluded.em, \
-               como = excluded.como, versao = f.versao + 1 where f.situacao = 'aberta'",
+             on conflict (clinica_id, mes) do update set situacao = 'paga', em = excluded.em, \
+               valor = excluded.valor + case when $6 and f.situacao = 'paga' then f.valor else 0 end, \
+               como = excluded.como, versao = f.versao + 1 where f.situacao = 'aberta' or ($6 and f.situacao = 'paga')",
         )
         .bind(clinica)
-        .bind(f.de)
+        .bind(do_mes.unwrap_or(f.de))
         .bind(f.valor)
         .bind(paga_em)
         .bind(foto.como.map(|c| match c {
             Como::Cartao => "Cartão",
             Como::Boleto => "Boleto",
         }))
+        .bind(f.acerto)
         .execute(&mut **tx)
         .await?;
     }
@@ -579,6 +718,8 @@ mod testes {
             pago_ate: Some(date!(2027 - 01 - 14)),
             cobra_em: None,
             cancela_em: None,
+            vira_em: Some(date!(2027 - 02 - 14)),
+            mudanca: None,
             faturas: vec![],
         }
     }
@@ -615,10 +756,37 @@ mod testes {
             situacao: SituacaoDaFatura::Paga,
             de: HOJE,
             ate: HOJE,
+            acerto: false,
             paga_em: Some(HOJE),
             ver: None,
         });
         assert_eq!(como_fica(&a, &f, None, None, HOJE).situacao, "cancelada");
+    }
+
+    #[test]
+    fn a_troca_anda_pelo_que_esta_escrito_la_fora() {
+        let id = nucleo::novo_id();
+        let m = |situacao: &str, vale_em, velha| Mudanca {
+            id,
+            situacao: situacao.into(),
+            plano_id: "clinica".into(),
+            a_mais: 0,
+            a_mais_valor: 0,
+            cheio: 500,
+            de_cheio: 1000,
+            vale_em,
+            velha,
+        };
+        let f = |la: bool| Foto { mudanca: la.then_some(id), ..foto(Situacao::Ativa) };
+        let vira = Some(date!(2027 - 02 - 14));
+        assert_eq!(passo(&m("aberta", None, false), &f(true)), Passo::Vale);
+        assert_eq!(passo(&m("aberta", None, false), &f(false)), Passo::Espera, "a resposta ainda pode vir");
+        assert_eq!(passo(&m("aberta", None, true), &f(false)), Passo::Caiu);
+        assert_eq!(passo(&m("aberta", vira, false), &f(true)), Passo::Marca);
+        assert_eq!(passo(&m("marcada", vira, true), &f(true)), Passo::Espera, "o mês ainda não virou");
+        assert_eq!(passo(&m("marcada", Some(date!(2027 - 01 - 14)), true), &f(true)), Passo::Vale);
+        assert_eq!(passo(&m("marcada", vira, true), &f(false)), Passo::Desistiu);
+        assert_eq!(passo(&m("marcada", vira, true), &foto(Situacao::Cancelada)), Passo::Caiu);
     }
 
     #[test]

@@ -623,7 +623,7 @@ mod testes {
         let manda = async |onde: &str, cookie: Option<&str>, rota: &str, corpo: Value| {
             b.pede_cru(onde, cookie, "POST", &format!("/api/v1{rota}"), Some(corpo)).await
         };
-        let nova = json!({ "nome": "Ipê Fisioterapia", "slug": "ipe", "plano": "essencial", "areas": ["fisioterapia"], "responsavel": "Lia Fontes", "email": "lia@ipe.exemplo" });
+        let nova = json!({ "nome": "Ipê Fisioterapia", "slug": "ipe", "plano": "clinica", "areas": ["fisioterapia"], "responsavel": "Lia Fontes", "email": "lia@ipe.exemplo" });
         let (st, _, r) = manda("painel", Some(&painel), "/plataforma/clinicas", nova).await;
         assert_eq!(st, StatusCode::CREATED, "{r}");
 

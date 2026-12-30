@@ -217,7 +217,9 @@ pub const FICA: &[(&str, &str)] = &[
     ("assinaturas", "a mensalidade da clínica com a Silvea: está em Meu plano"),
     ("assinatura_faturas", "a mensalidade da clínica com a Silvea: os recibos estão em Meu plano"),
     ("cupom_usos", "a mensalidade da clínica com a Silvea: o cupom que ela digitou"),
+    ("assinatura_mudancas", "a mensalidade da clínica com a Silvea: as trocas de plano"),
     ("assinatura_tentativas", "a mensalidade da clínica com a Silvea: a ida à página de pagamento"),
+    ("acessos_juntos", "contagem de uso, da Silvea"),
     ("registros_de_acesso", "os acessos que a lei manda a Silvea guardar: só saem por ordem da Justiça"),
     // De propósito: só quem escreveu lê, nem a gerência. No arquivo, ela leria a conversa de todo mundo.
     (

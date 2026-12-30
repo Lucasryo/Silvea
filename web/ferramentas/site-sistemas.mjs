@@ -57,7 +57,7 @@ export const SISTEMAS = [
         `Depois, escolha um profissional para usar por uma semana antes dos outros. A recepção aprende com uma agenda, não com seis. O guia ${leva('guias/escolher-sistema', 'como escolher um sistema')} traz dez perguntas para fazer a qualquer fornecedor, inclusive a nós.`)],
     ],
     perguntas: [
-      ['Quantas pessoas da equipe podem usar?', 'No plano Essencial, até 5 pessoas com acesso. No Clínica, até 25. No Rede, não há limite. Cada uma entra com a própria senha, para o histórico dizer quem fez o quê.'],
+      ['Quantas pessoas da equipe podem usar?', 'O plano Essencial é para 1 pessoa, o Clínica vai até 3 e o Rede, até 10. A conta é de quem tem acesso, e a recepção também conta. Se faltar lugar, você muda de plano ou põe pessoas a mais em Meu plano. Cada uma entra com a própria senha, para o histórico dizer quem fez o quê.'],
       ['A recepção consegue ler o prontuário?', 'Não, no acesso que a recepção recebe ao entrar. Ela vê a agenda, o cadastro e o que precisa cobrar. A evolução fica com quem atende.'],
       ['O sistema calcula o repasse dos profissionais?', 'Calcula, a partir do plano Clínica. A conta sai do que foi atendido e recebido, e alguém da clínica confere antes de fechar.'],
       ['Serve para clínica com mais de uma profissão?', 'Serve. Você escolhe as profissões da casa, cada pessoa trabalha com as ferramentas da sua e a recepção vê a agenda de todas.'],

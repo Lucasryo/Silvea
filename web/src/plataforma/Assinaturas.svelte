@@ -13,7 +13,7 @@
   import Tabela from '../pecas/novas/Tabela.svelte';
   import { deTempos } from '../pecas/novas/tempos.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import { estado, pede, resumeAssinantes, valorVelho, type Assinante, type Assinantes, type Faz } from './assinaturas';
+  import { estado, pede, planoCom, resumeAssinantes, valorVelho, type Assinante, type Assinantes, type Faz } from './assinaturas';
   import PopAssinatura from './PopAssinatura.svelte';
   import { posso } from './posso.svelte';
 
@@ -53,10 +53,10 @@
       {#snippet alto()}<th>Clínica</th><th>Próxima cobrança</th><th>Como está</th><th class="num">Por mês</th><th><span class="so-leitor">Ação</span></th>{/snippet}
       {#snippet linhas()}{#each vistos as a (a.clinica)}{const e = $derived(estado(a))}
         <tr class="toca" data-id={a.clinica} onclick={naLinha((ev) => (pop = { id: a.clinica, de: origemDe(ev) }))}>
-          <td class="um"><Quem nome={a.nome} sub={a.plano} onabre={(ev) => (pop = { id: a.clinica, de: origemDe(ev) })} /></td>
+          <td class="um"><Quem nome={a.nome} sub={planoCom(a)} onabre={(ev) => (pop = { id: a.clinica, de: origemDe(ev) })} /></td>
           <td class="larga">{a.cobra_em && !a.cancela_em ? diaCurto(a.cobra_em) : ''}</td>
           <td class="tres"><span class={['etiqueta', e.tom]}>{e.t}</span></td>
-          <td class="num dois">{reais(a.valor)}{#if valorVelho(a)}<small>no contrato, {reais(a.valor_contrato)}</small>{:else if a.volta_em && a.volta_para}<small>até {diaCurto(a.volta_em)}, depois {reais(a.volta_para)}</small>{/if}</td>
+          <td class="num dois">{reais(a.valor)}{#if valorVelho(a)}<small>no contrato, {reais(a.valor_contrato)}</small>{:else if a.troca}<small class="quieta">a partir de {diaCurto(a.troca.em)}</small>{:else if a.volta_em && a.volta_para}<small>até {diaCurto(a.volta_em)}, depois {reais(a.volta_para)}</small>{/if}</td>
           <td class="acao">{#if posso('cobranca') && pede(a)}<button class="bt" onclick={(ev) => (pop = { id: a.clinica, de: origemDe(ev) })}>{a.pode_leitura && !a.leitura_em && !a.so_leitura ? 'Decidir' : 'Acertar o valor'}</button>{/if}</td>
         </tr>{/each}{/snippet}
     </Tabela>
@@ -89,5 +89,9 @@
     display: block;
     color: var(--atencao);
     font-size: 12.5px;
+  }
+  .quieta {
+    color: var(--tinta-2);
+    white-space: nowrap;
   }
 </style>

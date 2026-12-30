@@ -13,12 +13,22 @@ export interface Assinatura {
   devolve_ate?: Dia | null;
 }
 /** `valor` é o que sai na primeira cobrança, e `cheio` o que fica quando o desconto acaba. `vezes` são as cobranças com desconto. */
-export interface PlanoParaAssinar { id: string; nome: string; valor: Centavos; cheio?: Centavos; desconto?: { vezes: number; do_cupom: boolean } | null; ate: number | null; cabe: boolean }
+export interface PlanoParaAssinar { id: string; nome: string; valor: Centavos; cheio?: Centavos; desconto?: { vezes: number; do_cupom: boolean } | null; ate: number | null; cabe: boolean;
+  /** Por mês, cada pessoa a mais. Nulo é que este plano não vende. */ pessoa?: Centavos | null; /** O plano sem as pessoas a mais e sem desconto. */ so_plano?: Centavos; /** Os módulos que ele não leva. */ fora?: string[] }
+/** A troca para menos, já marcada para o dia da próxima cobrança. */
+export interface TrocaMarcada { plano: { id: string; nome: string }; a_mais: number; valor: Centavos; em: Dia; ate: number | null }
 export interface CupomGuardado { codigo: string; por_cento: number | null; valor: Centavos | null; meses: number }
 export interface Cobranca { id: Id; valor: Centavos; situacao: 'aberta' | 'paga' | 'devolvida' | 'contestada' | 'perdida'; de: Dia; ate: Dia; paga_em: Dia | null; ver: string | null }
 export interface Conta {
   ligada: boolean; so_leitura: boolean; /** Nasceu pelo site e ainda não pagou. */ a_pagar?: boolean; /** Digitado e ainda não usado. */ cupom?: CupomGuardado | null; teste: { ate: Dia; dias: number } | null; plano: { id: string; nome: string } | null; pessoas: number;
   assinatura: Assinatura | null; planos: PlanoParaAssinar[]; comeca_em: Dia | null; abertas: boolean; faturas: Cobranca[]; termos: { versao: Dia; partes: [string, string][] };
+  /** Dá para trocar de plano agora. */
+  muda?: boolean;
+  /** O cartão ainda não respondeu sobre uma troca. */
+  mudando?: boolean;
+  /** Quantas pessoas a mais a clínica paga, e quantas o plano dela tem sem elas. */
+  a_mais?: { tem: number; ate: number | null };
+  troca?: TrocaMarcada | null;
 }
 
 /** `13 de janeiro`. As datas daqui estão sempre a poucas semanas: o ano só faria barulho. */
@@ -30,7 +40,9 @@ export const escolhe = (c: Conta): boolean => c.ligada && (!c.assinatura || c.as
 /** O plano de hoje já vem marcado. Se a equipe não cabe nele, o primeiro em que cabe. */
 export const planoDeSaida = (c: Conta): string | null => (c.planos.find((p) => p.id === c.plano?.id && p.cabe) ?? c.planos.find((p) => p.cabe))?.id ?? null;
 export const porQueNao = (p: PlanoParaAssinar, pessoas: number): string => `Não cabe: a clínica tem ${pessoas} pessoas, e ele leva ${p.ate === 1 ? 'uma' : `até ${p.ate}`}`;
-export const leva = (p: PlanoParaAssinar): string => (p.ate === null ? 'Pessoas sem limite' : p.ate === 1 ? 'Uma pessoa' : `Até ${p.ate} pessoas`);
+export const leva = (p: Pick<PlanoParaAssinar, 'ate'>): string => (p.ate === null ? 'Pessoas sem limite' : p.ate === 1 ? 'Uma pessoa' : `Até ${p.ate} pessoas`);
+/** `2 pessoas a mais`. */
+export const aMais = (n: number): string => `${n} ${n === 1 ? 'pessoa' : 'pessoas'} a mais`;
 export const comoPaga = (a: Assinatura): string => (a.como === 'cartao' ? `Cartão${a.final ? ` com final ${a.final}` : ''}` : '');
 
 /** Quem compra lê, antes de pagar, quantas vezes o desconto vale e quanto fica depois. */
@@ -72,7 +84,7 @@ export function situa(c: Conta, hoje: Dia, fuso: string): Dita {
     if (c.teste) return c.teste.ate >= hoje ? d(`Teste até ${noDia(c.teste.ate)}.`, 'Nada é cobrado sozinho.') : d(`O teste terminou em ${noDia(c.teste.ate)}.`, 'Está tudo funcionando, e nada se apagou.');
     return d(c.plano ? `Plano ${c.plano.nome}.` : 'Sem plano marcado.', 'A clínica ainda não assina por aqui.');
   }
-  const preco = `${s.plano.nome}, ${reais(s.valor)} por mês.`;
+  const preco = `${s.plano.nome}${c.a_mais?.tem ? ` com ${aMais(c.a_mais.tem)}` : ''}, ${reais(s.valor)} por mês.`;
   if (s.situacao === 'atrasada')
     return d(`O pagamento${desde('de')} não passou.`, leitura || 'Está tudo funcionando. Dá para trocar o cartão ou tentar de novo na página do pagamento.', true);
   if (s.situacao === 'cancelada') return d(`A assinatura terminou${desde('em')}.`, leitura || 'Está tudo funcionando. Para continuar, é só assinar de novo.', true);

@@ -22,7 +22,7 @@ select row_number() over () n, md5('ex/' || slug)::uuid id, * from (values
 ) v(slug, nome, plano, situacao, passo, area, quem, dia, casa);
 insert into clinicas (id, slug, nome) select id, slug, nome from ex on conflict do nothing;
 insert into clinica_areas (clinica_id, areas, jeito)
-select id, array[case area when 'Fisioterapia' then 'fisioterapia' when 'Psicologia' then 'psicologia' when 'Nutrição' then 'nutricao' else 'medica' end], case slug when 'ex-serena' then 'sozinho' else 'equipe' end from ex on conflict do nothing;
+select id, array[case area when 'Fisioterapia' then 'fisioterapia' when 'Psicologia' then 'psicologia' when 'Nutrição' then 'nutricao' else 'medica' end], case plano when 'essencial' then 'sozinho' else 'equipe' end from ex on conflict do nothing;
 insert into contratos (clinica_id, plano_id, situacao, passo, area, responsavel, desde, dia_vence, telefone, email, aviso)
 select id, plano, situacao, passo, area, quem, current_date - casa, dia, '1190000' || lpad(n::text, 4, '0'), 'contato@' || slug || '.exemplo',
        case situacao when 'atencao' then 'Cartão recusado duas vezes' when 'suspensa' then 'Três mensalidades em aberto' end from ex on conflict do nothing;
@@ -54,7 +54,7 @@ do $$ declare c record; begin
     insert into usuarios (clinica_id, id, nome, email, cargo, senha_hash)
       select c.id, md5(c.slug || g)::uuid, case g when 1 then e.quem else 'Pessoa ' || g || ' da ' || e.nome end, 'p' || g || '@' || c.slug || '.exemplo',
              (case g when 1 then 'Gerencia' when 2 then 'Recepcao' else 'Profissional' end), (select senha_hash from plataforma_usuarios limit 1)
-      from ex e, generate_series(1, case e.plano when 'essencial' then 3 when 'rede' then 14 else 21 end - e.n::int % 3) g where e.slug = c.slug on conflict do nothing;
+      from ex e, generate_series(1, case e.plano when 'essencial' then 1 when 'rede' then 10 - e.n::int % 3 else 3 - e.n::int % 2 end) g where e.slug = c.slug on conflict do nothing;
     insert into sessoes (clinica_id, token_hash, usuario_id, vista_em, expira_em)
       select c.id, sha256(u.id::text::bytea), u.id, now() - case c.slug when 'ex-farol' then interval '40 days' when 'ex-varanda' then interval '6 days' else interval '1 hour' end, now() + interval '1 day' from usuarios u where u.clinica_id = c.id and c.slug <> 'ex-serena' on conflict do nothing;
     insert into plataforma_uso_dias select c.id, current_date - d, u.id from generate_series(0, 74) d, usuarios u
@@ -245,7 +245,7 @@ select md5('ex/' || slug)::uuid, current_date - d, greatest(0, least(100, agora 
 -- Tetos perto do fim, e um combinado à parte.
 insert into limites_usos (clinica_id, recurso, dia, quantos) values (md5('ex/ex-cais')::uuid, 'chamadas_dia', current_date, 1790) on conflict do nothing;
 insert into limites_clinica (clinica_id, limites) values
-  (md5('ex/ex-horizonte')::uuid, jsonb_build_object('pessoas', jsonb_build_object('teto', 16, 'ate', null, 'motivo', 'Exemplo: começou menor'))),
+  (md5('ex/ex-horizonte')::uuid, jsonb_build_object('pessoas', jsonb_build_object('teto', 12, 'ate', null, 'motivo', 'Exemplo: duas pessoas a mais'))),
   (md5('ex/ex-cais')::uuid, jsonb_build_object('chamadas_dia', jsonb_build_object('teto', 2000, 'ate', current_date + 60, 'motivo', 'Exemplo: troca do sistema de senhas'))) on conflict do nothing;
 
 -- A máquina, como os scripts da entrega contariam.

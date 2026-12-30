@@ -5,7 +5,7 @@ import { ateQuando, cupomDe, depois, jaViu, lembra, poePrecos, quanto, reais, ty
 
 const cupom = { codigo: 'EXEMPLO', por_cento: 20, valor: null, meses: 3, precos: { essencial: 8000 } };
 const aviso: Aviso = { titulo: '<img src=x onerror=alert(1)> 20% a menos', texto: null, botao: 'Quero', ate: '2027-01-31', cupom };
-const oferta = (mais: Partial<Oferta> = {}): Oferta => ({ planos: [{ id: 'essencial', nome: 'Essencial', ate: 5, preco: 10000 }, { id: 'clinica', nome: 'Clínica', ate: 25, preco: 25050 }, { id: 'rede', nome: 'Rede', ate: null, preco: 0 }], aberta: true, faixa: null, entrada: null, ...mais });
+const oferta = (mais: Partial<Oferta> = {}): Oferta => ({ planos: [{ id: 'essencial', nome: 'Essencial', ate: 1, preco: 10000 }, { id: 'clinica', nome: 'Clínica', ate: 3, preco: 25050 }, { id: 'rede', nome: 'Rede', ate: 10, preco: 0 }], aberta: true, faixa: null, entrada: null, ...mais });
 const claro = (t: string | null | undefined): string => (t ?? '').replace(/\s+/g, ' ').trim();
 
 describe('o preço que vem do painel', () => {

@@ -25,7 +25,7 @@ use crate::{
 };
 
 /// O que sobra para pagar, em centavos. Menos que isto o fornecedor não cobra, e o cupom não serve naquele plano.
-const MINIMO: i64 = 50;
+pub const MINIMO: i64 = 50;
 /// O desconto termina uns dias antes da primeira cobrança cheia: a hora de lá fora, ou a página paga no dia seguinte,
 /// não dão nem tiram um mês. Aberta em 1º de março e contada lá fora em 28 de fevereiro, a diferença chega a quatro dias.
 const FOLGA_DIAS: i64 = 5;

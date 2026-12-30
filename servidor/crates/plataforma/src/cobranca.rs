@@ -28,6 +28,8 @@ pub struct Plano {
     /// Centavos por mês.
     preco: i64,
     usuarios_ate: Option<i32>,
+    /// Centavos por mês de cada pessoa além do limite. Nulo não vende.
+    pessoa_a_mais: Option<i64>,
     /// Os recursos que o plano não leva.
     fora: Vec<String>,
     versao: i32,
@@ -35,7 +37,7 @@ pub struct Plano {
 
 pub async fn planos(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
     let l: Vec<Plano> = sqlx::query_as(
-        "select id, nome, preco, usuarios_ate, fora, versao from planos order by usuarios_ate nulls last, preco, id limit 40",
+        "select id, nome, preco, usuarios_ate, pessoa_a_mais, fora, versao from planos order by usuarios_ate nulls last, preco, id limit 40",
     )
     .fetch_all(&casa.banco)
     .await?;
@@ -49,6 +51,8 @@ pub struct MudaPlano {
     nome: String,
     preco: i64,
     usuarios_ate: Option<i32>,
+    /// Centavos por mês de cada pessoa além do limite. Nulo não vende.
+    pessoa_a_mais: Option<i64>,
     #[serde(default)]
     fora: Vec<String>,
 }
@@ -66,6 +70,7 @@ pub async fn muda_plano(
     if !id_serve
         || !(0..=100_000_000).contains(&p.preco)
         || p.usuarios_ate.is_some_and(|n| !(1..=100_000).contains(&n))
+        || p.pessoa_a_mais.is_some_and(|v| !(50..=100_000_000).contains(&v))
     {
         return Err(Erro::invalido("plano_invalido", "Confira o nome, o preço e o limite de pessoas."));
     }
@@ -77,7 +82,7 @@ pub async fn muda_plano(
     }
     let mut tx = casa.tx().await?;
     let antes: Option<Plano> = sqlx::query_as(
-        "select id, nome, preco, usuarios_ate, fora, versao from planos where id = $1 for update",
+        "select id, nome, preco, usuarios_ate, pessoa_a_mais, fora, versao from planos where id = $1 for update",
     )
     .bind(&id)
     .fetch_optional(&mut *tx)
@@ -86,9 +91,9 @@ pub async fn muda_plano(
         return Err(Erro::VersaoAntiga);
     }
     let novo: Plano = sqlx::query_as(
-        "insert into planos as p (id, nome, preco, usuarios_ate, fora) values ($1, $2, $3, $4, $5) \
-         on conflict (id) do update set nome = $2, preco = $3, usuarios_ate = $4, fora = $5, versao = p.versao + 1 \
-         where p.versao = $6 returning id, nome, preco, usuarios_ate, fora, versao",
+        "insert into planos as p (id, nome, preco, usuarios_ate, fora, pessoa_a_mais) values ($1, $2, $3, $4, $5, $7) \
+         on conflict (id) do update set nome = $2, preco = $3, usuarios_ate = $4, fora = $5, pessoa_a_mais = $7, versao = p.versao + 1 \
+         where p.versao = $6 returning id, nome, preco, usuarios_ate, pessoa_a_mais, fora, versao",
     )
     .bind(&id)
     .bind(&nome)
@@ -96,6 +101,8 @@ pub async fn muda_plano(
     .bind(p.usuarios_ate)
     .bind(&fora)
     .bind(p.versao)
+    // Em plano sem limite não há o que vender.
+    .bind(p.pessoa_a_mais.filter(|_| p.usuarios_ate.is_some()))
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::VersaoAntiga)?;
@@ -104,6 +111,7 @@ pub async fn muda_plano(
     let detalhe = json!({
         "plano": id, "nome": nome, "criou": antes.is_none(),
         "preco": { "de": antes.as_ref().map(|a| a.preco), "para": p.preco },
+        "pessoa": { "de": antes.as_ref().and_then(|a| a.pessoa_a_mais), "para": novo.pessoa_a_mais },
         "saiu": nomes(fora.iter().filter(|m| !velho.contains(m)).collect()),
         "entrou": nomes(velho.iter().filter(|m| !fora.contains(m)).collect()),
     });
@@ -141,7 +149,7 @@ pub async fn do_mes(State(casa): State<Casa>, _q: Quem, Busca(f): Busca<DoMes>) 
     let itens: J<Value> = sqlx::query_scalar(
         "select coalesce(jsonb_agg(x order by x.vence, x.nome), '[]') from ( \
            select c.id, c.nome, k.responsavel, k.telefone, k.email, k.situacao as contrato, p.nome as plano, \
-             coalesce(f.valor, receita_vale(c.id, ($1 + (k.dia_vence - 1))::date), k.valor, p.preco) as valor, k.valor is not null as combinado, \
+             coalesce(f.valor, receita_vale(c.id, ($1 + (k.dia_vence - 1))::date), coalesce(k.valor, p.preco) + k.a_mais_valor) as valor, k.valor is not null as combinado, \
              ($1 + (k.dia_vence - 1))::date as vence, coalesce(f.situacao, 'aberta') as situacao, f.em, f.como, \
              coalesce(f.versao, 0) as versao, \
              exists (select from assinaturas a where a.clinica_id = k.clinica_id and a.situacao in ('marcada', 'ativa', 'atrasada')) as sozinha \

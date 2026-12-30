@@ -37,6 +37,7 @@ mod recursos;
 mod registros;
 mod saude;
 mod seguranca;
+mod senhas;
 mod sistema;
 mod situacao;
 mod termos;
@@ -205,6 +206,7 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/rotas/uma", get(medidas::rota))
         .route("/plataforma/saude", get(medidas::saude))
         .route("/plataforma/uso", get(uso::uso))
+        .route("/plataforma/senhas-divididas", get(senhas::lista))
         .route("/plataforma/erros", get(erros::lista))
         .route("/plataforma/erros/{id}", get(erros::um).patch(erros::muda))
         .route("/plataforma/registros", get(registros::lista))
@@ -270,6 +272,8 @@ pub fn rotas_da_assinatura(app: &App) -> Router<App> {
         .route("/assinatura/pagar", post(assinatura::rotas::paga))
         .route("/assinatura/conferir", post(assinatura::rotas::confere))
         .route("/assinatura/portal", post(assinatura::rotas::portal))
+        .route("/assinatura/mudar", post(assinatura::mudanca::muda).delete(assinatura::mudanca::desiste))
+        .route("/assinatura/mudar/conta", post(assinatura::mudanca::ve_a_conta))
         .route("/assinatura/cupom", post(assinatura::rotas::poe_cupom).delete(assinatura::rotas::tira_cupom))
         .layer(Extension(Casa::nova(app)))
 }

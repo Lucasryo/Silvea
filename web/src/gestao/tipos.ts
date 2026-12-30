@@ -152,10 +152,13 @@ export interface ClinicaDaPlataforma {
   responsavel: string;
   desde: Dia;
   usuarios: number;
+  /** Quantas pessoas ela paga além das do plano, e quanto isso soma por mês, no preço do dia da compra. */
+  a_mais: number;
+  a_mais_valor: Centavos;
   modulos: string[];
   usada_em: Instante | null;
   versao: number;
-  /** O combinado com ela. Nulo é o preço do plano. */
+  /** O combinado pelo plano, sem as pessoas a mais. Nulo é o preço do plano. */
   valor: Centavos | null;
   dia_vence: number;
   telefone: string | null;
@@ -166,5 +169,5 @@ export interface ClinicaDaPlataforma {
   /** Quantas pessoas usaram em cada um dos últimos 14 dias, até hoje. */
   uso: number[];
 }
-export interface Plano { id: string; nome: string; preco: Centavos; usuarios_ate: number | null; fora: string[]; versao: number }
+export interface Plano { id: string; nome: string; preco: Centavos; usuarios_ate: number | null; /** Por mês, cada pessoa além do limite. Nulo é que este plano não vende. */ pessoa_a_mais: Centavos | null; fora: string[]; versao: number }
 export interface RegistroPlataforma { id: Id; quando: Instante; acao: string; quem: string | null; clinica: { id: Id; nome: string } | null; detalhe: Record<string, unknown> | null }

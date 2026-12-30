@@ -10,7 +10,7 @@
   import Osso from '../pecas/novas/Osso.svelte';
   import Pop from '../pecas/Pop.svelte';
   import AbaResumo from './AbaResumo.svelte';
-  import { saude, SITUACAO, type Mudanca } from './dados';
+  import { cabem, saude, SITUACAO, type Mudanca } from './dados';
   import Saude from './Saude.svelte';
   import { nomeDoTipo, TIPOS } from './tipos';
 
@@ -22,7 +22,7 @@
   $effect(() => void (ver = PARTES.find((p) => p.v === parte)?.v ?? 'resumo'));
   let ocupado = $state(false);
   const parada = $derived(c.situacao === 'suspensa' || c.situacao === 'encerrada');
-  const s = $derived(saude(c, planos.find((p) => p.id === c.plano.id)?.usuarios_ate ?? null, Date.now()));
+  const s = $derived(saude(c, cabem(c, planos.find((p) => p.id === c.plano.id)?.usuarios_ate), Date.now()));
   async function vai(m: Mudanca, texto: string, volta: Mudanca | null): Promise<boolean> {
     ocupado = true;
     const foi = await faz(c, m, texto, volta);

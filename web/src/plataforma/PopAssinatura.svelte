@@ -5,7 +5,7 @@
   import type { Id } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import { comoCobra, estado, valorVelho, type Assinante, type Faz } from './assinaturas';
+  import { comoCobra, dizTroca, estado, planoCom, valorVelho, type Assinante, type Faz } from './assinaturas';
   import { ha } from './console';
   import { FUSO } from './dados';
   import { posso } from './posso.svelte';
@@ -34,7 +34,7 @@
   ].filter((l) => l[1]));
 </script>
 
-<Pop titulo={a.nome} sub="{a.plano}, {reais(a.valor)} por mês. {estado(a).t}." {de} largura={420} {onfecha}>
+<Pop titulo={a.nome} sub="{planoCom(a)}, {reais(a.valor)} por mês. {estado(a).t}." {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     {#if passo === 'leitura'}
       <form class="pilha surge" onsubmit={(e) => { e.preventDefault(); void faz('leitura', fecha); }}>
@@ -57,6 +57,7 @@
         {:else if a.pode_leitura}<div class="fala"><p>{a.situacao === 'cancelada' ? 'Está sem assinatura' : 'Não paga'} há {plural(a.dias_atraso, 'dia', 'dias')}. Já pode ficar só para leitura.</p>{#if posso('cobranca')}<button class="bt" onclick={() => (passo = 'leitura')}>Deixar só para leitura</button>{/if}</div>
         {:else if (a.situacao === 'atrasada' || a.situacao === 'cancelada') && faltam > 0}<p class="fala">Está tudo funcionando. {faltam === 1 ? 'Falta 1 dia' : `Faltam ${faltam} dias`} para alguém poder deixar só para leitura.</p>{/if}
         {#if valorVelho(a)}<div class="fala"><p>O Stripe cobra {reais(a.valor)}, e o contrato diz {reais(a.valor_contrato)}.</p>{#if posso('cobranca')}<button class="bt" disabled={indo || a.valor_contrato <= 0} onclick={() => faz('valor')}>Passar a cobrar {reais(a.valor_contrato)}</button><small>Vale a partir da próxima cobrança.</small>{/if}</div>{/if}
+        {#if a.troca}<p class="fala">{dizTroca(a)} por mês. Foi a clínica que marcou.</p>{/if}
         <dl>{#each linhas as [t, d] (t)}<div><dt>{t}</dt><dd>{d}</dd></div>{/each}</dl>
         {#if a.falhas}<p class="apoio">O Stripe não respondeu {a.falhas === 1 ? 'na última vez' : `nas últimas ${a.falhas} vezes`}. A Silvea tenta de novo sozinha.</p>{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

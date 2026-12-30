@@ -56,7 +56,7 @@
       {#each c.planos as p (p.id)}<button type="button" role="radio" aria-checked={p.id === plano.id} onclick={() => onplano?.(p.id)}><b>{p.nome}</b>{@render preco(p)}<small>{cabem(p)}</small></button>{/each}
     </div>
     {@render oCupom()}
-    <span class="diz">{dias ? `${dias} ${dias === 1 ? 'dia grátis' : 'dias grátis'}, sem cobrança. ` : c.porta !== 'fila' && temPreco ? 'O pagamento é no fim, antes de entrar. ' : ''}<a class="trecho" href="{doSite()}planos/" target="_blank" rel="noopener">Ver o que cada um tem</a></span>
+    <span class="diz">Conta toda pessoa com acesso, e a recepção também. {dias ? `${dias} ${dias === 1 ? 'dia grátis' : 'dias grátis'}, sem cobrança. ` : c.porta !== 'fila' && temPreco ? 'O pagamento é no fim, antes de entrar. ' : ''}<a class="trecho" href="{doSite()}planos/" target="_blank" rel="noopener">Ver o que cada um tem</a></span>
   </div>
 {/if}
 

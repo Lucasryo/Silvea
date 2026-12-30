@@ -27,12 +27,14 @@ pub const DIAS_PARA_LEITURA: i32 = 7;
 async fn le(tx: &mut Tx, so: Option<Uuid>) -> Resposta<Vec<J<Value>>> {
     Ok(sqlx::query_scalar(
         "select to_jsonb(x) from (select a.clinica_id as clinica, c.nome, a.situacao, p.nome as plano, a.valor, \
-             coalesce(k.valor, q.preco) - case when k.desconto_ate >= coalesce(a.cobra_em, $1) then coalesce(k.desconto, 0) else 0 end as valor_contrato, \
+             coalesce(m.cheio, coalesce(k.valor, q.preco) + k.a_mais_valor) - case when k.desconto_ate >= coalesce(a.cobra_em, $1) then coalesce(k.desconto, 0) else 0 end as valor_contrato, \
              a.como, a.final, a.cobra_em, a.pago_ate, a.cancela_em, a.atrasada_desde, $1 - a.atrasada_desde as dias_atraso, \
              (a.situacao in ('atrasada', 'cancelada') and a.leitura_em is null and not c.suspensa and $1 - a.atrasada_desde >= $2) is true as pode_leitura, \
+             k.a_mais, case when m.id is not null then jsonb_build_object('plano', d.nome, 'a_mais', m.a_mais, 'valor', m.valor, 'em', m.vale_em) end as troca, \
              a.volta_para, a.volta_em, a.leitura_em, c.suspensa as so_leitura, a.falhas, a.visto_em, a.versao \
            from assinaturas a join clinicas c on c.id = a.clinica_id join contratos k on k.clinica_id = a.clinica_id \
              join planos q on q.id = k.plano_id join planos p on p.id = a.plano_id \
+             left join assinatura_mudancas m on m.clinica_id = a.clinica_id and m.situacao = 'marcada' left join planos d on d.id = m.plano_id \
            where a.situacao <> 'espera' and ($3::uuid is null or a.clinica_id = $3) limit 2000) x \
          order by not x.pode_leitura, array_position(array['atrasada', 'cancelada'], x.situacao) nulls last, x.valor = x.valor_contrato, x.nome",
     )
@@ -116,6 +118,19 @@ pub async fn mexe(
             }
             let desligada = || Erro::conflito("cobranca_desligada", "A cobrança está desligada no painel.");
             let c = conta(&casa).await?.ok_or_else(desligada)?;
+            // O preço de lá é o da troca, e aqui ainda não se sabe se ela valeu.
+            let espera: bool = sqlx::query_scalar(
+                "select exists (select from assinatura_mudancas where clinica_id = $1 and situacao = 'aberta')",
+            )
+            .bind(id)
+            .fetch_one(&casa.banco)
+            .await?;
+            if m.faz == "valor" && espera {
+                return Err(Erro::conflito(
+                    "troca_marcada",
+                    "A clínica está mudando de plano agora. Espere o pagamento responder.",
+                ));
+            }
             if m.faz == "cancela" {
                 stripe::cancela(&casa.app, &c, &fora).await.map_err(nao_deu)?;
             } else {

@@ -5,6 +5,7 @@
   import { avisos } from '../nucleo/avisos.svelte';
   import { leReais, noCampo, reais } from '../nucleo/dinheiro';
   import { diaCheio, diaCurto, partes, somaDias } from '../nucleo/tempo';
+  import { plural } from '../nucleo/texto';
   import type { Dia, Lista } from '../nucleo/tipos';
   import Data from '../pecas/novas/Data.svelte';
   import { FUSO, type Vai } from './dados';
@@ -20,15 +21,17 @@
   const UM: Record<TipoMovimento, string> = { nova: 'Começou a pagar', voltou: 'Voltou', cresceu: 'Passou a pagar mais', encolheu: 'Passou a pagar menos', perdida: 'Deixou de pagar' };
   const manda = $derived(posso('cobranca'));
   const doPlano = $derived(planos.find((p) => p.id === c.plano.id)?.preco ?? 0);
-  const cheio = $derived(c.valor ?? doPlano);
+  const peloPlano = $derived(c.valor ?? doPlano);
+  /** Com as pessoas a mais, que têm preço à parte: combinar outro valor não mexe nelas. */
+  const cheio = $derived(peloPlano + c.a_mais_valor);
   const hoje = partes(Date.now(), FUSO).dia;
   let preco = $state<string | null>(null);
   let dia = $state(10);
   async function combina(): Promise<void> {
     const v = preco!.trim() ? leReais(preco!) : doPlano;
     if (v === null) return void avisos.ruim('Escreva o valor só com números.');
-    if (c.desconto && v < c.desconto.valor) return void avisos.ruim(`O desconto de ${reais(c.desconto.valor)} é maior do que essa mensalidade. Tire o desconto antes.`);
-    if (await vai({ valor: v === doPlano ? -1 : v, dia_vence: dia }, `${c.nome}: ${reais(v)} por mês, no dia ${dia}.`, { valor: c.valor ?? -1, dia_vence: c.dia_vence })) preco = null;
+    if (c.desconto && v + c.a_mais_valor < c.desconto.valor) return void avisos.ruim(`O desconto de ${reais(c.desconto.valor)} é maior do que essa mensalidade. Tire o desconto antes.`);
+    if (await vai({ valor: v === doPlano ? -1 : v, dia_vence: dia }, `${c.nome}: ${reais(v + c.a_mais_valor)} por mês, no dia ${dia}.`, { valor: c.valor ?? -1, dia_vence: c.dia_vence })) preco = null;
   }
   const mov = new Fonte<Lista<Movimento>>(() => `/plataforma/financeiro/movimentos${busca({ clinica: c.id })}`);
   onMount(() => void mov.olha());
@@ -65,12 +68,12 @@
 <div class="tudo">
   <section>
     <p class="paga">Paga {reais(c.desconto ? cheio - c.desconto.valor : cheio)} por mês, no dia {c.dia_vence}.</p>
-    <p class="apoio">{c.valor === null ? `É o preço do plano ${c.plano.nome}.` : `Valor combinado. O plano ${c.plano.nome} custa ${reais(doPlano)}.`}{#if c.desconto}{' '}Já com {reais(c.desconto.valor)} de desconto{c.desconto.ate ? ` até ${diaCheio(c.desconto.ate)}` : ''}: {c.desconto.motivo}{/if}</p>
-    {#if manda && preco === null && !dando}<div class="linha quebra"><button class="bt" onclick={() => { preco = noCampo(cheio); dia = c.dia_vence; }}>Combinar outro valor</button>{#if c.desconto}<button class="bt" disabled={indo} onclick={() => desconta(null)}>Tirar o desconto</button>{:else}<button class="bt" onclick={() => { menos = motivo = erro = ''; dando = true; }}>Dar desconto por um tempo</button>{/if}<a class="bt solto" href="#cobranca">Ver as mensalidades</a></div>{/if}
-    {#if preco !== null}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void combina(); }}><div class="par"><label class="campo"><span>Por mês</span><input class="entrada" inputmode="decimal" data-foco bind:value={preco} /></label><label class="campo"><span>Vence no dia</span><input class="entrada" type="number" min="1" max="28" required bind:value={dia} /></label></div><div class="linha quebra"><button class="bt tinta" disabled={ocupado}>Guardar</button>{#if c.valor !== null}<button type="button" class="bt" onclick={() => (preco = noCampo(doPlano))}>Preço do plano</button>{/if}<button type="button" class="bt solto" onclick={() => (preco = null)}>Desistir</button></div></form>{/if}
+    <p class="apoio">{c.valor === null ? `É o preço do plano ${c.plano.nome}.` : `Valor combinado. O plano ${c.plano.nome} custa ${reais(doPlano)}.`}{#if c.a_mais}{' '}{plural(c.a_mais, 'pessoa', 'pessoas')} a mais {c.a_mais === 1 ? 'soma' : 'somam'} {reais(c.a_mais_valor)}.{/if}{#if c.desconto}{' '}Já com {reais(c.desconto.valor)} de desconto{c.desconto.ate ? ` até ${diaCheio(c.desconto.ate)}` : ''}: {c.desconto.motivo}{/if}</p>
+    {#if manda && preco === null && !dando}<div class="linha quebra"><button class="bt" onclick={() => { preco = noCampo(peloPlano); dia = c.dia_vence; }}>Combinar outro valor</button>{#if c.desconto}<button class="bt" disabled={indo} onclick={() => desconta(null)}>Tirar o desconto</button>{:else}<button class="bt" onclick={() => { menos = motivo = erro = ''; dando = true; }}>Dar desconto por um tempo</button>{/if}<a class="bt solto" href="#cobranca">Ver as mensalidades</a></div>{/if}
+    {#if preco !== null}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void combina(); }}><div class="par"><label class="campo"><span>{c.a_mais ? 'Só o plano, por mês' : 'Por mês'}</span><input class="entrada" inputmode="decimal" data-foco bind:value={preco} /></label><label class="campo"><span>Vence no dia</span><input class="entrada" type="number" min="1" max="28" required bind:value={dia} /></label></div><div class="linha quebra"><button class="bt tinta" disabled={ocupado}>Guardar</button>{#if c.valor !== null}<button type="button" class="bt" onclick={() => (preco = noCampo(doPlano))}>Preço do plano</button>{/if}<button type="button" class="bt solto" onclick={() => (preco = null)}>Desistir</button></div></form>{/if}
     {#if dando}<form class="pilha caixa surge" onsubmit={manda_desconto}><div class="par"><label class="campo"><span>Quanto a menos por mês</span><input class="entrada" inputmode="decimal" required data-foco bind:value={menos} /></label><div class="campo"><span>Até quando</span><Data nome="Último dia do desconto" valor={ate} min={hoje} curto onmuda={(d) => (ate = d)} /></div></div><label class="campo"><span>Por quê</span><input class="entrada" required minlength="3" maxlength="200" bind:value={motivo} /></label>{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<div class="linha"><button class="bt tinta" disabled={indo}>Dar o desconto</button><button type="button" class="bt solto" onclick={() => (dando = false)}>Desistir</button><small class="apoio">Acaba sozinho no dia, também no cartão de quem assina.</small></div></form>{/if}
   </section>
-  <section><h2>Plano</h2><EscolhePlano {planos} valor={c.plano.id} usuarios={c.usuarios} parado={ocupado || !manda} troca onmuda={(p) => vai({ plano: p }, `${c.nome} agora está no plano ${planos.find((x) => x.id === p)?.nome}.`, { plano: c.plano.id })} /></section>
+  <section><h2>Plano</h2><EscolhePlano {planos} valor={c.plano.id} usuarios={c.usuarios} a_mais={c.a_mais} parado={ocupado || !manda} troca onmuda={(p) => vai({ plano: p }, `${c.nome} agora está no plano ${planos.find((x) => x.id === p)?.nome}.`, { plano: c.plano.id })} /></section>
   <section><h2>Como o valor mudou</h2>
     {#if itens.length}<ol>{#each itens as m, i (m.id ?? i)}<li><time>{diaCurto(partes(m.quando, FUSO).dia)}</time><span class="cresce">{UM[m.tipo]}{m.motivo ? `. ${m.motivo}` : ''}</span><b>{m.de ? `${reais(m.de)} para ` : ''}{reais(m.para ?? 0)}</b></li>{/each}</ol>
     {:else if mov.v}<p class="apoio">O valor não mudou este mês.</p>{:else if mov.erro}<p class="erro" role="alert">{mov.erro} <button class="bt link" onclick={mov.olha}>Tentar de novo</button></p>{/if}

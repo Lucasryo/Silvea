@@ -20,8 +20,8 @@ use super::{
     Conta,
     cupons::reais,
     fornecedor::{
-        Aviso, Como, ComoFicou, Falha, Fatura, Foto, NovoCliente, Pagina, Pedido, Situacao, SituacaoDaFatura,
-        Volta,
+        Agora, Aviso, Como, ComoFicou, Falha, Fatura, Foto, NaoTrocou, NovoCliente, Pagina, Pedido, Situacao,
+        SituacaoDaFatura, Troca, Volta,
     },
 };
 
@@ -169,9 +169,15 @@ fn itens(v: &Value) -> &[Value] {
 /// A chave serve? Lê um de cada coisa que a cobrança usa, para a falta de permissão aparecer agora, e confere se a página
 /// do cliente já foi salva no painel do Stripe. Não muda nada lá.
 pub async fn prova(app: &App, c: &Conta) -> Volta<()> {
-    for o_que in
-        ["customers", "checkout/sessions", "subscriptions", "invoices", "payment_intents", "disputes"]
-    {
+    for o_que in [
+        "customers",
+        "checkout/sessions",
+        "subscriptions",
+        "products",
+        "invoices",
+        "payment_intents",
+        "disputes",
+    ] {
         le(app, c, o_que, vec![("limit", "1".into())]).await?;
     }
     let campos = vec![("is_default", "true".into()), ("active", "true".into()), ("limit", "1".into())];
@@ -326,19 +332,26 @@ async fn devolvidos(app: &App, c: &Conta, cliente: &str) -> Volta<HashMap<String
     Ok(mexidos)
 }
 
-/// O período que a fatura cobre está na linha da mensalidade: o da fatura inteira, na primeira, é só o instante dela.
-fn periodo(f: &Value) -> Option<(Date, Date)> {
+/// A linha é a diferença de uma troca no meio do mês? O número mora num lugar ou no outro, conforme de onde a linha veio.
+fn proporcional(l: &Value) -> bool {
+    ["subscription_item_details", "invoice_item_details"].iter().any(|d| l["parent"][d]["proration"] == true)
+}
+
+/// O período que a fatura cobre, e se ela é só o acerto de uma troca. O período está na linha da mensalidade: o da fatura
+/// inteira, na primeira, é só o instante dela.
+fn periodo(f: &Value) -> Option<(Date, Date, bool)> {
+    let linhas = itens(&f["lines"]);
+    let acerto = !linhas.is_empty() && linhas.iter().all(proporcional);
     let da_linha = |l: &Value| {
-        let acerto = l["parent"]["subscription_item_details"]["proration"] == true;
         let (de, ate) = (l["period"]["start"].as_i64()?, l["period"]["end"].as_i64()?);
-        (!acerto && ate > de).then_some((ate, de))
+        (proporcional(l) == acerto && ate > de).then_some((ate, de))
     };
-    let (ate, de) = itens(&f["lines"])
+    let (ate, de) = linhas
         .iter()
         .filter_map(da_linha)
         .max()
         .or_else(|| Some((f["period_end"].as_i64()?, f["period_start"].as_i64()?)))?;
-    Some((dia(&de.into())?, dia(&ate.into())?))
+    Some((dia(&de.into())?, dia(&ate.into())?, acerto))
 }
 
 fn da_fatura(f: &Value, mexidos: &HashMap<String, SituacaoDaFatura>) -> SituacaoDaFatura {
@@ -356,7 +369,7 @@ fn da_fatura(f: &Value, mexidos: &HashMap<String, SituacaoDaFatura>) -> Situacao
 
 /// O que veio de lá, nas palavras daqui. `faturas` vem da mais nova para a mais velha.
 fn traduz(s: &Value, faturas: &[Value], mexidos: &HashMap<String, SituacaoDaFatura>) -> Volta<Foto> {
-    use SituacaoDaFatura::{Aberta, Devolvida, Paga};
+    use SituacaoDaFatura::{Aberta, Contestada, Devolvida, Paga};
     let (Some(fora), Some(cliente)) = (id(s), id(&s["customer"])) else {
         return falha("a assinatura veio sem número", false);
     };
@@ -370,6 +383,13 @@ fn traduz(s: &Value, faturas: &[Value], mexidos: &HashMap<String, SituacaoDaFatu
     // A anulada nunca foi devida, e a que ninguém tentou receber ainda não está atrasada.
     let devida =
         valem.iter().find(|f| f["status"] != "void" && (f["status"] != "open" || f["attempted"] != false));
+    // O acerto de uma troca, pago depois, não esconde a mensalidade contestada.
+    let acerto = |f: &Value| periodo(f).is_some_and(|p| p.2);
+    let contestou = valem
+        .iter()
+        .filter(|f| f["status"] == "paid")
+        .scan(false, |chegou, f| (!std::mem::replace(chegou, *chegou || !acerto(f))).then_some(f))
+        .any(|f| da_fatura(f, mexidos) == Contestada);
     let entrou = |f: &Value| matches!(da_fatura(f, mexidos), Paga | Devolvida);
     let ja_entrou = valem.iter().any(|f| f["status"] == "paid");
 
@@ -385,6 +405,7 @@ fn traduz(s: &Value, faturas: &[Value], mexidos: &HashMap<String, SituacaoDaFatu
         // `active` quer dizer que o período começou, e não que o dinheiro entrou. Devolver é escolha da Silvea, e não
         // deixa ninguém em atraso; contestar tira o dinheiro, e deixa.
         Some("active") => match devida {
+            Some(_) if contestou => Situacao::Atrasada,
             Some(f) if entrou(f) => Situacao::Ativa,
             Some(f) if da_fatura(f, mexidos) == Aberta && !ja_entrou => Situacao::Espera,
             Some(_) => Situacao::Atrasada,
@@ -422,7 +443,7 @@ fn traduz(s: &Value, faturas: &[Value], mexidos: &HashMap<String, SituacaoDaFatu
 
     let mut l = vec![];
     for f in &valem {
-        let (Some(fora), Some((de, ate))) = (id(f), periodo(f)) else {
+        let (Some(fora), Some((de, ate, acerto))) = (id(f), periodo(f)) else {
             return falha("uma fatura veio sem período", false);
         };
         let situacao = da_fatura(f, mexidos);
@@ -431,7 +452,7 @@ fn traduz(s: &Value, faturas: &[Value], mexidos: &HashMap<String, SituacaoDaFatu
         let ver = f["hosted_invoice_url"].as_str();
         let ver = ver.filter(|u| u.starts_with("http") && u.len() <= 2000).map(str::to_owned);
         let valor = f["amount_due"].as_i64().unwrap_or(0).max(0);
-        l.push(Fatura { fora: fora.to_owned(), valor, situacao, de, ate, paga_em, ver });
+        l.push(Fatura { fora: fora.to_owned(), valor, situacao, de, ate, acerto, paga_em, ver });
     }
     let pago_ate = l.iter().filter(|f| f.situacao == Paga).map(|f| f.ate).max();
     l.truncate(12);
@@ -453,6 +474,8 @@ fn traduz(s: &Value, faturas: &[Value], mexidos: &HashMap<String, SituacaoDaFatu
         pago_ate,
         cobra_em,
         cancela_em,
+        vira_em: dia(vira),
+        mudanca: s["metadata"]["mudanca"].as_str().and_then(|m| m.parse().ok()),
         faturas: l,
     })
 }
@@ -503,6 +526,86 @@ pub async fn muda_valor(app: &App, c: &Conta, fora: &str, valor: i64) -> Volta<(
     // Cada mudança cria um preço novo: com o de antes na chave, ir e voltar no mesmo dia são pedidos diferentes.
     escreve(app, c, &caminho, campos, &format!("valor-{linha}-{preco}-{valor}")).await?;
     Ok(())
+}
+
+/// Como a assinatura está, para fazer a conta de uma troca.
+pub async fn agora(app: &App, c: &Conta, fora: &str) -> Volta<Agora> {
+    let s = le(app, c, &format!("subscriptions/{}", numero(fora)?), vec![]).await?;
+    let item = &s["items"]["data"][0];
+    let (Some(linha), Some(preco), Some(produto), Some(vira)) = (
+        id(item),
+        item["price"]["unit_amount"].as_i64(),
+        id(&item["price"]["product"]),
+        hora(&item["current_period_end"]),
+    ) else {
+        return falha("a assinatura veio sem preço", false);
+    };
+    let anda = matches!(s["status"].as_str(), Some("trialing" | "active"));
+    Ok(Agora {
+        fora: fora.to_owned(),
+        linha: linha.to_owned(),
+        produto: produto.to_owned(),
+        valor: preco * item["quantity"].as_i64().unwrap_or(1),
+        testa: s["status"] == "trialing",
+        para: !anda || s["cancel_at_period_end"] == true || !s["cancel_at"].is_null(),
+        vira,
+    })
+}
+
+/// Quanto sairia do cartão agora por esta troca, na conta do próprio Stripe. Não muda nada lá.
+pub async fn diferenca(app: &App, c: &Conta, a: &Agora, valor: i64, em: OffsetDateTime) -> Volta<i64> {
+    let campos = vec![
+        ("subscription", a.fora.clone()),
+        ("subscription_details[items][0][id]", a.linha.clone()),
+        ("subscription_details[items][0][quantity]", "1".into()),
+        ("subscription_details[items][0][price_data][currency]", "brl".into()),
+        ("subscription_details[items][0][price_data][product]", a.produto.clone()),
+        ("subscription_details[items][0][price_data][unit_amount]", valor.to_string()),
+        ("subscription_details[items][0][price_data][recurring][interval]", "month".into()),
+        ("subscription_details[proration_behavior]", "always_invoice".into()),
+        ("subscription_details[proration_date]", em.unix_timestamp().to_string()),
+    ];
+    let v = pede(app, c, Method::POST, "invoices/create_preview", campos, None).await?;
+    // A próxima mensalidade pode vir na mesma prévia: só as linhas da diferença saem agora.
+    let linhas = itens(&v["lines"]).iter().filter(|l| proporcional(l));
+    Ok(linhas.filter_map(|l| l["amount"].as_i64()).sum::<i64>().max(0))
+}
+
+/// Troca o plano. Cobrando agora, ou o cartão passa e tudo vale, ou nada muda. Repetir a mesma troca não cobra outra vez.
+pub async fn troca(app: &App, c: &Conta, a: &Agora, t: &Troca) -> Result<(), NaoTrocou> {
+    if t.valor <= 0 {
+        return Err(NaoTrocou::Recusado(Falha { porque: "o plano está sem preço".into(), de_vez: true }));
+    }
+    // Um produto por troca, para o recibo dizer o que a clínica passou a ter.
+    let p = escreve(app, c, "products", vec![("name", t.nome.clone())], &format!("produto-{}", t.id)).await;
+    // Sem o produto nada foi pedido ainda.
+    let produto = p.and_then(|p| texto(&p["id"])).map_err(NaoTrocou::Recusado)?;
+    let mut campos = vec![
+        ("items[0][id]", a.linha.clone()),
+        ("items[0][quantity]", "1".into()),
+        ("items[0][price_data][currency]", "brl".into()),
+        ("items[0][price_data][product]", produto),
+        ("items[0][price_data][unit_amount]", t.valor.to_string()),
+        ("items[0][price_data][recurring][interval]", "month".into()),
+        ("metadata[mudanca]", t.id.to_string()),
+    ];
+    if let Some(em) = t.cobra {
+        campos.push(("proration_behavior", "always_invoice".into()));
+        campos.push(("proration_date", em.unix_timestamp().to_string()));
+        campos.push(("payment_behavior", "error_if_incomplete".into()));
+    } else {
+        campos.push(("proration_behavior", "none".into()));
+    }
+    // Sem segunda chave depois de um erro deles: aqui há dinheiro, e quem diz se valeu é a pergunta.
+    let caminho = format!("subscriptions/{}", a.fora);
+    match pede(app, c, Method::POST, &caminho, campos, Some(&format!("troca-{}", t.id))).await {
+        Ok(_) => Ok(()),
+        Err(Nao::Recusou { status: 402, .. }) => Err(NaoTrocou::Cartao),
+        Err(n) => {
+            let f: Falha = n.into();
+            Err(if f.de_vez { NaoTrocou::Recusado(f) } else { NaoTrocou::Talvez(f) })
+        }
+    }
 }
 
 /// Para de cobrar já. Não devolve o que entrou. Já cancelada não é falha.

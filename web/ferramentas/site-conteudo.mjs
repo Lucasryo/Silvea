@@ -473,7 +473,7 @@ export const PERGUNTAS = [
   ['O que é a Silvea?', 'A Silvea é um sistema para clínicas e consultórios no Brasil, com um assistente que entende o pedido e faz. Junta agenda, consulta, documentos, dinheiro e equipe, e tem uma versão própria para cada uma de dez profissões da saúde.'],
   ['O que o Assistente da Silvea faz?', 'Você escreve ou fala o que precisa, e ele marca, muda de horário, responde perguntas sobre a clínica e prepara receita, atestado, exame, cobrança e mensagem. O que se assina, se paga ou se manda espera a sua confirmação.'],
   ['O Assistente pode errar ou decidir por mim?', 'O pedido volta escrito como frase, para você conferir, e cada parte se troca com um toque. Ele não diz dose nem diagnóstico, não assina e não recebe. O que ele faz sozinho é só o que se desfaz.'],
-  ['Serve para quem atende sozinho?', 'Sim. Quem atende sozinho recebe um sistema sem recepção, recados nem salas. Se a equipe crescer, o sistema cresce junto.'],
+  ['Serve para quem atende sozinho?', 'Sim. Quem atende sozinho recebe um sistema sem recepção, recados nem salas. Se a equipe crescer, você muda de plano ou põe pessoas a mais em Meu plano.'],
   ['Dá para trazer os dados que já tenho?', 'Sim. Planilhas, contatos, agenda, fotos e PDF que o sistema antigo exporta podem ser trazidos. A Silvea confere linha por linha, mostra o que ficou de fora e deixa desfazer a importação inteira.'],
   ['Preciso instalar alguma coisa?', 'Não. A Silvea abre no navegador do computador, do tablet e do celular, e pode ser instalada no aparelho por ele, se você quiser. O paciente também não baixa nada: recebe um link.'],
   ['Quanto custa?', 'A assinatura é por mês, e o valor depende do plano. Ele aparece em cada plano e de novo antes de você pagar. A profissão não muda o preço.'],
@@ -502,11 +502,11 @@ export const PERGUNTAS_IA = [
   ['Preciso decorar comandos?', 'Não. Escreva como falaria com alguém da equipe. Se faltar o dia ou houver duas Marias, o Assistente pergunta.'],
 ];
 
-/** Os planos. `mais` é o que o cartão mostra; a tabela inteira está em `COMPARA`. */
+/** Os planos. `tamanho` conta todas as pessoas com acesso, e a recepção também. `mais` é o que o cartão mostra; a tabela inteira está em `COMPARA`. */
 export const PLANOS = [
-  { id: 'essencial', nome: 'Essencial', tamanho: 'Até 5 pessoas', para: 'Para quem atende sozinho ou está começando a equipe.', resolve: 'Agenda, consulta, papel e dinheiro saem do caderno e ficam num lugar só.', antes: 'Já vem com', mais: ['O sistema da sua profissão', 'Assistente que marca e cobra', 'Agenda, espera e confirmação', 'Assinatura com o seu certificado A1', 'Caixa, recibo e Pix com QR', 'Link do paciente no celular'] },
-  { id: 'clinica', nome: 'Clínica', tamanho: 'Até 25 pessoas', para: 'Para a casa com recepção, vários profissionais e gerência.', resolve: 'Ninguém mais confere Pix na mão nem fecha repasse em planilha.', antes: 'Tudo do Essencial, e', mais: ['Pix que se confirma sozinho', 'Rotinas com a mensagem pronta', 'Paciente marca pelo link', 'Assinar tudo de uma vez', 'Repasse de cada profissional', 'Previsão de caixa e pasta do contador'] },
-  { id: 'rede', nome: 'Rede', tamanho: 'Pessoas sem limite', para: 'Para operação grande, com direção e outros sistemas.', resolve: 'Você vê quanto cada procedimento deixa e liga a Silvea ao que já usa.', antes: 'Tudo do Clínica, e', mais: ['Margem de cada procedimento', 'Ligação com outros sistemas'] },
+  { id: 'essencial', nome: 'Essencial', tamanho: '1 pessoa com acesso', para: 'Para quem atende e cuida de tudo sozinho.', resolve: 'Agenda, consulta, papel e dinheiro saem do caderno e ficam num lugar só.', antes: 'Já vem com', mais: ['O sistema da sua profissão', 'Assistente que marca e cobra', 'Agenda, espera e confirmação', 'Assinatura com o seu certificado A1', 'Caixa, recibo e Pix com QR', 'Link do paciente no celular'] },
+  { id: 'clinica', nome: 'Clínica', tamanho: 'Até 3 pessoas com acesso', para: 'Para a equipe pequena. A recepção conta como uma das três.', resolve: 'Ninguém mais confere Pix na mão nem fecha repasse em planilha.', antes: 'Tudo do Essencial, e', mais: ['Pix que se confirma sozinho', 'Rotinas com a mensagem pronta', 'Paciente marca pelo link', 'Assinar tudo de uma vez', 'Repasse de cada profissional', 'Previsão de caixa e pasta do contador'] },
+  { id: 'rede', nome: 'Rede', tamanho: 'Até 10 pessoas com acesso', para: 'Para a casa com mais gente: quem atende, recepção, financeiro e gerência.', resolve: 'Você vê quanto cada procedimento deixa e liga a Silvea ao que já usa.', antes: 'Tudo do Clínica, e', mais: ['Margem de cada procedimento', 'Ligação com outros sistemas'] },
 ];
 const T = [1, 1, 1];
 const C = [0, 1, 1];
@@ -516,7 +516,7 @@ const R = [0, 0, 1];
  * `planos.fora`, e `SEM_NO_PLANO` diz o que marcar lá.
  */
 export const COMPARA = [
-  ['Tamanho', [['Pessoas com acesso', null, ['Até 5', 'Até 25', 'Sem limite']]]],
+  ['Tamanho', [['Pessoas com acesso, contando a recepção', null, ['1', 'Até 3', 'Até 10']]]],
   ['Assistente', [['Pede, e a Silvea faz', 'assistente', T], ['Ditar a evolução', 'ditado', T]]],
   ['Atendimento', [
     ['O sistema da sua profissão', 'prontuario', T], ['Documentos em PDF', 'documentos', T], ['Assinatura com o seu certificado A1', null, T],

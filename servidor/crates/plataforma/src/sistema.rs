@@ -24,7 +24,7 @@ use crate::{
     alertas::{self, Regras, Sinal, sinal},
     assinatura, chamados, correio,
     quem::Quem,
-    saude, tropecos,
+    saude, senhas, tropecos,
 };
 
 const BATIDA: Duration = Duration::from_secs(60);
@@ -85,6 +85,8 @@ async fn minuto_a_minuto(casa: &Casa) {
         if n.is_multiple_of(10) {
             anda("Fechar as contas do dia", 600, "não deu para fechar as contas do dia", fecha_dias(casa))
                 .await;
+            anda("Procurar senha dividida", 600, "não deu para procurar senha dividida", senhas::anota(casa))
+                .await;
         }
         anda(
             "Ligar chamado ao erro",
@@ -138,6 +140,7 @@ pub async fn confere_ja(app: &App) -> Resposta<()> {
     fecha_dias(&casa).await?;
     chamados::liga(&casa).await?;
     saude::anota(&casa).await?;
+    senhas::anota(&casa).await?;
     alertas::confere(&casa).await
 }
 

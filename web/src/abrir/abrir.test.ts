@@ -36,13 +36,13 @@ describe('o que se escreve', () => {
     expect([areaDoEndereco('?area=fono', abertas), areaDoEndereco('?area=medica', abertas), areaDoEndereco('', abertas)]).toEqual(['fono', null, null]);
   });
   it('o plano tocado no site chega escolhido, e só se estiver à venda', () => {
-    const planos = [{ id: 'essencial', nome: 'Essencial', ate: 5, preco: 10_000 }, { id: 'rede', nome: 'Rede', ate: null, preco: 30_000 }];
+    const planos = [{ id: 'essencial', nome: 'Essencial', ate: 1, preco: 10_000 }, { id: 'rede', nome: 'Rede', ate: 10, preco: 30_000 }, { id: 'combinado', nome: 'Combinado', ate: null, preco: 0 }];
     expect(['?area=fono&plano=rede', '?plano=gratis', ''].map((b) => planoDoEndereco(b, planos))).toEqual(['rede', null, null]);
-    expect(planos.map(cabem)).toEqual(['Até 5 pessoas', 'Pessoas sem limite']);
+    expect(planos.map(cabem)).toEqual(['Uma pessoa', 'Até 10 pessoas', 'Pessoas sem limite']);
   });
 });
 describe('o preço antes de abrir', () => {
-  const p = { id: 'clinica', nome: 'Clínica', ate: 10, preco: 20_000 };
+  const p = { id: 'clinica', nome: 'Clínica', ate: 3, preco: 20_000 };
   const c: CupomAberto = { codigo: 'VERAO', por_cento: 20, valor: null, meses: 3, precos: { clinica: 16_000 } };
   const liso = (t: string): string => t.replace(/\s/g, ' ');
   it('com cupom diz quanto era, quanto sai e quanto fica depois', () => {

@@ -31,13 +31,13 @@ use crate::{Casa, abertura::DO_SITE, recursos::hoje, termos};
 /// Conferir e pagar, por clínica. Acima disto é tela em laço.
 const POR_MINUTO: u16 = 20;
 /// O pedido inteiro tem dez segundos. Passou disto, a pessoa ouve que não deu e o próximo toque continua do ponto.
-const PRAZO: Duration = Duration::from_secs(8);
+pub(super) const PRAZO: Duration = Duration::from_secs(8);
 /// Não gostou, a Silvea devolve tudo até tantos dias depois do primeiro pagamento. Quem devolve é uma pessoa.
 const DIAS_PARA_DEVOLVER: i32 = 7;
 /// O fornecedor não marca cobrança mais perto que isto.
 const FOLGA: time::Duration = time::Duration::hours(48);
 
-fn brasilia() -> UtcOffset {
+pub(super) fn brasilia() -> UtcOffset {
     UtcOffset::from_hms(-3, 0, 0).unwrap_or(UtcOffset::UTC)
 }
 
@@ -69,7 +69,12 @@ struct Quadro {
     cliente: Option<String>,
     fora: Option<String>,
     situacao: Option<String>,
+    cancela_em: Option<Date>,
     abertas: bool,
+    a_mais: i32,
+    do_plano: Option<i32>,
+    /// A troca de plano que ainda não terminou: `aberta` ou `marcada`.
+    viva: Option<String>,
 }
 
 impl Quadro {
@@ -83,6 +88,14 @@ impl Quadro {
     fn assina(&self) -> bool {
         self.fora.is_some() && self.situacao.as_deref() != Some("cancelada")
     }
+    /// Dá para trocar de plano agora?
+    fn muda(&self) -> bool {
+        self.ligada
+            && matches!(self.situacao.as_deref(), Some("ativa" | "marcada"))
+            && !matches!(self.contrato.as_deref(), None | Some("suspensa" | "encerrada"))
+            && self.cancela_em.is_none()
+            && self.viva.is_none()
+    }
 }
 
 async fn quadro(casa: &Casa, clinica: Uuid) -> Resposta<Quadro> {
@@ -91,10 +104,12 @@ async fn quadro(casa: &Casa, clinica: Uuid) -> Resposta<Quadro> {
            case when p.id is not null then jsonb_build_object('id', p.id, 'nome', p.nome) end as plano, \
            coalesce(k.a_pagar, false) as a_pagar, k.teste_ate, k.email, (select u.usuarios from uso_da_clinica(c.id) u) as pessoas, \
            exists (select 1 from plataforma_provedores where id = 'cobranca' and ligado) as ligada, \
-           a.cliente, a.fora, a.situacao, \
+           a.cliente, a.fora, a.situacao, a.cancela_em, coalesce(k.a_mais, 0) as a_mais, \
+           case when x.teto is null then p.usuarios_ate else (x.teto #>> '{}')::int end as do_plano, \
+           (select m.situacao from assinatura_mudancas m where m.clinica_id = c.id and m.situacao in ('aberta', 'marcada')) as viva, \
            exists (select 1 from assinatura_tentativas t where t.clinica_id = c.id and t.situacao = 'aberta' and t.fora is not null) as abertas \
          from clinicas c left join contratos k on k.clinica_id = c.id left join planos p on p.id = k.plano_id \
-         left join assinaturas a on a.clinica_id = c.id where c.id = $1",
+         left join assinaturas a on a.clinica_id = c.id, lateral limite_a_parte(c.id, 'pessoas') as x(teto) where c.id = $1",
     )
     .bind(clinica)
     .fetch_optional(&casa.banco)
@@ -105,9 +120,14 @@ async fn quadro(casa: &Casa, clinica: Uuid) -> Resposta<Quadro> {
 struct Plano {
     id: String,
     nome: String,
-    /// Sem desconto nenhum.
+    /// Sem desconto nenhum, e no plano da clínica já com as pessoas a mais que ela tem.
     cheio: i64,
     ate: Option<i32>,
+    /// O plano sozinho, e quanto custa cada pessoa a mais nele.
+    so_plano: i64,
+    pessoa: Option<i64>,
+    /// Os recursos que ele não leva.
+    fora: Vec<String>,
     desconto: Option<Desconto>,
 }
 impl Plano {
@@ -120,14 +140,23 @@ impl Plano {
     }
 }
 
-/// O que esta clínica pagaria em cada plano, com a primeira cobrança em `dia`. No dela vale o que foi combinado, e o
-/// desconto que alguém da Silvea deu não soma com o cupom.
+/// O que esta clínica pagaria em cada plano, com a primeira cobrança em `dia`. No dela vale o que ela já paga, ou o que foi
+/// combinado, e o desconto que alguém da Silvea deu não soma com o cupom. O limite combinado à parte vale em todos.
 async fn planos(casa: &Casa, clinica: Uuid, dia: Date, cupom: Option<&Cupom>) -> Resposta<Vec<Plano>> {
-    type Linha = (String, String, Option<i32>, i64, Option<i64>, Option<Date>);
+    type Linha =
+        (String, String, Option<i32>, i64, Option<i64>, Option<Date>, i32, i64, Option<i64>, Vec<String>);
     let l: Vec<Linha> = sqlx::query_as(
-        "select p.id, p.nome, p.usuarios_ate, case when p.id = k.plano_id then coalesce(k.valor, p.preco) else p.preco end, \
-           case when p.id = k.plano_id and k.desconto_ate >= $2 then k.desconto end, k.desconto_ate \
-         from planos p left join contratos k on k.clinica_id = $1 where p.id = any($3) or p.id = k.plano_id \
+        "select p.id, p.nome, l.ate, case when p.id = k.plano_id then coalesce(a.paga - k.a_mais_valor, k.valor, p.preco) else p.preco end, \
+           case when p.id = k.plano_id and k.desconto_ate >= $2 then k.desconto end, k.desconto_ate, \
+           case when p.id = k.plano_id then k.a_mais else 0 end, case when p.id = k.plano_id then k.a_mais_valor else 0 end, \
+           case when l.ate is not null then p.pessoa_a_mais end, p.fora \
+         from planos p left join contratos k on k.clinica_id = $1 \
+           left join (select x.clinica_id, coalesce(case when m.id is not null then coalesce(m.de_volta_para, m.de_valor) end, x.volta_para, x.valor) as paga \
+             from assinaturas x left join assinatura_mudancas m on m.clinica_id = x.clinica_id and m.situacao = 'marcada' \
+             where x.fora is not null and x.situacao in ('marcada', 'ativa', 'atrasada')) a on a.clinica_id = k.clinica_id, \
+           limite_a_parte($1, 'pessoas') as x(teto), \
+           lateral (select case when x.teto is null then p.usuarios_ate else (x.teto #>> '{}')::int end as ate) l \
+         where p.id = any($3) or p.id = k.plano_id \
          order by p.usuarios_ate nulls last, p.preco",
     )
     .bind(clinica)
@@ -136,18 +165,19 @@ async fn planos(casa: &Casa, clinica: Uuid, dia: Date, cupom: Option<&Cupom>) ->
     .fetch_all(&casa.banco)
     .await?;
     Ok(l.into_iter()
-        .map(|(id, nome, ate, cheio, dado, dado_ate)| {
+        .map(|(id, nome, ate, so_plano, dado, dado_ate, a_mais, a_mais_valor, pessoa, fora)| {
+            let (ate, cheio) = (ate.map(|n| n + a_mais), so_plano + a_mais_valor);
             let desconto = match (dado, dado_ate) {
                 (Some(valor), Some(ate)) => Some(Desconto { valor, ate, cupom: None }),
                 _ => cupom.and_then(|c| c.em(cheio, dia)),
             };
-            Plano { id, nome, cheio, ate, desconto }
+            Plano { id, nome, cheio, ate, so_plano, pessoa, fora, desconto }
         })
         .filter(|p| p.valor() > 0)
         .collect())
 }
 
-async fn monta(casa: &Casa, clinica: Uuid) -> Resposta<Value> {
+pub(super) async fn monta(casa: &Casa, clinica: Uuid) -> Resposta<Value> {
     let q = quadro(casa, clinica).await?;
     let hoje = hoje();
     let comeca = comeca(q.teste_ate, OffsetDateTime::now_utc()).filter(|_| !q.assina());
@@ -158,22 +188,33 @@ async fn monta(casa: &Casa, clinica: Uuid) -> Resposta<Value> {
         .iter()
         .map(|p| {
             json!({ "id": p.id, "nome": p.nome, "valor": p.valor(), "cheio": p.cheio, "ate": p.ate, "cabe": p.cabe(q.pessoas),
+                "so_plano": p.so_plano, "pessoa": p.pessoa, "fora": p.fora,
                 "desconto": p.desconto.as_ref().map(|d| json!({ "vezes": vezes(primeira, d.ate), "do_cupom": d.cupom.is_some() })) })
         })
         .collect();
     // Os dias saem do banco já no formato da tela.
     let assinatura: Option<J<Value>> = sqlx::query_scalar(
         "select jsonb_build_object('situacao', a.situacao, 'plano', jsonb_build_object('id', p.id, 'nome', p.nome), \
-           'valor', a.valor, 'como', a.como, 'final', a.final, 'cobra_em', a.cobra_em, 'pago_ate', a.pago_ate, \
+           'valor', coalesce(m.de_valor, a.valor), 'como', a.como, 'final', a.final, 'cobra_em', a.cobra_em, 'pago_ate', a.pago_ate, \
            'cancela_em', a.cancela_em, 'atrasada_desde', a.atrasada_desde, 'leitura_em', a.leitura_em, 'versao', a.versao, \
-           'volta', case when a.volta_em is not null and a.situacao <> 'cancelada' then jsonb_build_object('valor', a.volta_para, 'em', a.volta_em) end, \
+           'volta', case when a.volta_em is not null and a.situacao <> 'cancelada' then jsonb_build_object('valor', coalesce(m.de_volta_para, a.volta_para), 'em', a.volta_em) end, \
            'devolve_ate', (select max(x.ate) from (select (min(f.paga_em) + $2) as ate from assinatura_faturas f \
               where f.clinica_id = a.clinica_id and f.situacao = 'paga') x where x.ate >= $3)) \
-         from assinaturas a join planos p on p.id = a.plano_id where a.clinica_id = $1 and a.situacao <> 'espera'",
+         from assinaturas a join planos p on p.id = a.plano_id \
+           left join assinatura_mudancas m on m.clinica_id = a.clinica_id and m.situacao = 'marcada' where a.clinica_id = $1 and a.situacao <> 'espera'",
     )
     .bind(clinica)
     .bind(DIAS_PARA_DEVOLVER)
     .bind(hoje)
+    .fetch_optional(&casa.banco)
+    .await?;
+    // A descida já marcada: até o dia dela, tudo o que a tela mostra é o plano de agora.
+    let troca: Option<J<Value>> = sqlx::query_scalar(
+        "select jsonb_build_object('plano', jsonb_build_object('id', p.id, 'nome', p.nome), 'a_mais', m.a_mais, 'valor', m.valor, \
+           'em', m.vale_em, 'ate', case when x.teto is null then p.usuarios_ate else (x.teto #>> '{}')::int end + m.a_mais) \
+         from assinatura_mudancas m join planos p on p.id = m.plano_id, lateral limite_a_parte(m.clinica_id, 'pessoas') as x(teto) where m.clinica_id = $1 and m.situacao = 'marcada'",
+    )
+    .bind(clinica)
     .fetch_optional(&casa.banco)
     .await?;
     let faturas: J<Value> = sqlx::query_scalar(
@@ -194,6 +235,10 @@ async fn monta(casa: &Casa, clinica: Uuid) -> Resposta<Value> {
         "pessoas": q.pessoas,
         "assinatura": assinatura,
         "planos": planos,
+        "muda": q.muda(),
+        "mudando": q.viva.as_deref() == Some("aberta"),
+        "troca": troca,
+        "a_mais": { "tem": q.a_mais, "ate": q.do_plano },
         "comeca_em": comeca.map(|d| d.to_string()),
         "abertas": q.abertas,
         "faturas": faturas,
@@ -208,10 +253,14 @@ pub async fn le(Extension(casa): Extension<Casa>, Quem(s): Quem) -> Resposta<Jso
 }
 
 fn freia(app: &App, s: &Sessao, o_que: &str) -> Resposta<()> {
+    freia_em(app, s, o_que, POR_MINUTO)
+}
+
+pub(super) fn freia_em(app: &App, s: &Sessao, o_que: &str, por_minuto: u16) -> Resposta<()> {
     let r = resume(&format!("assinatura:{o_que}:{}", s.clinica.id));
     let mut marca = [0u8; 16];
     marca.copy_from_slice(&r[..16]);
-    if app.freios.passa(Uuid::from_bytes(marca), minuto_de_agora(), POR_MINUTO) {
+    if app.freios.passa(Uuid::from_bytes(marca), minuto_de_agora(), por_minuto) {
         return Ok(());
     }
     let agora = OffsetDateTime::now_utc();
@@ -242,7 +291,7 @@ fn fora_do_ar() -> Erro {
 }
 
 /// O que falhou lá fora fica no painel, e a pessoa ouve só o que serve a ela.
-async fn conta_a_falha<T>(casa: &Casa, s: &Sessao, r: Result<T, Deu>) -> Resposta<T> {
+pub(super) async fn conta_a_falha<T>(casa: &Casa, s: &Sessao, r: Result<T, Deu>) -> Resposta<T> {
     match r {
         Ok(v) => Ok(v),
         Err(Deu::Aqui(e)) => Err(e),
@@ -261,12 +310,12 @@ fn ja_assina(q: &Quadro) -> Erro {
         if esperando {
             "Há um pagamento esperando. Veja em Meu plano."
         } else {
-            "A clínica já tem uma assinatura. Para trocar de plano, fale com a Silvea."
+            "A clínica já tem uma assinatura. Para trocar de plano, use Mudar o plano."
         },
     )
 }
 
-fn desligada() -> Erro {
+pub(super) fn desligada() -> Erro {
     Erro::conflito("cobranca_desligada", "O pagamento por aqui ainda não abriu. Fale com a Silvea.")
 }
 
@@ -570,7 +619,7 @@ async fn nova(casa: &Casa, s: &Sessao, quer: &Quer) -> Resposta<()> {
 }
 
 /// Fica no histórico da clínica, com o papel dela.
-async fn conta_na_casa(app: &App, s: &Sessao, acao: &'static str, detalhe: Value) -> Resposta<()> {
+pub(super) async fn conta_na_casa(app: &App, s: &Sessao, acao: &'static str, detalhe: Value) -> Resposta<()> {
     let mut tx = app.tx(s).await?;
     auditoria::registra(&mut tx, s, acao, "assinatura", Some(s.clinica.id), Some(detalhe)).await?;
     tx.commit().await?;

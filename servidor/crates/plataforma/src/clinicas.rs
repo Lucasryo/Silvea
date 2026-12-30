@@ -42,6 +42,8 @@ pub struct Linha {
     pub modulos: Vec<String>,
     usada_em: Option<OffsetDateTime>,
     valor: Option<i64>,
+    a_mais: i32,
+    a_mais_valor: i64,
     dia_vence: i16,
     telefone: Option<String>,
     email: Option<String>,
@@ -88,7 +90,7 @@ impl Linha {
             "plano": { "id": self.plano_id, "nome": self.plano }, "responsavel": self.responsavel,
             "desde": self.desde.to_string(), "usuarios": self.usuarios, "modulos": r.funcionam(self.id, &self.plano_id, &self.modulos),
             "usada_em": self.usada_em.and_then(|t| t.format(&Rfc3339).ok()), "versao": self.versao,
-            "valor": self.valor, "dia_vence": self.dia_vence, "telefone": self.telefone, "email": self.email,
+            "valor": self.valor, "a_mais": self.a_mais, "a_mais_valor": self.a_mais_valor, "dia_vence": self.dia_vence, "telefone": self.telefone, "email": self.email,
             "pedidos": self.pedidos, "desconto": self.desconto,
             "areas": { "ids": self.areas, "jeito": self.jeito, "versao": self.areas_versao },
             "experimenta": r.experimenta(self.id), "uso": uso.copied().unwrap_or_default(),
@@ -101,7 +103,7 @@ macro_rules! clinicas {
         concat!(
             "select c.id, c.slug, c.nome, k.plano_id, p.nome as plano, k.area, k.situacao, k.passo, k.aviso, \
                     k.responsavel, k.desde, k.versao, u.usuarios, u.modulos, u.usada_em, \
-                    k.valor, k.dia_vence, k.telefone, k.email, \
+                    k.valor, k.a_mais, k.a_mais_valor, k.dia_vence, k.telefone, k.email, \
                     coalesce(s.areas, '{medica}') as areas, coalesce(s.versao, 0) as areas_versao, \
                     coalesce(s.jeito, 'equipe') as jeito, \
                     case when k.desconto_ate >= (now() at time zone 'America/Sao_Paulo')::date \
@@ -424,6 +426,22 @@ pub async fn muda(
 
     let mut tx = casa.tx().await?;
     let antes = uma(&mut tx, id).await?;
+    let outro_plano = m.plano.as_ref().is_some_and(|p| *p != antes.plano_id);
+    let outro_valor = m.valor.is_some_and(|v| Some(v).filter(|v| *v >= 0) != antes.valor);
+    if outro_plano || outro_valor {
+        let marcada: bool = sqlx::query_scalar(
+            "select exists (select from assinatura_mudancas where clinica_id = $1 and situacao in ('aberta', 'marcada'))",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if marcada {
+            return Err(Erro::conflito(
+                "troca_marcada",
+                "A clínica já pediu uma troca de plano. Veja em Assinaturas: ela pode desistir em Meu plano.",
+            ));
+        }
+    }
     let mut m = m;
     // Voltar a funcionar é voltar ao que era: quem parou no meio da chegada continua a chegada.
     if m.situacao.as_deref() == Some("ativa") && matches!(antes.situacao.as_str(), "suspensa" | "encerrada") {
@@ -473,7 +491,7 @@ pub async fn muda(
         // O desconto sai do valor cheio: mensalidade menor do que ele ficaria negativa.
         let passa: bool = sqlx::query_scalar(
             "select exists (select from contratos k join planos p on p.id = k.plano_id where k.clinica_id = $1 \
-               and k.desconto > coalesce(k.valor, p.preco) and k.desconto_ate >= (now() at time zone 'America/Sao_Paulo')::date)",
+               and k.desconto > coalesce(k.valor, p.preco) + k.a_mais_valor and k.desconto_ate >= (now() at time zone 'America/Sao_Paulo')::date)",
         )
         .bind(id)
         .fetch_one(&mut *tx)

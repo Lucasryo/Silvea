@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { ajuda } from '../nucleo/ajuda.svelte';
-  import { festa } from '../nucleo/avisos.svelte';
+  import { avisos, festa } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -10,11 +10,13 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import CampoCupom from './CampoCupom.svelte';
+  import ListaDePlanos from './ListaDePlanos.svelte';
   import { COBRADA, comoPaga, cupomParado, escolhe, leva, noDia, nuncaPagou, pendente, planoDeSaida, porQuanto, porQueNao, respondeu, situa, voltaA, VOLTAS, type Conta, type Volta } from './assinatura';
+  import { dizTroca } from './mudar';
 
   /** A assinatura da Silvea. O cartão se digita na página do Stripe, e quem diz que pagou é o servidor, nunca a volta do navegador. */
-  interface Props { c: Conta; /** Na tela de pagar para entrar, a frase do alto é da tela, e quem comemora é o sistema que abre. */ entrada?: boolean; volta?: Volta; onmudou: (c: Conta) => void }
-  let { c, entrada = false, volta = $bindable(''), onmudou }: Props = $props();
+  interface Props { c: Conta; /** Na tela de pagar para entrar, a frase do alto é da tela, e quem comemora é o sistema que abre. */ entrada?: boolean; volta?: Volta; /** A janela de mudar o plano, aberta daqui ou de um limite cheio. */ mudar?: { gente: boolean; de?: Origem } | null; onmudou: (c: Conta) => void }
+  let { c, entrada = false, volta = $bindable(''), mudar = $bindable(null), onmudou }: Props = $props();
   const dita = $derived(situa(c, sessao.hoje, sessao.fuso));
   const s = $derived(c.assinatura);
   const falta = $derived(pendente(c));
@@ -67,7 +69,34 @@
     }
     volta = falta ? '' : 'demora';
   }
+  let largando = $state(false);
+  let doPlano = $state<HTMLButtonElement>();
+  /** Desiste da troca marcada: o plano de hoje segue como está. */
+  async function larga(): Promise<void> {
+    largando = true;
+    erro = '';
+    try {
+      onmudou(await pede<Conta>('DELETE', '/assinatura/mudar', undefined, { repete: false }));
+      avisos.mostra('Você desistiu da troca. O plano continua como está.');
+      void tick().then(() => doPlano?.focus({ preventScroll: true }));
+    } catch (e) {
+      erro = recado(e);
+      if (ehErro(e, 'nada_marcado', 'sem_assinatura', 'cobranca_desligada', 'conferindo')) await pergunta().catch(() => {});
+    }
+    largando = false;
+  }
+  /** O cartão ainda não respondeu sobre a troca: pergunta de tempos em tempos, e o sistema se acerta quando ela vale. */
+  $effect(() => {
+    if (!c.mudando) return;
+    const t = setInterval(() => void (document.hidden || pergunta().then((n) => (n.mudando ? undefined : sessao.abre())).catch(() => {})), 20_000);
+    return () => clearInterval(t);
+  });
   onMount(() => {
+    // Quem chega de um limite cheio já encontra a janela aberta, com lugar para mais uma pessoa.
+    if (rota.parametros.has('mais')) {
+      rota.vai(location.pathname, true);
+      if (c.muda) mudar = { gente: true };
+    }
     const pagou = rota.parametros.get('pagou');
     if (pagou) rota.vai(location.pathname, true);
     if (pagou === 'sim') void confere();
@@ -103,15 +132,20 @@
   <p class={['frase', { pede: dita.pede }]}>{dita.frase} <span>{dita.resto}</span></p>
 {/if}
 
+{#if c.mudando}<div class="volta" role="status"><span class="girando"></span><p><b>Conferindo o pagamento.</b> Se passou, o plano muda sozinho em alguns minutos.</p></div>{/if}
+{#if c.troca && volta !== 'conferindo'}{const t = $derived(dizTroca(c.troca, c))}
+  <div class="devolve marcada linha quebra"><p class="cresce"><b>{t.forte}</b> {t.resto}</p><button class="bt" disabled={largando || !!indo} onclick={larga}>{largando ? 'Desistindo' : 'Desistir da troca'}</button></div>
+{:else if c.muda && !entrada && volta !== 'conferindo'}
+  <div class="linha quebra acoes"><button bind:this={doPlano} class="bt tinta" onclick={(e) => (mudar = { gente: false, de: origemDe(e) })}>Mudar o plano</button><p class="apoio">Outro plano, ou pessoas a mais. A conta aparece antes.</p></div>
+{/if}
+
 {#if escolhe(c) && volta !== 'conferindo' && volta !== 'demora'}
   <section aria-labelledby="assinar">
     <h2 id="assinar">{s ? 'Assinar de novo' : entrada ? 'O plano' : 'Assinar'}</h2>
-    <fieldset disabled={!!indo}>
-      <legend class="so-leitor">Plano</legend>
-      {#each c.planos as p (p.id)}
-        <label class={{ fora: !p.cabe }}><input type="radio" name="plano" value={p.id} checked={p.id === plano} disabled={!p.cabe} onchange={() => (tocado = p.id)} /><span class="cresce"><b>{p.nome}</b><small>{p.cabe ? leva(p) : porQueNao(p, c.pessoas)}{p.cabe && p.id === c.plano?.id ? (entrada ? ', o que você escolheu' : ', o de hoje') : ''}</small></span><em>{#if p.desconto && p.cheio}<s><span class="so-leitor">De </span>{reais(p.cheio)}</s><span class="so-leitor"> por </span>{/if}{reais(p.valor)}<small> por mês</small></em></label>
-      {/each}
-    </fieldset>
+    <ListaDePlanos planos={c.planos} valor={plano} nome="plano" preso={!!indo} cabe={(p) => p.cabe} onmuda={(p) => (tocado = p.id)}
+      diz={(p) => (p.cabe ? leva(p) + (p.id === c.plano?.id ? (entrada ? ', o que você escolheu' : ', o de hoje') : '') : porQueNao(p, c.pessoas))}>
+      {#snippet preco(p)}{#if p.desconto && p.cheio}<s><span class="so-leitor">De </span>{reais(p.cheio)}</s><span class="so-leitor"> por </span>{/if}{reais(p.valor)}{/snippet}
+    </ListaDePlanos>
     <CampoCupom cupom={c.cupom ?? null} parado={cupomParado(c, escolhido)} preso={!!indo} {onmudou} />
     {#if escolhido}
       <p class="quando">{#if escolhido.desconto}<b>{porQuanto(escolhido)}</b>{' '}{/if}{c.comeca_em ? `A primeira cobrança é em ${noDia(c.comeca_em)}, depois do teste. Daí em diante, uma por mês.` : 'A primeira cobrança é agora. Daí em diante, uma por mês.'} Dá para cancelar quando quiser.{#if nuncaPagou(c)}{' '}Não gostou nos primeiros 7 dias, a Silvea devolve tudo.{/if}</p>
@@ -152,6 +186,7 @@
   </section>
 {/if}
 
+{#if mudar}{#await import('./MudaPlano.svelte') then { default: MudaPlano }}<MudaPlano {c} gente={mudar!.gente} de={mudar!.de} onfecha={() => (mudar = null)} {onmudou} onpergunta={pergunta} oncartao={() => abre('portal')} ontermos={(o) => (lendo = o)} />{/await}{/if}
 {#if lendo}
   {#snippet pe(fecha: () => void)}<span class="cresce miudo">Versão de {diaCheio(c.termos.versao)}</span><button class="bt" onclick={fecha}>Fechar</button>{/snippet}
   <Pop capa="papel" titulo="Termos de uso" tipo="centro" largura={560} de={lendo} onfecha={() => (lendo = null)} {pe}>
@@ -204,59 +239,6 @@
     font-size: 15px;
     font-weight: 600;
   }
-  fieldset {
-    padding: 0;
-    border: 1px solid var(--linha);
-    border-radius: var(--r-g);
-    overflow: hidden;
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 58px;
-    padding: 9px 16px;
-    cursor: pointer;
-    transition: background-color 180ms;
-  }
-  label + label {
-    border-top: 1px solid var(--linha);
-  }
-  label:hover:not(.fora) {
-    background: var(--nevoa);
-  }
-  label:has(:checked) {
-    background: var(--suave);
-  }
-  label:has(:focus-visible) {
-    outline: 2px solid var(--tinta);
-    outline-offset: -3px;
-    border-radius: var(--r-g);
-  }
-  .fora {
-    color: var(--tinta-2);
-    cursor: default;
-  }
-  input {
-    width: 17px;
-    height: 17px;
-    flex: none;
-    margin: 0;
-    appearance: none;
-    border: 1.5px solid var(--tinta-3);
-    border-radius: 50%;
-    background: var(--papel);
-    outline: none;
-    transition: border 160ms var(--curva);
-  }
-  input:checked {
-    border: 5.5px solid var(--cor);
-  }
-  input:disabled {
-    border-color: var(--linha-forte);
-  }
-  label b,
-  label small,
   li b,
   li small {
     display: block;
@@ -264,14 +246,6 @@
   small {
     color: var(--tinta-2);
     font-size: 13px;
-    font-weight: 400;
-  }
-  em {
-    font-style: normal;
-    font-weight: 600;
-    text-align: right;
-  }
-  .fora em {
     font-weight: 400;
   }
   s {
@@ -288,6 +262,10 @@
     padding: 12px 16px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
+  }
+  .marcada {
+    max-width: 640px;
+    margin: 0 0 26px;
   }
   .devolve .cresce {
     min-width: 200px;
@@ -343,9 +321,6 @@
     }
   }
   @media (max-width: 480px) {
-    label em small {
-      display: block;
-    }
     /* Sozinho na linha, o botão sem moldura alinha pela letra. */
     .paga .solto {
       padding-inline: 0;
