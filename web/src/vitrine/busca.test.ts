@@ -78,10 +78,10 @@ describe('o que a busca e a IA leem no site', () => {
     expect(repetido(marcadas).filter((q) => !/esterilizado/.test(q))).toEqual([]);
   });
 
-  // O aviso do Pix na demonstração é o mesmo de propósito: diz em que plano aquilo vale.
+  // O aviso do Pix na demonstração e a garantia ao lado do botão são os mesmos de propósito.
   it('as páginas de sistema não repetem frase entre si nem com as de profissão', () => {
     const corpo = (h: string): string[] => limpo(/<main[\s\S]*?<\/main>/.exec(h)![0].replace(/<section class="(fim|guias|quem outras)"[\s\S]*?<\/section>/g, '').replace(/<(\/)?(p|h1|h2|h3|li|td|th)\b[^>]*>/g, ' | '))
-      .split('|').map((x) => x.trim()).filter((x) => x.split(' ').length > 7 && !x.startsWith('Do plano Clínica para cima, com o banco ligado'));
+      .split('|').map((x) => x.trim()).filter((x) => x.split(' ').length > 7 && !x.startsWith('Do plano Clínica para cima, com o banco ligado') && !x.endsWith('dias para pedir tudo de volta.'));
     const ditas = new Map<string, string>();
     for (const [c, h] of PUBLICAS.filter(([c]) => SISTEMAS.some((s) => s.caminho === c))) {
       for (const f of new Set(corpo(h))) {

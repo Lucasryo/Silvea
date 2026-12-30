@@ -4,10 +4,13 @@ import { pede } from '../nucleo/api';
 import foco from '../vitrine/oficios/foco.json';
 
 export interface AreaAberta { id: AreaId; nome: string; texto: string; conselhos: string[] }
-/** `ate` nulo é sem limite. Preço não vem: a página não tem o que mostrar dele. */
-export interface PlanoAberto { id: string; nome: string; ate: number | null }
+/** `ate` nulo é sem limite. `preco` é por mês, em centavos, como está no painel; zero é plano sem preço. */
+export interface PlanoAberto { id: string; nome: string; ate: number | null; preco: number }
+/** O que o código dá e quanto cada plano fica com ele. Plano em que ele não serve não vem. */
+export interface CupomAberto { codigo: string; por_cento: number | null; valor: number | null; meses: number; precos: Record<string, number> }
 export interface Comeco {
   porta: 'convite' | 'aberta' | 'fila' | 'fechada';
+  /** Zero é pagar antes de entrar. Nulo é cobrança combinada à parte: aí a página não fala em preço. */
   visita: string; teste_dias: number | null; areas: AreaAberta[];
   /** Com convite, `planos` traz só o dele. Sem, os do site, e `plano` é o que vale para quem não escolhe. */
   plano: string; planos: PlanoAberto[];
@@ -31,6 +34,8 @@ export const focoDe = (a: AreaId | null): string => `50% ${a ? foco[a] : 50}%`;
 export const areaDoEndereco = (busca: string, abertas: AreaAberta[]): AreaId | null => abertas.find((a) => a.id === new URLSearchParams(busca).get('area'))?.id ?? null;
 /** Quem tocou num plano do site chega com ele escolhido: `?plano=rede`. */
 export const planoDoEndereco = (busca: string, planos: PlanoAberto[]): string | null => planos.find((p) => p.id === new URLSearchParams(busca).get('plano'))?.id ?? null;
+/** O código do link que a Silvea manda, ou do anúncio no site: `?cupom=VERAO`. */
+export const cupomDoEndereco = (busca: string): string => (new URLSearchParams(busca).get('cupom') ?? '').trim().slice(0, 24);
 export const cabem = (p: PlanoAberto): string => (p.ate === null ? 'Pessoas sem limite' : p.ate === 1 ? 'Uma pessoa' : `Até ${p.ate} pessoas`);
 /** O site mora no endereço sem o `abrir`. */
 export const doSite = (): string => `${location.protocol}//${location.host.replace(/^abrir\./, '')}${import.meta.env.DEV ? '/vitrine/' : '/'}`;

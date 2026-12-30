@@ -356,6 +356,25 @@ mod testes {
     }
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn a_visita_a_pagina_entra_no_registro_de_acesso(dono: PgPool) {
+        let casa = Casa::nova();
+        let b = no_ar(dono, &casa).await;
+        let de = [(HeaderName::from_static("x-real-ip"), "203.0.113.80")];
+        for rota in ["/", "/guias/lgpd/", "/pecas/a.js", "/correio/senha.gif"] {
+            assert_eq!(pede(&b, "GET", RAIZ, rota, &de).await.0, 200, "{rota}");
+        }
+        le(&b, RAIZ, "/").await;
+        plataforma::bate_ja(&b.app).await.unwrap();
+        let l: Vec<(String, bool, i32)> = sqlx::query_as(
+            "select host(rede), clinica_id is null and usuario_id is null, vezes from registros_de_acesso",
+        )
+        .fetch_all(&b.dono)
+        .await
+        .unwrap();
+        assert_eq!(l, [("203.0.113.80".to_owned(), true, 2)]);
+    }
+
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
     async fn o_dominio_e_o_site(dono: PgPool) {
         let casa = Casa::nova();
         let b = no_ar(dono, &casa).await;
@@ -525,6 +544,10 @@ mod testes {
             }
             assert_eq!(pede(&b, "HEAD", RAIZ, rota, &[]).await.0, 404, "HEAD {rota}");
         }
+        // Os preços e a promoção o site pede daqui mesmo, sem sessão.
+        let (st, h, c) = le(&b, RAIZ, "/api/v1/oferta").await;
+        assert!(st == 200 && c.contains("planos"), "{c}");
+        assert_eq!(h[header::CACHE_CONTROL], "public, max-age=60");
         // A API fala com programa, e peça que falta não se guarda.
         let (st, _, c) = le(&b, RAIZ, "/api/v1/nada").await;
         assert!(st == 404 && c.contains("nao_encontrado"), "{c}");

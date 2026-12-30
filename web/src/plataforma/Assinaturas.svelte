@@ -56,7 +56,7 @@
           <td class="um"><Quem nome={a.nome} sub={a.plano} onabre={(ev) => (pop = { id: a.clinica, de: origemDe(ev) })} /></td>
           <td class="larga">{a.cobra_em && !a.cancela_em ? diaCurto(a.cobra_em) : ''}</td>
           <td class="tres"><span class={['etiqueta', e.tom]}>{e.t}</span></td>
-          <td class="num dois">{reais(a.valor)}{#if valorVelho(a)}<small>no contrato, {reais(a.valor_contrato)}</small>{/if}</td>
+          <td class="num dois">{reais(a.valor)}{#if valorVelho(a)}<small>no contrato, {reais(a.valor_contrato)}</small>{:else if a.volta_em && a.volta_para}<small>até {diaCurto(a.volta_em)}, depois {reais(a.volta_para)}</small>{/if}</td>
           <td class="acao">{#if posso('cobranca') && pede(a)}<button class="bt" onclick={(ev) => (pop = { id: a.clinica, de: origemDe(ev) })}>{a.pode_leitura && !a.leitura_em && !a.so_leitura ? 'Decidir' : 'Acertar o valor'}</button>{/if}</td>
         </tr>{/each}{/snippet}
     </Tabela>

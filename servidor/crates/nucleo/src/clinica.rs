@@ -33,6 +33,7 @@ const LIVRES: &[&str] = &[
     "/assinatura/pagar",
     "/assinatura/conferir",
     "/assinatura/portal",
+    "/assinatura/cupom",
     // O paciente relê o que já é dele. Só é `POST` porque leva a data de nascimento.
     "/p/abrir",
 ];

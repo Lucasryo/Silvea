@@ -48,13 +48,13 @@
   const aberta = $derived(casas.find((c) => c.id === pop?.q));
   const pagam = $derived(linhas.filter((l) => paga(l.c)));
 
-  /** Toda mudança tem volta: o que estava antes fica no Desfazer. */
-  async function faz(c: ClinicaDaPlataforma, m: Mudanca, texto: string, volta: Mudanca): Promise<boolean> {
+  /** O que estava antes fica no Desfazer. Sem `volta`, a mudança se refaz pela própria tela. */
+  async function faz(c: ClinicaDaPlataforma, m: Mudanca, texto: string, volta: Mudanca | null): Promise<boolean> {
     try {
       const n = await muda(c, m);
       onmudou(n);
       if (m.situacao === 'ativa' && c.situacao === 'implantacao') festa.mostra(`${c.nome} está no ar`, 'Os cinco passos terminaram.');
-      avisos.mostra(texto, () => void muda(n, volta).then(onmudou, (e: unknown) => avisos.ruim(recado(e))));
+      avisos.mostra(texto, volta ? () => void muda(n, volta).then(onmudou, (e: unknown) => avisos.ruim(recado(e))) : undefined);
       return true;
     } catch (e) {
       avisos.ruim(recado(e));

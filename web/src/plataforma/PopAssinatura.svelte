@@ -29,7 +29,7 @@
   const cobra = $derived(['marcada', 'ativa', 'atrasada'].includes(a.situacao));
   const faltam = $derived(dias - a.dias_atraso);
   const linhas = $derived([
-    ['Paga com', comoCobra(a)], ['Próxima cobrança', a.cobra_em && !a.cancela_em ? diaCheio(a.cobra_em) : ''], ['Pago até', a.pago_ate ? diaCheio(a.pago_ate) : ''],
+    ['Paga com', comoCobra(a)], ['Próxima cobrança', a.cobra_em && !a.cancela_em ? diaCheio(a.cobra_em) : ''], ['Com desconto até', a.volta_em && a.volta_para ? `${diaCheio(a.volta_em)}, depois ${reais(a.volta_para)}` : ''], ['Pago até', a.pago_ate ? diaCheio(a.pago_ate) : ''],
     ['Conferida', a.visto_em ? ha(a.visto_em) : 'Ainda não'],
   ].filter((l) => l[1]));
 </script>

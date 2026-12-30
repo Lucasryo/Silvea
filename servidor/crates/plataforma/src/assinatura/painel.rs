@@ -30,7 +30,7 @@ async fn le(tx: &mut Tx, so: Option<Uuid>) -> Resposta<Vec<J<Value>>> {
              coalesce(k.valor, q.preco) - case when k.desconto_ate >= coalesce(a.cobra_em, $1) then coalesce(k.desconto, 0) else 0 end as valor_contrato, \
              a.como, a.final, a.cobra_em, a.pago_ate, a.cancela_em, a.atrasada_desde, $1 - a.atrasada_desde as dias_atraso, \
              (a.situacao in ('atrasada', 'cancelada') and a.leitura_em is null and not c.suspensa and $1 - a.atrasada_desde >= $2) is true as pode_leitura, \
-             a.leitura_em, c.suspensa as so_leitura, a.falhas, a.visto_em, a.versao \
+             a.volta_para, a.volta_em, a.leitura_em, c.suspensa as so_leitura, a.falhas, a.visto_em, a.versao \
            from assinaturas a join clinicas c on c.id = a.clinica_id join contratos k on k.clinica_id = a.clinica_id \
              join planos q on q.id = k.plano_id join planos p on p.id = a.plano_id \
            where a.situacao <> 'espera' and ($3::uuid is null or a.clinica_id = $3) limit 2000) x \
@@ -138,10 +138,12 @@ pub async fn mexe(
         let mudou = sqlx::query(
             "update assinaturas a set valor = coalesce($4, a.valor), versao = a.versao + 1, \
                proxima_em = case when $3 in ('valor', 'cancela') then now() else a.proxima_em end, \
+               volta_para = case when $3 <> 'valor' then a.volta_para when k.desconto_ate >= coalesce(a.cobra_em, $7) then $4 + k.desconto end, \
+               volta_em = case when $3 <> 'valor' then a.volta_em when k.desconto_ate >= coalesce(a.cobra_em, $7) then k.desconto_ate end, \
                leitura_aviso = case $3 when 'leitura' then $5 when 'desiste' then null else a.leitura_aviso end, \
                leitura_em = case $3 when 'leitura' then ((now() at time zone c.fuso)::date + 1 + time '03:00') at time zone c.fuso \
                  when 'desiste' then null else a.leitura_em end \
-             from clinicas c where c.id = a.clinica_id and a.clinica_id = $1 and a.versao = $2 and a.fora = $6",
+             from clinicas c join contratos k on k.clinica_id = c.id where c.id = a.clinica_id and a.clinica_id = $1 and a.versao = $2 and a.fora = $6",
         )
         .bind(id)
         .bind(m.versao)
@@ -149,6 +151,7 @@ pub async fn mexe(
         .bind(d["para"].as_i64())
         .bind(d["aviso"].as_str())
         .bind(&fora)
+        .bind(hoje())
         .execute(&mut *tx)
         .await?
         .rows_affected();

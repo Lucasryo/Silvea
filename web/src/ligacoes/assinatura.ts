@@ -1,5 +1,5 @@
 import { reais } from '../nucleo/dinheiro';
-import { MESES, partes } from '../nucleo/tempo';
+import { diaCheio, MESES, partes } from '../nucleo/tempo';
 import type { Centavos, Dia, Id, Instante } from '../nucleo/tipos';
 
 /** O que a clínica assina da Silvea, como o servidor conta em `GET /assinatura`. Do cartão, só os quatro últimos números. */
@@ -7,11 +7,17 @@ export type SituacaoAssinatura = 'marcada' | 'ativa' | 'atrasada' | 'cancelada';
 export interface Assinatura {
   situacao: SituacaoAssinatura; plano: { id: string; nome: string }; valor: Centavos; como: 'cartao' | 'boleto' | null; final: string | null;
   cobra_em: Dia | null; pago_ate: Dia | null; cancela_em: Dia | null; atrasada_desde: Dia | null; leitura_em: Instante | null; versao: number;
+  /** Com desconto: até que dia ele vai, e quanto se paga por mês depois. */
+  volta?: { valor: Centavos; em: Dia } | null;
+  /** Até este dia a Silvea devolve o que foi pago. Nulo quando já passou, ou quando nada foi pago. */
+  devolve_ate?: Dia | null;
 }
-export interface PlanoParaAssinar { id: string; nome: string; valor: Centavos; ate: number | null; cabe: boolean }
+/** `valor` é o que sai na primeira cobrança, e `cheio` o que fica quando o desconto acaba. `vezes` são as cobranças com desconto. */
+export interface PlanoParaAssinar { id: string; nome: string; valor: Centavos; cheio?: Centavos; desconto?: { vezes: number; do_cupom: boolean } | null; ate: number | null; cabe: boolean }
+export interface CupomGuardado { codigo: string; por_cento: number | null; valor: Centavos | null; meses: number }
 export interface Cobranca { id: Id; valor: Centavos; situacao: 'aberta' | 'paga' | 'devolvida' | 'contestada' | 'perdida'; de: Dia; ate: Dia; paga_em: Dia | null; ver: string | null }
 export interface Conta {
-  ligada: boolean; so_leitura: boolean; teste: { ate: Dia; dias: number } | null; plano: { id: string; nome: string } | null; pessoas: number;
+  ligada: boolean; so_leitura: boolean; /** Nasceu pelo site e ainda não pagou. */ a_pagar?: boolean; /** Digitado e ainda não usado. */ cupom?: CupomGuardado | null; teste: { ate: Dia; dias: number } | null; plano: { id: string; nome: string } | null; pessoas: number;
   assinatura: Assinatura | null; planos: PlanoParaAssinar[]; comeca_em: Dia | null; abertas: boolean; faturas: Cobranca[]; termos: { versao: Dia; partes: [string, string][] };
 }
 
@@ -27,6 +33,25 @@ export const porQueNao = (p: PlanoParaAssinar, pessoas: number): string => `Não
 export const leva = (p: PlanoParaAssinar): string => (p.ate === null ? 'Pessoas sem limite' : p.ate === 1 ? 'Uma pessoa' : `Até ${p.ate} pessoas`);
 export const comoPaga = (a: Assinatura): string => (a.como === 'cartao' ? `Cartão${a.final ? ` com final ${a.final}` : ''}` : '');
 
+/** Quem compra lê, antes de pagar, quantas vezes o desconto vale e quanto fica depois. */
+export function porQuanto(p: PlanoParaAssinar): string {
+  if (!p.desconto || !p.cheio) return '';
+  const n = p.desconto.vezes;
+  return `${n === 1 ? 'A primeira cobrança sai' : `As ${n} primeiras cobranças saem`} por ${reais(p.valor)}. Depois, ${reais(p.cheio)} por mês.`;
+}
+export const oCupom = (c: CupomGuardado): string => `${c.por_cento === null ? reais(c.valor ?? 0) : `${c.por_cento}%`} a menos ${c.meses === 1 ? 'no primeiro mês' : `por ${c.meses} meses`}`;
+/** O cupom está guardado e mesmo assim não mexe neste preço: melhor dizer por quê do que deixar a pessoa procurar. */
+export function cupomParado(c: Conta, p: PlanoParaAssinar | undefined): string {
+  if (!c.cupom || !p || p.desconto?.do_cupom) return '';
+  return p.desconto ? 'Este plano já tem um desconto combinado, e os dois não se somam.' : 'Neste plano ele não vale.';
+}
+/** Quem já assina com desconto sabe desde já quando ele acaba. */
+export const voltaA = (s: Assinatura | null): string => (s?.volta && !s.cancela_em && s.situacao !== 'cancelada' ? `O desconto vai até ${diaCheio(s.volta.em)}. Depois, ${reais(s.volta.valor)} por mês.` : '');
+/** Nunca pagou nada: a promessa de devolver ainda está por começar. */
+export const nuncaPagou = (c: Conta): boolean => !c.assinatura && !c.faturas.some((f) => f.situacao !== 'aberta');
+
+/** A volta da página do Stripe: conferindo, demorou, ou voltou sem pagar. */
+export type Volta = '' | 'conferindo' | 'demora' | 'sem';
 export interface Dita { frase: string; resto: string; pede: boolean }
 /** A situação em uma frase, e o que vem depois dela. Nunca diz que pagou antes de o servidor dizer. */
 export function situa(c: Conta, hoje: Dia, fuso: string): Dita {
@@ -34,6 +59,7 @@ export function situa(c: Conta, hoje: Dia, fuso: string): Dita {
   const d = (frase: string, resto: string, pede = false): Dita => ({ frase, resto, pede });
   const leitura = s?.leitura_em ? `Se o pagamento não passar antes, a clínica fica só para leitura em ${noDia(partes(s.leitura_em, fuso).dia)}. Nada se apaga.` : '';
   const desde = (liga: string): string => (s?.atrasada_desde ? ` ${liga} ${noDia(s.atrasada_desde)}` : '');
+  if (c.a_pagar && !s) return pendente(c) ? d('O pagamento não passou.', 'Dá para tentar de novo, com o mesmo cartão ou com outro. Quando passar, a clínica abre.', true) : d('Falta só o pagamento.', 'A clínica já está montada, e abre assim que ele entrar.');
   if (c.so_leitura) {
     const f = 'Só para leitura.';
     if (s?.situacao === 'atrasada' || s?.situacao === 'cancelada')

@@ -9,6 +9,7 @@ mod areas;
 mod assinatura;
 mod auditoria;
 mod avisos;
+mod banners;
 mod canais;
 mod cartas;
 mod chamados;
@@ -45,7 +46,7 @@ mod uso;
 pub use abertura::DO_SITE as PLANOS_DO_SITE;
 pub use assinatura::trabalha::cobra_ja;
 pub use correio::manda_ja;
-pub use sistema::{bate_ja, bate_sempre, confere_ja};
+pub use sistema::{bate_ja, bate_sempre, confere_ja, limpa_ja};
 
 use std::{sync::Arc, time::Duration};
 
@@ -177,6 +178,10 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/provedores/cobranca/provar", post(assinatura::conta::prova))
         .route("/plataforma/assinaturas", get(assinatura::painel::lista))
         .route("/plataforma/clinicas/{id}/assinatura", post(assinatura::painel::mexe))
+        .route("/plataforma/cupons", get(assinatura::cupons::lista).post(assinatura::cupons::cria))
+        .route("/plataforma/cupons/{id}", put(assinatura::cupons::muda))
+        .route("/plataforma/banners", get(banners::lista))
+        .route("/plataforma/banners/{lugar}", put(banners::muda))
         .route("/plataforma/provedores/{id}", get(provedores::um).put(provedores::muda))
         .route("/plataforma/provedores/{id}/provar", post(correio::prova))
         .route("/plataforma/ligacoes", get(ligacoes::lista))
@@ -235,9 +240,16 @@ pub fn rotas_da_abertura(app: &App) -> Router<App> {
         .route("/abertura/termos", get(abertura::le_termos))
         .route("/abertura/passo", post(abertura::passo))
         .route("/abertura/endereco", post(abertura::endereco))
+        .route("/abertura/cupom", post(abertura::cupom))
         .route("/abertura/criar", post(abertura::criar))
         .route("/abertura/pedido", post(abertura::pede))
         .with_state(Casa::nova(app))
+}
+
+/// Os preços e os anúncios que o site mostra. Qualquer um lê, em qualquer endereço.
+pub fn rota_da_oferta(app: &App) -> Router<App> {
+    let o = banners::Oferta { casa: Casa::nova(app), pronta: Arc::default() };
+    Router::new().route("/oferta", get(banners::oferta)).with_state(o)
 }
 
 /// O que fica no endereço da clínica: a tela dela conta que quebrou, e a equipe dela pede ajuda.
@@ -258,6 +270,7 @@ pub fn rotas_da_assinatura(app: &App) -> Router<App> {
         .route("/assinatura/pagar", post(assinatura::rotas::paga))
         .route("/assinatura/conferir", post(assinatura::rotas::confere))
         .route("/assinatura/portal", post(assinatura::rotas::portal))
+        .route("/assinatura/cupom", post(assinatura::rotas::poe_cupom).delete(assinatura::rotas::tira_cupom))
         .layer(Extension(Casa::nova(app)))
 }
 

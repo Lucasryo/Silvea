@@ -184,13 +184,14 @@ const PEDIDOS = {
     for (const k of ['[quantity]', '[price_data][currency]', '[price_data][unit_amount]', '[price_data][recurring][interval]', '[price_data][product_data][name]']) if (!linha(k)) throw new Nao(400, 'parameter_missing', `line_items[0]${k}`);
     if (c.mode !== 'subscription' || !c.success_url) throw new Nao(400, 'parameter_missing', 'mode');
     pega(c.customer, 'customer');
+    if ((c['custom_text[submit][message]'] ?? '').length > 1200) throw new Nao(400, 'parameter_invalid_string_too_long', 'custom_text[submit][message]');
     const teste = c['subscription_data[trial_end]'] ? Number(c['subscription_data[trial_end]']) : null;
     if (teste && teste < agora() + 2 * DIA) throw new Nao(400, '', 'subscription_data[trial_end]');
     const id = novo('cs');
     coisas.set(id, {
       id, object: 'checkout.session', mode: 'subscription', status: 'open', payment_status: 'unpaid', customer: c.customer, subscription: null, created: agora(), expires_at: Number(c.expires_at ?? agora() + DIA),
       client_reference_id: c.client_reference_id ?? null, locale: c.locale ?? null, success_url: c.success_url, cancel_url: c.cancel_url ?? null, livemode: false, payment_method_types: ['card'], url: `${EU}/pagar/${id}`,
-      _valor: Number(linha('[price_data][unit_amount]')), _teste: teste, _plano: linha('[price_data][product_data][name]'),
+      _valor: Number(linha('[price_data][unit_amount]')), _teste: teste, _plano: linha('[price_data][product_data][name]'), _diz: c['custom_text[submit][message]'] ?? '',
     });
     return coisas.get(id);
   },
@@ -262,7 +263,7 @@ function mostra(caminho) {
     const p = vence(pega(id, 'checkout.session'));
     if (p.status !== 'open') return tela('Página fechada', `<h1>Esta página já fechou</h1><p>Volte para a Silvea e comece de novo.</p>`);
     const inicio = p._teste ? `A primeira cobrança seria em ${quando(p._teste)}.` : 'A primeira cobrança seria agora.';
-    return tela('Pagamento de mentira', `<p>${seguro(p._plano)}</p><p class="valor">${reais(p._valor)} por mês</p><p>${inicio} O cartão de mentira termina em 4242.</p>${botao(`${caminho}/pagar`, 'Pagar', true)}${botao(`${caminho}/desistir`, 'Desistir')}`);
+    return tela('Pagamento de mentira', `<p>${seguro(p._plano)}</p><p class="valor">${reais(p._valor)} por mês</p><p>${inicio} O cartão de mentira termina em 4242.</p>${p._diz && `<p><b>${seguro(p._diz)}</b></p>`}${botao(`${caminho}/pagar`, 'Pagar', true)}${botao(`${caminho}/desistir`, 'Desistir')}`);
   }
   if (onde === 'portal') {
     const b = pega(id, 'billing_portal.session'), s = doTipo('subscription').find((x) => x.customer === b.customer);

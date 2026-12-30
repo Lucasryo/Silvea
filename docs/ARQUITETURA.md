@@ -28,6 +28,14 @@ Cada servidor escreve um pulso por minuto no banco: pedidos, falhas, recusas, te
 
 Fora do pulso, três coisas ficam escritas. Medida de cada rota por hora, em faixas de tempo, de todos os pedidos. Registro de cada pedido que falhou, demorou, foi recusado ou esbarrou em lotação, e um em cada tantos normais, por 14 dias. E o erro agrupado pela origem, pelo lugar e pelo texto já limpo. Antes de gravar, `nucleo::diario` tira do texto o que está entre aspas e os números, para nome, CPF e telefone não chegarem ao painel. Tudo isso junta na memória e vai ao banco em lote: o pedido da pessoa não espera, e se o banco cair a fila tem tamanho máximo.
 
+**Registro de acesso.** O artigo 15 do Marco Civil da Internet (Lei 12.965/2014) manda guardar por seis meses o dia, a hora e o endereço de rede de quem usa o sistema. Mora em `registros_de_acesso`, à parte de tudo acima: uma linha por conta, endereço e hora, com o primeiro e o último pedido, sem dizer o que foi pedido. Nenhum programa lê, nem o painel: o servidor só acrescenta e apaga o que venceu. Quem lê é o dono do banco, e só para cumprir ordem da Justiça. A polícia, a autoridade administrativa e o Ministério Público podem pedir para guardar por mais tempo sem ordem, e em sigilo: copie as linhas para fora antes de vencerem. Entregar, só com a ordem. Cada leitura fica anotada, como pede o Decreto 8.771/2016, artigo 13: quem leu, quando, por quanto tempo e qual arquivo saiu. Cada pessoa lê com o próprio acesso ao banco.
+
+```sql
+select u.nome, u.email, r.rede, r.primeira, r.ultima
+from registros_de_acesso r join usuarios u on u.clinica_id = r.clinica_id and u.id = r.usuario_id
+where r.clinica_id = '...' and r.usuario_id = '...' and r.hora between '...' and '...' order by r.hora;
+```
+
 Um servidor só, o que pegar a vez no banco, confere as regras de alerta e avisa os canais. Quem avisa de fora quando a máquina cai continua sendo a batida da vigia.
 
 ## Quantas máquinas

@@ -436,6 +436,9 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `PUT /plataforma/provedores/cobranca` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo. A chave apagada se cola outra vez. Fica no histórico de lá. |
 | `POST /plataforma/provedores/cobranca/provar` | É do painel da Silvea, fora de qualquer clínica. Só pergunta se a chave serve. |
 | `POST /plataforma/clinicas/{id}/assinatura` | É do painel da Silvea, fora de qualquer clínica. Marcar leitura se desfaz na mesma tela, e o valor se muda de novo. Parar de cobrar não volta: a clínica assina outra vez. Fica no histórico de lá. |
+| `POST /plataforma/cupons` | É do painel da Silvea, fora de qualquer clínica. Parar o cupom é a volta: quem já digitou continua com ele. Fica no histórico de lá. |
+| `PUT /plataforma/cupons/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PUT /plataforma/banners/{lugar}` | É do painel da Silvea, fora de qualquer clínica. Desligar é a volta. Fica no histórico de lá. |
 | `POST /plataforma/ligacoes/{id}/parar` | É do painel da Silvea, fora de qualquer clínica. Voltar é a volta, e a fila anda de onde parou. Fica no histórico de lá. |
 | `POST /plataforma/ligacoes/{id}/voltar` | É do painel da Silvea, fora de qualquer clínica. Parar é a volta. Fica no histórico de lá. |
 | `PUT /plataforma/abertura/porta` | É do painel da Silvea, fora de qualquer clínica. A própria tela fecha e abre de novo, e fica no histórico de lá. |
@@ -447,10 +450,13 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /abertura/comeco` | Abrir o link só conta a visita. Não há clínica ainda. |
 | `POST /abertura/passo` | Só diz em que passo a pessoa está. Não há clínica ainda. |
 | `POST /abertura/endereco` | Só confere se o endereço está livre. Não guarda nada. |
+| `POST /abertura/cupom` | Só confere o código e mostra quanto fica. Não guarda nada. |
 | `POST /abertura/criar` | A clínica nasce. O painel suspende ou encerra, e o histórico dela começa ali. |
 | `POST /abertura/pedido` | Só avisa a Silvea. Recusar tira da fila. |
 | `POST /assinatura/pagar` | Só abre a página de pagamento. Saiu sem pagar, nada acontece. |
 | `POST /assinatura/conferir` | Só pergunta se o pagamento entrou. |
+| `POST /assinatura/cupom` | Só guarda o cupom para quando assinar, e tirar é na mesma tela. |
+| `DELETE /assinatura/cupom` | Digitar de novo guarda outra vez. |
 | `POST /assinatura/portal` | Só abre a página do cartão e dos recibos. |
 | `POST /chega/cobranca/stripe` | Quem avisa é o serviço de cobrança. Só apressa a conferência. |
 | `POST /ajuda` | A Silvea já recebeu. Quem abriu marca como resolvido. |

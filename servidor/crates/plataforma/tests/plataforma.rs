@@ -266,6 +266,8 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "clinicas",
         "comunicados",
         "contratos",
+        "cupom_usos",
+        "cupons",
         "ligacoes",
         "ligacoes_avisos",
         "ligacoes_calendarios",
@@ -312,6 +314,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "recursos",
         "recursos_clinica",
         "recursos_pedidos",
+        "site_banners",
     ];
     assert_eq!(le, espera);
     assert!(tabelas.len() > 40, "a lista precisa ser a de verdade: {}", tabelas.len());
@@ -363,6 +366,8 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         f,
         [
             "abre_clinica",
+            // Os registros de acesso que a lei manda guardar: põe e apaga o que venceu, sem ler.
+            "apaga_acessos",
             "avisa_da_silvea",
             "aviso_falhou",
             "aviso_resolvido",
@@ -376,6 +381,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "correio_sela",
             "estado_da_replica",
             "filas_das_clinicas",
+            "guarda_acessos",
             "ia_das_clinicas",
             "liga_modulos",
             "limites_das_clinicas",
@@ -1019,4 +1025,105 @@ async fn os_planos_nascem_iguais_aos_do_site(dono: PgPool) {
             );
         }
     }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_registro_de_acesso_fica_seis_meses_e_tela_nenhuma_le(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let casa = b.casas[0].id;
+    let pede = async |rede: Option<&'static str>, cookie: Option<String>, rota: &'static str| {
+        let mut p = axum::http::Request::get(rota)
+            .header("host", format!("{}.localhost:8081", b.casas[0].slug))
+            .header("x-silvea", "1");
+        if let Some(r) = rede {
+            p = p.header("x-real-ip", r);
+        }
+        if let Some(c) = cookie {
+            p = p.header("cookie", c);
+        }
+        b.manda(p.body(axum::body::Body::empty()).unwrap()).await.0
+    };
+    let dentro =
+        || Some(format!("{}={}", nucleo::sessao::COOKIE, b.casas[0].pessoas[&Cargo::Gerencia].token));
+    for rede in ["203.0.113.7", "203.0.113.7", "2001:db8::17"] {
+        assert_eq!(pede(Some(rede), dentro(), "/eu").await, S::OK);
+    }
+    pede(Some("203.0.113.9"), None, "/clinica").await;
+    // Sem o balanceador na frente não há endereço para guardar, e endereço inventado não entra.
+    pede(None, dentro(), "/eu").await;
+    pede(Some("nao-e-endereco"), dentro(), "/eu").await;
+    plataforma::bate_ja(&b.app).await.unwrap();
+    pede(Some("203.0.113.7"), dentro(), "/eu").await;
+    plataforma::bate_ja(&b.app).await.unwrap();
+    let tudo = async || -> Vec<(String, bool, i64)> {
+        sqlx::query_as(
+            "select host(rede), usuario_id is not null, sum(vezes) from registros_de_acesso \
+             where clinica_id = $1 and ultima between now() - interval '1 minute' and now() group by 1, 2 order by 1",
+        )
+        .bind(casa)
+        .fetch_all(&b.dono)
+        .await
+        .unwrap()
+    };
+    let espera = [("2001:db8::17", true, 1), ("203.0.113.7", true, 3), ("203.0.113.9", false, 1)];
+    assert_eq!(tudo().await, espera.map(|(r, p, n)| (r.to_owned(), p, n)));
+
+    // Nem a clínica nem o painel leem, nem mexem por fora das duas funções.
+    for papel in ["silvea_app", "silvea_plataforma"] {
+        let pode: bool = sqlx::query_scalar(
+            "select has_table_privilege($1, 'registros_de_acesso', 'select,insert,update,delete')",
+        )
+        .bind(papel)
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+        assert!(!pode, "{papel}");
+    }
+    let guarda: bool =
+        sqlx::query_scalar("select has_function_privilege('silvea_app', 'apaga_acessos()', 'execute')")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert!(!guarda);
+
+    // Seis meses menos um dia fica, seis meses e um dia sai.
+    sqlx::query(
+        "insert into registros_de_acesso (hora, rede, primeira, ultima, vezes) select date_trunc('hour', q), '198.51.100.1', q, q, 1 \
+         from unnest(array[now() - interval '6 months' + interval '1 day', now() - interval '6 months' - interval '1 day']) q",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    plataforma::limpa_ja(&b.app).await.unwrap();
+    let velhas: i64 =
+        sqlx::query_scalar("select count(*) from registros_de_acesso where rede = '198.51.100.1'")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(velhas, 1);
+    assert_eq!(tudo().await.len(), 3);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_a_pagina_de_privacidade_diz_que_some_some_sozinho(dono: PgPool) {
+    let b = banca(dono).await;
+    for sql in [
+        "insert into abertura_visitas (id, resumo, em) select gen_random_uuid(), sha256(d::text::bytea), now() - make_interval(days => d) \
+         from unnest(array[89, 91]) d",
+        "insert into abertura_pedidos (id, nome, telefone, clinica, area, em) \
+         select gen_random_uuid(), 'Lia Prado', '11900000000', 'Quintal Verde', 'nutricao', now() - make_interval(days => d) \
+         from unnest(array[89, 91]) d",
+    ] {
+        sqlx::query(sql).execute(&b.dono).await.unwrap();
+    }
+    // Ninguém abre a página nem pede nada: a limpeza de cada hora dá conta.
+    plataforma::limpa_ja(&b.app).await.unwrap();
+    let ficou: (i64, i64) = sqlx::query_as(
+        "select (select count(*) from abertura_visitas), (select count(*) from abertura_pedidos)",
+    )
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(ficou, (1, 1));
 }

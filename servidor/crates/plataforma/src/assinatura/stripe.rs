@@ -18,6 +18,7 @@ use time::{Date, OffsetDateTime, UtcOffset};
 
 use super::{
     Conta,
+    cupons::reais,
     fornecedor::{
         Aviso, Como, ComoFicou, Falha, Fatura, Foto, NovoCliente, Pagina, Pedido, Situacao, SituacaoDaFatura,
         Volta,
@@ -218,6 +219,16 @@ pub async fn abre_pagina(app: &App, c: &Conta, p: &Pedido) -> Volta<Pagina> {
     ];
     if let Some(t) = p.comeca {
         campos.push(("subscription_data[trial_end]", t.unix_timestamp().to_string()));
+    }
+    if let Some((vezes, depois)) = p.desconto {
+        // O preço da página é o com desconto, e ela diz só "por mês": o que muda depois vai dito acima do botão.
+        let quantas = if vezes == 1 {
+            "Este valor vale só na primeira cobrança.".to_owned()
+        } else {
+            format!("Este valor vale nas {vezes} primeiras cobranças.")
+        };
+        campos
+            .push(("custom_text[submit][message]", format!("{quantas} Depois, {} por mês.", reais(depois))));
     }
     let v = escreve(app, c, "checkout/sessions", campos, &format!("pagina-{}", p.tentativa)).await?;
     let expira_em = hora(&v["expires_at"]);

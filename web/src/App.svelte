@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ehErro, le, pede, recado } from './nucleo/api';
   import { pausa } from './nucleo/espera';
+  import { festa } from './nucleo/avisos.svelte';
   import { parado } from './nucleo/parado.svelte';
   import { rota } from './nucleo/rota.svelte';
   import { aoVivo, sessao } from './nucleo/sessao.svelte';
@@ -100,6 +101,19 @@
     else if (pronto && !parado.travada) montou = true;
   });
 
+  /** Quem pagou para entrar chega ao primeiro dia, mesmo que a notícia do pagamento tenha chegado antes da volta do Stripe. */
+  const ENTRANDO = 'silvea.entrando';
+  $effect(() => {
+    if (!sessao.eu) return;
+    if (sessao.eu.a_pagar) {
+      if (sessao.pode('ConfigurarModulos')) sessionStorage.setItem(ENTRANDO, '1');
+    } else if (sessionStorage.getItem(ENTRANDO)) {
+      sessionStorage.removeItem(ENTRANDO);
+      rota.vai('/comecar/salas', true);
+      festa.mostra('A clínica está aberta', 'Agora é deixar do seu jeito.');
+    }
+  });
+
   const minhas = $derived(sessao.eu ? TELAS.filter((t) => t.pode()) : []);
   const menu = $derived(doSistema(minhas));
   const daRota = (t: { raiz: string }): boolean => t.raiz === rota.pedacos[0];
@@ -116,8 +130,8 @@
   <Entrar clinica={sessao.clinica} veio={daSenha} />
 {:else if pronto && sessao.eu?.senha_provisoria}
   {#await import('./acesso/SenhaPropria.svelte') then { default: SenhaPropria }}<SenhaPropria eu={sessao.eu} />{/await}
-{:else if pronto && sessao.eu && sessao.clinica && Casa}
-  {#if montou || !parado.travada}<Casa telas={menu} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />{/if}
+{:else if pronto && sessao.eu && sessao.clinica && (Casa || sessao.eu.a_pagar)}
+  {#if montou || !parado.travada}{#if sessao.eu.a_pagar}{#await import('./ligacoes/PagaParaEntrar.svelte') then { default: PagaParaEntrar }}<PagaParaEntrar eu={sessao.eu} />{/await}{:else if Casa}<Casa telas={menu} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />{/if}{/if}
   {#if parado.travada}<Trava aberta={montou} />{/if}
 {:else if semClinica}
   <Vazio titulo="Não achamos esta clínica" texto={`Não há clínica em ${qual}.${resto.join('.')}. Confira o endereço no link que ela mandou para você entrar.`}>

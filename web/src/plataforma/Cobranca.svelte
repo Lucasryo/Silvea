@@ -24,14 +24,23 @@
   import { atraso, type Fatura, type Mes } from './sistema';
 
   /** Quem pagou, quem falta e quanto entra. Quem assina paga sozinho pelo Stripe; das outras, quem diz que recebeu é uma pessoa. Ninguém é suspenso sozinho. */
-  interface Props { aba: 'mes' | 'assinaturas' | 'planos'; planos: Plano[]; casas: ClinicaDaPlataforma[]; onplano: (p: Plano) => void; onclinica: (id: Id) => void }
-  const { aba, planos, casas, onplano, onclinica }: Props = $props();
+  interface Props { aba: 'mes' | 'assinaturas' | 'cupons' | 'planos'; novo?: boolean; planos: Plano[]; casas: ClinicaDaPlataforma[]; onplano: (p: Plano) => void; onclinica: (id: Id) => void }
+  const { aba, novo: cupomNovo = false, planos, casas, onplano, onclinica }: Props = $props();
   let v = $state.raw<Mes | null>(null);
   let erro = $state('');
   let so = $state<'todas' | 'faltam' | 'atrasadas'>('todas');
   let busca = $state('');
   let pop = $state.raw<{ id: Id; de: Origem } | null>(null);
   let novo = $state.raw<Origem | null>(null);
+  let cupom = $state.raw<{ de?: Origem } | null>(null);
+  // As quatro abas são a mesma tela: o atalho chega com ela já aberta.
+  $effect(() => {
+    if (cupomNovo && posso('cobranca')) cupom = {};
+  });
+  function fechaCupom(): void {
+    cupom = null;
+    if (cupomNovo) location.replace('#cupons');
+  }
   async function carrega(mes?: string): Promise<void> {
     try {
       v = await le<Mes>(`/plataforma/cobranca${mes ? `?mes=${mes.slice(0, 7)}` : ''}`);
@@ -68,11 +77,12 @@
 </script>
 
 <Faixa>
-  <Abas nome="Cobrança" opcoes={[{ v: 'mes', t: 'Mensalidades' }, { v: 'assinaturas', t: 'Assinaturas' }, { v: 'planos', t: 'Planos', ponto: planos.some((p) => difere(p)) }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : x)} naFaixa />
+  <Abas nome="Cobrança" opcoes={[{ v: 'mes', t: 'Mensalidades' }, { v: 'assinaturas', t: 'Assinaturas' }, { v: 'cupons', t: 'Cupons' }, { v: 'planos', t: 'Planos', ponto: planos.some((p) => difere(p)) }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : x)} naFaixa />
   <span class="cresce"></span>
-  {#if aba === 'planos'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Criar plano</button>{/if}{:else}<Acha bind:valor={busca} nome="Achar clínica" dica="Achar clínica" />{/if}
+  {#if aba === 'planos'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Criar plano</button>{/if}{:else if aba === 'cupons'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (cupom = { de: origemDe(e) })}>Criar cupom</button>{/if}{:else}<Acha bind:valor={busca} nome="Achar clínica" dica="Achar clínica" />{/if}
 </Faixa>
 {#if aba === 'planos'}<Planos {planos} {casas} {onplano} criar={novo} onfechou={() => (novo = null)} />
+{:else if aba === 'cupons'}<div class="pagina-p">{#await import('./Cupons.svelte') then { default: Cupons }}<Cupons {planos} {onclinica} criar={cupom} onfechou={fechaCupom} />{/await}</div>
 {:else if aba === 'assinaturas'}<div class="pagina-p">{#await import('./Assinaturas.svelte') then { default: Assinaturas }}<Assinaturas {busca} {onclinica} />{/await}</div>
 {:else}
   <div class="pagina-p">

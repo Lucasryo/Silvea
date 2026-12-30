@@ -78,9 +78,9 @@ describe('o menu do painel', () => {
 });
 
 describe('a auditoria conta em português o que a equipe faz de novo', () => {
-  const NOVAS = ['deu_desconto', 'mudou_chamado', 'respondeu_chamado', 'anotou_chamado', 'mudou_chegada', 'mudou_gasto', 'pos_gasto', 'tirou_gasto', 'mudou_limites_da_clinica', 'mudou_limites_do_plano', 'mudou_provedor', 'pos_tarefa', 'mudou_tarefa', 'tirou_tarefa', 'parou_ligacao', 'voltou_ligacao', 'tirou_desconto'];
+  const NOVAS = ['deu_desconto', 'mudou_chamado', 'respondeu_chamado', 'anotou_chamado', 'mudou_chegada', 'mudou_gasto', 'pos_gasto', 'tirou_gasto', 'mudou_limites_da_clinica', 'mudou_limites_do_plano', 'mudou_provedor', 'pos_tarefa', 'mudou_tarefa', 'tirou_tarefa', 'parou_ligacao', 'voltou_ligacao', 'tirou_desconto', 'criou_cupom', 'mudou_cupom', 'digitou_cupom', 'mudou_banner'];
   it.each(NOVAS)('%s', (acao) => {
-    const f = conta({ id: '1', quando: '2026-12-21T10:00:00Z', quem: 'Equipe', clinica: null, acao, detalhe: { nome: 'Servidores', valor: 100, ate: '2027-01-31', motivo: 'teste', n: 3, texto: 'ligar', de: {}, para: {}, ligado: true } } as never, []);
+    const f = conta({ id: '1', quando: '2026-12-21T10:00:00Z', quem: 'Equipe', clinica: null, acao, detalhe: { nome: 'Servidores', valor: 100, codigo: 'VERAO', por_cento: 20, meses: 3, lugar: 'faixa', titulo: 'Verão', ate: '2027-01-31', motivo: 'teste', n: 3, texto: 'ligar', de: {}, para: {}, ligado: true } } as never, []);
     expect(f).not.toMatch(/_|undefined|\[object/);
     expect(f).not.toBe(acao.replaceAll('_', ' '));
   });

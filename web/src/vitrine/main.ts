@@ -1,14 +1,15 @@
 import { conversa, WHATSAPP } from './contato';
 import { enderecoDe } from './endereco';
+import { cupomDe, jaViu, pedeOferta, poePrecos } from './oferta';
 
 const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const todos = <T extends Element>(s: string, de: ParentNode = document): T[] => [...de.querySelectorAll<T>(s)];
 /** O endereço do site sem o `www`: é dele que saem o da abertura e o de cada clínica. */
 const BASE = location.host.replace(/^www\./, '');
 
-/** Leva a profissão da página e o plano do cartão: quem já escolheu aqui não escolhe de novo lá. */
+/** Leva a profissão da página, o plano do cartão e o cupom da promoção: quem já escolheu aqui não escolhe de novo lá. */
 const abertura = (d: DOMStringMap): string => {
-  const leva = (['area', 'plano'] as const).flatMap((k) => (d[k] ? [`${k}=${d[k]}`] : [])).join('&');
+  const leva = (['area', 'plano', 'cupom'] as const).flatMap((k) => (d[k] ? [`${k}=${encodeURIComponent(d[k])}`] : [])).join('&');
   return `${location.protocol}//abrir.${BASE}/abrir/${leva && `?${leva}`}`;
 };
 function ligaAbrir(a: HTMLAnchorElement): void {
@@ -201,67 +202,53 @@ for (const d of todos<HTMLElement>('[data-dia]')) {
   d.querySelector('small:last-child')!.textContent = dia.toLocaleDateString('pt-BR', { month: 'long' });
 }
 
-// O passador de profissões: as setas andam um punhado de cartões, o mouse puxa, e a linha mostra onde se está.
-for (const passa of todos<HTMLElement>('[data-passa]')) {
-  const fila = passa.querySelector<HTMLElement>('.fila')!;
-  const linha = passa.querySelector<HTMLElement>('.andou')!;
-  const setas = todos<HTMLButtonElement>('.setas button', passa);
-  const cartoes = todos<HTMLElement>('li', fila);
-  const passo = (): number => cartoes[1]!.offsetLeft - cartoes[0]!.offsetLeft;
-  const teto = (): number => fila.scrollWidth - fila.clientWidth;
-  const vai = (para: number): void => fila.scrollTo({ left: para, behavior: quieto ? 'auto' : 'smooth' });
-  const mede = (): void => {
-    const parte = Math.min(1, fila.clientWidth / fila.scrollWidth);
-    const foi = teto() > 0 ? Math.min(1, Math.max(0, fila.scrollLeft / teto())) : 0;
-    linha.style.setProperty('--parte', `${parte * 100}%`);
-    linha.style.setProperty('--foi', `${foi * (100 / parte - 100)}%`);
-    setas[0]!.disabled = foi < 0.01;
-    setas[1]!.disabled = foi > 0.99;
-  };
-  setas[0]!.parentElement!.hidden = false;
-  for (const s of setas) {
-    s.addEventListener('click', () => {
-      const n = Math.max(1, Math.floor((fila.clientWidth - cartoes[0]!.offsetLeft) / passo()) - 1);
-      vai((Math.round(fila.scrollLeft / passo()) + n * Number(s.dataset['lado'])) * passo());
-    });
-  }
-  fila.addEventListener('scroll', () => requestAnimationFrame(mede), { passive: true });
-  new ResizeObserver(mede).observe(fila);
-
-  // Dedo já rola sozinho. Com o mouse, puxar é o que a mão espera, e soltar não pode abrir o cartão.
-  let de = 0;
-  let ini = 0;
-  let puxou = false;
-  const puxa = (ev: PointerEvent): void => {
-    const d = ev.clientX - de;
-    if (!puxou && Math.abs(d) < 6) return;
-    puxou = true;
-    fila.classList.add('puxando');
-    fila.scrollLeft = ini - d;
-  };
-  const solta = (ev: PointerEvent): void => {
-    removeEventListener('pointermove', puxa);
-    removeEventListener('pointerup', solta);
-    removeEventListener('pointercancel', solta);
-    if (!puxou) return;
-    const lado = Math.sign(de - ev.clientX);
-    const n = fila.scrollLeft / passo();
-    vai((Math.abs(ev.clientX - de) < passo() / 3 ? Math.round(n + lado * 0.3) : Math.round(n)) * passo());
-    // O ímã só volta quando a fila para: antes disso ele cortaria o caminho.
-    setTimeout(() => fila.classList.remove('puxando'), quieto ? 0 : 480);
-  };
-  fila.addEventListener('pointerdown', (ev) => {
-    if (ev.pointerType !== 'mouse' || ev.button) return;
-    de = ev.clientX;
-    ini = fila.scrollLeft;
-    puxou = false;
-    addEventListener('pointermove', puxa);
-    addEventListener('pointerup', solta);
-    addEventListener('pointercancel', solta);
-  });
-  fila.addEventListener('click', (ev) => { if (puxou) ev.preventDefault(); }, true);
-  fila.addEventListener('dragstart', (ev) => ev.preventDefault());
-}
+// O passador de profissões só existe nas páginas de dentro: a inicial não baixa o que o move.
+if (document.querySelector('[data-passa]')) void import('./passa').then(({ ligaPassa }) => ligaPassa(quieto), () => undefined);
 
 // Tocar em qualquer parte do campo do endereço, até no fim dele, já deixa escrever.
 document.querySelector<HTMLElement>('.endereco')?.addEventListener('click', () => document.querySelector<HTMLInputElement>('#slug')!.focus());
+
+// Os preços e as promoções chegam do painel. Enquanto não chegam, ou se não chegarem, a página se lê inteira sem eles.
+const comCupom = (cupom: string | undefined): string => abertura({ ...(document.querySelector<HTMLElement>('main [data-area]')?.dataset ?? {}), plano: undefined, cupom });
+void pedeOferta().then((o) => {
+  if (!o) return;
+  poePrecos(o);
+  const cupom = cupomDe(o);
+  // O cupom só tem preço para os planos em que cabe: o botão de um plano de fora vai sem ele.
+  if (cupom) {
+    for (const a of todos<HTMLAnchorElement>('[data-abrir]')) {
+      if (a.dataset['plano'] && cupom.precos[a.dataset['plano']] === undefined) continue;
+      a.dataset['cupom'] = cupom.codigo;
+      ligaAbrir(a);
+    }
+  }
+  const { faixa } = o;
+  if (faixa && !jaViu('faixa', faixa)) void import('./faixa').then(({ poeFaixa }) => poeFaixa(faixa, comCupom), () => undefined);
+  const { entrada } = o;
+  if (entrada && 'entrada' in document.body.dataset && !jaViu('entrada', entrada)) void import('./entrada').then(({ esperaEntrada }) => esperaEntrada(entrada, o.planos, comCupom), () => undefined);
+});
+
+// A conta do horário vazio, com os números de quem lê.
+for (const conta of todos<HTMLElement>('[data-conta]')) {
+  const [vezes, valor] = todos<HTMLInputElement>('input', conta) as [HTMLInputElement, HTMLInputElement];
+  const soma = (): void => {
+    const n = Math.round((Math.max(0, Number(vezes.value)) * Math.max(0, Number(valor.value)) * 52) / 12);
+    conta.querySelector('output')!.textContent = `são R$ ${n.toLocaleString('pt-BR')} por mês`;
+    for (const x of [vezes, valor]) x.style.width = `${Math.max(1, x.value.length) + 0.1}ch`;
+  };
+  conta.addEventListener('input', soma);
+  soma();
+}
+
+// No celular, o botão de assinar acompanha a leitura, e sai quando já há outro igual na tela.
+const fixa = document.querySelector<HTMLElement>('.fixa');
+if (fixa) {
+  const vistos = new Set<Element>();
+  const olha = new IntersectionObserver((l) => {
+    for (const v of l) if (v.isIntersecting) vistos.add(v.target); else vistos.delete(v.target);
+    const some = vistos.size > 0;
+    fixa.classList.toggle('la', !some);
+    fixa.inert = some;
+  });
+  todos('main .bt[data-abrir], .garantia, footer').forEach((x) => olha.observe(x));
+}

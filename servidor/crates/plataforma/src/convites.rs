@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::{
     Casa,
+    abertura::da_para_pagar,
     cartas::{Hora, Silvea},
     clinicas::{historia, medido, parece_email, traduz},
     correio, prazos,
@@ -102,7 +103,7 @@ async fn funil(tx: &mut Tx) -> Resposta<Value> {
 pub struct Novo {
     para: String,
     plano: String,
-    /// Vazio é sem período de teste.
+    /// Zero é pagar antes de entrar. Vazio é entrar com a cobrança combinada à parte.
     teste_dias: Option<i16>,
     area: Option<String>,
     jeito: Option<String>,
@@ -134,7 +135,7 @@ async fn faz(casa: &Casa, tx: &mut Tx, q: &Quem, n: Novo) -> Resposta<Value> {
         })
         .transpose()?;
     let jeito = n.jeito.as_deref().map(areas::jeito).transpose()?;
-    let teste = n.teste_dias.map(|d| entre(d, 1, 90, "Dias de teste")).transpose()?;
+    let teste = n.teste_dias.map(|d| entre(d, 0, 90, "Dias grátis")).transpose()?;
     let usos = entre(n.usos.unwrap_or(1), 1, 50, "Quantas clínicas")?;
     let vale = entre(n.vale_dias.unwrap_or(7), 1, 60, "Validade em dias")?;
     let (segredo, resumo) = novo_token()?;
@@ -163,6 +164,12 @@ async fn faz(casa: &Casa, tx: &mut Tx, q: &Quem, n: Novo) -> Resposta<Value> {
             e
         }
     })?;
+    if teste == Some(0) && !da_para_pagar(tx, &n.plano).await? {
+        return Err(Erro::invalido(
+            "falta_como_pagar",
+            "Para pagar antes de entrar, ligue a cobrança em Ligações e ponha o preço deste plano em Planos.",
+        ));
+    }
     let d = json!({ "convite": id, "para": para, "plano": n.plano, "teste_dias": teste, "area": area, "usos": usos, "vale_dias": vale });
     historia(tx, q, "criou_convite", None, d).await?;
     // O segredo vai depois do `#`: o navegador não manda essa parte para servidor nenhum, nem fica em registro.
@@ -263,7 +270,7 @@ pub async fn muda_porta(
     if !["fechada", "fila", "aberta"].contains(&p.porta.as_str()) {
         return Err(Erro::invalido("porta_desconhecida", "Escolha fechada, por pedido ou aberta."));
     }
-    let teste = entre(p.teste_dias, 1, 90, "Dias de teste")?;
+    let teste = entre(p.teste_dias, 0, 90, "Dias grátis")?;
     let por_dia = entre(p.por_dia, 1, 500, "Clínicas por dia")?;
     let mut tx = casa.tx().await?;
     let antes: String = sqlx::query_scalar("select porta from abertura_porta").fetch_one(&mut *tx).await?;
@@ -313,10 +320,13 @@ pub async fn aprova(
     let (nome, clinica, area, telefone, pediu) = p.ok_or(Erro::NaoEncontrado)?;
     let (da_porta, teste): (String, i16) =
         sqlx::query_as("select plano_id, teste_dias from abertura_porta").fetch_one(&mut *tx).await?;
+    // Paga antes de entrar, mas não há como pagar: a cobrança se combina à parte.
+    let plano = pediu.unwrap_or(da_porta);
+    let teste = if teste == 0 && !da_para_pagar(&mut tx, &plano).await? { None } else { Some(teste) };
     let novo = Novo {
         para: clinica.clone(),
-        plano: pediu.unwrap_or(da_porta),
-        teste_dias: Some(teste),
+        plano,
+        teste_dias: teste,
         area: Some(area),
         jeito: None,
         usos: None,

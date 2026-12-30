@@ -6,8 +6,9 @@
 use std::time::{Duration, Instant};
 
 use nucleo::{App, Resposta};
+use serde_json::json;
 use sqlx::FromRow;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{
@@ -17,7 +18,7 @@ use super::{
     fornecedor::{ComoFicou, Falha},
     stripe,
 };
-use crate::Casa;
+use crate::{Casa, clinicas::historia_de, recursos::hoje};
 
 const PAUSA: Duration = Duration::from_secs(3);
 /// Uma clínica por inteiro. Quatro cabem nos três minutos que a fila dá a quem pegou.
@@ -94,7 +95,57 @@ async fn conversa(casa: &Casa, c: &Conta, clinica: Uuid, a: &Antes) -> Result<()
     if let Some(fora) = &a.fora {
         let foto = stripe::assinatura(&casa.app, c, fora).await?;
         aplica(casa, clinica, &foto, None, a.agora).await?;
+        volta_ao_cheio(casa, c, clinica).await?;
     }
+    Ok(())
+}
+
+#[derive(FromRow)]
+struct Acaba {
+    fora: String,
+    valor: i64,
+    para: i64,
+    em: Date,
+    /// Alguém da Silvea esticou o desconto: até quando.
+    esticou: Option<Date>,
+}
+
+/// O desconto não alcança a próxima cobrança: ela já sai cheia, no valor que a clínica leu quando assinou. Se alguém da
+/// Silvea esticou o mesmo desconto no contrato, só o dia muda.
+async fn volta_ao_cheio(casa: &Casa, c: &Conta, clinica: Uuid) -> Result<(), Deu> {
+    let a: Option<Acaba> = sqlx::query_as(
+        "select a.fora, a.valor, a.volta_para as para, a.volta_em as em, \
+           case when k.desconto_ate >= x.cobra and k.plano_id = a.plano_id and a.volta_para - k.desconto = a.valor then k.desconto_ate end as esticou \
+         from assinaturas a join contratos k on k.clinica_id = a.clinica_id, \
+           lateral (select case when a.situacao = 'atrasada' then $2 else coalesce(a.cobra_em, $2) end as cobra) x \
+         where a.clinica_id = $1 and a.situacao in ('marcada', 'ativa', 'atrasada') and a.cancela_em is null and a.volta_em < x.cobra",
+    )
+    .bind(clinica)
+    .bind(hoje())
+    .fetch_optional(&casa.banco)
+    .await?;
+    let Some(a) = a else { return Ok(()) };
+    if a.esticou.is_none() {
+        stripe::muda_valor(&casa.app, c, &a.fora, a.para).await?;
+    }
+    let mut tx = casa.tx().await?;
+    let foi = sqlx::query(
+        "update assinaturas set valor = case when $4::date is null then volta_para else valor end, \
+           volta_para = case when $4::date is null then null else volta_para end, volta_em = $4, versao = versao + 1 \
+         where clinica_id = $1 and fora = $2 and volta_em = $3",
+    )
+    .bind(clinica)
+    .bind(&a.fora)
+    .bind(a.em)
+    .bind(a.esticou)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if foi == 1 && a.esticou.is_none() {
+        let d = json!({ "de": a.valor, "para": a.para, "ate": a.em.to_string() });
+        historia_de(&mut tx, None, "acabou_desconto", clinica, d, None, None).await?;
+    }
+    tx.commit().await?;
     Ok(())
 }
 

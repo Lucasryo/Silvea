@@ -50,6 +50,7 @@ impl Mesa {
             plano: "Clínica".into(),
             valor: VALOR,
             comeca: dias_de_teste.map(|d| self.s.agora() + Tempo::days(d)),
+            desconto: None,
             deu_certo: "http://lumiar.localhost:8081/meu-plano?pagou=sim".into(),
             desistiu: "http://lumiar.localhost:8081/meu-plano?pagou=nao".into(),
         }
@@ -67,6 +68,23 @@ impl Mesa {
     /// O dia de Brasília em que a assinatura vira.
     fn vira_em(&self, a: &str) -> Date {
         dia(&self.s.assinatura(a)["items"]["data"][0]["current_period_end"]).unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_pagina_diz_ate_quando_vai_o_desconto() {
+    let m = mesa().await;
+    for (desconto, diz) in [
+        (None, json!(null)),
+        (Some((1, 19_900)), json!("Este valor vale só na primeira cobrança. Depois, R$ 199 por mês.")),
+        (
+            Some((3, 123_450)),
+            json!("Este valor vale nas 3 primeiras cobranças. Depois, R$ 1.234,50 por mês."),
+        ),
+    ] {
+        let p = Pedido { desconto, ..m.pedido(None).await };
+        let fora = abre_pagina(&m.app, &m.c, &p).await.unwrap().fora;
+        assert_eq!(m.s.assinatura(&fora)["_diz"], diz);
     }
 }
 

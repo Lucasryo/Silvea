@@ -1,6 +1,7 @@
 import type { ClinicaDaPlataforma, Plano, RegistroPlataforma, SituacaoClinica } from '../gestao/tipos';
 import { pede } from '../nucleo/api';
 import { reais } from '../nucleo/dinheiro';
+import { quanto } from './cupons';
 import { diaCheio, diaCurto, MESES, partes } from '../nucleo/tempo';
 import { lista, plural, primeiro, semAcento } from '../nucleo/texto';
 import type { Jeito } from '../areas/sistemas';
@@ -57,8 +58,8 @@ export const slugDe = (nome: string): string => semAcento(nome).replace(/^(clini
 export const enderecoDe = (slug: string): string => `${slug}.${location.host.replace(/^painel\./, '')}`;
 export const linkDe = (slug: string): string => `${location.protocol}//${enderecoDe(slug)}`;
 export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string; telefone: string; email: string; valor: number; dia_vence: number }>;
-/** Grava uma mudança na clínica e deixa o Desfazer. Falso quando o servidor recusou. */
-export type Vai = (m: Mudanca, texto: string, volta: Mudanca) => Promise<boolean>;
+/** Grava uma mudança na clínica e deixa o Desfazer, quando há `volta`. Falso quando o servidor recusou. */
+export type Vai = (m: Mudanca, texto: string, volta: Mudanca | null) => Promise<boolean>;
 export const muda = (c: ClinicaDaPlataforma, m: Mudanca): Promise<ClinicaDaPlataforma> => pede('PATCH', `/plataforma/clinicas/${c.id}`, { versao: c.versao, ...m }, { repete: false });
 
 interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number; assinatura?: string; cobra?: number | null }
@@ -172,6 +173,11 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
     }
     case 'deu_desconto': return `deu ${reais(x.valor as number)} de desconto por mês, até ${diaCheio(x.ate as string)}: ${x.motivo}`;
     case 'tirou_desconto': return `tirou o desconto de ${reais(x.valor as number)}`;
+    case 'criou_cupom': return `criou o cupom ${x.codigo}, ${quanto(x as never)}`;
+    case 'mudou_cupom': return `${{ parou: 'parou', voltou: 'voltou a aceitar' }[x.faz as string] ?? 'mudou'} o cupom ${x.codigo}`;
+    case 'digitou_cupom': return `usou o cupom ${x.codigo}, ${x.onde === 'abertura' ? 'ao abrir a clínica' : 'em Meu plano'}`;
+    case 'acabou_desconto': return `viu o desconto acabar: a mensalidade passou de ${reais(x.de as number)} para ${reais(x.para as number)}`;
+    case 'mudou_banner': return `${x.ligado ? 'pôs no site' : 'desligou'} ${x.lugar === 'faixa' ? 'a faixa' : 'a janela de entrada'}${x.ligado ? `: ${x.titulo}` : ' do site'}`;
     case 'pos_gasto': return `lançou o gasto ${nome}, ${reais(x.valor as number)}`;
     case 'mudou_gasto': return `mudou o gasto ${nome}`;
     case 'tirou_gasto': return `${x.parou ? 'parou de contar' : 'tirou'} o gasto ${nome}`;

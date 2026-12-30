@@ -193,7 +193,9 @@ impl Mundo {
                     "line_items[0][price_data][recurring][interval]",
                     "line_items[0][price_data][product_data][name]",
                     "subscription_data[trial_end]",
+                    "custom_text[submit][message]",
                 ])?;
+                assert!(campo(c, "custom_text[submit][message]").is_none_or(|t| t.chars().count() <= 1200));
                 self.abre(c)
             }
             ("GET", ["checkout", "sessions"]) => Ok(lista(caminho, do_tipo(self, "checkout.session"), c)),
@@ -324,7 +326,7 @@ impl Mundo {
             "success_url": de("success_url")?, "cancel_url": campo(c, "cancel_url"), "livemode": false,
             "payment_method_types": [campo(c, "allowed_payment_method_types[0]").unwrap_or("card")],
             "url": format!("https://pagina.exemplo/c/pay/{id}"),
-            "_valor": valor, "_teste": fim_do_teste, "_plano": de("line_items[0][price_data][product_data][name]")?,
+            "_valor": valor, "_teste": fim_do_teste, "_diz": campo(c, "custom_text[submit][message]"), "_plano": de("line_items[0][price_data][product_data][name]")?,
         });
         self.coisas.insert(id, v.clone());
         Ok(v)

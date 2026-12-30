@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { resolve, serve, sha256 } from './conta';
-import { areaDoEndereco, faltaNaSenha, focoDe, fotoDe, pinFraco, planoDoEndereco, cabem, telefoneBonito, type AreaAberta } from './dados';
+import { areaDoEndereco, faltaNaSenha, focoDe, fotoDe, pinFraco, planoDoEndereco, cabem, cupomDoEndereco, telefoneBonito, type AreaAberta, type CupomAberto } from './dados';
+import { depois, quanto, segue } from './preco';
 
 const hex = (v: Uint32Array): string => [...v].map((x) => x.toString(16).padStart(8, '0')).join('');
 
@@ -35,8 +36,28 @@ describe('o que se escreve', () => {
     expect([areaDoEndereco('?area=fono', abertas), areaDoEndereco('?area=medica', abertas), areaDoEndereco('', abertas)]).toEqual(['fono', null, null]);
   });
   it('o plano tocado no site chega escolhido, e só se estiver à venda', () => {
-    const planos = [{ id: 'essencial', nome: 'Essencial', ate: 5 }, { id: 'rede', nome: 'Rede', ate: null }];
+    const planos = [{ id: 'essencial', nome: 'Essencial', ate: 5, preco: 10_000 }, { id: 'rede', nome: 'Rede', ate: null, preco: 30_000 }];
     expect(['?area=fono&plano=rede', '?plano=gratis', ''].map((b) => planoDoEndereco(b, planos))).toEqual(['rede', null, null]);
     expect(planos.map(cabem)).toEqual(['Até 5 pessoas', 'Pessoas sem limite']);
+  });
+});
+describe('o preço antes de abrir', () => {
+  const p = { id: 'clinica', nome: 'Clínica', ate: 10, preco: 20_000 };
+  const c: CupomAberto = { codigo: 'VERAO', por_cento: 20, valor: null, meses: 3, precos: { clinica: 16_000 } };
+  const liso = (t: string): string => t.replace(/\s/g, ' ');
+  it('com cupom diz quanto era, quanto sai e quanto fica depois', () => {
+    expect(quanto(p, null)).toEqual({ hoje: 20_000, cheio: null });
+    expect(quanto(p, c)).toEqual({ hoje: 16_000, cheio: 20_000 });
+    expect(quanto({ ...p, id: 'rede' }, c)).toEqual({ hoje: 20_000, cheio: null });
+    expect(quanto({ ...p, preco: 0 }, c)).toBeNull();
+    expect(liso(depois(c, 20_000))).toBe('por 3 meses, depois R$ 200 por mês');
+    expect(liso(depois({ ...c, meses: 1 }, 20_000))).toBe('no primeiro mês, depois R$ 200 por mês');
+  });
+  it('quem paga antes de entrar sabe da renovação e da devolução, e quem tem dias grátis sabe que nada é cobrado', () => {
+    expect(segue(0)).toMatch(/próximo passo[\s\S]*todo mês[\s\S]*7 dias/);
+    expect(segue(14)).toMatch(/^São 14 dias grátis, e nada é cobrado sozinho/);
+  });
+  it('o cupom do link chega guardado', () => {
+    expect(['?plano=rede&cupom=VERAO20', '?plano=rede', ''].map(cupomDoEndereco)).toEqual(['VERAO20', '', '']);
   });
 });

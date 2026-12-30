@@ -15,7 +15,7 @@
   import { nomeDoTipo, TIPOS } from './tipos';
 
   /** Tudo de uma clínica num lugar, em sete partes curtas. Cada parte só busca o dela quando alguém abre. */
-  interface Props { c: ClinicaDaPlataforma; planos: Plano[]; parte?: string | null; de?: Origem | undefined; onfecha: () => void; faz: (c: ClinicaDaPlataforma, m: Mudanca, texto: string, volta: Mudanca) => Promise<boolean>; passo: (c: ClinicaDaPlataforma) => Promise<boolean>; onmudou: (c: ClinicaDaPlataforma) => void; onmexeu: () => void }
+  interface Props { c: ClinicaDaPlataforma; planos: Plano[]; parte?: string | null; de?: Origem | undefined; onfecha: () => void; faz: (c: ClinicaDaPlataforma, m: Mudanca, texto: string, volta: Mudanca | null) => Promise<boolean>; passo: (c: ClinicaDaPlataforma) => Promise<boolean>; onmudou: (c: ClinicaDaPlataforma) => void; onmexeu: () => void }
   const { c, planos, parte = null, de, onfecha, faz, passo, onmudou, onmexeu }: Props = $props();
   const PARTES: { v: Parte; t: string }[] = [{ v: 'resumo', t: 'Resumo' }, { v: 'sistema', t: 'Sistema' }, { v: 'dinheiro', t: 'Dinheiro' }, { v: 'chamados', t: 'Chamados' }, { v: 'limites', t: 'Limites' }, { v: 'ligacoes', t: 'Ligações' }, { v: 'recursos', t: 'Recursos' }];
   let ver = $state<Parte>('resumo');
@@ -23,7 +23,7 @@
   let ocupado = $state(false);
   const parada = $derived(c.situacao === 'suspensa' || c.situacao === 'encerrada');
   const s = $derived(saude(c, planos.find((p) => p.id === c.plano.id)?.usuarios_ate ?? null, Date.now()));
-  async function vai(m: Mudanca, texto: string, volta: Mudanca): Promise<boolean> {
+  async function vai(m: Mudanca, texto: string, volta: Mudanca | null): Promise<boolean> {
     ocupado = true;
     const foi = await faz(c, m, texto, volta);
     ocupado = false;

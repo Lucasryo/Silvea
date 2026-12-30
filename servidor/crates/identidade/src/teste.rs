@@ -43,6 +43,19 @@ pub async fn assinatura(tx: &mut Tx, s: &Sessao) -> Resposta<Option<J<Value>>> {
     .await?)
 }
 
+/// Nasceu pelo site e ainda não pagou: a tela só mostra o pagamento.
+pub async fn a_pagar(tx: &mut Tx, s: &Sessao) -> Resposta<bool> {
+    // Sem parada não há o que perguntar, e quase nenhuma clínica está parada.
+    if !s.clinica.suspensa {
+        return Ok(false);
+    }
+    let v: Option<bool> = sqlx::query_scalar("select a_pagar from contratos where clinica_id = $1")
+        .bind(s.clinica.id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    Ok(v.unwrap_or(false))
+}
+
 /// `POST /teste/visto`: a gerência viu na tela que o prazo está no fim. Vale a primeira vez.
 pub async fn visto(State(app): State<App>, Quem(s): Quem) -> Resposta<StatusCode> {
     s.exige(Permissao::ConfigurarModulos)?;

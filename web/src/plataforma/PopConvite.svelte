@@ -8,7 +8,7 @@
   import { plural } from '../nucleo/texto';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import { linkDoConvite, recadoDoConvite, zap, type Feito } from './abertura';
+  import { dizEntrada, GRATIS, linkDoConvite, recadoDoConvite, zap, type Feito } from './abertura';
   import EscolhePlano from './EscolhePlano.svelte';
   import { JEITO, TIPOS } from './tipos';
 
@@ -21,7 +21,7 @@
   let email = $state('');
   // svelte-ignore state_referenced_locally
   let plano = $state(planos[1]?.id ?? planos[0]?.id ?? '');
-  let teste = $state(14);
+  let teste = $state<number | null>(0);
   let area = $state<AreaId | ''>('');
   let jeito = $state<Jeito | ''>('');
   let usos = $state(1);
@@ -35,7 +35,7 @@
     indo = true;
     erro = '';
     try {
-      feito = await pede<Feito>('POST', '/plataforma/abertura/convites', { para: para.trim(), email: email.trim() || null, plano, teste_dias: teste || null, area: area || null, jeito: jeito || null, usos, vale_dias: vale }, { repete: false });
+      feito = await pede<Feito>('POST', '/plataforma/abertura/convites', { para: para.trim(), email: email.trim() || null, plano, teste_dias: teste, area: area || null, jeito: jeito || null, usos, vale_dias: vale }, { repete: false });
       onfeito();
     } catch (x) {
       erro = recado(x);
@@ -59,7 +59,7 @@
       <label class="campo"><span>E-mail, se quiser que a Silvea mande o convite</span><input class="entrada" type="email" maxlength="120" autocomplete="off" bind:value={email} /></label>
       <div class="campo"><span>Plano</span><EscolhePlano {planos} valor={plano} onmuda={(x) => (plano = x)} /></div>
       <div class="dois">
-        <label class="campo"><span>Teste</span><select class="entrada" bind:value={teste}><option value={0}>Sem período de teste</option>{#each [7, 14, 30, 60] as n (n)}<option value={n}>{n} dias</option>{/each}</select></label>
+        <label class="campo toda"><span>Como começa</span><select class="entrada" aria-describedby="como" bind:value={teste}><option value={0}>Paga antes de entrar</option>{#each GRATIS as n (n)}<option value={n}>{n} dias grátis</option>{/each}<option value={null}>Combinado à parte</option></select><small id="como">{dizEntrada(teste)}</small></label>
         <label class="campo"><span>O link vale</span><select class="entrada" bind:value={vale}>{#each [1, 3, 7, 15, 30] as n (n)}<option value={n}>{plural(n, 'dia', 'dias')}</option>{/each}</select></label>
         <label class="campo"><span>Profissão</span><select class="entrada" bind:value={area}><option value="">A pessoa escolhe</option>{#each TIPOS as a (a)}<option value={a}>{SISTEMAS[a].nome}</option>{/each}</select></label>
         <label class="campo"><span>Como trabalha</span><select class="entrada" bind:value={jeito}><option value="">A pessoa escolhe</option>{#each ['sozinho', 'equipe'] as const as j (j)}<option value={j}>{JEITO[j].t}</option>{/each}</select></label>
@@ -89,6 +89,14 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
+  }
+  .toda {
+    grid-column: 1 / -1;
+  }
+  small {
+    color: var(--tinta-2);
+    font-size: 13px;
+    font-weight: 400;
   }
   .grande {
     min-height: var(--alvo-g);
