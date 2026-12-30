@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Plano } from '../gestao/tipos';
   import { Fonte } from '../nucleo/fonte.svelte';
   import type { Id } from '../nucleo/tipos';
@@ -15,7 +16,8 @@
   const { planos, criar, onfechou, onclinica }: { planos: Plano[]; criar: { de?: Origem } | null; onfechou: () => void; onclinica: (id: Id) => void } = $props();
   const f = new Fonte<Cupons>(() => '/plataforma/cupons');
   let pop = $state.raw<{ id: Id; de?: Origem | undefined } | null>(null);
-  deTempos(() => void ((f.v && (pop || criar)) || f.olha()), 60_000);
+  // Sem acompanhar a lista: ela muda a cada resposta, e pediria outra na mesma hora.
+  deTempos(() => untrack(() => void ((f.v && (pop || criar)) || f.olha())), 60_000);
   const aberto = $derived(f.v?.itens.find((c) => c.id === pop?.id));
   function troca(c: Cupom): void {
     const l = f.v!.itens;
