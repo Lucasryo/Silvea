@@ -37,7 +37,10 @@
 <Pop capa="recebe" titulo={f.nome} sub="{reais(f.valor)} de {mes}, vence em {diaCheio(f.vence)}" {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
-      {#if f.situacao === 'aberta'}
+      {#if f.sozinha}
+        <p>{f.situacao === 'paga' ? `Recebida em ${diaCheio(f.em!)}${f.como ? `, ${f.como}` : ''}. O Stripe cobrou sozinho.` : f.situacao === 'perdoada' ? 'Perdoada. Não entra na soma do mês.' : 'O Stripe cobra esta clínica sozinho. Quando o pagamento entrar, aparece aqui.'}</p>
+        <div class="linha quebra resto"><a class="bt solto" href="#assinaturas" onclick={fecha}>Ver a assinatura</a>{@render ficha(fecha)}</div>
+      {:else if f.situacao === 'aberta'}
         {#if posso('cobranca')}<form class="pilha" onsubmit={(e) => { e.preventDefault(); if (!v) return; if (longe && certo !== v) return void (certo = v); fecha(); onmarca({ situacao: 'paga', valor: v, em, como }); }}>
           <div class="par"><label class="campo"><span>Quanto entrou</span><input class="entrada" inputmode="decimal" required data-foco bind:value={valor} aria-invalid={v === null || undefined} /></label><div class="campo"><span>Que dia</span><Data nome="Dia do pagamento" valor={em} max={hoje} curto onmuda={(d) => (em = d)} /></div></div>
           <div class="linha quebra" role="group" aria-label="Como pagou">{#each COMO as c (c)}<button type="button" class="pilula" aria-pressed={como === c} onclick={() => (como = c)}>{c}</button>{/each}</div>

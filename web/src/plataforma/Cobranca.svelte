@@ -23,8 +23,8 @@
   import Planos from './Planos.svelte';
   import { atraso, type Fatura, type Mes } from './sistema';
 
-  /** Quem pagou, quem falta e quanto entra. A Silvea não cobra nem suspende sozinha: quem diz que recebeu é uma pessoa. */
-  interface Props { aba: 'mes' | 'planos'; planos: Plano[]; casas: ClinicaDaPlataforma[]; onplano: (p: Plano) => void; onclinica: (id: Id) => void }
+  /** Quem pagou, quem falta e quanto entra. Quem assina paga sozinho pelo Stripe; das outras, quem diz que recebeu é uma pessoa. Ninguém é suspenso sozinho. */
+  interface Props { aba: 'mes' | 'assinaturas' | 'planos'; planos: Plano[]; casas: ClinicaDaPlataforma[]; onplano: (p: Plano) => void; onclinica: (id: Id) => void }
   const { aba, planos, casas, onplano, onclinica }: Props = $props();
   let v = $state.raw<Mes | null>(null);
   let erro = $state('');
@@ -68,11 +68,12 @@
 </script>
 
 <Faixa>
-  <Abas nome="Cobrança" opcoes={[{ v: 'mes', t: 'Mensalidades' }, { v: 'planos', t: 'Planos', ponto: planos.some((p) => difere(p)) }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : 'planos')} naFaixa />
+  <Abas nome="Cobrança" opcoes={[{ v: 'mes', t: 'Mensalidades' }, { v: 'assinaturas', t: 'Assinaturas' }, { v: 'planos', t: 'Planos', ponto: planos.some((p) => difere(p)) }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : x)} naFaixa />
   <span class="cresce"></span>
   {#if aba === 'planos'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Criar plano</button>{/if}{:else}<Acha bind:valor={busca} nome="Achar clínica" dica="Achar clínica" />{/if}
 </Faixa>
 {#if aba === 'planos'}<Planos {planos} {casas} {onplano} criar={novo} onfechou={() => (novo = null)} />
+{:else if aba === 'assinaturas'}<div class="pagina-p">{#await import('./Assinaturas.svelte') then { default: Assinaturas }}<Assinaturas {busca} {onclinica} />{/await}</div>
 {:else}
   <div class="pagina-p">
     {#if erro && !v}<p class="erro" role="alert">{erro} <button class="bt link" onclick={() => carrega()}>Tentar de novo</button></p>
@@ -91,9 +92,9 @@
           <tr class="toca" data-id={f.id} onclick={naLinha((e) => (pop = { id: f.id, de: origemDe(e) }))}>
             <td class="um"><Quem nome={f.nome} sub="{f.plano}{f.combinado ? ', valor combinado' : ''}" onabre={(e) => (pop = { id: f.id, de: origemDe(e) })} /></td>
             <td class="larga">{diaCurto(f.vence)}</td>
-            <td class="tres">{#if f.situacao === 'paga'}<span class="etiqueta feito">Paga em {diaCurto(f.em!)}</span>{#if f.como}<small>{f.como}</small>{/if}{:else if f.situacao === 'perdoada'}<span class="etiqueta">Perdoada</span>{:else if d}<span class="etiqueta critico">Atrasada há {plural(d, 'dia', 'dias')}</span>{:else}<span class="etiqueta">A vencer</span>{/if}</td>
+            <td class="tres">{#if f.situacao === 'paga'}<span class="etiqueta feito">Paga em {diaCurto(f.em!)}</span>{#if f.como}<small>{f.como}</small>{/if}{:else if f.situacao === 'perdoada'}<span class="etiqueta">Perdoada</span>{:else if d}<span class="etiqueta critico">Atrasada há {plural(d, 'dia', 'dias')}</span>{:else}<span class="etiqueta">A vencer</span>{/if}{#if f.sozinha && f.situacao === 'aberta'}<small>O Stripe cobra</small>{/if}</td>
             <td class="num dois">{reais(f.valor)}</td>
-            <td class="acao">{#if f.situacao === 'aberta' && posso('cobranca')}<button class="bt" onclick={(e) => (pop = { id: f.id, de: origemDe(e) })}>Recebi</button>{/if}</td>
+            <td class="acao">{#if f.situacao === 'aberta' && !f.sozinha && posso('cobranca')}<button class="bt" onclick={(e) => (pop = { id: f.id, de: origemDe(e) })}>Recebi</button>{/if}</td>
           </tr>
         {/each}{/snippet}
       </Tabela>

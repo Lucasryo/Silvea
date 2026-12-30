@@ -1,5 +1,6 @@
 import type { Jeito } from '../areas/sistemas';
 import type { AreaId } from '../areas/tipos';
+import type { NoEu } from '../ligacoes/assinatura';
 /** O contrato de docs/API.md em tipos. Mudou lá, muda aqui no mesmo commit. */
 export type Id = string;
 /** Instante em RFC 3339. */
@@ -39,6 +40,8 @@ export interface Eu {
   jeito?: Jeito;
   /** O prazo do teste, só para quem cuida do sistema. Passou do prazo, `dias` fica negativo e nada muda sozinho. */
   teste?: { ate: Dia; dias: number; perto: boolean; avisada: boolean } | null;
+  /** A mensalidade da Silvea, também só para quem cuida do sistema. Nulo para quem ainda não assinou. */
+  assinatura?: NoEu | null;
   /** A clínica tem algum convênio em uso. Sem nenhum, nada de convênio aparece. */
   convenios?: boolean;
   /** Entrou com a senha que outra pessoa deu: escolhe a própria antes de qualquer tela. */

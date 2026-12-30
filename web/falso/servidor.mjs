@@ -5,6 +5,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID, createHash } from 'node:crypto';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as assinatura from './assinatura.mjs';
+import { painel } from './painel.mjs';
 
 const PORTA = Number(process.env.PORTA ?? 8080);
 const DIST = fileURLToPath(new URL('../dist', import.meta.url));
@@ -157,7 +159,7 @@ const verAtend = (c, a) => { const p = gente(c, a.paciente_id); return { id: a.i
 
 /** [método, caminho, permissão, o que faz] */
 const ROTAS = [
-  ['GET', '/eu', null, ({ c, u }) => ({ usuario: { id: u.id, nome: u.nome, email: u.email, cargo: u.cargo, profissional_id: c.profs.find((p) => p.usuario_id === u.id)?.id ?? null, email_confirmado: u.confirmou ?? false }, clinica: c.dados, permissoes: PADRAO[u.cargo], modulos: c.modulos.filter((m) => m.padrao !== 'em_breve' && (m.padrao === 'fixo' || m.estado !== 'desligado')).map((m) => m.id) })],
+  ['GET', '/eu', null, ({ c, u }) => ({ usuario: { id: u.id, nome: u.nome, email: u.email, cargo: u.cargo, profissional_id: c.profs.find((p) => p.usuario_id === u.id)?.id ?? null, email_confirmado: u.confirmou ?? false }, clinica: { ...c.dados, suspensa: assinatura.noEu(hojeSP()).suspensa }, ...(PADRAO[u.cargo].includes('ConfigurarModulos') ? assinatura.noEu(hojeSP()).eu : {}), permissoes: PADRAO[u.cargo], modulos: c.modulos.filter((m) => m.padrao !== 'em_breve' && (m.padrao === 'fixo' || m.estado !== 'desligado')).map((m) => m.id) })],
   ['PUT', '/eu/pin', null, ({ u, b }) => { if (b.senha !== u.senha) throw new Erro(422, 'senha_errada', 'A senha não confere.'); u.pin = b.pin; }],
   ['PUT', '/eu/senha', null, ({ u, b }) => { if (b.atual !== u.senha) throw new Erro(422, 'senha_errada', 'A senha de agora não confere.'); u.senha = b.nova; }],
   ['POST', '/eu/conferir', null, ({ u, b }) => { if (b.senha !== u.senha) throw new Erro(422, 'senha_errada', 'A senha não confere.'); }],
@@ -224,13 +226,15 @@ const ROTAS = [
     if (b.pin !== u.pin) throw new Erro(422, 'pin_errado', 'O PIN não conferiu.'); Object.assign(r, { situacao: 'assinada', assinada_em: agora(), resumo_hash: createHash('sha256').update(JSON.stringify(r.itens)).digest('hex'), versao: r.versao + 1 }); return verReceita(c, r); }],
   ['DELETE', '/receitas/:id', 'Prescrever', ({ c, p }) => { const r = c.receitas.get(p.id); if (!r) throw NAO(); if (r.situacao !== 'rascunho') throw new Erro(409, 'assinada', 'Receita assinada não se descarta.'); c.receitas.delete(p.id); }],
   ['POST', '/receitas/:id/cancelar', 'Prescrever', ({ c, u, p, b }) => { const r = c.receitas.get(p.id); if (!r) throw NAO(); if (b.pin !== u.pin) throw new Erro(422, 'pin_errado', 'O PIN não conferiu.'); Object.assign(r, { situacao: 'cancelada', cancelada_motivo: b.motivo, versao: r.versao + 1 }); return verReceita(c, r); }],
+  ...assinatura.rotas(hojeSP, Erro, PORTA),
 ].map(([m, r, perm, f]) => ({ m, perm, f, re: new RegExp(`^${r.replace(/:(\w+)/g, '(?<$1>[^/]+)')}$`) }));
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.json': 'application/json' };
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 function arquivo(req, res, caminho) {
   let f = join(DIST, normalize(caminho));
-  if (!existsSync(f) || statSync(f).isDirectory()) f = join(DIST, 'index.html');
+  const casa = /^painel\./.test(req.headers.host ?? '') || caminho.startsWith('/plataforma') ? 'plataforma/index.html' : 'index.html';
+  if (!existsSync(f) || statSync(f).isDirectory()) f = join(DIST, casa);
   if (!existsSync(f)) return res.writeHead(404).end('Rode npm run build.');
   const h = { 'content-type': MIME[extname(f)] ?? 'application/octet-stream', 'content-security-policy': CSP };
   if (caminho.startsWith('/pecas/')) h['cache-control'] = 'public, max-age=31536000, immutable';
@@ -238,15 +242,21 @@ function arquivo(req, res, caminho) {
   res.writeHead(200, h).end(readFileSync(f));
 }
 
-/** Para os testes: PUT /falso {atraso, cai, cheio} muda o humor do servidor. */
-let HUMOR = { atraso: 0, cai: false, cheio: 0 };
+/** Para os testes: PUT /falso {atraso, cai, cheio, assinatura, papel} muda o humor do servidor. */
+let HUMOR = { atraso: 0, cai: false, cheio: 0, papel: 'dono' };
 
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   let corpo = '';
   for await (const p of req) corpo += p;
   const manda = (status, v, h = {}) => res.writeHead(status, { 'content-type': 'application/json', ...h }).end(v === undefined ? '' : JSON.stringify(v));
-  if (url.pathname === '/falso') { HUMOR = { ...HUMOR, ...JSON.parse(corpo) }; return manda(200, HUMOR); }
+  if (url.pathname === '/falso') {
+    HUMOR = { ...HUMOR, ...JSON.parse(corpo) };
+    if (HUMOR.assinatura && !assinatura.troca(HUMOR.assinatura)) return manda(422, { estados: Object.keys(assinatura.ESTADOS) });
+    for (const c of Object.values(CLINICAS)) avisa(c, 'modulos', {});
+    return manda(200, HUMOR);
+  }
+  if (assinatura.pagina(url, res)) return;
   if (!url.pathname.startsWith('/api/v1/')) return arquivo(req, res, url.pathname);
   const rota = url.pathname.slice(7);
   if (HUMOR.atraso) await new Promise((ok) => setTimeout(ok, HUMOR.atraso));
@@ -256,6 +266,7 @@ createServer(async (req, res) => {
     const c = CLINICAS[(req.headers.host ?? '').split('.')[0]] ?? CLINICAS.lumiar;
     if (req.method !== 'GET' && req.headers['x-silvea'] !== '1') throw new Erro(403, 'sem_acesso', 'Pedido sem a marca.');
     const b = corpo ? JSON.parse(corpo) : {};
+    if (rota.startsWith('/plataforma/')) return manda(...painel(req.method, rota, url.searchParams, b, HUMOR.papel, hojeSP(), Erro));
     if (rota === '/clinica') return manda(200, { ...c.dados, recupera: true });
     if (rota === '/entrar/esqueci') return manda(204);
     // O link do servidor falso: `/entrar#nova=` e 64 vezes a letra a. Troca a senha da primeira pessoa da clínica.
@@ -277,7 +288,7 @@ createServer(async (req, res) => {
       const m = r.m === req.method && r.re.exec(rota);
       if (!m) continue;
       if (r.perm && !PADRAO[s.u.cargo].includes(r.perm)) throw new Erro(403, 'sem_acesso', 'Seu acesso não inclui esta ação.');
-      const v = r.f({ c, u: s.u, b, q: url.searchParams, p: Object.fromEntries(Object.entries(m.groups ?? {}).map(([k, x]) => [k, decodeURIComponent(x)])) });
+      const v = r.f({ c, u: s.u, b, de: req.headers.origin ?? `http://${req.headers.host}`, q: url.searchParams, p: Object.fromEntries(Object.entries(m.groups ?? {}).map(([k, x]) => [k, decodeURIComponent(x)])) });
       return Array.isArray(v) ? manda(v[0], v[1]) : v === undefined ? manda(204) : manda(200, v);
     }
     throw NAO();

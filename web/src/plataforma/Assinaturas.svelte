@@ -1,0 +1,93 @@
+<script lang="ts">
+  import { ehErro, pede as manda, recado } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
+  import { reais } from '../nucleo/dinheiro';
+  import { Fonte } from '../nucleo/fonte.svelte';
+  import { diaCurto } from '../nucleo/tempo';
+  import { semAcento } from '../nucleo/texto';
+  import type { Id } from '../nucleo/tipos';
+  import { origemDe, type Origem } from '../pecas/lugar';
+  import Espera from '../pecas/novas/Espera.svelte';
+  import { naLinha } from '../pecas/novas/linha';
+  import Quem from '../pecas/novas/Quem.svelte';
+  import Tabela from '../pecas/novas/Tabela.svelte';
+  import { deTempos } from '../pecas/novas/tempos.svelte';
+  import Vazio from '../pecas/Vazio.svelte';
+  import { estado, pede, resumeAssinantes, valorVelho, type Assinante, type Assinantes, type Faz } from './assinaturas';
+  import PopAssinatura from './PopAssinatura.svelte';
+  import { posso } from './posso.svelte';
+
+  /** Quem paga sozinho todo mês. O que espera uma decisão vem primeiro, na ordem que o servidor manda. */
+  const { busca, onclinica }: { busca: string; onclinica: (id: Id) => void } = $props();
+  const f = new Fonte<Assinantes>(() => '/plataforma/assinaturas');
+  let pop = $state.raw<{ id: Id; de: Origem; quer?: 'leitura' } | null>(null);
+  deTempos(() => void (pop || f.olha()), 60_000);
+  let so = $state(false);
+  const itens = $derived(f.v?.itens ?? []);
+  const esperam = $derived(itens.filter(pede));
+  const vistos = $derived((so && esperam.length ? esperam : itens).filter((a) => semAcento(`${a.nome} ${a.plano}`).includes(semAcento(busca.trim()))));
+  const aberta = $derived(itens.find((a) => a.clinica === pop?.id));
+  const DISSE: Record<Exclude<Faz, 'conferir'>, string> = { leitura: 'fica só para leitura nesta madrugada, se não pagar antes', desiste: 'continua funcionando', valor: 'passa a pagar o valor do contrato na próxima cobrança', cancela: 'não é mais cobrada' };
+  /** Devolve o que deu errado, para a janela dizer ali mesmo. */
+  async function faz(a: Assinante, q: Faz, aviso?: string): Promise<string> {
+    try {
+      const n = await manda<Assinante>('POST', `/plataforma/clinicas/${a.clinica}/assinatura`, { versao: a.versao, faz: q, ...(aviso && { aviso }) }, { repete: false });
+      f.v = { ...f.v!, itens: f.v!.itens.map((x) => (x.clinica === n.clinica ? n : x)) };
+      if (q === 'conferir') avisos.mostra(n.falhas ? `${a.nome}: o Stripe não respondeu. A Silvea tenta de novo sozinha.` : `${a.nome}: conferida agora.`);
+      else avisos.mostra(`${a.nome} ${DISSE[q]}.`, q === 'leitura' ? () => void faz(n, 'desiste').then((e) => e && avisos.ruim(e)) : undefined);
+      return '';
+    } catch (e) {
+      if (ehErro(e, 'versao_antiga', 'cedo_demais', 'nada_marcado', 'sem_assinatura', 'cobranca_desligada')) void f.olha();
+      return recado(e);
+    }
+  }
+</script>
+
+<Espera {f} n={8} />
+{#if f.v}
+  {#if !f.v.ligada}<p class="parada">A cobrança está desligada: nada novo se assina.{#if posso('equipe')}{' '}<a href="#provedores">Ligar em Ligações, As nossas</a>{:else}{' '}Quem liga é o dono, em Ligações.{/if}</p>{/if}
+  {#if itens.length}
+    <p class="frase">{resumeAssinantes(itens)} <span>O Stripe cobra sozinho. Deixar só para leitura é sempre escolha de uma pessoa.</span></p>
+    {#if esperam.length && esperam.length < itens.length}<div class="linha quebra filtros"><button class="pilula" aria-pressed={!so} onclick={() => (so = false)}>Todas, {itens.length}</button><button class="pilula" aria-pressed={so} onclick={() => (so = true)}>Pedem uma decisão, {esperam.length}</button></div>{/if}
+    {#if vistos.length}<Tabela nome="Assinaturas" vez={String(so)}>
+      {#snippet alto()}<th>Clínica</th><th>Próxima cobrança</th><th>Como está</th><th class="num">Por mês</th><th><span class="so-leitor">Ação</span></th>{/snippet}
+      {#snippet linhas()}{#each vistos as a (a.clinica)}{const e = $derived(estado(a))}
+        <tr class="toca" data-id={a.clinica} onclick={naLinha((ev) => (pop = { id: a.clinica, de: origemDe(ev) }))}>
+          <td class="um"><Quem nome={a.nome} sub={a.plano} onabre={(ev) => (pop = { id: a.clinica, de: origemDe(ev) })} /></td>
+          <td class="larga">{a.cobra_em && !a.cancela_em ? diaCurto(a.cobra_em) : ''}</td>
+          <td class="tres"><span class={['etiqueta', e.tom]}>{e.t}</span></td>
+          <td class="num dois">{reais(a.valor)}{#if valorVelho(a)}<small>no contrato, {reais(a.valor_contrato)}</small>{/if}</td>
+          <td class="acao">{#if posso('cobranca') && pede(a)}<button class="bt" onclick={(ev) => (pop = { id: a.clinica, de: origemDe(ev) })}>{a.pode_leitura && !a.leitura_em && !a.so_leitura ? 'Decidir' : 'Acertar o valor'}</button>{/if}</td>
+        </tr>{/each}{/snippet}
+    </Tabela>
+    {:else}<Vazio titulo={`Nenhuma clínica com "${busca.trim()}"`} />{/if}
+  {:else}<Vazio titulo="Ninguém assina ainda" texto="Quando uma clínica assinar em Meu plano, ela aparece aqui, com o próximo pagamento." />{/if}
+{/if}
+{#if pop && aberta}<PopAssinatura a={aberta} dias={f.v!.dias_para_leitura} de={pop.de} onfecha={() => (pop = null)} onfaz={(q, aviso) => faz(aberta!, q, aviso)} {onclinica} />{/if}
+
+<style>
+  .frase {
+    margin-bottom: 14px;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .frase span {
+    color: var(--tinta-2);
+    font-weight: 400;
+  }
+  .parada {
+    margin-bottom: 14px;
+    padding: 11px 14px;
+    border-radius: var(--r);
+    background: var(--nevoa);
+  }
+  .filtros {
+    margin-bottom: 12px;
+  }
+  small {
+    display: block;
+    color: var(--atencao);
+    font-size: 12.5px;
+  }
+</style>
