@@ -419,7 +419,13 @@ async fn suspensa_ainda_troca_a_senha_e_o_painel_prova_o_correio(dono: PgPool) {
     liga(&b, &painel, correio.porta).await;
     let (st, _, v) = provar().await;
     assert_eq!((st, v), (S::OK, json!({ "chegou": true, "erro": null })));
-    assert_eq!(correio.tira()[0].0, "sofia@silvea.exemplo", "só quem pediu recebe");
+    let (para, m) = correio.tira().remove(0);
+    assert_eq!(para, "sofia@silvea.exemplo", "só quem pediu recebe");
+    assert!(m.contains("text/plain") && m.contains("text/html"), "{m}");
+    assert!(
+        m.contains("src=\"http://localhost:8081/correio/teste.jpg\""),
+        "imagem do domínio principal: {m}"
+    );
 
     confirmado(&b).await;
     sqlx::query("update clinicas set suspensa = true").execute(&b.dono).await.unwrap();

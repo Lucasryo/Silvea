@@ -29,16 +29,20 @@ use nucleo::{
     erro::Caminho,
     novo_id,
     saida::{self, solto},
-    seguro,
     sessao::novo_token,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::types::Json as J;
+use time::{
+    OffsetDateTime,
+    macros::{format_description, offset},
+};
 use uuid::Uuid;
 
 use crate::{
     Casa,
+    cartas::{Carta, Silvea},
     provedores::{SEGREDO, so_email},
     quem::Manda,
 };
@@ -60,64 +64,6 @@ struct Campos {
 struct Conta {
     campos: Campos,
     segredo: String,
-}
-
-/// O que chega na caixa da pessoa. Sem o nome dela nem o da clínica: quem abre uma clínica escreve o que quiser nos
-/// dois, e a Silvea não leva recado de ninguém para um endereço que ainda não provou de quem é.
-struct Carta {
-    assunto: String,
-    texto: String,
-    html: String,
-}
-
-const PE: &str = "Esta mensagem saiu sozinha. Ninguém lê as respostas.";
-
-fn folha(titulo: &str, meio: &str, fim: &str) -> String {
-    format!(
-        "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">\
-         <meta name=\"color-scheme\" content=\"light\"><title>{titulo}</title></head>\
-         <body style=\"margin:0;padding:32px 16px;background:#F8F8F7;color:#17181A;font:16px/1.55 Inter,Helvetica,Arial,sans-serif\">\
-         <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td align=\"center\">\
-         <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:480px;background:#FFFFFF;border:1px solid #ECECEA;border-radius:14px\">\
-         <tr><td style=\"padding:32px\"><p style=\"margin:0 0 24px;font-weight:600\">Silvea</p>\
-         <h1 style=\"margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:600\">{titulo}</h1>{meio}\
-         <p style=\"margin:24px 0 0;color:#54565A;font-size:14px\">{fim}</p></td></tr></table>\
-         <p style=\"margin:16px 0 0;color:#6C6E72;font-size:13px\">{PE}</p></td></tr></table></body></html>"
-    )
-}
-
-fn da_senha(casa: &str, link: &str) -> Carta {
-    let fim = "Se não foi você, não precisa fazer nada: a senha continua a mesma.";
-    let pediu = |casa: &str| format!("Alguém pediu uma senha nova para entrar em {casa} com este e-mail.");
-    let vale = format!("O link vale por {LINK_MIN} minutos e serve uma vez.");
-    let (casa_h, link_h) = (seguro(casa), seguro(link));
-    let meio = format!(
-        "<p style=\"margin:0 0 24px\">{} {vale}</p>\
-         <p style=\"margin:0\"><a href=\"{link_h}\" style=\"display:inline-block;padding:12px 20px;border-radius:9px;background:#F9B52B;color:#1D1608;font-weight:600;text-decoration:none\">Escolher a senha</a></p>\
-         <p style=\"margin:24px 0 0;color:#6C6E72;font-size:13px;word-break:break-all\">Se o botão não abrir, copie este endereço: {link_h}</p>",
-        pediu(&casa_h)
-    );
-    Carta {
-        assunto: "Escolha uma senha nova".into(),
-        texto: format!("{} {vale}\n\n{link}\n\n{fim}\n\n{PE}\n", pediu(casa)),
-        html: folha("Escolha uma senha nova", &meio, fim),
-    }
-}
-
-fn do_codigo(casa: &str, codigo: &str) -> Carta {
-    let fim = "Se não foi você, ignore esta mensagem.";
-    let vale = format!("Digite na tela em que você pediu. Vale por {CODIGO_MIN} minutos.");
-    let onde = |casa: &str| format!("Ele confirma este e-mail em {casa}.");
-    let meio = format!(
-        "<p style=\"margin:0 0 20px\">{} {vale}</p>\
-         <p style=\"margin:0;padding:16px;border-radius:9px;background:#F5F5F4;font-size:30px;font-weight:600;letter-spacing:6px;text-align:center\">{codigo}</p>",
-        onde(&seguro(casa))
-    );
-    Carta {
-        assunto: format!("{codigo} é o seu código da Silvea"),
-        texto: format!("O seu código é {codigo}. {} {vale}\n\n{fim}\n\n{PE}\n", onde(casa)),
-        html: folha("O seu código", &meio, fim),
-    }
 }
 
 /// Não saiu. `de_vez` é o que esperar não conserta: o outro lado recusou esta mensagem.
@@ -257,14 +203,15 @@ impl Vez {
 async fn manda(casa: &Casa, c: Option<&Conta>, v: &Vez) -> Resposta<()> {
     let (onde, url) = v.endereco(&casa.app);
     let (segredo, sorte) = novo_token()?;
+    let silvea = Silvea::de(&casa.app);
     let (carta, resumo, minutos) = if v.tipo == "senha" {
         // Depois do `#` o endereço não vai para o servidor nem para o registro de ninguém no caminho.
-        (da_senha(&onde, &format!("{url}/entrar#nova={segredo}")), sorte, LINK_MIN)
+        (silvea.da_senha(&onde, &format!("{url}/entrar#nova={segredo}")), sorte, LINK_MIN)
     } else {
         let [a, b, c, d, ..] = sorte;
         let codigo = format!("{:06}", u32::from_be_bytes([a, b, c, d]) % 1_000_000);
         let resumo = resume_codigo(v.usuario, &codigo);
-        (do_codigo(&onde, &codigo), resumo, CODIGO_MIN)
+        (silvea.do_codigo(&onde, &codigo), resumo, CODIGO_MIN)
     };
     let vale: bool = sqlx::query_scalar("select correio_sela($1, $2, $3, $4, $5)")
         .bind(v.clinica)
@@ -338,32 +285,12 @@ pub async fn prova(
     if c.is_none() && casa.app.config.correio_pasta.is_none() {
         return Err(Erro::conflito("correio_desligado", "Ligue o correio antes de provar."));
     }
-    let ok = "Se você está lendo, o correio da Silvea funciona.";
-    let carta = Carta {
-        assunto: "Teste do correio da Silvea".into(),
-        texto: format!("{ok}\n\n{PE}\n"),
-        html: folha("Teste do correio", "", ok),
-    };
+    let quando = OffsetDateTime::now_utc()
+        .to_offset(offset!(-3))
+        .format(format_description!("[day]/[month]/[year], [hour]:[minute]"))
+        .map_err(|_| Erro::Interno("a hora não se escreveu".into()))?;
+    let carta = Silvea::de(&casa.app).do_teste(&quando, c.as_ref().map(|c| c.campos.remetente.as_str()));
     let erro = despacha(&casa, c.as_ref(), &q.email, carta).await.err().map(|e| e.porque);
     anota(&casa, erro.as_deref()).await?;
     Ok(Json(json!({ "chegou": erro.is_none(), "erro": erro })))
-}
-
-#[cfg(test)]
-mod testes {
-    use super::*;
-
-    #[test]
-    fn a_carta_diz_so_o_necessario() {
-        let c = da_senha("horta.silvea.exemplo", "https://horta.silvea.exemplo/entrar#nova=abc");
-        assert!(c.texto.contains("https://horta.silvea.exemplo/entrar#nova=abc\n"));
-        assert!(c.html.contains("href=\"https://horta.silvea.exemplo/entrar#nova=abc\""));
-        assert!(!c.assunto.contains("abc") && c.texto.contains("30 minutos"));
-        let k = do_codigo("<b>", "004217");
-        assert!(k.assunto.starts_with("004217 ") && k.texto.contains("15 minutos"));
-        assert!(k.html.contains("&lt;b&gt;") && !k.html.contains("<b>"));
-        for t in [&c.texto, &c.html, &k.texto, &k.html] {
-            assert!(!t.contains(['\u{2014}', '\u{2013}']), "{t}");
-        }
-    }
 }

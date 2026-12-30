@@ -9,6 +9,7 @@ mod areas;
 mod assinatura;
 mod auditoria;
 mod canais;
+mod cartas;
 mod chamados;
 mod chaves;
 mod chegada;

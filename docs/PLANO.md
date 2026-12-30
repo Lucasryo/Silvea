@@ -22,7 +22,7 @@
 ## O que depende de contrato ou decisão
 - **WhatsApp:** conta oficial. Até lá a mensagem fica pronta e a pessoa abre a conversa com um toque.
 - **Pix e cartão:** o QR sai com a chave da clínica. Saber sozinho que o Pix entrou está pronto: a gerência escolhe o banco dela na lista (Mercado Pago, Efí ou outro no padrão do Banco Central) e o código nasce nele. Provado com uma conta de verdade do Mercado Pago em 26/12/2026: um Pix de R$ 1,00 fechou a conta sozinho. Falta provar a Efí e os outros, e pôr mais bancos na lista conforme as clínicas pedirem. Cartão continua à mão.
-- **E-mail:** a Silvea ainda não manda. Falta escolher quem entrega e o registro no domínio.
+- **E-mail:** saem a senha nova, o código que confirma o endereço e o teste do painel, pela conta ligada no painel. Falta conferir o desenho no Gmail e no Outlook de verdade, e as outras mensagens.
 - **Certificado:** o A1 da pessoa e o da empresa assinam de verdade. Falta conferir com um certificado real no validador do ITI.
 - **Nota de serviço:** padrão nacional 1.02, com fila, recusa, troca e cancelamento. Falta emitir uma no ambiente de teste do governo.
 - **Convênio (TISS):** sem guia eletrônica por enquanto. O controle do caminho, da autorização, da glosa e do prazo está pronto.
