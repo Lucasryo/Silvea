@@ -286,13 +286,16 @@ async fn limpa(casa: &Casa) -> Resposta<()> {
         "delete from plataforma_registros where (nivel = 'normal' and em < now() - interval '2 days') \
            or (nivel in ('recusado', 'aviso') and em < now() - interval '14 days') or em < now() - interval '30 days'",
         "delete from plataforma_erros_horas where hora < now() - interval '30 days'",
-        "delete from plataforma_erros where ultima < now() - interval '180 days' and estado <> 'ignorado'",
+        "delete from plataforma_erros where ultima < now() - interval '180 days'",
         "delete from plataforma_tarefas where ultima < now() - interval '7 days'",
         "delete from plataforma_dias where dia < current_date - 400",
         "delete from plataforma_falhas where hora < now() - interval '30 days'",
         "delete from plataforma_uso_horas where hora < now() - interval '60 days'",
         "delete from plataforma_uso_dias where dia < current_date - 400",
         "delete from plataforma_saude_dias where dia < current_date - 400",
+        // Quem só olhou, ou pediu contato, e não virou clínica. O prazo está na página de privacidade, como os daqui de cima.
+        "delete from abertura_visitas where clinica_id is null and em < now() - interval '90 days'",
+        "delete from abertura_pedidos where em < now() - interval '90 days'",
         "select apaga_acessos()",
     ] {
         sqlx::query(sql).execute(&mut *tx).await?;

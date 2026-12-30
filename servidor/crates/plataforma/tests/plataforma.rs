@@ -1104,3 +1104,26 @@ async fn o_registro_de_acesso_fica_seis_meses_e_tela_nenhuma_le(dono: PgPool) {
     assert_eq!(velhas, 1);
     assert_eq!(tudo().await.len(), 3);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_a_pagina_de_privacidade_diz_que_some_some_sozinho(dono: PgPool) {
+    let b = banca(dono).await;
+    for sql in [
+        "insert into abertura_visitas (id, resumo, em) select gen_random_uuid(), sha256(d::text::bytea), now() - make_interval(days => d) \
+         from unnest(array[89, 91]) d",
+        "insert into abertura_pedidos (id, nome, telefone, clinica, area, em) \
+         select gen_random_uuid(), 'Lia Prado', '11900000000', 'Quintal Verde', 'nutricao', now() - make_interval(days => d) \
+         from unnest(array[89, 91]) d",
+    ] {
+        sqlx::query(sql).execute(&b.dono).await.unwrap();
+    }
+    // Ninguém abre a página nem pede nada: a limpeza de cada hora dá conta.
+    plataforma::limpa_ja(&b.app).await.unwrap();
+    let ficou: (i64, i64) = sqlx::query_as(
+        "select (select count(*) from abertura_visitas), (select count(*) from abertura_pedidos)",
+    )
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(ficou, (1, 1));
+}

@@ -241,16 +241,12 @@ pub async fn comeco(
     }
     let (token, resumo) = novo_token()?;
     let id = novo_id();
-    sqlx::query(
-        "with velhas as (delete from abertura_visitas where id in (select id from abertura_visitas \
-           where clinica_id is null and em < now() - interval '90 days' limit 50 for update skip locked)) \
-         insert into abertura_visitas (id, resumo, convite_id) values ($1, $2, $3)",
-    )
-    .bind(id)
-    .bind(resumo.as_slice())
-    .bind(convite.as_ref().map(|c| c.id))
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("insert into abertura_visitas (id, resumo, convite_id) values ($1, $2, $3)")
+        .bind(id)
+        .bind(resumo.as_slice())
+        .bind(convite.as_ref().map(|c| c.id))
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     let areas: Vec<Value> = AREAS
         .iter()
@@ -830,8 +826,7 @@ pub async fn pede(
         None => None,
     };
     sqlx::query(
-        "with velhos as (delete from abertura_pedidos where em < now() - interval '90 days'), \
-              v as (update abertura_visitas set pediu = true, mexida_em = now() where id = $6) \
+        "with v as (update abertura_visitas set pediu = true, mexida_em = now() where id = $6) \
          insert into abertura_pedidos (id, nome, telefone, clinica, area, plano_id) values ($1, $2, $3, $4, $5, $7)",
     )
     .bind(novo_id())
