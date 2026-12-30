@@ -8,6 +8,7 @@ pub mod bicho;
 pub mod chave;
 pub mod clinica;
 pub mod cofre;
+pub mod correio;
 pub mod desfazer;
 pub mod diario;
 pub mod erro;

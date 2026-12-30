@@ -38,7 +38,7 @@ pub async fn tudo(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
                 (select max(v.passo) from abertura_visitas v where v.convite_id = c.id) as foi_ate \
               from abertura_convites c left join plataforma_usuarios u on u.id = c.por order by c.em desc limit 100) x), \
            'pedidos', (select coalesce(jsonb_agg(to_jsonb(x) order by x.em), '[]') from ( \
-              select id, nome, telefone, clinica, area, em from abertura_pedidos where situacao = 'esperando' and em > now() - interval '90 days' order by em limit 100) x))",
+              select id, nome, telefone, clinica, area, plano_id as plano, em from abertura_pedidos where situacao = 'esperando' and em > now() - interval '90 days' order by em limit 100) x))",
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -251,18 +251,18 @@ pub async fn aprova(
     Caminho(id): Caminho<Uuid>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
     let mut tx = casa.tx().await?;
-    let p: Option<(String, String, String, String)> = sqlx::query_as(
-        "select nome, clinica, area, telefone from abertura_pedidos where id = $1 and situacao = 'esperando' for update",
+    let p: Option<(String, String, String, String, Option<String>)> = sqlx::query_as(
+        "select nome, clinica, area, telefone, plano_id from abertura_pedidos where id = $1 and situacao = 'esperando' for update",
     )
     .bind(id)
     .fetch_optional(&mut *tx)
     .await?;
-    let (nome, clinica, area, telefone) = p.ok_or(Erro::NaoEncontrado)?;
-    let (plano, teste): (String, i16) =
+    let (nome, clinica, area, telefone, pediu) = p.ok_or(Erro::NaoEncontrado)?;
+    let (da_porta, teste): (String, i16) =
         sqlx::query_as("select plano_id, teste_dias from abertura_porta").fetch_one(&mut *tx).await?;
     let novo = Novo {
         para: clinica.clone(),
-        plano,
+        plano: pediu.unwrap_or(da_porta),
         teste_dias: Some(teste),
         area: Some(area),
         jeito: None,

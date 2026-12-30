@@ -4,9 +4,13 @@ import { pede } from '../nucleo/api';
 import foco from '../vitrine/oficios/foco.json';
 
 export interface AreaAberta { id: AreaId; nome: string; texto: string; conselhos: string[] }
+/** `ate` nulo é sem limite. Preço não vem: a página não tem o que mostrar dele. */
+export interface PlanoAberto { id: string; nome: string; ate: number | null }
 export interface Comeco {
   porta: 'convite' | 'aberta' | 'fila' | 'fechada';
   visita: string; teste_dias: number | null; areas: AreaAberta[];
+  /** Com convite, `planos` traz só o dele. Sem, os do site, e `plano` é o que vale para quem não escolhe. */
+  plano: string; planos: PlanoAberto[];
   area: AreaId | null; jeito: Jeito | null; enigma: { sal: string; bits: number } | null;
 }
 export interface Endereco { slug: string; livre: boolean; sugestao: string | null; motivo: string | null }
@@ -25,6 +29,9 @@ export const fotoDe = (a: AreaId | null, grande = false): string => FOTOS[a ? `.
 export const focoDe = (a: AreaId | null): string => `50% ${a ? foco[a] : 50}%`;
 /** Quem vem do site já escolheu: `?area=veterinaria`. */
 export const areaDoEndereco = (busca: string, abertas: AreaAberta[]): AreaId | null => abertas.find((a) => a.id === new URLSearchParams(busca).get('area'))?.id ?? null;
+/** Quem tocou num plano do site chega com ele escolhido: `?plano=rede`. */
+export const planoDoEndereco = (busca: string, planos: PlanoAberto[]): string | null => planos.find((p) => p.id === new URLSearchParams(busca).get('plano'))?.id ?? null;
+export const cabem = (p: PlanoAberto): string => (p.ate === null ? 'Pessoas sem limite' : p.ate === 1 ? 'Uma pessoa' : `Até ${p.ate} pessoas`);
 /** O site mora no endereço sem o `abrir`. */
 export const doSite = (): string => `${location.protocol}//${location.host.replace(/^abrir\./, '')}${import.meta.env.DEV ? '/vitrine/' : '/'}`;
 

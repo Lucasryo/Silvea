@@ -8,7 +8,7 @@ import { FUSO } from './dados';
 /** A abertura vista pelo painel: convites, a porta, quem pediu, onde cada um parou e quem está em teste. */
 export type Estado = 'vale' | 'usado' | 'vencido' | 'cortado';
 export interface ConviteFeito { id: Id; para: string; plano: string; teste_dias: number | null; area: AreaId | null; jeito: Jeito | null; usos: number; usos_ate: number; vale_ate: string; em: string; quem: string | null; estado: Estado; aberturas: number; foi_ate: number | null }
-export interface Pedido { id: Id; nome: string; telefone: string; clinica: string; area: AreaId; em: string }
+export interface Pedido { id: Id; nome: string; telefone: string; clinica: string; area: AreaId; plano: string | null; em: string }
 export interface Visita { id: Id; passo: number; area: AreaId | null; pediu: boolean; em: string; mexida_em: string; para: string | null; clinica: string | null; paciente: boolean; consulta: boolean }
 export interface Porta { porta: 'fechada' | 'fila' | 'aberta'; plano: string; teste_dias: number; por_dia: number; versao: number }
 export interface EmTeste { id: Id; nome: string; slug: string; situacao: string; responsavel: string | null; telefone: string | null; email: string | null; versao: number; desde: string; teste_ate: string; dias: number; teste_aviso_em: string | null; pode_leitura: boolean; usada_em: string | null }

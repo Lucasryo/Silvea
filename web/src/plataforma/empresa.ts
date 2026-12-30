@@ -102,7 +102,7 @@ export interface LimiteDaCasa { id: IdLimite; nome: string; usado: number; teto:
 export interface Perto { clinica: Casa; plano?: string; id: IdLimite; nome: string; usado: number; teto: number }
 
 export interface LigacaoNossa { id: string; nome: string; clinicas: number; certas: number; erradas: number; parada: { motivo: string; desde: Instante; quem?: string | null } | null; com_problema: { clinica: Casa; erro: string | null; desde?: Instante | null }[] }
-export interface Provedor { id: string; ligado: boolean; final: string | null; remetente: string | null; servidor: string | null; porta: number | null; usuario: string | null; mudou_em: Instante | null; versao: number }
+export interface Provedor { id: string; ligado: boolean; final: string | null; remetente: string | null; servidor: string | null; porta: number | null; usuario: string | null; mudou_em: Instante | null; versao: number; /** A última que tentou sair, o que o serviço respondeu quando não saiu, e quantas esperam. */ usado_em: Instante | null; ultimo_erro: string | null; esperando: number }
 
 export interface Dev {
   versao: string; migracoes: { n: number; nome: string; em: Instante }[]; filas: { nome: string; esperando: number; mais_velha_s: number; falhas: number }[]; banco: { conexoes: number; cabem: number; mais_longa_s: number; travas: number; consultas: number };

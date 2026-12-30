@@ -490,9 +490,9 @@ export const PERGUNTAS_IA = [
 
 /** Os planos. `mais` é o que o cartão mostra; a tabela inteira está em `COMPARA`. */
 export const PLANOS = [
-  { nome: 'Essencial', tamanho: 'Até 5 pessoas', para: 'Para quem atende sozinho ou está começando a equipe.', antes: 'Já vem com', mais: ['O sistema da sua profissão', 'Assistente que marca e cobra', 'Agenda, espera e confirmação', 'Assinatura com o seu certificado A1', 'Caixa, recibo e Pix com QR', 'Link do paciente no celular'] },
-  { nome: 'Clínica', tamanho: 'Até 25 pessoas', para: 'Para a casa com recepção, vários profissionais e gerência.', antes: 'Tudo do Essencial, e', mais: ['Pix que se confirma sozinho', 'Rotinas com a mensagem pronta', 'Paciente marca pelo link', 'Assinar tudo de uma vez', 'Repasse de cada profissional', 'Previsão de caixa e pasta do contador'] },
-  { nome: 'Rede', tamanho: 'Pessoas sem limite', para: 'Para operação grande, com direção e outros sistemas.', antes: 'Tudo do Clínica, e', mais: ['Margem de cada procedimento', 'Ligação com outros sistemas'] },
+  { id: 'essencial', nome: 'Essencial', tamanho: 'Até 5 pessoas', para: 'Para quem atende sozinho ou está começando a equipe.', antes: 'Já vem com', mais: ['O sistema da sua profissão', 'Assistente que marca e cobra', 'Agenda, espera e confirmação', 'Assinatura com o seu certificado A1', 'Caixa, recibo e Pix com QR', 'Link do paciente no celular'] },
+  { id: 'clinica', nome: 'Clínica', tamanho: 'Até 25 pessoas', para: 'Para a casa com recepção, vários profissionais e gerência.', antes: 'Tudo do Essencial, e', mais: ['Pix que se confirma sozinho', 'Rotinas com a mensagem pronta', 'Paciente marca pelo link', 'Assinar tudo de uma vez', 'Repasse de cada profissional', 'Previsão de caixa e pasta do contador'] },
+  { id: 'rede', nome: 'Rede', tamanho: 'Pessoas sem limite', para: 'Para operação grande, com direção e outros sistemas.', antes: 'Tudo do Clínica, e', mais: ['Margem de cada procedimento', 'Ligação com outros sistemas'] },
 ];
 const T = [1, 1, 1];
 const C = [0, 1, 1];

@@ -6,9 +6,13 @@ const todos = <T extends Element>(s: string, de: ParentNode = document): T[] => 
 /** O endereço do site sem o `www`: é dele que saem o da abertura e o de cada clínica. */
 const BASE = location.host.replace(/^www\./, '');
 
-const abertura = (area?: string): string => `${location.protocol}//abrir.${BASE}/abrir/${area ? `?area=${area}` : ''}`;
+/** Leva a profissão da página e o plano do cartão: quem já escolheu aqui não escolhe de novo lá. */
+const abertura = (d: DOMStringMap): string => {
+  const leva = (['area', 'plano'] as const).flatMap((k) => (d[k] ? [`${k}=${d[k]}`] : [])).join('&');
+  return `${location.protocol}//abrir.${BASE}/abrir/${leva && `?${leva}`}`;
+};
 function ligaAbrir(a: HTMLAnchorElement): void {
-  a.href = abertura(a.dataset['area']);
+  a.href = abertura(a.dataset);
 }
 todos<HTMLAnchorElement>('[data-abrir]').forEach(ligaAbrir);
 

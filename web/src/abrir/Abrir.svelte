@@ -8,7 +8,7 @@
   import Nascendo from './Nascendo.svelte';
   import PopTermos from './PopTermos.svelte';
   import { resolve } from './conta';
-  import { areaDoEndereco, doSite, enderecoDe, entradaDe, faltaNaSenha, focoDe, fotoDe, jeitoDe, manda, pinFraco, telefoneBonito, UFS, type Comeco, type Endereco } from './dados';
+  import { areaDoEndereco, cabem, doSite, enderecoDe, entradaDe, faltaNaSenha, focoDe, fotoDe, jeitoDe, manda, pinFraco, planoDoEndereco, telefoneBonito, UFS, type Comeco, type Endereco } from './dados';
 
   /** A clínica nasce em quatro perguntas, e ao lado ela vai se formando com o que se escreve. */
   type Onde = 'area' | 'clinica' | 'pessoa' | 'acesso' | 'pedido' | 'pediu' | 'pronta';
@@ -20,7 +20,7 @@
   let fora = $state('');
   let vencido = $state(false);
   let onde = $state<Onde>('area');
-  let f = $state({ area: null as AreaId | null, jeito: null as 'sozinho' | 'equipe' | null, nome: '', slug: '', pessoa: '', atende: true, conselho: '', numero: '', uf: '', email: '', telefone: '' });
+  let f = $state({ area: null as AreaId | null, jeito: null as 'sozinho' | 'equipe' | null, plano: null as string | null, nome: '', slug: '', pessoa: '', atende: true, conselho: '', numero: '', uf: '', email: '', telefone: '' });
   let senha = $state('');
   let pin = $state('');
   let ve = $state(false);
@@ -37,6 +37,8 @@
   let titulo = $state<HTMLElement>();
 
   const area = $derived(c?.areas?.find((a) => a.id === f.area) ?? null);
+  /** Escolha guardada de outra visita só vale se ainda estiver na lista. */
+  const plano = $derived(c?.planos?.find((p) => p.id === f.plano) ?? c?.planos?.find((p) => p.id === c!.plano) ?? null);
   const jeito = $derived(c?.jeito ?? f.jeito ?? jeitoDe(f.area));
   const atende = $derived(jeito === 'sozinho' || f.atende);
   const conselho = $derived(area?.conselhos.includes(f.conselho) ? f.conselho : (area?.conselhos[0] ?? ''));
@@ -80,6 +82,7 @@
     if (c.area) f.area = c.area;
     onde = c.area ? 'clinica' : 'area';
     guarda = segredo;
+    f.plano = planoDoEndereco(busca, c.planos ?? []) ?? f.plano;
     // Quem escolheu a profissão no site não escolhe de novo, e pode voltar para trocar.
     const doSiteVeio = c.area ? null : areaDoEndereco(busca, c.areas ?? []);
     if (doSiteVeio) {
@@ -142,7 +145,7 @@
     if (c) void manda('passo', { visita: c.visita, passo: 5 }).catch(() => {});
     try {
       const r = await manda<{ slug: string; passe: string | null }>('criar', {
-        visita: c!.visita, area: f.area, jeito, nome: f.nome, slug: f.slug, pessoa: f.pessoa, atende,
+        visita: c!.visita, area: f.area, jeito, plano: plano?.id, nome: f.nome, slug: f.slug, pessoa: f.pessoa, atende,
         registro: pedeRegistro ? { conselho, numero: f.numero, uf: f.uf } : null,
         email: f.email, senha, pin, termos, conta: conta ? await conta : null,
       }, true);
@@ -168,7 +171,7 @@
   async function pedeEntrada(): Promise<void> {
     indo = true;
     try {
-      await manda('pedido', { visita: c!.visita, nome: f.pessoa, telefone: f.telefone, clinica: f.nome, area: f.area, conta: conta ? await conta : null }, true);
+      await manda('pedido', { visita: c!.visita, nome: f.pessoa, telefone: f.telefone, clinica: f.nome, area: f.area, plano: plano?.id, conta: conta ? await conta : null }, true);
       guarda = null;
       sessionStorage.removeItem(GUARDA);
       await vai('pediu');
@@ -186,6 +189,16 @@
 </script>
 
 {#snippet voltar(para: Onde)}<button type="button" class="bt solto" onclick={() => vai(para)}>Voltar</button>{/snippet}
+{#snippet oPlano(i: number)}
+  {#if c && plano && c.planos.length > 1}
+    <div class="campo sobe" style:--i={i}><span id="plano">O plano</span>
+      <div class="planos" role="radiogroup" aria-labelledby="plano">
+        {#each c.planos as p (p.id)}<button type="button" role="radio" aria-checked={p.id === plano.id} onclick={() => (f.plano = p.id)}><b>{p.nome}</b><small>{cabem(p)}</small></button>{/each}
+      </div>
+      <span class="diz">{c.teste_dias ? `${c.teste_dias} dias para testar, sem cobrança. ` : ''}<a class="trecho" href="{doSite()}planos/" target="_blank" rel="noopener">Ver o que cada um tem</a></span>
+    </div>
+  {/if}
+{/snippet}
 {#snippet pergunta(t: string, p: string)}<div class="sobe"><h1 tabindex="-1" bind:this={titulo}>{t}</h1><p class="apoio">{p}</p></div>{/snippet}
 
 <header class="alto">
@@ -247,6 +260,7 @@
               <span class="diz">{jeito === 'sozinho' ? 'Sem recados, salas nem equipe no menu.' : 'Recepção, recados e salas entram no menu.'}</span>
             </div>
           {/if}
+          {@render oPlano(4)}
         {:else if onde === 'pessoa'}
           {@render pergunta('E você, quem é?', atende ? 'Seu nome e seu registro saem no papel que você assina.' : 'Você cuida da clínica. Quem atende entra depois, com o próprio registro.')}
           <label class="campo sobe" style:--i="1"><span>Seu nome</span><input class="entrada" data-foco maxlength="120" autocomplete="name" bind:value={f.pessoa} /></label>
@@ -279,6 +293,7 @@
           <label class="campo sobe" style:--i="1"><span>Seu nome</span><input class="entrada" data-foco maxlength="120" autocomplete="name" bind:value={f.pessoa} /></label>
           <label class="campo sobe" style:--i="2"><span>Nome da clínica</span><input class="entrada" maxlength="80" autocomplete="organization" bind:value={f.nome} /></label>
           <label class="campo sobe" style:--i="3"><span>WhatsApp, com DDD</span><input class="entrada" type="tel" inputmode="tel" autocomplete="tel-national" value={f.telefone} oninput={(e) => { f.telefone = telefoneBonito(e.currentTarget.value); e.currentTarget.value = f.telefone; }} /></label>
+          {@render oPlano(4)}
         {:else if onde === 'pediu'}
           {@render pergunta('Recebemos', `${primeiro(f.pessoa.trim())}, o link da ${f.nome.trim()} chega no seu WhatsApp quando alguém da Silvea aprovar. Pode fechar esta página.`)}
         {:else}
@@ -293,7 +308,7 @@
         </div>
       {/if}
     </form>
-    <Nascendo area={area} {jeito} nome={f.nome.trim()} endereco={f.slug ? enderecoDe(f.slug) : ''} pessoa={onde === 'area' || onde === 'clinica' ? '' : f.pessoa.trim()} registro={pedeRegistro && f.numero && f.uf ? `${conselho} ${f.numero.trim().toUpperCase()} ${f.uf}` : ''} {atende} pronta={onde === 'pronta'} teste={c.teste_dias} {onde} />
+    <Nascendo area={area} {jeito} nome={f.nome.trim()} endereco={f.slug ? enderecoDe(f.slug) : ''} pessoa={onde === 'area' || onde === 'clinica' ? '' : f.pessoa.trim()} registro={pedeRegistro && f.numero && f.uf ? `${conselho} ${f.numero.trim().toUpperCase()} ${f.uf}` : ''} {atende} pronta={onde === 'pronta'} teste={c.teste_dias} plano={plano?.nome ?? ''} {onde} />
   </main>
 {:else}
   <main class="so espera" role="status"><Gota t={44} /><span class="so-leitor">Abrindo</span></main>
@@ -464,6 +479,51 @@
   .texto {
     min-height: 21px;
     color: var(--tinta-2);
+  }
+  .planos {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .planos button {
+    display: grid;
+    gap: 2px;
+    align-content: center;
+    min-height: 60px;
+    padding: 9px 12px;
+    border: 1px solid var(--linha-forte);
+    border-radius: var(--r);
+    background: var(--papel);
+    text-align: left;
+    transition:
+      transform 220ms var(--curva),
+      background-color 180ms,
+      box-shadow 180ms;
+  }
+  .planos button:hover {
+    transform: translateY(-2px);
+  }
+  .planos button[aria-checked='true'] {
+    background: var(--suave);
+    box-shadow: inset 0 0 0 2px var(--cor);
+    border-color: transparent;
+  }
+  .planos b {
+    font-weight: 600;
+  }
+  .planos small {
+    color: var(--tinta-2);
+    font-size: 12.5px;
+    font-weight: 400;
+    line-height: 1.3;
+  }
+  @media (max-width: 420px) {
+    .planos {
+      grid-template-columns: 1fr;
+    }
+    .planos button {
+      min-height: 48px;
+    }
   }
   .escolha {
     display: flex;

@@ -14,6 +14,7 @@ mod chegada;
 mod clinicas;
 mod cobranca;
 mod convites;
+mod correio;
 mod dev;
 mod entrar;
 mod erros;
@@ -38,6 +39,8 @@ mod termos;
 mod tropecos;
 mod uso;
 
+pub use abertura::DO_SITE as PLANOS_DO_SITE;
+pub use correio::manda_ja;
 pub use sistema::{bate_ja, bate_sempre, confere_ja};
 
 use std::{sync::Arc, time::Duration};
@@ -167,6 +170,7 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/tarefas-da-equipe", get(afazeres::lista).post(afazeres::poe))
         .route("/plataforma/tarefas-da-equipe/{id}", patch(afazeres::muda).delete(afazeres::tira))
         .route("/plataforma/provedores/{id}", get(provedores::um).put(provedores::muda))
+        .route("/plataforma/provedores/{id}/provar", post(correio::prova))
         .route("/plataforma/ligacoes", get(ligacoes::lista))
         .route("/plataforma/ligacoes/{id}/parar", post(ligacoes::para))
         .route("/plataforma/ligacoes/{id}/voltar", post(ligacoes::volta))

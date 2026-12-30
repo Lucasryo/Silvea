@@ -48,7 +48,7 @@ const capaArtigo = (g) => `<img src="/src/vitrine/artigos/${g.caminho}.avif" wid
 const gota = (veio = '#fff') =>
   `<svg width="26" height="26" viewBox="3 6.4 40 40" aria-hidden="true"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B"/><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="${veio}" stroke-width="4.4"/></g></svg>`;
 
-const abrir = (texto, classe = 'bt', area = '') => `<a class="${classe}" href="/abrir/" data-abrir${area ? ` data-area="${area}"` : ''}>${texto}</a>`;
+const abrir = (texto, classe = 'bt', area = '', plano = '') => `<a class="${classe}" href="/abrir/" data-abrir${area ? ` data-area="${area}"` : ''}${plano ? ` data-plano="${plano}"` : ''}>${texto}</a>`;
 const conversar = (texto, classe = 'bt claro', clinica = '') => `<a class="${classe}" href="#" data-contato${clinica ? ` data-clinica="${clinica}"` : ''} hidden>${texto}</a>`;
 
 const topo = () => `
@@ -231,7 +231,7 @@ const controle = () => `<div class="na-paisagem">${foto('fisioterapia', '', 'fun
 /* ---------- planos ---------- */
 const planos = (nivel = 'h3') => `<ul class="planos">${PLANOS.map((p, i) => `
           <li data-revela${i === 1 ? ' class="meio"' : ''}><${nivel}>${p.nome}</${nivel}><p class="tamanho">${p.tamanho}</p><p>${p.para}</p>
-            ${abrir(`Testar ${TESTE} dias`)}
+            ${abrir(`Testar ${TESTE} dias`, 'bt', '', p.id)}
             <p class="antes">${p.antes}</p><ul>${p.mais.map((m) => `<li>${m}</li>`).join('')}</ul></li>`).join('')}
         </ul>`;
 const celula = (v) => (typeof v === 'string' ? `<td>${v}</td>` : v ? '<td><i class="tem"></i><span class="so-leitor">Incluído</span></td>' : '<td><i class="nao"></i><span class="so-leitor">Não incluído</span></td>');

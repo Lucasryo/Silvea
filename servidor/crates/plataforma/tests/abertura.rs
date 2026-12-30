@@ -484,3 +484,91 @@ async fn o_fim_do_teste_e_uma_pessoa_que_decide(dono: PgPool) {
         "sem_teste"
     );
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_plano_escolhido_no_site_e_o_que_a_clinica_recebe(dono: PgPool) {
+    let b = banca(dono).await;
+    let t = entra(&b).await;
+    let plano = |slug: &'static str| {
+        let dono = b.dono.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "select plano_id from contratos k join clinicas c on c.id = k.clinica_id where c.slug = $1",
+            )
+            .bind(slug)
+            .fetch_one(&dono)
+            .await
+            .unwrap()
+        }
+    };
+    let ids = |v: &Value| -> Vec<String> {
+        v["planos"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap().to_owned()).collect()
+    };
+    // O que o site mostra é o que a página oferece, e a lista daqui é a de lá.
+    let site: serde_json::Map<String, Value> =
+        serde_json::from_str(include_str!("../../../../web/src/vitrine/no-site.json")).unwrap();
+    let mut do_site: Vec<&str> = site.keys().map(String::as_str).collect();
+    let mut daqui = plataforma::PLANOS_DO_SITE.to_vec();
+    do_site.sort_unstable();
+    daqui.sort_unstable();
+    assert_eq!(do_site, daqui);
+
+    // O convite já diz o plano: a página mostra só ele, e trocar por fora não passa.
+    let c = convida(&b, &t, json!({})).await;
+    let (_, v) = fora(&b, "/abertura/comeco", json!({ "convite": c["segredo"] })).await;
+    assert_eq!((ids(&v), &v["plano"]), (vec!["essencial".to_owned()], &json!("essencial")));
+    let f = ficha(&v["visita"], "do-convite");
+    let (st, r) = fora(&b, "/abertura/criar", com(f.clone(), "plano", json!("rede"))).await;
+    assert_eq!((st, codigo(&r)), (S::UNPROCESSABLE_ENTITY, "fora_do_convite"));
+    assert_eq!(fora(&b, "/abertura/criar", com(f, "plano", json!("essencial"))).await.0, S::CREATED);
+    assert_eq!(plano("do-convite").await, "essencial");
+
+    // Sem convite, escolhe entre os do site. Plano combinado com uma clínica só não aparece nem se pede.
+    sqlx::query(
+        "insert into planos (id, nome, preco, usuarios_ate) values ('combinado', 'Combinado', 90000, 3)",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    sqlx::query("update abertura_porta set porta = 'aberta', plano_id = 'clinica', por_dia = 9")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let (_, v) = fora(&b, "/abertura/comeco", json!({})).await;
+    assert_eq!(
+        (ids(&v), &v["plano"]),
+        (["essencial", "clinica", "rede"].map(String::from).to_vec(), &json!("clinica"))
+    );
+    assert!(!v.to_string().contains("preco"), "preço não sai para fora: {v}");
+    let f = com(ficha(&v["visita"], "da-porta"), "conta", json!(acha_a_conta(&v["enigma"]["sal"])));
+    for inventado in ["combinado", "gratis", ""] {
+        let (st, r) = fora(&b, "/abertura/criar", com(f.clone(), "plano", json!(inventado))).await;
+        assert_eq!((st, codigo(&r)), (S::UNPROCESSABLE_ENTITY, "plano_desconhecido"), "{inventado}");
+    }
+    assert_eq!(fora(&b, "/abertura/criar", com(f, "plano", json!("rede"))).await.0, S::CREATED);
+    assert_eq!(plano("da-porta").await, "rede");
+    // Quem não disse nada fica com o da porta, como antes.
+    let (_, v) = fora(&b, "/abertura/comeco", json!({})).await;
+    let f = com(ficha(&v["visita"], "sem-dizer"), "conta", json!(acha_a_conta(&v["enigma"]["sal"])));
+    assert_eq!(fora(&b, "/abertura/criar", f).await.0, S::CREATED);
+    assert_eq!(plano("sem-dizer").await, "clinica");
+
+    // Em fila, o plano vai com o pedido, o painel vê, e o convite de quem aprova sai com ele.
+    sqlx::query("update abertura_porta set porta = 'fila'").execute(&b.dono).await.unwrap();
+    for (quer, sai) in [(json!("rede"), "rede"), (Value::Null, "clinica")] {
+        zera(&b).await;
+        let (_, v) = fora(&b, "/abertura/comeco", json!({})).await;
+        let pedido = json!({ "visita": v["visita"], "nome": "Lia Prado", "telefone": "(11) 90000-0000", "clinica": "Horta Dois",
+            "area": "nutricao", "plano": quer, "conta": acha_a_conta(&v["enigma"]["sal"]) });
+        let (_, r) = fora(&b, "/abertura/pedido", com(pedido.clone(), "plano", json!("combinado"))).await;
+        assert_eq!(codigo(&r), "plano_desconhecido");
+        assert_eq!(fora(&b, "/abertura/pedido", pedido).await.0, S::ACCEPTED);
+        let (_, v) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
+        assert_eq!((v["pedidos"].as_array().unwrap().len(), &v["pedidos"][0]["plano"]), (1, &quer));
+        let rota =
+            format!("/plataforma/abertura/pedidos/{}/aprovar", v["pedidos"][0]["id"].as_str().unwrap());
+        assert_eq!(painel(&b, &t, "POST", &rota, None).await.0, S::CREATED);
+        let (_, v) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
+        assert_eq!(v["convites"][0]["plano"], json!(sai));
+    }
+}

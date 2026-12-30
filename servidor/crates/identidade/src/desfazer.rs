@@ -120,6 +120,14 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/acessos/encerrar", Sem("A pessoa entra de novo com a senha dela.")),
     ("POST", "/entrar/ligar", Sem(FATOR)),
     ("POST", "/entrar/chegada", Sem("Entrar não muda nada da clínica.")),
+    ("POST", "/entrar/esqueci", Sem("Só manda um link para o e-mail da pessoa. Nada muda até ela usar.")),
+    (
+        "POST",
+        "/entrar/nova-senha",
+        Sem("Segredo não se guarda para voltar. Peça outro link e troque de novo."),
+    ),
+    ("POST", "/eu/email/codigo", Sem("Só manda o código para o e-mail da pessoa.")),
+    ("POST", "/eu/email/confirmar", Sem("Diz que o e-mail é da pessoa. Mudou o e-mail, confirma o novo.")),
     (
         "POST",
         "/teste/visto",

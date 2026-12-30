@@ -44,6 +44,9 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
 hmac = "0.13"
 hdrhistogram = { version = "7.6", default-features = false }
+# E-mail por SMTP, com qualquer serviço que a Silvea contratar. Montar a mensagem à mão (acento, quebra de linha,
+# cabeçalho) é onde se erra e se abre injeção. A mesma cifra do resto (ring) e as raízes que o banco já trazia.
+lettre = { version = "0.11.27", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "ring", "webpki-roots"] }
 mimalloc = { version = "0.1", default-features = false }
 moka = { version = "0.12", features = ["future"] }
 # Lê o XML de dentro da planilha. Já vinha junto de outra dependência, e não abre entidade externa.

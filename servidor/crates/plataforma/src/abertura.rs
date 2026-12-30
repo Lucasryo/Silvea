@@ -121,6 +121,38 @@ async fn porta(tx: &mut Tx, prende: bool) -> Resposta<Porta> {
     Ok(p)
 }
 
+/// Os planos que o site mostra, os mesmos de `web/src/vitrine/no-site.json`. Plano combinado com uma clínica só mora no
+/// painel e não aparece para quem está de fora.
+pub const DO_SITE: &[&str] = &["essencial", "clinica", "rede"];
+
+#[derive(sqlx::FromRow, serde::Serialize)]
+struct Plano {
+    id: String,
+    nome: String,
+    ate: Option<i32>,
+}
+
+/// O que dá para escolher na página. Se a porta usa um plano que não está no site, é ele e pronto. Preço não sai daqui.
+async fn oferta(tx: &mut Tx, da_porta: &str) -> Resposta<Vec<Plano>> {
+    let quais = if DO_SITE.contains(&da_porta) { DO_SITE.to_vec() } else { vec![da_porta] };
+    Ok(sqlx::query_as(
+        "select id, nome, usuarios_ate as ate from planos where id = any($1) order by usuarios_ate nulls last, id",
+    )
+    .bind(quais)
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
+/// O plano que a pessoa escolheu, ou o da porta. O que não está na lista da página não entra por fora dela.
+async fn escolhido(tx: &mut Tx, da_porta: String, quer: Option<&str>) -> Resposta<String> {
+    let Some(quer) = quer.filter(|q| *q != da_porta) else { return Ok(da_porta) };
+    if oferta(tx, &da_porta).await?.iter().any(|p| p.id == quer) {
+        Ok(quer.to_owned())
+    } else {
+        Err(Erro::invalido("plano_desconhecido", "Escolha um dos planos da lista."))
+    }
+}
+
 #[derive(Deserialize)]
 pub struct Comeco {
     convite: Option<String>,
@@ -159,6 +191,11 @@ pub async fn comeco(
     if modo == "fechada" {
         return Ok(Json(json!({ "porta": "fechada" })));
     }
+    let plano = convite.as_ref().map_or(p.plano_id.as_str(), |c| c.plano_id.as_str());
+    let mut planos = oferta(&mut tx, plano).await?;
+    if convite.is_some() {
+        planos.retain(|p| p.id == plano);
+    }
     let (token, resumo) = novo_token()?;
     let id = novo_id();
     sqlx::query(
@@ -179,6 +216,7 @@ pub async fn comeco(
     Ok(Json(json!({
         "porta": modo, "visita": token, "teste_dias": teste, "areas": areas,
         "area": convite.as_ref().and_then(|c| c.area.clone()), "jeito": convite.as_ref().and_then(|c| c.jeito.clone()),
+        "plano": plano, "planos": planos,
         "enigma": convite.is_none().then(|| json!({ "sal": id, "bits": BITS })),
     })))
 }
@@ -423,6 +461,8 @@ pub struct Abrir {
     visita: String,
     area: String,
     jeito: String,
+    /// O escolhido na página. Sem ele, vale o do convite ou o da porta.
+    plano: Option<String>,
     nome: String,
     slug: String,
     pessoa: String,
@@ -528,11 +568,11 @@ pub async fn criar(
         return de_novo(tx, c).await;
     }
     exige_conta(&v, a.conta)?;
-    entrada(&mut tx, &v, false, area, jeito).await?;
+    entrada(&mut tx, &v, false, area, &a).await?;
     tx.commit().await?;
 
-    let senha_hash = senha::embaralha(a.senha).await?;
-    let pin_hash = senha::embaralha(a.pin).await?;
+    let senha_hash = senha::embaralha(a.senha.clone()).await?;
+    let pin_hash = senha::embaralha(a.pin.clone()).await?;
 
     let mut tx = casa.tx().await?;
     // Presa a visita, dois toques no botão viram uma clínica só.
@@ -540,7 +580,7 @@ pub async fn criar(
     if let Some(c) = v.clinica_id {
         return de_novo(tx, c).await;
     }
-    let e = entrada(&mut tx, &v, true, area, jeito).await?;
+    let e = entrada(&mut tx, &v, true, area, &a).await?;
     let (id, usuario) = (novo_id(), novo_id());
     sqlx::query("insert into clinicas (id, slug, nome) values ($1, $2, $3)")
         .bind(id)
@@ -622,11 +662,16 @@ struct Entrada {
 }
 
 /// Por onde esta visita entra: o convite dela, ou a porta. Com `gasta`, conta o uso, na mesma transação da criação.
-async fn entrada(tx: &mut Tx, v: &Visita, gasta: bool, area: &AreaDaSaude, jeito: &str) -> Resposta<Entrada> {
+async fn entrada(tx: &mut Tx, v: &Visita, gasta: bool, area: &AreaDaSaude, a: &Abrir) -> Resposta<Entrada> {
+    let quer = a.plano.as_deref();
     let Some(convite) = v.convite_id else {
         let p = porta(tx, gasta).await?;
         return match p.porta.as_str() {
-            "aberta" => Ok(Entrada { plano_id: p.plano_id, teste_dias: Some(p.teste_dias), para: None }),
+            "aberta" => Ok(Entrada {
+                plano_id: escolhido(tx, p.plano_id, quer).await?,
+                teste_dias: Some(p.teste_dias),
+                para: None,
+            }),
             "fila" => Err(Erro::conflito("so_fila", "Hoje a entrada é por pedido. Deixe o seu contato.")),
             _ => Err(Erro::conflito("porta_fechada", "Hoje só dá para abrir com um convite.")),
         };
@@ -644,10 +689,13 @@ async fn entrada(tx: &mut Tx, v: &Visita, gasta: bool, area: &AreaDaSaude, jeito
         .await?
         .ok_or_else(convite_nao_vale)?;
     // O que quem vendeu fixou não se troca pela página.
-    if c.area.is_some_and(|x| x != area.id) || c.jeito.is_some_and(|x| x != jeito) {
+    if c.area.is_some_and(|x| x != area.id)
+        || c.jeito.is_some_and(|x| x != a.jeito)
+        || quer.is_some_and(|x| x != c.plano_id)
+    {
         return Err(Erro::invalido(
             "fora_do_convite",
-            "Este convite já diz a profissão e o jeito da clínica.",
+            "Este convite já diz a profissão, o jeito e o plano da clínica.",
         ));
     }
     Ok(Entrada { plano_id: c.plano_id, teste_dias: c.teste_dias, para: Some(c.para) })
@@ -660,6 +708,7 @@ pub struct Pedido {
     telefone: String,
     clinica: String,
     area: String,
+    plano: Option<String>,
     conta: Option<u64>,
 }
 
@@ -685,13 +734,19 @@ pub async fn pede(
         return Ok(StatusCode::ACCEPTED);
     }
     exige_conta(&v, p.conta)?;
-    if v.convite_id.is_some() || porta(&mut tx, false).await?.porta == "fechada" {
+    let porta = porta(&mut tx, false).await?;
+    if v.convite_id.is_some() || porta.porta == "fechada" {
         return Err(Erro::conflito("porta_fechada", "Hoje só dá para abrir com um convite."));
     }
+    // Quem não escolheu fica sem plano dito: vale o que a porta tiver no dia da resposta.
+    let plano = match p.plano.as_deref() {
+        Some(quer) => Some(escolhido(&mut tx, porta.plano_id, Some(quer)).await?),
+        None => None,
+    };
     sqlx::query(
         "with velhos as (delete from abertura_pedidos where em < now() - interval '90 days'), \
               v as (update abertura_visitas set pediu = true, mexida_em = now() where id = $6) \
-         insert into abertura_pedidos (id, nome, telefone, clinica, area) values ($1, $2, $3, $4, $5)",
+         insert into abertura_pedidos (id, nome, telefone, clinica, area, plano_id) values ($1, $2, $3, $4, $5, $7)",
     )
     .bind(novo_id())
     .bind(nome)
@@ -699,6 +754,7 @@ pub async fn pede(
     .bind(clinica)
     .bind(area.id)
     .bind(v.id)
+    .bind(plano)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

@@ -131,6 +131,8 @@ const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("aceites", "o que se aceitou não se reescreve"),
     ("abertura_visitas", "o caminho de quem abriu a clínica, da plataforma"),
     ("chegada_passes", "segredo de acesso"),
+    ("correio", "a fila do e-mail, que se apaga e se refaz sozinha"),
+    ("emails_confirmados", "a pessoa prova de novo quando o e-mail muda"),
     ("senhas_provisorias", "some quando a pessoa escolhe a própria"),
     ("sessoes", "quem está dentro agora"),
     ("videos", "abre e encerra na própria consulta, e o sim do paciente não se reescreve"),

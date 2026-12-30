@@ -13,6 +13,8 @@
   import Trava from './pecas/Trava.svelte';
   import Vazio from './pecas/Vazio.svelte';
   import Entrar from './telas/Entrar.svelte';
+  import { doLink } from './acesso/caixa';
+  import type { Falta } from './acesso/tipos';
 
   let erro = $state('');
   /** O endereço não é de nenhuma clínica: quase sempre foi uma letra errada. */
@@ -39,6 +41,11 @@
       }
     }
   }
+  /** O link de quem esqueceu a senha. Sai do endereço na hora: quem olhar a tela, ou o histórico, não leva a chave. */
+  const doEmail = location.pathname === '/entrar' ? doLink(location.hash) : null;
+  let nova = $state(doEmail);
+  if (doEmail) history.replaceState(null, '', '/entrar');
+  let daSenha = $state.raw<{ email: string; falta?: Falta; recado?: string } | null>(null);
   function falhou(e: unknown): void {
     semClinica = ehErro(e, 'nao_encontrado');
     erro = recado(e);
@@ -103,8 +110,10 @@
   });
 </script>
 
-{#if pronto && rota.caminho === '/entrar' && sessao.clinica}
-  <Entrar clinica={sessao.clinica} />
+{#if pronto && rota.caminho === '/entrar' && sessao.clinica && nova}
+  {#await import('./acesso/SenhaNova.svelte') then { default: SenhaNova }}<SenhaNova clinica={sessao.clinica} token={nova} onentrou={() => rota.vai('/', true)} onporta={(v) => { daSenha = v; nova = null; }} />{/await}
+{:else if pronto && rota.caminho === '/entrar' && sessao.clinica}
+  <Entrar clinica={sessao.clinica} veio={daSenha} />
 {:else if pronto && sessao.eu?.senha_provisoria}
   {#await import('./acesso/SenhaPropria.svelte') then { default: SenhaPropria }}<SenhaPropria eu={sessao.eu} />{/await}
 {:else if pronto && sessao.eu && sessao.clinica && Casa}

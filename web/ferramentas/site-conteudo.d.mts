@@ -7,3 +7,4 @@ export const PEDIDOS: { quem: string; chave: string; frases: [string, string][] 
 export const PROFISSOES: { id: string; area: string; caminho: string; nome: string; cenas: Cena[]; casa: { texto: string } }[];
 export const COMPARA: [string, [string, string | null, (0 | 1 | string)[]][]][];
 export const SEM_NO_PLANO: string[][];
+export const PLANOS: { id: string; nome: string; tamanho: string; para: string; antes: string; mais: string[] }[];

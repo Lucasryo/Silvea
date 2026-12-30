@@ -17,23 +17,24 @@ use crate::{
     quem::Manda,
 };
 
-const SEGREDO: &str = "provedor/email";
+pub const SEGREDO: &str = "provedor/email";
 
-fn so_email(id: &str) -> Resposta<()> {
+pub fn so_email(id: &str) -> Resposta<()> {
     if id == "email" { Ok(()) } else { Err(Erro::NaoEncontrado) }
 }
 
 async fn le(tx: &mut Tx) -> Resposta<Value> {
     let v: Option<J<Value>> = sqlx::query_scalar(
         "select jsonb_build_object('id', id, 'ligado', ligado, 'final', final, 'remetente', campos -> 'remetente', 'servidor', campos -> 'servidor', \
-            'porta', campos -> 'porta', 'usuario', campos -> 'usuario', 'mudou_em', mudou_em, 'versao', versao) from plataforma_provedores where id = 'email'",
+            'porta', campos -> 'porta', 'usuario', campos -> 'usuario', 'mudou_em', mudou_em, 'versao', versao, \
+            'usado_em', usado_em, 'ultimo_erro', ultimo_erro, 'esperando', correio_esperando()) from plataforma_provedores where id = 'email'",
     )
     .fetch_optional(&mut **tx)
     .await?;
     Ok(v.map_or_else(
         || {
             json!({ "id": "email", "ligado": false, "final": null, "remetente": null, "servidor": null, "porta": null,
-                "usuario": null, "mudou_em": null, "versao": 0 })
+                "usuario": null, "mudou_em": null, "versao": 0, "usado_em": null, "ultimo_erro": null, "esperando": 0 })
         },
         |v| v.0,
     ))

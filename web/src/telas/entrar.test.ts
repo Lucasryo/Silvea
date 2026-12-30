@@ -10,3 +10,10 @@ test('do e-mail, o Tab cai na senha, e Esqueci a senha vem logo depois dela', ()
   expect(ajuda).toBeLessThan(entra);
   expect(tela).not.toContain('tabindex');
 });
+
+// Sem quem mande e-mail, a tela não promete um link que não vai chegar.
+test('o link só aparece onde a Silvea manda e-mail', () => {
+  const [com, link, sem, gerencia] = ['{#if clinica.recupera}', '<Esqueci {email} />', '{:else}<div class="pilha">', 'Fale com a gerência'].map((x) => tela.indexOf(x)) as [number, number, number, number];
+  expect(com).toBeGreaterThan(0);
+  expect([com, link, sem, gerencia]).toEqual([com, link, sem, gerencia].toSorted((a, b) => a - b));
+});

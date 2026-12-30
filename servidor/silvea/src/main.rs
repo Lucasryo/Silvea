@@ -99,6 +99,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .map(|v| Cofre::novo(&v))
             .transpose()?,
         rele: Rele::le(&le("SILVEA_RELE", String::new())?, &le("SILVEA_RELE_SEGREDO", String::new())?)?,
+        porta: le("SILVEA_PORTA", 8081)?,
+        correio_pasta: env::var_os("SILVEA_CORREIO_PASTA").filter(|v| !v.is_empty()).map(Into::into),
         banco_url,
     };
     if config.cofre.is_none() {
@@ -106,6 +108,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     if config.rele.is_none() {
         tracing::info!("sem SILVEA_RELE: vídeo só entre aparelhos que se alcançam sozinhos");
+    }
+    if config.correio_pasta.is_some() {
+        // Numa pasta do servidor, o link de senha de todo mundo ficaria à mão de quem abrisse o disco.
+        if config.cookie_seguro {
+            return Err("SILVEA_CORREIO_PASTA só vale no computador de quem desenvolve".into());
+        }
+        tracing::warn!("o e-mail cai na pasta de SILVEA_CORREIO_PASTA e não sai");
     }
     let ia = ia::do_ambiente()?;
     if let Ok(pem) = env::var("SILVEA_RAIZ_DE_TESTE") {
@@ -133,7 +142,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let avisos = tokio::spawn(ligacoes::trabalha(app.clone(), parou));
 
     // Resposta curta sai na hora, sem esperar encher um pacote.
-    let porta = TcpListener::bind(("0.0.0.0", le("SILVEA_PORTA", 8081)?)).await?.tap_io(|c| {
+    let porta = TcpListener::bind(("0.0.0.0", app.config.porta)).await?.tap_io(|c| {
         let _ = c.set_nodelay(true);
     });
     tracing::info!(endereco = %porta.local_addr()?, "no ar");

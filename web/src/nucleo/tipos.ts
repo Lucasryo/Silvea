@@ -16,6 +16,8 @@ export interface Clinica {
   suspensa?: boolean;
   /** O que a tela pública pergunta a quem chega, pelas áreas da clínica. */
   chave?: 'nascimento' | 'telefone' | 'as_duas';
+  /** Quem esqueceu a senha recebe um link por e-mail. Sem isto, fala com a gerência. */
+  recupera?: boolean;
 }
 export type Cargo = 'Recepcao' | 'Profissional' | 'Enfermagem' | 'Financeiro' | 'Gerencia';
 export type Permissao =
@@ -26,7 +28,7 @@ export type Permissao =
   | 'GerenciarLotesTiss' | 'BaixarGuia'
   | 'GerenciarEquipe' | 'VerAuditoria' | 'DesfazerDosOutros' | 'ReceberNoBalcao' | 'GerenciarCampanhas' | 'GerenciarLigacoes' | 'RegistrarRotina';
 export interface Eu {
-  usuario: { id: Id; nome: string; email: string; cargo: Cargo; profissional_id: Id | null; /** Falso para quem nunca criou. Servidor antigo não diz. */ tem_pin?: boolean; /** Nulo para quem não atende. */ tem_conselho?: boolean | null };
+  usuario: { id: Id; nome: string; email: string; cargo: Cargo; profissional_id: Id | null; /** Falso para quem nunca criou. Servidor antigo não diz. */ tem_pin?: boolean; /** Nulo para quem não atende. */ tem_conselho?: boolean | null; /** Nulo quando a Silvea ainda não manda e-mail: não há o que pedir. */ email_confirmado?: boolean | null };
   clinica: Clinica;
   permissoes: string[];
   modulos: string[];

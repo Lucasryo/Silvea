@@ -157,9 +157,13 @@ const verAtend = (c, a) => { const p = gente(c, a.paciente_id); return { id: a.i
 
 /** [método, caminho, permissão, o que faz] */
 const ROTAS = [
-  ['GET', '/eu', null, ({ c, u }) => ({ usuario: { id: u.id, nome: u.nome, email: u.email, cargo: u.cargo, profissional_id: c.profs.find((p) => p.usuario_id === u.id)?.id ?? null }, clinica: c.dados, permissoes: PADRAO[u.cargo], modulos: c.modulos.filter((m) => m.padrao !== 'em_breve' && (m.padrao === 'fixo' || m.estado !== 'desligado')).map((m) => m.id) })],
+  ['GET', '/eu', null, ({ c, u }) => ({ usuario: { id: u.id, nome: u.nome, email: u.email, cargo: u.cargo, profissional_id: c.profs.find((p) => p.usuario_id === u.id)?.id ?? null, email_confirmado: u.confirmou ?? false }, clinica: c.dados, permissoes: PADRAO[u.cargo], modulos: c.modulos.filter((m) => m.padrao !== 'em_breve' && (m.padrao === 'fixo' || m.estado !== 'desligado')).map((m) => m.id) })],
   ['PUT', '/eu/pin', null, ({ u, b }) => { if (b.senha !== u.senha) throw new Erro(422, 'senha_errada', 'A senha não confere.'); u.pin = b.pin; }],
   ['PUT', '/eu/senha', null, ({ u, b }) => { if (b.atual !== u.senha) throw new Erro(422, 'senha_errada', 'A senha de agora não confere.'); u.senha = b.nova; }],
+  ['POST', '/eu/conferir', null, ({ u, b }) => { if (b.senha !== u.senha) throw new Erro(422, 'senha_errada', 'A senha não confere.'); }],
+  // Nenhuma mensagem sai daqui: o código é sempre 123456.
+  ['POST', '/eu/email/codigo', null, () => {}],
+  ['POST', '/eu/email/confirmar', null, ({ u, b }) => { if (b.codigo !== '123456') throw new Erro(422, 'codigo_errado', 'O código não confere.'); if (b.senha !== u.senha) throw new Erro(422, 'senha_errada', 'A senha não confere.'); u.confirmou = true; }],
   ['GET', '/modulos', 'ConfigurarModulos', ({ c }) => ({ itens: c.modulos })],
   ['PUT', '/modulos/:id', 'ConfigurarModulos', ({ c, p, b }) => {
     const m = c.modulos.find((x) => x.id === p.id); if (!m) throw NAO(); if (m.versao !== b.versao) throw VELHA();
@@ -252,7 +256,10 @@ createServer(async (req, res) => {
     const c = CLINICAS[(req.headers.host ?? '').split('.')[0]] ?? CLINICAS.lumiar;
     if (req.method !== 'GET' && req.headers['x-silvea'] !== '1') throw new Erro(403, 'sem_acesso', 'Pedido sem a marca.');
     const b = corpo ? JSON.parse(corpo) : {};
-    if (rota === '/clinica') return manda(200, c.dados);
+    if (rota === '/clinica') return manda(200, { ...c.dados, recupera: true });
+    if (rota === '/entrar/esqueci') return manda(204);
+    // O link do servidor falso: `/entrar#nova=` e 64 vezes a letra a. Troca a senha da primeira pessoa da clínica.
+    if (rota === '/entrar/nova-senha') { if (b.token !== 'a'.repeat(64)) throw new Erro(422, 'link_vencido', 'Este link venceu ou já foi usado. Peça outro.'); c.usuarios[0].senha = b.nova; return manda(200, { email: c.usuarios[0].email }); }
     if (rota === '/entrar') {
       const u = c.usuarios.find((x) => x.email === b.email?.trim().toLowerCase());
       if (!u || u.senha !== b.senha) { if (++ERROS >= 5) { ERROS = 0; throw new Erro(429, 'muitas_tentativas', 'Muitas tentativas. Espere 60 segundos.', 60); } throw new Erro(422, 'entrada_errada', 'E-mail ou senha não conferem.'); }

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { resolve, serve, sha256 } from './conta';
-import { areaDoEndereco, faltaNaSenha, focoDe, fotoDe, pinFraco, telefoneBonito, type AreaAberta } from './dados';
+import { areaDoEndereco, faltaNaSenha, focoDe, fotoDe, pinFraco, planoDoEndereco, cabem, telefoneBonito, type AreaAberta } from './dados';
 
 const hex = (v: Uint32Array): string => [...v].map((x) => x.toString(16).padStart(8, '0')).join('');
 
@@ -33,5 +33,10 @@ describe('o que se escreve', () => {
   it('a profissão escolhida no site só vale se estiver aberta', () => {
     const abertas = [{ id: 'fono', nome: 'Fonoaudiologia', texto: '', conselhos: [] }] satisfies AreaAberta[];
     expect([areaDoEndereco('?area=fono', abertas), areaDoEndereco('?area=medica', abertas), areaDoEndereco('', abertas)]).toEqual(['fono', null, null]);
+  });
+  it('o plano tocado no site chega escolhido, e só se estiver à venda', () => {
+    const planos = [{ id: 'essencial', nome: 'Essencial', ate: 5 }, { id: 'rede', nome: 'Rede', ate: null }];
+    expect(['?area=fono&plano=rede', '?plano=gratis', ''].map((b) => planoDoEndereco(b, planos))).toEqual(['rede', null, null]);
+    expect(planos.map(cabem)).toEqual(['Até 5 pessoas', 'Pessoas sem limite']);
   });
 });

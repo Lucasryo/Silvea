@@ -8,6 +8,7 @@ mod equipe;
 mod fator;
 mod modulos;
 mod plano;
+mod recupera;
 mod senha;
 mod teste;
 
@@ -26,6 +27,8 @@ pub fn rotas() -> Router<App> {
         .route("/eu/pin", put(senha::pin))
         .route("/eu/senha", put(senha::senha))
         .route("/eu/conferir", post(senha::confere))
+        .route("/eu/email/codigo", post(recupera::codigo))
+        .route("/eu/email/confirmar", post(recupera::confirma))
         .route("/modulos", get(modulos::lista))
         .route("/modulos/{id}", put(modulos::muda))
         .route("/modulos/{id}/pedir", post(modulos::pede))
@@ -40,6 +43,8 @@ pub fn rotas() -> Router<App> {
         .route("/acessos", get(acessos::lista))
         .route("/acessos/encerrar", post(acessos::encerra))
         .route("/entrar/chegada", post(entrar::chegada))
+        .route("/entrar/esqueci", post(recupera::esqueci))
+        .route("/entrar/nova-senha", post(recupera::nova_senha))
         .route("/teste/visto", post(teste::visto))
         .route("/entrar/ligar", post(entrar::liga))
         .route("/entrar/codigo", post(entrar::codigo))
