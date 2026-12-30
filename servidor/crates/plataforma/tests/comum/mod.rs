@@ -1,4 +1,6 @@
 #![allow(clippy::unwrap_used, dead_code)]
+pub mod stripe;
+
 use apoio::{Banca, codigo_de};
 use axum::http::{HeaderMap, StatusCode as S, header};
 use nucleo::novo_id;
@@ -20,6 +22,7 @@ pub async fn banca(dono: PgPool) -> Banca {
         let mede = axum::middleware::from_fn_with_state(app.clone(), nucleo::medidas::mede);
         plataforma::rotas(&app)
             .merge(plataforma::rota_do_tropeco())
+            .merge(plataforma::rotas_da_assinatura(&app))
             .merge(plataforma::rotas_da_abertura(&app))
             .merge(identidade::rotas())
             .route("/quebra/{id}", axum::routing::get(quebra))

@@ -22,6 +22,8 @@
   // svelte-ignore state_referenced_locally
   let tutor = $state.raw<Tutor | null>(deQuem);
   let novo = $state<{ nome: string; telefone: string; cpf: string; email: string } | null>(null);
+  let acha = $state<ReturnType<typeof AchaTutor>>();
+  let digitado = $state('');
   let erro = $state('');
   let onde = $state<'' | 'nome' | 'tutor' | 'fone'>('');
   let indo = $state(false);
@@ -32,12 +34,26 @@
   const id = completa ?? uuid7();
   const repetido = $derived(tutor?.animais.find((x) => x.nome.trim().toLowerCase() === a.nome.trim().toLowerCase()));
 
+  const comNumero = (t: string): boolean => /^[\d\s()+-]{6,}$/.test(t);
+  const comeca = (t: string): void => void (novo = { nome: comNumero(t) ? '' : t, telefone: comNumero(t) ? telefone(t) : '', cpf: '', email: '' });
+  /** Escreveu o nome e foi direto ao botão: ninguém com esse nome, é tutor novo. Havendo, a pessoa diz se é um deles. */
+  async function doDigitado(): Promise<boolean> {
+    const t = digitado.trim();
+    indo = true;
+    const l = await le<{ itens: Tutor[] }>(`/tutores?busca=${encodeURIComponent(t)}`).then((r) => r.itens, (x: unknown) => void (erro = recado(x)));
+    indo = false;
+    if (l?.length) [onde, erro] = ['tutor', 'Toque em quem é o tutor na lista, ou em Novo tutor.'];
+    if (l?.length) acha?.abre();
+    if (l && !l.length) comeca(t);
+    return Boolean(l && !l.length);
+  }
   async function salva(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     erro = onde = '';
     if (!a.nome.trim()) return void ((onde = 'nome'), (erro = 'Escreva o nome do animal.'));
     if (a.idadeRuim) return void (erro = 'Confira a idade.');
-    if (!tutor && !novo?.nome.trim()) return void ((onde = 'tutor'), (erro = 'Diga quem é o tutor.'));
+    if (indo || (!tutor && !novo && digitado.trim().length > 1 && !(await doDigitado()))) return;
+    if (!tutor && !novo?.nome.trim()) return void ((onde = 'tutor'), (erro = novo ? 'Escreva o nome do tutor.' : 'Diga quem é o tutor.'));
     if (!tutor && novo?.telefone.trim() && !telefoneCerto(novo.telefone)) return void ((onde = 'fone'), (erro = `Telefone: ${TELEFONE_PEDE}`));
     indo = true;
     try {
@@ -55,7 +71,6 @@
     }
     indo = false;
   }
-  const comNumero = (t: string): boolean => /^[\d\s()+-]{6,}$/.test(t);
 </script>
 
 <form class="pilha" onsubmit={salva}>
@@ -71,7 +86,7 @@
       <label class="campo"><span>E-mail</span><input class="entrada" type="email" bind:value={novo.email} autocomplete="off" maxlength="160" /></label>
     </div>
   {:else}
-    <AchaTutor escolhido={tutor} onescolhe={(t) => (tutor = t)} onnovo={(t) => (novo = { nome: comNumero(t) ? '' : t, telefone: comNumero(t) ? telefone(t) : '', cpf: '', email: '' })} />
+    <AchaTutor bind:this={acha} bind:texto={digitado} escolhido={tutor} onescolhe={(t) => (tutor = t)} onnovo={comeca} />
   {/if}
   {#if sessao.eu?.convenios && !completa}
     <Escolhe valor={convenio} onmuda={(x) => { if (x !== convenio) numero = validade = ''; convenio = x; }} />

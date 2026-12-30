@@ -5,10 +5,12 @@
   import type { Tutor } from '../tipos';
 
   /** Procura quem já é tutor pelo nome ou telefone. Não achou, o que foi digitado já vira o cadastro novo. */
-  interface Props { escolhido: Tutor | null; onescolhe: (t: Tutor | null) => void; onnovo?: ((digitado: string) => void) | undefined; fora?: string }
-  const { escolhido, onescolhe, onnovo, fora = '' }: Props = $props();
+  interface Props { escolhido: Tutor | null; onescolhe: (t: Tutor | null) => void; onnovo?: ((digitado: string) => void) | undefined; fora?: string; /** O que está escrito e ainda não virou escolha. */ texto?: string }
+  let { escolhido, onescolhe, onnovo, fora = '', texto = $bindable('') }: Props = $props();
   const id = $props.id();
-  let texto = $state('');
+  let campo = $state<HTMLInputElement>();
+  /** Volta ao campo com a lista aberta. */
+  export const abre = (): void => campo?.focus();
   let itens = $state.raw<Tutor[] | null>(null);
   let vez = $state(0);
   let erro = $state('');
@@ -45,7 +47,7 @@
 {:else}
   <div class="campo acha">
     <label for={id}>Tutor</label>
-    <input {id} class="entrada" role="combobox" aria-expanded={Boolean(itens)} aria-controls="{id}-l" aria-activedescendant={itens ? `${id}-${vez}` : undefined} autocomplete="off" placeholder="Nome ou telefone" bind:value={texto} oninput={digita} onkeydown={tecla} onfocus={() => !itens && digita()} onblur={() => { n++; clearTimeout(t); itens = null; }} />
+    <input {id} bind:this={campo} class="entrada" role="combobox" aria-expanded={Boolean(itens)} aria-controls="{id}-l" aria-activedescendant={itens ? `${id}-${vez}` : undefined} autocomplete="off" placeholder="Nome ou telefone" bind:value={texto} oninput={digita} onkeydown={tecla} onfocus={() => !itens && digita()} onblur={() => { n++; clearTimeout(t); itens = null; }} />
     {#if itens}
       <ul id="{id}-l" role="listbox" aria-label="Tutores">
         {#each itens as x, i (x.id)}<li id="{id}-{i}" role="option" aria-selected={vez === i} class={{ vez: vez === i }} onpointerdown={(e) => { e.preventDefault(); escolhe(i); }} onpointermove={() => (vez = i)}><b>{x.nome}</b><small>{[x.telefone && telefone(x.telefone), x.animais.length ? `traz ${lista(x.animais.map((a) => a.nome))}` : 'sem animal ainda'].filter(Boolean).join(', ')}</small></li>{/each}

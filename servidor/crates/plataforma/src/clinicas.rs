@@ -440,7 +440,7 @@ pub async fn muda(
         }
     }
     let mudou = sqlx::query(
-        "update contratos set plano_id = coalesce($3, plano_id), situacao = coalesce($4, situacao), \
+        "update contratos set plano_id = coalesce($3, plano_id), situacao = coalesce($4, situacao), por_cobranca = por_cobranca and $4::text is null, \
            passo = coalesce($5, passo), area = coalesce($6, area), responsavel = coalesce($7, responsavel), \
            aviso = case when $8::text is not null then $8 when $4 in ('ativa','implantacao') then null else aviso end, \
            telefone = case when $9::text is null then telefone else nullif($9, '') end, \

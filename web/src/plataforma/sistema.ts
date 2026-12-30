@@ -53,7 +53,7 @@ export interface SaudeInteira {
 export const tamanho = (mb: number): string => (mb >= 1024 ? `${(mb / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} GB` : `${mb} MB`);
 
 export type SituacaoFatura = 'aberta' | 'paga' | 'perdoada';
-export interface Fatura { id: Id; nome: string; responsavel: string; telefone: string | null; email: string | null; contrato: string; plano: string; valor: Centavos; combinado: boolean; vence: Dia; situacao: SituacaoFatura; em: Dia | null; como: string | null; versao: number }
+export interface Fatura { id: Id; nome: string; responsavel: string; telefone: string | null; email: string | null; contrato: string; plano: string; valor: Centavos; combinado: boolean; vence: Dia; situacao: SituacaoFatura; em: Dia | null; como: string | null; versao: number; /** O Stripe cobra: ninguém marca o pagamento à mão. */ sozinha?: boolean }
 export interface Mes { mes: Dia; hoje: Dia; itens: Fatura[]; meses: { mes: Dia; recebido: Centavos }[] }
 export const atraso = (f: Pick<Fatura, 'situacao' | 'vence'>, hoje: Dia): number => (f.situacao === 'aberta' ? Math.max(0, Math.round((Date.parse(hoje) - Date.parse(f.vence)) / 86_400_000)) : 0);
 /** O lembrete que uma pessoa manda, com as palavras já prontas. Nunca sai sozinho. */

@@ -26,8 +26,10 @@ use crate::senha::{Achar, SENHA_MAX, tenta};
 
 #[derive(Serialize)]
 pub struct Publica {
-    #[serde(flatten)]
-    clinica: Arc<Clinica>,
+    id: Uuid,
+    slug: String,
+    nome: String,
+    fuso: String,
     /// O que a tela pública pergunta a quem chega: `nascimento`, `telefone` do tutor, ou `as_duas`.
     chave: &'static str,
     /// Quem esqueceu a senha recebe um link por e-mail. Desligado, a tela manda falar com a gerência.
@@ -40,7 +42,16 @@ pub async fn clinica(State(app): State<App>, DoEndereco(c): DoEndereco) -> Respo
         sqlx::query_scalar("select areas from clinica_areas").fetch_optional(&mut *tx).await?;
     let recupera = app.correio_ligado(&mut tx).await?;
     tx.commit().await?;
-    Ok(Json(Publica { chave: areas::chave_do_link(&casa.unwrap_or_default()), recupera, clinica: c }))
+    // Que a clínica está só para leitura é assunto de quem entra: vai no `/eu`.
+    let Clinica { id, slug, nome, fuso, .. } = Arc::unwrap_or_clone(c);
+    Ok(Json(Publica {
+        id,
+        slug,
+        nome,
+        fuso,
+        chave: areas::chave_do_link(&casa.unwrap_or_default()),
+        recupera,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -408,6 +419,7 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     .fetch_one(&mut *tx)
     .await?;
     let teste = crate::teste::prazo(&mut tx, &s).await?;
+    let assinatura = crate::teste::assinatura(&mut tx, &s).await?;
     let correio = app.correio_ligado(&mut tx).await?;
     tx.commit().await?;
     let mut usuario = json!(quem(&s));
@@ -431,6 +443,7 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         "jeito": e.jeito,
         // Só para quem cuida do sistema, e só enquanto a clínica está em teste.
         "teste": teste,
+        "assinatura": assinatura,
         // Clínica só particular não vê nada de convênio.
         "convenios": e.convenios,
     })))

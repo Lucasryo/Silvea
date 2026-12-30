@@ -41,6 +41,8 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
             "abertura_porta",
             "alimento_palavras",
             "alimentos",
+            // O aviso de quem cobra chega antes de se saber de que clínica é, e sem dizer.
+            "assinatura_avisos",
             "clinicas",
             "ligacoes_paradas",
             "medicamentos",

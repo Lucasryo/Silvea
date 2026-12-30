@@ -1,0 +1,125 @@
+//! O lado da Silvea nas assinaturas: quem deixa só para leitura é uma pessoa, e só depois do prazo.
+#![allow(clippy::unwrap_used)]
+mod comum;
+use axum::http::StatusCode as S;
+use comum::{banca, codigo, contrata, entra};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+async fn assina(b: &apoio::Banca, casa: usize, situacao: &str, ha: i32) {
+    sqlx::query(
+        "insert into assinaturas (clinica_id, fornecedor, cliente, fora, situacao, plano_id, valor, atrasada_desde) \
+         values ($1, 'stripe', 'cus_' || $1, 'sub_' || $1, $2, 'essencial', 100, \
+           case when $2 in ('atrasada', 'cancelada') then (now() at time zone 'America/Sao_Paulo')::date - $3 end)",
+    )
+    .bind(b.casas[casa].id)
+    .bind(situacao)
+    .bind(ha)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn leitura_so_depois_de_sete_dias_e_de_madrugada(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let pede = async |m: &str, r: &str, v: Option<Value>| {
+        let (st, _, r) = b.pede_cru("painel", Some(&c), m, r, v).await;
+        (st, r)
+    };
+    assina(&b, 0, "atrasada", 6).await;
+    assina(&b, 1, "ativa", 0).await;
+    let rota = format!("/plataforma/clinicas/{}/assinatura", b.casas[0].id);
+    let item = async || pede("GET", "/plataforma/assinaturas", None).await.1["itens"][0].clone();
+    let i = item().await;
+    assert_eq!(
+        (&i["situacao"], &i["dias_atraso"], &i["pode_leitura"]),
+        (&json!("atrasada"), &json!(6), &json!(false))
+    );
+    let marca = json!({ "versao": 1, "faz": "leitura", "aviso": "Falta um pagamento." });
+    assert_eq!(codigo(&pede("POST", &rota, Some(marca.clone())).await.1), "cedo_demais");
+    sqlx::query("update assinaturas set atrasada_desde = atrasada_desde - 1").execute(&b.dono).await.unwrap();
+    assert_eq!(item().await["pode_leitura"], true);
+    let (_, r) = pede("POST", &rota, Some(json!({ "versao": 1, "faz": "leitura" }))).await;
+    assert_eq!(r["erro"]["codigo"].as_str().map(str::is_empty), Some(false), "sem aviso não vai: {r}");
+    let (st, r) = pede("POST", &rota, Some(marca.clone())).await;
+    assert_eq!((st, &r["so_leitura"], &r["pode_leitura"]), (S::OK, &json!(false), &json!(false)), "{r}");
+    // Três da manhã de amanhã, no relógio da clínica.
+    let certo: bool = sqlx::query_scalar(
+        "select (a.leitura_em at time zone c.fuso) = (now() at time zone c.fuso)::date + 1 + time '03:00' \
+         from assinaturas a join clinicas c on c.id = a.clinica_id where a.clinica_id = $1",
+    )
+    .bind(b.casas[0].id)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert!(certo);
+    assert_eq!(codigo(&pede("POST", &rota, Some(marca)).await.1), "versao_antiga");
+    let (st, r) = pede("POST", &rota, Some(json!({ "versao": 2, "faz": "desiste" }))).await;
+    assert_eq!((st, &r["leitura_em"], &r["pode_leitura"]), (S::OK, &Value::Null, &json!(true)), "{r}");
+    let parada: bool =
+        sqlx::query_scalar("select bool_or(suspensa) from clinicas").fetch_one(&b.dono).await.unwrap();
+    assert!(!parada, "marcar não para ninguém na hora");
+    let mudas: i64 =
+        sqlx::query_scalar("select count(*) from plataforma_historico where acao = 'mexeu_assinatura'")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(mudas, 2);
+    // Quem o fornecedor cobra não é dado como pago à mão, e perdoar continua podendo.
+    let mes = format!("/plataforma/cobranca/{}/2026-12", b.casas[1].id);
+    let paga = |s: &str| Some(json!({ "versao": 0, "situacao": s, "valor": 100, "em": "2026-12-10" }));
+    assert_eq!(codigo(&pede("PUT", &mes, paga("paga")).await.1), "cobra_sozinho");
+    assert_eq!(pede("PUT", &mes, paga("perdoada")).await.0, S::OK);
+    let l = pede("GET", "/plataforma/cobranca?mes=2026-12", None).await.1;
+    assert!(l["itens"].as_array().unwrap().iter().all(|i| i["sozinha"] == true), "{l}");
+    // Papel que não cuida de dinheiro só olha.
+    sqlx::query("update plataforma_usuarios set papel = 'atendimento'").execute(&b.dono).await.unwrap();
+    assert_eq!(pede("POST", &rota, Some(json!({ "versao": 3, "faz": "cancela" }))).await.0, S::FORBIDDEN);
+    assert_eq!(pede("GET", "/plataforma/provedores/cobranca", None).await.0, S::FORBIDDEN);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_chave_fica_no_cofre_e_nao_desliga_com_gente_assinando(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let r = "/plataforma/provedores/cobranca";
+    let pede = async |m: &str, v: Option<Value>| {
+        let (st, _, r) = b.pede_cru("painel", Some(&c), m, r, v).await;
+        (st, r)
+    };
+    let v = pede("GET", None).await.1;
+    assert_eq!((&v["ligado"], &v["versao"]), (&json!(false), &json!(0)));
+    assert!(v["avisos_em"].as_str().unwrap().contains("//abrir."), "{v}");
+    let chave = format!("rk_{}_{}", "test", "a".repeat(20) + "9Z8Y");
+    let aviso = format!("whsec_{}", "b".repeat(20));
+    let liga = |ch: &str, av: &str, versao: i32| json!({ "versao": versao, "ligado": true, "chave": ch, "aviso": av });
+    assert_eq!(
+        codigo(&pede("PUT", Some(liga("pk_errada_aaaaaaaaaaaaaa", &aviso, 0))).await.1),
+        "chave_invalida"
+    );
+    assert_eq!(codigo(&pede("PUT", Some(liga(&chave, "", 0))).await.1), "falta_segredo");
+    let (st, v) = pede("PUT", Some(liga(&chave, &aviso, 0))).await;
+    assert_eq!(
+        (st, &v["final"], &v["teste"], &v["versao"]),
+        (S::OK, &json!("9Z8Y"), &json!(true), &json!(1)),
+        "{v}"
+    );
+    assert!(!v.to_string().contains(&chave) && !v.to_string().contains(&aviso));
+    let cru: Vec<u8> = sqlx::query_scalar("select segredo from plataforma_provedores where id = 'cobranca'")
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    assert!(!String::from_utf8_lossy(&cru).contains("9Z8Y"));
+    // Em branco mantém o que havia.
+    assert_eq!(pede("PUT", Some(json!({ "versao": 1, "ligado": true }))).await.1["final"], "9Z8Y");
+    assina(&b, 0, "ativa", 0).await;
+    let desliga = Some(json!({ "versao": 2, "ligado": false }));
+    assert_eq!(codigo(&pede("PUT", desliga.clone()).await.1), "tem_assinatura");
+    sqlx::query("update assinaturas set situacao = 'cancelada'").execute(&b.dono).await.unwrap();
+    let v = pede("PUT", desliga).await.1;
+    assert_eq!((&v["ligado"], &v["final"]), (&json!(false), &Value::Null), "{v}");
+}

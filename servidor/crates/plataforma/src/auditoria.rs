@@ -61,6 +61,8 @@ const ASSUNTOS: [(&str, &[&str]); 7] = [
         &[
             "mudou_plano",
             "marcou_mensalidade",
+            "mexeu_assinatura",
+            "assinatura_mudou",
             "deu_desconto",
             "tirou_desconto",
             "pos_gasto",

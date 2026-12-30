@@ -246,7 +246,7 @@
   }
 </script>
 
-<Pop capa="agenda" titulo={nova !== null ? 'Ficha nova' : espera ? 'Marcar' : curto ? `Marcar ${diaFalado(dia, sessao.hoje)}, às ${hora(min)}` : `Marcar às ${hora(min)}`} sub={nova !== null ? 'O nome já basta para começar.' : curto ? '' : espera ? alta(diaFalado(dia, sessao.hoje)) : `${alta(diaFalado(dia, sessao.hoje))}, ${agenda.prof(prof)?.curto ?? ''}${agenda.salas.length > 1 ? `, ${agenda.nomeSala(salaFinal).toLowerCase()}` : ''}`} {de} largura={420} {onfecha}>
+<Pop capa="agenda" titulo={nova !== null ? 'Ficha nova' : espera ? 'Marcar' : curto ? `Marcar ${diaFalado(dia, sessao.hoje)}, às ${hora(min)}` : `Marcar às ${hora(min)}`} sub={nova !== null ? (pal.bicho ? 'O nome do animal e o do tutor já bastam.' : 'O nome já basta para começar.') : curto ? '' : espera ? alta(diaFalado(dia, sessao.hoje)) : `${alta(diaFalado(dia, sessao.hoje))}, ${agenda.prof(prof)?.curto ?? ''}${agenda.salas.length > 1 ? `, ${agenda.nomeSala(salaFinal).toLowerCase()}` : ''}`} {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     {#if nova !== null}
       <NovoPaciente nome={nova} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} />

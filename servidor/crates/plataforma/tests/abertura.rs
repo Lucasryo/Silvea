@@ -33,7 +33,7 @@ fn ficha(visita: &Value, slug: &str) -> Value {
     json!({
         "visita": visita, "area": "nutricao", "jeito": "sozinho", "nome": "Clínica Quintal Verde", "slug": slug,
         "pessoa": "Lia Prado", "atende": true, "registro": { "conselho": "CRN", "numero": "12345", "uf": "SP" },
-        "email": "Lia@quintal.exemplo", "senha": "uma frase bem comprida", "pin": "4815", "termos": "2026-12-24",
+        "email": "Lia@quintal.exemplo", "senha": "uma frase bem comprida", "pin": "4815", "termos": "2026-12-30",
     })
 }
 fn com(mut v: Value, campo: &str, novo: Value) -> Value {
@@ -144,7 +144,7 @@ async fn do_convite_ate_dentro_da_clinica(dono: PgPool) {
     );
 
     assert_eq!(conta(&b, "select count(*) from expedientes e join clinicas c on c.id = e.clinica_id and c.slug = 'quintal-verde'").await, 5);
-    assert_eq!(conta(&b, "select count(*) from aceites where versao = '2026-12-24'").await, 1);
+    assert_eq!(conta(&b, "select count(*) from aceites where versao = '2026-12-30'").await, 1);
     let (_, v) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
     assert_eq!(
         (&v["funil"]["criou"], &v["funil"]["paciente"], &v["convites"][0]["estado"]),

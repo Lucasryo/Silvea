@@ -61,7 +61,7 @@ export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo:
 export type Vai = (m: Mudanca, texto: string, volta: Mudanca) => Promise<boolean>;
 export const muda = (c: ClinicaDaPlataforma, m: Mudanca): Promise<ClinicaDaPlataforma> => pede('PATCH', `/plataforma/clinicas/${c.id}`, { versao: c.versao, ...m }, { repete: false });
 
-interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number }
+interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number; assinatura?: string; cobra?: number | null }
 /** Quem fez. A clínica que se abriu sozinha não tem ninguém da Silvea por trás. */
 export const quemFez = (r: Pick<RegistroPlataforma, 'quem' | 'acao'>): string => r.quem ?? (r.acao === 'abriu_clinica' ? 'A própria clínica' : 'O servidor');
 /** O que cada registro conta. A mudança de contrato diz só o que mudou. */
@@ -127,6 +127,18 @@ function contaChegada(x: Record<string, unknown>): string {
   if (de?.quem !== para?.quem) return para?.quem ? `pôs ${para.quem} para cuidar da chegada` : 'deixou a chegada sem ninguém cuidando';
   return `levou a chegada para ${ETAPAS[para?.etapa ?? ''] ?? 'outra etapa'}`;
 }
+const DA_ASSINATURA: Record<string, string> = { espera: 'à espera do primeiro pagamento', marcada: 'marcada para o fim do teste', ativa: 'em dia', atrasada: 'atrasada', cancelada: 'terminada' };
+/** O que o Stripe disse, e o que isso mudou na clínica. Vem a situação sozinha ou a foto do contrato antes e depois. */
+function mudouAssinatura(antes: unknown, depois: unknown): string {
+  const [de, para] = [antes, depois].map((v): Foto => (typeof v === 'string' ? { assinatura: v } : ((v as Foto | null) ?? {})));
+  const nome = (f: Foto | undefined): string => DA_ASSINATURA[f?.assinatura ?? ''] ?? 'sem assinatura';
+  const frases = [
+    de?.assinatura !== para?.assinatura && `viu a assinatura mudar: era ${nome(de)}, agora está ${nome(para)}`,
+    de?.situacao === 'suspensa' && para?.situacao === 'ativa' && 'devolveu a clínica, porque o pagamento entrou',
+    de?.assinatura === para?.assinatura && para?.cobra != null && de?.cobra !== para.cobra && `viu a assinatura passar a ${reais(para.cobra)}`,
+  ].filter(Boolean);
+  return frases.length ? frases.join(', e ') : 'acertou o contrato com o que o Stripe disse';
+}
 /** O que a equipe faz para cuidar do sistema: erros, alertas, chaves, papéis e o que saiu daqui. */
 function daCasa(acao: string, x: Record<string, unknown>): string | null {
   const [nome, titulo] = [String(x.nome ?? ''), String(x.titulo ?? '')];
@@ -180,7 +192,14 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
     case 'mudou_limites_da_clinica': return 'combinou outros limites com a clínica';
     case 'parou_ligacao': return `parou ${nome} em todas as clínicas: ${x.motivo}`;
     case 'voltou_ligacao': return `voltou ${nome} em todas as clínicas`;
-    case 'mudou_provedor': return `${x.ligado ? 'mudou' : 'desligou'} o correio da Silvea`;
+    case 'mudou_provedor': return `${x.ligado ? 'mudou' : 'desligou'} ${x.qual === 'cobranca' ? 'a cobrança' : 'o correio'} da Silvea`;
+    case 'mexeu_assinatura': {
+      const [de, para] = [x.de, x.para] as (number | null | undefined)[];
+      if (x.faz === 'leitura') return `marcou para ficar só para leitura, se não pagar${x.aviso ? `: ${x.aviso}` : ''}`;
+      if (x.faz === 'valor') return `passou a cobrar ${para == null ? 'o valor do contrato' : reais(para)}${de == null ? '' : `, no lugar de ${reais(de)}`}`;
+      return x.faz === 'desiste' ? 'desistiu de deixar só para leitura' : x.faz === 'cancela' ? 'parou de cobrar a assinatura' : 'conferiu a assinatura';
+    }
+    case 'assinatura_mudou': return mudouAssinatura(x.de, x.para);
     default: return null;
   }
 }

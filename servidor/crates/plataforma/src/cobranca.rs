@@ -1,5 +1,5 @@
-//! Planos e mensalidades. A Silvea não cobra nem suspende sozinha: aqui uma pessoa diz o que recebeu, e o painel
-//! mostra quem falta.
+//! Planos e mensalidades. De quem não assina, uma pessoa diz aqui o que recebeu, e o painel mostra quem falta. Quem
+//! assina é cobrado pelo fornecedor (`assinatura`), e a linha do mês se escreve quando o pagamento entra.
 
 use axum::{Json, extract::State};
 use nucleo::{
@@ -142,7 +142,8 @@ pub async fn do_mes(State(casa): State<Casa>, _q: Quem, Busca(f): Busca<DoMes>) 
            select c.id, c.nome, k.responsavel, k.telefone, k.email, k.situacao as contrato, p.nome as plano, \
              coalesce(f.valor, receita_vale(c.id, ($1 + (k.dia_vence - 1))::date), k.valor, p.preco) as valor, k.valor is not null as combinado, \
              ($1 + (k.dia_vence - 1))::date as vence, coalesce(f.situacao, 'aberta') as situacao, f.em, f.como, \
-             coalesce(f.versao, 0) as versao \
+             coalesce(f.versao, 0) as versao, \
+             exists (select from assinaturas a where a.clinica_id = k.clinica_id and a.situacao in ('marcada', 'ativa', 'atrasada')) as sozinha \
            from contratos k join clinicas c on c.id = k.clinica_id join planos p on p.id = k.plano_id \
            left join plataforma_faturas f on f.clinica_id = k.clinica_id and f.mes = $1 \
            where f.mes is not null or (k.situacao in ('ativa','atencao','suspensa') \
@@ -205,6 +206,19 @@ pub async fn marca(
     let como = m.como.as_deref().map(|c| medido(c, 2, 40, "Como pagou")).transpose()?;
     let como = como.filter(|_| m.situacao == "paga");
     let mut tx = casa.tx().await?;
+    // Anotar um Pix à mão enquanto o cartão também é cobrado faria a clínica pagar duas vezes.
+    let sozinha: bool = sqlx::query_scalar(
+        "select exists (select from assinaturas where clinica_id = $1 and situacao in ('marcada', 'ativa', 'atrasada'))",
+    )
+    .bind(clinica)
+    .fetch_one(&mut *tx)
+    .await?;
+    if sozinha && m.situacao == "paga" {
+        return Err(Erro::conflito(
+            "cobra_sozinho",
+            "O fornecedor cobra esta clínica sozinho. Para receber por fora, pare a assinatura antes.",
+        ));
+    }
     let versao: Option<i32> = sqlx::query_scalar(
         "insert into plataforma_faturas as f (clinica_id, mes, situacao, valor, em, como) \
          select k.clinica_id, $2, $3, $4, $5, $6 from contratos k where k.clinica_id = $1 and ($7 = 0 or exists \

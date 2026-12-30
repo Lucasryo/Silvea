@@ -1,0 +1,580 @@
+//! O que o fornecedor contou vira o que vale aqui: a assinatura, o contrato e as faturas, numa transação só. A mesma
+//! foto duas vezes não muda nada, e foto tirada antes da que já valeu não vale mais.
+
+use nucleo::{Erro, Resposta, banco::Tx, eventos::publica};
+use serde_json::{Value, json};
+use sqlx::FromRow;
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use super::fornecedor::{Como, Fatura, Foto, Situacao, SituacaoDaFatura};
+use crate::{Casa, clinicas::historia_de, recursos::hoje};
+
+const AVISO_ATRASADA: &str = "A mensalidade da Silvea está em aberto. Abra Meu plano para acertar.";
+const AVISO_CANCELADA: &str = "A assinatura da Silvea terminou. Abra Meu plano para assinar de novo.";
+
+impl Situacao {
+    pub fn nome(self) -> &'static str {
+        match self {
+            Self::Espera => "espera",
+            Self::Marcada => "marcada",
+            Self::Ativa => "ativa",
+            Self::Atrasada => "atrasada",
+            Self::Cancelada => "cancelada",
+        }
+    }
+}
+impl Como {
+    fn nome(self) -> &'static str {
+        match self {
+            Self::Cartao => "cartao",
+            Self::Boleto => "boleto",
+        }
+    }
+}
+impl SituacaoDaFatura {
+    fn nome(self) -> &'static str {
+        match self {
+            Self::Aberta => "aberta",
+            Self::Paga => "paga",
+            Self::Devolvida => "devolvida",
+            Self::Contestada => "contestada",
+            Self::Perdida => "perdida",
+        }
+    }
+}
+
+/// O que a cobrança pode mudar no contrato.
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
+struct Contrato {
+    situacao: String,
+    plano_id: String,
+    teste_ate: Option<Date>,
+    aviso: Option<String>,
+    por_cobranca: bool,
+}
+
+/// O que se soube da assinatura e interessa ao contrato.
+struct Visto<'a> {
+    situacao: Situacao,
+    /// Ela acabou de chegar a esta situação. Só na chegada a clínica pede atenção: se depois uma pessoa a pôs de volta,
+    /// a próxima pergunta não desfaz.
+    chegou: bool,
+    /// O plano que ela passou a pagar.
+    plano: Option<&'a str>,
+    /// Chegou a hora que uma pessoa marcou, e o que a gerência vai ler.
+    leitura: Option<&'a str>,
+}
+
+/// O contrato como fica. Clínica encerrada não muda, e a que uma pessoa parou por outro motivo continua parada.
+fn decide(c: &Contrato, v: &Visto) -> Contrato {
+    let mut n = c.clone();
+    if c.situacao == "encerrada" {
+        return n;
+    }
+    if let Some(p) = v.plano {
+        n.plano_id = p.into();
+    }
+    if c.situacao == "suspensa" && !c.por_cobranca {
+        return n;
+    }
+    match v.situacao {
+        Situacao::Ativa => {
+            n.teste_ate = None;
+            // Atenção que uma pessoa pôs por outro motivo não atrapalha ninguém, e só ela tira.
+            if c.por_cobranca || c.situacao == "implantacao" {
+                n.situacao = "ativa".into();
+                n.aviso = None;
+                n.por_cobranca = false;
+            }
+        }
+        Situacao::Marcada => {}
+        Situacao::Espera | Situacao::Atrasada | Situacao::Cancelada => {
+            let pede = v.chegou
+                && v.situacao != Situacao::Espera
+                && (c.situacao == "ativa" || (c.situacao == "atencao" && c.por_cobranca));
+            let atrasada = v.situacao == Situacao::Atrasada;
+            let novo = match v.leitura {
+                Some(aviso) => Some(("suspensa", aviso)),
+                None if pede => Some(("atencao", if atrasada { AVISO_ATRASADA } else { AVISO_CANCELADA })),
+                None => None,
+            };
+            if let Some((situacao, aviso)) = novo {
+                n.situacao = situacao.into();
+                n.aviso = Some(aviso.into());
+                n.por_cobranca = true;
+            }
+        }
+    }
+    n
+}
+
+/// Desde quando falta pagar. `terminou` é o dia em que a cancelada acabou.
+fn desde(
+    f: &Foto,
+    antes: Option<Date>,
+    terminou: Option<Date>,
+    teste: Option<Date>,
+    hoje: Date,
+) -> Option<Date> {
+    match f.situacao {
+        Situacao::Marcada | Situacao::Ativa => None,
+        Situacao::Espera => antes,
+        Situacao::Atrasada => antes.or_else(|| {
+            let falta =
+                |x: &&Fatura| matches!(x.situacao, SituacaoDaFatura::Aberta | SituacaoDaFatura::Perdida);
+            let da_fatura = f.faturas.iter().filter(falta).map(|x| x.de).min();
+            Some(f.pago_ate.or(da_fatura).map_or(hoje, |d| d.min(hoje)))
+        }),
+        // Quem cancelou ainda no teste não deve nada até o teste acabar.
+        Situacao::Cancelada => {
+            let terminou = terminou.map_or(hoje, |d| d.min(hoje));
+            match teste {
+                Some(t) if t >= hoje => None,
+                Some(t) => antes.or(Some(terminou.max(t.next_day().unwrap_or(t)))),
+                None => antes.or(Some(terminou)),
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, FromRow)]
+struct Assinatura {
+    fora: Option<String>,
+    situacao: String,
+    plano_id: Option<String>,
+    valor: Option<i64>,
+    como: Option<String>,
+    #[sqlx(rename = "final")]
+    final_do_cartao: Option<String>,
+    pago_ate: Option<Date>,
+    cobra_em: Option<Date>,
+    cancela_em: Option<Date>,
+    atrasada_desde: Option<Date>,
+    leitura_em: Option<OffsetDateTime>,
+    leitura_aviso: Option<String>,
+}
+
+#[derive(FromRow)]
+struct Guardada {
+    #[sqlx(flatten)]
+    a: Assinatura,
+    vencida: bool,
+    visto_em: Option<OffsetDateTime>,
+}
+
+#[derive(FromRow)]
+struct Combinado {
+    #[sqlx(flatten)]
+    c: Contrato,
+    valor: Option<i64>,
+}
+
+/// Já entrou dinheiro por ela?
+fn pagou(f: &Foto) -> bool {
+    use SituacaoDaFatura::{Contestada, Devolvida, Paga};
+    f.faturas.iter().any(|x| x.valor > 0 && matches!(x.situacao, Paga | Devolvida | Contestada))
+}
+
+/// A assinatura como fica. `do_pedido` é o plano e o valor da página que a pessoa acabou de terminar.
+fn como_fica(
+    a: &Assinatura,
+    f: &Foto,
+    do_pedido: Option<&(String, i64)>,
+    teste: Option<Date>,
+    hoje: Date,
+) -> Assinatura {
+    // Boleto que ninguém pagou não é assinatura que terminou: ela nunca começou.
+    let nunca_valeu = f.situacao == Situacao::Cancelada
+        && a.situacao == Situacao::Espera.nome()
+        && a.atrasada_desde.is_none()
+        && !pagou(f);
+    if nunca_valeu {
+        return Assinatura {
+            fora: None,
+            plano_id: None,
+            valor: None,
+            como: None,
+            final_do_cartao: None,
+            pago_ate: None,
+            cobra_em: None,
+            cancela_em: None,
+            ..a.clone()
+        };
+    }
+    let em_dia = matches!(f.situacao, Situacao::Marcada | Situacao::Ativa);
+    let terminou = (f.situacao == Situacao::Cancelada).then(|| a.cancela_em.map_or(hoje, |d| d.min(hoje)));
+    let cancela_em = f.cancela_em.or(terminou);
+    Assinatura {
+        fora: Some(f.fora.clone()),
+        situacao: f.situacao.nome().into(),
+        plano_id: do_pedido.map(|p| p.0.clone()).or_else(|| a.plano_id.clone()),
+        valor: Some(f.valor).filter(|v| *v > 0).or(do_pedido.map(|p| p.1)).or(a.valor),
+        como: f.como.map(|c| c.nome().into()),
+        final_do_cartao: f.final_do_cartao.as_ref().map(|t| t.chars().take(4).collect()),
+        pago_ate: f.pago_ate,
+        cobra_em: f.cobra_em,
+        cancela_em,
+        atrasada_desde: desde(f, a.atrasada_desde, cancela_em, teste, hoje),
+        leitura_em: a.leitura_em.filter(|_| !em_dia),
+        leitura_aviso: a.leitura_aviso.clone().filter(|_| !em_dia),
+    }
+}
+
+/// Deixa tudo como a foto diz. `tentativa` é a página que a pessoa terminou, quando foi por ela que se chegou aqui, e
+/// `perguntada_em` é a hora do banco antes de a pergunta sair.
+pub async fn aplica(
+    casa: &Casa,
+    clinica: Uuid,
+    foto: &Foto,
+    tentativa: Option<Uuid>,
+    perguntada_em: OffsetDateTime,
+) -> Resposta<()> {
+    let mut tx = casa.tx().await?;
+    // Sempre nesta ordem: contrato e depois assinatura.
+    let k: Combinado = sqlx::query_as(
+        "select situacao, plano_id, teste_ate, aviso, por_cobranca, valor from contratos where clinica_id = $1 for update",
+    )
+    .bind(clinica)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)?;
+    let g: Guardada = sqlx::query_as(
+        "select fora, situacao, plano_id, valor, como, final, pago_ate, cobra_em, cancela_em, atrasada_desde, leitura_em, \
+           leitura_aviso, (leitura_em <= now()) is true as vencida, visto_em \
+         from assinaturas where clinica_id = $1 and cliente = $2 for update",
+    )
+    .bind(clinica)
+    .bind(&foto.cliente)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| Erro::Interno("a assinatura veio com outro cliente".into()))?;
+    let outra = g.a.fora.as_deref().is_some_and(|x| x != foto.fora);
+    // Alguém já perguntou depois, ou a clínica já assinou de novo enquanto esta resposta vinha.
+    if g.visto_em.is_some_and(|v| v > perguntada_em) || (outra && tentativa.is_none()) {
+        return Ok(());
+    }
+    let do_pedido: Option<(String, i64)> = sqlx::query_as(
+        "update assinatura_tentativas set situacao = 'paga' where id = $1 and clinica_id = $2 returning plano_id, valor",
+    )
+    .bind(tentativa)
+    .bind(clinica)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let mut a = como_fica(&g.a, foto, do_pedido.as_ref(), k.c.teste_ate, hoje());
+    let trocou = a.fora != g.a.fora;
+    let chegou = a.fora.is_some() && (trocou || a.situacao != g.a.situacao);
+    let comecou = chegou
+        && (trocou || g.a.situacao == Situacao::Espera.nome())
+        && matches!(foto.situacao, Situacao::Marcada | Situacao::Ativa | Situacao::Atrasada);
+    let visto = Visto {
+        situacao: if a.fora.is_some() { foto.situacao } else { Situacao::Espera },
+        chegou,
+        // Só ao começar: depois disso, plano que uma pessoa mudou no painel fica.
+        plano: a.plano_id.as_deref().filter(|_| comecou),
+        leitura: g.a.leitura_aviso.as_deref().filter(|_| g.vencida),
+    };
+    let n = decide(&k.c, &visto);
+    if g.vencida {
+        // Valeu, ou não cabia mais: a marca já foi lida.
+        (a.leitura_em, a.leitura_aviso) = (None, None);
+    }
+    faturas(&mut tx, clinica, foto).await?;
+    grava(&mut tx, clinica, &a, a != g.a, perguntada_em).await?;
+    let do_contrato = n != k.c;
+    let outro_plano = n.plano_id != k.c.plano_id;
+    if do_contrato {
+        // O valor combinado e o desconto eram do plano de antes: no novo vale o que a clínica viu e aceitou pagar.
+        let versao: i32 = sqlx::query_scalar(
+            "update contratos set situacao = $2, plano_id = $3, teste_ate = $4, aviso = $5, por_cobranca = $6, \
+               valor = case when $7 then null else valor end, desconto = case when $7 then null else desconto end, \
+               desconto_ate = case when $7 then null else desconto_ate end, \
+               desconto_motivo = case when $7 then null else desconto_motivo end, \
+               versao = versao + 1 where clinica_id = $1 returning versao",
+        )
+        .bind(clinica)
+        .bind(&n.situacao)
+        .bind(&n.plano_id)
+        .bind(n.teste_ate)
+        .bind(&n.aviso)
+        .bind(n.por_cobranca)
+        .bind(outro_plano)
+        .fetch_one(&mut *tx)
+        .await?;
+        publica(&mut tx, clinica, "cache", clinica, versao).await?;
+        if outro_plano {
+            publica(&mut tx, clinica, "modulos", clinica, versao).await?;
+        }
+    }
+    if do_contrato || chegou || trocou {
+        let diz = |c: &Contrato, valor: Option<i64>, a: &Assinatura| -> Value {
+            json!({ "situacao": c.situacao, "plano": c.plano_id, "valor": valor, "aviso": c.aviso,
+                "assinatura": a.situacao, "cobra": a.valor })
+        };
+        let valor = k.valor.filter(|_| !outro_plano);
+        let d = json!({ "de": diz(&k.c, k.valor, &g.a), "para": diz(&n, valor, &a) });
+        historia_de(&mut tx, None, "assinatura_mudou", clinica, d, None, None).await?;
+    }
+    tx.commit().await?;
+    if do_contrato {
+        casa.app.esquece(clinica).await;
+    }
+    Ok(())
+}
+
+async fn grava(
+    tx: &mut Tx,
+    clinica: Uuid,
+    a: &Assinatura,
+    mudou: bool,
+    visto_em: OffsetDateTime,
+) -> Resposta<()> {
+    sqlx::query(
+        "update assinaturas set fora = $2, situacao = $3, plano_id = $4, valor = $5, como = $6, final = $7, pago_ate = $8, \
+           cobra_em = $9, cancela_em = $10, atrasada_desde = $11, leitura_em = $12, leitura_aviso = $13, visto_em = $14, \
+           versao = versao + $15 where clinica_id = $1",
+    )
+    .bind(clinica)
+    .bind(&a.fora)
+    .bind(&a.situacao)
+    .bind(&a.plano_id)
+    .bind(a.valor)
+    .bind(&a.como)
+    .bind(&a.final_do_cartao)
+    .bind(a.pago_ate)
+    .bind(a.cobra_em)
+    .bind(a.cancela_em)
+    .bind(a.atrasada_desde)
+    .bind(a.leitura_em)
+    .bind(&a.leitura_aviso)
+    .bind(visto_em)
+    .bind(i32::from(mudou))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+fn cabe(t: &str, min: usize, max: usize) -> bool {
+    (min..=max).contains(&t.chars().count())
+}
+
+/// Guarda cada fatura e leva a paga para as contas do painel, no mês em que ela começa.
+async fn faturas(tx: &mut Tx, clinica: Uuid, foto: &Foto) -> Resposta<()> {
+    // A de valor zero é só o fornecedor abrindo o teste.
+    for f in foto.faturas.iter().filter(|f| f.valor > 0 && cabe(&f.fora, 3, 200)) {
+        let paga = f.situacao == SituacaoDaFatura::Paga;
+        let paga_em = f.paga_em.or_else(|| paga.then(|| f.de.min(hoje())));
+        sqlx::query(
+            "insert into assinatura_faturas as f (clinica_id, fora, valor, situacao, de, ate, paga_em, ver) \
+             values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (clinica_id, fora) do update set valor = excluded.valor, \
+               situacao = excluded.situacao, de = excluded.de, ate = excluded.ate, paga_em = excluded.paga_em, \
+               ver = excluded.ver, mudou_em = now() \
+             where (f.valor, f.situacao, f.de, f.ate, f.paga_em, f.ver) is distinct from \
+               (excluded.valor, excluded.situacao, excluded.de, excluded.ate, excluded.paga_em, excluded.ver)",
+        )
+        .bind(clinica)
+        .bind(&f.fora)
+        .bind(f.valor)
+        .bind(f.situacao.nome())
+        .bind(f.de)
+        .bind(f.ate.max(f.de))
+        .bind(paga_em)
+        .bind(f.ver.as_ref().filter(|v| cabe(v, 8, 2000)))
+        .execute(&mut **tx)
+        .await?;
+        if !paga {
+            continue;
+        }
+        // O que uma pessoa perdoou ou já deu como pago fica como ela deixou.
+        sqlx::query(
+            "insert into plataforma_faturas as f (clinica_id, mes, situacao, valor, em, como) \
+             values ($1, date_trunc('month', $2::date)::date, 'paga', $3, $4, $5) \
+             on conflict (clinica_id, mes) do update set situacao = 'paga', valor = excluded.valor, em = excluded.em, \
+               como = excluded.como, versao = f.versao + 1 where f.situacao = 'aberta'",
+        )
+        .bind(clinica)
+        .bind(f.de)
+        .bind(f.valor)
+        .bind(paga_em)
+        .bind(foto.como.map(|c| match c {
+            Como::Cartao => "Cartão",
+            Como::Boleto => "Boleto",
+        }))
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod testes {
+    #![allow(clippy::unwrap_used)]
+    use time::macros::date;
+
+    use super::*;
+
+    const HOJE: Date = date!(2027 - 01 - 20);
+
+    fn contrato(situacao: &str, por_cobranca: bool) -> Contrato {
+        Contrato {
+            situacao: situacao.into(),
+            plano_id: "essencial".into(),
+            teste_ate: (situacao == "implantacao").then_some(date!(2027 - 01 - 13)),
+            aviso: matches!(situacao, "atencao" | "suspensa").then(|| "Recado de antes".into()),
+            por_cobranca,
+        }
+    }
+
+    fn vai(c: &Contrato, situacao: Situacao, chegou: bool, leitura: Option<&str>) -> (String, bool) {
+        let n = decide(c, &Visto { situacao, chegou, plano: None, leitura });
+        assert!(n.situacao != "suspensa" || n.aviso.is_some(), "o banco não aceita parada sem recado");
+        (n.situacao, n.por_cobranca)
+    }
+
+    #[test]
+    fn o_contrato_segue_a_assinatura() {
+        use Situacao::{Ativa, Atrasada, Cancelada, Espera, Marcada};
+        // situação, era da cobrança, o que se soube, acabou de chegar, vira, passa a ser da cobrança
+        let tabela = [
+            ("implantacao", false, Marcada, true, "implantacao", false),
+            ("implantacao", false, Ativa, true, "ativa", false),
+            ("implantacao", false, Espera, true, "implantacao", false),
+            ("implantacao", false, Atrasada, true, "implantacao", false),
+            ("implantacao", false, Cancelada, true, "implantacao", false),
+            ("ativa", false, Ativa, false, "ativa", false),
+            ("ativa", false, Atrasada, true, "atencao", true),
+            ("ativa", false, Cancelada, true, "atencao", true),
+            // Uma pessoa a pôs de volta: a próxima pergunta não desfaz.
+            ("ativa", false, Atrasada, false, "ativa", false),
+            ("atencao", true, Ativa, true, "ativa", false),
+            ("atencao", true, Atrasada, false, "atencao", true),
+            ("atencao", true, Cancelada, true, "atencao", true),
+            // Atenção posta por uma pessoa por outro motivo fica com ela.
+            ("atencao", false, Ativa, true, "atencao", false),
+            ("atencao", false, Atrasada, true, "atencao", false),
+            ("suspensa", true, Ativa, true, "ativa", false),
+            // Pagou depois de só leitura vinda da cobrança, mesmo que a situação lá não tenha mudado aqui.
+            ("suspensa", true, Ativa, false, "ativa", false),
+            ("suspensa", true, Atrasada, false, "suspensa", true),
+            ("suspensa", true, Espera, false, "suspensa", true),
+            // Parada por outro motivo não volta pagando.
+            ("suspensa", false, Ativa, true, "suspensa", false),
+            ("suspensa", false, Cancelada, true, "suspensa", false),
+            ("encerrada", false, Ativa, true, "encerrada", false),
+            ("encerrada", true, Ativa, true, "encerrada", true),
+        ];
+        for (de, era, como, chegou, para, fica) in tabela {
+            let r = vai(&contrato(de, era), como, chegou, None);
+            assert_eq!(r, (para.to_owned(), fica), "{de} {era} {como:?} {chegou}");
+        }
+    }
+
+    #[test]
+    fn so_leitura_e_quando_uma_pessoa_marcou() {
+        let recado = Some("A mensalidade está aberta há dez dias.");
+        for (de, para) in [
+            ("ativa", "suspensa"),
+            ("atencao", "suspensa"),
+            ("implantacao", "suspensa"),
+            ("encerrada", "encerrada"),
+        ] {
+            assert_eq!(vai(&contrato(de, false), Situacao::Atrasada, false, recado).0, para, "{de}");
+        }
+        // Pagou antes da hora: a marca não vale mais.
+        assert_eq!(vai(&contrato("atencao", true), Situacao::Ativa, true, recado), ("ativa".into(), false));
+        assert_eq!(vai(&contrato("ativa", false), Situacao::Marcada, true, recado), ("ativa".into(), false));
+        let n = decide(
+            &contrato("atencao", true),
+            &Visto { situacao: Situacao::Atrasada, chegou: false, plano: None, leitura: recado },
+        );
+        assert_eq!(n.aviso.as_deref(), recado);
+    }
+
+    #[test]
+    fn pagar_acaba_o_teste_e_leva_o_plano() {
+        let v = Visto { situacao: Situacao::Ativa, chegou: true, plano: Some("clinica"), leitura: None };
+        let n = decide(&contrato("implantacao", false), &v);
+        assert_eq!((n.plano_id.as_str(), n.teste_ate, n.aviso), ("clinica", None, None));
+        let n = decide(&contrato("implantacao", false), &Visto { situacao: Situacao::Marcada, ..v });
+        assert_eq!((n.plano_id.as_str(), n.teste_ate), ("clinica", Some(date!(2027 - 01 - 13))));
+    }
+
+    fn guardada(situacao: &str) -> Assinatura {
+        let vale = situacao != "espera";
+        Assinatura {
+            fora: vale.then(|| "sub_1".into()),
+            situacao: situacao.into(),
+            plano_id: vale.then(|| "essencial".into()),
+            valor: vale.then_some(500),
+            como: None,
+            final_do_cartao: None,
+            pago_ate: None,
+            cobra_em: None,
+            cancela_em: None,
+            atrasada_desde: None,
+            leitura_em: None,
+            leitura_aviso: None,
+        }
+    }
+    fn foto(situacao: Situacao) -> Foto {
+        Foto {
+            fora: "sub_1".into(),
+            cliente: "cus_1".into(),
+            situacao,
+            valor: 500,
+            como: Some(Como::Cartao),
+            final_do_cartao: Some("4242".into()),
+            pago_ate: Some(date!(2027 - 01 - 14)),
+            cobra_em: None,
+            cancela_em: None,
+            faturas: vec![],
+        }
+    }
+
+    #[test]
+    fn os_dias_de_atraso_se_contam_do_que_foi_pago() {
+        let ver = |a: &Assinatura, f: &Foto, teste| como_fica(a, f, None, teste, HOJE).atrasada_desde;
+        assert_eq!(ver(&guardada("ativa"), &foto(Situacao::Atrasada), None), Some(date!(2027 - 01 - 14)));
+        // Já contava: a mesma foto amanhã não recomeça.
+        let mut antes = guardada("atrasada");
+        antes.atrasada_desde = Some(date!(2027 - 01 - 02));
+        assert_eq!(ver(&antes, &foto(Situacao::Atrasada), None), antes.atrasada_desde);
+        assert_eq!(ver(&antes, &foto(Situacao::Ativa), None), None);
+        // Terminou depois de atrasar: vale o dia em que o dinheiro faltou.
+        assert_eq!(ver(&antes, &foto(Situacao::Cancelada), None), antes.atrasada_desde);
+        let mut fim = foto(Situacao::Cancelada);
+        fim.cancela_em = Some(date!(2027 - 01 - 18));
+        assert_eq!(ver(&guardada("ativa"), &fim, None), fim.cancela_em);
+        assert_eq!(ver(&guardada("marcada"), &fim, Some(date!(2027 - 01 - 25))), None, "o teste ainda vale");
+        assert_eq!(ver(&guardada("marcada"), &fim, Some(date!(2027 - 01 - 19))), Some(HOJE));
+    }
+
+    #[test]
+    fn boleto_que_ninguem_pagou_nao_e_assinatura_que_terminou() {
+        let mut a = guardada("espera");
+        (a.fora, a.plano_id, a.valor) = (Some("sub_1".into()), Some("clinica".into()), Some(500));
+        let n = como_fica(&a, &foto(Situacao::Cancelada), None, None, HOJE);
+        assert_eq!((n.situacao.as_str(), n.fora, n.plano_id), ("espera", None, None));
+        // Esta pagou e foi cancelada antes de alguém perguntar.
+        let mut f = foto(Situacao::Cancelada);
+        f.faturas.push(Fatura {
+            fora: "in_1".into(),
+            valor: 500,
+            situacao: SituacaoDaFatura::Paga,
+            de: HOJE,
+            ate: HOJE,
+            paga_em: Some(HOJE),
+            ver: None,
+        });
+        assert_eq!(como_fica(&a, &f, None, None, HOJE).situacao, "cancelada");
+    }
+
+    #[test]
+    fn a_mesma_foto_nao_muda_nada() {
+        for s in [Situacao::Marcada, Situacao::Ativa, Situacao::Atrasada, Situacao::Cancelada] {
+            let uma = como_fica(&guardada("ativa"), &foto(s), None, None, HOJE);
+            let amanha = HOJE.next_day().unwrap();
+            assert_eq!(como_fica(&uma, &foto(s), None, None, amanha), uma, "{s:?}");
+        }
+    }
+}

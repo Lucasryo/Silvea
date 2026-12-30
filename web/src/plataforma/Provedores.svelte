@@ -10,8 +10,9 @@
   import { Fonte } from '../nucleo/fonte.svelte';
   import { plural } from '../nucleo/texto';
   import { posso } from './posso.svelte';
+  import ProvedorCobranca from './ProvedorCobranca.svelte';
 
-  /** O que a própria Silvea contrata para funcionar. Hoje, só o correio. A chave entra e não volta. */
+  /** O que a própria Silvea contrata para funcionar: o correio e quem recebe a mensalidade. A chave entra e não volta. */
   const f = new Fonte<Provedor>(() => '/plataforma/provedores/email');
   onMount(() => void f.olha());
   let de = $state.raw<Origem | null>(null);
@@ -67,8 +68,8 @@
     {#if posso('equipe') && v.ligado}<button class="bt" disabled={provando} onclick={prova}>{provando ? 'Mandando' : 'Mandar um teste'}</button>{/if}
     {#if posso('equipe')}<button class={['bt', { tinta: !v.ligado }]} onclick={abre}>{v.ligado ? 'Trocar' : 'Ligar'}</button>{/if}
   </article>
-  <p class="apoio">Receber com baixa automática fica para depois: a instituição ainda não foi escolhida.</p>
 {/if}
+<ProvedorCobranca />
 {#if de}<Pop capa="aviso" titulo="Correio" {de} largura={400} onfecha={() => (de = null)}>{#snippet children(fecha)}<form class="pilha" onsubmit={(e) => { e.preventDefault(); void guarda(true, fecha); }}><label class="campo"><span>De que endereço sai</span><input class="entrada" type="email" required maxlength="200" placeholder="avisos@exemplo.com" data-foco bind:value={remetente} /></label><div class="par"><label class="campo"><span>Servidor</span><input class="entrada" required maxlength="200" placeholder="smtp.exemplo.com" autocapitalize="off" spellcheck="false" bind:value={servidor} /></label><label class="campo"><span>Porta</span><input class="entrada" type="number" min="1" max="65535" required bind:value={porta} /></label></div><label class="campo"><span>Usuário</span><input class="entrada" required maxlength="200" autocomplete="off" bind:value={usuario} /></label><label class="campo"><span>Senha do serviço</span><input class="entrada" type="password" autocomplete="off" required={!f.v!.final} maxlength="400" bind:value={segredo} /><small>{f.v!.final ? `Em branco, fica a que termina em ${f.v!.final}.` : 'Fica cifrada e não volta para a tela.'}</small></label>{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<button class="bt tinta todo" disabled={indo}>{f.v!.ligado ? 'Guardar' : 'Ligar'}</button>{#if f.v!.ligado}<button type="button" class="bt critico todo" disabled={indo} onclick={() => guarda(false, fecha)}>Desligar e apagar a senha</button>{/if}</form>{/snippet}</Pop>{/if}
 
 <style>

@@ -43,7 +43,7 @@ const FEZ: Record<string, string> = {
   criou_pelo_site: 'chegou pelo botão do site', confirmou_pela_resposta: 'confirmou um horário pela resposta da pessoa', cancelou_pela_resposta: 'desmarcou um horário pela resposta da pessoa', saiu_pela_ligacao: 'mandou uma mensagem pelo WhatsApp oficial', falhou_pela_ligacao: 'não conseguiu mandar uma mensagem pelo WhatsApp oficial',
   trocou_segredo: 'trocou o segredo de um aviso', reenviou: 'mandou um aviso de novo', desligou_sozinho: 'desligou um aviso que falhava há cinco dias', cortou: 'cortou uma chave de acesso',
   pediu_imagem: 'pediu um exame de imagem', cancelou_pedido_de_imagem: 'cancelou um pedido de imagem', chegou_imagem: 'recebeu um exame de imagem do aparelho',
-  pediu_ajuda: 'pediu ajuda à Silvea', escreveu_ajuda: 'escreveu no pedido de ajuda', resolveu_ajuda: 'marcou o pedido de ajuda como resolvido',
+  foi_pagar_plano: 'abriu a página de pagamento da Silvea', abriu_assinatura: 'abriu os recibos e o cartão da Silvea', pediu_ajuda: 'pediu ajuda à Silvea', escreveu_ajuda: 'escreveu no pedido de ajuda', resolveu_ajuda: 'marcou o pedido de ajuda como resolvido',
   'abriu_video': 'abriu o vídeo da consulta', 'encerrou_video': 'encerrou o vídeo da consulta', 'aceitou_video': 'paciente leu, aceitou e entrou no vídeo', 'mudou_o_jeito': 'mudou um horário para vídeo, ou de volta',
   desfez_rotina: 'desfez o que uma rotina tinha preparado', rodou: 'fez o que a rotina pedia', parou_sozinha: 'parou uma rotina que saiu do normal',
   enfileirou: 'mandou emitir uma nota fiscal', descartou: 'descartou uma nota fiscal', voltou_sem_assinar: 'devolveu uma nota sem assinatura para emitir de novo', configurou: 'mudou os dados da nota fiscal',
@@ -96,7 +96,7 @@ export function tipo(r: Pick<Registro, 'acao' | 'alvo'>): Tipo {
   if (r.alvo === 'usuario') return 'acesso';
   if (r.alvo === 'imagem' || /imagem$/.test(r.acao)) return 'saude';
   if (/prontuario|alergia|receita|infusao|arcada|atendimento|conversa|avaliacao|vacina|tratamento|_sessao|anotou_falta|_desmarque|sigilosa|relacoes|aplicacao|para_casa|de_casa|prevencao|obito|_pe$/.test(r.acao) || ['receita', 'infusao', 'atendimento', 'documento', 'link', 'internacao', 'cirurgia', 'plano_alimentar', 'alimento', 'recordatorio'].includes(r.alvo)) return 'saude';
-  if (['orcamento', 'caixa', 'custo', 'pacote_vendido', 'cobranca', 'repasse', 'procedimento', 'convenio', 'autorizacao', 'producao', 'glosa', 'meta', 'guia', 'recibo', 'nota', 'pix'].includes(r.alvo)) return 'dinheiro';
+  if (['orcamento', 'caixa', 'custo', 'pacote_vendido', 'cobranca', 'assinatura', 'repasse', 'procedimento', 'convenio', 'autorizacao', 'producao', 'glosa', 'meta', 'guia', 'recibo', 'nota', 'pix'].includes(r.alvo)) return 'dinheiro';
   if (['clinica', 'modulo', 'regra', 'ajuste', 'chave', 'aviso_fora', 'calendario', 'ligacao', 'modelo_documento', 'horario', 'feriado', 'ia', 'ponte', 'pacs', 'pasta', 'aparelho_de_imagem'].includes(r.alvo)) return 'ajuste';
   if (['canal', 'estoque', 'mensagem', 'tarefa', 'mural', 'passagem', 'opiniao', 'relatorio', 'aparelho', 'leitura', 'ocorrencia', 'roteiro', 'roteiro_respondido', 'papel_da_casa', 'ciclo', 'pacote', 'uso_de_pacote', 'empresa', 'visita_tecnica', 'pendencia'].includes(r.alvo)) return 'rotina';
   return 'agenda';
