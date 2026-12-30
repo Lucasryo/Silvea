@@ -147,6 +147,22 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         ))
         .service(ServeDir::new(format!("{web}/pecas")).precompressed_br().precompressed_gzip());
 
+    // As imagens dos e-mails: abrem sem entrar e dentro do correio de quem recebeu, que é outro site. O arquivo é o mesmo
+    // para todos, e carta antiga continua pedindo o dela: troca de capa ganha nome novo, e o de antes fica.
+    let correio = ServiceBuilder::new()
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            |r: &axum::http::Response<ServeFileSystemResponseBody>| {
+                let guarda = r.status().is_success() || r.status() == StatusCode::NOT_MODIFIED;
+                Some(HeaderValue::from_static(if guarda { "public, max-age=2592000" } else { "no-store" }))
+            },
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            HeaderName::from_static("cross-origin-resource-policy"),
+            HeaderValue::from_static("cross-origin"),
+        ))
+        .service(ServeDir::new(format!("{web}/correio")));
+
     let abridor = HeaderName::from_static("cross-origin-opener-policy");
     let ligar_ia = ServiceBuilder::new()
         .layer(SetResponseHeaderLayer::overriding(
@@ -179,6 +195,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         // O consentimento abre em janela de outro programa, que precisa saber quando ela termina. Só esta tela.
         .route_service("/ligar-ia", ligar_ia)
         .nest_service("/pecas", pecas)
+        .nest_service("/correio", correio)
         .fallback_service(telas)
         .with_state(app)
         .layer(from_fn_with_state(site, site::camada))
@@ -203,7 +220,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .layer(fixo(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .layer(fixo(header::REFERRER_POLICY, "same-origin"))
         .layer(SetResponseHeaderLayer::if_not_present(abridor, HeaderValue::from_static("same-origin")))
-        // O botão que roda no site da clínica diz a própria regra. Ele é o único.
+        // O botão que roda no site da clínica e as imagens dos e-mails dizem a própria regra. São os únicos.
         .layer(SetResponseHeaderLayer::if_not_present(
             HeaderName::from_static("cross-origin-resource-policy"),
             HeaderValue::from_static("same-origin"),

@@ -18,6 +18,7 @@
   // svelte-ignore state_referenced_locally
   let feito = $state.raw<Feito | null>(veio);
   let para = $state('');
+  let email = $state('');
   // svelte-ignore state_referenced_locally
   let plano = $state(planos[1]?.id ?? planos[0]?.id ?? '');
   let teste = $state(14);
@@ -34,7 +35,7 @@
     indo = true;
     erro = '';
     try {
-      feito = await pede<Feito>('POST', '/plataforma/abertura/convites', { para: para.trim(), plano, teste_dias: teste || null, area: area || null, jeito: jeito || null, usos, vale_dias: vale }, { repete: false });
+      feito = await pede<Feito>('POST', '/plataforma/abertura/convites', { para: para.trim(), email: email.trim() || null, plano, teste_dias: teste || null, area: area || null, jeito: jeito || null, usos, vale_dias: vale }, { repete: false });
       onfeito();
     } catch (x) {
       erro = recado(x);
@@ -47,6 +48,7 @@
 <Pop capa="celular" titulo={feito ? 'O link está pronto' : 'Convite de abertura'} sub={feito ? 'Ele aparece só agora. Perdeu, corte e crie outro.' : 'A pessoa abre a própria clínica em três minutos.'} tipo="centro" {de} largura={500} {onfecha}>
   {#if feito}
     <div class="pilha surge">
+      {#if feito.email}<p class={{ erro: !feito.email.foi }} role="status">{feito.email.foi ? `O convite saiu para ${email.trim()}. O link abaixo é o mesmo, se quiser mandar também.` : `O e-mail para ${email.trim()} não saiu. O convite vale: mande o link abaixo.`}</p>{/if}
       <div class="balao">{#each texto.split('\n\n') as p, i (i)}<p class={{ link: p === link }}>{p}</p>{/each}</div>
       <a class="bt tinta todo grande" data-foco href={zap(texto, feito.telefone)} target="_blank" rel="noreferrer">{feito.nome ? `Mandar para ${feito.nome}` : 'Mandar pelo WhatsApp'}</a>
       <div class="dois"><button class="bt" onclick={() => copia(link, 'Link copiado. Mande só para a pessoa.')}>Copiar só o link</button><button class="bt" onclick={() => copia(texto, 'Recado copiado. Mande só para a pessoa.')}>Copiar o recado</button></div>
@@ -54,6 +56,7 @@
   {:else}
     <form class="pilha" onsubmit={cria}>
       <label class="campo"><span>Para quem</span><input class="entrada" required minlength="2" maxlength="80" autocomplete="off" placeholder="O nome da clínica ou da pessoa" data-foco bind:value={para} /></label>
+      <label class="campo"><span>E-mail, se quiser que a Silvea mande o convite</span><input class="entrada" type="email" maxlength="120" autocomplete="off" bind:value={email} /></label>
       <div class="campo"><span>Plano</span><EscolhePlano {planos} valor={plano} onmuda={(x) => (plano = x)} /></div>
       <div class="dois">
         <label class="campo"><span>Teste</span><select class="entrada" bind:value={teste}><option value={0}>Sem período de teste</option>{#each [7, 14, 30, 60] as n (n)}<option value={n}>{n} dias</option>{/each}</select></label>
@@ -63,7 +66,7 @@
         <label class="campo"><span>Quantas clínicas abre</span><select class="entrada" bind:value={usos}>{#each [1, 2, 5, 10, 25, 50] as n (n)}<option value={n}>{n === 1 ? 'Só uma' : `Até ${n}`}</option>{/each}</select></label>
       </div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <button class="bt tinta todo grande" disabled={indo || para.trim().length < 2 || !plano}>Criar o link</button>
+      <button class="bt tinta todo grande" disabled={indo || para.trim().length < 2 || !plano}>{email.trim() ? 'Criar e mandar' : 'Criar o link'}</button>
     </form>
   {/if}
 </Pop>

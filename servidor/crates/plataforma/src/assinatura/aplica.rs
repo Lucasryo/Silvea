@@ -8,7 +8,11 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::fornecedor::{Como, Fatura, Foto, Situacao, SituacaoDaFatura};
-use crate::{Casa, clinicas::historia_de, recursos::hoje};
+use crate::{
+    Casa,
+    clinicas::{avisa_plano, historia_de},
+    recursos::hoje,
+};
 
 const AVISO_ATRASADA: &str = "A mensalidade da Silvea está em aberto. Abra Meu plano para acertar.";
 const AVISO_CANCELADA: &str = "A assinatura da Silvea terminou. Abra Meu plano para assinar de novo.";
@@ -304,6 +308,7 @@ pub async fn aplica(
         publica(&mut tx, clinica, "cache", clinica, versao).await?;
         if outro_plano {
             publica(&mut tx, clinica, "modulos", clinica, versao).await?;
+            avisa_plano(&mut tx, clinica, &k.c.plano_id, &n.plano_id).await?;
         }
     }
     if do_contrato || chegou || trocou {

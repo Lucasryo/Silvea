@@ -10,6 +10,7 @@ use axum::{Json, extract::State, http::StatusCode, response::Response};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao, areas,
     banco::Tx,
+    correio::avisa_sobre,
     erro::{Busca, Caminho, Corpo},
     novo_id,
     sessao::Quem,
@@ -41,7 +42,8 @@ macro_rules! colunas {
              from profissionais f where f.id = d.profissional_id) as profissional, \
          (select u.nome from usuarios u where u.id = coalesce(d.emitido_por, d.criado_por)) as por, \
          (select jsonb_build_object('expira_em', l.expira_em, 'aberto_em', l.aberto_em) from links l \
-             where l.assunto = 'documento' and l.assunto_id = d.id and l.encerrado_em is null and l.expira_em > now()) as link, \
+             where l.assunto = 'documento' and l.assunto_id = d.id and l.encerrado_em is null \
+             and not l.por_email and l.expira_em > now()) as link, \
          (select jsonb_build_object('id', k.id, 'tipo', k.tipo, 'titulo', k.titulo, 'ordem', k.ordem, \
              'digital', k.certificado_id is not null, 'codigo', k.codigo, 'emitido_em', k.emitido_em, \
              'cancelado_em', k.cancelado_em) \
@@ -752,6 +754,7 @@ pub async fn emite_com(
     .execute(&mut *tx)
     .await?;
     papeis::grava(&mut tx, s, &prontos).await?;
+    avisa_sobre(&mut tx, "documento", id).await?;
     let l = busca(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
     tx.commit().await?;
     Ok(Documento { aviso_certificado: caneta.aviso, ..l.into() })

@@ -3,6 +3,7 @@
 use axum::{extract::State, http::StatusCode};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao, auditoria,
+    correio::avisa_da_conta,
     erro::{Caminho, Corpo},
     eventos::publica,
     senha::{self, exige_forte},
@@ -190,6 +191,7 @@ pub async fn senha(
         return Err(Erro::VersaoAntiga);
     }
     auditoria::registra(&mut tx, &s, "trocou_senha", "usuario", Some(s.usuario), None).await?;
+    avisa_da_conta(&mut tx, s.usuario, "senha_trocada").await?;
     publica(&mut tx, s.clinica.id, "sessao", s.usuario, 0).await?;
     tx.commit().await?;
     app.esquece_pessoa(s.clinica.id, s.usuario).await;
@@ -272,6 +274,7 @@ pub async fn da_provisoria(
     .await?;
     let detalhe = serde_json::json!({ "motivo": motivo });
     auditoria::registra(&mut tx, &s, "deu_senha", "usuario", Some(id), Some(detalhe)).await?;
+    avisa_da_conta(&mut tx, id, "senha_trocada").await?;
     publica(&mut tx, s.clinica.id, "sessao", id, 0).await?;
     tx.commit().await?;
     app.esquece_pessoa(s.clinica.id, id).await;

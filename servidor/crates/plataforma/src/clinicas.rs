@@ -496,6 +496,7 @@ pub async fn muda(
     if antes.plano_id != c.plano_id {
         // Outro plano, outros recursos: o menu de quem está com a tela aberta muda junto.
         publica(&mut tx, id, "modulos", id, c.versao).await?;
+        avisa_plano(&mut tx, id, &antes.plano_id, &c.plano_id).await?;
     }
     let r = inteira(&casa, &mut tx, c).await?;
     tx.commit().await?;
@@ -506,6 +507,21 @@ pub async fn muda(
 #[derive(Deserialize)]
 pub struct Anotacao {
     texto: String,
+}
+
+/// A gerência fica sabendo que o plano é outro, venha do painel ou da assinatura.
+pub async fn avisa_plano(tx: &mut Tx, clinica: Uuid, antes: &str, agora: &str) -> Resposta<()> {
+    sqlx::query(
+        "select avisa_da_silvea($1, null, 'plano', $4, jsonb_build_object('antes', a.nome, 'agora', b.nome), now(), \
+           now() + interval '2 days') from planos a, planos b where a.id = $2 and b.id = $3",
+    )
+    .bind(clinica)
+    .bind(antes)
+    .bind(agora)
+    .bind(novo_id().to_string())
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// O que se combinou com a clínica, para o próximo que atender saber. Fica no histórico, que ninguém apaga.

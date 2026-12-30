@@ -10,6 +10,7 @@ use nucleo::{
     App, Erro, Resposta, Sessao, areas, auditoria,
     banco::Tx,
     clinica::{Clinica, DoEndereco},
+    correio::{avisa_da_conta, avisa_pessoa},
     erro::Corpo,
     eventos::publica,
     modulos::MODULOS,
@@ -173,6 +174,19 @@ async fn abre_sessao(
     if entrou.rows_affected() == 0 {
         return Ok(None);
     }
+    // A primeira entrada de todas não é aparelho novo: é a pessoa chegando.
+    let estranho: bool = sqlx::query_scalar(
+        "select coalesce(not bool_or(detalhe ->> 'aparelho' = $2), false) from auditoria \
+         where usuario_id = $1 and acao = 'entrou' and quando > now() - interval '180 days'",
+    )
+    .bind(usuario)
+    .bind(&nome)
+    .fetch_one(&mut **tx)
+    .await?;
+    if estranho {
+        avisa_pessoa(tx, usuario, "aparelho", &format!("{usuario} {nome}"), json!({ "aparelho": nome }), 24)
+            .await?;
+    }
     // É com isto que `/acessos` reconhece aparelho que a pessoa nunca usou.
     let detalhe = Some(json!({ "aparelho": nome, "fator": como }));
     auditoria::registra_de(tx, c.id, Some(usuario), "entrou", "usuario", Some(usuario), detalhe).await?;
@@ -317,6 +331,7 @@ pub async fn codigo(
     let novas = if passou.ligou {
         let quem = Some(p.usuario_id);
         auditoria::registra_de(&mut tx, c.id, quem, "ligou_fator", "usuario", quem, None).await?;
+        avisa_da_conta(&mut tx, p.usuario_id, "dois_passos").await?;
         Some(fator::reservas(&app, &mut tx, c.id, p.usuario_id).await?)
     } else {
         None

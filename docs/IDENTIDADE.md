@@ -78,3 +78,12 @@ Curva `cubic-bezier(.22,1,.36,1)`. Espiar 200 ms, janela 280, gaveta 320, saída
 
 ## Papel
 Marca Silvea em tinta, com só a gota em âmbar. Nome da clínica à direita, dados no pé. Sem caixa colorida: tem de sair igual em impressora preto e branco.
+
+## E-mail
+Um desenho só, em `servidor/crates/plataforma/src/cartas.rs`: a gota, a capa (um pedaço da nossa tela sobre a foto), um assunto, um botão âmbar e o motivo de a mensagem ter chegado.
+
+- Código, botão e dado são texto. Com a imagem bloqueada a mensagem continua inteira, e a versão em texto nasce do mesmo bloco.
+- A capa é igual para todos: nela não entra nome, dia, hora, valor nem código. Nada mede quem abriu ou tocou. Assunto sério, como falha e cancelamento, não leva foto.
+- Para endereço que ainda não foi confirmado não vai nome de pessoa nem de clínica.
+- Sem script e sem letra de fora. O GIF toca uma vez e começa pela cena pronta. No escuro valem as cores da tela escura.
+- Capa nova: `ferramentas/correio.js`, com nome de arquivo novo. O antigo fica, porque mensagem já entregue ainda pede por ele.

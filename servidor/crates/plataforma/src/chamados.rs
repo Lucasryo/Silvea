@@ -216,6 +216,7 @@ pub async fn responde(
     let texto = medido(&m.texto, 1, 4000, "Mensagem")?;
     // O telefone que a Silvea dá para a clínica ligar é dela. Na conversa de dentro, pode ser de paciente.
     let texto = if m.interna { sem_documento(&texto).chars().take(4000).collect() } else { texto };
+    let mensagem = m.id.unwrap_or_else(novo_id);
     let mut tx = casa.tx().await?;
     let clinica = clinica_de(&inteiro(&mut tx, id).await?).ok_or(Erro::NaoEncontrado)?;
     let entrou = sqlx::query(
@@ -223,7 +224,7 @@ pub async fn responde(
          on conflict (clinica_id, id) do nothing",
     )
     .bind(clinica)
-    .bind(m.id.unwrap_or_else(novo_id))
+    .bind(mensagem)
     .bind(id)
     .bind(if m.interna { "nota" } else { "silvea" })
     .bind(&q.nome)
@@ -243,6 +244,15 @@ pub async fn responde(
         .fetch_one(&mut *tx)
         .await?;
         publica(&mut tx, clinica, "ajuda", id, versao).await?;
+        // Só que há resposta: o texto pode falar da clínica, e fica lá dentro.
+        sqlx::query(
+            "select avisa_da_silvea(clinica_id, usuario_id, 'ajuda', $2, jsonb_build_object('n', n), now(), now() + interval '2 days') \
+             from ajuda_chamados where id = $1 and usuario_id is not null",
+        )
+        .bind(id)
+        .bind(mensagem.to_string())
+        .execute(&mut *tx)
+        .await?;
     }
     let v = inteiro(&mut tx, id).await?;
     if entrou {

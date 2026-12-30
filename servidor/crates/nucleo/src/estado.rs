@@ -42,6 +42,9 @@ pub struct Config {
     pub porta: u16,
     /// Onde o e-mail cai em vez de sair, só no computador de quem desenvolve. No ar é sempre vazia.
     pub correio_pasta: Option<PathBuf>,
+    /// Quantos avisos por e-mail saem por dia, somando as clínicas. Senha, código e o que é da segurança da conta não
+    /// contam nem esperam: o limite existe para que eles nunca fiquem sem vez no serviço de e-mail.
+    pub correio_por_dia: u16,
 }
 
 /// O servidor que apresenta um aparelho ao outro e, se preciso, leva a imagem cifrada entre eles (coturn, `entrega/`).
@@ -101,6 +104,7 @@ impl Config {
             rele: None,
             porta: 8081,
             correio_pasta: None,
+            correio_por_dia: 60,
         }
     }
 }

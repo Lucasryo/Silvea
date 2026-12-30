@@ -1,6 +1,8 @@
 //! Do lado da equipe: o convite que vai pelo WhatsApp, a porta de `abrir.<base>`, quem pediu para entrar e até onde
 //! cada um foi. Nada de paciente: depois que a clínica nasce, só se sabe que o primeiro paciente entrou.
 
+use std::time::Duration as Espera;
+
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     Erro, Resposta, areas,
@@ -13,15 +15,20 @@ use nucleo::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::types::Json as J;
+use time::{Duration, OffsetDateTime, PrimitiveDateTime, macros::offset};
 use uuid::Uuid;
 
 use crate::{
     Casa,
-    clinicas::{historia, medido, traduz},
-    prazos,
+    cartas::{Hora, Silvea},
+    clinicas::{historia, medido, parece_email, traduz},
+    correio, prazos,
     quem::{Atende, Manda, Quem},
 };
 
+/// A rota é cortada em 10 s, e o link iria junto. O correio tem 5, e com a leitura da conta e a anotação, 6.
+const CORREIO: Espera = Espera::from_secs(5);
+const TUDO: Espera = Espera::from_secs(6);
 /// Quantos dias o funil olha para trás.
 const FUNIL_DIAS: i32 = 30;
 
@@ -101,6 +108,9 @@ pub struct Novo {
     jeito: Option<String>,
     usos: Option<i16>,
     vale_dias: Option<i16>,
+    /// Para a Silvea mandar o convite. Vazio, quem convida manda o link por onde quiser.
+    #[serde(default)]
+    email: Option<String>,
 }
 
 fn entre(n: i16, de: i16, ate: i16, campo: &str) -> Resposta<i16> {
@@ -161,15 +171,58 @@ async fn faz(casa: &Casa, tx: &mut Tx, q: &Quem, n: Novo) -> Resposta<Value> {
     )
 }
 
+/// Se saiu. Nada do que falha aqui vira erro da rota: o convite já está gravado, e o link só aparece nesta resposta.
+async fn tenta(casa: &Casa, r: &Value, para: &str, usos: i16) -> bool {
+    let mut foi = false;
+    match tokio::time::timeout(TUDO, leva(casa, r, para, usos, &mut foi)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => tracing::warn!(convite = %r["id"], erro = %e, "o e-mail do convite não se conferiu"),
+        Err(_) => tracing::warn!(convite = %r["id"], "o e-mail do convite demorou"),
+    }
+    foi
+}
+
+async fn leva(casa: &Casa, r: &Value, para: &str, usos: i16, foi: &mut bool) -> Resposta<()> {
+    let conta = correio::conta(casa).await?;
+    if conta.is_none() && casa.app.config.correio_pasta.is_none() {
+        return Ok(());
+    }
+    let (_, url) = correio::endereco(&casa.app, ABRIR, None);
+    let link = format!("{url}/abrir/#{}", r["segredo"].as_str().unwrap_or_default());
+    let vale = OffsetDateTime::now_utc().to_offset(offset!(-3))
+        + Duration::days(r["vale_dias"].as_i64().unwrap_or(0));
+    let vale = Hora(PrimitiveDateTime::new(vale.date(), vale.time()));
+    let carta = Silvea::de(&casa.app).do_convite(&link, vale, usos);
+    let saiu = tokio::time::timeout(CORREIO, correio::despacha(casa, conta.as_ref(), para, carta)).await;
+    let porque = match saiu {
+        Ok(r) => r.err().map(|e| e.porque),
+        Err(_) => Some("o serviço de e-mail não respondeu a tempo".into()),
+    };
+    *foi = porque.is_none();
+    if let Some(porque) = &porque {
+        tracing::warn!(convite = %r["id"], %porque, "o convite não saiu por e-mail");
+    }
+    correio::anota(casa, porque.as_deref()).await
+}
+
 /// `POST /plataforma/abertura/convites`.
 pub async fn cria(
     State(casa): State<Casa>,
     Atende(q): Atende,
     Corpo(n): Corpo<Novo>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
+    let para = n.email.as_deref().map(str::trim).filter(|e| !e.is_empty()).map(str::to_lowercase);
+    if para.as_deref().is_some_and(|e| !parece_email(e)) {
+        return Err(Erro::invalido("email_invalido", "Confira o e-mail de quem você convida."));
+    }
+    let usos = n.usos.unwrap_or(1);
     let mut tx = casa.tx().await?;
-    let r = faz(&casa, &mut tx, &q, n).await?;
+    let mut r = faz(&casa, &mut tx, &q, n).await?;
     tx.commit().await?;
+    if let Some(para) = para {
+        // O convite já vale. O segredo não fica guardado, então o e-mail sai agora ou não sai: quem convidou vê, e tem o link.
+        r["email"] = json!({ "foi": tenta(&casa, &r, &para, usos).await });
+    }
     Ok((StatusCode::CREATED, Json(r)))
 }
 
@@ -268,6 +321,7 @@ pub async fn aprova(
         jeito: None,
         usos: None,
         vale_dias: None,
+        email: None,
     };
     let mut r = faz(&casa, &mut tx, &q, novo).await?;
     let convite: Uuid = serde_json::from_value(r["id"].clone()).map_err(|e| Erro::Interno(e.to_string()))?;

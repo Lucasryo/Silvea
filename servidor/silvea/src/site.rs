@@ -304,6 +304,7 @@ mod testes {
                 ("compartilhar.jpg", "foto"),
                 ("app/icone-192.png", "icone"),
                 ("pecas/a.js", "1"),
+                ("correio/senha.gif", "capa"),
                 ("vitrine/index.html", &longa),
                 ("vitrine/sistema-para-clinica-odontologica/index.html", "<a href=\"/planos/\">"),
                 ("vitrine/guias/lgpd/index.html", "lgpd"),
@@ -403,6 +404,27 @@ mod testes {
         assert_eq!(le(&b, RAIZ, "/pronto").await.0, 200);
         let (st, _, c) = le(&b, RAIZ, "/situacao").await;
         assert!(st == 200 && c.contains("situação da Silvea"), "{st} {c}");
+    }
+
+    /// Quem abre o e-mail não entrou em lugar nenhum, e a página em volta é a do correio dele.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn a_imagem_do_email_abre_sem_entrar_e_de_qualquer_correio(dono: PgPool) {
+        let casa = Casa::nova();
+        let b = no_ar(dono, &casa).await;
+        let regra = "cross-origin-resource-policy";
+        let (st, h, c) = le(&b, RAIZ, "/correio/senha.gif").await;
+        assert_eq!((st, c.as_str()), (200, "capa"));
+        assert_eq!(
+            (&h[header::CONTENT_TYPE], &h[regra]),
+            (&"image/gif".parse().unwrap(), &"cross-origin".parse().unwrap())
+        );
+        assert!(h[header::CACHE_CONTROL].to_str().unwrap().starts_with("public"));
+        assert!(!h.contains_key(header::SET_COOKIE), "a imagem não marca quem abriu");
+        for rota in ["/correio/nada.gif", "/correio/", "/correio"] {
+            assert_eq!(le(&b, RAIZ, rota).await.0, 404, "{rota}");
+        }
+        // O resto continua só da casa.
+        assert_eq!(le(&b, RAIZ, "/gota.svg").await.1[regra], "same-origin");
     }
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
