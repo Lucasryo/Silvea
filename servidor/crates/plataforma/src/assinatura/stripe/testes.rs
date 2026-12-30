@@ -371,3 +371,14 @@ async fn so_vale_o_aviso_assinado_e_novo() {
         assert_eq!(vale(&c), certo, "{s} segundos");
     }
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_conta_do_painel_fala_com_o_falso(dono: sqlx::PgPool) {
+    let b = apoio::Banca::nova_com(dono, |_| axum::Router::new()).await;
+    let casa = crate::Casa::nova(&b.app);
+    assert!(super::super::conta(&casa).await.unwrap().is_none(), "desligada enquanto ninguém liga");
+    let s = Stripe::liga().await;
+    s.guarda(&b).await;
+    let c = super::super::conta(&casa).await.unwrap().unwrap();
+    prova(&b.app, &c).await.unwrap();
+}

@@ -96,6 +96,7 @@ pub struct Foto {
     pub final_do_cartao: Option<String>,
     pub pago_ate: Option<Date>,
     pub cobra_em: Option<Date>,
+    /// Vale até este dia. Numa `Cancelada`, o dia em que terminou.
     pub cancela_em: Option<Date>,
     /// Da mais nova para a mais velha, até doze.
     pub faturas: Vec<Fatura>,

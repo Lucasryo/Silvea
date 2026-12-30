@@ -551,7 +551,7 @@ async fn porta(
     }
     let (status, v) = feito.map_or_else(|e| e, |v| (200, v));
     // O de verdade guarda a primeira resposta, mesmo a de erro dele. Pedido que não passou da porta não fica.
-    if !chave.is_empty() && metodo == Method::POST && (status < 400 || status >= 500) {
+    if !chave.is_empty() && metodo == Method::POST && !(400..500).contains(&status) {
         m.repetidos.insert(chave, (format!("{} {bruto}", uri.path()), status, v.clone()));
     }
     resposta(status, v)
