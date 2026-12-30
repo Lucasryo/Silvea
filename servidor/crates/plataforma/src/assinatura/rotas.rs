@@ -226,7 +226,7 @@ fn ja_assina(q: &Quadro) -> Erro {
     Erro::conflito(
         "ja_assina",
         if esperando {
-            "Há um pagamento esperando. Pague ou veja o boleto em Meu plano."
+            "Há um pagamento esperando. Veja em Meu plano."
         } else {
             "A clínica já tem uma assinatura. Para trocar de plano, fale com a Silvea."
         },

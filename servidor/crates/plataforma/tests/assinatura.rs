@@ -471,7 +471,7 @@ async fn boleto_emitido_nao_abre_outra_cobranca(dono: PgPool) {
     assert_eq!(contrato(&b).await, fica("ativa", "essencial", false), "sem pagar, nada muda");
     let (st, v) = tenta(&b, 0, "rede").await;
     assert_eq!((st, codigo(&v)), (S::CONFLICT, "ja_assina"));
-    assert_eq!(v["erro"]["mensagem"], "Há um pagamento esperando. Pague ou veja o boleto em Meu plano.");
+    assert_eq!(v["erro"]["mensagem"], "Há um pagamento esperando. Veja em Meu plano.");
     s.paga_o_atraso(&a);
     confere(&b).await;
     assert_eq!(contrato(&b).await, fica("ativa", "clinica", false));
