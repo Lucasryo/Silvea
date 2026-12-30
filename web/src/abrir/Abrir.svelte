@@ -57,19 +57,21 @@
 
   onMount(async () => {
     // O segredo sai da barra de endereço logo: ela aparece em foto de tela.
-    let g: { segredo?: string; f?: typeof f } = {};
+    let g: { segredo?: string; busca?: string; f?: typeof f } = {};
     try {
       g = JSON.parse(sessionStorage.getItem(GUARDA) ?? '{}') as typeof g;
     } catch { /* guarda de outra versão */ }
     const veio = location.hash.slice(1);
-    const busca = location.search;
-    if (busca && !veio) history.replaceState(null, '', location.pathname);
+    // Convite novo não herda nada do que ficou de outro.
+    if (veio && veio !== g.segredo) g = {};
     const segredo = veio || g.segredo || '';
-    if (g.f && (!veio || veio === g.segredo)) Object.assign(f, g.f);
-    if (veio) {
+    const busca = location.search || g.busca || '';
+    if (g.f) Object.assign(f, g.f);
+    if (veio || location.search) {
       history.replaceState(null, '', location.pathname);
-      // Já guardado: se a rede cair agora, tentar de novo ainda sabe qual é o convite.
-      sessionStorage.setItem(GUARDA, JSON.stringify({ ...(veio === g.segredo ? g : {}), segredo }));
+      // Já guardado: se a rede cair agora, tentar de novo ainda sabe o convite, a profissão e o plano.
+      // Aberta a página, a guarda passa a ser só o que se escreveu, e a busca sai dela.
+      sessionStorage.setItem(GUARDA, JSON.stringify({ ...g, segredo, busca }));
     }
     try {
       c = await manda<Comeco>('comeco', { convite: segredo || null }, true);
