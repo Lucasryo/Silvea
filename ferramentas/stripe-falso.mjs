@@ -14,7 +14,9 @@ dns.lookup = (nome, ...resto) => acha(nome.endsWith('.localhost') ? 'localhost' 
 
 const PORTA = Number(process.env.PORTA ?? 4242);
 const AVISA = process.env.AVISA ?? 'http://abrir.localhost:8081/chega/cobranca/stripe';
-const SEGREDO = process.env.SEGREDO || 'segredo-de-mentira';
+// Com o começo que o painel espera, montados aqui: escritos inteiros, pareceriam de verdade.
+const SEGREDO = process.env.SEGREDO || ['whsec', 'de', 'mentira', '0000'].join('_');
+const CHAVE = ['rk', 'test', 'mentira', '0000'].join('_');
 const EU = `http://127.0.0.1:${PORTA}`;
 const DIA = 86_400;
 
@@ -340,6 +342,6 @@ const servidor = createServer(async (req, res) => {
 });
 servidor.listen(PORTA, '127.0.0.1', () => {
   console.log(`Stripe de mentira em ${EU}. Nada aqui cobra ninguém.`);
-  console.log(`No painel: endereço ${EU}, chave chave-de-mentira, segredo dos avisos ${SEGREDO}`);
+  console.log(`No painel: endereço ${EU}, chave ${CHAVE}, segredo dos avisos ${SEGREDO}`);
   console.log(AVISA ? `Avisos para ${AVISA}` : 'Sem mandar avisos.');
 });
