@@ -436,13 +436,16 @@ async fn o_convite_volta_com_o_link_mesmo_se_o_correio_nao_responde(dono: PgPool
     let c = Cena::nova(dono).await;
     let rota = "/plataforma/abertura/convites";
     let com = json!({ "para": "Lia, da Horta", "plano": "essencial", "email": "lia@horta.exemplo" });
-    let erro = "select count(*) from plataforma_provedores where id = 'email' and ultimo_erro like '%a tempo'";
+    let erro =
+        "select count(*) from plataforma_provedores where id = 'email' and ultimo_erro like '%a tempo'";
 
     // Atende a ligação e nunca fala.
     let mudo = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     liga(&c.b, &c.painel, mudo.local_addr().unwrap().port()).await;
+    let agora = std::time::Instant::now();
     let v = c.no_painel("POST", rota, com.clone()).await;
     assert!(v["email"]["foi"] == false && v["segredo"].is_string(), "{v}");
+    assert!(agora.elapsed().as_secs() < 8, "a rota é cortada em 10 s, e o link iria junto");
     assert_eq!(c.conta(erro).await, 1, "o painel conta por que não saiu");
 
     // O e-mail saiu e a anotação falhou: o convite volta do mesmo jeito.
