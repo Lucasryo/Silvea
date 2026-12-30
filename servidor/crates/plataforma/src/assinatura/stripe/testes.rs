@@ -356,11 +356,38 @@ async fn o_que_da_errado_diz_se_adianta_tentar() {
 
 #[test]
 fn pedir_para_esperar_nao_e_de_vez() {
-    let de = |status| Falha::from(Nao::Recusou { status, tipo: String::new(), codigo: String::new() }).de_vez;
+    let nada = String::new;
+    let de =
+        |status| Falha::from(Nao::Recusou { status, tipo: nada(), codigo: nada(), campo: nada() }).de_vez;
     assert_eq!(
         [400, 401, 403, 404, 409, 429, 500, 503].map(de),
         [true, true, true, true, false, false, false, false]
     );
+}
+
+#[tokio::test]
+async fn preco_novo_nao_cabe_no_produto_que_a_pagina_criou() {
+    let m = mesa().await;
+    let a = m.assina(None).await;
+    let item = m.s.assinatura(&a)["items"]["data"][0].clone();
+    let arquivado = item["price"]["product"].as_str().unwrap();
+    // Sem código, o painel diz pelo menos o que o Stripe não aceitou.
+    let campos = vec![
+        ("items[0][id]", item["id"].as_str().unwrap().to_owned()),
+        ("items[0][price_data][product]", arquivado.to_owned()),
+        ("items[0][price_data][unit_amount]", "15000".into()),
+    ];
+    let n = pede(&m.app, &m.c, Method::POST, &format!("subscriptions/{a}"), campos, None).await.unwrap_err();
+    assert_eq!(Falha::from(n).porque, "o Stripe recusou o pedido (400, items[0][price_data][product])");
+
+    muda_valor(&m.app, &m.c, &a, 15_000).await.unwrap();
+    let preco = m.s.assinatura(&a)["items"]["data"][0]["price"].clone();
+    assert_eq!(preco["unit_amount"], 15_000);
+    let agora_ = preco["product"].as_str().unwrap().to_owned();
+    assert_ne!(agora_, arquivado);
+    // O que já serve fica: outra mudança não cria mais um.
+    muda_valor(&m.app, &m.c, &a, 16_000).await.unwrap();
+    assert_eq!(m.s.assinatura(&a)["items"]["data"][0]["price"]["product"], agora_);
 }
 
 #[test]

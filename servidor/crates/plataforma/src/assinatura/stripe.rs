@@ -41,14 +41,20 @@ fn falha<T>(porque: impl Into<String>, de_vez: bool) -> Volta<T> {
 
 /// O que o Stripe recusou, ou o que nem chegou nele.
 enum Nao {
-    Recusou { status: u16, tipo: String, codigo: String },
+    /// `campo` é o nome do que ele não aceitou. Muita recusa vem sem código, e aí é só isso que diz o que houve.
+    Recusou {
+        status: u16,
+        tipo: String,
+        codigo: String,
+        campo: String,
+    },
     Falhou(Falha),
 }
 impl From<Nao> for Falha {
     fn from(n: Nao) -> Self {
-        let (status, tipo, codigo) = match n {
+        let (status, tipo, codigo, campo) = match n {
             Nao::Falhou(f) => return f,
-            Nao::Recusou { status, tipo, codigo } => (status, tipo, codigo),
+            Nao::Recusou { status, tipo, codigo, campo } => (status, tipo, codigo, campo),
         };
         // A mensagem deles fica de fora: em inglês, e às vezes com um pedaço da chave.
         let (porque, de_vez) = match status {
@@ -58,8 +64,14 @@ impl From<Nao> for Falha {
             408 | 409 | 425 | 429 => ("o Stripe pediu para tentar daqui a pouco".into(), false),
             500.. => ("o Stripe está com problema agora".into(), false),
             _ if tipo == "idempotency_error" => ("a mesma tentativa voltou com outros dados".into(), true),
-            _ if codigo.is_empty() => (format!("o Stripe recusou o pedido ({status})"), true),
-            _ => (format!("o Stripe recusou o pedido ({status}, {codigo})"), true),
+            _ => {
+                let mut o_que = status.to_string();
+                for t in [codigo, campo].iter().filter(|t| !t.is_empty()) {
+                    o_que.push_str(", ");
+                    o_que.push_str(t);
+                }
+                (format!("o Stripe recusou o pedido ({o_que})"), true)
+            }
         };
         Self { porque, de_vez }
     }
@@ -115,7 +127,16 @@ async fn pede(
             let serve = t.len() <= 80 && t.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
             if serve { t.to_owned() } else { String::new() }
         };
-        return Err(Nao::Recusou { status: veio.status, tipo: codigo("type"), codigo: codigo("code") });
+        let campo = v.as_ref().and_then(|v| v["error"]["param"].as_str()).unwrap_or_default();
+        let serve = campo.len() <= 80
+            && campo.bytes().all(|b| b.is_ascii_lowercase() || b"_[]0123456789".contains(&b));
+        let campo = if serve { campo.to_owned() } else { String::new() };
+        return Err(Nao::Recusou {
+            status: veio.status,
+            tipo: codigo("type"),
+            codigo: codigo("code"),
+            campo,
+        });
     }
     v.ok_or_else(|| {
         Nao::Falhou(Falha { porque: "a resposta do Stripe não deu para ler".into(), de_vez: false })
@@ -495,6 +516,18 @@ pub async fn portal(app: &App, c: &Conta, cliente: &str, volta: &str) -> Volta<S
     }
 }
 
+/// Um produto em que cabe preço novo. O que a página de pagamento criou nasce arquivado, e o Stripe não aceita outro preço
+/// nele: vai um igual, com o mesmo nome no recibo.
+async fn a_venda(app: &App, c: &Conta, produto: &str) -> Volta<String> {
+    let v = le(app, c, &format!("products/{}", numero(produto)?), vec![]).await?;
+    if v["active"] != false {
+        return Ok(produto.to_owned());
+    }
+    let nome = texto(&v["name"])?;
+    let novo = escreve(app, c, "products", vec![("name", nome)], &format!("produto-de-{produto}")).await?;
+    texto(&novo["id"])
+}
+
 /// Passa a cobrar outro valor da próxima vez. Nada é cobrado agora.
 pub async fn muda_valor(app: &App, c: &Conta, fora: &str, valor: i64) -> Volta<()> {
     if valor <= 0 {
@@ -514,17 +547,19 @@ pub async fn muda_valor(app: &App, c: &Conta, fora: &str, valor: i64) -> Volta<(
     if item["price"]["unit_amount"] == valor && item["quantity"] == 1 {
         return Ok(());
     }
+    let produto = a_venda(app, c, produto).await?;
+    let chave = format!("valor-{linha}-{preco}-{valor}-{produto}");
     let campos = vec![
         ("items[0][id]", linha.to_owned()),
         ("items[0][quantity]", "1".into()),
         ("items[0][price_data][currency]", "brl".into()),
-        ("items[0][price_data][product]", produto.to_owned()),
+        ("items[0][price_data][product]", produto),
         ("items[0][price_data][unit_amount]", valor.to_string()),
         ("items[0][price_data][recurring][interval]", "month".into()),
         ("proration_behavior", "none".into()),
     ];
     // Cada mudança cria um preço novo: com o de antes na chave, ir e voltar no mesmo dia são pedidos diferentes.
-    escreve(app, c, &caminho, campos, &format!("valor-{linha}-{preco}-{valor}")).await?;
+    escreve(app, c, &caminho, campos, &chave).await?;
     Ok(())
 }
 
@@ -559,7 +594,7 @@ pub async fn diferenca(app: &App, c: &Conta, a: &Agora, valor: i64, em: OffsetDa
         ("subscription_details[items][0][id]", a.linha.clone()),
         ("subscription_details[items][0][quantity]", "1".into()),
         ("subscription_details[items][0][price_data][currency]", "brl".into()),
-        ("subscription_details[items][0][price_data][product]", a.produto.clone()),
+        ("subscription_details[items][0][price_data][product]", a_venda(app, c, &a.produto).await?),
         ("subscription_details[items][0][price_data][unit_amount]", valor.to_string()),
         ("subscription_details[items][0][price_data][recurring][interval]", "month".into()),
         ("subscription_details[proration_behavior]", "always_invoice".into()),

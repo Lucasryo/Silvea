@@ -42,6 +42,13 @@ const pega = (id, tipo) => {
   if (!v || (tipo && v.object !== tipo)) throw new Nao(404, 'resource_missing', 'id');
   return v;
 };
+/** Produto arquivado não aceita preço novo, e a recusa vem sem código. */
+const aVenda = (id, campo) => {
+  const v = coisas.get(id);
+  if (v?.object !== 'product') throw new Nao(400, 'resource_missing', campo);
+  if (!v.active) throw new Nao(400, '', campo);
+  return id;
+};
 const doTipo = (t) => [...coisas.values()].filter((v) => v.object === t).reverse();
 const lista = (url, l, c) => ({ object: 'list', url, has_more: l.length > (c.limit ?? 10), data: l.slice(0, c.limit ?? 10) });
 const mesQueVem = (t, dia) => {
@@ -139,6 +146,9 @@ function encerra(s) {
 function assina(p) {
   const ancora = Math.max(p._teste ?? 0, agora()), testa = ancora > agora();
   const pm = novo('pm'), id = novo('sub');
+  // O que a página cria nasce arquivado, e não aceita outro preço.
+  const produto = novo('prod');
+  coisas.set(produto, { id: produto, object: 'product', active: false, name: p._plano, created: agora() });
   coisas.set(pm, { id: pm, object: 'payment_method', type: 'card', card: { brand: 'visa', last4: '4242' } });
   const s = {
     id, object: 'subscription', status: testa ? 'trialing' : 'active', billing_cycle_anchor: ancora, created: agora(), start_date: agora(), currency: 'brl', customer: p.customer,
@@ -146,7 +156,7 @@ function assina(p) {
     latest_invoice: null, livemode: false, pause_collection: null, metadata: {}, trial_start: testa ? agora() : null, trial_end: testa ? ancora : null, _plano: p._plano,
     items: { object: 'list', has_more: false, data: [{
       id: novo('si'), object: 'subscription_item', quantity: 1, subscription: id, current_period_start: agora(), current_period_end: testa ? ancora : mesQueVem(ancora, diaDe(ancora)),
-      price: { id: novo('price'), object: 'price', active: true, currency: 'brl', product: novo('prod'), type: 'recurring', unit_amount: p._valor, recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' } },
+      price: { id: novo('price'), object: 'price', active: true, currency: 'brl', product: produto, type: 'recurring', unit_amount: p._valor, recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' } },
     }] },
   };
   coisas.set(id, s);
@@ -218,6 +228,7 @@ const PEDIDOS = {
   'POST subscriptions/:': ([id], c) => {
     const s = pega(id, 'subscription'), i = s.items.data[0], novo_ = Number(c['items[0][price_data][unit_amount]']);
     if (s.status === 'canceled' || c['items[0][id]'] !== i.id) throw new Nao(400, 'resource_missing', 'items[0][id]');
+    const produto = aVenda(c['items[0][price_data][product]'], 'items[0][price_data][product]');
     if (c.proration_behavior === 'always_invoice') noTempoDe(s, () => {
       const linhas = acerto(i, novo_, Number(c.proration_date));
       if (c.payment_behavior === 'error_if_incomplete' && recusa.delete(s.id)) throw new Nao(402, 'card_declined', '', 'card_error');
@@ -225,7 +236,6 @@ const PEDIDOS = {
       f.lines.data = linhas;
       cobra(s, f);
     });
-    const produto = c['items[0][price_data][product]'];
     i.price = { ...i.price, id: novo('price'), product: produto, unit_amount: novo_ };
     s._plano = coisas.get(produto)?.name ?? s._plano;
     if ('metadata[mudanca]' in c) s.metadata = { ...s.metadata, mudanca: c['metadata[mudanca]'] };
@@ -238,9 +248,11 @@ const PEDIDOS = {
     coisas.set(id, { id, object: 'product', active: true, name: c.name, created: agora() });
     return coisas.get(id);
   },
+  'GET products/:': ([id]) => pega(id, 'product'),
   'GET products': (_, c, u) => lista(u, doTipo('product'), c),
   'POST invoices/create_preview': (_, c) => {
     const s = pega(c.subscription, 'subscription'), k = 'subscription_details', valor = Number(c[`${k}[items][0][price_data][unit_amount]`]);
+    aVenda(c[`${k}[items][0][price_data][product]`], `${k}[items][0][price_data][product]`);
     const linhas = acerto(s.items.data[0], valor, Number(c[`${k}[proration_date]`]));
     // A próxima mensalidade vem junto na prévia, e não é o que se cobra agora.
     linhas.push({ id: novo('il'), object: 'line_item', amount: valor, currency: 'brl', parent: { type: 'subscription_item_details', subscription_item_details: { proration: false } } });

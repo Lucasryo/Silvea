@@ -151,6 +151,14 @@ impl Mundo {
             .or_else(|| na(&self.pagamentos))
             .or_else(|| self.pagamentos.iter().map(|p| p["_cobranca"].clone()).find(|c| c["id"] == id))
     }
+    /// Produto arquivado não aceita preço novo, e a recusa vem sem código.
+    fn a_venda(&self, produto: &str, campo: &str) -> Result<(), (u16, Value)> {
+        match self.coisas.get(produto).filter(|v| v["object"] == "product") {
+            None => Err(invalido("resource_missing", campo)),
+            Some(v) if v["active"] == false => Err(invalido("", campo)),
+            Some(_) => Ok(()),
+        }
+    }
     fn uma(&mut self, id: &str) -> &mut Value {
         self.coisas.get_mut(id).unwrap_or_else(|| panic!("o Stripe de mentira não tem {id}"))
     }
@@ -246,6 +254,7 @@ impl Mundo {
                 self.coisas.insert(id, v.clone());
                 Ok(v)
             }
+            ("GET", ["products", id]) => self.coisas.get(*id).cloned().ok_or_else(|| nao_achou(id)),
             ("GET", ["products"]) => Ok(lista(caminho, do_tipo(self, "product"), c)),
             ("POST", ["invoices", "create_preview"]) => {
                 const D: &str = "subscription_details";
@@ -257,6 +266,7 @@ impl Mundo {
                 if item["id"] != campo(c, &format!("{D}[items][0][id]")).unwrap_or("") || de_que.is_empty() {
                     return Err(invalido("resource_missing", "subscription_details[items][0]"));
                 }
+                self.a_venda(de_que, "subscription_details[items][0][price_data][product]")?;
                 let novo =
                     campo(c, &format!("{D}[items][0][price_data][unit_amount]")).unwrap().parse().unwrap();
                 let em = campo(c, &format!("{D}[proration_date]")).unwrap().parse().unwrap();
@@ -288,6 +298,7 @@ impl Mundo {
                     return Err(invalido("resource_missing", "items[0][id]"));
                 }
                 let produto = campo(c, "items[0][price_data][product]").unwrap().to_owned();
+                self.a_venda(&produto, "items[0][price_data][product]")?;
                 let novo: i64 = campo(c, "items[0][price_data][unit_amount]").unwrap().parse().unwrap();
                 match campo(c, "proration_behavior") {
                     // Sem isto, o de verdade cobra ou devolve a diferença do mês que já começou.
@@ -434,6 +445,9 @@ impl Mundo {
             json!({ "id": meio, "object": "payment_method", "type": "card", "card": { "brand": "visa", "last4": "4242" } })
         };
         self.coisas.insert(meio.clone(), de_que);
+        // O que a página cria nasce arquivado.
+        let v = json!({ "id": produto, "object": "product", "active": false, "name": p["_plano"], "created": agora });
+        self.coisas.insert(produto.clone(), v);
         let item = json!({
             "id": item, "object": "subscription_item", "quantity": 1, "subscription": id,
             "current_period_start": agora, "current_period_end": fim,
