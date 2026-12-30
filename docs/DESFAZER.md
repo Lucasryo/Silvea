@@ -432,6 +432,9 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `DELETE /plataforma/tarefas-da-equipe/{id}` | É do painel da Silvea, fora de qualquer clínica. Põe a tarefa de novo. Fica no histórico de lá. |
 | `POST /plataforma/provedores/{id}/provar` | É do painel da Silvea, fora de qualquer clínica. Só manda uma mensagem de teste a quem pediu. |
 | `PUT /plataforma/provedores/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo. A senha apagada se cola outra vez. Fica no histórico de lá. |
+| `PUT /plataforma/provedores/cobranca` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo. A chave apagada se cola outra vez. Fica no histórico de lá. |
+| `POST /plataforma/provedores/cobranca/provar` | É do painel da Silvea, fora de qualquer clínica. Só pergunta se a chave serve. |
+| `POST /plataforma/clinicas/{id}/assinatura` | É do painel da Silvea, fora de qualquer clínica. Marcar leitura se desfaz na mesma tela, e o valor se muda de novo. Parar de cobrar não volta: a clínica assina outra vez. Fica no histórico de lá. |
 | `POST /plataforma/ligacoes/{id}/parar` | É do painel da Silvea, fora de qualquer clínica. Voltar é a volta, e a fila anda de onde parou. Fica no histórico de lá. |
 | `POST /plataforma/ligacoes/{id}/voltar` | É do painel da Silvea, fora de qualquer clínica. Parar é a volta. Fica no histórico de lá. |
 | `PUT /plataforma/abertura/porta` | É do painel da Silvea, fora de qualquer clínica. A própria tela fecha e abre de novo, e fica no histórico de lá. |

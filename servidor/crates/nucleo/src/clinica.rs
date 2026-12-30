@@ -9,7 +9,7 @@ use axum::{
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::{App, Erro, Resposta, medidas::Marca};
+use crate::{App, Erro, Resposta, medidas::Marca, sessao::token_do_cookie};
 
 /// `painel.<base>` é a plataforma. Nenhuma clínica pode ter este endereço, e o banco também recusa.
 pub const PAINEL: &str = "painel";
@@ -17,7 +17,7 @@ pub const PAINEL: &str = "painel";
 pub const ABRIR: &str = "abrir";
 /// O que a equipe ainda faz com a clínica suspensa, além de ler: entrar, sair, cuidar do próprio acesso e levar os
 /// dados, que são dela, inclusive a pasta do contador. Levar é `POST` só porque pede o PIN.
-const LIVRES: [&str; 11] = [
+const LIVRES: &[&str] = &[
     "/entrar",
     "/entrar/chegada",
     "/entrar/ligar",
@@ -29,6 +29,8 @@ const LIVRES: [&str; 11] = [
     "/acessos/encerrar",
     "/levar",
     "/contador",
+    // O paciente relê o que já é dele. Só é `POST` porque leva a data de nascimento.
+    "/p/abrir",
 ];
 
 fn livre(rota: &str) -> bool {
@@ -62,10 +64,15 @@ impl FromRequestParts<App> for DoEndereco {
         }
         // Aqui passa todo pedido de clínica, com ou sem sessão: rota nova já nasce parada junto.
         if c.suspensa && !p.method.is_safe() && !livre(p.uri.path()) {
-            return Err(Erro::conflito(
-                "clinica_suspensa",
-                "A clínica está só para leitura. Dá para ver e baixar tudo, mas não mudar.",
-            ));
+            // O porquê é assunto da equipe. Paciente e visitante sabem só que agora não dá.
+            return Err(if token_do_cookie(&p.headers).is_some() {
+                Erro::conflito(
+                    "clinica_suspensa",
+                    "A clínica está só para leitura. Dá para ver e baixar tudo, mas não mudar.",
+                )
+            } else {
+                Erro::conflito("agora_nao", "Isto não está disponível agora. Fale com a clínica.")
+            });
         }
         Ok(Self(c))
     }

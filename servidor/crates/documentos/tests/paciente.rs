@@ -889,3 +889,24 @@ async fn para_casa_nao_passa_do_dono(dono: PgPool) {
     assert_eq!((x.0, y.0), (StatusCode::OK, StatusCode::OK), "{} {}", x.1, y.1);
     assert_eq!(b.conta("select count(distinct vez) from casa_marcas").await, 2);
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn clinica_so_para_leitura_nao_fecha_o_papel_do_paciente(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = b.compromisso(0, "marcado", "0").await;
+    let mut link = b.link(Recepcao, "chegada", c).await;
+    sqlx::query(
+        "insert into contratos (clinica_id, plano_id, situacao, aviso, responsavel) \
+         select $1, id, 'suspensa', 'Falta o pagamento.', 'Sofia Lins' from planos limit 1",
+    )
+    .bind(b.casas[0].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    b.app.esquece(b.casas[0].id).await;
+    let (st, v) = b.abre(&mut link, NASCIMENTO).await;
+    assert_eq!((st, &v["paciente"]), (StatusCode::OK, &json!("Nair")), "{v}");
+    // Escrever não dá, e o motivo não é assunto do paciente.
+    let (st, v, _) = b.celular(&mut link, "POST", "/p/chegada", json!({})).await;
+    assert_eq!((st, &v["erro"]["codigo"]), (StatusCode::CONFLICT, &json!("agora_nao")), "{v}");
+}

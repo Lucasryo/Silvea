@@ -116,7 +116,8 @@ pub async fn muda(
     // Sem aviso novo, o que estava escrito só fica se a situação ficou.
     sqlx::query(
         "update contratos set situacao = $2, teste_ate = $3, teste_aviso_em = $4, \
-           aviso = case when $5::text is not null then $5 when situacao = $2 then aviso end, versao = versao + 1 where clinica_id = $1",
+           aviso = case when $5::text is not null then $5 when situacao = $2 then aviso end, \
+           por_cobranca = $2 = 'suspensa' and ($5::text is not null or por_cobranca), versao = versao + 1 where clinica_id = $1",
     )
     .bind(id)
     .bind(situacao)

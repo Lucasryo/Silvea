@@ -2,8 +2,10 @@
 //! dele, e o cartão nunca passa por aqui. Quem decide se pagou é a pergunta ao fornecedor: o aviso só apressa a pergunta,
 //! e a volta do navegador não libera nada. Só para leitura, quem decide é uma pessoa da Silvea.
 
-mod conta;
+pub mod conta;
 mod fornecedor;
+pub mod painel;
 mod stripe;
+mod trabalha;
 
 pub use conta::{Conta, conta};

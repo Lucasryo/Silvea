@@ -3,7 +3,7 @@
 
 use nucleo::sessao::resume;
 
-pub const VERSAO: &str = "2026-12-24";
+pub const VERSAO: &str = "2026-12-30";
 
 /// Título e parágrafo de cada parte.
 pub const PARTES: &[(&str, &str)] = &[
@@ -17,7 +17,15 @@ pub const PARTES: &[(&str, &str)] = &[
     ),
     (
         "O período de teste",
-        "Quando o convite tem período de teste, ele começa hoje e o prazo aparece na tela. Nada é cobrado sozinho. Quando o prazo acaba, uma pessoa da Silvea fala com você.",
+        "Quando há período de teste, ele começa hoje e o prazo aparece na tela. O teste não pede cartão, e o fim dele não vira cobrança: para continuar, a gerência escolhe assinar.",
+    ),
+    (
+        "A assinatura",
+        "É por mês, e só começa quando alguém da gerência assina, com o valor e o dia da primeira cobrança na tela. Depois se repete todo mês até você cancelar, o que se faz em Meu plano e vale até o fim do mês já pago. O cartão é digitado na página da empresa de pagamento: a Silvea não vê nem guarda o número. Para ela vão o nome e o e-mail da clínica, e nada de paciente.",
+    ),
+    (
+        "Se um pagamento não passar",
+        "A clínica continua funcionando e a gerência é avisada na tela. Só depois de 7 dias uma pessoa da Silvea pode deixar a clínica só para leitura, de madrugada e com aviso antes. Pagou, tudo volta sozinho.",
     ),
     (
         "Se você não continuar",
@@ -49,7 +57,7 @@ mod testes {
         let r: String = resumo().iter().take(4).map(|b| format!("{b:02x}")).collect();
         assert_eq!(
             (VERSAO, r.as_str()),
-            ("2026-12-24", "38193119"),
+            ("2026-12-30", "e3ea0601"),
             "mudou o texto: mude a versão e este resumo"
         );
     }

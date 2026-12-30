@@ -645,7 +645,7 @@ mod testes {
         let mut campos: Vec<_> = c.as_object().unwrap().keys().map(String::as_str).collect();
         campos.sort_unstable();
         // Só isto para quem não entrou: nem marca, nem registro, nem as áreas.
-        assert_eq!(campos, ["chave", "fuso", "id", "nome", "recupera", "slug", "suspensa"], "{c}");
+        assert_eq!(campos, ["chave", "fuso", "id", "nome", "recupera", "slug"], "{c}");
         // A primeira vaga já aparece: tipos e horário vieram do que a clínica nasceu tendo.
         let hoje = time::OffsetDateTime::now_utc().date();
         let vagas = le(&format!(
