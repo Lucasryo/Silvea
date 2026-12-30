@@ -7,6 +7,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Nascendo from './Nascendo.svelte';
   import PopTermos from './PopTermos.svelte';
+  import { pedeConvite, WHATSAPP } from '../vitrine/contato';
   import { resolve } from './conta';
   import { areaDoEndereco, cabem, doSite, enderecoDe, entradaDe, faltaNaSenha, focoDe, fotoDe, jeitoDe, manda, pinFraco, planoDoEndereco, telefoneBonito, UFS, type Comeco, type Endereco } from './dados';
 
@@ -220,7 +221,8 @@
     <h1>{vencido ? 'Este convite não vale mais' : fora ? 'Este link não abriu' : 'A Silvea abre por convite'}</h1>
     <p class="apoio">{vencido ? 'Ele venceu ou já foi usado. Peça outro a quem mandou.' : fora || 'Quem conversa com você na Silvea manda um link pelo WhatsApp. É por ele que a sua clínica nasce.'}</p>
     {#if fora && !vencido}<button class="bt" onclick={() => location.reload()}>Tentar de novo</button>{/if}
-    <a class="bt tinta" href={doSite()}>Conhecer a Silvea</a>
+    {#if WHATSAPP && (vencido || !fora)}<a class="bt tinta" href={pedeConvite(WHATSAPP, null)} target="_blank" rel="noreferrer">Pedir o convite no WhatsApp</a>{/if}
+    <a class={['bt', WHATSAPP && (vencido || !fora) ? 'solto' : 'tinta']} href={doSite()}>Conhecer a Silvea</a>
     </div>
   </main>
 {:else if c}
