@@ -64,7 +64,7 @@ body{margin:0;padding:0;width:100%!important;-webkit-text-size-adjust:100%}\
 table{border-collapse:separate;border-spacing:0}img{border:0;display:block}\
 a:hover .bt,.bt:hover{background:#F2A60F!important}\
 @media (max-width:480px){.fora{padding:16px 10px 28px!important}.d{padding-left:22px!important;padding-right:22px!important}\
-.h1{font-size:25px!important}.cod{font-size:36px!important;letter-spacing:7px!important}.bt{display:block!important;text-align:center!important}.hora{font-size:30px!important}}\
+.h1{font-size:25px!important}.cod{font-size:36px!important;letter-spacing:7px!important}.bts{width:100%!important}.bt{display:block!important;text-align:center!important}.hora{font-size:30px!important}}\
 @media (prefers-color-scheme:dark){.fundo{background:#1B1A18!important}.papel{background:#23211F!important;border-color:#383531!important}\
 .t1{color:#F2F0EC!important}.t2{color:#BFBBB4!important}.t3{color:#A39F98!important}.band{background:#2E2C29!important}.lin{border-color:#383531!important}}\
 @keyframes sobe{0%{transform:translateY(0)}40%{transform:translateY(-3px)}100%{transform:translateY(0)}}\
@@ -93,13 +93,15 @@ fn frase(antes: &str, forte: &str, depois: &str) -> Bloco {
     }
 }
 
-/// O botão e, embaixo, o endereço por extenso: há programa que não abre o botão.
+/// O botão e, embaixo, o endereço por extenso: há programa que não abre o botão. O corpo dele se repete na célula porque
+/// o Outlook do Windows não lê espaço de dentro em link.
 fn botao(nome: &str, link: &str) -> Bloco {
     let (n, u) = (seguro(nome), seguro(link));
     Bloco {
         html: format!(
             "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"margin:8px 0 22px\"><tr><td>\
-             <a href=\"{u}\" class=\"bt\" style=\"display:inline-block;background:#F9B52B;border-radius:11px;padding:15px 28px;{F};font-size:16px;line-height:20px;font-weight:600;color:#1D1608;text-decoration:none\">{n}</a></td></tr></table>\
+             <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" class=\"bts\"><tr><td align=\"center\" bgcolor=\"#F9B52B\" style=\"background:#F9B52B;border-radius:11px;mso-padding-alt:15px 28px\">\
+             <a href=\"{u}\" class=\"bt\" style=\"display:inline-block;background:#F9B52B;border-radius:11px;padding:15px 28px;{F};font-size:16px;line-height:20px;font-weight:600;color:#1D1608;text-decoration:none\">{n}</a></td></tr></table></td></tr></table>\
              <p class=\"t3\" style=\"margin:0 0 18px;{F};font-size:13px;line-height:1.55;color:#6C6E72\">O botão não abriu? Copie este endereço:<br>\
              <span class=\"t2\" style=\"color:#54565A;word-break:break-all\">{u}</span></p>"
         ),
@@ -952,6 +954,23 @@ mod testes {
             }
             assert!(!c.texto.contains(['<', '>']), "{}", c.texto);
         }
+    }
+
+    /// O Outlook do Windows ignora o espaço de dentro de um link: sem a célula, o botão vira uma tarja rente à letra.
+    #[test]
+    fn o_botao_tem_corpo_tambem_no_outlook() {
+        let mut botoes = 0;
+        for c in todas() {
+            for (i, _) in c.html.match_indices("class=\"bt\"") {
+                let antes = &c.html[..i];
+                let celula = &antes[antes.rfind("<td").unwrap()..];
+                for pede in ["bgcolor=\"#F9B52B\"", "mso-padding-alt:15px 28px", "border-radius:11px"] {
+                    assert!(celula.contains(pede), "falta {pede} em: {celula}");
+                }
+                botoes += 1;
+            }
+        }
+        assert!(botoes > 0);
     }
 
     /// Sem rastreio: a mesma imagem para todos, da Silvea, e só se abre o endereço da clínica ou o da própria Silvea.
