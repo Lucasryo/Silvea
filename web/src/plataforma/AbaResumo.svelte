@@ -56,9 +56,9 @@
     void c.versao;
     void historia();
   });
-  /** Voltar para suspensa pede o aviso de novo: vai o mesmo que estava. */
-  const volta = (): Mudanca => ({ situacao: c.situacao, ...(c.aviso && { aviso: c.aviso }) });
-  async function vai(m: Mudanca, texto: string, de: Mudanca): Promise<void> {
+  /** Clínica parada não volta a ficar parada pelo Desfazer: seria uma pessoa parando, e aí o pagamento não solta mais. */
+  const volta = (): Mudanca | null => (parada ? null : { situacao: c.situacao, ...(c.aviso && { aviso: c.aviso }) });
+  async function vai(m: Mudanca, texto: string, de: Mudanca | null): Promise<void> {
     if (!(await manda(m, texto, de))) return;
     parar = null;
     edita = false;

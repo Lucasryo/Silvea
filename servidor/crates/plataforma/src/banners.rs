@@ -102,7 +102,7 @@ async fn le(tx: &mut Tx, so: Option<&str>) -> Resposta<Vec<J<Value>>> {
         "select to_jsonb(x) from (select b.lugar, b.ligado, b.titulo, b.texto, b.botao, b.cupom_id, c.codigo as cupom, b.de, b.ate, b.versao, \
              case when not b.ligado then 'desligado' when b.ate < $1 then 'acabou' when b.de > $1 then 'marcado' \
                when c.id is not null and (c.cortado_em is not null or c.vale_ate < $1 \
-                 or c.usos_ate <= (select count(*) from cupom_usos u where u.cupom_id = c.id)) then 'sem_cupom' else 'no_ar' end as estado \
+                 or c.usos_ate <= cupom_tomadas(c.id)) then 'sem_cupom' else 'no_ar' end as estado \
            from site_banners b left join cupons c on c.id = b.cupom_id where $2::text is null or b.lugar = $2 order by b.lugar desc) x",
     )
     .bind(hoje())

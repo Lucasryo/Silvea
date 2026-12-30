@@ -164,6 +164,12 @@ async fn faz(casa: &Casa, tx: &mut Tx, q: &Quem, n: Novo) -> Resposta<Value> {
             e
         }
     })?;
+    if teste == Some(0) && !da_para_pagar(tx, &n.plano).await? {
+        return Err(Erro::invalido(
+            "falta_como_pagar",
+            "Para pagar antes de entrar, ligue a cobrança em Ligações e ponha o preço deste plano em Planos.",
+        ));
+    }
     let d = json!({ "convite": id, "para": para, "plano": n.plano, "teste_dias": teste, "area": area, "usos": usos, "vale_dias": vale });
     historia(tx, q, "criou_convite", None, d).await?;
     // O segredo vai depois do `#`: o navegador não manda essa parte para servidor nenhum, nem fica em registro.
@@ -315,10 +321,11 @@ pub async fn aprova(
     let (da_porta, teste): (String, i16) =
         sqlx::query_as("select plano_id, teste_dias from abertura_porta").fetch_one(&mut *tx).await?;
     // Paga antes de entrar, mas não há como pagar: a cobrança se combina à parte.
-    let teste = if teste == 0 && !da_para_pagar(&mut tx).await? { None } else { Some(teste) };
+    let plano = pediu.unwrap_or(da_porta);
+    let teste = if teste == 0 && !da_para_pagar(&mut tx, &plano).await? { None } else { Some(teste) };
     let novo = Novo {
         para: clinica.clone(),
-        plano: pediu.unwrap_or(da_porta),
+        plano,
         teste_dias: teste,
         area: Some(area),
         jeito: None,

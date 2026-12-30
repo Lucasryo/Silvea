@@ -95,7 +95,7 @@ struct Convite {
 const DO_CONVITE: &str = "id, plano_id, teste_dias, area, jeito, para";
 const VALE: &str = "cortado_em is null and vale_ate > now() and usos < usos_ate";
 
-/// Como a porta está agora. `aberta` vira `fila` quando o dia encheu, e quando se paga para entrar e não há como pagar.
+/// Como a porta está agora. `aberta` vira `fila` quando o dia encheu, e quando se paga para entrar e não há como pagar o plano dela.
 #[derive(sqlx::FromRow)]
 struct Porta {
     porta: String,
@@ -117,18 +117,20 @@ async fn porta(tx: &mut Tx, prende: bool) -> Resposta<Porta> {
         )
         .fetch_one(&mut **tx)
         .await?;
-        if hoje >= i64::from(p.por_dia) || (p.teste_dias == 0 && !da_para_pagar(tx).await?) {
+        if hoje >= i64::from(p.por_dia) || (p.teste_dias == 0 && !da_para_pagar(tx, &p.plano_id).await?) {
             p.porta = "fila".into();
         }
     }
     Ok(p)
 }
 
-/// A cobrança está ligada?
-pub async fn da_para_pagar(tx: &mut Tx) -> Resposta<bool> {
+/// A cobrança está ligada, e este plano tem preço?
+pub async fn da_para_pagar(tx: &mut Tx, plano: &str) -> Resposta<bool> {
     Ok(sqlx::query_scalar(
-        "select exists (select from plataforma_provedores where id = 'cobranca' and ligado)",
+        "select exists (select from plataforma_provedores where id = 'cobranca' and ligado) \
+           and exists (select from planos where id = $1 and preco > 0)",
     )
+    .bind(plano)
     .fetch_one(&mut **tx)
     .await?)
 }
@@ -151,6 +153,18 @@ pub struct Plano {
     pub preco: i64,
 }
 
+impl Plano {
+    /// Plano sem preço não se vende a quem paga antes de entrar.
+    fn serve(&self, teste_dias: Option<i16>) -> bool {
+        teste_dias != Some(0) || self.preco > 0
+    }
+}
+
+/// O convite pede o pagamento, e a cobrança foi desligada ou o plano perdeu o preço depois.
+fn sem_como_pagar() -> Erro {
+    Erro::conflito("cobranca_desligada", "O pagamento ainda não abriu. Fale com quem mandou o convite.")
+}
+
 /// O que dá para escolher na página. Se a porta usa um plano que não está no site, é ele e pronto.
 pub async fn oferta(tx: &mut Tx, da_porta: &str) -> Resposta<Vec<Plano>> {
     let quais = if DO_SITE.contains(&da_porta) { DO_SITE.to_vec() } else { vec![da_porta] };
@@ -163,9 +177,14 @@ pub async fn oferta(tx: &mut Tx, da_porta: &str) -> Resposta<Vec<Plano>> {
 }
 
 /// O plano que a pessoa escolheu, ou o da porta. O que não está na lista da página não entra por fora dela.
-async fn escolhido(tx: &mut Tx, da_porta: String, quer: Option<&str>) -> Resposta<String> {
+async fn escolhido(
+    tx: &mut Tx,
+    da_porta: String,
+    teste_dias: Option<i16>,
+    quer: Option<&str>,
+) -> Resposta<String> {
     let Some(quer) = quer.filter(|q| *q != da_porta) else { return Ok(da_porta) };
-    if oferta(tx, &da_porta).await?.iter().any(|p| p.id == quer) {
+    if oferta(tx, &da_porta).await?.iter().any(|p| p.id == quer && p.serve(teste_dias)) {
         Ok(quer.to_owned())
     } else {
         Err(Erro::invalido("plano_desconhecido", "Escolha um dos planos da lista."))
@@ -213,7 +232,12 @@ pub async fn comeco(
     let plano = convite.as_ref().map_or(p.plano_id.as_str(), |c| c.plano_id.as_str());
     let mut planos = oferta(&mut tx, plano).await?;
     if convite.is_some() {
+        if teste == Some(0) && !da_para_pagar(&mut tx, plano).await? {
+            return Err(sem_como_pagar());
+        }
         planos.retain(|p| p.id == plano);
+    } else if modo == "aberta" {
+        planos.retain(|p| p.serve(teste));
     }
     let (token, resumo) = novo_token()?;
     let id = novo_id();
@@ -727,8 +751,8 @@ async fn entrada(tx: &mut Tx, v: &Visita, gasta: bool, area: &AreaDaSaude, a: &A
         let p = porta(tx, gasta).await?;
         return match p.porta.as_str() {
             "aberta" => Ok(Entrada {
-                plano_id: escolhido(tx, p.plano_id, quer).await?,
                 teste_dias: Some(p.teste_dias),
+                plano_id: escolhido(tx, p.plano_id, Some(p.teste_dias), quer).await?,
                 para: None,
             }),
             "fila" => Err(Erro::conflito("so_fila", "Hoje a entrada é por pedido. Deixe o seu contato.")),
@@ -756,6 +780,9 @@ async fn entrada(tx: &mut Tx, v: &Visita, gasta: bool, area: &AreaDaSaude, a: &A
             "fora_do_convite",
             "Este convite já diz a profissão, o jeito e o plano da clínica.",
         ));
+    }
+    if c.teste_dias == Some(0) && !da_para_pagar(tx, &c.plano_id).await? {
+        return Err(sem_como_pagar());
     }
     Ok(Entrada { plano_id: c.plano_id, teste_dias: c.teste_dias, para: Some(c.para) })
 }
@@ -799,7 +826,7 @@ pub async fn pede(
     }
     // Quem não escolheu fica sem plano dito: vale o que a porta tiver no dia da resposta.
     let plano = match p.plano.as_deref() {
-        Some(quer) => Some(escolhido(&mut tx, porta.plano_id, Some(quer)).await?),
+        Some(quer) => Some(escolhido(&mut tx, porta.plano_id, None, Some(quer)).await?),
         None => None,
     };
     sqlx::query(

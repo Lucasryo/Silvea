@@ -46,7 +46,7 @@ mod uso;
 pub use abertura::DO_SITE as PLANOS_DO_SITE;
 pub use assinatura::trabalha::cobra_ja;
 pub use correio::manda_ja;
-pub use sistema::{bate_ja, bate_sempre, confere_ja};
+pub use sistema::{bate_ja, bate_sempre, confere_ja, limpa_ja};
 
 use std::{sync::Arc, time::Duration};
 

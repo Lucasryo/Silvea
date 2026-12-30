@@ -58,8 +58,8 @@ export const slugDe = (nome: string): string => semAcento(nome).replace(/^(clini
 export const enderecoDe = (slug: string): string => `${slug}.${location.host.replace(/^painel\./, '')}`;
 export const linkDe = (slug: string): string => `${location.protocol}//${enderecoDe(slug)}`;
 export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string; telefone: string; email: string; valor: number; dia_vence: number }>;
-/** Grava uma mudança na clínica e deixa o Desfazer. Falso quando o servidor recusou. */
-export type Vai = (m: Mudanca, texto: string, volta: Mudanca) => Promise<boolean>;
+/** Grava uma mudança na clínica e deixa o Desfazer, quando há `volta`. Falso quando o servidor recusou. */
+export type Vai = (m: Mudanca, texto: string, volta: Mudanca | null) => Promise<boolean>;
 export const muda = (c: ClinicaDaPlataforma, m: Mudanca): Promise<ClinicaDaPlataforma> => pede('PATCH', `/plataforma/clinicas/${c.id}`, { versao: c.versao, ...m }, { repete: false });
 
 interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number; assinatura?: string; cobra?: number | null }

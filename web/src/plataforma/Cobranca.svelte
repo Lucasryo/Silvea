@@ -32,8 +32,15 @@
   let busca = $state('');
   let pop = $state.raw<{ id: Id; de: Origem } | null>(null);
   let novo = $state.raw<Origem | null>(null);
-  // svelte-ignore state_referenced_locally
-  let cupom = $state.raw<{ de?: Origem } | null>(cupomNovo ? {} : null);
+  let cupom = $state.raw<{ de?: Origem } | null>(null);
+  // As quatro abas são a mesma tela: o atalho chega com ela já aberta.
+  $effect(() => {
+    if (cupomNovo && posso('cobranca')) cupom = {};
+  });
+  function fechaCupom(): void {
+    cupom = null;
+    if (cupomNovo) location.replace('#cupons');
+  }
   async function carrega(mes?: string): Promise<void> {
     try {
       v = await le<Mes>(`/plataforma/cobranca${mes ? `?mes=${mes.slice(0, 7)}` : ''}`);
@@ -75,7 +82,7 @@
   {#if aba === 'planos'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Criar plano</button>{/if}{:else if aba === 'cupons'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (cupom = { de: origemDe(e) })}>Criar cupom</button>{/if}{:else}<Acha bind:valor={busca} nome="Achar clínica" dica="Achar clínica" />{/if}
 </Faixa>
 {#if aba === 'planos'}<Planos {planos} {casas} {onplano} criar={novo} onfechou={() => (novo = null)} />
-{:else if aba === 'cupons'}<div class="pagina-p">{#await import('./Cupons.svelte') then { default: Cupons }}<Cupons {planos} {onclinica} criar={cupom} onfechou={() => (cupom = null)} />{/await}</div>
+{:else if aba === 'cupons'}<div class="pagina-p">{#await import('./Cupons.svelte') then { default: Cupons }}<Cupons {planos} {onclinica} criar={cupom} onfechou={fechaCupom} />{/await}</div>
 {:else if aba === 'assinaturas'}<div class="pagina-p">{#await import('./Assinaturas.svelte') then { default: Assinaturas }}<Assinaturas {busca} {onclinica} />{/await}</div>
 {:else}
   <div class="pagina-p">

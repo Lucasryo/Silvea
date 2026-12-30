@@ -1,9 +1,11 @@
 //! O que o servidor conta sobre si mesmo, para o painel da Silvea. Só contas: o desenho da rota, nunca o endereço
 //! pedido, e de quem usou só o id. A cada minuto alguém leva tudo e a conta recomeça. O pedido que deu errado, demorou
-//! ou foi recusado também deixa uma linha no diário.
+//! ou foi recusado também deixa uma linha no diário. Separado das contas vai o registro de acesso que a lei pede:
+//! conta, endereço de rede e hora, sem o que foi pedido.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, hash_map::Entry},
+    net::IpAddr,
     sync::{
         Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicU32, Ordering::Relaxed},
@@ -17,6 +19,7 @@ use axum::{
     middleware::Next,
     response::Response,
 };
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
@@ -69,6 +72,40 @@ enum Fim {
     Falhou,
 }
 
+/// Quem usou, e de que endereço de rede. Sem pessoa é visita, ou paciente com o link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Acesso {
+    pub clinica: Option<Uuid>,
+    pub usuario: Option<Uuid>,
+    pub rede: IpAddr,
+}
+#[derive(Debug, Clone, Copy)]
+pub struct Vezes {
+    pub primeira: OffsetDateTime,
+    pub ultima: OffsetDateTime,
+    pub vezes: u32,
+}
+pub type Acessos = HashMap<Acesso, Vezes>;
+/// Endereços diferentes, sem ninguém dentro, que cabem até alguém levar. Passou disso é ataque, e a memória vale mais.
+/// Quem entrou na conta nunca fica de fora.
+const VISITAS: usize = 20_000;
+
+fn soma_acesso(todos: &mut Acessos, q: Acesso, v: Vezes) {
+    let cheio = q.usuario.is_none() && todos.len() >= VISITAS;
+    match todos.entry(q) {
+        Entry::Occupied(mut e) => {
+            let e = e.get_mut();
+            e.primeira = e.primeira.min(v.primeira);
+            e.ultima = e.ultima.max(v.ultima);
+            e.vezes = e.vezes.saturating_add(v.vezes);
+        }
+        Entry::Vacant(e) if !cheio => {
+            e.insert(v);
+        }
+        Entry::Vacant(_) => {}
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Minuto {
     pub pedidos: u32,
@@ -80,6 +117,7 @@ pub struct Minuto {
     /// Pedidos e falhas de cada clínica.
     pub clinicas: HashMap<Uuid, (u32, u32)>,
     pub pessoas: HashSet<(Uuid, Uuid)>,
+    pub acessos: Acessos,
 }
 
 impl Minuto {
@@ -129,12 +167,27 @@ impl Medidas {
     pub fn tira(&self) -> Minuto {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
+
+    /// O banco não quis agora: o registro de acesso volta para a conta, e vai na próxima.
+    pub fn devolve(&self, acessos: Acessos) {
+        let mut m = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        for (q, v) in acessos {
+            soma_acesso(&mut m.acessos, q, v);
+        }
+    }
+
+    fn acesso(&self, q: Acesso, desde: OffsetDateTime) {
+        // O relógio pode andar para trás no meio do pedido.
+        let v = Vezes { primeira: desde, ultima: OffsetDateTime::now_utc().max(desde), vezes: 1 };
+        soma_acesso(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner).acessos, q, v);
+    }
 }
 
 /// Conta ao sair, seja como for: com resposta, com quebra no meio, ou porque a pessoa fechou a tela.
 struct Conta {
     app: App,
     antes: Instant,
+    hora: OffsetDateTime,
     marca: Arc<Marca>,
     metodo: Method,
     rota: Option<MatchedPath>,
@@ -239,14 +292,30 @@ impl Drop for Conta {
             _ if self.st.is_some_and(|s| s.is_client_error()) => Fim::Recusado,
             _ => Fim::Bem,
         };
-        self.app.medidas.0.lock().unwrap_or_else(PoisonError::into_inner).conta(
-            demora,
-            rota,
-            fim,
-            clinica,
-            self.marca.usuario.get().copied(),
-        );
+        let usuario = self.marca.usuario.get().copied();
+        let medidas = &self.app.medidas;
+        medidas.0.lock().unwrap_or_else(PoisonError::into_inner).conta(demora, rota, fim, clinica, usuario);
+        if let Some(rede) = self.ip.as_ref().and_then(endereco) {
+            medidas.acesso(Acesso { clinica, usuario, rede }, self.hora);
+        }
     }
+}
+
+/// O endereço de quem pediu, inteiro, como o balanceador escreveu.
+fn endereco(v: &HeaderValue) -> Option<IpAddr> {
+    v.to_str().ok()?.trim().parse::<IpAddr>().ok().map(|r| r.to_canonical())
+}
+
+/// Camada do resto do endereço: as páginas do site e das telas. A API tem o registro dela, que sabe quem é a pessoa.
+/// Peça, imagem e e-mail aberto não são acesso de ninguém ao sistema.
+pub async fn visita(State(app): State<App>, p: Request, segue: Next) -> Response {
+    let r = p.uri().path();
+    if !["/api/", "/pecas/", "/correio/"].iter().any(|de| r.starts_with(de))
+        && let Some(rede) = p.headers().get("x-real-ip").and_then(endereco)
+    {
+        app.medidas.acesso(Acesso { clinica: None, usuario: None, rede }, OffsetDateTime::now_utc());
+    }
+    segue.run(p).await
 }
 
 /// Camada de toda a API.
@@ -258,6 +327,7 @@ pub async fn mede(State(app): State<App>, mut p: Request, segue: Next) -> Respon
     let mut c = Conta {
         app,
         antes: Instant::now(),
+        hora: OffsetDateTime::now_utc(),
         marca,
         metodo: p.method().clone(),
         rota: p.extensions().get::<MatchedPath>().cloned(),
@@ -302,5 +372,25 @@ mod testes {
         assert_eq!([50, 95, 96].map(|p| percentil(&faixas, p)), [10, 10, 10_000]);
         m.conta(Duration::from_secs(20), r(), Fim::Recusado, None, None);
         assert_eq!(m.p95(), 10_000);
+    }
+
+    #[test]
+    fn o_acesso_junta_a_mesma_conta_e_endereco_e_nao_enche_a_memoria() {
+        let mut t = Acessos::default();
+        let (cedo, tarde) = (OffsetDateTime::UNIX_EPOCH, OffsetDateTime::UNIX_EPOCH + Duration::from_secs(9));
+        let v = |q| Vezes { primeira: q, ultima: q, vezes: 1 };
+        let de = |n: u32, usuario| Acesso { clinica: None, usuario, rede: IpAddr::from(n.to_be_bytes()) };
+        soma_acesso(&mut t, de(1, None), v(tarde));
+        soma_acesso(&mut t, de(1, None), v(cedo));
+        let x = t[&de(1, None)];
+        assert_eq!((x.primeira, x.ultima, x.vezes), (cedo, tarde, 2));
+        for n in 0..u32::try_from(VISITAS).unwrap() + 50 {
+            soma_acesso(&mut t, de(n, None), v(cedo));
+        }
+        assert_eq!(t.len(), VISITAS);
+        // Quem está dentro entra sempre, e quem já estava na conta continua somando.
+        soma_acesso(&mut t, de(1, Some(Uuid::now_v7())), v(cedo));
+        soma_acesso(&mut t, de(1, None), v(cedo));
+        assert_eq!((t.len(), t[&de(1, None)].vezes), (VISITAS + 1, 4));
     }
 }

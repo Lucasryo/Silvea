@@ -119,8 +119,7 @@ async fn acha(tx: &mut Tx, digitado: &str, clinica: Option<Uuid>) -> Resposta<Cu
     .await?
     .ok_or_else(nao_vale)?;
     let cabe: bool = sqlx::query_scalar(
-        "select (select count(*) from cupom_usos u where u.cupom_id = c.id and u.clinica_id is distinct from $2) \
-           < coalesce(c.usos_ate, 2147483647) from cupons c where c.id = $1",
+        "select usos_ate is null or cupom_tomadas(id, $2) < usos_ate from cupons where id = $1",
     )
     .bind(c.id)
     .bind(clinica)
@@ -143,7 +142,7 @@ pub fn com_precos<'a>(c: &Cupom, planos: impl Iterator<Item = (&'a str, i64)>) -
 pub async fn que_valem(tx: &mut Tx, ids: &[Uuid]) -> Resposta<Vec<Cupom>> {
     Ok(sqlx::query_as(
         "select id, codigo, por_cento, valor, meses from cupons c where id = any($1) and cortado_em is null and coalesce(vale_ate, $2) >= $2 \
-           and (usos_ate is null or usos_ate > (select count(*) from cupom_usos u where u.cupom_id = c.id))",
+           and (usos_ate is null or usos_ate > cupom_tomadas(c.id))",
     )
     .bind(ids)
     .bind(hoje())
@@ -173,7 +172,15 @@ pub async fn guarda(tx: &mut Tx, clinica: Uuid, digitado: &str, onde: &str) -> R
     .await?;
     match usado {
         Some(true) => return Err(Erro::conflito("cupom_ja_usado", "A clínica já usou este cupom.")),
-        Some(false) => return Ok(c),
+        Some(false) => {
+            // Digitou de novo: os dias em que a vaga fica segura recomeçam.
+            sqlx::query("update cupom_usos set em = now() where clinica_id = $1 and cupom_id = $2")
+                .bind(clinica)
+                .bind(c.id)
+                .execute(&mut **tx)
+                .await?;
+            return Ok(c);
+        }
         None => {}
     }
     larga(tx, clinica).await?;
@@ -196,11 +203,12 @@ pub async fn larga(tx: &mut Tx, clinica: Uuid) -> Resposta<()> {
     Ok(())
 }
 
-/// O que ela tem guardado, à espera da assinatura.
+/// O que ela tem guardado, à espera da assinatura. Passou o prazo da vaga e as outras acabaram, não vale mais.
 pub async fn guardado(banco: impl PgExecutor<'_>, clinica: Uuid) -> Resposta<Option<Cupom>> {
     Ok(sqlx::query_as(
         "select c.id, c.codigo, c.por_cento, c.valor, c.meses from cupom_usos u join cupons c on c.id = u.cupom_id \
-         where u.clinica_id = $1 and u.usado_em is null",
+         where u.clinica_id = $1 and u.usado_em is null \
+           and (c.usos_ate is null or cupom_segura(u) or cupom_tomadas(c.id) < c.usos_ate)",
     )
     .bind(clinica)
     .fetch_optional(banco)
@@ -225,7 +233,7 @@ async fn lista_de(tx: &mut Tx, so: Option<Uuid>) -> Resposta<Vec<J<Value>>> {
         "select to_jsonb(x) from (select c.id, c.codigo, c.por_cento, c.valor, c.meses, c.vale_ate, c.usos_ate, c.em, c.versao, \
              u.nome as quem, count(s.*) as digitaram, count(s.usado_em) as assinaram, \
              case when c.cortado_em is not null then 'parado' when c.vale_ate < $1 then 'vencido' \
-               when count(s.*) >= c.usos_ate then 'esgotado' else 'vale' end as estado, \
+               when cupom_tomadas(c.id) >= c.usos_ate then 'esgotado' else 'vale' end as estado, \
              coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'nome', k.nome, 'em', s.em, 'usado_em', s.usado_em) order by s.em desc) \
                filter (where k.id is not null), '[]') as clinicas \
            from cupons c left join plataforma_usuarios u on u.id = c.por left join cupom_usos s on s.cupom_id = c.id \

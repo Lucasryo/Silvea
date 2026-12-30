@@ -399,3 +399,104 @@ async fn o_site_anuncia_so_o_que_vale(dono: PgPool) {
     let (_, l) = painel(&b, &t, "GET", "/plataforma/banners", None).await;
     assert_eq!((&l["itens"][0]["lugar"], &l["itens"][0]["estado"]), (&json!("faixa"), &json!("sem_cupom")));
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_desiste_no_pagamento_devolve_a_vaga_e_nao_deve_nada(dono: PgPool) {
+    let (b, _s, t) = cena(dono).await;
+    cupom(&b, &t, json!({ "codigo": "SOUM", "por_cento": 10, "meses": 1, "usos_ate": 1 })).await;
+    let estado =
+        async || painel(&b, &t, "GET", "/plataforma/cupons", None).await.1["itens"][0]["estado"].clone();
+    roda(&b, "update contratos set situacao = 'suspensa', aviso = 'Falta pagar', a_pagar = true, por_cobranca = true").await;
+    assert_eq!(digita(&b, 0, "SOUM").await.0, S::OK);
+    assert_eq!(estado().await, "esgotado");
+    assert_eq!(codigo(&digita(&b, 1, "SOUM").await.1), "cupom_nao_vale");
+
+    // Quem nunca pagou não está devendo mês nenhum.
+    roda(&b, "update contratos set dia_vence = 1, desde = current_date - 60").await;
+    let (_, m) = painel(&b, &t, "GET", "/plataforma/cobranca", None).await;
+    assert_eq!(m["itens"], json!([]), "{m}");
+    assert_eq!(painel(&b, &t, "GET", "/plataforma/resumo", None).await.1["atrasadas"], 0);
+
+    // Dias grátis seguram a vaga até o fim deles.
+    roda(&b, "update cupom_usos set em = now() - interval '8 days'").await;
+    roda(&b, "update contratos set teste_ate = current_date + 3, nasceu_em_teste = true").await;
+    assert_eq!(estado().await, "esgotado");
+    roda(&b, "update contratos set teste_ate = null, nasceu_em_teste = false").await;
+    // Uma semana sem pagar: a vaga volta, e enquanto ninguém a toma o desconto dela continua.
+    assert_eq!(estado().await, "vale");
+    assert_eq!(le(&b, 0).await["cupom"]["codigo"], "SOUM");
+    // Digitou de novo, segura de novo.
+    assert_eq!(digita(&b, 0, "SOUM").await.0, S::OK);
+    assert_eq!(estado().await, "esgotado");
+    roda(&b, "update cupom_usos set em = now() - interval '8 days'").await;
+    assert_eq!(digita(&b, 1, "SOUM").await.0, S::OK);
+    assert_eq!(le(&b, 0).await["cupom"], Value::Null, "a vaga já é de outra");
+    // Contrato encerrado solta na hora.
+    roda(&b, "update contratos set situacao = 'encerrada'").await;
+    assert_eq!(estado().await, "vale");
+    // Quem assinou fica com ela para sempre.
+    roda(&b, "update cupom_usos set usado_em = now() - interval '300 days'").await;
+    assert_eq!(estado().await, "esgotado");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn ninguem_chega_ao_pagamento_sem_ter_o_que_pagar(dono: PgPool) {
+    let (b, _s, t) = cena(dono).await;
+    roda(
+        &b,
+        "update abertura_porta set porta = 'aberta', plano_id = 'essencial', teste_dias = 0, por_dia = 9",
+    )
+    .await;
+    let comeco = async || fora(&b, "/abertura/comeco", json!({})).await.1;
+    let convida = async |dias: Value| {
+        let c = json!({ "para": "Lia, da Horta", "plano": "essencial", "teste_dias": dias });
+        painel(&b, &t, "POST", "/plataforma/abertura/convites", Some(c)).await
+    };
+    let (st, c) = convida(json!(0)).await;
+    assert_eq!(st, S::CREATED, "{c}");
+    let com_convite = async || fora(&b, "/abertura/comeco", json!({ "convite": c["segredo"] })).await;
+    let (st, v) = com_convite().await;
+    assert_eq!((st, &v["teste_dias"]), (S::OK, &json!(0)));
+
+    // Plano sem preço não aparece para quem paga antes, nem entra por fora da página.
+    roda(&b, "update planos set preco = 0 where id = 'rede'").await;
+    let p = comeco().await;
+    let ids: Vec<&str> = p["planos"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
+    assert_eq!((&p["porta"], ids), (&json!("aberta"), vec!["essencial", "clinica"]));
+    let ficha = |visita: &Value, plano: &str, conta: Option<u64>| {
+        json!({
+            "visita": visita, "area": "nutricao", "jeito": "sozinho", "plano": plano, "nome": "Clínica Quintal Verde",
+            "slug": "quintal-verde", "pessoa": "Lia Prado", "atende": true, "registro": { "conselho": "CRN", "numero": "12345", "uf": "SP" },
+            "email": "lia@quintal.exemplo", "senha": "uma frase bem comprida", "pin": "4815", "termos": comum::versao_dos_termos(), "conta": conta,
+        })
+    };
+    let n = Some(acha_a_conta(&p["enigma"]["sal"]));
+    let (st, r) = fora(&b, "/abertura/criar", ficha(&p["visita"], "rede", n)).await;
+    assert_eq!((st, codigo(&r)), (S::UNPROCESSABLE_ENTITY, "plano_desconhecido"));
+
+    // O plano da porta e do convite ficou sem preço, ou a cobrança foi desligada: ninguém passa daqui.
+    for (tira, volta) in [
+        (
+            "update planos set preco = 0 where id = 'essencial'",
+            "update planos set preco = 10000 where id = 'essencial'",
+        ),
+        (
+            "update plataforma_provedores set ligado = false where id = 'cobranca'",
+            "update plataforma_provedores set ligado = true where id = 'cobranca'",
+        ),
+    ] {
+        roda(&b, tira).await;
+        assert_eq!(comeco().await["porta"], "fila");
+        let (st, r) = convida(json!(0)).await;
+        assert_eq!((st, codigo(&r)), (S::UNPROCESSABLE_ENTITY, "falta_como_pagar"));
+        assert_eq!(convida(json!(7)).await.0, S::CREATED, "com dias grátis, segue");
+        assert_eq!(convida(Value::Null).await.0, S::CREATED, "combinado à parte, também");
+        let (st, r) = com_convite().await;
+        assert_eq!((st, codigo(&r)), (S::CONFLICT, "cobranca_desligada"));
+        let (st, r) = fora(&b, "/abertura/criar", ficha(&v["visita"], "essencial", None)).await;
+        assert_eq!((st, codigo(&r)), (S::CONFLICT, "cobranca_desligada"), "a clínica nem nasce");
+        roda(&b, volta).await;
+    }
+    let (st, r) = fora(&b, "/abertura/criar", ficha(&v["visita"], "essencial", None)).await;
+    assert_eq!(st, S::CREATED, "{r}");
+}

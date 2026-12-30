@@ -1,5 +1,6 @@
 //! A saúde da casa inteira. Cada servidor escreve o próprio minuto no banco, então o painel mostra todos, seja qual
-//! for o que respondeu. Nada aqui sabe o que foi pedido nem por quem: são contas.
+//! for o que respondeu. Nada aqui sabe o que foi pedido nem por quem: são contas. O registro de acesso que a lei pede
+//! sai daqui também, para uma tabela que tela nenhuma lê.
 
 use std::{
     env,
@@ -10,7 +11,7 @@ use axum::{Json, extract::State};
 use nucleo::{
     App, Resposta,
     banco::Tx,
-    medidas::{Minuto, Rota},
+    medidas::{Acessos, Minuto, Rota},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -64,7 +65,14 @@ async fn minuto_a_minuto(casa: &Casa) {
     let mut n = 0u32;
     loop {
         relogio.tick().await;
-        let m = casa.app.medidas.tira();
+        let mut m = casa.app.medidas.tira();
+        anda(
+            "Guardar o registro de acesso",
+            60,
+            "não deu para guardar o registro de acesso",
+            guarda_acessos(casa, std::mem::take(&mut m.acessos)),
+        )
+        .await;
         let agora = casa.app.limites.recusas();
         anda(
             "Anotar a saúde",
@@ -113,8 +121,15 @@ async fn anda(nome: &'static str, cada_s: u32, falhou: &'static str, f: impl Fut
 /// O que foi contado até agora, já. Ao parar, para o último minuto não se perder.
 pub async fn bate_ja(app: &App) -> Resposta<()> {
     let casa = Casa::nova(app);
-    bate(&casa, &app.medidas.tira(), 0).await?;
+    let mut m = app.medidas.tira();
+    guarda_acessos(&casa, std::mem::take(&mut m.acessos)).await?;
+    bate(&casa, &m, 0).await?;
     tropecos::guarda(&casa).await
+}
+/// A limpeza de cada hora, já. Para os testes não esperarem o relógio.
+#[doc(hidden)]
+pub async fn limpa_ja(app: &App) -> Resposta<()> {
+    limpa(&Casa::nova(app)).await
 }
 /// O que cada minuto confere, já. Para os testes não esperarem o relógio.
 #[doc(hidden)]
@@ -128,6 +143,28 @@ pub async fn confere_ja(app: &App) -> Resposta<()> {
 
 fn conta(n: impl TryInto<i32>) -> i32 {
     n.try_into().unwrap_or(i32::MAX)
+}
+
+/// O que a lei manda guardar por seis meses. Falhou, volta para a conta e vai no minuto seguinte.
+async fn guarda_acessos(casa: &Casa, acessos: Acessos) -> Resposta<()> {
+    if acessos.is_empty() {
+        return Ok(());
+    }
+    let l: Vec<_> = acessos.iter().collect();
+    let r = sqlx::query("select guarda_acessos($1, $2, $3, $4, $5, $6)")
+        .bind(l.iter().map(|(q, _)| q.clinica).collect::<Vec<_>>())
+        .bind(l.iter().map(|(q, _)| q.usuario).collect::<Vec<_>>())
+        .bind(l.iter().map(|(q, _)| q.rede.to_string()).collect::<Vec<_>>())
+        .bind(l.iter().map(|(_, v)| v.primeira).collect::<Vec<_>>())
+        .bind(l.iter().map(|(_, v)| v.ultima).collect::<Vec<_>>())
+        .bind(l.iter().map(|(_, v)| conta(v.vezes)).collect::<Vec<_>>())
+        .execute(&casa.banco)
+        .await;
+    if let Err(e) = r {
+        casa.app.medidas.devolve(acessos);
+        return Err(e.into());
+    }
+    Ok(())
 }
 
 async fn bate(casa: &Casa, m: &Minuto, recusas: u64) -> Resposta<()> {
@@ -256,6 +293,7 @@ async fn limpa(casa: &Casa) -> Resposta<()> {
         "delete from plataforma_uso_horas where hora < now() - interval '60 days'",
         "delete from plataforma_uso_dias where dia < current_date - 400",
         "delete from plataforma_saude_dias where dia < current_date - 400",
+        "select apaga_acessos()",
     ] {
         sqlx::query(sql).execute(&mut *tx).await?;
     }

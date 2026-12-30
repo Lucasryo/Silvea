@@ -103,6 +103,7 @@ const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("ajuda_chamados", "conversa com a Silvea: resolver e reabrir é na própria tela"),
     ("ajuda_mensagens", "o que a Silvea já leu"),
     ("assinaturas", "a mensalidade com a Silvea: quem conta como está é o serviço de cobrança"),
+    ("registros_de_acesso", "a lei manda guardar por seis meses: é da Silvea, e ninguém na clínica mexe"),
     ("assinatura_tentativas", "a ida à página de pagamento: sair sem pagar já desfaz"),
     ("cupom_usos", "o cupom guardado para quando assinar: tirar é na mesma tela"),
     ("assinatura_faturas", "o que o serviço de cobrança contou de cada mensalidade"),

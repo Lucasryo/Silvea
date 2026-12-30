@@ -14,7 +14,7 @@ use nucleo::{
     App, Erro,
     desfazer::{self, Motor},
     limites::admite,
-    medidas::mede,
+    medidas::{mede, visita},
     vigia::vigia,
 };
 use serde_json::{Value, json};
@@ -178,6 +178,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
     };
     let seguro = app.config.cookie_seguro;
     let recusas = app.clone();
+    let paginas = from_fn_with_state(app.clone(), visita);
     let site = site::Site::novo(app.clone(), web);
     Router::new()
         .route("/saude", get(async || "ok"))
@@ -200,6 +201,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .fallback_service(telas)
         .with_state(app)
         .layer(from_fn_with_state(site, site::camada))
+        .layer(paginas)
         // PDF e zip já vêm apertados: apertar de novo só gasta máquina e esconde o tamanho de quem baixa.
         .layer(
             CompressionLayer::new().quality(CompressionLevel::Fastest).compress_when(
