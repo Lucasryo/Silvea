@@ -85,6 +85,19 @@ function fatura(s, valor, motivo) {
   return f;
 }
 
+/** Uma troca no meio do mês: devolve o que sobra do preço de antes e cobra o mesmo pedaço do novo. */
+function acerto(i, valor, em) {
+  const [de, ate] = [i.current_period_start, i.current_period_end];
+  // Aqui cada assinatura tem o seu relógio: a de meses à frente faz a conta no começo do mês dela.
+  const t = Math.min(Math.max(em, de), ate - 1);
+  const linha = (v) => ({
+    id: novo('il'), object: 'line_item', amount: v, currency: 'brl', quantity: 1, period: { start: t, end: ate },
+    parent: { type: 'subscription_item_details', subscription_item_details: { subscription_item: i.id, proration: true } },
+  });
+  const pedaco = (v) => Math.round((v * (ate - t)) / (ate - de));
+  return [linha(-pedaco(i.price.unit_amount)), linha(pedaco(valor))];
+}
+
 function recebe(s) {
   for (const f of faturas.filter((x) => x._de === s.id && x.status === 'open')) {
     Object.assign(f, { status: 'paid', amount_paid: f.amount_due, amount_remaining: 0, next_payment_attempt: null });
@@ -130,7 +143,7 @@ function assina(p) {
   const s = {
     id, object: 'subscription', status: testa ? 'trialing' : 'active', billing_cycle_anchor: ancora, created: agora(), start_date: agora(), currency: 'brl', customer: p.customer,
     default_payment_method: pm, default_source: null, cancel_at: null, cancel_at_period_end: false, canceled_at: null, ended_at: null, collection_method: 'charge_automatically',
-    latest_invoice: null, livemode: false, pause_collection: null, trial_start: testa ? agora() : null, trial_end: testa ? ancora : null, _plano: p._plano,
+    latest_invoice: null, livemode: false, pause_collection: null, metadata: {}, trial_start: testa ? agora() : null, trial_end: testa ? ancora : null, _plano: p._plano,
     items: { object: 'list', has_more: false, data: [{
       id: novo('si'), object: 'subscription_item', quantity: 1, subscription: id, current_period_start: agora(), current_period_end: testa ? ancora : mesQueVem(ancora, diaDe(ancora)),
       price: { id: novo('price'), object: 'price', active: true, currency: 'brl', product: novo('prod'), type: 'recurring', unit_amount: p._valor, recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' } },
@@ -203,11 +216,35 @@ const PEDIDOS = {
   },
   'GET subscriptions/:': ([id]) => pega(id, 'subscription'),
   'POST subscriptions/:': ([id], c) => {
-    const s = pega(id, 'subscription'), i = s.items.data[0];
+    const s = pega(id, 'subscription'), i = s.items.data[0], novo_ = Number(c['items[0][price_data][unit_amount]']);
     if (s.status === 'canceled' || c['items[0][id]'] !== i.id) throw new Nao(400, 'resource_missing', 'items[0][id]');
-    i.price = { ...i.price, id: novo('price'), unit_amount: Number(c['items[0][price_data][unit_amount]']) };
+    if (c.proration_behavior === 'always_invoice') noTempoDe(s, () => {
+      const linhas = acerto(i, novo_, Number(c.proration_date));
+      if (c.payment_behavior === 'error_if_incomplete' && recusa.delete(s.id)) throw new Nao(402, 'card_declined', '', 'card_error');
+      const f = fatura(s, linhas.reduce((t, l) => t + l.amount, 0), 'subscription_update');
+      f.lines.data = linhas;
+      cobra(s, f);
+    });
+    const produto = c['items[0][price_data][product]'];
+    i.price = { ...i.price, id: novo('price'), product: produto, unit_amount: novo_ };
+    s._plano = coisas.get(produto)?.name ?? s._plano;
+    if ('metadata[mudanca]' in c) s.metadata = { ...s.metadata, mudanca: c['metadata[mudanca]'] };
     avisa('customer.subscription.updated', s);
     return s;
+  },
+  'POST products': (_, c) => {
+    if (!c.name) throw new Nao(400, 'parameter_missing', 'name');
+    const id = novo('prod');
+    coisas.set(id, { id, object: 'product', active: true, name: c.name, created: agora() });
+    return coisas.get(id);
+  },
+  'GET products': (_, c, u) => lista(u, doTipo('product'), c),
+  'POST invoices/create_preview': (_, c) => {
+    const s = pega(c.subscription, 'subscription'), k = 'subscription_details', valor = Number(c[`${k}[items][0][price_data][unit_amount]`]);
+    const linhas = acerto(s.items.data[0], valor, Number(c[`${k}[proration_date]`]));
+    // A próxima mensalidade vem junto na prévia, e não é o que se cobra agora.
+    linhas.push({ id: novo('il'), object: 'line_item', amount: valor, currency: 'brl', parent: { type: 'subscription_item_details', subscription_item_details: { proration: false } } });
+    return { id: novo('upcoming_in'), object: 'invoice', lines: { object: 'list', has_more: false, data: linhas } };
   },
   'DELETE subscriptions/:': ([id]) => {
     const s = pega(id, 'subscription');

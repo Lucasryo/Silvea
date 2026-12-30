@@ -14,7 +14,7 @@
   import Quem from '../pecas/novas/Quem.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import { muda, paga, PASSOS, pior, precoReal, saude, SITUACAO, usou, type Mudanca } from './dados';
+  import { cabem, muda, paga, PASSOS, pior, precoReal, saude, SITUACAO, usou, type Mudanca } from './dados';
   import Saude from './Saude.svelte';
   import { nomeDoTipo, TIPOS } from './tipos';
   import { SISTEMAS } from '../areas/sistemas';
@@ -40,7 +40,7 @@
     if (abre) location.replace('#clinicas');
   }
   const planoDe = (c: ClinicaDaPlataforma): Plano | undefined => planos.find((p) => p.id === c.plano.id);
-  const linhas = $derived(casas.map((c) => ({ c, p: planoDe(c), s: saude(c, planoDe(c)?.usuarios_ate ?? null, agora) })).sort((a, b) => pior(a.s, b.s) || a.c.nome.localeCompare(b.c.nome, 'pt-BR')));
+  const linhas = $derived(casas.map((c) => ({ c, ate: cabem(c, planoDe(c)?.usuarios_ate) })).map(({ c, ate }) => ({ c, ate, s: saude(c, ate, agora) })).sort((a, b) => pior(a.s, b.s) || a.c.nome.localeCompare(b.c.nome, 'pt-BR')));
   type Linha = (typeof linhas)[number];
   const CABE: Record<Aba, (l: Linha) => boolean> = { todas: () => true, pedem: (l) => l.s.nivel === 'mal' || l.s.nivel === 'olhar' || l.c.pedidos.length > 0, chegando: (l) => l.c.situacao === 'implantacao', fora: (l) => l.s.nivel === 'fora' };
   const quantas = (a: Aba): number => linhas.filter(CABE[a]).length;
@@ -79,13 +79,13 @@
     <Tabela nome="Clínicas" vez={vistas.map((l) => l.c.id).join()}>
       {#snippet alto()}<th class="nome">Clínica</th><th>Como está</th><th class="larga contrato">Contrato</th><th>Pessoas</th><th class="larga">Plano</th><th>Último uso</th><th><span class="so-leitor">Próximo passo</span></th>{/snippet}
       {#snippet linhas()}
-        {#each vistas as { c, p, s } (c.id)}
+        {#each vistas as { c, ate, s } (c.id)}
           <tr class="toca" data-id={c.id} onclick={naLinha((e) => (pop = { q: c.id, de: origemDe(e) }))}>
             <td class="um"><Quem nome={c.nome} sub={nomeDoTipo(c.areas.ids)} fraco={s.nivel === 'fora'} onabre={(e) => (pop = { q: c.id, de: origemDe(e) })} /></td>
             <td class="tres estado"><Saude {s} />{#if c.pedidos.length}<small class="pediu">Pediu {plural(c.pedidos.length, 'recurso', 'recursos')}</small>{/if}</td>
             <td class="larga contrato">{#if c.situacao === 'implantacao'}<span class="gotas" aria-hidden="true">{#each PASSOS as _, k (k)}<i class={{ cheia: k < c.passo - 1, vez: k === c.passo - 1 }}></i>{/each}</span><small>{c.passo} de 5, {PASSOS[c.passo - 1]!.toLowerCase()}</small>{:else}<span class={['etiqueta', SITUACAO[c.situacao].tom]}>{SITUACAO[c.situacao].t}</span>{/if}</td>
-            <td class="dois">{#if p?.usuarios_ate}<span class="cabe">{c.usuarios} de {p.usuarios_ate}<i style:--p={Math.min(1, c.usuarios / p.usuarios_ate)} class={{ cheio: c.usuarios >= p.usuarios_ate }}></i></span>{:else}{c.usuarios}{/if}</td>
-            <td class="larga">{c.plano.nome}<small>{reais(precoReal(c, planos))} por mês{c.desconto ? ', com desconto' : c.valor === null ? '' : ', combinado'}</small></td>
+            <td class="dois">{#if ate}<span class="cabe">{c.usuarios} de {ate}<i style:--p={Math.min(1, c.usuarios / ate)} class={{ cheio: c.usuarios >= ate }}></i></span>{:else}{c.usuarios}{/if}</td>
+            <td class="larga">{c.plano.nome}{c.a_mais ? `, ${c.a_mais} a mais` : ''}<small>{reais(precoReal(c, planos))} por mês{c.desconto ? ', com desconto' : c.valor === null ? '' : ', combinado'}</small></td>
             <td class="quatro apagado">{usou(c, agora)}</td>
             <td class="acao">{#if c.situacao === 'implantacao' && posso('clientes')}<button class="bt" onclick={() => passo(c)}>{c.passo < 5 ? 'Passo pronto' : 'Pôr no ar'}</button>{/if}</td>
           </tr>

@@ -13,13 +13,15 @@
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import { exporta, filtroDe, milhar } from './console';
-  import { FUSO } from './dados';
+  import { cabem, FUSO } from './dados';
   import Fio from './Fio.svelte';
+  import SenhasDivididas from './SenhasDivididas.svelte';
   import { tamanho } from './sistema';
 
   /** Quem usa, quanto, e quem está largando. É contagem: nunca diz quem da clínica fez o quê. */
-  interface Casa { id: Id; nome: string; plano: string; situacao: string; pessoas: number; usuarios_ate: number | null; com_fator: number; sessoes: number; arquivos_mb: number; dias: number; media: number; antes: number; linha: number[]; pedidos: number; falhas: number; ultima: Dia | null }
+  interface Casa { id: Id; nome: string; plano: string; situacao: string; pessoas: number; usuarios_ate: number | null; a_mais?: number; com_fator: number; sessoes: number; arquivos_mb: number; dias: number; media: number; antes: number; linha: number[]; pedidos: number; falhas: number; ultima: Dia | null }
   const { qual }: { qual: string | null } = $props();
+  const ate = (c: Casa): number | null => cabem(c, c.usuarios_ate);
   type Ordem = 'cai' | 'usa' | 'parada' | 'cheia';
   // svelte-ignore state_referenced_locally
   let ordem = $state<Ordem>((filtroDe(qual).ordem as Ordem) ?? 'usa');
@@ -33,7 +35,7 @@
   const parada = (c: Casa): number => (c.ultima ? Math.round((Date.parse(hoje) - Date.parse(c.ultima)) / 86_400_000) : 999);
   const muda = (c: Casa): number | null => (c.antes ? Math.round(((c.media - c.antes) / c.antes) * 100) : null);
   const viva = (c: Casa): boolean => c.situacao === 'ativa' || c.situacao === 'atencao' || c.situacao === 'implantacao';
-  const CONTA: Record<Ordem, (c: Casa) => number> = { usa: (c) => -c.media, cai: (c) => muda(c) ?? 999, parada: (c) => (viva(c) ? -parada(c) : 1), cheia: (c) => (c.usuarios_ate ? -c.pessoas / c.usuarios_ate : 1) };
+  const CONTA: Record<Ordem, (c: Casa) => number> = { usa: (c) => -c.media, cai: (c) => muda(c) ?? 999, parada: (c) => (viva(c) ? -parada(c) : 1), cheia: (c) => (ate(c) ? -c.pessoas / ate(c)! : 1) };
   const itens = $derived([...(v?.itens ?? [])].filter((c) => semAcento(c.nome).includes(semAcento(acha.trim()))).sort((a, b) => CONTA[ordem](a) - CONTA[ordem](b) || b.media - a.media));
   const topo = $derived(Math.max(1, ...(v?.dias ?? []).map((d) => d.pessoas)));
   const semana = $derived.by(() => {
@@ -55,10 +57,11 @@
       <div class="noventa" role="img" aria-label="Pessoas por dia, em {v.dias.length} dias. Pico de {topo}." onpointermove={(e) => { const r = e.currentTarget.getBoundingClientRect(); em = Math.max(0, Math.min(v!.dias.length - 1, Math.floor(((e.clientX - r.x) / r.width) * v!.dias.length))); }} onpointerleave={() => (em = null)}>{#each v.dias as d, i (d.dia)}<i class={{ vez: i === em, hoje: i === v!.dias.length - 1 }} style:height="{d.pessoas ? Math.max(4, (d.pessoas / topo) * 100) : 1.5}%"></i>{/each}</div></section>
     <Tabela nome="Uso por clínica" vez={itens}>
       {#snippet alto()}<th>Clínica</th><th class="larga">30 dias</th><th class="num">Por dia</th><th class="larga">Contra as semanas antes</th><th>Pessoas no plano</th><th class="num larga">Pedidos</th><th class="num larga">Arquivos</th><th>Último uso</th>{/snippet}
-      {#snippet linhas()}{#each itens as c (c.id)}{const m = $derived(muda(c))}
+      {#snippet linhas()}{#each itens as c (c.id)}{const m = $derived(muda(c))}{const cabe = $derived(ate(c))}
         <tr class="toca" data-id={c.id} onclick={naLinha(() => (location.hash = `clinicas/${c.id}`))}><td class="um"><a class="nome" href="#clinicas/{c.id}">{c.nome}<span>{c.plano}{c.situacao === 'suspensa' ? ', suspensa' : c.situacao === 'implantacao' ? ', chegando' : ''}</span></a></td><td class="larga"><Fio v={c.linha} nome="Pessoas por dia de {c.nome}" largo={120} /></td><td class="num dois">{c.media.toLocaleString('pt-BR')}</td>
-          <td class={['larga', { ruim: m !== null && m <= -30 }]}>{m === null ? '' : m === 0 ? 'Igual' : `${Math.abs(m)}% ${m > 0 ? 'a mais' : 'a menos'}`}</td><td class="tres">{#if c.usuarios_ate}<span class={['cabe', { cheio: c.pessoas >= c.usuarios_ate }]}><i style:width="{Math.min(100, (c.pessoas / c.usuarios_ate) * 100)}%"></i></span>{c.pessoas} de {c.usuarios_ate}{:else}{c.pessoas}{/if}</td><td class="num larga">{milhar(c.pedidos)}</td><td class="num larga">{c.arquivos_mb ? tamanho(c.arquivos_mb) : ''}</td><td class={['quatro', { ruim: viva(c) && parada(c) >= 5, apagado: parada(c) < 5 }]}>{c.ultima ? alta(diaFalado(c.ultima, hoje)) : 'Ninguém entrou'}</td></tr>{/each}{/snippet}
+          <td class={['larga', { ruim: m !== null && m <= -30 }]}>{m === null ? '' : m === 0 ? 'Igual' : `${Math.abs(m)}% ${m > 0 ? 'a mais' : 'a menos'}`}</td><td class="tres">{#if cabe}<span class={['cabe', { cheio: c.pessoas >= cabe }]}><i style:width="{Math.min(100, (c.pessoas / cabe) * 100)}%"></i></span>{c.pessoas} de {cabe}{:else}{c.pessoas}{/if}</td><td class="num larga">{milhar(c.pedidos)}</td><td class="num larga">{c.arquivos_mb ? tamanho(c.arquivos_mb) : ''}</td><td class={['quatro', { ruim: viva(c) && parada(c) >= 5, apagado: parada(c) < 5 }]}>{c.ultima ? alta(diaFalado(c.ultima, hoje)) : 'Ninguém entrou'}</td></tr>{/each}{/snippet}
     </Tabela>
+    <SenhasDivididas />
   {/if}
 </div>
 

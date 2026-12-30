@@ -1,10 +1,12 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
+  import { AUMENTAR, podeAumentar } from '../ligacoes/cheio';
   import { CARGOS } from '../modulos/regra';
   import { pede, recado } from '../nucleo/api';
   import { festa } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
+  import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { primeiro } from '../nucleo/texto';
   import type { Cargo } from '../nucleo/tipos';
@@ -20,6 +22,8 @@
   let cargo = $state<Cargo | null>(null);
   const senha = senhaNova();
   let erro = $state('');
+  /** O plano encheu, e quem está aqui pode resolver. */
+  let aumenta = $state(false);
   let indo = $state(false);
   let pronta = $state.raw<PessoaDaEquipe | null>(null);
   const id = uuid7();
@@ -29,11 +33,13 @@
     if (!cargo) return void (erro = 'Escolha o cargo. Dá para ajustar depois.');
     indo = true;
     erro = '';
+    aumenta = false;
     try {
       pronta = await pede<PessoaDaEquipe>('POST', '/equipe', { id, nome: nome.trim(), email: email.trim(), cargo, senha }, { repete: true });
       onpronto(pronta);
     } catch (x) {
       erro = recado(x);
+      aumenta = podeAumentar(x);
     }
     indo = false;
   }
@@ -50,6 +56,7 @@
         <div class="campo"><span>Cargo</span>
           <div role="radiogroup" aria-label="Cargo">{#each cargos as c (c.v)}<button type="button" role="radio" aria-checked={cargo === c.v} onclick={() => (cargo = c.v)}><b>{c.t}</b><small>{DIZ_CARGO[c.v]}</small></button>{/each}</div></div>
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+        {#if aumenta}<button type="button" class="bt todo" onclick={() => { fecha(); rota.vai(AUMENTAR); }}>Aumentar o plano</button>{/if}
         <button class="bt tinta todo" disabled={indo}>Criar o acesso</button>
       </form>
     {/if}

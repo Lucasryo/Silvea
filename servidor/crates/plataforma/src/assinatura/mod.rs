@@ -7,6 +7,7 @@ pub mod chega;
 pub mod conta;
 pub mod cupons;
 mod fornecedor;
+pub mod mudanca;
 pub mod painel;
 pub mod rotas;
 mod stripe;

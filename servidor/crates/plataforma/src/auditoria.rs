@@ -66,6 +66,7 @@ const ASSUNTOS: [(&str, &[&str]); 7] = [
             "deu_desconto",
             "tirou_desconto",
             "acabou_desconto",
+            "trocou_plano",
             "criou_cupom",
             "mudou_cupom",
             "digitou_cupom",

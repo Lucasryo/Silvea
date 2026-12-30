@@ -179,6 +179,7 @@ async fn uma_sessao_nao_vale_na_outra(dono: PgPool) {
         "/plataforma/rotas/uma?rota=GET%20/eu",
         "/plataforma/saude",
         "/plataforma/uso",
+        "/plataforma/senhas-divididas",
         "/plataforma/erros",
         "/plataforma/registros",
         "/plataforma/incidentes",
@@ -255,10 +256,13 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "abertura_pedidos",
         "abertura_porta",
         "abertura_visitas",
+        // Quantos computadores por dia, sem dizer de quem.
+        "acessos_juntos",
         "ajuda_chamados",
         "ajuda_mensagens",
         "assinatura_avisos",
         "assinatura_faturas",
+        "assinatura_mudancas",
         "assinatura_tentativas",
         "assinaturas",
         // O tipo de sistema, escolhido na venda. É configuração do contrato: não diz nada de paciente.
@@ -332,6 +336,9 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "select nome from usuarios",
         // Conta quantas pessoas usaram, sem saber quem.
         "select usuario_id from plataforma_uso_dias",
+        "select usuario_id from acessos_juntos",
+        "insert into acessos_juntos (clinica_id, usuario_id, dia, maior) select id, id, current_date, 2 from clinicas",
+        "delete from acessos_juntos",
         "delete from plataforma_faturas",
         "delete from plataforma_incidentes",
         "delete from plataforma_chaves",
@@ -366,6 +373,9 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         f,
         [
             "abre_clinica",
+            // O sinal de senha dividida: uma mostra só a conta por clínica, a outra olha as sessões e anota.
+            "acessos_juntos_das_clinicas",
+            "anota_acessos_juntos",
             // Os registros de acesso que a lei manda guardar: põe e apaga o que venceu, sem ler.
             "apaga_acessos",
             "avisa_da_silvea",

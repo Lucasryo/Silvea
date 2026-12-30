@@ -82,6 +82,8 @@ pub struct Fatura {
     pub situacao: SituacaoDaFatura,
     pub de: Date,
     pub ate: Date,
+    /// Só a diferença de um plano que subiu no meio do mês: soma com a mensalidade do mesmo período.
+    pub acerto: bool,
     pub paga_em: Option<Date>,
     pub ver: Option<String>,
 }
@@ -100,8 +102,47 @@ pub struct Foto {
     pub cobra_em: Option<Date>,
     /// Vale até este dia. Numa `Cancelada`, o dia em que terminou.
     pub cancela_em: Option<Date>,
+    /// O período de agora termina neste dia, tenha sido pago ou não.
+    pub vira_em: Option<Date>,
+    /// A última troca de plano que valeu lá fora.
+    pub mudanca: Option<Uuid>,
     /// Da mais nova para a mais velha, até doze.
     pub faturas: Vec<Fatura>,
+}
+
+/// A assinatura agora, no que interessa a quem vai trocar de plano.
+#[derive(Debug, Clone)]
+pub struct Agora {
+    pub fora: String,
+    /// A linha que se troca, com o produto e o preço que ela tem.
+    pub linha: String,
+    pub produto: String,
+    pub valor: i64,
+    /// Ainda nos dias grátis: nada foi cobrado.
+    pub testa: bool,
+    /// Termina, ou já terminou.
+    pub para: bool,
+    pub vira: OffsetDateTime,
+}
+
+/// Uma troca de plano. O número dela é a chave, e fica escrito na assinatura: é por ele que se sabe que valeu.
+pub struct Troca {
+    pub id: Uuid,
+    /// O que a pessoa lê no recibo.
+    pub nome: String,
+    pub valor: i64,
+    /// Cobra já a diferença, contada desta hora. `None` só passa a valer na próxima cobrança.
+    pub cobra: Option<OffsetDateTime>,
+}
+
+/// Como terminou um pedido que mexe em dinheiro.
+pub enum NaoTrocou {
+    /// O cartão não passou, e lá nada mudou.
+    Cartao,
+    /// Recusado antes de cobrar: nada mudou.
+    Recusado(Falha),
+    /// Não se sabe. A próxima pergunta responde.
+    Talvez(Falha),
 }
 
 /// O que se aproveita de um aviso: que chegou, e de quem perguntar.

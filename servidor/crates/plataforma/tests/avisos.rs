@@ -200,7 +200,7 @@ async fn boas_vindas_so_depois_de_provar_o_email(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn quem_entra_na_equipe_recebe_um_aviso_sem_segredo(dono: PgPool) {
     let c = Cena::nova(dono).await;
-    c.roda("update contratos set plano_id = 'clinica'").await;
+    c.roda("update contratos set plano_id = 'rede'").await;
     let id = novo_id();
     let bia = "bia@lumiar.exemplo";
     let nova = json!({ "id": id, "nome": "Bia Reis", "email": bia, "cargo": "Recepcao", "senha": NOVA });

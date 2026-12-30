@@ -5,10 +5,12 @@
   import DoProfissional from '../cadastro/DoProfissional.svelte';
   import Item from '../config/Item.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
+  import { AUMENTAR, podeAumentar } from '../ligacoes/cheio';
   import Chave from '../modulos/Chave.svelte';
   import { CARGOS } from '../modulos/regra';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
+  import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { doSistema, TELAS } from '../nucleo/telas';
   import { primeiro, semAcento } from '../nucleo/texto';
@@ -53,7 +55,7 @@
       ontroca(n);
       return n;
     } catch (e) {
-      avisos.ruim(recado(e));
+      avisos.ruim(recado(e), podeAumentar(e) ? () => rota.vai(AUMENTAR) : undefined, 'Aumentar o plano');
       if (ehErro(e, 'versao_antiga')) await onvelha();
       return null;
     } finally {

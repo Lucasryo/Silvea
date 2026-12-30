@@ -207,6 +207,25 @@ async fn dinheiro_que_voltou_nao_conta() {
 }
 
 #[tokio::test]
+async fn o_acerto_pago_nao_esconde_a_mensalidade_contestada() {
+    let m = mesa().await;
+    let a = m.assina(None).await;
+    let mensalidade = m.s.faturas(&a)[0].clone();
+    let la = agora(&m.app, &m.c, &a).await.unwrap();
+    let t = Troca {
+        id: Uuid::now_v7(),
+        nome: "Silvea, plano Rede".into(),
+        valor: la.valor * 3,
+        cobra: Some(OffsetDateTime::now_utc()),
+    };
+    assert!(troca(&m.app, &m.c, &la, &t).await.is_ok());
+    assert_eq!(m.s.faturas(&a).len(), 2);
+    assert_eq!(m.foto(&a).await.situacao, Situacao::Ativa);
+    m.s.contesta(&mensalidade, "needs_response");
+    assert_eq!(m.foto(&a).await.situacao, Situacao::Atrasada);
+}
+
+#[tokio::test]
 async fn as_situacoes_sem_botao() {
     let m = mesa().await;
     let (nova, antiga) = (m.assina(Some(10)).await, m.assina(None).await);
@@ -399,4 +418,57 @@ async fn a_conta_do_painel_fala_com_o_falso(dono: sqlx::PgPool) {
     s.guarda(&b).await;
     let c = super::super::conta(&casa).await.unwrap().unwrap();
     prova(&b.app, &c).await.unwrap();
+}
+
+#[tokio::test]
+async fn trocar_cobra_o_pedaco_que_falta_ou_nada_muda() {
+    let m = mesa().await;
+    let a = m.assina(None).await;
+    m.s.faz_tempo(&a, 15);
+    let la = agora(&m.app, &m.c, &a).await.unwrap();
+    assert_eq!((la.valor, la.testa, la.para), (VALOR, false, false));
+    let em = OffsetDateTime::now_utc();
+    let falta = diferenca(&m.app, &m.c, &la, 3 * VALOR, em).await.unwrap();
+    assert!((VALOR..VALOR * 11 / 10).contains(&falta), "metade do dobro, no mês de 28 a 31 dias: {falta}");
+
+    let t =
+        Troca { id: nucleo::novo_id(), nome: "Silvea, plano Rede".into(), valor: 3 * VALOR, cobra: Some(em) };
+    m.s.falha_a_proxima(&a);
+    assert!(matches!(troca(&m.app, &m.c, &la, &t).await, Err(NaoTrocou::Cartao)));
+    let f = m.foto(&a).await;
+    assert_eq!((f.valor, f.mudanca, f.faturas.len()), (VALOR, None, 1));
+
+    // Repetir a mesma troca não cobra outra vez.
+    for _ in 0..2 {
+        assert!(troca(&m.app, &m.c, &la, &t).await.is_ok());
+    }
+    let f = m.foto(&a).await;
+    assert_eq!((f.valor, f.mudanca, f.situacao), (3 * VALOR, Some(t.id), Situacao::Ativa));
+    let [acerto, mes] = f.faturas.as_slice() else { panic!("{:?}", f.faturas) };
+    assert_eq!((acerto.valor, acerto.acerto, mes.acerto), (falta, true, false));
+    assert_eq!((acerto.ate, f.pago_ate, f.vira_em), (mes.ate, Some(mes.ate), Some(mes.ate)));
+
+    // Marcar para o mês que vem não cobra nada, e no mês seguinte sai o valor novo.
+    let la = agora(&m.app, &m.c, &a).await.unwrap();
+    let t = Troca { id: nucleo::novo_id(), nome: "Silvea, plano Essencial".into(), valor: 500, cobra: None };
+    assert!(troca(&m.app, &m.c, &la, &t).await.is_ok());
+    let f = m.foto(&a).await;
+    assert_eq!((f.valor, f.mudanca, f.faturas.len()), (500, Some(t.id), 2));
+    m.s.avanca_mes(&a);
+    assert_eq!(m.foto(&a).await.faturas[0].valor, 500);
+
+    // Não se sabe se valeu: quem chama espera a próxima pergunta. Terminada, nem tenta.
+    let la = agora(&m.app, &m.c, &a).await.unwrap();
+    m.s.fora_do_ar(true);
+    let t = Troca { id: nucleo::novo_id(), ..t };
+    assert!(
+        matches!(troca(&m.app, &m.c, &la, &t).await, Err(NaoTrocou::Recusado(_))),
+        "sem produto nada foi pedido"
+    );
+    m.s.fora_do_ar(false);
+    m.s.engole_a_proxima();
+    assert!(matches!(troca(&m.app, &m.c, &la, &t).await, Err(NaoTrocou::Talvez(_))));
+    assert_eq!(m.foto(&a).await.mudanca, Some(t.id));
+    m.s.cancela(&a);
+    assert!(agora(&m.app, &m.c, &a).await.unwrap().para);
 }

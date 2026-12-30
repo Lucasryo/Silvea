@@ -62,6 +62,7 @@ struct Mundo {
     sem_permissao: bool,
     sem_portal: bool,
     tropeca: u32,
+    engole: u32,
     /// Clientes, páginas, assinaturas e meios de pagamento, pelo número.
     coisas: BTreeMap<String, Value>,
     faturas: Vec<Value>,
@@ -99,6 +100,23 @@ fn mes_que_vem(ts: i64, dia: u8) -> i64 {
     let ano = t.year() + i32::from(t.month() == time::Month::December);
     let d = time::Date::from_calendar_date(ano, mes, dia.min(days_in_month(mes, ano))).unwrap();
     t.replace_date(d).unix_timestamp()
+}
+
+/// As duas linhas de uma troca no meio do mês: devolve o que sobra do preço de antes e cobra o mesmo pedaço do novo.
+fn acerto(item: &Value, novo: i64, em: i64) -> Result<Vec<Value>, (u16, Value)> {
+    let (de, ate) =
+        (item["current_period_start"].as_i64().unwrap(), item["current_period_end"].as_i64().unwrap());
+    if !(de..ate).contains(&em) {
+        return Err(invalido("", "proration_date"));
+    }
+    let pedaco = |v: i64| (v * (ate - em) + (ate - de) / 2) / (ate - de);
+    let linha = |valor: i64| {
+        json!({ "id": "il_acerto", "object": "line_item", "amount": valor, "currency": "brl", "quantity": 1,
+            "period": { "start": em, "end": ate },
+            "parent": { "type": "subscription_item_details", "invoice_item_details": null,
+                "subscription_item_details": { "subscription_item": item["id"], "proration": true } } })
+    };
+    Ok(vec![linha(-pedaco(item["price"]["unit_amount"].as_i64().unwrap())), linha(pedaco(novo))])
 }
 
 fn lista(url: &str, data: Vec<Value>, c: &Campos) -> Value {
@@ -220,6 +238,38 @@ impl Mundo {
             ("GET", ["customers"]) => Ok(lista(caminho, do_tipo(self, "customer"), c)),
             ("GET", ["subscriptions"]) => Ok(lista(caminho, do_tipo(self, "subscription"), c)),
             ("GET", ["subscriptions", id]) => self.coisas.get(*id).cloned().ok_or_else(|| nao_achou(id)),
+            ("POST", ["products"]) => {
+                so(&["name"])?;
+                let nome = campo(c, "name").ok_or_else(|| invalido("parameter_missing", "name"))?;
+                let id = self.id("prod");
+                let v = json!({ "id": id, "object": "product", "active": true, "name": nome, "created": self.agora });
+                self.coisas.insert(id, v.clone());
+                Ok(v)
+            }
+            ("GET", ["products"]) => Ok(lista(caminho, do_tipo(self, "product"), c)),
+            ("POST", ["invoices", "create_preview"]) => {
+                const D: &str = "subscription_details";
+                let s = campo(c, "subscription").and_then(|id| self.coisas.get(id)).cloned();
+                let s = s.ok_or_else(|| invalido("resource_missing", "subscription"))?;
+                let item = &s["items"]["data"][0];
+                assert_eq!(campo(c, &format!("{D}[proration_behavior]")), Some("always_invoice"));
+                let de_que = campo(c, &format!("{D}[items][0][price_data][product]")).unwrap_or_default();
+                if item["id"] != campo(c, &format!("{D}[items][0][id]")).unwrap_or("") || de_que.is_empty() {
+                    return Err(invalido("resource_missing", "subscription_details[items][0]"));
+                }
+                let novo =
+                    campo(c, &format!("{D}[items][0][price_data][unit_amount]")).unwrap().parse().unwrap();
+                let em = campo(c, &format!("{D}[proration_date]")).unwrap().parse().unwrap();
+                let mut linhas = acerto(item, novo, em)?;
+                // A próxima mensalidade vem junto na prévia, e não é o que se cobra agora.
+                linhas.push(json!({ "id": "il_adiante", "object": "line_item", "amount": novo, "currency": "brl",
+                    "parent": { "type": "subscription_item_details", "subscription_item_details": { "proration": false } } }));
+                let total: i64 = linhas.iter().map(|l| l["amount"].as_i64().unwrap()).sum();
+                Ok(
+                    json!({ "id": "upcoming_in_mentira", "object": "invoice", "total": total, "amount_due": total,
+                    "lines": { "object": "list", "has_more": false, "data": linhas } }),
+                )
+            }
             ("POST", ["subscriptions", id]) => {
                 so(&[
                     "items[0][id]",
@@ -229,20 +279,56 @@ impl Mundo {
                     "items[0][price_data][unit_amount]",
                     "items[0][price_data][recurring][interval]",
                     "proration_behavior",
+                    "proration_date",
+                    "payment_behavior",
                 ])?;
-                let preco = self.id("price");
-                let s = self.coisas.get_mut(*id).ok_or_else(|| nao_achou(id))?;
-                let terminou = s["status"] == "canceled";
-                let item = &mut s["items"]["data"][0];
-                if terminou || item["id"] != campo(c, "items[0][id]").unwrap_or("") {
+                let s = self.coisas.get(*id).cloned().ok_or_else(|| nao_achou(id))?;
+                let item = &s["items"]["data"][0];
+                if s["status"] == "canceled" || item["id"] != campo(c, "items[0][id]").unwrap_or("") {
                     return Err(invalido("resource_missing", "items[0][id]"));
                 }
-                // Sem isto, o de verdade cobra ou devolve a diferença do mês que já começou.
-                assert_eq!(campo(c, "proration_behavior"), Some("none"));
-                item["price"]["id"] = preco.into();
-                item["price"]["unit_amount"] =
-                    campo(c, "items[0][price_data][unit_amount]").unwrap().parse::<i64>().unwrap().into();
-                Ok(s.clone())
+                let produto = campo(c, "items[0][price_data][product]").unwrap().to_owned();
+                let novo: i64 = campo(c, "items[0][price_data][unit_amount]").unwrap().parse().unwrap();
+                match campo(c, "proration_behavior") {
+                    // Sem isto, o de verdade cobra ou devolve a diferença do mês que já começou.
+                    Some("none") => assert_eq!(campo(c, "proration_date"), None),
+                    Some("always_invoice") => {
+                        // Sem isto, o cartão que não passa deixa a assinatura trocada e em atraso.
+                        assert_eq!(campo(c, "payment_behavior"), Some("error_if_incomplete"));
+                        let em = campo(c, "proration_date").unwrap().parse().unwrap();
+                        let linhas = acerto(item, novo, em)?;
+                        if self.recusa.remove(*id) {
+                            return Err(nao(
+                                402,
+                                "card_error",
+                                "card_declined",
+                                "",
+                                "Your card was declined.",
+                            ));
+                        }
+                        let total = linhas.iter().map(|l| l["amount"].as_i64().unwrap()).sum();
+                        self.fatura(id, total, "subscription_update");
+                        self.faturas.last_mut().unwrap()["lines"]["data"] = linhas.into();
+                        self.cobra(id);
+                    }
+                    outro => panic!("proration_behavior {outro:?}"),
+                }
+                let preco = self.id("price");
+                let s = self.uma(id);
+                for (k, v) in c {
+                    if let Some(k) = k.strip_prefix("metadata[").and_then(|k| k.strip_suffix(']')) {
+                        s["metadata"][k] = v.clone().into();
+                    }
+                }
+                let p = &mut s["items"]["data"][0]["price"];
+                (p["id"], p["product"], p["unit_amount"]) = (preco.into(), produto.into(), novo.into());
+                let feito = s.clone();
+                // Valeu lá, e a resposta se perdeu.
+                if self.engole > 0 {
+                    self.engole -= 1;
+                    return Err((500, json!({ "error": { "type": "api_error", "message": "oops" } })));
+                }
+                Ok(feito)
             }
             ("DELETE", ["subscriptions", id]) => {
                 if self.coisas.get(*id).is_none_or(|s| s["status"] == "canceled") {
@@ -361,7 +447,7 @@ impl Mundo {
             "customer": p["customer"], "default_payment_method": meio, "default_source": null,
             "cancel_at": null, "cancel_at_period_end": false, "canceled_at": null, "ended_at": null,
             "collection_method": "charge_automatically", "latest_invoice": null, "livemode": false,
-            "pause_collection": null, "trial_start": testa.then_some(agora), "trial_end": testa.then_some(ancora),
+            "pause_collection": null, "metadata": {}, "trial_start": testa.then_some(agora), "trial_end": testa.then_some(ancora),
             "items": { "object": "list", "has_more": false, "total_count": 1, "data": [item] },
         });
         self.coisas.insert(id.clone(), s);
@@ -689,6 +775,26 @@ impl Stripe {
     /// Os próximos `n` pedidos que criam ou mudam algo levam erro 500, e a chave de repetir guarda esse erro.
     pub fn tropeca(&self, n: u32) {
         self.m().tropeca = n;
+    }
+
+    /// A próxima troca de preço vale, mas a resposta se perde num erro deles.
+    pub fn engole_a_proxima(&self) {
+        self.m().engole = 1;
+    }
+    /// O mês de agora começou há tantos dias, e termina tantos dias antes.
+    pub fn faz_tempo(&self, assinatura: &str, dias: i64) {
+        let mut m = self.m();
+        let volta = |v: &mut Value| *v = (v.as_i64().unwrap() - dias * DIA).into();
+        let s = m.uma(assinatura);
+        volta(&mut s["billing_cycle_anchor"]);
+        volta(&mut s["items"]["data"][0]["current_period_start"]);
+        volta(&mut s["items"]["data"][0]["current_period_end"]);
+        for f in m.faturas.iter_mut().filter(|f| f["_assinatura"] == assinatura) {
+            for l in f["lines"]["data"].as_array_mut().unwrap() {
+                volta(&mut l["period"]["start"]);
+                volta(&mut l["period"]["end"]);
+            }
+        }
     }
 
     // O que o teste olha.

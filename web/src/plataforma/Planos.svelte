@@ -6,7 +6,7 @@
   import { naLinha } from '../pecas/novas/linha';
   import Quem from '../pecas/novas/Quem.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
-  import { paga, precoReal } from './dados';
+  import { cabem, paga, precoReal } from './dados';
   import { le } from '../nucleo/api';
   import { difere, dizDifere } from './noSite';
   import { posso } from './posso.svelte';
@@ -19,9 +19,9 @@
   const doPlano = $derived(planos.map((p) => { const suas = casas.filter((c) => c.plano.id === p.id && c.situacao !== 'encerrada'); return { p, suas, entra: soma(suas.filter(paga)), vem: suas.filter((c) => c.situacao === 'implantacao') }; }));
   const mes = $derived(doPlano.reduce((t, l) => t + l.entra, 0));
   const vem = $derived(doPlano.reduce((t, l) => t + soma(l.vem), 0));
-  const cheias = $derived(casas.map((c) => ({ c, ate: planos.find((p) => p.id === c.plano.id)?.usuarios_ate ?? 0 })).filter((x) => x.ate && x.c.usuarios >= x.ate * 0.8 && x.c.situacao !== 'encerrada' && x.c.situacao !== 'suspensa').sort((a, b) => b.c.usuarios / b.ate - a.c.usuarios / a.ate));
+  const cheias = $derived(casas.map((c) => ({ c, ate: cabem(c, planos.find((p) => p.id === c.plano.id)?.usuarios_ate) ?? 0 })).filter((x) => x.ate > 1 && x.c.usuarios >= x.ate * 0.8 && x.c.situacao !== 'encerrada' && x.c.situacao !== 'suspensa').sort((a, b) => b.c.usuarios / b.ate - a.c.usuarios / a.ate));
   /** O primeiro plano acima em que a clínica fica folgada. */
-  const sobe = (c: ClinicaDaPlataforma): string => planos.find((p) => p.usuarios_ate === null || (p.id !== c.plano.id && p.usuarios_ate > c.usuarios * 1.25))?.nome ?? '';
+  const sobe = (c: ClinicaDaPlataforma): string => planos.find((p) => p.usuarios_ate === null || (p.id !== c.plano.id && p.usuarios_ate + c.a_mais > c.usuarios * 1.25))?.nome ?? '';
   const aberto = $derived(planos.find((p) => p.id === pop?.id));
   const foge = $derived(planos.some((p) => difere(p)));
   /** O nome de cada recurso só desce quando há diferença para contar. */
@@ -34,7 +34,7 @@
 <div class="pagina-p pilha">
   <Tabela nome="Planos">
     {#snippet alto()}<th>Plano</th><th class="num">Por mês</th><th>Pessoas</th><th>Recursos</th><th>Clínicas</th><th class="num">Entra por mês</th>{/snippet}
-    {#snippet linhas()}{#each doPlano as l (l.p.id)}<tr class="toca" data-id={l.p.id} onclick={naLinha((e) => (pop = { id: l.p.id, de: origemDe(e) }))}><td class="um"><Quem nome={l.p.nome} onabre={(e) => (pop = { id: l.p.id, de: origemDe(e) })} /></td><td class="num larga">{reais(l.p.preco)}</td><td class="larga">{l.p.usuarios_ate === null ? 'Sem limite' : `Até ${l.p.usuarios_ate}`}</td><td class="larga">{l.p.fora.length ? `Todos menos ${l.p.fora.length}` : 'Todos'}</td><td class="tres">{plural(l.suas.length, 'clínica', 'clínicas')}{l.vem.length ? `, ${l.vem.length} chegando` : ''}</td><td class="num dois">{reais(l.entra)}</td></tr>{#if nomes && difere(l.p)}<tr class="foge"><td class="inteira" colspan="6"><div class="linha"><p class="cresce" role="status"><b>Diferente do site.</b> {dizDifere(l.p, (m) => nomes!.get(m) ?? m)}</p><button class="bt" aria-label="{posso('cobranca') ? 'Acertar' : 'Ver'} o plano {l.p.nome}" onclick={(e) => (pop = { id: l.p.id, de: origemDe(e) })}>{posso('cobranca') ? 'Acertar' : 'Ver'}</button></div></td></tr>{/if}{/each}{/snippet}
+    {#snippet linhas()}{#each doPlano as l (l.p.id)}<tr class="toca" data-id={l.p.id} onclick={naLinha((e) => (pop = { id: l.p.id, de: origemDe(e) }))}><td class="um"><Quem nome={l.p.nome} onabre={(e) => (pop = { id: l.p.id, de: origemDe(e) })} /></td><td class="num larga">{reais(l.p.preco)}</td><td class="larga">{l.p.usuarios_ate === null ? 'Sem limite' : `Até ${l.p.usuarios_ate}`}{#if l.p.pessoa_a_mais !== null && l.p.usuarios_ate !== null}<small>{reais(l.p.pessoa_a_mais)} cada uma a mais</small>{/if}</td><td class="larga">{l.p.fora.length ? `Todos menos ${l.p.fora.length}` : 'Todos'}</td><td class="tres">{plural(l.suas.length, 'clínica', 'clínicas')}{l.vem.length ? `, ${l.vem.length} chegando` : ''}</td><td class="num dois">{reais(l.entra)}</td></tr>{#if nomes && difere(l.p)}<tr class="foge"><td class="inteira" colspan="6"><div class="linha"><p class="cresce" role="status"><b>Diferente do site.</b> {dizDifere(l.p, (m) => nomes!.get(m) ?? m)}</p><button class="bt" aria-label="{posso('cobranca') ? 'Acertar' : 'Ver'} o plano {l.p.nome}" onclick={(e) => (pop = { id: l.p.id, de: origemDe(e) })}>{posso('cobranca') ? 'Acertar' : 'Ver'}</button></div></td></tr>{/if}{/each}{/snippet}
   </Tabela>
   <p><b>{reais(mes)} por mês</b> <span class="apoio">de quem já está ativo, com os valores combinados. {vem ? `Mais ${reais(vem)} por mês quando quem está chegando ficar ativo. ` : ''}É o contratado, não o que já foi pago.</span></p>
   {#if cheias.length}
@@ -59,6 +59,11 @@
   }
   b {
     font-weight: 600;
+  }
+  small {
+    display: block;
+    color: var(--tinta-2);
+    font-size: 12.5px;
   }
   h2 {
     margin-top: 14px;

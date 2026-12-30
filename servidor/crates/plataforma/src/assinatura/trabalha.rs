@@ -111,14 +111,16 @@ struct Acaba {
 }
 
 /// O desconto não alcança a próxima cobrança: ela já sai cheia, no valor que a clínica leu quando assinou. Se alguém da
-/// Silvea esticou o mesmo desconto no contrato, só o dia muda.
+/// Silvea esticou o mesmo desconto no contrato, só o dia muda. Com uma troca de plano esperando resposta, o preço é o dela: fica
+/// para a próxima vez.
 async fn volta_ao_cheio(casa: &Casa, c: &Conta, clinica: Uuid) -> Result<(), Deu> {
     let a: Option<Acaba> = sqlx::query_as(
         "select a.fora, a.valor, a.volta_para as para, a.volta_em as em, \
            case when k.desconto_ate >= x.cobra and k.plano_id = a.plano_id and a.volta_para - k.desconto = a.valor then k.desconto_ate end as esticou \
          from assinaturas a join contratos k on k.clinica_id = a.clinica_id, \
            lateral (select case when a.situacao = 'atrasada' then $2 else coalesce(a.cobra_em, $2) end as cobra) x \
-         where a.clinica_id = $1 and a.situacao in ('marcada', 'ativa', 'atrasada') and a.cancela_em is null and a.volta_em < x.cobra",
+         where a.clinica_id = $1 and a.situacao in ('marcada', 'ativa', 'atrasada') and a.cancela_em is null and a.volta_em < x.cobra \
+           and not exists (select from assinatura_mudancas m where m.clinica_id = a.clinica_id and m.situacao = 'aberta')",
     )
     .bind(clinica)
     .bind(hoje())
@@ -204,6 +206,7 @@ async fn marca(casa: &Casa, clinica: Uuid, vez: OffsetDateTime, falhou: bool) ->
                                              else interval '10 minutes' end \
                  from assinatura_tentativas t where t.clinica_id = a.clinica_id and t.situacao = 'aberta'), 'infinity'), \
                now() + case when a.fora is null then interval '100 years' \
+                 when exists (select from assinatura_mudancas m where m.clinica_id = a.clinica_id and m.situacao = 'aberta') then interval '1 minute' \
                  when a.situacao in ('espera', 'atrasada') \
                    or a.cobra_em <= (now() at time zone 'America/Sao_Paulo')::date then interval '1 hour' \
                  when a.situacao in ('marcada', 'ativa') then interval '12 hours' \

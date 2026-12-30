@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { estado, pede, resumeAssinantes, valorVelho, type Assinante } from './assinaturas';
-import { conta } from './dados';
+import { dizTroca, estado, pede, planoCom, resumeAssinantes, valorVelho, type Assinante } from './assinaturas';
+import { conta, quemFez } from './dados';
 
-const um = (x: Partial<Assinante> = {}): Assinante => ({ clinica: 'c', nome: 'Lumiar', situacao: 'ativa', plano: 'Clínica', valor: 22200, valor_contrato: 22200, como: 'cartao', final: '4242', cobra_em: null, pago_ate: null, cancela_em: null, atrasada_desde: null, dias_atraso: 0, pode_leitura: false, leitura_em: null, so_leitura: false, falhas: 0, visto_em: null, versao: 1, ...x });
+const um = (x: Partial<Assinante> = {}): Assinante => ({ clinica: 'c', nome: 'Lumiar', situacao: 'ativa', plano: 'Clínica', valor: 22200, valor_contrato: 22200, como: 'cartao', final: '4242', cobra_em: null, pago_ate: null, cancela_em: null, atrasada_desde: null, dias_atraso: 0, pode_leitura: false, leitura_em: null, so_leitura: false, a_mais: 0, troca: null, falhas: 0, visto_em: null, versao: 1, ...x });
 
 describe('as assinaturas no painel', () => {
   it('pede alguém quem já pode ir para leitura e quem paga o valor antigo', () => {
@@ -18,6 +18,12 @@ describe('as assinaturas no painel', () => {
     expect(estado(um({ situacao: 'cancelada', atrasada_desde: '2027-01-02' })).t).toBe('Terminou em 02/01');
     expect(estado(um({ cancela_em: '2027-01-20' })).t).toBe('Cancelou, vale até 20/01');
   });
+  it('conta as pessoas a mais e a troca que a clínica marcou', () => {
+    expect(planoCom(um())).toBe('Clínica');
+    expect(planoCom(um({ a_mais: 1 }))).toBe('Clínica, 1 pessoa a mais');
+    expect(dizTroca(um())).toBe('');
+    expect(dizTroca(um({ troca: { plano: 'Essencial', a_mais: 2, valor: 11100, em: '2027-01-20' } })).replaceAll('\u00a0', ' ')).toBe('Em 20/01 passa a Essencial, 2 pessoas a mais, por R$ 111');
+  });
   it('resume começando pelo que espera decisão', () => {
     expect(resumeAssinantes([um()])).toBe('Todas em dia.');
     expect(resumeAssinantes([um({ situacao: 'atrasada', pode_leitura: true, dias_atraso: 8 }), um({ situacao: 'atrasada', dias_atraso: 2 })])).toBe('1 já pode ir para leitura, 2 atrasadas.');
@@ -32,6 +38,12 @@ it('a auditoria conta o que se fez com a assinatura', () => {
   expect(diz('assinatura_mudou', { de: foto('atrasada', 'suspensa'), para: foto('ativa', 'ativa') })).toBe('viu a assinatura mudar: era atrasada, agora está em dia, e devolveu a clínica, porque o pagamento entrou');
   expect(diz('assinatura_mudou', { de: foto('ativa', 'ativa'), para: foto('ativa', 'ativa', 33300) })).toBe('viu a assinatura passar a R$ 333');
   expect(diz('assinatura_mudou', { de: foto('ativa', 'ativa'), para: foto('ativa', 'ativa') })).toBe('acertou o contrato com o que o Stripe disse');
+  const troca = (de: [string, number, number], para: [string, number, number], em: string | null): string => diz('trocou_plano', { em, ...Object.fromEntries([['de', de], ['para', para]].map(([k, v]) => [k, { plano: v![0], a_mais: v![1], valor: v![2] }])) });
+  expect(troca(['Clínica', 0, 22200], ['Rede', 2, 33300], null)).toBe('trocou o plano Clínica por Rede com 2 pessoas a mais, de R$ 222 para R$ 333 por mês');
+  expect(troca(['Clínica', 0, 22200], ['Clínica', 1, 33300], null)).toBe('passou de nenhuma para 1 pessoa a mais no plano Clínica, de R$ 222 para R$ 333 por mês');
+  expect(troca(['Rede', 0, 33300], ['Essencial', 0, 11100], '2027-01-20')).toBe('marcou para 20/01 trocar o plano Rede por Essencial, de R$ 333 para R$ 111 por mês');
+  expect(troca(['Clínica', 2, 33300], ['Clínica', 0, 22200], '2027-01-20')).toBe('marcou para 20/01 passar de 2 para nenhuma pessoa a mais no plano Clínica, de R$ 333 para R$ 222 por mês');
+  expect(quemFez({ quem: null, acao: 'trocou_plano' })).toBe('A própria clínica');
   expect(diz('mudou_provedor', { ligado: true, qual: 'cobranca' })).toBe('mudou a cobrança da Silvea');
   expect(diz('mudou_provedor', { ligado: false, qual: 'email' })).toBe('desligou o correio da Silvea');
 });

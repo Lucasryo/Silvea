@@ -641,19 +641,20 @@ const paginaPlanos = () => {
   const faq = PERGUNTAS.filter(([q]) => /Quanto custa|não gostar|fidelidade|pago|sair/.test(q));
   const corpo = `
       <section class="precos topo-planos">
-        <div class="cabeca"><h1>Três planos. O Assistente vem em todos.</h1><p>A profissão não muda o plano. O que muda é o tamanho da equipe e os recursos para cuidar da gestão.</p></div>
+        <div class="cabeca"><h1>Três planos. O Assistente vem em todos.</h1><p>A profissão não muda o plano. O que muda é quantas pessoas têm acesso e os recursos para cuidar da gestão.</p></div>
         ${planos('h2')}
+        <p class="nota">Conta toda pessoa com acesso, e a recepção também. A equipe cresceu? Em Meu plano, dentro do sistema, você muda de plano ou põe pessoas a mais.<br />${conversar('Mais de 10 pessoas? Fale com a gente', 'mais')}</p>
         ${garantia()}
       </section>
 
       <section class="compara">
         <h2>Linha por linha.</h2>
         ${tabela()}
-        <p class="nota">Cada clínica liga só o que usa. Alguns recursos valem para as profissões em que fazem sentido.</p>
+        <p class="nota">Cada clínica liga só o que usa. Alguns recursos valem para as profissões em que fazem sentido, e o desconto aprovado por outra pessoa pede mais de uma com acesso.</p>
       </section>
 ${perguntas(faq, 'Sobre os planos')}
 ${fim('Escolha hoje, com volta.', 'Assinou e não era o que esperava? Devolvemos o que você pagou.')}`;
-  return pagina({ onde: 'planos', titulo: 'Planos do sistema para clínicas e consultórios | Silvea', migalhas: [['Planos', 'planos']], descricao: `Preço por mês do Essencial, do Clínica e do Rede, com o que vem em cada um, linha por linha. Sem fidelidade e com ${GARANTIA} dias de garantia.`, classe: 'planos-pag', corpo });
+  return pagina({ onde: 'planos', titulo: 'Planos do sistema para clínicas e consultórios | Silvea', migalhas: [['Planos', 'planos']], descricao: `Essencial para 1 pessoa, Clínica até 3 e Rede até 10: o preço por mês e o que vem em cada um, linha por linha. Sem fidelidade e com ${GARANTIA} dias de garantia.`, classe: 'planos-pag', corpo });
 };
 
 /* ---------- os guias ---------- */

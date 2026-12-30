@@ -1,6 +1,6 @@
 {
   "essencial": {
-    "ate": 5,
+    "ate": 1,
     "fora": [
       "agendamento_online",
       "api",
@@ -19,7 +19,7 @@
     ]
   },
   "clinica": {
-    "ate": 25,
+    "ate": 3,
     "fora": [
       "api",
       "consulta_falada",
@@ -28,7 +28,7 @@
     ]
   },
   "rede": {
-    "ate": null,
+    "ate": 10,
     "fora": []
   }
 }

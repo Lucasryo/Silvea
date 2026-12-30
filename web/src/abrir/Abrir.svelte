@@ -276,7 +276,7 @@
                 <button type="button" role="radio" class="pilula" aria-checked={jeito === 'sozinho'} onclick={() => (f.jeito = 'sozinho')}>Só eu</button>
                 <button type="button" role="radio" class="pilula" aria-checked={jeito === 'equipe'} onclick={() => (f.jeito = 'equipe')}>Eu e uma equipe</button>
               </div>
-              <span class="diz">{jeito === 'sozinho' ? 'Sem recados, salas nem equipe no menu.' : 'Recepção, recados e salas entram no menu.'}</span>
+              <span class="diz">{jeito === 'sozinho' ? 'Sem recados, salas nem equipe no menu.' : 'Recepção, recados e salas entram no menu.'}{jeito === 'equipe' && plano?.ate === 1 ? ` No ${plano.nome} cabe só uma pessoa com acesso.` : ''}</span>
             </div>
           {/if}
           {@render oPlano(4)}

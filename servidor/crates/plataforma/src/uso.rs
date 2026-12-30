@@ -13,7 +13,7 @@ const LINHAS: &str = "select to_jsonb(x) from ( \
            round(avg(n) filter (where dia > $1 - 30), 1) as media, coalesce(round(avg(n) filter (where dia <= $1 - 30), 1), 0) as antes from dia group by 1), \
       h as (select clinica_id, sum(pedidos) as pedidos, sum(falhas) as falhas from plataforma_uso_horas where hora > now() - interval '30 days' group by 1), \
       f as (select * from contas_das_clinicas()) \
-    select c.id, c.nome, p.nome as plano, p.usuarios_ate, k.situacao, coalesce(f.pessoas, 0) as pessoas, coalesce(f.com_fator, 0) as com_fator, \
+    select c.id, c.nome, p.nome as plano, p.usuarios_ate, k.a_mais, k.situacao, coalesce(f.pessoas, 0) as pessoas, coalesce(f.com_fator, 0) as com_fator, \
       coalesce(f.sessoes, 0) as sessoes, coalesce(f.arquivos_mb, 0) as arquivos_mb, coalesce(d.dias, 0) as dias, coalesce(d.media, 0) as media, \
       coalesce(d.antes, 0) as antes, d.ultima, coalesce(h.pedidos, 0) as pedidos, coalesce(h.falhas, 0) as falhas, \
       (select array_agg(coalesce(z.n, 0) order by g desc) from generate_series(0, 29) g left join dia z on z.clinica_id = c.id and z.dia = $1 - g) as linha \

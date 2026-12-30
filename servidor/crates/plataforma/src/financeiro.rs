@@ -552,7 +552,7 @@ pub async fn da_desconto(
     }
     let mut tx = casa.tx().await?;
     let cheio: i64 = sqlx::query_scalar(
-        "select coalesce(k.valor, p.preco) from contratos k join planos p on p.id = k.plano_id where k.clinica_id = $1 for update of k",
+        "select coalesce(k.valor, p.preco) + k.a_mais_valor from contratos k join planos p on p.id = k.plano_id where k.clinica_id = $1 for update of k",
     )
     .bind(id)
     .fetch_optional(&mut *tx)

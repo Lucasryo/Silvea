@@ -17,7 +17,7 @@ export function difere(p: Um): Difere | null {
   return d.falta.length || d.sobra.length || d.pessoas ? d : null;
 }
 /** O número de pessoas que a página de planos mostra. */
-export const pessoasNoSite = (s: NoSite): string => (s.ate === null ? 'No site não há limite de pessoas' : `No site cabem até ${s.ate} pessoas`);
+export const pessoasNoSite = (s: NoSite): string => (s.ate === null ? 'No site não há limite de pessoas' : s.ate === 1 ? 'No site cabe uma pessoa' : `No site cabem até ${s.ate} pessoas`);
 /** A diferença numa frase. Primeiro o que falta, que é o que vira reclamação de quem comprou. */
 export function dizDifere(p: Um, nome: (id: string) => string): string {
   const d = difere(p);

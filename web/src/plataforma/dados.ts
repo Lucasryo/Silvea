@@ -43,8 +43,9 @@ export function saude(c: Pick<ClinicaDaPlataforma, 'usada_em' | 'situacao' | 'de
   if (c.situacao === 'ativa' && parada! >= 4) return { nivel: 'mal', t: `Ninguém entra há ${parada} dias` };
   if (parada === null && casa >= 2) return { nivel: 'olhar', t: `Convite sem uso há ${casa} dias` };
   if (c.situacao === 'implantacao' && casa > 21) return { nivel: 'olhar', t: `Chegando há ${casa} dias` };
-  if (ate !== null && c.usuarios >= ate) return { nivel: 'olhar', t: 'Plano cheio, falta lugar para mais gente' };
-  if (c.situacao === 'ativa' && c.usuarios < 2) return { nivel: 'olhar', t: 'Só uma pessoa usa' };
+  // Plano de uma pessoa nasce cheio, e é assim que se quer: não pede ninguém.
+  if (ate !== null && ate > 1 && c.usuarios >= ate) return { nivel: 'olhar', t: 'Plano cheio, falta lugar para mais gente' };
+  if (c.situacao === 'ativa' && c.usuarios < 2 && ate !== 1) return { nivel: 'olhar', t: 'Só uma pessoa usa' };
   return { nivel: 'bem', t: parada === null ? 'Convite enviado' : 'Vai bem' };
 }
 const PIOR: Nivel[] = ['mal', 'olhar', 'bem', 'fora'];
@@ -64,7 +65,7 @@ export const muda = (c: ClinicaDaPlataforma, m: Mudanca): Promise<ClinicaDaPlata
 
 interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number; assinatura?: string; cobra?: number | null }
 /** Quem fez. A clínica que se abriu sozinha não tem ninguém da Silvea por trás. */
-export const quemFez = (r: Pick<RegistroPlataforma, 'quem' | 'acao'>): string => r.quem ?? (r.acao === 'abriu_clinica' ? 'A própria clínica' : 'O servidor');
+export const quemFez = (r: Pick<RegistroPlataforma, 'quem' | 'acao'>): string => r.quem ?? (['abriu_clinica', 'trocou_plano'].includes(r.acao) ? 'A própria clínica' : 'O servidor');
 /** O que cada registro conta. A mudança de contrato diz só o que mudou. */
 export function conta(r: RegistroPlataforma, planos: Plano[]): string {
   const d = (r.detalhe ?? {}) as { slug?: string; plano?: string; de?: Foto; para?: Foto };
@@ -140,6 +141,16 @@ function mudouAssinatura(antes: unknown, depois: unknown): string {
   ].filter(Boolean);
   return frases.length ? frases.join(', e ') : 'acertou o contrato com o que o Stripe disse';
 }
+interface Pago { plano: string; a_mais: number; valor: number }
+interface Troca { de: Pago; para: Pago; em: string | null }
+/** A clínica trocou sozinha, em Meu plano. Descer só vale na próxima cobrança, e a frase diz o dia. */
+function trocouPlano({ de, para, em }: Troca): string {
+  const gente = (n: number): string => plural(n, 'pessoa a mais', 'pessoas a mais');
+  const com = (p: Pago): string => p.plano + (p.a_mais ? ` com ${gente(p.a_mais)}` : '');
+  const [marcou, trocou] = [`marcou para ${em && diaCurto(em)}`, em ? 'trocar' : 'trocou'];
+  const o_que = de.plano === para.plano ? `${em ? 'passar' : 'passou'} de ${de.a_mais || 'nenhuma'} para ${para.a_mais ? gente(para.a_mais) : 'nenhuma pessoa a mais'} no plano ${para.plano}` : `${trocou} o plano ${com(de)} por ${com(para)}`;
+  return `${em ? `${marcou} ` : ''}${o_que}, de ${reais(de.valor)} para ${reais(para.valor)} por mês`;
+}
 /** O que a equipe faz para cuidar do sistema: erros, alertas, chaves, papéis e o que saiu daqui. */
 function daCasa(acao: string, x: Record<string, unknown>): string | null {
   const [nome, titulo] = [String(x.nome ?? ''), String(x.titulo ?? '')];
@@ -205,12 +216,17 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
       if (x.faz === 'valor') return `passou a cobrar ${para == null ? 'o valor do contrato' : reais(para)}${de == null ? '' : `, no lugar de ${reais(de)}`}`;
       return x.faz === 'desiste' ? 'desistiu de deixar só para leitura' : x.faz === 'cancela' ? 'parou de cobrar a assinatura' : 'conferiu a assinatura';
     }
+    case 'trocou_plano': return trocouPlano(x as unknown as Troca);
     case 'assinatura_mudou': return mudouAssinatura(x.de, x.para);
     default: return null;
   }
 }
 /** Quem está no ar paga; quem está chegando, ainda não. */
 export const paga = (c: Pick<ClinicaDaPlataforma, 'situacao'>): boolean => c.situacao === 'ativa' || c.situacao === 'atencao';
-/** O que ela paga por mês hoje: o combinado, ou o preço do plano, menos o desconto que ainda vale. É a mesma conta da Receita. */
-export const precoReal = (c: Pick<ClinicaDaPlataforma, 'valor' | 'plano' | 'desconto'>, planos: Plano[]): number => Math.max(0, (c.valor ?? planos.find((p) => p.id === c.plano.id)?.preco ?? 0) - (c.desconto?.valor ?? 0));
+/** Quantas pessoas cabem na clínica: as do plano e as que ela comprou a mais. Nulo é sem limite. */
+export function cabem(c: { a_mais?: number }, ate: number | null | undefined): number | null {
+  return ate == null ? null : ate + (c.a_mais ?? 0);
+}
+/** O que ela paga por mês hoje: o combinado, ou o preço do plano, mais as pessoas que comprou, menos o desconto que ainda vale. É a mesma conta da Receita. */
+export const precoReal = (c: Pick<ClinicaDaPlataforma, 'valor' | 'plano' | 'desconto' | 'a_mais_valor'>, planos: Plano[]): number => Math.max(0, (c.valor ?? planos.find((p) => p.id === c.plano.id)?.preco ?? 0) + c.a_mais_valor - (c.desconto?.valor ?? 0));
 export const precoDe = (p: Plano | undefined): string => (p ? `${reais(p.preco)} por mês` : '');

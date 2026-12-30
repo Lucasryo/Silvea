@@ -51,7 +51,7 @@ mod testes {
         let r: String = resumo().iter().take(4).map(|b| format!("{b:02x}")).collect();
         assert_eq!(
             (versao(), r.as_str()),
-            ("2026-12-31", "4ba01a48"),
+            ("2027-01-01", "8d0273c3"),
             "mudou o texto: mude a versão e este resumo"
         );
     }
