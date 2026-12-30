@@ -417,7 +417,7 @@ async fn assina_no_teste_com_a_cobranca_adiante(dono: PgPool) {
     s.avanca_mes(&a);
     confere(&b).await;
     assert_eq!(contrato(&b).await, fica("ativa", "clinica", false));
-    assert_eq!(um::<bool>(&b, "select teste_ate is null from contratos where clinica_id = $1").await, true);
+    assert!(um::<bool>(&b, "select teste_ate is null from contratos where clinica_id = $1").await);
     assert_eq!(le(&b, 0).await["comeca_em"], Value::Null);
 }
 
