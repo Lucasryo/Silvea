@@ -122,10 +122,10 @@ ok "a principal sabe que ela está em dia" "$(sql "$A" "set role silvea_platafor
 ok "a ligação é cifrada" "$(sql "$A" "select version from pg_stat_ssl s join pg_stat_replication r using (pid)")" TLSv1.3
 ok "a vigia das duas diz que está tudo certo" "$(cd "$A" && VIGIA_CURL="--cacert $A/ca.crt" ./vigia.sh) $(cd "$B" && ./vigia.sh)" "Tudo certo. Tudo certo."
 
-# A foto de todas as tabelas, linha por linha, menos os números que o próprio servidor escreve a cada minuto.
+# A foto de todas as tabelas, linha por linha, menos o que o próprio servidor escreve a cada minuto e ao desligar.
 foto() { em "$1" no_banco <<'SQL'
 select format('select %L, count(*), md5(coalesce(string_agg(md5(t::text), %L order by md5(t::text)), %L)) from %I t', relname, '', '', relname)
-from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relpersistence = 'p' and relname not like 'plataforma%' and relname not like '\_%' order by relname \gexec
+from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relpersistence = 'p' and relname not like 'plataforma%' and relname <> 'registros_de_acesso' and relname not like '\_%' order by relname \gexec
 SQL
 }
 igual() { # espera a reserva repetir tudo e compara as duas
