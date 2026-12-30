@@ -22,6 +22,8 @@
   let errou = $state(false);
   /** Cinco erros: o link fechou de vez, e insistir não adianta. */
   let acabou = $state(false);
+  /** A clínica está só para leitura: não é erro da pessoa, e pedir a data de novo só a faria gastar tentativas. */
+  let agoraNao = $state('');
   let indo = $state(false);
 
   async function abre(chave?: Chave): Promise<void> {
@@ -30,6 +32,7 @@
     try {
       aberto = await insiste(() => chama<Aberto>('POST', '/abrir', chave ?? {}), (e) => (tela.semRede = e));
     } catch (e) {
+      if (ehErro(e, 'agora_nao')) return void ((agoraNao = recado(e)), (indo = false));
       // Sem a chave ainda, o servidor só diz que não abre e o que perguntar. Aí a tela pergunta.
       if (chave || !ehErro(e, 'link_fechado')) erro = recado(e);
       if (e instanceof ErroApi && (e.corpo as { erro?: { chave?: string } } | undefined)?.erro?.chave === 'telefone') qual = 'telefone';
@@ -76,6 +79,8 @@
     {:else if porta}{#await import('./Aqui.svelte')}{@render espera()}{:then m}<m.default {clinica} {porta} onachou={chegou} />{:catch}{@render caiu()}{/await}
     {:else if !tem}
       <div class="corpo sobe"><h1>Falta um pedaço do endereço.</h1><p class="diz">Aponte a câmera para o código de novo, ou toque outra vez na mensagem que a clínica mandou.</p></div>
+    {:else if agoraNao}
+      <div class="corpo sobe"><h1>Agora não dá para abrir.</h1><p class="diz" role="status">{agoraNao}</p><button class="bt" onclick={() => location.reload()}>Tentar de novo</button></div>
     {:else if acabou}
       <div class="corpo sobe"><h1>Este endereço fechou.</h1><p class="diz">{erro}</p></div>
     {:else if pedeData}

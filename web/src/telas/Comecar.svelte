@@ -113,7 +113,7 @@
     equipe: pal.sozinho ? 'O conselho exige o número em todo papel assinado. Sem ele, ninguém escreve em prontuário.' : 'Cada pessoa entra com a própria senha. Quem atende ganha uma coluna na agenda.',
     precos: 'Deixe em branco o que ainda não sabe e ponha 0 no que não se cobra.',
     pacientes: pal.bicho ? 'O nome do animal e o do tutor já bastam. O resto se completa na consulta.' : 'O nome já basta. O resto se completa na consulta.',
-    marcar: 'Toque numa vaga. Fica na agenda de verdade.',
+    marcar: casa.marcado ? 'Já está na agenda, e dá para mudar por lá.' : 'Toque numa vaga. Fica na agenda de verdade.',
   });
 </script>
 
@@ -137,7 +137,7 @@
         {#if etapa && casa.dados}
           <h2 id="passo">{ETAPAS[n]!.t}</h2>
           <p class="apoio ajuda">{AJUDA[etapa]}</p>
-          {#if etapa === 'dados'}<Dados f={casa.dados} {vivo} onguardou={(f) => { muda({ dados: f }); if (typeof f.nome === 'string') sessao.veste({ ...sessao.clinica!, nome: f.nome }); segue(); }} />
+          {#if etapa === 'dados'}<Dados f={casa.dados} eu={pal.sozinho ? casa.atendem.find((a) => a.ativo) : undefined} {vivo} onguardou={(f) => { muda({ dados: f }); if (typeof f.nome === 'string') sessao.veste({ ...sessao.clinica!, nome: f.nome }); segue(); }} />
           {:else if etapa === 'equipe'}<Equipe {casa} onatende={(a) => { muda({ atendem: [...casa.atendem, a] }); void cat.busca(); }} onpessoa={(p) => muda({ equipe: [...casa.equipe, p] })} />
           {:else if etapa === 'salas'}
             <div class="pilha">

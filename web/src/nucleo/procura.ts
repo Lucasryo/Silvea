@@ -34,7 +34,7 @@ export const PALAVRAS: Record<string, string> = {
   historico: 'quem fez isso auditoria registro',
   ia: 'o que a ia fez inteligencia artificial acordo limite custo ouvir consulta',
   ligacoes: 'aparelho ultrassom raio x dicom pacs ponte imagem integracao api webhook chave aviso calendario google agenda site botao whatsapp n8n make zapier conectar',
-  'meu-plano': 'limite uso espaco arquivos mensagens pessoas contrato assinatura',
+  'meu-plano': 'limite uso espaco arquivos mensagens pessoas contrato assinatura assinar mensalidade pagar cartao recibo cancelar teste',
   ajuda: 'suporte socorro problema erro duvida falar chamado',
   comecar: 'comecar implantacao passos instalar novo guia',
   conta: 'pin senha assinatura certificado',

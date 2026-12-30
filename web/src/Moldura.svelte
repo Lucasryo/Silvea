@@ -7,9 +7,7 @@
   import { vagas } from './agenda/vagas.svelte';
   import { liga, rota } from './nucleo/rota.svelte';
   import { ajuda } from './nucleo/ajuda.svelte';
-  import { pede, recado } from './nucleo/api';
   import { app } from './nucleo/app.svelte';
-  import { avisos } from './nucleo/avisos.svelte';
   import { conversas } from './nucleo/conversas.svelte';
   import { pedidos } from './nucleo/pedidos.svelte';
   import { pedindo } from './faz/estado.svelte';
@@ -18,7 +16,6 @@
   import { sessao } from './nucleo/sessao.svelte';
   import type { Tela } from './nucleo/telas';
   import { horaDe } from './nucleo/tempo';
-  import { dizPrazo } from './nucleo/texto';
   import type { Clinica, Eu } from './nucleo/tipos';
   import { passos } from './desfazer/passos.svelte';
   import type { Acao } from './menu/Busca.svelte';
@@ -125,15 +122,11 @@
       solta?.();
     };
   });
-  /** Quem cuida do sistema viu que o teste está no fim. Sem isso, ninguém da Silvea pode deixar a clínica só para leitura. */
-  async function viuPrazo(): Promise<void> {
-    try {
-      await pede('POST', '/teste/visto');
-      if (sessao.eu?.teste) sessao.eu = { ...sessao.eu, teste: { ...sessao.eu.teste, avisada: true } };
-    } catch (e) {
-      avisos.ruim(recado(e));
-    }
-  }
+  /** O recado do teste e do pagamento é só de quem cuida do sistema, nunca por cima de uma consulta nem na própria tela do plano. */
+  const EM_CONSULTA = ['atendimento', 'receita', 'prescricao', 'infusao', 'arcada'];
+  const longeDaConsulta = $derived(sessao.pode('ConfigurarModulos') && Boolean(atual) && !EM_CONSULTA.includes(atual!.raiz) && !pedidos.video && atual!.raiz !== 'meu-plano');
+  const naoPagou = $derived(eu.assinatura?.situacao === 'atrasada' || eu.assinatura?.situacao === 'cancelada');
+  const doPlano = $derived(longeDaConsulta && !clinica.suspensa && (naoPagou || Boolean(eu.teste?.perto && !eu.teste.avisada)));
   $effect(() => comunicados.liga());
   $effect(() => (decideIa() ? pedemIa.liga() : undefined));
   // O desfazer vale no sistema inteiro. A gaveta e o cartão dele só carregam quando alguém pede.
@@ -187,8 +180,8 @@
     {#each comunicados.itens as c (c.id)}<p class="recado sem-papel surge" role="status"><b>Silvea</b><span class="cresce">{c.texto}</span><button class="bt solto" onclick={() => comunicados.vi(c.id)}>Entendi</button></p>{/each}
     {#if app.nova}<p class="recado sem-papel surge" role="status"><span class="cresce">Há uma versão nova da Silvea. Atualize quando terminar o que está fazendo.</span><button class="bt solto" onclick={() => location.reload()}>Atualizar</button></p>
     {:else if app.convida}<p class="recado sem-papel surge"><span class="cresce">Deixe a Silvea na tela inicial do celular, com ícone e tela cheia.</span><button class="bt solto" onclick={(e) => abre('instalar', e)}>Ver como</button><button class="bt solto so" aria-label="Agora não" onclick={() => app.dispensa()}><Icone nome="x" /></button></p>{/if}
-    {#if eu.teste?.perto && !eu.teste.avisada && !clinica.suspensa}<p class="recado sem-papel surge" role="status"><span class="cresce"><b>O teste {dizPrazo(eu.teste.dias)}.</b> Nada se apaga e nada é cobrado sozinho. Quer seguir, ou levar os seus dados? Fale com a Silvea.</span><button class="bt solto" onclick={(e) => ajuda.abre({ assunto: 'O fim do teste', de: origemDe(e) })}>Falar</button><button class="bt solto" onclick={viuPrazo}>Entendi</button></p>{/if}
-    {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status">A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</p>{/if}
+    {#if doPlano}{#await import('./ligacoes/RecadoDoPlano.svelte') then { default: RecadoDoPlano }}<RecadoDoPlano />{/await}{/if}
+    {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status"><span class="cresce">A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</span>{#if longeDaConsulta && eu.assinatura?.situacao !== 'ativa'}<button class="bt" onclick={() => rota.vai('/meu-plano')}>{naoPagou ? 'Resolver o pagamento' : 'Ver o plano'}</button>{/if}</p>{/if}
     {#if falhou}
       <Vazio titulo="A tela não abriu" texto="Pode ser a internet."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button><button class="bt" onclick={(e) => ajuda.abre({ assunto: `A tela ${atual?.nome ?? ''} não abre`, de: origemDe(e) })}>Pedir ajuda</button></Vazio>
     {:else if Casa && daCasa(atual)}<Casa {telas} atual={atual!.raiz}>{#if Atual && raiz === atual!.raiz}{#key raiz}<Atual />{/key}{/if}</Casa>
@@ -234,7 +227,7 @@
   {const de = $derived(pop.de)}{#await import('./menu/Perfil.svelte') then { default: Perfil }}<Perfil {eu} {de} onfecha={() => pop?.q === 'perfil' && (pop = null)} oninstala={() => abre('instalar')} />{/await}
 {:else if pop?.q === 'instalar'}{const de = $derived(pop.de)}{#await import('./menu/Instalar.svelte') then { default: Instalar }}<Instalar {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'ficha'}{const de = $derived(pop.de)}{#await import('./pecas/NovoPaciente.svelte') then { default: NovoPaciente }}
-  <Pop capa="paciente" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub="O nome já basta para começar." tipo="centro" largura={440} {de} onfecha={() => (pop = null)}>
+  <Pop capa="paciente" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub={pal.bicho ? 'O nome do animal e o do tutor já bastam.' : 'O nome já basta para começar.'} tipo="centro" largura={440} {de} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}<NovoPaciente onpronto={(p) => { fecha(); rota.vai(`/pacientes/${p.id}`); }} />{/snippet}
   </Pop>{/await}
 {:else if pop?.q === 'agenda'}{const de = $derived(pop.de)}{#await import('./agenda/PopPapel.svelte') then { default: PopPapel }}<PopPapel {de} onfecha={() => (pop = null)} />{/await}
@@ -278,6 +271,19 @@
     background: var(--atencao-suave);
     color: var(--atencao);
     font-weight: 600;
+  }
+  .so-leitura .bt {
+    flex: none;
+    color: var(--tinta);
+  }
+  @media (max-width: 900px) {
+    .so-leitura {
+      flex-wrap: wrap;
+      padding-inline: 16px;
+    }
+    .so-leitura .cresce {
+      min-width: 230px;
+    }
   }
   .recado {
     display: flex;

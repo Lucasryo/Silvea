@@ -7,11 +7,11 @@
   import { telefone } from '../pacientes/diz';
 
   /** O que sai em todo papel, em cinco respostas. O endereço se escreve ou se cola numa linha só. */
-  interface Props { f: FichaBase; vivo: { nome: string; lugar: string }; onguardou: (f: FichaBase) => void }
-  const { f, vivo, onguardou }: Props = $props();
+  interface Props { f: FichaBase; /** Quem trabalha sozinho já disse nome e registro ao abrir a clínica: aqui só confere. */ eu?: { nome: string; conselho: string | null } | undefined; vivo: { nome: string; lugar: string }; onguardou: (f: FichaBase) => void }
+  const { f, eu, vivo, onguardou }: Props = $props();
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   // svelte-ignore state_referenced_locally
-  let v = $state({ nome: s('nome'), lugar: numaLinha(f) || s('endereco'), empresa: pal.sozinho ? cnpjOuCpf(s('cnpj') || s('cpf')) : cnpj(s('cnpj')), telefone: telefone(s('telefone')), tecnico: s('responsavel_nome'), registro: s('responsavel_registro') });
+  let v = $state({ nome: s('nome'), lugar: numaLinha(f) || s('endereco'), empresa: pal.sozinho ? cnpjOuCpf(s('cnpj') || s('cpf')) : cnpj(s('cnpj')), telefone: telefone(s('telefone')), tecnico: s('responsavel_nome') || (eu?.nome ?? ''), registro: s('responsavel_registro') || (s('responsavel_nome') ? '' : (eu?.conselho ?? '')) });
   // svelte-ignore state_referenced_locally
   const lugarDeAntes = v.lugar;
   let erro = $state('');
