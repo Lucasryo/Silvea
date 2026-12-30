@@ -9,21 +9,23 @@
   import { diaCheio, diaCurto } from '../nucleo/tempo';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import { COBRADA, comoPaga, escolhe, leva, noDia, pendente, planoDeSaida, porQueNao, respondeu, situa, VOLTAS, type Conta } from './assinatura';
+  import CampoCupom from './CampoCupom.svelte';
+  import { COBRADA, comoPaga, cupomParado, escolhe, leva, noDia, nuncaPagou, pendente, planoDeSaida, porQuanto, porQueNao, respondeu, situa, voltaA, VOLTAS, type Conta, type Volta } from './assinatura';
 
   /** A assinatura da Silvea. O cartão se digita na página do Stripe, e quem diz que pagou é o servidor, nunca a volta do navegador. */
-  const { c, onmudou }: { c: Conta; onmudou: (c: Conta) => void } = $props();
+  interface Props { c: Conta; /** Na tela de pagar para entrar, a frase do alto é da tela, e quem comemora é o sistema que abre. */ entrada?: boolean; volta?: Volta; onmudou: (c: Conta) => void }
+  let { c, entrada = false, volta = $bindable(''), onmudou }: Props = $props();
   const dita = $derived(situa(c, sessao.hoje, sessao.fuso));
   const s = $derived(c.assinatura);
   const falta = $derived(pendente(c));
   let tocado = $state<string | null>(null);
   const plano = $derived(c.planos.some((p) => p.id === tocado && p.cabe) ? tocado : planoDeSaida(c));
+  const escolhido = $derived(c.planos.find((p) => p.id === plano));
   let indo = $state<'pagar' | 'portal' | null>(null);
   let erro = $state('');
   /** A página de fora, para tocar quando o navegador ou o aplicativo não foi sozinho. */
   let ir = $state('');
   let lendo = $state.raw<Origem | null>(null);
-  let volta = $state<'' | 'conferindo' | 'demora' | 'sem'>('');
   let saiu = false;
   /** Foi à página da cobrança em outra janela: na volta, a tela pergunta. */
   let foi = false;
@@ -59,6 +61,7 @@
       if (saiu) return;
       if (!n || !respondeu(n)) continue;
       volta = '';
+      if (entrada) return;
       if (n.assinatura) festa.mostra('Assinatura feita', situa(n, sessao.hoje, sessao.fuso).resto);
       return void sessao.abre().catch(() => {});
     }
@@ -89,28 +92,29 @@
 </script>
 
 {#if volta === 'conferindo'}
-  <div class="volta" role="status"><span class="girando"></span><p><b>Conferindo o pagamento.</b> Costuma levar menos de um minuto.</p></div>
+  {#if !entrada}<div class="volta" role="status"><span class="girando"></span><p><b>Conferindo o pagamento.</b> Costuma levar menos de um minuto.</p></div>{/if}
 {:else if volta === 'demora'}
   <div class="volta" role="status"><p class="cresce"><b>O pagamento ainda não chegou aqui.</b> Às vezes leva alguns minutos. Não precisa pagar de novo: a Silvea continua conferindo sozinha.</p><button class="bt" onclick={confere}>Conferir agora</button></div>
 {:else if volta === 'sem'}
   <div class="volta" role="status"><p><b>Você voltou sem concluir o pagamento.</b> Quando quiser, é só continuar daqui.</p></div>
 {/if}
 
-{#if volta !== 'conferindo'}
+{#if volta !== 'conferindo' && !entrada}
   <p class={['frase', { pede: dita.pede }]}>{dita.frase} <span>{dita.resto}</span></p>
 {/if}
 
 {#if escolhe(c) && volta !== 'conferindo' && volta !== 'demora'}
   <section aria-labelledby="assinar">
-    <h2 id="assinar">{s ? 'Assinar de novo' : 'Assinar'}</h2>
+    <h2 id="assinar">{s ? 'Assinar de novo' : entrada ? 'O plano' : 'Assinar'}</h2>
     <fieldset disabled={!!indo}>
       <legend class="so-leitor">Plano</legend>
       {#each c.planos as p (p.id)}
-        <label class={{ fora: !p.cabe }}><input type="radio" name="plano" value={p.id} checked={p.id === plano} disabled={!p.cabe} onchange={() => (tocado = p.id)} /><span class="cresce"><b>{p.nome}</b><small>{p.cabe ? leva(p) : porQueNao(p, c.pessoas)}{p.cabe && p.id === c.plano?.id ? ', o de hoje' : ''}</small></span><em>{reais(p.valor)}<small> por mês</small></em></label>
+        <label class={{ fora: !p.cabe }}><input type="radio" name="plano" value={p.id} checked={p.id === plano} disabled={!p.cabe} onchange={() => (tocado = p.id)} /><span class="cresce"><b>{p.nome}</b><small>{p.cabe ? leva(p) : porQueNao(p, c.pessoas)}{p.cabe && p.id === c.plano?.id ? (entrada ? ', o que você escolheu' : ', o de hoje') : ''}</small></span><em>{#if p.desconto && p.cheio}<s><span class="so-leitor">De </span>{reais(p.cheio)}</s><span class="so-leitor"> por </span>{/if}{reais(p.valor)}<small> por mês</small></em></label>
       {/each}
     </fieldset>
-    {#if plano}
-      <p class="quando">{c.comeca_em ? `A primeira cobrança é em ${noDia(c.comeca_em)}, depois do teste. Daí em diante, uma por mês.` : 'A primeira cobrança é agora. Daí em diante, uma por mês.'} Dá para cancelar quando quiser.</p>
+    <CampoCupom cupom={c.cupom ?? null} parado={cupomParado(c, escolhido)} preso={!!indo} {onmudou} />
+    {#if escolhido}
+      <p class="quando">{#if escolhido.desconto}<b>{porQuanto(escolhido)}</b>{' '}{/if}{c.comeca_em ? `A primeira cobrança é em ${noDia(c.comeca_em)}, depois do teste. Daí em diante, uma por mês.` : 'A primeira cobrança é agora. Daí em diante, uma por mês.'} Dá para cancelar quando quiser.{#if nuncaPagou(c)}{' '}Não gostou nos primeiros 7 dias, a Silvea devolve tudo.{/if}</p>
       <div class="linha quebra"><button class="bt tinta" disabled={!!indo} onclick={() => abre('pagar')}>{#if indo === 'pagar'}<span class="girando"></span>Abrindo{:else}{c.abertas ? 'Continuar o pagamento' : 'Ir para o pagamento'}{/if}</button></div>
       <p class="miudo">O cartão é digitado na página do Stripe, e a Silvea não vê o número. Ao continuar, você aceita os <button type="button" class="trecho" onclick={(e) => (lendo = origemDe(e))}>termos de uso</button> em nome da clínica.</p>
     {:else}
@@ -127,6 +131,7 @@
 {#if s && s.situacao !== 'cancelada' && volta !== 'conferindo'}
   <section class="paga" aria-label="Pagamento">
     {#if comoPaga(s)}<p class="como">{comoPaga(s)}</p>{/if}
+    {#if voltaA(s)}<p class="depois">{voltaA(s)}</p>{/if}
     <div class="linha quebra">
       {#if s.situacao === 'atrasada'}<button class="bt tinta" disabled={!!indo} onclick={() => abre('portal')}>Resolver o pagamento</button>
       {:else}<button class="bt" disabled={!!indo} onclick={() => abre('portal')}>Trocar o cartão</button>{/if}
@@ -134,6 +139,7 @@
       <button class="bt solto" disabled={!!indo} onclick={() => abre('portal')}>{s.cancela_em ? 'Desistir de cancelar' : 'Cancelar a assinatura'}</button>
     </div>
     <p class="miudo">{indo ? 'Abrindo a página do Stripe.' : 'Abre a página do Stripe, que cuida do pagamento.'}</p>
+    {#if s.devolve_ate}<div class="devolve linha quebra"><p class="cresce"><b>Não era o que você esperava?</b> Até {noDia(s.devolve_ate)}, a Silvea devolve tudo o que você pagou.</p><button class="bt" onclick={(e) => ajuda.abre({ assunto: 'Quero o dinheiro de volta', de: origemDe(e) })}>Pedir de volta</button></div>{/if}
   </section>
 {/if}
 {#if ir}<p class="abriu" role="status">A página do pagamento não abriu? <a href={ir} rel="noopener noreferrer">Abrir a página</a></p>{/if}
@@ -267,6 +273,24 @@
   }
   .fora em {
     font-weight: 400;
+  }
+  s {
+    margin-right: 6px;
+    color: var(--tinta-2);
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .depois {
+    margin-bottom: 12px;
+  }
+  .devolve {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+  }
+  .devolve .cresce {
+    min-width: 200px;
   }
   .quando {
     margin: 14px 0 12px;

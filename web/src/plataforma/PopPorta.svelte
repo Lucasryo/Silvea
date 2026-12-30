@@ -2,6 +2,7 @@
   import type { Plano } from '../gestao/tipos';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
+  import { plural } from '../nucleo/texto';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import { PORTA, type Porta } from './abertura';
@@ -31,19 +32,20 @@
   }
 </script>
 
-<Pop capa="empresa" titulo="Abrir sem convite" sub="Vale para {endereco}. O site não ganha botão nenhum." {de} largura={420} {onfecha}>
+<Pop capa="empresa" titulo="Abrir sem convite" sub="Vale para {endereco} e para o botão do site." {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <div class="modos" role="radiogroup" aria-label="A porta">{#each ['fechada', 'fila', 'aberta'] as const as p (p)}<button role="radio" aria-checked={v.porta === p} disabled={!manda} data-foco={v.porta === p || undefined} onclick={() => (v.porta = p)}><i></i><span><b>{PORTA[p].t}</b><small>{PORTA[p].faz}</small></span></button>{/each}</div>
       {#if v.porta !== 'fechada'}
         <div class="dois surge">
           <label class="campo"><span>Plano</span><select class="entrada" disabled={!manda} bind:value={v.plano}>{#each planos as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>
-          <label class="campo"><span>Dias de teste</span><input class="entrada" type="number" min="1" max="90" disabled={!manda} bind:value={v.teste_dias} /></label>
+          <label class="campo"><span>Dias grátis</span><input class="entrada" type="number" min="0" max="90" required disabled={!manda} bind:value={v.teste_dias} /></label>
           {#if v.porta === 'aberta'}<label class="campo"><span>Clínicas por dia, no máximo</span><input class="entrada" type="number" min="1" max="500" disabled={!manda} bind:value={v.por_dia} /></label>{/if}
         </div>
+        <p class="apoio">{v.teste_dias ? `A clínica usa ${plural(v.teste_dias, 'dia', 'dias')} sem pagar. No fim nada é cobrado sozinho.` : 'Zero é pagar antes de entrar: a clínica só começa depois do primeiro pagamento.'}{#if !v.teste_dias && v.porta === 'aberta'}{' '}Isso pede a cobrança ligada, em Ligações. Desligada, quem chega só consegue pedir para entrar.{/if}</p>
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      {#if manda}<button class="bt tinta todo" disabled={indo || !mudou} onclick={() => guarda(fecha)}>{v.porta === 'fechada' ? 'Fechar a porta' : v.porta === 'fila' ? 'Receber pedidos' : 'Abrir a porta'}</button>
+      {#if manda}<button class="bt tinta todo" disabled={indo || !mudou || !Number.isInteger(v.teste_dias)} onclick={() => guarda(fecha)}>{v.porta === 'fechada' ? 'Fechar a porta' : v.porta === 'fila' ? 'Receber pedidos' : 'Abrir a porta'}</button>
       {:else}<p class="apoio">Só quem é dono mexe na porta.</p>{/if}
     </div>
   {/snippet}

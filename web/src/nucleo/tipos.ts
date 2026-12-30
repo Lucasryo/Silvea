@@ -42,6 +42,8 @@ export interface Eu {
   teste?: { ate: Dia; dias: number; perto: boolean; avisada: boolean } | null;
   /** A mensalidade da Silvea, também só para quem cuida do sistema. Nulo para quem ainda não assinou. */
   assinatura?: NoEu | null;
+  /** Nasceu pelo site e o primeiro pagamento ainda não entrou: até lá, só a tela de pagar abre. */
+  a_pagar?: boolean;
   /** A clínica tem algum convênio em uso. Sem nenhum, nada de convênio aparece. */
   convenios?: boolean;
   /** Entrou com a senha que outra pessoa deu: escolhe a própria antes de qualquer tela. */

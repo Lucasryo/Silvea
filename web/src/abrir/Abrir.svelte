@@ -6,9 +6,9 @@
   import Gota from '../pecas/Gota.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Nascendo from './Nascendo.svelte';
-  import PopTermos from './PopTermos.svelte';
+  import type Plano from './OPlano.svelte';
   import { resolve } from './conta';
-  import { areaDoEndereco, cabem, doSite, enderecoDe, entradaDe, faltaNaSenha, focoDe, fotoDe, jeitoDe, manda, pinFraco, planoDoEndereco, telefoneBonito, UFS, type Comeco, type Endereco } from './dados';
+  import { areaDoEndereco, cupomDoEndereco, doSite, enderecoDe, entradaDe, faltaNaSenha, focoDe, fotoDe, jeitoDe, manda, pinFraco, planoDoEndereco, telefoneBonito, UFS, type Comeco, type CupomAberto, type Endereco } from './dados';
 
   /** A clínica nasce em quatro perguntas, e ao lado ela vai se formando com o que se escreve. */
   type Onde = 'area' | 'clinica' | 'pessoa' | 'acesso' | 'pedido' | 'pediu' | 'pronta';
@@ -20,7 +20,7 @@
   let fora = $state('');
   let vencido = $state(false);
   let onde = $state<Onde>('area');
-  let f = $state({ area: null as AreaId | null, jeito: null as 'sozinho' | 'equipe' | null, plano: null as string | null, nome: '', slug: '', pessoa: '', atende: true, conselho: '', numero: '', uf: '', email: '', telefone: '' });
+  let f = $state({ area: null as AreaId | null, jeito: null as 'sozinho' | 'equipe' | null, plano: null as string | null, cupom: '', nome: '', slug: '', pessoa: '', atende: true, conselho: '', numero: '', uf: '', email: '', telefone: '' });
   let senha = $state('');
   let pin = $state('');
   let ve = $state(false);
@@ -35,6 +35,10 @@
   let meu = $state(false);
   let conta: Promise<number> | null = null;
   let titulo = $state<HTMLElement>();
+  /** Preço e cupom chegam logo depois da primeira pergunta: ninguém espera por eles para começar. */
+  let OPlano = $state.raw<typeof Plano>();
+  let cupom = $state.raw<CupomAberto | null>(null);
+  let semCupom = $state('');
 
   const area = $derived(c?.areas?.find((a) => a.id === f.area) ?? null);
   /** Escolha guardada de outra visita só vale se ainda estiver na lista. */
@@ -80,11 +84,14 @@
       if (vencido) sessionStorage.removeItem(GUARDA);
       return void (fora = recado(e));
     }
+    if (c.teste_dias !== null) void import('./OPlano.svelte').then((m) => (OPlano = m.default), () => {});
     if (c.enigma) conta = resolve(c.enigma.sal, c.enigma.bits);
     if (c.area) f.area = c.area;
     onde = c.area ? 'clinica' : 'area';
     guarda = segredo;
     f.plano = planoDoEndereco(busca, c.planos ?? []) ?? f.plano;
+    f.cupom = cupomDoEndereco(busca) || f.cupom;
+    if (f.cupom && c.teste_dias !== null && c.porta !== 'fila') void poeCupom(f.cupom);
     // Quem escolheu a profissão no site não escolhe de novo, e pode voltar para trocar.
     const doSiteVeio = c.area ? null : areaDoEndereco(busca, c.areas ?? []);
     if (doSiteVeio) {
@@ -123,6 +130,21 @@
       if (minha === vez) conferindo = false;
     }, ja);
   }
+  /** O código que não vale mostra o recado e sai do caminho: a clínica nasce do mesmo jeito, no preço cheio. */
+  async function poeCupom(codigo: string): Promise<void> {
+    f.cupom = codigo;
+    cupom = null;
+    semCupom = '';
+    if (!codigo) return;
+    try {
+      const r = await manda<CupomAberto>('cupom', { visita: c!.visita, codigo }, true);
+      if (f.cupom === codigo) f.cupom = (cupom = r).codigo;
+    } catch (e) {
+      if (f.cupom !== codigo) return;
+      semCupom = recado(e);
+      if (ehErro(e, 'cupom_nao_vale')) f.cupom = '';
+    }
+  }
   function escolhe(a: AreaId): void {
     f.area = a;
     f.jeito = null;
@@ -147,7 +169,7 @@
     if (c) void manda('passo', { visita: c.visita, passo: 5 }).catch(() => {});
     try {
       const r = await manda<{ slug: string; passe: string | null }>('criar', {
-        visita: c!.visita, area: f.area, jeito, plano: plano?.id, nome: f.nome, slug: f.slug, pessoa: f.pessoa, atende,
+        visita: c!.visita, area: f.area, jeito, plano: plano?.id, cupom: c!.teste_dias === null ? null : f.cupom || null, nome: f.nome, slug: f.slug, pessoa: f.pessoa, atende,
         registro: pedeRegistro ? { conselho, numero: f.numero, uf: f.uf } : null,
         email: f.email, senha, pin, termos, conta: conta ? await conta : null,
       }, true);
@@ -166,7 +188,11 @@
       } else if (ehErro(x, 'falta_conselho')) await vai('pessoa');
       else if (ehErro(x, 'so_fila')) await vai('pedido');
       else if (ehErro(x, 'termos_mudaram')) aceito = false;
-      erro = recado(x);
+      else if (ehErro(x, 'cupom_nao_vale')) {
+        cupom = null;
+        f.cupom = '';
+      }
+      erro = recado(x) + (ehErro(x, 'cupom_nao_vale') ? ' Para seguir sem ele, no preço acima, é só tocar de novo.' : '');
     }
     indo = false;
   }
@@ -191,16 +217,7 @@
 </script>
 
 {#snippet voltar(para: Onde)}<button type="button" class="bt solto" onclick={() => vai(para)}>Voltar</button>{/snippet}
-{#snippet oPlano(i: number)}
-  {#if c && plano && c.planos.length > 1}
-    <div class="campo sobe" style:--i={i}><span id="plano">O plano</span>
-      <div class="planos" role="radiogroup" aria-labelledby="plano">
-        {#each c.planos as p (p.id)}<button type="button" role="radio" aria-checked={p.id === plano.id} onclick={() => (f.plano = p.id)}><b>{p.nome}</b><small>{cabem(p)}</small></button>{/each}
-      </div>
-      <span class="diz">{c.teste_dias ? `${c.teste_dias} dias para testar, sem cobrança. ` : ''}<a class="trecho" href="{doSite()}planos/" target="_blank" rel="noopener">Ver o que cada um tem</a></span>
-    </div>
-  {/if}
-{/snippet}
+{#snippet oPlano(i: number, fim = false)}{#if OPlano && c && plano}<OPlano {c} {plano} {fim} {i} {cupom} codigo={f.cupom} aviso={semCupom} onplano={(p) => (f.plano = p)} oncupom={poeCupom} />{/if}{/snippet}
 {#snippet pergunta(t: string, p: string)}<div class="sobe"><h1 tabindex="-1" bind:this={titulo}>{t}</h1><p class="apoio">{p}</p></div>{/snippet}
 
 <header class="alto">
@@ -290,6 +307,7 @@
           <label class="campo sobe" style:--i="3"><span>PIN, de 4 a 6 números</span><input class="entrada pin" type={ve ? 'text' : 'password'} inputmode="numeric" maxlength="6" autocomplete="off" value={pin} oninput={(e) => { pin = e.currentTarget.value.replace(/\D/g, ''); e.currentTarget.value = pin; }} /><span class="diz">{pinFraco(pin) ? 'Este é o primeiro que alguém tentaria. Serve, mas pense em outro.' : 'Pedido para assinar e para o que não tem volta.'}</span></label>
           <div class="aceite sobe" style:--i="4"><input id="aceito" type="checkbox" bind:checked={aceito} disabled={!termos} /><label for="aceito">Li e aceito os termos em nome da clínica.</label><button type="button" class="trecho" onclick={(e) => (lendo = origemDe(e))}>Ler os termos</button></div>
           {#if !termos}<p class="diz">Abra os termos para poder aceitar.</p>{/if}
+          {@render oPlano(5, true)}
         {:else if onde === 'pedido'}
           {@render pergunta('Deixe o seu contato', 'Uma pessoa da Silvea lê e responde pelo WhatsApp com o seu link. Nada sai sozinho.')}
           <label class="campo sobe" style:--i="1"><span>Seu nome</span><input class="entrada" data-foco maxlength="120" autocomplete="name" bind:value={f.pessoa} /></label>
@@ -299,14 +317,14 @@
         {:else if onde === 'pediu'}
           {@render pergunta('Recebemos', `${primeiro(f.pessoa.trim())}, o link da ${f.nome.trim()} chega no seu WhatsApp quando alguém da Silvea aprovar. Pode fechar esta página.`)}
         {:else}
-          <div class="sobe" role="status"><h1>A {f.nome.trim()} está no ar</h1><p class="apoio">Abrindo {enderecoDe(f.slug)}</p></div>
+          <div class="sobe" role="status"><h1>A {f.nome.trim()} está {c.teste_dias === 0 ? 'criada' : 'no ar'}</h1><p class="apoio">{c.teste_dias === 0 ? 'Falta só o pagamento. ' : ''}Abrindo {enderecoDe(f.slug)}</p></div>
         {/if}
       {/key}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {#if onde !== 'pediu' && onde !== 'pronta'}
         <div class="pe">
           {#if onde === 'pedido'}{@render voltar('area')}{:else if n > 0}{@render voltar(passos[n - 1]!)}{/if}
-          <button class="bt tinta" disabled={indo || !serve[onde]}>{#if indo}<span class="girando"></span>{onde === 'pedido' ? 'Mandando' : 'Montando a clínica'}{:else}{onde === 'acesso' ? 'Abrir a clínica' : onde === 'pedido' ? 'Pedir o link' : 'Continuar'}{/if}</button>
+          <button class="bt tinta" disabled={indo || !serve[onde]}>{#if indo}<span class="girando"></span>{onde === 'pedido' ? 'Mandando' : 'Montando a clínica'}{:else}{onde === 'acesso' ? (c.teste_dias === 0 ? 'Criar e ir para o pagamento' : 'Abrir a clínica') : onde === 'pedido' ? 'Pedir o link' : 'Continuar'}{/if}</button>
         </div>
       {/if}
     </form>
@@ -316,7 +334,7 @@
   <main class="so espera" role="status"><Gota t={44} /><span class="so-leitor">Abrindo</span></main>
 {/if}
 
-{#if lendo}<PopTermos de={lendo} onleu={(v) => (termos = v)} onaceita={() => (aceito = true)} onfecha={() => (lendo = null)} />{/if}
+{#if lendo}{const de = $derived(lendo)}{#await import('./PopTermos.svelte') then { default: PopTermos }}<PopTermos {de} onleu={(v) => (termos = v)} onaceita={() => (aceito = true)} onfecha={() => (lendo = null)} />{:catch}<p class="erro" role="alert">Os termos não abriram. Recarregue a página: o que você escreveu continua aqui, menos a senha e o PIN.</p>{/await}{/if}
 
 <style>
   .alto {
@@ -481,51 +499,6 @@
   .texto {
     min-height: 21px;
     color: var(--tinta-2);
-  }
-  .planos {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-  }
-  .planos button {
-    display: grid;
-    gap: 2px;
-    align-content: center;
-    min-height: 60px;
-    padding: 9px 12px;
-    border: 1px solid var(--linha-forte);
-    border-radius: var(--r);
-    background: var(--papel);
-    text-align: left;
-    transition:
-      transform 220ms var(--curva),
-      background-color 180ms,
-      box-shadow 180ms;
-  }
-  .planos button:hover {
-    transform: translateY(-2px);
-  }
-  .planos button[aria-checked='true'] {
-    background: var(--suave);
-    box-shadow: inset 0 0 0 2px var(--cor);
-    border-color: transparent;
-  }
-  .planos b {
-    font-weight: 600;
-  }
-  .planos small {
-    color: var(--tinta-2);
-    font-size: 12.5px;
-    font-weight: 400;
-    line-height: 1.3;
-  }
-  @media (max-width: 420px) {
-    .planos {
-      grid-template-columns: 1fr;
-    }
-    .planos button {
-      min-height: 48px;
-    }
   }
   .escolha {
     display: flex;

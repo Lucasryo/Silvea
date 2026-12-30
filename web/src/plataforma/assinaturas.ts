@@ -5,7 +5,7 @@ import type { Centavos, Dia, Id, Instante } from '../nucleo/tipos';
 /** O que o fornecedor cobra sozinho de cada clínica. A Silvea não suspende ninguém: marcar para leitura é escolha de uma pessoa. */
 export interface Assinante {
   clinica: Id; nome: string; situacao: 'espera' | 'marcada' | 'ativa' | 'atrasada' | 'cancelada'; plano: string; valor: Centavos; valor_contrato: Centavos; como: 'cartao' | 'boleto' | null; final: string | null;
-  cobra_em: Dia | null; pago_ate: Dia | null; cancela_em: Dia | null; atrasada_desde: Dia | null; dias_atraso: number; pode_leitura: boolean; leitura_em: Instante | null; so_leitura: boolean; falhas: number; visto_em: Instante | null; versao: number;
+  cobra_em: Dia | null; pago_ate: Dia | null; cancela_em: Dia | null; atrasada_desde: Dia | null; dias_atraso: number; pode_leitura: boolean; leitura_em: Instante | null; so_leitura: boolean; volta_para?: Centavos | null; volta_em?: Dia | null; falhas: number; visto_em: Instante | null; versao: number;
 }
 export interface Assinantes { ligada: boolean; dias_para_leitura: number; itens: Assinante[] }
 export type Faz = 'leitura' | 'desiste' | 'valor' | 'cancela' | 'conferir';

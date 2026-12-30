@@ -5,14 +5,13 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { Fonte } from '../nucleo/fonte.svelte';
-  import { plural } from '../nucleo/texto';
   import { telefone } from '../pacientes/diz';
   import type { Id } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Espera from '../pecas/novas/Espera.svelte';
   import Faixa from '../pecas/novas/Faixa.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import { chegou, DEGRAUS, dizConvite, dizTeste, NOME, parou, PORTA, type Abertura, type ConviteFeito, type Degrau, type EmTeste, type Feito } from './abertura';
+  import { chegou, DEGRAUS, dizConvite, dizTeste, entradaDoConvite, NOME, parou, PORTA, type Abertura, type ConviteFeito, type Degrau, type EmTeste, type Feito } from './abertura';
   import { ha } from './console';
   import PopConvite from './PopConvite.svelte';
   import PopPorta from './PopPorta.svelte';
@@ -90,13 +89,13 @@
       <section aria-labelledby="quem"><div class="linha larga"><h2 id="quem">{so ? NOME[so] : 'Onde cada um está'}</h2>{#if so}<button class="bt solto" onclick={() => (so = null)}>Ver todos</button>{/if}</div>
         <ul>{#each visitas as x (x.id)}<li><span class="cresce"><b>{x.clinica ?? x.para ?? 'Sem convite'}</b><small>{x.area ? `${SISTEMAS[x.area].nome}, ` : ''}{ha(x.mexida_em)}</small></span><span class={['onde', { feito: x.passo > 5 }]}>{parou(x)}</span></li>
         {:else}<li class="nada">{so ? 'Ninguém parou aqui.' : 'Crie um convite e mande pelo WhatsApp. Cada passo da pessoa aparece aqui na hora.'}</li>{/each}</ul></section>
-      <section aria-labelledby="teste"><h2 id="teste">Em teste</h2>
+      <section aria-labelledby="teste"><h2 id="teste">Dias grátis</h2>
         <ul>{#each v.testes as t (t.id)}<li><span class="cresce"><button class="nome-c" onclick={() => onclinica(t.id)}>{t.nome}</button><small class={{ perto: t.dias <= 7 && t.situacao !== 'suspensa' }}>{dizTeste(t)}</small></span>{#if manda}<button class="bt" onclick={(e) => (pop = { q: 'teste', de: origemDe(e), t })}>Decidir</button>{/if}</li>
-        {:else}<li class="nada">Nenhuma clínica em teste. O prazo não faz nada sozinho: ele aparece aqui e alguém decide.</li>{/each}</ul></section>
+        {:else}<li class="nada">Nenhuma clínica nos dias grátis. O prazo não faz nada sozinho: ele aparece aqui e alguém decide.</li>{/each}</ul></section>
     </div>
 
     <section aria-labelledby="convites"><h2 id="convites">Convites</h2>
-      <ul>{#each v.convites as c (c.id)}<li class={{ fora: c.estado !== 'vale' }}><span class="cresce"><b>{c.para}</b><small>{dizConvite(c)}. {c.area ? SISTEMAS[c.area].nome : 'Profissão em aberto'}{c.teste_dias ? `, ${plural(c.teste_dias, 'dia', 'dias')} de teste` : ', sem teste'}{c.quem ? `, por ${c.quem}` : ''}</small></span>{#if manda && c.estado === 'vale'}<button class="bt solto" onclick={(e) => (pop = { q: 'corta', de: origemDe(e), c })}>Cortar</button>{/if}</li>
+      <ul>{#each v.convites as c (c.id)}<li class={{ fora: c.estado !== 'vale' }}><span class="cresce"><b>{c.para}</b><small>{dizConvite(c)}. {c.area ? SISTEMAS[c.area].nome : 'Profissão em aberto'}, {entradaDoConvite(c.teste_dias)}{c.quem ? `, por ${c.quem}` : ''}</small></span>{#if manda && c.estado === 'vale'}<button class="bt solto" onclick={(e) => (pop = { q: 'corta', de: origemDe(e), c })}>Cortar</button>{/if}</li>
       {:else}<li class="nada">Nenhum convite ainda.</li>{/each}</ul></section>
   {/if}
 </div>

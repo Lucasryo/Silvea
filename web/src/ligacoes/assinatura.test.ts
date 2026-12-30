@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ESTADOS } from '../../falso/assinatura.mjs';
-import { escolhe, planoDeSaida, porQueNao, recadoDe, respondeu, situa, VOLTAS, type Assinatura, type Cobranca, type Conta } from './assinatura';
+import { cupomParado, escolhe, nuncaPagou, oCupom, planoDeSaida, porQuanto, porQueNao, recadoDe, respondeu, situa, voltaA, VOLTAS, type Assinatura, type Cobranca, type Conta } from './assinatura';
 
 const HOJE = '2027-01-03', FUSO = 'America/Sao_Paulo';
 const assina = (x: Partial<Assinatura>): Assinatura => ({ situacao: 'ativa', plano: { id: 'clinica', nome: 'Clínica' }, valor: 22200, como: 'cartao', final: '4242', cobra_em: null, pago_ate: null, cancela_em: null, atrasada_desde: null, leitura_em: null, versao: 1, ...x });
@@ -48,6 +48,41 @@ describe('a situação em uma frase', () => {
       if (!(faz(HOJE) as Partial<Conta>).assinatura) expect(t, nome).not.toMatch(/pagamento (foi|está) (feito|em dia)/i);
     }
   });
+});
+describe('o desconto', () => {
+  const limpo = (t: string): string => t.replaceAll('\u00a0', ' ');
+  const com = (vezes: number, do_cupom = true): Conta['planos'][number] => ({ id: 'clinica', nome: 'Clínica', valor: 11100, cheio: 22200, desconto: { vezes, do_cupom }, ate: 15, cabe: true });
+  const VERAO = { codigo: 'VERAO', por_cento: 50, valor: null, meses: 3 };
+  it('diz quantas cobranças saem com ele e quanto fica depois', () => {
+    expect(limpo(porQuanto(com(3)))).toBe('As 3 primeiras cobranças saem por R$ 111. Depois, R$ 222 por mês.');
+    expect(limpo(porQuanto(com(1)))).toBe('A primeira cobrança sai por R$ 111. Depois, R$ 222 por mês.');
+    expect(porQuanto(conta().planos[1]!)).toBe('');
+  });
+  it('explica o cupom que não mexe no plano escolhido', () => {
+    expect(limpo(oCupom({ ...VERAO, por_cento: null, valor: 5000, meses: 1 }))).toBe('R$ 50 a menos no primeiro mês');
+    expect(cupomParado(conta({ cupom: VERAO }), com(3))).toBe('');
+    expect(cupomParado(conta({ cupom: VERAO }), com(3, false))).toContain('não se somam');
+    expect(cupomParado(conta({ cupom: VERAO }), conta().planos[1])).toBe('Neste plano ele não vale.');
+    expect(cupomParado(conta(), conta().planos[1])).toBe('');
+  });
+  it('quem assina sabe quando o preço cheio volta; quem cancelou não ouve falar disso', () => {
+    const volta = { valor: 22200, em: '2027-03-31' };
+    expect(limpo(voltaA(assina({ volta })))).toBe('O desconto vai até 31/03/2027. Depois, R$ 222 por mês.');
+    expect(voltaA(assina({ volta, cancela_em: '2027-02-14' }))).toBe('');
+    expect(voltaA(assina({}))).toBe('');
+  });
+  it('a promessa de devolver só vale para quem ainda não pagou nada', () => {
+    expect(nuncaPagou(conta())).toBe(true);
+    expect(nuncaPagou(conta({ faturas: [recusada] }))).toBe(true);
+    expect(nuncaPagou(conta({ faturas: [{ ...recusada, situacao: 'paga' }] }))).toBe(false);
+  });
+});
+it('quem paga para entrar lê que falta o pagamento, e não que está só para leitura', () => {
+  const porta = { a_pagar: true, so_leitura: true };
+  expect(diz(porta)).toBe('Falta só o pagamento. A clínica já está montada, e abre assim que ele entrar.');
+  expect(diz({ ...porta, faturas: [recusada] })).toMatch(/^O pagamento não passou\. .*a clínica abre\.$/);
+  expect(escolhe(conta(porta))).toBe(true);
+  expect(diz({ ...porta, assinatura: assina({}) })).toContain('Fale com a Silvea');
 });
 describe('a escolha do plano', () => {
   it('traz o de hoje marcado, ou o primeiro em que a equipe cabe', () => {

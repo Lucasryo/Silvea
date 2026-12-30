@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chegou, dizConvite, dizTeste, parou, recadoDoConvite, zap, type ConviteFeito } from './abertura';
+import { chegou, dizConvite, dizEntrada, dizTeste, entradaDoConvite, parou, recadoDoConvite, zap, type ConviteFeito } from './abertura';
 
 const v = { passo: 1, paciente: false, consulta: false, area: null, pediu: false };
 describe('a abertura no painel', () => {
@@ -10,9 +10,14 @@ describe('a abertura no painel', () => {
   });
   it('escreve o recado sem prometer teste que não há', () => {
     const c = { id: 'a', para: 'Horta', endereco: 'abrir.exemplo', segredo: 'x', vale_dias: 7, teste_dias: 14, nome: 'Lia Prado' };
-    expect(recadoDoConvite(c, 'LINK')).toMatch(/^Lia, a sua clínica[\s\S]*LINK[\s\S]*14 dias de teste[\s\S]*vale 7 dias/);
-    expect(recadoDoConvite({ ...c, teste_dias: null }, 'LINK')).not.toContain('teste');
+    expect(recadoDoConvite(c, 'LINK')).toMatch(/^Lia, a sua clínica[\s\S]*LINK[\s\S]*já entra[\s\S]*14 dias grátis[\s\S]*vale 7 dias/);
+    expect(recadoDoConvite({ ...c, teste_dias: null }, 'LINK')).not.toMatch(/teste|grátis|pagamento/);
+    expect(recadoDoConvite({ ...c, teste_dias: 0 }, 'LINK')).toMatch(/faz o primeiro pagamento e entra[\s\S]*7 dias, devolvemos/);
     expect(zap('oi, tudo', '(11) 90000-0000')).toBe('https://wa.me/5511900000000?text=oi%2C%20tudo');
+  });
+  it('separa pagar antes, dias grátis e combinado à parte', () => {
+    expect([0, 14, null].map(entradaDoConvite)).toEqual(['paga antes de entrar', '14 dias grátis', 'cobrança à parte']);
+    expect(new Set([0, 14, null].map(dizEntrada)).size).toBe(3);
   });
   it('diz o estado do convite e do teste', () => {
     const c = { estado: 'vale', aberturas: 0, vale_ate: '2026-12-28T15:00:00Z', usos: 1, usos_ate: 3 } as ConviteFeito;

@@ -18,11 +18,21 @@ export type Funil = Record<Degrau, number> & { dias: number; visitas: Visita[] }
 export interface Abertura { porta: Porta; convites: ConviteFeito[]; pedidos: Pedido[]; funil: Funil; testes: EmTeste[] }
 export interface Feito { id: Id; para: string; endereco: string; segredo: string; vale_dias: number; teste_dias: number | null; nome?: string; telefone?: string; email?: { foi: boolean } | null }
 
+/** Como a clínica começa. Zero dias é pagar antes de entrar; nulo é a cobrança que alguém combinou por fora do site. */
+export const GRATIS = [7, 14, 30, 60];
+export function dizEntrada(dias: number | null): string {
+  if (dias === null) return 'Entra direto, sem ver preço. A cobrança fica como vocês combinaram, em Mensalidades.';
+  if (!dias) return 'Preenche os dados, paga na página do Stripe e só então a clínica começa.';
+  return `Usa ${plural(dias, 'dia', 'dias')} sem pagar. No fim nada é cobrado sozinho: ela aparece em Dias grátis, e alguém decide.`;
+}
+/** O mesmo, em poucas palavras, na linha de cada convite. */
+export const entradaDoConvite = (dias: number | null): string => (dias === null ? 'cobrança à parte' : dias ? plural(dias, 'dia grátis', 'dias grátis') : 'paga antes de entrar');
+
 export const NOME: Record<Degrau, string> = { abriu: 'Abriu o link', profissao: 'Profissão', clinica: 'Nome da clínica', pessoa: 'Quem é', senha: 'Senha e PIN', criou: 'Clínica no ar', paciente: 'Primeiro paciente', consulta: 'Primeira consulta' };
 export const PORTA: Record<Porta['porta'], { t: string; faz: string }> = {
   fechada: { t: 'Fechada', faz: 'Só entra quem recebeu convite. É assim que ela nasce.' },
   fila: { t: 'Por pedido', faz: 'Qualquer pessoa pede. A clínica só nasce quando alguém daqui aprova e manda o link.' },
-  aberta: { t: 'Aberta', faz: 'Qualquer pessoa abre a clínica na hora. Nenhum e-mail é conferido ainda: quem entra é quem disse que é.' },
+  aberta: { t: 'Aberta', faz: 'Qualquer pessoa abre a clínica na hora, e o site mostra o botão de comprar. Nenhum e-mail é conferido ainda: quem entra é quem disse que é.' },
 };
 /** Até onde a visita chegou, contando o que veio depois de a clínica nascer. */
 export const chegou = (v: Pick<Visita, 'passo' | 'paciente' | 'consulta'>): Degrau => (v.consulta ? 'consulta' : v.paciente ? 'paciente' : DEGRAUS[Math.min(6, Math.max(1, v.passo)) - 1]!);
@@ -40,7 +50,7 @@ export function parou(v: Pick<Visita, 'passo' | 'paciente' | 'consulta' | 'area'
 export const linkDoConvite = (c: Pick<Feito, 'segredo'>): string => `${location.protocol}//abrir.${location.host.replace(/^painel\./, '')}/abrir/#${c.segredo}`;
 export function recadoDoConvite(c: Feito, link: string): string {
   const oi = c.nome ? `${primeiro(c.nome)}, a` : 'A';
-  return `${oi} sua clínica na Silvea está a três minutos de abrir.\n\n${link}\n\nVocê escolhe a profissão, o nome e a sua senha, e já entra com a agenda pronta.${c.teste_dias ? ` São ${plural(c.teste_dias, 'dia', 'dias')} de teste, e tudo o que você escrever continua seu.` : ''}\n\nO link vale ${plural(c.vale_dias, 'dia', 'dias')} e é só para você.`;
+  return `${oi} sua clínica na Silvea está a três minutos de abrir.\n\n${link}\n\nVocê escolhe a profissão, o nome e a sua senha${c.teste_dias === 0 ? ', faz o primeiro pagamento e entra com a agenda pronta. Não gostou em 7 dias, devolvemos tudo.' : ', e já entra com a agenda pronta.'}${c.teste_dias ? ` ${c.teste_dias === 1 ? 'É 1 dia grátis' : `São ${c.teste_dias} dias grátis`}, e tudo o que você escrever continua seu.` : ''}\n\nO link vale ${plural(c.vale_dias, 'dia', 'dias')} e é só para você.`;
 }
 export const zap = (texto: string, telefone?: string): string => `https://wa.me/${telefone ? `55${telefone.replace(/\D/g, '')}` : ''}?text=${encodeURIComponent(texto)}`;
 export function dizConvite(c: ConviteFeito): string {

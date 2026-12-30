@@ -20,7 +20,7 @@
       {#if pessoa}
         <div class="quem surge"><span class="rosto" aria-hidden="true">{iniciais(pessoa)}</span><span class="cresce"><b class="corta">{pessoa}</b><small>{atende ? registro || area.nome : 'Gerência'}</small></span></div>
       {/if}
-      <p class="miudo rodape">{area.nome}, {jeito === 'sozinho' ? 'só você' : 'com equipe'}{#if teste || plano}<span>{plano ? `Plano ${plano}` : ''}{plano && teste ? ', ' : ''}{teste ? `${teste} dias de teste` : ''}</span>{/if}</p>
+      <p class="miudo rodape">{area.nome}, {jeito === 'sozinho' ? 'só você' : 'com equipe'}{#if teste || plano}<span>{plano ? `Plano ${plano}` : ''}{plano && teste ? ', ' : ''}{teste ? `${teste} ${teste === 1 ? 'dia grátis' : 'dias grátis'}` : ''}</span>{/if}</p>
     </div>
   {/if}
 </aside>
