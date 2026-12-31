@@ -38,6 +38,9 @@ const APARELHO: Capa = Capa("aparelho.jpg", "Aparelho novo entrou na conta");
 const DOIS_PASSOS: Capa = Capa("dois-passos.jpg", "Entrada em dois passos ligada");
 const UM_PASSO: Capa = Capa("um-passo.jpg", "Entrada em dois passos desligada");
 const ABRIR: Capa = Capa("abrir.jpg", "Primeira pergunta da abertura: qual é a sua profissão?");
+const FALTA_PAGAR: Capa =
+    Capa("falta-pagar.jpg", "Clínica, endereço e acesso prontos. Falta só o pagamento.");
+const ENDERECO: Capa = Capa("endereco.jpg", "O endereço da clínica no navegador, e a porta dela aberta");
 const AJUDA: Capa = Capa("ajuda.jpg", "O seu pedido e a resposta da Silvea");
 const PLANO: Capa = Capa("plano.jpg", "O plano novo da clínica");
 const VENCIMENTO: Capa = Capa("vencimento.jpg", "Calendário com o dia do vencimento marcado");
@@ -49,6 +52,11 @@ const REMARCADA: Capa = Capa("remarcada.jpg", "Agenda com o horário no lugar no
 const CANCELADA: Capa = Capa("cancelada.jpg", "Agenda com o horário cancelado");
 const DOCUMENTO: Capa = Capa("documento.jpg", "Um documento pronto");
 const RECIBO: Capa = Capa("recibo.jpg", "Recibo de pagamento");
+
+/// Quem já confirmou vem sem `prova`, e não ouve a promessa de novo.
+fn tambem_confirma(prova: &str) -> &'static str {
+    if prova.is_empty() { "" } else { " Entrando por este botão, o seu e-mail também fica confirmado." }
+}
 
 const NAO_FUI: &str = "Não foi você? Troque a senha agora e avise a gerência da clínica.";
 /// Falta na ficha o que o link pede para abrir: sem botão, quem responde é a clínica.
@@ -347,11 +355,7 @@ impl Silvea {
             ],
             fim: &format!(
                 "O endereço da sua clínica é {casa}. Guarde nos favoritos.{}",
-                if prova.is_empty() {
-                    ""
-                } else {
-                    " Entrando por este botão, o seu e-mail também fica confirmado."
-                }
+                tambem_confirma(prova)
             ),
             leva: Some(url),
             quem: None,
@@ -361,17 +365,22 @@ impl Silvea {
     /// Criou a clínica e parou no pagamento. Vai uma hora depois e, a última, três dias depois.
     pub fn do_que_falta(&self, casa: &str, url: &str, prova: &str, ultima: bool) -> Carta {
         let link = format!("{url}{prova}");
+        let (despede, ignora) = if ultima {
+            ("Esta é a última mensagem sobre isso.", "Pode ignorar.")
+        } else {
+            ("", "Pode ignorar: sem pagamento, nada abre e nada se cobra.")
+        };
         self.monta(&Folha {
             assunto: if ultima { "Sua clínica na Silvea ainda espera por você" } else { "Falta só o pagamento para abrir a sua clínica" },
             previa: "Está tudo guardado. É só continuar de onde parou.",
-            capa: &ABRIR,
+            capa: &FALTA_PAGAR,
             titulo: "Falta só o pagamento",
             blocos: &[
                 frase("A clínica que você criou na Silvea já está montada em ", casa, ". Ela abre sozinha quando o pagamento passar, e nada foi cobrado até agora."),
                 frase("Entre com o e-mail e a senha que você escolheu, e continue de onde parou. No mesmo lugar dá para trocar o plano ou falar com a gente.", "", ""),
                 botao("Continuar", &link),
             ],
-            fim: if ultima { "Esta é a última mensagem sobre isso. Não foi você? Pode ignorar." } else { "Não foi você? Pode ignorar: sem pagamento, nada abre e nada se cobra." },
+            fim: format!("{despede}{} Não foi você? {ignora}", tambem_confirma(prova)).trim_start(),
             leva: Some(url),
             quem: None,
         })
@@ -382,7 +391,7 @@ impl Silvea {
         self.monta(&Folha {
             assunto: "O endereço da sua clínica",
             previa: "É por ele que você entra todo dia.",
-            capa: &BOAS_VINDAS,
+            capa: &ENDERECO,
             titulo: "O endereço da sua clínica",
             blocos: &[
                 frase("Você entra por ", casa, ", com este e-mail e a sua senha."),
@@ -1006,6 +1015,35 @@ mod testes {
             }
             assert!(!c.texto.contains(['<', '>']), "{}", c.texto);
         }
+    }
+
+    #[test]
+    fn o_pe_conta_que_o_botao_tambem_confirma_o_email() {
+        let s = silvea();
+        for ultima in [false, true] {
+            let confirma = |prova| {
+                let c = s.do_que_falta(CASA, URL, prova, ultima);
+                assert_eq!(c.texto.contains("última mensagem"), ultima, "{}", c.texto);
+                [c.texto, c.html].map(|t| t.contains("o seu e-mail também fica confirmado"))
+            };
+            assert_eq!(confirma("/#prova=abc"), [true; 2], "última: {ultima}");
+            assert_eq!(confirma(""), [false; 2], "já confirmou, última: {ultima}");
+        }
+    }
+
+    /// Quem já montou a clínica não pode achar que vai começar de novo, nem que já pagou.
+    #[test]
+    fn a_capa_combina_com_o_momento() {
+        let s = silvea();
+        let capa = |c: Carta| {
+            let i =
+                c.html.split("/correio/").find(|t| !t.starts_with("gota") && !t.starts_with('<')).unwrap();
+            i.split('"').next().unwrap().to_owned()
+        };
+        assert_eq!(capa(s.do_que_falta(CASA, URL, "", false)), "falta-pagar.jpg");
+        assert_eq!(capa(s.do_endereco(CASA, URL)), "endereco.jpg");
+        assert_eq!(capa(s.da_abertura(CASA, URL, "")), "boas-vindas.jpg");
+        assert_eq!(capa(s.do_convite(LINK, Q, 1)), "abrir.jpg");
     }
 
     /// O Outlook do Windows ignora o espaço de dentro de um link: sem a célula, o botão vira uma tarja rente à letra.

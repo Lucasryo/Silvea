@@ -265,6 +265,38 @@ async fn quem_parou_no_pagamento_recebe_o_caminho_de_volta(dono: PgPool) {
     c.nada("o último lembrete não sai para quem pagou").await;
 }
 
+/// O primeiro lembrete ainda sai com 24h30 de vida: só o de três dias se despede.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn so_o_lembrete_de_tres_dias_diz_que_e_o_ultimo(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    c.roda("update planos set preco = 100").await;
+    let s = Stripe::liga().await;
+    s.guarda(&c.b).await;
+    let lia = abre_pelo_convite(&c, 0, "quintal").await;
+    let passou = async |chave: &str, tempo: &str| {
+        c.roda(&format!(
+            "update correio_avisos set criado_em = criado_em - interval '{tempo}', proxima_em = proxima_em - interval '{tempo}', \
+             vale_ate = vale_ate - interval '{tempo}' where tipo = 'falta_pagar' and chave = '{chave}'"
+        ))
+        .await;
+        plataforma::manda_ja(&c.b.app).await.unwrap();
+        let mut l = c.correio.tira();
+        assert_eq!(l.len(), 1, "{chave} com {tempo}");
+        l.remove(0).1
+    };
+    let crua = passou("primeiro", "24 hours 30 minutes").await;
+    let m = lido(&crua);
+    assert!(!m.contains("última mensagem"), "ainda vem outra: {m}");
+    assert!(m.contains("o seu e-mail também fica confirmado"), "{m}");
+    // Já confirmou por aquele botão: o último não promete de novo.
+    let prova = Some(json!({ "token": da_prova(&crua) }));
+    let (st, _, v) = c.b.pede_cru("quintal", Some(&lia), "POST", "/eu/email/link", prova).await;
+    assert_eq!(st, S::NO_CONTENT, "{v}");
+    let m = lido(&passou("ultimo", "72 hours").await);
+    assert!(m.contains("Esta é a última mensagem sobre isso."), "{m}");
+    assert!(!m.contains("fica confirmado"), "{m}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn o_link_do_email_so_serve_a_quem_ja_esta_dentro(dono: PgPool) {
     let c = Cena::nova(dono).await;
