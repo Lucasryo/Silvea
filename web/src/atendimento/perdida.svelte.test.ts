@@ -20,3 +20,14 @@ it('outra recusa continua chegando a quem encerra', async () => {
   await expect(f.encerra('0000')).rejects.toThrow('O PIN não confere.');
   expect(f.dados.situacao).toBe('aberto');
 });
+it('a resposta que se perde não pede o PIN outra vez', async () => {
+  const f = new Ficha(folha('aberto'));
+  let vezes = 0;
+  vi.stubGlobal('fetch', vi.fn(async (_u: string, i: RequestInit) => {
+    if (i.method !== 'POST') return resposta(200, folha('encerrado'));
+    if (++vezes === 1) throw new TypeError('caiu');
+    return resposta(409, { erro: { codigo: 'encerrado', mensagem: 'Este atendimento já foi encerrado.' } });
+  }));
+  await f.encerra('2468');
+  expect([f.dados.situacao, vezes]).toEqual(['encerrado', 2]);
+});

@@ -130,7 +130,7 @@ export class Folha {
   async assina(pin: string, cientes: { id: string; justificativa?: string }[]): Promise<void> {
     if (!(await this.#fila.esvazia())) throw new ErroApi(0, 'sem_conexao', this.recusa || 'A folha ainda não foi salva. Espere a conexão voltar.');
     try {
-      this.vale(await pede<Infusao>('POST', `/infusoes/${this.dados.id}/assinar`, { versao: this.#fila.versao, pin, cientes }));
+      this.vale(await pede<Infusao>('POST', `/infusoes/${this.dados.id}/assinar`, { versao: this.#fila.versao, pin, cientes }, { repete: true }));
     } catch (e) {
       // Apareceu alergia entre abrir e assinar: mostra antes de deixar tentar de novo.
       if (ehErro(e, 'aviso_sem_ciencia', 'falta_justificativa')) await this.recarrega();

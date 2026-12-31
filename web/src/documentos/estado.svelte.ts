@@ -102,7 +102,7 @@ export class Papelada {
   }
   async emite(pin: string, cid: boolean): Promise<void> {
     await this.guardaTudo();
-    await pede('POST', `/documentos/${this.dados.id}/emitir`, { versao: this.#fila.versao, pin, ...(cid && { cid_autorizado: true }) }).catch((e: unknown) => {
+    await pede('POST', `/documentos/${this.dados.id}/emitir`, { versao: this.#fila.versao, pin, ...(cid && { cid_autorizado: true }) }, { repete: true }).catch((e: unknown) => {
       // Já estava emitido: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho.
       if (!ehErro(e, 'emitido')) throw e;
     });
