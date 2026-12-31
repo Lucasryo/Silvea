@@ -254,7 +254,8 @@
       {#if agenda.chegadas.length}
         <ul class="prox">
           {#each agenda.chegadas as c, i (c.id)}
-            <li class="linha sobe" style:--i={i}><Rosto nome={c.nome} /><span class="cresce"><b>{c.nome}</b><small>Chegou às {horaDe(c.quando, sessao.fuso)}</small></span>
+            {const ficha = $derived(sessao.pode('VerFichaPaciente') ? agenda.comps.get(c.id)?.paciente.id : undefined)}
+            <li class="linha sobe" style:--i={i}><button class="quem cresce" disabled={!ficha} onclick={() => { fecha(); rota.vai(`/pacientes/${ficha}`); }}><Rosto nome={c.nome} /><span><b>{c.nome}</b><small>Chegou às {horaDe(c.quando, sessao.fuso)}</small></span></button>
               <button class="bt solto so" aria-label="Tirar {c.nome} dos avisos" onclick={() => (agenda.chegadas = agenda.chegadas.filter((x) => x.id !== c.id))}><Icone nome="certo" /></button></li>
           {/each}
         </ul>
@@ -449,6 +450,20 @@
     display: grid;
     gap: 10px;
     margin-top: 12px;
+  }
+  /* O nome de quem chegou abre a ficha. */
+  .quem {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    min-height: var(--alvo);
+    border-radius: var(--r);
+    color: inherit;
+    text-align: left;
+  }
+  .quem:enabled:hover {
+    background: var(--nevoa);
   }
   .lista {
     margin: 2px -10px -10px;
