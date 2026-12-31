@@ -62,9 +62,12 @@ Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo,
 2. **Formatação e clippy**, sem aviso.
 3. **Testes do servidor**, com Postgres. `ferramentas/ci/molde.sh` põe as migrações uma vez no molde do banco, e cada teste nasce pronto. São quatro máquinas, cada uma com os crates que `ferramentas/ci/parte.sh` diz: compila só o seu e roda todos juntos, com o nextest. Crate novo entra sozinho na última.
 4. **Web**: tipos, testes, montagem e orçamento de peso.
-5. **Migrações e carga**: do zero, em cima do banco de antes, a cópia avulsa que sai e volta, e a versão curta do teste de 1200 pessoas, com limite de tempo de resposta.
-6. **Segurança**: dependência com falha conhecida e segredo no código.
-7. **Telas** (`telas.yml`): sobe o sistema com os exemplos e passa pela clínica de cada profissão, no computador e no celular, com `volta.js` e `responsivo.js`. Uma máquina monta, e quatro percorrem, cada uma com metade das pessoas. As capturas ficam guardadas só quando falha. Toda noite, na `main`, vão os outros tamanhos, as janelas e a consulta aberta.
+5. **Montagem** (`monta.yml`): o servidor numa máquina e as telas em outra, uma vez só, para as migrações, a carga e as telas usarem. Quem precisar do sistema pronto num trabalho novo baixa daqui, em vez de montar de novo.
+6. **Migrações e carga**: do zero, em cima do banco de antes, a cópia avulsa que sai e volta, e a versão curta do teste de 1200 pessoas, com limite de tempo de resposta. O nosso código vai sem otimização, então aqui ele responde mais devagar do que no ar, contra a mesma meta.
+7. **Segurança**: dependência com falha conhecida e segredo no código.
+8. **Telas** (`telas.yml`): sobe o sistema com os exemplos e passa pela clínica de cada profissão, no computador e no celular, com `volta.js` e `responsivo.js`. São seis máquinas, cada uma com um terço das pessoas, e nela os dois roteiros correm ao mesmo tempo. As capturas ficam guardadas só quando falha. Toda noite, na `main`, vão os outros tamanhos, as janelas e a consulta aberta.
+
+Programa do Ubuntu num trabalho se instala por `ferramentas/ci/pacotes.sh`, que guarda os pacotes: o espelho às vezes anda tão devagar que segura uma máquina por minutos.
 
 ### Regra nova
 - Fica em `ferramentas/ci`, num dos arquivos por assunto: `banco`, `servidor`, `telas`, `documentos`, `esteira` e `pares`, que é o que mora em dois lugares (tabela nova, rota que grava, permissão, frase, aviso) e avisa antes do teste de verdade, sem tomar o lugar dele. Lê texto, não instala nada e diz arquivo, linha e conserto.
