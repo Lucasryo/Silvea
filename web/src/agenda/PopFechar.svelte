@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { FecharPedido } from '../nucleo/pedidos.svelte';
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -19,6 +20,10 @@
   /** O último dia, quando são vários seguidos. Aí não há hora: fecha cada um inteiro. */
   let ultimo = $state<Dia | null>(null);
   const MAXIMO = 60;
+  /** Férias e recesso não duram uma hora: a janela já pede o último dia. Quem já escolheu a hora fica com ela. */
+  $effect(() => {
+    if (/^(férias|recesso)$/i.test(motivo.trim())) untrack(() => !ultimo && !inicial && ini === 720 && fim === 780 && (ultimo = somaDias(dia, 1)));
+  });
   // svelte-ignore state_referenced_locally
   let quem = $state(inicial ? inicial.quem : sessao.eu?.usuario.profissional_id ? `p:${sessao.eu.usuario.profissional_id}` : '');
   // svelte-ignore state_referenced_locally
