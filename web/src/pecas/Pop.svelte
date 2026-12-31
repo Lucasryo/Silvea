@@ -5,7 +5,9 @@
 
 <script lang="ts">
   import { getContext, onMount, setContext, tick, type Snippet } from 'svelte';
+  import { avisos } from '../nucleo/avisos.svelte';
   import type { Capa } from './capas/capas';
+  import { ouveEscrita } from './escrito';
   import Icone from './Icone.svelte';
   import { aoLado, type Origem } from './lugar';
 
@@ -46,6 +48,9 @@
    */
   let aperto = $state(0);
   let saindo = $state(false);
+  let escrito: () => boolean = () => false;
+  /** Quando perguntou, e em qual recado. */
+  let perguntou = 0, pergunta = 0;
   let t: ReturnType<typeof setTimeout>;
   let pos = $state<{ x: number; y: number } | null>(null);
   const id = $props.id();
@@ -63,6 +68,7 @@
   onMount(() => {
     if (naFolha) return;
     dlg.showModal();
+    escrito = ouveEscrita(dlg);
     arruma();
     const r = carta.getBoundingClientRect();
     const cx = de ? de.x + de.w / 2 : innerWidth / 2;
@@ -104,12 +110,30 @@
     if (naFolha) return onfecha();
     if (saindo) return;
     saindo = true;
+    if (pergunta && avisos.atual?.id === pergunta) avisos.fecha();
     t = setTimeout(() => {
       dlg?.close();
       onfecha();
       // O navegador devolve o foco a quem abriu. Se essa pessoa mudou de tela ou o botão sumiu, ele cai na tela, não no vazio.
       void tick().then(recolhe);
     }, 140);
+  }
+  /** Tocar fora ou apertar Esc sai sem querer. Com texto escrito, o primeiro só pergunta; o X e o Cancelar fecham na hora. */
+  function escapa(): void {
+    const faz = Date.now() - perguntou;
+    // O segundo toque de um clique duplo ainda não é resposta.
+    if (faz < 500) return;
+    if (saindo || faz < 8000 || !escrito()) return fecha();
+    perguntou = Date.now();
+    avisos.mostra('Você escreveu nesta janela. Fechar assim mesmo?', fecha, 'Fechar');
+    pergunta = avisos.atual?.id ?? 0;
+  }
+  /** O segundo Esc seguido o navegador atende sozinho, sem perguntar à página. */
+  function fechouSozinha(): void {
+    if (saindo) return;
+    saindo = true;
+    onfecha();
+    void tick().then(recolhe);
   }
 </script>
 
@@ -129,9 +153,10 @@
   oncancel={(e) => {
     if (e.target !== dlg) return;
     e.preventDefault();
-    fecha();
+    escapa();
   }}
-  onpointerdown={(e) => e.target === dlg && fecha()}
+  onclose={(e) => e.target === dlg && fechouSozinha()}
+  onpointerdown={(e) => e.target === dlg && escapa()}
 >
   {#if de}<span class="gota" aria-hidden="true"></span>{/if}
   <!-- Fechando, ela ainda está à vista por um instante, e não aceita mais toque: o segundo clique faria tudo de novo. -->
