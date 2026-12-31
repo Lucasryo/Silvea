@@ -118,7 +118,11 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { workspaces: servidor }
-      - run: cargo build --release --locked -p silvea -p carga
+      # O nosso código sai com o primeiro nível de otimização, que monta bem mais depressa. As bibliotecas, que atendem o
+      # pedido e guardam a senha, continuam com tudo. A meta de tempo da carga curta é a mesma.
+      - run: |
+          leve=$(for c in crates/* silvea carga; do echo "--config profile.release.package.$(basename "$c").opt-level=1"; done)
+          cargo build --release --locked -p silvea -p carga $leve
 
       - name: Banco do zero, com os exemplos duas vezes
         env: { SILVEA_BANCO: "postgres://silvea_admin:dev@localhost/zero" }
