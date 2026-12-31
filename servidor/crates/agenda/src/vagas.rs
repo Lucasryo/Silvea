@@ -62,7 +62,15 @@ fn redondo(t: OffsetDateTime, abre: OffsetDateTime) -> OffsetDateTime {
 /// `turnos` em ordem de abertura, `ocupados` em ordem de início. Devolve as primeiras `maximo` vagas.
 pub fn livres(agora: OffsetDateTime, turnos: &[Turno], ocupados: &[Ocupado], maximo: usize) -> Vec<Vaga> {
     let mut vagas: Vec<Vaga> = Vec::new();
+    let mut ocupados = ocupados;
     for t in turnos {
+        // Quem acabou antes deste turno não atrapalha nenhum dos próximos: dois meses cheios não se releem inteiros
+        // a cada turno.
+        while let Some((o, resto)) = ocupados.split_first()
+            && o.fim <= t.de
+        {
+            ocupados = resto;
+        }
         // Já há vagas que bastam, e daqui para a frente todas começam depois delas.
         if vagas.len() >= maximo && vagas.iter().all(|v| v.inicio.0 <= t.de) {
             break;
@@ -86,7 +94,7 @@ pub fn livres(agora: OffsetDateTime, turnos: &[Turno], ocupados: &[Ocupado], max
         }
         let mut inicio = redondo(t.de.max(agora), t.de);
         let mut no_turno =
-            ocupados.iter().filter(|o| o.inicio < t.ate && o.fim > t.de && o.toca(t)).peekable();
+            ocupados.iter().take_while(|o| o.inicio < t.ate).filter(|o| o.fim > t.de && o.toca(t)).peekable();
         while inicio + dura <= t.ate {
             // Em ordem de início: quem já acabou não volta a atrapalhar, e o primeiro que sobra decide.
             while no_turno.next_if(|o| o.fim <= inicio).is_some() {}
@@ -298,6 +306,23 @@ mod testes {
             ocupa(Some(EU), None, datetime!(2026-12-21 08:30 -3), datetime!(2026-12-21 09:00 -3)),
         ];
         assert_eq!(horas(&livres(ANTES, &[t], &o, 60)), [(11, 30)]);
+    }
+
+    /// O que atravessa vários turnos continua valendo em cada um, com outro mais curto já acabado no meio.
+    #[test]
+    fn um_bloqueio_de_dias_vale_em_todos_os_turnos() {
+        let dia = |d: i64| {
+            let de = datetime!(2026-12-21 08:00 -3) + Duration::days(d);
+            turno(de, de + Duration::hours(1), 60)
+        };
+        let o = [
+            ocupa(Some(EU), None, datetime!(2026-12-21 08:00 -3), datetime!(2026-12-21 09:00 -3)),
+            ocupa(None, None, datetime!(2026-12-22 00:00 -3), datetime!(2026-12-24 00:00 -3)),
+            ocupa(Some(EU), None, datetime!(2026-12-22 08:00 -3), datetime!(2026-12-22 08:30 -3)),
+            ocupa(Some(EU), None, datetime!(2026-12-25 08:30 -3), datetime!(2026-12-25 09:00 -3)),
+        ];
+        let v = livres(ANTES, &[0, 1, 2, 3, 4, 5].map(dia), &o, 60);
+        assert_eq!(v.iter().map(|v| v.inicio.0.day()).collect::<Vec<_>>(), [24, 26]);
     }
 
     #[test]

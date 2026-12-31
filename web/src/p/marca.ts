@@ -1,5 +1,5 @@
 /** Marcar pelo celular: a semana, os turnos e o convite para o calendário. Sem tela. */
-import { diaDaSemana, partes, SEMANA } from '../nucleo/tempo';
+import { diaDaSemana, partes, SEMANA, somaDias } from '../nucleo/tempo';
 import type { Dia, Id, Instante, ItemReceita } from '../nucleo/tipos';
 import { semAcento } from '../nucleo/texto';
 import { leInstrucao } from '../receita/tomar';
@@ -9,7 +9,7 @@ export interface Vaga { profissional_id: Id; inicio: Instante; fim: Instante }
 export interface Hora { inicio: Instante; min: number; quem: Id[] }
 export interface DiaLivre { dia: Dia; horas: Hora[] }
 
-/** O servidor manda no máximo isto por vez. Se veio cheio, o último dia pode estar pela metade. */
+/** O servidor manda no máximo isto por vez. Se veio cheio, o último dia pode estar pela metade: a busca segue dele. Um dia só, que já encheu a conta, fica, e a busca segue do dia seguinte. */
 export const CHEIO = 60;
 export function porDia(vagas: Vaga[], fuso: string): { dias: DiaLivre[]; continua: Dia | null } {
   const m = new Map<Dia, Map<number, Hora>>();
@@ -21,7 +21,7 @@ export function porDia(vagas: Vaga[], fuso: string): { dias: DiaLivre[]; continu
     m.set(p.dia, d.set(p.min, h));
   }
   const dias = [...m].sort(([a], [b]) => (a < b ? -1 : 1)).map(([dia, h]) => ({ dia, horas: [...h.values()].sort((a, b) => a.min - b.min) }));
-  const continua = vagas.length >= CHEIO && dias.length > 1 ? dias.pop()!.dia : null;
+  const continua = vagas.length < CHEIO ? null : dias.length > 1 ? dias.pop()!.dia : somaDias(dias[0]!.dia, 1);
   return { dias, continua };
 }
 export const TURNOS: [string, number, number][] = [['Manhã', 0, 720], ['Tarde', 720, 1080], ['Noite', 1080, 1440]];
