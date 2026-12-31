@@ -123,3 +123,52 @@ async fn a_chave_fica_no_cofre_e_nao_desliga_com_gente_assinando(dono: PgPool) {
     let v = pede("PUT", desliga).await.1;
     assert_eq!((&v["ligado"], &v["final"]), (&json!(false), &Value::Null), "{v}");
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_paga_no_cartao_vence_no_dia_do_cartao(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let vence = async |mes: &str| -> Option<String> {
+        sqlx::query_scalar("select mensalidade_vence($1, $2::date)::text")
+            .bind(b.casas[0].id)
+            .bind(mes)
+            .fetch_one(&b.dono)
+            .await
+            .unwrap()
+    };
+    let poe = async |sql: &'static str| {
+        sqlx::query(sql).bind(b.casas[0].id).execute(&b.dono).await.unwrap();
+    };
+    // Sem assinatura, o dia combinado.
+    assert_eq!(vence("2026-02-01").await.as_deref(), Some("2026-02-10"));
+    assina(&b, 0, "ativa", 0).await;
+    poe("update assinaturas set pago_ate = '2026-01-31' where clinica_id = $1").await;
+    assert_eq!(vence("2025-12-01").await.as_deref(), Some("2025-12-10"), "antes de assinar, o combinado");
+    assert_eq!(vence("2026-01-01").await.as_deref(), Some("2026-01-31"));
+    assert_eq!(vence("2026-02-01").await.as_deref(), Some("2026-02-28"), "mês mais curto");
+    assert_eq!(vence("2026-12-01").await.as_deref(), Some("2026-12-31"));
+    // Terminou: vale o dia em que deixou de pagar, e depois o que se combinar.
+    poe("update assinaturas set situacao = 'cancelada', atrasada_desde = '2026-01-20' where clinica_id = $1")
+        .await;
+    assert_eq!(vence("2026-01-01").await.as_deref(), Some("2026-01-20"));
+    assert_eq!(vence("2026-02-01").await.as_deref(), Some("2026-02-10"));
+
+    // No painel: o cartão é cobrado amanhã, e o dia combinado já passou.
+    poe("update contratos set dia_vence = 1, desde = current_date - 90 where clinica_id = $1").await;
+    poe("update assinaturas set situacao = 'ativa', atrasada_desde = null, pago_ate = (now() at time zone 'America/Sao_Paulo')::date + 1 where clinica_id = $1").await;
+    let mes: String =
+        sqlx::query_scalar("select to_char((now() at time zone 'America/Sao_Paulo')::date + 1, 'YYYY-MM')")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    let (_, _, l) =
+        b.pede_cru("painel", Some(&c), "GET", &format!("/plataforma/cobranca?mes={mes}"), None).await;
+    let i = l["itens"].as_array().unwrap().iter().find(|i| i["id"] == json!(b.casas[0].id)).unwrap();
+    let amanha: String =
+        sqlx::query_scalar("select ((now() at time zone 'America/Sao_Paulo')::date + 1)::text")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(i["vence"], json!(amanha));
+}

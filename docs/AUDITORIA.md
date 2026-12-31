@@ -2,6 +2,11 @@
 
 Aqui só entra o que está certo ou já foi consertado. Achado só conta com prova: um teste que falhava, ou a medida. Foram duas passadas em 25/12/2026, com as skills de `.claude/skills`: esta, no sistema inteiro até a migração 0110, e a primeira, até a 0088, mais abaixo.
 
+## Assinatura e painel, até a migração 0166
+| O que acontecia | Prova |
+|---|---|
+| A clínica em dia no cartão aparecia atrasada no painel entre o dia combinado e o dia da cobrança. | `0166_mensalidade_de_quem_assina.sql`; `plataforma`: `quem_paga_no_cartao_vence_no_dia_do_cartao` |
+
 ## Sistema inteiro, até a migração 0110
 
 ### Cuidado
