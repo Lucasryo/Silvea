@@ -31,7 +31,7 @@ export async function responde(d: DePessoa, de: DeQuem | null): Promise<Resposta
     // Para quem lê prontuário, o horário que virou atendimento está na linha, e não nos movimentos.
     quer('veio') && pront ? le<NaLinha>(`/pacientes/${p.id}/linha`) : nada,
     quer('alergia') && pront ? le<{ itens: Alergia[]; perguntada: Perguntada | null }>(`/pacientes/${p.id}/alergias`) : nada,
-    quer('deve') && dinheiro ? le<Deve>('/devedores') : nada,
+    quer('deve') && dinheiro ? le<Deve>(`/devedores?paciente=${p.id}`) : nada,
   ]);
   const dia = (i: Instante): string => diaFalado(partes(i, sessao.fuso).dia, sessao.hoje);
   const prox = f.proximo;
