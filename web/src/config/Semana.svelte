@@ -6,7 +6,7 @@
   import { fraseDaSemana, ORDEM } from './abre';
 
   /** A semana desenhada: puxe a ponta da faixa para mudar a hora. No teclado, as setas andam 15 minutos. */
-  const { v, pode, junto, onmudou }: { v: Aberta[]; pode: boolean; /** No primeiro dia, quem atende muda junto com a clínica. */ junto?: { pausa: { de_min: number; ate_min: number } | null }; onmudou: (h: Horarios) => void } = $props();
+  const { v, pode, junto, onmudou }: { v: Aberta[]; pode: boolean; /** Quem atende muda junto com a clínica: todos com esta pausa, ou cada um com a sua. */ junto?: { pausa: { de_min: number; ate_min: number } | null } | { cada_um: true }; onmudou: (h: Horarios) => void } = $props();
   const DE = 360, ATE = 1320, PASSO = 15;
   let puxa = $state.raw<Aberta[] | null>(null);
   let segura = $state.raw<{ dia: number; ponta: 'de_min' | 'ate_min'; el: HTMLElement } | null>(null);
@@ -20,7 +20,7 @@
     try {
       const h = await pede<Horarios>('PUT', '/horarios', { dias: novo, ...(junto && { quem_atende: junto }) });
       onmudou(h?.dias ? h : { dias: novo, feriados: [] });
-      if (meu === ultimo) avisos.mostra(fraseDaSemana(novo), () => void guarda(antes, novo), 'desfazer o horário');
+      if (meu === ultimo) avisos.mostra(fraseDaSemana(novo), () => void guarda(antes, novo));
     } catch (e) {
       avisos.ruim(recado(e));
     }
@@ -59,7 +59,7 @@
 
 <svelte:window onpointermove={anda} onpointerup={() => segura && solta()} onpointercancel={() => { segura = null; puxa = null; }} />
 <p class="frase">{fraseDaSemana(agora)}</p>
-<div class="regua" aria-hidden="true">{#each [8, 10, 12, 14, 16, 18, 20] as h (h)}<span style:left="{x(h * 60)}%">{h}h</span>{/each}</div>
+<div class="regua" aria-hidden="true">{#each [8, 12, 16, 20] as h (h)}<span style:left="{x(h * 60)}%">{h}h</span>{/each}</div>
 <ul>
   {#each ORDEM as d, i (d)}
     {const a = $derived(agora.find((z) => z.dia === d))}
