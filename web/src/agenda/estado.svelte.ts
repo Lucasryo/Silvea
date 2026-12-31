@@ -40,7 +40,11 @@ class Agenda {
   #semanas = new Map<Dia, { v: string; /** O que veio na última leitura. */ ids?: Set<Id> }>();
   /** As semanas que já estão na memória. */
   readonly lidas = new SvelteSet<Dia>();
-  #vista: Dia = '';
+  #vista = $state<Dia>('');
+  /** A segunda-feira da semana que está na tela da agenda. */
+  get vista(): Dia {
+    return this.#vista;
+  }
   #fila = new Map<Id, Promise<unknown>>();
   #solta: (() => void)[] = [];
   /** O que a tela mostrou antes de o servidor responder: não serve para saber onde o cartão estava. */
@@ -69,8 +73,8 @@ class Agenda {
   }
 
   async mostra(dia: Dia): Promise<void> {
-    this.#vista = segunda(dia);
-    if (!this.#semanas.has(this.#vista)) await this.#busca(this.#vista);
+    const s = (this.#vista = segunda(dia));
+    if (!this.#semanas.has(s)) await this.#busca(s);
   }
   /** Traz a semana deste dia para a memória, sem mudar a que está na tela. */
   async traz(dia: Dia): Promise<void> {

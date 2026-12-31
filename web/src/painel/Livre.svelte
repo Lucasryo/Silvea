@@ -2,7 +2,7 @@
   import { noAparelho } from '../nucleo/caixa';
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
-  import { contada } from '../areas/legenda.svelte';
+  import { abre, contada } from '../areas/legenda.svelte';
   import { pal } from '../areas/palavras.svelte';
   import { le } from '../nucleo/api';
   import { liga } from '../nucleo/rota.svelte';
@@ -30,6 +30,8 @@
   $effect(() => void (agenda.leu(outra) || agenda.traz(outra)));
   const leu = $derived(agenda.leu(sessao.hoje) && agenda.leu(outra));
   const proximo = $derived(proximoDe(agenda.comps.values(), sessao.hoje, meu, sessao.fuso));
+  const dele = $derived(proximo?.id);
+  $effect(() => abre(dele));
   const diz = $derived(dizLivre({ atendidos, proximo, hoje: sessao.hoje, fuso: sessao.fuso }));
   const cria = $derived(sessao.pode('EditarPaciente'));
 
