@@ -657,3 +657,18 @@ async fn duas_assinaturas_no_mesmo_mes_somam(dono: PgPool) {
     confere(&b).await;
     assert_eq!(do_mes(&b).await, ("paga".into(), 500, true));
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn chave_de_outra_conta_nao_tranca_quem_ia_assinar(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let velha = abre(&b, 0, "clinica").await;
+    let antes: String = um(&b, "select cliente from assinaturas where clinica_id = $1").await;
+    // Saiu a chave de teste e entrou a de verdade: nem o cliente nem a página de antes existem na conta nova.
+    s.outra_conta();
+    let nova = abre(&b, 0, "clinica").await;
+    assert_ne!(nova, velha);
+    assert_ne!(um::<String>(&b, "select cliente from assinaturas where clinica_id = $1").await, antes);
+    s.paga(&nova);
+    confere(&b).await;
+    assert_eq!(contrato(&b).await, fica("ativa", "clinica", false));
+}

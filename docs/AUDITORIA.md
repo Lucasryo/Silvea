@@ -9,6 +9,8 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | O que a Silvea devolveu, ou o banco do cliente contestou, continuava como recebido no painel. | `plataforma`: `dinheiro_que_volta_sai_do_recebido` |
 | Quem cancelava e assinava de novo no mesmo mês pagava duas vezes, e o painel contava uma. | `plataforma`: `duas_assinaturas_no_mesmo_mes_somam` |
 | Encerrar a clínica no painel não parava a cobrança do cartão. Agora recusa e diz o que fazer antes. | `plataforma`: `nao_encerra_com_o_cartao_sendo_cobrado` |
+| Dois aparelhos pedindo a primeira página juntos: um deles ouvia que não abriu. O fornecedor de mentira esperava, e o de verdade recusa. | `plataforma`: `dois_cliques_uma_pagina_so`, com o de mentira igual ao de verdade |
+| Trocada a chave da cobrança por uma de outra conta, a clínica com cadastro na antiga não abria mais a página. | `plataforma`: `chave_de_outra_conta_nao_tranca_quem_ia_assinar` |
 
 ## Sistema inteiro, até a migração 0110
 
