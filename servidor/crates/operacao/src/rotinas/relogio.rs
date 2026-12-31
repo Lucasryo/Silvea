@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use super::{
     Cena, MODULO, alvos,
-    caminho::{Alvo, Evento, Que, Rotina, Trecho, limite_do_normal, planeja},
+    caminho::{Alvo, Evento, Que, Rotina, Trecho, conta_antes, freia, limite_do_normal, na_hora},
     gatilhos::{Fazer, Gatilho, Nivel, Para, Passo, acha},
     ja_pediram, ja_receberam, na_hora_boa,
     prova::alcance,
@@ -144,11 +144,13 @@ async fn da_regra(
         alvos::le(&mut tx, g, agora - atras - ESPERA_O_SIM, agora + frente, l.profissional_id, fuso).await?;
     na_hora_boa(&mut tx, &cena, &mut casos).await?;
     ja_pediram(&mut tx, g, &mut casos, agora).await?;
-    responderam(&mut tx, id, &mut casos, agora).await?;
+    // Sem caso, só falta tirar da fila o que ficou para trás.
+    if !casos.is_empty() {
+        responderam(&mut tx, id, &mut casos, agora).await?;
+    }
     let mudou = retira(&mut tx, id, &casos, agora).await?;
 
-    let ja = ja_feitos(&mut tx, id, &casos).await?;
-    let antes = ja_receberam(&mut tx, agora - Duration::days(7), agora, cena.off, None).await?;
+    let ja = if casos.is_empty() { HashSet::new() } else { ja_feitos(&mut tx, id, &casos).await? };
     let validade = agora - Duration::minutes(g.validade_min);
     let t = Trecho {
         de: l.valendo_em.map_or(validade, |v| v.max(validade)),
@@ -156,7 +158,13 @@ async fn da_regra(
         off: cena.off,
         sai_agora: true,
     };
-    let plano = planeja(Rotina { g, passos }, &casos, &cena.freios, t, &antes, &ja);
+    let r = Rotina { g, passos };
+    let mut plano = na_hora(r, &casos, &cena.freios, t, &ja);
+    // O que cada um já recebeu é a leitura mais cara, e só serve a quem vai receber agora.
+    if conta_antes(passos, &plano.eventos) {
+        let antes = ja_receberam(&mut tx, agora - Duration::days(7), agora, cena.off, None).await?;
+        freia(r, &casos, &cena.freios, cena.off, &antes, &mut plano.eventos);
+    }
     let vao: Vec<&Evento> = plano.eventos.iter().filter(|e| e.que != Que::Espera).collect();
 
     let hoje = cena.agora.date();
@@ -167,10 +175,15 @@ async fn da_regra(
         return Ok(0);
     }
 
-    let nivel = Nivel::de(&l.nivel).min(g.teto);
-    let sozinha = nivel == Nivel::Sozinha && cena.whatsapp && cabe(&mut tx, casa, "mensagens_mes").await?;
     let vez = &vao[..vao.len().min(POR_VEZ)];
-    let feitos = grava(&mut tx, casa, id, &l, g, &cena, &casos, vez, nivel, sozinha).await?;
+    let feitos = if vez.is_empty() {
+        (0, 0)
+    } else {
+        let nivel = Nivel::de(&l.nivel).min(g.teto);
+        let sozinha =
+            nivel == Nivel::Sozinha && cena.whatsapp && cabe(&mut tx, casa, "mensagens_mes").await?;
+        grava(&mut tx, casa, id, &l, g, &cena, &casos, vez, nivel, sozinha).await?
+    };
     if vao.len() > POR_VEZ {
         sqlx::query("update rotina_vez set proxima = $1").bind(agora).execute(&mut *tx).await?;
     }
