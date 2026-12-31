@@ -459,12 +459,56 @@ async fn cliente(casa: &Casa, c: &Conta, clinica: Uuid, q: &Quadro) -> Result<St
     if let Some(k) = &q.cliente {
         return Ok(k.clone());
     }
-    let novo = NovoCliente { clinica, nome: q.nome.clone(), email: q.email.clone() };
-    let k = stripe::cria_cliente(&casa.app, c, &novo).await?;
+    let novo = NovoCliente { clinica, nome: q.nome.clone(), email: q.email.clone(), no_lugar: None };
+    let k = match stripe::cria_cliente(&casa.app, c, &novo).await {
+        Ok(k) => k,
+        // O outro aparelho está no meio do mesmo pedido, e lá fora só anda um por vez: o dele serve aos dois.
+        Err(f) if !f.de_vez => return o_do_outro(casa, clinica).await?.ok_or(Deu::La(f)),
+        Err(f) => return Err(f.into()),
+    };
     sqlx::query(
         "insert into assinaturas (clinica_id, fornecedor, cliente) values ($1, 'stripe', $2) on conflict (clinica_id) do nothing",
     )
     .bind(clinica)
+    .bind(&k)
+    .execute(&casa.banco)
+    .await?;
+    Ok(sqlx::query_scalar("select cliente from assinaturas where clinica_id = $1")
+        .bind(clinica)
+        .fetch_one(&casa.banco)
+        .await?)
+}
+
+async fn o_do_outro(casa: &Casa, clinica: Uuid) -> Resposta<Option<String>> {
+    for _ in 0..6 {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        let k = sqlx::query_scalar("select cliente from assinaturas where clinica_id = $1")
+            .bind(clinica)
+            .fetch_optional(&casa.banco)
+            .await?;
+        if k.is_some() {
+            return Ok(k);
+        }
+    }
+    Ok(None)
+}
+
+/// O cliente guardado não existe na conta de agora. Sem assinatura valendo, a clínica ganha outro e segue.
+async fn outro_cliente(
+    casa: &Casa,
+    c: &Conta,
+    clinica: Uuid,
+    q: &Quadro,
+    velho: &str,
+) -> Result<String, Deu> {
+    let novo =
+        NovoCliente { clinica, nome: q.nome.clone(), email: q.email.clone(), no_lugar: Some(velho.into()) };
+    let k = stripe::cria_cliente(&casa.app, c, &novo).await?;
+    sqlx::query(
+        "update assinaturas set cliente = $3 where clinica_id = $1 and cliente = $2 and (fora is null or situacao = 'cancelada')",
+    )
+    .bind(clinica)
+    .bind(velho)
     .bind(&k)
     .execute(&casa.banco)
     .await?;
@@ -514,8 +558,11 @@ async fn com_pagina(
             return Err(f.into());
         }
     };
+    // A assinatura antes da tentativa, como em `nova` e em `aplica`: na ordem contrária um espera o outro para sempre.
     sqlx::query(
-        "with t as (update assinatura_tentativas set fora = $2, ir = $3, expira_em = $4 where id = $1 and fora is null returning 1) \
+        "with a as materialized (select 1 from assinaturas where clinica_id = $5 for update), \
+           t as (update assinatura_tentativas set fora = $2, ir = $3, expira_em = $4 \
+             where id = $1 and fora is null and exists (select 1 from a) returning 1) \
          update assinaturas set proxima_em = least(proxima_em, now() + interval '20 seconds') \
          where clinica_id = $5 and exists (select 1 from t)",
     )
@@ -548,8 +595,9 @@ async fn a_do_outro(casa: &Casa, tentativa: Uuid) -> Resposta<Option<(String, St
 /// O endereço da página, uma só por vez. Nulo quando a anterior já foi paga.
 async fn abre(casa: &Casa, c: &Conta, s: &Sessao, q: &Quadro, quer: &Quer) -> Result<Option<String>, Deu> {
     let clinica = s.clinica.id;
-    let k = cliente(casa, c, clinica, q).await?;
-    for _ in 0..4 {
+    let mut k = cliente(casa, c, clinica, q).await?;
+    let mut trocou = false;
+    for _ in 0..5 {
         let Some(t) = aberta(casa, clinica).await? else {
             nova(casa, s, quer).await?;
             continue;
@@ -560,18 +608,28 @@ async fn abre(casa: &Casa, c: &Conta, s: &Sessao, q: &Quadro, quer: &Quer) -> Re
         }
         let mesma = quer.igual(&t);
         let recem = t.fora.is_none();
-        let (fora, ir) = com_pagina(casa, c, clinica, q, &k, &t).await?;
+        let (fora, ir) = match com_pagina(casa, c, clinica, q, &k, &t).await {
+            Err(Deu::La(f)) if f.nao_tem() && !trocou => {
+                k = outro_cliente(casa, c, clinica, q, &k).await?;
+                trocou = true;
+                continue;
+            }
+            r => r?,
+        };
         if mesma && recem {
             return Ok(Some(ir));
         }
-        let como = if mesma {
-            stripe::pagina(&casa.app, c, &fora).await?
+        let vista = if mesma {
+            stripe::pagina(&casa.app, c, &fora).await
         } else {
             // Fecha a de antes lá fora, para ninguém pagar as duas.
-            match stripe::fecha_pagina(&casa.app, c, &fora).await? {
-                ComoFicou::Aberta => return Err(presa().into()),
-                como => como,
-            }
+            stripe::fecha_pagina(&casa.app, c, &fora).await
+        };
+        let como = match vista {
+            Ok(ComoFicou::Aberta) if !mesma => return Err(presa().into()),
+            // Página que não existe mais ninguém paga.
+            Err(f) if f.nao_tem() => ComoFicou::Venceu,
+            r => r?,
         };
         if como == ComoFicou::Aberta {
             return Ok(Some(ir));
