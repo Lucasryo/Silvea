@@ -454,6 +454,12 @@ async fn a_ficha_manda_nos_prazos_no_que_pede_e_no_preco(dono: PgPool) {
     .await;
     b.combina(ficha.clone()).await;
     p.certo(Gerencia, "PUT", &b.r("/servicos"), servico).await;
+    let dobrado = json!({ "itens": [{ "procedimento_id": p.consulta, "pede_senha": true }, { "procedimento_id": p.consulta, "pede_senha": false }] });
+    let caro = json!({ "de": p.hoje.to_string(), "itens": [{ "procedimento_id": p.consulta, "preco": 1 }, { "procedimento_id": p.consulta, "preco": 2 }] });
+    for (m, r, c) in [("PUT", "/servicos", dobrado), ("POST", "/precos", caro)] {
+        let v = p.b.pede(0, Gerencia, m, &b.r(r), Some(c)).await.1;
+        assert_eq!(v["erro"]["codigo"], "servico_repetido", "{v}");
+    }
     let r = p.certo(Gerencia, "POST", &b.r("/precos"), preco).await;
     assert_eq!(r["mudaram"], 1);
     assert_eq!(

@@ -147,6 +147,7 @@
     gap: 8px;
   }
   .todos button {
+    overflow-wrap: anywhere;
     display: grid;
     align-content: center;
     min-height: 48px;

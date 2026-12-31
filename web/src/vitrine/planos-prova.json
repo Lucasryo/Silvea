@@ -276,7 +276,7 @@
   "celula": "<td>%x%</td>",
   "pix": "<p class=\"sub\">%x%</p>",
   "dono": "<p class=\"letras\">%x%</p>",
-  "quem_somos": "<p class=\"dono\">%x%</p>",
+  "quem_somos": "<p class=\"responde\">%x%</p>",
   "email": "E-mail: <a href=\"mailto:%x%\">%x%</a>."
  },
  "casos": [
@@ -453,7 +453,7 @@
     "pix": "<p class=\"sub\">Do plano Clínica para cima, com o banco ligado, a conta fecha quando o Pix cai.</p>",
     "partir": "<span class=\"partir ja\" data-partir>A partir de <b>R$ 159,20</b> por mês<small>por 3 meses, depois R$ 199</small></span>",
     "dono": "<p class=\"letras\">Empresa &quot;Inventada&quot; &amp; &lt;Cia&gt; Ltda., CNPJ 11.222.333/0001-81, Rua dos Testes, 10, Cidade Fictícia</p>",
-    "quem-somos": "<p class=\"dono\">Quem responde pela Silvea: Empresa &quot;Inventada&quot; &amp; &lt;Cia&gt; Ltda., CNPJ 11.222.333/0001-81, Rua dos Testes, 10, Cidade Fictícia.<br />Encarregado pelos dados pessoais: Pessoa &lt;b&gt;Inventada&lt;/b&gt;.<br />E-mail: <a href=\"mailto:contato@silvea.exemplo\">contato@silvea.exemplo</a>.</p>",
+    "quem-somos": "<p class=\"responde\">Quem responde pela Silvea: Empresa &quot;Inventada&quot; &amp; &lt;Cia&gt; Ltda., CNPJ 11.222.333/0001-81, Rua dos Testes, 10, Cidade Fictícia.<br />Encarregado pelos dados pessoais: Pessoa &lt;b&gt;Inventada&lt;/b&gt;.<br />E-mail: <a href=\"mailto:contato@silvea.exemplo\">contato@silvea.exemplo</a>.</p>",
     "ofertas": "\"offers\":[{\"@type\":\"Offer\",\"name\":\"Essencial\",\"price\":\"199.00\",\"priceCurrency\":\"BRL\",\"category\":\"subscription\"},{\"@type\":\"Offer\",\"name\":\"Clínica\",\"price\":\"1234.50\",\"priceCurrency\":\"BRL\",\"category\":\"subscription\"},{\"@type\":\"Offer\",\"name\":\"Rede\",\"price\":\"2500.00\",\"priceCurrency\":\"BRL\",\"category\":\"subscription\"}],",
     "empresa": "\"legalName\":\"Empresa \\\"Inventada\\\" & \\u003cCia> Ltda.\",\"taxID\":\"11.222.333/0001-81\",\"address\":\"Rua dos Testes, 10, Cidade Fictícia\",\"email\":\"contato@silvea.exemplo\","
    }
@@ -556,7 +556,7 @@
     "pix": "<p class=\"sub\">Nos planos Clínica e Rede, com o banco ligado, a conta fecha quando o Pix cai.</p>",
     "partir": "<span class=\"partir ja\" data-partir>A partir de <b>R$ 1</b> por mês</span>",
     "dono": "",
-    "quem-somos": "<p class=\"dono\">Quem responde pela Silvea: Só o endereço, 1.<br />Encarregado pelos dados pessoais: Outra Pessoa.</p>",
+    "quem-somos": "<p class=\"responde\">Quem responde pela Silvea: Só o endereço, 1.<br />Encarregado pelos dados pessoais: Outra Pessoa.</p>",
     "ofertas": "\"offers\":[{\"@type\":\"Offer\",\"name\":\"Essencial\",\"price\":\"1.00\",\"priceCurrency\":\"BRL\",\"category\":\"subscription\"},{\"@type\":\"Offer\",\"name\":\"A & B \\u003cb>\\\"%nome%\\\"\",\"price\":\"50.05\",\"priceCurrency\":\"BRL\",\"category\":\"subscription\"}],",
     "empresa": "\"address\":\"Só o endereço, 1\","
    }

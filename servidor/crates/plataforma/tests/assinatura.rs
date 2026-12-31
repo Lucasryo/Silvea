@@ -322,6 +322,8 @@ async fn atrasa_para_e_volta_sozinha(dono: PgPool) {
     confere(&b).await;
     assert_eq!(contrato(&b).await.0, "atencao");
     assert_eq!(um::<i16>(&b, "select falhas from assinaturas where clinica_id = $1").await, 1);
+    let porque = "select falhou_porque from assinaturas where clinica_id = $1";
+    assert_eq!(um::<Option<String>>(&b, porque).await.as_deref(), Some("o Stripe está com problema agora"));
     s.fora_do_ar(false);
     confere(&b).await;
     assert_eq!(contrato(&b).await, fica("suspensa", "essencial", true));
@@ -330,6 +332,7 @@ async fn atrasa_para_e_volta_sozinha(dono: PgPool) {
         "A mensalidade está aberta."
     );
     assert_eq!(um::<i16>(&b, "select falhas from assinaturas where clinica_id = $1").await, 0);
+    assert_eq!(um::<Option<String>>(&b, porque).await, None, "deu certo, o motivo sai");
     assert!(!escreve(&b).await);
 
     // Só para leitura: lê, confere e chega à página de pagar.

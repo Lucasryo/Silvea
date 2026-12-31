@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daParaChamar, passoDaEspera } from './passo';
+import { daParaChamar, passoDaEspera, temQuemVeja } from './passo';
 
 const AGORA = Date.parse('2026-12-21T13:20:00Z');
 const c = (situacao: 'marcado' | 'chegou' | 'atendimento' | 'finalizado', comecou_em: string | null = null) => ({ situacao, comecou_em });
@@ -27,4 +27,13 @@ describe('o botão da recepção', () => {
     expect(passoDaEspera({ televisao: false, ja: false, chama: true })).toBe('entra');
     expect(passoDaEspera({ televisao: true, ja: false, chama: false })).toBe('entra');
   });
+});
+
+it('quem trabalha só e sem televisão não vê o botão na lista, e a janela do horário continua oferecendo', () => {
+  expect(temQuemVeja({ sozinho: true, televisao: false, ja: false })).toBe(false);
+  expect(temQuemVeja({ sozinho: true, televisao: false, ja: false }, true)).toBe(true);
+  expect(temQuemVeja({ sozinho: true, televisao: true, ja: false })).toBe(true);
+  // Chamado, continua dando para tirar.
+  expect(temQuemVeja({ sozinho: true, televisao: false, ja: true })).toBe(true);
+  expect(temQuemVeja({ sozinho: false, televisao: false, ja: false })).toBe(true);
 });

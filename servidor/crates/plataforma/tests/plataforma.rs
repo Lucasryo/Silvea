@@ -637,6 +637,32 @@ async fn cobra_avisa_e_cuida_da_equipe(dono: PgPool) {
     assert_eq!(pede("PUT", &fatura, Some(paga)).await.0, S::CONFLICT, "não marca duas vezes");
     let m = pede("GET", "/plataforma/cobranca", None).await.1;
     assert_eq!(m["meses"][5]["recebido"], 9900);
+    // A lista e a ficha dizem se ela está em dia, sem abrir as mensalidades.
+    let em_dia = async || {
+        let l = pede("GET", "/plataforma/clinicas", None).await.1;
+        acha(&l["itens"], "id", &id.to_string())["em_dia"].clone()
+    };
+    let d = em_dia().await;
+    assert_eq!(
+        (&d["mes"]["situacao"], &d["mes"]["em"], &d["antes"]),
+        (&json!("paga"), &mes["hoje"], &Value::Null),
+        "{d}"
+    );
+    sqlx::query(
+        "insert into plataforma_faturas (clinica_id, mes, valor, situacao) \
+         values ($1, (date_trunc('month', now() at time zone 'America/Sao_Paulo') - interval '1 month')::date, 9900, 'aberta')",
+    )
+    .bind(id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let d = em_dia().await;
+    assert_eq!(
+        (&d["antes"]["meses"], &d["antes"]["valor"], &d["sozinha"]),
+        (&json!(1), &json!(9900), &json!(false)),
+        "{d}"
+    );
+    sqlx::query("delete from plataforma_faturas where situacao = 'aberta'").execute(&b.dono).await.unwrap();
     // Mudar o combinado não muda o que já foi pago.
     muda(json!({ "versao": 2, "valor": -1 })).await;
     let m = pede("GET", "/plataforma/cobranca", None).await.1;

@@ -158,8 +158,8 @@ h3 { font-size: 22px; font-weight: 560; letter-spacing: -0.025em; line-height: 1
 .caixa i { font-style: normal; font-size: 13.5px; font-weight: 600; padding: 9px 14px; border-radius: 12px; background: var(--bandeja); }
 /* Os passos: a frase é escrita embaixo, sobe, a gota lê, a resposta chega. */
 [data-passo='escreve'] .cena[data-ligada] > *, [data-passo='pensa'] .cena[data-ligada] .resp { visibility: hidden; }
-[data-passo='pensa'] .pensa { display: block; }
-[data-passo='pensa'] .resp { position: absolute; }
+/* A resposta guarda o lugar dela, e o aviso não ocupa altura: sem isso o quadro encolhe e a página pula para quem lê embaixo. */
+[data-passo='pensa'] .pensa { display: block; height: 0; margin-bottom: -14px; }
 [data-passo='pensa'] .fala-dela { animation: envia 0.36s var(--curva); }
 [data-passo='pensa'] .pensa { animation: surge 0.3s var(--curva) 0.2s backwards; }
 [data-passo='responde'] .resp > * { animation: chega 0.5s var(--curva) backwards; }
@@ -243,6 +243,7 @@ section.numeros { padding-top: clamp(48px, 6vw, 84px) !important; }
 .agenda { grid-area: 1 / 2 / 3 / 3; align-self: center; padding: clamp(10px, 1.4vw, 20px); border-radius: 20px; background: #fff; box-shadow: 0 28px 54px -44px rgb(23 24 26 / 0.42), 0 0 0 1px var(--linha); font-size: 14px; line-height: 1.25; }
 .dono { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 2px 4px 12px; color: var(--tinta); font-size: 15px; }
 .dono b { font-weight: 600; }
+.responde { max-width: 60ch; padding: 12px 0; color: var(--tinta); font-size: 15px; }
 .dono small { font-size: 12.5px; color: var(--texto-3); }
 .dias { display: grid; grid-template-columns: 44px repeat(4, minmax(0, 1fr)); grid-template-rows: 32px repeat(5, clamp(54px, 5.3vw, 70px)); user-select: none; -webkit-user-select: none; }
 .dias > i { grid-column: 1 / -1; align-self: start; height: 1px; background: var(--linha); }

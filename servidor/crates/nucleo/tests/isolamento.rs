@@ -74,6 +74,8 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
             "plataforma_tarefas",
             "plataforma_usuarios",
             "recursos",
+            // Quem é a Silvea, para o rodapé e os termos do site. Uma linha só, e só o painel lê e muda.
+            "silvea_dados",
             // O que o site anuncia, para quem ainda nem é clínica.
             "site_banners"
         ]
@@ -81,7 +83,7 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
     // O que é da plataforma fica com ela: o servidor das clínicas só lê o próprio contrato e os planos.
     let abertas: Vec<String> = sqlx::query_scalar(
         "select c.relname::text from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' \
-           and (c.relname like 'plataforma%' or c.relname in ('cupons', 'site_banners')) and has_table_privilege('silvea_app', c.oid, 'select,insert,update,delete')",
+           and (c.relname like 'plataforma%' or c.relname in ('cupons', 'silvea_dados', 'site_banners')) and has_table_privilege('silvea_app', c.oid, 'select,insert,update,delete')",
     )
     .fetch_all(&dono)
     .await

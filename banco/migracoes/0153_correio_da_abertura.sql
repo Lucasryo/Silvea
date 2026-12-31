@@ -60,14 +60,17 @@ security definer set search_path = public, pg_temp as $$
   on conflict do nothing
 $$;
 
--- Quem esqueceu o endereço da clínica recebe pelo e-mail com que entra. Uma mensagem por hora de cada clínica, e só para
--- quem existe: a página de abrir responde igual para todos.
+-- Quem esqueceu o endereço da clínica recebe pelo e-mail com que entra. Uma mensagem por hora e três por dia de cada
+-- clínica: quem pede não prova quem é, e não pode encher a caixa de outra pessoa. A página responde igual para todos.
 create function avisa_o_endereco(p_email text) returns void language sql
 security definer set search_path = public, pg_temp as $$
   insert into correio_avisos (clinica_id, tipo, usuario_id, email, chave, vale_ate)
   select u.clinica_id, 'endereco', u.id, u.email, u.id::text || to_char(now(), ' YYYY-MM-DD HH24'), now() + interval '2 hours'
   from usuarios u join clinicas c on c.id = u.clinica_id and c.ativa
-  where u.email = p_email and u.ativo order by u.clinica_id limit 5
+  where u.email = p_email and u.ativo
+    and (select count(*) from correio_avisos a where a.clinica_id = u.clinica_id and a.tipo = 'endereco' and a.usuario_id = u.id
+           and a.criado_em > now() - interval '1 day') < 3
+  order by u.clinica_id limit 5
   on conflict do nothing
 $$;
 -- Quem pediu está esperando na frente da tela: como os de segurança, não espera a vez do dia seguinte.

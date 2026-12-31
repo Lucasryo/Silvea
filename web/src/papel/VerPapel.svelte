@@ -88,7 +88,7 @@
     {:else}<div class="linha pe">
       {#if cabe}{#if !bobina}<button class="bt zoom" disabled={!ver} onclick={() => (inteira = !toda)}>{toda ? 'Ver de perto' : 'Folha inteira'}</button>{/if}<button class="bt tinta" disabled={!ver} onclick={imprime}>Imprimir</button>
       {:else if noApp}<button class="bt tinta cresce" disabled={!ver} onclick={() => ver && guardaNoAparelho(ver.blob, ver.nome)}>Abrir, imprimir ou guardar</button>
-      {:else}<a class={['bt tinta cresce', { parado: !ver }]} href={ver?.url} target="_blank" rel="noopener">Abrir o papel</a>{/if}
+      {:else}<a class={['bt tinta cresce', { parado: !ver }]} aria-disabled={!ver} href={ver?.url} target="_blank" rel="noopener">Abrir o papel</a>{/if}
       {#if !noApp}<button class={['bt', { cresce: !cabe }]} disabled={!ver} onclick={() => ver && guardaNoAparelho(ver.blob, ver.nome)}>Guardar{cabe ? ' no aparelho' : ''}</button>{/if}
     </div>{/if}
   {/snippet}

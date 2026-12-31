@@ -512,6 +512,9 @@ async fn cada_acao_vai_e_volta(dono: PgPool) {
     let o = faz(&b, RECEPCAO, "POST", "/ocorrencias", json!({ "o_que": "Pia vazando de novo" })).await;
     let quem = b.casas[0].pessoas[&RECEPCAO].id;
     let rota = format!("/ocorrencias/{}", id(&o));
+    let curta = json!({ "o_que": "Pia vazando", "acao": "ok" });
+    nega(&b, RECEPCAO, "POST", "/ocorrencias", curta, "falta_texto").await;
+    nega(&b, RECEPCAO, "PATCH", &rota, json!({ "versao": 1, "acao": "ok" }), "falta_texto").await;
     let m =
         json!({ "versao": 1, "acao": "Chamei o encanador", "responsavel_id": quem, "prazo": "2099-01-01" });
     b.vai_e_volta(RECEPCAO, "PATCH", &rota, m.clone()).await;

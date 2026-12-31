@@ -12,7 +12,6 @@
   import type { Centavos, Dia, Id } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import type { Origem } from '../pecas/lugar';
-  import NovoPaciente from '../pecas/NovoPaciente.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Fita from './Fita.svelte';
   import { nomeDoPacote, viraPacote, type Pacote } from './regra';
@@ -79,7 +78,7 @@
 <Pop capa="sessoes" titulo={fixo ? 'Contar as sessões?' : 'Vender pacote'} sub={fixo ? 'O orçamento fechado vira um pacote, e cada atendimento gasta uma sessão. Nada é cobrado de novo.' : ''} {de} largura={460} {onfecha}>
   {#snippet children(fecha)}
     {#if nova !== null}
-      <NovoPaciente nome={nova} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} /><button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
+      {#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={nova} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} />{/await}<button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
     {:else}<form class="pilha" onsubmit={(e) => { e.preventDefault(); void manda(fecha); }}>
       <Fita p={{ total: Math.max(1, Math.min(200, total || 1)), preco: preco || 1, feitas: ja ? antes : 0, pago: ja ? (pago ?? 0) : 0 }} alta />
       {#if fixo}<p><b>{paciente?.nome}</b><small>{orcamento?.titulo}, {reais(preco ?? 0)}</small></p>

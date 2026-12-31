@@ -8,7 +8,6 @@
   import type { Id } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import type { Origem } from '../pecas/lugar';
-  import NovoPaciente from '../pecas/NovoPaciente.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { economia, quantas, type Inteira, type Nome, type Plano } from './regra';
 
@@ -44,7 +43,7 @@
 <Pop capa="preco" titulo="Pôr no plano" tipo="centro" largura={420} {de} {onfecha}>
   {#snippet children(fecha)}
     {#if nova !== null}
-      <NovoPaciente nome={nova} onpronto={(x) => { quem = { id: x.id, nome: x.nome_social ?? x.nome }; nova = null; }} /><button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
+      {#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={nova} onpronto={(x) => { quem = { id: x.id, nome: x.nome_social ?? x.nome }; nova = null; }} />{/await}<button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
     {:else}<form class="pilha" onsubmit={(e) => { e.preventDefault(); void vai(fecha); }}>
       <AchaPaciente rotulo="Quem entra" foco={!quem} escolhido={quem} onescolhe={(x) => (quem = x && { id: x.id, nome: x.nome_social ?? x.nome })} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
       <fieldset>

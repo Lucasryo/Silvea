@@ -18,7 +18,7 @@ pub struct Dia(#[serde(with = "dia")] pub Date);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, sqlx::Type)]
 #[serde(transparent)]
 #[sqlx(transparent)]
-pub struct Hora(#[serde(with = "time::serde::rfc3339")] pub OffsetDateTime);
+pub struct Hora(#[serde(with = "nucleo::hora")] pub OffsetDateTime);
 
 /// Quem abre imagem: a mesma pessoa que abre o prontuário.
 pub async fn entra(app: &App, s: &Sessao, p: Permissao) -> Resposta<Tx> {

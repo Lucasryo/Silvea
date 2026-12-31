@@ -146,6 +146,7 @@
   }
   .nome b {
     font-weight: 600;
+    overflow-wrap: anywhere;
   }
   .nome span {
     color: var(--tinta-2);

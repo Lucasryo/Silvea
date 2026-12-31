@@ -15,6 +15,8 @@ it('a saúde diz o motivo mais grave', () => {
   expect(saude(c({ situacao: 'suspensa' }), 5, agora).nivel).toBe('fora');
 });
 it('cabem as do plano e as que a clínica comprou a mais', () => {
+  // O combinado só com ela vence a conta do plano, e sem limite combinado também vale.
+  expect([cabem({ a_mais: 2, cabem: 12 }, 3), cabem({ cabem: null }, 3)]).toEqual([12, null]);
   expect([cabem({ a_mais: 2 }, 3), cabem({}, 3), cabem({ a_mais: 2 }, null), cabem({ a_mais: 2 }, undefined)]).toEqual([5, 3, null, null]);
 });
 it('plano de uma pessoa só vive cheio, e isso não é aviso', () => {

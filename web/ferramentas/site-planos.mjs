@@ -81,7 +81,7 @@ export const MOLDES = {
   celula: '<td>%x%</td>',
   pix: '<p class="sub">%x%</p>',
   dono: '<p class="letras">%x%</p>',
-  quem_somos: '<p class="dono">%x%</p>',
+  quem_somos: '<p class="responde">%x%</p>',
   email: 'E-mail: <a href="mailto:%x%">%x%</a>.',
 };
 

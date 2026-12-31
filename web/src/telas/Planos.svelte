@@ -156,6 +156,7 @@
     gap: 10px;
     padding: 5px 0;
     font-size: 13.5px;
+    overflow-wrap: anywhere;
   }
   .miolo li span,
   .pe span {

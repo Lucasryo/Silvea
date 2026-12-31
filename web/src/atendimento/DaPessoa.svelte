@@ -35,7 +35,10 @@
 {:else if pop}{const de = $derived(pop.de)}{#await import('../areas/ficha/PopFicha.svelte') then { default: P }}<P {paciente} {nome} leitura {de} onfecha={() => (pop = null)} />{/await}{/if}
 
 <style>
+  /* Alergia nunca aparece cortada: a lista comprida quebra a linha. */
   .etiqueta {
     min-height: var(--alvo);
+    text-align: left;
+    white-space: normal;
   }
 </style>

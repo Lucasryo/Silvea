@@ -59,6 +59,16 @@ export const slugDe = (nome: string): string => semAcento(nome).replace(/^(clini
 /** O endereço das clínicas é o deste painel, sem o `painel`. */
 export const enderecoDe = (slug: string): string => `${slug}.${location.host.replace(/^painel\./, '')}`;
 export const linkDe = (slug: string): string => `${location.protocol}//${enderecoDe(slug)}`;
+/** O que esta clínica espera da Silvea, com o lugar da ficha onde se resolve. */
+export function falta(c: Pick<ClinicaDaPlataforma, 'em_dia' | 'pedidos' | 'usuarios'>, ate: number | null): { t: string; faz: string; v: 'chamados' | 'recursos' | 'limites' | 'dinheiro'; abre?: 'pessoas' | null }[] {
+  const n = c.em_dia?.chamados ?? 0;
+  return [
+    ...(n ? [{ t: plural(n, 'chamado espera resposta', 'chamados esperam resposta'), faz: 'Ver', v: 'chamados' as const }] : []),
+    ...(c.pedidos.length ? [{ t: `Pediu ${plural(c.pedidos.length, 'recurso', 'recursos')}`, faz: 'Responder', v: 'recursos' as const }] : []),
+    // Plano de uma pessoa nasce cheio, e é assim que se quer.
+    ...(ate !== null && ate > 1 && c.usuarios >= ate ? [{ t: 'O plano encheu: não cabe mais ninguém', faz: 'Dar lugar', v: 'limites' as const, abre: 'pessoas' as const }] : []),
+  ];
+}
 export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string; telefone: string; email: string; valor: number; dia_vence: number; segue_o_plano: boolean }>;
 const minuscula = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 /** `até 5 pessoas, Estoque e o preço de antes`. */
@@ -234,11 +244,51 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
   }
 }
 /** Quem está no ar paga; quem está chegando, ainda não. */
+/** Se a clínica está em dia, em poucas palavras. O mês velho fala mais alto do que o de agora. */
+export function pagou(c: Pick<ClinicaDaPlataforma, 'em_dia'>, hoje: string): { t: string; tom: '' | 'feito' | 'atencao' | 'critico' } {
+  const { mes, antes, sozinha, recusou } = c.em_dia ?? {};
+  const tarde = mes?.situacao === 'aberta' ? dias(mes.vence, hoje) : 0;
+  if (antes) {
+    const n = antes.meses + (tarde > 0 ? 1 : 0);
+    return { t: `Deve ${plural(n, 'mês', 'meses')}, desde ${diaCurto(antes.desde)}`, tom: 'critico' };
+  }
+  if (recusou) return { t: 'O cartão não passou', tom: 'critico' };
+  if (!mes) return { t: 'Ainda não paga', tom: '' };
+  if (mes.situacao === 'paga') return { t: mes.em ? `Pagou em ${diaCurto(mes.em)}` : 'Pagou este mês', tom: 'feito' };
+  if (mes.situacao === 'perdoada') return { t: 'Mês perdoado', tom: '' };
+  // Quem paga no cartão é cobrado no dia do Stripe, que pode vir depois do dia do contrato: não é atraso.
+  if (sozinha) return { t: 'No cartão, ainda não cobrou', tom: '' };
+  if (tarde > 0) return { t: `Atrasada há ${plural(tarde, 'dia', 'dias')}`, tom: 'critico' };
+  return { t: tarde === 0 ? 'Vence hoje' : `Vence em ${diaCurto(mes.vence)}`, tom: '' };
+}
 export const paga = (c: Pick<ClinicaDaPlataforma, 'situacao'>): boolean => c.situacao === 'ativa' || c.situacao === 'atencao';
-/** Quantas pessoas cabem na clínica: as do plano e as que ela comprou a mais. Nulo é sem limite. */
-export function cabem(c: { a_mais?: number }, ate: number | null | undefined): number | null {
+/** Quantas pessoas cabem na clínica: o que o servidor conta, com o combinado só com ela. Sem essa conta, as do plano e as que ela comprou a mais. Nulo é sem limite. */
+export function cabem(c: { a_mais?: number; cabem?: number | null }, ate: number | null | undefined): number | null {
+  if (c.cabem !== undefined) return c.cabem;
   return ate == null ? null : ate + (c.a_mais ?? 0);
 }
 /** O que ela paga por mês hoje: o combinado, ou o preço do plano, mais as pessoas que comprou, menos o desconto que ainda vale. É a mesma conta da Receita. */
+/** O que acontece se ela for para outro plano, dito antes de valer: o preço, quantas pessoas cabem, os recursos e o cartão. */
+export function mudaPlano(c: ClinicaDaPlataforma, planos: Plano[], id: string): { nome: string; linhas: string[] } | null {
+  const [de, para] = [planos.find((p) => p.id === c.plano.id), planos.find((p) => p.id === id)];
+  if (!de || !para) return null;
+  // O que ela guardou de quando o plano mudou fica para trás na troca. Só o combinado com ela vai junto.
+  const valor = c.de_antes?.valor ? null : c.valor;
+  const [antes, depois] = [precoReal(c, planos), precoReal({ ...c, valor, plano: para }, planos)];
+  // O combinado só com ela vence o plano, e continua valendo na troca.
+  const pelo = (p: Plano): number | null => cabem({ a_mais: c.a_mais }, p.usuarios_ate);
+  const cabe = c.cabem !== undefined && c.cabem !== pelo(de) && c.de_antes?.limites.pessoas === undefined ? c.cabem : pelo(para);
+  const menos = para.fora.filter((m) => !de.fora.includes(m)).length;
+  const mais = de.fora.filter((m) => !para.fora.includes(m)).length;
+  return { nome: para.nome, linhas: [
+    antes === depois ? (valor === null ? `Continua pagando ${reais(antes)} por mês.` : `Continua pagando ${reais(antes)} por mês, porque o valor é combinado.`) : `Passa de ${reais(antes)} para ${reais(depois)} por mês.`,
+    cabe === null ? 'Fica sem limite de pessoas.' : `${cabe === 1 ? 'Cabe uma pessoa' : `Cabem ${cabe} pessoas`}, e ${plural(c.usuarios, 'usa', 'usam')} hoje.`,
+    menos ? `Deixa de usar ${plural(menos, 'recurso', 'recursos')}. O que já está escrito continua lá, para ler.` : '',
+    mais ? `Ganha ${plural(mais, 'recurso', 'recursos')}.` : '',
+    c.em_dia?.sozinha && antes !== depois ? 'O cartão continua cobrando o valor antigo até você acertar em Assinaturas.' : '',
+  ].filter(Boolean) };
+}
 export const precoReal = (c: Pick<ClinicaDaPlataforma, 'valor' | 'plano' | 'desconto' | 'a_mais_valor'>, planos: Plano[]): number => Math.max(0, (c.valor ?? planos.find((p) => p.id === c.plano.id)?.preco ?? 0) + c.a_mais_valor - (c.desconto?.valor ?? 0));
 export const precoDe = (p: Plano | undefined): string => (p ? `${reais(p.preco)} por mês` : '');
+/** O menor plano à venda em que tanta gente fica folgada. A ordem da lista é a do site, que pode ser outra. */
+export const ondeCabe = (planos: Plano[], pessoas: number): Plano | undefined => planos.filter((p) => p.no_site && (p.usuarios_ate === null || p.usuarios_ate > pessoas * 1.25)).sort((a, b) => (a.usuarios_ate ?? Infinity) - (b.usuarios_ate ?? Infinity))[0];

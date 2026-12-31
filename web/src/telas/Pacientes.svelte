@@ -268,6 +268,9 @@
     translate: 0 -50%;
     pointer-events: none;
   }
+  .acha input:placeholder-shown {
+    text-overflow: ellipsis;
+  }
   .acha:focus-within kbd,
   .acha:has(input:not(:placeholder-shown)) kbd {
     display: none;
@@ -296,6 +299,19 @@
   }
   .conv {
     min-width: 200px;
+  }
+  /* O telefone fica sempre à vista: quem encolhe é o nome do tutor. */
+  @media (min-width: 761px) {
+    td.tres.tres {
+      max-width: 340px;
+    }
+    .tutor {
+      display: inline-block;
+      max-width: 170px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      vertical-align: bottom;
+    }
   }
   .hoje {
     min-width: 200px;
@@ -330,6 +346,10 @@
     margin-left: 0 !important;
   }
   @media (max-width: 760px) {
+    /* A idade separa dois nomes iguais: o nome quebra de linha antes de ela sumir. */
+    .nome {
+      white-space: normal;
+    }
     .nome span {
       display: inline !important;
       margin-left: 8px !important;

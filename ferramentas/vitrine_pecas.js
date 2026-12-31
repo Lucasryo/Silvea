@@ -1,5 +1,5 @@
 // Fotografa as peças do próprio sistema, sem fundo, para a página de cada profissão no site.
-// node ferramentas/vitrine_pecas.js [profissao...]   precisa do servidor na 8081 com todos os exemplos, SILVEA_COFRE e Playwright.
+// node ferramentas/vitrine_pecas.js [profissao...]   precisa do servidor na 8081 com todos os exemplos, SILVEA_COFRE e Playwright. Com `menores` no lugar da profissão, refaz só as cópias pequenas, sem servidor.
 // Só entram os nomes inventados dos exemplos. A saída vai para web/src/vitrine/pecas, com a origem em ORIGEM.md ao lado.
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
 const PASTA = path.join(__dirname, '../web/src/vitrine/pecas');
@@ -18,6 +18,19 @@ const PECAS = {
   podologia: { quem: 'rita@alva', parte: 'Mapa do pé', peca: 'svg', quantas: 2 },
 };
 const LADO = 900;
+/** O cartão da profissão, na inicial, mostra a peça pequena: cada uma ganha uma cópia que cabe nele, em `menores`, com nitidez de sobra no celular. */
+async function menores(b) {
+  const p = await b.newPage(); fs.mkdirSync(path.join(PASTA, 'menores'), { recursive: true });
+  for (const f of fs.readdirSync(PASTA).filter((x) => x.endsWith('.webp'))) {
+    const webp = await p.evaluate(async (de) => {
+      const im = await createImageBitmap(await (await fetch(`data:image/webp;base64,${de}`)).blob()); const e = Math.min(1, 462 / im.width, 348 / im.height);
+      const c = new OffscreenCanvas(Math.round(im.width * e), Math.round(im.height * e)), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height);
+      let s = ''; for (const v of new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: 0.8 })).arrayBuffer())) s += String.fromCharCode(v); return btoa(s);
+    }, fs.readFileSync(path.join(PASTA, f)).toString('base64'));
+    fs.writeFileSync(path.join(PASTA, 'menores', f), Buffer.from(webp, 'base64')); console.log('menor', f, `${(webp.length * 0.75 / 1024) | 0} KB`);
+  }
+  await p.close();
+}
 (async () => {
   fs.mkdirSync(PASTA, { recursive: true });
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
@@ -65,5 +78,6 @@ const LADO = 900;
     console.log(nome, webp.w, webp.h, `${(webp.b64.length * 0.75 / 1024) | 0} KB`); await c.close();
   };
   for (let k = 0; k < fila.length; k += 5) await Promise.all(fila.slice(k, k + 5).map((f) => uma(f).catch((e) => { falhou = true; console.log(f[0], e.message.slice(0, 300)); })));
+  await menores(b);
   await b.close(); process.exit(falhou ? 1 : 0);
 })();

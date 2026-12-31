@@ -15,7 +15,7 @@ const LINHAS: &str = "select to_jsonb(x) from ( \
       f as (select * from contas_das_clinicas()), \
       s as (select d.clinica_id, array_agg(coalesce(z.n, 0) order by g desc) as linha from d cross join generate_series(0, 29) g \
            left join dia z on z.clinica_id = d.clinica_id and z.dia = $1 - g group by 1) \
-    select c.id, c.nome, p.nome as plano, limite_do_contrato(k, p, 'pessoas') as usuarios_ate, k.a_mais, k.situacao, coalesce(f.pessoas, 0) as pessoas, coalesce(f.com_fator, 0) as com_fator, \
+    select c.id, c.nome, p.nome as plano, limite_do_contrato(k, p, 'pessoas') as usuarios_ate, k.a_mais, teto_do_limite(c.id, 'pessoas') as cabem, k.situacao, coalesce(f.pessoas, 0) as pessoas, coalesce(f.com_fator, 0) as com_fator, \
       coalesce(f.sessoes, 0) as sessoes, coalesce(f.arquivos_mb, 0) as arquivos_mb, coalesce(d.dias, 0) as dias, coalesce(d.media, 0) as media, \
       coalesce(d.antes, 0) as antes, d.ultima, coalesce(h.pedidos, 0) as pedidos, coalesce(h.falhas, 0) as falhas, \
       coalesce(s.linha, array_fill(0::bigint, array[30])) as linha \

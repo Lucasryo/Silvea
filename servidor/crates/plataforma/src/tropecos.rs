@@ -8,9 +8,9 @@ use axum::{
     http::{HeaderMap, Method, StatusCode},
 };
 use nucleo::{
-    App, Resposta,
+    App, Erro, Resposta,
     clinica::DoEndereco,
-    diario::{self, Origem, Registro},
+    diario::{self, Leva, Origem, Registro},
     erro::Corpo,
     medidas::aparelho,
     novo_id,
@@ -92,7 +92,7 @@ pub async fn do_painel(
 fn junta_soltos(app: &App) {
     let agora = diario::minuto_de_agora();
     for s in diario::tira_soltos() {
-        let erro = app.diario.tropeco(Origem::Tarefa, &s.texto, &s.alvo, None, None);
+        let erro = app.diario.tropeco(Origem::Tarefa, &s.texto, &s.alvo, None, s.clinica);
         app.diario.anota(
             Registro {
                 id: novo_id(),
@@ -103,7 +103,7 @@ fn junta_soltos(app: &App) {
                 ms: 0,
                 codigo: None,
                 texto: Some(s.texto),
-                clinica: None,
+                clinica: s.clinica,
                 aparelho: None,
                 origem: None,
                 erro: Some(erro),
@@ -120,11 +120,31 @@ pub async fn guarda(casa: &Casa) -> Resposta<()> {
     if l.registros.is_empty() && l.erros.is_empty() {
         return Ok(());
     }
+    let r = leva(casa, &l).await;
+    if r.as_ref().is_err_and(passa) {
+        casa.app.diario.devolve(l);
+    }
+    r
+}
+
+/// O banco fora do ar passa, e o que deu errado nessa hora é o que mais interessa. Recusa dele não passa: a mesma leva
+/// voltaria para sempre.
+pub fn passa(e: &Erro) -> bool {
+    match e {
+        Erro::Banco(sqlx::Error::Database(d)) => {
+            d.code().is_some_and(|c| ["08", "53", "57"].iter().any(|x| c.starts_with(x)))
+        }
+        Erro::Banco(_) => true,
+        _ => false,
+    }
+}
+
+async fn leva(casa: &Casa, l: &Leva) -> Resposta<()> {
     let versao = sistema::versao();
     let mut tx = casa.tx().await?;
     // Sempre na mesma ordem: dois servidores escrevendo juntos não se travam.
-    let mut erros: Vec<_> = l.erros.into_iter().collect();
-    erros.sort_by_key(|e| e.0);
+    let mut erros: Vec<_> = l.erros.iter().collect();
+    erros.sort_unstable_by_key(|e| e.0);
     let col = |f: fn(&diario::Ocorrencia) -> String| erros.iter().map(|(_, o)| f(o)).collect::<Vec<_>>();
     let ids: Vec<(Vec<u8>, Uuid)> = sqlx::query_as(
         "insert into plataforma_erros as e (id, impressao, origem, titulo, onde, pilha, vezes, versao_primeira, versao_ultima) \
@@ -209,4 +229,27 @@ pub async fn guarda(casa: &Casa) -> Resposta<()> {
     }
     tx.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod testes {
+    #![allow(clippy::unwrap_used)]
+    use nucleo::Config;
+    use sqlx::postgres::PgPoolOptions;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn sem_o_banco_o_que_deu_errado_espera() {
+        let url = "postgres://ninguem@127.0.0.1:1/nada";
+        let app = App::novo(Config::de_teste(url.into()), PgPoolOptions::new().connect_lazy(url).unwrap());
+        let casa = Casa::nova(&app);
+        let clinica = novo_id();
+        let quebra = || app.diario.tropeco(Origem::Tela, "x", "agenda", None, Some(clinica));
+        let qual = quebra();
+        assert!(guarda(&casa).await.is_err());
+        quebra();
+        let l = app.diario.tira();
+        assert_eq!((l.erros[&qual].vezes, l.erros[&qual].clinicas[&clinica]), (2, 2));
+    }
 }

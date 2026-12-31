@@ -23,16 +23,19 @@
   import { atraso, type Fatura, type Mes } from './sistema';
 
   /** Quem pagou, quem falta e quanto entra. Quem assina paga sozinho pelo Stripe; das outras, quem diz que recebeu é uma pessoa. Ninguém é suspenso sozinho. */
-  interface Props { aba: 'mes' | 'assinaturas' | 'cupons' | 'planos'; novo?: boolean; planos: Plano[]; casas: ClinicaDaPlataforma[]; onplano: (p: Plano) => void; onclinica: (id: Id) => void }
-  const { aba, novo: cupomNovo = false, planos, casas, onplano, onclinica }: Props = $props();
+  interface Props { aba: 'mes' | 'assinaturas' | 'cupons' | 'planos'; novo?: boolean; /** Chega só com as atrasadas. */ atrasadas?: boolean; planos: Plano[]; casas: ClinicaDaPlataforma[]; onplano: (p: Plano) => void; onplanos: (l: Plano[]) => void; onclinica: (id: Id) => void }
+  const { aba, novo: cupomNovo = false, atrasadas = false, planos, casas, onplano, onplanos, onclinica }: Props = $props();
   let v = $state.raw<Mes | null>(null);
   let erro = $state('');
-  let so = $state<'todas' | 'faltam' | 'atrasadas'>('todas');
+  // svelte-ignore state_referenced_locally
+  let so = $state<'todas' | 'faltam' | 'atrasadas'>(atrasadas ? 'atrasadas' : 'todas');
   let busca = $state('');
   let pop = $state.raw<{ id: Id; de: Origem } | null>(null);
   let novo = $state.raw<Origem | null>(null);
   let cupom = $state.raw<{ de?: Origem } | null>(null);
-  // As quatro abas são a mesma tela: o atalho chega com ela já aberta.
+  /** O que se vende e o que entra são dois lugares do menu, com duas abas cada um. */
+  const vende = $derived(aba === 'planos' || aba === 'cupons');
+  // As duas abas são a mesma tela: o atalho chega com ela já aberta.
   $effect(() => {
     if (cupomNovo && posso('cobranca')) cupom = {};
   });
@@ -76,11 +79,11 @@
 </script>
 
 <Faixa>
-  <Abas nome="Cobrança" opcoes={[{ v: 'mes', t: 'Mensalidades' }, { v: 'assinaturas', t: 'Assinaturas' }, { v: 'cupons', t: 'Cupons' }, { v: 'planos', t: 'Planos', ponto: planos.some((p) => p.no_site && p.preco <= 0) }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : x)} naFaixa />
+  <Abas nome={vende ? 'Planos e cupons' : 'Mensalidades'} opcoes={vende ? [{ v: 'planos', t: 'Planos', ponto: planos.some((p) => p.no_site && p.preco <= 0) }, { v: 'cupons', t: 'Cupons' }] : [{ v: 'mes', t: 'Mês a mês' }, { v: 'assinaturas', t: 'Assinaturas' }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : x)} naFaixa />
   <span class="cresce"></span>
   {#if aba === 'planos'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Criar plano</button>{/if}{:else if aba === 'cupons'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (cupom = { de: origemDe(e) })}>Criar cupom</button>{/if}{:else}<Acha bind:valor={busca} nome="Achar clínica" dica="Achar clínica" />{/if}
 </Faixa>
-{#if aba === 'planos'}<Planos {planos} {casas} {onplano} criar={novo} onfechou={() => (novo = null)} />
+{#if aba === 'planos'}<Planos {planos} {casas} {onplano} {onplanos} criar={novo} onfechou={() => (novo = null)} />
 {:else if aba === 'cupons'}<div class="pagina-p">{#await import('./Cupons.svelte') then { default: Cupons }}<Cupons {planos} {onclinica} criar={cupom} onfechou={fechaCupom} />{/await}</div>
 {:else if aba === 'assinaturas'}<div class="pagina-p">{#await import('./Assinaturas.svelte') then { default: Assinaturas }}<Assinaturas {busca} {onclinica} />{/await}</div>
 {:else}
