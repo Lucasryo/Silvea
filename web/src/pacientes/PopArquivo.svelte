@@ -31,19 +31,26 @@
     if (ver) URL.revokeObjectURL(ver.url);
     ver = null;
   };
-  onDestroy(solta);
+  let corta: AbortController | undefined;
+  onDestroy(() => {
+    corta?.abort();
+    solta();
+  });
   async function abre(x: Anexo): Promise<void> {
+    // O que ficou para trás para de descer: senão ele divide a internet com o que a pessoa quer ver.
+    corta?.abort();
+    const c = (corta = new AbortController());
     solta();
     erro = '';
     grande = false;
     try {
-      const { blob } = await pega(`/anexos/${x.id}/arquivo`);
+      const { blob } = await pega(`/anexos/${x.id}/arquivo`, undefined, {}, c.signal);
       const v = await paraVer(blob);
-      if (l[vez]?.id !== x.id) return void (v && URL.revokeObjectURL(v.url));
+      if (c.signal.aborted) return void (v && URL.revokeObjectURL(v.url));
       if (v) ver = { ...v, blob };
       else erro = 'Este arquivo não abre aqui.';
     } catch (e) {
-      erro = recado(e);
+      if (!c.signal.aborted) erro = recado(e);
     }
   }
   $effect(() => {

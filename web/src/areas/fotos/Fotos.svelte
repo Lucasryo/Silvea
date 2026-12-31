@@ -48,11 +48,12 @@
   let vistas = $state.raw<Record<Id, Vista | null>>({});
   const indo = new Set<Id>();
   let morta = false;
+  const corta = new AbortController();
   async function traz(f: Foto): Promise<void> {
     if (indo.has(f.anexo_id)) return;
     indo.add(f.anexo_id);
     try {
-      const { blob } = await pega(`/anexos/${f.anexo_id}/arquivo`);
+      const { blob } = await pega(`/anexos/${f.anexo_id}/arquivo`, undefined, {}, corta.signal);
       const u = await paraVer(blob);
       if (!u || u.tipo !== 'imagem') throw new Error('nao é foto');
       const i = new Image();
@@ -70,6 +71,7 @@
   });
   onDestroy(() => {
     morta = true;
+    corta.abort();
     larga();
     Object.values(vistas).forEach((x) => x && URL.revokeObjectURL(x.url));
   });

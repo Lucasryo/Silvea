@@ -80,7 +80,8 @@ export class Vista {
       this.atual = q;
       this.erro = '';
     } catch (e) {
-      if (vez === this.#vez && f === this.quadros) this.erro = e instanceof Error && ['rle', 'jpeg', 'curto', 'grande'].includes(e.message) ? 'Esta imagem chegou de um jeito que este visor não abre. Baixe o arquivo.' : recado(e);
+      if (vez !== this.#vez || f !== this.quadros) return;
+      this.erro = e instanceof Error && ['rle', 'jpeg', 'curto', 'grande'].includes(e.message) ? 'Esta imagem chegou de um jeito que este visor não abre. Baixe o arquivo.' : recado(e);
       this.para();
     }
   }
