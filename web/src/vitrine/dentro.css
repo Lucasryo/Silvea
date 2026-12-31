@@ -268,7 +268,7 @@ section.nada-aqui { padding-top: 200px !important; }
 /* Termos e privacidade: o resumo no alto, e o texto inteiro na coluna dos guias. */
 .legal .guia > header { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); align-items: end; max-width: 1296px; margin: 0 auto; padding: 0 var(--margem); }
 .legal .guia > header > div:first-child { align-self: end; padding: 170px 0 0; }
-.legal .dono { margin-top: 20px; font-size: 15px; }
+.legal .responde { margin-top: 20px; font-size: 15px; }
 .em-resumo { margin-top: 160px; padding: clamp(22px, 2.6vw, 34px); border-radius: 26px; background: var(--ambar); color: var(--sobre); }
 .em-resumo h2 { font: 600 14px/1.4 Inter, system-ui, sans-serif; letter-spacing: 0; color: inherit; }
 .em-resumo li { display: grid; gap: 2px; padding: 14px 0; border-bottom: 1px solid rgb(29 22 8 / 0.2); }
