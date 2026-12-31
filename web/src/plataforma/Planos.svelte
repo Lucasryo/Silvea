@@ -14,7 +14,7 @@
   const conta = (p: Plano): { t: string; s: string } => { const l = doPlano.find((x) => x.p.id === p.id)!; return { t: l.suas.length ? plural(l.suas.length, 'clínica', 'clínicas') : 'Ninguém ainda', s: l.entra ? `${reais(l.entra)} por mês` : l.vem.length ? `${l.vem.length} chegando` : '' }; };
   const mes = $derived(doPlano.reduce((t, l) => t + l.entra, 0));
   const vem = $derived(doPlano.reduce((t, l) => t + soma(l.vem), 0));
-  const cheias = $derived(casas.map((c) => ({ c, ate: cabem(c, planos.find((p) => p.id === c.plano.id)?.usuarios_ate) ?? 0 })).filter((x) => x.ate > 1 && x.c.usuarios >= x.ate * 0.8 && x.c.situacao !== 'encerrada' && x.c.situacao !== 'suspensa'));
+  const cheias = $derived(casas.map((c) => ({ c, ate: cabem(c, planos.find((p) => p.id === c.plano.id)?.usuarios_ate) ?? 0 })).filter((x) => x.ate > 1 && x.c.usuarios >= x.ate * 0.8 && x.c.situacao !== 'encerrada'));
 </script>
 
 <div class="pagina-p pilha">

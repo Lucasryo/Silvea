@@ -40,6 +40,8 @@ pub struct Linha {
     desde: Date,
     versao: i32,
     usuarios: i64,
+    /// Quantas pessoas cabem hoje: o plano, as compradas e o combinado só com ela. Nulo é sem limite.
+    cabem: Option<i32>,
     pub modulos: Vec<String>,
     usada_em: Option<OffsetDateTime>,
     valor: Option<i64>,
@@ -116,7 +118,7 @@ impl Linha {
             "id": self.id, "nome": self.nome, "slug": self.slug, "endereco": format!("{}.{base}", self.slug),
             "area": self.area, "situacao": self.situacao, "passo": self.passo, "aviso": self.aviso,
             "plano": { "id": self.plano_id, "nome": self.plano }, "responsavel": self.responsavel,
-            "desde": self.desde.to_string(), "usuarios": self.usuarios, "modulos": r.funcionam(self.id, &self.plano_id, &self.modulos),
+            "desde": self.desde.to_string(), "usuarios": self.usuarios, "cabem": self.cabem, "modulos": r.funcionam(self.id, &self.plano_id, &self.modulos),
             "usada_em": self.usada_em.and_then(|t| t.format(&Rfc3339).ok()), "versao": self.versao,
             "valor": self.valor, "a_mais": self.a_mais, "a_mais_valor": self.a_mais_valor, "dia_vence": self.dia_vence, "telefone": self.telefone, "email": self.email,
             "pedidos": self.pedidos, "desconto": self.desconto, "em_dia": dia,
@@ -130,7 +132,7 @@ macro_rules! clinicas {
     ($filtro:literal) => {
         concat!(
             "select c.id, c.slug, c.nome, k.plano_id, p.nome as plano, k.area, k.situacao, k.passo, k.aviso, \
-                    k.responsavel, k.desde, k.versao, u.usuarios, u.modulos, u.usada_em, \
+                    k.responsavel, k.desde, k.versao, u.usuarios, teto_do_limite(c.id, 'pessoas') as cabem, u.modulos, u.usada_em, \
                     k.valor, k.a_mais, k.a_mais_valor, k.dia_vence, k.telefone, k.email, \
                     coalesce(s.areas, '{medica}') as areas, coalesce(s.versao, 0) as areas_versao, \
                     coalesce(s.jeito, 'equipe') as jeito, \

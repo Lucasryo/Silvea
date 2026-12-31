@@ -762,6 +762,12 @@ async fn limite_do_plano_e_combinado_a_parte(dono: PgPool) {
         "{p}"
     );
     assert_eq!(perto().await, [b.casas[1].id.to_string()]);
+    // A lista, a ficha e o uso dizem o combinado, e não o número do plano.
+    let cabem = async |rota: &str| {
+        let l = le(&b, &c, rota).await;
+        l["itens"].as_array().unwrap().iter().find(|i| i["id"] == json!(a)).unwrap()["cabem"].as_i64()
+    };
+    assert_eq!((cabem("/plataforma/clinicas").await, cabem("/plataforma/uso").await), (Some(100), Some(100)));
     assert_eq!(pede(&b, &c, "PUT", &casa, Some(e)).await.0, S::CONFLICT);
     let sem = json!({ "versao": v["versao"], "limites": { "pessoas": { "teto": null, "ate": null, "motivo": "Piloto" } } });
     let (_, v) = pede(&b, &c, "PUT", &casa, Some(sem)).await;

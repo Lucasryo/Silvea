@@ -36,6 +36,9 @@ describe('o que falta e o que muda', () => {
     const l = mudaPlano(c({ em_dia: { ...mes('paga', '2026-12-10'), sozinha: true } }), planos, 'Um')!.linhas.join(' ');
     expect(l).toMatch(/Passa de .*250.* para .*100.* por mês/);
     expect(l).toContain('Cabe uma pessoa');
+    // O combinado só com ela continua valendo no plano novo.
+    expect(mudaPlano(c({ cabem: 12 }), planos, 'Um')!.linhas.join(' ')).toContain('Cabem 12 pessoas');
+    expect(mudaPlano(c({ cabem: 5 }), planos, 'Um')!.linhas.join(' ')).toContain('Cabe uma pessoa');
     expect(l).toContain('Deixa de usar 2 recursos');
     expect(l).toContain('valor antigo');
     expect(mudaPlano(c({ valor: 9900 }), planos, 'Um')!.linhas[0]).toContain('combinado');

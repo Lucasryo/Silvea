@@ -46,7 +46,7 @@
     {#key ver}<div class="surge">
       {#if ver === 'dinheiro'}{#await import('./AbaDinheiro.svelte')}<Osso n={5} />{:then { default: AbaDinheiro }}<AbaDinheiro desconta_ja={ja === 'desconto'} {c} {planos} {vai} {ocupado} {onmudou} />{/await}
       {:else if ver === 'chamados'}{#await import('./AbaChamados.svelte')}<Osso n={4} />{:then { default: AbaChamados }}<AbaChamados {c} />{/await}
-      {:else if ver === 'limites'}{#await import('./AbaLimites.svelte')}<Osso n={6} />{:then { default: AbaLimites }}<AbaLimites {c} pessoas_ja={ja === 'pessoas'} />{/await}
+      {:else if ver === 'limites'}{#await import('./AbaLimites.svelte')}<Osso n={6} />{:then { default: AbaLimites }}<AbaLimites {c} {onmexeu} pessoas_ja={ja === 'pessoas'} />{/await}
       {:else if ver === 'ligacoes'}{#await import('./AbaLigacoes.svelte')}<Osso n={4} />{:then { default: AbaLigacoes }}<AbaLigacoes {c} />{/await}
       {:else if ver === 'sistema'}{#await import('./AbaTipo.svelte')}<Osso n={6} />{:then { default: AbaTipo }}<AbaTipo {c} {planos} {onmudou} {onmexeu} />{/await}
       {:else if ver === 'recursos'}{#await import('./DaClinica.svelte')}<Osso n={5} />{:then { default: DaClinica }}<DaClinica {c} todos={ja === 'todos'} onmudou={onmexeu} />{/await}

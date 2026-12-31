@@ -254,8 +254,9 @@ export function pagou(c: Pick<ClinicaDaPlataforma, 'em_dia'>, hoje: string): { t
   return { t: tarde === 0 ? 'Vence hoje' : `Vence em ${diaCurto(mes.vence)}`, tom: '' };
 }
 export const paga = (c: Pick<ClinicaDaPlataforma, 'situacao'>): boolean => c.situacao === 'ativa' || c.situacao === 'atencao';
-/** Quantas pessoas cabem na clínica: as do plano e as que ela comprou a mais. Nulo é sem limite. */
-export function cabem(c: { a_mais?: number }, ate: number | null | undefined): number | null {
+/** Quantas pessoas cabem na clínica: o que o servidor conta, com o combinado só com ela. Sem essa conta, as do plano e as que ela comprou a mais. Nulo é sem limite. */
+export function cabem(c: { a_mais?: number; cabem?: number | null }, ate: number | null | undefined): number | null {
+  if (c.cabem !== undefined) return c.cabem;
   return ate == null ? null : ate + (c.a_mais ?? 0);
 }
 /** O que ela paga por mês hoje: o combinado, ou o preço do plano, mais as pessoas que comprou, menos o desconto que ainda vale. É a mesma conta da Receita. */
@@ -264,7 +265,9 @@ export function mudaPlano(c: ClinicaDaPlataforma, planos: Plano[], id: string): 
   const [de, para] = [planos.find((p) => p.id === c.plano.id), planos.find((p) => p.id === id)];
   if (!de || !para) return null;
   const [antes, depois] = [precoReal(c, planos), precoReal({ ...c, plano: para }, planos)];
-  const cabe = cabem(c, para.usuarios_ate);
+  // O combinado só com ela vence o plano, e continua valendo na troca.
+  const pelo = (p: Plano): number | null => cabem({ a_mais: c.a_mais }, p.usuarios_ate);
+  const cabe = c.cabem !== undefined && c.cabem !== pelo(de) ? c.cabem : pelo(para);
   const menos = para.fora.filter((m) => !de.fora.includes(m)).length;
   const mais = de.fora.filter((m) => !para.fora.includes(m)).length;
   return { nome: para.nome, linhas: [

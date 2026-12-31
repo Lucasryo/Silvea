@@ -15,7 +15,7 @@
   import { posso } from './posso.svelte';
 
   /** Quanto ela usa do plano e o que foi combinado só com ela, por quanto tempo e por quê. */
-  const { c, pessoas_ja = false }: { c: ClinicaDaPlataforma; /** Chega com uma pessoa a mais já escrita. */ pessoas_ja?: boolean } = $props();
+  const { c, onmexeu, pessoas_ja = false }: { c: ClinicaDaPlataforma; onmexeu: () => void; /** Chega com uma pessoa a mais já escrita. */ pessoas_ja?: boolean } = $props();
   type Combinado = NonNullable<LimiteDaCasa['excecao']>;
   const f = new Fonte<{ versao: number; itens: LimiteDaCasa[] }>(() => `/plataforma/clinicas/${c.id}/limites`);
   onMount(async () => {
@@ -46,6 +46,7 @@
     try {
       f.v = await pede<NonNullable<typeof f.v>>('PUT', `/plataforma/clinicas/${c.id}/limites`, { versao: f.v!.versao, limites: { [x.id]: e } }, { repete: false });
       mexe = null;
+      if (x.id === 'pessoas') onmexeu();
       const n = f.v.itens.find((i) => i.id === x.id) ?? x;
       avisos.mostra(e ? `${LIMITES[x.id].t}: ${e.teto === null ? 'sem limite' : quanto(x.id, e.teto)}${e.ate ? ` até ${diaCheio(e.ate)}` : ''}.` : `${LIMITES[x.id].t}: volta a valer o plano.`, volta ? () => void guarda(n, antes, false) : undefined);
     } catch (er) {
@@ -68,7 +69,7 @@
     <div class="linha"><b class="cresce">{LIMITES[x.id]?.t ?? x.nome}</b><span class={{ cheio: x.teto !== null && x.usado >= x.teto }}>{so(x.id, x.usado)}{x.teto === null ? ', sem limite' : ` de ${so(x.id, x.teto)}`}</span>{#if manda}<button class="bt solto" aria-expanded={mexe === x.id} onclick={() => (mexe === x.id ? (mexe = null) : abre(x))}>Mudar</button>{/if}</div>
     {#if x.teto !== null}<i class={{ cheio: x.usado >= x.teto }}><u style:--p={parte(x.usado, x.teto)}></u></i>{/if}
     {#if x.excecao}<small>Combinado{x.excecao.ate ? ` até ${diaCheio(x.excecao.ate)}` : ' sem prazo'}: {x.excecao.motivo}. No plano {x.do_plano === null ? 'não há limite' : x.do_plano === 0 ? 'não há nenhuma' : `são ${so(x.id, x.do_plano)}`}.</small>{/if}
-    {#if mexe === x.id}<form class="pilha caixa surge" onsubmit={(e) => manda_um(e, x)}><div class="par"><label class="campo"><span>Quanto cabe{x.id === 'arquivos_mb' ? ', em MB' : ''}</span><input class="entrada" inputmode="numeric" placeholder="Sem limite" data-foco bind:value={teto} /></label><div class="campo"><span>Por quanto tempo</span><Segmento nome="Por quanto tempo" cheio opcoes={[{ v: 'tempo', t: 'Até um dia' }, { v: 'sempre', t: 'Sem prazo' }]} valor={prazo} onmuda={(v) => (prazo = v)} /></div></div>{#if prazo === 'tempo'}<div class="campo"><span>Último dia</span><Data nome="Último dia do combinado" valor={ate} min={hoje} curto onmuda={(d) => (ate = d)} /></div>{/if}<label class="campo"><span>Por quê</span><input class="entrada" required minlength="3" maxlength="200" bind:value={motivo} /></label><div class="linha quebra"><button class="bt tinta" disabled={indo}>Combinar</button>{#if x.excecao}<button type="button" class="bt" disabled={indo} onclick={() => guarda(x, null)}>Voltar ao plano</button>{/if}<button type="button" class="bt solto" onclick={() => (mexe = null)}>Desistir</button></div></form>{/if}
+    {#if mexe === x.id}<form class="pilha caixa surge" onsubmit={(e) => manda_um(e, x)}><div class="par"><label class="campo"><span>Quanto cabe{x.id === 'arquivos_mb' ? ', em MB' : ''}</span><input class="entrada" inputmode="numeric" placeholder="Sem limite" data-foco bind:value={teto} /></label><div class="campo"><span>Por quanto tempo</span><Segmento nome="Por quanto tempo" cheio opcoes={[{ v: 'tempo', t: 'Até um dia' }, { v: 'sempre', t: 'Sem prazo' }]} valor={prazo} onmuda={(v) => (prazo = v)} /></div></div>{#if prazo === 'tempo'}<div class="campo"><span>Último dia</span><Data nome="Último dia do combinado" valor={ate} min={hoje} curto onmuda={(d) => (ate = d)} /></div>{/if}<label class="campo"><span>Por quê</span><input class="entrada" required minlength="3" maxlength="200" bind:value={motivo} /></label>{#if x.id === 'pessoas'}<p class="apoio">A mensalidade continua a mesma. Para cobrar por isso, combine outro valor em Dinheiro.</p>{/if}<div class="linha quebra"><button class="bt tinta" disabled={indo}>Combinar</button>{#if x.excecao}<button type="button" class="bt" disabled={indo} onclick={() => guarda(x, null)}>Voltar ao plano</button>{/if}<button type="button" class="bt solto" onclick={() => (mexe = null)}>Desistir</button></div></form>{/if}
   </li>{/each}</ul>{/if}
 
 <style>
