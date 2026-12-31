@@ -32,6 +32,9 @@
   const primeiroODaCasa = [...CONSELHOS].sort((a, b) => Number(b === pal.conselho) - Number(a === pal.conselho));
   // O estado é o dos colegas. Quem veio de outro troca as duas letras.
   if (!lido.uf) void le<{ itens: Atende[] }>('/profissionais').then((r) => (uf ||= estadoDosColegas(r.itens.map((x) => x.conselho))), () => {});
+  /** Quem é da gerência só atende com o registro. Aí ninguém ouve que dá para pôr depois. */
+  // svelte-ignore state_referenced_locally
+  const obrigado = comeca?.cargo === 'Gerencia';
   let dura = $state(0);
   /** A primeira sala sem dono. Com uma só, é ela, e nem se pergunta. */
   let sala = $state<Id | ''>((agenda.salas.find((s) => !agenda.profissionais.some((p) => p.sala_id === s.id)) ?? agenda.salas[0])?.id ?? '');
@@ -77,12 +80,12 @@
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => cria(e, fecha)}>
       {#if livres.length}<label class="campo"><span>Já entra no sistema?</span><select class="entrada" value={quem} onchange={(e) => troca(e.currentTarget.value)}><option value="">Não, só atende</option>{#each livres as l (l.id)}<option value={l.id}>Sim, é {l.nome}</option>{/each}</select></label>{/if}
-      {#if comeca?.cargo === 'Gerencia' && !pal.sozinho}<p class="apoio">Continua na gerência e passa a ler e escrever prontuário enquanto tiver agenda. Por isso o registro no conselho é obrigatório.</p>{/if}
+      {#if obrigado && !pal.sozinho}<p class="apoio">Continua na gerência e passa a ler e escrever prontuário enquanto tiver agenda. Por isso o registro no conselho é obrigatório.</p>{/if}
       <label class="campo"><span>Nome</span><input class="entrada" required minlength="2" maxlength="120" autocomplete="off" data-foco bind:value={nome} placeholder="Como sai no papel" /></label>
       <div class={['campo registro', { falta }]} bind:this={bloco}><span>Conselho</span><div class="opcoes" role="group" aria-label="Conselho">{#each primeiroODaCasa as c (c)}<button type="button" class="pilula" aria-pressed={conselho === c} aria-describedby={falta ? 'falta-conselho' : undefined} onclick={() => (conselho = conselho === c ? '' : c)}>{c}</button>{/each}</div>
       {#if conselho}<div class="dois surge"><label class="campo"><span>Número</span><input id="numero-conselho" class="entrada" aria-invalid={(falta && !numero.trim()) || undefined} aria-describedby={falta ? 'falta-conselho' : undefined} maxlength="20" autocomplete="off" value={numero} oninput={(e) => (numero = e.currentTarget.value = maiuscula(e.currentTarget.value))} /></label><label class="campo"><span>Estado</span><input id="uf-conselho" class="entrada" aria-invalid={(falta && uf.length !== 2) || undefined} aria-describedby={falta ? 'falta-conselho' : undefined} maxlength="2" autocomplete="off" value={uf} oninput={(e) => (uf = e.currentTarget.value = maiuscula(e.currentTarget.value.replace(/[^a-z]/gi, '')))} /></label></div>
-        {#if !numero.trim() && !falta && !pal.sozinho}<p class="miudo">Sem o número agora? Toque em {conselho} de novo e ponha depois, em Equipe.</p>{/if}
-      {:else if !falta}<p class="miudo">{pal.receita ? 'Quem receita precisa do registro. Quem não receita pode pôr depois, em Equipe.' : 'Quem assina papel precisa do registro. Dá para pôr depois, em Equipe.'}</p>{/if}
+        {#if !numero.trim() && !falta && !obrigado && !pal.sozinho}<p class="miudo">Sem o número agora? Toque em {conselho} de novo e ponha depois, em Equipe.</p>{/if}
+      {:else if !falta && !obrigado}<p class="miudo">{pal.receita ? 'Quem receita precisa do registro. Quem não receita pode pôr depois, em Equipe.' : 'Quem assina papel precisa do registro. Dá para pôr depois, em Equipe.'}</p>{/if}
       {#if falta}<p id="falta-conselho" class="erro" role="alert">{erro}</p>{/if}</div>
       {#if agenda.salas.length > 1}<label class="campo"><span>Sala</span><select class="entrada" bind:value={sala}><option value="">Sem sala fixa</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></label>{/if}
       <div class="linha larga"><span class="rotulo">Quanto dura a {pal.ato}</span><Passo nome="Duração" texto={dura ? duracao(dura) : 'Como a clínica'} menos={dura > 0} mais={dura < 120} onmenos={() => (dura = dura <= 15 ? 0 : dura - 5)} onmais={() => (dura = dura ? dura + 5 : 15)} /></div>

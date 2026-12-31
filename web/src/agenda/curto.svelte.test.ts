@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../nucleo/api', async (o) => ({ ...(await o<object>()), le: async () => ({ itens: [], tipos: [], salas: [], equipamentos: [], proximos: [] }) }));
 vi.mock('./quanto.svelte', () => ({ quanto: { busca: () => {}, de: () => null } }));
 
+import { ErroApi } from '../nucleo/api';
 import { sessao } from '../nucleo/sessao.svelte';
+import { instante } from '../nucleo/tempo';
 import type { Eu, Profissional } from '../nucleo/tipos';
 import { recente } from '../pecas/recente.svelte';
 import { agenda } from './estado.svelte';
@@ -90,6 +92,21 @@ describe('Marcar sem a hora dita', () => {
     await unmount(janela!);
     await abre({ repete: true });
     expect(tem('Dia')).toBe(true);
+  });
+  it('outra pessoa marcou a mesma hora primeiro: a janela fica nela, e não encaixa numa hora livre', async () => {
+    const dia = '2027-01-06';
+    vi.spyOn(agenda, 'leu').mockReturnValue(true);
+    vi.spyOn(agenda, 'abertas').mockReturnValue([{ de: 480, ate: 720 }]);
+    marca.mockImplementation((async () => {
+      agenda.comps.set('dela', { id: 'dela', paciente: { id: 'rui', nome: 'Rui' }, profissional_id: 'marina', sala_id: 's1', tipo_id: 'consulta', inicio: instante(dia, 480, sessao.fuso), fim: instante(dia, 525, sessao.fuso), situacao: 'marcado', versao: 1 } as never);
+      return new ErroApi(409, 'horario_ocupado', 'Este horário já tem alguém.');
+    }) as never);
+    await abre({ min: undefined as never, dia, paciente: { id: 'joao', nome: 'João Pereira' }, tipo_id: 'consulta' });
+    await vi.waitFor(() => { flushSync(); expect(botao('Marcar às 08:00')).toBeTruthy(); });
+    document.querySelector<HTMLFormElement>('#marcar')!.dispatchEvent(new SubmitEvent('submit', { cancelable: true, bubbles: true }));
+    await vi.waitFor(() => { flushSync(); expect(texto()).toContain('Rui está neste horário'); });
+    expect(texto()).toContain('Encaixar às 08:00');
+    agenda.comps.delete('dela');
   });
 });
 

@@ -469,7 +469,7 @@
       {#if a.compromisso_id && sessao.eu?.convenios}{#await import('../convenios/Aviso.svelte') then { default: AvisoConvenio }}<AvisoConvenio compromisso={a.compromisso_id} linha />{/await}{/if}
       {#if falta[0]}<button class="bt solto falta" onclick={(e) => (falta.length > 1 ? (pop = { q: 'falta', de: origemDe(e) }) : resolve(falta[0]!, origemDe(e)))}><i></i>Falta: {falta[0].texto[0]!.toLowerCase()}{falta[0].texto.slice(1)}{falta.length > 1 ? ` e mais ${falta.length - 1}` : ''}</button>
       {:else}<span class="linha certo tudo">Tudo no lugar</span>{/if}
-      <button class="bt tinta" onclick={(e) => (pop = { q: 'encerrar', de: origemDe(e) })}>Encerrar<span class="resto"> atendimento</span></button>
+      <button class="bt tinta" onclick={(e) => (pop = { q: 'encerrar', de: origemDe(e) })}><span>Encerrar<span class="resto"> atendimento</span></span></button>
     </div>
   </footer>
 {/if}

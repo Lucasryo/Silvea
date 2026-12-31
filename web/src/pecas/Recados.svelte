@@ -23,8 +23,11 @@
     const j = carta, r = caixa.getBoundingClientRect();
     caixa.classList.toggle('alto', Boolean(j && j.offsetTop + j.offsetHeight > r.top && j.offsetTop < r.bottom && j.offsetLeft < r.right && j.offsetLeft + j.offsetWidth > r.left));
   }
-  // A janela cresce quando a lista dela chega.
-  const olhoDaCarta = new ResizeObserver(desvia);
+  // A janela cresce quando a lista dela chega, e só depois ela mesma se ajeita na tela: vale medir no quadro seguinte também.
+  const olhoDaCarta = new ResizeObserver(() => {
+    desvia();
+    requestAnimationFrame(desvia);
+  });
   /** Sobe para a camada de cima, dentro da janela aberta: fora dela o recado aparece, mas não aceita toque. */
   function aloja(): void {
     const onde = palco(document.querySelectorAll('dialog'), document.activeElement) ?? casa;

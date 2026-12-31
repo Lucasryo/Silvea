@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { tick } from 'svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { parado } from '../nucleo/parado.svelte';
   import { presa } from '../nucleo/presa.svelte';
@@ -21,10 +21,10 @@
   const eu = $derived(sessao.eu!.usuario);
   const nome = $derived(primeiro(eu.nome));
   let campo = $state<HTMLInputElement>();
-  /** Quem abriu a clínica pelo site ainda não criou o PIN: pedir um seria pedir o que não existe. */
+  /** Quem nunca criou o PIN não ouve falar dele: vai direto à senha. */
   const temPin = $derived(eu.tem_pin !== false);
-  let quer = $state<'pin' | 'senha'>(untrack(() => (temPin ? 'pin' : 'senha')));
-  const por = $derived(sessao.venceu ? 'senha' : quer);
+  let quer = $state<'pin' | 'senha'>('pin');
+  const por = $derived(sessao.venceu || !temPin ? 'senha' : quer);
   let falta = $state.raw<Falta | null>(null);
   let v = $state('');
   let erro = $state('');
