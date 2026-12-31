@@ -121,7 +121,9 @@ impl Linha {
         let mut v = self.de_antes.as_ref()?.0.clone();
         let nomes = |m: &Value| m.as_str().and_then(acha).map(|m| m.nome);
         let leva: Vec<&str> = v["leva"].as_array().into_iter().flatten().filter_map(nomes).collect();
+        let ids = v["leva"].clone();
         v["leva"] = json!(leva);
+        v["leva_ids"] = ids;
         Some(v)
     }
     fn json(&self, base: &str, r: &Regua, uso: Option<&[i64; 14]>, dia: Option<&J<Value>>) -> Value {

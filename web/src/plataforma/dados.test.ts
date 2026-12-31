@@ -68,7 +68,7 @@ it('o histórico conta o que mudou nos recursos, no plano e no dinheiro', () => 
   expect(d('marcou_mensalidade', { mes: '2026-12-01', situacao: 'perdoada', valor: 100, como: null })).toBe('perdoou a mensalidade de dezembro');
   expect(d('mudou_plano', { nome: 'Um', criou: false, preco: { de: 100, para: 100 }, ate: { de: 3, para: null }, site: true, saiu: [], entrou: [] })).toBe('mudou o plano Um: de até 3 pessoas para sem limite de pessoas e o que o site diz dele');
   expect(d('mudou_dados', { quais: ['cnpj', 'email'] })).toBe('mudou os dados da Silvea no site: CNPJ e e-mail');
-  expect(ficouCom({ limites: { pessoas: 5, ia_mes: null }, leva: ['Estoque'], valor: true })).toBe('até 5 pessoas, ajudas da IA sem limite, Estoque e o preço de antes');
+  expect(ficouCom({ limites: { pessoas: 5, ia_mes: null }, leva: ['Estoque'], leva_ids: [], valor: true })).toBe('até 5 pessoas, ajudas da IA sem limite, Estoque e o preço de antes');
   expect(d('mudou_planos_do_site', { de: ['Um'], para: ['Dois', 'Um'], destaque: 'Um' })).toBe('deixou no site Dois e Um, com o Um em destaque');
   expect(d('mudou_plano', { nome: 'Um', criou: false, preco: { de: 100, para: 100 }, saiu: ['Estoque'], entrou: [] })).toBe('mudou o plano Um: perdeu Estoque');
 });

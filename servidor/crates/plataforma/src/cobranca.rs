@@ -101,6 +101,18 @@ impl QuemJaEsta {
     }
 }
 
+/// O que as clínicas do plano guardam antes de uma mudança. Depois dela, `continua` diz se nada disso se perdeu: o que
+/// melhora apaga o guardado, e o Desfazer não teria como devolver.
+pub struct Guardados(Value);
+impl Guardados {
+    pub async fn le(tx: &mut Tx, plano: &str) -> Resposta<Self> {
+        Ok(Self(sqlx::query_scalar("select guardados_do_plano($1)").bind(plano).fetch_one(&mut **tx).await?))
+    }
+    pub async fn continua(&self, tx: &mut Tx) -> Resposta<bool> {
+        Ok(sqlx::query_scalar("select continua_guardado($1)").bind(&self.0).fetch_one(&mut **tx).await?)
+    }
+}
+
 /// Cria ou muda um plano. O que sai do plano sai na hora de quem está nele, menos de quem ganhou à parte ou ficou como estava.
 pub async fn muda_plano(
     State(casa): State<Casa>,
@@ -135,6 +147,7 @@ pub async fn muda_plano(
         return Err(Erro::VersaoAntiga);
     }
     p.quem_ja_esta.avisa(&mut tx).await?;
+    let guardados = Guardados::le(&mut tx, &id).await?;
     let novo: Plano = sqlx::query_as(
         "insert into planos as p (id, nome, preco, usuarios_ate, fora, pessoa_a_mais, para, resolve) \
            values ($1, $2, $3, $4, $5, $7, nullif($8, ''), nullif($9, '')) \
@@ -167,6 +180,7 @@ pub async fn muda_plano(
         "entrou": nomes(velho.iter().filter(|m| !fora.contains(m)).collect()),
     });
     historia(&mut tx, &q, "mudou_plano", None, detalhe).await?;
+    let desfaz = guardados.continua(&mut tx).await?;
     let mexeu = velho != fora.as_slice();
     if mexeu {
         publica(&mut tx, Uuid::nil(), "modulos", Uuid::nil(), novo.versao).await?;
@@ -175,7 +189,9 @@ pub async fn muda_plano(
     if mexeu {
         casa.app.esquece_modulos_de_todas();
     }
-    Ok(Json(json!(novo)))
+    let mut v = json!(novo);
+    v["desfaz"] = json!(desfaz);
+    Ok(Json(v))
 }
 
 #[derive(Deserialize)]

@@ -43,9 +43,13 @@ describe('o que falta e o que muda', () => {
     expect(l).toContain('valor antigo');
     expect(mudaPlano(c({ valor: 9900 }), planos, 'Um')!.linhas[0]).toContain('combinado');
     // O que ficou de quando o plano mudou não vai junto na troca.
-    const l3 = mudaPlano(c({ cabem: 12, valor: 9900, de_antes: { limites: { pessoas: 12 }, leva: [], valor: true } }), planos, 'Um')!.linhas.join(' ');
+    const l3 = mudaPlano(c({ cabem: 12, valor: 9900, de_antes: { limites: { pessoas: 12 }, leva: [], leva_ids: [], valor: true } }), planos, 'Um')!.linhas.join(' ');
     expect(l3).toContain('Cabe uma pessoa');
     expect(l3).not.toContain('combinado');
+    // O recurso guardado ela usa hoje: na troca perde, e não ganha.
+    const noUm = c({ plano: { id: 'Um', nome: 'Um' }, de_antes: { limites: {}, leva: ['A'], leva_ids: ['a'], valor: false } });
+    expect(mudaPlano(noUm, planos, 'Dois')!.linhas.join(' ')).toContain('Ganha 1 recurso');
+    expect(mudaPlano(noUm, [...planos, plano('Tres', 100, 5, ['a', 'b'])], 'Tres')!.linhas.join(' ')).toContain('Deixa de usar 1 recurso');
   });
 });
 

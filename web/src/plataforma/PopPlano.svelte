@@ -65,7 +65,8 @@
   const sobe = (id: string): string[] => { const d = todos?.find((r) => r.id === id)?.depende; return d ? [id, ...sobe(d)] : [id]; };
   const vira = (id: string): void => void (fora = fora.includes(id) ? fora.filter((x) => !sobe(id).includes(x)) : [...fora, ...(todos ?? []).map((r) => r.id).filter((x) => !fora.includes(x) && sobe(x).includes(id))]);
   type Escrito = Pick<Plano, 'versao' | 'nome' | 'preco' | 'usuarios_ate' | 'pessoa_a_mais' | 'fora'> & { para: string; resolve: string; quem_ja_esta: 'fica' | 'muda' | 'segue' };
-  const poe = (id: string, c: Escrito): Promise<Plano> => pede<Plano>('PUT', `/plataforma/planos/${id}`, c, { repete: false });
+  /** `desfaz` falso: a mudança apagou o que alguma clínica guardava, e o Desfazer não devolveria. */
+  const poe = (id: string, c: Escrito): Promise<Plano & { desfaz?: boolean }> => pede('PUT', `/plataforma/planos/${id}`, c, { repete: false });
   async function guarda(fecha: () => void): Promise<void> {
     const id = p?.id ?? slugDe(nome);
     // O Desfazer se toca com a janela já fechada, e aí `p` não existe mais.
@@ -77,8 +78,7 @@
       const g = await poe(id, { versao: p?.versao ?? 0, nome: nome.trim(), preco: v!, usuarios_ate: n, pessoa_a_mais: mais, fora, para: para.trim(), resolve: resolve.trim(), quem_ja_esta: menos ? quem : 'fica' });
       onplano(g);
       fecha();
-      // Quem largou o que tinha guardado não o recebe de volta: aí não há o que desfazer.
-      const volta = era && !(menos && quem === 'muda' && suas.some((c) => c.de_antes));
+      const volta = era && g.desfaz !== false;
       avisos.mostra(era ? `Plano ${g.nome} mudado${g.no_site ? ', e o site já mostra' : ''}.` : `Plano ${g.nome} criado.`, volta ? () => void poe(id, { versao: g.versao, nome: era.nome, preco: era.preco, usuarios_ate: era.usuarios_ate, pessoa_a_mais: era.pessoa_a_mais, fora: era.fora, para: era.para ?? '', resolve: era.resolve ?? '', quem_ja_esta: 'segue' }).then(onplano, (e: unknown) => avisos.ruim(recado(e))) : undefined);
     } catch (e) {
       erro = recado(e);

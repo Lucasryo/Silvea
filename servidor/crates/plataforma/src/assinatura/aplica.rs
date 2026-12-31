@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use nucleo::{Erro, Resposta, banco::Tx, eventos::publica};
 use serde_json::{Value, json};
-use sqlx::FromRow;
+use sqlx::{FromRow, types::Json as J};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -177,6 +177,8 @@ struct Combinado {
     #[sqlx(flatten)]
     c: Contrato,
     valor: Option<i64>,
+    /// `valor` é o preço que ela já tinha, e não um combinado de alguém com ela.
+    valor_de_antes: bool,
     a_mais: i32,
     a_mais_valor: i64,
 }
@@ -329,9 +331,18 @@ pub async fn aplica(
     perguntada_em: OffsetDateTime,
 ) -> Resposta<()> {
     let mut tx = casa.tx().await?;
+    // Quem muda um plano segura o plano e depois os contratos dele. Aqui é a mesma ordem, e o preço não muda no meio da conta.
+    sqlx::query(
+        "select 1 from planos where id in (select plano_id from contratos where clinica_id = $1 \
+           union select plano_id from assinatura_mudancas where clinica_id = $1 and situacao in ('aberta', 'marcada') \
+           union select plano_id from assinatura_tentativas where clinica_id = $1) order by id for share",
+    )
+    .bind(clinica)
+    .execute(&mut *tx)
+    .await?;
     // Sempre nesta ordem: contrato e depois assinatura.
     let k: Combinado = sqlx::query_as(
-        "select situacao, plano_id, teste_ate, aviso, por_cobranca, valor, a_mais, a_mais_valor from contratos where clinica_id = $1 for update",
+        "select situacao, plano_id, teste_ate, aviso, por_cobranca, valor, valor_de_antes, a_mais, a_mais_valor from contratos where clinica_id = $1 for update",
     )
     .bind(clinica)
     .fetch_optional(&mut *tx)
@@ -388,7 +399,6 @@ pub async fn aplica(
     let dado = if comecou { prometido(&mut tx, clinica).await? } else { None };
     // Desconto que alguém da Silvea deu já está no contrato. O do cupom entra agora, com o código como motivo.
     let cupom = dado.as_ref().and_then(|(p, codigo)| codigo.as_ref().map(|c| (p, c)));
-    let do_contrato = n != k.c || cupom.is_some() || vale.is_some();
     let outro_plano = n.plano_id != k.c.plano_id;
     // Quem troca por aqui leva o desconto junto, no mesmo valor e até o mesmo dia. Quem assina de novo começa do zero.
     let zera = outro_plano && vale.is_none();
@@ -397,11 +407,31 @@ pub async fn aplica(
         None if zera => (0, 0),
         None => (k.a_mais, k.a_mais_valor),
     };
+    // Começou ou trocou no plano que assinou: vale o que a clínica leu e aceitou, mesmo que o plano tenha piorado de lá para cá.
+    let aceito = if (comecou || vale.is_some()) && a.plano_id.as_deref() == Some(n.plano_id.as_str()) {
+        aceitou(&mut tx, clinica, &n.plano_id, vale.map(|m| m.id), a_mais_valor).await?
+    } else {
+        None
+    };
+    let combinado = !outro_plano && k.valor.is_some() && !k.valor_de_antes;
+    let (valor, valor_de_antes) = match &aceito {
+        Some(x) if !combinado => (x.valor.filter(|v| *v != x.preco), x.valor.is_some_and(|v| v != x.preco)),
+        _ if outro_plano => (None, false),
+        _ => (k.valor, k.valor_de_antes),
+    };
+    let (limites, leva) = aceito.map_or_else(|| (J(json!({})), vec![]), |x| (x.limites, x.leva));
+    let do_contrato = n != k.c
+        || cupom.is_some()
+        || vale.is_some()
+        || (valor, valor_de_antes) != (k.valor, k.valor_de_antes);
     if do_contrato {
+        sqlx::query("select set_config('app.o_de_antes', 'sim', true)").execute(&mut *tx).await?;
         // O valor combinado e o desconto eram do plano de antes: no novo vale o que a clínica viu e aceitou pagar.
         let versao: i32 = sqlx::query_scalar(
             "update contratos set situacao = $2, plano_id = $3, teste_ate = $4, aviso = $5, por_cobranca = $6, \
-               valor = case when $7 then null else valor end, \
+               valor = $14, valor_de_antes = $15, \
+               limites_de_antes = case when $7 then $16 else limites_de_antes end, \
+               leva_de_antes = case when $7 then $17 else leva_de_antes end, \
                desconto = case when $8::bigint is not null then $8 when $11 then null else desconto end, \
                desconto_ate = case when $8::bigint is not null then $9 when $11 then null else desconto_ate end, \
                desconto_motivo = case when $8::bigint is not null then $10 when $11 then null else desconto_motivo end, \
@@ -421,8 +451,13 @@ pub async fn aplica(
         .bind(zera)
         .bind(a_mais)
         .bind(a_mais_valor)
+        .bind(valor)
+        .bind(valor_de_antes)
+        .bind(limites)
+        .bind(leva)
         .fetch_one(&mut *tx)
         .await?;
+        sqlx::query("select set_config('app.o_de_antes', '', true)").execute(&mut *tx).await?;
         publica(&mut tx, clinica, "cache", clinica, versao).await?;
         if outro_plano {
             publica(&mut tx, clinica, "modulos", clinica, versao).await?;
@@ -434,7 +469,6 @@ pub async fn aplica(
             json!({ "situacao": c.situacao, "plano": c.plano_id, "valor": valor, "aviso": c.aviso,
                 "assinatura": a.situacao, "cobra": a.valor })
         };
-        let valor = k.valor.filter(|_| !outro_plano);
         let mut d = json!({ "de": diz(&k.c, k.valor, &g.a), "para": diz(&n, valor, &a) });
         if let Some((_, c)) = cupom {
             d["cupom"] = json!(c);
@@ -446,6 +480,39 @@ pub async fn aplica(
         casa.app.esquece(clinica).await;
     }
     Ok(())
+}
+
+/// O que a clínica aceitou no plano em que está entrando, ao lado do que ele é hoje.
+#[derive(FromRow)]
+struct Aceito {
+    /// Só o plano, por mês, sem o desconto.
+    valor: Option<i64>,
+    preco: i64,
+    limites: J<Value>,
+    leva: Vec<String>,
+}
+async fn aceitou(
+    tx: &mut Tx,
+    clinica: Uuid,
+    plano: &str,
+    troca: Option<Uuid>,
+    a_mais_valor: i64,
+) -> Resposta<Option<Aceito>> {
+    let a = sqlx::query_as(
+        "select nullif(greatest(coalesce(a.volta_para, a.valor) - $4, 0), 0) as valor, p.preco, f.limites, f.leva \
+         from assinaturas a join planos p on p.id = $2, \
+           lateral (select case when $3::uuid is not null then (select m.do_plano from assinatura_mudancas m where m.id = $3) \
+             else (select t.do_plano from assinatura_tentativas t where t.clinica_id = $1 and t.situacao = 'paga' and t.plano_id = $2 \
+               order by t.criada_em desc limit 1) end as v) x, \
+           lateral ficou_do_aceito(x.v, p) f where a.clinica_id = $1",
+    )
+    .bind(clinica)
+    .bind(plano)
+    .bind(troca)
+    .bind(a_mais_valor)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(a)
 }
 
 /// Leva adiante a troca de plano da clínica, se houver uma. Devolve a que mudou de passo.

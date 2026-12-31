@@ -10,7 +10,7 @@
 
   /** O que cabe em cada plano, lado a lado. Escreve na casa e sai: guardou, e dá para voltar. Vazio é sem limite. */
   const { planos, onplano }: { planos: Plano[]; onplano: (p: Plano) => void } = $props();
-  interface Um { versao: number; limites: Limites }
+  interface Um { /** Falso: a mudança apagou o que alguém guardava, e não se desfaz. */ desfaz?: boolean; versao: number; limites: Limites }
   let v = $state.raw<Record<string, Um>>({});
   let erro = $state('');
   const manda = $derived(posso('cobranca'));
@@ -32,7 +32,7 @@
       // É a mesma conta do limite de pessoas do plano, e a versão subiu: a ficha do plano não pode abrir velha.
       const agora = v[p.id]!;
       onplano({ ...p, versao: agora.versao, usuarios_ate: agora.limites.pessoas ?? null });
-      avisos.mostra(`${p.nome}: ${LIMITES[id].t.toLowerCase()}, ${n === null ? 'sem limite' : noCampo(id, n) + (id === 'arquivos_mb' ? ' GB' : '')}.`, volta ? () => void guarda(p, id, antes.limites[id] ?? null, false) : undefined);
+      avisos.mostra(`${p.nome}: ${LIMITES[id].t.toLowerCase()}, ${n === null ? 'sem limite' : noCampo(id, n) + (id === 'arquivos_mb' ? ' GB' : '')}.`, volta && r?.desfaz !== false ? () => void guarda(p, id, antes.limites[id] ?? null, false) : undefined);
     } catch (e) {
       avisos.ruim(recado(e));
       if (ehErro(e, 'versao_antiga')) await carrega();

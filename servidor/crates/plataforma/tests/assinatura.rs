@@ -799,3 +799,45 @@ async fn chave_de_outra_conta_nao_tranca_quem_ia_assinar(dono: PgPool) {
     confere(&b).await;
     assert_eq!(contrato(&b).await, fica("ativa", "clinica", false));
 }
+
+/// A página abriu num preço, o plano piorou antes de o pagamento entrar, e vale o que ela aceitou. Quando assina de novo por
+/// menos, o preço velho não fica no contrato.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vale_o_preco_que_a_clinica_aceitou(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let guardado = async || {
+        um::<Value>(
+            &b,
+            "select jsonb_build_array(plano_id, valor, valor_de_antes, limites_de_antes, leva_de_antes) from contratos where clinica_id = $1",
+        )
+        .await
+    };
+    let receita = async || {
+        um::<i64>(&b, "select para from plataforma_receita where clinica_id = $1 order by n desc limit 1")
+            .await
+    };
+    let boleto = s.emite_boleto(&abre(&b, 0, "clinica").await);
+    confere(&b).await;
+    roda(
+        &b,
+        "update planos set preco = 350, usuarios_ate = 50, fora = fora || '{estoque}' where id = 'clinica'",
+    )
+    .await;
+    s.paga_o_atraso(&boleto);
+    confere(&b).await;
+    assert_eq!(guardado().await, json!(["clinica", 200, true, { "pessoas": 200 }, ["estoque"]]));
+    assert_eq!(receita().await, 200);
+
+    // Ela assina, e o plano barateia: o cartão segue nos 200, e o contrato também.
+    roda(&b, "update planos set preco = 150 where id = 'clinica'").await;
+    assert_eq!((guardado().await[1].clone(), receita().await), (json!(200), 200));
+
+    s.cancela_no_fim(&boleto);
+    s.avanca_mes(&boleto);
+    confere(&b).await;
+    assert_eq!(le(&b, 0).await["planos"][1]["valor"], 150);
+    assina(&b, &s, 0, "clinica").await;
+    assert_eq!(le(&b, 0).await["assinatura"]["valor"], 150);
+    let g = guardado().await;
+    assert_eq!((&g[1], &g[2], receita().await), (&Value::Null, &json!(false), 150), "{g}");
+}

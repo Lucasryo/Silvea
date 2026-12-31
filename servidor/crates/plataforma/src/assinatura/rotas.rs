@@ -210,7 +210,7 @@ pub(super) async fn monta(casa: &Casa, clinica: Uuid) -> Resposta<Value> {
     // A descida já marcada: até o dia dela, tudo o que a tela mostra é o plano de agora.
     let troca: Option<J<Value>> = sqlx::query_scalar(
         "select jsonb_build_object('plano', jsonb_build_object('id', p.id, 'nome', p.nome), 'a_mais', m.a_mais, 'valor', m.valor, \
-           'em', m.vale_em, 'ate', case when x.teto is null then limite_do_contrato(k, p, 'pessoas') else (x.teto #>> '{}')::int end + m.a_mais) \
+           'em', m.vale_em, 'ate', case when x.teto is null then limite_da_troca(m, k, p, 'pessoas') else (x.teto #>> '{}')::int end + m.a_mais) \
          from assinatura_mudancas m join planos p on p.id = m.plano_id join contratos k on k.clinica_id = m.clinica_id, lateral limite_a_parte(m.clinica_id, 'pessoas') as x(teto) where m.clinica_id = $1 and m.situacao = 'marcada'",
     )
     .bind(clinica)

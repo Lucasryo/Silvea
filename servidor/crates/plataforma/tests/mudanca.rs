@@ -655,3 +655,51 @@ async fn quem_entra_durante_a_troca_le_o_teto_que_ficou(dono: PgPool) {
     let ((st, v), ()) = tokio::join!(entra_gente(&b, 90), aperta);
     assert_eq!((st, codigo(&v)), (S::CONFLICT, "limite_do_plano"), "{v}");
 }
+
+/// Entre marcar a descida e ela valer, o plano piorou em tudo. A clínica fica com o que leu e aceitou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_troca_marcada_vale_como_foi_aceita(dono: PgPool) {
+    let (b, s, a) = cena(dono).await;
+    assert_eq!(muda(&b, "rede", 0).await.0, S::OK);
+    assert_eq!(muda(&b, "clinica", 1).await.0, S::OK);
+    assert_eq!(contrato(&b).await, fica("rede", 0, 0, 9));
+    roda(
+        &b,
+        "update planos set preco = 4500, usuarios_ate = 2, fora = fora || '{estoque}' where id = 'clinica'",
+    )
+    .await;
+    assert_eq!(contrato(&b).await, fica("rede", 0, 0, 9), "o teto não cai para quem ainda está no maior");
+    assert_eq!(le(&b).await["troca"]["ate"], 9);
+
+    s.avanca_mes(&a);
+    confere(&b).await;
+    assert_eq!(contrato(&b).await, fica("clinica", 1, 400, 9));
+    let ficou: Value = um(
+        &b,
+        "select jsonb_build_array(valor, valor_de_antes, limites_de_antes, leva_de_antes) from contratos where clinica_id = $1",
+    )
+    .await;
+    assert_eq!(ficou, json!([3000, true, { "pessoas": 8 }, ["estoque"]]));
+    assert_eq!((preco_la(&s, &a), receita(&b).await), (3400, 3400));
+    let linhas: Value = um(
+        &b,
+        "select jsonb_agg(para order by n) from plataforma_receita where clinica_id = $1 and quando >= (select min(criada_em) from assinatura_mudancas where clinica_id = $1)",
+    )
+    .await;
+    assert_eq!(linhas, json!([6000, 3400]), "a receita não anota um preço que ninguém pagou");
+    let c = entra(&b).await;
+    let (_, _, v) = b.pede_cru("painel", Some(&c), "GET", "/plataforma/assinaturas", None).await;
+    assert_eq!((&v["itens"][0]["valor"], &v["itens"][0]["valor_contrato"]), (&json!(3400), &json!(3400)));
+
+    // Sem piorar, a troca não deixa nada guardado, e o que havia do plano de antes não vai junto.
+    assert_eq!(muda(&b, "essencial", 0).await.0, S::OK);
+    s.avanca_mes(&a);
+    confere(&b).await;
+    assert_eq!(contrato(&b).await, fica("essencial", 0, 0, 6));
+    let limpo: bool = um(
+        &b,
+        "select valor is null and not valor_de_antes and limites_de_antes = '{}' and leva_de_antes = '{}' from contratos where clinica_id = $1",
+    )
+    .await;
+    assert!(limpo);
+}

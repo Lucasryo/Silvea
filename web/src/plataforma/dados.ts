@@ -269,6 +269,11 @@ export function cabem(c: { a_mais?: number; cabem?: number | null }, ate: number
 }
 /** O que ela paga por mês hoje: o combinado, ou o preço do plano, mais as pessoas que comprou, menos o desconto que ainda vale. É a mesma conta da Receita. */
 /** O que acontece se ela for para outro plano, dito antes de valer: o preço, quantas pessoas cabem, os recursos e o cartão. */
+/** Quantos recursos saem e entram na troca. O que ela guardou do plano de antes (`leva`) ela usa hoje, e a troca não leva junto. */
+export function trocaDeRecursos(de: Plano, para: Plano, leva: string[] = []): { menos: number; mais: number } {
+  const sem = de.fora.filter((m) => !leva.includes(m));
+  return { menos: para.fora.filter((m) => !sem.includes(m)).length, mais: sem.filter((m) => !para.fora.includes(m)).length };
+}
 export function mudaPlano(c: ClinicaDaPlataforma, planos: Plano[], id: string): { nome: string; linhas: string[] } | null {
   const [de, para] = [planos.find((p) => p.id === c.plano.id), planos.find((p) => p.id === id)];
   if (!de || !para) return null;
@@ -278,8 +283,7 @@ export function mudaPlano(c: ClinicaDaPlataforma, planos: Plano[], id: string): 
   // O combinado só com ela vence o plano, e continua valendo na troca.
   const pelo = (p: Plano): number | null => cabem({ a_mais: c.a_mais }, p.usuarios_ate);
   const cabe = c.cabem !== undefined && c.cabem !== pelo(de) && c.de_antes?.limites.pessoas === undefined ? c.cabem : pelo(para);
-  const menos = para.fora.filter((m) => !de.fora.includes(m)).length;
-  const mais = de.fora.filter((m) => !para.fora.includes(m)).length;
+  const { menos, mais } = trocaDeRecursos(de, para, c.de_antes?.leva_ids);
   return { nome: para.nome, linhas: [
     antes === depois ? (valor === null ? `Continua pagando ${reais(antes)} por mês.` : `Continua pagando ${reais(antes)} por mês, porque o valor é combinado.`) : `Passa de ${reais(antes)} para ${reais(depois)} por mês.`,
     cabe === null ? 'Fica sem limite de pessoas.' : `${cabe === 1 ? 'Cabe uma pessoa' : `Cabem ${cabe} pessoas`}, e ${plural(c.usuarios, 'usa', 'usam')} hoje.`,

@@ -1130,7 +1130,10 @@ async fn quem_ja_esta_no_plano_fica_como_estava(dono: PgPool) {
     let f = ficha(a).await;
     assert_eq!(
         (&f["valor"], &f["de_antes"]),
-        (&json!(10_000), &json!({ "limites": { "pessoas": 3 }, "leva": ["Estoque"], "valor": true }))
+        (
+            &json!(10_000),
+            &json!({ "limites": { "pessoas": 3 }, "leva": ["Estoque"], "leva_ids": ["estoque"], "valor": true })
+        )
     );
     assert_eq!(f["cabem"], 3, "a lista conta o limite que ela tem, e não o do plano");
     let f = ficha(teste).await;
@@ -1181,7 +1184,7 @@ async fn quem_ja_esta_no_plano_fica_como_estava(dono: PgPool) {
     muda(9_000, Some(1), &["estoque", "repasses"], Some("fica")).await;
     let (st, v) = pede(&b, &c, "PATCH", &casa, Some(segue().await)).await;
     assert_eq!(st, S::OK, "{v}");
-    assert_eq!(v["de_antes"], json!({ "limites": {}, "leva": [], "valor": true }));
+    assert_eq!(v["de_antes"], json!({ "limites": {}, "leva": [], "leva_ids": [], "valor": true }));
     roda(&b, "update assinaturas set situacao = 'cancelada'").await;
     let (_, v) = pede(&b, &c, "PATCH", &casa, Some(segue().await)).await;
     assert_eq!((&v["de_antes"], &v["valor"]), (&Value::Null, &Value::Null), "{v}");
@@ -1199,4 +1202,62 @@ async fn quem_ja_esta_no_plano_fica_como_estava(dono: PgPool) {
     let m = json!({ "versao": v["versao"], "limites": { "pessoas": 1 } });
     assert_eq!(pede(&b, &c, "PUT", r, Some(m)).await.0, S::OK);
     assert_eq!(cabe(a).await, Some(9));
+}
+
+/// O que ficou guardado é para proteger, e nunca para prender nem para inventar outro preço.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_guardado_nao_prende_nem_some_calado(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let a = b.casas[0].id;
+    roda(&b, "update planos set preco = 10000, usuarios_ate = 3, fora = '{}' where id = 'essencial'").await;
+    let muda = async |preco: i64, ate: i32, quem: &str| {
+        let v = numero(&b, "select versao::bigint from planos where id = 'essencial'").await;
+        let m = json!({ "versao": v, "nome": "Essencial", "preco": preco, "usuarios_ate": ate, "fora": [], "quem_ja_esta": quem });
+        let (st, v) = pede(&b, &c, "PUT", "/plataforma/planos/essencial", Some(m)).await;
+        assert_eq!(st, S::OK, "{v}");
+        v["desfaz"].as_bool().unwrap()
+    };
+    let ficha = async || {
+        let l = le(&b, &c, "/plataforma/clinicas").await;
+        l["itens"].as_array().unwrap().iter().find(|x| x["id"] == json!(a)).unwrap().clone()
+    };
+
+    // Guardou, e melhorar por engano apaga o guardado: Desfazer não o traria de volta, e por isso não se oferece.
+    assert!(muda(10_000, 1, "fica").await, "nada se perdeu: dá para desfazer");
+    assert!(muda(10_000, 2, "segue").await, "continua com 3");
+    assert!(!muda(10_000, 9, "fica").await);
+    assert!(ficha().await["de_antes"].is_null());
+    let r = "/plataforma/planos/essencial/limites";
+    let limite = async |n: i32| {
+        let m = json!({ "versao": le(&b, &c, r).await["versao"], "limites": { "pessoas": n } });
+        pede(&b, &c, "PUT", r, Some(m)).await.1["desfaz"].clone()
+    };
+    assert_eq!((limite(4).await, limite(20).await), (json!(true), json!(false)));
+
+    // Encerrou com algo guardado, e o plano melhorou: quando volta, volta para o plano melhor. E não ganha nada de encerrada.
+    muda(10_000, 3, "muda").await;
+    muda(12_000, 1, "fica").await;
+    roda(
+        &b,
+        &format!("update contratos set situacao = 'encerrada', aviso = 'Encerrou' where clinica_id = '{a}'"),
+    )
+    .await;
+    muda(9_000, 7, "fica").await;
+    muda(9_500, 6, "fica").await;
+    roda(&b, &format!("update contratos set situacao = 'ativa', aviso = null where clinica_id = '{a}'"))
+        .await;
+    let f = ficha().await;
+    assert_eq!((&f["cabem"], &f["valor"], &f["de_antes"]), (&json!(6), &Value::Null, &Value::Null), "{f}");
+
+    // Assinou por menos do que o plano custa hoje: o que se guarda é o que ela paga, e não o preço anterior do plano.
+    roda(&b, &format!("insert into assinaturas (clinica_id, fornecedor, cliente, fora, situacao, plano_id, valor, volta_para, volta_em) values ('{a}', 'stripe', 'cus_1', 'sub_1', 'ativa', 'essencial', 6000, 8000, current_date + 40)")).await;
+    muda(15_000, 6, "fica").await;
+    let f = ficha().await;
+    assert_eq!(
+        (&f["valor"], &f["de_antes"]["valor"]),
+        (&json!(8_000), &json!(true)),
+        "sem o desconto, que tem volta: {f}"
+    );
 }
