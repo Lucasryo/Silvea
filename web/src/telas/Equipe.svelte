@@ -99,4 +99,4 @@
 </div>
 
 {#if p}{#key p.id}<PopAcesso {p} {de} comeca={rascunho?.id === p.id ? rascunho.a : null} onfecha={(x) => fechou(p!, x)} ontroca={(n) => (v = v!.map((x) => (x.id === n.id ? n : x)))} onvelha={carrega} />{/key}{/if}
-{#if nova}<PopPessoa de={nova} onfecha={() => (nova = null)} onpronto={(n) => { v = [...v!, n]; aba = 'dentro'; }} />{/if}
+{#if nova}<PopPessoa de={nova} onfecha={() => (nova = null)} onpronto={(n) => { v = [...v!, n]; aba = 'dentro'; if (sessao.jeito === 'sozinho') void sessao.abre().catch(() => {}); }} />{/if}
