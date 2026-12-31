@@ -121,6 +121,36 @@ describe('texto longo, ditado sem pular linha', () => {
     expect(remediosDitos(`${meio}${remedio}`)).toEqual([remedio]);
     expect(remediosDitos(`Suspender:\n${meio}Iniciar:\n${remedio}`)).toEqual([remedio]);
   });
+  const LOSARTANA = 'Losartana 50 mg 1 comprimido à noite';
+  it.each<[string, string, boolean]>([
+    ['a lista continua depois do primeiro remédio', `Suspender:\nDipirona 500 mg se dor.\n${LOSARTANA}`, false],
+    ['a cabeça no fim de uma linha com outras frases', `Dor leve. Sono bom; suspender:\nDipirona 500 mg se dor.\n${LOSARTANA}`, false],
+    ['a cabeça é a linha inteira, com a frase que veio antes', `Suspender hoje. Estes dois:\nDipirona 500 mg se dor.\n${LOSARTANA}`, false],
+    ['a linha em branco acaba com a cabeça', `Suspender:\nDipirona 500 mg se dor.\n\n${LOSARTANA}`, true],
+    ['a linha em branco acaba com o que está em uso', `Em uso de metformina. Sono bom.\n\n${LOSARTANA}`, true],
+    ['linha só com espaço não é linha em branco', `Suspender:\n \n${LOSARTANA}`, false],
+    ['em uso, partido em duas linhas, não é em uso', `Fica em\nuso livre.\n${LOSARTANA}`, true],
+    ['quebra de linha do Windows', `Sono bom.\r\nSuspender:\r\n\r\n${LOSARTANA}`, false],
+    ['quebra de linha colada de outro programa', `Suspender:\rDipirona 500 mg se dor. ${LOSARTANA}`, false],
+    ['acento solto acima', `${'Medicações da família.'.normalize('NFD')}\n${LOSARTANA}`, false],
+    ['frase de acento solto entre duas linhas em branco', `Dor.\n\n${'Remédios em uso: insulina'.normalize('NFD')}\n\n${LOSARTANA}`, true],
+    ['título das notas antigas: só na conduta', `Conduta\n${LOSARTANA}\n\nOrientações\nIbuprofeno 400 mg de 8 em 8 horas`, true],
+    ['em uso não vale quando há título', `Queixa\nEm uso de metformina.\nConduta\n${LOSARTANA}`, true],
+  ])('a mesma linha entra ou não na receita pelo que está acima: %s', (_, t, entra) => {
+    const de = t.indexOf(LOSARTANA);
+    expect(remediosDitos(t)).toEqual(entra ? [LOSARTANA] : []);
+    expect(entende(t).filter((x) => x.tipo === 'receita').map((x) => [x.texto, x.de, x.ate])).toEqual(entra ? [['Losartana 50 mg', de, de + 15]] : []);
+  });
+  it('letra por letra e trocando de paciente, uma leitura não deixa nada para a outra', () => {
+    const a = `Em uso de metformina. Suspender:\nDipirona 500 mg se dor.\n\n${LOSARTANA}.\n${LOSARTANA}`, b = `Sono bom.\n${LOSARTANA}`;
+    const so = entende(b);
+    for (let i = 0; i <= a.length; i++) {
+      entende(a.slice(0, i));
+      expect(entende(b)).toEqual(so);
+    }
+    expect(so.map((x) => x.texto)).toEqual(['Losartana 50 mg']);
+    expect(remediosDitos(a)).toEqual([LOSARTANA, LOSARTANA]);
+  });
 });
 
 describe('lacunas', () => {
