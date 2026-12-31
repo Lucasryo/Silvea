@@ -26,7 +26,7 @@ use crate::{
         gatilhos::{self, GATILHOS, Gatilho, Nivel, Passo, numera},
         prova::no_passado,
     },
-    tipos::{Hora, Mudanca, registra, texto, traduz, veio},
+    tipos::{Hora, Mudanca, ja_ha_uma, registra, texto, traduz, veio},
 };
 
 const MAXIMO: usize = 60;
@@ -326,10 +326,7 @@ async fn mede(app: &App, s: &Sessao, tx: &mut Tx, id: Uuid, x: &Desenho<'_>) -> 
     .fetch_one(&mut **tx)
     .await?;
     if outra {
-        return Err(Erro::conflito(
-            "ja_ha_uma",
-            "Já há uma rotina ligada para isto, e a pessoa receberia em dobro. Mude aquela.",
-        ));
+        return Err(ja_ha_uma());
     }
     let r = Rotina { g: x.g, passos: x.passos };
     Ok(no_passado(tx, &cena, &s.clinica.fuso, r, x.profissional, 30, Some(id)).await?.normal())
