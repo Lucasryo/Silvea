@@ -60,7 +60,7 @@ Valem para gente e para agente. Quem quebrar uma regra explica no pedido de muda
 Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo, e "Tudo verde" espera por todos:
 1. **Regras da casa**: `node ferramentas/ci/confere.mjs`, um segundo. É a parte das skills de auditoria que uma máquina sabe conferir. Rode antes de enviar.
 2. **Formatação e clippy**, sem aviso.
-3. **Testes do servidor**, com Postgres. `ferramentas/ci/molde.sh` põe as migrações uma vez no molde do banco, e cada teste nasce pronto.
+3. **Testes do servidor**, com Postgres. `ferramentas/ci/molde.sh` põe as migrações uma vez no molde do banco, e cada teste nasce pronto. São quatro máquinas, cada uma com os crates que `ferramentas/ci/parte.sh` diz: compila só o seu e roda todos juntos, com o nextest. Crate novo entra sozinho na última.
 4. **Web**: tipos, testes, montagem e orçamento de peso.
 5. **Migrações e carga**: do zero, em cima do banco de antes, a cópia avulsa que sai e volta, e a versão curta do teste de 1200 pessoas, com limite de tempo de resposta.
 6. **Segurança**: dependência com falha conhecida e segredo no código.
