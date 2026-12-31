@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::{
     Casa,
     clinicas::{historia, medido},
+    cobranca::QuemJaEsta,
     pecas::Tela,
     quem::{AtendeOuCobra, Cobra, Quem},
     recursos::{dia, hoje},
@@ -70,8 +71,11 @@ pub struct MudaPlano {
     versao: i32,
     /// Só os que vierem mudam. Nulo é sem limite.
     limites: BTreeMap<String, Option<i32>>,
+    #[serde(default)]
+    quem_ja_esta: QuemJaEsta,
 }
-/// Vale na hora para todas as clínicas do plano. Quem já passou não perde nada: só não faz mais um.
+/// Vale na hora para todas as clínicas do plano, menos para quem ficou como estava. Quem já passou não perde nada: só não
+/// faz mais um.
 pub async fn muda_do_plano(
     State(casa): State<Casa>,
     Cobra(q): Cobra,
@@ -83,6 +87,7 @@ pub async fn muda_do_plano(
     }
     let mut tx = casa.tx().await?;
     let antes = plano(&mut tx, &id).await?;
+    m.quem_ja_esta.avisa(&mut tx).await?;
     let mudou = sqlx::query(
         "update planos set limites = jsonb_strip_nulls(limites || $3), versao = versao + 1 where id = $1 and versao = $2",
     )
@@ -96,7 +101,7 @@ pub async fn muda_do_plano(
         return Err(Erro::VersaoAntiga);
     }
     let v = plano(&mut tx, &id).await?;
-    let d = json!({ "plano": id, "nome": v["plano"]["nome"], "de": antes["limites"], "para": v["limites"] });
+    let d = json!({ "plano": id, "nome": v["plano"]["nome"], "fica": m.quem_ja_esta == QuemJaEsta::Fica, "de": antes["limites"], "para": v["limites"] });
     historia(&mut tx, &q, "mudou_limites_do_plano", None, d).await?;
     tx.commit().await?;
     Ok(Json(v))

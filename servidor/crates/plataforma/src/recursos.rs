@@ -54,6 +54,8 @@ pub struct Regua {
     dadas: HashMap<Uuid, Vec<Dada>>,
     /// De que profissão é cada clínica. Decide antes do plano.
     areas: HashMap<Uuid, Vec<String>>,
+    /// O que o plano não leva mais e ficou com quem já estava nele.
+    ficaram: HashMap<Uuid, Vec<String>>,
 }
 
 /// `estoque desligado` vira ajuste. Quem usa dentro da clínica não chega à plataforma, nem precisa.
@@ -101,11 +103,27 @@ impl Regua {
         .bind(so)
         .fetch_all(&mut **tx)
         .await?;
-        Ok(Self { planos: planos.into_iter().collect(), alcances, dadas, areas: areas.into_iter().collect() })
+        let ficaram: Vec<(Uuid, Vec<String>)> = sqlx::query_as(
+            "select clinica_id, leva_de_antes from contratos \
+             where leva_de_antes <> '{}' and ($1::uuid[] is null or clinica_id = any($1))",
+        )
+        .bind(so)
+        .fetch_all(&mut **tx)
+        .await?;
+        Ok(Self {
+            planos: planos.into_iter().collect(),
+            alcances,
+            dadas,
+            areas: areas.into_iter().collect(),
+            ficaram: ficaram.into_iter().collect(),
+        })
     }
 
-    fn do_plano(&self, plano: &str) -> &[String] {
-        self.planos.get(plano).map_or(&[], Vec::as_slice)
+    /// O que o plano não leva, para esta clínica.
+    fn do_plano(&self, clinica: Uuid, plano: &str) -> Vec<String> {
+        let fica = self.ficaram.get(&clinica);
+        let fora = self.planos.get(plano).into_iter().flatten();
+        fora.filter(|m| fica.is_none_or(|l| !l.contains(m))).cloned().collect()
     }
     fn areas(&self, clinica: Uuid) -> &[String] {
         self.areas.get(&clinica).map_or(&[], Vec::as_slice)
@@ -127,7 +145,7 @@ impl Regua {
             proprios(mudou),
             clinica,
             self.areas(clinica),
-            self.do_plano(plano),
+            &self.do_plano(clinica, plano),
             &self.alcances,
             &excecoes,
         )
@@ -161,7 +179,7 @@ impl Regua {
         let vale = d.filter(|d| d.vale());
         json!({
             "usa": modulos::funciona(a, m), "fora": a.get(m.id).and_then(|a| a.fora),
-            "no_plano": !self.do_plano(&c.plano_id).iter().any(|x| x == m.id),
+            "no_plano": !self.do_plano(c.id, &c.plano_id).iter().any(|x| x == m.id),
             // O que a gerência de lá escolheu, se escolheu.
             "propria": c.mudou.iter().filter_map(|x| x.split_once(' ')).find(|(id, _)| *id == m.id).map(|x| x.1),
             "excecao": vale.map_or("plano", |d| &d.estado), "ate": vale.and_then(|d| d.ate).map(|d| d.to_string()),
@@ -566,18 +584,28 @@ mod testes {
             alcances: vec![],
             dadas: HashMap::from([(c, vec![d])]),
             areas: HashMap::new(),
+            ficaram: HashMap::new(),
         };
         let usa = |d| r(d).funcionam(c, "a", &[]).contains(&"estoque");
         assert!(usa(da("ligado", None)) && usa(da("ligado", Some(hoje()))));
         assert!(!usa(da("ligado", hoje().previous_day())) && !usa(da("plano", None)));
+        // Saiu do plano, e quem já estava ficou com ele.
+        let mut ficou = r(da("plano", None));
+        ficou.ficaram.insert(c, vec!["estoque".into()]);
+        assert!(ficou.funcionam(c, "a", &[]).contains(&"estoque"));
         assert_eq!(r(da("ligado", Some(hoje()))).experimenta(c).len(), 1);
         assert!(r(da("ligado", None)).experimenta(c).is_empty(), "dado de vez não é empréstimo");
     }
 
     #[test]
     fn modulo_ligado_e_o_padrao_mais_o_que_mudou() {
-        let r =
-            Regua { planos: HashMap::new(), alcances: vec![], dadas: HashMap::new(), areas: HashMap::new() };
+        let r = Regua {
+            planos: HashMap::new(),
+            alcances: vec![],
+            dadas: HashMap::new(),
+            areas: HashMap::new(),
+            ficaram: HashMap::new(),
+        };
         let l = r.funcionam(
             Uuid::nil(),
             "x",

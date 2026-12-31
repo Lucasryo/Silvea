@@ -1,5 +1,6 @@
 import type { ClinicaDaPlataforma, Plano, RegistroPlataforma, SituacaoClinica } from '../gestao/tipos';
 import { pede } from '../nucleo/api';
+import { LIMITES, quanto as quantoCabe, type IdLimite } from '../ligacoes/limites';
 import { reais } from '../nucleo/dinheiro';
 import { quanto } from './cupons';
 import { diaCheio, diaCurto, MESES, partes } from '../nucleo/tempo';
@@ -68,12 +69,18 @@ export function falta(c: Pick<ClinicaDaPlataforma, 'em_dia' | 'pedidos' | 'usuar
     ...(ate !== null && ate > 1 && c.usuarios >= ate ? [{ t: 'O plano encheu: não cabe mais ninguém', faz: 'Dar lugar', v: 'limites' as const, abre: 'pessoas' as const }] : []),
   ];
 }
-export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string; telefone: string; email: string; valor: number; dia_vence: number }>;
+export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string; telefone: string; email: string; valor: number; dia_vence: number; segue_o_plano: boolean }>;
+const minuscula = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
+/** `até 5 pessoas, Estoque e o preço de antes`. */
+export function ficouCom(d: NonNullable<ClinicaDaPlataforma['de_antes']>): string {
+  const cabe = Object.entries(d.limites).map(([k, n]) => (n === null ? `${minuscula(LIMITES[k as IdLimite].t)} sem limite` : `até ${quantoCabe(k as IdLimite, n)}`));
+  return lista([...cabe, ...d.leva, ...(d.valor ? ['o preço de antes'] : [])]);
+}
 /** Grava uma mudança na clínica e deixa o Desfazer, quando há `volta`. Falso quando o servidor recusou. */
 export type Vai = (m: Mudanca, texto: string, volta: Mudanca | null) => Promise<boolean>;
 export const muda = (c: ClinicaDaPlataforma, m: Mudanca): Promise<ClinicaDaPlataforma> => pede('PATCH', `/plataforma/clinicas/${c.id}`, { versao: c.versao, ...m }, { repete: false });
 
-interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number; assinatura?: string; cobra?: number | null }
+interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number; assinatura?: string; cobra?: number | null; de_antes?: unknown }
 /** Quem fez. A clínica que se abriu sozinha não tem ninguém da Silvea por trás. */
 export const quemFez = (r: Pick<RegistroPlataforma, 'quem' | 'acao'>): string => r.quem ?? (['abriu_clinica', 'trocou_plano'].includes(r.acao) ? 'A própria clínica' : 'O servidor');
 /** O que cada registro conta. A mudança de contrato diz só o que mudou. */
@@ -125,6 +132,7 @@ export function conta(r: RegistroPlataforma, planos: Plano[]): string {
     if (de.plano !== para.plano) m.push(`trocou o plano ${plano(de.plano)} por ${plano(para.plano)}`);
     if (de.passo !== para.passo && de.situacao === para.situacao) m.push(`foi para o passo ${para.passo}, ${PASSOS[para.passo! - 1]!.toLowerCase()}`);
     if (de.valor !== para.valor) m.push(para.valor == null ? 'voltou ao preço do plano' : `combinou ${reais(para.valor)} por mês`);
+    if (de.de_antes && !para.de_antes && de.plano === para.plano) m.push('passou para o plano como ele está');
     if (de.dia_vence !== para.dia_vence && para.dia_vence) m.push(`mudou o vencimento para o dia ${para.dia_vence}`);
     if (!m.length) m.push(de.aviso !== para.aviso ? 'mudou o aviso' : 'mudou o cadastro');
     return lista(m);
@@ -264,14 +272,16 @@ export function cabem(c: { a_mais?: number; cabem?: number | null }, ate: number
 export function mudaPlano(c: ClinicaDaPlataforma, planos: Plano[], id: string): { nome: string; linhas: string[] } | null {
   const [de, para] = [planos.find((p) => p.id === c.plano.id), planos.find((p) => p.id === id)];
   if (!de || !para) return null;
-  const [antes, depois] = [precoReal(c, planos), precoReal({ ...c, plano: para }, planos)];
+  // O que ela guardou de quando o plano mudou fica para trás na troca. Só o combinado com ela vai junto.
+  const valor = c.de_antes?.valor ? null : c.valor;
+  const [antes, depois] = [precoReal(c, planos), precoReal({ ...c, valor, plano: para }, planos)];
   // O combinado só com ela vence o plano, e continua valendo na troca.
   const pelo = (p: Plano): number | null => cabem({ a_mais: c.a_mais }, p.usuarios_ate);
-  const cabe = c.cabem !== undefined && c.cabem !== pelo(de) ? c.cabem : pelo(para);
+  const cabe = c.cabem !== undefined && c.cabem !== pelo(de) && c.de_antes?.limites.pessoas === undefined ? c.cabem : pelo(para);
   const menos = para.fora.filter((m) => !de.fora.includes(m)).length;
   const mais = de.fora.filter((m) => !para.fora.includes(m)).length;
   return { nome: para.nome, linhas: [
-    antes === depois ? (c.valor === null ? `Continua pagando ${reais(antes)} por mês.` : `Continua pagando ${reais(antes)} por mês, porque o valor é combinado.`) : `Passa de ${reais(antes)} para ${reais(depois)} por mês.`,
+    antes === depois ? (valor === null ? `Continua pagando ${reais(antes)} por mês.` : `Continua pagando ${reais(antes)} por mês, porque o valor é combinado.`) : `Passa de ${reais(antes)} para ${reais(depois)} por mês.`,
     cabe === null ? 'Fica sem limite de pessoas.' : `${cabe === 1 ? 'Cabe uma pessoa' : `Cabem ${cabe} pessoas`}, e ${plural(c.usuarios, 'usa', 'usam')} hoje.`,
     menos ? `Deixa de usar ${plural(menos, 'recurso', 'recursos')}. O que já está escrito continua lá, para ler.` : '',
     mais ? `Ganha ${plural(mais, 'recurso', 'recursos')}.` : '',

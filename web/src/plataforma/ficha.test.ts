@@ -42,6 +42,10 @@ describe('o que falta e o que muda', () => {
     expect(l).toContain('Deixa de usar 2 recursos');
     expect(l).toContain('valor antigo');
     expect(mudaPlano(c({ valor: 9900 }), planos, 'Um')!.linhas[0]).toContain('combinado');
+    // O que ficou de quando o plano mudou não vai junto na troca.
+    const l3 = mudaPlano(c({ cabem: 12, valor: 9900, de_antes: { limites: { pessoas: 12 }, leva: [], valor: true } }), planos, 'Um')!.linhas.join(' ');
+    expect(l3).toContain('Cabe uma pessoa');
+    expect(l3).not.toContain('combinado');
   });
 });
 

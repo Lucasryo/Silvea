@@ -243,6 +243,7 @@ section.numeros { padding-top: clamp(48px, 6vw, 84px) !important; }
 .agenda { grid-area: 1 / 2 / 3 / 3; align-self: center; padding: clamp(10px, 1.4vw, 20px); border-radius: 20px; background: #fff; box-shadow: 0 28px 54px -44px rgb(23 24 26 / 0.42), 0 0 0 1px var(--linha); font-size: 14px; line-height: 1.25; }
 .dono { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 2px 4px 12px; color: var(--tinta); font-size: 15px; }
 .dono b { font-weight: 600; }
+.responde { max-width: 60ch; padding: 12px 0; color: var(--tinta); font-size: 15px; }
 .dono small { font-size: 12.5px; color: var(--texto-3); }
 .dias { display: grid; grid-template-columns: 44px repeat(4, minmax(0, 1fr)); grid-template-rows: 32px repeat(5, clamp(54px, 5.3vw, 70px)); user-select: none; -webkit-user-select: none; }
 .dias > i { grid-column: 1 / -1; align-self: start; height: 1px; background: var(--linha); }

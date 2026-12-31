@@ -681,6 +681,7 @@ async fn cobra_avisa_e_cuida_da_equipe(dono: PgPool) {
     let p = pede("GET", "/plataforma/planos", None).await.1["itens"][0].clone();
     let do_plano = format!("/plataforma/planos/{}", p["id"].as_str().unwrap());
     let mut novo = p.clone();
+    novo["quem_ja_esta"] = json!("muda");
     novo["fora"] = json!(["estoque", "agenda"]);
     assert_eq!(codigo(&pede("PUT", &do_plano, Some(novo.clone())).await.1), "recurso_da_base");
     novo["fora"] = json!(["estoque"]);
