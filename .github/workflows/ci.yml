@@ -23,6 +23,8 @@ env:
 jobs:
   regras:
     name: Regras da casa
+    # O envio já rodou este mesmo commit: o pedido de junção de um ramo claude/ não repete.
+    if: &uma_vez github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'claude/')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -40,6 +42,7 @@ jobs:
   # À parte dos testes: o aviso de formato e de clippy chega antes, e os testes não esperam por ele.
   clippy:
     name: Formatação e clippy
+    if: *uma_vez
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults: { run: { working-directory: servidor } }
@@ -54,6 +57,7 @@ jobs:
 
   rust:
     name: Testes do servidor
+    if: *uma_vez
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -80,6 +84,7 @@ jobs:
 
   web:
     name: Web
+    if: *uma_vez
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults: { run: { working-directory: web } }
@@ -96,6 +101,7 @@ jobs:
 
   programa:
     name: Migrações e carga
+    if: *uma_vez
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -174,6 +180,7 @@ jobs:
 
   seguranca:
     name: Segurança
+    if: *uma_vez
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -206,11 +213,12 @@ jobs:
   # A clínica de cada profissão, no computador e no celular.
   telas:
     name: Telas
+    if: *uma_vez
     uses: ./.github/workflows/telas.yml
 
   verde:
     name: Tudo verde
-    if: always()
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'claude/'))
     needs: [regras, clippy, rust, web, programa, seguranca, telas]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
