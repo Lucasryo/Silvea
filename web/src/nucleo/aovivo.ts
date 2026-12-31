@@ -34,6 +34,7 @@ export class AoVivo {
   #volta: ReturnType<typeof setTimeout> | undefined;
   #esquece: ReturnType<typeof setTimeout> | undefined;
   #mudo: ReturnType<typeof setTimeout> | undefined;
+  #busca: ReturnType<typeof setTimeout> | undefined;
   #tentativa = 0;
   #caiu = false;
   #querido = false;
@@ -50,6 +51,11 @@ export class AoVivo {
   #conta(tipo: TipoVivo, dado: unknown): void {
     for (const f of this.#ouvintes.get(tipo) ?? []) f(dado);
   }
+  #recarrega(): void {
+    clearTimeout(this.#busca);
+    this.#busca = undefined;
+    this.#conta('recarregue', {});
+  }
   liga(): void {
     this.#querido = true;
     if (!this.#fio && !this.#volta) this.#abre();
@@ -63,7 +69,8 @@ export class AoVivo {
     clearTimeout(this.#volta);
     clearTimeout(this.#esquece);
     clearTimeout(this.#mudo);
-    this.#volta = this.#esquece = undefined;
+    clearTimeout(this.#busca);
+    this.#volta = this.#esquece = this.#busca = undefined;
     this.#fio?.close();
     this.#fio = null;
   }
@@ -74,7 +81,7 @@ export class AoVivo {
       this.#tentativa = 0;
       this.#meio.estado?.(true);
       // Enquanto esteve fora, avisos se perderam: busca de novo.
-      if (this.#caiu) this.#conta('recarregue', {});
+      if (this.#caiu) this.#recarrega();
       this.#caiu = false;
     };
     fio.onerror = () => {
@@ -101,7 +108,11 @@ export class AoVivo {
         } catch {
           /* aviso sem corpo */
         }
-        this.#conta(t, dado);
+        if (t !== 'recarregue') return this.#conta(t, dado);
+        // O banco voltou e o servidor chamou todas as telas juntas: cada uma sorteia a sua hora neste tempo. Pedido repetido na espera é a mesma busca.
+        const { espalha } = dado as { espalha?: number };
+        if (!espalha) return this.#recarrega();
+        this.#busca ??= setTimeout(() => this.#recarrega(), (this.#meio.sorte ?? Math.random)() * espalha);
       });
     }
   }

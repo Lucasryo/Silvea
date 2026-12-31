@@ -124,6 +124,8 @@ Situação: `marcado`, `confirmado`, `chegou`, `atendimento`, `finalizado`, `fal
 | `POST /agenda/bloqueios` [EditarAgenda], `DELETE /agenda/bloqueios/{id}` | `{id?, profissional_id?, sala_id?, inicio, fim, motivo, manter?}`: 201 bloqueio. Sem pessoa e sem sala, fecha a clínica. 409 `tem_compromisso` se já há gente marcada; `manter: true` bloqueia e deixa como está. Tirar: 204 |
 | `GET /ao-vivo` [VerAgenda] | `text/event-stream`. Eventos: `compromisso` (o compromisso inteiro), `espera` `{id}`, `atendimento` `{id, versao}`, `modulos` `{}`, `comunicado` `{}`, `ajuda` `{}`, `recarregue` `{}`, `vivo` `{}` (a cada 20 segundos: sem ele por 65, a tela troca o fio) e `mudou` `{tipo, id, versao}` para `aplicacao`, `autorizacao`, `avaliacao`, `aviso`, `caixa`, `confirmacao`, `convenio`, `documento`, `empresa`, `estoque`, `grupo`, `infusao`, `internacao`, `mensagem`, `meta`, `mural`, `nota`, `opiniao`, `orcamento`, `pacote_vendido`, `para_casa`, `plano_alimentar`, `procedimento`, `producao`, `recado`, `recibo`, `recordatorio`, `repasse`, `tarefa`, `tratamento`, `tutor`, `vacina`, `vaga` e `vigilancia`: a tela que mostra aquilo busca de novo. Sinal de vida a cada 20 s. Ignore `compromisso` com `versao` menor ou igual à da tela. Quem volta depois de cair recebe `recarregue` |
 
+No `/ao-vivo`, `recarregue` com `{}` pede a busca na hora. Com `{"espalha": 1800}`, o servidor voltou a ouvir o banco e chamou todas as telas juntas: cada uma sorteia a sua hora dentro desses milésimos.
+
 ## Clínico
 `Marca`: `{id, regiao, lado, tipo, forca, desde, nota}` e o que mais o corpo em 3D precisar, como `ponto: [x, y, z]`: o servidor guarda como veio. Até 200 marcas. `marcas` e `exame` têm até 100 KB cada; `texto`, até 50 mil letras.
 

@@ -173,7 +173,12 @@ impl Tela {
                     Ok(Aviso::Mudou(e)) => if let Some(b) = Box::pin(self.traduz(&e)).await {
                         return Some(b);
                     },
-                    Ok(Aviso::Recarregue) => return Some(RECARREGUE),
+                    // O servidor ainda não voltou a ouvir o banco. Quando voltar, vem o `Recarregue`.
+                    Ok(Aviso::Esqueca) => {}
+                    // Só este leva o tempo de espalhar: os outros são de uma clínica só, e a tela busca na hora.
+                    Ok(Aviso::Recarregue(ms)) => {
+                        return Some(format!("event: recarregue\ndata: {{\"espalha\":{ms}}}\n\n").into());
+                    }
                     Err(RecvError::Lagged(_)) => {
                         // Vai buscar tudo de novo: o resto da fila não serve mais.
                         self.avisos = self.avisos.resubscribe();

@@ -208,6 +208,43 @@ describe('ao vivo', () => {
     fios.at(-1)!.onopen?.(E);
     expect(recarrega).toHaveBeenCalledTimes(1);
   });
+  it('o banco voltou: cada tela na sua hora, e pedido repetido na espera é uma busca só', async () => {
+    const { fios, vivo } = monta();
+    const recarrega = vi.fn();
+    vivo.ouve('recarregue', recarrega);
+    vivo.liga();
+    fios[0]!.onopen?.(E);
+    const pede = (data: string): void => fios[0]!.ouve.get('recarregue')!({ data } as MessageEvent<string>);
+    pede('{"espalha":4000}');
+    await vi.advanceTimersByTimeAsync(1999);
+    pede('{"espalha":4000}');
+    expect(recarrega).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(4001);
+    expect(recarrega).toHaveBeenCalledTimes(1);
+    // Bloqueio, nome novo e marcação desfeita vêm sem o campo: na hora, e a busca que esperava vai junto.
+    pede('{"espalha":4000}');
+    pede('{}');
+    expect(recarrega).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(recarrega).toHaveBeenCalledTimes(2);
+    // O fio caiu durante a espera e voltou antes dela: a volta busca na hora, e só ela.
+    pede('{"espalha":4000}');
+    fios[0]!.onerror?.(E);
+    vivo.acorda();
+    await vi.advanceTimersByTimeAsync(500);
+    fios[1]!.onopen?.(E);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(recarrega).toHaveBeenCalledTimes(3);
+  });
+  it('quem saiu não busca mais nada', () => {
+    const { fios, vivo } = monta();
+    vivo.liga();
+    fios[0]!.onopen?.(E);
+    fios[0]!.ouve.get('recarregue')!({ data: '{"espalha":4000}' } as MessageEvent<string>);
+    expect(vi.getTimerCount()).toBe(1);
+    vivo.desliga();
+    expect(vi.getTimerCount()).toBe(0);
+  });
   it('fio que para sem avisar é trocado, e a tela busca de novo', async () => {
     const { fios, vivo } = monta();
     const recarrega = vi.fn();
