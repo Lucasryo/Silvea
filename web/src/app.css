@@ -113,6 +113,8 @@ ol,
 dl,
 dd,
 fieldset {
+  /* Sem isto o navegador não deixa o grupo ficar menor que o texto de dentro. */
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;

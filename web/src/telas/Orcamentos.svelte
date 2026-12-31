@@ -196,11 +196,13 @@
     min-width: 0;
   }
   .soltos h2 {
+    flex: none;
     font-size: 13px;
     white-space: nowrap;
   }
   .soltos ul {
     display: flex;
+    min-width: 0;
     gap: 8px;
     padding: 2px;
     scrollbar-width: none;

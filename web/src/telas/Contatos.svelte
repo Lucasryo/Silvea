@@ -131,8 +131,8 @@
                 {const pq = $derived(porque(c, sessao.hoje, sessao.agora, sessao.fuso))}
                 <li animate:flip={{ duration: parado ? 0 : 260 }} in:entra={{ key: c.id, duration: parado ? 0 : 320 }} out:sai={{ key: c.id, duration: parado ? 0 : 320 }}>
                   <button draggable="true" class={{ levando: leva?.id === c.id }} ondragstart={(e) => { leva = c; e.dataTransfer?.setData('text/plain', c.nome); }} ondragend={() => (leva = sobre = null)} onclick={(e) => (pop = { q: 'contato', id: c.id, de: origemDe(e) })}>
-                    <span class="linha"><Rosto nome={c.nome} t={26} /><b class="cresce corta">{c.nome}</b>{#if c.valor}<em>{reais(c.valor)}</em>{/if}</span>
-                    <small class="corta">{c.interesse ?? mostraFone(c.telefone)}</small>
+                    <span class="linha"><Rosto nome={c.nome} t={26} /><b class="cresce corta">{c.nome}</b></span>
+                    <span class="linha"><small class="cresce corta">{c.interesse ?? mostraFone(c.telefone)}</small>{#if c.valor}<em>{reais(c.valor)}</em>{/if}</span>
                     <span class="pe"><span class={{ tarde: pq.tarde }}>{pq.t}</span>{#if c.origem}<span>{c.origem.nome}</span>{/if}</span>
                   </button>
                 </li>
@@ -279,10 +279,11 @@
   }
   .quadro header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 7px;
-    height: 40px;
-    padding: 0 8px;
+    gap: 0 7px;
+    min-height: 40px;
+    padding: 4px 8px;
   }
   h2 {
     font-size: 13px;
@@ -298,10 +299,12 @@
   }
   ul {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
   li button {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 5px;
     width: 100%;
     padding: 10px 11px;
@@ -337,6 +340,7 @@
     gap: 2px 8px;
     color: var(--tinta-3);
     font-size: 12px;
+    overflow-wrap: anywhere;
   }
   .sai li button {
     background: transparent;

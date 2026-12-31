@@ -87,6 +87,7 @@
   }
   h2 {
     font-size: 17px;
+    overflow-wrap: anywhere;
   }
   header .bt {
     margin-right: -10px;
@@ -141,6 +142,7 @@
     border-top: 1px solid var(--linha);
   }
   .pessoa {
+    overflow-wrap: anywhere;
     min-height: var(--alvo);
     text-align: left;
     border-radius: 6px;
