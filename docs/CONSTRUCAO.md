@@ -73,7 +73,7 @@ A regra "Travas da esteira" cobra de todo trabalho novo:
 - arquivo baixado com a soma conferida.
 
 ## Entrega
-- `ensaio.yml` monta as imagens de verdade e roda `entrega/ensaio.sh`: instala do zero, entra por https, troca de versão com gente usando, volta no tempo e perde a máquina. Vermelho ali é entrega quebrada, mesmo com o CI verde.
+- `ensaio.yml` monta as imagens de verdade, uma vez só, e roda nela os dois ensaios, `ensaio-reserva.sh` numa máquina e `ensaio.sh` em outra. As dependências do Rust são uma etapa à parte do `Dockerfile`, que só refaz quando muda um `Cargo.toml` ou o `Cargo.lock`. O `entrega/ensaio.sh`: instala do zero, entra por https, troca de versão com gente usando, volta no tempo e perde a máquina. Vermelho ali é entrega quebrada, mesmo com o CI verde.
 - A `main` verde gera uma imagem com o número do commit. O servidor recebe só o programa pronto, nunca o código.
 - Migração corre antes da troca e é compatível com a versão que está no ar: primeiro acrescenta, depois usa, e só numa entrega seguinte remove. Assim voltar atrás é ligar a imagem anterior.
 - Índice em tabela grande: `create index concurrently`, em migração própria.
