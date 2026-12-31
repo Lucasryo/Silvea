@@ -82,3 +82,10 @@ Com 100 mil lançamentos: guias entregues na previsão, de 1198 para 9 ms; conta
 
 ## Medida
 Um banco com 20 mil pacientes, 150 mil horários e 132 mil atendimentos numa clínica só, com o programa sem otimizar e a máquina dividida com outros trabalhos. Das 90 consultas que a gerência abre, 83 responderam em até 60 ms, na pior de três voltas. As mais lentas ficaram entre 270 e 370 ms: o papel da agenda, a pasta da Vigilância e o relatório do dia.
+
+# Tela e operação, noite de 31/12/2026
+
+| O que acontecia | Prova |
+|---|---|
+| Versão nova no ar com a aba aberta: no painel, na abertura e no celular do paciente a parte que faltava ficava em branco. Na clínica, a página recarregava sozinha mesmo com formulário preenchido. Agora se atualiza quando nada se perde, e avisa, com o botão, quando há texto. | `web`: `nucleo/pecaVelha.tela.test.ts`, e no navegador, com as peças retiradas do ar |
+| Se a primeira peça da página não chegava, a tela ficava branca para sempre. Agora tenta de novo e, se não der, diz. | o mesmo teste, em `public/chega.js` |
