@@ -15,6 +15,6 @@ Uma foto por profissão, em pé, no menu do site, em Outras profissões, na pág
 | `estetica` | https://www.pexels.com/photo/3865570/ |
 | `podologia` | https://www.pexels.com/photo/2998999/ |
 
-O que mudou: corte, luz e cor. Na de fono, o céu lilás voltou ao azul.
+O que mudou: corte, luz e cor. Na de fono, o céu lilás voltou ao azul. A quadrada, `-cartao-160` a `-cartao-480`, é a mesma foto cortada no foco de `foco.json`, para os cartões da abertura e o menu do site.
 
-Refazer: baixar os dez originais numa pasta, um `<número>.jpg` por foto, e rodar `python -I ferramentas/vitrine_oficios.py PASTA`.
+Refazer: baixar os dez originais numa pasta, um `<número>.jpg` por foto, e rodar `python -I ferramentas/vitrine_oficios.py PASTA`. Mudou o foco, rode de novo: a quadrada já sai cortada nele.
