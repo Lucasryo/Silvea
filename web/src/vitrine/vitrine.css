@@ -403,6 +403,7 @@ section.numeros { padding-top: clamp(48px, 6vw, 84px) !important; }
 .planos > li > p:nth-of-type(2) { min-height: 5.8em; }
 .planos .bt { margin: 16px 0 28px; }
 .preco { display: flex; flex-direction: column; justify-content: end; min-height: 116px; padding-top: 14px; }
+.preco:has(s) { min-height: 142px; }
 .preco .valor { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; color: var(--tinta); }
 .preco b { font: 560 clamp(38px, 3.5vw, 50px)/1.05 var(--titulo); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
 .preco s { flex-basis: 100%; font-size: 17px; line-height: 1.2; }
@@ -479,7 +480,7 @@ footer { max-width: 1296px; margin: 0 auto; padding: 72px var(--margem) 36px; fo
   .confianca ul, .limites { grid-template-columns: 1fr; }
   .planos, .planos:has(> li:nth-child(4)) { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr; }
   .planos > li > p:nth-of-type(2) { min-height: 0; }
-  .preco { min-height: 92px; margin-top: 14px; }
+  .preco:nth-child(n) { min-height: 92px; margin-top: 14px; }
   .vinda { grid-template: none / minmax(0, 1fr); }
   .confere { grid-area: auto; }
   .garantia { grid-template-columns: auto minmax(0, 1fr); }
