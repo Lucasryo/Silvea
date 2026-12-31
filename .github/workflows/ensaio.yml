@@ -33,8 +33,28 @@ jobs:
           file: entrega/Dockerfile
           load: true
           tags: silvea:ensaio
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Na main, a imagem é a que vai para o ar. Nos ramos, a mesma receita com menos otimização: o que se ensaia ali
+          # é instalar, trocar de versão e voltar, e a última otimização sozinha leva mais tempo do que os dois ensaios.
+          build-args: |
+            LTO=${{ github.ref == 'refs/heads/main' && 'thin' || 'off' }}
+            PEDACOS=${{ github.ref == 'refs/heads/main' && 1 || 16 }}
+            NOSSO=${{ github.ref == 'refs/heads/main' && 3 || 1 }}
+          cache-from: |
+            type=gha
+            type=gha,scope=leve
+          cache-to: type=gha,mode=max${{ github.ref != 'refs/heads/main' && ',scope=leve' || '' }}
+      # O ramo novo só enxerga o que a main guardou: ela deixa pronta também a etapa de dependências deles.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: github.ref == 'refs/heads/main'
+        with:
+          context: .
+          file: entrega/Dockerfile
+          target: deps
+          build-args: |
+            LTO=off
+            PEDACOS=16
+          cache-from: type=gha,scope=leve
+          cache-to: type=gha,mode=max,scope=leve
       - run: docker build --load -t silvea-banco:ensaio -f entrega/Dockerfile.banco entrega
       - run: docker save silvea:ensaio silvea-banco:ensaio | zstd -T0 -3 -o imagens.tar.zst
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

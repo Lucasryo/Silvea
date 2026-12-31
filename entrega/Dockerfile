@@ -26,6 +26,11 @@ WORKDIR /obra/servidor
 # A versão já vem na imagem: sem isto o rustup baixaria também as ferramentas de quem desenvolve.
 ENV RUSTUP_TOOLCHAIN=1.97.0
 ARG LEVE=
+# O que vai para o ar sai com estes três valores. O ensaio dos ramos troca, para montar mais depressa.
+ARG LTO=thin
+ARG PEDACOS=1
+ARG NOSSO=3
+ENV CARGO_PROFILE_RELEASE_LTO=$LTO CARGO_PROFILE_RELEASE_CODEGEN_UNITS=$PEDACOS
 COPY --from=manifestos /magro ./
 # A montagem leve tem o guardado dela, logo abaixo.
 RUN [ -n "$LEVE" ] || cargo build --release --locked -p silvea
@@ -39,7 +44,9 @@ COPY web/src/vitrine/termos-mudancas.json /obra/web/src/vitrine/termos-mudancas.
 COPY servidor ./
 # O `touch` obriga a compilar de novo o que é nosso: pela data do arquivo, o cargo poderia entregar o programa vazio da
 # etapa de cima.
-RUN [ -n "$LEVE" ] || { find crates silvea -name '*.rs' -exec touch {} + && cargo build --release --locked -p silvea && cp target/release/silvea /silvea; }
+RUN [ -n "$LEVE" ] || { find crates silvea -name '*.rs' -exec touch {} + && \
+      cargo build --release --locked -p silvea $(for c in crates/* silvea; do echo "--config profile.release.package.${c##*/}.opt-level=$NOSSO"; done) && \
+      cp target/release/silvea /silvea; }
 # `LEVE=1` é só para experimentar em computador comum: monta com pouca memória, e só o que mudou desde a última vez. O
 # programa sai um pouco mais lento.
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/obra/servidor/target \
