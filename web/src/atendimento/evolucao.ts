@@ -106,9 +106,47 @@ function semVerbo(t: string, de: number, frase: string): { nome: string; como: s
   const vale = p.length ? p.some((x) => x.k === 'conduta' && de >= x.corpo && de < x.fim) : !TOMA.test(semAcento(t.slice(t.lastIndexOf('\n\n', de) + 1, de)));
   return vale ? remedioSolto(semRotulo(frase)) : null;
 }
+const VERBO = /\b(?:renovo|renovar|prescrevo|prescrever|receito|receitar|inicio|iniciar)\s+(?:o |a |uso de )?([a-z][a-z-]{3,}(?:\s+[a-z](?=\s|$))?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)/;
+/** Depois da vírgula, "prescrevo" abre uma frase nova: "nega alergias, prescrevo amoxicilina". */
+const RECOMECA = /,\s*(?:(?:e|entao|hoje|por isso)\s+)?(?=(?:renovo|prescrevo|receito|inicio)\s)/g;
+/** O que tira o remédio da receita, dito antes ou depois dele. */
+const TIRA = /\b(nao|nunca|jamais|evit\w*|suspen\w+|cancel\w+|recus\w+|interromp\w+|parar|paro|parou|retir\w+|deix\w+ de|contraindic\w+|dispens\w+)\b/;
+/** Ainda não é decisão: quem atende só está pensando, ou depende de outra coisa. */
+const TALVEZ = /\b(se|caso|quando|talvez|consider\w+|avali\w+|discut\w+|pens\w+|cogit\w+|possibilidade|orientad[oa] a)\b/;
+/** "Não passar de 4 por dia" e "evitar sol" são jeito de tomar, não recusa do remédio. */
+const JEITO_DE_TOMAR = /\b(?:nao|nunca|evitar|sem)\s+(?:(?:passar|ultrapassar|exceder|mastigar|partir|abrir|dirigir|beber|pular|misturar|suspender|interromper|parar)\b|(?:tomar|usar)\s+(?:com|junto|em jejum|antes|depois|mais (?:de|que))\b|(?:o |a )?(?:sol|alcool|bebida\w*|leite|jejum|exposicao)\b)/g;
+/** Cuidado que se inicia ou se prescreve e não é remédio. */
+const NAO_E_REMEDIO = /^(fisio|psico|fono|terapia|exercici|atividade|caminhada|alongamento|repouso|dieta|hidrata|gelo|compressa|curativo|banho|acompanhamento|tratamento|desmame|investigacao|reabilitacao|oculos|lente|palmilha|receita|atestado|pedido|orientac|medicac|medicament|uso )/;
+/** Tudo se inicia, até dor: com esse verbo, só com dose, forma ou hora de tomar. */
+const DE_REMEDIO = /\d\s*(?:mg|mcg|ui|ml|g)\b|\b(?:comprimid|capsul|gota|jato|sache|ampola|dragea|pomada|colirio)|\d+ em \d+ h|\d+\/\d+ ?h/;
+
+/** O remédio que a frase manda tomar. A marca no texto e o item da receita saem daqui, para nunca dizerem coisas diferentes. Na dúvida, não vira item. */
+function prescrito(t: string, de: number, cru: string): { nome: string; ini: number; frase: string } | null {
+  if (t[de + cru.length] === '?') return null;
+  // "Suspender:" em cima da lista vale para a lista toda.
+  const cabeca = [...semAcento(t.slice(t.lastIndexOf('\n\n', de) + 1, de)).matchAll(/^.*:[ \t]*$/gm)].pop()?.[0] ?? '';
+  if (TIRA.test(cabeca) || NEGA.test(cabeca) || RELATO.test(cabeca)) return null;
+  const b = semAcento(cru);
+  if (b.length !== cru.length) return null;
+  for (const ini of [0, ...[...b.matchAll(RECOMECA)].map((m) => m.index + m[0].length)]) {
+    const c = b.slice(ini);
+    const m = VERBO.exec(c);
+    if (!m) continue;
+    const antes = c.slice(0, m.index), depois = c.slice(m.index + m[0].length);
+    if ([NEGA, TIRA, RELATO, TALVEZ].some((x) => x.test(antes)) || TIRA.test(depois.replace(JEITO_DE_TOMAR, ' '))) continue;
+    if (NAO_E_REMEDIO.test(m[1]!) || (m[0].startsWith('inici') && !DE_REMEDIO.test(c.slice(m.index)))) continue;
+    const onde = ini + m.index + m[0].length - m[1]!.length;
+    return { nome: cru.slice(onde, onde + m[1]!.length).trim(), ini: onde, frase: semRotulo(cru.slice(ini)).trim() };
+  }
+  const solto = semVerbo(t, de, cru);
+  if (solto && VERBO.test(semAcento(solto.nome))) return null;
+  const resto = b.replace(JEITO_DE_TOMAR, ' ');
+  return solto && !NEGA.test(resto) && !TIRA.test(resto) && !RELATO.test(resto) ? { nome: solto.nome, ini: cru.indexOf(solto.nome), frase: semRotulo(cru).trim() } : null;
+}
 /** As frases que viram item quando a receita abre. */
 export function remediosDitos(t: string): string[] {
-  return [...t.matchAll(/[^.;\n]+/g)].filter((f) => /\b(renovo|renovar|prescrevo|prescrever|receito|receitar|inicio|iniciar)\b/.test(semAcento(f[0])) || semVerbo(t, f.index, f[0])).map((f) => semRotulo(f[0]).trim());
+  const n = t.normalize('NFC');
+  return [...n.matchAll(/[^.;!?\n]+/g)].flatMap((f) => prescrito(n, f.index, f[0])?.frase ?? []);
 }
 const alta = (t: string): string => (t ? t[0]!.toUpperCase() + t.slice(1) : t);
 const numero = (t: string): number => N[t] ?? Number(t);
@@ -168,16 +206,9 @@ export function entende(t: string, marcadas: string[] = [], alergias: string[] =
         const n = numero(m[1]!) * (m[2]!.startsWith('sem') ? 7 : m[2]!.startsWith('mes') ? 30 : 1);
         if (n > 0 && n < 400) poe(m, { tipo: 'retorno', titulo: 'Retorno', texto: `Em ${n} ${n === 1 ? 'dia' : 'dias'}`, dias: n });
       }
-      if ((m = /\b(?:renovo|renovar|prescrevo|prescrever|receito|receitar|inicio|iniciar)\s+(?:o |a |uso de )?([a-z][a-z-]{3,}(?:\s+[a-z])?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)(.*)$/.exec(b))) {
-        const ini = m.index + m[0].length - m[1]!.length - m[2]!.length;
-        const nome = cru.slice(ini, ini + m[1]!.length).trim();
-        m[0] = m[0].slice(0, m[0].length - m[2]!.length);
-        poe(m, { tipo: 'receita', titulo: 'Abrir a receita', texto: alta(nome) });
-      } else {
-        const s = semVerbo(t, f.index, cru);
-        if (s) poe({ index: cru.indexOf(s.nome), 0: s.nome }, { tipo: 'receita', titulo: 'Abrir a receita', texto: alta(s.nome) });
-      }
     }
+    const remedio = prescrito(t, f.index, cru);
+    if (remedio) poe({ index: remedio.ini, 0: remedio.nome }, { tipo: 'receita', titulo: 'Abrir a receita', texto: alta(remedio.nome) });
     if (!nega && /\b(dor|dores|doi|doendo|dolorid[oa])\b/.test(b)) {
       for (const [re, regiao, temLado] of LUGARES) {
         const q = re.exec(b);
