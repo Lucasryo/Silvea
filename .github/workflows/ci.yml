@@ -82,7 +82,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         # Cada parte guarda o seu: a mesma biblioteca sai com outras opções conforme os crates que a pedem.
-        with: { workspaces: servidor, shared-key: "testes-${{ matrix.parte }}" }
+        # Só a `main` guarda, e todo ramo lê o dela. Com cada ramo guardando quatro, o espaço enche e o GitHub apaga o que serve.
+        with: { workspaces: servidor, shared-key: "testes-${{ matrix.parte }}", save-if: "${{ github.ref == 'refs/heads/main' }}" }
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with: { tool: cargo-nextest@0.9.154, fallback: none }
       # Os testes de papel leem o PDF que o servidor entrega.
