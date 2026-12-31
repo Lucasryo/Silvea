@@ -89,6 +89,8 @@ describe('a escolha do plano', () => {
     expect(planoDeSaida(conta())).toBe('clinica');
     expect(planoDeSaida(conta({ plano: { id: 'essencial', nome: 'Essencial' } }))).toBe('clinica');
     expect(planoDeSaida(conta({ planos: [conta().planos[0]!] }))).toBeNull();
+    // O painel escolhe a ordem do site, e o maior pode vir primeiro: quem não cabe no dele não sai marcado no mais caro.
+    expect(planoDeSaida(conta({ plano: { id: 'essencial', nome: 'Essencial' }, planos: conta().planos.toReversed() }))).toBe('clinica');
     expect(porQueNao(conta().planos[0]!, 6)).toBe('Não cabe: a clínica tem 6 pessoas, e ele leva até 3');
   });
   it('quem cancelou e terminou escolhe de novo; quem assina, não', () => {

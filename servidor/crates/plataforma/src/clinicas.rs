@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     Casa, areas as tipos,
+    financeiro::ABERTAS,
     quem::{Atende, AtendeOuCobra, Papel, Quem},
     recursos::{Regua, hoje},
 };
@@ -74,16 +75,43 @@ async fn dias_de_uso(tx: &mut Tx, ids: &[Uuid]) -> Resposta<HashMap<Uuid, [i64; 
     Ok(m)
 }
 
-/// Junta à linha o que ela alcança e quanto usa.
+/// Se cada uma pagou o mês, o que ficou de meses antes e quantos chamados ainda esperam a Silvea.
+/// Sem mês é quem ainda não paga: está chegando, ou nunca fez o primeiro pagamento.
+async fn em_dia(tx: &mut Tx, ids: &[Uuid]) -> Resposta<HashMap<Uuid, J<Value>>> {
+    // Texto nosso, sem nada de fora.
+    let l: Vec<(Uuid, J<Value>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{ABERTAS}, velhas as (select clinica_id, count(*) as n, sum(valor)::bigint as valor, min(vence) as desde from ab \
+             where vence < date_trunc('month', $1::date)::date group by clinica_id) \
+         select c.clinica_id, jsonb_build_object( \
+           'mes', case when f.mes is not null or (c.situacao in ('ativa', 'atencao', 'suspensa') and not c.a_pagar) then jsonb_build_object( \
+               'situacao', coalesce(f.situacao, 'aberta'), 'em', f.em, \
+               'vence', mensalidade_vence(c.clinica_id, date_trunc('month', $1::date)::date)) end, \
+           'sozinha', exists (select from assinaturas a where a.clinica_id = c.clinica_id and a.situacao in ('marcada', 'ativa', 'atrasada')), \
+           'recusou', exists (select from assinaturas a where a.clinica_id = c.clinica_id and a.situacao = 'atrasada'), \
+           'antes', case when v.n is not null then jsonb_build_object('meses', v.n, 'valor', v.valor, 'desde', v.desde) end, \
+           'chamados', (select count(*) from ajuda_chamados h where h.clinica_id = c.clinica_id and h.situacao in ('novo', 'andando'))) \
+         from contratos c left join velhas v on v.clinica_id = c.clinica_id \
+           left join plataforma_faturas f on f.clinica_id = c.clinica_id and f.mes = date_trunc('month', $1::date)::date \
+         where c.clinica_id = any($2)"
+    )))
+    .bind(hoje())
+    .bind(ids)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(l.into_iter().collect())
+}
+
+/// Junta à linha o que ela alcança, quanto usa e se está em dia.
 async fn completas(tx: &mut Tx, l: &[Linha], base: &str) -> Resposta<Vec<Value>> {
     let ids: Vec<Uuid> = l.iter().map(|c| c.id).collect();
     let regua = Regua::le(tx, Some(&ids)).await?;
     let uso = dias_de_uso(tx, &ids).await?;
-    Ok(l.iter().map(|c| c.json(base, &regua, uso.get(&c.id))).collect())
+    let dia = em_dia(tx, &ids).await?;
+    Ok(l.iter().map(|c| c.json(base, &regua, uso.get(&c.id), dia.get(&c.id))).collect())
 }
 
 impl Linha {
-    fn json(&self, base: &str, r: &Regua, uso: Option<&[i64; 14]>) -> Value {
+    fn json(&self, base: &str, r: &Regua, uso: Option<&[i64; 14]>, dia: Option<&J<Value>>) -> Value {
         json!({
             "id": self.id, "nome": self.nome, "slug": self.slug, "endereco": format!("{}.{base}", self.slug),
             "area": self.area, "situacao": self.situacao, "passo": self.passo, "aviso": self.aviso,
@@ -91,7 +119,7 @@ impl Linha {
             "desde": self.desde.to_string(), "usuarios": self.usuarios, "modulos": r.funcionam(self.id, &self.plano_id, &self.modulos),
             "usada_em": self.usada_em.and_then(|t| t.format(&Rfc3339).ok()), "versao": self.versao,
             "valor": self.valor, "a_mais": self.a_mais, "a_mais_valor": self.a_mais_valor, "dia_vence": self.dia_vence, "telefone": self.telefone, "email": self.email,
-            "pedidos": self.pedidos, "desconto": self.desconto,
+            "pedidos": self.pedidos, "desconto": self.desconto, "em_dia": dia,
             "areas": { "ids": self.areas, "jeito": self.jeito, "versao": self.areas_versao },
             "experimenta": r.experimenta(self.id), "uso": uso.copied().unwrap_or_default(),
         })
@@ -439,6 +467,21 @@ pub async fn muda(
             return Err(Erro::conflito(
                 "troca_marcada",
                 "A clínica já pediu uma troca de plano. Veja em Assinaturas: ela pode desistir em Meu plano.",
+            ));
+        }
+    }
+    // Encerrar não mexe no cartão: sem isto, a clínica fechada seguiria pagando todo mês.
+    if m.situacao.as_deref() == Some("encerrada") && antes.situacao != "encerrada" {
+        let cobra: bool = sqlx::query_scalar(
+            "select exists (select from assinaturas where clinica_id = $1 and situacao in ('marcada', 'ativa', 'atrasada'))",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if cobra {
+            return Err(Erro::conflito(
+                "cobra_sozinho",
+                "O cartão desta clínica continua sendo cobrado. Em Assinaturas, pare de cobrar antes de encerrar.",
             ));
         }
     }

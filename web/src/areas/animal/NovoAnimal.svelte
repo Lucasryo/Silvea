@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { separa } from '../../pecas/acha';
   import { aoChegar } from '../../pecas/chegada';
   import { recente } from '../../pecas/recente.svelte';
   import type { FichaBase } from '../../cadastro/campos';
@@ -18,10 +19,12 @@
   /** O animal e quem o traz, num passo só. Quem já é tutor é achado pelo telefone, e não se cadastra de novo. */
   const { nome: comeco = '', tutor: deQuem = null, completa, onpronto }: { nome?: string; tutor?: Tutor | null; /** Ficha que já existe e só não diz que animal é. */ completa?: string; onpronto: (p: Paciente) => void } = $props();
   // svelte-ignore state_referenced_locally
-  let a = $state(vazio(comeco));
+  const dito = separa(comeco);
+  let a = $state(vazio(dito.nome));
   // svelte-ignore state_referenced_locally
   let tutor = $state.raw<Tutor | null>(deQuem);
-  let novo = $state<{ nome: string; telefone: string; cpf: string; email: string } | null>(null);
+  // svelte-ignore state_referenced_locally
+  let novo = $state<{ nome: string; telefone: string; cpf: string; email: string } | null>(!deQuem && (dito.telefone || dito.cpf) ? { nome: '', telefone: telefone(dito.telefone), cpf: dito.cpf, email: '' } : null);
   let acha = $state<ReturnType<typeof AchaTutor>>();
   let digitado = $state('');
   let erro = $state('');
@@ -80,7 +83,7 @@
   {#if novo}
     <div class="linha larga"><b>Novo tutor</b><button type="button" class="bt solto" onclick={() => (novo = null)}>Procurar de novo</button></div>
     <div class="dois">
-      <label class="campo"><span>Nome completo</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" bind:value={novo.nome} autocomplete="off" maxlength="120" autofocus={!novo.nome} aria-invalid={onde === 'tutor' ? 'true' : undefined} /></label>
+      <label class="campo"><span>Nome completo</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" bind:value={novo.nome} autocomplete="off" maxlength="120" autofocus={!novo.nome && !dito.telefone && !dito.cpf} aria-invalid={onde === 'tutor' ? 'true' : undefined} /></label>
       <label class="campo"><span>Telefone</span><!-- svelte-ignore a11y_autofocus --><input class="entrada" type="tel" bind:value={() => novo!.telefone, (t) => (novo!.telefone = telefone(t))} aria-invalid={onde === 'fone' ? 'true' : undefined} autocomplete="off" placeholder="(11) 90000-0000" autofocus={Boolean(novo.nome)} /></label>
       <label class="campo"><span>CPF, para a nota</span><input class="entrada" bind:value={novo.cpf} inputmode="numeric" autocomplete="off" maxlength="14" /></label>
       <label class="campo"><span>E-mail</span><input class="entrada" type="email" bind:value={novo.email} autocomplete="off" maxlength="160" /></label>

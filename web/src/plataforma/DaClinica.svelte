@@ -9,10 +9,11 @@
   import UmRecurso from './UmRecurso.svelte';
 
   /** Os recursos desta clínica. Primeiro o que ela pediu e o que foge do plano; o resto abre a um toque. */
-  const { c, onmudou }: { c: ClinicaDaPlataforma; onmudou: () => void } = $props();
+  const { c, todos = false, onmudou }: { c: ClinicaDaPlataforma; /** Chega com a lista inteira aberta, para quem veio liberar um. */ todos?: boolean; onmudou: () => void } = $props();
   let v = $state.raw<DaClinica[] | null>(null);
   let erro = $state('');
-  let tudo = $state(false);
+  // svelte-ignore state_referenced_locally
+  let tudo = $state(todos);
   let busca = $state('');
   let indo = $state(false);
   const recebe = (r: { itens: DaClinica[] }): void => void ((v = r.itens.filter(seAdministra)), (erro = ''));

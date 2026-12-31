@@ -550,17 +550,28 @@ fn da_agenda(s: &Sessao, dia: &[DoDia], regras: &[Regra], r: &Resto) -> Vec<Deci
                 .iter()
                 .filter(|o| o.profissional_id == c.profissional_id && o.inicio > c.inicio)
                 .find(|o| matches!(o.situacao.as_str(), "marcado" | "confirmado" | "chegou"));
-            let texto = depois.map_or_else(
-                || format!("A consulta de {} ia até {}.", c.paciente, hora_local(c.fim, r.fuso_seg)),
-                |o| format!("{} é às {} e vai atrasar também.", o.paciente, hora_local(o.inicio, r.fuso_seg)),
-            );
-            l.push(nova(
-                "atraso",
-                1,
-                format!("{} passou {} do horário", c.profissional, tempo(n)),
-                texto,
-                "Ver a agenda",
-            ));
+            // Horas depois do fim, não é atraso: alguém esqueceu de encerrar.
+            let (titulo, texto) = if c.esquecido(r.agora) {
+                (
+                    format!("O atendimento de {} ficou aberto", c.paciente),
+                    format!("É das {hora}, com {}. Se já acabou, falta encerrar.", c.profissional),
+                )
+            } else {
+                (
+                    format!("{} passou {} do horário", c.profissional, tempo(n)),
+                    depois.map_or_else(
+                        || format!("A consulta de {} ia até {}.", c.paciente, hora_local(c.fim, r.fuso_seg)),
+                        |o| {
+                            format!(
+                                "{} é às {} e vai atrasar também.",
+                                o.paciente,
+                                hora_local(o.inicio, r.fuso_seg)
+                            )
+                        },
+                    ),
+                )
+            };
+            l.push(nova("atraso", 1, titulo, texto, "Ver a agenda"));
         }
         if marca && let Some(n) = passou(c, "conf") {
             l.push(nova(
@@ -992,21 +1003,25 @@ fn manchete(dia: &[DoDia], hora: i32, agora: Hora, animal: bool) -> String {
             n => format!("{como} {n} pessoas faltaram."),
         };
     }
-    let atraso = dia.iter().filter_map(|c| c.mede("passa", agora).map(|n| (n, c))).max_by_key(|(n, _)| *n);
+    let atraso = dia
+        .iter()
+        .filter(|c| !c.esquecido(agora))
+        .filter_map(|c| c.mede("passa", agora).map(|n| (n, c)))
+        .max_by_key(|(n, _)| *n)
+        .filter(|(n, _)| *n >= 10);
+    let aberto = dia.iter().find(|c| c.esquecido(agora));
     // De madrugada ninguém chegou ainda: não há manhã para estar no horário.
     let vazia = hora < 5 && dia.iter().all(|c| !matches!(c.situacao.as_str(), "chegou" | "atendimento"));
-    let ritmo = match atraso {
+    let ritmo = match (atraso, aberto) {
         _ if vazia => "O dia ainda não começou.".into(),
-        Some((n, c)) if n >= 10 => format!("{} passou {} do horário.", c.profissional, tempo(n)),
+        (Some((n, c)), _) => format!("{} passou {} do horário.", c.profissional, tempo(n)),
+        (_, Some(c)) => format!("O atendimento de {} ficou aberto.", c.primeiro()),
         _ => format!("{turno} no horário."),
     };
     let esperam: Vec<&DoDia> = dia.iter().filter(|c| c.situacao == "chegou").collect();
     match esperam[..] {
         [] => ritmo,
-        [c] => {
-            let nome = c.paciente.split_whitespace().next().unwrap_or(&c.paciente);
-            format!("{ritmo} {nome} já chegou.")
-        }
+        [c] => format!("{ritmo} {} já chegou.", c.primeiro()),
         _ if animal => format!("{ritmo} {} animais esperam.", extenso(esperam.len(), "", "Dois")),
         _ => format!("{ritmo} {} pessoas esperam.", extenso(esperam.len(), "", "Duas")),
     }
@@ -1045,6 +1060,18 @@ mod testes {
         assert_eq!(manchete(&dia, 10, AGORA, false), "Manhã no horário. Bruno já chegou.");
         let dia = [c("Nair Coelho", "atendimento", -65)];
         assert_eq!(manchete(&dia, 14, AGORA, false), "Dra. Marina passou 20 minutos do horário.");
+        let esquecida = [c("Nair Coelho", "atendimento", -300), c("Bruno Lacerda", "chegou", 40)];
+        assert_eq!(
+            manchete(&esquecida, 18, AGORA, false),
+            "O atendimento de Nair ficou aberto. Bruno já chegou."
+        );
+        // Quem começou agora um horário antigo está atendendo: não é esquecimento.
+        let mut tarde = c("Bruno Lacerda", "atendimento", -300);
+        tarde.comecou_em = Some(Hora(AGORA.0));
+        assert_eq!(
+            manchete(&[tarde], 18, AGORA, false),
+            "Dra. Marina passou 4 horas e 15 minutos do horário."
+        );
         assert_eq!(manchete(&[], 10, AGORA, false), "Ninguém marcado para hoje.");
         let todos = [c("A", "finalizado", 0)];
         assert_eq!(manchete(&todos, 18, AGORA, false), "O dia terminou. Todos foram atendidos.");

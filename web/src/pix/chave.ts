@@ -1,4 +1,5 @@
 import type { Centavos, Dia, Id, Instante } from '../nucleo/tipos';
+import { diaCurto } from '../nucleo/tempo';
 import { qualParcela, type Forma } from '../dinheiro/tipos';
 
 export type TipoChave = 'cnpj' | 'cpf' | 'telefone' | 'email' | 'aleatoria';
@@ -54,7 +55,7 @@ export function servemOsArquivos(v: { name: string; size: number }[]): string {
   return v.some((a) => a.size > 48_000) ? 'Grande demais para ser um certificado. Confira o arquivo.' : '';
 }
 
-export interface Aberta { id: Id; descricao: string; valor: Centavos; vence_em: string; atrasado: boolean; parcela: number | null; parcelas: number | null; /** É o que faltou daquela conta, paga a menos. */ resto_de?: Id | null; versao: number; daqui: boolean; /** Mensalidade do plano não se paga com crédito. */ usa_credito?: boolean }
+export interface Aberta { id: Id; descricao: string; valor: Centavos; vence_em: string; atrasado: boolean; parcela: number | null; parcelas: number | null; /** É o que faltou daquela conta, paga a menos. */ resto_de?: Id | null; versao: number; daqui: boolean; /** O que já foi baixado do valor cheio. */ desconto?: Centavos; /** Mensalidade do plano não se paga com crédito. */ usa_credito?: boolean }
 export interface Recebida { id: Id; descricao: string; valor: Centavos; forma: Forma | null; quando: Instante; /** Quanto já voltou para quem pagou. */ devolvido: Centavos; /** Entrou por este horário, e não por outro do mesmo dia. */ daqui: boolean }
 export interface Balcao {
   paciente: { id: Id; nome: string };
@@ -65,6 +66,8 @@ export interface Balcao {
   preco: Centavos | null;
   /** Um pacote de sessões cobre esta visita: o preço da tabela não se cobra de novo. */
   no_pacote?: boolean;
+  /** Quem já paga esta visita: o plano da clínica ou o orçamento fechado. O preço da tabela não se cobra de novo. */
+  coberta?: 'plano' | 'orcamento' | null;
   abertas: Aberta[];
   recebidas: Recebida[];
   /** O que a pessoa já pagou a mais e pode usar aqui. */
@@ -75,7 +78,7 @@ export interface Balcao {
 /** O que dá para receber, na ordem em que a recepção resolveria: o de hoje, depois o que ficou para trás. */
 export type Conta = { k: string; nome: string; diz: string; valor: Centavos; aberta?: Aberta; feitos?: Id[] };
 export function contas(b: Balcao): Conta[] {
-  const r: Conta[] = b.abertas.map((a) => ({ k: a.id, nome: a.descricao, diz: [qualParcela(a), a.atrasado ? 'venceu' : ''].filter(Boolean).join(', '), valor: a.valor, aberta: a }));
+  const r: Conta[] = b.abertas.map((a) => ({ k: a.id, nome: a.descricao, diz: [qualParcela(a), a.atrasado || !a.daqui ? `${a.atrasado ? 'venceu' : 'vence'} em ${diaCurto(a.vence_em)}` : ''].filter(Boolean).join(', '), valor: a.valor, aberta: a }));
   const feito = b.feitos.reduce((s, f) => s + f.valor, 0);
   if (feito) r.unshift({ k: 'feitos', nome: b.feitos.map((f) => f.nome).join(', '), diz: b.tipo ? 'feito nesta visita' : 'atendimento já feito', valor: feito, feitos: b.feitos.map((f) => f.id) });
   // O preço do tipo só vale enquanto ninguém lançou nada deste horário.

@@ -269,6 +269,9 @@ pub struct Lancar {
     /// Atendimentos que este pagamento cobre. Só em entrada de uma parcela.
     #[serde(default)]
     producao: Vec<Uuid>,
+    /// O dinheiro já saiu ou já entrou hoje: lança e confirma num pedido só.
+    #[serde(default)]
+    pago: bool,
 }
 
 pub async fn lanca(
@@ -302,6 +305,13 @@ pub async fn lanca(
             "Só uma entrada, em uma parcela, cobre atendimentos.",
         ));
     }
+    if n.pago && (parcelas != 1 || n.forma.is_none()) {
+        return Err(Erro::invalido(
+            "pago_sem_forma",
+            "Para lançar o que já foi pago, diga como, numa parcela só.",
+        ));
+    }
+    let pago = n.forma.clone().filter(|_| n.pago);
     let id = n.id.unwrap_or_else(novo_id);
     let linhas: Vec<Value> = divide(n.valor, parcelas)
         .into_iter()
@@ -313,6 +323,10 @@ pub async fn lanca(
         .collect();
     let ids: Vec<Uuid> = (1..=linhas.len()).map(|i| if i == 1 { id } else { id_da_parcela(id, i) }).collect();
     let mut tx = app.tx(&s).await?;
+    if pago.is_some() {
+        // O passo leva o nome do que mais pesa: voltar atrás tira dinheiro do caixa.
+        sqlx::query("select nomeia_passo('confirmou', 'caixa', $1)").bind(id).execute(&mut *tx).await?;
+    }
     let novas = escrita(
         concat!(
             "with m as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, forma, vence_em, dia, \
@@ -340,6 +354,15 @@ pub async fn lanca(
     .map_err(|e| traduz(e.into()))?;
     if !novas.is_empty() && !n.producao.is_empty() {
         producao::cobre(&mut tx, id, n.valor, &n.producao).await?;
+    }
+    if let (Some(forma), false) = (pago, novas.is_empty()) {
+        let l = le(&mut tx, &s.clinica.fuso, id).await?;
+        let taxa = if l.tipo == "entrada" {
+            Some(taxas::desta_venda(&mut tx, &forma, l.valor, None).await?)
+        } else {
+            None
+        };
+        credito::quita(&mut tx, &s, &l, &Confirmar { versao: l.versao, forma, taxa, valor: None }).await?;
     }
     let itens =
         sqlx::query_as::<_, Lancamento>(concat!(colunas!(), "where l.id = any($2) order by l.parcela"))
@@ -467,6 +490,32 @@ pub struct Cancelar {
     /// Obrigatório quando o dinheiro já tinha sido confirmado.
     pin: Option<String>,
     motivo: Option<String>,
+    /// Junto com esta, as que ainda vêm do mesmo lançamento: a conta que a clínica deixou de ter.
+    #[serde(default)]
+    seguintes: bool,
+}
+
+/// As parcelas depois desta, do mesmo lançamento. O número de cada uma nasce do da primeira: não há como pegar a de outra
+/// conta parecida. Orçamento, pacote e plano da clínica têm a própria tela para parar.
+async fn as_seguintes(tx: &mut Tx, l: &Lancamento) -> Resposta<Vec<Uuid>> {
+    let primeiras: Vec<Uuid> = sqlx::query_scalar(
+        "select p.id from lancamentos l join lancamentos p on p.parcela = 1 and p.parcelas = l.parcelas and p.tipo = l.tipo \
+           and p.criado_por = l.criado_por \
+         where l.id = $1 and l.parcelas > 1 and l.orcamento_id is null and l.pacote_id is null \
+           and not exists (select 1 from clube_mensalidades m where m.lancamento_id = l.id)",
+    )
+    .bind(l.id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let n = usize::try_from(l.parcela).unwrap_or(1);
+    let e_esta = |p: &Uuid| if n == 1 { *p == l.id } else { id_da_parcela(*p, n) == l.id };
+    let primeira = primeiras.into_iter().find(e_esta).ok_or_else(|| {
+        Erro::conflito(
+            "sem_seguintes",
+            "As próximas desta conta não se cancelam juntas. Cancele uma por uma.",
+        )
+    })?;
+    Ok((n + 1..=usize::try_from(l.parcelas).unwrap_or(1)).map(|i| id_da_parcela(primeira, i)).collect())
 }
 
 pub async fn cancela(
@@ -521,6 +570,25 @@ pub async fn cancela(
     .await
     .map_err(|e| traduz(e.into()))?
     .ok_or(Erro::VersaoAntiga)?;
+    if c.seguintes && antes.situacao == "previsto" {
+        let ids = as_seguintes(&mut tx, &antes).await?;
+        escrita(
+            concat!(
+                "with m as (update lancamentos set situacao = 'cancelado', cancelado_em = now(), cancelado_por = $2, \
+                              cancelado_motivo = $4, versao = versao + 1 \
+                            where id = any($3) and situacao = 'previsto' \
+                            returning id, versao, jsonb_build_object('era', 'previsto', 'motivo', cancelado_motivo, \
+                              'valor', valor) as detalhe)",
+                com_historico!("cancelou", "caixa")
+            ),
+            &s,
+        )
+        .bind(ids)
+        .bind(&porque)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| traduz(e.into()))?;
+    }
     // Pagamento em mais de uma forma é um pagamento só: cancela inteiro.
     let raiz = antes.parte_de.unwrap_or(id);
     if antes.situacao == "confirmado" {

@@ -81,6 +81,57 @@ async fn leitura_so_depois_de_sete_dias_e_de_madrugada(dono: PgPool) {
     assert_eq!(pede("GET", "/plataforma/provedores/cobranca", None).await.0, S::FORBIDDEN);
 }
 
+/// A clínica com problema aparece com o motivo, e a conferência da venda junta o que falta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_motivo_aparece_e_a_venda_diz_o_que_falta(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let pede = async |r: &str| b.pede_cru("painel", Some(&c), "GET", r, None).await.2;
+    let v = pede("/plataforma/venda").await;
+    assert_eq!(
+        (&v["porta"]["porta"], &v["cobranca"], &v["falhando"]),
+        (&json!("fechada"), &Value::Null, &json!([])),
+        "{v}"
+    );
+    let ids: Vec<&str> = v["planos"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(), 3, "só os do site e o da porta: {v}");
+    assina(&b, 0, "ativa", 0).await;
+    assina(&b, 1, "ativa", 0).await;
+    sqlx::query(
+        "update assinaturas set falhas = 3, falhou_porque = 'a chave não serve' where clinica_id = $1",
+    )
+    .bind(b.casas[0].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    // Motivo velho, de quem já voltou a responder, não aparece.
+    sqlx::query("update assinaturas set falhou_porque = 'velho' where clinica_id = $1")
+        .bind(b.casas[1].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let l = pede("/plataforma/assinaturas").await["itens"].clone();
+    let de = |id| {
+        l.as_array().unwrap().iter().find(|i| i["clinica"] == json!(id)).unwrap()["falhou_porque"].clone()
+    };
+    assert_eq!((de(b.casas[0].id), de(b.casas[1].id)), (json!("a chave não serve"), Value::Null));
+    let v = pede("/plataforma/venda").await;
+    assert_eq!(
+        v["falhando"],
+        json!([{ "id": b.casas[0].id, "nome": v["falhando"][0]["nome"], "porque": "a chave não serve" }]),
+        "{v}"
+    );
+    // Nada do que fica no cofre passa por aqui.
+    sqlx::query("insert into plataforma_provedores (id, ligado, campos, segredo, final) values ('cobranca', true, '{\"teste\": true}', 'segredo-de-mentira', '9Z8Y')")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let v = pede("/plataforma/venda").await;
+    assert_eq!((&v["cobranca"]["ligada"], &v["cobranca"]["teste"]), (&json!(true), &json!(true)), "{v}");
+    assert!(!v.to_string().contains("9Z8Y") && !v.to_string().contains("segredo"), "{v}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_chave_fica_no_cofre_e_nao_desliga_com_gente_assinando(dono: PgPool) {
     let b = banca(dono).await;
@@ -122,4 +173,71 @@ async fn a_chave_fica_no_cofre_e_nao_desliga_com_gente_assinando(dono: PgPool) {
     sqlx::query("update assinaturas set situacao = 'cancelada'").execute(&b.dono).await.unwrap();
     let v = pede("PUT", desliga).await.1;
     assert_eq!((&v["ligado"], &v["final"]), (&json!(false), &Value::Null), "{v}");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_paga_no_cartao_vence_no_dia_do_cartao(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let vence = async |mes: &str| -> Option<String> {
+        sqlx::query_scalar("select mensalidade_vence($1, $2::date)::text")
+            .bind(b.casas[0].id)
+            .bind(mes)
+            .fetch_one(&b.dono)
+            .await
+            .unwrap()
+    };
+    let poe = async |sql: &'static str| {
+        sqlx::query(sql).bind(b.casas[0].id).execute(&b.dono).await.unwrap();
+    };
+    // Sem assinatura, o dia combinado.
+    assert_eq!(vence("2026-02-01").await.as_deref(), Some("2026-02-10"));
+    assina(&b, 0, "ativa", 0).await;
+    poe("update assinaturas set pago_ate = '2026-01-31' where clinica_id = $1").await;
+    assert_eq!(vence("2025-12-01").await.as_deref(), Some("2025-12-10"), "antes de assinar, o combinado");
+    assert_eq!(vence("2026-01-01").await.as_deref(), Some("2026-01-31"));
+    assert_eq!(vence("2026-02-01").await.as_deref(), Some("2026-02-28"), "mês mais curto");
+    assert_eq!(vence("2026-12-01").await.as_deref(), Some("2026-12-31"));
+    // Terminou: vale o dia em que deixou de pagar, e depois o que se combinar.
+    poe("update assinaturas set situacao = 'cancelada', atrasada_desde = '2026-01-20' where clinica_id = $1")
+        .await;
+    assert_eq!(vence("2026-01-01").await.as_deref(), Some("2026-01-20"));
+    assert_eq!(vence("2026-02-01").await.as_deref(), Some("2026-02-10"));
+
+    // No painel: o cartão é cobrado amanhã, e o dia combinado já passou.
+    poe("update contratos set dia_vence = 1, desde = current_date - 90 where clinica_id = $1").await;
+    poe("update assinaturas set situacao = 'ativa', atrasada_desde = null, pago_ate = (now() at time zone 'America/Sao_Paulo')::date + 1 where clinica_id = $1").await;
+    let mes: String =
+        sqlx::query_scalar("select to_char((now() at time zone 'America/Sao_Paulo')::date + 1, 'YYYY-MM')")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    let (_, _, l) =
+        b.pede_cru("painel", Some(&c), "GET", &format!("/plataforma/cobranca?mes={mes}"), None).await;
+    let i = l["itens"].as_array().unwrap().iter().find(|i| i["id"] == json!(b.casas[0].id)).unwrap();
+    let amanha: String =
+        sqlx::query_scalar("select ((now() at time zone 'America/Sao_Paulo')::date + 1)::text")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(i["vence"], json!(amanha));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn nao_encerra_com_o_cartao_sendo_cobrado(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    assina(&b, 0, "ativa", 0).await;
+    assina(&b, 1, "cancelada", 3).await;
+    let encerra = async |n: usize| {
+        let r = format!("/plataforma/clinicas/{}", b.casas[n].id);
+        let v = json!({ "versao": 1, "situacao": "encerrada", "aviso": "A pedido." });
+        let (st, _, r) = b.pede_cru("painel", Some(&c), "PATCH", &r, Some(v)).await;
+        (st, codigo(&r).to_owned())
+    };
+    assert_eq!(encerra(0).await, (S::CONFLICT, "cobra_sozinho".into()));
+    // A vizinha já parou de pagar, e encerra.
+    assert_eq!(encerra(1).await.0, S::OK);
 }

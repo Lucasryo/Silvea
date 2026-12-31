@@ -31,7 +31,7 @@ async fn le(tx: &mut Tx, so: Option<Uuid>) -> Resposta<Vec<J<Value>>> {
              a.como, a.final, a.cobra_em, a.pago_ate, a.cancela_em, a.atrasada_desde, $1 - a.atrasada_desde as dias_atraso, \
              (a.situacao in ('atrasada', 'cancelada') and a.leitura_em is null and not c.suspensa and $1 - a.atrasada_desde >= $2) is true as pode_leitura, \
              k.a_mais, case when m.id is not null then jsonb_build_object('plano', d.nome, 'a_mais', m.a_mais, 'valor', m.valor, 'em', m.vale_em) end as troca, \
-             a.volta_para, a.volta_em, a.leitura_em, c.suspensa as so_leitura, a.falhas, a.visto_em, a.versao \
+             a.volta_para, a.volta_em, a.leitura_em, c.suspensa as so_leitura, a.falhas, case when a.falhas > 0 then a.falhou_porque end as falhou_porque, a.visto_em, a.versao \
            from assinaturas a join clinicas c on c.id = a.clinica_id join contratos k on k.clinica_id = a.clinica_id \
              join planos q on q.id = k.plano_id join planos p on p.id = a.plano_id \
              left join assinatura_mudancas m on m.clinica_id = a.clinica_id and m.situacao = 'marcada' left join planos d on d.id = m.plano_id \
@@ -149,8 +149,9 @@ pub async fn mexe(
     }
     if m.faz != "conferir" {
         let mut tx = casa.tx().await?;
-        // Sempre de madrugada, na hora da clínica, e nunca na que já começou: ninguém para no meio de uma consulta.
-        let mudou = sqlx::query(
+        // Sempre de madrugada, na hora da clínica, e nunca na que já começou: ninguém para no meio de uma consulta. O que o
+        // fornecedor já fez fica anotado, mesmo que a volta de sempre tenha mudado a versão enquanto ele respondia.
+        let versao: Option<i32> = sqlx::query_scalar(
             "update assinaturas a set valor = coalesce($4, a.valor), versao = a.versao + 1, \
                proxima_em = case when $3 in ('valor', 'cancela') then now() else a.proxima_em end, \
                volta_para = case when $3 <> 'valor' then a.volta_para when k.desconto_ate >= coalesce(a.cobra_em, $7) then $4 + k.desconto end, \
@@ -158,7 +159,8 @@ pub async fn mexe(
                leitura_aviso = case $3 when 'leitura' then $5 when 'desiste' then null else a.leitura_aviso end, \
                leitura_em = case $3 when 'leitura' then ((now() at time zone c.fuso)::date + 1 + time '03:00') at time zone c.fuso \
                  when 'desiste' then null else a.leitura_em end \
-             from clinicas c join contratos k on k.clinica_id = c.id where c.id = a.clinica_id and a.clinica_id = $1 and a.versao = $2 and a.fora = $6",
+             from clinicas c join contratos k on k.clinica_id = c.id where c.id = a.clinica_id and a.clinica_id = $1 and a.fora = $6 \
+               and (a.versao = $2 or $3 in ('valor', 'cancela')) returning a.versao",
         )
         .bind(id)
         .bind(m.versao)
@@ -167,14 +169,11 @@ pub async fn mexe(
         .bind(d["aviso"].as_str())
         .bind(&fora)
         .bind(hoje())
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        if mudou == 0 {
-            return Err(Erro::VersaoAntiga);
-        }
+        .fetch_optional(&mut *tx)
+        .await?;
+        let versao = versao.ok_or(Erro::VersaoAntiga)?;
         historia(&mut tx, &q, "mexeu_assinatura", id, d).await?;
-        nucleo::eventos::publica(&mut tx, id, "cache", id, m.versao + 1).await?;
+        nucleo::eventos::publica(&mut tx, id, "cache", id, versao).await?;
         tx.commit().await?;
         casa.app.esquece(id).await;
     }

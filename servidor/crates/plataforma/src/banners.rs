@@ -1,14 +1,7 @@
-//! O que o site mostra e muda sem publicar versão: os preços dos planos, a tira no alto e a janela de quem chega. O preço
-//! mora em Planos, e o desconto no cupom: aqui só se escolhe o que anunciar.
+//! Os anúncios do site: a tira no alto e a janela de quem chega. O preço mora em Planos, e o desconto no cupom: aqui só se
+//! escolhe o que anunciar. Quem leva ao site é `vitrine`.
 
-use std::{sync::Arc, time::Instant};
-
-use axum::{
-    Json,
-    extract::State,
-    http::{HeaderValue, header},
-    response::{IntoResponse, Response},
-};
+use axum::{Json, extract::State};
 use nucleo::{
     Erro, Resposta,
     banco::Tx,
@@ -16,86 +9,15 @@ use nucleo::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{FromRow, types::Json as J};
-use time::Date;
-use tokio::sync::Mutex;
+use sqlx::types::Json as J;
 use uuid::Uuid;
 
 use crate::{
-    Casa,
-    abertura::{self, DO_SITE},
-    assinatura::cupons,
+    Casa, abertura,
     clinicas::{historia, medido},
     quem::{Manda, Quem},
     recursos::{dia, hoje},
 };
-
-#[derive(FromRow)]
-struct Banner {
-    lugar: String,
-    titulo: String,
-    texto: Option<String>,
-    botao: String,
-    cupom_id: Option<Uuid>,
-    ate: Option<Date>,
-}
-
-/// Muitos visitantes ao mesmo tempo, uma leitura do banco. O painel muda, e o site mostra em até um minuto e pouco.
-const GUARDA_S: u64 = 20;
-
-#[derive(Clone)]
-pub struct Oferta {
-    pub casa: Casa,
-    pub pronta: Arc<Mutex<Option<(Instant, Value)>>>,
-}
-
-/// `GET /oferta`: público, sem sessão. O que sai aqui qualquer visitante do site já vê.
-pub async fn oferta(State(o): State<Oferta>) -> Resposta<Response> {
-    let mut pronta = o.pronta.lock().await;
-    let v = match pronta.as_ref() {
-        Some((t, v)) if t.elapsed().as_secs() < GUARDA_S => v.clone(),
-        _ => {
-            let v = monta(&o.casa).await?;
-            *pronta = Some((Instant::now(), v.clone()));
-            v
-        }
-    };
-    drop(pronta);
-    let mut r = Json(v).into_response();
-    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
-    Ok(r)
-}
-
-async fn monta(casa: &Casa) -> Resposta<Value> {
-    let mut tx = casa.tx().await?;
-    let mut planos = abertura::oferta(&mut tx, DO_SITE.first().copied().unwrap_or_default()).await?;
-    planos.retain(|p| p.preco > 0);
-    let banners: Vec<Banner> = sqlx::query_as(
-        "select lugar, titulo, texto, botao, cupom_id, ate from site_banners \
-         where ligado and coalesce(de, $1) <= $1 and coalesce(ate, $1) >= $1",
-    )
-    .bind(hoje())
-    .fetch_all(&mut *tx)
-    .await?;
-    let ids: Vec<Uuid> = banners.iter().filter_map(|b| b.cupom_id).collect();
-    let valem = cupons::que_valem(&mut tx, &ids).await?;
-    let aberta = abertura::compra_sozinho(&mut tx).await?;
-    tx.commit().await?;
-    let mut v = json!({ "planos": planos, "aberta": aberta, "faixa": null, "entrada": null });
-    for b in banners {
-        let cupom = match b.cupom_id {
-            None => None,
-            // Anunciar desconto que não vale mais é pior que não anunciar nada.
-            Some(id) => match valem.iter().find(|c| c.id == id) {
-                Some(c) => Some(cupons::com_precos(c, planos.iter().map(|p| (p.id.as_str(), p.preco)))),
-                None => continue,
-            },
-        };
-        v[b.lugar] = json!({ "titulo": b.titulo, "texto": b.texto, "botao": b.botao, "cupom": cupom,
-            "ate": b.ate.map(|d| d.to_string()) });
-    }
-    Ok(v)
-}
 
 async fn le(tx: &mut Tx, so: Option<&str>) -> Resposta<Vec<J<Value>>> {
     Ok(sqlx::query_scalar(

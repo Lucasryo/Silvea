@@ -127,6 +127,8 @@ pub struct Dentro {
     pub(crate) ajustes: Cache<Uuid, Arc<Ajustes>>,
     /// Sobe a cada limpeza da memória. Ver `App::guarda`.
     epoca: AtomicU64,
+    /// Sobe a cada mudança feita no painel da Silvea. O site lê para saber se o que ele mostra ainda vale.
+    painel: AtomicU64,
 }
 
 impl std::ops::Deref for App {
@@ -151,9 +153,18 @@ impl App {
             sessoes: Cache::builder().max_capacity(50_000).time_to_live(validade).build(),
             ajustes: Cache::builder().max_capacity(10_000).time_to_live(validade).build(),
             epoca: AtomicU64::new(0),
+            painel: AtomicU64::new(1),
             config,
             banco,
         }))
+    }
+
+    pub fn painel_mudou(&self) -> u64 {
+        self.painel.load(SeqCst)
+    }
+
+    pub fn mexeu_no_painel(&self) {
+        self.painel.fetch_add(1, SeqCst);
     }
 
     pub(crate) fn epoca(&self) -> u64 {

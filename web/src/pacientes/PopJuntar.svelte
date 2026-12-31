@@ -10,6 +10,7 @@
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
+  import PorQue from '../dinheiro/PorQue.svelte';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { telefone } from './diz';
@@ -90,7 +91,7 @@
           {#if p.impede.codigo === 'ja_saiu_do_plano'}<button class="bt tinta todo" onclick={troca}>Juntar ao contrário</button>
           {:else if p.impede.codigo === 'dois_planos'}{#key p}{#each [p.sai, p.fica] as x (x.id)}<div class="plano"><h3>{x.id === p.fica.id ? 'Na ficha que fica' : 'Na ficha que sai'}</h3><NoPlano paciente={x.id} onmudou={() => void olha()} /></div>{/each}{/key}{/if}
         {:else}
-          <label class="campo"><span>Motivo</span><input class="entrada" maxlength="200" bind:value={motivo} /></label>
+          <PorQue motivos={['Cadastro feito duas vezes', 'O nome mudou']} bind:valor={motivo} />
           <Pin acao="Juntar as fichas" pronto={motivo.trim().length > 4} onassina={(pin) => junta(pin, fecha)} />
         {/if}
       {:else if lados.sai && !erro}<p class="apoio" role="status">Comparando as duas fichas</p>

@@ -89,14 +89,13 @@ async fn meses(tx: &mut Tx, mes: Date, quantos: i32) -> Resposta<Vec<Mes>> {
 
 /// Mensalidade aberta: a que alguém marcou assim, ou a de um mês em que a clínica contava no dia do vencimento. Só dos
 /// meses em que o painel já registrava pagamento dela, para não chamar de atraso o que ninguém anotou.
-pub const ABERTAS: &str = "with k as (select k.clinica_id, k.dia_vence, \
+pub const ABERTAS: &str = "with k as (select k.clinica_id, \
         least((select min(f.mes) from plataforma_faturas f where f.clinica_id = k.clinica_id), \
           (select date_trunc('month', min(r.anotado_em) at time zone 'America/Sao_Paulo')::date from plataforma_receita r \
              where r.clinica_id = k.clinica_id and r.conta)) as inicio from contratos k), \
-      a as (select k.clinica_id, (m.mes + (k.dia_vence - 1))::date as vence, f.situacao, \
-          coalesce(f.valor, receita_vale(k.clinica_id, (m.mes + (k.dia_vence - 1))::date), 0) as valor \
+      a as (select k.clinica_id, v.vence, f.situacao, coalesce(f.valor, receita_vale(k.clinica_id, v.vence), 0) as valor \
         from k cross join lateral (select (date_trunc('month', $1::date) - make_interval(months => g))::date as mes \
-          from generate_series(0, 11) g) m \
+          from generate_series(0, 11) g) m cross join lateral (select mensalidade_vence(k.clinica_id, m.mes) as vence) v \
         left join plataforma_faturas f on f.clinica_id = k.clinica_id and f.mes = m.mes where m.mes >= k.inicio), \
       ab as (select clinica_id, vence, valor, $1::date - vence as dias from a \
         where coalesce(situacao, 'aberta') = 'aberta' and valor > 0)";

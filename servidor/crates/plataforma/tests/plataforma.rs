@@ -318,6 +318,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "recursos",
         "recursos_clinica",
         "recursos_pedidos",
+        "silvea_dados",
         "site_banners",
     ];
     assert_eq!(le, espera);
@@ -379,6 +380,10 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             // Os registros de acesso que a lei manda guardar: põe e apaga o que venceu, sem ler.
             "apaga_acessos",
             "avisa_da_silvea",
+            // Os e-mails da abertura: põem na fila para o endereço já cadastrado, sem devolver nada da clínica.
+            "avisa_o_endereco",
+            "avisa_que_abriu",
+            "avisa_que_falta_pagar",
             "aviso_falhou",
             "aviso_resolvido",
             "avisos_na_vez",
@@ -386,6 +391,8 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "contas_das_clinicas",
             "correio_esperando",
             "correio_falhou",
+            // Só diz se há quem mande e-mail.
+            "correio_ligado",
             "correio_na_vez",
             "correio_saiu",
             "correio_sela",
@@ -396,6 +403,8 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "liga_modulos",
             "limites_das_clinicas",
             "limpa_avisos",
+            // Guarda o link que confirma o e-mail. Responde só se coube.
+            "link_do_email",
             "modulos_das_clinicas",
             "prepara_avisos",
             "prepara_clinica",
@@ -628,6 +637,32 @@ async fn cobra_avisa_e_cuida_da_equipe(dono: PgPool) {
     assert_eq!(pede("PUT", &fatura, Some(paga)).await.0, S::CONFLICT, "não marca duas vezes");
     let m = pede("GET", "/plataforma/cobranca", None).await.1;
     assert_eq!(m["meses"][5]["recebido"], 9900);
+    // A lista e a ficha dizem se ela está em dia, sem abrir as mensalidades.
+    let em_dia = async || {
+        let l = pede("GET", "/plataforma/clinicas", None).await.1;
+        acha(&l["itens"], "id", &id.to_string())["em_dia"].clone()
+    };
+    let d = em_dia().await;
+    assert_eq!(
+        (&d["mes"]["situacao"], &d["mes"]["em"], &d["antes"]),
+        (&json!("paga"), &mes["hoje"], &Value::Null),
+        "{d}"
+    );
+    sqlx::query(
+        "insert into plataforma_faturas (clinica_id, mes, valor, situacao) \
+         values ($1, (date_trunc('month', now() at time zone 'America/Sao_Paulo') - interval '1 month')::date, 9900, 'aberta')",
+    )
+    .bind(id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let d = em_dia().await;
+    assert_eq!(
+        (&d["antes"]["meses"], &d["antes"]["valor"], &d["sozinha"]),
+        (&json!(1), &json!(9900), &json!(false)),
+        "{d}"
+    );
+    sqlx::query("delete from plataforma_faturas where situacao = 'aberta'").execute(&b.dono).await.unwrap();
     // Mudar o combinado não muda o que já foi pago.
     muda(json!({ "versao": 2, "valor": -1 })).await;
     let m = pede("GET", "/plataforma/cobranca", None).await.1;
@@ -1011,20 +1046,21 @@ async fn mudar_o_tipo_muda_a_clinica_na_hora(dono: PgPool) {
     assert_eq!(r.0, S::NOT_FOUND, "do endereço da clínica a rota nem existe");
 }
 
-/// O que o site mostra em Planos é o que a clínica recebe: a mesma lista nas migrações e em `no-site.json`.
+/// O que o site mostra se o painel não responder é o que os planos trazem ao nascer: as migrações e `no-site.json`.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn os_planos_nascem_iguais_aos_do_site(dono: PgPool) {
-    let site: serde_json::Map<String, Value> =
+    let site: Vec<Value> =
         serde_json::from_str(include_str!("../../../../web/src/vitrine/no-site.json")).unwrap();
-    let planos: Vec<(String, Vec<String>, Option<i32>)> =
-        sqlx::query_as("select id, fora, usuarios_ate from planos order by id")
-            .fetch_all(&dono)
-            .await
-            .unwrap();
-    assert_eq!(planos.len(), site.len());
-    for (id, mut fora, ate) in planos {
-        fora.sort();
-        assert_eq!((json!(fora), json!(ate)), (site[&id]["fora"].clone(), site[&id]["ate"].clone()), "{id}");
+    let planos: Vec<Value> = sqlx::query_scalar(
+        "select jsonb_build_object('id', id, 'nome', nome, 'ate', usuarios_ate, 'destaque', destaque, 'para', para, 'resolve', resolve, \
+           'fora', (select coalesce(jsonb_agg(m order by m collate \"C\"), '[]') from unnest(fora) m)) from planos where no_site order by ordem",
+    )
+    .fetch_all(&dono)
+    .await
+    .unwrap();
+    assert_eq!(planos, site);
+    for p in planos {
+        let fora: Vec<String> = serde_json::from_value(p["fora"].clone()).unwrap();
         // O que vai em toda clínica não sai por plano: na lista, seria promessa que o servidor não cumpre.
         for m in &fora {
             let m = nucleo::modulos::acha(m).unwrap();
@@ -1034,6 +1070,109 @@ async fn os_planos_nascem_iguais_aos_do_site(dono: PgPool) {
                 m.id
             );
         }
+    }
+}
+
+/// Quem aparece no site, em que ordem e com qual em destaque sai do painel, e o site muda na visita seguinte.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_painel_diz_quais_planos_o_site_mostra(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let t = entra(&b).await;
+    sqlx::query("update planos set preco = 10000").execute(&b.dono).await.unwrap();
+    let pede = async |metodo: &str, rota: &str, c: Option<Value>| {
+        let (st, _, v) = b.pede_cru("painel", Some(&t), metodo, rota, c).await;
+        (st, v)
+    };
+    let ids = |v: &Value| -> Vec<String> {
+        v.as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap().to_owned()).collect()
+    };
+    let site = async || {
+        let (st, _, v) = b.pede_cru("lumiar", None, "GET", "/oferta", None).await;
+        assert_eq!(st, S::OK);
+        ids(&v["planos"])
+    };
+    assert_eq!(site().await, ["essencial", "clinica", "rede"]);
+    let versoes = async || -> std::collections::HashMap<String, i64> {
+        let v = pede("GET", "/plataforma/planos", None).await.1;
+        let l = v["itens"].as_array().unwrap();
+        l.iter().map(|p| (p["id"].as_str().unwrap().into(), p["versao"].as_i64().unwrap())).collect()
+    };
+    let poe = async |quais: &[&str], destaque: Option<&str>| {
+        let v = versoes().await;
+        let l: Vec<Value> =
+            quais.iter().map(|i| json!({ "id": i, "versao": v.get(*i).copied().unwrap_or(0) })).collect();
+        pede("PUT", "/plataforma/site/planos", Some(json!({ "planos": l, "destaque": destaque }))).await
+    };
+
+    // Ninguém tira do site o plano em que a porta põe quem chega sozinho.
+    sqlx::query("update abertura_porta set plano_id = 'clinica'").execute(&b.dono).await.unwrap();
+    let (st, e) = poe(&["rede", "essencial"], None).await;
+    assert_eq!((st, codigo(&e)), (S::CONFLICT, "plano_da_porta"));
+    sqlx::query("update abertura_porta set plano_id = 'essencial'").execute(&b.dono).await.unwrap();
+
+    let (st, v) = poe(&["rede", "essencial"], Some("essencial")).await;
+    assert_eq!(st, S::OK, "{v}");
+    assert_eq!(ids(&v["itens"]), ["rede", "essencial", "clinica"]);
+    assert_eq!(
+        v["itens"].as_array().unwrap().iter().map(|p| (&p["no_site"], &p["destaque"])).collect::<Vec<_>>(),
+        [(&json!(true), &json!(false)), (&json!(true), &json!(true)), (&json!(false), &json!(false))]
+    );
+    assert_eq!(site().await, ["rede", "essencial"], "na visita seguinte, sem esperar");
+    // Repetir o que já está não muda versão nem enche o histórico.
+    let antes = versoes().await;
+    assert_eq!(poe(&["rede", "essencial"], Some("essencial")).await.0, S::OK);
+    assert_eq!(versoes().await, antes);
+    let contou: Vec<Value> =
+        sqlx::query_scalar("select detalhe from plataforma_historico where acao = 'mudou_planos_do_site'")
+            .fetch_all(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(
+        contou,
+        [
+            json!({ "de": ["Essencial", "Clínica", "Rede"], "para": ["Rede", "Essencial"], "destaque": "Essencial" })
+        ]
+    );
+
+    for (quais, destaque) in
+        [(&[][..], None), (&["rede", "rede"][..], None), (&["rede", "essencial"][..], Some("clinica"))]
+    {
+        let (st, e) = poe(quais, destaque).await;
+        assert_eq!((st, codigo(&e)), (S::UNPROCESSABLE_ENTITY, "planos_no_site"), "{quais:?}");
+    }
+    assert_eq!(poe(&["essencial", "nenhum"], None).await.0, S::NOT_FOUND);
+    let velha = json!({ "planos": [{ "id": "essencial", "versao": 0 }], "destaque": null });
+    let (st, e) = pede("PUT", "/plataforma/site/planos", Some(velha)).await;
+    assert_eq!((st, codigo(&e)), (S::CONFLICT, "versao_antiga"));
+
+    // O que se escreve do plano sai no site, e quem não diz nada não apaga o que havia.
+    let p = pede("GET", "/plataforma/planos", None).await.1["itens"][1].clone();
+    let muda = async |versao: &Value, mais: Value| {
+        let mut c = json!({ "versao": versao, "nome": p["nome"], "preco": 10_000, "usuarios_ate": 1, "fora": p["fora"] });
+        c.as_object_mut().unwrap().extend(mais.as_object().unwrap().clone());
+        pede("PUT", "/plataforma/planos/essencial", Some(c)).await
+    };
+    let (st, v) = muda(&p["versao"], json!({ "para": "Para um só.", "resolve": "" })).await;
+    assert_eq!((st, &v["para"], &v["resolve"]), (S::OK, &json!("Para um só."), &Value::Null), "{v}");
+    let (st, v) = muda(&v["versao"], json!({})).await;
+    assert_eq!((st, &v["para"], &v["no_site"]), (S::OK, &json!("Para um só."), &json!(true)), "{v}");
+    assert_eq!(muda(&v["versao"], json!({ "para": "x".repeat(91) })).await.0, S::UNPROCESSABLE_ENTITY);
+
+    // A abertura oferece os mesmos, na mesma ordem.
+    sqlx::query("update abertura_porta set porta = 'aberta', teste_dias = 7, por_dia = 9")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let (_, _, v) = b.pede_cru("abrir", None, "POST", "/abertura/comeco", Some(json!({}))).await;
+    assert_eq!(ids(&v["planos"]), ["rede", "essencial"], "{v}");
+    for (papel, pode) in
+        [("financeiro", true), ("operacao", false), ("atendimento", false), ("leitura", false)]
+    {
+        sqlx::query("update plataforma_usuarios set papel = $1").bind(papel).execute(&b.dono).await.unwrap();
+        let st =
+            pede("PUT", "/plataforma/site/planos", Some(json!({ "planos": [], "destaque": null }))).await.0;
+        assert_eq!(st == S::FORBIDDEN, !pode, "{papel}");
     }
 }
 

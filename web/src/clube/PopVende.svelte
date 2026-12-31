@@ -4,9 +4,11 @@
   import { festa } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
   import { uuid7 } from '../nucleo/id';
+  import { sessao } from '../nucleo/sessao.svelte';
   import type { Id } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import type { Origem } from '../pecas/lugar';
+  import NovoPaciente from '../pecas/NovoPaciente.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { economia, quantas, type Inteira, type Nome, type Plano } from './regra';
 
@@ -16,6 +18,7 @@
   const id = uuid7();
   // svelte-ignore state_referenced_locally
   let quem = $state<Nome | null>(pessoa);
+  let nova = $state<string | null>(null);
   // svelte-ignore state_referenced_locally
   let qual = $state<Id | null>(plano ?? (planos.length === 1 ? planos[0]!.id : null));
   let dia = $state('10');
@@ -40,8 +43,10 @@
 
 <Pop capa="preco" titulo="Pôr no plano" tipo="centro" largura={420} {de} {onfecha}>
   {#snippet children(fecha)}
-    <form class="pilha" onsubmit={(e) => { e.preventDefault(); void vai(fecha); }}>
-      <AchaPaciente rotulo="Quem entra" foco={!pessoa} escolhido={quem} onescolhe={(x) => (quem = x && { id: x.id, nome: x.nome_social ?? x.nome })} />
+    {#if nova !== null}
+      <NovoPaciente nome={nova} onpronto={(x) => { quem = { id: x.id, nome: x.nome_social ?? x.nome }; nova = null; }} /><button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
+    {:else}<form class="pilha" onsubmit={(e) => { e.preventDefault(); void vai(fecha); }}>
+      <AchaPaciente rotulo="Quem entra" foco={!quem} escolhido={quem} onescolhe={(x) => (quem = x && { id: x.id, nome: x.nome_social ?? x.nome })} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />
       <fieldset>
         <legend class="rotulo">Qual plano</legend>
         {#each planos as x (x.id)}
@@ -60,7 +65,7 @@
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={!quem || !p || indo}>{quem && p ? `Pôr ${quem.nome.split(' ')[0]} no plano` : 'Pôr no plano'}</button>
       <p class="apoio">{aviso}</p>
-    </form>
+    </form>{/if}
   {/snippet}
 </Pop>
 

@@ -6,13 +6,14 @@
   import { liga } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, hora, partes } from '../nucleo/tempo';
-  import type { Dia, Id } from '../nucleo/tipos';
+  import type { Id } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
   import { recente } from '../pecas/recente.svelte';
+  import { tresDias } from './vagas';
 
   /** As próximas vagas de verdade, prontas para tocar. Não é um exemplo: o que se marca aqui fica na agenda. */
-  const { onfechou }: { onfechou: () => void } = $props();
+  const { vazia, onfechou }: { /** Ninguém cadastrado ainda. */ vazia: boolean; onfechou: () => void } = $props();
   interface Vaga { profissional_id: Id; sala_id: Id | null; inicio: string }
   let prof = $state<Id>('');
   let vagas = $state.raw<Vaga[] | null>(null);
@@ -33,15 +34,7 @@
   $effect(() => {
     if (dele && tipo) void busca(dele, tipo);
   });
-  const dias = $derived.by(() => {
-    const m = new Map<Dia, { v: Vaga; min: number }[]>();
-    for (const v of vagas ?? []) {
-      const { dia, min } = partes(v.inicio, sessao.fuso);
-      const l = m.get(dia) ?? [];
-      if (l.length < 6) m.set(dia, [...l, { v, min }]);
-    }
-    return [...m].slice(0, 3);
-  });
+  const dias = $derived(tresDias((vagas ?? []).map((v) => ({ v, ...partes(v.inicio, sessao.fuso) }))));
 </script>
 
 {#if agenda.pronta && !agenda.profissionais.length}
@@ -52,7 +45,7 @@
   {:else if !vagas}<Osso n={3} alto={64} />
   {:else}
     {#each dias as [dia, l] (dia)}
-      <section class="surge"><h3>{alta(diaFalado(dia, sessao.hoje))}</h3><div class="vagas">{#each l as x (x.v.inicio)}<button class="bt" onclick={(e) => (pop = { r: { paciente: recente.quem, profissional_id: x.v.profissional_id, dia, min: x.min, tipo_id: tipo, sala_id: x.v.sala_id }, de: origemDe(e) })}>{hora(x.min)}</button>{/each}</div></section>
+      <section class="surge"><h3>{alta(diaFalado(dia, sessao.hoje))}</h3><div class="vagas">{#each l as x (x.v.inicio)}<button class="bt" onclick={(e) => (pop = { r: { paciente: recente.quem, profissional_id: x.v.profissional_id, dia, min: x.min, tipo_id: tipo, sala_id: x.v.sala_id, novo: vazia }, de: origemDe(e) })}>{hora(x.min)}</button>{/each}</div></section>
     {:else}<p class="nada">Nenhuma vaga nos próximos 14 dias. Confira os dias em que a clínica abre. <a href="/comecar/salas" {@attach liga}>Ver os horários</a></p>{/each}
   {/if}
 {/if}

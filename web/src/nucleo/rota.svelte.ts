@@ -42,6 +42,15 @@ class Rota {
     history[troca ? 'replaceState' : 'pushState']({ passo: this.#passo }, '', para);
     this.#le();
   }
+  /** Um pedido do endereço que vale uma vez: sai dele ao ser lido, e voltar para a tela não abre a janela de novo. */
+  colhe(nome: string): string | null {
+    const p = new URLSearchParams(location.search), v = p.get(nome);
+    if (v !== null) {
+      p.delete(nome);
+      this.vai(location.pathname + (p.size ? `?${p}` : ''), true);
+    }
+    return v;
+  }
 }
 export const rota = new Rota();
 

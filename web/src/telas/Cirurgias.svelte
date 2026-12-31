@@ -11,6 +11,7 @@
   import { alta, diaFalado, horaDe, somaDias } from '../nucleo/tempo';
   import type { Dia, Instante } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
+  import DeHoje from '../pecas/DeHoje.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Data from '../pecas/novas/Data.svelte';
@@ -88,7 +89,7 @@
 {/if}
 
 {#if nova}<Pop capa="agenda" titulo="Preparar cirurgia" sub={quem?.nome ?? alta(diaFalado(dia, sessao.hoje))} de={nova} tipo="gaveta" largura={500} onfecha={() => (nova = null)}>{#snippet children(fecha)}
-  {#if !quem}<AchaPaciente foco onescolhe={(p) => p && (quem = { id: p.id, nome: p.nome_social ?? p.nome })} />{:else}<Prepara paciente={quem} onpronto={(c) => { fecha(); rota.vai(`/cirurgias/${c.id}`); }} />{/if}{/snippet}</Pop>{/if}
+  {#if !quem}<AchaPaciente foco onescolhe={(p) => p && (quem = { id: p.id, nome: p.nome_social ?? p.nome })} /><DeHoje onescolhe={(p) => (quem = p)} />{:else}<Prepara paciente={quem} onpronto={(c) => { fecha(); rota.vai(`/cirurgias/${c.id}`); }} />{/if}{/snippet}</Pop>{/if}
 
 <style>
   .volta {

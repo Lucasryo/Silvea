@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { poeFaixa } from './faixa';
-import { ateQuando, cupomDe, depois, jaViu, lembra, poePrecos, quanto, reais, type Aviso, type Oferta } from './oferta';
+import { ateQuando, cupomDe, daPagina, depois, jaViu, lembra, quanto, reais, type Aviso, type Oferta } from './oferta';
+import { poePrecos } from './pede';
 
 const cupom = { codigo: 'EXEMPLO', por_cento: 20, valor: null, meses: 3, precos: { essencial: 8000 } };
 const aviso: Aviso = { titulo: '<img src=x onerror=alert(1)> 20% a menos', texto: null, botao: 'Quero', ate: '2027-01-31', cupom };
@@ -50,5 +51,14 @@ describe('o preço que vem do painel', () => {
     expect(jaViu('entrada', aviso)).toBe(false);
     lembra('entrada', aviso);
     expect(jaViu('entrada', aviso)).toBe(true);
+  });
+
+  it('a oferta que veio na página se lê sem pedir de novo', () => {
+    document.body.innerHTML = '<script type="application/json" id="oferta">{"planos":[],"aberta":true,"faixa":null,"entrada":null}</script>';
+    expect(daPagina()?.aberta).toBe(true);
+    document.querySelector('#oferta')!.textContent = '{quebrada';
+    expect(daPagina()).toBeNull();
+    document.body.innerHTML = '';
+    expect(daPagina()).toBeNull();
   });
 });

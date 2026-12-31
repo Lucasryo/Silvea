@@ -12,7 +12,7 @@
 
 {#if tarde}
   <button class="cartao sobe" onclick={(e) => onabre(origemDe(e.currentTarget))}>
-    <span class="cresce"><b>Fechar o dia</b><small>A gaveta, quem ficou em aberto e quem vem amanhã</small></span>
+    <span class="cresce"><b>Fechar o dia</b><small>Quem ficou em aberto, a gaveta e quem vem amanhã</small></span>
   </button>
 {/if}
 

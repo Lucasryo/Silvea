@@ -6,6 +6,7 @@
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
   import { uuid7 } from '../nucleo/id';
+  import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, diaCurto } from '../nucleo/tempo';
@@ -104,6 +105,8 @@
   const volta = async (): Promise<void> => void (a && d && (await faz(() => pede<Inteira>('POST', `${base}/reabrir`, { versao: d!.adesao.versao }))) && avisos.mostra(`${a.titular.nome} voltou para o plano`));
   const poe = (p: Id, dentro: boolean): Promise<boolean> => faz(() => pede<Inteira>('PUT', `${base}/pessoas/${p}`, { versao: a!.versao, dentro }));
   const meses = $derived([...(d?.mensalidades ?? [])].reverse().slice(-12));
+  /** A mensalidade que já venceu, ou vence hoje: quem está na frente paga aqui, e o plano volta a valer. */
+  const paga = $derived(cuida || sessao.pode('ReceberNoBalcao') ? (d?.mensalidades ?? []).filter((m) => m.situacao === 'previsto' && m.vence_em <= sessao.hoje).sort((x, y) => x.numero - y.numero)[0] : undefined);
   const DIZ = { pago: 'recebida', vencida: 'venceu e não entrou', futura: 'ainda vai vencer', fora: 'saiu do caixa' };
   function caixa(m: Mensalidade): void {
     onfecha();
@@ -119,6 +122,8 @@
         {#if !ativa}<p class="fora"><b>Saiu do plano.</b> {a.motivo}</p>
         {:else if d.libera_em > sessao.hoje}<p class="nota">Começa a valer em {diaCheio(d.libera_em)}.</p>{/if}
         {#if a.atrasadas}<p class="fora">{plural(a.atrasadas, 'mensalidade venceu', 'mensalidades venceram')} e não {a.atrasadas > 1 ? 'entraram' : 'entrou'}. Até receber, o uso fica parado.</p>{/if}
+
+        {#if paga && !parte}<button class="bt todo" onclick={(e) => (pedidos.receber = { id: a.titular.id, nome: a.titular.nome, so: true, conta: paga.lancamento_id, de: origemDe(e) })}>Receber {reais(paga.valor)}</button>{/if}
 
         {#if parte === 'sai'}
           <section class="pilha sobe">

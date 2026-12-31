@@ -40,7 +40,7 @@ export const linhaDe = (texto, i) => texto.slice(0, i).split('\n').length;
 /** Troca comentário por espaço, sem mudar a conta de linhas. */
 export const semComentario = (t) => t.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|(?<![:"'`\w])\/\/[^\n]*/g, (c) => c.replace(/[^\n]/g, ' '));
 /** Rust sem o módulo de testes do pé do arquivo. */
-export const semTestes = (t) => t.split(/#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*mod\b/)[0];
+export const semTestes = (t) => t.split(/#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\b/)[0];
 
 /**
  * Exceção tem motivo escrito, e exceção que não serve mais também é acusada: senão a lista só cresce.

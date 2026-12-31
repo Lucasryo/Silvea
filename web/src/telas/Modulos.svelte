@@ -1,7 +1,8 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import { casa, ordemDe } from '../areas/areas.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { rota } from '../nucleo/rota.svelte';
   import Chave from '../modulos/Chave.svelte';
   import PopModulo from '../modulos/PopModulo.svelte';
   import PopQuem from '../modulos/PopQuem.svelte';
@@ -62,6 +63,13 @@
     if (sessao.pode('GerenciarUsuarios')) le<{ itens: PessoaEquipe[] }>('/equipe').then((r) => (equipe = r.itens.filter((p) => p.ativo))).catch(() => {});
     const para = [aoVivo.ouve('modulos', () => void (indo.length || carrega())), aoVivo.ouve('recarregue', () => void carrega())];
     return () => para.forEach((f) => f());
+  });
+
+  // A busca traz até o módulo: a janela dele abre com a lista por baixo.
+  $effect(() => {
+    if (!todos.length || !rota.parametros.has('ver')) return;
+    const id = untrack(() => rota.colhe('ver'));
+    if (mostra.some((m) => m.id === id)) pop = { q: 'ver', id: id!, de: origemDe(null) };
   });
 
   const troca = (m: Modulo): void => void (todos = todos.map((x) => (x.id === m.id ? m : x)));

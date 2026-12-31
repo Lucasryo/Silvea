@@ -2,6 +2,35 @@
 
 Aqui só entra o que está certo ou já foi consertado. Achado só conta com prova: um teste que falhava, ou a medida. Foram duas passadas em 25/12/2026, com as skills de `.claude/skills`: esta, no sistema inteiro até a migração 0110, e a primeira, até a 0088, mais abaixo.
 
+## Assinatura e painel, até a migração 0166
+| O que acontecia | Prova |
+|---|---|
+| A clínica em dia no cartão aparecia atrasada no painel entre o dia combinado e o dia da cobrança. | `0166_mensalidade_de_quem_assina.sql`; `plataforma`: `quem_paga_no_cartao_vence_no_dia_do_cartao` |
+| O que a Silvea devolveu, ou o banco do cliente contestou, continuava como recebido no painel. | `plataforma`: `dinheiro_que_volta_sai_do_recebido` |
+| Quem cancelava e assinava de novo no mesmo mês pagava duas vezes, e o painel contava uma. | `plataforma`: `duas_assinaturas_no_mesmo_mes_somam` |
+| Encerrar a clínica no painel não parava a cobrança do cartão. Agora recusa e diz o que fazer antes. | `plataforma`: `nao_encerra_com_o_cartao_sendo_cobrado` |
+| Dois aparelhos pedindo a primeira página juntos: um deles ouvia que não abriu. O fornecedor de mentira esperava, e o de verdade recusa. | `plataforma`: `dois_cliques_uma_pagina_so`, com o de mentira igual ao de verdade |
+| Trocada a chave da cobrança por uma de outra conta, a clínica com cadastro na antiga não abria mais a página. | `plataforma`: `chave_de_outra_conta_nao_tranca_quem_ia_assinar` |
+| A foto do sistema lia o dia inteiro de pulsos para dizer desde quando cada servidor está na versão. Com um mês guardado, de 750 ms para 2 ms. | `plataforma`: `a_foto_le_o_dia_poucas_vezes` |
+| Uma página de pagamento sendo guardada e outra sendo pedida seguravam as duas tabelas em ordem trocada, e o banco derrubava uma. | `plataforma`: `dois_aparelhos_nao_se_trancam` |
+| O painel mudava o valor no fornecedor, um aviso chegava no meio, e o que mudou não ficava escrito aqui. | `plataforma`: `o_que_o_painel_mudou_la_fica_escrito_aqui` |
+| Com o banco fora do ar, o site não descansava depois da primeira falha: cada visita esperava até um segundo e meio, uma atrás da outra, em vez de mostrar logo o que já sabia | `a_pagina_sai_com_o_que_esta_no_painel` |
+| Um caractere que o banco não guarda, num aviso de erro da tela, derrubava os outros erros do mesmo instante, e a lista de erros do painel ficava sem eles. Com o banco fora do ar por um momento, também se perdiam. | `nucleo`: `nada_de_ninguem_passa`; `plataforma`: `tela_conta_que_quebrou_sem_levar_ninguem`, `sem_o_banco_o_que_deu_errado_espera` |
+| Os pedidos e as falhas do minuto em que o banco saía do ar sumiam da tela do sistema, que mostrava calma na hora do problema. | `plataforma`: `sem_o_banco_o_minuto_volta_para_a_conta` |
+
+## Clínica, até a migração 0167
+
+| O que acontecia | Prova |
+|---|---|
+| Dois aparelhos recebendo ao mesmo tempo o resto de uma conta que o convênio pagou a menos: o mesmo dinheiro entrava duas vezes no caixa | `dois_aparelhos_recebem_o_resto_uma_vez_so` |
+| Convite, confirmação e retorno saíam para o telefone de quem a ficha diz que faleceu: a pergunta só existia na hora de criar a mensagem, e não na de aprovar nem na de mandar | `quem_faleceu_nao_e_chamado`, `quem_faleceu_nao_recebe_convite` |
+| Dois aparelhos ligavam ao mesmo tempo duas rotinas para o mesmo assunto, ou o desfazer de um desligar trazia a segunda de volta, e o paciente recebia toda mensagem em dobro. O banco agora guarda uma só. | `duas_rotinas_iguais_nao_ligam_juntas`, `desfazer_nao_liga_duas_rotinas_iguais` |
+| A pasta da vigilância não fechava nunca quando um paciente tinha "Paciente" no nome: a troca do nome andava em volta de si mesma até acabar a memória do servidor | `ficha_chamada_paciente_nao_prende_a_pasta` |
+| Geladeira trocada por outra de mesmo nome entrava na pasta da vigilância no quadro da antiga, com a faixa de temperatura errada | `geladeira_trocada_por_outra_de_mesmo_nome_tem_o_seu_quadro` |
+| Paciente com duas visitas no mesmo dia aparecia com as contas abertas nas duas linhas da saída, e a soma do que falta receber dobrava | `duas_visitas_no_dia_nao_dobram_o_que_falta` |
+| O mesmo serviço duas vezes na ficha ou na tabela de preços do convênio dava erro interno, sem dizer o que corrigir | `financeiro`: `convenios.rs` |
+| "Ok" no campo O que foi feito de uma ocorrência dava erro interno. Agora a tela diz que falta contar o que foi feito. | `vigilancia`: `vigilancia.rs` |
+
 ## Sistema inteiro, até a migração 0110
 
 ### Cuidado

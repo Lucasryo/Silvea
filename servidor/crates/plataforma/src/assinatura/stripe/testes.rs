@@ -39,6 +39,7 @@ fn cliente(nome: &str) -> NovoCliente {
         clinica: Uuid::from_u128(7),
         nome: nome.into(),
         email: Some("contato@clinica.exemplo".into()),
+        no_lugar: None,
     }
 }
 
@@ -339,6 +340,11 @@ async fn o_que_da_errado_diz_se_adianta_tentar() {
     let f = prova(&m.app, &m.c).await.unwrap_err();
     assert!(f.de_vez && f.porque.starts_with("a chave não serve"), "{f:?}");
     m.s.sem_permissao(false);
+    // As que faltam vêm todas de uma vez, pelo nome da tela de chaves.
+    m.s.sem_permissao_em(&["products", "disputes", "billing_portal"]);
+    let f = prova(&m.app, &m.c).await.unwrap_err();
+    assert_eq!(f.porque, "a chave não serve: falta permissão nela em Products, Disputes, Customer portal");
+    m.s.sem_permissao_em(&[]);
 
     let outra =
         Conta { segredos: Segredos { chave: "chave-errada".into(), aviso: String::new() }, ..m.c.clone() };
@@ -464,6 +470,9 @@ async fn trocar_cobra_o_pedaco_que_falta_ou_nada_muda() {
     assert!(matches!(troca(&m.app, &m.c, &la, &t).await, Err(NaoTrocou::Cartao)));
     let f = m.foto(&a).await;
     assert_eq!((f.valor, f.mudanca, f.faturas.len()), (VALOR, None, 1));
+    // O fornecedor guarda a recusa: a mesma troca volta recusada, com o cartão já bom. Quem tenta de novo faz outra.
+    assert!(matches!(troca(&m.app, &m.c, &la, &t).await, Err(NaoTrocou::Cartao)));
+    let t = Troca { id: nucleo::novo_id(), ..t };
 
     // Repetir a mesma troca não cobra outra vez.
     for _ in 0..2 {

@@ -17,6 +17,8 @@
   let modelos = $state.raw<PlanoCurto[]>([]);
   let erro = $state('');
   let indo = $state(false);
+  /** Quem já tem plano quase sempre ajusta o que tem: o rascunho aberto, o que está valendo ou o mais novo. */
+  const provavel = $derived(dela?.find((x) => x.situacao === 'rascunho') ?? dela?.find((x) => x.situacao === 'valendo') ?? dela?.[0]);
   const id = uuid7();
   const edita = sessao.pode('EditarProntuario');
   onMount(() => {
@@ -39,7 +41,12 @@
 <Pop capa="prato" titulo="Plano alimentar" sub={nome} {de} largura={440} {onfecha}>
   {#snippet children()}
     {#if !dela}<Osso n={3} alto={48} />{:else}
-      {#if edita}<button class="bt tinta todo" data-foco disabled={indo} onclick={() => cria(null)}>Começar em branco</button>{/if}
+      {#if edita}
+        <div class="pilha">
+          {#if provavel}{const x = $derived(provavel)}<button class="bt tinta todo" data-foco disabled={indo} onclick={() => (x.situacao === 'rascunho' ? (onabre(x.id), onfecha()) : void cria(x))}>{x.situacao === 'rascunho' ? 'Continuar o rascunho' : 'Partir do último'}</button>{/if}
+          <button class={['bt todo', { tinta: !provavel }]} data-foco={provavel ? undefined : true} disabled={indo} onclick={() => cria(null)}>Começar em branco</button>
+        </div>
+      {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {#if dela.length}<h3>De {nome.split(' ')[0]}</h3>{#each dela as x (x.id)}<div class="l"><button onclick={() => { onabre(x.id); onfecha(); }}><b>{x.nome}</b><small>{[{ valendo: 'Valendo', rascunho: 'Rascunho', encerrado: 'Encerrado', modelo: '' }[x.situacao], x.de && `desde ${diaCheio(x.de)}`, x.kcal && `${escreve(x.kcal, 0)} kcal`].filter(Boolean).join(', ')}</small></button>{#if edita}<button class="bt solto" disabled={indo} onclick={() => cria(x)}>Partir deste</button>{/if}</div>{/each}{/if}
       {#if modelos.length}<h3>Guardados pela clínica</h3>{#each modelos as x (x.id)}<div class="l"><span><b>{x.nome}</b>{#if x.kcal}<small>{escreve(x.kcal, 0)} kcal</small>{/if}</span><button class="bt solto" disabled={indo} onclick={() => cria(x)}>Partir deste</button></div>{/each}{/if}

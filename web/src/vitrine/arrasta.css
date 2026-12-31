@@ -1,0 +1,15 @@
+/* O que só existe depois que a agenda aceita ser arrastada. Vem junto com `arrasta.ts`, e a inicial abre sem isto. */
+.troca.tocada { background: rgb(249 181 43 / 0.24); }
+.mesa .abriu > * { transition: opacity 0.3s 0.12s, translate 0.42s var(--curva) 0.12s; }
+.em-casa .abriu > * { opacity: 0; translate: 0 8px; transition-delay: 0s; }
+.mira { background: rgb(249 181 43 / 0.24); }
+.levando .mira { opacity: 1; }
+.carta::after { content: ''; position: absolute; inset: -6px -2px; }
+@media (hover: hover) { .carta:hover { box-shadow: 0 12px 22px -12px rgb(29 22 8 / 0.6); } }
+.carta:active { scale: 0.97; }
+.levando .carta { cursor: grabbing; scale: 1.05; rotate: -1.6deg; box-shadow: 0 26px 34px -18px rgb(29 22 8 / 0.55); }
+/* A ponta da mão é o canto do desenho: aperta em volta dela, sem sair do lugar. No aparelho de toque ela é a marca do dedo. */
+.mao { position: absolute; z-index: 5; left: -2.5px; top: -2.5px; overflow: visible; pointer-events: none; transform-origin: 2.5px 2.5px; scale: calc(1 - 0.16 * var(--aperta, 0)); filter: drop-shadow(0 5px 6px rgb(23 24 26 / 0.28)); }
+.mao path { fill: var(--tinta); stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
+.mao circle { display: none; fill: rgb(23 24 26 / 0.2); stroke: #fff; stroke-width: 2.4; }
+@media (hover: none) { .mao path { display: none; } .mao circle { display: inline; } }

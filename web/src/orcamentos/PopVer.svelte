@@ -72,6 +72,7 @@
     {:else if c?.situacao === 'fechado'}
       {#if sessao.pode('VerFinanceiro')}<button class="bt cresce" onclick={() => { pedidos.caixa = `${c.paciente.nome} orçamentos`; rota.vai('/caixa'); }}>Ver no caixa</button>{/if}
       <button class="bt cresce" onclick={(e) => onvai('celular', c, origemDe(e))}>Parcela no celular</button>
+      {#if sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro')}<button class="bt tinta cresce" onclick={(e) => (pedidos.receber = { id: c.paciente.id, nome: c.paciente.nome, so: true, de: origemDe(e) })}>Receber</button>{/if}
     {/if}
   {/snippet}
 </Pop>

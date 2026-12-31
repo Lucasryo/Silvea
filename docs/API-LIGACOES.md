@@ -140,6 +140,8 @@ Só [ConfigurarModulos], e tudo responde também com a clínica só para leitura
 - `POST /assinatura/cupom` `{codigo}`: guarda o cupom com a clínica, no lugar do que houver, e devolve o mesmo do `GET`, já com os preços. Maiúscula, espaço e traço não importam. 422 `cupom_nao_vale`, sem dizer por quê; 409 `ja_assina`, `cupom_ja_usado`; 429. `DELETE /assinatura/cupom` tira e devolve o mesmo. Desconto que alguém da Silvea deu à clínica não soma com cupom: vale o que foi dado.
 - `POST /assinatura/conferir`: pergunta agora e devolve o mesmo do `GET`. Vinte por minuto. Quem cobra fora do ar: sai o que já se sabe.
 - `POST /assinatura/portal` → `{ir}`: trocar o cartão, ver recibos, cancelar. 409 `sem_assinatura`; 503 `cobranca_fora`.
+- `GET /termos` → `{versao, novos, mudou: [frase], partes: [[titulo, texto]]}`. `novos` só quando alguém da clínica já aceitou uma versão mais velha, ao abrir, ao assinar ou ao mudar de plano, e ninguém aceitou a de agora. `mudou` sai de `web/src/vitrine/termos-mudancas.json`, com tudo o que mudou desde aquele aceite.
+- `POST /termos/aceitar` `{versao}` → 204. Guarda a versão, a hora e quem aceitou, e entra no histórico. 409 `termos_mudaram`.
 - `GET /eu` traz `assinatura: {situacao, atrasada_desde, leitura_em, cancela_em}` ou nulo, e `teste` fica nulo para quem já assinou. `a_pagar`: a clínica espera o primeiro pagamento; a tela pede só isso, e tudo solta quando ele entra.
 - `POST /chega/cobranca/stripe`, só em `abrir.<base>`: o aviso de quem cobra, conferido pela assinatura do corpo. 200 mesmo repetido ou de cliente desconhecido; 400 sem assinatura certa; 404 com a cobrança desligada ou em outro endereço.
 
@@ -192,7 +194,7 @@ A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, susp
 |---|---|
 | `GET`, `PUT /plataforma/planos/{id}/limites` `{versao, limites: {id: n ou null}}` | [financeiro] |
 | `GET`, `PUT /plataforma/clinicas/{id}/limites` `{versao, limites: {id: {teto, ate, motivo} ou null}}` | [atendimento, financeiro] |
-| `GET /plataforma/limites/perto` | Quem passou de 80%: é conversa de venda, não bloqueio |
+| `GET /plataforma/limites/perto` | Quem passou de 80%: é conversa de venda, não bloqueio. Plano de uma pessoa nasce cheio e não entra por isso |
 | `GET /plataforma/ligacoes` | Cada ligação com quantas clínicas usam, certas e erradas em 24 h, e as que estão com problema |
 | `POST /plataforma/ligacoes/{id}/parar` `{motivo}`, `/voltar` | [operacao]. Para em todas |
 | `GET`, `PUT /plataforma/provedores/{id}` | [dono]. As nossas: `email`. A conta de quem cobra a mensalidade tem rota própria, `/plataforma/provedores/cobranca`, em `API-GESTAO.md` |
@@ -203,7 +205,8 @@ A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, susp
 - Provedor: `PUT {versao, ligado, remetente?, servidor?, porta?, usuario?, segredo?}`. Responde `{id, ligado, final, remetente, servidor, porta, usuario, mudou_em, versao, usado_em, ultimo_erro, esperando}`. Segredo em branco mantém, e desligar apaga. 422 `falta_segredo`, `segredo_invalido`, `email_invalido`, `servidor_invalido`. Tudo sai por TLS e com o mesmo desenho (`plataforma/src/cartas.rs`), sempre com a versão em texto. As imagens saem do domínio principal, em `/correio/`: abrem sem entrar, são as mesmas para todos e a mensagem se lê sem elas. O que não sai na hora tenta de novo sozinho até o link vencer. O segredo do link nasce na hora do envio e não fica no banco, só o resumo dele.
 - Avisos por e-mail (`plataforma/src/avisos.rs`, fila `correio_avisos`): nascem da própria mudança, no banco, e esperam uma folga antes de sair. O que voltou atrás nesse tempo não sai.
   - À pessoa da equipe, só no e-mail que ela confirmou: aparelho novo, senha trocada, dois passos ligado ou desligado e resposta da ajuda. O e-mail trocado conta ao endereço de antes. O convite para a equipe sai sem nome e sem segredo.
-  - À gerência: boas-vindas depois de confirmar o e-mail, plano mudado, mensalidade perto do dia, falha que a Silvea tornou pública e a volta dela.
+  - A quem abriu a clínica pela página de abrir: boas-vindas quando ela abre, e quem parou no pagamento recebe um lembrete uma hora depois e o último em três dias, só enquanto falta pagar e para uma clínica por semana em cada endereço. O botão leva `#prova=`, que confirma o e-mail em `POST /eu/email/link`.
+  - À gerência: boas-vindas depois de confirmar o e-mail, na clínica que a equipe da Silvea montou, plano mudado, mensalidade perto do dia, falha que a Silvea tornou pública e a volta dela.
   - Ao paciente, módulo `email_paciente`, desligado até o painel liberar: horário marcado, mudado ou cancelado, lembrete da véspera, documento e recibo. Diz a clínica, o dia e a hora, nunca nome, serviço, profissional nem especialidade. O conteúdo fica no link, que abre com a data de nascimento. Quem pediu para não receber mensagens não recebe.
   - Série conta uma vez, com quantos horários vêm depois. O que saiu ao paciente fica no histórico como `mandou_email`.
   - `SILVEA_CORREIO_DIA` (60) é o teto de avisos por dia, de todas as clínicas juntas, porque a conta de e-mail é uma só. O que passou dele espera o dia seguinte, se ainda servir. Aviso de segurança não entra na conta nem espera.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cep, cnpj, cnpjOuCpf, deLugar, faltaNoPapel, leRegistro, lugarVazio, nomeDoCampo, numaLinha, quemE } from './campos';
+import { cep, cnpj, cnpjOuCpf, deLugar, estadoDosColegas, faltaNoPapel, leRegistro, lugarVazio, nomeDoCampo, numaLinha, quemE } from './campos';
 import { pedidoDe } from './grava';
 import { leEndereco } from './endereco';
 
@@ -60,4 +60,10 @@ describe('o que o papel usa da ficha', () => {
     expect(faltaNoPapel({ versao: 1, faltam: { documento: ['cpf'] }, rua: 'Rua das Flores' })).toEqual({ cpf: true, lugar: true });
     expect(faltaNoPapel({ versao: 1, faltam: { documento: [] }, rua: 'Rua das Flores', cidade: 'Santos' })).toEqual({ cpf: false, lugar: false });
   });
+});
+
+it('o estado do registro novo é o da maioria dos colegas, e sem maioria fica em branco', () => {
+  expect(estadoDosColegas(['CRM 123456 SP', null, 'COREN 112233 SP', 'CRM 1 MG'])).toBe('SP');
+  expect(estadoDosColegas(['CRM 1 SP', 'CRM 2 MG'])).toBe('');
+  expect(estadoDosColegas([null])).toBe('');
 });

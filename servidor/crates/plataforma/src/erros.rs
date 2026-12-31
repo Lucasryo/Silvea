@@ -31,7 +31,7 @@ const CAMPOS: &str = "e.id, e.origem, e.titulo, e.onde, e.primeira, e.ultima, e.
     e.estado, e.resolvido_em, e.resolvido_na, e.voltou_em, e.versao, \
     case when u.id is not null then jsonb_build_object('id', u.id, 'nome', u.nome) end as dono, \
     e.primeira > now() - interval '24 hours' as novo, \
-    (select count(*) from plataforma_erros_clinicas k where k.erro_id = e.id) as clinicas, \
+    (select count(*) from plataforma_erros_clinicas k where k.erro_id = e.id) as clinicas, erro_e_lentidao(e) as lento, \
     (select array_agg(coalesce(x.vezes, 0) order by g desc) from generate_series(0, 23) g left join plataforma_erros_horas x \
        on x.erro_id = e.id and x.hora = date_trunc('hour', now()) - make_interval(hours => g)) as horas";
 
