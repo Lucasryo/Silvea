@@ -801,6 +801,18 @@ async fn quem_esqueceu_o_endereco_recebe_por_email(dono: PgPool) {
     let (para, m) = veio.remove(0);
     assert_eq!((para.as_str(), veio.len()), (LIA, 0), "pedir duas vezes manda uma");
     assert!(lido(&m).contains("http://quintal.localhost:8081"), "{m}");
+    // De hora em hora, o dia todo: na quarta vez não sai mais nada, e no dia seguinte volta a sair.
+    let quantas = "select count(*) from correio_avisos where tipo = 'endereco'";
+    for (hora, ficam) in [(1, 2), (2, 3), (3, 3), (4, 3)] {
+        c.roda(&format!("update correio_avisos set chave = chave || ' {hora}' where tipo = 'endereco'"))
+            .await;
+        c.roda(&format!("select avisa_o_endereco('{LIA}')")).await;
+        assert_eq!(c.conta(quantas).await, ficam, "hora {hora}");
+    }
+    c.roda("update correio_avisos set criado_em = criado_em - interval '25 hours' where tipo = 'endereco'")
+        .await;
+    c.roda(&format!("select avisa_o_endereco('{LIA}')")).await;
+    assert_eq!(c.conta(quantas).await, 4);
     assert_eq!(codigo(&acha("sem arroba").await.1), "email_invalido");
     for _ in 0..3 {
         acha("ninguem@quintal.exemplo").await;
