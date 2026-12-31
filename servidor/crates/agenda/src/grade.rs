@@ -98,7 +98,7 @@ impl Memoria {
                 Ok(Aviso::Mudou(e)) => {
                     mudou |= matches!(e.tipo.as_str(), "compromisso" | "bloqueio" | "paciente");
                 }
-                Ok(Aviso::Recarregue) | Err(TryRecvError::Lagged(_)) => mudou = true,
+                Ok(Aviso::Esqueca | Aviso::Recarregue) | Err(TryRecvError::Lagged(_)) => mudou = true,
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Closed) => {
                     *avisos = app.eventos.escuta(clinica);

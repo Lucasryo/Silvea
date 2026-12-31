@@ -208,6 +208,23 @@ async fn quem_volta_ou_atrasa_recebe_recarregue(dono: PgPool) {
     assert!(telas[0].quieta().await, "a fila velha é jogada fora");
 }
 
+/// O banco derruba só a conexão que ouve. A tela é chamada uma vez, e já com o servidor ouvindo de novo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn queda_do_banco_pede_uma_busca_so(dono: PgPool) {
+    let p = palco(dono, SINAL).await;
+    let mut telas = [p.abre(0, Cargo::Recepcao).await];
+    p.ouvindo(&mut telas).await;
+    let sql = "select pg_terminate_backend(pid) from pg_stat_activity \
+               where datname = current_database() and query ilike 'listen%'";
+    assert_eq!(sqlx::query(sql).execute(&p.b.dono).await.unwrap().rows_affected(), 1);
+    assert_eq!(telas[0].evento().await.unwrap().0, "recarregue");
+    let casa = p.b.casas[0].id;
+    let mut tx = p.b.app.tx_da_clinica(casa).await.unwrap();
+    eventos::publica(&mut tx, casa, "espera", novo_id(), 0).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(telas[0].evento().await.unwrap().0, "espera", "o que muda depois da busca chega");
+}
+
 #[test]
 fn tela_aberta_cabe_em_pouca_memoria() {
     assert!(size_of::<Tela>() < 1024, "{}", size_of::<Tela>());

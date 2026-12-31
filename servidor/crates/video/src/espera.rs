@@ -174,7 +174,7 @@ async fn acorda(avisos: &mut Receiver<Aviso>, sala: Uuid) {
                 return;
             }
             Ok(Aviso::Mudou(_)) => {}
-            Ok(Aviso::Recarregue) | Err(RecvError::Lagged(_)) => return,
+            Ok(Aviso::Esqueca | Aviso::Recarregue) | Err(RecvError::Lagged(_)) => return,
             // O servidor está parando: a tela pergunta de novo a outro.
             Err(RecvError::Closed) => return,
         }

@@ -172,6 +172,8 @@ impl Tela {
                     Ok(Aviso::Mudou(e)) => if let Some(b) = Box::pin(self.traduz(&e)).await {
                         return Some(b);
                     },
+                    // O servidor ainda não voltou a ouvir o banco. Quando voltar, vem o `Recarregue`.
+                    Ok(Aviso::Esqueca) => {}
                     Ok(Aviso::Recarregue) => return Some(RECARREGUE),
                     Err(RecvError::Lagged(_)) => {
                         // Vai buscar tudo de novo: o resto da fila não serve mais.

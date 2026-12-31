@@ -4,7 +4,7 @@ import type { Jeito, Sistema } from '../areas/sistemas';
 import type { AreaId } from '../areas/tipos';
 import { pal } from '../areas/palavras.svelte';
 import { AoVivo } from './aovivo';
-import { le, pede, quandoPedirSenha, quandoPerderSessao, terminaDeGravar } from './api';
+import { gravaAgora, le, pede, quandoPedirSenha, quandoPerderSessao, terminaDeGravar } from './api';
 import { avisos } from './avisos.svelte';
 import { esvaziaTodas } from './fila';
 import { parado } from './parado.svelte';
@@ -186,6 +186,7 @@ export const aoVivo = new AoVivo({
   confere: async () => {
     await le('/eu', { tentativas: 1 });
   },
+  minha: gravaAgora,
   estado: (l) => (sessao.ligado = l),
 });
 quandoPerderSessao(() => sessao.perdeu());

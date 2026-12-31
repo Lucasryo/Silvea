@@ -4,7 +4,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,8 @@ const CANAL: &str = "silvea";
 const FILA: usize = 256;
 /// Sem novidade por este tempo, confere se a conexão que ouve ainda está viva.
 const SILENCIO: Duration = Duration::from_secs(20);
+/// Sem conseguir ouvir por este tempo, as telas buscam assim mesmo: o banco pode estar atendendo os pedidos.
+const SURDO: Duration = Duration::from_secs(30);
 
 /// Vai só o endereço da mudança, nunca o conteúdo: nome de paciente não passa por aqui.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -35,6 +37,8 @@ pub struct Evento {
 #[derive(Debug, Clone)]
 pub enum Aviso {
     Mudou(Arc<Evento>),
+    /// O servidor parou de ouvir o banco: o que ele guarda não vale mais. As telas esperam ele voltar.
+    Esqueca,
     /// Pode ter perdido algo: busque a tela de novo.
     Recarregue,
 }
@@ -106,8 +110,8 @@ impl Eventos {
             .retain(|c, s| s.send(Aviso::Mudou(Arc::new(Evento { clinica: *c, ..e.clone() }))).is_ok());
     }
 
-    fn todos(&self) {
-        self.salas().retain(|_, s| s.send(Aviso::Recarregue).is_ok());
+    fn todos(&self, a: &Aviso) {
+        self.salas().retain(|_, s| s.send(a.clone()).is_ok());
     }
 }
 
@@ -120,15 +124,30 @@ pub async fn publica(tx: &mut Tx, clinica: Uuid, tipo: &str, id: Uuid, versao: i
     Ok(())
 }
 
-/// Corre enquanto o servidor viver. Caiu a conexão, esquece a memória e manda as telas recarregarem.
+/// Corre enquanto o servidor viver. Caiu a conexão, esquece a memória e espera voltar para mandar as telas recarregarem:
+/// mandar já na queda faria todas buscarem duas vezes, e a primeira ainda perderia o que mudasse logo depois.
 pub async fn ouve(app: App) {
+    let mut surdo_desde = Instant::now();
     loop {
-        if let Err(e) = ouve_uma_vez(&app).await {
+        let parou = match liga(&app).await {
+            Ok(l) => {
+                let parou = escuta(&app, l).await;
+                surdo_desde = Instant::now();
+                parou
+            }
+            Err(e) => Err(e),
+        };
+        if let Err(e) = parou {
             tracing::warn!(erro = %crate::Erro::from(e), "parou de ouvir o banco, tentando de novo");
             ouviu(false);
         }
         app.esquece_tudo();
-        app.eventos.todos();
+        if surdo_desde.elapsed() < SURDO {
+            app.eventos.todos(&Aviso::Esqueca);
+        } else {
+            surdo_desde = Instant::now();
+            app.eventos.todos(&Aviso::Recarregue);
+        }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
 }
@@ -137,13 +156,19 @@ fn ouviu(certo: bool) {
     crate::diario::rodou("Avisar as telas ao vivo", 60, certo, Duration::ZERO);
 }
 
-async fn ouve_uma_vez(app: &App) -> Result<(), sqlx::Error> {
+async fn liga(app: &App) -> Result<PgListener, sqlx::Error> {
     // Conexão própria: não gasta vaga do grupo que atende pedidos.
     let mut l = PgListener::connect(&app.config.banco_url).await?;
+    // Caiu, volta na hora com a notícia. Sozinha, ela tentaria religar por 30 segundos com a memória velha valendo.
+    l.eager_reconnect(false);
     l.listen(CANAL).await?;
     ouviu(true);
     app.esquece_tudo();
-    app.eventos.todos();
+    app.eventos.todos(&Aviso::Recarregue);
+    Ok(l)
+}
+
+async fn escuta(app: &App, mut l: PgListener) -> Result<(), sqlx::Error> {
     loop {
         let n = match tokio::time::timeout(SILENCIO, l.try_recv()).await {
             Ok(Ok(Some(n))) => n,
@@ -201,6 +226,8 @@ mod testes {
         for (r, c) in [(&mut ra, a), (&mut rb, b)] {
             assert!(matches!(r.try_recv(), Ok(Aviso::Mudou(x)) if x.clinica == c && x.tipo == "comunicado"));
         }
+        ev.todos(&Aviso::Esqueca);
+        assert!(matches!(ra.try_recv(), Ok(Aviso::Esqueca)));
         drop(ra);
         ev.entrega(a, Aviso::Recarregue);
         assert_eq!(ev.salas().len(), 1, "sala vazia some");
