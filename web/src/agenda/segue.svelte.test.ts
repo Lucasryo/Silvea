@@ -7,9 +7,10 @@ import type { Eu } from '../nucleo/tipos';
 import { agenda } from './estado.svelte';
 import { segueAgenda } from './segue.svelte';
 import { vagas } from './vagas.svelte';
+import { visao } from './visao.svelte';
 
 const eu = (permissoes: string[]): Eu => ({ usuario: { id: 'bia', profissional_id: null }, permissoes, modulos: [], areas: ['medica'], area: 'medica' }) as unknown as Eu;
-const VAZIA = { agora: new Date().toISOString(), profissionais: [], salas: [], tipos: [], compromissos: [], bloqueios: [] };
+const VAZIA = { profissionais: [], salas: [], tipos: [], compromissos: [], bloqueios: [] };
 let pediu: string[];
 let solta: () => void;
 const respira = (): Promise<void> => new Promise((ok) => setTimeout(ok, 5));
@@ -25,7 +26,7 @@ beforeEach(async () => {
   pediu = [];
   vi.stubGlobal('fetch', async (u: string) => {
     pediu.push(String(u));
-    return new Response(JSON.stringify(String(u).includes('/agenda?') ? VAZIA : { itens: [{ id: 'v1' }] }), { status: 200 });
+    return new Response(JSON.stringify(String(u).includes('/agenda?') ? { ...VAZIA, agora: new Date(sessao.agora).toISOString() } : { itens: [{ id: 'v1' }] }), { status: 200 });
   });
   sessao.eu = eu(['VerAgenda', 'EditarAgenda']);
   solta = $effect.root(() => segueAgenda());
@@ -49,6 +50,24 @@ it('reler a sessão com os mesmos acessos não troca a semana aberta nem tira a 
   expect([vagas.nova, vagas.pop]).toEqual(['v1', { id: 'v1', de: undefined }]);
   await agenda.recarrega();
   expect([leu(longe), leu(sessao.hoje)]).toEqual([true, true]);
+});
+it('virou o dia com a tela aberta: a semana nova vem sozinha, e quem estava em hoje continua em hoje', async () => {
+  visao.vai(sessao.hoje);
+  const antes = sessao.agora;
+  pediu = [];
+  sessao.agora = antes + 7 * 86_400_000;
+  flushSync();
+  await respira();
+  expect(leu(sessao.hoje)).toBe(true);
+  visao.acompanha(sessao.hoje);
+  expect(visao.dia).toBe(sessao.hoje);
+  // Data escolhida fica.
+  const longe = somaDias(sessao.hoje, 3);
+  visao.vai(longe);
+  sessao.agora += 86_400_000;
+  visao.acompanha(sessao.hoje);
+  expect(visao.dia).toBe(longe);
+  sessao.agora = antes;
 });
 it('ganhar outro acesso, como a dona que passa a atender, também não mexe', async () => {
   const longe = somaDias(sessao.hoje, 21);

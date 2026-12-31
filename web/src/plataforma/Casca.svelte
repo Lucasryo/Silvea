@@ -10,6 +10,7 @@
   import Rosto from '../pecas/Rosto.svelte';
   import { ASSUNTOS, assuntoDe, INICIO, PLANTAO, telaDe, type Parte } from './menu';
   import { PAPEIS, type Eu } from './papel';
+  import { ouveVoltar } from './voltar';
 
   /** O menu, o cabeçalho e a tela da vez. Cinco assuntos; só o aberto mostra as telas dele, e os outros dizem quanto espera lá dentro. */
   interface Props { eu: Eu; casas: ClinicaDaPlataforma[]; planos: Plano[]; recarrega: () => void }
@@ -35,7 +36,8 @@
   const nDoAssunto = (l: Parte[]): number => l.reduce((t, x) => t + (x.v === 'erros' ? 0 : nDe(x.v)), 0);
   onMount(() => {
     void olhaContas();
-    const f = (): void => void ((onde = location.hash.slice(1) || 'visao'), (olhado = null), void olhaContas());
+    const vale = ouveVoltar();
+    const f = (): void => void (vale() && ((onde = location.hash.slice(1) || 'visao'), (olhado = null), void olhaContas()));
     const k = (e: KeyboardEvent): void => {
       if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();

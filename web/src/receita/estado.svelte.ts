@@ -178,7 +178,9 @@ export class Receituario {
     } catch (e) {
       // Apareceu alergia ou aviso novo entre abrir e assinar: mostra antes de deixar tentar de novo.
       if (ehErro(e, 'aviso_sem_ciencia', 'falta_justificativa')) await this.recarrega();
-      throw e;
+      // Já estava assinada: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho.
+      if (!ehErro(e, 'assinada')) throw e;
+      await this.#depois(await le<Receita>(`/receitas/${this.id}`));
     }
   }
   async cancela(pin: string, motivo: string): Promise<void> {
