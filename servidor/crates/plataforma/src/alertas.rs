@@ -210,7 +210,7 @@ async fn sinais(tx: &mut Tx, f: &Foto, r: &Regras) -> Resposta<Vec<Sinal>> {
          from plataforma_erros e left join lateral (select sum(vezes) filter (where hora >= now() - interval '1 hour') as agora, \
              sum(vezes) filter (where hora < now() - interval '1 hour') as antes from plataforma_erros_horas h \
              where h.erro_id = e.id and h.hora > now() - interval '25 hours') h on true \
-         where e.estado = 'aberto' and e.ultima > now() - interval '1 hour' order by h.agora desc nulls last limit 50",
+         where e.estado = 'aberto' and not erro_e_lentidao(e) and e.ultima > now() - interval '1 hour' order by h.agora desc nulls last limit 50",
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -349,6 +349,7 @@ pub async fn confere(casa: &Casa) -> Resposta<()> {
 const LISTA: &str = "select coalesce(jsonb_agg(to_jsonb(x)), '[]') from ( \
     select i.id, i.regra, i.nivel, i.titulo, i.titulo_publico, i.texto, i.recurso, i.erro_id, i.abriu_em, i.visto_em, i.fechou_em, i.assumido_em, \
       u.nome as assumido_por, i.publico, i.versao, \
+      (select jsonb_build_object('titulo', e.titulo, 'onde', e.onde, 'origem', e.origem) from plataforma_erros e where e.id = i.erro_id) as erro, \
       (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'quando', n.quando, 'quem', q.nome, 'situacao', n.situacao, \
          'texto', n.texto, 'publico', n.publico) order by n.quando desc, n.id desc), '[]') from plataforma_incidentes_notas n \
          left join plataforma_usuarios q on q.id = n.usuario_id where n.incidente_id = i.id) as notas \

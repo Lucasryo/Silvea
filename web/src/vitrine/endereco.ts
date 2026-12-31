@@ -30,6 +30,3 @@ export function enderecoDe(texto: string, base: string): string {
   const so = host.endsWith(casa) ? host.slice(0, -casa.length) : host;
   return so.includes('.') ? doNome(so) : so.replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 40);
 }
-
-/** A profissão que a pessoa já escolheu: a da página em que está, ou a que veio no link de uma página para a outra. */
-export const escolhida = (daPagina: string | undefined, busca: string): string | undefined => daPagina || /[?&]area=([a-z_]+)(?:&|$)/.exec(busca)?.[1];

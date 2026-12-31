@@ -1,4 +1,4 @@
-import { enderecoDe, escolhida } from './endereco';
+import { escolhida } from './escolha';
 import { cupomDe, daPagina, jaViu, type Oferta } from './oferta';
 
 const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,13 +23,16 @@ if (AREA) for (const a of todos<HTMLAnchorElement>('a:is([href="/planos/"], [hre
 const base = document.querySelector('[data-base]');
 if (base) base.textContent = `.${BASE}`;
 const entrar = document.querySelector<HTMLElement>('#pop-entrar')!;
-document.querySelector<HTMLFormElement>('[data-entrar]')!.addEventListener('submit', (ev) => {
+// O que lê o endereço só desce para quem abre a janela.
+const leitor = (): Promise<typeof import('./endereco')> => import('./endereco');
+entrar.addEventListener('beforetoggle', () => void leitor().catch(() => undefined));
+document.querySelector<HTMLFormElement>('[data-entrar]')!.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const campo = document.querySelector<HTMLInputElement>('#slug')!;
-  const slug = enderecoDe(campo.value, BASE);
+  const slug = await leitor().then(({ enderecoDe }) => enderecoDe(campo.value, BASE), () => '');
   if (slug) return location.assign(`${location.protocol}//${slug}.${BASE}/`);
   const diz = document.querySelector('#diz-slug')!;
-  diz.textContent = campo.value.includes('@') ? 'Aqui vai o endereço da clínica, não o seu e-mail. Está no link que ela mandou.' : 'Escreva o endereço da clínica. Está no link que ela mandou para você entrar.';
+  diz.textContent = campo.value.includes('@') ? 'Aqui vai o endereço da clínica. Só lembra do e-mail? Toque em Não lembro o endereço.' : 'Escreva o endereço da clínica. Está no link que ela mandou para você entrar.';
   diz.classList.add('ruim');
   campo.setAttribute('aria-invalid', 'true');
   campo.focus();
@@ -64,6 +67,7 @@ if (!quieto) {
     aparece.observe(el);
   });
   todos('.barras').forEach((el) => aparece.observe(el));
+  todos<HTMLElement>('.gotas i').forEach((el, i) => el.style.setProperty('--n', String(i)));
 }
 
 // O Assistente trabalhando: a frase é escrita, sobe, a gota lê e a resposta chega. Tudo já está no HTML.
@@ -133,15 +137,13 @@ for (const palco of todos<HTMLElement>('[data-palco]')) {
   else void mostra(0);
 }
 
-// A cena de arrastar só desce quando está para aparecer. Sem ela, fica na tela a resposta pronta.
-for (const m of todos<HTMLElement>('[data-muda]')) {
-  const chega = new IntersectionObserver(([v]) => {
-    if (!v!.isIntersecting) return;
-    chega.disconnect();
-    void import('./arrasta').then(({ ligaMuda }) => ligaMuda(m, quieto), () => undefined);
-  }, { rootMargin: '600px' });
-  chega.observe(m);
-}
+/** O que se mexe mais embaixo só desce quando está para aparecer. Sem ele, fica na tela o que já veio no HTML. */
+const perto = (s: string, traz: (el: HTMLElement) => Promise<unknown>): void => todos<HTMLElement>(s).forEach((el) => {
+  const chega = new IntersectionObserver(([v]) => { if (v!.isIntersecting) { chega.disconnect(); void traz(el).catch(() => undefined); } }, { rootMargin: '1200px' });
+  chega.observe(el);
+});
+perto('[data-muda]', async (el) => (await import('./arrasta')).ligaMuda(el, quieto));
+perto('[data-conta]', async (el) => (await import('./conta')).ligaConta(el));
 
 // Quem pede: uma lista por cargo. O fundo branco escorrega de um para o outro.
 for (const caixa of todos<HTMLElement>('[data-abas]')) {
@@ -166,12 +168,15 @@ const prova = document.querySelector<HTMLElement>('[data-experimenta]');
 if (prova) {
   let veio: Promise<unknown> | undefined;
   const traz = (): Promise<unknown> => (veio ??= import('./experimenta').then(({ ligaExperimenta }) => ligaExperimenta(prova, quieto), () => undefined));
-  const chega = new IntersectionObserver(([v]) => { if (v!.isIntersecting) { chega.disconnect(); void traz(); } }, { rootMargin: '600px' });
-  chega.observe(prova);
-  document.querySelector('.caixa[href^="#"]')?.addEventListener('click', () => void traz().then(() => {
-    document.querySelector('.papo')?.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth' });
-    document.querySelector<HTMLElement>('#pedido')?.focus({ preventScroll: true });
-  }));
+  perto('[data-experimenta]', traz);
+  // Quem já passou por ela tem o leitor pronto: o link daria a volta depois e tiraria o cursor do campo.
+  document.querySelector('.caixa[href^="#"]')?.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    void traz().then(() => {
+      (document.querySelector('.papo') ?? prova).scrollIntoView({ behavior: quieto ? 'auto' : 'smooth' });
+      document.querySelector<HTMLElement>('#pedido')?.focus({ preventScroll: true });
+    });
+  });
 }
 
 // O que só os guias usam desce só neles: o índice que acompanha a leitura e a lista por profissão.
@@ -212,18 +217,6 @@ const anuncia = (o: Oferta): void => {
 const pronta = daPagina();
 if (pronta) anuncia(pronta);
 else void import('./pede').then(async ({ pedeOferta, poePrecos }) => { const o = await pedeOferta(); if (o) { poePrecos(o); anuncia(o); } }, () => undefined);
-
-// A conta do horário vazio, com os números de quem lê.
-for (const conta of todos<HTMLElement>('[data-conta]')) {
-  const [vezes, valor] = todos<HTMLInputElement>('input', conta) as [HTMLInputElement, HTMLInputElement];
-  const soma = (): void => {
-    const n = Math.round((Math.max(0, Number(vezes.value)) * Math.max(0, Number(valor.value)) * 52) / 12);
-    conta.querySelector('output')!.textContent = `são R$ ${n.toLocaleString('pt-BR')} por mês`;
-    for (const x of [vezes, valor]) x.style.width = `${Math.max(1, x.value.length) + 0.1}ch`;
-  };
-  conta.addEventListener('input', soma);
-  soma();
-}
 
 // No celular, o botão de assinar acompanha a leitura, e sai quando já há outro igual na tela ou a pessoa está escrevendo um pedido.
 const fixa = document.querySelector<HTMLElement>('.fixa');

@@ -62,7 +62,7 @@ pub async fn vigia(
     let conta = Conta::nova(&app, &s)?;
     let cortes = app.eventos.ouve_cortes();
     // Confere de novo depois de começar a ouvir: um corte entre as duas coisas passaria batido.
-    app.acha_sessao(s.clinica.clone(), s.resumo_token).await?;
+    app.confere_sessao(&s).await?;
     let (partes, corpo) = segue.run(pedido).await.into_parts();
     let corpo = corpo.into_data_stream().take_until(Box::pin(ate_cortar(conta, cortes)));
     Ok(Response::from_parts(partes, Body::from_stream(corpo)))
@@ -80,7 +80,7 @@ async fn ate_cortar(conta: Conta, mut cortes: Receiver<Corte>) {
             _ => prazo = Instant::now() + espera,
         }
         // Banco fora do ar não fecha a tela. Só a resposta clara de que a sessão acabou.
-        if matches!(app.acha_sessao(s.clinica.clone(), s.resumo_token).await, Err(Erro::SemSessao)) {
+        if matches!(app.confere_sessao(s).await, Err(Erro::SemSessao)) {
             return;
         }
     }

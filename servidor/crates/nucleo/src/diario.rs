@@ -101,6 +101,23 @@ impl Diario {
     pub fn tira(&self) -> Leva {
         std::mem::take(&mut self.abre().leva)
     }
+    /// O banco não respondeu: a leva volta, e o que chegou depois se junta a ela.
+    pub fn devolve(&self, l: Leva) {
+        let mut d = self.abre();
+        let novo = std::mem::replace(&mut d.leva, l);
+        let cabe = CABEM.saturating_sub(d.leva.registros.len());
+        d.leva.registros.extend(novo.registros.into_iter().take(cabe));
+        for (impressao, o) in novo.erros {
+            if let Some(ja) = d.leva.erros.get_mut(&impressao) {
+                ja.vezes = ja.vezes.saturating_add(o.vezes);
+                for (c, n) in o.clinicas {
+                    *ja.clinicas.entry(c).or_default() += n;
+                }
+            } else if d.leva.erros.len() < DIFERENTES {
+                d.leva.erros.insert(impressao, o);
+            }
+        }
+    }
     /// `minuto` é o do relógio, e só serve para recomeçar a conta do que cabe.
     pub fn anota(&self, r: Registro, minuto: u64) {
         let mut d = self.abre();
@@ -222,7 +239,10 @@ pub fn limpa(t: &str) -> String {
                     em_numero = true;
                 } else {
                     em_numero = false;
-                    sai.push(c);
+                    // O banco não guarda o caractere nulo, e um só derrubava a leva inteira.
+                    if !c.is_control() {
+                        sai.push(c);
+                    }
                 }
             }
         }
@@ -330,6 +350,8 @@ pub struct Solto {
     pub grave: bool,
     pub alvo: String,
     pub texto: String,
+    /// De que clínica era, quando quem avisou disse.
+    pub clinica: Option<Uuid>,
 }
 static SOLTOS: Mutex<Vec<Solto>> = Mutex::new(Vec::new());
 
@@ -339,10 +361,10 @@ pub fn minuto_de_agora() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 60)
 }
 
-pub fn solta(grave: bool, alvo: &str, texto: &str) {
+pub fn solta(grave: bool, alvo: &str, texto: &str, clinica: Option<Uuid>) {
     let mut l = SOLTOS.lock().unwrap_or_else(PoisonError::into_inner);
     if l.len() < CABEM {
-        l.push(Solto { grave, alvo: alvo.chars().take(100).collect(), texto: limpa(texto) });
+        l.push(Solto { grave, alvo: alvo.chars().take(100).collect(), texto: limpa(texto), clinica });
     }
 }
 pub fn tira_soltos() -> Vec<Solto> {
@@ -421,6 +443,7 @@ mod testes {
             ("a clínica 0198f3aa-1111-7abc-8def-0123456789ab parou", "a clínica {id} parou"),
             ("foi para https://x.exemplo/p/segredo e voltou", "foi para {endereço} e voltou"),
             ("  muito   espaço\nno meio ", "muito espaço no meio"),
+            ("caiu\0 \u{1b}[31maqui\u{7f}", "caiu [#maqui"),
         ] {
             assert_eq!(limpa(de), para);
         }

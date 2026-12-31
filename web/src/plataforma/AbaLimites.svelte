@@ -15,10 +15,16 @@
   import { posso } from './posso.svelte';
 
   /** Quanto ela usa do plano e o que foi combinado só com ela, por quanto tempo e por quê. */
-  const { c }: { c: ClinicaDaPlataforma } = $props();
+  const { c, pessoas_ja = false }: { c: ClinicaDaPlataforma; /** Chega com uma pessoa a mais já escrita. */ pessoas_ja?: boolean } = $props();
   type Combinado = NonNullable<LimiteDaCasa['excecao']>;
   const f = new Fonte<{ versao: number; itens: LimiteDaCasa[] }>(() => `/plataforma/clinicas/${c.id}/limites`);
-  onMount(() => void f.olha());
+  onMount(async () => {
+    await f.olha();
+    const x = f.v?.itens.find((i) => i.id === 'pessoas');
+    if (!pessoas_ja || !x) return;
+    abre(x);
+    if (x.teto !== null) teto = String(Math.max(x.teto, x.usado) + 1);
+  });
   const manda = $derived(posso('clientes', 'cobranca'));
   const hoje = partes(Date.now(), FUSO).dia;
   let mexe = $state<IdLimite | null>(null);
@@ -114,5 +120,10 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+  }
+  @media (max-width: 560px) {
+    .par {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

@@ -7,6 +7,7 @@
   import Abas from '../pecas/novas/Abas.svelte';
   import Faixa from '../pecas/novas/Faixa.svelte';
   import Vazio from '../pecas/Vazio.svelte';
+  import { ondeCabe } from './dados';
   import type { Perto } from './empresa';
   import Espera from '../pecas/novas/Espera.svelte';
   import { Fonte } from '../nucleo/fonte.svelte';
@@ -18,6 +19,8 @@
   /** Uma linha por clínica, a mais apertada primeiro. */
   const casas = $derived([...Map.groupBy(f.v?.itens ?? [], (x) => x.clinica.id).values()].map((l) => l.sort((a, b) => b.usado / b.teto - a.usado / a.teto)).sort((a, b) => b[0]!.usado / b[0]!.teto - a[0]!.usado / a[0]!.teto));
   const passaram = $derived(casas.filter((l) => l[0]!.usado >= l[0]!.teto).length);
+  /** Só para gente: o resto se resolve combinando outro número com a clínica. */
+  const sobe = (l: Perto[]): string => { const g = l.find((x) => x.id === 'pessoas'); const p = g && ondeCabe(planos, g.usado); return p && p.nome !== g.plano ? ` Cabe com folga no ${p.nome}.` : ''; };
   const nome = (id: IdLimite): string => LIMITES[id]?.t ?? id;
 </script>
 
@@ -30,7 +33,7 @@
     {:else if f.v}
       <p class="frase">{plural(casas.length, 'clínica está', 'clínicas estão')} perto do fim do plano{passaram ? `, e ${plural(passaram, 'já chegou', 'já chegaram')}` : ''}. <span class="apoio">Nenhuma parou de atender: limite não alcança consulta, receita nem caixa.</span></p>
       <ul>{#each casas as l, i (l[0]!.clinica.id)}<li class="sobe" style:--i={i}>
-        <span class="quem"><b>{l[0]!.clinica.nome}</b>{#if l[0]!.plano}<small>Plano {l[0]!.plano}</small>{/if}</span>
+        <span class="quem"><b>{l[0]!.clinica.nome}</b>{#if l[0]!.plano}<small>Plano {l[0]!.plano}.{sobe(l)}</small>{/if}</span>
         <div class="contas">{#each l as x (x.id)}<div class="conta"><span>{nome(x.id)}</span><span class={['num', { cheio: x.usado >= x.teto }]}><b>{so(x.id, x.usado)}</b> de {so(x.id, x.teto)}</span><i class={{ cheio: x.usado >= x.teto }}><u style:--p={parte(x.usado, x.teto)}></u></i></div>{/each}</div>
         <button class="bt" onclick={() => onclinica(l[0]!.clinica.id)}>Ver na ficha</button>
       </li>{/each}</ul>

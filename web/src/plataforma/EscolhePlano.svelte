@@ -3,10 +3,10 @@
   import { plural } from '../nucleo/texto';
   import { cabem, precoDe } from './dados';
   /** Os planos em linhas. O que não cabe na clínica diz por quê e não se escolhe. Na ficha, `troca` diz o que muda para quem já usa. */
-  const { planos, valor, usuarios = 0, a_mais = 0, parado = false, troca = false, onmuda }: { planos: Plano[]; valor: string; usuarios?: number; /** As que a clínica já comprou além das do plano. */ a_mais?: number; parado?: boolean; troca?: boolean; onmuda: (id: string) => void } = $props();
+  const { planos, valor, atual = valor, usuarios = 0, a_mais = 0, parado = false, troca = false, onmuda }: { planos: Plano[]; valor: string; /** O de hoje, quando `valor` é só o escolhido. */ atual?: string; usuarios?: number; /** As que a clínica já comprou além das do plano. */ a_mais?: number; parado?: boolean; troca?: boolean; onmuda: (id: string) => void } = $props();
   const teto = (p: Plano): number | null => cabem({ a_mais }, p.usuarios_ate);
   const cabe = (p: Plano): boolean => usuarios <= (teto(p) ?? Infinity);
-  const agora = $derived(planos.find((p) => p.id === valor));
+  const agora = $derived(planos.find((p) => p.id === atual));
   function muda(p: Plano): string {
     if (!troca || !agora || p === agora) return '';
     const menos = p.fora.filter((m) => !agora.fora.includes(m)).length;

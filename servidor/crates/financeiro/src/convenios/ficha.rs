@@ -1,5 +1,7 @@
 //! A ficha do convênio: prazos do contrato, o que cada serviço pede e o preço combinado, com o dia em que começa.
 
+use std::collections::BTreeSet;
+
 use axum::{Json, extract::State};
 use nucleo::{
     App, Erro, Permissao as P, Resposta, auditoria,
@@ -164,6 +166,16 @@ pub struct Servicos {
     itens: Vec<Servico>,
 }
 
+/// O mesmo serviço duas vezes no pedido: não dá para saber qual vale.
+fn sem_repetir(mut quais: impl Iterator<Item = Uuid>) -> Resposta<()> {
+    let mut vistos = BTreeSet::new();
+    if quais.all(|q| vistos.insert(q)) {
+        Ok(())
+    } else {
+        Err(Erro::invalido("servico_repetido", "O mesmo serviço veio duas vezes. Deixe um só."))
+    }
+}
+
 /// `PUT /convenios/{id}/servicos`: o que cada serviço pede. Só os que vierem mudam.
 pub async fn servicos(
     state: State<App>,
@@ -176,6 +188,7 @@ pub async fn servicos(
     if n.itens.is_empty() || n.itens.len() > 500 {
         return Err(Erro::invalido("lote_vazio", "Escolha de 1 a 500 serviços."));
     }
+    sem_repetir(n.itens.iter().map(|i| i.procedimento_id))?;
     for i in &mut n.itens {
         i.papel = texto(i.papel.take(), 200, "Papel")?.filter(|t| t.chars().count() > 1);
         i.codigo = texto(i.codigo.take(), 40, "Código")?;
@@ -243,6 +256,7 @@ pub async fn precos(
     if n.itens.iter().filter_map(|i| i.preco).any(|p| !(0..=TETO).contains(&p)) {
         return Err(Erro::invalido("valor_invalido", "Confira os preços."));
     }
+    sem_repetir(n.itens.iter().map(|i| i.procedimento_id))?;
     let mut tx = state.0.tx(s).await?;
     existe(&mut tx, id).await?;
     let quais: Vec<Uuid> = n.itens.iter().map(|i| i.procedimento_id).collect();

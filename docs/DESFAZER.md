@@ -190,7 +190,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Dizer que a conta não se repete | `extrato.nao_repete` | Leve | A pergunta volta, e os vencimentos que tinham saído também | | |
 | Guardar a taxa combinada | `extrato.combinou` | Leve | A taxa de antes | | |
 | Conferir a gaveta | `caixa.conferiu_gaveta` | Leve | A conta sai da folha do dia, e a anterior volta | | |
-| Cancelar | `caixa.cancelou` | Forte | O lançamento volta como estava | | Mês fechado |
+| Cancelar | `caixa.cancelou` | Forte | O lançamento volta como estava, e as próximas que saíram junto também | | Mês fechado |
 | Devolver, tudo ou parte | `caixa.devolveu` | Forte | A devolução fica cancelada, e o pagamento volta a valer inteiro | As duas linhas | Mês fechado |
 | Corrigir a forma ou a taxa | `caixa.trocou_a_forma` | Motivo | A forma e a taxa de antes | | Mês fechado |
 | Dividir em formas | `caixa.dividiu` | Motivo | As partes saem, e fica o pagamento único | | Uma parte já foi devolvida |
@@ -396,6 +396,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /plataforma/clinicas` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `PATCH /plataforma/clinicas/{id}` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `PUT /plataforma/planos/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PUT /plataforma/dados` | É do painel da Silvea, fora de qualquer clínica. A própria tela volta ao que era, e fica no histórico de lá. |
 | `PUT /plataforma/site/planos` | É do painel da Silvea, fora de qualquer clínica. A própria tela volta ao que era, e fica no histórico de lá. |
 | `PUT /plataforma/clinicas/{id}/areas` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. Nada se desliga na clínica. |
 | `POST /plataforma/clinicas/{id}/anotar` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |

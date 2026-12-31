@@ -31,7 +31,7 @@ async fn le(tx: &mut Tx, so: Option<Uuid>) -> Resposta<Vec<J<Value>>> {
              a.como, a.final, a.cobra_em, a.pago_ate, a.cancela_em, a.atrasada_desde, $1 - a.atrasada_desde as dias_atraso, \
              (a.situacao in ('atrasada', 'cancelada') and a.leitura_em is null and not c.suspensa and $1 - a.atrasada_desde >= $2) is true as pode_leitura, \
              k.a_mais, case when m.id is not null then jsonb_build_object('plano', d.nome, 'a_mais', m.a_mais, 'valor', m.valor, 'em', m.vale_em) end as troca, \
-             a.volta_para, a.volta_em, a.leitura_em, c.suspensa as so_leitura, a.falhas, a.visto_em, a.versao \
+             a.volta_para, a.volta_em, a.leitura_em, c.suspensa as so_leitura, a.falhas, case when a.falhas > 0 then a.falhou_porque end as falhou_porque, a.visto_em, a.versao \
            from assinaturas a join clinicas c on c.id = a.clinica_id join contratos k on k.clinica_id = a.clinica_id \
              join planos q on q.id = k.plano_id join planos p on p.id = a.plano_id \
              left join assinatura_mudancas m on m.clinica_id = a.clinica_id and m.situacao = 'marcada' left join planos d on d.id = m.plano_id \

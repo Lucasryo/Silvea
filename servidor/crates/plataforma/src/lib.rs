@@ -19,6 +19,7 @@ mod clinicas;
 mod cobranca;
 mod convites;
 mod correio;
+mod dados;
 mod dev;
 mod entrar;
 mod erros;
@@ -43,6 +44,7 @@ mod situacao;
 mod termos;
 mod tropecos;
 mod uso;
+mod venda;
 mod vitrine;
 
 pub use assinatura::trabalha::cobra_ja;
@@ -65,6 +67,7 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use pecas::{Prontas, Tela};
 use serde_json::Value;
 
+pub use dados::Dados;
 pub use vitrine::{DoSite, Plano as PlanoNoSite, Vitrine};
 
 pub use entrar::HORAS;
@@ -183,8 +186,10 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/provedores/cobranca/provar", post(assinatura::conta::prova))
         .route("/plataforma/assinaturas", get(assinatura::painel::lista))
         .route("/plataforma/clinicas/{id}/assinatura", post(assinatura::painel::mexe))
+        .route("/plataforma/venda", get(venda::ve))
         .route("/plataforma/cupons", get(assinatura::cupons::lista).post(assinatura::cupons::cria))
         .route("/plataforma/cupons/{id}", put(assinatura::cupons::muda))
+        .route("/plataforma/dados", get(dados::mostra).put(dados::muda))
         .route("/plataforma/banners", get(banners::lista))
         .route("/plataforma/banners/{lugar}", put(banners::muda))
         .route("/plataforma/provedores/{id}", get(provedores::um).put(provedores::muda))

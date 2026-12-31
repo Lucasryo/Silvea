@@ -159,7 +159,7 @@
     color: var(--tinta-3);
     font-size: 12.5px;
   }
-  @media (max-width: 1180px) {
+  @media (max-width: 1380px) {
     .conversa {
       grid-area: 2 / 2;
     }

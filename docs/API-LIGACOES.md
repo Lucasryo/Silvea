@@ -194,7 +194,7 @@ A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, susp
 |---|---|
 | `GET`, `PUT /plataforma/planos/{id}/limites` `{versao, limites: {id: n ou null}}` | [financeiro] |
 | `GET`, `PUT /plataforma/clinicas/{id}/limites` `{versao, limites: {id: {teto, ate, motivo} ou null}}` | [atendimento, financeiro] |
-| `GET /plataforma/limites/perto` | Quem passou de 80%: é conversa de venda, não bloqueio |
+| `GET /plataforma/limites/perto` | Quem passou de 80%: é conversa de venda, não bloqueio. Plano de uma pessoa nasce cheio e não entra por isso |
 | `GET /plataforma/ligacoes` | Cada ligação com quantas clínicas usam, certas e erradas em 24 h, e as que estão com problema |
 | `POST /plataforma/ligacoes/{id}/parar` `{motivo}`, `/voltar` | [operacao]. Para em todas |
 | `GET`, `PUT /plataforma/provedores/{id}` | [dono]. As nossas: `email`. A conta de quem cobra a mensalidade tem rota própria, `/plataforma/provedores/cobranca`, em `API-GESTAO.md` |

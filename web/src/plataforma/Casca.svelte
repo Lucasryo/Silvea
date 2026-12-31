@@ -8,8 +8,8 @@
   import Pop from '../pecas/Pop.svelte';
   import Recados from '../pecas/Recados.svelte';
   import Rosto from '../pecas/Rosto.svelte';
-  import { ASSUNTOS, assuntoDe, INICIO, PLANTAO, telaDe, type Parte } from './menu';
-  import { PAPEIS, type Eu } from './papel';
+  import { ASSUNTOS, assuntoDe, INICIO, plantaoDe, telaDe, type Parte } from './menu';
+  import { PAPEIS, pode, type Eu } from './papel';
   import { ouveVoltar } from './voltar';
 
   /** O menu, o cabeçalho e a tela da vez. Cinco assuntos; só o aberto mostra as telas dele, e os outros dizem quanto espera lá dentro. */
@@ -20,8 +20,10 @@
   let busca = $state.raw<{ de?: Origem } | null>(null);
   const parte = $derived(onde.split('/')[0] ?? '');
   const qual = $derived(onde.includes('/') ? onde.slice(onde.indexOf('/') + 1) : null);
-  const aqui = $derived(telaDe(parte));
+  const aqui = $derived(telaDe(onde === 'site/planos' ? 'planos' : parte));
   const daqui = $derived(assuntoDe(aqui.v));
+  const plantao = $derived(plantaoDe(eu.papel));
+  const assuntos = $derived(ASSUNTOS.map((a) => ({ ...a, l: a.l.filter((x) => !x.so || pode(eu, x.so)) })));
   /** O assunto que a pessoa abriu para olhar. Mudou de tela, volta a valer o da tela. */
   let olhado = $state<string | null>(null);
   const aberto = $derived(olhado ?? daqui);
@@ -31,7 +33,7 @@
   interface Contas { incidentes: { nivel: string }[]; erros: { abertos: number } }
   /** Quanto espera em cada tela, no próprio menu. Falhou, fica o número de antes. */
   const olhaContas = (): Promise<void> => le<Contas>('/plataforma/resumo').then((r) => void (contas = { erros: r.erros.abertos, alertas: r.incidentes.length, mal: r.incidentes.some((i) => i.nivel === 'mal'), chamados: contas.chamados }), () => {}).then(() => le<{ somas?: { novo: number; andando: number } }>('/plataforma/chamados?situacao=novo&quem=ninguem')).then((r) => void (contas = { ...contas, chamados: (r.somas?.novo ?? 0) + (r.somas?.andando ?? 0) }), () => {});
-  const nDe = (v: string): number => (v === 'recursos' ? pedem : v === 'erros' ? contas.erros : v === 'alertas' ? contas.alertas : v === 'chamados' ? contas.chamados : 0);
+  const nDe = (v: string): number => (v === 'recursos' ? pedem : v === 'erros' ? contas.erros : v === 'alertas' || (v === 'visao' && contas.mal) ? contas.alertas : v === 'chamados' ? contas.chamados : 0);
   /** Assunto fechado conta só o que pede uma pessoa. Erro anotado não pede: fica na linha dele. */
   const nDoAssunto = (l: Parte[]): number => l.reduce((t, x) => t + (x.v === 'erros' ? 0 : nDe(x.v)), 0);
   onMount(() => {
@@ -66,8 +68,8 @@
   const naClinica = (id: string): void => vai(`clinicas/${id}`);
 </script>
 
-{#snippet conta(v: string, n: number)}{#if n}<b class={['n', { mal: (v === 'alertas' || v === 'casa') && contas.mal, quieto: v === 'erros' }]} aria-label="{n} esperando">{n}</b>{/if}{/snippet}
-{#snippet item(m: Parte, f?: () => void)}<a href="#{m.v}" class={{ plantao: PLANTAO.includes(m.v) }} aria-current={aqui.v === m.v ? 'page' : undefined} onclick={f}><span>{m.t}</span>{@render conta(m.v, nDe(m.v))}</a>{/snippet}
+{#snippet conta(v: string, n: number)}{#if n}<b class={['n', { mal: (v === 'alertas' || v === 'visao' || v === 'casa') && contas.mal, quieto: v === 'erros' }]} aria-label="{n} esperando">{n}</b>{/if}{/snippet}
+{#snippet item(m: Parte, f?: () => void)}<a href="#{m.v}" class={{ plantao: plantao.includes(m.v) }} aria-current={aqui.v === m.v ? 'page' : undefined} onclick={f}><span>{m.t}</span>{@render conta(m.v, nDe(m.v))}</a>{/snippet}
 <div class="casca">
   <nav aria-label="Menu">
     <span class="marca"><Logo t={22} /></span>
@@ -75,12 +77,12 @@
     <button class="achar" onclick={(e) => (busca = { de: origemDe(e) })}><span class="cresce">Procurar ou fazer</span><kbd>Ctrl K</kbd></button>
     <div class="itens">
       {@render item(INICIO)}
-      {#each ASSUNTOS as a (a.g)}
+      {#each assuntos as a (a.g)}
         <button class={['assunto', { daqui: a.g === daqui }]} aria-expanded={aberto === a.g} onclick={() => (olhado = aberto === a.g ? (a.g === daqui ? '' : null) : a.g)}><span class="cresce">{a.t}</span>{#if aberto !== a.g}{@render conta(a.g, nDoAssunto(a.l))}{/if}</button>
         {#if aberto === a.g}<div class="dentro surge">{#each a.l as m (m.v)}{@render item(m)}{/each}</div>{/if}
       {/each}
     </div>
-    <div class="embaixo">{#each PLANTAO as v (v)}{@render item(telaDe(v))}{/each}<button class="mais" aria-current={PLANTAO.includes(aqui.v) ? undefined : 'page'} onclick={(e) => (pop = { q: 'menu', de: origemDe(e) })}>{PLANTAO.includes(aqui.v) ? 'Mais' : aqui.t}</button></div>
+    <div class="embaixo">{#each plantao as v (v)}{@render item(telaDe(v))}{/each}<button class="mais" aria-current={plantao.includes(aqui.v) ? undefined : 'page'} onclick={(e) => (pop = { q: 'menu', de: origemDe(e) })}>Mais</button></div>
     <button class="eu" aria-label="{eu.nome}, sua conta" onclick={(e) => (pop = { q: 'eu', de: origemDe(e) })}><Rosto nome={eu.nome} t={32} /><span class="cresce"><b class="corta">{eu.nome}</b><small class="corta">{PAPEIS[eu.papel].t}</small></span></button>
   </nav>
   <header><h1>{aqui.t}</h1><button class="bt solto ve-topo" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}>Sem dado de paciente</button><button class="bt solto achar-topo" onclick={(e) => (busca = { de: origemDe(e) })}>Procurar</button><button class="bt so conta" aria-label="Sua conta" onclick={(e) => (pop = { q: 'eu', de: origemDe(e) })}><Rosto nome={eu.nome} t={26} /></button></header>
@@ -90,15 +92,18 @@
       {#if aqui.v === 'visao'}{#await import('./Visao.svelte') then { default: Visao }}<Visao {planos} />{/await}
       {:else if aqui.v === 'receita'}{#await import('./Receita.svelte') then { default: Receita }}<Receita aba={qual === 'fica' || qual === 'adiante' ? qual : 'mes'} onclinica={naClinica} />{/await}
       {:else if aqui.v === 'gastos'}{#await import('./Gastos.svelte') then { default: Gastos }}<Gastos novo={qual === 'novo'} />{/await}
-      {:else if aqui.v === 'cobranca'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'planos' || parte === 'assinaturas' || parte === 'cupons' ? parte : 'mes'} novo={parte === 'cupons' && qual === 'novo'} {planos} {casas} onplano={mudouPlano} onclinica={naClinica} />{/await}
-      {:else if aqui.v === 'abertura'}{#await import('./Abertura.svelte') then { default: Abertura }}<Abertura {planos} novo={qual === 'novo'} dono={eu.papel === 'dono'} onclinica={naClinica} onmudou={recarrega} />{/await}
-      {:else if aqui.v === 'site'}{#await import('./Site.svelte') then { default: Site }}<Site aba={parte === 'banners' || qual === 'promocoes' ? 'promocoes' : 'planos'} {planos} {casas} dono={eu.papel === 'dono'} onplano={mudouPlano} onplanos={(l) => (planos = l)} />{/await}
+      {:else if aqui.v === 'cobranca'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'assinaturas' ? parte : 'mes'} atrasadas={qual === 'atrasadas'} {planos} {casas} onplano={mudouPlano} onplanos={(l) => (planos = l)} onclinica={naClinica} />{/await}
+      {:else if aqui.v === 'planos'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'cupons' ? parte : 'planos'} novo={parte === 'cupons' && qual === 'novo'} {planos} {casas} onplano={mudouPlano} onplanos={(l) => (planos = l)} onclinica={naClinica} />{/await}
+      {:else if aqui.v === 'venda'}{#await import('./Venda.svelte') then { default: Venda }}<Venda />{/await}
+      {:else if aqui.v === 'provedores'}{#await import('./Provedores.svelte') then { default: Provedores }}<div class="pagina-p"><Provedores /></div>{/await}
+      {:else if aqui.v === 'abertura'}{#await Promise.all([import('./AvisoVenda.svelte'), import('./Abertura.svelte')]) then [{ default: AvisoVenda }, { default: Abertura }]}<AvisoVenda /><Abertura {planos} novo={qual === 'novo'} dono={eu.papel === 'dono'} onclinica={naClinica} onmudou={recarrega} />{/await}
+      {:else if aqui.v === 'site'}{#await import('./Site.svelte') then { default: Site }}<Site aba={qual === 'dados' ? 'dados' : 'promocoes'} {planos} dono={eu.papel === 'dono'} />{/await}
       {:else if aqui.v === 'implantacao'}{#await import('./Implantacao.svelte') then { default: Implantacao }}<Implantacao onclinica={naClinica} />{/await}
       {:else if aqui.v === 'chamados'}{#await import('./Chamados.svelte') then { default: Chamados }}<Chamados {qual} {casas} {eu} onclinica={naClinica} onmudou={olhaContas} />{/await}
       {:else if aqui.v === 'saude'}{#if parte === 'uso'}{#await import('./Uso.svelte') then { default: Uso }}<Uso {qual} />{/await}{:else}{#await import('./SaudeDasClinicas.svelte') then { default: SaudeDasClinicas }}<SaudeDasClinicas onclinica={naClinica} />{/await}{/if}
       {:else if aqui.v === 'limites'}{#await import('./Limites.svelte') then { default: Limites }}<Limites aba={qual === 'planos' ? 'planos' : 'perto'} {planos} onplano={mudouPlano} onclinica={(id) => vai(`clinicas/${id}/limites`)} />{/await}
       {:else if aqui.v === 'tarefas'}{#await import('./Tarefas.svelte') then { default: Tarefas }}<Tarefas nova={qual === 'nova'} {casas} {eu} onclinica={naClinica} />{/await}
-      {:else if aqui.v === 'recursos'}{#await import('./Recursos.svelte') then { default: Recursos }}<Recursos abre={qual} onmexeu={recarrega} />{/await}
+      {:else if aqui.v === 'recursos'}{#await import('./Recursos.svelte') then { default: Recursos }}<Recursos abre={qual === 'pedidos' ? null : qual} pedidos={qual === 'pedidos'} onmexeu={recarrega} />{/await}
       {:else if aqui.v === 'estrutura'}{#await import('./Estrutura.svelte') then { default: Estrutura }}<Estrutura />{/await}
       {:else if aqui.v === 'sistema'}{#await import('./Sistema.svelte') then { default: Sistema }}<Sistema aba={qual === 'rotas' || qual === 'disponibilidade' || qual === 'maquina' ? qual : 'agora'} {planos} onclinica={naClinica} />{/await}
       {:else if aqui.v === 'erros'}{#await import('./Erros.svelte') then { default: Erros }}<Erros {qual} {eu} {planos} />{/await}
@@ -106,7 +111,7 @@
       {:else if aqui.v === 'alertas'}{#await import('./Alertas.svelte') then { default: Alertas }}<Alertas aba={qual === 'regras' || qual === 'canais' ? qual : 'incidentes'} qual={qual === 'regras' || qual === 'canais' ? null : qual} {eu} onmudou={olhaContas} />{/await}
       {:else if aqui.v === 'programa'}{#await import('./Programa.svelte') then { default: Programa }}<Programa />{/await}
       {:else if aqui.v === 'api'}{#await import('./ApiAberta.svelte') then { default: ApiAberta }}<ApiAberta aba={parte === 'entregas' ? 'entregas' : 'api'} {qual} onclinica={naClinica} />{/await}
-      {:else if aqui.v === 'ligacoes'}{#await import('./Ligacoes.svelte') then { default: Ligacoes }}<Ligacoes aba={parte === 'provedores' ? 'nossas' : 'clinicas'} onclinica={naClinica} />{/await}
+      {:else if aqui.v === 'ligacoes'}{#await import('./Ligacoes.svelte') then { default: Ligacoes }}<Ligacoes onclinica={naClinica} />{/await}
       {:else if aqui.v === 'auditoria'}{#await import('./Auditoria.svelte') then { default: Auditoria }}<Auditoria {planos} {qual} />{/await}
       {:else if aqui.v === 'seguranca'}{#await import('./Seguranca.svelte') then { default: Seguranca }}<Seguranca {eu} />{/await}
       {:else if aqui.v === 'chaves'}{#await import('./Chaves.svelte') then { default: Chaves }}<Chaves manda={eu.papel === 'dono'} />{/await}
@@ -116,7 +121,7 @@
   </main>
 </div>
 {#if pop?.q === 've'}<Pop capa="regra" titulo="O que a Silvea vê" de={pop.de} largura={400} onfecha={() => (pop = null)}>{#snippet children()}<ul class="ve"><li>Nome, endereço, plano e situação da clínica</li><li>Quantas pessoas usam e quando usaram</li><li>Quais recursos e ligações estão ligados, o que ela paga e se já pagou</li><li>O que falhou, em que caminho, em que clínica e em que aparelho. Nunca quem pediu, nem o que escreveu</li><li>O chamado que alguém da clínica escreveu para nós</li><li class="nao">Paciente, prontuário, agenda e dinheiro da clínica não chegam aqui. O banco recusa, mesmo se alguém tentar.</li></ul>{/snippet}</Pop>
-{:else if pop?.q === 'menu'}<Pop titulo="Painel" de={pop.de} tipo="centro" largura={400} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="tudo"><div>{@render item(INICIO, fecha)}</div>{#each ASSUNTOS as a (a.g)}<div><p class="grupo">{a.t}</p><div class="dois">{#each a.l as m (m.v)}{@render item(m, fecha)}{/each}</div></div>{/each}</div>{/snippet}</Pop>
+{:else if pop?.q === 'menu'}<Pop titulo="Painel" de={pop.de} tipo="centro" largura={400} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="tudo"><div>{@render item(INICIO, fecha)}</div>{#each assuntos as a (a.g)}<div><p class="grupo">{a.t}</p><div class="dois">{#each a.l as m (m.v)}{@render item(m, fecha)}{/each}</div></div>{/each}</div>{/snippet}</Pop>
 {:else if pop}<Pop titulo={eu.nome} sub="{eu.email}. {PAPEIS[eu.papel].t}: {PAPEIS[eu.papel].faz.toLowerCase()}" de={pop.de} largura={320} onfecha={() => (pop = null)}>{#snippet children()}<button class="bt todo" data-foco onclick={sai}>Sair da plataforma</button>{/snippet}</Pop>{/if}
 {#if busca}{#await import('./Busca.svelte') then { default: Busca }}<Busca {casas} de={busca?.de} onfecha={() => (busca = null)} />{/await}{/if}
 <Recados />
