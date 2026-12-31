@@ -28,12 +28,17 @@ export const LUGARES: Lugar[] = [
   { t: 'Fechar um dia da clínica', tela: 'configuracoes', se: () => sessao.pode('GerenciarEquipe'), vai: '/configuracoes?faz=fechar', busca: 'feriado recesso bloquear nao abre reforma' },
   { t: 'Bloquear um horário da agenda', tela: 'agenda', se: () => sessao.pode('EditarAgenda'), vai: () => { pedidos.fechar = { dia: sessao.hoje, quem: sessao.eu?.usuario.profissional_id ? `p:${sessao.eu.usuario.profissional_id}` : '', ini: 720, fim: 780, motivo: '' }; rota.vai('/agenda'); }, busca: 'fechar reuniao almoco compromisso particular indisponivel folga' },
   { t: 'Lista de espera', tela: 'agenda', vai: '/agenda?faz=espera', busca: 'fila encaixe vaga aguardando adiantar' },
+  { t: 'Quem está na linha?', tela: 'agenda', se: () => sessao.pode('EditarAgenda'), vai: '/agenda?faz=linha', busca: 'telefone ligacao ligou ligando atender numero' },
+  { t: 'Tela da sala de espera', tela: 'agenda', se: () => sessao.pode('MovimentarFila'), vai: '/agenda?faz=telas', busca: 'tv televisao monitor recepcao chamar chamada senha totem tablet' },
   { t: 'Serviço novo', tela: 'servicos', se: () => sessao.pode('GerenciarEquipe') || sessao.pode('ConfigurarFaturamento'), vai: '/servicos?faz=novo', busca: 'criar cadastrar procedimento consulta tipo atendimento preco valor duracao tempo' },
   { t: 'Mudar o preço de um serviço', tela: 'servicos', vai: '/servicos', busca: 'valor tabela consulta cobrar duracao tempo quanto dura' },
   { t: 'Reajustar os preços', tela: 'servicos', se: () => sessao.pode('ConfigurarFaturamento') && sessao.pode('GerenciarEquipe'), vai: '/servicos?faz=reajuste', busca: 'aumentar reajuste porcentagem todos tabela' },
   { t: 'Documento novo', tela: 'documentos', vai: '/documentos/novo', busca: 'criar emitir atestado declaracao comparecimento pedido exame laudo relatorio encaminhamento termo consentimento contrato orientacao carta' },
+  { t: 'Assinar o que falta', tela: 'receita', se: assina, vai: '/receita', busca: 'assinar receita documento pendente lote todas sem assinatura' },
   { t: 'Modelos de documento', tela: 'documentos', vai: '/documentos', busca: 'modelo atestado declaracao texto pronto arrumar editar' },
   { t: 'Como foi o mês', tela: 'direcao', vai: '/direcao', busca: 'mensal resultado faturamento numeros comparar mes passado lucro indicadores resumo' },
+  { t: 'Meta do mês', tela: 'direcao', se: () => sessao.pode('DefinirMetas'), vai: '/direcao?faz=meta', busca: 'objetivo alvo definir quanto quero ganhar faturar' },
+  { t: 'Quanto cada pessoa recebe', tela: 'repasses', se: () => sessao.pode('EditarFinanceiro'), vai: '/repasses/regras', busca: 'comissao porcentagem repasse divisao honorario salario regra medico profissional' },
   { t: 'Como foi o dia', tela: 'relatorios', se: () => sessao.pode('VerIndicadores') || sessao.pode('VerFinanceiro'), vai: '/relatorios/dia', busca: 'fechamento diario resumo rdo hoje ontem' },
   { t: 'O que acharam do atendimento', tela: 'relatorios', se: () => sessao.pode('VerIndicadores') || Boolean(sessao.eu?.usuario.profissional_id), vai: '/relatorios/opiniao', busca: 'opiniao pesquisa satisfacao avaliacao nota estrela nps comentario' },
   { t: 'Desfazer o que foi feito', vai: () => void (passos.historia = { de: origemDe(null) }), busca: 'apaguei apagou sem querer voltar recuperar lixeira restaurar erro engano' },
@@ -100,7 +105,7 @@ export function achaLugar(texto: string, telas: ReadonlySet<string>, modulos: Do
   if (!texto.trim()) return [];
   const pode = LUGARES.filter((l) => (!l.tela || telas.has(l.tela)) && (!l.se || l.se()));
   const vai = (x: Lugar['vai']): (() => void) => (typeof x === 'string' ? () => rota.vai(x) : x);
-  const onde = (l: Lugar): string => (!l.tela ? (typeof l.vai === 'string' ? 'Minha conta' : 'Ação') : l.tela === 'agenda' ? 'Agenda' : ['servicos', 'documentos', 'direcao', 'relatorios'].includes(l.tela) ? 'Ir para lá' : 'Configurações');
+  const onde = (l: Lugar): string => (!l.tela ? (typeof l.vai === 'string' ? 'Minha conta' : 'Ação') : l.tela === 'agenda' ? 'Agenda' : ['servicos', 'documentos', 'direcao', 'relatorios', 'repasses', 'receita'].includes(l.tela) ? 'Ir para lá' : 'Configurações');
   const a = acha(pode, (l) => ({ nome: l.t, busca: l.busca }), texto).slice(0, 5).map((l) => ({ t: l.t, faz: vai(l.vai), sub: onde(l) }));
   const j = telas.has('configuracoes') && (sessao.pode('ConfigurarModulos') || sessao.pode('GerenciarEquipe')) ? achaAjuste(texto, parado.valem).filter((x) => !a.some((y) => y.t === x.t)).slice(0, 4).map((x) => ({ t: x.t, faz: () => rota.vai(x.para), sub: 'Ajuste' })) : [];
   const m = acha(modulos, (x) => ({ nome: x.nome, busca: x.texto }), texto).slice(0, 3).map((x) => ({ t: x.nome, faz: () => rota.vai(`/modulos?ver=${x.id}`), sub: x.ligado ? 'Módulo ligado' : 'Módulo desligado' }));

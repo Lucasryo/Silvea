@@ -54,6 +54,11 @@ describe('a busca entende como a pessoa chama', () => {
     ['a4', 'Tamanho do papel e impressora'],
     ['impressora', 'Tamanho do papel e impressora'],
     ['avaliação', 'O que acharam do atendimento'],
+    ['tv', 'Tela da sala de espera'],
+    ['quem ligou', 'Quem está na linha?'],
+    ['definir meta', 'Meta do mês'],
+    ['comissão', 'Quanto cada pessoa recebe'],
+    ['assinar receitas', 'Assinar o que falta'],
     ['celular perdido', 'Segunda chave no celular'],
   ])('%s', (q, t) => expect(primeiros(q)).toContain(t));
 

@@ -143,7 +143,10 @@
     });
   });
   $effect(() => {
-    if (agenda.pronta && rota.parametros.get('faz') === 'espera') untrack(() => { rota.colhe('faz'); pop = { q: 'espera', de: origemDe(null), cabe: null }; });
+    const f = rota.parametros.get('faz');
+    if (!agenda.pronta || !f) return;
+    const pode = { espera: true, linha: edita, telas: sessao.pode('MovimentarFila') }[f];
+    if (pode) untrack(() => { rota.colhe('faz'); pop = f === 'espera' ? { q: 'espera', de: origemDe(null), cabe: null } : { q: f as 'linha' | 'telas', de: origemDe(null) }; });
   });
   $effect(() => {
     const f = pedidos.fechar;
