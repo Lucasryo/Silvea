@@ -3,9 +3,10 @@ import { mount, unmount } from 'svelte';
 import { ErroApi, le, pede } from '../nucleo/api';
 import type { Mudou } from '../nucleo/aovivo';
 import { avisos } from '../nucleo/avisos.svelte';
+import { mandaTrecho } from '../nucleo/envio';
 import { uuid7 } from '../nucleo/id';
 import { parado } from '../nucleo/parado.svelte';
-import { aoVivo } from '../nucleo/sessao.svelte';
+import { aoVivo, sessao } from '../nucleo/sessao.svelte';
 import type { Id } from '../nucleo/tipos';
 import endereco from './microfone.worklet.js?url';
 import Ouvindo from './Ouvindo.svelte';
@@ -93,16 +94,15 @@ class Gravador {
     if (this.#subindo) return;
     this.#subindo = true;
     for (let p = this.#fila[0]; p && this.id; p = this.#fila[0]) {
-      try {
-        const r = await fetch(`/api/v1/gravacoes/${this.id}/pedacos/${p.n}?de_ms=${p.de_ms}`, { method: 'PUT', headers: { 'x-silvea': '1', 'content-type': 'audio/wav' }, body: wav(p.som) });
-        // Cheio ou fora do ar volta; recusado não adianta repetir.
-        if (r.status >= 500) throw new Error();
-        if (!r.ok) avisos.ruim('Um trecho da conversa não foi aceito e ficou de fora.');
+      const foi = await mandaTrecho(`/gravacoes/${this.id}/pedacos/${p.n}?de_ms=${p.de_ms}`, wav(p.som));
+      if (foi === 'foi' || foi === 'recusado') {
+        if (foi === 'recusado') avisos.ruim('Um trecho da conversa não foi aceito e ficou de fora.');
         this.#fila.shift();
         this.falta = this.#fila.length;
-      } catch {
-        await new Promise((f) => setTimeout(f, 3000));
+        continue;
       }
+      if (foi === 'sem_sessao') sessao.perdeu();
+      await new Promise((f) => setTimeout(f, 3000));
     }
     this.#subindo = false;
   }

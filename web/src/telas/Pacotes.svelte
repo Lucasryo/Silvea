@@ -89,7 +89,7 @@
   {:else}<Osso n={1} alto={110} /><Osso n={6} alto={64} />{/if}
 </div>
 
-{#if pop?.q === 'vender'}<PopVender {tipos} de={pop.de} onfecha={fecha} onvendeu={() => { aba = 'andando'; void f.busca(); }} />
+{#if pop?.q === 'vender'}<PopVender {tipos} de={pop.de} onfecha={fecha} onvendeu={(p) => { aba = 'andando'; void f.busca(); const { de } = pop!; setTimeout(() => (pop ??= { q: 'abre', id: p.id, nome: p.paciente, de }), 350); }} />
 {:else if pop}{#key pop.id}<PopPacote id={pop.id} nome={pop.nome} de={pop.de} onfecha={fecha} onmudou={f.busca} />{/key}{/if}
 
 <style>

@@ -1,4 +1,5 @@
 import type { Centavos, Dia, Id, Instante } from '../nucleo/tipos';
+import { diaCurto } from '../nucleo/tempo';
 import { qualParcela, type Forma } from '../dinheiro/tipos';
 
 export type TipoChave = 'cnpj' | 'cpf' | 'telefone' | 'email' | 'aleatoria';
@@ -77,7 +78,7 @@ export interface Balcao {
 /** O que dá para receber, na ordem em que a recepção resolveria: o de hoje, depois o que ficou para trás. */
 export type Conta = { k: string; nome: string; diz: string; valor: Centavos; aberta?: Aberta; feitos?: Id[] };
 export function contas(b: Balcao): Conta[] {
-  const r: Conta[] = b.abertas.map((a) => ({ k: a.id, nome: a.descricao, diz: [qualParcela(a), a.atrasado ? 'venceu' : ''].filter(Boolean).join(', '), valor: a.valor, aberta: a }));
+  const r: Conta[] = b.abertas.map((a) => ({ k: a.id, nome: a.descricao, diz: [qualParcela(a), a.atrasado || !a.daqui ? `${a.atrasado ? 'venceu' : 'vence'} em ${diaCurto(a.vence_em)}` : ''].filter(Boolean).join(', '), valor: a.valor, aberta: a }));
   const feito = b.feitos.reduce((s, f) => s + f.valor, 0);
   if (feito) r.unshift({ k: 'feitos', nome: b.feitos.map((f) => f.nome).join(', '), diz: b.tipo ? 'feito nesta visita' : 'atendimento já feito', valor: feito, feitos: b.feitos.map((f) => f.id) });
   // O preço do tipo só vale enquanto ninguém lançou nada deste horário.

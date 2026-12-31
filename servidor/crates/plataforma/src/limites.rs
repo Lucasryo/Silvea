@@ -223,8 +223,10 @@ pub async fn muda_da_clinica(
 pub async fn perto(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
     let faz = async {
         let mut tx = casa.tx().await?;
+        // Plano de uma pessoa nasce cheio, e é assim que se quer: não é aperto, e não entra.
         let contas: Vec<Conta> = sqlx::query_as(
             "select clinica_id, recurso, usado, teto, do_plano from limites_das_clinicas() where teto is not null and usado > 0 and usado * 10 >= teto::bigint * 8 \
+               and not (recurso = 'pessoas' and teto = 1 and usado = 1) \
              order by usado::float8 / greatest(teto, 1) desc, recurso, clinica_id limit 200",
         )
         .fetch_all(&mut *tx)

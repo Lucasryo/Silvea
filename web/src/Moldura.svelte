@@ -203,6 +203,7 @@
 {#if ajuda.pedido}{#await import('./ligacoes/PedeAjuda.svelte') then { default: PedeAjuda }}<PedeAjuda tela={atual} />{/await}{/if}
 {#if comeca.duvida}{#await import('./atendimento/PopComeca.svelte') then { default: PopComeca }}<PopComeca />{/await}{/if}
 {#if pedidos.video}<pedidos.video />{/if}
+{#each pedidos.receber ? [pedidos.receber] : [] as p (p)}{#await import('./pix/ReceberDe.svelte') then { default: ReceberDe }}<ReceberDe {p} onfecha={() => (pedidos.receber = null)} />{/await}{/each}
 {#if Camada}<Camada />{/if}
 {#if Faz}<Faz oncontinua={() => abre('busca')} />{/if}
 {#if Encostados}<Encostados />{/if}

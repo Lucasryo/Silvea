@@ -171,6 +171,14 @@ impl App {
         self.guarda(&self.sessoes, chave, s.clone(), epoca).await;
         Ok(s)
     }
+
+    /// Confere de novo a sessão de uma tela aberta há tempo. A clínica pode ter mudado desde então, como a que
+    /// abriu a tela sem pagar e já pagou: a de agora é que volta à memória, e não a que a tela guardou.
+    pub(crate) async fn confere_sessao(&self, s: &Sessao) -> Resposta<Arc<Sessao>> {
+        let onde = format!("{}.{}", s.clinica.slug, self.config.dominio_base);
+        let clinica = self.clinica_do_endereco(onde).await?.unwrap_or_else(|| s.clinica.clone());
+        self.acha_sessao(clinica, s.resumo_token).await
+    }
 }
 
 /// O que dá para fazer com a senha que outra pessoa deu: saber quem é, escolher a própria e sair.

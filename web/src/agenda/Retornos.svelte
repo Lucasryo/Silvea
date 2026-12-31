@@ -2,21 +2,19 @@
   import { pal } from '../areas/palavras.svelte';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { pedidos } from '../nucleo/pedidos.svelte';
-  import { rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { diaCurto, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import type { Dia, Id, Instante } from '../nucleo/tipos';
+  import type { Id } from '../nucleo/tipos';
   import Chips from '../dinheiro/Chips.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { passos } from '../desfazer/passos.svelte';
   import { agenda } from './estado.svelte';
+  import { marcaRetorno, type Retorno } from './retorno';
 
   /** Quem precisa voltar e ainda não marcou: o pedido de quem atendeu chega aqui, e some quando o horário nasce. */
-  interface Retorno { id: Id; paciente: { id: Id; nome: string }; profissional_id: Id; tipo_id: Id; atendido_em: Instante; retorno_em: Dia; atrasado_dias: number; versao: number }
   const { so = null }: { so?: Id | null } = $props();
   let itens = $state.raw<Retorno[]>([]);
   let todos = $state(false);
@@ -39,11 +37,6 @@
   /** Quem acabou de sair da sala vem primeiro: ainda está na clínica para marcar. */
   const lista = $derived([...itens.filter(deHoje), ...itens.filter((r) => !deHoje(r))]);
   const quando = (r: Retorno): string => (r.atrasado_dias ? `Era para voltar até ${diaCurto(r.retorno_em)}, há ${plural(r.atrasado_dias, 'dia', 'dias')}` : `Voltar até ${diaCurto(r.retorno_em)}`);
-  function marca(r: Retorno): void {
-    const tipo = agenda.tipos.find((t) => /retorno/i.test(t.nome))?.id ?? r.tipo_id;
-    pedidos.marcar = { paciente: { id: r.paciente.id, nome: r.paciente.nome }, tipo_id: tipo, desde: r.retorno_em < sessao.hoje ? sessao.hoje : r.retorno_em };
-    rota.vai('/agenda');
-  }
   async function dispensa(e: SubmitEvent, r: Retorno, fecha: () => void): Promise<void> {
     e.preventDefault();
     indo = true;
@@ -68,7 +61,7 @@
         <li class="sobe" style:--i={Math.min(i, 8)}>
           <div class="cresce"><b><Pessoa id={r.paciente.id} nome={r.paciente.nome} /></b><small class={{ tarde: r.atrasado_dias }}>{quando(r)}{so ? '' : `, com ${agenda.prof(r.profissional_id)?.curto ?? 'quem atendeu'}`}{deHoje(r) ? `. Saiu da ${pal.ato} hoje` : ''}</small></div>
           <button class="bt solto depois" aria-label="{r.paciente.nome} não precisa voltar" onclick={(e) => { motivo = ''; erro = ''; pop = { r, de: origemDe(e) }; }}>Não precisa</button>
-          <button class="bt" aria-label="Marcar o retorno de {r.paciente.nome}" onclick={() => marca(r)}>Marcar</button>
+          <button class="bt" aria-label="Marcar o retorno de {r.paciente.nome}" onclick={() => marcaRetorno(r)}>Marcar</button>
         </li>
       {/each}
     </ul>

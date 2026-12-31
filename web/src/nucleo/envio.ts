@@ -17,22 +17,62 @@ function erro(status: number, corpo: string): ErroApi {
   return new ErroApi(status, status ? 'interno' : 'sem_conexao', status ? 'Algo falhou aqui. Tente de novo.' : 'A conexão caiu no meio do envio. Tente de novo.');
 }
 
+/** Sem nada andar por este tempo, a internet parou sem cair: melhor dizer do que girar para sempre. Depois que tudo subiu, o servidor ainda confere o arquivo. */
+export const PARADO = { subindo: 60_000, conferindo: 210_000 };
+
 /** Manda o arquivo inteiro no corpo e conta quanto já foi, de 0 a 1. Com `id` na busca, repetir não duplica. */
 export function envia<T>(caminho: string, arquivo: Blob, andou?: (parte: number) => void): Promise<T> {
-  return new Promise((ok, nao) => {
+  return new Promise<T>((ok, nao) => {
     const x = new XMLHttpRequest();
+    let t: ReturnType<typeof setTimeout>;
+    const espera = (ms: number): void => {
+      clearTimeout(t);
+      t = setTimeout(() => x.abort(), ms);
+    };
     x.open('POST', BASE + caminho);
     x.setRequestHeader('x-silvea', '1');
     x.setRequestHeader('content-type', 'application/octet-stream');
-    x.upload.onprogress = (e) => e.lengthComputable && andou?.(e.loaded / e.total);
-    x.onerror = () => nao(erro(0, ''));
+    x.upload.onprogress = (e) => {
+      espera(PARADO.subindo);
+      if (e.lengthComputable) andou?.(e.loaded / e.total);
+    };
+    x.upload.onload = () => espera(PARADO.conferindo);
+    x.onerror = x.onabort = () => nao(erro(0, ''));
+    x.onloadend = () => clearTimeout(t);
     x.onload = () => {
       if (x.status >= 300) return nao(erro(x.status, x.responseText));
-      anotaPasso(x.getResponseHeader('x-passo'));
-      ok(JSON.parse(x.responseText) as T);
+      try {
+        const v = JSON.parse(x.responseText || 'null') as T;
+        anotaPasso(x.getResponseHeader('x-passo'));
+        ok(v);
+      } catch {
+        // A resposta veio cortada. Sem isto a tela ficaria enviando para sempre.
+        nao(erro(0, ''));
+      }
     };
+    espera(PARADO.subindo);
     x.send(arquivo);
   });
+}
+
+/** O que houve com um trecho da conversa: chegou, foi recusado de vez, ou precisa ir de novo. */
+type Sorte = 'foi' | 'recusado' | 'de_novo' | 'sem_sessao';
+/** Internet que para sem cair não segura a fila inteira. */
+const PRAZO_DO_TRECHO = 30_000;
+/** Cheio, fora do ar, devagar ou acesso vencido: o som continua guardado e vai de novo. Só o recusado de vez fica de fora. */
+export async function mandaTrecho(caminho: string, som: BodyInit): Promise<Sorte> {
+  const corta = new AbortController();
+  const t = setTimeout(() => corta.abort(), PRAZO_DO_TRECHO);
+  try {
+    const r = await fetch(BASE + caminho, { method: 'PUT', credentials: 'same-origin', headers: { 'x-silvea': '1', 'content-type': 'audio/wav' }, body: som, signal: corta.signal });
+    if (r.ok) return 'foi';
+    if (r.status === 401) return 'sem_sessao';
+    return r.status >= 500 || r.status === 408 || r.status === 429 ? 'de_novo' : 'recusado';
+  } catch {
+    return 'de_novo';
+  } finally {
+    clearTimeout(t);
+  }
 }
 
 /** Pega um arquivo do servidor. O nome vem do cabeçalho, quando há. */

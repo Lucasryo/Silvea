@@ -477,7 +477,10 @@ export const PERGUNTAS = [
   ['O Assistente pode errar ou decidir por mim?', 'O pedido volta escrito como frase, para você conferir, e cada parte se troca com um toque. Ele não diz dose nem diagnóstico, não assina e não recebe. O que ele faz sozinho é só o que se desfaz.'],
   ['Serve para quem atende sozinho?', `Sim. Quem atende sozinho recebe um sistema sem recepção, recados nem salas. Se a equipe crescer, você ${agora('falta-lugar')} em Meu plano.`],
   ['Dá para trazer os dados que já tenho?', 'Sim. Planilhas, contatos, agenda, fotos e PDF que o sistema antigo exporta podem ser trazidos. A Silvea confere linha por linha, mostra o que ficou de fora e deixa desfazer a importação inteira.'],
+  ['Quem me ajuda se eu travar?', 'Gente da Silvea. De qualquer tela, você abre a ajuda e escreve. O código do erro vai junto, e a resposta chega ali mesmo. Antes de assinar, dá para conversar pelo WhatsApp.'],
+  ['E se a internet cair?', 'Sem conexão, a ficha não abre. Mas se a internet cair enquanto você escreve a consulta, o texto fica guardado na aba aberta e sobe quando ela volta.'],
   ['Preciso instalar alguma coisa?', 'Não. A Silvea abre no navegador do computador, do tablet e do celular, e pode ser instalada no aparelho por ele, se você quiser. O paciente também não baixa nada: recebe um link.'],
+  ['Posso experimentar antes de pagar?', `O Assistente, sim: escreva um pedido aqui no site e veja o que ele entende, sem cadastro. O sistema inteiro você usa a partir da assinatura, com ${GARANTIA} dias para pedir tudo de volta.`],
   ['Quanto custa?', 'A assinatura é por mês, e o valor depende do plano. Ele aparece em cada plano e de novo antes de você pagar. A profissão não muda o preço.'],
   ['E se eu não gostar?', `Peça em até ${GARANTIA} dias depois da compra e devolvemos tudo o que você pagou, no mesmo cartão. Não precisa explicar o motivo.`],
   ['Tem fidelidade?', 'Não. Você cancela em Meu plano quando quiser, sem multa e sem falar com ninguém. O acesso vai até o fim do mês já pago.'],
@@ -486,15 +489,44 @@ export const PERGUNTAS = [
   ['A Silvea cuida da LGPD por mim?', 'Nenhum sistema cuida sozinho. A clínica continua responsável pelos dados dos seus pacientes. A Silvea ajuda com acesso por cargo, histórico de quem fez o quê e separação entre clínicas.'],
 ];
 
-/** Dinheiro e tempo que a clínica perde num dia comum, e o que a Silvea faz com cada um. */
+/** O mesmo momento, no papel ou na planilha e na Silvea. Só o que acontece com quem usa caderno: nada sobre outro sistema. */
 export const GANHA = [
-  ['Alguém desmarcou cedo', 'O horário aberto aparece na hora, com quem espera e pode vir.', 'Dinheiro'],
-  ['Ficou uma conta para trás', 'A lista mostra quem deve, e o Pix sai com o valor pronto.', 'Dinheiro'],
-  ['A pessoa sumiu do retorno', 'Quem não marcou a volta entra na lista, com a mensagem escrita.', 'Dinheiro'],
-  ['Atestado, receita, recibo', 'O papel abre preenchido. Você confere e assina.', 'Tempo'],
-  ['Confirmar a agenda de amanhã', 'As mensagens já vêm escritas, e a resposta chega por link.', 'Tempo'],
-  ['Escrever depois do expediente', 'Dite a evolução com a pessoa ainda na sala.', 'Tempo'],
+  ['Alguém desmarcou cedo', 'Você liga para um por um, até achar quem venha.', 'O horário aberto aparece na hora, com quem espera e pode vir.'],
+  ['Ficou uma conta para trás', 'Só aparece se alguém folhear o caderno.', 'A lista mostra quem deve, e o Pix sai com o valor pronto.'],
+  ['A pessoa sumiu do retorno', 'Ninguém percebe.', 'Quem não marcou a volta entra na lista, com a mensagem escrita.'],
+  ['Atestado, receita, recibo', 'Nome, data e texto, tudo de novo.', 'O papel abre preenchido. Você confere e assina.'],
+  ['Confirmar a agenda de amanhã', 'Uma mensagem de cada vez, escrita à mão.', 'As mensagens já vêm escritas, e a resposta chega por link.'],
+  ['Escrever depois do expediente', 'As fichas do dia vão para casa com você.', 'Dite a evolução com a pessoa ainda na sala.'],
 ];
+
+/**
+ * Como a clínica chega, conforme de onde ela vem. Cada passo foi conferido na tela de mudança (`web/src/importar`).
+ * Sistema nenhum é citado pelo nome: o caminho de cada um está dentro da Silvea.
+ */
+export const MUDANCA = [
+  { de: 'Outro sistema', guia: ['trocar-de-sistema-de-clinica', 'Como trocar sem perder o histórico'], passos: [
+    ['Baixe a cópia dos dados', 'A Silvea mostra o caminho nos sistemas mais usados. Se o seu só entrega a pedido, a carta ao fornecedor já sai pronta.'],
+    ['Solte tudo de uma vez', 'ZIP, Excel, CSV, PDF e fotos, do jeito que vieram. Ela lê, diz o que é cada lista e só pergunta o que não sabe.'],
+    ['Confira e traga', 'Pacientes, alergias, evoluções, agenda e contas. Nada entra antes do seu sim.'],
+  ] },
+  { de: 'Planilha', guia: ['escolher-sistema', 'O que perguntar antes de escolher'], passos: [
+    ['Solte a planilha', 'Excel ou CSV, com as suas colunas e na sua ordem. Não precisa arrumar antes.'],
+    ['Veja o que ela entendeu', 'Nome, telefone, nascimento: cada coluna já vem com o lugar dela. Errou alguma, você troca.'],
+    ['Confira e traga', 'Você vê quem entra, quem já estava e a linha que ficou de fora, com o motivo.'],
+  ] },
+  { de: 'Caderno', guia: ['prontuario-em-papel-ou-eletronico', 'Como passar do papel para a tela'], passos: [
+    ['Comece por quem vem amanhã', 'O nome já basta para marcar. O resto da ficha se completa depois.'],
+    ['Deixe a pessoa responder', 'Antes da consulta, ela responde pelo celular, num link. Quem atende confere.'],
+    ['Guarde a folha antiga', 'Tire uma foto e solte na ficha da pessoa. O que é de quem não volta fica na gaveta.'],
+  ] },
+  { de: 'Google Agenda', guia: ['trocar-de-sistema-de-clinica', 'A ordem dos dias da virada'], passos: [
+    ['Exporte a agenda', 'No computador, em Configurações, Importar e exportar. Vem um arquivo ZIP.'],
+    ['Solte o ZIP e diga de quem é', 'Cada compromisso vira horário dessa pessoa, no dia e na hora em que estava.'],
+    ['Confira e traga', 'Nome com telefone vira ficha, se ainda não tinha. O que não dá para saber de quem é fica numa lista.'],
+  ] },
+];
+/** O papel da prova, como a tela mostra depois de trazer. Os números são do exemplo. */
+export const PROVA = [['Pacientes', '412 de 412'], ['Evoluções', '1.380 de 1.380'], ['Horários', '64 de 64'], ['Contas', '205 de 208', '3 ficaram de fora, com o motivo']];
 
 /** Só da página do Assistente. */
 export const PERGUNTAS_IA = [

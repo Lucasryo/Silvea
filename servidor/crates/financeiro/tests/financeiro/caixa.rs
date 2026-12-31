@@ -113,6 +113,76 @@ async fn o_que_ja_foi_pago_entra_confirmado_num_pedido_so(dono: PgPool) {
     assert_eq!(p.caixa_de_hoje().await["somas"]["saiu"], 0);
 }
 
+/// A conta de luz veio com outro valor: confirma-se o que saiu, sem cancelar nem lançar de novo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_conta_da_clinica_se_paga_no_valor_que_veio(dono: PgPool) {
+    let p = palco(dono).await;
+    let v = p.lanca(json!({ "parcelas": 2, "valor": 20_000 })).await;
+    let conta = rota("/caixa/{}/confirmar", &v["itens"][0]);
+    let paga = json!({ "versao": 1, "forma": "pix", "valor": 11_790 });
+    p.vizinho("POST", &conta, paga.clone()).await;
+    p.barrados(&[Recepcao], "POST", &conta, paga.clone()).await;
+    let l = p.certo(Financeiro, "POST", &conta, paga.clone()).await;
+    assert_eq!(
+        (&l["situacao"], &l["valor"], &l["falta"]),
+        (&json!("confirmado"), &json!(11_790), &Value::Null)
+    );
+    let outra = p.certo(Financeiro, "POST", &conta, paga).await;
+    assert_eq!(outra["versao"], l["versao"], "dois cliques, um pagamento");
+    assert_eq!(p.caixa_de_hoje().await["somas"]["saiu"], 11_790);
+    assert_eq!(
+        p.conta("select valor from lancamentos where parcela = 2").await,
+        10_000,
+        "o mês que vem não muda"
+    );
+
+    // Desfez: volta a esperar com o valor que estava previsto.
+    let passo = p.b.passo(0).await;
+    let (st, r) = p.b.volta(0, Financeiro, passo, "desfazer").await;
+    assert_eq!(st.as_u16(), 200, "{r}");
+    assert_eq!(
+        p.conta("select valor from lancamentos where parcela = 1 and situacao = 'previsto'").await,
+        10_000
+    );
+
+    // O repasse tem conta feita em outro lugar, e só se paga inteiro.
+    p.sql("update lancamentos set categoria = 'repasses' where parcela = 2").await;
+    let errado = json!({ "versao": 1, "forma": "pix", "valor": 5 });
+    let r = rota("/caixa/{}/confirmar", &v["itens"][1]);
+    assert_eq!(p.erro(Financeiro, "POST", &r, errado).await, e(409, "conta_inteira"));
+}
+
+/// O aluguel que a clínica deixou de ter: esta e as próximas saem juntas, e a conta parecida ao lado fica.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cancelar_esta_e_as_proximas(dono: PgPool) {
+    let p = palco(dono).await;
+    let v = p.lanca(json!({ "parcelas": 4, "valor": 40_000 })).await;
+    let outra = p.lanca(json!({ "parcelas": 4, "valor": 40_000 })).await;
+    let segunda = rota("/caixa/{}/cancelar", &v["itens"][1]);
+    let c = json!({ "versao": 1, "motivo": "Mudamos de casa", "seguintes": true });
+    p.vizinho("POST", &segunda, c.clone()).await;
+    p.barrados(&[Recepcao], "POST", &segunda, c.clone()).await;
+    p.certo(Financeiro, "POST", &segunda, c.clone()).await;
+    p.certo(Financeiro, "POST", &segunda, c).await;
+    let canceladas = "select count(*) from lancamentos where situacao = 'cancelado'";
+    assert_eq!(p.conta(canceladas).await, 3, "a primeira fica");
+    assert_eq!(p.conta("select count(*) from auditoria where acao = 'cancelou'").await, 3);
+    assert_eq!(p.conta("select min(parcela)::bigint from lancamentos where situacao = 'cancelado'").await, 2);
+
+    // Um passo só: desfez, as três voltam.
+    let passo = p.b.passo(0).await;
+    let (st, r) = p.b.volta(0, Financeiro, passo, "desfazer").await;
+    assert_eq!(st.as_u16(), 200, "{r}");
+    assert_eq!(p.conta(canceladas).await, 0);
+
+    // Da primeira em diante, e sem pedir, só ela.
+    let so = json!({ "versao": 1, "motivo": "Mudamos de casa" });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/cancelar", &outra["itens"][3]), so).await;
+    let todas = json!({ "versao": 1, "motivo": "Mudamos de casa", "seguintes": true });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/cancelar", &outra["itens"][0]), todas).await;
+    assert_eq!(p.conta(canceladas).await, 4);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn caixa_confere_o_pedido_e_pagina(dono: PgPool) {
     let p = palco(dono).await;

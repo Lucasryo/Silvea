@@ -496,6 +496,7 @@ async fn clinica_pede_ajuda_e_a_silvea_responde(dono: PgPool) {
     // Na primeira tela: quem ninguém pegou e quem já devia ter resposta.
     let resumo = async || le(&b, &c, "/plataforma/resumo").await["chamados"].clone();
     assert_eq!(resumo().await, json!({ "novos_sem_dono": 1, "passaram_do_prazo": 0 }));
+    assert!(le(&b, &c, "/plataforma/resumo").await["chamado_da_vez"].is_string(), "um toque abre a conversa");
     roda(&b, "update ajuda_chamados set prazo_em = now() - interval '1 minute'").await;
     assert_eq!(resumo().await, json!({ "novos_sem_dono": 1, "passaram_do_prazo": 1 }));
 
@@ -833,6 +834,7 @@ async fn cada_papel_mexe_no_que_e_dele(dono: PgPool) {
         "tarefas-da-equipe",
         "limites/perto",
         "estrutura",
+        "venda",
     ] {
         le(&b, &c, &format!("/plataforma/{r}")).await;
     }
@@ -840,6 +842,22 @@ async fn cada_papel_mexe_no_que_e_dele(dono: PgPool) {
     // Do endereço da clínica, nada disto existe.
     let (st, _) = b.pede(0, Cargo::Gerencia, "GET", "/plataforma/financeiro", None).await;
     assert_eq!(st, S::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn plano_de_uma_pessoa_nasce_cheio_e_nao_pede_ninguem(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    sqlx::raw_sql(
+        "update usuarios u set ativo = false where id <> (select id from usuarios x where x.clinica_id = u.clinica_id order by id limit 1); \
+         update planos set limites = limites || '{\"pessoas\": 1}'",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let l = le(&b, &c, "/plataforma/limites/perto").await;
+    assert!(l["itens"].as_array().unwrap().iter().all(|i| i["id"] != "pessoas"), "{l}");
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -1010,4 +1028,45 @@ async fn ligacoes_somam_param_e_nao_contam_segredo(dono: PgPool) {
         "{v}"
     );
     assert_eq!(v["filas"].as_array().unwrap().len(), 2, "{}", v["filas"]);
+}
+
+/// Quem responde pela Silvea se escreve no painel, e o site lê daqui. Só o dono muda.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn os_dados_da_silvea_vao_para_o_site(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = entra(&b).await;
+    let r = "/plataforma/dados";
+    let v = le(&b, &c, r).await;
+    assert_eq!((&v["versao"], &v["cnpj"], &v["whatsapp"]), (&json!(1), &Value::Null, &Value::Null), "{v}");
+    let m = json!({ "versao": 1, "razao_social": " Empresa Inventada Ltda. ", "cnpj": "11222333000181", "endereco": " ",
+        "email": "Contato@Silvea.exemplo", "whatsapp": "(11) 98765-4321" });
+    let site = plataforma::Vitrine::nova(&b.app);
+    assert_eq!(site.agora().await.unwrap().dados, plataforma::Dados::default());
+    let (st, v) = pede(&b, &c, "PUT", r, Some(m.clone())).await;
+    assert_eq!(st, S::OK, "{v}");
+    assert_eq!(
+        v,
+        json!({ "razao_social": "Empresa Inventada Ltda.", "cnpj": "11.222.333/0001-81", "endereco": null,
+            "email": "contato@silvea.exemplo", "encarregado": null, "whatsapp": "5511987654321", "versao": 2 })
+    );
+    let d = site.agora().await.unwrap().dados.clone();
+    assert_eq!(d.cnpj.as_deref(), Some("11.222.333/0001-81"), "a visita seguinte já lê");
+    assert_eq!(pede(&b, &c, "PUT", r, Some(m)).await.0, S::CONFLICT);
+    for (campo, valor, e) in [
+        ("cnpj", "11.222.333/0001-82", "cnpj_invalido"),
+        ("email", "sem arroba", "email_invalido"),
+        ("whatsapp", "98765-4321", "telefone_invalido"),
+    ] {
+        let (st, v) = pede(&b, &c, "PUT", r, Some(json!({ "versao": 2, campo: valor }))).await;
+        assert_eq!((st, codigo(&v)), (S::UNPROCESSABLE_ENTITY, e));
+    }
+    let h = le(&b, &c, "/plataforma/historico").await.to_string();
+    assert!(h.contains("mudou_dados") && h.contains("razao_social"));
+    for p in ["financeiro", "operacao", "atendimento", "leitura"] {
+        papel(&b, p).await;
+        assert_eq!(le(&b, &c, r).await["versao"], 2);
+        assert_eq!(pede(&b, &c, "PUT", r, Some(json!({ "versao": 2 }))).await.0, S::FORBIDDEN, "{p}");
+    }
+    // Do endereço de uma clínica a rota nem existe.
+    assert_eq!(b.pede(0, Cargo::Gerencia, "GET", r, None).await.0, S::NOT_FOUND);
 }

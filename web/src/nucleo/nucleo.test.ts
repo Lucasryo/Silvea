@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AoVivo, ESQUECIDA, type Fio } from './aovivo';
+import { AoVivo, ESQUECIDA, MUDO, type Fio } from './aovivo';
 import { depoisDe, espera } from './espera';
 import { uuid7 } from './id';
 import { ErroApi, pede, quandoPerderSessao } from './api';
@@ -55,6 +55,7 @@ describe('texto', () => {
   it('tira o título do nome', () => {
     expect(primeiro('Dra. Marina Falcão')).toBe('Marina');
     expect(iniciais('Enf. Paula Reis')).toBe('PR');
+    expect([iniciais('Maria (mãe)'), iniciais('💚 Joana'), iniciais('Ângela d’Ávila'), iniciais('')]).toEqual(['MM', 'J', 'ÂD', '']);
   });
   it('depois de entrar só volta para dentro', () => {
     expect(destino('/agenda?dia=2026-12-21')).toBe('/agenda?dia=2026-12-21');
@@ -93,6 +94,18 @@ describe('cliente da API', () => {
     vi.stubGlobal('fetch', f);
     await expect(pede('POST', '/x', {})).rejects.toMatchObject({ codigo: 'sem_conexao' });
     expect(f).toHaveBeenCalledTimes(1);
+  });
+  it('o servidor saiu do ar no meio da gravação: só vai de novo o que sabe repetir', async () => {
+    const f = vi.fn(async () => new Response('<h1>502 Bad Gateway</h1>', { status: 502 }));
+    vi.stubGlobal('fetch', f);
+    const p = pede('POST', '/x', {}).then(() => null, (e: ErroApi) => e);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await p).toMatchObject({ codigo: 'sem_conexao', message: expect.stringMatching(/confira se já valeu/) });
+    expect(f).toHaveBeenCalledTimes(1);
+    f.mockImplementationOnce(async () => new Response('', { status: 502 })).mockImplementationOnce(async () => resposta(200, 7));
+    const q = pede<number>('POST', '/x', {}, { repete: true });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await q).toBe(7);
   });
   /** Responde como o navegador: só acaba quando desistem dele. */
   const parada = (_u: string, i: RequestInit): Promise<Response> => new Promise((_, nao) => i.signal!.addEventListener('abort', () => nao(new DOMException('', 'AbortError'))));
@@ -194,6 +207,37 @@ describe('ao vivo', () => {
     expect(confere).toHaveBeenCalledTimes(1);
     fios.at(-1)!.onopen?.(E);
     expect(recarrega).toHaveBeenCalledTimes(1);
+  });
+  it('fio que para sem avisar é trocado, e a tela busca de novo', async () => {
+    const { fios, vivo } = monta();
+    const recarrega = vi.fn();
+    vivo.ouve('recarregue', recarrega);
+    vivo.liga();
+    fios[0]!.onopen?.(E);
+    // Servidor de antes não dá sinal com nome: parado ali é o normal.
+    await vi.advanceTimersByTimeAsync(MUDO * 3);
+    expect(fios).toHaveLength(1);
+    const sinal = (): void => fios[0]!.ouve.get('vivo')!({ data: '{}' } as MessageEvent<string>);
+    for (let i = 0; i < 5; i++) {
+      sinal();
+      await vi.advanceTimersByTimeAsync(20_000);
+    }
+    expect(fios).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(MUDO);
+    expect([fios.length, fios[0]!.fechado]).toEqual([2, true]);
+    fios[1]!.onopen?.(E);
+    expect(recarrega).toHaveBeenCalledTimes(1);
+  });
+  it('a internet voltou: abre logo, sem esperar a vez', async () => {
+    const { fios, vivo } = monta();
+    vivo.liga();
+    for (let i = 0; i < 6; i++) {
+      fios.at(-1)!.onerror?.(E);
+      if (i < 5) await vi.advanceTimersByTimeAsync(60_000);
+    }
+    vivo.acorda();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(fios).toHaveLength(7);
   });
   it('aba esquecida fecha e reabre ao voltar', async () => {
     const { fios, vivo } = monta();

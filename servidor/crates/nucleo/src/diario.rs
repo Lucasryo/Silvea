@@ -350,6 +350,8 @@ pub struct Solto {
     pub grave: bool,
     pub alvo: String,
     pub texto: String,
+    /// De que clínica era, quando quem avisou disse.
+    pub clinica: Option<Uuid>,
 }
 static SOLTOS: Mutex<Vec<Solto>> = Mutex::new(Vec::new());
 
@@ -359,10 +361,10 @@ pub fn minuto_de_agora() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 60)
 }
 
-pub fn solta(grave: bool, alvo: &str, texto: &str) {
+pub fn solta(grave: bool, alvo: &str, texto: &str, clinica: Option<Uuid>) {
     let mut l = SOLTOS.lock().unwrap_or_else(PoisonError::into_inner);
     if l.len() < CABEM {
-        l.push(Solto { grave, alvo: alvo.chars().take(100).collect(), texto: limpa(texto) });
+        l.push(Solto { grave, alvo: alvo.chars().take(100).collect(), texto: limpa(texto), clinica });
     }
 }
 pub fn tira_soltos() -> Vec<Solto> {

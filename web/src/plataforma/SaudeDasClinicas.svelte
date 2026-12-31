@@ -20,13 +20,15 @@
   const caiu = (x: SaudeDaCasa): number => (x.antes === null ? 0 : x.antes - x.pontos);
   const itens = $derived([...(f.v?.itens ?? [])].filter((x) => semAcento(x.clinica.nome).includes(semAcento(acha.trim()))).sort((a, b) => (ordem === 'caiu' ? caiu(b) - caiu(a) : 0) || a.pontos - b.pontos));
   const risco = $derived((f.v?.itens ?? []).filter((x) => x.pontos < 40).length);
+  /** As que a tela pinta: o título não pode dizer que está tudo bem com seis números em cor de aviso logo abaixo. */
+  const olhar = $derived((f.v?.itens ?? []).filter((x) => tomDaSaude(x.pontos)).length);
 </script>
 
 <Faixa><Abas nome="Saúde e uso" opcoes={[{ v: 'saude', t: 'Saúde' }, { v: 'uso', t: 'Uso' }]} valor="saude" onmuda={(x) => (location.hash = x)} naFaixa /><Acha nome="Procurar clínica" dica="Nome da clínica" bind:valor={acha} /><span class="cresce"></span><Segmento nome="Ordem" opcoes={[{ v: 'pontos', t: 'Menos pontos' }, { v: 'caiu', t: 'Mais caíram' }]} valor={ordem} onmuda={(o) => (ordem = o)} /></Faixa>
 <div class="pagina-p">
   <Espera {f} n={8} />
   {#if f.v}
-    <p class="abre">{risco ? `${plural(risco, 'clínica pede', 'clínicas pedem')} uma ligação esta semana.` : 'Nenhuma clínica em risco agora.'} <span class="apoio">Toque numa linha para ver a conta.</span></p>
+    <p class="abre">{risco ? `${plural(risco, 'clínica pede', 'clínicas pedem')} uma ligação esta semana.` : olhar ? `${plural(olhar, 'clínica perdeu', 'clínicas perderam')} pontos. Nenhuma em risco ainda.` : 'Nenhuma clínica em risco agora.'} <span class="apoio">Toque numa linha para ver a conta.</span></p>
     <ul>{#each itens as x (x.clinica.id)}{const p = $derived(piorParte(x))}{const vez = $derived(aberta === x.clinica.id)}
       <li class={{ vez }}>
         <button class="linha-s" aria-expanded={vez} onclick={() => (aberta = vez ? null : x.clinica.id)}>

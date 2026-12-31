@@ -1,5 +1,5 @@
 //! O console: o que falhou, quem mexeu, o que chama alguém e o que sai daqui.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 use apoio::{Banca, codigo_de};
 use axum::http::StatusCode as S;
 use nucleo::{Cargo, novo_id};
@@ -273,6 +273,68 @@ async fn erro_junta_resolve_e_volta(dono: PgPool) {
     assert_eq!(um().await["estado"], "ignorado");
 }
 
+/// Consulta demorada fica em Erros, à parte: não é erro novo, não abre alerta e não entra na primeira tela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn lentidao_nao_chama_ninguem(dono: PgPool) {
+    use nucleo::diario::Origem::Tarefa;
+    let b = banca(dono).await;
+    let c = entra(&b).await;
+    for _ in 0..400 {
+        b.app.diario.tropeco(
+            Tarefa,
+            "slow statement: execution time exceeded alert threshold: select …",
+            "sqlx::query",
+            None,
+            None,
+        );
+    }
+    plataforma::bate_ja(&b.app).await.unwrap();
+    plataforma::confere_ja(&b.app).await.unwrap();
+    let l = pede(&b, &c, "GET", "/plataforma/erros", None).await.1["itens"].clone();
+    assert_eq!((&l[0]["lento"], &l[0]["vezes"]), (&json!(true), &json!(400)), "{l}");
+    let r = pede(&b, &c, "GET", "/plataforma/resumo", None).await.1;
+    assert_eq!(
+        (&r["erros"]["novos"], &r["erros"]["abertos"], &r["piores"]),
+        (&json!(0), &json!(0), &json!([])),
+        "{r}"
+    );
+    let i = pede(&b, &c, "GET", "/plataforma/incidentes", None).await.1;
+    assert!(i["itens"].as_array().unwrap().iter().all(|i| i["erro_id"].is_null()), "{i}");
+    // O que falha de verdade na mesma tarefa continua chamando, e o alerta leva o erro junto para a tela explicar.
+    for _ in 0..400 {
+        b.app.diario.tropeco(Tarefa, "a nota não andou: Banco: leitura", "recibos::fila", None, None);
+    }
+    plataforma::bate_ja(&b.app).await.unwrap();
+    plataforma::confere_ja(&b.app).await.unwrap();
+    let r = pede(&b, &c, "GET", "/plataforma/resumo", None).await.1;
+    assert_eq!((&r["erros"]["novos"], &r["piores"][0]["onde"]), (&json!(1), &json!("recibos::fila")), "{r}");
+    let leva = |i: &Value| i["erro"]["titulo"] == "a nota não andou: Banco: leitura";
+    assert!(r["incidentes"].as_array().unwrap().iter().any(leva), "{r}");
+}
+
+/// O aviso de fundo diz de que clínica era, e o painel acha a clínica.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn aviso_de_fundo_leva_a_clinica(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = entra(&b).await;
+    let texto = "quem cobra não respondeu direito: o Stripe demorou a responder";
+    // A lista dos avisos é do programa inteiro, e outra prova ao mesmo tempo pode levar o desta.
+    for _ in 0..50 {
+        nucleo::diario::solta(false, "plataforma::assinatura::trabalha", texto, Some(b.casas[0].id));
+        plataforma::bate_ja(&b.app).await.unwrap();
+        let l = pede(&b, &c, "GET", "/plataforma/erros", None).await.1["itens"].clone();
+        let Some(e) = l.as_array().unwrap().iter().find(|e| e["titulo"] == texto && e["clinicas"] == 1)
+        else {
+            continue;
+        };
+        let v =
+            pede(&b, &c, "GET", &format!("/plataforma/erros/{}", e["id"].as_str().unwrap()), None).await.1;
+        assert_eq!(v["onde_foi"][0]["id"], json!(b.casas[0].id), "{v}");
+        return;
+    }
+    panic!("a clínica não chegou ao erro");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn tela_conta_que_quebrou_sem_levar_ninguem(dono: PgPool) {
     let b = banca(dono).await;
@@ -352,6 +414,10 @@ async fn incidente_abre_fecha_e_so_publica_quando_mandam(dono: PgPool) {
         (1, 1),
         "duas voltas, um incidente só: {l}"
     );
+    // O alerta que veio de um defeito leva o defeito, para a tela dizer em português o que é.
+    let erro = &acha(&l, "erro_novo")[0]["erro"];
+    assert_eq!(erro["origem"], "servidor", "{l}");
+    assert!(erro["titulo"].is_string() && acha(&l, "falhas")[0]["erro"].is_null(), "{l}");
     let i = acha(&l, "falhas")[0].clone();
     let rota = format!("/plataforma/incidentes/{}", i["id"].as_str().unwrap());
     assert_eq!(
