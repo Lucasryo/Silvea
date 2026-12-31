@@ -6,7 +6,7 @@ import { abre } from './arvore.mjs';
 import { dinheiroQuebrado, migracaoNoAr, nomeDeMigracao } from './banco.mjs';
 import { REGRAS } from './confere.mjs';
 import { caminho, comando, prova } from './documentos.mjs';
-import { esteira } from './esteira.mjs';
+import { esteira, naImagem } from './esteira.mjs';
 import { bancoDireto, consulta, contrato, painel, paraFora } from './servidor.mjs';
 import { capa, corEscrita, diaDoAparelho, htmlSolto, palavraDeUma, pedidoSolto, textoLimpo } from './telas.mjs';
 
@@ -159,6 +159,13 @@ test('travas da esteira', () => {
   pega(esteira, troca('  pull_request:\n', '  pull_request_target:\n'), /pedido de fora/);
   pega(esteira, troca('jobs:\n', 'jobs:\n  novo:\n    name: Novo\n    timeout-minutes: 5\n    steps:\n      - run: echo "${{ github.event.pull_request.title }}"\n'), /env/);
   pega(esteira, troca('jobs:\n', 'jobs:\n  novo:\n    name: Novo\n    timeout-minutes: 5\n    steps:\n      - run: |\n          echo oi\n          echo "${{ github.head_ref }}"\n'), /env/);
+});
+
+test('arquivo dentro do programa e fora da imagem', () => {
+  pega(naImagem, rust('const X: &str = include_str!("../../../../web/src/vitrine/outro.json");'), /outro\.json/);
+  passa(naImagem, rust('const X: &str = include_str!("../../../../web/src/vitrine/termos.json");\nconst Y: &str = include_str!("../modelos/a.typ");'));
+  passa(naImagem, rust('#[cfg(test)]\nmod testes { const X: &str = include_str!("../../../../docs/API.md"); }'));
+  passa(naImagem, { ...rust('const X: &str = include_str!("../../../../docs/API.md");'), 'servidor/crates/agenda/src/lib.rs': '#[cfg(test)]\nmod prova;' });
 });
 
 test('toda regra tem prova', () => {
