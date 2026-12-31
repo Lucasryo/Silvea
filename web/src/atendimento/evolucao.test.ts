@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { diferenca, junta } from './conflito';
 import { barraEm, blocos, conteudo, entende, faltas, jaEsta, juntaParte, lacunas, pedacos, poeParte, proximaLacuna, remediosDitos, vazia } from './evolucao';
 
@@ -91,6 +91,35 @@ describe('o que vira item da receita', () => {
     expect(remediosDitos('Nega alergias, prescrevo amoxicilina 500 mg de 8 em 8 horas')).toEqual(['prescrevo amoxicilina 500 mg de 8 em 8 horas']);
     expect(remediosDitos('Não renovo losartana 50 mg, prescrevo captopril 25 mg')).toEqual(['prescrevo captopril 25 mg']);
     expect(sublinha('Não renovo losartana 50 mg, prescrevo captopril 25 mg')).toEqual(['Captopril 25 mg']);
+  });
+});
+
+describe('texto longo, ditado sem pular linha', () => {
+  const FRASES = ['Refere dor lombar há três semanas', 'Nega febre', 'Em uso de losartana 50 mg à noite', 'Prescrevo dipirona 500 mg de 6 em 6 horas', 'Solicito radiografia da coluna', 'Retorno em 30 dias'];
+  /** Quantas letras as regras limpam de acento para ler o texto. É a conta do trabalho, e não do relógio. */
+  function lidas(t: string): number {
+    let n = 0;
+    const limpa = String.prototype.normalize;
+    const v = vi.spyOn(String.prototype, 'normalize').mockImplementation(function (this: string, f?: string) {
+      n += this.length;
+      return limpa.call(this, f);
+    });
+    entende(t);
+    v.mockRestore();
+    return n;
+  }
+  it.each(['. ', '.\n', ':\n'])('o trabalho cresce com o texto, e não com o texto vezes as frases: separado por %j', (sep) => {
+    const t = (n: number): string => FRASES.join(sep).concat(sep).repeat(n);
+    expect(lidas(t(100))).toBeLessThan(lidas(t(10)) * 11);
+    expect(lidas(t(100))).toBeLessThan(t(100).length * 5);
+  });
+  it('o que está bem acima, no mesmo bloco, continua valendo, e o bloco novo começa limpo', () => {
+    const meio = 'Dor. Sono bom.\n'.repeat(200), remedio = 'Varfarina 5 mg 1 comprimido à noite';
+    expect(remediosDitos(`Hoje. Suspender:\n${meio}${remedio}`)).toEqual([]);
+    expect(remediosDitos(`Em uso contínuo\n${meio}${remedio}`)).toEqual([]);
+    expect(remediosDitos(`Hoje. Suspender:\nEm uso contínuo\n${meio}\n${remedio}`)).toEqual([remedio]);
+    expect(remediosDitos(`${meio}${remedio}`)).toEqual([remedio]);
+    expect(remediosDitos(`Suspender:\n${meio}Iniciar:\n${remedio}`)).toEqual([remedio]);
   });
 });
 
