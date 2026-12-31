@@ -357,7 +357,9 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
     // Quando a situação não mudou, vale a de agora: dinheiro trazido de outro sistema já entrou e pode não ter forma.
     let era = if l.mudou("situacao") { l.antes.get("situacao") } else { l.v("situacao") };
     let era_esperado = diz(era) == "previsto";
-    if l.mudou("valor") && sem_forma && era_esperado {
+    // A conta da clínica paga por outro valor também, e ali a forma pode ter nascido com ela.
+    let da_clinica = !entrada && l.mudou("situacao");
+    if l.mudou("valor") && (sem_forma || da_clinica) && era_esperado {
         let inteira = n.escreve(Tipo::Reais, l.antes.get("valor"));
         return Some(match (entrada, n.nome(l.v("paciente_id"))) {
             (true, Some(quem)) => {
