@@ -18,13 +18,11 @@
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import PopAssina from '../pecas/PopAssina.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import AchaRemedio from './AchaRemedio.svelte';
   import Dia from './Dia.svelte';
   import { Receituario } from './estado.svelte';
   import { comoTomar, diaDela, faltaCaneta, faltaDe, folhasProntas, jaTem, juntaEmUso, paraRepetir } from './leitura';
-  import NaFarmacia from './NaFarmacia.svelte';
   import { lista } from '../nucleo/texto';
   import { porQueAMao } from '../certificado/regra';
   import Papel from './Papel.svelte';
@@ -193,9 +191,9 @@
         {/if}
       </div>
       {#if r.minha}
-        <NaFarmacia folhas={r.dados.folhas ?? []} />
+        {#await import('./NaFarmacia.svelte') then { default: NaFarmacia }}<NaFarmacia folhas={r.dados.folhas ?? []} />{/await}
         {#await import('../cadastro/Falta.svelte') then { default: Falta }}<Falta paciente={p.id} {nome} papel="a receita" />{/await}
-        <div class="linha">
+        <div class="linha assina">
           <button class="bt tinta cresce assinar" data-mao-fim disabled={!r.linhas.length} onclick={(e) => { const de = origemDe(e); void r.guardaTudo().then(() => (pop = { q: 'assina', de })); }}>Assinar receita</button>
           <Espia>
             <button class={['bt assinar', { certo: certos === confere.length }]} aria-label="{certos} de {confere.length} conferidos">{#if certos === confere.length}{/if}{certos} de {confere.length}</button>
@@ -237,9 +235,9 @@
 {:else if pop?.q === 'assina'}
   <!-- svelte-ignore state_referenced_locally -->
   {const de = pop.de}
-  <PopAssina titulo="Assinar a receita" sub="{plural(r.linhas.length, 'remédio', 'remédios')} para {nome}" {de} {contada} {semLer} onler={() => void ficha.le()} oncontada={() => (pop = { q: 'alergia', de })} vazia={!r.linhas.length} fora={fora.map((x) => x.nome)}
+  {#await import('../pecas/PopAssina.svelte') then { default: PopAssina }}<PopAssina titulo="Assinar a receita" sub="{plural(r.linhas.length, 'remédio', 'remédios')} para {nome}" {de} {contada} {semLer} onler={() => void ficha.le()} oncontada={() => (pop = { q: 'alergia', de })} vazia={!r.linhas.length} fora={fora.map((x) => x.nome)}
     faltas={r.faltando.map((x) => ({ chave: x.chave, texto: `${x.nome}: falta ${faltaDe(x)}` }))} avisos={vistos.map((a) => ({ ...a, nome: r.linhas.find((x) => x.chave === a.chave)?.nome ?? '' }))}
-    ok="Nenhum aviso para esta receita" nota={r.dados.folhas?.some((f) => f.farmacia?.eletronica === false) ? 'O que a farmácia só aceita em papel sai com a linha para assinar à mão, mesmo com certificado digital.' : 'Com certificado digital, o papel já sai assinado. Sem ele, sai com a linha para assinar à mão.'} onassina={(pin, cientes) => r.assina(pin, cientes.flatMap((c) => (vistos.find((a) => a.id === c.id)?.ids ?? [c.id]).map((id) => ({ ...c, id }))))} onfecha={fecha} onabre={escreveNele} ontroca={(k) => (pop = { q: 'troca', k, de })} onpronto={() => { aberto = null; festa.mostra('Receita assinada', caneta.length ? `Falta imprimir e assinar à mão: ${lista(caneta)}` : r.dados.folhas?.some((f) => f.papel?.digital) ? 'O papel já saiu assinado por você' : 'É só imprimir e assinar à mão'); }} />
+    ok="Nenhum aviso para esta receita" nota={r.dados.folhas?.some((f) => f.farmacia?.eletronica === false) ? 'O que a farmácia só aceita em papel sai com a linha para assinar à mão, mesmo com certificado digital.' : 'Com certificado digital, o papel já sai assinado. Sem ele, sai com a linha para assinar à mão.'} onassina={(pin, cientes) => r.assina(pin, cientes.flatMap((c) => (vistos.find((a) => a.id === c.id)?.ids ?? [c.id]).map((id) => ({ ...c, id }))))} onfecha={fecha} onabre={escreveNele} ontroca={(k) => (pop = { q: 'troca', k, de })} onpronto={() => { aberto = null; festa.mostra('Receita assinada', caneta.length ? `Falta imprimir e assinar à mão: ${lista(caneta)}` : r.dados.folhas?.some((f) => f.papel?.digital) ? 'O papel já saiu assinado por você' : 'É só imprimir e assinar à mão'); }} />{/await}
 {:else if pop?.q === 'celular'}
   {#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="receita" id={r.id} {nome} de={pop.de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'descarta'}
@@ -502,6 +500,29 @@
     }
     .mesa {
       padding: 12px;
+    }
+    /* No celular a folha é comprida e Assinar ficava duas telas abaixo: com remédio na receita, ele anda junto. */
+    .pagina .meio {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 14px;
+    }
+    .pagina aside {
+      display: contents;
+    }
+    .pagina .assina:has(.tinta:enabled) {
+      position: sticky;
+      bottom: var(--menu);
+      z-index: 4;
+      margin: 0 -16px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--linha);
+      background: var(--papel);
+    }
+    /* Com o teclado aberto a linha come a tela de quem escreve. */
+    .pagina:has(:global(input:focus), :global(textarea:focus)) .assina:has(.tinta:enabled) {
+      position: static;
     }
   }
 </style>

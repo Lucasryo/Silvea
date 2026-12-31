@@ -7,6 +7,7 @@
   import type { Tratamento } from '../areas/tipos';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
   import { uuid7 } from '../nucleo/id';
   import { primeiro } from '../nucleo/texto';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -141,10 +142,22 @@
   {#if f.dados.ajuda_ia.length}
     <div class="campo"><span>{dizCurto(f.dados.ajuda_ia)} deste texto</span><div class="linha quebra"><button type="button" class="pilula" aria-pressed={Boolean(f.dados.ajuda_ia_contada_em)} disabled={Boolean(indo)} onclick={() => void contei()}>Contei ao {pal.dono}</button></div></div>
   {/if}
+  {#if sessao.eu?.usuario.tem_conselho === false && sessao.pode('GerenciarUsuarios') && naRede}<div class="registro"><p><b>Falta o seu registro no conselho.</b> Ele sai no papel desta consulta.</p>{#await import('../cadastro/MeuRegistro.svelte') then { default: MeuRegistro }}<MeuRegistro />{:catch}{''}{/await}</div>{/if}
   {#key sabe}<Pin acao="Assinar e encerrar" {pronto} foco={pronto} onassina={encerra} />{/key}
 </div>
 
 <style>
+  .registro {
+    display: grid;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: var(--r);
+    background: var(--suave);
+    font-size: 13.5px;
+  }
+  .registro b {
+    font-weight: 600;
+  }
   .resumo {
     max-height: 180px;
     font-size: 13px;

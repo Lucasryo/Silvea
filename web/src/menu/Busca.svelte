@@ -63,6 +63,7 @@
     marcar: { pode: () => sessao.pode('EditarAgenda'), curto: 'Marcar', frase: (n) => `Marcar horário para ${n}`, vai: (q) => { pedidos.marcar = { paciente: q }; rota.vai('/agenda'); } },
     atender: { pode: () => atende, curto: 'Atender', frase: (n) => `Atender ${n}`, vai: (q) => void abreAtendimento(q) },
     receita: { pode: () => sessao.pode('Prescrever') && Boolean(sessao.sistema.receita), curto: 'Receita', frase: (n) => `Receita para ${n}`, vai: (q) => { pedidos.receita = { paciente: q, atendimento_id: null, frases: [] }; rota.vai('/receita'); } },
+    receber: { pode: () => sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro'), curto: 'Receber', frase: (n) => `Receber de ${n}`, vai: (q) => void (pedidos.receber = q) },
     recado: { pode: () => sessao.tem('recados'), curto: 'Recado', frase: (n) => `Recado sobre ${n}`, vai: (q) => { pedidos.recado = q; rota.vai('/interno'); } },
   };
   async function abreAtendimento(q: Quem): Promise<void> {
@@ -108,7 +109,7 @@
           ...(faz && / \S/.test(texto.trim()) && sessao.tem('assistente') && tela !== 'assistente' ? [{ k: 'assistente', nome: 'Pedir ao Assistente', sub: 'Conversa', faz: () => { pedidos.assistente = texto.trim(); rota.vai('/assistente'); } }] : []),
         ],
   );
-  const pilulas = $derived(!pergunta && itens[vez]?.quem && !p.verbo ? (['marcar', 'atender', 'receita', 'recado'] as Verbo[]).filter((v) => FAZ[v].pode()) : []);
+  const pilulas = $derived(!pergunta && itens[vez]?.quem && !p.verbo ? (['marcar', 'atender', 'receita', 'receber', 'recado'] as Verbo[]).filter((v) => FAZ[v].pode()) : []);
 
   function digita(): void {
     vez = 0;

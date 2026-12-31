@@ -36,6 +36,8 @@ FOTOS = {
 }
 # largura: proporção. A grande enche a tela e a média serve o celular. A foto em pé de cada profissão vem de `vitrine_oficios.py`.
 TAMANHOS = {2000: 0.6, 1000: 0.6}
+# Folhagem pesa: estas têm também um tamanho do meio, que é o que o celular baixa. `site.mjs` usa o que encontrar na pasta.
+COM_MEIO = ('podologia', 'fisioterapia', 'terapia_ocupacional', 'tarde', 'nutricao', 'fisioterapeuta', 'veterinaria')
 
 
 def sem_torre(im: Image.Image) -> Image.Image:
@@ -56,7 +58,8 @@ def main() -> None:
         if so and nome not in so:
             continue
         foto = np.asarray(Image.open(pasta / f'{pano}.jpg').convert('RGB'))
-        for largura, prop in TAMANHOS.items():
+        tamanhos = TAMANHOS | ({1600: 0.6} if nome in COM_MEIO else {})
+        for largura, prop in tamanhos.items():
             alto = round(largura * prop)
             im = Image.fromarray(np.clip(capas.recorta(foto, rumo, olhar, lente, largura * 2, alto * 2), 0, 255).astype(np.uint8))
             im = capas.amansa(im.resize((largura, alto), Image.LANCZOS), claro, cor)
@@ -64,8 +67,9 @@ def main() -> None:
                 im = sem_torre(im)
             # Folhagem pesa: a foto grande de mata sai um pouco mais apertada.
             q = 40 if largura == 2000 and nome in ('podologia', 'terapia_ocupacional', 'nutricao', 'clinicas', 'fisioterapeuta') else 50
+            q = 42 if largura == 1600 else q
             im.save(saida / f'{nome}-{largura}.avif', quality=q, speed=4)
-        print(nome, [(saida / f'{nome}-{w}.avif').stat().st_size // 1024 for w in TAMANHOS])
+        print(nome, [(saida / f'{nome}-{w}.avif').stat().st_size // 1024 for w in tamanhos])
 
 
 if __name__ == '__main__':

@@ -80,7 +80,7 @@ function comCodigo(r: Response, m: string): string {
   return `${m} Código ${codigo}.`;
 }
 
-async function leErro(r: Response): Promise<ErroApi> {
+async function leErro(r: Response, grava: boolean): Promise<ErroApi> {
   const seg = Number(r.headers.get('retry-after')) || 0;
   try {
     const j = (await r.json()) as { erro?: { codigo?: string; mensagem?: string } };
@@ -89,6 +89,8 @@ async function leErro(r: Response): Promise<ErroApi> {
     /* corpo que não é nosso: um servidor no meio do caminho respondeu */
   }
   const cheio = r.status === 502 || r.status === 503 || r.status === 504;
+  // Quem respondeu foi o caminho, e não a Silvea: o servidor pode ter gravado antes de sair do ar. Repetir às cegas gravaria duas vezes.
+  if (cheio && grava) return new ErroApi(0, 'sem_conexao', SEM_RESPOSTA);
   return cheio
     ? new ErroApi(503, 'cheio', 'Muita gente ao mesmo tempo. Tente de novo em instantes.', seg || 1)
     : new ErroApi(r.status, 'interno', comCodigo(r, 'Algo falhou aqui. Tente de novo.'), seg);
@@ -125,7 +127,7 @@ async function uma<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes
     // Resposta grande em internet lenta está andando: tem tempo próprio.
     espera(PRAZO.chega);
     if (o.etiqueta && r.status === 304) return undefined as T;
-    if (!r.ok) throw await leErro(r);
+    if (!r.ok) throw await leErro(r, metodo !== 'GET');
     const passo = metodo === 'GET' ? null : r.headers.get('x-passo');
     if (passo) aoFazer?.(passo);
     const v = (r.status === 204 || r.headers.get('content-length') === '0' ? undefined : await r.json()) as T;

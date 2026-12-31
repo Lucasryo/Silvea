@@ -109,7 +109,7 @@ impl Vitrine {
                 if l.falhou && l.painel == painel && idade < DESCANSA {
                     return l.site.clone();
                 }
-                if l.painel == painel && l.site.is_some() && idade < VELHA {
+                if !l.falhou && l.painel == painel && idade < VELHA {
                     // Passou da hora, mas ninguém mexeu: quem chegou leva o que há, e a leitura nova corre por trás.
                     if idade >= VALE {
                         self.renova_por_tras();
@@ -143,8 +143,8 @@ impl Vitrine {
         let _um = self.0.lendo.lock().await;
         // Quem esperou a vez aproveita o que o da frente leu.
         if let Some(l) = self.0.lida.read().await.as_ref()
-            && ((l.painel >= viu && l.em.elapsed() < VALE && l.site.is_some())
-                || (l.falhou && l.painel >= viu && l.em.elapsed() < DESCANSA))
+            && l.painel >= viu
+            && l.em.elapsed() < if l.falhou { DESCANSA } else { VALE }
         {
             return l.site.clone();
         }
@@ -159,12 +159,7 @@ impl Vitrine {
                 (lida.take().and_then(|l| l.site), true)
             }
         };
-        *lida = Some(Lida {
-            em: Instant::now(),
-            painel: if falhou { 0 } else { painel },
-            site: site.clone(),
-            falhou,
-        });
+        *lida = Some(Lida { em: Instant::now(), painel, site: site.clone(), falhou });
         site
     }
 }

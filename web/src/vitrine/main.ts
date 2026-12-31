@@ -1,4 +1,4 @@
-import { enderecoDe } from './endereco';
+import { escolhida } from './escolha';
 import { cupomDe, daPagina, jaViu, type Oferta } from './oferta';
 
 const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -6,8 +6,10 @@ const todos = <T extends Element>(s: string, de: ParentNode = document): T[] => 
 /** O endereço do site sem o `www`: é dele que saem o da abertura e o de cada clínica. */
 const BASE = location.host.replace(/^www\./, '');
 
+const AREA = escolhida(document.querySelector<HTMLElement>('main [data-area]')?.dataset['area'], location.search);
 /** Leva a profissão da página, o plano do cartão e o cupom da promoção: quem já escolheu aqui não escolhe de novo lá. */
-const abertura = (d: DOMStringMap): string => {
+const abertura = (escolha: DOMStringMap): string => {
+  const d: DOMStringMap = { area: AREA, ...escolha };
   const leva = (['area', 'plano', 'cupom'] as const).flatMap((k) => (d[k] ? [`${k}=${encodeURIComponent(d[k])}`] : [])).join('&');
   return `${location.protocol}//abrir.${BASE}/abrir/${leva && `?${leva}`}`;
 };
@@ -15,38 +17,33 @@ function ligaAbrir(a: HTMLAnchorElement): void {
   a.href = abertura(a.dataset);
 }
 todos<HTMLAnchorElement>('[data-abrir]').forEach(ligaAbrir);
+// Quem veio da odontologia e foi ver os preços assina como odontologia. Vai no endereço: o site não guarda nada no aparelho.
+if (AREA) for (const a of todos<HTMLAnchorElement>('a:is([href="/planos/"], [href="/assistente/"], [href="/seguranca/"])')) a.search = `area=${AREA}`;
 
 const base = document.querySelector('[data-base]');
 if (base) base.textContent = `.${BASE}`;
 const entrar = document.querySelector<HTMLElement>('#pop-entrar')!;
-document.querySelector<HTMLFormElement>('[data-entrar]')!.addEventListener('submit', (ev) => {
+// O que lê o endereço só desce para quem abre a janela.
+const leitor = (): Promise<typeof import('./endereco')> => import('./endereco');
+entrar.addEventListener('beforetoggle', () => void leitor().catch(() => undefined));
+document.querySelector<HTMLFormElement>('[data-entrar]')!.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const campo = document.querySelector<HTMLInputElement>('#slug')!;
-  const slug = enderecoDe(campo.value, BASE);
+  const slug = await leitor().then(({ enderecoDe }) => enderecoDe(campo.value, BASE), () => '');
   if (slug) return location.assign(`${location.protocol}//${slug}.${BASE}/`);
   const diz = document.querySelector('#diz-slug')!;
-  diz.textContent = campo.value.includes('@') ? 'Aqui vai o endereço da clínica, não o seu e-mail. Está no link que ela mandou.' : 'Escreva o endereço da clínica. Está no link que ela mandou para você entrar.';
+  diz.textContent = campo.value.includes('@') ? 'Aqui vai o endereço da clínica. Só lembra do e-mail? Toque em Não lembro o endereço.' : 'Escreva o endereço da clínica. Está no link que ela mandou para você entrar.';
   diz.classList.add('ruim');
   campo.setAttribute('aria-invalid', 'true');
   campo.focus();
 });
 // No celular, uma janela sai para a outra entrar.
-document.querySelector('.menu-celular [popovertarget="pop-entrar"]')!.addEventListener('click', (ev) => {
+for (const b of todos<HTMLElement>('.menu-celular [popovertarget]')) b.addEventListener('click', (ev) => {
   ev.preventDefault();
   document.querySelector<HTMLElement>('#menu-celular')!.hidePopover();
-  entrar.showPopover();
+  document.getElementById(b.getAttribute('popovertarget')!)!.showPopover();
 });
 // Quem errou o endereço volta para cá, já no lugar de escrever de novo.
-// "Ver todos os guias" chega já com a profissão aberta.
-const abreArea = (): void => {
-  const area = document.querySelector<HTMLDetailsElement>(`.por-area details[id="${CSS.escape(location.hash.slice(1))}"]`);
-  if (!area) return;
-  area.open = true;
-  area.scrollIntoView();
-};
-abreArea();
-addEventListener('hashchange', abreArea);
-
 if (location.hash === '#entrar') {
   entrar.showPopover();
   history.replaceState(null, '', location.pathname);
@@ -180,19 +177,8 @@ if (prova) {
   }));
 }
 
-// Nesta página: a gota desce com a leitura e para na parte que está na tela.
-for (const indice of todos<HTMLElement>('.meio-guia nav ol')) {
-  const links = todos<HTMLAnchorElement>('a', indice);
-  const partes = links.map((a) => document.getElementById(a.hash.slice(1))!);
-  const marca = (): void => {
-    const n = Math.max(0, partes.findLastIndex((h) => h.getBoundingClientRect().top < innerHeight * 0.35));
-    links.forEach((a, i) => a.setAttribute('aria-current', i === n ? 'location' : 'false'));
-    indice.style.setProperty('--y', `${links[n]!.offsetTop + links[n]!.offsetHeight / 2 - 4.5}px`);
-    indice.classList.add('le');
-  };
-  addEventListener('scroll', () => requestAnimationFrame(marca), { passive: true });
-  new ResizeObserver(marca).observe(indice);
-}
+// O que só os guias usam desce só neles: o índice que acompanha a leitura e a lista por profissão.
+if (document.querySelector('.meio-guia, .por-area')) void import('./guia').then(({ ligaGuia }) => ligaGuia(), () => undefined);
 
 // O dia do canhoto é sempre o próximo de verdade: quem abre o site em junho não vê dezembro.
 for (const d of todos<HTMLElement>('[data-dia]')) {
@@ -210,7 +196,7 @@ if (document.querySelector('[data-passa]')) void import('./passa').then(({ ligaP
 document.querySelector<HTMLElement>('.endereco')?.addEventListener('click', () => document.querySelector<HTMLInputElement>('#slug')!.focus());
 
 // A página já sai do servidor com os preços e as promoções do painel. Se saiu sem eles, tenta de novo daqui, e ela se lê inteira do mesmo jeito.
-const comCupom = (cupom: string | undefined): string => abertura({ ...(document.querySelector<HTMLElement>('main [data-area]')?.dataset ?? {}), plano: undefined, cupom });
+const comCupom = (cupom: string | undefined): string => abertura({ cupom });
 const anuncia = (o: Oferta): void => {
   const cupom = cupomDe(o);
   // O cupom só tem preço para os planos em que cabe: o botão de um plano de fora vai sem ele.

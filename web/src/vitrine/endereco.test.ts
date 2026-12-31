@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { enderecoDe } from './endereco';
+import { escolhida } from './escolha';
 
 const de = (t: string): string => enderecoDe(t, 'silvea.com.br');
 
@@ -23,5 +24,14 @@ describe('o endereço da clínica, do jeito que a pessoa escreve', () => {
   });
   it('e-mail e o que não tem letra nem número não viram endereço', () => {
     expect(['bia@clinica.exemplo', '', '  ', '!!', '-'].map(de)).toEqual(['', '', '', '', '']);
+  });
+});
+
+describe('a profissão escolhida no site', () => {
+  it('vale a da página, e na falta dela a que veio no link', () => {
+    expect([escolhida('odonto', ''), escolhida('odonto', '?area=fono'), escolhida(undefined, '?area=terapia_ocupacional'), escolhida(undefined, '?x=1&area=fono&y=2'), escolhida(undefined, '')]).toEqual(['odonto', 'odonto', 'terapia_ocupacional', 'fono', undefined]);
+  });
+  it('o que não tem cara de profissão não segue para o endereço da abertura', () => {
+    expect(['?area=<b>', '?area=', '?area=a%20b', '?area=fono"x', '?subarea=fono'].map((b) => escolhida(undefined, b))).toEqual([undefined, undefined, undefined, undefined, undefined]);
   });
 });

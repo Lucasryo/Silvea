@@ -22,7 +22,7 @@ describe('o que a busca e a IA leem no site', () => {
   });
 
   it('todo endereço de dentro existe, e nenhum fala da pasta em que a página é escrita', () => {
-    const existe = new Set(['/', '/abrir/', '#', ...PUBLICAS.map(([c]) => (c ? `/${c}/` : '/'))]);
+    const existe = new Set(['/', '/abrir/', '/abrir/?achar', '#', ...PUBLICAS.map(([c]) => (c ? `/${c}/` : '/'))]);
     const partes = new Map(PUBLICAS.map(([c, h]) => [c ? `/${c}/` : '/', new Set(acha(h, /\sid="([^"]+)"/g))]));
     const ruins = TODAS.flatMap(([c, h]) => {
       const ids = new Set(acha(h, /\sid="([^"]+)"/g));
@@ -69,6 +69,17 @@ describe('o que a busca e a IA leem no site', () => {
       const texto = limpo(h.replace(/<script[\s\S]*?<\/script>/g, '')).replace(/&quot;/g, '"').replace(/&amp;/g, '&');
       const faq = grafo.find((g) => g['@type'] === 'FAQPage') as { mainEntity: { name: string; acceptedAnswer: { text: string } }[] } | undefined;
       for (const q of faq?.mainEntity ?? []) expect(texto.includes(q.name) && texto.includes(q.acceptedAnswer.text), `${c}: ${q.name}`).toBe(true);
+    }
+  });
+
+  it('o link mandado numa conversa mostra um cartão que existe, no tamanho que ele diz e leve para o celular', () => {
+    const cartoes = new Map(PUBLICAS.map(([c, h]) => [c, acha(h, /og:image" content="https:\/\/silvea\.invalid(.*?)"/g)]));
+    for (const [c, l] of cartoes) expect(l, c).toHaveLength(1);
+    expect(PROFISSOES.map((p) => cartoes.get(p.caminho)![0])).toEqual(PROFISSOES.map((p) => `/compartilhar/${p.id}.jpg`));
+    for (const f of new Set([...cartoes.values()].flat())) {
+      const b = readFileSync(new URL(`../../public${f}`, import.meta.url));
+      const i = b.findIndex((x, k) => x === 0xff && [0xc0, 0xc2].includes(b[k + 1]!));
+      expect([b.readUInt16BE(i + 7), b.readUInt16BE(i + 5), b.length < 100 * 1024], f).toEqual([1200, 630, true]);
     }
   });
 

@@ -122,6 +122,7 @@ Quanto devolve: a clínica que decidiu à noite começa à noite, sem reunião m
 - **Encerrar à mão no celular.** Receita, retorno, documento e Encerrar ficam no pé da tela, e saem da frente enquanto se escreve.
 - **Consulta esquecida.** Duas horas depois do fim, Hoje diz de quem é o atendimento que ficou aberto, em vez de contar horas de atraso.
 - **Chegou alguém que atende.** Convidou um profissional, a agenda e o carimbo dele vêm em seguida, com o conselho da casa e o estado dos colegas já escolhidos.
+- **O texto não se perde num toque torto.** Em qualquer janela com texto escrito, Esc e clique fora perguntam antes de fechar. O X fecha na hora.
 - **Entrada fora do costume.** O mesmo aviso repetido vira um só, com quantas vezes foi, e uma resposta vale para todos.
 
 ## Rotinas
@@ -397,6 +398,10 @@ Por enquanto, o site conta só o que já funciona. Ele fala do Assistente, e a I
 
 - **A frase é "Você pede. A Silvea faz."**, e o topo prova na hora: o Assistente recebe um pedido, lê e responde, em seis cenas. É a demonstração da casa, com nomes inventados e aviso na tela.
 - **A pessoa escreve o próprio pedido.** Na inicial e em Assistente, quem lê é o leitor de dentro do sistema (`faz/entende` e `pergunta/entende`), com a clínica de exemplo dos testes. A tela diz o que ele entendeu, se faria na hora ou esperaria, e pergunta o que faltou. Não há resposta com número inventado, e nada sai do navegador. O código (`web/src/vitrine/experimenta.ts`, 26 KB) desce quando a caixa chega perto ou é tocada. Sem ele, fica a lista de pedidos.
+- **A ordem da inicial é a da dúvida:** é para mim, como é, o que muda no meu dia, como eu mudo, é seguro, quanto custa. A comparação é só com papel e planilha, e nunca com outro sistema. No telefone, o que repete outra página vai escrito, sem desenho, e a lista de guias mora em `/guias/` e no rodapé.
+- **Como é a mudança**, por de onde a pessoa vem: outro sistema, planilha, caderno e Google Agenda (`MUDANCA`, em `site-conteudo.mjs`). Cada passo foi feito na tela de mudança, com arquivo inventado, antes de ser escrito. Sistema nenhum é citado pelo nome.
+- **A profissão escolhida acompanha a pessoa.** De uma página de profissão para Planos, Assistente ou Segurança ela vai no endereço (`?area=`), e todo botão de assinar a leva. O site não guarda isso no aparelho: a página de privacidade diz o que ele guarda.
+- **O link mandado numa conversa mostra a profissão:** cada uma tem o cartão dela em `web/public/compartilhar`, 1200 por 630, com a mesma peça da página. Mudou o título de uma profissão, o cartão se refaz.
 - **Nenhum pedido do site é inventado.** `web/src/vitrine/promessas.test.ts` passa cada frase pelo motor de verdade, com a permissão do cargo, e confere os planos com os módulos do servidor. Frase nova no site que a Silvea não entende quebra o teste.
 - **Cada profissão mostra a peça dela**, fotografada do próprio sistema por `ferramentas/vitrine_pecas.js`, e tem a sua foto (pedido do cliente em 27/12/2026): quem vê reconhece o trabalho. A foto em pé, `web/src/vitrine/oficios`, está no menu, em Outras profissões, no dia dela e na abertura; a paisagem fica atrás do Assistente, no alto da página. Origem e licença em `web/src/vitrine/pecas/ORIGEM.md`; o crédito do BodyParts3D fica no pé de toda página.
 - **O que se conta:** o Assistente e o limite dele, a vaga que abriu, o Pix, a consulta sem formulário, o celular do paciente, em que dia a clínica se paga, a assinatura, o convênio e o Desfazer. Como cada coisa funciona por dentro fica de fora, porque concorrente também lê.

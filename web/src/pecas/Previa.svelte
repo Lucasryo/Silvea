@@ -121,6 +121,7 @@
   :global(body:has(.previa) .faixa > .bt.tinta) {
     border-color: var(--linha-forte);
     background: var(--papel);
+    color: var(--tinta);
   }
   .previa {
     container: previa / inline-size;

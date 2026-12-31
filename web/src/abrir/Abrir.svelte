@@ -97,7 +97,7 @@
     // Quem escolheu a profissão no site não escolhe de novo, e pode voltar para trocar. Quem voltou segue de onde parou.
     if (!c.area) {
       f.area = areaDoEndereco(busca, c.areas ?? []) ?? c.areas?.find((a) => a.id === f.area)?.id ?? null;
-      if (f.area && c.porta !== 'fila') void vai('clinica');
+      if (f.area) void vai(c.porta === 'fila' ? 'pedido' : 'clinica');
     }
     voltou = !!(antes?.nome || antes?.pessoa) && c.porta !== 'fila';
     if (nome) confere(0);
@@ -519,6 +519,9 @@
     padding: 10px 10px 10px 16px;
     border-radius: var(--r-g);
     background: var(--suave);
+  }
+  .recado .cresce {
+    flex-basis: 220px;
   }
   .ende {
     font-weight: 600;

@@ -13,6 +13,7 @@
   import type { Id, Lista } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Rosto from '../pecas/Rosto.svelte';
+  import { quemRecebe } from './tarefas';
   import PopReceber from './PopReceber.svelte';
   import Quem from './Quem.svelte';
 
@@ -22,7 +23,7 @@
   let erro = $state('');
   const rascunho = copia<string>('passagem', () => 0);
   let texto = $state(rascunho.le() ?? '');
-  let para = $state<Id | undefined>();
+  let outra = $state<Id | undefined>();
   let fora = $state<Id[]>([]);
   let indo = $state(false);
   let falta = $state('');
@@ -45,6 +46,8 @@
   });
   const esperam = $derived((v ?? []).filter((p) => p.para.id === eu && !p.lida_em));
   const outras = $derived((v ?? []).filter((p) => !esperam.includes(p)));
+  /** Quem recebe costuma ser a mesma pessoa: já vem escolhida, se ainda trabalha aqui. */
+  const para = $derived(outra ?? conversas.gente.find((p) => p.id === quemRecebe(v ?? [], eu))?.id);
   const vao = $derived(minhas.filter((t) => !fora.includes(t.id)));
   const SUGERE = ['Tudo em dia.', 'Falta retornar para ', 'Atenção com ', 'A sala '];
   let campo = $state<HTMLTextAreaElement>();
@@ -61,7 +64,7 @@
       festa.mostra('Dia passado', `${conversas.gente.find((p) => p.id === para)?.nome ?? 'A pessoa'} recebe o aviso e assina quando ler.`);
       texto = '';
       rascunho.tira();
-      para = undefined;
+      outra = undefined;
       fora = [];
       id = uuid7();
       await busca();
@@ -87,9 +90,9 @@
           {#each minhas as t (t.id)}<label class="vai"><input type="checkbox" checked={!fora.includes(t.id)} onchange={() => (fora = fora.includes(t.id) ? fora.filter((x) => x !== t.id) : [...fora, t.id])} />{t.texto}</label>{/each}
         </fieldset>
       {/if}
-      <div class="campo"><span>Quem recebe</span><Quem valor={para ? { para } : {}} cargos={false} eu={false} onmuda={(a) => (para = a.para)} /></div>
+      <div class="campo"><span>Quem recebe</span><Quem valor={para ? { para } : {}} cargos={false} eu={false} onmuda={(a) => (outra = a.para)} /></div>
       {#if falta}<p class="erro" role="alert">{falta}</p>{/if}
-      <button class={['bt', { tinta: !esperam.length }]} disabled={indo}>Passar o dia</button>
+      <button class={['bt', { tinta: !esperam.length }]} disabled={indo}>{para ? `Passar o dia para ${conversas.gente.find((p) => p.id === para)?.nome}` : 'Passar o dia'}</button>
       </div>
     </form>
   </div>
