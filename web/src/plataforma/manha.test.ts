@@ -18,6 +18,10 @@ describe('o que espera o dono de manhã', () => {
     expect(l.map((x) => x.h)).toEqual(['venda', 'cobranca/atrasadas', 'chamados/c1', 'uso/ordem=parada']);
     expect(l[0]!.s).toContain('Falta permissão na chave do Stripe');
   });
+  it('compra parada passa na frente de alerta que só pede um olhar', () => {
+    const i = (nivel: string) => ({ id: nivel, nivel, titulo: nivel, texto: '', abriu_em: new Date().toISOString(), assumido: false }) as Resumo['incidentes'][number];
+    expect(manha({ venda: venda(chave), r: r({ incidentes: [i('olhar'), i('mal')] }) }).map((x) => x.h)).toEqual(['alertas/mal', 'venda', 'alertas/olhar']);
+  });
   it('com a porta fechada, a chave ruim aparece pelo que faz às clínicas', () => {
     const [x] = manha({ venda: venda(chave, 'fechada'), assinantes: [paga('Ipê', { falhas: 3, falhou_porque: chave })] });
     expect(x).toMatchObject({ t: 'Falta permissão na chave do Stripe, em 1 clínica', h: 'assinaturas' });

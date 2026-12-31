@@ -14,7 +14,6 @@ export interface Manha { r: Resumo; planos: Plano[]; venda: Venda | null; assina
 /** O que está fora do ar vem primeiro; depois o que tira dinheiro, quem espera resposta, e por fim o que pode esperar o café. */
 export function espera({ r, planos, venda, assinantes, chegando }: Manha, posso: (...a: Area[]) => boolean): Espera[] {
   const f: Espera[] = r.incidentes.filter((i) => i.nivel === 'mal' || !i.erro).map((i) => ({ t: i.titulo, s: `${i.texto} ${i.assumido ? 'Alguém já assumiu.' : `Aberto ${ha(i.abriu_em)}.`}`, h: `alertas/${i.id}`, faz: i.assumido || !posso('operacao') ? 'Acompanhar' : 'Assumir', tom: i.nivel }));
-  f.sort((a, b) => Number(b.tom === 'mal') - Number(a.tom === 'mal'));
 
   const parou = venda && parada(venda, oQueVale(venda));
   if (parou) f.push({ t: 'A compra pelo site está parada', s: `${parou.t}. ${parou.s}`, h: 'venda', faz: 'Ver o que falta', tom: 'mal' });
@@ -45,6 +44,7 @@ export function espera({ r, planos, venda, assinantes, chegando }: Manha, posso:
   const defeitos = r.erros.novos + r.erros.voltaram;
   if (defeitos && !doErro.length) f.push({ t: plural(defeitos, 'defeito novo no sistema', 'defeitos novos no sistema'), s: r.erros.voltaram ? 'Algum já tinha sido resolvido e voltou.' : 'Nunca tinha acontecido antes.', h: r.erros.voltaram ? 'erros' : 'erros/ordem=novo', faz: 'Ver', tom: '' });
   if (r.paradas) f.push({ t: plural(r.paradas, 'clínica parada', 'clínicas paradas'), s: 'Ninguém entra há cinco dias ou mais.', h: 'uso/ordem=parada', faz: 'Ver quem', tom: '' });
-  return f;
+  // O vermelho nunca fica embaixo de quem pode esperar. O resto segue a ordem em que entrou.
+  return f.sort((a, b) => Number(b.tom === 'mal') - Number(a.tom === 'mal'));
 }
 const nomes = (l: string[]): string => lista(l.length > 3 ? [...l.slice(0, 3), `mais ${l.length - 3}`] : l);
