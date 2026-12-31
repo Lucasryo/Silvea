@@ -30,6 +30,8 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | Paciente com duas visitas no mesmo dia aparecia com as contas abertas nas duas linhas da saída, e a soma do que falta receber dobrava | `duas_visitas_no_dia_nao_dobram_o_que_falta` |
 | O mesmo serviço duas vezes na ficha ou na tabela de preços do convênio dava erro interno, sem dizer o que corrigir | `financeiro`: `convenios.rs` |
 | "Ok" no campo O que foi feito de uma ocorrência dava erro interno. Agora a tela diz que falta contar o que foi feito. | `vigilancia`: `vigilancia.rs` |
+| O mesmo pedido enviado duas vezes ao mesmo tempo, ou duas gravações que se travaram, dizia "Nada foi salvo", mesmo com um dos dois guardado. Agora a tela tenta de novo sozinha, e a resposta é o que ficou. | `imagens`: `dois_toques_juntos_fazem_um_pedido_so` |
+| Uma mensagem com o ano errado se guardava, e a lista de mensagens não abria mais para a clínica inteira. Na agenda, o último dia do calendário dava erro interno. | `operacao`: `mensagem_espera_a_hora_da_clinica`; `agenda`: `encaixe_diz_quem_atrasa` |
 
 ## Sistema inteiro, até a migração 0110
 
