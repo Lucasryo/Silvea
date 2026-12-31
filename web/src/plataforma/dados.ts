@@ -276,3 +276,5 @@ export function mudaPlano(c: ClinicaDaPlataforma, planos: Plano[], id: string): 
 }
 export const precoReal = (c: Pick<ClinicaDaPlataforma, 'valor' | 'plano' | 'desconto' | 'a_mais_valor'>, planos: Plano[]): number => Math.max(0, (c.valor ?? planos.find((p) => p.id === c.plano.id)?.preco ?? 0) + c.a_mais_valor - (c.desconto?.valor ?? 0));
 export const precoDe = (p: Plano | undefined): string => (p ? `${reais(p.preco)} por mês` : '');
+/** O menor plano à venda em que tanta gente fica folgada. A ordem da lista é a do site, que pode ser outra. */
+export const ondeCabe = (planos: Plano[], pessoas: number): Plano | undefined => planos.filter((p) => p.no_site && (p.usuarios_ate === null || p.usuarios_ate > pessoas * 1.25)).sort((a, b) => (a.usuarios_ate ?? Infinity) - (b.usuarios_ate ?? Infinity))[0];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClinicaDaPlataforma, Plano } from '../gestao/tipos';
-import { falta, mudaPlano, pagou } from './dados';
+import { falta, mudaPlano, ondeCabe, pagou } from './dados';
 import { telefone } from './sistema';
 
 const plano = (id: string, preco: number, ate: number | null, fora: string[] = []): Plano => ({ id, nome: id, preco, usuarios_ate: ate, fora }) as unknown as Plano;
@@ -43,3 +43,8 @@ describe('o que falta e o que muda', () => {
 });
 
 it('telefone se lê em pedaços', () => expect(['11900000006', '1130000000', '5511900000006'].map(telefone)).toEqual(['(11) 90000-0006', '(11) 3000-0000', '5511900000006']));
+it('onde a clínica cabe é o menor plano à venda com folga, em qualquer ordem', () => {
+  const l = [plano('Rede', 1, 10), plano('Um', 1, 1), plano('Dois', 1, 5)].map((p) => ({ ...p, no_site: true }));
+  expect([3, 4, 8].map((n) => ondeCabe(l, n)?.nome)).toEqual(['Dois', 'Rede', undefined]);
+  expect(ondeCabe(l.map((p) => ({ ...p, no_site: p.nome !== 'Dois' })), 3)?.nome).toBe('Rede');
+});
