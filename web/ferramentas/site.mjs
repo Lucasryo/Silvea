@@ -308,7 +308,7 @@ const outras = (menos, titulo = 'Outras profissões') => `
 const PAGAM = 54;
 /** O celular é o aparelho inteiro: metal, borda, câmera e barra. As telas são as do link do paciente, em `web/src/p`. */
 const fone = (classe, clinica, tela, agua = '') => `<div class="fone ${classe}"><div class="metal"><div class="vidro ${agua}">
-                <p class="barrinha"><b>10:20</b><i></i><svg viewBox="0 0 46 12"><path d="M0 8.5h2.4V12H0zM4 6h2.4v6H4zM8 3.4h2.4V12H8zM12 .8h2.4V12H12z"/><path d="M23.5 1.1h17a2.6 2.6 0 0 1 2.6 2.6v4.6a2.6 2.6 0 0 1-2.6 2.6h-17a2.6 2.6 0 0 1-2.6-2.6V3.7a2.6 2.6 0 0 1 2.6-2.6z" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".45"/><path d="M24 2.8h13.2c.6 0 1 .4 1 1v4.4c0 .6-.4 1-1 1H24c-.6 0-1-.4-1-1V3.8c0-.6.4-1 1-1zM44.6 4.4c.8.2 1.4.8 1.4 1.6s-.6 1.4-1.4 1.6z"/></svg></p>
+                <p class="barrinha"><b>10:20</b><i></i><svg viewBox="0 0 46 12"><path d="M0 8h2v4H0zM4 6h2v6H4zM8 3h2v9H8zM12 0h2v12h-2z"/><rect x="22.5" y=".5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".45"/><rect x="24" y="2" width="15" height="8" rx="1.6"/></svg></p>
                 <div class="tela"><p class="casa-dela">${gota(agua === 'cheia' ? '#F9B52B' : '#fff')}<b>${clinica}</b></p>${tela}</div><s></s></div></div></div>`;
 const copos = (n, feitas) => `<span class="copos">${Array.from({ length: n }, (_, i) => `<i${i < feitas ? ' class="cheio"' : ''}></i>`).join('')}</span>`;
 const telaDe = (c) => (c.fazer
@@ -324,7 +324,7 @@ const pecas = (c) => ({
               ${fone('frente', c.clinica, `<div class="meio">${c.vez[0] ? `<p class="diz-la">${c.vez[0]}</p>` : ''}<h4 class="hora vez">${c.vez[1]}</h4>${c.vez[2] ? `<p class="sala">${c.vez[2]}</p>` : ''}<p class="diz-la">${c.vez[3]}</p></div>`, 'cheia')}
               ${fone('tras depois', c.clinica, telaDe(c), 'pouca')}
             </div>`,
-  gotas: `<div class="peca gotas">${Array.from({ length: 96 }, (_, i) => `<i${i >= PAGAM ? ' class="fica"' : ''} style="--n:${i}"></i>`).join('')}</div>`,
+  gotas: `<div class="peca gotas">${'<i></i>'.repeat(PAGAM)}${'<i class="fica"></i>'.repeat(96 - PAGAM)}</div>`,
   assina: `<div class="peca assina"><p><b>${c.assina[0]}</b><small>${c.assina[1]}</small></p><svg viewBox="0 0 120 34"><path pathLength="1" d="M4 26C16 4 24 4 22 18s8 14 16 0 10-8 9 2 12 8 20-4 10-4 12 3 16 5 37-6"/></svg><small>${c.prof}, certificado digital</small></div>`,
   convenio: `<div class="peca trilha"><p><b>31</b>feitos</p><p><b>24</b>enviados</p><p><b>19</b>pagos</p><p class="fora"><b>2</b>negados, 6 dias para responder</p></div>`,
   volta: `<div class="peca volta"><p>${c.ato} desmarcada${falso('Desfazer', 'claro')}</p><p>Horário trocado${falso('Desfazer', 'claro')}</p><p>Lembrete criado${falso('Desfazer', 'claro')}</p></div>`,
