@@ -272,8 +272,8 @@
   <main class={['dupla', onde]}>
     <form onsubmit={segue} novalidate aria-busy={indo}>
       {#key onde}
-        {#if criada && n === 0}
-          <!-- Quem parou no pagamento volta por aqui, sem lembrar do endereço. -->
+        {#if criada && (onde === 'area' || onde === 'clinica')}
+          <!-- Quem parou no pagamento volta por aqui, sem lembrar do endereço. Do site, a profissão já vem escolhida e a primeira tela não aparece. -->
           <p class="recado surge" role="status"><span class="cresce">A {criada.nome} já foi criada neste aparelho.</span><a class="bt" href={entradaDe(criada.slug, null)}>Continuar nela</a><button type="button" class="bt solto" onclick={() => { esqueceCriada(); criada = null; }}>Abrir outra</button></p>
         {/if}
         {#if onde === 'area'}
