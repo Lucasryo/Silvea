@@ -52,6 +52,10 @@ Valem para gente e para agente. Quem quebrar uma regra explica no pedido de muda
 - Comando pesado (cargo, `npm run build`, vitest, navegador) vai por `ferramentas/agente/vez <comando>`: espera vaga e memória, na ordem de chegada. Uma compilação do zero chegou a 3,9 GB com 4 trabalhos, 1 GB por trabalho. Em 16 GB e 4 núcleos são 2 vagas; em 7,7 GB, 1 vaga e o cargo com no máximo 4 trabalhos.
 - Um vigia do CI por commit (`gh run watch --exit-status`, em segundo plano). Nada de `sleep` com `grep` à mão: quem roda em segundo plano avisa quando acaba.
 
+## Agente procurando e provando
+- Prova avulsa no navegador usa `ferramentas/agente/prova.js`: acha o Playwright, entra na clínica e, se o botão não existe, para em 2 s dizendo os que existem e o caminho da foto. O modo de usar está no alto do arquivo.
+- Procure com `git grep`, nunca `grep -r` na raiz ou em `servidor`: ele lê também a pasta de compilação, de 18 GB, e leva até 2 minutos no lugar de 0,02 s.
+
 ## CI
 Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo, e "Tudo verde" espera por todos:
 1. **Regras da casa**: `node ferramentas/ci/confere.mjs`, um segundo. É a parte das skills de auditoria que uma máquina sabe conferir. Rode antes de enviar.
