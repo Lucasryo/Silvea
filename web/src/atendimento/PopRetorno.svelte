@@ -82,7 +82,11 @@
     if (x) return void (erro = x.message);
     // Se a resposta de um toque anterior se perdeu, o horário que vale é o que o servidor guardou, e não o desta vez.
     const feito = agenda.comps.get(este);
-    if (feito && Date.parse(feito.inicio) !== Date.parse(v.inicio)) return void (ficou = v);
+    if (feito && Date.parse(feito.inicio) !== Date.parse(v.inicio)) {
+      // O recado do pé da tela diria o mesmo, por cima dos botões.
+      avisos.fecha();
+      return void (ficou = v);
+    }
     fecha();
     setTimeout(() => conta(feito?.inicio ?? v.inicio), 150);
   }
