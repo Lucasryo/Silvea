@@ -244,11 +244,14 @@
       return repete?.confere();
     }
     indo = true;
+    const era = min;
     const x = await agenda.marca({ id: este, paciente, profissional_id: prof, sala_id: salaFinal, tipo_id: tipo, inicio: instante(dia, min, sessao.fuso), duracao_min: dur, encaixe: encaixe || Boolean(choca), nota: nota.trim() || null, espera_id: ini.espera_id ?? null, ...(aparelho && { equipamento_id: aparelho }), ...(longe !== null && longe !== doTipo && { por_video: longe }), ...(cheio && conta.acima && { acima_do_teto: true }), ...pagador });
     indo = false;
     if (!x) return marcou(paciente.id, fecha);
     erro = x.message;
     ocupado = x.codigo === 'horario_ocupado' || x.codigo === 'sala_ocupada';
+    // Quem chegou antes já está na agenda, e a primeira livre andou sozinha: a janela fica na hora que ela tentou, e a pessoa decide.
+    if (ocupado) quer ??= era;
   }
 </script>
 
