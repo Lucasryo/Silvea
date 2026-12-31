@@ -5,7 +5,7 @@
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { diaCurto, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import type { Id } from '../nucleo/tipos';
+  import type { Compromisso, Id } from '../nucleo/tipos';
   import Chips from '../dinheiro/Chips.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
@@ -22,7 +22,36 @@
   let motivo = $state('');
   let erro = $state('');
   let indo = $state(false);
-  const busca = (): void => void le<{ itens: Retorno[] }>(`/agenda/retornos${so ? `?profissional_id=${so}` : ''}`).then((r) => (itens = r.itens), () => {});
+  let vez = 0;
+  /** A última leitura chegou inteira e nenhuma está a caminho: só assim dá para dizer que um aviso não muda a lista. */
+  let certa = false;
+  let tarde: ReturnType<typeof setTimeout> | undefined;
+  function busca(): void {
+    const v = ++vez;
+    certa = false;
+    clearTimeout(tarde);
+    tarde = undefined;
+    le<{ itens: Retorno[] }>(`/agenda/retornos${so ? `?profissional_id=${so}` : ''}`).then((r) => {
+      if (v !== vez) return;
+      itens = r.itens;
+      certa = true;
+    }, () => {});
+  }
+  /**
+   * A regra é a de `retornos.rs`: entra quem terminou, e volta quem perdeu o horário que o tirava daqui, porque desmarcou,
+   * faltou ou ele mudou de hora ou de profissional. Só sai quem já está. Marcar, confirmar, chegar e atender são quase
+   * todos os avisos do dia, e não mudam nada. Sem saber como o horário estava antes, relê.
+   */
+  function muda(c: Compromisso): boolean {
+    if (!certa || !(c.versao === 1 || agenda.parado(c))) return true;
+    if (so && c.profissional_id !== so) return false;
+    return ['finalizado', 'cancelado', 'faltou'].includes(c.situacao) || itens.some((r) => r.paciente.id === c.paciente.id && r.profissional_id === c.profissional_id);
+  }
+  function avisou(c: Compromisso): void {
+    if (muda(c)) logo(500 + Math.random() * 700);
+    // O que muda sem aviso, como a virada do dia, chega na leitura de garantia: uma só, sem pressa.
+    else tarde ??= setTimeout(busca, 900_000 + Math.random() * 90_000);
+  }
   let t: ReturnType<typeof setTimeout> | undefined;
   /** O que foi feito aqui volta duas vezes, na resposta e no aviso ao vivo: a mesma busca, que ainda não saiu, serve aos dois. */
   let daqui = false;
@@ -37,9 +66,11 @@
   }
   $effect(() => {
     busca();
-    const soltas = [aoVivo.ouve('compromisso', () => logo(500 + Math.random() * 700)), aoVivo.ouve('recarregue', busca)];
+    const soltas = [aoVivo.ouve('compromisso', (d) => avisou(d as Compromisso)), aoVivo.ouve('recarregue', busca)];
     return () => {
       clearTimeout(t);
+      clearTimeout(tarde);
+      tarde = undefined;
       daqui = false;
       soltas.forEach((s) => s());
     };
