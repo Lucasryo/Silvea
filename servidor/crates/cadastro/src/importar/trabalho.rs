@@ -177,18 +177,20 @@ async fn confere(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, colunas: &[Acha
     Ok(quantas)
 }
 
-/// O `any` repete a lista de linhas para o banco ir direto nelas pelo índice, e não passar por todas a cada lote.
+/// O `any` repete a lista de linhas para o banco ir direto nelas pelo índice, e não passar por todas a cada lote. O
+/// `offset 0` é a regra 10 do banco em `docs/OTIMIZACAO.md`: sem ele, cada linha lê o nome de todos os pacientes.
 const CONFERE_PACIENTES: &str = "update importacao_linhas l set dados = x.dados, alvo_id = r.id, porque = coalesce(x.erro, r.porque, x.aviso), \
        situacao = case when x.erro is not null then 'erro' when r.id is not null then 'repete' else 'nova' end \
      from unnest($2::int[], $3::jsonb[], $4::text[], $5::text[]) x(n, dados, erro, aviso) \
+     cross join lateral (select x.dados->>'cpf' as cpf, sem_acento(x.dados->>'nome') collate \"C\" as nome offset 0) k \
      left join lateral ( \
        (select p.id, 'Já existe ficha com este CPF: ' || p.nome || '.' as porque from pacientes p \
-         where p.cpf = x.dados->>'cpf' and p.junto_de is null and (not $6 or sem_acento(p.nome) = sem_acento(x.dados->>'nome'))) \
+         where p.cpf = k.cpf and p.junto_de is null and (not $6 or sem_acento(p.nome) = sem_acento(x.dados->>'nome'))) \
        union all \
        (select p.id, case when p.nascimento = (x.dados->>'nascimento')::date then 'Já existe ficha com este nome e nascimento.' \
                           else 'Já existe ficha com este nome e telefone.' end \
         from paciente_palavras w join pacientes p on p.clinica_id = w.clinica_id and p.id = w.paciente_id \
-        where w.palavra = '' and w.nome = sem_acento(x.dados->>'nome') collate \"C\" \
+        where w.palavra = '' and w.nome = k.nome \
           and (p.cpf is null or not x.dados ? 'cpf') \
           and (p.nascimento = (x.dados->>'nascimento')::date \
                or right(regexp_replace(p.telefone, '\\D', '', 'g'), 8) = right(regexp_replace(x.dados->>'telefone', '\\D', '', 'g'), 8)) \
@@ -203,29 +205,33 @@ const CONFERE_PROCEDIMENTOS: &str = "update importacao_linhas l set dados = x.da
      left join lateral (select p.id from procedimentos p where sem_acento(p.nome) = sem_acento(x.dados->>'nome') limit 1) r on true \
      where l.importacao_id = $1 and l.n = any($2) and l.n = x.n";
 
-/// Acha a pessoa pelo CPF; sem ele, pelo nome, e o telefone desempata.
+/// Acha a pessoa pelo CPF; sem ele, pelo nome, e o telefone desempata. Um horário tem no máximo 12 horas: quem começou
+/// antes de `h.de` já acabou. O `offset 0` é a regra 10 do banco em `docs/OTIMIZACAO.md`: sem ele, cada linha lê a agenda
+/// inteira e o nome de todos os pacientes, e a clínica grande não importa nada.
 const CONFERE_AGENDA: &str = "update importacao_linhas l set \
        dados = x.dados || jsonb_build_object('paciente_id', p.id, 'inicio', h.inicio, 'fim', h.fim), porque = coalesce(v.erro, v.repete, x.aviso), \
        situacao = case when v.erro is not null then 'erro' when v.repete is not null then 'repete' else 'nova' end \
      from unnest($2::int[], $3::jsonb[], $4::text[], $5::text[]) x(n, dados, erro, aviso) \
+     cross join lateral (select x.dados->>'cpf' as cpf, sem_acento(x.dados->>'paciente') collate \"C\" as nome offset 0) k \
      left join lateral ( \
        select count(*) as quantos, coalesce((array_agg(id) filter (where pelo_cpf))[1], case when count(*) = 1 then (array_agg(id))[1] \
                 when count(*) filter (where pelo_tel) = 1 then (array_agg(id) filter (where pelo_tel))[1] end) as id \
-       from (select p.id, true as pelo_cpf, false as pelo_tel from pacientes p where p.cpf = x.dados->>'cpf' and p.junto_de is null \
+       from (select p.id, true as pelo_cpf, false as pelo_tel from pacientes p where p.cpf = k.cpf and p.junto_de is null \
                and (not $7 or sem_acento(p.nome) = sem_acento(x.dados->>'paciente')) \
              union all \
              select p.id, false, coalesce(right(regexp_replace(p.telefone, '\\D', '', 'g'), 8) \
                                           = right(regexp_replace(x.dados->>'telefone', '\\D', '', 'g'), 8), false) \
              from paciente_palavras w join pacientes p on p.clinica_id = w.clinica_id and p.id = w.paciente_id \
-             where w.palavra = '' and w.nome = sem_acento(x.dados->>'paciente') collate \"C\" \
+             where w.palavra = '' and w.nome = k.nome \
                and (p.cpf is null or not x.dados ? 'cpf')) c) p on x.erro is null \
-     left join lateral (select i as inicio, i + make_interval(mins => coalesce((x.dados->>'duracao')::int, pt.duracao_min, t.duracao_min)) as fim \
+     left join lateral (select i as inicio, i + make_interval(mins => coalesce((x.dados->>'duracao')::int, pt.duracao_min, t.duracao_min)) as fim, \
+         i - interval '12 hours' as de \
        from (select ((x.dados->>'dia') || ' ' || (x.dados->>'hora'))::timestamp at time zone $6 as i) i \
        join tipos_atendimento t on t.id = (x.dados->>'tipo_id')::uuid \
-       left join profissional_tipos pt on pt.tipo_id = t.id and pt.profissional_id = (x.dados->>'profissional_id')::uuid) h on x.erro is null \
+       left join profissional_tipos pt on pt.tipo_id = t.id and pt.profissional_id = (x.dados->>'profissional_id')::uuid offset 0) h on x.erro is null \
      left join lateral (select c.paciente_id = p.id and c.inicio = h.inicio as mesmo from compromissos c \
        where c.profissional_id = (x.dados->>'profissional_id')::uuid and tstzrange(c.inicio, c.fim) && tstzrange(h.inicio, h.fim) \
-         and c.situacao not in ('cancelado','faltou') order by 1 desc nulls last limit 1) o on x.erro is null \
+         and c.inicio > h.de and c.inicio < h.fim and c.situacao not in ('cancelado','faltou') order by 1 desc nulls last limit 1) o on x.erro is null \
      left join lateral (select case when x.erro is not null then x.erro \
          when p.quantos = 0 then 'Não achei este paciente. Importe os pacientes antes.' \
          when p.id is null then 'Há mais de uma pessoa com este nome. Ponha o CPF na planilha.' \
@@ -436,4 +442,36 @@ async fn entra(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, quem: Uuid) -> Re
         }
     }
     Ok(quantas)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// Hora, nome e CPF têm de entrar na busca do índice. Se virarem filtro, cada linha do arquivo lê a clínica inteira.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn cada_linha_vai_direto_ao_indice(dono: sqlx::PgPool) {
+        let mut tx = dono.begin().await.unwrap();
+        sqlx::raw_sql(
+            "set local role silvea_app; set local enable_seqscan = off; set local enable_bitmapscan = off",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        for (sql, agenda) in [(CONFERE_AGENDA, true), (CONFERE_PACIENTES, false)] {
+            let q = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("explain (costs off) {sql}")))
+                .bind(novo_id())
+                .bind(vec![1])
+                .bind(vec![json!({})])
+                .bind(vec![None::<String>])
+                .bind(vec![None::<String>]);
+            let q = if agenda { q.bind("America/Sao_Paulo") } else { q };
+            let plano: Vec<String> = q.bind(false).fetch_all(&mut *tx).await.unwrap();
+            let busca = |pede: &[&str]| {
+                plano.iter().any(|l| l.contains("Index Cond") && pede.iter().all(|p| l.contains(p)))
+            };
+            assert!(busca(&["nome = "]) && busca(&["cpf = "]), "{}", plano.join("\n"));
+            assert!(!agenda || busca(&["inicio > ", "inicio < "]), "{}", plano.join("\n"));
+        }
+    }
 }
