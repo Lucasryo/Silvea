@@ -1175,6 +1175,8 @@ impl tracing::Subscriber for Idas {
 async fn volta(b: &Banca, agora: OffsetDateTime) -> (usize, usize) {
     sqlx::query("update rotina_vez set proxima = '-infinity'").execute(&b.dono).await.unwrap();
     let idas = Idas::default();
+    // Dois ouvintes vivos: com um só, o `tracing` pergunta ao teste que roda ao lado, que não ouve nada, e a conta dá zero.
+    let _outro = tracing::Dispatch::new(idas.clone());
     let _conta = tracing::subscriber::set_default(idas.clone());
     let n = passa_rotinas(&b.app, agora).await.unwrap();
     (n, idas.0.load(Relaxed))
