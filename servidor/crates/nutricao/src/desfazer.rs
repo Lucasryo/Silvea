@@ -8,7 +8,7 @@ use nucleo::{
         Acao, Area, Barra, Futuro, Linha, NoLugar, Nomes,
         Peso::{Forte, Leve, Motivo},
         Plano, Recusa,
-        Rota::{self, Passo, Sem},
+        Rota::{self, Calada, Passo, Sem},
         Tabela, Tipo,
     },
 };
@@ -235,7 +235,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     (
         "PUT",
         "/planos-alimentares/{id}",
-        Sem("Rascunho: a volta é o desfazer da própria tela, antes de valer."),
+        Calada("Rascunho: a volta é o desfazer da própria tela, antes de valer."),
     ),
     ("DELETE", "/planos-alimentares/{id}", Passo(&["plano_alimentar.apagou_plano_alimentar"])),
     ("POST", "/planos-alimentares/{id}/valer", Passo(&["plano_alimentar.valeu_plano_alimentar"])),

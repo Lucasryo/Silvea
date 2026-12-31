@@ -8,7 +8,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{HeaderMap, Request, StatusCode, header},
 };
-use nucleo::{Cargo, novo_id};
+use nucleo::{Cargo, novo_id, sessao::COOKIE};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -935,4 +935,102 @@ async fn o_que_ja_foi_pago_no_paciente_errado_fica_no_caixa_e_avisa(dono: PgPool
             .await
             .unwrap();
     assert_eq!((entrou, k.falta_receber().await), (35_000, (0, 0)));
+}
+
+impl Casa {
+    /// O que um pedido custou ao desfazer: perguntas ao banco e passos gravados, e se veio o cabeçalho do botão.
+    async fn custo(&self, metodo: &str, rota: &str, corpo: Value) -> (Value, (i64, i64, bool)) {
+        let conta = async || -> (i64, i64) {
+            sqlx::query_as(
+                "select (select case when is_called then last_value else 0 end from perguntas), (select count(*) from passos)",
+            )
+            .fetch_one(&self.b.dono)
+            .await
+            .unwrap()
+        };
+        let antes = conta().await;
+        let casa = &self.b.casas[0];
+        let cookie = format!("{COOKIE}={}", casa.pessoas[&Cargo::Profissional].token);
+        let corpo = (!corpo.is_null()).then_some(corpo);
+        let (st, h, v) =
+            self.b.pede_cru(casa.slug, Some(&cookie), metodo, &format!("{V}{rota}"), corpo).await;
+        assert!(st.is_success(), "{metodo} {rota}: {st} {v}");
+        let depois = conta().await;
+        (v, (depois.0 - antes.0, depois.1 - antes.1, h.contains_key("x-passo")))
+    }
+}
+
+/// O rascunho que se salva sozinho nunca vira passo, e por isso não pergunta por ele. Começar e apagar, ao lado,
+/// seguem com o botão na hora e com a volta inteira.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn rascunho_nao_pergunta_e_o_vizinho_segue_com_volta(dono: PgPool) {
+    const NADA: (i64, i64, bool) = (0, 0, false);
+    const PASSO: (i64, i64, bool) = (1, 1, true);
+    let k = Casa::nova(dono).await;
+    // A mesma função, contando cada vez que alguém chama.
+    sqlx::raw_sql(
+        "create sequence perguntas; \
+         create or replace function passo_feito(p_clinica uuid, p_passos uuid[]) \
+         returns table (id uuid, alvo text, acao text, desfaz uuid, refaz uuid) \
+         language sql volatile security definer set search_path = public, pg_temp as $$ \
+           select nextval('perguntas'); \
+           select p.id, p.alvo, p.acao, p.desfaz, p.refaz from passos p \
+           where p.clinica_id = p_clinica and p.id = any(p_passos) order by p.id desc limit 1 $$; \
+         insert into modulos_clinica (clinica_id, modulo, estado) \
+           select c.id, m, 'ligado' from clinicas c, unnest(array['calculos', 'nutricao']) m; \
+         insert into alimentos (id, nome, busca, grupo, fonte, por_100g) values \
+           ('00000000-0000-0000-0000-00000000000a', 'Arroz, exemplo', 'arroz, exemplo', 'Cereais', 'Fonte de mentira', '{\"kcal\":130}')",
+    )
+    .execute(&k.b.dono)
+    .await
+    .unwrap();
+    let paciente = k.b.casas[0].paciente;
+    let id = |v: &Value| v["id"].as_str().unwrap().to_owned();
+
+    k.b.atende(&["medica"]).await;
+    let (r, c) = k.custo("POST", "/receitas", json!({ "paciente_id": paciente, "itens": [] })).await;
+    assert_eq!(c, PASSO);
+    let receita = format!("/receitas/{}", id(&r));
+    let itens = json!([{ "nome": "Chá de camomila" }]);
+    let (r, c) = k.custo("PUT", &receita, json!({ "versao": r["versao"], "itens": itens })).await;
+    assert_eq!((c, &r["itens"][0]["nome"]), (NADA, &json!("Chá de camomila")));
+
+    let novo = json!({ "id": novo_id(), "paciente_id": paciente, "modelo_id": "01930000-0000-7000-8000-5113ea000003",
+        "campos": { "procedimento": "Infiltração" } });
+    let (d, c) = k.custo("POST", "/documentos", novo).await;
+    assert_eq!(c, PASSO);
+    let documento = format!("/documentos/{}", id(&d));
+    let (d, c) =
+        k.custo("PUT", &documento, json!({ "versao": d["versao"], "titulo": "Termo do joelho" })).await;
+    assert_eq!((c, &d["titulo"]), (NADA, &json!("Termo do joelho")));
+
+    let contas = format!("/pacientes/{paciente}/calculos");
+    assert_eq!(k.custo("POST", &contas, json!({ "valores": { "peso": 60 } })).await.1, NADA);
+
+    // O diário não mudou: apagar volta com o que o rascunho tinha guardado por último.
+    for (rota, campo, certo) in [(&receita, "itens", &r["itens"]), (&documento, "titulo", &d["titulo"])] {
+        assert_eq!(k.custo("DELETE", rota, Value::Null).await.1, PASSO, "{rota}");
+        let (st, v) = k.volta(Cargo::Profissional, k.b.passo(0).await, "desfazer").await;
+        assert_eq!(st, StatusCode::OK, "{rota}: {v}");
+        assert_eq!(&k.certo(Cargo::Profissional, "GET", rota, Value::Null).await[campo], certo, "{rota}");
+    }
+
+    sqlx::query("update profissionais set conselho = 'CRN 12345 SP'").execute(&k.b.dono).await.unwrap();
+    k.b.app.esquece(k.b.casas[0].id).await;
+    k.b.atende(&["nutricao"]).await;
+    let planos = format!("/pacientes/{paciente}/planos-alimentares");
+    let (p, c) = k.custo("POST", &planos, json!({ "nome": "Plano da Nair" })).await;
+    assert_eq!(c, PASSO);
+    let plano = format!("/planos-alimentares/{}", id(&p));
+    let arroz = json!({ "alimento_id": "00000000-0000-0000-0000-00000000000a", "gramas": 200, "medida": "colher de sopa", "quantidade": 8 });
+    let (p, c) = k
+        .custo(
+            "PUT",
+            &plano,
+            json!({ "versao": p["versao"], "nome": "Plano da Nair",
+                "refeicoes": [{ "nome": "Almoço", "hora": "12:30", "nota": null, "itens": [arroz] }] }),
+        )
+        .await;
+    assert_eq!((c, &p["refeicoes"][0]["nome"]), (NADA, &json!("Almoço")));
+    assert_eq!(k.custo("DELETE", &plano, Value::Null).await.1, PASSO);
 }
