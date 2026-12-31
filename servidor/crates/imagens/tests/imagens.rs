@@ -714,3 +714,122 @@ async fn ligar_a_outra_pessoa_mostra_a_diferenca_antes(dono: PgPool) {
     let ligado: Option<uuid::Uuid> = sqlx::query_scalar(dela).fetch_one(&b.dono).await.unwrap();
     assert_eq!(ligado, Some(outro));
 }
+
+/// A lista procura a pessoa de todos os exames de uma vez. O que vale para um não pode vazar para o do lado, e a pessoa
+/// de cada um, a certeza e o porquê são os mesmos de quando ele está sozinho na lista.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_exame_da_lista_tem_as_suas_sugestoes(dono: PgPool) {
+    let b = banca(dono).await;
+    sqlx::raw_sql(
+        "create temp table c on commit drop as select c.id, (select id from salas s where s.clinica_id = c.id) as sala, \
+             (select id from usuarios u where u.clinica_id = c.id limit 1) as quem, (select id from profissionais p where p.clinica_id = c.id) as prof, \
+             (select id from pacientes p where p.clinica_id = c.id) as nair from clinicas c where slug = 'lumiar'; \
+         insert into pacientes (clinica_id, id, nome, nascimento, cpf) select c.id, x.id::uuid, x.nome, x.dia::date, x.cpf from c, (values \
+             ('00000000-0000-7000-8000-000000000001', 'Raul Pimenta', '1985-05-02', '52998224725'), \
+             ('00000000-0000-7000-8000-000000000002', 'Ana Prado', '1990-01-01', null), ('00000000-0000-7000-8000-000000000003', 'Ana Brito', '1991-01-01', null), \
+             ('00000000-0000-7000-8000-000000000004', 'Ana Veiga', '1992-01-01', null), ('00000000-0000-7000-8000-000000000005', 'Ana Monte', '1993-01-01', null), \
+             ('00000000-0000-7000-8000-000000000006', 'Ana Falcão', '1994-01-01', null)) x(id, nome, dia, cpf); \
+         insert into tipos_atendimento (clinica_id, id, nome, duracao_min) select id, id, 'Consulta', 30 from c; \
+         insert into imagem_aparelhos (clinica_id, id, ae, nome, sala_id) select id, id, 'US_SALA1', 'Ultrassom', sala from c; \
+         insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, criado_por) \
+             select id, id, nair, prof, sala, id, '2026-12-10 10:00-03', '2026-12-10 10:30-03', quem from c; \
+         insert into imagem_pedidos (clinica_id, id, paciente_id, modalidade, descricao, comeca_em, acesso, estudo_uid, feita_por) \
+             select id, id, '00000000-0000-7000-8000-000000000001', 'US', 'Abdome total', '2026-12-15 09:00-03', 'ABCD1234', '2.25.77', quem from c; \
+         insert into estudos (clinica_id, id, uid, dele, dito, origem, modalidade, aparelho, feito_em, chegou_em, duvida) \
+             select c.id, gen_random_uuid(), x.n::text, '', x.dito::jsonb, 'dicom', x.modalidade, x.aparelho, x.feito::timestamptz, now() - x.n * interval '1 minute', x.duvida \
+             from c, (values \
+             (1, '{\"nome\":\"NAIR COELHO\",\"nascimento\":\"1968-03-12\"}', 'US', 'US_SALA1', '2026-12-01 10:10-03', null), \
+             (2, '{\"codigo\":\"529.982.247-25\"}', 'US', 'US_SALA1', '2026-12-01 10:10-03', null), \
+             (3, '{\"nome\":\"RAUL PIMENTA\",\"codigo\":\" 00000000-0000-7000-8000-000000000001 \"}', 'US', null, '2026-12-01 10:10-03', 'Não bate.'), \
+             (4, '{}', 'CT', 'US_SALA1', '2026-12-10 10:20-03', null), \
+             (5, '{}', 'CT', 'RX', '2026-12-10 10:20-03', null), \
+             (6, '{\"nome\":\"PEDRO LIMA\"}', 'US', 'US_SALA1', '2026-12-01 10:10-03', null), \
+             (7, '{}', null, null, '2026-12-15 10:00-03', null), \
+             (8, '{}', 'CT', null, '2026-12-15 10:00-03', null), \
+             (9, '{\"nome\":\"NAIR SOUZA\",\"acesso\":\"ABCD1234\"}', 'US', null, '2026-12-15 10:00-03', null), \
+             (10, '{\"nome\":\"ANA LIMA\",\"nascimento\":\"1992-01-01\"}', null, null, '2026-12-01 10:10-03', null), \
+             (11, '{\"nome\":\"ANA PRADO BRITO VEIGA MONTE FALCAO\"}', null, null, '2026-12-01 10:10-03', null)) x(n, dito, modalidade, aparelho, feito, duvida)",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let nomes = |e: &Value| -> Vec<String> {
+        let um = |s: &Value| {
+            let porque: Vec<_> = s["porque"].as_array().unwrap().iter().map(t).collect();
+            format!("{}, {}: {}", t(&s["paciente"]["nome"]), t(&s["certeza"]), porque.join(". "))
+        };
+        e["sugestoes"].as_array().unwrap().iter().map(um).collect()
+    };
+    let certo: [&[&str]; 11] = [
+        &["Nair Coelho, alta: O nome é o mesmo. Nasceu no mesmo dia"],
+        &["Raul Pimenta, media: O código é o desta ficha"],
+        &["Raul Pimenta, media: O código é o desta ficha. O nome é o mesmo"],
+        &["Nair Coelho, baixa: Estava nesta sala às 10:00"],
+        &["Nair Coelho, baixa: Tinha horário às 10:00"],
+        &[],
+        &["Raul Pimenta, baixa: Espera este exame: Abdome total"],
+        &[],
+        &["Raul Pimenta, baixa: Espera este exame: Abdome total"],
+        &["Ana Veiga, media: Parte do nome é igual. Nasceu no mesmo dia"],
+        // Cinco empatam, e cabem quatro: ficam as fichas mais antigas, sempre na mesma ordem.
+        &[
+            "Ana Prado, media: O nome é o mesmo",
+            "Ana Brito, media: O nome é o mesmo",
+            "Ana Veiga, media: O nome é o mesmo",
+            "Ana Monte, media: O nome é o mesmo",
+        ],
+    ];
+    let juntos = ve(&b, R, "/imagens/sem-dono").await;
+    let itens = juntos["itens"].as_array().unwrap();
+    assert_eq!(itens.len(), certo.len());
+    for (n, (e, certo)) in itens.iter().zip(certo).enumerate() {
+        assert_eq!(nomes(e), certo, "exame {}", n + 1);
+    }
+    // Sozinho na lista, cada um diz o mesmo.
+    for e in itens {
+        sqlx::query("update estudos set tirado_em = case when id <> $1::uuid then now() end, tirado_por = case when id <> $1::uuid then (select id from usuarios u where u.clinica_id = estudos.clinica_id limit 1) end, \
+             tirado_motivo = case when id <> $1::uuid then 'Teste' end")
+            .bind(t(&e["id"]))
+            .execute(&b.dono)
+            .await
+            .unwrap();
+        let so = ve(&b, R, "/imagens/sem-dono").await;
+        assert_eq!((&so["total"], &so["itens"][0]["sugestoes"]), (&json!(1), &e["sugestoes"]));
+    }
+}
+
+/// A capa é a primeira imagem pelo número, e imagem sem número fica por último. As outras só contam.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_capa_e_a_primeira_imagem_e_as_outras_so_contam(dono: PgPool) {
+    let b = banca(dono).await;
+    sqlx::raw_sql(
+        "create temp table c on commit drop as select c.id, (select id from pacientes p where p.clinica_id = c.id) as nair from clinicas c where slug = 'lumiar'; \
+         insert into estudos (clinica_id, id, uid, dele, origem, feito_em, paciente_id, casou) \
+             select c.id, md5('e' || n)::uuid, n::text, '', 'dicom', now() - n * interval '1 day', nair, 'sozinho' from c, generate_series(1, 3) n; \
+         insert into estudo_series (clinica_id, id, estudo_id, uid) select c.id, md5('e' || n)::uuid, md5('e' || n)::uuid, '1' from c, generate_series(1, 3) n; \
+         insert into estudo_instancias (clinica_id, id, estudo_id, serie_id, numero, situacao, formato, tamanho, pedacos, sha256, quadros, dados) \
+             select c.id, md5(x.i)::uuid, md5(x.e)::uuid, md5(x.e)::uuid, x.numero, x.situacao, 'dicom', 10, 1, sha256(x.i::bytea), x.quadros, x.dados::jsonb from c, (values \
+             ('e1', 'sem', null, 'pronto', 1, '{\"mini\":\"sem\"}'), ('e1', 'dois', 2, 'pronto', 3, '{\"mini\":\"dois\"}'), ('e1', 'um', 1, 'pronto', 5, '{\"w\":8,\"mini\":\"um\"}'), \
+             ('e1', 'zero', 0, 'subindo', 7, '{\"mini\":\"zero\"}'), \
+             ('e2', 'partes', 1, 'pronto', 2, '{\"w\":8,\"partes\":[[[1,2]],[[3,4]]]}')) x(e, i, numero, situacao, quadros, dados)",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let v = ve(&b, P, &format!("/pacientes/{}/imagens", b.casas[0].paciente)).await;
+    let l: Vec<_> = v["estudos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| json!([e["imagens"], e["quadros"], e["capa"]["quadros"], e["capa"]["dados"]]))
+        .collect();
+    assert_eq!(
+        json!(l),
+        json!([
+            [3, 9, 5, { "mini": "um" }],
+            [1, 2, 2, { "w": 8, "partes": [[[1, 2]]] }],
+            [0, 0, null, null]
+        ])
+    );
+    assert_eq!(v["estudos"][2]["capa"], Value::Null, "sem imagem pronta não há capa");
+}
