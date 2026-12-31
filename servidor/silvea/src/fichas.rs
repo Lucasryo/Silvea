@@ -15,7 +15,7 @@ use serde_json::Value;
 const ACOES: &[Acao] = &[
     Acao::nova("profissional", "mudou", "Ficha de quem atende", Leve, &[])
         .fica(&["O papel que já saiu fica como está."]),
-    Acao::nova("profissional", "criou", "Pessoa que atende", Leve, &[])
+    Acao::nova("profissional", "criou", "Pessoa posta na agenda", Leve, &[])
         .fica(&["O acesso ao sistema, se já existia, continua como está."]),
     Acao::nova("profissional", "desligou", "Quem atende saiu da agenda", Leve, &[]),
     Acao::nova("profissional", "religou", "Quem atende voltou para a agenda", Leve, &[]),
