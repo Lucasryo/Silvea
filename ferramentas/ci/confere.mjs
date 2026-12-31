@@ -7,10 +7,11 @@ import { abre } from './arvore.mjs';
 import * as banco from './banco.mjs';
 import * as documentos from './documentos.mjs';
 import * as esteira from './esteira.mjs';
+import * as pares from './pares.mjs';
 import * as servidor from './servidor.mjs';
 import * as telas from './telas.mjs';
 
-export const REGRAS = [banco, servidor, telas, documentos, esteira].flatMap((m) => Object.values(m));
+export const REGRAS = [banco, servidor, telas, documentos, esteira, pares].flatMap((m) => Object.values(m));
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const comeco = performance.now();

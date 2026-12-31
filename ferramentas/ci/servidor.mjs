@@ -1,42 +1,8 @@
 // O servidor, lido como texto. Quem pode o quê e o que volta atrás têm teste em Rust (`silvea/src/muros.rs`,
 // `silvea/src/cobertura.rs`, `nucleo/tests/isolamento.rs`); aqui fica o que nenhum teste vê.
-import { linhaDe, menos, semComentario, semTestes } from './arvore.mjs';
+import { fecha, fontes, linhaDe, menos, rotas, semComentario, semTestes } from './arvore.mjs';
 
 const EU = 'ferramentas/ci/servidor.mjs';
-const FONTE = /^servidor\/(?:crates\/([a-z]+)|(silvea))\/src\/.+\.rs$/;
-/** Os fontes que vão para o ar: módulo que só existe em teste não conta. */
-const fontes = (a) => {
-  const deTeste = new Set();
-  for (const f of a.acha(FONTE)) {
-    for (const m of a.le(f).matchAll(/#\[cfg\(test\)\]\s*mod (\w+);/g)) {
-      const pasta = /\/(lib|main|mod)\.rs$/.test(f) ? f.replace(/\/\w+\.rs$/, '') : f.replace(/\.rs$/, '');
-      deTeste.add(`${pasta}/${m[1]}.rs`);
-    }
-  }
-  return a.acha(FONTE).filter((f) => !deTeste.has(f));
-};
-const fecha = (t, i, abre = '(', fim = ')') => {
-  for (let n = 0; i < t.length; i++) {
-    if (t[i] === abre) n++;
-    else if (t[i] === fim && --n === 0) return i;
-  }
-  return t.length;
-};
-
-/** Cada `.route("...", get(a).post(b))` do servidor. */
-function rotas(a) {
-  const l = [];
-  for (const f of fontes(a)) {
-    const t = semComentario(semTestes(a.le(f)));
-    for (const m of t.matchAll(/\.route\(\s*"([^"]+)"/g)) {
-      const dentro = t.slice(m.index, fecha(t, m.index + 6));
-      const quem = [...dentro.matchAll(/\b(get|post|put|patch|delete)\(\s*([\w:]+)/g)].map((h) => ({ verbo: h[1].toUpperCase(), funcao: h[2] }));
-      l.push({ arquivo: f, linha: linhaDe(t, m.index), area: f.match(FONTE)[1] ?? 'silvea', caminho: m[1], quem });
-    }
-  }
-  return l;
-}
-
 const FORA_DO_CONTRATO = {
   '/atende': 'só o Caddy pergunta, de dentro da rede; está em entrega/LEIAME.md',
   '/saude': 'só diz que está de pé, para o balanceador',

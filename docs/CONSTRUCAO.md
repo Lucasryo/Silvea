@@ -59,7 +59,7 @@ Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo,
 7. **Telas** (`telas.yml`): sobe o sistema com os exemplos e passa pela clínica de cada profissão, no computador e no celular, com `volta.js` e `responsivo.js`. As capturas ficam guardadas só quando falha. Toda noite, na `main`, vão os outros tamanhos, as janelas e a consulta aberta.
 
 ### Regra nova
-- Fica em `ferramentas/ci`, num dos arquivos por assunto: `banco`, `servidor`, `telas`, `documentos`, `esteira`. Lê texto, não instala nada e diz arquivo, linha e conserto.
+- Fica em `ferramentas/ci`, num dos arquivos por assunto: `banco`, `servidor`, `telas`, `documentos`, `esteira` e `pares`, que é o que mora em dois lugares (tabela nova, rota que grava, permissão, frase, aviso) e avisa antes do teste de verdade, sem tomar o lugar dele. Lê texto, não instala nada e diz arquivo, linha e conserto.
 - Entra só se pegar o erro e não acusar o que está certo. As duas coisas se provam em `prova.test.mjs`, que quebra a regra na memória. Falso alarme ensina a ignorar o vermelho.
 - Se um teste ao lado do código dá conta, é lá que mora. Se pede julgamento, fica na skill.
 - Exceção se escreve na lista da regra, com motivo. A que não serve mais também é acusada.

@@ -7,6 +7,7 @@ Sistema multi-clínica para clínicas brasileiras, com a marca Silvea na tela e 
 - Antes de mexer, leia `docs/CONSTRUCAO.md` (regras e CI), `docs/OTIMIZACAO.md` (metas), `docs/API.md` e `docs/API-GESTAO.md` (contrato), `docs/PLANO.md` (ondas) e `docs/ARQUITETURA.md`.
 - Muitas clínicas no mesmo banco: `clinica_id` em toda tabela, `proteger()` e `App::tx`. Rota nova tem teste de vizinho.
 - Toda ação que grava diz como volta em `docs/DESFAZER.md`; sem a linha, o teste `cobertura.rs` falha. Tabela nova com paciente entra em `cadastro/src/levar.rs`, e ação nova tem frase em `web/src/acesso/historico.ts`.
+- Antes de enviar, rode `node ferramentas/ci/confere.mjs`: em um segundo diz o par que faltou (tabela, rota, permissão, frase, aviso).
 - Migração é só acréscimo, com número na sequência. Mexeu em `banco/migracoes`, toque em `servidor/crates/nucleo/src/banco.rs` para compilar com ela.
 - Skills em `.claude/skills` (`ORIGEM.md` diz qual usar quando): duas de movimento, para o site e a divulgação (pedido do cliente em 27/12/2026), e 36 de auditoria. As de auditoria servem para relatório com prova; o que está certo ou consertado fica em `docs/AUDITORIA.md`. Falha aberta não se escreve aqui.
 - Quatro agentes em `.claude/agents/`: `alicerce`, `agenda`, `clinico`, `telas`. Cada um só edita a própria área; a sessão principal junta e faz o commit.
