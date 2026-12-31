@@ -29,6 +29,10 @@
   const doLink = rota.parametros.get('dia');
   untrack(() => visao.vai(doLink && /^\d{4}-\d\d-\d\d$/.test(doLink) ? doLink : visao.dia || sessao.hoje));
   $effect(() => {
+    const hoje = sessao.hoje;
+    untrack(() => visao.acompanha(hoje));
+  });
+  $effect(() => {
     if (rota.pedacos[0] === 'agenda') rota.vai(visao.dia === sessao.hoje ? '/agenda' : `/agenda?dia=${visao.dia}`, true);
   });
 
