@@ -14,6 +14,7 @@ use nucleo::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sqlx::{AssertSqlSafe, Postgres, SqlSafeStr, types::Json as Jsonb};
 use uuid::Uuid;
 
 use crate::{
@@ -100,6 +101,30 @@ pub struct Periodo<'a> {
 }
 
 /// A única porta para os números: tela, planilha, RDO e fechamento do dia passam por aqui.
+async fn pergunta<T>(
+    tx: &mut Tx,
+    sql: impl SqlSafeStr,
+    m: &'static Modelo,
+    p: Periodo<'_>,
+    t: Trecho,
+    limite: usize,
+) -> Resposta<Vec<T>>
+where
+    T: sqlx::Type<Postgres> + for<'r> sqlx::Decode<'r, Postgres> + Send + Unpin,
+{
+    Ok(sqlx::query_scalar(sql)
+        .bind(p.fuso)
+        .bind(p.de)
+        .bind(p.ate)
+        .bind(p.quem.filter(|_| m.por_profissional))
+        .bind(t.i_de)
+        .bind(t.i_ate)
+        .bind(i64::try_from(limite).unwrap_or(i64::MAX))
+        .fetch_all(&mut **tx)
+        .await?)
+}
+
+/// O relatório com os nomes de coluna que esta clínica usa.
 pub async fn roda(
     tx: &mut Tx,
     m: &'static Modelo,
@@ -107,15 +132,20 @@ pub async fn roda(
     t: Trecho,
     limite: usize,
 ) -> Resposta<Tabela> {
-    let mut linhas: Vec<Vec<Value>> = sqlx::query_scalar::<_, sqlx::types::Json<Vec<Value>>>(m.sql)
-        .bind(p.fuso)
-        .bind(p.de)
-        .bind(p.ate)
-        .bind(p.quem.filter(|_| m.por_profissional))
-        .bind(t.i_de)
-        .bind(t.i_ate)
-        .bind(i64::try_from(limite + 1).unwrap_or(i64::MAX))
-        .fetch_all(&mut **tx)
+    let mut r = roda_sem_nome(tx, m, p, t, limite).await?;
+    r.colunas = colunas_da_casa(tx, m).await?;
+    Ok(r)
+}
+
+/// O mesmo relatório para quem só usa os números: não pergunta ao banco como a clínica chama o paciente.
+pub async fn roda_sem_nome(
+    tx: &mut Tx,
+    m: &'static Modelo,
+    p: Periodo<'_>,
+    t: Trecho,
+    limite: usize,
+) -> Resposta<Tabela> {
+    let mut linhas: Vec<Vec<Value>> = pergunta::<Jsonb<Vec<Value>>>(tx, m.sql, m, p, t, limite + 1)
         .await?
         .into_iter()
         .map(|l| l.0)
@@ -131,7 +161,19 @@ pub async fn roda(
             }
         }
     }
-    Ok(Tabela { colunas: colunas_da_casa(tx, m).await?, total: totais(m.colunas, &linhas), linhas, cortada })
+    Ok(Tabela { colunas: Cow::Borrowed(m.colunas), total: totais(m.colunas, &linhas), linhas, cortada })
+}
+
+/// Quantas linhas o relatório tem, até o limite. A consulta é a dele, e o banco não monta o que ninguém vai ler.
+pub async fn quantas(
+    tx: &mut Tx,
+    m: &'static Modelo,
+    p: Periodo<'_>,
+    t: Trecho,
+    limite: usize,
+) -> Resposta<i64> {
+    let sql = AssertSqlSafe(format!("select count(*) from ({}) x", m.sql));
+    Ok(pergunta::<i64>(tx, sql, m, p, t, limite).await?.into_iter().sum())
 }
 
 /// Onde só se atende animal, a coluna diz Animal: vale para a tela, a planilha e o papel.
