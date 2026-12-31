@@ -175,7 +175,8 @@ fn a_equipe(casa: &Casa, a: &Aviso, prova: Option<&str>) -> Resposta<Carta> {
             &onde,
             &url,
             prova.unwrap_or_default(),
-            a.criado_em < OffsetDateTime::now_utc() - Duration::days(1),
+            // O primeiro vale até 25 horas, e o último sai com três dias.
+            a.criado_em < OffsetDateTime::now_utc() - Duration::days(2),
         ),
         "endereco" => s.do_endereco(&onde, &url),
         "equipe" => s.da_equipe(&onde, &url),

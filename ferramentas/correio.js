@@ -40,6 +40,13 @@ const fator = (on) => {
   ${janela(312, 86, 200, 128, `<b style="font-size:21px">Dois passos</b><div class="l e" style="margin-top:14px"><span style="color:#6C6E72">${on ? 'Ligado' : 'Desligado'}</span><div style="width:62px;height:36px;border-radius:99px;background:${cor};padding:4px"><i style="display:block;width:28px;height:28px;border-radius:99px;background:#fff;margin-left:${on ? 26 : 0}px"></i></div></div>`)}`;
 };
 const abrir = () => janela(70, 72, 460, 280, `${topo('Qual é a sua profissão?')}<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">${['Odontologia', 'Psicologia', 'Nutrição', 'Veterinária', 'Estética', 'Medicina', 'Fisioterapia', 'Fono', 'Podologia'].map((t, i) => `<div class="c" style="height:50px;padding:0;display:grid;place-items:center;${i === 1 ? 'background:#F9B52B;border-color:#F9B52B;color:#1D1608;font-weight:650' : ''}">${t}</div>`).join('')}</div>`);
+// Clínica montada, com uma peça só por encaixar. Nada aqui diz que já foi pago.
+const falta = () => `${janela(80, 48, 440, 206, `${topo('Sua clínica')}<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${['Clínica criada', 'Endereço', 'Seu acesso'].map((t) => `<div class="l" style="height:56px;padding:0 12px;border-radius:12px;background:#F5F5F4">${certo(28)}<span>${t}</span></div>`).join('')}<div style="height:56px;border-radius:12px;border:2px dashed #B9B9B5"></div></div>`)}
+  <div class="j l" style="left:318px;top:190px;width:216px;height:66px;padding:0 16px;border-radius:14px;transform:rotate(-4deg);border:2.5px solid #F9B52B"><div style="width:28px;height:28px;border-radius:99px;border:2px solid #DCDCD9;flex:none"></div><div><b style="font-size:19px">Pagamento</b><div class="s" style="font-size:15px">Só falta este</div></div></div>`;
+// O endereço no alto do navegador e, atrás dele, a porta da clínica aberta.
+const porta = () => janela(80, 44, 440, 300, `<div class="l" style="height:62px;padding:0 16px;gap:10px;border-bottom:1px solid #ECECEA">${'<i style="width:11px;height:11px;border-radius:99px;background:#DCDCD9"></i>'.repeat(3)}<div class="c l on" style="flex:1;height:40px;margin-left:6px;gap:9px;border-radius:99px">${gota(20)}<b style="font-size:18px">sua-clinica</b>${barra(84, '#DCDCD9', 8)}</div></div>
+  <div style="position:absolute;left:0;right:0;top:62px;bottom:0;background:#F8F8F7"><div style="position:absolute;left:0;right:0;top:176px;bottom:0;background:#ECECEA"></div>
+  <svg style="position:absolute;left:0;top:0" width="440" height="238" viewBox="0 0 440 238"><path d="M166 176H274L330 238H110Z" fill="#FFE3A3"/><path d="M158 176V84a62 62 0 0 1 124 0V176Z" fill="#fff" stroke="#DCDCD9" stroke-width="2"/><path d="M168 176V84a52 52 0 0 1 104 0V176Z" fill="#F9B52B"/><path d="M168 176V84C168 58 186 34 214 33L142 46C126 52 118 74 118 98V200Z" fill="#fff" stroke="#DCDCD9" stroke-width="2" stroke-linejoin="round"/><circle cx="156" cy="124" r="5" fill="#17181A"/></svg></div>`, 'padding:0;overflow:hidden');
 const ajuda = () => `<div class="j" style="left:266px;top:46px;width:250px;padding:20px;background:#F9B52B;border-radius:18px 18px 5px 18px;display:grid;gap:10px">${barra(204, '#1D1608')}${barra(140, '#1D1608')}</div>
   <div class="j l" style="left:84px;top:132px;width:360px;padding:20px;border-radius:18px 18px 18px 5px;align-items:flex-start;gap:14px">${gota(36)}<div><b style="font-size:20px">Resposta da Silvea</b><div style="display:grid;gap:10px;margin-top:14px">${barras(250, 206, 132)}</div></div></div>`;
 const plano = () => {
@@ -74,6 +81,8 @@ const CAPAS = {
   'dois-passos.jpg': ['nuvem', fator(true)],
   'um-passo.jpg': [null, fator(false)],
   'abrir.jpg': ['mar', abrir()],
+  'falta-pagar.jpg': ['mar', falta()],
+  'endereco.jpg': ['lago', porta()],
   'ajuda.jpg': ['lago', ajuda()],
   'plano.jpg': ['serra', plano()],
   'vencimento.jpg': ['praia', vence()],
