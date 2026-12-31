@@ -381,9 +381,11 @@ mod testes {
             espera: None,
         };
         let b = Banca::nova_com(dono, |app| {
+            // Sem rota com nome: o muro das rotas lê o código, e cobraria sessão de uma que só existe aqui.
             Router::new()
-                .route("/fora", get(async move || fora().into_response()))
-                .route("/cheio", get(async || Erro::Cheio.into_response()))
+                .fallback(async move |u: axum::http::Uri| {
+                    if u.path() == "/fora" { fora().into_response() } else { Erro::Cheio.into_response() }
+                })
                 .layer(from_fn_with_state(app, mede))
         })
         .await;
