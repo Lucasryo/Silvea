@@ -3,6 +3,7 @@
 Uso: python -I ferramentas/vitrine_oficios.py PASTA [area...]. Na pasta ficam os originais do Pexels, um `<número>.jpg` por foto.
 A origem e a licença de cada um estão em `web/src/vitrine/oficios/ORIGEM.md`. Precisa de numpy e pillow, este com AVIF.
 """
+import json
 import pathlib
 import sys
 
@@ -24,6 +25,9 @@ FOTOS = {
 }
 # Em pé, quatro por cinco: a pequena serve os cartões e a grande enche meia tela.
 TAMANHOS = {640: 800, 1280: 1600}
+# A pequena, quadrada, para os cartões da abertura e o menu do site, que têm de 52 a 170 px. A largura fica inteira e a altura é cortada
+# no foco de `foco.json`: com o mesmo foco no CSS, o cartão deitado mostra a mesma parte que mostraria da foto em pé.
+CARTOES = (160, 240, 352, 480)
 
 
 def ceu_azul(im: Image.Image) -> Image.Image:
@@ -38,6 +42,7 @@ def ceu_azul(im: Image.Image) -> Image.Image:
 def main() -> None:
     pasta = pathlib.Path(sys.argv[1])
     saida = pathlib.Path(__file__).resolve().parent.parent / 'web/src/vitrine/oficios'
+    foco = json.loads((saida / 'foco.json').read_text())
     so = sys.argv[2:]
     for area, (numero, centro, alto, largura, luz, cor) in FOTOS.items():
         if so and area not in so:
@@ -54,7 +59,11 @@ def main() -> None:
         im = ImageEnhance.Color(ImageEnhance.Brightness(im).enhance(luz)).enhance(cor)
         for larg, alt in TAMANHOS.items():
             im.resize((larg, alt), Image.LANCZOS).save(saida / f'{area}-{larg}.avif', quality=50 if larg < 1000 else 44, speed=4)
-        print(area, [(saida / f'{area}-{x}.avif').stat().st_size // 1024 for x in TAMANHOS])
+        topo = round((im.height - im.width) * foco[area] / 100)
+        cartao = im.crop((0, topo, im.width, topo + im.width))
+        for larg in CARTOES:
+            cartao.resize((larg, larg), Image.LANCZOS).save(saida / f'{area}-cartao-{larg}.avif', quality=50 if larg < 300 else 44, speed=4)
+        print(area, [(saida / f'{area}-{x}.avif').stat().st_size // 1024 for x in [*TAMANHOS, *(f'cartao-{y}' for y in CARTOES)]])
 
 
 if __name__ == '__main__':

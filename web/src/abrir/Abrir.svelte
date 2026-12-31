@@ -8,7 +8,7 @@
   import Nascendo from './Nascendo.svelte';
   import type Plano from './OPlano.svelte';
   import { resolve } from './conta';
-  import { areaDoEndereco, cupomDoEndereco, doSite, enderecoDe, entradaDe, faltaNaSenha, focoDe, fotoDe, jeitoDe, manda, planoDoEndereco, telefoneBonito, type Comeco, type CupomAberto, type Endereco, type Termos } from './dados';
+  import { areaDoEndereco, cartoesDe, cupomDoEndereco, doSite, enderecoDe, entradaDe, faltaNaSenha, focoDe, fotoDe, jeitoDe, manda, planoDoEndereco, telefoneBonito, type Comeco, type CupomAberto, type Endereco, type Termos } from './dados';
   import { doAparelho, esqueceCriada, esqueceRascunho, guardaNaAba, guardaNoAparelho, jaCriada, lembraCriada, naAba, nada, type Escrito } from './guarda';
 
   /** A clínica nasce em três telas, e ao lado ela vai se formando com o que se escreve. O registro e o PIN ficam para depois de entrar. */
@@ -281,7 +281,7 @@
           <div class="areas" role="group" aria-label="Profissão">
             {#each c.areas as a, i (a.id)}
               <button type="button" class="opcao sobe" style:--i={i} aria-current={f.area === a.id} onclick={() => escolhe(a.id)}>
-                <img src={fotoDe(a.id)} style:object-position={focoDe(a.id)} alt="" width="640" height="800" />
+                <img sizes="(max-width: 397px) 45vw, 116px" srcset={cartoesDe(a.id)} style:object-position={focoDe(a.id)} alt="" width="480" height="480" />
                 <span>{a.nome}</span>
               </button>
             {/each}
