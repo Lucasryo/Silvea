@@ -54,13 +54,15 @@
   }
   /** Quem paga pode entregar outro valor: menos deixa o resto aberto, mais vira crédito da pessoa. Só na conta de paciente. */
   const reparte = $derived(entra && Boolean(l.paciente) && !l.convenio);
+  /** A conta da clínica quase nunca vem no valor previsto: ela passa a valer o que saiu. */
+  const acerta = $derived(!entra && !l.paciente && !['repasses', 'devolucoes'].includes(l.categoria));
   let quanto = $state<Centavos | null | undefined>(undefined);
-  const valor = $derived(reparte ? (quanto === undefined ? k.valor : (quanto ?? 0)) : k.valor);
+  const valor = $derived(reparte || acerta ? (quanto === undefined ? k.valor : (quanto ?? 0)) : k.valor);
   const dif = $derived(valor - k.valor);
   const cobra = $derived(entra && temTaxa(forma));
   /** O que entrou de taxa, dito aqui ou posto pelo servidor. */
   let tira = $state<Centavos>(0);
-  const falta = $derived(!valor ? 'Escreva quanto entrou.' : !forma ? (entra ? 'Diga como entrou.' : 'Diga como saiu.') : cobra && taxa !== null && taxa > valor ? 'A taxa passou do valor.' : '');
+  const falta = $derived(!valor ? `Escreva quanto ${entra ? 'entrou' : 'saiu'}.` : !forma ? (entra ? 'Diga como entrou.' : 'Diga como saiu.') : cobra && taxa !== null && taxa > valor ? 'A taxa passou do valor.' : '');
   const vale = $derived(!falta && !indo);
   async function confirma(fecha: () => void): Promise<void> {
     if (!vale) return;
@@ -75,7 +77,7 @@
       // O que o convênio paga não leva recibo para o paciente.
       if (entra && forma !== 'convenio') return void (entrou = true);
       fecha();
-      avisos.mostra(`${l.descricao}: ${entra ? 'recebimento' : 'pagamento'} confirmado, ${reais(k.valor)}`);
+      avisos.mostra(`${l.descricao}: ${entra ? 'recebimento' : 'pagamento'} confirmado, ${reais(entra ? k.valor : valor)}`);
     } catch (e) {
       erro = recado(e);
       if (ehErro(e, 'versao_antiga', 'passo_invalido')) onmudou();
@@ -92,6 +94,10 @@
       <p class="valor">{reais(k.valor)}<small>{k.id !== l.id ? `falta de ${reais(l.valor)}, ` : ''}{l.vence_em < sessao.hoje ? 'venceu' : 'vence'} em {diaCheio(l.vence_em)}{qualParcela(l) ? `, ${qualParcela(l)}` : ''}</small></p>
       {#if saldo}<Credito credito={saldo} valor={k.valor} {indo} onusa={usaCredito} />{/if}
       <Chips nome={entra ? 'Como entrou' : 'Como saiu'} opcoes={entra ? FORMAS : FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => { forma = f; taxa = null; }} />
+      {#if acerta}
+        <CampoReais rotulo="Quanto saiu" valor={quanto === undefined ? k.valor : quanto} onmuda={(v) => (quanto = v === k.valor ? undefined : v)} />
+        {#if valor && dif}<p class="apoio" role="status">Estava previsto {reais(k.valor)}. Só esta conta muda.</p>{/if}
+      {/if}
       {#if reparte}
         <CampoReais rotulo="Quanto entrou" valor={quanto === undefined ? k.valor : quanto} onmuda={(v) => (quanto = v === k.valor ? undefined : v)} />
         {#if valor && dif}<p class="apoio" role="status">{#if dif < 0}Faltam <b>{reais(-dif)}</b>, e a conta continua aberta.{:else}Sobram <b>{reais(dif)}</b>, de crédito para {l.paciente?.nome}.{/if}</p>{/if}

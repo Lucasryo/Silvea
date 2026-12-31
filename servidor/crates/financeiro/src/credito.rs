@@ -74,13 +74,35 @@ pub async fn parte(tx: &mut Tx, clinica: Uuid, conta: Uuid, paga: i64) -> Respos
     Ok(nova)
 }
 
+/// A conta da clínica veio com outro valor: a de luz nunca é a que se previu. Ela passa a valer o que saiu, sem resto.
+/// Repasse e devolução têm conta feita em outro lugar, e só se pagam inteiros.
+async fn acerta(tx: &mut Tx, conta: Uuid, saiu: i64) -> Resposta<bool> {
+    let mudou = sqlx::query(
+        "update lancamentos set valor = $2, versao = versao + 1 where id = $1 and tipo = 'saida' and situacao = 'previsto' \
+           and paciente_id is null and pacote_id is null and repasse_de is null and estorno_de is null and parte_de is null \
+           and categoria not in ('repasses', 'devolucoes')",
+    )
+    .bind(conta)
+    .bind(saiu)
+    .execute(&mut **tx)
+    .await
+    .map_err(|e| traduz(e.into()))?;
+    Ok(mudou.rows_affected() == 1)
+}
+
 /// O dinheiro entra na conta `l`, já presa por quem chama. Veio menos: ela fecha com o que veio, e o que falta continua
-/// aberto. Veio mais: ela fecha, e a sobra é crédito da pessoa. Convênio, saída e mensalidade só se pagam inteiras.
+/// aberto. Veio mais: ela fecha, e a sobra é crédito da pessoa. Convênio e mensalidade só se pagam
+/// inteiros.
 pub async fn quita(tx: &mut Tx, s: &Sessao, l: &Lancamento, c: &Confirmar) -> Resposta<Lancamento> {
     let veio = c.valor.unwrap_or(l.valor);
     // Conta que mudou, ou que já entrou: quem confirma sabe dizer o que houve.
     if veio == l.valor || l.situacao != "previsto" || l.versao != c.versao {
         return caixa::confirma_em(tx, s, l.id, c, None).await;
+    }
+    if l.tipo == "saida" && acerta(tx, l.id, veio).await? {
+        let certo =
+            Confirmar { versao: c.versao + 1, forma: c.forma.clone(), taxa: c.taxa, valor: Some(veio) };
+        return caixa::confirma_em(tx, s, l.id, &certo, None).await;
     }
     let aceita: bool =
         sqlx::query_scalar(concat!("select ", se_parte!(), " from lancamentos l where l.id = $1"))
