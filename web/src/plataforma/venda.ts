@@ -21,7 +21,7 @@ const WHATSAPP = /WHATSAPP[^=]*= '(\d*)'/.exec(contato)?.[1] ?? '';
 /** O que não mora no banco do painel: o número de conversa do site e os dados da empresa nas páginas de lei. */
 export interface DoSite { conversa: string; empresa: Record<string, string | null>; /** Dá para preencher no painel. */ preenche?: boolean }
 /** O que vale no site: o que o dono preencheu e, no que ficou vazio, o que veio escrito com o programa. */
-export function doSite(v: Pick<Venda, 'dados'>): DoSite {
+export function oQueVale(v: Pick<Venda, 'dados'>): DoSite {
   const escrito: Record<string, string | null> = empresa;
   return { conversa: v.dados?.whatsapp || WHATSAPP, empresa: Object.fromEntries(Object.keys(EMPRESA).map((k) => [k, v.dados?.[k] || escrito[k] || null])), preenche: !!v.dados };
 }

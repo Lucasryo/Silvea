@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Fonte } from '../nucleo/fonte.svelte';
-  import { doSite, parada, type Venda } from './venda';
+  import { oQueVale, parada, type Venda } from './venda';
 
   /** A porta está aberta e a compra não funciona: ninguém escolheu isso, e quem abre a Abertura precisa saber antes de mandar o link. */
   const f = new Fonte<Venda>(() => '/plataforma/venda');
   onMount(() => void f.olha());
-  const l = $derived(f.v && parada(f.v, doSite(f.v)));
+  const l = $derived(f.v && parada(f.v, oQueVale(f.v)));
 </script>
 
 {#if l}<div class="aviso surge" role="status"><p><b>A compra pelo site está parada.</b> {l.t}. {l.s}</p><a class="bt" href="#venda">Ver o que falta</a></div>{/if}

@@ -4,7 +4,7 @@
   import { Fonte } from '../nucleo/fonte.svelte';
   import Espera from '../pecas/novas/Espera.svelte';
   import { posso } from './posso.svelte';
-  import { confere, doSite, emOrdem, resume, type Venda } from './venda';
+  import { confere, oQueVale, emOrdem, resume, type Venda } from './venda';
 
   /** Está tudo pronto para vender? Uma linha por coisa, com o botão que resolve. O que impede a compra vem primeiro. */
   const f = new Fonte<Venda>(() => '/plataforma/venda');
@@ -19,7 +19,7 @@
     conferindo = false;
   }
   onMount(() => void olha());
-  const linhas = $derived(f.v ? emOrdem(confere(f.v, doSite(f.v))) : []);
+  const linhas = $derived(f.v ? emOrdem(confere(f.v, oQueVale(f.v))) : []);
   const r = $derived(resume(linhas));
   const DIZ = { para: 'Impede a compra', olha: 'Falta', certo: 'Certo' };
 </script>

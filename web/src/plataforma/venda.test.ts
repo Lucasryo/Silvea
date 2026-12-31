@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WHATSAPP } from '../vitrine/contato';
 import { TELAS, telaDe, INICIO } from './menu';
-import { confere, doSite, emOrdem, parada, resume, type DoSite, type Venda } from './venda';
+import { confere, oQueVale, emOrdem, parada, resume, type DoSite, type Venda } from './venda';
 
 const v = (x: Partial<Venda> = {}): Venda => ({
   porta: { porta: 'aberta', teste_dias: 0, plano: 'essencial' },
@@ -42,10 +42,10 @@ describe('está tudo pronto para vender?', () => {
   });
   it('o que o dono preencheu vale mais do que o que veio com o programa, e ganha botão', () => {
     const x = v({ dados: { cnpj: '00', razao_social: null, whatsapp: '5500911111111' } });
-    expect(doSite(x)).toMatchObject({ conversa: '5500911111111', preenche: true, empresa: { cnpj: '00' } });
-    expect(um(x, 'empresa', doSite(x)).ir?.h).toBe('site/dados');
-    expect(doSite(v()).conversa).toBe(WHATSAPP);
-    expect(um(v(), 'empresa', { ...doSite(v()), empresa: { cnpj: null } }).ir).toBeUndefined();
+    expect(oQueVale(x)).toMatchObject({ conversa: '5500911111111', preenche: true, empresa: { cnpj: '00' } });
+    expect(um(x, 'empresa', oQueVale(x)).ir?.h).toBe('site/dados');
+    expect(oQueVale(v()).conversa).toBe(WHATSAPP);
+    expect(um(v(), 'empresa', { ...oQueVale(v()), empresa: { cnpj: null } }).ir).toBeUndefined();
   });
   it('todo botão leva a uma tela que existe', () => {
     const l = [...confere(v(), site), ...confere(v({ porta: null, cobranca: null, email: null, planos: [{ ...v().planos[0]!, preco: 0, pessoa_a_mais: null }], falhando: [{ id: 'a', nome: 'Ipê', porque: null }] }), site)];

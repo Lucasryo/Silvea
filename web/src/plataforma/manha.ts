@@ -5,7 +5,7 @@ import { ha, type Resumo } from './console';
 import type { Implantacao } from './empresa';
 import { daCobranca, explica, tituloDe } from './explica';
 import type { Area } from './papel';
-import { doSite, parada, type Venda } from './venda';
+import { oQueVale, parada, type Venda } from './venda';
 
 /** Uma coisa que espera o dono, com o que é, por que importa e o lugar onde se resolve. */
 export interface Espera { t: string; s: string; h: string; faz: string; tom: 'mal' | 'olhar' | '' }
@@ -16,7 +16,7 @@ export function espera({ r, planos, venda, assinantes, chegando }: Manha, posso:
   const f: Espera[] = r.incidentes.filter((i) => i.nivel === 'mal' || !i.erro).map((i) => ({ t: i.titulo, s: `${i.texto} ${i.assumido ? 'Alguém já assumiu.' : `Aberto ${ha(i.abriu_em)}.`}`, h: `alertas/${i.id}`, faz: i.assumido || !posso('operacao') ? 'Acompanhar' : 'Assumir', tom: i.nivel }));
   f.sort((a, b) => Number(b.tom === 'mal') - Number(a.tom === 'mal'));
 
-  const parou = venda && parada(venda, doSite(venda));
+  const parou = venda && parada(venda, oQueVale(venda));
   if (parou) f.push({ t: 'A compra pelo site está parada', s: `${parou.t}. ${parou.s}`, h: 'venda', faz: 'Ver o que falta', tom: 'mal' });
   // Com a compra parada, o preço que falta já aparece em Pronto para vender.
   const semPreco = planos.filter((p) => p.no_site && p.preco <= 0).map((p) => p.nome);
