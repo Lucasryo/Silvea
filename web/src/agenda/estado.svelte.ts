@@ -43,11 +43,18 @@ class Agenda {
   #vista: Dia = '';
   #fila = new Map<Id, Promise<unknown>>();
   #solta: (() => void)[] = [];
+  /** O que a tela mostrou antes de o servidor responder: não serve para saber onde o cartão estava. */
+  #palpites = new WeakSet<Compromisso>();
 
   liga(): void {
     if (this.#solta.length) return;
     this.#solta = [
-      aoVivo.ouve('compromisso', (d) => this.aplica(d as Compromisso, true)),
+      aoVivo.ouve('compromisso', (d) => {
+        const c = d as Compromisso;
+        const ja = this.comps.get(c.id);
+        this.aplica(c, true);
+        vagas.mexeu(ja && !this.#palpites.has(ja) ? ja : undefined, c);
+      }),
       aoVivo.ouve('espera', () => void this.buscaEspera()),
       aoVivo.ouve('recarregue', () => void this.recarrega()),
       // Com o fio ligado, o servidor avisa o que voltou. Sem ele, a tela busca sozinha.
@@ -141,7 +148,7 @@ class Agenda {
     if (aoVivoMesmo && c.atraso_min && c.atraso_min !== ja?.atraso_min && espera(c)) avisos.mostra(`${primeiro(c.paciente.nome)} avisou: atrasa ${c.atraso_min} min.`);
     if (aoVivoMesmo && c.situacao === 'cancelado' && ja && ja.situacao !== 'cancelado' && c.pelo_celular) {
       avisos.mostra(`${c.paciente.nome} desmarcou pelo celular: ${this.onde(c)}.`);
-      this.#abriu(c);
+      this.#abriu(c, true);
     }
     if (aoVivoMesmo && !ja && c.versao === 1 && c.marcou_sozinho) avisos.mostra(`${c.paciente.nome} marcou pelo celular: ${this.onde(c)}.`);
     if (aoVivoMesmo && c.situacao === 'confirmado' && ja && ja.situacao !== 'confirmado' && c.pelo_celular) avisos.mostra(`${c.paciente.nome} confirmou pelo celular: ${this.onde(c)}.`);
@@ -193,6 +200,7 @@ class Agenda {
       const antes = this.comps.get(id);
       if (!antes) return false;
       const novo = { ...antes, ...faz(antes) };
+      this.#palpites.add(novo);
       this.comps.set(id, novo);
       try {
         this.aplica(await manda(antes));
@@ -251,9 +259,9 @@ class Agenda {
     return ok;
   }
   /** Vale para os próximos dias: a vaga de daqui a um mês se preenche sozinha. */
-  #abriu(c: Compromisso): void {
+  #abriu(c: Compromisso, peloAviso = false): void {
     const falta = Date.parse(c.inicio) - sessao.agora;
-    if (falta > 0 && falta < 8 * 86_400_000) void vagas.abriu(c);
+    if (falta > 0 && falta < 8 * 86_400_000) vagas.abriu(c, peloAviso);
   }
   #leva(id: Id, l: Lugar): Promise<boolean> {
     return this.#muda(
@@ -279,6 +287,7 @@ class Agenda {
       situacao: m.confirmado ? 'confirmado' : 'marcado', encaixe: m.encaixe, nota: m.nota, chegou_em: null, comecou_em: null, terminou_em: null, versao: 0,
     };
     // O mesmo pedido pela segunda vez: o que já está na tela fica até o servidor responder.
+    this.#palpites.add(vez);
     if (!this.comps.has(id)) this.comps.set(id, vez);
     const envia = { id, paciente_id: paciente.id, ...resto };
     try {
