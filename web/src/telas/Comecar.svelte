@@ -173,7 +173,7 @@
       </div>{/key}
     </section>
 
-    <aside><Nasce {casa} {vivo} />{#if prontas.length && falta}<p class="miudo">Falta {lista(ETAPAS.filter((e) => !prontas.includes(e.v)).map((e) => e.curto.toLowerCase()))}.</p>{/if}</aside>
+    <aside><Nasce {casa} {vivo} />{#if prontas.length && falta}<p class="miudo">Ainda por fazer: {lista(ETAPAS.filter((e) => !prontas.includes(e.v)).map((e) => e.curto.toLowerCase()))}.</p>{/if}</aside>
   </div>
 {/if}
 {#if instala}{const de = $derived(instala)}{#await import('../menu/Instalar.svelte') then { default: Instalar }}<Instalar {de} onfecha={() => (instala = null)} />{/await}{/if}
