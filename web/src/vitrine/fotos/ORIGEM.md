@@ -20,4 +20,4 @@ Recortes de panoramas do Poly Haven, https://polyhaven.com, em CC0 1.0 (domínio
 | `tarde` | https://polyhaven.com/a/immenstadter_horn |
 | `noite` | https://polyhaven.com/a/qwantani_dusk_2 |
 
-Refazer: baixar os quinze panoramas em JPG numa pasta e rodar `python -I ferramentas/vitrine_fotos.py PASTA`. A imagem de compartilhar sai de `node ferramentas/compartilhar.js`, com a paisagem do início, o nome e a frase.
+Refazer: baixar os quinze panoramas em JPG numa pasta e rodar `python -I ferramentas/vitrine_fotos.py PASTA`. A imagem de compartilhar sai de `node ferramentas/compartilhar.js`, com a paisagem do início, o nome e a frase, junto com a de cada profissão.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { enderecoDe, escolhida } from './endereco';
+import { enderecoDe } from './endereco';
+import { escolhida } from './escolha';
 
 const de = (t: string): string => enderecoDe(t, 'silvea.com.br');
 
