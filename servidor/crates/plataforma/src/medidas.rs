@@ -355,15 +355,18 @@ pub async fn resumo(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>>
               where minuto > now() - interval '3 minutes' order by servidor, minuto desc) t), \
            'erros', (select jsonb_build_object('abertos', count(*) filter (where estado = 'aberto'), \
               'novos', count(*) filter (where estado = 'aberto' and primeira > now() - interval '24 hours'), \
-              'voltaram', count(*) filter (where estado = 'aberto' and voltou_em > now() - interval '7 days')) from plataforma_erros), \
+              'voltaram', count(*) filter (where estado = 'aberto' and voltou_em > now() - interval '7 days')) from plataforma_erros e where not erro_e_lentidao(e)), \
            'incidentes', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nivel', nivel, 'titulo', titulo, 'texto', texto, 'abriu_em', abriu_em, \
-              'assumido', assumido_em is not null) order by nivel, abriu_em desc), '[]') from plataforma_incidentes where fechou_em is null), \
+              'assumido', assumido_em is not null, 'erro', (select jsonb_build_object('titulo', e.titulo, 'onde', e.onde, 'origem', e.origem) \
+                from plataforma_erros e where e.id = erro_id)) order by nivel, abriu_em desc), '[]') from plataforma_incidentes where fechou_em is null), \
            'clientes', (select coalesce(jsonb_object_agg(situacao, n), '{}') from (select situacao, count(*) as n from contratos group by 1) s), \
            'paradas', (select count(*) from contratos k where k.situacao = 'ativa' and not exists (select 1 from plataforma_uso_dias d \
               where d.clinica_id = k.clinica_id and d.dia > current_date - 5)), \
            'pedidos', (select count(*) from recursos_pedidos where respondido_em is null), \
+           'querem_entrar', (select count(*) from abertura_pedidos where situacao = 'esperando' and em > now() - interval '90 days'), \
            'chamados', (select jsonb_build_object('novos_sem_dono', count(*) filter (where situacao = 'novo' and dono_id is null), \
               'passaram_do_prazo', count(*) filter (where prazo_em < now())) from ajuda_chamados where situacao in ('novo', 'andando')), \
+           'chamado_da_vez', (select id from ajuda_chamados where situacao in ('novo', 'andando') order by prazo_em nulls last, n limit 1), \
            'atrasadas', (select count(*) from contratos k where k.situacao in ('ativa', 'atencao', 'suspensa') and not k.a_pagar \
               and k.desde < (date_trunc('month', $1::date) + interval '1 month')::date and k.dia_vence < extract(day from $1::date) \
               and not exists (select 1 from plataforma_faturas f where f.clinica_id = k.clinica_id \
@@ -378,7 +381,7 @@ pub async fn resumo(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>>
         "select coalesce(jsonb_agg(to_jsonb(x)), '[]') from (select e.id, e.titulo, e.onde, e.origem, sum(h.vezes) as vezes, e.ultima, \
            (select count(*) from plataforma_erros_clinicas k where k.erro_id = e.id) as clinicas \
          from plataforma_erros e join plataforma_erros_horas h on h.erro_id = e.id and h.hora > now() - interval '24 hours' \
-         where e.estado = 'aberto' group by e.id order by 5 desc limit 5) x",
+         where e.estado = 'aberto' and not erro_e_lentidao(e) group by e.id order by 5 desc limit 5) x",
     )
     .fetch_one(&mut *tx)
     .await?;

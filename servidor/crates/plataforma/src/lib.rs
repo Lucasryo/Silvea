@@ -43,6 +43,7 @@ mod situacao;
 mod termos;
 mod tropecos;
 mod uso;
+mod venda;
 
 pub use abertura::DO_SITE as PLANOS_DO_SITE;
 pub use assinatura::trabalha::cobra_ja;
@@ -179,6 +180,7 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/provedores/cobranca/provar", post(assinatura::conta::prova))
         .route("/plataforma/assinaturas", get(assinatura::painel::lista))
         .route("/plataforma/clinicas/{id}/assinatura", post(assinatura::painel::mexe))
+        .route("/plataforma/venda", get(venda::ve))
         .route("/plataforma/cupons", get(assinatura::cupons::lista).post(assinatura::cupons::cria))
         .route("/plataforma/cupons/{id}", put(assinatura::cupons::muda))
         .route("/plataforma/banners", get(banners::lista))

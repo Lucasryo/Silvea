@@ -92,7 +92,7 @@ pub async fn do_painel(
 fn junta_soltos(app: &App) {
     let agora = diario::minuto_de_agora();
     for s in diario::tira_soltos() {
-        let erro = app.diario.tropeco(Origem::Tarefa, &s.texto, &s.alvo, None, None);
+        let erro = app.diario.tropeco(Origem::Tarefa, &s.texto, &s.alvo, None, s.clinica);
         app.diario.anota(
             Registro {
                 id: novo_id(),
@@ -103,7 +103,7 @@ fn junta_soltos(app: &App) {
                 ms: 0,
                 codigo: None,
                 texto: Some(s.texto),
-                clinica: None,
+                clinica: s.clinica,
                 aparelho: None,
                 origem: None,
                 erro: Some(erro),

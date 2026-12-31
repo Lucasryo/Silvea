@@ -187,22 +187,38 @@ fn itens(v: &Value) -> &[Value] {
     v["data"].as_array().map_or(&[], Vec::as_slice)
 }
 
+/// O que a cobrança usa, com o nome que a permissão tem na tela de chaves do Stripe.
+const PERMISSOES: [(&str, &str); 7] = [
+    ("customers", "Customers"),
+    ("checkout/sessions", "Checkout Sessions"),
+    ("subscriptions", "Subscriptions"),
+    ("products", "Products"),
+    ("invoices", "Invoices"),
+    ("payment_intents", "PaymentIntents"),
+    ("disputes", "Disputes"),
+];
+
 /// A chave serve? Lê um de cada coisa que a cobrança usa, para a falta de permissão aparecer agora, e confere se a página
-/// do cliente já foi salva no painel do Stripe. Não muda nada lá.
+/// do cliente já foi salva no painel do Stripe. Não muda nada lá. Diz de uma vez todas as permissões que faltam: descobrir
+/// uma por vez é voltar ao Stripe uma vez para cada.
 pub async fn prova(app: &App, c: &Conta) -> Volta<()> {
-    for o_que in [
-        "customers",
-        "checkout/sessions",
-        "subscriptions",
-        "products",
-        "invoices",
-        "payment_intents",
-        "disputes",
-    ] {
-        le(app, c, o_que, vec![("limit", "1".into())]).await?;
+    let mut faltam = vec![];
+    let mut ve = |r: Result<Value, Nao>, nome: &'static str| match r {
+        Ok(v) => Ok(v),
+        Err(Nao::Recusou { status: 403, .. }) => {
+            faltam.push(nome);
+            Ok(Value::Null)
+        }
+        Err(n) => Err(Falha::from(n)),
+    };
+    for (o_que, nome) in PERMISSOES {
+        ve(le(app, c, o_que, vec![("limit", "1".into())]).await, nome)?;
     }
     let campos = vec![("is_default", "true".into()), ("active", "true".into()), ("limit", "1".into())];
-    let portal = le(app, c, "billing_portal/configurations", campos).await?;
+    let portal = ve(le(app, c, "billing_portal/configurations", campos).await, "Customer portal")?;
+    if !faltam.is_empty() {
+        return falha(format!("a chave não serve: falta permissão nela em {}", faltam.join(", ")), true);
+    }
     if itens(&portal).is_empty() {
         return falha(SEM_PORTAL, true);
     }

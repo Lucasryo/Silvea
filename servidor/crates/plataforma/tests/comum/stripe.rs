@@ -60,6 +60,8 @@ struct Mundo {
     agora: i64,
     fora_do_ar: bool,
     sem_permissao: bool,
+    /// Só o que começa com um destes caminhos é negado.
+    nega: Vec<&'static str>,
     sem_portal: bool,
     tropeca: u32,
     engole: u32,
@@ -617,7 +619,8 @@ async fn porta(
         let (s, v) = nao(401, "invalid_request_error", "", "", "Invalid API Key provided: chave-er****rada");
         return resposta(s, v);
     }
-    if m.sem_permissao {
+    let caminho = uri.path().trim_start_matches("/v1/");
+    if m.sem_permissao || m.nega.iter().any(|n| caminho.starts_with(n)) {
         let (s, v) = nao(403, "invalid_request_error", "", "", "The provided key does not have access.");
         return resposta(s, v);
     }
@@ -782,6 +785,10 @@ impl Stripe {
     }
     pub fn sem_permissao(&self, sim: bool) {
         self.m().sem_permissao = sim;
+    }
+    /// A chave restrita que só não alcança estes.
+    pub fn sem_permissao_em(&self, quais: &[&'static str]) {
+        self.m().nega = quais.to_vec();
     }
     pub fn sem_portal(&self, sim: bool) {
         self.m().sem_portal = sim;

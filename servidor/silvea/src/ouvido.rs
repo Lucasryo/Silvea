@@ -13,13 +13,16 @@ use tracing_subscriber::{Layer, layer::Context, registry::LookupSpan};
 struct Texto {
     fala: String,
     erro: String,
+    clinica: String,
 }
 impl Texto {
     fn onde(&mut self, campo: &Field) -> Option<&mut String> {
         match campo.name() {
             "message" => Some(&mut self.fala),
-            // Do banco vem a consulta resumida; o texto inteiro e os outros campos ficam de fora.
-            "erro" | "summary" | "error" => Some(&mut self.erro),
+            // Do banco vem a consulta resumida; o texto inteiro e os outros campos ficam de fora. `porque` é o motivo já
+            // em palavras nossas, como o da cobrança que não passou.
+            "erro" | "summary" | "error" | "porque" => Some(&mut self.erro),
+            "clinica" => Some(&mut self.clinica),
             _ => None,
         }
     }
@@ -57,7 +60,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Ouvido {
         let mut t = Texto::default();
         e.record(&mut t);
         let texto = if t.erro.is_empty() { t.fala } else { format!("{}: {}", t.fala, t.erro) };
-        nucleo::diario::solta(*m.level() == Level::ERROR, m.target(), &texto);
+        nucleo::diario::solta(*m.level() == Level::ERROR, m.target(), &texto, t.clinica.parse().ok());
     }
 }
 
@@ -82,5 +85,20 @@ mod testes {
             .collect();
         assert_eq!(l.len(), 1);
         assert!(!l[0].grave && !l[0].texto.contains("Nair"), "{}", l[0].texto);
+        assert_eq!(l[0].clinica, None);
+    }
+
+    #[test]
+    fn leva_a_clinica_e_o_motivo() {
+        let clinica = nucleo::novo_id();
+        let porque = String::from("a chave não serve: falta permissão nela");
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(Ouvido), || {
+            tracing::warn!(target: "teste::cobranca", %clinica, %porque, usuario = "Nair", "quem cobra não respondeu direito");
+        });
+        let l: Vec<_> =
+            nucleo::diario::tira_soltos().into_iter().filter(|s| s.alvo == "teste::cobranca").collect();
+        assert_eq!(l.len(), 1);
+        assert_eq!(l[0].clinica, Some(clinica));
+        assert_eq!(l[0].texto, "quem cobra não respondeu direito: a chave não serve: falta permissão nela");
     }
 }

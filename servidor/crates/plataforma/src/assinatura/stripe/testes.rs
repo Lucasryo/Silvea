@@ -339,6 +339,11 @@ async fn o_que_da_errado_diz_se_adianta_tentar() {
     let f = prova(&m.app, &m.c).await.unwrap_err();
     assert!(f.de_vez && f.porque.starts_with("a chave não serve"), "{f:?}");
     m.s.sem_permissao(false);
+    // As que faltam vêm todas de uma vez, pelo nome da tela de chaves.
+    m.s.sem_permissao_em(&["products", "disputes", "billing_portal"]);
+    let f = prova(&m.app, &m.c).await.unwrap_err();
+    assert_eq!(f.porque, "a chave não serve: falta permissão nela em Products, Disputes, Customer portal");
+    m.s.sem_permissao_em(&[]);
 
     let outra =
         Conta { segredos: Segredos { chave: "chave-errada".into(), aviso: String::new() }, ..m.c.clone() };

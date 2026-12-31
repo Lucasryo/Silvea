@@ -81,6 +81,57 @@ async fn leitura_so_depois_de_sete_dias_e_de_madrugada(dono: PgPool) {
     assert_eq!(pede("GET", "/plataforma/provedores/cobranca", None).await.0, S::FORBIDDEN);
 }
 
+/// A clínica com problema aparece com o motivo, e a conferência da venda junta o que falta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_motivo_aparece_e_a_venda_diz_o_que_falta(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let pede = async |r: &str| b.pede_cru("painel", Some(&c), "GET", r, None).await.2;
+    let v = pede("/plataforma/venda").await;
+    assert_eq!(
+        (&v["porta"]["porta"], &v["cobranca"], &v["falhando"]),
+        (&json!("fechada"), &Value::Null, &json!([])),
+        "{v}"
+    );
+    let ids: Vec<&str> = v["planos"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(), 3, "só os do site e o da porta: {v}");
+    assina(&b, 0, "ativa", 0).await;
+    assina(&b, 1, "ativa", 0).await;
+    sqlx::query(
+        "update assinaturas set falhas = 3, falhou_porque = 'a chave não serve' where clinica_id = $1",
+    )
+    .bind(b.casas[0].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    // Motivo velho, de quem já voltou a responder, não aparece.
+    sqlx::query("update assinaturas set falhou_porque = 'velho' where clinica_id = $1")
+        .bind(b.casas[1].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let l = pede("/plataforma/assinaturas").await["itens"].clone();
+    let de = |id| {
+        l.as_array().unwrap().iter().find(|i| i["clinica"] == json!(id)).unwrap()["falhou_porque"].clone()
+    };
+    assert_eq!((de(b.casas[0].id), de(b.casas[1].id)), (json!("a chave não serve"), Value::Null));
+    let v = pede("/plataforma/venda").await;
+    assert_eq!(
+        v["falhando"],
+        json!([{ "id": b.casas[0].id, "nome": v["falhando"][0]["nome"], "porque": "a chave não serve" }]),
+        "{v}"
+    );
+    // Nada do que fica no cofre passa por aqui.
+    sqlx::query("insert into plataforma_provedores (id, ligado, campos, segredo, final) values ('cobranca', true, '{\"teste\": true}', 'segredo-de-mentira', '9Z8Y')")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let v = pede("/plataforma/venda").await;
+    assert_eq!((&v["cobranca"]["ligada"], &v["cobranca"]["teste"]), (&json!(true), &json!(true)), "{v}");
+    assert!(!v.to_string().contains("9Z8Y") && !v.to_string().contains("segredo"), "{v}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_chave_fica_no_cofre_e_nao_desliga_com_gente_assinando(dono: PgPool) {
     let b = banca(dono).await;
