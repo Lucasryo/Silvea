@@ -22,6 +22,8 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | Dois aparelhos recebendo ao mesmo tempo o resto de uma conta que o convênio pagou a menos: o mesmo dinheiro entrava duas vezes no caixa | `dois_aparelhos_recebem_o_resto_uma_vez_so` |
 | Convite, confirmação e retorno saíam para o telefone de quem a ficha diz que faleceu: a pergunta só existia na hora de criar a mensagem, e não na de aprovar nem na de mandar | `quem_faleceu_nao_e_chamado`, `quem_faleceu_nao_recebe_convite` |
 | Dois aparelhos ligavam ao mesmo tempo duas rotinas para o mesmo assunto, ou o desfazer de um desligar trazia a segunda de volta, e o paciente recebia toda mensagem em dobro. O banco agora guarda uma só. | `duas_rotinas_iguais_nao_ligam_juntas`, `desfazer_nao_liga_duas_rotinas_iguais` |
+| A pasta da vigilância não fechava nunca quando um paciente tinha "Paciente" no nome: a troca do nome andava em volta de si mesma até acabar a memória do servidor | `ficha_chamada_paciente_nao_prende_a_pasta` |
+| Geladeira trocada por outra de mesmo nome entrava na pasta da vigilância no quadro da antiga, com a faixa de temperatura errada | `geladeira_trocada_por_outra_de_mesmo_nome_tem_o_seu_quadro` |
 
 ## Sistema inteiro, até a migração 0110
 
