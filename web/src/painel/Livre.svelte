@@ -32,7 +32,7 @@
   const diz = $derived(dizLivre({ atendidos, proximo, hoje: sessao.hoje, fuso: sessao.fuso }));
   const cria = $derived(sessao.pode('EditarPaciente'));
 
-  /** Na clínica sem horário nenhum, o cartão de cima já chama para os seis passos: aqui nada disputa com ele. */
+  /** Na clínica sem horário nenhum, o cartão de cima já chama para os primeiros passos: aqui nada disputa com ele. */
   let nova = $state(true);
   let falta = $state.raw<ReturnType<typeof oQueFalta>>(null);
   onMount(async () => {

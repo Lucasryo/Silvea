@@ -31,6 +31,9 @@ export interface Conta {
   troca?: TrocaMarcada | null;
 }
 
+/** Quantas pessoas ainda podem ganhar acesso. Nulo é sem limite, ou servidor que não diz. */
+export const sobra = (c: Conta): number | null => (c.a_mais?.ate == null ? null : Math.max(0, c.a_mais.ate + c.a_mais.tem - c.pessoas));
+
 /** `13 de janeiro`. As datas daqui estão sempre a poucas semanas: o ano só faria barulho. */
 export const noDia = (d: Dia): string => `${Number(d.slice(8)) === 1 ? '1º' : Number(d.slice(8))} de ${MESES[Number(d.slice(5, 7)) - 1]}`;
 /** A primeira cobrança que o cartão recusou: ela continua aberta, e é por ela que se tenta de novo. */

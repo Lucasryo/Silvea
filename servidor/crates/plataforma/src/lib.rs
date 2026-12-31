@@ -249,6 +249,7 @@ pub fn rotas_da_abertura(app: &App) -> Router<App> {
         .route("/abertura/cupom", post(abertura::cupom))
         .route("/abertura/criar", post(abertura::criar))
         .route("/abertura/pedido", post(abertura::pede))
+        .route("/abertura/achar", post(abertura::achar))
         .with_state(Casa::nova(app))
 }
 
@@ -277,6 +278,8 @@ pub fn rotas_da_assinatura(app: &App) -> Router<App> {
         .route("/assinatura/portal", post(assinatura::rotas::portal))
         .route("/assinatura/mudar", post(assinatura::mudanca::muda).delete(assinatura::mudanca::desiste))
         .route("/assinatura/mudar/conta", post(assinatura::mudanca::ve_a_conta))
+        .route("/termos", get(termos::novos))
+        .route("/termos/aceitar", post(termos::aceita))
         .route("/assinatura/cupom", post(assinatura::rotas::poe_cupom).delete(assinatura::rotas::tira_cupom))
         .layer(Extension(Casa::nova(app)))
 }

@@ -106,5 +106,5 @@
 </div>
 
 {#if p}{#key p.id}<PopAcesso {p} {de} comeca={rascunho?.id === p.id ? rascunho.a : null} onfecha={(x) => fechou(p!, x)} ontroca={(n) => (v = v!.map((x) => (x.id === n.id ? n : x)))} onvelha={carrega} />{/key}{/if}
-{#if nova}<PopPessoa de={nova} onfecha={() => { const de = nova!; nova = null; if (veio?.cargo === 'Profissional') atende = { p: veio, de }; veio = null; }} onpronto={(n) => { v = [...v!, n]; aba = 'dentro'; veio = n; }} />{/if}
+{#if nova}<PopPessoa de={nova} onfecha={() => { const de = nova!; nova = null; if (veio?.cargo === 'Profissional') atende = { p: veio, de }; veio = null; }} onpronto={(n) => { v = [...v!, n]; aba = 'dentro'; veio = n; if (sessao.jeito === 'sozinho') void sessao.abre().catch(() => {}); }} />{/if}
 {#if atende}{#await import('../cadastro/PopAtende.svelte') then { default: PopAtende }}<PopAtende livres={[]} comeca={atende!.p} de={atende!.de} onfecha={() => (atende = null)} onpronto={(a) => festa.mostra(`${primeiro(a.nome)} já está na agenda`, 'No horário da clínica. Para mudar, toque no nome em Equipe.')} />{/await}{/if}
