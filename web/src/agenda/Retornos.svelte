@@ -23,15 +23,32 @@
   let erro = $state('');
   let indo = $state(false);
   const busca = (): void => void le<{ itens: Retorno[] }>(`/agenda/retornos${so ? `?profissional_id=${so}` : ''}`).then((r) => (itens = r.itens), () => {});
+  let t: ReturnType<typeof setTimeout> | undefined;
+  /** O que foi feito aqui volta duas vezes, na resposta e no aviso ao vivo: a mesma busca, que ainda não saiu, serve aos dois. */
+  let daqui = false;
+  function logo(ms: number, meu = false): void {
+    if (daqui && !meu) return;
+    clearTimeout(t);
+    daqui = meu;
+    t = setTimeout(() => {
+      daqui = false;
+      busca();
+    }, ms);
+  }
   $effect(() => {
-    void passos.vez;
     busca();
-    let t: ReturnType<typeof setTimeout>;
-    const soltas = [aoVivo.ouve('compromisso', () => { clearTimeout(t); t = setTimeout(busca, 500 + Math.random() * 700); }), aoVivo.ouve('recarregue', busca)];
+    const soltas = [aoVivo.ouve('compromisso', () => logo(500 + Math.random() * 700)), aoVivo.ouve('recarregue', busca)];
     return () => {
       clearTimeout(t);
+      daqui = false;
       soltas.forEach((s) => s());
     };
+  });
+  let vista = passos.vez;
+  $effect(() => {
+    if (passos.vez === vista) return;
+    vista = passos.vez;
+    logo(300, true);
   });
   const deHoje = (r: Retorno): boolean => partes(r.atendido_em, sessao.fuso).dia === sessao.hoje;
   /** Quem acabou de sair da sala vem primeiro: ainda está na clínica para marcar. */

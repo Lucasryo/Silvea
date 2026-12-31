@@ -50,6 +50,8 @@ pub async fn lista(
     s.exige(Permissao::VerAgenda)?;
     app.exige_modulo(&s, "retorno_no_prazo").await?;
     let mut tx = app.tx(&s).await?;
+    // O último corte de dia não tira ninguém: ele começa no prazo mais antigo que a lista pode ter, para o banco
+    // andar no índice sem passar por todo retorno velho da clínica.
     let itens = sqlx::query_as::<_, Retorno>(
         "select c.id, c.paciente_id, coalesce(p.nome_social, p.nome) as paciente_nome, \
                 case when $5 then p.telefone end as telefone, c.profissional_id, c.tipo_id, c.inicio as atendido_em, \
@@ -60,6 +62,9 @@ pub async fn lista(
                              and f.falecido_em is not null) \
            and (c.retorno_em between (now() at time zone $1)::date - 180 and (now() at time zone $1)::date + 14 \
                 or (c.inicio at time zone $1)::date = (now() at time zone $1)::date) \
+           and c.retorno_em >= least((now() at time zone $1)::date - 180, (select min(h.retorno_em) from compromissos h \
+                 where h.inicio >= (now() at time zone $1)::date::timestamp at time zone $1 \
+                   and h.inicio < ((now() at time zone $1)::date + 1)::timestamp at time zone $1)) \
            and ($2::uuid is null or c.profissional_id = $2) \
            and not exists (select 1 from compromissos n where n.clinica_id = c.clinica_id and n.paciente_id = c.paciente_id \
                              and n.profissional_id = c.profissional_id and n.inicio > c.inicio \
