@@ -24,7 +24,7 @@ use crate::{
         Compromisso, Dia, Hora, Mudanca, colunas, confere_periodo, confere_quem_paga, registra_e_avisa,
         texto, traduz, veio,
     },
-    vagas::{Procura, Vaga, procura},
+    vagas::{Janela, Procura, Vaga, procura_em},
 };
 
 const MAIOR: usize = 60;
@@ -116,6 +116,18 @@ struct Ponto {
     fora: bool,
 }
 
+impl Ponto {
+    fn por_que(&self) -> Option<&'static str> {
+        if self.fechado.is_some() {
+            Some("bloqueado")
+        } else if self.ocupado {
+            Some("ocupado")
+        } else {
+            self.fora.then_some("fora_do_horario")
+        }
+    }
+}
+
 /// Os horários da série antes de marcar, com o porquê de cada um que não cabe e os livres mais perto dele.
 pub async fn ve(State(app): State<App>, Quem(s): Quem, Corpo(mut v): Corpo<Ver>) -> Resposta<Json<Value>> {
     s.exige(Permissao::EditarAgenda)?;
@@ -168,70 +180,79 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Corpo(mut v): Corpo<Ver>)
     if pontos.is_empty() || pontos.len() != quantos {
         return Err(Erro::NaoEncontrado);
     }
-    let mut itens = vec![];
     // Poucas buscas, e só para quem precisa: numa série torta de ponta a ponta o começo é errado, não os dias.
-    let mut buscas = 0;
-    for (n, p) in pontos.into_iter().enumerate() {
-        let porque = if p.fechado.is_some() {
-            Some("bloqueado")
-        } else if p.ocupado {
-            Some("ocupado")
-        } else {
-            p.fora.then_some("fora_do_horario")
-        };
-        let mut perto = vec![];
-        if porque.is_some() && buscas < 6 {
-            buscas += 1;
+    let quer: Vec<Perto> = pontos
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.por_que().is_some())
+        .take(6)
+        .map(|(n, p)| {
             let (tipo_id, duracao_min) = match v.depois_tipo_id {
                 Some(outro) if n > 0 && outro != v.tipo_id => (outro, None),
                 _ => (v.tipo_id, v.duracao_min),
             };
-            let quer = Perto {
-                profissional_id: v.profissional_id,
-                tipo_id,
-                duracao_min,
-                inicio: p.inicio,
-                dia: p.dia,
-            };
-            perto = mais_perto(&mut tx, &s.clinica.fuso, quer, 4).await?;
-        }
-        itens.push(
-            json!({ "inicio": Hora(p.inicio), "livre": porque.is_none(), "por_que": porque, "motivo": p.fechado, "perto": perto }),
-        );
-    }
+            Perto { tipo_id, duracao_min, inicio: p.inicio, dia: p.dia }
+        })
+        .collect();
+    let mut achados = mais_perto(&mut tx, &s.clinica.fuso, v.profissional_id, &quer, 4).await?.into_iter();
+    let itens: Vec<Value> = pontos
+        .iter()
+        .map(|p| {
+            let porque = p.por_que();
+            let perto = porque.and_then(|_| achados.next()).unwrap_or_default();
+            json!({ "inicio": Hora(p.inicio), "livre": porque.is_none(), "por_que": porque, "motivo": p.fechado, "perto": perto })
+        })
+        .collect();
     tx.commit().await?;
     Ok(Json(json!({ "itens": itens })))
 }
 
 #[derive(Clone, Copy)]
 pub struct Perto {
-    pub profissional_id: Uuid,
     pub tipo_id: Uuid,
     pub duracao_min: Option<i32>,
     pub inicio: OffsetDateTime,
     pub dia: Dia,
 }
 
-/// Os livres mais perto de um horário que não cabe, com a mesma pessoa. Não olha para trás de agora.
-pub async fn mais_perto(tx: &mut Tx, fuso: &str, q: Perto, quantos: usize) -> Resposta<Vec<Vaga>> {
+/// Os livres mais perto de cada horário que não cabe, com a mesma pessoa. Não olha para trás de agora. Não havendo
+/// o que procurar, não vai ao banco.
+pub async fn mais_perto(
+    tx: &mut Tx,
+    fuso: &str,
+    profissional_id: Uuid,
+    quer: &[Perto],
+    quantos: usize,
+) -> Resposta<Vec<Vec<Vaga>>> {
     let agora = OffsetDateTime::now_utc();
-    let de = q.dia.0.saturating_sub(Duration::days(3)).max(agora.date().saturating_sub(Duration::DAY));
+    let ontem = agora.date().saturating_sub(Duration::DAY);
+    let janelas: Vec<Janela> = quer
+        .iter()
+        .map(|q| Janela {
+            de: Dia(q.dia.0.saturating_sub(Duration::days(3)).max(ontem)),
+            tipo_id: q.tipo_id,
+            duracao_min: q.duracao_min,
+        })
+        .collect();
+    let Some(primeira) = janelas.first() else { return Ok(vec![]) };
     let p = Procura {
-        profissional_id: Some(q.profissional_id),
-        tipo_id: q.tipo_id,
-        de: Dia(de),
+        profissional_id: Some(profissional_id),
+        tipo_id: primeira.tipo_id,
+        de: primeira.de,
         dias: 11,
-        duracao_min: q.duracao_min,
+        duracao_min: primeira.duracao_min,
         online: false,
         minuto: None,
         menos: None,
         maximo: 500,
     };
-    let mut v = procura(tx, fuso, p, agora).await?;
-    v.sort_by_key(|v| (v.inicio.0 - q.inicio).abs());
-    v.truncate(quantos);
-    v.sort_by_key(|v| v.inicio);
-    Ok(v)
+    let mut achados = procura_em(tx, fuso, p, &janelas, agora).await?;
+    for (v, q) in achados.iter_mut().zip(quer) {
+        v.sort_by_key(|v| (v.inicio.0 - q.inicio).abs());
+        v.truncate(quantos);
+        v.sort_by_key(|v| v.inicio);
+    }
+    Ok(achados)
 }
 
 #[derive(Deserialize)]

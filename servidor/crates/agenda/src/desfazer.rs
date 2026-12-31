@@ -585,14 +585,9 @@ fn socorre<'a>(tx: &'a mut Tx, s: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Fu
                 Some(NoLugar::novo("Ver a agenda", "ver_agenda", None)),
             )));
         };
-        let quer = Perto {
-            profissional_id: q.profissional_id,
-            tipo_id: q.tipo_id,
-            duracao_min: Some(q.duracao_min),
-            inicio: q.inicio,
-            dia: q.dia,
-        };
-        let vagas = mais_perto(tx, &s.clinica.fuso, quer, 6).await?;
+        let quer =
+            Perto { tipo_id: q.tipo_id, duracao_min: Some(q.duracao_min), inicio: q.inicio, dia: q.dia };
+        let vagas = mais_perto(tx, &s.clinica.fuso, q.profissional_id, &[quer], 6).await?.concat();
         let textos: Vec<String> = sqlx::query_scalar(
             "select to_char(x.i at time zone $2, 'DD/MM \"às\" HH24:MI') from unnest($1::timestamptz[]) with ordinality x(i, n) order by n",
         )
