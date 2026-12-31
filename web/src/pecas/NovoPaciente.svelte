@@ -14,19 +14,21 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Id, Lista, Paciente } from '../nucleo/tipos';
   import { cpf, telefone as arruma, TELEFONE_PEDE, telefoneCerto } from '../pacientes/diz';
+  import { separa } from './acha';
   import type { Parecida } from './parecida';
 
   /** Ficha nova: só o nome segura. O resto entra se a pessoa estiver com o documento na mão, ou depois. `jaTinha` diz que a pessoa escolheu uma ficha que a clínica já guardava. */
   const { nome: comeco = '', curto = false, botao = 'Criar a ficha', forte = true, onpronto }: { nome?: string; /** Só nome e telefone, dentro da página: o resto fica para a ficha. */ curto?: boolean; botao?: string; forte?: boolean; onpronto: (p: Paciente, jaTinha?: boolean) => void } = $props();
   // svelte-ignore state_referenced_locally
-  let nome = $state(comeco);
+  const dito = separa(comeco);
+  let nome = $state(dito.nome);
   let nascimento = $state('');
-  let telefone = $state('');
+  let telefone = $state(arruma(dito.telefone));
   let convenio = $state<Id | null>(null);
   let numero = $state('');
   let validade = $state('');
-  let mais = $state(false);
-  let doc = $state('');
+  let mais = $state(Boolean(dito.cpf));
+  let doc = $state(cpf(dito.cpf));
   const v = $state(lugarVazio());
   type Campo = 'nome' | 'nascimento' | 'telefone' | 'cpf';
   /** Cada erro fica no seu campo, e some quando a pessoa mexe nele. O que não é de campo nenhum vai no pé. */
