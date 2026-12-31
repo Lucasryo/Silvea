@@ -7,6 +7,7 @@
   import Mensagens from '../interno/Mensagens.svelte';
   import Mural from '../interno/Mural.svelte';
   import Passagens from '../interno/Passagens.svelte';
+  import { partesDe, type Aba } from '../interno/partes';
   import PopCanal from '../interno/PopCanal.svelte';
   import Tarefas from '../interno/Tarefas.svelte';
   import { le } from '../nucleo/api';
@@ -25,19 +26,15 @@
   import Pop from '../pecas/Pop.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
-  type Aba = 'conversas' | 'tarefas' | 'mensagens' | 'passagem' | 'mural' | 'respostas' | 'ia';
   let aMandar = $state<number | undefined>();
   // O número aparece antes de abrir a aba. Dentro dela, quem conta é a própria lista.
   if (sessao.pode('GerenciarCampanhas') && rota.pedacos[1] !== 'mensagens')
     void Promise.all([le<Lista<Mensagem>>('/mensagens'), le<Lista<Mensagem>>('/mensagens?situacao=aprovada')]).then(([a, b]) => (aMandar ??= a.itens.length + b.itens.length), () => {});
-  const ABAS = $derived<{ v: Aba; t: string; n?: number | undefined }[]>([
-    { v: 'conversas', t: 'Conversas', n: conversas.novos || undefined }, { v: 'tarefas', t: 'Tarefas' },
-    ...(sessao.pode('GerenciarCampanhas') ? [{ v: 'mensagens' as const, t: 'A mandar', n: aMandar || undefined }] : []),
-    { v: 'passagem', t: 'Passagem' }, { v: 'mural', t: 'Mural' },
-    ...(sessao.tem('api') && sessao.pode('EditarAgenda') ? [{ v: 'respostas' as const, t: 'Respostas' }] : []),
-    ...(decideIa() ? [{ v: 'ia' as const, t: 'Pedidos da IA', n: pedemIa.n || undefined }] : []),
-  ]);
-  const aba = $derived(ABAS.find((a) => a.v === rota.pedacos[1])?.v ?? 'conversas');
+  const NOMES: Record<Aba, string> = { conversas: 'Conversas', tarefas: 'Tarefas', mensagens: 'A mandar', passagem: 'Passagem', mural: 'Mural', respostas: 'Respostas', ia: 'Pedidos da IA' };
+  const ABAS = $derived(
+    partesDe(pal.sozinho, { mensagens: sessao.pode('GerenciarCampanhas'), respostas: sessao.tem('api') && sessao.pode('EditarAgenda'), ia: decideIa() }).map((v) => ({ v, t: NOMES[v], n: { conversas: conversas.novos, mensagens: aMandar, ia: pedemIa.n }[v as string] || undefined })),
+  );
+  const aba = $derived(ABAS.find((a) => a.v === rota.pedacos[1])?.v ?? ABAS[0]!.v);
   let largo = $state(innerWidth > 900);
   if (!conversas.canais) void conversas.busca();
   const pedido = $derived(rota.parametros.get('c'));
@@ -75,7 +72,7 @@
 
 <svelte:window onresize={() => (largo = innerWidth > 900)} />
 <h1 class="so-leitor">Recados</h1>
-<div class={['tela', aba, { dentro: aba === 'conversas' && aberta && (largo || pedido) }]}>
+<div class={['tela', aba, { dentro: aba === 'conversas' && aberta && (largo || pedido), nenhuma: conversas.canais?.length === 0 }]}>
   <Faixa>
     <Abas naFaixa nome="Parte" opcoes={ABAS} valor={aba} onmuda={(v) => rota.vai(v === 'conversas' ? '/interno' : `/interno/${v}`)} />
     <span class="cresce"></span>
@@ -224,7 +221,7 @@
     }
     .dentro > :global(.faixa),
     .dentro aside,
-    .tela:not(.dentro) .meio {
+    .tela:not(.dentro, .nenhuma) .meio {
       display: none;
     }
     .dentro .tres {
