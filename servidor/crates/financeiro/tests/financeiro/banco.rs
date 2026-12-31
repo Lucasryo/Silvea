@@ -14,17 +14,23 @@ use crate::{
 };
 
 #[derive(Default)]
-struct Dentro {
-    pix: Vec<Value>,
+pub struct Dentro {
+    pub pix: Vec<Value>,
     /// O que o banco responde quando não quer conversa.
     recusa: Option<(u16, &'static str)>,
     so_no_corpo: bool,
     pedidos: Vec<String>,
+    /// Atende e não responde, até alguém soltar.
+    pub preso: bool,
+    /// Quantas vezes perguntaram o que entrou, respondidas ou não.
+    pub perguntas: usize,
+    /// Desta página em diante, a lista do que entrou vem com esta resposta.
+    pub quebra: Option<(usize, u16, &'static str)>,
 }
 #[derive(Clone)]
-struct BancoFalso {
-    base: String,
-    d: Arc<Mutex<Dentro>>,
+pub struct BancoFalso {
+    pub base: String,
+    pub d: Arc<Mutex<Dentro>>,
 }
 
 async fn responde(d: Arc<Mutex<Dentro>>, r: Request) -> axum::response::Response {
@@ -32,6 +38,12 @@ async fn responde(d: Arc<Mutex<Dentro>>, r: Request) -> axum::response::Response
     let corpo: Bytes = axum::body::to_bytes(corpo, 1 << 20).await.unwrap();
     let corpo = String::from_utf8(corpo.to_vec()).unwrap();
     let quem = p.headers.get("authorization").map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
+    if p.uri.path() == "/v2/pix" {
+        d.lock().unwrap().perguntas += 1;
+        while d.lock().unwrap().preso {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
     let mut d = d.lock().unwrap();
     d.pedidos.push(format!("{} {} {corpo}", p.method, p.uri));
     if p.uri.path() == "/entra" {
@@ -71,6 +83,9 @@ async fn responde(d: Arc<Mutex<Dentro>>, r: Request) -> axum::response::Response
     let pix: Vec<&Value> = d.pix.iter().filter(|x| !com_marca || x["txid"].is_string()).collect();
     let pagina: usize =
         q.split("paginacao.paginaAtual=").nth(1).unwrap().split('&').next().unwrap().parse().unwrap();
+    if let Some((_, s, t)) = d.quebra.filter(|q| pagina >= q.0) {
+        return (StatusCode::from_u16(s).unwrap(), t).into_response();
+    }
     // Uma por página, para provar que lê todas.
     axum::Json(json!({
         "parametros": { "inicio": "x", "fim": "x", "paginacao": { "paginaAtual": pagina, "itensPorPagina": 1,
@@ -80,7 +95,7 @@ async fn responde(d: Arc<Mutex<Dentro>>, r: Request) -> axum::response::Response
     .into_response()
 }
 
-async fn sobe() -> BancoFalso {
+pub async fn sobe() -> BancoFalso {
     let d = Arc::new(Mutex::new(Dentro::default()));
     let porta = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", porta.local_addr().unwrap());
@@ -91,7 +106,7 @@ async fn sobe() -> BancoFalso {
 }
 
 impl BancoFalso {
-    fn cai(&self, numero: &str, marca: &Value, valor: &str) {
+    pub fn cai(&self, numero: &str, marca: &Value, valor: &str) {
         let agora =
             time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339).unwrap();
         self.d.lock().unwrap().pix.push(
@@ -104,14 +119,14 @@ impl BancoFalso {
         self.d.lock().unwrap().pix.last_mut().unwrap()["pagador"] =
             json!({ "cpf": "00000000000", "nome": nome });
     }
-    fn liga(&self, versao: i32) -> Value {
+    pub fn liga(&self, versao: i32) -> Value {
         json!({ "versao": versao, "endereco": format!("{}/v2/", self.base), "entrada": format!("{}/entra", self.base),
             "identificacao": "casa", "segredo": "segredo-do-banco", "pin": apoio::PIN })
     }
 }
 
 /// A clínica com chave e com o banco ligado.
-async fn ligada(dono: PgPool) -> (Palco, BancoFalso) {
+pub async fn ligada(dono: PgPool) -> (Palco, BancoFalso) {
     let (p, b) = (palco(dono).await, sobe().await);
     let chave = json!({ "versao": 0, "tipo": "email", "chave": "caixa@lumiar.exemplo", "nome": "Lumiar", "cidade": "Sao Paulo", "pin": apoio::PIN });
     p.certo(Gerencia, "PUT", "/pix", chave).await;
@@ -362,7 +377,7 @@ async fn ligada_a(p: &Palco, campo: &str, l: &Value) -> Value {
     let r = p.certo(Financeiro, "GET", &format!("/caixa?de={0}&ate={0}", p.hoje), Value::Null).await;
     r["itens"].as_array().unwrap().iter().find(|x| x[campo] == l["id"]).cloned().unwrap_or(Value::Null)
 }
-async fn do_caixa(p: &Palco) -> (i64, i64) {
+pub async fn do_caixa(p: &Palco) -> (i64, i64) {
     let r = p.certo(Financeiro, "GET", &format!("/caixa?de={0}&ate={0}", p.hoje), Value::Null).await;
     (r["somas"]["entrou"].as_i64().unwrap(), r["somas"]["a_entrar"].as_i64().unwrap())
 }

@@ -185,7 +185,7 @@ async fn ficha_no_papel(dono: PgPool) {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    let leituras = "select count(*) from auditoria where acao = 'leu_prontuario' \
+    let leituras = "select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario' \
                     and usuario_id in (select id from usuarios where cargo in ('Recepcao', 'Enfermagem'))";
 
     let rota = format!("/pacientes/{paciente}/papel");

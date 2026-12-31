@@ -40,27 +40,31 @@
   let grande = $state<HTMLElement>();
   let titulo = $state<HTMLElement>();
   let vez = 0;
-  const FIM = somaDias(hoje, 60);
+  /** Ninguém marca para depois de 60 dias. */
+  const LONGE = 60;
+  const FIM = somaDias(hoje, LONGE);
   const nomeDe = (id: Id): string => tipo?.profissionais.find((p) => p.id === id)?.nome ?? '';
   $effect(() => tela.agua(feito ? 1.06 : escolha ? 0.44 : tipo ? 0.12 : 0.2));
 
-  /** Anda semana a semana até ter o que mostrar. Agenda cheia não vira tela vazia. */
+  /** Olha a semana e, se ela tem pouco, o resto do prazo de uma vez: agenda cheia não vira tela vazia nem nove esperas. */
   async function busca(de: Dia, junta = false): Promise<void> {
     const eu = ++vez;
     if (!junta) [dias, aberto] = [[], null];
     buscando = true;
     erro = '';
     let ate: Dia | null = de;
+    let n = 7;
     const antes = dias.length;
     try {
       while (ate && dias.length < antes + 3) {
         const d: Dia = ate;
-        const r = await insiste(() => chama<{ itens: Vaga[] }>('POST', '/vagas', { tipo_id: tipo!.id, ...(com && { profissional_id: com }), de: d }), (e) => (tela.semRede = e));
+        const r = await insiste(() => chama<{ itens: Vaga[] }>('POST', '/vagas', { tipo_id: tipo!.id, ...(com && { profissional_id: com }), de: d, ...(n !== 7 && { dias: n }) }), (e) => (tela.semRede = e));
         if (eu !== vez) return;
         const p = porDia(r.itens, clinica.fuso);
         dias = [...dias, ...p.dias];
         aberto ??= p.dias[0]?.dia ?? null;
-        ate = p.continua ?? somaDias(d, 7);
+        ate = p.continua ?? somaDias(d, n);
+        n = p.continua ? 7 : LONGE - 6;
         if (ate > FIM) ate = null;
       }
       proximo = ate;

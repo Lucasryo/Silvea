@@ -1,5 +1,10 @@
 //! As rotinas com o relógio na mão do teste: o dia é inventado, longe no futuro, e a hora é a que o teste diz.
 #![allow(clippy::unwrap_used, clippy::needless_pass_by_value)]
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering::Relaxed},
+};
+
 use apoio::Banca;
 use axum::http::StatusCode as S;
 use nucleo::{Cargo, novo_id};
@@ -719,18 +724,6 @@ async fn regra_com_passos_vai_e_volta(dono: PgPool) {
     )
     .await;
     nao(json!({ "quando": "r_falta", "acao": "rotina", "passos": [{ "min": 60, "fazer": "mensagem", "texto": "Oi {fulano}" }] }), "lacuna").await;
-
-    // Já agiu: criar não se desfaz mais, e a barra diz o que fazer.
-    let passo: Uuid =
-        sqlx::query_scalar("select id from passos where clinica_id = $1 order by id limit 1 offset 1")
-            .bind(b.casas[0].id)
-            .fetch_one(&b.dono)
-            .await
-            .unwrap();
-    let nair = gente(&b, "Nair Coelho", Some("5511988887777")).await;
-    marca(&b, nair, AMANHA, "marcado").await;
-    corre(&b, TARDE).await;
-    let _ = passo;
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -1149,4 +1142,72 @@ async fn desfazer_nao_liga_duas_rotinas_iguais(dono: PgPool) {
             .unwrap();
     assert_eq!((ligadas, &v["pode"]), (1, &json!(false)), "{v}");
     assert!(v["por_que_nao"].as_str().unwrap().contains("ocupado"), "{v}");
+}
+
+/// Conta as idas ao banco: o `sqlx` escreve uma linha de registro por comando.
+#[derive(Clone, Default)]
+struct Idas(Arc<AtomicUsize>);
+
+impl tracing::Subscriber for Idas {
+    fn enabled(&self, m: &tracing::Metadata<'_>) -> bool {
+        m.target() == "sqlx::query"
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, e: &tracing::Event<'_>) {
+        // Conexão que nasce no meio da conta traz o preparo dela: não é ida da rotina.
+        let mut preparo = false;
+        e.record(&mut |c: &tracing::field::Field, v: &dyn std::fmt::Debug| {
+            preparo |= c.name() == "summary" && format!("{v:?}").contains("set role");
+        });
+        if !preparo {
+            self.0.fetch_add(1, Relaxed);
+        }
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// Uma volta: quantos passos deu e quantas idas ao banco custou.
+async fn volta(b: &Banca, agora: OffsetDateTime) -> (usize, usize) {
+    sqlx::query("update rotina_vez set proxima = '-infinity'").execute(&b.dono).await.unwrap();
+    let idas = Idas::default();
+    // Dois ouvintes vivos: com um só, o `tracing` pergunta ao teste que roda ao lado, que não ouve nada, e a conta dá zero.
+    let _outro = tracing::Dispatch::new(idas.clone());
+    let _conta = tracing::subscriber::set_default(idas.clone());
+    let n = passa_rotinas(&b.app, agora).await.unwrap();
+    (n, idas.0.load(Relaxed))
+}
+
+/// A volta de cinco em cinco minutos só lê o que vai usar. Sem caso eram 13 idas, com caso e nada a mandar eram 14.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn volta_sem_nada_na_hora_custa_pouco(dono: PgPool) {
+    let b = banca(dono).await;
+    liga(&b, "r_confirma", "prepara").await;
+    corre(&b, TARDE).await;
+    let sem_caso = volta(&b, TARDE).await;
+    let nair = gente(&b, "Nair Coelho", Some("5511988887777")).await;
+    marca(&b, nair, AMANHA, "marcado").await;
+    let cedo = volta(&b, TARDE - Duration::hours(2)).await;
+    let noite = volta(&b, TARDE + Duration::hours(6)).await;
+    let manda = volta(&b, TARDE).await;
+    let feita = volta(&b, TARDE + Duration::minutes(5)).await;
+    assert_eq!((sem_caso, cedo, noite, manda, feita), ((0, 9), (0, 12), (0, 12), (1, 17), (0, 12)));
+    // A consulta foi para longe e não há mais caso nenhum: o que esperava o sim ainda sai da fila.
+    sqlx::query(
+        "update compromissos set inicio = inicio + interval '90 days', fim = fim + interval '90 days'",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    volta(&b, TARDE + Duration::minutes(10)).await;
+    assert_eq!(conta(&b, PRONTAS).await, 0, "o horário mudou");
+
+    for q in ["r_falta", "r_vaga", "r_orcamento", "r_conta", "r_aniversario", "r_preparo", "r_retorno"] {
+        liga(&b, q, "prepara").await;
+    }
+    assert_eq!(volta(&b, TARDE + Duration::minutes(15)).await, (0, 46), "com oito rotinas eram 76");
 }

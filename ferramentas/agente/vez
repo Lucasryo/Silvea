@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Comando pesado espera a vez, para dois agentes não compilarem na mesma memória.
+#   ferramentas/agente/vez cargo build --locked -p silvea
+# Só entra quando há vaga e memória livre. Sai com o código do comando e repassa o sinal que receber.
+# VEZ_VAGAS=1 manda no número de vagas, e VEZ_PESO na memória que cada um pede, em MB. VEZ_PASTA separa a fila, e só o teste usa.
+set -u
+[ $# -gt 0 ] || { echo 'uso: vez <comando...>' >&2; exit 2; }
+
+# Já está dentro de uma vaga: pedir outra travaria os dois. Sem as peças do Linux (Windows, Mac), corre sem fila.
+[ -z "${VEZ_DENTRO:-}" ] || exec "$@"
+for x in flock setpriv; do
+  command -v $x >/dev/null || { echo "vez: sem $x nesta máquina, corre sem fila" >&2; exec "$@"; }
+done
+
+# Sobra para o Postgres, o servidor de pé, o navegador e o próprio agente.
+SOBRA=3072
+
+# Dentro de um contêiner, o limite dele vale mais do que a memória da máquina.
+teto() { local m; m=$(cat /sys/fs/cgroup/memory.max 2>/dev/null); [[ $m =~ ^[0-9]+$ ]] && echo $((m / 1048576)) || echo 9999999; }
+mem() { awk -v k="$1:" '$1 == k { print int($2 / 1024) }' /proc/meminfo; }
+menor() { echo $(($1 < $2 ? $1 : $2)); }
+livre() {
+  local t l; t=$(teto); l=$(mem MemAvailable)
+  [ "$t" = 9999999 ] || l=$(menor "$l" $((t - $(cat /sys/fs/cgroup/memory.current) / 1048576 + $(awk '$1 == "inactive_file" { print int($2 / 1048576) }' /sys/fs/cgroup/memory.stat))))
+  echo "$l"
+}
+
+# Medido: `cargo build --locked -p silvea` do zero, com 4 trabalhos, chegou a 3,9 GB. Dá 1 GB por trabalho do cargo.
+total=$(($(menor "$(mem MemTotal)" "$(teto)") - SOBRA))
+cabem=$((total / 1024 > 1 ? total / 1024 : 1))
+trabalhos=$(menor "$(nproc)" $cabem)
+# Muito núcleo e pouca memória: 12 trabalhos em 7,7 GB derrubam a máquina com uma compilação só.
+[ "$trabalhos" -ge "$(nproc)" ] || export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$trabalhos}
+PESO=${VEZ_PESO:-$((trabalhos * 1024))}
+
+# Uma compilação já enche os núcleos: a segunda vaga é para o comando curto não esperar a longa, e pede 2 núcleos para cada.
+vagas=${VEZ_VAGAS:-$(menor $((total / PESO)) $(($(nproc) / 2)))}
+[ "$vagas" -ge 1 ] 2>/dev/null || vagas=1
+
+# Fora de $TMPDIR, que muda de uma sessão para outra: a fila é da máquina.
+pasta=${VEZ_PASTA:-/tmp/silvea-vez-$UID}
+mkdir -p "$pasta" || exit 1
+
+# Só o primeiro da fila procura vaga, então quem chegou antes entra antes. O dono morreu, o sistema solta a trava sozinho.
+t0=$EPOCHREALTIME
+exec 8<>"$pasta/fila"
+flock -n 8 || { echo "vez: na fila ($vagas vagas)" >&2; flock 8; }
+minha='' avisou=''
+while :; do
+  ocupadas=0
+  for ((i = 1; i <= vagas; i++)); do
+    if [ -z "$minha" ]; then
+      exec 9<>"$pasta/$i"
+      flock -n 9 && minha=$i || ocupadas=$((ocupadas + 1))
+    elif [ $i != "$minha" ]; then
+      flock -n "$pasta/$i" true || ocupadas=$((ocupadas + 1))
+    fi
+  done
+  # Sozinho, entra mesmo com pouca memória: esperar não a traria de volta.
+  if [ -n "$minha" ] && { [ $ocupadas = 0 ] || [ "$(livre)" -ge $PESO ]; }; then break; fi
+  [ -n "$avisou" ] || echo "vez: esperando $([ -n "$minha" ] && echo "memória, $(livre) MB livres" || echo "vaga, $ocupadas de $vagas em uso: $(cat "$pasta"/[0-9]* 2>/dev/null | paste -sd';')")" >&2
+  avisou=1
+  sleep 0.3 8>&- 9>&-
+done
+printf '%s (%s)\n' "${*:1:2}" $$ >"$pasta/$minha"
+exec 8>&-
+espera=$(((${EPOCHREALTIME/[.,]/} - ${t0/[.,]/}) / 100000))
+echo "vez: esperou $((espera / 10)),$((espera % 10)) s, vaga $minha de $vagas" >&2
+
+# A trava fica só aqui (9>&-): servidor que o comando deixar de pé não segura a vaga.
+# Se este processo morrer à força, o comando cai junto, senão correria sem vaga. E o Ctrl C volta a valer, que o & desliga.
+VEZ_DENTRO=1 env --default-signal=INT,QUIT setpriv --pdeathsig TERM "$@" <&0 9>&- &
+filho=$!
+for s in INT TERM HUP QUIT; do trap "sinal=1; kill -$s $filho 2>/dev/null" $s; done
+while :; do
+  sinal=''
+  wait $filho
+  codigo=$?
+  [ -n "$sinal" ] || break
+done
+: >"$pasta/$minha"
+exit $codigo

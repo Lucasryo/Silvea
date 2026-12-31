@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { le } from '../../nucleo/api';
 import { sessao } from '../../nucleo/sessao.svelte';
 import { diaFalado, partes as emPartes } from '../../nucleo/tempo';
@@ -77,7 +78,12 @@ export class Vivo {
     else if (id === 'imagens') this.imagens = await le<DoPaciente>(`/pacientes/${this.paciente}/imagens`);
     else if (id === 'calculos') {
       const { Contas } = await import('../calculos/estado.svelte');
-      await (this.contas ??= new Contas(this.paciente)).le();
+      if (!this.contas) {
+        this.contas = new Contas(this.paciente);
+        // Os números que o texto já traz entram no primeiro pedido, e não num segundo logo atrás.
+        await tick();
+      }
+      await this.contas.le();
     }
     else if (id === 'pes') this.pes = await this.#itens<Achado>('pes');
     else if (id === 'garganta') this.garganta = await le(`/pacientes/${this.paciente}/mapas/garganta`);

@@ -3,11 +3,21 @@
 
 mod comum;
 
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering::Relaxed},
+};
+
 use axum::http::StatusCode;
-use comum::{codigo, com, palco};
+use comum::{Palco, codigo, com, palco};
 use nucleo::{Cargo, novo_id};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tracing::{
+    Event, Metadata, Subscriber,
+    span::{Attributes, Id, Record},
+};
+use uuid::Uuid;
 
 async fn liga(p: &comum::Palco, modulo: &str) {
     sqlx::query("insert into modulos_clinica (clinica_id, modulo, estado) values ($1, $2, 'ligado') on conflict do nothing")
@@ -56,13 +66,15 @@ async fn quem_precisava_voltar_e_nao_marcou(dono: PgPool) {
     assert_eq!(p.b.volta(0, Recepcao, passo, "desfazer").await.0, StatusCode::OK);
     assert_eq!(lista(0, Recepcao).await.1["itens"].as_array().unwrap().len(), 1);
     // Prazo longo: aparece no dia da visita, para marcar na saída, e volta quando faltarem 14 dias.
-    for (atras, n) in [(0, 1), (3, 0)] {
+    // Prazo vencido há mais de 180 dias só aparece se a visita é de hoje.
+    for (atras, prazo, n) in [(0, -200, 1), (3, -200, 0), (0, 45, 1), (3, 45, 0)] {
         sqlx::query(
             "update compromissos set inicio = now() - $2 * interval '1 day', fim = now() - $2 * interval '1 day' + interval '30 minutes', \
-                    retorno_em = (now() at time zone 'America/Sao_Paulo')::date + 45 where id = $1",
+                    retorno_em = (now() at time zone 'America/Sao_Paulo')::date + $3 where id = $1",
         )
         .bind(id)
         .bind(atras)
+        .bind(prazo)
         .execute(&p.b.dono)
         .await
         .unwrap();
@@ -235,4 +247,135 @@ async fn vagas_respeitam_o_horario_da_clinica(dono: PgPool) {
         .unwrap();
     assert_eq!(vagas("2033-03-07").await, ["2033-03-07T11:00:00Z", "2033-03-07T11:30:00Z"]);
     assert!(vagas("2033-03-06").await.is_empty());
+}
+
+/// Conta as idas ao banco: o `sqlx` escreve uma linha de registro por comando.
+#[derive(Clone, Default)]
+struct Idas(Arc<AtomicUsize>);
+
+impl Subscriber for Idas {
+    fn enabled(&self, m: &Metadata<'_>) -> bool {
+        m.target() == "sqlx::query"
+    }
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+    fn event(&self, e: &Event<'_>) {
+        // Conexão que nasce no meio da conta traz o preparo dela: não é ida do pedido.
+        let mut preparo = false;
+        e.record(&mut |c: &tracing::field::Field, v: &dyn std::fmt::Debug| {
+            preparo |= c.name() == "summary" && format!("{v:?}").contains("set role");
+        });
+        if !preparo {
+            self.0.fetch_add(1, Relaxed);
+        }
+    }
+    fn enter(&self, _: &Id) {}
+    fn exit(&self, _: &Id) {}
+}
+
+/// O que a prévia de uma série diz de cada data: por que não cabe e os livres mais perto, na hora da clínica.
+async fn previa(p: &Palco, corpo: Value) -> Vec<String> {
+    let c = p.b.casas[0].profissional;
+    let corpo = com(json!({ "profissional_id": c, "tipo_id": p.tipos[0] }), corpo);
+    let (st, v) = p.b.pede(0, Cargo::Recepcao, "POST", "/agenda/series/ver", Some(corpo)).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let hora = |v: &Value| {
+        use time::format_description::well_known::Rfc3339;
+        let t =
+            time::OffsetDateTime::parse(v.as_str().unwrap(), &Rfc3339).unwrap() - time::Duration::hours(3);
+        format!("{:02}/{:02} {:02}:{:02}", t.day(), u8::from(t.month()), t.hour(), t.minute())
+    };
+    let uma = |i: &Value| {
+        let perto: Vec<String> = i["perto"].as_array().unwrap().iter().map(|v| hora(&v["inicio"])).collect();
+        format!("{} {}: {}", hora(&i["inicio"]), i["por_que"].as_str().unwrap_or("livre"), perto.join(", "))
+    };
+    v["itens"].as_array().unwrap().iter().map(uma).collect()
+}
+
+/// As datas que não cabem se procuram todas de uma vez. O que sai é o mesmo de procurar uma por uma.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn previa_da_serie_acha_os_mesmos_livres(dono: PgPool) {
+    let p = palco(dono).await;
+    let casa = &p.b.casas[0];
+    let semanas = json!({ "inicio": "2033-03-07T13:00:00Z", "cada_dias": 7, "vezes": 8 });
+    // Sem expediente não há para onde ir.
+    assert!(previa(&p, semanas.clone()).await.iter().all(|i| i.ends_with("fora_do_horario: ")));
+    p.expediente(480, 720).await;
+    p.expediente(840, 1080).await;
+    let ocupa = async |quem: Uuid, sala: Option<Uuid>, de: &str, min: i32| {
+        sqlx::query(
+            "insert into compromissos (clinica_id, id, paciente_id, profissional_id, sala_id, tipo_id, inicio, fim, criado_por) \
+             values ($1, $2, $3, $4, $5, $6, $7::timestamptz, $7::timestamptz + make_interval(mins => $8), $9)",
+        )
+        .bind(casa.id)
+        .bind(novo_id())
+        .bind(casa.paciente)
+        .bind(quem)
+        .bind(sala)
+        .bind(p.tipos[0])
+        .bind(de)
+        .bind(min)
+        .bind(casa.pessoas[&Cargo::Recepcao].id)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    };
+    let fecha = async |quem: Option<Uuid>, de: &str, ate: &str| {
+        sqlx::query("insert into bloqueios (clinica_id, id, profissional_id, inicio, fim, motivo, criado_por) values ($1, $2, $3, $4::timestamptz, $5::timestamptz, 'Fechado', $6)")
+            .bind(casa.id).bind(novo_id()).bind(quem).bind(de).bind(ate).bind(casa.pessoas[&Cargo::Recepcao].id)
+            .execute(&p.b.dono).await.unwrap();
+    };
+    let eu = casa.profissional;
+    // Uma pessoa às 10h, um feriado, um dia cheio, a manhã fechada só para ela, a sala com outro, e mais dois ocupados.
+    ocupa(eu, None, "2033-03-14T13:00:00Z", 30).await;
+    fecha(None, "2033-03-21T03:00:00Z", "2033-03-22T03:00:00Z").await;
+    ocupa(eu, None, "2033-03-28T10:00:00Z", 720).await;
+    fecha(Some(eu), "2033-04-04T11:00:00Z", "2033-04-04T15:00:00Z").await;
+    ocupa(p.davi, Some(casa.sala), "2033-04-11T13:10:00Z", 40).await;
+    ocupa(eu, None, "2033-04-18T12:30:00Z", 90).await;
+    ocupa(eu, None, "2033-04-25T13:00:00Z", 30).await;
+    let certo = [
+        "07/03 10:00 livre: ",
+        "14/03 10:00 ocupado: 14/03 09:00, 14/03 09:30, 14/03 10:30, 14/03 11:00",
+        "21/03 10:00 bloqueado: 20/03 16:00, 20/03 16:30, 20/03 17:00, 20/03 17:30",
+        "28/03 10:00 ocupado: 27/03 16:00, 27/03 16:30, 27/03 17:00, 27/03 17:30",
+        "04/04 10:00 bloqueado: 04/04 14:00, 04/04 14:30, 04/04 15:00, 04/04 15:30",
+        "11/04 10:00 ocupado: 11/04 09:00, 11/04 09:30, 11/04 10:50, 11/04 11:20",
+        "18/04 10:00 ocupado: 18/04 08:30, 18/04 09:00, 18/04 11:00, 18/04 11:30",
+        "25/04 10:00 ocupado: ",
+    ];
+    assert_eq!(previa(&p, semanas.clone()).await, certo);
+    // Seis datas procuram lugar, e o banco é chamado para abrir, conferir, procurar e fechar.
+    let idas = Idas::default();
+    // Dois ouvintes vivos: com um só, o `tracing` pergunta ao teste que roda ao lado, que não ouve nada, e a conta dá zero.
+    let outro = tracing::Dispatch::new(idas.clone());
+    let conta = tracing::subscriber::set_default(idas.clone());
+    previa(&p, semanas).await;
+    drop((conta, outro));
+    assert_eq!(idas.0.load(Relaxed), 4);
+
+    // A primeira tem outro tempo, e as outras são de outro serviço. Dias seguidos olham quase os mesmos dias.
+    let longo = novo_id();
+    sqlx::query("with t as (insert into tipos_atendimento (clinica_id, id, nome, duracao_min) values ($1, $2, 'Sessão', 50)) \
+                 insert into profissional_tipos (clinica_id, profissional_id, tipo_id) values ($1, $3, $2)")
+        .bind(casa.id).bind(longo).bind(eu).execute(&p.b.dono).await.unwrap();
+    let dias =
+        ["2033-03-14T13:00:00Z", "2033-03-21T13:00:00Z", "2033-03-28T13:00:00Z", "2033-03-29T10:00:00Z"];
+    let duas = json!({ "inicios": dias, "duracao_min": 20, "depois_tipo_id": longo });
+    let v = previa(&p, duas).await;
+    let certo = [
+        "14/03 10:00 ocupado: 14/03 09:20, 14/03 09:40, 14/03 10:30, 14/03 10:50",
+        "21/03 10:00 bloqueado: 20/03 14:00, 20/03 14:50, 20/03 15:40, 20/03 16:30",
+        "28/03 10:00 ocupado: 27/03 14:00, 27/03 14:50, 27/03 15:40, 27/03 16:30",
+        "29/03 07:00 fora_do_horario: 29/03 08:00, 29/03 08:50, 29/03 09:40, 29/03 10:30",
+    ];
+    assert_eq!(v, certo);
+    let mut uma = previa(&p, json!({ "inicios": [dias[0]], "duracao_min": 20 })).await;
+    for d in &dias[1..] {
+        uma.extend(previa(&p, json!({ "inicios": [d], "tipo_id": longo })).await);
+    }
+    assert_eq!(v, uma, "cada data sozinha diz o mesmo");
 }

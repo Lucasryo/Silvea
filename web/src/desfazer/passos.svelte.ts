@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { ErroApi, le, pede, quandoFizer, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
@@ -29,6 +30,16 @@ class Passos {
   aoVoltar(f: () => void): () => void {
     this.#ouvem.add(f);
     return () => this.#ouvem.delete(f);
+  }
+
+  /** Para a tela que já abriu com o que está guardado: só o passo dado depois dela pede outra leitura. Chame ao montar. */
+  aoPassar(f: () => void): void {
+    let vez = untrack(() => this.vez);
+    $effect(() => {
+      if (this.vez === vez) return;
+      vez = this.vez;
+      untrack(f);
+    });
   }
 
   liga(): () => void {

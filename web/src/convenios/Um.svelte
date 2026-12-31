@@ -35,7 +35,7 @@
   const f = new Fonte(() => le<Ficha>(`/convenios/${id}`));
   const m = new Fonte(async () => {
     const p = `de=${de}&ate=${ate}`, q = quando;
-    const [n, l] = await Promise.all([le<Numeros>(`/convenios/${id}/numeros?${p}`), tudo<LinhaDele>(`/convenios/${id}/extrato?${p}`)]);
+    const [n, l] = await Promise.all([le<Numeros>(`/convenios/${id}/numeros?${p}`), tudo<LinhaDele>(`/convenios/${id}/extrato?${p}&limite=3000`)]);
     return { n, l: l.itens, quando: q };
   });
   $effect(() => {
@@ -46,7 +46,16 @@
     void [id, de, ate];
     if (noTempo) untrack(() => void m.busca());
   });
-  $effect(() => vigia(['convenio', 'producao', 'glosa', 'caixa', 'compromisso'], () => {
+  /** Horário que muda só mexe nas consultas e nas faltas. O extrato pode ter muitas páginas, e o formulário aberto fica como está. */
+  let ida = 0;
+  async function soOsNumeros(): Promise<void> {
+    const era = m.dado, v = ++ida;
+    if (!era || m.indo) return m.busca();
+    const n = await le<Numeros>(`/convenios/${id}/numeros?de=${de}&ate=${ate}`).catch(() => null);
+    if (n && v === ida && m.dado === era) m.dado = { ...era, n };
+  }
+  $effect(() => vigia(['convenio', 'producao', 'glosa', 'caixa', 'compromisso'], (quais) => {
+    if (quais.every((q) => q === 'compromisso')) return void (noTempo && soOsNumeros());
     if (noTempo) void m.busca();
     if (!sujo) void f.busca().then(() => vez++);
   }));

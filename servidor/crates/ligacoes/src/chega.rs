@@ -511,11 +511,16 @@ impl Recebida {
     }
 }
 
+/// Quem tem este telefone sai da busca de paciente, que guarda os quatro últimos números de cada um. Pela segurança por
+/// linha, o índice do telefone não serve aqui, e cada resposta lia todos os pacientes da clínica. O `offset 0` é a regra 10
+/// do banco em `docs/OTIMIZACAO.md`.
 macro_rules! recebida {
     ($depois:literal) => {
         concat!(
             "select r.id, r.telefone, r.texto, r.quando, r.sugere, r.sugestao, r.compromisso_id, c.inicio, c.situacao, r.lida_em, r.versao, \
-                    array(select jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome), 'telefone', p.telefone) from pacientes p \
+                    array(select jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome), 'telefone', p.telefone) \
+                          from (select right(fim_do_telefone(r.telefone), 4) as fim offset 0) k join paciente_palavras w on w.palavra = k.fim \
+                          join pacientes p on p.clinica_id = w.clinica_id and p.id = w.paciente_id \
                           where p.clinica_id = r.clinica_id and p.telefone is not null and p.junto_de is null \
                             and fim_do_telefone(p.telefone) = fim_do_telefone(r.telefone) order by p.id limit 5) as pessoas \
              from mensagens_recebidas r left join compromissos c on c.clinica_id = r.clinica_id and c.id = r.compromisso_id ",
@@ -730,5 +735,28 @@ mod testes {
         let l = noticias(&v, "1");
         assert_eq!(l.iter().map(Noticia::evento).collect::<Vec<_>>(), ["s/failed/wamid.A", "m/wamid.B"]);
         assert!(!serde_json::to_string(&l).unwrap_or_default().contains("Nair"));
+    }
+
+    /// Os quatro últimos números têm de entrar na busca do índice. Se virarem filtro, cada resposta lê a clínica inteira.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn a_caixa_procura_pelo_telefone(dono: sqlx::PgPool) {
+        let mut tx = dono.begin().await.unwrap();
+        sqlx::raw_sql(
+            "set local role silvea_app; set local enable_seqscan = off; set local enable_bitmapscan = off",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let plano: Vec<String> =
+            sqlx::query_scalar(concat!("explain (costs off) ", recebida!("where r.id = $1")))
+                .bind(novo_id())
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        assert!(
+            plano.iter().any(|l| l.contains("Index Cond") && l.contains("palavra = ")),
+            "{}",
+            plano.join("\n")
+        );
     }
 }

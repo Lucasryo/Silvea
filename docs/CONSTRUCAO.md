@@ -48,18 +48,31 @@ Valem para gente e para agente. Quem quebrar uma regra explica no pedido de muda
 - Teste que falha às vezes é defeito. Não se pula nem se desliga.
 - Mexeu em tela: `NODE_PATH=$(npm root -g) node ferramentas/robo.js --telas=agenda` anda por ela como cada cargo, nas cinco larguras e só com o teclado, num banco só dele, e sai com 1 se achar algo torto. Sem `--telas` vê o sistema inteiro. Fica fora do CI, que passa por todas as telas de outro jeito.
 
+## Mais de um agente na mesma máquina
+- Comando pesado (cargo, `npm run build`, vitest, navegador) vai por `ferramentas/agente/vez <comando>`: espera vaga e memória, na ordem de chegada. Uma compilação do zero chegou a 3,9 GB com 4 trabalhos, 1 GB por trabalho. Em 16 GB e 4 núcleos são 2 vagas; em 7,7 GB, 1 vaga e o cargo com no máximo 4 trabalhos.
+- Um vigia do CI por commit (`gh run watch --exit-status`, em segundo plano). Nada de `sleep` com `grep` à mão: quem roda em segundo plano avisa quando acaba.
+
+## Agente procurando e provando
+- Prova avulsa no navegador usa `ferramentas/agente/prova.js`: acha o Playwright, entra na clínica e, se o botão não existe, para em 2 s dizendo os que existem e o caminho da foto. O modo de usar está no alto do arquivo.
+- Procure com `git grep`, nunca `grep -r` na raiz ou em `servidor`: ele lê também a pasta de compilação, de 18 GB, e leva até 2 minutos no lugar de 0,02 s.
+
 ## CI
 Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo, e "Tudo verde" espera por todos:
 1. **Regras da casa**: `node ferramentas/ci/confere.mjs`, um segundo. É a parte das skills de auditoria que uma máquina sabe conferir. Rode antes de enviar.
 2. **Formatação e clippy**, sem aviso.
-3. **Testes do servidor**, com Postgres. `ferramentas/ci/molde.sh` põe as migrações uma vez no molde do banco, e cada teste nasce pronto.
+3. **Testes do servidor**, com Postgres. `ferramentas/ci/molde.sh` põe as migrações uma vez no molde do banco, e cada teste nasce pronto. São quatro máquinas, cada uma com os crates que `ferramentas/ci/parte.sh` diz: compila só o seu e roda todos juntos, com o nextest. Crate novo entra sozinho na última.
 4. **Web**: tipos, testes, montagem e orçamento de peso.
-5. **Migrações e carga**: do zero, em cima do banco de antes, a cópia avulsa que sai e volta, e a versão curta do teste de 1200 pessoas, com limite de tempo de resposta.
-6. **Segurança**: dependência com falha conhecida e segredo no código.
-7. **Telas** (`telas.yml`): sobe o sistema com os exemplos e passa pela clínica de cada profissão, no computador e no celular, com `volta.js` e `responsivo.js`. As capturas ficam guardadas só quando falha. Toda noite, na `main`, vão os outros tamanhos, as janelas e a consulta aberta.
+5. **Montagem** (`monta.yml`): o servidor numa máquina e as telas em outra, uma vez só, para as migrações, a carga e as telas usarem. Quem precisar do sistema pronto num trabalho novo baixa daqui, em vez de montar de novo.
+6. **Migrações e carga**: do zero, em cima do banco de antes, a cópia avulsa que sai e volta, e a versão curta do teste de 1200 pessoas, com limite de tempo de resposta. O nosso código vai sem otimização, então aqui ele responde mais devagar do que no ar, contra a mesma meta.
+7. **Segurança**: dependência com falha conhecida e segredo no código.
+8. **Telas** (`telas.yml`): sobe o sistema com os exemplos e passa pela clínica de cada profissão, no computador e no celular, com `volta.js` e `responsivo.js`. São seis máquinas, cada uma com um terço das pessoas, e nela os dois roteiros correm ao mesmo tempo. As capturas ficam guardadas só quando falha. Toda noite, na `main`, vão os outros tamanhos, as janelas e a consulta aberta.
+
+Ramo `claude/` roda só no envio, sem a `main` junto, e o pedido de junção não repete. As migrações dele se comparam sempre com a `main`, e não com o envio anterior. Antes de juntar, traga a `main` para o ramo, envie e espere "Tudo verde" nesse último commit; se ela andou depois disso, repita. Android e Ponte só olham os arquivos deles, e por isso rodam nos dois.
+
+Programa do Ubuntu num trabalho se instala por `ferramentas/ci/pacotes.sh`, que guarda os pacotes: o espelho às vezes anda tão devagar que segura uma máquina por minutos.
 
 ### Regra nova
-- Fica em `ferramentas/ci`, num dos arquivos por assunto: `banco`, `servidor`, `telas`, `documentos`, `esteira`. Lê texto, não instala nada e diz arquivo, linha e conserto.
+- Fica em `ferramentas/ci`, num dos arquivos por assunto: `banco`, `servidor`, `telas`, `documentos`, `esteira` e `pares`, que é o que mora em dois lugares (tabela nova, rota que grava, permissão, frase, aviso) e avisa antes do teste de verdade, sem tomar o lugar dele. Lê texto, não instala nada e diz arquivo, linha e conserto.
 - Entra só se pegar o erro e não acusar o que está certo. As duas coisas se provam em `prova.test.mjs`, que quebra a regra na memória. Falso alarme ensina a ignorar o vermelho.
 - Se um teste ao lado do código dá conta, é lá que mora. Se pede julgamento, fica na skill.
 - Exceção se escreve na lista da regra, com motivo. A que não serve mais também é acusada.
@@ -73,7 +86,7 @@ A regra "Travas da esteira" cobra de todo trabalho novo:
 - arquivo baixado com a soma conferida.
 
 ## Entrega
-- `ensaio.yml` monta as imagens de verdade e roda `entrega/ensaio.sh`: instala do zero, entra por https, troca de versão com gente usando, volta no tempo e perde a máquina. Vermelho ali é entrega quebrada, mesmo com o CI verde.
+- `ensaio.yml` monta as imagens de verdade, uma vez só, e roda nela os dois ensaios, `ensaio-reserva.sh` numa máquina e `ensaio.sh` em outra. As dependências do Rust são uma etapa à parte do `Dockerfile`, que só refaz quando muda um `Cargo.toml` ou o `Cargo.lock`. Na `main` a imagem sai com toda a otimização, igual à que vai para o ar; nos ramos, com menos, para o ensaio começar antes. O `entrega/ensaio.sh`: instala do zero, entra por https, troca de versão com gente usando, volta no tempo e perde a máquina. Vermelho ali é entrega quebrada, mesmo com o CI verde.
 - A `main` verde gera uma imagem com o número do commit. O servidor recebe só o programa pronto, nunca o código.
 - Migração corre antes da troca e é compatível com a versão que está no ar: primeiro acrescenta, depois usa, e só numa entrega seguinte remove. Assim voltar atrás é ligar a imagem anterior.
 - Índice em tabela grande: `create index concurrently`, em migração própria.

@@ -1,16 +1,20 @@
 // Deixa .br e .gz prontos ao lado de cada arquivo: o servidor só entrega, não comprime na hora.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { brotliCompress, constants, gzip } from 'node:zlib';
 
+const [aperta, encolhe] = [promisify(brotliCompress), promisify(gzip)];
 const pasta = fileURLToPath(new URL('../dist/', import.meta.url));
-for (const nome of readdirSync(pasta, { recursive: true })) {
-  if (!/\.(js|css|html|svg|json|bin|txt)$/.test(nome)) continue;
+const fila = readdirSync(pasta, { recursive: true });
+const um = async (nome) => {
+  if (!/\.(js|css|html|svg|json|bin|txt)$/.test(nome)) return;
   const b = readFileSync(pasta + nome);
   // Os quadros do site já chegam comprimidos, um por um.
-  if (b.length < 200 || b.subarray(0, 4).toString() === 'SQ02') continue;
+  if (b.length < 200 || b.subarray(0, 4).toString() === 'SQ02') return;
   const texto = !nome.endsWith('.bin');
-  const br = brotliCompressSync(b, {
+  const br = await aperta(b, {
     params: {
       [constants.BROTLI_PARAM_QUALITY]: 11,
       [constants.BROTLI_PARAM_LGWIN]: 24,
@@ -19,5 +23,7 @@ for (const nome of readdirSync(pasta, { recursive: true })) {
     },
   });
   writeFileSync(`${pasta}${nome}.br`, br);
-  writeFileSync(`${pasta}${nome}.gz`, gzipSync(b, { level: 9 }));
-}
+  writeFileSync(`${pasta}${nome}.gz`, await encolhe(b, { level: 9 }));
+};
+// Um arquivo por núcleo da máquina. De uma vez só, a memória subiria com centenas de páginas abertas.
+await Promise.all(Array.from({ length: availableParallelism() }, async () => { while (fila.length) await um(fila.pop()); }));

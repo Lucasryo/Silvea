@@ -207,11 +207,13 @@ async fn entrega(app: &App, clinica: Uuid, id: Uuid) -> Resposta<()> {
     // Antes da transação, como em `whatsapp::manda`.
     let ligadas = ligado(app, clinica, MODULO).await?;
     let mut tx = app.tx_da_clinica(clinica).await?;
+    // `offset 0` tira o paciente do aviso antes de procurar. Sem ele, cada entrega lê a lista de pacientes inteira.
     let e: Option<Entrega> = sqlx::query_as(
         "select e.aviso_id, e.tipo, e.dados, e.aconteceu_em, e.tentativa, a.ativo, a.endereco, a.segredo, \
                 case when a.antigo_ate > now() then a.segredo_antigo end as segredo_antigo, \
                 case when a.leva_contato then coalesce( \
-                  (select jsonb_build_object('nome', coalesce(p.nome_social, p.nome), 'telefone', p.telefone) from pacientes p where p.id = (e.dados ->> 'paciente_id')::uuid), \
+                  (select jsonb_build_object('nome', coalesce(p.nome_social, p.nome), 'telefone', p.telefone) \
+                     from (select (e.dados ->> 'paciente_id')::uuid as id offset 0) q join pacientes p on p.id = q.id), \
                   (select jsonb_build_object('nome', c.nome, 'telefone', c.telefone) from contatos c where c.id = (e.dados ->> 'contato_id')::uuid)) end as contato \
          from ligacoes_entregas e join ligacoes_avisos a on a.clinica_id = e.clinica_id and a.id = e.aviso_id \
          where e.id = $1 and e.situacao = 'mandando'",

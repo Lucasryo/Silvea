@@ -444,8 +444,13 @@ async fn leitura_entra_no_historico_uma_vez_por_hora(dono: PgPool) {
     let r = tokio::join!(le(&rota), le(&rota), le(&linha), le(&linha));
     assert!([r.0.0, r.1.0, r.2.0, r.3.0].iter().all(|s| *s == 200));
     medica(&b, "GET", &rota, Value::Null).await;
-    const LEU: &str = "select count(*) from auditoria where acao = 'leu_prontuario'";
+    const LEU: &str =
+        "select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario'";
     espera_conta(&b, LEU, 2).await;
+    // Conta por pessoa, e não por linha: a hora pode virar no meio do teste, e aí cada uma tem duas.
+    let na_mesma_hora = "select count(*) - count(distinct (usuario_id, alvo_id, date_trunc('hour', quando))) \
+                         from auditoria where acao = 'leu_prontuario'";
+    assert_eq!(conta(&b, na_mesma_hora).await, 0);
     medica(&b, "GET", &rota, Value::Null).await;
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert_eq!(conta(&b, LEU).await, 2);

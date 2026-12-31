@@ -272,16 +272,13 @@
   // A arcada e outras telas sabem de qual consulta a pessoa saiu, e devolvem para ela.
   $effect(() => void (pedidos.consulta = f.minha ? { id: a.id, paciente: a.paciente.id } : null));
   // Voltar um passo pode levar a consulta para outra pessoa, reabrir o que foi encerrado ou desfazer a própria consulta.
-  $effect(() => {
-    if (!desfaz.vez) return;
-    untrack(() => {
-      lerPapeis();
-      atendimento(a.id).then(async (x) => {
-        if (x.paciente.id !== a.paciente.id) await onoutra();
-        // Alergia e receita desfeitas não mudam a versão da consulta: lê de novo mesmo com ela igual.
-        else await f.recarrega();
-      }).catch((e: unknown) => void (e instanceof ErroApi && e.status === 404 && rota.vai('/atendimento', true)));
-    });
+  desfaz.aoPassar(() => {
+    lerPapeis();
+    atendimento(a.id).then(async (x) => {
+      if (x.paciente.id !== a.paciente.id) await onoutra();
+      // Alergia e receita desfeitas não mudam a versão da consulta: lê de novo mesmo com ela igual.
+      else await f.recarrega();
+    }).catch((e: unknown) => void (e instanceof ErroApi && e.status === 404 && rota.vai('/atendimento', true)));
   });
   /** A receita mora na consulta onde a profissão tem essa parte; nas outras, abre a tela dela. */
   const receitaAqui = partesDela.find((x) => x.id === 'remedios' || x.id === 'cuidado')?.id;
@@ -447,7 +444,7 @@
     <aside hidden={parte.largo || !((noTexto && temLado) || temVideo)}>
       {#if comVideo && !parte.largo}<div class="video" hidden={!temVideo}>{#await import('../video/NaConsulta.svelte') then { default: NaConsulta }}<NaConsulta atendimento={a.id} compromisso={a.compromisso_id} paciente={p.id} {nome} {aberta} quer={querVideo} onmarca={(m) => f.minha && f.marca([...f.marcas, ...m])} ontem={(q) => (temVideo = q)} />{/await}</div>{/if}
       <div class="corpo-ao-lado" hidden={!noTexto || !temLado}>
-      {#if !sis.corpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado {f} {vivo} onboca={() => vaiParte('boca')} bind:corpo {nome} vez={mediu} onmediu={() => { mediu++; vivo.tudo(); }} />{/await}
+      {#if !sis.corpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado {f} {vivo} onboca={() => vaiParte('boca')} bind:corpo {nome} vez={mediu} />{/await}
       {:else if Corpo3d}<Corpo3d bind:this={corpo} marcas={f.marcas} exame={f.exame} leitura={!f.minha} onmarcas={(m) => f.marca(m)} onexame={(x) => f.examina(x)} />
       {:else if corpoFalhou}<div class="pilha"><h2>Onde dói</h2><p class="apoio">O corpo não carregou. Pode ser a internet.</p><button class="bt" onclick={buscaCorpo}>Tentar de novo</button></div>
       {:else}<div class="espera"><h2>Onde dói</h2></div>{/if}

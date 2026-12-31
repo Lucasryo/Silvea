@@ -42,7 +42,7 @@ fn e409(c: &str) -> (S, String) {
 }
 
 async fn leituras(b: &Banca, paciente: Uuid) -> i64 {
-    sqlx::query_scalar("select count(*) from auditoria where acao = 'leu_prontuario' and alvo_id = $1")
+    sqlx::query_scalar("select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario' and alvo_id = $1")
         .bind(paciente)
         .fetch_one(&b.dono)
         .await

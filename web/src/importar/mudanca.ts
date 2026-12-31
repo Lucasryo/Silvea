@@ -39,6 +39,8 @@ export interface Mudanca extends Curta {
   tipos: { id: string; nome: string; campos: { id: string; nome: string; obrigatorio: boolean }[] }[];
   vista: Vista;
 }
+/** O que muda a cada lote, de `?andamento=true`. */
+export interface Andamento extends Pick<Mudanca, 'id' | 'situacao' | 'versao'> { partes: Pick<Parte, 'id' | 'situacao' | 'total' | 'andou'>[] }
 export interface ParteProvada { id: Id; tipo: string; nome: string; arquivo: string; folha: string; veio: number; entrou: number; ja: number; completou: number; fora: number; olhadas: number; certas: number; bate: boolean; motivos: { porque: string; quantas: number }[] | null; valor: Partial<Record<'entrou' | 'repete' | 'completou' | 'erro', Centavos>> | null; no_caixa: Centavos | null }
 export interface Prova { fonte: string; situacao: Etapa; pronta_em: Instante | null; partes: ParteProvada[]; recusados: { caminho: string; porque: string }[]; quantos_recusados: number; amostra: { quantas: number; certas: number; erradas: number } }
 export interface Sorteada {
@@ -73,6 +75,12 @@ export function quantas(n: number, tipo: string): string {
 /** `Vai entrar 1 paciente`, `Vão entrar 1 paciente e 2 exames`. O verbo segue a conta. */
 export const entram = (vem: string[]): string => `${vem.length === 1 && vem[0]!.startsWith('1 ') ? 'Vai' : 'Vão'} entrar ${lista(vem)}.`;
 export const trabalhando = (e: Etapa): boolean => e.endsWith('ndo') && e !== 'chegando';
+/** Põe o andamento no que já está na tela. Nulo quando mudou algo além da conta: aí é preciso buscar tudo de novo. */
+export function comAndamento(m: Mudanca, a: Andamento): Mudanca | null {
+  const deLa = new Map(a.partes.map((p) => [p.id, p]));
+  if (a.id !== m.id || a.versao !== m.versao || a.situacao !== m.situacao || deLa.size !== m.partes.length || m.partes.some((p) => deLa.get(p.id)?.situacao !== p.situacao)) return null;
+  return { ...m, partes: m.partes.map((p) => ({ ...p, ...deLa.get(p.id) })) };
+}
 export const conta = (p: Parte, ...quais: Conta[]): number => quais.reduce((s, q) => s + (p.contas?.[q] ?? 0), 0);
 export const vaoEntrar = (p: Parte): number => conta(p, 'nova', 'completa');
 

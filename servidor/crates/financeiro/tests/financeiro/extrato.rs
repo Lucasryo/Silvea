@@ -382,22 +382,15 @@ async fn um_ano_inteiro_de_uma_vez(dono: PgPool) {
         })
         .collect();
     let l: Vec<(Date, &str, i64)> = linhas.iter().map(|x| (x.0, x.1.as_str(), x.2)).collect();
-    let t = std::time::Instant::now();
     assert_eq!(chega(&p, "", &csv("777123", &l)).await["novas"], 3000);
-    let trouxe = t.elapsed();
     p.certo(Financeiro, "POST", "/extrato/responder", json!({ "grupo": "+*", "categoria": "atendimentos" }))
         .await;
-    let t = std::time::Instant::now();
     let v = ve(&p).await;
-    let leu = t.elapsed();
-    let t = std::time::Instant::now();
     p.certo(Financeiro, "POST", "/extrato/fechar", prontas(&v)).await;
-    let fechou = t.elapsed();
+    assert!(p.conta("select count(*) from lancamentos where situacao = 'confirmado'").await > 0);
     let passo = p.b.passo(0).await;
-    let t = std::time::Instant::now();
     let r = p.b.volta(0, Financeiro, passo, "desfazer").await;
     assert!(r.0.is_success(), "{r:?}");
-    eprintln!("trouxe {trouxe:?}, leu {leu:?}, fechou {fechou:?}, desfez {:?}", t.elapsed());
     assert_eq!(p.conta("select count(*) from lancamentos where situacao = 'confirmado'").await, 0);
 }
 

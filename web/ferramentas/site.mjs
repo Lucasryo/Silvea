@@ -50,6 +50,8 @@ const RETRATO = {
 };
 const oficio = (area, tamanhos, alt = '') =>
   `<img src="/src/vitrine/oficios/${area}-640.avif"${tamanhos ? ` srcset="/src/vitrine/oficios/${area}-640.avif 640w, /src/vitrine/oficios/${area}-1280.avif 1280w" sizes="${tamanhos}"` : ''} width="640" height="800" style="object-position:50% ${FOCO[area]}%" alt="${alt}" loading="lazy" decoding="async" />`;
+/** A mesma foto, quadrada e pequena, no menu. Um tamanho só: o menu vai em toda página, e cada endereço a mais pesa em todas. */
+const oficioNoMenu = (area) => `<img src="/src/vitrine/oficios/${area}-cartao-480.avif" width="480" height="480" style="object-position:50% ${FOCO[area]}%" alt="" loading="lazy" decoding="async" />`;
 
 /** A foto do assunto de cada guia, em dois cortes: o do cartão da lista e o da capa, no alto da página. Nasce em `ferramentas/vitrine_guias.py`. */
 const cartaoGuia = (g) => `<img src="/src/vitrine/guias/${g.caminho}-cartao-900.avif" width="900" height="563" alt="" loading="lazy" decoding="async" />`;
@@ -90,7 +92,7 @@ const topo = () => `
 
     <div id="menu-profissoes" class="pop menu-profissoes" popover>
       <ul>
-${PROFISSOES.map((p) => `        <li><a href="${casaDe(p.caminho)}">${oficio(p.area)}<span>${p.nome}</span></a></li>`).join('\n')}
+${PROFISSOES.map((p) => `        <li><a href="${casaDe(p.caminho)}">${oficioNoMenu(p.area)}<span>${p.nome}</span></a></li>`).join('\n')}
       </ul>
     </div>
 

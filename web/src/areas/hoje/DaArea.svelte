@@ -14,7 +14,7 @@
   /** O que a profissão precisa ver hoje, além da agenda. Sem nada para fazer, o cartão não existe. */
   const { area }: { area: AreaId } = $props();
   const CABEM = 5;
-  /** Quantas páginas seguir atrás do que interessa: o começo da lista pode ser só do que já passou. */
+  /** Quantas páginas seguir atrás do que interessa: o começo da lista pode ser só dos colegas. */
   const PAGINAS = 4;
   const POR_SESSAO: AreaId[] = ['psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional', 'estetica', 'podologia'];
 
@@ -26,6 +26,8 @@
   let planos = $state.raw<EmUso[]>([]);
   let box = $state.raw<Internado[]>([]);
   let doses = $state.raw<Vencendo[]>([]);
+  /** As doses que já passaram da data, até uma página. Com `mais`, há outras além dela. */
+  let passaram = $state.raw<{ n: number; mais: boolean } | null>(null);
   let fins = $state.raw<Acabando[]>([]);
   let erro = $state('');
   /** O relógio do cuidado é o do servidor. */
@@ -43,6 +45,21 @@
     }
     return tudo;
   }
+  const vencendo = (de: Dia | null, ate: Dia): Promise<{ itens: Vencendo[]; cursor: string | null }> => le(`/vacinas/vencendo?${de ? `de=${de}&` : ''}ate=${ate}`);
+  /**
+   * A nota das atrasadas vem depois do cartão, e nunca o segura. Sem o primeiro dia, o banco lê as doses da clínica desde
+   * a primeira: quem já enche a página da semana tem história longa, e os últimos meses costumam bastar para outra página.
+   */
+  async function contaAtrasadas(v: number, longa: boolean): Promise<void> {
+    const ontem = somaDias(sessao.hoje, -1);
+    try {
+      let r = longa ? await vencendo(somaDias(ontem, -90), ontem) : null;
+      if (!r?.cursor) r = await vencendo(null, ontem);
+      if (v === vez) passaram = { n: r.itens.length, mais: r.cursor !== null };
+    } catch (e) {
+      if (v === vez) erro = recado(e);
+    }
+  }
   const vePlanos = $derived(area === 'nutricao' && sessao.tem('nutricao') && sessao.pode('VerProntuario'));
   const veBox = $derived(area === 'veterinaria' && sessao.tem('internacao') && sessao.pode('VerProntuario'));
   const veDoses = $derived(area === 'veterinaria' && sessao.tem('vacinas') && sessao.pode('VerFichaPaciente'));
@@ -57,7 +74,11 @@
     const cada = [
       vePlanos && le<{ itens: EmUso[] }>('/planos-alimentares').then((r) => () => void (planos = r.itens)),
       veBox && le<{ agora: Instante; itens: Internado[] }>('/internacao').then((r) => () => { desvio = Date.parse(r.agora) - sessao.agora; box = r.itens; }),
-      veDoses && paginas<Vencendo>(`/vacinas/vencendo?ate=${somaDias(hoje, 7)}`, (x) => x.proxima_em >= hoje).then((r) => () => void (doses = r)),
+      veDoses && vencendo(hoje, somaDias(hoje, 7)).then((r) => () => {
+        doses = r.itens;
+        if (r.itens.length) void contaAtrasadas(v, r.cursor !== null);
+        else passaram = null;
+      }),
       veFins && paginas<Acabando>('/tratamentos/acabando', minha).then((r) => () => void (fins = r)),
     ].filter((x) => x !== false);
     // Uma parte que falha não esconde a outra.
@@ -72,6 +93,7 @@
     planos = [];
     box = [];
     doses = [];
+    passaram = null;
     fins = [];
     if (!(vePlanos || veBox || veDoses || veFins)) return;
     void busca();
@@ -98,13 +120,12 @@
       const c = x.cuidados[0], f = c ? falta(c, agora) : 0;
       return { id: x.id, quem: x.paciente.nome, oque: `${x.box}. ${c?.texto ?? 'Sem cuidado marcado'}`, quando: c ? diz(f) : '', pede: f < 0, vai: '/internacao' };
     });
-    const vem = doses.filter((d) => d.proxima_em >= sessao.hoje), passaram = doses.length - vem.length;
-    const vacinas = vem.map((d): Linha => ({ id: d.id, quem: d.paciente.nome, oque: (d.vacina ?? 'Dose para tomar') + (d.tutor ? `, de ${d.tutor.nome}` : ''), quando: diaPerto(d.proxima_em), vai: '/vacinas' }));
+    const vacinas = doses.map((d): Linha => ({ id: d.id, quem: d.paciente.nome, oque: (d.vacina ?? 'Dose para tomar') + (d.tutor ? `, de ${d.tutor.nome}` : ''), quando: diaPerto(d.proxima_em), vai: '/vacinas' }));
     // Cinco linhas no cartão todo: quem está internado escolhe primeiro, sem expulsar as vacinas.
     const n = Math.min(dentro.length, Math.max(3, CABEM - vacinas.length));
     return [
       { titulo: 'Internados', nota: '', ver: 'Abrir a internação', vai: '/internacao', linhas: dentro.slice(0, n) },
-      { titulo: 'Vacinas em 7 dias', nota: passaram ? plural(passaram, 'atrasada', 'atrasadas') : '', ver: 'Abrir as vacinas', vai: '/vacinas', linhas: vacinas.slice(0, CABEM - n) },
+      { titulo: 'Vacinas em 7 dias', nota: passaram?.n ? (passaram.mais ? `${passaram.n} ou mais atrasadas` : plural(passaram.n, 'atrasada', 'atrasadas')) : '', ver: 'Abrir as vacinas', vai: '/vacinas', linhas: vacinas.slice(0, CABEM - n) },
     ].filter((p) => p.linhas.length);
   });
   const dosFins = $derived.by((): Parte[] => {

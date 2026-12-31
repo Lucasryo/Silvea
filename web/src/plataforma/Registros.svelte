@@ -32,6 +32,8 @@
   let pop = $state.raw<{ q: Faceta; de: Origem } | null>(null);
   let procura = $state('');
   let pedido = 0;
+  const ZERO = '00000000-0000-0000-0000-000000000000';
+  /** O último que se viu. Na lista vazia, o começo do período: sem marca, o servidor refaria o gráfico e as opções a cada volta. */
   let topo: string | null = null;
   const periodo = $derived((f.periodo as Periodo) ?? '24h');
   const niveis = $derived(new Set((f.nivel?.split(',') ?? []) as NivelRegistro[]));
@@ -45,7 +47,7 @@
       const v = await le<Registros>(`/plataforma/registros${comBusca({ ...f, ...(mais && { cursor: r?.cursor }) })}`);
       if (n !== pedido) return;
       if (mais) [itens, r] = [[...itens, ...v.itens], { ...r!, cursor: v.cursor }];
-      else [r, itens, topo, novos] = [v, v.itens, v.topo, new Set()];
+      else [r, itens, topo, novos] = [v, v.itens, v.topo ?? (v.de ? `${v.de}_${ZERO}` : null), new Set()];
       erro = '';
     } catch (e) {
       if (n === pedido) erro = recado(e);

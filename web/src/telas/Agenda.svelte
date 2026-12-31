@@ -19,7 +19,7 @@
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { pal } from '../areas/palavras.svelte';
-  import { alta, diaDaSemana, horaDe, instante, MESES, partes, SEMANA } from '../nucleo/tempo';
+  import { alta, diaDaSemana, horaDe, instante, MESES, partes, SEMANA, somaDias } from '../nucleo/tempo';
   import type { Bloqueio, Compromisso, Espera, Id, Situacao } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -103,7 +103,11 @@
     return !p || l.profissional_id === c.profissional_id || p.tipos.some((t) => t.id === c.tipo_id) ? '' : `Não faz ${agenda.nomeTipo(c.tipo_id)}. Depois de mudar, troque o serviço em Trocar.`;
   }
   const ateQuando = (c: Compromisso, l: Lugar): string => new Date(Date.parse(l.inicio) + Date.parse(c.fim) - Date.parse(c.inicio)).toISOString();
-  const tomada = (c: Compromisso, l: Lugar, sala = l.sala_id): Compromisso | null => naSala(agenda.comps.values(), sala, l.inicio, ateQuando(c, l), c.id);
+  const tomada = (c: Compromisso, l: Lugar, sala = l.sala_id): Compromisso | null => {
+    // Um horário vai até 12 horas: quem está na sala começou neste dia, no de antes ou no seguinte.
+    const { dia } = partes(l.inicio, sessao.fuso);
+    return naSala([-1, 0, 1].flatMap((n) => agenda.doDia(somaDias(dia, n))), sala, l.inicio, ateQuando(c, l), c.id);
+  };
   const salasLivres = (c: Compromisso, l: Lugar) => agenda.salas.filter((s) => s.id !== l.sala_id && !tomada(c, l, s.id));
   /** Com a sala livre, muda. Sem ela, mostra quem está lá e as que sobram. */
   function vai(c: Compromisso, l: Lugar, de: Origem): void {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { desfazVez } from './volta';
+  import { passos } from '../../desfazer/passos.svelte';
   import { Mesa } from './mesa.svelte';
   import Regua from './Regua.svelte';
   import Tabela from './Tabela.svelte';
@@ -42,9 +42,7 @@
     return () => void m.guarda();
   });
   // Voltar um passo pelo Desfazer muda o plano no servidor: lê de novo.
-  $effect(() => {
-    if (desfazVez()) untrack(() => void m.busca());
-  });
+  passos.aoPassar(() => void m.busca());
   // A régua da consulta mostra o total e a situação: anda junto com o que foi salvo.
   $effect(() => {
     if (m.estado === 'salvo' && m.p?.versao) untrack(() => folha?.onmudou());

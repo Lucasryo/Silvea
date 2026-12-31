@@ -15,7 +15,7 @@
   import Pop from '../../pecas/Pop.svelte';
   import { escreve, leNumero } from '../numero';
   import AchaComida from './AchaComida.svelte';
-  import { aprende, despensa, esquece, medidas, procura } from './mesa.svelte';
+  import { aprende, conhece, despensa, esquece, medidas, procura } from './mesa.svelte';
   import { comMedida, comQuanto, emGramas, escreveQuanto, GRAMAS, leQuanto, MACROS, medidaNo, porcaoDe, quantoDe, soma } from './regra';
   import PopMedida from './PopMedida.svelte';
   import type { Alimento, Cozinha, Porcao } from './tipos';
@@ -60,7 +60,9 @@
   let tinha = $state(!untrack(() => id) && Boolean(meia));
   onMount(() => {
     if (!id) return;
-    le<Cozinha>(`/receitas-de-cozinha/${id}`).then(async (x) => {
+    le<Cozinha>(`/receitas-de-cozinha/${id}`).then((x) => {
+      // Os alimentos vêm juntos: a conta da porção já nasce inteira.
+      conhece(x.alimentos ?? []);
       r = x;
       nome = x.nome;
       porcoes = escreve(x.rende.porcoes);
@@ -70,7 +72,6 @@
       alergenos = x.alergenos;
       ing = x.ingredientes.map((i) => ({ ...i, k: uuid7() }));
       lendo = false;
-      for (const i of x.ingredientes) if (!despensa.has(i.alimento_id)) await procura(i.nome).catch(() => {});
     }, (e: unknown) => ((erro = recado(e)), (lendo = false)));
   });
   const n = $derived(leQuanto(porcoes));

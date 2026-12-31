@@ -155,6 +155,13 @@ pub fn planeja(
     antes: &Antes,
     ja: &HashSet<(String, i16)>,
 ) -> Plano {
+    let mut p = na_hora(r, alvos, f, t, ja);
+    freia(r, alvos, f, t.off, antes, &mut p.eventos);
+    p
+}
+
+/// O que está na hora, antes de olhar o que cada pessoa já recebeu. Quem chama passa o resultado por `freia`.
+pub fn na_hora(r: Rotina<'_>, alvos: &[Alvo], f: &Freios, t: Trecho, ja: &HashSet<(String, i16)>) -> Plano {
     let Trecho { ate, off, .. } = t;
     let passos = r.passos;
     let (mut eventos, mut pararam) = (vec![], 0);
@@ -210,11 +217,15 @@ pub fn planeja(
             }
         }
     }
-    freia(r, alvos, f, off, antes, &mut eventos);
     Plano { eventos, pararam }
 }
 
-fn freia(
+/// Só a mensagem que vai passa pela conta da semana e do dia: sem nenhuma, `antes` não muda nada.
+pub fn conta_antes(passos: &[Passo], eventos: &[Evento]) -> bool {
+    eventos.iter().any(|e| e.que == Que::Vai && passos[e.passo].fazer == Fazer::Mensagem)
+}
+
+pub fn freia(
     Rotina { g, passos }: Rotina<'_>,
     alvos: &[Alvo],
     f: &Freios,
@@ -520,7 +531,6 @@ mod testes {
     #[test]
     fn fora_do_normal() {
         assert_eq!(limite_do_normal(12.0, 20.0), 36);
-        assert!(300 > limite_do_normal(12.0, 20.0));
         assert_eq!(limite_do_normal(0.0, 0.0), 12, "clínica pequena");
         assert_eq!(limite_do_normal(2.0, 40.0), 60, "já teve dia assim");
     }

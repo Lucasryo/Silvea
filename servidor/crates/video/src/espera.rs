@@ -150,10 +150,9 @@ struct Visto {
     sinais: Vec<(i64, Value)>,
 }
 
-/// Só o que o outro lado mandou, na ordem. Cada lado manda um pedido por vez, então nada chega fora dela.
-async fn olha(app: &App, f: &Falante, depois: i64) -> Resposta<Option<Visto>> {
-    let mut tx = app.tx_da_clinica(f.clinica).await?;
-    let Some(sala) = dentro(&mut tx, f).await? else { return Ok(None) };
+/// O que esta tela ainda não leu: só o que o outro lado mandou, na ordem. Cada lado manda um pedido por vez, então
+/// nada chega fora dela. Vai na mesma transação que conferiu quem pergunta.
+async fn novidades(mut tx: nucleo::banco::Tx, f: &Falante, sala: Sala, depois: i64) -> Resposta<Visto> {
     let sinais = sqlx::query_as(
         "select n, dado from video_sinais where video_id = $1 and de <> $2 and n > $3 order by n limit 200",
     )
@@ -163,7 +162,7 @@ async fn olha(app: &App, f: &Falante, depois: i64) -> Resposta<Option<Visto>> {
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Some(Visto { sala, sinais }))
+    Ok(Visto { sala, sinais })
 }
 
 /// Volta quando algo desta sala mudou, ou quando os avisos se perderam no caminho.
@@ -174,37 +173,44 @@ async fn acorda(avisos: &mut Receiver<Aviso>, sala: Uuid) {
                 return;
             }
             Ok(Aviso::Mudou(_)) => {}
-            Ok(Aviso::Recarregue) | Err(RecvError::Lagged(_)) => return,
+            Ok(Aviso::Esqueca | Aviso::Recarregue(_)) | Err(RecvError::Lagged(_)) => return,
             // O servidor está parando: a tela pergunta de novo a outro.
             Err(RecvError::Closed) => return,
         }
     }
 }
 
-async fn responde(app: &App, f: &Falante, o: &Ouve) -> Resposta<Value> {
+/// Responde já se há o que dizer. Senão espera, e só olha de novo quando algo desta sala mudou.
+async fn responde(
+    app: &App,
+    f: &Falante,
+    o: &Ouve,
+    mut avisos: Receiver<Aviso>,
+    mut v: Visto,
+) -> Resposta<Value> {
     let fim = Instant::now() + ESPERA;
-    // Escuta antes de olhar: o que chegar no meio dos dois não se perde.
-    let mut avisos = app.eventos.escuta(f.clinica);
     loop {
-        let Some(v) = olha(app, f, o.depois).await? else {
-            return Ok(json!({ "fora": true }));
-        };
         let novidade = !v.sinais.is_empty() || v.sala.versao != o.versao;
         if novidade || timeout_at(fim, acorda(&mut avisos, f.sala)).await.is_err() {
             let depois = v.sinais.last().map_or(o.depois, |s| s.0);
             let sinais: Vec<Value> = v.sinais.into_iter().map(|s| s.1).collect();
             return Ok(json!({ "sala": v.sala.json(), "sinais": sinais, "depois": depois }));
         }
+        let mut tx = app.tx_da_clinica(f.clinica).await?;
+        let Some(sala) = dentro(&mut tx, f).await? else { return Ok(json!({ "fora": true })) };
+        v = novidades(tx, f, sala, o.depois).await?;
     }
 }
 
 /// Confere quem pergunta antes de responder qualquer coisa, e depois espera com o cabeçalho já entregue.
 pub async fn ouve(app: App, f: Falante, o: Ouve) -> Resposta<Response> {
+    // Escuta antes de olhar: o que chegar no meio dos dois não se perde.
+    let avisos = app.eventos.escuta(f.clinica);
     let mut tx = app.tx_da_clinica(f.clinica).await?;
-    exige_dentro(&mut tx, &f).await?;
-    tx.commit().await?;
+    let sala = exige_dentro(&mut tx, &f).await?;
+    let visto = novidades(tx, &f, sala, o.depois).await?;
     let corpo = Body::from_stream(stream::once(async move {
-        match responde(&app, &f, &o).await {
+        match responde(&app, &f, &o, avisos, visto).await {
             Ok(v) => Ok(Bytes::from(v.to_string())),
             // A conexão cai, e a tela pergunta de novo.
             Err(e) => {

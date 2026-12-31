@@ -17,8 +17,8 @@ use uuid::Uuid;
 use crate::{
     anotacoes::{self, Anotacao},
     desfeito::{self, Desfeito},
-    forma::{Dia, Hora, Tabela, Tipo, trecho},
-    lista::{NO_ARQUIVO, Periodo, pode, roda},
+    forma::{Dia, Hora, Tabela, Tipo, Trecho, trecho},
+    lista::{NO_ARQUIVO, Periodo, pode, quantas, roda_sem_nome},
     modelos::{MODELOS, Modelo},
 };
 
@@ -115,7 +115,7 @@ const LINHAS: &[Linha] = &[
     l("nps", "Pacientes", "NPS", "opiniao", Some(5), "Notas 9 e 10 menos notas até 6, em cada cem."),
 ];
 
-/// Os que a tela mostra abertos, linha a linha.
+/// Os que a tela mostra abertos, linha a linha. Nenhum traz paciente: a coluna sai sem o nome que a clínica usa.
 const TABELAS: &[&str] = &["atendimentos", "recebido", "producao"];
 
 fn modelo(id: &str) -> Resposta<&'static Modelo> {
@@ -128,18 +128,32 @@ struct Conta {
     tabelas: BTreeMap<&'static str, Tabela>,
 }
 
+/// Deste relatório o RDO só usa quantas linhas tem.
+fn so_conta(m: &Modelo) -> bool {
+    !TABELAS.contains(&m.id) && LINHAS.iter().filter(|l| l.modelo == m.id).all(|l| l.coluna.is_none())
+}
+
 /// `s` vazio é o fechamento, que guarda tudo; na tela cada pessoa vê o que o cargo dela deixa.
-async fn conta(tx: &mut Tx, s: Option<&Sessao>, fuso: &str, de: Dia, ate: Dia) -> Resposta<Conta> {
-    let t = trecho(tx, fuso, de, ate).await?;
+async fn conta(
+    tx: &mut Tx,
+    s: Option<&Sessao>,
+    fuso: &str,
+    (de, ate): (Dia, Dia),
+    t: Trecho,
+) -> Resposta<Conta> {
     let mut c = Conta::default();
     for l in LINHAS {
         let m = modelo(l.modelo)?;
         if s.is_some_and(|s| !pode(s, m)) {
             continue;
         }
+        let p = Periodo { fuso, de, ate, quem: None };
+        if so_conta(m) {
+            c.numeros.insert(l.chave, Some(quantas(tx, m, p, t, NO_ARQUIVO).await?));
+            continue;
+        }
         if !c.tabelas.contains_key(l.modelo) {
-            let p = Periodo { fuso, de, ate, quem: None };
-            c.tabelas.insert(l.modelo, roda(tx, m, p, t, NO_ARQUIVO).await?);
+            c.tabelas.insert(l.modelo, roda_sem_nome(tx, m, p, t, NO_ARQUIVO).await?);
         }
         let Some(t) = c.tabelas.get(l.modelo) else { continue };
         let valor = match l.coluna {
@@ -237,8 +251,14 @@ pub async fn monta(tx: &mut Tx, s: &Sessao, dia: Option<Dia>) -> Resposta<Rdo> {
         return Err(Erro::invalido("dia_futuro", "Este dia ainda não aconteceu."));
     }
     let primeiro = Dia(dia.0.replace_day(1).unwrap_or(dia.0));
-    let mut do_dia = conta(tx, Some(s), fuso, dia, dia).await?;
-    let mes = conta(tx, Some(s), fuso, primeiro, dia).await?;
+    let t = trecho(tx, fuso, dia, dia).await?;
+    let mut do_dia = conta(tx, Some(s), fuso, (dia, dia), t).await?;
+    let do_mes = if primeiro == dia {
+        do_dia.numeros.clone()
+    } else {
+        let t = trecho(tx, fuso, primeiro, dia).await?;
+        conta(tx, Some(s), fuso, (primeiro, dia), t).await?.numeros
+    };
     let foto: Option<(Jsonb<Map<String, Value>>, Hora)> =
         sqlx::query_as("select numeros, fechado_em from rdo_fechados where dia = $1")
             .bind(dia)
@@ -256,7 +276,7 @@ pub async fn monta(tx: &mut Tx, s: &Sessao, dia: Option<Dia>) -> Resposta<Rdo> {
         {
             mudou.push(Mudou { chave: l.chave, nome: l.nome, tipo, era, agora });
         }
-        let acumulado = mes.numeros.get(l.chave).copied().flatten();
+        let acumulado = do_mes.get(l.chave).copied().flatten();
         numeros.push(Numero {
             chave: l.chave,
             grupo: l.grupo,
@@ -271,7 +291,7 @@ pub async fn monta(tx: &mut Tx, s: &Sessao, dia: Option<Dia>) -> Resposta<Rdo> {
         Some((_, em)) if !mudou.is_empty() => quem_mexeu(tx, fuso, dia, *em).await?,
         _ => vec![],
     };
-    let desfeito = desfeito::do_dia(tx, s, dia).await?;
+    let desfeito = desfeito::do_dia(tx, s, dia, t).await?;
     let anotacoes = anotacoes::do_dia(tx, s, dia).await?;
     let aqui = sqlx::query_as(
         "select count(*) filter (where situacao = 'atendimento') as atendimento, count(*) filter (where situacao = 'chegou') as chegou \
@@ -326,7 +346,8 @@ async fn fecha(app: &App, clinica: Uuid, fuso: &str, dia: Dia) -> Resposta<bool>
     if ja {
         return Ok(false);
     }
-    let c = conta(&mut tx, None, fuso, dia, dia).await?;
+    let t = trecho(&mut tx, fuso, dia, dia).await?;
+    let c = conta(&mut tx, None, fuso, (dia, dia), t).await?;
     let gravou = sqlx::query(
         "insert into rdo_fechados (clinica_id, dia, numeros) values ($1, $2, $3) on conflict do nothing",
     )
@@ -398,6 +419,6 @@ mod testes {
                 assert_ne!(m.colunas[i].total, Total::Nada, "{}", l.chave);
             }
         }
-        assert!(TABELAS.iter().all(|t| modelo(t).is_ok()));
+        assert!(TABELAS.iter().all(|t| !modelo(t).unwrap().tem_paciente));
     }
 }

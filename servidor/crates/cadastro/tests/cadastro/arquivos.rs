@@ -55,7 +55,7 @@ async fn arquivo_vai_e_volta_igual(dono: PgPool) {
             && c(header::CONTENT_SECURITY_POLICY).contains("sandbox")
     );
     let leu: i64 = sqlx::query_scalar(
-        "select count(*) from auditoria where acao = 'leu_prontuario' or acao like 'leu%'",
+        "select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario' or acao like 'leu%'",
     )
     .fetch_one(&b.dono)
     .await

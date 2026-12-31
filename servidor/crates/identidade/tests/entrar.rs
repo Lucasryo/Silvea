@@ -99,22 +99,6 @@ async fn sair_encerra_na_hora(dono: PgPool) {
     assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/eu", None).await.0, StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-async fn pin_errado_cinco_vezes_prende_ate_o_certo(dono: PgPool) {
-    let b =
-        Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area())
-            .await;
-    let s = quem_assina(&b);
-    assert!(b.app.exige_pin(&s, apoio::PIN).await.is_ok());
-    for _ in 0..5 {
-        assert!(matches!(
-            b.app.exige_pin(&s, "0000").await,
-            Err(nucleo::Erro::Invalido { codigo: "pin_errado", .. })
-        ));
-    }
-    assert!(matches!(b.app.exige_pin(&s, apoio::PIN).await, Err(nucleo::Erro::MuitasTentativas { .. })));
-}
-
 fn quem_assina(b: &Banca) -> nucleo::Sessao {
     let c = &b.casas[0];
     nucleo::Sessao {

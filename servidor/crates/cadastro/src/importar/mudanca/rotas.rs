@@ -11,7 +11,7 @@ use axum::{
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
-    erro::{Caminho, Corpo},
+    erro::{Busca, Caminho, Corpo},
     novo_id,
     sessao::Quem,
 };
@@ -298,10 +298,36 @@ async fn vista(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
     }))
 }
 
-pub async fn uma(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Json<Value>> {
+/// O que muda a cada lote, e só isso: a tela pergunta de segundo em segundo, e montar tudo relê a agenda inteira que veio.
+async fn andamento(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
+    sqlx::query_scalar(
+        "select jsonb_build_object('id', m.id, 'situacao', m.situacao, 'versao', m.versao, 'partes', coalesce(( \
+             select jsonb_agg(jsonb_build_object('id', x.id, 'situacao', x.situacao, 'total', x.total, 'andou', x.andou) order by x.ordem, x.id) \
+             from (select i.id, i.situacao, i.total, i.andou, i.ordem from importacoes i \
+                   where i.mudanca_id = m.id and i.situacao <> 'recebendo' order by i.ordem, i.id limit 300) x), '[]')) \
+         from mudancas m where m.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)
+}
+
+#[derive(Deserialize)]
+pub struct Quanto {
+    #[serde(default)]
+    andamento: bool,
+}
+
+pub async fn uma(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Busca(q): Busca<Quanto>,
+) -> Resposta<Json<Value>> {
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
-    let r = detalhe(&mut tx, &s, id).await?;
+    let r = if q.andamento { andamento(&mut tx, id).await? } else { detalhe(&mut tx, &s, id).await? };
     let parada: bool = sqlx::query_scalar(
         "select situacao in ('lendo','conferindo','entrando','provando','desfazendo') and coalesce(vivo_em, criada_em) < now() - interval '20 seconds' \
          from mudancas where id = $1",
@@ -497,6 +523,40 @@ pub async fn tira(
 }
 
 /// Muda a situação e põe o trabalho para andar. Só passa quem viu a versão de agora.
+/// Só uma anda por vez, e a trava é do banco. A que está aberta sem nenhum arquivo, que "Trazer mais" deixa para trás, não
+/// é de ninguém e a tela dela não tem como desistir: sai aqui. Com arquivo, quem decide é a pessoa.
+async fn abre_caminho(tx: &mut Tx, id: Uuid) -> Resposta<()> {
+    let outra: Option<(Uuid, String)> = sqlx::query_as(
+        "select id, situacao from mudancas where situacao not in ('pronta','desfeita') and id <> $1 for update",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((outra, situacao)) = outra else { return Ok(()) };
+    let saiu = sqlx::query(
+        "delete from mudancas m where id = $1 and situacao = 'chegando' \
+         and not exists (select 1 from mudanca_arquivos a where a.clinica_id = m.clinica_id and a.mudanca_id = m.id)",
+    )
+    .bind(outra)
+    .execute(&mut **tx)
+    .await?;
+    if saiu.rows_affected() > 0 {
+        return Ok(());
+    }
+    Err(outra_aberta(matches!(situacao.as_str(), "chegando" | "conferida")))
+}
+
+fn outra_aberta(espera_gente: bool) -> Erro {
+    Erro::conflito(
+        "outra_aberta",
+        if espera_gente {
+            "Há outra mudança aberta. Termine ou desista dela antes de desfazer esta."
+        } else {
+            "Outra mudança está andando agora. Espere ela terminar para desfazer esta."
+        },
+    )
+}
+
 async fn vira(tx: &mut Tx, id: Uuid, versao: i32, de: &[&str], para: &str) -> Resposta<()> {
     let (agora, v): (String, i32) =
         sqlx::query_as("select situacao, versao from mudancas where id = $1 for update")
@@ -510,11 +570,19 @@ async fn vira(tx: &mut Tx, id: Uuid, versao: i32, de: &[&str], para: &str) -> Re
     if !de.contains(&agora.as_str()) {
         return Err(Erro::conflito("passo_errado", "A mudança não está neste passo."));
     }
+    if agora == "pronta" {
+        abre_caminho(tx, id).await?;
+    }
     sqlx::query("update mudancas set situacao = $2, vivo_em = now(), versao = versao + 1 where id = $1")
         .bind(id)
         .bind(para)
         .execute(&mut **tx)
-        .await?;
+        .await
+        .map_err(|e| match &e {
+            // Alguém abriu outra neste instante.
+            sqlx::Error::Database(d) if d.constraint() == Some("mudanca_aberta") => outra_aberta(true),
+            _ => e.into(),
+        })?;
     Ok(())
 }
 

@@ -44,9 +44,12 @@ impl Balcao {
     /// Já nasce na situação dita. Finalizada assim, fica sem produção, como as de antes de a conta ser automática.
     async fn nasce(&self, h: i32, situacao: &str) -> Uuid {
         let (id, c) = (novo_id(), &self.p.b.casas[0]);
+        // Nas últimas seis horas do mês, tudo seis horas antes: a consulta das próximas horas cairia no mês seguinte.
         sqlx::query(
             "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, encaixe, criado_por) \
-             values ($1, $2, $3, $4, $5, now() + make_interval(mins => $6), now() + make_interval(mins => $6 + 30), $8, true, $7)",
+             select $1, $2, $3, $4, $5, i, i + interval '30 minutes', $8, true, $7 \
+             from (select now() + make_interval(mins => $6, hours => case when date_trunc('month', (now() + interval '6 hours') at time zone 'America/Sao_Paulo') \
+                 > date_trunc('month', now() at time zone 'America/Sao_Paulo') then -6 else 0 end) as i) x",
         )
         .bind(c.id)
         .bind(id)
@@ -222,59 +225,6 @@ async fn desconto_dado_antes_do_fim_chega_a_quem_atendeu(dono: PgPool) {
     let paga = json!({ "versao": versao, "forma": "pix" });
     p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &l), paga).await;
     confere("recebido", 5000, nome()).await;
-}
-
-/// O que nasceu pelo preço cheio antes da 0132, com a conta já em desconto, se acerta com ela. O que já foi repassado em mês
-/// fechado fica como estava.
-#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-async fn o_que_nasceu_pelo_cheio_se_acerta_menos_o_ja_repassado(dono: PgPool) {
-    let b = monta(dono).await;
-    let p = &b.p;
-    b.ficha(None).await;
-    p.regra(json!({})).await;
-    // `produz_da_visita` como era antes da 0132: o abatimento só existia na conta já paga.
-    p.sql(
-        "do $$ declare f text := pg_get_functiondef('produz_da_visita(uuid,uuid)'::regprocedure); \
-           de text := E'    abate := pago.abate * cheio / pago.cheio;\\n    if pago.situacao = ''confirmado'' then\\n'; begin \
-           if position(de in f) = 0 then raise exception 'produz_da_visita mudou'; end if; \
-           execute replace(f, de, E'    if pago.situacao = ''confirmado'' then\\n      abate := pago.abate * cheio / pago.cheio;\\n'); end $$",
-    )
-    .await;
-    let antigo = async |minutos: i32, paga: bool| {
-        let v = b.marca(minutos).await;
-        let conta = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 35_000, "vence_em": p.hoje.to_string(),
-            "paciente_id": p.paciente(), "compromisso_id": v });
-        let l = p.certo(Financeiro, "POST", "/caixa", conta).await["itens"][0].clone();
-        let menos = json!({ "versao": 1, "valor": 5000, "motivo": "Cliente antigo", "pin": apoio::PIN });
-        let l = p.certo(Financeiro, "POST", &rota("/caixa/{}/desconto", &l), menos).await;
-        b.passa(v, "finalizado").await;
-        if paga {
-            p.confirma(&l, 0).await;
-        }
-        v
-    };
-    let confere = async |v: Uuid, desconto: i64| {
-        let f = b.da_visita(v).await;
-        assert_eq!([&f["desconto"], &f["abatido"]], [&json!(desconto), &json!(desconto)], "{f}");
-    };
-    let repassado = antigo(0, true).await;
-    let (st, r) = p.fecha(&p.mes(), &json!(17_500)).await;
-    assert!(st.is_success(), "{st} {r}");
-    let (pago, aberto) = (antigo(60, true).await, antigo(120, false).await);
-    for v in [repassado, pago, aberto] {
-        confere(v, 0).await;
-    }
-    let (_, acerto) = include_str!("../../../../../banco/migracoes/0132_desconto_chega_a_quem_atendeu.sql")
-        .split_once("-- 4. ")
-        .unwrap();
-    // A segunda vez não acha mais nada para acertar.
-    for _ in 0..2 {
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("-- {acerto}"))).execute(&p.b.dono).await.unwrap();
-        confere(repassado, 0).await;
-        confere(pago, 5000).await;
-        confere(aberto, 5000).await;
-    }
-    assert_eq!(p.conta("select sum(versao)::bigint from producao where abatido > 0").await, 5);
 }
 
 /// Repassado por valor fixo e com o mês fechado, o atendimento ainda larga a conta: cancelar e desligar tiram o desconto que
@@ -529,6 +479,39 @@ async fn o_prazo_nao_conta_o_primeiro_dia_e_passa_o_feriado(dono: PgPool) {
             .unwrap();
         assert_eq!(d, certo, "{de} mais {n}, úteis {uteis}, passa {passa}");
     }
+}
+
+/// O prazo é feito uma vez por dia de atendimento: cada linha leva o do dia dela, e só a que ainda não foi enviada.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_linha_leva_o_prazo_do_seu_dia(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(Some("Cedro Saúde")).await;
+    b.combina(json!({ "enviar_em": 10, "paga_em": 30, "cai_no_util": false })).await;
+    let mut ids = vec![];
+    for h in [0, 60, 120, 180] {
+        let v = b.marca(h).await;
+        b.passa(v, "finalizado").await;
+        ids.push(b.da_visita(v).await["id"].clone());
+    }
+    for (id, antes) in ids.iter().zip([0, 3, 3, 40]) {
+        sqlx::query("update producao set dia = $2 where id = $1::uuid")
+            .bind(id.as_str().unwrap())
+            .bind(p.hoje - Duration::days(antes))
+            .execute(&p.b.dono)
+            .await
+            .unwrap();
+    }
+    let linhas = async |parada: &str| {
+        let r = format!("/convenios/linhas?convenio_id={}&parada={parada}", p.cedro);
+        let v = p.certo(Financeiro, "GET", &r, Value::Null).await;
+        let v: Vec<_> = v["itens"].as_array().unwrap().iter().map(|l| l["envia_ate"].clone()).collect();
+        v
+    };
+    let prazos = [-40, -3, -3, 0].map(|n| json!(dias(p.hoje, n + 10)));
+    assert_eq!(linhas("feito").await, prazos, "o mais apertado vem antes");
+    p.certo(Financeiro, "POST", &b.r("/enviar"), json!({ "producao": [ids[3]] })).await;
+    assert_eq!((linhas("feito").await, linhas("enviado").await), (prazos[1..].to_vec(), vec![Value::Null]));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -1098,6 +1081,16 @@ async fn o_que_ficou_fora_da_conta_aparece_e_entra(dono: PgPool) {
     // Cancelada à mão foi decidida: não volta a perguntar.
     p.sql("update producao set situacao = 'cancelado', explicacao = 'Foi cortesia'").await;
     assert_eq!(b.fora().await["n"], 0);
+
+    // Mais do que cabe na tela: vão as 50 mais novas, e a conta é de todas.
+    let mut novas = vec![];
+    for m in 1..=52 {
+        novas.push(json!(b.nasce(-m, "finalizado").await));
+    }
+    let f = b.fora().await;
+    assert_eq!((&f["n"], &f["soma"]), (&json!(52), &json!(52 * 35_000)));
+    let ids: Vec<_> = f["itens"].as_array().unwrap().iter().map(|i| i["id"].clone()).collect();
+    assert_eq!(ids, novas[..50]);
 }
 
 /// Convênio não se adivinha: a visita aparece, com o nome dele, e quem responde é a clínica em Convênios.

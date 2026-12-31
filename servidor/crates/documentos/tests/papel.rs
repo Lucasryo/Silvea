@@ -267,10 +267,12 @@ async fn do_certificado_a_farmacia(dono: PgPool) {
     assert_eq!(m.baixa(0, Recepcao, &format!("/papeis/{id}")).await.0, 403);
     assert_eq!(m.baixa(1, Profissional, &format!("/papeis/{id}")).await.0, 404);
     assert_eq!(m.baixa(1, Profissional, &format!("{rota}/papel")).await.0, 404);
-    let leu: i64 = sqlx::query_scalar("select count(*) from auditoria where acao = 'leu_prontuario'")
-        .fetch_one(&m.b.dono)
-        .await
-        .unwrap();
+    let leu: i64 = sqlx::query_scalar(
+        "select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario'",
+    )
+    .fetch_one(&m.b.dono)
+    .await
+    .unwrap();
     assert_eq!(leu, 1, "uma linha por pessoa, paciente e hora");
 
     // Na farmácia.

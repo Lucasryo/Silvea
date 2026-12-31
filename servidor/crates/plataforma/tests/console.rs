@@ -530,10 +530,16 @@ async fn chave_le_so_o_que_diz_e_acaba(dono: PgPool) {
     assert_eq!(st, S::CREATED, "{r}");
     let chave = r["chave"].as_str().unwrap().to_owned();
     let le = async |slug: &str, k: &str, rota: &str| texto(&b, slug, k, rota).await;
+    // Máquina ocupada deixa um pedido lento, que também vira erro: o número é o do banco, e não sempre um.
+    let abertos: i64 = sqlx::query_scalar("select count(*) from plataforma_erros where estado = 'aberto'")
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
     let (st, t) = le("painel", &chave, "/plataforma/leitura/metricas").await;
     assert!(
         st == S::OK
-            && t.contains("silvea_erros_abertos 1")
+            && abertos > 0
+            && t.contains(&format!("silvea_erros_abertos {abertos}\n"))
             && t.contains("silvea_clinicas{situacao=\"ativa\"} 2"),
         "{t}"
     );

@@ -29,7 +29,7 @@ Primeiro medir, depois mudar, depois medir de novo. Otimização sem número ant
 7. Ainda por causa da segurança por linha: `coalesce` num filtro também desliga o índice. Escreva `case when a is null then b else a end`. E nunca `case` com um filtro em cada braço: faça uma subconsulta para cada braço.
 8. Parte da consulta que só vale para certo cargo entra como `(select $6)`, não `$6`. Um "não" solto apaga os outros filtros do plano, e o Postgres se prepara para ler a tabela toda.
 9. Tamanho de página vai escrito no texto (`limit 51`), não como `$n`. Com `$n` o plano não é guardado, e em consulta grande montar o plano custa mais que rodar.
-10. Função SQL que devolve um valor roda à parte para cada linha. Se vai numa lista, faça uma que devolve tabela e use `left join lateral`: ela entra no plano de quem chama. Exemplo: `alvo_do_historico`. Se o resultado dela procura em outra tabela, feche com `(select * from f(...) offset 0)`: sem isso a conta entra no filtro e, pela segurança por linha, o índice não serve.
+10. Função SQL que devolve um valor roda à parte para cada linha. Se vai numa lista, faça uma que devolve tabela e use `left join lateral`: ela entra no plano de quem chama. Exemplo: `alvo_do_historico`. Se o resultado dela procura em outra tabela, feche com `(select * from f(...) offset 0)`: sem isso a conta entra no filtro e, pela segurança por linha, o índice não serve. O mesmo vale para o começo e o fim do dia tirados de um horário já lido: faça a conta num `cross join lateral (select ... offset 0) dia` e compare com `dia.de` e `dia.ate`.
 11. Lista das maiores ou das últimas: escolha os ids primeiro, busque os nomes depois.
 
 ## Servidor

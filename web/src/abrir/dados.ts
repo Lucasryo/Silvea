@@ -27,9 +27,12 @@ export const enderecoDe = (slug: string): string => `${slug}.${location.host.rep
 export const entradaDe = (slug: string, passe: string | null): string => `${location.protocol}//${enderecoDe(slug)}/${passe ? `#chegada=${passe}` : ''}`;
 export const manda = <T>(rota: string, corpo: unknown, repete = false): Promise<T> => pede<T>('POST', `/abertura/${rota}`, corpo, { publica: true, repete });
 
-const FOTOS = import.meta.glob<string>(['../vitrine/oficios/*-{640,1280}.avif', '../vitrine/fotos/noite-{1000,2000}.avif'], { eager: true, query: '?url', import: 'default' });
+const FOTOS = import.meta.glob<string>(['../vitrine/oficios/*-{640,1280,cartao-160,cartao-240,cartao-352,cartao-480}.avif', '../vitrine/fotos/noite-{1000,2000}.avif'], { eager: true, query: '?url', import: 'default' });
 /** A foto da profissão, a mesma do site. Sem profissão ainda, o fim do dia. */
 export const fotoDe = (a: AreaId | null, grande = false): string => FOTOS[a ? `../vitrine/oficios/${a}-${grande ? 1280 : 640}.avif` : `../vitrine/fotos/noite-${grande ? 2000 : 1000}.avif`]!;
+/** A mesma foto no tamanho do cartão de escolher: o aparelho pega a que serve à tela dele. A inteira só desce depois da escolha.
+ * Na tela, `sizes` é escrito: com `auto`, a foto que não chega ocupa 300 px e alarga a página no celular. */
+export const cartoesDe = (a: AreaId): string => [160, 240, 352, 480].map((l) => `${FOTOS[`../vitrine/oficios/${a}-cartao-${l}.avif`]} ${l}w`).join();
 /** Onde está o assunto da foto, de cima para baixo: o corte deitado não pode perder o rosto. */
 export const focoDe = (a: AreaId | null): string => `50% ${a ? foco[a] : 50}%`;
 /** Quem vem do site já escolheu: `?area=veterinaria`. */

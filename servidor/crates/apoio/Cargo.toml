@@ -16,5 +16,6 @@ futures-util.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 time.workspace = true
+tokio.workspace = true
 tower.workspace = true
 uuid.workspace = true

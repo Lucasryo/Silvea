@@ -261,6 +261,63 @@ async fn rdo_mostra_o_que_o_cargo_deixa(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn rdo_diz_o_mesmo_que_os_relatorios(dono: PgPool) {
+    let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
+    dia_cheio(&b, 0).await;
+    dia_cheio(&b, 1).await;
+    // Cinco fichas no dia 7, uma no último segundo dele, uma no dia seguinte e uma no começo do mês.
+    for (n, quando) in [
+        (5, "2026-12-07 10:00-03"),
+        (1, "2026-12-07 23:59:59-03"),
+        (1, "2026-12-08 00:00-03"),
+        (1, "2026-12-01 09:00-03"),
+    ] {
+        sqlx::query(
+            "insert into pacientes (clinica_id, id, nome, criado_em) \
+             select $1, gen_random_uuid(), 'Rosa Lima', $2::timestamptz from generate_series(1, $3)",
+        )
+        .bind(b.casas[0].id)
+        .bind(quando)
+        .bind(n)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    }
+    let relatorio = async |id: &str, de: &str, ate: &str| {
+        let (st, r) =
+            b.pede(0, Cargo::Gerencia, "GET", &format!("/relatorios/{id}?de={de}&ate={ate}"), None).await;
+        assert_eq!(st, S::OK, "{r}");
+        r
+    };
+    let r = rdo(&b, Cargo::Gerencia, "2026-12-07").await;
+    for (chave, id, coluna) in [
+        ("marcados", "atendimentos", Some(1)),
+        ("recebido", "recebido", Some(2)),
+        ("saiu", "saidas", Some(2)),
+        ("a_receber", "a_receber", Some(5)),
+        ("devolucoes", "devolucoes", None),
+        ("novos", "novos", None),
+    ] {
+        for (campo, de) in [("dia", "2026-12-07"), ("acumulado", "2026-12-01")] {
+            let x = relatorio(id, de, "2026-12-07").await;
+            let certo = coluna.map_or_else(
+                || json!(x["linhas"].as_array().unwrap().len()),
+                |i: usize| x["total"][i].clone(),
+            );
+            assert_eq!(numero(&r, chave)[campo], certo, "{chave}, {campo}");
+        }
+    }
+    assert_eq!((&numero(&r, "novos")["dia"], &numero(&r, "novos")["acumulado"]), (&json!(6), &json!(7)));
+
+    // No dia primeiro, o mês até ali é o próprio dia.
+    let r = rdo(&b, Cargo::Gerencia, "2026-12-01").await;
+    assert_eq!(numero(&r, "novos")["dia"], 1);
+    for n in r["numeros"].as_array().unwrap() {
+        assert_eq!(n["dia"], n["acumulado"], "{}", n["chave"]);
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn opiniao_tratada_e_nota_sem_nome_para_quem_atende(dono: PgPool) {
     let b = Banca::com_motor(dono, relatorios::rotas(), relatorios::area()).await;
     dia_cheio(&b, 0).await;
@@ -378,13 +435,9 @@ async fn retorno_conta_cada_consulta_uma_vez_e_abre_nos_casos(dono: PgPool) {
     assert_eq!(quantos, [1, 1, 1, 0, 1], "{r}");
     assert_eq!(r["total"]["quantos"], 4);
     assert_eq!(r["casos"].as_array().unwrap().len(), 4);
-    let ve = b.casas[0].pessoas[&Cargo::Gerencia].id;
-    assert!(!ve.is_nil());
-    if r["total"]["recebido"].is_i64() {
-        assert_eq!(r["total"]["recebido"], 115_000);
-        assert_eq!(r["grupos"][0]["recebido"], 25_000);
-        assert_eq!(r["grupos"][4]["recebido"], 90_000);
-    }
+    assert_eq!(r["total"]["recebido"], 115_000);
+    assert_eq!(r["grupos"][0]["recebido"], 25_000);
+    assert_eq!(r["grupos"][4]["recebido"], 90_000);
     let (_, vazio) = b.pede(0, Cargo::Gerencia, "GET", "/retorno?de=2026-10-01&ate=2026-10-31", None).await;
     assert_eq!(vazio["total"]["quantos"], 0);
     for c in CARGOS.into_iter().filter(|c| *c != Cargo::Gerencia) {

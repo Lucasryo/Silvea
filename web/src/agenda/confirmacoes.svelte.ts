@@ -5,7 +5,7 @@ import { uuid7 } from '../nucleo/id';
 import { aoVivo, sessao } from '../nucleo/sessao.svelte';
 import { horaDe, partes, somaDias } from '../nucleo/tempo';
 import { primeiro } from '../nucleo/texto';
-import type { Dia, Id, Instante } from '../nucleo/tipos';
+import type { Compromisso, Dia, Id, Instante } from '../nucleo/tipos';
 
 export type Por = 'mensagem' | 'ligacao' | 'pessoalmente';
 export interface Pedido { id: Id | null; por: Por; quando: Instante; quem: string | null; resposta: 'nao_atendeu' | 'vai_ver' | null }
@@ -28,6 +28,9 @@ class Confirmacoes {
   leu = $state(false);
   #faixa: [Dia, Dia] | null = null;
   #t: ReturnType<typeof setTimeout> | undefined;
+  #vez = 0;
+  /** A última leitura chegou inteira e nenhuma está a caminho: só assim dá para dizer que um aviso não muda a fila. */
+  #certa = false;
 
   /** A tela que mostra a fila pede os dias dela. Devolve como parar de ouvir. */
   mostra(de: Dia, ate: Dia): () => void {
@@ -35,21 +38,30 @@ class Confirmacoes {
       this.#faixa = [de, ate];
       void this.busca();
     }
+    // Junta avisos seguidos e sorteia a espera: a equipe toda ouve junto.
     const logo = (): void => {
       clearTimeout(this.#t);
-      this.#t = setTimeout(() => void this.busca(), 250);
+      this.#t = setTimeout(() => void this.busca(), 200 + Math.random() * 500);
     };
-    const f = [aoVivo.ouve('mudou', (d) => (d as Mudou).tipo === 'confirmacao' && logo()), aoVivo.ouve('compromisso', logo), aoVivo.ouve('recarregue', logo)];
+    const f = [aoVivo.ouve('mudou', (d) => ['confirmacao', 'mensagem'].includes((d as Mudou).tipo) && logo()), aoVivo.ouve('compromisso', (d) => this.#muda(d as Compromisso) && logo()), aoVivo.ouve('recarregue', logo)];
     return () => f.forEach((x) => x());
+  }
+  /** Na fila só há quem está marcado, e nestes dias. Quem já confirmou chega, entra e sai sem mexer nela. */
+  #muda(c: Compromisso): boolean {
+    const [de, ate] = this.#faixa ?? ['', ''];
+    const dia = partes(c.inicio, sessao.fuso).dia;
+    return !this.#certa || Boolean(this.de(c.id)) || (c.situacao === 'marcado' && dia >= de && dia <= ate);
   }
   async busca(): Promise<void> {
     if (!this.#faixa) return;
-    const [de, ate] = this.#faixa;
+    const [de, ate] = this.#faixa, vez = ++this.#vez;
+    this.#certa = false;
     try {
       const r = await le<{ itens: Falta[] }>(`/agenda/confirmacoes?de=${de}&ate=${ate}`);
-      if (this.#faixa[0] !== de || this.#faixa[1] !== ate) return;
+      // Resposta velha, que chegou depois de um pedido novo, não cobre a nova.
+      if (vez !== this.#vez) return;
       this.itens = r.itens;
-      this.leu = true;
+      this.leu = this.#certa = true;
     } catch {
       /* a memória dos pedidos não pode derrubar a agenda */
     }

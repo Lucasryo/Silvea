@@ -15,7 +15,10 @@ cd "$(dirname "$0")/../.."
 molde=${DATABASE_URL%/*}/template1
 # Banco de teste não precisa sobreviver a queda de energia, e vive poucos segundos: a faxina só atrapalharia a cópia.
 psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -c 'alter system set fsync = off' -c 'alter system set full_page_writes = off' \
-  -c 'alter system set synchronous_commit = off' -c 'alter system set autovacuum = off' -c 'select pg_reload_conf()' >/dev/null
+  -c 'alter system set synchronous_commit = off' -c 'alter system set autovacuum = off' >/dev/null
+# As escolhas da produção, em entrega/docker-compose.yml: sem o jit, consulta grande não gasta um segundo se preparando.
+psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -c 'alter system set jit = off' -c 'alter system set random_page_cost = 1.1' \
+  -c "alter system set work_mem = '8MB'" -c 'select pg_reload_conf()' >/dev/null
 
 {
   # A mesma tabela que o sqlx cria.

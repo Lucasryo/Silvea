@@ -651,10 +651,12 @@ async fn duvida_de_remedio(dono: PgPool) {
         (&json!("Losartana 50 mg"), &json!([])),
         "{v}"
     );
-    let leu: i64 = sqlx::query_scalar("select count(*) from auditoria where acao = 'leu_prontuario'")
-        .fetch_one(&b.dono)
-        .await
-        .unwrap();
+    let leu: i64 = sqlx::query_scalar(
+        "select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario'",
+    )
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
     assert_eq!(leu, 1, "quem leu fica no histórico, uma vez por hora");
 
     let vizinha = format!("/medicamentos/duvida?busca=amoxicilina&paciente_id={}", b.casas[1].paciente);

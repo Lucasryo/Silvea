@@ -1,4 +1,4 @@
-use apoio::Banca;
+use apoio::{Banca, Ouvinte};
 use axum::{
     Router,
     body::BodyDataStream,
@@ -43,6 +43,7 @@ impl Aberta {
 }
 
 struct Palco {
+    _ouve: Ouvinte,
     b: Banca,
     vivo: Router,
     prontos: Arc<Prontos>,
@@ -51,7 +52,6 @@ struct Palco {
 
 async fn palco(dono: PgPool, sinal: Duration) -> Palco {
     let b = Banca::nova(dono, crate::rotas()).await;
-    tokio::spawn(eventos::ouve(b.app.clone()));
     let prontos = Arc::new(Prontos::com_sinal(sinal));
     let vivo = Router::new()
         .route("/ao-vivo", get(ao_vivo))
@@ -66,7 +66,7 @@ async fn palco(dono: PgPool, sinal: Duration) -> Palco {
     .execute(&b.dono)
     .await
     .unwrap();
-    Palco { b, vivo, prontos, tipo }
+    Palco { _ouve: b.ouve(), b, vivo, prontos, tipo }
 }
 
 impl Palco {
@@ -156,11 +156,11 @@ async fn bloqueio_e_nome_novo_pedem_para_recarregar(dono: PgPool) {
         p.b.pede(0, Cargo::Recepcao, "POST", "/agenda/bloqueios", Some(b)).await.0,
         StatusCode::CREATED
     );
-    telas[0].so("recarregue").await;
+    assert_eq!(telas[0].so("recarregue").await, json!({}), "o colega vê o bloqueio na hora");
     let rota = format!("/pacientes/{}", p.b.casas[0].paciente);
     let m = json!({ "versao": 1, "nome_social": "Nair" });
     assert_eq!(p.b.pede(0, Cargo::Recepcao, "PATCH", &rota, Some(m)).await.0, StatusCode::OK);
-    telas[0].so("recarregue").await;
+    assert_eq!(telas[0].so("recarregue").await, json!({}));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -208,6 +208,24 @@ async fn quem_volta_ou_atrasa_recebe_recarregue(dono: PgPool) {
     assert!(telas[0].quieta().await, "a fila velha é jogada fora");
 }
 
+/// O banco derruba só a conexão que ouve. A tela é chamada uma vez, e já com o servidor ouvindo de novo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn queda_do_banco_pede_uma_busca_so(dono: PgPool) {
+    let p = palco(dono, SINAL).await;
+    let mut telas = [p.abre(0, Cargo::Recepcao).await];
+    p.ouvindo(&mut telas).await;
+    let sql = "select pg_terminate_backend(pid) from pg_stat_activity \
+               where datname = current_database() and query ilike 'listen%'";
+    assert_eq!(sqlx::query(sql).execute(&p.b.dono).await.unwrap().rows_affected(), 1);
+    let (nome, dado) = telas[0].evento().await.unwrap();
+    assert!(nome == "recarregue" && dado["espalha"].as_u64() > Some(0), "{nome} {dado}");
+    let casa = p.b.casas[0].id;
+    let mut tx = p.b.app.tx_da_clinica(casa).await.unwrap();
+    eventos::publica(&mut tx, casa, "espera", novo_id(), 0).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(telas[0].evento().await.unwrap().0, "espera", "o que muda depois da busca chega");
+}
+
 #[test]
 fn tela_aberta_cabe_em_pouca_memoria() {
     assert!(size_of::<Tela>() < 1024, "{}", size_of::<Tela>());
@@ -226,11 +244,14 @@ async fn outras_areas_chegam_so_como_endereco(dono: PgPool) {
     eventos::publica(&mut tx, p.b.casas[0].id, "documento", id, 3).await.unwrap();
     tx.commit().await.unwrap();
     assert_eq!(telas[0].so("mudou").await, json!({ "tipo": "documento", "id": id, "versao": 3 }));
-    // O pedido de uma IA chega ao sino e à fila na hora, sem dizer o que ela pediu.
-    let mut tx = p.b.app.tx_da_clinica(p.b.casas[0].id).await.unwrap();
-    eventos::publica(&mut tx, p.b.casas[0].id, "pedido_ia", id, 1).await.unwrap();
-    tx.commit().await.unwrap();
-    assert_eq!(telas[0].so("mudou").await, json!({ "tipo": "pedido_ia", "id": id, "versao": 1 }));
+    // O pedido de uma IA chega ao sino e à fila na hora, sem dizer o que ela pediu. A sessão tirada do pacote à mão não
+    // passa pelo caixa nem pela agenda: sem o aviso dela, o que falta receber ficaria velho na tela.
+    for tipo in ["pedido_ia", "pacote_vendido"] {
+        let mut tx = p.b.app.tx_da_clinica(p.b.casas[0].id).await.unwrap();
+        eventos::publica(&mut tx, p.b.casas[0].id, tipo, id, 1).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(telas[0].so("mudou").await, json!({ "tipo": tipo, "id": id, "versao": 1 }));
+    }
     assert!(telas[0].quieta().await, "tipo fora da lista não sai");
     assert!(vizinha.quieta().await);
 }

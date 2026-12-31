@@ -184,6 +184,10 @@ async fn numero_nao_pula_nem_repete(dono: PgPool) {
     // A outra clínica tem a própria série, e não vê esta.
     assert_eq!(p.quantos("select count(*) from numeradores").await, 1);
     let r = p.certo(Cargo::Financeiro, "GET", "/recibos", Value::Null).await;
+    // Em páginas ou de uma vez, os mesmos seis.
+    let duas = p.certo(Cargo::Financeiro, "GET", "/recibos?limite=2", Value::Null).await;
+    assert_eq!((duas["itens"].as_array().unwrap().len(), duas["cursor"].is_null()), (2, false));
+    assert_eq!(p.certo(Cargo::Financeiro, "GET", "/recibos?limite=3000", Value::Null).await, r);
     let id = s(&r["itens"][0]["id"]);
     for (m, rota, corpo) in [
         ("GET", format!("/recibos/{id}"), None),

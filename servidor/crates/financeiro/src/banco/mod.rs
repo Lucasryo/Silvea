@@ -13,7 +13,10 @@ mod mercado_pago;
 mod quais;
 mod ultimos;
 
-use std::time::{Duration, Instant};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use axum::{Json, extract::State};
 use nucleo::{
@@ -27,7 +30,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{FromRow, types::Json as J};
 use time::OffsetDateTime;
-use tokio::{sync::watch, task::JoinSet};
+use tokio::{
+    sync::watch,
+    task::{AbortHandle, JoinSet},
+};
 use uuid::Uuid;
 
 use crate::{
@@ -375,44 +381,85 @@ async fn registra(
     Ok(tx.commit().await?)
 }
 
-/// Uma volta: as clínicas em que está na hora. Devolve quantas foram.
+/// As conversas que este servidor tem abertas, e de qual clínica é cada uma.
+#[derive(Default)]
+struct NaMao {
+    juntos: JoinSet<()>,
+    quem: HashMap<Uuid, AbortHandle>,
+}
+
+impl NaMao {
+    /// Quantas ainda cabem. A conversa que acabou, mesmo mal, já abriu a vaga dela.
+    fn cabem(&mut self) -> usize {
+        while self.juntos.try_join_next().is_some() {}
+        self.quem.retain(|_, q| !q.is_finished());
+        JUNTOS.saturating_sub(self.quem.len())
+    }
+
+    /// Pega até `cabem` clínicas em que está na hora, sem esperar pelas que já estão na mão. Devolve quantas a fila deu.
+    async fn pega(&mut self, app: &App, cabem: usize) -> Resposta<usize> {
+        if cabem == 0 {
+            return Ok(0);
+        }
+        let vez: Vec<Uuid> = sqlx::query_scalar("select clinica from pix_na_vez($1)")
+            .bind(i32::try_from(cabem).unwrap_or(1))
+            .fetch_all(&app.banco)
+            .await?;
+        let n = vez.len();
+        for c in vez {
+            // Conversa que passa dos 90 segundos da vez volta para a fila sem ter acabado: a de antes ainda vale.
+            if self.quem.get(&c).is_some_and(|q| !q.is_finished()) {
+                continue;
+            }
+            let app = app.clone();
+            let q = self.juntos.spawn(async move {
+                if let Err(e) = olha(&app, c).await {
+                    tracing::warn!(erro = %e, "a pergunta ao banco de uma clínica não andou");
+                }
+            });
+            self.quem.insert(c, q);
+        }
+        Ok(n)
+    }
+
+    async fn termina(&mut self) {
+        while self.juntos.join_next().await.is_some() {}
+    }
+}
+
+/// Uma volta inteira: as clínicas em que está na hora, até a última acabar. Devolve quantas foram.
 ///
 /// # Errors
 /// Banco de dados fora do ar.
 pub async fn uma_volta(app: &App) -> Resposta<usize> {
-    let vez: Vec<Uuid> = sqlx::query_scalar("select clinica from pix_na_vez($1)")
-        .bind(i32::try_from(JUNTOS).unwrap_or(1))
-        .fetch_all(&app.banco)
-        .await?;
-    let n = vez.len();
-    let mut juntos = JoinSet::new();
-    for c in vez {
-        let app = app.clone();
-        juntos.spawn(async move {
-            if let Err(e) = olha(&app, c).await {
-                tracing::warn!(erro = %e, "a pergunta ao banco de uma clínica não andou");
-            }
-        });
-    }
-    while juntos.join_next().await.is_some() {}
+    let mut mao = NaMao::default();
+    let n = mao.pega(app, JUNTOS).await?;
+    mao.termina().await;
     Ok(n)
 }
 
-/// Roda enquanto o servidor estiver no ar. Dois servidores não perguntam pela mesma clínica: quem pega marca a vez.
+/// Roda enquanto o servidor estiver no ar. Dois servidores não perguntam pela mesma clínica: quem pega marca a vez. Banco
+/// lento ocupa só a vaga dele: as outras clínicas seguem no ritmo delas.
 pub async fn olha_sempre(app: App, mut parou: watch::Receiver<bool>) {
+    let mut mao = NaMao::default();
     while !*parou.borrow() {
         let t = Instant::now();
-        let r = uma_volta(&app).await;
+        let cabem = mao.cabem();
+        let r = mao.pega(&app, cabem).await;
         nucleo::diario::rodou("Perguntar ao banco dos Pix", 60, r.is_ok(), t.elapsed());
         if let Err(e) = &r {
             tracing::warn!(erro = %e, "a fila das perguntas ao banco não abriu");
         }
-        let cheio = r.is_ok_and(|n| n >= JUNTOS);
+        // Veio tudo que cabia: há mais esperando, e a vaga abre quando uma conversa acabar.
+        let cheio = mao.cabem() == 0;
+        let ha_mais = !cheio && r.is_ok_and(|n| n >= cabem);
         tokio::select! {
-            () = tokio::time::sleep(if cheio { Duration::from_millis(50) } else { PAUSA }) => {}
+            () = tokio::time::sleep(if ha_mais { Duration::from_millis(50) } else { PAUSA }) => {}
+            Some(_) = mao.juntos.join_next(), if cheio => {}
             r = parou.changed() => if r.is_err() { break },
         }
     }
+    mao.termina().await;
 }
 
 #[derive(Serialize, FromRow)]

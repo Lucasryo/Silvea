@@ -57,9 +57,13 @@
   let video = $state.raw<VideoDoLink | null>(null);
   let noVideo = $state(false);
   const olhaVideo = (): Promise<void> => chama<VideoDoLink>('POST', '/video', {}, { tentativas: 1 }).then((x) => void (video = x.ligado ? x : null), () => {});
-  // Quem atende pode abrir o vídeo num horário que era na clínica: a pessoa fica sabendo aqui.
+  const situacao = $derived(v.situacao);
+  /** Quem atende pode abrir o vídeo num horário que era na clínica: em atendimento, a pessoa fica sabendo aqui. */
+  const cabeVideo = $derived((v.por_video && dia === hoje) || situacao === 'atendimento');
+  // Ao abrir e a cada passo do horário. No meio, quem pergunta é o relógio lá embaixo, uma vez por volta.
   $effect(() => {
-    if ((v.por_video && dia === hoje) || v.situacao === 'atendimento') void olhaVideo();
+    void situacao;
+    if (cabeVideo) void olhaVideo();
   });
   const podeEntrar = $derived(video?.janela === 'aberta' && !video.sala?.encerrado_em);
   const some = (_: Element): { duration: number; easing: (t: number) => number; css: (t: number) => string } => ({ duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600, easing: (t) => 1 - (1 - t) ** 4, css: (t) => `opacity:${t};width:${t * 16}px;margin-right:${(t - 1) * 8}px` });
@@ -98,14 +102,14 @@
   onMount(() => {
     // Quem já chegou pergunta de novo a cada meio minuto, e mais perto disso quando é o próximo. Só com a tela à vista.
     let t: ReturnType<typeof setTimeout>;
-    const olha = (): void => {
+    const olha = (abriu = false): void => {
       clearTimeout(t);
       hoje = partes(Date.now(), clinica.fuso).dia;
       t = setTimeout(olha, (v.posicao ?? 9) <= 1 ? 8_000 + Math.random() * 3_000 : 25_000 + Math.random() * 10_000);
-      if (!noVideo && v.por_video && dia === hoje && !document.hidden) void olhaVideo();
+      if (!abriu && !noVideo && cabeVideo && !document.hidden) void olhaVideo();
       if (dentro && !document.hidden) void busca().then(() => (tela.semRede = false), () => {});
     };
-    olha();
+    olha(true);
     const volta = (): void => void (!document.hidden && olha());
     document.addEventListener('visibilitychange', volta);
     return () => {

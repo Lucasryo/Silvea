@@ -50,16 +50,23 @@ macro_rules! sem_dado {
 /// `$1` a `$6` entram com tipo aqui, então a consulta usa só o que precisa. Um a mais que o limite diz se cortou.
 macro_rules! consulta {
     ($($sql:tt)+) => {
+        com_fim!("select to_jsonb(array(select value from jsonb_each(to_jsonb(r)) order by key)) from r limit $7"; $($sql)+)
+    };
+}
+/// As mesmas linhas, `r`, com outro final.
+macro_rules! com_fim {
+    ($fim:literal; $($sql:tt)+) => {
         concat!(
             "with p as (select $1::text as fuso, $2::date as de, $3::date as ate, $4::uuid as prof, \
                $5::timestamptz as i_de, $6::timestamptz as i_ate), r as (",
             $($sql)+,
-            ") select to_jsonb(array(select value from jsonb_each(to_jsonb(r)) order by key)) from r limit $7"
+            ") ",
+            $fim
         )
     };
 }
 
-pub(crate) use {consulta, forma};
+pub(crate) use {com_fim, consulta, forma};
 
 const SITUACAO: &str =
     "Falta e cancelamento contam o que está registrado agora. O que foi desfeito não entra.";

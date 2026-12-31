@@ -24,6 +24,8 @@
   let estado = $state<EstadoErro>('aberto');
   let origem = $state<'' | OrigemErro>('');
   let acha = $state('');
+  /** A palavra que vai ao servidor: espera a pessoa parar de escrever. */
+  let procura = $state('');
   let v = $state.raw<Erro[] | null>(null);
   let somas = $state.raw<Partial<Record<EstadoErro, number>>>({});
   let erro = $state('');
@@ -33,12 +35,17 @@
   async function olha(): Promise<void> {
     const n = ++pedido;
     try {
-      const r = await le<{ itens: Erro[]; somas: typeof somas }>(`/plataforma/erros${comBusca({ estado, origem, ordem, busca: acha.trim() })}`);
+      const r = await le<{ itens: Erro[]; somas: typeof somas }>(`/plataforma/erros${comBusca({ estado, origem, ordem, busca: procura })}`);
       if (n === pedido) [v, somas, erro] = [r.itens, r.somas, ''];
     } catch (e) {
       if (n === pedido) erro = recado(e);
     }
   }
+  $effect(() => {
+    const t = acha.trim();
+    const espera = setTimeout(() => (procura = t), t ? 250 : 0);
+    return () => clearTimeout(espera);
+  });
   deTempos(olha, 30_000);
   /** Consulta demorada não é falha: fica no fim, fechada, para não esconder o que é. */
   const falhas = $derived((v ?? []).filter((e) => !e.lento));
@@ -63,10 +70,10 @@
   <div class="linha quebra filtros"><Segmento nome="De onde veio" opcoes={[{ v: '', t: 'Tudo' }, { v: 'servidor', t: 'Servidor' }, { v: 'tela', t: 'Tela' }, { v: 'tarefa', t: 'Tarefas' }]} valor={origem} onmuda={(x) => (origem = x)} /><span class="cresce"></span><Segmento nome="Ordem" opcoes={[{ v: 'ultima', t: 'Mais recentes' }, { v: 'vezes', t: 'Mais frequentes' }, { v: 'clinicas', t: 'Mais clínicas' }, { v: 'novo', t: 'Mais novos' }]} valor={ordem} onmuda={(x) => (ordem = x)} /></div>
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={olha}>Tentar de novo</button></p>{/if}
   {#if !v}{#if !erro}<Osso n={6} alto={60} />{/if}
-  {:else if !v.length}<Vazio titulo={acha.trim() ? `Nenhum erro com "${acha.trim()}"` : VAZIO[estado][0]} texto={acha.trim() ? '' : VAZIO[estado][1]} />
+  {:else if !v.length}<Vazio titulo={procura ? `Nenhum erro com "${procura}"` : VAZIO[estado][0]} texto={procura ? '' : VAZIO[estado][1]} />
   {:else}
-    {#if falhas.length}{@render tabela('Erros', falhas)}{:else}<p class="so">{acha.trim() ? 'Só busca demorada.' : 'Nada falhou. Só teve busca demorada.'}</p>{/if}
-    {#if lentas.length}<details class="lentas" open={!!acha.trim()}><summary><b>{plural(lentas.length, 'busca demorada', 'buscas demoradas')}</b><span>A resposta chegou, só que devagar. Ninguém perdeu nada, e isto não abre alerta.</span></summary>{@render tabela('Buscas demoradas', lentas)}</details>{/if}
+    {#if falhas.length}{@render tabela('Erros', falhas)}{:else}<p class="so">{procura ? 'Só busca demorada.' : 'Nada falhou. Só teve busca demorada.'}</p>{/if}
+    {#if lentas.length}<details class="lentas" open={!!procura}><summary><b>{plural(lentas.length, 'busca demorada', 'buscas demoradas')}</b><span>A resposta chegou, só que devagar. Ninguém perdeu nada, e isto não abre alerta.</span></summary>{@render tabela('Buscas demoradas', lentas)}</details>{/if}
   {/if}
 </div>
 {#snippet tabela(nome: string, l: Erro[])}<Tabela {nome} vez={l}>

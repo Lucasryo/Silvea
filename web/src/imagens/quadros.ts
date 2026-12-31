@@ -21,6 +21,8 @@ export class Quadros {
   #cores: Promise<Uint8Array[]> | undefined;
   #pesa = 0;
   #morto = false;
+  /** Passou para outra imagem: o que ainda descia desta para, e a internet fica para a que está na tela. */
+  #corta = new AbortController();
   aoChegar: (() => void) | undefined;
 
   constructor(i: Imagem) {
@@ -32,7 +34,7 @@ export class Quadros {
     return this.#q.get(n);
   }
   async #bytes(de?: number, n?: number): Promise<Uint8Array> {
-    const { blob } = await pega(`/imagens/instancias/${this.i.id}/arquivo${de === undefined ? '' : `?de=${de}&n=${n}`}`);
+    const { blob } = await pega(`/imagens/instancias/${this.i.id}/arquivo${de === undefined ? '' : `?de=${de}&n=${n}`}`, undefined, {}, this.#corta.signal);
     return new Uint8Array(await blob.arrayBuffer());
   }
   #lugar(n: number): [number, number][] {
@@ -121,6 +123,7 @@ export class Quadros {
   }
   larga(): void {
     this.#morto = true;
+    this.#corta.abort();
     for (const n of [...this.#q.keys()]) this.#larga(n);
   }
 }

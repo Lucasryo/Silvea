@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { ehErro, ErroApi, le, pede, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
@@ -9,6 +10,7 @@ import type { Tudo } from '../salas/catalogo';
 import type { AgendaResposta, Bloqueio, Compromisso, Dia, Espera, Id, Lista, Profissional, Sala, Situacao, TipoAtendimento } from '../nucleo/tipos';
 import { passos } from '../desfazer/passos.svelte';
 import { comum, espera, foraDoExpediente, NOME, type Faixa } from './grade';
+import { Horarios } from './horarios.svelte';
 import { vagas } from './vagas.svelte';
 
 export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean; acima_do_teto?: boolean }
@@ -19,7 +21,7 @@ export type Quando = Pick<Espera, 'preferencia' | 'dias' | 'periodos' | 'aviso_m
 
 /** A agenda na memória. O menu, a grade e os pop-outs leem daqui, e o aviso ao vivo troca só o cartão que mudou. */
 class Agenda {
-  comps = new SvelteMap<Id, Compromisso>();
+  readonly comps = new Horarios();
   bloqueios = new SvelteMap<Id, Bloqueio>();
   profissionais = $state.raw<Profissional[]>([]);
   salas = $state.raw<Sala[]>([]);
@@ -38,16 +40,29 @@ class Agenda {
   /** Quem chegou desde que esta página abriu. */
   chegadas = $state.raw<{ id: Id; nome: string; quando: string }[]>([]);
   #semanas = new Map<Dia, { v: string; /** O que veio na última leitura. */ ids?: Set<Id> }>();
+  /** As que estão vindo: quem pede a mesma semana espera a resposta dela. */
+  #vindo = new Map<Dia, Promise<void>>();
   /** As semanas que já estão na memória. */
   readonly lidas = new SvelteSet<Dia>();
-  #vista: Dia = '';
+  #vista = $state<Dia>('');
+  /** A segunda-feira da semana que está na tela da agenda. */
+  get vista(): Dia {
+    return this.#vista;
+  }
   #fila = new Map<Id, Promise<unknown>>();
   #solta: (() => void)[] = [];
+  /** O que a tela mostrou antes de o servidor responder: não serve para saber onde o cartão estava. */
+  #palpites = new WeakSet<Compromisso>();
 
   liga(): void {
     if (this.#solta.length) return;
     this.#solta = [
-      aoVivo.ouve('compromisso', (d) => this.aplica(d as Compromisso, true)),
+      aoVivo.ouve('compromisso', (d) => {
+        const c = d as Compromisso;
+        const ja = this.comps.get(c.id);
+        this.aplica(c, true);
+        vagas.mexeu(ja && !this.#palpites.has(ja) ? ja : undefined, c);
+      }),
       aoVivo.ouve('espera', () => void this.buscaEspera()),
       aoVivo.ouve('recarregue', () => void this.recarrega()),
       // Com o fio ligado, o servidor avisa o que voltou. Sem ele, a tela busca sozinha.
@@ -62,8 +77,8 @@ class Agenda {
   }
 
   async mostra(dia: Dia): Promise<void> {
-    this.#vista = segunda(dia);
-    if (!this.#semanas.has(this.#vista)) await this.#busca(this.#vista);
+    const s = (this.#vista = segunda(dia));
+    if (!this.#semanas.has(s)) await this.#busca(s);
   }
   /** Traz a semana deste dia para a memória, sem mudar a que está na tela. */
   async traz(dia: Dia): Promise<void> {
@@ -77,6 +92,8 @@ class Agenda {
   }
   async recarrega(): Promise<void> {
     this.catalogo = null;
+    // Algo mudou, e a resposta que ainda vinha pode ser de antes: pergunta de novo.
+    this.#vindo.clear();
     // A semana aberta e a de hoje. As outras são buscadas de novo quando alguém abrir.
     const fica = new Set([this.#vista, segunda(sessao.hoje)]);
     for (const s of this.#semanas.keys()) if (!fica.has(s)) {
@@ -85,15 +102,26 @@ class Agenda {
     }
     await Promise.all([...[...fica].filter(Boolean).map((s) => this.#busca(s)), this.buscaEspera()]);
   }
-  async #busca(sem: Dia): Promise<void> {
-    const etiqueta: { v: string; ids?: Set<Id> } = this.#semanas.get(sem) ?? { v: '' };
+  #busca(sem: Dia): Promise<void> {
+    const ja = this.#vindo.get(sem);
+    if (ja) return ja;
+    const vez = this.#le(sem).finally(() => this.#vindo.get(sem) === vez && this.#vindo.delete(sem));
+    this.#vindo.set(sem, vez);
+    return vez;
+  }
+  async #le(sem: Dia): Promise<void> {
+    // O que chegou pelo aviso enquanto a resposta vinha não está nela, e não sai por isso.
+    const tinha = untrack(() => new Set([...this.#daSemana(sem).map((c) => c.id), ...this.bloqueios.keys()]));
+    const etiqueta: { v: string; ids?: Set<Id> } = { v: '', ...this.#semanas.get(sem) };
     this.carregando = true;
     try {
       const r = await le<AgendaResposta | undefined>(`/agenda?de=${sem}&ate=${somaDias(sem, 6)}`, { etiqueta });
+      // Algo mudou depois do pedido, e ninguém pediu esta semana de novo: a resposta é de antes.
+      if (!this.#vindo.has(sem)) return await this.#busca(sem);
       this.#semanas.set(sem, etiqueta);
       this.erro = '';
       // Marcado e desfeito, o dia volta a ser igual ao que esta tela já tinha lido: o que nasceu no meio sai do mesmo jeito.
-      if (!r) return this.#sobra(sem, etiqueta.ids);
+      if (!r) return this.#sobra(sem, etiqueta.ids, tinha);
       sessao.acerta(r.agora);
       // Na ordem que a clínica escolheu: o primeiro é o que vem marcado.
       const ordem = new Map(r.tipos.map((t, i) => [t.id, i]));
@@ -102,7 +130,7 @@ class Agenda {
       this.tipos = r.tipos;
       this.equipamentos = r.equipamentos ?? [];
       this.aberto = r.aberto ?? null;
-      this.#sobra(sem, (etiqueta.ids = new Set([...r.compromissos, ...r.bloqueios].map((x) => x.id))));
+      this.#sobra(sem, (etiqueta.ids = new Set([...r.compromissos, ...r.bloqueios].map((x) => x.id))), tinha);
       for (const c of r.compromissos) this.aplica(c);
       for (const b of r.bloqueios) this.bloqueios.set(b.id, b);
       this.lidas.add(sem);
@@ -115,12 +143,15 @@ class Agenda {
       this.carregando = false;
     }
   }
-  /** Tira da memória o que é desta semana e o servidor não tem mais. */
-  #sobra(sem: Dia, veio: Set<Id> | undefined): void {
+  #daSemana(sem: Dia): Compromisso[] {
+    return [0, 1, 2, 3, 4, 5, 6].flatMap((i) => this.comps.doDia(somaDias(sem, i)));
+  }
+  /** Tira da memória o que já estava nesta semana e o servidor não tem mais. */
+  #sobra(sem: Dia, veio: Set<Id> | undefined, tinha: Set<Id>): void {
     if (!veio) return;
     const dentro = (inicio: string): boolean => segunda(partes(inicio, sessao.fuso).dia) === sem;
-    for (const [id, c] of this.comps) if (c.versao > 0 && !veio.has(id) && dentro(c.inicio)) this.comps.delete(id);
-    for (const [id, b] of this.bloqueios) if (!veio.has(id) && dentro(b.inicio)) this.bloqueios.delete(id);
+    for (const c of this.#daSemana(sem)) if (c.versao > 0 && tinha.has(c.id) && !veio.has(c.id)) this.comps.delete(c.id);
+    for (const [id, b] of this.bloqueios) if (tinha.has(id) && !veio.has(id) && dentro(b.inicio)) this.bloqueios.delete(id);
     if (this.faltou && !this.comps.has(this.faltou.id)) this.faltou = null;
   }
   async buscaEspera(): Promise<void> {
@@ -131,17 +162,25 @@ class Agenda {
     }
   }
 
+  /** Os que a última mudança deixou com a mesma pessoa, o mesmo profissional e a mesma hora. */
+  #parados = new WeakSet<Compromisso>();
+  /** Este aviso deixou o horário onde estava? Sem saber como ele estava um passo antes, a resposta é não. */
+  parado(c: Compromisso): boolean {
+    return this.#parados.has(c);
+  }
   /** Só entra o que é mais novo do que já está na tela. */
   aplica(c: Compromisso, aoVivoMesmo = false): void {
     const ja = this.comps.get(c.id);
     if (ja && ja.versao >= c.versao) return;
+    // Palpite de quem mexeu aqui não conta: já está no lugar novo, e o horário pareceria não ter saído dele.
+    if (ja && !this.#palpites.has(ja) && ja.versao + 1 === c.versao && ja.paciente.id === c.paciente.id && ja.profissional_id === c.profissional_id && ja.inicio === c.inicio) this.#parados.add(c);
     this.comps.set(c.id, c);
     // A falta voltou atrás: não há mais o que oferecer a quem não veio.
     if (this.faltou?.id === c.id && c.situacao !== 'faltou') this.faltou = null;
     if (aoVivoMesmo && c.atraso_min && c.atraso_min !== ja?.atraso_min && espera(c)) avisos.mostra(`${primeiro(c.paciente.nome)} avisou: atrasa ${c.atraso_min} min.`);
     if (aoVivoMesmo && c.situacao === 'cancelado' && ja && ja.situacao !== 'cancelado' && c.pelo_celular) {
       avisos.mostra(`${c.paciente.nome} desmarcou pelo celular: ${this.onde(c)}.`);
-      this.#abriu(c);
+      this.#abriu(c, true);
     }
     if (aoVivoMesmo && !ja && c.versao === 1 && c.marcou_sozinho) avisos.mostra(`${c.paciente.nome} marcou pelo celular: ${this.onde(c)}.`);
     if (aoVivoMesmo && c.situacao === 'confirmado' && ja && ja.situacao !== 'confirmado' && c.pelo_celular) avisos.mostra(`${c.paciente.nome} confirmou pelo celular: ${this.onde(c)}.`);
@@ -150,7 +189,7 @@ class Agenda {
     }
   }
   doDia(dia: Dia): Compromisso[] {
-    return [...this.comps.values()].filter((c) => partes(c.inicio, sessao.fuso).dia === dia && c.situacao !== 'cancelado').sort((a, b) => a.inicio.localeCompare(b.inicio));
+    return this.comps.doDia(dia).filter((c) => c.situacao !== 'cancelado');
   }
   prof(id: Id | null): Profissional | undefined {
     return this.profissionais.find((p) => p.id === id);
@@ -193,6 +232,7 @@ class Agenda {
       const antes = this.comps.get(id);
       if (!antes) return false;
       const novo = { ...antes, ...faz(antes) };
+      this.#palpites.add(novo);
       this.comps.set(id, novo);
       try {
         this.aplica(await manda(antes));
@@ -251,9 +291,9 @@ class Agenda {
     return ok;
   }
   /** Vale para os próximos dias: a vaga de daqui a um mês se preenche sozinha. */
-  #abriu(c: Compromisso): void {
+  #abriu(c: Compromisso, peloAviso = false): void {
     const falta = Date.parse(c.inicio) - sessao.agora;
-    if (falta > 0 && falta < 8 * 86_400_000) void vagas.abriu(c);
+    if (falta > 0 && falta < 8 * 86_400_000) vagas.abriu(c, peloAviso);
   }
   #leva(id: Id, l: Lugar): Promise<boolean> {
     return this.#muda(
@@ -279,6 +319,7 @@ class Agenda {
       situacao: m.confirmado ? 'confirmado' : 'marcado', encaixe: m.encaixe, nota: m.nota, chegou_em: null, comecou_em: null, terminou_em: null, versao: 0,
     };
     // O mesmo pedido pela segunda vez: o que já está na tela fica até o servidor responder.
+    this.#palpites.add(vez);
     if (!this.comps.has(id)) this.comps.set(id, vez);
     const envia = { id, paciente_id: paciente.id, ...resto };
     try {

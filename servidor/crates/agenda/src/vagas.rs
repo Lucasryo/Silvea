@@ -18,7 +18,7 @@ const MAXIMO: usize = 60;
 const GRADE: Duration = Duration::minutes(5);
 
 /// Um turno de um profissional num dia, já em instantes.
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 pub struct Turno {
     profissional_id: Uuid,
     sala_id: Option<Uuid>,
@@ -30,7 +30,7 @@ pub struct Turno {
 }
 
 /// Compromisso ou bloqueio. Sem pessoa e sem sala, fecha a clínica.
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 pub struct Ocupado {
     profissional_id: Option<Uuid>,
     sala_id: Option<Uuid>,
@@ -62,7 +62,15 @@ fn redondo(t: OffsetDateTime, abre: OffsetDateTime) -> OffsetDateTime {
 /// `turnos` em ordem de abertura, `ocupados` em ordem de início. Devolve as primeiras `maximo` vagas.
 pub fn livres(agora: OffsetDateTime, turnos: &[Turno], ocupados: &[Ocupado], maximo: usize) -> Vec<Vaga> {
     let mut vagas: Vec<Vaga> = Vec::new();
+    let mut ocupados = ocupados;
     for t in turnos {
+        // Quem acabou antes deste turno não atrapalha nenhum dos próximos: dois meses cheios não se releem inteiros
+        // a cada turno.
+        while let Some((o, resto)) = ocupados.split_first()
+            && o.fim <= t.de
+        {
+            ocupados = resto;
+        }
         // Já há vagas que bastam, e daqui para a frente todas começam depois delas.
         if vagas.len() >= maximo && vagas.iter().all(|v| v.inicio.0 <= t.de) {
             break;
@@ -86,7 +94,7 @@ pub fn livres(agora: OffsetDateTime, turnos: &[Turno], ocupados: &[Ocupado], max
         }
         let mut inicio = redondo(t.de.max(agora), t.de);
         let mut no_turno =
-            ocupados.iter().filter(|o| o.inicio < t.ate && o.fim > t.de && o.toca(t)).peekable();
+            ocupados.iter().take_while(|o| o.inicio < t.ate).filter(|o| o.fim > t.de && o.toca(t)).peekable();
         while inicio + dura <= t.ate {
             // Em ordem de início: quem já acabou não volta a atrapalhar, e o primeiro que sobra decide.
             while no_turno.next_if(|o| o.fim <= inicio).is_some() {}
@@ -128,59 +136,106 @@ pub struct Procura {
     pub maximo: usize,
 }
 
+/// Um pedaço do calendário e o que se quer marcar nele.
+#[derive(Debug, Clone, Copy)]
+pub struct Janela {
+    pub de: Dia,
+    pub tipo_id: Uuid,
+    pub duracao_min: Option<i32>,
+}
+
+/// Turno, com o número da janela dele, ou o que ocupa, sem número.
+#[derive(FromRow)]
+struct Linha {
+    janela: Option<i64>,
+    profissional_id: Option<Uuid>,
+    sala_id: Option<Uuid>,
+    de: OffsetDateTime,
+    ate: OffsetDateTime,
+    duracao_min: Option<i32>,
+    quer: Option<OffsetDateTime>,
+}
+
 /// Expediente de cada pessoa, dentro do horário da clínica, menos o que já está ocupado ou bloqueado. Feriado
 /// é um bloqueio como outro. Clínica que ainda não disse o horário dela não limita ninguém.
 ///
 /// # Errors
 /// Quando o banco não responde.
 pub async fn procura(tx: &mut Tx, fuso: &str, p: Procura, agora: OffsetDateTime) -> Resposta<Vec<Vaga>> {
-    if !(2000..2200).contains(&p.de.0.year()) {
+    let uma = Janela { de: p.de, tipo_id: p.tipo_id, duracao_min: p.duracao_min };
+    Ok(procura_em(tx, fuso, p, &[uma], agora).await?.concat())
+}
+
+/// O mesmo em vários pedaços do calendário, numa ida só ao banco. O dia, o serviço e a duração são os de cada
+/// janela, e o resto é o de `p`. Dia que está em duas janelas se lê uma vez.
+///
+/// # Errors
+/// Quando o banco não responde.
+pub async fn procura_em(
+    tx: &mut Tx,
+    fuso: &str,
+    p: Procura,
+    janelas: &[Janela],
+    agora: OffsetDateTime,
+) -> Resposta<Vec<Vec<Vaga>>> {
+    if janelas.iter().any(|j| !(2000..2200).contains(&j.de.0.year())) {
         return Err(Erro::invalido("periodo_invalido", "Confira a data."));
     }
-    let turnos: Vec<Turno> = sqlx::query_as(
-        "select d.id as profissional_id, d.sala_id, \
-                coalesce($6, pt.duracao_min, t.duracao_min)::int as duracao_min, \
+    // A conta das 12 horas é coluna de `j`: escrita no filtro, a segurança por linha não deixa usar o índice.
+    let linhas: Vec<Linha> = sqlx::query_as(
+        "with t as materialized ( \
+            select q.janela, x.dia, d.id as profissional_id, d.sala_id, \
+                coalesce(q.duracao_min, pt.duracao_min, t.duracao_min)::int as duracao_min, \
                 (x.dia + make_interval(mins => greatest(e.de_min, coalesce(h.de_min, 0)))) at time zone $5 as de, \
                 (x.dia + make_interval(mins => least(e.ate_min, coalesce(h.ate_min, 1440)))) at time zone $5 as ate, \
                 (x.dia + make_interval(mins => $8)) at time zone $5 as quer \
-         from generate_series($1::date::timestamp, $1::date::timestamp + make_interval(days => $2 - 1), '1 day') x(dia) \
-         join expedientes e on e.dia = extract(dow from x.dia)::int \
-         join profissionais d on d.id = e.profissional_id and d.ativo \
-         join profissional_tipos pt on pt.profissional_id = d.id and pt.tipo_id = $3 \
-         join tipos_atendimento t on t.id = pt.tipo_id and t.ativo and (t.online or not $7) \
-         left join horarios_clinica h on h.dia = e.dia \
-         where ($4::uuid is null or d.id = $4) and e.ate_min > coalesce(h.de_min, 0) \
-           and e.de_min < coalesce(h.ate_min, 1440) \
-           and (h.dia is not null or not exists (select 1 from horarios_clinica)) \
+            from unnest($1::date[], $3::uuid[], $6::int[]) with ordinality q(de, tipo_id, duracao_min, janela) \
+            cross join lateral generate_series(q.de::timestamp, q.de::timestamp + make_interval(days => $2 - 1), '1 day') x(dia) \
+            join expedientes e on e.dia = extract(dow from x.dia)::int \
+            join profissionais d on d.id = e.profissional_id and d.ativo \
+            join profissional_tipos pt on pt.profissional_id = d.id and pt.tipo_id = q.tipo_id \
+            join tipos_atendimento t on t.id = pt.tipo_id and t.ativo and (t.online or not $7) \
+            left join horarios_clinica h on h.dia = e.dia \
+            where ($4::uuid is null or d.id = $4) and e.ate_min > coalesce(h.de_min, 0) \
+              and e.de_min < coalesce(h.ate_min, 1440) \
+              and (h.dia is not null or not exists (select 1 from horarios_clinica))), \
+         j as (select min(de) as abre, min(de) - interval '12 hours' as antes, max(ate) as fecha from t group by dia) \
+         select janela, profissional_id, sala_id, de, ate, duracao_min, quer from t \
+         union all \
+         select null, o.profissional_id, o.sala_id, o.inicio, o.fim, null, null from j cross join lateral ( \
+            select c.profissional_id, c.sala_id, c.inicio, c.fim from compromissos c \
+            where c.inicio > j.antes and c.inicio < j.fecha and c.fim > j.abre \
+              and c.situacao not in ('cancelado','faltou') and ($9::uuid is null or c.id <> $9) \
+            union all \
+            select b.profissional_id, b.sala_id, b.inicio, b.fim from bloqueios b \
+            where b.fim > j.abre and b.inicio < j.fecha) o \
          order by de",
     )
-    .bind(p.de)
+    .bind(janelas.iter().map(|j| j.de).collect::<Vec<_>>())
     .bind(p.dias)
-    .bind(p.tipo_id)
+    .bind(janelas.iter().map(|j| j.tipo_id).collect::<Vec<_>>())
     .bind(p.profissional_id)
     .bind(fuso)
-    .bind(p.duracao_min)
+    .bind(janelas.iter().map(|j| j.duracao_min).collect::<Vec<_>>())
     .bind(p.online)
     .bind(p.minuto)
-    .fetch_all(&mut **tx)
-    .await?;
-    let (Some(abre), Some(fecha)) = (turnos.first().map(|t| t.de), turnos.iter().map(|t| t.ate).max()) else {
-        return Ok(vec![]);
-    };
-    let ocupados: Vec<Ocupado> = sqlx::query_as(
-        "select profissional_id, sala_id, inicio, fim from compromissos \
-         where inicio > $1 - interval '12 hours' and inicio < $2 and fim > $1 \
-           and situacao not in ('cancelado','faltou') and ($3::uuid is null or id <> $3) \
-         union all \
-         select profissional_id, sala_id, inicio, fim from bloqueios where fim > $1 and inicio < $2 \
-         order by inicio",
-    )
-    .bind(abre)
-    .bind(fecha)
     .bind(p.menos)
     .fetch_all(&mut **tx)
     .await?;
-    Ok(livres(agora, &turnos, &ocupados, p.maximo))
+    let (mut turnos, mut ocupados) = (vec![vec![]; janelas.len()], vec![]);
+    for l in linhas {
+        let lugar = l.janela.and_then(|n| turnos.get_mut(usize::try_from(n - 1).ok()?));
+        if let (Some(lugar), Some(profissional_id), Some(duracao_min)) =
+            (lugar, l.profissional_id, l.duracao_min)
+        {
+            let (sala_id, de, ate, quer) = (l.sala_id, l.de, l.ate, l.quer);
+            lugar.push(Turno { profissional_id, sala_id, duracao_min, de, ate, quer });
+        } else {
+            let (profissional_id, sala_id) = (l.profissional_id, l.sala_id);
+            ocupados.push(Ocupado { profissional_id, sala_id, inicio: l.de, fim: l.ate });
+        }
+    }
+    Ok(turnos.iter().map(|t| livres(agora, t, &ocupados, p.maximo)).collect())
 }
 
 #[derive(Deserialize)]
@@ -298,6 +353,23 @@ mod testes {
             ocupa(Some(EU), None, datetime!(2026-12-21 08:30 -3), datetime!(2026-12-21 09:00 -3)),
         ];
         assert_eq!(horas(&livres(ANTES, &[t], &o, 60)), [(11, 30)]);
+    }
+
+    /// O que atravessa vários turnos continua valendo em cada um, com outro mais curto já acabado no meio.
+    #[test]
+    fn um_bloqueio_de_dias_vale_em_todos_os_turnos() {
+        let dia = |d: i64| {
+            let de = datetime!(2026-12-21 08:00 -3) + Duration::days(d);
+            turno(de, de + Duration::hours(1), 60)
+        };
+        let o = [
+            ocupa(Some(EU), None, datetime!(2026-12-21 08:00 -3), datetime!(2026-12-21 09:00 -3)),
+            ocupa(None, None, datetime!(2026-12-22 00:00 -3), datetime!(2026-12-24 00:00 -3)),
+            ocupa(Some(EU), None, datetime!(2026-12-22 08:00 -3), datetime!(2026-12-22 08:30 -3)),
+            ocupa(Some(EU), None, datetime!(2026-12-25 08:30 -3), datetime!(2026-12-25 09:00 -3)),
+        ];
+        let v = livres(ANTES, &[0, 1, 2, 3, 4, 5].map(dia), &o, 60);
+        assert_eq!(v.iter().map(|v| v.inicio.0.day()).collect::<Vec<_>>(), [24, 26]);
     }
 
     #[test]

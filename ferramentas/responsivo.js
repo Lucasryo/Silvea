@@ -2,11 +2,13 @@
 // campo que faz o iPhone dar zoom e fim da página escondido atrás do menu de baixo. Com "janelas", abre os pop-outs.
 // node ferramentas/responsivo.js <320|360|390|deitado|tablet|tablet-deitado|1280> [dentro|janelas] [email...]
 // Com "dentro", entra na ficha, na consulta e em cada parte dela (abre consulta de verdade, no banco de exemplo).
+// GENTE=1/2 leva só a primeira metade das pessoas, e 2/2 a outra: é como a CI divide entre máquinas.
 // Com janelas nada é gravado: todo pedido que grava é barrado. Precisa do servidor na 8081 (ou PORTA) com os exemplos e do Playwright.
 const { chromium } = require('playwright'); const fs = require('fs');
 const TAMANHOS = { 320: [320, 568, 1], 360: [360, 740, 1], 390: [390, 844, 1], deitado: [844, 390, 1], tablet: [820, 1180, 1], 'tablet-deitado': [1180, 820, 1], 1280: [1280, 720, 0], 1440: [1440, 900, 0] };
 const [, , qual = '390', ...resto] = process.argv; const JANELAS = resto.includes('janelas'), DENTRO = resto.includes('dentro'); const T = TAMANHOS[qual]; const PASTA = process.env.CAPTURAS || '';
-const GENTE = 'marina@lumiar sofia@lumiar bia@lumiar taina@aroeira gerencia@aroeira lia@horta yara@quintal celia@quintal inara@ipe caetano@vertice nara@vertice dora@vertice berta@vertice noemi@alva rita@alva'.split(' ').map((x) => `${x}.exemplo`);
+const [PARTE, DE] = (process.env.GENTE || '1/1').split('/').map(Number);
+const GENTE = 'marina@lumiar sofia@lumiar bia@lumiar taina@aroeira gerencia@aroeira lia@horta yara@quintal celia@quintal inara@ipe caetano@vertice nara@vertice dora@vertice berta@vertice noemi@alva rita@alva'.split(' ').map((x) => `${x}.exemplo`).filter((_, i) => i % DE === PARTE - 1);
 const TELAS = 'hoje assistente agenda atendimento pacientes contatos interno receita prescricao documentos arcada infusao plano grupos empresas internacao cirurgias vacinas tutores tratamentos orcamentos servicos planos convenios pacotes custo caixa adiante devedores extrato notas repasses direcao retorno relatorios estoque vigilancia configuracoes salas regras modulos importar clinica equipe acessos historico ia ligacoes meu-plano ajuda comecar conta'.split(' ');
 // O Chromium de teste cai ao perguntar pela voz do próprio computador (SpeechRecognition.available), em qualquer página.
 const PERIGO = /^(falar|sair|travar|atualizar|instalar|entrar|desfazer|voltar)$/i;

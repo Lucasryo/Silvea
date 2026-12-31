@@ -31,19 +31,42 @@
   const espera = $derived(d?.sala?.paciente_aqui);
   /** Já conversaram, e o vídeo foi encerrado: abrir de novo é exceção, não o próximo passo. */
   const ja = $derived(Boolean(d && !d.sala && d.conversas.length));
-  const busca = (): Promise<void> => leVideo(atendimento).then((x) => { d = x; erro = ''; }, (e) => void (erro = recado(e)));
+  let pedidas = 0;
+  let lida = 0;
+  /** A resposta de um pedido antigo não passa por cima da nova. */
+  async function busca(): Promise<void> {
+    const n = ++pedidas;
+    const vale = (): boolean => n > lida && Boolean((lida = n));
+    try {
+      const x = await leVideo(atendimento);
+      if (vale()) [d, erro] = [x, ''];
+    } catch (e) {
+      if (vale()) erro = recado(e);
+    }
+  }
+  /**
+   * Na clínica e sem sala, nada muda sem aviso: a sala que abre e o horário que passa a ser por vídeo chegam na hora.
+   * O relógio fica para o que não avisa: quem some da sala, a hora de abrir, a leitura que falhou e o fio que caiu.
+   */
+  const relogio = $derived(!d || Boolean(erro) || d.por_video || d.sala || quer || !sessao.ligado);
   onMount(() => {
     void busca();
-    const t = setInterval(() => aberta && !aqui && !document.hidden && void busca(), 20_000);
-    const solta = aoVivo.ouve('mudou', (x) => (x as { tipo: string }).tipo === 'video' && !aqui && void busca());
+    const t = setInterval(() => relogio && aberta && !aqui && !document.hidden && void busca(), 20_000);
+    const logo = (): void => void (!aqui && busca());
+    const soltas = [
+      aoVivo.ouve('mudou', (x) => (x as { tipo: string }).tipo === 'video' && logo()),
+      aoVivo.ouve('compromisso', (x) => (x as { id: Id }).id === compromisso && logo()),
+      aoVivo.ouve('recarregue', logo),
+    ];
     return () => {
       clearInterval(t);
-      solta();
+      for (const s of soltas) s();
     };
   });
   $effect(() => {
     void aqui;
     void aberta;
+    void quer;
     untrack(() => d && void busca());
   });
   $effect(() => ontem(aqui || Boolean(d && (d.conversas.length || (convida && (d.por_video || d.sala || quer))))));

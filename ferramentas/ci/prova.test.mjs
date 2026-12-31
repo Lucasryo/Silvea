@@ -7,6 +7,7 @@ import { dinheiroQuebrado, migracaoNoAr, nomeDeMigracao } from './banco.mjs';
 import { REGRAS } from './confere.mjs';
 import { caminho, comando, prova } from './documentos.mjs';
 import { esteira, naImagem } from './esteira.mjs';
+import { avisoExplicado, fraseEmPar, permissaoEmPar, rotaComVolta, tabelaCercada, tabelaDePaciente, tabelaLevada, tabelaNoDiario } from './pares.mjs';
 import { bancoDireto, consulta, contrato, painel, paraFora } from './servidor.mjs';
 import { capa, corEscrita, diaDoAparelho, htmlSolto, palavraDeUma, pedidoSolto, textoLimpo } from './telas.mjs';
 
@@ -167,6 +168,126 @@ test('arquivo dentro do programa e fora da imagem', () => {
   passa(naImagem, rust('#[cfg(test)]\nmod testes { const X: &str = include_str!("../../../../docs/API.md"); }'));
   passa(naImagem, rust('#[cfg(test)]\npub mod testes { const X: &str = include_str!("../../../../docs/API.md"); }'));
   passa(naImagem, { ...rust('const X: &str = include_str!("../../../../docs/API.md");'), 'servidor/crates/agenda/src/lib.rs': '#[cfg(test)]\nmod prova;' });
+});
+
+// Os pares. Cada um quebra como já quebrou no histórico, e o caminho certo ao lado passa.
+const migra = (...sql) => Object.fromEntries(sql.map((t, i) => [`banco/migracoes/900${i + 1}_prova.sql`, t]));
+const PROVAS = "create table provas (\n  clinica_id uuid not null, -- select proteger('provas');\n  id uuid not null, nota text default 'a, b (c; d',\n  primary key (clinica_id, id)\n);\n";
+const mexe = (f, de, por) => {
+  const t = limpa.le(f);
+  assert.ok(t.includes(de), `${f} não tem ${de}`);
+  return { [f]: t.replace(de, () => por) };
+};
+
+test('tabela sem proteger', () => {
+  pega(tabelaCercada, migra(PROVAS), /`provas`.*proteger/);
+  pega(tabelaCercada, migra(`${PROVAS}alter table provas enable row level security;\ncreate policy da_clinica on provas using (true);`), /`provas`/);
+  pega(tabelaCercada, migra('create table provas (id uuid primary key);'), /nem está na lista/);
+  pega(tabelaCercada, migra('drop table site_banners;'), /site_banners.*não é mais/);
+  passa(tabelaCercada, migra(`${PROVAS}select proteger('provas', 'select');`));
+  // Nasce numa migração e se protege noutra, muda de nome no meio, ou some.
+  passa(tabelaCercada, migra(PROVAS.replace('provas', 'ensaios'), "alter table ensaios rename to provas;\nselect proteger('provas');"));
+  passa(tabelaCercada, migra(PROVAS, 'drop table if exists provas;'));
+  passa(tabelaCercada, migra(`${PROVAS}do $$ declare t text; begin\n  foreach t in array array['provas'] loop\n    perform proteger(t::regclass, 'select');\n  end loop;\nend $$;`));
+  passa(tabelaCercada, migra(`${PROVAS}alter table provas enable row level security;\nalter table provas force row level security;\ncreate policy da_clinica on provas using (true);`));
+  // Forma que não diz as colunas fica para o teste de verdade.
+  passa(tabelaCercada, migra('create table provas as select 1 as n;'));
+  passa(tabelaCercada, { ...migra('create table provas (id uuid primary key);'), ...mexe('servidor/crates/nucleo/tests/isolamento.rs', '"alimentos",', '"alimentos", "provas",') });
+});
+
+test('tabela de paciente que ninguém pôs na junção', () => {
+  const comPaciente = PROVAS.replace('id uuid not null,', 'id uuid not null, paciente_id uuid,');
+  pega(tabelaDePaciente, migra(comPaciente), /`provas` tem `paciente_id`/);
+  pega(tabelaDePaciente, migra(PROVAS, 'alter table provas add column paciente_id uuid;'), /`provas` tem `paciente_id`/);
+  pega(tabelaDePaciente, migra(`${comPaciente}do $$ begin perform 1 from (select * from tabelas_do_paciente() union all values ('provas', 'id', 'muda')) x; end $$;`), /ninguém chamou/);
+  const trava = (quando) => `create trigger prova_fixa before update on provas for each row ${quando}execute function nao_muda();`;
+  pega(tabelaDePaciente, migra(`${comPaciente}select entra_no_paciente('provas');\n${trava('')}`), /`prova_fixa` barra/);
+  passa(tabelaDePaciente, migra(`${comPaciente}${trava('')}`, "select entra_no_paciente('provas');"));
+  passa(tabelaDePaciente, migra(`${comPaciente}select entra_no_paciente('provas');\n${trava('when (not juntando()) ')}`));
+  passa(tabelaDePaciente, migra(`${comPaciente}select entra_no_paciente('provas');\n${trava('')}`, 'drop trigger prova_fixa on provas;'));
+  passa(tabelaDePaciente, migra(`${comPaciente}select entra_no_paciente('provas', 'paciente_id', 'propria');`));
+  passa(tabelaDePaciente, migra(`${comPaciente}select entra_no_paciente(t::regclass) from unnest('{provas}'::text[]) t;`));
+  passa(tabelaDePaciente, migra(comPaciente, 'alter table provas drop column paciente_id;'));
+  // O corpo de uma função não roda quando a migração passa.
+  passa(tabelaDePaciente, migra(`create function faz() returns void language plpgsql as $$ begin ${comPaciente.replace(/--.*/, '')} end $$;`));
+});
+
+test('tabela que ninguém disse se sai no arquivo da clínica', () => {
+  const levar = 'servidor/crates/cadastro/src/levar.rs';
+  const [vai, fica] = ['pub const VAI: &[(&str, P)] = &[', 'pub const FICA: &[(&str, &str)] = &['];
+  pega(tabelaLevada, migra(PROVAS), /`provas` não está em `VAI`/);
+  pega(tabelaLevada, migra('drop table mural cascade;'), /`mural` não é mais/);
+  pega(tabelaLevada, migra('alter table mural rename to murais;'), /`murais` não está/);
+  pega(tabelaLevada, mexe(levar, fica, `${fica}\n    ("mural", "de novo"),`), /em `VAI` e em `FICA`/);
+  passa(tabelaLevada, { ...migra(PROVAS), ...mexe(levar, vai, `${vai}\n    ("provas", P::VerAgenda),`) });
+  passa(tabelaLevada, { ...migra(PROVAS), ...mexe(levar, fica, `${fica}\n    (\n        "provas",\n        "só de prova",\n    ),`) });
+  passa(tabelaLevada, migra('create table provas (id uuid);'));
+});
+
+test('tabela fora do diário', () => {
+  const lista = 'const FORA_DO_DIARIO: &[(&str, &str)] = &[';
+  const frase = rust('const T: &[Tabela] = &[Tabela::nova(\n    "provas", "a prova", &[])];');
+  pega(tabelaNoDiario, migra(PROVAS), /`provas` não passa por `captura`/);
+  pega(tabelaNoDiario, migra(`${PROVAS}select captura('provas');`), /sem frase/);
+  pega(tabelaNoDiario, mexe('servidor/silvea/src/cobertura.rs', lista, `${lista}\n    ("compromissos", "de novo"),`), /e na lista de fora/);
+  passa(tabelaNoDiario, { ...migra(PROVAS, "select captura('provas', p_fora => '{nota}');"), ...frase });
+  passa(tabelaNoDiario, { ...migra(PROVAS), ...mexe('servidor/silvea/src/cobertura.rs', lista, `${lista}\n    ("provas", "só de prova"),`) });
+});
+
+test('escrita que não diz como volta', () => {
+  const grava = '.route("/provas/{id}", get(prova::le).put(prova::grava))';
+  const [motor, doc] = ['const ROTAS: &[(&str, &str, Rota)] = &[', 'docs/DESFAZER.md'];
+  pega(rotaComVolta, rust(`fn r() { Router::new()${grava} }`), /`PUT \/provas\/\{id\}` grava/);
+  pega(rotaComVolta, rust(`${motor}("PUT", "/provas/{id}", Rota::Passo(&["prova.mudou"]))];`), /não existe mais/);
+  pega(rotaComVolta, rust(`${motor}("PUT", "/provas/{id}", Rota::Sem("Mude de novo."))]; fn r() { Router::new()${grava} }`), /não está em docs\/DESFAZER\.md/);
+  pega(rotaComVolta, rust('const A: &[Acao] = &[Acao::nova("prova", "mudou", "Prova", Leve, EDITA)];'), /`prova\.mudou` não está/);
+  pega(rotaComVolta, rust(`fn x() {}\n#[cfg(test)]\nmod testes { fn f() { Router::new().route("/v1/de-mentira", post(move || 1)) } }`), /de teste/);
+  passa(rotaComVolta, rust(`${motor}\n(\n"PUT",\n"/provas/{id}",\nRota::Passo(&["prova.mudou"]),\n)]; fn r() { Router::new()${grava} }`));
+  passa(rotaComVolta, { ...rust(`${motor}("PUT", "/provas/{id}", Rota::Sem("Mude de novo."))]; fn r() { Router::new()${grava} }`), [doc]: `${limpa.le(doc)}\n| \`PUT /provas/{id}\` | Mude de novo |` });
+  passa(rotaComVolta, rust('fn r() { Router::new().route("/provas", get(prova::le)) }'));
+});
+
+test('permissão que só um dos lados conhece', () => {
+  const [rs, ts] = ['servidor/crates/nucleo/src/permissao.rs', 'web/src/acesso/permissoes.ts'];
+  const nova = mexe(rs, 'RegistrarRotina = 34,', 'RegistrarRotina = 34, VerProvas = 35,');
+  const naTela = (l) => mexe(ts, 'export const PERMS: Perm[] = [\n', `export const PERMS: Perm[] = [\n${l}\n`);
+  const [comum, deSaude] = ["  p('VerProvas', 'dir', 'Ver', 'Provas.'),", "  { ...p('VerProvas', 'clin', 'Ver', 'Provas.'), saude: true },"];
+  pega(permissaoEmPar, nova, /`VerProvas` não está em web/);
+  pega(permissaoEmPar, naTela(deSaude), /`VerProvas` não existe no servidor/);
+  pega(permissaoEmPar, { ...nova, ...naTela(comum) }, /Gerencia começa com `VerProvas` aqui/);
+  pega(permissaoEmPar, mexe(ts, "Recepcao: [...A, 'EditarAgenda',", 'Recepcao: [...A,'), /Recepcao começa com `EditarAgenda` no servidor/);
+  passa(permissaoEmPar, { ...nova, ...naTela(deSaude) });
+  passa(permissaoEmPar, mexe(ts, "Recepcao: [...A, 'EditarAgenda',", "Recepcao: ['EditarAgenda', ...A,"));
+});
+
+test('frase do histórico que só a tela sabe', () => {
+  const [ts, rs] = ['web/src/acesso/historico.ts', 'servidor/crates/relatorios/src/palavras.rs'];
+  const [fez, na] = ['const FEZ: Record<string, string> = {', 'const NA: Record<string, string> = {'];
+  const braco = (b) => mexe(rs, '    let t = match (alvo, acao) {', `    let t = match (alvo, acao) {\n        ${b}`);
+  pega(fraseEmPar, mexe(ts, fez, `${fez} aceitou_prova: 'aceitou a prova',`), /`aceitou_prova`/);
+  pega(fraseEmPar, mexe(ts, na, `${na} 'prova_nova.aprovou': 'aprovou uma prova',`), /`prova_nova\.aprovou`/);
+  passa(fraseEmPar, { ...mexe(ts, fez, `${fez} aceitou_prova: 'aceitou a prova',`), ...braco('(_, "refez_prova" | "aceitou_prova") => {\n            "aceitou a prova"\n        }') });
+  passa(fraseEmPar, { ...mexe(ts, na, `${na} 'prova_nova.aprovou': 'aprovou uma prova',`), ...braco('("prova_nova", "aprovou") => "aprovou uma prova",') });
+  // O verbo solto se completa com a coisa, e há frase que é o próprio nome da ação.
+  passa(fraseEmPar, mexe(ts, fez, `${fez} provou: 'provou de tudo', passou_a_prova: 'passou a prova',`));
+  passa(fraseEmPar, mexe(ts, na, `${na} 'orcamento.provou': 'provou o orçamento',`));
+});
+
+test('aviso de fundo sem explicação', () => {
+  pega(avisoExplicado, rust('fn x() {\n    tracing::warn!(erro = %e, "a prova parou no meio");\n}'), /a prova parou no meio/);
+  passa(avisoExplicado, rust('fn x() {\n    tracing::warn!(erro = %e, "não deu para guardar a prova");\n    tracing::info!("a prova começou");\n    tracing::error!("erro interno");\n}'));
+  passa(avisoExplicado, rust('fn x() {}\n#[cfg(test)]\nmod testes { fn y() {\n    tracing::warn!("só de teste");\n} }'));
+});
+
+test('par que mudou de nome não se cala', () => {
+  for (const [regra, f, de] of [
+    [tabelaCercada, 'servidor/crates/nucleo/tests/isolamento.rs', 'comuns,\n'],
+    [tabelaLevada, 'servidor/crates/cadastro/src/levar.rs', 'const VAI:'],
+    [tabelaNoDiario, 'servidor/silvea/src/cobertura.rs', 'const FORA_DO_DIARIO:'],
+    [permissaoEmPar, 'web/src/acesso/permissoes.ts', 'const DO_CARGO:'],
+    [fraseEmPar, 'servidor/crates/relatorios/src/palavras.rs', 'pub fn fez('],
+    [avisoExplicado, 'web/src/plataforma/explica.ts', 'const TAREFAS:'],
+  ]) pega(regra, mexe(f, de, 'outro nome '), /não achei/);
 });
 
 test('toda regra tem prova', () => {

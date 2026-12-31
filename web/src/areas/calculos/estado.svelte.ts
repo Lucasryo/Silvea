@@ -20,6 +20,8 @@ export class Contas {
   erro = $state.raw<unknown>(null);
   readonly paciente: string;
   #vez = 0;
+  /** Um pedido está a caminho: o mesmo pedido não sai de novo. */
+  #indo = false;
   #t: ReturnType<typeof setTimeout> | undefined;
   #pedido = '';
   /** O que a pessoa corrigiu e guardou: o texto continua com o antigo, e ele não volta por cima. Nem depois de recarregar a página. */
@@ -36,7 +38,13 @@ export class Contas {
     this.#solta = $effect.root(() => {
       let vez = passos.vez;
       $effect(() => {
-        if (passos.vez !== vez) untrack(() => { vez = passos.vez; if (this.lista) this.#logo(200); });
+        if (passos.vez !== vez) untrack(() => {
+          vez = passos.vez;
+          if (!this.lista && !this.#indo) return;
+          // A resposta que ainda vem saiu antes da mudança: não vale mais.
+          this.#vez++;
+          this.#logo(200);
+        });
       });
     });
   }
@@ -45,6 +53,7 @@ export class Contas {
     clearTimeout(this.#t);
     const vez = ++this.#vez, valores = { ...this.ditos, ...this.trocas }, c = `/pacientes/${this.paciente}/calculos`;
     this.#pedido = JSON.stringify(valores);
+    this.#indo = true;
     try {
       const r = Object.keys(valores).length ? await pede<Resposta>('POST', c, { valores }) : await le<Resposta>(c);
       if (vez !== this.#vez) return;
@@ -59,6 +68,8 @@ export class Contas {
     } catch (e) {
       if (vez === this.#vez) this.erro = e;
       throw e;
+    } finally {
+      if (vez === this.#vez) this.#indo = false;
     }
   }
   #vence(v: Vencidos): void {
@@ -100,7 +111,7 @@ export class Contas {
   #ouveTexto(): void {
     const novos = semVencidos(this.#texto, this.#vencidos);
     if (JSON.stringify(novos) !== JSON.stringify(this.ditos)) this.ditos = novos;
-    if (JSON.stringify({ ...novos, ...this.trocas }) !== this.#pedido || !this.lista) this.#logo(this.lista ? 500 : 0);
+    if (JSON.stringify({ ...novos, ...this.trocas }) !== this.#pedido || !(this.lista || this.#indo)) this.#logo(this.lista ? 500 : 0);
   }
   larga(): void {
     clearTimeout(this.#t);

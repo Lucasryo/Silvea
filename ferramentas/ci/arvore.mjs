@@ -25,14 +25,8 @@ export function abre(sobre = {}, antes = '') {
     tem: (f) => todos.includes(f),
     acha: (r) => todos.filter((f) => r.test(f)),
     linhas: (f) => le(f).split('\n'),
-    /** As migrações do commit de antes, ou nada quando não há com que comparar. */
-    migracoesDeAntes: () => {
-      try {
-        return antes ? git('ls-tree', '--name-only', antes, 'banco/migracoes/').split('\n').filter(Boolean) : [];
-      } catch {
-        return [];
-      }
-    },
+    /** As migrações do commit de antes, ou nada quando ninguém disse qual é. O que não existe aqui derruba: calado, pareceria conferido. */
+    migracoesDeAntes: () => (antes ? git('ls-tree', '--name-only', antes, 'banco/migracoes/').split('\n').filter(Boolean) : []),
   };
 }
 
@@ -41,6 +35,50 @@ export const linhaDe = (texto, i) => texto.slice(0, i).split('\n').length;
 export const semComentario = (t) => t.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|(?<![:"'`\w])\/\/[^\n]*/g, (c) => c.replace(/[^\n]/g, ' '));
 /** Rust sem o módulo de testes do pé do arquivo. */
 export const semTestes = (t) => t.split(/#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\b/)[0];
+
+/** Mais de uma regra lê a mesma coisa da mesma árvore: a conta se faz uma vez só. */
+export const guarda = (conta) => {
+  const feitas = new WeakMap();
+  return (a) => {
+    if (!feitas.has(a)) feitas.set(a, conta(a));
+    return feitas.get(a);
+  };
+};
+
+const FONTE = /^servidor\/(?:crates\/([a-z]+)|(silvea))\/src\/.+\.rs$/;
+/** Os fontes que vão para o ar: módulo que só existe em teste não conta. */
+export const fontes = guarda((a) => {
+  const deTeste = new Set();
+  for (const f of a.acha(FONTE)) {
+    for (const m of a.le(f).matchAll(/#\[cfg\(test\)\]\s*mod (\w+);/g)) {
+      const pasta = /\/(lib|main|mod)\.rs$/.test(f) ? f.replace(/\/\w+\.rs$/, '') : f.replace(/\.rs$/, '');
+      deTeste.add(`${pasta}/${m[1]}.rs`);
+    }
+  }
+  return a.acha(FONTE).filter((f) => !deTeste.has(f));
+});
+/** Onde fecha o que abriu em `i` ou depois dele. */
+export const fecha = (t, i, abre = '(', fim = ')') => {
+  for (let n = 0; i < t.length; i++) {
+    if (t[i] === abre) n++;
+    else if (t[i] === fim && --n === 0) return i;
+  }
+  return t.length;
+};
+
+/** Cada `.route("...", get(a).post(b))` do servidor. */
+export const rotas = guarda((a) => {
+  const l = [];
+  for (const f of fontes(a)) {
+    const t = semComentario(semTestes(a.le(f)));
+    for (const m of t.matchAll(/\.route\(\s*"([^"]+)"/g)) {
+      const dentro = t.slice(m.index, fecha(t, m.index + 6));
+      const quem = [...dentro.matchAll(/\b(get|post|put|patch|delete)\(\s*([\w:]+)/g)].map((h) => ({ verbo: h[1].toUpperCase(), funcao: h[2] }));
+      l.push({ arquivo: f, linha: linhaDe(t, m.index), area: f.match(FONTE)[1] ?? 'silvea', caminho: m[1], quem });
+    }
+  }
+  return l;
+});
 
 /**
  * Exceção tem motivo escrito, e exceção que não serve mais também é acusada: senão a lista só cresce.

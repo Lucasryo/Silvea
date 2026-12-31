@@ -38,6 +38,8 @@ export class Cena {
   /** Com que nota e porte cada peça foi moldada por último. */
   #feita = new Map<string, string>();
   #marcas: (NaCena & { i: number })[] = [];
+  /** De que ponto da pele é cada lugar escrito na tela. A base não muda, e procurar custa a pele inteira: uma vez basta. */
+  #lugar = new Map<string, number>();
   #forca = new Map<string, number>();
   #apaga = new Map<string, number>();
   #camada: Camada = 'corpo';
@@ -241,10 +243,16 @@ export class Cena {
     const olha = -(a[0] * (b[0] - a[0]) + a[1] * (b[1] - a[1]) + a[2] * (b[2] - a[2]));
     return { x: ((c[0] / c[3]) * 0.5 + 0.5) * this.tela.clientWidth, y: (0.5 - (c[1] / c[3]) * 0.5) * this.tela.clientHeight, frente: olha > 0 };
   }
+  #onde(pele: Peca, base: Ponto): number {
+    const k = base.join();
+    let i = this.#lugar.get(k);
+    if (i === undefined) this.#lugar.set(k, (i = perto(pele, base)));
+    return i;
+  }
   naTela(base: Ponto): { x: number; y: number; frente: boolean } | null {
     const pele = this.#pecas.get('pele');
     if (!pele) return null;
-    const i = perto(pele, base);
+    const i = this.#onde(pele, base);
     return this.#tela(agora(pele, i), paraFora(pele, i));
   }
   orgaoNaTela(k: string): { x: number; y: number; frente: boolean } | null {
@@ -258,7 +266,7 @@ export class Cena {
     const cao = this.#esp === 'cao';
     const cima = this.#inc > 0.75;
     const base: Ponto = cima ? [0.075, 0.55, cao ? -0.16 : -0.13] : [0, cao ? 0.41 : 0.26, cao ? -0.14 : -0.13];
-    const i = perto(pele, base);
+    const i = this.#onde(pele, base);
     const p = agora(pele, i);
     const n: Ponto = cima ? [1, 0, 0] : [0, -1, 0];
     const a = this.#tela(p, n);

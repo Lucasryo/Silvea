@@ -23,6 +23,8 @@ env:
 jobs:
   regras:
     name: Regras da casa
+    # O envio já rodou este mesmo commit: o pedido de junção de um ramo claude/ não repete.
+    if: &uma_vez github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'claude/')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -32,14 +34,17 @@ jobs:
         with: { node-version: 22 }
       # O que as skills de auditoria ensinam a procurar e uma máquina sabe conferir. Cada achado diz arquivo, linha e conserto.
       - run: node ferramentas/ci/confere.mjs
-        env: { ANTES: "${{ github.event.pull_request.base.sha || github.event.before }}" }
+        # Num ramo, compara com a main, e não com o envio anterior: migração mexida três envios atrás continua à vista.
+        env: { ANTES: "${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'origin/main' }}" }
       # Regra que parou de pegar é pior do que regra nenhuma: cada uma é quebrada de propósito, na memória.
-      - run: node --test ferramentas/ci/prova.test.mjs
+      # Junto, a fila dos comandos pesados e a prova avulsa dos agentes.
+      - run: node --test ferramentas/ci/prova.test.mjs ferramentas/ci/vez.test.mjs ferramentas/ci/provaAvulsa.test.mjs
         if: always()
 
   # À parte dos testes: o aviso de formato e de clippy chega antes, e os testes não esperam por ele.
   clippy:
     name: Formatação e clippy
+    if: *uma_vez
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults: { run: { working-directory: servidor } }
@@ -49,13 +54,20 @@ jobs:
       - run: rustup toolchain install
       - run: cargo fmt --all --check
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: { workspaces: servidor }
+        # Só a `main` guarda, e todo ramo lê o dela: o espaço do GitHub é um só para o repositório inteiro.
+        with: { workspaces: servidor, save-if: "${{ github.ref == 'refs/heads/main' }}" }
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   rust:
-    name: Testes do servidor
+    name: Testes do servidor ${{ matrix.parte }}
+    if: *uma_vez
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { parte: [1, 2, 3, 4] }
+    # Sem as linhas do código no programa, que só servem para depurar. A linha de quem falhou continua aparecendo.
+    env: { CARGO_PROFILE_DEV_DEBUG: 0 }
     services:
       postgres:
         image: postgres:16
@@ -71,15 +83,28 @@ jobs:
         with: { persist-credentials: false }
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: { workspaces: servidor }
+        # Cada parte guarda o seu: a mesma biblioteca sai com outras opções conforme os crates que a pedem.
+        # Só a `main` guarda, e todo ramo lê o dela. Com cada ramo guardando quatro, o espaço enche e o GitHub apaga o que serve.
+        with: { workspaces: servidor, shared-key: "testes-${{ matrix.parte }}", save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with: { tool: cargo-nextest@0.9.154, fallback: none }
       # Os testes de papel leem o PDF que o servidor entrega.
-      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends poppler-utils
+      - run: echo "IMAGEM=$ImageVersion" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/pacotes, key: "ubuntu-papel-${{ env.IMAGEM }}" }
+      - run: ../ferramentas/ci/pacotes.sh ~/pacotes bash -c 'sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends poppler-utils'
       # Cada teste nasce com as migrações já postas, em vez de subir todas de novo.
       - run: ../ferramentas/ci/molde.sh
-      - run: cargo test --workspace --locked --no-fail-fast
+      # O cargo roda um arquivo de teste de cada vez. O nextest roda todos juntos.
+      - run: |
+          quem=$(../ferramentas/ci/parte.sh "$PARTE")
+          cargo nextest run --locked --no-fail-fast $quem
+          cargo test --locked --doc $quem
+        env: { PARTE: "${{ matrix.parte }}" }
 
   web:
     name: Web
+    if: *uma_vez
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults: { run: { working-directory: web } }
@@ -94,8 +119,16 @@ jobs:
       - run: npm run build
       - run: npm run peso
 
+  # O servidor e as telas prontos, para os trabalhos de baixo.
+  monta:
+    name: Montagem
+    if: *uma_vez
+    uses: ./.github/workflows/monta.yml
+
   programa:
     name: Migrações e carga
+    if: *uma_vez
+    needs: monta
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -108,24 +141,22 @@ jobs:
     defaults: { run: { working-directory: servidor } }
     env:
       SILVEA_COOKIE_SEGURO: "false"
-      # Sem a última otimização, que leva metade da montagem e não muda o que se confere aqui. O programa que vai para
-      # o ar sai com ela: é montado e ensaiado em ensaio.yml e entrega.yml.
-      CARGO_PROFILE_RELEASE_LTO: "off"
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+      # O nosso código vem sem otimização, de monta.yml. A meta de tempo da carga curta é a mesma, para um programa mais
+      # lento que o do ar: aqui ela só ficou mais apertada. O do ar é montado e ensaiado em ensaio.yml e entrega.yml.
+      SILVEA_PROGRAMA: servidor/target/debug/silvea
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: { workspaces: servidor }
-      - run: cargo build --release --locked -p silvea -p carga
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with: { name: servidor, path: "${{ runner.temp }}" }
+      - run: tar --zstd -xf "$RUNNER_TEMP/servidor.tar.zst"
 
       - name: Banco do zero, com os exemplos duas vezes
         env: { SILVEA_BANCO: "postgres://silvea_admin:dev@localhost/zero" }
         run: |
           psql "$DATABASE_URL" -c 'create database zero'
-          target/release/silvea migrar
-          target/release/silvea migrar
+          target/debug/silvea migrar
+          target/debug/silvea migrar
           # Os de cada área entram depois de exemplo-areas.sql, que cria as clínicas deles. O do painel fecha.
           deles=$(ls ../banco/exemplo-*.sql | grep -v -e -historia -e -areas -e -painel)
           for vez in 1 2; do
@@ -147,33 +178,34 @@ jobs:
         env: { DE: "postgres://silvea_admin:dev@localhost/zero", PARA: "postgres://silvea_admin:dev@localhost/celula" }
         run: |
           psql "$DATABASE_URL" -c 'create database celula'
-          SILVEA_BANCO="$PARA" target/release/silvea migrar
+          SILVEA_BANCO="$PARA" target/debug/silvea migrar
           SILVEA_BANCO_DONO="$DE" ../entrega/celula.sh tira lumiar | SILVEA_BANCO_DONO="$PARA" ../entrega/celula.sh poe lumiar.exemplo.com.br
           test "$(psql "$PARA" -Atc 'select count(*) || min(dominio) from clinicas')" = 1lumiar.exemplo.com.br
 
       - name: Por cima do banco de antes
         env:
           SILVEA_BANCO: "postgres://silvea_admin:dev@localhost/antes"
-          ANTES: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ANTES: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'origin/main' }}
         run: ../.github/migra-por-cima.sh
 
       - name: Carga curta
         env: { SILVEA_BANCO: "postgres://silvea_admin:dev@localhost/carga" }
         run: |
           psql "$DATABASE_URL" -c 'create database carga'
-          target/release/silvea migrar
-          target/release/carga semear --clinicas 6 --pacientes 2000 --meses 3
-          target/release/silvea > servidor.log &
+          target/debug/silvea migrar
+          target/debug/carga semear --clinicas 6 --pacientes 2000 --meses 3
+          target/debug/silvea > servidor.log &
           sleep 2
           # Máquina de CI é fraca e dividida: a meta aqui pega piora grande. A medida de verdade é a de 1200.
-          target/release/carga rodar --clinicas 6 --pessoas 240 --pacientes 2000 --segundos 30 --limite-p95-ms 100
-          target/release/carga rodar --so entrar --clinicas 6 --pessoas 240 --dentro 60 --limite-p95-ms 200
+          target/debug/carga rodar --clinicas 6 --pessoas 240 --pacientes 2000 --segundos 30 --limite-p95-ms 100
+          target/debug/carga rodar --so entrar --clinicas 6 --pessoas 240 --dentro 60 --limite-p95-ms 200
       - name: Registro do servidor
         if: failure()
         run: tail -n 100 servidor.log || true
 
   seguranca:
     name: Segurança
+    if: *uma_vez
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -206,12 +238,14 @@ jobs:
   # A clínica de cada profissão, no computador e no celular.
   telas:
     name: Telas
+    if: *uma_vez
+    needs: monta
     uses: ./.github/workflows/telas.yml
 
   verde:
     name: Tudo verde
-    if: always()
-    needs: [regras, clippy, rust, web, programa, seguranca, telas]
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'claude/'))
+    needs: [regras, clippy, rust, web, monta, programa, seguranca, telas]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

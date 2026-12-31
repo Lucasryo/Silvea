@@ -75,11 +75,11 @@ export async function mandaTrecho(caminho: string, som: BodyInit): Promise<Sorte
   }
 }
 
-/** Pega um arquivo do servidor. O nome vem do cabeçalho, quando há. */
-export async function pega(caminho: string, corpo?: unknown, mais: Record<string, string> = {}): Promise<{ blob: Blob; nome: string }> {
+/** Pega um arquivo do servidor. O nome vem do cabeçalho, quando há. Com `sinal`, quem não quer mais o arquivo para de baixar. */
+export async function pega(caminho: string, corpo?: unknown, mais: Record<string, string> = {}, sinal: AbortSignal | null = null): Promise<{ blob: Blob; nome: string }> {
   let r: Response;
   try {
-    r = await fetch(BASE + caminho, corpo === undefined ? { credentials: 'same-origin', headers: mais } : { method: 'POST', credentials: 'same-origin', headers: { 'x-silvea': '1', 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+    r = await fetch(BASE + caminho, corpo === undefined ? { credentials: 'same-origin', headers: mais, signal: sinal } : { method: 'POST', credentials: 'same-origin', headers: { 'x-silvea': '1', 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
   } catch {
     throw new ErroApi(0, 'sem_conexao', 'Sem conexão com o servidor. Confira a internet.');
   }

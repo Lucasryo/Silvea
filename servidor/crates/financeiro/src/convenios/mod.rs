@@ -179,16 +179,21 @@ pub async fn linhas(
     exige(&s, VE)?;
     let mut tx = app.tx(&s).await?;
     existe(&mut tx, q.convenio_id).await?;
+    // O prazo conta feriado dia a dia: uma vez por dia de atendimento, e não por linha. Vai num mapa, e não numa
+    // junção, porque o banco compararia cada linha com todos os dias.
     let itens = sqlx::query_as::<_, Conta>(
-        "select * from (select p.id, p.dia, jsonb_build_object('id', c.id, 'nome', coalesce(c.nome_social, \
+        "with prazos as (select jsonb_object_agg(d.dia::text, prazo_de(v.clinica_id, d.dia, v.enviar_em, \
+             v.dias_uteis, v.cai_no_util)) as ate from convenios v, (select distinct dia from producao where \
+             convenio_id = $1 and situacao = 'aguarda' and entrega_id is null and \
+             ($3::date is null or (dia >= $3 and dia < $3 + interval '1 month'))) d where v.id = $1) \
+         select * from (select p.id, p.dia, jsonb_build_object('id', c.id, 'nome', coalesce(c.nome_social, \
          c.nome)) as paciente, r.nome as servico, s.codigo, \
              d.curto as profissional, p.valor - p.abatido as valor, p.senha, p.situacao = 'aguarda' and \
              coalesce(s.pede_senha, false) and p.senha is null as sem_senha, s.papel, \
-             case when p.situacao = 'aguarda' and p.entrega_id is null then prazo_de(p.clinica_id, p.dia, \
-             v.enviar_em, v.dias_uteis, v.cai_no_util) end as envia_ate, \
+             case when p.situacao = 'aguarda' and p.entrega_id is null then ((select ate from prazos) ->> \
+             p.dia::text)::date end as envia_ate, \
              e.enviada_em, e.protocolo, e.paga_ate, p.recebido_em, p.versao \
-           from producao p join convenios v on v.id = p.convenio_id join pacientes c on c.id = \
-           p.paciente_id join procedimentos r on r.id = p.procedimento_id \
+           from producao p join pacientes c on c.id = p.paciente_id join procedimentos r on r.id = p.procedimento_id \
              join profissionais d on d.id = p.profissional_id left join convenio_entregas e on e.id = \
              p.entrega_id \
              left join convenio_servicos s on s.convenio_id = p.convenio_id and s.procedimento_id = \

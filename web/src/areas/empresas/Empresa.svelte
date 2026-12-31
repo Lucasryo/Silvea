@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount } from 'svelte';
   import { cnpj } from '../../cadastro/campos';
   import { vigia } from '../../dinheiro/fonte.svelte';
   import { busca as com, le, recado } from '../../nucleo/api';
@@ -13,7 +13,7 @@
   import Faixa from '../../pecas/novas/Faixa.svelte';
   import Osso from '../../pecas/novas/Osso.svelte';
   import Segmento from '../../pecas/Segmento.svelte';
-  import { desfazVez } from '../nutricao/volta';
+  import { passos } from '../../desfazer/passos.svelte';
   import { escreve } from '../numero';
   import { faltaOuFaz } from '../tempo';
   import Prazos from './Prazos.svelte';
@@ -66,9 +66,7 @@
     void busca();
     return vigia(['empresa'], () => void busca());
   });
-  $effect(() => {
-    if (desfazVez()) untrack(() => void busca());
-  });
+  passos.aoPassar(() => void busca());
   const meio = $derived(visitas.find((v) => v.situacao === 'rascunho'));
   /** Da mais velha para a mais nova: o olho lê o tempo da esquerda para a direita. */
   const degraus = $derived([...visitas].reverse());

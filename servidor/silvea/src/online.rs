@@ -191,6 +191,8 @@ struct Busca {
     tipo_id: Uuid,
     profissional_id: Option<Uuid>,
     de: Dia,
+    /// Sem ele, uma semana.
+    dias: Option<i32>,
 }
 
 /// As mesmas vagas para quem marca por outro sistema: `ligacoes` não conhece a agenda.
@@ -225,16 +227,20 @@ pub fn vagas_livres<'a>(
     })
 }
 
-/// Uma semana por vez, com no máximo 60 horários. Diz o que está livre, nunca o que ocupa o resto.
+/// Uma semana, ou até o prazo inteiro quando a semana está cheia, com no máximo 60 horários. Diz o que está livre, nunca o que ocupa o resto.
 async fn vagas(State(app): State<App>, b: Batida, Corpo(q): Corpo<Busca>) -> Resposta<Json<Value>> {
     exige_ligado(&app, &b.clinica).await?;
     let (mut tx, _) = b.para(&app, &[Assunto::Agendar]).await?;
+    let dias = q.dias.unwrap_or(7);
+    if !(1..=60).contains(&dias) {
+        return Err(Erro::invalido("periodo_invalido", "Procure em até 60 dias."));
+    }
     let agora = OffsetDateTime::now_utc();
     let p = Procura {
         profissional_id: q.profissional_id,
         tipo_id: q.tipo_id,
         de: q.de,
-        dias: 7,
+        dias,
         duracao_min: None,
         online: true,
         minuto: None,
