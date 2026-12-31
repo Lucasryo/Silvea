@@ -4,7 +4,10 @@ import { reais } from '../nucleo/dinheiro';
 import { diaCheio, hora, partes, SEMANA } from '../nucleo/tempo';
 import { PERMS } from './permissoes';
 
-/** Cada registro vira uma frase com sujeito, verbo e de quem se trata. */
+/**
+ * Cada registro vira uma frase com sujeito, verbo e de quem se trata. O papel e a planilha dizem o mesmo: frase nova
+ * aqui, em `FEZ` ou em `NA`, entra também em `fez`, de `servidor/crates/relatorios/src/palavras.rs`. Um teste cobra.
+ */
 const FEZ: Record<string, string> = {
   combinou_precos: 'mudou o preço de um convênio', mudou_o_que_pede: 'mudou o que um convênio pede', nao_cobra: 'disse que convênio não paga um tipo', negou: 'anotou a recusa de um convênio', recorreu: 'contestou uma recusa', recuperou: 'recuperou dinheiro de um convênio', perdeu: 'deu uma recusa por perdida', cobrou: 'levou visitas à conta de um convênio', vinculou: 'ligou fichas a um convênio',
   entrou: 'entrou no sistema', saiu: 'saiu do sistema', trocou_senha: 'trocou a senha', trocou_pin: 'trocou o PIN', criou_pessoa: 'criou o acesso de alguém', encerrou_acesso: 'encerrou acessos',

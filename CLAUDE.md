@@ -2,11 +2,29 @@
 
 Sistema multi-clínica para clínicas brasileiras, com a marca Silvea na tela e no papel. Não há white label: da clínica entra só texto (nome, endereço, registros). Responda em português do Brasil, curto e direto.
 
+## Passos que andam juntos
+Mexeu no arquivo da esquerda, a tarefa só acaba com o da direita mudado também, mesmo que o pedido só fale de um lado. Cada par destes já deixou o CI vermelho mais de uma vez.
+
+| Mexeu em | Mude também |
+|---|---|
+| `web/src/acesso/historico.ts`, ou ação nova em `auditoria` | a mesma frase nos dois: `historico.ts` para a tela e `fez`, em `servidor/crates/relatorios/src/palavras.rs`, para o papel |
+| `servidor/crates/nucleo/src/permissao.rs` | `web/src/acesso/permissoes.ts`: mesmo nome, mesmos cargos |
+| `tracing::warn!` ou `error!` novo no servidor | `web/src/plataforma/explica.ts`: uma regra de `TAREFAS` que case com a frase e não seja a última |
+| Rota que grava | `ROTAS` e `ACOES` no `desfazer.rs` da área, a linha em `docs/DESFAZER.md` dizendo como volta (o teste `cobertura.rs` cobra), o contrato em `docs/API*.md` e o teste, com o vizinho |
+| Tabela nova | `clinica_id`, `proteger('x')`, `VAI` ou `FICA` em `servidor/crates/cadastro/src/levar.rs`, e `captura('x')` com `Tabela::nova("x")` no `desfazer.rs` da área, ou o motivo em `FORA_DO_DIARIO`, em `servidor/silvea/src/cobertura.rs`. Com `paciente_id`, também `entra_no_paciente('x')`, depois dos gatilhos |
+| Defeito | o teste que falhava antes |
+
+## Antes de dizer que acabou
+- Passe `git status` por essa tabela, linha por linha: o que está na esquerda tem o par na direita? O que faltar, faça agora, não deixe como aviso no relatório.
+- Rode `node ferramentas/ci/confere.mjs`, que leva um segundo. Mexeu em Rust, `cargo fmt`; mexeu em tela, `npm run check`, `npm run build` e `npm run peso`.
+- Leia o resultado e só então envie, em outro comando. `;` e `| tail` escondem a falha. Conferência que morreu ou não rodou não passou: não envie, diga o que faltou.
+- Comando demorado vai em segundo plano, e o aviso chega sozinho. Nada de `sleep` nem de reler a saída.
+- No navegador, liste os botões antes de clicar, com prazo de 3 segundos, e leia a captura só na mensagem seguinte à que a cria.
+
 ## O sistema
 - `servidor/` em Rust, `banco/` em Postgres, `web/` em Svelte 5. O `prototipo/` é o desenho de antes, não vai para o produto.
 - Antes de mexer, leia `docs/CONSTRUCAO.md` (regras e CI), `docs/OTIMIZACAO.md` (metas), `docs/API.md` e `docs/API-GESTAO.md` (contrato), `docs/PLANO.md` (ondas) e `docs/ARQUITETURA.md`.
 - Muitas clínicas no mesmo banco: `clinica_id` em toda tabela, `proteger()` e `App::tx`. Rota nova tem teste de vizinho.
-- Toda ação que grava diz como volta em `docs/DESFAZER.md`; sem a linha, o teste `cobertura.rs` falha. Tabela nova com paciente entra em `cadastro/src/levar.rs`, e ação nova tem frase em `web/src/acesso/historico.ts`.
 - Migração é só acréscimo, com número na sequência. Mexeu em `banco/migracoes`, toque em `servidor/crates/nucleo/src/banco.rs` para compilar com ela.
 - Skills em `.claude/skills` (`ORIGEM.md` diz qual usar quando): duas de movimento, para o site e a divulgação (pedido do cliente em 27/12/2026), e 36 de auditoria. As de auditoria servem para relatório com prova; o que está certo ou consertado fica em `docs/AUDITORIA.md`. Falha aberta não se escreve aqui.
 - Quatro agentes em `.claude/agents/`: `alicerce`, `agenda`, `clinico`, `telas`. Cada um só edita a própria área; a sessão principal junta e faz o commit.
@@ -103,6 +121,7 @@ Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, 
 - `python -m http.server 8080` na raiz.
 - `node ferramentas/ver.js Corpo3D saida.png "Coração"` clica nos botões pelo texto e captura (precisa de Playwright e do servidor no ar).
 - `node ferramentas/volta.js 1440` e `390`: entra na clínica de cada profissão e abre todas as telas e abas, acusando erro. Mudou tela comum, rode em todas, nunca só na médica.
+- `node ferramentas/evals/roda.mjs`: os esquecimentos que os agentes repetiram, refeitos com o Claude Code numa cópia descartável, com nota por script. Mexeu neste arquivo, em `.claude` ou numa instrução, rode antes e depois. Gasta cota da assinatura.
 - `node ferramentas/assistente.js` (`LENTO=4` imita um celular simples): do Enter à resposta, quadros, memória e peso do Assistente. Mexeu nele, meça antes e depois.
 - `node ferramentas/responsivo.js 390` (e `320`, `deitado`, `tablet`, `tablet-deitado`, `1280`): mede se cada tela cabe, com `dentro` para ficha e consulta abertas e `janelas` para os pop-outs. Sai com 1 se achar algo. Tela nova passa nos seis tamanhos.
 
