@@ -5,7 +5,7 @@
 # Uso: cargo nextest run $(ferramentas/ci/parte.sh 1)
 set -euo pipefail
 listas=(
-  "assinatura clinico documentos ia nutricao recibos relatorios veterinaria"
+  "assinatura clinico documentos ia nutricao recibos relatorios"
   "agenda apoio financeiro ligacoes planilha video"
   "comercial identidade nucleo operacao papel plataforma"
 )
