@@ -696,7 +696,8 @@ pub async fn portal(
     };
     let c = conta(&casa).await?.ok_or_else(desligada)?;
     freia(&app, &s, "portal")?;
-    let volta = format!("{}/meu-plano", q.endereco(&app));
+    // Quem cancelou ou trocou o cartão lá precisa ver isso na volta, e o aviso do fornecedor demora mais que a tela.
+    let volta = format!("{}/meu-plano?conferir=1", q.endereco(&app));
     let r = tokio::time::timeout(PRAZO, stripe::portal(&app, &c, k, &volta)).await;
     let r = r
         .unwrap_or_else(|_| Err(Falha { porque: "quem cobra não respondeu a tempo".into(), de_vez: false }));

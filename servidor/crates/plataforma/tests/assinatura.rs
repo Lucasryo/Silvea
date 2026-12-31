@@ -341,6 +341,10 @@ async fn atrasa_para_e_volta_sozinha(dono: PgPool) {
     let (st, v) = b.pede(0, Gerencia, "POST", "/assinatura/portal", None).await;
     assert_eq!(st, S::OK, "{v}");
     assert!(v["ir"].as_str().unwrap().starts_with("https://portal.exemplo/"));
+    // Quem cancela lá e volta não lê a tela de antes: ela pergunta ao chegar.
+    let chegou = s.chegou();
+    let volta = chegou.iter().find_map(|c| c.campo("return_url")).unwrap();
+    assert!(volta.ends_with("/meu-plano?conferir=1"), "{volta}");
     s.paga_o_atraso(&a);
     let (st, v) = b.pede(0, Gerencia, "POST", "/assinatura/conferir", None).await;
     assert_eq!((st, &v["so_leitura"], &v["assinatura"]["situacao"]), (S::OK, &json!(false), &json!("ativa")));
