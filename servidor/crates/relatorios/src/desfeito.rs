@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
-    forma::{Dia, Hora, trecho},
+    forma::{Dia, Hora, Trecho},
     palavras::fez,
 };
 
@@ -122,8 +122,8 @@ fn a_partir_de(t: OffsetDateTime) -> Uuid {
     Uuid::from_u128(ms << 80)
 }
 
-pub async fn do_dia(tx: &mut Tx, s: &Sessao, dia: Dia) -> Resposta<Vec<Desfeito>> {
-    let t = trecho(tx, &s.clinica.fuso, dia, dia).await?;
+/// `t` é o trecho deste mesmo dia.
+pub async fn do_dia(tx: &mut Tx, s: &Sessao, dia: Dia, t: Trecho) -> Resposta<Vec<Desfeito>> {
     // Folga de uma hora para relógio de servidor adiantado; quem decide é `quando`.
     let folga = time::Duration::HOUR;
     let linhas: Vec<Linha> = sqlx::query_as(
