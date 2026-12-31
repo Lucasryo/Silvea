@@ -37,7 +37,7 @@
   type Aberto =
     | { q: 'comp'; id: Id; de: Origem }
     | { q: 'marcar'; r: Rascunho; de?: Origem | undefined }
-    | { q: 'dia' | 'linha' | 'ver' | 'telas' | 'vaza'; de: Origem }
+    | { q: 'dia' | 'linha' | 'ver' | 'telas' | 'vaza' | 'saida'; de: Origem }
     | { q: 'fechar'; de: Origem; inicial?: FecharPedido }
     | { q: 'papel'; de?: Origem }
     | { q: 'espera'; de: Origem; cabe: { nome: string; ids: Id[]; marca: (e: Espera) => void } | null }
@@ -226,7 +226,7 @@
     <div class="previa-aqui">{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="agenda" titulo="Cada pessoa que atende vira uma coluna" texto={monta ? 'São dois minutos: o horário, quem atende e o que se atende. A agenda se monta enquanto você responde.' : 'Quando a gerência cadastrar quem atende, as colunas aparecem aqui.'} botao={monta ? 'Montar a agenda' : undefined} onfaz={() => rota.vai('/comecar')}>{#if monta}<button class="trecho" onclick={() => rota.vai('/importar/mudanca')}>Vim de outro sistema</button>{/if}</Previa>{/await}</div>
   {:else if agenda.pronta}
     {#if !sessao.ligado || agenda.erro}<p class="fora sobe" role="status"><Icone nome="semrede" />Sem conexão ao vivo. O que você vê pode estar atrasado.</p>{/if}
-    {#if visao.estreita}<Cartoes onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />{/if}
+    {#if visao.estreita}<Cartoes onsaida={(de) => (pop = { q: 'saida', de })} onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />{/if}
     {#if visao.estreita && visao.colunas.length > 1}
       <div class="rolagem fichas" role="tablist" aria-label={visao.modo === 'semana' ? 'Dia' : 'Coluna'}>
         {#each visao.colunas as c, i (c.chave)}<button role="tab" aria-selected={i === visao.coluna} onclick={() => (visao.coluna = i)}><b>{agenda.prof(visao.modo === 'dia' ? c.profissional_id : null)?.curto ?? c.nome}</b><small>{c.sub}</small></button>{/each}
@@ -282,6 +282,9 @@
     onfecha={() => pop?.q === 'ver' && fecha()}
     acoes={[...(edita ? [{ nome: 'Quem está na linha?', faz: (de: Origem) => (pop = { q: 'linha', de }) }, { nome: 'Fechar horário', faz: (de: Origem) => (pop = { q: 'fechar', de }) }] as const : []), ...(edita || sessao.pode('VerIndicadores') ? [{ nome: 'Onde a agenda vaza', faz: (de: Origem) => (pop = { q: 'vaza', de }) }] : []), { nome: 'Imprimir a agenda', faz: (de) => (pop = { q: 'papel', de }) }, ...(sessao.pode('MovimentarFila') ? [{ nome: 'Tela da sala', faz: (de: Origem) => (pop = { q: 'telas', de }) }] : [])]}
   />
+{:else if pop?.q === 'saida'}
+  {const de = $derived(pop.de)}
+  {#await import('../pix/PopSaida.svelte') then { default: PopSaida }}<PopSaida {de} onfecha={() => pop?.q === 'saida' && fecha()} onabre={(id, o) => (pop = { q: 'comp', id, de: o })} />{/await}
 {:else if pop?.q === 'espera'}
   {const p = $derived(pop)}
   {#await esperar() then { default: PopEspera }}<PopEspera de={p.de} cabe={p.cabe} onfecha={fecha} onacha={acha} />{/await}
