@@ -12,6 +12,7 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | Dois aparelhos pedindo a primeira página juntos: um deles ouvia que não abriu. O fornecedor de mentira esperava, e o de verdade recusa. | `plataforma`: `dois_cliques_uma_pagina_so`, com o de mentira igual ao de verdade |
 | Trocada a chave da cobrança por uma de outra conta, a clínica com cadastro na antiga não abria mais a página. | `plataforma`: `chave_de_outra_conta_nao_tranca_quem_ia_assinar` |
 | A foto do sistema lia o dia inteiro de pulsos para dizer desde quando cada servidor está na versão. Com um mês guardado, de 750 ms para 2 ms. | `plataforma`: `a_foto_le_o_dia_poucas_vezes` |
+| Uma página de pagamento sendo guardada e outra sendo pedida seguravam as duas tabelas em ordem trocada, e o banco derrubava uma. | `plataforma`: `dois_aparelhos_nao_se_trancam` |
 
 ## Sistema inteiro, até a migração 0110
 

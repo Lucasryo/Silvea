@@ -559,8 +559,11 @@ async fn com_pagina(
             return Err(f.into());
         }
     };
+    // A assinatura antes da tentativa, como em `nova` e em `aplica`: na ordem contrária um espera o outro para sempre.
     sqlx::query(
-        "with t as (update assinatura_tentativas set fora = $2, ir = $3, expira_em = $4 where id = $1 and fora is null returning 1) \
+        "with a as materialized (select 1 from assinaturas where clinica_id = $5 for update), \
+           t as (update assinatura_tentativas set fora = $2, ir = $3, expira_em = $4 \
+             where id = $1 and fora is null and exists (select 1 from a) returning 1) \
          update assinaturas set proxima_em = least(proxima_em, now() + interval '20 seconds') \
          where clinica_id = $5 and exists (select 1 from t)",
     )

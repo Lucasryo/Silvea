@@ -248,6 +248,52 @@ async fn queda_no_meio_recupera_a_mesma_pagina(dono: PgPool) {
     assert_ne!(abre(&b, 0, "clinica").await, uma);
 }
 
+/// Um aparelho grava a página enquanto o outro ainda tenta abrir a dele. Os dois passam pelas mesmas duas tabelas.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dois_aparelhos_nao_se_trancam(dono: PgPool) {
+    let (b, _s) = cena(dono).await;
+    let uma = abre(&b, 0, "clinica").await;
+    roda(&b, "update assinatura_tentativas set fora = null, ir = null").await;
+    // O segundo aparelho, no meio de `nova`: já segura a assinatura.
+    let mut outro = b.dono.begin().await.unwrap();
+    let casa = b.casas[0].id;
+    sqlx::query("select 1 from assinaturas where clinica_id = $1 for share")
+        .bind(casa)
+        .execute(&mut *outro)
+        .await
+        .unwrap();
+    let espera = async {
+        for _ in 0..100 {
+            let presos: i64 = sqlx::query_scalar(
+                "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+            )
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+            if presos > 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let entrou = sqlx::query(
+            "insert into assinatura_tentativas (id, clinica_id, plano_id, valor, usuario_id, termos, termos_resumo, expira_em) \
+             select $1, clinica_id, plano_id, valor, usuario_id, termos, termos_resumo, now() + interval '1 hour' \
+               from assinatura_tentativas where clinica_id = $2 \
+             on conflict (clinica_id) where situacao = 'aberta' do nothing",
+        )
+        .bind(nucleo::novo_id())
+        .bind(casa)
+        .execute(&mut *outro)
+        .await
+        .unwrap()
+        .rows_affected();
+        outro.commit().await.unwrap();
+        entrou
+    };
+    let (pagina, entrou) = tokio::join!(abre(&b, 0, "clinica"), espera);
+    assert_eq!((pagina, entrou), (uma, 0));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn atrasa_para_e_volta_sozinha(dono: PgPool) {
     let (b, s) = cena(dono).await;
