@@ -222,7 +222,15 @@ async fn receita_e_alimento(dono: PgPool) {
     assert_eq!(v["alergenos"], json!(["Leite", "leite"]));
     assert!(v["sem_dado"].as_array().unwrap().contains(&json!("sodio")));
     let r = format!("/receitas-de-cozinha/{}", v["id"].as_str().unwrap());
-    let versao = b.pede(0, P, "GET", &r, None).await.1["versao"].clone();
+    let folha = b.pede(0, P, "GET", &r, None).await.1;
+    // A folha traz os alimentos, para a tela somar sem perguntar um a um. A lista, não.
+    let mut l: Vec<_> = folha["alimentos"].as_array().unwrap().iter().map(|a| a["nome"].clone()).collect();
+    l.sort_by_key(ToString::to_string);
+    assert_eq!(l, ["Leite, exemplo", "Pão, exemplo"]);
+    assert!(folha["alimentos"][0]["por_100g"]["kcal"].is_number(), "{folha}");
+    let lista = b.pede(0, P, "GET", "/receitas-de-cozinha", None).await.1;
+    assert_eq!(lista["itens"][0]["alimentos"], Value::Null);
+    let versao = folha["versao"].clone();
 
     // Entra na busca e nas trocas como alimento.
     let a = b.pede(0, P, "GET", "/alimentos?busca=pudim", None).await.1["itens"][0].clone();
