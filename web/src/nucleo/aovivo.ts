@@ -22,6 +22,8 @@ export interface Meio {
   estado?: (ligado: boolean) => void;
 }
 
+/** O servidor dá sinal a cada 20 segundos. Sem nenhum por este tempo, o fio parou sem avisar: rede que mudou, computador que dormiu. */
+export const MUDO = 65_000;
 /** Aba escondida por mais que isto solta a conexão. */
 export const ESQUECIDA = 5 * 60_000;
 
@@ -31,6 +33,7 @@ export class AoVivo {
   #ouvintes = new Map<TipoVivo, Set<Ouvinte>>();
   #volta: ReturnType<typeof setTimeout> | undefined;
   #esquece: ReturnType<typeof setTimeout> | undefined;
+  #mudo: ReturnType<typeof setTimeout> | undefined;
   #tentativa = 0;
   #caiu = false;
   #querido = false;
@@ -59,6 +62,7 @@ export class AoVivo {
   #solta(): void {
     clearTimeout(this.#volta);
     clearTimeout(this.#esquece);
+    clearTimeout(this.#mudo);
     this.#volta = this.#esquece = undefined;
     this.#fio?.close();
     this.#fio = null;
@@ -75,6 +79,7 @@ export class AoVivo {
     };
     fio.onerror = () => {
       if (this.#fio !== fio) return;
+      clearTimeout(this.#mudo);
       fio.close();
       this.#fio = null;
       this.#caiu = true;
@@ -83,6 +88,11 @@ export class AoVivo {
       if (this.#tentativa === 1) void this.#meio.confere().catch(() => {});
       this.#volta = setTimeout(() => this.#abre(), espera(this.#tentativa++, 1500, 60_000, this.#meio.sorte));
     };
+    // Só vigia depois do primeiro sinal com nome: servidor de antes não manda, e parado ali é o normal.
+    fio.addEventListener('vivo', () => {
+      clearTimeout(this.#mudo);
+      this.#mudo = setTimeout(() => fio.onerror?.(new Event('error')), MUDO);
+    });
     for (const t of TIPOS) {
       fio.addEventListener(t, (e) => {
         let dado: unknown = {};
@@ -94,6 +104,12 @@ export class AoVivo {
         this.#conta(t, dado);
       });
     }
+  }
+  /** A internet voltou: não espera a vez. */
+  acorda(): void {
+    if (!this.#volta || !this.#querido) return;
+    clearTimeout(this.#volta);
+    this.#volta = setTimeout(() => this.#abre(), (this.#meio.sorte ?? Math.random)() * 1000);
   }
   /** Chamar quando a aba aparece ou some. */
   visivel(sim: boolean): void {

@@ -49,7 +49,7 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 - **Uma profissão não alcança a outra.** `areas/tests/profissoes.rs` cruza 16 ferramentas com todas as profissões, também na clínica que tem duas.
 - **Acesso.** Só a Gerência dá um acesso que quem pede não tem. A espera do PIN cresce como a do segundo fator.
 - **Dado de saúde por papel.** Recepção e financeiro não recebem evolução, alergia, exame, receita, vacina de gente nem nome de tratamento.
-- **Regra que a máquina cobra.** 19 regras em `ferramentas/ci`, a cada envio, cada uma com a prova de que pega.
+- **Regra que a máquina cobra.** 20 regras em `ferramentas/ci`, a cada envio, cada uma com a prova de que pega.
 
 ### Medida
 Com 100 mil lançamentos: guias entregues na previsão, de 1198 para 9 ms; contas em aberto, de 47 para 8 ms; lista de 804 pacotes em 13 ms. Com 264 mil mensagens, a consulta da rotina foi de 209 para 10 ms. Trazer um arquivo de 62 MB usa 299 MB de memória, contra 643.
@@ -93,3 +93,16 @@ Um banco com 20 mil pacientes, 150 mil horários e 132 mil atendimentos numa cl�
 | Encerrar a consulta valia, a resposta se perdia e a janela ficava presa em "já foi encerrado". Agora mostra a consulta encerrada. | `web`: `atendimento/perdida.svelte.test.ts`, e no navegador, com a resposta cortada no caminho |
 | Assinar de novo o adendo que tinha valido criava outro, que não sai do prontuário. | `web`: `atendimento/adendo.svelte.test.ts` |
 | Um toque fora da janela, ou Esc, levava embora a ficha inteira que a pessoa tinha escrito. Agora pergunta uma vez. | `web`: `pecas/escrito.test.ts` |
+| O acesso vence 12 horas depois de entrar. No meio de um formulário, a página trocava pela porta e o texto se perdia. Agora a tela se cobre, pede a senha e continua. O painel faz o mesmo. | `web`: `nucleo/sessao.test.ts`, e no navegador |
+| Com o acesso vencido durante a consulta gravada, cada trecho de som seguinte ia para o lixo. Agora espera e sobe depois. | `web`: `nucleo/envio.test.ts` |
+| Assinar de novo a receita ou a folha de infusão, e emitir de novo o documento, depois de uma resposta perdida, prendia a janela em "já foi assinada". A opinião do paciente também. | `web`: `receita/perdida.svelte.test.ts` |
+| Envio de arquivo parava para sempre se a internet travasse ou se a resposta viesse cortada. | `web`: `nucleo/envio.test.ts` |
+| Voltar do navegador com uma janela aberta trocava a tela por baixo e levava o texto. Agora fecha a janela, como em Esc. | `web`: `nucleo/rota.tela.test.ts`, e no navegador |
+| Quem não fechou a tela durante uma troca de versão pedia peça que não existia mais. As da versão que sai ficam 15 dias em `pecas-de-antes`. | `silvea`: `site::a_troca_de_versao_nao_deixa_a_tela_em_branco`, e o ensaio |
+| Voltar para a versão de antes: o servidor respondia "não mudou" para a página, pela data, e o navegador ficava com a página da versão que saiu. | `silvea`: o mesmo teste |
+| Cada versão baixada ficava no disco do servidor para sempre. O `troca.sh` tira as de mais de 7 dias, menos a do ar e a de voltar. | `troca.sh` com Docker de mentira |
+| O computador dormia, ou a rede mudava, e a Agenda ficava parada com cara de ao vivo. O sinal de vida agora chega à tela, que troca o fio sozinha e busca de novo. | `agenda`: `vivo::o_sinal_de_vida_chega_a_tela`; `web`: `nucleo/nucleo.test.ts` |
+| O servidor saía do ar no meio de uma gravação, e a tela mandava de novo sem saber se já tinha valido. Agora só repete o que não duplica, e o resto pede para conferir. | `web`: `nucleo/nucleo.test.ts` |
+| No painel, voltar do navegador com a janela escrita levava o texto embora. Agora fecha a janela, que pergunta antes. | `web`: `plataforma/voltar.tela.test.ts` |
+| Virava a semana com a agenda aberta, e segunda-feira aparecia vazia; a tela do dia ficava em ontem. A semana nova vem sozinha, e quem estava em hoje continua em hoje. | `web`: `agenda/segue.svelte.test.ts` |
+| Depois de sair, o botão de voltar de alguns navegadores devolve a página como estava, com a ficha na tela. A página percebe que ninguém está dentro e vai para a porta. | `web`: `nucleo/sessao.test.ts` |
