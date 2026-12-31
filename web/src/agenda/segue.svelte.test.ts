@@ -148,4 +148,14 @@ describe('a semana que ainda está vindo', () => {
     for (const f of vem) await f([c('mexido', 2)]);
     expect(agenda.doDia(sessao.hoje).map((x) => [x.id, x.versao])).toEqual([['novo', 1], ['mexido', 3]]);
   });
+  it('saiu da semana antes de ela chegar, e lá marcaram e desfizeram: a resposta de antes não vale', async () => {
+    const dia = somaDias(longe(), 28), vem = segura();
+    void agenda.mostra(dia);
+    void agenda.mostra(sessao.hoje);
+    agenda.aplica({ ...c('desfeito'), inicio: instante(dia, 600, sessao.fuso) }, true);
+    // Desfazer tira o horário do banco, e o aviso é só para ler de novo.
+    void agenda.recarrega();
+    for (let i = 0; i < vem.length; i++) await vem[i]!([]);
+    expect(agenda.doDia(dia)).toEqual([]);
+  });
 });

@@ -112,10 +112,12 @@ class Agenda {
   async #le(sem: Dia): Promise<void> {
     // O que chegou pelo aviso enquanto a resposta vinha não está nela, e não sai por isso.
     const tinha = untrack(() => new Set([...this.#daSemana(sem).map((c) => c.id), ...this.bloqueios.keys()]));
-    const etiqueta: { v: string; ids?: Set<Id> } = this.#semanas.get(sem) ?? { v: '' };
+    const etiqueta: { v: string; ids?: Set<Id> } = { v: '', ...this.#semanas.get(sem) };
     this.carregando = true;
     try {
       const r = await le<AgendaResposta | undefined>(`/agenda?de=${sem}&ate=${somaDias(sem, 6)}`, { etiqueta });
+      // Algo mudou depois do pedido, e ninguém pediu esta semana de novo: a resposta é de antes.
+      if (!this.#vindo.has(sem)) return await this.#busca(sem);
       this.#semanas.set(sem, etiqueta);
       this.erro = '';
       // Marcado e desfeito, o dia volta a ser igual ao que esta tela já tinha lido: o que nasceu no meio sai do mesmo jeito.
