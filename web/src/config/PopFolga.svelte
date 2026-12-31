@@ -56,7 +56,7 @@
   }
 </script>
 
-<Pop capa="fecha" titulo="Férias ou folga" sub="Ninguém marca nesses dias." {de} largura={400} {onfecha}>
+<Pop capa="fecha" titulo="Férias ou folga" sub="Ninguém marca {dias > 1 ? 'nesses dias' : 'nesse dia'}." {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => fechaDias(e, fecha)}>
       {#if quem.length > 1}<label class="campo"><span>De quem</span><select class="entrada" bind:value={prof}>{#each quem as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>{/if}
@@ -67,7 +67,7 @@
       <div class="linha quebra" role="group" aria-label="Quanto tempo">{#each [1, 7, 15, 30] as n (n)}<button type="button" class="pilula" aria-pressed={dias === n} onclick={() => (fim = somaDias(ini, n - 1))}>{plural(n, 'dia', 'dias')}</button>{/each}</div>
       <label class="campo"><span>Motivo</span><input class="entrada" maxlength="120" list="motivos-folga" bind:value={motivo} /></label>
       <datalist id="motivos-folga">{#each PRONTOS as m (m)}<option value={m}></option>{/each}</datalist>
-      {#if tem}<p class="gente surge" role="status"><b>{plural(tem, `${pal.pessoa} está marcada`, `${pal.pessoas} estão marcadas`)} nesses dias.</b> {tem === 1 ? 'Fica' : 'Ficam'} em Hoje, em Espera por você, até alguém remarcar.</p>{/if}
+      {#if tem}<p class="gente surge" role="status"><b>{plural(tem, `${pal.pessoa} está marcada`, `${pal.pessoas} estão marcadas`)} {dias > 1 ? 'nesses dias' : 'nesse dia'}.</b> {tem === 1 ? 'Fica' : 'Ficam'} em Hoje, em Espera por você, até alguém remarcar.</p>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class={['bt todo', { tinta: !tem }]} disabled={indo}>{tem ? 'Fechar mesmo assim' : `Fechar ${dias > 1 ? `${dias} dias` : 'este dia'}`}</button>
     </form>
