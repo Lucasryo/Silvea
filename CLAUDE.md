@@ -106,6 +106,7 @@ Dia: segunda, 21/12/2026, 10:20. Equipe: Dra. Marina Falcão, Dr. Davi Arantes, 
 - `node ferramentas/volta.js 1440` e `390`: entra na clínica de cada profissão e abre todas as telas e abas, acusando erro. Mudou tela comum, rode em todas, nunca só na médica.
 - `node ferramentas/assistente.js` (`LENTO=4` imita um celular simples): do Enter à resposta, quadros, memória e peso do Assistente. Mexeu nele, meça antes e depois.
 - `node ferramentas/responsivo.js 390` (e `320`, `deitado`, `tablet`, `tablet-deitado`, `1280`): mede se cada tela cabe, com `dentro` para ficha e consulta abertas e `janelas` para os pop-outs. Sai com 1 se achar algo. Tela nova passa nos seis tamanhos.
+- Mais de um agente na máquina: comando pesado vai por `ferramentas/agente/vez <comando>`. Um vigia do CI por commit, nunca `sleep` à mão.
 
 ## Estado
 As telas do produto estão em `web/src`, todas no visual de `docs/IDENTIDADE.md`. O que entrou em cada onda e o que depende de contrato está em `docs/PLANO.md`; o que cada recurso faz, em `docs/PRODUTO.md`.
