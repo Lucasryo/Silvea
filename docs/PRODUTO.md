@@ -122,6 +122,7 @@ Quanto devolve: a clínica que decidiu à noite começa à noite, sem reunião m
 - **Encerrar à mão no celular.** Receita, retorno, documento e Encerrar ficam no pé da tela, e saem da frente enquanto se escreve.
 - **Consulta esquecida.** Duas horas depois do fim, Hoje diz de quem é o atendimento que ficou aberto, em vez de contar horas de atraso.
 - **Chegou alguém que atende.** Convidou um profissional, a agenda e o carimbo dele vêm em seguida, com o conselho da casa e o estado dos colegas já escolhidos.
+- **O texto não se perde num toque torto.** Em qualquer janela com texto escrito, Esc e clique fora perguntam antes de fechar. O X fecha na hora.
 - **Entrada fora do costume.** O mesmo aviso repetido vira um só, com quantas vezes foi, e uma resposta vale para todos.
 
 ## Rotinas

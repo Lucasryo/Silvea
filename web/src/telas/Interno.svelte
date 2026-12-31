@@ -80,7 +80,7 @@
     <Abas naFaixa nome="Parte" opcoes={ABAS} valor={aba} onmuda={(v) => rota.vai(v === 'conversas' ? '/interno' : `/interno/${v}`)} />
     <span class="cresce"></span>
     {#if aba === 'conversas'}<button class="bt" onclick={(e) => (pop = { canal: null, de: origemDe(e) })}>Nova conversa</button>
-    {:else if aba === 'tarefas'}<button class="bt" onclick={(e) => (novo = origemDe(e))}>Pedir a alguém</button>
+    {:else if aba === 'tarefas' && conversas.gente.length}<button class="bt" onclick={(e) => (novo = origemDe(e))}>Pedir a alguém</button>
     {:else if aba === 'mural' && sessao.pode('GerenciarEquipe')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Pôr no mural</button>{/if}
   </Faixa>
   {#if aba === 'conversas'}
