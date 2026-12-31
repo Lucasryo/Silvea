@@ -11,7 +11,10 @@
   /** Cancelar não apaga: fica riscado, com o motivo e quem fez. Se o dinheiro já contava, pede PIN. */
   const { l, de, onfecha, onmudou }: { l: Lancamento; de: Origem; onfecha: () => void; onmudou: () => void } = $props();
   const conta = $derived(l.situacao === 'confirmado');
-  const MOTIVOS = ['Lançado errado', 'Valor errado', 'Outro'];
+  /** Conta que se repete ou parcelada: dá para parar daqui em diante, num passo só. */
+  const vem = $derived(!conta && l.tipo === 'saida' && l.parcela && l.parcelas && !l.orcamento_id ? l.parcelas - l.parcela : 0);
+  let quais = $state<'esta' | 'seguintes'>('esta');
+  const MOTIVOS = $derived([...(!conta && l.tipo === 'saida' ? ['Não vamos mais ter'] : []), 'Lançado errado', 'Valor errado', 'Outro']);
   let motivo = $state<string | null>(null);
   let texto = $state('');
   let erro = $state('');
@@ -23,10 +26,10 @@
     indo = true;
     erro = '';
     try {
-      await pede<Lancamento>('POST', `/caixa/${l.id}/cancelar`, { versao: l.versao, motivo: dito, ...(pin && { pin }) }, { repete: !pin });
+      await pede<Lancamento>('POST', `/caixa/${l.id}/cancelar`, { versao: l.versao, motivo: dito, ...(pin && { pin }), ...(vem && quais === 'seguintes' && { seguintes: true }) }, { repete: !pin });
       fecha();
       onmudou();
-      avisos.mostra(`${l.descricao}: cancelado. Fica na lista, riscado, com o motivo`);
+      avisos.mostra(vem && quais === 'seguintes' ? `${l.descricao}: esta e as próximas saíram da previsão` : `${l.descricao}: cancelado. Fica na lista, riscado, com o motivo`);
     } catch (e) {
       if (ehErro(e, 'versao_antiga', 'passo_invalido')) onmudou();
       if (pin) throw e;
@@ -40,6 +43,7 @@
 <Pop titulo="Cancelar {reais(l.valor)}?" sub="{l.descricao}. {conta ? `Este dinheiro já ${l.tipo === 'entrada' ? 'entrou' : 'saiu'} na conta do mês.` : 'Ainda não contava como dinheiro.'}" tipo="centro" {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
+      {#if vem}<Chips nome="Quais" opcoes={[{ v: 'esta', t: 'Só esta' }, { v: 'seguintes', t: vem === 1 ? 'Esta e a próxima' : `Esta e as próximas ${vem}` }]} valor={quais} onmuda={(v) => (quais = v as typeof quais)} />{/if}
       <Chips nome="Por quê?" opcoes={MOTIVOS.map((m) => ({ v: m, t: m }))} valor={motivo} onmuda={(m) => (motivo = m)} />
       <label class="campo"><span>{motivo === 'Outro' ? 'Conte o motivo' : 'Algo mais?'}</span><input class="entrada" maxlength="170" bind:value={texto} /></label>
       {#if conta && l.tipo === 'entrada'}<p class="aviso">{#if sessao.tem('repasses')}Se um repasse já contava com este valor, ele volta a esperar. Em mês fechado, vira um ajuste no próximo.{' '}{/if}Se o dinheiro voltou para a pessoa, use Devolver.</p>{/if}
