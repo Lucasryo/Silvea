@@ -262,8 +262,15 @@ impl Subscriber for Idas {
     }
     fn record(&self, _: &Id, _: &Record<'_>) {}
     fn record_follows_from(&self, _: &Id, _: &Id) {}
-    fn event(&self, _: &Event<'_>) {
-        self.0.fetch_add(1, Relaxed);
+    fn event(&self, e: &Event<'_>) {
+        // Conexão que nasce no meio da conta traz o preparo dela: não é ida do pedido.
+        let mut preparo = false;
+        e.record(&mut |c: &tracing::field::Field, v: &dyn std::fmt::Debug| {
+            preparo |= c.name() == "summary" && format!("{v:?}").contains("set role");
+        });
+        if !preparo {
+            self.0.fetch_add(1, Relaxed);
+        }
     }
     fn enter(&self, _: &Id) {}
     fn exit(&self, _: &Id) {}
