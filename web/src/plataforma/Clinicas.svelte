@@ -69,7 +69,7 @@
 </script>
 
 <Faixa>
-  <Abas nome="Quais clínicas" opcoes={[{ v: 'todas', t: 'Todas', n: casas.length }, { v: 'pedem', t: 'Precisam de você', n: quantas('pedem') }, { v: 'chegando', t: 'Chegando', n: quantas('chegando') }, { v: 'fora', t: 'Paradas', n: quantas('fora') }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
+  <Abas nome="Quais clínicas" opcoes={[{ v: 'todas', t: 'Todas', n: casas.length }, { v: 'pedem', t: 'Precisam de você', n: quantas('pedem') }, { v: 'chegando', t: 'Chegando', n: quantas('chegando') }, { v: 'fora', t: 'Só leitura', n: quantas('fora') }]} valor={aba} onmuda={(x) => (aba = x)} naFaixa />
   <span class="cresce"></span>
   {#if tipos.length > 1}<select class="entrada tipo" aria-label="Tipo de sistema" bind:value={tipo}><option value="">Todos os tipos</option>{#each tipos as x (x.a)}<option value={x.a}>{SISTEMAS[x.a].nome}, {x.n}</option>{/each}</select>{/if}
   <Acha bind:valor={busca} nome="Achar clínica ou pessoa" dica="Achar clínica" />
@@ -99,7 +99,7 @@
     {#if posso('clientes')}<button class="bt avisa-em-baixo" onclick={(e) => (pop = { q: 'avisa', de: origemDe(e) })}>Avisar clínicas</button>{/if}
   {:else if !casas.length}<Vazio titulo="Nenhuma clínica ainda" texto="Nome, endereço e quem responde por ela. A agenda, o horário e a primeira pessoa já nascem prontos.">{#if posso('clientes')}<button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar a primeira</button>{/if}</Vazio>
   {:else if busca.trim() || tipo}<Vazio titulo={busca.trim() ? `Nenhuma clínica com "${busca.trim()}"` : `Nenhuma de ${nomeDoTipo([tipo as AreaId]).toLowerCase()} aqui`} texto={busca.trim() ? 'Procure pelo nome, pelo endereço, pelo tipo ou por quem responde.' : 'Pode estar em outra aba.'}><button class="bt" onclick={() => { busca = ''; tipo = ''; aba = 'todas'; }}>Ver todas</button></Vazio>
-  {:else}<Vazio titulo={aba === 'pedem' ? 'Ninguém precisa de você agora' : aba === 'chegando' ? 'Nenhuma clínica chegando' : 'Nenhuma clínica parada'} texto={aba === 'pedem' ? 'Aparece aqui quem parou de entrar, quem encheu o plano e quem você marcou para acompanhar.' : ''} />{/if}
+  {:else}<Vazio titulo={aba === 'pedem' ? 'Ninguém precisa de você agora' : aba === 'chegando' ? 'Nenhuma clínica chegando' : 'Nenhuma clínica só para leitura'} texto={aba === 'pedem' ? 'Aparece aqui quem parou de entrar, quem encheu o plano e quem você marcou para acompanhar.' : ''} />{/if}
 </div>
 
 {#if pop?.q === 'nova'}{#await import('./PopNova.svelte') then { default: PopNova }}<PopNova {planos} de={pop!.de} onfecha={fecha} {onmudou} />{/await}
