@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { resolve, serve, sha256 } from './conta';
-import { areaDoEndereco, cartoesDe, focoDe, fotoDe, planoDoEndereco, cabem, cupomDoEndereco, telefoneBonito, type AreaAberta, type CupomAberto } from './dados';
+import { areaDoEndereco, cartoesDe, faltaNaSenha, focoDe, fotoDe, pinFraco, planoDoEndereco, cabem, cupomDoEndereco, telefoneBonito, type AreaAberta, type CupomAberto } from './dados';
 import { depois, quanto, segue } from './preco';
 
 const hex = (v: Uint32Array): string => [...v].map((x) => x.toString(16).padStart(8, '0')).join('');
@@ -18,7 +18,11 @@ describe('a conta do aparelho', () => {
   });
 });
 describe('o que se escreve', () => {
-  it('telefone', () => {
+  it('senha, PIN e telefone', () => {
+    expect(faltaNaSenha('curta', 'a@b')).toContain('Mais 5 letras');
+    expect(faltaNaSenha('aaaaaaaaaa', 'a@b')).not.toBe('');
+    expect(faltaNaSenha('café com pão', 'a@b')).toBe('');
+    expect([pinFraco('1234'), pinFraco('0000'), pinFraco('4815'), pinFraco('12')]).toEqual([true, true, false, false]);
     expect(['1', '119', '1190000', '1130000000', '11900000000'].map(telefoneBonito)).toEqual(['1', '(11) 9', '(11) 9000-0', '(11) 3000-0000', '(11) 90000-0000']);
   });
   it('toda profissão tem a sua foto, nos dois tamanhos e nos do cartão, e o foco dela', () => {
