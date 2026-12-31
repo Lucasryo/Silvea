@@ -269,6 +269,9 @@ pub struct Lancar {
     /// Atendimentos que este pagamento cobre. Só em entrada de uma parcela.
     #[serde(default)]
     producao: Vec<Uuid>,
+    /// O dinheiro já saiu ou já entrou hoje: lança e confirma num pedido só.
+    #[serde(default)]
+    pago: bool,
 }
 
 pub async fn lanca(
@@ -302,6 +305,13 @@ pub async fn lanca(
             "Só uma entrada, em uma parcela, cobre atendimentos.",
         ));
     }
+    if n.pago && (parcelas != 1 || n.forma.is_none()) {
+        return Err(Erro::invalido(
+            "pago_sem_forma",
+            "Para lançar o que já foi pago, diga como, numa parcela só.",
+        ));
+    }
+    let pago = n.forma.clone().filter(|_| n.pago);
     let id = n.id.unwrap_or_else(novo_id);
     let linhas: Vec<Value> = divide(n.valor, parcelas)
         .into_iter()
@@ -313,6 +323,10 @@ pub async fn lanca(
         .collect();
     let ids: Vec<Uuid> = (1..=linhas.len()).map(|i| if i == 1 { id } else { id_da_parcela(id, i) }).collect();
     let mut tx = app.tx(&s).await?;
+    if pago.is_some() {
+        // O passo leva o nome do que mais pesa: voltar atrás tira dinheiro do caixa.
+        sqlx::query("select nomeia_passo('confirmou', 'caixa', $1)").bind(id).execute(&mut *tx).await?;
+    }
     let novas = escrita(
         concat!(
             "with m as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, forma, vence_em, dia, \
@@ -340,6 +354,15 @@ pub async fn lanca(
     .map_err(|e| traduz(e.into()))?;
     if !novas.is_empty() && !n.producao.is_empty() {
         producao::cobre(&mut tx, id, n.valor, &n.producao).await?;
+    }
+    if let (Some(forma), false) = (pago, novas.is_empty()) {
+        let l = le(&mut tx, &s.clinica.fuso, id).await?;
+        let taxa = if l.tipo == "entrada" {
+            Some(taxas::desta_venda(&mut tx, &forma, l.valor, None).await?)
+        } else {
+            None
+        };
+        credito::quita(&mut tx, &s, &l, &Confirmar { versao: l.versao, forma, taxa, valor: None }).await?;
     }
     let itens =
         sqlx::query_as::<_, Lancamento>(concat!(colunas!(), "where l.id = any($2) order by l.parcela"))

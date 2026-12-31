@@ -9,10 +9,10 @@ import { FUSO } from './dados';
 export type Estado = 'vale' | 'usado' | 'vencido' | 'cortado';
 export interface ConviteFeito { id: Id; para: string; plano: string; teste_dias: number | null; area: AreaId | null; jeito: Jeito | null; usos: number; usos_ate: number; vale_ate: string; em: string; quem: string | null; estado: Estado; aberturas: number; foi_ate: number | null }
 export interface Pedido { id: Id; nome: string; telefone: string; clinica: string; area: AreaId; plano: string | null; em: string }
-export interface Visita { id: Id; passo: number; area: AreaId | null; pediu: boolean; em: string; mexida_em: string; para: string | null; clinica: string | null; paciente: boolean; consulta: boolean }
+export interface Visita { id: Id; passo: number; area: AreaId | null; pediu: boolean; em: string; mexida_em: string; para: string | null; clinica: string | null; paciente: boolean; consulta: boolean; /** Criou e ainda não pagou. */ a_pagar: boolean; pessoa: string | null; telefone: string | null; email: string | null }
 export interface Porta { porta: 'fechada' | 'fila' | 'aberta'; plano: string; teste_dias: number; por_dia: number; versao: number }
 export interface EmTeste { id: Id; nome: string; slug: string; situacao: string; responsavel: string | null; telefone: string | null; email: string | null; versao: number; desde: string; teste_ate: string; dias: number; teste_aviso_em: string | null; pode_leitura: boolean; usada_em: string | null }
-export const DEGRAUS = ['abriu', 'profissao', 'clinica', 'pessoa', 'senha', 'criou', 'paciente', 'consulta'] as const;
+export const DEGRAUS = ['abriu', 'profissao', 'clinica', 'senha', 'criou', 'aberta', 'paciente', 'consulta'] as const;
 export type Degrau = (typeof DEGRAUS)[number];
 export type Funil = Record<Degrau, number> & { dias: number; visitas: Visita[] };
 export interface Abertura { porta: Porta; convites: ConviteFeito[]; pedidos: Pedido[]; funil: Funil; testes: EmTeste[] }
@@ -28,23 +28,43 @@ export function dizEntrada(dias: number | null): string {
 /** O mesmo, em poucas palavras, na linha de cada convite. */
 export const entradaDoConvite = (dias: number | null): string => (dias === null ? 'cobrança à parte' : dias ? plural(dias, 'dia grátis', 'dias grátis') : 'paga antes de entrar');
 
-export const NOME: Record<Degrau, string> = { abriu: 'Abriu o link', profissao: 'Profissão', clinica: 'Nome da clínica', pessoa: 'Quem é', senha: 'Senha e PIN', criou: 'Clínica no ar', paciente: 'Primeiro paciente', consulta: 'Primeira consulta' };
+export const NOME: Record<Degrau, string> = { abriu: 'Abriu o link', profissao: 'Profissão', clinica: 'Dados da clínica', senha: 'E-mail e senha', criou: 'Clínica criada', aberta: 'Clínica no ar', paciente: 'Primeiro paciente', consulta: 'Primeira consulta' };
 export const PORTA: Record<Porta['porta'], { t: string; faz: string }> = {
   fechada: { t: 'Fechada', faz: 'Só entra quem recebeu convite. É assim que ela nasce.' },
   fila: { t: 'Por pedido', faz: 'Qualquer pessoa pede. A clínica só nasce quando alguém daqui aprova e manda o link.' },
   aberta: { t: 'Aberta', faz: 'Qualquer pessoa abre a clínica na hora, e o site mostra o botão de comprar. Nenhum e-mail é conferido ainda: quem entra é quem disse que é.' },
 };
 /** Até onde a visita chegou, contando o que veio depois de a clínica nascer. */
-export const chegou = (v: Pick<Visita, 'passo' | 'paciente' | 'consulta'>): Degrau => (v.consulta ? 'consulta' : v.paciente ? 'paciente' : DEGRAUS[Math.min(6, Math.max(1, v.passo)) - 1]!);
+type Passos = Pick<Visita, 'passo' | 'paciente' | 'consulta' | 'a_pagar'>;
+export function chegou(v: Passos): Degrau {
+  if (v.consulta) return 'consulta';
+  if (v.paciente) return 'paciente';
+  if (v.passo >= 6) return v.a_pagar ? 'criou' : 'aberta';
+  return v.passo >= 5 ? 'senha' : v.passo >= 3 ? 'clinica' : v.passo === 2 ? 'profissao' : 'abriu';
+}
 /** Onde a pessoa está agora, que é o passo seguinte ao último que ela fez. */
-export function parou(v: Pick<Visita, 'passo' | 'paciente' | 'consulta' | 'area' | 'pediu'>): string {
+export function parou(v: Passos & Pick<Visita, 'area' | 'pediu'>): string {
   const d = chegou(v);
   if (d === 'consulta') return 'Já atende';
   if (d === 'paciente') return 'Falta a primeira consulta';
-  if (d === 'criou') return 'Falta o primeiro paciente';
+  if (d === 'aberta') return 'Falta o primeiro paciente';
+  if (d === 'criou') return 'Parou no pagamento';
   if (v.pediu) return 'Pediu para entrar';
   if (d === 'abriu' && !v.area) return 'Parou na profissão';
-  return { abriu: 'Parou no nome da clínica', profissao: 'Parou no nome da clínica', clinica: 'Parou em quem é', pessoa: 'Parou na senha', senha: 'Parou ao abrir' }[d];
+  return { abriu: 'Parou nos dados da clínica', profissao: 'Parou nos dados da clínica', clinica: 'Parou no e-mail e senha', senha: 'Parou ao criar' }[d];
+}
+/** Por onde falar com quem parou, com o recado já escrito. Quem chegou sozinho e não criou a clínica não deixou contato. */
+export function chamado(v: Passos & Pick<Visita, 'pediu' | 'clinica' | 'para' | 'pessoa' | 'telefone' | 'email'>): { href: string; por: string } | null {
+  const d = chegou(v);
+  if (d === 'consulta' || (!v.telefone && !v.email && !v.para)) return null;
+  const clinica = v.clinica ?? v.para ?? '';
+  const texto = `${v.pessoa ? `Oi, ${primeiro(v.pessoa)}` : 'Oi'}. Aqui é da Silvea. ${
+    d === 'criou' ? `A ${clinica} já está criada, e falta só o pagamento para ela abrir. Ficou alguma dúvida, ou algo não passou?`
+    : d === 'aberta' ? `A ${clinica} já está aberta. Quer ajuda para marcar o primeiro paciente?`
+    : d === 'paciente' ? `Vi que a ${clinica} já tem paciente marcado. Como está indo? Se quiser, ajudo na primeira consulta.`
+    : 'Vi que a abertura da sua clínica ficou no meio. Posso ajudar a terminar?'}`;
+  if (v.email && !v.telefone) return { href: `mailto:${encodeURIComponent(v.email)}?subject=${encodeURIComponent('Sua clínica na Silvea')}&body=${encodeURIComponent(texto)}`, por: 'por e-mail' };
+  return { href: zap(texto, v.telefone ?? undefined), por: 'no WhatsApp' };
 }
 /** O segredo vai depois do `#`, que não chega a servidor nenhum. */
 export const linkDoConvite = (c: Pick<Feito, 'segredo'>): string => `${location.protocol}//abrir.${location.host.replace(/^painel\./, '')}/abrir/#${c.segredo}`;

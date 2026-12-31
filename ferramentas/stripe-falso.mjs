@@ -378,11 +378,16 @@ const servidor = createServer(async (req, res) => {
     const chave = req.method === 'POST' && req.headers['idempotency-key'], pedido = `${u.pathname} ${bruto}`;
     const antes = chave && repetidos.get(chave);
     if (antes && antes.pedido !== pedido) throw new Nao(400, '', '', 'idempotency_error');
-    if (antes) return manda(200, 'application/json', antes.r);
-    let v = atende(req.method, u.pathname, c);
+    if (antes) return manda(antes.status, 'application/json', antes.r);
+    let v;
+    try { v = atende(req.method, u.pathname, c); } catch (e) {
+      // O de verdade guarda a recusa também. Só não guarda o pedido que nem começou: campo que falta ou que ele não conhece.
+      if (chave && e instanceof Nao && !e.corpo.error.code.startsWith('parameter_')) repetidos.set(chave, { pedido, status: e.status, r: JSON.stringify(e.corpo) });
+      throw e;
+    }
     for (const k of Object.keys(c)) if (k.startsWith('expand[')) v = expande(v, c[k].split('.'));
     const r = limpo(v);
-    if (chave) repetidos.set(chave, { pedido, r });
+    if (chave) repetidos.set(chave, { pedido, status: 200, r });
     manda(200, 'application/json', r);
   } catch (e) {
     if (!(e instanceof Nao)) console.error(e);

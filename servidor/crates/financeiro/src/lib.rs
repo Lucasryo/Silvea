@@ -102,6 +102,7 @@ pub fn rotas() -> Router<App> {
         .route("/caixa/{id}/caiu", get(credito::caiu))
         .route("/caixa/{id}/credito", post(credito::usa))
         .route("/balcao/{compromisso_id}", get(balcao::ve).post(recebe::na_visita))
+        .route("/balcao/saida", get(balcao::saida))
         .route("/balcao/sem-conta", get(balcao::sem_conta))
         .route("/balcao/paciente/{paciente_id}", get(balcao::ve_da_pessoa).post(recebe::da_pessoa))
         .route("/extrato", get(extrato::ve))

@@ -164,9 +164,8 @@ export const diaDoAparelho = {
 const FALA_DIRETO = {
   'web/src/nucleo/api.ts': 'é a porta de todos',
   'web/src/nucleo/app.svelte.ts': 'pergunta se há versão nova, sem sessão',
-  'web/src/nucleo/envio.ts': 'arquivo grande, em partes',
+  'web/src/nucleo/envio.ts': 'arquivo grande, em partes, e pedaço de som, que tem fila própria',
   'web/src/nucleo/tropeco.ts': 'conta que a tela quebrou, e não pode depender do que quebrou',
-  'web/src/ia/gravador.svelte.ts': 'pedaço de som, com fila própria',
   'web/src/plataforma/console.ts': 'arquivo do painel',
   'web/src/corpo/modelo.ts': 'arquivo do próprio site',
   'web/src/areas/nutricao/corpo/modelo.ts': 'arquivo do próprio site',

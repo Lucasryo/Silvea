@@ -13,7 +13,7 @@
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
 
-  const { o, de, inicial = null, onfecha, onmudou, onpacote }: { /** Fechou mais de uma vez do mesmo serviço: as sessões podem ser contadas num pacote. */ onpacote?: ((o: Orcamento) => void) | undefined; o: OrcamentoCurto; de: Origem; inicial?: Resposta | null; onfecha: () => void; onmudou: () => void } = $props();
+  const { o, de, inicial = null, onfecha, onmudou, onpacote, onpagahoje }: { /** Fechou, e a primeira parcela é para hoje: a pessoa ainda está na frente. */ onpagahoje?: (o: Orcamento) => void; /** Fechou mais de uma vez do mesmo serviço: as sessões podem ser contadas num pacote. */ onpacote?: ((o: Orcamento) => void) | undefined; o: OrcamentoCurto; de: Origem; inicial?: Resposta | null; onfecha: () => void; onmudou: () => void } = $props();
   const TODAS: { v: Resposta; t: string; s: string;  }[] = [
     { v: 'fechou', t: 'Fechou', s: 'quer fazer',  },
     { v: 'pensando', t: 'Está pensando', s: 'volta a falar',  },
@@ -52,6 +52,7 @@
       const p = primeiro(o.paciente.nome);
       if (r === 'fechou') festa.mostra(`${p} fechou`, `${reais(o.a_pagar)} já estão previstos no caixa`);
       if (r === 'fechou' && onpacote && viraPacote(feito)) onpacote(feito);
+      else if (r === 'fechou' && dia === h) onpagahoje?.(feito);
       if (r !== 'fechou') avisos.mostra(r === 'recusou' ? `Anotado. ${dia ? `${p} volta para a lista ${diaFalado(dia, h)}` : `Ninguém chama ${p} de novo`}` : `Anotado. ${p} volta para a lista ${diaFalado(dia as Dia, h)}`);
     } catch (e) {
       erro = recado(e);

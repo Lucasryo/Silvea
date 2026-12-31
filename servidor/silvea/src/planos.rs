@@ -1,14 +1,18 @@
-//! O que o site diz que um plano não tem, o servidor recusa em quem contratou esse plano. A lista é a do site,
-//! `web/src/vitrine/no-site.json`: recurso novo na divisão entra em `ONDE`, com a rota que o cobra.
+//! O que o site diz que um plano tem, a clínica dele usa, e o que diz que não tem, o servidor recusa. Vale para o que o
+//! painel mandar, e não só para os planos com que a Silvea nasceu: aqui se muda um plano, se lê a comparação que o site
+//! escreve e se pede uma rota de cada recurso. Recurso novo na divisão entra em `onde`, com a rota que o cobra.
 
 #![allow(clippy::unwrap_used)]
 
 use apoio::Banca;
 use nucleo::Cargo;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use sqlx::PgPool;
 
-use crate::rotas::todas;
+use crate::{
+    rotas::todas,
+    vitrine::{Moldes, testes::PROVA},
+};
 
 /// Um id que não é de ninguém: com o módulo, a resposta é que não achou; sem ele, a recusa vem antes.
 const NINGUEM: &str = "00000000-0000-0000-0000-000000000000";
@@ -43,9 +47,15 @@ fn onde() -> Vec<(&'static str, &'static str, String, Value)> {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-async fn o_que_o_plano_nao_tem_o_servidor_recusa(dono: PgPool) {
-    let site: Map<String, Value> =
-        serde_json::from_str(include_str!("../../../web/src/vitrine/no-site.json")).unwrap();
+async fn o_que_o_site_diz_do_plano_o_servidor_cumpre(dono: PgPool) {
+    // Um plano como nasceu, um mudado no painel e um criado lá.
+    sqlx::raw_sql(
+        "update planos set fora = array['campanhas', 'repasses', 'ia_escrita'] where id = 'clinica'; \
+         insert into planos (id, nome, preco, usuarios_ate, fora, no_site, ordem) values ('novo', 'Novo', 5000, 4, array['margem', 'rotinas'], true, 9);",
+    )
+    .execute(&dono)
+    .await
+    .unwrap();
     let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", ia::Ia::nova(None, None))).await;
     let casa = &b.casas[0];
     let onde = onde();
@@ -64,7 +74,21 @@ async fn o_que_o_plano_nao_tem_o_servidor_recusa(dono: PgPool) {
         .await
         .unwrap();
     let mut erradas = vec![];
-    for (plano, diz) in &site {
+    let site = plataforma::Vitrine::nova(&b.app).agora().await.unwrap();
+    let prova: Value = serde_json::from_str(PROVA).unwrap();
+    let moldes: Moldes = serde_json::from_value(prova["moldes"].clone()).unwrap();
+    let tabela = moldes.pedacos(&site)["tabela"].clone();
+    // O que a comparação do site mostra de um recurso, plano por plano.
+    let mostra = |modulo: &str| -> Option<Vec<bool>> {
+        let (nome, _) =
+            moldes.compara.iter().flat_map(|(_, l)| l).find(|(_, m)| m.as_deref() == Some(modulo))?;
+        let linha = tabela.split_once(&format!("<th scope=\"row\">{nome}</th>")).unwrap().1;
+        let linha = linha.split_once("</tr>").unwrap().0;
+        Some(linha.split("<td>").skip(1).map(|c| c.contains("class=\"tem\"")).collect())
+    };
+    assert_eq!(site.planos.len(), 4);
+    for (i, p) in site.planos.iter().enumerate() {
+        let plano = &p.id;
         sqlx::query(
             "insert into contratos (clinica_id, plano_id, responsavel) values ($1, $2, 'Sofia Lins') \
              on conflict (clinica_id) do update set plano_id = excluded.plano_id",
@@ -75,7 +99,7 @@ async fn o_que_o_plano_nao_tem_o_servidor_recusa(dono: PgPool) {
         .await
         .unwrap();
         b.app.esquece_modulos(casa.id).await;
-        let fora: Vec<&str> = diz["fora"].as_array().unwrap().iter().map(|m| m.as_str().unwrap()).collect();
+        let fora: Vec<&str> = p.fora.iter().map(String::as_str).collect();
         for m in &fora {
             assert!(ids.contains(m), "{m} saiu do plano {plano} e falta a rota que o cobra, em ONDE");
         }
@@ -85,7 +109,8 @@ async fn o_que_o_plano_nao_tem_o_servidor_recusa(dono: PgPool) {
             let codigo = v["erro"]["codigo"].as_str().unwrap_or_default();
             // Pedido torto cairia antes do plano, e não provaria nada.
             let torto = matches!(codigo, "sem_acesso" | "pedido_invalido") || st.is_server_error();
-            if torto || (codigo == "modulo_desligado") != fora.contains(modulo) {
+            let recusa = codigo == "modulo_desligado";
+            if torto || recusa != fora.contains(modulo) || mostra(modulo).is_some_and(|l| l[i] == recusa) {
                 erradas.push(format!("{modulo} no plano {plano}: {st} {v}"));
             }
         }

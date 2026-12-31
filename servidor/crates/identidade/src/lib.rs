@@ -29,6 +29,7 @@ pub fn rotas() -> Router<App> {
         .route("/eu/conferir", post(senha::confere))
         .route("/eu/email/codigo", post(recupera::codigo))
         .route("/eu/email/confirmar", post(recupera::confirma))
+        .route("/eu/email/link", post(recupera::pelo_link))
         .route("/modulos", get(modulos::lista))
         .route("/modulos/{id}", put(modulos::muda))
         .route("/modulos/{id}/pedir", post(modulos::pede))

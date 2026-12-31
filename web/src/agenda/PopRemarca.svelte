@@ -1,20 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { zap } from '../comercial/regra';
-  import { busca, le } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
   import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes, somaDias } from '../nucleo/tempo';
-  import type { Compromisso, Instante, Lista } from '../nucleo/tipos';
+  import type { Compromisso, Instante } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import { agenda } from './estado.svelte';
   import { quemSao } from './quem.svelte';
   import type { VagaPerto } from './serie';
-  import { recadoDaFalta, tresPerto } from './vaga';
+  import { acha3 } from './perto';
+  import { recadoDaFalta } from './vaga';
 
   /** Quem não veio: três horários parecidos com o que a pessoa tinha, a mensagem pronta e um toque para marcar o que ela escolher. */
   interface Props { c: Compromisso; de: Origem | undefined; onfecha: () => void }
@@ -28,18 +28,10 @@
   const curto = $derived(agenda.prof(c.profissional_id)?.curto ?? '');
   const fone = $derived(q?.telefone?.replace(/[^\d+]/g, ''));
 
-  // A lista de vagas é curta: com a agenda vazia, um pedido só mal passa de três dias. Pede de semana em semana.
   onMount(() => {
     void quemSao.busca(c.paciente.id, true);
     void (async () => {
-      const achou: VagaPerto[] = [];
-      let dia = somaDias(sessao.hoje, 1);
-      for (let i = 0; i < 4 && new Set(achou.map((x) => partes(x.inicio, sessao.fuso).dia)).size < 4; i++) {
-        const { itens } = await le<Lista<VagaPerto>>(`/agenda/vagas${busca({ profissional_id: c.profissional_id, tipo_id: c.tipo_id, de: dia, dias: 7 })}`).catch(() => ({ itens: [] as VagaPerto[] }));
-        achou.push(...itens);
-        dia = itens.length ? somaDias(partes(itens.at(-1)!.inicio, sessao.fuso).dia, 1) : somaDias(dia, 7);
-      }
-      livres = tresPerto(achou, c.inicio, sessao.fuso);
+      livres = await acha3(c, somaDias(sessao.hoje, 1), sessao.fuso);
       if (!mexeu) texto = recadoDaFalta(c.paciente.nome, c.inicio, livres, curto, sessao.clinica?.nome ?? 'clínica', sessao.hoje, sessao.fuso);
     })();
   });

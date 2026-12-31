@@ -197,6 +197,115 @@ async fn boas_vindas_so_depois_de_provar_o_email(dono: PgPool) {
     c.nada("boas-vindas é uma vez").await;
 }
 
+/// Abre uma clínica pelo convite, só com o que a página pede, e devolve o cookie de quem abriu.
+async fn abre_pelo_convite(c: &Cena, teste_dias: i32, slug: &'static str) -> String {
+    let convite = json!({ "para": "Lia, do Quintal", "plano": "essencial", "teste_dias": teste_dias, "area": "nutricao" });
+    let convite = c.no_painel("POST", "/plataforma/abertura/convites", convite).await;
+    let fora = async |rota: &str, corpo: Value| {
+        let (st, _, v) = c.b.pede_cru("abrir", None, "POST", rota, Some(corpo)).await;
+        assert!(st.is_success(), "{rota}: {st} {v}");
+        v
+    };
+    let v = fora("/abertura/comeco", json!({ "convite": convite["segredo"] })).await;
+    assert_eq!(
+        v["termos"],
+        json!(comum::versao_dos_termos()),
+        "a página sabe o que se aceita sem abrir o texto"
+    );
+    let ficha = json!({ "visita": v["visita"], "area": "nutricao", "jeito": "sozinho", "nome": "Quintal Verde", "slug": slug,
+        "pessoa": "Lia Prado", "atende": true, "email": LIA, "senha": "uma frase bem comprida", "termos": v["termos"] });
+    let r = fora("/abertura/criar", ficha).await;
+    let passe = Some(json!({ "passe": r["passe"] }));
+    let (_, h, _) = c.b.pede_cru(slug, None, "POST", "/entrar/chegada", passe).await;
+    h[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned()
+}
+const LIA: &str = "lia@quintal.exemplo";
+/// O segredo que confirma o e-mail, de dentro da mensagem como ela viaja: lida, o `=` engole as letras seguintes.
+fn da_prova(m: &str) -> &str {
+    let i = m.find("/#prova=").unwrap() + 8;
+    &m[i..i + 64]
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_parou_no_pagamento_recebe_o_caminho_de_volta(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    c.roda("update planos set preco = 100").await;
+    let s = Stripe::liga().await;
+    s.guarda(&c.b).await;
+    let lia = abre_pelo_convite(&c, 0, "quintal").await;
+    plataforma::manda_ja(&c.b.app).await.unwrap();
+    assert!(c.correio.tira().is_empty(), "quem está pagando agora não recebe nada");
+    // Outra clínica com o mesmo e-mail, na mesma semana, não enche a caixa.
+    abre_pelo_convite(&c, 0, "quintal-dois").await;
+    assert_eq!(c.conta("select count(*) from correio_avisos where tipo = 'falta_pagar'").await, 2);
+
+    c.roda("update correio_avisos set proxima_em = now() where chave = 'primeiro'").await;
+    plataforma::manda_ja(&c.b.app).await.unwrap();
+    let (para, crua) = c.correio.tira().remove(0);
+    assert_eq!(para, LIA);
+    assert!(lido(&crua).contains("Falta só o pagamento"));
+    assert!(crua.contains("http://quintal.localhost:8081/#prova="), "{crua}");
+
+    // Pagou: o último lembrete morre na fila, e chegam as boas-vindas.
+    let na_dela = async |rota: &'static str, corpo: Value| {
+        let (st, _, v) = c.b.pede_cru("quintal", Some(&lia), "POST", rota, Some(corpo)).await;
+        (st, v)
+    };
+    // O link do lembrete já serve, mesmo antes de pagar.
+    let prova = json!({ "token": da_prova(&crua) });
+    assert_eq!(na_dela("/eu/email/link", prova.clone()).await.0, S::NO_CONTENT);
+    assert_eq!(codigo(&na_dela("/eu/email/link", prova).await.1), "link_vencido", "serve uma vez");
+    let corpo = json!({ "plano": "essencial", "termos": comum::versao_dos_termos() });
+    let (st, v) = na_dela("/assinatura/pagar", corpo).await;
+    assert_eq!(st, S::OK, "{v}");
+    s.paga(v["ir"].as_str().unwrap().rsplit('/').next().unwrap());
+    assert_eq!(na_dela("/assinatura/conferir", json!({})).await.1["a_pagar"], false);
+    let m = c.chega_uma(LIA, "boas-vindas").await;
+    assert!(m.contains("http://quintal.localhost:8081") && !m.contains("#prova="), "já confirmou: {m}");
+    c.nada("o último lembrete não sai para quem pagou").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_link_do_email_so_serve_a_quem_ja_esta_dentro(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let lia = abre_pelo_convite(&c, 14, "quintal").await;
+    plataforma::manda_ja(&c.b.app).await.unwrap();
+    let (para, crua) = c.correio.tira().remove(0);
+    assert_eq!(
+        (para.as_str(), qual(&crua).as_str()),
+        (LIA, "boas-vindas"),
+        "sem o que pagar, chegam na hora"
+    );
+    let prova = json!({ "token": da_prova(&crua) });
+    let tenta = async |cookie: Option<&str>| {
+        c.b.pede_cru("quintal", cookie, "POST", "/eu/email/link", Some(prova.clone())).await
+    };
+    // Caiu na caixa errada: sem a sessão dela, o link não confirma nem abre nada.
+    assert_eq!(tenta(None).await.0, S::UNAUTHORIZED);
+    let (st, v) = c.b.pede(0, Cargo::Gerencia, "POST", "/eu/email/link", Some(prova.clone())).await;
+    assert_eq!(
+        (st, codigo(&v)),
+        (S::UNPROCESSABLE_ENTITY, "link_vencido"),
+        "na clínica do vizinho também não"
+    );
+    assert_eq!(
+        c.conta("select count(*) from emails_confirmados where email = 'lia@quintal.exemplo'").await,
+        0
+    );
+    // Trocou o e-mail depois da mensagem: o link era do outro.
+    c.roda("update usuarios set email = 'outra@quintal.exemplo' where email = 'lia@quintal.exemplo'").await;
+    assert_eq!(codigo(&tenta(Some(&lia)).await.2), "link_vencido");
+    c.roda("update usuarios set email = 'lia@quintal.exemplo' where email = 'outra@quintal.exemplo'").await;
+    assert_eq!(tenta(Some(&lia)).await.0, S::NO_CONTENT);
+    let (_, _, eu) = c.b.pede_cru("quintal", Some(&lia), "GET", "/eu", None).await;
+    let u = &eu["usuario"];
+    assert_eq!(
+        (&u["email_confirmado"], &u["tem_pin"], &u["tem_conselho"]),
+        (&json!(true), &json!(false), &json!(false)),
+        "o PIN e o registro ficam para depois: {eu}"
+    );
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn quem_entra_na_equipe_recebe_um_aviso_sem_segredo(dono: PgPool) {
     let c = Cena::nova(dono).await;
@@ -668,4 +777,33 @@ async fn o_limite_do_dia_nunca_segura_a_seguranca(dono: PgPool) {
     c.chega_uma("recepcao@lumiar.exemplo", "senha-trocada").await;
     c.roda("update correio_avisos set saiu_em = now() - interval '2 days' where tipo = 'recibo'").await;
     c.chega_uma(NAIR, "marcada").await;
+}
+
+/// Esqueceu o endereço da clínica: ele chega no e-mail de quem entra, e a página não diz se o e-mail existe.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_esqueceu_o_endereco_recebe_por_email(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let lia = abre_pelo_convite(&c, 14, "quintal").await;
+    assert!(!lia.is_empty());
+    c.chega_uma(LIA, "boas-vindas").await;
+    let acha = async |email: &str| {
+        let corpo = Some(json!({ "email": email }));
+        let (st, _, v) = c.b.pede_cru("abrir", None, "POST", "/abertura/achar", corpo).await;
+        (st, v)
+    };
+    assert_eq!(acha("ninguem@quintal.exemplo").await, (S::ACCEPTED, Value::Null));
+    c.nada("quem não existe não recebe").await;
+    for _ in 0..2 {
+        assert_eq!(acha(" Lia@Quintal.exemplo ").await, (S::ACCEPTED, Value::Null), "a mesma resposta");
+    }
+    plataforma::manda_ja(&c.b.app).await.unwrap();
+    let mut veio = c.correio.tira();
+    let (para, m) = veio.remove(0);
+    assert_eq!((para.as_str(), veio.len()), (LIA, 0), "pedir duas vezes manda uma");
+    assert!(lido(&m).contains("http://quintal.localhost:8081"), "{m}");
+    assert_eq!(codigo(&acha("sem arroba").await.1), "email_invalido");
+    for _ in 0..3 {
+        acha("ninguem@quintal.exemplo").await;
+    }
+    assert_eq!(acha(LIA).await.0, S::TOO_MANY_REQUESTS, "a rede tem um tanto por hora");
 }

@@ -7,18 +7,19 @@
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ATUALIZADO, CENAS, COMPARA, CONTROLE, GANHA, GARANTIA, GARANTIAS, MUDA, MUDANCA, PEDIDOS, PERGUNTAS, PERGUNTAS_IA, PLANOS, PROFISSOES, PROVA } from './site-conteudo.mjs';
+import { ATUALIZADO, CENAS, CONTROLE, GANHA, GARANTIA, GARANTIAS, MUDA, MUDANCA, PEDIDOS, PERGUNTAS, PERGUNTAS_IA, PROFISSOES, PROVA } from './site-conteudo.mjs';
 import { CONFERIDO, GUIAS } from './site-guias.mjs';
 import { ARTIGOS, ESCRITO } from './site-artigos.mjs';
 import { DESVIOS } from './site-desvios.mjs';
 import { SISTEMAS } from './site-sistemas.mjs';
+import { agora } from './site-agora.mjs';
+import { e, MOLDES, semMarca } from './site-planos.mjs';
+import { conversa } from '../src/vitrine/contato.ts';
 
 const le = (nome) => JSON.parse(readFileSync(new URL(`../src/vitrine/${nome}.json`, import.meta.url), 'utf8'));
 /** Os termos são os mesmos que o servidor mostra no aceite: este arquivo entra na compilação dele. Mudou uma palavra, mude a versão. */
 const TERMOS = le('termos');
 const PRIVACIDADE = le('privacidade');
-/** Os dados da empresa. O que está nulo ainda falta, e a página não escreve a linha. */
-const EMPRESA = le('empresa');
 
 const RAIZ = fileURLToPath(new URL('../vitrine/', import.meta.url));
 const DOMINIO = 'https://silvea.invalid';
@@ -27,7 +28,6 @@ let BASE = '/vitrine/';
 const casaDe = (caminho = '') => `${BASE}${caminho && `${caminho}/`}`;
 const inteiro = (caminho = '') => `${DOMINIO}/${caminho && `${caminho}/`}`;
 const porExtenso = (dia) => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${dia}T00:00:00Z`));
-const e = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** A foto de mata pesa: para o celular ela tem um tamanho do meio, com metade do peso da grande. */
 const LARGURAS = [1000, 1600, 2000];
@@ -63,12 +63,12 @@ const gota = (veio = '#fff') =>
 const abrir = (texto, classe = 'bt', area = '', plano = '') => `<a class="${classe}" href="/abrir/" data-abrir${area ? ` data-area="${area}"` : ''}${plano ? ` data-plano="${plano}"` : ''}>${texto}</a>`;
 const ASSINAR = 'Assinar agora';
 /**
- * O preço nunca está aqui: `oferta.ts` escreve o que o painel manda. O texto que vai no HTML é o que fica se o preço não chegar.
- * O lugar já tem a altura do preço, para a página não pular.
+ * O preço nunca está aqui: o servidor escreve o que está no painel antes de entregar a página. O texto que vai no HTML é o que
+ * fica se o painel não responder, e aí `oferta.ts` ainda tenta. O lugar já tem a altura do preço, para a página não pular.
  */
-const partir = (texto = 'Por mês, sem fidelidade.') => `<span class="partir" data-partir>${texto}</span>`;
+const partir = () => agora('partir', 'html');
 const garante = () => `<p class="garante">${partir()}<span>${GARANTIA} dias para pedir tudo de volta.</span></p>`;
-const conversar = (texto, classe = 'bt claro', clinica = '') => `<a class="${classe}" href="#" data-contato${clinica ? ` data-clinica="${clinica}"` : ''} hidden>${texto}</a>`;
+const conversar = (texto, classe = 'bt claro', clinica = '') => `<a class="${classe}" href="${conversa(agora('whatsapp'), clinica || null)}" target="_blank" rel="noreferrer">${texto}</a>`;
 
 const topo = () => `
     <a class="pula" href="#conteudo">Ir para o conteúdo</a>
@@ -118,8 +118,6 @@ ${PROFISSOES.map((p) => `        <li><a href="${casaDe(p.caminho)}">${oficio(p.a
       </form>
     </div>`;
 
-/** Quem responde pela Silvea, com o que já se sabe. */
-const dono = () => [EMPRESA.razao_social, EMPRESA.cnpj && `CNPJ ${EMPRESA.cnpj}`, EMPRESA.endereco].filter(Boolean).map(e).join(', ');
 const rodape = () => `
     <footer>
       <div class="colunas">
@@ -150,7 +148,7 @@ const rodape = () => `
           </ul>
         </nav>
       </div>
-      ${EMPRESA.razao_social || EMPRESA.cnpj ? `<p class="letras">${dono()}</p>` : ''}<p class="letras">Silvea, sistemas para clínicas e consultórios. Imagens ilustrativas. Corpo e dentes em 3D: <a href="https://lifesciencedb.jp/bp3d/" rel="noreferrer" target="_blank">BodyParts3D</a>, © DBCLS, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" rel="license noreferrer" target="_blank">CC BY-SA 2.1 JP</a>.</p>
+      ${agora('dono', 'html')}<p class="letras">Silvea, sistemas para clínicas e consultórios. Imagens ilustrativas. Corpo e dentes em 3D: <a href="https://lifesciencedb.jp/bp3d/" rel="noreferrer" target="_blank">BodyParts3D</a>, © DBCLS, <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" rel="license noreferrer" target="_blank">CC BY-SA 2.1 JP</a>.</p>
     </footer>`;
 
 /** No celular, o botão acompanha a leitura. Some onde já há outro igual na tela. */
@@ -204,7 +202,7 @@ const RESPOSTA = {
               <p class="fazeres">${falso(r.botao, 'claro')}</p>`,
   pix: (r) => `<div class="papelzinho cobra">${qr}<div><p class="diz">${r.valor}</p><strong>${r.quem}</strong><small>${r.linha}</small>
                 <p class="fazeres">${falso('Copiar')}${falso('Mandar', 'claro')}</p></div></div>
-              <p class="sub">Do plano Clínica para cima, com o banco ligado, a conta fecha quando o Pix cai.</p>`,
+              ${agora('pix', 'html')}`,
 };
 /** A caixa de baixo leva a quem quer escrever o próprio pedido: ali o leitor é o de verdade. */
 const demo = (cenas, aqui = false) => `
@@ -282,19 +280,11 @@ const mudanca = () => `<div class="vinda" data-abas>
         </div>`;
 
 /* ---------- planos ---------- */
-const planos = (nivel = 'h3') => `<ul class="planos">${PLANOS.map((p, i) => `
-          <li data-revela${i === 1 ? ' class="meio"' : ''}><${nivel}>${p.nome}</${nivel}><p class="tamanho">${p.tamanho}</p><p>${p.para} ${p.resolve}</p>
-            <div class="preco" data-preco="${p.id}"><p class="sem">Você vê o valor do mês antes de pagar.</p></div>
-            ${abrir(`Assinar o ${p.nome}`, 'bt', '', p.id)}
-            <p class="antes">${p.antes}</p><ul>${p.mais.map((m) => `<li>${m}</li>`).join('')}</ul></li>`).join('')}
+/** Os cartões e a tabela nascem em `site-planos.mjs`, com o que está no painel. */
+const planos = (nivel = 'h3') => `<ul class="planos">${agora(`cartoes-${nivel}`, 'html')}
         </ul>`;
 const garantia = () => `<div class="garantia" data-revela><p class="dias-g" aria-hidden="true"><span><b>${GARANTIA}</b> dias</span></p><div><h3>Não gostou? Devolvemos tudo.</h3><p>Peça em até ${GARANTIA} dias depois da compra e o valor volta inteiro para o seu cartão. Sem fidelidade: depois disso, você cancela em Meu plano quando quiser.</p></div><a class="mais" href="${casaDe('termos')}#garantia-de-7-dias">Ler a garantia</a></div>`;
-const celula = (v) => (typeof v === 'string' ? `<td>${v}</td>` : v ? '<td><i class="tem"></i><span class="so-leitor">Incluído</span></td>' : '<td><i class="nao"></i><span class="so-leitor">Não incluído</span></td>');
-const tabela = () => `<div class="rola"><table>
-          <caption class="so-leitor">O que vem em cada plano da Silvea</caption>
-          <thead><tr><th scope="col"><span class="so-leitor">Recurso</span></th>${PLANOS.map((p) => `<th scope="col">${p.nome}</th>`).join('')}</tr></thead>
-${COMPARA.map(([grupo, linhas]) => `          <tbody><tr><th scope="rowgroup" colspan="4">${grupo}</th></tr>${linhas.map(([n, , em]) => `<tr><th scope="row">${n}</th>${em.map(celula).join('')}</tr>`).join('')}</tbody>`).join('\n')}
-        </table></div>`;
+const tabela = () => `<div class="rola">${agora('tabela', 'html')}</div>`;
 
 const galeria = () => `<ul class="galeria">${PROFISSOES.map((p) => `
           <li data-revela><a href="${casaDe(p.caminho)}" class="a-${p.id}">
@@ -376,14 +366,19 @@ const cartao = (area) => {
 const FIGURA = { '@type': 'ImageObject', url: `${DOMINIO}/compartilhar.jpg`, width: 1200, height: 630 };
 const ORGANIZACAO = {
   '@type': 'Organization', ...QUEM, name: 'Silvea', url: `${DOMINIO}/`, slogan: 'Você pede. A Silvea faz.', description: PERGUNTAS[0][1],
-  logo: { '@type': 'ImageObject', url: `${DOMINIO}/app/icone-512.png`, width: 512, height: 512 }, image: FIGURA, areaServed: { '@type': 'Country', name: 'Brasil' }, knowsLanguage: 'pt-BR',
+  '@empresa': 0, logo: { '@type': 'ImageObject', url: `${DOMINIO}/app/icone-512.png`, width: 512, height: 512 }, image: FIGURA, areaServed: { '@type': 'Country', name: 'Brasil' }, knowsLanguage: 'pt-BR',
 };
 const SITE = { '@type': 'WebSite', '@id': `${DOMINIO}/#site`, name: 'Silvea', url: `${DOMINIO}/`, inLanguage: 'pt-BR', publisher: QUEM };
-const app = (onde, descricao, publico, tem) => ({
-  '@type': 'SoftwareApplication', '@id': `${inteiro(onde)}#sistema`, name: 'Silvea', url: inteiro(onde), applicationCategory: 'BusinessApplication', operatingSystem: 'Web', inLanguage: 'pt-BR',
+/** Preço só vai para a busca na página em que ele está à vista: `vende` é a que mostra os cartões. */
+const app = (onde, descricao, publico, tem, vende = false) => ({
+  '@type': 'SoftwareApplication', '@id': `${inteiro(onde)}#sistema`, ...(vende ? { '@ofertas': 0 } : {}), name: 'Silvea', url: inteiro(onde), applicationCategory: 'BusinessApplication', operatingSystem: 'Web', inLanguage: 'pt-BR',
   description: descricao, featureList: tem, image: FIGURA, publisher: QUEM, audience: { '@type': 'BusinessAudience', audienceType: publico },
 });
 const faqDados = (lista) => ({ '@type': 'FAQPage', mainEntity: lista.map(([q, r]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: r } })) });
+
+/** O que a busca lê. Lá dentro o valor entra entre aspas, e o preço e a empresa entram como pedaços do objeto. */
+const grafo = (l) => JSON.stringify({ '@context': 'https://schema.org', '@graph': l }).replace(/</g, '\\u003c').replace(/\{\{([a-z0-9-]+)\|/g, '{{json:$1|')
+  .replaceAll('"@ofertas":0,', agora('ofertas', 'html')).replaceAll('"@empresa":0,', agora('empresa', 'html'));
 
 /**
  * `onde` é o endereço da página, `migalhas` é o caminho até ela, e `guia` diz quando o texto foi conferido na norma.
@@ -412,7 +407,7 @@ const pagina = ({ onde, titulo, descricao, classe, corpo, dados = [], migalhas =
     <meta property="og:locale" content="pt_BR" />${guia ? `
     <meta property="article:modified_time" content="${guia}" />` : ''}
     <meta name="twitter:card" content="summary_large_image" />
-    <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': [ORGANIZACAO, SITE, folha, ...caminho, ...dados] }).replace(/</g, '\\u003c')}</script>`;
+    <script type="application/ld+json">${grafo([ORGANIZACAO, SITE, folha, ...caminho, ...dados])}</script>`;
   return `<!doctype html>
 <html lang="pt-BR">
   <head>
@@ -430,7 +425,7 @@ const pagina = ({ onde, titulo, descricao, classe, corpo, dados = [], migalhas =
     <link rel="preload" href="/src/fontes/inter.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/vitrine/vitrine.css" />${onde === '' ? '' : `
     <link rel="stylesheet" href="/src/vitrine/dentro.css" />`}
-    <script type="module" src="/src/vitrine/main.ts"></script>
+    ${agora('oferta', 'html')}<script type="module" src="/src/vitrine/main.ts"></script>
   </head>
   <body class="${classe}"${/^(inicio|profissao|sistema|assistente|planos-pag)/.test(classe) ? ' data-entrada' : ''}>${topo()}
 
@@ -505,7 +500,7 @@ ${[0, 4, 5].map((i) => GARANTIAS[i]).map(([t, d]) => `          <li data-revela>
       </section>
 
       <section id="planos" class="precos">
-        <div class="cabeca"><h2>Três planos. O Assistente vem em todos.</h2><p><a class="mais" href="${casaDe('planos')}">Comparar linha por linha</a></p></div>
+        <div class="cabeca"><h2>${agora('planos-titulo')}</h2><p><a class="mais" href="${casaDe('planos')}">Comparar linha por linha</a></p></div>
         ${planos()}
         ${garantia()}
       </section>
@@ -518,7 +513,7 @@ ${fim('Comece pela agenda de amanhã.', 'Três telas, o pagamento, e a sua clín
     onde: '',
     classe: 'inicio',
     corpo,
-    dados: [app('', PERGUNTAS[0][1], PROFISSOES.map((p) => p.nome).join(', '), CENAS.map((c) => c.rotulo)), faqDados(faq)],
+    dados: [app('', PERGUNTAS[0][1], PROFISSOES.map((p) => p.nome).join(', '), CENAS.map((c) => c.rotulo), true), faqDados(faq)],
   });
 };
 
@@ -684,9 +679,9 @@ const paginaPlanos = () => {
   const faq = PERGUNTAS.filter(([q]) => /Quanto custa|não gostar|fidelidade|pago|sair/.test(q));
   const corpo = `
       <section class="precos topo-planos">
-        <div class="cabeca"><h1>Três planos. O Assistente vem em todos.</h1><p>A profissão não muda o plano. O que muda é quantas pessoas têm acesso e os recursos para cuidar da gestão.</p></div>
+        <div class="cabeca"><h1>${agora('planos-titulo')}</h1><p>A profissão não muda o plano. O que muda é quantas pessoas têm acesso e os recursos para cuidar da gestão.</p></div>
         ${planos('h2')}
-        <p class="nota">Conta toda pessoa com acesso, e a recepção também. A equipe cresceu? Em Meu plano, dentro do sistema, você muda de plano ou põe pessoas a mais.<br />${conversar('Mais de 10 pessoas? Fale com a gente', 'mais')}</p>
+        <p class="nota">Conta toda pessoa com acesso, e a recepção também. A equipe cresceu? Em Meu plano, dentro do sistema, você ${agora('falta-lugar')}.<br />${conversar(agora('mais-gente'), 'mais')}</p>
         ${garantia()}
       </section>
 
@@ -697,7 +692,9 @@ const paginaPlanos = () => {
       </section>
 ${perguntas(faq, 'Sobre os planos')}
 ${fim('Escolha hoje, com volta.', 'Assinou e não era o que esperava? Devolvemos o que você pagou.')}`;
-  return pagina({ onde: 'planos', titulo: 'Planos do sistema para clínicas e consultórios | Silvea', migalhas: [['Planos', 'planos']], descricao: `Essencial para 1 pessoa, Clínica até 3 e Rede até 10: o preço por mês e o que vem em cada um, linha por linha. Sem fidelidade e com ${GARANTIA} dias de garantia.`, classe: 'planos-pag', corpo });
+  const descricao = `${agora('planos-resumo')}: o preço por mês e o que vem em cada um, linha por linha. Sem fidelidade e com ${GARANTIA} dias de garantia.`;
+  return pagina({ onde: 'planos', titulo: 'Planos do sistema para clínicas e consultórios | Silvea', migalhas: [['Planos', 'planos']], descricao, classe: 'planos-pag', corpo,
+    dados: [app('planos', descricao, 'Clínicas e consultórios', MOLDES.destaques.base.map(([t]) => t), true)] });
 };
 
 /* ---------- os guias ---------- */
@@ -782,11 +779,6 @@ ${fim('Comece pela agenda de amanhã.', 'Três telas, o pagamento, e a sua clín
 };
 
 /* ---------- termos e privacidade ---------- */
-const FALTA = Object.entries(EMPRESA).filter(([, v]) => !v).map(([k]) => k);
-const quemSomos = () => {
-  const linhas = [dono() && `Quem responde pela Silvea: ${dono()}.`, EMPRESA.encarregado && `Encarregado pelos dados pessoais: ${e(EMPRESA.encarregado)}.`, EMPRESA.email && `E-mail: <a href="mailto:${e(EMPRESA.email)}">${e(EMPRESA.email)}</a>.`].filter(Boolean);
-  return linhas.length ? `<p class="dono">${linhas.join('<br />')}</p>` : '';
-};
 /** Linha que termina em ponto e vírgula, e a última depois delas, é item de lista. */
 const paragrafos = (t) => {
   const l = t.split('\n').map(e);
@@ -802,7 +794,7 @@ const legal = ({ onde, nome, titulo, abre, resumo, papel, busca, descricao, outr
             <p class="caminho">Vale desde <time datetime="${papel.versao}">${porExtenso(papel.versao)}</time></p>
             <h1>${titulo}</h1>
             <p class="abre">${abre}</p>
-            ${quemSomos()}
+            ${agora('quem-somos', 'html')}
           </div>
           <div class="em-resumo"><h2>Em resumo</h2><ul>${resumo.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join('')}</ul></div>
         </header>
@@ -843,25 +835,30 @@ const naoAchei = () => pagina({
 ${guiasDe(GUIAS.slice(0, 4), 'Talvez você procure')}`,
 });
 
-/** Tudo o que o site tem: o endereço e o HTML de cada página. */
-export function paginas(base = '/') {
+/** Tudo o que o site tem: o endereço e o HTML de cada página. `vivas` deixa marcados os lugares que o servidor troca pelo que está no painel. */
+export function paginas(base = '/', vivas = false) {
   BASE = base;
-  return [
+  const todas = [
     ['', inicio()], ['assistente', assistente()], ['seguranca', seguranca()], ['planos', paginaPlanos()], ['termos', termos()], ['privacidade', privacidade()], ...SISTEMAS.map((s) => [s.caminho, sistema(s)]), ...PROFISSOES.map((p) => [p.caminho, profissao(p)]),
     ['guias', paginaGuias()], ...[...GUIAS, ...ARTIGOS].map((g) => [`guias/${g.caminho}`, paginaGuia(g)]), ['nao-achei', naoAchei()],
   ];
+  return vivas ? todas : todas.map(([c, h]) => [c, semMarca(h)]);
 }
 
 /** Os arquivos que o robô procura na raiz: o mapa, a permissão e o resumo em texto para quem responde com IA. */
-export function paraRobos() {
+export function paraRobos(vivas = false) {
   const mapa = paginas().filter(([c]) => c !== 'nao-achei').map(([c]) => `  <url><loc>${inteiro(c)}</loc><lastmod>${ARTIGOS.some((a) => c === `guias/${a.caminho}`) ? ESCRITO : c.startsWith('guias/') ? CONFERIDO : c === 'termos' ? TERMOS.versao : c === 'privacidade' ? PRIVACIDADE.versao : ATUALIZADO}</lastmod></url>`);
+  // Aqui não há HTML para cuidar: o valor entra como está.
+  const noTexto = (t) => (vivas ? t.replace(/\{\{([a-z0-9-]+)\|/g, '{{cru:$1|') : semMarca(t));
   const item = (nome, caminho, texto) => `- [${nome}](${inteiro(caminho)}): ${texto}`;
   return {
     'sitemap.xml': `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mapa.join('\n')}\n</urlset>\n`,
     'robots.txt': `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${DOMINIO}/sitemap.xml\n`,
     // Só para o servidor, que não o entrega a ninguém: de onde, para onde.
     'desvios.txt': DESVIOS.map(([de, para]) => `/guias/${de}/ /guias/${para}/\n`).join(''),
-    'llms.txt': `# Silvea
+    // Só para o servidor também: como cada pedaço que vem do painel se escreve.
+    'moldes.json': JSON.stringify(MOLDES),
+    'llms.txt': noTexto(`# Silvea
 
 > ${PERGUNTAS[0][1]}
 
@@ -869,7 +866,7 @@ A Silvea é brasileira e atende em português. Cada clínica tem o próprio ende
 
 ## O sistema
 
-${[item('Assistente', 'assistente', PERGUNTAS[1][1]), item('Planos', 'planos', PLANOS.map((p) => `${p.nome}, ${p.tamanho.toLowerCase()}`).join('; ')), item('Segurança', 'seguranca', GARANTIAS.map(([t]) => t).join('; ')), item('Termos de uso', 'termos', `Assinatura por mês, garantia de ${GARANTIA} dias, cancelamento e dados`), item('Privacidade', 'privacidade', 'O que coletamos, para quê, com quem dividimos e como pedir'), ...SISTEMAS.map((s) => item(s.nome, s.caminho, s.busca[1]))].join('\n')}
+${[item('Assistente', 'assistente', PERGUNTAS[1][1]), item('Planos', 'planos', agora('planos-linha')), item('Segurança', 'seguranca', GARANTIAS.map(([t]) => t).join('; ')), item('Termos de uso', 'termos', `Assinatura por mês, garantia de ${GARANTIA} dias, cancelamento e dados`), item('Privacidade', 'privacidade', 'O que coletamos, para quê, com quem dividimos e como pedir'), ...SISTEMAS.map((s) => item(s.nome, s.caminho, s.busca[1]))].join('\n')}
 
 ## Uma Silvea para cada profissão
 
@@ -886,14 +883,14 @@ ${ARTIGOS.map((g) => item(g.titulo, `guias/${g.caminho}`, g.descricao)).join('\n
 ## Perguntas
 
 ${PERGUNTAS.map(([q, r]) => `### ${q}\n\n${r}`).join('\n\n')}
-`,
+`),
   };
 }
 
 /** Escreve tudo e devolve as entradas do Vite. */
 export function geraSite(base = '/vitrine/') {
-  const todas = paginas(base);
-  if (FALTA.length) console.warn(`site: falta preencher em src/vitrine/empresa.json: ${FALTA.join(', ')}`);
+  // No Vite de desenvolvimento não há quem troque as marcas: a página sai com o texto de reserva.
+  const todas = paginas(base, base === '/');
   rmSync(RAIZ, { recursive: true, force: true });
   return Object.fromEntries(todas.map(([caminho, html]) => {
     const pasta = `${RAIZ}${caminho}`;

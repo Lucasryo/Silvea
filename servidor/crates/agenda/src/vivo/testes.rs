@@ -24,7 +24,7 @@ impl Aberta {
             let b = tokio::time::timeout(PRAZO, self.0.next()).await.expect("nada chegou")?.unwrap();
             let t = String::from_utf8(b.to_vec()).unwrap();
             let campo = |c: &str| t.lines().find_map(|l| l.strip_prefix(c)).map(str::to_owned);
-            if let Some(nome) = campo("event: ") {
+            if let Some(nome) = campo("event: ").filter(|n| n != "vivo") {
                 return Some((nome, serde_json::from_str(&campo("data: ").unwrap()).unwrap()));
             }
         }
@@ -261,4 +261,18 @@ async fn resposta_do_pedido_de_ajuda_so_chega_a_clinica_que_pediu(dono: PgPool) 
     tx.commit().await.unwrap();
     telas[0].so("ajuda").await;
     assert!(vizinha.quieta().await);
+}
+
+/// O navegador não conta comentário à tela. Com nome, ela percebe o fio que parou sem cair.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_sinal_de_vida_chega_a_tela(dono: PgPool) {
+    let p = palco(dono, Duration::from_millis(50)).await;
+    let mut t = p.abre(0, Cargo::Recepcao).await;
+    loop {
+        let b = tokio::time::timeout(PRAZO, t.0.next()).await.expect("nada chegou").unwrap().unwrap();
+        if b.starts_with(b"event: vivo\ndata: {}\n\n") {
+            return;
+        }
+        assert!(!b.starts_with(b": vivo"), "sinal sem nome não chega à tela");
+    }
 }

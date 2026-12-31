@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { Fonte, tudo, vigia } from '../dinheiro/fonte.svelte';
   import { conta, piso, type Custo } from '../custo/regra';
   import { le } from '../nucleo/api';
@@ -49,6 +49,13 @@
   let acha = $state('');
   let novo = $state<Id | null>(null);
   let pop = $state.raw<{ q: 'novo'; nome: string; de: Origem } | { q: 'reajuste'; de: Origem } | null>(null);
+  // A busca pede a janela direto. Só abre quando a lista já veio: ela confere nome repetido.
+  $effect(() => {
+    if ((agenda && !c.v) || (tabela && !f.dado) || !rota.parametros.has('faz')) return;
+    const q = untrack(() => rota.colhe('faz')), de = origemDe(null);
+    if (q === 'novo' && ((arruma && agenda) || cobra)) pop = { q, nome: '', de };
+    else if (q === 'reajuste' && arruma && cobra) pop = { q, de };
+  });
   const tipos = $derived(c.em('tipos'));
   const vistos = $derived(tipos.filter((t) => casa(t, acha)));
   const sem = $derived(tipos.filter((t) => t.preco === null));
@@ -70,7 +77,7 @@
   {#if convenios}<Abas naFaixa nome="Parte da tela" opcoes={[{ v: 'servicos', t: 'Serviços' }, { v: 'convenios', t: 'Convênios' }]} valor={aba} onmuda={(v) => rota.vai(v === 'convenios' ? '/servicos/convenios' : '/servicos', true)} />{/if}
   <span class="cresce"></span>
   {#if aba === 'servicos'}
-    {#if dinheiro}<button class="bt" onclick={() => rota.vai('/custo')}>Quanto custa abrir a porta</button>{/if}
+    {#if dinheiro}<button class="bt largo" onclick={() => rota.vai('/custo')}>Quanto custa abrir a porta</button>{/if}
     <Acha nome="Procurar serviço" dica="Procurar serviço" bind:valor={acha} />
     {#if arruma && cobra && temPreco}<button class="bt" onclick={(e) => (pop = { q: 'reajuste', de: origemDe(e) })}>Reajustar</button>{/if}
     {#if (arruma && agenda) || cobra}<button class="bt tinta" disabled={(agenda && !c.v) || (tabela && !f.dado)} onclick={(e) => (pop = { q: 'novo', nome: '', de: origemDe(e) })}>Serviço novo</button>{/if}
@@ -92,6 +99,7 @@
       </section>
     {/if}
     {#if !arruma || !agenda || !c.v}{@render aparte()}{/if}
+    {#if dinheiro}<button class="bt estreito" onclick={() => rota.vai('/custo')}>Quanto custa abrir a porta</button>{/if}
   {/if}
 </div>
 
@@ -140,5 +148,17 @@
     display: block;
     color: var(--tinta-2);
     font-size: 12.5px;
+  }
+  /* No celular, a lista vem antes: esta conta se faz uma vez, e o botão dela fica no fim. */
+  .estreito {
+    display: none;
+  }
+  @media (max-width: 760px) {
+    .largo {
+      display: none;
+    }
+    .estreito {
+      display: block;
+    }
   }
 </style>

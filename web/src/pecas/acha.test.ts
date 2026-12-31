@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { aoSair, daParaCriar, reabre, type Busca } from './acha';
+import { aoSair, daParaCriar, reabre, separa, type Busca } from './acha';
 
 const nova: Busca = { texto: 'Sofia Prado', buscou: 'Sofia Prado', achou: 0, pego: false, cria: true };
 
@@ -26,4 +26,17 @@ test('enquanto o nome inteiro não foi procurado, não oferece criar a metade de
   expect(daParaCriar(metade)).toBe(false);
   expect(aoSair(metade, false)?.botao).toBeUndefined();
   expect(daParaCriar({ ...nova, texto: 'Sofia Prado ' })).toBe(true);
+});
+test('o número de quem ligou vai para o telefone da ficha nova, e não para o nome', () => {
+  const v = '11 98123-4567';
+  expect(separa(v)).toEqual({ nome: '', telefone: v, cpf: '' });
+  expect(separa('+351 912 345 678')).toEqual({ nome: '', telefone: '+351 912 345 678', cpf: '' });
+  expect(separa('529.982.247-25')).toEqual({ nome: '', telefone: '', cpf: '529.982.247-25' });
+  expect(separa(' Sofia Prado ')).toEqual({ nome: 'Sofia Prado', telefone: '', cpf: '' });
+  expect(separa('Ana 2')).toEqual({ nome: 'Ana 2', telefone: '', cpf: '' });
+  expect(aoSair({ ...nova, texto: v, buscou: v }, false)).toEqual({ fala: 'Ninguém com esse número ainda.', botao: 'Criar a ficha', faz: 'cria' });
+});
+test('número pela metade não cria ficha', () => {
+  expect(daParaCriar({ ...nova, texto: '9812', buscou: '9812' })).toBe(false);
+  expect(aoSair({ ...nova, texto: '9812', buscou: '9812' }, false)?.botao).toBeUndefined();
 });

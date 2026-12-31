@@ -27,7 +27,7 @@
   import { depoisDaPrimeira, dizPreco, ehPrimeira, paga, tipoDeSaida } from './servico';
   import { livresDe, opcoes, visao } from './visao.svelte';
 
-  export interface Rascunho { paciente: { id: Id; nome: string } | null; profissional_id: Id; dia: Dia; /** A hora que alguém escolheu. Sem ela, a janela propõe a primeira livre. */ min?: number; tipo_id?: Id | undefined; sala_id?: Id | null | undefined; espera_id?: Id | null; repete?: boolean | undefined; /** Veio do botão de marcar, sem tocar num lugar da agenda: o serviço ninguém disse, e `tudo` é que nem quem atende. */ aberto?: 'servico' | 'tudo' | undefined }
+  export interface Rascunho { paciente: { id: Id; nome: string } | null; profissional_id: Id; dia: Dia; /** A hora que alguém escolheu. Sem ela, a janela propõe a primeira livre. */ min?: number; tipo_id?: Id | undefined; sala_id?: Id | null | undefined; espera_id?: Id | null; repete?: boolean | undefined; /** Veio do botão de marcar, sem tocar num lugar da agenda: o serviço ninguém disse, e `tudo` é que nem quem atende. */ aberto?: 'servico' | 'tudo' | undefined; /** A clínica ainda não tem ninguém: não há quem procurar, e a janela já abre na ficha nova. */ novo?: boolean | undefined }
   interface Props { r: Rascunho; de: Origem | undefined; onfecha: () => void; onsombra: (s: { chave: string; de: number; ate: number } | null) => void }
   const { r, de, onfecha, onsombra }: Props = $props();
 
@@ -42,7 +42,7 @@
   /** A hora que a pessoa escolheu. Enquanto ela não mexe, vale a primeira livre do dia, de quem atende e do tempo do serviço. */
   let quer = $state<number | null>(ini.min ?? null);
   let horaRuim = $state(false);
-  let nova = $state<string | null>(null);
+  let nova = $state<string | null>(ini.novo && !ini.paciente && sessao.pode('EditarPaciente') ? '' : null);
   const tipos = $derived(agenda.prof(prof)?.tipos ?? []);
   const faz = $derived(tipos.flatMap((t) => agenda.tipos.find((x) => x.id === t.id) ?? []));
   let tipoQuer = $state<Id | undefined>(ini.tipo_id);
@@ -249,7 +249,7 @@
 <Pop capa="agenda" titulo={nova !== null ? 'Ficha nova' : espera ? 'Marcar' : curto ? `Marcar ${diaFalado(dia, sessao.hoje)}, às ${hora(min)}` : `Marcar às ${hora(min)}`} sub={nova !== null ? (pal.bicho ? 'O nome do animal e o do tutor já bastam.' : 'O nome já basta para começar.') : curto ? '' : espera ? alta(diaFalado(dia, sessao.hoje)) : `${alta(diaFalado(dia, sessao.hoje))}, ${agenda.prof(prof)?.curto ?? ''}${agenda.salas.length > 1 ? `, ${agenda.nomeSala(salaFinal).toLowerCase()}` : ''}`} {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     {#if nova !== null}
-      <NovoPaciente nome={nova} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} />
+      <NovoPaciente nome={nova} curto={Boolean(ini.novo) && !pal.bicho} botao={ini.novo ? 'Seguir' : 'Criar a ficha'} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} />
     {:else}
       <form id="marcar" class="pilha" onsubmit={(e) => marca(e, fecha)}>
         {#key refaz}<div class="vem" data-mao bind:this={vem} tabindex="-1" role="group" aria-label={pal.Um}>

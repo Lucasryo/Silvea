@@ -99,8 +99,15 @@ class Visao {
   anda(n: number): void {
     this.vai(somaDias(this.dia, this.modo === 'semana' ? n * 7 : n));
   }
+  /** A tela está no dia de hoje porque é hoje, e não porque alguém escolheu esta data. */
+  #segue = false;
+  /** Virou o dia: quem estava em hoje continua em hoje. Quem abriu outra data fica nela. */
+  acompanha(hoje: Dia): void {
+    if (this.#segue && this.dia !== hoje) this.vai(hoje);
+  }
   vai(d: Dia): void {
     this.dia = d;
+    this.#segue = d === sessao.hoje;
     void agenda.mostra(d);
   }
 }

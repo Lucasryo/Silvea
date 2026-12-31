@@ -1,3 +1,5 @@
+import { pecaEsperada } from './pecaVelha';
+
 /**
  * Quando a tela quebra no navegador de alguém, a gente fica sabendo sem a pessoa precisar contar.
  * Vai só o nome do defeito e a linha do código. Texto de erro que pode trazer algo digitado não sai daqui.
@@ -24,6 +26,7 @@ export function conta(e: unknown): void {
   if (!endereco || quantos >= POR_PAGINA) return;
   // Pedido que falhou o servidor já anotou, e desistir de um pedido não é defeito.
   if (e instanceof Error && (e.name === 'ErroApi' || e.name === 'AbortError')) return;
+  if (pecaEsperada(e, Date.now())) return;
   const [texto, pilha] = [textoDe(e), pilhaDe(e)];
   if (vistos.has(texto + pilha)) return;
   vistos.add(texto + pilha);
