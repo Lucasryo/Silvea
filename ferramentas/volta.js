@@ -1,11 +1,13 @@
 // Percorre a clínica de cada profissão: cada pessoa, todas as telas e todas as abas.
 // Acusa recusa do servidor, erro de página, tela vazia, texto quebrado e rolagem de lado.
 // node ferramentas/volta.js [largura] [email...]   sem email, vai uma pessoa de cada profissão e quem cuida de cada casa.
+// GENTE=1/2 leva só a primeira metade das pessoas, e 2/2 a outra: é como a CI divide entre máquinas.
 // Precisa do servidor na 8081 (ou PORTA) com os exemplos e do Playwright. As capturas ficam em $CAPTURAS, se ela existir.
 const { chromium } = require('playwright'); const fs = require('fs');
 const PASTA = process.env.CAPTURAS || '';
 const W = Number(process.argv[2]) || 1440;
-const GENTE = 'marina@lumiar sofia@lumiar bia@lumiar taina@aroeira gerencia@aroeira lia@horta yara@quintal celia@quintal inara@ipe caetano@vertice nara@vertice dora@vertice berta@vertice noemi@alva rita@alva'.split(' ').map((x) => `${x}.exemplo`);
+const [PARTE, DE] = (process.env.GENTE || '1/1').split('/').map(Number);
+const GENTE = 'marina@lumiar sofia@lumiar bia@lumiar taina@aroeira gerencia@aroeira lia@horta yara@quintal celia@quintal inara@ipe caetano@vertice nara@vertice dora@vertice berta@vertice noemi@alva rita@alva'.split(' ').map((x) => `${x}.exemplo`).filter((_, i) => i % DE === PARTE - 1);
 const TELAS = 'hoje assistente agenda atendimento pacientes contatos interno receita prescricao documentos arcada infusao plano grupos empresas internacao cirurgias vacinas tutores tratamentos orcamentos servicos planos convenios pacotes custo caixa adiante devedores extrato notas repasses direcao retorno relatorios estoque vigilancia configuracoes salas regras modulos importar clinica equipe acessos historico ia ligacoes meu-plano ajuda comecar conta'.split(' ');
 if (PASTA) fs.mkdirSync(PASTA, { recursive: true });
 let falhou = false;
