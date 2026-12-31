@@ -65,6 +65,12 @@ export function quandoFizer(f: ((passo: string) => void) | null): void {
   aoFazer = f;
 }
 
+let aoChegar: () => void = () => {};
+/** O servidor respondeu: se o fio ao vivo ainda espera a vez de tentar de novo, já pode. */
+export function quandoChegar(f: () => void): void {
+  aoChegar = f;
+}
+
 let aoErrar: ((codigo: string) => void) | null = null;
 /** Passou um erro nosso, com código. O pedido de ajuda guarda, para a pessoa não ter de copiar. */
 export function quandoErrar(f: ((codigo: string) => void) | null): void {
@@ -126,6 +132,7 @@ async function uma<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes
     chegou = true;
     // Resposta grande em internet lenta está andando: tem tempo próprio.
     espera(PRAZO.chega);
+    if (r.ok || r.status === 304) aoChegar();
     if (o.etiqueta && r.status === 304) return undefined as T;
     if (!r.ok) throw await leErro(r, metodo !== 'GET');
     const passo = metodo === 'GET' ? null : r.headers.get('x-passo');

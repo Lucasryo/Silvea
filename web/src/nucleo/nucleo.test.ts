@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AoVivo, ESQUECIDA, MUDO, type Fio } from './aovivo';
 import { depoisDe, espera } from './espera';
 import { uuid7 } from './id';
-import { ErroApi, pede, quandoPerderSessao } from './api';
+import { ErroApi, pede, quandoChegar, quandoPerderSessao } from './api';
 import { demora, idade, instante, partes, segunda, semDomingo, somaDias } from './tempo';
 import { iniciais, primeiro } from './texto';
 import { destino } from './volta';
@@ -88,6 +88,17 @@ describe('cliente da API', () => {
     expect(f).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(5000);
     expect(await p).toBe(7);
+  });
+  it('avisa que o servidor respondeu só quando ele respondeu', async () => {
+    const chegou = vi.fn();
+    quandoChegar(chegou);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('rede')));
+    await expect(pede('POST', '/x', {})).rejects.toMatchObject({ codigo: 'sem_conexao' });
+    expect(chegou).not.toHaveBeenCalled();
+    vi.stubGlobal('fetch', vi.fn(async () => resposta(200, 7)));
+    await pede('GET', '/x');
+    expect(chegou).toHaveBeenCalledOnce();
+    quandoChegar(() => {});
   });
   it('escrita que não sabe repetir falha na primeira queda', async () => {
     const f = vi.fn().mockRejectedValue(new TypeError('rede'));
@@ -238,6 +249,52 @@ describe('ao vivo', () => {
     vivo.acorda();
     await vi.advanceTimersByTimeAsync(1000);
     expect(fios).toHaveLength(7);
+  });
+  it('caiu muitas vezes: quem volta a olhar não espera a vez', async () => {
+    const { fios, vivo } = monta();
+    vivo.liga();
+    for (let i = 0; i < 6; i++) {
+      fios.at(-1)!.onerror?.(E);
+      if (i < 5) await vi.advanceTimersByTimeAsync(60_000);
+    }
+    vivo.visivel(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(fios).toHaveLength(7);
+  });
+  it('sinais seguidos de que a internet voltou não empurram a hora, e com o fio aberto não fazem nada', async () => {
+    const { fios, vivo } = monta();
+    vivo.liga();
+    fios[0]!.onopen?.(E);
+    vivo.acorda();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fios).toHaveLength(1);
+    fios[0]!.onerror?.(E);
+    for (let i = 0; i < 6; i++) {
+      vivo.acorda();
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(fios).toHaveLength(2);
+    // Caiu de novo: a hora volta a valer para a próxima vez.
+    fios[1]!.onerror?.(E);
+    vivo.acorda();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(fios).toHaveLength(3);
+  });
+  it('a API responde e o fio não abre: tenta no máximo a cada cinco segundos', async () => {
+    const { fios, vivo } = monta();
+    vivo.liga();
+    for (let i = 0; i < 6; i++) {
+      fios.at(-1)!.onerror?.(E);
+      if (i < 5) await vi.advanceTimersByTimeAsync(60_000);
+    }
+    expect(fios).toHaveLength(6);
+    for (let i = 0; i < 100; i++) {
+      vivo.chegou();
+      await vi.advanceTimersByTimeAsync(100);
+      if (fios.length > 6) fios.at(-1)!.onerror?.(E);
+    }
+    expect(fios.length).toBeGreaterThan(6);
+    expect(fios.length).toBeLessThanOrEqual(9);
   });
   it('aba esquecida fecha e reabre ao voltar', async () => {
     const { fios, vivo } = monta();
