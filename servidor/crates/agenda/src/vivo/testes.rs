@@ -24,7 +24,7 @@ impl Aberta {
             let b = tokio::time::timeout(PRAZO, self.0.next()).await.expect("nada chegou")?.unwrap();
             let t = String::from_utf8(b.to_vec()).unwrap();
             let campo = |c: &str| t.lines().find_map(|l| l.strip_prefix(c)).map(str::to_owned);
-            if let Some(nome) = campo("event: ") {
+            if let Some(nome) = campo("event: ").filter(|n| n != "vivo") {
                 return Some((nome, serde_json::from_str(&campo("data: ").unwrap()).unwrap()));
             }
         }
@@ -263,6 +263,9 @@ async fn resposta_do_pedido_de_ajuda_so_chega_a_clinica_que_pediu(dono: PgPool) 
     assert!(vizinha.quieta().await);
 }
 
+/// Rota só deste teste, fora da lista do servidor.
+const PARADA: &str = "/parada";
+
 /// A clínica paga com a tela já aberta. A conferência da conexão não pode devolver à memória a clínica de antes.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn tela_aberta_nao_devolve_a_clinica_velha(dono: PgPool) {
@@ -272,7 +275,7 @@ async fn tela_aberta_nao_devolve_a_clinica_velha(dono: PgPool) {
     let rotas = Router::new()
         .route("/ao-vivo", get(ao_vivo))
         .route_layer(axum::middleware::from_fn_with_state(app.clone(), nucleo::vigia::vigia))
-        .route("/parada", get(|Quem(s): Quem| async move { s.clinica.suspensa.to_string() }))
+        .route(PARADA, get(|Quem(s): Quem| async move { s.clinica.suspensa.to_string() }))
         .layer(Extension(p.prontos.clone()))
         .with_state(app.clone());
     let pede = |rota: &'static str| {
@@ -283,7 +286,7 @@ async fn tela_aberta_nao_devolve_a_clinica_velha(dono: PgPool) {
         rotas.clone().oneshot(pedido.body(Body::empty()).unwrap())
     };
     let parada = || async {
-        axum::body::to_bytes(pede("/parada").await.unwrap().into_body(), 10).await.unwrap() == "true"
+        axum::body::to_bytes(pede(PARADA).await.unwrap().into_body(), 10).await.unwrap() == "true"
     };
     let muda = |sim: bool| async move {
         let sql = "update clinicas set suspensa = $2 where id = $1";
@@ -298,4 +301,18 @@ async fn tela_aberta_nao_devolve_a_clinica_velha(dono: PgPool) {
     // Dá à conexão a vez de conferir a sessão antes de qualquer pedido.
     while !tela.quieta().await {}
     assert!(!parada().await, "a clínica paga continuou parada na memória");
+}
+
+/// O navegador não conta comentário à tela. Com nome, ela percebe o fio que parou sem cair.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_sinal_de_vida_chega_a_tela(dono: PgPool) {
+    let p = palco(dono, Duration::from_millis(50)).await;
+    let mut t = p.abre(0, Cargo::Recepcao).await;
+    loop {
+        let b = tokio::time::timeout(PRAZO, t.0.next()).await.expect("nada chegou").unwrap().unwrap();
+        if b.starts_with(b"event: vivo\ndata: {}\n\n") {
+            return;
+        }
+        assert!(!b.starts_with(b": vivo"), "sinal sem nome não chega à tela");
+    }
 }

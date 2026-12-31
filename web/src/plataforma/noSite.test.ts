@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Plano } from '../gestao/tipos';
-import { cartaoDe, doSite, avisosDoSite } from './noSite';
+import { avisosDoSite, cartaoDe, doSite, telefone } from './noSite';
 
 const plano = (id: string, mais: Partial<Plano> = {}): Plano => ({ id, nome: id, preco: 100, usuarios_ate: 3, pessoa_a_mais: null, fora: [], versao: 1, no_site: true, ordem: 1, destaque: false, para: null, resolve: null, ...mais });
 const nome = (m: string): string => ({ estoque: 'Estoque', repasses: 'Repasses' })[m] ?? m;
@@ -9,6 +9,9 @@ const diz = (planos: Plano[], parados: { id: string; nome: string }[] = []): str
 it('o site mostra os que estão nele, na ordem do painel', () => {
   expect(doSite([plano('b', { ordem: 2 }), plano('combinado', { no_site: false }), plano('a')]).map((p) => p.id)).toEqual(['a', 'b']);
   expect(cartaoDe(plano('a', { usuarios_ate: null, pessoa_a_mais: 900 })).pessoa).toBeNull();
+});
+it('o número se lê como gente escreve', () => {
+  expect([telefone('5511987654321'), telefone('551133334444'), telefone('outro')]).toEqual(['(11) 98765-4321', '(11) 3333-4444', 'outro']);
 });
 it('plano que cresce de um para o outro não avisa nada', () => {
   expect(diz([plano('a', { usuarios_ate: 1, fora: ['repasses'] }), plano('b', { ordem: 2 }), plano('c', { ordem: 3, usuarios_ate: null })])).toEqual([]);

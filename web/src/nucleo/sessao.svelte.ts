@@ -7,6 +7,7 @@ import { le, pede, quandoPedirSenha, quandoPerderSessao, terminaDeGravar } from 
 import { avisos } from './avisos.svelte';
 import { esvaziaTodas } from './fila';
 import { parado } from './parado.svelte';
+import { temTrabalho } from './pecaVelha';
 import { rota } from './rota.svelte';
 import { partes } from './tempo';
 import type { Clinica, Eu, Permissao } from './tipos';
@@ -130,7 +131,29 @@ class Sessao {
     // Página nova: nada do que esteve aberto fica na memória.
     location.replace('/entrar');
   }
+  /** O acesso venceu com algo escrito na tela: ela se cobre e pede a senha de novo, sem levar nada embora. */
+  venceu = $state(false);
   perdeu(): void {
+    if (this.venceu) return;
+    if (this.eu && location.pathname !== '/entrar' && !this.#indo && temTrabalho()) this.venceu = true;
+    else this.#porta();
+  }
+  /** A senha de quem estava, na tela coberta. Com segundo fator ligado, volta o que falta. */
+  async entraDeNovo(senha: string): Promise<Falta | null> {
+    const falta = await pede<Falta | undefined>('POST', '/entrar', { email: this.eu!.usuario.email, senha }, { publica: true });
+    if (falta) return falta;
+    await this.voltou();
+    return null;
+  }
+  async voltou(): Promise<void> {
+    await this.abre();
+    if (this.#indo) return;
+    this.venceu = false;
+    if (parado.travada) parado.solta();
+    // O que não subiu enquanto o acesso estava vencido sobe agora.
+    void esvaziaTodas();
+  }
+  #porta(): void {
     if (location.pathname === '/entrar' || this.#indo) return;
     const volta = location.pathname + location.search;
     const porta = volta === '/' ? '/entrar' : `/entrar?volta=${encodeURIComponent(volta)}`;
@@ -152,7 +175,7 @@ class Sessao {
   outraAba(quem: string | null): void {
     if (!this.eu || quem === this.eu.usuario.id) return;
     if (quem) this.#larga('/');
-    else this.perdeu();
+    else this.#porta();
   }
 }
 export const sessao = new Sessao();
@@ -169,4 +192,7 @@ quandoPedirSenha(() => {
   if (sessao.eu) sessao.eu = { ...sessao.eu, senha_provisoria: true };
 });
 addEventListener('storage', (e) => e.key === QUEM && sessao.outraAba(e.newValue));
+// Saiu e tocou em voltar: há navegador que devolve a página como estava, com a ficha aberta na tela.
+addEventListener('pageshow', (e) => e.persisted && sessao.outraAba(localStorage.getItem(QUEM)));
 document.addEventListener('visibilitychange', () => aoVivo.visivel(!document.hidden));
+addEventListener('online', () => aoVivo.acorda());

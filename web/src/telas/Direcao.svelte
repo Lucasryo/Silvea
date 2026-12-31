@@ -1,6 +1,6 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { pasta } from '../agenda/pasta';
   import EscolheMes from '../dinheiro/EscolheMes.svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
@@ -55,6 +55,10 @@
   type Aberto = { q: 'numero'; qual: Qual; de: Origem } | { q: 'agenda'; foco?: string; de: Origem } | { q: 'meta'; de: Origem } | { q: 'parados' | 'guias'; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
   const some = (p: Aberto): void => void (pop === p && (pop = null));
+  // O Ctrl K manda direto para a meta, e a janela abre quando o mês chega.
+  $effect(() => {
+    if (d && rota.parametros.get('faz') === 'meta') untrack(() => { rota.colhe('faz'); pop = { q: 'meta', de: origemDe(null) }; });
+  });
   const num = (qual: Qual) => (ev: Event & { currentTarget: EventTarget | null }): void => void (pop = { q: 'numero', qual, de: origemDe(ev as MouseEvent) });
   const profs = $derived([...(d?.agenda.profissionais ?? [])].sort((a, b) => b.ocupacao - a.ocupacao));
   /** O resto, em linhas: nome, valor, o que dizer dele e onde se abre. */

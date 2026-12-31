@@ -396,6 +396,24 @@ async fn sim_retirado_depois_de_aprovar_vale(dono: PgPool) {
     assert_eq!((situacao.as_str(), erro.unwrap().contains("não receber")), ("falhou", true));
 }
 
+/// A campanha foi aprovada, e a família avisou antes de ela sair: o convite não vai.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_faleceu_nao_recebe_convite(dono: PgPool) {
+    let z = Zap::novo(dono).await;
+    let (convite, recado) =
+        (z.aprova("campanha", None, "Venha").await, z.aprova("aviso", None, "Sentimos muito.").await);
+    z.m.faz(
+        "insert into pacientes_ficha (clinica_id, paciente_id, falecido_em) \
+         select distinct clinica_id, paciente_id, current_date - 1 from mensagens",
+    )
+    .await;
+    z.f.responde([aceita("wamid.A")]);
+    z.volta().await;
+    assert_eq!(z.como_ficou(recado).await.0, "enviada", "o que a equipe escreveu à mão sai");
+    let (situacao, _, erro) = z.como_ficou(convite).await;
+    assert_eq!((situacao.as_str(), erro.unwrap_or_default().contains("faleceu")), ("falhou", true));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_porta_so_abre_para_quem_assina(dono: PgPool) {
     let z = Zap::novo(dono).await;

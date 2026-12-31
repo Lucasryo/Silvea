@@ -174,6 +174,7 @@ struct Mensagem {
     /// A pessoa escreveu nas últimas 24 horas: dá para responder com texto livre.
     conversa: bool,
     aceita: bool,
+    faleceu: bool,
     tentativa: i16,
     /// Alguém pegou, mandou e não voltou para contar.
     perdida: bool,
@@ -223,7 +224,9 @@ pub async fn manda(app: &App, clinica: Uuid, id: Uuid) -> Resposta<()> {
                           and r.quando > now() - interval '24 hours') as conversa, \
                 coalesce((select c.aceita from consentimentos c where c.paciente_id = m.paciente_id \
                             and c.finalidade = case m.assunto when 'campanha' then 'campanhas' else 'mensagens' end \
-                          order by c.quando desc, c.id desc limit 1), true) as aceita \
+                          order by c.quando desc, c.id desc limit 1), true) as aceita, \
+                m.assunto in ('campanha', 'confirmacao', 'retorno') and exists (select 1 from pacientes_ficha k \
+                  where k.clinica_id = m.clinica_id and k.paciente_id = m.paciente_id and k.falecido_em is not null) as faleceu \
          from mensagens m join pacientes p on p.clinica_id = m.clinica_id and p.id = m.paciente_id \
          join ligacoes l on l.clinica_id = m.clinica_id and l.ligacao = 'whatsapp_oficial' and l.ligada and l.segredos is not null \
          left join mensagens_fora f on f.clinica_id = m.clinica_id and f.mensagem_id = m.id and f.situacao in ('mandando', 'espera') \
@@ -244,6 +247,12 @@ pub async fn manda(app: &App, clinica: Uuid, id: Uuid) -> Resposta<()> {
     // O sim pode ter sido retirado depois de aprovada.
     if !m.aceita {
         let t = "Esta pessoa pediu para não receber mensagens.";
+        guarda(&mut tx, clinica, id, m.tentativa, Fim::Falhou(t.into()), None, None).await?;
+        return Ok(tx.commit().await?);
+    }
+    // A ficha pode ter mudado depois de aprovada: convite para quem morreu chega na família.
+    if m.faleceu {
+        let t = "A ficha diz que esta pessoa faleceu.";
         guarda(&mut tx, clinica, id, m.tentativa, Fim::Falhou(t.into()), None, None).await?;
         return Ok(tx.commit().await?);
     }

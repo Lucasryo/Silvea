@@ -7,6 +7,8 @@ describe('frase da busca', () => {
     expect(pedido('receita para a Nair Coelho')).toEqual({ verbo: 'receita', nome: 'Nair Coelho' });
     expect(pedido('  Nair Coelho ')).toEqual({ verbo: null, nome: 'Nair Coelho' });
     expect(pedido('Horário da Ângela')).toEqual({ verbo: 'marcar', nome: 'Ângela' });
+    expect(pedido('receber da Nair')).toEqual({ verbo: 'receber', nome: 'Nair' });
+    expect(pedido('cobrar Nair Coelho')).toEqual({ verbo: 'receber', nome: 'Nair Coelho' });
   });
   it('só o verbo não procura ninguém', () => {
     expect(pedido('marcar')).toEqual({ verbo: 'marcar', nome: '' });

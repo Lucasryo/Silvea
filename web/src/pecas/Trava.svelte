@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { tick } from 'svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { parado } from '../nucleo/parado.svelte';
   import { presa } from '../nucleo/presa.svelte';
@@ -7,19 +7,23 @@
   import { alta, diaLongo, hora } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Eu } from '../nucleo/tipos';
+  import type { Falta } from '../acesso/tipos';
+  import Cobre from './Cobre.svelte';
   import Logo from './Logo.svelte';
   import Rosto from './Rosto.svelte';
 
   /**
    * A tela travada. Cobre tudo sem desmontar nada: o que estava aberto e escrito continua embaixo, fora da vista,
    * do leitor de tela e da impressão. Volta com o PIN de quem estava, ou com a senha de quem não tem PIN.
+   * Cobre também quando o acesso vence com algo escrito: aí só a senha abre.
    */
   const { aberta }: { /** Há algo embaixo para voltar, ou a página abriu já travada. */ aberta: boolean } = $props();
   const eu = $derived(sessao.eu!.usuario);
   const nome = $derived(primeiro(eu.nome));
-  let janela: HTMLDialogElement;
   let campo = $state<HTMLInputElement>();
-  let por = $state<'pin' | 'senha'>('pin');
+  let quer = $state<'pin' | 'senha'>('pin');
+  const por = $derived(sessao.venceu ? 'senha' : quer);
+  let falta = $state.raw<Falta | null>(null);
   let v = $state('');
   let erro = $state('');
   /** O PIN e a senha prendem cada um por si: com um preso, o outro ainda abre. */
@@ -28,39 +32,8 @@
   let indo = $state(false);
   let troca = $state(false);
   let treme = $state(0);
-  onMount(() => {
-    const antes = document.activeElement as HTMLElement | null;
-    document.documentElement.classList.add('travada');
-    janela.showModal();
-    campo?.focus();
-    // Atalho de tela não corre embaixo da trava, e janela que abrir depois não passa por cima dela.
-    const tecla = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') e.preventDefault();
-      if (!janela.contains(e.target as Node)) {
-        e.stopImmediatePropagation();
-        if (e.key !== 'Tab') e.preventDefault();
-      }
-    };
-    const olho = new MutationObserver((l) => {
-      if (!l.some((m) => m.target !== janela && (m.target as HTMLDialogElement).open)) return;
-      const f = document.activeElement as HTMLElement | null;
-      janela.close();
-      janela.showModal();
-      if (f && janela.contains(f)) f.focus();
-      else campo?.focus();
-    });
-    addEventListener('keydown', tecla, true);
-    olho.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
-    return () => {
-      removeEventListener('keydown', tecla, true);
-      olho.disconnect();
-      document.documentElement.classList.remove('travada');
-      janela.close();
-      if (antes?.isConnected) antes.focus({ preventScroll: true });
-    };
-  });
   async function muda(x: 'pin' | 'senha', diz = ''): Promise<void> {
-    por = x;
+    quer = x;
     v = '';
     erro = diz;
     await tick();
@@ -72,6 +45,13 @@
     indo = true;
     erro = '';
     try {
+      if (sessao.venceu) {
+        falta = await sessao.entraDeNovo(v);
+        if (!falta) return;
+        v = '';
+        indo = false;
+        return;
+      }
       await pede('POST', '/eu/conferir', { [por]: v });
       // Outra pessoa entrou por outra aba: o PIN é dela, e o que está aqui embaixo não.
       if ((await le<Eu>('/eu')).usuario.id !== eu.id) return location.reload();
@@ -96,49 +76,35 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={janela} class="trava" aria-label="Tela travada" oncancel={(e) => e.preventDefault()}>
+<Cobre rotulo={sessao.venceu ? 'Entre de novo' : 'Tela travada'}>
   <header><Logo t={22} /><span class="corta">{sessao.clinica?.nome ?? ''}</span></header>
   <div class="meio">
     <p class="hora" aria-hidden="true">{hora(sessao.minuto)}</p>
     <p class="dia">{alta(diaLongo(sessao.hoje))}</p>
-    <div class="quem"><Rosto nome={eu.nome} t={44} /><span><b>{eu.nome}</b><small>{aberta ? 'O que estava aberto continua como ficou.' : 'A tela travou por falta de uso.'}</small></span></div>
+    <div class="quem"><Rosto nome={eu.nome} t={44} /><span><b>{eu.nome}</b><small>{sessao.venceu ? 'O seu acesso venceu. O que você escreveu continua aqui.' : aberta ? 'O que estava aberto continua como ficou.' : 'A tela travou por falta de uso.'}</small></span></div>
     {#if troca}
       <div class="pilha surge">
         <p>{aberta ? `O que ${nome} escreveu e não guardou se perde. O que já foi guardado continua.` : 'A outra pessoa entra com o próprio e-mail e a própria senha.'}</p>
         <div class="linha"><button class="bt cresce" disabled={indo} onclick={() => { troca = false; void muda(por); }}>Voltar</button><button class="bt tinta cresce" disabled={indo} onclick={sai}>Sair e trocar</button></div>
       </div>
+    {:else if falta}
+      {#await import('../acesso/Fator.svelte') then { default: Fator }}
+        <Fator veio={falta} base="/entrar" de="{sessao.clinica?.nome ?? 'Silvea'}, {eu.email}" onpassou={() => sessao.voltou()} onvolta={(r) => { falta = null; void muda('senha', r); }} />
+      {/await}
     {:else}
       <form class="pilha" onsubmit={volta}>
         <label class="campo"><span>{por === 'pin' ? `PIN de ${nome}` : `Senha de ${nome}`}</span>
           {#key treme}<span class={{ treme: treme > 0 }}>{#if por === 'pin'}<input bind:this={campo} class="entrada pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" value={v} oninput={(e) => (v = e.currentTarget.value = e.currentTarget.value.replace(/\D/g, ''))} aria-invalid={erro ? 'true' : undefined} />
           {:else}<input bind:this={campo} class="entrada" type="password" autocomplete="current-password" bind:value={v} aria-invalid={erro ? 'true' : undefined} />{/if}</span>{/key}</label>
-        <p class="erro" role="alert">{espera ? `Muitas tentativas. Espere ${presas[por].diz}${presas[por === 'pin' ? 'senha' : 'pin'].falta ? '' : por === 'pin' ? ', ou use a sua senha' : ', ou use o PIN'}.` : erro}</p>
-        <button class="bt tinta todo" disabled={indo || espera > 0 || (por === 'pin' ? v.length < 4 : !v)}>{#if indo}<span class="girando"></span>{/if}Voltar</button>
-        <div class="linha larga"><button type="button" class="bt solto" onclick={() => muda(por === 'pin' ? 'senha' : 'pin')}>{por === 'pin' ? 'Usar a senha' : 'Usar o PIN'}</button><button type="button" class="bt solto" onclick={() => (troca = true)}>Não é {nome}?</button></div>
+        <p class="erro" role="alert">{espera ? `Muitas tentativas. Espere ${presas[por].diz}${sessao.venceu || presas[por === 'pin' ? 'senha' : 'pin'].falta ? '' : por === 'pin' ? ', ou use a sua senha' : ', ou use o PIN'}.` : erro}</p>
+        <button class="bt tinta todo" disabled={indo || espera > 0 || (por === 'pin' ? v.length < 4 : !v)}>{#if indo}<span class="girando"></span>{/if}{sessao.venceu ? 'Entrar de novo' : 'Voltar'}</button>
+        <div class="linha larga">{#if !sessao.venceu}<button type="button" class="bt solto" onclick={() => muda(por === 'pin' ? 'senha' : 'pin')}>{por === 'pin' ? 'Usar a senha' : 'Usar o PIN'}</button>{/if}<button type="button" class="bt solto" onclick={() => (troca = true)}>Não é {nome}?</button></div>
       </form>
     {/if}
   </div>
-</dialog>
+</Cobre>
 
 <style>
-  /* Visibilidade, e não sumiço: cada tela guarda a rolagem, o texto e a seleção como estavam. */
-  :global(html.travada body *:not(.trava, .trava *)) {
-    visibility: hidden !important;
-  }
-  .trava {
-    display: grid;
-    grid-template-rows: auto 1fr;
-    width: 100vw;
-    max-width: none;
-    height: 100dvh;
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: var(--papel);
-    color: var(--tinta);
-  }
   header {
     display: flex;
     align-items: center;

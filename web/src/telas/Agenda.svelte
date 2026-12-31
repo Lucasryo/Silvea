@@ -15,6 +15,7 @@
   import { visao, type Coluna } from '../agenda/visao.svelte';
   import { avisos } from '../nucleo/avisos.svelte';
   import { pedidos, type FecharPedido } from '../nucleo/pedidos.svelte';
+  import { enderecoDoDia } from '../agenda/endereco';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaDaSemana, horaDe, instante, MESES, partes, SEMANA } from '../nucleo/tempo';
@@ -30,7 +31,13 @@
   const doLink = rota.parametros.get('dia');
   untrack(() => visao.vai(doLink && /^\d{4}-\d\d-\d\d$/.test(doLink) ? doLink : visao.dia || sessao.hoje));
   $effect(() => {
-    if (rota.pedacos[0] === 'agenda') rota.vai(visao.dia === sessao.hoje ? '/agenda' : `/agenda?dia=${visao.dia}`, true);
+    const hoje = sessao.hoje;
+    untrack(() => visao.acompanha(hoje));
+  });
+  $effect(() => {
+    if (rota.pedacos[0] !== 'agenda') return;
+    const para = enderecoDoDia(visao.dia, sessao.hoje, rota.parametros.has('faz'));
+    if (para) rota.vai(para, true);
   });
 
   const edita = $derived(sessao.pode('EditarAgenda'));
@@ -143,7 +150,10 @@
     });
   });
   $effect(() => {
-    if (agenda.pronta && rota.parametros.get('faz') === 'espera') untrack(() => { rota.colhe('faz'); pop = { q: 'espera', de: origemDe(null), cabe: null }; });
+    const f = rota.parametros.get('faz');
+    if (!agenda.pronta || !f) return;
+    const pode = { espera: true, linha: edita, telas: sessao.pode('MovimentarFila') }[f];
+    untrack(() => { rota.colhe('faz'); if (pode) pop = f === 'espera' ? { q: 'espera', de: origemDe(null), cabe: null } : { q: f as 'linha' | 'telas', de: origemDe(null) }; });
   });
   $effect(() => {
     const f = pedidos.fechar;

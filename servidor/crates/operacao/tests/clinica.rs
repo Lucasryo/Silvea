@@ -399,6 +399,30 @@ async fn mensagem_fica_pronta_e_nao_sai(dono: PgPool) {
     assert_eq!(b.pede(0, Recepcao, "GET", "/mensagens?situacao=x", None).await.0, S::UNPROCESSABLE_ENTITY);
 }
 
+/// A ficha ganhou a data depois de a mensagem entrar na fila. O que chama a pessoa não passa; o que a equipe escreve passa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_faleceu_nao_e_chamado(dono: PgPool) {
+    use Cargo::Recepcao;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    let nova = async |assunto: &str| {
+        let c = json!({ "paciente_id": b.casas[0].paciente, "texto": "Sua consulta é amanhã.", "assunto": assunto });
+        let m = b.pede(0, Recepcao, "POST", "/mensagens", Some(c)).await.1;
+        format!("/mensagens/{}", m["id"].as_str().unwrap())
+    };
+    let (chama, recado) = (nova("confirmacao").await, nova("aviso").await);
+    sqlx::query("insert into pacientes_ficha (clinica_id, paciente_id, falecido_em) values ($1, $2, current_date - 1)")
+        .bind(b.casas[0].id)
+        .bind(b.casas[0].paciente)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let v = || Some(json!({ "versao": 1 }));
+    let r = b.pede(0, Recepcao, "POST", &format!("{chama}/aprovar"), v()).await;
+    assert_eq!(codigo(&r), (S::CONFLICT, "pessoa_faleceu"));
+    assert_eq!(b.pede(0, Recepcao, "POST", &format!("{chama}/cancelar"), v()).await.0, S::OK);
+    assert_eq!(b.pede(0, Recepcao, "POST", &format!("{recado}/aprovar"), v()).await.0, S::OK);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn suspensa_le_e_nao_escreve(dono: PgPool) {
     let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;

@@ -31,6 +31,13 @@
   // svelte-ignore state_referenced_locally
   let vence = $state<Dia>(ja?.vence ?? (dia < sessao.hoje ? sessao.hoje : dia));
   let parcelas = $state(ja?.parcelas ?? 1);
+  /** Parcelada divide o valor. Todo mês repete o mesmo: aluguel, luz, sistema. */
+  let vezes = $state<'uma' | 'parcelas' | 'mes'>((ja?.parcelas ?? 1) > 1 ? 'parcelas' : 'uma');
+  const mensal = $derived(vezes === 'mes');
+  function muda(v: 'uma' | 'parcelas' | 'mes'): void {
+    vezes = v;
+    parcelas = v === 'uma' ? 1 : v === 'mes' ? 12 : 2;
+  }
   let categoria = $state<string>(ja?.categoria ?? 'outros');
   let forma = $state<Forma | null>(ja?.forma ?? null);
   let paciente = $state.raw<{ id: string; nome: string } | null>(ja?.paciente ?? null);
@@ -41,7 +48,8 @@
   let erro = $state('');
   let indo = $state(false);
   onMount(() => void tudo<Convenio>('/convenios').then((r) => (convenios = r.itens.filter((c) => c.ativo)), () => {}));
-  const cada = $derived(divide(valor ?? 0, parcelas));
+  const total = $derived(mensal && !pago ? (valor ?? 0) * parcelas : (valor ?? 0));
+  const cada = $derived(divide(total, parcelas));
   const quando = $derived(datas(vence, parcelas));
   const falta = $derived(!valor ? 'Escreva um valor maior que zero.' : descricao.trim().length < 2 ? 'Diga o que é.' : pago && !forma ? `Diga como ${tipo === 'saida' ? 'saiu' : 'entrou'}.` : '');
   const vale = $derived(!falta && !indo);
@@ -51,11 +59,11 @@
     indo = true;
     erro = '';
     try {
-      const r = await pede<{ itens: Lancamento[] }>('POST', '/caixa', { id, tipo, descricao: descricao.trim(), categoria, valor, ...(pago ? { vence_em: sessao.hoje, pago } : { vence_em: vence, parcelas }), ...(forma && { forma }), ...(paciente && { paciente_id: paciente.id }), ...(tipo === 'entrada' && convenio && { convenio_id: convenio }) }, { repete: true });
+      const r = await pede<{ itens: Lancamento[] }>('POST', '/caixa', { id, tipo, descricao: descricao.trim(), categoria, valor: total, ...(pago ? { vence_em: sessao.hoje, pago } : { vence_em: vence, parcelas }), ...(forma && { forma }), ...(paciente && { paciente_id: paciente.id }), ...(tipo === 'entrada' && convenio && { convenio_id: convenio }) }, { repete: true });
       fecha();
       onmudou(r.itens[0]!);
       const l = r.itens[0]!;
-      avisos.mostra(pago ? `${l.descricao}: ${reais(l.valor)} ${tipo === 'saida' ? 'saíram' : 'entraram'} hoje` : r.itens.length > 1 ? `${r.itens.length} parcelas previstas, a primeira em ${diaCurto(r.itens[0]!.vence_em)}` : `Previsto para ${diaCurto(r.itens[0]!.vence_em)}`);
+      avisos.mostra(pago ? `${l.descricao}: ${reais(l.valor)} ${tipo === 'saida' ? 'saíram' : 'entraram'} hoje` : r.itens.length > 1 ? `${r.itens.length} ${mensal ? 'meses previstos, o primeiro' : 'parcelas previstas, a primeira'} em ${diaCurto(r.itens[0]!.vence_em)}` : `Previsto para ${diaCurto(r.itens[0]!.vence_em)}`);
     } catch (x) {
       erro = recado(x);
     } finally {
@@ -68,15 +76,17 @@
   {#snippet children(fecha)}
     <form id="lancar" class="pilha" onsubmit={(e) => lanca(e, fecha)}>
       <Segmento nome="Entra ou sai" cheio opcoes={[{ v: 'saida', t: 'Vai sair' }, { v: 'entrada', t: 'Vai entrar' }]} valor={tipo} onmuda={(v) => { tipo = v; categoria = v === 'entrada' ? 'atendimentos' : 'outros'; }} />
-      <div data-mao><CampoReais rotulo="Valor total" valor={valor} foco onmuda={(v) => (valor = v)} /></div>
+      <div data-mao><CampoReais rotulo={mensal && !pago ? 'Valor de cada mês' : 'Valor total'} valor={valor} foco onmuda={(v) => (valor = v)} /></div>
       <label class="campo"><span>O que é</span><input class="entrada" data-mao maxlength="160" placeholder={tipo === 'saida' ? 'Conta de luz' : 'Consulta, sala alugada'} bind:value={descricao} /></label>
       <div data-mao><Chips nome="Tipo" opcoes={CATEGORIAS[tipo]} valor={categoria} onmuda={(c) => (categoria = c)} /></div>
       <label class="marca"><input type="checkbox" bind:checked={pago} />{tipo === 'saida' ? 'Já foi paga hoje' : 'O dinheiro já entrou hoje'}</label>
       {#if !pago}
-        <div data-mao><Quando nome={parcelas > 1 ? 'Primeira em' : 'Vence em'} opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: somaDias(sessao.hoje, 7), t: 'Em uma semana' }, { v: somaDias(sessao.hoje, 30), t: 'Em 30 dias' }]} valor={vence} onmuda={(d) => d && (vence = d)} /></div>
-        <div class="campo"><span>Parcelas</span><Passo nome="Parcelas" texto={parcelas === 1 ? 'Uma vez' : `${parcelas} vezes`} menos={parcelas > 1} mais={parcelas < 24} onmenos={() => parcelas--} onmais={() => parcelas++} /></div>
+        <div data-mao><Quando nome={mensal ? 'O primeiro vence em' : parcelas > 1 ? 'Primeira em' : 'Vence em'} opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: somaDias(sessao.hoje, 7), t: 'Em uma semana' }, { v: somaDias(sessao.hoje, 30), t: 'Em 30 dias' }]} valor={vence} onmuda={(d) => d && (vence = d)} /></div>
+        <div data-mao><Chips nome="Quantas vezes" opcoes={[{ v: 'uma', t: 'Uma vez' }, { v: 'parcelas', t: 'Parcelada' }, { v: 'mes', t: 'Todo mês' }]} valor={vezes} onmuda={(v) => muda(v as typeof vezes)} /></div>
+        {#if vezes !== 'uma'}<div class="campo sobe"><span>{mensal ? 'Por quantos meses' : 'Parcelas'}</span><Passo nome={mensal ? 'Meses' : 'Parcelas'} texto={mensal ? `${parcelas} meses` : `${parcelas} vezes`} menos={parcelas > 2} mais={parcelas < 24} onmenos={() => parcelas--} onmais={() => parcelas++} /></div>{/if}
       {/if}
-      {#if parcelas > 1 && valor && !pago}
+      {#if mensal && valor && !pago}<p class="apoio sobe">{reais(valor)} por mês, de {diaCurto(quando[0]!)} a {diaCurto(quando.at(-1)!)}. Se um mês vier com outro valor, mude na hora de confirmar.</p>
+      {:else if parcelas > 1 && valor && !pago}
         <ol class="sobe" aria-label="Prévia das parcelas">{#each quando as d, i (d)}<li><small>{diaCurto(d)}</small><b>{reais(cada[i]!)}</b></li>{/each}</ol>
       {/if}
       <Chips nome={tipo === 'entrada' ? (pago ? 'Como entrou' : 'Como deve entrar') : pago ? 'Como saiu' : 'Como deve sair'} opcoes={tipo === 'entrada' ? FORMAS : FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => (forma = f)} />
@@ -87,7 +97,7 @@
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     </form>
   {/snippet}
-  {#snippet pe()}{#if falta}<p class="miudo" role="status">{falta}</p>{/if}<button class="bt tinta todo" data-mao-fim form="lancar" disabled={!vale}>{pago ? `Lançar ${valor ? `${reais(valor)} ` : ''}como ${tipo === 'saida' ? 'pago' : 'recebido'}` : valor ? `Prever ${reais(valor)}` : 'Prever'}</button>{/snippet}
+  {#snippet pe()}{#if falta}<p class="miudo" role="status">{falta}</p>{/if}<button class="bt tinta todo" data-mao-fim form="lancar" disabled={!vale}>{pago ? `Lançar ${valor ? `${reais(valor)} ` : ''}como ${tipo === 'saida' ? 'pago' : 'recebido'}` : valor ? `Prever ${reais(valor)}${mensal ? ' por mês' : ''}` : 'Prever'}</button>{/snippet}
 </Pop>
 
 <style>

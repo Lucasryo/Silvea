@@ -10,6 +10,7 @@
   import Rosto from '../pecas/Rosto.svelte';
   import { ASSUNTOS, assuntoDe, INICIO, PLANTAO, telaDe, type Parte } from './menu';
   import { PAPEIS, type Eu } from './papel';
+  import { ouveVoltar } from './voltar';
 
   /** O menu, o cabeçalho e a tela da vez. Cinco assuntos; só o aberto mostra as telas dele, e os outros dizem quanto espera lá dentro. */
   interface Props { eu: Eu; casas: ClinicaDaPlataforma[]; planos: Plano[]; recarrega: () => void }
@@ -35,7 +36,8 @@
   const nDoAssunto = (l: Parte[]): number => l.reduce((t, x) => t + (x.v === 'erros' ? 0 : nDe(x.v)), 0);
   onMount(() => {
     void olhaContas();
-    const f = (): void => void ((onde = location.hash.slice(1) || 'visao'), (olhado = null), void olhaContas());
+    const vale = ouveVoltar();
+    const f = (): void => void (vale() && ((onde = location.hash.slice(1) || 'visao'), (olhado = null), void olhaContas()));
     const k = (e: KeyboardEvent): void => {
       if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
@@ -90,7 +92,7 @@
       {:else if aqui.v === 'gastos'}{#await import('./Gastos.svelte') then { default: Gastos }}<Gastos novo={qual === 'novo'} />{/await}
       {:else if aqui.v === 'cobranca'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'planos' || parte === 'assinaturas' || parte === 'cupons' ? parte : 'mes'} novo={parte === 'cupons' && qual === 'novo'} {planos} {casas} onplano={mudouPlano} onclinica={naClinica} />{/await}
       {:else if aqui.v === 'abertura'}{#await import('./Abertura.svelte') then { default: Abertura }}<Abertura {planos} novo={qual === 'novo'} dono={eu.papel === 'dono'} onclinica={naClinica} onmudou={recarrega} />{/await}
-      {:else if aqui.v === 'site'}{#await import('./Site.svelte') then { default: Site }}<Site aba={parte === 'banners' || qual === 'promocoes' ? 'promocoes' : 'planos'} {planos} {casas} dono={eu.papel === 'dono'} onplano={mudouPlano} onplanos={(l) => (planos = l)} />{/await}
+      {:else if aqui.v === 'site'}{#await import('./Site.svelte') then { default: Site }}<Site aba={parte === 'banners' || qual === 'promocoes' ? 'promocoes' : qual === 'dados' ? 'dados' : 'planos'} {planos} {casas} dono={eu.papel === 'dono'} onplano={mudouPlano} onplanos={(l) => (planos = l)} />{/await}
       {:else if aqui.v === 'implantacao'}{#await import('./Implantacao.svelte') then { default: Implantacao }}<Implantacao onclinica={naClinica} />{/await}
       {:else if aqui.v === 'chamados'}{#await import('./Chamados.svelte') then { default: Chamados }}<Chamados {qual} {casas} {eu} onclinica={naClinica} onmudou={olhaContas} />{/await}
       {:else if aqui.v === 'saude'}{#if parte === 'uso'}{#await import('./Uso.svelte') then { default: Uso }}<Uso {qual} />{/await}{:else}{#await import('./SaudeDasClinicas.svelte') then { default: SaudeDasClinicas }}<SaudeDasClinicas onclinica={naClinica} />{/await}{/if}

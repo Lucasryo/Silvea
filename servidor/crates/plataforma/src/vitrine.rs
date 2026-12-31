@@ -23,7 +23,12 @@ use time::Date;
 use tokio::sync::{Mutex, RwLock};
 use uuid::Uuid;
 
-use crate::{Casa, abertura, assinatura::cupons, recursos::hoje};
+use crate::{
+    Casa, abertura,
+    assinatura::cupons,
+    dados::{self, Dados},
+    recursos::hoje,
+};
 
 /// Muitos visitantes ao mesmo tempo, uma leitura do banco.
 const VALE: Duration = Duration::from_secs(20);
@@ -57,6 +62,7 @@ pub struct Plano {
 pub struct DoSite {
     /// Na ordem em que aparecem.
     pub planos: Vec<Plano>,
+    pub dados: Dados,
     /// O que `GET /oferta` responde.
     pub oferta: Value,
 }
@@ -103,7 +109,7 @@ impl Vitrine {
                 if l.falhou && l.painel == painel && idade < DESCANSA {
                     return l.site.clone();
                 }
-                if l.painel == painel && l.site.is_some() && idade < VELHA {
+                if !l.falhou && l.painel == painel && idade < VELHA {
                     // Passou da hora, mas ninguém mexeu: quem chegou leva o que há, e a leitura nova corre por trás.
                     if idade >= VALE {
                         self.renova_por_tras();
@@ -137,8 +143,8 @@ impl Vitrine {
         let _um = self.0.lendo.lock().await;
         // Quem esperou a vez aproveita o que o da frente leu.
         if let Some(l) = self.0.lida.read().await.as_ref()
-            && ((l.painel >= viu && l.em.elapsed() < VALE && l.site.is_some())
-                || (l.falhou && l.painel >= viu && l.em.elapsed() < DESCANSA))
+            && l.painel >= viu
+            && l.em.elapsed() < if l.falhou { DESCANSA } else { VALE }
         {
             return l.site.clone();
         }
@@ -153,12 +159,7 @@ impl Vitrine {
                 (lida.take().and_then(|l| l.site), true)
             }
         };
-        *lida = Some(Lida {
-            em: Instant::now(),
-            painel: if falhou { 0 } else { painel },
-            site: site.clone(),
-            falhou,
-        });
+        *lida = Some(Lida { em: Instant::now(), painel, site: site.clone(), falhou });
         site
     }
 }
@@ -203,6 +204,7 @@ async fn monta(casa: &Casa) -> Resposta<DoSite> {
     let ids: Vec<Uuid> = banners.iter().filter_map(|b| b.cupom_id).collect();
     let valem = cupons::que_valem(&mut tx, &ids).await?;
     let aberta = abertura::compra_sozinho(&mut tx).await?;
+    let dados = dados::le(&mut tx).await?;
     tx.commit().await?;
     let com_preco: Vec<&Plano> = planos.iter().filter(|p| p.preco > 0).collect();
     let mut oferta = json!({
@@ -221,5 +223,5 @@ async fn monta(casa: &Casa) -> Resposta<DoSite> {
         oferta[b.lugar] = json!({ "titulo": b.titulo, "texto": b.texto, "botao": b.botao, "cupom": cupom,
             "ate": b.ate.map(|d| d.to_string()) });
     }
-    Ok(DoSite { planos, oferta })
+    Ok(DoSite { planos, dados, oferta })
 }

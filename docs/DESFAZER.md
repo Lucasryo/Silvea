@@ -253,7 +253,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Ajuste | `ajuste.mudou` | Leve | O valor de antes | | |
 | Horário de funcionamento | `clinica.mudou_o_horario` | Leve | Os dias e horas de antes | | |
 | Feriado | `bloqueio.criou_feriado`, `bloqueio.tirou_feriado` | Leve | Como era antes | | Alguém foi marcado no dia: remarque antes |
-| Regra | `regra.criou`, `regra.mudou`, `regra.mudou_a_ordem` | Leve | A regra de antes | O que ela já fez | |
+| Regra | `regra.criou`, `regra.mudou`, `regra.mudou_a_ordem` | Leve | A regra de antes | O que ela já fez | Já há outra rotina ligada para o mesmo assunto |
 | O que a rotina fez | `regra.desfez_rotina` | Leve | A mensagem volta para a fila e a tarefa para a lista | A que já saiu | Já saiu, ou alguém mexeu depois: a tela diz quantas foram |
 | Mensagem | `mensagem.criou`, `mensagem.aprovou`, `mensagem.cancelou` | Leve | Como estava antes | A que já saiu | Já enviada: mande outra corrigindo |
 | Marcar mensagem como enviada | `mensagem.mandou_por_fora` | Leve | Volta para a lista | Se saiu de verdade, não volta | |
@@ -396,6 +396,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /plataforma/clinicas` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `PATCH /plataforma/clinicas/{id}` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `PUT /plataforma/planos/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PUT /plataforma/dados` | É do painel da Silvea, fora de qualquer clínica. A própria tela volta ao que era, e fica no histórico de lá. |
 | `PUT /plataforma/site/planos` | É do painel da Silvea, fora de qualquer clínica. A própria tela volta ao que era, e fica no histórico de lá. |
 | `PUT /plataforma/clinicas/{id}/areas` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. Nada se desliga na clínica. |
 | `POST /plataforma/clinicas/{id}/anotar` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |

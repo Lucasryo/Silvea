@@ -1,3 +1,4 @@
+import './arrasta.css';
 /**
  * A cena em que a agenda e a frase são a mesma coisa: arrastar a consulta reescreve a frase, e trocar uma palavra da
  * frase leva a consulta. Sair do horário deixa a vaga à vista, com o nome de quem espera. Ao entrar na tela ela se

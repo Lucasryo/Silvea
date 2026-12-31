@@ -1,5 +1,6 @@
 <script lang="ts">
   import CampoReais from '../dinheiro/CampoReais.svelte';
+  import { vigia } from '../dinheiro/fonte.svelte';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
@@ -9,7 +10,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, diaCurto } from '../nucleo/tempo';
   import type { Centavos, Dia, Id } from '../nucleo/tipos';
-  import type { Origem } from '../pecas/lugar';
+  import { origemDe, type Origem } from '../pecas/lugar';
   import Aconteceu from '../pecas/novas/Aconteceu.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -30,6 +31,9 @@
     }
   }
   void busca();
+  // A parcela recebida por cima desta janela aparece paga aqui.
+  $effect(() => vigia(['caixa'], busca));
+  const recebe = sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro');
   const p = $derived(d?.pacote);
   let dia = $state<Dia>(sessao.hoje);
   let parando = $state(false);
@@ -72,7 +76,7 @@
       </dl>
       {#if d.parcelas.length}
         <h3>O dinheiro</h3>
-        <ul>{#each d.parcelas as x (x.id)}<li><span class="cresce">{x.entrada ? (x.situacao === 'confirmado' ? 'Entrou' : 'Vence') : x.situacao === 'confirmado' ? 'Devolvido' : 'Devolver'}<small>{diaCurto(x.vence_em)}</small></span><b>{reais(x.valor)}</b></li>{/each}</ul>
+        <ul>{#each d.parcelas as x (x.id)}<li><span class="cresce">{x.entrada ? (x.situacao === 'confirmado' ? 'Entrou' : 'Vence') : x.situacao === 'confirmado' ? 'Devolvido' : 'Devolver'}<small>{diaCurto(x.vence_em)}</small></span><b>{reais(x.valor)}</b>{#if recebe && x.entrada && x.situacao === 'previsto'}<button class="bt" aria-label="Receber {reais(x.valor)}, vence {diaCurto(x.vence_em)}" onclick={(e) => (pedidos.receber = { id: p.paciente_id, nome: p.paciente, conta: x.id, de: origemDe(e) })}>Receber</button>{/if}</li>{/each}</ul>
         {#if sessao.pode('VerFinanceiro')}<button class="bt" onclick={cobra}>Ver no caixa</button>{/if}
       {/if}
       <h3>As sessões</h3>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { coberta as cobriu } from '../nucleo/coberta.svelte';
   import { parado } from '../nucleo/parado.svelte';
   import Icone from './Icone.svelte';
   import { palco } from './palco';
@@ -7,6 +8,8 @@
   let casa: HTMLDivElement;
   let caixa: HTMLDivElement;
   let carta: HTMLElement | null = null;
+  /** Com janela aberta o leitor de tela não ouve nada fora dela: o próprio recado, lá dentro, é o aviso. */
+  let naJanela = $state(false);
   /**
    * O botão da janela fica no pé dela: se o recado cairia em cima, ele vai para o alto. Vale o lugar de verdade do recado,
    * que na consulta é acima do pé da tela, e o lugar final da carta, sem contar a entrada animada.
@@ -27,15 +30,17 @@
     onde.append(caixa);
     caixa.showPopover();
     olhoDaCarta.disconnect();
+    naJanela = onde !== casa;
     carta = onde === casa ? null : onde.querySelector<HTMLElement>('.carta-pop');
     if (carta) olhoDaCarta.observe(carta);
     requestAnimationFrame(desvia);
     foco?.focus({ preventScroll: true });
   }
   /** Com a tela travada o recado espera: ele pode ter nome de paciente. */
-  const atual = $derived(parado.travada ? null : avisos.atual);
+  const coberta = $derived(parado.travada || cobriu.agora);
+  const atual = $derived(coberta ? null : avisos.atual);
   $effect(() => {
-    if (!parado.travada) return;
+    if (!coberta) return;
     void avisos.atual;
     avisos.segura();
     return () => avisos.segue();
@@ -58,12 +63,12 @@
 </script>
 
 <!-- Fora do papel: um bloco vazio depois da folha pede outra página. -->
-<div role="status" aria-live="polite" class="so-leitor sem-papel">{atual?.texto ?? ''}{!parado.travada && festa.atual ? `${festa.atual.titulo}. ${festa.atual.texto}` : ''}</div>
+<div role="status" aria-live="polite" class="so-leitor sem-papel">{atual?.texto ?? ''}{!coberta && festa.atual ? `${festa.atual.titulo}. ${festa.atual.texto}` : ''}</div>
 <div bind:this={casa} class="sem-papel"><div bind:this={caixa} popover="manual" class="recado">
   {#if atual}
     {#key atual.id}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class={['faixa', { saindo: avisos.saindo }]} onpointerenter={() => avisos.segura()} onpointerleave={() => avisos.segue()}>
+      <div class={['faixa', { saindo: avisos.saindo }]} role={naJanela ? 'alert' : undefined} onpointerenter={() => avisos.segura()} onpointerleave={() => avisos.segue()}>
         {#if atual.tom === 'ruim'}<span class="ruim"><Icone nome="alerta" /></span>{/if}
         <span>{atual.texto}</span>
         {#if atual.acao}<button onclick={() => avisos.age()}>{atual.acao.nome}</button>{/if}
@@ -73,7 +78,7 @@
   {/if}
 </div></div>
 
-{#if festa.atual && !parado.travada}
+{#if festa.atual && !coberta}
   {#key festa.atual}
     <!-- Na camada de cima, senão a comemoração passa por trás do cartão aberto. -->
     <div class="festa" aria-hidden="true" popover="manual" {@attach (no) => (no as HTMLElement).showPopover()}>

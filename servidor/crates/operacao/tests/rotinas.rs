@@ -1101,3 +1101,52 @@ async fn o_sim_do_whatsapp_conta_como_volta(dono: PgPool) {
     let v = certo(&b, "GET", "/regras/feitos", Value::Null).await;
     assert_eq!(v["itens"][0]["voltaram"], 1, "{v}");
 }
+
+/// Duas ligadas para o mesmo assunto mandam a mesma mensagem duas vezes para a mesma pessoa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn duas_rotinas_iguais_nao_ligam_juntas(dono: PgPool) {
+    let b = banca(dono).await;
+    let nova = || json!({ "id": novo_id(), "quando": "r_confirma", "acao": "rotina", "nivel": "prepara" });
+    // Os dois aparelhos já conferiram que não havia nenhuma, e ainda não gravaram.
+    let mut porta = b.dono.begin().await.unwrap();
+    sqlx::query("lock table regras in share mode").execute(&mut *porta).await.unwrap();
+    let solta = async {
+        for _ in 0..200 {
+            let esperam: i64 = sqlx::query_scalar(
+                "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+            )
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+            if esperam == 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        porta.commit().await.unwrap();
+    };
+    let pede = |v: Value| b.pede(0, G, "POST", "/regras", Some(v));
+    let (um, dois, ()) = tokio::join!(pede(nova()), pede(nova()), solta);
+    let (fez, nao) = if um.0 == S::CREATED { (um, dois) } else { (dois, um) };
+    assert_eq!((fez.0, nao.0), (S::CREATED, S::CONFLICT), "{} {}", fez.1, nao.1);
+    assert_eq!(nao.1["erro"]["codigo"], "ja_ha_uma");
+}
+
+/// Desligou, ligou outra no lugar, e quer desfazer o desligar: o lugar já tem dono.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn desfazer_nao_liga_duas_rotinas_iguais(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = liga(&b, "r_confirma", "prepara").await;
+    let rota = format!("/regras/{}", r["id"].as_str().unwrap());
+    certo(&b, "PATCH", &rota, json!({ "versao": r["versao"], "ligada": false })).await;
+    let passo = b.passo(0).await;
+    liga(&b, "r_confirma", "prepara").await;
+    let (_, v) = b.volta(0, G, passo, "desfazer").await;
+    let ligadas: i64 =
+        sqlx::query_scalar("select count(*) from regras where quando = 'r_confirma' and ligada")
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!((ligadas, &v["pode"]), (1, &json!(false)), "{v}");
+    assert!(v["por_que_nao"].as_str().unwrap().contains("ocupado"), "{v}");
+}

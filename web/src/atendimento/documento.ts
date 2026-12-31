@@ -1,4 +1,4 @@
-import { chave, clinico } from '../documentos/texto';
+import { chave, clinico } from '../documentos/nome';
 import { busca, le, pede } from '../nucleo/api';
 import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
