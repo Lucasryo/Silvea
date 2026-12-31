@@ -39,7 +39,10 @@ beforeEach(() => {
     }
     pediu.push(caminho);
     if (caminho.endsWith('/pix')) return diz(codigo);
-    return diz(caminho === '/balcao/saida' ? { itens: sairam } : { itens: [] });
+    if (caminho === '/balcao/saida') return diz({ itens: sairam });
+    // A conta de um horário só vem inteira, e a de quem acabou de pagar vem sem nada aberto.
+    if (caminho.startsWith('/balcao/')) return diz(balcao({ abertas: [] }));
+    return diz({ itens: [], pagadores: [] });
   });
 });
 afterEach(async () => {
