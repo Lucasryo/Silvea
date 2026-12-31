@@ -285,6 +285,37 @@ async fn o_numero_do_pedido_acha_a_ficha(dono: PgPool) {
     assert_eq!(ve(&b, P, &ficha).await["estudos"].as_array().unwrap().len(), 1);
 }
 
+/// O mesmo toque duas vezes ao mesmo tempo, ou uma gravação que esperou demais por outra: a resposta manda a tela tentar
+/// de novo, que é o que ela faz sozinha, e não diz que falhou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dois_toques_juntos_fazem_um_pedido_so(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = format!("/pacientes/{}/imagens/pedidos", b.casas[0].paciente);
+    let corpo = json!({ "id": nucleo::novo_id(), "modalidade": "US", "descricao": "Abdome total" });
+    let toca = || b.pede(0, P, "POST", &r, Some(corpo.clone()));
+    let segura = async || {
+        let mut tx = b.dono.begin().await.unwrap();
+        sqlx::query("lock table imagem_pedidos in share mode").execute(&mut *tx).await.unwrap();
+        tx
+    };
+    let solta = async |tx: sqlx::Transaction<'_, sqlx::Postgres>, ms: u64| {
+        tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+        tx.commit().await.unwrap();
+    };
+    // Os dois já olharam e não acharam; quando a tabela abre, os dois gravam.
+    let presa = segura().await;
+    let ((), a, z) = tokio::join!(solta(presa, 700), toca(), toca());
+    let mut st = [a.0, z.0];
+    st.sort_unstable();
+    assert_eq!(st, [S::CREATED, S::SERVICE_UNAVAILABLE], "{} {}", a.1, z.1);
+    let (st, v) = toca().await;
+    assert_eq!((st, &v["id"]), (S::OK, &corpo["id"]), "{v}");
+    let outro = json!({ "modalidade": "US", "descricao": "Outro" });
+    let presa = segura().await;
+    let ((), (st, v)) = tokio::join!(solta(presa, 2600), b.pede(0, P, "POST", &r, Some(outro)));
+    assert_eq!((st, &v["erro"]["codigo"]), (S::SERVICE_UNAVAILABLE, &json!("cheio")), "{v}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn sem_numero_espera_alguem_dizer(dono: PgPool) {
     let b = banca(dono).await;

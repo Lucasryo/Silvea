@@ -74,6 +74,11 @@ impl Erro {
             _ => None,
         }
     }
+    /// Duas gravações se travaram, ou uma esperou demais pela outra. O banco desfez esta inteira: repetir é seguro.
+    fn esbarrou(&self) -> bool {
+        matches!(self, Self::Banco(sqlx::Error::Database(e))
+            if matches!(e.code().as_deref(), Some("40P01" | "40001" | "55P03")))
+    }
 }
 
 /// Quanto falta, como gente diz: `40 segundos`, `20 minutos`, `5 horas e 20 minutos`. Arredonda para cima, para ninguém
@@ -185,6 +190,25 @@ impl IntoResponse for Erro {
                     "Há uma letra ou uma data que não dá para guardar. Escreva de novo.".into(),
                 )
             }
+            // O mesmo envio chegou duas vezes ao mesmo tempo, e o primeiro ganhou. A tela tenta de novo sozinha, e aí a
+            // rota responde com o que já está guardado.
+            Self::Banco(sqlx::Error::Database(e))
+                if e.is_unique_violation() && e.constraint().is_some_and(|r| r.ends_with("_pkey")) =>
+            {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "cheio",
+                    "Isto já está guardado. Atualize a tela para ver.".into(),
+                )
+            }
+            _ if self.esbarrou() => {
+                tracing::warn!(erro = %self, "duas gravações se esbarraram");
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "cheio",
+                    "Outra pessoa está gravando isto agora. Tente de novo em instantes.".into(),
+                )
+            }
             Self::Banco(_) | Self::Interno(_) => {
                 // O detalhe fica no registro do servidor. Mensagem do banco pode citar dado de paciente.
                 tracing::error!(erro = %self, "erro interno");
@@ -211,7 +235,7 @@ impl IntoResponse for Erro {
         }
         // Para quem mede, do lado de fora: a tela não vê.
         r.extensions_mut().insert(Codigo(codigo));
-        if status == StatusCode::INTERNAL_SERVER_ERROR {
+        if status == StatusCode::INTERNAL_SERVER_ERROR || self.esbarrou() {
             r.extensions_mut().insert(Falha(self.to_string()));
         }
         r
