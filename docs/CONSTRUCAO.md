@@ -56,7 +56,7 @@ Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo,
 4. **Web**: tipos, testes, montagem e orçamento de peso.
 5. **Migrações e carga**: do zero, em cima do banco de antes, a cópia avulsa que sai e volta, e a versão curta do teste de 1200 pessoas, com limite de tempo de resposta.
 6. **Segurança**: dependência com falha conhecida e segredo no código.
-7. **Telas** (`telas.yml`): sobe o sistema com os exemplos e passa pela clínica de cada profissão, no computador e no celular, com `volta.js` e `responsivo.js`. As capturas ficam guardadas só quando falha. Toda noite, na `main`, vão os outros tamanhos, as janelas e a consulta aberta.
+7. **Telas** (`telas.yml`): sobe o sistema com os exemplos e passa pela clínica de cada profissão, no computador e no celular, com `volta.js` e `responsivo.js`. Uma máquina monta, e quatro percorrem, cada uma com metade das pessoas. As capturas ficam guardadas só quando falha. Toda noite, na `main`, vão os outros tamanhos, as janelas e a consulta aberta.
 
 ### Regra nova
 - Fica em `ferramentas/ci`, num dos arquivos por assunto: `banco`, `servidor`, `telas`, `documentos`, `esteira`. Lê texto, não instala nada e diz arquivo, linha e conserto.
