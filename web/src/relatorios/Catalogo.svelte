@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import { agenda } from '../agenda/estado.svelte';
   import { Fonte, vigia } from '../dinheiro/fonte.svelte';
   import { ia } from '../ia/pede.svelte';
@@ -20,7 +21,7 @@
   import { compara, dizAntes, antesDe, dizPeriodo, mostra, periodo, periodoDoEndereco } from './leitura';
   import Partes from './Partes.svelte';
   import PopPeriodo from './PopPeriodo.svelte';
-  import { previas } from './previas.svelte';
+  import { AVISOS, previas } from './previas.svelte';
   import type { Modelo, Periodo } from './tipos';
 
   /** Todos os relatórios que a pessoa pode abrir, cada um já com o número dele e o desenho do período. */
@@ -29,21 +30,35 @@
   /** Sem período escolhido, a margem mostra o último mês com repasse fechado: no mês corrente ainda não há sobra. */
   let mes = $state.raw<MesDaMargem | null>(null);
   const outro = $derived<Record<string, Periodo>>(!posto && mes ? { margem: mes } : {});
+  /** Os que estão na tela, ou quase. Só deles se pede o número. */
+  const naTela = new SvelteSet<string>();
+  const olho = new IntersectionObserver((l) => l.forEach((e) => naTela[e.isIntersecting ? 'add' : 'delete']((e.target as HTMLElement).dataset.id!)), { rootMargin: '150px 0px' });
+  const olha = (el: HTMLElement): (() => void) => {
+    olho.observe(el);
+    return () => {
+      olho.unobserve(el);
+      naTela.delete(el.dataset.id!);
+    };
+  };
+  let procura: Promise<unknown> | undefined;
   const renova = (): void => {
-    const ids = (f.dado?.itens ?? []).map((m) => m.id);
-    if (posto || mes || !ids.includes('margem')) return void previas.busca(ids, p, outro);
-    void mesDaMargem(sessao.hoje).then((x) => (mes = x));
+    const semMes = !posto && !mes;
+    const ids = (f.dado?.itens ?? []).map((m) => m.id).filter((id) => naTela.has(id));
+    previas.busca(semMes ? ids.filter((id) => id !== 'margem') : ids, p, outro);
+    // Achar o mês da margem são até cinco idas ao servidor: os outros não esperam por ela.
+    if (semMes && ids.includes('margem')) procura ??= mesDaMargem(sessao.hoje).then((x) => (mes = x));
   };
   const f = new Fonte(modelos);
   onMount(() => {
     void f.busca();
     if (sessao.tem('ia_numeros')) ia.busca().catch(() => {});
-    const para = vigia(['caixa', 'producao', 'orcamento', 'opiniao', 'estoque'], () => {
-      previas.limpa();
+    const para = vigia(AVISOS, (quais) => {
+      previas.avisa(quais, renova);
       renova();
     });
     return () => {
       para();
+      olho.disconnect();
       previas.para();
     };
   });
@@ -97,7 +112,7 @@
                     {const diz = $derived(y?.v.valor ? compara(y.v, y.antes).replace(/ (que|a)$/, '') : '')}
                     <!-- Salto grande é melhor lido pelo número de antes. -->
                     {const muda = $derived(diz.endsWith('foi') ? `era ${mostra(y!.v.tipo, y!.antes!.valor)}` : diz)}
-                    <li><a href={para(m.id)} {@attach liga}>
+                    <li data-id={m.id} {@attach olha}><a href={para(m.id)} {@attach liga}>
                       <span class="nome"><b>{m.nome}</b><small>{m.id === 'margem' && !posto && mes ? dizMesDaMargem(mes, true) : m.diz}</small></span>
                       <span class="desenho" aria-hidden="true">{#each y?.perfil ?? [] as h, i (i)}<i style:--h={Math.max(0.05, h)} style:--i={i}></i>{/each}</span>
                       <span class="quanto">{#if y}<strong class={{ nada: !y.v.valor }}>{mostra(y.v.tipo, y.v.valor)}</strong><small>{y.v.nome}{muda ? `, ${muda}` : ''}</small>{:else}<i class="osso"></i>{/if}</span>
