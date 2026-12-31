@@ -38,6 +38,9 @@ export class AoVivo {
   #tentativa = 0;
   #caiu = false;
   #querido = false;
+  /** Já vai abrir em menos de um segundo: outro sinal de que a internet voltou não empurra a hora. */
+  #ja = false;
+  #abriu = 0;
 
   constructor(meio: Meio) {
     this.#meio = meio;
@@ -71,11 +74,14 @@ export class AoVivo {
     clearTimeout(this.#mudo);
     clearTimeout(this.#busca);
     this.#volta = this.#esquece = this.#busca = undefined;
+    this.#ja = false;
     this.#fio?.close();
     this.#fio = null;
   }
   #abre(): void {
     this.#volta = undefined;
+    this.#ja = false;
+    this.#abriu = Date.now();
     const fio = (this.#fio = this.#meio.abre());
     fio.onopen = () => {
       this.#tentativa = 0;
@@ -116,11 +122,20 @@ export class AoVivo {
       });
     }
   }
-  /** A internet voltou: não espera a vez. */
-  acorda(): void {
-    if (!this.#volta || !this.#querido) return;
+  /** Todo mundo volta do almoço junto: sorteia até um segundo. */
+  #logo(): void {
+    if (this.#ja) return;
+    this.#ja = true;
     clearTimeout(this.#volta);
     this.#volta = setTimeout(() => this.#abre(), (this.#meio.sorte ?? Math.random)() * 1000);
+  }
+  /** A internet voltou: não espera a vez. */
+  acorda(): void {
+    if (this.#volta && this.#querido) this.#logo();
+  }
+  /** Um pedido comum deu certo. Se só o fio não abre, os pedidos da tela não viram insistência: uma vez a cada cinco segundos. */
+  chegou(): void {
+    if (Date.now() - this.#abriu > 5000) this.acorda();
   }
   /** Chamar quando a aba aparece ou some. */
   visivel(sim: boolean): void {
@@ -131,9 +146,6 @@ export class AoVivo {
         this.#solta();
         this.#caiu = true;
       }, ESQUECIDA);
-    } else if (!this.#fio && !this.#volta) {
-      // Todo mundo volta do almoço junto: sorteia até um segundo.
-      this.#volta = setTimeout(() => this.#abre(), (this.#meio.sorte ?? Math.random)() * 1000);
-    }
+    } else if (!this.#fio) this.#logo();
   }
 }

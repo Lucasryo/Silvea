@@ -4,7 +4,7 @@ import type { Jeito, Sistema } from '../areas/sistemas';
 import type { AreaId } from '../areas/tipos';
 import { pal } from '../areas/palavras.svelte';
 import { AoVivo } from './aovivo';
-import { le, pede, quandoPedirSenha, quandoPerderSessao, terminaDeGravar } from './api';
+import { le, pede, quandoChegar, quandoPedirSenha, quandoPerderSessao, terminaDeGravar } from './api';
 import { avisos } from './avisos.svelte';
 import { esvaziaTodas } from './fila';
 import { parado } from './parado.svelte';
@@ -197,3 +197,5 @@ addEventListener('storage', (e) => e.key === QUEM && sessao.outraAba(e.newValue)
 addEventListener('pageshow', (e) => e.persisted && sessao.outraAba(noAparelho.le(QUEM)));
 document.addEventListener('visibilitychange', () => aoVivo.visivel(!document.hidden));
 addEventListener('online', () => aoVivo.acorda());
+// O roteador voltou e o aparelho nem soube que ele caiu: quem conta é o primeiro pedido que dá certo.
+quandoChegar(() => aoVivo.chegou());
