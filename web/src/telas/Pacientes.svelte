@@ -19,6 +19,7 @@
   import { pacientes as l, type Quais } from '../pacientes/lista.svelte';
   import { fichas } from '../pecas/fichas.svelte';
   import Icone from '../pecas/Icone.svelte';
+  import { ehNumero } from '../pecas/acha';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Abas from '../pecas/novas/Abas.svelte';
   import Caixinha from '../pecas/novas/Caixinha.svelte';
@@ -188,7 +189,7 @@
       {:else if !vista.length}
         {#if !l.texto.trim() && !l.quais}{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="pacientes" titulo="{pal.Uns} começam a entrar aqui" texto="Quem é, quando veio e quando volta, numa linha. A primeira ficha pede só o nome." botao={edita ? 'Criar a primeira ficha' : undefined} onfaz={nova}>{#if sessao.pode('ConfigurarModulos')}<button class="trecho" onclick={() => rota.vai('/importar/mudanca')}>Vim de outro sistema</button>{/if}</Previa>{/await}
         {:else}<Vazio titulo={l.texto.trim() ? `Ninguém com "${l.texto.trim()}"` : 'Nenhuma ficha aqui'} texto={l.texto.trim() ? 'Tente o telefone, o CPF ou só o começo do nome.' : 'Ninguém nesta situação.'}>
-          {#if edita && !l.quais}<button class="bt" onclick={nova}>{!/\d/.test(l.texto) ? `Criar a ficha de ${l.texto.trim()}` : 'Criar uma ficha'}</button>{/if}</Vazio>{/if}
+          {#if edita && !l.quais}<button class="bt" onclick={nova}>{ehNumero(l.texto) ? 'Criar a ficha com este número' : `Criar a ficha de ${l.texto.trim()}`}</button>{/if}</Vazio>{/if}
       {:else}
         <Tabela nome={pal.Uns} vez={l.quais}>
           {#snippet alto()}
@@ -233,7 +234,7 @@
     {const x = pop}
     {#if x.q === 'novo'}
       <Pop capa="paciente" titulo={pal.bicho ? 'Novo animal' : 'Nova ficha'} sub={pal.bicho ? 'O nome do animal e o do tutor já bastam.' : 'O nome já basta para começar.'} de={x.de} tipo="centro" largura={440} onfecha={() => some(x)}>
-        {#snippet children(fecha)}{#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={/\d/.test(l.texto) ? '' : l.texto.trim()} onpronto={(n) => { fecha(); l.texto = ''; void l.busca(); rota.vai(`/pacientes/${n.id}`); }} />{/await}{/snippet}
+        {#snippet children(fecha)}{#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={l.texto.trim()} onpronto={(n) => { fecha(); l.texto = ''; void l.busca(); rota.vai(`/pacientes/${n.id}`); }} />{/await}{/snippet}
       </Pop>
     {:else if x.q === 'horario'}{#await import('../agenda/PopCompromisso.svelte') then { default: PopCompromisso }}<PopCompromisso id={x.id} de={x.de} onfecha={() => some(x)} onmuda={(c) => { pedidos.muda = c; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />{/await}
     {:else if x.q === 'celular'}{#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />{/await}
