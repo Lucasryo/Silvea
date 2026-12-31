@@ -4,6 +4,7 @@
   import { recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
+  import { partes } from '../nucleo/tempo';
   import { plural, semAcento } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -14,7 +15,7 @@
   import Quem from '../pecas/novas/Quem.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import { cabem, muda, paga, PASSOS, pior, precoReal, saude, SITUACAO, usou, type Mudanca } from './dados';
+  import { cabem, FUSO, muda, paga, pagou, PASSOS, pior, precoReal, saude, SITUACAO, usou, type Mudanca } from './dados';
   import Saude from './Saude.svelte';
   import { nomeDoTipo, TIPOS } from './tipos';
   import { SISTEMAS } from '../areas/sistemas';
@@ -23,6 +24,7 @@
   interface Props { casas: ClinicaDaPlataforma[]; planos: Plano[]; abre?: string | null; onmudou: (c: ClinicaDaPlataforma) => void; onvelha: () => void }
   const { casas, planos, abre = null, onmudou, onvelha }: Props = $props();
   const agora = Date.now();
+  const hoje = partes(agora, FUSO).dia;
   type Aba = 'todas' | 'pedem' | 'chegando' | 'fora';
   let aba = $state<Aba>('todas');
   let busca = $state('');
@@ -42,7 +44,7 @@
   const planoDe = (c: ClinicaDaPlataforma): Plano | undefined => planos.find((p) => p.id === c.plano.id);
   const linhas = $derived(casas.map((c) => ({ c, ate: cabem(c, planoDe(c)?.usuarios_ate) })).map(({ c, ate }) => ({ c, ate, s: saude(c, ate, agora) })).sort((a, b) => pior(a.s, b.s) || a.c.nome.localeCompare(b.c.nome, 'pt-BR')));
   type Linha = (typeof linhas)[number];
-  const CABE: Record<Aba, (l: Linha) => boolean> = { todas: () => true, pedem: (l) => l.s.nivel === 'mal' || l.s.nivel === 'olhar' || l.c.pedidos.length > 0, chegando: (l) => l.c.situacao === 'implantacao', fora: (l) => l.s.nivel === 'fora' };
+  const CABE: Record<Aba, (l: Linha) => boolean> = { todas: () => true, pedem: (l) => l.s.nivel === 'mal' || l.s.nivel === 'olhar' || l.c.pedidos.length > 0 || (l.s.nivel !== 'fora' && pagou(l.c, hoje).tom === 'critico'), chegando: (l) => l.c.situacao === 'implantacao', fora: (l) => l.s.nivel === 'fora' };
   const quantas = (a: Aba): number => linhas.filter(CABE[a]).length;
   const vistas = $derived(linhas.filter((l) => CABE[aba](l) && (!tipo || l.c.areas.ids.includes(tipo)) && semAcento(`${nomeDoTipo(l.c.areas.ids)} ${l.c.nome} ${l.c.slug} ${l.c.responsavel} ${l.c.area ?? ''}`).includes(semAcento(busca.trim()))));
   const aberta = $derived(casas.find((c) => c.id === pop?.q));
@@ -71,28 +73,30 @@
   <span class="cresce"></span>
   {#if tipos.length > 1}<select class="entrada tipo" aria-label="Tipo de sistema" bind:value={tipo}><option value="">Todos os tipos</option>{#each tipos as x (x.a)}<option value={x.a}>{SISTEMAS[x.a].nome}, {x.n}</option>{/each}</select>{/if}
   <Acha bind:valor={busca} nome="Achar clínica ou pessoa" dica="Achar clínica" />
-  {#if posso('clientes')}<button class="bt" onclick={(e) => (pop = { q: 'avisa', de: origemDe(e) })}>Avisar clínicas</button>
+  {#if posso('clientes')}<button class="bt avisa" onclick={(e) => (pop = { q: 'avisa', de: origemDe(e) })}>Avisar todas</button>
   <button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar clínica</button>{/if}
 </Faixa>
 <div class="pagina-p">
   {#if vistas.length}
     <Tabela nome="Clínicas" vez={vistas.map((l) => l.c.id).join()}>
-      {#snippet alto()}<th class="nome">Clínica</th><th>Como está</th><th class="larga contrato">Contrato</th><th>Pessoas</th><th class="larga">Plano</th><th>Último uso</th><th><span class="so-leitor">Próximo passo</span></th>{/snippet}
+      {#snippet alto()}<th class="nome">Clínica</th><th>Como está</th><th class="larga contrato">Contrato</th><th>Pessoas</th><th>Pagamento</th><th class="larga usou">Último uso</th><th><span class="so-leitor">Próximo passo</span></th>{/snippet}
       {#snippet linhas()}
         {#each vistas as { c, ate, s } (c.id)}
+          {const d = $derived(pagou(c, hoje))}
           <tr class="toca" data-id={c.id} onclick={naLinha((e) => (pop = { q: c.id, de: origemDe(e) }))}>
             <td class="um"><Quem nome={c.nome} sub={nomeDoTipo(c.areas.ids)} fraco={s.nivel === 'fora'} onabre={(e) => (pop = { q: c.id, de: origemDe(e) })} /></td>
             <td class="tres estado"><Saude {s} />{#if c.pedidos.length}<small class="pediu">Pediu {plural(c.pedidos.length, 'recurso', 'recursos')}</small>{/if}</td>
             <td class="larga contrato">{#if c.situacao === 'implantacao'}<span class="gotas" aria-hidden="true">{#each PASSOS as _, k (k)}<i class={{ cheia: k < c.passo - 1, vez: k === c.passo - 1 }}></i>{/each}</span><small>{c.passo} de 5, {PASSOS[c.passo - 1]!.toLowerCase()}</small>{:else}<span class={['etiqueta', SITUACAO[c.situacao].tom]}>{SITUACAO[c.situacao].t}</span>{/if}</td>
             <td class="dois">{#if ate}<span class="cabe">{c.usuarios} de {ate}<i style:--p={Math.min(1, c.usuarios / ate)} class={{ cheio: c.usuarios >= ate }}></i></span>{:else}{c.usuarios}{/if}</td>
-            <td class="larga">{c.plano.nome}{c.a_mais ? `, ${c.a_mais} a mais` : ''}<small>{reais(precoReal(c, planos))} por mês{c.desconto ? ', com desconto' : c.valor === null ? '' : ', combinado'}</small></td>
-            <td class="quatro apagado">{usou(c, agora)}</td>
+            <td class="quatro"><span class={['etiqueta', d.tom]}>{d.t}</span><small class="plano">{c.plano.nome}{c.a_mais ? `, ${c.a_mais} a mais` : ''}, {reais(precoReal(c, planos))}{c.desconto ? ' com desconto' : c.valor === null ? '' : ' combinado'}</small></td>
+            <td class="larga usou apagado">{usou(c, agora)}</td>
             <td class="acao">{#if c.situacao === 'implantacao' && posso('clientes')}<button class="bt" onclick={() => passo(c)}>{c.passo < 5 ? 'Passo pronto' : 'Pôr no ar'}</button>{/if}</td>
           </tr>
         {/each}
       {/snippet}
     </Tabela>
     <p class="miudo">{plural(pagam.length, 'clínica paga', 'clínicas pagam')} {reais(pagam.reduce((t, l) => t + precoReal(l.c, planos), 0))} por mês. {plural(casas.reduce((t, c) => t + c.usuarios, 0), 'pessoa usa', 'pessoas usam')} a Silvea.</p>
+    {#if posso('clientes')}<button class="bt avisa-em-baixo" onclick={(e) => (pop = { q: 'avisa', de: origemDe(e) })}>Avisar clínicas</button>{/if}
   {:else if !casas.length}<Vazio titulo="Nenhuma clínica ainda" texto="Nome, endereço e quem responde por ela. A agenda, o horário e a primeira pessoa já nascem prontos.">{#if posso('clientes')}<button class="bt tinta" onclick={(e) => (pop = { q: 'nova', de: origemDe(e) })}>Criar a primeira</button>{/if}</Vazio>
   {:else if busca.trim() || tipo}<Vazio titulo={busca.trim() ? `Nenhuma clínica com "${busca.trim()}"` : `Nenhuma de ${nomeDoTipo([tipo as AreaId]).toLowerCase()} aqui`} texto={busca.trim() ? 'Procure pelo nome, pelo endereço, pelo tipo ou por quem responde.' : 'Pode estar em outra aba.'}><button class="bt" onclick={() => { busca = ''; tipo = ''; aba = 'todas'; }}>Ver todas</button></Vazio>
   {:else}<Vazio titulo={aba === 'pedem' ? 'Ninguém precisa de você agora' : aba === 'chegando' ? 'Nenhuma clínica chegando' : 'Nenhuma clínica parada'} texto={aba === 'pedem' ? 'Aparece aqui quem parou de entrar, quem encheu o plano e quem você marcou para acompanhar.' : ''} />{/if}
@@ -120,6 +124,9 @@
     .nome {
       min-width: 170px;
     }
+  }
+  .plano {
+    margin-top: 2px;
   }
   .pediu {
     color: var(--atencao);
@@ -156,8 +163,23 @@
   .miudo {
     margin-top: 12px;
   }
+  .avisa-em-baixo {
+    display: none;
+    margin-top: 12px;
+  }
+  /* No celular, achar e criar cabem numa linha só; o resto desce para depois da lista. */
+  @media (max-width: 560px) {
+    .tipo,
+    .avisa {
+      display: none;
+    }
+    .avisa-em-baixo {
+      display: inline-flex;
+    }
+  }
   @media (max-width: 760px) {
-    .cabe i {
+    .cabe i,
+    .plano {
       display: none;
     }
     .estado {
@@ -166,6 +188,7 @@
   }
   /* Notebook: a coluna Como está já diz quem chega e quem parou. O passo de cada uma abre na linha. */
   @media (min-width: 901px) and (max-width: 1480px) {
+    .usou,
     .contrato {
       display: none;
     }

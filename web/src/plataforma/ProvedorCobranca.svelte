@@ -8,6 +8,7 @@
   import Pop from '../pecas/Pop.svelte';
   import { ha } from './console';
   import type { ProvedorDaCobranca } from './empresa';
+  import { daCobranca } from './explica';
   import { posso } from './posso.svelte';
 
   /** A conta do Stripe, que recebe a mensalidade das clínicas. A chave e o segredo do aviso entram e não voltam. */
@@ -34,7 +35,7 @@
     try {
       const r = await pede<{ chegou: boolean; erro: string | null }>('POST', '/plataforma/provedores/cobranca/provar', {}, { repete: false });
       if (r.chegou) avisos.mostra('O Stripe respondeu, e a chave serve.');
-      else avisos.ruim(`Não respondeu: ${(r.erro ?? 'sem dizer por quê').replace(/\.$/, '')}.`);
+      else avisos.ruim(`${daCobranca(r.erro).t}.`);
       void f.olha();
     } catch (x) {
       avisos.ruim(recado(x));
@@ -61,10 +62,10 @@
 <Espera {f} n={2} />
 {#if f.v}{const v = $derived(f.v!)}
   <article>
-    <div class="cresce"><h2>Cobrança</h2><p>Recebe a mensalidade das clínicas, pelo Stripe. O cartão é digitado na página dele e nunca passa pela Silvea.</p>
+    <div class="cresce"><h2>Stripe</h2><p>Recebe a mensalidade das clínicas. O cartão é digitado na página dele e nunca passa pela Silvea.</p>
       <p class="como">{#if v.ligado}Ligada{v.teste ? ', em modo de teste' : ''}{v.final ? `. A chave termina em ${v.final}` : ''}{v.mudou_em ? `. Mudou ${ha(v.mudou_em)}` : ''}.{:else}Desligada. As clínicas não veem como assinar, e a mensalidade se marca à mão.{/if}</p>
       {#if v.ligado && v.teste}<p class="mal">Com chave de teste, nenhum dinheiro entra de verdade.</p>{/if}
-      {#if v.ligado && v.ultimo_erro}<p class="mal" role="status">A última conversa falhou{v.usado_em ? `, ${ha(v.usado_em)}` : ''}: {v.ultimo_erro.replace(/\.$/, '')}. A Silvea tenta de novo sozinha.</p>{:else if v.ligado && v.usado_em}<p class="como">O Stripe respondeu {ha(v.usado_em)}.</p>{/if}</div>
+      {#if v.ligado && v.ultimo_erro}{const x = $derived(daCobranca(v.ultimo_erro))}<div class="mal" role="status"><p><b>{x.t}</b>{v.usado_em ? `, ${ha(v.usado_em)}` : ''}. {x.efeito}</p><p>{x.faz}</p><p class="tecnico">O registro diz: {v.ultimo_erro.replace(/\.$/, '')}.</p></div>{:else if v.ligado && v.usado_em}<p class="como">O Stripe respondeu {ha(v.usado_em)}.</p>{/if}</div>
     {#if posso('equipe') && v.ligado}<button class="bt" disabled={provando} onclick={prova}>{provando ? 'Provando' : 'Provar'}</button>{/if}
     {#if posso('equipe')}<button class={['bt', { tinta: !v.ligado }]} onclick={abre}>{v.ligado ? 'Trocar' : 'Ligar'}</button>{/if}
     {#if v.ligado}<div class="avisos"><p>O Stripe avisa a Silvea neste endereço:</p>{@render lugar()}</div>{/if}
@@ -103,8 +104,18 @@
     color: var(--tinta);
   }
   article .mal {
-    margin-top: 8px;
+    margin-top: 10px;
     color: var(--atencao);
+  }
+  .mal p {
+    color: inherit;
+  }
+  .mal b {
+    font-weight: 600;
+  }
+  .mal .tecnico {
+    color: var(--tinta-2);
+    font-size: 13px;
   }
   article > .cresce {
     min-width: 240px;

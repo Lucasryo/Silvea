@@ -8,6 +8,7 @@
   import { comoCobra, dizTroca, estado, planoCom, valorVelho, type Assinante, type Faz } from './assinaturas';
   import { ha } from './console';
   import { FUSO } from './dados';
+  import { daCobranca } from './explica';
   import { posso } from './posso.svelte';
 
   /** Uma assinatura por inteiro. O que mexe com a clínica diz antes o que acontece, e só sai no segundo toque. */
@@ -58,8 +59,8 @@
         {:else if (a.situacao === 'atrasada' || a.situacao === 'cancelada') && faltam > 0}<p class="fala">Está tudo funcionando. {faltam === 1 ? 'Falta 1 dia' : `Faltam ${faltam} dias`} para alguém poder deixar só para leitura.</p>{/if}
         {#if valorVelho(a)}<div class="fala"><p>O Stripe cobra {reais(a.valor)}, e o contrato diz {reais(a.valor_contrato)}.</p>{#if posso('cobranca')}<button class="bt" disabled={indo || a.valor_contrato <= 0} onclick={() => faz('valor')}>Passar a cobrar {reais(a.valor_contrato)}</button><small>Vale a partir da próxima cobrança.</small>{/if}</div>{/if}
         {#if a.troca}<p class="fala">{dizTroca(a)} por mês. Foi a clínica que marcou.</p>{/if}
+        {#if a.falhas}{const x = $derived(daCobranca(a.falhou_porque))}<div class="fala"><p><b>{x.t}</b>{a.falhas === 1 ? ', na última vez.' : `, nas últimas ${a.falhas} vezes.`} {x.efeito}</p><small>{x.faz}{#if a.falhou_porque} O registro diz: {a.falhou_porque.replace(/\.$/, '')}.{/if}</small>{#if x.ir && x.ir.h !== 'assinaturas' && posso('equipe', 'cobranca')}<a class="bt" href="#{x.ir.h}" onclick={fecha}>{x.ir.t}</a>{/if}</div>{/if}
         <dl>{#each linhas as [t, d] (t)}<div><dt>{t}</dt><dd>{d}</dd></div>{/each}</dl>
-        {#if a.falhas}<p class="apoio">O Stripe não respondeu {a.falhas === 1 ? 'na última vez' : `nas últimas ${a.falhas} vezes`}. A Silvea tenta de novo sozinha.</p>{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         <div class="linha quebra resto">{#if posso('cobranca')}<button class="bt" disabled={indo} onclick={() => faz('conferir')}>Conferir agora</button>{/if}<button class="bt solto" onclick={() => { fecha(); onclinica(a.clinica); }}>Ver a ficha</button>{#if posso('cobranca') && cobra}<button class="bt solto" onclick={() => { passo = 'cancela'; erro = ''; }}>Parar de cobrar</button>{/if}</div>
       </div>
@@ -75,6 +76,9 @@
     padding: 12px 14px;
     border-radius: var(--r);
     background: var(--nevoa);
+  }
+  .fala b {
+    font-weight: 600;
   }
   dl div {
     display: flex;

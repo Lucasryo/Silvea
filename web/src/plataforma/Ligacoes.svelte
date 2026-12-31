@@ -5,8 +5,6 @@
   import type { Id } from '../nucleo/tipos';
   import { deTempos } from '../pecas/novas/tempos.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import Abas from '../pecas/novas/Abas.svelte';
-  import Faixa from '../pecas/novas/Faixa.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { ha, milhar } from './console';
   import type { LigacaoNossa } from './empresa';
@@ -15,9 +13,9 @@
   import { posso } from './posso.svelte';
 
   /** O que as clínicas ligaram a outros sistemas: quem usa, o que falha, e o freio de mão para quando o outro lado cai para todas. */
-  const { aba, onclinica }: { aba: 'clinicas' | 'nossas'; onclinica: (id: Id) => void } = $props();
+  const { onclinica }: { onclinica: (id: Id) => void } = $props();
   const f = new Fonte<{ itens: LigacaoNossa[] }>(() => '/plataforma/ligacoes');
-  deTempos(() => void (aba === 'clinicas' && f.olha()), 30_000);
+  deTempos(() => void f.olha(), 30_000);
   let pop = $state.raw<{ x: LigacaoNossa; de: Origem } | null>(null);
   let motivo = $state('');
   let indo = $state(false);
@@ -50,10 +48,7 @@
   const MOTIVOS = ['O outro lado está fora do ar. Voltamos assim que ele voltar.', 'Estamos corrigindo um defeito. Volta em breve.'];
 </script>
 
-<Faixa><Abas nome="Ligações" opcoes={[{ v: 'clinicas', t: 'Das clínicas' }, ...(posso('equipe') ? [{ v: 'nossas' as const, t: 'As nossas' }] : [])]} valor={aba} onmuda={(x) => (location.hash = x === 'nossas' ? 'provedores' : 'ligacoes')} naFaixa /></Faixa>
 <div class="pagina-p">
-  {#if aba === 'nossas'}{#await import('./Provedores.svelte') then { default: Provedores }}<Provedores />{/await}
-  {:else}
     <Espera {f} n={6} />
     {#if f.v}
       <p class="frase">{mal ? `${plural(mal, 'clínica está', 'clínicas estão')} com uma ligação caída.` : parou ? `${plural(parou, 'ligação está parada', 'ligações estão paradas')} em todas as clínicas.` : 'Todas as ligações respondendo.'} <span>As contas são das últimas 24 horas.</span></p>
@@ -66,7 +61,6 @@
       </li>{/each}</ul>
       {#if !itens.length}<p class="apoio">Nenhuma ligação cadastrada neste servidor ainda.</p>{/if}
     {/if}
-  {/if}
 </div>
 {#if pop}{const x = $derived(pop!.x)}<Pop titulo="Parar {x.nome} em todas" de={pop.de} largura={400} onfecha={() => (pop = null)}>{#snippet children(fecha)}<form class="pilha" onsubmit={(e) => { e.preventDefault(); void para(x, fecha); }}><p>{x.clinicas ? `${plural(x.clinicas, 'clínica deixa', 'clínicas deixam')} de usar agora.` : 'Ninguém usa hoje.'} O que estava para sair espera na fila, e nada se perde.</p><label class="campo"><span>Por que parou. A gerência das clínicas lê isto</span><textarea class="entrada" rows="2" required minlength="3" maxlength="200" data-foco bind:value={motivo}></textarea></label><div class="moldes">{#each MOTIVOS as m (m)}<button type="button" class="pilula" onclick={() => (motivo = m)}>{m}</button>{/each}</div>{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<button class="bt critico todo" disabled={indo || motivo.trim().length < 3}>Parar em todas agora</button></form>{/snippet}</Pop>{/if}
 

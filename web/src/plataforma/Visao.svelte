@@ -1,39 +1,41 @@
 <script lang="ts">
   import type { Plano } from '../gestao/tipos';
   import { le, recado } from '../nucleo/api';
+  import { reais } from '../nucleo/dinheiro';
+  import { Fonte } from '../nucleo/fonte.svelte';
   import { alta, horaDe } from '../nucleo/tempo';
-  import { lista, plural } from '../nucleo/texto';
+  import { plural } from '../nucleo/texto';
   import { deTempos } from '../pecas/novas/tempos.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
-  import { codigoDe, fala, ha, milhar, mudou, ORIGENS, quando, type OrigemErro, type Resumo } from './console';
+  import type { Assinantes } from './assinaturas';
+  import { codigoDe, fala, ha, milhar, mudou, quando, type Resumo } from './console';
   import { FUSO } from './dados';
   import Dia24 from './Dia24.svelte';
+  import { nomeMes, type Financeiro, type Implantacao } from './empresa';
+  import { tituloDe } from './explica';
   import Folga from './Folga.svelte';
-  import { difere } from './noSite';
+  import { espera } from './manha';
   import { posso } from './posso.svelte';
   import { tempoDe } from './sistema';
+  import type { Venda } from './venda';
 
-  /** A primeira tela: uma frase que diz como está, a fila do que pede alguém e o dia passando. */
+  /** A primeira tela, na ordem de quem abre o painel de manhã: o que pede alguém, o dinheiro do mês, e só depois a máquina. */
   const { planos }: { planos: Plano[] } = $props();
   let r = $state.raw<Resumo | null>(null);
   let erro = $state('');
   const olha = (): Promise<void> => le<Resumo>('/plataforma/resumo').then((v) => void ((r = v), (erro = '')), (e: unknown) => void (erro = recado(e)));
   deTempos(olha, 30_000);
+  // O que muda poucas vezes por dia não precisa ser perguntado a cada meio minuto.
+  const venda = new Fonte<Venda>(() => '/plataforma/venda');
+  const assinam = new Fonte<Assinantes>(() => '/plataforma/assinaturas');
+  const chegando = new Fonte<Implantacao>(() => '/plataforma/implantacao');
+  const dinheiro = new Fonte<Financeiro>(() => '/plataforma/financeiro');
+  deTempos(() => Promise.all([venda, assinam, chegando, dinheiro].map((f) => f.olha())), 300_000);
   const mal = $derived(r?.incidentes.some((i) => i.nivel === 'mal') ?? false);
   const total = $derived(Object.values(r?.clientes ?? {}).reduce((a, b) => a + b, 0));
-  /** Tudo o que espera uma pessoa, numa fila só: o grave primeiro, e cada linha leva aonde se resolve. */
-  const fila = $derived.by(() => {
-    if (!r) return [];
-    const f: { t: string; s: string; h: string; faz: string; tom: string }[] = r.incidentes.map((i) => ({ t: i.titulo, s: `${i.texto} ${i.assumido ? 'Alguém já assumiu.' : `Aberto ${ha(i.abriu_em)}.`}`, h: `alertas/${i.id}`, faz: i.assumido || !posso('operacao') ? 'Acompanhar' : 'Assumir', tom: i.nivel }));
-    if (r.erros.voltaram) f.push({ t: `${plural(r.erros.voltaram, 'erro resolvido voltou', 'erros resolvidos voltaram')}`, s: 'Aconteceu de novo depois de marcado como resolvido.', h: 'erros', faz: 'Ver os erros', tom: 'olhar' });
-    if (r.erros.novos) f.push({ t: plural(r.erros.novos, 'erro novo em 24 horas', 'erros novos em 24 horas'), s: 'Nunca tinha acontecido antes.', h: 'erros/ordem=novo', faz: 'Ver os novos', tom: 'olhar' });
-    const fogem = planos.filter((p) => difere(p)).map((p) => p.nome);
-    if (fogem.length) f.push({ t: `${fogem.length > 1 ? 'Os planos' : 'O plano'} ${lista(fogem)} ${fogem.length > 1 ? 'estão diferentes' : 'está diferente'} do site`, s: 'Quem compra pela página de planos conta com uma coisa e recebe outra.', h: 'planos', faz: 'Ver os planos', tom: 'olhar' });
-    if (r.pedidos) f.push({ t: plural(r.pedidos, 'pedido de recurso sem resposta', 'pedidos de recurso sem resposta'), s: 'Uma clínica quer usar algo que o plano dela não leva.', h: 'recursos', faz: posso('operacao') ? 'Responder' : 'Ver o pedido', tom: '' });
-    if (r.atrasadas) f.push({ t: plural(r.atrasadas, 'mensalidade atrasada', 'mensalidades atrasadas'), s: 'Venceu neste mês e ainda não foi marcada como paga.', h: 'cobranca', faz: 'Ver a cobrança', tom: '' });
-    if (r.paradas) f.push({ t: plural(r.paradas, 'clínica parada', 'clínicas paradas'), s: 'Está ativa, e ninguém entra há cinco dias ou mais.', h: 'uso/ordem=parada', faz: 'Ver quem', tom: '' });
-    return f;
-  });
+  const fila = $derived(r ? espera({ r, planos, venda: venda.v, assinantes: assinam.v?.itens ?? [], chegando: chegando.v?.itens ?? [] }, posso) : []);
+  const mes = $derived(dinheiro.v?.meses.at(-1));
+  const proximo = $derived(dinheiro.v?.previsao[0]);
   const NUMEROS: { t: string; v: (s: Resumo['hoje']) => number; d: (n: number) => string; h: string; bom?: 'mais' | 'menos' }[] = [
     { t: 'Pessoas usando', v: (s) => s.pessoas, d: milhar, h: 'uso', bom: 'mais' },
     { t: 'Pedidos em 24 horas', v: (s) => s.pedidos, d: milhar, h: 'registros' },
@@ -47,17 +49,20 @@
   {:else if !r}<Osso n={8} />
   {:else}
     <section class="alto">
-      <div class="cresce"><h2 class={{ mal }}>{mal ? 'Algo precisa de alguém agora.' : r.incidentes.length ? 'No ar, com algo para olhar.' : 'Tudo no ar.'}</h2>
-        <p class="diz">{plural(r.hoje.pessoas, 'pessoa', 'pessoas')} de {plural(r.hoje.clinicas, 'clínica', 'clínicas')} usaram a Silvea hoje{r.telas ? `, com ${plural(r.telas, 'tela aberta', 'telas abertas')} agora` : ''}.{#if r.versao}{' '}Versão {r.versao.nome.slice(0, 12)} no ar desde {quando(r.versao.desde).toLowerCase()}.{/if}</p>
-        <p class="apoio">{total} clínicas no total{r.clientes.implantacao ? `, ${r.clientes.implantacao} chegando` : ''}{r.clientes.suspensa ? `, ${plural(r.clientes.suspensa, 'suspensa', 'suspensas')}` : ''}.{#if erro} <span class="erro">Sem notícia nova: {erro}</span>{/if}</p>
-      </div>
-      <a class="folga carta" href="#sistema/disponibilidade" aria-label="Ver a disponibilidade"><Folga f={r.meta} /></a>
+      <h2 class={{ mal }}>{mal ? 'Algo precisa de você agora.' : fila.length ? `${plural(fila.length, 'coisa pede', 'coisas pedem')} você.` : 'Nada espera por você.'}</h2>
+      <p class="diz">{plural(r.hoje.pessoas, 'pessoa', 'pessoas')} de {plural(r.hoje.clinicas, 'clínica', 'clínicas')} usaram a Silvea hoje. {total} clínicas no total{r.clientes.implantacao ? `, ${r.clientes.implantacao} chegando` : ''}{r.clientes.suspensa ? `, ${plural(r.clientes.suspensa, 'suspensa', 'suspensas')}` : ''}.{#if erro} <span class="erro">Sem notícia nova: {erro}</span>{/if}</p>
     </section>
 
-    <section aria-label="O que pede alguém"><h3>Pede alguém{#if fila.length}<span class="n">{fila.length}</span>{/if}</h3>
-      {#if fila.length}<ul class="fila">{#each fila as f, i (f.h + f.t)}<li class={['sobe', f.tom]} style:--i={i}><a href="#{f.h}"><span class="cresce"><b>{f.t}</b><small>{f.s}</small></span><span class="faz">{f.faz}</span></a></li>{/each}</ul>
-      {:else}<p class="nada">Nada espera por você agora.</p>{/if}
-    </section>
+    {#if fila.length}<section aria-label="O que pede você"><ul class="fila">{#each fila as f, i (f.h + f.t)}<li class={['sobe', f.tom]} style:--i={i}><a href="#{f.h}"><span class="cresce"><b>{f.t}</b><small>{f.s}</small></span><span class="faz">{f.faz}</span></a></li>{/each}</ul></section>{/if}
+
+    {#if mes}<section><h3>O dinheiro de {nomeMes(mes.mes)}</h3><dl class="numeros tres">
+      <a href="#cobranca"><dt>Entrou</dt><dd>{reais(mes.recebido)}</dd><small>{mes.gasto ? `Gastos do mês: ${reais(mes.gasto)}` : 'Mensalidades já pagas'}</small></a>
+      <a href="#cobranca"><dt>Falta entrar</dt><dd>{reais(dinheiro.v!.hoje.a_receber + dinheiro.v!.hoje.atrasado)}</dd><small class={{ ruim: dinheiro.v!.hoje.atrasado > 0 }}>{dinheiro.v!.hoje.atrasado ? `${reais(dinheiro.v!.hoje.atrasado)} já ${dinheiro.v!.hoje.atrasado === 100 ? 'venceu' : 'venceram'}` : 'Nada atrasado'}</small></a>
+      {#if proximo}<a href="#receita/adiante"><dt>Vai entrar em {nomeMes(proximo.mes)}</dt><dd>{reais(proximo.certo)}</dd><small>Com quem já está hoje</small></a>{/if}</dl></section>
+    {:else if dinheiro.erro}<p class="erro" role="alert">{dinheiro.erro} <button class="bt link" onclick={dinheiro.olha}>Tentar de novo</button></p>{/if}
+
+    <section class="maquina"><div class="cresce"><h3>O sistema</h3><p class="apoio">{r.incidentes.length ? 'No ar, com algo para olhar' : 'Tudo no ar'}{r.telas ? `, com ${plural(r.telas, 'tela aberta', 'telas abertas')} agora` : ''}.{#if r.versao}{' '}Versão {r.versao.nome.slice(0, 12)} desde {quando(r.versao.desde).toLowerCase()}.{/if}</p></div>
+      <a class="folga carta" href="#sistema/disponibilidade" aria-label="Ver a disponibilidade"><Folga f={r.meta} /></a></section>
 
     <Dia24 {planos} />
 
@@ -66,7 +71,7 @@
 
     <div class="dois-lados">
       <section class="bandeja"><header><h3 class="cresce">Erros que mais acontecem</h3><a class="bt solto" href="#erros">Ver todos</a></header><div class="miolo solto">
-        {#if r.piores.length}<ul class="lista">{#each r.piores as e (e.id)}<li><a href="#erros/{e.id}"><span class="cresce"><b class="corta">{e.titulo}</b><small class="corta">{ORIGENS[e.origem as OrigemErro]}, {e.onde}</small></span><span class="fim"><b>{milhar(e.vezes)}</b><small>{e.clinicas ? plural(e.clinicas, 'clínica', 'clínicas') : ha(e.ultima)}</small></span></a></li>{/each}</ul>
+        {#if r.piores.length}<ul class="lista">{#each r.piores as e (e.id)}<li><a href="#erros/{e.id}"><span class="cresce"><b class="corta">{tituloDe(e)}</b><small class="corta">{e.titulo}</small></span><span class="fim"><b>{milhar(e.vezes)}</b><small>{e.clinicas ? plural(e.clinicas, 'clínica', 'clínicas') : ha(e.ultima)}</small></span></a></li>{/each}</ul>
         {:else}<p class="nada">Nenhum erro aberto em 24 horas.</p>{/if}
       </div></section>
       <section class="bandeja"><header><h3 class="cresce">O que a equipe mudou</h3><a class="bt solto" href="#auditoria">Ver a auditoria</a></header><div class="miolo solto">
@@ -85,10 +90,19 @@
     max-width: 1320px;
     padding-top: 28px;
   }
-  .alto {
+  .maquina {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 32px;
+    gap: 12px 32px;
+    padding-top: 24px;
+    border-top: 1px solid var(--linha);
+  }
+  .maquina .cresce {
+    min-width: 220px;
+  }
+  .maquina h3 {
+    margin-bottom: 2px;
   }
   h2 {
     font-size: clamp(26px, 3.2vw, 38px);
@@ -106,7 +120,7 @@
     line-height: 1.5;
   }
   .folga {
-    flex: none;
+    max-width: 100%;
     padding: 14px 20px 14px 16px;
     border: 1px solid var(--linha);
     border-radius: var(--r-g);
@@ -119,18 +133,6 @@
   .bandeja h3 {
     margin: 0;
     font-size: 13.5px;
-  }
-  .n {
-    display: inline-block;
-    min-width: 20px;
-    margin-left: 8px;
-    padding: 0 6px;
-    border-radius: 6px;
-    background: var(--cor);
-    color: var(--sobre-cor);
-    font-size: 12px;
-    line-height: 20px;
-    text-align: center;
   }
   .fila {
     border: 1px solid var(--linha);
@@ -183,13 +185,13 @@
     padding: 14px;
     color: var(--tinta-2);
   }
-  section > .nada {
-    padding: 0;
-  }
   .numeros {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     border-block: 1px solid var(--linha);
+  }
+  .tres {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .numeros a {
     padding: 16px 18px;
@@ -251,22 +253,36 @@
     flex: none;
   }
   @media (max-width: 1000px) {
-    .alto {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 18px;
-    }
     .dois-lados {
       grid-template-columns: minmax(0, 1fr);
     }
-    .numeros {
+    .numeros:not(.tres) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .numeros a:nth-child(3) {
+    .numeros:not(.tres) a:nth-child(3) {
       border-left: 0;
     }
-    .numeros a:nth-child(n + 3) {
+    .numeros:not(.tres) a:nth-child(n + 3) {
       border-top: 1px solid var(--linha);
+    }
+  }
+  @media (max-width: 760px) {
+    .tres {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tres a {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
+      padding: 10px 4px;
+    }
+    .tres a + a {
+      border-top: 1px solid var(--linha);
+      border-left: 0;
+    }
+    .tres dd {
+      grid-row: span 2;
+      font-size: 21px;
     }
   }
 </style>

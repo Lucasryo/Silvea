@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dizTroca, estado, pede, planoCom, resumeAssinantes, valorVelho, type Assinante } from './assinaturas';
+import { dizTroca, estado, pede, planoCom, resumeAssinantes, semResposta, valorVelho, type Assinante } from './assinaturas';
 import { conta, quemFez } from './dados';
 
 const um = (x: Partial<Assinante> = {}): Assinante => ({ clinica: 'c', nome: 'Lumiar', situacao: 'ativa', plano: 'Clínica', valor: 22200, valor_contrato: 22200, como: 'cartao', final: '4242', cobra_em: null, pago_ate: null, cancela_em: null, atrasada_desde: null, dias_atraso: 0, pode_leitura: false, leitura_em: null, so_leitura: false, a_mais: 0, troca: null, falhas: 0, visto_em: null, versao: 1, ...x });
@@ -11,6 +11,11 @@ describe('as assinaturas no painel', () => {
     expect(pede(um({ situacao: 'atrasada', dias_atraso: 9, pode_leitura: true, leitura_em: '2027-01-04T06:00:00Z' }))).toBe(false);
     expect(pede(um({ valor_contrato: 33300 }))).toBe(true);
     expect(valorVelho(um({ situacao: 'cancelada', valor_contrato: 33300 }))).toBe(false);
+  });
+  it('quem o Stripe não responde há três vezes também pede alguém', () => {
+    expect(pede(um({ falhas: 2 }))).toBe(false);
+    expect(semResposta(um({ falhas: 3 })) && pede(um({ falhas: 3 }))).toBe(true);
+    expect(resumeAssinantes([um({ falhas: 4 }), um()])).toBe('1 sem resposta do Stripe.');
   });
   it('diz o estado com palavra, nunca só com cor', () => {
     expect(estado(um({ situacao: 'atrasada', dias_atraso: 1 })).t).toBe('Atrasada há 1 dia');
