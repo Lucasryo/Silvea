@@ -33,6 +33,7 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | "Ok" no campo O que foi feito de uma ocorrência dava erro interno. Agora a tela diz que falta contar o que foi feito. | `vigilancia`: `vigilancia.rs` |
 | O mesmo pedido enviado duas vezes ao mesmo tempo, ou duas gravações que se travaram, dizia "Nada foi salvo", mesmo com um dos dois guardado. Agora a tela tenta de novo sozinha, e a resposta é o que ficou. | `imagens`: `dois_toques_juntos_fazem_um_pedido_so` |
 | Uma mensagem com o ano errado se guardava, e a lista de mensagens não abria mais para a clínica inteira. Na agenda, o último dia do calendário dava erro interno. | `operacao`: `mensagem_espera_a_hora_da_clinica`; `agenda`: `encaixe_diz_quem_atrasa` |
+| A folha de infusão se assinava sem registro no conselho, que a receita e o documento já exigiam | `clinico`: `folha_sem_registro_no_conselho_nao_se_assina` |
 
 ## Sistema inteiro, até a migração 0110
 
