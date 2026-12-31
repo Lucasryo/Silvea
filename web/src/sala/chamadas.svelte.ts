@@ -1,3 +1,4 @@
+import { pal } from '../areas/palavras.svelte';
 import { vigia } from '../dinheiro/fonte.svelte';
 import { le, pede, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
@@ -45,7 +46,7 @@ class Chamadas {
     try {
       const c = await pede<Chamada>('POST', '/chamadas', { id: uuid7(), compromisso_id }, { repete: true });
       this.de = new Map(this.de).set(compromisso_id, c);
-      avisos.mostra(this.televisao ? `${nome} na tela da sala` : `A equipe já vê que é a vez de ${nome}`, () => void this.tira(c), 'Tirar');
+      avisos.mostra(this.televisao ? `${nome} na tela da sala` : pal.sozinho ? `Quem acompanha pelo celular já vê que é a vez de ${nome}` : `A equipe já vê que é a vez de ${nome}`, () => void this.tira(c), 'Tirar');
     } catch (e) {
       avisos.ruim(recado(e));
     }
