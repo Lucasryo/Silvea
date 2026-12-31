@@ -59,7 +59,7 @@
   let controle = $state<HTMLElement>();
   const f = new Fonte(async () => {
     const m = mes;
-    const r = await tudo<Lancamento, Lista<Lancamento> & { somas: SomasCaixa }>(`/caixa?de=${primeiroDia(m)}&ate=${ultimoDia(m)}`);
+    const r = await tudo<Lancamento, Lista<Lancamento> & { somas: SomasCaixa }>(`/caixa?de=${primeiroDia(m)}&ate=${ultimoDia(m)}&limite=3000`);
     return { mes: m, itens: r.itens, s: r.primeira.somas };
   });
   onMount(() => {

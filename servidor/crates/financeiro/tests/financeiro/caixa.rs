@@ -238,6 +238,16 @@ async fn caixa_confere_o_pedido_e_pagina(dono: PgPool) {
     ids.sort();
     ids.dedup();
     assert_eq!(ids.len(), 150);
+    // A tela do caixa pede o mês inteiro de uma vez: as mesmas linhas, na mesma ordem. Pedido torto não estoura.
+    let inteiro = p.certo(Financeiro, "GET", &format!("{r}&limite=3000"), Value::Null).await;
+    let em_partes: Vec<_> =
+        [&um, &dois].iter().flat_map(|l| l["itens"].as_array().unwrap()).cloned().collect();
+    assert_eq!((&inteiro["itens"], &inteiro["cursor"]), (&json!(em_partes), &Value::Null));
+    assert_eq!(inteiro["somas"], um["somas"]);
+    for (limite, vem) in [(0, 1), (40, 40), (65_535, 150)] {
+        let v = p.certo(Financeiro, "GET", &format!("{r}&limite={limite}"), Value::Null).await;
+        assert_eq!(v["itens"].as_array().unwrap().len(), vem, "limite {limite}");
+    }
     assert_eq!(um["itens"][0]["atrasado"], true);
     let conta = "/caixa/maiores?de=2026-05-01&ate=2026-05-31&tipo=entrada&situacao=previsto";
     let m = p.certo(Financeiro, "GET", conta, Value::Null).await;

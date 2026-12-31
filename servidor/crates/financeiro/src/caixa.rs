@@ -24,7 +24,9 @@ use crate::{
     },
 };
 
-const PAGINA: u8 = 100;
+const PAGINA: u16 = 100;
+/// O mês inteiro de uma clínica grande numa ida só: na internet lenta, cada página é uma espera.
+const PAGINA_MAIOR: u16 = 3_000;
 const FORMAS: [&str; 7] = ["pix", "credito", "debito", "dinheiro", "boleto", "convenio", "transferencia"];
 
 #[derive(Serialize, FromRow)]
@@ -114,6 +116,8 @@ pub struct Periodo {
     de: Dia,
     ate: Dia,
     cursor: Option<Uuid>,
+    /// Quantas linhas por página. Sem isto, cem.
+    limite: Option<u16>,
     /// Só o que é deste paciente, nas linhas e nas somas.
     paciente_id: Option<Uuid>,
 }
@@ -142,6 +146,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Period
     if !(0..=366).contains(&(q.ate.0 - q.de.0).whole_days()) {
         return Err(Erro::invalido("periodo_invalido", "Escolha um período de até um ano."));
     }
+    let limite = q.limite.unwrap_or(PAGINA).clamp(1, PAGINA_MAIOR);
     let mut tx = app.tx(&s).await?;
     let itens = sqlx::query_as::<_, Lancamento>(concat!(
         colunas!(),
@@ -154,7 +159,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Period
     .bind(q.de)
     .bind(q.ate)
     .bind(q.cursor)
-    .bind(i64::from(PAGINA) + 1)
+    .bind(i64::from(limite) + 1)
     .bind(q.paciente_id)
     .fetch_all(&mut *tx)
     .await?;
@@ -172,7 +177,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Period
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(Caixa { lista: Lista::corta(itens, PAGINA.into(), |l| l.id), somas }))
+    Ok(Json(Caixa { lista: Lista::corta(itens, limite.into(), |l| l.id), somas }))
 }
 
 #[derive(Deserialize)]

@@ -26,7 +26,7 @@
   let acha = $state('');
   const f = new Fonte(async () => {
     const m = mes;
-    return { mes: m, itens: (await tudo<Recibo>(`/recibos?de=${primeiroDia(m)}&ate=${ultimoDia(m)}`)).itens };
+    return { mes: m, itens: (await tudo<Recibo>(`/recibos?de=${primeiroDia(m)}&ate=${ultimoDia(m)}&limite=3000`)).itens };
   });
   $effect(() => {
     void mes;

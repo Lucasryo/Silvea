@@ -28,7 +28,9 @@ use uuid::Uuid;
 
 use crate::tipos::{Dia, Hora, Lista, com_pin, de_quem, do_balcao, exige, motivo, registra, traduz};
 
-const PAGINA: u8 = 50;
+const PAGINA: u16 = 50;
+/// O mês inteiro de uma clínica grande numa ida só, como no caixa.
+const PAGINA_MAIOR: u16 = 3_000;
 /// Quantos pagamentos cabem num recibo só.
 const PAGAMENTOS: usize = 50;
 
@@ -99,6 +101,8 @@ pub struct Filtro {
     de: Option<Dia>,
     ate: Option<Dia>,
     cursor: Option<Uuid>,
+    /// Quantos por página. Sem isto, cinquenta.
+    limite: Option<u16>,
 }
 
 pub async fn lista(
@@ -112,6 +116,7 @@ pub async fn lista(
     } else {
         s.exige(Permissao::VerFinanceiro)?;
     }
+    let limite = f.limite.unwrap_or(PAGINA).clamp(1, PAGINA_MAIOR);
     let mut tx = app.tx(&s).await?;
     let itens: Vec<Item> = sqlx::query_as(concat!(
         colunas!(),
@@ -125,11 +130,11 @@ pub async fn lista(
     .bind(f.de)
     .bind(f.ate)
     .bind(f.cursor)
-    .bind(i64::from(PAGINA) + 1)
+    .bind(i64::from(limite) + 1)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(Lista::corta(itens, PAGINA.into(), |i| i.id)))
+    Ok(Json(Lista::corta(itens, limite.into(), |i| i.id)))
 }
 
 async fn le(tx: &mut Tx, id: Uuid) -> Resposta<Item> {
