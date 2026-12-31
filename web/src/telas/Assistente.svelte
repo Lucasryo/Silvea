@@ -383,8 +383,9 @@
     gap: 14px;
   }
   /* Só a gota à vista se mexe: numa conversa comprida, as de cima pesavam em cada tecla. O tamanho dela é fixo, então nada
-     pula. A folga em volta guarda a sombra e o respingo, que passam da borda. */
+     pula. A folga em volta guarda a sombra e o respingo, que passam da borda, e não toma o toque da linha ao lado. */
   .quem {
+    pointer-events: none;
     margin: -14px;
     padding: 16px 14px 14px;
     contain-intrinsic-size: 26px 26px;
