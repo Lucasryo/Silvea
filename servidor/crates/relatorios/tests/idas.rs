@@ -20,8 +20,15 @@ impl tracing::Subscriber for Idas {
     fn enabled(&self, m: &tracing::Metadata<'_>) -> bool {
         m.target() == "sqlx::query"
     }
-    fn event(&self, _: &tracing::Event<'_>) {
-        self.0.fetch_add(1, Ordering::Relaxed);
+    fn event(&self, e: &tracing::Event<'_>) {
+        // Conexão que nasce no meio da conta traz o preparo dela: não é ida do pedido.
+        let mut preparo = false;
+        e.record(&mut |c: &tracing::field::Field, v: &dyn std::fmt::Debug| {
+            preparo |= c.name() == "summary" && format!("{v:?}").contains("set role");
+        });
+        if !preparo {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
     }
     fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
         tracing::span::Id::from_u64(1)
