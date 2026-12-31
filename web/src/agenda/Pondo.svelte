@@ -30,6 +30,7 @@
   });
 </script>
 
+<div class="folga" aria-hidden="true"></div>
 <div class="pondo" role="group" aria-label="Horário novo de {nome}">
   <div class="linha"><span class="cresce" role="status">Toque no horário novo de <b>{nome}</b>{#if perto.length}, ou escolha um destes{/if}</span><button class="bt" onclick={ondesiste}>Desistir</button></div>
   {#if perto.length}
@@ -38,6 +39,10 @@
 </div>
 
 <style>
+  /* A barra fica por cima do fim do dia: a página ganha o tamanho dela, e os últimos horários sobem. */
+  .folga {
+    height: 124px;
+  }
   .pondo {
     position: fixed;
     left: 50%;

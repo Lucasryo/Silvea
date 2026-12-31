@@ -213,12 +213,13 @@
   }
   /* Falta espaço: quem encolhe é o recado, não o dia. */
   .cab p {
-    flex-shrink: 99;
     margin-left: auto;
     color: var(--tinta-3);
     font-size: 12.5px;
   }
   .cab h2 {
+    flex: none;
+    max-width: 100%;
     font-size: 14px;
     letter-spacing: normal;
   }

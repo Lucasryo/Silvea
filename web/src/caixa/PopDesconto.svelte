@@ -27,7 +27,7 @@
       // Errou o PIN: a conta que nasceu na primeira vez é a mesma da segunda.
       nasceu ??= abre ? await abre() : null;
       const c = nasceu ?? { id: l.id!, versao: l.versao! };
-      const r = await pede<Lancamento>('POST', `/caixa/${c.id}/desconto`, { versao: c.versao, valor, motivo: motivo.trim(), pin });
+      const r = await pede<Lancamento>('POST', `/caixa/${c.id}/desconto`, { versao: c.versao, valor, motivo: motivo.trim(), pin }, { repete: true });
       onmudou();
       fecha();
       avisos.mostra(valor ? `${l.descricao}: ${reais(valor)} de desconto, fica ${reais(r.valor)}` : `${l.descricao}: sem desconto, volta para ${reais(r.valor)}`);

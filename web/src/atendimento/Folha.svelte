@@ -872,6 +872,10 @@
     font-size: 13px;
     font-weight: 600;
   }
+  /* Com pendência do convênio ao lado, "Tudo no lugar" seria mentira. */
+  .fecho:has(:global(.frase)) .tudo {
+    display: none;
+  }
   .falta {
     color: var(--atencao);
     font-size: 13px;

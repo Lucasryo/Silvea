@@ -166,6 +166,12 @@
     vem?.focus({ preventScroll: true });
   }
 
+  /** A ficha nasceu e o botão dela sumiu: no computador o cursor já espera no serviço, e no celular o teclado não abre. */
+  async function aoServico(): Promise<void> {
+    await tick();
+    ((matchMedia('(pointer: fine)').matches && document.querySelector<HTMLElement>('#marcar .acha.surge input')) || vem)?.focus({ preventScroll: true });
+  }
+
   $effect(() => {
     onsombra(!espera && (dia === visao.dia || visao.modo === 'semana') ? { chave: visao.modo === 'semana' ? dia : visao.por === 'prof' ? prof : (salaFinal ?? ''), de: min, ate: min + dur } : null);
     return () => onsombra(null);
@@ -249,7 +255,7 @@
 <Pop capa="agenda" titulo={nova !== null ? 'Ficha nova' : espera ? 'Marcar' : curto ? `Marcar ${diaFalado(dia, sessao.hoje)}, às ${hora(min)}` : `Marcar às ${hora(min)}`} sub={nova !== null ? (pal.bicho ? 'O nome do animal e o do tutor já bastam.' : 'O nome já basta para começar.') : curto ? '' : espera ? alta(diaFalado(dia, sessao.hoje)) : `${alta(diaFalado(dia, sessao.hoje))}, ${agenda.prof(prof)?.curto ?? ''}${agenda.salas.length > 1 ? `, ${agenda.nomeSala(salaFinal).toLowerCase()}` : ''}`} {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     {#if nova !== null}
-      <NovoPaciente nome={nova} curto={Boolean(ini.novo) && !pal.bicho} botao={ini.novo ? 'Seguir' : 'Criar a ficha'} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} />
+      <NovoPaciente nome={nova} curto={Boolean(ini.novo) && !pal.bicho} botao={ini.novo ? 'Seguir' : 'Criar a ficha'} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; void aoServico(); }} />
     {:else}
       <form id="marcar" class="pilha" onsubmit={(e) => marca(e, fecha)}>
         {#key refaz}<div class="vem" data-mao bind:this={vem} tabindex="-1" role="group" aria-label={pal.Um}>

@@ -8,6 +8,7 @@
   let casa: HTMLDivElement;
   let caixa: HTMLDivElement;
   let carta: HTMLElement | null = null;
+  let pe: Element | null = null;
   /** Com janela aberta o leitor de tela não ouve nada fora dela: o próprio recado, lá dentro, é o aviso. */
   let naJanela = $state(false);
   /**
@@ -16,6 +17,9 @@
    */
   function desvia(): void {
     caixa.classList.remove('alto');
+    // O pé da consulta quebra em duas linhas, e no celular a receita prende o Assinar: vale a altura que ele tem agora.
+    const topo = pe?.isConnected && getComputedStyle(pe).position === 'sticky' ? innerHeight - pe.getBoundingClientRect().top : 0;
+    caixa.style.bottom = topo > 0 ? `${topo + 12}px` : '';
     const j = carta, r = caixa.getBoundingClientRect();
     caixa.classList.toggle('alto', Boolean(j && j.offsetTop + j.offsetHeight > r.top && j.offsetTop < r.bottom && j.offsetLeft < r.right && j.offsetLeft + j.offsetWidth > r.left));
   }
@@ -24,7 +28,9 @@
   /** Sobe para a camada de cima, dentro da janela aberta: fora dela o recado aparece, mas não aceita toque. */
   function aloja(): void {
     const onde = palco(document.querySelectorAll('dialog'), document.activeElement) ?? casa;
-    if (caixa.parentElement === onde && caixa.matches(':popover-open')) return;
+    const p = document.querySelector('footer.pe') ?? document.querySelector('.pagina .assina');
+    if (caixa.parentElement === onde && caixa.matches(':popover-open') && p === pe) return;
+    pe = p;
     const foco = caixa.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
     if (caixa.matches(':popover-open')) caixa.hidePopover();
     onde.append(caixa);
@@ -33,6 +39,7 @@
     naJanela = onde !== casa;
     carta = onde === casa ? null : onde.querySelector<HTMLElement>('.carta-pop');
     if (carta) olhoDaCarta.observe(carta);
+    if (pe) olhoDaCarta.observe(pe);
     requestAnimationFrame(desvia);
     foco?.focus({ preventScroll: true });
   }
@@ -110,12 +117,6 @@
   @media (max-width: 900px) {
     :global(body:has(nav.barra)) .recado:not(:global(.alto)) {
       bottom: calc(74px + env(safe-area-inset-bottom));
-    }
-  }
-  /* Na consulta, o pé tem Receita, Documento e Encerrar: o recado fica acima deles. */
-  @media (min-width: 761px) {
-    :global(body:has(footer.pe)) .recado:not(:global(.alto)) {
-      bottom: calc(76px + var(--menu));
     }
   }
   @media (max-width: 760px) {
