@@ -381,10 +381,12 @@ mod testes {
             espera: None,
         };
         let b = Banca::nova_com(dono, |app| {
-            Router::new()
-                .route("/fora", get(async move || fora().into_response()))
-                .route("/cheio", get(async || Erro::Cheio.into_response()))
-                .layer(from_fn_with_state(app, mede))
+            // Sem rota escrita: o muro lê as rotas do código, e estas não existem no ar.
+            let responde = async move |u: axum::http::Uri| match u.path() {
+                "/fora" => fora().into_response(),
+                _ => Erro::Cheio.into_response(),
+            };
+            Router::new().fallback(responde).layer(from_fn_with_state(app, mede))
         })
         .await;
         assert_eq!(b.pede_com("lumiar", None, "GET", "/fora", None).await.0, 503);
