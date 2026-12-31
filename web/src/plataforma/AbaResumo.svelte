@@ -97,7 +97,7 @@
   <dl class="dez">
     <div><dt>Pagamento</dt><dd><span><span class={['etiqueta', dia.tom]}>{dia.t}</span>{#if c.em_dia?.mes}<small>{reais(precoReal(c, planos))} por mês, no {c.plano.nome}{c.em_dia.sozinha ? ', no cartão' : ''}{c.desconto ? ', com desconto' : ''}</small>{:else}<small>Plano {c.plano.nome}, {reais(precoReal(c, planos))} por mês</small>{/if}</span><button class="bt solto" onclick={() => leva('dinheiro')}>Ver</button></dd></div>
     <div><dt>Quem usa</dt><dd><span><b>{ate ? `${c.usuarios} de ${plural(ate, 'pessoa', 'pessoas')}` : plural(c.usuarios, 'pessoa', 'pessoas')}</b><small>Último uso: {usou(c, agora).toLowerCase()}{c.a_mais ? `. Paga ${c.a_mais} a mais` : ''}</small></span></dd></div>
-    <div><dt>O que falta</dt><dd>{#if pede_se.length}<ul>{#each pede_se as x (x.t)}<li><span>{x.t}</span><button class="bt" onclick={() => leva(x.v, x.abre)}>{x.faz}</button></li>{/each}</ul>{:else}<span>Nada. Tudo em dia.</span>{/if}</dd></div>
+    <div><dt>O que falta</dt><dd>{#if pede_se.length}<ul>{#each pede_se as x (x.t)}<li><span>{x.t}</span><button class="bt" onclick={() => leva(x.v, x.abre)}>{x.faz}</button></li>{/each}</ul>{:else}<span>{dia.tom === 'critico' ? 'Só o pagamento.' : 'Nada. Tudo em dia.'}</span>{/if}</dd></div>
   </dl>
   {#if posso('clientes', 'cobranca')}<div class="linha quebra" role="group" aria-label="Fazer agora">
     {#if posso('cobranca') && !c.desconto}<button class="bt" onclick={() => leva('dinheiro', 'desconto')}>Dar desconto</button>{/if}
