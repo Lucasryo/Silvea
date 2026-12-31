@@ -66,20 +66,26 @@ pub async fn caminho(
     let J(v): J<Value> = sqlx::query_scalar(concat!(
         "with ",
         sem_conta!(),
-        ", l as (select p.convenio_id, p.valor - p.abatido as valor, p.recebido_em, e.paga_ate, h.hoje, \
+        // O prazo conta feriado dia a dia: uma vez por convênio e dia, e não por linha.
+        ", prazos as materialized (select d.convenio_id, d.dia, prazo_de(d.clinica_id, d.dia, v.enviar_em, \
+             v.dias_uteis, v.cai_no_util) as ate from (select distinct clinica_id, convenio_id, dia from \
+             producao where convenio_id is not null and situacao = 'aguarda' and entrega_id is null and \
+             ($2::date is null or (dia >= $2 and dia < $2 + interval '1 month'))) d \
+             join convenios v on v.id = d.convenio_id), \
+         l as (select p.convenio_id, p.valor - p.abatido as valor, p.recebido_em, e.paga_ate, h.hoje, \
              case when p.situacao = 'recebido' then 'pago' when p.entrega_id is not null or p.lancamento_id \
-             is not null then 'enviado' else 'feito' end as parada, \
-             case when p.situacao = 'aguarda' and p.entrega_id is null then prazo_de(p.clinica_id, p.dia, \
-             v.enviar_em, v.dias_uteis, v.cai_no_util) end as envia_ate, \
+             is not null then 'enviado' else 'feito' end as parada, x.ate as envia_ate, \
              p.situacao = 'aguarda' and p.entrega_id is null and coalesce(s.pede_senha, false) and p.senha \
              is null as sem_senha \
            from h join producao p on p.convenio_id is not null and p.situacao in ('aguarda','recebido') \
              and (case when $2::date is null then p.situacao = 'aguarda' or p.recebido_em >= \
              date_trunc('month', h.hoje) \
                        else p.dia >= $2 and p.dia < $2 + interval '1 month' end) \
-           join convenios v on v.id = p.convenio_id left join convenio_entregas e on e.id = p.entrega_id \
+           left join convenio_entregas e on e.id = p.entrega_id \
            left join convenio_servicos s on s.convenio_id = p.convenio_id and s.procedimento_id = \
-           p.procedimento_id), \
+           p.procedimento_id \
+           left join prazos x on x.convenio_id = p.convenio_id and x.dia = p.dia and p.situacao = \
+           'aguarda' and p.entrega_id is null), \
          g as (select g.convenio_id, g.valor, g.situacao, g.contesta_ate, g.responde_ate, h.hoje, g.valor - \
          g.recuperado as falta \
            from h join glosas g on g.situacao in ('aberta','recorrida','perdida') join producao p on p.id = \
