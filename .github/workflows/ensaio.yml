@@ -36,13 +36,9 @@ jobs:
           # Na main, a imagem é a que vai para o ar. Nos ramos, a mesma receita com menos otimização: o que se ensaia ali
           # é instalar, trocar de versão e voltar, e a última otimização sozinha leva mais tempo do que os dois ensaios.
           build-args: |
-            LTO=${{ github.ref == 'refs/heads/main' && 'thin' || 'off' }}
-            PEDACOS=${{ github.ref == 'refs/heads/main' && 1 || 16 }}
-            NOSSO=${{ github.ref == 'refs/heads/main' && 3 || 1 }}
-          cache-from: |
-            type=gha
-            type=gha,scope=leve
-          cache-to: type=gha,mode=max${{ github.ref != 'refs/heads/main' && ',scope=leve' || '' }}
+            LTO=thin
+            PEDACOS=1
+            NOSSO=3
       # O ramo novo só enxerga o que a main guardou: ela deixa pronta também a etapa de dependências deles.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         if: github.ref == 'refs/heads/main'
