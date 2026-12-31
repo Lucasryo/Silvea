@@ -190,7 +190,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Dizer que a conta não se repete | `extrato.nao_repete` | Leve | A pergunta volta, e os vencimentos que tinham saído também | | |
 | Guardar a taxa combinada | `extrato.combinou` | Leve | A taxa de antes | | |
 | Conferir a gaveta | `caixa.conferiu_gaveta` | Leve | A conta sai da folha do dia, e a anterior volta | | |
-| Cancelar | `caixa.cancelou` | Forte | O lançamento volta como estava | | Mês fechado |
+| Cancelar | `caixa.cancelou` | Forte | O lançamento volta como estava, e as próximas que saíram junto também | | Mês fechado |
 | Devolver, tudo ou parte | `caixa.devolveu` | Forte | A devolução fica cancelada, e o pagamento volta a valer inteiro | As duas linhas | Mês fechado |
 | Corrigir a forma ou a taxa | `caixa.trocou_a_forma` | Motivo | A forma e a taxa de antes | | Mês fechado |
 | Dividir em formas | `caixa.dividiu` | Motivo | As partes saem, e fica o pagamento único | | Uma parte já foi devolvida |
@@ -253,7 +253,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Ajuste | `ajuste.mudou` | Leve | O valor de antes | | |
 | Horário de funcionamento | `clinica.mudou_o_horario` | Leve | Os dias e horas de antes | | |
 | Feriado | `bloqueio.criou_feriado`, `bloqueio.tirou_feriado` | Leve | Como era antes | | Alguém foi marcado no dia: remarque antes |
-| Regra | `regra.criou`, `regra.mudou`, `regra.mudou_a_ordem` | Leve | A regra de antes | O que ela já fez | |
+| Regra | `regra.criou`, `regra.mudou`, `regra.mudou_a_ordem` | Leve | A regra de antes | O que ela já fez | Já há outra rotina ligada para o mesmo assunto |
 | O que a rotina fez | `regra.desfez_rotina` | Leve | A mensagem volta para a fila e a tarefa para a lista | A que já saiu | Já saiu, ou alguém mexeu depois: a tela diz quantas foram |
 | Mensagem | `mensagem.criou`, `mensagem.aprovou`, `mensagem.cancelou` | Leve | Como estava antes | A que já saiu | Já enviada: mande outra corrigindo |
 | Marcar mensagem como enviada | `mensagem.mandou_por_fora` | Leve | Volta para a lista | Se saiu de verdade, não volta | |
@@ -372,6 +372,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /eu/conferir` | Só destrava a tela. Não muda nada da clínica. |
 | `POST /eu/email/codigo` | Só manda o código para o e-mail da pessoa. |
 | `POST /eu/email/confirmar` | Diz que o e-mail é da pessoa. Mudou o e-mail, confirma o novo. |
+| `POST /eu/email/link` | Diz que o e-mail é da pessoa. Mudou o e-mail, confirma o novo. |
 | `POST /eu/aparelhos/encerrar` | Para voltar naquele aparelho, entre de novo. |
 | `POST /equipe/{id}/senha` | Segredo não se guarda para voltar. Dê outra senha, ou a pessoa troca na conta dela. |
 | `POST /acessos/encerrar` | A pessoa entra de novo com a senha dela. |
@@ -395,6 +396,8 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /plataforma/clinicas` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `PATCH /plataforma/clinicas/{id}` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `PUT /plataforma/planos/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PUT /plataforma/dados` | É do painel da Silvea, fora de qualquer clínica. A própria tela volta ao que era, e fica no histórico de lá. |
+| `PUT /plataforma/site/planos` | É do painel da Silvea, fora de qualquer clínica. A própria tela volta ao que era, e fica no histórico de lá. |
 | `PUT /plataforma/clinicas/{id}/areas` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. Nada se desliga na clínica. |
 | `POST /plataforma/clinicas/{id}/anotar` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
 | `PUT /plataforma/clinicas/{id}/recursos/{modulo}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
@@ -452,12 +455,14 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /abertura/endereco` | Só confere se o endereço está livre. Não guarda nada. |
 | `POST /abertura/cupom` | Só confere o código e mostra quanto fica. Não guarda nada. |
 | `POST /abertura/criar` | A clínica nasce. O painel suspende ou encerra, e o histórico dela começa ali. |
+| `POST /abertura/achar` | Só manda um e-mail a quem já entra na clínica. |
 | `POST /abertura/pedido` | Só avisa a Silvea. Recusar tira da fila. |
 | `POST /assinatura/pagar` | Só abre a página de pagamento. Saiu sem pagar, nada acontece. |
 | `POST /assinatura/conferir` | Só pergunta se o pagamento entrou. |
 | `POST /assinatura/mudar/conta` | Só faz a conta da troca de plano. |
 | `POST /assinatura/mudar` | A marcada se desiste na mesma tela. A que subiu já foi paga: mudar de novo é outra troca. |
 | `DELETE /assinatura/mudar` | Mudar outra vez marca de novo. |
+| `POST /termos/aceitar` | O aceite é prova, com a versão, a hora e quem aceitou. |
 | `POST /assinatura/cupom` | Só guarda o cupom para quando assinar, e tirar é na mesma tela. |
 | `DELETE /assinatura/cupom` | Digitar de novo guarda outra vez. |
 | `POST /assinatura/portal` | Só abre a página do cartão e dos recibos. |

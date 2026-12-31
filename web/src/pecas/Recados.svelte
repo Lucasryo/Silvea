@@ -1,5 +1,6 @@
 <script lang="ts">
   import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { coberta as cobriu } from '../nucleo/coberta.svelte';
   import { parado } from '../nucleo/parado.svelte';
   import Icone from './Icone.svelte';
   import { palco } from './palco';
@@ -7,35 +8,49 @@
   let casa: HTMLDivElement;
   let caixa: HTMLDivElement;
   let carta: HTMLElement | null = null;
+  let pe: Element | null = null;
+  /** Com janela aberta o leitor de tela não ouve nada fora dela: o próprio recado, lá dentro, é o aviso. */
+  let naJanela = $state(false);
   /**
    * O botão da janela fica no pé dela: se o recado cairia em cima, ele vai para o alto. Vale o lugar de verdade do recado,
    * que na consulta é acima do pé da tela, e o lugar final da carta, sem contar a entrada animada.
    */
   function desvia(): void {
     caixa.classList.remove('alto');
+    // O pé da consulta quebra em duas linhas, e no celular a receita prende o Assinar: vale a altura que ele tem agora.
+    const topo = pe?.isConnected && getComputedStyle(pe).position === 'sticky' ? innerHeight - pe.getBoundingClientRect().top : 0;
+    caixa.style.bottom = topo > 0 ? `${topo + 12}px` : '';
     const j = carta, r = caixa.getBoundingClientRect();
     caixa.classList.toggle('alto', Boolean(j && j.offsetTop + j.offsetHeight > r.top && j.offsetTop < r.bottom && j.offsetLeft < r.right && j.offsetLeft + j.offsetWidth > r.left));
   }
-  // A janela cresce quando a lista dela chega.
-  const olhoDaCarta = new ResizeObserver(desvia);
+  // A janela cresce quando a lista dela chega, e só depois ela mesma se ajeita na tela: vale medir no quadro seguinte também.
+  const olhoDaCarta = new ResizeObserver(() => {
+    desvia();
+    requestAnimationFrame(desvia);
+  });
   /** Sobe para a camada de cima, dentro da janela aberta: fora dela o recado aparece, mas não aceita toque. */
   function aloja(): void {
     const onde = palco(document.querySelectorAll('dialog'), document.activeElement) ?? casa;
-    if (caixa.parentElement === onde && caixa.matches(':popover-open')) return;
+    const p = document.querySelector('footer.pe') ?? document.querySelector('.pagina .assina');
+    if (caixa.parentElement === onde && caixa.matches(':popover-open') && p === pe) return;
+    pe = p;
     const foco = caixa.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
     if (caixa.matches(':popover-open')) caixa.hidePopover();
     onde.append(caixa);
     caixa.showPopover();
     olhoDaCarta.disconnect();
+    naJanela = onde !== casa;
     carta = onde === casa ? null : onde.querySelector<HTMLElement>('.carta-pop');
     if (carta) olhoDaCarta.observe(carta);
+    if (pe) olhoDaCarta.observe(pe);
     requestAnimationFrame(desvia);
     foco?.focus({ preventScroll: true });
   }
   /** Com a tela travada o recado espera: ele pode ter nome de paciente. */
-  const atual = $derived(parado.travada ? null : avisos.atual);
+  const coberta = $derived(parado.travada || cobriu.agora);
+  const atual = $derived(coberta ? null : avisos.atual);
   $effect(() => {
-    if (!parado.travada) return;
+    if (!coberta) return;
     void avisos.atual;
     avisos.segura();
     return () => avisos.segue();
@@ -58,12 +73,12 @@
 </script>
 
 <!-- Fora do papel: um bloco vazio depois da folha pede outra página. -->
-<div role="status" aria-live="polite" class="so-leitor sem-papel">{atual?.texto ?? ''}{!parado.travada && festa.atual ? `${festa.atual.titulo}. ${festa.atual.texto}` : ''}</div>
+<div role="status" aria-live="polite" class="so-leitor sem-papel">{atual?.texto ?? ''}{!coberta && festa.atual ? `${festa.atual.titulo}. ${festa.atual.texto}` : ''}</div>
 <div bind:this={casa} class="sem-papel"><div bind:this={caixa} popover="manual" class="recado">
   {#if atual}
     {#key atual.id}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class={['faixa', { saindo: avisos.saindo }]} onpointerenter={() => avisos.segura()} onpointerleave={() => avisos.segue()}>
+      <div class={['faixa', { saindo: avisos.saindo }]} role={naJanela ? 'alert' : undefined} onpointerenter={() => avisos.segura()} onpointerleave={() => avisos.segue()}>
         {#if atual.tom === 'ruim'}<span class="ruim"><Icone nome="alerta" /></span>{/if}
         <span>{atual.texto}</span>
         {#if atual.acao}<button onclick={() => avisos.age()}>{atual.acao.nome}</button>{/if}
@@ -73,7 +88,7 @@
   {/if}
 </div></div>
 
-{#if festa.atual && !parado.travada}
+{#if festa.atual && !coberta}
   {#key festa.atual}
     <!-- Na camada de cima, senão a comemoração passa por trás do cartão aberto. -->
     <div class="festa" aria-hidden="true" popover="manual" {@attach (no) => (no as HTMLElement).showPopover()}>
@@ -105,12 +120,6 @@
   @media (max-width: 900px) {
     :global(body:has(nav.barra)) .recado:not(:global(.alto)) {
       bottom: calc(74px + env(safe-area-inset-bottom));
-    }
-  }
-  /* Na consulta, o pé tem Receita, Documento e Encerrar: o recado fica acima deles. */
-  @media (min-width: 761px) {
-    :global(body:has(footer.pe)) .recado:not(:global(.alto)) {
-      bottom: calc(76px + var(--menu));
     }
   }
   @media (max-width: 760px) {

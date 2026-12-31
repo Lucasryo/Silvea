@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { FecharPedido } from '../nucleo/pedidos.svelte';
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { instante } from '../nucleo/tempo';
+  import { instante, somaDias } from '../nucleo/tempo';
+  import PorQue from '../dinheiro/PorQue.svelte';
   import type { Dia } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
@@ -11,10 +13,17 @@
   import Marcados from './Marcados.svelte';
   import { visao } from './visao.svelte';
 
-  /** Fecha um pedaço do dia: reunião, manutenção, feriado. */
+  /** Fecha um pedaço do dia, ou vários dias seguidos: reunião, conserto, recesso. */
   const { dia: comeco, de, onfecha, inicial }: { dia: Dia; de: Origem; onfecha: () => void; inicial?: FecharPedido | undefined } = $props();
   // svelte-ignore state_referenced_locally
   let dia = $state(comeco);
+  /** O último dia, quando são vários seguidos. Aí não há hora: fecha cada um inteiro. */
+  let ultimo = $state<Dia | null>(null);
+  const MAXIMO = 60;
+  /** Férias e recesso não duram uma hora: a janela já pede o último dia. Quem já escolheu a hora fica com ela. */
+  $effect(() => {
+    if (/^(férias|recesso)$/i.test(motivo.trim())) untrack(() => !ultimo && !inicial && ini === 720 && fim === 780 && (ultimo = somaDias(dia, 1)));
+  });
   // svelte-ignore state_referenced_locally
   let quem = $state(inicial ? inicial.quem : sessao.eu?.usuario.profissional_id ? `p:${sessao.eu.usuario.profissional_id}` : '');
   // svelte-ignore state_referenced_locally
@@ -36,9 +45,10 @@
     e.preventDefault();
     if (indo) return;
     if (!motivo.trim()) return void (erro = 'Diga o motivo. Ele aparece na grade.');
-    if (ruim || fim <= ini) return void (erro = 'Confira as horas: o fim vem depois do começo.');
+    if (ultimo && (ultimo <= dia || ultimo > somaDias(dia, MAXIMO))) return void (erro = ultimo <= dia ? 'O último dia vem depois do primeiro.' : `Dá para fechar até ${MAXIMO} dias de uma vez.`);
+    if (!ultimo && (ruim || fim <= ini)) return void (erro = 'Confira as horas: o fim vem depois do começo.');
     indo = true;
-    const x = await agenda.fechaHorario({ id: desta, profissional_id: tipo === 'p' ? alvo! : null, sala_id: tipo === 's' ? alvo! : null, inicio: instante(dia, ini, sessao.fuso), fim: instante(dia, fim, sessao.fuso), motivo: motivo.trim(), ...(tem && { manter: true }) });
+    const x = await agenda.fechaHorario({ id: desta, profissional_id: tipo === 'p' ? alvo! : null, sala_id: tipo === 's' ? alvo! : null, inicio: instante(dia, ultimo ? 0 : ini, sessao.fuso), fim: ultimo ? instante(somaDias(ultimo, 1), 0, sessao.fuso) : instante(dia, fim, sessao.fuso), motivo: motivo.trim(), ...(tem && { manter: true }) });
     indo = false;
     if (!x) return fecha();
     // Alguém marcou enquanto esta janela estava aberta: a lista se atualiza, e a pessoa decide de novo.
@@ -51,21 +61,28 @@
 <Pop capa="fecha" titulo="Fechar um horário" sub="Ninguém marca enquanto estiver fechado." {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => salva(e, fecha)}>
-      <label class="campo"><span>Motivo</span><input class="entrada" data-mao data-foco maxlength="120" placeholder="Reunião da equipe" bind:value={motivo} /></label>
+      <PorQue motivos={['Reunião', 'Almoço', 'Compromisso fora', 'Férias', 'Recesso']} bind:valor={motivo} maximo={120} />
       <label class="campo"><span>De quem</span>
         <select class="entrada" data-mao bind:value={quem}><option value="">Clínica inteira</option>
           <optgroup label="Pessoa">{#each agenda.profissionais as p (p.id)}<option value="p:{p.id}">{p.nome}</option>{/each}</optgroup>
           <optgroup label="Sala">{#each agenda.salas as s (s.id)}<option value="s:{s.id}">{s.nome}</option>{/each}</optgroup>
         </select></label>
-      <label class="campo"><span>Dia</span><input class="entrada" data-mao type="date" bind:value={() => dia, (v) => v && (dia = v)} /></label>
-      <div class="dois" data-mao>
+      <div class="dois">
+        <label class="campo"><span>{ultimo ? 'Do dia' : 'Dia'}</span><input class="entrada" data-mao type="date" bind:value={() => dia, (v) => { if (!v) return; if (ultimo && ultimo <= v) ultimo = somaDias(v, 1); dia = v; erro = ''; }} /></label>
+        {#if ultimo}<label class="campo sobe"><span>Até o dia, inclusive</span><input class="entrada" data-mao type="date" min={somaDias(dia, 1)} max={somaDias(dia, MAXIMO)} bind:value={() => ultimo ?? '', (v) => { if (v) ultimo = v; erro = ''; }} /></label>{/if}
+      </div>
+      {#if !ultimo}<div class="dois" data-mao>
         <CampoHora nome="Das" min={ini} ate={1410} onmuda={(m) => { ini = m; if (fim <= m) fim = m + 15; erro = ''; }} onruim={(x) => (ruim = x)} />
         <CampoHora nome="Às" min={fim} de={ini + 5} onmuda={(m) => { fim = m; erro = ''; }} onruim={(x) => (ruim = x)} />
       </div>
-      <button type="button" class="bt" aria-pressed={tudo} onclick={() => { ini = visao.regua.de; fim = visao.regua.ate; }}>O dia inteiro</button>
-      <Marcados {dia} de={ini} ate={fim} prof={tipo === 'p' ? alvo! : null} sala={tipo === 's' ? alvo! : null} onconta={(n) => (tem = n)} />
+      <div class="dois">
+        <button type="button" class="bt" aria-pressed={tudo} onclick={() => { ini = visao.regua.de; fim = visao.regua.ate; erro = ''; }}>O dia inteiro</button>
+        <button type="button" class="bt" onclick={() => { ultimo = somaDias(dia, 1); erro = ''; }}>Vários dias</button>
+      </div>
+      {:else}<button type="button" class="bt" onclick={() => { ultimo = null; erro = ''; }}>É um dia só</button>{/if}
+      <Marcados {dia} ultimo={ultimo && ultimo <= somaDias(dia, MAXIMO) ? ultimo : null} de={ultimo ? 0 : ini} ate={ultimo ? 1440 : fim} prof={tipo === 'p' ? alvo! : null} sala={tipo === 's' ? alvo! : null} onconta={(n) => (tem = n)} />
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <button data-mao-fim class={['bt todo', { tinta: !tem }]} disabled={indo}>{tem ? 'Fechar mesmo assim' : 'Fechar horário'}</button>
+      <button data-mao-fim class={['bt todo', { tinta: !tem }]} disabled={indo}>{tem ? 'Fechar mesmo assim' : ultimo ? 'Fechar estes dias' : 'Fechar horário'}</button>
     </form>
   {/snippet}
 </Pop>

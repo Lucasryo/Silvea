@@ -165,9 +165,13 @@ export class Ficha {
   /** `servico` só conta quando a consulta começou sem horário. Devolve o nome do serviço da recepção, se ele valeu no lugar deste. */
   async encerra(pin: string, servico: Id | '' = ''): Promise<string | null> {
     if (!(await this.guardaTudo())) throw new ErroApi(0, 'sem_conexao', 'O texto ainda não foi salvo. Espere a conexão voltar.');
-    const r = await pede<{ valeu_o_marcado?: string | null }>('POST', `/atendimentos/${this.id}/encerrar`, { versao: this.#fila.versao, pin, ...(servico && { tipo_id: servico }) });
+    const r = await pede<{ valeu_o_marcado?: string | null }>('POST', `/atendimentos/${this.id}/encerrar`, { versao: this.#fila.versao, pin, ...(servico && { tipo_id: servico }) }, { repete: true }).catch((e: unknown) => {
+      // Já estava encerrado: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho. Era o que a pessoa queria.
+      if (ehErro(e, 'encerrado')) return null;
+      throw e;
+    });
     await this.recarrega();
-    return r.valeu_o_marcado ?? null;
+    return r?.valeu_o_marcado ?? null;
   }
   async recarrega(): Promise<void> {
     const a = await le<Atendimento>(`/atendimentos/${this.id}`);

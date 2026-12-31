@@ -147,11 +147,17 @@ export interface ClinicaDaPlataforma {
   passo: number;
   aviso: string | null;
   plano: { id: string; nome: string };
+  /** O que ficou do plano quando ele mudou com a clínica dentro: o limite maior, o recurso que saiu, o preço de antes. */
+  de_antes?: { limites: Record<string, number | null>; leva: string[]; leva_ids: string[]; valor: boolean } | null;
   /** O desconto que ainda vale. */
   desconto?: { valor: number; ate: Dia | null; motivo: string } | null;
+  /** Se pagou o mês, o que ficou de meses antes e os chamados que esperam a Silvea. Sem `mes`, ainda não paga. */
+  em_dia?: { mes: { situacao: 'paga' | 'perdoada' | 'aberta'; em: Dia | null; vence: Dia } | null; sozinha: boolean; /** O cartão de quem assina não passou. */ recusou?: boolean; antes: { meses: number; valor: Centavos; desde: Dia } | null; chamados: number } | null;
   responsavel: string;
   desde: Dia;
   usuarios: number;
+  /** Quantas pessoas cabem hoje, já com o que foi combinado só com ela. Nulo é sem limite. */
+  cabem?: number | null;
   /** Quantas pessoas ela paga além das do plano, e quanto isso soma por mês, no preço do dia da compra. */
   a_mais: number;
   a_mais_valor: Centavos;
@@ -169,5 +175,5 @@ export interface ClinicaDaPlataforma {
   /** Quantas pessoas usaram em cada um dos últimos 14 dias, até hoje. */
   uso: number[];
 }
-export interface Plano { id: string; nome: string; preco: Centavos; usuarios_ate: number | null; /** Por mês, cada pessoa além do limite. Nulo é que este plano não vende. */ pessoa_a_mais: Centavos | null; fora: string[]; versao: number }
+export interface Plano { id: string; nome: string; preco: Centavos; usuarios_ate: number | null; /** Por mês, cada pessoa além do limite. Nulo é que este plano não vende. */ pessoa_a_mais: Centavos | null; fora: string[]; versao: number; /** Aparece no site, na abertura e em Meu plano, nesta ordem. */ no_site: boolean; ordem: number; destaque: boolean; /** O que o site diz dele. Nulo, o site escreve pelo tamanho. */ para: string | null; resolve: string | null }
 export interface RegistroPlataforma { id: Id; quando: Instante; acao: string; quem: string | null; clinica: { id: Id; nome: string } | null; detalhe: Record<string, unknown> | null }

@@ -11,12 +11,12 @@
   import Pop from '../pecas/Pop.svelte';
   import CampoCupom from './CampoCupom.svelte';
   import ListaDePlanos from './ListaDePlanos.svelte';
-  import { COBRADA, comoPaga, cupomParado, escolhe, leva, noDia, nuncaPagou, pendente, planoDeSaida, porQuanto, porQueNao, respondeu, situa, voltaA, VOLTAS, type Conta, type Volta } from './assinatura';
+  import { COBRADA, comoPaga, cupomParado, escolhe, leva, noDia, nuncaPagou, pendente, planoDeSaida, porQuanto, porQueNao, respondeu, situa, sobra, voltaA, VOLTAS, type Conta, type Volta } from './assinatura';
   import { dizTroca } from './mudar';
 
   /** A assinatura da Silvea. O cartão se digita na página do Stripe, e quem diz que pagou é o servidor, nunca a volta do navegador. */
-  interface Props { c: Conta; /** Na tela de pagar para entrar, a frase do alto é da tela, e quem comemora é o sistema que abre. */ entrada?: boolean; volta?: Volta; /** A janela de mudar o plano, aberta daqui ou de um limite cheio. */ mudar?: { gente: boolean; de?: Origem } | null; onmudou: (c: Conta) => void }
-  let { c, entrada = false, volta = $bindable(''), mudar = $bindable(null), onmudou }: Props = $props();
+  interface Props { c: Conta; /** Na tela de pagar para entrar, a frase do alto é da tela, e quem comemora é o sistema que abre. */ entrada?: boolean; /** O que já deu errado antes de esta tela aparecer. */ houve?: string; volta?: Volta; /** A janela de mudar o plano, aberta daqui ou de um limite cheio. */ mudar?: { gente: boolean; de?: Origem } | null; onmudou: (c: Conta) => void }
+  let { c, entrada = false, houve = '', volta = $bindable(''), mudar = $bindable(null), onmudou }: Props = $props();
   const dita = $derived(situa(c, sessao.hoje, sessao.fuso));
   const s = $derived(c.assinatura);
   const falta = $derived(pendente(c));
@@ -24,7 +24,8 @@
   const plano = $derived(c.planos.some((p) => p.id === tocado && p.cabe) ? tocado : planoDeSaida(c));
   const escolhido = $derived(c.planos.find((p) => p.id === plano));
   let indo = $state<'pagar' | 'portal' | null>(null);
-  let erro = $state('');
+  // svelte-ignore state_referenced_locally
+  let erro = $state(houve);
   /** A página de fora, para tocar quando o navegador ou o aplicativo não foi sozinho. */
   let ir = $state('');
   let lendo = $state.raw<Origem | null>(null);
@@ -101,6 +102,11 @@
     if (pagou) rota.vai(location.pathname, true);
     if (pagou === 'sim') void confere();
     else if (pagou === 'nao') volta = 'sem';
+    // Voltou da página onde se cancela e se troca o cartão: o que está guardado aqui é de antes.
+    if (rota.parametros.has('conferir')) {
+      rota.vai(location.pathname, true);
+      void pergunta().catch(() => {});
+    }
     // Voltou pela seta do navegador, ou pagou em outra janela: a tela que ficou aqui pode estar velha.
     const chegou = (): void => {
       if (document.hidden || volta === 'conferindo') return;
@@ -137,6 +143,11 @@
   <div class="devolve marcada linha quebra"><p class="cresce"><b>{t.forte}</b> {t.resto}</p><button class="bt" disabled={largando || !!indo} onclick={larga}>{largando ? 'Desistindo' : 'Desistir da troca'}</button></div>
 {:else if c.muda && !entrada && volta !== 'conferindo'}
   <div class="linha quebra acoes"><button bind:this={doPlano} class="bt tinta" onclick={(e) => (mudar = { gente: false, de: origemDe(e) })}>Mudar o plano</button><p class="apoio">Outro plano, ou pessoas a mais. A conta aparece antes.</p></div>
+{/if}
+
+{#if sessao.jeito === 'sozinho' && !entrada && !c.so_leitura && sobra(c) && sessao.pode('GerenciarUsuarios')}
+  <!-- Quem trabalha sozinho não tem Equipe no menu. Comprou lugar para mais gente, o caminho é este. -->
+  <div class="devolve marcada linha quebra"><p class="cresce"><b>{sobra(c) === 1 ? 'Cabe mais uma pessoa' : `Cabem mais ${sobra(c)} pessoas`} na clínica.</b> Cada uma entra com o acesso dela, e você escolhe o que ela vê.</p><button class="bt" onclick={() => rota.vai('/equipe')}>Chamar alguém</button></div>
 {/if}
 
 {#if escolhe(c) && volta !== 'conferindo' && volta !== 'demora'}

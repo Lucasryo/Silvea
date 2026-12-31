@@ -37,6 +37,8 @@ class Visao {
   coluna = $state(0);
 
   profId = $derived(this.prof ?? sessao.eu?.usuario.profissional_id ?? agenda.profissionais[0]?.id ?? null);
+  /** Uma pessoa numa sala só dá a mesma coluna dos dois jeitos: aí não se pergunta como repartir o dia. */
+  reparte = $derived(this.por === 'sala' || agenda.profissionais.length > 1 || agenda.salas.length > 1);
 
   #coluna(chave: string, nome: string, dia: Dia, profissional_id: Id | null, sala_id: Id | null): Coluna {
     const fuso = sessao.fuso;
@@ -99,8 +101,15 @@ class Visao {
   anda(n: number): void {
     this.vai(somaDias(this.dia, this.modo === 'semana' ? n * 7 : n));
   }
+  /** A tela está no dia de hoje porque é hoje, e não porque alguém escolheu esta data. */
+  #segue = false;
+  /** Virou o dia: quem estava em hoje continua em hoje. Quem abriu outra data fica nela. */
+  acompanha(hoje: Dia): void {
+    if (this.#segue && this.dia !== hoje) this.vai(hoje);
+  }
   vai(d: Dia): void {
     this.dia = d;
+    this.#segue = d === sessao.hoje;
     void agenda.mostra(d);
   }
 }

@@ -83,16 +83,16 @@
   const sinos = $derived(agenda.chegadas.length + comNovos.length + (pedemIa.n ? 1 : 0));
 
   const acoes = $derived<Acao[]>([
-    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', onde: 'agenda', faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
-    ...(sessao.pode('EditarPaciente') ? [{ nome: `Nova ficha de ${pal.um}`, onde: 'pacientes', faz: () => abre('ficha') }] : []),
-    ...(sessao.pode('Prescrever') && sessao.sistema.receita ? [{ nome: 'Nova receita', onde: 'atendimento', faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
+    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Novo agendamento', onde: 'agenda', busca: 'marcar consulta horario agendar encaixe sessao retorno', faz: () => { pedidos.marcar = { paciente: null }; rota.vai('/agenda'); } }] : []),
+    ...(sessao.pode('EditarPaciente') ? [{ nome: `Nova ficha de ${pal.um}`, onde: 'pacientes', busca: 'cadastrar novo paciente animal cliente pessoa cadastro', faz: () => abre('ficha') }] : []),
+    ...(sessao.pode('Prescrever') && sessao.sistema.receita ? [{ nome: 'Nova receita', onde: 'atendimento', busca: 'prescrever remedio medicamento renovar repetir', faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
     ...(sessao.pode('Prescrever') && sessao.sistema.cuidado ? [{ nome: 'Nova prescrição', onde: 'atendimento', faz: () => rota.vai('/prescricao') }] : []),
-    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', onde: 'agenda', faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
-    ...(sessao.pode('VerAgenda') ? [{ nome: 'Imprimir a agenda', onde: 'agenda', faz: () => abre('agenda') }] : []),
+    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', onde: 'agenda', busca: 'caixa fechamento encerrar conferir', faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
+    ...(sessao.pode('VerAgenda') ? [{ nome: 'Imprimir a agenda', onde: 'agenda', busca: 'impressora lista papel', faz: () => abre('agenda') }] : []),
     ...(sessao.pode('VerFichaPaciente') ? [{ nome: 'Imprimir fichas em branco', onde: 'pacientes', faz: () => abre('fichas') }] : []),
   ]);
   /** Pedir ajuda não é criar nada: fica só na busca, com os outros verbos. */
-  const daBusca = $derived<Acao[]>([...acoes, { nome: 'Pedir ajuda à Silvea', faz: () => ajuda.abre() }, ...(app.jeito ? [{ nome: 'Instalar a Silvea neste aparelho', faz: () => abre('instalar') }] : [])]);
+  const daBusca = $derived<Acao[]>([...acoes, { nome: 'Pedir ajuda à Silvea', busca: 'suporte socorro problema erro duvida falar atendente chamado', faz: () => ajuda.abre() }, ...(app.jeito ? [{ nome: 'Instalar a Silvea neste aparelho', busca: 'aplicativo app celular icone baixar', faz: () => abre('instalar') }] : [])]);
   const busca = $derived(sessao.tem('busca_geral'));
   /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */
   const noMenu = $derived(telas.filter((t) => t.dentro === undefined));
@@ -181,6 +181,7 @@
     {#if app.nova}<p class="recado sem-papel surge" role="status"><span class="cresce">Há uma versão nova da Silvea. Atualize quando terminar o que está fazendo.</span><button class="bt solto" onclick={() => location.reload()}>Atualizar</button></p>
     {:else if app.convida}<p class="recado sem-papel surge"><span class="cresce">Deixe a Silvea na tela inicial do celular, com ícone e tela cheia.</span><button class="bt solto" onclick={(e) => abre('instalar', e)}>Ver como</button><button class="bt solto so" aria-label="Agora não" onclick={() => app.dispensa()}><Icone nome="x" /></button></p>{/if}
     {#if doPlano}{#await import('./ligacoes/RecadoDoPlano.svelte') then { default: RecadoDoPlano }}<RecadoDoPlano />{/await}{/if}
+    {#if longeDaConsulta && !clinica.suspensa && sessao.pode('ConfigurarModulos')}{#await import('./ligacoes/TermosNovos.svelte') then { default: TermosNovos }}<TermosNovos />{:catch}{''}{/await}{/if}
     {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status"><span class="cresce">A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</span>{#if longeDaConsulta && eu.assinatura?.situacao !== 'ativa'}<button class="bt" onclick={() => rota.vai('/meu-plano')}>{naoPagou ? 'Resolver o pagamento' : 'Ver o plano'}</button>{/if}</p>{/if}
     {#if falhou}
       <Vazio titulo="A tela não abriu" texto="Pode ser a internet."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button><button class="bt" onclick={(e) => ajuda.abre({ assunto: `A tela ${atual?.nome ?? ''} não abre`, de: origemDe(e) })}>Pedir ajuda</button></Vazio>
@@ -202,6 +203,7 @@
 {#if ajuda.pedido}{#await import('./ligacoes/PedeAjuda.svelte') then { default: PedeAjuda }}<PedeAjuda tela={atual} />{/await}{/if}
 {#if comeca.duvida}{#await import('./atendimento/PopComeca.svelte') then { default: PopComeca }}<PopComeca />{/await}{/if}
 {#if pedidos.video}<pedidos.video />{/if}
+{#each pedidos.receber ? [pedidos.receber] : [] as p (p)}{#await import('./pix/ReceberDe.svelte') then { default: ReceberDe }}<ReceberDe {p} onfecha={() => (pedidos.receber = null)} />{/await}{/each}
 {#if Camada}<Camada />{/if}
 {#if Faz}<Faz oncontinua={() => abre('busca')} />{/if}
 {#if Encostados}<Encostados />{/if}
@@ -252,7 +254,8 @@
       {#if agenda.chegadas.length}
         <ul class="prox">
           {#each agenda.chegadas as c, i (c.id)}
-            <li class="linha sobe" style:--i={i}><Rosto nome={c.nome} /><span class="cresce"><b>{c.nome}</b><small>Chegou às {horaDe(c.quando, sessao.fuso)}</small></span>
+            {const ficha = $derived(sessao.pode('VerFichaPaciente') ? agenda.comps.get(c.id)?.paciente.id : undefined)}
+            <li class="linha sobe" style:--i={i}><button class="quem cresce" disabled={!ficha} onclick={() => { fecha(); rota.vai(`/pacientes/${ficha}`); }}><Rosto nome={c.nome} /><span><b>{c.nome}</b><small>Chegou às {horaDe(c.quando, sessao.fuso)}</small></span></button>
               <button class="bt solto so" aria-label="Tirar {c.nome} dos avisos" onclick={() => (agenda.chegadas = agenda.chegadas.filter((x) => x.id !== c.id))}><Icone nome="certo" /></button></li>
           {/each}
         </ul>
@@ -447,6 +450,20 @@
     display: grid;
     gap: 10px;
     margin-top: 12px;
+  }
+  /* O nome de quem chegou abre a ficha. */
+  .quem {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    min-height: var(--alvo);
+    border-radius: var(--r);
+    color: inherit;
+    text-align: left;
+  }
+  .quem:enabled:hover {
+    background: var(--nevoa);
   }
   .lista {
     margin: 2px -10px -10px;

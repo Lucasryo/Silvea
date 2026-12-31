@@ -4,7 +4,7 @@ import { guardaNoAparelho } from '../nucleo/envio';
 import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
 import { plural } from '../nucleo/texto';
 import type { Dia, Id, Instante } from '../nucleo/tipos';
-import { conta, FUSO } from './dados';
+import { conta, FUSO, quemFez } from './dados';
 import type { Fato, Trecho } from './sistema';
 
 export * from './papel';
@@ -18,8 +18,8 @@ export interface DiaDeSaude { dia: Dia; bom: number; perdidos: number; pedidos: 
 export interface Soma { pedidos: number; falhas: number; recusas: number; p95_ms: number; telas: number; pessoas: number; clinicas: number }
 export interface Resumo {
   agora: Instante; telas: number; erros: { abertos: number; novos: number; voltaram: number };
-  incidentes: { id: Id; nivel: 'mal' | 'olhar'; titulo: string; texto: string; abriu_em: Instante; assumido: boolean }[];
-  clientes: Record<string, number>; paradas: number; pedidos: number; atrasadas: number; versao: { nome: string; desde: Instante } | null;
+  incidentes: { id: Id; nivel: 'mal' | 'olhar'; titulo: string; texto: string; abriu_em: Instante; assumido: boolean; erro?: Pick<Erro, 'titulo' | 'onde' | 'origem'> | null }[];
+  /** Por situação. `a_pagar` é quem abriu e ainda não fez o primeiro pagamento. */ clientes: Record<string, number>; paradas: number; pedidos: number; /** Quem pediu para abrir a clínica e espera resposta. */ querem_entrar?: number; chamados?: { novos_sem_dono: number; passaram_do_prazo: number }; /** O que vence primeiro, para abrir direto na conversa. */ chamado_da_vez?: Id | null; atrasadas: number; versao: { nome: string; desde: Instante } | null;
   hoje: Soma; antes: Soma; piores: { id: Id; titulo: string; onde: string; origem: string; vezes: number; ultima: Instante; clinicas: number }[];
   fatos: (Fato & { id: Id; clinica: { id: Id; nome: string } | null })[]; dias: DiaDeSaude[]; meta: Folga;
 }
@@ -68,7 +68,7 @@ export interface Registros { itens: Registro[]; cursor: string | null; topo: str
 export type OrigemErro = 'servidor' | 'tela' | 'tarefa';
 export const ORIGENS: Record<OrigemErro, string> = { servidor: 'Servidor', tela: 'Tela', tarefa: 'Tarefa' };
 export type EstadoErro = 'aberto' | 'resolvido' | 'ignorado';
-export interface Erro { id: Id; origem: OrigemErro; titulo: string; onde: string; primeira: Instante; ultima: Instante; vezes: number; versao_primeira: string; versao_ultima: string; estado: EstadoErro; resolvido_em: Instante | null; resolvido_na: string | null; voltou_em: Instante | null; versao: number; dono: { id: Id; nome: string } | null; novo: boolean; clinicas: number; horas: number[] }
+export interface Erro { id: Id; origem: OrigemErro; titulo: string; onde: string; primeira: Instante; ultima: Instante; vezes: number; versao_primeira: string; versao_ultima: string; estado: EstadoErro; resolvido_em: Instante | null; resolvido_na: string | null; voltou_em: Instante | null; versao: number; dono: { id: Id; nome: string } | null; novo: boolean; clinicas: number; horas: number[]; /** Consulta demorada, que não é falha. */ lento?: boolean }
 export interface ErroInteiro extends Erro {
   pilha: string | null; rodando: string; linha: { hora: Instante; vezes: number }[]; onde_foi: { id: Id; nome: string; vezes: number; ultima: Instante }[];
   aparelhos: { aparelho: string; vezes: number }[]; vezes_recentes: { id: Id; em: Instante; servidor: string; versao: string; metodo: string; rota: string; status: number; ms: number; aparelho: string | null; clinica: string | null }[];
@@ -77,7 +77,7 @@ export interface ErroInteiro extends Erro {
 
 export type SituacaoNota = 'investigando' | 'identificado' | 'acompanhando' | 'resolvido';
 export const SITUACOES: Record<SituacaoNota, string> = { investigando: 'Investigando', identificado: 'Causa encontrada', acompanhando: 'Corrigido, de olho', resolvido: 'Resolvido' };
-export interface Incidente { id: Id; regra: string; nivel: 'mal' | 'olhar'; titulo: string; titulo_publico: string | null; texto: string; recurso: string | null; erro_id: Id | null; abriu_em: Instante; visto_em: Instante; fechou_em: Instante | null; assumido_em: Instante | null; assumido_por: string | null; publico: boolean; versao: number; notas: { id: Id; quando: Instante; quem: string | null; situacao: SituacaoNota; texto: string; publico: boolean }[] }
+export interface Incidente { id: Id; regra: string; nivel: 'mal' | 'olhar'; titulo: string; titulo_publico: string | null; texto: string; recurso: string | null; erro_id: Id | null; /** O defeito que abriu o alerta, para a tela dizer em português o que é. */ erro?: { titulo: string; onde: string; origem: string } | null; abriu_em: Instante; visto_em: Instante; fechou_em: Instante | null; assumido_em: Instante | null; assumido_por: string | null; publico: boolean; versao: number; notas: { id: Id; quando: Instante; quem: string | null; situacao: SituacaoNota; texto: string; publico: boolean }[] }
 export interface Regra { id: string; nome: string; conta: string; nivel: 'mal' | 'olhar'; padrao: number | null; unidade: string | null; limite: number | null; ligada: boolean; silencio_ate: Instante | null; versao: number }
 /** 1 pedido, 3 minutos, 5%. */
 export const limiteDe = (n: number, u: string | null): string => (u === '%' ? `${n}%` : `${n} ${n === 1 && u ? u.replace(/^vezes$/, 'vez').replace(/s$/, (x) => (u === 'ms' ? x : '')) : u}`);
@@ -104,7 +104,7 @@ export const fala = (f: Pick<Fato, 'acao' | 'quem' | 'quando' | 'detalhe'> & { c
   const casa = typeof f.clinica === 'string' ? f.clinica : f.clinica?.nome;
   if (f.acao === 'subiu_versao') return `Versão ${String(f.detalhe.versao).slice(0, 12)} entrou no ar`;
   const r: RegistroPlataforma = { id: '', quando: f.quando, acao: f.acao, quem: f.quem, clinica: casa ? { id: '', nome: casa } : null, detalhe: f.detalhe };
-  return `${f.quem ?? 'O servidor'} ${comCasa(conta(r, planos), casa)}`;
+  return `${quemFez(f)} ${comCasa(conta(r, planos), casa)}`;
 };
 
 /** Baixa a planilha que o servidor montou. Quem levou o quê fica na auditoria. */

@@ -7,7 +7,7 @@
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, partes } from '../nucleo/tempo';
-  import { plural } from '../nucleo/texto';
+  import { plural, primeiro } from '../nucleo/texto';
   import type { Id, Instante } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -17,7 +17,7 @@
 
   /** O que ficou sem assinar. A pessoa confere a lista, tira o que não quer, e um PIN só assina cada papel. */
   interface Papel { tipo: 'receita' | 'infusao' | 'documento'; id: Id; versao: number; titulo: string; dentro: string | null; quando: Instante; paciente: { id: Id; nome: string } }
-  interface Resposta { digital: boolean; aviso_certificado: string | null; itens: { id: Id; assinado: boolean; em_papel?: boolean; erro?: { mensagem: string } }[] }
+  interface Resposta { digital: boolean; aviso_certificado: string | null; itens: { id: Id; assinado: boolean; em_papel?: boolean; erro?: { codigo: string; mensagem: string } }[] }
   let itens = $state.raw<Papel[]>([]);
   let de = $state.raw<Origem | null>(null);
   const fora = new SvelteSet<Id>();
@@ -31,12 +31,21 @@
   $effect(() => void busca());
 
   async function assina(pin: string): Promise<void> {
-    const r = await pede<Resposta>('POST', '/assinar-lote', { pin, itens: vao.map(({ tipo, id, versao }) => ({ tipo, id, versao })) });
+    const r = await pede<Resposta>('POST', '/assinar-lote', { pin, itens: vao.map(({ tipo, id, versao }) => ({ tipo, id, versao })) }, { repete: true });
+    // Já estava assinado: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho.
+    r.itens = r.itens.map((i) => (i.erro?.codigo === 'assinada' || i.erro?.codigo === 'emitido' ? { id: i.id, assinado: true } : i));
     feito = { ...feito, ...Object.fromEntries(r.itens.map((i) => [i.id, i])) };
     aviso = porQueAMao(r.aviso_certificado);
     const n = r.itens.filter((i) => i.assinado).length;
     if (n === itens.length) festa.mostra('Tudo assinado', plural(n, 'papel pronto', 'papéis prontos'));
   }
+  /** Depois do PIN: o que o servidor não assinou, com o motivo ao lado de cada um. */
+  const sobraram = $derived(itens.filter((x) => feito[x.id]?.erro));
+  const assinados = $derived(itens.filter((x) => feito[x.id]?.assinado).length);
+  const diz = $derived(
+    sobraram.length ? `${assinados ? `${plural(assinados, 'assinado', 'assinados')}. ` : ''}${plural(sobraram.length, 'ainda precisa', 'ainda precisam')} de você.` : lote ? 'Confira a lista. Toque no nome para abrir e ler antes.' : 'Toque no nome para abrir, ler e assinar.',
+  );
+  const abre = (x: Papel): void => rota.vai(`${x.tipo === 'receita' && !sessao.sistema.receita ? '/prescricao' : ONDE[x.tipo]}/${x.id}`);
   const ONDE = { receita: '/receita', infusao: '/infusao', documento: '/documentos' } as const;
   function fecha(): void {
     de = null;
@@ -55,15 +64,16 @@
 {/if}
 
 {#if de}
-  <Pop capa="assina" titulo={lote ? 'Assinar tudo de uma vez' : 'Esperam a sua assinatura'} sub={lote ? 'Confira a lista. Toque no nome para abrir e ler antes.' : 'Toque no nome para abrir, ler e assinar.'} tipo="centro" largura={470} {de} onfecha={fecha}>
+  <Pop capa="assina" titulo={lote ? 'Assinar tudo de uma vez' : 'Esperam a sua assinatura'} sub={diz} tipo="centro" largura={470} {de} onfecha={fecha}>
     {#snippet children(sai)}
       <ul>
         {#each itens as x, i (x.id)}
           {const r = $derived(feito[x.id])}
           <li class={['sobe', { pronto: r?.assinado, um: !lote }]} style:--i={i}>
             {#if r?.assinado}<span class="ok"><Icone nome="certo" /></span>
+            {:else if r?.erro}<i class="ponto"></i>
             {:else if lote}<Caixinha nome="Assinar {x.titulo} de {x.paciente.nome}" sim={!fora.has(x.id)} onmuda={() => void (fora.has(x.id) ? fora.delete(x.id) : fora.add(x.id))} />{/if}
-            <button class="nome" onclick={() => { sai(); rota.vai(`${x.tipo === 'receita' && !sessao.sistema.receita ? '/prescricao' : ONDE[x.tipo]}/${x.id}`); }}>
+            <button class="nome" onclick={() => { sai(); abre(x); }}>
               <b>{x.paciente.nome}</b><span class="corta">{x.titulo}{x.dentro ? `: ${x.dentro}` : ''}</span>
               {#if r?.erro}<small class="ruim">{r.erro.mensagem}</small>{:else if r?.em_papel}<small class="ruim">Falta imprimir e assinar à mão. A farmácia só aceita no papel.</small>{/if}
             </button>
@@ -75,6 +85,7 @@
     {/snippet}
     {#snippet pe(sai)}
       {#if lote && vao.length && !Object.keys(feito).length}<Pin acao="Assinar {plural(vao.length, 'papel', 'papéis')}" foco onassina={assina} />
+      {:else if sobraram[0]}{const x = $derived(sobraram[0])}<button class="bt solto" onclick={sai}>Depois</button><button class="bt tinta cresce" data-foco onclick={() => { sai(); abre(x); }}>Abrir {x.titulo.toLowerCase()} de {primeiro(x.paciente.nome)}</button>
       {:else}<button class="bt tinta todo" onclick={sai}>Pronto</button>{/if}
     {/snippet}
   </Pop>
@@ -137,6 +148,7 @@
   }
   .nome b {
     font-weight: 600;
+    overflow-wrap: anywhere;
   }
   .nome span {
     color: var(--tinta-2);
@@ -154,6 +166,13 @@
     background: var(--feito);
     color: var(--papel);
     animation: surge 280ms var(--curva);
+  }
+  .ponto {
+    width: 8px;
+    height: 8px;
+    margin: auto;
+    border-radius: 50%;
+    background: var(--critico);
   }
   .pronto b {
     color: var(--tinta-2);

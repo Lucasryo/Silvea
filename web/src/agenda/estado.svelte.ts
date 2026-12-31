@@ -186,6 +186,7 @@ class Agenda {
   /**
    * Muda na tela na hora e confere depois. Se o servidor recusar, o cartão volta para onde estava.
    * Mudanças no mesmo cartão andam em fila: a segunda usa a versão que a primeira trouxe.
+   * Resposta que se perdeu pede de novo com a mesma versão: se já tinha valido, o servidor recusa e a tela confere.
    */
   async #muda(id: Id, faz: (c: Compromisso) => Partial<Compromisso>, manda: (c: Compromisso) => Promise<Compromisso>, igual: (c: Compromisso) => boolean): Promise<boolean> {
     const vez = (this.#fila.get(id) ?? Promise.resolve()).then(async () => {
@@ -226,7 +227,7 @@ class Agenda {
       id,
       () => ({ situacao: para, ...(para === 'chegou' && !c.chegou_em && { chegou_em: agora }), ...(para === 'atendimento' && { comecou_em: agora }), ...(para === 'finalizado' && { terminou_em: agora }) }),
       async (x) => {
-        const { fica, ...v } = await pede<Compromisso & { fica?: string[] }>('POST', `/agenda/compromissos/${id}/situacao`, { versao: x.versao, para, ...porque });
+        const { fica, ...v } = await pede<Compromisso & { fica?: string[] }>('POST', `/agenda/compromissos/${id}/situacao`, { versao: x.versao, para, ...porque }, { repete: true });
         noCaixa = fica?.[0] ?? '';
         return v;
       },
@@ -258,17 +259,17 @@ class Agenda {
     return this.#muda(
       id,
       (x) => ({ ...l, encaixe: l.encaixe ?? x.encaixe, fim: new Date(Date.parse(l.inicio) + Date.parse(x.fim) - Date.parse(x.inicio)).toISOString() }),
-      (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, ...l }),
+      (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, ...l }, { repete: true }),
       (x) => Date.parse(x.inicio) === Date.parse(l.inicio) && x.profissional_id === l.profissional_id,
     );
   }
   /** Serviço, sala, aparelho e quem paga, sem mudar a hora. O Desfazer vem do passo do servidor. */
   async ajusta(id: Id, m: { tipo_id?: Id; sala_id?: Id | null; equipamento_id?: Id | null; por_video?: boolean; convenio_id?: Id | null; particular?: boolean }, diz: string): Promise<void> {
     const igual = (x: Compromisso): boolean => Object.entries(m).every(([k, v]) => (x[k as keyof Compromisso] ?? (typeof v === 'boolean' ? false : null)) === v);
-    if (await this.#muda(id, () => m, (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, ...m }), igual)) avisos.mostra(diz);
+    if (await this.#muda(id, () => m, (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, ...m }, { repete: true }), igual)) avisos.mostra(diz);
   }
   async anota(id: Id, nota: string | null): Promise<boolean> {
-    return this.#muda(id, () => ({ nota }), (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, nota }), (x) => x.nota === nota);
+    return this.#muda(id, () => ({ nota }), (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, nota }, { repete: true }), (x) => x.nota === nota);
   }
 
   async marca(m: Marcacao): Promise<ErroApi | null> {

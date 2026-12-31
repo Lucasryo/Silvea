@@ -18,6 +18,7 @@ use uuid::Uuid;
 use crate::{
     Casa,
     clinicas::{historia, medido},
+    cobranca::{Guardados, QuemJaEsta},
     pecas::Tela,
     quem::{AtendeOuCobra, Cobra, Quem},
     recursos::{dia, hoje},
@@ -70,8 +71,11 @@ pub struct MudaPlano {
     versao: i32,
     /// Só os que vierem mudam. Nulo é sem limite.
     limites: BTreeMap<String, Option<i32>>,
+    #[serde(default)]
+    quem_ja_esta: QuemJaEsta,
 }
-/// Vale na hora para todas as clínicas do plano. Quem já passou não perde nada: só não faz mais um.
+/// Vale na hora para todas as clínicas do plano, menos para quem ficou como estava. Quem já passou não perde nada: só não
+/// faz mais um.
 pub async fn muda_do_plano(
     State(casa): State<Casa>,
     Cobra(q): Cobra,
@@ -83,6 +87,8 @@ pub async fn muda_do_plano(
     }
     let mut tx = casa.tx().await?;
     let antes = plano(&mut tx, &id).await?;
+    m.quem_ja_esta.avisa(&mut tx).await?;
+    let guardados = Guardados::le(&mut tx, &id).await?;
     let mudou = sqlx::query(
         "update planos set limites = jsonb_strip_nulls(limites || $3), versao = versao + 1 where id = $1 and versao = $2",
     )
@@ -95,9 +101,10 @@ pub async fn muda_do_plano(
     if mudou == 0 {
         return Err(Erro::VersaoAntiga);
     }
-    let v = plano(&mut tx, &id).await?;
-    let d = json!({ "plano": id, "nome": v["plano"]["nome"], "de": antes["limites"], "para": v["limites"] });
+    let mut v = plano(&mut tx, &id).await?;
+    let d = json!({ "plano": id, "nome": v["plano"]["nome"], "fica": m.quem_ja_esta == QuemJaEsta::Fica, "de": antes["limites"], "para": v["limites"] });
     historia(&mut tx, &q, "mudou_limites_do_plano", None, d).await?;
+    v["desfaz"] = json!(guardados.continua(&mut tx).await?);
     tx.commit().await?;
     Ok(Json(v))
 }
@@ -223,8 +230,10 @@ pub async fn muda_da_clinica(
 pub async fn perto(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
     let faz = async {
         let mut tx = casa.tx().await?;
+        // Plano de uma pessoa nasce cheio, e é assim que se quer: não é aperto, e não entra.
         let contas: Vec<Conta> = sqlx::query_as(
             "select clinica_id, recurso, usado, teto, do_plano from limites_das_clinicas() where teto is not null and usado > 0 and usado * 10 >= teto::bigint * 8 \
+               and not (recurso = 'pessoas' and teto = 1 and usado = 1) \
              order by usado::float8 / greatest(teto, 1) desc, recurso, clinica_id limit 200",
         )
         .fetch_all(&mut *tx)

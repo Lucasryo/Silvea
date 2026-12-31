@@ -1,4 +1,5 @@
 /** Artigos que servem a qualquer clínica. */
+import { agora } from '../site-agora.mjs';
 import { leva, lista, modelo, p, passos, tabela } from './pecas.mjs';
 
 export default [
@@ -401,7 +402,7 @@ export default [
       ['A hora e o jeito', p('Entre 9h e 11h, num dia de semana. Caiu no domingo? Mande na segunda, dizendo “ontem foi o seu dia”. Mensagem em grupo ou lista de transmissão estraga tudo, porque a resposta de um cai no vazio.', 'Se a pessoa responder, alguém precisa ler e devolver uma palavra. Ela pode aproveitar para pedir horário, e aí o assunto é dela, e você atende.')],
       ['Quanto tempo leva', p('Com 600 pessoas no cadastro, são menos de duas por dia, em média. Dá para escrever à mão, com o café. Se a sua lista é maior, comece por quem veio no último ano. Mandar para quem não aparece há seis anos provoca a pergunta “como vocês ainda têm meu número?”.', 'Sobre usar o cadastro para divulgação, veja o guia ' + leva('guias/lgpd', 'LGPD na clínica') + '.')],
     ],
-    aqui: 'A Silvea separa quem faz anos nos próximos dias, entre os que aceitaram receber, com um texto curto que você muda. Está em Campanhas, a partir do plano Clínica, e alguém da equipe é quem manda.',
+    aqui: `A Silvea separa quem faz anos nos próximos dias, entre os que aceitaram receber, com um texto curto que você muda. Está em Campanhas, ${agora('leva-campanhas')}, e alguém da equipe é quem manda.`,
   },
   {
     caminho: 'separar-financas-pessoais-da-clinica', nome: 'Contas separadas', area: null,
@@ -443,7 +444,7 @@ export default [
       ['Fechar o mês em quarenta minutos', passos('Baixe o extrato de cada conta.', 'Desça linha por linha e pergunte: tenho o papel disto?', 'Faça uma lista do que faltou, com o nome de quem precisa mandar.', 'Peça as segundas vias no mesmo dia.', 'Envie a pasta ao contador, mesmo incompleta, com a lista do que falta.') + p('Marque esse horário na agenda para o terceiro dia útil. Acumular três meses transforma quarenta minutos num sábado perdido.')],
       ['O que costuma sumir', lista('Compra feita no cartão pessoal de um dos sócios.', 'Conserto pago por Pix a uma pessoa, sem nota.', 'Assinatura cobrada no cartão todo mês, de coisa que ninguém lembra.', 'Recibo do aluguel, quando o dono da sala é conhecido.') + p('Se a primeira linha aparece sempre, o problema está antes da pasta: ' + leva('guias/separar-financas-pessoais-da-clinica', 'separe as contas da clínica das suas') + '. Quem é pessoa física e emite recibo de saúde tem um guia próprio, o do ' + leva('guias/receita-saude', 'Receita Saúde') + '.')],
     ],
-    aqui: 'A Silvea monta a pasta do contador, com recibos e movimento do mês num arquivo só e a lista do que falta. Ela faz parte do plano Clínica.',
+    aqui: `A Silvea monta a pasta do contador, com recibos e movimento do mês num arquivo só e a lista do que falta. Ela vem ${agora('leva-contador')}.`,
   },
   {
     caminho: 'formas-de-pagamento-clinica', nome: 'Formas de pagamento', area: null,

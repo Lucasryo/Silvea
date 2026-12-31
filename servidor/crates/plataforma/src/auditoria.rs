@@ -71,6 +71,8 @@ const ASSUNTOS: [(&str, &[&str]); 7] = [
             "mudou_cupom",
             "digitou_cupom",
             "mudou_banner",
+            "mudou_planos_do_site",
+            "mudou_dados",
             "pos_gasto",
             "mudou_gasto",
             "tirou_gasto",

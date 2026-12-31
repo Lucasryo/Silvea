@@ -92,12 +92,12 @@
     background: var(--suave);
     font-weight: 600;
   }
-  @media (max-width: 1180px) {
+  @media (max-width: 1380px) {
     aside {
       grid-area: 1 / 2;
       display: flex;
       gap: 26px;
-      max-height: 210px;
+      max-height: 236px;
       padding: 14px 22px;
       border: 0;
       border-bottom: 1px solid var(--linha);

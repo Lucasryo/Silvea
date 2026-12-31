@@ -116,7 +116,7 @@
   });
   /** Tela larga nunca fica com dois terços vazios: abre o primeiro da fila. */
   $effect(() => {
-    if (!qual && fila[0] && innerWidth > 1180) location.replace(`#chamados/${fila[0].id}`);
+    if (!qual && fila[0] && innerWidth > 900) location.replace(`#chamados/${fila[0].id}`);
   });
   $effect(() => {
     if (qual) void tick().then(() => document.querySelector('.fila [aria-current]')?.scrollIntoView({ block: 'nearest' }));
@@ -231,9 +231,17 @@
       display: none;
     }
   }
-  @media (max-width: 1180px) {
+  /* Quatro abas numa coluna estreita: a que não cabe se alcança rolando, e nenhuma cobre o que está ao lado. */
+  .fila :global([role='tablist']) {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  @media (max-width: 1380px) {
     .mesa {
-      grid-template-columns: 300px minmax(0, 1fr);
+      grid-template-columns: minmax(280px, 34%) minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
     }
     .fila {

@@ -3,7 +3,7 @@
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
-  import { lista, plural } from '../nucleo/texto';
+  import { plural } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
   import { tamanho } from '../nucleo/envio';
   import Desfazer from '../pecas/Desfazer.svelte';
@@ -12,7 +12,7 @@
   import Amanha from './Amanha.svelte';
   import { Chega, doCampo, doSolto } from './chega.svelte';
   import GotaLe from './GotaLe.svelte';
-  import { conta, dizFalta, duvidas, foi, GUIAS, mil, nivel, nomeDoArquivo, parece, quantas, resumo, trabalhando, vaoEntrar, type Curta, type Etapa, type Mudanca, type Parte } from './mudanca';
+  import { conta, dizFalta, duvidas, entram, foi, GUIAS, mil, nivel, nomeDoArquivo, parece, quantas, resumo, trabalhando, vaoEntrar, type Curta, type Etapa, type Mudanca, type Parte } from './mudanca';
 
   /**
    * A mudança de um sistema para o outro. A pessoa solta o que tem, a gota lê, e a clínica dela vai se montando ao lado.
@@ -176,7 +176,7 @@
             {:else if anda}<h2>{TITULO[m.situacao]}</h2><p>Pode sair desta tela: continua sozinho, sem atrapalhar quem atende.</p>
             {:else}
               <h2>{ds.length ? (ds.length === 1 ? 'Só falta uma resposta sua' : `Faltam ${ds.length} respostas suas`) : novas ? 'Entendi tudo. É só trazer' : 'Nada novo nestes arquivos'}</h2>
-              <p>{vem.length ? `Vão entrar ${lista(vem)}.` : completa ? '' : 'O que veio já está na clínica ou não deu para ler.'} {completa ? `${plural(completa, 'registro que já está aqui ganha', 'registros que já estão aqui ganham')} só o que faltar.` : ''}</p>
+              <p>{vem.length ? entram(vem) : completa ? '' : 'O que veio já está na clínica ou não deu para ler.'} {completa ? `${plural(completa, 'registro que já está aqui ganha', 'registros que já estão aqui ganham')} só o que faltar.` : ''}</p>
             {/if}
           </div>
         </section>

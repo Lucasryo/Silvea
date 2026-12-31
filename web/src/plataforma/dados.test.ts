@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ClinicaDaPlataforma } from '../gestao/tipos';
-import { cabem, conta, convite, pior, precoReal, saude, slugDe, usou } from './dados';
+import { cabem, conta, convite, ficouCom, pior, precoReal, saude, slugDe, usou } from './dados';
 
 const agora = Date.parse('2026-12-21T13:20:00Z');
 const c = (m: Partial<ClinicaDaPlataforma>): ClinicaDaPlataforma => ({ usada_em: '2026-12-21T12:00:00Z', situacao: 'ativa', desde: '2026-10-01', aviso: null, usuarios: 4, ...m }) as ClinicaDaPlataforma;
@@ -15,6 +15,8 @@ it('a saúde diz o motivo mais grave', () => {
   expect(saude(c({ situacao: 'suspensa' }), 5, agora).nivel).toBe('fora');
 });
 it('cabem as do plano e as que a clínica comprou a mais', () => {
+  // O combinado só com ela vence a conta do plano, e sem limite combinado também vale.
+  expect([cabem({ a_mais: 2, cabem: 12 }, 3), cabem({ cabem: null }, 3)]).toEqual([12, null]);
   expect([cabem({ a_mais: 2 }, 3), cabem({}, 3), cabem({ a_mais: 2 }, null), cabem({ a_mais: 2 }, undefined)]).toEqual([5, 3, null, null]);
 });
 it('plano de uma pessoa só vive cheio, e isso não é aviso', () => {
@@ -48,7 +50,7 @@ it('a troca de tipo se lê como se fala', () => {
 });
 it('o histórico diz só o que mudou', () => {
   const r = (acao: string, detalhe: Record<string, unknown>) => ({ id: '1', quando: '', acao, quem: '', clinica: null, detalhe });
-  const planos = [{ id: 'a', nome: 'Um', preco: 1, usuarios_ate: 1, pessoa_a_mais: null, fora: [], versao: 1 }, { id: 'b', nome: 'Dois', preco: 1, usuarios_ate: 9, pessoa_a_mais: null, fora: [], versao: 1 }];
+  const planos = [{ id: 'a', nome: 'Um', preco: 1, usuarios_ate: 1, pessoa_a_mais: null, fora: [], versao: 1, no_site: true, ordem: 1, destaque: false, para: null, resolve: null }, { id: 'b', nome: 'Dois', preco: 1, usuarios_ate: 9, pessoa_a_mais: null, fora: [], versao: 1, no_site: true, ordem: 1, destaque: false, para: null, resolve: null }];
   expect(conta(r('mudou_contrato', { de: { plano: 'a', situacao: 'ativa', passo: 5 }, para: { plano: 'b', situacao: 'ativa', passo: 5 } }), planos)).toBe('trocou o plano Um por Dois');
   const b = { plano: 'a', situacao: 'implantacao', passo: 2, aviso: null };
   const m = (para: object): string => conta(r('mudou_contrato', { de: b, para: { ...b, ...para } }), planos);
@@ -57,13 +59,17 @@ it('o histórico diz só o que mudou', () => {
   expect(m({})).toBe('mudou o cadastro');
 });
 it('o histórico conta o que mudou nos recursos, no plano e no dinheiro', () => {
-  const planos = [{ id: 'a', nome: 'Um', preco: 1, usuarios_ate: 1, pessoa_a_mais: null, fora: [], versao: 1 }];
+  const planos = [{ id: 'a', nome: 'Um', preco: 1, usuarios_ate: 1, pessoa_a_mais: null, fora: [], versao: 1, no_site: true, ordem: 1, destaque: false, para: null, resolve: null }];
   const d = (acao: string, detalhe: Record<string, unknown>): string => conta({ id: '1', quando: '', acao, quem: '', clinica: null, detalhe }, planos);
   expect(d('mudou_recurso', { nome: 'Pix', motivo: 'defeito', para: { alcance: 'nenhuma', porcentagem: 0 } })).toBe('parou Pix em todas as clínicas: defeito');
   expect(d('mudou_recurso', { nome: 'Pix', motivo: null, para: { alcance: 'parte', porcentagem: 20 } })).toBe('liberou Pix para 20% das clínicas');
   expect(d('mudou_recurso_da_clinica', { nome: 'Margem', juntos: ['Estoque'], para: 'ligado', ate: '2027-01-05' })).toMatch(/^emprestou Margem e Estoque até /);
   expect(d('mudou_recurso_da_clinica', { nome: 'Margem', juntos: [], para: 'fora', ate: null })).toBe('tirou Margem');
   expect(d('marcou_mensalidade', { mes: '2026-12-01', situacao: 'perdoada', valor: 100, como: null })).toBe('perdoou a mensalidade de dezembro');
+  expect(d('mudou_plano', { nome: 'Um', criou: false, preco: { de: 100, para: 100 }, ate: { de: 3, para: null }, site: true, saiu: [], entrou: [] })).toBe('mudou o plano Um: de até 3 pessoas para sem limite de pessoas e o que o site diz dele');
+  expect(d('mudou_dados', { quais: ['cnpj', 'email'] })).toBe('mudou os dados da Silvea no site: CNPJ e e-mail');
+  expect(ficouCom({ limites: { pessoas: 5, ia_mes: null }, leva: ['Estoque'], leva_ids: [], valor: true })).toBe('até 5 pessoas, ajudas da IA sem limite, Estoque e o preço de antes');
+  expect(d('mudou_planos_do_site', { de: ['Um'], para: ['Dois', 'Um'], destaque: 'Um' })).toBe('deixou no site Dois e Um, com o Um em destaque');
   expect(d('mudou_plano', { nome: 'Um', criou: false, preco: { de: 100, para: 100 }, saiu: ['Estoque'], entrou: [] })).toBe('mudou o plano Um: perdeu Estoque');
 });
 it('a mensalidade da lista já vem com o desconto, como na Receita', () => {

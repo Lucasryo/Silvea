@@ -141,6 +141,7 @@ const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("correio", "a fila do e-mail, que se apaga e se refaz sozinha"),
     ("correio_avisos", "a fila dos avisos por e-mail, que se apaga sozinha: o que saiu fica em mandou_email"),
     ("emails_confirmados", "a pessoa prova de novo quando o e-mail muda"),
+    ("emails_links", "segredo de acesso, que vence sozinho"),
     ("senhas_provisorias", "some quando a pessoa escolhe a própria"),
     ("sessoes", "quem está dentro agora"),
     ("videos", "abre e encerra na própria consulta, e o sim do paciente não se reescreve"),

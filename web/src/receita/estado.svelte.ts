@@ -174,11 +174,13 @@ export class Receituario {
   async assina(pin: string, cientes: { id: string; justificativa?: string }[]): Promise<void> {
     if (!(await this.guardaTudo())) throw new ErroApi(0, 'sem_conexao', 'A receita ainda não foi salva. Espere a conexão voltar.');
     try {
-      await this.#depois(await pede<Receita>('POST', `/receitas/${this.id}/assinar`, { versao: this.#fila.versao, pin, cientes }));
+      await this.#depois(await pede<Receita>('POST', `/receitas/${this.id}/assinar`, { versao: this.#fila.versao, pin, cientes }, { repete: true }));
     } catch (e) {
       // Apareceu alergia ou aviso novo entre abrir e assinar: mostra antes de deixar tentar de novo.
       if (ehErro(e, 'aviso_sem_ciencia', 'falta_justificativa')) await this.recarrega();
-      throw e;
+      // Já estava assinada: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho.
+      if (!ehErro(e, 'assinada')) throw e;
+      await this.#depois(await le<Receita>(`/receitas/${this.id}`));
     }
   }
   async cancela(pin: string, motivo: string): Promise<void> {

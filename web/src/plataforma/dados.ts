@@ -1,5 +1,6 @@
 import type { ClinicaDaPlataforma, Plano, RegistroPlataforma, SituacaoClinica } from '../gestao/tipos';
 import { pede } from '../nucleo/api';
+import { LIMITES, quanto as quantoCabe, type IdLimite } from '../ligacoes/limites';
 import { reais } from '../nucleo/dinheiro';
 import { quanto } from './cupons';
 import { diaCheio, diaCurto, MESES, partes } from '../nucleo/tempo';
@@ -58,14 +59,30 @@ export const slugDe = (nome: string): string => semAcento(nome).replace(/^(clini
 /** O endereço das clínicas é o deste painel, sem o `painel`. */
 export const enderecoDe = (slug: string): string => `${slug}.${location.host.replace(/^painel\./, '')}`;
 export const linkDe = (slug: string): string => `${location.protocol}//${enderecoDe(slug)}`;
-export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string; telefone: string; email: string; valor: number; dia_vence: number }>;
+/** O que esta clínica espera da Silvea, com o lugar da ficha onde se resolve. */
+export function falta(c: Pick<ClinicaDaPlataforma, 'em_dia' | 'pedidos' | 'usuarios'>, ate: number | null): { t: string; faz: string; v: 'chamados' | 'recursos' | 'limites' | 'dinheiro'; abre?: 'pessoas' | null }[] {
+  const n = c.em_dia?.chamados ?? 0;
+  return [
+    ...(n ? [{ t: plural(n, 'chamado espera resposta', 'chamados esperam resposta'), faz: 'Ver', v: 'chamados' as const }] : []),
+    ...(c.pedidos.length ? [{ t: `Pediu ${plural(c.pedidos.length, 'recurso', 'recursos')}`, faz: 'Responder', v: 'recursos' as const }] : []),
+    // Plano de uma pessoa nasce cheio, e é assim que se quer.
+    ...(ate !== null && ate > 1 && c.usuarios >= ate ? [{ t: 'O plano encheu: não cabe mais ninguém', faz: 'Dar lugar', v: 'limites' as const, abre: 'pessoas' as const }] : []),
+  ];
+}
+export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string; telefone: string; email: string; valor: number; dia_vence: number; segue_o_plano: boolean }>;
+const minuscula = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
+/** `até 5 pessoas, Estoque e o preço de antes`. */
+export function ficouCom(d: NonNullable<ClinicaDaPlataforma['de_antes']>): string {
+  const cabe = Object.entries(d.limites).map(([k, n]) => (n === null ? `${minuscula(LIMITES[k as IdLimite].t)} sem limite` : `até ${quantoCabe(k as IdLimite, n)}`));
+  return lista([...cabe, ...d.leva, ...(d.valor ? ['o preço de antes'] : [])]);
+}
 /** Grava uma mudança na clínica e deixa o Desfazer, quando há `volta`. Falso quando o servidor recusou. */
 export type Vai = (m: Mudanca, texto: string, volta: Mudanca | null) => Promise<boolean>;
 export const muda = (c: ClinicaDaPlataforma, m: Mudanca): Promise<ClinicaDaPlataforma> => pede('PATCH', `/plataforma/clinicas/${c.id}`, { versao: c.versao, ...m }, { repete: false });
 
-interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number; assinatura?: string; cobra?: number | null }
+interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number; assinatura?: string; cobra?: number | null; de_antes?: unknown }
 /** Quem fez. A clínica que se abriu sozinha não tem ninguém da Silvea por trás. */
-export const quemFez = (r: Pick<RegistroPlataforma, 'quem' | 'acao'>): string => r.quem ?? (['abriu_clinica', 'trocou_plano'].includes(r.acao) ? 'A própria clínica' : 'O servidor');
+export const quemFez = (r: Pick<RegistroPlataforma, 'quem' | 'acao'>): string => r.quem ?? (['abriu_clinica', 'trocou_plano', 'digitou_cupom'].includes(r.acao) ? 'A própria clínica' : 'O servidor');
 /** O que cada registro conta. A mudança de contrato diz só o que mudou. */
 export function conta(r: RegistroPlataforma, planos: Plano[]): string {
   const d = (r.detalhe ?? {}) as { slug?: string; plano?: string; de?: Foto; para?: Foto };
@@ -93,7 +110,9 @@ export function conta(r: RegistroPlataforma, planos: Plano[]): string {
     const p = x.preco as { de: number | null; para: number };
     const [saiu, entrou] = [x.saiu as string[], x.entrou as string[]];
     if (x.criou) return `criou o plano ${x.nome}, a ${reais(p.para)} por mês`;
-    const m = [p.de !== p.para && `o preço de ${reais(p.de!)} para ${reais(p.para)}`, entrou.length && `ganhou ${lista(entrou)}`, saiu.length && `perdeu ${lista(saiu)}`].filter((t): t is string => !!t);
+    const ate = x.ate as { de: number | null; para: number | null } | undefined;
+    const cabe = (n: number | null): string => (n === null ? 'sem limite de pessoas' : `até ${plural(n, 'pessoa', 'pessoas')}`);
+    const m = [p.de !== p.para && `o preço de ${reais(p.de!)} para ${reais(p.para)}`, ate && ate.de !== ate.para && `de ${cabe(ate.de)} para ${cabe(ate.para)}`, x.site === true && 'o que o site diz dele', entrou.length && `ganhou ${lista(entrou)}`, saiu.length && `perdeu ${lista(saiu)}`].filter((t): t is string => !!t);
     return `mudou o plano ${x.nome}${m.length ? `: ${lista(m)}` : ''}`;
   }
   if (r.acao === 'marcou_mensalidade') {
@@ -113,6 +132,7 @@ export function conta(r: RegistroPlataforma, planos: Plano[]): string {
     if (de.plano !== para.plano) m.push(`trocou o plano ${plano(de.plano)} por ${plano(para.plano)}`);
     if (de.passo !== para.passo && de.situacao === para.situacao) m.push(`foi para o passo ${para.passo}, ${PASSOS[para.passo! - 1]!.toLowerCase()}`);
     if (de.valor !== para.valor) m.push(para.valor == null ? 'voltou ao preço do plano' : `combinou ${reais(para.valor)} por mês`);
+    if (de.de_antes && !para.de_antes && de.plano === para.plano) m.push('passou para o plano como ele está');
     if (de.dia_vence !== para.dia_vence && para.dia_vence) m.push(`mudou o vencimento para o dia ${para.dia_vence}`);
     if (!m.length) m.push(de.aviso !== para.aviso ? 'mudou o aviso' : 'mudou o cadastro');
     return lista(m);
@@ -205,6 +225,8 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
     case 'pos_tarefa': return `anotou a tarefa: ${x.texto}`;
     case 'mudou_tarefa': return `${x.feita === true ? 'terminou' : x.feita === false ? 'abriu de novo' : 'mudou'} a tarefa: ${x.texto}`;
     case 'tirou_tarefa': return `tirou a tarefa: ${x.texto}`;
+    case 'mudou_dados': return `mudou os dados da Silvea no site: ${lista((x.quais as string[]).map((q) => ({ razao_social: 'razão social', cnpj: 'CNPJ', endereco: 'endereço', email: 'e-mail', encarregado: 'encarregado', whatsapp: 'WhatsApp' })[q] ?? q))}`;
+    case 'mudou_planos_do_site': return `deixou no site ${lista(x.para as string[])}${x.destaque ? `, com o ${x.destaque} em destaque` : ''}`;
     case 'mudou_limites_do_plano': return `mudou os limites do plano ${nome}`;
     case 'mudou_limites_da_clinica': return 'combinou outros limites com a clínica';
     case 'parou_ligacao': return `parou ${nome} em todas as clínicas: ${x.motivo}`;
@@ -222,11 +244,55 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
   }
 }
 /** Quem está no ar paga; quem está chegando, ainda não. */
+/** Se a clínica está em dia, em poucas palavras. O mês velho fala mais alto do que o de agora. */
+export function pagou(c: Pick<ClinicaDaPlataforma, 'em_dia'>, hoje: string): { t: string; tom: '' | 'feito' | 'atencao' | 'critico' } {
+  const { mes, antes, sozinha, recusou } = c.em_dia ?? {};
+  const tarde = mes?.situacao === 'aberta' ? dias(mes.vence, hoje) : 0;
+  if (antes) {
+    const n = antes.meses + (tarde > 0 ? 1 : 0);
+    return { t: `Deve ${plural(n, 'mês', 'meses')}, desde ${diaCurto(antes.desde)}`, tom: 'critico' };
+  }
+  if (recusou) return { t: 'O cartão não passou', tom: 'critico' };
+  if (!mes) return { t: 'Ainda não paga', tom: '' };
+  if (mes.situacao === 'paga') return { t: mes.em ? `Pagou em ${diaCurto(mes.em)}` : 'Pagou este mês', tom: 'feito' };
+  if (mes.situacao === 'perdoada') return { t: 'Mês perdoado', tom: '' };
+  // Quem paga no cartão é cobrado no dia do Stripe, que pode vir depois do dia do contrato: não é atraso.
+  if (sozinha) return { t: 'No cartão, ainda não cobrou', tom: '' };
+  if (tarde > 0) return { t: `Atrasada há ${plural(tarde, 'dia', 'dias')}`, tom: 'critico' };
+  return { t: tarde === 0 ? 'Vence hoje' : `Vence em ${diaCurto(mes.vence)}`, tom: '' };
+}
 export const paga = (c: Pick<ClinicaDaPlataforma, 'situacao'>): boolean => c.situacao === 'ativa' || c.situacao === 'atencao';
-/** Quantas pessoas cabem na clínica: as do plano e as que ela comprou a mais. Nulo é sem limite. */
-export function cabem(c: { a_mais?: number }, ate: number | null | undefined): number | null {
+/** Quantas pessoas cabem na clínica: o que o servidor conta, com o combinado só com ela. Sem essa conta, as do plano e as que ela comprou a mais. Nulo é sem limite. */
+export function cabem(c: { a_mais?: number; cabem?: number | null }, ate: number | null | undefined): number | null {
+  if (c.cabem !== undefined) return c.cabem;
   return ate == null ? null : ate + (c.a_mais ?? 0);
 }
 /** O que ela paga por mês hoje: o combinado, ou o preço do plano, mais as pessoas que comprou, menos o desconto que ainda vale. É a mesma conta da Receita. */
+/** O que acontece se ela for para outro plano, dito antes de valer: o preço, quantas pessoas cabem, os recursos e o cartão. */
+/** Quantos recursos saem e entram na troca. O que ela guardou do plano de antes (`leva`) ela usa hoje, e a troca não leva junto. */
+export function trocaDeRecursos(de: Plano, para: Plano, leva: string[] = []): { menos: number; mais: number } {
+  const sem = de.fora.filter((m) => !leva.includes(m));
+  return { menos: para.fora.filter((m) => !sem.includes(m)).length, mais: sem.filter((m) => !para.fora.includes(m)).length };
+}
+export function mudaPlano(c: ClinicaDaPlataforma, planos: Plano[], id: string): { nome: string; linhas: string[] } | null {
+  const [de, para] = [planos.find((p) => p.id === c.plano.id), planos.find((p) => p.id === id)];
+  if (!de || !para) return null;
+  // O que ela guardou de quando o plano mudou fica para trás na troca. Só o combinado com ela vai junto.
+  const valor = c.de_antes?.valor ? null : c.valor;
+  const [antes, depois] = [precoReal(c, planos), precoReal({ ...c, valor, plano: para }, planos)];
+  // O combinado só com ela vence o plano, e continua valendo na troca.
+  const pelo = (p: Plano): number | null => cabem({ a_mais: c.a_mais }, p.usuarios_ate);
+  const cabe = c.cabem !== undefined && c.cabem !== pelo(de) && c.de_antes?.limites.pessoas === undefined ? c.cabem : pelo(para);
+  const { menos, mais } = trocaDeRecursos(de, para, c.de_antes?.leva_ids);
+  return { nome: para.nome, linhas: [
+    antes === depois ? (valor === null ? `Continua pagando ${reais(antes)} por mês.` : `Continua pagando ${reais(antes)} por mês, porque o valor é combinado.`) : `Passa de ${reais(antes)} para ${reais(depois)} por mês.`,
+    cabe === null ? 'Fica sem limite de pessoas.' : `${cabe === 1 ? 'Cabe uma pessoa' : `Cabem ${cabe} pessoas`}, e ${plural(c.usuarios, 'usa', 'usam')} hoje.`,
+    menos ? `Deixa de usar ${plural(menos, 'recurso', 'recursos')}. O que já está escrito continua lá, para ler.` : '',
+    mais ? `Ganha ${plural(mais, 'recurso', 'recursos')}.` : '',
+    c.em_dia?.sozinha && antes !== depois ? 'O cartão continua cobrando o valor antigo até você acertar em Assinaturas.' : '',
+  ].filter(Boolean) };
+}
 export const precoReal = (c: Pick<ClinicaDaPlataforma, 'valor' | 'plano' | 'desconto' | 'a_mais_valor'>, planos: Plano[]): number => Math.max(0, (c.valor ?? planos.find((p) => p.id === c.plano.id)?.preco ?? 0) + c.a_mais_valor - (c.desconto?.valor ?? 0));
 export const precoDe = (p: Plano | undefined): string => (p ? `${reais(p.preco)} por mês` : '');
+/** O menor plano à venda em que tanta gente fica folgada. A ordem da lista é a do site, que pode ser outra. */
+export const ondeCabe = (planos: Plano[], pessoas: number): Plano | undefined => planos.filter((p) => p.no_site && (p.usuarios_ate === null || p.usuarios_ate > pessoas * 1.25)).sort((a, b) => (a.usuarios_ate ?? Infinity) - (b.usuarios_ate ?? Infinity))[0];

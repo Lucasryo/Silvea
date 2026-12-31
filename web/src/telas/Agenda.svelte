@@ -7,6 +7,7 @@
   import { falaFechado, naSala, primeiroLivre } from '../agenda/grade';
   import PopCalendario from '../agenda/PopCalendario.svelte';
   import { naBarra } from '../agenda/barra';
+  import Pondo from '../agenda/Pondo.svelte';
   import PopVer from '../agenda/PopVer.svelte';
   import { pega } from '../agenda/mao';
   import type { Conta } from '../agenda/Encaixe.svelte';
@@ -14,8 +15,10 @@
   import { visao, type Coluna } from '../agenda/visao.svelte';
   import { avisos } from '../nucleo/avisos.svelte';
   import { pedidos, type FecharPedido } from '../nucleo/pedidos.svelte';
+  import { enderecoDoDia } from '../agenda/endereco';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
+  import { pal } from '../areas/palavras.svelte';
   import { alta, diaDaSemana, horaDe, instante, MESES, partes, SEMANA } from '../nucleo/tempo';
   import type { Bloqueio, Compromisso, Espera, Id, Situacao } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
@@ -29,14 +32,20 @@
   const doLink = rota.parametros.get('dia');
   untrack(() => visao.vai(doLink && /^\d{4}-\d\d-\d\d$/.test(doLink) ? doLink : visao.dia || sessao.hoje));
   $effect(() => {
-    if (rota.pedacos[0] === 'agenda') rota.vai(visao.dia === sessao.hoje ? '/agenda' : `/agenda?dia=${visao.dia}`, true);
+    const hoje = sessao.hoje;
+    untrack(() => visao.acompanha(hoje));
+  });
+  $effect(() => {
+    if (rota.pedacos[0] !== 'agenda') return;
+    const para = enderecoDoDia(visao.dia, sessao.hoje, rota.parametros.has('faz'));
+    if (para) rota.vai(para, true);
   });
 
   const edita = $derived(sessao.pode('EditarAgenda'));
   type Aberto =
     | { q: 'comp'; id: Id; de: Origem }
     | { q: 'marcar'; r: Rascunho; de?: Origem | undefined }
-    | { q: 'dia' | 'linha' | 'ver' | 'telas' | 'vaza'; de: Origem }
+    | { q: 'dia' | 'linha' | 'ver' | 'telas' | 'vaza' | 'saida'; de: Origem }
     | { q: 'fechar'; de: Origem; inicial?: FecharPedido }
     | { q: 'papel'; de?: Origem }
     | { q: 'espera'; de: Origem; cabe: { nome: string; ids: Id[]; marca: (e: Espera) => void } | null }
@@ -142,6 +151,12 @@
     });
   });
   $effect(() => {
+    const f = rota.parametros.get('faz');
+    if (!agenda.pronta || !f) return;
+    const pode = { espera: true, linha: edita, telas: sessao.pode('MovimentarFila') }[f];
+    untrack(() => { rota.colhe('faz'); if (pode) pop = f === 'espera' ? { q: 'espera', de: origemDe(null), cabe: null } : { q: f as 'linha' | 'telas', de: origemDe(null) }; });
+  });
+  $effect(() => {
     const f = pedidos.fechar;
     if (!f || !agenda.pronta) return;
     untrack(() => {
@@ -159,7 +174,7 @@
     });
   });
   /** O que está na tela, no controle único do celular. */
-  const vendo = $derived(visao.modo === 'semana' ? `Semana, ${agenda.prof(visao.profId)?.curto ?? ''}` : visao.por === 'prof' ? 'Dia, por profissional' : 'Dia, por sala');
+  const vendo = $derived(visao.modo === 'semana' ? `Semana, ${agenda.prof(visao.profId)?.curto ?? ''}` : visao.por === 'sala' ? 'Dia, por sala' : visao.reparte ? 'Dia, por profissional' : 'Dia');
   const curto = $derived(visao.modo === 'semana' ? visao.titulo : `${alta(SEMANA[diaDaSemana(visao.dia)]!)}, ${Number(visao.dia.slice(8))} de ${MESES[+visao.dia.slice(5, 7) - 1]!.slice(0, 3)}`);
   const pessoas = $derived(agenda.profissionais.map((p) => ({ v: p.id, t: p.curto })));
   let largura = $state(0);
@@ -196,7 +211,7 @@
     {#if !visao.estreita}
       {#if visao.modo === 'semana'}
         {#if pessoas.length > 1 && visao.profId}{#if barra.nomes}<div class="rolagem"><Segmento nome="Profissional" opcoes={pessoas} valor={visao.profId} onmuda={(v) => (visao.prof = v)} /></div>{:else}<select class="entrada quem" aria-label="Profissional" value={visao.profId} onchange={(e) => (visao.prof = e.currentTarget.value)}>{#each pessoas as p (p.v)}<option value={p.v}>{p.t}</option>{/each}</select>{/if}{/if}
-      {:else}
+      {:else if visao.reparte}
         <Segmento nome="Colunas" opcoes={[{ v: 'prof', t: 'Profissional' }, { v: 'sala', t: 'Sala' }]} valor={visao.por} onmuda={(v) => { visao.por = v; visao.coluna = 0; }} />
       {/if}
       <span class="cresce"></span>
@@ -222,10 +237,10 @@
     <Vazio titulo="A agenda não abriu" texto={agenda.erro}><button class="bt tinta" onclick={() => agenda.recarrega()}>Tentar de novo</button></Vazio>
   {:else if agenda.pronta && !agenda.profissionais.length}
     {const monta = sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}
-    <div class="previa-aqui">{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="agenda" titulo="Cada pessoa que atende vira uma coluna" texto={monta ? 'São dois minutos: o horário, quem atende e o que se atende. A agenda se monta enquanto você responde.' : 'Quando a gerência cadastrar quem atende, as colunas aparecem aqui.'} botao={monta ? 'Montar a agenda' : undefined} onfaz={() => rota.vai('/comecar')}>{#if monta}<button class="trecho" onclick={() => rota.vai('/importar/mudanca')}>Vim de outro sistema</button>{/if}</Previa>{/await}</div>
+    <div class="previa-aqui">{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="agenda" titulo={pal.sozinho ? 'O seu dia aparece aqui' : 'Cada pessoa que atende vira uma coluna'} texto={monta ? pal.sozinho ? 'São dois minutos: o seu horário, o seu registro e o que você atende. A agenda se monta enquanto você responde.' : 'São dois minutos: o horário, quem atende e o que se atende. A agenda se monta enquanto você responde.' : 'Quando a gerência cadastrar quem atende, as colunas aparecem aqui.'} botao={monta ? 'Montar a agenda' : undefined} onfaz={() => rota.vai('/comecar')}>{#if monta}<button class="trecho" onclick={() => rota.vai('/importar/mudanca')}>Vim de outro sistema</button>{/if}</Previa>{/await}</div>
   {:else if agenda.pronta}
     {#if !sessao.ligado || agenda.erro}<p class="fora sobe" role="status"><Icone nome="semrede" />Sem conexão ao vivo. O que você vê pode estar atrasado.</p>{/if}
-    {#if visao.estreita}<Cartoes onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />{/if}
+    {#if visao.estreita}<Cartoes onsaida={(de) => (pop = { q: 'saida', de })} onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />{/if}
     {#if visao.estreita && visao.colunas.length > 1}
       <div class="rolagem fichas" role="tablist" aria-label={visao.modo === 'semana' ? 'Dia' : 'Coluna'}>
         {#each visao.colunas as c, i (c.chave)}<button role="tab" aria-selected={i === visao.coluna} onclick={() => (visao.coluna = i)}><b>{agenda.prof(visao.modo === 'dia' ? c.profissional_id : null)?.curto ?? c.nome}</b><small>{c.sub}</small></button>{/each}
@@ -255,10 +270,13 @@
 </div>
 
 {#if pondo}
-  <div class="pondo" role="status">
-    <span>Toque no horário novo de <b>{pondo.nome}</b></span>
-    <button class="bt" onclick={() => (pondo = null)}>Desistir</button>
-  </div>
+  <Pondo nome={pondo.nome} c={pondo.id ? agenda.comps.get(pondo.id) : undefined} ondesiste={() => (pondo = null)} onpoe={(v, de) => {
+    const c = pondo?.id && agenda.comps.get(pondo.id);
+    pondo = null;
+    if (!c) return;
+    visao.vai(partes(v.inicio, sessao.fuso).dia);
+    leva(c, { inicio: v.inicio, profissional_id: v.profissional_id, sala_id: v.sala_id ?? c.sala_id }, de);
+  }} />
 {/if}
 
 {#if pop?.q === 'lista' && pop.passo?.[0] === 'confirmado'}
@@ -278,6 +296,9 @@
     onfecha={() => pop?.q === 'ver' && fecha()}
     acoes={[...(edita ? [{ nome: 'Quem está na linha?', faz: (de: Origem) => (pop = { q: 'linha', de }) }, { nome: 'Fechar horário', faz: (de: Origem) => (pop = { q: 'fechar', de }) }] as const : []), ...(edita || sessao.pode('VerIndicadores') ? [{ nome: 'Onde a agenda vaza', faz: (de: Origem) => (pop = { q: 'vaza', de }) }] : []), { nome: 'Imprimir a agenda', faz: (de) => (pop = { q: 'papel', de }) }, ...(sessao.pode('MovimentarFila') ? [{ nome: 'Tela da sala', faz: (de: Origem) => (pop = { q: 'telas', de }) }] : [])]}
   />
+{:else if pop?.q === 'saida'}
+  {const de = $derived(pop.de)}
+  {#await import('../pix/PopSaida.svelte') then { default: PopSaida }}<PopSaida {de} onfecha={() => pop?.q === 'saida' && fecha()} onabre={(id, o) => (pop = { q: 'comp', id, de: o })} />{/await}
 {:else if pop?.q === 'espera'}
   {const p = $derived(pop)}
   {#await esperar() then { default: PopEspera }}<PopEspera de={p.de} cabe={p.cabe} onfecha={fecha} onacha={acha} />{/await}
@@ -458,27 +479,6 @@
     font-size: 13px;
     font-weight: 500;
   }
-  .pondo {
-    position: fixed;
-    left: 50%;
-    bottom: 24px;
-    z-index: 9;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    width: max-content;
-    max-width: calc(100vw - 24px);
-    padding: 8px 8px 8px 20px;
-    border-radius: var(--r-g);
-    background: var(--tinta);
-    color: var(--papel);
-    box-shadow: var(--sombra-alta);
-    translate: -50% 0;
-    animation: sobe 320ms var(--curva);
-  }
-  .pondo .bt {
-    color: var(--tinta);
-  }
   .ossos {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -547,8 +547,5 @@
     }
   }
   @media (max-width: 900px) {
-    .pondo {
-      bottom: calc(80px + env(safe-area-inset-bottom));
-    }
   }
 </style>

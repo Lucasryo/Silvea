@@ -1,11 +1,13 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
+  import { reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaDaSemana, diaFalado, duracao, hora, horaDe, SEMANA } from '../nucleo/tempo';
   import { plural, primeiro } from '../nucleo/texto';
   import type { Dia, Id, Situacao } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
+  import { quanto, saida } from '../pix/saida.svelte';
   import { agenda } from './estado.svelte';
   import { buracos } from './grade';
   import { nomesDe, quemEspera } from './vaga';
@@ -15,8 +17,10 @@
   interface Props {
     onlista: (l: { titulo: string; sub: string; ids: Id[]; passo: [Situacao, string] | null; telefone?: boolean; de: Origem }) => void;
     onburaco: (b: { nome: string; ids: Id[]; prof: Id; dia: Dia; min: number; de: Origem }) => void;
+    onsaida: (de: Origem) => void;
   }
-  const { onlista, onburaco }: Props = $props();
+  const { onlista, onburaco, onsaida }: Props = $props();
+  $effect(() => saida.liga());
 
   const todos = $derived(visao.modo === 'dia' ? agenda.doDia(visao.dia) : visao.dias.flatMap((d) => agenda.doDia(d).filter((c) => c.profissional_id === visao.profId)));
   const de = (s: Situacao) => todos.filter((c) => c.situacao === s);
@@ -42,15 +46,27 @@
   const parte = (n: number): number => (todos.length ? n / todos.length : 0);
 </script>
 
+{#snippet sai(i: number)}
+  {#if saida.itens.length && visao.dia === sessao.hoje}
+    <button class="cartao carta sobe" style:--i={i} onclick={(e) => onsaida(origemDe(e))}>
+      <span class="bola feito" style:--p="0.55"><b>{saida.itens.length}</b></span>
+      <span class="cresce"><strong>Falta receber</strong><small>{primeiro(saida.itens[0]!.conta.paciente.nome)}, {reais(quanto(saida.itens[0]!.conta))}</small></span>
+    </button>
+  {/if}
+{/snippet}
+
 <div class="cartoes">
   <button class="cartao carta sobe" onclick={(e) => onlista({ titulo: 'Em atendimento', sub: `${plural(feitos.length, 'atendimento feito', 'atendimentos feitos')} de ${todos.length}.`, ids: agora.map((c) => c.id), passo: null, de: origemDe(e) })}>
     <span class="bola cor" style:--p={parte(feitos.length)}><b>{visao.modo === 'dia' ? feitos.length : todos.length}</b></span>
     <span class="cresce"><strong>{visao.modo === 'dia' ? `Atendidos de ${todos.length}` : 'Horários marcados'}</strong><small>{agora.length ? `${agora.length} em atendimento agora` : 'ninguém em atendimento'}</small></span>
   </button>
+  <!-- No celular os cartões rolam: sem ninguém esperando, o dinheiro que falta vem antes. -->
+  {#if !chegou.length}{@render sai(1)}{/if}
   <button class="cartao carta sobe" style:--i="1" onclick={(e) => onlista({ titulo: pal.Espera, sub: chegou.length ? 'Quem já chegou e espera ser chamado.' : '', ids: chegou.map((c) => c.id), passo: null, de: origemDe(e) })}>
     <span class="bola feito" style:--p={chegou.length ? 0.5 : 0}><b>{chegou.length}</b></span>
     <span class="cresce"><strong>{pal.Espera}</strong><small>{chegou[0] ? `${primeiro(chegou[0].paciente.nome)} espera há ${duracao(espera(chegou[0]))}` : 'ninguém esperando'}</small></span>
   </button>
+  {#if chegou.length}{@render sai(2)}{/if}
   <button class="cartao carta sobe" style:--i="2" onclick={(e) => onlista({ titulo: 'A confirmar', sub: falta.length ? 'Ligue e marque quem confirmou.' : '', ids: falta.map((c) => c.id), passo: ['confirmado', 'Confirmou'], telefone: true, de: origemDe(e) })}>
     <span class="bola atencao" style:--p={falta.length ? 0.55 : 0}><b>{falta.length}</b></span>
     <span class="cresce"><strong>A confirmar</strong><small class={{ alerta: falta.length }}>{falta[0] ? `${falta[0].paciente.nome}, ${horaDe(falta[0].inicio, sessao.fuso)}` : 'todos confirmaram'}</small></span>

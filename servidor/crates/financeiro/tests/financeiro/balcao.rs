@@ -531,6 +531,118 @@ async fn o_atendido_sem_conta_se_acha(dono: PgPool) {
     );
 }
 
+/// Quem terminou hoje e ainda tem o que pagar aparece para a recepção, com a mesma conta do horário, e some quando paga.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_saiu_sem_pagar_aparece_na_recepcao(dono: PgPool) {
+    let p = palco(dono).await;
+    let r = "/balcao/saida";
+    p.barrados(&[Enfermagem, Profissional], "GET", r, Value::Null).await;
+    let h = horario(&p).await;
+    assert_eq!(
+        p.certo(Recepcao, "GET", r, Value::Null).await["itens"],
+        json!([]),
+        "quem ainda espera não saiu"
+    );
+    p.finaliza().await;
+    let v = p.certo(Recepcao, "GET", r, Value::Null).await;
+    assert_eq!(v["itens"].as_array().unwrap().len(), 1, "{v}");
+    assert_eq!(v["itens"][0]["id"], json!(h));
+    assert!(v["itens"][0]["terminou_em"].is_string() && v["itens"][0]["profissional_id"].is_string(), "{v}");
+    assert_eq!(
+        v["itens"][0]["conta"],
+        p.balcao(&format!("/balcao/{h}")).await,
+        "a conta é a mesma do horário"
+    );
+    let outra = p.b.pede(1, Recepcao, "GET", r, None).await;
+    assert_eq!((outra.0.as_u16(), &outra.1["itens"]), (200, &json!([])), "a clínica ao lado não vê");
+
+    // Pagou uma parte: continua ali, com o que falta. Pagou o resto: some.
+    let feito = &v["itens"][0]["conta"]["feitos"][0]["id"];
+    let paga = json!({ "valor": 10_000, "forma": "pix", "feitos": [feito] });
+    p.certo(Recepcao, "POST", &format!("/balcao/{h}"), paga).await;
+    let v = p.certo(Recepcao, "GET", r, Value::Null).await;
+    let falta = &v["itens"][0]["conta"]["abertas"][0];
+    assert_eq!(falta["valor"], 30_000, "{v}");
+    let contas = json!([{ "id": falta["id"], "versao": falta["versao"] }]);
+    p.certo(
+        Recepcao,
+        "POST",
+        &format!("/balcao/{h}"),
+        json!({ "valor": 30_000, "forma": "pix", "contas": contas }),
+    )
+    .await;
+    assert_eq!(p.certo(Recepcao, "GET", r, Value::Null).await["itens"], json!([]));
+}
+
+/// Passou por dois profissionais hoje, com uma conta vencida da outra vez: a lista mostra as duas visitas, e cada conta uma
+/// vez. A que nasceu numa visita fica nela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn duas_visitas_no_dia_nao_dobram_o_que_falta(dono: PgPool) {
+    let p = palco(dono).await;
+    let antes = horario(&p).await;
+    p.sql("update compromissos set encaixe = true").await;
+    let depois = horario(&p).await;
+    p.finaliza().await;
+    p.sql("update compromissos set terminou_em = now() - interval '1 minute' where encaixe").await;
+    // A conta de cada visita, e uma antiga que não é de nenhuma.
+    p.sql("update producao set situacao = 'cancelado'").await;
+    p.sql(
+        "insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, compromisso_id, criado_por) \
+         select c.clinica_id, gen_random_uuid(), 'entrada', x.nome, 'consultas', x.valor, x.vence, x.vence, c.paciente_id, \
+           case when x.nome <> 'Antiga' then c.id end, c.criado_por \
+         from compromissos c join (values ('Antes', 1000, true, current_date - 1), ('Depois', 200, false, current_date - 1), \
+           ('Antiga', 30, false, current_date - 40)) x(nome, valor, encaixe, vence) on x.encaixe = c.encaixe",
+    )
+    .await;
+    let v = p.certo(Recepcao, "GET", "/balcao/saida", Value::Null).await;
+    let l: Vec<(Value, Vec<i64>)> = v["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| {
+            let mut contas: Vec<i64> = x["conta"]["abertas"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| a["valor"].as_i64().unwrap())
+                .collect();
+            contas.sort_unstable();
+            (x["id"].clone(), contas)
+        })
+        .collect();
+    assert_eq!(l, [(json!(depois), vec![30, 200]), (json!(antes), vec![1000])], "{v}");
+    // No horário, a conta da pessoa continua inteira.
+    assert_eq!(p.balcao(&format!("/balcao/{antes}")).await["abertas"].as_array().unwrap().len(), 3);
+}
+
+/// O tratamento já foi vendido em parcelas: na visita dele, o balcão não oferece o preço da tabela outra vez.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_visita_do_orcamento_fechado_nao_se_cobra_de_novo(dono: PgPool) {
+    let p = palco(dono).await;
+    let h = horario(&p).await;
+    let conta = async || p.balcao(&format!("/balcao/{h}")).await;
+    let v = conta().await;
+    assert_eq!((&v["preco"], &v["coberta"]), (&json!(40_000), &Value::Null), "{v}");
+    let o = json!({ "paciente_id": p.paciente(), "titulo": "Implante", "parcelas": 4,
+        "itens": [{ "descricao": "Implante e coroa", "preco": 160_000 }] });
+    let o = p.certo(Recepcao, "POST", "/orcamentos", o).await;
+    let o = p.certo(Recepcao, "POST", &rota("/orcamentos/{}/enviar", &o), json!({ "versao": 1 })).await;
+    let vence = p.hoje.saturating_add(time::Duration::days(20)).to_string();
+    let fechou = json!({ "versao": o["versao"], "resposta": "fechou", "primeira_em": vence });
+    p.certo(Recepcao, "POST", &rota("/orcamentos/{}/resposta", &o), fechou).await;
+    let v = conta().await;
+    assert_eq!(
+        (&v["preco"], &v["coberta"], &v["abertas"]),
+        (&Value::Null, &json!("orcamento"), &json!([])),
+        "{v}"
+    );
+    p.finaliza().await;
+    assert_eq!(p.certo(Recepcao, "GET", "/balcao/saida", Value::Null).await["itens"], json!([]));
+    // Cancelado o que foi vendido, a visita volta a ter preço.
+    p.sql("update lancamentos set situacao = 'cancelado', cancelado_motivo = 'Desistiu', cancelado_em = now(), cancelado_por = criado_por").await;
+    assert_eq!((&conta().await["preco"], &conta().await["coberta"]), (&json!(40_000), &Value::Null));
+}
+
 /// O cartão passado no balcão entra com a taxa: digitada na hora, ou a combinada da maquininha. E se corrige depois.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn o_cartao_no_balcao_leva_a_taxa_ate_o_repasse(dono: PgPool) {

@@ -3,8 +3,10 @@
   import { presa } from '../nucleo/presa.svelte';
   import type { Falta } from '../acesso/tipos';
   import Logo from '../pecas/Logo.svelte';
-  const { onentrou }: { onentrou: () => Promise<void> } = $props();
-  let email = $state('');
+  /** `venceu` é o e-mail de quem estava, com algo escrito na tela que ficou embaixo. */
+  const { onentrou, venceu }: { onentrou: () => Promise<void>; venceu?: string } = $props();
+  // svelte-ignore state_referenced_locally
+  let email = $state(venceu ?? '');
   let senha = $state('');
   let erro = $state('');
   let indo = $state(false);
@@ -38,8 +40,8 @@
   {:else}
   <form class="sobe" onsubmit={entra}>
     <Logo t={26} />
-    <div><h1>Equipe Silvea</h1><p class="apoio">Clínicas, planos e convites. Nenhum dado de paciente chega até aqui.</p></div>
-    <label class="campo"><span>E-mail</span><input class="entrada" type="email" autocomplete="username" required bind:value={email} /></label>
+    <div><h1>{venceu ? 'Entre de novo' : 'Equipe Silvea'}</h1><p class="apoio">{venceu ? 'O seu acesso venceu. O que você escreveu continua aqui.' : 'Clínicas, planos e convites. Nenhum dado de paciente chega até aqui.'}</p></div>
+    <label class="campo"><span>E-mail</span><input class="entrada" type="email" autocomplete="username" required readonly={!!venceu} bind:value={email} /></label>
     <label class="campo"><span>Senha</span><input class="entrada" type="password" autocomplete="current-password" required bind:value={senha} bind:this={campo} /></label>
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     {#if pausa.falta}<p class="erro" role="alert">Muitas tentativas. Espere {pausa.diz}.</p>{/if}

@@ -1,3 +1,4 @@
+const passoDe = (e: unknown): number => (e as { passo?: number } | null)?.passo ?? 0;
 /** Roteador do tamanho do problema: caminho, busca e voltar do navegador. */
 class Rota {
   caminho = $state(location.pathname);
@@ -5,8 +6,31 @@ class Rota {
   readonly pedacos = $derived(this.caminho.split('/').filter(Boolean));
   readonly parametros = $derived(new URLSearchParams(this.busca));
 
+  /** Quantos passos esta aba já deu. Mora em cada passo do histórico, e diz se a pessoa foi para trás ou para a frente. */
+  #passo = passoDe(globalThis.history?.state);
+  /** A janela que espera o passo ser desfeito para se fechar. */
+  #janela: Element | undefined;
+
   constructor() {
-    addEventListener('popstate', () => this.#le());
+    addEventListener('popstate', (e) => this.#andou(passoDe(e.state)));
+  }
+  /**
+   * Voltar com uma janela aberta fecha a janela, que é o que a pessoa vê. Trocar a tela por baixo levaria embora o que
+   * ela escreveu ali. A janela decide como em Esc: com texto, pergunta antes.
+   */
+  #andou(passo: number): void {
+    if (this.#janela) {
+      // De volta ao lugar: só agora ela se fecha, porque fechar pode trocar o endereço.
+      this.#janela.dispatchEvent(new Event('cancel', { cancelable: true }));
+      return void (this.#janela = undefined);
+    }
+    const janela = [...document.querySelectorAll('dialog[open]')].at(-1);
+    if (janela && passo !== this.#passo) {
+      this.#janela = janela;
+      return history.go(this.#passo - passo);
+    }
+    this.#passo = passo;
+    this.#le();
   }
   #le(): void {
     this.caminho = location.pathname;
@@ -14,8 +38,18 @@ class Rota {
   }
   vai(para: string, troca = false): void {
     if (para === location.pathname + location.search) return;
-    history[troca ? 'replaceState' : 'pushState'](null, '', para);
+    if (!troca) this.#passo++;
+    history[troca ? 'replaceState' : 'pushState']({ passo: this.#passo }, '', para);
     this.#le();
+  }
+  /** Um pedido do endereço que vale uma vez: sai dele ao ser lido, e voltar para a tela não abre a janela de novo. */
+  colhe(nome: string): string | null {
+    const p = new URLSearchParams(location.search), v = p.get(nome);
+    if (v !== null) {
+      p.delete(nome);
+      this.vai(location.pathname + (p.size ? `?${p}` : ''), true);
+    }
+    return v;
   }
 }
 export const rota = new Rota();

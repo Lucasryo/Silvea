@@ -6,6 +6,7 @@ use nucleo::{
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     eventos::publica,
+    modulos::acha,
     novo_id, senha,
     sessao::novo_token,
 };
@@ -17,6 +18,7 @@ use uuid::Uuid;
 
 use crate::{
     Casa, areas as tipos,
+    financeiro::ABERTAS,
     quem::{Atende, AtendeOuCobra, Papel, Quem},
     recursos::{Regua, hoje},
 };
@@ -39,11 +41,15 @@ pub struct Linha {
     desde: Date,
     versao: i32,
     usuarios: i64,
+    /// Quantas pessoas cabem hoje: o plano, as compradas e o combinado só com ela. Nulo é sem limite.
+    cabem: Option<i32>,
     pub modulos: Vec<String>,
     usada_em: Option<OffsetDateTime>,
     valor: Option<i64>,
     a_mais: i32,
     a_mais_valor: i64,
+    /// O que ficou do plano de antes, quando ele mudou com a clínica dentro.
+    de_antes: Option<J<Value>>,
     dia_vence: i16,
     telefone: Option<String>,
     email: Option<String>,
@@ -74,24 +80,61 @@ async fn dias_de_uso(tx: &mut Tx, ids: &[Uuid]) -> Resposta<HashMap<Uuid, [i64; 
     Ok(m)
 }
 
-/// Junta à linha o que ela alcança e quanto usa.
+/// Se cada uma pagou o mês, o que ficou de meses antes e quantos chamados ainda esperam a Silvea.
+/// Sem mês é quem ainda não paga: está chegando, ou nunca fez o primeiro pagamento.
+async fn em_dia(tx: &mut Tx, ids: &[Uuid]) -> Resposta<HashMap<Uuid, J<Value>>> {
+    // Texto nosso, sem nada de fora.
+    let l: Vec<(Uuid, J<Value>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{ABERTAS}, velhas as (select clinica_id, count(*) as n, sum(valor)::bigint as valor, min(vence) as desde from ab \
+             where vence < date_trunc('month', $1::date)::date group by clinica_id) \
+         select c.clinica_id, jsonb_build_object( \
+           'mes', case when f.mes is not null or (c.situacao in ('ativa', 'atencao', 'suspensa') and not c.a_pagar) then jsonb_build_object( \
+               'situacao', coalesce(f.situacao, 'aberta'), 'em', f.em, \
+               'vence', mensalidade_vence(c.clinica_id, date_trunc('month', $1::date)::date)) end, \
+           'sozinha', exists (select from assinaturas a where a.clinica_id = c.clinica_id and a.situacao in ('marcada', 'ativa', 'atrasada')), \
+           'recusou', exists (select from assinaturas a where a.clinica_id = c.clinica_id and a.situacao = 'atrasada'), \
+           'antes', case when v.n is not null then jsonb_build_object('meses', v.n, 'valor', v.valor, 'desde', v.desde) end, \
+           'chamados', (select count(*) from ajuda_chamados h where h.clinica_id = c.clinica_id and h.situacao in ('novo', 'andando'))) \
+         from contratos c left join velhas v on v.clinica_id = c.clinica_id \
+           left join plataforma_faturas f on f.clinica_id = c.clinica_id and f.mes = date_trunc('month', $1::date)::date \
+         where c.clinica_id = any($2)"
+    )))
+    .bind(hoje())
+    .bind(ids)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(l.into_iter().collect())
+}
+
+/// Junta à linha o que ela alcança, quanto usa e se está em dia.
 async fn completas(tx: &mut Tx, l: &[Linha], base: &str) -> Resposta<Vec<Value>> {
     let ids: Vec<Uuid> = l.iter().map(|c| c.id).collect();
     let regua = Regua::le(tx, Some(&ids)).await?;
     let uso = dias_de_uso(tx, &ids).await?;
-    Ok(l.iter().map(|c| c.json(base, &regua, uso.get(&c.id))).collect())
+    let dia = em_dia(tx, &ids).await?;
+    Ok(l.iter().map(|c| c.json(base, &regua, uso.get(&c.id), dia.get(&c.id))).collect())
 }
 
 impl Linha {
-    fn json(&self, base: &str, r: &Regua, uso: Option<&[i64; 14]>) -> Value {
+    /// O que ficou do plano de antes, com o nome de cada recurso.
+    fn ficou(&self) -> Option<Value> {
+        let mut v = self.de_antes.as_ref()?.0.clone();
+        let nomes = |m: &Value| m.as_str().and_then(acha).map(|m| m.nome);
+        let leva: Vec<&str> = v["leva"].as_array().into_iter().flatten().filter_map(nomes).collect();
+        let ids = v["leva"].clone();
+        v["leva"] = json!(leva);
+        v["leva_ids"] = ids;
+        Some(v)
+    }
+    fn json(&self, base: &str, r: &Regua, uso: Option<&[i64; 14]>, dia: Option<&J<Value>>) -> Value {
         json!({
             "id": self.id, "nome": self.nome, "slug": self.slug, "endereco": format!("{}.{base}", self.slug),
             "area": self.area, "situacao": self.situacao, "passo": self.passo, "aviso": self.aviso,
             "plano": { "id": self.plano_id, "nome": self.plano }, "responsavel": self.responsavel,
-            "desde": self.desde.to_string(), "usuarios": self.usuarios, "modulos": r.funcionam(self.id, &self.plano_id, &self.modulos),
+            "desde": self.desde.to_string(), "usuarios": self.usuarios, "cabem": self.cabem, "modulos": r.funcionam(self.id, &self.plano_id, &self.modulos),
             "usada_em": self.usada_em.and_then(|t| t.format(&Rfc3339).ok()), "versao": self.versao,
-            "valor": self.valor, "a_mais": self.a_mais, "a_mais_valor": self.a_mais_valor, "dia_vence": self.dia_vence, "telefone": self.telefone, "email": self.email,
-            "pedidos": self.pedidos, "desconto": self.desconto,
+            "valor": self.valor, "a_mais": self.a_mais, "a_mais_valor": self.a_mais_valor, "de_antes": self.ficou(), "dia_vence": self.dia_vence, "telefone": self.telefone, "email": self.email,
+            "pedidos": self.pedidos, "desconto": self.desconto, "em_dia": dia,
             "areas": { "ids": self.areas, "jeito": self.jeito, "versao": self.areas_versao },
             "experimenta": r.experimenta(self.id), "uso": uso.copied().unwrap_or_default(),
         })
@@ -102,8 +145,10 @@ macro_rules! clinicas {
     ($filtro:literal) => {
         concat!(
             "select c.id, c.slug, c.nome, k.plano_id, p.nome as plano, k.area, k.situacao, k.passo, k.aviso, \
-                    k.responsavel, k.desde, k.versao, u.usuarios, u.modulos, u.usada_em, \
+                    k.responsavel, k.desde, k.versao, u.usuarios, teto_do_limite(c.id, 'pessoas') as cabem, u.modulos, u.usada_em, \
                     k.valor, k.a_mais, k.a_mais_valor, k.dia_vence, k.telefone, k.email, \
+                    case when k.limites_de_antes <> '{}' or k.leva_de_antes <> '{}' or k.valor_de_antes \
+                      then jsonb_build_object('limites', k.limites_de_antes, 'leva', k.leva_de_antes, 'valor', k.valor_de_antes) end as de_antes, \
                     coalesce(s.areas, '{medica}') as areas, coalesce(s.versao, 0) as areas_versao, \
                     coalesce(s.jeito, 'equipe') as jeito, \
                     case when k.desconto_ate >= (now() at time zone 'America/Sao_Paulo')::date \
@@ -387,6 +432,9 @@ pub struct Mudar {
     dia_vence: Option<i16>,
     /// O que a gerência da clínica vai ler. Obrigatório para suspender ou encerrar.
     aviso: Option<String>,
+    /// Larga o que tinha ficado do plano de antes: daqui em diante vale o plano como ele está.
+    #[serde(default)]
+    segue_o_plano: bool,
 }
 
 pub async fn muda(
@@ -395,7 +443,7 @@ pub async fn muda(
     Caminho(id): Caminho<Uuid>,
     Corpo(m): Corpo<Mudar>,
 ) -> Resposta<Json<Value>> {
-    let de_cobranca = m.valor.is_some() || m.dia_vence.is_some() || m.plano.is_some();
+    let de_cobranca = m.valor.is_some() || m.dia_vence.is_some() || m.plano.is_some() || m.segue_o_plano;
     let do_resto = m.passo.is_some() || m.area.is_some() || m.responsavel.is_some();
     if (q.papel == Papel::Atendimento && de_cobranca) || (q.papel == Papel::Financeiro && do_resto) {
         return Err(Erro::SemAcesso);
@@ -439,6 +487,21 @@ pub async fn muda(
             return Err(Erro::conflito(
                 "troca_marcada",
                 "A clínica já pediu uma troca de plano. Veja em Assinaturas: ela pode desistir em Meu plano.",
+            ));
+        }
+    }
+    // Encerrar não mexe no cartão: sem isto, a clínica fechada seguiria pagando todo mês.
+    if m.situacao.as_deref() == Some("encerrada") && antes.situacao != "encerrada" {
+        let cobra: bool = sqlx::query_scalar(
+            "select exists (select from assinaturas where clinica_id = $1 and situacao in ('marcada', 'ativa', 'atrasada'))",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if cobra {
+            return Err(Erro::conflito(
+                "cobra_sozinho",
+                "O cartão desta clínica continua sendo cobrado. Em Assinaturas, pare de cobrar antes de encerrar.",
             ));
         }
     }
@@ -486,8 +549,20 @@ pub async fn muda(
     if mudou == 0 {
         return Err(Erro::VersaoAntiga);
     }
+    if m.segue_o_plano {
+        // O preço de quem assina quem cobra é o fornecedor: ele só muda se a clínica trocar de plano.
+        sqlx::query(
+            "update contratos k set limites_de_antes = '{}', leva_de_antes = '{}', \
+               valor = case when k.valor_de_antes and not exists (select from assinaturas a where a.clinica_id = k.clinica_id \
+                 and a.fora is not null and a.situacao in ('marcada', 'ativa', 'atrasada')) then null else k.valor end \
+             where k.clinica_id = $1",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     let c = uma(&mut tx, id).await?;
-    if m.valor.is_some() || m.plano.is_some() {
+    if m.segue_o_plano || m.valor.is_some() || m.plano.is_some() {
         // O desconto sai do valor cheio: mensalidade menor do que ele ficaria negativa.
         let passa: bool = sqlx::query_scalar(
             "select exists (select from contratos k join planos p on p.id = k.plano_id where k.clinica_id = $1 \
@@ -505,7 +580,7 @@ pub async fn muda(
     }
     let foto = |c: &Linha| {
         json!({ "plano": c.plano_id, "situacao": c.situacao, "passo": c.passo, "aviso": c.aviso,
-            "valor": c.valor, "dia_vence": c.dia_vence })
+            "valor": c.valor, "dia_vence": c.dia_vence, "de_antes": c.de_antes })
     };
     let detalhe = json!({ "de": foto(&antes), "para": foto(&c) });
     historia(&mut tx, &q, "mudou_contrato", id, detalhe).await?;
@@ -515,6 +590,8 @@ pub async fn muda(
         // Outro plano, outros recursos: o menu de quem está com a tela aberta muda junto.
         publica(&mut tx, id, "modulos", id, c.versao).await?;
         avisa_plano(&mut tx, id, &antes.plano_id, &c.plano_id).await?;
+    } else if m.segue_o_plano {
+        publica(&mut tx, id, "modulos", id, c.versao).await?;
     }
     let r = inteira(&casa, &mut tx, c).await?;
     tx.commit().await?;

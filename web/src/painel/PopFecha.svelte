@@ -19,8 +19,10 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import FaltaReceber from '../pix/FaltaReceber.svelte';
+  import { quanto, saida } from '../pix/saida.svelte';
 
-  /** O fim do dia em três paradas: quem ficou sem desfecho, a gaveta e quem vem no próximo dia. */
+  /** O fim do dia em paradas: quem ficou sem desfecho, quem saiu sem pagar, a gaveta e quem vem no próximo dia. */
   interface Gaveta { so_minha: boolean; formas: { forma: string; quantos: number; soma: number }[]; dinheiro: number; passou: Passou; conferida: { quando: string; contado: number; esperado: number } | null }
   interface Grade { profissionais: Profissional[]; compromissos: Compromisso[] }
   interface Props { de: Origem | undefined; onfecha: () => void; onabre: (c: Compromisso, de: Origem) => void; onmensagens: (de: Origem) => void }
@@ -35,6 +37,14 @@
   let leu = $state(false);
   let falhou = $state(false);
 
+  const devem = $derived(saida.itens.reduce((s, x) => s + quanto(x.conta), 0));
+  // Receber por aqui muda a gaveta: o valor esperado é lido de novo.
+  let antes = -1;
+  $effect(() => {
+    const n = devem;
+    if (antes >= 0 && antes !== n && recebe) void le<Gaveta>('/caixa/gaveta').then((x) => (g = x), () => {});
+    antes = saida.leu ? n : -1;
+  });
   async function carrega(): Promise<void> {
     falhou = false;
     try {
@@ -51,6 +61,7 @@
     }
   }
   onMount(() => void carrega());
+  $effect(() => saida.liga());
 
   const hoje = $derived(agenda.doDia(sessao.hoje));
   const soltos = $derived(hoje.filter((c) => !parado(c.situacao) && partes(c.fim, sessao.fuso).min <= sessao.minuto));
@@ -65,9 +76,10 @@
   /** Mexeram no dinheiro depois de contar, como num recebimento desfeito: a conferência não vale mais. */
   const mudou = $derived(Boolean(g?.conferida && g.conferida.esperado !== g.dinheiro));
   const bate = (d: number): string => (d === 0 ? 'Bateu' : d > 0 ? `Sobraram ${reais(d)}` : `Faltaram ${reais(-d)}`);
-  type Parada = 'soltos' | 'gaveta' | 'amanha';
+  type Parada = 'soltos' | 'devem' | 'gaveta' | 'amanha';
   const paradas = $derived<{ id: Parada; ok: boolean; titulo: string; diz: string }[]>([
     { id: 'soltos', ok: !soltos.length, titulo: 'Quem ficou sem desfecho', diz: soltos.length ? `${plural(soltos.length, 'horário já passou e segue', 'horários já passaram e seguem')} em aberto` : 'Todo horário que passou tem desfecho' },
+    ...(recebe ? [{ id: 'devem' as const, ok: saida.leu && !saida.itens.length, titulo: 'Quem saiu sem pagar', diz: saida.itens.length ? `${plural(saida.itens.length, 'pessoa', 'pessoas')}, ${reais(devem)}` : saida.leu ? 'Todo mundo atendido hoje já pagou' : '' }] : []),
     ...(recebe ? [{ id: 'gaveta' as const, ok: Boolean(g?.conferida) && !mudou, titulo: 'A gaveta do dia', diz: mudou ? 'O dinheiro mudou depois da contagem' : g?.conferida ? bate(g.conferida.contado - g.conferida.esperado) : g ? `${reais(g.dinheiro)} em dinheiro para conferir` : '' }] : []),
     { id: 'amanha', ok: !calados.length, titulo: depois ? `Quem vem ${quando}` : 'Quem vem nos próximos dias', diz: !depois ? 'Ninguém marcado nos próximos cinco dias' : calados.length ? `${plural(calados.length, 'pessoa ainda não confirmou', 'pessoas ainda não confirmaram')}, de ${amanha.length}` : `${plural(amanha.length, 'pessoa confirmada', 'pessoas confirmadas')}` },
   ]);
@@ -110,7 +122,7 @@
               <span class="cresce"><b>{x.titulo}</b><small>{leu ? x.diz : 'Conferindo'}</small></span>
               <Icone nome={aberta === x.id ? 'cima' : 'baixo'} />
             </button>
-            {#if aberta === x.id && leu}
+            {#if (aberta === x.id || (x.id === 'devem' && saida.recebendo)) && leu}
               <div class="dentro">
                 {#if x.id === 'soltos'}
                   {#each soltos as c (c.id)}
@@ -121,6 +133,9 @@
                       <button class="bt" onclick={(e) => { const o = origemDe(e.currentTarget); fecha(); setTimeout(() => onabre(c, o), 150); }}>Abrir</button>
                     </div>
                   {:else}<p class="apoio">Nada esquecido na agenda de hoje.</p>{/each}
+                {:else if x.id === 'devem'}
+                  <FaltaReceber cabem={8} />
+                  {#if !saida.itens.length}<p class="apoio">Ninguém ficou devendo a visita de hoje.</p>{:else}<p class="miudo">Quem ficou para depois continua na ficha de cada um.</p>{/if}
                 {:else if x.id === 'gaveta' && g}
                   {#if g.formas.length}
                     <dl>

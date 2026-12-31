@@ -9,12 +9,14 @@
   import type { Lista } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import Convite from './Convite.svelte';
-  import { conta, FUSO, linkDe, PASSOS, quemFez, SITUACAO, usou, type Mudanca, type Vai } from './dados';
-  import { conversa } from './sistema';
+  import { reais } from '../nucleo/dinheiro';
+  import { cabem, conta, falta, FUSO, linkDe, pagou, PASSOS, precoReal, quemFez, SITUACAO, usou, type Mudanca, type Vai } from './dados';
+  import type { Parte } from './PopClinica.svelte';
+  import { conversa, telefone } from './sistema';
 
-  /** Quem é, como usa, em que pé está a chegada e o que ficou anotado. Parar mostra antes o que a gerência vai ler. */
-  interface Props { c: ClinicaDaPlataforma; planos: Plano[]; vai: Vai; passo: (c: ClinicaDaPlataforma) => Promise<boolean>; onmudou: (c: ClinicaDaPlataforma) => void; ocupado: boolean }
-  const { c, planos, vai: manda, passo, onmudou, ocupado }: Props = $props();
+  /** Em dez segundos: se paga, se usa e o que falta, com o que mais se faz logo embaixo. Parar mostra antes o que a gerência vai ler. */
+  interface Props { c: ClinicaDaPlataforma; planos: Plano[]; vai: Vai; passo: (c: ClinicaDaPlataforma) => Promise<boolean>; onmudou: (c: ClinicaDaPlataforma) => void; ocupado: boolean; leva: (v: Parte, abre?: 'desconto' | 'pessoas' | 'todos' | null) => void; onavisa: (e: MouseEvent) => void }
+  const { c, planos, vai: manda, passo, onmudou, ocupado, leva, onavisa }: Props = $props();
   const agora = Date.now();
   let mexe = $state(false);
   const indo = $derived(mexe || ocupado);
@@ -42,6 +44,9 @@
     }
     mexe = false;
   }
+  const dia = $derived(pagou(c, partes(agora, FUSO).dia));
+  const ate = $derived(cabem(c, planos.find((p) => p.id === c.plano.id)?.usuarios_ate));
+  const pede_se = $derived(falta(c, ate));
   const pico = $derived(Math.max(1, ...c.uso));
   const mostra = $derived(c.uso.some((n) => n));
   const parada = $derived(c.situacao === 'suspensa' || c.situacao === 'encerrada');
@@ -89,12 +94,22 @@
 </script>
 
 <div class="tudo">
+  <dl class="dez">
+    <div><dt>Pagamento</dt><dd><span><span class={['etiqueta', dia.tom]}>{dia.t}</span>{#if c.em_dia?.mes}<small>{reais(precoReal(c, planos))} por mês, no {c.plano.nome}{c.em_dia.sozinha ? ', no cartão' : ''}{c.desconto ? ', com desconto' : ''}</small>{:else}<small>Plano {c.plano.nome}, {reais(precoReal(c, planos))} por mês</small>{/if}</span><button class="bt solto" onclick={() => leva('dinheiro')}>Ver</button></dd></div>
+    <div><dt>Quem usa</dt><dd><span><b>{ate ? `${c.usuarios} de ${plural(ate, 'pessoa', 'pessoas')}` : plural(c.usuarios, 'pessoa', 'pessoas')}</b><small>Último uso: {usou(c, agora).toLowerCase()}{c.a_mais ? `. Paga ${c.a_mais} a mais` : ''}</small></span></dd></div>
+    <div><dt>O que falta</dt><dd>{#if pede_se.length}<ul>{#each pede_se as x (x.t)}<li><span>{x.t}</span><button class="bt" onclick={() => leva(x.v, x.abre)}>{x.faz}</button></li>{/each}</ul>{:else}<span>{dia.tom === 'critico' ? 'Só o pagamento.' : 'Nada. Tudo em dia.'}</span>{/if}</dd></div>
+  </dl>
+  {#if posso('clientes', 'cobranca')}<div class="linha quebra" role="group" aria-label="Fazer agora">
+    {#if posso('cobranca') && !c.desconto}<button class="bt" onclick={() => leva('dinheiro', 'desconto')}>Dar desconto</button>{/if}
+    <button class="bt" onclick={() => leva('recursos', 'todos')}>Liberar recurso</button>
+    <button class="bt" onclick={() => leva('limites', 'pessoas')}>Mais uma pessoa</button>
+    {#if posso('clientes')}<button class="bt" onclick={onavisa}>Avisar na tela dela</button>{/if}
+    {#if c.telefone}<a class="bt" href={conversa(c.telefone, '')} target="_blank" rel="noreferrer">Chamar no WhatsApp</a>{/if}
+  </div>{/if}
   <dl>
     <div><dt>Endereço</dt><dd><span class="corta">{c.endereco}</span><button class="bt solto so" aria-label="Copiar o endereço" title="Copiar o endereço" onclick={copia}><Icone nome="copia" /></button></dd></div>
-    <div><dt>Último uso</dt><dd>{usou(c, agora)}</dd></div>
-    <div><dt>Pessoas</dt><dd>{plural(c.usuarios, 'pessoa usa', 'pessoas usam')}{c.a_mais ? `. Paga ${c.a_mais} a mais` : ''}</dd></div>
     <div><dt>Quem responde</dt><dd>{c.responsavel}{#if !edita && posso('clientes')}<button class="bt solto so" aria-label="Mudar o cadastro" title="Mudar o cadastro" onclick={() => (edita = true)}><Icone nome="lapis" /></button>{/if}</dd></div>
-    <div><dt>Telefone</dt><dd>{#if c.telefone}<a class="dedo" href={conversa(c.telefone, '')} target="_blank" rel="noreferrer">{c.telefone}</a>{:else if posso('clientes')}<button class="bt link" onclick={() => (edita = true)}>Pôr o telefone</button>{:else}Sem telefone{/if}</dd></div>
+    <div><dt>Telefone</dt><dd>{#if c.telefone}<a class="dedo" href={conversa(c.telefone, '')} target="_blank" rel="noreferrer">{telefone(c.telefone)}</a>{:else if posso('clientes')}<button class="bt link" onclick={() => (edita = true)}>Pôr o telefone</button>{:else}Sem telefone{/if}</dd></div>
     {#if c.email}<div><dt>E-mail</dt><dd><span class="corta">{c.email}</span></dd></div>{/if}
   </dl>
   {#if edita}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void vai(cadastro(resp, area, tel, mail), 'Cadastro mudado.', cadastro(c.responsavel, c.area, c.telefone, c.email)); }}><label class="campo"><span>Quem responde</span><input class="entrada" required minlength="2" maxlength="120" data-foco bind:value={resp} /></label><label class="campo"><span>Especialidade, se tiver</span><input class="entrada" maxlength="80" bind:value={area} /></label><label class="campo"><span>Telefone com DDD</span><input class="entrada" type="tel" maxlength="20" bind:value={tel} /></label><label class="campo"><span>E-mail</span><input class="entrada" type="email" maxlength="200" bind:value={mail} /></label><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto" onclick={() => (edita = false)}>Desistir</button></div></form>{/if}
@@ -119,7 +134,7 @@
       <form class="pilha surge" onsubmit={(e) => { e.preventDefault(); void situa(q, `${c.nome}: ${SITUACAO[q].t.toLowerCase()}.`); }}>
         <label class="campo"><span>{q === 'atencao' ? 'O que está acontecendo' : 'O que a gerência da clínica vai ler'}</span><textarea class="entrada" rows="3" required minlength="3" maxlength="300" data-foco bind:value={aviso}></textarea></label>
         <div class="moldes">{#each MOLDES[q] as m (m)}<button type="button" class="pilula" onclick={() => (aviso = m)}>{m}</button>{/each}</div>
-        {#if q !== 'atencao'}<ul class="efeito"><li>Ninguém escreve: nem agenda, nem prontuário, nem caixa.</li><li>Todos continuam lendo e baixando o que é da clínica.</li><li>Nada se apaga, e dá para voltar na hora.</li></ul>{/if}
+        {#if q !== 'atencao'}<ul class="efeito"><li>Ninguém escreve: nem agenda, nem prontuário, nem caixa.</li><li>Todos continuam lendo e baixando o que é da clínica.</li><li>Nada se apaga, e dá para voltar na hora.</li>{#if q === 'suspensa' && c.em_dia?.sozinha}<li>O Stripe continua cobrando o cartão dela. Para parar, abra <a href="#assinaturas">Assinaturas</a>.</li>{/if}</ul>{/if}
         <div class="linha"><button type="button" class="bt" onclick={() => (parar = null)}>Voltar</button><button class={['bt cresce', q === 'atencao' ? 'tinta' : 'critico']} disabled={indo || aviso.trim().length < 3}>{q === 'suspensa' ? 'Suspender agora' : q === 'encerrada' ? 'Encerrar o contrato' : 'Marcar'}</button></div>
       </form>
     {:else}
@@ -155,6 +170,35 @@
   }
   dl > div:last-child {
     border: 0;
+  }
+  .dez {
+    padding: 2px 14px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+  }
+  .dez > div {
+    min-height: 56px;
+    padding: 8px 0;
+  }
+  .dez b {
+    font-weight: 600;
+  }
+  .dez small {
+    display: block;
+    margin-top: 2px;
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
+  .dez ul {
+    flex: 1;
+    display: grid;
+    gap: 6px;
+  }
+  .dez li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
   dt {
     color: var(--tinta-2);
@@ -260,6 +304,11 @@
   time {
     color: var(--tinta-2);
     font-size: 13px;
+  }
+  @media (max-width: 760px) {
+    .dez > div {
+      grid-template-columns: 92px minmax(0, 1fr);
+    }
   }
   @media (pointer: coarse) {
     dd a {

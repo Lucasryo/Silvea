@@ -399,6 +399,30 @@ async fn mensagem_fica_pronta_e_nao_sai(dono: PgPool) {
     assert_eq!(b.pede(0, Recepcao, "GET", "/mensagens?situacao=x", None).await.0, S::UNPROCESSABLE_ENTITY);
 }
 
+/// A ficha ganhou a data depois de a mensagem entrar na fila. O que chama a pessoa não passa; o que a equipe escreve passa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_faleceu_nao_e_chamado(dono: PgPool) {
+    use Cargo::Recepcao;
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    let nova = async |assunto: &str| {
+        let c = json!({ "paciente_id": b.casas[0].paciente, "texto": "Sua consulta é amanhã.", "assunto": assunto });
+        let m = b.pede(0, Recepcao, "POST", "/mensagens", Some(c)).await.1;
+        format!("/mensagens/{}", m["id"].as_str().unwrap())
+    };
+    let (chama, recado) = (nova("confirmacao").await, nova("aviso").await);
+    sqlx::query("insert into pacientes_ficha (clinica_id, paciente_id, falecido_em) values ($1, $2, current_date - 1)")
+        .bind(b.casas[0].id)
+        .bind(b.casas[0].paciente)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let v = || Some(json!({ "versao": 1 }));
+    let r = b.pede(0, Recepcao, "POST", &format!("{chama}/aprovar"), v()).await;
+    assert_eq!(codigo(&r), (S::CONFLICT, "pessoa_faleceu"));
+    assert_eq!(b.pede(0, Recepcao, "POST", &format!("{chama}/cancelar"), v()).await.0, S::OK);
+    assert_eq!(b.pede(0, Recepcao, "POST", &format!("{recado}/aprovar"), v()).await.0, S::OK);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn suspensa_le_e_nao_escreve(dono: PgPool) {
     let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
@@ -471,6 +495,13 @@ async fn mensagem_espera_a_hora_da_clinica(dono: PgPool) {
     let rota = format!("/mensagens/{}/aprovar", m["id"].as_str().unwrap());
     let (st, m) = b.pede(0, Cargo::Recepcao, "POST", &rota, Some(json!({ "versao": 1 }))).await;
     assert_eq!((st, m["sair_em"].as_str().unwrap().get(..16)), (S::OK, Some("2036-12-22T11:00")), "{m}");
+    // Um ano que não existe na agenda não entra: guardado, a lista não abria mais para ninguém.
+    for longe in ["0000-01-01T00:00:00+23:59", "9999-12-31T23:59:59-23:59"] {
+        let c = json!({ "paciente_id": b.casas[0].paciente, "texto": "Oi.", "assunto": "confirmacao", "sair_em": longe });
+        let (st, v) = b.pede(0, Cargo::Recepcao, "POST", "/mensagens", Some(c)).await;
+        assert_eq!((st, &v["erro"]["codigo"]), (S::UNPROCESSABLE_ENTITY, &json!("pedido_invalido")), "{v}");
+        assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/mensagens", None).await.0, S::OK);
+    }
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -642,6 +673,13 @@ async fn quem_acompanha_a_clinica_muda_junto(dono: PgPool) {
     // Quem tem a parada continua acompanhando: tirar o almoço junta o dia de novo.
     assert_eq!(grava(json!({ "dias": um, "quem_atende": { "pausa": null } })).await.0, S::NO_CONTENT);
     assert_eq!(turnos(acompanha).await, [(1, 480, 1080)]);
+    // Cada um com a sua: quem para ao meio-dia continua parando, também no dia que abriu agora.
+    assert_eq!(grava(json!({ "dias": um, "quem_atende": almoco })).await.0, S::NO_CONTENT);
+    let mais =
+        json!([{ "dia": 1, "de_min": 540, "ate_min": 1140 }, { "dia": 2, "de_min": 480, "ate_min": 1080 }]);
+    assert_eq!(grava(json!({ "dias": mais, "quem_atende": { "cada_um": true } })).await.0, S::NO_CONTENT);
+    assert_eq!(turnos(acompanha).await, [(1, 540, 720), (1, 780, 1140), (2, 480, 720), (2, 780, 1080)]);
+    assert_eq!(turnos(proprio).await, [(1, 600, 1080)]);
     let torta = json!({ "dias": um, "quem_atende": { "pausa": { "de_min": 800, "ate_min": 700 } } });
     assert_eq!(grava(torta).await.0, S::UNPROCESSABLE_ENTITY);
     let vizinho: i64 = sqlx::query_scalar("select count(*) from horarios_clinica where clinica_id = $1")

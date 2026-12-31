@@ -19,7 +19,7 @@
   import { tamanho } from './sistema';
 
   /** Quem usa, quanto, e quem está largando. É contagem: nunca diz quem da clínica fez o quê. */
-  interface Casa { id: Id; nome: string; plano: string; situacao: string; pessoas: number; usuarios_ate: number | null; a_mais?: number; com_fator: number; sessoes: number; arquivos_mb: number; dias: number; media: number; antes: number; linha: number[]; pedidos: number; falhas: number; ultima: Dia | null }
+  interface Casa { id: Id; nome: string; plano: string; situacao: string; pessoas: number; usuarios_ate: number | null; a_mais?: number; cabem?: number | null; com_fator: number; sessoes: number; arquivos_mb: number; dias: number; media: number; antes: number; linha: number[]; pedidos: number; falhas: number; ultima: Dia | null }
   const { qual }: { qual: string | null } = $props();
   const ate = (c: Casa): number | null => cabem(c, c.usuarios_ate);
   type Ordem = 'cai' | 'usa' | 'parada' | 'cheia';

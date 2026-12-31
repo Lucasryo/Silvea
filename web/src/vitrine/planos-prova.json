@@ -1,0 +1,670 @@
+{
+ "moldes": {
+  "destaques": {
+   "base": [
+    [
+     "O sistema da sua profissão",
+     [
+      "prontuario"
+     ]
+    ],
+    [
+     "Assistente que marca e cobra",
+     [
+      "assistente"
+     ]
+    ],
+    [
+     "Agenda, espera e confirmação",
+     [
+      "agenda"
+     ]
+    ],
+    [
+     "Assinatura com o seu certificado A1",
+     []
+    ],
+    [
+     "Caixa, recibo e Pix com QR",
+     [
+      "pix"
+     ]
+    ],
+    [
+     "Link do paciente no celular",
+     []
+    ]
+   ],
+   "mais": [
+    [
+     "Pix que se confirma sozinho",
+     [
+      "pix_automatico"
+     ]
+    ],
+    [
+     "Rotinas com a mensagem pronta",
+     [
+      "rotinas"
+     ]
+    ],
+    [
+     "Paciente marca pelo link",
+     [
+      "agendamento_online"
+     ]
+    ],
+    [
+     "Assinar tudo de uma vez",
+     [
+      "assinar_lote"
+     ]
+    ],
+    [
+     "Repasse de cada profissional",
+     [
+      "repasses"
+     ]
+    ],
+    [
+     "Previsão de caixa e pasta do contador",
+     [
+      "previsao_caixa",
+      "pasta_contador"
+     ]
+    ],
+    [
+     "Previsão de caixa",
+     [
+      "previsao_caixa"
+     ]
+    ],
+    [
+     "Pasta do contador",
+     [
+      "pasta_contador"
+     ]
+    ],
+    [
+     "Campanha pronta para quem autorizou",
+     [
+      "campanhas"
+     ]
+    ],
+    [
+     "Margem de cada procedimento",
+     [
+      "margem"
+     ]
+    ],
+    [
+     "Ligação com outros sistemas",
+     [
+      "api"
+     ]
+    ]
+   ],
+   "cabem": 7
+  },
+  "compara": [
+   [
+    "Tamanho",
+    [
+     [
+      "Pessoas com acesso, contando a recepção",
+      "#pessoas"
+     ]
+    ]
+   ],
+   [
+    "Assistente",
+    [
+     [
+      "Pede, e a Silvea faz",
+      "assistente"
+     ],
+     [
+      "Ditar a evolução",
+      "ditado"
+     ]
+    ]
+   ],
+   [
+    "Atendimento",
+    [
+     [
+      "O sistema da sua profissão",
+      "prontuario"
+     ],
+     [
+      "Documentos em PDF",
+      "documentos"
+     ],
+     [
+      "Assinatura com o seu certificado A1",
+      null
+     ],
+     [
+      "Link do paciente no celular",
+      null
+     ],
+     [
+      "Assinar tudo de uma vez",
+      "assinar_lote"
+     ]
+    ]
+   ],
+   [
+    "Agenda e retorno",
+    [
+     [
+      "Agenda, encaixe e lista de espera",
+      "agenda"
+     ],
+     [
+      "Confirmação com mensagem pronta",
+      "whatsapp"
+     ],
+     [
+      "Retorno no prazo",
+      "retorno_no_prazo"
+     ],
+     [
+      "Paciente marca pelo link",
+      "agendamento_online"
+     ],
+     [
+      "Rotinas com a mensagem pronta",
+      "rotinas"
+     ],
+     [
+      "Campanha pronta para quem autorizou",
+      "campanhas"
+     ]
+    ]
+   ],
+   [
+    "Dinheiro",
+    [
+     [
+      "Caixa, contas e recibo",
+      null
+     ],
+     [
+      "Pix com QR e valor certo",
+      "pix"
+     ],
+     [
+      "Convênios, do feito ao pago",
+      null
+     ],
+     [
+      "Pix que se confirma sozinho",
+      "pix_automatico"
+     ],
+     [
+      "Repasse de cada profissional",
+      "repasses"
+     ],
+     [
+      "Previsão de caixa",
+      "previsao_caixa"
+     ],
+     [
+      "Pasta do contador",
+      "pasta_contador"
+     ],
+     [
+      "Margem de cada procedimento",
+      "margem"
+     ],
+     [
+      "Desconto aprovado por outra pessoa",
+      null
+     ]
+    ]
+   ],
+   [
+    "Casa em ordem",
+    [
+     [
+      "Estoque com lote e validade",
+      "estoque"
+     ],
+     [
+      "Vigilância em dia, pronta para o fiscal",
+      "vigilancia"
+     ],
+     [
+      "Ligação com outros sistemas",
+      "api"
+     ]
+    ]
+   ],
+   [
+    "Segurança",
+    [
+     [
+      "Acesso por cargo e histórico",
+      "permissoes"
+     ],
+     [
+      "Desfazer",
+      null
+     ],
+     [
+      "Levar todos os dados embora",
+      "levar_dados"
+     ]
+    ]
+   ]
+  ],
+  "cartao": "\n          <li data-revela%classe%><%h%>%nome%</%h%><p class=\"tamanho\">%tamanho%</p><p>%texto%</p>\n            <div class=\"preco\" data-preco=\"%id%\">%preco%</div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"%id%\">Assinar o %nome%</a>\n            <p class=\"antes\">%antes%</p><ul>%mais%</ul></li>",
+  "item": "<li>%x%</li>",
+  "sem_preco": "<p class=\"sem\">Você vê o valor do mês antes de pagar.</p>",
+  "preco": "<p class=\"valor\">%era%<b>%hoje%</b> por mês</p><p class=\"quando\">%quando%</p>",
+  "era": "<s><span class=\"so-leitor\">De </span>%cheio%</s><span class=\"so-leitor\"> por </span>",
+  "partir": "<span class=\"partir ja\" data-partir>A partir de <b>%hoje%</b> por mês%fim%</span>",
+  "partir_fim": "<small>%x%</small>",
+  "sem_partir": "<span class=\"partir\" data-partir>%x%</span>",
+  "tabela": "<table>\n          <caption class=\"so-leitor\">O que vem em cada plano da Silvea</caption>\n          <thead><tr><th scope=\"col\"><span class=\"so-leitor\">Recurso</span></th>%planos%</tr></thead>\n%grupos%\n        </table>",
+  "coluna": "<th scope=\"col\">%x%</th>",
+  "grupo": "          <tbody><tr><th scope=\"rowgroup\" colspan=\"%colunas%\">%nome%</th></tr>%linhas%</tbody>",
+  "linha": "<tr><th scope=\"row\">%nome%</th>%celulas%</tr>",
+  "tem": "<td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td>",
+  "nao": "<td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td>",
+  "celula": "<td>%x%</td>",
+  "pix": "<p class=\"sub\">%x%</p>",
+  "dono": "<p class=\"letras\">%x%</p>",
+  "quem_somos": "<p class=\"responde\">%x%</p>",
+  "email": "E-mail: <a href=\"mailto:%x%\">%x%</a>."
+ },
+ "casos": [
+  {
+   "nome": "como nasceu",
+   "planos": [
+    {
+     "preco": 0,
+     "pessoa": null,
+     "id": "essencial",
+     "nome": "Essencial",
+     "ate": 1,
+     "destaque": false,
+     "para": "Para quem atende e cuida de tudo sozinho.",
+     "resolve": "Agenda, consulta, papel e dinheiro saem do caderno e ficam num lugar só.",
+     "fora": [
+      "agendamento_online",
+      "api",
+      "assinar_lote",
+      "campanhas",
+      "consulta_falada",
+      "ia_escrita",
+      "ia_ligada",
+      "ia_numeros",
+      "margem",
+      "pasta_contador",
+      "pix_automatico",
+      "previsao_caixa",
+      "repasses",
+      "rotinas"
+     ]
+    },
+    {
+     "preco": 0,
+     "pessoa": null,
+     "id": "clinica",
+     "nome": "Clínica",
+     "ate": 3,
+     "destaque": true,
+     "para": "Para a equipe pequena. A recepção também conta.",
+     "resolve": "Ninguém mais confere Pix na mão nem fecha repasse em planilha.",
+     "fora": [
+      "api",
+      "consulta_falada",
+      "ia_ligada",
+      "margem"
+     ]
+    },
+    {
+     "preco": 0,
+     "pessoa": null,
+     "id": "rede",
+     "nome": "Rede",
+     "ate": 10,
+     "destaque": false,
+     "para": "Para a casa com mais gente: quem atende, recepção, financeiro e gerência.",
+     "resolve": "Você vê quanto cada procedimento deixa e liga a Silvea ao que já usa.",
+     "fora": []
+    }
+   ],
+   "cupom": null,
+   "empresa": {
+    "razao_social": null,
+    "cnpj": null,
+    "endereco": null,
+    "email": null,
+    "encarregado": null
+   },
+   "sai": {
+    "planos-titulo": "Três planos. O Assistente vem em todos.",
+    "planos-resumo": "Essencial para 1 pessoa, Clínica até 3 e Rede até 10",
+    "planos-cabem": "O plano Essencial é para 1 pessoa, o Clínica vai até 3 e o Rede vai até 10",
+    "planos-linha": "Essencial, 1 pessoa com acesso; Clínica, até 3 pessoas com acesso; Rede, até 10 pessoas com acesso",
+    "falta-lugar": "muda de plano",
+    "mais-gente": "Mais de 10 pessoas? Fale com a gente",
+    "pix-onde": "Do plano Clínica para cima, com o banco ligado, a conta fecha quando o Pix cai.",
+    "leva-repasses": "a partir do plano Clínica",
+    "leva-campanhas": "a partir do plano Clínica",
+    "leva-contador": "a partir do plano Clínica",
+    "cartoes-h3": "\n          <li data-revela><h3>Essencial</h3><p class=\"tamanho\">1 pessoa com acesso</p><p>Para quem atende e cuida de tudo sozinho. Agenda, consulta, papel e dinheiro saem do caderno e ficam num lugar só.</p>\n            <div class=\"preco\" data-preco=\"essencial\"><p class=\"sem\">Você vê o valor do mês antes de pagar.</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"essencial\">Assinar o Essencial</a>\n            <p class=\"antes\">Já vem com</p><ul><li>O sistema da sua profissão</li><li>Assistente que marca e cobra</li><li>Agenda, espera e confirmação</li><li>Assinatura com o seu certificado A1</li><li>Caixa, recibo e Pix com QR</li><li>Link do paciente no celular</li></ul></li>\n          <li data-revela class=\"meio\"><h3>Clínica</h3><p class=\"tamanho\">Até 3 pessoas com acesso</p><p>Para a equipe pequena. A recepção também conta. Ninguém mais confere Pix na mão nem fecha repasse em planilha.</p>\n            <div class=\"preco\" data-preco=\"clinica\"><p class=\"sem\">Você vê o valor do mês antes de pagar.</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"clinica\">Assinar o Clínica</a>\n            <p class=\"antes\">Tudo do Essencial, e</p><ul><li>Pix que se confirma sozinho</li><li>Rotinas com a mensagem pronta</li><li>Paciente marca pelo link</li><li>Assinar tudo de uma vez</li><li>Repasse de cada profissional</li><li>Previsão de caixa e pasta do contador</li><li>Campanha pronta para quem autorizou</li></ul></li>\n          <li data-revela><h3>Rede</h3><p class=\"tamanho\">Até 10 pessoas com acesso</p><p>Para a casa com mais gente: quem atende, recepção, financeiro e gerência. Você vê quanto cada procedimento deixa e liga a Silvea ao que já usa.</p>\n            <div class=\"preco\" data-preco=\"rede\"><p class=\"sem\">Você vê o valor do mês antes de pagar.</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"rede\">Assinar o Rede</a>\n            <p class=\"antes\">Tudo do Clínica, e</p><ul><li>Margem de cada procedimento</li><li>Ligação com outros sistemas</li></ul></li>",
+    "tabela": "<table>\n          <caption class=\"so-leitor\">O que vem em cada plano da Silvea</caption>\n          <thead><tr><th scope=\"col\"><span class=\"so-leitor\">Recurso</span></th><th scope=\"col\">Essencial</th><th scope=\"col\">Clínica</th><th scope=\"col\">Rede</th></tr></thead>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Tamanho</th></tr><tr><th scope=\"row\">Pessoas com acesso, contando a recepção</th><td>1</td><td>Até 3</td><td>Até 10</td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Assistente</th></tr><tr><th scope=\"row\">Pede, e a Silvea faz</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Ditar a evolução</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Atendimento</th></tr><tr><th scope=\"row\">O sistema da sua profissão</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Documentos em PDF</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Assinatura com o seu certificado A1</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Link do paciente no celular</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Assinar tudo de uma vez</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Agenda e retorno</th></tr><tr><th scope=\"row\">Agenda, encaixe e lista de espera</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Confirmação com mensagem pronta</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Retorno no prazo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Paciente marca pelo link</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Rotinas com a mensagem pronta</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Campanha pronta para quem autorizou</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Dinheiro</th></tr><tr><th scope=\"row\">Caixa, contas e recibo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pix com QR e valor certo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Convênios, do feito ao pago</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pix que se confirma sozinho</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Repasse de cada profissional</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Previsão de caixa</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pasta do contador</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Margem de cada procedimento</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Desconto aprovado por outra pessoa</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Casa em ordem</th></tr><tr><th scope=\"row\">Estoque com lote e validade</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Vigilância em dia, pronta para o fiscal</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Ligação com outros sistemas</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Segurança</th></tr><tr><th scope=\"row\">Acesso por cargo e histórico</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Desfazer</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Levar todos os dados embora</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n        </table>",
+    "pix": "<p class=\"sub\">Do plano Clínica para cima, com o banco ligado, a conta fecha quando o Pix cai.</p>",
+    "partir": "<span class=\"partir\" data-partir>Por mês, sem fidelidade.</span>",
+    "dono": "",
+    "quem-somos": "",
+    "ofertas": "",
+    "empresa": ""
+   }
+  },
+  {
+   "nome": "com preço, cupom e pessoa a mais",
+   "planos": [
+    {
+     "preco": 19900,
+     "pessoa": null,
+     "id": "essencial",
+     "nome": "Essencial",
+     "ate": 1,
+     "destaque": false,
+     "para": "Para quem atende e cuida de tudo sozinho.",
+     "resolve": "Agenda, consulta, papel e dinheiro saem do caderno e ficam num lugar só.",
+     "fora": [
+      "agendamento_online",
+      "api",
+      "assinar_lote",
+      "campanhas",
+      "consulta_falada",
+      "ia_escrita",
+      "ia_ligada",
+      "ia_numeros",
+      "margem",
+      "pasta_contador",
+      "pix_automatico",
+      "previsao_caixa",
+      "repasses",
+      "rotinas"
+     ]
+    },
+    {
+     "preco": 123450,
+     "pessoa": 4900,
+     "id": "clinica",
+     "nome": "Clínica",
+     "ate": 5,
+     "destaque": true,
+     "para": "Para a equipe pequena. A recepção também conta.",
+     "resolve": "Ninguém mais confere Pix na mão nem fecha repasse em planilha.",
+     "fora": [
+      "api",
+      "consulta_falada",
+      "ia_ligada",
+      "margem"
+     ]
+    },
+    {
+     "preco": 250000,
+     "pessoa": 3990,
+     "id": "rede",
+     "nome": "Rede",
+     "ate": 10,
+     "destaque": false,
+     "para": "Para a casa com mais gente: quem atende, recepção, financeiro e gerência.",
+     "resolve": "Você vê quanto cada procedimento deixa e liga a Silvea ao que já usa.",
+     "fora": []
+    }
+   ],
+   "cupom": {
+    "meses": 3,
+    "precos": {
+     "essencial": 15920,
+     "clinica": 98760
+    }
+   },
+   "empresa": {
+    "razao_social": "Empresa \"Inventada\" & <Cia> Ltda.",
+    "cnpj": "11.222.333/0001-81",
+    "endereco": "Rua dos Testes, 10, Cidade Fictícia",
+    "email": "contato@silvea.exemplo",
+    "encarregado": "Pessoa <b>Inventada</b>"
+   },
+   "sai": {
+    "planos-titulo": "Três planos. O Assistente vem em todos.",
+    "planos-resumo": "Essencial para 1 pessoa, Clínica até 5 e Rede até 10",
+    "planos-cabem": "O plano Essencial é para 1 pessoa, o Clínica vai até 5 e o Rede vai até 10",
+    "planos-linha": "Essencial, 1 pessoa com acesso, R$ 199 por mês; Clínica, até 5 pessoas com acesso, R$ 1.234,50 por mês; Rede, até 10 pessoas com acesso, R$ 2.500 por mês",
+    "falta-lugar": "muda de plano ou põe pessoas a mais",
+    "mais-gente": "Mais de 10 pessoas? Fale com a gente",
+    "pix-onde": "Do plano Clínica para cima, com o banco ligado, a conta fecha quando o Pix cai.",
+    "leva-repasses": "a partir do plano Clínica",
+    "leva-campanhas": "a partir do plano Clínica",
+    "leva-contador": "a partir do plano Clínica",
+    "cartoes-h3": "\n          <li data-revela><h3>Essencial</h3><p class=\"tamanho\">1 pessoa com acesso</p><p>Para quem atende e cuida de tudo sozinho. Agenda, consulta, papel e dinheiro saem do caderno e ficam num lugar só.</p>\n            <div class=\"preco\" data-preco=\"essencial\"><p class=\"valor\"><s><span class=\"so-leitor\">De </span>R$ 199</s><span class=\"so-leitor\"> por </span><b>R$ 159,20</b> por mês</p><p class=\"quando\">por 3 meses, depois R$ 199</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"essencial\">Assinar o Essencial</a>\n            <p class=\"antes\">Já vem com</p><ul><li>O sistema da sua profissão</li><li>Assistente que marca e cobra</li><li>Agenda, espera e confirmação</li><li>Assinatura com o seu certificado A1</li><li>Caixa, recibo e Pix com QR</li><li>Link do paciente no celular</li></ul></li>\n          <li data-revela class=\"meio\"><h3>Clínica</h3><p class=\"tamanho\">Até 5 pessoas com acesso</p><p>Para a equipe pequena. A recepção também conta. Ninguém mais confere Pix na mão nem fecha repasse em planilha.</p>\n            <div class=\"preco\" data-preco=\"clinica\"><p class=\"valor\"><s><span class=\"so-leitor\">De </span>R$ 1.234,50</s><span class=\"so-leitor\"> por </span><b>R$ 987,60</b> por mês</p><p class=\"quando\">por 3 meses, depois R$ 1.234,50. Cada pessoa a mais, R$ 49.</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"clinica\">Assinar o Clínica</a>\n            <p class=\"antes\">Tudo do Essencial, e</p><ul><li>Pix que se confirma sozinho</li><li>Rotinas com a mensagem pronta</li><li>Paciente marca pelo link</li><li>Assinar tudo de uma vez</li><li>Repasse de cada profissional</li><li>Previsão de caixa e pasta do contador</li><li>Campanha pronta para quem autorizou</li></ul></li>\n          <li data-revela><h3>Rede</h3><p class=\"tamanho\">Até 10 pessoas com acesso</p><p>Para a casa com mais gente: quem atende, recepção, financeiro e gerência. Você vê quanto cada procedimento deixa e liga a Silvea ao que já usa.</p>\n            <div class=\"preco\" data-preco=\"rede\"><p class=\"valor\"><b>R$ 2.500</b> por mês</p><p class=\"quando\">Sem fidelidade. Cada pessoa a mais, R$ 39,90.</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"rede\">Assinar o Rede</a>\n            <p class=\"antes\">Tudo do Clínica, e</p><ul><li>Margem de cada procedimento</li><li>Ligação com outros sistemas</li></ul></li>",
+    "tabela": "<table>\n          <caption class=\"so-leitor\">O que vem em cada plano da Silvea</caption>\n          <thead><tr><th scope=\"col\"><span class=\"so-leitor\">Recurso</span></th><th scope=\"col\">Essencial</th><th scope=\"col\">Clínica</th><th scope=\"col\">Rede</th></tr></thead>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Tamanho</th></tr><tr><th scope=\"row\">Pessoas com acesso, contando a recepção</th><td>1</td><td>Até 5</td><td>Até 10</td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Assistente</th></tr><tr><th scope=\"row\">Pede, e a Silvea faz</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Ditar a evolução</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Atendimento</th></tr><tr><th scope=\"row\">O sistema da sua profissão</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Documentos em PDF</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Assinatura com o seu certificado A1</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Link do paciente no celular</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Assinar tudo de uma vez</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Agenda e retorno</th></tr><tr><th scope=\"row\">Agenda, encaixe e lista de espera</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Confirmação com mensagem pronta</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Retorno no prazo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Paciente marca pelo link</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Rotinas com a mensagem pronta</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Campanha pronta para quem autorizou</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Dinheiro</th></tr><tr><th scope=\"row\">Caixa, contas e recibo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pix com QR e valor certo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Convênios, do feito ao pago</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pix que se confirma sozinho</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Repasse de cada profissional</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Previsão de caixa</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pasta do contador</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Margem de cada procedimento</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Desconto aprovado por outra pessoa</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Casa em ordem</th></tr><tr><th scope=\"row\">Estoque com lote e validade</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Vigilância em dia, pronta para o fiscal</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Ligação com outros sistemas</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"4\">Segurança</th></tr><tr><th scope=\"row\">Acesso por cargo e histórico</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Desfazer</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Levar todos os dados embora</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n        </table>",
+    "pix": "<p class=\"sub\">Do plano Clínica para cima, com o banco ligado, a conta fecha quando o Pix cai.</p>",
+    "partir": "<span class=\"partir ja\" data-partir>A partir de <b>R$ 159,20</b> por mês<small>por 3 meses, depois R$ 199</small></span>",
+    "dono": "<p class=\"letras\">Empresa &quot;Inventada&quot; &amp; &lt;Cia&gt; Ltda., CNPJ 11.222.333/0001-81, Rua dos Testes, 10, Cidade Fictícia</p>",
+    "quem-somos": "<p class=\"responde\">Quem responde pela Silvea: Empresa &quot;Inventada&quot; &amp; &lt;Cia&gt; Ltda., CNPJ 11.222.333/0001-81, Rua dos Testes, 10, Cidade Fictícia.<br />Encarregado pelos dados pessoais: Pessoa &lt;b&gt;Inventada&lt;/b&gt;.<br />E-mail: <a href=\"mailto:contato@silvea.exemplo\">contato@silvea.exemplo</a>.</p>",
+    "ofertas": "\"offers\":[{\"@type\":\"Offer\",\"name\":\"Essencial\",\"price\":\"199.00\",\"priceCurrency\":\"BRL\",\"category\":\"subscription\"},{\"@type\":\"Offer\",\"name\":\"Clínica\",\"price\":\"1234.50\",\"priceCurrency\":\"BRL\",\"category\":\"subscription\"},{\"@type\":\"Offer\",\"name\":\"Rede\",\"price\":\"2500.00\",\"priceCurrency\":\"BRL\",\"category\":\"subscription\"}],",
+    "empresa": "\"legalName\":\"Empresa \\\"Inventada\\\" & \\u003cCia> Ltda.\",\"taxID\":\"11.222.333/0001-81\",\"address\":\"Rua dos Testes, 10, Cidade Fictícia\",\"email\":\"contato@silvea.exemplo\","
+   }
+  },
+  {
+   "nome": "quatro planos, um sem limite e com nome torto",
+   "planos": [
+    {
+     "preco": 100,
+     "pessoa": null,
+     "id": "essencial",
+     "nome": "Essencial",
+     "ate": 2,
+     "destaque": false,
+     "para": "Para quem atende e cuida de tudo sozinho.",
+     "resolve": "Agenda, consulta, papel e dinheiro saem do caderno e ficam num lugar só.",
+     "fora": [
+      "agendamento_online",
+      "api",
+      "assinar_lote",
+      "campanhas",
+      "consulta_falada",
+      "ia_escrita",
+      "ia_ligada",
+      "ia_numeros",
+      "margem",
+      "pasta_contador",
+      "pix_automatico",
+      "previsao_caixa",
+      "repasses",
+      "rotinas"
+     ]
+    },
+    {
+     "preco": 0,
+     "pessoa": null,
+     "id": "clinica",
+     "nome": "Clínica",
+     "ate": 3,
+     "destaque": false,
+     "para": "Para a equipe pequena. A recepção também conta.",
+     "resolve": "Ninguém mais confere Pix na mão nem fecha repasse em planilha.",
+     "fora": [
+      "repasses",
+      "ditado"
+     ]
+    },
+    {
+     "id": "meio",
+     "nome": "A & B <b>\"%nome%\"",
+     "ate": 5,
+     "preco": 5005,
+     "pessoa": null,
+     "fora": [
+      "pix_automatico",
+      "vigilancia"
+     ],
+     "para": "Um \"teste\" & <i>só</i>.",
+     "resolve": null,
+     "destaque": true
+    },
+    {
+     "preco": 0,
+     "pessoa": null,
+     "id": "rede",
+     "nome": "Rede",
+     "ate": null,
+     "destaque": false,
+     "para": "Para a casa com mais gente: quem atende, recepção, financeiro e gerência.",
+     "resolve": "Você vê quanto cada procedimento deixa e liga a Silvea ao que já usa.",
+     "fora": []
+    }
+   ],
+   "cupom": {
+    "meses": 1,
+    "precos": {
+     "meio": 4000
+    }
+   },
+   "empresa": {
+    "razao_social": null,
+    "cnpj": null,
+    "endereco": "Só o endereço, 1",
+    "email": null,
+    "encarregado": "Outra Pessoa"
+   },
+   "sai": {
+    "planos-titulo": "Quatro planos. O Assistente vem em todos.",
+    "planos-resumo": "Essencial até 2 pessoas, Clínica até 3, A & B <b>\"%nome%\" até 5 e Rede sem limite de pessoas",
+    "planos-cabem": "O plano Essencial vai até 2 pessoas, o Clínica vai até 3, o A & B <b>\"%nome%\" vai até 5 e o Rede não tem limite de pessoas",
+    "planos-linha": "Essencial, até 2 pessoas com acesso, R$ 1 por mês; Clínica, até 3 pessoas com acesso; A & B <b>\"%nome%\", até 5 pessoas com acesso, R$ 50,05 por mês; Rede, pessoas sem limite",
+    "falta-lugar": "muda de plano",
+    "mais-gente": "Equipe grande? Fale com a gente",
+    "pix-onde": "Nos planos Clínica e Rede, com o banco ligado, a conta fecha quando o Pix cai.",
+    "leva-repasses": "a partir do plano A & B <b>\"%nome%\"",
+    "leva-campanhas": "a partir do plano Clínica",
+    "leva-contador": "a partir do plano Clínica",
+    "cartoes-h3": "\n          <li data-revela><h3>Essencial</h3><p class=\"tamanho\">Até 2 pessoas com acesso</p><p>Para quem atende e cuida de tudo sozinho. Agenda, consulta, papel e dinheiro saem do caderno e ficam num lugar só.</p>\n            <div class=\"preco\" data-preco=\"essencial\"><p class=\"valor\"><b>R$ 1</b> por mês</p><p class=\"quando\">Sem fidelidade</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"essencial\">Assinar o Essencial</a>\n            <p class=\"antes\">Já vem com</p><ul><li>O sistema da sua profissão</li><li>Assistente que marca e cobra</li><li>Agenda, espera e confirmação</li><li>Assinatura com o seu certificado A1</li><li>Caixa, recibo e Pix com QR</li><li>Link do paciente no celular</li></ul></li>\n          <li data-revela><h3>Clínica</h3><p class=\"tamanho\">Até 3 pessoas com acesso</p><p>Para a equipe pequena. A recepção também conta. Ninguém mais confere Pix na mão nem fecha repasse em planilha.</p>\n            <div class=\"preco\" data-preco=\"clinica\"><p class=\"sem\">Você vê o valor do mês antes de pagar.</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"clinica\">Assinar o Clínica</a>\n            <p class=\"antes\">Já vem com</p><ul><li>O sistema da sua profissão</li><li>Assistente que marca e cobra</li><li>Agenda, espera e confirmação</li><li>Assinatura com o seu certificado A1</li><li>Caixa, recibo e Pix com QR</li><li>Link do paciente no celular</li><li>E mais 8, na comparação</li></ul></li>\n          <li data-revela class=\"meio\"><h3>A &amp; B &lt;b&gt;&quot;%nome%&quot;</h3><p class=\"tamanho\">Até 5 pessoas com acesso</p><p>Um &quot;teste&quot; &amp; &lt;i&gt;só&lt;/i&gt;.</p>\n            <div class=\"preco\" data-preco=\"meio\"><p class=\"valor\"><s><span class=\"so-leitor\">De </span>R$ 50,05</s><span class=\"so-leitor\"> por </span><b>R$ 40</b> por mês</p><p class=\"quando\">no primeiro mês, depois R$ 50,05</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"meio\">Assinar o A &amp; B &lt;b&gt;&quot;%nome%&quot;</a>\n            <p class=\"antes\">Já vem com</p><ul><li>O sistema da sua profissão</li><li>Assistente que marca e cobra</li><li>Agenda, espera e confirmação</li><li>Assinatura com o seu certificado A1</li><li>Caixa, recibo e Pix com QR</li><li>Link do paciente no celular</li><li>E mais 8, na comparação</li></ul></li>\n          <li data-revela><h3>Rede</h3><p class=\"tamanho\">Pessoas sem limite</p><p>Para a casa com mais gente: quem atende, recepção, financeiro e gerência. Você vê quanto cada procedimento deixa e liga a Silvea ao que já usa.</p>\n            <div class=\"preco\" data-preco=\"rede\"><p class=\"sem\">Você vê o valor do mês antes de pagar.</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"rede\">Assinar o Rede</a>\n            <p class=\"antes\">Tudo do A &amp; B &lt;b&gt;&quot;%nome%&quot;, e</p><ul><li>Pix que se confirma sozinho</li></ul></li>",
+    "tabela": "<table>\n          <caption class=\"so-leitor\">O que vem em cada plano da Silvea</caption>\n          <thead><tr><th scope=\"col\"><span class=\"so-leitor\">Recurso</span></th><th scope=\"col\">Essencial</th><th scope=\"col\">Clínica</th><th scope=\"col\">A &amp; B &lt;b&gt;&quot;%nome%&quot;</th><th scope=\"col\">Rede</th></tr></thead>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"5\">Tamanho</th></tr><tr><th scope=\"row\">Pessoas com acesso, contando a recepção</th><td>Até 2</td><td>Até 3</td><td>Até 5</td><td>Sem limite</td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"5\">Assistente</th></tr><tr><th scope=\"row\">Pede, e a Silvea faz</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Ditar a evolução</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"5\">Atendimento</th></tr><tr><th scope=\"row\">O sistema da sua profissão</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Documentos em PDF</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Assinatura com o seu certificado A1</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Link do paciente no celular</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Assinar tudo de uma vez</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"5\">Agenda e retorno</th></tr><tr><th scope=\"row\">Agenda, encaixe e lista de espera</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Confirmação com mensagem pronta</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Retorno no prazo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Paciente marca pelo link</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Rotinas com a mensagem pronta</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Campanha pronta para quem autorizou</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"5\">Dinheiro</th></tr><tr><th scope=\"row\">Caixa, contas e recibo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pix com QR e valor certo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Convênios, do feito ao pago</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pix que se confirma sozinho</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Repasse de cada profissional</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Previsão de caixa</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pasta do contador</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Margem de cada procedimento</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Desconto aprovado por outra pessoa</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"5\">Casa em ordem</th></tr><tr><th scope=\"row\">Estoque com lote e validade</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Vigilância em dia, pronta para o fiscal</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Ligação com outros sistemas</th><td><i class=\"nao\"></i><span class=\"so-leitor\">Não incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"5\">Segurança</th></tr><tr><th scope=\"row\">Acesso por cargo e histórico</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Desfazer</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Levar todos os dados embora</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n        </table>",
+    "pix": "<p class=\"sub\">Nos planos Clínica e Rede, com o banco ligado, a conta fecha quando o Pix cai.</p>",
+    "partir": "<span class=\"partir ja\" data-partir>A partir de <b>R$ 1</b> por mês</span>",
+    "dono": "",
+    "quem-somos": "<p class=\"responde\">Quem responde pela Silvea: Só o endereço, 1.<br />Encarregado pelos dados pessoais: Outra Pessoa.</p>",
+    "ofertas": "\"offers\":[{\"@type\":\"Offer\",\"name\":\"Essencial\",\"price\":\"1.00\",\"priceCurrency\":\"BRL\",\"category\":\"subscription\"},{\"@type\":\"Offer\",\"name\":\"A & B \\u003cb>\\\"%nome%\\\"\",\"price\":\"50.05\",\"priceCurrency\":\"BRL\",\"category\":\"subscription\"}],",
+    "empresa": "\"address\":\"Só o endereço, 1\","
+   }
+  },
+  {
+   "nome": "um plano só, sem o Assistente nem o Pix",
+   "planos": [
+    {
+     "id": "unico",
+     "nome": "Único",
+     "ate": 1,
+     "preco": 90000,
+     "pessoa": null,
+     "fora": [
+      "assistente",
+      "pix_automatico",
+      "repasses",
+      "estoque",
+      "vigilancia",
+      "api"
+     ],
+     "para": null,
+     "resolve": null,
+     "destaque": false
+    }
+   ],
+   "cupom": {
+    "meses": null,
+    "precos": {
+     "unico": 80000
+    }
+   },
+   "empresa": {
+    "razao_social": null,
+    "cnpj": null,
+    "endereco": null,
+    "email": null,
+    "encarregado": null
+   },
+   "sai": {
+    "planos-titulo": "Um plano só. Sem fidelidade.",
+    "planos-resumo": "Único para 1 pessoa",
+    "planos-cabem": "O plano Único é para 1 pessoa",
+    "planos-linha": "Único, 1 pessoa com acesso, R$ 900 por mês",
+    "falta-lugar": "fala com a gente",
+    "mais-gente": "Mais de 1 pessoa? Fale com a gente",
+    "pix-onde": "",
+    "leva-repasses": "em plano combinado à parte",
+    "leva-campanhas": "em qualquer plano",
+    "leva-contador": "em qualquer plano",
+    "cartoes-h3": "\n          <li data-revela><h3>Único</h3><p class=\"tamanho\">1 pessoa com acesso</p><p>Para quem atende sozinho.</p>\n            <div class=\"preco\" data-preco=\"unico\"><p class=\"valor\"><s><span class=\"so-leitor\">De </span>R$ 900</s><span class=\"so-leitor\"> por </span><b>R$ 800</b> por mês</p><p class=\"quando\">Sem fidelidade</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"unico\">Assinar o Único</a>\n            <p class=\"antes\">Já vem com</p><ul><li>O sistema da sua profissão</li><li>Agenda, espera e confirmação</li><li>Assinatura com o seu certificado A1</li><li>Caixa, recibo e Pix com QR</li><li>Link do paciente no celular</li><li>Rotinas com a mensagem pronta</li><li>E mais 5, na comparação</li></ul></li>",
+    "tabela": "<table>\n          <caption class=\"so-leitor\">O que vem em cada plano da Silvea</caption>\n          <thead><tr><th scope=\"col\"><span class=\"so-leitor\">Recurso</span></th><th scope=\"col\">Único</th></tr></thead>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Tamanho</th></tr><tr><th scope=\"row\">Pessoas com acesso, contando a recepção</th><td>1</td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Assistente</th></tr><tr><th scope=\"row\">Ditar a evolução</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Atendimento</th></tr><tr><th scope=\"row\">O sistema da sua profissão</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Documentos em PDF</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Assinatura com o seu certificado A1</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Link do paciente no celular</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Assinar tudo de uma vez</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Agenda e retorno</th></tr><tr><th scope=\"row\">Agenda, encaixe e lista de espera</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Confirmação com mensagem pronta</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Retorno no prazo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Paciente marca pelo link</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Rotinas com a mensagem pronta</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Campanha pronta para quem autorizou</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Dinheiro</th></tr><tr><th scope=\"row\">Caixa, contas e recibo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pix com QR e valor certo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Convênios, do feito ao pago</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Previsão de caixa</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pasta do contador</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Margem de cada procedimento</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Desconto aprovado por outra pessoa</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Segurança</th></tr><tr><th scope=\"row\">Acesso por cargo e histórico</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Desfazer</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Levar todos os dados embora</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n        </table>",
+    "pix": "",
+    "partir": "<span class=\"partir ja\" data-partir>A partir de <b>R$ 800</b> por mês</span>",
+    "dono": "",
+    "quem-somos": "",
+    "ofertas": "\"offers\":[{\"@type\":\"Offer\",\"name\":\"Único\",\"price\":\"900.00\",\"priceCurrency\":\"BRL\",\"category\":\"subscription\"}],",
+    "empresa": ""
+   }
+  },
+  {
+   "nome": "frase escrita sem ponto no painel",
+   "planos": [
+    {
+     "preco": 0,
+     "pessoa": null,
+     "id": "clinica",
+     "nome": "Clínica",
+     "ate": 3,
+     "destaque": true,
+     "para": "Para a equipe que cresce junto",
+     "resolve": "Ninguém fecha repasse em planilha",
+     "fora": [
+      "api",
+      "consulta_falada",
+      "ia_ligada",
+      "margem"
+     ]
+    }
+   ],
+   "cupom": null,
+   "empresa": {
+    "razao_social": null,
+    "cnpj": null,
+    "endereco": null,
+    "email": null,
+    "encarregado": null
+   },
+   "sai": {
+    "planos-titulo": "Um plano só. O Assistente vem junto.",
+    "planos-resumo": "Clínica até 3 pessoas",
+    "planos-cabem": "O plano Clínica vai até 3 pessoas",
+    "planos-linha": "Clínica, até 3 pessoas com acesso",
+    "falta-lugar": "fala com a gente",
+    "mais-gente": "Mais de 3 pessoas? Fale com a gente",
+    "pix-onde": "Com o banco ligado, a conta fecha quando o Pix cai.",
+    "leva-repasses": "em qualquer plano",
+    "leva-campanhas": "em qualquer plano",
+    "leva-contador": "em qualquer plano",
+    "cartoes-h3": "\n          <li data-revela class=\"meio\"><h3>Clínica</h3><p class=\"tamanho\">Até 3 pessoas com acesso</p><p>Para a equipe que cresce junto. Ninguém fecha repasse em planilha.</p>\n            <div class=\"preco\" data-preco=\"clinica\"><p class=\"sem\">Você vê o valor do mês antes de pagar.</p></div>\n            <a class=\"bt\" href=\"/abrir/\" data-abrir data-plano=\"clinica\">Assinar o Clínica</a>\n            <p class=\"antes\">Já vem com</p><ul><li>O sistema da sua profissão</li><li>Assistente que marca e cobra</li><li>Agenda, espera e confirmação</li><li>Assinatura com o seu certificado A1</li><li>Caixa, recibo e Pix com QR</li><li>Link do paciente no celular</li><li>E mais 7, na comparação</li></ul></li>",
+    "tabela": "<table>\n          <caption class=\"so-leitor\">O que vem em cada plano da Silvea</caption>\n          <thead><tr><th scope=\"col\"><span class=\"so-leitor\">Recurso</span></th><th scope=\"col\">Clínica</th></tr></thead>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Tamanho</th></tr><tr><th scope=\"row\">Pessoas com acesso, contando a recepção</th><td>Até 3</td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Assistente</th></tr><tr><th scope=\"row\">Pede, e a Silvea faz</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Ditar a evolução</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Atendimento</th></tr><tr><th scope=\"row\">O sistema da sua profissão</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Documentos em PDF</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Assinatura com o seu certificado A1</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Link do paciente no celular</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Assinar tudo de uma vez</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Agenda e retorno</th></tr><tr><th scope=\"row\">Agenda, encaixe e lista de espera</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Confirmação com mensagem pronta</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Retorno no prazo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Paciente marca pelo link</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Rotinas com a mensagem pronta</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Campanha pronta para quem autorizou</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Dinheiro</th></tr><tr><th scope=\"row\">Caixa, contas e recibo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pix com QR e valor certo</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Convênios, do feito ao pago</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pix que se confirma sozinho</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Repasse de cada profissional</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Previsão de caixa</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Pasta do contador</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Desconto aprovado por outra pessoa</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Casa em ordem</th></tr><tr><th scope=\"row\">Estoque com lote e validade</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Vigilância em dia, pronta para o fiscal</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n          <tbody><tr><th scope=\"rowgroup\" colspan=\"2\">Segurança</th></tr><tr><th scope=\"row\">Acesso por cargo e histórico</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Desfazer</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr><tr><th scope=\"row\">Levar todos os dados embora</th><td><i class=\"tem\"></i><span class=\"so-leitor\">Incluído</span></td></tr></tbody>\n        </table>",
+    "pix": "<p class=\"sub\">Com o banco ligado, a conta fecha quando o Pix cai.</p>",
+    "partir": "<span class=\"partir\" data-partir>Por mês, sem fidelidade.</span>",
+    "dono": "",
+    "quem-somos": "",
+    "ofertas": "",
+    "empresa": ""
+   }
+  }
+ ]
+}

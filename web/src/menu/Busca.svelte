@@ -11,16 +11,17 @@
   import { PALAVRAS } from '../nucleo/procura';
   import type { Tela } from '../nucleo/telas';
   import { horaDe, idadeDe } from '../nucleo/tempo';
-  import type { Id, Lista, PacienteCurto } from '../nucleo/tipos';
+  import type { Id, Lista, Modulo, PacienteCurto } from '../nucleo/tipos';
   import { telefone } from '../pacientes/diz';
   import Icone from '../pecas/Icone.svelte';
   import { andou, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Rosto from '../pecas/Rosto.svelte';
   import type { Resposta } from '../pergunta/responde';
-  import { casa, pareceP, pedido, telasDe, type Verbo } from './frase';
+  import { pareceP, pedido, telasDe, type Verbo } from './frase';
+  import { acha, achaLugar, type DoModulo } from './onde';
 
-  export interface Acao { nome: string; faz: () => void; /** O lugar do menu onde ela também aparece. */ onde?: string }
+  export interface Acao { nome: string; faz: () => void; /** O lugar do menu onde ela também aparece. */ onde?: string; /** Outras palavras com que se pede isto. */ busca?: string }
   interface Props { telas: Tela[]; tela?: string; acoes: Acao[]; de: Origem | undefined; onfecha: () => void }
   const { telas, tela = '', acoes, de, onfecha }: Props = $props();
 
@@ -62,7 +63,8 @@
     marcar: { pode: () => sessao.pode('EditarAgenda'), curto: 'Marcar', frase: (n) => `Marcar horário para ${n}`, vai: (q) => { pedidos.marcar = { paciente: q }; rota.vai('/agenda'); } },
     atender: { pode: () => atende, curto: 'Atender', frase: (n) => `Atender ${n}`, vai: (q) => void abreAtendimento(q) },
     receita: { pode: () => sessao.pode('Prescrever') && Boolean(sessao.sistema.receita), curto: 'Receita', frase: (n) => `Receita para ${n}`, vai: (q) => { pedidos.receita = { paciente: q, atendimento_id: null, frases: [] }; rota.vai('/receita'); } },
-    recado: { pode: () => sessao.tem('recados'), curto: 'Recado', frase: (n) => `Recado sobre ${n}`, vai: (q) => { pedidos.recado = q; rota.vai('/interno'); } },
+    receber: { pode: () => sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro'), curto: 'Receber', frase: (n) => `Receber de ${n}`, vai: (q) => void (pedidos.receber = q) },
+    recado: { pode: () => sessao.tem('recados') && !pal.sozinho, curto: 'Recado', frase: (n) => `Recado sobre ${n}`, vai: (q) => { pedidos.recado = q; rota.vai('/interno'); } },
   };
   async function abreAtendimento(q: Quem): Promise<void> {
     await comeca.abre({ paciente_id: q.id });
@@ -78,6 +80,17 @@
       : [],
   );
   const achadas = $derived(telasDe(telas, PALAVRAS, texto));
+  /** Os módulos se acham pelo nome e pelo que fazem. A lista só vem para quem liga e desliga, e só quando se digita. */
+  let modulos = $state.raw<DoModulo[]>([]);
+  let pediuModulos = false;
+  $effect(() => {
+    if (vazio || pediuModulos || !telas.some((x) => x.raiz === 'modulos')) return;
+    pediuModulos = true;
+    void Promise.all([le<{ itens: Modulo[] }>('/modulos'), import('../modulos/regra')]).then(([r, g]) => (modulos = r.itens.map(g.daFala).filter(g.aparece).map((m) => ({ id: m.id, nome: m.nome, texto: m.texto, ligado: g.escolhido(m) && !g.barrado(m) }))), () => {});
+  });
+  const abertas = $derived(new Set(telas.map((x) => x.raiz)));
+  const lugares = $derived(achaLugar(texto, abertas, modulos).map((x): Item => ({ k: `l ${x.t}`, nome: x.t, sub: x.sub, faz: x.faz })));
+  const doModulo = (x: Item): boolean => x.sub.startsWith('Módulo ');
   const daTela = (x: Tela): Item => ({ k: x.raiz, nome: x.nome, sub: x.dentro ? 'Configurações' : 'Tela', faz: () => rota.vai(`/${x.raiz}`) });
   const itens = $derived<Item[]>(
     vazio
@@ -89,12 +102,14 @@
             const f = p.verbo && FAZ[p.verbo].pode() ? FAZ[p.verbo] : null;
             return { k: x.id, nome: f ? f.frase(q.nome) : q.nome, sub: [idadeDe(x, sessao.hoje), x.telefone && telefone(x.telefone)].filter(Boolean).join(', '), quem: q, faz: () => (f ?? FAZ.ficha).vai(q) };
           }),
-          ...acoes.filter((a) => casa(a.nome, texto)).map((a) => ({ k: a.nome, nome: a.nome, sub: 'Ação', faz: a.faz })),
+          ...acha(acoes, (a) => ({ nome: a.nome, busca: a.busca ?? '' }), texto).map((a) => ({ k: a.nome, nome: a.nome, sub: 'Ação', faz: a.faz })),
+          ...lugares.filter((x) => !doModulo(x)),
           ...achadas.outras.map(daTela),
+          ...lugares.filter(doModulo),
           ...(faz && / \S/.test(texto.trim()) && sessao.tem('assistente') && tela !== 'assistente' ? [{ k: 'assistente', nome: 'Pedir ao Assistente', sub: 'Conversa', faz: () => { pedidos.assistente = texto.trim(); rota.vai('/assistente'); } }] : []),
         ],
   );
-  const pilulas = $derived(!pergunta && itens[vez]?.quem && !p.verbo ? (['marcar', 'atender', 'receita', 'recado'] as Verbo[]).filter((v) => FAZ[v].pode()) : []);
+  const pilulas = $derived(!pergunta && itens[vez]?.quem && !p.verbo ? (['marcar', 'atender', 'receita', 'receber', 'recado'] as Verbo[]).filter((v) => FAZ[v].pode()) : []);
 
   function digita(): void {
     vez = 0;
@@ -157,7 +172,7 @@
         bind:this={campo}
         oninput={digita}
         onkeydown={(e) => tecla(e, fecha)}
-        placeholder={falando || (faz ? 'Peça ou busque' : 'Nome, tela ou pergunta: quanto entrou hoje?')}
+        placeholder={falando || (faz ? 'Peça ou busque' : 'Nome, tela ou ajuste: trocar senha, férias')}
         aria-label="Buscar {pal.um} ou tela, ou perguntar"
         role="combobox"
         aria-expanded={!naMesa}
@@ -170,12 +185,16 @@
       {#if faz && temVoz && sessao.tem('ditado')}{#await import('../faz/Fala.svelte') then { default: Fala }}<Fala bind:this={fala} ondito={dita} onvindo={(x) => (falando = x)} />{/await}{:else}<kbd>Esc</kbd>{/if}
     </div>
     {#if baixou}{#await import('../faz/Mesa.svelte') then { default: Mesa }}<Mesa bind:this={mesa} {texto} ontem={(n) => (naMesa = n)} onsai={fecha} onvolta={() => { texto = ''; digita(); campo?.focus(); }} />{/await}{/if}
+    <!-- "Mudar horário" pode ser o de alguém ou o da agenda inteira: o pedido fica na frente, e o ajuste ao lado. -->
+    {#snippet ouAbra()}{#if lugares.length}<div class="pe" role="group" aria-label="Ou abrir um ajuste"><span class="miudo">Ou abra</span>{#each lugares.slice(0, 2) as l (l.k)}<button class="surge" onclick={() => escolhe(l.faz, fecha)}>{l.nome}</button>{/each}</div>{/if}{/snippet}
+    {#if naMesa}{@render ouAbra()}{/if}
     {#if !naMesa}
     {#if vazio && faz && !veio}{#await import('../faz/Peca.svelte') then { default: Peca }}<Peca {tela} onescolhe={(x, falta) => { texto = falta ? `${x} para ` : x; digita(); campo?.focus(); }} />{/await}{/if}
     {#if vazio || pergunta}
       {#await import('../pergunta/Responde.svelte') then { default: Responde }}
         <Responde texto={pergunta ? texto : ''} onpronta={(r) => (resposta = r)} vai={(faz) => escolhe(faz, fecha)} onexemplo={(x) => { texto = x; digita(); campo?.focus(); }} />
       {/await}
+      {#if pergunta}{@render ouAbra()}{/if}
     {/if}
     {#if !pergunta}
     {#if vazio && deAgora.length}<p class="miudo rotulo-lista">{meu ? `${pal.bicho ? 'Seus animais' : 'Suas pessoas'} de agora` : 'Na clínica e a seguir'}</p>{/if}

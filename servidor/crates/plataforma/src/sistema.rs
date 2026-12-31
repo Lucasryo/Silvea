@@ -74,14 +74,16 @@ async fn minuto_a_minuto(casa: &Casa) {
         )
         .await;
         let agora = casa.app.limites.recusas();
-        anda(
+        let contou = anda(
             "Anotar a saúde",
             60,
             "não deu para anotar a saúde deste minuto",
-            bate(casa, &m, agora - recusas),
+            guarda_minuto(casa, m, agora - recusas),
         )
         .await;
-        recusas = agora;
+        if contou {
+            recusas = agora;
+        }
         if n.is_multiple_of(10) {
             anda("Fechar as contas do dia", 600, "não deu para fechar as contas do dia", fecha_dias(casa))
                 .await;
@@ -110,14 +112,28 @@ async fn minuto_a_minuto(casa: &Casa) {
     }
 }
 
-/// Faz, mede e deixa dito que rodou.
-async fn anda(nome: &'static str, cada_s: u32, falhou: &'static str, f: impl Future<Output = Resposta<()>>) {
+/// Faz, mede e deixa dito que rodou. Diz se deu certo.
+async fn anda(
+    nome: &'static str,
+    cada_s: u32,
+    falhou: &'static str,
+    f: impl Future<Output = Resposta<()>>,
+) -> bool {
     let t = Instant::now();
     let r = f.await;
     nucleo::diario::rodou(nome, cada_s, r.is_ok(), t.elapsed());
-    if let Err(e) = r {
+    if let Err(e) = &r {
         tracing::warn!(erro = %e, "{falhou}");
     }
+    r.is_ok()
+}
+
+async fn guarda_minuto(casa: &Casa, m: Minuto, recusas: u64) -> Resposta<()> {
+    let r = bate(casa, &m, recusas).await;
+    if r.as_ref().is_err_and(tropecos::passa) {
+        casa.app.medidas.volta(m);
+    }
+    r
 }
 
 /// O que foi contado até agora, já. Ao parar, para o último minuto não se perder.
@@ -125,7 +141,7 @@ pub async fn bate_ja(app: &App) -> Resposta<()> {
     let casa = Casa::nova(app);
     let mut m = app.medidas.tira();
     guarda_acessos(&casa, std::mem::take(&mut m.acessos)).await?;
-    bate(&casa, &m, 0).await?;
+    guarda_minuto(&casa, m, 0).await?;
     tropecos::guarda(&casa).await
 }
 /// A limpeza de cada hora, já. Para os testes não esperarem o relógio.
@@ -579,13 +595,14 @@ impl Foto {
 
 pub async fn foto(tx: &mut Tx) -> Resposta<Foto> {
     let agora: OffsetDateTime = sqlx::query_scalar("select now()").fetch_one(&mut **tx).await?;
+    // Primeiro o último minuto de cada um, e só então desde quando está na versão: junto, a conta sairia para cada minuto do dia.
     let servidores: Vec<Servidor> = sqlx::query_as(
-        "select distinct on (servidor) servidor, versao, \
-           (extract(epoch from now() - minuto) / 60)::bigint as calado_min, pedidos, falhas, recusas, p95_ms, banco_ms, \
-           telas, vagas_livres, conexoes, conexoes_livres, memoria_mb, \
+        "select servidor, versao, (extract(epoch from now() - minuto) / 60)::bigint as calado_min, pedidos, falhas, recusas, \
+           p95_ms, banco_ms, telas, vagas_livres, conexoes, conexoes_livres, memoria_mb, \
            (extract(epoch from now() - (select max(x.minuto) from plataforma_pulsos x where x.servidor = p.servidor \
               and x.versao <> p.versao and x.minuto > now() - interval '24 hours')) / 60)::bigint as versao_ha \
-         from plataforma_pulsos p where minuto > now() - interval '24 hours' order by servidor, minuto desc",
+         from (select distinct on (servidor) * from plataforma_pulsos where minuto > now() - interval '24 hours' \
+           order by servidor, minuto desc) p order by servidor",
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -690,6 +707,25 @@ mod testes {
     #![allow(clippy::unwrap_used)]
     use super::*;
 
+    #[tokio::test]
+    async fn sem_o_banco_o_minuto_volta_para_a_conta() {
+        let url = "postgres://ninguem@127.0.0.1:1/nada";
+        let espera = std::time::Duration::from_millis(50);
+        let banco = sqlx::postgres::PgPoolOptions::new().acquire_timeout(espera).connect_lazy(url).unwrap();
+        let app = App::novo(nucleo::Config::de_teste(url.into()), banco);
+        let mut m = Minuto::default();
+        (m.pedidos, m.falhas) = (5, 3);
+        m.rotas.insert("GET /agenda".into(), Rota { pedidos: 5, falhas: 3, ..Rota::default() });
+        app.medidas.volta(m);
+        assert!(bate_ja(&app).await.is_err());
+        let m = app.medidas.tira();
+        assert_eq!(
+            (m.pedidos, m.falhas, m.rotas["GET /agenda"].falhas),
+            (5, 3, 3),
+            "a queda não some do painel"
+        );
+    }
+
     fn servidor(nome: &str, calado_min: i64, versao: &str) -> Servidor {
         Servidor {
             servidor: nome.into(),
@@ -708,6 +744,34 @@ mod testes {
             memoria_mb: None,
         }
     }
+
+    /// Roda a cada minuto: com dois servidores e um dia inteiro anotado, lê o dia umas poucas vezes, e não uma vez por minuto dele.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn a_foto_le_o_dia_poucas_vezes(dono: sqlx::PgPool) {
+        sqlx::raw_sql(
+            "insert into plataforma_pulsos (servidor, minuto, versao, pedidos, falhas, recusas, lentos, p95_ms, banco_ms, telas, \
+               vagas_livres, conexoes, conexoes_livres) \
+             select s, date_trunc('minute', now()) - make_interval(mins => g), case when s = 'dois' and g >= 90 then 'v1' else 'v2' end, \
+               10, 0, 0, 0, 20, 1, 1, 1, 1, 1 from generate_series(0, 1430) g, unnest(array['um', 'dois']) s; \
+             analyze plataforma_pulsos",
+        )
+        .execute(&dono)
+        .await
+        .unwrap();
+        let mut tx = dono.begin().await.unwrap();
+        let f = foto(&mut tx).await.unwrap();
+        let [dois, um] = f.servidores.as_slice() else { panic!("{}", f.servidores.len()) };
+        assert_eq!((&*dois.versao, &*um.versao, um.versao_ha), ("v2", "v2", None));
+        assert!(dois.versao_ha.is_some_and(|h| (90..93).contains(&h)), "{:?}", dois.versao_ha);
+        let lidos: i64 = sqlx::query_scalar(
+            "select (seq_tup_read + coalesce(idx_tup_fetch, 0))::bigint from pg_stat_xact_user_tables where relname = 'plataforma_pulsos'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert!(lidos < 100_000, "leu {lidos} linhas");
+    }
+
     fn trecho(pedidos: i64, falhas: i64, recusas: i64) -> Trecho {
         Trecho { i: 288, pedidos, falhas, recusas, p95_ms: 10, telas: 0 }
     }

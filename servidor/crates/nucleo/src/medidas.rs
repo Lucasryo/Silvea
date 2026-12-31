@@ -176,6 +176,35 @@ impl Medidas {
         }
     }
 
+    /// O banco não respondeu: o minuto se junta ao de agora. É na hora em que ele cai que mais se falha.
+    pub fn volta(&self, v: Minuto) {
+        let mut m = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        m.pedidos = m.pedidos.saturating_add(v.pedidos);
+        m.falhas = m.falhas.saturating_add(v.falhas);
+        m.lentos = m.lentos.saturating_add(v.lentos);
+        for (a, b) in m.faixas.iter_mut().zip(v.faixas) {
+            *a = a.saturating_add(b);
+        }
+        for (rota, v) in v.rotas {
+            let r = m.rotas.entry(rota).or_default();
+            r.pedidos = r.pedidos.saturating_add(v.pedidos);
+            r.falhas = r.falhas.saturating_add(v.falhas);
+            r.recusados = r.recusados.saturating_add(v.recusados);
+            r.soma_ms = r.soma_ms.saturating_add(v.soma_ms);
+            for (a, b) in r.faixas.iter_mut().zip(v.faixas) {
+                *a = a.saturating_add(b);
+            }
+        }
+        for (c, (pedidos, falhas)) in v.clinicas {
+            let n = m.clinicas.entry(c).or_default();
+            *n = (n.0.saturating_add(pedidos), n.1.saturating_add(falhas));
+        }
+        m.pessoas.extend(v.pessoas);
+        for (q, v) in v.acessos {
+            soma_acesso(&mut m.acessos, q, v);
+        }
+    }
+
     fn acesso(&self, q: Acesso, desde: OffsetDateTime) {
         // O relógio pode andar para trás no meio do pedido.
         let v = Vezes { primeira: desde, ultima: OffsetDateTime::now_utc().max(desde), vezes: 1 };
@@ -219,14 +248,23 @@ pub fn aparelho(h: &HeaderMap) -> Option<String> {
 }
 
 impl Conta {
+    /// Não coube, e mais máquina resolveria. Serviço de fora que não respondeu e gravação que esbarrou em outra também
+    /// saem com 503, e não são isto.
+    fn lotou(&self) -> bool {
+        self.st == Some(StatusCode::SERVICE_UNAVAILABLE)
+            && self.codigo == Some("cheio")
+            && self.falha.is_none()
+    }
     /// A linha no diário, para o que alguém pode querer ver depois. `None` é pedido comum, fora da amostra.
     fn nivel(&self, demora: Duration, quebrou: bool) -> Option<&'static str> {
         static VEZ: AtomicU32 = AtomicU32::new(0);
         let Some(st) = self.st.filter(|_| !quebrou) else {
             return Some(if quebrou { "erro" } else { "aviso" });
         };
-        if st == StatusCode::SERVICE_UNAVAILABLE {
+        if self.lotou() {
             Some("lotado")
+        } else if st == StatusCode::SERVICE_UNAVAILABLE {
+            Some("aviso")
         } else if st.is_server_error() {
             Some("erro")
         } else if demora >= LENTO {
@@ -245,13 +283,17 @@ impl Drop for Conta {
         let demora = self.antes.elapsed();
         let quebrou = self.st.is_none() && std::thread::panicking();
         let nivel = self.nivel(demora, quebrou);
+        if self.lotou() {
+            self.app.limites.conta_recusa();
+        }
         let caminho = self.rota.as_ref().map_or("fora das rotas", |r| r.as_str());
         let caminho = caminho.strip_prefix("/api/v1").unwrap_or(caminho);
         let metodo = nome_do_metodo(&self.metodo);
         let rota = format!("{metodo} {caminho}");
         let clinica = self.marca.clinica.get().copied();
         if let Some(nivel) = nivel {
-            let texto = (nivel == "erro").then(|| {
+            // Quem esbarrou noutra gravação tenta de novo e segue, mas o motivo continua na lista de erros.
+            let texto = (nivel == "erro" || self.falha.is_some()).then(|| {
                 let t = if quebrou {
                     Some(diario::quebra())
                 } else {

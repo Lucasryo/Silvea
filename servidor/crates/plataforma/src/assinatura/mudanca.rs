@@ -21,7 +21,7 @@ use super::{
     stripe,
     trabalha::{Deu, pergunta},
 };
-use crate::{Casa, abertura::DO_SITE, termos};
+use crate::{Casa, termos};
 
 /// A tela pede a conta a cada escolha.
 const CONTAS_POR_MINUTO: u16 = 60;
@@ -202,13 +202,20 @@ fn conta_mudou() -> Erro {
 }
 
 /// Escolhe o plano e o preço dele, sem falar com ninguém de fora.
-async fn escolhe(casa: &Casa, h: &Hoje, plano: &str, a_mais: i32) -> Result<(Quer, i64, i64), Deu> {
+async fn escolhe(
+    casa: &Casa,
+    clinica: Uuid,
+    h: &Hoje,
+    plano: &str,
+    a_mais: i32,
+) -> Result<(Quer, i64, i64), Deu> {
     let p: Option<Quer> = sqlx::query_as(
-        "select id, nome, usuarios_ate as ate, preco, pessoa_a_mais as pessoa from planos where id = $1 and (id = any($2) or id = $3)",
+        "select p.id, p.nome, limite_do_contrato(k, p, 'pessoas') as ate, p.preco, p.pessoa_a_mais as pessoa \
+           from planos p join contratos k on k.clinica_id = $3 where p.id = $1 and (p.no_site or p.id = $2)",
     )
     .bind(plano)
-    .bind(DO_SITE)
     .bind(&h.plano_id)
+    .bind(clinica)
     .fetch_optional(&casa.banco)
     .await?;
     let mesmo = plano == h.plano_id;
@@ -252,7 +259,7 @@ async fn faz_a_conta(
     em: OffsetDateTime,
 ) -> Result<Nova, Deu> {
     let h = hoje(casa, clinica).await?;
-    let (plano, a_mais_valor, cheio) = escolhe(casa, &h, pedido.0, pedido.1).await?;
+    let (plano, a_mais_valor, cheio) = escolhe(casa, clinica, &h, pedido.0, pedido.1).await?;
     let ate = h.ate(&plano).map(|n| n + pedido.1);
     if let Some(n) = ate.filter(|n| h.pessoas > i64::from(*n)) {
         return Err(nao_cabe(h.pessoas, n, plano.pessoa.is_some()).into());

@@ -98,6 +98,8 @@ body {
   background: var(--papel);
   color: var(--tinta);
   font: 400 14px/1.45 Inter, system-ui, sans-serif;
+  /* E-mail, endereço e sobrenome comprido quebram, em vez de passar por cima do botão ao lado. */
+  overflow-wrap: break-word;
   letter-spacing: -0.006em;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
@@ -111,6 +113,8 @@ ol,
 dl,
 dd,
 fieldset {
+  /* Sem isto o navegador não deixa o grupo ficar menor que o texto de dentro. */
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;

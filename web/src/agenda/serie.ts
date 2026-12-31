@@ -10,7 +10,7 @@ export const chaveDe = (i: Instante | number): Instante => new Date(i).toISOStri
 export const MAIOR = 60;
 
 export interface Regra { dias: number[]; cada: Cada; vezes: number; ate: Dia | null }
-export interface VagaPerto { inicio: Instante; profissional_id: Id }
+export interface VagaPerto { inicio: Instante; profissional_id: Id; sala_id?: Id | null }
 export interface Ponto { inicio: Instante; livre: boolean; por_que: 'ocupado' | 'bloqueado' | 'fora_do_horario' | null; motivo: string | null; perto: VagaPerto[] }
 
 /** Os dias da série, do primeiro em diante. Quem pula uma data ganha outra no fim: dez sessões continuam dez. */

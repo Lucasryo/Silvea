@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { FolhaDaReceita } from '../nucleo/tipos';
 import { ficaCom } from './dois';
-import { ate, comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, faltaCaneta, faltaDe, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, totalDepois, unidades } from './leitura';
+import { ate, comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, faltaCaneta, faltaDe, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, paraRepetir, totalDepois, unidades } from './leitura';
 import { temDiasCertos } from './ritmo';
+
+describe('repetir a última', () => {
+  const i = (nome: string, medicamento_id: string | null = null): { nome: string; medicamento_id: string | null } => ({ nome, medicamento_id });
+  it('traz todos os remédios, e não só os três primeiros', () => {
+    const cinco = ['Losartana', 'Metformina', 'Sinvastatina', 'Omeprazol', 'AAS'].map((n) => i(n));
+    expect(paraRepetir(cinco, []).map((x) => x.nome)).toEqual(['Losartana', 'Metformina', 'Sinvastatina', 'Omeprazol', 'AAS']);
+  });
+  it('não repete o que já está na receita', () => {
+    expect(paraRepetir([i('Losartana 50 mg', 'a'), i('Chá da casa')], [i('Losartana', 'a')])).toEqual([i('Chá da casa')]);
+  });
+});
 
 describe('como tomar', () => {
   it.each([
@@ -229,9 +240,11 @@ describe('folha', () => {
     expect(d.notas[0]?.texto).toBe('até sexta, 25/12.');
   });
   it('tira remédio e jeito da frase da evolução', () => {
+    expect(doTexto('Iniciar losartana 50 mg, 1 comprimido de manhã')).toEqual({ nome: 'losartana 50 mg', como: '1 comprimido de manhã' });
     expect(doTexto('Prescrevo amoxicilina 500 mg, 1 cápsula de 8 em 8 horas por 7 dias.')).toEqual({ nome: 'amoxicilina 500 mg', como: '1 cápsula de 8 em 8 horas por 7 dias' });
     expect(doTexto('Renovo losartana')).toEqual({ nome: 'losartana', como: '' });
     expect(doTexto('Ibuprofeno 400 mg de 8 em 8 horas por 5 dias')).toEqual({ nome: 'Ibuprofeno 400 mg', como: 'de 8 em 8 horas por 5 dias' });
+    expect(doTexto('Ibuprofeno 400 mg de 8 em 8 horas, início hoje')).toEqual({ nome: 'Ibuprofeno 400 mg', como: 'de 8 em 8 horas, início hoje' });
     expect(doTexto('Caminhar')).toBeNull();
   });
 });

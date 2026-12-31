@@ -23,6 +23,8 @@
   const lista = $derived(cabe ? agenda.espera.filter((e) => cabe.ids.includes(e.id)) : agenda.espera);
   let novo = $state(false);
   let paciente = $state<{ id: Id; nome: string } | null>(null);
+  /** Quem liga e não acha horário quase sempre é gente nova: a ficha nasce aqui, e a espera continua. */
+  let ficha = $state<string | null>(null);
   let prof = $state('');
   /** Com poucos serviços o primeiro já vem marcado. Entre muitos, a tela pergunta. */
   let tipo = $state(agenda.tipos.length > CABEM ? '' : (agenda.tipos[0]?.id ?? ''));
@@ -65,9 +67,11 @@
 
 <Pop titulo={cabe ? cabe.nome : 'Lista de espera'} sub={muda ? `${muda.paciente.nome}: quando pode vir.` : novo ? 'Quem vai esperar e para quê.' : lista.length ? 'Quem espera há mais tempo primeiro.' : ''} {de} largura={440} {onfecha}>
   {#snippet children(fecha)}
-    {#if novo || muda}
+    {#if ficha !== null}
+      {#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={ficha} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; ficha = null; erro = ''; }} />{/await}<button class="bt solto todo" onclick={() => (ficha = null)}>Voltar</button>
+    {:else if novo || muda}
       <form class="pilha" onsubmit={poe}>
-        {#if !muda}<AchaPaciente vivo foco onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} />
+        {#if !muda}<AchaPaciente vivo foco={!paciente} escolhido={paciente} onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} onnovo={sessao.pode('EditarPaciente') ? (n) => (ficha = n) : undefined} />
         <Servico prof="" {tipo} precos={quanto.de(null)} onescolhe={(t, p) => { tipo = t; erro = ''; if (p) prof = p; else if (prof && !agenda.prof(prof)?.tipos.some((x) => x.id === t)) prof = ''; }} />{/if}
         <label class="campo"><span>Com quem</span><select class="entrada" bind:value={prof}><option value="">Qualquer pessoa</option>{#each muda ? agenda.profissionais : fazem as p (p.id)}<option value={p.id}>{p.nome}</option>{/each}</select></label>
         <CampoQuando bind:v={quando} />

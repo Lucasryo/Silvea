@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { conta } from './dados';
 import { alcance, deCem, escada, filaDe, paradaEm, pecasDe, piorParte, prazo, quandoDe, semLigar, tomDaSaude, type Chamado, type Estrutura, type MesDeReceita } from './empresa';
-import { ACOES, ASSUNTOS, INICIO, PLANTAO, TELAS, telaDe } from './menu';
+import { ACOES, ASSUNTOS, INICIO, plantaoDe, TELAS, telaDe } from './menu';
 
 const mes: MesDeReceita = { mes: '2026-12-01', comeco: 1000, nova: 300, voltou: 0, cresceu: 100, encolheu: 50, perdida: 200, fim: 1150, recebido: 900, gasto: 400, clinicas: 5 };
 const chamado = (n: number, x: Partial<Chamado>): Chamado => ({ id: String(n), n, clinica: { id: 'c', nome: 'C' }, quem: 'Bia', assunto: '', situacao: 'novo', prioridade: 'normal', dono: null, tela: null, codigo: null, registro: null, erro_id: null, criado_em: '2026-12-21T10:00:00Z', primeira_resposta_min: null, prazo_em: null, nota: null, versao: 1, ...x }) as Chamado;
@@ -69,10 +69,15 @@ describe('o menu do painel', () => {
   it('cabe sem virar lista comprida, e cada tela aparece uma vez', () => {
     expect(ASSUNTOS.length).toBeLessThanOrEqual(5);
     expect(new Set(TELAS.map((t) => t.v)).size).toBe(TELAS.length);
+    for (const a of ASSUNTOS) expect(a.l.length).toBeLessThanOrEqual(8);
+  });
+  it('o que é técnico fica no fim, longe do negócio', () => {
+    expect(ASSUNTOS.at(-1)!.l.map((x) => x.v)).toEqual(expect.arrayContaining(['erros', 'registros', 'programa']));
+    for (const a of ASSUNTOS.slice(0, -1)) expect(a.l.some((x) => ['erros', 'registros', 'programa', 'sistema', 'api'].includes(x.v))).toBe(false);
   });
   it('endereço desconhecido cai no começo, e o plantão e as ações apontam para telas que existem', () => {
     expect(telaDe('nada')).toBe(INICIO);
-    for (const v of PLANTAO) expect(telaDe(v).v).toBe(v);
+    for (const p of ['dono', 'operacao', 'atendimento', 'financeiro', 'leitura'] as const) for (const v of plantaoDe(p)) expect(telaDe(v).v).toBe(v);
     for (const a of ACOES) expect(TELAS.map((t) => t.v)).toContain(telaDe(a.h.split('/')[0]!).v);
   });
 });

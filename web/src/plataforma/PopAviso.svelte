@@ -44,11 +44,11 @@
   }
 </script>
 
-<Pop capa="aviso" titulo="Avisar as clínicas" sub="Aparece agora no alto da tela e some sozinho no fim do prazo." tipo="centro" {de} largura={460} {onfecha}>
+<Pop capa="aviso" titulo={para ? `Avisar a ${casas.find((c) => c.id === para)?.nome ?? 'clínica'}` : 'Avisar as clínicas'} sub={para ? 'Só ela vê, no alto da tela, até o fim do prazo.' : 'Aparece agora no alto da tela e some sozinho no fim do prazo.'} tipo="centro" {de} largura={460} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
-        <label class="campo"><span>Para quem</span><select class="entrada" bind:value={quem}><option value="">Todas as clínicas</option>{#each casas as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}</select></label>
+        {#if !para}<label class="campo"><span>Para quem</span><select class="entrada" bind:value={quem}><option value="">Todas as clínicas</option>{#each casas as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}</select></label>{/if}
         <label class="campo"><span>O recado</span><textarea class="entrada" rows="3" required minlength="5" maxlength="240" data-foco bind:value={texto}></textarea></label>
         <div class="linha quebra moldes">{#each MOLDES as m (m)}<button type="button" class="pilula" onclick={() => (texto = m)}>{m}</button>{/each}</div>
         <div class="linha quebra" role="group" aria-label="Até quando">{#each PRAZOS as p (p.n)}<button type="button" class="pilula" aria-pressed={prazo === p.n} onclick={() => (prazo = p.n)}>{p.t}</button>{/each}</div>

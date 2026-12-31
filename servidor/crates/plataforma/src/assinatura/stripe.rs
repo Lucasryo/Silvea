@@ -20,8 +20,8 @@ use super::{
     Conta,
     cupons::reais,
     fornecedor::{
-        Agora, Aviso, Como, ComoFicou, Falha, Fatura, Foto, NaoTrocou, NovoCliente, Pagina, Pedido, Situacao,
-        SituacaoDaFatura, Troca, Volta,
+        Agora, Aviso, Como, ComoFicou, Falha, Fatura, Foto, NAO_TEM, NaoTrocou, NovoCliente, Pagina, Pedido,
+        Situacao, SituacaoDaFatura, Troca, Volta,
     },
 };
 
@@ -60,7 +60,8 @@ impl From<Nao> for Falha {
         let (porque, de_vez) = match status {
             401 => ("a chave não serve".into(), true),
             403 => ("a chave não serve: falta permissão nela".into(), true),
-            404 => ("o Stripe não tem o que foi pedido".into(), true),
+            404 => (NAO_TEM.into(), true),
+            400 if codigo == "resource_missing" && campo == "customer" => (NAO_TEM.into(), true),
             408 | 409 | 425 | 429 => ("o Stripe pediu para tentar daqui a pouco".into(), false),
             500.. => ("o Stripe está com problema agora".into(), false),
             _ if tipo == "idempotency_error" => ("a mesma tentativa voltou com outros dados".into(), true),
@@ -187,22 +188,38 @@ fn itens(v: &Value) -> &[Value] {
     v["data"].as_array().map_or(&[], Vec::as_slice)
 }
 
+/// O que a cobrança usa, com o nome que a permissão tem na tela de chaves do Stripe.
+const PERMISSOES: [(&str, &str); 7] = [
+    ("customers", "Customers"),
+    ("checkout/sessions", "Checkout Sessions"),
+    ("subscriptions", "Subscriptions"),
+    ("products", "Products"),
+    ("invoices", "Invoices"),
+    ("payment_intents", "PaymentIntents"),
+    ("disputes", "Disputes"),
+];
+
 /// A chave serve? Lê um de cada coisa que a cobrança usa, para a falta de permissão aparecer agora, e confere se a página
-/// do cliente já foi salva no painel do Stripe. Não muda nada lá.
+/// do cliente já foi salva no painel do Stripe. Não muda nada lá. Diz de uma vez todas as permissões que faltam: descobrir
+/// uma por vez é voltar ao Stripe uma vez para cada.
 pub async fn prova(app: &App, c: &Conta) -> Volta<()> {
-    for o_que in [
-        "customers",
-        "checkout/sessions",
-        "subscriptions",
-        "products",
-        "invoices",
-        "payment_intents",
-        "disputes",
-    ] {
-        le(app, c, o_que, vec![("limit", "1".into())]).await?;
+    let mut faltam = vec![];
+    let mut ve = |r: Result<Value, Nao>, nome: &'static str| match r {
+        Ok(v) => Ok(v),
+        Err(Nao::Recusou { status: 403, .. }) => {
+            faltam.push(nome);
+            Ok(Value::Null)
+        }
+        Err(n) => Err(Falha::from(n)),
+    };
+    for (o_que, nome) in PERMISSOES {
+        ve(le(app, c, o_que, vec![("limit", "1".into())]).await, nome)?;
     }
     let campos = vec![("is_default", "true".into()), ("active", "true".into()), ("limit", "1".into())];
-    let portal = le(app, c, "billing_portal/configurations", campos).await?;
+    let portal = ve(le(app, c, "billing_portal/configurations", campos).await, "Customer portal")?;
+    if !faltam.is_empty() {
+        return falha(format!("a chave não serve: falta permissão nela em {}", faltam.join(", ")), true);
+    }
     if itens(&portal).is_empty() {
         return falha(SEM_PORTAL, true);
     }
@@ -220,7 +237,13 @@ pub async fn cria_cliente(app: &App, c: &Conta, n: &NovoCliente) -> Volta<String
     }
     let dados = Sha256::digest(format!("{}\n{}", n.nome, n.email.as_deref().unwrap_or_default()));
     let resumo: String = dados.iter().take(8).map(|b| format!("{b:02x}")).collect();
-    let v = escreve(app, c, "customers", campos, &format!("cliente-{}-{resumo}", n.clinica)).await?;
+    let mut chave = format!("cliente-{}-{resumo}", n.clinica);
+    // Com a mesma chave, voltaria o que não existe mais.
+    if let Some(velho) = &n.no_lugar {
+        chave.push('-');
+        chave.push_str(velho);
+    }
+    let v = escreve(app, c, "customers", campos, &chave).await?;
     texto(&v["id"])
 }
 

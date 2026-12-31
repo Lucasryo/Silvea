@@ -24,7 +24,7 @@
         [sessao.pode('Prescrever') && Boolean(sessao.sistema.cuidado), 'Fazer uma prescrição', () => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/prescricao'); }],
         [fazDocumento.tem, 'Fazer um documento', () => rota.vai(`/documentos/novo?paciente=${p.id}`)],
         [sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro') || sessao.pode('VerFinanceiro'), 'Recibo para o imposto de renda', 'anual'],
-        [sessao.tem('recados'), 'Mandar recado à equipe', () => { pedidos.recado = eu; rota.vai('/interno'); }],
+        [sessao.tem('recados') && !pal.sozinho, 'Mandar recado à equipe', () => { pedidos.recado = eu; rota.vai('/interno'); }],
         [sessao.tem('recados'), 'Criar uma tarefa', 'tarefa'],
         [sessao.pode('EditarPaciente') && !p.junto_de, 'Juntar com outra ficha', 'juntar'],
         [true, 'Imprimir a ficha', 'papel'],

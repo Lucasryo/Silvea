@@ -203,6 +203,8 @@
   $effect(() => {
     const o = new ResizeObserver(arruma);
     o.observe(grade);
+    // A primeira nota estreita o texto, e a linha quebra de novo: o fio mede a quebra que ficou.
+    o.observe(espelho);
     return () => o.disconnect();
   });
 </script>

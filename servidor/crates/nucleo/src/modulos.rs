@@ -370,7 +370,7 @@ pub async fn le(tx: &mut Tx, clinica: Uuid) -> Resposta<Ajustes> {
     type Regua = (Vec<String>, Vec<String>, sqlx::types::Json<Vec<Alcance>>, sqlx::types::Json<Vec<Excecao>>);
     let (areas, do_plano, alcances, excecoes): Regua = sqlx::query_as(
         "select coalesce((select a.areas from clinica_areas a), '{}'), \
-           coalesce((select p.fora from contratos c join planos p on p.id = c.plano_id), '{}'), \
+           coalesce((select fora_do_contrato(c, p) from contratos c join planos p on p.id = c.plano_id), '{}'), \
            (select coalesce(json_agg(r), '[]') from recursos r), \
            (select coalesce(json_agg(x), '[]') from recursos_clinica x \
               where x.ate is null or x.ate >= (now() at time zone 'America/Sao_Paulo')::date)",
@@ -391,6 +391,20 @@ pub fn estado<'a>(ajustes: &'a Ajustes, m: &Modulo) -> &'a str {
         (_, Some(a)) => &a.estado,
         (Teste, None) => "teste",
     }
+}
+
+/// Sem o módulo de que depende, o outro não funciona: quem tira um tira os que vivem dele. Sai em ordem e sem repetir.
+#[must_use]
+pub fn com_quem_depende(fora: &[String]) -> Vec<String> {
+    let falta = |id: &str| fora.iter().any(|f| f == id);
+    let cai = |m: &Modulo| std::iter::successors(Some(m), |m| m.depende.and_then(acha)).any(|m| falta(m.id));
+    let mut l: Vec<String> = fora.to_vec();
+    l.extend(
+        MODULOS.iter().filter(|m| !matches!(m.padrao, Fixo | EmBreve) && cai(m)).map(|m| m.id.to_owned()),
+    );
+    l.sort_unstable();
+    l.dedup();
+    l
 }
 
 /// Funciona na clínica para ao menos alguém: ligado ou em teste, e com tudo de que depende também.
@@ -591,6 +605,17 @@ mod testes {
                 assert!(acha(m).is_some_and(|m| m.serve(&[a.id.into()])), "{}: {m}", a.id);
             }
         }
+    }
+
+    #[test]
+    fn quem_depende_sai_junto() {
+        let fora = |l: &[&str]| com_quem_depende(&l.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>());
+        assert_eq!(
+            fora(&["repasses", "ia_escrita", "repasses"]),
+            ["consulta_falada", "ia_escrita", "repasses"]
+        );
+        assert_eq!(fora(&["consulta_falada"]), ["consulta_falada"], "o outro continua");
+        assert!(fora(&[]).is_empty());
     }
 
     #[test]

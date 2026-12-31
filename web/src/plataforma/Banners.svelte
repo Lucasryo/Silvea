@@ -5,10 +5,9 @@
   import Espera from '../pecas/novas/Espera.svelte';
   import BannerEmMiniatura from './BannerEmMiniatura.svelte';
   import { LUGAR, noAr, type Banner, type Banners, type Cupons } from './cupons';
-  import { noSite } from './noSite';
   import PopBanner from './PopBanner.svelte';
 
-  /** O que o site anuncia: uma faixa no alto e uma janela de entrada. Quem visita vê em até um minuto. */
+  /** O que o site anuncia: uma faixa no alto e uma janela de entrada. Quem visita vê na hora. */
   const { planos, dono }: { planos: Plano[]; dono: boolean } = $props();
   const f = new Fonte<Banners>(() => '/plataforma/banners');
   const cupons = new Fonte<Cupons>(() => '/plataforma/cupons');
@@ -16,7 +15,7 @@
   void cupons.olha();
   let pop = $state.raw<{ lugar: Banner['lugar']; de: Origem } | null>(null);
   const aberto = $derived(f.v?.itens.find((b) => b.lugar === pop?.lugar));
-  const semPreco = $derived(planos.filter((p) => noSite(p.id) && p.preco <= 0));
+  const semPreco = $derived(planos.filter((p) => p.no_site && p.preco <= 0));
   const cupomDe = (b: Banner): Cupons['itens'][number] | undefined => cupons.v?.itens.find((c) => c.id === b.cupom_id);
 </script>
 

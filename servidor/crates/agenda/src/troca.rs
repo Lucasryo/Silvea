@@ -135,7 +135,7 @@ fn atrasa(fila: &[NaFila], inicio: OffsetDateTime, dura: Duration) -> (Vec<i64>,
 pub struct Pedido {
     profissional_id: Uuid,
     tipo_id: Uuid,
-    #[serde(with = "time::serde::rfc3339")]
+    #[serde(with = "nucleo::hora")]
     inicio: OffsetDateTime,
     duracao_min: Option<i32>,
     /// Quem já está neste dia e vai mudar de lugar: não atrasa a si mesmo.

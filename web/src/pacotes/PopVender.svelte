@@ -21,6 +21,8 @@
   const id = uuid7();
   // svelte-ignore state_referenced_locally
   let paciente = $state<{ id: Id; nome: string } | null>(orcamento?.paciente ?? quem);
+  /** Quem compra na primeira visita ainda não tem ficha: ela se cria aqui, e a venda continua. */
+  let nova = $state<string | null>(null);
   // svelte-ignore state_referenced_locally
   const veio = orcamento && viraPacote(orcamento);
   // svelte-ignore state_referenced_locally
@@ -75,10 +77,12 @@
 
 <Pop capa="sessoes" titulo={fixo ? 'Contar as sessões?' : 'Vender pacote'} sub={fixo ? 'O orçamento fechado vira um pacote, e cada atendimento gasta uma sessão. Nada é cobrado de novo.' : ''} {de} largura={460} {onfecha}>
   {#snippet children(fecha)}
-    <form class="pilha" onsubmit={(e) => { e.preventDefault(); void manda(fecha); }}>
+    {#if nova !== null}
+      {#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={nova} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; }} />{/await}<button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
+    {:else}<form class="pilha" onsubmit={(e) => { e.preventDefault(); void manda(fecha); }}>
       <Fita p={{ total: Math.max(1, Math.min(200, total || 1)), preco: preco || 1, feitas: ja ? antes : 0, pago: ja ? (pago ?? 0) : 0 }} alta />
       {#if fixo}<p><b>{paciente?.nome}</b><small>{orcamento?.titulo}, {reais(preco ?? 0)}</small></p>
-      {:else}<AchaPaciente rotulo={pal.Um} escolhido={paciente} onescolhe={(p) => (paciente = p)} foco={!quem} />{/if}
+      {:else}<AchaPaciente rotulo={pal.Um} escolhido={paciente} onescolhe={(p) => (paciente = p)} foco={!quem} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />{/if}
       {#if fechados.length && !fixo}
         <fieldset class="ja-fechou sobe"><legend>{paciente?.nome} já fechou {fechados.length === 1 ? 'um orçamento' : 'orçamentos'}. O pacote é dele?</legend>
           {#each fechados as o (o.id)}<label class="ja"><input type="radio" value={o.id} bind:group={deste} /><span>Sim, de {o.titulo}, {reais(o.a_pagar)}{o.respondido_em ? `, fechado em ${diaCurto(partes(o.respondido_em, sessao.fuso).dia)}` : ''}</span></label>{/each}
@@ -100,7 +104,7 @@
       {#if oque && !indo}<p class="miudo" role="status">{oque}</p>{/if}
       <button class="bt tinta todo" disabled={!vale}>{indo ? 'Guardando' : doOrcamento ? 'Criar o pacote' : 'Vender'}</button>
       <p class="miudo">{doOrcamento ? 'As parcelas continuam as do orçamento. ' : falta ? `${vezes > 1 ? `${vezes} parcelas entram` : `${reais(falta)} entra`} no caixa como a receber, a partir de hoje. ` : ''}Cada atendimento encerrado gasta uma sessão sozinho.</p>
-    </form>
+    </form>{/if}
   {/snippet}
 </Pop>
 

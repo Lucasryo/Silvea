@@ -90,6 +90,16 @@ export function leRegistro(t: string): { conselho: string; numero: string; uf: s
   const numero = (p.find((x) => /^\d[\d.]*$/.test(x)) ?? '').replace(/\./g, '');
   return conselho && numero && uf ? { conselho, numero, uf } : { conselho: '', numero: '', uf: '' };
 }
+/** O estado em que mais gente da clínica tem registro. Com empate ou ninguém, fica vazio: não se adivinha. */
+export function estadoDosColegas(v: (string | null)[]): string {
+  const m = new Map<string, number>();
+  for (const x of v) {
+    const { uf } = leRegistro(x ?? '');
+    if (uf) m.set(uf, (m.get(uf) ?? 0) + 1);
+  }
+  const [a, b] = [...m].sort((x, y) => y[1] - x[1]);
+  return a && a[1] !== b?.[1] ? a[0] : '';
+}
 export const DE_QUEM_ASSINA: Record<'conselho' | 'cpf' | 'contato', { nome: string; campos: Def[] }> = {
   conselho: {
     nome: 'Registro no conselho',

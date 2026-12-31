@@ -10,15 +10,18 @@
   import { pasta } from './pasta';
   import { nomesDe, quemEspera } from './vaga';
   import { visao } from './visao.svelte';
+  import FaltaReceber from '../pix/FaltaReceber.svelte';
+  import { saida } from '../pix/saida.svelte';
   import Vez from '../sala/Vez.svelte';
 
-  /** O que pede uma mão agora, na ordem em que a recepção resolve: quem chegou, quem está dentro, quem falta confirmar, quem cabe. */
+  /** O que pede uma mão agora, na ordem em que a recepção resolve: quem chegou, quem está dentro, quem saiu sem pagar, quem falta confirmar, quem cabe. */
   interface Props {
     onabre: (c: Compromisso, de: Origem) => void;
     onlista: (l: { titulo: string; sub: string; ids: Id[]; passo: [Situacao, string] | null; telefone?: boolean; de: Origem }) => void;
     onburaco: (b: { nome: string; ids: Id[]; prof: Id; dia: Dia; min: number; de: Origem }) => void;
   }
   const { onabre, onlista, onburaco }: Props = $props();
+  $effect(() => saida.liga());
   const edita = $derived(sessao.pode('EditarAgenda'));
   const dia = $derived(agenda.doDia(visao.dia));
   const de = (s: Situacao): Compromisso[] => dia.filter((c) => c.situacao === s);
@@ -72,6 +75,12 @@
         {const fim = $derived(partes(c.fim, sessao.fuso).min - sessao.minuto)}
         {@render pessoa(c, fim >= 0 ? `até ${horaDe(c.fim, sessao.fuso)}` : `passou ${duracao(-fim)}`, `${curto(c)}, ${agenda.nomeSala(c.sala_id)}`, fim < 0)}
       {:else}<p>Nenhuma sala ocupada.</p>{/each}
+    </section>
+  {/if}
+  {#if (saida.itens.length || saida.recebendo) && visao.dia === sessao.hoje}
+    <section>
+      <h2>Falta receber<span>{saida.itens.length}</span></h2>
+      <FaltaReceber cabem={4} onabre={(id, o) => { const c = agenda.comps.get(id); if (c) onabre(c, o); }} />
     </section>
   {/if}
   {#if tarde.length && visao.dia === sessao.hoje}

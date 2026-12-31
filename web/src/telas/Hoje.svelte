@@ -23,9 +23,10 @@
   import Fechar from '../painel/Fechar.svelte';
   import type PopFecha from '../painel/PopFecha.svelte';
   import MeuDia from '../painel/MeuDia.svelte';
+  import Saiu from '../painel/Saiu.svelte';
+  import { saida } from '../pix/saida.svelte';
   import { pal } from '../areas/palavras.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import PopLink from '../pecas/PopLink.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import Retornos from '../agenda/Retornos.svelte';
 
@@ -63,10 +64,12 @@
   const comClinica = $derived(!pal.sozinho && (!atende || sessao.pode('VerIndicadores')));
   /** Cada coisa num lugar só: quem espera e quem atrasou já está no cartão do dia, e o que falta assinar tem o cartão dele. */
   const JA_NO_DIA = ['espera', 'atraso'];
-  const decisoes = $derived((p?.decisoes ?? []).filter((d) => !JA_NO_DIA.includes(d.tipo) && !(d.tipo === 'receita' && atende && sessao.pode('Prescrever'))));
+  /** Quem recebe já tem o cartão Falta receber, com o valor e o botão: a mesma pessoa não aparece duas vezes. */
+  const decisoes = $derived((p?.decisoes ?? []).filter((d) => !(d.tipo === 'pagar' && saida.leu) && !JA_NO_DIA.includes(d.tipo) && !(d.tipo === 'receita' && atende && sessao.pode('Prescrever'))));
 
   type Aberto = { q: 'horario'; id: Id; de: Origem; volta?: boolean } | { q: 'fecha'; de: Origem | undefined } | { q: 'receber'; id: Id; de: Origem } | { q: 'mensagens' | 'pin'; de: Origem } | { q: 'celular'; c: Compromisso; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
+  let registra = $state(false);
   const some = (x: Aberto): void => void (pop === x && (pop = null));
   const horario = (c: Compromisso, de: Origem): void => void (pop = { q: 'horario', id: c.id, de });
 
@@ -103,7 +106,7 @@
 
   {#if !sessao.clinica?.suspensa && sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}<Chegada />{/if}
   {#if sessao.eu?.usuario.tem_pin === false}<article class="mural sobe"><div class="cresce"><b>Crie o seu PIN</b><p>É o número que assina, encerra e confirma por você.</p></div><button class="bt" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar o PIN</button></article>{/if}
-  {#if sessao.eu?.usuario.tem_conselho === false}<article class="mural sobe"><div class="cresce"><b>Falta o seu registro no conselho</b><p>Sem ele você não assina {pal.receita ? 'receita nem documento' : 'documento'}.{sessao.pode('GerenciarUsuarios') ? '' : ' Quem cuida da equipe cadastra para você.'}</p></div>{#if sessao.pode('GerenciarUsuarios')}<button class="bt" onclick={() => rota.vai('/equipe')}>Abrir a equipe</button>{/if}</article>{/if}
+  {#if sessao.eu?.usuario.tem_conselho === false}<article class="mural sobe"><div class="cresce"><b>Falta o seu registro no conselho</b><p>Sem ele você não assina {pal.receita ? 'receita nem documento' : 'documento'}.{sessao.pode('GerenciarUsuarios') ? '' : ' Quem cuida da equipe cadastra para você.'}</p>{#if registra}{#await import('../cadastro/MeuRegistro.svelte') then { default: MeuRegistro }}<div class="registra"><MeuRegistro foco /></div>{/await}{/if}</div>{#if sessao.pode('GerenciarUsuarios') && !registra}<button class="bt" onclick={() => (registra = true)}>Pôr o registro</button>{/if}</article>{/if}
   {#if p}
     {#each mural as a (a.id)}
       <article class="mural sobe"><div class="cresce"><b>{a.titulo}</b><p>{a.texto}</p><small>{a.de.nome}</small></div><button class="bt" onclick={() => leu(a)}>Li</button></article>
@@ -116,12 +119,13 @@
     <div class="colunas">
       {#if atende && meu}
         <div class="pilha"><MeuDia onabre={horario} />{#if sessao.pode('VerProntuario')}{#await import('../painel/Antes.svelte') then { default: Antes }}<Antes {meu} />{:catch}{''}{/await}{/if}</div>
-        <div class="pilha">{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render daArea()}{@render decide()}{@render retornos()}
+        <div class="pilha"><Saiu onabre={horario} />{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render daArea()}{@render decide()}{@render retornos()}
           <!-- A dona que também atende: o consultório de um lado, a casa do outro. -->
           {#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}<Balanco />{/if}{@render anota()}</div>
       {:else}
-        <div class="pilha">{@render decide()}{@render retornos()}</div>
-        <div class="pilha">{@render daArea()}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
+        <!-- A enfermagem com agenda própria: o dia dela vem antes do resto da casa. -->
+        <div class="pilha">{#if meu}<MeuDia onabre={horario} />{/if}{@render decide()}{@render retornos()}</div>
+        <div class="pilha"><Saiu onabre={horario} />{@render daArea()}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
       {/if}
     </div>
     {#if p.rotinas}<p class="rotinas"><span>As rotinas, de ontem para cá: {p.rotinas.texto}</span> <a class="bt link ver" href="/regras?feitos=1" {@attach liga}>Ver o que foi feito</a></p>{/if}
@@ -133,7 +137,7 @@
     <!-- svelte-ignore state_referenced_locally -->
     {const x = pop}
     {#if x.q === 'horario'}{#await import('../agenda/PopCompromisso.svelte') then { default: PopCompromisso }}<PopCompromisso id={x.id} de={x.de} onfecha={() => { some(x); void f.busca(); if (x.volta && !pop) fechar(x.de); }} onmuda={(id) => { pedidos.muda = id; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />{/await}
-    {:else if x.q === 'celular'}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />
+    {:else if x.q === 'celular'}{#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />{/await}
     {:else if x.q === 'fecha'}{#if Fecha}<Fecha de={x.de} onfecha={() => some(x)} onabre={(c, de) => (pop = { q: 'horario', id: c.id, de, volta: true })} onmensagens={(de) => (pop = { q: 'mensagens', de })} />{/if}
     {:else if x.q === 'receber'}{#await import('../interno/PopReceber.svelte') then { default: PopReceber }}<PopReceber id={x.id} de={x.de} onfecha={() => some(x)} onpronto={f.busca} />{/await}
     {:else if x.q === 'pin'}{#await import('../acesso/PopSegredo.svelte') then { default: PopSegredo }}<PopSegredo que="pin" de={x.de} onfecha={() => some(x)} />{/await}
@@ -142,6 +146,10 @@
 {/if}
 
 <style>
+  .registra {
+    max-width: 420px;
+    margin-top: 10px;
+  }
   .ver {
     padding-inline: 0;
   }

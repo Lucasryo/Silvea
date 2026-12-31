@@ -60,6 +60,8 @@ struct Mundo {
     agora: i64,
     fora_do_ar: bool,
     sem_permissao: bool,
+    /// Só o que começa com um destes caminhos é negado.
+    nega: Vec<&'static str>,
     sem_portal: bool,
     tropeca: u32,
     engole: u32,
@@ -70,6 +72,8 @@ struct Mundo {
     contestacoes: Vec<Value>,
     recusa: HashSet<String>,
     repetidos: HashMap<String, (String, u16, Value)>,
+    /// As chaves de pedidos que ainda não terminaram.
+    andando: HashSet<String>,
     chegou: Vec<Chegou>,
 }
 
@@ -584,11 +588,30 @@ impl Mundo {
 }
 
 async fn porta(
-    State(m): State<Arc<Mutex<Mundo>>>,
+    State(mundo): State<Arc<Mutex<Mundo>>>,
     metodo: Method,
     uri: Uri,
     h: HeaderMap,
     corpo: Bytes,
+) -> Response {
+    let mut chave = None;
+    let r = responde(&mut mundo.lock().unwrap(), &metodo, &uri, &h, &corpo, &mut chave);
+    if let Some(k) = chave {
+        // Enquanto trabalha, a chave fica ocupada.
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        mundo.lock().unwrap().andando.remove(&k);
+    }
+    r
+}
+
+/// `ocupa` recebe a chave que fica ocupada enquanto o pedido anda.
+fn responde(
+    m: &mut Mundo,
+    metodo: &Method,
+    uri: &Uri,
+    h: &HeaderMap,
+    corpo: &Bytes,
+    ocupa: &mut Option<String>,
 ) -> Response {
     let resposta = |status: u16, mut v: Value| {
         sem_o_de_dentro(&mut v);
@@ -596,14 +619,13 @@ async fn porta(
         (StatusCode::from_u16(status).unwrap(), tipo, v.to_string()).into_response()
     };
     let texto = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).unwrap_or_default();
-    let bruto = if metodo == Method::POST {
+    let bruto = if *metodo == Method::POST {
         String::from_utf8(corpo.to_vec()).unwrap()
     } else {
         uri.query().unwrap_or_default().to_owned()
     };
     let campos: Campos =
         Url::parse(&format!("http://x/?{bruto}")).unwrap().query_pairs().into_owned().collect();
-    let mut m = m.lock().unwrap();
     m.chegou.push(Chegou {
         metodo: metodo.to_string(),
         caminho: uri.path().to_owned(),
@@ -617,15 +639,21 @@ async fn porta(
         let (s, v) = nao(401, "invalid_request_error", "", "", "Invalid API Key provided: chave-er****rada");
         return resposta(s, v);
     }
-    if m.sem_permissao {
+    let caminho = uri.path().trim_start_matches("/v1/");
+    if m.sem_permissao || m.nega.iter().any(|n| caminho.starts_with(n)) {
         let (s, v) = nao(403, "invalid_request_error", "", "", "The provided key does not have access.");
         return resposta(s, v);
     }
     assert_eq!(texto("stripe-version"), VERSAO);
-    if metodo == Method::POST {
+    if *metodo == Method::POST {
         assert_eq!(texto("content-type"), "application/x-www-form-urlencoded");
     }
     let chave = texto("idempotency-key").to_owned();
+    // Dois pedidos com a mesma chave ao mesmo tempo: o de verdade recusa o segundo, em vez de esperar o primeiro.
+    if m.andando.contains(&chave) {
+        let (s, v) = nao(409, "invalid_request_error", "idempotency_key_in_use", "", "Try again later.");
+        return resposta(s, v);
+    }
     if let Some((antes, status, v)) = m.repetidos.get(&chave) {
         return if *antes == format!("{} {bruto}", uri.path()) {
             resposta(*status, v.clone())
@@ -635,7 +663,7 @@ async fn porta(
             resposta(s, v)
         };
     }
-    let mut feito = if metodo == Method::POST && m.tropeca > 0 {
+    let mut feito = if *metodo == Method::POST && m.tropeca > 0 {
         m.tropeca -= 1;
         Err((500, json!({ "error": { "type": "api_error", "message": "oops" } })))
     } else {
@@ -652,9 +680,15 @@ async fn porta(
         }
     }
     let (status, v) = feito.map_or_else(|e| e, |v| (200, v));
-    // O de verdade guarda a primeira resposta, mesmo a de erro dele. Pedido que não passou da porta não fica.
-    if !chave.is_empty() && metodo == Method::POST && !(400..500).contains(&status) {
-        m.repetidos.insert(chave, (format!("{} {bruto}", uri.path()), status, v.clone()));
+    if *metodo == Method::POST && !chave.is_empty() {
+        m.andando.insert(chave.clone());
+        *ocupa = Some(chave.clone());
+        // O de verdade guarda a primeira resposta, de erro também. Só não guarda o pedido que nem começou: campo que falta
+        // ou que ele não conhece.
+        let codigo = v["error"]["code"].as_str().unwrap_or_default();
+        if !codigo.starts_with("parameter_") {
+            m.repetidos.insert(chave, (format!("{} {bruto}", uri.path()), status, v.clone()));
+        }
     }
     resposta(status, v)
 }
@@ -777,11 +811,21 @@ impl Stripe {
 
     // O que dá errado do lado de lá.
 
+    /// A chave passou a ser de outra conta: nada do que existia existe nela.
+    pub fn outra_conta(&self) {
+        let mut m = self.m();
+        m.coisas.clear();
+        m.repetidos.clear();
+    }
     pub fn fora_do_ar(&self, sim: bool) {
         self.m().fora_do_ar = sim;
     }
     pub fn sem_permissao(&self, sim: bool) {
         self.m().sem_permissao = sim;
+    }
+    /// A chave restrita que só não alcança estes.
+    pub fn sem_permissao_em(&self, quais: &[&'static str]) {
+        self.m().nega = quais.to_vec();
     }
     pub fn sem_portal(&self, sim: bool) {
         self.m().sem_portal = sim;

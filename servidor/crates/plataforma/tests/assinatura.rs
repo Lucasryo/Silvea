@@ -8,7 +8,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode as S},
 };
-use comum::{banca, codigo, contrata, stripe::Stripe};
+use comum::{banca, codigo, contrata, entra, stripe::Stripe};
 use nucleo::Cargo::{Gerencia, Profissional, Recepcao};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -248,6 +248,52 @@ async fn queda_no_meio_recupera_a_mesma_pagina(dono: PgPool) {
     assert_ne!(abre(&b, 0, "clinica").await, uma);
 }
 
+/// Um aparelho grava a página enquanto o outro ainda tenta abrir a dele. Os dois passam pelas mesmas duas tabelas.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dois_aparelhos_nao_se_trancam(dono: PgPool) {
+    let (b, _s) = cena(dono).await;
+    let uma = abre(&b, 0, "clinica").await;
+    roda(&b, "update assinatura_tentativas set fora = null, ir = null").await;
+    // O segundo aparelho, no meio de `nova`: já segura a assinatura.
+    let mut outro = b.dono.begin().await.unwrap();
+    let casa = b.casas[0].id;
+    sqlx::query("select 1 from assinaturas where clinica_id = $1 for share")
+        .bind(casa)
+        .execute(&mut *outro)
+        .await
+        .unwrap();
+    let espera = async {
+        for _ in 0..100 {
+            let presos: i64 = sqlx::query_scalar(
+                "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+            )
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+            if presos > 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let entrou = sqlx::query(
+            "insert into assinatura_tentativas (id, clinica_id, plano_id, valor, usuario_id, termos, termos_resumo, expira_em) \
+             select $1, clinica_id, plano_id, valor, usuario_id, termos, termos_resumo, now() + interval '1 hour' \
+               from assinatura_tentativas where clinica_id = $2 \
+             on conflict (clinica_id) where situacao = 'aberta' do nothing",
+        )
+        .bind(nucleo::novo_id())
+        .bind(casa)
+        .execute(&mut *outro)
+        .await
+        .unwrap()
+        .rows_affected();
+        outro.commit().await.unwrap();
+        entrou
+    };
+    let (pagina, entrou) = tokio::join!(abre(&b, 0, "clinica"), espera);
+    assert_eq!((pagina, entrou), (uma, 0));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn atrasa_para_e_volta_sozinha(dono: PgPool) {
     let (b, s) = cena(dono).await;
@@ -276,6 +322,8 @@ async fn atrasa_para_e_volta_sozinha(dono: PgPool) {
     confere(&b).await;
     assert_eq!(contrato(&b).await.0, "atencao");
     assert_eq!(um::<i16>(&b, "select falhas from assinaturas where clinica_id = $1").await, 1);
+    let porque = "select falhou_porque from assinaturas where clinica_id = $1";
+    assert_eq!(um::<Option<String>>(&b, porque).await.as_deref(), Some("o Stripe está com problema agora"));
     s.fora_do_ar(false);
     confere(&b).await;
     assert_eq!(contrato(&b).await, fica("suspensa", "essencial", true));
@@ -284,6 +332,7 @@ async fn atrasa_para_e_volta_sozinha(dono: PgPool) {
         "A mensalidade está aberta."
     );
     assert_eq!(um::<i16>(&b, "select falhas from assinaturas where clinica_id = $1").await, 0);
+    assert_eq!(um::<Option<String>>(&b, porque).await, None, "deu certo, o motivo sai");
     assert!(!escreve(&b).await);
 
     // Só para leitura: lê, confere e chega à página de pagar.
@@ -292,6 +341,10 @@ async fn atrasa_para_e_volta_sozinha(dono: PgPool) {
     let (st, v) = b.pede(0, Gerencia, "POST", "/assinatura/portal", None).await;
     assert_eq!(st, S::OK, "{v}");
     assert!(v["ir"].as_str().unwrap().starts_with("https://portal.exemplo/"));
+    // Quem cancela lá e volta não lê a tela de antes: ela pergunta ao chegar.
+    let chegou = s.chegou();
+    let volta = chegou.iter().find_map(|c| c.campo("return_url")).unwrap();
+    assert!(volta.ends_with("/meu-plano?conferir=1"), "{volta}");
     s.paga_o_atraso(&a);
     let (st, v) = b.pede(0, Gerencia, "POST", "/assinatura/conferir", None).await;
     assert_eq!((st, &v["so_leitura"], &v["assinatura"]["situacao"]), (S::OK, &json!(false), &json!("ativa")));
@@ -608,4 +661,202 @@ async fn fornecedor_mudo_nao_segura_o_banco(dono: PgPool) {
     // Voltou: o mesmo toque continua de onde parou.
     s.guarda(&b).await;
     abre(&b, 1, "rede").await;
+}
+
+/// O que o painel diz que entrou neste mês: situação, valor e se tem dia.
+async fn do_mes(b: &Banca) -> (String, i64, bool) {
+    sqlx::query_as(
+        "select situacao, valor, em is not null from plataforma_faturas where clinica_id = $1 order by mes desc limit 1",
+    )
+    .bind(b.casas[0].id)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dinheiro_que_volta_sai_do_recebido(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let a = assina(&b, &s, 0, "clinica").await;
+    let f = s.faturas(&a)[0].clone();
+    assert_eq!(do_mes(&b).await, ("paga".into(), 200, true));
+    // Contestada no banco, o mês fica em aberto. Ganhou, volta uma vez só.
+    s.contesta(&f, "needs_response");
+    confere(&b).await;
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("aberta".into(), 200, false));
+    s.contesta(&f, "won");
+    confere(&b).await;
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("paga".into(), 200, true));
+    // Devolvida, ninguém deve nada.
+    s.devolve(&f);
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("perdoada".into(), 200, false));
+    // Cancelou e assinou de novo no mesmo mês: conta só o que ficou.
+    s.cancela(&a);
+    confere(&b).await;
+    assina(&b, &s, 0, "rede").await;
+    assert_eq!(do_mes(&b).await, ("paga".into(), 300, true));
+}
+
+/// O mês pago por fora, antes de assinar. A forma não diz de onde veio: "Cartão" também se escreve à mão.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn devolver_o_cartao_nao_tira_o_que_se_anotou_a_mao(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let painel = entra(&b).await;
+    let anota = async |valor: i64, como: &str| {
+        let mes: String = um(
+            &b,
+            "select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM') from clinicas where id = $1",
+        )
+        .await;
+        let r = format!("/plataforma/cobranca/{}/{mes}", b.casas[0].id);
+        let versao: i32 =
+            um(&b, "select coalesce(max(versao), 0) from plataforma_faturas where clinica_id = $1").await;
+        let corpo = json!({ "situacao": "paga", "valor": valor, "como": como, "versao": versao });
+        let (st, _, v) = b.pede_cru("painel", Some(&painel), "PUT", &r, Some(corpo)).await;
+        assert_eq!(st, S::OK, "{v}");
+    };
+    for como in ["Pix", "Cartão"] {
+        anota(150, como).await;
+        let a = assina(&b, &s, 0, "clinica").await;
+        let f = s.faturas(&a)[0].clone();
+        s.contesta(&f, "needs_response");
+        confere(&b).await;
+        assert_eq!(do_mes(&b).await, ("paga".into(), 150, true), "{como}: contestou o cartão");
+        s.contesta(&f, "won");
+        confere(&b).await;
+        s.devolve(&f);
+        confere(&b).await;
+        assert_eq!(do_mes(&b).await, ("paga".into(), 150, true), "{como}: devolveu o cartão");
+        assert_eq!(um::<String>(&b, "select como from plataforma_faturas where clinica_id = $1").await, como);
+        s.cancela(&a);
+        confere(&b).await;
+    }
+}
+
+/// O que já estava gravado antes da marca: o mês que a cobrança pagou, o que uma pessoa pagou à mão, e o que a migração de
+/// antes perdoou por engano.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_marca_chega_ao_que_ja_estava_gravado(dono: PgPool) {
+    let (b, _) = cena(dono).await;
+    roda(
+        &b,
+        "insert into plataforma_faturas (clinica_id, mes, situacao, valor, em, como) select id, m::date, s, v, e::date, c \
+         from clinicas, (values ('2026-05-01', 'paga', 200, '2026-05-03', 'Cartão'), ('2026-06-01', 'paga', 150, '2026-06-02', 'Pix'), \
+           ('2026-07-01', 'perdoada', 150, null, null), ('2026-08-01', 'perdoada', 200, null, null)) x(m, s, v, e, c)",
+    )
+    .await;
+    roda(
+        &b,
+        "insert into assinatura_faturas (clinica_id, fora, valor, situacao, de, ate, paga_em) select id, 'in_' || x.de, 200, s, \
+           x.de::date, x.de::date + 30, x.de::date from clinicas, (values ('2026-05-03', 'paga'), ('2026-06-03', 'paga'), ('2026-07-03', 'devolvida'), \
+           ('2026-08-03', 'devolvida')) x(de, s)",
+    )
+    .await;
+    roda(
+        &b,
+        "insert into plataforma_historico (id, usuario_id, acao, clinica_id, quando, detalhe) \
+         select gen_random_uuid(), (select id from plataforma_usuarios limit 1), 'marcou_mensalidade', c.id, (m || ' 15:00Z')::timestamptz, \
+           jsonb_build_object('mes', left(m, 8) || '01', 'situacao', s, 'valor', 150, 'como', f) \
+         from clinicas c, (values ('2026-05-01', 'aberta', null), ('2026-06-02', 'paga', 'Pix'), ('2026-07-02', 'paga', 'Cartão')) x(m, s, f)",
+    )
+    .await;
+    let (_, gravado) = include_str!("../../../../banco/migracoes/0168_dinheiro_do_fornecedor.sql")
+        .split_once("-- 2. ")
+        .unwrap();
+    let tudo = "select string_agg(concat_ws(' ', to_char(mes, 'MM'), situacao, valor, pela_cobranca, to_char(em, 'DD'), como), '; ' order by mes) \
+        from plataforma_faturas where clinica_id = $1";
+    // A segunda vez não acha mais nada para acertar.
+    for _ in 0..2 {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("-- {gravado}"))).execute(&b.dono).await.unwrap();
+        assert_eq!(
+            um::<String>(&b, tudo).await,
+            "05 paga 200 200 03 Cartão; 06 paga 150 0 02 Pix; 07 paga 150 0 02 Cartão; 08 perdoada 200 0"
+        );
+    }
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn duas_assinaturas_no_mesmo_mes_somam(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let a = assina(&b, &s, 0, "clinica").await;
+    s.cancela(&a);
+    confere(&b).await;
+    assina(&b, &s, 0, "rede").await;
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("paga".into(), 500, true));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn chave_de_outra_conta_nao_tranca_quem_ia_assinar(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let velha = abre(&b, 0, "clinica").await;
+    let antes: String = um(&b, "select cliente from assinaturas where clinica_id = $1").await;
+    // Saiu a chave de teste e entrou a de verdade: nem o cliente nem a página de antes existem na conta nova.
+    s.outra_conta();
+    let nova = abre(&b, 0, "clinica").await;
+    assert_ne!(nova, velha);
+    assert_ne!(um::<String>(&b, "select cliente from assinaturas where clinica_id = $1").await, antes);
+    s.paga(&nova);
+    confere(&b).await;
+    assert_eq!(contrato(&b).await, fica("ativa", "clinica", false));
+}
+
+/// A página abriu num preço, o plano piorou antes de o pagamento entrar, e vale o que ela aceitou. Quando assina de novo por
+/// menos, o preço velho não fica no contrato.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn vale_o_preco_que_a_clinica_aceitou(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let guardado = async || {
+        um::<Value>(
+            &b,
+            "select jsonb_build_array(plano_id, valor, valor_de_antes, limites_de_antes, leva_de_antes) from contratos where clinica_id = $1",
+        )
+        .await
+    };
+    let receita = async || {
+        um::<i64>(&b, "select para from plataforma_receita where clinica_id = $1 order by n desc limit 1")
+            .await
+    };
+    let boleto = s.emite_boleto(&abre(&b, 0, "clinica").await);
+    confere(&b).await;
+    roda(
+        &b,
+        "update planos set preco = 350, usuarios_ate = 50, fora = fora || '{estoque}' where id = 'clinica'",
+    )
+    .await;
+    s.paga_o_atraso(&boleto);
+    confere(&b).await;
+    assert_eq!(guardado().await, json!(["clinica", 200, true, { "pessoas": 200 }, ["estoque"]]));
+    assert_eq!(receita().await, 200);
+
+    // Ela assina, e o plano barateia: o cartão segue nos 200, e o contrato também.
+    roda(&b, "update planos set preco = 150 where id = 'clinica'").await;
+    assert_eq!((guardado().await[1].clone(), receita().await), (json!(200), 200));
+
+    // Cancelou: o que ela deve por fora do cartão é o preço de agora, e não o que tinha assinado.
+    s.cancela_no_fim(&boleto);
+    s.avanca_mes(&boleto);
+    confere(&b).await;
+    assert_eq!(
+        (guardado().await[1].clone(), guardado().await[2].clone(), receita().await),
+        (Value::Null, json!(false), 150)
+    );
+    assert_eq!(le(&b, 0).await["planos"][1]["valor"], 150);
+    assina(&b, &s, 0, "clinica").await;
+    assert_eq!(le(&b, 0).await["assinatura"]["valor"], 150);
+    let g = guardado().await;
+    assert_eq!((&g[1], &g[2], receita().await), (&Value::Null, &json!(false), 150), "{g}");
+
+    // Com o plano mais caro do que ela assinou, cancelar não tira o preço que ela tem.
+    roda(&b, "update planos set preco = 350 where id = 'clinica'").await;
+    let nova: String = um(&b, "select fora from assinaturas where clinica_id = $1").await;
+    s.cancela_no_fim(&nova);
+    s.avanca_mes(&nova);
+    confere(&b).await;
+    assert_eq!(le(&b, 0).await["assinatura"]["situacao"], "cancelada");
+    let g = guardado().await;
+    assert_eq!((&g[1], &g[2], receita().await), (&json!(150), &json!(true), 150), "{g}");
 }

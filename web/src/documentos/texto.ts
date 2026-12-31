@@ -3,6 +3,9 @@ import { pal } from '../areas/palavras.svelte';
 import { lista, plural, semAcento } from '../nucleo/texto';
 import type { AreaId } from '../areas/tipos';
 import type { DocumentoCurto, ModeloDocumento, QuemAssina, SituacaoDocumento } from '../nucleo/tipos';
+import { chave, clinico } from './nome';
+
+export { chave, clinico };
 
 export type Pedaco = { t: string } | { campo: string };
 export function pedacos(texto: string): Pedaco[] {
@@ -11,8 +14,6 @@ export function pedacos(texto: string): Pedaco[] {
     .filter(Boolean)
     .map((x) => (/^\[[^\]\n]+\]$/.test(x) ? { campo: x.slice(1, -1) } : { t: x }));
 }
-/** `[Hora de saída]` e `hora de saida` são o mesmo campo, aqui e no servidor. */
-export const chave = (nome: string): string => semAcento(nome.trim()).replace(/\s+/g, ' ');
 /** O servidor põe nome, data e quem assina: ninguém troca. As horas e a ficha do animal ele sugere. */
 const FIXOS = ['nome do paciente', 'nome social', 'nascimento', 'cpf', 'data', 'profissional', 'registro', 'clinica', 'nome do animal', 'nome do tutor', 'cpf do tutor'];
 const HORAS = ['hora de chegada', 'hora de saida'];
@@ -85,8 +86,16 @@ export function sugere(campo: string, valor: string, area?: AreaId): string[] {
 }
 export const junta = (campo: string, valor: string, x: string): string => (valor && RESPOSTAS[chave(campo)]?.varias ? `${valor.replace(/[,\s]+$/, '')}, ${x}` : x);
 
+/** Papel que fala de um dia não se repete: o atestado e a declaração são de hoje, e quem assina responde por hoje. */
+const DO_DIA = ['atestado', 'declaracao'];
+/** O papel igual que a pessoa já levou, para oferecer as mesmas respostas. A lista vem do mais novo. */
+export const oUltimo = <T extends Pick<DocumentoCurto, 'id' | 'tipo' | 'titulo' | 'situacao'>>(l: T[], d: Pick<DocumentoCurto, 'id' | 'tipo' | 'titulo'>): T | undefined =>
+  DO_DIA.includes(d.tipo) ? undefined : l.find((x) => x.id !== d.id && x.tipo === d.tipo && x.titulo === d.titulo && x.situacao !== 'rascunho' && x.situacao !== 'cancelado');
+/** As respostas dele que servem nas lacunas em branco. Hora e o que vem do cadastro são de cada papel. */
+export const asMesmas = (faltam: string[], campos: Record<string, string>): [string, string][] =>
+  faltam.flatMap((n) => { const v = campos[chave(n)]?.trim(); return v && !fixo(n) && !ehHora(n) ? [[n, v] as [string, string]] : []; });
+
 export const ASSINA: Record<QuemAssina, string> = { profissional: 'Profissional', recepcao: 'Recepção', get paciente() { return pal.Dono; }, get os_dois() { return `Profissional e ${pal.dono}`; } };
-export const clinico = (m: Pick<ModeloDocumento, 'assina' | 'tipo'>): boolean => m.assina === 'profissional' || m.assina === 'os_dois' || ['atestado', 'exame', 'encaminhamento'].includes(m.tipo);
 
 /** O que se diz do modelo na lista: quanto ele pergunta e se o texto ainda pede leitura. */
 export const pedeQuanto = (m: Pick<ModeloDocumento, 'perguntas' | 'conferir'>): string => `${m.perguntas.length ? `Pergunta ${plural(m.perguntas.length, 'coisa', 'coisas')}` : 'Preenche sozinho'}${m.conferir ? '. Texto a conferir' : ''}`;

@@ -310,15 +310,21 @@ fn da_parcela(l: &Linha) -> Option<(i64, i64)> {
     n("parcela").zip(n("parcelas")).filter(|p| p.1 > 1)
 }
 
-/// Quantas parcelas saem do caixa e quanto somam: a lista corta nas primeiras, e o total não.
+/// Quantas parcelas saem do caixa, ou voltam para ele, e quanto somam: a lista corta nas primeiras, e o total não.
 fn somadas(p: &Plano) -> Option<String> {
     let vazio = |l: &Linha, c: &str| l.v(c).is_none_or(Value::is_null);
-    let v: Vec<i64> = p
-        .da("lancamentos")
-        .filter(|l| l.nasceu && da_parcela(l).is_some())
-        .filter(|l| ["estorno_de", "resto_de", "credito_de", "parte_de"].iter().all(|c| vazio(l, c)))
-        .filter_map(|l| l.v("valor")?.as_i64())
-        .collect();
+    let soma = |quais: fn(&Linha) -> bool| -> Vec<i64> {
+        p.da("lancamentos")
+            .filter(|l| quais(l) && da_parcela(l).is_some())
+            .filter(|l| ["estorno_de", "resto_de", "credito_de", "parte_de"].iter().all(|c| vazio(l, c)))
+            .filter_map(|l| l.v("valor")?.as_i64())
+            .collect()
+    };
+    let mut v = soma(|l| l.nasceu);
+    // As próximas que saíram junto. Quando outras nasceram no lugar, a conta é a das que nasceram.
+    if v.is_empty() {
+        v = soma(|l| l.mudou("situacao") && diz(l.depois.get("situacao")) == "cancelado");
+    }
     (v.len() > 1).then(|| format!("São {} parcelas, {} no total.", v.len(), brl(v.iter().sum())))
 }
 
@@ -351,7 +357,9 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
     // Quando a situação não mudou, vale a de agora: dinheiro trazido de outro sistema já entrou e pode não ter forma.
     let era = if l.mudou("situacao") { l.antes.get("situacao") } else { l.v("situacao") };
     let era_esperado = diz(era) == "previsto";
-    if l.mudou("valor") && sem_forma && era_esperado {
+    // A conta da clínica paga por outro valor também, e ali a forma pode ter nascido com ela.
+    let da_clinica = !entrada && l.mudou("situacao");
+    if l.mudou("valor") && (sem_forma || da_clinica) && era_esperado {
         let inteira = n.escreve(Tipo::Reais, l.antes.get("valor"));
         return Some(match (entrada, n.nome(l.v("paciente_id"))) {
             (true, Some(quem)) => {
@@ -368,7 +376,13 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
             }
             ("confirmado", _) => format!("{o_que}, {valor}, sai do que foi pago e volta a ser esperado."),
             ("cancelado", "confirmado") => format!("{o_que}, {valor}, volta a contar no caixa."),
-            _ => format!("{o_que}, {valor}, volta a ser esperado no caixa."),
+            // As próximas de uma conta saem juntas: sem dizer qual, doze linhas pareceriam uma.
+            _ => match da_parcela(l) {
+                Some((qual, quantas)) => {
+                    format!("{o_que}, parcela {qual} de {quantas}, {valor}, volta a ser esperado no caixa.")
+                }
+                None => format!("{o_que}, {valor}, volta a ser esperado no caixa."),
+            },
         });
     }
     if l.mudou("vence_em") {
@@ -620,7 +634,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/orcamentos/{id}/resposta", Passo(&["orcamento.respondeu"])),
     ("POST", "/autorizacoes", Passo(&["autorizacao.pediu"])),
     ("PATCH", "/autorizacoes/{id}", Passo(&["autorizacao.mudou"])),
-    ("POST", "/caixa", Passo(&["caixa.lancou"])),
+    ("POST", "/caixa", Passo(&["caixa.lancou", "caixa.confirmou"])),
     ("POST", "/caixa/gaveta", Passo(&["caixa.conferiu_gaveta"])),
     ("POST", "/caixa/{id}/confirmar", Passo(&["caixa.confirmou"])),
     ("POST", "/caixa/saldo", Passo(&["caixa.disse_saldo"])),

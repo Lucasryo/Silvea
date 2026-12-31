@@ -7,6 +7,7 @@
   import type { Tratamento } from '../areas/tipos';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
+  import { sessao } from '../nucleo/sessao.svelte';
   import { uuid7 } from '../nucleo/id';
   import { primeiro } from '../nucleo/texto';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -127,7 +128,7 @@
   {/each}
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if f.estado === 'sem_conexao' || !naRede}<p class="aviso" role="status">Sem internet. O texto está guardado neste computador, e dá para encerrar quando ela voltar.</p>{/if}
-  {#each falta.filter((x) => x.tipo === 'receita' || x.tipo === 'achado') as x (x.tipo)}<p class="aviso">{x.texto}. <button class="bt link" onclick={depois(x)}>{x.acao}</button></p>{/each}
+  {#each falta.filter((x) => x.tipo === 'receita' || x.tipo === 'achado') as x (x.tipo)}<p class="aviso">Falta: {x.texto[0]!.toLowerCase()}{x.texto.slice(1)}. <button class="bt link" onclick={depois(x)}>{x.acao}</button></p>{/each}
   {#if semLista && !f.servicos}<p class="aviso" role="alert">A lista de serviços não abriu. {semLista} <button class="bt link" onclick={() => void busca()}>Tentar de novo</button></p>
   {:else if !sabe && naRede}<p class="miudo" role="status">Vendo os serviços desta consulta.</p>
   {:else if marcado?.fechado}<p class="miudo">A recepção já fechou este horário como {marcado.nome}.</p>
@@ -141,10 +142,22 @@
   {#if f.dados.ajuda_ia.length}
     <div class="campo"><span>{dizCurto(f.dados.ajuda_ia)} deste texto</span><div class="linha quebra"><button type="button" class="pilula" aria-pressed={Boolean(f.dados.ajuda_ia_contada_em)} disabled={Boolean(indo)} onclick={() => void contei()}>Contei ao {pal.dono}</button></div></div>
   {/if}
+  {#if sessao.eu?.usuario.tem_conselho === false && sessao.pode('GerenciarUsuarios') && naRede}<div class="registro"><p><b>Falta o seu registro no conselho.</b> Ele sai no papel desta consulta.</p>{#await import('../cadastro/MeuRegistro.svelte') then { default: MeuRegistro }}<MeuRegistro />{:catch}{''}{/await}</div>{/if}
   {#key sabe}<Pin acao="Assinar e encerrar" {pronto} foco={pronto} onassina={encerra} />{/key}
 </div>
 
 <style>
+  .registro {
+    display: grid;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: var(--r);
+    background: var(--suave);
+    font-size: 13.5px;
+  }
+  .registro b {
+    font-weight: 600;
+  }
   .resumo {
     max-height: 180px;
     font-size: 13px;

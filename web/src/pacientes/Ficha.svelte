@@ -229,6 +229,7 @@
           <button class="item" style:--p={pasta(proximo.prof)} onclick={(e) => toca(proximo!, origemDe(e))}><b>{alta(diaFalado(partes(proximo.quando, sessao.fuso).dia, sessao.hoje))}, {horaDe(proximo.quando, sessao.fuso)}</b><small>{proximo.titulo}{proximo.prof ? ` com ${agenda.prof(proximo.prof)?.curto ?? ''}` : ''}</small></button>
         {:else}<p class="apoio">Nada marcado daqui para a frente.</p>{/if}
       </section>
+      {#if aba !== 'dinheiro' && (sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro'))}{#await import('./Deve.svelte') then { default: Deve }}<Deve id={p.id} {nome} />{/await}{/if}
       <Tarefas id={p.id} />
       {#if ultimos.length}
         <section class="sobe">
@@ -290,9 +291,15 @@
   .avisos {
     display: flex;
     flex: 1;
+    flex-wrap: wrap;
     gap: 6px;
     min-width: 0;
-    overflow-x: clip;
+  }
+  /* Alergia cortada parece lista completa: o aviso quebra a linha e nunca some. */
+  .avisos .etiqueta {
+    min-width: 0;
+    text-align: left;
+    white-space: normal;
   }
   .acoes {
     display: flex;

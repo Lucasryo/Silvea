@@ -10,6 +10,7 @@
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
   import { uuid7 } from '../nucleo/id';
+  import { pedidos } from '../nucleo/pedidos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCurto } from '../nucleo/tempo';
@@ -74,6 +75,8 @@
     }
   }
   let pop = $state.raw<{ d: Deve; vezes: number; de: Origem } | null>(null);
+  /** Quem veio pagar paga aqui mesmo, com as contas vencidas já marcadas. */
+  const recebe = sessao.pode('ReceberNoBalcao') || edita;
   let carta = $state<HTMLElement>();
   function escolhe(x: Deve): void {
     vez = x.paciente_id;
@@ -115,6 +118,7 @@
               <header><h2 id="t-vez" class="cresce"><Pessoa id={atual.paciente_id} nome={atual.nome} /></h2><span class="nota">{reais(atual.soma)}, {atraso(atual.dias)}</span></header>
               <div class="miolo">
                 <ul class="contas">{#each atual.contas as c (c.id)}<li><span class="cresce">{c.descricao}{qualParcela(c, '') ? `, ${qualParcela(c, '')}` : ''}<small>Venceu em {diaCurto(c.vence_em)}</small></span><b>{reais(c.valor)}</b></li>{/each}</ul>
+                {#if recebe}<button class="bt todo" onclick={(e) => (pedidos.receber = { id: atual.paciente_id, nome: atual.nome, so: true, de: origemDe(e) })}>Veio pagar? Receber</button>{/if}
                 {#if edita && atual.passo === 'parado'}
                   <p class="apoio">A clínica decidiu parar. A conta continua no caixa, e nada é enviado.</p>
                   <button class="bt" disabled={indo} onclick={() => anota(atual, 'voltou')}>Voltar a cobrar</button>

@@ -171,7 +171,7 @@
     {:else if p.q === 'enviar'}<PopEnviar curto={p.o} de={p.de} onfecha={() => pop === p && some()} onmudou={buscaTudo} oncelular={(o, de) => (pop = { q: 'celular', o, de })} />
     {:else if p.q === 'celular'}<PopLink assunto="orcamento" paga={p.o.situacao === 'fechado'} id={p.o.id} nome={p.o.paciente.nome} de={p.de} onfecha={() => pop === p && some()} />
     {:else if p.q === 'ver'}<PopVer o={p.o} de={p.de} onfecha={() => pop === p && some()} onvai={(x, o, de) => (pop = { q: x, o, de })} />
-    {:else if p.q === 'resposta'}<PopResposta o={p.o} de={p.de} inicial={p.r ?? null} onfecha={() => pop === p && some()} onmudou={() => { if (vivo?.o.id === p.o.id) largaVivo(); buscaTudo(); }} onpacote={sessao.tem('pacotes') && sessao.pode('VenderPacote') ? (o) => setTimeout(() => (pop === null || pop === p) && (pop = { q: 'pacote', o, de: p.de }), 900) : undefined} />
+    {:else if p.q === 'resposta'}<PopResposta o={p.o} de={p.de} inicial={p.r ?? null} onfecha={() => pop === p && some()} onmudou={() => { if (vivo?.o.id === p.o.id) largaVivo(); buscaTudo(); }} onpacote={sessao.tem('pacotes') && sessao.pode('VenderPacote') ? (o) => setTimeout(() => (pop === null || pop === p) && (pop = { q: 'pacote', o, de: p.de }), 900) : undefined} onpagahoje={(o) => setTimeout(() => (pop === null || pop === p) && (pop = { q: 'ver', o, de: p.de }), 900)} />
     {:else if p.q === 'pacote'}{#await import('../pacotes/DoOrcamento.svelte') then { default: DoOrcamento }}<DoOrcamento o={p.o} de={p.de} onfecha={() => pop === p && some()} onmudou={buscaTudo} />{/await}
     {:else if p.q === 'chance'}<PopChance o={p.o} de={p.de} onfecha={() => pop === p && some()} onresposta={() => setTimeout(() => (pop = { q: 'resposta', o: p.o, de: p.de }), 160)} />
     {:else if p.q === 'conta'}{#await import('../orcamentos/PopConta.svelte') then { default: PopConta }}<PopConta o={p.o} de={p.de} onfecha={() => pop === p && some()} />{/await}
@@ -196,11 +196,13 @@
     min-width: 0;
   }
   .soltos h2 {
+    flex: none;
     font-size: 13px;
     white-space: nowrap;
   }
   .soltos ul {
     display: flex;
+    min-width: 0;
     gap: 8px;
     padding: 2px;
     scrollbar-width: none;

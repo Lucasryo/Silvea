@@ -525,6 +525,63 @@ async fn desistir_volta_ao_preco_que_vale_hoje(dono: PgPool) {
     assert_eq!((preco_la(&s, &a), volta().await), (6000, None));
 }
 
+/// A volta de sempre mexe na assinatura enquanto o fornecedor responde ao painel: o preço já mudou lá, e fica escrito aqui.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_o_painel_mudou_la_fica_escrito_aqui(dono: PgPool) {
+    let (b, s, a) = cena(dono).await;
+    let c = entra(&b).await;
+    roda(&b, "update contratos set valor = 1500 where plano_id = 'essencial'").await;
+    let versao: i32 = um(&b, "select versao from assinaturas where clinica_id = $1").await;
+    let rota = format!("/plataforma/clinicas/{}/assinatura", b.casas[0].id);
+    let pede =
+        b.pede_cru("painel", Some(&c), "POST", &rota, Some(json!({ "versao": versao, "faz": "valor" })));
+    let no_meio = async {
+        for _ in 0..500 {
+            if preco_la(&s, &a) == 1500 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }
+        roda(&b, "update assinaturas set versao = versao + 1 where fora is not null").await;
+    };
+    let ((st, _, r), ()) = tokio::join!(pede, no_meio);
+    assert_eq!((st, &r["valor"], preco_la(&s, &a)), (S::OK, &json!(1500), 1500), "{r}");
+    let anotou =
+        "select count(*) from plataforma_historico where clinica_id = $1 and acao = 'mexeu_assinatura'";
+    assert_eq!(um::<i64>(&b, anotou).await, 1);
+}
+
+/// O painel troca o plano e acerta o cartão: Meu plano e Assinaturas dizem o plano novo, e não o de quando ela assinou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn acertar_o_valor_leva_o_plano_que_o_painel_trocou(dono: PgPool) {
+    let (b, s, a) = cena(dono).await;
+    let c = entra(&b).await;
+    let nome = |v: &Value| v["assinatura"]["plano"].clone();
+    let antes = b.pede(0, Gerencia, "GET", "/assinatura", None).await.1;
+    roda(&b, "update contratos set plano_id = 'rede' where plano_id = 'essencial'").await;
+    let versao: i32 = um(&b, "select versao from assinaturas where clinica_id = $1").await;
+    let rota = format!("/plataforma/clinicas/{}/assinatura", b.casas[0].id);
+    let (st, _, r) = b
+        .pede_cru("painel", Some(&c), "POST", &rota, Some(json!({ "versao": versao, "faz": "valor" })))
+        .await;
+    assert_eq!((st, preco_la(&s, &a)), (S::OK, 6000), "{r}");
+    let rede: String = um(&b, "select p.nome from planos p where p.id = 'rede' and $1 is not null").await;
+    assert_eq!(r["plano"], json!(rede), "{r}");
+    let depois = b.pede(0, Gerencia, "GET", "/assinatura", None).await.1;
+    assert_ne!(nome(&antes), nome(&depois));
+    // O plano novo encarece para todas: ela segue no que o cartão cobra, e o painel não oferece cobrar mais.
+    let mut tx = b.dono.begin().await.unwrap();
+    sqlx::query("select set_config('app.quem_ja_esta', 'muda', true)").execute(&mut *tx).await.unwrap();
+    sqlx::query("update planos set preco = 9000 where id = 'rede'").execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let l = b.pede_cru("painel", Some(&c), "GET", "/plataforma/assinaturas", None).await.2;
+    assert_eq!(
+        (&l["itens"][0]["valor"], &l["itens"][0]["valor_contrato"]),
+        (&json!(6000), &json!(6000)),
+        "{l}"
+    );
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn trocar_o_cartao_nao_desfaz_a_troca(dono: PgPool) {
     let b = banca(dono).await;
@@ -628,4 +685,52 @@ async fn quem_entra_durante_a_troca_le_o_teto_que_ficou(dono: PgPool) {
     };
     let ((st, v), ()) = tokio::join!(entra_gente(&b, 90), aperta);
     assert_eq!((st, codigo(&v)), (S::CONFLICT, "limite_do_plano"), "{v}");
+}
+
+/// Entre marcar a descida e ela valer, o plano piorou em tudo. A clínica fica com o que leu e aceitou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_troca_marcada_vale_como_foi_aceita(dono: PgPool) {
+    let (b, s, a) = cena(dono).await;
+    assert_eq!(muda(&b, "rede", 0).await.0, S::OK);
+    assert_eq!(muda(&b, "clinica", 1).await.0, S::OK);
+    assert_eq!(contrato(&b).await, fica("rede", 0, 0, 9));
+    roda(
+        &b,
+        "update planos set preco = 4500, usuarios_ate = 2, fora = fora || '{estoque}' where id = 'clinica'",
+    )
+    .await;
+    assert_eq!(contrato(&b).await, fica("rede", 0, 0, 9), "o teto não cai para quem ainda está no maior");
+    assert_eq!(le(&b).await["troca"]["ate"], 9);
+
+    s.avanca_mes(&a);
+    confere(&b).await;
+    assert_eq!(contrato(&b).await, fica("clinica", 1, 400, 9));
+    let ficou: Value = um(
+        &b,
+        "select jsonb_build_array(valor, valor_de_antes, limites_de_antes, leva_de_antes) from contratos where clinica_id = $1",
+    )
+    .await;
+    assert_eq!(ficou, json!([3000, true, { "pessoas": 8 }, ["estoque"]]));
+    assert_eq!((preco_la(&s, &a), receita(&b).await), (3400, 3400));
+    let linhas: Value = um(
+        &b,
+        "select jsonb_agg(para order by n) from plataforma_receita where clinica_id = $1 and quando >= (select min(criada_em) from assinatura_mudancas where clinica_id = $1)",
+    )
+    .await;
+    assert_eq!(linhas, json!([6000, 3400]), "a receita não anota um preço que ninguém pagou");
+    let c = entra(&b).await;
+    let (_, _, v) = b.pede_cru("painel", Some(&c), "GET", "/plataforma/assinaturas", None).await;
+    assert_eq!((&v["itens"][0]["valor"], &v["itens"][0]["valor_contrato"]), (&json!(3400), &json!(3400)));
+
+    // Sem piorar, a troca não deixa nada guardado, e o que havia do plano de antes não vai junto.
+    assert_eq!(muda(&b, "essencial", 0).await.0, S::OK);
+    s.avanca_mes(&a);
+    confere(&b).await;
+    assert_eq!(contrato(&b).await, fica("essencial", 0, 0, 6));
+    let limpo: bool = um(
+        &b,
+        "select valor is null and not valor_de_antes and limites_de_antes = '{}' and leva_de_antes = '{}' from contratos where clinica_id = $1",
+    )
+    .await;
+    assert!(limpo);
 }

@@ -1,6 +1,6 @@
 import { reais } from '../nucleo/dinheiro';
 import { tamanho } from '../nucleo/envio';
-import { plural } from '../nucleo/texto';
+import { lista, plural } from '../nucleo/texto';
 import type { Centavos, Id, Instante } from '../nucleo/tipos';
 import type { SituacaoLinha } from './regra';
 
@@ -70,13 +70,15 @@ export function quantas(n: number, tipo: string): string {
   const [um, varios] = LISTAS[tipo] ?? ['linha', 'linhas'];
   return `${mil(n)} ${n === 1 ? um : varios}`;
 }
+/** `Vai entrar 1 paciente`, `Vão entrar 1 paciente e 2 exames`. O verbo segue a conta. */
+export const entram = (vem: string[]): string => `${vem.length === 1 && vem[0]!.startsWith('1 ') ? 'Vai' : 'Vão'} entrar ${lista(vem)}.`;
 export const trabalhando = (e: Etapa): boolean => e.endsWith('ndo') && e !== 'chegando';
 export const conta = (p: Parte, ...quais: Conta[]): number => quais.reduce((s, q) => s + (p.contas?.[q] ?? 0), 0);
 export const vaoEntrar = (p: Parte): number => conta(p, 'nova', 'completa');
 
 /** A frase de cada lista, na língua de quem olha: "isto parece a lista de pacientes". */
 export function parece(p: Parte): string {
-  if (p.folha === 'agenda') return 'Quem só estava na agenda ganha ficha';
+  if (p.folha === 'agenda') return 'Quem só estava na agenda, com nome completo e telefone, ganha ficha';
   if (p.tipo === 'fora') return 'Não reconheci esta lista';
   if (p.sistema) return `Formato do ${p.sistema}`;
   return p.certeza >= 85 ? 'Tenho certeza' : p.certeza >= 60 ? 'Parece ser isto' : 'Confira se é isto mesmo';
