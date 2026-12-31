@@ -15,8 +15,8 @@
   import { dizTroca } from './mudar';
 
   /** A assinatura da Silvea. O cartão se digita na página do Stripe, e quem diz que pagou é o servidor, nunca a volta do navegador. */
-  interface Props { c: Conta; /** Na tela de pagar para entrar, a frase do alto é da tela, e quem comemora é o sistema que abre. */ entrada?: boolean; volta?: Volta; /** A janela de mudar o plano, aberta daqui ou de um limite cheio. */ mudar?: { gente: boolean; de?: Origem } | null; onmudou: (c: Conta) => void }
-  let { c, entrada = false, volta = $bindable(''), mudar = $bindable(null), onmudou }: Props = $props();
+  interface Props { c: Conta; /** Na tela de pagar para entrar, a frase do alto é da tela, e quem comemora é o sistema que abre. */ entrada?: boolean; /** O que já deu errado antes de esta tela aparecer. */ houve?: string; volta?: Volta; /** A janela de mudar o plano, aberta daqui ou de um limite cheio. */ mudar?: { gente: boolean; de?: Origem } | null; onmudou: (c: Conta) => void }
+  let { c, entrada = false, houve = '', volta = $bindable(''), mudar = $bindable(null), onmudou }: Props = $props();
   const dita = $derived(situa(c, sessao.hoje, sessao.fuso));
   const s = $derived(c.assinatura);
   const falta = $derived(pendente(c));
@@ -24,7 +24,8 @@
   const plano = $derived(c.planos.some((p) => p.id === tocado && p.cabe) ? tocado : planoDeSaida(c));
   const escolhido = $derived(c.planos.find((p) => p.id === plano));
   let indo = $state<'pagar' | 'portal' | null>(null);
-  let erro = $state('');
+  // svelte-ignore state_referenced_locally
+  let erro = $state(houve);
   /** A página de fora, para tocar quando o navegador ou o aplicativo não foi sozinho. */
   let ir = $state('');
   let lendo = $state.raw<Origem | null>(null);

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { pede } from '../nucleo/api';
+  import { pede, recado } from '../nucleo/api';
   import { DIRETO } from '../nucleo/direto';
   import { ajuda } from '../nucleo/ajuda.svelte';
   import { Fonte } from '../nucleo/fonte.svelte';
@@ -22,6 +22,8 @@
   let volta = $state<Volta>('');
   /** Vem da abertura com o plano escolhido e os termos aceitos: não há o que perguntar de novo antes do pagamento. */
   let levando = $state(sessionStorage.getItem(DIRETO) !== null && !rota.parametros.has('pagou'));
+  /** O que o servidor disse quando a página do Stripe não abriu: sem isto a pessoa volta para os planos sem saber por quê. */
+  let naoAbriu = $state('');
   const dita = $derived(
     volta === 'conferindo' ? { frase: 'Conferindo o pagamento.', resto: 'Costuma levar menos de um minuto. A clínica abre sozinha.' }
       : volta === 'demora' ? { frase: 'Esperando o pagamento chegar.', resto: 'Pode deixar esta página aberta, ou voltar mais tarde.' }
@@ -53,7 +55,9 @@
         location.assign(ir);
         await new Promise((r) => setTimeout(r, 4000));
         await f.olha();
-      } catch { /* a tela de sempre aparece, e o botão dela diz o que houve */ }
+      } catch (e) {
+        naoAbriu = recado(e);
+      }
     }
     levando = false;
   }
@@ -78,7 +82,7 @@
         <div class="linha sobe" style:--i="1">{@render falar(true)}</div>
       {:else}
         <div class="sobe" role="status">{#if volta === 'conferindo'}<span class="girando"></span>{/if}<h1>{dita!.frase}</h1><p class="chama">{dita!.resto}</p></div>
-        <div class="sobe" style:--i="1"><Assinatura c={f.v} entrada bind:volta onmudou={chegou} /></div>
+        <div class="sobe" style:--i="1"><Assinatura c={f.v} entrada houve={naoAbriu} bind:volta onmudou={chegou} /></div>
         <p class="duvida">Ficou com alguma dúvida? {@render falar(false)}</p>
       {/if}
     </div>
