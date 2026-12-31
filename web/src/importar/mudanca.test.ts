@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { dizProva, dizValores, duvidas, fechou, GUIAS, guiaDe, nivel, OUTRO, parece, quantas, resumo, trabalhando, vaoEntrar, type Mudanca, type Parte, type ParteProvada, type Prova } from './mudanca';
+import { dizProva, dizValores, duvidas, entram, fechou, GUIAS, guiaDe, nivel, OUTRO, parece, quantas, resumo, trabalhando, vaoEntrar, type Mudanca, type Parte, type ParteProvada, type Prova } from './mudanca';
 
 const parte = (p: Partial<Parte>): Parte => ({ id: 'a', tipo: 'pacientes', nome: 'Pacientes', arquivo: 'a.csv', folha: '', situacao: 'conferida', total: 10, andou: 0, certeza: 90, colunas: [], faltam: [], contas: { nova: 6, completa: 2, erro: 1, repete: 1 }, sistema: null, escondida: false, ...p });
 const mudanca = (m: Partial<Mudanca>): Mudanca => ({ id: 'm', fonte: 'X', situacao: 'conferida', criada_por: 'S', criada_em: '', pronta_em: null, desfeita_em: null, versao: 1, contas_arquivos: { total: 1, chegando: 0, lidos: 1, recusados: 0, tamanho: 1 }, arquivos: [], partes: [], sem_dono: { profissional: [], tipo: [] }, equipe: [], tipos_atendimento: [], tipos: [], vista: { pacientes: [], horarios: [] }, ...m });
@@ -9,6 +9,7 @@ test('diz o que cada lista é e quanto confia nisso', () => {
   expect(quantas(1204, 'pacientes')).toBe('1.204 pacientes');
   expect(quantas(1, 'evolucoes')).toBe('1 evolução');
   expect(vaoEntrar(parte({}))).toBe(8);
+  expect([entram(['1 paciente']), entram(['1.204 pacientes']), entram(['1 paciente', '2 exames'])]).toEqual(['Vai entrar 1 paciente.', 'Vão entrar 1.204 pacientes.', 'Vão entrar 1 paciente e 2 exames.']);
   expect(parece(parte({ sistema: 'Prontuário Verde' }))).toBe('Formato do Prontuário Verde');
   expect(parece(parte({ certeza: 40 }))).toBe('Confira se é isto mesmo');
   expect(parece(parte({ folha: 'agenda' }))).toContain('ganha ficha');

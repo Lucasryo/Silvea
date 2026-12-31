@@ -141,7 +141,7 @@
 
 {#if sessao.jeito === 'sozinho' && !entrada && !c.so_leitura && sobra(c) && sessao.pode('GerenciarUsuarios')}
   <!-- Quem trabalha sozinho não tem Equipe no menu. Comprou lugar para mais gente, o caminho é este. -->
-  <div class="devolve linha quebra"><p class="cresce"><b>{sobra(c) === 1 ? 'Cabe mais uma pessoa' : `Cabem mais ${sobra(c)} pessoas`} na clínica.</b> Cada uma entra com o acesso dela, e você escolhe o que ela vê.</p><button class="bt" onclick={() => rota.vai('/equipe')}>Chamar alguém</button></div>
+  <div class="devolve marcada linha quebra"><p class="cresce"><b>{sobra(c) === 1 ? 'Cabe mais uma pessoa' : `Cabem mais ${sobra(c)} pessoas`} na clínica.</b> Cada uma entra com o acesso dela, e você escolhe o que ela vê.</p><button class="bt" onclick={() => rota.vai('/equipe')}>Chamar alguém</button></div>
 {/if}
 
 {#if escolhe(c) && volta !== 'conferindo' && volta !== 'demora'}

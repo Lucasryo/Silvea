@@ -207,6 +207,25 @@ async fn alergia_trava_a_folha_igual_a_receita(dono: PgPool) {
     }
 }
 
+/// Igual à receita e ao documento: quem abriu a clínica sem o registro prepara a folha, e não assina.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn folha_sem_registro_no_conselho_nao_se_assina(dono: PgPool) {
+    let b = ligada(dono).await;
+    let registro = async |c: Option<&str>| {
+        sqlx::query("update profissionais set conselho = $1").bind(c).execute(&b.dono).await.unwrap();
+    };
+    let f =
+        folha(&b, json!([{ "id": novo_id(), "medicamento": "Soro", "via": "vo", "dose": "500 mL" }])).await;
+    let pin = json!({ "versao": 1, "pin": "2468" });
+    registro(None).await;
+    let r = medica(&b, "POST", &rota(&f, "/assinar"), pin.clone()).await;
+    assert_eq!(codigo(&r), (409, "sem_conselho"), "{}", r.1);
+    assert_eq!(medica(&b, "GET", &rota(&f, ""), json!({})).await.1["situacao"], "rascunho");
+    registro(Some("CRM 1 SP")).await;
+    let r = medica(&b, "POST", &rota(&f, "/assinar"), pin).await;
+    assert_eq!((r.0, &r.1["situacao"]), (StatusCode::OK, &json!("assinada")), "{}", r.1);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn alergia_que_o_paciente_informou_avisa_sem_travar(dono: PgPool) {
     let b = ligada(dono).await;
