@@ -730,6 +730,7 @@ pub async fn assina_com(
     let mut tx = app.tx(s).await?;
     let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
     confere(&l, &regra, profissional, versao, cientes)?;
+    nucleo::areas::exige_registro(&mut tx, profissional).await?;
     let partes = Partes::busca(&mut tx, app, s, l.paciente_id, profissional).await?;
     tx.commit().await?;
     let quando = partes.casa.agora;

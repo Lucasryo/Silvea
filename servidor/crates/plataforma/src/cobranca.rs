@@ -331,7 +331,8 @@ pub async fn marca(
         "insert into plataforma_faturas as f (clinica_id, mes, situacao, valor, em, como) \
          select k.clinica_id, $2, $3, $4, $5, $6 from contratos k where k.clinica_id = $1 and ($7 = 0 or exists \
            (select from plataforma_faturas x where x.clinica_id = $1 and x.mes = $2)) \
-         on conflict (clinica_id, mes) do update set situacao = $3, valor = $4, em = $5, como = $6, versao = f.versao + 1 \
+         on conflict (clinica_id, mes) do update set situacao = $3, valor = $4, em = $5, como = $6, pela_cobranca = 0, \
+           versao = f.versao + 1 \
          where f.versao = $7 returning versao",
     )
     .bind(clinica)
