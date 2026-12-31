@@ -558,6 +558,33 @@ mod testes {
         );
     }
 
+    /// Trocar de versão e voltar, com a tela aberta. A página vem sempre inteira, e a peça da versão de antes ainda chega.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn a_troca_de_versao_nao_deixa_a_tela_em_branco(dono: PgPool) {
+        let casa = Casa::nova();
+        let antes = PathBuf::from(format!("{}-antes", casa.0.display()));
+        std::fs::create_dir_all(&antes).unwrap();
+        std::fs::write(antes.join("velha.js"), "a de antes").unwrap();
+        let b = no_ar(dono, &casa).await;
+        // Voltou atrás: a página daqui é mais antiga do que a que o navegador tem.
+        let amanha = [(header::IF_MODIFIED_SINCE, "Fri, 31 Dec 2100 23:59:59 GMT")];
+        for onde in ["lumiar.localhost:8081", "painel.localhost:8081"] {
+            for rota in ["/", "/hoje", "/plataforma/", "/abrir/", "/ligar-ia"] {
+                let (st, _, c) = pede(&b, "GET", onde, rota, &amanha).await;
+                assert_eq!((st, c.as_str()), (200, APP), "{onde}{rota}");
+            }
+        }
+        let (st, h, c) = le(&b, "lumiar.localhost:8081", "/pecas/velha.js").await;
+        assert_eq!((st, c.as_str()), (200, "a de antes"));
+        assert_eq!(h[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
+        // A versão de agora vale mais, e o que nunca existiu continua não existindo.
+        std::fs::write(antes.join("a.js"), "outra").unwrap();
+        assert_eq!(le(&b, "lumiar.localhost:8081", "/pecas/a.js").await.2, "1");
+        let (st, h, _) = le(&b, "lumiar.localhost:8081", "/pecas/nunca.js").await;
+        assert_eq!((st, &h[header::CACHE_CONTROL]), (404, &HeaderValue::from_static("no-store")));
+        std::fs::remove_dir_all(antes).unwrap();
+    }
+
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
     async fn o_resto_fica_fora_da_busca(dono: PgPool) {
         let casa = Casa::nova();

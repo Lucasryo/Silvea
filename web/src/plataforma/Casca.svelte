@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { ClinicaDaPlataforma, Plano } from '../gestao/tipos';
   import { le, pede } from '../nucleo/api';
+  import { app } from '../nucleo/app.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Logo from '../pecas/Logo.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -84,6 +85,7 @@
   </nav>
   <header><h1>{aqui.t}</h1><button class="bt solto ve-topo" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}>Sem dado de paciente</button><button class="bt solto achar-topo" onclick={(e) => (busca = { de: origemDe(e) })}>Procurar</button><button class="bt so conta" aria-label="Sua conta" onclick={(e) => (pop = { q: 'eu', de: origemDe(e) })}><Rosto nome={eu.nome} t={26} /></button></header>
   <main>
+    {#if app.nova}<p class="recado surge" role="status"><span class="cresce">Há uma versão nova do painel. Atualize quando terminar o que está fazendo.</span><button class="bt solto" onclick={() => location.reload()}>Atualizar</button></p>{/if}
     {#key aqui.v}
       {#if aqui.v === 'visao'}{#await import('./Visao.svelte') then { default: Visao }}<Visao {planos} />{/await}
       {:else if aqui.v === 'receita'}{#await import('./Receita.svelte') then { default: Receita }}<Receita aba={qual === 'fica' || qual === 'adiante' ? qual : 'mes'} onclinica={naClinica} />{/await}
@@ -329,6 +331,13 @@
   }
   main {
     min-width: 0;
+  }
+  .recado {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px 6px 24px;
+    background: var(--suave);
   }
   .ve {
     display: grid;
