@@ -1,5 +1,5 @@
 import { conversa, WHATSAPP } from './contato';
-import { enderecoDe, escolhida } from './endereco';
+import { escolhida } from './escolha';
 import { cupomDe, jaViu, pedeOferta, poePrecos } from './oferta';
 
 const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -34,13 +34,16 @@ if (WHATSAPP) {
 const base = document.querySelector('[data-base]');
 if (base) base.textContent = `.${BASE}`;
 const entrar = document.querySelector<HTMLElement>('#pop-entrar')!;
-document.querySelector<HTMLFormElement>('[data-entrar]')!.addEventListener('submit', (ev) => {
+// O que lê o endereço só desce para quem abre a janela.
+const leitor = (): Promise<typeof import('./endereco')> => import('./endereco');
+entrar.addEventListener('beforetoggle', () => void leitor().catch(() => undefined));
+document.querySelector<HTMLFormElement>('[data-entrar]')!.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const campo = document.querySelector<HTMLInputElement>('#slug')!;
-  const slug = enderecoDe(campo.value, BASE);
+  const slug = await leitor().then(({ enderecoDe }) => enderecoDe(campo.value, BASE), () => '');
   if (slug) return location.assign(`${location.protocol}//${slug}.${BASE}/`);
   const diz = document.querySelector('#diz-slug')!;
-  diz.textContent = campo.value.includes('@') ? 'Aqui vai o endereço da clínica, não o seu e-mail. Está no link que ela mandou.' : 'Escreva o endereço da clínica. Está no link que ela mandou para você entrar.';
+  diz.textContent = campo.value.includes('@') ? 'Aqui vai o endereço da clínica. Só lembra do e-mail? Toque em Não lembro o endereço.' : 'Escreva o endereço da clínica. Está no link que ela mandou para você entrar.';
   diz.classList.add('ruim');
   campo.setAttribute('aria-invalid', 'true');
   campo.focus();

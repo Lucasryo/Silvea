@@ -5,9 +5,9 @@
  * O endereço de cada página é limpo, `/sistema-para-clinica-odontologica/`, e quem serve assim é `servidor/silvea/src/site.rs`, que também
  * troca `https://silvea.invalid` pelo domínio de verdade. No Vite de desenvolvimento, as páginas ficam em `/vitrine/`.
  */
-import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ATUALIZADO, CENAS, COMPARA, CONTROLE, GANHA, MUDANCA, GARANTIA, GARANTIAS, MUDA, PEDIDOS, PERGUNTAS, PERGUNTAS_IA, PLANOS, PROFISSOES, PROVA } from './site-conteudo.mjs';
+import { ATUALIZADO, CENAS, COMPARA, CONTROLE, GANHA, GARANTIA, GARANTIAS, MUDA, MUDANCA, PEDIDOS, PERGUNTAS, PERGUNTAS_IA, PLANOS, PROFISSOES, PROVA } from './site-conteudo.mjs';
 import { CONFERIDO, GUIAS } from './site-guias.mjs';
 import { ARTIGOS, ESCRITO } from './site-artigos.mjs';
 import { DESVIOS } from './site-desvios.mjs';
@@ -29,8 +29,13 @@ const inteiro = (caminho = '') => `${DOMINIO}/${caminho && `${caminho}/`}`;
 const porExtenso = (dia) => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${dia}T00:00:00Z`));
 const e = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const foto = (nome, alt, classe, { primeiro = false, tamanhos = '(max-width: 620px) 220vw, 100vw' } = {}) =>
-  `<img class="${classe}" src="/src/vitrine/fotos/${nome}-1000.avif" srcset="/src/vitrine/fotos/${nome}-1000.avif 1000w, /src/vitrine/fotos/${nome}-2000.avif 2000w" sizes="${tamanhos}" width="2000" height="1200" alt="${alt}" ${primeiro ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" />`;
+/** A foto de mata pesa: para o celular ela tem um tamanho do meio, com metade do peso da grande. */
+const LARGURAS = [1000, 1600, 2000];
+const foto = (nome, alt, classe, { primeiro = false, tamanhos = '(max-width: 620px) 220vw, 100vw' } = {}) => {
+  const de = (w) => `/src/vitrine/fotos/${nome}-${w}.avif`;
+  const tem = LARGURAS.filter((w) => existsSync(new URL(`..${de(w)}`, import.meta.url)));
+  return `<img class="${classe}" src="${de(1000)}" srcset="${tem.map((w) => `${de(w)} ${w}w`).join(', ')}" sizes="${tamanhos}" width="2000" height="1200" alt="${alt}" ${primeiro ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" />`;
+};
 /** Uma peça do sistema, fotografada sem fundo por `ferramentas/vitrine_pecas.js`. O tamanho vem do próprio arquivo, para a página não pular. */
 const peca = (area, alt) => {
   const b = readFileSync(new URL(`../src/vitrine/pecas/${area}.webp`, import.meta.url));
@@ -539,7 +544,7 @@ const alto = ({ nome, classe = '', caminho = '', titulo, texto, acoes, cenas = n
           ${garante()}
         </div>
         <div class="vista ${classe}">
-          ${foto(nome, '', 'fundo', { primeiro: true, tamanhos: '(max-width: 900px) 160vw, 90vw' })}
+          ${foto(nome, '', 'fundo', { primeiro: true, tamanhos: '(max-width: 620px) 136vw, (max-width: 900px) 160vw, 90vw' })}
           ${cenas ? demo(cenas, aqui) + trilho(cenas) : ''}
         </div>
       </section>`;
