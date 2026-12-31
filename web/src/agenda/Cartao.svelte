@@ -127,6 +127,15 @@
     flex: none;
     max-width: 100%;
   }
+  /* A hora que não cabe inteira cai para a linha de baixo, que não aparece: um 0 sozinho não diz nada. */
+  .linha:has(.t) .a {
+    flex-wrap: wrap;
+    height: 1.35em;
+    overflow: hidden;
+  }
+  .linha:has(.t) small {
+    flex: 1 1 38px;
+  }
   /* No cartão de duas linhas quem cede é o serviço. O selo de encaixe ou de atraso fica. */
   .c:not(.linha) .a {
     flex: 1 0 auto;
