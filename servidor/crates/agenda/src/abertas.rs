@@ -58,11 +58,13 @@ macro_rules! vaga {
 
 /// Livre de verdade: ninguém entrou no lugar, ninguém fechou o horário, e quem atende e a clínica estão abertos
 /// nele. É a mesma conta de `GET /agenda/vagas`: a vaga que a lista mostra é a que dá para marcar.
+/// O `offset 0` é a regra 10 do banco em `docs/OTIMIZACAO.md`: sem ele, cada vaga lê todo o passado da agenda.
 macro_rules! ainda_livre {
     () => {
         "v.situacao = 'aberta' and v.inicio > now() \
-         and not exists (select 1 from compromissos o where o.clinica_id = v.clinica_id and o.profissional_id = v.profissional_id \
-               and o.inicio > v.inicio - interval '12 hours' and o.inicio < v.fim and o.fim > v.inicio and o.situacao not in ('cancelado','faltou')) \
+         and not exists (select 1 from (select v.inicio - interval '12 hours' as de offset 0) d join compromissos o on o.inicio > d.de \
+               where o.clinica_id = v.clinica_id and o.profissional_id = v.profissional_id \
+                 and o.inicio < v.fim and o.fim > v.inicio and o.situacao not in ('cancelado','faltou')) \
          and not exists (select 1 from bloqueios b where b.clinica_id = v.clinica_id and b.inicio < v.fim and b.fim > v.inicio \
                and (b.profissional_id = v.profissional_id or b.sala_id = v.sala_id or (b.profissional_id is null and b.sala_id is null))) \
          and exists (select 1 from expedientes e left join horarios_clinica h on h.clinica_id = e.clinica_id and h.dia = e.dia \
