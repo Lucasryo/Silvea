@@ -1131,6 +1131,16 @@ async fn o_que_ficou_fora_da_conta_aparece_e_entra(dono: PgPool) {
     // Cancelada à mão foi decidida: não volta a perguntar.
     p.sql("update producao set situacao = 'cancelado', explicacao = 'Foi cortesia'").await;
     assert_eq!(b.fora().await["n"], 0);
+
+    // Mais do que cabe na tela: vão as 50 mais novas, e a conta é de todas.
+    let mut novas = vec![];
+    for m in 1..=52 {
+        novas.push(json!(b.nasce(-m, "finalizado").await));
+    }
+    let f = b.fora().await;
+    assert_eq!((&f["n"], &f["soma"]), (&json!(52), &json!(52 * 35_000)));
+    let ids: Vec<_> = f["itens"].as_array().unwrap().iter().map(|i| i["id"].clone()).collect();
+    assert_eq!(ids, novas[..50]);
 }
 
 /// Convênio não se adivinha: a visita aparece, com o nome dele, e quem responde é a clínica em Convênios.
