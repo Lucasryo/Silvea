@@ -122,12 +122,18 @@
     padding-block: 0;
     align-items: center;
   }
+  /* Faltou lugar, encolhe a hora, que a régua já diz. O nome é o último, e nem um fio de pixel o corta. */
   .linha b {
-    flex: 0 1 auto;
+    flex: none;
+    max-width: 100%;
   }
-  /* Faltou lugar, encolhe a hora, que a régua já diz. O nome é o último. */
-  .linha small {
-    flex: 0 999 auto;
+  /* No cartão de duas linhas quem cede é o serviço. O selo de encaixe ou de atraso fica. */
+  .c:not(.linha) .a {
+    flex: 1 0 auto;
+    max-width: 100%;
+  }
+  .c:not(.linha):has(em) .a {
+    max-width: calc(100% - 100px);
   }
   b {
     display: block;
