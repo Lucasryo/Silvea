@@ -609,3 +609,51 @@ async fn fornecedor_mudo_nao_segura_o_banco(dono: PgPool) {
     s.guarda(&b).await;
     abre(&b, 1, "rede").await;
 }
+
+/// O que o painel diz que entrou neste mês: situação, valor e se tem dia.
+async fn do_mes(b: &Banca) -> (String, i64, bool) {
+    sqlx::query_as(
+        "select situacao, valor, em is not null from plataforma_faturas where clinica_id = $1 order by mes desc limit 1",
+    )
+    .bind(b.casas[0].id)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dinheiro_que_volta_sai_do_recebido(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let a = assina(&b, &s, 0, "clinica").await;
+    let f = s.faturas(&a)[0].clone();
+    assert_eq!(do_mes(&b).await, ("paga".into(), 200, true));
+    // Contestada no banco, o mês fica em aberto. Ganhou, volta uma vez só.
+    s.contesta(&f, "needs_response");
+    confere(&b).await;
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("aberta".into(), 200, false));
+    s.contesta(&f, "won");
+    confere(&b).await;
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("paga".into(), 200, true));
+    // Devolvida, ninguém deve nada.
+    s.devolve(&f);
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("perdoada".into(), 200, false));
+    // Cancelou e assinou de novo no mesmo mês: conta só o que ficou.
+    s.cancela(&a);
+    confere(&b).await;
+    assina(&b, &s, 0, "rede").await;
+    assert_eq!(do_mes(&b).await, ("paga".into(), 300, true));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn duas_assinaturas_no_mesmo_mes_somam(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let a = assina(&b, &s, 0, "clinica").await;
+    s.cancela(&a);
+    confere(&b).await;
+    assina(&b, &s, 0, "rede").await;
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("paga".into(), 500, true));
+}
