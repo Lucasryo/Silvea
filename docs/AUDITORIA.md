@@ -20,6 +20,7 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | O que acontecia | Prova |
 |---|---|
 | Dois aparelhos recebendo ao mesmo tempo o resto de uma conta que o convênio pagou a menos: o mesmo dinheiro entrava duas vezes no caixa | `dois_aparelhos_recebem_o_resto_uma_vez_so` |
+| Convite, confirmação e retorno saíam para o telefone de quem a ficha diz que faleceu: a pergunta só existia na hora de criar a mensagem, e não na de aprovar nem na de mandar | `quem_faleceu_nao_e_chamado`, `quem_faleceu_nao_recebe_convite` |
 
 ## Sistema inteiro, até a migração 0110
 
