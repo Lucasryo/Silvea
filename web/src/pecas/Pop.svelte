@@ -95,6 +95,28 @@
     };
   });
 
+  /**
+   * Texto escrito aqui e ainda não guardado. Esc, clique fora e X param nele uma vez, para um toque torto não jogar fora o
+   * que se escreveu. Campo que se guarda sozinho leva `data-guardado`. Os botões da própria janela fecham direto.
+   */
+  const antes = new Map<HTMLTextAreaElement, string>();
+  let escrito = $state.raw<HTMLTextAreaElement>();
+  function lembra(e: FocusEvent): void {
+    const c = e.target;
+    if (c instanceof HTMLTextAreaElement && !c.readOnly && !antes.has(c)) antes.set(c, c.value);
+  }
+  function larga(): void {
+    if (escrito) return continua();
+    const c = [...antes].find(([c, v]) => c.isConnected && !('guardado' in c.dataset) && c.value !== v && c.value.trim().length >= 15)?.[0];
+    if (c) escrito = c;
+    else fecha();
+  }
+  function continua(): void {
+    const c = escrito;
+    escrito = undefined;
+    c?.focus();
+  }
+
   function recolhe(): void {
     if (document.activeElement !== document.body) return;
     const embaixo = [...document.querySelectorAll<HTMLElement>('dialog[open] .carta-pop')].at(-1);
@@ -129,9 +151,10 @@
   oncancel={(e) => {
     if (e.target !== dlg) return;
     e.preventDefault();
-    fecha();
+    larga();
   }}
-  onpointerdown={(e) => e.target === dlg && fecha()}
+  onpointerdown={(e) => e.target === dlg && !escrito && larga()}
+  onfocusin={lembra}
 >
   {#if de}<span class="gota" aria-hidden="true"></span>{/if}
   <!-- Fechando, ela ainda está à vista por um instante, e não aceita mais toque: o segundo clique faria tudo de novo. -->
@@ -142,10 +165,16 @@
         <h2 {id}>{titulo}</h2>
         {#if sub}<p class="apoio">{sub}</p>{/if}
       </div>
-      {#if !limpo}<button type="button" class="bt solto so" aria-label="Fechar" onclick={fecha}><Icone nome="x" /></button>{/if}
+      {#if !limpo}<button type="button" class="bt solto so" aria-label="Fechar" onclick={() => (escrito ? fecha() : larga())}><Icone nome="x" /></button>{/if}
     </header>
     <div bind:this={miolo} class="miolo">{@render children(fecha)}</div>
-    {#if pe}<footer>{@render pe(fecha)}</footer>{/if}
+    {#if escrito}
+      <div class="perde surge" role="alertdialog" aria-label="Texto sem guardar">
+        <p>O que você escreveu ainda não foi guardado.</p>
+        <button type="button" class="bt solto" onclick={fecha}>Fechar assim mesmo</button>
+        <button type="button" class="bt" onclick={continua} {@attach (n) => n.focus()}>Continuar escrevendo</button>
+      </div>
+    {:else if pe}<footer>{@render pe(fecha)}</footer>{/if}
   </div>
 </dialog>
 {/if}
@@ -157,6 +186,21 @@
   .pe {
     justify-content: flex-end;
     margin-top: 14px;
+  }
+  .perde {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--linha);
+    border-radius: 0 0 20px 20px;
+    background: var(--atencao-suave);
+  }
+  .perde p {
+    flex: 1 1 200px;
+    font-weight: 550;
   }
   dialog {
     position: fixed;
