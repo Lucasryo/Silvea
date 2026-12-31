@@ -1,3 +1,4 @@
+import { noAparelho } from '../../nucleo/caixa';
 import { sessao } from '../../nucleo/sessao.svelte';
 import type { Id } from '../../nucleo/tipos';
 import type { Escrito, Respostas } from './regra';
@@ -43,14 +44,13 @@ export const abre = (id: Id): Guardada | null => {
   return g && g.de === sessao.eu?.usuario.id ? g : null;
 };
 export const guarda = (id: Id, g: Omit<Guardada, 'de' | 'em'>): boolean => poe(chave(id), { ...g, de: sessao.eu?.usuario.id, em: Date.now() } satisfies Guardada);
-export const esquece = (id: Id): void => localStorage.removeItem(chave(id));
+export const esquece = (id: Id): void => noAparelho.tira(chave(id));
 /** As que têm algo esperando a internet. De passagem, joga fora a cópia velha que já subiu. */
 export function esperando(): Guardada[] {
   const l: Guardada[] = [];
-  for (const k of Object.keys(localStorage)) {
-    if (!k.startsWith(`${CASA}${sessao.clinica?.id ?? ''}.`)) continue;
+  for (const k of noAparelho.chaves(`${CASA}${sessao.clinica?.id ?? ''}.`)) {
     const g = pega<Guardada>(k);
-    if (!g || (!g.meu && !g.nasce && Date.now() - g.em > VELHA)) localStorage.removeItem(k);
+    if (!g || (!g.meu && !g.nasce && Date.now() - g.em > VELHA)) noAparelho.tira(k);
     else if ((g.meu || g.nasce) && g.de === sessao.eu?.usuario.id) l.push(g);
   }
   return l;

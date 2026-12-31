@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noAparelho } from '../nucleo/caixa';
   import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
   import { pasta } from '../agenda/pasta';
@@ -43,10 +44,10 @@
   const antes = $derived(nomeMes(somaMes(mes, -1)));
   /** Com gente por perto, os valores somem e a tela continua útil. Fica guardado neste aparelho. */
   const CHAVE = 'silvea-esconde-valores';
-  let esconde = $state(localStorage.getItem(CHAVE) === '1');
+  let esconde = $state(noAparelho.le(CHAVE) === '1');
   function vira(): void {
     esconde = !esconde;
-    localStorage.setItem(CHAVE, esconde ? '1' : '0');
+    noAparelho.poe(CHAVE, esconde ? '1' : '0');
   }
   const R = $derived((v: Centavos): string => (esconde ? 'R$ \u2022\u2022\u2022' : reais(v)));
   const pede = $derived(d ? [...(d.acabou ? [] : insatisfeitos(tristes.dado?.itens ?? [])), ...decisoes(d, { meta: sessao.pode('DefinirMetas') }, R)] : []);

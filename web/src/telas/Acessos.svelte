@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { naAba } from '../nucleo/caixa';
   import { onMount } from 'svelte';
   import { juntaEstranhas, sinaisDe } from '../acesso/estranhas';
   import PopAparelhos from '../acesso/PopAparelhos.svelte';
@@ -28,7 +29,7 @@
   let erro = $state('');
   let indo = $state(false);
   let aba = $state<'dentro' | 'recusadas' | 'chave'>('dentro');
-  let visto = $state<Id[]>(JSON.parse(sessionStorage.getItem('silvea.acessos') ?? '[]') as Id[]);
+  let visto = $state<Id[]>(JSON.parse(naAba.le('silvea.acessos') ?? '[]') as Id[]);
   let pop = $state.raw<{ q: 'todos'; de: Origem } | { q: 'pessoa'; id: Id; de: Origem } | null>(null);
   const busca = (): Promise<void> => le<Acessos>('/acessos').then((r) => { v = r; erro = ''; }, (e) => void (erro = recado(e)));
   onMount(() => {
@@ -58,7 +59,7 @@
   }
   function foi(g: SessaoAberta[]): void {
     visto = [...visto, ...g.map((s) => s.id)];
-    sessionStorage.setItem('silvea.acessos', JSON.stringify(visto));
+    naAba.poe('silvea.acessos', JSON.stringify(visto));
     if (!estranhas.length) festa.mostra('Tudo conferido', 'Nenhum acesso estranho agora.');
   }
   const alvo = $derived(pop?.q === 'pessoa' ? (pessoas.find((s) => s[0]!.pessoa.id === (pop as { id: Id }).id) ?? null) : null);

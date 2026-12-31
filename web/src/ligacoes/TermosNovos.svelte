@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noAparelho } from '../nucleo/caixa';
   import { onMount } from 'svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -16,9 +17,9 @@
   let de = $state.raw<Origem | null>(null);
   let tudo = $state(false), indo = $state(false), erro = $state('');
   const chave = `${ATE}.${sessao.eu!.usuario.id}`;
-  const espera = (dias: number): void => localStorage.setItem(chave, somaDias(sessao.hoje, dias));
+  const espera = (dias: number): void => noAparelho.poe(chave, somaDias(sessao.hoje, dias));
   onMount(() => {
-    if ((localStorage.getItem(chave) ?? '') > sessao.hoje) return;
+    if ((noAparelho.le(chave) ?? '') > sessao.hoje) return;
     void pergunta();
   });
   const pergunta = (): Promise<void> => le<Novos>('/termos').then((x) => (x.novos ? void (t = x) : espera(1)), () => {});

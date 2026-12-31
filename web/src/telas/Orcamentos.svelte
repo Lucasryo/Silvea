@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noAparelho } from '../nucleo/caixa';
   import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
@@ -78,10 +79,10 @@
   const total = $derived(d && somaTudo(d));
   /** Quadro para o dia a dia, lista para procurar. A escolha fica neste aparelho. */
   const CHAVE = 'silvea-orcamentos-ver';
-  let ver = $state<'quadro' | 'lista'>(localStorage.getItem(CHAVE) === 'lista' ? 'lista' : 'quadro');
+  let ver = $state<'quadro' | 'lista'>(noAparelho.le(CHAVE) === 'lista' ? 'lista' : 'quadro');
   function troca(v: 'quadro' | 'lista'): void {
     ver = v;
-    localStorage.setItem(CHAVE, v);
+    noAparelho.poe(CHAVE, v);
   }
   /** No celular o quadro já é uma lista por coluna: a escolha só existe em tela larga. */
   const estreito = new MediaQuery('max-width: 760px');

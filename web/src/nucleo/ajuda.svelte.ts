@@ -1,3 +1,4 @@
+import { noAparelho } from './caixa';
 import type { Origem } from '../pecas/lugar';
 import { le, quandoErrar } from './api';
 import { avisos } from './avisos.svelte';
@@ -19,14 +20,14 @@ class Ajuda {
   }
   mandou(): void {
     this.#ultimo = null;
-    localStorage.setItem('silvea.ajuda', '1');
+    noAparelho.poe('silvea.ajuda', '1');
   }
   /** Só pergunta de quem já pediu ajuda neste aparelho: quem nunca pediu não gasta uma ida ao servidor. */
   liga(vai: (onde: string) => void): () => void {
     quandoErrar((codigo) => (this.#ultimo = { codigo, em: Date.now() }));
     avisos.aoPedirAjuda = (codigo) => this.abre({ codigo });
     const olha = async (): Promise<void> => {
-      if (document.hidden || !localStorage.getItem('silvea.ajuda')) return;
+      if (document.hidden || !noAparelho.le('silvea.ajuda')) return;
       const l = await le<{ itens: Resumo[] }>('/ajuda').then((r) => r.itens.filter((a) => a.meu), () => null);
       if (!l) return;
       const espera = l.filter((a) => a.situacao === 'espera_clinica');
@@ -34,7 +35,7 @@ class Ajuda {
       this.respostas = espera.length;
       this.#vistas = new Set(espera.map((a) => a.id));
       if (nova && !location.pathname.startsWith('/ajuda')) avisos.mostra(`A Silvea respondeu: ${nova.assunto}`, () => vai(`/ajuda/${nova.id}`), 'Ler');
-      if (l.every((a) => a.situacao === 'resolvido')) localStorage.removeItem('silvea.ajuda');
+      if (l.every((a) => a.situacao === 'resolvido')) noAparelho.tira('silvea.ajuda');
     };
     void olha();
     const para = aoVivo.ouve('ajuda', () => void olha());

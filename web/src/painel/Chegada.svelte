@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noAparelho } from '../nucleo/caixa';
   import { onMount } from 'svelte';
   import { le } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
@@ -14,8 +15,8 @@
     if (!(await clinicaNova())) return;
     try {
       const vista = `${CHAVE}.${sessao.clinica!.id}`;
-      if (!localStorage.getItem(vista) && !(await le<Lista<Paciente>>('/pacientes')).itens.length) {
-        localStorage.setItem(vista, '1');
+      if (!noAparelho.le(vista) && !(await le<Lista<Paciente>>('/pacientes')).itens.length) {
+        noAparelho.poe(vista, '1');
         return rota.vai('/comecar', true);
       }
       [casa, p] = await Promise.all([import('../primeiro/busca').then((m) => m.buscaCasa()), import('../primeiro/passos')]);

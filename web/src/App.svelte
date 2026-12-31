@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { naAba } from './nucleo/caixa';
   import { onMount } from 'svelte';
   import { ehErro, le, pede, recado } from './nucleo/api';
   import { pausa } from './nucleo/espera';
@@ -38,7 +39,8 @@
       try {
         await pede('POST', '/entrar/chegada', { passe }, { publica: true });
         // Acabou de escolher o plano e de aceitar os termos: se falta pagar, vai direto para o pagamento.
-        return sessionStorage.setItem(DIRETO, '1');
+        parado.entrou();
+        return naAba.poe(DIRETO, '1');
       } catch (e) {
         if (i > 3 || !ehErro(e, 'nao_encontrado')) return;
         await pausa(600);
@@ -53,7 +55,7 @@
   const PROVA = 'silvea.prova', prova = daProva(location.hash);
   if (prova) {
     history.replaceState(null, '', location.pathname);
-    sessionStorage.setItem(PROVA, prova);
+    naAba.poe(PROVA, prova);
   }
   let daSenha = $state.raw<{ email: string; falta?: Falta; recado?: string } | null>(null);
   function falhou(e: unknown): void {
@@ -97,9 +99,9 @@
     if (eu) aoVivo.liga();
   });
   $effect(() => {
-    const token = eu && sessionStorage.getItem(PROVA);
+    const token = eu && naAba.le(PROVA);
     if (!token) return;
-    sessionStorage.removeItem(PROVA);
+    naAba.tira(PROVA);
     // Link velho ou já usado não atrapalha quem só queria entrar: o e-mail continua para confirmar em Minha conta.
     pede('POST', '/eu/email/link', { token }).then(() => {
       if (sessao.eu) sessao.eu = { ...sessao.eu, usuario: { ...sessao.eu.usuario, email_confirmado: true } };
@@ -124,11 +126,11 @@
   const ENTRANDO = 'silvea.entrando';
   $effect(() => {
     if (!sessao.eu) return;
-    if (!sessao.eu.a_pagar) sessionStorage.removeItem(DIRETO);
+    if (!sessao.eu.a_pagar) naAba.tira(DIRETO);
     if (sessao.eu.a_pagar) {
-      if (sessao.pode('ConfigurarModulos')) sessionStorage.setItem(ENTRANDO, '1');
-    } else if (sessionStorage.getItem(ENTRANDO)) {
-      sessionStorage.removeItem(ENTRANDO);
+      if (sessao.pode('ConfigurarModulos')) naAba.poe(ENTRANDO, '1');
+    } else if (naAba.le(ENTRANDO)) {
+      naAba.tira(ENTRANDO);
       rota.vai('/comecar/salas', true);
       festa.mostra('A clínica está aberta', 'Agora é deixar do seu jeito.');
     }

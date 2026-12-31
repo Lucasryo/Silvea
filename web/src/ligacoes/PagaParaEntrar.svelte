@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { naAba } from '../nucleo/caixa';
   import { onMount } from 'svelte';
   import { pede, recado } from '../nucleo/api';
   import { DIRETO } from '../nucleo/direto';
@@ -21,7 +22,7 @@
   const f = new Fonte<Conta>(() => '/assinatura');
   let volta = $state<Volta>('');
   /** Vem da abertura com o plano escolhido e os termos aceitos: não há o que perguntar de novo antes do pagamento. */
-  let levando = $state(sessionStorage.getItem(DIRETO) !== null && !rota.parametros.has('pagou'));
+  let levando = $state(naAba.le(DIRETO) !== null && !rota.parametros.has('pagou'));
   /** O que o servidor disse quando a página do Stripe não abriu: sem isto a pessoa volta para os planos sem saber por quê. */
   let naoAbriu = $state('');
   const dita = $derived(
@@ -39,7 +40,7 @@
   }
   onMount(() => {
     if (!cuida) return;
-    sessionStorage.removeItem(DIRETO);
+    naAba.tira(DIRETO);
     void f.olha().then(() => {
       if (!f.v) return void (levando = false);
       chegou(f.v);

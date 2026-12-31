@@ -59,8 +59,10 @@ export const MOLDES = {
   cartao: `
           <li data-revela%classe%><%h%>%nome%</%h%><p class="tamanho">%tamanho%</p><p>%texto%</p>
             <div class="preco" data-preco="%id%">%preco%</div>
-            <a class="bt" href="/abrir/" data-abrir data-plano="%id%">Assinar o %nome%</a>
+            <a class="bt" href="/abrir/" data-abrir data-plano="%id%">%botao%</a>
             <p class="antes">%antes%</p><ul>%mais%</ul></li>`,
+  /** O que o botão promete. Com a entrada por pedido ninguém assina na hora: a pessoa deixa o contato. */
+  assinar: 'Assinar agora', pedir: 'Pedir acesso', assinar_o: 'Assinar o %nome%', pedir_o: 'Pedir o %nome%',
   item: '<li>%x%</li>',
   sem_preco: '<p class="sem">Você vê o valor do mês antes de pagar.</p>',
   preco: '<p class="valor">%era%<b>%hoje%</b> por mês</p><p class="quando">%quando%</p>',
@@ -128,15 +130,15 @@ function preco(p, cupom) {
   return enche(MOLDES.preco, { era: q.cheio ? enche(MOLDES.era, { cheio: reais(q.cheio) }) : '', hoje: reais(q.hoje), quando: e(quando) });
 }
 /** O cartão de um plano, como sai na página. `antes` é o vizinho de baixo, com quem ele se compara. */
-export function cartao(p, vizinho, cupom, h = 'h3') {
+export function cartao(p, vizinho, cupom, h = 'h3', aberta = true) {
   const antes = vizinho && leva(p, vizinho) ? vizinho : null;
   const l = mais(p, antes);
   return enche(MOLDES.cartao, {
-    h, id: e(p.id), nome: e(p.nome), classe: p.destaque ? ' class="meio"' : '', tamanho: tamanho(p.ate), texto: e([p.para || paraQuem(p.ate), p.resolve].filter(Boolean).map(ponto).join(' ')),
+    h, id: e(p.id), nome: e(p.nome), botao: enche(aberta ? MOLDES.assinar_o : MOLDES.pedir_o, { nome: e(p.nome) }), classe: p.destaque ? ' class="meio"' : '', tamanho: tamanho(p.ate), texto: e([p.para || paraQuem(p.ate), p.resolve].filter(Boolean).map(ponto).join(' ')),
     preco: preco(p, cupom), antes: e(antesDe(p, antes, l.length)), mais: l.map((x) => enche(MOLDES.item, { x: e(x) })).join(''),
   });
 }
-const cartoes = (planos, cupom, h) => planos.map((p, i) => cartao(p, planos[i - 1], cupom, h)).join('');
+const cartoes = (planos, cupom, h, aberta) => planos.map((p, i) => cartao(p, planos[i - 1], cupom, h, aberta)).join('');
 
 function tabela(planos) {
   const cabe = (n) => (n === null ? 'Sem limite' : n === 1 ? '1' : `Até ${n}`);
@@ -208,16 +210,17 @@ function partir(planos, cupom, texto) {
 export const dono = (c) => [c.razao_social, c.cnpj && `CNPJ ${c.cnpj}`, c.endereco].filter(Boolean).join(', ');
 const cita = (t) => JSON.stringify(t).replace(/</g, '\\u003c');
 
-/** Todos os pedaços da página, pelo nome. `v` é o que o painel manda: `{ planos, cupom, empresa }`. */
-export function pedacos({ planos, cupom = null, empresa }) {
+/** Todos os pedaços da página, pelo nome. `v` é o que o painel manda: `{ planos, cupom, empresa, aberta }`. */
+export function pedacos({ planos, cupom = null, empresa, aberta = true }) {
   const quem = dono(empresa);
   const linhas = [quem && `Quem responde pela Silvea: ${e(quem)}.`, empresa.encarregado && `Encarregado pelos dados pessoais: ${e(empresa.encarregado)}.`, empresa.email && enche(MOLDES.email, { x: e(empresa.email) })].filter(Boolean);
   const f = frases(planos);
   const comPreco = planos.filter((p) => p.preco);
   return {
     ...f,
-    'cartoes-h2': cartoes(planos, cupom, 'h2'),
-    'cartoes-h3': cartoes(planos, cupom, 'h3'),
+    'cartoes-h2': cartoes(planos, cupom, 'h2', aberta),
+    'cartoes-h3': cartoes(planos, cupom, 'h3', aberta),
+    assinar: aberta ? MOLDES.assinar : MOLDES.pedir,
     tabela: tabela(planos),
     pix: f['pix-onde'] && enche(MOLDES.pix, { x: e(f['pix-onde']) }),
     partir: partir(planos, cupom, 'Por mês, sem fidelidade.'),
