@@ -8,6 +8,7 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | A clínica em dia no cartão aparecia atrasada no painel entre o dia combinado e o dia da cobrança. | `0166_mensalidade_de_quem_assina.sql`; `plataforma`: `quem_paga_no_cartao_vence_no_dia_do_cartao` |
 | O que a Silvea devolveu, ou o banco do cliente contestou, continuava como recebido no painel. | `plataforma`: `dinheiro_que_volta_sai_do_recebido` |
 | Quem cancelava e assinava de novo no mesmo mês pagava duas vezes, e o painel contava uma. | `plataforma`: `duas_assinaturas_no_mesmo_mes_somam` |
+| Encerrar a clínica no painel não parava a cobrança do cartão. Agora recusa e diz o que fazer antes. | `plataforma`: `nao_encerra_com_o_cartao_sendo_cobrado` |
 
 ## Sistema inteiro, até a migração 0110
 

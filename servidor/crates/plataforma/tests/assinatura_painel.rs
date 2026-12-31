@@ -172,3 +172,21 @@ async fn quem_paga_no_cartao_vence_no_dia_do_cartao(dono: PgPool) {
             .unwrap();
     assert_eq!(i["vence"], json!(amanha));
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn nao_encerra_com_o_cartao_sendo_cobrado(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    assina(&b, 0, "ativa", 0).await;
+    assina(&b, 1, "cancelada", 3).await;
+    let encerra = async |n: usize| {
+        let r = format!("/plataforma/clinicas/{}", b.casas[n].id);
+        let v = json!({ "versao": 1, "situacao": "encerrada", "aviso": "A pedido." });
+        let (st, _, r) = b.pede_cru("painel", Some(&c), "PATCH", &r, Some(v)).await;
+        (st, codigo(&r).to_owned())
+    };
+    assert_eq!(encerra(0).await, (S::CONFLICT, "cobra_sozinho".into()));
+    // A vizinha já parou de pagar, e encerra.
+    assert_eq!(encerra(1).await.0, S::OK);
+}
