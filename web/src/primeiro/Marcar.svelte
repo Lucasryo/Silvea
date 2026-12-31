@@ -6,10 +6,11 @@
   import { liga } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, hora, partes } from '../nucleo/tempo';
-  import type { Dia, Id } from '../nucleo/tipos';
+  import type { Id } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
   import { recente } from '../pecas/recente.svelte';
+  import { tresDias } from './vagas';
 
   /** As próximas vagas de verdade, prontas para tocar. Não é um exemplo: o que se marca aqui fica na agenda. */
   const { vazia, onfechou }: { /** Ninguém cadastrado ainda. */ vazia: boolean; onfechou: () => void } = $props();
@@ -33,15 +34,7 @@
   $effect(() => {
     if (dele && tipo) void busca(dele, tipo);
   });
-  const dias = $derived.by(() => {
-    const m = new Map<Dia, { v: Vaga; min: number }[]>();
-    for (const v of vagas ?? []) {
-      const { dia, min } = partes(v.inicio, sessao.fuso);
-      const l = m.get(dia) ?? [];
-      if (l.length < 6) m.set(dia, [...l, { v, min }]);
-    }
-    return [...m].slice(0, 3);
-  });
+  const dias = $derived(tresDias((vagas ?? []).map((v) => ({ v, ...partes(v.inicio, sessao.fuso) }))));
 </script>
 
 {#if agenda.pronta && !agenda.profissionais.length}
