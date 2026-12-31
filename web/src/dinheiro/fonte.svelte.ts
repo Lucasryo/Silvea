@@ -63,6 +63,8 @@ export function vigia(tipos: string[], faz: (quais: string[]) => void): () => vo
     }, 200 + Math.random() * 500);
   };
   const para = [aoVivo.ouve('mudou', (d) => void (tipos.includes((d as Mudou).tipo) && logo((d as Mudou).tipo))), aoVivo.ouve('recarregue', () => logo('recarregue'))];
+  // O horário vem num aviso só dele, com o horário dentro, e não em `mudou`.
+  if (tipos.includes('compromisso')) para.push(aoVivo.ouve('compromisso', () => logo('compromisso')));
   return () => {
     clearTimeout(t);
     para.forEach((f) => f());
