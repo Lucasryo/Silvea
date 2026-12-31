@@ -193,7 +193,6 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         SetResponseHeaderLayer::overriding(nome, HeaderValue::from_static(v))
     };
     let seguro = app.config.cookie_seguro;
-    let recusas = app.clone();
     let paginas = from_fn_with_state(app.clone(), visita);
     let site = site::Site::novo(app.clone(), web, vitrine);
     Router::new()
@@ -258,15 +257,11 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
                     let id = p.headers().get("x-request-id").and_then(|v| v.to_str().ok()).unwrap_or("");
                     tracing::info_span!("pedido", metodo = %p.method(), rota, id)
                 })
-                // Recusa por lotação é resposta esperada e vem aos milhares: conta, e o aviso sai resumido.
-                .on_failure(
-                    move |f: ServerErrorsFailureClass, demora: Duration, _: &tracing::Span| match f {
-                        ServerErrorsFailureClass::StatusCode(StatusCode::SERVICE_UNAVAILABLE) => {
-                            recusas.limites.conta_recusa();
-                        }
-                        f => tracing::error!(falha = %f, demora_ms = demora.as_millis(), "pedido falhou"),
-                    },
-                ),
+                // Recusa por lotação é resposta esperada e vem aos milhares: `medidas` conta, e o aviso sai resumido.
+                .on_failure(|f: ServerErrorsFailureClass, demora: Duration, _: &tracing::Span| match f {
+                    ServerErrorsFailureClass::StatusCode(StatusCode::SERVICE_UNAVAILABLE) => {}
+                    f => tracing::error!(falha = %f, demora_ms = demora.as_millis(), "pedido falhou"),
+                }),
         )
         // Volta na resposta: é o código que a pessoa lê para a equipe quando algo falha.
         .layer(PropagateRequestIdLayer::x_request_id())
@@ -373,6 +368,29 @@ mod testes {
         assert!(contas.keys().all(|c| matches!(c, 422 | 503)), "{contas:?}");
         assert!(contas[&422] > 100, "{contas:?}");
         assert_eq!(b.app.limites.entrando(), 0, "todo lugar volta para a fila");
+    }
+
+    /// O Stripe fora do ar abria o alerta de lotação, e a página pública dizia que a Silvea estava com problema.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn servico_de_fora_que_nao_responde_nao_conta_como_lotacao(dono: PgPool) {
+        use nucleo::Erro;
+        let fora = || Erro::Recusa {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            codigo: "cobranca_fora",
+            mensagem: "Não abriu.".into(),
+            espera: None,
+        };
+        let b = Banca::nova_com(dono, |app| {
+            Router::new()
+                .route("/fora", get(async move || fora().into_response()))
+                .route("/cheio", get(async || Erro::Cheio.into_response()))
+                .layer(from_fn_with_state(app, mede))
+        })
+        .await;
+        assert_eq!(b.pede_com("lumiar", None, "GET", "/fora", None).await.0, 503);
+        assert_eq!(b.app.limites.recusas(), 0);
+        assert_eq!(b.pede_com("lumiar", None, "GET", "/cheio", None).await.0, 503);
+        assert_eq!(b.app.limites.recusas(), 1);
     }
 
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

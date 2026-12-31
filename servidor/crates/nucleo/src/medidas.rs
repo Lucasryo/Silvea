@@ -248,14 +248,23 @@ pub fn aparelho(h: &HeaderMap) -> Option<String> {
 }
 
 impl Conta {
+    /// Não coube, e mais máquina resolveria. Serviço de fora que não respondeu e gravação que esbarrou em outra também
+    /// saem com 503, e não são isto.
+    fn lotou(&self) -> bool {
+        self.st == Some(StatusCode::SERVICE_UNAVAILABLE)
+            && self.codigo == Some("cheio")
+            && self.falha.is_none()
+    }
     /// A linha no diário, para o que alguém pode querer ver depois. `None` é pedido comum, fora da amostra.
     fn nivel(&self, demora: Duration, quebrou: bool) -> Option<&'static str> {
         static VEZ: AtomicU32 = AtomicU32::new(0);
         let Some(st) = self.st.filter(|_| !quebrou) else {
             return Some(if quebrou { "erro" } else { "aviso" });
         };
-        if st == StatusCode::SERVICE_UNAVAILABLE {
+        if self.lotou() {
             Some("lotado")
+        } else if st == StatusCode::SERVICE_UNAVAILABLE {
+            Some("aviso")
         } else if st.is_server_error() {
             Some("erro")
         } else if demora >= LENTO {
@@ -274,6 +283,9 @@ impl Drop for Conta {
         let demora = self.antes.elapsed();
         let quebrou = self.st.is_none() && std::thread::panicking();
         let nivel = self.nivel(demora, quebrou);
+        if self.lotou() {
+            self.app.limites.conta_recusa();
+        }
         let caminho = self.rota.as_ref().map_or("fora das rotas", |r| r.as_str());
         let caminho = caminho.strip_prefix("/api/v1").unwrap_or(caminho);
         let metodo = nome_do_metodo(&self.metodo);
