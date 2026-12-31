@@ -378,13 +378,9 @@ async fn retorno_conta_cada_consulta_uma_vez_e_abre_nos_casos(dono: PgPool) {
     assert_eq!(quantos, [1, 1, 1, 0, 1], "{r}");
     assert_eq!(r["total"]["quantos"], 4);
     assert_eq!(r["casos"].as_array().unwrap().len(), 4);
-    let ve = b.casas[0].pessoas[&Cargo::Gerencia].id;
-    assert!(!ve.is_nil());
-    if r["total"]["recebido"].is_i64() {
-        assert_eq!(r["total"]["recebido"], 115_000);
-        assert_eq!(r["grupos"][0]["recebido"], 25_000);
-        assert_eq!(r["grupos"][4]["recebido"], 90_000);
-    }
+    assert_eq!(r["total"]["recebido"], 115_000);
+    assert_eq!(r["grupos"][0]["recebido"], 25_000);
+    assert_eq!(r["grupos"][4]["recebido"], 90_000);
     let (_, vazio) = b.pede(0, Cargo::Gerencia, "GET", "/retorno?de=2026-10-01&ate=2026-10-31", None).await;
     assert_eq!(vazio["total"]["quantos"], 0);
     for c in CARGOS.into_iter().filter(|c| *c != Cargo::Gerencia) {

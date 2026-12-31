@@ -8,7 +8,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use comum::{DEZ, codigo, com, palco};
-use nucleo::{Cargo, eventos, novo_id, sessao::COOKIE};
+use nucleo::{Cargo, novo_id, sessao::COOKIE};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -368,7 +368,7 @@ async fn dia_da_agenda_e_o_da_clinica(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn etag_da_304_ate_algo_mudar_em_qualquer_servidor(dono: PgPool) {
     let p = palco(dono).await;
-    tokio::spawn(eventos::ouve(p.b.app.clone()));
+    let _ouve = p.b.ouve();
     let outro = agenda::rotas().with_state(p.b.app.clone());
     let token = &p.b.casas[0].pessoas[&Cargo::Recepcao].token;
     let pede = async |etag: Option<&str>| {
@@ -407,7 +407,7 @@ async fn etag_da_304_ate_algo_mudar_em_qualquer_servidor(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn memoria_nunca_devolve_o_de_antes(dono: PgPool) {
     let p = Arc::new(palco(dono).await);
-    tokio::spawn(eventos::ouve(p.b.app.clone()));
+    let _ouve = p.b.ouve();
     let c = p.marcado(DEZ).await;
     let rota = "/agenda?de=2026-12-21&ate=2026-12-21";
     let telas: Vec<_> = (0..3)

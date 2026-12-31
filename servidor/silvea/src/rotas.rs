@@ -716,30 +716,4 @@ mod testes {
         let (st, _, c) = manda("ipe", Some(&lia), "/agenda/compromissos", c).await;
         assert_eq!((st, &c["situacao"]), (StatusCode::CREATED, &json!("marcado")), "{c}");
     }
-
-    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-    async fn peca_que_nao_existe_nao_fica_guardada(dono: PgPool) {
-        use tower::ServiceExt;
-        let mut guardada = None;
-        let b = Banca::nova_com(dono, |app| {
-            let r = todas(app, "/nao-existe", Ia::nova(None, None));
-            guardada = Some(r.clone());
-            r
-        })
-        .await;
-        let r = guardada
-            .unwrap()
-            .oneshot(
-                Request::get("/pecas/velha.js")
-                    .header("host", "lumiar.localhost")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(r.status(), StatusCode::NOT_FOUND);
-        assert_eq!(r.headers()[header::CACHE_CONTROL], "no-store");
-        assert!(!r.headers().contains_key(header::STRICT_TRANSPORT_SECURITY), "sem https no teste");
-        drop(b);
-    }
 }

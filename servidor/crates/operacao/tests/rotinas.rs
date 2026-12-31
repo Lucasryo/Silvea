@@ -719,18 +719,6 @@ async fn regra_com_passos_vai_e_volta(dono: PgPool) {
     )
     .await;
     nao(json!({ "quando": "r_falta", "acao": "rotina", "passos": [{ "min": 60, "fazer": "mensagem", "texto": "Oi {fulano}" }] }), "lacuna").await;
-
-    // Já agiu: criar não se desfaz mais, e a barra diz o que fazer.
-    let passo: Uuid =
-        sqlx::query_scalar("select id from passos where clinica_id = $1 order by id limit 1 offset 1")
-            .bind(b.casas[0].id)
-            .fetch_one(&b.dono)
-            .await
-            .unwrap();
-    let nair = gente(&b, "Nair Coelho", Some("5511988887777")).await;
-    marca(&b, nair, AMANHA, "marcado").await;
-    corre(&b, TARDE).await;
-    let _ = passo;
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
