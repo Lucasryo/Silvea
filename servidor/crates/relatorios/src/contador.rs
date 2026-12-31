@@ -1,5 +1,6 @@
 //! A pasta do contador: o dinheiro do mês num arquivo só. Antes de baixar, a tela mostra os mesmos números e o que
-//! falta acertar. O total é a soma das linhas que vão no arquivo do caixa: não há segunda conta para divergir.
+//! falta acertar. O total é a soma das linhas que vão no arquivo do caixa: a tela pede ao banco a soma da mesma consulta,
+//! e a pasta soma as linhas que leva.
 
 use std::{io::Write as _, time::Duration};
 
@@ -28,9 +29,9 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
     arquivo,
-    forma::{Dia as DoMes, Tabela, Tipo::*, Total::*, trecho},
+    forma::{Dia as DoMes, Tabela, Tipo::*, Total::*, Trecho, trecho},
     lista::{Periodo, roda},
-    modelos::{Modelo, c, consulta, forma},
+    modelos::{Modelo, c, com_fim, consulta, forma},
 };
 
 /// Acima disto a pasta não abre no computador de ninguém.
@@ -40,14 +41,25 @@ const XMLS: i64 = 100;
 /// Montar lê o mês inteiro e comprime. Duas por vez no servidor, e quem espera tem a vez dela logo.
 static VAGAS: Semaphore = Semaphore::const_new(2);
 
+/// Um arquivo da pasta: as linhas dele e, em `conta`, a soma das mesmas linhas, sem trazer nenhuma.
+struct Parte {
+    modelo: Modelo,
+    conta: &'static str,
+}
+
+/// As linhas e a conta saem do mesmo texto: não há como uma dizer uma coisa e a outra, outra.
+macro_rules! linhas_e_conta {
+    ($conta:literal; $($sql:tt)+) => { [consulta!($($sql)+), com_fim!($conta; $($sql)+)] };
+}
+
 const fn parte(
     id: &'static str,
     nome: &'static str,
     diz: &'static str,
     colunas: &'static [crate::forma::Coluna],
-    sql: &'static str,
-) -> Modelo {
-    Modelo {
+    [sql, conta]: [&'static str; 2],
+) -> Parte {
+    let modelo = Modelo {
         id,
         grupo: "Contador",
         nome,
@@ -58,7 +70,8 @@ const fn parte(
         colunas,
         sql,
         definicoes: &[],
-    }
+    };
+    Parte { modelo, conta }
 }
 
 /// CPF ou CNPJ com pontuação: sem ela a planilha come o zero da frente.
@@ -90,7 +103,7 @@ macro_rules! categoria {
 }
 
 /// A mesma conta do caixa da tela: o que foi confirmado, no dia em que o dinheiro andou.
-static CAIXA: Modelo = parte(
+static CAIXA: Parte = parte(
     "caixa",
     "Caixa do mês",
     "Cada entrada e cada saída confirmada",
@@ -109,7 +122,9 @@ static CAIXA: Modelo = parte(
         c("Nota", Texto, Nada),
         c("Quem confirmou", Texto, Nada),
     ],
-    consulta!(
+    linhas_e_conta!(
+        "select g as forma, d as categoria, count(*) as quantos, coalesce(sum(h), 0)::bigint as entrou, \
+           coalesce(sum(i), 0)::bigint as saiu, coalesce(sum(j), 0)::bigint as taxas from r group by 1, 2";
         "select l.dia as a, case l.tipo when 'entrada' then 'Entrada' else 'Saída' end as b, l.descricao as c, ",
         categoria!(),
         " as d, coalesce(v.nome, x.nome) as e, case when v.id is null then ",
@@ -127,7 +142,7 @@ static CAIXA: Modelo = parte(
          left join usuarios u on u.id = l.confirmado_por order by l.dia, l.confirmado_em, l.id"
     ),
 );
-static ABERTO: Modelo = parte(
+static ABERTO: Parte = parte(
     "em-aberto",
     "O que ficou em aberto",
     "Contas com vencimento no mês que ninguém confirmou",
@@ -140,7 +155,8 @@ static ABERTO: Modelo = parte(
         c("Falta entrar", Dinheiro, Soma),
         c("Falta sair", Dinheiro, Soma),
     ],
-    consulta!(
+    linhas_e_conta!(
+        "select count(*) as quantos, coalesce(sum(f), 0)::bigint as entrou, coalesce(sum(g), 0)::bigint as saiu from r";
         "select l.dia as a, case l.tipo when 'entrada' then 'Entrada' else 'Saída' end as b, l.descricao as c, ",
         categoria!(),
         " as d, coalesce(v.nome, x.nome) as e, case when l.tipo = 'entrada' then l.valor end as f, \
@@ -150,7 +166,7 @@ static ABERTO: Modelo = parte(
     ),
 );
 /// Ano e número em colunas separadas: "3/2026" viraria março na planilha.
-static RECIBOS: Modelo = parte(
+static RECIBOS: Parte = parte(
     "recibos",
     "Recibos",
     "Do dinheiro do mês, com os cancelados",
@@ -165,7 +181,8 @@ static RECIBOS: Modelo = parte(
         c("Situação", Texto, Nada),
         c("Motivo do cancelamento", Texto, Nada),
     ],
-    consulta!(
+    linhas_e_conta!(
+        "select count(*) as quantos from r";
         "select r.ano as a, r.numero as b, case r.tipo when 'estorno' then 'Devolução' else 'Recibo' end as c, r.pago_em as d, \
            r.pagador as e, ",
         documento!("r.pagador_cpf"),
@@ -173,7 +190,7 @@ static RECIBOS: Modelo = parte(
          from p join recibos r on r.pago_em between p.de and p.ate order by r.ano, r.numero"
     ),
 );
-static ESTORNOS: Modelo = parte(
+static ESTORNOS: Parte = parte(
     "estornos",
     "Estornos e devoluções",
     "Dinheiro que voltou e pagamento cancelado no mês",
@@ -187,7 +204,8 @@ static ESTORNOS: Modelo = parte(
         c("Motivo", Texto, Nada),
         c("Quem fez", Texto, Nada),
     ],
-    consulta!(
+    linhas_e_conta!(
+        "select count(*) as quantos from r";
         "select case when l.situacao = 'cancelado' then (l.cancelado_em at time zone p.fuso)::date else l.dia end as a, \
            case when l.situacao = 'confirmado' then 'Devolução' when l.tipo = 'entrada' then 'Entrada cancelada' \
              else 'Saída cancelada' end as b, l.descricao as c, coalesce(v.nome, x.nome) as d, l.valor as e, \
@@ -201,7 +219,7 @@ static ESTORNOS: Modelo = parte(
 );
 /// Só as de verdade: nota do ambiente de teste não existe para o contador. A chave vai em blocos porque a planilha
 /// arredonda número comprido.
-static NOTAS: Modelo = parte(
+static NOTAS: Parte = parte(
     "notas",
     "Notas de serviço",
     "As que o governo autorizou, com o XML de cada uma",
@@ -219,7 +237,8 @@ static NOTAS: Modelo = parte(
         c("IBS", Dinheiro, Nada),
         c("ISS retido pela empresa", Dinheiro, Nada),
     ],
-    consulta!(
+    linhas_e_conta!(
+        "select count(*) as quantos from r";
         "select t.numero_nfse as a, t.competencia as b, to_char(t.emitida_em at time zone p.fuso, 'DD/MM/YYYY HH24:MI') as c, \
            t.tomador ->> 'nome' as d, ",
         documento!("(t.tomador ->> 'documento')"),
@@ -234,7 +253,7 @@ static NOTAS: Modelo = parte(
     ),
 );
 /// O fechamento guardado, como cada pessoa recebeu. Mês aberto muda até fechar, e por isso não vai.
-static REPASSES: Modelo = parte(
+static REPASSES: Parte = parte(
     "repasses",
     "Repasses",
     "Quanto coube a cada profissional no fechamento",
@@ -248,7 +267,8 @@ static REPASSES: Modelo = parte(
         c("Ajuste", Dinheiro, Soma),
         c("A receber", Dinheiro, Soma),
     ],
-    consulta!(
+    linhas_e_conta!(
+        "select count(*) as quantos from r";
         "select f.nome as a, (r.resumo ->> 'produzido')::bigint as b, (r.resumo ->> 'nao_entrou')::bigint as c, \
            (r.resumo ->> 'descontos')::bigint as d, (r.resumo ->> 'base')::bigint as e, (r.resumo ->> 'repasse')::bigint as f, \
            (r.resumo ->> 'ajuste')::bigint as g, (r.resumo ->> 'a_receber')::bigint as h \
@@ -256,7 +276,7 @@ static REPASSES: Modelo = parte(
          join profissionais f on f.id = r.profissional_id order by f.ordem, f.nome, f.id"
     ),
 );
-static PARTES: [&Modelo; 6] = [&CAIXA, &ABERTO, &RECIBOS, &ESTORNOS, &NOTAS, &REPASSES];
+static PARTES: [&Parte; 6] = [&CAIXA, &ABERTO, &RECIBOS, &ESTORNOS, &NOTAS, &REPASSES];
 
 #[derive(Serialize)]
 struct Fatia {
@@ -271,7 +291,7 @@ struct Arquivo {
     id: &'static str,
     nome: &'static str,
     diz: &'static str,
-    linhas: usize,
+    linhas: i64,
 }
 
 /// O que ainda dá para acertar antes de mandar. O texto e o caminho são da tela.
@@ -300,21 +320,48 @@ struct Resumo {
     falta: Vec<Falta>,
 }
 
-struct Pasta {
-    resumo: Resumo,
-    tabelas: Vec<Tabela>,
+/// O que um arquivo soma: uma linha dele, ou várias já juntas pelo banco.
+#[derive(Default, sqlx::FromRow)]
+#[sqlx(default)]
+struct Soma {
+    forma: Option<String>,
+    categoria: Option<String>,
+    quantos: i64,
+    entrou: i64,
+    saiu: i64,
+    taxas: i64,
 }
 
-fn do_total(t: &Tabela, i: usize) -> i64 {
-    t.total.as_ref().and_then(|l| l.get(i)?.as_i64()).unwrap_or(0)
+/// As somas do arquivo que vai na pasta, linha a linha.
+fn das_linhas(m: &Parte, t: &Tabela) -> Vec<Soma> {
+    let tudo = |l: &Vec<Value>| {
+        let texto = |i: usize| l.get(i).and_then(Value::as_str).map(str::to_owned);
+        let n = |i: usize| l.get(i).and_then(Value::as_i64).unwrap_or(0);
+        match m.modelo.id {
+            "caixa" => Soma {
+                forma: texto(6),
+                categoria: texto(3),
+                quantos: 1,
+                entrou: n(7),
+                saiu: n(8),
+                taxas: n(9),
+            },
+            "em-aberto" => Soma { quantos: 1, entrou: n(5), saiu: n(6), ..Soma::default() },
+            _ => Soma { quantos: 1, ..Soma::default() },
+        }
+    };
+    t.linhas.iter().map(tudo).collect()
 }
 
-/// Junta as linhas do caixa pelo que está escrito na coluna `i`. A maior primeiro.
-fn por(t: &Tabela, i: usize) -> Vec<Fatia> {
+fn total(v: &[Soma], qual: fn(&Soma) -> i64) -> i64 {
+    v.iter().map(qual).sum()
+}
+
+/// Junta o caixa por forma ou por categoria. A maior primeiro.
+fn por(somas: &[Soma], qual: fn(&Soma) -> Option<&str>) -> Vec<Fatia> {
     let mut v: Vec<Fatia> = vec![];
-    for l in &t.linhas {
-        let nome = l.get(i).and_then(Value::as_str).unwrap_or("Sem forma");
-        let n = |k: usize| l.get(k).and_then(Value::as_i64).unwrap_or(0);
+    for s in somas {
+        let nome = qual(s).unwrap_or("Sem forma");
         let f = match v.iter_mut().position(|f| f.nome == nome) {
             Some(p) => &mut v[p],
             None => {
@@ -323,9 +370,9 @@ fn por(t: &Tabela, i: usize) -> Vec<Fatia> {
                 &mut v[ultimo]
             }
         };
-        f.quantos += 1;
-        f.entrou += n(7);
-        f.saiu += n(8);
+        f.quantos += s.quantos;
+        f.entrou += s.entrou;
+        f.saiu += s.saiu;
     }
     v.sort_by(|a, b| (b.entrou + b.saiu).cmp(&(a.entrou + a.saiu)).then_with(|| a.nome.cmp(&b.nome)));
     v
@@ -341,24 +388,69 @@ fn limites(mes: &str) -> Resposta<(DoMes, DoMes)> {
     Ok((DoMes(de), DoMes(ate)))
 }
 
-async fn monta(tx: &mut Tx, s: &Sessao, mes: &str, com_repasse: bool) -> Resposta<Pasta> {
+fn grande() -> Erro {
+    Erro::conflito(
+        "mes_grande",
+        "Este mês tem linhas demais para uma pasta só. Baixe os relatórios, um a um.",
+    )
+}
+
+/// O mês pedido, se já começou.
+async fn abre<'a>(tx: &mut Tx, s: &'a Sessao, mes: &str) -> Resposta<(Periodo<'a>, Trecho)> {
     let (de, ate) = limites(mes)?;
     let t = trecho(tx, &s.clinica.fuso, de, ate).await?;
     if de > t.hoje {
         return Err(Erro::invalido("periodo_invalido", "Este mês ainda não começou."));
     }
-    let p = Periodo { fuso: &s.clinica.fuso, de, ate, quem: None };
+    Ok((Periodo { fuso: &s.clinica.fuso, de, ate, quem: None }, t))
+}
+
+/// Só os números, que o banco soma: a tela não mostra linha nenhuma.
+async fn soma(tx: &mut Tx, s: &Sessao, mes: &str, com_repasse: bool) -> Resposta<Resumo> {
+    let (p, t) = abre(tx, s, mes).await?;
+    let mut somas = Vec::with_capacity(PARTES.len());
+    for m in PARTES {
+        let x: Vec<Soma> = sqlx::query_as(m.conta)
+            .bind(p.fuso)
+            .bind(p.de)
+            .bind(p.ate)
+            .bind(p.quem)
+            .bind(t.i_de)
+            .bind(t.i_ate)
+            .fetch_all(&mut **tx)
+            .await?;
+        if total(&x, |s| s.quantos) > i64::try_from(LINHAS).unwrap_or(i64::MAX) {
+            return Err(grande());
+        }
+        somas.push(x);
+    }
+    resume(tx, mes, p, t, &somas, com_repasse).await
+}
+
+/// As linhas que vão na pasta, e os números delas.
+async fn monta(tx: &mut Tx, s: &Sessao, mes: &str, com_repasse: bool) -> Resposta<(Resumo, Vec<Tabela>)> {
+    let (p, t) = abre(tx, s, mes).await?;
     let mut tabelas = Vec::with_capacity(PARTES.len());
     for m in PARTES {
-        let x = roda(tx, m, p, t, LINHAS).await?;
+        let x = roda(tx, &m.modelo, p, t, LINHAS).await?;
         if x.cortada {
-            return Err(Erro::conflito(
-                "mes_grande",
-                "Este mês tem linhas demais para uma pasta só. Baixe os relatórios, um a um.",
-            ));
+            return Err(grande());
         }
         tabelas.push(x);
     }
+    let somas: Vec<_> = PARTES.iter().zip(&tabelas).map(|(m, t)| das_linhas(m, t)).collect();
+    Ok((resume(tx, mes, p, t, &somas, com_repasse).await?, tabelas))
+}
+
+/// `somas` vem na ordem de `PARTES`.
+async fn resume(
+    tx: &mut Tx,
+    mes: &str,
+    p: Periodo<'_>,
+    t: Trecho,
+    somas: &[Vec<Soma>],
+    com_repasse: bool,
+) -> Resposta<Resumo> {
     let falta: Vec<(String, i64, Option<i64>)> = sqlx::query_as(
         "select 'sem_confirmar_entrada', count(*), sum(valor)::bigint from lancamentos \
            where situacao = 'previsto' and tipo = 'entrada' and dia between $1 and least($2, $3) \
@@ -379,8 +471,8 @@ async fn monta(tx: &mut Tx, s: &Sessao, mes: &str, com_repasse: bool) -> Respost
              and not exists (select 1 from recibo_lancamentos r where r.lancamento_id = l.id and r.vale) \
              and not exists (select 1 from nota_lancamentos n where n.lancamento_id = l.id and n.vale)",
     )
-    .bind(de)
-    .bind(ate)
+    .bind(p.de)
+    .bind(p.ate)
     .bind(t.hoje)
     .bind(com_repasse)
     .fetch_all(&mut **tx)
@@ -401,27 +493,32 @@ async fn monta(tx: &mut Tx, s: &Sessao, mes: &str, com_repasse: bool) -> Respost
             Some(Falta { id: IDS.into_iter().find(|i| *i == id)?, quantos, valor })
         })
         .collect();
-    let (caixa, aberto) = (&tabelas[0], &tabelas[1]);
-    let (entrou, saiu, taxas) = (do_total(caixa, 7), do_total(caixa, 8), do_total(caixa, 9));
-    let resumo = Resumo {
+    let (caixa, aberto) = (&somas[0], &somas[1]);
+    let (entrou, saiu, taxas) =
+        (total(caixa, |s| s.entrou), total(caixa, |s| s.saiu), total(caixa, |s| s.taxas));
+    Ok(Resumo {
         mes: mes.into(),
-        corre: t.hoje <= ate,
+        corre: t.hoje <= p.ate,
         entrou,
         saiu,
         taxas,
         sobra: entrou - saiu - taxas,
-        a_entrar: do_total(aberto, 5),
-        a_sair: do_total(aberto, 6),
-        formas: por(caixa, 6),
-        categorias: por(caixa, 3),
+        a_entrar: total(aberto, |s| s.entrou),
+        a_sair: total(aberto, |s| s.saiu),
+        formas: por(caixa, |s| s.forma.as_deref()),
+        categorias: por(caixa, |s| s.categoria.as_deref()),
         arquivos: PARTES
             .iter()
-            .zip(&tabelas)
-            .map(|(m, t)| Arquivo { id: m.id, nome: m.nome, diz: m.diz, linhas: t.linhas.len() })
+            .zip(somas)
+            .map(|(Parte { modelo: m, .. }, x)| Arquivo {
+                id: m.id,
+                nome: m.nome,
+                diz: m.diz,
+                linhas: total(x, |s| s.quantos),
+            })
             .collect(),
         falta,
-    };
-    Ok(Pasta { resumo, tabelas })
+    })
 }
 
 async fn pode(app: &App, s: &Sessao) -> Resposta<bool> {
@@ -439,9 +536,9 @@ pub struct Quando {
 pub async fn ve(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Quando>) -> Resposta<Response> {
     let com_repasse = pode(&app, &s).await?;
     let mut tx = app.tx(&s).await?;
-    let p = monta(&mut tx, &s, &q.mes, com_repasse).await?;
+    let r = soma(&mut tx, &s, &q.mes, com_repasse).await?;
     tx.commit().await?;
-    Ok(Json(p.resumo).into_response())
+    Ok(Json(r).into_response())
 }
 
 #[derive(Deserialize)]
@@ -462,7 +559,7 @@ pub async fn baixa(State(app): State<App>, Quem(s): Quem, Corpo(p): Corpo<Pedido
             Erro::conflito("pasta_ocupada", "Há outras pastas saindo agora. Tente de novo em um minuto.")
         })?;
     let mut tx = app.tx(&s).await?;
-    let Pasta { resumo, tabelas } = monta(&mut tx, &s, &p.mes, com_repasse).await?;
+    let (resumo, tabelas) = monta(&mut tx, &s, &p.mes, com_repasse).await?;
     let casa = Casa::busca(&mut tx, &app, &s).await?.em(Formato::A4);
     tx.commit().await?;
 
@@ -489,7 +586,7 @@ pub async fn baixa(State(app): State<App>, Quem(s): Quem, Corpo(p): Corpo<Pedido
         z.start_file("resumo.pdf", como)?;
         z.write_all(&pdf)?;
         for (m, t) in PARTES.iter().zip(&tabelas).filter(|(_, t)| !t.linhas.is_empty()) {
-            z.start_file(format!("{}.csv", m.id), como)?;
+            z.start_file(format!("{}.csv", m.modelo.id), como)?;
             z.write_all(&arquivo::csv(t))?;
         }
         Ok(z)
@@ -497,7 +594,7 @@ pub async fn baixa(State(app): State<App>, Quem(s): Quem, Corpo(p): Corpo<Pedido
     .await?;
 
     let mut tx = app.tx(&s).await?;
-    let d = json!({ "mes": resumo.mes, "linhas": resumo.arquivos.iter().map(|a| a.linhas).sum::<usize>() });
+    let d = json!({ "mes": resumo.mes, "linhas": resumo.arquivos.iter().map(|a| a.linhas).sum::<i64>() });
     auditoria::registra(&mut tx, &s, "baixou_pasta", "relatorio", None, Some(d)).await?;
     let (de, ate) = limites(&p.mes)?;
     let mut depois = (Uuid::nil(), String::new());
@@ -713,7 +810,7 @@ mod testes {
             ]
         };
         let t = Tabela {
-            colunas: CAIXA.colunas.into(),
+            colunas: CAIXA.modelo.colunas.into(),
             linhas: vec![
                 l("Consulta", "Pix", Some(100), None),
                 l("Aluguel", "Pix", None, Some(900)),
@@ -722,8 +819,15 @@ mod testes {
             total: None,
             cortada: false,
         };
-        let f: Vec<_> = por(&t, 6).into_iter().map(|f| (f.nome, f.quantos, f.entrou, f.saiu)).collect();
+        let somas = das_linhas(&CAIXA, &t);
+        let f: Vec<_> = por(&somas, |s| s.forma.as_deref())
+            .into_iter()
+            .map(|f| (f.nome, f.quantos, f.entrou, f.saiu))
+            .collect();
         assert_eq!(f, [("Pix".into(), 2, 100, 900), ("Dinheiro".into(), 1, 50, 0)]);
-        assert_eq!(por(&t, 3)[1].entrou, 150);
+        assert_eq!(por(&somas, |s| s.categoria.as_deref())[1].entrou, 150);
+        // Trazido de outro sistema, o pagamento pode não dizer a forma.
+        let f = por(&[Soma { quantos: 3, entrou: 70, ..Soma::default() }], |s| s.forma.as_deref());
+        assert_eq!((f[0].nome.as_str(), f[0].quantos, f[0].entrou), ("Sem forma", 3, 70));
     }
 }
