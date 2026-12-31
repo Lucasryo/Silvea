@@ -148,7 +148,7 @@ it.each([
   await rele(h());
   let recusa = (): void => {};
   pede.mockImplementationOnce(() => new Promise((__, nao) => (recusa = () => nao(new ErroApi(409, codigo, 'Alguém mudou antes.')))));
-  const indo = agenda.move('h1', { inicio: h().inicio, profissional_id: 'd2' });
+  const indo = agenda.move('h1', { inicio: h().inicio, profissional_id: 'd2', sala_id: null });
   await passa(0);
   expect(agenda.comps.get('h1')?.profissional_id).toBe('d2');
   servidor = [r('Nair Coelho'), r('Elza Prado')];
