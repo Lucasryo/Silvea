@@ -18,6 +18,7 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 ## Clínica, até a migração 0167
 | Com o banco fora do ar, o site não descansava depois da primeira falha: cada visita esperava até um segundo e meio, uma atrás da outra, em vez de mostrar logo o que já sabia | `a_pagina_sai_com_o_que_esta_no_painel` |
 | Um caractere que o banco não guarda, num aviso de erro da tela, derrubava os outros erros do mesmo instante, e a lista de erros do painel ficava sem eles. Com o banco fora do ar por um momento, também se perdiam. | `nucleo`: `nada_de_ninguem_passa`; `plataforma`: `tela_conta_que_quebrou_sem_levar_ninguem`, `sem_o_banco_o_que_deu_errado_espera` |
+| Os pedidos e as falhas do minuto em que o banco saía do ar sumiam da tela do sistema, que mostrava calma na hora do problema. | `plataforma`: `sem_o_banco_o_minuto_volta_para_a_conta` |
 
 | O que acontecia | Prova |
 |---|---|
