@@ -635,7 +635,7 @@ Tudo que o sistema antigo exportou, de uma vez: ZIP, CSV, XLSX, XML, JSON, HTML,
 | `PATCH /mudancas/{id}/partes/{parte}` `{versao, tipo?, colunas?}` | 202. Diz o que a lista é, ou o campo de cada coluna, e confere de novo. Coluna nula vai para uma anotação do paciente |
 | `POST /mudancas/{id}/nomes` `{versao, profissional?: {nome: id}, tipo?: {nome: id}}` | 202. Quem é o profissional ou o atendimento que o sistema antigo escrevia |
 | `POST /mudancas/{id}/confirmar` `{versao}` | 202. Só agora entra. 409 `nada_para_entrar` |
-| `POST /mudancas/{id}/desfazer` `{versao, motivo, pin}` | 202. Sai tudo que ninguém tocou. Alergia de quem ficou não sai |
+| `POST /mudancas/{id}/desfazer` `{versao, motivo, pin}` | 202. Sai tudo que ninguém tocou. Alergia de quem ficou não sai. Só uma mudança anda por vez: a aberta sem nenhum arquivo se apaga aqui, e com arquivo é 409 `outra_aberta` |
 | `DELETE /mudancas/{id}` | 204. Antes de entrar, apaga os arquivos e o que foi lido |
 | `GET /mudancas/{id}/prova` | `{fonte, situacao, pronta_em, partes: [{id, tipo, nome, arquivo, folha, veio, entrou, ja, completou, fora, olhadas, certas, bate, motivos, valor, no_caixa}], recusados, quantos_recusados, amostra}`. `bate` é: cada linha guardada foi aberta de novo e está igual ao arquivo. 409 `sem_prova` antes do fim |
 | `GET /mudancas/{id}/prova/papel`, `GET /mudancas/carta?fonte` | PDF: a prova, e o pedido ao fornecedor antigo |

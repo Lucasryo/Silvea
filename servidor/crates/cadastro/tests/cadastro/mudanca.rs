@@ -742,6 +742,45 @@ async fn arquivo_que_nao_chega_inteiro_ou_quer_derrubar(dono: PgPool) {
     assert_eq!(conta(&b, "select count(*) from pacientes").await, 2);
 }
 
+/// Só uma mudança anda por vez. A vazia, que "Trazer mais" abre, sai do caminho; a que tem arquivo fica, e a pessoa lê por quê.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn desfazer_com_outra_aberta(dono: PgPool) {
+    let b = banca(dono).await;
+    com_tipo(&b).await;
+    let v = solta(&b, &[("tudo.zip", &antigo(false))]).await;
+    let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    let outra = solta(&b, &[("tudo.zip", &antigo(true))]).await;
+    let rota = format!("/mudancas/{}/desfazer", id(&v));
+    let d = || Some(json!({ "versao": v["versao"], "pin": PIN, "motivo": "arquivo errado" }));
+    for (situacao, diz) in [("conferida", "desista"), ("entrando", "Espere")] {
+        sqlx::query("update mudancas set situacao = $2 where id = $1::uuid")
+            .bind(id(&outra))
+            .bind(situacao)
+            .execute(&b.dono)
+            .await
+            .unwrap();
+        let (st, r) = b.pede(0, G, "POST", &rota, d()).await;
+        assert_eq!((st, r["erro"]["codigo"].as_str()), (S::CONFLICT, Some("outra_aberta")), "{r}");
+        assert!(r["erro"]["mensagem"].as_str().unwrap().contains(diz), "{r}");
+    }
+    sqlx::query("update mudancas set situacao = 'conferida' where id = $1::uuid")
+        .bind(id(&outra))
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    // A que não existe continua não existindo, com ou sem outra aberta.
+    let nada = format!("/mudancas/{}/desfazer", Uuid::now_v7());
+    assert_eq!(erro(&b, G, "POST", &nada, d()).await.0, S::NOT_FOUND);
+    let agora = vai(&b, "GET", &format!("/mudancas/{}", id(&v)), None, S::OK).await;
+    assert_eq!((&agora["situacao"], &agora["versao"]), (&json!("pronta"), &v["versao"]), "nada andou");
+    vai(&b, "DELETE", &format!("/mudancas/{}", id(&outra)), None, S::NO_CONTENT).await;
+
+    let vazia = vai(&b, "POST", "/mudancas", Some(json!({})), S::CREATED).await;
+    passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "arquivo errado" }), "desfeita").await;
+    vai(&b, "GET", &format!("/mudancas/{}", id(&vazia)), None, S::NOT_FOUND).await;
+    assert_eq!(conta(&b, "select count(*) from trazidos").await, 0);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_carta_nao_promete_o_que_a_lei_nao_da(dono: PgPool) {
     let b = banca(dono).await;
