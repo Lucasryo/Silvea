@@ -1,6 +1,7 @@
 <script lang="ts">
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import { vigia } from '../dinheiro/fonte.svelte';
+  import PorQue from '../dinheiro/PorQue.svelte';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
@@ -91,8 +92,8 @@
           <form class="parar sobe" onsubmit={(e) => { e.preventDefault(); void faz('POST', `/pacotes-vendidos/${id}/parar`, { versao: p.versao, devolver: devolver ?? 0, motivo }, 'Pacote encerrado').then((x) => x && (parando = false)); }}>
             <p>{p.passou ? `Fez ${reais(p.passou)} a mais do que pagou.` : p.a_atender ? `Pagou ${reais(p.pago)} e fez ${reais(p.feito)}. Sobram ${reais(p.a_atender)}.` : 'O que foi pago é o que foi feito.'} {dasParcelas(p, devolver)}</p>
             <CampoReais rotulo="Devolver" valor={devolver} onmuda={(v) => (devolver = v)} apoio="Pelo preço da sessão dentro do pacote. Se o contrato diz outra conta, vale o contrato." />
-            <label class="campo"><span>Por que parou</span><input class="entrada" maxlength="300" bind:value={motivo} /></label>
-            {#if devolver === null || devolver > p.pago || motivo.trim().length < 5}<p class="miudo" role="status">{devolver === null ? 'Escreva quanto devolver, ou 0.' : devolver > p.pago ? `Dá para devolver até ${reais(p.pago)}.` : 'Conte por que parou.'}</p>{/if}
+            <PorQue motivos={['Pediu para parar', 'Teve alta', 'Mudou de cidade']} bind:valor={motivo} maximo={300} />
+            {#if devolver === null || devolver > p.pago || motivo.trim().length < 5}<p class="miudo" role="status">{devolver === null ? 'Escreva quanto devolver, ou 0.' : devolver > p.pago ? `Dá para devolver até ${reais(p.pago)}.` : 'Escolha ou escreva o motivo.'}</p>{/if}
             <div class="linha"><button type="button" class="bt" onclick={() => (parando = false)}>Continuar o pacote</button><button class="bt tinta" disabled={indo || motivo.trim().length < 5 || devolver === null || devolver > p.pago}>{devolver ? `Parar e devolver ${reais(devolver)}` : 'Parar o pacote'}</button></div>
           </form>
         {:else if sessao.pode('EditarFinanceiro')}<button class="bt solto" onclick={() => { devolver = p.a_atender; parando = true; }}>Parar antes do fim{p.a_atender ? `, devolver ${reais(p.a_atender)}` : ''}</button>{/if}

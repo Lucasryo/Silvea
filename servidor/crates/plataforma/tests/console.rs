@@ -344,12 +344,16 @@ async fn tela_conta_que_quebrou_sem_levar_ninguem(dono: PgPool) {
     assert_eq!(b.pede_com("lumiar", None, "POST", "/tropeco", Some(t.clone())).await.0, S::NO_CONTENT);
     assert_eq!(b.pede_com("ninguem", None, "POST", "/tropeco", Some(t.clone())).await.0, S::NOT_FOUND);
     assert_eq!(pede(&b, "", "POST", "/plataforma/tropeco", Some(t.clone())).await.0, S::NO_CONTENT);
+    // Um caractere que o banco não guarda não leva embora o que os outros contaram.
+    let torto = json!({ "texto": "caiu\u{0}", "onde": "agenda" });
+    assert_eq!(b.pede_com("lumiar", None, "POST", "/tropeco", Some(torto)).await.0, S::NO_CONTENT);
     // Tela em laço: o servidor para de ouvir, e responde igual.
     for _ in 0..60 {
         assert_eq!(b.pede_com("aroeira", None, "POST", "/tropeco", Some(t.clone())).await.0, S::NO_CONTENT);
     }
     plataforma::bate_ja(&b.app).await.unwrap();
-    let e = pede(&b, &c, "GET", "/plataforma/erros?origem=tela", None).await.1["itens"].clone();
+    let mut e = pede(&b, &c, "GET", "/plataforma/erros?origem=tela", None).await.1["itens"].clone();
+    e.as_array_mut().unwrap().retain(|x| x["titulo"] != "caiu");
     assert_eq!(e.as_array().unwrap().len(), 1, "{e}");
     assert!(e[0]["vezes"].as_i64().unwrap() <= 62 && e[0]["vezes"].as_i64().unwrap() >= 32, "{e}");
     let v = pede(&b, &c, "GET", &format!("/plataforma/erros/{}", e[0]["id"].as_str().unwrap()), None).await.1;

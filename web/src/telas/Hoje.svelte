@@ -24,6 +24,7 @@
   import type PopFecha from '../painel/PopFecha.svelte';
   import MeuDia from '../painel/MeuDia.svelte';
   import Saiu from '../painel/Saiu.svelte';
+  import { saida } from '../pix/saida.svelte';
   import { pal } from '../areas/palavras.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Vazio from '../pecas/Vazio.svelte';
@@ -63,7 +64,8 @@
   const comClinica = $derived(!pal.sozinho && (!atende || sessao.pode('VerIndicadores')));
   /** Cada coisa num lugar só: quem espera e quem atrasou já está no cartão do dia, e o que falta assinar tem o cartão dele. */
   const JA_NO_DIA = ['espera', 'atraso'];
-  const decisoes = $derived((p?.decisoes ?? []).filter((d) => !JA_NO_DIA.includes(d.tipo) && !(d.tipo === 'receita' && atende && sessao.pode('Prescrever'))));
+  /** Quem recebe já tem o cartão Falta receber, com o valor e o botão: a mesma pessoa não aparece duas vezes. */
+  const decisoes = $derived((p?.decisoes ?? []).filter((d) => !(d.tipo === 'pagar' && saida.leu) && !JA_NO_DIA.includes(d.tipo) && !(d.tipo === 'receita' && atende && sessao.pode('Prescrever'))));
 
   type Aberto = { q: 'horario'; id: Id; de: Origem; volta?: boolean } | { q: 'fecha'; de: Origem | undefined } | { q: 'receber'; id: Id; de: Origem } | { q: 'mensagens' | 'pin'; de: Origem } | { q: 'celular'; c: Compromisso; de: Origem };
   let pop = $state.raw<Aberto | null>(null);

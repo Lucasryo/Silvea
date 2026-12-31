@@ -2,6 +2,8 @@
   import { pede, recado } from '../../nucleo/api';
   import { uuid7 } from '../../nucleo/id';
   import AchaPaciente from '../../pecas/AchaPaciente.svelte';
+  import DeHoje from '../../pecas/DeHoje.svelte';
+  import Rosto from '../../pecas/Rosto.svelte';
   import Icone from '../../pecas/Icone.svelte';
   import type { Origem } from '../../pecas/lugar';
   import Pop from '../../pecas/Pop.svelte';
@@ -52,7 +54,10 @@
 <Pop capa={x ? undefined : 'paciente'} titulo={x ? `${x.paciente.nome}, ${x.box}` : 'Internar'} {de} tipo="gaveta" largura={480} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => guarda(e, fecha)}>
-      {#if !x && !paciente}<AchaPaciente escolhido={quem} onescolhe={(p) => (quem = p && { id: p.id, nome: p.nome_social ?? p.nome })} foco />{/if}
+      {#if !x && !paciente}
+        {#if quem}<p class="linha sobe"><Rosto nome={quem.nome} t={36} /><b class="cresce corta">{quem.nome}</b><button type="button" class="bt solto" onclick={() => (quem = null)}>Trocar</button></p>
+        {:else}<AchaPaciente escolhido={null} onescolhe={(p) => (quem = p && { id: p.id, nome: p.nome_social ?? p.nome })} foco /><DeHoje limite={3} onescolhe={(p) => (quem = p)} />{/if}
+      {/if}
       <div class="campo"><label for="box-{id}">Box</label><input id="box-{id}" class="entrada" bind:value={box} maxlength="40" autocomplete="off" />
         {#if livres.length}<div class="linha quebra">{#each livres as b (b)}<button type="button" class="pilula" aria-pressed={box === b} onclick={() => (box = b)}>{b}</button>{/each}</div>{/if}</div>
       <label class="campo"><span>Por que fica</span><textarea class="entrada" rows="2" bind:value={motivo} maxlength="500"></textarea></label>
