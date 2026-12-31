@@ -145,10 +145,13 @@ export function diaDela(itens: ItemReceita[], hoje: string): { horas: { h: numbe
   return { horas: [...por].sort((a, b) => a[0] - b[0]).map(([h, toma]) => ({ h, toma })), notas };
 }
 
-/** Separa o remédio e o jeito de tomar de uma frase da evolução. */
+const COM_VERBO = /\b(?:renovo|renovar|prescrevo|prescrever|receito|receitar|in[ií]cio|iniciar)\s+(?:o |a |uso de )?(\p{L}[\p{L}-]{3,}(?:\s+\p{L}(?=\s|$))?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)[\s,:]*(.*)$/iu;
+/** Separa o remédio e o jeito de tomar de uma frase da evolução. Em "Ibuprofeno 400 mg de 8 em 8 horas, início hoje", o remédio é o do começo. */
 export function doTexto(frase: string): { nome: string; como: string } | null {
-  const m = /\b(?:renovo|renovar|prescrevo|prescrever|receito|receitar|in[ií]cio|iniciar)\s+(?:o |a |uso de )?(\p{L}[\p{L}-]{3,}(?:\s+\p{L}(?=\s|$))?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)[\s,:]*(.*)$/iu.exec(frase.trim());
-  return m ? { nome: m[1]!.trim(), como: m[2]!.replace(/[.;]\s*$/, '').trim() } : remedioSolto(frase);
+  const solto = remedioSolto(frase);
+  if (solto && !COM_VERBO.test(solto.nome)) return solto;
+  const m = COM_VERBO.exec(frase.trim());
+  return m ? { nome: m[1]!.trim(), como: m[2]!.replace(/[.;]\s*$/, '').trim() } : solto;
 }
 
 const EM_USO = / pela receita de (\S+)\.$/;

@@ -45,6 +45,55 @@ describe('texto livre', () => {
   });
 });
 
+describe('o que vira item da receita', () => {
+  const sublinha = (t: string): string[] => entende(t).filter((x) => x.tipo === 'receita').map((x) => x.texto);
+  it.each([
+    'Não iniciar varfarina 5 mg 1 comprimido à noite',
+    'Evitar prescrever dipirona 500 mg de 6 em 6 horas',
+    'Suspendo varfarina 5 mg 1 comprimido à noite',
+    'Nega uso de losartana 50 mg à noite',
+    'Nega varfarina 5 mg 1 comprimido à noite',
+    'Não renovo clonazepam 2 mg',
+    'Oriento não iniciar varfarina 5 mg',
+    'Evitar, por ora, iniciar varfarina 5 mg',
+    'Prescrever dipirona 500 mg não é indicado',
+    'Varfarina 5 mg 1 comprimido à noite, suspender',
+    'Varfarina 5 mg 1 comprimido à noite, não usar mais',
+    'Losartana 50 mg 1 comprimido à noite, tomava até ontem',
+    'Dipirona 500 mg de 6 em 6 horas sem melhora',
+    'Pediu para renovar clonazepam 2 mg',
+    'Se piorar, iniciar amoxicilina 500 mg de 8 em 8 horas',
+    'Considerar iniciar varfarina 5 mg',
+    'Iniciar varfarina 5 mg?',
+    'Suspender:\nVarfarina 5 mg 1 comprimido à noite',
+    'Conduta\nNão iniciar:\nVarfarina 5 mg 1 comprimido à noite',
+  ])('frase negada, contada ou em dúvida não vira item: %s', (t) => {
+    expect(remediosDitos(t)).toEqual([]);
+    expect(sublinha(t)).toEqual([]);
+  });
+  it.each(['Iniciar fisioterapia 2 vezes por semana', 'Prescrevo fisioterapia 10 sessões', 'Iniciar exercícios em casa por 30 dias', 'Início súbito de dor há 3 dias', 'Renovo a receita', 'Iniciar dieta 1500 ml por dia'])('cuidado que não é remédio fica fora: %s', (t) => {
+    expect(remediosDitos(t)).toEqual([]);
+    expect(sublinha(t)).toEqual([]);
+  });
+  it.each([
+    ['Iniciar losartana 50 mg 1 comprimido à noite', 'Losartana 50 mg'],
+    ['Inicio amoxicilina de 8 em 8 horas por 7 dias', 'Amoxicilina'],
+    ['Renovo losartana', 'Losartana'],
+    ['Prescrevo dipirona 500 mg de 6 em 6 horas se dor, não passar de 4 por dia', 'Dipirona 500 mg'],
+    ['Prescrevo doxiciclina 100 mg de 12 em 12 horas, evitar sol', 'Doxiciclina 100 mg'],
+    ['Ibuprofeno 400 mg de 8 em 8 horas, não tomar em jejum', 'Ibuprofeno 400 mg'],
+    ['Ibuprofeno 400 mg de 8 em 8 horas por 5 dias, início hoje', 'Ibuprofeno 400 mg'],
+  ])('o que foi prescrito continua: %s', (t, nome) => {
+    expect(remediosDitos(t)).toEqual([t]);
+    expect(sublinha(t)).toEqual([nome]);
+  });
+  it('a negação de antes da vírgula não apaga o que se prescreve depois dela', () => {
+    expect(remediosDitos('Nega alergias, prescrevo amoxicilina 500 mg de 8 em 8 horas')).toEqual(['prescrevo amoxicilina 500 mg de 8 em 8 horas']);
+    expect(remediosDitos('Não renovo losartana 50 mg, prescrevo captopril 25 mg')).toEqual(['prescrevo captopril 25 mg']);
+    expect(sublinha('Não renovo losartana 50 mg, prescrevo captopril 25 mg')).toEqual(['Captopril 25 mg']);
+  });
+});
+
 describe('lacunas', () => {
   it('anda, dá a volta e volta para trás', () => {
     const t = 'a ___ b ____ c';
