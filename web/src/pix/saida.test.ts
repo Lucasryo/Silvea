@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sessao } from '../nucleo/sessao.svelte';
 import type { Eu } from '../nucleo/tipos';
 import type { Aberta, Balcao } from './chave';
+import Saiu from '../painel/Saiu.svelte';
 import FaltaReceber from './FaltaReceber.svelte';
 import PopReceber from './PopReceber.svelte';
 
@@ -91,4 +92,15 @@ it('quem terminou e não pagou aparece com o valor, e quem está quite não', as
   expect(texto()).toMatch(/Receber R\$\s400/);
   expect(texto()).toContain('Saiu às 10:00');
   expect(texto()).not.toContain('Caio Prado');
+});
+it('a última pessoa a pagar some da lista, e o recibo dela continua na tela', async () => {
+  sairam = [{ id: 'v1', profissional_id: 'x', terminou_em: '2026-12-27T13:00:00Z', conta: balcao() }];
+  janela = mount(Saiu, { target: document.body, props: { onabre: () => {} } });
+  await toca('Receber R$');
+  await toca('Dinheiro');
+  sairam = [];
+  const recebe = await vi.waitUntil(() => [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find((b) => !b.disabled && b.textContent.trim().startsWith('Receber R$')), { timeout: 10_000 });
+  recebe.click();
+  await vi.waitUntil(() => gravou.length && !texto().includes('Saiu às'), { timeout: 10_000 });
+  expect(texto()).toMatch(/400 recebidos/);
 });
