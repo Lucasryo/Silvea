@@ -75,7 +75,6 @@ async fn dias_de_uso(tx: &mut Tx, ids: &[Uuid]) -> Resposta<HashMap<Uuid, [i64; 
     Ok(m)
 }
 
-/// Junta à linha o que ela alcança e quanto usa.
 /// Se cada uma pagou o mês, o que ficou de meses antes e quantos chamados ainda esperam a Silvea.
 /// Sem mês é quem ainda não paga: está chegando, ou nunca fez o primeiro pagamento.
 async fn em_dia(tx: &mut Tx, ids: &[Uuid]) -> Resposta<HashMap<Uuid, J<Value>>> {
@@ -102,6 +101,7 @@ async fn em_dia(tx: &mut Tx, ids: &[Uuid]) -> Resposta<HashMap<Uuid, J<Value>>> 
     Ok(l.into_iter().collect())
 }
 
+/// Junta à linha o que ela alcança, quanto usa e se está em dia.
 async fn completas(tx: &mut Tx, l: &[Linha], base: &str) -> Resposta<Vec<Value>> {
     let ids: Vec<Uuid> = l.iter().map(|c| c.id).collect();
     let regua = Regua::le(tx, Some(&ids)).await?;
