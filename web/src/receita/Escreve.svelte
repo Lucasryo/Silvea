@@ -193,7 +193,7 @@
       {#if r.minha}
         {#await import('./NaFarmacia.svelte') then { default: NaFarmacia }}<NaFarmacia folhas={r.dados.folhas ?? []} />{/await}
         {#await import('../cadastro/Falta.svelte') then { default: Falta }}<Falta paciente={p.id} {nome} papel="a receita" />{/await}
-        <div class="linha">
+        <div class="linha assina">
           <button class="bt tinta cresce assinar" data-mao-fim disabled={!r.linhas.length} onclick={(e) => { const de = origemDe(e); void r.guardaTudo().then(() => (pop = { q: 'assina', de })); }}>Assinar receita</button>
           <Espia>
             <button class={['bt assinar', { certo: certos === confere.length }]} aria-label="{certos} de {confere.length} conferidos">{#if certos === confere.length}{/if}{certos} de {confere.length}</button>
@@ -500,6 +500,29 @@
     }
     .mesa {
       padding: 12px;
+    }
+    /* No celular a folha é comprida e Assinar ficava duas telas abaixo: com remédio na receita, ele anda junto. */
+    .pagina .meio {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 14px;
+    }
+    .pagina aside {
+      display: contents;
+    }
+    .pagina .assina:has(.tinta:enabled) {
+      position: sticky;
+      bottom: var(--menu);
+      z-index: 4;
+      margin: 0 -16px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--linha);
+      background: var(--papel);
+    }
+    /* Com o teclado aberto a linha come a tela de quem escreve. */
+    .pagina:has(:global(input:focus), :global(textarea:focus)) .assina:has(.tinta:enabled) {
+      position: static;
     }
   }
 </style>
