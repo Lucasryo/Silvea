@@ -48,6 +48,10 @@ Valem para gente e para agente. Quem quebrar uma regra explica no pedido de muda
 - Teste que falha às vezes é defeito. Não se pula nem se desliga.
 - Mexeu em tela: `NODE_PATH=$(npm root -g) node ferramentas/robo.js --telas=agenda` anda por ela como cada cargo, nas cinco larguras e só com o teclado, num banco só dele, e sai com 1 se achar algo torto. Sem `--telas` vê o sistema inteiro. Fica fora do CI, que passa por todas as telas de outro jeito.
 
+## Agente procurando e provando
+- Prova avulsa no navegador usa `ferramentas/agente/prova.js`: acha o Playwright, entra na clínica e, se o botão não existe, para em 2 s dizendo os que existem e o caminho da foto. O modo de usar está no alto do arquivo.
+- Procure com `git grep`, nunca `grep -r` na raiz ou em `servidor`: ele lê também a pasta de compilação, de 18 GB, e leva até 2 minutos no lugar de 0,02 s.
+
 ## CI
 Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo, e "Tudo verde" espera por todos:
 1. **Regras da casa**: `node ferramentas/ci/confere.mjs`, um segundo. É a parte das skills de auditoria que uma máquina sabe conferir. Rode antes de enviar.
