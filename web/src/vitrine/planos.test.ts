@@ -8,7 +8,7 @@ const [essencial, clinica, rede] = PLANOS as [PlanoNoSite, PlanoNoSite, PlanoNoS
 const texto = (h: string): string => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** Os mesmos casos passam pelo servidor, em `servidor/silvea/src/vitrine.rs`, que tem de escrever igual. */
-const CASOS: Record<string, { planos: PlanoNoSite[]; cupom: CupomNoSite | null; empresa?: Partial<Empresa> }> = {
+const CASOS: Record<string, { planos: PlanoNoSite[]; cupom: CupomNoSite | null; empresa?: Partial<Empresa>; aberta?: boolean }> = {
   'como nasceu': { planos: PLANOS, cupom: null },
   'com preço, cupom e pessoa a mais': { planos: [{ ...essencial, preco: 19900 }, { ...clinica, ate: 5, preco: 123450, pessoa: 4900 }, { ...rede, preco: 250000, pessoa: 3990 }], cupom: { meses: 3, precos: { essencial: 15920, clinica: 98760 } }, empresa: { razao_social: 'Empresa "Inventada" & <Cia> Ltda.', cnpj: '11.222.333/0001-81', endereco: 'Rua dos Testes, 10, Cidade Fictícia', email: 'contato@silvea.exemplo', encarregado: 'Pessoa <b>Inventada</b>' } },
   'quatro planos, um sem limite e com nome torto': {
@@ -18,6 +18,7 @@ const CASOS: Record<string, { planos: PlanoNoSite[]; cupom: CupomNoSite | null; 
   },
   'um plano só, sem o Assistente nem o Pix': { planos: [plano('unico', { nome: 'Único', ate: 1, preco: 90000, fora: ['assistente', 'pix_automatico', 'repasses', 'estoque', 'vigilancia', 'api'] })], cupom: { meses: null, precos: { unico: 80000 } } },
   'frase escrita sem ponto no painel': { planos: [{ ...clinica, para: 'Para a equipe que cresce junto', resolve: 'Ninguém fecha repasse em planilha' }], cupom: null },
+  'entrada por pedido': { planos: [{ ...essencial, preco: 19900 }, clinica], cupom: null, aberta: false },
 };
 
 describe('o painel manda no site', () => {
@@ -45,6 +46,14 @@ describe('o painel manda no site', () => {
     expect(texto(cartao(rede, essencial, null))).toMatch(/E mais \d+, na comparação$/);
     expect(cartao(plano('x', { nome: '<img src=x>' }), undefined, null)).not.toContain('<img');
     expect(texto(cartao({ ...clinica, para: 'Para a equipe que cresce junto', resolve: 'Sem planilha!' }, undefined, null))).toContain('cresce junto. Sem planilha!');
+  });
+
+  it('com a entrada por pedido, nenhum botão promete assinar na hora', () => {
+    const p = pedacos({ planos: PLANOS, cupom: null, empresa: EMPRESA, aberta: false });
+    expect([p['assinar'], /Assinar (o|agora)/.test(p['cartoes-h2']! + p['cartoes-h3']!)]).toEqual(['Pedir acesso', false]);
+    // E nenhum está escrito à mão na página: todos passam pelo servidor.
+    const soltos = paginas('/', true).map(([c, h]) => [c, /data-abrir[^>]*>Assinar/.exec(h.replace(/\{\{[a-z0-9:-]+\|[\s\S]*?\|\}\}/g, ' '))?.[0]]);
+    expect(soltos.filter(([, x]) => x)).toEqual([]);
   });
 
   it('nenhum número de plano está escrito à mão: só nos lugares que o painel troca', () => {

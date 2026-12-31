@@ -26,6 +26,10 @@ pub struct Moldes {
     destaques: Destaques,
     pub compara: Vec<(String, Vec<Linha>)>,
     cartao: String,
+    assinar: String,
+    pedir: String,
+    assinar_o: String,
+    pedir_o: String,
     item: String,
     sem_preco: String,
     preco: String,
@@ -333,7 +337,14 @@ impl Moldes {
         enche(&self.preco, &[("era", &era), ("hoje", &reais(hoje)), ("quando", &texto(&quando))])
     }
 
-    fn cartao(&self, p: &Plano, vizinho: Option<&Plano>, cupom: Option<&Cupom<'_>>, h: &str) -> String {
+    fn cartao(
+        &self,
+        p: &Plano,
+        vizinho: Option<&Plano>,
+        cupom: Option<&Cupom<'_>>,
+        h: &str,
+        aberta: bool,
+    ) -> String {
         let antes = vizinho.filter(|a| self.leva(p, a));
         let mais = self.mais(p, antes);
         let abre = match antes {
@@ -343,6 +354,7 @@ impl Moldes {
         };
         let para = ponto(p.para.as_deref().unwrap_or_else(|| para_quem(p.ate)));
         let diz = p.resolve.as_deref().map_or_else(|| para.clone(), |r| format!("{para} {}", ponto(r)));
+        let botao = if aberta { &self.assinar_o } else { &self.pedir_o };
         let itens: String = mais.iter().map(|x| enche(&self.item, &[("x", &texto(x))])).collect();
         enche(
             &self.cartao,
@@ -350,6 +362,7 @@ impl Moldes {
                 ("h", h),
                 ("id", &texto(&p.id)),
                 ("nome", &texto(&p.nome)),
+                ("botao", &enche(botao, &[("nome", &texto(&p.nome))])),
                 ("classe", if p.destaque { " class=\"meio\"" } else { "" }),
                 ("tamanho", &tamanho(p.ate)),
                 ("texto", &texto(&diz)),
@@ -360,9 +373,9 @@ impl Moldes {
         )
     }
 
-    fn cartoes(&self, planos: &[Plano], cupom: Option<&Cupom<'_>>, h: &str) -> String {
+    fn cartoes(&self, planos: &[Plano], cupom: Option<&Cupom<'_>>, h: &str, aberta: bool) -> String {
         let vizinho = |i: usize| i.checked_sub(1).map(|i| &planos[i]);
-        planos.iter().enumerate().map(|(i, p)| self.cartao(p, vizinho(i), cupom, h)).collect()
+        planos.iter().enumerate().map(|(i, p)| self.cartao(p, vizinho(i), cupom, h, aberta)).collect()
     }
 
     fn celula(&self, p: &Plano, m: Option<&str>) -> String {
@@ -456,6 +469,9 @@ impl Moldes {
             format!("<script type=\"application/json\" id=\"oferta\">{oferta}</script>\n    "),
         );
         self.empresa(&s.dados, &mut v);
+        // Com a entrada por pedido, o botão não promete assinar na hora.
+        let aberta = s.oferta["aberta"] != false;
+        v.insert("assinar", if aberta { &self.assinar } else { &self.pedir }.clone());
         // Sem plano nenhum no painel, não há o que contar: fica a reserva.
         if s.planos.is_empty() {
             return v;
@@ -463,8 +479,8 @@ impl Moldes {
         let cupom = cupom_de(&s.oferta);
         let cupom = cupom.as_ref();
         v.extend(frases(&s.planos));
-        v.insert("cartoes-h2", self.cartoes(&s.planos, cupom, "h2"));
-        v.insert("cartoes-h3", self.cartoes(&s.planos, cupom, "h3"));
+        v.insert("cartoes-h2", self.cartoes(&s.planos, cupom, "h2", aberta));
+        v.insert("cartoes-h3", self.cartoes(&s.planos, cupom, "h3", aberta));
         v.insert("tabela", self.comparacao(&s.planos));
         let pix = v.get("pix-onde").filter(|t| !t.is_empty());
         let pix = pix.map(|t| enche(&self.pix, &[("x", &texto(t))])).unwrap_or_default();
@@ -528,7 +544,7 @@ pub mod testes {
             let site = DoSite {
                 dados: um(&c["empresa"]),
                 planos: c["planos"].as_array().unwrap().iter().map(plano).collect(),
-                oferta: json!({ "faixa": { "cupom": c["cupom"] }, "entrada": null }),
+                oferta: json!({ "faixa": { "cupom": c["cupom"] }, "entrada": null, "aberta": c["aberta"] }),
             };
             let saiu = moldes.pedacos(&site);
             for (nome, diz) in c["sai"].as_object().unwrap() {
