@@ -350,6 +350,36 @@ mod testes {
         ouvinte.abort();
     }
 
+    /// Conferir quem pergunta grava a presença. Com novidade à espera, é uma conferência só até a resposta.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn cada_pergunta_confere_uma_vez(dono: PgPool) {
+        let b = banca(dono).await;
+        let h = horario(&b, 0, true, "0 minutes").await;
+        let mut cel = link(&b, 0, h).await;
+        celular(&b, &mut cel, "/p/chegada", json!({})).await;
+        let passe = texto(&aceita(&b, &mut cel).await.1["passe"]);
+        let a = atende(&b, 0, h).await;
+        let (_, e) = equipe(&b, 0, Profissional, &format!("/atendimentos/{a}/video"), json!({})).await;
+        let (sala, dela) = (texto(&e["sala"]["id"]), texto(&e["passe"]));
+        let s = json!({ "passe": passe, "sinais": [{ "oferta": 1 }] });
+        assert_eq!(celular(&b, &mut cel, "/p/video/sinais", s).await.0, 204);
+        sqlx::raw_sql(
+            "create sequence conferidas; \
+             create function conta_conferida() returns trigger language plpgsql security definer as $$ \
+               begin perform nextval('conferidas'); return null; end $$; \
+             create trigger z_conta after update of visto_equipe on videos for each row execute function conta_conferida()",
+        )
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        let o = json!({ "passe": dela, "depois": 0, "versao": e["sala"]["versao"] });
+        let r = equipe(&b, 0, Profissional, &format!("/videos/{sala}/ouvir"), o).await;
+        assert_eq!((r.0, &r.1["sinais"]), (200, &json!([{ "oferta": 1 }])), "{}", r.1);
+        let vezes: (i64, bool) =
+            sqlx::query_as("select last_value, is_called from conferidas").fetch_one(&b.dono).await.unwrap();
+        assert_eq!(vezes, (1, true));
+    }
+
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
     async fn so_entra_quem_atende_e_so_o_ultimo_aparelho_de_cada_lado(dono: PgPool) {
         let b = banca(dono).await;
