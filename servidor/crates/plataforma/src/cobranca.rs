@@ -294,16 +294,19 @@ pub fn do_mes_ou_hoje(t: Option<&str>) -> Resposta<Date> {
 pub async fn do_mes(State(casa): State<Casa>, _q: Quem, Busca(f): Busca<DoMes>) -> Resposta<Json<Value>> {
     let mes = do_mes_ou_hoje(f.mes.as_deref())?;
     let mut tx = casa.tx().await?;
+    // O mês que o cartão já pagou venceu no dia em que ele cobrou, e não no do contrato.
     let itens: J<Value> = sqlx::query_scalar(
         "select coalesce(jsonb_agg(x order by x.vence, x.nome), '[]') from ( \
            select c.id, c.nome, k.responsavel, k.telefone, k.email, k.situacao as contrato, p.nome as plano, \
              coalesce(f.valor, receita_vale(c.id, v.vence), coalesce(k.valor, p.preco) + k.a_mais_valor) as valor, k.valor is not null as combinado, \
-             v.vence, coalesce(f.situacao, 'aberta') as situacao, f.em, f.como, \
+             coalesce(q.de, v.vence) as vence, coalesce(f.situacao, 'aberta') as situacao, f.em, f.como, \
              coalesce(f.versao, 0) as versao, \
              exists (select from assinaturas a where a.clinica_id = k.clinica_id and a.situacao in ('marcada', 'ativa', 'atrasada')) as sozinha \
            from contratos k join clinicas c on c.id = k.clinica_id join planos p on p.id = k.plano_id \
            cross join lateral (select mensalidade_vence(k.clinica_id, $1) as vence) v \
            left join plataforma_faturas f on f.clinica_id = k.clinica_id and f.mes = $1 \
+           left join lateral (select min(y.de) as de from assinatura_faturas y where y.clinica_id = k.clinica_id and y.situacao = 'paga' \
+             and f.situacao = 'paga' and date_trunc('month', y.de)::date = $1) q on true \
            where f.mes is not null or (k.situacao in ('ativa','atencao','suspensa') and not k.a_pagar \
              and k.desde < ($1 + interval '1 month')::date)) x",
     )
