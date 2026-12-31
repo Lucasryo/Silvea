@@ -497,6 +497,40 @@ pub async fn tira(
 }
 
 /// Muda a situação e põe o trabalho para andar. Só passa quem viu a versão de agora.
+/// Só uma anda por vez, e a trava é do banco. A que está aberta sem nenhum arquivo, que "Trazer mais" deixa para trás, não
+/// é de ninguém e a tela dela não tem como desistir: sai aqui. Com arquivo, quem decide é a pessoa.
+async fn abre_caminho(tx: &mut Tx, id: Uuid) -> Resposta<()> {
+    let outra: Option<(Uuid, String)> = sqlx::query_as(
+        "select id, situacao from mudancas where situacao not in ('pronta','desfeita') and id <> $1 for update",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((outra, situacao)) = outra else { return Ok(()) };
+    let saiu = sqlx::query(
+        "delete from mudancas m where id = $1 and situacao = 'chegando' \
+         and not exists (select 1 from mudanca_arquivos a where a.clinica_id = m.clinica_id and a.mudanca_id = m.id)",
+    )
+    .bind(outra)
+    .execute(&mut **tx)
+    .await?;
+    if saiu.rows_affected() > 0 {
+        return Ok(());
+    }
+    Err(outra_aberta(matches!(situacao.as_str(), "chegando" | "conferida")))
+}
+
+fn outra_aberta(espera_gente: bool) -> Erro {
+    Erro::conflito(
+        "outra_aberta",
+        if espera_gente {
+            "Há outra mudança aberta. Termine ou desista dela antes de desfazer esta."
+        } else {
+            "Outra mudança está andando agora. Espere ela terminar para desfazer esta."
+        },
+    )
+}
+
 async fn vira(tx: &mut Tx, id: Uuid, versao: i32, de: &[&str], para: &str) -> Resposta<()> {
     let (agora, v): (String, i32) =
         sqlx::query_as("select situacao, versao from mudancas where id = $1 for update")
@@ -510,11 +544,19 @@ async fn vira(tx: &mut Tx, id: Uuid, versao: i32, de: &[&str], para: &str) -> Re
     if !de.contains(&agora.as_str()) {
         return Err(Erro::conflito("passo_errado", "A mudança não está neste passo."));
     }
+    if agora == "pronta" {
+        abre_caminho(tx, id).await?;
+    }
     sqlx::query("update mudancas set situacao = $2, vivo_em = now(), versao = versao + 1 where id = $1")
         .bind(id)
         .bind(para)
         .execute(&mut **tx)
-        .await?;
+        .await
+        .map_err(|e| match &e {
+            // Alguém abriu outra neste instante.
+            sqlx::Error::Database(d) if d.constraint() == Some("mudanca_aberta") => outra_aberta(true),
+            _ => e.into(),
+        })?;
     Ok(())
 }
 
