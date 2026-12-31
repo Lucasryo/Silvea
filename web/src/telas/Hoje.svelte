@@ -26,7 +26,6 @@
   import Saiu from '../painel/Saiu.svelte';
   import { pal } from '../areas/palavras.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import PopLink from '../pecas/PopLink.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import Retornos from '../agenda/Retornos.svelte';
 
@@ -135,7 +134,7 @@
     <!-- svelte-ignore state_referenced_locally -->
     {const x = pop}
     {#if x.q === 'horario'}{#await import('../agenda/PopCompromisso.svelte') then { default: PopCompromisso }}<PopCompromisso id={x.id} de={x.de} onfecha={() => { some(x); void f.busca(); if (x.volta && !pop) fechar(x.de); }} onmuda={(id) => { pedidos.muda = id; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />{/await}
-    {:else if x.q === 'celular'}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />
+    {:else if x.q === 'celular'}{#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />{/await}
     {:else if x.q === 'fecha'}{#if Fecha}<Fecha de={x.de} onfecha={() => some(x)} onabre={(c, de) => (pop = { q: 'horario', id: c.id, de, volta: true })} onmensagens={(de) => (pop = { q: 'mensagens', de })} />{/if}
     {:else if x.q === 'receber'}{#await import('../interno/PopReceber.svelte') then { default: PopReceber }}<PopReceber id={x.id} de={x.de} onfecha={() => some(x)} onpronto={f.busca} />{/await}
     {:else if x.q === 'pin'}{#await import('../acesso/PopSegredo.svelte') then { default: PopSegredo }}<PopSegredo que="pin" de={x.de} onfecha={() => some(x)} />{/await}

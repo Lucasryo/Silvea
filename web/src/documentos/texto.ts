@@ -3,6 +3,9 @@ import { pal } from '../areas/palavras.svelte';
 import { lista, plural, semAcento } from '../nucleo/texto';
 import type { AreaId } from '../areas/tipos';
 import type { DocumentoCurto, ModeloDocumento, QuemAssina, SituacaoDocumento } from '../nucleo/tipos';
+import { chave, clinico } from './nome';
+
+export { chave, clinico };
 
 export type Pedaco = { t: string } | { campo: string };
 export function pedacos(texto: string): Pedaco[] {
@@ -11,8 +14,6 @@ export function pedacos(texto: string): Pedaco[] {
     .filter(Boolean)
     .map((x) => (/^\[[^\]\n]+\]$/.test(x) ? { campo: x.slice(1, -1) } : { t: x }));
 }
-/** `[Hora de saída]` e `hora de saida` são o mesmo campo, aqui e no servidor. */
-export const chave = (nome: string): string => semAcento(nome.trim()).replace(/\s+/g, ' ');
 /** O servidor põe nome, data e quem assina: ninguém troca. As horas e a ficha do animal ele sugere. */
 const FIXOS = ['nome do paciente', 'nome social', 'nascimento', 'cpf', 'data', 'profissional', 'registro', 'clinica', 'nome do animal', 'nome do tutor', 'cpf do tutor'];
 const HORAS = ['hora de chegada', 'hora de saida'];
@@ -95,7 +96,6 @@ export const asMesmas = (faltam: string[], campos: Record<string, string>): [str
   faltam.flatMap((n) => { const v = campos[chave(n)]?.trim(); return v && !fixo(n) && !ehHora(n) ? [[n, v] as [string, string]] : []; });
 
 export const ASSINA: Record<QuemAssina, string> = { profissional: 'Profissional', recepcao: 'Recepção', get paciente() { return pal.Dono; }, get os_dois() { return `Profissional e ${pal.dono}`; } };
-export const clinico = (m: Pick<ModeloDocumento, 'assina' | 'tipo'>): boolean => m.assina === 'profissional' || m.assina === 'os_dois' || ['atestado', 'exame', 'encaminhamento'].includes(m.tipo);
 
 /** O que se diz do modelo na lista: quanto ele pergunta e se o texto ainda pede leitura. */
 export const pedeQuanto = (m: Pick<ModeloDocumento, 'perguntas' | 'conferir'>): string => `${m.perguntas.length ? `Pergunta ${plural(m.perguntas.length, 'coisa', 'coisas')}` : 'Preenche sozinho'}${m.conferir ? '. Texto a conferir' : ''}`;
