@@ -101,6 +101,8 @@ Cada pessoa confirma o próprio e-mail em Minha conta, com um código de seis n�
 - **Mudar o plano** (pedido do cliente em 30/12/2026): em Meu plano, quem já assina muda de plano ou põe pessoas a mais, e lê antes quanto sai agora, quanto fica por mês e desde quando. Se a mensalidade sobe, vale na hora e o cartão paga só a diferença dos dias que faltam; se o cartão não passa, nada muda. Se desce, vale na próxima cobrança, e até lá dá para desistir. A vaga só abre com o pagamento.
 - **O limite conta todas as pessoas com acesso,** recepção também, e quem barra é o banco. Quem bate no limite ao criar um acesso já tem ali o caminho para aumentar o plano.
 - **Telas vazias que ensinam:** Hoje, Agenda, Pacientes, Atendimento, Caixa, Relatórios, Direção, Estoque, Orçamentos, Documentos e Retorno mostram um desenho vivo do que vão ser e um botão que dá o primeiro passo. Ver com exemplo escreve nomes inventados só no desenho, nunca nos números da clínica.
+- **Primeiro dia:** o horário, os preços e o primeiro paciente, cada um já preenchido para a profissão e confirmado num toque; por fim, o que sai nos papéis, com o registro no conselho. Quem trabalha com equipe tem mais um passo, o de chamar as pessoas. Dá para ir para a agenda a qualquer hora e voltar depois.
+- **Termos novos:** quando o texto muda, quem cuida do sistema lê em três frases o que ficou diferente e aceita, uma vez, sem parar o trabalho.
 
 Quanto devolve: a clínica que decidiu à noite começa à noite, sem reunião marcada nem ninguém digitando por ela.
 

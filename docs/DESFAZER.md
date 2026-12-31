@@ -460,6 +460,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /assinatura/mudar/conta` | Só faz a conta da troca de plano. |
 | `POST /assinatura/mudar` | A marcada se desiste na mesma tela. A que subiu já foi paga: mudar de novo é outra troca. |
 | `DELETE /assinatura/mudar` | Mudar outra vez marca de novo. |
+| `POST /termos/aceitar` | O aceite é prova, com a versão, a hora e quem aceitou. |
 | `POST /assinatura/cupom` | Só guarda o cupom para quando assinar, e tirar é na mesma tela. |
 | `DELETE /assinatura/cupom` | Digitar de novo guarda outra vez. |
 | `POST /assinatura/portal` | Só abre a página do cartão e dos recibos. |

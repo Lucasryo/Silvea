@@ -140,6 +140,8 @@ Só [ConfigurarModulos], e tudo responde também com a clínica só para leitura
 - `POST /assinatura/cupom` `{codigo}`: guarda o cupom com a clínica, no lugar do que houver, e devolve o mesmo do `GET`, já com os preços. Maiúscula, espaço e traço não importam. 422 `cupom_nao_vale`, sem dizer por quê; 409 `ja_assina`, `cupom_ja_usado`; 429. `DELETE /assinatura/cupom` tira e devolve o mesmo. Desconto que alguém da Silvea deu à clínica não soma com cupom: vale o que foi dado.
 - `POST /assinatura/conferir`: pergunta agora e devolve o mesmo do `GET`. Vinte por minuto. Quem cobra fora do ar: sai o que já se sabe.
 - `POST /assinatura/portal` → `{ir}`: trocar o cartão, ver recibos, cancelar. 409 `sem_assinatura`; 503 `cobranca_fora`.
+- `GET /termos` → `{versao, novos, mudou: [frase], partes: [[titulo, texto]]}`. `novos` só quando alguém da clínica já aceitou uma versão mais velha, ao abrir, ao assinar ou ao mudar de plano, e ninguém aceitou a de agora. `mudou` sai de `web/src/vitrine/termos-mudancas.json`, com tudo o que mudou desde aquele aceite.
+- `POST /termos/aceitar` `{versao}` → 204. Guarda a versão, a hora e quem aceitou, e entra no histórico. 409 `termos_mudaram`.
 - `GET /eu` traz `assinatura: {situacao, atrasada_desde, leitura_em, cancela_em}` ou nulo, e `teste` fica nulo para quem já assinou. `a_pagar`: a clínica espera o primeiro pagamento; a tela pede só isso, e tudo solta quando ele entra.
 - `POST /chega/cobranca/stripe`, só em `abrir.<base>`: o aviso de quem cobra, conferido pela assinatura do corpo. 200 mesmo repetido ou de cliente desconhecido; 400 sem assinatura certa; 404 com a cobrança desligada ou em outro endereço.
 

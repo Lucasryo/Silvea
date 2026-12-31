@@ -151,6 +151,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
         Sem("A marcada se desiste na mesma tela. A que subiu já foi paga: mudar de novo é outra troca."),
     ),
     ("DELETE", "/assinatura/mudar", Sem("Mudar outra vez marca de novo.")),
+    ("POST", "/termos/aceitar", Sem("O aceite é prova, com a versão, a hora e quem aceitou.")),
     ("POST", "/assinatura/cupom", Sem("Só guarda o cupom para quando assinar, e tirar é na mesma tela.")),
     ("DELETE", "/assinatura/cupom", Sem("Digitar de novo guarda outra vez.")),
     ("POST", "/assinatura/portal", Sem("Só abre a página do cartão e dos recibos.")),
