@@ -15,6 +15,11 @@ export function segueAgenda(): void {
     untrack(() => agenda.liga());
     return () => agenda.desliga();
   });
+  // Virou o dia com a tela aberta: na segunda-feira, a semana nova ainda não está na memória, e o dia pareceria vazio.
+  $effect(() => {
+    const hoje = sessao.hoje;
+    if (ve) untrack(() => agenda.leu(hoje) || agenda.traz(hoje));
+  });
   $effect(() => {
     if (!edita) return;
     untrack(() => vagas.liga());

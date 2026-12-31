@@ -94,6 +94,29 @@ fn deve(v: &Value) -> bool {
     tem("abertas") || tem("feitos") || (v["convenio"].is_null() && v["preco"].as_i64().is_some_and(|p| p > 0))
 }
 
+/// Quem passou por dois profissionais no mesmo dia tem as contas dela nas duas visitas. Na lista, cada conta fica numa
+/// só: a visita que a fez, ou a mais nova. Senão a soma do que falta receber dobra.
+fn uma_vez_so(contas: &mut [(Uuid, Value)]) {
+    let abertas = |v: &Value| v["abertas"].as_array().cloned().unwrap_or_default();
+    let mut vistas: Vec<Value> = contas
+        .iter()
+        .flat_map(|(_, v)| abertas(v))
+        .filter(|a| a["daqui"] == true)
+        .map(|a| a["id"].clone())
+        .collect();
+    for (_, v) in contas {
+        let mut ficam = abertas(v);
+        ficam.retain(|a| {
+            let nova = !vistas.contains(&a["id"]);
+            if nova {
+                vistas.push(a["id"].clone());
+            }
+            nova || a["daqui"] == true
+        });
+        v["abertas"] = json!(ficam);
+    }
+}
+
 #[derive(FromRow)]
 struct Saiu {
     id: Uuid,
@@ -117,7 +140,9 @@ pub async fn saida(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
     .await?;
     let ids: Vec<Uuid> = foram.iter().map(|x| x.id).collect();
     let mut contas = das_visitas(&mut tx, &s.clinica.fuso, &ids).await?;
+    contas.sort_by_key(|(id, _)| ids.iter().position(|x| x == id));
     tx.commit().await?;
+    uma_vez_so(&mut contas);
     contas.retain(|(_, v)| deve(v));
     let itens: Vec<Value> = foram
         .into_iter()

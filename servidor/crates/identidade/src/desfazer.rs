@@ -128,6 +128,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ),
     ("POST", "/eu/email/codigo", Sem("Só manda o código para o e-mail da pessoa.")),
     ("POST", "/eu/email/confirmar", Sem("Diz que o e-mail é da pessoa. Mudou o e-mail, confirma o novo.")),
+    ("POST", "/eu/email/link", Sem("Diz que o e-mail é da pessoa. Mudou o e-mail, confirma o novo.")),
     (
         "POST",
         "/teste/visto",

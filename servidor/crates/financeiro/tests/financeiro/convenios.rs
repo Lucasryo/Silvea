@@ -830,6 +830,47 @@ async fn o_que_veio_curto_e_voltou_chega_a_quem_atendeu(dono: PgPool) {
     assert_eq!(b.uma_glosa().await["situacao"], "aberta");
 }
 
+/// Dois aparelhos dizem ao mesmo tempo que o resto chegou. Os dois leram a recusa aberta, e o dinheiro é um só.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dois_aparelhos_recebem_o_resto_uma_vez_so(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(Some("Cedro Saúde")).await;
+    let id = b.acaba().await["id"].clone();
+    p.certo(Gerencia, "POST", &b.r("/receber"), json!({ "linhas": [{ "id": id, "pago": 30_000 }] })).await;
+    let g = b.uma_glosa().await;
+    let r = rota("/glosas/{}", &g);
+    let volta = json!({ "versao": g["versao"], "acao": "recuperar", "valor": 10_000 });
+    // A fila do repasse segura os dois no mesmo ponto: já leram, e ainda não gravaram.
+    let mut fila = p.b.dono.begin().await.unwrap();
+    sqlx::query("select fila_do_repasse($1)").bind(p.b.casas[0].id).execute(&mut *fila).await.unwrap();
+    let solta = async {
+        for _ in 0..200 {
+            let esperam: i64 = sqlx::query_scalar(
+                "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+            )
+            .fetch_one(&p.b.dono)
+            .await
+            .unwrap();
+            if esperam == 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        fila.commit().await.unwrap();
+    };
+    let pede = || p.b.pede(0, Gerencia, "PATCH", &r, Some(volta.clone()));
+    let (um, dois, ()) = tokio::join!(pede(), pede(), solta);
+    let mut deram = [um.0.as_u16(), dois.0.as_u16()];
+    deram.sort_unstable();
+    assert_eq!(deram, [200, 409], "{} {}", um.1, dois.1);
+    assert_eq!(
+        p.conta("select count(*) from lancamentos where descricao like '%diferença recebida'").await,
+        1
+    );
+    assert_eq!(b.uma_glosa().await["recuperado"], 10_000);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_sessao_do_pacote_nao_vira_outra_conta(dono: PgPool) {
     let b = monta(dono).await;

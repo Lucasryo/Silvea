@@ -5,9 +5,10 @@ export const semAcento = (t: string): string => t.toLowerCase().normalize('NFD')
 const TITULO = /^(dra?\.|enf\.|prof\.|profa\.)\s+/i;
 /** `Dra. Marina Falcão` vira `Marina`. */
 export const primeiro = (nome: string): string => nome.replace(TITULO, '').split(' ')[0] ?? nome;
+/** Só letra ou número conta: "Maria (mãe)" é `MM`, e o desenho antes do nome, que vem da agenda do celular, fica de fora. */
 export function iniciais(nome: string): string {
-  const p = nome.replace(TITULO, '').split(/\s+/).filter(Boolean);
-  return ((p[0]?.[0] ?? '') + (p.length > 1 ? (p[p.length - 1]![0] ?? '') : '')).toUpperCase();
+  const p = nome.replace(TITULO, '').split(/\s+/).flatMap((x) => /[\p{L}\p{N}]/u.exec(x)?.[0] ?? []);
+  return ((p[0] ?? '') + (p.length > 1 ? p[p.length - 1]! : '')).toUpperCase();
 }
 export const plural = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`;
 /** Junta com vírgula e `e` no fim. */

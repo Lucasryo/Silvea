@@ -67,8 +67,16 @@ pub fn emissor() -> recibos::Porta {
     Arc::new(recibos::Desligado)
 }
 
+/// A página vai sempre inteira. Pela data, a de uma versão mais antiga parece que não mudou: depois de voltar atrás, o
+/// navegador ficaria com a página da versão que saiu, que pede peça que não existe mais, e a tela não abriria.
+fn sem_data(mut p: Request<Body>) -> Request<Body> {
+    p.headers_mut().remove(header::IF_MODIFIED_SINCE);
+    p
+}
+
 pub fn todas(app: App, web: &str, ia: Ia) -> Router {
     let motor = motor();
+    let vitrine = plataforma::Vitrine::nova(&app);
     let api = Router::new()
         .merge(identidade::rotas())
         .merge(agenda::rotas())
@@ -97,7 +105,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(plataforma::rota_do_tropeco())
         .merge(plataforma::rotas_da_assinatura(&app))
         .merge(plataforma::rotas_da_abertura(&app))
-        .merge(plataforma::rota_da_oferta(&app))
+        .merge(plataforma::rota_da_oferta(vitrine.clone()))
         .fallback(async || Erro::NaoEncontrado)
         .layer(from_fn_with_state((app.clone(), motor.clone()), desfazer::camada))
         .layer(from_fn_with_state(app.clone(), admite))
@@ -129,6 +137,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("no-cache"),
             ))
+            .map_request(sem_data)
             .service(ServeDir::new(web).precompressed_br().precompressed_gzip().fallback(
                 ServeFile::new(format!("{web}/index.html")).precompressed_br().precompressed_gzip(),
             ));
@@ -146,7 +155,13 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
                 }))
             },
         ))
-        .service(ServeDir::new(format!("{web}/pecas")).precompressed_br().precompressed_gzip());
+        // Quem está com a tela aberta desde antes da troca ainda pede as peças da versão que saiu: o `troca.sh` guarda ao lado.
+        .service(
+            ServeDir::new(format!("{web}/pecas"))
+                .precompressed_br()
+                .precompressed_gzip()
+                .fallback(ServeDir::new(format!("{web}-antes")).precompressed_br().precompressed_gzip()),
+        );
 
     // As imagens dos e-mails: abrem sem entrar e dentro do correio de quem recebeu, que é outro site. O arquivo é o mesmo
     // para todos, e carta antiga continua pedindo o dela: troca de capa ganha nome novo, e o de antes fica.
@@ -171,6 +186,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
             HeaderValue::from_static("no-cache"),
         ))
         .layer(SetResponseHeaderLayer::overriding(abridor.clone(), HeaderValue::from_static("unsafe-none")))
+        .map_request(sem_data)
         .service(ServeFile::new(format!("{web}/index.html")).precompressed_br().precompressed_gzip());
 
     let fixo = |nome: HeaderName, v: &'static str| {
@@ -179,7 +195,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
     let seguro = app.config.cookie_seguro;
     let recusas = app.clone();
     let paginas = from_fn_with_state(app.clone(), visita);
-    let site = site::Site::novo(app.clone(), web);
+    let site = site::Site::novo(app.clone(), web, vitrine);
     Router::new()
         .route("/saude", get(async || "ok"))
         .route("/pronto", get(pronto))

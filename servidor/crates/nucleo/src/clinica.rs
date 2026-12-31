@@ -26,6 +26,8 @@ const LIVRES: &[&str] = &[
     "/entrar/nova-senha",
     "/sair",
     "/eu/senha",
+    // Quem parou no pagamento chega pelo link do e-mail.
+    "/eu/email/link",
     "/acessos/encerrar",
     "/levar",
     "/contador",

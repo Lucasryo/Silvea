@@ -39,6 +39,7 @@ fn cliente(nome: &str) -> NovoCliente {
         clinica: Uuid::from_u128(7),
         nome: nome.into(),
         email: Some("contato@clinica.exemplo".into()),
+        no_lugar: None,
     }
 }
 
@@ -464,6 +465,9 @@ async fn trocar_cobra_o_pedaco_que_falta_ou_nada_muda() {
     assert!(matches!(troca(&m.app, &m.c, &la, &t).await, Err(NaoTrocou::Cartao)));
     let f = m.foto(&a).await;
     assert_eq!((f.valor, f.mudanca, f.faturas.len()), (VALOR, None, 1));
+    // O fornecedor guarda a recusa: a mesma troca volta recusada, com o cartão já bom. Quem tenta de novo faz outra.
+    assert!(matches!(troca(&m.app, &m.c, &la, &t).await, Err(NaoTrocou::Cartao)));
+    let t = Troca { id: nucleo::novo_id(), ..t };
 
     // Repetir a mesma troca não cobra outra vez.
     for _ in 0..2 {

@@ -5,10 +5,11 @@ import { gotaNoToque } from './pecas/toque';
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { app } from './nucleo/app.svelte';
-import { recarrega } from './nucleo/pecaVelha';
+import { avisaVersao } from './nucleo/avisaVersao';
+import { cuidaDasPecas } from './nucleo/pecaVelha';
 import { ouveTropecos } from './nucleo/tropeco';
 
-addEventListener('vite:preloadError', () => void recarrega(Date.now(), '/', () => location.reload()));
+cuidaDasPecas('/', avisaVersao);
 ouveTropecos('/api/v1/tropeco', () => location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || location.pathname.split('/')[1] || 'inicio');
 // Em `painel` só existe a plataforma, que é outro pacote. Hoje o servidor entrega esta página lá também.
 if (location.hostname.startsWith('painel.')) location.replace('/plataforma/');

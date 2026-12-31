@@ -97,6 +97,18 @@ describe('leitura por regras', () => {
     expect(tipos('Conduta\nGlicose 98 mg. Suspender losartana 50 mg à noite. Sem dipirona 500 mg se dor')).toEqual([]);
     expect(faltas('Queixa\na\n\nExame\nb\n\nConduta\nRetorno em 15 dias\n\nOrientações\nc', entende('Retorno em 15 dias').map((x) => ({ ...x, feito: false })), 0)[0]?.texto).toBe('Retorno em 15 dias');
   });
+  it('lê o jeito curto de anotar, e não só o "solicito"', () => {
+    expect(tipos('Pedir hemograma e TSH')).toEqual(['exame:Hemograma, TSH']);
+    expect(tipos('Solicitar ultrassom de abdome')).toEqual(['exame:Ultrassom de abdome']);
+    expect(tipos('Retorno 30 dias')).toEqual(['retorno:Em 30 dias']);
+    expect(tipos('RTO: 15 dias')).toEqual(['retorno:Em 15 dias']);
+    expect(tipos('Retornar em 2 semanas')).toEqual(['retorno:Em 14 dias']);
+    expect(tipos('Iniciar losartana 50 mg')).toEqual(['receita:Losartana 50 mg']);
+    expect(remediosDitos('Dor.\nPrescrever dipirona 500 mg')).toEqual(['Prescrever dipirona 500 mg']);
+    // Recado não é pedido, e o que já passou não é retorno marcado.
+    expect(tipos('Pedir ao marido que venha junto. Pedir para ligar amanhã. Pedir à filha que traga os exames')).toEqual([]);
+    expect(tipos('Não pedir hemograma. Retorno de 30 dias da cirurgia')).toEqual([]);
+  });
   it('separa vários exames', () => {
     expect(tipos('Solicito hemograma, glicose e exame de vitamina D para o retorno')).toEqual(['exame:Hemograma, Glicose, Vitamina D']);
   });

@@ -19,6 +19,7 @@ mod clinicas;
 mod cobranca;
 mod convites;
 mod correio;
+mod dados;
 mod dev;
 mod entrar;
 mod erros;
@@ -43,8 +44,8 @@ mod situacao;
 mod termos;
 mod tropecos;
 mod uso;
+mod vitrine;
 
-pub use abertura::DO_SITE as PLANOS_DO_SITE;
 pub use assinatura::trabalha::cobra_ja;
 pub use correio::manda_ja;
 pub use sistema::{bate_ja, bate_sempre, confere_ja, limpa_ja};
@@ -64,6 +65,9 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 
 use pecas::{Prontas, Tela};
 use serde_json::Value;
+
+pub use dados::Dados;
+pub use vitrine::{DoSite, Plano as PlanoNoSite, Vitrine};
 
 pub use entrar::HORAS;
 pub use quem::COOKIE;
@@ -122,12 +126,13 @@ fn banco(app: &App) -> PgPool {
         .connect_lazy_with((*app.banco.connect_options()).clone())
 }
 
-/// Quem muda alguma coisa vê a mudança na tela seguinte, mesmo nas respostas guardadas.
+/// Quem muda alguma coisa vê a mudança na tela seguinte, mesmo nas respostas guardadas, e na próxima visita ao site.
 async fn renova(State(casa): State<Casa>, p: Request, segue: Next) -> Response {
     let muda = p.method() != Method::GET;
     let r = segue.run(p).await;
     if muda && r.status().is_success() {
         casa.prontas.esquece();
+        casa.app.mexeu_no_painel();
     }
     r
 }
@@ -142,6 +147,7 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/eu", get(entrar::eu))
         .route("/plataforma/planos", get(cobranca::planos))
         .route("/plataforma/planos/{id}", put(cobranca::muda_plano))
+        .route("/plataforma/site/planos", put(cobranca::poe_no_site))
         .route("/plataforma/clinicas", get(clinicas::lista).post(clinicas::cria))
         .route("/plataforma/clinicas/{id}", patch(clinicas::muda))
         .route("/plataforma/areas", get(areas::lista))
@@ -181,6 +187,7 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/clinicas/{id}/assinatura", post(assinatura::painel::mexe))
         .route("/plataforma/cupons", get(assinatura::cupons::lista).post(assinatura::cupons::cria))
         .route("/plataforma/cupons/{id}", put(assinatura::cupons::muda))
+        .route("/plataforma/dados", get(dados::mostra).put(dados::muda))
         .route("/plataforma/banners", get(banners::lista))
         .route("/plataforma/banners/{lugar}", put(banners::muda))
         .route("/plataforma/provedores/{id}", get(provedores::um).put(provedores::muda))
@@ -245,13 +252,13 @@ pub fn rotas_da_abertura(app: &App) -> Router<App> {
         .route("/abertura/cupom", post(abertura::cupom))
         .route("/abertura/criar", post(abertura::criar))
         .route("/abertura/pedido", post(abertura::pede))
+        .route("/abertura/achar", post(abertura::achar))
         .with_state(Casa::nova(app))
 }
 
 /// Os preços e os anúncios que o site mostra. Qualquer um lê, em qualquer endereço.
-pub fn rota_da_oferta(app: &App) -> Router<App> {
-    let o = banners::Oferta { casa: Casa::nova(app), pronta: Arc::default() };
-    Router::new().route("/oferta", get(banners::oferta)).with_state(o)
+pub fn rota_da_oferta(v: Vitrine) -> Router<App> {
+    Router::new().route("/oferta", get(vitrine::oferta)).with_state(v)
 }
 
 /// O que fica no endereço da clínica: a tela dela conta que quebrou, e a equipe dela pede ajuda.
@@ -274,6 +281,8 @@ pub fn rotas_da_assinatura(app: &App) -> Router<App> {
         .route("/assinatura/portal", post(assinatura::rotas::portal))
         .route("/assinatura/mudar", post(assinatura::mudanca::muda).delete(assinatura::mudanca::desiste))
         .route("/assinatura/mudar/conta", post(assinatura::mudanca::ve_a_conta))
+        .route("/termos", get(termos::novos))
+        .route("/termos/aceitar", post(termos::aceita))
         .route("/assinatura/cupom", post(assinatura::rotas::poe_cupom).delete(assinatura::rotas::tira_cupom))
         .layer(Extension(Casa::nova(app)))
 }

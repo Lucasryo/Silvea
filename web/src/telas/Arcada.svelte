@@ -5,7 +5,6 @@
   import { ErroApi, le, recado } from '../nucleo/api';
   import { rota } from '../nucleo/rota.svelte';
   import type { ArcadaApi, Paciente } from '../nucleo/tipos';
-  import Comeco from '../pecas/Comeco.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
   const id = $derived(rota.pedacos[0] === 'arcada' ? rota.pedacos[1] : undefined);
@@ -28,4 +27,4 @@
 {#if tudo && tudo.p.id === id}{#key id}<Boca a={tudo.a} p={tudo.p} ontroca={() => rota.vai('/arcada')} />{/key}
 {:else if erro}<Vazio titulo="Não abriu" texto={erro}><div class="linha"><button class="bt" onclick={() => rota.vai('/arcada')}>Outra pessoa</button><button class="bt tinta" onclick={() => vez++}>Tentar de novo</button></div></Vazio>
 {:else if id}<p class="pagina apoio surge" role="status">Abrindo a arcada</p>
-{:else}<Comeco titulo="De quem é a boca?" texto="Marque o que vê, compare caminhos no próprio dente e mostre o plano a cada visita." onescolhe={(p) => rota.vai(`/arcada/${p.id}`)} />{/if}
+{:else}{#await import('../pecas/Comeco.svelte') then { default: Comeco }}<Comeco titulo="De quem é a boca?" texto="Marque o que vê, compare caminhos no próprio dente e mostre o plano a cada visita." onescolhe={(p) => rota.vai(`/arcada/${p.id}`)} />{/await}{/if}

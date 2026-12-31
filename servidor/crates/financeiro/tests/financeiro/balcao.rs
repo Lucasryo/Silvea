@@ -574,6 +574,47 @@ async fn quem_saiu_sem_pagar_aparece_na_recepcao(dono: PgPool) {
     assert_eq!(p.certo(Recepcao, "GET", r, Value::Null).await["itens"], json!([]));
 }
 
+/// Passou por dois profissionais hoje, com uma conta vencida da outra vez: a lista mostra as duas visitas, e cada conta uma
+/// vez. A que nasceu numa visita fica nela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn duas_visitas_no_dia_nao_dobram_o_que_falta(dono: PgPool) {
+    let p = palco(dono).await;
+    let antes = horario(&p).await;
+    p.sql("update compromissos set encaixe = true").await;
+    let depois = horario(&p).await;
+    p.finaliza().await;
+    p.sql("update compromissos set terminou_em = now() - interval '1 minute' where encaixe").await;
+    // A conta de cada visita, e uma antiga que não é de nenhuma.
+    p.sql("update producao set situacao = 'cancelado'").await;
+    p.sql(
+        "insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, compromisso_id, criado_por) \
+         select c.clinica_id, gen_random_uuid(), 'entrada', x.nome, 'consultas', x.valor, x.vence, x.vence, c.paciente_id, \
+           case when x.nome <> 'Antiga' then c.id end, c.criado_por \
+         from compromissos c join (values ('Antes', 1000, true, current_date - 1), ('Depois', 200, false, current_date - 1), \
+           ('Antiga', 30, false, current_date - 40)) x(nome, valor, encaixe, vence) on x.encaixe = c.encaixe",
+    )
+    .await;
+    let v = p.certo(Recepcao, "GET", "/balcao/saida", Value::Null).await;
+    let l: Vec<(Value, Vec<i64>)> = v["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| {
+            let mut contas: Vec<i64> = x["conta"]["abertas"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| a["valor"].as_i64().unwrap())
+                .collect();
+            contas.sort_unstable();
+            (x["id"].clone(), contas)
+        })
+        .collect();
+    assert_eq!(l, [(json!(depois), vec![30, 200]), (json!(antes), vec![1000])], "{v}");
+    // No horário, a conta da pessoa continua inteira.
+    assert_eq!(p.balcao(&format!("/balcao/{antes}")).await["abertas"].as_array().unwrap().len(), 3);
+}
+
 /// O tratamento já foi vendido em parcelas: na visita dele, o balcão não oferece o preço da tabela outra vez.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_visita_do_orcamento_fechado_nao_se_cobra_de_novo(dono: PgPool) {

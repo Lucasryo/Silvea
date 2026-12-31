@@ -18,7 +18,7 @@
   import Vazio from '../pecas/Vazio.svelte';
   import Anota from './Anota.svelte';
   import PopTarefa from './PopTarefa.svelte';
-  import { CARGOS, conclui, marca } from './tarefas';
+  import { CARGOS, conclui, deSempre, marca } from './tarefas';
 
   /** As tarefas da pessoa por ordem do relógio, e o que ela pediu para os outros. */
   let { curta = false, nova = $bindable(null) }: { curta?: boolean; nova?: Origem | null } = $props();
@@ -141,7 +141,7 @@
     {#snippet pe(fecha)}<button class="bt tinta cresce" disabled={indo.includes(t.id)} onclick={() => { const f = t; fecha(); void feita(f); }}>Marcar como feita</button>{/snippet}
   </Pop>
 {/if}
-{#if nova}<PopTarefa de={nova} onfecha={() => (nova = null)} oncriou={() => void busca()} />{/if}
+{#if nova}<PopTarefa outra para={deSempre(v ?? [], eu)} de={nova} onfecha={() => (nova = null)} oncriou={() => void busca()} />{/if}
 
 <style>
   .anota {

@@ -10,6 +10,7 @@ use papel::{
 use serde_json::json;
 use sqlx::FromRow;
 use time::{OffsetDateTime, UtcOffset};
+use uuid::Uuid;
 
 use crate::{
     aparelhos::{Periodo, hoje},
@@ -21,6 +22,7 @@ const MAIOR: i64 = 186;
 
 #[derive(FromRow)]
 struct Turno {
+    aparelho_id: Uuid,
     aparelho: String,
     onde: Option<String>,
     faixa: Option<String>,
@@ -100,7 +102,7 @@ fn texto(t: &str, peso: u8) -> Coluna {
 /// Um quadro por aparelho, uma linha por dia: é assim que se confere uma folha de geladeira.
 fn temperaturas(l: &[Turno], fuso: UtcOffset) -> Vec<Quadro> {
     let mut sai: Vec<Quadro> = vec![];
-    for do_aparelho in l.chunk_by(|a, b| a.aparelho == b.aparelho) {
+    for do_aparelho in l.chunk_by(|a, b| a.aparelho_id == b.aparelho_id) {
         let Some(a) = do_aparelho.first() else { continue };
         let turnos: Vec<(&str, &str)> = [("manha", "Manhã"), ("tarde", "Tarde"), ("noite", "Noite")]
             .into_iter()
@@ -169,6 +171,7 @@ fn dobra(c: char) -> char {
 /// Troca cada nome, inteiro como palavra, por "um paciente".
 fn sem_nomes(t: &str, nomes: &[String]) -> String {
     let mut letras: Vec<char> = t.chars().collect();
+    let troca: Vec<char> = "um paciente".chars().collect();
     for n in nomes {
         let n: Vec<char> = n.chars().map(dobra).collect();
         if n.len() < 4 {
@@ -181,9 +184,10 @@ fn sem_nomes(t: &str, nomes: &[String]) -> String {
                 && !letras.get(i.wrapping_sub(1)).is_some_and(|c| c.is_alphanumeric())
                 && !letras.get(fim).is_some_and(|c| c.is_alphanumeric());
             if achou {
-                letras.splice(i..fim, "um paciente".chars());
+                letras.splice(i..fim, troca.iter().copied());
             }
-            i += 1;
+            // Pula o que acabou de escrever: numa ficha chamada "Paciente", a troca acharia a si mesma sem fim.
+            i += if achou { troca.len() } else { 1 };
         }
     }
     letras.into_iter().collect()
@@ -245,7 +249,7 @@ struct Tudo {
 async fn busca(tx: &mut Tx, s: &Sessao, de: Dia, ate: Dia, esteriliza: bool) -> Resposta<Tudo> {
     let fuso = &s.clinica.fuso;
     let turnos = sqlx::query_as(
-        "select a.nome as aparelho, a.onde, replace(trim_scale(a.de)::text, '.', ',') || ' a ' || replace(trim_scale(a.ate)::text, '.', ',') as faixa, \
+        "select a.id as aparelho_id, a.nome as aparelho, a.onde, replace(trim_scale(a.de)::text, '.', ',') || ' a ' || replace(trim_scale(a.ate)::text, '.', ',') as faixa, \
              t.dia, t.turno, replace(trim_scale(l.atual)::text, '.', ',') as atual, replace(trim_scale(l.minima)::text, '.', ',') as minima, \
              replace(trim_scale(l.maxima)::text, '.', ',') as maxima, l.fora, l.corrige is not null as corrigida, l.quando, u.nome as por \
          from vig_turnos($1, $2, $3) t join vig_aparelhos a on a.id = t.aparelho_id \
@@ -575,6 +579,33 @@ mod testes {
         );
         assert_eq!(sem_nomes("Jose Lima e José Lima", &n), "um paciente e um paciente");
         assert_eq!(sem_nomes("Ana trocou a semana", &n), "Ana trocou a semana");
+    }
+
+    #[test]
+    fn ficha_chamada_paciente_nao_prende_a_pasta() {
+        assert_eq!(sem_nomes("O paciente caiu.", &["Paciente".to_owned()]), "O um paciente caiu.");
+    }
+
+    #[test]
+    fn geladeira_trocada_por_outra_de_mesmo_nome_tem_o_seu_quadro() {
+        let turno = |id: u128, faixa: &str| Turno {
+            aparelho_id: Uuid::from_u128(id),
+            aparelho: "Geladeira".into(),
+            onde: None,
+            faixa: Some(faixa.into()),
+            dia: Dia(time::macros::date!(2026 - 12 - 22)),
+            turno: "manha".into(),
+            atual: None,
+            minima: None,
+            maxima: None,
+            fora: None,
+            corrigida: None,
+            quando: None,
+            por: None,
+        };
+        let q = temperaturas(&[turno(1, "2 a 8"), turno(2, "15 a 25")], UtcOffset::UTC);
+        let notas: Vec<_> = q.iter().filter_map(|q| q.nota.as_deref()).collect();
+        assert_eq!(notas, ["Faixa de 2 a 8 °C.", "Faixa de 15 a 25 °C."]);
     }
 
     #[test]

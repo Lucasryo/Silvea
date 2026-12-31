@@ -8,7 +8,7 @@ export const ASSUNTOS: Assunto[] = [
     { v: 'receita', t: 'Receita', p: 'mrr recorrente retencao turmas previsao atraso perda crescimento' }, { v: 'cobranca', t: 'Mensalidades', p: 'cobranca pagar recebi plano preco assinatura cartao atraso cupom desconto promocao' }, { v: 'gastos', t: 'Gastos', p: 'despesa custo sobra lucro' },
   ] },
   { g: 'gente', t: 'Administrativo', l: [
-    { v: 'clinicas', t: 'Clínicas', p: 'cliente contrato' }, { v: 'abertura', t: 'Abertura', p: 'convite link teste funil porta whatsapp' }, { v: 'site', t: 'Promoções no site', p: 'banner faixa janela entrada promocao campanha anuncio' }, { v: 'chamados', t: 'Chamados', p: 'suporte ajuda ticket' }, { v: 'implantacao', t: 'Implantação', p: 'chegada comecar trava' }, { v: 'saude', t: 'Saúde das clínicas', p: 'uso risco pontos' },
+    { v: 'clinicas', t: 'Clínicas', p: 'cliente contrato' }, { v: 'abertura', t: 'Abertura', p: 'convite link teste funil porta whatsapp' }, { v: 'site', t: 'Site', p: 'planos ordem destaque cartao promocoes banner faixa janela entrada campanha anuncio dados empresa razao social cnpj endereco encarregado whatsapp contato rodape' }, { v: 'chamados', t: 'Chamados', p: 'suporte ajuda ticket' }, { v: 'implantacao', t: 'Implantação', p: 'chegada comecar trava' }, { v: 'saude', t: 'Saúde das clínicas', p: 'uso risco pontos' },
     { v: 'limites', t: 'Limites', p: 'teto plano uso' }, { v: 'recursos', t: 'Recursos', p: 'modulo ligar parar' }, { v: 'tarefas', t: 'Tarefas', p: 'fazer equipe' },
   ] },
   { g: 'casa', t: 'Operação', l: [

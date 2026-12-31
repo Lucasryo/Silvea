@@ -6,6 +6,9 @@ use uuid::Uuid;
 
 use crate::{frases::Caso, tipos::Hora};
 
+/// Tantos minutos depois do fim, a consulta não atrasou: ficou aberta.
+const ESQUECIDO: i32 = 120;
+
 #[derive(Debug, Clone, FromRow)]
 pub struct DoDia {
     pub id: Uuid,
@@ -28,6 +31,10 @@ fn minutos(de: Hora, ate: Hora) -> i32 {
 }
 
 impl DoDia {
+    pub fn primeiro(&self) -> &str {
+        self.paciente.split_whitespace().next().unwrap_or(&self.paciente)
+    }
+
     pub fn caso(&self) -> Caso {
         Caso { profissional: Some(self.profissional_id), encaixe: self.encaixe, particular: self.particular }
     }
@@ -44,6 +51,12 @@ impl DoDia {
 
     pub fn ha(&self, agora: Hora) -> Option<i32> {
         self.comecou_em.or(self.chegou_em).map(|h| minutos(h, agora).max(0))
+    }
+
+    /// Começou, já devia ter acabado há duas horas e ninguém encerrou. Isso não é atraso: ficou aberto.
+    pub fn esquecido(&self, agora: Hora) -> bool {
+        self.mede("passa", agora).is_some_and(|n| n >= ESQUECIDO)
+            && self.ha(agora).is_some_and(|n| n >= self.dura() + ESQUECIDO)
     }
 
     pub fn dura(&self) -> i32 {

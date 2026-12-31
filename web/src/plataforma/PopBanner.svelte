@@ -28,7 +28,7 @@
       const era = b.ligado;
       const n = await manda($state.snapshot(v), ligado, b.versao);
       onmudou(n);
-      avisos.mostra(n.estado === 'no_ar' ? 'No ar. O site mostra em até um minuto.' : ligado ? 'Guardado.' : 'Saiu do site.', () => void manda(antes, era, n.versao).then(onmudou, (e) => avisos.ruim(recado(e))));
+      avisos.mostra(n.estado === 'no_ar' ? 'No ar. O site já mostra.' : ligado ? 'Guardado.' : 'Saiu do site.', () => void manda(antes, era, n.versao).then(onmudou, (e) => avisos.ruim(recado(e))));
       fecha();
     } catch (e) {
       erro = recado(e);

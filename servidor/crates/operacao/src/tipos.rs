@@ -107,6 +107,7 @@ pub fn traduz(e: impl Into<Erro>) -> Erro {
     let e = e.into();
     match e.regra() {
         Some("sem_saldo") => sem_saldo(),
+        Some("rotina_sem_par") => ja_ha_uma(),
         Some("estoque_nome") => Erro::conflito("nome_repetido", "Já existe um item com este nome."),
         Some("canal_nome") => Erro::conflito("nome_repetido", "Já existe um canal com este nome."),
         Some("tem_compromisso") => Erro::conflito(
@@ -117,6 +118,13 @@ pub fn traduz(e: impl Into<Erro>) -> Erro {
         Some(r) if r.ends_with("_fkey") => Erro::NaoEncontrado,
         _ => e,
     }
+}
+
+pub fn ja_ha_uma() -> Erro {
+    Erro::conflito(
+        "ja_ha_uma",
+        "Já há uma rotina ligada para isto, e a pessoa receberia em dobro. Mude aquela.",
+    )
 }
 
 pub fn sem_saldo() -> Erro {

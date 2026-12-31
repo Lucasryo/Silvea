@@ -43,7 +43,7 @@
     {#if v.esperam.length}<section class="esperam" aria-label="Ainda não dá"><h2>Ainda não dá</h2><ul>{#each v.esperam as l (l.id)}<li><b>{l.nome}</b><span>{l.texto}</span></li>{/each}</ul><p class="apoio">Cada uma depende de um contrato com quem está do outro lado. Quer que alguma venha antes? <a href="/ajuda?assunto=Quero%20ligar" {@attach liga}>Conte para a Silvea</a>.</p></section>{/if}
   {/if}
 </div>{/if}
-{#if aberta}{#key aberta.id}<PopLigacao l={aberta} {de} onmudou={f.olha} onfecha={() => { de = undefined; if (rota.pedacos[1] === aberta?.id) rota.vai('/ligacoes'); }} />{/key}{/if}
+{#if aberta}{#key aberta.id}<PopLigacao l={aberta} {de} onmudou={f.olha} onfecha={() => { de = undefined; if (rota.pedacos[1] === aberta?.id) rota.vai('/ligacoes', true); }} />{/key}{/if}
 
 <style>
   .frase {

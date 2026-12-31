@@ -22,5 +22,5 @@ export async function buscaCasa(): Promise<Casa> {
     le<Lista<Paciente>>('/pacientes'),
     primeiroMarcado(),
   ]);
-  return { dados, equipe: equipe.itens, atendem: atendem.itens, horarios, salas: cat.salas.map(reto), tipos: cat.tipos, pacientes: pac.itens.length, mais: Boolean(pac.cursor), marcado };
+  return { dados, equipe: equipe.itens, atendem: atendem.itens, horarios, salas: cat.salas.map(reto), tipos: cat.tipos, pacientes: pac.itens.length, mais: Boolean(pac.cursor), marcado, semRegistro: sessao.eu?.usuario.tem_conselho === false };
 }

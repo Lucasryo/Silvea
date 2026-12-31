@@ -22,6 +22,7 @@ mod planos;
 mod profissoes;
 mod rotas;
 mod site;
+mod vitrine;
 
 use std::{env, error::Error, path::Path, str::FromStr, time::Duration};
 

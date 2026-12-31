@@ -248,6 +248,52 @@ async fn queda_no_meio_recupera_a_mesma_pagina(dono: PgPool) {
     assert_ne!(abre(&b, 0, "clinica").await, uma);
 }
 
+/// Um aparelho grava a página enquanto o outro ainda tenta abrir a dele. Os dois passam pelas mesmas duas tabelas.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dois_aparelhos_nao_se_trancam(dono: PgPool) {
+    let (b, _s) = cena(dono).await;
+    let uma = abre(&b, 0, "clinica").await;
+    roda(&b, "update assinatura_tentativas set fora = null, ir = null").await;
+    // O segundo aparelho, no meio de `nova`: já segura a assinatura.
+    let mut outro = b.dono.begin().await.unwrap();
+    let casa = b.casas[0].id;
+    sqlx::query("select 1 from assinaturas where clinica_id = $1 for share")
+        .bind(casa)
+        .execute(&mut *outro)
+        .await
+        .unwrap();
+    let espera = async {
+        for _ in 0..100 {
+            let presos: i64 = sqlx::query_scalar(
+                "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+            )
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+            if presos > 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let entrou = sqlx::query(
+            "insert into assinatura_tentativas (id, clinica_id, plano_id, valor, usuario_id, termos, termos_resumo, expira_em) \
+             select $1, clinica_id, plano_id, valor, usuario_id, termos, termos_resumo, now() + interval '1 hour' \
+               from assinatura_tentativas where clinica_id = $2 \
+             on conflict (clinica_id) where situacao = 'aberta' do nothing",
+        )
+        .bind(nucleo::novo_id())
+        .bind(casa)
+        .execute(&mut *outro)
+        .await
+        .unwrap()
+        .rows_affected();
+        outro.commit().await.unwrap();
+        entrou
+    };
+    let (pagina, entrou) = tokio::join!(abre(&b, 0, "clinica"), espera);
+    assert_eq!((pagina, entrou), (uma, 0));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn atrasa_para_e_volta_sozinha(dono: PgPool) {
     let (b, s) = cena(dono).await;
@@ -608,4 +654,67 @@ async fn fornecedor_mudo_nao_segura_o_banco(dono: PgPool) {
     // Voltou: o mesmo toque continua de onde parou.
     s.guarda(&b).await;
     abre(&b, 1, "rede").await;
+}
+
+/// O que o painel diz que entrou neste mês: situação, valor e se tem dia.
+async fn do_mes(b: &Banca) -> (String, i64, bool) {
+    sqlx::query_as(
+        "select situacao, valor, em is not null from plataforma_faturas where clinica_id = $1 order by mes desc limit 1",
+    )
+    .bind(b.casas[0].id)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dinheiro_que_volta_sai_do_recebido(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let a = assina(&b, &s, 0, "clinica").await;
+    let f = s.faturas(&a)[0].clone();
+    assert_eq!(do_mes(&b).await, ("paga".into(), 200, true));
+    // Contestada no banco, o mês fica em aberto. Ganhou, volta uma vez só.
+    s.contesta(&f, "needs_response");
+    confere(&b).await;
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("aberta".into(), 200, false));
+    s.contesta(&f, "won");
+    confere(&b).await;
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("paga".into(), 200, true));
+    // Devolvida, ninguém deve nada.
+    s.devolve(&f);
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("perdoada".into(), 200, false));
+    // Cancelou e assinou de novo no mesmo mês: conta só o que ficou.
+    s.cancela(&a);
+    confere(&b).await;
+    assina(&b, &s, 0, "rede").await;
+    assert_eq!(do_mes(&b).await, ("paga".into(), 300, true));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn duas_assinaturas_no_mesmo_mes_somam(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let a = assina(&b, &s, 0, "clinica").await;
+    s.cancela(&a);
+    confere(&b).await;
+    assina(&b, &s, 0, "rede").await;
+    confere(&b).await;
+    assert_eq!(do_mes(&b).await, ("paga".into(), 500, true));
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn chave_de_outra_conta_nao_tranca_quem_ia_assinar(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let velha = abre(&b, 0, "clinica").await;
+    let antes: String = um(&b, "select cliente from assinaturas where clinica_id = $1").await;
+    // Saiu a chave de teste e entrou a de verdade: nem o cliente nem a página de antes existem na conta nova.
+    s.outra_conta();
+    let nova = abre(&b, 0, "clinica").await;
+    assert_ne!(nova, velha);
+    assert_ne!(um::<String>(&b, "select cliente from assinaturas where clinica_id = $1").await, antes);
+    s.paga(&nova);
+    confere(&b).await;
+    assert_eq!(contrato(&b).await, fica("ativa", "clinica", false));
 }
