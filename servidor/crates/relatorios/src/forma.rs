@@ -19,7 +19,7 @@ pub struct Dia(#[serde(with = "dia")] pub Date);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[serde(transparent)]
 #[sqlx(transparent)]
-pub struct Hora(#[serde(with = "time::serde::rfc3339")] pub OffsetDateTime);
+pub struct Hora(#[serde(with = "nucleo::hora")] pub OffsetDateTime);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]

@@ -495,6 +495,13 @@ async fn mensagem_espera_a_hora_da_clinica(dono: PgPool) {
     let rota = format!("/mensagens/{}/aprovar", m["id"].as_str().unwrap());
     let (st, m) = b.pede(0, Cargo::Recepcao, "POST", &rota, Some(json!({ "versao": 1 }))).await;
     assert_eq!((st, m["sair_em"].as_str().unwrap().get(..16)), (S::OK, Some("2036-12-22T11:00")), "{m}");
+    // Um ano que não existe na agenda não entra: guardado, a lista não abria mais para ninguém.
+    for longe in ["0000-01-01T00:00:00+23:59", "9999-12-31T23:59:59-23:59"] {
+        let c = json!({ "paciente_id": b.casas[0].paciente, "texto": "Oi.", "assunto": "confirmacao", "sair_em": longe });
+        let (st, v) = b.pede(0, Cargo::Recepcao, "POST", "/mensagens", Some(c)).await;
+        assert_eq!((st, &v["erro"]["codigo"]), (S::UNPROCESSABLE_ENTITY, &json!("pedido_invalido")), "{v}");
+        assert_eq!(b.pede(0, Cargo::Recepcao, "GET", "/mensagens", None).await.0, S::OK);
+    }
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

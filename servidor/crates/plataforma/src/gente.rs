@@ -170,7 +170,7 @@ pub async fn recados(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>
 pub struct Recado {
     id: Option<Uuid>,
     texto: String,
-    #[serde(with = "time::serde::rfc3339")]
+    #[serde(with = "nucleo::hora")]
     ate: OffsetDateTime,
     clinica_id: Option<Uuid>,
 }
