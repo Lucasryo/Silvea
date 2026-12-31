@@ -20,6 +20,10 @@ struct Dentro {
     recusa: Option<(u16, &'static str)>,
     so_no_corpo: bool,
     pedidos: Vec<String>,
+    /// Atende e não responde, até alguém soltar.
+    preso: bool,
+    /// Quantas vezes perguntaram o que entrou, respondidas ou não.
+    perguntas: usize,
 }
 #[derive(Clone)]
 struct BancoFalso {
@@ -32,6 +36,12 @@ async fn responde(d: Arc<Mutex<Dentro>>, r: Request) -> axum::response::Response
     let corpo: Bytes = axum::body::to_bytes(corpo, 1 << 20).await.unwrap();
     let corpo = String::from_utf8(corpo.to_vec()).unwrap();
     let quem = p.headers.get("authorization").map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
+    if p.uri.path() == "/v2/pix" {
+        d.lock().unwrap().perguntas += 1;
+        while d.lock().unwrap().preso {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
     let mut d = d.lock().unwrap();
     d.pedidos.push(format!("{} {} {corpo}", p.method, p.uri));
     if p.uri.path() == "/entra" {
@@ -587,4 +597,86 @@ async fn mensalidade_do_plano_so_fecha_inteira(dono: PgPool) {
     assert_eq!(p.erro(Recepcao, "POST", &usa, u).await, e(409, "credito_nao_serve"));
     p.certo(Financeiro, "POST", "/pix/ultimos", d("E2")).await;
     assert_eq!(como_esta(&p, &mes).await["situacao"], "confirmado");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn banco_lento_de_uma_clinica_nao_segura_a_baixa_da_outra(dono: PgPool) {
+    let (p, lento) = ligada(dono).await;
+    let l = conta(&p, 40_000).await;
+    lento.cai("E1", &codigo(&p, &l).await["marca"], "400.00");
+
+    let ligeiro = sobe().await;
+    let la = async |metodo: &str, rota: &str, corpo: Option<Value>| {
+        let (st, v) = p.b.pede(1, Gerencia, metodo, rota, corpo).await;
+        assert!(st.is_success(), "{metodo} {rota}: {st} {v}");
+        v
+    };
+    let chave = json!({ "versao": 0, "tipo": "email", "chave": "caixa@outra.exemplo", "nome": "Outra", "cidade": "Sao Paulo", "pin": apoio::PIN });
+    la("PUT", "/pix", Some(chave)).await;
+    la("PUT", "/pix/banco", Some(ligeiro.liga(0))).await;
+    let c = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 30_000, "vence_em": p.hoje.to_string(), "paciente_id": p.b.casas[1].paciente });
+    let m = la("POST", "/caixa", Some(c)).await["itens"][0].clone();
+    ligeiro.cai("E1", &la("GET", &rota("/caixa/{}/pix", &m), None).await["marca"], "300.00");
+
+    let vez = async |casa: usize, daqui: f64| {
+        sqlx::query(
+            "update pix_banco set proxima_em = now() + make_interval(secs => $2) where clinica_id = $1",
+        )
+        .bind(p.b.casas[casa].id)
+        .bind(daqui)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    };
+    let baixas = async |casa: usize| -> i64 {
+        sqlx::query_scalar("select count(*) from pix_entrou where clinica_id = $1 and situacao = 'baixou'")
+            .bind(p.b.casas[casa].id)
+            .fetch_one(&p.b.dono)
+            .await
+            .unwrap()
+    };
+    let perguntas = |b: &BancoFalso| b.d.lock().unwrap().perguntas;
+    let ate = async |que: &mut dyn FnMut() -> bool| {
+        for _ in 0..500 {
+            if que() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("não aconteceu em dez segundos");
+    };
+
+    // Ligar também pergunta, para provar: a conta começa aqui.
+    {
+        let mut d = lento.d.lock().unwrap();
+        (d.preso, d.perguntas) = (true, 0);
+    }
+    vez(0, 0.0).await;
+    vez(1, 3600.0).await;
+    let (para, parou) = tokio::sync::watch::channel(false);
+    let laco = tokio::spawn(financeiro::pergunta_ao_banco(p.b.app.clone(), parou));
+    ate(&mut || perguntas(&lento) == 1).await;
+
+    // Uma conversa aberta, sem resposta. A vez dela vence no meio, e chega a hora da outra clínica.
+    let t = std::time::Instant::now();
+    vez(0, 0.0).await;
+    vez(1, 0.0).await;
+    while baixas(1).await == 0 && t.elapsed().as_secs() < 40 {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(t.elapsed().as_secs() < 10, "a outra clínica esperou {:?}", t.elapsed());
+    assert_eq!((perguntas(&lento), baixas(0).await), (1, 0), "a mesma clínica não abre outra conversa");
+
+    // Soltou: a conversa de antes termina, e o Pix entra uma vez. A volta seguinte relê a mesma hora e nada muda.
+    lento.d.lock().unwrap().preso = false;
+    while baixas(0).await == 0 && t.elapsed().as_secs() < 40 {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let antes = perguntas(&lento);
+    vez(0, 0.0).await;
+    ate(&mut || perguntas(&lento) > antes).await;
+    para.send(true).unwrap();
+    laco.await.unwrap();
+    assert_eq!((baixas(0).await, baixas(1).await), (1, 1));
+    assert_eq!(p.conta("select count(*) from pix_entrou").await, 2);
 }
