@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { abertosEm, type Achado } from '../mapas/regra';
   import { aparece, COMODOS, comodoDe, estadoDos, fundo, MEIO, MOVEIS, noChao, ondeCaiu, PAREDES, projeta, type Caixa, type ComodoId, type Olho } from './regra';
 
@@ -24,7 +25,8 @@
     const a = alvo;
     if (calmo) { foco = { x: a.x, y: a.y }; zoom = a.z; return; }
     let q = 0;
-    const de = { ...foco, z: zoom }, comeca = performance.now();
+    // Só o pedido recomeça a ida. O passo escreve no foco: se ele contasse aqui, a casa se redesenharia para sempre.
+    const de = untrack(() => ({ ...foco, z: zoom })), comeca = performance.now();
     const passo = (t: number): void => {
       const k = Math.min(1, (t - comeca) / 520), s = 1 - (1 - k) ** 4;
       foco = { x: de.x + (a.x - de.x) * s, y: de.y + (a.y - de.y) * s };
