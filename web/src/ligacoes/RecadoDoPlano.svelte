@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noAparelho } from '../nucleo/caixa';
   import { onMount } from 'svelte';
   import { le, pede, recado } from '../nucleo/api';
   import { ajuda } from '../nucleo/ajuda.svelte';
@@ -13,7 +14,7 @@
   const VISTO = 'silvea.pagamento-visto';
   const eu = $derived(sessao.eu!);
   const r = $derived(recadoDe(eu.assinatura, sessao.fuso));
-  let visto = $state(localStorage.getItem(VISTO));
+  let visto = $state(noAparelho.le(VISTO));
   /** Só no fim do teste vale perguntar se já dá para assinar. Enquanto não se sabe, o caminho é falar com alguém. */
   let ligada = $state(false);
   onMount(() => {
@@ -21,7 +22,7 @@
   });
   function some(): void {
     visto = sessao.hoje;
-    localStorage.setItem(VISTO, sessao.hoje);
+    noAparelho.poe(VISTO, sessao.hoje);
   }
   /** Quem cuida do sistema viu que o teste está no fim. Sem isso, ninguém da Silvea pode deixar a clínica só para leitura. */
   async function viuPrazo(): Promise<void> {

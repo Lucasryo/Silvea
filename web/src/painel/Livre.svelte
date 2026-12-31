@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noAparelho } from '../nucleo/caixa';
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { contada } from '../areas/legenda.svelte';
@@ -40,11 +41,11 @@
     if (nova || busca || !TELAS.find((t) => t.raiz === 'comecar')?.pode()) return;
     // Completa uma vez, este aparelho não pergunta mais.
     const inteira = `silvea.comecou.${sessao.clinica!.id}.inteira`;
-    if (localStorage.getItem(inteira)) return;
+    if (noAparelho.le(inteira)) return;
     try {
       const [dados, a, cat] = await Promise.all([le<Casa['dados']>('/clinica/dados'), le<{ itens: Casa['atendem'] }>('/profissionais'), le<{ tipos: Casa['tipos'] }>('/agenda/catalogo')]);
       falta = oQueFalta({ ...VAZIA, dados, atendem: a.itens, tipos: cat.tipos });
-      if (!falta) localStorage.setItem(inteira, '1');
+      if (!falta) noAparelho.poe(inteira, '1');
     } catch {
       /* sem resposta não se cobra passo nenhum */
     }

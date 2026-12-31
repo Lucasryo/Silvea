@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noAparelho } from '../nucleo/caixa';
   import { onMount } from 'svelte';
   import { recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -22,7 +23,7 @@
   let reprova = $state(false);
   let motivo = $state('');
   let papel = $state.raw<Origem | null>(null);
-  let folha = $state<'rolo' | 'a4'>(((): 'rolo' | 'a4' => (localStorage.getItem('silvea.etiqueta') === 'a4' ? 'a4' : 'rolo'))());
+  let folha = $state<'rolo' | 'a4'>(((): 'rolo' | 'a4' => (noAparelho.le('silvea.etiqueta') === 'a4' ? 'a4' : 'rolo'))());
   async function busca(): Promise<void> {
     try {
       l = await abreLote(id);
@@ -88,7 +89,7 @@
 </Pop>
 {#if papel && l}
   <VerPapel titulo="Etiquetas do lote {l.numero}" sub="Cole por fora, antes de entrar na autoclave." folhas={[{ nome: 'Etiquetas', caminho: `/ciclos/${l.id}/etiquetas?papel=${folha}` }]} de={papel} onfecha={() => (papel = null)}>
-    {#snippet escolha()}<Segmento nome="Papel" valor={folha} opcoes={[{ v: 'rolo', t: 'Rolo de 60 por 40 mm' }, { v: 'a4', t: 'Folha A4' }]} onmuda={(x) => { folha = x; localStorage.setItem('silvea.etiqueta', x); }} />{/snippet}
+    {#snippet escolha()}<Segmento nome="Papel" valor={folha} opcoes={[{ v: 'rolo', t: 'Rolo de 60 por 40 mm' }, { v: 'a4', t: 'Folha A4' }]} onmuda={(x) => { folha = x; noAparelho.poe('silvea.etiqueta', x); }} />{/snippet}
   </VerPapel>
 {/if}
 

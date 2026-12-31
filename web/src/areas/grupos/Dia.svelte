@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noAparelho } from '../../nucleo/caixa';
   import { onMount, tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { fly } from 'svelte/transition';
@@ -24,7 +25,7 @@
   const { g, so, onmediu, onfim, onplano }: { g: GrupoAberto; so: Id[] | null; onmediu: (p: Pessoa) => void; onfim: () => void; onplano: () => void } = $props();
   // svelte-ignore state_referenced_locally
   const chave = `silvea.medidas.${g.id}`;
-  let campos = $state<string[]>(((): string[] => { try { return JSON.parse(localStorage.getItem(chave) ?? '[]') as string[]; } catch { return []; } })());
+  let campos = $state<string[]>(((): string[] => { try { return JSON.parse(noAparelho.le(chave) ?? '[]') as string[]; } catch { return []; } })());
   let ficha = $state.raw<Ficha | null>(null);
   let erro = $state('');
   let depois = $state<Id[]>([]);
@@ -71,7 +72,7 @@
     const l = tem.includes(c) ? tem.filter((x) => x !== c) : [...tem, c];
     if (!l.length) return;
     campos = l.length === todos.length ? [] : l;
-    localStorage.setItem(chave, JSON.stringify(campos));
+    noAparelho.poe(chave, JSON.stringify(campos));
   }
   const vale = (c: string): boolean => !campos.length || campos.includes(c);
   const dif = (p: Pessoa): string => { const [a, b] = [antes[p.paciente.id], p.ultima_avaliacao?.peso]; return typeof a === 'number' && typeof b === 'number' ? diferenca(b, a) || 'igual' : ''; };
@@ -126,7 +127,7 @@
     <div class="pilha">
       {#each ficha.partes as p (p.nome)}<div class="campo"><span>{p.nome}</span><div class="linha quebra pil">{#each p.campos as c (c.id)}<button class="pilula" aria-pressed={vale(c.id)} onclick={() => mede(c.id)}>{c.nome}</button>{/each}</div></div>{/each}
       <p class="miudo" role="status">Enter vai passar por {dizMede}.{#if !['peso', 'altura', 'atividade'].every(vale)} Sem peso, altura e nível de atividade não sai o gasto do dia, que é a sugestão de energia do plano.{/if}</p>
-      {#if campos.length}<button class="bt" onclick={() => { campos = []; localStorage.removeItem(chave); }}>Medir tudo</button>{/if}
+      {#if campos.length}<button class="bt" onclick={() => { campos = []; noAparelho.tira(chave); }}>Medir tudo</button>{/if}
     </div>
   </Pop>
 {/if}

@@ -1,3 +1,4 @@
+import { noAparelho } from './caixa';
 import type { Ajuste } from '../gestao/tipos';
 import { le } from './api';
 import { avisos } from './avisos.svelte';
@@ -23,13 +24,15 @@ class Parado {
   #ultimo = 0;
   #gravou = 0;
   #avisou = false;
+  #daSenha = false;
   #presos = new Set<symbol>();
 
   /** Antes de desenhar qualquer coisa: se a aba voltou travada, ou velha demais, nada da clínica aparece. */
   async liga(eu: Id): Promise<void> {
     if (this.#eu === eu) return;
     this.#eu = eu;
-    this.travada = localStorage.getItem(TRAVA) === eu;
+    // Navegador que não guarda esquece a trava ao recarregar: sem a senha agora há pouco, a tela começa travada.
+    this.travada = noAparelho.le(TRAVA) === eu || (!this.#daSenha && !noAparelho.dura());
     this.#ultimo = this.#lembrado() ?? Date.now();
     await this.le();
     if (!this.limite) this.travada = false;
@@ -38,9 +41,10 @@ class Parado {
   /** Quem acabou de entrar com a senha não começa travado pelo que outra vez deixou. As outras abas seguem travadas. */
   entrou(): void {
     this.#eu = null;
+    this.#daSenha = true;
     this.travada = false;
-    localStorage.removeItem(TRAVA);
-    localStorage.removeItem(MEXEU);
+    noAparelho.tira(TRAVA);
+    noAparelho.tira(MEXEU);
   }
   async le(): Promise<void> {
     try {
@@ -53,7 +57,7 @@ class Parado {
     }
   }
   #lembrado(): number | null {
-    return lembra(localStorage.getItem(MEXEU), this.#eu);
+    return lembra(noAparelho.le(MEXEU), this.#eu);
   }
   /** Gravar a consulta, por exemplo, é estar aqui sem tocar em nada. Devolve o que solta. */
   segura(): () => void {
@@ -72,7 +76,7 @@ class Parado {
     this.#avisou = false;
     if (this.#ultimo - this.#gravou < 3000) return;
     this.#gravou = this.#ultimo;
-    localStorage.setItem(MEXEU, `${this.#eu} ${this.#ultimo}` satisfies Lembranca);
+    noAparelho.poe(MEXEU, `${this.#eu} ${this.#ultimo}` satisfies Lembranca);
   }
   #vencido = (antes = 0): boolean => !this.#presos.size && passou(Math.max(this.#ultimo, this.#lembrado() ?? 0), Date.now() + antes, this.limite);
   #confere(): void {
@@ -85,11 +89,11 @@ class Parado {
   }
   trava(): void {
     if (!this.#eu || !this.limite) return;
-    localStorage.setItem(TRAVA, this.#eu);
+    noAparelho.poe(TRAVA, this.#eu);
     this.travada = true;
   }
   solta(): void {
-    localStorage.setItem(TRAVA, `livre ${this.#eu}`);
+    noAparelho.poe(TRAVA, `livre ${this.#eu}`);
     this.#ultimo = Date.now();
     this.#gravou = 0;
     this.travada = false;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noAparelho } from '../nucleo/caixa';
   import { onMount } from 'svelte';
   import type { Direcao } from '../dinheiro/tipos';
   import Tubo from '../dinheiro/Tubo.svelte';
@@ -13,7 +14,7 @@
   let s = $state.raw<Somas | null>(null);
   let meta = $state.raw<Direcao['meta'] | null>(null);
   let entrouMes = $state(0);
-  const esconde = localStorage.getItem('silvea-esconde-valores') === '1';
+  const esconde = noAparelho.le('silvea-esconde-valores') === '1';
   const R = (v: number): string => (esconde ? 'R$ \u2022\u2022\u2022' : reais(v));
   async function busca(): Promise<void> {
     try {

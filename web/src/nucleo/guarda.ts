@@ -1,4 +1,5 @@
 /** Cópia do que ainda não subiu. Vive só nesta aba, some quando o servidor confirma e ao sair do sistema. */
+import { naAba } from './caixa';
 import { RASCUNHO, sessao } from './sessao.svelte';
 import type { Guarda } from './fila';
 import type { Id } from './tipos';
@@ -32,7 +33,7 @@ export function copia<T>(id: Id, versao: () => number): Copia<T> {
   return {
     le: () => abre()?.v ?? null,
     poe: (v) => poe(v, versao()),
-    tira: () => sessionStorage.removeItem(chave),
+    tira: () => naAba.tira(chave),
     antiga: abre,
     remarca: (n) => {
       const c = abre();

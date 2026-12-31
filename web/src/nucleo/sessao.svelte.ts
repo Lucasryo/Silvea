@@ -1,3 +1,4 @@
+import { naAba, noAparelho } from './caixa';
 import type { Falta } from '../acesso/tipos';
 import type { Jeito, Sistema } from '../areas/sistemas';
 import type { AreaId } from '../areas/tipos';
@@ -17,7 +18,7 @@ export const RASCUNHO = 'silvea.rascunho.';
 /** Quem está nesta clínica, neste navegador. A sessão é uma só para todas as abas: trocou numa, as outras largam o que mostram. */
 const QUEM = 'silvea.quem';
 function esqueceRascunhos(): void {
-  for (const k of Object.keys(sessionStorage)) if (k.startsWith(RASCUNHO)) sessionStorage.removeItem(k);
+  naAba.chaves(RASCUNHO).forEach(naAba.tira);
 }
 
 class Sessao {
@@ -87,7 +88,7 @@ class Sessao {
   async abre(): Promise<void> {
     const [eu, sistemas] = await Promise.all([le<Eu>('/eu'), this.sistemas ?? import('../areas/sistemas')]);
     if (this.eu && this.eu.usuario.id !== eu.usuario.id) return this.#larga('/');
-    if (localStorage.getItem(QUEM) !== eu.usuario.id) localStorage.setItem(QUEM, eu.usuario.id);
+    if (noAparelho.le(QUEM) !== eu.usuario.id) noAparelho.poe(QUEM, eu.usuario.id);
     this.sistemas = sistemas;
     if (!eu.senha_provisoria) this.recebida = '';
     this.eu = eu;
@@ -127,7 +128,7 @@ class Sessao {
     await pede('POST', '/sair').catch(() => {});
     aoVivo.desliga();
     esqueceRascunhos();
-    localStorage.removeItem(QUEM);
+    noAparelho.tira(QUEM);
     // Página nova: nada do que esteve aberto fica na memória.
     location.replace('/entrar');
   }
@@ -193,6 +194,6 @@ quandoPedirSenha(() => {
 });
 addEventListener('storage', (e) => e.key === QUEM && sessao.outraAba(e.newValue));
 // Saiu e tocou em voltar: há navegador que devolve a página como estava, com a ficha aberta na tela.
-addEventListener('pageshow', (e) => e.persisted && sessao.outraAba(localStorage.getItem(QUEM)));
+addEventListener('pageshow', (e) => e.persisted && sessao.outraAba(noAparelho.le(QUEM)));
 document.addEventListener('visibilitychange', () => aoVivo.visivel(!document.hidden));
 addEventListener('online', () => aoVivo.acorda());
