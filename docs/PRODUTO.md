@@ -105,6 +105,23 @@ Cada pessoa confirma o próprio e-mail em Minha conta, com um código de seis n�
 
 Quanto devolve: a clínica que decidiu à noite começa à noite, sem reunião marcada nem ninguém digitando por ela.
 
+## O dia de quem atende, com menos toques
+
+- **O horário de cada um.** Em Configurações, "Horário de quem atende" mostra a semana de cada pessoa numa frase, e um toque muda os dias, as horas e a parada. Quem tem horário próprio fica marcado, e volta ao da clínica com um botão. Também abre pelo nome da pessoa, em Equipe. Mudou a semana da clínica, quem a acompanha muda junto e cada um fica com a sua parada.
+- **Férias e folga.** Do primeiro ao último dia numa janela só, com o aviso de quantos horários marcados caem dentro. A agenda fecha para aquela pessoa, e dá para abrir de novo.
+- **Repetir a última receita.** Um botão põe todos os remédios da última receita na folha, com desfazer. Nada é emitido: quem receita lê, muda e assina.
+- **Retorno sem sair da consulta.** Os prazos comuns são um toque, e o provável já vem escolhido: o que está no texto, o do serviço ou o costume da profissão, que na psicologia e nas terapias é a semana que vem. A Silvea propõe a mesma hora de hoje. Quem cuida da própria agenda marca ali mesmo; com recepção, o horário vai como pedido.
+- **Quem vem depois.** Encerrou a consulta, o próximo aparece embaixo, mesmo em quem não tem recepção para marcar a chegada. Quem recebe no balcão já encontra ali o valor da visita.
+- **Procurar pelo que se quer fazer.** No Ctrl K, "convidar", "férias", "trocar senha", "modo escuro" ou "secretária" levam direto à janela certa, e o módulo desligado também aparece. Cada um só acha o que pode abrir.
+- **O texto entende o jeito curto.** "Pedir hemograma", "prescrever losartana", "RTO 15 dias" e "encaminhado para a fisioterapia" viram o papel, a receita e o retorno já começados. A Silvea só propõe o que está escrito.
+- **Assinar tudo no fim do dia.** Um PIN assina a lista. O que não pôde sair fica com o motivo ao lado, e um botão abre o primeiro que ainda precisa de alguém.
+- **Repetir um pedido de exame ou encaminhamento.** Quem já levou o mesmo papel tem um botão que traz as respostas dele. Atestado e declaração ficam de fora: são de hoje.
+- **O dia da enfermagem.** Quem tem agenda e não escreve prontuário vê o próprio dia em Hoje e diz Chegou, Atender e Terminei com um toque cada.
+- **Encerrar à mão no celular.** Receita, retorno, documento e Encerrar ficam no pé da tela, e saem da frente enquanto se escreve.
+- **Consulta esquecida.** Duas horas depois do fim, Hoje diz de quem é o atendimento que ficou aberto, em vez de contar horas de atraso.
+- **Chegou alguém que atende.** Convidou um profissional, a agenda e o carimbo dele vêm em seguida, com o conselho da casa e o estado dos colegas já escolhidos.
+- **Entrada fora do costume.** O mesmo aviso repetido vira um só, com quantas vezes foi, e uma resposta vale para todos.
+
 ## Rotinas
 
 O trabalho repetido anda sozinho, com freio. Fica em Regras, no menu da gerência.

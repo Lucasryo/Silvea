@@ -121,7 +121,8 @@
           <!-- A dona que também atende: o consultório de um lado, a casa do outro. -->
           {#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}<Balanco />{/if}{@render anota()}</div>
       {:else}
-        <div class="pilha">{@render decide()}{@render retornos()}</div>
+        <!-- A enfermagem com agenda própria: o dia dela vem antes do resto da casa. -->
+        <div class="pilha">{#if meu}<MeuDia onabre={horario} />{/if}{@render decide()}{@render retornos()}</div>
         <div class="pilha"><Saiu onabre={horario} />{@render daArea()}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
       {/if}
     </div>

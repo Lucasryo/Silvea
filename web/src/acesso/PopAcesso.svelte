@@ -19,6 +19,7 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import type { Atende } from '../primeiro/passos';
   import Acha from '../pecas/novas/Acha.svelte';
 
   /** O acesso de uma pessoa. O cargo é o ponto de partida; o que foge dele fica marcado, e nada muda antes de guardar. */
@@ -28,6 +29,7 @@
   let busca = $state('');
   let indo = $state(false);
   let pop = $state.raw<{ q: 'cargo' | 've' | 'nome' | 'sai' | 'fator' | 'papel' | 'agenda' | 'mudou' | 'senha'; de: Origem; atende?: Id } | null>(null);
+  let turno = $state.raw<{ a: Atende; de: Origem } | null>(null);
   let nome = $state('');
   /** O que a pessoa tinha a mais no cargo de antes sai junto, a não ser que alguém diga que fica. */
   let tiraExtras = $state(true);
@@ -70,11 +72,12 @@
     avisos.mostra(`Acesso de ${primeiro(de.nome)} mudado. A pessoa entra de novo já com ele.`, podeDeixar(quem, era, { cargo: n.cargo, mais: n.mais, menos: n.menos, ...(n.atende && { atende: true }) }) ? () => void manda(n, era) : undefined);
   }
   /** Quem atende tem uma ficha à parte, com conselho e RQE. É ela que sai no papel. */
-  async function papel(quem: Id, de: Origem): Promise<void> {
+  async function papel(quem: Id, de: Origem, q: 'papel' | 'horario' = 'papel'): Promise<void> {
     try {
-      const l = (await le<{ itens: { id: Id; ativo: boolean; usuario: { id: Id } | null }[] }>('/profissionais')).itens;
+      const l = (await le<{ itens: Atende[] }>('/profissionais')).itens;
       const x = l.find((y) => y.usuario?.id === quem);
-      if (x) pop = { q: 'papel', de, atende: x.id };
+      if (x && q === 'horario') turno = { a: x, de };
+      else if (x) pop = { q: 'papel', de, atende: x.id };
       // Tem acesso e ainda não tem agenda: cria ali mesmo, e o carimbo abre em seguida.
       else pop = { q: 'agenda', de };
     } catch (e) {
@@ -103,7 +106,9 @@
         <Item nome="Cargo" diz={a.cargo === 'Gerencia' && a.atende ? 'Cuida da casa e também atende' : DIZ_CARGO[a.cargo]}><button class="bt" disabled={travada} onclick={(e) => { tiraExtras = true; pop = { q: 'cargo', de: origemDe(e) }; }}>{nomeCargo(a.cargo)}<Icone nome="baixo" /></button></Item>
         <Item nome="Menu que aparece" diz={telas.length ? `${telas.length === 1 ? '1 tela' : `${telas.length} telas`} com este acesso` : 'Nenhuma tela com este acesso'}><button class="bt" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}>O que {primeiro(p.nome)} vê</button></Item>
         {#if p.ativo && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem')}<Item nome="Carimbo" diz="Conselho, número e contato que saem no papel"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>Carimbo</button></Item>
-        {:else if p.ativo && p.cargo === 'Gerencia' && sessao.eu!.usuario.cargo === 'Gerencia'}<Item nome="Também atende" diz={p.atende ? 'Tem agenda, e por isso lê e escreve prontuário' : 'Com registro no conselho, ganha agenda e prontuário'}><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>{p.atende ? 'Carimbo' : 'Pôr na agenda'}</button></Item>{/if}
+          <Item nome="Horário" diz="Os dias e as horas em que atende"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e), 'horario')}>Mudar</button></Item>
+        {:else if p.ativo && p.cargo === 'Gerencia' && sessao.eu!.usuario.cargo === 'Gerencia'}<Item nome="Também atende" diz={p.atende ? 'Tem agenda, e por isso lê e escreve prontuário' : 'Com registro no conselho, ganha agenda e prontuário'}><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>{p.atende ? 'Carimbo' : 'Pôr na agenda'}</button></Item>
+          {#if p.atende}<Item nome="Horário" diz="Os dias e as horas em que atende"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e), 'horario')}>Mudar</button></Item>{/if}{/if}
         <Item nome="Entrada" diz="{p.fator ? 'Senha e segunda chave no celular' : 'Só com a senha'}. {p.tem_pin ? 'PIN criado' : 'Ainda sem PIN'}">{#if !travada && cuida && p.fator}<button class="bt" onclick={(e) => (pop = { q: 'fator', de: origemDe(e) })}>Perdeu o celular</button>{/if}</Item>
         {#if !travada && cuida}<Item nome="Senha" diz="Esqueceu? Você entrega uma nova e, ao entrar, {primeiro(p.nome)} escolhe a própria."><button class="bt" onclick={(e) => (pop = { q: 'senha', de: origemDe(e) })}>Dar senha nova</button></Item>{/if}
         {#if !travada}<Item nome="Nome" diz={p.nome}><button class="bt" onclick={(e) => { nome = p.nome; pop = { q: 'nome', de: origemDe(e) }; }}>Mudar o nome</button></Item>{/if}
@@ -146,6 +151,7 @@
   <Desfazer rotulo="O que muda" titulo="Dar senha nova a {primeiro(p.nome)}?" sub="Confirme com a pessoa, por voz ou ao vivo. Pedido por mensagem pode ser golpe." volta={['A senha de agora para de valer.']} junto={['Todos os aparelhos onde a pessoa está dentro fecham agora.']} fica={[p.fator ? 'O PIN e a segunda chave no celular são os mesmos.' : 'O PIN é o mesmo.']} pede="pin" acao="Dar a senha nova" de={pop.de} onfecha={() => pop?.q === 'senha' && (pop = null)} onfaz={async (o) => { const alvo = p, senha = senhaNova(); await pede('POST', `/equipe/${alvo.id}/senha`, { ...o, senha }); dada = { nome: alvo.nome, email: alvo.email, senha }; await onvelha(); }} />
 {:else if pop?.q === 'sai'}
   <Pop titulo="{primeiro(p.nome)} saiu da clínica?" de={pop.de} largura={380} onfecha={() => (pop = null)}>{#snippet children(fecha)}<ul class="efeito"><li>Os aparelhos dessa pessoa fecham na hora.</li><li>O que ela escreveu e assinou continua com o nome dela.</li><li>Dá para deixar entrar de novo quando quiser.</li></ul><button class="bt critico todo" data-foco disabled={indo} onclick={() => liga(false, fecha)}>Encerrar o acesso</button>{/snippet}</Pop>{/if}
+{#if turno}{#await import('../config/PopTurno.svelte') then { default: PopTurno }}<PopTurno a={turno!.a} de={turno!.de} onfecha={() => (turno = null)} onpronto={() => {}} />{/await}{/if}
 {#if dada}<Pop capa="ficha" titulo="Entregue a {primeiro(dada.nome)}" sub="A senha aparece só agora." tipo="centro" largura={440} onfecha={() => (dada = null)}>{#snippet children(fecha)}<Entrega {...dada!} volta onentregue={fecha} />{/snippet}</Pop>{/if}
 
 <style>

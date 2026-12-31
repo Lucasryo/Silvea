@@ -95,6 +95,8 @@ const LUGARES: [RegExp, string, boolean][] = [
   [/\bpanturrilhas?\b/, 'panturrilha', true], [/\btornozelos?\b/, 'tornozelo', true], [/\bcotovelos?\b/, 'cotovelo', true], [/\bpunhos?\b/, 'punho', true],
   [/\blombar\b/, 'lombar', true], [/\b(nuca|pescoco)\b/, 'nuca', false], [/\bpeito\b/, 'peito', true], [/\b(barriga|abdome)\b/, 'barriga', false], [/\bvirilha\b/, 'virilha', true],
 ];
+/** "Pedir ao marido que venha junto" e "pedir para ligar" são recado, não exame. */
+const NAO_E_EXAME = /^(que|retorno|atestado|avaliacao|parecer|encaminhamento|desculpa|ajuda|para|pra|ao|aos)\b|\bque\b/;
 const semRotulo = (f: string): string => f.replace(/^\s*(?:conduta|cd|receita|prescrição)\s*:\s*/i, '');
 /** Lista do que a pessoa já toma não é receita nova. */
 const TOMA = /\b(em uso|faz uso|usa|usava|toma|tomava|medicacao|medicacoes|medicamentos|remedios)\b/;
@@ -106,7 +108,7 @@ function semVerbo(t: string, de: number, frase: string): { nome: string; como: s
 }
 /** As frases que viram item quando a receita abre. */
 export function remediosDitos(t: string): string[] {
-  return [...t.matchAll(/[^.;\n]+/g)].filter((f) => /\b(renovo|prescrevo|receito|inicio)\b/.test(semAcento(f[0])) || semVerbo(t, f.index, f[0])).map((f) => semRotulo(f[0]).trim());
+  return [...t.matchAll(/[^.;\n]+/g)].filter((f) => /\b(renovo|renovar|prescrevo|prescrever|receito|receitar|inicio|iniciar)\b/.test(semAcento(f[0])) || semVerbo(t, f.index, f[0])).map((f) => semRotulo(f[0]).trim());
 }
 const alta = (t: string): string => (t ? t[0]!.toUpperCase() + t.slice(1) : t);
 const numero = (t: string): number => N[t] ?? Number(t);
@@ -138,14 +140,14 @@ export function entende(t: string, marcadas: string[] = [], alergias: string[] =
       }
     }
     if (!nega && !RELATO.test(b)) {
-      if ((m = /\b(solicito|peco|requisito)\s+(.+)$/.exec(b))) {
+      if ((m = /\b(solicito|solicitar|solicitado|solicitados|peco|pedir|requisito|requisitar)\s+(.+)$/.exec(b))) {
         const ini = m.index + m[0].length - m[2]!.length;
         const itens: string[] = [];
         let p = 0;
         for (const q of m[2]!.split(/(\s*,\s*|\s*\+\s*|\s+e\s+)/)) {
           if (!/^(\s*,\s*|\s*\+\s*|\s+e\s+)$/.test(q)) {
             const c = /^(?:(?:os|as|o|a|um|uma|novo|nova|exames?(?: de)?)\s+)*(.*?)(?:\s+(?:para|pois|porque|com|em|antes|ate)\b.*)?$/.exec(q)?.[1] ?? '';
-            if (c.length > 2 && !/^(que|retorno|atestado|avaliacao|parecer|encaminhamento|desculpa)/.test(c)) {
+            if (c.length > 2 && !NAO_E_EXAME.test(c)) {
               const i = ini + p + q.indexOf(c);
               itens.push(alta(cru.slice(i, i + c.length)));
             }
@@ -154,7 +156,7 @@ export function entende(t: string, marcadas: string[] = [], alergias: string[] =
         }
         if (itens.length) poe(m, { tipo: 'exame', titulo: 'Pedir exame', texto: itens.join(', ') });
       }
-      if ((m = /\b(?:encaminho|encaminhar)\b.*?\b(?:ao|para o|para a|para|a)\s+([^\s,][^,]*)/.exec(b))) {
+      if ((m = /\b(?:encaminho|encaminhar|encaminhado|encaminhada)\b.*?\b(?:ao|para o|para a|para|a)\s+([^\s,][^,]*)/.exec(b))) {
         const i = m.index + m[0].length - m[1]!.length;
         poe(m, { tipo: 'encaminha', titulo: 'Encaminhar', texto: alta(cru.slice(i, i + m[1]!.length).trim()) });
       }
@@ -162,11 +164,11 @@ export function entende(t: string, marcadas: string[] = [], alergias: string[] =
         const n = numero(m[1]!);
         poe(m, { tipo: 'atestado', titulo: 'Fazer atestado', texto: `De ${n} ${n === 1 ? 'dia' : 'dias'}`, dias: n });
       }
-      if ((m = new RegExp(`\\b(?:retorno|reavaliar|reavalio|volta|voltar|revejo)\\b.*?\\b(?:em|daqui a)\\s+${NUM}\\s+(dias?|semanas?|mes|meses)`).exec(b))) {
+      if ((m = new RegExp(`\\b(?:(?:retorno|retornar|reavaliar|reavalio|reavaliacao|volta|voltar|revejo|rever)\\b.*?\\b(?:em|daqui a)|(?:retorno|rto)\\s*:?)\\s+${NUM}\\s+(dias?|semanas?|mes|meses)`).exec(b))) {
         const n = numero(m[1]!) * (m[2]!.startsWith('sem') ? 7 : m[2]!.startsWith('mes') ? 30 : 1);
         if (n > 0 && n < 400) poe(m, { tipo: 'retorno', titulo: 'Retorno', texto: `Em ${n} ${n === 1 ? 'dia' : 'dias'}`, dias: n });
       }
-      if ((m = /\b(?:renovo|renovar|prescrevo|receito|inicio)\s+(?:o |a |uso de )?([a-z][a-z-]{3,}(?:\s+[a-z])?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)(.*)$/.exec(b))) {
+      if ((m = /\b(?:renovo|renovar|prescrevo|prescrever|receito|receitar|inicio|iniciar)\s+(?:o |a |uso de )?([a-z][a-z-]{3,}(?:\s+[a-z])?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)(.*)$/.exec(b))) {
         const ini = m.index + m[0].length - m[1]!.length - m[2]!.length;
         const nome = cru.slice(ini, ini + m[1]!.length).trim();
         m[0] = m[0].slice(0, m[0].length - m[2]!.length);

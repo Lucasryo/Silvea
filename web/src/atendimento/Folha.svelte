@@ -38,7 +38,9 @@
   import { Ficha } from './ficha.svelte';
   import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
   import { alergiaContada, atendimento, consultasDe, leAnterior, respostasDe } from './linha';
+  import { proximoDe } from './fila';
   import { frasesDe } from './prontas';
+  import { daVolta } from './retorno';
   import { temVoz, voz } from './voz.svelte';
 
   /** `onoutra`: a consulta mudou de pessoa. A tela inteira nasce de novo, para não sobrar nada da anterior. */
@@ -114,7 +116,7 @@
   type Aberto =
     | { q: 'alergia'; sub?: string; de: Origem }
     | { q: 'material'; de: Origem }
-    | { q: 'retorno'; a: Achado | null; dias: number; de: Origem }
+    | { q: 'retorno'; a: Achado | null; dias: number | null; de: Origem }
     | { q: 'medidas'; ficha?: string; de: Origem }
     | { q: 'modelos' | 'vacinas' | 'frases' | 'ultima' | 'contou' | 'encerrar' | 'falta' | 'adendo'; de: Origem }
     | { q: 'documento' | 'engano' | 'ajuda'; de: Origem }
@@ -251,7 +253,7 @@
     if (x.tipo === 'conta') return void (pop = { q: 'conta', id: x.texto, de });
     if (x.tipo === 'corpo') return x.semLado ? corpo?.escolheLado(x.regiao!, de) : corpo?.novaEm(x.regiao!, x.lado ?? null);
     if (x.tipo === 'alergia') return void (pop = { q: 'alergia', sub: x.texto, de });
-    if (x.tipo === 'retorno') return void (pop = { q: 'retorno', a: x, dias: x.dias ?? 30, de });
+    if (x.tipo === 'retorno') return void (pop = { q: 'retorno', a: x, dias: x.dias ?? null, de });
     if (x.tipo === 'receita') return void vaiReceita();
     // A frase já disse qual papel é: abre a folha com ela respondida, ou a que já estava começada.
     const ja = papelDe(x);
@@ -329,7 +331,8 @@
     if (novas.length) f.marca([...f.marcas, ...novas]);
     avisos.mostra(novas.length ? 'As marcas da outra vez estão no corpo' : 'Essas marcas já estão no corpo');
   }
-  const proximo = $derived(agenda.doDia(sessao.hoje).filter((c) => c.situacao === 'chegou' && c.profissional_id === f.dados.profissional.id).sort((x, y) => ((x.chegou_em ?? x.inicio) < (y.chegou_em ?? y.inicio) ? -1 : 1))[0]);
+  const proximo = $derived(proximoDe(agenda.doDia(sessao.hoje), f.dados.profissional.id, new Date(sessao.agora).toISOString(), a.compromisso_id ?? null));
+  const minhaFolha = $derived(f.dados.profissional.id === sessao.eu?.usuario.profissional_id);
   let adendo = $state('');
 
   function sai(e: BeforeUnloadEvent): void {
@@ -434,8 +437,11 @@
           {#if !aberta}<p class="miudo fim">Atendimento encerrado não se edita. O que faltou entra como adendo.</p>{/if}
         </section>
       {/if}
-      {#if !aberta && proximo && sessao.pode('EditarProntuario') && f.dados.profissional.id === sessao.eu?.usuario.profissional_id}
-        <button class="cartao carta seguir sobe" disabled={indo} onclick={() => atende(proximo)}><Gota t={30} /><span class="cresce"><small>Atender a seguir</small><b>{proximo.paciente.nome}, às {horaDe(proximo.inicio, sessao.fuso)}</b></span></button>
+      {#if !aberta && minhaFolha && a.compromisso_id && f.dados.encerrado_em && doDia(f.dados.encerrado_em) === sessao.hoje && sessao.pode('ReceberNoBalcao')}
+        <div class="sem-papel">{#await import('../pix/Falta.svelte') then { default: Recebe }}<Recebe compromisso={a.compromisso_id} />{/await}</div>
+      {/if}
+      {#if !aberta && proximo && minhaFolha && sessao.pode('EditarProntuario')}
+        <button class="cartao carta seguir sobe" disabled={indo} onclick={() => atende(proximo)}><Gota t={30} /><span class="cresce"><small>{proximo.situacao === 'chegou' ? 'Atender a seguir' : 'A seguir na agenda'}</small><b>{proximo.paciente.nome}, às {horaDe(proximo.inicio, sessao.fuso)}</b></span></button>
       {/if}
     </div>
     <aside hidden={parte.largo || !((noTexto && temLado) || temVideo)}>
@@ -454,7 +460,7 @@
   <footer class="pe">
     <div class="linha" role="group" aria-label="Preparar para a saída">
       {#if (sis.receita || sis.cuidado) && sessao.pode('Prescrever')}<button class="bt solto" onclick={() => vaiReceita()}>{sis.cuidado ? 'Prescrição' : 'Receita'}{#if f.dados.receitas.some((r) => r.situacao === 'assinada')}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
-      <button class="bt solto" onclick={(e) => { const x = naMargem.find((q) => q.tipo === 'retorno') ?? null; pop = { q: 'retorno', a: x, dias: x?.dias ?? 30, de: origemDe(e) }; }}>Retorno{#if feitos.some((x) => x.startsWith('retorno'))}<span class="certo"><Icone nome="certo" /></span>{/if}</button>
+      <button class="bt solto" onclick={(e) => { const x = naMargem.find((q) => q.tipo === 'retorno') ?? null; pop = { q: 'retorno', a: x, dias: x?.dias ?? null, de: origemDe(e) }; }}>{daVolta(sessao.sistema.id).nome}{#if feitos.some((x) => x.startsWith('retorno'))}<span class="certo"><Icone nome="certo" /></span>{/if}</button>
       <button class="bt solto" onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>Alergia</button>
       {#if sessao.tem('esterilizacao')}<button class="bt solto" onclick={(e) => (pop = { q: 'material', de: origemDe(e) })}>Material</button>{/if}
       {#if prescreve}<button class="bt solto" onclick={(e) => (pop = { q: 'documento', de: origemDe(e) })}>Documento{#if papeis.length}<span class="certo"><Icone nome="certo" /></span>{/if}</button>{/if}
@@ -463,7 +469,7 @@
       {#if a.compromisso_id && sessao.eu?.convenios}{#await import('../convenios/Aviso.svelte') then { default: AvisoConvenio }}<AvisoConvenio compromisso={a.compromisso_id} linha />{/await}{/if}
       {#if falta[0]}<button class="bt solto falta" onclick={(e) => (falta.length > 1 ? (pop = { q: 'falta', de: origemDe(e) }) : resolve(falta[0]!, origemDe(e)))}><i></i>Falta: {falta[0].texto[0]!.toLowerCase()}{falta[0].texto.slice(1)}{falta.length > 1 ? ` e mais ${falta.length - 1}` : ''}</button>
       {:else}<span class="linha certo tudo">Tudo no lugar</span>{/if}
-      <button class="bt tinta" onclick={(e) => (pop = { q: 'encerrar', de: origemDe(e) })}>Encerrar atendimento</button>
+      <button class="bt tinta" onclick={(e) => (pop = { q: 'encerrar', de: origemDe(e) })}>Encerrar<span class="resto"> atendimento</span></button>
     </div>
   </footer>
 {/if}
@@ -938,24 +944,48 @@
       grid-template-columns: 1fr;
       gap: 2px;
     }
+    /* No dedo a folha é comprida: encerrar e o que se prepara para a saída ficam à mão, numa linha que corre de lado. */
     .pe {
-      position: static;
-      padding: 12px 16px;
-    }
-    .pe .linha {
-      flex-wrap: wrap;
-    }
-    .pe .solto {
-      padding: 0 8px;
+      gap: 0 8px;
+      padding: 8px 16px;
     }
     .pe > :first-child {
+      flex: 1 1 160px;
+      min-width: 0;
       margin-left: -8px;
+      overflow-x: auto;
+      flex-wrap: nowrap;
+      scrollbar-width: none;
+      mask-image: linear-gradient(to right, var(--tinta) calc(100% - 22px), transparent);
+    }
+    .pe .solto {
+      flex: none;
+      padding: 0 8px;
     }
     .pe .fecho {
+      display: contents;
+    }
+    .pe .falta {
+      order: -1;
+      width: 100%;
+      min-height: 36px;
+      padding: 0;
+      justify-content: flex-start;
+    }
+    .pe .fecho :global(.frase) {
+      order: -1;
       width: 100%;
     }
     .pe .tinta {
-      flex: 1;
+      flex: none;
+    }
+    .tudo,
+    .resto {
+      display: none;
+    }
+    /* Com o teclado aberto, a tela é de quem escreve. */
+    :global(body:has(textarea:focus)) .pe {
+      position: static;
     }
     .salvo {
       margin-left: 0;

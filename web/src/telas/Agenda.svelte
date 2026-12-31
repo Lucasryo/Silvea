@@ -143,6 +143,9 @@
     });
   });
   $effect(() => {
+    if (agenda.pronta && rota.parametros.get('faz') === 'espera') untrack(() => { rota.colhe('faz'); pop = { q: 'espera', de: origemDe(null), cabe: null }; });
+  });
+  $effect(() => {
     const f = pedidos.fechar;
     if (!f || !agenda.pronta) return;
     untrack(() => {

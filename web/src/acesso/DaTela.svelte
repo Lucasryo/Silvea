@@ -40,7 +40,7 @@
 
 {#snippet mini(tom: string)}<span class={['mini', tom]}><i class="lado"></i><i class="topo"></i><i class="um"></i><i class="dois"></i><i class="fim"></i><i class="gota"></i></span>{/snippet}
 
-<Grupo id="tela" titulo="Tela" sub="Vale só neste aparelho. O papel sai sempre claro">
+<Grupo id="cores" titulo="Tela" sub="Vale só neste aparelho. O papel sai sempre claro">
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div class="tres" bind:this={caixa} role="radiogroup" aria-label="Tela clara ou escura" onkeydown={anda}>
     {#each OPCOES as o (o.v)}
