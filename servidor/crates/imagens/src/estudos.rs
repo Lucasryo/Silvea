@@ -30,22 +30,23 @@ use crate::{
 
 const SEM_DONO: i64 = 20;
 
-/// O exame numa linha: o que é, quando foi e a miniatura da primeira imagem.
+/// O exame numa linha: o que é, quando foi e a miniatura da primeira imagem. As outras só contam: a miniatura de cada uma
+/// é pesada, e uma tomografia tem centenas.
 macro_rules! curto {
     ($depois:literal) => {
         concat!(
             "select jsonb_build_object('id', e.id, 'modalidade', e.modalidade, 'descricao', coalesce(p.descricao, e.descricao), 'feito_em', to_jsonb(e.feito_em), \
                  'chegou_em', to_jsonb(e.chegou_em), 'ultima_em', to_jsonb(e.ultima_em), 'casou', e.casou, 'pedido_id', e.pedido_id, 'versao', e.versao, \
                  'aparelho', coalesce(a.nome, e.aparelho), 'tirado', e.tirado_em is not null, \
-                 'imagens', i.n, 'quadros', i.quadros, 'capa', i.capa, \
+                 'imagens', i.n, 'quadros', i.quadros, 'capa', case when x.id is not null then jsonb_build_object('id', x.id, 'formato', x.formato, 'quadros', x.quadros, \
+                     'dados', case when x.dados ? 'mini' then jsonb_build_object('mini', x.dados -> 'mini') \
+                     else x.dados - 'partes' || case when x.dados ? 'partes' then jsonb_build_object('partes', jsonb_build_array(x.dados -> 'partes' -> 0)) else '{}' end end) end, \
                  'marcas', (select count(*) from estudo_marcas m where m.clinica_id = e.clinica_id and m.estudo_id = e.id and m.apagada_em is null)) \
              from estudos e left join imagem_pedidos p on p.clinica_id = e.clinica_id and p.id = e.pedido_id \
              left join imagem_aparelhos a on a.clinica_id = e.clinica_id and a.ae = e.aparelho \
-             left join lateral (select count(*) as n, coalesce(sum(x.quadros), 0) as quadros, \
-                 (array_agg(jsonb_build_object('id', x.id, 'formato', x.formato, 'quadros', x.quadros, 'dados', case when x.dados ? 'mini' then jsonb_build_object('mini', x.dados -> 'mini') \
-                     else x.dados - 'partes' || case when x.dados ? 'partes' then jsonb_build_object('partes', jsonb_build_array(x.dados -> 'partes' -> 0)) else '{}' end end) \
-                     order by x.numero nulls last, x.id))[1] as capa \
-                 from estudo_instancias x where x.clinica_id = e.clinica_id and x.estudo_id = e.id and x.situacao = 'pronto') i on true ",
+             left join lateral (select count(*) as n, coalesce(sum(y.quadros), 0) as quadros, (array_agg(y.id order by y.numero nulls last, y.id))[1] as capa \
+                 from estudo_instancias y where y.clinica_id = e.clinica_id and y.estudo_id = e.id and y.situacao = 'pronto') i on true \
+             left join estudo_instancias x on x.clinica_id = e.clinica_id and x.id = i.capa ",
             $depois
         )
     };
@@ -115,16 +116,19 @@ pub async fn sem_dono(
     let mut linhas: Vec<Value> =
         sqlx::query_scalar(curto!("where e.id = any($1)")).bind(&ids).fetch_all(&mut *tx).await?;
     let ve = s.permissoes.tem(VerProntuario);
-    let mut itens = Vec::with_capacity(l.len());
-    for e in l {
-        let p = Procura {
+    let procuras: Vec<Procura> = l
+        .iter()
+        .map(|e| Procura {
             dito: &e.dito,
             duvida: e.duvida.as_deref(),
             modalidade: e.modalidade.as_deref(),
             aparelho: e.aparelho.as_deref(),
             feito_em: e.feito_em,
-        };
-        let sugestoes = sugestoes(&mut tx, &s.clinica, &p).await?;
+        })
+        .collect();
+    let todas = sugestoes(&mut tx, &s.clinica, &procuras).await?;
+    let mut itens = Vec::with_capacity(l.len());
+    for (e, sugestoes) in l.into_iter().zip(todas) {
         let id = json!(e.id);
         let Some(i) = linhas.iter().position(|v| v["id"] == id) else { continue };
         let mut v = linhas.swap_remove(i);

@@ -187,6 +187,9 @@ fn nao_bate(p: &Nosso, d: &Dito) -> Option<&'static str> {
 
 #[derive(FromRow)]
 struct Candidato {
+    /// De qual exame da lista, a partir de 1, e quantos segundos o fuso da clínica muda naquele dia.
+    qual: i32,
+    fuso: i32,
     id: Uuid,
     nome: String,
     nome_social: Option<String>,
@@ -207,62 +210,78 @@ pub struct Procura<'a> {
     pub feito_em: OffsetDateTime,
 }
 
-/// Até quatro pessoas, da mais provável para a menos, cada uma com o porquê. Nada aqui grava.
-pub async fn sugestoes(tx: &mut Tx, c: &Clinica, p: &Procura<'_>) -> Resposta<Vec<Value>> {
-    let nome = p.dito["nome"].as_str().unwrap_or("");
-    let codigo = p.dito["codigo"].as_str().unwrap_or("").trim();
-    let numeros: String = codigo.chars().filter(char::is_ascii_digit).collect();
-    let nascimento = p.dito["nascimento"].as_str();
-    let ps: Vec<String> = palavras(nome).into_iter().take(6).collect();
-    let id: Option<Uuid> = codigo.parse().ok();
+/// Para cada exame, até quatro pessoas, da mais provável para a menos, cada uma com o porquê. Nada aqui grava.
+/// A lista toda vai numa ida só ao banco, e a resposta sai na ordem dela.
+pub async fn sugestoes(tx: &mut Tx, c: &Clinica, exames: &[Procura<'_>]) -> Resposta<Vec<Vec<Value>>> {
+    let codigos: Vec<&str> = exames.iter().map(|p| p.dito["codigo"].as_str().unwrap_or("").trim()).collect();
+    let cpfs: Vec<Option<String>> = codigos
+        .iter()
+        .map(|c| c.chars().filter(char::is_ascii_digit).collect::<String>())
+        .map(|n| (n.len() == 11).then_some(n))
+        .collect();
+    let nomes: Vec<String> = exames
+        .iter()
+        .map(|p| {
+            palavras(p.dito["nome"].as_str().unwrap_or("")).into_iter().take(6).collect::<Vec<_>>().join(" ")
+        })
+        .collect();
     // Quatro caminhos até uma pessoa: o código, o nome, o pedido aberto e o horário. Cada um traz poucas.
+    // As contas de cada exame ficam prontas em `q`: função no meio do filtro desliga o índice, por causa da segurança
+    // por linha. E o código e o CPF são dois caminhos, porque um `or` entre eles lê todas as fichas da clínica.
     let l: Vec<Candidato> = sqlx::query_as(
-        "with por_nome as (select w.paciente_id as id, count(distinct w.palavra) as n from paciente_palavras w \
-             where w.palavra = any($1) group by 1 order by 2 desc, 1 limit 30), \
+        "with q as materialized (select u.n::int as qual, string_to_array(u.nome, ' ') as palavras, u.codigo, u.cpf, u.acesso, u.feito_em, u.aparelho, u.modalidade, \
+             u.feito_em - interval '90 minutes' as horario_de, u.feito_em + interval '30 minutes' as horario_ate, \
+             u.feito_em - interval '3 days' as pedido_de, u.feito_em + interval '1 day' as pedido_ate, \
+             extract(epoch from (u.feito_em at time zone $8) - (u.feito_em at time zone 'UTC'))::int as fuso \
+             from unnest($1::text[], $2::uuid[], $3::text[], $4::text[], $5::timestamptz[], $6::text[], $7::text[]) \
+                 with ordinality as u(nome, codigo, cpf, acesso, feito_em, aparelho, modalidade, n)) \
+         select q.qual, q.fuso, l.* from q cross join lateral ( \
+         with por_nome as (select w.paciente_id as id, count(distinct w.palavra) as n from paciente_palavras w \
+             where w.palavra = any(q.palavras) group by 1 order by 2 desc, 1 limit 30), \
          no_horario as (select c.paciente_id as id, min(c.inicio) as inicio, bool_or(a.sala_id is not null and c.sala_id = a.sala_id) as na_sala \
-             from compromissos c left join imagem_aparelhos a on a.ae = $6 \
-             where c.inicio between $5 - interval '90 minutes' and $5 + interval '30 minutes' and c.situacao not in ('cancelado','faltou') \
-             group by 1 order by 3 desc, abs(extract(epoch from min(c.inicio) - $5)) limit 20), \
+             from compromissos c left join imagem_aparelhos a on a.ae = q.aparelho \
+             where c.inicio between q.horario_de and q.horario_ate and c.situacao not in ('cancelado','faltou') \
+             group by 1 order by 3 desc, abs(extract(epoch from min(c.inicio) - q.feito_em)) limit 20), \
          pedidos as (select distinct on (p.paciente_id) p.paciente_id as id, p.id as pedido_id, p.descricao from imagem_pedidos p \
-             where p.cancelado_em is null and p.comeca_em between $5 - interval '3 days' and $5 + interval '1 day' \
-               and ($7::text is null or p.modalidade = $7) and not exists (select 1 from estudos e where e.clinica_id = p.clinica_id and e.pedido_id = p.id) \
-             order by p.paciente_id, abs(extract(epoch from p.comeca_em - $5)) limit 30), \
+             where p.cancelado_em is null and p.comeca_em between q.pedido_de and q.pedido_ate \
+               and (q.modalidade is null or p.modalidade = q.modalidade) and not exists (select 1 from estudos e where e.clinica_id = p.clinica_id and e.pedido_id = p.id) \
+             order by p.paciente_id, abs(extract(epoch from p.comeca_em - q.feito_em)) limit 30), \
          todos as (select id from por_nome union select id from no_horario union select id from pedidos \
-             union select id from pacientes where id = $2 or (length($3) = 11 and cpf = $3) \
-             union select p.paciente_id from imagem_pedidos p where p.acesso = $4) \
-         select x.id, x.nome, x.nome_social, x.nascimento, (x.id = $2 or (length($3) = 11 and x.cpf = $3)) is true as mesmo_codigo, \
+             union select id from pacientes where id = q.codigo union select id from pacientes where cpf = q.cpf and junto_de is null \
+             union select p.paciente_id from imagem_pedidos p where p.acesso = q.acesso) \
+         select x.id, x.nome, x.nome_social, x.nascimento, (x.id = q.codigo or x.cpf = q.cpf) is true as mesmo_codigo, \
              p.pedido_id, p.descricao as pedido, h.inicio as horario, coalesce(h.na_sala, false) as na_sala \
-         from todos t join pacientes x on x.id = t.id and x.junto_de is null left join pedidos p on p.id = x.id left join no_horario h on h.id = x.id limit 100",
+         from todos t join pacientes x on x.id = t.id and x.junto_de is null left join pedidos p on p.id = x.id left join no_horario h on h.id = x.id limit 100) l",
     )
-    .bind(&ps)
-    .bind(id)
-    .bind(&numeros)
-    .bind(p.dito["acesso"].as_str().unwrap_or(""))
-    .bind(p.feito_em)
-    .bind(p.aparelho)
-    .bind(p.modalidade)
+    .bind(&nomes)
+    .bind(codigos.iter().map(|c| c.parse().ok()).collect::<Vec<Option<Uuid>>>())
+    .bind(&cpfs)
+    .bind(exames.iter().map(|p| p.dito["acesso"].as_str().unwrap_or("")).collect::<Vec<_>>())
+    .bind(exames.iter().map(|p| p.feito_em).collect::<Vec<_>>())
+    .bind(exames.iter().map(|p| p.aparelho).collect::<Vec<_>>())
+    .bind(exames.iter().map(|p| p.modalidade).collect::<Vec<_>>())
+    .bind(&c.fuso)
     .fetch_all(&mut **tx)
     .await?;
-    let fuso: i32 = sqlx::query_scalar(
-        "select extract(epoch from ($2::timestamptz at time zone $1) - ($2::timestamptz at time zone 'UTC'))::int",
-    )
-    .bind(&c.fuso)
-    .bind(p.feito_em)
-    .fetch_one(&mut **tx)
-    .await?;
-    let mut com: Vec<(i32, Value)> =
-        l.iter().filter_map(|x| pesa(x, nome, nascimento, p.duvida.is_some(), fuso)).collect();
-    com.sort_by_key(|x| std::cmp::Reverse(x.0));
-    Ok(com.into_iter().take(4).map(|x| x.1).collect())
+    Ok(exames
+        .iter()
+        .zip(1..)
+        .map(|(p, qual)| {
+            let mut com: Vec<(i32, Uuid, Value)> = l
+                .iter()
+                .filter(|x| x.qual == qual)
+                .filter_map(|x| pesa(x, p).map(|(peso, v)| (peso, x.id, v)))
+                .collect();
+            // No empate vale a ficha mais antiga, para a lista não mudar de ordem de uma vez para outra.
+            com.sort_by_key(|x| (std::cmp::Reverse(x.0), x.1));
+            com.into_iter().take(4).map(|x| x.2).collect()
+        })
+        .collect())
 }
 
-fn pesa(
-    x: &Candidato,
-    nome: &str,
-    nascimento: Option<&str>,
-    duvida: bool,
-    fuso: i32,
-) -> Option<(i32, Value)> {
+fn pesa(x: &Candidato, p: &Procura<'_>) -> Option<(i32, Value)> {
+    let nome = p.dito["nome"].as_str().unwrap_or("");
+    let nascimento = p.dito["nascimento"].as_str();
     let mut porque: Vec<String> = vec![];
     let mut peso = 0;
     if x.mesmo_codigo {
@@ -298,7 +317,7 @@ fn pesa(
     }
     if let Some(Hora(h)) = x.horario {
         peso += if x.na_sala { 2 } else { 1 };
-        let h = h + time::Duration::seconds(fuso.into());
+        let h = h + time::Duration::seconds(x.fuso.into());
         let hora = format!("{:02}:{:02}", h.hour(), h.minute());
         porque.push(if x.na_sala {
             format!("Estava nesta sala às {hora}")
@@ -308,7 +327,7 @@ fn pesa(
     }
     // Só o relógio não aponta ninguém quando o arquivo traz um nome que não é o dela.
     (peso > 1 || (peso == 1 && nome.is_empty())).then(|| {
-        let certeza = if peso >= 7 && !duvida { "alta" } else if peso >= 4 { "media" } else { "baixa" };
+        let certeza = if peso >= 7 && p.duvida.is_none() { "alta" } else if peso >= 4 { "media" } else { "baixa" };
         let v = json!({
             "paciente": { "id": x.id, "nome": x.nome_social.as_deref().unwrap_or(&x.nome), "nascimento": x.nascimento },
             "pedido_id": x.pedido_id, "porque": porque, "certeza": certeza,
