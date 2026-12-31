@@ -466,17 +466,21 @@ async fn cliente(casa: &Casa, c: &Conta, clinica: Uuid, q: &Quadro) -> Result<St
         Err(f) if !f.de_vez => return o_do_outro(casa, clinica).await?.ok_or(Deu::La(f)),
         Err(f) => return Err(f.into()),
     };
-    sqlx::query(
-        "insert into assinaturas (clinica_id, fornecedor, cliente) values ($1, 'stripe', $2) on conflict (clinica_id) do nothing",
-    )
-    .bind(clinica)
-    .bind(&k)
-    .execute(&casa.banco)
-    .await?;
-    Ok(sqlx::query_scalar("select cliente from assinaturas where clinica_id = $1")
+    Ok(guarda_cliente(&casa.banco, clinica, &k).await?)
+}
+
+/// Dois aparelhos chegam aqui com o mesmo cliente, e a tabela tem duas chaves que se repetem: a da clínica e a do cliente.
+/// Nomear só uma no `on conflict` deixava a outra estourar.
+async fn guarda_cliente(banco: &sqlx::PgPool, clinica: Uuid, k: &str) -> sqlx::Result<String> {
+    sqlx::query("insert into assinaturas (clinica_id, fornecedor, cliente) values ($1, 'stripe', $2) on conflict do nothing")
         .bind(clinica)
-        .fetch_one(&casa.banco)
-        .await?)
+        .bind(k)
+        .execute(banco)
+        .await?;
+    sqlx::query_scalar("select cliente from assinaturas where clinica_id = $1")
+        .bind(clinica)
+        .fetch_one(banco)
+        .await
 }
 
 async fn o_do_outro(casa: &Casa, clinica: Uuid) -> Resposta<Option<String>> {
@@ -730,5 +734,22 @@ mod testes {
         let manha = de_manha(date!(2027 - 01 - 14));
         assert_eq!(manha, datetime!(2027-01-14 12:00 UTC));
         assert!(manha - datetime!(2027-01-12 02:59 UTC) > FOLGA);
+    }
+
+    /// O mesmo cliente do Stripe, gravado por dois aparelhos ao mesmo tempo. São cem voltas porque o encontro é de sorte.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn dois_aparelhos_gravam_o_mesmo_cliente(dono: sqlx::PgPool) {
+        for i in 0..100 {
+            let casa = nucleo::novo_id();
+            sqlx::query("insert into clinicas (id, slug, nome) values ($1, $2, $2)")
+                .bind(casa)
+                .bind(format!("casa-{i}"))
+                .execute(&dono)
+                .await
+                .unwrap();
+            let k = format!("cus_{i}");
+            let (x, y) = tokio::join!(guarda_cliente(&dono, casa, &k), guarda_cliente(&dono, casa, &k));
+            assert_eq!((x.unwrap(), y.unwrap()), (k.clone(), k));
+        }
     }
 }
