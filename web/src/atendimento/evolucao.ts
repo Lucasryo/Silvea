@@ -97,6 +97,10 @@ const LUGARES: [RegExp, string, boolean][] = [
 ];
 /** "Pedir ao marido que venha junto" e "pedir para ligar" são recado, não exame. */
 const NAO_E_EXAME = /^(que|retorno|atestado|avaliacao|parecer|encaminhamento|desculpa|ajuda|para|pra|ao|aos)\b|\bque\b/;
+/** "Solicito ressonância, e retorno em 90 dias": a lista de exames acaba onde começa a outra decisão. */
+const OUTRA_DECISAO = /(?:\s*[,+]\s*(?:e\s+)?|\s+e\s+)(?=(?:retorno|retornar|rto|reavali\w+|revejo|rever|voltar|atestado|afast\w+|encaminh\w+|prescrev\w+|receit\w+|renov\w+|inici\w+|orient\w+|manter|mantenho|suspend\w+)\b)/;
+/** "Se piorar, solicitar tomografia" e "talvez pedir ressonância" ainda não são pedido. */
+const DUVIDA = /\b(se|caso|talvez|pens\w+|cogit\w+|consider\w+|discut\w+)\b/;
 const semRotulo = (f: string): string => f.replace(/^\s*(?:conduta|cd|receita|prescrição)\s*:\s*/i, '');
 /** Lista do que a pessoa já toma não é receita nova. */
 const TOMA = /\b(em uso|faz uso|usa|usava|toma|tomava|medicacao|medicacoes|medicamentos|remedios)\b/;
@@ -120,6 +124,10 @@ const NAO_E_REMEDIO = /^(fisio|psico|fono|terapia|exercici|atividade|caminhada|a
 /** Tudo se inicia, até dor: com esse verbo, só com dose, forma ou hora de tomar. */
 const DE_REMEDIO = /\d\s*(?:mg|mcg|ui|ml|g)\b|\b(?:comprimid|capsul|gota|jato|sache|ampola|dragea|pomada|colirio)|\d+ em \d+ h|\d+\/\d+ ?h/;
 
+/** O jeito de tomar acaba onde começa o pedido de exame, o retorno ou o papel: a folha que a pessoa leva não diz "solicito hemograma". */
+const FORA_DA_RECEITA = /(?:\s*[,+]\s*(?:e\s+)?|\s+e\s+)(?=(?:solicit\w+|peco|requisit\w+|retorno|retornar|rto|reavali\w+|revejo|encaminh\w+|atestado|afast\w+)\b)/;
+const soORemedio = (cru: string): string => cru.slice(0, FORA_DA_RECEITA.exec(semAcento(cru))?.index ?? cru.length);
+
 /** O remédio que a frase manda tomar. A marca no texto e o item da receita saem daqui, para nunca dizerem coisas diferentes. Na dúvida, não vira item. */
 function prescrito(t: string, de: number, cru: string): { nome: string; ini: number; frase: string } | null {
   if (t[de + cru.length] === '?') return null;
@@ -136,12 +144,12 @@ function prescrito(t: string, de: number, cru: string): { nome: string; ini: num
     if ([NEGA, TIRA, RELATO, TALVEZ].some((x) => x.test(antes)) || TIRA.test(depois.replace(JEITO_DE_TOMAR, ' '))) continue;
     if (NAO_E_REMEDIO.test(m[1]!) || (m[0].startsWith('inici') && !DE_REMEDIO.test(c.slice(m.index)))) continue;
     const onde = ini + m.index + m[0].length - m[1]!.length;
-    return { nome: cru.slice(onde, onde + m[1]!.length).trim(), ini: onde, frase: semRotulo(cru.slice(ini)).trim() };
+    return { nome: cru.slice(onde, onde + m[1]!.length).trim(), ini: onde, frase: semRotulo(soORemedio(cru.slice(ini))).trim() };
   }
   const solto = semVerbo(t, de, cru);
   if (solto && VERBO.test(semAcento(solto.nome))) return null;
   const resto = b.replace(JEITO_DE_TOMAR, ' ');
-  return solto && !NEGA.test(resto) && !TIRA.test(resto) && !RELATO.test(resto) ? { nome: solto.nome, ini: cru.indexOf(solto.nome), frase: semRotulo(cru).trim() } : null;
+  return solto && !NEGA.test(resto) && !TIRA.test(resto) && !RELATO.test(resto) ? { nome: solto.nome, ini: cru.indexOf(solto.nome), frase: semRotulo(soORemedio(cru)).trim() } : null;
 }
 /** As frases que viram item quando a receita abre. */
 export function remediosDitos(t: string): string[] {
@@ -178,8 +186,11 @@ export function entende(t: string, marcadas: string[] = [], alergias: string[] =
       }
     }
     if (!nega && !RELATO.test(b)) {
-      if ((m = /\b(solicito|solicitar|solicitado|solicitados|peco|pedir|requisito|requisitar)\s+(.+)$/.exec(b))) {
+      if ((m = /\b(solicito|solicitar|solicitado|solicitados|peco|pedir|requisito|requisitar)\s+(.+)$/.exec(b)) && !DUVIDA.test(b.slice(0, m.index))) {
         const ini = m.index + m[0].length - m[2]!.length;
+        const acaba = OUTRA_DECISAO.exec(m[2]!)?.index ?? m[2]!.length;
+        m[0] = m[0].slice(0, m[0].length - m[2]!.length + acaba);
+        m[2] = m[2]!.slice(0, acaba);
         const itens: string[] = [];
         let p = 0;
         for (const q of m[2]!.split(/(\s*,\s*|\s*\+\s*|\s+e\s+)/)) {

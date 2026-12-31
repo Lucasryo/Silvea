@@ -158,6 +158,16 @@ describe('leitura por regras', () => {
     expect(tipos('Pedir ao marido que venha junto. Pedir para ligar amanhã. Pedir à filha que traga os exames')).toEqual([]);
     expect(tipos('Não pedir hemograma. Retorno de 30 dias da cirurgia')).toEqual([]);
   });
+  it('remédio, exame e retorno na mesma frase: cada um com o que é seu', () => {
+    const t = 'Prescrevo dipirona 500 mg de 6 em 6 horas por 3 dias, solicito ressonância do ombro direito e hemograma, e retorno em 90 dias.';
+    expect(tipos(t)).toEqual(['receita:Dipirona 500 mg', 'exame:Ressonância do ombro direito, Hemograma', 'retorno:Em 90 dias']);
+    // A folha que a pessoa leva não diz "solicito" nem "retorno" no jeito de tomar.
+    expect(remediosDitos(t)).toEqual(['Prescrevo dipirona 500 mg de 6 em 6 horas por 3 dias']);
+    expect(tipos('Solicito raio x do joelho, atestado de 3 dias e retorno em 10 dias')).toEqual(['exame:Raio x do joelho', 'atestado:De 3 dias', 'retorno:Em 10 dias']);
+  });
+  it('exame em dúvida ainda não é pedido', () => {
+    expect(tipos('Se piorar, solicitar tomografia. Talvez pedir ressonância na próxima')).toEqual([]);
+  });
   it('separa vários exames', () => {
     expect(tipos('Solicito hemograma, glicose e exame de vitamina D para o retorno')).toEqual(['exame:Hemograma, Glicose, Vitamina D']);
   });
