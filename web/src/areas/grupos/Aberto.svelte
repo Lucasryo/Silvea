@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
   import { crossfade, fade } from 'svelte/transition';
@@ -17,7 +17,7 @@
   import { naLinha } from '../../pecas/novas/linha';
   import Osso from '../../pecas/novas/Osso.svelte';
   import Tabela from '../../pecas/novas/Tabela.svelte';
-  import { desfazVez } from '../nutricao/volta';
+  import { passos } from '../../desfazer/passos.svelte';
   import { escreve } from '../numero';
   import { faltaOuFaz } from '../tempo';
   import { ultimos } from './feitos';
@@ -50,9 +50,7 @@
     void busca();
     return vigia(['grupo', 'avaliacao', 'plano_alimentar'], () => void busca());
   });
-  $effect(() => {
-    if (desfazVez()) untrack(() => void busca());
-  });
+  passos.aoPassar(() => void busca());
   const t = $derived(tabua(g?.pessoas ?? []));
   const ativo = $derived(g?.situacao === 'ativo');
   const dura = $derived(prefersReducedMotion.current ? 0 : 380);

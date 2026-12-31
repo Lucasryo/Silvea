@@ -93,9 +93,7 @@
   const fora = $derived(r.linhas.filter((x) => !x.medicamento_id));
   /** O mesmo remédio em uso por três receitas é um aviso só, com as três datas e uma ciência. */
   // Desfez uma alergia, por exemplo: os avisos são outros.
-  $effect(() => {
-    if (passos.vez) untrack(() => void ficha.le().then(async () => { if (r.minha) await r.recarrega(); }).catch(() => {}));
-  });
+  passos.aoPassar(() => void ficha.le().then(async () => { if (r.minha) await r.recarrega(); }).catch(() => {}));
   const vistos = $derived(juntaEmUso(r.avisos));
   const confere = $derived([
     { ok: !semLer && !contada && !r.avisos.some((a) => a.tipo === 'alergia'), t: 'Alergias da ficha', s: semLer === 'falhou' ? 'não deu para ler, confira com a pessoa' : alergias === null ? 'buscando' : contada ? `contou alergia a ${contada} e não está na ficha` : alergias.length ? alergias.map((a) => a.substancia).join(', ') : perguntada ? 'diz não ter' : 'nenhuma registrada' },

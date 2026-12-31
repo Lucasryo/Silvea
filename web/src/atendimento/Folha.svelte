@@ -272,16 +272,13 @@
   // A arcada e outras telas sabem de qual consulta a pessoa saiu, e devolvem para ela.
   $effect(() => void (pedidos.consulta = f.minha ? { id: a.id, paciente: a.paciente.id } : null));
   // Voltar um passo pode levar a consulta para outra pessoa, reabrir o que foi encerrado ou desfazer a própria consulta.
-  $effect(() => {
-    if (!desfaz.vez) return;
-    untrack(() => {
-      lerPapeis();
-      atendimento(a.id).then(async (x) => {
-        if (x.paciente.id !== a.paciente.id) await onoutra();
-        // Alergia e receita desfeitas não mudam a versão da consulta: lê de novo mesmo com ela igual.
-        else await f.recarrega();
-      }).catch((e: unknown) => void (e instanceof ErroApi && e.status === 404 && rota.vai('/atendimento', true)));
-    });
+  desfaz.aoPassar(() => {
+    lerPapeis();
+    atendimento(a.id).then(async (x) => {
+      if (x.paciente.id !== a.paciente.id) await onoutra();
+      // Alergia e receita desfeitas não mudam a versão da consulta: lê de novo mesmo com ela igual.
+      else await f.recarrega();
+    }).catch((e: unknown) => void (e instanceof ErroApi && e.status === 404 && rota.vai('/atendimento', true)));
   });
   /** A receita mora na consulta onde a profissão tem essa parte; nas outras, abre a tela dela. */
   const receitaAqui = partesDela.find((x) => x.id === 'remedios' || x.id === 'cuidado')?.id;
