@@ -17,7 +17,7 @@ const mede = (dedo) => {
   const diz = (e) => `${nome(e)} "${(e.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
   if (document.documentElement.scrollWidth > L + 1) sai.add('rola de lado');
   // Reticências servem para nome comprido. Nome curto cortado na lista é coluna espremida.
-  for (const e of raiz.querySelectorAll('td.um .nome')) if (e.checkVisibility() && e.scrollWidth > e.clientWidth + 1 && (e.firstChild?.data ?? '').trim().length < 20) sai.add('nome curto cortado: ' + diz(e.closest('table')?.caption ?? e).slice(0, 60));
+  for (const e of raiz.querySelectorAll('td.um .nome')) if (e.checkVisibility() && (e.firstChild?.data ?? '').trim().length < 20 && (() => { const g = document.createRange(); g.selectNodeContents(e.firstChild); return g.getBoundingClientRect().right > e.getBoundingClientRect().right + 1; })()) sai.add('nome curto cortado: ' + diz(e.closest('table')?.caption ?? e).slice(0, 60));
   if (pop) { const carta = pop.querySelector('.carta-pop') || pop, c = carta.getBoundingClientRect(); if (c.left < -3 || c.right > L + 3 || c.top < -3 || c.bottom > innerHeight + 3) sai.add('janela maior que a tela');
     // O que não cabe na altura tem de rolar por dentro do cartão, senão o botão de baixo fica fora de alcance.
     for (const e of carta.querySelectorAll('button, input, a[href]')) { const r = e.getBoundingClientRect(); if (!r.height || !e.checkVisibility() || r.bottom <= c.bottom + 3) continue; let q = e.parentElement; while (q && q !== pop && !(/auto|scroll/.test(getComputedStyle(q).overflowY) && q.scrollHeight > q.clientHeight)) q = q.parentElement; if (!q || q === pop) { sai.add('fora de alcance na janela: ' + diz(e)); break; } } }

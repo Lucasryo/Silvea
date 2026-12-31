@@ -297,6 +297,19 @@
   .conv {
     min-width: 200px;
   }
+  /* O telefone fica sempre à vista: quem encolhe é o nome do tutor. */
+  @media (min-width: 761px) {
+    td.tres.tres {
+      max-width: 340px;
+    }
+    .tutor {
+      display: inline-block;
+      max-width: 170px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      vertical-align: bottom;
+    }
+  }
   .hoje {
     min-width: 200px;
   }
