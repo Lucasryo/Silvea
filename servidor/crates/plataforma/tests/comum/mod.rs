@@ -32,7 +32,7 @@ pub async fn banca(dono: PgPool) -> Banca {
             .merge(plataforma::rota_do_tropeco())
             .merge(plataforma::rotas_da_assinatura(&app))
             .merge(plataforma::rotas_da_abertura(&app))
-            .merge(plataforma::rota_da_oferta(&app))
+            .merge(plataforma::rota_da_oferta(plataforma::Vitrine::nova(&app)))
             .merge(identidade::rotas())
             .route("/quebra/{id}", axum::routing::get(quebra))
             .merge(identidade::rota_de_entrar())

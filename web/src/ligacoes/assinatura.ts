@@ -37,8 +37,8 @@ export const noDia = (d: Dia): string => `${Number(d.slice(8)) === 1 ? '1º' : N
 export const pendente = (c: Conta): Cobranca | undefined => (c.assinatura ? undefined : c.faturas.find((f) => f.situacao === 'aberta'));
 /** Quem ainda não assina, ou já terminou, escolhe um plano. Com a primeira cobrança aberta, não: seria cobrar duas vezes. */
 export const escolhe = (c: Conta): boolean => c.ligada && (!c.assinatura || c.assinatura.situacao === 'cancelada') && !pendente(c);
-/** O plano de hoje já vem marcado. Se a equipe não cabe nele, o primeiro em que cabe. */
-export const planoDeSaida = (c: Conta): string | null => (c.planos.find((p) => p.id === c.plano?.id && p.cabe) ?? c.planos.find((p) => p.cabe))?.id ?? null;
+/** O plano de hoje já vem marcado. Se a equipe não cabe nele, o mais barato em que cabe: a ordem dos planos é a do site, e não a do tamanho. */
+export const planoDeSaida = (c: Conta): string | null => (c.planos.find((p) => p.id === c.plano?.id && p.cabe) ?? c.planos.filter((p) => p.cabe).sort((a, b) => a.valor - b.valor)[0])?.id ?? null;
 export const porQueNao = (p: PlanoParaAssinar, pessoas: number): string => `Não cabe: a clínica tem ${pessoas} pessoas, e ele leva ${p.ate === 1 ? 'uma' : `até ${p.ate}`}`;
 export const leva = (p: Pick<PlanoParaAssinar, 'ate'>): string => (p.ate === null ? 'Pessoas sem limite' : p.ate === 1 ? 'Uma pessoa' : `Até ${p.ate} pessoas`);
 /** `2 pessoas a mais`. */

@@ -19,7 +19,6 @@
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import PopRecebi, { type Marcada } from './PopRecebi.svelte';
-  import { difere } from './noSite';
   import Planos from './Planos.svelte';
   import { atraso, type Fatura, type Mes } from './sistema';
 
@@ -77,7 +76,7 @@
 </script>
 
 <Faixa>
-  <Abas nome="Cobrança" opcoes={[{ v: 'mes', t: 'Mensalidades' }, { v: 'assinaturas', t: 'Assinaturas' }, { v: 'cupons', t: 'Cupons' }, { v: 'planos', t: 'Planos', ponto: planos.some((p) => difere(p)) }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : x)} naFaixa />
+  <Abas nome="Cobrança" opcoes={[{ v: 'mes', t: 'Mensalidades' }, { v: 'assinaturas', t: 'Assinaturas' }, { v: 'cupons', t: 'Cupons' }, { v: 'planos', t: 'Planos', ponto: planos.some((p) => p.no_site && p.preco <= 0) }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : x)} naFaixa />
   <span class="cresce"></span>
   {#if aba === 'planos'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Criar plano</button>{/if}{:else if aba === 'cupons'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (cupom = { de: origemDe(e) })}>Criar cupom</button>{/if}{:else}<Acha bind:valor={busca} nome="Achar clínica" dica="Achar clínica" />{/if}
 </Faixa>

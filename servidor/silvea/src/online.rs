@@ -80,6 +80,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PATCH", "/plataforma/clinicas/{id}", Sem(DA_PLATAFORMA)),
     ("PUT", "/plataforma/clinicas/{id}/areas", Sem(DA_PLATAFORMA)),
     ("PUT", "/plataforma/planos/{id}", Sem(DA_PLATAFORMA)),
+    ("PUT", "/plataforma/site/planos", Sem(DA_PLATAFORMA)),
     ("POST", "/plataforma/clinicas/{id}/anotar", Sem(DA_PLATAFORMA)),
     ("PUT", "/plataforma/clinicas/{id}/recursos/{modulo}", Sem(DA_PLATAFORMA)),
     ("PUT", "/plataforma/recursos/{id}", Sem(DA_PLATAFORMA)),

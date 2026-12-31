@@ -165,6 +165,7 @@ test('arquivo dentro do programa e fora da imagem', () => {
   pega(naImagem, rust('const X: &str = include_str!("../../../../web/src/vitrine/outro.json");'), /outro\.json/);
   passa(naImagem, rust('const X: &str = include_str!("../../../../web/src/vitrine/termos.json");\nconst Y: &str = include_str!("../modelos/a.typ");'));
   passa(naImagem, rust('#[cfg(test)]\nmod testes { const X: &str = include_str!("../../../../docs/API.md"); }'));
+  passa(naImagem, rust('#[cfg(test)]\npub mod testes { const X: &str = include_str!("../../../../docs/API.md"); }'));
   passa(naImagem, { ...rust('const X: &str = include_str!("../../../../docs/API.md");'), 'servidor/crates/agenda/src/lib.rs': '#[cfg(test)]\nmod prova;' });
 });
 
