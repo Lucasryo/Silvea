@@ -43,14 +43,22 @@ export async function tudo<T, P extends Pagina<T> = Pagina<T>>(caminho: string, 
   return { itens, primeira };
 }
 
-/** Busca de novo quando algo destes tipos muda. Junta avisos seguidos e sorteia a espera: a equipe toda ouve junto. */
-export function vigia(tipos: string[], faz: () => void): () => void {
+/** Busca de novo quando algo destes tipos muda. Junta avisos seguidos, diz quais foram, e sorteia a espera: a equipe toda ouve junto. */
+export function vigia(tipos: string[], faz: (quais: string[]) => void): () => void {
   let t: ReturnType<typeof setTimeout> | undefined;
-  const logo = (): void => {
+  const quais = new Set<string>();
+  const logo = (tipo: string): void => {
+    quais.add(tipo);
     clearTimeout(t);
-    t = setTimeout(faz, 200 + Math.random() * 500);
+    t = setTimeout(() => {
+      const v = [...quais];
+      quais.clear();
+      faz(v);
+    }, 200 + Math.random() * 500);
   };
-  const para = [aoVivo.ouve('mudou', (d) => void (tipos.includes((d as Mudou).tipo) && logo())), aoVivo.ouve('recarregue', logo)];
+  const para = [aoVivo.ouve('mudou', (d) => void (tipos.includes((d as Mudou).tipo) && logo((d as Mudou).tipo))), aoVivo.ouve('recarregue', () => logo('recarregue'))];
+  // O horário vem num aviso só dele, com o horário dentro, e não em `mudou`.
+  if (tipos.includes('compromisso')) para.push(aoVivo.ouve('compromisso', () => logo('compromisso')));
   return () => {
     clearTimeout(t);
     para.forEach((f) => f());
