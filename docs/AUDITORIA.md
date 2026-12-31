@@ -25,6 +25,7 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | Dois aparelhos ligavam ao mesmo tempo duas rotinas para o mesmo assunto, ou o desfazer de um desligar trazia a segunda de volta, e o paciente recebia toda mensagem em dobro. O banco agora guarda uma só. | `duas_rotinas_iguais_nao_ligam_juntas`, `desfazer_nao_liga_duas_rotinas_iguais` |
 | A pasta da vigilância não fechava nunca quando um paciente tinha "Paciente" no nome: a troca do nome andava em volta de si mesma até acabar a memória do servidor | `ficha_chamada_paciente_nao_prende_a_pasta` |
 | Geladeira trocada por outra de mesmo nome entrava na pasta da vigilância no quadro da antiga, com a faixa de temperatura errada | `geladeira_trocada_por_outra_de_mesmo_nome_tem_o_seu_quadro` |
+| Paciente com duas visitas no mesmo dia aparecia com as contas abertas nas duas linhas da saída, e a soma do que falta receber dobrava | `duas_visitas_no_dia_nao_dobram_o_que_falta` |
 
 ## Sistema inteiro, até a migração 0110
 
