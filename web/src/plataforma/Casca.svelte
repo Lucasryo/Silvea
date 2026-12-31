@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { ClinicaDaPlataforma, Plano } from '../gestao/tipos';
   import { le, pede } from '../nucleo/api';
+  import { app } from '../nucleo/app.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Logo from '../pecas/Logo.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -82,13 +83,14 @@
   </nav>
   <header><h1>{aqui.t}</h1><button class="bt solto ve-topo" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}>Sem dado de paciente</button><button class="bt solto achar-topo" onclick={(e) => (busca = { de: origemDe(e) })}>Procurar</button><button class="bt so conta" aria-label="Sua conta" onclick={(e) => (pop = { q: 'eu', de: origemDe(e) })}><Rosto nome={eu.nome} t={26} /></button></header>
   <main>
+    {#if app.nova}<p class="recado surge" role="status"><span class="cresce">Há uma versão nova do painel. Atualize quando terminar o que está fazendo.</span><button class="bt solto" onclick={() => location.reload()}>Atualizar</button></p>{/if}
     {#key aqui.v}
       {#if aqui.v === 'visao'}{#await import('./Visao.svelte') then { default: Visao }}<Visao {planos} />{/await}
       {:else if aqui.v === 'receita'}{#await import('./Receita.svelte') then { default: Receita }}<Receita aba={qual === 'fica' || qual === 'adiante' ? qual : 'mes'} onclinica={naClinica} />{/await}
       {:else if aqui.v === 'gastos'}{#await import('./Gastos.svelte') then { default: Gastos }}<Gastos novo={qual === 'novo'} />{/await}
       {:else if aqui.v === 'cobranca'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'planos' || parte === 'assinaturas' || parte === 'cupons' ? parte : 'mes'} novo={parte === 'cupons' && qual === 'novo'} {planos} {casas} onplano={mudouPlano} onclinica={naClinica} />{/await}
       {:else if aqui.v === 'abertura'}{#await import('./Abertura.svelte') then { default: Abertura }}<Abertura {planos} novo={qual === 'novo'} dono={eu.papel === 'dono'} onclinica={naClinica} onmudou={recarrega} />{/await}
-      {:else if aqui.v === 'site'}{#await import('./Banners.svelte') then { default: Banners }}<Banners {planos} dono={eu.papel === 'dono'} />{/await}
+      {:else if aqui.v === 'site'}{#await import('./Site.svelte') then { default: Site }}<Site aba={parte === 'banners' || qual === 'promocoes' ? 'promocoes' : 'planos'} {planos} {casas} dono={eu.papel === 'dono'} onplano={mudouPlano} onplanos={(l) => (planos = l)} />{/await}
       {:else if aqui.v === 'implantacao'}{#await import('./Implantacao.svelte') then { default: Implantacao }}<Implantacao onclinica={naClinica} />{/await}
       {:else if aqui.v === 'chamados'}{#await import('./Chamados.svelte') then { default: Chamados }}<Chamados {qual} {casas} {eu} onclinica={naClinica} onmudou={olhaContas} />{/await}
       {:else if aqui.v === 'saude'}{#if parte === 'uso'}{#await import('./Uso.svelte') then { default: Uso }}<Uso {qual} />{/await}{:else}{#await import('./SaudeDasClinicas.svelte') then { default: SaudeDasClinicas }}<SaudeDasClinicas onclinica={naClinica} />{/await}{/if}
@@ -324,6 +326,13 @@
   }
   main {
     min-width: 0;
+  }
+  .recado {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px 6px 24px;
+    background: var(--suave);
   }
   .ve {
     display: grid;

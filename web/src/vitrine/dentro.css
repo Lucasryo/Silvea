@@ -277,3 +277,20 @@ section.nada-aqui { padding-top: 200px !important; }
   .legal .guia > header > div:first-child { padding: 144px 0 0; }
   .em-resumo { margin-top: 0; }
 }
+
+/* O limite do Assistente, em três cartões sobre a paisagem. */
+section.manda { max-width: none !important; padding-left: var(--moldura) !important; padding-right: var(--moldura) !important; }
+.manda .cabeca { max-width: calc(1296px - 2 * var(--moldura)); margin-left: auto; margin-right: auto; padding: 0 calc(var(--margem) - var(--moldura)); }
+.na-paisagem { position: relative; isolation: isolate; padding: clamp(150px, 20vw, 300px) var(--moldura) var(--moldura); border-radius: 26px; overflow: hidden; background: var(--bandeja); }
+.na-paisagem .fundo { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.controle { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.controle > li { display: flex; flex-direction: column; padding: 28px; border-radius: 18px; background: rgb(255 255 255 / 0.94); }
+.controle h3 { font-size: 30px; letter-spacing: -0.035em; }
+.controle p { margin-top: 6px; font-size: 16px; }
+.controle ul { margin-top: auto; padding-top: 28px; }
+.controle ul li { padding: 11px 0; border-top: 1px solid rgb(23 24 26 / 0.12); color: var(--tinta); font-weight: 500; font-size: 15.5px; }
+.controle > li:nth-child(1) { background: var(--ambar); color: var(--sobre); }
+.controle > li:nth-child(3) { background: var(--tinta); color: #d5d5d2; }
+.controle > li:nth-child(3) :is(h3, li) { color: #fff; }
+.controle > li:nth-child(3) li { border-color: rgb(255 255 255 / 0.2); }
+@media (max-width: 900px) { .controle { grid-template-columns: 1fr; } .na-paisagem { padding-top: 170px; } .controle > li { padding: 22px; } }

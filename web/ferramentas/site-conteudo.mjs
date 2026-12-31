@@ -4,6 +4,8 @@
  * vem do painel, por `GET /api/v1/oferta`, e quem o põe no lugar é `src/vitrine/oferta.ts`. Toda frase de pedido passa pelo
  * leitor de verdade em `src/vitrine/promessas.test.ts`: o site não mostra o que o Assistente não entende.
  */
+import { agora } from './site-agora.mjs';
+
 /** Os dias para se arrepender e receber tudo de volta. É o artigo 49 do Código de Defesa do Consumidor, e está nos termos. */
 export const GARANTIA = 7;
 /** O dia em que o texto do site mudou pela última vez. Vai no mapa do site, para a busca saber o que reler. */
@@ -473,7 +475,7 @@ export const PERGUNTAS = [
   ['O que é a Silvea?', 'A Silvea é um sistema para clínicas e consultórios no Brasil, com um assistente que entende o pedido e faz. Junta agenda, consulta, documentos, dinheiro e equipe, e tem uma versão própria para cada uma de dez profissões da saúde.'],
   ['O que o Assistente da Silvea faz?', 'Você escreve ou fala o que precisa, e ele marca, muda de horário, responde perguntas sobre a clínica e prepara receita, atestado, exame, cobrança e mensagem. O que se assina, se paga ou se manda espera a sua confirmação.'],
   ['O Assistente pode errar ou decidir por mim?', 'O pedido volta escrito como frase, para você conferir, e cada parte se troca com um toque. Ele não diz dose nem diagnóstico, não assina e não recebe. O que ele faz sozinho é só o que se desfaz.'],
-  ['Serve para quem atende sozinho?', 'Sim. Quem atende sozinho recebe um sistema sem recepção, recados nem salas. Se a equipe crescer, você muda de plano ou põe pessoas a mais em Meu plano.'],
+  ['Serve para quem atende sozinho?', `Sim. Quem atende sozinho recebe um sistema sem recepção, recados nem salas. Se a equipe crescer, você ${agora('falta-lugar')} em Meu plano.`],
   ['Dá para trazer os dados que já tenho?', 'Sim. Planilhas, contatos, agenda, fotos e PDF que o sistema antigo exporta podem ser trazidos. A Silvea confere linha por linha, mostra o que ficou de fora e deixa desfazer a importação inteira.'],
   ['Preciso instalar alguma coisa?', 'Não. A Silvea abre no navegador do computador, do tablet e do celular, e pode ser instalada no aparelho por ele, se você quiser. O paciente também não baixa nada: recebe um link.'],
   ['Quanto custa?', 'A assinatura é por mês, e o valor depende do plano. Ele aparece em cada plano e de novo antes de você pagar. A profissão não muda o preço.'],
@@ -501,51 +503,6 @@ export const PERGUNTAS_IA = [
   ['A consulta é gravada?', 'Não. A Silvea não ouve a conversa. Você escreve a evolução ou dita, e o microfone só abre quando você toca. O som do ditado não fica na Silvea.'],
   ['Preciso decorar comandos?', 'Não. Escreva como falaria com alguém da equipe. Se faltar o dia ou houver duas Marias, o Assistente pergunta.'],
 ];
-
-/** Os planos. `tamanho` conta todas as pessoas com acesso, e a recepção também. `mais` é o que o cartão mostra; a tabela inteira está em `COMPARA`. */
-export const PLANOS = [
-  { id: 'essencial', nome: 'Essencial', tamanho: '1 pessoa com acesso', para: 'Para quem atende e cuida de tudo sozinho.', resolve: 'Agenda, consulta, papel e dinheiro saem do caderno e ficam num lugar só.', antes: 'Já vem com', mais: ['O sistema da sua profissão', 'Assistente que marca e cobra', 'Agenda, espera e confirmação', 'Assinatura com o seu certificado A1', 'Caixa, recibo e Pix com QR', 'Link do paciente no celular'] },
-  { id: 'clinica', nome: 'Clínica', tamanho: 'Até 3 pessoas com acesso', para: 'Para a equipe pequena. A recepção conta como uma das três.', resolve: 'Ninguém mais confere Pix na mão nem fecha repasse em planilha.', antes: 'Tudo do Essencial, e', mais: ['Pix que se confirma sozinho', 'Rotinas com a mensagem pronta', 'Paciente marca pelo link', 'Assinar tudo de uma vez', 'Repasse de cada profissional', 'Previsão de caixa e pasta do contador'] },
-  { id: 'rede', nome: 'Rede', tamanho: 'Até 10 pessoas com acesso', para: 'Para a casa com mais gente: quem atende, recepção, financeiro e gerência.', resolve: 'Você vê quanto cada procedimento deixa e liga a Silvea ao que já usa.', antes: 'Tudo do Clínica, e', mais: ['Margem de cada procedimento', 'Ligação com outros sistemas'] },
-];
-const T = [1, 1, 1];
-const C = [0, 1, 1];
-const R = [0, 0, 1];
-/**
- * Linha: o que é, o módulo do servidor quando há, e em quais planos entra. O painel guarda a mesma divisão em
- * `planos.fora`, e `SEM_NO_PLANO` diz o que marcar lá.
- */
-export const COMPARA = [
-  ['Tamanho', [['Pessoas com acesso, contando a recepção', null, ['1', 'Até 3', 'Até 10']]]],
-  ['Assistente', [['Pede, e a Silvea faz', 'assistente', T], ['Ditar a evolução', 'ditado', T]]],
-  ['Atendimento', [
-    ['O sistema da sua profissão', 'prontuario', T], ['Documentos em PDF', 'documentos', T], ['Assinatura com o seu certificado A1', null, T],
-    ['Link do paciente no celular', null, T], ['Assinar tudo de uma vez', 'assinar_lote', C],
-  ]],
-  ['Agenda e retorno', [
-    ['Agenda, encaixe e lista de espera', 'agenda', T], ['Confirmação com mensagem pronta', 'whatsapp', T], ['Retorno no prazo', 'retorno_no_prazo', T],
-    ['Paciente marca pelo link', 'agendamento_online', C], ['Rotinas com a mensagem pronta', 'rotinas', C], ['Campanha pronta para quem autorizou', 'campanhas', C],
-  ]],
-  ['Dinheiro', [
-    ['Caixa, contas e recibo', null, T], ['Pix com QR e valor certo', 'pix', T], ['Convênios, do feito ao pago', null, T],
-    ['Pix que se confirma sozinho', 'pix_automatico', C], ['Repasse de cada profissional', 'repasses', C], ['Previsão de caixa', 'previsao_caixa', C],
-    ['Pasta do contador', 'pasta_contador', C], ['Margem de cada procedimento', 'margem', R], ['Desconto aprovado por outra pessoa', null, T],
-  ]],
-  ['Casa em ordem', [
-    ['Estoque com lote e validade', 'estoque', T], ['Vigilância em dia, pronta para o fiscal', 'vigilancia', T], ['Ligação com outros sistemas', 'api', R],
-  ]],
-  ['Segurança', [
-    ['Acesso por cargo e histórico', 'permissoes', T], ['Desfazer', null, T], ['Levar todos os dados embora', 'levar_dados', T],
-  ]],
-];
-/** Já tem plano definido, mas o site não mostra enquanto não funcionar para a clínica. Ligou, a linha sobe para `COMPARA`. */
-export const AINDA_NAO = [
-  ['Consulta por vídeo', 'telemedicina', T],
-  ['IA que lê o pedido difícil', 'ia_conversa', T], ['Organizar as anotações da consulta', 'ia_escrita', C], ['Perguntar aos números', 'ia_numeros', C],
-  ['Ouvir a consulta e escrever o rascunho', 'consulta_falada', R], ['Ligar Claude ou ChatGPT à agenda', 'ia_ligada', R],
-];
-/** O que fica de fora de cada plano, com o nome que o painel usa. */
-export const SEM_NO_PLANO = PLANOS.map((_, i) => [...COMPARA.flatMap(([, l]) => l), ...AINDA_NAO].filter(([, m, em]) => m && em[i] === 0).map(([, m]) => m).sort());
 
 /** O que o sistema protege, em frases que se conferem no código. */
 export const GARANTIAS = [

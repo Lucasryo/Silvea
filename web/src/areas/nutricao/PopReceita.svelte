@@ -138,7 +138,7 @@
           </ul>
           {#if edita}<AchaComida nome="Pôr ingrediente" marca="receita" dica="Pôr ingrediente" semReceita onescolhe={entra} />{/if}
           <h3>Preparo</h3>
-          {#if edita}<textarea data-guardado class="entrada" aria-label="Preparo" rows="7" bind:value={preparo} maxlength="8000" placeholder="Um passo por linha. É assim que a pessoa lê no celular." oninput={() => (mexeu = true)}></textarea>
+          {#if edita}<textarea class="entrada" aria-label="Preparo" rows="7" bind:value={preparo} maxlength="8000" placeholder="Um passo por linha. É assim que a pessoa lê no celular." oninput={() => (mexeu = true)}></textarea>
             <h3>Tem na receita</h3>
             <div class="linha quebra" role="group" aria-label="Alérgenos">{#each [...new Set([...COSTUMA, ...alergenos])] as x (x)}{const sim = $derived(alergenos.some((q) => q.toLowerCase() === x.toLowerCase()))}<button class="pilula" aria-pressed={sim} onclick={() => { mexeu = true; alergenos = sim ? alergenos.filter((q) => q.toLowerCase() !== x.toLowerCase()) : [...alergenos, x]; }}>{x}</button>{/each}<input class="entrada outro" bind:value={outro} placeholder="Outro" maxlength="40" aria-label="Outro alérgeno" oninput={() => (mexeu = true)} /></div>
             <p class="miudo">Se bater com uma alergia da ficha, o plano avisa ao lado da comida.</p>

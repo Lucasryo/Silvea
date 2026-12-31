@@ -1,3 +1,4 @@
+import { agora } from '../site-agora.mjs';
 import { leva, lista, modelo, p, passos, tabela } from './pecas.mjs';
 
 export default [
@@ -341,7 +342,7 @@ export default [
       ['A reunião de quarenta minutos', p('Todo mês, no mesmo dia, com a mesma folha: o que entrou, o que saiu, quem atendeu quanto, o que ficou para receber. Cada sócio leva a folha para casa e tem dois dias para questionar. Depois disso, paga-se.', 'Regra nova vale do mês seguinte em diante, nunca para trás.')],
       ['Onde parar e chamar alguém', p('Retirada, distribuição de lucro e imposto têm consequência na contabilidade, e contrato social é assunto de advogado. Leve a sua regra pronta para eles. A conta por profissional tem mais detalhe em ' + leva('guias/repasse-plantonista-veterinario', 'repasse do plantonista') + ', que usa a mesma lógica.')],
     ],
-    aqui: 'Na Silvea, o caixa mostra o que entrou por profissional, e no plano Clínica o repasse sai linha a linha, com um demonstrativo para cada um conferir.',
+    aqui: `Na Silvea, o caixa mostra o que entrou por profissional, e ${agora('leva-repasses')} o repasse sai linha a linha, com um demonstrativo para cada um conferir.`,
   },
   {
     caminho: 'importar-tutores-planilha', nome: 'Trazer tutores de planilha', area: 'veterinaria',

@@ -2,22 +2,29 @@
   import { cep, cnpj, cnpjOuCpf, numaLinha, type FichaBase, type Valores } from '../cadastro/campos';
   import { leEndereco } from '../cadastro/endereco';
   import { grava } from '../cadastro/grava';
+  import { leRegistro } from '../cadastro/campos';
   import { pal } from '../areas/palavras.svelte';
-  import { recado } from '../nucleo/api';
+  import { le, recado } from '../nucleo/api';
+  import { sessao } from '../nucleo/sessao.svelte';
+  import type { Id } from '../nucleo/tipos';
   import { telefone } from '../pacientes/diz';
+  import { primeiro, semAcento } from '../nucleo/texto';
 
-  /** O que sai em todo papel, em cinco respostas. O endereço se escreve ou se cola numa linha só. */
-  interface Props { f: FichaBase; /** Quem trabalha sozinho já disse nome e registro ao abrir a clínica: aqui só confere. */ eu?: { nome: string; conselho: string | null } | undefined; vivo: { nome: string; lugar: string }; onguardou: (f: FichaBase) => void }
-  const { f, eu, vivo, onguardou }: Props = $props();
+  /** O que sai em todo papel, em poucas respostas. O endereço se escreve ou se cola numa linha só. */
+  interface Props { f: FichaBase; /** Quem está na tela e atende: o nome já veio da abertura, e o registro vai também para a ficha de quem assina. */ eu?: { id: Id; nome: string; conselho: string | null } | undefined; /** Falta o registro dela na ficha de quem atende. */ falta: boolean; vivo: { nome: string; lugar: string }; onguardou: (f: FichaBase, registrou: boolean) => void }
+  const { f, eu, falta, vivo, onguardou }: Props = $props();
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   // svelte-ignore state_referenced_locally
-  let v = $state({ nome: s('nome'), lugar: numaLinha(f) || s('endereco'), empresa: pal.sozinho ? cnpjOuCpf(s('cnpj') || s('cpf')) : cnpj(s('cnpj')), telefone: telefone(s('telefone')), tecnico: s('responsavel_nome') || (eu?.nome ?? ''), registro: s('responsavel_registro') || (s('responsavel_nome') ? '' : (eu?.conselho ?? '')) });
+  let v = $state({ nome: s('nome'), lugar: numaLinha(f) || s('endereco'), empresa: pal.sozinho ? cnpjOuCpf(s('cnpj') || s('cpf')) : cnpj(s('cnpj')), telefone: telefone(s('telefone')), tecnico: s('responsavel_nome') || (eu?.nome ?? ''), registro: s('responsavel_registro') || (s('responsavel_nome') ? '' : (eu?.conselho ?? '')), meu: '' });
   // svelte-ignore state_referenced_locally
   const lugarDeAntes = v.lugar;
   let erro = $state('');
   let indo = $state(false);
   const e = $derived(leEndereco(v.lugar));
   const mudouLugar = $derived(v.lugar.trim() !== lugarDeAntes);
+  /** A responsável é a própria pessoa: um registro só serve para os dois lugares. */
+  const mesma = $derived(!eu || semAcento(v.tecnico.trim()) === semAcento(eu.nome.trim()));
+  const exemplo = $derived(pal.conselho && `${pal.conselho} 000000 SP`);
   const PARTES = [['rua', 'Rua'], ['numero', 'Número'], ['complemento', 'Complemento'], ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'Estado'], ['cep', 'CEP']] as const;
   $effect(() => {
     vivo.nome = v.nome.trim();
@@ -32,6 +39,10 @@
     ev.preventDefault();
     if (v.nome.trim().length < 2) return void (erro = 'Escreva o nome da clínica.');
     if (mudouLugar && v.lugar.trim() && !(e.rua && e.cidade && e.uf)) return void (erro = 'No endereço faltou a rua, a cidade ou o estado.');
+    // A ficha de quem assina guarda conselho, número e estado, cada um no seu lugar.
+    const dito = falta && eu ? (mesma ? v.registro : v.meu).trim() : '';
+    const lido = leRegistro(dito);
+    if (dito && !lido.numero) return void (erro = `O registro precisa do conselho, do número e do estado${exemplo ? `, como ${exemplo}` : ''}.`);
     indo = true;
     erro = '';
     const de = (k: string, novo: string): Valores => (novo.trim() === s(k) ? {} : { [k]: novo.trim() || null });
@@ -41,7 +52,12 @@
       let n = f;
       if (Object.keys(muda).length) n = await grava('/clinica/dados', n, muda);
       if (v.nome.trim() !== s('nome')) n = await grava('/clinica/dados', n, { nome: v.nome.trim() });
-      onguardou(n);
+      if (dito) {
+        const r = `/profissionais/${eu!.id}/ficha`;
+        await grava(r, await le<FichaBase>(r), lido);
+        await sessao.mudou(sessao.eu?.usuario.id).catch(() => {});
+      }
+      onguardou(n, Boolean(dito));
     } catch (x) {
       erro = recado(x);
     }
@@ -56,7 +72,8 @@
   <div class="par"><label class="campo"><span>{pal.sozinho ? 'CNPJ ou CPF' : 'CNPJ'}</span><input class="entrada" inputmode="numeric" maxlength="18" autocomplete="off" placeholder={pal.sozinho ? '000.000.000-00' : '00.000.000/0000-00'} value={v.empresa} oninput={(x) => (v.empresa = x.currentTarget.value = (pal.sozinho ? cnpjOuCpf : cnpj)(x.currentTarget.value))} /></label>
     <label class="campo"><span>Telefone</span><input class="entrada" type="tel" maxlength="16" autocomplete="off" placeholder="(11) 90000-0000" value={v.telefone} oninput={(x) => (v.telefone = x.currentTarget.value = telefone(x.currentTarget.value))} /></label></div>
   <div class="par"><label class="campo"><span>{pal.sozinho ? 'O seu nome, como sai no papel' : 'Responsável técnico'}</span><input class="entrada" maxlength="160" autocomplete="off" bind:value={v.tecnico} /></label>
-    <label class="campo"><span>{pal.sozinho ? 'O seu registro' : 'Registro dessa pessoa'}</span><input class="entrada" maxlength="40" autocomplete="off" placeholder={pal.conselho && `${pal.conselho} 000000 SP`} bind:value={v.registro} /></label></div>
+    <label class="campo"><span>{pal.sozinho ? 'O seu registro' : 'Registro dessa pessoa'}</span><input class="entrada" maxlength="40" autocomplete="off" placeholder={exemplo} bind:value={v.registro} /></label></div>
+  {#if falta && !mesma}<label class="campo surge"><span>O seu registro, {primeiro(eu!.nome)}</span><input class="entrada" maxlength="40" autocomplete="off" placeholder={exemplo} bind:value={v.meu} /><small>Você também assina: ele sai no que é seu.</small></label>{/if}
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   <div class="pe"><button class="bt tinta grande" disabled={indo}>Guardar e seguir</button></div>
 </form>

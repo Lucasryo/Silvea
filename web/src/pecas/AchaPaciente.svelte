@@ -6,7 +6,7 @@
   import { idadeDe } from '../nucleo/tempo';
   import type { Lista, PacienteCurto } from '../nucleo/tipos';
   import { telefone } from '../pacientes/telefone';
-  import { aoSair, daParaCriar, reabre } from './acha';
+  import { aoSair, daParaCriar, ehNumero, reabre } from './acha';
   import Rosto from './Rosto.svelte';
   import { andou } from './lugar';
 
@@ -158,11 +158,11 @@
         <span class="cresce"><b class="corta">{nome(p)}</b><small class="corta">{[idadeDe(p, sessao.hoje), p.telefone && telefone(p.telefone)].filter(Boolean).join(', ')}</small></span>
       </li>
     {:else}
-      <li class="nada" role="option" aria-selected="false" aria-disabled="true">Ninguém com esse nome.</li>
+      <li class="nada" role="option" aria-selected="false" aria-disabled="true">Ninguém com esse {ehNumero(buscou) ? 'número' : 'nome'}.</li>
     {/each}
     {#if total > itens.length}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <li id="{id}{itens.length}" role="option" aria-selected={vez === itens.length} class={['novo', { vez: vez === itens.length }]} onclick={() => escolhe(itens.length)} onpointermove={(e) => andou(e) && (vez = itens.length)}>Criar a ficha de {buscou}</li>
+      <li id="{id}{itens.length}" role="option" aria-selected={vez === itens.length} class={['novo', { vez: vez === itens.length }]} onclick={() => escolhe(itens.length)} onpointermove={(e) => andou(e) && (vez = itens.length)}>{ehNumero(buscou) ? 'Criar a ficha com este número' : `Criar a ficha de ${buscou}`}</li>
     {/if}
   </ul>
 </div>

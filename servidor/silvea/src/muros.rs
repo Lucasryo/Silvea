@@ -75,6 +75,7 @@ const QUALQUER_SESSAO: &[(&str, &str)] = &[
     ("/eu/conferir", "confere a própria senha"),
     ("/eu/email/codigo", "o código vai para o próprio e-mail"),
     ("/eu/email/confirmar", "o próprio e-mail"),
+    ("/eu/email/link", "o próprio e-mail"),
     ("/eu/fator", "o próprio segundo fator"),
     ("/eu/fator/confirmar", "o próprio segundo fator"),
     ("/eu/fator/desligar", "o próprio segundo fator"),

@@ -250,14 +250,22 @@ fn acha_a_conta(sal: &Value) -> u64 {
 }
 
 /// Alguém pede para entrar e o painel aprova: o convite que sai daí.
-async fn aprovado(b: &Banca, t: &str) -> Value {
+async fn aprovado(b: &Banca, t: &str, sem_cobrar: bool) -> Value {
     let v = fora(b, "/abertura/comeco", json!({})).await.1;
     let n = acha_a_conta(&v["enigma"]["sal"]);
     let p = json!({ "visita": v["visita"], "nome": "Lia Prado", "telefone": "(11) 90000-0000", "clinica": "Horta Dois", "area": "nutricao", "conta": n });
     assert_eq!(fora(b, "/abertura/pedido", p).await.0, S::ACCEPTED);
     let (_, v) = painel(b, t, "GET", "/plataforma/abertura", None).await;
     let rota = format!("/plataforma/abertura/pedidos/{}/aprovar", v["pedidos"][0]["id"].as_str().unwrap());
-    let (st, c) = painel(b, t, "POST", &rota, None).await;
+    if sem_cobrar {
+        let (st, r) = painel(b, t, "POST", &rota, Some(json!({}))).await;
+        assert_eq!(
+            (st, codigo(&r)),
+            (S::CONFLICT, "aprova_sem_cobrar"),
+            "de graça, só com quem aprova sabendo"
+        );
+    }
+    let (st, c) = painel(b, t, "POST", &rota, Some(json!({ "sem_cobrar": sem_cobrar }))).await;
     assert_eq!(st, S::CREATED, "{c}");
     c
 }
@@ -275,9 +283,9 @@ async fn compra_no_site_paga_e_so_entao_usa(dono: PgPool) {
     roda(&b, "update plataforma_provedores set ligado = false").await;
     assert_eq!(fora(&b, "/abertura/comeco", json!({})).await.1["porta"], "fila");
     // Aprovado assim, a cobrança é combinada à parte; com como pagar, o convite cobra antes de entrar.
-    assert_eq!(aprovado(&b, &t).await["teste_dias"], Value::Null);
+    assert_eq!(aprovado(&b, &t, true).await["teste_dias"], Value::Null);
     roda(&b, "update plataforma_provedores set ligado = true where id = 'cobranca'").await;
-    assert_eq!(aprovado(&b, &t).await["teste_dias"], 0);
+    assert_eq!(aprovado(&b, &t, false).await["teste_dias"], 0);
 
     let (_, v) = fora(&b, "/abertura/comeco", json!({})).await;
     assert_eq!(
@@ -313,6 +321,14 @@ async fn compra_no_site_paga_e_so_entao_usa(dono: PgPool) {
     };
     let (_, eu) = dentro("GET", "/eu", None).await;
     assert_eq!((&eu["a_pagar"], &eu["clinica"]["suspensa"]), (&json!(true), &json!(true)), "{eu}");
+    // O painel vê onde parou, e tem por onde chamar.
+    let (_, p) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
+    let x = &p["funil"]["visitas"][0];
+    assert_eq!(
+        (&x["a_pagar"], &x["email"], &x["pessoa"]),
+        (&json!(true), &json!("lia@quintal.exemplo"), &json!("Lia Prado"))
+    );
+    assert_eq!((&p["funil"]["criou"], &p["funil"]["aberta"]), (&json!(1), &json!(0)));
     let (st, r) = dentro("POST", "/teste/visto", None).await;
     assert_eq!((st, codigo(&r)), (S::CONFLICT, "clinica_suspensa"), "sem pagar não se usa");
     let (_, a) = dentro("GET", "/assinatura", None).await;
@@ -334,6 +350,8 @@ async fn compra_no_site_paga_e_so_entao_usa(dono: PgPool) {
     let (_, eu) = dentro("GET", "/eu", None).await;
     assert_eq!((&eu["a_pagar"], &eu["clinica"]["suspensa"]), (&json!(false), &json!(false)));
     assert_eq!(dentro("POST", "/teste/visto", None).await.0, S::NO_CONTENT, "pagou, usa");
+    let (_, p) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
+    assert_eq!((&p["funil"]["aberta"], &p["funil"]["visitas"][0]["a_pagar"]), (&json!(1), &json!(false)));
     // As outras clínicas não têm nada a pagar para entrar.
     assert_eq!(b.pede(0, Gerencia, "GET", "/eu", None).await.1["a_pagar"], false);
 }
@@ -346,7 +364,7 @@ async fn o_site_anuncia_so_o_que_vale(dono: PgPool) {
     let (b, _s, t) = cena(dono).await;
     let site = async || {
         // Cada servidor guarda a resposta uns segundos: aqui, um novo a cada vez.
-        let r = plataforma::rota_da_oferta(&b.app).with_state(b.app.clone());
+        let r = plataforma::rota_da_oferta(plataforma::Vitrine::nova(&b.app)).with_state(b.app.clone());
         let p = axum::http::Request::get("/oferta").body(axum::body::Body::empty()).unwrap();
         let r = tower::ServiceExt::oneshot(r, p).await.unwrap();
         assert_eq!(r.headers()[header::CACHE_CONTROL], "public, max-age=60");

@@ -54,7 +54,7 @@
     </div>
   </fieldset>
   <div class="ficha video"><span class="cresce">Por vídeo<small>Quem abre o link lê que não precisa ir até a clínica</small></span><Chave nome="{t.nome} por vídeo" on={t.por_video} onmuda={() => c.muda('tipos', t, { por_video: !t.por_video }, t.por_video ? `${t.nome} volta a ser na clínica.` : `${t.nome} é por vídeo.`)} /></div>
-  <label class="campo"><span>Preparo</span><textarea data-guardado class="entrada" rows="2" maxlength="1000" placeholder="O que a pessoa precisa saber antes de vir" value={preparo} oninput={(e) => (preparo = e.currentTarget.value)} onblur={guardaPreparo}></textarea></label>
+  <label class="campo"><span>Preparo</span><textarea class="entrada" rows="2" maxlength="1000" placeholder="O que a pessoa precisa saber antes de vir" value={preparo} oninput={(e) => (preparo = e.currentTarget.value)} onblur={guardaPreparo}></textarea></label>
   {#if areas.length > 1 || t.especialidade}<Area {areas} valor={t.especialidade ?? ''} onmuda={(x) => c.muda('tipos', t, { especialidade: x || null }, x ? `${t.nome}: ${x}.` : `${t.nome} ficou sem especialidade.`)} />{/if}
   {#if agenda.profissionais.length}
     <fieldset>

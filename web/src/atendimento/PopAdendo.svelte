@@ -12,14 +12,22 @@
   /** O que faltou no texto já encerrado. Fechar sem assinar guarda o que foi escrito. */
   interface Props { atendimento: string; texto: string; dita: boolean; de: Origem; onfecha: () => void; onassinado: () => Promise<void> }
   let { atendimento, texto = $bindable(), dita, de, onfecha, onassinado }: Props = $props();
+  /** O mesmo texto vai sempre com o mesmo número: se a resposta se perdeu, assinar de novo não cria outro adendo, que não sai mais do prontuário. */
+  let ultimo = { id: '', texto: '' };
+  async function assina(pin: string): Promise<void> {
+    const t = texto.trim();
+    if (ultimo.texto !== t) ultimo = { id: uuid7(), texto: t };
+    await pede('POST', `/atendimentos/${atendimento}/adendos`, { ...ultimo, pin }, { repete: true });
+    await onassinado();
+  }
 </script>
 
 <Pop capa="papel" titulo="Adendo" sub="O texto encerrado fica como está. O adendo entra logo abaixo." {de} largura={440} {onfecha}>
   {#snippet children(fechaPop)}
     <div class="pilha">
-      <label class="campo"><span>O que faltou dizer?</span><textarea data-guardado class="entrada" rows="4" maxlength="10000" data-foco bind:value={texto}></textarea></label>
+      <label class="campo"><span>O que faltou dizer?</span><textarea class="entrada" rows="4" maxlength="10000" data-foco bind:value={texto}></textarea></label>
       {#if dita}<div class="linha quebra"><Ditar ondito={(t) => (texto += pontua(t, texto))} /></div>{#if voz.parcial}<p class="apoio">{voz.parcial}</p>{/if}{/if}
-      <Pin acao="Assinar o adendo" pronto={texto.trim().length > 2} onassina={async (pin) => { await pede('POST', `/atendimentos/${atendimento}/adendos`, { id: uuid7(), texto: texto.trim(), pin }); await onassinado(); texto = ''; fechaPop(); avisos.mostra('Adendo assinado'); }} />
+      <Pin acao="Assinar o adendo" pronto={texto.trim().length > 2} onassina={async (pin) => { await assina(pin); texto = ''; fechaPop(); avisos.mostra('Adendo assinado'); }} />
     </div>
   {/snippet}
 </Pop>
