@@ -43,6 +43,12 @@ export async function tudo<T, P extends Pagina<T> = Pagina<T>>(caminho: string, 
   return { itens, primeira };
 }
 
+/**
+ * Quanto espera a leitura de garantia. Quem deixa passar um aviso porque ele não muda a lista ainda relê uma vez, sem
+ * pressa: o que mudou sem aviso próprio, como o preço ou o convênio da ficha, não fica velho na tela o dia inteiro.
+ */
+export const garantia = (): number => 300_000 + Math.random() * 30_000;
+
 /** Busca de novo quando algo destes tipos muda. Junta avisos seguidos e sorteia a espera: a equipe toda ouve junto. */
 export function vigia(tipos: string[], faz: () => void): () => void {
   let t: ReturnType<typeof setTimeout> | undefined;

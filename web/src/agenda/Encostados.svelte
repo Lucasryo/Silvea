@@ -6,23 +6,25 @@
   import { plural } from '../nucleo/texto';
   import type { Compromisso } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
-  import { quemServe } from './candidatos';
+  import { Perto, quemServe } from './candidatos.svelte';
   import Encostado from './Encostado.svelte';
   import { agenda } from './estado.svelte';
   import PopRemarca from './PopRemarca.svelte';
   import PopVagas from './PopVagas.svelte';
-  import type { Cabe } from './vaga';
   import { vagas } from './vagas.svelte';
 
   /** O que a agenda encosta no pé de qualquer tela: a vaga que acabou de abrir e a pessoa que acabou de faltar. */
   const nova = $derived(vagas.uma(vagas.nova));
-  let cabem = $state.raw<Cabe[]>([]);
+  const inicio = $derived(nova?.inicio);
+  let perto = $state.raw<Perto | null>(null);
   let remarca = $state.raw<{ c: Compromisso; de: Origem } | null>(null);
   $effect(() => {
-    const v = nova;
-    cabem = [];
-    if (v) void quemServe(v).then((l) => { if (vagas.nova === v.id) cabem = l; });
+    perto = null;
+    if (!inicio) return;
+    const p = (perto = new Perto(inicio));
+    return p.liga();
   });
+  const cabem = $derived(nova && perto?.leu ? quemServe(nova, perto) : []);
   const quando = $derived(nova ? `${diaFalado(partes(nova.inicio, sessao.fuso).dia, sessao.hoje)} às ${horaDe(nova.inicio, sessao.fuso)}` : '');
   const falta = $derived(remarca ? null : agenda.faltou);
 </script>
