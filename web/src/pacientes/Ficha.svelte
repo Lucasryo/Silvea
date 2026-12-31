@@ -291,9 +291,15 @@
   .avisos {
     display: flex;
     flex: 1;
+    flex-wrap: wrap;
     gap: 6px;
     min-width: 0;
-    overflow-x: clip;
+  }
+  /* Alergia cortada parece lista completa: o aviso quebra a linha e nunca some. */
+  .avisos .etiqueta {
+    min-width: 0;
+    text-align: left;
+    white-space: normal;
   }
   .acoes {
     display: flex;
