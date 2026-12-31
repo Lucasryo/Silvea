@@ -5,13 +5,12 @@
   import { reais } from '../nucleo/dinheiro';
   import { liga } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaCurto } from '../nucleo/tempo';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import { CABEM, contou, linha, resto, resumo } from './fora';
+  import { CABEM, contou, linha, resto, resumo, semRegra } from './fora';
   /** O que pede atenção no mês: linha sem regra, dinheiro que não entrou e atendimento feito que ficou fora da conta. */
   const { d, podeRegra, onregra, onver, onmudou }: { d: Repasses; podeRegra: boolean; onregra: (r: Repasse, s: SemRegra, de: Origem) => void; onver: (r: Repasse, de: Origem) => void; onmudou: () => void } = $props();
   const edita = sessao.pode('EditarFinanceiro');
-  const sem = $derived(d.fechado ? [] : d.itens.flatMap((r) => r.sem_regra.map((s) => ({ s, r }))));
+  const sem = $derived(d.fechado ? [] : semRegra(d.itens));
   const espera = $derived(d.fechado ? [] : d.itens.filter((r) => r.nao_entrou > 0));
   const fora = $derived(d.fora_da_conta);
   let todos = $state(false);
@@ -40,7 +39,7 @@
   <section class="bandeja" aria-labelledby="t-antes">
     <header><h2 id="t-antes">{sem.length ? 'Antes de fechar' : mostra.length ? 'Para conferir' : 'Não segura o fechamento'}</h2></header>
     <ul class="miolo">
-      {#each sem as x (x.s.id)}<li><span class="cresce"><b>{x.s.procedimento ?? 'Atendimento'} de {x.s.paciente ?? 'paciente'} está sem regra</b><small>{reais(x.s.valor)}, em {diaCurto(x.s.dia)}. Sem regra, {x.r.profissional.curto} recebe zero por ele.</small></span>{#if edita}<button class="bt" disabled={!podeRegra} onclick={(e) => onregra(x.r, x.s, origemDe(e))}>Criar regra</button>{/if}</li>{/each}
+      {#each sem as x (x.s.id)}<li><span class="cresce"><b>{x.t}</b><small>{x.diz}</small></span>{#if edita}<button class="bt" disabled={!podeRegra} onclick={(e) => onregra(x.r, x.s, origemDe(e))}>Criar regra</button>{/if}</li>{/each}
       {#if junto}<li><span class="cresce"><b>{junto.t}</b><small>{junto.diz}</small></span>{#if edita}<button class="bt tinta" disabled={Boolean(indo)} onclick={() => conta()}>{junto.botao}</button>{/if}</li>{/if}
       {#each mostra as x (x.id)}
         {const l = $derived(linha(x))}
@@ -84,9 +83,6 @@
     }
     li .cresce {
       flex-basis: 70%;
-    }
-    li .bt {
-      margin-left: 29px;
     }
   }
 </style>
