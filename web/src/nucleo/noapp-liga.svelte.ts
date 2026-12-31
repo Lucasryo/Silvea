@@ -19,7 +19,7 @@ export function ligaNoApp(menu: () => { abas: Aba[]; mais: boolean; busca: boole
   conta();
   const soltos = [
     $effect.root(() => {
-      $effect(() => diz({ t: 'onde', caminho: rota.caminho, aberto: janelas > 0, travada: parado.travada }));
+      $effect(() => diz({ t: 'onde', caminho: rota.caminho, aberto: janelas > 0, travada: parado.travada || sessao.venceu }));
       $effect(() => diz({ t: 'menu', ...menu() }));
       // Um horário que mudou chega aqui pelo fio ao vivo: o aplicativo pergunta de novo, e não abre outro fio.
       $effect(() => {

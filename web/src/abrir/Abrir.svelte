@@ -520,6 +520,9 @@
     border-radius: var(--r-g);
     background: var(--suave);
   }
+  .recado .cresce {
+    flex-basis: 220px;
+  }
   .ende {
     font-weight: 600;
     overflow-wrap: anywhere;

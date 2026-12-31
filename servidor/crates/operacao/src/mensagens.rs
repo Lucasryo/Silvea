@@ -235,6 +235,8 @@ async fn passa(app: &App, s: &Sessao, id: Uuid, versao: i32, para: &'static str)
                              where c.paciente_id = m.paciente_id \
                                and c.finalidade = case m.assunto when 'campanha' then 'campanhas' else 'mensagens' end \
                              order by c.quando desc, c.id desc limit 1), m.assunto <> 'campanha')) \
+                      and ($3 <> 'aprovada' or m.assunto not in ('campanha', 'confirmacao', 'retorno') \
+                           or not exists (select 1 from pacientes_ficha f where f.paciente_id = m.paciente_id and f.falecido_em is not null)) \
                     returning clinica_id, id, versao), \
               h as (insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id) \
                     select clinica_id, id_em_ordem(), $4, $6, 'mensagem', id from m) \
@@ -250,6 +252,13 @@ async fn passa(app: &App, s: &Sessao, id: Uuid, versao: i32, para: &'static str)
     .await?
     .is_some();
     let m = uma(&mut tx, s, id).await?;
+    let faleceu: bool = sqlx::query_scalar(
+        "select exists (select 1 from mensagens m join pacientes_ficha f on f.paciente_id = m.paciente_id \
+           where m.id = $1 and f.falecido_em is not null)",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
     if mudou {
         return Ok(Json(m));
@@ -259,6 +268,12 @@ async fn passa(app: &App, s: &Sessao, id: Uuid, versao: i32, para: &'static str)
     }
     if para == "aprovada" && m.paciente_aceita == Some(false) {
         return Err(Erro::conflito("paciente_nao_quer", "Esta pessoa pediu para não receber mensagens."));
+    }
+    if para == "aprovada" && faleceu && de.contains(&m.situacao.as_str()) {
+        return Err(Erro::conflito(
+            "pessoa_faleceu",
+            "A ficha diz que esta pessoa faleceu. Tire esta mensagem da fila.",
+        ));
     }
     Err(Erro::conflito("fora_de_hora", "A situação desta mensagem não permite isto."))
 }

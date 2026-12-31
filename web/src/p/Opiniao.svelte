@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { recado } from '../nucleo/api';
+  import { ehErro, recado } from '../nucleo/api';
   import type { Clinica } from '../nucleo/tipos';
   import { chama, insiste } from './porta';
   import Regua from './Regua.svelte';
@@ -25,7 +25,9 @@
       await insiste(() => chama('POST', '/opiniao', { nota, texto: texto.trim() || null }), (e) => (tela.semRede = e));
       foi = true;
     } catch (e) {
-      erro = recado(e);
+      // A primeira tinha chegado, e só a resposta se perdeu.
+      if (ehErro(e, 'ja_respondeu')) foi = true;
+      else erro = recado(e);
     }
     indo = false;
   }

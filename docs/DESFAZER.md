@@ -253,7 +253,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Ajuste | `ajuste.mudou` | Leve | O valor de antes | | |
 | Horário de funcionamento | `clinica.mudou_o_horario` | Leve | Os dias e horas de antes | | |
 | Feriado | `bloqueio.criou_feriado`, `bloqueio.tirou_feriado` | Leve | Como era antes | | Alguém foi marcado no dia: remarque antes |
-| Regra | `regra.criou`, `regra.mudou`, `regra.mudou_a_ordem` | Leve | A regra de antes | O que ela já fez | |
+| Regra | `regra.criou`, `regra.mudou`, `regra.mudou_a_ordem` | Leve | A regra de antes | O que ela já fez | Já há outra rotina ligada para o mesmo assunto |
 | O que a rotina fez | `regra.desfez_rotina` | Leve | A mensagem volta para a fila e a tarefa para a lista | A que já saiu | Já saiu, ou alguém mexeu depois: a tela diz quantas foram |
 | Mensagem | `mensagem.criou`, `mensagem.aprovou`, `mensagem.cancelou` | Leve | Como estava antes | A que já saiu | Já enviada: mande outra corrigindo |
 | Marcar mensagem como enviada | `mensagem.mandou_por_fora` | Leve | Volta para a lista | Se saiu de verdade, não volta | |

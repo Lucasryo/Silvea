@@ -1,13 +1,14 @@
 import { semAcento } from '../nucleo/texto';
 
 /** O que dá para pedir numa frase só: `marcar nair`, `receita bruno`. */
-export type Verbo = 'marcar' | 'atender' | 'receita' | 'ficha' | 'recado';
+export type Verbo = 'marcar' | 'atender' | 'receita' | 'ficha' | 'recado' | 'receber';
 const VERBOS: Record<string, Verbo> = {
   marcar: 'marcar', marca: 'marcar', agendar: 'marcar', agenda: 'marcar', horario: 'marcar',
   atender: 'atender', atende: 'atender', atendimento: 'atender', consulta: 'atender',
   receita: 'receita', receitar: 'receita', prescrever: 'receita',
   ficha: 'ficha', abrir: 'ficha', prontuario: 'ficha', paciente: 'ficha',
   recado: 'recado', avisar: 'recado',
+  receber: 'receber', recebe: 'receber', cobrar: 'receber', cobra: 'receber', pagar: 'receber', pagamento: 'receber',
 };
 const LIGA = new Set(['a', 'o', 'de', 'do', 'da', 'para', 'pra', 'com', 'sobre', 'um', 'uma', 'novo', 'nova']);
 

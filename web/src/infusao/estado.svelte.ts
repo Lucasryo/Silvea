@@ -134,7 +134,9 @@ export class Folha {
     } catch (e) {
       // Apareceu alergia entre abrir e assinar: mostra antes de deixar tentar de novo.
       if (ehErro(e, 'aviso_sem_ciencia', 'falta_justificativa')) await this.recarrega();
-      throw e;
+      // Já estava assinada: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho.
+      if (!ehErro(e, 'assinada')) throw e;
+      await this.recarrega();
     }
   }
   /** Passo da folha assinada. Se alguém mexeu no meio, relê e tenta uma vez. */

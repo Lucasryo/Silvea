@@ -97,4 +97,15 @@
       min-width: 170px;
     }
   }
+  @media (max-width: 560px) {
+    .recado .cresce {
+      flex-basis: 100%;
+    }
+    .recado .bt {
+      margin-left: -14px;
+    }
+    .recado .bt + .bt {
+      margin-left: 0;
+    }
+  }
 </style>

@@ -67,6 +67,7 @@
 
   type Aberto = { q: 'horario'; id: Id; de: Origem; volta?: boolean } | { q: 'fecha'; de: Origem | undefined } | { q: 'receber'; id: Id; de: Origem } | { q: 'mensagens' | 'pin'; de: Origem } | { q: 'celular'; c: Compromisso; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
+  let registra = $state(false);
   const some = (x: Aberto): void => void (pop === x && (pop = null));
   const horario = (c: Compromisso, de: Origem): void => void (pop = { q: 'horario', id: c.id, de });
 
@@ -103,7 +104,7 @@
 
   {#if !sessao.clinica?.suspensa && sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}<Chegada />{/if}
   {#if sessao.eu?.usuario.tem_pin === false}<article class="mural sobe"><div class="cresce"><b>Crie o seu PIN</b><p>É o número que assina, encerra e confirma por você.</p></div><button class="bt" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar o PIN</button></article>{/if}
-  {#if sessao.eu?.usuario.tem_conselho === false}<article class="mural sobe"><div class="cresce"><b>Falta o seu registro no conselho</b><p>Sem ele você não assina {pal.receita ? 'receita nem documento' : 'documento'}.{sessao.pode('GerenciarUsuarios') ? '' : ' Quem cuida da equipe cadastra para você.'}</p></div>{#if sessao.pode('GerenciarUsuarios')}<button class="bt" onclick={() => rota.vai('/comecar/dados')}>Pôr o registro</button>{/if}</article>{/if}
+  {#if sessao.eu?.usuario.tem_conselho === false}<article class="mural sobe"><div class="cresce"><b>Falta o seu registro no conselho</b><p>Sem ele você não assina {pal.receita ? 'receita nem documento' : 'documento'}.{sessao.pode('GerenciarUsuarios') ? '' : ' Quem cuida da equipe cadastra para você.'}</p>{#if registra}{#await import('../cadastro/MeuRegistro.svelte') then { default: MeuRegistro }}<div class="registra"><MeuRegistro foco /></div>{/await}{/if}</div>{#if sessao.pode('GerenciarUsuarios') && !registra}<button class="bt" onclick={() => (registra = true)}>Pôr o registro</button>{/if}</article>{/if}
   {#if p}
     {#each mural as a (a.id)}
       <article class="mural sobe"><div class="cresce"><b>{a.titulo}</b><p>{a.texto}</p><small>{a.de.nome}</small></div><button class="bt" onclick={() => leu(a)}>Li</button></article>
@@ -143,6 +144,10 @@
 {/if}
 
 <style>
+  .registra {
+    max-width: 420px;
+    margin-top: 10px;
+  }
   .ver {
     padding-inline: 0;
   }

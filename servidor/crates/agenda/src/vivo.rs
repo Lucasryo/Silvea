@@ -85,7 +85,8 @@ const SINAL: Duration = Duration::from_secs(20);
 /// sai antes de um minuto mesmo que o aviso se perca. `nucleo::vigia` corta na hora quando o aviso chega.
 const CONFERE_NO_BANCO: u8 = 2;
 
-const VIVO: Bytes = Bytes::from_static(b": vivo\n\n");
+/// Com nome, e não comentário: o navegador só conta à tela o que tem nome, e é por este que ela sabe que o fio não parou.
+const VIVO: Bytes = Bytes::from_static(b"event: vivo\ndata: {}\n\n");
 const RECARREGUE: Bytes = Bytes::from_static(b"event: recarregue\ndata: {}\n\n");
 const MODULOS: Bytes = Bytes::from_static(b"event: modulos\ndata: {}\n\n");
 const AJUDA: Bytes = Bytes::from_static(b"event: ajuda\ndata: {}\n\n");

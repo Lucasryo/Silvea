@@ -56,7 +56,7 @@ export function diz(e: Etapa, c: Casa): string {
   if (e === 'dados') {
     const f = c.dados?.faltam.documento ?? [];
     if (c.semRegistro && f.length < 4) return `Falta ${lista(['o seu registro', ...f.map((x) => naFolha(x, pal.sozinho))])}`;
-    return f.length ? (f.length > 3 ? 'O que sai em todo papel' : `Falta ${lista(f.map((x) => naFolha(x, pal.sozinho)))}`) : 'Todo papel já sai completo';
+    return f.length ? (f.length > 3 ? 'Endereço, documento e registro' : `Falta ${lista(f.map((x) => naFolha(x, pal.sozinho)))}`) : 'Todo papel já sai completo';
   }
   if (e === 'salas' && pal.sozinho) return FEITO.salas(c) ? alta(dias(c.horarios!.dias.map((d) => d.dia))) : 'Os dias e as horas em que você atende';
   if (e === 'salas') return FEITO.salas(c) ? `${plural(salas(c).length, 'sala', 'salas')}, ${dias(c.horarios!.dias.map((d) => d.dia))}` : 'Onde se atende e quando abre';

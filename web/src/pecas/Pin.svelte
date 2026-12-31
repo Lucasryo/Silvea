@@ -99,7 +99,7 @@
   {#if cria}<label class="campo surge"><span>A senha com que você entra</span><input bind:this={campoSenha} class="entrada" type="password" autocomplete="current-password" bind:value={senha} disabled={indo} /></label>{/if}
   <p class="erro" role="alert">{pausa.falta && !cria ? `Muitas tentativas. Espere ${pausa.diz}${meu ? ', ou troque o PIN com a sua senha' : ''}.` : erro}</p>
   <button class="bt tinta todo" disabled={!vale}>
-    {#if indo}<span class="girando"></span>{/if}{cria ? `${troca ? 'Trocar' : 'Criar'} o PIN e ${acao.charAt(0).toLowerCase()}${acao.slice(1)}` : acao}
+    {#if indo}<span class="girando"></span>{/if}{cria ? `${troca ? 'Trocar' : 'Criar'} o PIN${acao.includes(' e ') ? ',' : ' e'} ${acao.charAt(0).toLowerCase()}${acao.slice(1)}` : acao}
   </button>
   {#if pausa.falta && meu && !cria}<button type="button" class="bt solto" onclick={async () => { cria = troca = true; erro = pin = ''; await tick(); campo?.focus(); }}>Trocar o PIN</button>{/if}
 </form>
