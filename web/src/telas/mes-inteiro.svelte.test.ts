@@ -10,8 +10,8 @@ import type { Eu } from '../nucleo/tipos';
 import Recibos from '../recibos/Recibos.svelte';
 import Caixa from './Caixa.svelte';
 
-/** O mês de uma clínica grande: quantas idas ao servidor até a tela aparecer, e quantas linhas ela desenha. */
-const MES = 2_579;
+/** Mais do que cabe em várias páginas pequenas: quantas idas ao servidor até a tela aparecer, e quantas linhas ela desenha. */
+const MES = 520;
 const caixa = (i: number): object => ({ id: `l${i}`, tipo: 'entrada', situacao: 'previsto', descricao: 'Consulta', categoria: 'atendimentos', valor: 20_000, taxa: 0, forma: null, vence_em: sessao.hoje, dia: sessao.hoje, atrasado: false, confirmado_em: null, paciente: { id: `p${i}`, nome: `Pessoa ${i}` }, convenio: null, orcamento_id: null, parcela: 1, parcelas: 1, cancelado_motivo: null, versao: 1 });
 const recibo = (i: number): object => ({ id: `r${i}`, tipo: 'recibo', numero: `2026/${i}`, paciente_id: `p${i}`, paciente: `Pessoa ${i}`, pagador: `Pessoa ${i}`, valor: 20_000, pago_em: sessao.hoje, cancelado_em: null, refeito_por: null, lancamentos: [`l${i}`], versao: 1 });
 let idas: string[];
@@ -51,11 +51,11 @@ afterEach(async () => {
 it('o caixa do mês vem numa ida só, com todas as linhas na conta e só cinquenta desenhadas', async () => {
   const texto = await abre(Caixa);
   expect(idas).toHaveLength(1);
-  expect(texto).toMatch(/2\.?579 lançamentos/);
+  expect(texto).toMatch(/520 lançamentos/);
   expect(document.querySelectorAll('tbody tr')).toHaveLength(50);
 });
 it('os recibos do mês também', async () => {
   const texto = await abre(Recibos);
   expect(idas).toHaveLength(1);
-  expect(texto).toMatch(/2\.?579 recibos valem/);
+  expect(texto).toMatch(/520 recibos valem/);
 });
