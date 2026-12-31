@@ -67,13 +67,13 @@ export function linhasDa(r: ContaDaTroca, c: Conta): { t: string; v: string; s: 
     { t: 'Sai do cartão agora', v: r.agora ? reais(r.agora) : 'Nada', s: r.agora ? `Só a diferença dos dias até a próxima cobrança.${cartao ? ` ${cartao}.` : ''}` : '' },
     { t: 'Fica por mês', v: reais(r.por_mes), s: [r.cobra_em && `A próxima cobrança é em ${noDia(r.cobra_em)}.`, desconto].filter(Boolean).join(' ') },
     { t: 'Cabem', v: leva(r), s: r.a_mais ? `Já com ${aMais(r.a_mais)}.` : '' },
-    { t: 'Vale', v: r.quando ? `A partir de ${noDia(r.quando)}` : 'Agora mesmo', s: r.quando ? 'Até lá nada muda, e dá para desistir.' : r.agora ? 'Assim que o pagamento passar.' : '' },
+    { t: 'Vale', v: r.quando ? `A partir de ${noDia(r.quando)}` : 'Agora mesmo', s: r.quando ? 'Até lá, só o convite novo já segue o limite menor. Dá para desistir.' : r.agora ? 'Assim que o pagamento passar.' : '' },
   ];
 }
 /** A troca marcada, dita como o que vai acontecer. */
 export function dizTroca(t: TrocaMarcada, c: Conta): { forte: string; resto: string } {
   const mesmo = t.plano.id === deHoje(c), com = t.a_mais ? `com ${aMais(t.a_mais)}` : 'sem pessoas a mais';
-  return { forte: `Em ${noDia(t.em)}, o plano ${mesmo ? 'fica' : `passa a ser ${t.plano.nome}${t.a_mais ? ',' : ''}`}${mesmo || t.a_mais ? ` ${com}` : ''}.`, resto: `${reais(t.valor)} por mês. ${leva(t)}. Até lá, nada muda.` };
+  return { forte: `Em ${noDia(t.em)}, o plano ${mesmo ? 'fica' : `passa a ser ${t.plano.nome}${t.a_mais ? ',' : ''}`}${mesmo || t.a_mais ? ` ${com}` : ''}.`, resto: `${reais(t.valor)} por mês. ${leva(t)}. Convite novo já segue o limite menor. O resto só muda no dia.` };
 }
 
 /** Erros depois dos quais não há o que escolher aqui: a tela relê como a clínica está. */

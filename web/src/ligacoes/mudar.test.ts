@@ -69,7 +69,7 @@ describe('a conta antes do botão', () => {
     const x = { agora: 0, quando: '2027-01-12', por_mes: 11100, cheio: 11100, ate: 1 };
     expect(noBotao(troca(x))).toBe('Mudar em 12 de janeiro');
     expect(linhas(x)).toContain('Sai do cartão agora: Nada.');
-    expect(linhas(x)).toContain('Vale: A partir de 12 de janeiro. Até lá nada muda, e dá para desistir.');
+    expect(linhas(x)).toContain('Vale: A partir de 12 de janeiro. Até lá, só o convite novo já segue o limite menor. Dá para desistir.');
   });
   it('nos dias grátis muda na hora, sem falar em pagar', () => {
     expect(noBotao(troca({ agora: 0 }))).toBe('Mudar agora');
@@ -98,8 +98,8 @@ describe('o que o plano novo não leva', () => {
 it('a troca marcada diz o que vai mudar e quando', () => {
   const t = { plano: { id: 'essencial', nome: 'Essencial' }, a_mais: 0, valor: 11100, em: '2027-01-12', ate: 1 };
   const diz = (x: object): string => limpo(Object.values(dizTroca({ ...t, ...x }, conta())).join(' '));
-  expect(diz({})).toBe('Em 12 de janeiro, o plano passa a ser Essencial. R$ 111 por mês. Uma pessoa. Até lá, nada muda.');
-  expect(diz({ a_mais: 1, ate: 2 })).toBe('Em 12 de janeiro, o plano passa a ser Essencial, com 1 pessoa a mais. R$ 111 por mês. Até 2 pessoas. Até lá, nada muda.');
+  expect(diz({})).toBe('Em 12 de janeiro, o plano passa a ser Essencial. R$ 111 por mês. Uma pessoa. Convite novo já segue o limite menor. O resto só muda no dia.');
+  expect(diz({ a_mais: 1, ate: 2 })).toBe('Em 12 de janeiro, o plano passa a ser Essencial, com 1 pessoa a mais. R$ 111 por mês. Até 2 pessoas. Convite novo já segue o limite menor. O resto só muda no dia.');
   expect(diz({ plano: { id: 'clinica', nome: 'Clínica' }, ate: 3 })).toContain('Em 12 de janeiro, o plano fica sem pessoas a mais.');
 });
 it('a resposta que se perdeu no caminho se confere pelo que o servidor mostra', () => {
