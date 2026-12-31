@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { parado } from '../nucleo/parado.svelte';
   import { presa } from '../nucleo/presa.svelte';
@@ -21,7 +21,9 @@
   const eu = $derived(sessao.eu!.usuario);
   const nome = $derived(primeiro(eu.nome));
   let campo = $state<HTMLInputElement>();
-  let quer = $state<'pin' | 'senha'>('pin');
+  /** Quem abriu a clínica pelo site ainda não criou o PIN: pedir um seria pedir o que não existe. */
+  const temPin = $derived(eu.tem_pin !== false);
+  let quer = $state<'pin' | 'senha'>(untrack(() => (temPin ? 'pin' : 'senha')));
   const por = $derived(sessao.venceu ? 'senha' : quer);
   let falta = $state.raw<Falta | null>(null);
   let v = $state('');
@@ -96,9 +98,9 @@
         <label class="campo"><span>{por === 'pin' ? `PIN de ${nome}` : `Senha de ${nome}`}</span>
           {#key treme}<span class={{ treme: treme > 0 }}>{#if por === 'pin'}<input bind:this={campo} class="entrada pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" value={v} oninput={(e) => (v = e.currentTarget.value = e.currentTarget.value.replace(/\D/g, ''))} aria-invalid={erro ? 'true' : undefined} />
           {:else}<input bind:this={campo} class="entrada" type="password" autocomplete="current-password" bind:value={v} aria-invalid={erro ? 'true' : undefined} />{/if}</span>{/key}</label>
-        <p class="erro" role="alert">{espera ? `Muitas tentativas. Espere ${presas[por].diz}${sessao.venceu || presas[por === 'pin' ? 'senha' : 'pin'].falta ? '' : por === 'pin' ? ', ou use a sua senha' : ', ou use o PIN'}.` : erro}</p>
+        <p class="erro" role="alert">{espera ? `Muitas tentativas. Espere ${presas[por].diz}${sessao.venceu || !temPin || presas[por === 'pin' ? 'senha' : 'pin'].falta ? '' : por === 'pin' ? ', ou use a sua senha' : ', ou use o PIN'}.` : erro}</p>
         <button class="bt tinta todo" disabled={indo || espera > 0 || (por === 'pin' ? v.length < 4 : !v)}>{#if indo}<span class="girando"></span>{/if}{sessao.venceu ? 'Entrar de novo' : 'Voltar'}</button>
-        <div class="linha larga">{#if !sessao.venceu}<button type="button" class="bt solto" onclick={() => muda(por === 'pin' ? 'senha' : 'pin')}>{por === 'pin' ? 'Usar a senha' : 'Usar o PIN'}</button>{/if}<button type="button" class="bt solto" onclick={() => (troca = true)}>Não é {nome}?</button></div>
+        <div class="linha larga">{#if !sessao.venceu && temPin}<button type="button" class="bt solto" onclick={() => muda(por === 'pin' ? 'senha' : 'pin')}>{por === 'pin' ? 'Usar a senha' : 'Usar o PIN'}</button>{/if}<button type="button" class="bt solto" onclick={() => (troca = true)}>Não é {nome}?</button></div>
       </form>
     {/if}
   </div>
