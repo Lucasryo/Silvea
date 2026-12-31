@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import Mesa from '../areas/nutricao/Mesa.svelte';
   import PopNovo from '../areas/nutricao/PopNovo.svelte';
   import PopReceita from '../areas/nutricao/PopReceita.svelte';
@@ -32,7 +31,6 @@
     le<{ itens: typeof usos }>('/planos-alimentares').then((r) => (usos = r.itens), () => {});
     if (edita) le<{ itens: PlanoCurto[] }>('/modelos-alimentares').then((r) => (modelos = r.itens), () => {});
   }
-  onMount(() => void (id || busca()));
   $effect(() => {
     if (!id && !receitas) busca();
   });
