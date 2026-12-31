@@ -35,7 +35,7 @@
   const f = new Fonte(() => le<Ficha>(`/convenios/${id}`));
   const m = new Fonte(async () => {
     const p = `de=${de}&ate=${ate}`, q = quando;
-    const [n, l] = await Promise.all([le<Numeros>(`/convenios/${id}/numeros?${p}`), tudo<LinhaDele>(`/convenios/${id}/extrato?${p}`)]);
+    const [n, l] = await Promise.all([le<Numeros>(`/convenios/${id}/numeros?${p}`), tudo<LinhaDele>(`/convenios/${id}/extrato?${p}&limite=3000`)]);
     return { n, l: l.itens, quando: q };
   });
   $effect(() => {
