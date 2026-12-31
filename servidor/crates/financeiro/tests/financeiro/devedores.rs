@@ -47,8 +47,13 @@ async fn a_fila_guarda_o_que_foi_dito_e_o_prometido(dono: PgPool) {
     let x = p.b.volta(0, Financeiro, passo, "desfazer").await;
     assert!(x.0.is_success(), "{x:?}");
     assert_eq!(fila(&p).await["itens"][0]["passo"], "esperar");
-    let (_, w) = p.b.pede(1, Gerencia, "GET", "/devedores", None).await;
-    assert_eq!(w["itens"], json!([]));
+    let so = format!("/devedores?paciente={}", p.b.casas[0].paciente);
+    let outra = format!("/devedores?paciente={}", nucleo::novo_id());
+    assert_eq!(p.certo(Financeiro, "GET", &so, Value::Null).await, fila(&p).await);
+    assert_eq!(p.certo(Financeiro, "GET", &outra, Value::Null).await["itens"], json!([]));
+    for r in ["/devedores", &so] {
+        assert_eq!(p.b.pede(1, Gerencia, "GET", r, None).await.1["itens"], json!([]));
+    }
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

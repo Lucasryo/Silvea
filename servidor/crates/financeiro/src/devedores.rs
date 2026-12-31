@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use axum::{Json, extract::State};
 use nucleo::{
     App, Erro, Permissao, Resposta,
-    erro::{Caminho, Corpo},
+    erro::{Busca, Caminho, Corpo},
     novo_id,
     sessao::Quem,
 };
@@ -105,8 +105,13 @@ struct Deve {
     ditos: Vec<Dito>,
 }
 
-/// `GET /devedores`
-pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+#[derive(Deserialize)]
+pub struct DeQuem {
+    paciente: Option<Uuid>,
+}
+
+/// `GET /devedores`. Com `paciente`, só a conta dessa pessoa: a fila inteira para no teto, e a resposta não pode.
+pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DeQuem>) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerFinanceiro)?;
     let mut tx = app.tx(&s).await?;
     let hoje = extrato::hoje(&mut tx, &s).await?;
@@ -116,9 +121,11 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
                 coalesce(p.nome_social, p.nome) as nome, p.telefone \
          from lancamentos l join pacientes p on p.id = l.paciente_id \
          where l.situacao = 'previsto' and l.tipo = 'entrada' and l.convenio_id is null and l.vence_em < $1 \
+           and ($2::uuid is null or l.paciente_id = $2) \
          order by l.vence_em, l.id limit 5000",
     )
     .bind(Dia(hoje))
+    .bind(q.paciente)
     .fetch_all(&mut *tx)
     .await?;
     let ids: Vec<Uuid> = contas.iter().map(|c| c.paciente_id).collect();
