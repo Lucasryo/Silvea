@@ -9,6 +9,7 @@ import type { Tudo } from '../salas/catalogo';
 import type { AgendaResposta, Bloqueio, Compromisso, Dia, Espera, Id, Lista, Profissional, Sala, Situacao, TipoAtendimento } from '../nucleo/tipos';
 import { passos } from '../desfazer/passos.svelte';
 import { comum, espera, foraDoExpediente, NOME, type Faixa } from './grade';
+import { Horarios } from './horarios.svelte';
 import { vagas } from './vagas.svelte';
 
 export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean; acima_do_teto?: boolean }
@@ -19,7 +20,7 @@ export type Quando = Pick<Espera, 'preferencia' | 'dias' | 'periodos' | 'aviso_m
 
 /** A agenda na memória. O menu, a grade e os pop-outs leem daqui, e o aviso ao vivo troca só o cartão que mudou. */
 class Agenda {
-  comps = new SvelteMap<Id, Compromisso>();
+  readonly comps = new Horarios();
   bloqueios = new SvelteMap<Id, Bloqueio>();
   profissionais = $state.raw<Profissional[]>([]);
   salas = $state.raw<Sala[]>([]);
@@ -115,11 +116,14 @@ class Agenda {
       this.carregando = false;
     }
   }
+  #daSemana(sem: Dia): Compromisso[] {
+    return [0, 1, 2, 3, 4, 5, 6].flatMap((i) => this.comps.doDia(somaDias(sem, i)));
+  }
   /** Tira da memória o que é desta semana e o servidor não tem mais. */
   #sobra(sem: Dia, veio: Set<Id> | undefined): void {
     if (!veio) return;
     const dentro = (inicio: string): boolean => segunda(partes(inicio, sessao.fuso).dia) === sem;
-    for (const [id, c] of this.comps) if (c.versao > 0 && !veio.has(id) && dentro(c.inicio)) this.comps.delete(id);
+    for (const c of this.#daSemana(sem)) if (c.versao > 0 && !veio.has(c.id)) this.comps.delete(c.id);
     for (const [id, b] of this.bloqueios) if (!veio.has(id) && dentro(b.inicio)) this.bloqueios.delete(id);
     if (this.faltou && !this.comps.has(this.faltou.id)) this.faltou = null;
   }
@@ -150,7 +154,7 @@ class Agenda {
     }
   }
   doDia(dia: Dia): Compromisso[] {
-    return [...this.comps.values()].filter((c) => partes(c.inicio, sessao.fuso).dia === dia && c.situacao !== 'cancelado').sort((a, b) => a.inicio.localeCompare(b.inicio));
+    return this.comps.doDia(dia).filter((c) => c.situacao !== 'cancelado');
   }
   prof(id: Id | null): Profissional | undefined {
     return this.profissionais.find((p) => p.id === id);
