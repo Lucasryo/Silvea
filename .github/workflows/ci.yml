@@ -52,7 +52,8 @@ jobs:
       - run: rustup toolchain install
       - run: cargo fmt --all --check
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: { workspaces: servidor }
+        # Só a `main` guarda, e todo ramo lê o dela: o espaço do GitHub é um só para o repositório inteiro.
+        with: { workspaces: servidor, save-if: "${{ github.ref == 'refs/heads/main' }}" }
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   rust:
@@ -113,9 +114,16 @@ jobs:
       - run: npm run build
       - run: npm run peso
 
+  # O servidor e as telas prontos, para os trabalhos de baixo.
+  monta:
+    name: Montagem
+    if: *uma_vez
+    uses: ./.github/workflows/monta.yml
+
   programa:
     name: Migrações e carga
     if: *uma_vez
+    needs: monta
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -128,28 +136,22 @@ jobs:
     defaults: { run: { working-directory: servidor } }
     env:
       SILVEA_COOKIE_SEGURO: "false"
-      # Sem a última otimização, que leva metade da montagem e não muda o que se confere aqui. O programa que vai para
-      # o ar sai com ela: é montado e ensaiado em ensaio.yml e entrega.yml.
-      CARGO_PROFILE_RELEASE_LTO: "off"
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+      # O nosso código vem sem otimização, de monta.yml. A meta de tempo da carga curta é a mesma, para um programa mais
+      # lento que o do ar: aqui ela só ficou mais apertada. O do ar é montado e ensaiado em ensaio.yml e entrega.yml.
+      SILVEA_PROGRAMA: servidor/target/debug/silvea
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with: { workspaces: servidor }
-      # O nosso código sai com o primeiro nível de otimização, que monta bem mais depressa. As bibliotecas, que atendem o
-      # pedido e guardam a senha, continuam com tudo. A meta de tempo da carga curta é a mesma.
-      - run: |
-          leve=$(for c in crates/* silvea carga; do echo "--config profile.release.package.$(basename "$c").opt-level=1"; done)
-          cargo build --release --locked -p silvea -p carga $leve
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with: { name: servidor, path: "${{ runner.temp }}" }
+      - run: tar --zstd -xf "$RUNNER_TEMP/servidor.tar.zst"
 
       - name: Banco do zero, com os exemplos duas vezes
         env: { SILVEA_BANCO: "postgres://silvea_admin:dev@localhost/zero" }
         run: |
           psql "$DATABASE_URL" -c 'create database zero'
-          target/release/silvea migrar
-          target/release/silvea migrar
+          target/debug/silvea migrar
+          target/debug/silvea migrar
           # Os de cada área entram depois de exemplo-areas.sql, que cria as clínicas deles. O do painel fecha.
           deles=$(ls ../banco/exemplo-*.sql | grep -v -e -historia -e -areas -e -painel)
           for vez in 1 2; do
@@ -171,7 +173,7 @@ jobs:
         env: { DE: "postgres://silvea_admin:dev@localhost/zero", PARA: "postgres://silvea_admin:dev@localhost/celula" }
         run: |
           psql "$DATABASE_URL" -c 'create database celula'
-          SILVEA_BANCO="$PARA" target/release/silvea migrar
+          SILVEA_BANCO="$PARA" target/debug/silvea migrar
           SILVEA_BANCO_DONO="$DE" ../entrega/celula.sh tira lumiar | SILVEA_BANCO_DONO="$PARA" ../entrega/celula.sh poe lumiar.exemplo.com.br
           test "$(psql "$PARA" -Atc 'select count(*) || min(dominio) from clinicas')" = 1lumiar.exemplo.com.br
 
@@ -185,13 +187,13 @@ jobs:
         env: { SILVEA_BANCO: "postgres://silvea_admin:dev@localhost/carga" }
         run: |
           psql "$DATABASE_URL" -c 'create database carga'
-          target/release/silvea migrar
-          target/release/carga semear --clinicas 6 --pacientes 2000 --meses 3
-          target/release/silvea > servidor.log &
+          target/debug/silvea migrar
+          target/debug/carga semear --clinicas 6 --pacientes 2000 --meses 3
+          target/debug/silvea > servidor.log &
           sleep 2
           # Máquina de CI é fraca e dividida: a meta aqui pega piora grande. A medida de verdade é a de 1200.
-          target/release/carga rodar --clinicas 6 --pessoas 240 --pacientes 2000 --segundos 30 --limite-p95-ms 100
-          target/release/carga rodar --so entrar --clinicas 6 --pessoas 240 --dentro 60 --limite-p95-ms 200
+          target/debug/carga rodar --clinicas 6 --pessoas 240 --pacientes 2000 --segundos 30 --limite-p95-ms 100
+          target/debug/carga rodar --so entrar --clinicas 6 --pessoas 240 --dentro 60 --limite-p95-ms 200
       - name: Registro do servidor
         if: failure()
         run: tail -n 100 servidor.log || true
@@ -232,12 +234,13 @@ jobs:
   telas:
     name: Telas
     if: *uma_vez
+    needs: monta
     uses: ./.github/workflows/telas.yml
 
   verde:
     name: Tudo verde
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'claude/'))
-    needs: [regras, clippy, rust, web, programa, seguranca, telas]
+    needs: [regras, clippy, rust, web, monta, programa, seguranca, telas]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
