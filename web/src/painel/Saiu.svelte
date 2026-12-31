@@ -10,7 +10,7 @@
   $effect(() => saida.liga());
 </script>
 
-{#if saida.itens.length}
+{#if saida.itens.length || saida.recebendo}
   <section class="bandeja sobe" aria-labelledby="t-saiu">
     <header><h2 id="t-saiu">Falta receber</h2></header>
     <div class="miolo"><FaltaReceber onabre={(id, o) => { const c = agenda.comps.get(id); if (c) onabre(c, o); }} /></div>

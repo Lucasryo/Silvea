@@ -7,7 +7,6 @@
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
-  import NovoPaciente from '../pecas/NovoPaciente.svelte';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { agenda, type Quando } from './estado.svelte';
@@ -69,7 +68,7 @@
 <Pop titulo={cabe ? cabe.nome : 'Lista de espera'} sub={muda ? `${muda.paciente.nome}: quando pode vir.` : novo ? 'Quem vai esperar e para quê.' : lista.length ? 'Quem espera há mais tempo primeiro.' : ''} {de} largura={440} {onfecha}>
   {#snippet children(fecha)}
     {#if ficha !== null}
-      <NovoPaciente nome={ficha} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; ficha = null; erro = ''; }} /><button class="bt solto todo" onclick={() => (ficha = null)}>Voltar</button>
+      {#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={ficha} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; ficha = null; erro = ''; }} />{/await}<button class="bt solto todo" onclick={() => (ficha = null)}>Voltar</button>
     {:else if novo || muda}
       <form class="pilha" onsubmit={poe}>
         {#if !muda}<AchaPaciente vivo foco={!paciente} escolhido={paciente} onescolhe={(p) => (paciente = p && { id: p.id, nome: p.nome_social ?? p.nome })} onnovo={sessao.pode('EditarPaciente') ? (n) => (ficha = n) : undefined} />
