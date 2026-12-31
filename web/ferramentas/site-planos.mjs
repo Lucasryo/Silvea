@@ -94,6 +94,8 @@ const lista = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l.at(-1)}
 export const tamanho = (ate) => (ate === null ? 'Pessoas sem limite' : ate === 1 ? '1 pessoa com acesso' : `Até ${ate} pessoas com acesso`);
 /** O que se diz de um plano que nasceu sem frase no painel. */
 export const paraQuem = (ate) => (ate === 1 ? 'Para quem atende sozinho.' : ate === null ? 'Para a casa que não quer contar acesso.' : 'Para a equipe que divide a mesma agenda.');
+/** Quem escreve no painel esquece o ponto, e as duas frases do cartão virariam uma. */
+const ponto = (t) => (/[.!?:…]$/.test(t) ? t : `${t}.`);
 const tem = (p, m) => m === null || !p.fora.includes(m);
 const DO_SITE = COMPARA.flatMap(([, l]) => l.map(([, m]) => m)).filter((m) => m && m !== '#pessoas');
 /** Tudo o que o site mostra no plano de antes também está neste? */
@@ -130,7 +132,7 @@ export function cartao(p, vizinho, cupom, h = 'h3') {
   const antes = vizinho && leva(p, vizinho) ? vizinho : null;
   const l = mais(p, antes);
   return enche(MOLDES.cartao, {
-    h, id: e(p.id), nome: e(p.nome), classe: p.destaque ? ' class="meio"' : '', tamanho: tamanho(p.ate), texto: e([p.para || paraQuem(p.ate), p.resolve].filter(Boolean).join(' ')),
+    h, id: e(p.id), nome: e(p.nome), classe: p.destaque ? ' class="meio"' : '', tamanho: tamanho(p.ate), texto: e([p.para || paraQuem(p.ate), p.resolve].filter(Boolean).map(ponto).join(' ')),
     preco: preco(p, cupom), antes: e(antesDe(p, antes, l.length)), mais: l.map((x) => enche(MOLDES.item, { x: e(x) })).join(''),
   });
 }
