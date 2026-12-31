@@ -93,7 +93,14 @@ const LINHAS: &[Linha] = &[
         Some(3),
         "O que voltou para quem tinha pago.",
     ),
-    l("descontos", "Dinheiro", "Descontos", "orcamentos", Some(6), "Dados nos orçamentos enviados."),
+    l(
+        "descontos",
+        "Dinheiro",
+        "Descontos em orçamentos",
+        "orcamentos",
+        Some(6),
+        "Dados nos orçamentos enviados.",
+    ),
     l(
         "produzido",
         "Produção",
