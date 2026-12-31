@@ -237,7 +237,7 @@ export const rotaComVolta = {
     for (const n of ['desfazer', 'refazer']) codigo.delete(`POST /passos/{id}/${n}`);
     const [ditas, achados, doc] = [new Map(), [], a.le(DESFAZER)];
     for (const { f, t } of doMotor(a)) {
-      for (const m of t.matchAll(/\(\s*"(POST|PUT|PATCH|DELETE)",\s*"([^"]+)",\s*(?:Rota::)?(Passo|Sem|Rapida)\(/g)) ditas.set(chave(m[1], m[2]), { arquivo: f, linha: linhaDe(t, m.index), volta: m[3] === 'Passo' });
+      for (const m of t.matchAll(/\(\s*"(POST|PUT|PATCH|DELETE)",\s*"([^"]+)",\s*(?:Rota::)?([A-Z]\w*)\(/g)) ditas.set(chave(m[1], m[2]), { arquivo: f, linha: linhaDe(t, m.index), volta: m[3] === 'Passo' });
       for (const m of t.matchAll(/\bAcao::nova\(\s*"(\w+)",\s*"(\w+)"/g)) {
         if (!doc.includes(`\`${m[1]}.${m[2]}\``)) achados.push({ arquivo: f, linha: linhaDe(t, m.index), texto: `\`${m[1]}.${m[2]}\` não está em ${DESFAZER}` });
       }
