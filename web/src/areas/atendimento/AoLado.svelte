@@ -13,15 +13,22 @@
   import type { Vivo } from './vivo.svelte';
 
   /** No lugar do corpo humano: quem é o animal, e as medidas que esta área acompanha, no tempo. Na odonto, o que a boca pede e o plano. */
-  interface Props { f: Consulta; vivo: Vivo; onboca: () => void; nome: string; vez: number; onmediu: () => void; corpo?: Bicho3D | undefined }
-  let { f, vivo, onboca, nome, vez, onmediu, corpo = $bindable() }: Props = $props();
+  interface Props { f: Consulta; vivo: Vivo; onboca: () => void; nome: string; vez: number; corpo?: Bicho3D | undefined }
+  let { f, vivo, onboca, nome, vez, corpo = $bindable() }: Props = $props();
   const daBoca = $derived(vivo.partes.some((x) => x.id === 'boca'));
   const paciente = $derived(f.dados.paciente.id);
   let l = $state.raw<{ f: Ficha; linhas: Linha[] }[] | null>(null);
   let erro = $state('');
   let pop = $state.raw<{ f: string; de: Origem } | null>(null);
+  let escalas = $state(0);
+  /** O escore só muda a ficha de exame, e o corpo já tem o que acabou de guardar: relê a frase do Exame e as linhas daqui. */
+  function mudouEscala(): void {
+    vivo.le('exame');
+    escalas++;
+  }
   $effect(() => {
     void vez;
+    void escalas;
     if (daBoca) return;
     fichasDaClinica()
       .then((fs) => Promise.all(fichasDela(vivo.partes, fs).map(async (f) => ({ f, linhas: (await le<{ linhas: Linha[] }>(`/pacientes/${paciente}/avaliacoes/linhas?ficha=${f.id}`)).linhas.filter((x) => x.pontos.length) }))))
@@ -32,7 +39,7 @@
 </script>
 
 {#if daBoca && vivo.boca}{const boca = $derived(vivo.boca)}{#await import('./BocaAoLado.svelte') then { default: BocaAoLado }}<BocaAoLado {boca} onvai={onboca} />{/await}{/if}
-{#if pal.bicho}{#await import('../animal/corpo/NaConsulta.svelte') then { default: NaConsulta }}<div class="bicho"><NaConsulta {paciente} atendimento={f.dados.id} marcas={f.marcas} leitura={!f.minha} {vez} onmarcas={(m) => f.marca(m)} {onmediu} bind:corpo /></div>{/await}{#await import('../animal/Cartao.svelte') then { default: Cartao }}<Cartao {paciente} {nome} curva={com[0]?.linhas.find((x) => /peso/i.test(x.id)) ?? null} />{/await}{/if}
+{#if pal.bicho}{#await import('../animal/corpo/NaConsulta.svelte') then { default: NaConsulta }}<div class="bicho"><NaConsulta {paciente} atendimento={f.dados.id} marcas={f.marcas} leitura={!f.minha} {vez} onmarcas={(m) => f.marca(m)} onmediu={mudouEscala} bind:corpo /></div>{/await}{#await import('../animal/Cartao.svelte') then { default: Cartao }}<Cartao {paciente} {nome} curva={com[0]?.linhas.find((x) => /peso/i.test(x.id)) ?? null} />{/await}{/if}
 {#each com as x (x.f.id)}
   <section class="sobe">
     <header class="linha larga"><h2>{x.f.nome}</h2><button class="bt solto" onclick={(e) => (pop = { f: x.f.id, de: origemDe(e) })}>Ver tudo</button></header>

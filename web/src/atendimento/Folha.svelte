@@ -447,7 +447,7 @@
     <aside hidden={parte.largo || !((noTexto && temLado) || temVideo)}>
       {#if comVideo && !parte.largo}<div class="video" hidden={!temVideo}>{#await import('../video/NaConsulta.svelte') then { default: NaConsulta }}<NaConsulta atendimento={a.id} compromisso={a.compromisso_id} paciente={p.id} {nome} {aberta} quer={querVideo} onmarca={(m) => f.minha && f.marca([...f.marcas, ...m])} ontem={(q) => (temVideo = q)} />{/await}</div>{/if}
       <div class="corpo-ao-lado" hidden={!noTexto || !temLado}>
-      {#if !sis.corpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado {f} {vivo} onboca={() => vaiParte('boca')} bind:corpo {nome} vez={mediu} onmediu={() => { mediu++; vivo.tudo(); }} />{/await}
+      {#if !sis.corpo}{#await import('../areas/atendimento/AoLado.svelte') then { default: AoLado }}<AoLado {f} {vivo} onboca={() => vaiParte('boca')} bind:corpo {nome} vez={mediu} />{/await}
       {:else if Corpo3d}<Corpo3d bind:this={corpo} marcas={f.marcas} exame={f.exame} leitura={!f.minha} onmarcas={(m) => f.marca(m)} onexame={(x) => f.examina(x)} />
       {:else if corpoFalhou}<div class="pilha"><h2>Onde dói</h2><p class="apoio">O corpo não carregou. Pode ser a internet.</p><button class="bt" onclick={buscaCorpo}>Tentar de novo</button></div>
       {:else}<div class="espera"><h2>Onde dói</h2></div>{/if}
