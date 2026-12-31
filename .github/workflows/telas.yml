@@ -71,7 +71,13 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/montado/servidor.tar.zst" -C servidor
           tar --zstd -xf "$RUNNER_TEMP/montado/telas.tar.zst" -C web
       # Nada de roteiro na instalação: o navegador vem só pela linha de baixo.
-      - run: npm ci --ignore-scripts && npx playwright install --with-deps --only-shell chromium
+      - run: npm ci --ignore-scripts
+        working-directory: ferramentas/ci
+      # As letras e as bibliotecas de que o navegador precisa ficam guardadas: mudam com a máquina do GitHub e com ele.
+      - run: echo "IMAGEM=$ImageVersion" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/pacotes, key: "ubuntu-navegador-${{ env.IMAGEM }}-${{ hashFiles('ferramentas/ci/package-lock.json') }}" }
+      - run: ./pacotes.sh ~/pacotes npx playwright install --with-deps --only-shell chromium && npx playwright install --only-shell chromium
         working-directory: ferramentas/ci
       - name: Servidor de exemplo no ar
         working-directory: servidor

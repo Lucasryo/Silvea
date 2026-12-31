@@ -59,6 +59,8 @@ Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo,
 7. **Segurança**: dependência com falha conhecida e segredo no código.
 8. **Telas** (`telas.yml`): sobe o sistema com os exemplos e passa pela clínica de cada profissão, no computador e no celular, com `volta.js` e `responsivo.js`. São seis máquinas, cada uma com um terço das pessoas, e nela os dois roteiros correm ao mesmo tempo. As capturas ficam guardadas só quando falha. Toda noite, na `main`, vão os outros tamanhos, as janelas e a consulta aberta.
 
+Programa do Ubuntu num trabalho se instala por `ferramentas/ci/pacotes.sh`, que guarda os pacotes: o espelho às vezes anda tão devagar que segura uma máquina por minutos.
+
 ### Regra nova
 - Fica em `ferramentas/ci`, num dos arquivos por assunto: `banco`, `servidor`, `telas`, `documentos`, `esteira`. Lê texto, não instala nada e diz arquivo, linha e conserto.
 - Entra só se pegar o erro e não acusar o que está certo. As duas coisas se provam em `prova.test.mjs`, que quebra a regra na memória. Falso alarme ensina a ignorar o vermelho.

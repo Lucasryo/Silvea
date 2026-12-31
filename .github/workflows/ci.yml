@@ -87,7 +87,10 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with: { tool: cargo-nextest@0.9.154, fallback: none }
       # Os testes de papel leem o PDF que o servidor entrega.
-      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends poppler-utils
+      - run: echo "IMAGEM=$ImageVersion" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/pacotes, key: "ubuntu-papel-${{ env.IMAGEM }}" }
+      - run: ../ferramentas/ci/pacotes.sh ~/pacotes bash -c 'sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends poppler-utils'
       # Cada teste nasce com as migrações já postas, em vez de subir todas de novo.
       - run: ../ferramentas/ci/molde.sh
       # O cargo roda um arquivo de teste de cada vez. O nextest roda todos juntos.
