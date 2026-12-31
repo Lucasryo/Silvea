@@ -531,6 +531,39 @@ async fn o_prazo_nao_conta_o_primeiro_dia_e_passa_o_feriado(dono: PgPool) {
     }
 }
 
+/// O prazo é feito uma vez por dia de atendimento: cada linha leva o do dia dela, e só a que ainda não foi enviada.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_linha_leva_o_prazo_do_seu_dia(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(Some("Cedro Saúde")).await;
+    b.combina(json!({ "enviar_em": 10, "paga_em": 30, "cai_no_util": false })).await;
+    let mut ids = vec![];
+    for h in [0, 60, 120, 180] {
+        let v = b.marca(h).await;
+        b.passa(v, "finalizado").await;
+        ids.push(b.da_visita(v).await["id"].clone());
+    }
+    for (id, antes) in ids.iter().zip([0, 3, 3, 40]) {
+        sqlx::query("update producao set dia = $2 where id = $1::uuid")
+            .bind(id.as_str().unwrap())
+            .bind(p.hoje - Duration::days(antes))
+            .execute(&p.b.dono)
+            .await
+            .unwrap();
+    }
+    let linhas = async |parada: &str| {
+        let r = format!("/convenios/linhas?convenio_id={}&parada={parada}", p.cedro);
+        let v = p.certo(Financeiro, "GET", &r, Value::Null).await;
+        let v: Vec<_> = v["itens"].as_array().unwrap().iter().map(|l| l["envia_ate"].clone()).collect();
+        v
+    };
+    let prazos = [-40, -3, -3, 0].map(|n| json!(dias(p.hoje, n + 10)));
+    assert_eq!(linhas("feito").await, prazos, "o mais apertado vem antes");
+    p.certo(Financeiro, "POST", &b.r("/enviar"), json!({ "producao": [ids[3]] })).await;
+    assert_eq!((linhas("feito").await, linhas("enviado").await), (prazos[1..].to_vec(), vec![Value::Null]));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_sessao_desce_sozinha_e_volta(dono: PgPool) {
     let b = monta(dono).await;
