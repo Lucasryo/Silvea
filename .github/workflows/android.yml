@@ -18,8 +18,6 @@ permissions:
 jobs:
   monta:
     name: Monta e testa
-    # O envio já rodou este mesmo commit: o pedido de junção de um ramo claude/ não repete.
-    if: &uma_vez github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'claude/')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults: { run: { working-directory: aplicativo/android } }
@@ -50,7 +48,6 @@ jobs:
 
   celular:
     name: Num celular simulado (${{ matrix.parte }})
-    if: *uma_vez
     strategy:
       fail-fast: false
       # O caminho roda sempre. As fotos de cada pessoa em cada tipo de clínica, só quando o commit pede.
