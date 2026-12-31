@@ -4,7 +4,7 @@ import { guardaNoAparelho } from '../nucleo/envio';
 import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
 import { plural } from '../nucleo/texto';
 import type { Dia, Id, Instante } from '../nucleo/tipos';
-import { conta, FUSO } from './dados';
+import { conta, FUSO, quemFez } from './dados';
 import type { Fato, Trecho } from './sistema';
 
 export * from './papel';
@@ -104,7 +104,7 @@ export const fala = (f: Pick<Fato, 'acao' | 'quem' | 'quando' | 'detalhe'> & { c
   const casa = typeof f.clinica === 'string' ? f.clinica : f.clinica?.nome;
   if (f.acao === 'subiu_versao') return `Versão ${String(f.detalhe.versao).slice(0, 12)} entrou no ar`;
   const r: RegistroPlataforma = { id: '', quando: f.quando, acao: f.acao, quem: f.quem, clinica: casa ? { id: '', nome: casa } : null, detalhe: f.detalhe };
-  return `${f.quem ?? 'O servidor'} ${comCasa(conta(r, planos), casa)}`;
+  return `${quemFez(f)} ${comCasa(conta(r, planos), casa)}`;
 };
 
 /** Baixa a planilha que o servidor montou. Quem levou o quê fica na auditoria. */
