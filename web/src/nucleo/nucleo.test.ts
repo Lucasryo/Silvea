@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AoVivo, ESPALHA, ESQUECIDA, MUDO, type Fio } from './aovivo';
+import { AoVivo, ESQUECIDA, MUDO, type Fio } from './aovivo';
 import { depoisDe, espera } from './espera';
 import { uuid7 } from './id';
-import { ErroApi, gravaAgora, pede, quandoPerderSessao } from './api';
+import { ErroApi, pede, quandoPerderSessao } from './api';
 import { demora, idade, instante, partes, segunda, semDomingo, somaDias } from './tempo';
 import { iniciais, primeiro } from './texto';
 import { destino } from './volta';
@@ -174,10 +174,10 @@ describe('ao vivo', () => {
       this.fechado = true;
     }
   }
-  function monta(minha = () => false) {
+  function monta() {
     const fios: Falso[] = [];
     const confere = vi.fn(async () => {});
-    const vivo = new AoVivo({ abre: () => (fios.push(new Falso()), fios.at(-1)!), confere, minha, sorte: () => 0.5 });
+    const vivo = new AoVivo({ abre: () => (fios.push(new Falso()), fios.at(-1)!), confere, sorte: () => 0.5 });
     return { fios, vivo, confere };
   }
   const E = {} as Event;
@@ -208,71 +208,40 @@ describe('ao vivo', () => {
     fios.at(-1)!.onopen?.(E);
     expect(recarrega).toHaveBeenCalledTimes(1);
   });
-  it('o servidor pede a busca: cada tela na sua hora, e pedido repetido na espera é uma busca só', async () => {
+  it('o banco voltou: cada tela na sua hora, e pedido repetido na espera é uma busca só', async () => {
     const { fios, vivo } = monta();
     const recarrega = vi.fn();
     vivo.ouve('recarregue', recarrega);
     vivo.liga();
     fios[0]!.onopen?.(E);
-    const pede = (): void => fios[0]!.ouve.get('recarregue')!({ data: '{}' } as MessageEvent<string>);
-    pede();
-    await vi.advanceTimersByTimeAsync(ESPALHA / 2 - 1);
-    pede();
+    const pede = (data: string): void => fios[0]!.ouve.get('recarregue')!({ data } as MessageEvent<string>);
+    pede('{"espalha":4000}');
+    await vi.advanceTimersByTimeAsync(1999);
+    pede('{"espalha":4000}');
     expect(recarrega).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(4001);
     expect(recarrega).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(ESPALHA);
-    expect(recarrega).toHaveBeenCalledTimes(1);
+    // Bloqueio, nome novo e marcação desfeita vêm sem o campo: na hora, e a busca que esperava vai junto.
+    pede('{"espalha":4000}');
+    pede('{}');
+    expect(recarrega).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(recarrega).toHaveBeenCalledTimes(2);
     // O fio caiu durante a espera e voltou antes dela: a volta busca na hora, e só ela.
-    pede();
+    pede('{"espalha":4000}');
     fios[0]!.onerror?.(E);
     vivo.acorda();
     await vi.advanceTimersByTimeAsync(500);
     fios[1]!.onopen?.(E);
-    expect(recarrega).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(ESPALHA);
-    expect(recarrega).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(recarrega).toHaveBeenCalledTimes(3);
   });
-  it('a mudança foi desta tela: busca na hora', async () => {
-    const { fios, vivo } = monta(gravaAgora);
-    const recarrega = vi.fn();
-    vivo.ouve('recarregue', recarrega);
-    vivo.liga();
-    fios[0]!.onopen?.(E);
-    const aviso = (): void => fios[0]!.ouve.get('recarregue')!({ data: '{}' } as MessageEvent<string>);
-    await vi.advanceTimersByTimeAsync(5000);
-    aviso();
-    expect(recarrega).not.toHaveBeenCalled();
-    let responde = (_: Response): void => {};
-    vi.stubGlobal('fetch', () => new Promise<Response>((ok) => (responde = ok)));
-    const p = pede('POST', '/x', {});
-    aviso();
-    expect(recarrega, 'o aviso chega antes da resposta').toHaveBeenCalledTimes(1);
-    responde(new Response('{}'));
-    await p;
-    aviso();
-    expect(recarrega).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(3000);
-    aviso();
-    expect(recarrega).toHaveBeenCalledTimes(2);
-  });
-  it('quem saiu ou esqueceu a aba não busca mais nada', async () => {
+  it('quem saiu não busca mais nada', () => {
     const { fios, vivo } = monta();
-    const recarrega = vi.fn();
-    vivo.ouve('recarregue', recarrega);
-    const pede = (): void => fios.at(-1)!.ouve.get('recarregue')!({ data: '{}' } as MessageEvent<string>);
     vivo.liga();
     fios[0]!.onopen?.(E);
-    vivo.visivel(false);
-    await vi.advanceTimersByTimeAsync(ESQUECIDA - 1);
-    pede();
-    await vi.advanceTimersByTimeAsync(ESPALHA);
-    expect(recarrega).not.toHaveBeenCalled();
-    vivo.visivel(true);
-    await vi.advanceTimersByTimeAsync(1000);
-    fios[1]!.onopen?.(E);
-    expect(recarrega).toHaveBeenCalledTimes(1);
-    pede();
+    fios[0]!.ouve.get('recarregue')!({ data: '{"espalha":4000}' } as MessageEvent<string>);
+    expect(vi.getTimerCount()).toBe(1);
     vivo.desliga();
     expect(vi.getTimerCount()).toBe(0);
   });

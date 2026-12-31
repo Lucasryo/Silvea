@@ -2,7 +2,7 @@
 import { espera } from './espera';
 
 export type TipoVivo = 'compromisso' | 'espera' | 'atendimento' | 'modulos' | 'comunicado' | 'ajuda' | 'mudou' | 'recarregue';
-const TIPOS: TipoVivo[] = ['compromisso', 'espera', 'atendimento', 'modulos', 'comunicado', 'ajuda', 'mudou'];
+const TIPOS: TipoVivo[] = ['compromisso', 'espera', 'atendimento', 'modulos', 'comunicado', 'ajuda', 'mudou', 'recarregue'];
 type Ouvinte = (dado: unknown) => void;
 
 /** `mudou` só diz o que mudou: a tela que mostra aquilo busca de novo. */
@@ -18,8 +18,6 @@ export interface Meio {
   abre: () => Fio;
   /** Confere a sessão quando o fio não abre: `EventSource` não conta o motivo. */
   confere: () => Promise<void>;
-  /** A mudança pode ser desta tela, e então ela não espera: quem desfez algo olha para o lugar dele. */
-  minha?: () => boolean;
   sorte?: () => number;
   estado?: (ligado: boolean) => void;
 }
@@ -28,8 +26,6 @@ export interface Meio {
 export const MUDO = 65_000;
 /** Aba escondida por mais que isto solta a conexão. */
 export const ESQUECIDA = 5 * 60_000;
-/** O banco volta e o servidor manda todas as telas buscarem de novo no mesmo instante: cada uma sorteia a sua hora dentro deste tempo. */
-export const ESPALHA = 5_000;
 
 export class AoVivo {
   #meio: Meio;
@@ -104,11 +100,6 @@ export class AoVivo {
       clearTimeout(this.#mudo);
       this.#mudo = setTimeout(() => fio.onerror?.(new Event('error')), MUDO);
     });
-    // Pedido repetido durante a espera é a mesma busca, que ainda vai sair.
-    fio.addEventListener('recarregue', () => {
-      if (this.#meio.minha?.()) return this.#recarrega();
-      this.#busca ??= setTimeout(() => this.#recarrega(), (this.#meio.sorte ?? Math.random)() * ESPALHA);
-    });
     for (const t of TIPOS) {
       fio.addEventListener(t, (e) => {
         let dado: unknown = {};
@@ -117,7 +108,11 @@ export class AoVivo {
         } catch {
           /* aviso sem corpo */
         }
-        this.#conta(t, dado);
+        if (t !== 'recarregue') return this.#conta(t, dado);
+        // O banco voltou e o servidor chamou todas as telas juntas: cada uma sorteia a sua hora neste tempo. Pedido repetido na espera é a mesma busca.
+        const { espalha } = dado as { espalha?: number };
+        if (!espalha) return this.#recarrega();
+        this.#busca ??= setTimeout(() => this.#recarrega(), (this.#meio.sorte ?? Math.random)() * espalha);
       });
     }
   }

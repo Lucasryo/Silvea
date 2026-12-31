@@ -156,11 +156,11 @@ async fn bloqueio_e_nome_novo_pedem_para_recarregar(dono: PgPool) {
         p.b.pede(0, Cargo::Recepcao, "POST", "/agenda/bloqueios", Some(b)).await.0,
         StatusCode::CREATED
     );
-    telas[0].so("recarregue").await;
+    assert_eq!(telas[0].so("recarregue").await, json!({}), "o colega vê o bloqueio na hora");
     let rota = format!("/pacientes/{}", p.b.casas[0].paciente);
     let m = json!({ "versao": 1, "nome_social": "Nair" });
     assert_eq!(p.b.pede(0, Cargo::Recepcao, "PATCH", &rota, Some(m)).await.0, StatusCode::OK);
-    telas[0].so("recarregue").await;
+    assert_eq!(telas[0].so("recarregue").await, json!({}));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -217,7 +217,8 @@ async fn queda_do_banco_pede_uma_busca_so(dono: PgPool) {
     let sql = "select pg_terminate_backend(pid) from pg_stat_activity \
                where datname = current_database() and query ilike 'listen%'";
     assert_eq!(sqlx::query(sql).execute(&p.b.dono).await.unwrap().rows_affected(), 1);
-    assert_eq!(telas[0].evento().await.unwrap().0, "recarregue");
+    let (nome, dado) = telas[0].evento().await.unwrap();
+    assert!(nome == "recarregue" && dado["espalha"].as_u64() > Some(0), "{nome} {dado}");
     let casa = p.b.casas[0].id;
     let mut tx = p.b.app.tx_da_clinica(casa).await.unwrap();
     eventos::publica(&mut tx, casa, "espera", novo_id(), 0).await.unwrap();

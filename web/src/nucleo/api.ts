@@ -149,9 +149,6 @@ export const anotaPasso = (passo: string | null): void => void (passo && aoFazer
 
 /** O que está gravando agora. */
 const GRAVANDO = new Set<Promise<unknown>>();
-let gravou = -Infinity;
-/** Esta tela grava, ou gravou agora há pouco: o aviso que o servidor manda em seguida costuma ser da própria mudança. */
-export const gravaAgora = (): boolean => GRAVANDO.size > 0 || Date.now() - gravou < 3000;
 /** Espera as gravações em curso, dando certo ou não, por no máximo `teto`. */
 export const terminaDeGravar = (teto = 2000): Promise<unknown> => (GRAVANDO.size ? Promise.race([Promise.allSettled([...GRAVANDO]), pausa(teto)]) : Promise.resolve());
 
@@ -159,10 +156,7 @@ export function pede<T>(metodo: Metodo, caminho: string, corpo?: unknown, o: Opc
   const p = tenta<T>(metodo, caminho, corpo, o);
   if (metodo !== 'GET') {
     GRAVANDO.add(p);
-    const tira = (): void => {
-      GRAVANDO.delete(p);
-      gravou = Date.now();
-    };
+    const tira = (): void => void GRAVANDO.delete(p);
     p.then(tira, tira);
   }
   return p;

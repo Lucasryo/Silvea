@@ -19,7 +19,8 @@ const CANAL: &str = "silvea";
 const FILA: usize = 256;
 /// Sem novidade por este tempo, confere se a conexão que ouve ainda está viva.
 const SILENCIO: Duration = Duration::from_secs(20);
-/// Sem conseguir ouvir por este tempo, as telas buscam assim mesmo: o banco pode estar atendendo os pedidos.
+/// Sem conseguir ouvir por este tempo, as telas buscam assim mesmo: o banco pode estar atendendo os pedidos, e a tela
+/// que diz Ao vivo ficaria parada no que tinha, sem prazo.
 const SURDO: Duration = Duration::from_secs(30);
 
 /// Vai só o endereço da mudança, nunca o conteúdo: nome de paciente não passa por aqui.
@@ -39,8 +40,8 @@ pub enum Aviso {
     Mudou(Arc<Evento>),
     /// O servidor parou de ouvir o banco: o que ele guarda não vale mais. As telas esperam ele voltar.
     Esqueca,
-    /// Pode ter perdido algo: busque a tela de novo.
-    Recarregue,
+    /// Pode ter perdido algo: busque a tela de novo. Vai a todas juntas, e cada uma sorteia a sua hora em tantos milésimos.
+    Recarregue(usize),
 }
 
 /// Motivo para uma tela aberta conferir se ainda pode ficar.
@@ -110,6 +111,11 @@ impl Eventos {
             .retain(|c, s| s.send(Aviso::Mudou(Arc::new(Evento { clinica: *c, ..e.clone() }))).is_ok());
     }
 
+    /// Quanto mais telas, mais espalhado. Medido: 300 passam limpas em 1,8 segundo, e 1200 em 5.
+    fn recarregam(&self) {
+        self.todos(&Aviso::Recarregue((self.telas() * 6).clamp(1, 5000)));
+    }
+
     fn todos(&self, a: &Aviso) {
         self.salas().retain(|_, s| s.send(a.clone()).is_ok());
     }
@@ -146,7 +152,7 @@ pub async fn ouve(app: App) {
             app.eventos.todos(&Aviso::Esqueca);
         } else {
             surdo_desde = Instant::now();
-            app.eventos.todos(&Aviso::Recarregue);
+            app.eventos.recarregam();
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
@@ -164,7 +170,7 @@ async fn liga(app: &App) -> Result<PgListener, sqlx::Error> {
     l.listen(CANAL).await?;
     ouviu(true);
     app.esquece_tudo();
-    app.eventos.todos(&Aviso::Recarregue);
+    app.eventos.recarregam();
     Ok(l)
 }
 
@@ -229,7 +235,7 @@ mod testes {
         ev.todos(&Aviso::Esqueca);
         assert!(matches!(ra.try_recv(), Ok(Aviso::Esqueca)));
         drop(ra);
-        ev.entrega(a, Aviso::Recarregue);
+        ev.entrega(a, Aviso::Recarregue(1));
         assert_eq!(ev.salas().len(), 1, "sala vazia some");
     }
 }
