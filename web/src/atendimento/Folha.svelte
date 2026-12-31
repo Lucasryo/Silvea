@@ -972,7 +972,7 @@
     .pe .falta {
       order: -1;
       width: 100%;
-      min-height: 36px;
+      min-height: 44px;
       padding: 0;
       justify-content: flex-start;
     }
