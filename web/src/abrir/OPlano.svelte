@@ -3,7 +3,7 @@
   import { cabem, doSite, type Comeco, type CupomAberto, type PlanoAberto } from './dados';
   import { depois, quanto, segue } from './preco';
 
-  /** O plano, o preço e o cupom. Na escolha, os três do site; no fim, o que a pessoa leva, quanto paga e o que vem depois. */
+  /** O plano, o preço e o cupom. Na escolha, os do site; no fim, o que a pessoa leva, quanto paga e o que vem depois. */
   interface Props { c: Comeco; plano: PlanoAberto; fim?: boolean; i: number; cupom: CupomAberto | null; codigo: string; aviso: string; onplano?: (id: string) => void; oncupom: (codigo: string) => Promise<void> }
   const { c, plano, fim = false, i, cupom, codigo, aviso, onplano, oncupom }: Props = $props();
   const dias = $derived(c.teste_dias ?? 0);
@@ -63,8 +63,14 @@
 <style>
   .planos {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     gap: 8px;
+  }
+  /* Quantos planos aparecem, quem diz é o painel. */
+  .planos:has(> button:nth-child(4)) {
+    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: row;
   }
   .planos button {
     display: grid;
@@ -141,8 +147,10 @@
     }
   }
   @media (max-width: 420px) {
-    .planos {
+    .planos,
+    .planos:has(> button:nth-child(4)) {
       grid-template-columns: 1fr;
+      grid-auto-flow: row;
     }
     .planos button {
       grid-template-columns: 1fr auto;

@@ -6,7 +6,6 @@
   import { avisos } from '../nucleo/avisos.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import type { Limites } from './empresa';
-  import { noSite, pessoasNoSite } from './noSite';
   import { posso } from './posso.svelte';
 
   /** O que cabe em cada plano, lado a lado. Escreve na casa e sai: guardou, e dá para voltar. Vazio é sem limite. */
@@ -56,9 +55,9 @@
 {:else}
   <div class="quadro"><table>
     <thead><tr><th scope="col">Cabe em cada plano</th>{#each planos as p (p.id)}<th scope="col">{p.nome}</th>{/each}</tr></thead>
-    <tbody>{#each ORDEM as id (id)}<tr><th scope="row"><b>{LIMITES[id].t}{id === 'arquivos_mb' ? ', em GB' : id.endsWith('_mes') ? ' por mês' : id.endsWith('_dia') ? ' por dia' : ''}</b><small>{LIMITES[id].passou}</small></th>{#each planos as p (p.id)}{const site = $derived(noSite(p.id))}<td>{#if manda}<input inputmode="decimal" aria-label="{LIMITES[id].t} no plano {p.nome}" placeholder="Sem limite" value={noCampo(id, v[p.id]?.limites[id])} onchange={(e) => saiu(p, id, e)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />{:else}{noCampo(id, v[p.id]?.limites[id]) || 'Sem limite'}{/if}{#if id === 'pessoas' && v[p.id] && site && site.ate !== (v[p.id]!.limites.pessoas ?? null)}<small class="foge">{pessoasNoSite(site)}.</small>{/if}</td>{/each}</tr>{/each}</tbody>
+    <tbody>{#each ORDEM as id (id)}<tr><th scope="row"><b>{LIMITES[id].t}{id === 'arquivos_mb' ? ', em GB' : id.endsWith('_mes') ? ' por mês' : id.endsWith('_dia') ? ' por dia' : ''}</b><small>{LIMITES[id].passou}</small></th>{#each planos as p (p.id)}<td>{#if manda}<input inputmode="decimal" aria-label="{LIMITES[id].t} no plano {p.nome}" placeholder="Sem limite" value={noCampo(id, v[p.id]?.limites[id])} onchange={(e) => saiu(p, id, e)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />{:else}{noCampo(id, v[p.id]?.limites[id]) || 'Sem limite'}{/if}</td>{/each}</tr>{/each}</tbody>
   </table></div>
-  <p class="apoio">Vale na hora para todas as clínicas do plano. Quem tem um combinado próprio, na ficha, continua com ele.</p>
+  <p class="apoio">Vale na hora para todas as clínicas do plano, e o site já diz o número de pessoas de agora. Quem tem um combinado próprio, na ficha, continua com ele.</p>
 {/if}
 
 <style>
@@ -85,11 +84,6 @@
     color: var(--tinta-2);
     font-size: 13px;
     font-weight: 400;
-  }
-  .foge {
-    padding: 0 14px 10px;
-    color: var(--atencao);
-    font-weight: 500;
   }
   tbody th {
     min-width: 230px;

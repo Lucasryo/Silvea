@@ -1,15 +1,17 @@
 //! O site da Silvea, no domínio principal: endereço limpo (`/planos/`), mapa, `robots.txt` e o resumo para quem
-//! responde com IA. As páginas saem prontas de `web/ferramentas/site.mjs`. Aqui entra só o domínio, que se conhece ao
-//! instalar, e o que não existe responde que não existe.
+//! responde com IA. As páginas saem de `web/ferramentas/site.mjs`. Aqui entram o domínio, que se conhece ao instalar, e o que
+//! o painel manda: plano, preço e frase, nos lugares que a página deixa marcados (`vitrine`). O painel mudou, a visita
+//! seguinte já vê. O que não existe responde que não existe.
 //!
 //! Nos outros endereços, os das clínicas, o do painel e o de abrir, toda resposta pede para ficar fora da busca: link de
 //! paciente que escapa não pode virar resultado. Lá o robô pode entrar de propósito, senão ele nunca lê o pedido.
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use axum::{
@@ -20,12 +22,17 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use nucleo::App;
+use plataforma::{DoSite, Vitrine};
+
+use crate::vitrine::{Moldes, Pedacos, entre_aspas, texto};
 
 /// O domínio que `site.mjs` escreve no lugar do nosso.
 const MARCA: &str = "https://silvea.invalid";
 const NAO_ACHEI: &str = "/nao-achei/";
 /// Uma linha por desvio, de onde e para onde. Sai de `web/ferramentas/site-desvios.mjs` e não se entrega a ninguém.
 const DESVIOS: &str = "/desvios.txt";
+/// O desenho de cada pedaço que vem do painel. Também só para o servidor.
+const MOLDES: &str = "moldes.json";
 /// A única página que o programa escreve e que também vale no domínio principal.
 const SITUACAO: &str = "/situacao";
 const FORA_DA_BUSCA: &str = "noindex, nofollow";
@@ -42,20 +49,113 @@ const EM_PARTE: [HeaderName; 6] = [
 /// Ninguém pede câmera nem som para ler o site.
 const SEM_APARELHO: &str = "camera=(), display-capture=(), geolocation=(), microphone=()";
 
+#[derive(Clone)]
 struct Pagina {
     corpo: Bytes,
     tipo: &'static str,
     selo: HeaderValue,
+    /// Os lugares que o painel manda, na ordem. Sem nenhum, a página é sempre a mesma.
+    marcas: Vec<Marca>,
     /// Pergunta que já tem resposta em outra página: o endereço só leva até lá.
     vai: Option<String>,
 }
 
+/// `{{nome|o que aparece sem o painel|}}`, com `html:`, `cru:` ou `json:` antes do nome. Quem escreve é `site-planos.mjs`.
+#[derive(Clone)]
+struct Marca {
+    /// Onde começa e onde termina, com as chaves.
+    de: usize,
+    ate: usize,
+    nome: String,
+    como: Como,
+    reserva: (usize, usize),
+}
+
+/// Como o valor entra na página.
+#[derive(Clone, Copy)]
+enum Como {
+    /// Frase no meio do HTML ou de um atributo.
+    Texto,
+    /// Pedaço pronto, ou arquivo de texto: entra como está.
+    Pronto,
+    /// Dentro de aspas, num `<script>`.
+    Aspas,
+}
+
+fn marcas(t: &str) -> Vec<Marca> {
+    let mut l = vec![];
+    let mut de = 0;
+    while let Some(i) = t[de..].find("{{").map(|i| i + de) {
+        let dentro = i + 2;
+        let Some(meio) = t[dentro..].find('|').map(|m| m + dentro) else { break };
+        let nome = &t[dentro..meio];
+        let certo = !nome.is_empty()
+            && nome.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b':'));
+        let fim = t[meio + 1..].find("|}}").map(|f| f + meio + 1);
+        let (true, Some(fim)) = (certo, fim) else {
+            de = dentro;
+            continue;
+        };
+        let (como, nome) = match nome.split_once(':') {
+            Some(("json", n)) => (Como::Aspas, n),
+            Some((_, n)) => (Como::Pronto, n),
+            None => (Como::Texto, nome),
+        };
+        l.push(Marca { de: i, ate: fim + 3, nome: nome.to_owned(), como, reserva: (meio + 1, fim) });
+        de = fim + 3;
+    }
+    l
+}
+
+fn selo(t: &[u8]) -> Option<HeaderValue> {
+    let mut h = DefaultHasher::new();
+    t.hash(&mut h);
+    HeaderValue::from_str(&format!("W/\"{:x}\"", h.finish())).ok()
+}
+
+impl Pagina {
+    /// A página com o que o painel diz agora. Pedaço que não veio fica com o texto de reserva, e marca nenhuma sobra.
+    fn com(&self, p: Option<&Pedacos>) -> Cow<'_, Self> {
+        if self.marcas.is_empty() {
+            return Cow::Borrowed(self);
+        }
+        let t = &self.corpo;
+        let mut fica: Vec<u8> = Vec::with_capacity(t.len() + 1024);
+        let mut foi = 0;
+        for m in &self.marcas {
+            fica.extend_from_slice(&t[foi..m.de]);
+            match p.and_then(|p| p.get(m.nome.as_str())) {
+                None => fica.extend_from_slice(&t[m.reserva.0..m.reserva.1]),
+                Some(v) => match m.como {
+                    Como::Texto => fica.extend_from_slice(texto(v).as_bytes()),
+                    Como::Pronto => fica.extend_from_slice(v.as_bytes()),
+                    Como::Aspas => fica.extend_from_slice(entre_aspas(v).as_bytes()),
+                },
+            }
+            foi = m.ate;
+        }
+        fica.extend_from_slice(&t[foi..]);
+        let selo = selo(&fica).unwrap_or_else(|| self.selo.clone());
+        Cow::Owned(Self { corpo: Bytes::from(fica), tipo: self.tipo, selo, marcas: vec![], vai: None })
+    }
+}
+
 type Paginas = HashMap<String, Pagina>;
+
+/// O que o build da web deixou.
+#[derive(Default)]
+struct Pasta {
+    paginas: Paginas,
+    moldes: Option<Moldes>,
+}
 
 pub struct Site {
     app: App,
     pasta: PathBuf,
-    paginas: Arc<Paginas>,
+    lida: Arc<Pasta>,
+    vitrine: Vitrine,
+    /// Os pedaços da última leitura do painel: só se escrevem de novo quando ela muda.
+    prontos: Mutex<Option<(Arc<DoSite>, Arc<Pedacos>)>>,
 }
 
 /// `vitrine/planos/index.html` responde em `/planos/`, e `vitrine/sitemap.xml` em `/sitemap.xml`.
@@ -75,11 +175,10 @@ fn junta(pasta: &Path, onde: &str, origem: &str, para: &mut Paginas) {
         };
         let Ok(texto) = std::fs::read_to_string(&caminho) else { continue };
         let texto = texto.replace(MARCA, origem);
-        let mut h = DefaultHasher::new();
-        texto.hash(&mut h);
-        let Ok(selo) = HeaderValue::from_str(&format!("W/\"{:x}\"", h.finish())) else { continue };
+        let Some(selo) = selo(texto.as_bytes()) else { continue };
+        let marcas = marcas(&texto);
         let endereco = if nome == "index.html" { onde.to_owned() } else { format!("{onde}{nome}") };
-        para.insert(endereco, Pagina { corpo: Bytes::from(texto), tipo, selo, vai: None });
+        para.insert(endereco, Pagina { corpo: Bytes::from(texto), tipo, selo, marcas, vai: None });
     }
 }
 
@@ -92,33 +191,75 @@ fn desvia(p: &mut Paginas) {
             continue;
         }
         let (tipo, selo) = ("text/html; charset=utf-8", HeaderValue::from_static(""));
-        p.insert(de.to_owned(), Pagina { corpo: Bytes::new(), tipo, selo, vai: Some(para.to_owned()) });
+        let vai = Some(para.to_owned());
+        p.insert(de.to_owned(), Pagina { corpo: Bytes::new(), tipo, selo, marcas: vec![], vai });
     }
 }
 
-fn le(pasta: &Path, origem: &str) -> Paginas {
-    let mut p = Paginas::new();
-    junta(pasta, "/", origem, &mut p);
-    desvia(&mut p);
-    p
+fn le(pasta: &Path, origem: &str) -> Pasta {
+    let mut paginas = Paginas::new();
+    junta(pasta, "/", origem, &mut paginas);
+    desvia(&mut paginas);
+    let moldes = std::fs::read(pasta.join(MOLDES)).ok().and_then(|b| {
+        serde_json::from_slice(&b)
+            .inspect_err(
+                |e| tracing::error!(erro = %e, "o site ficou sem os moldes e mostra os planos de reserva"),
+            )
+            .ok()
+    });
+    Pasta { paginas, moldes }
 }
 
 impl Site {
-    pub fn novo(app: App, web: &str) -> Arc<Self> {
+    pub fn novo(app: App, web: &str, vitrine: Vitrine) -> Arc<Self> {
         let pasta = Path::new(web).join("vitrine");
-        let paginas = Arc::new(le(&pasta, &origem(&app)));
-        Arc::new(Self { app, pasta, paginas })
+        let lida = Arc::new(le(&pasta, &origem(&app)));
+        Arc::new(Self { app, pasta, lida, vitrine, prontos: Mutex::default() })
+    }
+
+    /// O que o painel diz agora, já escrito em pedaços. Nada é a página com o texto de reserva.
+    async fn pedacos(&self, pasta: &Pasta) -> Option<Arc<Pedacos>> {
+        let moldes = pasta.moldes.as_ref()?;
+        let site = self.vitrine.agora().await?;
+        // Em desenvolvimento o molde também muda com o programa no ar.
+        let guarda = self.app.config.cookie_seguro;
+        let mut prontos = self.prontos.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((de, p)) = prontos.as_ref()
+            && guarda
+            && Arc::ptr_eq(de, &site)
+        {
+            return Some(p.clone());
+        }
+        let p = Arc::new(moldes.pedacos(&site));
+        *prontos = Some((site, p.clone()));
+        Some(p)
+    }
+
+    /// Só vai ao painel a página que tem lugar marcado.
+    async fn com_o_painel<'a>(&self, pasta: &Pasta, x: &'a Pagina) -> Cow<'a, Pagina> {
+        if x.marcas.is_empty() {
+            return Cow::Borrowed(x);
+        }
+        x.com(self.pedacos(pasta).await.as_deref())
+    }
+
+    async fn nao_achei(&self, pasta: &Pasta, so_topo: bool) -> Response {
+        let Some(x) = pasta.paginas.get(NAO_ACHEI) else {
+            return esconde(StatusCode::NOT_FOUND.into_response());
+        };
+        let x = self.com_o_painel(pasta, x).await;
+        esconde(mostra(&x, StatusCode::NOT_FOUND, None, so_topo))
     }
 
     /// Em produção, o que foi lido ao subir. Em desenvolvimento a pasta muda com o programa no ar.
-    async fn paginas(&self) -> Arc<Paginas> {
+    async fn pasta(&self) -> Arc<Pasta> {
         if self.app.config.cookie_seguro {
-            return self.paginas.clone();
+            return self.lida.clone();
         }
         let (pasta, origem) = (self.pasta.clone(), origem(&self.app));
         tokio::task::spawn_blocking(move || Arc::new(le(&pasta, &origem)))
             .await
-            .unwrap_or_else(|_| self.paginas.clone())
+            .unwrap_or_else(|_| self.lida.clone())
     }
 
     /// `https://<antes><domínio>`. O domínio é sempre o nosso, nunca o que veio no pedido. A porta de quem pediu só vale
@@ -193,13 +334,6 @@ fn esconde(mut r: Response) -> Response {
     r
 }
 
-fn nao_achei(paginas: &Paginas, so_topo: bool) -> Response {
-    esconde(paginas.get(NAO_ACHEI).map_or_else(
-        || StatusCode::NOT_FOUND.into_response(),
-        |x| mostra(x, StatusCode::NOT_FOUND, None, so_topo),
-    ))
-}
-
 /// Vai em volta de tudo o que o servidor responde.
 pub async fn camada(State(site): State<Arc<Site>>, mut p: Request, segue: Next) -> Response {
     let raiz = site.app.na_raiz(p.headers());
@@ -220,7 +354,8 @@ pub async fn camada(State(site): State<Arc<Site>>, mut p: Request, segue: Next) 
     if !le || matches!(alto, "api" | "pecas") {
         return segue.run(p).await;
     }
-    let paginas = site.paginas().await;
+    let pasta = site.pasta().await;
+    let paginas = &pasta.paginas;
     // Sem o site compilado, como nos testes e em quem só mexe no servidor, tudo segue como antes.
     if paginas.is_empty() {
         let r = segue.run(p).await;
@@ -246,7 +381,8 @@ pub async fn camada(State(site): State<Arc<Site>>, mut p: Request, segue: Next) 
     }
     if caminho != NAO_ACHEI {
         if let Some(x) = paginas.get(&caminho) {
-            return mostra(x, StatusCode::OK, p.headers().get(header::IF_NONE_MATCH), so_topo);
+            let x = site.com_o_painel(&pasta, x).await;
+            return mostra(&x, StatusCode::OK, p.headers().get(header::IF_NONE_MATCH), so_topo);
         }
         if paginas.contains_key(&format!("{caminho}/")) {
             return muda_para(&format!("{}{caminho}/", site.em("", p.headers())), pergunta.as_deref());
@@ -254,7 +390,7 @@ pub async fn camada(State(site): State<Arc<Site>>, mut p: Request, segue: Next) 
     }
     // Endereço nosso é simples. Escrito assim, só serve para dar a volta até a pasta de onde o site sai, ainda sem domínio.
     if caminho.contains("//") || alto.contains('%') || alto == "." {
-        return nao_achei(&paginas, so_topo);
+        return site.nao_achei(&pasta, so_topo).await;
     }
     for c in &EM_PARTE {
         p.headers_mut().remove(c);
@@ -265,7 +401,7 @@ pub async fn camada(State(site): State<Arc<Site>>, mut p: Request, segue: Next) 
     // Aqui não mora clínica nenhuma: a tela do sistema, que responde a qualquer endereço, não é resposta.
     let st = r.status();
     if st == StatusCode::NOT_FOUND || st.is_redirection() || (pagina && caminho != SITUACAO) {
-        return nao_achei(&paginas, so_topo);
+        return site.nao_achei(&pasta, so_topo).await;
     }
     r
 }
@@ -294,6 +430,8 @@ mod testes {
             let w = std::env::temp_dir().join(format!("silvea-site-{}", nucleo::novo_id()));
             let longa =
                 format!("<link rel=\"canonical\" href=\"https://silvea.invalid/\" />{}", "a".repeat(400));
+            let prova: serde_json::Value = serde_json::from_str(crate::vitrine::testes::PROVA).unwrap();
+            let moldes = prova["moldes"].to_string();
             for (onde, texto) in [
                 ("index.html", APP),
                 ("plataforma/index.html", APP),
@@ -317,6 +455,11 @@ mod testes {
                     "vitrine/sitemap.xml",
                     "<loc>https://silvea.invalid/sistema-para-clinica-odontologica/</loc>",
                 ),
+                (
+                    "vitrine/planos/index.html",
+                    "<h1>{{planos-titulo|Três planos|}}</h1>{{html:cartoes-h2|cartões de reserva|}}<script>{\"a\":\"{{json:planos-cabem|cabem|}}\"}</script>{{html:nao-existe|fica|}}{{html:oferta||}} {{ solta",
+                ),
+                ("vitrine/moldes.json", &moldes),
                 ("vitrine/robots.txt", "Sitemap: https://silvea.invalid/sitemap.xml"),
                 ("vitrine/llms.txt", "https://silvea.invalid/"),
                 ("vitrine/index.html.br", "apertado"),
@@ -425,6 +568,68 @@ mod testes {
         assert!(st == 200 && c.contains("situação da Silvea"), "{st} {c}");
     }
 
+    /// O painel manda na página: o preço de agora já vem escrito, e a mudança aparece na visita seguinte.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn a_pagina_sai_com_o_que_esta_no_painel(dono: PgPool) {
+        let casa = Casa::nova();
+        sqlx::query("update planos set preco = 19900, nome = 'Só & <eu>' where id = 'essencial'")
+            .execute(&dono)
+            .await
+            .unwrap();
+        let b = no_ar(dono, &casa).await;
+        let (st, h, c) = le(&b, RAIZ, "/planos/").await;
+        assert_eq!(st, 200);
+        assert!(c.starts_with("<h1>Três planos. O Assistente vem em todos.</h1>"), "{c}");
+        assert!(c.contains("<h2>Só &amp; &lt;eu&gt;</h2>"), "{c}");
+        assert!(c.contains("<b>R$\u{a0}199</b> por mês") && c.contains("Até 3 pessoas com acesso"), "{c}");
+        assert!(c.contains("{\"a\":\"O plano Só & \\u003ceu> é para 1 pessoa, o Clínica vai até 3 e"), "{c}");
+        assert!(c.contains("</script>fica<script type=\"application/json\" id=\"oferta\">{"), "{c}");
+        assert!(c.ends_with(" {{ solta") && !c.contains("|}}") && !c.contains("reserva"), "{c}");
+        let selo = h[header::ETAG].to_str().unwrap().to_owned();
+        let tenho = [(header::IF_NONE_MATCH, selo.as_str())];
+        assert_eq!(pede(&b, "GET", RAIZ, "/planos/", &tenho).await.0, 304);
+
+        // Mexeu por fora do painel: vale o que está na memória. Mexeu no painel: a visita seguinte já vê.
+        sqlx::query("update planos set usuarios_ate = 7 where id = 'clinica'")
+            .execute(&b.dono)
+            .await
+            .unwrap();
+        assert_eq!(pede(&b, "GET", RAIZ, "/planos/", &tenho).await.0, 304);
+        b.app.mexeu_no_painel();
+        let (st, h, c) = pede(&b, "GET", RAIZ, "/planos/", &tenho).await;
+        assert_eq!(st, 200);
+        assert!(c.contains("Até 7 pessoas com acesso") && h[header::ETAG] != selo.as_str(), "{c}");
+        // Só quem tem lugar marcado muda.
+        assert_eq!(le(&b, RAIZ, "/guias/lgpd/").await.2, "lgpd");
+
+        // O banco parou de responder: o site segue com o último que soube.
+        sqlx::query("revoke select on planos from silvea_plataforma").execute(&b.dono).await.unwrap();
+        b.app.mexeu_no_painel();
+        let (st, _, c) = le(&b, RAIZ, "/planos/").await;
+        assert!(st == 200 && c.contains("Até 7 pessoas com acesso"), "{st} {c}");
+        assert_eq!(le(&b, RAIZ, "/api/v1/oferta").await.0, 200);
+    }
+
+    /// O servidor subiu e o banco não responde: a página se lê inteira, com o texto de reserva.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn sem_o_banco_o_site_continua_inteiro(dono: PgPool) {
+        let casa = Casa::nova();
+        sqlx::query("revoke select on planos from silvea_plataforma").execute(&dono).await.unwrap();
+        let b = no_ar(dono, &casa).await;
+        for _ in 0..2 {
+            let (st, _, c) = le(&b, RAIZ, "/planos/").await;
+            assert_eq!(
+                (st, c.as_str()),
+                (
+                    200,
+                    "<h1>Três planos</h1>cartões de reserva<script>{\"a\":\"cabem\"}</script>fica {{ solta"
+                )
+            );
+        }
+        // Sem saber de nada, a rota diz que falhou, e a página tenta de novo sozinha.
+        assert_eq!(le(&b, RAIZ, "/api/v1/oferta").await.0, 500);
+    }
+
     /// Quem abre o e-mail não entrou em lugar nenhum, e a página em volta é a do correio dele.
     #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
     async fn a_imagem_do_email_abre_sem_entrar_e_de_qualquer_correio(dono: PgPool) {
@@ -506,8 +711,9 @@ mod testes {
             "/index.html",
             "/index.html.br",
             "/sistema-para-clinica-odontologica/nada",
-            // A lista de desvios é só do servidor, e desvio para o nada não leva a lugar nenhum.
+            // A lista de desvios e os moldes são só do servidor, e desvio para o nada não leva a lugar nenhum.
             "/desvios.txt",
+            "/moldes.json",
             "/guias/perdido/",
             // Arquivo que não existe também não vira a tela do sistema.
             "/foto.jpg",

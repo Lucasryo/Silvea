@@ -69,6 +69,7 @@ pub fn emissor() -> recibos::Porta {
 
 pub fn todas(app: App, web: &str, ia: Ia) -> Router {
     let motor = motor();
+    let vitrine = plataforma::Vitrine::nova(&app);
     let api = Router::new()
         .merge(identidade::rotas())
         .merge(agenda::rotas())
@@ -97,7 +98,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
         .merge(plataforma::rota_do_tropeco())
         .merge(plataforma::rotas_da_assinatura(&app))
         .merge(plataforma::rotas_da_abertura(&app))
-        .merge(plataforma::rota_da_oferta(&app))
+        .merge(plataforma::rota_da_oferta(vitrine.clone()))
         .fallback(async || Erro::NaoEncontrado)
         .layer(from_fn_with_state((app.clone(), motor.clone()), desfazer::camada))
         .layer(from_fn_with_state(app.clone(), admite))
@@ -179,7 +180,7 @@ pub fn todas(app: App, web: &str, ia: Ia) -> Router {
     let seguro = app.config.cookie_seguro;
     let recusas = app.clone();
     let paginas = from_fn_with_state(app.clone(), visita);
-    let site = site::Site::novo(app.clone(), web);
+    let site = site::Site::novo(app.clone(), web, vitrine);
     Router::new()
         .route("/saude", get(async || "ok"))
         .route("/pronto", get(pronto))

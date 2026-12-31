@@ -6,7 +6,7 @@ use nucleo::{
     Erro, Resposta,
     erro::{Busca, Caminho, Corpo},
     eventos::publica,
-    modulos::{Padrao, acha},
+    modulos::{Padrao, acha, com_quem_depende},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -33,11 +33,19 @@ pub struct Plano {
     /// Os recursos que o plano não leva.
     fora: Vec<String>,
     versao: i32,
+    /// Aparece no site, na abertura e em Meu plano. Quem já está num plano fora do site continua nele.
+    no_site: bool,
+    ordem: i16,
+    destaque: bool,
+    /// Para quem é e o que resolve, nas palavras do site.
+    para: Option<String>,
+    resolve: Option<String>,
 }
 
 pub async fn planos(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
     let l: Vec<Plano> = sqlx::query_as(
-        "select id, nome, preco, usuarios_ate, pessoa_a_mais, fora, versao from planos order by usuarios_ate nulls last, preco, id limit 40",
+        "select id, nome, preco, usuarios_ate, pessoa_a_mais, fora, versao, no_site, ordem, destaque, para, resolve \
+         from planos order by no_site desc, ordem, usuarios_ate nulls last, preco, id limit 40",
     )
     .fetch_all(&casa.banco)
     .await?;
@@ -55,6 +63,14 @@ pub struct MudaPlano {
     pessoa_a_mais: Option<i64>,
     #[serde(default)]
     fora: Vec<String>,
+    /// Sem dizer, fica o que estava. Em branco, o site escreve pelo tamanho.
+    para: Option<String>,
+    resolve: Option<String>,
+}
+
+/// Frase do site. `None` é não mexer, e em branco é tirar.
+fn frase(t: Option<&str>, ate: usize, campo: &'static str) -> Resposta<Option<String>> {
+    t.map(|t| if t.trim().is_empty() { Ok(String::new()) } else { medido(t, 3, ate, campo) }).transpose()
 }
 
 /// Cria ou muda um plano. O que sai do plano sai na hora de quem está nele, menos de quem ganhou à parte.
@@ -74,15 +90,15 @@ pub async fn muda_plano(
     {
         return Err(Erro::invalido("plano_invalido", "Confira o nome, o preço e o limite de pessoas."));
     }
-    let mut fora = p.fora;
-    fora.sort_unstable();
-    fora.dedup();
+    let fora = com_quem_depende(&p.fora);
     if fora.iter().any(|m| acha(m).is_none_or(|m| matches!(m.padrao, Padrao::Fixo | Padrao::EmBreve))) {
         return Err(Erro::invalido("recurso_da_base", "A base do sistema vai em todos os planos."));
     }
+    let para = frase(p.para.as_deref(), 90, "Para quem é")?;
+    let resolve = frase(p.resolve.as_deref(), 120, "O que resolve")?;
     let mut tx = casa.tx().await?;
     let antes: Option<Plano> = sqlx::query_as(
-        "select id, nome, preco, usuarios_ate, pessoa_a_mais, fora, versao from planos where id = $1 for update",
+        "select id, nome, preco, usuarios_ate, pessoa_a_mais, fora, versao, no_site, ordem, destaque, para, resolve from planos where id = $1 for update",
     )
     .bind(&id)
     .fetch_optional(&mut *tx)
@@ -91,9 +107,11 @@ pub async fn muda_plano(
         return Err(Erro::VersaoAntiga);
     }
     let novo: Plano = sqlx::query_as(
-        "insert into planos as p (id, nome, preco, usuarios_ate, fora, pessoa_a_mais) values ($1, $2, $3, $4, $5, $7) \
-         on conflict (id) do update set nome = $2, preco = $3, usuarios_ate = $4, fora = $5, pessoa_a_mais = $7, versao = p.versao + 1 \
-         where p.versao = $6 returning id, nome, preco, usuarios_ate, pessoa_a_mais, fora, versao",
+        "insert into planos as p (id, nome, preco, usuarios_ate, fora, pessoa_a_mais, para, resolve) \
+           values ($1, $2, $3, $4, $5, $7, nullif($8, ''), nullif($9, '')) \
+         on conflict (id) do update set nome = $2, preco = $3, usuarios_ate = $4, fora = $5, pessoa_a_mais = $7, \
+           para = nullif(coalesce($8, p.para), ''), resolve = nullif(coalesce($9, p.resolve), ''), versao = p.versao + 1 \
+         where p.versao = $6 returning id, nome, preco, usuarios_ate, pessoa_a_mais, fora, versao, no_site, ordem, destaque, para, resolve",
     )
     .bind(&id)
     .bind(&nome)
@@ -103,6 +121,8 @@ pub async fn muda_plano(
     .bind(p.versao)
     // Em plano sem limite não há o que vender.
     .bind(p.pessoa_a_mais.filter(|_| p.usuarios_ate.is_some()))
+    .bind(&para)
+    .bind(&resolve)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::VersaoAntiga)?;
@@ -112,6 +132,8 @@ pub async fn muda_plano(
         "plano": id, "nome": nome, "criou": antes.is_none(),
         "preco": { "de": antes.as_ref().map(|a| a.preco), "para": p.preco },
         "pessoa": { "de": antes.as_ref().and_then(|a| a.pessoa_a_mais), "para": novo.pessoa_a_mais },
+        "ate": { "de": antes.as_ref().and_then(|a| a.usuarios_ate), "para": novo.usuarios_ate },
+        "site": antes.as_ref().is_some_and(|a| (&a.para, &a.resolve) != (&novo.para, &novo.resolve)),
         "saiu": nomes(fora.iter().filter(|m| !velho.contains(m)).collect()),
         "entrou": nomes(velho.iter().filter(|m| !fora.contains(m)).collect()),
     });
@@ -125,6 +147,82 @@ pub async fn muda_plano(
         casa.app.esquece_modulos_de_todas();
     }
     Ok(Json(json!(novo)))
+}
+
+#[derive(Deserialize)]
+pub struct NoSite {
+    /// Os que aparecem, na ordem. O que não veio sai.
+    planos: Vec<QualPlano>,
+    destaque: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct QualPlano {
+    id: String,
+    versao: i32,
+}
+
+/// Quantos cartões cabem lado a lado no site.
+const CABEM: usize = 4;
+
+/// `PUT /plataforma/site/planos`: quais planos o site mostra, em que ordem e com qual em destaque. Tirar do site é parar de
+/// vender: quem está no plano continua nele, com tudo o que ele tem.
+pub async fn poe_no_site(
+    State(casa): State<Casa>,
+    Cobra(q): Cobra,
+    Corpo(n): Corpo<NoSite>,
+) -> Resposta<Json<Value>> {
+    let ids: Vec<&str> = n.planos.iter().map(|p| p.id.as_str()).collect();
+    let repete = ids.iter().enumerate().any(|(i, x)| ids[..i].contains(x));
+    if ids.is_empty() || ids.len() > CABEM || repete {
+        return Err(Erro::invalido("planos_no_site", format!("O site mostra de 1 a {CABEM} planos.")));
+    }
+    if n.destaque.as_deref().is_some_and(|d| !ids.contains(&d)) {
+        return Err(Erro::invalido("planos_no_site", "O destaque é de um plano que está no site."));
+    }
+    let mut tx = casa.tx().await?;
+    let la: Vec<(String, String, bool, i32)> =
+        sqlx::query_as("select id, nome, no_site, versao from planos order by ordem, id for update")
+            .fetch_all(&mut *tx)
+            .await?;
+    for p in &n.planos {
+        let l = la.iter().find(|l| l.0 == p.id).ok_or(Erro::NaoEncontrado)?;
+        if l.3 != p.versao {
+            return Err(Erro::VersaoAntiga);
+        }
+    }
+    // Quem chega sem convite entra no plano da porta. Fora do site, a abertura mostraria só ele.
+    let da_porta: String =
+        sqlx::query_scalar("select plano_id from abertura_porta").fetch_one(&mut *tx).await?;
+    if let Some(l) = la.iter().find(|l| l.0 == da_porta && l.2 && !ids.contains(&l.0.as_str())) {
+        return Err(Erro::conflito(
+            "plano_da_porta",
+            format!("O {} é o plano de quem chega sozinho. Troque o plano da porta em Abertura antes.", l.1),
+        ));
+    }
+    let mudou = sqlx::query(
+        "update planos p set no_site = v.ordem is not null, ordem = coalesce(v.ordem, 100), \
+           destaque = v.ordem is not null and p.id is not distinct from $2, versao = p.versao + 1 \
+         from (select x.id, n.ordem::smallint as ordem from planos x left join unnest($1::text[]) with ordinality n(id, ordem) on n.id = x.id) v \
+         where v.id = p.id and (p.no_site, p.ordem, p.destaque) is distinct from \
+           (v.ordem is not null, coalesce(v.ordem, 100), v.ordem is not null and p.id is not distinct from $2)",
+    )
+    .bind(&ids)
+    .bind(&n.destaque)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if mudou > 0 {
+        let nome = |id: &str| la.iter().find(|l| l.0 == id).map(|l| l.1.clone());
+        let detalhe = json!({
+            "de": la.iter().filter(|l| l.2).map(|l| &l.1).collect::<Vec<_>>(),
+            "para": ids.iter().filter_map(|i| nome(i)).collect::<Vec<_>>(),
+            "destaque": n.destaque.as_deref().and_then(nome),
+        });
+        historia(&mut tx, &q, "mudou_planos_do_site", None, detalhe).await?;
+    }
+    tx.commit().await?;
+    planos(State(casa), q).await
 }
 
 #[derive(Deserialize)]

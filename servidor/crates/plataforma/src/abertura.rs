@@ -140,10 +140,6 @@ pub async fn compra_sozinho(tx: &mut Tx) -> Resposta<bool> {
     Ok(porta(tx, false).await?.porta == "aberta")
 }
 
-/// Os planos que o site mostra, os mesmos de `web/src/vitrine/no-site.json`. Plano combinado com uma clínica só mora no
-/// painel e não aparece para quem está de fora.
-pub const DO_SITE: &[&str] = &["essencial", "clinica", "rede"];
-
 #[derive(sqlx::FromRow, serde::Serialize)]
 pub struct Plano {
     pub id: String,
@@ -165,13 +161,15 @@ fn sem_como_pagar() -> Erro {
     Erro::conflito("cobranca_desligada", "O pagamento ainda não abriu. Fale com quem mandou o convite.")
 }
 
-/// O que dá para escolher na página. Se a porta usa um plano que não está no site, é ele e pronto.
-pub async fn oferta(tx: &mut Tx, da_porta: &str) -> Resposta<Vec<Plano>> {
-    let quais = if DO_SITE.contains(&da_porta) { DO_SITE.to_vec() } else { vec![da_porta] };
+/// O que dá para escolher na página: os planos que estão no site, na mesma ordem. Se a porta usa um que não está, é ele e
+/// pronto. Plano combinado com uma clínica só mora no painel e não aparece para quem está de fora.
+async fn oferta(tx: &mut Tx, da_porta: &str) -> Resposta<Vec<Plano>> {
     Ok(sqlx::query_as(
-        "select id, nome, usuarios_ate as ate, preco from planos where id = any($1) order by usuarios_ate nulls last, id",
+        "select id, nome, usuarios_ate as ate, preco from planos p \
+         where case when (select x.no_site from planos x where x.id = $1) then p.no_site else p.id = $1 end \
+         order by ordem, usuarios_ate nulls last, id",
     )
-    .bind(quais)
+    .bind(da_porta)
     .fetch_all(&mut **tx)
     .await?)
 }

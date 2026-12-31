@@ -12,7 +12,7 @@
   import { zap } from './abertura';
   import { com, quanto, recadoDoCupom, usos, type Cupom, type Cupons } from './cupons';
   import { FUSO } from './dados';
-  import { noSite } from './noSite';
+  import { doSite as doSiteDe } from './noSite';
   import { posso } from './posso.svelte';
 
   /** Um cupom. Ao criar, o preço de cada plano aparece antes de valer. Criado, o desconto não muda mais: quem viu, viu aquele. */
@@ -32,7 +32,7 @@
   const hoje = partes(Date.now(), FUSO).dia;
   const d = $derived({ por_cento: tipo === 'cento' ? Number(menos.replace('%', '')) || 0 : null, valor: tipo === 'valor' ? (leReais(menos) ?? 0) : null, meses });
   const certo = $derived(codigo.length > 2 && meses > 0 && (d.por_cento === null ? (d.valor ?? 0) > 0 : d.por_cento > 0 && d.por_cento <= 90));
-  const doSite = $derived(planos.filter((p) => noSite(p.id) && p.preco > 0));
+  const doSite = $derived(doSiteDe(planos).filter((p) => p.preco > 0));
   const contas = $derived(doSite.map((p) => ({ ...p, com: com(p.preco, c ?? d) })));
   const url = $derived(c ? link + c.codigo : '');
   const mexeu = $derived(c && (ate !== c.vale_ate || vagas !== (c.usos_ate?.toString() ?? '')));
