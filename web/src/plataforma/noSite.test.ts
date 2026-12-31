@@ -25,7 +25,7 @@ it('diz o que atrapalha quem compra', () => {
   expect(diz([plano('a'), plano('b', { ordem: 2, fora: ['v', 'w', 'x', 'y', 'z'] })])).toEqual(['O b não leva v, w, x e mais 2, e o a, que vem antes, leva.']);
   // Só avisa do que o site anuncia.
   const parados = [{ id: 'estoque', nome: 'Estoque' }];
-  expect(diz([plano('a')], parados)).toEqual(['Estoque está parado em todas as clínicas, e o site diz que vem no plano.']);
+  expect(diz([plano('a')], parados)).toEqual(['Nenhuma clínica usa Estoque agora, e o site diz que vem no plano.']);
   expect(diz([plano('a', { fora: ['estoque'] })], parados)).toEqual([]);
   expect(diz([plano('a', { preco: 0, no_site: false })], parados)).toEqual([]);
 });

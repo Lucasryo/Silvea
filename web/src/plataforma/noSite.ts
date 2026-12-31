@@ -30,6 +30,6 @@ export function avisosDoSite(planos: Um[], parados: { id: string; nome: string }
     if (p.usuarios_ate !== null && (antes.usuarios_ate === null || p.usuarios_ate < antes.usuarios_ate)) v.push({ t: `No ${p.nome} cabe menos gente do que no ${antes.nome}, que vem antes.` });
   });
   const anunciados = parados.filter((r) => l.some((p) => !p.fora.includes(r.id)));
-  if (anunciados.length) v.push({ t: `${lista(anunciados.map((r) => r.nome))} ${anunciados.length > 1 ? 'estão parados' : 'está parado'} em todas as clínicas, e o site diz que vem no plano.`, h: 'recursos' });
+  if (anunciados.length) v.push({ t: `Nenhuma clínica usa ${lista(anunciados.map((r) => r.nome))} agora, e o site diz que vem no plano.`, h: 'recursos' });
   return v;
 }
