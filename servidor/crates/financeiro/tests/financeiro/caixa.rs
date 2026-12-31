@@ -171,6 +171,11 @@ async fn cancelar_esta_e_as_proximas(dono: PgPool) {
 
     // Um passo só: desfez, as três voltam.
     let passo = p.b.passo(0).await;
+    let previa =
+        p.certo(Financeiro, "GET", &format!("/passos/{passo}/desfazer"), Value::Null).await.to_string();
+    for diz in ["São 3 parcelas, R$ 300,00 no total", "parcela 2 de 4", "parcela 4 de 4"] {
+        assert!(previa.contains(diz), "{diz}: {previa}");
+    }
     let (st, r) = p.b.volta(0, Financeiro, passo, "desfazer").await;
     assert_eq!(st.as_u16(), 200, "{r}");
     assert_eq!(p.conta(canceladas).await, 0);
