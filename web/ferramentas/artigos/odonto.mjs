@@ -1,4 +1,5 @@
 /** Artigos de consultório e clínica odontológica. */
+import { agora } from '../site-agora.mjs';
 import { leva, lista, modelo, p, passos, tabela } from './pecas.mjs';
 
 export default [
@@ -179,7 +180,7 @@ export default [
       ['O fechamento em meia hora', passos('No dia 25, congele a lista do mês. O que chegar depois vai para o próximo.', 'Mande ao parceiro só as linhas dele.', 'Ele responde com o que discorda, linha por linha, até o dia 28.', 'Resolvam as diferenças com o pedido na mesa.', 'Pague tudo de uma vez e guarde o comprovante junto da lista.') + p('Os dias são exemplo, escolha os que combinam com o seu caixa.')],
       ['A conta que mostra se o preço fecha', p('Pegue uma coroa entregue no mês passado. Do que o paciente pagou, tire o laboratório, o material e as horas de cadeira, contando moldagem, prova e instalação. O que sobrou paga a hora do consultório aberto? Repita com três peças diferentes. Às vezes o trabalho que mais enche a agenda é o que menos deixa.', `Se a dúvida é prazo e não dinheiro, veja ${leva('guias/controle-de-trabalho-do-protetico', 'como acompanhar as peças no laboratório')}.`)],
     ],
-    aqui: 'Na Silvea, a conta do laboratório entra em contas a pagar com vencimento, e a parte do dentista parceiro sai linha por linha no repasse, a partir do plano Clínica.',
+    aqui: `Na Silvea, a conta do laboratório entra em contas a pagar com vencimento, e a parte do dentista parceiro sai linha por linha no repasse, ${agora('leva-repasses')}.`,
   },
   {
     caminho: 'implantar-sistema-consultorio-odontologico', nome: 'Começar a usar sistema', area: 'odonto',

@@ -20,8 +20,8 @@ use super::{
     Conta,
     cupons::reais,
     fornecedor::{
-        Agora, Aviso, Como, ComoFicou, Falha, Fatura, Foto, NaoTrocou, NovoCliente, Pagina, Pedido, Situacao,
-        SituacaoDaFatura, Troca, Volta,
+        Agora, Aviso, Como, ComoFicou, Falha, Fatura, Foto, NAO_TEM, NaoTrocou, NovoCliente, Pagina, Pedido,
+        Situacao, SituacaoDaFatura, Troca, Volta,
     },
 };
 
@@ -60,7 +60,8 @@ impl From<Nao> for Falha {
         let (porque, de_vez) = match status {
             401 => ("a chave não serve".into(), true),
             403 => ("a chave não serve: falta permissão nela".into(), true),
-            404 => ("o Stripe não tem o que foi pedido".into(), true),
+            404 => (NAO_TEM.into(), true),
+            400 if codigo == "resource_missing" && campo == "customer" => (NAO_TEM.into(), true),
             408 | 409 | 425 | 429 => ("o Stripe pediu para tentar daqui a pouco".into(), false),
             500.. => ("o Stripe está com problema agora".into(), false),
             _ if tipo == "idempotency_error" => ("a mesma tentativa voltou com outros dados".into(), true),
@@ -236,7 +237,13 @@ pub async fn cria_cliente(app: &App, c: &Conta, n: &NovoCliente) -> Volta<String
     }
     let dados = Sha256::digest(format!("{}\n{}", n.nome, n.email.as_deref().unwrap_or_default()));
     let resumo: String = dados.iter().take(8).map(|b| format!("{b:02x}")).collect();
-    let v = escreve(app, c, "customers", campos, &format!("cliente-{}-{resumo}", n.clinica)).await?;
+    let mut chave = format!("cliente-{}-{resumo}", n.clinica);
+    // Com a mesma chave, voltaria o que não existe mais.
+    if let Some(velho) = &n.no_lugar {
+        chave.push('-');
+        chave.push_str(velho);
+    }
+    let v = escreve(app, c, "customers", campos, &chave).await?;
     texto(&v["id"])
 }
 

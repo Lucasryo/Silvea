@@ -4,7 +4,6 @@ import { semResposta, valorVelho, type Assinante } from './assinaturas';
 import { ha, type Resumo } from './console';
 import type { Implantacao } from './empresa';
 import { daCobranca, explica, tituloDe } from './explica';
-import { difere } from './noSite';
 import type { Area } from './papel';
 import { doSite, parada, type Venda } from './venda';
 
@@ -19,6 +18,9 @@ export function espera({ r, planos, venda, assinantes, chegando }: Manha, posso:
 
   const parou = venda && parada(venda, doSite(venda));
   if (parou) f.push({ t: 'A compra pelo site está parada', s: `${parou.t}. ${parou.s}`, h: 'venda', faz: 'Ver o que falta', tom: 'mal' });
+  // Com a compra parada, o preço que falta já aparece em Pronto para vender.
+  const semPreco = planos.filter((p) => p.no_site && p.preco <= 0).map((p) => p.nome);
+  if (semPreco.length && !parou) f.push({ t: `${semPreco.length > 1 ? 'Os planos' : 'O plano'} ${lista(semPreco)} ${semPreco.length > 1 ? 'estão' : 'está'} no site sem preço`, s: 'Quem visita vê o plano, e não consegue assinar.', h: 'planos', faz: posso('cobranca') ? 'Pôr o preço' : 'Ver os planos', tom: 'olhar' });
   const mudas = assinantes.filter(semResposta);
   // A chave ruim já foi dita na linha de cima: aqui seria a mesma coisa duas vezes.
   if (mudas.length && !parou) f.push({ t: `${daCobranca(mudas[0]!.falhou_porque).t}, em ${plural(mudas.length, 'clínica', 'clínicas')}`, s: daCobranca(mudas[0]!.falhou_porque).efeito, h: 'assinaturas', faz: 'Resolver', tom: 'olhar' });
@@ -42,8 +44,6 @@ export function espera({ r, planos, venda, assinantes, chegando }: Manha, posso:
   f.push(...doErro.map((i): Espera => ({ t: tituloDe(i.erro!), s: explica(i.erro!).efeito, h: `alertas/${i.id}`, faz: i.assumido ? 'Acompanhar' : 'Ver o que houve', tom: explica(i.erro!).tom === 'agora' ? 'olhar' : '' })));
   const defeitos = r.erros.novos + r.erros.voltaram;
   if (defeitos && !doErro.length) f.push({ t: plural(defeitos, 'defeito novo no sistema', 'defeitos novos no sistema'), s: r.erros.voltaram ? 'Algum já tinha sido resolvido e voltou.' : 'Nunca tinha acontecido antes.', h: r.erros.voltaram ? 'erros' : 'erros/ordem=novo', faz: 'Ver', tom: '' });
-  const fogem = planos.filter((p) => difere(p)).map((p) => p.nome);
-  if (fogem.length) f.push({ t: `${fogem.length > 1 ? 'Os planos' : 'O plano'} ${lista(fogem)} ${fogem.length > 1 ? 'estão diferentes' : 'está diferente'} do site`, s: 'Quem compra pela página de planos conta com uma coisa e recebe outra.', h: 'planos', faz: 'Ver os planos', tom: 'olhar' });
   if (r.paradas) f.push({ t: plural(r.paradas, 'clínica parada', 'clínicas paradas'), s: 'Ninguém entra há cinco dias ou mais.', h: 'uso/ordem=parada', faz: 'Ver quem', tom: '' });
   return f;
 }

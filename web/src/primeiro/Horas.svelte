@@ -44,7 +44,7 @@
     try {
       await pede('PUT', '/horarios', { dias: n.dias, quem_atende: { pausa: n.pausa } });
       onmudou({ ...h, ...n });
-      if (minha === vez) avisos.mostra('Horário guardado.', () => { novo = volta; void guarda(volta, n); }, 'desfazer o horário');
+      if (minha === vez) avisos.mostra('Horário guardado.', () => { novo = volta; void guarda(volta, n); });
     } catch (e) {
       avisos.ruim(recado(e));
     }

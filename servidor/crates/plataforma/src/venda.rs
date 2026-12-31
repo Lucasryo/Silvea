@@ -14,8 +14,8 @@ pub async fn ve(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
         "select jsonb_build_object( \
            'porta', (select jsonb_build_object('porta', porta, 'teste_dias', teste_dias, 'plano', plano_id) from abertura_porta), \
            'planos', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'preco', preco, 'pessoas', usuarios_ate, \
-               'pessoa_a_mais', pessoa_a_mais) order by usuarios_ate nulls last, id), '[]') \
-             from planos p where coalesce((to_jsonb(p) ->> 'no_site')::boolean, id in ('essencial', 'clinica', 'rede')) \
+               'pessoa_a_mais', pessoa_a_mais) order by no_site desc, ordem, usuarios_ate nulls last, id), '[]') \
+             from planos where no_site \
                or id = (select plano_id from abertura_porta)), \
            'cobranca', (select jsonb_build_object('ligada', ligado, 'teste', coalesce((campos ->> 'teste')::boolean, false), \
                'usada_em', usado_em, 'erro', ultimo_erro) from plataforma_provedores where id = 'cobranca'), \

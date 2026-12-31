@@ -103,7 +103,9 @@ export function conta(r: RegistroPlataforma, planos: Plano[]): string {
     const p = x.preco as { de: number | null; para: number };
     const [saiu, entrou] = [x.saiu as string[], x.entrou as string[]];
     if (x.criou) return `criou o plano ${x.nome}, a ${reais(p.para)} por mês`;
-    const m = [p.de !== p.para && `o preço de ${reais(p.de!)} para ${reais(p.para)}`, entrou.length && `ganhou ${lista(entrou)}`, saiu.length && `perdeu ${lista(saiu)}`].filter((t): t is string => !!t);
+    const ate = x.ate as { de: number | null; para: number | null } | undefined;
+    const cabe = (n: number | null): string => (n === null ? 'sem limite de pessoas' : `até ${plural(n, 'pessoa', 'pessoas')}`);
+    const m = [p.de !== p.para && `o preço de ${reais(p.de!)} para ${reais(p.para)}`, ate && ate.de !== ate.para && `de ${cabe(ate.de)} para ${cabe(ate.para)}`, x.site === true && 'o que o site diz dele', entrou.length && `ganhou ${lista(entrou)}`, saiu.length && `perdeu ${lista(saiu)}`].filter((t): t is string => !!t);
     return `mudou o plano ${x.nome}${m.length ? `: ${lista(m)}` : ''}`;
   }
   if (r.acao === 'marcou_mensalidade') {
@@ -215,6 +217,7 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
     case 'pos_tarefa': return `anotou a tarefa: ${x.texto}`;
     case 'mudou_tarefa': return `${x.feita === true ? 'terminou' : x.feita === false ? 'abriu de novo' : 'mudou'} a tarefa: ${x.texto}`;
     case 'tirou_tarefa': return `tirou a tarefa: ${x.texto}`;
+    case 'mudou_planos_do_site': return `deixou no site ${lista(x.para as string[])}${x.destaque ? `, com o ${x.destaque} em destaque` : ''}`;
     case 'mudou_limites_do_plano': return `mudou os limites do plano ${nome}`;
     case 'mudou_limites_da_clinica': return 'combinou outros limites com a clínica';
     case 'parou_ligacao': return `parou ${nome} em todas as clínicas: ${x.motivo}`;

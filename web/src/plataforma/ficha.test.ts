@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClinicaDaPlataforma, Plano } from '../gestao/tipos';
 import { falta, mudaPlano, pagou } from './dados';
+import { telefone } from './sistema';
 
 const plano = (id: string, preco: number, ate: number | null, fora: string[] = []): Plano => ({ id, nome: id, preco, usuarios_ate: ate, fora }) as unknown as Plano;
 const planos = [plano('Um', 10000, 1, ['a', 'b']), plano('Dois', 25000, 5)];
@@ -40,3 +41,5 @@ describe('o que falta e o que muda', () => {
     expect(mudaPlano(c({ valor: 9900 }), planos, 'Um')!.linhas[0]).toContain('combinado');
   });
 });
+
+it('telefone se lê em pedaços', () => expect(['11900000006', '1130000000', '5511900000006'].map(telefone)).toEqual(['(11) 90000-0006', '(11) 3000-0000', '5511900000006']));

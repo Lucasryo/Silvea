@@ -59,7 +59,7 @@
 </script>
 
 {#if mudanca}
-  <Faixa><a class="bt solto volta" href={rota.parametros.get('volta') === 'comecar' ? '/comecar/pacientes' : '/importar'} {@attach liga}><Icone nome="esq" />Voltar</a><p class="cresce corta"><b>Mudança de sistema</b></p></Faixa>
+  <Faixa><a class="bt solto volta" href={rota.parametros.get('volta') === 'comecar' ? '/comecar/marcar' : '/importar'} {@attach liga}><Icone nome="esq" />Voltar</a><p class="cresce corta"><b>Mudança de sistema</b></p></Faixa>
   <div class="pagina">{#key rota.pedacos[2] ?? rota.busca}{#await import('../importar/Mudanca.svelte')}<Osso n={6} />{:then { default: Mudanca }}<Mudanca id={rota.pedacos[2] ?? null} volta={rota.parametros.get('volta') ?? ''} />{/await}{/key}</div>
 {:else if id}
   <Faixa><a class="bt solto volta" href="/importar" {@attach liga}><Icone nome="esq" />Todas</a><p class="cresce corta"><b>{vista ? nome(vista) : 'Planilha'}</b> <span class="apoio">{vista?.arquivo ?? ''}</span></p></Faixa>

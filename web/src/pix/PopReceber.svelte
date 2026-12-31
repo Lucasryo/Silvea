@@ -19,12 +19,12 @@
   import type { Pago } from '../recibos/tipos';
   import { liga } from '../nucleo/rota.svelte';
   import { pal } from '../areas/palavras.svelte';
-  import { contas, escolhe, igualDeHoje, troco, type Aberta, type Balcao, type Caiu } from './chave';
+  import { contas, escolhe, igualDeHoje, troco, type Aberta, type Balcao, type Caiu, type Conta } from './chave';
   import Codigo from './Codigo.svelte';
   import Credito from './Credito.svelte';
 
   /** Receber de quem está na frente: o que ela deve, quanto entra agora, como vai pagar, pronto. O que falta fica numa conta aberta, e o que sobra é crédito dela. */
-  interface Props { /** Sem horário, recebe pela ficha da pessoa. */ compromisso?: Id | undefined; b: Balcao; de: Origem; onfecha: () => void; onmudou: () => void; /** O que já foi dito: quanto, como e de qual conta. */ inicial?: { valor?: Centavos | null; forma?: Forma | null; conta?: Id | undefined } | undefined }
+  interface Props { /** Sem horário, recebe pela ficha da pessoa. */ compromisso?: Id | undefined; b: Balcao; de: Origem | undefined; onfecha: () => void; onmudou: () => void; /** O que já foi dito: quanto, como e de qual conta. */ inicial?: { valor?: Centavos | null; forma?: Forma | null; conta?: Id | undefined } | undefined }
   const { compromisso, b, de, onfecha, onmudou, inicial }: Props = $props();
   const FORMAS: { v: Forma; t: string }[] = [{ v: 'pix', t: 'Pix' }, { v: 'credito', t: 'Crédito' }, { v: 'debito', t: 'Débito' }, { v: 'dinheiro', t: 'Dinheiro' }];
   let devolvendo = $state.raw<{ id: Id; de: Origem } | null>(null);
@@ -106,10 +106,33 @@
     return l;
   }
   const mostraQr = (): Promise<void> => faz(async () => void (cobranca = await abreConta()));
+  /** A conta já existe, inteira: escolher Pix mostra o código sem outro toque. Quem ainda não foi atendido espera o toque, porque ali o código cria a conta. */
+  const qrJa = $derived(b.tem_pix && !cobranca && !outra && !indo && conta.length === 1 && conta[0]!.k !== 'preco' && soma > 0 && dif === 0);
+  function como(f: Forma | null): void {
+    forma = f;
+    taxa = null;
+    if (f === 'pix' && qrJa) void mostraQr();
+  }
+  /** Fecha o código e volta às contas. A que ele cobrava já está entre elas, e continua uma só. */
+  const voltaAsContas = $derived(Boolean(cobranca) && todas.some((c) => c.k === cobranca!.id));
+  function outroValor(): void {
+    marcadas = [cobranca!.id];
+    outra = false;
+    cobranca = null;
+    entra = undefined;
+  }
   function soEsta(k: string): void {
     marcadas = [k];
     entra = undefined;
     void mostraQr();
+  }
+  /** Baixar o valor antes de receber, sem ir ao caixa. Uma conta por vez, com o PIN e o motivo de quem decide. */
+  const daDesconto = $derived(sessao.pode('EditarFinanceiro') && !cobranca && !outra && conta.length === 1 && entra === undefined);
+  let desconta = $state.raw<{ c: Conta; de: Origem } | null>(null);
+  async function abreInteira(): Promise<{ id: Id; versao: number }> {
+    const c = await abreConta();
+    marcadas = [c.id];
+    return c;
   }
   /** O crédito entra na conta escolhida. Se não cobre tudo, a janela segue com o que falta. */
   const credito = $derived((conta.length === 1 && !outra) || cobranca ? (conta[0]?.aberta?.usa_credito === false ? 0 : (b.credito ?? 0)) : 0);
@@ -177,15 +200,15 @@
           {#if todas.length}<button type="button" class="bt link" onclick={() => (outra = false)}>Voltar às contas de {nome}</button>{/if}
         {:else}
           {#if !todas.length}<p class="apoio">Nada em aberto. O que {quem} pagou hoje está logo abaixo.</p>{/if}
-          <button type="button" class="bt link" onclick={() => (outra = true)}>Cobrar outra coisa</button>
+          <div class="linha quebra"><button type="button" class="bt link" onclick={() => (outra = true)}>Cobrar outra coisa</button>{#if daDesconto}<button type="button" class="bt link" onclick={(e) => (desconta = { c: conta[0]!, de: origemDe(e) })}>{conta[0]!.aberta?.desconto ? 'Mudar o desconto' : 'Dar desconto'}</button>{/if}</div>
         {/if}
       {/if}
       {#if outra || todas.length || cobranca}
       {#if credito && valor}<Credito {credito} valor={cobranca?.valor ?? soma} {indo} onusa={usaCredito} />{/if}
-      <div data-mao data-mao-falta={forma ? undefined : ''} tabindex="-1"><Chips nome="Como vai pagar" opcoes={FORMAS} valor={forma} onmuda={(f) => { forma = f; taxa = null; }} /></div>
+      <div data-mao data-mao-falta={forma ? undefined : ''} tabindex="-1"><Chips nome="Como vai pagar" opcoes={FORMAS} valor={forma} onmuda={como} /></div>
       {#if cartao && valor}{#key forma}<Taxa forma={forma!} {valor} {taxa} onmuda={(v) => (taxa = v)} />{/key}{/if}
       {#if forma === 'pix' && b.tem_pix}
-        {#if cobranca}<Codigo id={cobranca.id} onfalta={(f) => { cobranca = f; onmudou(); }} onpago={caiu} />
+        {#if cobranca}<Codigo id={cobranca.id} onfalta={(f) => { cobranca = f; onmudou(); }} onpago={caiu} />{#if voltaAsContas}<button type="button" class="bt link" disabled={indo} onclick={outroValor}>Receber outro valor</button>{/if}
         {:else if !outra && conta.length > 1}
           <div class="sobe um"><p class="apoio">O QR cobra uma conta por vez. Escolha a primeira.</p>{#each conta as c (c.k)}<button type="button" class="bt todo" disabled={indo} onclick={() => soEsta(c.k)}>QR de {c.nome}, {reais(c.valor)}</button>{/each}</div>
         {:else if dif > 0}<p class="apoio sobe">O QR cobra até {reais(soma)}. O que passa disso não entra nele.</p>
@@ -207,6 +230,7 @@
     </div>{/if}
   {/snippet}
 </Pop>
+{#each desconta ? [desconta] : [] as v (v)}{#await import('../caixa/PopDesconto.svelte') then { default: PopDesconto }}<PopDesconto l={{ ...(v.c.aberta ?? { valor: v.c.valor }), descricao: v.c.nome, paciente: b.paciente }} de={v.de} {...(!v.c.aberta && { abre: abreInteira })} onfecha={() => (desconta = null)} {onmudou} />{/await}{/each}
 {#each devolvendo ? [devolvendo] : [] as v (v)}{#await import('./PopDevolver.svelte') then { default: PopDevolver }}<PopDevolver id={v.id} de={v.de} onfecha={() => (devolvendo = null)} {onmudou} />{/await}{/each}
 
 <style>

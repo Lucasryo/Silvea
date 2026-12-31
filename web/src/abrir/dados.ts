@@ -14,6 +14,8 @@ export interface Comeco {
   visita: string; teste_dias: number | null; areas: AreaAberta[];
   /** Com convite, `planos` traz só o dele. Sem, os do site, e `plano` é o que vale para quem não escolhe. */
   plano: string; planos: PlanoAberto[];
+  /** A versão dos termos que vale agora: é ela que a pessoa aceita. */
+  termos: string;
   area: AreaId | null; jeito: Jeito | null; enigma: { sal: string; bits: number } | null;
 }
 export interface Endereco { slug: string; livre: boolean; sugestao: string | null; motivo: string | null }
@@ -40,7 +42,7 @@ export const cabem = (p: PlanoAberto): string => (p.ate === null ? 'Pessoas sem 
 /** O site mora no endereço sem o `abrir`. */
 export const doSite = (): string => `${location.protocol}//${location.host.replace(/^abrir\./, '')}${import.meta.env.DEV ? '/vitrine/' : '/'}`;
 
-/** Trabalho comum de quem atende só. É sugestão: a pessoa troca. */
+/** Quando não há plano para dizer: trabalho comum de quem atende só. */
 export const jeitoDe = (a: AreaId | null): Jeito => (a === 'medica' || a === 'odonto' || a === 'veterinaria' ? 'equipe' : 'sozinho');
 export const UFS = 'AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO'.split(' ');
 

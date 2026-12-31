@@ -12,7 +12,7 @@
   import { reais } from '../nucleo/dinheiro';
   import { cabem, conta, falta, FUSO, linkDe, pagou, PASSOS, precoReal, quemFez, SITUACAO, usou, type Mudanca, type Vai } from './dados';
   import type { Parte } from './PopClinica.svelte';
-  import { conversa } from './sistema';
+  import { conversa, telefone } from './sistema';
 
   /** Em dez segundos: se paga, se usa e o que falta, com o que mais se faz logo embaixo. Parar mostra antes o que a gerência vai ler. */
   interface Props { c: ClinicaDaPlataforma; planos: Plano[]; vai: Vai; passo: (c: ClinicaDaPlataforma) => Promise<boolean>; onmudou: (c: ClinicaDaPlataforma) => void; ocupado: boolean; leva: (v: Parte, abre?: 'desconto' | 'pessoas' | 'todos' | null) => void; onavisa: (e: MouseEvent) => void }
@@ -109,7 +109,7 @@
   <dl>
     <div><dt>Endereço</dt><dd><span class="corta">{c.endereco}</span><button class="bt solto so" aria-label="Copiar o endereço" title="Copiar o endereço" onclick={copia}><Icone nome="copia" /></button></dd></div>
     <div><dt>Quem responde</dt><dd>{c.responsavel}{#if !edita && posso('clientes')}<button class="bt solto so" aria-label="Mudar o cadastro" title="Mudar o cadastro" onclick={() => (edita = true)}><Icone nome="lapis" /></button>{/if}</dd></div>
-    <div><dt>Telefone</dt><dd>{#if c.telefone}<a class="dedo" href={conversa(c.telefone, '')} target="_blank" rel="noreferrer">{c.telefone}</a>{:else if posso('clientes')}<button class="bt link" onclick={() => (edita = true)}>Pôr o telefone</button>{:else}Sem telefone{/if}</dd></div>
+    <div><dt>Telefone</dt><dd>{#if c.telefone}<a class="dedo" href={conversa(c.telefone, '')} target="_blank" rel="noreferrer">{telefone(c.telefone)}</a>{:else if posso('clientes')}<button class="bt link" onclick={() => (edita = true)}>Pôr o telefone</button>{:else}Sem telefone{/if}</dd></div>
     {#if c.email}<div><dt>E-mail</dt><dd><span class="corta">{c.email}</span></dd></div>{/if}
   </dl>
   {#if edita}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void vai(cadastro(resp, area, tel, mail), 'Cadastro mudado.', cadastro(c.responsavel, c.area, c.telefone, c.email)); }}><label class="campo"><span>Quem responde</span><input class="entrada" required minlength="2" maxlength="120" data-foco bind:value={resp} /></label><label class="campo"><span>Especialidade, se tiver</span><input class="entrada" maxlength="80" bind:value={area} /></label><label class="campo"><span>Telefone com DDD</span><input class="entrada" type="tel" maxlength="20" bind:value={tel} /></label><label class="campo"><span>E-mail</span><input class="entrada" type="email" maxlength="200" bind:value={mail} /></label><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto" onclick={() => (edita = false)}>Desistir</button></div></form>{/if}

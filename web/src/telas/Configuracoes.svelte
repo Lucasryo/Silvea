@@ -1,15 +1,18 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { pal } from '../areas/palavras.svelte';
   import { cabe, dizAjuste } from '../config/ajustes';
   import Grupo from '../config/Grupo.svelte';
   import Item from '../config/Item.svelte';
   import PopAjuste from '../config/PopAjuste.svelte';
   import PopFeriado from '../config/PopFeriado.svelte';
+  import QuemAtende from '../config/QuemAtende.svelte';
   import Semana from '../config/Semana.svelte';
   import type { Ajuste, Horarios } from '../gestao/tipos';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { parado } from '../nucleo/parado.svelte';
+  import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaFalado, MESES } from '../nucleo/tempo';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -21,6 +24,9 @@
   let erro = $state('');
   let pop = $state.raw<{ q: 'ajuste'; a: Ajuste; de: Origem } | { q: 'feriado'; de: Origem } | null>(null);
   const cuida = $derived(sessao.pode('GerenciarEquipe'));
+  /** O horário de cada um é da equipe: sem o acesso dela, a parte não aparece. */
+  const pessoas = $derived(sessao.pode('GerenciarUsuarios'));
+  let atendem = $state<ReturnType<typeof QuemAtende>>();
   const configura = $derived(sessao.pode('ConfigurarModulos'));
   async function busca(): Promise<void> {
     try {
@@ -33,6 +39,10 @@
     }
   }
   onMount(() => void busca());
+  // A busca pede a janela direto.
+  $effect(() => {
+    if (h && cuida && rota.parametros.get('faz') === 'fechar') untrack(() => { rota.colhe('faz'); pop = { q: 'feriado', de: origemDe(null) }; });
+  });
 
   const grupos = $derived((['Rotina', 'Receita', 'Dados'] as const).map((g) => ({ g, v: (ajustes ?? []).filter((a) => { const d = dizAjuste(a.chave, a.nome); return a.cumpre && d.grupo === g && cabe(d); }) })).filter((x) => x.v.length));
   const TITULO = { Rotina: 'Rotina', Receita: 'Receita no papel', Dados: 'Dados pessoais' };
@@ -69,7 +79,8 @@
   {#if h}
     <div class="duas">
       <Grupo titulo="Quando abre">
-        <div class="semana"><Semana v={h.dias} pode={cuida} onmudou={(n) => (h = { dias: n.dias, feriados: n.feriados.length ? n.feriados : h!.feriados })} /></div>
+        <div class="semana"><Semana v={h.dias} pode={cuida} junto={{ cada_um: true }} onmudou={(n) => { h = { ...h!, dias: n.dias }; void atendem?.busca(); }} />
+          {#if cuida && !pal.sozinho}<p class="miudo">Quem atende no horário da clínica muda junto, cada um com a sua pausa. Quem tem horário próprio fica como está.</p>{/if}</div>
       </Grupo>
       <Grupo titulo="Dias fechados">
         {#snippet acao()}{#if cuida}<button class="bt solto" onclick={(e) => (pop = { q: 'feriado', de: origemDe(e) })}>Fechar um dia</button>{/if}{/snippet}
@@ -79,6 +90,7 @@
       </Grupo>
     </div>
   {/if}
+  {#if h && pessoas}<div class="atendem"><QuemAtende bind:this={atendem} clinica={h.dias} onmudou={busca} /></div>{/if}
   <div class="resto">
     {#each grupos as x (x.g)}
       <Grupo titulo={TITULO[x.g]}>
@@ -103,6 +115,9 @@
   }
   .resto {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+    margin-top: 16px;
+  }
+  .atendem {
     margin-top: 16px;
   }
   .semana {

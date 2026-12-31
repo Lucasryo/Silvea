@@ -13,10 +13,20 @@ pub struct Falha {
 }
 pub type Volta<T> = Result<T, Falha>;
 
+/// O que foi pedido não existe na conta de quem cobra: apagaram lá, ou a chave agora é de outra conta.
+pub(super) const NAO_TEM: &str = "o Stripe não tem o que foi pedido";
+impl Falha {
+    pub fn nao_tem(&self) -> bool {
+        self.porque == NAO_TEM
+    }
+}
+
 pub struct NovoCliente {
     pub clinica: Uuid,
     pub nome: String,
     pub email: Option<String>,
+    /// O que não existe mais lá, e que este substitui.
+    pub no_lugar: Option<String>,
 }
 
 /// A página de pagamento que vai ser aberta. O preço vai dito aqui, e não mora no fornecedor.

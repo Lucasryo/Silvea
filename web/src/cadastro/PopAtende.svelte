@@ -3,7 +3,7 @@
   import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
-  import { ehErro, pede, recado } from '../nucleo/api';
+  import { ehErro, le, pede, recado } from '../nucleo/api';
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
   import { duracao } from '../nucleo/tempo';
@@ -12,7 +12,7 @@
   import Passo from '../pecas/Passo.svelte';
   import Pop from '../pecas/Pop.svelte';
   import type { Atende } from '../primeiro/passos';
-  import { CONSELHOS, leRegistro, maiuscula } from './campos';
+  import { CONSELHOS, estadoDosColegas, leRegistro, maiuscula } from './campos';
 
   /** Alguém passa a ter agenda. Nasce com o horário da clínica e com os serviços da clínica, menos os de outra especialidade. */
   interface Props { livres: PessoaDaEquipe[]; comeca?: PessoaDaEquipe | null; pronto?: { nome: string; registro: string } | null; de: Origem; onfecha: () => void; onpronto: (a: Atende) => void }
@@ -25,9 +25,13 @@
   // svelte-ignore state_referenced_locally
   const lido = leRegistro(pronto?.registro ?? '');
   // svelte-ignore state_referenced_locally
-  let conselho = $state(lido.conselho || (comeca?.cargo === 'Gerencia' && pal.sozinho ? pal.conselho : ''));
+  let conselho = $state(lido.conselho || (comeca?.cargo === 'Profissional' || (comeca?.cargo === 'Gerencia' && pal.sozinho) ? pal.conselho : ''));
   let numero = $state(lido.numero);
   let uf = $state(lido.uf);
+  /** O conselho da profissão da clínica vem na frente: quase sempre é ele. */
+  const primeiroODaCasa = [...CONSELHOS].sort((a, b) => Number(b === pal.conselho) - Number(a === pal.conselho));
+  // O estado é o dos colegas. Quem veio de outro troca as duas letras.
+  if (!lido.uf) void le<{ itens: Atende[] }>('/profissionais').then((r) => (uf ||= estadoDosColegas(r.itens.map((x) => x.conselho))), () => {});
   let dura = $state(0);
   /** A primeira sala sem dono. Com uma só, é ela, e nem se pergunta. */
   let sala = $state<Id | ''>((agenda.salas.find((s) => !agenda.profissionais.some((p) => p.sala_id === s.id)) ?? agenda.salas[0])?.id ?? '');
@@ -75,8 +79,9 @@
       {#if livres.length}<label class="campo"><span>Já entra no sistema?</span><select class="entrada" value={quem} onchange={(e) => troca(e.currentTarget.value)}><option value="">Não, só atende</option>{#each livres as l (l.id)}<option value={l.id}>Sim, é {l.nome}</option>{/each}</select></label>{/if}
       {#if comeca?.cargo === 'Gerencia' && !pal.sozinho}<p class="apoio">Continua na gerência e passa a ler e escrever prontuário enquanto tiver agenda. Por isso o registro no conselho é obrigatório.</p>{/if}
       <label class="campo"><span>Nome</span><input class="entrada" required minlength="2" maxlength="120" autocomplete="off" data-foco bind:value={nome} placeholder="Como sai no papel" /></label>
-      <div class={['campo registro', { falta }]} bind:this={bloco}><span>Conselho</span><div class="opcoes" role="group" aria-label="Conselho">{#each CONSELHOS as c (c)}<button type="button" class="pilula" aria-pressed={conselho === c} aria-describedby={falta ? 'falta-conselho' : undefined} onclick={() => (conselho = conselho === c ? '' : c)}>{c}</button>{/each}</div>
+      <div class={['campo registro', { falta }]} bind:this={bloco}><span>Conselho</span><div class="opcoes" role="group" aria-label="Conselho">{#each primeiroODaCasa as c (c)}<button type="button" class="pilula" aria-pressed={conselho === c} aria-describedby={falta ? 'falta-conselho' : undefined} onclick={() => (conselho = conselho === c ? '' : c)}>{c}</button>{/each}</div>
       {#if conselho}<div class="dois surge"><label class="campo"><span>Número</span><input id="numero-conselho" class="entrada" aria-invalid={(falta && !numero.trim()) || undefined} aria-describedby={falta ? 'falta-conselho' : undefined} maxlength="20" autocomplete="off" value={numero} oninput={(e) => (numero = e.currentTarget.value = maiuscula(e.currentTarget.value))} /></label><label class="campo"><span>Estado</span><input id="uf-conselho" class="entrada" aria-invalid={(falta && uf.length !== 2) || undefined} aria-describedby={falta ? 'falta-conselho' : undefined} maxlength="2" autocomplete="off" value={uf} oninput={(e) => (uf = e.currentTarget.value = maiuscula(e.currentTarget.value.replace(/[^a-z]/gi, '')))} /></label></div>
+        {#if !numero.trim() && !falta && !pal.sozinho}<p class="miudo">Sem o número agora? Toque em {conselho} de novo e ponha depois, em Equipe.</p>{/if}
       {:else if !falta}<p class="miudo">{pal.receita ? 'Quem receita precisa do registro. Quem não receita pode pôr depois, em Equipe.' : 'Quem assina papel precisa do registro. Dá para pôr depois, em Equipe.'}</p>{/if}
       {#if falta}<p id="falta-conselho" class="erro" role="alert">{erro}</p>{/if}</div>
       {#if agenda.salas.length > 1}<label class="campo"><span>Sala</span><select class="entrada" bind:value={sala}><option value="">Sem sala fixa</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></label>{/if}

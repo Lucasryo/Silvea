@@ -368,7 +368,7 @@ pub async fn resumo(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>>
               'passaram_do_prazo', count(*) filter (where prazo_em < now())) from ajuda_chamados where situacao in ('novo', 'andando')), \
            'chamado_da_vez', (select id from ajuda_chamados where situacao in ('novo', 'andando') order by prazo_em nulls last, n limit 1), \
            'atrasadas', (select count(*) from contratos k where k.situacao in ('ativa', 'atencao', 'suspensa') and not k.a_pagar \
-              and k.desde < (date_trunc('month', $1::date) + interval '1 month')::date and k.dia_vence < extract(day from $1::date) \
+              and k.desde < (date_trunc('month', $1::date) + interval '1 month')::date and mensalidade_vence(k.clinica_id, date_trunc('month', $1::date)::date) < $1::date \
               and not exists (select 1 from plataforma_faturas f where f.clinica_id = k.clinica_id \
                 and f.mes = date_trunc('month', $1::date)::date and f.situacao <> 'aberta')), \
            'versao', (select jsonb_build_object('nome', versao, 'desde', min(minuto)) from plataforma_pulsos \

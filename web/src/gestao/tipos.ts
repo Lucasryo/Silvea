@@ -171,5 +171,5 @@ export interface ClinicaDaPlataforma {
   /** Quantas pessoas usaram em cada um dos últimos 14 dias, até hoje. */
   uso: number[];
 }
-export interface Plano { id: string; nome: string; preco: Centavos; usuarios_ate: number | null; /** Por mês, cada pessoa além do limite. Nulo é que este plano não vende. */ pessoa_a_mais: Centavos | null; fora: string[]; versao: number }
+export interface Plano { id: string; nome: string; preco: Centavos; usuarios_ate: number | null; /** Por mês, cada pessoa além do limite. Nulo é que este plano não vende. */ pessoa_a_mais: Centavos | null; fora: string[]; versao: number; /** Aparece no site, na abertura e em Meu plano, nesta ordem. */ no_site: boolean; ordem: number; destaque: boolean; /** O que o site diz dele. Nulo, o site escreve pelo tamanho. */ para: string | null; resolve: string | null }
 export interface RegistroPlataforma { id: Id; quando: Instante; acao: string; quem: string | null; clinica: { id: Id; nome: string } | null; detalhe: Record<string, unknown> | null }

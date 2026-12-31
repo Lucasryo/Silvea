@@ -324,7 +324,9 @@ impl Silvea {
         format!("{}/situacao", self.site)
     }
 
-    pub fn da_abertura(&self, casa: &str, url: &str) -> Carta {
+    /// `prova` é o que se junta ao endereço para o toque também confirmar o e-mail. Vazio para quem já confirmou.
+    pub fn da_abertura(&self, casa: &str, url: &str, prova: &str) -> Carta {
+        let link = format!("{url}{prova}");
         self.monta(&Folha {
             assunto: "Sua clínica está aberta na Silvea",
             previa: "Três passos para o primeiro dia.",
@@ -341,9 +343,53 @@ impl Silvea {
                     ("Escreva seus serviços e preços.", "Quem marca já vê quanto sai."),
                     ("Marque o primeiro horário.", "Pode ser pedindo, por escrito: a Silvea faz."),
                 ]),
+                botao("Entrar na clínica", &link),
+            ],
+            fim: &format!(
+                "O endereço da sua clínica é {casa}. Guarde nos favoritos.{}",
+                if prova.is_empty() {
+                    ""
+                } else {
+                    " Entrando por este botão, o seu e-mail também fica confirmado."
+                }
+            ),
+            leva: Some(url),
+            quem: None,
+        })
+    }
+
+    /// Criou a clínica e parou no pagamento. Vai uma hora depois e, a última, três dias depois.
+    pub fn do_que_falta(&self, casa: &str, url: &str, prova: &str, ultima: bool) -> Carta {
+        let link = format!("{url}{prova}");
+        self.monta(&Folha {
+            assunto: if ultima { "Sua clínica na Silvea ainda espera por você" } else { "Falta só o pagamento para abrir a sua clínica" },
+            previa: "Está tudo guardado. É só continuar de onde parou.",
+            capa: &ABRIR,
+            titulo: "Falta só o pagamento",
+            blocos: &[
+                frase("A clínica que você criou na Silvea já está montada em ", casa, ". Ela abre sozinha quando o pagamento passar, e nada foi cobrado até agora."),
+                frase("Entre com o e-mail e a senha que você escolheu, e continue de onde parou. No mesmo lugar dá para trocar o plano ou falar com a gente.", "", ""),
+                botao("Continuar", &link),
+            ],
+            fim: if ultima { "Esta é a última mensagem sobre isso. Não foi você? Pode ignorar." } else { "Não foi você? Pode ignorar: sem pagamento, nada abre e nada se cobra." },
+            leva: Some(url),
+            quem: None,
+        })
+    }
+
+    /// Alguém procurou a clínica pelo e-mail, na página de abrir.
+    pub fn do_endereco(&self, casa: &str, url: &str) -> Carta {
+        self.monta(&Folha {
+            assunto: "O endereço da sua clínica",
+            previa: "É por ele que você entra todo dia.",
+            capa: &BOAS_VINDAS,
+            titulo: "O endereço da sua clínica",
+            blocos: &[
+                frase("Você entra por ", casa, ", com este e-mail e a sua senha."),
+                frase("Guarde nos favoritos, ou ponha a Silvea na tela inicial do celular.", "", ""),
                 botao("Entrar na clínica", url),
             ],
-            fim: &format!("O endereço da sua clínica é {casa}. Guarde nos favoritos."),
+            fim: "Se não foi você quem pediu, não precisa fazer nada.",
             leva: Some(url),
             quem: None,
         })
@@ -811,7 +857,11 @@ mod testes {
             s.da_senha(CASA, LINK),
             s.do_codigo(CASA, "004217"),
             s.do_teste("30/12/2026, 09:14", Some("avisos@silvea.exemplo")),
-            s.da_abertura(CASA, URL),
+            s.da_abertura(CASA, URL, ""),
+            s.da_abertura(CASA, URL, "/#prova=abc"),
+            s.do_que_falta(CASA, URL, "/#prova=abc", false),
+            s.do_que_falta(CASA, URL, "", true),
+            s.do_endereco(CASA, URL),
             s.da_equipe(CASA, URL),
             s.da_senha_trocada(CASA, URL, Q),
             s.do_email_trocado(CASA, Q, "m***@horta.exemplo"),
@@ -915,7 +965,9 @@ mod testes {
             s.da_senha(mal, mal),
             s.do_codigo(mal, mal),
             s.do_teste(mal, Some(mal)),
-            s.da_abertura(mal, mal),
+            s.da_abertura(mal, mal, mal),
+            s.do_que_falta(mal, mal, mal, false),
+            s.do_endereco(mal, mal),
             s.da_equipe(mal, mal),
             s.da_senha_trocada(mal, mal, Q),
             s.do_email_trocado(mal, Q, mal),

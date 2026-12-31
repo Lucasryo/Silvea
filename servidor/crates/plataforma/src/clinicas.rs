@@ -85,7 +85,7 @@ async fn em_dia(tx: &mut Tx, ids: &[Uuid]) -> Resposta<HashMap<Uuid, J<Value>>> 
          select c.clinica_id, jsonb_build_object( \
            'mes', case when f.mes is not null or (c.situacao in ('ativa', 'atencao', 'suspensa') and not c.a_pagar) then jsonb_build_object( \
                'situacao', coalesce(f.situacao, 'aberta'), 'em', f.em, \
-               'vence', date_trunc('month', $1::date)::date + (c.dia_vence - 1)) end, \
+               'vence', mensalidade_vence(c.clinica_id, date_trunc('month', $1::date)::date)) end, \
            'sozinha', exists (select from assinaturas a where a.clinica_id = c.clinica_id and a.situacao in ('marcada', 'ativa', 'atrasada')), \
            'recusou', exists (select from assinaturas a where a.clinica_id = c.clinica_id and a.situacao = 'atrasada'), \
            'antes', case when v.n is not null then jsonb_build_object('meses', v.n, 'valor', v.valor, 'desde', v.desde) end, \
@@ -467,6 +467,21 @@ pub async fn muda(
             return Err(Erro::conflito(
                 "troca_marcada",
                 "A clínica já pediu uma troca de plano. Veja em Assinaturas: ela pode desistir em Meu plano.",
+            ));
+        }
+    }
+    // Encerrar não mexe no cartão: sem isto, a clínica fechada seguiria pagando todo mês.
+    if m.situacao.as_deref() == Some("encerrada") && antes.situacao != "encerrada" {
+        let cobra: bool = sqlx::query_scalar(
+            "select exists (select from assinaturas where clinica_id = $1 and situacao in ('marcada', 'ativa', 'atrasada'))",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if cobra {
+            return Err(Erro::conflito(
+                "cobra_sozinho",
+                "O cartão desta clínica continua sendo cobrado. Em Assinaturas, pare de cobrar antes de encerrar.",
             ));
         }
     }

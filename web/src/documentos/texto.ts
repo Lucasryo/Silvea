@@ -85,6 +85,15 @@ export function sugere(campo: string, valor: string, area?: AreaId): string[] {
 }
 export const junta = (campo: string, valor: string, x: string): string => (valor && RESPOSTAS[chave(campo)]?.varias ? `${valor.replace(/[,\s]+$/, '')}, ${x}` : x);
 
+/** Papel que fala de um dia não se repete: o atestado e a declaração são de hoje, e quem assina responde por hoje. */
+const DO_DIA = ['atestado', 'declaracao'];
+/** O papel igual que a pessoa já levou, para oferecer as mesmas respostas. A lista vem do mais novo. */
+export const oUltimo = <T extends Pick<DocumentoCurto, 'id' | 'tipo' | 'titulo' | 'situacao'>>(l: T[], d: Pick<DocumentoCurto, 'id' | 'tipo' | 'titulo'>): T | undefined =>
+  DO_DIA.includes(d.tipo) ? undefined : l.find((x) => x.id !== d.id && x.tipo === d.tipo && x.titulo === d.titulo && x.situacao !== 'rascunho' && x.situacao !== 'cancelado');
+/** As respostas dele que servem nas lacunas em branco. Hora e o que vem do cadastro são de cada papel. */
+export const asMesmas = (faltam: string[], campos: Record<string, string>): [string, string][] =>
+  faltam.flatMap((n) => { const v = campos[chave(n)]?.trim(); return v && !fixo(n) && !ehHora(n) ? [[n, v] as [string, string]] : []; });
+
 export const ASSINA: Record<QuemAssina, string> = { profissional: 'Profissional', recepcao: 'Recepção', get paciente() { return pal.Dono; }, get os_dois() { return `Profissional e ${pal.dono}`; } };
 export const clinico = (m: Pick<ModeloDocumento, 'assina' | 'tipo'>): boolean => m.assina === 'profissional' || m.assina === 'os_dois' || ['atestado', 'exame', 'encaminhamento'].includes(m.tipo);
 

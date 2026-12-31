@@ -19,7 +19,7 @@
   let busca = $state.raw<{ de?: Origem } | null>(null);
   const parte = $derived(onde.split('/')[0] ?? '');
   const qual = $derived(onde.includes('/') ? onde.slice(onde.indexOf('/') + 1) : null);
-  const aqui = $derived(telaDe(parte));
+  const aqui = $derived(telaDe(onde === 'site/planos' ? 'planos' : parte));
   const daqui = $derived(assuntoDe(aqui.v));
   const plantao = $derived(plantaoDe(eu.papel));
   const assuntos = $derived(ASSUNTOS.map((a) => ({ ...a, l: a.l.filter((x) => !x.so || pode(eu, x.so)) })));
@@ -90,12 +90,12 @@
       {#if aqui.v === 'visao'}{#await import('./Visao.svelte') then { default: Visao }}<Visao {planos} />{/await}
       {:else if aqui.v === 'receita'}{#await import('./Receita.svelte') then { default: Receita }}<Receita aba={qual === 'fica' || qual === 'adiante' ? qual : 'mes'} onclinica={naClinica} />{/await}
       {:else if aqui.v === 'gastos'}{#await import('./Gastos.svelte') then { default: Gastos }}<Gastos novo={qual === 'novo'} />{/await}
-      {:else if aqui.v === 'cobranca'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'assinaturas' ? parte : 'mes'} atrasadas={qual === 'atrasadas'} {planos} {casas} onplano={mudouPlano} onclinica={naClinica} />{/await}
-      {:else if aqui.v === 'planos'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'cupons' ? parte : 'planos'} novo={parte === 'cupons' && qual === 'novo'} {planos} {casas} onplano={mudouPlano} onclinica={naClinica} />{/await}
+      {:else if aqui.v === 'cobranca'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'assinaturas' ? parte : 'mes'} atrasadas={qual === 'atrasadas'} {planos} {casas} onplano={mudouPlano} onplanos={(l) => (planos = l)} onclinica={naClinica} />{/await}
+      {:else if aqui.v === 'planos'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'cupons' ? parte : 'planos'} novo={parte === 'cupons' && qual === 'novo'} {planos} {casas} onplano={mudouPlano} onplanos={(l) => (planos = l)} onclinica={naClinica} />{/await}
       {:else if aqui.v === 'venda'}{#await import('./Venda.svelte') then { default: Venda }}<Venda />{/await}
       {:else if aqui.v === 'provedores'}{#await import('./Provedores.svelte') then { default: Provedores }}<div class="pagina-p"><Provedores /></div>{/await}
       {:else if aqui.v === 'abertura'}{#await Promise.all([import('./AvisoVenda.svelte'), import('./Abertura.svelte')]) then [{ default: AvisoVenda }, { default: Abertura }]}<AvisoVenda /><Abertura {planos} novo={qual === 'novo'} dono={eu.papel === 'dono'} onclinica={naClinica} onmudou={recarrega} />{/await}
-      {:else if aqui.v === 'site'}{#await import('./Banners.svelte') then { default: Banners }}<Banners {planos} dono={eu.papel === 'dono'} />{/await}
+      {:else if aqui.v === 'site'}{#await import('./Site.svelte') then { default: Site }}<Site aba="promocoes" {planos} dono={eu.papel === 'dono'} />{/await}
       {:else if aqui.v === 'implantacao'}{#await import('./Implantacao.svelte') then { default: Implantacao }}<Implantacao onclinica={naClinica} />{/await}
       {:else if aqui.v === 'chamados'}{#await import('./Chamados.svelte') then { default: Chamados }}<Chamados {qual} {casas} {eu} onclinica={naClinica} onmudou={olhaContas} />{/await}
       {:else if aqui.v === 'saude'}{#if parte === 'uso'}{#await import('./Uso.svelte') then { default: Uso }}<Uso {qual} />{/await}{:else}{#await import('./SaudeDasClinicas.svelte') then { default: SaudeDasClinicas }}<SaudeDasClinicas onclinica={naClinica} />{/await}{/if}

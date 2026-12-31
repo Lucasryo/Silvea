@@ -21,7 +21,7 @@ use super::{
     stripe,
     trabalha::{Deu, pergunta},
 };
-use crate::{Casa, abertura::DO_SITE, termos};
+use crate::{Casa, termos};
 
 /// A tela pede a conta a cada escolha.
 const CONTAS_POR_MINUTO: u16 = 60;
@@ -204,10 +204,9 @@ fn conta_mudou() -> Erro {
 /// Escolhe o plano e o preço dele, sem falar com ninguém de fora.
 async fn escolhe(casa: &Casa, h: &Hoje, plano: &str, a_mais: i32) -> Result<(Quer, i64, i64), Deu> {
     let p: Option<Quer> = sqlx::query_as(
-        "select id, nome, usuarios_ate as ate, preco, pessoa_a_mais as pessoa from planos where id = $1 and (id = any($2) or id = $3)",
+        "select id, nome, usuarios_ate as ate, preco, pessoa_a_mais as pessoa from planos where id = $1 and (no_site or id = $2)",
     )
     .bind(plano)
-    .bind(DO_SITE)
     .bind(&h.plano_id)
     .fetch_optional(&casa.banco)
     .await?;

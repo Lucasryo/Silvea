@@ -7,7 +7,7 @@
   import { CHAVE, clinicaNova } from '../primeiro/nova';
   import type { Casa } from '../primeiro/passos';
 
-  /** Enquanto a clínica não marca o primeiro horário, a tela Hoje mostra o que ela vai ser e chama para os seis passos. Na primeira vez, leva direto. */
+  /** Enquanto a clínica não marca o primeiro horário, a tela Hoje mostra o que ela vai ser e chama para os primeiros passos. Na primeira vez, leva direto. */
   let casa = $state.raw<Casa | null>(null);
   let p = $state.raw<typeof import('../primeiro/passos') | null>(null);
   onMount(async () => {
@@ -28,10 +28,10 @@
 </script>
 
 {#if p && casa && proxima}
-  {const passo = $derived(p.ETAPAS.find((e) => e.v === proxima)!)}
+  {const passo = $derived(p.etapas(casa).find((e) => e.v === proxima)!)}
   {#await import('../pecas/Previa.svelte') then { default: Previa }}
     <Previa ver="hoje" titulo="O seu dia abre aqui" texto="Quem vem, quem já chegou e o que espera por você. Começa no primeiro horário marcado." botao="Continuar: {passo.t.toLowerCase()}" onfaz={() => rota.vai('/comecar')}>
-      <div class="passos"><span class="barra" aria-hidden="true">{#each p.ETAPAS as e, i (e.v)}<i class={{ sim: i < n }}></i>{/each}</span><small>Primeiro dia, {n} de {p.ETAPAS.length} prontos</small></div>
+      <div class="passos"><span class="barra" aria-hidden="true">{#each p.etapas(casa) as e, i (e.v)}<i class={{ sim: i < n }}></i>{/each}</span><small>Primeiro dia, {n} de {p.etapas(casa).length} prontos</small></div>
     </Previa>
   {/await}
 {/if}

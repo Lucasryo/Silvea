@@ -9,8 +9,8 @@ export const ASSUNTOS: Assunto[] = [
     { v: 'limites', t: 'Limites', p: 'teto plano uso' }, { v: 'recursos', t: 'Recursos', p: 'modulo ligar parar' },
   ] },
   { g: 'venda', t: 'Vender', l: [
-    { v: 'venda', t: 'Pronto para vender', p: 'conferencia compra parada checklist site stripe' }, { v: 'planos', t: 'Planos e cupons', p: 'preco pessoa a mais desconto promocao' }, { v: 'abertura', t: 'Abertura', p: 'convite link teste funil porta whatsapp' },
-    { v: 'site', t: 'Promoções no site', p: 'banner faixa janela entrada promocao campanha anuncio' }, { v: 'provedores', t: 'Stripe e e-mail', p: 'cobranca ligar chave correio provedor conta cartao', so: 'equipe' },
+    { v: 'venda', t: 'Pronto para vender', p: 'conferencia compra parada checklist site stripe' }, { v: 'planos', t: 'Planos e cupons', p: 'preco pessoa a mais site ordem destaque cartao desconto promocao' }, { v: 'abertura', t: 'Abertura', p: 'convite link teste funil porta whatsapp' },
+    { v: 'site', t: 'Site', p: 'promocoes banner faixa janela entrada campanha anuncio dados cnpj whatsapp' }, { v: 'provedores', t: 'Stripe e e-mail', p: 'cobranca ligar chave correio provedor conta cartao', so: 'equipe' },
   ] },
   { g: 'dinheiro', t: 'Dinheiro', l: [
     { v: 'cobranca', t: 'Mensalidades', p: 'cobranca pagar recebi assinatura cartao atraso' }, { v: 'receita', t: 'Receita', p: 'mrr recorrente retencao turmas previsao atraso perda crescimento' }, { v: 'gastos', t: 'Gastos', p: 'despesa custo sobra lucro' },

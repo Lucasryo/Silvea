@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Plano } from '../gestao/tipos';
 import type { Assinante } from './assinaturas';
 import type { Resumo } from './console';
 import { espera, type Manha } from './manha';
@@ -20,6 +21,10 @@ describe('o que espera o dono de manhã', () => {
   it('com a porta fechada, a chave ruim aparece pelo que faz às clínicas', () => {
     const [x] = manha({ venda: venda(chave, 'fechada'), assinantes: [paga('Ipê', { falhas: 3, falhou_porque: chave })] });
     expect(x).toMatchObject({ t: 'Falta permissão na chave do Stripe, em 1 clínica', h: 'assinaturas' });
+  });
+  it('plano à venda sem preço pede preço, e o que saiu do site não pede nada', () => {
+    const p = (nome: string, no_site: boolean, preco: number) => ({ id: nome, nome, no_site, preco }) as Plano;
+    expect(manha({ planos: [p('Um', true, 0), p('Dois', false, 0), p('Três', true, 100)] })).toMatchObject([{ t: 'O plano Um está no site sem preço', h: 'planos', faz: 'Pôr o preço' }]);
   });
   it('quem não paga aparece pelo nome, e a decisão é de uma pessoa', () => {
     const l = manha({ assinantes: ['A', 'B', 'C', 'D', 'E'].map((n) => paga(n, { pode_leitura: true })) });

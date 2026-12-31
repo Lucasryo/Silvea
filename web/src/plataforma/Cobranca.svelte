@@ -19,13 +19,12 @@
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import PopRecebi, { type Marcada } from './PopRecebi.svelte';
-  import { difere } from './noSite';
   import Planos from './Planos.svelte';
   import { atraso, type Fatura, type Mes } from './sistema';
 
   /** Quem pagou, quem falta e quanto entra. Quem assina paga sozinho pelo Stripe; das outras, quem diz que recebeu é uma pessoa. Ninguém é suspenso sozinho. */
-  interface Props { aba: 'mes' | 'assinaturas' | 'cupons' | 'planos'; novo?: boolean; /** Chega só com as atrasadas. */ atrasadas?: boolean; planos: Plano[]; casas: ClinicaDaPlataforma[]; onplano: (p: Plano) => void; onclinica: (id: Id) => void }
-  const { aba, novo: cupomNovo = false, atrasadas = false, planos, casas, onplano, onclinica }: Props = $props();
+  interface Props { aba: 'mes' | 'assinaturas' | 'cupons' | 'planos'; novo?: boolean; /** Chega só com as atrasadas. */ atrasadas?: boolean; planos: Plano[]; casas: ClinicaDaPlataforma[]; onplano: (p: Plano) => void; onplanos: (l: Plano[]) => void; onclinica: (id: Id) => void }
+  const { aba, novo: cupomNovo = false, atrasadas = false, planos, casas, onplano, onplanos, onclinica }: Props = $props();
   let v = $state.raw<Mes | null>(null);
   let erro = $state('');
   // svelte-ignore state_referenced_locally
@@ -80,11 +79,11 @@
 </script>
 
 <Faixa>
-  <Abas nome={vende ? 'Planos e cupons' : 'Mensalidades'} opcoes={vende ? [{ v: 'planos', t: 'Planos', ponto: planos.some((p) => difere(p)) }, { v: 'cupons', t: 'Cupons' }] : [{ v: 'mes', t: 'Mês a mês' }, { v: 'assinaturas', t: 'Assinaturas' }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : x)} naFaixa />
+  <Abas nome={vende ? 'Planos e cupons' : 'Mensalidades'} opcoes={vende ? [{ v: 'planos', t: 'Planos', ponto: planos.some((p) => p.no_site && p.preco <= 0) }, { v: 'cupons', t: 'Cupons' }] : [{ v: 'mes', t: 'Mês a mês' }, { v: 'assinaturas', t: 'Assinaturas' }]} valor={aba} onmuda={(x) => (location.hash = x === 'mes' ? 'cobranca' : x)} naFaixa />
   <span class="cresce"></span>
   {#if aba === 'planos'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (novo = origemDe(e))}>Criar plano</button>{/if}{:else if aba === 'cupons'}{#if posso('cobranca')}<button class="bt tinta" onclick={(e) => (cupom = { de: origemDe(e) })}>Criar cupom</button>{/if}{:else}<Acha bind:valor={busca} nome="Achar clínica" dica="Achar clínica" />{/if}
 </Faixa>
-{#if aba === 'planos'}<Planos {planos} {casas} {onplano} criar={novo} onfechou={() => (novo = null)} />
+{#if aba === 'planos'}<Planos {planos} {casas} {onplano} {onplanos} criar={novo} onfechou={() => (novo = null)} />
 {:else if aba === 'cupons'}<div class="pagina-p">{#await import('./Cupons.svelte') then { default: Cupons }}<Cupons {planos} {onclinica} criar={cupom} onfechou={fechaCupom} />{/await}</div>
 {:else if aba === 'assinaturas'}<div class="pagina-p">{#await import('./Assinaturas.svelte') then { default: Assinaturas }}<Assinaturas {busca} {onclinica} />{/await}</div>
 {:else}

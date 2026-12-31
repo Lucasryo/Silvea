@@ -1,6 +1,11 @@
-{
-  "essencial": {
+[
+  {
+    "id": "essencial",
+    "nome": "Essencial",
     "ate": 1,
+    "destaque": false,
+    "para": "Para quem atende e cuida de tudo sozinho.",
+    "resolve": "Agenda, consulta, papel e dinheiro saem do caderno e ficam num lugar só.",
     "fora": [
       "agendamento_online",
       "api",
@@ -18,8 +23,13 @@
       "rotinas"
     ]
   },
-  "clinica": {
+  {
+    "id": "clinica",
+    "nome": "Clínica",
     "ate": 3,
+    "destaque": true,
+    "para": "Para a equipe pequena. A recepção também conta.",
+    "resolve": "Ninguém mais confere Pix na mão nem fecha repasse em planilha.",
     "fora": [
       "api",
       "consulta_falada",
@@ -27,8 +37,13 @@
       "margem"
     ]
   },
-  "rede": {
+  {
+    "id": "rede",
+    "nome": "Rede",
     "ate": 10,
+    "destaque": false,
+    "para": "Para a casa com mais gente: quem atende, recepção, financeiro e gerência.",
+    "resolve": "Você vê quanto cada procedimento deixa e liga a Silvea ao que já usa.",
     "fora": []
   }
-}
+]

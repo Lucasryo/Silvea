@@ -63,10 +63,12 @@ async fn funil(tx: &mut Tx) -> Resposta<Value> {
     let l: Vec<Linha> = sqlx::query_as(
         "select x.passo, x.clinica_id, to_jsonb(x) - 'clinica_id' from ( \
            select distinct on (case when c.usos_ate = 1 then c.id else v.id end) v.id, v.passo, v.area, v.pediu, v.em, v.mexida_em, v.clinica_id, \
-             c.para, k.nome as clinica \
+             coalesce(c.para, p.clinica) as para, k.nome as clinica, coalesce(t.a_pagar, false) as a_pagar, \
+             coalesce(t.responsavel, p.nome) as pessoa, coalesce(nullif(t.telefone, ''), p.telefone) as telefone, t.email \
            from abertura_visitas v left join abertura_convites c on c.id = v.convite_id left join clinicas k on k.id = v.clinica_id \
+             left join contratos t on t.clinica_id = v.clinica_id left join abertura_pedidos p on p.convite_id = v.convite_id \
            where v.em > now() - make_interval(days => $1) \
-           order by case when c.usos_ate = 1 then c.id else v.id end, v.passo desc, v.em desc limit 2000) x order by x.mexida_em desc",
+           order by case when c.usos_ate = 1 then c.id else v.id end, v.passo desc, v.em desc limit 2000) x order by x.a_pagar desc, x.mexida_em desc",
     )
     .bind(FUNIL_DIAS)
     .fetch_all(&mut **tx)
@@ -93,7 +95,9 @@ async fn funil(tx: &mut Tx) -> Resposta<Value> {
         .collect();
     Ok(json!({
         "dias": FUNIL_DIAS,
-        "abriu": ate(1), "profissao": ate(2), "clinica": ate(3), "pessoa": ate(4), "senha": ate(5), "criou": ate(6),
+        // O 4 é quem já disse o nome dela e o da clínica. A página de antes contava o nome no 3.
+        "abriu": ate(1), "profissao": ate(2), "clinica": ate(3), "senha": ate(5), "criou": ate(6),
+        "aberta": l.iter().filter(|x| x.0 >= 6 && x.2["a_pagar"] == false).count(),
         "paciente": l.iter().filter(|x| fez(x.1).0).count(), "consulta": l.iter().filter(|x| fez(x.1).1).count(),
         "visitas": visitas,
     }))
@@ -303,12 +307,20 @@ pub async fn muda_porta(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub struct Aprovar {
+    /// Quem aprova já leu que a clínica entra sem pagar, com a cobrança combinada à parte.
+    #[serde(default)]
+    sem_cobrar: bool,
+}
+
 /// `POST /plataforma/abertura/pedidos/{id}/aprovar`: vira um convite de um uso só, com o que a pessoa já disse. Quem
 /// aprova manda pelo WhatsApp do telefone que ela deixou, e com isso o telefone fica conferido.
 pub async fn aprova(
     State(casa): State<Casa>,
     Atende(q): Atende,
     Caminho(id): Caminho<Uuid>,
+    Corpo(a): Corpo<Aprovar>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
     let mut tx = casa.tx().await?;
     let p: Option<(String, String, String, String, Option<String>)> = sqlx::query_as(
@@ -320,9 +332,19 @@ pub async fn aprova(
     let (nome, clinica, area, telefone, pediu) = p.ok_or(Erro::NaoEncontrado)?;
     let (da_porta, teste): (String, i16) =
         sqlx::query_as("select plano_id, teste_dias from abertura_porta").fetch_one(&mut *tx).await?;
-    // Paga antes de entrar, mas não há como pagar: a cobrança se combina à parte.
     let plano = pediu.unwrap_or(da_porta);
-    let teste = if teste == 0 && !da_para_pagar(&mut tx, &plano).await? { None } else { Some(teste) };
+    // Paga antes de entrar, mas não há como pagar: a clínica entraria de graça sem ninguém ter escolhido isso.
+    let teste = if teste == 0 && !da_para_pagar(&mut tx, &plano).await? {
+        if !a.sem_cobrar {
+            return Err(Erro::conflito(
+                "aprova_sem_cobrar",
+                "Agora não dá para cobrar: a clínica entraria sem pagar. Ligue a cobrança e ponha preço no plano, ou aprove assim mesmo.",
+            ));
+        }
+        None
+    } else {
+        Some(teste)
+    };
     let novo = Novo {
         para: clinica.clone(),
         plano,
