@@ -343,6 +343,60 @@ async fn chegada_uma_vez_so_no_dia(dono: PgPool) {
     assert_eq!(codigo(&(r.0, r.1)), (422, "link_fechado"));
 }
 
+/// A fila é a do dia do horário, da meia-noite à meia-noite da clínica.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_fila_so_conta_o_dia_do_horario(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = b.compromisso(0, "confirmado", "0").await;
+    let (mut cel, _) = b.aberto(Recepcao, "chegada", c).await;
+    // Cada um destes a tantos minutos da primeira ou da última meia-noite do dia de quem espera.
+    let mut em_atendimento = c;
+    for (situacao, dias, minutos, conta) in [
+        ("chegou", 0, 0, true),
+        ("chegou", 1, -1, true),
+        ("chegou", 0, -1, false),
+        ("chegou", 1, 0, false),
+        ("atendimento", 0, 1, true),
+        ("atendimento", 0, -30, false),
+    ] {
+        let id = b.compromisso(0, situacao, "0").await;
+        sqlx::query(
+            "update compromissos k set inicio = d.i, fim = d.i + interval '45 minutes', \
+                 comecou_em = case when k.situacao = 'atendimento' then now() + case when $5 then interval '1 hour' else interval '9 hours' end end \
+             from compromissos c cross join lateral (select (date_trunc('day', c.inicio at time zone 'America/Sao_Paulo') \
+                 + make_interval(days => $3, mins => $4)) at time zone 'America/Sao_Paulo' as i) d where k.id = $1 and c.id = $2",
+        )
+        .bind(id)
+        .bind(c)
+        .bind(dias)
+        .bind(minutos)
+        .bind(conta)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        if situacao == "atendimento" && conta {
+            em_atendimento = id;
+        }
+    }
+    // Chegou na mesma hora, na clínica do lado.
+    b.compromisso(1, "chegou", "0").await;
+
+    let (st, v, _) = b.celular(&mut cel, "POST", "/p/chegada", json!({})).await;
+    assert_eq!((st, &v["posicao"]), (StatusCode::OK, &json!(3)), "{v}");
+    // Sai quem está dentro, em 1 h 45, e entram os dois da frente, de 45 minutos cada.
+    let espera: i32 = sqlx::query_scalar(
+        "select round(extract(epoch from $1::text::timestamptz - comecou_em) / 60)::int from compromissos where id = $2",
+    )
+    .bind(v["previsao"].as_str())
+    .bind(em_atendimento)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(espera, 45 + 2 * 45, "{v}");
+    let (_, a, _) = b.celular(&mut cel, "POST", "/p/abrir", json!({})).await;
+    assert_eq!((&a["chegada"]["posicao"], &a["chegada"]["previsao"]), (&v["posicao"], &v["previsao"]), "{a}");
+}
+
 /// Pagar a própria consulta: o preço é o da clínica, dois toques não cobram duas vezes, e o Pix é só o da casa.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn paga_a_consulta_pelo_celular(dono: PgPool) {

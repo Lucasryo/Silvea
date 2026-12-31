@@ -107,6 +107,8 @@ impl Vez {
 }
 
 /// O horário e a fila, vistos de um compromisso. `c` pode ser a tabela ou o que acabou de mudar.
+/// O `offset 0` fecha a conta do dia antes de procurar na agenda. Sem ele, cada consulta de celular lê a agenda inteira
+/// da clínica: é a regra 10 do banco em `docs/OTIMIZACAO.md`.
 macro_rules! vez {
     ($origem:literal) => {
         concat!(
@@ -115,7 +117,7 @@ macro_rules! vez {
             " as apelido, c.situacao, c.motivo, c.inicio, c.chegou_em, c.atraso_min, now() as agora, \
                  (select f.nome from profissionais f where f.id = c.profissional_id) as profissional, \
                  y.nome as tipo, (extract(epoch from c.fim - c.inicio) / 60)::int as duracao_min, nullif(btrim(y.preparo), '') as preparo, \
-                 now() >= date_trunc('day', c.inicio at time zone $2) at time zone $2 as e_hoje, \
+                 now() >= dia.de as e_hoje, \
                  q.livre_em, q.na_frente, q.minutos_na_frente, q.minutos_antes, h.quando as chamado_em, h.sala as chamado_para, \
                  coalesce(z.areas, '{}') as casa_areas, coalesce(z.jeito, 'equipe') as jeito, o.area as area_dita, o.conselho, \
                  coalesce(c.por_video, y.por_video) as por_video, (select split_part(t.nome, ' ', 1) from animais n join tutores t on t.id = n.tutor_id \
@@ -127,6 +129,8 @@ macro_rules! vez {
              left join lateral (select i.area, coalesce(j.conselho, i.conselho) as conselho from profissionais i \
                  left join profissionais_ficha j on j.clinica_id = i.clinica_id and j.profissional_id = i.id \
                  where i.id = c.profissional_id) o on true \
+             cross join lateral (select date_trunc('day', c.inicio at time zone $2) at time zone $2 as de, \
+                 (date_trunc('day', c.inicio at time zone $2) + interval '1 day') at time zone $2 as ate offset 0) dia \
              cross join lateral ( \
                  select max(k.comecou_em + (k.fim - k.inicio)) filter (where k.situacao = 'atendimento') as livre_em, \
                      count(*) filter (where k.situacao = 'chegou' and (k.chegou_em, k.id) < (c.chegou_em, c.id)) as na_frente, \
@@ -137,8 +141,7 @@ macro_rules! vez {
                          and (k.situacao = 'chegou' or k.situacao in ('marcado', 'confirmado') and k.inicio > now())), 0)::bigint \
                          as minutos_antes \
                  from compromissos k where k.profissional_id = c.profissional_id and k.id <> c.id \
-                     and k.inicio >= date_trunc('day', c.inicio at time zone $2) at time zone $2 \
-                     and k.inicio < (date_trunc('day', c.inicio at time zone $2) + interval '1 day') at time zone $2 \
+                     and k.inicio >= dia.de and k.inicio < dia.ate \
                      and k.situacao in ('atendimento', 'chegou', 'marcado', 'confirmado')) q \
              left join lateral (select x.quando, s.nome as sala from chamadas x left join salas s on s.id = x.sala_id \
                  where x.compromisso_id = c.id and x.tirada_em is null and x.quando >= c.chegou_em \
@@ -338,6 +341,28 @@ mod testes {
             por_video: false,
             tutor: None,
         }
+    }
+
+    /// O dia tem de entrar na busca do índice. Se virar filtro, a clínica inteira é lida a cada volta do celular.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn a_fila_procura_pelo_dia(dono: sqlx::PgPool) {
+        let mut tx = dono.begin().await.unwrap();
+        sqlx::raw_sql(
+            "set local role silvea_app; set local enable_seqscan = off; set local enable_bitmapscan = off",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let plano: Vec<String> =
+            sqlx::query_scalar(concat!("explain (costs off) ", vez!("compromissos"), "where c.id = $1"))
+                .bind(novo_id())
+                .bind("America/Sao_Paulo")
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        let busca =
+            |l: &String| l.contains("Index Cond") && l.contains("inicio >= ") && l.contains("inicio < ");
+        assert!(plano.iter().any(busca), "{}", plano.join("\n"));
     }
 
     #[test]

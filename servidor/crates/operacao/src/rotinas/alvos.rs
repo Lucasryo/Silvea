@@ -80,6 +80,7 @@ const FALTA: &str = alvos!(
 /// tempo do que a pessoa pediu de aviso. A rotina sai de cena quando alguém da equipe pega, fecha ou chama para a vaga, e
 /// não oferece hora bloqueada nem de quem não atende mais. Desmarcar pelo celular, pela resposta do WhatsApp e pela
 /// ligação vale igual. Da série desmarcada entram só os próximos dias, como em `abre_vaga`.
+/// O `offset 0` é a regra 10 do banco em `docs/OTIMIZACAO.md`: sem ele, cada desmarcado lê todo o passado da agenda.
 const VAGA: &str = alvos!(
     "select s.id::text || '/' || e.id as chave, s.id as sobre, e.paciente_id, s.profissional_id, s.quando as ancora, \
         s.quando as nasceu, case when b.fechado then s.quando else least(o.em, e.saiu, g.em) end as parou_em, \
@@ -100,9 +101,9 @@ const VAGA: &str = alvos!(
      cross join lateral (select exists (select 1 from bloqueios k where k.inicio < s.fim and k.fim > s.inicio \
            and (k.profissional_id = s.profissional_id or k.sala_id = s.sala_id or (k.profissional_id is null and k.sala_id is null))) \
          or not exists (select 1 from profissionais d where d.id = s.profissional_id and d.ativo) as fechado) b \
-     left join lateral (select min(greatest(n.criado_em, s.quando)) as em from compromissos n \
-         where n.profissional_id = s.profissional_id and n.situacao <> 'cancelado' and n.inicio < s.fim and n.fim > s.inicio \
-           and n.inicio > s.inicio - interval '12 hours') o on true \
+     left join lateral (select min(greatest(n.criado_em, s.quando)) as em \
+         from (select s.inicio - interval '12 hours' as de offset 0) d join compromissos n on n.inicio > d.de \
+         where n.profissional_id = s.profissional_id and n.situacao <> 'cancelado' and n.inicio < s.fim and n.fim > s.inicio) o on true \
      left join lateral (select min(h.quando) as em from vagas_abertas v join auditoria h on h.alvo_id = v.id and h.alvo = 'vaga' \
          and h.acao in ('pegou', 'fechou', 'chamou') and h.quando >= s.quando \
          where v.profissional_id = s.profissional_id and v.inicio = s.inicio) g on true \
