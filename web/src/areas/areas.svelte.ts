@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { le } from '../nucleo/api';
 import type { Areas } from './tipos';
 
@@ -8,7 +9,9 @@ class Casa {
   v = $state.raw<Areas | null>(null);
   #indo: Promise<Areas> | null = null;
   busca(denovo = false): Promise<Areas> {
-    if (this.v && !denovo) return Promise.resolve(this.v);
+    // Quem busca dentro de um efeito não pode buscar tudo de novo quando a resposta chega.
+    const v = untrack(() => this.v);
+    if (v && !denovo) return Promise.resolve(v);
     return (this.#indo ??= le<Areas>('/areas').then((r) => (this.v = r)).finally(() => (this.#indo = null)));
   }
 }

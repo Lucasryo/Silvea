@@ -131,10 +131,17 @@ class Agenda {
     }
   }
 
+  /** Os que a última mudança deixou com a mesma pessoa, o mesmo profissional e a mesma hora. */
+  #parados = new WeakSet<Compromisso>();
+  /** Este aviso deixou o horário onde estava? Sem saber como ele estava um passo antes, a resposta é não. */
+  parado(c: Compromisso): boolean {
+    return this.#parados.has(c);
+  }
   /** Só entra o que é mais novo do que já está na tela. */
   aplica(c: Compromisso, aoVivoMesmo = false): void {
     const ja = this.comps.get(c.id);
     if (ja && ja.versao >= c.versao) return;
+    if (ja && ja.versao + 1 === c.versao && ja.paciente.id === c.paciente.id && ja.profissional_id === c.profissional_id && ja.inicio === c.inicio) this.#parados.add(c);
     this.comps.set(c.id, c);
     // A falta voltou atrás: não há mais o que oferecer a quem não veio.
     if (this.faltou?.id === c.id && c.situacao !== 'faltou') this.faltou = null;
