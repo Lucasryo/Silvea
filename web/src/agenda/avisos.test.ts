@@ -96,7 +96,9 @@ it('uma hora cheia: marcar, confirmar, chegar, atender e terminar, com uma vaga 
   }
   const n = { avisos: 100, abertas: vezes('/agenda/abertas'), semanas: vezes(LONGE), saida: vezes('/balcao/saida') };
   console.log(JSON.stringify(n));
-  expect([n.abertas, n.semanas]).toEqual([0, 0]);
+  // Só a leitura de garantia, uma a cada cinco minutos.
+  expect(n.abertas).toBeLessThanOrEqual(2);
+  expect(n.semanas).toBe(0);
   expect(n.saida).toBeLessThanOrEqual(40);
 });
 it('quem entra numa vaga, sai de um lugar, falta ou volta faz a lista se reler', async () => {
@@ -236,4 +238,57 @@ it('o que falta receber só se relê por quem terminou e por quem já está na l
   muda(h('amanha', 1500));
   await passa();
   expect(vezes('/balcao/saida')).toBe(2);
+});
+it('a semana que saiu da tela guarda o horário de antes: se ele pulou um aviso, a lista se relê', async () => {
+  // Mudou enquanto esta tela estava sem rede, e a mudança foi desfeita depois: o lugar é o mesmo de antes, e a vaga não é.
+  muda(h('d8', 120, { versao: 4 }));
+  await passa();
+  muda(h('d8', 120, { versao: 6, situacao: 'confirmado' }));
+  pediu = [];
+  await passa();
+  expect(vezes('/agenda/abertas')).toBe(1);
+});
+it('desmarcou pelo celular no meio de uma leitura: a vaga nova aparece mesmo assim', async () => {
+  let solta = (): void => {};
+  segura = new Promise((ok) => (solta = ok));
+  void vagas.busca();
+  await passa(0);
+  segura = null;
+  abertas = [vaga('v1', 120), { ...(vaga('v2', 360) as object), de: { compromisso_id: 'd6', desmarcou: true } }];
+  muda(h('d6', 360, { versao: 2, situacao: 'cancelado', pelo_celular: true }));
+  // A leitura velha responde sem a vaga, antes da vez desta tela.
+  solta();
+  await passa();
+  expect(vagas.nova).toBe('v2');
+});
+it('o que muda sem aviso próprio aparece em poucos minutos, com uma leitura só', async () => {
+  sairam = [conta('ana')];
+  abertas = [];
+  for (let i = 0; i < 5; i++) {
+    muda(h('d9', 450, { profissional_id: 'davi', versao: i + 2, situacao: i % 2 ? 'marcado' : 'confirmado' }));
+    await passa(10_000);
+  }
+  expect([vezes('/balcao/saida'), vezes('/agenda/abertas')]).toEqual([0, 0]);
+  await passa(6 * MIN);
+  expect([vezes('/balcao/saida'), vezes('/agenda/abertas')]).toEqual([1, 1]);
+  expect([saida.itens.length, vagas.itens]).toEqual([1, []]);
+  await passa(30 * MIN);
+  expect([vezes('/balcao/saida'), vezes('/agenda/abertas')]).toEqual([1, 1]);
+});
+it('sem vaga na lista, refazer uma mudança mostra a vaga que volta', async () => {
+  abertas = [];
+  await vagas.busca();
+  pediu = [];
+  muda(h('d8', 420, { profissional_id: 'davi', versao: 2, situacao: 'confirmado' }));
+  await passa(6 * MIN);
+  expect(vezes('/agenda/abertas')).toBe(0);
+  abertas = [vaga('v3', 420)];
+  muda(h('d8', 900, { profissional_id: 'davi', versao: 3, situacao: 'confirmado' }));
+  await passa();
+  expect(vagas.itens).toHaveLength(1);
+});
+it('as fichas passaram para outro convênio: o que falta receber se relê', async () => {
+  avisa('mudou', { tipo: 'convenio', id: 'c1', versao: 1 });
+  await passa();
+  expect(vezes('/balcao/saida')).toBe(1);
 });

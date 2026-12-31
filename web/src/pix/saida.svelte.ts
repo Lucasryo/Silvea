@@ -1,5 +1,5 @@
 import { untrack } from 'svelte';
-import { vigia } from '../dinheiro/fonte.svelte';
+import { garantia, vigia } from '../dinheiro/fonte.svelte';
 import { le } from '../nucleo/api';
 import { aoVivo, sessao } from '../nucleo/sessao.svelte';
 import type { Centavos, Compromisso, Dia, Id, Instante } from '../nucleo/tipos';
@@ -18,6 +18,7 @@ class Saida {
   recebendo = $state(false);
   #olham = 0;
   #para: (() => void) | undefined;
+  #tarde: ReturnType<typeof setTimeout> | undefined;
   #vez = 0;
   /** De que dia é a lista. Vazio enquanto uma leitura está a caminho, ou se a última falhou. */
   #dia: Dia | '' = '';
@@ -25,6 +26,8 @@ class Saida {
   readonly vale = $derived(sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro'));
   readonly busca = async (): Promise<void> => {
     const v = ++this.#vez;
+    clearTimeout(this.#tarde);
+    this.#tarde = undefined;
     const dia = untrack(() => sessao.hoje);
     this.#dia = '';
     try {
@@ -58,9 +61,17 @@ class Saida {
         clearTimeout(t);
         void this.busca();
       };
-      const f = [vigia(['caixa', 'producao', 'orcamento', 'pacote_vendido', 'clube'], ja), aoVivo.ouve('compromisso', (d) => void (this.#muda(d as Compromisso) && logo()))];
+      const f = [
+        vigia(['caixa', 'producao', 'orcamento', 'pacote_vendido', 'clube', 'convenio'], ja),
+        aoVivo.ouve('compromisso', (d) => {
+          if (this.#muda(d as Compromisso)) logo();
+          else this.#tarde ??= setTimeout(() => void this.busca(), garantia());
+        }),
+      ];
       this.#para = () => {
         clearTimeout(t);
+        clearTimeout(this.#tarde);
+        this.#tarde = undefined;
         f.forEach((x) => x());
       };
       void this.busca();

@@ -1,3 +1,4 @@
+import { garantia } from '../dinheiro/fonte.svelte';
 import { le, pede, recado } from '../nucleo/api';
 import type { Mudou } from '../nucleo/aovivo';
 import { avisos } from '../nucleo/avisos.svelte';
@@ -27,6 +28,7 @@ class Vagas {
   /** O pop-out das vagas, com uma já aberta ou todas. */
   pop = $state.raw<{ id: Id | null; de: Origem | undefined } | null>(null);
   #t: ReturnType<typeof setTimeout> | undefined;
+  #tarde: ReturnType<typeof setTimeout> | undefined;
   #solta: (() => void)[] = [];
   #vez = 0;
   /** A última leitura chegou inteira e nenhuma está a caminho: só assim dá para dizer que um aviso não muda a lista. */
@@ -43,12 +45,17 @@ class Vagas {
     void this.busca();
   }
   desliga(): void {
-    clearTimeout(this.#t);
+    this.#paraDeEsperar();
     for (const f of this.#solta) f();
     this.#solta = [];
     this.itens = [];
     this.nova = this.pop = this.#saiu = null;
     this.#vez++;
+  }
+  #paraDeEsperar(): void {
+    clearTimeout(this.#t);
+    clearTimeout(this.#tarde);
+    this.#tarde = undefined;
   }
   /** Junta avisos seguidos e sorteia a espera: a equipe toda ouve junto. */
   #logo(): void {
@@ -58,20 +65,25 @@ class Vagas {
   /**
    * Um horário mudou, aqui ou em outro aparelho: alguém entrou numa vaga, ou saiu de uma, sem que a vaga em si mude.
    * Confirmar, chegar e atender não mudam o lugar de ninguém, e são quase todos os avisos do dia: esses não releem nada.
-   * `antes` é o horário como o servidor o contou da última vez, e falta quando a tela não sabe.
+   * `antes` é o horário como o servidor o contou da última vez, e falta quando a tela não sabe. Se ele pulou um aviso, o
+   * lugar guardado é velho: igual ao de agora não quer dizer que ninguém saiu do lugar.
    */
   mexeu(antes: Compromisso | undefined, c: Compromisso): void {
     if (!this.#solta.length) return;
-    if (this.#certa) {
-      if (!this.itens.length) return;
-      const parado = antes ? antes.versao < c.versao && lugar(antes) === lugar(c) : c.versao === 1 && !this.itens.some((v) => entrou(c, v));
-      // A vaga cuja hora passou sai da lista na leitura seguinte.
-      if (parado && this.itens.every((v) => Date.parse(v.inicio) > sessao.agora)) return;
+    // A vaga cuja hora passou sai da lista na leitura seguinte.
+    if (this.#certa && this.itens.every((v) => Date.parse(v.inicio) > sessao.agora)) {
+      const parado = antes ? antes.versao + 1 === c.versao && lugar(antes) === lugar(c) : c.versao === 1 && !this.itens.some((v) => entrou(c, v));
+      if (parado && !this.itens.length) return;
+      // Sem vaga na lista e sem saber de onde a pessoa saiu, quase nunca há o que mostrar: basta a leitura de garantia.
+      if (parado || !(antes || this.itens.length)) {
+        this.#tarde ??= setTimeout(() => void this.busca(), garantia());
+        return;
+      }
     }
     this.#logo();
   }
   async busca(): Promise<void> {
-    clearTimeout(this.#t);
+    this.#paraDeEsperar();
     const vez = ++this.#vez;
     this.#certa = false;
     try {
@@ -94,8 +106,11 @@ class Vagas {
   abriu(c: Compromisso, peloAviso: boolean): void {
     if (!sessao.pode('EditarAgenda')) return;
     this.#saiu = c;
-    if (peloAviso) this.#logo();
-    else void this.busca();
+    if (!peloAviso) return void this.busca();
+    // A leitura que já estava a caminho pode ter saído antes da vaga nascer.
+    this.#vez++;
+    this.#certa = false;
+    this.#logo();
   }
   #poe(v: Aberta): void {
     this.itens = this.itens.map((x) => (x.id === v.id && x.versao <= v.versao ? v : x));
