@@ -1,7 +1,7 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import { tick } from 'svelte';
-  import { legenda } from '../areas/legenda.svelte';
+  import { abre, legenda } from '../areas/legenda.svelte';
   import { pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { pedidos } from '../nucleo/pedidos.svelte';
@@ -27,6 +27,7 @@
   interface Props { id: Id; de: Origem; onfecha: () => void; onmuda: (id: Id) => void; oncelular: (c: Compromisso) => void }
   const { id, de, onfecha, onmuda, oncelular }: Props = $props();
   const c = $derived(agenda.comps.get(id));
+  $effect(() => abre(id));
   const edita = $derived(sessao.pode('EditarAgenda'));
   const anda = $derived(edita || sessao.pode('MovimentarFila'));
   const meu = $derived(sessao.pode('EditarProntuario') && c?.profissional_id === sessao.eu?.usuario.profissional_id);
