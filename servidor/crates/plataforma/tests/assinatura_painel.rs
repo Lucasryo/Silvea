@@ -222,6 +222,15 @@ async fn quem_paga_no_cartao_vence_no_dia_do_cartao(dono: PgPool) {
             .await
             .unwrap();
     assert_eq!(i["vence"], json!(amanha));
+
+    // O mês que o cartão já pagou venceu no dia em que ele cobrou: quem comprou no dia 15 não pagou com atraso.
+    poe("update assinaturas set pago_ate = '2026-02-15', cobra_em = '2026-02-15' where clinica_id = $1")
+        .await;
+    poe("insert into assinatura_faturas (clinica_id, fora, valor, situacao, de, ate, paga_em) values ($1, 'in_um', 1000, 'paga', '2026-01-15', '2026-02-15', '2026-01-15')").await;
+    poe("insert into plataforma_faturas (clinica_id, mes, valor, situacao, em, como) values ($1, '2026-01-01', 1000, 'paga', '2026-01-15', 'cartao')").await;
+    let (_, _, l) = b.pede_cru("painel", Some(&c), "GET", "/plataforma/cobranca?mes=2026-01", None).await;
+    let i = l["itens"].as_array().unwrap().iter().find(|i| i["id"] == json!(b.casas[0].id)).unwrap();
+    assert_eq!(i["vence"], json!("2026-01-15"));
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
