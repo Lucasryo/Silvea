@@ -137,13 +137,29 @@ async fn a_conta_da_clinica_se_paga_no_valor_que_veio(dono: PgPool) {
     );
 
     // Desfez: volta a esperar com o valor que estava previsto.
+    let previsto = "select valor from lancamentos where parcela = 1 and situacao = 'previsto'";
     let passo = p.b.passo(0).await;
+    let previa =
+        p.certo(Financeiro, "GET", &format!("/passos/{passo}/desfazer"), Value::Null).await.to_string();
+    assert!(previa.contains("com R$ 100,00 a pagar"), "a prévia diz o valor que volta: {previa}");
     let (st, r) = p.b.volta(0, Financeiro, passo, "desfazer").await;
     assert_eq!(st.as_u16(), 200, "{r}");
-    assert_eq!(
-        p.conta("select valor from lancamentos where parcela = 1 and situacao = 'previsto'").await,
-        10_000
-    );
+    assert_eq!(p.conta(previsto).await, 10_000);
+    let (st, r) = p.b.volta(0, Financeiro, passo, "refazer").await;
+    assert_eq!(st.as_u16(), 200, "{r}");
+    assert_eq!(p.caixa_de_hoje().await["somas"]["saiu"], 11_790, "refez: pago pelo que saiu");
+
+    // Veio menor, e a forma já estava dita desde que a conta nasceu: volta igual.
+    let v2 = p.lanca(json!({ "valor": 10_000, "forma": "boleto" })).await;
+    let menor = json!({ "versao": 1, "forma": "pix", "valor": 9_000 });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &v2["itens"][0]), menor).await;
+    let passo = p.b.passo(0).await;
+    let previa =
+        p.certo(Financeiro, "GET", &format!("/passos/{passo}/desfazer"), Value::Null).await.to_string();
+    assert!(previa.contains("com R$ 100,00 a pagar"), "{previa}");
+    let (st, r) = p.b.volta(0, Financeiro, passo, "desfazer").await;
+    assert_eq!(st.as_u16(), 200, "{r}");
+    assert_eq!(p.conta(previsto).await, 10_000);
 
     // O repasse tem conta feita em outro lugar, e só se paga inteiro.
     p.sql("update lancamentos set categoria = 'repasses' where parcela = 2").await;
