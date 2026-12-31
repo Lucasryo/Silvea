@@ -347,7 +347,7 @@ async fn a_porta_nasce_fechada_e_cada_um_no_seu_endereco(dono: PgPool) {
     let (_, v) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
     assert_eq!(v["pedidos"].as_array().unwrap().len(), 1);
     let rota = format!("/plataforma/abertura/pedidos/{}", v["pedidos"][0]["id"].as_str().unwrap());
-    let (st, c) = painel(&b, &t, "POST", &format!("{rota}/aprovar"), None).await;
+    let (st, c) = painel(&b, &t, "POST", &format!("{rota}/aprovar"), Some(json!({}))).await;
     assert_eq!((st, &c["telefone"]), (S::CREATED, &json!("11900000000")));
     assert_eq!(
         painel(&b, &t, "POST", &format!("{rota}/recusar"), None).await.0,
@@ -570,7 +570,7 @@ async fn o_plano_escolhido_no_site_e_o_que_a_clinica_recebe(dono: PgPool) {
         assert_eq!((v["pedidos"].as_array().unwrap().len(), &v["pedidos"][0]["plano"]), (1, &quer));
         let rota =
             format!("/plataforma/abertura/pedidos/{}/aprovar", v["pedidos"][0]["id"].as_str().unwrap());
-        assert_eq!(painel(&b, &t, "POST", &rota, None).await.0, S::CREATED);
+        assert_eq!(painel(&b, &t, "POST", &rota, Some(json!({}))).await.0, S::CREATED);
         let (_, v) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
         assert_eq!(v["convites"][0]["plano"], json!(sai));
     }

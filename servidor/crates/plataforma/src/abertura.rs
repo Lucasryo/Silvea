@@ -35,8 +35,15 @@ use crate::{
 /// Quantos zeros, em bits, o resumo precisa ter na frente. Um celular simples acha em um ou dois segundos.
 pub const BITS: u32 = 16;
 /// Por rede, por hora.
-const POR_HORA: &[(&str, i32)] =
-    &[("comeco", 40), ("convite_ruim", 12), ("endereco", 240), ("cupom", 20), ("criar", 12), ("pedido", 4)];
+const POR_HORA: &[(&str, i32)] = &[
+    ("comeco", 40),
+    ("convite_ruim", 12),
+    ("endereco", 240),
+    ("cupom", 20),
+    ("criar", 12),
+    ("pedido", 4),
+    ("achar", 6),
+];
 /// O que a gerência lê enquanto o primeiro pagamento não chega.
 const FALTA_PAGAR: &str = "Falta o primeiro pagamento para a clínica começar.";
 /// O caminho inteiro leva menos de três minutos. Uma página esquecida aberta recomeça.
@@ -256,8 +263,36 @@ pub async fn comeco(
         "porta": modo, "visita": token, "teste_dias": teste, "areas": areas,
         "area": convite.as_ref().and_then(|c| c.area.clone()), "jeito": convite.as_ref().and_then(|c| c.jeito.clone()),
         "plano": plano, "planos": planos,
+        // Para aceitar num toque, com o texto a um toque de distância.
+        "termos": termos::versao(),
         "enigma": convite.is_none().then(|| json!({ "sal": id, "bits": BITS })),
     })))
+}
+
+#[derive(Deserialize)]
+pub struct Achar {
+    email: String,
+}
+
+/// `POST /abertura/achar`: o endereço da clínica vai para o e-mail com que a pessoa entra. A resposta é a mesma para
+/// quem existe e para quem não existe.
+pub async fn achar(
+    State(casa): State<Casa>,
+    DeFora(h): DeFora,
+    Corpo(a): Corpo<Achar>,
+) -> Resposta<StatusCode> {
+    let email = a.email.trim().to_lowercase();
+    if !parece_email(&email) {
+        return Err(Erro::invalido("email_invalido", "Este e-mail não parece certo."));
+    }
+    let mut tx = casa.tx().await?;
+    if !casa.app.correio_ligado(&mut tx).await? {
+        return Err(Erro::conflito("correio_desligado", "A Silvea ainda não manda e-mail por aqui."));
+    }
+    tx.commit().await?;
+    conta(&casa, &h, "achar").await?;
+    sqlx::query("select avisa_o_endereco($1)").bind(&email).execute(&casa.banco).await?;
+    Ok(StatusCode::ACCEPTED)
 }
 
 /// `GET /abertura/termos`.
@@ -541,7 +576,8 @@ pub struct Abrir {
     registro: Option<Registro>,
     email: String,
     senha: String,
-    pin: String,
+    /// Quem não disse cria na primeira vez que o sistema pedir.
+    pin: Option<String>,
     /// A versão que a pessoa leu.
     termos: String,
     /// O que ela digitou, ou o que veio no link.
@@ -554,13 +590,12 @@ const UFS: &[&str] = &[
     "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
 ];
 
-/// O registro como a ficha guarda. Profissão com conselho não abre sem ele: o papel sairia sem quem assina.
+/// O registro como a ficha guarda. Quem não disse agora diz no primeiro dia: sem ele a clínica abre, e nenhum papel se
+/// assina (`areas::exige_registro`). O que veio pela metade ou de outro conselho não entra.
 fn confere_registro(area: &AreaDaSaude, r: Option<&Registro>) -> Resposta<Option<(String, String, String)>> {
     let falta =
         || Erro::invalido("falta_conselho", "Diga o conselho, o número e o estado do registro, os três.");
-    let Some(r) = r else {
-        return if area.conselho.is_empty() { Ok(None) } else { Err(falta()) };
-    };
+    let Some(r) = r else { return Ok(None) };
     let conselho = r.conselho.trim().to_uppercase();
     let numero: String = r.numero.trim().to_uppercase().chars().filter(|c| !c.is_whitespace()).collect();
     let uf = r.uf.trim().to_uppercase();
@@ -626,7 +661,7 @@ pub async fn criar(
         return Err(Erro::invalido("email_invalido", "Este e-mail não parece certo."));
     }
     senha::exige_forte(&a.senha, &email)?;
-    senha::exige_pin_novo(&a.pin)?;
+    a.pin.as_deref().map(senha::exige_pin_novo).transpose()?;
     if a.termos != termos::versao() {
         return Err(Erro::invalido(
             "termos_mudaram",
@@ -644,7 +679,10 @@ pub async fn criar(
     tx.commit().await?;
 
     let senha_hash = senha::embaralha(a.senha.clone()).await?;
-    let pin_hash = senha::embaralha(a.pin.clone()).await?;
+    let pin_hash = match a.pin.clone() {
+        Some(pin) => Some(senha::embaralha(pin).await?),
+        None => None,
+    };
 
     let mut tx = casa.tx().await?;
     // Presa a visita, dois toques no botão viram uma clínica só.
@@ -727,6 +765,12 @@ pub async fn criar(
     let d = json!({ "slug": slug, "plano": e.plano_id, "areas": [area.id], "jeito": jeito, "para": e.para,
         "teste_ate": teste_ate.map(|d| d.to_string()), "a_pagar": a_pagar });
     historia_de(&mut tx, None, "abriu_clinica", id, d, origem(&h), nucleo::medidas::aparelho(&h)).await?;
+    // Quem vai pagar recebe as boas-vindas quando o pagamento entra. Até lá, um lembrete, para quem fechou a página.
+    sqlx::query("select case when $2 then avisa_que_falta_pagar($1) else avisa_que_abriu($1) end")
+        .bind(id)
+        .bind(a_pagar)
+        .execute(&mut *tx)
+        .await?;
     // O endereço pode estar na memória como "não existe": a própria pessoa acabou de conferir.
     publica(&mut tx, id, "cache", id, 1).await?;
     tx.commit().await?;
@@ -906,7 +950,7 @@ mod testes {
         for ruim in [r("CRM", "1", "SP"), r("CRN", "", "SP"), r("CRN", "1", "XX"), r("CRN", "---", "SP")] {
             assert!(confere_registro(nutri, Some(&ruim)).is_err());
         }
-        assert!(confere_registro(nutri, None).is_err());
+        assert_eq!(confere_registro(nutri, None).unwrap(), None, "fica para o primeiro dia");
         assert_eq!(confere_registro(areas::acha("podologia").unwrap(), None).unwrap(), None);
     }
 }

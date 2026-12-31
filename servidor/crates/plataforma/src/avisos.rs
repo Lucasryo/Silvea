@@ -8,8 +8,8 @@ use nucleo::{Erro, Resposta, auditoria, banco::Tx, desfazer::brl, modulos, sessa
 use serde_json::{Value, json};
 use sqlx::types::Json as J;
 use time::{
-    Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset, format_description::well_known::Rfc3339,
-    macros::format_description,
+    Date, Duration, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset,
+    format_description::well_known::Rfc3339, macros::format_description,
 };
 use uuid::Uuid;
 
@@ -82,7 +82,10 @@ async fn falhou(casa: &Casa, a: &Aviso, de_vez: bool) -> Resposta<()> {
 async fn manda(casa: &Casa, c: Option<&Conta>, a: &Aviso) -> Resposta<()> {
     let sai = match a.alvo {
         Some(alvo) => ao_paciente(casa, a, alvo).await?,
-        None => Sai { vai: a.para.clone().zip(Some(a_equipe(casa, a)?)), dito: None },
+        None => {
+            let prova = prova_o_email(casa, a).await?;
+            Sai { vai: a.para.clone().zip(Some(a_equipe(casa, a, prova.as_deref())?)), dito: None }
+        }
     };
     let foi = sai.vai.is_some();
     if let Some((para, carta)) = sai.vai {
@@ -145,12 +148,36 @@ fn quando(v: &Value) -> Option<OffsetDateTime> {
     OffsetDateTime::parse(v.as_str()?, &Rfc3339).ok()
 }
 
-fn a_equipe(casa: &Casa, a: &Aviso) -> Resposta<Carta> {
+/// Nas mensagens de quem abriu a clínica, o botão também diz que o e-mail é dela. O segredo nasce aqui, no banco fica só
+/// o resumo, e depois do `#` ele não passa por servidor nenhum no caminho. Quem já confirmou recebe o endereço puro.
+async fn prova_o_email(casa: &Casa, a: &Aviso) -> Resposta<Option<String>> {
+    if !matches!(a.tipo.as_str(), "boas_vindas" | "falta_pagar") {
+        return Ok(None);
+    }
+    let (segredo, resumo) = novo_token()?;
+    let guardou: bool = sqlx::query_scalar("select link_do_email($1, $2, $3, $4)")
+        .bind(a.clinica)
+        .bind(a.usuario)
+        .bind(&a.para)
+        .bind(resumo.as_slice())
+        .fetch_one(&casa.banco)
+        .await?;
+    Ok(guardou.then(|| format!("/#prova={segredo}")))
+}
+
+fn a_equipe(casa: &Casa, a: &Aviso, prova: Option<&str>) -> Resposta<Carta> {
     let (onde, url) = endereco(&casa.app, &a.casa, a.dominio.as_deref());
     let s = Silvea::de(&casa.app);
     let foi = a.no_relogio(a.criado_em)?;
     Ok(match a.tipo.as_str() {
-        "boas_vindas" => s.da_abertura(&onde, &url),
+        "boas_vindas" => s.da_abertura(&onde, &url, prova.unwrap_or_default()),
+        "falta_pagar" => s.do_que_falta(
+            &onde,
+            &url,
+            prova.unwrap_or_default(),
+            a.criado_em < OffsetDateTime::now_utc() - Duration::days(1),
+        ),
+        "endereco" => s.do_endereco(&onde, &url),
         "equipe" => s.da_equipe(&onde, &url),
         "senha_trocada" => s.da_senha_trocada(&onde, &url, foi),
         "email_trocado" => s.do_email_trocado(&onde, foi, a.texto("novo")?),

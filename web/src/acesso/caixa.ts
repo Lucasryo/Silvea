@@ -15,3 +15,7 @@ export function caixa(email: string): { nome: string; onde: string } | null {
 export function doLink(pedaco: string): string | null {
   return /^#nova=([0-9a-f]{64})$/.exec(pedaco)?.[1] ?? null;
 }
+/** O link das mensagens de quem abriu a clínica: tocar nele, já dentro, diz que o e-mail é da pessoa. */
+export function daProva(pedaco: string): string | null {
+  return /^#prova=([0-9a-f]{64})$/.exec(pedaco)?.[1] ?? null;
+}

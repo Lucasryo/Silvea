@@ -245,6 +245,7 @@ pub fn rotas_da_abertura(app: &App) -> Router<App> {
         .route("/abertura/cupom", post(abertura::cupom))
         .route("/abertura/criar", post(abertura::criar))
         .route("/abertura/pedido", post(abertura::pede))
+        .route("/abertura/achar", post(abertura::achar))
         .with_state(Casa::nova(app))
 }
 

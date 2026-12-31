@@ -251,3 +251,44 @@ pub async fn confirma(
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[derive(Deserialize)]
+pub struct PeloLink {
+    token: String,
+}
+
+/// `POST /eu/email/link`: o link das mensagens de quem abriu a clínica. Quem está dentro e tocou nele provou que lê
+/// aquela caixa. Sem a sessão da própria pessoa não serve: a mensagem que caiu no endereço errado não abre nada.
+pub async fn pelo_link(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Corpo(c): Corpo<PeloLink>,
+) -> Resposta<StatusCode> {
+    if c.token.len() != 64 {
+        return Err(link_vencido());
+    }
+    let mut tx = app.tx(&s).await?;
+    let email: Option<String> = sqlx::query_scalar(
+        "select u.email from emails_links l \
+         join usuarios u on u.clinica_id = l.clinica_id and u.id = l.usuario_id and u.ativo and u.email = l.email \
+         where l.usuario_id = $1 and l.resumo = $2 and l.expira_em > now() for update of l",
+    )
+    .bind(s.usuario)
+    .bind(resume(&c.token).as_slice())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let email = email.ok_or_else(link_vencido)?;
+    sqlx::query(
+        "with gastos as (delete from emails_links where usuario_id = $2) \
+         insert into emails_confirmados (clinica_id, usuario_id, email) values ($1, $2, $3) \
+         on conflict (clinica_id, usuario_id) do update set email = excluded.email, confirmado_em = now()",
+    )
+    .bind(s.clinica.id)
+    .bind(s.usuario)
+    .bind(&email)
+    .execute(&mut *tx)
+    .await?;
+    auditoria::registra(&mut tx, &s, "confirmou_email", "usuario", Some(s.usuario), None).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}

@@ -135,6 +135,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/abertura/passo", Sem(DE_FORA)),
     ("POST", "/abertura/endereco", Sem(DE_FORA)),
     ("POST", "/abertura/cupom", Sem(DE_FORA)),
+    ("POST", "/abertura/achar", Sem("Só manda um e-mail a quem já entra na clínica.")),
     (
         "POST",
         "/abertura/criar",

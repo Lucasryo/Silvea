@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import type { Plano } from '../gestao/tipos';
   import { SISTEMAS } from '../areas/sistemas';
-  import { pede, recado } from '../nucleo/api';
+  import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { Fonte } from '../nucleo/fonte.svelte';
   import { telefone } from '../pacientes/diz';
@@ -11,7 +11,7 @@
   import Espera from '../pecas/novas/Espera.svelte';
   import Faixa from '../pecas/novas/Faixa.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import { chegou, DEGRAUS, dizConvite, dizTeste, entradaDoConvite, NOME, parou, PORTA, type Abertura, type ConviteFeito, type Degrau, type EmTeste, type Feito } from './abertura';
+  import { chamado, chegou, DEGRAUS, dizConvite, dizTeste, entradaDoConvite, NOME, parou, PORTA, type Abertura, type ConviteFeito, type Degrau, type EmTeste, type Feito, type Pedido } from './abertura';
   import { ha } from './console';
   import PopConvite from './PopConvite.svelte';
   import PopPorta from './PopPorta.svelte';
@@ -22,7 +22,7 @@
   const { planos, novo, dono, onclinica, onmudou }: { planos: Plano[]; novo: boolean; dono: boolean; onclinica: (id: Id) => void; onmudou: () => void } = $props();
   const f = new Fonte<Abertura>(() => '/plataforma/abertura');
   const manda = $derived(posso('clientes'));
-  type Aberto = { q: 'convite'; de?: Origem; veio?: Feito } | { q: 'porta'; de: Origem } | { q: 'teste'; de: Origem; t: EmTeste } | { q: 'corta'; de: Origem; c: ConviteFeito };
+  type Aberto = { q: 'convite'; de?: Origem; veio?: Feito } | { q: 'porta'; de: Origem } | { q: 'teste'; de: Origem; t: EmTeste } | { q: 'corta'; de: Origem; c: ConviteFeito } | { q: 'semcobrar'; de: Origem; p: Pedido };
   let pop = $state.raw<Aberto | null>(null);
   let so = $state<Degrau | null>(null);
   let indo = $state(false);
@@ -39,14 +39,16 @@
   /** Quantos ficaram em cada degrau: o maior é onde a página precisa melhorar. */
   const ficou = $derived(DEGRAUS.map((d, i) => (v ? v.funil[d] - (i < 7 ? v.funil[DEGRAUS[i + 1]!] : 0) : 0)));
   const pior = $derived(Math.max(1, ...ficou.slice(0, 5)));
-  async function responde(id: Id, sim: boolean, de: Origem): Promise<void> {
+  async function responde(p: Pedido, sim: boolean, de: Origem, sem_cobrar = false): Promise<void> {
     indo = true;
     try {
-      const r = await pede<Feito | undefined>('POST', `/plataforma/abertura/pedidos/${id}/${sim ? 'aprovar' : 'recusar'}`, {}, { repete: false });
+      const r = await pede<Feito | undefined>('POST', `/plataforma/abertura/pedidos/${p.id}/${sim ? 'aprovar' : 'recusar'}`, sem_cobrar ? { sem_cobrar } : {}, { repete: false });
       if (sim && r) pop = { q: 'convite', de, veio: r };
       else avisos.mostra('Saiu da fila. A pessoa não recebe nada.');
     } catch (e) {
-      avisos.ruim(recado(e));
+      // A clínica entraria de graça. Quem aprova diz que é isso mesmo, ou liga a cobrança antes.
+      if (ehErro(e, 'aprova_sem_cobrar')) pop = { q: 'semcobrar', de, p };
+      else avisos.ruim(recado(e));
     }
     indo = false;
     recarrega();
@@ -83,11 +85,11 @@
     </section>
 
     {#if v.pedidos.length}<section aria-labelledby="fila"><h2 id="fila">Pediram para entrar</h2>
-      <ul>{#each v.pedidos as p (p.id)}<li class="surge"><span class="cresce"><b>{p.clinica}</b><small>{p.nome}, {telefone(p.telefone)}. {SISTEMAS[p.area].nome}, {p.plano ? `plano ${planos.find((x) => x.id === p.plano)?.nome ?? p.plano}, ` : ''}{ha(p.em)}</small></span>{#if manda}<button class="bt" disabled={indo} onclick={() => responde(p.id, false, { x: 0, y: 0, w: 0, h: 0 })}>Recusar</button><button class="bt tinta" disabled={indo} onclick={(e) => responde(p.id, true, origemDe(e))}>Aprovar</button>{/if}</li>{/each}</ul></section>{/if}
+      <ul>{#each v.pedidos as p (p.id)}<li class="surge"><span class="cresce"><b>{p.clinica}</b><small>{p.nome}, {telefone(p.telefone)}. {SISTEMAS[p.area].nome}, {p.plano ? `plano ${planos.find((x) => x.id === p.plano)?.nome ?? p.plano}, ` : ''}{ha(p.em)}</small></span>{#if manda}<button class="bt" disabled={indo} onclick={() => responde(p, false, { x: 0, y: 0, w: 0, h: 0 })}>Recusar</button><button class="bt tinta" disabled={indo} onclick={(e) => responde(p, true, origemDe(e))}>Aprovar</button>{/if}</li>{/each}</ul></section>{/if}
 
     <div class="lado">
       <section aria-labelledby="quem"><div class="linha larga"><h2 id="quem">{so ? NOME[so] : 'Onde cada um está'}</h2>{#if so}<button class="bt solto" onclick={() => (so = null)}>Ver todos</button>{/if}</div>
-        <ul>{#each visitas as x (x.id)}<li><span class="cresce"><b>{x.clinica ?? x.para ?? 'Sem convite'}</b><small>{x.area ? `${SISTEMAS[x.area].nome}, ` : ''}{ha(x.mexida_em)}</small></span><span class={['onde', { feito: x.passo > 5 }]}>{parou(x)}</span></li>
+        <ul>{#each visitas as x (x.id)}{const fala = $derived(chamado(x))}<li><span class="cresce"><b>{x.clinica ?? x.para ?? 'Sem convite'}</b><small>{x.area ? `${SISTEMAS[x.area].nome}, ` : ''}{ha(x.mexida_em)}</small></span><span class={['onde', { feito: x.passo > 5 && !x.a_pagar, falta: x.a_pagar }]}>{parou(x)}</span>{#if manda && fala}<a class="bt" href={fala.href} target="_blank" rel="noreferrer" aria-label="Chamar {x.clinica ?? x.para ?? x.pessoa} {fala.por}">Chamar</a>{/if}</li>
         {:else}<li class="nada">{so ? 'Ninguém parou aqui.' : 'Crie um convite e mande pelo WhatsApp. Cada passo da pessoa aparece aqui na hora.'}</li>{/each}</ul></section>
       <section aria-labelledby="teste"><h2 id="teste">Dias grátis</h2>
         <ul>{#each v.testes as t (t.id)}<li><span class="cresce"><button class="nome-c" onclick={() => onclinica(t.id)}>{t.nome}</button><small class={{ perto: t.dias <= 7 && t.situacao !== 'suspensa' }}>{dizTeste(t)}</small></span>{#if manda}<button class="bt" onclick={(e) => (pop = { q: 'teste', de: origemDe(e), t })}>Decidir</button>{/if}</li>
@@ -103,6 +105,7 @@
 {#if pop?.q === 'convite'}<PopConvite {planos} de={pop.de} veio={pop.veio ?? null} onfecha={() => (pop = null)} onfeito={recarrega} />
 {:else if pop?.q === 'porta' && v}<PopPorta porta={v.porta} {planos} manda={dono} de={pop.de} onfecha={() => (pop = null)} onmudou={recarrega} />
 {:else if pop?.q === 'teste'}<PopTeste t={pop.t} de={pop.de} onfecha={() => (pop = null)} onmudou={recarrega} />
+{:else if pop?.q === 'semcobrar'}{const p = $derived(pop.p), de = $derived(pop.de)}<Pop titulo="{p.clinica} entraria sem pagar" sub="A cobrança está desligada, ou o plano está sem preço. Aprovando agora, o convite abre a clínica direto, e a mensalidade fica para vocês combinarem." {de} largura={380} onfecha={() => (pop = null)}>{#snippet children(fecha)}<div class="pilha"><a class="bt tinta todo" data-foco href="#provedores" onclick={fecha}>Ligar a cobrança primeiro</a><button class="bt todo" disabled={indo} onclick={() => { void responde(p, true, de, true); fecha(); }}>Aprovar sem cobrar</button></div>{/snippet}</Pop>
 {:else if pop?.q === 'corta'}{const c = $derived(pop.c)}<Pop titulo="Cortar o convite de {c.para}" sub="O link para de valer agora, e não volta. A clínica que já nasceu dele continua." de={pop.de} largura={340} onfecha={() => (pop = null)}>{#snippet children(fecha)}<button class="bt critico todo" data-foco onclick={() => { void corta(c); fecha(); }}>Cortar agora</button>{/snippet}</Pop>{/if}
 
 <style>
@@ -240,6 +243,10 @@
   .onde {
     color: var(--tinta-2);
     font-size: 13px;
+  }
+  .onde.falta {
+    color: var(--atencao);
+    font-weight: 550;
   }
   .onde.feito {
     color: var(--tinta);
