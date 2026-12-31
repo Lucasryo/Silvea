@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { pal } from '../areas/palavras.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { horaDe } from '../nucleo/tempo';
   import type { Compromisso } from '../nucleo/tipos';
   import { chamadas } from './chamadas.svelte';
-  import { daParaChamar } from './passo';
+  import { daParaChamar, temQuemVeja } from './passo';
 
   /** Põe o nome na televisão da sala. Dá para chamar de novo e para tirar. */
   const { c, todo = false }: { c: Compromisso; todo?: boolean } = $props();
@@ -18,7 +19,7 @@
   }
 </script>
 
-{#if sessao.pode('MovimentarFila') && daParaChamar(c, Boolean(ja), sessao.agora, todo)}
+{#if sessao.pode('MovimentarFila') && daParaChamar(c, Boolean(ja), sessao.agora, todo) && temQuemVeja({ sozinho: pal.sozinho, televisao: chamadas.televisao, ja: Boolean(ja) }, todo)}
   <div class={['chamar', { todo }]}>
     <button class={['bt', { todo }]} disabled={indo} onclick={chama}>{ja ? 'Chamar de novo' : chamadas.televisao ? 'Chamar na tela' : 'Chamar'}</button>
     {#if ja}

@@ -85,7 +85,11 @@
     color: var(--tinta);
     font-size: 14px;
   }
+  .pessoa b {
+    white-space: normal;
+  }
   .pessoa i {
+    flex: none;
     width: 4px;
     height: 16px;
     border-radius: 2px;

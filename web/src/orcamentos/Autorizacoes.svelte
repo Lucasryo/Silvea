@@ -42,7 +42,7 @@
           {const p = $derived(prazo(g, sessao.hoje))}
           <tr data-id={g.id} class="toca" onclick={naLinha((e) => (pop = { g, de: origemDe(e.target as Element) }))}>
             <td class="um"><button class="nome" onclick={(e) => (pop = { g, de: origemDe(e) })}>{g.paciente.nome}<span>{g.descricao}</span></button></td>
-            <td class="larga apagado">{g.convenio.nome}</td>
+            <td class="larga apagado convenio">{g.convenio.nome}</td>
             <td class="larga apagado">{diaCurto(g.pedida_em)}</td>
             <td class="larga">{#if g.sessoes && g.situacao !== 'pedida'}<span class="sess" title="{g.usadas} de {plural(g.sessoes, 'sessão usada', 'sessões usadas')}"><span class="tubinho"><Tubo p={g.usadas / g.sessoes} alto={5} /></span>{g.usadas} de {g.sessoes}</span>{/if}</td>
             <td class={['tres', p.tom || 'apagado']}>{p.t}</td>
@@ -60,6 +60,9 @@
 {#if pop}{#key pop.g.id}<PopGuia g={f.dado?.find((x) => x.id === pop!.g.id) ?? pop.g} de={pop.de} onfecha={() => (pop = null)} onmudou={f.busca} />{/key}{/if}
 
 <style>
+  td.convenio.convenio {
+    max-width: 180px;
+  }
   .controle {
     display: flex;
     flex-wrap: wrap;

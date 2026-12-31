@@ -118,6 +118,19 @@ async fn encaixe_diz_quem_atrasa(dono: PgPool) {
         StatusCode::NOT_FOUND,
         "tipo da vizinha"
     );
+    // O fim do calendário não tem minuto seguinte: a conta quebrava, em vez de dizer o que conferir.
+    let fim = "9999-12-31T23:59:59Z";
+    let (c, t) = (casa.profissional, p.tipos[0]);
+    let marca = json!({ "paciente_id": casa.paciente, "profissional_id": c, "tipo_id": t, "inicio": fim });
+    let serie = json!({ "profissional_id": c, "tipo_id": t, "inicios": ["2033-03-07T13:00:00Z", fim] });
+    let encaixe = format!("/agenda/encaixe?profissional_id={c}&tipo_id={t}&inicio={fim}");
+    for (metodo, rota, corpo) in [
+        ("POST", "/agenda/compromissos", Some(marca)),
+        ("POST", "/agenda/series/ver", Some(serie)),
+        ("GET", encaixe.as_str(), None),
+    ] {
+        assert_eq!(codigo(&p.b.pede(0, Recepcao, metodo, rota, corpo).await), "pedido_invalido", "{rota}");
+    }
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

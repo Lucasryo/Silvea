@@ -91,6 +91,7 @@
   }
   li {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-height: var(--alvo);
   }
   li button {
@@ -105,6 +106,11 @@
     background: var(--nevoa);
   }
   li b {
+    /* A faixa do lado tem altura certa: o nome comprido fica numa linha, e o toque abre inteiro. */
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 13.5px;
     font-weight: 600;
   }

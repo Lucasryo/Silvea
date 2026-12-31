@@ -97,6 +97,17 @@
     margin-left: 8px;
     font-weight: 400;
   }
+  /* O nome é o que a pessoa procura: quem encolhe é a coluna do lado, nunca ele até virar três letras. */
+  @media (min-width: 761px) {
+    .novas :global(td.um) {
+      min-width: 150px;
+    }
+    .novas :global(td:where(:is(.tres, .larga):not([colspan], :has(button, a, input, select, svg)))) {
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
   @media (max-width: 1180px) {
     .novas :global(.larga) {
       display: none;

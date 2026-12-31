@@ -207,10 +207,13 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    max-width: 100%;
     min-height: var(--alvo);
     padding: 0 10px;
     border: 1px solid var(--linha);
     border-radius: 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
     background: var(--papel);
     font-weight: 550;
     transition: border-color 140ms, background-color 140ms;
@@ -219,6 +222,7 @@
     border-color: var(--tinta-3);
   }
   .bicho small {
+    flex: none;
     color: var(--tinta-2);
     font-size: 12.5px;
     font-weight: 400;
@@ -286,6 +290,7 @@
     margin: 6px 0 12px;
   }
   li a {
+    overflow-wrap: anywhere;
     display: flex;
     align-items: baseline;
     gap: 8px;
@@ -303,6 +308,7 @@
     font-weight: 600;
   }
   li small {
+    flex: none;
     color: var(--tinta-2);
     font-size: 13px;
   }

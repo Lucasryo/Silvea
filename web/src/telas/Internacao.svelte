@@ -226,6 +226,7 @@
     display: grid;
     width: 100%;
     padding: 12px 16px 10px;
+    overflow-wrap: anywhere;
     text-align: left;
   }
   .quem:hover {

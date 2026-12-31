@@ -294,12 +294,15 @@ async fn tela_aberta_nao_devolve_a_clinica_velha(dono: PgPool) {
         app.esquece(casa.id).await;
     };
     muda(true).await;
-    let mut tela = Aberta(pede("/ao-vivo").await.unwrap().into_body().into_data_stream());
+    let mut telas = [Aberta(pede("/ao-vivo").await.unwrap().into_body().into_data_stream())];
+    // Quem ouve o banco limpa a memória inteira ao ligar: antes disso, a clínica velha sumiria por acaso.
+    p.ouvindo(&mut telas).await;
     assert!(parada().await);
     muda(false).await;
     app.esquece_pessoa(casa.id, quem.id).await;
-    // Dá à conexão a vez de conferir a sessão antes de qualquer pedido.
-    while !tela.quieta().await {}
+    // A conexão só anda quando alguém lê: dá a ela tempo de sobra para conferir a sessão antes de qualquer pedido.
+    let le = async { while telas[0].0.next().await.is_some() {} };
+    assert!(tokio::time::timeout(Duration::from_secs(3), le).await.is_err(), "a tela continua aberta");
     assert!(!parada().await, "a clínica paga continuou parada na memória");
 }
 

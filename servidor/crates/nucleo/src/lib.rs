@@ -15,6 +15,7 @@ pub mod erro;
 pub mod estado;
 pub mod eventos;
 pub mod fator;
+pub mod hora;
 pub mod limites;
 pub mod limites_plano;
 pub mod medidas;

@@ -354,6 +354,15 @@
   .gente .quebra {
     gap: 6px;
   }
+  /* Ao lado dos modelos sobra pouco: a soma das colunas cabe, e a situação nunca fica escondida. */
+  @media (min-width: 761px) {
+    td.tres.tres {
+      max-width: 230px;
+    }
+    td.larga.larga {
+      max-width: 160px;
+    }
+  }
   @media (max-width: 1080px) {
     .duas {
       grid-template-columns: minmax(0, 1fr);
