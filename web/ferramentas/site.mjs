@@ -194,7 +194,8 @@ const RESPOSTA = {
                 <p class="fazeres">${falso('Copiar')}${falso('Mandar', 'claro')}</p></div></div>
               ${agora('pix', 'html')}`,
 };
-const demo = (cenas) => `
+/** A caixa de baixo leva a quem quer escrever o próprio pedido: ali o leitor é o de verdade. */
+const demo = (cenas, aqui = false) => `
         <div class="demo" data-demo>
           <p class="cabo"><span class="gotinha">${gota()}</span><b>Assistente</b><small>Demonstração, nomes inventados</small></p>
           <div class="cenas">
@@ -204,7 +205,7 @@ ${cenas.map((c, i) => `            <article class="cena" data-cena${i ? '' : ' d
               <div class="resp">${c.resp.map((r) => RESPOSTA[r.tipo](r)).join('\n              ')}</div>
             </article>`).join('\n')}
           </div>
-          <p class="caixa" aria-hidden="true"><span data-digita></span><i>Falar</i></p>
+          <a class="caixa" href="${aqui ? '' : BASE}#experimente" aria-label="Escrever o meu pedido"><span data-digita></span><i>Escreva o seu</i></a>
         </div>`;
 const trilho = (cenas) => `
         <div class="escolhe">
@@ -215,10 +216,12 @@ ${cenas.map((c, i) => `            <button type="button" aria-pressed="${i === 0
         </div>`;
 
 const pedidos = () => `
-        <div class="pedidos" data-abas>
+        <div class="pedidos" data-abas data-experimenta>
           <div class="abas" role="group" aria-label="Quem pede">${PEDIDOS.map((g, i) => `<button type="button" aria-pressed="${i === 0}">${g.quem}</button>`).join('')}</div>
-${PEDIDOS.map((g, i) => `          <dl${i ? '' : ' data-ligada'} aria-label="${g.quem}">${g.frases.map(([f, r]) => `<div><dt>${f}</dt><dd>${r}</dd></div>`).join('')}</dl>`).join('\n')}
+${PEDIDOS.map((g, i) => `          <dl data-lista${i ? '' : ' data-ligada'} aria-label="${g.quem}">${g.frases.map(([f, r]) => `<div><dt>${f}</dt><dd>${r}</dd></div>`).join('')}</dl>`).join('\n')}
         </div>`;
+/** O limite do Assistente em três linhas, logo depois de a pessoa ver o que ele faz. */
+const limites = () => `<ul class="limites">${CONTROLE.map(([t, , l]) => `<li><h3>${t}</h3><p>${l.join(', ').replace(/(?<=, )\p{Lu}/gu, (x) => x.toLowerCase())}.</p></li>`).join('')}</ul>`;
 /** Arrastar ou falar: a agenda e a frase são a mesma coisa. Sem o código, fica a cena pronta, que se entende parada. */
 const muda = () => {
   const { dono, dias, horas, de, para, vizinhos } = MUDA;
@@ -413,7 +416,7 @@ const inicio = () => {
           <p class="acoes">${abrir(ASSINAR)}<a class="bt claro" href="${casaDe('assistente')}">Ver o que ela faz</a></p>
           ${garante()}
         </div>
-        ${demo(CENAS)}
+        ${demo(CENAS, true)}
         ${trilho(CENAS)}
       </section>
 
@@ -434,14 +437,10 @@ const inicio = () => {
         ${muda()}
       </section>
 
-      <section class="pede">
-        <div class="cabeca"><h2>Fale como falaria com alguém da equipe.</h2><p>Sem comando para decorar. Se faltar o dia, ou houver duas Marias, ela pergunta.</p></div>
+      <section id="experimente" class="pede">
+        <div class="cabeca"><h2>Escreva um pedido e veja.</h2><p>Quem lê é o mesmo leitor que trabalha dentro da Silvea. Não há comando para decorar: se faltar o dia, ela pergunta.</p></div>
         ${pedidos()}
-      </section>
-
-      <section class="manda">
-        <div class="cabeca"><h2>Quem manda é você.</h2><p>Nada assinado, cobrado ou enviado sem o seu toque.</p></div>
-        ${controle()}
+        ${limites()}
       </section>
 
       <section class="essencial">
@@ -492,7 +491,7 @@ const comeco = () => `
       </section>`;
 
 /** O topo das outras páginas: o texto no branco, e a paisagem ao lado com o que a página mostra. */
-const alto = ({ nome, classe = '', caminho = '', titulo, texto, acoes, cenas = null }) => `
+const alto = ({ nome, classe = '', caminho = '', titulo, texto, acoes, cenas = null, aqui = false }) => `
       <section class="alto" data-palco>
         <div class="fala">
           ${caminho ? `<p class="caminho">${caminho}</p>` : ''}
@@ -503,7 +502,7 @@ const alto = ({ nome, classe = '', caminho = '', titulo, texto, acoes, cenas = n
         </div>
         <div class="vista ${classe}">
           ${foto(nome, '', 'fundo', { primeiro: true, tamanhos: '(max-width: 900px) 160vw, 90vw' })}
-          ${cenas ? demo(cenas) + trilho(cenas) : ''}
+          ${cenas ? demo(cenas, aqui) + trilho(cenas) : ''}
         </div>
       </section>`;
 
@@ -579,11 +578,11 @@ ${fim(...s.fim, s.area ?? '', s.nome)}`;
 const assistente = () => {
   const corpo = `${alto({
     nome: 'fono', titulo: 'O assistente que trabalha na sua clínica', texto: 'Ele não fica só conversando. Marca, muda, responde, cobra e prepara os papéis, dentro do sistema e com a permissão de quem pediu.',
-    acoes: abrir(ASSINAR), cenas: CENAS,
+    acoes: abrir(ASSINAR), cenas: CENAS, aqui: true,
   })}
 
-      <section class="pede">
-        <div class="cabeca"><h2>O que dá para pedir.</h2><p>Escreva ou fale. Cada pessoa só alcança o que o cargo dela já podia fazer.</p></div>
+      <section id="experimente" class="pede">
+        <div class="cabeca"><h2>O que dá para pedir.</h2><p>Escreva um pedido seu, ou toque num destes. Cada pessoa só alcança o que o cargo dela já podia fazer.</p></div>
         ${pedidos()}
       </section>
 

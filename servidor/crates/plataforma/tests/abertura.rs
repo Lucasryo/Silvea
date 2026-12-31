@@ -347,7 +347,7 @@ async fn a_porta_nasce_fechada_e_cada_um_no_seu_endereco(dono: PgPool) {
     let (_, v) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
     assert_eq!(v["pedidos"].as_array().unwrap().len(), 1);
     let rota = format!("/plataforma/abertura/pedidos/{}", v["pedidos"][0]["id"].as_str().unwrap());
-    let (st, c) = painel(&b, &t, "POST", &format!("{rota}/aprovar"), None).await;
+    let (st, c) = painel(&b, &t, "POST", &format!("{rota}/aprovar"), Some(json!({}))).await;
     assert_eq!((st, &c["telefone"]), (S::CREATED, &json!("11900000000")));
     assert_eq!(
         painel(&b, &t, "POST", &format!("{rota}/recusar"), None).await.0,
@@ -561,8 +561,68 @@ async fn o_plano_escolhido_no_site_e_o_que_a_clinica_recebe(dono: PgPool) {
         assert_eq!((v["pedidos"].as_array().unwrap().len(), &v["pedidos"][0]["plano"]), (1, &quer));
         let rota =
             format!("/plataforma/abertura/pedidos/{}/aprovar", v["pedidos"][0]["id"].as_str().unwrap());
-        assert_eq!(painel(&b, &t, "POST", &rota, None).await.0, S::CREATED);
+        assert_eq!(painel(&b, &t, "POST", &rota, Some(json!({}))).await.0, S::CREATED);
         let (_, v) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
         assert_eq!(v["convites"][0]["plano"], json!(sai));
     }
+}
+
+/// Os termos mudaram depois do aceite: quem cuida do sistema lê o que mudou, aceita uma vez, e fica escrito.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn termos_novos_se_aceitam_uma_vez(dono: PgPool) {
+    use nucleo::Cargo::{Gerencia, Recepcao};
+    let b = banca(dono).await;
+    let ve = async || b.pede(0, Gerencia, "GET", "/termos", None).await.1;
+    assert_eq!(ve().await["novos"], false, "quem nunca aceitou por aqui não tem o que comparar");
+    let velho = |dia: &'static str| {
+        sqlx::query(
+            "insert into aceites (clinica_id, versao, usuario_id, texto_resumo) \
+             select u.clinica_id, $1, u.id, decode(repeat('00', 32), 'hex') from usuarios u where u.cargo = 'Gerencia'",
+        )
+        .bind(dia)
+        .execute(&b.dono)
+    };
+    velho("2026-01-01").await.unwrap();
+    let v = ve().await;
+    assert_eq!((&v["novos"], &v["versao"]), (&json!(true), &json!(comum::versao_dos_termos())));
+    assert!(!v["mudou"].as_array().unwrap().is_empty() && v["partes"].as_array().unwrap().len() > 5, "{v}");
+    assert_eq!(b.pede(0, Recepcao, "GET", "/termos", None).await.0, S::FORBIDDEN);
+    let aceita = async |versao: &str| {
+        b.pede(0, Gerencia, "POST", "/termos/aceitar", Some(json!({ "versao": versao }))).await
+    };
+    assert_eq!(codigo(&aceita("2026-01-01").await.1), "termos_mudaram", "não se aceita o que não se leu");
+    let versao = comum::versao_dos_termos();
+    assert_eq!(aceita(&versao).await.0, S::NO_CONTENT);
+    assert_eq!(aceita(&versao).await.0, S::NO_CONTENT, "tocar duas vezes é um aceite só");
+    assert_eq!(ve().await["novos"], false);
+    assert_eq!(
+        b.pede(1, Gerencia, "GET", "/termos", None).await.1["novos"],
+        true,
+        "a vizinha ainda não aceitou"
+    );
+    let n: i64 = sqlx::query_scalar("select count(*) from auditoria where acao = 'aceitou_termos'")
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+}
+
+/// Quem abriu sozinho e chamou a segunda pessoa passa a ver o menu da equipe, sem pedir a ninguém.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_segunda_pessoa_faz_a_clinica_ter_equipe(dono: PgPool) {
+    let b = banca(dono).await;
+    let t = entra(&b).await;
+    let c = convida(&b, &t, json!({ "plano": "clinica" })).await;
+    let v = comeca(&b, &c).await;
+    let (st, r) = fora(&b, "/abertura/criar", ficha(&v, "horta-nova")).await;
+    assert_eq!(st, S::CREATED, "{r}");
+    let passe = Some(json!({ "passe": r["passe"] }));
+    let (_, h, _) = b.pede_cru("horta-nova", None, "POST", "/entrar/chegada", passe).await;
+    let cookie = h[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned();
+    let jeito = async || b.pede_cru("horta-nova", Some(&cookie), "GET", "/eu", None).await.2["jeito"].clone();
+    assert_eq!(jeito().await, "sozinho");
+    let nair = json!({ "nome": "Nair Coelho", "email": "nair@quintal.exemplo", "cargo": "Recepcao", "senha": "outra frase comprida" });
+    let (st, _, r) = b.pede_cru("horta-nova", Some(&cookie), "POST", "/equipe", Some(nair)).await;
+    assert_eq!(st, S::CREATED, "{r}");
+    assert_eq!(jeito().await, "equipe");
 }

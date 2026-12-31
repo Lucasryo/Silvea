@@ -54,7 +54,7 @@ export function servemOsArquivos(v: { name: string; size: number }[]): string {
   return v.some((a) => a.size > 48_000) ? 'Grande demais para ser um certificado. Confira o arquivo.' : '';
 }
 
-export interface Aberta { id: Id; descricao: string; valor: Centavos; vence_em: string; atrasado: boolean; parcela: number | null; parcelas: number | null; /** É o que faltou daquela conta, paga a menos. */ resto_de?: Id | null; versao: number; daqui: boolean; /** Mensalidade do plano não se paga com crédito. */ usa_credito?: boolean }
+export interface Aberta { id: Id; descricao: string; valor: Centavos; vence_em: string; atrasado: boolean; parcela: number | null; parcelas: number | null; /** É o que faltou daquela conta, paga a menos. */ resto_de?: Id | null; versao: number; daqui: boolean; /** O que já foi baixado do valor cheio. */ desconto?: Centavos; /** Mensalidade do plano não se paga com crédito. */ usa_credito?: boolean }
 export interface Recebida { id: Id; descricao: string; valor: Centavos; forma: Forma | null; quando: Instante; /** Quanto já voltou para quem pagou. */ devolvido: Centavos; /** Entrou por este horário, e não por outro do mesmo dia. */ daqui: boolean }
 export interface Balcao {
   paciente: { id: Id; nome: string };
@@ -65,6 +65,8 @@ export interface Balcao {
   preco: Centavos | null;
   /** Um pacote de sessões cobre esta visita: o preço da tabela não se cobra de novo. */
   no_pacote?: boolean;
+  /** Quem já paga esta visita: o plano da clínica ou o orçamento fechado. O preço da tabela não se cobra de novo. */
+  coberta?: 'plano' | 'orcamento' | null;
   abertas: Aberta[];
   recebidas: Recebida[];
   /** O que a pessoa já pagou a mais e pode usar aqui. */

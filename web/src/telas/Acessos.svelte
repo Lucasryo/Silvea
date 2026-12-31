@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { juntaEstranhas, sinaisDe } from '../acesso/estranhas';
   import PopAparelhos from '../acesso/PopAparelhos.svelte';
   import QuemPrecisa from '../acesso/QuemPrecisa.svelte';
   import Grupo from '../config/Grupo.svelte';
@@ -55,8 +56,8 @@
     }
     indo = false;
   }
-  function foi(s: SessaoAberta): void {
-    visto = [...visto, s.id];
+  function foi(g: SessaoAberta[]): void {
+    visto = [...visto, ...g.map((s) => s.id)];
     sessionStorage.setItem('silvea.acessos', JSON.stringify(visto));
     if (!estranhas.length) festa.mostra('Tudo conferido', 'Nenhum acesso estranho agora.');
   }
@@ -77,8 +78,8 @@
     <div class="pilha">
       {#if estranhas.length}
         <Grupo titulo="Fora do costume" sub="Pergunte à pessoa antes de decidir, se puder">
-          {#each estranhas as s (s.id)}
-            <Item nome="Alguém entrou como {s.pessoa.nome}, {dia(s.desde)}" diz="{s.aparelho.nome}. {s.sinais.map((x) => x.texto.replace(/\.$/, '')).join('. ')}." tom="atencao"><span class="linha quebra saidas"><button class="bt" onclick={() => foi(s)}>Era {primeiro(s.pessoa.nome)}</button><button class="bt critico" disabled={indo} onclick={() => encerra({ usuario_id: s.pessoa.id }, `${primeiro(s.pessoa.nome)} saiu de todos os aparelhos.`)}>Não era, encerrar</button></span></Item>
+          {#each juntaEstranhas(estranhas) as g (g[0]!.id)}{const s = $derived(g[0]!)}
+            <Item nome="Alguém entrou como {s.pessoa.nome}{g.length > 1 ? ` ${g.length} vezes` : ''}, {g.length > 1 ? `a última ${dia(s.desde)}` : dia(s.desde)}" diz="{s.aparelho.nome}. {sinaisDe(g)}." tom="atencao"><span class="linha quebra saidas"><button class="bt" onclick={() => foi(g)}>Era {primeiro(s.pessoa.nome)}</button><button class="bt critico" disabled={indo} onclick={() => encerra({ usuario_id: s.pessoa.id }, `${primeiro(s.pessoa.nome)} saiu de todos os aparelhos.`)}>Não era, encerrar</button></span></Item>
           {/each}
         </Grupo>
       {/if}

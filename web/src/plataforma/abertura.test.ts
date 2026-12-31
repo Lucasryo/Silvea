@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { chegou, dizConvite, dizEntrada, dizTeste, entradaDoConvite, parou, recadoDoConvite, zap, type ConviteFeito } from './abertura';
+import { chamado, chegou, dizConvite, dizEntrada, dizTeste, entradaDoConvite, parou, recadoDoConvite, zap, type ConviteFeito } from './abertura';
 
-const v = { passo: 1, paciente: false, consulta: false, area: null, pediu: false };
+const v = { passo: 1, paciente: false, consulta: false, a_pagar: false, area: null, pediu: false };
 describe('a abertura no painel', () => {
   it('diz onde cada um parou', () => {
     expect(chegou(v)).toBe('abriu');
-    expect([v, { ...v, area: 'nutricao' as const }, { ...v, passo: 4 }, { ...v, passo: 5 }].map(parou)).toEqual(['Parou na profissão', 'Parou no nome da clínica', 'Parou na senha', 'Parou ao abrir']);
+    expect([v, { ...v, area: 'nutricao' as const }, { ...v, passo: 4 }, { ...v, passo: 5 }].map(parou)).toEqual(['Parou na profissão', 'Parou nos dados da clínica', 'Parou no e-mail e senha', 'Parou ao criar']);
+    expect(parou({ ...v, passo: 6, a_pagar: true })).toBe('Parou no pagamento');
     expect([{ ...v, passo: 6 }, { ...v, passo: 6, paciente: true }, { ...v, passo: 6, paciente: true, consulta: true }, { ...v, pediu: true }].map(parou)).toEqual(['Falta o primeiro paciente', 'Falta a primeira consulta', 'Já atende', 'Pediu para entrar']);
+  });
+  it('dá por onde chamar quem parou, e só quando há contato', () => {
+    const x = { ...v, clinica: null, para: null, pessoa: null, telefone: null, email: null };
+    expect(chamado(x)).toBeNull();
+    const criou = { ...x, passo: 6, a_pagar: true, clinica: 'Clínica Horta', pessoa: 'Lia Prado', email: 'lia@horta.exemplo' };
+    expect(decodeURIComponent(chamado(criou)!.href)).toMatch(/^mailto:lia@horta.exemplo\?.*Oi, Lia\..*Clínica Horta.*falta só o pagamento/);
+    expect(chamado({ ...criou, telefone: '11900000000' })!.href).toMatch(/^https:\/\/wa\.me\/5511900000000\?/);
+    expect(chamado({ ...x, para: 'Horta' })!.href).toMatch(/^https:\/\/wa\.me\/\?text=/);
+    expect(chamado({ ...criou, consulta: true })).toBeNull();
   });
   it('escreve o recado sem prometer teste que não há', () => {
     const c = { id: 'a', para: 'Horta', endereco: 'abrir.exemplo', segredo: 'x', vale_dias: 7, teste_dias: 14, nome: 'Lia Prado' };

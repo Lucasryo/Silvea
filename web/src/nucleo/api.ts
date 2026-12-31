@@ -1,4 +1,4 @@
-import { depoisDe, espera, pausa } from './espera';
+import { depoisDe, espera as sorteia, pausa } from './espera';
 import { conta } from './tropeco';
 
 const BASE = '/api/v1';
@@ -94,28 +94,52 @@ async function leErro(r: Response): Promise<ErroApi> {
     : new ErroApi(r.status, 'interno', comCodigo(r, 'Algo falhou aqui. Tente de novo.'), seg);
 }
 
+const CAIU = 'Sem conexão com o servidor. Confira a internet.';
+const SEM_RESPOSTA = 'A resposta não chegou. A internet pode estar lenta: confira se já valeu antes de tentar de novo.';
+/** Internet que parou sem cair deixa o pedido no ar por minutos, com o botão girando. O servidor começa a responder, ou desiste, antes disto. */
+const PRAZO = { le: 20_000, grava: 60_000, chega: 60_000 };
+
 async function uma<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes): Promise<T> {
   const h: Record<string, string> = { accept: 'application/json', ...o.cabecalhos };
   if (metodo !== 'GET') h['x-silvea'] = '1';
   if (corpo !== undefined) h['content-type'] = 'application/json';
   if (o.etiqueta?.v) h['if-none-match'] = o.etiqueta.v;
-  const init: RequestInit = { method: metodo, headers: h, credentials: 'same-origin' };
+  const corta = new AbortController();
+  const desiste = (): void => corta.abort();
+  const init: RequestInit = { method: metodo, headers: h, credentials: 'same-origin', signal: corta.signal };
   if (corpo !== undefined) init.body = JSON.stringify(corpo);
-  if (o.sinal) init.signal = o.sinal;
   if (o.segura) init.keepalive = true;
-  let r: Response;
+  if (o.sinal?.aborted) desiste();
+  o.sinal?.addEventListener('abort', desiste);
+  let tarde = false;
+  let prazo: ReturnType<typeof setTimeout>;
+  const espera = (ms: number): void => {
+    clearTimeout(prazo);
+    prazo = setTimeout(() => ((tarde = true), desiste()), ms);
+  };
+  espera(metodo === 'GET' ? PRAZO.le : PRAZO.grava);
+  let chegou = false;
   try {
-    r = await fetch(BASE + caminho, init);
+    const r = await fetch(BASE + caminho, init);
+    chegou = true;
+    // Resposta grande em internet lenta está andando: tem tempo próprio.
+    espera(PRAZO.chega);
+    if (o.etiqueta && r.status === 304) return undefined as T;
+    if (!r.ok) throw await leErro(r);
+    const passo = metodo === 'GET' ? null : r.headers.get('x-passo');
+    if (passo) aoFazer?.(passo);
+    const v = (r.status === 204 || r.headers.get('content-length') === '0' ? undefined : await r.json()) as T;
+    // Só guarda a etiqueta do que chegou inteiro: senão o próximo pedido diria que já tem o que não tem.
+    if (o.etiqueta) o.etiqueta.v = r.headers.get('etag') ?? '';
+    return v;
   } catch (e) {
-    if (o.sinal?.aborted) throw e;
-    throw new ErroApi(0, 'sem_conexao', 'Sem conexão com o servidor. Confira a internet.');
+    if (e instanceof ErroApi || o.sinal?.aborted) throw e;
+    // O servidor pode ter gravado, e só a resposta se perdeu.
+    throw new ErroApi(0, 'sem_conexao', metodo !== 'GET' && (tarde || chegou) ? SEM_RESPOSTA : CAIU);
+  } finally {
+    clearTimeout(prazo!);
+    o.sinal?.removeEventListener('abort', desiste);
   }
-  if (o.etiqueta && r.status === 304) return undefined as T;
-  if (!r.ok) throw await leErro(r);
-  const passo = metodo === 'GET' ? null : r.headers.get('x-passo');
-  if (passo) aoFazer?.(passo);
-  if (o.etiqueta) o.etiqueta.v = r.headers.get('etag') ?? '';
-  return (r.status === 204 || r.headers.get('content-length') === '0' ? undefined : await r.json()) as T;
 }
 
 /** Arquivo não passa por `pede`, e também tem volta. */
@@ -147,7 +171,7 @@ async function tenta<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opco
       const cheio = e.status === 503;
       const caiu = e.codigo === 'sem_conexao' && (metodo === 'GET' || o.repete);
       if (i + 1 >= vezes || !(cheio || caiu)) throw e;
-      await pausa(cheio ? depoisDe(e.segundos) : espera(i, 400));
+      await pausa(cheio ? depoisDe(e.segundos) : sorteia(i, 400));
       if (o.sinal?.aborted) throw e;
     }
   }

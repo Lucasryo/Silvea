@@ -77,7 +77,7 @@ Em banco que já existia antes desta versão, a migração 0048 liga sozinha o p
 sudo ./troca.sh <commit>
 sudo ./troca.sh volta        # a versão de antes
 ```
-O banco vai primeiro, depois um servidor por vez. Quem está usando não percebe: as telas ao vivo caem num servidor e voltam no outro. Se a versão nova não ficar de pé em 90 segundos, a anterior volta sozinha.
+O banco vai primeiro, depois um servidor por vez. Quem está usando não percebe: as telas ao vivo caem num servidor e voltam no outro. Se a versão nova não ficar de pé em 90 segundos, a anterior volta sozinha. As peças das telas da versão que sai ficam 15 dias em `pecas-de-antes`: quem está com a aba aberta continua trabalhando, e a tela avisa que há versão nova.
 
 **Voltar não desfaz a migração**: toda migração aceita a versão que estava no ar (`docs/CONSTRUCAO.md`), então o programa antigo trabalha com o banco novo. Se um dado foi estragado, aí sim é caso de cópia.
 

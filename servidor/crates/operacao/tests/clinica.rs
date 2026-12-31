@@ -642,6 +642,13 @@ async fn quem_acompanha_a_clinica_muda_junto(dono: PgPool) {
     // Quem tem a parada continua acompanhando: tirar o almoço junta o dia de novo.
     assert_eq!(grava(json!({ "dias": um, "quem_atende": { "pausa": null } })).await.0, S::NO_CONTENT);
     assert_eq!(turnos(acompanha).await, [(1, 480, 1080)]);
+    // Cada um com a sua: quem para ao meio-dia continua parando, também no dia que abriu agora.
+    assert_eq!(grava(json!({ "dias": um, "quem_atende": almoco })).await.0, S::NO_CONTENT);
+    let mais =
+        json!([{ "dia": 1, "de_min": 540, "ate_min": 1140 }, { "dia": 2, "de_min": 480, "ate_min": 1080 }]);
+    assert_eq!(grava(json!({ "dias": mais, "quem_atende": { "cada_um": true } })).await.0, S::NO_CONTENT);
+    assert_eq!(turnos(acompanha).await, [(1, 540, 720), (1, 780, 1140), (2, 480, 720), (2, 780, 1080)]);
+    assert_eq!(turnos(proprio).await, [(1, 600, 1080)]);
     let torta = json!({ "dias": um, "quem_atende": { "pausa": { "de_min": 800, "ate_min": 700 } } });
     assert_eq!(grava(torta).await.0, S::UNPROCESSABLE_ENTITY);
     let vizinho: i64 = sqlx::query_scalar("select count(*) from horarios_clinica where clinica_id = $1")

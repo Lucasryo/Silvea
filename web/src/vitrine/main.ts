@@ -152,7 +152,6 @@ for (const m of todos<HTMLElement>('[data-muda]')) {
 // Quem pede: uma lista por cargo. O fundo branco escorrega de um para o outro.
 for (const caixa of todos<HTMLElement>('[data-abas]')) {
   const botoes = todos<HTMLButtonElement>('.abas button', caixa);
-  const listas = todos<HTMLElement>('dl', caixa);
   const abas = botoes[0]!.parentElement!;
   const marca = (b: HTMLElement): void => {
     abas.style.setProperty('--x', `${b.offsetLeft}px`);
@@ -164,7 +163,20 @@ for (const caixa of todos<HTMLElement>('[data-abas]')) {
   botoes.forEach((b, i) => b.addEventListener('click', () => {
     botoes.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     marca(b);
-    listas.forEach((l, k) => { l.toggleAttribute('data-ligada', k === i); l.toggleAttribute('data-trocou', k === i); });
+    todos<HTMLElement>('[data-lista]', caixa).forEach((l, k) => { l.toggleAttribute('data-ligada', k === i); l.toggleAttribute('data-trocou', k === i); });
+  }));
+}
+
+// A caixa de escrever um pedido traz o leitor de verdade, que pesa: só desce para quem chega perto dela, ou toca na do alto.
+const prova = document.querySelector<HTMLElement>('[data-experimenta]');
+if (prova) {
+  let veio: Promise<unknown> | undefined;
+  const traz = (): Promise<unknown> => (veio ??= import('./experimenta').then(({ ligaExperimenta }) => ligaExperimenta(prova, quieto), () => undefined));
+  const chega = new IntersectionObserver(([v]) => { if (v!.isIntersecting) { chega.disconnect(); void traz(); } }, { rootMargin: '600px' });
+  chega.observe(prova);
+  document.querySelector('.caixa[href^="#"]')?.addEventListener('click', () => void traz().then(() => {
+    document.querySelector('.papo')?.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth' });
+    document.querySelector<HTMLElement>('#pedido')?.focus({ preventScroll: true });
   }));
 }
 
@@ -230,7 +242,7 @@ for (const conta of todos<HTMLElement>('[data-conta]')) {
   soma();
 }
 
-// No celular, o botão de assinar acompanha a leitura, e sai quando já há outro igual na tela.
+// No celular, o botão de assinar acompanha a leitura, e sai quando já há outro igual na tela ou a pessoa está escrevendo um pedido.
 const fixa = document.querySelector<HTMLElement>('.fixa');
 if (fixa) {
   const vistos = new Set<Element>();
@@ -240,5 +252,5 @@ if (fixa) {
     fixa.classList.toggle('la', !some);
     fixa.inert = some;
   });
-  todos('main .bt[data-abrir], .garantia, footer').forEach((x) => olha.observe(x));
+  todos('main .bt[data-abrir], .garantia, .pedidos, footer').forEach((x) => olha.observe(x));
 }

@@ -442,6 +442,21 @@ pub async fn muda(
             ));
         }
     }
+    // Encerrar não mexe no cartão: sem isto, a clínica fechada seguiria pagando todo mês.
+    if m.situacao.as_deref() == Some("encerrada") && antes.situacao != "encerrada" {
+        let cobra: bool = sqlx::query_scalar(
+            "select exists (select from assinaturas where clinica_id = $1 and situacao in ('marcada', 'ativa', 'atrasada'))",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if cobra {
+            return Err(Erro::conflito(
+                "cobra_sozinho",
+                "O cartão desta clínica continua sendo cobrado. Em Assinaturas, pare de cobrar antes de encerrar.",
+            ));
+        }
+    }
     let mut m = m;
     // Voltar a funcionar é voltar ao que era: quem parou no meio da chegada continua a chegada.
     if m.situacao.as_deref() == Some("ativa") && matches!(antes.situacao.as_str(), "suspensa" | "encerrada") {

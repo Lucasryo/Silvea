@@ -9,11 +9,11 @@ use nucleo::{
     sessao::Quem,
 };
 use serde::Deserialize;
-use serde_json::Value;
-use sqlx::types::Json as J;
+use serde_json::{Value, json};
+use sqlx::{FromRow, types::Json as J};
 use uuid::Uuid;
 
-use crate::tipos::Dia;
+use crate::tipos::{Dia, Hora};
 
 pub fn exige(s: &Sessao) -> Resposta<()> {
     s.exige(Permissao::ReceberNoBalcao).or_else(|_| s.exige(Permissao::EditarFinanceiro))
@@ -34,7 +34,13 @@ pub async fn ve(
 
 /// A conta de um horário. É a mesma no balcão e no celular do paciente, para os dois nunca dizerem valores diferentes.
 pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<Option<Value>> {
-    let v: Option<J<Value>> = sqlx::query_scalar(
+    Ok(das_visitas(tx, fuso, &[compromisso]).await?.pop().map(|(_, v)| v))
+}
+
+/// As contas de vários horários numa ida só ao banco. `coberta` diz quem já paga a visita: o `plano` da clínica ou o
+/// `orcamento` fechado, pela mesma regra de `produz_da_visita`. Coberta, o preço da tabela não se cobra de novo.
+async fn das_visitas(tx: &mut Tx, fuso: &str, quais: &[Uuid]) -> Resposta<Vec<(Uuid, Value)>> {
+    let v: Vec<(Uuid, J<Value>)> = sqlx::query_as(
         "with c as (select c.id, c.paciente_id, t.nome as tipo, coalesce(pt.preco, t.preco) as preco, \
              case when not c.particular then coalesce(v.nome, nullif(p.convenio, 'Particular')) end as convenio, coalesce(p.nome_social, p.nome) as nome, \
              (now() at time zone $2)::date as hoje, \
@@ -42,38 +48,86 @@ pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<O
                 and not paga_sem_pacote(c.clinica_id, c.id, c.paciente_id, (c.inicio at time zone $2)::date) and exists (select 1 from pacotes k \
                 where k.paciente_id = c.paciente_id and k.vale and k.parado_em is null and (k.tipo_id is null or k.tipo_id = c.tipo_id) \
                   and (k.validade is null or k.validade >= (c.inicio at time zone $2)::date) \
-                  and k.antes + (select count(*) from pacote_usos u where u.pacote_id = k.id and u.vale) < k.total)) as no_pacote \
+                  and k.antes + (select count(*) from pacote_usos u where u.pacote_id = k.id and u.vale) < k.total)) as no_pacote, \
+             case when exists (select 1 from clube_usos u where u.paciente_id = c.paciente_id and u.desfeito_em is null \
+                                 and (u.compromisso_id = c.id or u.dia = (c.inicio at time zone $2)::date)) then 'plano' \
+                  when exists (select 1 from orcamentos o where o.paciente_id = c.paciente_id and o.situacao = 'fechado' \
+                                 and o.respondido_em > now() - interval '12 months' \
+                                 and exists (select 1 from lancamentos l where l.orcamento_id = o.id and l.situacao <> 'cancelado')) then 'orcamento' end as coberta \
            from compromissos c join pacientes p on p.id = c.paciente_id join tipos_atendimento t on t.id = c.tipo_id \
              left join profissional_tipos pt on pt.tipo_id = c.tipo_id and pt.profissional_id = c.profissional_id \
-             left join convenios v on v.id = c.convenio_id where c.id = $1), \
-           l as (select l.*, l.vence_em < c.hoje as atrasado, l.compromisso_id is not distinct from c.id as daqui \
+             left join convenios v on v.id = c.convenio_id where c.id = any($1)), \
+           l as (select l.*, c.id as visita, l.vence_em < c.hoje as atrasado, l.compromisso_id is not distinct from c.id as daqui \
              from c join lancamentos l on l.paciente_id = c.paciente_id \
              where l.tipo = 'entrada' and l.convenio_id is null and l.estorno_de is null and l.credito_de is null and ( \
                (l.situacao = 'previsto' and l.parte_de is null and (l.compromisso_id = c.id or l.vence_em <= c.hoje)) \
                or (l.situacao = 'confirmado' and (l.compromisso_id = c.id or l.dia = c.hoje)))), \
-           f as (select o.id, r.nome, o.valor - o.abatido as valor from c join producao o on o.compromisso_id = c.id \
+           f as (select o.id, c.id as visita, r.nome, o.valor - o.abatido as valor from c join producao o on o.compromisso_id = c.id \
              join procedimentos r on r.id = o.procedimento_id \
              where o.situacao = 'aguarda' and o.lancamento_id is null and o.convenio_id is null and o.pacote_uso_id is null) \
-         select jsonb_build_object('paciente', jsonb_build_object('id', c.paciente_id, 'nome', c.nome), 'tipo', c.tipo, \
-           'convenio', c.convenio, 'no_pacote', c.no_pacote, 'tem_pix', exists (select 1 from pix_recebe), \
-           'abertas', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, \
+         select c.id, jsonb_build_object('paciente', jsonb_build_object('id', c.paciente_id, 'nome', c.nome), 'tipo', c.tipo, \
+           'convenio', c.convenio, 'no_pacote', c.no_pacote, 'coberta', case when not c.no_pacote then c.coberta end, 'tem_pix', exists (select 1 from pix_recebe), \
+           'abertas', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, 'desconto', l.desconto, \
                'vence_em', l.vence_em, 'atrasado', l.atrasado, 'parcela', l.parcela, 'parcelas', l.parcelas, 'resto_de', l.resto_de, \
                'versao', l.versao, 'daqui', l.daqui, 'usa_credito', exists (select 1 from lancamentos x where x.id = l.id and x.parte_de is null) \
                  and not exists (select 1 from clube_mensalidades m where m.lancamento_id = l.id)) order by not l.daqui, l.vence_em, l.id) \
-             from l where l.situacao = 'previsto'), '[]'), \
+             from l where l.visita = c.id and l.situacao = 'previsto'), '[]'), \
            'recebidas', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, \
                'devolvido', (select coalesce(sum(d.valor), 0) from lancamentos d where d.estorno_de = l.id and d.situacao = 'confirmado'), \
                'daqui', l.daqui, 'forma', l.forma, 'quando', l.confirmado_em) order by l.confirmado_em) \
-             from l where l.situacao = 'confirmado'), '[]'), \
+             from l where l.visita = c.id and l.situacao = 'confirmado'), '[]'), \
            'credito', credito_da_pessoa(c.paciente_id), \
-           'feitos', coalesce((select jsonb_agg(to_jsonb(f) order by f.nome, f.id) from f), '[]'), \
-           'preco', case when not exists (select 1 from l where l.daqui) and not c.no_pacote then nullif(c.preco, 0) end) from c",
+           'feitos', coalesce((select jsonb_agg(to_jsonb(f) - 'visita' order by f.nome, f.id) from f where f.visita = c.id), '[]'), \
+           'preco', case when not exists (select 1 from l where l.visita = c.id and l.daqui) and not c.no_pacote and c.coberta is null \
+             then nullif(c.preco, 0) end) from c",
     )
-    .bind(compromisso)
+    .bind(quais)
     .bind(fuso)
-    .fetch_optional(&mut **tx)
+    .fetch_all(&mut **tx)
     .await?;
-    Ok(v.map(|J(v)| v))
+    Ok(v.into_iter().map(|(id, J(v))| (id, v)).collect())
+}
+
+/// Se a pessoa ainda tem o que pagar: conta aberta, atendimento feito sem conta, ou o preço da visita que é particular.
+fn deve(v: &Value) -> bool {
+    let tem = |k: &str| v[k].as_array().is_some_and(|l| !l.is_empty());
+    tem("abertas") || tem("feitos") || (v["convenio"].is_null() && v["preco"].as_i64().is_some_and(|p| p > 0))
+}
+
+#[derive(FromRow)]
+struct Saiu {
+    id: Uuid,
+    profissional_id: Uuid,
+    terminou_em: Hora,
+}
+
+/// `GET /balcao/saida`: quem terminou hoje e ainda tem o que pagar, o mais novo primeiro. Cada um já vem com a conta
+/// inteira, a mesma de `GET /balcao/{compromisso_id}`: a tela soma igual e abre o recebimento sem perguntar de novo.
+pub async fn saida(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
+    exige(&s)?;
+    let mut tx = app.tx(&s).await?;
+    let foram: Vec<Saiu> = sqlx::query_as(
+        "select c.id, c.profissional_id, coalesce(c.terminou_em, c.fim) as terminou_em \
+         from (select (now() at time zone $1)::date as hoje) h join compromissos c \
+           on c.inicio >= h.hoje::timestamp at time zone $1 and c.inicio < (h.hoje + 1)::timestamp at time zone $1 \
+         where c.situacao = 'finalizado' order by 3 desc, c.id limit 300",
+    )
+    .bind(&s.clinica.fuso)
+    .fetch_all(&mut *tx)
+    .await?;
+    let ids: Vec<Uuid> = foram.iter().map(|x| x.id).collect();
+    let mut contas = das_visitas(&mut tx, &s.clinica.fuso, &ids).await?;
+    tx.commit().await?;
+    contas.retain(|(_, v)| deve(v));
+    let itens: Vec<Value> = foram
+        .into_iter()
+        .filter_map(|x| {
+            let i = contas.iter().position(|(id, _)| *id == x.id)?;
+            let (_, conta) = contas.swap_remove(i);
+            Some(json!({ "id": x.id, "profissional_id": x.profissional_id, "terminou_em": x.terminou_em, "conta": conta }))
+        })
+        .collect();
+    Ok(Json(json!({ "itens": itens })))
 }
 
 /// `GET /balcao/paciente/{paciente_id}`: o mesmo, sem horário na agenda. Traz também a parcela que ainda vai vencer e o
@@ -97,7 +151,7 @@ pub async fn ve_da_pessoa(
              order by o.dia, o.id limit 40) \
          select jsonb_build_object('paciente', jsonb_build_object('id', c.id, 'nome', c.nome), 'tipo', '', 'convenio', null, \
            'no_pacote', false, 'tem_pix', exists (select 1 from pix_recebe), \
-           'abertas', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'descricao', a.descricao, 'valor', a.valor, \
+           'abertas', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'descricao', a.descricao, 'valor', a.valor, 'desconto', a.desconto, \
                'vence_em', a.vence_em, 'atrasado', a.atrasado, 'parcela', a.parcela, 'parcelas', a.parcelas, 'resto_de', a.resto_de, 'versao', a.versao, 'daqui', false, \
                'usa_credito', not exists (select 1 from clube_mensalidades m where m.lancamento_id = a.id)) order by a.vence_em, a.parcela, a.id) from a), '[]'), \
            'recebidas', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, \

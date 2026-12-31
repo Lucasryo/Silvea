@@ -6,6 +6,8 @@ x-silvea: &silvea
   image: ${SILVEA_IMAGEM:-ghcr.io/lucasryo/silvea:main}
   restart: unless-stopped
   read_only: true
+  # As peças das telas da versão de antes, para quem não fechou a aba. Quem põe aqui é o troca.sh.
+  volumes: ["./pecas-de-antes:/web-antes:ro"]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   stop_grace_period: 15s

@@ -11,7 +11,7 @@
   import Pop from '../pecas/Pop.svelte';
   import CampoCupom from './CampoCupom.svelte';
   import ListaDePlanos from './ListaDePlanos.svelte';
-  import { COBRADA, comoPaga, cupomParado, escolhe, leva, noDia, nuncaPagou, pendente, planoDeSaida, porQuanto, porQueNao, respondeu, situa, voltaA, VOLTAS, type Conta, type Volta } from './assinatura';
+  import { COBRADA, comoPaga, cupomParado, escolhe, leva, noDia, nuncaPagou, pendente, planoDeSaida, porQuanto, porQueNao, respondeu, situa, sobra, voltaA, VOLTAS, type Conta, type Volta } from './assinatura';
   import { dizTroca } from './mudar';
 
   /** A assinatura da Silvea. O cartão se digita na página do Stripe, e quem diz que pagou é o servidor, nunca a volta do navegador. */
@@ -137,6 +137,11 @@
   <div class="devolve marcada linha quebra"><p class="cresce"><b>{t.forte}</b> {t.resto}</p><button class="bt" disabled={largando || !!indo} onclick={larga}>{largando ? 'Desistindo' : 'Desistir da troca'}</button></div>
 {:else if c.muda && !entrada && volta !== 'conferindo'}
   <div class="linha quebra acoes"><button bind:this={doPlano} class="bt tinta" onclick={(e) => (mudar = { gente: false, de: origemDe(e) })}>Mudar o plano</button><p class="apoio">Outro plano, ou pessoas a mais. A conta aparece antes.</p></div>
+{/if}
+
+{#if sessao.jeito === 'sozinho' && !entrada && !c.so_leitura && sobra(c) && sessao.pode('GerenciarUsuarios')}
+  <!-- Quem trabalha sozinho não tem Equipe no menu. Comprou lugar para mais gente, o caminho é este. -->
+  <div class="devolve linha quebra"><p class="cresce"><b>{sobra(c) === 1 ? 'Cabe mais uma pessoa' : `Cabem mais ${sobra(c)} pessoas`} na clínica.</b> Cada uma entra com o acesso dela, e você escolhe o que ela vê.</p><button class="bt" onclick={() => rota.vai('/equipe')}>Chamar alguém</button></div>
 {/if}
 
 {#if escolhe(c) && volta !== 'conferindo' && volta !== 'demora'}

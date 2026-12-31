@@ -1,5 +1,6 @@
 // A própria esteira: um trabalho novo nasce com as mesmas travas dos outros.
-import { linhaDe } from './arvore.mjs';
+import { posix } from 'node:path';
+import { linhaDe, semComentario, semTestes } from './arvore.mjs';
 
 const FLUXO = /^\.github\/workflows\/.+\.ya?ml$/;
 // Quem publica imagem precisa escrever no depósito, e só nele.
@@ -53,6 +54,27 @@ export const esteira = {
           for (const j of js) if (j !== verde && !espera.includes(j.nome)) acusa(verde.linha, `"Tudo verde" não espera por \`${j.nome}\``);
           if (!/if:\s*always\(\)/.test(verde.texto)) acusa(verde.linha, 'sem `if: always()`, o trabalho pulado passa por verde');
         }
+      }
+    }
+    return achados;
+  },
+};
+
+export const naImagem = {
+  nome: 'Arquivo que vai dentro do programa e não entra na imagem',
+  conserta: 'ponha um `COPY` dele ao lado dos outros, na etapa `rust` de entrega/Dockerfile: sem isso a imagem só quebra na hora de publicar',
+  roda(a) {
+    const etapa = /^FROM \S+ AS rust$([\s\S]*?)^FROM /m.exec(a.le('entrega/Dockerfile'))?.[1] ?? '';
+    const vao = [...etapa.matchAll(/^COPY (?!--)(\S+) /gm)].map((m) => m[1]);
+    const achados = [];
+    for (const f of a.acha(/^servidor\/.+\.rs$/)) {
+      // Um arquivo inteiro só de teste é dito por quem o chama: `#[cfg(test)] mod nome;`.
+      const mae = ['main.rs', 'lib.rs', 'mod.rs'].map((m) => posix.join(posix.dirname(f), m)).filter((m) => m !== f && a.tem(m));
+      if (/\/tests\//.test(f) || mae.some((m) => new RegExp(`#\\[cfg\\(test\\)\\]\\s*(?:#\\[[^\\]]*\\]\\s*)*(?:pub )?mod ${posix.basename(f, '.rs')};`).test(a.le(m)))) continue;
+      const t = semComentario(semTestes(a.le(f)));
+      for (const m of t.matchAll(/include_(?:str|bytes)!\(\s*"([^"]+)"/g)) {
+        const de = posix.join(posix.dirname(f), m[1]);
+        if (!vao.some((v) => de === v || de.startsWith(`${v}/`))) achados.push({ arquivo: f, linha: linhaDe(t, m.index), texto: `\`${de}\` não é copiado para montar o programa` });
       }
     }
     return achados;

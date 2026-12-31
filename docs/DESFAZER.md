@@ -372,6 +372,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /eu/conferir` | Só destrava a tela. Não muda nada da clínica. |
 | `POST /eu/email/codigo` | Só manda o código para o e-mail da pessoa. |
 | `POST /eu/email/confirmar` | Diz que o e-mail é da pessoa. Mudou o e-mail, confirma o novo. |
+| `POST /eu/email/link` | Diz que o e-mail é da pessoa. Mudou o e-mail, confirma o novo. |
 | `POST /eu/aparelhos/encerrar` | Para voltar naquele aparelho, entre de novo. |
 | `POST /equipe/{id}/senha` | Segredo não se guarda para voltar. Dê outra senha, ou a pessoa troca na conta dela. |
 | `POST /acessos/encerrar` | A pessoa entra de novo com a senha dela. |
@@ -454,12 +455,14 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /abertura/endereco` | Só confere se o endereço está livre. Não guarda nada. |
 | `POST /abertura/cupom` | Só confere o código e mostra quanto fica. Não guarda nada. |
 | `POST /abertura/criar` | A clínica nasce. O painel suspende ou encerra, e o histórico dela começa ali. |
+| `POST /abertura/achar` | Só manda um e-mail a quem já entra na clínica. |
 | `POST /abertura/pedido` | Só avisa a Silvea. Recusar tira da fila. |
 | `POST /assinatura/pagar` | Só abre a página de pagamento. Saiu sem pagar, nada acontece. |
 | `POST /assinatura/conferir` | Só pergunta se o pagamento entrou. |
 | `POST /assinatura/mudar/conta` | Só faz a conta da troca de plano. |
 | `POST /assinatura/mudar` | A marcada se desiste na mesma tela. A que subiu já foi paga: mudar de novo é outra troca. |
 | `DELETE /assinatura/mudar` | Mudar outra vez marca de novo. |
+| `POST /termos/aceitar` | O aceite é prova, com a versão, a hora e quem aceitou. |
 | `POST /assinatura/cupom` | Só guarda o cupom para quando assinar, e tirar é na mesma tela. |
 | `DELETE /assinatura/cupom` | Digitar de novo guarda outra vez. |
 | `POST /assinatura/portal` | Só abre a página do cartão e dos recibos. |

@@ -94,6 +94,47 @@ describe('cliente da API', () => {
     await expect(pede('POST', '/x', {})).rejects.toMatchObject({ codigo: 'sem_conexao' });
     expect(f).toHaveBeenCalledTimes(1);
   });
+  /** Responde como o navegador: só acaba quando desistem dele. */
+  const parada = (_u: string, i: RequestInit): Promise<Response> => new Promise((_, nao) => i.signal!.addEventListener('abort', () => nao(new DOMException('', 'AbortError'))));
+  it('internet que parou sem cair: a escrita desiste em um minuto e diz que pode ter valido', async () => {
+    const f = vi.fn(parada);
+    vi.stubGlobal('fetch', f);
+    const p = pede('POST', '/x', {}).then(() => null, (e: ErroApi) => e);
+    await vi.advanceTimersByTimeAsync(59_000);
+    let acabou = false;
+    void p.then(() => (acabou = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(acabou).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await p).toMatchObject({ codigo: 'sem_conexao', message: expect.stringMatching(/confira se já valeu/) });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it('a leitura parada tenta de novo sozinha', async () => {
+    const f = vi.fn(parada).mockImplementationOnce(parada).mockImplementationOnce(async () => resposta(200, 7));
+    vi.stubGlobal('fetch', f);
+    const p = pede<number>('GET', '/x');
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(await p).toBe(7);
+  });
+  it('quem desistiu do pedido recebe a desistência, e não erro de internet', async () => {
+    vi.stubGlobal('fetch', vi.fn(parada));
+    const c = new AbortController();
+    const p = pede('GET', '/x', undefined, { sinal: c.signal }).catch((e: Error) => e.name);
+    c.abort();
+    expect(await p).toBe('AbortError');
+  });
+  it('a resposta cortada no meio é queda da internet, e a leitura repete', async () => {
+    const cortada = (): Response => new Response(new ReadableStream({ start: (c) => c.error(new TypeError('network error')) }), { status: 200, headers: { etag: 'a' } });
+    const f = vi.fn().mockImplementationOnce(async () => cortada()).mockResolvedValue(resposta(200, 7));
+    vi.stubGlobal('fetch', f);
+    const p = pede<number>('GET', '/x', undefined, { etiqueta: { v: '' } });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await p).toBe(7);
+    // A etiqueta da que não chegou inteira não vale: senão o servidor diria que já temos.
+    expect((f.mock.calls[1]?.[1] as RequestInit).headers).not.toHaveProperty('if-none-match');
+    f.mockImplementation(async () => cortada());
+    await expect(pede('POST', '/x', {})).rejects.toMatchObject({ codigo: 'sem_conexao' });
+  });
   it('401 avisa que a sessão acabou, menos ao entrar', async () => {
     const saiu = vi.fn();
     quandoPerderSessao(saiu);

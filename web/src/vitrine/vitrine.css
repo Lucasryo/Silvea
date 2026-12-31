@@ -149,11 +149,12 @@ h3 { font-size: 22px; font-weight: 560; letter-spacing: -0.025em; line-height: 1
 .demo dl > div { display: flex; gap: 12px; padding: 10px 2px; border-top: 1px solid rgb(23 24 26 / 0.09); }
 .demo dt { font-weight: 600; }
 .demo dd { color: var(--texto); }
-.caixa { display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 12px 14px 14px; padding: 6px 7px 6px 16px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1.5px var(--ambar); font-size: 14.5px; }
+.caixa { display: flex; text-decoration: none; transition: box-shadow 0.18s; align-items: center; gap: 10px; min-height: 52px; margin: 12px 14px 14px; padding: 6px 7px 6px 16px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1.5px var(--ambar); font-size: 14.5px; }
 .caixa span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; display: flex; align-items: center; }
 .caixa span::after { content: ''; flex: none; height: 20px; border-left: 2px solid var(--tinta); margin-left: 1px; }
 [data-passo='pensa'] .caixa span::after, [data-passo='responde'] .caixa span::after { border-color: transparent; }
 .caixa span:empty::before { content: 'Marca, muda, cobra, avisa'; color: var(--texto-3); }
+.caixa:hover { box-shadow: 0 0 0 2.5px var(--ambar); }
 .caixa i { font-style: normal; font-size: 13.5px; font-weight: 600; padding: 9px 14px; border-radius: 12px; background: var(--bandeja); }
 /* Os passos: a frase é escrita embaixo, sobe, a gota lê, a resposta chega. */
 [data-passo='escreve'] .cena[data-ligada] > *, [data-passo='pensa'] .cena[data-ligada] .resp { visibility: hidden; }
@@ -257,30 +258,16 @@ section.numeros { padding-top: clamp(48px, 6vw, 84px) !important; }
 .abas button[aria-pressed='true'] { background: #fff; font-weight: 600; box-shadow: 0 1px 3px rgb(23 24 26 / 0.14); }
 .abas.corre button { position: relative; background: none; box-shadow: none; }
 .abas.corre::before { content: ''; position: absolute; left: 0; top: 0; height: 44px; width: var(--l); translate: var(--x) var(--y); border-radius: 11px; background: #fff; box-shadow: 0 1px 3px rgb(23 24 26 / 0.14); transition: translate 0.38s var(--curva), width 0.38s var(--curva); }
-.pedidos dl { display: none; }
-.pedidos dl[data-ligada] { display: block; }
-.pedidos dl > div { display: grid; grid-template-columns: 1.5fr 1fr; gap: 6px clamp(24px, 6vw, 96px); align-items: center; padding: 22px 0; border-bottom: 1px solid var(--linha); position: relative; }
-.pedidos dt { font: 540 clamp(21px, 2.5vw, 34px)/1.15 var(--titulo); letter-spacing: -0.032em; color: var(--tinta); text-wrap: balance; transition: translate 0.32s var(--curva); }
-.pedidos dd { font-size: 16.5px; line-height: 1.45; }
-.pedidos dl > div::before { content: ''; position: absolute; left: 0; bottom: -1px; width: 100%; height: 2px; background: var(--ambar); transform-origin: left; scale: 0 1; transition: scale 0.5s var(--curva); }
-@media (hover: hover) { .pedidos dl > div:hover::before { scale: 1 1; } .pedidos dl > div:hover dt { translate: 10px 0; } }
-.anima .pedidos dl[data-trocou] > div { animation: chega 0.42s var(--curva) backwards; }
-.pedidos dl > div:nth-child(2) { animation-delay: 0.05s !important; } .pedidos dl > div:nth-child(3) { animation-delay: 0.1s !important; } .pedidos dl > div:nth-child(4) { animation-delay: 0.15s !important; } .pedidos dl > div:nth-child(5) { animation-delay: 0.2s !important; }
+/* Sem o código, fica a lista do que se pede e do que acontece. Com ele, `experimenta.css` põe a conversa no lugar. */
+.pedidos { min-height: 560px; }
+.pedidos [data-lista]:not([data-ligada]) { display: none; }
+.pedidos dl > div { padding: 16px 0; border-bottom: 1px solid var(--linha); }
+.pedidos dt { font: 540 24px/1.2 var(--titulo); letter-spacing: -0.03em; color: var(--tinta); }
+.limites { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 34px; margin-top: 34px; }
+.limites li { padding-top: 14px; border-top: 2px solid var(--ambar); }
+.limites li + li { border-color: var(--tinta); }
+.limites p { margin-top: 4px; font-size: 16px; line-height: 1.45; }
 
-section.manda { max-width: none !important; padding-left: var(--moldura) !important; padding-right: var(--moldura) !important; }
-.manda .cabeca { max-width: calc(1296px - 2 * var(--moldura)); margin-left: auto; margin-right: auto; padding: 0 calc(var(--margem) - var(--moldura)); }
-.na-paisagem { position: relative; isolation: isolate; padding: clamp(150px, 20vw, 300px) var(--moldura) var(--moldura); border-radius: 26px; overflow: hidden; background: var(--bandeja); }
-.na-paisagem .fundo { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
-.controle { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.controle > li { display: flex; flex-direction: column; padding: 28px; border-radius: 18px; background: rgb(255 255 255 / 0.94); }
-.controle h3 { font-size: 30px; letter-spacing: -0.035em; }
-.controle p { margin-top: 6px; font-size: 16px; }
-.controle ul { margin-top: auto; padding-top: 28px; }
-.controle ul li { padding: 11px 0; border-top: 1px solid rgb(23 24 26 / 0.12); color: var(--tinta); font-weight: 500; font-size: 15.5px; }
-.controle > li:nth-child(1) { background: var(--ambar); color: var(--sobre); }
-.controle > li:nth-child(3) { background: var(--tinta); color: #d5d5d2; }
-.controle > li:nth-child(3) :is(h3, li) { color: #fff; }
-.controle > li:nth-child(3) li { border-color: rgb(255 255 255 / 0.2); }
 
 .mosaico { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
 .mosaico > li { display: flex; flex-direction: column; gap: 26px; padding: 26px; border-radius: 24px; background: var(--nevoa); overflow: hidden; }
@@ -507,10 +494,9 @@ footer { max-width: 1296px; margin: 0 auto; padding: 72px var(--margem) 36px; fo
   .abre-menu { display: inline-flex; margin-left: auto; }
   .cabeca { grid-template-columns: 1fr; }
   .numeros ul { grid-template-columns: 1fr 1fr; }
-  .controle, .confianca ul { grid-template-columns: 1fr; }
+  .confianca ul, .limites { grid-template-columns: 1fr; }
   .planos, .planos:has(> li:nth-child(4)) { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr; }
   .g4 { grid-column: 1 / -1; }
-  .controle > li { min-height: 0; }
   .planos > li > p:nth-of-type(2) { min-height: 0; }
   .preco { min-height: 92px; margin-top: 14px; }
   .ganha ul { grid-template-columns: 1fr 1fr; }
@@ -572,7 +558,6 @@ footer { max-width: 1296px; margin: 0 auto; padding: 72px var(--margem) 36px; fo
   .galeria .a-odontologia img { height: 62%; bottom: 12px; }
   .galeria .a-psicologia img, .galeria .a-terapia-ocupacional img, .galeria .a-fonoaudiologia img, .galeria .a-veterinaria img { width: calc(100% - 12px); }
   .menu-profissoes ul { grid-template-columns: 1fr 1fr; }
-  .pedidos dl > div { grid-template-columns: 1fr; padding: 18px 0; }
   .mosaico > li { grid-column: 1 / -1; padding: 20px; }
   .vaga { grid-template-columns: 1fr; }
   .gotas { grid-template-columns: repeat(12, 1fr); }
@@ -586,8 +571,6 @@ footer { max-width: 1296px; margin: 0 auto; padding: 72px var(--margem) 36px; fo
   .garantia { grid-template-columns: 1fr; padding: 24px 22px; }
   .garantia .mais { grid-column: auto; }
   .passos li { min-height: 0; }
-  .na-paisagem { padding-top: 170px; }
-  .controle > li { padding: 22px; }
 }
 @media (prefers-reduced-motion: reduce) {
   @view-transition { navigation: none; }

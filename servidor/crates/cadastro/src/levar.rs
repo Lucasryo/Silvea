@@ -238,6 +238,7 @@ pub const FICA: &[(&str, &str)] = &[
     ("correio_avisos", "a fila dos e-mails, que se apaga sozinha"),
     ("despensa_palavras", "índice da busca, refeito a partir dos alimentos e das receitas"),
     ("emails_confirmados", "segurança do acesso"),
+    ("emails_links", "segurança do acesso"),
     ("entradas", "segurança do acesso"),
     ("fator_exigido", "segurança do acesso"),
     ("fator_passes", "segurança do acesso"),
