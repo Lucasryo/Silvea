@@ -608,6 +608,16 @@ mod testes {
         let (st, _, c) = le(&b, RAIZ, "/planos/").await;
         assert!(st == 200 && c.contains("Até 7 pessoas com acesso"), "{st} {c}");
         assert_eq!(le(&b, RAIZ, "/api/v1/oferta").await.0, 200);
+        // Quem chega logo depois não espera por ele de novo: a leitura só se repete daqui a pouco, ou se o painel mudar.
+        sqlx::raw_sql(
+            "grant select on planos to silvea_plataforma; update planos set usuarios_ate = 8 where id = 'clinica'",
+        )
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        assert!(le(&b, RAIZ, "/planos/").await.2.contains("Até 7 pessoas com acesso"));
+        b.app.mexeu_no_painel();
+        assert!(le(&b, RAIZ, "/planos/").await.2.contains("Até 8 pessoas com acesso"));
     }
 
     /// O servidor subiu e o banco não responde: a página se lê inteira, com o texto de reserva.
