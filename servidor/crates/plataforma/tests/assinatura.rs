@@ -832,12 +832,27 @@ async fn vale_o_preco_que_a_clinica_aceitou(dono: PgPool) {
     roda(&b, "update planos set preco = 150 where id = 'clinica'").await;
     assert_eq!((guardado().await[1].clone(), receita().await), (json!(200), 200));
 
+    // Cancelou: o que ela deve por fora do cartão é o preço de agora, e não o que tinha assinado.
     s.cancela_no_fim(&boleto);
     s.avanca_mes(&boleto);
     confere(&b).await;
+    assert_eq!(
+        (guardado().await[1].clone(), guardado().await[2].clone(), receita().await),
+        (Value::Null, json!(false), 150)
+    );
     assert_eq!(le(&b, 0).await["planos"][1]["valor"], 150);
     assina(&b, &s, 0, "clinica").await;
     assert_eq!(le(&b, 0).await["assinatura"]["valor"], 150);
     let g = guardado().await;
     assert_eq!((&g[1], &g[2], receita().await), (&Value::Null, &json!(false), 150), "{g}");
+
+    // Com o plano mais caro do que ela assinou, cancelar não tira o preço que ela tem.
+    roda(&b, "update planos set preco = 350 where id = 'clinica'").await;
+    let nova: String = um(&b, "select fora from assinaturas where clinica_id = $1").await;
+    s.cancela_no_fim(&nova);
+    s.avanca_mes(&nova);
+    confere(&b).await;
+    assert_eq!(le(&b, 0).await["assinatura"]["situacao"], "cancelada");
+    let g = guardado().await;
+    assert_eq!((&g[1], &g[2], receita().await), (&json!(150), &json!(true), 150), "{g}");
 }

@@ -569,6 +569,17 @@ async fn acertar_o_valor_leva_o_plano_que_o_painel_trocou(dono: PgPool) {
     assert_eq!(r["plano"], json!(rede), "{r}");
     let depois = b.pede(0, Gerencia, "GET", "/assinatura", None).await.1;
     assert_ne!(nome(&antes), nome(&depois));
+    // O plano novo encarece para todas: ela segue no que o cartão cobra, e o painel não oferece cobrar mais.
+    let mut tx = b.dono.begin().await.unwrap();
+    sqlx::query("select set_config('app.quem_ja_esta', 'muda', true)").execute(&mut *tx).await.unwrap();
+    sqlx::query("update planos set preco = 9000 where id = 'rede'").execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let l = b.pede_cru("painel", Some(&c), "GET", "/plataforma/assinaturas", None).await.2;
+    assert_eq!(
+        (&l["itens"][0]["valor"], &l["itens"][0]["valor_contrato"]),
+        (&json!(6000), &json!(6000)),
+        "{l}"
+    );
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

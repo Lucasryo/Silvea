@@ -137,8 +137,9 @@ pub async fn muda_plano(
     let para = frase(p.para.as_deref(), 90, "Para quem é")?;
     let resolve = frase(p.resolve.as_deref(), 120, "O que resolve")?;
     let mut tx = casa.tx().await?;
+    // `no key`: a clínica que pede uma troca aponta para o plano com o contrato dela na mão, e não pode esperar por esta trava.
     let antes: Option<Plano> = sqlx::query_as(
-        "select id, nome, preco, usuarios_ate, pessoa_a_mais, fora, versao, no_site, ordem, destaque, para, resolve from planos where id = $1 for update",
+        "select id, nome, preco, usuarios_ate, pessoa_a_mais, fora, versao, no_site, ordem, destaque, para, resolve from planos where id = $1 for no key update",
     )
     .bind(&id)
     .fetch_optional(&mut *tx)
@@ -227,9 +228,13 @@ pub async fn poe_no_site(
     }
     let mut tx = casa.tx().await?;
     let la: Vec<(String, String, bool, i32)> =
-        sqlx::query_as("select id, nome, no_site, versao from planos order by ordem, id for update")
-            .fetch_all(&mut *tx)
-            .await?;
+        // Trava pelo id, como quem aplica uma assinatura, e devolve na ordem da tela.
+        sqlx::query_as(
+            "with p as (select id, nome, no_site, versao, ordem from planos order by id for update) \
+             select id, nome, no_site, versao from p order by ordem, id",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
     for p in &n.planos {
         let l = la.iter().find(|l| l.0 == p.id).ok_or(Erro::NaoEncontrado)?;
         if l.3 != p.versao {

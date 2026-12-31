@@ -29,6 +29,15 @@ begin
 end $$;
 create trigger o_aceito before insert on assinatura_mudancas for each row execute function guarda_o_aceito();
 create trigger o_aceito before insert on assinatura_tentativas for each row execute function guarda_o_aceito();
+-- O que já estava pedido antes desta migração: vale o plano de agora, que é o que a clínica leu.
+alter table assinatura_mudancas no force row level security;
+alter table assinatura_tentativas no force row level security;
+update assinatura_mudancas m set do_plano = jsonb_build_object('limites', p.limites, 'fora', p.fora)
+  from planos p where p.id = m.plano_id and m.situacao in ('aberta', 'marcada');
+update assinatura_tentativas t set do_plano = jsonb_build_object('limites', p.limites, 'fora', p.fora)
+  from planos p where p.id = t.plano_id and t.situacao in ('aberta', 'paga');
+alter table assinatura_mudancas force row level security;
+alter table assinatura_tentativas force row level security;
 
 -- O que sobra do aceito, na mesma forma do contrato: só o que era melhor do que o plano de agora.
 create function ficou_do_aceito(p_aceito jsonb, p planos, out limites jsonb, out leva text[]) language sql stable as $$

@@ -419,6 +419,17 @@ pub async fn aplica(
         _ if outro_plano => (None, false),
         _ => (k.valor, k.valor_de_antes),
     };
+    // Parou de assinar, e o plano custa o mesmo ou menos do que ela assinou: o preço de antes não a protege mais, só a prende.
+    let parou = a.situacao == Situacao::Cancelada.nome();
+    let (valor, valor_de_antes) = if parou && valor_de_antes {
+        let preco: i64 = sqlx::query_scalar("select preco from planos where id = $1")
+            .bind(&n.plano_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        (valor.filter(|v| *v < preco), valor.is_some_and(|v| v < preco))
+    } else {
+        (valor, valor_de_antes)
+    };
     let (limites, leva) = aceito.map_or_else(|| (J(json!({})), vec![]), |x| (x.limites, x.leva));
     let do_contrato = n != k.c
         || cupom.is_some()

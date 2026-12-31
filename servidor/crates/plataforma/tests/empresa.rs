@@ -1236,6 +1236,13 @@ async fn o_guardado_nao_prende_nem_some_calado(dono: PgPool) {
     };
     assert_eq!((limite(4).await, limite(20).await), (json!(true), json!(false)));
 
+    // A clínica pedindo uma troca aponta para o plano. Guardar o plano não espera por ela, senão os dois se travam.
+    let mut tx = b.dono.begin().await.unwrap();
+    sqlx::query("select 1 from planos where id = 'essencial' for key share").execute(&mut *tx).await.unwrap();
+    let guarda = tokio::time::timeout(std::time::Duration::from_secs(5), muda(10_000, 20, "fica"));
+    assert!(guarda.await.is_ok(), "ficou esperando");
+    tx.rollback().await.unwrap();
+
     // Encerrou com algo guardado, e o plano melhorou: quando volta, volta para o plano melhor. E não ganha nada de encerrada.
     muda(10_000, 3, "muda").await;
     muda(12_000, 1, "fica").await;
