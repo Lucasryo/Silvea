@@ -946,11 +946,11 @@
     }
     /* No dedo a folha é comprida: encerrar e o que se prepara para a saída ficam à mão, numa linha que corre de lado. */
     .pe {
-      gap: 6px 8px;
+      gap: 0 8px;
       padding: 8px 16px;
     }
     .pe > :first-child {
-      flex: 1 1 0;
+      flex: 1 1 160px;
       min-width: 0;
       margin-left: -8px;
       overflow-x: auto;
@@ -968,7 +968,8 @@
     .pe .falta {
       order: -1;
       width: 100%;
-      min-height: 34px;
+      min-height: 36px;
+      padding: 0;
       justify-content: flex-start;
     }
     .pe .fecho :global(.frase) {
