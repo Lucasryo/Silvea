@@ -1,4 +1,4 @@
-use apoio::Banca;
+use apoio::{Banca, Ouvinte};
 use axum::{
     Router,
     body::BodyDataStream,
@@ -43,6 +43,7 @@ impl Aberta {
 }
 
 struct Palco {
+    _ouve: Ouvinte,
     b: Banca,
     vivo: Router,
     prontos: Arc<Prontos>,
@@ -51,7 +52,6 @@ struct Palco {
 
 async fn palco(dono: PgPool, sinal: Duration) -> Palco {
     let b = Banca::nova(dono, crate::rotas()).await;
-    tokio::spawn(eventos::ouve(b.app.clone()));
     let prontos = Arc::new(Prontos::com_sinal(sinal));
     let vivo = Router::new()
         .route("/ao-vivo", get(ao_vivo))
@@ -66,7 +66,7 @@ async fn palco(dono: PgPool, sinal: Duration) -> Palco {
     .execute(&b.dono)
     .await
     .unwrap();
-    Palco { b, vivo, prontos, tipo }
+    Palco { _ouve: b.ouve(), b, vivo, prontos, tipo }
 }
 
 impl Palco {

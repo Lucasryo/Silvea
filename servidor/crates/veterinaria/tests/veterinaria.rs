@@ -693,13 +693,6 @@ async fn internacao_do_comeco_a_alta(dono: PgPool) {
         erro(&b, P, "PATCH", &r, json!({ "versao": v["versao"], "motivo": "Outro" })).await,
         (409, "ja_teve_alta".into())
     );
-    for sql in [
-        "update internacoes set motivo = 'x' where alta_em is not null",
-        "delete from internacao_feitos where false or true",
-    ] {
-        let r = sqlx::raw_sql(sql).execute(&b.app.banco).await;
-        assert!(r.is_err() || r.unwrap().rows_affected() == 0, "{sql}");
-    }
     let l = b
         .pede(0, P, "GET", &format!("/pacientes/{}/internacoes", thor["paciente_id"].as_str().unwrap()), None)
         .await

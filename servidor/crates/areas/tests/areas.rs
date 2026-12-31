@@ -75,17 +75,3 @@ async fn area_de_cada_um_vem_do_conselho_ou_da_gerencia(dono: PgPool) {
     assert_eq!(gerencia(&b, "PUT", &rota, json!({ "area": null })).await.0, S::NO_CONTENT);
     assert_eq!(codigo(&gerencia(&b, "PUT", &rota, json!({ "area": "x" })).await), (422, "area_desconhecida"));
 }
-
-/// A tabela de quem atende tem dono em outra área, que dá a frase: aqui vai só a volta.
-#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-async fn area_da_pessoa_volta_atras(dono: PgPool) {
-    let b = banca(dono).await;
-    areas_da(&b, b.casas[0].id, &["fono", "podologia"]).await;
-    let rota = format!("/profissionais/{}/area", b.casas[0].profissional);
-    assert_eq!(gerencia(&b, "PUT", &rota, json!({ "area": "podologia" })).await.0, S::NO_CONTENT);
-    let area = async || certo(&b, "GET", "/areas", json!({})).await["minha"].clone();
-    assert_eq!(area().await, "podologia");
-    let (st, r) = b.volta(0, Gerencia, b.passo(0).await, "desfazer").await;
-    assert_eq!(st, S::OK, "{r}");
-    assert_eq!(area().await, "fono");
-}

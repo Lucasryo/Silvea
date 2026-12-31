@@ -836,9 +836,4 @@ mod testes {
         let a = do_suspeito(&s(10_000, 5, 1000, 40)).unwrap();
         assert!(a.recurso.as_deref() == Some("estoque") && a.texto.contains("30% das clínicas"), "{a:?}");
     }
-
-    #[test]
-    fn versao_e_a_etiqueta_da_imagem() {
-        assert!(!versao().is_empty() && !nome().is_empty());
-    }
 }

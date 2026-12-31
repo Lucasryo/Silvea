@@ -53,6 +53,15 @@ pub fn codigo_de(segredo: &Value, passos: i64) -> String {
     nucleo::fator::codigo_de(&s, agora() + passos * 30)
 }
 
+/// O ouvinte segura o banco do teste: ligado no fim, o Postgres espera cinco segundos e desiste de apagar.
+pub struct Ouvinte(tokio::task::JoinHandle<()>);
+
+impl Drop for Ouvinte {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 pub struct Pessoa {
     pub id: Uuid,
     pub token: String,
@@ -192,6 +201,12 @@ impl Banca {
         (status, corpo)
     }
 
+    /// Liga o ouvinte do banco enquanto o que volta daqui viver.
+    #[must_use]
+    pub fn ouve(&self) -> Ouvinte {
+        Ouvinte(tokio::spawn(nucleo::eventos::ouve(self.app.clone())))
+    }
+
     /// Tudo o que o desfazer promete repor, linha por linha, sem a `versao`, que só anda para a frente.
     pub async fn foto(&self, n: usize) -> Value {
         let tabelas: Vec<(String, String)> =
@@ -199,7 +214,8 @@ impl Banca {
                 .fetch_all(&self.dono)
                 .await
                 .unwrap();
-        let mut foto = serde_json::Map::new();
+        // Uma ida só: são mais de cem tabelas, e cada ação tira seis fotos.
+        let mut partes = vec![];
         for (tabela, clinica) in tabelas {
             // O que não vale mais fica guardado, e não conta: a volta não apaga, ela anula.
             let vale = match tabela.as_str() {
@@ -231,14 +247,14 @@ impl Banca {
                      from {tabela} t where {clinica} = $1 and {vale}"
                 )
             };
-            let v: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-                .bind(self.casas[n].id)
-                .fetch_one(&self.dono)
-                .await
-                .unwrap();
-            foto.insert(tabela, v);
+            partes.push(format!("select '{tabela}', ({sql})"));
         }
-        Value::Object(foto)
+        let foto: Vec<(String, Value)> = sqlx::query_as(sqlx::AssertSqlSafe(partes.join(" union all ")))
+            .bind(self.casas[n].id)
+            .fetch_all(&self.dono)
+            .await
+            .unwrap();
+        Value::Object(foto.into_iter().collect())
     }
 
     /// O último passo gravado na casa.

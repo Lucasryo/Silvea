@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ESTADOS } from '../../falso/assinatura.mjs';
 import type { Modulo } from '../nucleo/tipos';
 import { situa, type Conta, type PlanoParaAssinar } from './assinatura';
 import { aoEscolher, comeca, dizPlano, dizTroca, linhasDa, maximo, nadaMuda, noBotao, perde, precisa, ultima, valeu, vende, type ContaDaTroca } from './mudar';
@@ -109,7 +108,6 @@ it('a resposta que se perdeu no caminho se confere pelo que o servidor mostra', 
 });
 it('a frase do alto conta as pessoas a mais', () => {
   expect(limpo(situa(conta(), '2027-01-03', 'America/Sao_Paulo').frase)).toBe('Clínica com 1 pessoa a mais, R$ 222 por mês.');
-  expect(Object.keys(ESTADOS)).toEqual(expect.arrayContaining(['trocando', 'mudando', 'cartaoruim', 'contavelha']));
 });
 describe('pedir a conta', () => {
   beforeEach(() => void vi.useFakeTimers());

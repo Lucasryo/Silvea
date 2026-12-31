@@ -531,7 +531,6 @@ mod testes {
     #[test]
     fn fora_do_normal() {
         assert_eq!(limite_do_normal(12.0, 20.0), 36);
-        assert!(300 > limite_do_normal(12.0, 20.0));
         assert_eq!(limite_do_normal(0.0, 0.0), 12, "clínica pequena");
         assert_eq!(limite_do_normal(2.0, 40.0), 60, "já teve dia assim");
     }

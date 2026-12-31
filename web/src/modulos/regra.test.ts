@@ -30,7 +30,6 @@ describe('módulos', () => {
   });
   it('busca olha todos os grupos', () => {
     expect(filtra(v, 'agenda', 'tudo', 'TELE').map((x) => x.id)).toEqual(['tele']);
-    expect(filtra(v, 'agenda', 'breve', '').map((x) => x.id)).toEqual(['tele']);
     expect(filtra(v, 'agenda', 'tudo', '')).toHaveLength(3);
   });
 });

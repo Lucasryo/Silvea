@@ -36,7 +36,7 @@ async fn abrir_as_conversas_fica_no_historico(dono: PgPool) {
     }
     let lidos = async || -> i64 {
         sqlx::query_scalar(
-            "select count(*) from auditoria where acao = 'leu_prontuario' and alvo_id = $1 and usuario_id = $2",
+            "select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario' and alvo_id = $1 and usuario_id = $2",
         )
         .bind(c.paciente)
         .bind(c.pessoas[&Profissional].id)

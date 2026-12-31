@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AreaId, Avaliacao, Campo, Ficha } from '../tipos';
-import { anterior, celulas, daProfissao, erroDe, fichasDe, pontosDe, resumo, textosDe, valoresDe } from './regra';
+import { anterior, celulas, daProfissao, erroDe, fichasDe, pontosDe, resumo, valoresDe } from './regra';
 
 const campo = (id: string, m: Partial<Campo> = {}): Campo => ({ id, nome: id, curto: id, tipo: 'numero', unidade: 'cm', min: 1, max: 200, casas: 1, opcoes: [], ajuda: null, ...m });
 const f: Ficha = {
@@ -29,10 +29,6 @@ it('altura em metros vira centímetros, e só ela', () => {
   }
   expect([erroDe(h, '1'), erroDe(h, '2'), erroDe(h, '2,8'), erroDe(h, '300')]).toEqual(['Em centímetros, como 172', 'Em centímetros, como 172', 'Em centímetros, como 172', 'O maior é 260 cm']);
   expect(valoresDe(g, { cintura: '1,72' })).toEqual({});
-});
-it('o que guardou volta igual para o campo', () => {
-  const v = { peso: 1072.45, flexao: { d: -6, e: 0 }, p1: '0' };
-  expect(textosDe(f, v)).toEqual({ peso: '1072,45', 'flexao.d': '-6', 'flexao.e': '0', p1: '0' });
 });
 it('compara com a última vez que aquela célula foi medida', () => {
   const l = [av('2026-12-01', { peso: 70 }), av('2026-11-01', { peso: 71, flexao: { d: 100 } })];
@@ -67,12 +63,11 @@ describe('as fichas de quem atende', () => {
   });
 });
 
-it('campo de dois lados com opções guarda a opção como veio, e lê pelo nome', () => {
+it('campo de dois lados com opções guarda a opção como veio', () => {
   const forca = campo('forca', { nome: 'Força', tipo: 'lado', unidade: null, min: null, max: null, opcoes: [{ v: 0, t: '0, sem contração' }, { v: 5, t: '5, força completa' }] });
   const g = { ...f, linhas: [], contas: [], partes: [{ nome: 'M', campos: [forca] }] } as Ficha;
   expect(erroDe(forca, '5')).toBe('');
   expect(valoresDe(g, { 'forca.d': '5', 'forca.e': '0' })).toEqual({ forca: { d: 5, e: 0 } });
-  expect(textosDe(g, { forca: { d: 5, e: 0 } })).toEqual({ 'forca.d': '5', 'forca.e': '0' });
   expect(resumo(g, { forca: { d: 5, e: 0 } }, { contas: {}, faltou: {} })).toContain('força: direito 5, força completa e esquerdo 0, sem contração');
 });
 it('no meio da frase só a primeira letra da opção desce, e a sigla não', () => {

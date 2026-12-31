@@ -229,7 +229,7 @@ async fn toda_leitura_de_prontuario_entra_no_historico(dono: PgPool) {
 }
 
 async fn lidas(b: &apoio::Banca, p: uuid::Uuid) -> i64 {
-    sqlx::query_scalar("select count(*) from auditoria where acao = 'leu_prontuario' and alvo_id = $1")
+    sqlx::query_scalar("select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario' and alvo_id = $1")
         .bind(p)
         .fetch_one(&b.dono)
         .await

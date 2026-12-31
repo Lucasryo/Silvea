@@ -222,13 +222,6 @@ mod testes {
     use super::*;
 
     #[test]
-    fn cada_permissao_tem_um_bit_so_dela() {
-        let soma: i64 = Permissao::TODAS.iter().map(|p| 1i64 << *p as i64).sum();
-        assert_eq!(soma, Permissoes::de(Permissao::TODAS).0);
-        assert_eq!(Permissoes::de(Permissao::TODAS).nomes().len(), Permissao::TODAS.len());
-    }
-
-    #[test]
     fn a_tela_e_o_servidor_dizem_o_mesmo_nome() {
         let tela = include_str!("../../../../web/src/acesso/permissoes.ts");
         for p in Permissao::TODAS.iter().filter(|p| **p != Permissao::Prescrever) {

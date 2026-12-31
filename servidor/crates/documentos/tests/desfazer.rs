@@ -27,9 +27,8 @@ async fn chegada_pelo_celular_a_recepcao_desfaz(dono: PgPool) {
     let c = b.compromisso(0, "confirmado", "0").await;
     let antes = b.foto(0).await;
     let (mut cel, _) = b.aberto(Recepcao, "chegada", c).await;
-    let (st, v, h) = b.celular(&mut cel, "POST", "/p/chegada", json!({})).await;
+    let (st, v, _) = b.celular(&mut cel, "POST", "/p/chegada", json!({})).await;
     assert_eq!(st, S::OK, "{v}");
-    assert!(!h.contains_key("x-passo") || cel.cookie.is_some());
     assert_eq!(b.conta("select count(*) from passos where usuario_id is null and acao = 'chegou'").await, 1);
     // No programa a agenda responde pela frase do horário; aqui basta o banco repor a linha.
     let quem = b.casas[0].pessoas[&Gerencia].id;

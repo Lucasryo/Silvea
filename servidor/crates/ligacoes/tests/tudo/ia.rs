@@ -127,7 +127,10 @@ async fn um_programa_de_hoje_se_apresenta_e_le(dono: PgPool) {
     let l = v["itens"].as_array().unwrap();
     assert_eq!(l.len(), 3, "{v}");
     assert_eq!((&l[0]["o_que"], &l[0]["situacao"]), (&json!("Leitura da agenda"), &json!("errada")));
-    assert!(l.iter().all(|x| x["ms"].is_i64()) && !v.to_string().contains("9000"));
+    assert!(
+        l.iter().all(|x| x["ms"].is_i64())
+            && !["90000-0001", "900000001"].iter().any(|x| v.to_string().contains(x))
+    );
     let ias = m.gerencia("GET", "/ligacoes/ia", Value::Null).await;
     let rota = format!("/ligacoes/registro?chave={}", ias["itens"][0]["id"].as_str().unwrap());
     assert_eq!(m.gerencia("GET", &rota, Value::Null).await["itens"].as_array().unwrap().len(), 3);

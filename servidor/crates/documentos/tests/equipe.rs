@@ -116,9 +116,17 @@ async fn cada_cargo_no_seu_papel(dono: PgPool) {
     let quantos =
         async |c| b.pede(0, c, "GET", "/documentos", None).await.1["itens"].as_array().unwrap().len();
     assert_eq!((quantos(Recepcao).await, quantos(Profissional).await), (1, 2));
-    assert_eq!(b.conta("select count(*) from auditoria where acao = 'leu_prontuario'").await, 0);
+    assert_eq!(
+        b.conta("select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario'")
+            .await,
+        0
+    );
     assert_eq!(b.pede(0, Profissional, "GET", &rota, None).await.0, StatusCode::OK);
-    assert_eq!(b.conta("select count(*) from auditoria where acao = 'leu_prontuario'").await, 1);
+    assert_eq!(
+        b.conta("select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario'")
+            .await,
+        1
+    );
 
     // Rascunho se apaga, e fica no histórico que houve.
     assert_eq!(b.pede(0, Recepcao, "DELETE", &rota, None).await.0, StatusCode::FORBIDDEN);

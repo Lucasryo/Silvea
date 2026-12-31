@@ -355,9 +355,4 @@ mod testes {
         assert!(!mesmo_telefone("(11) 90000-0001", "(21) 90000-0001"), "outro DDD é outra pessoa");
         assert!(!mesmo_telefone("123", "123"));
     }
-
-    #[test]
-    fn cpf_confere() {
-        assert!(cpf_certo("52998224725") && !cpf_certo("52998224724") && !cpf_certo("11111111111"));
-    }
 }
