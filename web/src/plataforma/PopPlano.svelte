@@ -63,6 +63,8 @@
   const poe = (id: string, c: Escrito): Promise<Plano> => pede<Plano>('PUT', `/plataforma/planos/${id}`, c, { repete: false });
   async function guarda(fecha: () => void): Promise<void> {
     const id = p?.id ?? slugDe(nome);
+    // O Desfazer se toca com a janela já fechada, e aí `p` não existe mais.
+    const era = p;
     if (!p && planos.some((x) => x.id === id)) return void (erro = 'Já existe um plano com este nome.');
     indo = true;
     erro = '';
@@ -70,7 +72,7 @@
       const g = await poe(id, { versao: p?.versao ?? 0, nome: nome.trim(), preco: v!, usuarios_ate: n, pessoa_a_mais: mais, fora, para: para.trim(), resolve: resolve.trim() });
       onplano(g);
       fecha();
-      avisos.mostra(p ? `Plano ${g.nome} mudado${g.no_site ? ', e o site já mostra' : ''}.` : `Plano ${g.nome} criado.`, p ? () => void poe(id, { versao: g.versao, nome: p.nome, preco: p.preco, usuarios_ate: p.usuarios_ate, pessoa_a_mais: p.pessoa_a_mais, fora: p.fora, para: p.para ?? '', resolve: p.resolve ?? '' }).then(onplano, (e: unknown) => avisos.ruim(recado(e))) : undefined);
+      avisos.mostra(era ? `Plano ${g.nome} mudado${g.no_site ? ', e o site já mostra' : ''}.` : `Plano ${g.nome} criado.`, era ? () => void poe(id, { versao: g.versao, nome: era.nome, preco: era.preco, usuarios_ate: era.usuarios_ate, pessoa_a_mais: era.pessoa_a_mais, fora: era.fora, para: era.para ?? '', resolve: era.resolve ?? '' }).then(onplano, (e: unknown) => avisos.ruim(recado(e))) : undefined);
     } catch (e) {
       erro = recado(e);
     }

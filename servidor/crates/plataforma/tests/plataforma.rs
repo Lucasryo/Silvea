@@ -318,6 +318,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "recursos",
         "recursos_clinica",
         "recursos_pedidos",
+        "silvea_dados",
         "site_banners",
     ];
     assert_eq!(le, espera);
