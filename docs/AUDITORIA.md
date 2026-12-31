@@ -14,11 +14,11 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | A foto do sistema lia o dia inteiro de pulsos para dizer desde quando cada servidor está na versão. Com um mês guardado, de 750 ms para 2 ms. | `plataforma`: `a_foto_le_o_dia_poucas_vezes` |
 | Uma página de pagamento sendo guardada e outra sendo pedida seguravam as duas tabelas em ordem trocada, e o banco derrubava uma. | `plataforma`: `dois_aparelhos_nao_se_trancam` |
 | O painel mudava o valor no fornecedor, um aviso chegava no meio, e o que mudou não ficava escrito aqui. | `plataforma`: `o_que_o_painel_mudou_la_fica_escrito_aqui` |
-
-## Clínica, até a migração 0167
 | Com o banco fora do ar, o site não descansava depois da primeira falha: cada visita esperava até um segundo e meio, uma atrás da outra, em vez de mostrar logo o que já sabia | `a_pagina_sai_com_o_que_esta_no_painel` |
 | Um caractere que o banco não guarda, num aviso de erro da tela, derrubava os outros erros do mesmo instante, e a lista de erros do painel ficava sem eles. Com o banco fora do ar por um momento, também se perdiam. | `nucleo`: `nada_de_ninguem_passa`; `plataforma`: `tela_conta_que_quebrou_sem_levar_ninguem`, `sem_o_banco_o_que_deu_errado_espera` |
 | Os pedidos e as falhas do minuto em que o banco saía do ar sumiam da tela do sistema, que mostrava calma na hora do problema. | `plataforma`: `sem_o_banco_o_minuto_volta_para_a_conta` |
+
+## Clínica, até a migração 0167
 
 | O que acontecia | Prova |
 |---|---|
@@ -29,6 +29,7 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | Geladeira trocada por outra de mesmo nome entrava na pasta da vigilância no quadro da antiga, com a faixa de temperatura errada | `geladeira_trocada_por_outra_de_mesmo_nome_tem_o_seu_quadro` |
 | Paciente com duas visitas no mesmo dia aparecia com as contas abertas nas duas linhas da saída, e a soma do que falta receber dobrava | `duas_visitas_no_dia_nao_dobram_o_que_falta` |
 | O mesmo serviço duas vezes na ficha ou na tabela de preços do convênio dava erro interno, sem dizer o que corrigir | `financeiro`: `convenios.rs` |
+| "Ok" no campo O que foi feito de uma ocorrência dava erro interno. Agora a tela diz que falta contar o que foi feito. | `vigilancia`: `vigilancia.rs` |
 
 ## Sistema inteiro, até a migração 0110
 
