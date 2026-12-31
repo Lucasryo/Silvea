@@ -87,7 +87,10 @@
     padding: 0 7px 7px;
     transition: background-color 180ms, border-color 180ms;
   }
+  /* A soma de um mês grande desce para a linha de baixo, em vez de sair da coluna. */
   .cabeca {
+    flex-wrap: wrap;
+    row-gap: 0;
     width: 100%;
     min-height: 44px;
     padding: 4px 6px;
