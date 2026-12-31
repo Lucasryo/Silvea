@@ -116,6 +116,9 @@
   .pares li + li {
     border-top: 1px solid var(--linha);
   }
+  .lado {
+    overflow-wrap: anywhere;
+  }
   .lado a {
     font-size: 15px;
     font-weight: 600;

@@ -329,6 +329,10 @@
     margin-left: 0 !important;
   }
   @media (max-width: 760px) {
+    /* A idade separa dois nomes iguais: o nome quebra de linha antes de ela sumir. */
+    .nome {
+      white-space: normal;
+    }
     .nome span {
       display: inline !important;
       margin-left: 8px !important;

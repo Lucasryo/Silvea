@@ -328,6 +328,9 @@
     border-bottom: 1px solid var(--linha);
     transition: opacity 200ms;
   }
+  aside li b {
+    display: block;
+  }
   aside li.zero {
     opacity: 0.6;
   }

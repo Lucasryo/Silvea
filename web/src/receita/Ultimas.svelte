@@ -78,10 +78,12 @@
   h2 {
     font-size: 16px;
   }
-  .remedios {
-    max-width: 340px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  @media (min-width: 761px) {
+    td.remedios.remedios {
+      width: 50%;
+      min-width: 160px;
+      max-width: 0;
+    }
   }
   .nada {
     padding: 22px 18px;

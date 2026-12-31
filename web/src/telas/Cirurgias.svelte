@@ -159,6 +159,7 @@
   }
   td b {
     font-weight: 600;
+    white-space: normal;
   }
   .vazia {
     padding: 34px 28px;
