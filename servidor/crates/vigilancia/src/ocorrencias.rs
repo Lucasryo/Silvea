@@ -148,13 +148,18 @@ async fn do_item(tx: &mut Tx, resposta: Uuid, item: &str) -> Resposta<String> {
     Ok(frase.trim_end().chars().take(500).collect())
 }
 
+/// "Ok" não conta o que foi feito, e o banco também recusa.
+fn feito(acao: String) -> Resposta<String> {
+    exige_texto(acao, 3, 1000, "O que foi feito")
+}
+
 pub async fn cria(
     State(app): State<App>,
     Quem(s): Quem,
     Corpo(c): Corpo<Nova>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
     rotina(&app, &s).await?;
-    let acao = crate::tipos::texto(c.acao, 1000, "O que foi feito")?;
+    let acao = c.acao.filter(|a| !a.trim().is_empty()).map(feito).transpose()?;
     let id = c.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
     let (o_que, origem) = match (c.resposta_id, &c.item) {
@@ -219,6 +224,7 @@ pub async fn muda(
 ) -> Resposta<Json<Value>> {
     rotina(&app, &s).await?;
     let (muda_acao, acao) = troca(c.acao, 1000, "O que foi feito")?;
+    let acao = acao.map(feito).transpose()?;
     let mut tx = app.tx(&s).await?;
     let antes = uma(&mut tx, &s, id).await?;
     if !antes["conferida"].is_null() {

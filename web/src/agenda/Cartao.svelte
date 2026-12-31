@@ -122,9 +122,12 @@
     padding-block: 0;
     align-items: center;
   }
-  .linha small,
   .linha b {
     flex: 0 1 auto;
+  }
+  /* Faltou lugar, encolhe a hora, que a régua já diz. O nome é o último. */
+  .linha small {
+    flex: 0 999 auto;
   }
   b {
     display: block;

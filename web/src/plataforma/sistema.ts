@@ -62,4 +62,6 @@ export function lembrete(f: Fatura, hoje: Dia, nomeMes: string): string {
   const quando = d ? `venceu ${d === 1 ? 'ontem' : `há ${d} dias`}` : `vence no dia ${Number(f.vence.slice(8))}`;
   return `${f.responsavel.split(' ')[0]}, tudo bem? A mensalidade da Silvea da ${f.nome}, de ${nomeMes}, no valor de ${reais(f.valor)}, ${quando}. Se já pagou, me mande o comprovante, por favor.`;
 }
+/** `11900000000` se lê `(11) 90000-0000`. O que não tem dez ou onze números fica como veio. */
+export const telefone = (t: string): string => t.replace(/^(\d\d)(\d{4,5})(\d{4})$/, '($1) $2-$3');
 export const conversa = (telefone: string, texto: string): string => `https://wa.me/${telefone.length <= 11 ? '55' : ''}${telefone}?text=${encodeURIComponent(texto)}`;

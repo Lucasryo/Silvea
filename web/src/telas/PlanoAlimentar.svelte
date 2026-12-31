@@ -14,6 +14,7 @@
   import { somaDias } from '../nucleo/tempo';
   import { semAcento } from '../nucleo/texto';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
+  import DeHoje from '../pecas/DeHoje.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
 
@@ -51,7 +52,7 @@
 {:else}
   <div class="pagina pilha">
     <h1 class="so-leitor">Planos alimentares</h1>
-    <div class="quem"><AchaPaciente rotulo="De quem é o plano" onescolhe={(p) => p && (pop = { q: 'novo', paciente: p.id, nome: p.nome_social ?? p.nome })} /></div>
+    <div class="quem"><AchaPaciente rotulo="De quem é o plano" onescolhe={(p) => p && (pop = { q: 'novo', paciente: p.id, nome: p.nome_social ?? p.nome })} /><DeHoje onescolhe={(p) => (pop = { q: 'novo', paciente: p.id, nome: p.nome })} /></div>
     {#if usos.length}<section><h2>Em uso agora</h2>{#each usos as u (u.id)}<div class="l"><button class="abre" onclick={() => rota.vai(`/plano/${u.id}`)}><b>{u.paciente.nome}</b> <span>{u.nome}</span></button><span class={{ perto: u.situacao === 'valendo' && u.ate !== null && u.ate <= somaDias(sessao.hoje, 7) }}>{u.situacao === 'rascunho' ? 'rascunho, falta pôr para valer' : u.ate ? ate(u.ate, sessao.hoje) : 'sem data para acabar'}</span></div>{/each}</section>{/if}
     {#if modelos.length}<section><h2>Modelos da clínica</h2>{#each modelos as m (m.id)}<div class="l"><button class="abre" onclick={() => rota.vai(`/plano/${m.id}`)}><b>{m.nome}</b></button><span>{m.kcal ? `${escreve(m.kcal, 0)} kcal` : ''}</span><button class="bt solto" onclick={() => tira(m)}>Tirar</button></div>{/each}</section>{/if}
     <section>

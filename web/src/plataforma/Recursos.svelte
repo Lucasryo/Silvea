@@ -17,11 +17,12 @@
   import { dizAlcance, dizMapa, seAdministra, type Recurso } from './recursos';
 
   /** Cada recurso e em quais clínicas ele está. Tocar abre onde se libera, empresta e para. */
-  const { abre = null, onmexeu }: { abre?: string | null; onmexeu: () => void } = $props();
+  const { abre = null, pedidos = false, onmexeu }: { abre?: string | null; /** Chega no que alguém pediu. */ pedidos?: boolean; onmexeu: () => void } = $props();
   let v = $state.raw<Recurso[] | null>(null);
   let casas = $state.raw<{ id: Id; nome: string }[]>([]);
   let erro = $state('');
-  let aba = $state<'todos' | 'pedidos' | 'parte' | 'nenhuma'>('todos');
+  // svelte-ignore state_referenced_locally
+  let aba = $state<'todos' | 'pedidos' | 'parte' | 'nenhuma'>(pedidos ? 'pedidos' : 'todos');
   let busca = $state('');
   // svelte-ignore state_referenced_locally
   let pop = $state.raw<{ id: string; de?: Origem } | null>(abre ? { id: abre } : null);

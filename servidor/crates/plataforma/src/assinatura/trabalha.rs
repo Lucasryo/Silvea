@@ -176,7 +176,7 @@ async fn uma(casa: &Casa, c: &Conta, clinica: Uuid) -> Resposta<()> {
         Ok(Err(Deu::La(f))) => Some(f.porque),
         Ok(Err(Deu::Aqui(e))) => {
             // O que falhou aqui também espera mais a cada vez: sem isso, uma clínica torta ocupa a fila inteira.
-            marca(casa, clinica, a.vez, true).await?;
+            marca(casa, clinica, a.vez, Some("o defeito é nosso, em Erros")).await?;
             return Err(e);
         }
         Err(_) => Some("quem cobra não respondeu a tempo".into()),
@@ -184,15 +184,15 @@ async fn uma(casa: &Casa, c: &Conta, clinica: Uuid) -> Resposta<()> {
     if let Some(porque) = &falha {
         tracing::warn!(%clinica, %porque, "quem cobra não respondeu direito");
     }
-    marca(casa, clinica, a.vez, falha.is_some()).await?;
+    marca(casa, clinica, a.vez, falha.as_deref()).await?;
     anota(casa, falha.as_deref()).await
 }
 
 /// Quando perguntar de novo. Se um aviso chegou enquanto se perguntava, a vez dele fica: a resposta pode ser velha.
-async fn marca(casa: &Casa, clinica: Uuid, vez: OffsetDateTime, falhou: bool) -> Resposta<()> {
-    if falhou {
+async fn marca(casa: &Casa, clinica: Uuid, vez: OffsetDateTime, porque: Option<&str>) -> Resposta<()> {
+    if porque.is_some() {
         sqlx::query(
-            "update assinaturas set falhas = least(falhas + 1, 1000), \
+            "update assinaturas set falhas = least(falhas + 1, 1000), falhou_porque = left($3, 200), \
                proxima_em = case when proxima_em = $2 \
                  then now() + least(interval '1 hour', interval '30 seconds' * power(2, least(falhas, 8))) else proxima_em end \
              where clinica_id = $1",
@@ -201,7 +201,7 @@ async fn marca(casa: &Casa, clinica: Uuid, vez: OffsetDateTime, falhou: bool) ->
         // Dia de cobrar também é de hora em hora. Sem nada a perguntar, a próxima vez fica longe: quem abre a página
         // de pagamento é que chama.
         sqlx::query(
-            "update assinaturas a set falhas = 0, proxima_em = case when a.proxima_em <> $2 then a.proxima_em else least( \
+            "update assinaturas a set falhas = 0, falhou_porque = $3, proxima_em = case when a.proxima_em <> $2 then a.proxima_em else least( \
                coalesce((select now() + case when t.criada_em > now() - interval '1 hour' then interval '20 seconds' \
                                              else interval '10 minutes' end \
                  from assinatura_tentativas t where t.clinica_id = a.clinica_id and t.situacao = 'aberta'), 'infinity'), \
@@ -218,6 +218,7 @@ async fn marca(casa: &Casa, clinica: Uuid, vez: OffsetDateTime, falhou: bool) ->
     }
     .bind(clinica)
     .bind(vez)
+    .bind(porque)
     .execute(&casa.banco)
     .await?;
     Ok(())

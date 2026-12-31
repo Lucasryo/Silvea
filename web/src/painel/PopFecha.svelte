@@ -122,7 +122,7 @@
               <span class="cresce"><b>{x.titulo}</b><small>{leu ? x.diz : 'Conferindo'}</small></span>
               <Icone nome={aberta === x.id ? 'cima' : 'baixo'} />
             </button>
-            {#if aberta === x.id && leu}
+            {#if (aberta === x.id || (x.id === 'devem' && saida.recebendo)) && leu}
               <div class="dentro">
                 {#if x.id === 'soltos'}
                   {#each soltos as c (c.id)}

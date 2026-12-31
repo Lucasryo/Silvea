@@ -13,6 +13,8 @@ export const quanto = (b: Balcao): Centavos => contas(b).reduce((s, c) => s + c.
 class Saida {
   itens = $state.raw<Saiu[]>([]);
   leu = $state(false);
+  /** A janela de receber saiu desta lista e está aberta. Quem pagou some da lista, e o recibo ainda está por dar: o cartão espera. */
+  recebendo = $state(false);
   #olham = 0;
   #para: (() => void) | undefined;
   #vez = 0;

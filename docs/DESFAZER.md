@@ -190,7 +190,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Dizer que a conta não se repete | `extrato.nao_repete` | Leve | A pergunta volta, e os vencimentos que tinham saído também | | |
 | Guardar a taxa combinada | `extrato.combinou` | Leve | A taxa de antes | | |
 | Conferir a gaveta | `caixa.conferiu_gaveta` | Leve | A conta sai da folha do dia, e a anterior volta | | |
-| Cancelar | `caixa.cancelou` | Forte | O lançamento volta como estava | | Mês fechado |
+| Cancelar | `caixa.cancelou` | Forte | O lançamento volta como estava, e as próximas que saíram junto também | | Mês fechado |
 | Devolver, tudo ou parte | `caixa.devolveu` | Forte | A devolução fica cancelada, e o pagamento volta a valer inteiro | As duas linhas | Mês fechado |
 | Corrigir a forma ou a taxa | `caixa.trocou_a_forma` | Motivo | A forma e a taxa de antes | | Mês fechado |
 | Dividir em formas | `caixa.dividiu` | Motivo | As partes saem, e fica o pagamento único | | Uma parte já foi devolvida |

@@ -11,7 +11,6 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Segmento from '../pecas/Segmento.svelte';
   import { agenda } from './estado.svelte';
-  import PopEspera from './PopEspera.svelte';
   import { deCadaDez, parado, parte, passo, perdidoMarcado, peso, pior, proximo, serve, soma, type Celula, type Mapa, type Olha } from './vaza';
 
   /**
@@ -144,7 +143,7 @@
   {:else}<div class="osso" aria-hidden="true"></div>{/if}
 </div>
 
-{#if pop}{#key pop}<PopEspera de={pop.de} cabe={pop.cabe} outro={pop.outro} onfecha={() => (pop = null)} onacha={() => {}} />{/key}{/if}
+{#if pop}{#key pop}{const x = $derived(pop)}{#await import('./PopEspera.svelte') then { default: PopEspera }}<PopEspera de={x.de} cabe={x.cabe} outro={x.outro} onfecha={() => (pop = null)} onacha={() => {}} />{/await}{/key}{/if}
 
 <style>
   .vaza {

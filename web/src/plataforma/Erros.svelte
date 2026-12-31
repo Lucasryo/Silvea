@@ -11,7 +11,9 @@
   import { deTempos } from '../pecas/novas/tempos.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import { filtroDe, ha, milhar, ORIGENS, type Erro, type EstadoErro, type Eu, type OrigemErro } from './console';
+  import { filtroDe, ha, milhar, type Erro, type EstadoErro, type Eu, type OrigemErro } from './console';
+  import { plural } from '../nucleo/texto';
+  import { tituloDe } from './explica';
   import Fio from './Fio.svelte';
 
   /** O mesmo defeito, mil vezes, é uma linha só. O que está aberto espera alguém; o que foi resolvido e aconteceu de novo volta sozinho. */
@@ -38,6 +40,9 @@
     }
   }
   deTempos(olha, 30_000);
+  /** Consulta demorada não é falha: fica no fim, fechada, para não esconder o que é. */
+  const falhas = $derived((v ?? []).filter((e) => !e.lento));
+  const lentas = $derived((v ?? []).filter((e) => e.lento));
   function abre(e: Event, id: string): void {
     de = origemDe(e);
     location.hash = `erros/${id}`;
@@ -59,19 +64,43 @@
   {#if erro}<p class="erro" role="alert">{erro} <button class="bt link" onclick={olha}>Tentar de novo</button></p>{/if}
   {#if !v}{#if !erro}<Osso n={6} alto={60} />{/if}
   {:else if !v.length}<Vazio titulo={acha.trim() ? `Nenhum erro com "${acha.trim()}"` : VAZIO[estado][0]} texto={acha.trim() ? '' : VAZIO[estado][1]} />
-  {:else}<Tabela nome="Erros" vez={v}>
+  {:else}
+    {#if falhas.length}{@render tabela('Erros', falhas)}{:else}<p class="so">{acha.trim() ? 'Só busca demorada.' : 'Nada falhou. Só teve busca demorada.'}</p>{/if}
+    {#if lentas.length}<details class="lentas" open={!!acha.trim()}><summary><b>{plural(lentas.length, 'busca demorada', 'buscas demoradas')}</b><span>A resposta chegou, só que devagar. Ninguém perdeu nada, e isto não abre alerta.</span></summary>{@render tabela('Buscas demoradas', lentas)}</details>{/if}
+  {/if}
+</div>
+{#snippet tabela(nome: string, l: Erro[])}<Tabela {nome} vez={l}>
       {#snippet alto()}<th>Erro</th><th class="larga">Últimas 24 horas</th><th class="num">Vezes</th><th class="num larga">Clínicas</th><th>Última vez</th><th class="larga">Com quem está</th>{/snippet}
-      {#snippet linhas()}{#each v! as e (e.id)}
-        <tr class="toca" data-id={e.id} onclick={naLinha((x) => abre(x, e.id))}><td class="um"><button class="nomeia" onclick={(x) => abre(x, e.id)}><b class="corta">{e.titulo}</b><small class="corta">{#if e.voltou_em}<i class="atencao">Voltou</i>{:else if e.novo}<i>Novo</i>{/if}{ORIGENS[e.origem]}, {e.onde}</small></button></td>
+      {#snippet linhas()}{#each l as e (e.id)}
+        <tr class="toca" data-id={e.id} onclick={naLinha((x) => abre(x, e.id))}><td class="um"><button class="nomeia" onclick={(x) => abre(x, e.id)}><b class="corta">{tituloDe(e)}</b><small class="corta">{#if e.voltou_em}<i class="atencao">Voltou</i>{:else if e.novo}<i>Novo</i>{/if}{e.titulo}</small></button></td>
           <td class="larga"><Fio v={e.horas} nome="{e.horas.reduce((a, b) => a + b, 0)} vezes em 24 horas" /></td><td class="num dois">{milhar(e.vezes)}</td><td class="num larga">{e.clinicas || ''}</td><td class="quatro apagado">{ha(e.ultima)}</td><td class="larga">{e.dono?.nome ?? ''}</td></tr>
       {/each}{/snippet}
-    </Tabela>{/if}
-</div>
+    </Tabela>{/snippet}
 {#if aberto}{#await import('./PopErro.svelte') then { default: PopErro }}{#key aberto}<PopErro id={aberto} {de} {eu} {planos} onmudou={olha} onfecha={() => (location.hash = 'erros')} />{/key}{/await}{/if}
 
 <style>
   .filtros {
     margin-bottom: 14px;
+  }
+  .so {
+    padding: 8px 0 18px;
+    color: var(--tinta-2);
+  }
+  .lentas {
+    margin-top: 20px;
+    border-top: 1px solid var(--linha);
+  }
+  summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    padding: 14px 4px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  summary span {
+    color: var(--tinta-2);
   }
   .nomeia {
     display: block;

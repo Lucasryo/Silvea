@@ -19,7 +19,7 @@ pub struct Dia(#[serde(with = "dia")] pub Date);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, sqlx::Type)]
 #[serde(transparent)]
 #[sqlx(transparent)]
-pub struct Hora(#[serde(with = "time::serde::rfc3339")] pub OffsetDateTime);
+pub struct Hora(#[serde(with = "nucleo::hora")] pub OffsetDateTime);
 
 /// Uma pessoa, uma origem ou um plano: o id e como se chama.
 #[derive(Debug, Clone, Serialize, Deserialize)]

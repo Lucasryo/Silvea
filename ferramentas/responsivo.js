@@ -16,6 +16,8 @@ const mede = (dedo) => {
   const nome = (e) => `${e.tagName.toLowerCase()}.${[...e.classList].filter((c) => !c.startsWith('svelte-')).join('.')}`;
   const diz = (e) => `${nome(e)} "${(e.innerText || e.getAttribute('aria-label') || e.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
   if (document.documentElement.scrollWidth > L + 1) sai.add('rola de lado');
+  // Reticências servem para nome comprido. Nome curto cortado na lista é coluna espremida.
+  for (const e of raiz.querySelectorAll('td.um .nome')) if (e.checkVisibility() && (e.firstChild?.data ?? '').trim().length < 20 && (() => { const g = document.createRange(); g.selectNodeContents(e.firstChild); return g.getBoundingClientRect().right > e.getBoundingClientRect().right + 1; })()) sai.add('nome curto cortado: ' + diz(e.closest('table')?.caption ?? e).slice(0, 60));
   if (pop) { const carta = pop.querySelector('.carta-pop') || pop, c = carta.getBoundingClientRect(); if (c.left < -3 || c.right > L + 3 || c.top < -3 || c.bottom > innerHeight + 3) sai.add('janela maior que a tela');
     // O que não cabe na altura tem de rolar por dentro do cartão, senão o botão de baixo fica fora de alcance.
     for (const e of carta.querySelectorAll('button, input, a[href]')) { const r = e.getBoundingClientRect(); if (!r.height || !e.checkVisibility() || r.bottom <= c.bottom + 3) continue; let q = e.parentElement; while (q && q !== pop && !(/auto|scroll/.test(getComputedStyle(q).overflowY) && q.scrollHeight > q.clientHeight)) q = q.parentElement; if (!q || q === pop) { sai.add('fora de alcance na janela: ' + diz(e)); break; } } }
@@ -61,7 +63,7 @@ const mede = (dedo) => {
     if (JANELAS) await c.route('**/api/**', (r) => r.request().method() === 'GET' ? r.continue() : r.abort());
     const fila = [...TELAS];
     await Promise.all([0, 1, 2].map(async () => { const p = await c.newPage(); p.setDefaultTimeout(2500); p.setDefaultNavigationTimeout(20000);
-      const calma = async () => { await p.waitForTimeout(300); await p.waitForFunction(() => !document.querySelector('main .ossos, main [aria-busy=true]') && (document.querySelector('main')?.innerText.length ?? 0) > 20, null, { timeout: 5000 }).catch(() => {}); await p.waitForTimeout(150); };
+      const calma = async () => { await p.waitForTimeout(300); await p.waitForFunction(() => !document.querySelector('main .ossos, main [aria-busy=true]') && (document.querySelector('main')?.innerText.length ?? 0) > 20, null, { timeout: 5000 }).catch(() => {}); /* A segunda lista chega depois: só mede quando a tela parou de crescer. */ for (let i = 0, antes = -1, igual = 0; i < 16 && igual < 2; i++) { const n = await p.evaluate(() => document.querySelector('main')?.innerText.length ?? 0).catch(() => 0); igual = n === antes ? igual + 1 : 0; antes = n; await p.waitForTimeout(150); } };
       while (fila.length) { const t = fila.shift(), onde = `${slug} ${n} /${t}`; const abre = async () => { await p.goto(`${base}/${t}`); await calma(); };
         await abre(); if (!new URL(p.url()).pathname.startsWith('/' + t)) continue; telas++;
         if (DENTRO) { telas--;

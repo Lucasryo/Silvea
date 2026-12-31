@@ -80,7 +80,7 @@
   }
 </script>
 
-<Pop capa="preco" titulo={p ? `Plano ${p.nome}` : 'Plano novo'} sub={p ? (suas.length ? `${plural(suas.length, 'clínica está nele', 'clínicas estão nele')}. ${manda ? 'A mudança vale para todas, na hora.' : ''}` : 'Nenhuma clínica está nele.') : 'Nasce fora do site. Para vender por lá, ligue em Site, Planos.'} tipo="gaveta" {de} largura={520} {onfecha}>
+<Pop capa="preco" titulo={p ? `Plano ${p.nome}` : 'Plano novo'} sub={p ? (suas.length ? `${plural(suas.length, 'clínica está nele', 'clínicas estão nele')}. ${manda ? 'A mudança vale para todas, na hora.' : ''}` : 'Nenhuma clínica está nele.') : 'Nasce fora do site. Para vender por lá, ligue a chave dele em Planos e cupons.'} tipo="gaveta" {de} largura={520} {onfecha}>
   {#snippet children(fecha)}
     <form id="plano" onsubmit={(e) => { e.preventDefault(); void guarda(fecha); }}>
       {#if manda}

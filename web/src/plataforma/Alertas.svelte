@@ -14,6 +14,7 @@
   import Vazio from '../pecas/Vazio.svelte';
   import Canais from './Canais.svelte';
   import { duracaoDe, ha, pode, quando, SITUACOES, type Eu, type Incidente, type Incidentes, type SituacaoNota } from './console';
+  import { explica, tituloDe } from './explica';
   import Regras from './Regras.svelte';
 
   /** O que as regras acharam e o que alguém abriu. Fecha sozinho quando o sinal some; o que uma pessoa abriu, uma pessoa fecha. */
@@ -90,8 +91,9 @@
       {#if !vivos.length}<p class="calmo">Nada pede atenção agora.{#if v.contas.trinta}{' '}Em 30 dias, {plural(v.contas.trinta, 'incidente', 'incidentes')}{v.contas.graves ? `, ${plural(v.contas.graves, 'grave', 'graves')}` : ''}{v.contas.minutos ? `. Metade fechou em até ${plural(v.contas.minutos, 'minuto', 'minutos')}` : ''}.{/if}</p>{/if}
       {#each [vivos, fechados] as l, g (g)}{#if l.length}<section>{#if g}<h3>Já fecharam</h3>{/if}<ul>{#each l as i (i.id)}
         <li class={['inc sobe', { [i.nivel]: !i.fechou_em, sim: abre === i.id }]} id="inc-{i.id}">
-          <button class="alto" aria-expanded={abre === i.id} onclick={() => ((abre = abre === i.id ? null : i.id), (nota = ''), (situacao = i.notas[0]?.situacao ?? 'investigando'), (publica = i.publico))}><span class="cresce"><b>{i.titulo}</b><small>{i.texto}</small></span><span class="lado"><b>{i.fechou_em ? duracaoDe(i) : `há ${duracaoDe(i)}`}</b><small>{i.fechou_em ? quando(i.abriu_em) : i.assumido_por ? `Com ${i.assumido_por}` : 'Ninguém assumiu'}</small></span></button>
+          <button class="alto" aria-expanded={abre === i.id} onclick={() => ((abre = abre === i.id ? null : i.id), (nota = ''), (situacao = i.notas[0]?.situacao ?? 'investigando'), (publica = i.publico))}><span class="cresce"><b>{i.erro ? tituloDe(i.erro) : i.titulo}</b><small>{i.erro ? i.titulo : i.texto}</small></span><span class="lado"><b>{i.fechou_em ? duracaoDe(i) : `há ${duracaoDe(i)}`}</b><small>{i.fechou_em ? quando(i.abriu_em) : i.assumido_por ? `Com ${i.assumido_por}` : 'Ninguém assumiu'}</small></span></button>
           {#if abre === i.id}<div class="dentro">
+              {#if i.erro}{const x = $derived(explica(i.erro))}<p class="diz">{x.efeito} {x.faz}</p><p class="apoio">{i.texto}</p>{#if x.ir}<p><a class="bt" href="#{x.ir.h}">{x.ir.t}</a></p>{/if}{/if}
               {#if manda || i.erro_id || i.recurso}<div class="linha quebra">
                 {#if manda && !i.fechou_em}<button class={['bt', { tinta: !i.assumido_por }]} disabled={indo} onclick={() => muda(i, { assumir: !i.assumido_por }, i.assumido_por ? 'Ninguém está com ele agora.' : 'Está com você.')}>{i.assumido_por ? 'Largar' : 'Assumir'}</button>{/if}
                 {#if i.erro_id}<a class="bt" href="#erros/{i.erro_id}">Abrir o erro</a>{/if}

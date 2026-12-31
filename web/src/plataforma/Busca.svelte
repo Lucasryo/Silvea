@@ -4,9 +4,10 @@
   import { semAcento } from '../nucleo/texto';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import { tituloDe } from './explica';
   import { ACOES, TELAS } from './menu';
   import { posso } from './posso.svelte';
-  import { lugar, ORIGENS, type Erro } from './console';
+  import { lugar, type Erro } from './console';
 
   /** Um campo para o painel inteiro: o que fazer, tela, clínica, recurso, erro, e o código que a pessoa leu na tela dela. */
   interface Item { g: string; t: string; s: string; h: string }
@@ -27,15 +28,16 @@
     const t = semAcento(q.trim());
     // Do começo de uma palavra, e não do meio dela: "ipe" é a Ipê, não a Equipe.
     const casa = (s: string): boolean => ` ${semAcento(s)}`.includes(` ${t}`);
+    const telas = TELAS.filter((x) => !x.so || posso(x.so));
     const acoes = ACOES.filter((a) => posso(...a.de));
-    if (!t) return [...acoes.slice(0, 4).map((a) => ({ g: 'Fazer', t: a.t, s: '', h: a.h })), ...TELAS.map((x) => ({ g: 'Telas', t: x.t, s: '', h: `#${x.v}` }))];
+    if (!t) return [...acoes.slice(0, 4).map((a) => ({ g: 'Fazer', t: a.t, s: '', h: a.h })), ...telas.map((x) => ({ g: 'Telas', t: x.t, s: '', h: `#${x.v}` }))];
     return [
       ...(codigo ? [{ g: 'Pedido', t: `Código ${codigo[1]}-${codigo[2]}`.toUpperCase().replace('CÓDIGO', 'Código'), s: 'Achar o que aconteceu com a pessoa', h: lugar('registros', { busca: `${codigo[1]}-${codigo[2]}`, periodo: '30d' }) }] : []),
       ...casas.filter((c) => casa(c.nome)).slice(0, 6).map((c) => ({ g: 'Clínicas', t: c.nome, s: c.plano.nome, h: `#clinicas/${c.id}` })),
       ...acoes.filter((a) => casa(`${a.t} ${a.p}`)).map((a) => ({ g: 'Fazer', t: a.t, s: '', h: a.h })),
-      ...TELAS.filter((x) => casa(`${x.t} ${x.p ?? ''}`)).map((x) => ({ g: 'Telas', t: x.t, s: '', h: `#${x.v}` })),
+      ...telas.filter((x) => casa(`${x.t} ${x.p ?? ''}`)).map((x) => ({ g: 'Telas', t: x.t, s: '', h: `#${x.v}` })),
       ...recursos.filter((r) => casa(r.nome)).slice(0, 5).map((r) => ({ g: 'Recursos', t: r.nome, s: '', h: `#recursos/${r.id}` })),
-      ...erros.map((e) => ({ g: 'Erros', t: e.titulo, s: `${ORIGENS[e.origem]}, ${e.onde}`, h: `#erros/${e.id}` })),
+      ...erros.map((e) => ({ g: 'Erros', t: tituloDe(e), s: e.titulo, h: `#erros/${e.id}` })),
       { g: 'Registros', t: `Procurar "${q.trim()}" nos registros`, s: '', h: lugar('registros', { busca: q.trim(), periodo: '7d' }) },
       { g: 'Registros', t: `Procurar "${q.trim()}" na auditoria`, s: '', h: lugar('auditoria', { busca: q.trim() }) },
     ];

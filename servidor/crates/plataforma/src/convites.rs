@@ -171,7 +171,7 @@ async fn faz(casa: &Casa, tx: &mut Tx, q: &Quem, n: Novo) -> Resposta<Value> {
     if teste == Some(0) && !da_para_pagar(tx, &n.plano).await? {
         return Err(Erro::invalido(
             "falta_como_pagar",
-            "Para pagar antes de entrar, ligue a cobrança em Ligações e ponha o preço deste plano em Planos.",
+            "Para pagar antes de entrar, ligue a cobrança em Stripe e e-mail e ponha o preço deste plano em Planos.",
         ));
     }
     let d = json!({ "convite": id, "para": para, "plano": n.plano, "teste_dias": teste, "area": area, "usos": usos, "vale_dias": vale });

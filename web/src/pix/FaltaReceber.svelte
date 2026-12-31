@@ -16,6 +16,12 @@
   const vistos = $derived(todos ? saida.itens : saida.itens.slice(0, cabem));
   /** Fora da lista: quem acaba de pagar sai dela, e a janela ainda tem o recibo para dar. */
   let pop = $state.raw<{ id: Id; b: Balcao; de: Origem } | null>(null);
+  const abriu = $derived(pop !== null);
+  $effect(() => {
+    if (!abriu) return;
+    saida.recebendo = true;
+    return () => (saida.recebendo = false);
+  });
   async function mudou(id: Id): Promise<void> {
     void saida.busca();
     const b = await le<Balcao>(`/balcao/${id}`).catch(() => null);

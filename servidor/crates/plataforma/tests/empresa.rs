@@ -496,6 +496,7 @@ async fn clinica_pede_ajuda_e_a_silvea_responde(dono: PgPool) {
     // Na primeira tela: quem ninguém pegou e quem já devia ter resposta.
     let resumo = async || le(&b, &c, "/plataforma/resumo").await["chamados"].clone();
     assert_eq!(resumo().await, json!({ "novos_sem_dono": 1, "passaram_do_prazo": 0 }));
+    assert!(le(&b, &c, "/plataforma/resumo").await["chamado_da_vez"].is_string(), "um toque abre a conversa");
     roda(&b, "update ajuda_chamados set prazo_em = now() - interval '1 minute'").await;
     assert_eq!(resumo().await, json!({ "novos_sem_dono": 1, "passaram_do_prazo": 1 }));
 
@@ -761,6 +762,12 @@ async fn limite_do_plano_e_combinado_a_parte(dono: PgPool) {
         "{p}"
     );
     assert_eq!(perto().await, [b.casas[1].id.to_string()]);
+    // A lista, a ficha e o uso dizem o combinado, e não o número do plano.
+    let cabem = async |rota: &str| {
+        let l = le(&b, &c, rota).await;
+        l["itens"].as_array().unwrap().iter().find(|i| i["id"] == json!(a)).unwrap()["cabem"].as_i64()
+    };
+    assert_eq!((cabem("/plataforma/clinicas").await, cabem("/plataforma/uso").await), (Some(100), Some(100)));
     assert_eq!(pede(&b, &c, "PUT", &casa, Some(e)).await.0, S::CONFLICT);
     let sem = json!({ "versao": v["versao"], "limites": { "pessoas": { "teto": null, "ate": null, "motivo": "Piloto" } } });
     let (_, v) = pede(&b, &c, "PUT", &casa, Some(sem)).await;
@@ -833,6 +840,7 @@ async fn cada_papel_mexe_no_que_e_dele(dono: PgPool) {
         "tarefas-da-equipe",
         "limites/perto",
         "estrutura",
+        "venda",
     ] {
         le(&b, &c, &format!("/plataforma/{r}")).await;
     }
@@ -840,6 +848,22 @@ async fn cada_papel_mexe_no_que_e_dele(dono: PgPool) {
     // Do endereço da clínica, nada disto existe.
     let (st, _) = b.pede(0, Cargo::Gerencia, "GET", "/plataforma/financeiro", None).await;
     assert_eq!(st, S::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn plano_de_uma_pessoa_nasce_cheio_e_nao_pede_ninguem(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    sqlx::raw_sql(
+        "update usuarios u set ativo = false where id <> (select id from usuarios x where x.clinica_id = u.clinica_id order by id limit 1); \
+         update planos set limites = limites || '{\"pessoas\": 1}'",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let l = le(&b, &c, "/plataforma/limites/perto").await;
+    assert!(l["itens"].as_array().unwrap().iter().all(|i| i["id"] != "pessoas"), "{l}");
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

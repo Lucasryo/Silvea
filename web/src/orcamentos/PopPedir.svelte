@@ -12,7 +12,6 @@
   import type { Dia, Procedimento } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import type { Origem } from '../pecas/lugar';
-  import NovoPaciente from '../pecas/NovoPaciente.svelte';
   import Passo from '../pecas/Passo.svelte';
   import Pop from '../pecas/Pop.svelte';
   const { de, onfecha, onmudou }: { de: Origem; onfecha: () => void; onmudou: () => void } = $props();
@@ -58,7 +57,7 @@
 <Pop capa="papel" titulo="Pedir autorização" sub="Aqui fica o acompanhamento. O pedido em si é feito no canal do convênio." tipo="centro" largura={460} {de} {onfecha}>
   {#snippet children(fecha)}
     {#if nova !== null}
-      <NovoPaciente nome={nova} onpronto={(p) => { escolhe(p); nova = null; }} /><button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
+      {#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={nova} onpronto={(p) => { escolhe(p); nova = null; }} />{/await}<button class="bt solto todo" onclick={() => (nova = null)}>Voltar</button>
     {:else}<form class="pilha" onsubmit={(e) => manda(e, fecha)}>
       {#key paciente?.id}<AchaPaciente escolhido={paciente} foco={!paciente} onescolhe={escolhe} onnovo={sessao.pode('EditarPaciente') ? (n) => (nova = n) : undefined} />{/key}
       {#if convenios.length}<Chips nome="Convênio" opcoes={convenios.map((c) => ({ v: c.id, t: c.nome }))} valor={convenio} onmuda={(v) => (convenio = v)} />{:else if !erro}<p class="apoio">Nenhum convênio cadastrado. Inclua um em Serviços e preços.</p>{/if}

@@ -149,9 +149,13 @@ export interface ClinicaDaPlataforma {
   plano: { id: string; nome: string };
   /** O desconto que ainda vale. */
   desconto?: { valor: number; ate: Dia | null; motivo: string } | null;
+  /** Se pagou o mês, o que ficou de meses antes e os chamados que esperam a Silvea. Sem `mes`, ainda não paga. */
+  em_dia?: { mes: { situacao: 'paga' | 'perdoada' | 'aberta'; em: Dia | null; vence: Dia } | null; sozinha: boolean; /** O cartão de quem assina não passou. */ recusou?: boolean; antes: { meses: number; valor: Centavos; desde: Dia } | null; chamados: number } | null;
   responsavel: string;
   desde: Dia;
   usuarios: number;
+  /** Quantas pessoas cabem hoje, já com o que foi combinado só com ela. Nulo é sem limite. */
+  cabem?: number | null;
   /** Quantas pessoas ela paga além das do plano, e quanto isso soma por mês, no preço do dia da compra. */
   a_mais: number;
   a_mais_valor: Centavos;

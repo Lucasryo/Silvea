@@ -42,7 +42,7 @@
           <label class="campo"><span>Dias grátis</span><input class="entrada" type="number" min="0" max="90" required disabled={!manda} bind:value={v.teste_dias} /></label>
           {#if v.porta === 'aberta'}<label class="campo"><span>Clínicas por dia, no máximo</span><input class="entrada" type="number" min="1" max="500" disabled={!manda} bind:value={v.por_dia} /></label>{/if}
         </div>
-        <p class="apoio">{v.teste_dias ? `A clínica usa ${plural(v.teste_dias, 'dia', 'dias')} sem pagar. No fim nada é cobrado sozinho.` : 'Zero é pagar antes de entrar: a clínica só começa depois do primeiro pagamento.'}{#if !v.teste_dias && v.porta === 'aberta'}{' '}Isso pede a cobrança ligada, em Ligações, e o preço deste plano, em Planos. Sem os dois, quem chega só consegue pedir para entrar.{/if}</p>
+        <p class="apoio">{v.teste_dias ? `A clínica usa ${plural(v.teste_dias, 'dia', 'dias')} sem pagar. No fim nada é cobrado sozinho.` : 'Zero é pagar antes de entrar: a clínica só começa depois do primeiro pagamento.'}{#if !v.teste_dias && v.porta === 'aberta'}{' '}Isso pede a cobrança ligada, em Stripe e e-mail, e o preço deste plano, em Planos. Sem os dois, quem chega só consegue pedir para entrar.{/if}</p>
       {/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {#if manda}<button class="bt tinta todo" disabled={indo || !mudou || !Number.isInteger(v.teste_dias)} onclick={() => guarda(fecha)}>{v.porta === 'fechada' ? 'Fechar a porta' : v.porta === 'fila' ? 'Receber pedidos' : 'Abrir a porta'}</button>

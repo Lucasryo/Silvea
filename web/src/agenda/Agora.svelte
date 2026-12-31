@@ -77,7 +77,7 @@
       {:else}<p>Nenhuma sala ocupada.</p>{/each}
     </section>
   {/if}
-  {#if saida.itens.length && visao.dia === sessao.hoje}
+  {#if (saida.itens.length || saida.recebendo) && visao.dia === sessao.hoje}
     <section>
       <h2>Falta receber<span>{saida.itens.length}</span></h2>
       <FaltaReceber cabem={4} onabre={(id, o) => { const c = agenda.comps.get(id); if (c) onabre(c, o); }} />
