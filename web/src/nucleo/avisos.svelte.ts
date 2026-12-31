@@ -60,10 +60,12 @@ class Avisos {
       if (this.#dito === meu) this.#dito = null;
     }
   }
+  /** Já de saída, nada segura: parado no meio, o recado ficaria invisível por cima dos botões. */
   segura(): void {
-    clearTimeout(this.#t);
+    if (!this.saindo) clearTimeout(this.#t);
   }
   segue(): void {
+    if (this.saindo) return;
     clearTimeout(this.#t);
     this.#t = setTimeout(() => this.fecha(), this.atual?.acao || this.atual?.tom === 'ruim' ? 8000 : 5000);
   }
