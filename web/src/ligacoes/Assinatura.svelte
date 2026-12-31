@@ -102,6 +102,11 @@
     if (pagou) rota.vai(location.pathname, true);
     if (pagou === 'sim') void confere();
     else if (pagou === 'nao') volta = 'sem';
+    // Voltou da página onde se cancela e se troca o cartão: o que está guardado aqui é de antes.
+    if (rota.parametros.has('conferir')) {
+      rota.vai(location.pathname, true);
+      void pergunta().catch(() => {});
+    }
     // Voltou pela seta do navegador, ou pagou em outra janela: a tela que ficou aqui pode estar velha.
     const chegou = (): void => {
       if (document.hidden || volta === 'conferindo') return;
