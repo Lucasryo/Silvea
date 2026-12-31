@@ -2,10 +2,11 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const { le } = vi.hoisted(() => ({ le: vi.fn() }));
-vi.mock('../nucleo/api', async (o) => ({ ...(await o<object>()), le }));
+const { le, pede } = vi.hoisted(() => ({ le: vi.fn(), pede: vi.fn() }));
+vi.mock('../nucleo/api', async (o) => ({ ...(await o<object>()), le, pede }));
 
 import { passos } from '../desfazer/passos.svelte';
+import { ErroApi } from '../nucleo/api';
 import type { Fio } from '../nucleo/aovivo';
 import { aoVivo, sessao } from '../nucleo/sessao.svelte';
 import type { Compromisso, Eu } from '../nucleo/tipos';
@@ -139,6 +140,23 @@ it.each<[string, Partial<Compromisso>]>([
   servidor = [r('Nair Coelho'), r('Elza Prado')];
   expect(await rele(h({ versao: 2, ...mais }))).toBe(1);
   expect(texto()).toContain('Elza Prado');
+});
+it.each([
+  ['a resposta se perdeu, e a repetição é recusada por versão antiga', 'versao_antiga'],
+  ['outra pessoa levou o mesmo horário ao mesmo lugar antes', 'horario_ocupado'],
+])('mudou de profissional aqui, e %s: o aviso relê', async (_, codigo) => {
+  await rele(h());
+  let recusa = (): void => {};
+  pede.mockImplementationOnce(() => new Promise((__, nao) => (recusa = () => nao(new ErroApi(409, codigo, 'Alguém mudou antes.')))));
+  const indo = agenda.move('h1', { inicio: h().inicio, profissional_id: 'd2' });
+  await passa(0);
+  expect(agenda.comps.get('h1')?.profissional_id).toBe('d2');
+  servidor = [r('Nair Coelho'), r('Elza Prado')];
+  expect(await rele(h({ versao: 2, profissional_id: 'd2' }))).toBe(1);
+  expect(texto()).toContain('Elza Prado');
+  le.mockImplementation(async (url: string) => (url.includes('/compromissos/') ? h({ versao: 2, profissional_id: 'd2' }) : { itens: servidor }));
+  recusa();
+  await indo;
 });
 it('horário que esta tela não conhecia: relê', async () => {
   expect(await rele(h({ versao: 2, situacao: 'confirmado' }))).toBe(1);

@@ -148,7 +148,8 @@ class Agenda {
   aplica(c: Compromisso, aoVivoMesmo = false): void {
     const ja = this.comps.get(c.id);
     if (ja && ja.versao >= c.versao) return;
-    if (ja && ja.versao + 1 === c.versao && ja.paciente.id === c.paciente.id && ja.profissional_id === c.profissional_id && ja.inicio === c.inicio) this.#parados.add(c);
+    // Palpite de quem mexeu aqui não conta: já está no lugar novo, e o horário pareceria não ter saído dele.
+    if (ja && !this.#palpites.has(ja) && ja.versao + 1 === c.versao && ja.paciente.id === c.paciente.id && ja.profissional_id === c.profissional_id && ja.inicio === c.inicio) this.#parados.add(c);
     this.comps.set(c.id, c);
     // A falta voltou atrás: não há mais o que oferecer a quem não veio.
     if (this.faltou?.id === c.id && c.situacao !== 'faltou') this.faltou = null;
