@@ -6,10 +6,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 silvea=${SILVEA_PROGRAMA:-servidor/target/release/silvea}
 
+# Sem o commit de antes não há prova, e passar calado parece prova.
 if ! git cat-file -e "${ANTES:-nada}^{commit}" 2>/dev/null; then
-  echo "::notice::Ramo novo, sem commit de antes para comparar."
-  exit 0
+  echo "::error::O commit de antes (${ANTES:-nenhum}) não existe aqui. Traga o histórico inteiro ou diga outro em ANTES."
+  exit 1
 fi
+# A main pode ter andado depois que o ramo saiu: o antes deste ramo é de onde ele saiu.
+ANTES=$(git merge-base "$ANTES" HEAD)
 
 # O primeiro envio do produto para a main vem por cima do protótipo, que não tinha banco.
 if [ -z "$(git ls-tree "$ANTES" -- banco/migracoes)" ]; then

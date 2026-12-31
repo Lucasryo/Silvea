@@ -34,7 +34,8 @@ jobs:
         with: { node-version: 22 }
       # O que as skills de auditoria ensinam a procurar e uma máquina sabe conferir. Cada achado diz arquivo, linha e conserto.
       - run: node ferramentas/ci/confere.mjs
-        env: { ANTES: "${{ github.event.pull_request.base.sha || github.event.before }}" }
+        # Num ramo, compara com a main, e não com o envio anterior: migração mexida três envios atrás continua à vista.
+        env: { ANTES: "${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'origin/main' }}" }
       # Regra que parou de pegar é pior do que regra nenhuma: cada uma é quebrada de propósito, na memória.
       # Junto, a fila dos comandos pesados e a prova avulsa dos agentes.
       - run: node --test ferramentas/ci/prova.test.mjs ferramentas/ci/vez.test.mjs ferramentas/ci/provaAvulsa.test.mjs
@@ -184,7 +185,7 @@ jobs:
       - name: Por cima do banco de antes
         env:
           SILVEA_BANCO: "postgres://silvea_admin:dev@localhost/antes"
-          ANTES: ${{ github.event.pull_request.base.sha || github.event.before }}
+          ANTES: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || 'origin/main' }}
         run: ../.github/migra-por-cima.sh
 
       - name: Carga curta

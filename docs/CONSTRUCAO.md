@@ -67,6 +67,8 @@ Nada entra na `main` com vermelho. `.github/workflows/ci.yml` corre em paralelo,
 7. **Segurança**: dependência com falha conhecida e segredo no código.
 8. **Telas** (`telas.yml`): sobe o sistema com os exemplos e passa pela clínica de cada profissão, no computador e no celular, com `volta.js` e `responsivo.js`. São seis máquinas, cada uma com um terço das pessoas, e nela os dois roteiros correm ao mesmo tempo. As capturas ficam guardadas só quando falha. Toda noite, na `main`, vão os outros tamanhos, as janelas e a consulta aberta.
 
+Ramo `claude/` roda só no envio, sem a `main` junto, e o pedido de junção não repete. As migrações dele se comparam sempre com a `main`, e não com o envio anterior. Antes de juntar, traga a `main` para o ramo, envie e espere "Tudo verde" nesse último commit; se ela andou depois disso, repita. Android e Ponte só olham os arquivos deles, e por isso rodam nos dois.
+
 Programa do Ubuntu num trabalho se instala por `ferramentas/ci/pacotes.sh`, que guarda os pacotes: o espelho às vezes anda tão devagar que segura uma máquina por minutos.
 
 ### Regra nova

@@ -25,14 +25,8 @@ export function abre(sobre = {}, antes = '') {
     tem: (f) => todos.includes(f),
     acha: (r) => todos.filter((f) => r.test(f)),
     linhas: (f) => le(f).split('\n'),
-    /** As migrações do commit de antes, ou nada quando não há com que comparar. */
-    migracoesDeAntes: () => {
-      try {
-        return antes ? git('ls-tree', '--name-only', antes, 'banco/migracoes/').split('\n').filter(Boolean) : [];
-      } catch {
-        return [];
-      }
-    },
+    /** As migrações do commit de antes, ou nada quando ninguém disse qual é. O que não existe aqui derruba: calado, pareceria conferido. */
+    migracoesDeAntes: () => (antes ? git('ls-tree', '--name-only', antes, 'banco/migracoes/').split('\n').filter(Boolean) : []),
   };
 }
 
