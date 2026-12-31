@@ -15,6 +15,12 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | Uma página de pagamento sendo guardada e outra sendo pedida seguravam as duas tabelas em ordem trocada, e o banco derrubava uma. | `plataforma`: `dois_aparelhos_nao_se_trancam` |
 | O painel mudava o valor no fornecedor, um aviso chegava no meio, e o que mudou não ficava escrito aqui. | `plataforma`: `o_que_o_painel_mudou_la_fica_escrito_aqui` |
 
+## Clínica, até a migração 0167
+
+| O que acontecia | Prova |
+|---|---|
+| Dois aparelhos recebendo ao mesmo tempo o resto de uma conta que o convênio pagou a menos: o mesmo dinheiro entrava duas vezes no caixa | `dois_aparelhos_recebem_o_resto_uma_vez_so` |
+
 ## Sistema inteiro, até a migração 0110
 
 ### Cuidado

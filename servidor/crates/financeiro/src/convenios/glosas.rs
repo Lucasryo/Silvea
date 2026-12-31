@@ -17,7 +17,7 @@ use papel::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{FromRow, types::Json as J};
+use sqlx::{FromRow, postgres::PgQueryResult, types::Json as J};
 use uuid::Uuid;
 
 use super::{
@@ -247,7 +247,7 @@ pub async fn muda(
                     contesta_ate = coalesce($6, case when $5 is null then g.contesta_ate \
                       else prazo_de(g.clinica_id, $5, v.contestar_em, v.dias_uteis, v.cai_no_util) end), \
                       versao = g.versao + 1 \
-                 from convenios v where v.id = g.convenio_id and g.id = $1",
+                 from convenios v where v.id = g.convenio_id and g.id = $1 and g.versao = $7",
             )
             .bind(id)
             .bind(m.motivo)
@@ -255,8 +255,10 @@ pub async fn muda(
             .bind(recurso)
             .bind(soube)
             .bind(m.contesta_ate)
+            .bind(antes.versao)
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map(|r| uma_so(&r))??;
             registra(&mut tx, &s, "corrigiu", id, json!({})).await?;
         }
         "recorrer" => {
@@ -268,13 +270,15 @@ pub async fn muda(
                  g.recurso), \
                     responde_ate = prazo_de(g.clinica_id, $2, v.responde_em, v.dias_uteis, v.cai_no_util), \
                     versao = g.versao + 1 \
-                 from convenios v where v.id = g.convenio_id and g.id = $1",
+                 from convenios v where v.id = g.convenio_id and g.id = $1 and g.versao = $4",
             )
             .bind(id)
             .bind(dia)
             .bind(recurso)
+            .bind(antes.versao)
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map(|r| uma_so(&r))??;
             registra(&mut tx, &s, "recorreu", id, json!({ "dia": dia, "valor": antes.valor })).await?;
         }
         "recuperar" => {
@@ -304,13 +308,15 @@ pub async fn muda(
             }
             sqlx::query(
                 "update glosas set situacao = 'perdida', respondida_em = $2, texto = coalesce($3, \
-             texto), versao = versao + 1 where id = $1",
+             texto), versao = versao + 1 where id = $1 and versao = $4",
             )
             .bind(id)
             .bind(dia)
             .bind(porque)
+            .bind(antes.versao)
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map(|r| uma_so(&r))??;
             registra(&mut tx, &s, "perdeu", id, json!({ "valor": antes.valor })).await?;
         }
         "reabrir" => {
@@ -323,12 +329,14 @@ pub async fn muda(
             }
             sqlx::query(
                 "update glosas set situacao = case when recorreu_em is null then 'aberta' else \
-             'recorrida' end, respondida_em = null, versao = versao + 1 where id = $1",
+             'recorrida' end, respondida_em = null, versao = versao + 1 where id = $1 and versao = $2",
             )
             .bind(id)
+            .bind(antes.versao)
             .execute(&mut *tx)
             .await
-            .map_err(|e| traduz(e.into()))?;
+            .map_err(|e| traduz(e.into()))
+            .map(|r| uma_so(&r))??;
             registra(&mut tx, &s, "reabriu", id, json!({})).await?;
         }
         _ => return Err(Erro::invalido("acao_invalida", "Este passo não existe.")),
@@ -337,6 +345,11 @@ pub async fn muda(
     sqlx::query("select avisa('glosa', $1, $2)").bind(id).bind(g.versao).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(g))
+}
+
+/// Outro aparelho deu o mesmo passo enquanto este esperava a vez: nada fica, nem a entrada no caixa que já tinha nascido.
+fn uma_so(r: &PgQueryResult) -> Resposta<()> {
+    if r.rows_affected() == 1 { Ok(()) } else { Err(Erro::VersaoAntiga) }
 }
 
 async fn registra(tx: &mut Tx, s: &Sessao, acao: &'static str, id: Uuid, d: Value) -> Resposta<()> {
@@ -400,16 +413,17 @@ async fn volta_o_que_faltou(
     .await?;
     sqlx::query(
         "update glosas set situacao = 'recuperada', recuperado = $2, lancamento_id = $3, ajuste_id \
-     = $4, respondida_em = $5, versao = versao + 1 where id = $1",
+     = $4, respondida_em = $5, versao = versao + 1 where id = $1 and versao = $6",
     )
     .bind(g.id)
     .bind(valor)
     .bind(lancamento)
     .bind(ajuste)
     .bind(dia)
+    .bind(g.versao)
     .execute(&mut **tx)
-    .await?;
-    Ok(())
+    .await
+    .map(|r| uma_so(&r))?
 }
 
 /// `GET /glosas/{id}/papel`: a carta de contestação, pronta para assinar.
