@@ -131,6 +131,11 @@
     .lista li > :is(.pilula, .bt, .etiqueta) {
       order: 2;
     }
+    .conta {
+      order: 3;
+      min-width: 0;
+      margin-left: auto;
+    }
   }
   .fora b {
     color: var(--tinta-2);

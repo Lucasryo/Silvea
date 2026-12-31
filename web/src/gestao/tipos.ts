@@ -154,6 +154,8 @@ export interface ClinicaDaPlataforma {
   responsavel: string;
   desde: Dia;
   usuarios: number;
+  /** Quantas pessoas cabem hoje, já com o que foi combinado só com ela. Nulo é sem limite. */
+  cabem?: number | null;
   /** Quantas pessoas ela paga além das do plano, e quanto isso soma por mês, no preço do dia da compra. */
   a_mais: number;
   a_mais_valor: Centavos;
