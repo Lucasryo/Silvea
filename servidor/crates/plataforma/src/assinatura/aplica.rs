@@ -589,11 +589,13 @@ async fn faturas(tx: &mut Tx, clinica: Uuid, foto: &Foto) -> Resposta<()> {
         }
         // O que uma pessoa perdoou ou já deu como pago fica como ela deixou.
         sqlx::query(
-            "insert into plataforma_faturas as f (clinica_id, mes, situacao, valor, em, como) \
-             values ($1, $2, 'paga', $3, $4, $5) \
+            "insert into plataforma_faturas as f (clinica_id, mes, situacao, valor, em, como, pela_cobranca) \
+             values ($1, $2, 'paga', $3, $4, $5, $3) \
              on conflict (clinica_id, mes) do update set situacao = 'paga', em = excluded.em, \
                valor = excluded.valor + case when $6 and f.situacao = 'paga' then f.valor else 0 end, \
-               como = excluded.como, versao = f.versao + 1 where f.situacao = 'aberta' or ($6 and f.situacao = 'paga') \
+               pela_cobranca = excluded.valor + case when $6 and f.situacao = 'paga' then f.pela_cobranca else 0 end, \
+               como = case when $6 and f.situacao = 'paga' and f.pela_cobranca = 0 then f.como else excluded.como end, \
+               versao = f.versao + 1 where f.situacao = 'aberta' or ($6 and f.situacao = 'paga') \
                  or ($7 and f.situacao = 'perdoada')",
         )
         .bind(clinica)
@@ -635,13 +637,13 @@ async fn guarda(tx: &mut Tx, clinica: Uuid, f: &Fatura, paga_em: Option<Date>) -
 }
 
 /// Entrou e saiu de novo. Devolver foi escolha da Silvea, e a clínica não fica devendo; contestar no banco deixa o mês em
-/// aberto até alguém ganhar.
+/// aberto até alguém ganhar. O que uma pessoa anotou à mão, como o Pix de antes de assinar, não veio por aqui e fica.
 async fn saiu(tx: &mut Tx, clinica: Uuid, mes: Date, f: &Fatura) -> Resposta<()> {
     sqlx::query(
         "update plataforma_faturas set valor = case when valor > $3 then valor - $3 else valor end, \
            situacao = case when valor > $3 then 'paga' else $4 end, em = case when valor > $3 then em end, \
-           como = case when valor > $3 then como end, versao = versao + 1 \
-         where clinica_id = $1 and mes = $2 and situacao = 'paga'",
+           como = case when valor > $3 then como end, pela_cobranca = pela_cobranca - $3, versao = versao + 1 \
+         where clinica_id = $1 and mes = $2 and situacao = 'paga' and pela_cobranca >= $3",
     )
     .bind(clinica)
     .bind(mes)

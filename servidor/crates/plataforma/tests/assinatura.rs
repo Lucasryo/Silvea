@@ -8,7 +8,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode as S},
 };
-use comum::{banca, codigo, contrata, stripe::Stripe};
+use comum::{banca, codigo, contrata, entra, stripe::Stripe};
 use nucleo::Cargo::{Gerencia, Profissional, Recepcao};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -694,6 +694,84 @@ async fn dinheiro_que_volta_sai_do_recebido(dono: PgPool) {
     confere(&b).await;
     assina(&b, &s, 0, "rede").await;
     assert_eq!(do_mes(&b).await, ("paga".into(), 300, true));
+}
+
+/// O mês pago por fora, antes de assinar. A forma não diz de onde veio: "Cartão" também se escreve à mão.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn devolver_o_cartao_nao_tira_o_que_se_anotou_a_mao(dono: PgPool) {
+    let (b, s) = cena(dono).await;
+    let painel = entra(&b).await;
+    let anota = async |valor: i64, como: &str| {
+        let mes: String = um(
+            &b,
+            "select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM') from clinicas where id = $1",
+        )
+        .await;
+        let r = format!("/plataforma/cobranca/{}/{mes}", b.casas[0].id);
+        let versao: i32 =
+            um(&b, "select coalesce(max(versao), 0) from plataforma_faturas where clinica_id = $1").await;
+        let corpo = json!({ "situacao": "paga", "valor": valor, "como": como, "versao": versao });
+        let (st, _, v) = b.pede_cru("painel", Some(&painel), "PUT", &r, Some(corpo)).await;
+        assert_eq!(st, S::OK, "{v}");
+    };
+    for como in ["Pix", "Cartão"] {
+        anota(150, como).await;
+        let a = assina(&b, &s, 0, "clinica").await;
+        let f = s.faturas(&a)[0].clone();
+        s.contesta(&f, "needs_response");
+        confere(&b).await;
+        assert_eq!(do_mes(&b).await, ("paga".into(), 150, true), "{como}: contestou o cartão");
+        s.contesta(&f, "won");
+        confere(&b).await;
+        s.devolve(&f);
+        confere(&b).await;
+        assert_eq!(do_mes(&b).await, ("paga".into(), 150, true), "{como}: devolveu o cartão");
+        assert_eq!(um::<String>(&b, "select como from plataforma_faturas where clinica_id = $1").await, como);
+        s.cancela(&a);
+        confere(&b).await;
+    }
+}
+
+/// O que já estava gravado antes da marca: o mês que a cobrança pagou, o que uma pessoa pagou à mão, e o que a migração de
+/// antes perdoou por engano.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_marca_chega_ao_que_ja_estava_gravado(dono: PgPool) {
+    let (b, _) = cena(dono).await;
+    roda(
+        &b,
+        "insert into plataforma_faturas (clinica_id, mes, situacao, valor, em, como) select id, m::date, s, v, e::date, c \
+         from clinicas, (values ('2026-05-01', 'paga', 200, '2026-05-03', 'Cartão'), ('2026-06-01', 'paga', 150, '2026-06-02', 'Pix'), \
+           ('2026-07-01', 'perdoada', 150, null, null), ('2026-08-01', 'perdoada', 200, null, null)) x(m, s, v, e, c)",
+    )
+    .await;
+    roda(
+        &b,
+        "insert into assinatura_faturas (clinica_id, fora, valor, situacao, de, ate, paga_em) select id, 'in_' || x.de, 200, s, \
+           x.de::date, x.de::date + 30, x.de::date from clinicas, (values ('2026-05-03', 'paga'), ('2026-06-03', 'paga'), ('2026-07-03', 'devolvida'), \
+           ('2026-08-03', 'devolvida')) x(de, s)",
+    )
+    .await;
+    roda(
+        &b,
+        "insert into plataforma_historico (id, usuario_id, acao, clinica_id, quando, detalhe) \
+         select gen_random_uuid(), (select id from plataforma_usuarios limit 1), 'marcou_mensalidade', c.id, (m || ' 15:00Z')::timestamptz, \
+           jsonb_build_object('mes', left(m, 8) || '01', 'situacao', s, 'valor', 150, 'como', f) \
+         from clinicas c, (values ('2026-05-01', 'aberta', null), ('2026-06-02', 'paga', 'Pix'), ('2026-07-02', 'paga', 'Cartão')) x(m, s, f)",
+    )
+    .await;
+    let (_, gravado) = include_str!("../../../../banco/migracoes/0168_dinheiro_do_fornecedor.sql")
+        .split_once("-- 2. ")
+        .unwrap();
+    let tudo = "select string_agg(concat_ws(' ', to_char(mes, 'MM'), situacao, valor, pela_cobranca, to_char(em, 'DD'), como), '; ' order by mes) \
+        from plataforma_faturas where clinica_id = $1";
+    // A segunda vez não acha mais nada para acertar.
+    for _ in 0..2 {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("-- {gravado}"))).execute(&b.dono).await.unwrap();
+        assert_eq!(
+            um::<String>(&b, tudo).await,
+            "05 paga 200 200 03 Cartão; 06 paga 150 0 02 Pix; 07 paga 150 0 02 Cartão; 08 perdoada 200 0"
+        );
+    }
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

@@ -2,7 +2,7 @@
 
 Aqui só entra o que está certo ou já foi consertado. Achado só conta com prova: um teste que falhava, ou a medida. Foram duas passadas em 25/12/2026, com as skills de `.claude/skills`: esta, no sistema inteiro até a migração 0110, e a primeira, até a 0088, mais abaixo.
 
-## Assinatura e painel, até a migração 0166
+## Assinatura e painel, até a migração 0168
 | O que acontecia | Prova |
 |---|---|
 | A clínica em dia no cartão aparecia atrasada no painel entre o dia combinado e o dia da cobrança. | `0166_mensalidade_de_quem_assina.sql`; `plataforma`: `quem_paga_no_cartao_vence_no_dia_do_cartao` |
@@ -17,6 +17,7 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | Com o banco fora do ar, o site não descansava depois da primeira falha: cada visita esperava até um segundo e meio, uma atrás da outra, em vez de mostrar logo o que já sabia | `a_pagina_sai_com_o_que_esta_no_painel` |
 | Um caractere que o banco não guarda, num aviso de erro da tela, derrubava os outros erros do mesmo instante, e a lista de erros do painel ficava sem eles. Com o banco fora do ar por um momento, também se perdiam. | `nucleo`: `nada_de_ninguem_passa`; `plataforma`: `tela_conta_que_quebrou_sem_levar_ninguem`, `sem_o_banco_o_que_deu_errado_espera` |
 | Os pedidos e as falhas do minuto em que o banco saía do ar sumiam da tela do sistema, que mostrava calma na hora do problema. | `plataforma`: `sem_o_banco_o_minuto_volta_para_a_conta` |
+| Devolver ou contestar o cartão tirava do recebido o mês que a clínica tinha pago por fora, antes de assinar. Cada mês agora guarda quanto veio da cobrança automática, e só isso sai. | `0168_dinheiro_do_fornecedor.sql`; `plataforma`: `devolver_o_cartao_nao_tira_o_que_se_anotou_a_mao`, `a_marca_chega_ao_que_ja_estava_gravado` |
 
 ## Clínica, até a migração 0167
 
