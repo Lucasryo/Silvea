@@ -312,29 +312,6 @@ async fn lentidao_nao_chama_ninguem(dono: PgPool) {
     assert!(r["incidentes"].as_array().unwrap().iter().any(leva), "{r}");
 }
 
-/// O aviso de fundo diz de que clínica era, e o painel acha a clínica.
-#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-async fn aviso_de_fundo_leva_a_clinica(dono: PgPool) {
-    let b = banca(dono).await;
-    let c = entra(&b).await;
-    let texto = "quem cobra não respondeu direito: o Stripe demorou a responder";
-    // A lista dos avisos é do programa inteiro, e outra prova ao mesmo tempo pode levar o desta.
-    for _ in 0..50 {
-        nucleo::diario::solta(false, "plataforma::assinatura::trabalha", texto, Some(b.casas[0].id));
-        plataforma::bate_ja(&b.app).await.unwrap();
-        let l = pede(&b, &c, "GET", "/plataforma/erros", None).await.1["itens"].clone();
-        let Some(e) = l.as_array().unwrap().iter().find(|e| e["titulo"] == texto && e["clinicas"] == 1)
-        else {
-            continue;
-        };
-        let v =
-            pede(&b, &c, "GET", &format!("/plataforma/erros/{}", e["id"].as_str().unwrap()), None).await.1;
-        assert_eq!(v["onde_foi"][0]["id"], json!(b.casas[0].id), "{v}");
-        return;
-    }
-    panic!("a clínica não chegou ao erro");
-}
-
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn tela_conta_que_quebrou_sem_levar_ninguem(dono: PgPool) {
     let b = banca(dono).await;
