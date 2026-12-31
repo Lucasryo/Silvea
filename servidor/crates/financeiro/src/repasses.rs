@@ -25,7 +25,8 @@ use crate::{
     tipos::{Dia, Hora, Lista, Mes, Nome, NomeDoBanco, com_historico, escrita, motivo, traduz},
 };
 
-const PAGINA: u8 = 100;
+/// Quem abre estas linhas precisa do mês inteiro da pessoa. Quem atende muito passa de trezentas.
+const PAGINA: u16 = 500;
 /// Quantas linhas sem regra vão no resumo. O resto aparece conforme as regras nascem.
 const SEM_REGRA: usize = 20;
 
