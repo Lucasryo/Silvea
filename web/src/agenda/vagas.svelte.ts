@@ -14,6 +14,11 @@ export interface Aberta {
   chamados: Chamado[];
 }
 
+const ocupa = (c: Compromisso): boolean => c.situacao !== 'cancelado' && c.situacao !== 'faltou';
+/** O pedaço da agenda que o horário toma. Quem desmarcou ou faltou não toma nenhum. */
+const lugar = (c: Compromisso): string => (ocupa(c) ? `${c.profissional_id} ${c.inicio} ${c.fim}` : '');
+const entrou = (c: Compromisso, v: Aberta): boolean => ocupa(c) && c.profissional_id === v.profissional_id && Date.parse(c.inicio) < Date.parse(v.fim) && Date.parse(c.fim) > Date.parse(v.inicio);
+
 /** As vagas que a clínica ainda não preencheu. São as mesmas para toda a equipe, e quem as guarda é o servidor. */
 class Vagas {
   itens = $state.raw<Aberta[]>([]);
@@ -23,13 +28,16 @@ class Vagas {
   pop = $state.raw<{ id: Id | null; de: Origem | undefined } | null>(null);
   #t: ReturnType<typeof setTimeout> | undefined;
   #solta: (() => void)[] = [];
+  #vez = 0;
+  /** A última leitura chegou inteira e nenhuma está a caminho: só assim dá para dizer que um aviso não muda a lista. */
+  #certa = false;
+  /** De quem é a vaga que está para aparecer como nova. */
+  #saiu: Compromisso | null = null;
 
   liga(): void {
     if (this.#solta.length || !sessao.pode('EditarAgenda')) return;
     this.#solta = [
       aoVivo.ouve('mudou', (d) => (d as Mudou).tipo === 'vaga' && this.#logo()),
-      // Alguém entrou no lugar, ou saiu dele: a lista muda sem que a vaga em si mude.
-      aoVivo.ouve('compromisso', () => (this.itens.length ? this.#logo() : undefined)),
       aoVivo.ouve('recarregue', () => this.#logo()),
     ];
     void this.busca();
@@ -39,16 +47,42 @@ class Vagas {
     for (const f of this.#solta) f();
     this.#solta = [];
     this.itens = [];
-    this.nova = this.pop = null;
+    this.nova = this.pop = this.#saiu = null;
+    this.#vez++;
   }
+  /** Junta avisos seguidos e sorteia a espera: a equipe toda ouve junto. */
   #logo(): void {
     clearTimeout(this.#t);
-    this.#t = setTimeout(() => void this.busca(), 250);
+    this.#t = setTimeout(() => void this.busca(), 200 + Math.random() * 500);
+  }
+  /**
+   * Um horário mudou, aqui ou em outro aparelho: alguém entrou numa vaga, ou saiu de uma, sem que a vaga em si mude.
+   * Confirmar, chegar e atender não mudam o lugar de ninguém, e são quase todos os avisos do dia: esses não releem nada.
+   * `antes` é o horário como o servidor o contou da última vez, e falta quando a tela não sabe.
+   */
+  mexeu(antes: Compromisso | undefined, c: Compromisso): void {
+    if (!this.#solta.length) return;
+    if (this.#certa) {
+      if (!this.itens.length) return;
+      const parado = antes ? antes.versao < c.versao && lugar(antes) === lugar(c) : c.versao === 1 && !this.itens.some((v) => entrou(c, v));
+      // A vaga cuja hora passou sai da lista na leitura seguinte.
+      if (parado && this.itens.every((v) => Date.parse(v.inicio) > sessao.agora)) return;
+    }
+    this.#logo();
   }
   async busca(): Promise<void> {
+    clearTimeout(this.#t);
+    const vez = ++this.#vez;
+    this.#certa = false;
     try {
-      this.itens = (await le<Lista<Aberta>>('/agenda/abertas')).itens;
-      if (this.nova && !this.uma(this.nova)) this.nova = null;
+      const { itens } = await le<Lista<Aberta>>('/agenda/abertas');
+      if (vez !== this.#vez) return;
+      this.itens = itens;
+      this.#certa = true;
+      const c = this.#saiu;
+      this.#saiu = null;
+      if (c) this.nova = itens.find((v) => v.de.compromisso_id === c.id && Date.parse(v.inicio) === Date.parse(c.inicio))?.id ?? null;
+      else if (this.nova && !this.uma(this.nova)) this.nova = null;
     } catch {
       /* a lista de vagas não pode derrubar a agenda */
     }
@@ -56,11 +90,12 @@ class Vagas {
   uma(id: Id | null): Aberta | undefined {
     return this.itens.find((v) => v.id === id);
   }
-  /** Alguém saiu deste horário: mostra a vaga que nasceu dele, se nasceu. */
-  async abriu(c: Compromisso): Promise<void> {
+  /** Alguém saiu deste horário: mostra a vaga que nasceu dele, se nasceu. Quem soube pelo aviso espera a sua vez. */
+  abriu(c: Compromisso, peloAviso: boolean): void {
     if (!sessao.pode('EditarAgenda')) return;
-    await this.busca();
-    this.nova = this.itens.find((v) => v.de.compromisso_id === c.id && Date.parse(v.inicio) === Date.parse(c.inicio))?.id ?? null;
+    this.#saiu = c;
+    if (peloAviso) this.#logo();
+    else void this.busca();
   }
   #poe(v: Aberta): void {
     this.itens = this.itens.map((x) => (x.id === v.id && x.versao <= v.versao ? v : x));

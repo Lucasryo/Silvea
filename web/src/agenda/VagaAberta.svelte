@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { pal } from '../areas/palavras.svelte';
   import { zap } from '../comercial/regra';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -10,7 +11,7 @@
   import { plural, primeiro } from '../nucleo/texto';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Segmento from '../pecas/Segmento.svelte';
-  import { quemServe } from './candidatos';
+  import { Perto, quemServe } from './candidatos.svelte';
   import { agenda } from './estado.svelte';
   import { quemSao } from './quem.svelte';
   import { convite, type Cabe } from './vaga';
@@ -20,14 +21,12 @@
   interface Props { v: Aberta; minha: boolean; onpronto: () => void; onsai: () => void }
   const { v, minha, onpronto, onsai }: Props = $props();
   const CABEM = 6;
-  let lista = $state.raw<Cabe[] | null>(null);
   let indo = $state('');
   let tudo = $state(false);
-  const espera = $derived(agenda.espera);
-  $effect(() => {
-    void espera;
-    void quemServe(v).then((l) => (lista = l));
-  });
+  // svelte-ignore state_referenced_locally
+  const perto = new Perto(v.inicio);
+  onMount(() => perto.liga());
+  const lista = $derived(perto.leu ? quemServe(v, perto) : null);
   const chamado = (x: Cabe): Chamado | undefined => v.chamados.findLast((c) => c.paciente.id === x.paciente.id);
   /** Quem está respondendo primeiro, depois quem falta chamar. Quem recusou sai da frente. */
   const candidatos = $derived((lista ?? []).filter((x) => chamado(x)?.resposta !== 'recusou').sort((a, b) => Number(!chamado(a)) - Number(!chamado(b))));
