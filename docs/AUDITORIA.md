@@ -16,6 +16,7 @@ Aqui só entra o que está certo ou já foi consertado. Achado só conta com pro
 | O painel mudava o valor no fornecedor, um aviso chegava no meio, e o que mudou não ficava escrito aqui. | `plataforma`: `o_que_o_painel_mudou_la_fica_escrito_aqui` |
 
 ## Clínica, até a migração 0167
+| Com o banco fora do ar, o site não descansava depois da primeira falha: cada visita esperava até um segundo e meio, uma atrás da outra, em vez de mostrar logo o que já sabia | `a_pagina_sai_com_o_que_esta_no_painel` |
 
 | O que acontecia | Prova |
 |---|---|
