@@ -268,6 +268,9 @@
     translate: 0 -50%;
     pointer-events: none;
   }
+  .acha input:placeholder-shown {
+    text-overflow: ellipsis;
+  }
   .acha:focus-within kbd,
   .acha:has(input:not(:placeholder-shown)) kbd {
     display: none;
