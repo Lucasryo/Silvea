@@ -50,7 +50,7 @@
   {:else}
     <section class="alto">
       <h2 class={{ mal }}>{mal ? 'Algo precisa de você agora.' : fila.length ? `${plural(fila.length, 'coisa pede', 'coisas pedem')} você.` : 'Nada espera por você.'}</h2>
-      <p class="diz">{plural(r.hoje.pessoas, 'pessoa', 'pessoas')} de {plural(r.hoje.clinicas, 'clínica', 'clínicas')} usaram a Silvea hoje. {total} clínicas no total{r.clientes.implantacao ? `, ${r.clientes.implantacao} chegando` : ''}{r.clientes.suspensa ? `, ${plural(r.clientes.suspensa, 'suspensa', 'suspensas')}` : ''}.{#if erro} <span class="erro">Sem notícia nova: {erro}</span>{/if}</p>
+      <p class="diz">{plural(r.hoje.pessoas, 'pessoa', 'pessoas')} de {plural(r.hoje.clinicas, 'clínica', 'clínicas')} usaram a Silvea hoje. {total} clínicas no total{r.clientes.implantacao ? `, ${r.clientes.implantacao} chegando` : ''}{r.clientes.a_pagar ? `, ${r.clientes.a_pagar} no primeiro pagamento` : ''}{r.clientes.suspensa ? `, ${plural(r.clientes.suspensa, 'suspensa', 'suspensas')}` : ''}.{#if erro} <span class="erro">Sem notícia nova: {erro}</span>{/if}</p>
     </section>
 
     {#if fila.length}<section aria-label="O que pede você"><ul class="fila">{#each fila as f, i (f.h + f.t)}<li class={['sobe', f.tom]} style:--i={i}><a href="#{f.h}"><span class="cresce"><b>{f.t}</b><small>{f.s}</small></span><span class="faz">{f.faz}</span></a></li>{/each}</ul></section>{/if}

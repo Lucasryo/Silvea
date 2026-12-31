@@ -433,7 +433,10 @@ async fn quem_desiste_no_pagamento_devolve_a_vaga_e_nao_deve_nada(dono: PgPool) 
     roda(&b, "update contratos set dia_vence = 1, desde = current_date - 60").await;
     let (_, m) = painel(&b, &t, "GET", "/plataforma/cobranca", None).await;
     assert_eq!(m["itens"], json!([]), "{m}");
-    assert_eq!(painel(&b, &t, "GET", "/plataforma/resumo", None).await.1["atrasadas"], 0);
+    let (_, r) = painel(&b, &t, "GET", "/plataforma/resumo", None).await;
+    assert_eq!(r["atrasadas"], 0);
+    // E não foi suspensa por ninguém: a primeira tela conta à parte.
+    assert_eq!(r["clientes"], json!({ "a_pagar": 2 }));
 
     // Dias grátis seguram a vaga até o fim deles.
     roda(&b, "update cupom_usos set em = now() - interval '8 days'").await;

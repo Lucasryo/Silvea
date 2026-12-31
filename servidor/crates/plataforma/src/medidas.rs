@@ -359,7 +359,8 @@ pub async fn resumo(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>>
            'incidentes', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nivel', nivel, 'titulo', titulo, 'texto', texto, 'abriu_em', abriu_em, \
               'assumido', assumido_em is not null, 'erro', (select jsonb_build_object('titulo', e.titulo, 'onde', e.onde, 'origem', e.origem) \
                 from plataforma_erros e where e.id = erro_id)) order by nivel, abriu_em desc), '[]') from plataforma_incidentes where fechou_em is null), \
-           'clientes', (select coalesce(jsonb_object_agg(situacao, n), '{}') from (select situacao, count(*) as n from contratos group by 1) s), \
+           'clientes', (select coalesce(jsonb_object_agg(situacao, n), '{}') from ( \
+              select case when a_pagar and situacao = 'suspensa' then 'a_pagar' else situacao end as situacao, count(*) as n from contratos group by 1) s), \
            'paradas', (select count(*) from contratos k where k.situacao = 'ativa' and not exists (select 1 from plataforma_uso_dias d \
               where d.clinica_id = k.clinica_id and d.dia > current_date - 5)), \
            'pedidos', (select count(*) from recursos_pedidos where respondido_em is null), \
