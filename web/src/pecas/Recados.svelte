@@ -17,8 +17,8 @@
    */
   function desvia(): void {
     caixa.classList.remove('alto');
-    // O pé da consulta quebra em duas linhas quando há mais o que dizer: vale a altura que ele tem agora.
-    const topo = pe?.isConnected ? innerHeight - pe.getBoundingClientRect().top : 0;
+    // O pé da consulta quebra em duas linhas, e no celular a receita prende o Assinar: vale a altura que ele tem agora.
+    const topo = pe?.isConnected && getComputedStyle(pe).position === 'sticky' ? innerHeight - pe.getBoundingClientRect().top : 0;
     caixa.style.bottom = topo > 0 ? `${topo + 12}px` : '';
     const j = carta, r = caixa.getBoundingClientRect();
     caixa.classList.toggle('alto', Boolean(j && j.offsetTop + j.offsetHeight > r.top && j.offsetTop < r.bottom && j.offsetLeft < r.right && j.offsetLeft + j.offsetWidth > r.left));
@@ -28,7 +28,7 @@
   /** Sobe para a camada de cima, dentro da janela aberta: fora dela o recado aparece, mas não aceita toque. */
   function aloja(): void {
     const onde = palco(document.querySelectorAll('dialog'), document.activeElement) ?? casa;
-    const p = document.querySelector('footer.pe');
+    const p = document.querySelector('footer.pe, .pagina .assina');
     if (caixa.parentElement === onde && caixa.matches(':popover-open') && p === pe) return;
     pe = p;
     const foco = caixa.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
