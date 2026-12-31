@@ -66,13 +66,15 @@ async fn quem_precisava_voltar_e_nao_marcou(dono: PgPool) {
     assert_eq!(p.b.volta(0, Recepcao, passo, "desfazer").await.0, StatusCode::OK);
     assert_eq!(lista(0, Recepcao).await.1["itens"].as_array().unwrap().len(), 1);
     // Prazo longo: aparece no dia da visita, para marcar na saída, e volta quando faltarem 14 dias.
-    for (atras, n) in [(0, 1), (3, 0)] {
+    // Prazo vencido há mais de 180 dias só aparece se a visita é de hoje.
+    for (atras, prazo, n) in [(0, -200, 1), (3, -200, 0), (0, 45, 1), (3, 45, 0)] {
         sqlx::query(
             "update compromissos set inicio = now() - $2 * interval '1 day', fim = now() - $2 * interval '1 day' + interval '30 minutes', \
-                    retorno_em = (now() at time zone 'America/Sao_Paulo')::date + 45 where id = $1",
+                    retorno_em = (now() at time zone 'America/Sao_Paulo')::date + $3 where id = $1",
         )
         .bind(id)
         .bind(atras)
+        .bind(prazo)
         .execute(&p.b.dono)
         .await
         .unwrap();
