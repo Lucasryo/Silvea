@@ -18,6 +18,7 @@ COPY banco/migracoes /obra/banco/migracoes
 COPY banco/catalogo /obra/banco/catalogo
 # Os termos têm um texto só, o da página do site, e o programa sai com ele dentro.
 COPY web/src/vitrine/termos.json /obra/web/src/vitrine/termos.json
+COPY web/src/vitrine/termos-mudancas.json /obra/web/src/vitrine/termos-mudancas.json
 COPY servidor ./
 # As dependências ficam guardadas entre uma montagem e outra. O programa sai do guardado com a cópia.
 # O `touch` obriga a compilar de novo o que é nosso: pela data do arquivo, o cargo poderia entregar o programa velho.
