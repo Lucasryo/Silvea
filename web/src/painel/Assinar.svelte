@@ -17,7 +17,7 @@
 
   /** O que ficou sem assinar. A pessoa confere a lista, tira o que não quer, e um PIN só assina cada papel. */
   interface Papel { tipo: 'receita' | 'infusao' | 'documento'; id: Id; versao: number; titulo: string; dentro: string | null; quando: Instante; paciente: { id: Id; nome: string } }
-  interface Resposta { digital: boolean; aviso_certificado: string | null; itens: { id: Id; assinado: boolean; em_papel?: boolean; erro?: { mensagem: string } }[] }
+  interface Resposta { digital: boolean; aviso_certificado: string | null; itens: { id: Id; assinado: boolean; em_papel?: boolean; erro?: { codigo: string; mensagem: string } }[] }
   let itens = $state.raw<Papel[]>([]);
   let de = $state.raw<Origem | null>(null);
   const fora = new SvelteSet<Id>();
@@ -31,7 +31,9 @@
   $effect(() => void busca());
 
   async function assina(pin: string): Promise<void> {
-    const r = await pede<Resposta>('POST', '/assinar-lote', { pin, itens: vao.map(({ tipo, id, versao }) => ({ tipo, id, versao })) });
+    const r = await pede<Resposta>('POST', '/assinar-lote', { pin, itens: vao.map(({ tipo, id, versao }) => ({ tipo, id, versao })) }, { repete: true });
+    // Já estava assinado: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho.
+    r.itens = r.itens.map((i) => (i.erro?.codigo === 'assinada' || i.erro?.codigo === 'emitido' ? { id: i.id, assinado: true } : i));
     feito = { ...feito, ...Object.fromEntries(r.itens.map((i) => [i.id, i])) };
     aviso = porQueAMao(r.aviso_certificado);
     const n = r.itens.filter((i) => i.assinado).length;
