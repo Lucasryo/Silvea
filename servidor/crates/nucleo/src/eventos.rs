@@ -19,8 +19,10 @@ const CANAL: &str = "silvea";
 const FILA: usize = 256;
 /// Sem novidade por este tempo, confere se a conexão que ouve ainda está viva.
 const SILENCIO: Duration = Duration::from_secs(20);
+/// Quanto o banco tem para aceitar a escuta. Rede que emudece no meio do pedido o deixaria esperando para sempre, calado.
+const LIGAR: Duration = Duration::from_secs(10);
 /// Sem conseguir ouvir por este tempo, as telas buscam assim mesmo: o banco pode estar atendendo os pedidos, e a tela
-/// que diz Ao vivo ficaria parada no que tinha, sem prazo.
+/// que diz Ao vivo ficaria parada no que tinha, sem prazo. Só se confere entre duas tentativas: no pior caso, perto de 40.
 const SURDO: Duration = Duration::from_secs(30);
 
 /// Vai só o endereço da mudança, nunca o conteúdo: nome de paciente não passa por aqui.
@@ -135,7 +137,7 @@ pub async fn publica(tx: &mut Tx, clinica: Uuid, tipo: &str, id: Uuid, versao: i
 pub async fn ouve(app: App) {
     let mut surdo_desde = Instant::now();
     loop {
-        let parou = match liga(&app).await {
+        let parou = match liga(&app, LIGAR).await {
             Ok(l) => {
                 let parou = escuta(&app, l).await;
                 surdo_desde = Instant::now();
@@ -162,12 +164,17 @@ fn ouviu(certo: bool) {
     crate::diario::rodou("Avisar as telas ao vivo", 60, certo, Duration::ZERO);
 }
 
-async fn liga(app: &App) -> Result<PgListener, sqlx::Error> {
-    // Conexão própria: não gasta vaga do grupo que atende pedidos.
-    let mut l = PgListener::connect(&app.config.banco_url).await?;
-    // Caiu, volta na hora com a notícia. Sozinha, ela tentaria religar por 30 segundos com a memória velha valendo.
-    l.eager_reconnect(false);
-    l.listen(CANAL).await?;
+async fn liga(app: &App, prazo: Duration) -> Result<PgListener, sqlx::Error> {
+    let l = tokio::time::timeout(prazo, async {
+        // Conexão própria: não gasta vaga do grupo que atende pedidos.
+        let mut l = PgListener::connect(&app.config.banco_url).await?;
+        // Caiu, volta na hora com a notícia. Sozinha, ela tentaria religar por 30 segundos com a memória velha valendo.
+        l.eager_reconnect(false);
+        l.listen(CANAL).await?;
+        Ok::<_, sqlx::Error>(l)
+    })
+    .await
+    .map_err(|_| sqlx::Error::PoolTimedOut)??;
     ouviu(true);
     app.esquece_tudo();
     app.eventos.recarregam();
@@ -237,5 +244,42 @@ mod testes {
         drop(ra);
         ev.entrega(a, Aviso::Recarregue(1));
         assert_eq!(ev.salas().len(), 1, "sala vazia some");
+    }
+
+    /// Aceita a conexão como o Postgres e emudece no `listen`, que nunca tem resposta.
+    fn banco_que_emudece() -> (String, std::sync::mpsc::Receiver<()>) {
+        use std::io::{Read, Write};
+        let porta = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("postgres://a:b@{}/c?sslmode=disable", porta.local_addr().unwrap());
+        let (conta, chegou) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut fio, _) = porta.accept().unwrap();
+            let mut b = [0; 4096];
+            // Entra sem senha.
+            fio.read(&mut b).unwrap();
+            fio.write_all(b"R\0\0\0\x08\0\0\0\0").unwrap();
+            loop {
+                fio.write_all(b"Z\0\0\0\x05I").unwrap();
+                let n = fio.read(&mut b).unwrap();
+                if b[..n].windows(6).any(|p| p == b"LISTEN") {
+                    conta.send(()).unwrap();
+                    // Segura a conexão aberta até o outro lado desistir.
+                    while matches!(fio.read(&mut b), Ok(1..)) {}
+                    return;
+                }
+            }
+        });
+        (url, chegou)
+    }
+
+    #[tokio::test]
+    async fn escuta_que_o_banco_nao_responde_desiste_no_prazo() {
+        let (url, chegou) = banco_que_emudece();
+        let grupo = sqlx::PgPool::connect_lazy(&url).unwrap();
+        let app = App::novo(crate::Config::de_teste(url), grupo);
+        let ligou =
+            tokio::time::timeout(Duration::from_secs(5), liga(&app, Duration::from_millis(300))).await;
+        assert!(matches!(ligou.expect("ficou esperando para sempre"), Err(sqlx::Error::PoolTimedOut)));
+        chegou.recv_timeout(Duration::from_secs(5)).expect("parou antes da escuta");
     }
 }
