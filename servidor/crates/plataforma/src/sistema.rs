@@ -74,14 +74,16 @@ async fn minuto_a_minuto(casa: &Casa) {
         )
         .await;
         let agora = casa.app.limites.recusas();
-        anda(
+        let contou = anda(
             "Anotar a saúde",
             60,
             "não deu para anotar a saúde deste minuto",
-            bate(casa, &m, agora - recusas),
+            guarda_minuto(casa, m, agora - recusas),
         )
         .await;
-        recusas = agora;
+        if contou {
+            recusas = agora;
+        }
         if n.is_multiple_of(10) {
             anda("Fechar as contas do dia", 600, "não deu para fechar as contas do dia", fecha_dias(casa))
                 .await;
@@ -110,14 +112,28 @@ async fn minuto_a_minuto(casa: &Casa) {
     }
 }
 
-/// Faz, mede e deixa dito que rodou.
-async fn anda(nome: &'static str, cada_s: u32, falhou: &'static str, f: impl Future<Output = Resposta<()>>) {
+/// Faz, mede e deixa dito que rodou. Diz se deu certo.
+async fn anda(
+    nome: &'static str,
+    cada_s: u32,
+    falhou: &'static str,
+    f: impl Future<Output = Resposta<()>>,
+) -> bool {
     let t = Instant::now();
     let r = f.await;
     nucleo::diario::rodou(nome, cada_s, r.is_ok(), t.elapsed());
-    if let Err(e) = r {
+    if let Err(e) = &r {
         tracing::warn!(erro = %e, "{falhou}");
     }
+    r.is_ok()
+}
+
+async fn guarda_minuto(casa: &Casa, m: Minuto, recusas: u64) -> Resposta<()> {
+    let r = bate(casa, &m, recusas).await;
+    if r.as_ref().is_err_and(tropecos::passa) {
+        casa.app.medidas.volta(m);
+    }
+    r
 }
 
 /// O que foi contado até agora, já. Ao parar, para o último minuto não se perder.
@@ -125,7 +141,7 @@ pub async fn bate_ja(app: &App) -> Resposta<()> {
     let casa = Casa::nova(app);
     let mut m = app.medidas.tira();
     guarda_acessos(&casa, std::mem::take(&mut m.acessos)).await?;
-    bate(&casa, &m, 0).await?;
+    guarda_minuto(&casa, m, 0).await?;
     tropecos::guarda(&casa).await
 }
 /// A limpeza de cada hora, já. Para os testes não esperarem o relógio.
@@ -690,6 +706,25 @@ pub async fn sistema(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>
 mod testes {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[tokio::test]
+    async fn sem_o_banco_o_minuto_volta_para_a_conta() {
+        let url = "postgres://ninguem@127.0.0.1:1/nada";
+        let espera = std::time::Duration::from_millis(50);
+        let banco = sqlx::postgres::PgPoolOptions::new().acquire_timeout(espera).connect_lazy(url).unwrap();
+        let app = App::novo(nucleo::Config::de_teste(url.into()), banco);
+        let mut m = Minuto::default();
+        (m.pedidos, m.falhas) = (5, 3);
+        m.rotas.insert("GET /agenda".into(), Rota { pedidos: 5, falhas: 3, ..Rota::default() });
+        app.medidas.volta(m);
+        assert!(bate_ja(&app).await.is_err());
+        let m = app.medidas.tira();
+        assert_eq!(
+            (m.pedidos, m.falhas, m.rotas["GET /agenda"].falhas),
+            (5, 3, 3),
+            "a queda não some do painel"
+        );
+    }
 
     fn servidor(nome: &str, calado_min: i64, versao: &str) -> Servidor {
         Servidor {
