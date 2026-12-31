@@ -263,6 +263,46 @@ async fn resposta_do_pedido_de_ajuda_so_chega_a_clinica_que_pediu(dono: PgPool) 
     assert!(vizinha.quieta().await);
 }
 
+/// Rota só deste teste, fora da lista do servidor.
+const PARADA: &str = "/parada";
+
+/// A clínica paga com a tela já aberta. A conferência da conexão não pode devolver à memória a clínica de antes.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn tela_aberta_nao_devolve_a_clinica_velha(dono: PgPool) {
+    let p = palco(dono, SINAL).await;
+    let (app, dono) = (&p.b.app, &p.b.dono);
+    let (casa, quem) = (&p.b.casas[0], &p.b.casas[0].pessoas[&Cargo::Gerencia]);
+    let rotas = Router::new()
+        .route("/ao-vivo", get(ao_vivo))
+        .route_layer(axum::middleware::from_fn_with_state(app.clone(), nucleo::vigia::vigia))
+        .route(PARADA, get(|Quem(s): Quem| async move { s.clinica.suspensa.to_string() }))
+        .layer(Extension(p.prontos.clone()))
+        .with_state(app.clone());
+    let pede = |rota: &'static str| {
+        let pedido = Request::builder()
+            .uri(rota)
+            .header(HOST, format!("{}.localhost", casa.slug))
+            .header(header::COOKIE, format!("{COOKIE}={}", quem.token));
+        rotas.clone().oneshot(pedido.body(Body::empty()).unwrap())
+    };
+    let parada = || async {
+        axum::body::to_bytes(pede(PARADA).await.unwrap().into_body(), 10).await.unwrap() == "true"
+    };
+    let muda = |sim: bool| async move {
+        let sql = "update clinicas set suspensa = $2 where id = $1";
+        sqlx::query(sql).bind(casa.id).bind(sim).execute(dono).await.unwrap();
+        app.esquece(casa.id).await;
+    };
+    muda(true).await;
+    let mut tela = Aberta(pede("/ao-vivo").await.unwrap().into_body().into_data_stream());
+    assert!(parada().await);
+    muda(false).await;
+    app.esquece_pessoa(casa.id, quem.id).await;
+    // Dá à conexão a vez de conferir a sessão antes de qualquer pedido.
+    while !tela.quieta().await {}
+    assert!(!parada().await, "a clínica paga continuou parada na memória");
+}
+
 /// O navegador não conta comentário à tela. Com nome, ela percebe o fio que parou sem cair.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn o_sinal_de_vida_chega_a_tela(dono: PgPool) {
