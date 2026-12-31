@@ -132,7 +132,7 @@
   {#await import('./acesso/SenhaPropria.svelte') then { default: SenhaPropria }}<SenhaPropria eu={sessao.eu} />{/await}
 {:else if pronto && sessao.eu && sessao.clinica && (Casa || sessao.eu.a_pagar)}
   {#if montou || !parado.travada}{#if sessao.eu.a_pagar}{#await import('./ligacoes/PagaParaEntrar.svelte') then { default: PagaParaEntrar }}<PagaParaEntrar eu={sessao.eu} />{/await}{:else if Casa}<Casa telas={menu} atual={tela} eu={sessao.eu} clinica={sessao.clinica} />{/if}{/if}
-  {#if parado.travada}<Trava aberta={montou} />{/if}
+  {#if parado.travada || sessao.venceu}<Trava aberta={montou} />{/if}
 {:else if semClinica}
   <Vazio titulo="Não achamos esta clínica" texto={`Não há clínica em ${qual}.${resto.join('.')}. Confira o endereço no link que ela mandou para você entrar.`}>
     <a class="bt tinta" href={`${location.protocol}//${resto.join('.')}/#entrar`}>Escrever de novo</a>

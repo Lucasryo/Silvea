@@ -16,7 +16,7 @@ beforeEach(() => {
   ouvem.clear();
   quem = 'marina';
   atende = null;
-  vi.stubGlobal('document', { addEventListener: () => {}, hidden: false, title: '' });
+  vi.stubGlobal('document', { addEventListener: () => {}, querySelectorAll: () => [], hidden: false, title: '' });
   vi.stubGlobal('location', { pathname: '/pacientes/1', search: '', replace: (u: string) => void foi.push(u) });
   vi.stubGlobal('history', { pushState: () => {}, replaceState: () => {} });
   vi.stubGlobal('addEventListener', (t: string, f: never) => void ouvem.set(t, [...(ouvem.get(t) ?? []), f]));
@@ -37,6 +37,38 @@ describe('a sessão e quem está nela', () => {
     await deixa();
     expect(sessao.eu).toBeNull();
     expect(foi).toEqual(['/entrar?volta=%2Fpacientes%2F1']);
+  });
+  it('venceu com algo escrito: a tela se cobre, espera a senha de quem estava e continua', async () => {
+    const { sessao } = await import('./sessao.svelte');
+    await sessao.abre();
+    // Alguém na tela diz que falta guardar.
+    vi.stubGlobal('dispatchEvent', () => false);
+    sessao.perdeu();
+    sessao.perdeu();
+    await deixa();
+    expect([sessao.venceu, sessao.eu?.usuario.id, foi]).toEqual([true, 'marina', []]);
+    expect(await sessao.entraDeNovo('a senha')).toBeNull();
+    expect([sessao.venceu, sessao.eu?.usuario.id, foi]).toEqual([false, 'marina', []]);
+  });
+  it('saiu e tocou em voltar: a página guardada pelo navegador não mostra o que estava aberto', async () => {
+    const { sessao } = await import('./sessao.svelte');
+    await sessao.abre();
+    const volta = (): void => ouvem.get('pageshow')!.forEach((f) => f({ persisted: true } as never));
+    volta();
+    expect([sessao.eu?.usuario.id, foi]).toEqual(['marina', []]);
+    guarda.delete('silvea.quem');
+    volta();
+    await deixa();
+    expect([sessao.eu, foi]).toEqual([null, ['/entrar?volta=%2Fpacientes%2F1']]);
+  });
+  it('venceu com algo escrito, e em outra aba a pessoa saiu: aqui não fica nada', async () => {
+    const { sessao } = await import('./sessao.svelte');
+    await sessao.abre();
+    vi.stubGlobal('dispatchEvent', () => false);
+    sessao.perdeu();
+    for (const f of ouvem.get('storage')!) f({ key: 'silvea.quem', newValue: null });
+    await deixa();
+    expect([sessao.eu, foi]).toEqual([null, ['/entrar?volta=%2Fpacientes%2F1']]);
   });
   it('outra pessoa entrou em outra aba: esta larga o que mostrava', async () => {
     const { sessao } = await import('./sessao.svelte');
