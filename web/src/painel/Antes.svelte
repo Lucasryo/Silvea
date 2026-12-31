@@ -3,14 +3,16 @@
   import { agenda } from '../agenda/estado.svelte';
   import { conteudo } from '../atendimento/evolucao';
   import { porQueVeio } from '../atendimento/contou';
-  import { consultasDe, leAnterior } from '../atendimento/linha';
+  import { alergiasDe, consultasDe, leAnterior } from '../atendimento/linha';
   import PopUltima from '../atendimento/PopUltima.svelte';
+  import { Fonte } from '../dinheiro/fonte.svelte';
   import { le } from '../nucleo/api';
+  import type { Mudou } from '../nucleo/aovivo';
   import { naoTem } from '../atendimento/alergia';
-  import { sessao } from '../nucleo/sessao.svelte';
+  import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, diaLongo, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
-  import type { Alergia, Perguntada, Atendimento, Compromisso, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
+  import type { Atendimento, Compromisso, PassoDaLinha, RespostasDele } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
 
@@ -20,58 +22,93 @@
   const c = $derived(agenda.doDia(sessao.hoje).filter((x) => x.profissional_id === meu && x.situacao === 'chegou').sort((a, b) => (chegou(a) < chegou(b) ? -1 : 1))[0]);
   const id = $derived(c?.id);
 
-  interface Lido { alergias: Alergia[] | null; perguntada: Perguntada | null; passos: PassoDaLinha[]; ultima: Atendimento | null; contou: RespostasDele | null; falhou: boolean }
-  let lido = $state.raw<Lido | null>(null);
-  $effect(() => {
-    if (!id) return;
-    const h = id, p = agenda.doDia(sessao.hoje).find((x) => x.id === h)?.paciente.id;
-    if (!p) return;
-    lido = null;
-    let falhou = false;
-    const ou = <T, R>(q: Promise<T>, r: R): Promise<T | R> => q.catch(() => ((falhou = true), r));
-    void Promise.all([
-      ou(le<{ itens: Alergia[]; perguntada?: Perguntada | null }>(`/pacientes/${p}/alergias`), null),
-      ou(consultasDe(p).then(async (passos) => ({ passos, ultima: passos[0] ? await leAnterior(passos[0]) : null })), { passos: [], ultima: null }),
-      ou(le<RespostasDele>(`/preconsultas/${h}`), null),
-    ]).then(([alergias, l, contou]) => id === h && (lido = { alergias: alergias?.itens ?? null, perguntada: alergias?.perguntada ?? null, ...l, contou, falhou }));
+  const p = $derived(c?.paciente.id);
+  /** Uma leitura por pessoa que chega. Outra pessoa na vez, outra leitura: resposta atrasada da anterior não entra aqui. */
+  const lido = $derived.by(() => {
+    if (!id || !p) return null;
+    const h = id, q = p;
+    const antes: Fonte<{ passos: PassoDaLinha[]; ultima: Atendimento | null }> = new Fonte(async () => {
+      const passos = await consultasDe(q), ja = antes.dado?.ultima;
+      // Consulta encerrada não muda: a mesma não se lê duas vezes.
+      return { passos, ultima: !passos[0] ? null : ja?.id === passos[0].id ? ja : await leAnterior(passos[0]) };
+    });
+    return { paciente: q, antes, alergias: new Fonte(() => alergiasDe(q)), contou: new Fonte(() => le<RespostasDele>(`/preconsultas/${h}`)) };
   });
+  $effect(() => {
+    const l = lido;
+    if (!l) return;
+    let t: ReturnType<typeof setTimeout> | undefined, historia = true;
+    const busca = (): void => {
+      t = undefined;
+      void l.alergias.busca();
+      void l.contou.busca();
+      if (historia) void l.antes.busca();
+      historia = false;
+    };
+    // Junta avisos seguidos e sorteia a espera: a equipe toda ouve junto.
+    const logo = (tudo: boolean): void => {
+      historia ||= tudo;
+      t ??= setTimeout(busca, 200 + Math.random() * 500);
+    };
+    busca();
+    const soltas = [
+      // Registrar alergia e responder no celular nem sempre avisam: qualquer passo do dia confere os dois. O histórico, só o desta pessoa.
+      aoVivo.ouve('compromisso', (d) => logo((d as Compromisso).paciente.id === l.paciente)),
+      aoVivo.ouve('mudou', (d) => void ((d as Mudou).tipo === 'aviso' && logo(false))),
+      // Este não diz de quem é.
+      aoVivo.ouve('atendimento', () => logo(true)),
+      aoVivo.ouve('recarregue', () => logo(true)),
+    ];
+    return () => {
+      clearTimeout(t);
+      soltas.forEach((s) => s());
+    };
+  });
+  const partesDele = $derived(lido ? [lido.alergias, lido.contou, lido.antes] : []);
+  const pronto = $derived(partesDele.length > 0 && partesDele.every((x) => x.dado || x.erro));
+  const falhou = $derived(partesDele.some((x) => x.erro));
+  /** Sem conseguir conferir, a que já se sabia continua, mas "nenhuma" não se afirma. */
+  const alergias = $derived(lido?.alergias.erro && !lido.alergias.dado?.itens.length ? null : (lido?.alergias.dado?.itens ?? null));
+  const passos = $derived(lido?.antes.dado?.passos ?? []);
+  const ultima = $derived(lido?.antes.dado?.ultima ?? null);
+  const contou = $derived(lido?.contou.dado ?? null);
   const nome = $derived(primeiro(c?.paciente.nome ?? ''));
-  const r = $derived(lido?.contou?.respostas ?? null);
+  const r = $derived(contou?.respostas ?? null);
   /** Alergia que a pessoa contou no celular e que ainda não está registrada aqui. */
-  const novas = $derived(r?.alergia === 'sim' ? (r.alergias ?? []).filter((n) => !lido?.alergias?.some((a) => a.substancia.toLowerCase() === n.substancia.toLowerCase())) : []);
-  const u = $derived(lido?.ultima ? conteudo(lido.ultima.texto) : null);
+  const novas = $derived(r?.alergia === 'sim' ? (r.alergias ?? []).filter((n) => !alergias?.some((a) => a.substancia.toLowerCase() === n.substancia.toLowerCase())) : []);
+  const u = $derived(ultima ? conteudo(ultima.texto) : null);
   const quando = (q: string): string => { const d = partes(q, sessao.fuso).dia; return d === sessao.hoje ? `às ${horaDe(q, sessao.fuso)}` : `${diaFalado(d, sessao.hoje).toLowerCase()}, às ${horaDe(q, sessao.fuso)}`; };
   let ver = $state.raw<Origem | null>(null);
 </script>
 
-{#if c && lido}
+{#if c && pronto}
   <section class="cartao sobe" aria-label="Antes de {nome} entrar">
-    <header><h2>Antes de {nome} entrar</h2>{#if lido.passos.length}<button class="bt solto" onclick={(e) => (ver = origemDe(e))}>{lido.passos.length === 1 ? `Ler a ${pal.ato}` : 'Ler as anteriores'}</button>{/if}</header>
+    <header><h2>Antes de {nome} entrar</h2>{#if passos.length}<button class="bt solto" onclick={(e) => (ver = origemDe(e))}>{passos.length === 1 ? `Ler a ${pal.ato}` : 'Ler as anteriores'}</button>{/if}</header>
     <dl>
-      <div class={{ critico: lido.alergias?.length }}>
+      <div class={{ critico: alergias?.length }}>
         <dt>Alergia</dt>
         <dd>
-          {#if lido.alergias === null}Não deu para ver. Confira na ficha.
-          {:else if lido.alergias.length}<b><Icone nome="alerta" />{lido.alergias.map((a) => a.substancia + (a.reacao ? `, ${a.reacao.toLowerCase()}` : '')).join('. ')}</b>
-          {:else if lido.perguntada}Diz não ter <small>{naoTem(lido.perguntada)}</small>
+          {#if alergias === null}Não deu para ver. Confira na ficha.
+          {:else if alergias.length}<b><Icone nome="alerta" />{alergias.map((a) => a.substancia + (a.reacao ? `, ${a.reacao.toLowerCase()}` : '')).join('. ')}</b>
+          {:else if lido?.alergias.dado?.perguntada}Diz não ter <small>{naoTem(lido.alergias.dado.perguntada)}</small>
           {:else}Nenhuma registrada{/if}
           {#if novas.length}<small>Contou no celular: {novas.map((n) => n.substancia).join(', ')}. Falta registrar.</small>{/if}
         </dd>
       </div>
       {#if r}
-        <div><dt>Por que veio</dt><dd><b>{porQueVeio(lido.contou)}</b>{#if r.conta}<q>{r.conta}</q>{/if}{#if lido.contou?.enviada_em}<small>Contou no celular {quando(lido.contou.enviada_em)}</small>{/if}</dd></div>
+        <div><dt>Por que veio</dt><dd><b>{porQueVeio(contou)}</b>{#if r.conta}<q>{r.conta}</q>{/if}{#if contou?.enviada_em}<small>Contou no celular {quando(contou.enviada_em)}</small>{/if}</dd></div>
         {#if r.sem_remedio || r.remedios?.length}<div><dt>Toma</dt><dd>{r.sem_remedio ? 'Nenhum remédio, segundo a pessoa' : r.remedios!.join(', ')}</dd></div>{/if}
       {/if}
-      {#if lido.ultima && u}
+      {#if ultima && u}
         <div>
           <dt>Última vez</dt>
-          <dd><b>{alta(diaLongo(partes(lido.ultima.comecou_em, sessao.fuso).dia))}, com {lido.ultima.profissional.nome}</b>{#if u.queixa}<span>{u.queixa}</span>{/if}{#if u.conduta}<span>{u.conduta}</span>{/if}{#if lido.passos[0]?.tipo === 'trazido'}<small>Do sistema antigo</small>{/if}</dd>
+          <dd><b>{alta(diaLongo(partes(ultima.comecou_em, sessao.fuso).dia))}, com {ultima.profissional.nome}</b>{#if u.queixa}<span>{u.queixa}</span>{/if}{#if u.conduta}<span>{u.conduta}</span>{/if}{#if passos[0]?.tipo === 'trazido'}<small>Do sistema antigo</small>{/if}</dd>
         </div>
-      {:else if !lido.falhou}<div><dt>Última vez</dt><dd>É a primeira {pal.ato} aqui</dd></div>{/if}
+      {:else if !falhou}<div><dt>Última vez</dt><dd>É a primeira {pal.ato} aqui</dd></div>{/if}
     </dl>
-    {#if lido.falhou}<p class="apoio">Uma parte não chegou. Abra a ficha para ver tudo.</p>{/if}
+    {#if falhou}<p class="apoio">Uma parte não chegou. Abra a ficha para ver tudo.</p>{/if}
   </section>
-  {#if ver}<PopUltima nome={c?.paciente.nome ?? ''} passos={lido.passos} de={ver} leitura onfecha={() => (ver = null)} onpuxa={() => {}} onmarcas={() => {}} />{/if}
+  {#if ver}<PopUltima nome={c?.paciente.nome ?? ''} {passos} de={ver} leitura onfecha={() => (ver = null)} onpuxa={() => {}} onmarcas={() => {}} />{/if}
 {/if}
 
 <style>
