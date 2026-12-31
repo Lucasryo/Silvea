@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::tipos::{Dia, Mes};
 
 /// Quantos vão na tela. O resto está na contagem, e entra junto com quem conta todos.
-const CABEM: i64 = 50;
+const CABEM: i32 = 50;
 /// Quantos um toque leva de uma vez.
 const LEVA: usize = 1000;
 
@@ -79,28 +79,31 @@ macro_rules! fora {
 }
 
 pub async fn acha(tx: &mut Tx, s: &Sessao, mes: Mes) -> Resposta<Fora> {
-    let (n, soma, convenio): (i64, i64, i64) = sqlx::query_as(concat!(
+    let (n, soma, convenio, ids): (i64, i64, i64, Option<Vec<Uuid>>) = sqlx::query_as(concat!(
         fora!(),
         "select count(*) filter (where porque = 'conta' and valor > 0), \
            coalesce(sum(valor) filter (where porque = 'conta' and valor > 0), 0)::bigint, \
-           count(*) filter (where porque = 'convenio') from fora"
-    ))
-    .bind(&s.clinica.fuso)
-    .bind(mes)
-    .fetch_one(&mut **tx)
-    .await?;
-    // O comum é não haver nenhum, e aí não se lê a lista.
-    if n + convenio == 0 {
-        return Ok(Fora::default());
-    }
-    let itens = sqlx::query_as(concat!(
-        fora!(),
-        "select id, dia, paciente, servico, profissional, valor, porque, convenio from fora \
-         where porque = 'convenio' or valor > 0 order by inicio desc, id desc limit $3"
+           count(*) filter (where porque = 'convenio'), \
+           (array_agg(id order by inicio desc, id desc) filter (where porque = 'convenio' or valor > 0))[1:$3] from fora"
     ))
     .bind(&s.clinica.fuso)
     .bind(mes)
     .bind(CABEM)
+    .fetch_one(&mut **tx)
+    .await?;
+    // O comum é não haver nenhum, e aí não se lê a lista.
+    let Some(ids) = ids else {
+        return Ok(Fora::default());
+    };
+    // A conta já disse quais vão na tela: a lista vai direto nelas, sem passar de novo pelo ano inteiro.
+    let itens = sqlx::query_as(concat!(
+        fora!(),
+        "select id, dia, paciente, servico, profissional, valor, porque, convenio from fora \
+         where id = any($3) order by inicio desc, id desc"
+    ))
+    .bind(&s.clinica.fuso)
+    .bind(mes)
+    .bind(ids)
     .fetch_all(&mut **tx)
     .await?;
     Ok(Fora { n, soma, convenio, itens })
