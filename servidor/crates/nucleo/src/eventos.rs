@@ -256,7 +256,7 @@ mod testes {
             let (mut fio, _) = porta.accept().unwrap();
             let mut b = [0; 4096];
             // Entra sem senha.
-            fio.read(&mut b).unwrap();
+            assert!(fio.read(&mut b).unwrap() > 0);
             fio.write_all(b"R\0\0\0\x08\0\0\0\0").unwrap();
             loop {
                 fio.write_all(b"Z\0\0\0\x05I").unwrap();
