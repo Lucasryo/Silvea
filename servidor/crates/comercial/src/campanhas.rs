@@ -159,18 +159,26 @@ pub async fn grava(
     Ok(Json(c))
 }
 
-/// O aniversário cai neste dia? Quem nasceu em 29 de fevereiro faz anos no dia 28 dos outros anos, como nas rotinas.
-macro_rules! faz_anos {
-    ($nasceu:literal, $dia:literal) => {
+/// O dia e o mês num número só: 31 de dezembro é 1231.
+macro_rules! dia_e_mes {
+    ($d:literal) => {
+        concat!("(extract(month from ", $d, ") * 100 + extract(day from ", $d, "))::int")
+    };
+}
+
+/// Os aniversários que caem em `$dias` dias, a partir de `$de`. É uma lista só, feita uma vez, e não uma conta por
+/// paciente. Quem nasceu em 29 de fevereiro faz anos no dia 28 dos outros anos, como nas rotinas.
+macro_rules! aniversarios {
+    ($de:literal, $dias:literal) => {
         concat!(
-            "(",
-            $nasceu,
-            " + make_interval(years => (extract(year from ",
-            $dia,
-            ") - extract(year from ",
-            $nasceu,
-            "))::int))::date = ",
-            $dia
+            "array(select unnest(array[",
+            dia_e_mes!("d"),
+            ", case when to_char(d, 'MMDD') = '0228' and to_char(d + 1, 'MMDD') = '0301' then 229 end]) \
+               from generate_series(0, ",
+            $dias,
+            " - 1) n cross join lateral (select ",
+            $de,
+            " + n as d) x)"
         )
     };
 }
@@ -182,9 +190,10 @@ macro_rules! publico {
             "with alvo as materialized ( \
                select p.id, coalesce(p.nome_social, p.nome) as nome, p.telefone from pacientes p \
                where not exists (select 1 from pacientes_ficha f where f.paciente_id = p.id and f.falecido_em is not null) and case $1 \
-                 when 'aniversario' then p.nascimento is not null and exists ( \
-                   select 1 from generate_series(0, $2::int - 1) n where ",
-            faz_anos!("p.nascimento", "((now() at time zone $3)::date + n)"),
+                 when 'aniversario' then ",
+            dia_e_mes!("p.nascimento"),
+            " = any (",
+            aniversarios!("(now() at time zone $3)::date", "$2::int"),
             ") \
                  when 'sumiu' then exists (select 1 from compromissos c where c.paciente_id = p.id and c.situacao = 'finalizado') \
                    and not exists (select 1 from compromissos c where c.paciente_id = p.id and c.situacao not in ('cancelado', 'faltou') \
@@ -358,18 +367,42 @@ mod testes {
         assert_eq!(t, "Oi, Nair. Faz tempo! Lumiar\n\nPara não receber mais, responda SAIR.");
     }
 
+    /// Todo nascido em 2000, na virada do ano e em volta de fevereiro. A conta de um em um, somando os anos, é a prova.
     #[sqlx::test(migrations = false)]
     async fn quem_nasceu_em_29_de_fevereiro_tambem_faz_anos(banco: sqlx::PgPool) {
-        let dias: Vec<String> = sqlx::query_scalar(concat!(
-            "select to_char(d, 'YYYY-MM-DD') from generate_series('2027-01-01'::date, '2028-12-31', '1 day') g(g), \
-                 lateral (select g::date as d) x where ",
-            faz_anos!("'1988-02-29'::date", "d"),
-            " order by d"
+        let (prazos, de_cada, diferentes): (i64, Vec<String>, i64) = sqlx::query_as(concat!(
+            "with prazo as (select de::date as de, dias from unnest(array['2026-12-29', '2026-12-31', '2027-01-01', '2027-02-20', \
+                 '2027-02-27', '2027-02-28', '2027-03-01', '2028-02-27', '2028-02-28', '2028-02-29', '2028-03-01', '2100-02-28']) de, \
+                 unnest(array[1, 2, 7, 60]) dias), \
+             x as (select p.de, p.dias, n::date as nasceu, ",
+            dia_e_mes!("n::date"),
+            " = any (",
+            aniversarios!("p.de", "p.dias"),
+            ") is true as na_lista, exists (select 1 from generate_series(0, p.dias - 1) i \
+                 where (n::date + make_interval(years => extract(year from p.de + i)::int - 2000))::date = p.de + i) as faz_anos \
+               from prazo p cross join generate_series('2000-01-01'::date, '2000-12-31', '1 day') n) \
+             select count(distinct (de, dias)), \
+                 array_agg(de || ' ' || to_char(nasceu, 'DD/MM') order by de, nasceu) filter (where na_lista and dias = 2 \
+                   and de in ('2026-12-31', '2027-02-27', '2027-02-28', '2028-02-28')), \
+                 count(*) filter (where na_lista is distinct from faz_anos) from x"
         ))
-        .fetch_all(&banco)
+        .fetch_one(&banco)
         .await
         .unwrap();
-        assert_eq!(dias, ["2027-02-28", "2028-02-29"]);
+        assert_eq!((prazos, diferentes), (48, 0));
+        let esperados = [
+            "2026-12-31 01/01",
+            "2026-12-31 31/12",
+            "2027-02-27 27/02",
+            "2027-02-27 28/02",
+            "2027-02-27 29/02",
+            "2027-02-28 28/02",
+            "2027-02-28 29/02",
+            "2027-02-28 01/03",
+            "2028-02-28 28/02",
+            "2028-02-28 29/02",
+        ];
+        assert_eq!(de_cada, esperados);
     }
 
     #[test]
