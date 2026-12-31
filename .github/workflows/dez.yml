@@ -1,6 +1,11 @@
 name: Dez vezes
 on: { push: { branches: [claude/medida-dez-vezes] } }
 permissions: { contents: read }
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # Senha só do Postgres descartável destes trabalhos.
+  DATABASE_URL: postgres://silvea_admin:dev@localhost/postgres
 jobs:
   rust:
     name: Testes do servidor ${{ matrix.parte }}
