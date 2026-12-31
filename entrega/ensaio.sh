@@ -24,7 +24,10 @@ ok() { if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FALHOU: $1 (esperava $
 d=ensaio.test
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=deposito -addext "subjectAltName=DNS:deposito.$d" -keyout chave.pem -out raiz.pem 2>/dev/null
 chmod 644 chave.pem
-docker tag "$imagem" ensaio:um; docker tag "$imagem" ensaio:dois
+# A primeira versão tem uma peça que a segunda não tem, como em toda troca de verdade.
+mkdir peca; echo 'de antes' >peca/velha.js
+printf 'FROM %s\nCOPY velha.js /web/pecas/velha.js\n' "$imagem" | docker build -q --load -t ensaio:um -f - peca >/dev/null
+docker tag "$imagem" ensaio:dois
 # Uma versão que sobe e nunca diz que está pronta.
 printf 'FROM %s\nHEALTHCHECK --interval=2s --retries=3 CMD ["/nao-existe"]\n' "$imagem" | docker build -q --load -t ensaio:ruim - >/dev/null
 cat >docker-compose.ensaio.yml <<F
@@ -92,6 +95,7 @@ passo "Trocar de versão com gente usando"
 ( while :; do st $l https://$l/api/v1/eu -b bolo; echo; done >gente.txt ) & gente=$!
 ./troca.sh dois
 ok "a versão mudou" "$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q silvea1)" "$(docker compose ps -q silvea2)" | sort -u)" ensaio:dois
+ok "quem não fechou a tela ainda recebe a peça da versão de antes" "$(st $l https://$l/pecas/velha.js)" 200
 if ./troca.sh ruim 2>/dev/null; then ok "versão ruim é recusada" aceita recusada; fi
 ok "a que estava continua" "$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q silvea1)" "$(docker compose ps -q silvea2)" | sort -u)" ensaio:dois
 ./troca.sh volta
