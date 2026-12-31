@@ -7,6 +7,7 @@
   import { falaFechado, naSala, primeiroLivre } from '../agenda/grade';
   import PopCalendario from '../agenda/PopCalendario.svelte';
   import { naBarra } from '../agenda/barra';
+  import Pondo from '../agenda/Pondo.svelte';
   import PopVer from '../agenda/PopVer.svelte';
   import { pega } from '../agenda/mao';
   import type { Conta } from '../agenda/Encaixe.svelte';
@@ -255,10 +256,13 @@
 </div>
 
 {#if pondo}
-  <div class="pondo" role="status">
-    <span>Toque no horário novo de <b>{pondo.nome}</b></span>
-    <button class="bt" onclick={() => (pondo = null)}>Desistir</button>
-  </div>
+  <Pondo nome={pondo.nome} c={pondo.id ? agenda.comps.get(pondo.id) : undefined} ondesiste={() => (pondo = null)} onpoe={(v, de) => {
+    const c = pondo?.id && agenda.comps.get(pondo.id);
+    pondo = null;
+    if (!c) return;
+    visao.vai(partes(v.inicio, sessao.fuso).dia);
+    leva(c, { inicio: v.inicio, profissional_id: v.profissional_id, sala_id: v.sala_id ?? c.sala_id }, de);
+  }} />
 {/if}
 
 {#if pop?.q === 'lista' && pop.passo?.[0] === 'confirmado'}
@@ -458,27 +462,6 @@
     font-size: 13px;
     font-weight: 500;
   }
-  .pondo {
-    position: fixed;
-    left: 50%;
-    bottom: 24px;
-    z-index: 9;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    width: max-content;
-    max-width: calc(100vw - 24px);
-    padding: 8px 8px 8px 20px;
-    border-radius: var(--r-g);
-    background: var(--tinta);
-    color: var(--papel);
-    box-shadow: var(--sombra-alta);
-    translate: -50% 0;
-    animation: sobe 320ms var(--curva);
-  }
-  .pondo .bt {
-    color: var(--tinta);
-  }
   .ossos {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -547,8 +530,5 @@
     }
   }
   @media (max-width: 900px) {
-    .pondo {
-      bottom: calc(80px + env(safe-area-inset-bottom));
-    }
   }
 </style>
