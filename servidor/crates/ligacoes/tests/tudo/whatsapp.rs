@@ -518,3 +518,95 @@ async fn a_resposta_sugere_e_a_pessoa_decide(dono: PgPool) {
     z.responde("wamid.R3", "Não vou poder", "wamid.outra").await;
     assert_eq!(z.m.num("select count(*) from mensagens_recebidas").await, 3);
 }
+
+/// De quem é a resposta: o mesmo telefone escrito de qualquer jeito, todas as fichas que o dividem, e mais ninguém.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_caixa_diz_de_quem_e_o_telefone(dono: PgPool) {
+    let m = Mesa::nova(dono).await;
+    m.modulo("api", "ligado").await;
+    let (casa, vizinha) = (m.b.casas[0].id, m.b.casas[1].id);
+    let ficha = async |clinica: Uuid, nome: &str, fone: Option<&str>| {
+        let id = novo_id();
+        sqlx::query("insert into pacientes (clinica_id, id, nome, telefone) values ($1, $2, $3, $4)")
+            .bind(clinica)
+            .bind(id)
+            .bind(nome)
+            .bind(fone)
+            .execute(&m.b.dono)
+            .await
+            .unwrap();
+        id
+    };
+    ficha(casa, "Ana Com Nove", Some("(11) 98765-4321")).await;
+    ficha(casa, "Bia Sem Nove", Some("11 8765-4321")).await;
+    ficha(casa, "Caio Com País", Some("+55 11 98765-4321")).await;
+    ficha(casa, "Davi Sem DDD", Some("98765-4321")).await;
+    ficha(casa, "Eva De Outro DDD", Some("(21) 98765-4321")).await;
+    ficha(casa, "Ivo Do Mesmo Final", Some("(11) 91234-4321")).await;
+    ficha(casa, "Sem Telefone", None).await;
+    ficha(vizinha, "Vizinha Com O Mesmo", Some("(11) 98765-4321")).await;
+    // Ficha juntada a outra responde por ela. Quem mudou de telefone sai do antigo.
+    let fica = ficha(casa, "Lia Prado", Some("(31) 97777-0001")).await;
+    let velha = ficha(casa, "Lia Repetida", Some("(31) 97777-0001")).await;
+    sqlx::query("update pacientes set junto_de = $2 where id = $1")
+        .bind(velha)
+        .bind(fica)
+        .execute(&m.b.dono)
+        .await
+        .unwrap();
+    let mudou = ficha(casa, "Nina Mudou", Some("(31) 97777-0001")).await;
+    sqlx::query("update pacientes set telefone = '(31) 97777-0002' where id = $1")
+        .bind(mudou)
+        .execute(&m.b.dono)
+        .await
+        .unwrap();
+    // O telefone do animal é o do tutor, e muda com ele.
+    let (tutor, thor, luna) = (novo_id(), ficha(casa, "Thor", None).await, ficha(casa, "Luna", None).await);
+    sqlx::query(
+        "with t as (insert into tutores (clinica_id, id, nome, telefone) values ($1, $2, 'Raul Dono', '(41) 96666-0001') returning id) \
+         insert into animais (clinica_id, paciente_id, tutor_id, especie) select $1, x, $2, 'cao' from t, unnest($3::uuid[]) x",
+    )
+    .bind(casa)
+    .bind(tutor)
+    .bind(vec![thor, luna])
+    .execute(&m.b.dono)
+    .await
+    .unwrap();
+    sqlx::query("update tutores set telefone = '(41) 96666-0002' where id = $1")
+        .bind(tutor)
+        .execute(&m.b.dono)
+        .await
+        .unwrap();
+
+    let dos_quatro = ["Ana Com Nove", "Bia Sem Nove", "Caio Com País", "Davi Sem DDD"];
+    let casos: [(&str, &[&str]); 9] = [
+        ("5511987654321", &dos_quatro),
+        ("11987654321", &dos_quatro),
+        ("551187654321", &dos_quatro),
+        ("87654321", &["Ana Com Nove", "Bia Sem Nove", "Caio Com País", "Davi Sem DDD", "Eva De Outro DDD"]),
+        ("5521987654321", &["Davi Sem DDD", "Eva De Outro DDD"]),
+        ("5531977770001", &["Lia Prado"]),
+        ("5531977770002", &["Nina Mudou"]),
+        ("5541966660001", &[]),
+        ("5541966660002", &["Thor", "Luna"]),
+    ];
+    for (i, (fone, _)) in casos.iter().enumerate() {
+        sqlx::query("insert into mensagens_recebidas (clinica_id, id, fora_id, telefone, texto, quando) values ($1, $2, $3, $4, 'Oi', now())")
+            .bind(casa)
+            .bind(novo_id())
+            .bind(format!("wamid.T{i}"))
+            .bind(*fone)
+            .execute(&m.b.dono)
+            .await
+            .unwrap();
+    }
+    let (st, v) = m.b.pede(0, Cargo::Recepcao, "GET", "/ligacoes/entrada", None).await;
+    assert_eq!(st, S::OK, "{v}");
+    let vieram = v["itens"].as_array().unwrap();
+    assert_eq!(vieram.len(), casos.len());
+    for (r, (fone, nomes)) in vieram.iter().rev().zip(casos) {
+        let quem: Vec<&str> =
+            r["pacientes"].as_array().unwrap().iter().map(|p| p["nome"].as_str().unwrap()).collect();
+        assert_eq!((r["telefone"].as_str(), quem.as_slice()), (Some(fone), nomes));
+    }
+}
