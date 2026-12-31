@@ -271,7 +271,7 @@ pub async fn pelo_link(
     let email: Option<String> = sqlx::query_scalar(
         "select u.email from emails_links l \
          join usuarios u on u.clinica_id = l.clinica_id and u.id = l.usuario_id and u.ativo and u.email = l.email \
-         where l.usuario_id = $1 and l.resumo = $2 and l.expira_em > now() for update of l",
+         where l.usuario_id = $1 and l.resumo = $2 and l.expira_em > now()",
     )
     .bind(s.usuario)
     .bind(resume(&c.token).as_slice())
