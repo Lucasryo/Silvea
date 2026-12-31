@@ -28,7 +28,7 @@
   /** Sobe para a camada de cima, dentro da janela aberta: fora dela o recado aparece, mas não aceita toque. */
   function aloja(): void {
     const onde = palco(document.querySelectorAll('dialog'), document.activeElement) ?? casa;
-    const p = document.querySelector('footer.pe, .pagina .assina');
+    const p = document.querySelector('footer.pe') ?? document.querySelector('.pagina .assina');
     if (caixa.parentElement === onde && caixa.matches(':popover-open') && p === pe) return;
     pe = p;
     const foco = caixa.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
