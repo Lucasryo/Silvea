@@ -44,9 +44,12 @@ impl Balcao {
     /// Já nasce na situação dita. Finalizada assim, fica sem produção, como as de antes de a conta ser automática.
     async fn nasce(&self, h: i32, situacao: &str) -> Uuid {
         let (id, c) = (novo_id(), &self.p.b.casas[0]);
+        // Nas últimas seis horas do mês, tudo seis horas antes: a consulta das próximas horas cairia no mês seguinte.
         sqlx::query(
             "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, encaixe, criado_por) \
-             values ($1, $2, $3, $4, $5, now() + make_interval(mins => $6), now() + make_interval(mins => $6 + 30), $8, true, $7)",
+             select $1, $2, $3, $4, $5, i, i + interval '30 minutes', $8, true, $7 \
+             from (select now() + make_interval(mins => $6, hours => case when date_trunc('month', (now() + interval '6 hours') at time zone 'America/Sao_Paulo') \
+                 > date_trunc('month', now() at time zone 'America/Sao_Paulo') then -6 else 0 end) as i) x",
         )
         .bind(c.id)
         .bind(id)
