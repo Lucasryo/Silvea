@@ -152,6 +152,37 @@ async fn a_conta_da_clinica_se_paga_no_valor_que_veio(dono: PgPool) {
     assert_eq!(p.erro(Financeiro, "POST", &r, errado).await, e(409, "conta_inteira"));
 }
 
+/// O aluguel que a clínica deixou de ter: esta e as próximas saem juntas, e a conta parecida ao lado fica.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cancelar_esta_e_as_proximas(dono: PgPool) {
+    let p = palco(dono).await;
+    let v = p.lanca(json!({ "parcelas": 4, "valor": 40_000 })).await;
+    let outra = p.lanca(json!({ "parcelas": 4, "valor": 40_000 })).await;
+    let segunda = rota("/caixa/{}/cancelar", &v["itens"][1]);
+    let c = json!({ "versao": 1, "motivo": "Mudamos de casa", "seguintes": true });
+    p.vizinho("POST", &segunda, c.clone()).await;
+    p.barrados(&[Recepcao], "POST", &segunda, c.clone()).await;
+    p.certo(Financeiro, "POST", &segunda, c.clone()).await;
+    p.certo(Financeiro, "POST", &segunda, c).await;
+    let canceladas = "select count(*) from lancamentos where situacao = 'cancelado'";
+    assert_eq!(p.conta(canceladas).await, 3, "a primeira fica");
+    assert_eq!(p.conta("select count(*) from auditoria where acao = 'cancelou'").await, 3);
+    assert_eq!(p.conta("select min(parcela)::bigint from lancamentos where situacao = 'cancelado'").await, 2);
+
+    // Um passo só: desfez, as três voltam.
+    let passo = p.b.passo(0).await;
+    let (st, r) = p.b.volta(0, Financeiro, passo, "desfazer").await;
+    assert_eq!(st.as_u16(), 200, "{r}");
+    assert_eq!(p.conta(canceladas).await, 0);
+
+    // Da primeira em diante, e sem pedir, só ela.
+    let so = json!({ "versao": 1, "motivo": "Mudamos de casa" });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/cancelar", &outra["itens"][3]), so).await;
+    let todas = json!({ "versao": 1, "motivo": "Mudamos de casa", "seguintes": true });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/cancelar", &outra["itens"][0]), todas).await;
+    assert_eq!(p.conta(canceladas).await, 4);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn caixa_confere_o_pedido_e_pagina(dono: PgPool) {
     let p = palco(dono).await;

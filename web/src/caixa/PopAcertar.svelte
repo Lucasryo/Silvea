@@ -1,6 +1,7 @@
 <script lang="ts">
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import Chips from '../dinheiro/Chips.svelte';
+  import PorQue from '../dinheiro/PorQue.svelte';
   import type { Forma, Lancamento } from '../dinheiro/tipos';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -65,7 +66,7 @@
         </div>
       {/each}
       {#if divisivel && partes.length < 6}<button type="button" class="bt todo" onclick={() => (partes = [...partes, { forma: null, valor: null, taxa: null }])}>{divide ? 'Mais uma forma' : 'Foi em mais de uma forma'}</button>{/if}
-      <label class="campo"><span>Por que está corrigindo?</span><input class="entrada" maxlength="200" placeholder="A taxa ficou de fora no balcão" bind:value={motivo} /></label>
+      <PorQue motivos={['Forma marcada errada', ...(entra ? ['Faltou a taxa', 'Pagou em mais de uma forma'] : [])]} bind:valor={motivo} />
       {#if entra && sessao.tem('repasses')}<p class="miudo">O repasse que já contava com este dinheiro se acerta sozinho.</p>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" disabled={Boolean(falta) || indo}>Guardar a correção</button>

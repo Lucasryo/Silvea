@@ -490,6 +490,32 @@ pub struct Cancelar {
     /// Obrigatório quando o dinheiro já tinha sido confirmado.
     pin: Option<String>,
     motivo: Option<String>,
+    /// Junto com esta, as que ainda vêm do mesmo lançamento: a conta que a clínica deixou de ter.
+    #[serde(default)]
+    seguintes: bool,
+}
+
+/// As parcelas depois desta, do mesmo lançamento. O número de cada uma nasce do da primeira: não há como pegar a de outra
+/// conta parecida. Orçamento, pacote e plano da clínica têm a própria tela para parar.
+async fn as_seguintes(tx: &mut Tx, l: &Lancamento) -> Resposta<Vec<Uuid>> {
+    let primeiras: Vec<Uuid> = sqlx::query_scalar(
+        "select p.id from lancamentos l join lancamentos p on p.parcela = 1 and p.parcelas = l.parcelas and p.tipo = l.tipo \
+           and p.criado_por = l.criado_por \
+         where l.id = $1 and l.parcelas > 1 and l.orcamento_id is null and l.pacote_id is null \
+           and not exists (select 1 from clube_mensalidades m where m.lancamento_id = l.id)",
+    )
+    .bind(l.id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let n = usize::try_from(l.parcela).unwrap_or(1);
+    let e_esta = |p: &Uuid| if n == 1 { *p == l.id } else { id_da_parcela(*p, n) == l.id };
+    let primeira = primeiras.into_iter().find(e_esta).ok_or_else(|| {
+        Erro::conflito(
+            "sem_seguintes",
+            "As próximas desta conta não se cancelam juntas. Cancele uma por uma.",
+        )
+    })?;
+    Ok((n + 1..=usize::try_from(l.parcelas).unwrap_or(1)).map(|i| id_da_parcela(primeira, i)).collect())
 }
 
 pub async fn cancela(
@@ -544,6 +570,25 @@ pub async fn cancela(
     .await
     .map_err(|e| traduz(e.into()))?
     .ok_or(Erro::VersaoAntiga)?;
+    if c.seguintes && antes.situacao == "previsto" {
+        let ids = as_seguintes(&mut tx, &antes).await?;
+        escrita(
+            concat!(
+                "with m as (update lancamentos set situacao = 'cancelado', cancelado_em = now(), cancelado_por = $2, \
+                              cancelado_motivo = $4, versao = versao + 1 \
+                            where id = any($3) and situacao = 'previsto' \
+                            returning id, versao, jsonb_build_object('era', 'previsto', 'motivo', cancelado_motivo, \
+                              'valor', valor) as detalhe)",
+                com_historico!("cancelou", "caixa")
+            ),
+            &s,
+        )
+        .bind(ids)
+        .bind(&porque)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| traduz(e.into()))?;
+    }
     // Pagamento em mais de uma forma é um pagamento só: cancela inteiro.
     let raiz = antes.parte_de.unwrap_or(id);
     if antes.situacao == "confirmado" {
