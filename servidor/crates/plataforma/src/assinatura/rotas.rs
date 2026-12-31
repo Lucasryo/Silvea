@@ -105,7 +105,7 @@ async fn quadro(casa: &Casa, clinica: Uuid) -> Resposta<Quadro> {
            coalesce(k.a_pagar, false) as a_pagar, k.teste_ate, k.email, (select u.usuarios from uso_da_clinica(c.id) u) as pessoas, \
            exists (select 1 from plataforma_provedores where id = 'cobranca' and ligado) as ligada, \
            a.cliente, a.fora, a.situacao, a.cancela_em, coalesce(k.a_mais, 0) as a_mais, \
-           case when x.teto is null then p.usuarios_ate else (x.teto #>> '{}')::int end as do_plano, \
+           case when x.teto is null then limite_do_contrato(k, p, 'pessoas') else (x.teto #>> '{}')::int end as do_plano, \
            (select m.situacao from assinatura_mudancas m where m.clinica_id = c.id and m.situacao in ('aberta', 'marcada')) as viva, \
            exists (select 1 from assinatura_tentativas t where t.clinica_id = c.id and t.situacao = 'aberta' and t.fora is not null) as abertas \
          from clinicas c left join contratos k on k.clinica_id = c.id left join planos p on p.id = k.plano_id \
@@ -146,16 +146,16 @@ async fn planos(casa: &Casa, clinica: Uuid, dia: Date, cupom: Option<&Cupom>) ->
     type Linha =
         (String, String, Option<i32>, i64, Option<i64>, Option<Date>, i32, i64, Option<i64>, Vec<String>);
     let l: Vec<Linha> = sqlx::query_as(
-        "select p.id, p.nome, l.ate, case when p.id = k.plano_id then coalesce(a.paga - k.a_mais_valor, k.valor, p.preco) else p.preco end, \
+        "select p.id, p.nome, l.ate, case when p.id = k.plano_id then coalesce(a.paga - k.a_mais_valor, case when k.valor_de_antes then least(k.valor, p.preco) else k.valor end, p.preco) else p.preco end, \
            case when p.id = k.plano_id and k.desconto_ate >= $2 then k.desconto end, k.desconto_ate, \
            case when p.id = k.plano_id then k.a_mais else 0 end, case when p.id = k.plano_id then k.a_mais_valor else 0 end, \
-           case when l.ate is not null then p.pessoa_a_mais end, p.fora \
+           case when l.ate is not null then p.pessoa_a_mais end, fora_do_contrato(k, p) \
          from planos p left join contratos k on k.clinica_id = $1 \
            left join (select x.clinica_id, coalesce(case when m.id is not null then coalesce(m.de_volta_para, m.de_valor) end, x.volta_para, x.valor) as paga \
              from assinaturas x left join assinatura_mudancas m on m.clinica_id = x.clinica_id and m.situacao = 'marcada' \
              where x.fora is not null and x.situacao in ('marcada', 'ativa', 'atrasada')) a on a.clinica_id = k.clinica_id, \
            limite_a_parte($1, 'pessoas') as x(teto), \
-           lateral (select case when x.teto is null then p.usuarios_ate else (x.teto #>> '{}')::int end as ate) l \
+           lateral (select case when x.teto is null then limite_do_contrato(k, p, 'pessoas') else (x.teto #>> '{}')::int end as ate) l \
          where p.no_site or p.id = k.plano_id \
          order by p.ordem, p.usuarios_ate nulls last, p.preco",
     )
@@ -210,8 +210,8 @@ pub(super) async fn monta(casa: &Casa, clinica: Uuid) -> Resposta<Value> {
     // A descida já marcada: até o dia dela, tudo o que a tela mostra é o plano de agora.
     let troca: Option<J<Value>> = sqlx::query_scalar(
         "select jsonb_build_object('plano', jsonb_build_object('id', p.id, 'nome', p.nome), 'a_mais', m.a_mais, 'valor', m.valor, \
-           'em', m.vale_em, 'ate', case when x.teto is null then p.usuarios_ate else (x.teto #>> '{}')::int end + m.a_mais) \
-         from assinatura_mudancas m join planos p on p.id = m.plano_id, lateral limite_a_parte(m.clinica_id, 'pessoas') as x(teto) where m.clinica_id = $1 and m.situacao = 'marcada'",
+           'em', m.vale_em, 'ate', case when x.teto is null then limite_do_contrato(k, p, 'pessoas') else (x.teto #>> '{}')::int end + m.a_mais) \
+         from assinatura_mudancas m join planos p on p.id = m.plano_id join contratos k on k.clinica_id = m.clinica_id, lateral limite_a_parte(m.clinica_id, 'pessoas') as x(teto) where m.clinica_id = $1 and m.situacao = 'marcada'",
     )
     .bind(clinica)
     .fetch_optional(&casa.banco)

@@ -4,6 +4,7 @@
 use axum::{Json, extract::State};
 use nucleo::{
     Erro, Resposta,
+    banco::Tx,
     erro::{Busca, Caminho, Corpo},
     eventos::publica,
     modulos::{Padrao, acha, com_quem_depende},
@@ -66,6 +67,8 @@ pub struct MudaPlano {
     /// Sem dizer, fica o que estava. Em branco, o site escreve pelo tamanho.
     para: Option<String>,
     resolve: Option<String>,
+    #[serde(default)]
+    quem_ja_esta: QuemJaEsta,
 }
 
 /// Frase do site. `None` é não mexer, e em branco é tirar.
@@ -73,7 +76,32 @@ fn frase(t: Option<&str>, ate: usize, campo: &'static str) -> Resposta<Option<St
     t.map(|t| if t.trim().is_empty() { Ok(String::new()) } else { medido(t, 3, ate, campo) }).transpose()
 }
 
-/// Cria ou muda um plano. O que sai do plano sai na hora de quem está nele, menos de quem ganhou à parte.
+/// Quem já está no plano quando ele muda. O que melhora vale para todos.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum QuemJaEsta {
+    /// Continua com o limite, o recurso e o preço que tinha. É o que vale quando ninguém diz: não se tira nada calado.
+    #[default]
+    Fica,
+    /// Vai para o plano novo inteiro, e larga até o que tinha guardado do que mudou.
+    Muda,
+    /// Vai para o plano novo, e o que já estava guardado continua. É o Desfazer: devolve sem guardar o engano.
+    Segue,
+}
+impl QuemJaEsta {
+    /// Vale só nesta transação. Quem guarda é o gatilho do banco, na 0152: nenhum caminho escapa dele.
+    pub async fn avisa(self, tx: &mut Tx) -> Resposta<()> {
+        let modo = match self {
+            Self::Fica => "fica",
+            Self::Muda => "muda",
+            Self::Segue => "",
+        };
+        sqlx::query("select set_config('app.quem_ja_esta', $1, true)").bind(modo).execute(&mut **tx).await?;
+        Ok(())
+    }
+}
+
+/// Cria ou muda um plano. O que sai do plano sai na hora de quem está nele, menos de quem ganhou à parte ou ficou como estava.
 pub async fn muda_plano(
     State(casa): State<Casa>,
     Cobra(q): Cobra,
@@ -106,6 +134,7 @@ pub async fn muda_plano(
     if antes.as_ref().map_or(0, |a| a.versao) != p.versao {
         return Err(Erro::VersaoAntiga);
     }
+    p.quem_ja_esta.avisa(&mut tx).await?;
     let novo: Plano = sqlx::query_as(
         "insert into planos as p (id, nome, preco, usuarios_ate, fora, pessoa_a_mais, para, resolve) \
            values ($1, $2, $3, $4, $5, $7, nullif($8, ''), nullif($9, '')) \
@@ -129,7 +158,7 @@ pub async fn muda_plano(
     let nomes = |l: Vec<&String>| l.into_iter().filter_map(|m| acha(m)).map(|m| m.nome).collect::<Vec<_>>();
     let velho: &[String] = antes.as_ref().map_or(&[], |a| &a.fora);
     let detalhe = json!({
-        "plano": id, "nome": nome, "criou": antes.is_none(),
+        "plano": id, "nome": nome, "criou": antes.is_none(), "fica": p.quem_ja_esta == QuemJaEsta::Fica,
         "preco": { "de": antes.as_ref().map(|a| a.preco), "para": p.preco },
         "pessoa": { "de": antes.as_ref().and_then(|a| a.pessoa_a_mais), "para": novo.pessoa_a_mais },
         "ate": { "de": antes.as_ref().and_then(|a| a.usuarios_ate), "para": novo.usuarios_ate },

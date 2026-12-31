@@ -6,6 +6,7 @@ use nucleo::{
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     eventos::publica,
+    modulos::acha,
     novo_id, senha,
     sessao::novo_token,
 };
@@ -44,6 +45,8 @@ pub struct Linha {
     valor: Option<i64>,
     a_mais: i32,
     a_mais_valor: i64,
+    /// O que ficou do plano de antes, quando ele mudou com a clínica dentro.
+    de_antes: Option<J<Value>>,
     dia_vence: i16,
     telefone: Option<String>,
     email: Option<String>,
@@ -83,6 +86,14 @@ async fn completas(tx: &mut Tx, l: &[Linha], base: &str) -> Resposta<Vec<Value>>
 }
 
 impl Linha {
+    /// O que ficou do plano de antes, com o nome de cada recurso.
+    fn ficou(&self) -> Option<Value> {
+        let mut v = self.de_antes.as_ref()?.0.clone();
+        let nomes = |m: &Value| m.as_str().and_then(acha).map(|m| m.nome);
+        let leva: Vec<&str> = v["leva"].as_array().into_iter().flatten().filter_map(nomes).collect();
+        v["leva"] = json!(leva);
+        Some(v)
+    }
     fn json(&self, base: &str, r: &Regua, uso: Option<&[i64; 14]>) -> Value {
         json!({
             "id": self.id, "nome": self.nome, "slug": self.slug, "endereco": format!("{}.{base}", self.slug),
@@ -90,7 +101,7 @@ impl Linha {
             "plano": { "id": self.plano_id, "nome": self.plano }, "responsavel": self.responsavel,
             "desde": self.desde.to_string(), "usuarios": self.usuarios, "modulos": r.funcionam(self.id, &self.plano_id, &self.modulos),
             "usada_em": self.usada_em.and_then(|t| t.format(&Rfc3339).ok()), "versao": self.versao,
-            "valor": self.valor, "a_mais": self.a_mais, "a_mais_valor": self.a_mais_valor, "dia_vence": self.dia_vence, "telefone": self.telefone, "email": self.email,
+            "valor": self.valor, "a_mais": self.a_mais, "a_mais_valor": self.a_mais_valor, "de_antes": self.ficou(), "dia_vence": self.dia_vence, "telefone": self.telefone, "email": self.email,
             "pedidos": self.pedidos, "desconto": self.desconto,
             "areas": { "ids": self.areas, "jeito": self.jeito, "versao": self.areas_versao },
             "experimenta": r.experimenta(self.id), "uso": uso.copied().unwrap_or_default(),
@@ -104,6 +115,8 @@ macro_rules! clinicas {
             "select c.id, c.slug, c.nome, k.plano_id, p.nome as plano, k.area, k.situacao, k.passo, k.aviso, \
                     k.responsavel, k.desde, k.versao, u.usuarios, u.modulos, u.usada_em, \
                     k.valor, k.a_mais, k.a_mais_valor, k.dia_vence, k.telefone, k.email, \
+                    case when k.limites_de_antes <> '{}' or k.leva_de_antes <> '{}' or k.valor_de_antes \
+                      then jsonb_build_object('limites', k.limites_de_antes, 'leva', k.leva_de_antes, 'valor', k.valor_de_antes) end as de_antes, \
                     coalesce(s.areas, '{medica}') as areas, coalesce(s.versao, 0) as areas_versao, \
                     coalesce(s.jeito, 'equipe') as jeito, \
                     case when k.desconto_ate >= (now() at time zone 'America/Sao_Paulo')::date \
@@ -387,6 +400,9 @@ pub struct Mudar {
     dia_vence: Option<i16>,
     /// O que a gerência da clínica vai ler. Obrigatório para suspender ou encerrar.
     aviso: Option<String>,
+    /// Larga o que tinha ficado do plano de antes: daqui em diante vale o plano como ele está.
+    #[serde(default)]
+    segue_o_plano: bool,
 }
 
 pub async fn muda(
@@ -395,7 +411,7 @@ pub async fn muda(
     Caminho(id): Caminho<Uuid>,
     Corpo(m): Corpo<Mudar>,
 ) -> Resposta<Json<Value>> {
-    let de_cobranca = m.valor.is_some() || m.dia_vence.is_some() || m.plano.is_some();
+    let de_cobranca = m.valor.is_some() || m.dia_vence.is_some() || m.plano.is_some() || m.segue_o_plano;
     let do_resto = m.passo.is_some() || m.area.is_some() || m.responsavel.is_some();
     if (q.papel == Papel::Atendimento && de_cobranca) || (q.papel == Papel::Financeiro && do_resto) {
         return Err(Erro::SemAcesso);
@@ -501,8 +517,20 @@ pub async fn muda(
     if mudou == 0 {
         return Err(Erro::VersaoAntiga);
     }
+    if m.segue_o_plano {
+        // O preço de quem assina quem cobra é o fornecedor: ele só muda se a clínica trocar de plano.
+        sqlx::query(
+            "update contratos k set limites_de_antes = '{}', leva_de_antes = '{}', \
+               valor = case when k.valor_de_antes and not exists (select from assinaturas a where a.clinica_id = k.clinica_id \
+                 and a.fora is not null and a.situacao in ('marcada', 'ativa', 'atrasada')) then null else k.valor end \
+             where k.clinica_id = $1",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     let c = uma(&mut tx, id).await?;
-    if m.valor.is_some() || m.plano.is_some() {
+    if m.segue_o_plano || m.valor.is_some() || m.plano.is_some() {
         // O desconto sai do valor cheio: mensalidade menor do que ele ficaria negativa.
         let passa: bool = sqlx::query_scalar(
             "select exists (select from contratos k join planos p on p.id = k.plano_id where k.clinica_id = $1 \
@@ -520,7 +548,7 @@ pub async fn muda(
     }
     let foto = |c: &Linha| {
         json!({ "plano": c.plano_id, "situacao": c.situacao, "passo": c.passo, "aviso": c.aviso,
-            "valor": c.valor, "dia_vence": c.dia_vence })
+            "valor": c.valor, "dia_vence": c.dia_vence, "de_antes": c.de_antes })
     };
     let detalhe = json!({ "de": foto(&antes), "para": foto(&c) });
     historia(&mut tx, &q, "mudou_contrato", id, detalhe).await?;
@@ -530,6 +558,8 @@ pub async fn muda(
         // Outro plano, outros recursos: o menu de quem está com a tela aberta muda junto.
         publica(&mut tx, id, "modulos", id, c.versao).await?;
         avisa_plano(&mut tx, id, &antes.plano_id, &c.plano_id).await?;
+    } else if m.segue_o_plano {
+        publica(&mut tx, id, "modulos", id, c.versao).await?;
     }
     let r = inteira(&casa, &mut tx, c).await?;
     tx.commit().await?;

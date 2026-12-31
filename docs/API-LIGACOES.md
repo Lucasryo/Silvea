@@ -192,7 +192,7 @@ A tabela `plataforma_receita` guarda cada mudança (entrou, mudou de valor, susp
 ## Limites e ligações
 | Rota | O que faz |
 |---|---|
-| `GET`, `PUT /plataforma/planos/{id}/limites` `{versao, limites: {id: n ou null}}` | [financeiro] |
+| `GET`, `PUT /plataforma/planos/{id}/limites` `{versao, limites: {id: n ou null}, quem_ja_esta?}` | [financeiro]. `quem_ja_esta` como em `PUT /plataforma/planos/{id}` |
 | `GET`, `PUT /plataforma/clinicas/{id}/limites` `{versao, limites: {id: {teto, ate, motivo} ou null}}` | [atendimento, financeiro] |
 | `GET /plataforma/limites/perto` | Quem passou de 80%: é conversa de venda, não bloqueio |
 | `GET /plataforma/ligacoes` | Cada ligação com quantas clínicas usam, certas e erradas em 24 h, e as que estão com problema |

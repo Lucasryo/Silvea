@@ -27,7 +27,7 @@
   async function guarda(p: Plano, id: IdLimite, n: number | null, volta = true): Promise<void> {
     const antes = v[p.id]!;
     try {
-      const r = await pede<Partial<Um> | undefined>('PUT', `/plataforma/planos/${p.id}/limites`, { versao: antes.versao, limites: { [id]: n } }, { repete: false });
+      const r = await pede<Partial<Um> | undefined>('PUT', `/plataforma/planos/${p.id}/limites`, { versao: antes.versao, limites: { [id]: n }, quem_ja_esta: volta ? 'fica' : 'segue' }, { repete: false });
       v = { ...v, [p.id]: { versao: r?.versao ?? antes.versao + 1, limites: r?.limites ?? { ...antes.limites, [id]: n } } };
       // É a mesma conta do limite de pessoas do plano, e a versão subiu: a ficha do plano não pode abrir velha.
       const agora = v[p.id]!;
@@ -57,7 +57,7 @@
     <thead><tr><th scope="col">Cabe em cada plano</th>{#each planos as p (p.id)}<th scope="col">{p.nome}</th>{/each}</tr></thead>
     <tbody>{#each ORDEM as id (id)}<tr><th scope="row"><b>{LIMITES[id].t}{id === 'arquivos_mb' ? ', em GB' : id.endsWith('_mes') ? ' por mês' : id.endsWith('_dia') ? ' por dia' : ''}</b><small>{LIMITES[id].passou}</small></th>{#each planos as p (p.id)}<td>{#if manda}<input inputmode="decimal" aria-label="{LIMITES[id].t} no plano {p.nome}" placeholder="Sem limite" value={noCampo(id, v[p.id]?.limites[id])} onchange={(e) => saiu(p, id, e)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />{:else}{noCampo(id, v[p.id]?.limites[id]) || 'Sem limite'}{/if}</td>{/each}</tr>{/each}</tbody>
   </table></div>
-  <p class="apoio">Vale na hora para todas as clínicas do plano, e o site já diz o número de pessoas de agora. Quem tem um combinado próprio, na ficha, continua com ele.</p>
+  <p class="apoio">Aumentar vale na hora para todas as clínicas do plano. Diminuir vale para quem entrar daqui em diante: quem já está fica com o que tinha, e a ficha dela mostra. O site já diz o número de pessoas de agora.</p>
 {/if}
 
 <style>

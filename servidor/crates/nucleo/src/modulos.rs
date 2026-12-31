@@ -370,7 +370,7 @@ pub async fn le(tx: &mut Tx, clinica: Uuid) -> Resposta<Ajustes> {
     type Regua = (Vec<String>, Vec<String>, sqlx::types::Json<Vec<Alcance>>, sqlx::types::Json<Vec<Excecao>>);
     let (areas, do_plano, alcances, excecoes): Regua = sqlx::query_as(
         "select coalesce((select a.areas from clinica_areas a), '{}'), \
-           coalesce((select p.fora from contratos c join planos p on p.id = c.plano_id), '{}'), \
+           coalesce((select fora_do_contrato(c, p) from contratos c join planos p on p.id = c.plano_id), '{}'), \
            (select coalesce(json_agg(r), '[]') from recursos r), \
            (select coalesce(json_agg(x), '[]') from recursos_clinica x \
               where x.ate is null or x.ate >= (now() at time zone 'America/Sao_Paulo')::date)",

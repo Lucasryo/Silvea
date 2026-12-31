@@ -147,6 +147,8 @@ export interface ClinicaDaPlataforma {
   passo: number;
   aviso: string | null;
   plano: { id: string; nome: string };
+  /** O que ficou do plano quando ele mudou com a clínica dentro: o limite maior, o recurso que saiu, o preço de antes. */
+  de_antes?: { limites: Record<string, number | null>; leva: string[]; valor: boolean } | null;
   /** O desconto que ainda vale. */
   desconto?: { valor: number; ate: Dia | null; motivo: string } | null;
   responsavel: string;

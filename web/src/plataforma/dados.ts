@@ -1,5 +1,6 @@
 import type { ClinicaDaPlataforma, Plano, RegistroPlataforma, SituacaoClinica } from '../gestao/tipos';
 import { pede } from '../nucleo/api';
+import { LIMITES, quanto as quantoCabe, type IdLimite } from '../ligacoes/limites';
 import { reais } from '../nucleo/dinheiro';
 import { quanto } from './cupons';
 import { diaCheio, diaCurto, MESES, partes } from '../nucleo/tempo';
@@ -58,12 +59,18 @@ export const slugDe = (nome: string): string => semAcento(nome).replace(/^(clini
 /** O endereço das clínicas é o deste painel, sem o `painel`. */
 export const enderecoDe = (slug: string): string => `${slug}.${location.host.replace(/^painel\./, '')}`;
 export const linkDe = (slug: string): string => `${location.protocol}//${enderecoDe(slug)}`;
-export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string; telefone: string; email: string; valor: number; dia_vence: number }>;
+export type Mudanca = Partial<{ plano: string; situacao: SituacaoClinica; passo: number; area: string; responsavel: string; aviso: string; telefone: string; email: string; valor: number; dia_vence: number; segue_o_plano: boolean }>;
+const minuscula = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
+/** `até 5 pessoas, Estoque e o preço de antes`. */
+export function ficouCom(d: NonNullable<ClinicaDaPlataforma['de_antes']>): string {
+  const cabe = Object.entries(d.limites).map(([k, n]) => (n === null ? `${minuscula(LIMITES[k as IdLimite].t)} sem limite` : `até ${quantoCabe(k as IdLimite, n)}`));
+  return lista([...cabe, ...d.leva, ...(d.valor ? ['o preço de antes'] : [])]);
+}
 /** Grava uma mudança na clínica e deixa o Desfazer, quando há `volta`. Falso quando o servidor recusou. */
 export type Vai = (m: Mudanca, texto: string, volta: Mudanca | null) => Promise<boolean>;
 export const muda = (c: ClinicaDaPlataforma, m: Mudanca): Promise<ClinicaDaPlataforma> => pede('PATCH', `/plataforma/clinicas/${c.id}`, { versao: c.versao, ...m }, { repete: false });
 
-interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number; assinatura?: string; cobra?: number | null }
+interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number; assinatura?: string; cobra?: number | null; de_antes?: unknown }
 /** Quem fez. A clínica que se abriu sozinha não tem ninguém da Silvea por trás. */
 export const quemFez = (r: Pick<RegistroPlataforma, 'quem' | 'acao'>): string => r.quem ?? (['abriu_clinica', 'trocou_plano'].includes(r.acao) ? 'A própria clínica' : 'O servidor');
 /** O que cada registro conta. A mudança de contrato diz só o que mudou. */
@@ -115,6 +122,7 @@ export function conta(r: RegistroPlataforma, planos: Plano[]): string {
     if (de.plano !== para.plano) m.push(`trocou o plano ${plano(de.plano)} por ${plano(para.plano)}`);
     if (de.passo !== para.passo && de.situacao === para.situacao) m.push(`foi para o passo ${para.passo}, ${PASSOS[para.passo! - 1]!.toLowerCase()}`);
     if (de.valor !== para.valor) m.push(para.valor == null ? 'voltou ao preço do plano' : `combinou ${reais(para.valor)} por mês`);
+    if (de.de_antes && !para.de_antes && de.plano === para.plano) m.push('passou para o plano como ele está');
     if (de.dia_vence !== para.dia_vence && para.dia_vence) m.push(`mudou o vencimento para o dia ${para.dia_vence}`);
     if (!m.length) m.push(de.aviso !== para.aviso ? 'mudou o aviso' : 'mudou o cadastro');
     return lista(m);
