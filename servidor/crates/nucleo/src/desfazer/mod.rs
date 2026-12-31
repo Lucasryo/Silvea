@@ -157,6 +157,9 @@ pub enum Rota {
     Passo(&'static [&'static str]),
     /// Não vira passo, e este é o porquê.
     Sem(&'static str),
+    /// Como `Sem`, e pedida a cada pausa de quem escreve. O diário fica aberto, e só não se pergunta ao banco o que
+    /// ele anotou: a resposta é sempre nada.
+    Calada(&'static str),
     /// Não vira passo e é pedida o tempo todo: nem abre o diário.
     Rapida(&'static str),
 }
@@ -205,6 +208,7 @@ pub struct Motor {
     acoes: HashMap<String, Acao>,
     tabelas: HashMap<&'static str, Tabela>,
     rapidas: Vec<(&'static str, &'static str)>,
+    caladas: Vec<(&'static str, &'static str)>,
 }
 
 impl Motor {
@@ -212,13 +216,12 @@ impl Motor {
     pub fn novo(areas: Vec<Area>) -> Arc<Self> {
         let acoes = areas.iter().flat_map(|a| a.acoes).map(|a| (a.nome(), *a)).collect();
         let tabelas = areas.iter().flat_map(|a| a.tabelas).map(|t| (t.nome, *t)).collect();
-        let rapidas = areas
-            .iter()
-            .flat_map(|a| a.rotas)
-            .filter(|r| matches!(r.2, Rota::Rapida(_)))
-            .map(|r| (r.0, r.1))
-            .collect();
-        Arc::new(Self { areas, acoes, tabelas, rapidas })
+        let so = |e: fn(&Rota) -> bool| {
+            areas.iter().flat_map(|a| a.rotas).filter(|r| e(&r.2)).map(|r| (r.0, r.1)).collect()
+        };
+        let rapidas = so(|r| matches!(r, Rota::Rapida(_)));
+        let caladas = so(|r| matches!(r, Rota::Calada(_)));
+        Arc::new(Self { areas, acoes, tabelas, rapidas, caladas })
     }
 
     #[must_use]
@@ -231,14 +234,18 @@ impl Motor {
         self.tabelas.get(nome)
     }
 
-    fn rapida(&self, metodo: &Method, caminho: &str) -> bool {
-        self.rapidas.iter().any(|(m, c)| *m == metodo.as_str() && caminho.ends_with(c))
-    }
-
     /// As ações que esta pessoa poderia fazer, e portanto ver na lista.
     fn das_permissoes(&self, s: &Sessao) -> Vec<String> {
         self.acoes.iter().filter(|(_, a)| pode_fazer(a, s)).map(|(n, _)| n.clone()).collect()
     }
+}
+
+/// O pedido é de uma destas rotas. O caminho chega com o prefixo da API na frente.
+fn e_uma(rotas: &[(&str, &str)], pedido: &Request) -> bool {
+    pedido
+        .extensions()
+        .get::<MatchedPath>()
+        .is_some_and(|p| rotas.iter().any(|(m, c)| *m == pedido.method().as_str() && p.as_str().ends_with(c)))
 }
 
 pub(crate) fn pode_fazer(a: &Acao, s: &Sessao) -> bool {
@@ -281,11 +288,8 @@ pub async fn camada(
     mut pedido: Request,
     segue: Next,
 ) -> Response {
-    let leitura = pedido.method() == Method::GET
-        || pedido
-            .extensions()
-            .get::<MatchedPath>()
-            .is_some_and(|m| motor.rapida(pedido.method(), m.as_str()));
+    let leitura = pedido.method() == Method::GET || e_uma(&motor.rapidas, &pedido);
+    let calada = e_uma(&motor.caladas, &pedido);
     // O histórico também conta o que cada passo mudou.
     pedido.extensions_mut().insert(Arc::clone(&motor));
     let (mut r, passos) = PEDIDO
@@ -296,7 +300,8 @@ pub async fn camada(
             (r, passos)
         })
         .await;
-    if r.status().is_success()
+    if !calada
+        && r.status().is_success()
         && let Some((clinica, _)) = passos.first()
     {
         let ids: Vec<Uuid> = passos.iter().map(|p| p.1).collect();

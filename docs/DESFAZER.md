@@ -331,6 +331,8 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | Mudar os ajustes da Ponte | `ponte.ajustou` | Leve | Nome na rede, porta e dias guardados | | |
 
 ## O que não vira passo
+Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`, no motor), o servidor nem pergunta ao banco pelo passo depois de gravar: receita, documento e plano alimentar em rascunho, e as contas da consulta.
+
 | Rota | Por quê |
 |---|---|
 | `POST /agenda/series/ver` | Só confere os horários, não grava nada. |

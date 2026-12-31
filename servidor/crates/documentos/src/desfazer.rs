@@ -6,7 +6,7 @@ use nucleo::{
     desfazer::{
         Acao, Area, Linha, Nomes,
         Peso::{Forte, Leve},
-        Rota::{self, Passo, Rapida, Sem},
+        Rota::{self, Calada, Passo, Rapida, Sem},
         Tabela, Tipo,
     },
 };
@@ -106,7 +106,7 @@ const DO_PACIENTE: &str = "É a palavra do paciente, e a equipe não a desfaz.";
 
 const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/documentos", Passo(&["documento.criou_documento"])),
-    ("PUT", "/documentos/{id}", Sem("Rascunho: a volta é o desfazer da própria tela, antes de emitir.")),
+    ("PUT", "/documentos/{id}", Calada("Rascunho: a volta é o desfazer da própria tela, antes de emitir.")),
     ("DELETE", "/documentos/{id}", Passo(&["documento.apagou_rascunho"])),
     ("PUT", "/documentos/modelos/{id}", Passo(&["modelo_documento.mudou_modelo"])),
     ("POST", "/documentos/{id}/emitir", Passo(&["documento.emitiu_documento"])),

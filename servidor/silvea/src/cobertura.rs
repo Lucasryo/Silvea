@@ -251,6 +251,17 @@ fn toda_rota_de_escrita_diz_como_volta() {
     assert!(soltas.is_empty(), "ação que nenhuma rota grava: {soltas:?}");
 }
 
+/// O motor acha a rota pelo fim do caminho. Uma que terminasse igual ficaria calada junto, e sem o botão da hora.
+#[test]
+fn rota_calada_nao_cala_outra() {
+    let m = motor();
+    let todas: Vec<_> = m.areas.iter().flat_map(|a| a.rotas).collect();
+    for (metodo, caminho, _) in todas.iter().filter(|r| matches!(r.2, Rota::Calada(_))) {
+        let iguais = todas.iter().filter(|r| r.0 == *metodo && r.1.ends_with(caminho)).count();
+        assert_eq!(iguais, 1, "{metodo} {caminho}");
+    }
+}
+
 #[test]
 fn o_documento_tem_cada_acao_e_cada_rota_sem_volta() {
     let doc =

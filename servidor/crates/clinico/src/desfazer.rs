@@ -9,7 +9,7 @@ use nucleo::{
         Acao, Area, Barra, Futuro, Linha, NoLugar, Nomes,
         Peso::{Forte, Leve, Motivo},
         Plano, Recusa,
-        Rota::{self, Passo, Sem},
+        Rota::{self, Calada, Passo, Sem},
         Tabela, Tipo,
     },
 };
@@ -189,7 +189,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/frases/{atalho}", Passo(&["frase.gravou"])),
     ("DELETE", "/frases/{atalho}", Passo(&["frase.apagou"])),
     ("POST", "/receitas", Passo(&["receita.criou_receita"])),
-    ("PUT", "/receitas/{id}", Sem("Rascunho: a volta é o desfazer da própria tela, antes de assinar.")),
+    ("PUT", "/receitas/{id}", Calada("Rascunho: a volta é o desfazer da própria tela, antes de assinar.")),
     ("DELETE", "/receitas/{id}", Passo(&["receita.apagou_receita"])),
     ("POST", "/receitas/{id}/assinar", Passo(&["receita.assinou_receita"])),
     ("POST", "/receitas/{id}/cancelar", Passo(&["receita.cancelou_receita"])),
