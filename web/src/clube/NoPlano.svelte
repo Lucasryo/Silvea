@@ -16,7 +16,7 @@
     if (ve) busca();
   });
   const livre = $derived(d ? d.saldo.map((s) => ({ s, i: d!.adesao.contrato.inclui.find((x) => x.procedimento_id === s.procedimento_id) })).filter((x) => x.i && sobra(x.s) !== 0) : []);
-  const diz = $derived(!d ? '' : d.adesao.atrasadas ? `${plural(d.adesao.atrasadas, 'mensalidade atrasada', 'mensalidades atrasadas')}` : livre.length ? `Pode usar: ${livre.map((x) => `${x.i!.nome.toLowerCase()}${x.s.vezes === null ? '' : `, ${sobra(x.s)}`}`).join('; ')}` : 'Já usou tudo deste período');
+  const diz = $derived(!d ? '' : d.adesao.atrasadas ? `${plural(d.adesao.atrasadas, 'mensalidade atrasada', 'mensalidades atrasadas')}` : livre.length ? `Pode usar: ${livre.map((x) => `${x.i!.nome.toLowerCase()}${x.s.vezes === null ? '' : `, ${plural(sobra(x.s) ?? 0, 'vez', 'vezes')}`}`).join('; ')}` : 'Já usou tudo deste período');
 </script>
 
 {#if d}
