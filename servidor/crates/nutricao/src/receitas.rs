@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     alimentos::{da_busca, peso},
-    despensa::{Despensa, Ingrediente, conta},
+    despensa::{Alimento, Despensa, Ingrediente, conta},
     nutrientes::{Nutriente, Valores},
     tipos::{talvez, texto},
 };
@@ -54,6 +54,9 @@ pub struct Receita {
     rende: Rende,
     porcao_g: f64,
     ingredientes: Vec<Ingrediente>,
+    /// Os dos ingredientes, para a tela somar enquanto a pessoa muda. Só na folha: na lista pesaria à toa.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    alimentos: Vec<Alimento>,
     preparo: String,
     minutos: Option<i16>,
     alergenos: Vec<String>,
@@ -78,6 +81,7 @@ impl Linha {
                     ..i
                 })
                 .collect(),
+            alimentos: vec![],
             id: self.id,
             nome: self.nome,
             grupo: self.grupo,
@@ -111,8 +115,10 @@ async fn le(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Receita> {
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Erro::NaoEncontrado)?;
-    let d = Despensa::busca(tx, &ids(std::slice::from_ref(&l))).await?;
-    Ok(l.pronta(&d))
+    let citados = ids(std::slice::from_ref(&l));
+    let mut d = Despensa::busca(tx, &citados).await?;
+    let r = l.pronta(&d);
+    Ok(Receita { alimentos: citados.into_iter().filter_map(|i| d.tira(i)).collect(), ..r })
 }
 
 #[derive(Deserialize)]
