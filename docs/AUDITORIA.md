@@ -102,3 +102,14 @@ Com 100 mil lançamentos: guias entregues na previsão, de 1198 para 9 ms; conta
 
 ## Medida
 Um banco com 20 mil pacientes, 150 mil horários e 132 mil atendimentos numa clínica só, com o programa sem otimizar e a máquina dividida com outros trabalhos. Das 90 consultas que a gerência abre, 83 responderam em até 60 ms, na pior de três voltas. As mais lentas ficaram entre 270 e 370 ms: o papel da agenda, a pasta da Vigilância e o relatório do dia.
+
+# Tela e operação, noite de 31/12/2026
+
+| O que acontecia | Prova |
+|---|---|
+| Versão nova no ar com a aba aberta: no painel, na abertura e no celular do paciente a parte que faltava ficava em branco. Na clínica, a página recarregava sozinha mesmo com formulário preenchido. Agora se atualiza quando nada se perde, e avisa, com o botão, quando há texto. | `web`: `nucleo/pecaVelha.tela.test.ts`, e no navegador, com as peças retiradas do ar |
+| Se a primeira peça da página não chegava, a tela ficava branca para sempre. Agora tenta de novo e, se não der, diz. | o mesmo teste, em `public/chega.js` |
+| Internet que parava sem cair deixava o botão girando por minutos. Agora a leitura desiste em 20 segundos e tenta de novo, a escrita desiste em 60 e diz que pode ter valido. Resposta cortada no meio aparecia como falha nossa. | `web`: `nucleo/nucleo.test.ts` |
+| Encerrar a consulta valia, a resposta se perdia e a janela ficava presa em "já foi encerrado". Agora mostra a consulta encerrada. | `web`: `atendimento/perdida.svelte.test.ts`, e no navegador, com a resposta cortada no caminho |
+| Assinar de novo o adendo que tinha valido criava outro, que não sai do prontuário. | `web`: `atendimento/adendo.svelte.test.ts` |
+| Um toque fora da janela, ou Esc, levava embora a ficha inteira que a pessoa tinha escrito. Agora pergunta uma vez. | `web`: `pecas/escrito.test.ts` |

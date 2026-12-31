@@ -26,7 +26,7 @@ use super::{
     stripe,
     trabalha::{Deu, pergunta, ve_pagina, venceu},
 };
-use crate::{Casa, abertura::DO_SITE, recursos::hoje, termos};
+use crate::{Casa, recursos::hoje, termos};
 
 /// Conferir e pagar, por clínica. Acima disto é tela em laço.
 const POR_MINUTO: u16 = 20;
@@ -156,12 +156,11 @@ async fn planos(casa: &Casa, clinica: Uuid, dia: Date, cupom: Option<&Cupom>) ->
              where x.fora is not null and x.situacao in ('marcada', 'ativa', 'atrasada')) a on a.clinica_id = k.clinica_id, \
            limite_a_parte($1, 'pessoas') as x(teto), \
            lateral (select case when x.teto is null then p.usuarios_ate else (x.teto #>> '{}')::int end as ate) l \
-         where p.id = any($3) or p.id = k.plano_id \
-         order by p.usuarios_ate nulls last, p.preco",
+         where p.no_site or p.id = k.plano_id \
+         order by p.ordem, p.usuarios_ate nulls last, p.preco",
     )
     .bind(clinica)
     .bind(dia)
-    .bind(DO_SITE)
     .fetch_all(&casa.banco)
     .await?;
     Ok(l.into_iter()

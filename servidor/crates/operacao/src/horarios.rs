@@ -29,7 +29,7 @@ pub struct Feriado {
     nome: String,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromRow)]
 pub struct Pausa {
     de_min: i16,
     ate_min: i16,
@@ -90,33 +90,90 @@ pub async fn le(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Horarios
 pub struct Semana {
     /// Dia que não vem fica fechado.
     dias: Vec<Aberta>,
-    /// Quando vem, quem atende no horário da clínica passa a atender no novo, com esta parada ou sem nenhuma. Sem ele,
-    /// o expediente de ninguém muda.
+    /// Quando vem, quem atende no horário da clínica passa a atender no novo. Sem ele, o expediente de ninguém muda.
     quem_atende: Option<Acompanha>,
 }
 
 #[derive(Deserialize)]
 pub struct Acompanha {
+    /// A mesma parada para todos. Vazia tira a de todos.
     pausa: Option<Pausa>,
+    /// Cada um continua com as suas paradas, e `pausa` não conta.
+    #[serde(default)]
+    cada_um: bool,
 }
 
-/// O expediente novo de quem acompanha a clínica. A parada que não cabe inteira dentro do dia não entra naquele dia.
-async fn acompanha(tx: &mut Tx, clinica: Uuid, quem: &[Uuid], pausa: Option<Pausa>) -> Resposta<()> {
+/// Os turnos de um dia sem as paradas. A que não cabe inteira dentro dele não entra.
+fn turnos(dia: Aberta, paradas: &[Pausa]) -> Vec<Aberta> {
+    let mut de = dia.de_min;
+    let mut v = vec![];
+    for p in paradas.iter().filter(|p| p.de_min > dia.de_min && p.ate_min < dia.ate_min) {
+        v.push(Aberta { de_min: de, ate_min: p.de_min, ..dia });
+        de = p.ate_min;
+    }
+    v.push(Aberta { de_min: de, ..dia });
+    v
+}
+
+/// Onde a pessoa para em cada dia. No dia que abriu agora vale a parada que ela mais faz nos outros.
+fn paradas(antes: &[Aberta], dia: i16) -> Vec<Pausa> {
+    let todas: Vec<(i16, Pausa)> = antes
+        .iter()
+        .zip(antes.iter().skip(1))
+        .filter(|(a, b)| a.dia == b.dia && b.de_min > a.ate_min)
+        .map(|(a, b)| (a.dia, Pausa { de_min: a.ate_min, ate_min: b.de_min }))
+        .collect();
+    if antes.iter().any(|a| a.dia == dia) {
+        return todas.into_iter().filter(|(d, _)| *d == dia).map(|(_, p)| p).collect();
+    }
+    let vezes = |p: &Pausa| todas.iter().filter(|(_, x)| x == p).count();
+    todas.iter().map(|(_, p)| *p).max_by_key(vezes).into_iter().collect()
+}
+
+/// O expediente novo de quem acompanha a clínica.
+async fn acompanha(
+    tx: &mut Tx,
+    clinica: Uuid,
+    quem: &[Uuid],
+    dias: &[Aberta],
+    como: &Acompanha,
+) -> Resposta<()> {
+    let antes: Vec<(Uuid, i16, i16, i16)> = sqlx::query_as(
+        "select profissional_id, dia, de_min, ate_min from expedientes where profissional_id = any($1) order by 1, 2, 3",
+    )
+    .bind(quem)
+    .fetch_all(&mut **tx)
+    .await?;
+    let (mut de_quem, mut novos) = (vec![], vec![]);
+    for q in quem {
+        let dela: Vec<Aberta> = antes
+            .iter()
+            .filter(|a| a.0 == *q)
+            .map(|&(_, dia, de_min, ate_min)| Aberta { dia, de_min, ate_min })
+            .collect();
+        for d in dias {
+            let p = if como.cada_um { paradas(&dela, d.dia) } else { como.pausa.into_iter().collect() };
+            for t in turnos(*d, &p) {
+                de_quem.push(*q);
+                novos.push(t);
+            }
+        }
+    }
+    let (dia, (de, ate)): (Vec<i16>, (Vec<i16>, Vec<i16>)) =
+        novos.iter().map(|t| (t.dia, (t.de_min, t.ate_min))).unzip();
     sqlx::query("delete from expedientes where profissional_id = any($1)")
         .bind(quem)
         .execute(&mut **tx)
         .await?;
     sqlx::query(
         "insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min) \
-         select $1, gen_random_uuid(), p, h.dia, t.de, t.ate from unnest($2::uuid[]) p cross join horarios_clinica h \
-         cross join lateral (select h.de_min < $3 and $4 < h.ate_min as cabe) c \
-         cross join lateral (values (h.de_min, case when c.cabe then $3 else h.ate_min end), (case when c.cabe then $4 end, h.ate_min)) t(de, ate) \
-         where t.de is not null",
+         select $1, gen_random_uuid(), x.* from unnest($2::uuid[], $3::smallint[], $4::smallint[], $5::smallint[]) x",
     )
     .bind(clinica)
-    .bind(quem)
-    .bind(pausa.map(|p| p.de_min))
-    .bind(pausa.map(|p| p.ate_min))
+    .bind(&de_quem)
+    .bind(&dia)
+    .bind(&de)
+    .bind(&ate)
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -157,8 +214,8 @@ pub async fn grava(State(app): State<App>, Quem(s): Quem, Corpo(c): Corpo<Semana
     .bind(&ate)
     .execute(&mut *tx)
     .await?;
-    if !quem.is_empty() {
-        acompanha(&mut tx, s.clinica.id, &quem, pausa).await?;
+    if let Some(como) = c.quem_atende.as_ref().filter(|_| !quem.is_empty()) {
+        acompanha(&mut tx, s.clinica.id, &quem, &c.dias, como).await?;
     }
     let m = Mudanca {
         acao: "mudou_o_horario",
@@ -258,4 +315,31 @@ pub async fn tira_feriado(
     registra(&mut tx, &s, m).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::{Aberta, Pausa, paradas, turnos};
+
+    const fn a(dia: i16, de_min: i16, ate_min: i16) -> Aberta {
+        Aberta { dia, de_min, ate_min }
+    }
+    fn t(v: &[Aberta]) -> Vec<(i16, i16)> {
+        v.iter().map(|x| (x.de_min, x.ate_min)).collect()
+    }
+
+    #[test]
+    fn cada_um_fica_com_a_sua_parada() {
+        // Segunda e terça com almoço, quarta direto.
+        let antes = [a(1, 480, 720), a(1, 780, 1080), a(2, 480, 720), a(2, 780, 1080), a(3, 480, 1080)];
+        let almoco = Pausa { de_min: 720, ate_min: 780 };
+        assert_eq!(paradas(&antes, 1), [almoco]);
+        assert_eq!(paradas(&antes, 3), [], "o dia sem parada continua sem");
+        assert_eq!(paradas(&antes, 4), [almoco], "o dia novo leva a de sempre");
+        assert_eq!(t(&turnos(a(1, 540, 1140), &[almoco])), [(540, 720), (780, 1140)]);
+        assert_eq!(t(&turnos(a(6, 480, 720), &[almoco])), [(480, 720)], "a que não cabe não entra");
+        let duas = [almoco, Pausa { de_min: 960, ate_min: 975 }];
+        assert_eq!(t(&turnos(a(1, 480, 1080), &duas)), [(480, 720), (780, 960), (975, 1080)]);
+        assert_eq!(paradas(&[], 1), []);
+    }
 }

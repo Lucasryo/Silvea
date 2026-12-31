@@ -1,4 +1,4 @@
-/** Só para os testes: as clínicas de exemplo e o que cada cargo pode, como no servidor. */
+/** As clínicas de exemplo dos testes e da demonstração do site, e o que cada cargo pode, como no servidor. */
 import type { Permissao } from '../nucleo/tipos';
 import type { Contexto } from './entende';
 

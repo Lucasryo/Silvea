@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { pede } from '../nucleo/api';
+  import { DIRETO } from '../nucleo/direto';
   import { ajuda } from '../nucleo/ajuda.svelte';
   import { Fonte } from '../nucleo/fonte.svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
@@ -10,7 +12,7 @@
   import Espera from '../pecas/novas/Espera.svelte';
   import { origemDe } from '../pecas/lugar';
   import Logo from '../pecas/Logo.svelte';
-  import { situa, type Conta, type Volta } from './assinatura';
+  import { escolhe, planoDeSaida, situa, type Conta, type Volta } from './assinatura';
   import Assinatura from './Assinatura.svelte';
 
   /** A clínica nasceu pelo site e o primeiro pagamento ainda não entrou. Só esta tela abre, e ela dá lugar ao sistema quando o servidor diz que pagou. */
@@ -18,6 +20,8 @@
   const cuida = $derived(sessao.pode('ConfigurarModulos'));
   const f = new Fonte<Conta>(() => '/assinatura');
   let volta = $state<Volta>('');
+  /** Vem da abertura com o plano escolhido e os termos aceitos: não há o que perguntar de novo antes do pagamento. */
+  let levando = $state(sessionStorage.getItem(DIRETO) !== null && !rota.parametros.has('pagou'));
   const dita = $derived(
     volta === 'conferindo' ? { frase: 'Conferindo o pagamento.', resto: 'Costuma levar menos de um minuto. A clínica abre sozinha.' }
       : volta === 'demora' ? { frase: 'Esperando o pagamento chegar.', resto: 'Pode deixar esta página aberta, ou voltar mais tarde.' }
@@ -25,7 +29,7 @@
   );
   /** A resposta da Silvea se lê daqui mesmo: quem não consegue pagar é quem mais precisa dela. */
   const naAjuda = $derived(rota.pedacos[0] === 'ajuda');
-  const PASSOS = ['Você paga na página do Stripe, com cartão.', 'A clínica abre sozinha, em menos de um minuto.', 'Seis passos curtos levam ao primeiro horário marcado.'];
+  const PASSOS = ['Você paga na página do Stripe, com cartão.', 'A clínica abre sozinha, em menos de um minuto.', 'Poucos passos levam ao primeiro horário marcado.'];
   function chegou(c: Conta): void {
     f.v = c;
     // O servidor já soltou a clínica: a sessão nova traz o sistema no lugar desta tela.
@@ -33,17 +37,38 @@
   }
   onMount(() => {
     if (!cuida) return;
-    void f.olha().then(() => f.v && chegou(f.v));
+    sessionStorage.removeItem(DIRETO);
+    void f.olha().then(() => {
+      if (!f.v) return void (levando = false);
+      chegou(f.v);
+      if (levando) void leva(f.v);
+    });
   });
+  async function leva(c: Conta): Promise<void> {
+    const plano = planoDeSaida(c);
+    // Só o plano que a pessoa escolheu lá. Qualquer dúvida volta para a tela, que mostra tudo.
+    if (c.a_pagar && escolhe(c) && !c.abertas && plano && plano === c.plano?.id) {
+      try {
+        const { ir } = await pede<{ ir: string }>('POST', '/assinatura/pagar', { plano, termos: c.termos.versao }, { repete: false });
+        location.assign(ir);
+        await new Promise((r) => setTimeout(r, 4000));
+        await f.olha();
+      } catch { /* a tela de sempre aparece, e o botão dela diz o que houve */ }
+    }
+    levando = false;
+  }
   $effect(() => (cuida ? ajuda.liga((onde) => rota.vai(onde)) : undefined));
 </script>
 
 {#snippet falar(principal: boolean)}<button class={['bt', { tinta: principal }]} onclick={(e) => ajuda.abre({ assunto: 'Começar a usar a Silvea', de: origemDe(e) })}>Falar com a Silvea</button>{/snippet}
 
+<svelte:window onpageshow={(e) => { if (e.persisted) { levando = false; void f.olha(); } }} />
 <header class="linha"><Logo t={28} /><strong class="corta">{eu.clinica.nome}</strong><span class="cresce"></span>{#if ajuda.respostas && !naAjuda}<a class="bt" href="/ajuda" {@attach liga}>Ler a resposta</a>{/if}<button class="bt solto" onclick={() => sessao.sai()}>Sair</button></header>
 
 {#if cuida && naAjuda}
   <main class="ajuda"><a class="bt solto volta" href="/meu-plano" {@attach liga}>Voltar ao pagamento</a>{#await import('./Ajuda.svelte') then { default: Ajuda }}<Ajuda />{/await}</main>
+{:else if cuida && levando}
+  <main class="so"><div class="sobe conta" role="status"><span class="girando"></span><h1>Abrindo o pagamento.</h1><p class="chama">É na página do Stripe. Quando ele passar, a clínica abre sozinha.</p></div></main>
 {:else if cuida}
   <main class="dupla">
     <div class="conta">

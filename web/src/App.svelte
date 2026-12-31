@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { ehErro, le, pede, recado } from './nucleo/api';
   import { pausa } from './nucleo/espera';
-  import { festa } from './nucleo/avisos.svelte';
+  import { avisos, festa } from './nucleo/avisos.svelte';
   import { parado } from './nucleo/parado.svelte';
   import { rota } from './nucleo/rota.svelte';
   import { aoVivo, sessao } from './nucleo/sessao.svelte';
@@ -14,7 +14,8 @@
   import Trava from './pecas/Trava.svelte';
   import Vazio from './pecas/Vazio.svelte';
   import Entrar from './telas/Entrar.svelte';
-  import { doLink } from './acesso/caixa';
+  import { daProva, doLink } from './acesso/caixa';
+  import { DIRETO } from './nucleo/direto';
   import type { Falta } from './acesso/tipos';
 
   let erro = $state('');
@@ -35,7 +36,9 @@
     // O endereço acabou de nascer: outro servidor pode levar um instante para saber dele.
     for (let i = 0; ; i++) {
       try {
-        return await pede('POST', '/entrar/chegada', { passe }, { publica: true });
+        await pede('POST', '/entrar/chegada', { passe }, { publica: true });
+        // Acabou de escolher o plano e de aceitar os termos: se falta pagar, vai direto para o pagamento.
+        return sessionStorage.setItem(DIRETO, '1');
       } catch (e) {
         if (i > 3 || !ehErro(e, 'nao_encontrado')) return;
         await pausa(600);
@@ -46,6 +49,12 @@
   const doEmail = location.pathname === '/entrar' ? doLink(location.hash) : null;
   let nova = $state(doEmail);
   if (doEmail) history.replaceState(null, '', '/entrar');
+  // O do e-mail de quem abriu a clínica espera a pessoa entrar: sem a sessão dela, ele não serve para nada.
+  const PROVA = 'silvea.prova', prova = daProva(location.hash);
+  if (prova) {
+    history.replaceState(null, '', location.pathname);
+    sessionStorage.setItem(PROVA, prova);
+  }
   let daSenha = $state.raw<{ email: string; falta?: Falta; recado?: string } | null>(null);
   function falhou(e: unknown): void {
     semClinica = ehErro(e, 'nao_encontrado');
@@ -87,6 +96,16 @@
   $effect(() => {
     if (eu) aoVivo.liga();
   });
+  $effect(() => {
+    const token = eu && sessionStorage.getItem(PROVA);
+    if (!token) return;
+    sessionStorage.removeItem(PROVA);
+    // Link velho ou já usado não atrapalha quem só queria entrar: o e-mail continua para confirmar em Minha conta.
+    pede('POST', '/eu/email/link', { token }).then(() => {
+      if (sessao.eu) sessao.eu = { ...sessao.eu, usuario: { ...sessao.eu.usuario, email_confirmado: true } };
+      avisos.mostra('E-mail confirmado. É por ele que você volta se esquecer a senha.');
+    }, () => {});
+  });
   $effect(() => aoVivo.ouve('modulos', () => void sessao.abre().catch(() => {})));
 
   $effect(() => {
@@ -105,6 +124,7 @@
   const ENTRANDO = 'silvea.entrando';
   $effect(() => {
     if (!sessao.eu) return;
+    if (!sessao.eu.a_pagar) sessionStorage.removeItem(DIRETO);
     if (sessao.eu.a_pagar) {
       if (sessao.pode('ConfigurarModulos')) sessionStorage.setItem(ENTRANDO, '1');
     } else if (sessionStorage.getItem(ENTRANDO)) {

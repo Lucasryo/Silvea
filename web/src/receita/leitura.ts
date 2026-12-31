@@ -147,7 +147,7 @@ export function diaDela(itens: ItemReceita[], hoje: string): { horas: { h: numbe
 
 /** Separa o remédio e o jeito de tomar de uma frase da evolução. */
 export function doTexto(frase: string): { nome: string; como: string } | null {
-  const m = /\b(?:renovo|renovar|prescrevo|receito|in[ií]cio)\s+(?:o |a |uso de )?(\p{L}[\p{L}-]{3,}(?:\s+\p{L}(?=\s|$))?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)[\s,:]*(.*)$/iu.exec(frase.trim());
+  const m = /\b(?:renovo|renovar|prescrevo|prescrever|receito|receitar|in[ií]cio|iniciar)\s+(?:o |a |uso de )?(\p{L}[\p{L}-]{3,}(?:\s+\p{L}(?=\s|$))?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)[\s,:]*(.*)$/iu.exec(frase.trim());
   return m ? { nome: m[1]!.trim(), como: m[2]!.replace(/[.;]\s*$/, '').trim() } : remedioSolto(frase);
 }
 
@@ -168,3 +168,8 @@ export function juntaEmUso<A extends { id: string; chave: string; texto: string;
   }
   return r;
 }
+
+type DoItem = Pick<ItemReceita, 'medicamento_id' | 'nome'>;
+export const jaTem = (linhas: DoItem[], i: DoItem): boolean => linhas.some((x) => (i.medicamento_id ? x.medicamento_id === i.medicamento_id : x.nome === i.nome));
+/** O que "Repetir a última" traz: tudo o que a receita tinha e ainda não está nesta, na ordem em que foi escrita. */
+export const paraRepetir = <T extends DoItem>(ultima: T[], linhas: DoItem[]): T[] => ultima.filter((i) => !jaTem(linhas, i));
