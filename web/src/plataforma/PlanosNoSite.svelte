@@ -120,6 +120,18 @@
     color: var(--tinta-2);
     font-size: 13px;
   }
+  @media (max-width: 760px) {
+    /* A chave fica no fim da primeira linha, e os botões descem juntos. */
+    .lista .cresce {
+      min-width: 140px;
+    }
+    .lista li > :global(button[role='switch']) {
+      order: 1;
+    }
+    .lista li > :is(.pilula, .bt, .etiqueta) {
+      order: 2;
+    }
+  }
   .fora b {
     color: var(--tinta-2);
     font-weight: 500;

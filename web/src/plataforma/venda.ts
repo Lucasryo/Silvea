@@ -13,7 +13,7 @@ export interface Venda {
   cobranca: { ligada: boolean; teste: boolean; usada_em: Instante | null; erro: string | null } | null;
   email: { ligado: boolean; usado_em: Instante | null; erro: string | null; esperando: number } | null;
   falhando: { id: Id; nome: string; porque: string | null }[];
-  /** O que o dono preencheu em Dados da Silvea. Nulo enquanto essa tela não existe no servidor. */
+  /** O que o dono preencheu em Dados da Silvea. */
   dados?: Record<string, string | null> | null;
 }
 /** Lido como texto: importar o código do site daqui o parte em dois arquivos, e a página inicial passa do peso. */

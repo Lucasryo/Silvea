@@ -3,14 +3,14 @@
 
 use axum::{Json, extract::State};
 use nucleo::Resposta;
-use serde_json::{Value, json};
+use serde_json::Value;
 use sqlx::types::Json as J;
 
 use crate::{Casa, quem::Quem};
 
 /// `GET /plataforma/venda`.
 pub async fn ve(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
-    let mut v: J<Value> = sqlx::query_scalar(
+    let v: J<Value> = sqlx::query_scalar(
         "select jsonb_build_object( \
            'porta', (select jsonb_build_object('porta', porta, 'teste_dias', teste_dias, 'plano', plano_id) from abertura_porta), \
            'planos', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'preco', preco, 'pessoas', usuarios_ate, \
@@ -22,21 +22,10 @@ pub async fn ve(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
            'email', (select jsonb_build_object('ligado', ligado, 'usado_em', usado_em, 'erro', ultimo_erro, 'esperando', correio_esperando()) \
              from plataforma_provedores where id = 'email'), \
            'falhando', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'nome', c.nome, 'porque', a.falhou_porque) order by a.falhas desc, c.nome), '[]') \
-             from assinaturas a join clinicas c on c.id = a.clinica_id where a.falhas >= 3))",
+             from assinaturas a join clinicas c on c.id = a.clinica_id where a.falhas >= 3), \
+           'dados', (select to_jsonb(d) - 'um' - 'versao' from silvea_dados d))",
     )
     .fetch_one(&casa.banco)
     .await?;
-    // O que o dono preencheu em Dados da Silvea. Sem a tabela, a tela usa o que está escrito no site.
-    let tem: bool = sqlx::query_scalar("select to_regclass('public.silvea_dados') is not null")
-        .fetch_one(&casa.banco)
-        .await?;
-    let dados: Option<J<Value>> = if tem {
-        sqlx::query_scalar("select to_jsonb(d) - 'versao' from silvea_dados d limit 1")
-            .fetch_optional(&casa.banco)
-            .await?
-    } else {
-        None
-    };
-    v.0["dados"] = json!(dados);
     Ok(Json(v.0))
 }

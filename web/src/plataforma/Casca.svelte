@@ -95,7 +95,7 @@
       {:else if aqui.v === 'venda'}{#await import('./Venda.svelte') then { default: Venda }}<Venda />{/await}
       {:else if aqui.v === 'provedores'}{#await import('./Provedores.svelte') then { default: Provedores }}<div class="pagina-p"><Provedores /></div>{/await}
       {:else if aqui.v === 'abertura'}{#await Promise.all([import('./AvisoVenda.svelte'), import('./Abertura.svelte')]) then [{ default: AvisoVenda }, { default: Abertura }]}<AvisoVenda /><Abertura {planos} novo={qual === 'novo'} dono={eu.papel === 'dono'} onclinica={naClinica} onmudou={recarrega} />{/await}
-      {:else if aqui.v === 'site'}{#await import('./Site.svelte') then { default: Site }}<Site aba="promocoes" {planos} dono={eu.papel === 'dono'} />{/await}
+      {:else if aqui.v === 'site'}{#await import('./Site.svelte') then { default: Site }}<Site aba={qual === 'dados' ? 'dados' : 'promocoes'} {planos} dono={eu.papel === 'dono'} />{/await}
       {:else if aqui.v === 'implantacao'}{#await import('./Implantacao.svelte') then { default: Implantacao }}<Implantacao onclinica={naClinica} />{/await}
       {:else if aqui.v === 'chamados'}{#await import('./Chamados.svelte') then { default: Chamados }}<Chamados {qual} {casas} {eu} onclinica={naClinica} onmudou={olhaContas} />{/await}
       {:else if aqui.v === 'saude'}{#if parte === 'uso'}{#await import('./Uso.svelte') then { default: Uso }}<Uso {qual} />{/await}{:else}{#await import('./SaudeDasClinicas.svelte') then { default: SaudeDasClinicas }}<SaudeDasClinicas onclinica={naClinica} />{/await}{/if}

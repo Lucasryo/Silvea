@@ -1029,3 +1029,44 @@ async fn ligacoes_somam_param_e_nao_contam_segredo(dono: PgPool) {
     );
     assert_eq!(v["filas"].as_array().unwrap().len(), 2, "{}", v["filas"]);
 }
+
+/// Quem responde pela Silvea se escreve no painel, e o site lê daqui. Só o dono muda.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn os_dados_da_silvea_vao_para_o_site(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = entra(&b).await;
+    let r = "/plataforma/dados";
+    let v = le(&b, &c, r).await;
+    assert_eq!((&v["versao"], &v["cnpj"], &v["whatsapp"]), (&json!(1), &Value::Null, &Value::Null), "{v}");
+    let m = json!({ "versao": 1, "razao_social": " Empresa Inventada Ltda. ", "cnpj": "11222333000181", "endereco": " ",
+        "email": "Contato@Silvea.exemplo", "whatsapp": "(11) 98765-4321" });
+    let site = plataforma::Vitrine::nova(&b.app);
+    assert_eq!(site.agora().await.unwrap().dados, plataforma::Dados::default());
+    let (st, v) = pede(&b, &c, "PUT", r, Some(m.clone())).await;
+    assert_eq!(st, S::OK, "{v}");
+    assert_eq!(
+        v,
+        json!({ "razao_social": "Empresa Inventada Ltda.", "cnpj": "11.222.333/0001-81", "endereco": null,
+            "email": "contato@silvea.exemplo", "encarregado": null, "whatsapp": "5511987654321", "versao": 2 })
+    );
+    let d = site.agora().await.unwrap().dados.clone();
+    assert_eq!(d.cnpj.as_deref(), Some("11.222.333/0001-81"), "a visita seguinte já lê");
+    assert_eq!(pede(&b, &c, "PUT", r, Some(m)).await.0, S::CONFLICT);
+    for (campo, valor, e) in [
+        ("cnpj", "11.222.333/0001-82", "cnpj_invalido"),
+        ("email", "sem arroba", "email_invalido"),
+        ("whatsapp", "98765-4321", "telefone_invalido"),
+    ] {
+        let (st, v) = pede(&b, &c, "PUT", r, Some(json!({ "versao": 2, campo: valor }))).await;
+        assert_eq!((st, codigo(&v)), (S::UNPROCESSABLE_ENTITY, e));
+    }
+    let h = le(&b, &c, "/plataforma/historico").await.to_string();
+    assert!(h.contains("mudou_dados") && h.contains("razao_social"));
+    for p in ["financeiro", "operacao", "atendimento", "leitura"] {
+        papel(&b, p).await;
+        assert_eq!(le(&b, &c, r).await["versao"], 2);
+        assert_eq!(pede(&b, &c, "PUT", r, Some(json!({ "versao": 2 }))).await.0, S::FORBIDDEN, "{p}");
+    }
+    // Do endereço de uma clínica a rota nem existe.
+    assert_eq!(b.pede(0, Cargo::Gerencia, "GET", r, None).await.0, S::NOT_FOUND);
+}
