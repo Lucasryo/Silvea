@@ -121,10 +121,10 @@ fn texto(z: &HashMap<String, Vec<u8>>, nome: &str) -> String {
     String::from_utf8(z[nome].clone()).unwrap()
 }
 
-/// Soma uma coluna de dinheiro do arquivo, como o contador faria.
-fn soma(csv: &str, coluna: &str) -> i64 {
+/// Uma coluna do arquivo, linha a linha.
+fn coluna(csv: &str, nome: &str) -> Vec<String> {
     let mut l = csv.trim_start_matches('\u{feff}').lines();
-    let i = l.next().unwrap().split(';').position(|c| c == coluna).unwrap();
+    let i = l.next().unwrap().split(';').position(|c| c == nome).unwrap();
     // Campo entre aspas tem ponto e vírgula por dentro.
     let campos = |l: &str| {
         let (mut v, mut aspas) = (vec![String::new()], false);
@@ -137,7 +137,34 @@ fn soma(csv: &str, coluna: &str) -> i64 {
         }
         v
     };
-    l.map(|l| campos(l)[i].replace(',', "").parse::<i64>().unwrap_or(0)).sum()
+    l.map(|l| campos(l).swap_remove(i)).collect()
+}
+
+/// Dinheiro do arquivo em centavos.
+fn centavos(csv: &str, nome: &str) -> Vec<i64> {
+    coluna(csv, nome).iter().map(|v| v.replace(',', "").parse().unwrap_or(0)).collect()
+}
+
+/// Soma uma coluna de dinheiro do arquivo, como o contador faria.
+fn soma(csv: &str, nome: &str) -> i64 {
+    centavos(csv, nome).iter().sum()
+}
+
+/// O arquivo do caixa junto por uma coluna, do jeito que a tela mostra: a maior primeiro.
+fn junta(csv: &str, nome: &str) -> Value {
+    let mut v: HashMap<String, (i64, i64, i64)> = HashMap::new();
+    let (e, s) = (centavos(csv, "Entrou"), centavos(csv, "Saiu"));
+    for (i, k) in coluna(csv, nome).into_iter().enumerate() {
+        let x = v.entry(k).or_default();
+        *x = (x.0 + 1, x.1 + e[i], x.2 + s[i]);
+    }
+    let mut v: Vec<_> = v.into_iter().collect();
+    v.sort_by_key(|(k, x)| (-(x.1 + x.2), k.clone()));
+    v.into_iter()
+        .map(|(nome, (quantos, entrou, saiu))| {
+            json!({ "nome": nome, "quantos": quantos, "entrou": entrou, "saiu": saiu })
+        })
+        .collect()
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -166,6 +193,8 @@ async fn os_totais_da_pasta_sao_os_do_caixa(dono: PgPool) {
     for (coluna, k) in [("Entrou", "entrou"), ("Saiu", "saiu"), ("Taxa", "taxas")] {
         assert_eq!(json!(soma(&c, coluna)), s[k], "{coluna}: {c}");
     }
+    // O banco soma para a tela, e o arquivo leva as linhas: forma a forma, os dois dizem o mesmo.
+    assert_eq!((&p["formas"], &p["categorias"]), (&junta(&c, "Forma"), &junta(&c, "Categoria")), "{c}");
     let a = texto(&z, "em-aberto.csv");
     assert_eq!((soma(&a, "Falta entrar"), soma(&a, "Falta sair")), (7000, 900));
     let falta: Vec<(&str, i64, &Value)> = p["falta"]
@@ -235,6 +264,10 @@ async fn a_pasta_abre_na_planilha_e_leva_so_nota_de_verdade(dono: PgPool) {
     );
     let p = b.pede(0, Cargo::Gerencia, "GET", &format!("/contador?mes={MES}"), None).await.1;
     assert!(p["falta"].to_string().contains("nota_recusada"), "{p}");
+    // Quantas linhas a tela promete é quantas o arquivo leva.
+    for (id, linhas) in p["arquivos"].as_array().unwrap().iter().map(|a| (&a["id"], &a["linhas"])) {
+        assert_eq!(*linhas, texto(&z, &format!("{}.csv", id.as_str().unwrap())).lines().count() - 1, "{id}");
+    }
     // Ler não fica no histórico; levar embora fica.
     let d: Vec<Value> = sqlx::query_scalar("select detalhe from auditoria where acao = 'baixou_pasta'")
         .fetch_all(&b.dono)
