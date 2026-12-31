@@ -129,7 +129,7 @@ impl App {
         endereco.strip_suffix(self.config.dominio_base.as_str()).and_then(|s| s.strip_suffix('.'))
     }
 
-    async fn clinica_do_endereco(&self, endereco: String) -> Resposta<Option<Arc<Clinica>>> {
+    pub(crate) async fn clinica_do_endereco(&self, endereco: String) -> Resposta<Option<Arc<Clinica>>> {
         if let Some(c) = self.clinicas.get(&endereco).await {
             return Ok(c);
         }
