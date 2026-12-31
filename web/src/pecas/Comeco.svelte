@@ -1,5 +1,6 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
+  import { pessoasDoDia } from '../agenda/deHoje';
   import { agenda } from '../agenda/estado.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { horaDe } from '../nucleo/tempo';
@@ -9,16 +10,9 @@
   /** "Para quem é?": busca, e as pessoas de hoje já à mão. */
   interface Props { titulo: string; texto: string; erro?: string; onescolhe: (p: { id: string; nome: string }, compromisso_id: string | null) => void }
   const { titulo, texto, erro = '', onescolhe }: Props = $props();
-  const ORDEM = ['atendimento', 'chegou', 'finalizado', 'confirmado', 'marcado'];
   const JA = { atendimento: 'Em atendimento agora', chegou: pal.Espera, finalizado: `${pal.Ato} encerrada` } as Record<string, string>;
   const meu = $derived(sessao.eu?.usuario.profissional_id);
-  const deHoje = $derived(
-    agenda
-      .doDia(sessao.hoje)
-      .filter((c) => (!meu || c.profissional_id === meu) && ORDEM.includes(c.situacao))
-      .sort((a, b) => ORDEM.indexOf(a.situacao) - ORDEM.indexOf(b.situacao) || (a.inicio < b.inicio ? -1 : 1))
-      .slice(0, 9),
-  );
+  const deHoje = $derived(pessoasDoDia(agenda.doDia(sessao.hoje), meu, 9));
 </script>
 
 <div class="pagina comeco">
