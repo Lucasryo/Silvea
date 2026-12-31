@@ -134,7 +134,7 @@
       <form class="pilha surge" onsubmit={(e) => { e.preventDefault(); void situa(q, `${c.nome}: ${SITUACAO[q].t.toLowerCase()}.`); }}>
         <label class="campo"><span>{q === 'atencao' ? 'O que está acontecendo' : 'O que a gerência da clínica vai ler'}</span><textarea class="entrada" rows="3" required minlength="3" maxlength="300" data-foco bind:value={aviso}></textarea></label>
         <div class="moldes">{#each MOLDES[q] as m (m)}<button type="button" class="pilula" onclick={() => (aviso = m)}>{m}</button>{/each}</div>
-        {#if q !== 'atencao'}<ul class="efeito"><li>Ninguém escreve: nem agenda, nem prontuário, nem caixa.</li><li>Todos continuam lendo e baixando o que é da clínica.</li><li>Nada se apaga, e dá para voltar na hora.</li></ul>{/if}
+        {#if q !== 'atencao'}<ul class="efeito"><li>Ninguém escreve: nem agenda, nem prontuário, nem caixa.</li><li>Todos continuam lendo e baixando o que é da clínica.</li><li>Nada se apaga, e dá para voltar na hora.</li>{#if q === 'suspensa' && c.em_dia?.sozinha}<li>O Stripe continua cobrando o cartão dela. Para parar, abra <a href="#assinaturas">Assinaturas</a>.</li>{/if}</ul>{/if}
         <div class="linha"><button type="button" class="bt" onclick={() => (parar = null)}>Voltar</button><button class={['bt cresce', q === 'atencao' ? 'tinta' : 'critico']} disabled={indo || aviso.trim().length < 3}>{q === 'suspensa' ? 'Suspender agora' : q === 'encerrada' ? 'Encerrar o contrato' : 'Marcar'}</button></div>
       </form>
     {:else}

@@ -402,7 +402,7 @@ section.numeros { padding-top: clamp(48px, 6vw, 84px) !important; }
 .planos p { font-size: 16px; line-height: 1.45; }
 .planos > li > p:nth-of-type(2) { min-height: 5.8em; }
 .planos .bt { margin: 16px 0 28px; }
-.preco { display: flex; flex-direction: column; justify-content: end; min-height: 116px; }
+.preco { display: flex; flex-direction: column; justify-content: end; min-height: 116px; padding-top: 14px; }
 .preco .valor { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; color: var(--tinta); }
 .preco b { font: 560 clamp(38px, 3.5vw, 50px)/1.05 var(--titulo); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
 .preco s { flex-basis: 100%; font-size: 17px; line-height: 1.2; }
