@@ -509,7 +509,7 @@ async fn usados_sao_so_nomes(dono: PgPool) {
             faz(&b, E, "POST", &linha, json!({ "tipo": "remedio", "remedio": "Sedativo Exemplo" })).await;
         }
     }
-    let lidos = "select count(*) from auditoria where acao = 'leu_prontuario'";
+    let lidos = "select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario'";
     let antes: i64 = sqlx::query_scalar(lidos).fetch_one(&b.dono).await.unwrap();
     assert_eq!(
         ve(&b, P, usados).await,

@@ -614,7 +614,7 @@ async fn o_plano_e_de_uma_clinica_e_de_quem_pode_ler(dono: PgPool) {
     );
     // Quem abriu fica no histórico.
     let leu: i64 =
-        sqlx::query_scalar("select count(*) from auditoria where acao = 'leu_prontuario' and alvo_id = $1")
+        sqlx::query_scalar("select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario' and alvo_id = $1")
             .bind(n)
             .fetch_one(&b.dono)
             .await

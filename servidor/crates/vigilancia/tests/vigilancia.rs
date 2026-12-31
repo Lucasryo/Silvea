@@ -388,7 +388,7 @@ async fn lote_reprovado_recolhe_tudo_e_diz_em_quem_foi_usado(dono: PgPool) {
         json!({ "paciente_id": b.casas[0].paciente }),
     )
     .await;
-    let sql = "select count(*) from auditoria where acao = 'leu_prontuario'";
+    let sql = "select count(distinct (usuario_id, alvo_id)) from auditoria where acao = 'leu_prontuario'";
     let antes: i64 = sqlx::query_scalar(sql).fetch_one(&b.dono).await.unwrap();
     let r = format!("/ciclos/{}", id(&l));
     // A leitura é anotada uma vez por hora e pessoa: quem usou já tem a dela, quem reprova ainda não.

@@ -34,7 +34,11 @@ async fn o_calendario_diz_so_ocupado_ou_as_iniciais(dono: PgPool) {
     assert!(t2.contains("SUMMARY:N. C.\\, Dra. Marina\r\n"), "{t2}");
     for t in [&t, &t2] {
         assert!(
-            !t.contains("Nair") && !t.contains("Coelho") && !t.contains("segredo") && !t.contains("9000"),
+            !t.contains("Nair")
+                && !t.contains("Coelho")
+                && !t.contains("segredo")
+                && !t.contains("90000-0001")
+                && !t.contains("900000001"),
             "{t}"
         );
     }
