@@ -23,7 +23,12 @@ use time::Date;
 use tokio::sync::{Mutex, RwLock};
 use uuid::Uuid;
 
-use crate::{Casa, abertura, assinatura::cupons, recursos::hoje};
+use crate::{
+    Casa, abertura,
+    assinatura::cupons,
+    dados::{self, Dados},
+    recursos::hoje,
+};
 
 /// Muitos visitantes ao mesmo tempo, uma leitura do banco.
 const VALE: Duration = Duration::from_secs(20);
@@ -57,6 +62,7 @@ pub struct Plano {
 pub struct DoSite {
     /// Na ordem em que aparecem.
     pub planos: Vec<Plano>,
+    pub dados: Dados,
     /// O que `GET /oferta` responde.
     pub oferta: Value,
 }
@@ -203,6 +209,7 @@ async fn monta(casa: &Casa) -> Resposta<DoSite> {
     let ids: Vec<Uuid> = banners.iter().filter_map(|b| b.cupom_id).collect();
     let valem = cupons::que_valem(&mut tx, &ids).await?;
     let aberta = abertura::compra_sozinho(&mut tx).await?;
+    let dados = dados::le(&mut tx).await?;
     tx.commit().await?;
     let com_preco: Vec<&Plano> = planos.iter().filter(|p| p.preco > 0).collect();
     let mut oferta = json!({
@@ -221,5 +228,5 @@ async fn monta(casa: &Casa) -> Resposta<DoSite> {
         oferta[b.lugar] = json!({ "titulo": b.titulo, "texto": b.texto, "botao": b.botao, "cupom": cupom,
             "ate": b.ate.map(|d| d.to_string()) });
     }
-    Ok(DoSite { planos, oferta })
+    Ok(DoSite { planos, dados, oferta })
 }

@@ -395,6 +395,7 @@ Imagem que chegou não se apaga nem se troca. O que volta é de quem ela é, o q
 | `POST /plataforma/clinicas` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `PATCH /plataforma/clinicas/{id}` | É do painel da Silvea, fora de qualquer clínica. Fica no histórico de lá. |
 | `PUT /plataforma/planos/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
+| `PUT /plataforma/dados` | É do painel da Silvea, fora de qualquer clínica. A própria tela volta ao que era, e fica no histórico de lá. |
 | `PUT /plataforma/site/planos` | É do painel da Silvea, fora de qualquer clínica. A própria tela volta ao que era, e fica no histórico de lá. |
 | `PUT /plataforma/clinicas/{id}/areas` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. Nada se desliga na clínica. |
 | `POST /plataforma/clinicas/{id}/anotar` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |

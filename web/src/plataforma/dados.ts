@@ -207,6 +207,7 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
     case 'pos_tarefa': return `anotou a tarefa: ${x.texto}`;
     case 'mudou_tarefa': return `${x.feita === true ? 'terminou' : x.feita === false ? 'abriu de novo' : 'mudou'} a tarefa: ${x.texto}`;
     case 'tirou_tarefa': return `tirou a tarefa: ${x.texto}`;
+    case 'mudou_dados': return `mudou os dados da Silvea no site: ${lista((x.quais as string[]).map((q) => ({ razao_social: 'razão social', cnpj: 'CNPJ', endereco: 'endereço', email: 'e-mail', encarregado: 'encarregado', whatsapp: 'WhatsApp' })[q] ?? q))}`;
     case 'mudou_planos_do_site': return `deixou no site ${lista(x.para as string[])}${x.destaque ? `, com o ${x.destaque} em destaque` : ''}`;
     case 'mudou_limites_do_plano': return `mudou os limites do plano ${nome}`;
     case 'mudou_limites_da_clinica': return 'combinou outros limites com a clínica';

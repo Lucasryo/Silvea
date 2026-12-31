@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use plataforma::{DoSite, PlanoNoSite as Plano};
+use plataforma::{Dados, DoSite, PlanoNoSite as Plano};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -40,6 +40,9 @@ pub struct Moldes {
     nao: String,
     celula: String,
     pix: String,
+    dono: String,
+    quem_somos: String,
+    email: String,
 }
 
 /// O nome do pedaço e o que entra no lugar dele. O que falta aqui fica com o texto de reserva da página.
@@ -401,6 +404,44 @@ impl Moldes {
         Some(enche(&self.partir, &[("hoje", &reais(hoje)), ("fim", &fim)]))
     }
 
+    /// Quem responde pela Silvea, com o que já se sabe. O que falta não vira linha.
+    fn empresa(&self, d: &Dados, v: &mut Pedacos) {
+        let cnpj = d.cnpj.as_ref().map(|c| format!("CNPJ {c}"));
+        let quem: Vec<&str> =
+            [&d.razao_social, &cnpj, &d.endereco].into_iter().filter_map(|x| x.as_deref()).collect();
+        let quem = texto(&quem.join(", "));
+        let rodape = d.razao_social.is_some() || d.cnpj.is_some();
+        v.insert("dono", if rodape { enche(&self.dono, &[("x", &quem)]) } else { String::new() });
+        let linhas: Vec<String> = [
+            Some(quem).filter(|q| !q.is_empty()).map(|q| format!("Quem responde pela Silvea: {q}.")),
+            d.encarregado.as_ref().map(|e| format!("Encarregado pelos dados pessoais: {}.", texto(e))),
+            d.email.as_ref().map(|e| enche(&self.email, &[("x", &texto(e))])),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let somos = if linhas.is_empty() {
+            String::new()
+        } else {
+            enche(&self.quem_somos, &[("x", &linhas.join("<br />"))])
+        };
+        v.insert("quem-somos", somos);
+        let busca = [
+            ("legalName", &d.razao_social),
+            ("taxID", &d.cnpj),
+            ("address", &d.endereco),
+            ("email", &d.email),
+        ];
+        v.insert(
+            "empresa",
+            busca.iter().filter_map(|(k, x)| x.as_ref().map(|x| format!("\"{k}\":{},", cita(x)))).collect(),
+        );
+        // Sem número no painel, fica o que já está na página.
+        if let Some(n) = &d.whatsapp {
+            v.insert("whatsapp", n.clone());
+        }
+    }
+
     /// Todos os pedaços da página, com o que o painel diz agora.
     pub fn pedacos(&self, s: &DoSite) -> Pedacos {
         let mut v = Pedacos::new();
@@ -409,6 +450,7 @@ impl Moldes {
             "oferta",
             format!("<script type=\"application/json\" id=\"oferta\">{oferta}</script>\n    "),
         );
+        self.empresa(&s.dados, &mut v);
         // Sem plano nenhum no painel, não há o que contar: fica a reserva.
         if s.planos.is_empty() {
             return v;
@@ -479,6 +521,7 @@ pub mod testes {
         assert!(casos.len() > 3);
         for c in casos {
             let site = DoSite {
+                dados: um(&c["empresa"]),
                 planos: c["planos"].as_array().unwrap().iter().map(plano).collect(),
                 oferta: json!({ "faixa": { "cupom": c["cupom"] }, "entrada": null }),
             };

@@ -11,6 +11,9 @@ export const cartaoDe = (p: Um): PlanoNoSite => ({ id: p.id, nome: p.nome, ate: 
 /** Quantos cartões cabem lado a lado. O servidor confere o mesmo número. */
 export const CABEM = 4;
 
+/** `5511987654321` vira `(11) 98765-4321`. */
+export const telefone = (n: string): string => n.replace(/^55(\d\d)(\d{4,5})(\d{4})$/, '($1) $2-$3');
+
 /** O que atrapalha quem compra, dito antes que alguém reclame. `h` leva aonde se acerta. */
 export interface Aviso { t: string; h?: string }
 export function avisosDoSite(planos: Um[], parados: { id: string; nome: string }[], nome: (id: string) => string): Aviso[] {
