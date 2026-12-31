@@ -152,7 +152,7 @@ pub async fn mexe(
         // Sempre de madrugada, na hora da clínica, e nunca na que já começou: ninguém para no meio de uma consulta. O que o
         // fornecedor já fez fica anotado, mesmo que a volta de sempre tenha mudado a versão enquanto ele respondia.
         let versao: Option<i32> = sqlx::query_scalar(
-            "update assinaturas a set valor = coalesce($4, a.valor), versao = a.versao + 1, \
+            "update assinaturas a set valor = coalesce($4, a.valor), plano_id = case when $3 = 'valor' then k.plano_id else a.plano_id end, versao = a.versao + 1, \
                proxima_em = case when $3 in ('valor', 'cancela') then now() else a.proxima_em end, \
                volta_para = case when $3 <> 'valor' then a.volta_para when k.desconto_ate >= coalesce(a.cobra_em, $7) then $4 + k.desconto end, \
                volta_em = case when $3 <> 'valor' then a.volta_em when k.desconto_ate >= coalesce(a.cobra_em, $7) then k.desconto_ate end, \

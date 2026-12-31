@@ -551,6 +551,26 @@ async fn o_que_o_painel_mudou_la_fica_escrito_aqui(dono: PgPool) {
     assert_eq!(um::<i64>(&b, anotou).await, 1);
 }
 
+/// O painel troca o plano e acerta o cartão: Meu plano e Assinaturas dizem o plano novo, e não o de quando ela assinou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn acertar_o_valor_leva_o_plano_que_o_painel_trocou(dono: PgPool) {
+    let (b, s, a) = cena(dono).await;
+    let c = entra(&b).await;
+    let nome = |v: &Value| v["assinatura"]["plano"].clone();
+    let antes = b.pede(0, Gerencia, "GET", "/assinatura", None).await.1;
+    roda(&b, "update contratos set plano_id = 'rede' where plano_id = 'essencial'").await;
+    let versao: i32 = um(&b, "select versao from assinaturas where clinica_id = $1").await;
+    let rota = format!("/plataforma/clinicas/{}/assinatura", b.casas[0].id);
+    let (st, _, r) = b
+        .pede_cru("painel", Some(&c), "POST", &rota, Some(json!({ "versao": versao, "faz": "valor" })))
+        .await;
+    assert_eq!((st, preco_la(&s, &a)), (S::OK, 6000), "{r}");
+    let rede: String = um(&b, "select p.nome from planos p where p.id = 'rede' and $1 is not null").await;
+    assert_eq!(r["plano"], json!(rede), "{r}");
+    let depois = b.pede(0, Gerencia, "GET", "/assinatura", None).await.1;
+    assert_ne!(nome(&antes), nome(&depois));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn trocar_o_cartao_nao_desfaz_a_troca(dono: PgPool) {
     let b = banca(dono).await;

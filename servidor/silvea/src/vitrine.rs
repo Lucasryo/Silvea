@@ -125,6 +125,11 @@ fn para_quem(ate: Option<i32>) -> &'static str {
     }
 }
 
+/// Quem escreve no painel esquece o ponto, e as duas frases do cartão virariam uma.
+fn ponto(t: &str) -> String {
+    if t.ends_with(['.', '!', '?', ':', '…']) { t.to_owned() } else { format!("{t}.") }
+}
+
 fn tem(p: &Plano, m: Option<&str>) -> bool {
     m.is_none_or(|m| !p.fora.iter().any(|f| f == m))
 }
@@ -336,8 +341,8 @@ impl Moldes {
             Some(a) if mais.is_empty() => format!("Tudo do {}, para mais gente", a.nome),
             Some(a) => format!("Tudo do {}, e", a.nome),
         };
-        let para = p.para.as_deref().unwrap_or_else(|| para_quem(p.ate));
-        let diz = p.resolve.as_deref().map_or_else(|| para.to_owned(), |r| format!("{para} {r}"));
+        let para = ponto(p.para.as_deref().unwrap_or_else(|| para_quem(p.ate)));
+        let diz = p.resolve.as_deref().map_or_else(|| para.clone(), |r| format!("{para} {}", ponto(r)));
         let itens: String = mais.iter().map(|x| enche(&self.item, &[("x", &texto(x))])).collect();
         enche(
             &self.cartao,

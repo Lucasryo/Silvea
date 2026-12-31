@@ -82,7 +82,7 @@ export const muda = (c: ClinicaDaPlataforma, m: Mudanca): Promise<ClinicaDaPlata
 
 interface Foto { plano?: string; situacao?: SituacaoClinica; passo?: number; aviso?: string | null; valor?: number | null; dia_vence?: number; assinatura?: string; cobra?: number | null; de_antes?: unknown }
 /** Quem fez. A clínica que se abriu sozinha não tem ninguém da Silvea por trás. */
-export const quemFez = (r: Pick<RegistroPlataforma, 'quem' | 'acao'>): string => r.quem ?? (['abriu_clinica', 'trocou_plano'].includes(r.acao) ? 'A própria clínica' : 'O servidor');
+export const quemFez = (r: Pick<RegistroPlataforma, 'quem' | 'acao'>): string => r.quem ?? (['abriu_clinica', 'trocou_plano', 'digitou_cupom'].includes(r.acao) ? 'A própria clínica' : 'O servidor');
 /** O que cada registro conta. A mudança de contrato diz só o que mudou. */
 export function conta(r: RegistroPlataforma, planos: Plano[]): string {
   const d = (r.detalhe ?? {}) as { slug?: string; plano?: string; de?: Foto; para?: Foto };

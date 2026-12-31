@@ -4,7 +4,7 @@ import { guardaNoAparelho } from '../nucleo/envio';
 import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
 import { plural } from '../nucleo/texto';
 import type { Dia, Id, Instante } from '../nucleo/tipos';
-import { conta, FUSO } from './dados';
+import { conta, FUSO, quemFez } from './dados';
 import type { Fato, Trecho } from './sistema';
 
 export * from './papel';
@@ -19,7 +19,7 @@ export interface Soma { pedidos: number; falhas: number; recusas: number; p95_ms
 export interface Resumo {
   agora: Instante; telas: number; erros: { abertos: number; novos: number; voltaram: number };
   incidentes: { id: Id; nivel: 'mal' | 'olhar'; titulo: string; texto: string; abriu_em: Instante; assumido: boolean; erro?: Pick<Erro, 'titulo' | 'onde' | 'origem'> | null }[];
-  clientes: Record<string, number>; paradas: number; pedidos: number; /** Quem pediu para abrir a clínica e espera resposta. */ querem_entrar?: number; chamados?: { novos_sem_dono: number; passaram_do_prazo: number }; /** O que vence primeiro, para abrir direto na conversa. */ chamado_da_vez?: Id | null; atrasadas: number; versao: { nome: string; desde: Instante } | null;
+  /** Por situação. `a_pagar` é quem abriu e ainda não fez o primeiro pagamento. */ clientes: Record<string, number>; paradas: number; pedidos: number; /** Quem pediu para abrir a clínica e espera resposta. */ querem_entrar?: number; chamados?: { novos_sem_dono: number; passaram_do_prazo: number }; /** O que vence primeiro, para abrir direto na conversa. */ chamado_da_vez?: Id | null; atrasadas: number; versao: { nome: string; desde: Instante } | null;
   hoje: Soma; antes: Soma; piores: { id: Id; titulo: string; onde: string; origem: string; vezes: number; ultima: Instante; clinicas: number }[];
   fatos: (Fato & { id: Id; clinica: { id: Id; nome: string } | null })[]; dias: DiaDeSaude[]; meta: Folga;
 }
@@ -104,7 +104,7 @@ export const fala = (f: Pick<Fato, 'acao' | 'quem' | 'quando' | 'detalhe'> & { c
   const casa = typeof f.clinica === 'string' ? f.clinica : f.clinica?.nome;
   if (f.acao === 'subiu_versao') return `Versão ${String(f.detalhe.versao).slice(0, 12)} entrou no ar`;
   const r: RegistroPlataforma = { id: '', quando: f.quando, acao: f.acao, quem: f.quem, clinica: casa ? { id: '', nome: casa } : null, detalhe: f.detalhe };
-  return `${f.quem ?? 'O servidor'} ${comCasa(conta(r, planos), casa)}`;
+  return `${quemFez(f)} ${comCasa(conta(r, planos), casa)}`;
 };
 
 /** Baixa a planilha que o servidor montou. Quem levou o quê fica na auditoria. */

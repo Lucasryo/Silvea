@@ -17,6 +17,7 @@ const CASOS: Record<string, { planos: PlanoNoSite[]; cupom: CupomNoSite | null; 
     empresa: { endereco: 'Só o endereço, 1', encarregado: 'Outra Pessoa' },
   },
   'um plano só, sem o Assistente nem o Pix': { planos: [plano('unico', { nome: 'Único', ate: 1, preco: 90000, fora: ['assistente', 'pix_automatico', 'repasses', 'estoque', 'vigilancia', 'api'] })], cupom: { meses: null, precos: { unico: 80000 } } },
+  'frase escrita sem ponto no painel': { planos: [{ ...clinica, para: 'Para a equipe que cresce junto', resolve: 'Ninguém fecha repasse em planilha' }], cupom: null },
 };
 
 describe('o painel manda no site', () => {
@@ -43,6 +44,7 @@ describe('o painel manda no site', () => {
     expect(texto(cartao({ ...rede, fora: clinica.fora }, clinica, null))).toMatch(/Tudo do Clínica, para mais gente$/);
     expect(texto(cartao(rede, essencial, null))).toMatch(/E mais \d+, na comparação$/);
     expect(cartao(plano('x', { nome: '<img src=x>' }), undefined, null)).not.toContain('<img');
+    expect(texto(cartao({ ...clinica, para: 'Para a equipe que cresce junto', resolve: 'Sem planilha!' }, undefined, null))).toContain('cresce junto. Sem planilha!');
   });
 
   it('nenhum número de plano está escrito à mão: só nos lugares que o painel troca', () => {

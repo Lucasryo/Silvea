@@ -34,6 +34,10 @@ describe('contas do console', () => {
   it('põe a clínica no fim da frase sem dobrar o ponto', () => {
     expect(comCasa('anotou: Vão trocar o cartão.', 'Pequi')).toBe('anotou: Vão trocar o cartão, em Pequi');
     expect(fala({ acao: 'subiu_versao', quem: null, quando: '2026-12-21T13:20:00Z', detalhe: { versao: 'b7d21fe' }, clinica: null }, [])).toBe('Versão b7d21fe entrou no ar');
+    // Quem abre a clínica e usa cupom é ela, não o servidor.
+    const dela = { quem: null, quando: '2026-12-21T13:20:00Z', clinica: { nome: 'Clínica Horta' } };
+    expect(fala({ ...dela, acao: 'abriu_clinica', detalhe: { de: 'site', area: 'nutricao' } }, [])).toMatch(/^A própria clínica se abriu sem convite.*, em Clínica Horta$/);
+    expect(fala({ ...dela, acao: 'digitou_cupom', detalhe: { codigo: 'VERAO20', onde: 'abertura' } }, [])).toBe('A própria clínica usou o cupom VERAO20, ao abrir a clínica, em Clínica Horta');
   });
   it('cada papel muda só o que é dele', () => {
     expect(pode({ papel: 'dono' }, 'equipe')).toBe(true);
