@@ -259,7 +259,7 @@ Nada fica guardado no aparelho (`no-store`). Muitos erros da mesma origem: 429.
 | `POST /p/documento/assinar` `{nome, traco?}` | `{situacao, assinado_em, assinado_por}`. `traco` é o caminho do desenho (`M10 20 L30 40`); sem ele vale o nome escrito. 422 `falta_nome`, `falta_assinar`, `desenho_invalido`. 409 `ja_assinado`, `so_leitura` |
 | `GET /p/papel?folha` | O PDF com a assinatura digital, o mesmo que a farmácia confere. Só com link de `documento` ou `receita`, e só as folhas que vieram em `pdfs`. 404 para as outras |
 | `POST /p/orcamento/resposta` `{resposta: quero, pensando ou nao_quero, texto?}` | Vira aviso para a equipe, não fecha sozinho. 409 `orcamento_fechado` |
-| `POST /p/vagas` `{tipo_id, profissional_id?, de}` [módulo `agendamento_online`] | Sete dias a partir de `de`: `{itens: [{profissional_id, inicio, fim}]}`, até 60, de daqui a duas horas até 60 dias |
+| `POST /p/vagas` `{tipo_id, profissional_id?, de, dias?}` [módulo `agendamento_online`] | `dias` a partir de `de`, de 1 a 60, padrão 7: `{itens: [{profissional_id, inicio, fim}]}`, até 60, de daqui a duas horas até 60 dias |
 | `POST /p/agendar` `{id?, tipo_id, profissional_id, inicio}` [módulo `agendamento_online`] | 201 `{id, inicio, situacao}`. Só em horário livre da lista. Para hoje ou amanhã nasce `confirmado`; mais longe, `marcado`. Na agenda, `marcou_sozinho`. 409 `horario_ocupado`, `ja_marcou` com dois horários futuros marcados por aqui |
 
 `/p/abrir` por assunto:

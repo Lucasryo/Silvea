@@ -274,11 +274,29 @@ async fn paciente_marca_pelo_link_e_a_recepcao_desfaz(dono: PgPool) {
     .fetch_one(&k.b.dono)
     .await
     .unwrap();
+    let semana_passada: String = sqlx::query_scalar("select to_char($1::date - 8, 'YYYY-MM-DD')")
+        .bind(&amanha)
+        .fetch_one(&k.b.dono)
+        .await
+        .unwrap();
     let (st, v, _) =
         k.celular(&segredo, &mut cookie, "/p/vagas", json!({ "tipo_id": k.tipo, "de": amanha })).await;
     assert_eq!(st, StatusCode::OK, "{v}");
     let vagas = v["itens"].as_array().unwrap().clone();
     assert!(vagas.len() > 10);
+    // A semana passada não tem vaga, e o prazo inteiro cabe num pedido só. Mais que isso, não.
+    let da_semana_passada = |dias: i32| json!({ "tipo_id": k.tipo, "de": semana_passada, "dias": dias });
+    let (_, v, _) = k.celular(&segredo, &mut cookie, "/p/vagas", da_semana_passada(7)).await;
+    assert_eq!(v["itens"], json!([]));
+    let (st, v, _) = k.celular(&segredo, &mut cookie, "/p/vagas", da_semana_passada(60)).await;
+    assert_eq!((st, v["itens"].as_array().unwrap().len()), (StatusCode::OK, 60), "{v}");
+    for torto in [0, 61] {
+        let (st, v, _) = k.celular(&segredo, &mut cookie, "/p/vagas", da_semana_passada(torto)).await;
+        assert_eq!(
+            (st, &v["erro"]["codigo"]),
+            (StatusCode::UNPROCESSABLE_ENTITY, &json!("periodo_invalido"))
+        );
+    }
     let pede = |id: Uuid, inicio: &Value| json!({ "id": id, "tipo_id": k.tipo, "profissional_id": casa.profissional, "inicio": inicio });
     let id = novo_id();
     let (st, v, h) = k.celular(&segredo, &mut cookie, "/p/agendar", pede(id, &vagas[0]["inicio"])).await;
