@@ -14,21 +14,23 @@ use crate::{
 };
 
 #[derive(Default)]
-struct Dentro {
-    pix: Vec<Value>,
+pub struct Dentro {
+    pub pix: Vec<Value>,
     /// O que o banco responde quando não quer conversa.
     recusa: Option<(u16, &'static str)>,
     so_no_corpo: bool,
     pedidos: Vec<String>,
     /// Atende e não responde, até alguém soltar.
-    preso: bool,
+    pub preso: bool,
     /// Quantas vezes perguntaram o que entrou, respondidas ou não.
-    perguntas: usize,
+    pub perguntas: usize,
+    /// Desta página em diante, a lista do que entrou vem com esta resposta.
+    pub quebra: Option<(usize, u16, &'static str)>,
 }
 #[derive(Clone)]
-struct BancoFalso {
-    base: String,
-    d: Arc<Mutex<Dentro>>,
+pub struct BancoFalso {
+    pub base: String,
+    pub d: Arc<Mutex<Dentro>>,
 }
 
 async fn responde(d: Arc<Mutex<Dentro>>, r: Request) -> axum::response::Response {
@@ -81,6 +83,9 @@ async fn responde(d: Arc<Mutex<Dentro>>, r: Request) -> axum::response::Response
     let pix: Vec<&Value> = d.pix.iter().filter(|x| !com_marca || x["txid"].is_string()).collect();
     let pagina: usize =
         q.split("paginacao.paginaAtual=").nth(1).unwrap().split('&').next().unwrap().parse().unwrap();
+    if let Some((_, s, t)) = d.quebra.filter(|q| pagina >= q.0) {
+        return (StatusCode::from_u16(s).unwrap(), t).into_response();
+    }
     // Uma por página, para provar que lê todas.
     axum::Json(json!({
         "parametros": { "inicio": "x", "fim": "x", "paginacao": { "paginaAtual": pagina, "itensPorPagina": 1,
@@ -90,7 +95,7 @@ async fn responde(d: Arc<Mutex<Dentro>>, r: Request) -> axum::response::Response
     .into_response()
 }
 
-async fn sobe() -> BancoFalso {
+pub async fn sobe() -> BancoFalso {
     let d = Arc::new(Mutex::new(Dentro::default()));
     let porta = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", porta.local_addr().unwrap());
@@ -101,7 +106,7 @@ async fn sobe() -> BancoFalso {
 }
 
 impl BancoFalso {
-    fn cai(&self, numero: &str, marca: &Value, valor: &str) {
+    pub fn cai(&self, numero: &str, marca: &Value, valor: &str) {
         let agora =
             time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339).unwrap();
         self.d.lock().unwrap().pix.push(
@@ -114,14 +119,14 @@ impl BancoFalso {
         self.d.lock().unwrap().pix.last_mut().unwrap()["pagador"] =
             json!({ "cpf": "00000000000", "nome": nome });
     }
-    fn liga(&self, versao: i32) -> Value {
+    pub fn liga(&self, versao: i32) -> Value {
         json!({ "versao": versao, "endereco": format!("{}/v2/", self.base), "entrada": format!("{}/entra", self.base),
             "identificacao": "casa", "segredo": "segredo-do-banco", "pin": apoio::PIN })
     }
 }
 
 /// A clínica com chave e com o banco ligado.
-async fn ligada(dono: PgPool) -> (Palco, BancoFalso) {
+pub async fn ligada(dono: PgPool) -> (Palco, BancoFalso) {
     let (p, b) = (palco(dono).await, sobe().await);
     let chave = json!({ "versao": 0, "tipo": "email", "chave": "caixa@lumiar.exemplo", "nome": "Lumiar", "cidade": "Sao Paulo", "pin": apoio::PIN });
     p.certo(Gerencia, "PUT", "/pix", chave).await;
@@ -372,7 +377,7 @@ async fn ligada_a(p: &Palco, campo: &str, l: &Value) -> Value {
     let r = p.certo(Financeiro, "GET", &format!("/caixa?de={0}&ate={0}", p.hoje), Value::Null).await;
     r["itens"].as_array().unwrap().iter().find(|x| x[campo] == l["id"]).cloned().unwrap_or(Value::Null)
 }
-async fn do_caixa(p: &Palco) -> (i64, i64) {
+pub async fn do_caixa(p: &Palco) -> (i64, i64) {
     let r = p.certo(Financeiro, "GET", &format!("/caixa?de={0}&ate={0}", p.hoje), Value::Null).await;
     (r["somas"]["entrou"].as_i64().unwrap(), r["somas"]["a_entrar"].as_i64().unwrap())
 }
@@ -597,86 +602,4 @@ async fn mensalidade_do_plano_so_fecha_inteira(dono: PgPool) {
     assert_eq!(p.erro(Recepcao, "POST", &usa, u).await, e(409, "credito_nao_serve"));
     p.certo(Financeiro, "POST", "/pix/ultimos", d("E2")).await;
     assert_eq!(como_esta(&p, &mes).await["situacao"], "confirmado");
-}
-
-#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-async fn banco_lento_de_uma_clinica_nao_segura_a_baixa_da_outra(dono: PgPool) {
-    let (p, lento) = ligada(dono).await;
-    let l = conta(&p, 40_000).await;
-    lento.cai("E1", &codigo(&p, &l).await["marca"], "400.00");
-
-    let ligeiro = sobe().await;
-    let la = async |metodo: &str, rota: &str, corpo: Option<Value>| {
-        let (st, v) = p.b.pede(1, Gerencia, metodo, rota, corpo).await;
-        assert!(st.is_success(), "{metodo} {rota}: {st} {v}");
-        v
-    };
-    let chave = json!({ "versao": 0, "tipo": "email", "chave": "caixa@outra.exemplo", "nome": "Outra", "cidade": "Sao Paulo", "pin": apoio::PIN });
-    la("PUT", "/pix", Some(chave)).await;
-    la("PUT", "/pix/banco", Some(ligeiro.liga(0))).await;
-    let c = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 30_000, "vence_em": p.hoje.to_string(), "paciente_id": p.b.casas[1].paciente });
-    let m = la("POST", "/caixa", Some(c)).await["itens"][0].clone();
-    ligeiro.cai("E1", &la("GET", &rota("/caixa/{}/pix", &m), None).await["marca"], "300.00");
-
-    let vez = async |casa: usize, daqui: f64| {
-        sqlx::query(
-            "update pix_banco set proxima_em = now() + make_interval(secs => $2) where clinica_id = $1",
-        )
-        .bind(p.b.casas[casa].id)
-        .bind(daqui)
-        .execute(&p.b.dono)
-        .await
-        .unwrap();
-    };
-    let baixas = async |casa: usize| -> i64 {
-        sqlx::query_scalar("select count(*) from pix_entrou where clinica_id = $1 and situacao = 'baixou'")
-            .bind(p.b.casas[casa].id)
-            .fetch_one(&p.b.dono)
-            .await
-            .unwrap()
-    };
-    let perguntas = |b: &BancoFalso| b.d.lock().unwrap().perguntas;
-    let ate = async |que: &mut dyn FnMut() -> bool| {
-        for _ in 0..500 {
-            if que() {
-                return;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-        panic!("não aconteceu em dez segundos");
-    };
-
-    // Ligar também pergunta, para provar: a conta começa aqui.
-    {
-        let mut d = lento.d.lock().unwrap();
-        (d.preso, d.perguntas) = (true, 0);
-    }
-    vez(0, 0.0).await;
-    vez(1, 3600.0).await;
-    let (para, parou) = tokio::sync::watch::channel(false);
-    let laco = tokio::spawn(financeiro::pergunta_ao_banco(p.b.app.clone(), parou));
-    ate(&mut || perguntas(&lento) == 1).await;
-
-    // Uma conversa aberta, sem resposta. A vez dela vence no meio, e chega a hora da outra clínica.
-    let t = std::time::Instant::now();
-    vez(0, 0.0).await;
-    vez(1, 0.0).await;
-    while baixas(1).await == 0 && t.elapsed().as_secs() < 40 {
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    assert!(t.elapsed().as_secs() < 10, "a outra clínica esperou {:?}", t.elapsed());
-    assert_eq!((perguntas(&lento), baixas(0).await), (1, 0), "a mesma clínica não abre outra conversa");
-
-    // Soltou: a conversa de antes termina, e o Pix entra uma vez. A volta seguinte relê a mesma hora e nada muda.
-    lento.d.lock().unwrap().preso = false;
-    while baixas(0).await == 0 && t.elapsed().as_secs() < 40 {
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    let antes = perguntas(&lento);
-    vez(0, 0.0).await;
-    ate(&mut || perguntas(&lento) > antes).await;
-    para.send(true).unwrap();
-    laco.await.unwrap();
-    assert_eq!((baixas(0).await, baixas(1).await), (1, 1));
-    assert_eq!(p.conta("select count(*) from pix_entrou").await, 2);
 }
