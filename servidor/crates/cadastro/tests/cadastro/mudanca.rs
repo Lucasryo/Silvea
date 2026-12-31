@@ -188,6 +188,17 @@ async fn do_pacote_ate_a_prova_e_a_volta(dono: PgPool) {
         assert!(parte(&v, tipo)["certeza"].as_i64().unwrap() >= 60, "{}", parte(&v, tipo));
     }
     assert_eq!(conta(&b, "select count(*) from pacientes").await, 2);
+    // Enquanto anda, a tela pede só isto. São os mesmos números, na mesma ordem.
+    let a = vai(&b, "GET", &format!("/mudancas/{}?andamento=true", id(&v)), None, S::OK).await;
+    let so = |v: &Value, k: &[&str]| k.iter().map(|k| ((*k).to_owned(), v[*k].clone())).collect::<Value>();
+    let mut igual = so(&v, &["id", "situacao", "versao"]);
+    igual["partes"] = v["partes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| so(p, &["id", "situacao", "total", "andou"]))
+        .collect();
+    assert_eq!(a, igual);
     let c = |t: &str, s: &str| parte(&v, t)["contas"][s].as_i64().unwrap_or(0);
     assert_eq!((c("pacientes", "nova"), c("pacientes", "completa")), (4, 1));
     assert_eq!((c("evolucoes", "nova"), c("evolucoes", "erro")), (3, 3));
@@ -533,6 +544,7 @@ async fn so_a_gerencia_e_so_a_propria_clinica(dono: PgPool) {
     let versao = || Some(json!({ "versao": v["versao"] }));
     let rotas: Vec<(&str, String, Option<Value>)> = vec![
         ("GET", format!("/mudancas/{m}"), None),
+        ("GET", format!("/mudancas/{m}?andamento=true"), None),
         ("DELETE", format!("/mudancas/{m}"), None),
         (
             "POST",

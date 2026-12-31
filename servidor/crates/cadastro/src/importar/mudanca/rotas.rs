@@ -11,7 +11,7 @@ use axum::{
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
-    erro::{Caminho, Corpo},
+    erro::{Busca, Caminho, Corpo},
     novo_id,
     sessao::Quem,
 };
@@ -298,10 +298,36 @@ async fn vista(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
     }))
 }
 
-pub async fn uma(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Json<Value>> {
+/// O que muda a cada lote, e só isso: a tela pergunta de segundo em segundo, e montar tudo relê a agenda inteira que veio.
+async fn andamento(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
+    sqlx::query_scalar(
+        "select jsonb_build_object('id', m.id, 'situacao', m.situacao, 'versao', m.versao, 'partes', coalesce(( \
+             select jsonb_agg(jsonb_build_object('id', x.id, 'situacao', x.situacao, 'total', x.total, 'andou', x.andou) order by x.ordem, x.id) \
+             from (select i.id, i.situacao, i.total, i.andou, i.ordem from importacoes i \
+                   where i.mudanca_id = m.id and i.situacao <> 'recebendo' order by i.ordem, i.id limit 300) x), '[]')) \
+         from mudancas m where m.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)
+}
+
+#[derive(Deserialize)]
+pub struct Quanto {
+    #[serde(default)]
+    andamento: bool,
+}
+
+pub async fn uma(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Busca(q): Busca<Quanto>,
+) -> Resposta<Json<Value>> {
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
-    let r = detalhe(&mut tx, &s, id).await?;
+    let r = if q.andamento { andamento(&mut tx, id).await? } else { detalhe(&mut tx, &s, id).await? };
     let parada: bool = sqlx::query_scalar(
         "select situacao in ('lendo','conferindo','entrando','provando','desfazendo') and coalesce(vivo_em, criada_em) < now() - interval '20 seconds' \
          from mudancas where id = $1",

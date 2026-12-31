@@ -12,7 +12,7 @@
   import Amanha from './Amanha.svelte';
   import { Chega, doCampo, doSolto } from './chega.svelte';
   import GotaLe from './GotaLe.svelte';
-  import { conta, dizFalta, duvidas, entram, foi, GUIAS, mil, nivel, nomeDoArquivo, parece, quantas, resumo, trabalhando, vaoEntrar, type Curta, type Etapa, type Mudanca, type Parte } from './mudanca';
+  import { comAndamento, conta, dizFalta, duvidas, entram, foi, GUIAS, mil, nivel, nomeDoArquivo, parece, quantas, resumo, trabalhando, vaoEntrar, type Andamento, type Curta, type Etapa, type Mudanca, type Parte } from './mudanca';
 
   /**
    * A mudança de um sistema para o outro. A pessoa solta o que tem, a gota lê, e a clínica dela vai se montando ao lado.
@@ -35,6 +35,9 @@
   let t: ReturnType<typeof setTimeout> | undefined;
   let vivo = true;
   let k = 0;
+  /** Os nomes e os horários que vão entrando se refazem de cinco em cinco segundos. */
+  const TUDO = 5000;
+  let inteira = 0;
   onDestroy(() => {
     vivo = false;
     clearTimeout(t);
@@ -52,13 +55,14 @@
   const vazia = $derived(Boolean(m && m.situacao === 'chegando' && !deFora.length && !mandando));
   const TITULO: Partial<Record<Etapa, string>> = { lendo: 'Lendo o que você trouxe', conferindo: 'Conferindo cada linha', entrando: 'Trazendo para a clínica', provando: 'Abrindo tudo de novo para conferir', desfazendo: 'Tirando o que entrou' };
 
-  function chegou(n: Mudanca): void {
+  function chegou(n: Mudanca, tudo = true): void {
     const antes = m?.situacao;
+    if (tudo) inteira = Date.now();
     m = n;
     clearTimeout(t);
     if (!fonte) fonte = n.fonte === 'Sistema antigo' ? '' : n.fonte;
     if (trabalhando(n.situacao)) {
-      if (vivo) t = setTimeout(() => void busca(), document.hidden ? 4000 : 1000);
+      if (vivo) t = setTimeout(() => void olha(), document.hidden ? 4000 : 1000);
     } else if (antes === 'provando' || antes === 'entrando') {
       // A prova começa pelo começo, mesmo para quem estava olhando o fim da lista.
       scrollTo({ top: 0 });
@@ -72,8 +76,25 @@
       if (vivo) chegou(n);
       erro = '';
     } catch (e) {
-      erro = recado(e);
-      if (vivo && m && trabalhando(m.situacao)) t = setTimeout(() => void busca(), 3000);
+      falhou(e);
+    }
+  }
+  function falhou(e: unknown): void {
+    erro = recado(e);
+    if (vivo && m && trabalhando(m.situacao)) t = setTimeout(() => void busca(), 3000);
+  }
+  /** Enquanto trabalha, vem só o quanto andou. Tudo de novo quando muda algo além disso. */
+  async function olha(): Promise<void> {
+    if (!m || Date.now() - inteira >= TUDO) return busca();
+    try {
+      const a = await le<Andamento>(`/mudancas/${m.id}?andamento=true`);
+      if (!vivo || !m) return;
+      const n = comAndamento(m, a);
+      if (!n) return await busca();
+      chegou(n, false);
+      erro = '';
+    } catch (e) {
+      falhou(e);
     }
   }
   /** Sem nada aberto, mostra a última que terminou: é a prova dela que a pessoa procura. */
