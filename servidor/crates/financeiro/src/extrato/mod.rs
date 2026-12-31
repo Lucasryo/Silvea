@@ -102,7 +102,8 @@ impl Mesa {
     }
 }
 
-async fn poe_a_mesa(tx: &mut Tx, s: &Sessao, hoje: Date) -> Resposta<Mesa> {
+/// As linhas do banco, já com o nome que as regras dão. Quem só quer isto não procura as contas do caixa.
+async fn explicados(tx: &mut Tx, s: &Sessao, hoje: Date) -> Resposta<Vec<Mov>> {
     let mut movs: Vec<Mov> = sqlx::query_as(
         "select m.id, m.conta_id, m.dia, m.valor, m.texto, m.grupo, m.quem, m.forma, coalesce(f.categoria, m.categoria) as categoria, \
                 case when coalesce(f.categoria, m.categoria) is null then 0 else 3 end::smallint as certeza, \
@@ -116,7 +117,11 @@ async fn poe_a_mesa(tx: &mut Tx, s: &Sessao, hoje: Date) -> Resposta<Mesa> {
     .await?;
     let sabe = o_que_se_sabe(tx, s, &movs).await?;
     entende(&mut movs, &sabe, hoje);
+    Ok(movs)
+}
 
+async fn poe_a_mesa(tx: &mut Tx, s: &Sessao, hoje: Date) -> Resposta<Mesa> {
+    let movs = explicados(tx, s, hoje).await?;
     let (pares, escolhidas) = contas_do_caixa(tx, &movs).await?;
     let vendas: Vec<(Mes, i64)> = sqlx::query_as(
         "select date_trunc('month', l.dia)::date, sum(l.valor)::bigint from lancamentos l \
@@ -265,7 +270,7 @@ pub(crate) struct DoBanco {
 }
 
 pub(crate) async fn do_banco(tx: &mut Tx, s: &Sessao, hoje: Date) -> Resposta<DoBanco> {
-    let movs = poe_a_mesa(tx, s, hoje).await?.movs;
+    let movs = explicados(tx, s, hoje).await?;
     let contas: Vec<NaTela> = as_contas(tx).await?.into_iter().filter(|c| !c.cartao).collect();
     Ok(DoBanco {
         movs,
