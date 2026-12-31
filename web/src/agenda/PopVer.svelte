@@ -18,7 +18,7 @@
       {#if visao.estreita}
       <Segmento cheio nome="Ver" opcoes={[{ v: 'dia', t: 'Dia' }, { v: 'semana', t: 'Semana' }]} valor={visao.modo} onmuda={(v) => { visao.modo = v; visao.coluna = 0; }} />
       {#if visao.modo === 'dia'}
-        <Segmento cheio nome="Colunas" opcoes={[{ v: 'prof', t: 'Por profissional' }, { v: 'sala', t: 'Por sala' }]} valor={visao.por} onmuda={(v) => { visao.por = v; visao.coluna = 0; }} />
+        {#if visao.reparte}<Segmento cheio nome="Colunas" opcoes={[{ v: 'prof', t: 'Por profissional' }, { v: 'sala', t: 'Por sala' }]} valor={visao.por} onmuda={(v) => { visao.por = v; visao.coluna = 0; }} />{/if}
       {:else}
         <div role="radiogroup" aria-label="Profissional" class="quem">
           {#each agenda.profissionais as p (p.id)}

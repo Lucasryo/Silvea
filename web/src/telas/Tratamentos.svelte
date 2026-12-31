@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { pal } from '../areas/palavras.svelte';
   import PopSessoes from '../areas/sessoes/PopSessoes.svelte';
   import { faltaOuFaz } from '../areas/tempo';
   import type { Tratamento } from '../areas/tipos';
@@ -25,7 +26,8 @@
   const SUMIU = 14;
   /** Mais casas que isto não se contam no olho: a fila vira um traço só. */
   const CASAS = 20;
-  const atende = Boolean(sessao.eu?.usuario.profissional_id) && sessao.pode('EditarProntuario');
+  /** Quem trabalha sozinho não tem de quem separar: todos são dele. */
+  const atende = !pal.sozinho && Boolean(sessao.eu?.usuario.profissional_id) && sessao.pode('EditarProntuario');
   const abreSessoes = sessao.pode('VerProntuario');
   const marca = sessao.pode('EditarAgenda');
   let situacao = $state<Situacao>('andando');

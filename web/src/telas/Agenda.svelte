@@ -18,6 +18,7 @@
   import { enderecoDoDia } from '../agenda/endereco';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
+  import { pal } from '../areas/palavras.svelte';
   import { alta, diaDaSemana, horaDe, instante, MESES, partes, SEMANA } from '../nucleo/tempo';
   import type { Bloqueio, Compromisso, Espera, Id, Situacao } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
@@ -173,7 +174,7 @@
     });
   });
   /** O que está na tela, no controle único do celular. */
-  const vendo = $derived(visao.modo === 'semana' ? `Semana, ${agenda.prof(visao.profId)?.curto ?? ''}` : visao.por === 'prof' ? 'Dia, por profissional' : 'Dia, por sala');
+  const vendo = $derived(visao.modo === 'semana' ? `Semana, ${agenda.prof(visao.profId)?.curto ?? ''}` : visao.por === 'sala' ? 'Dia, por sala' : visao.reparte ? 'Dia, por profissional' : 'Dia');
   const curto = $derived(visao.modo === 'semana' ? visao.titulo : `${alta(SEMANA[diaDaSemana(visao.dia)]!)}, ${Number(visao.dia.slice(8))} de ${MESES[+visao.dia.slice(5, 7) - 1]!.slice(0, 3)}`);
   const pessoas = $derived(agenda.profissionais.map((p) => ({ v: p.id, t: p.curto })));
   let largura = $state(0);
@@ -210,7 +211,7 @@
     {#if !visao.estreita}
       {#if visao.modo === 'semana'}
         {#if pessoas.length > 1 && visao.profId}{#if barra.nomes}<div class="rolagem"><Segmento nome="Profissional" opcoes={pessoas} valor={visao.profId} onmuda={(v) => (visao.prof = v)} /></div>{:else}<select class="entrada quem" aria-label="Profissional" value={visao.profId} onchange={(e) => (visao.prof = e.currentTarget.value)}>{#each pessoas as p (p.v)}<option value={p.v}>{p.t}</option>{/each}</select>{/if}{/if}
-      {:else}
+      {:else if visao.reparte}
         <Segmento nome="Colunas" opcoes={[{ v: 'prof', t: 'Profissional' }, { v: 'sala', t: 'Sala' }]} valor={visao.por} onmuda={(v) => { visao.por = v; visao.coluna = 0; }} />
       {/if}
       <span class="cresce"></span>
@@ -236,7 +237,7 @@
     <Vazio titulo="A agenda não abriu" texto={agenda.erro}><button class="bt tinta" onclick={() => agenda.recarrega()}>Tentar de novo</button></Vazio>
   {:else if agenda.pronta && !agenda.profissionais.length}
     {const monta = sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}
-    <div class="previa-aqui">{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="agenda" titulo="Cada pessoa que atende vira uma coluna" texto={monta ? 'São dois minutos: o horário, quem atende e o que se atende. A agenda se monta enquanto você responde.' : 'Quando a gerência cadastrar quem atende, as colunas aparecem aqui.'} botao={monta ? 'Montar a agenda' : undefined} onfaz={() => rota.vai('/comecar')}>{#if monta}<button class="trecho" onclick={() => rota.vai('/importar/mudanca')}>Vim de outro sistema</button>{/if}</Previa>{/await}</div>
+    <div class="previa-aqui">{#await import('../pecas/Previa.svelte') then { default: Previa }}<Previa ver="agenda" titulo={pal.sozinho ? 'O seu dia aparece aqui' : 'Cada pessoa que atende vira uma coluna'} texto={monta ? pal.sozinho ? 'São dois minutos: o seu horário, o seu registro e o que você atende. A agenda se monta enquanto você responde.' : 'São dois minutos: o horário, quem atende e o que se atende. A agenda se monta enquanto você responde.' : 'Quando a gerência cadastrar quem atende, as colunas aparecem aqui.'} botao={monta ? 'Montar a agenda' : undefined} onfaz={() => rota.vai('/comecar')}>{#if monta}<button class="trecho" onclick={() => rota.vai('/importar/mudanca')}>Vim de outro sistema</button>{/if}</Previa>{/await}</div>
   {:else if agenda.pronta}
     {#if !sessao.ligado || agenda.erro}<p class="fora sobe" role="status"><Icone nome="semrede" />Sem conexão ao vivo. O que você vê pode estar atrasado.</p>{/if}
     {#if visao.estreita}<Cartoes onsaida={(de) => (pop = { q: 'saida', de })} onlista={(l) => (pop = { q: 'lista', ...l })} onburaco={(b) => (pop = { q: 'espera', de: b.de, cabe: { nome: b.nome, ids: b.ids, marca: (e) => (pop = { q: 'marcar', r: { paciente: e.paciente, profissional_id: b.prof, dia: b.dia, min: b.min, tipo_id: e.tipo_id, espera_id: e.id } }) } })} />{/if}
