@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { conta, type Acesso } from '../acesso/permissoes';
   import PopAcesso from '../acesso/PopAcesso.svelte';
   import PopPessoa from '../acesso/PopPessoa.svelte';
   import type { Acessos, PessoaDaEquipe } from '../gestao/tipos';
   import { CARGOS } from '../modulos/regra';
   import { le, recado } from '../nucleo/api';
-  import { avisos } from '../nucleo/avisos.svelte';
+  import { avisos, festa } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
@@ -29,6 +29,9 @@
   let texto = $state('');
   let aba = $state<'dentro' | 'fora'>('dentro');
   let nova = $state.raw<Origem | null>(null);
+  /** Quem acabou de ganhar acesso e atende: falta a coluna na agenda e o registro. */
+  let atende = $state.raw<{ p: PessoaDaEquipe; de: Origem } | null>(null);
+  let veio: PessoaDaEquipe | null = null;
   let de = $state.raw<Origem | undefined>(undefined);
   /** O que ficou sem guardar quando a gaveta fechou, para dar para voltar. */
   let rascunho = $state.raw<{ id: Id; a: Acesso } | null>(null);
@@ -50,6 +53,10 @@
       for (const s of r.sessoes) if ((m.get(s.pessoa.id) ?? '') < s.visto_em) m.set(s.pessoa.id, s.visto_em);
       visto = m;
     }, () => {});
+  });
+  // A busca pede a janela direto, com a lista já por baixo.
+  $effect(() => {
+    if (v && rota.parametros.has('nova')) untrack(() => { rota.colhe('nova'); nova = origemDe(null); });
   });
   const dentro = $derived((v ?? []).filter((x) => x.ativo).length);
   const vista = $derived((v ?? []).filter((x) => x.ativo === (aba === 'dentro') && semAcento(`${x.nome} ${x.email} ${CARGOS.find((c) => c.v === x.cargo)?.t}`).includes(semAcento(texto.trim()))).sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR')));
@@ -99,4 +106,5 @@
 </div>
 
 {#if p}{#key p.id}<PopAcesso {p} {de} comeca={rascunho?.id === p.id ? rascunho.a : null} onfecha={(x) => fechou(p!, x)} ontroca={(n) => (v = v!.map((x) => (x.id === n.id ? n : x)))} onvelha={carrega} />{/key}{/if}
-{#if nova}<PopPessoa de={nova} onfecha={() => (nova = null)} onpronto={(n) => { v = [...v!, n]; aba = 'dentro'; if (sessao.jeito === 'sozinho') void sessao.abre().catch(() => {}); }} />{/if}
+{#if nova}<PopPessoa de={nova} onfecha={() => { const de = nova!; nova = null; if (veio?.cargo === 'Profissional') atende = { p: veio, de }; veio = null; }} onpronto={(n) => { v = [...v!, n]; aba = 'dentro'; veio = n; if (sessao.jeito === 'sozinho') void sessao.abre().catch(() => {}); }} />{/if}
+{#if atende}{#await import('../cadastro/PopAtende.svelte') then { default: PopAtende }}<PopAtende livres={[]} comeca={atende!.p} de={atende!.de} onfecha={() => (atende = null)} onpronto={(a) => festa.mostra(`${primeiro(a.nome)} já está na agenda`, 'No horário da clínica. Para mudar, toque no nome em Equipe.')} />{/await}{/if}

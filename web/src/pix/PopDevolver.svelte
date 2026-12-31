@@ -2,6 +2,7 @@
   import { pal } from '../areas/palavras.svelte';
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import Chips from '../dinheiro/Chips.svelte';
+  import PorQue from '../dinheiro/PorQue.svelte';
   import type { Forma, Lancamento } from '../dinheiro/tipos';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { reais } from '../nucleo/dinheiro';
@@ -68,7 +69,7 @@
           <h3>O que fica</h3>
           <ul>{#each a.fica as t (t)}<li><span>{t}</span></li>{/each}</ul>
         </section>
-        <label class="campo"><span>Por quê?</span><input class="entrada" maxlength="200" placeholder="A {pal.ato} não aconteceu" bind:value={motivo} /></label>
+        <PorQue motivos={[`A ${pal.ato} não aconteceu`, 'Cobrado a mais', 'Desistiu do tratamento']} bind:valor={motivo} />
         <Pin acao="Devolver{valor && !passa ? ` ${reais(valor)}` : ''}" {pronto} onassina={devolve} />
       {:else if erro}<p class="erro" role="alert">{erro}</p><button class="bt todo" onclick={fecha}>Fechar</button>
       {:else}<p class="apoio" role="status">Conferindo o recibo e a nota</p>{/if}

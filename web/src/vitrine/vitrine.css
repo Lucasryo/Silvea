@@ -38,9 +38,9 @@ h3 { font-size: 22px; font-weight: 560; letter-spacing: -0.025em; line-height: 1
 .bt.claro { background: #fff; color: var(--tinta); box-shadow: inset 0 0 0 2px var(--ambar); }
 .bt.claro:hover { background: #fff4db; }
 .acoes { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
-/* O preço chega depois da página. O lugar dele já tem a altura certa, e a frase de reserva só aparece se ele demorar. */
+/* O preço vem escrito na página. Se ela saiu sem ele, chega depois: o lugar já tem a altura certa, e a frase de reserva só aparece se ele demorar. */
 .garante { display: flex; flex-direction: column; gap: 2px; margin-top: 20px; min-height: 52px; font-size: 15.5px; line-height: 1.5; color: var(--tinta); }
-.partir:not(.veio), .preco .sem { animation: surge 0.3s 1.2s backwards; }
+.partir:not(.veio, .ja), .preco .sem { animation: surge 0.3s 1.2s backwards; }
 .partir.veio, .preco.veio > * { animation: surge 0.3s; }
 .partir b { font: 600 20px/1.2 var(--titulo); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .partir small { margin-left: 8px; font-size: 14px; }
@@ -401,7 +401,10 @@ section.numeros { padding-top: clamp(48px, 6vw, 84px) !important; }
 .confianca li { border-top: 2px solid var(--tinta); padding-top: 20px; }
 .confianca li p { margin-top: 10px; font-size: 16px; }
 
-.planos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: stretch; }
+.planos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; align-items: stretch; }
+.planos > li:only-child { max-width: 480px; }
+/* Quantos planos aparecem, quem diz é o painel: de um a quatro. */
+@media (max-width: 1240px) { .planos:has(> li:nth-child(4)) { grid-auto-flow: row; grid-template-columns: 1fr 1fr; } }
 .planos > li { display: flex; flex-direction: column; padding: 28px; border: 2px solid var(--ambar); border-radius: 26px; }
 .planos > li.meio { background: var(--tinta) padding-box; color: #cfcfcc; }
 .planos > li.meio :is(h2, h3, li, .tamanho, .antes) { color: #fff; }
@@ -491,7 +494,8 @@ footer { max-width: 1296px; margin: 0 auto; padding: 72px var(--margem) 36px; fo
   .abre-menu { display: inline-flex; margin-left: auto; }
   .cabeca { grid-template-columns: 1fr; }
   .numeros ul { grid-template-columns: 1fr 1fr; }
-  .planos, .confianca ul, .limites { grid-template-columns: 1fr; }
+  .confianca ul, .limites { grid-template-columns: 1fr; }
+  .planos, .planos:has(> li:nth-child(4)) { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr; }
   .g4 { grid-column: 1 / -1; }
   .planos > li > p:nth-of-type(2) { min-height: 0; }
   .preco { min-height: 92px; margin-top: 14px; }

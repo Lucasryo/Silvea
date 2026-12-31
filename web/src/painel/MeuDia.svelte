@@ -6,13 +6,13 @@
   import { le, recado } from '../nucleo/api';
   import { comeca } from '../atendimento/comeca.svelte';
   import { passos } from '../desfazer/passos.svelte';
-  import { avisos } from '../nucleo/avisos.svelte';
+  import { avisos, festa } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import type { videosDeHoje } from '../video/dia.svelte';
   import { alta, diaFalado, duracao, horaDe, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import type { Compromisso, PacienteCurto, PassoDaLinha } from '../nucleo/tipos';
+  import type { Compromisso, PacienteCurto, PassoDaLinha, Situacao } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -45,7 +45,7 @@
     void import('../video/dia.svelte').then((m) => { if (!saiu) [videos, solta] = [m.videosDeHoje, m.videosDeHoje.segue()]; }, () => {});
     return () => { saiu = true; solta?.(); };
   });
-  const longe = (c: Compromisso): string => (!videos || c.situacao === 'finalizado' || !c.por_video ? '' : videos.itens.get(c.id)?.na_sala ? '. Já está na sala de vídeo' : '. Por vídeo');
+  const longe = (c: Compromisso): string => (!videos || c.situacao === 'finalizado' || !c.por_video ? '' : videos.itens.get(c.id)?.na_sala ? '. Já está na sala de vídeo' : /v[ií]deo/i.test(agenda.nomeTipo(c.tipo_id)) ? '' : '. Por vídeo');
   let verFeitos = $state(false);
   let indo = $state('');
   let busca = $state<Origem | null>(null);
@@ -65,6 +65,15 @@
     const soltas = [aoVivo.ouve('atendimento', lerAbertos), aoVivo.ouve('recarregue', lerAbertos)];
     return () => soltas.forEach((s) => s());
   });
+  /** Quem tem agenda e não escreve prontuário, como a enfermagem, dá o passo do dia aqui, sem abrir o horário. */
+  const PASSO: Partial<Record<Situacao, [Situacao, string]>> = { marcado: ['chegou', 'Chegou'], confirmado: ['chegou', 'Chegou'], chegou: ['atendimento', 'Atender'], atendimento: ['finalizado', 'Terminei'] };
+  const passo = (c: Compromisso): [Situacao, string] | undefined => (meu && !atende && sessao.pode('MovimentarFila') ? PASSO[c.situacao] : undefined);
+  async function anda(c: Compromisso, para: Situacao): Promise<void> {
+    if (indo) return;
+    indo = c.id;
+    if ((await agenda.passa(c.id, para)) && para === 'finalizado') festa.mostra('Atendimento feito', c.paciente.nome);
+    indo = '';
+  }
   const minutos = (q: string): number => Math.max(0, Math.floor((sessao.agora - Date.parse(q)) / 60_000));
   const estado = (c: Compromisso): string =>
     c.situacao === 'atendimento' ? (minutos(c.comecou_em ?? c.inicio) ? `com você há ${duracao(minutos(c.comecou_em ?? c.inicio))}` : 'acabou de entrar')
@@ -102,7 +111,8 @@
       <Chamar {c} />
     </div>
     {#if sessao.pode('VerProntuario')}<button class="bt solto antes" onclick={(e) => historico(c.paciente.id, c.paciente.nome, origemDe(e))}>Anteriores</button>{/if}
-    {#if atende && c.situacao !== 'finalizado'}<button class={['bt', { tinta: primeira }]} disabled={indo === c.id} aria-label="{c.situacao === 'atendimento' ? 'Continuar com' : 'Atender'} {c.paciente.nome}" onclick={(e) => abre({ compromisso_id: c.id }, c.id, origemDe(e))}>{c.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</button>{/if}
+    {#if atende && c.situacao !== 'finalizado'}<button class={['bt', { tinta: primeira }]} disabled={indo === c.id} aria-label="{c.situacao === 'atendimento' ? 'Continuar com' : 'Atender'} {c.paciente.nome}" onclick={(e) => abre({ compromisso_id: c.id }, c.id, origemDe(e))}>{c.situacao === 'atendimento' ? 'Continuar' : 'Atender'}</button>
+    {:else if passo(c)}{const x = $derived(passo(c)!)}<button class={['bt', { tinta: primeira }]} aria-label="{x[1]}, {c.paciente.nome}" onclick={() => void anda(c, x[0])}>{x[1]}</button>{/if}
   </li>
 {/snippet}
 

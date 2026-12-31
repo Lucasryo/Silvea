@@ -579,13 +579,14 @@ impl Foto {
 
 pub async fn foto(tx: &mut Tx) -> Resposta<Foto> {
     let agora: OffsetDateTime = sqlx::query_scalar("select now()").fetch_one(&mut **tx).await?;
+    // Primeiro o último minuto de cada um, e só então desde quando está na versão: junto, a conta sairia para cada minuto do dia.
     let servidores: Vec<Servidor> = sqlx::query_as(
-        "select distinct on (servidor) servidor, versao, \
-           (extract(epoch from now() - minuto) / 60)::bigint as calado_min, pedidos, falhas, recusas, p95_ms, banco_ms, \
-           telas, vagas_livres, conexoes, conexoes_livres, memoria_mb, \
+        "select servidor, versao, (extract(epoch from now() - minuto) / 60)::bigint as calado_min, pedidos, falhas, recusas, \
+           p95_ms, banco_ms, telas, vagas_livres, conexoes, conexoes_livres, memoria_mb, \
            (extract(epoch from now() - (select max(x.minuto) from plataforma_pulsos x where x.servidor = p.servidor \
               and x.versao <> p.versao and x.minuto > now() - interval '24 hours')) / 60)::bigint as versao_ha \
-         from plataforma_pulsos p where minuto > now() - interval '24 hours' order by servidor, minuto desc",
+         from (select distinct on (servidor) * from plataforma_pulsos where minuto > now() - interval '24 hours' \
+           order by servidor, minuto desc) p order by servidor",
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -708,6 +709,34 @@ mod testes {
             memoria_mb: None,
         }
     }
+
+    /// Roda a cada minuto: com dois servidores e um dia inteiro anotado, lê o dia umas poucas vezes, e não uma vez por minuto dele.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn a_foto_le_o_dia_poucas_vezes(dono: sqlx::PgPool) {
+        sqlx::raw_sql(
+            "insert into plataforma_pulsos (servidor, minuto, versao, pedidos, falhas, recusas, lentos, p95_ms, banco_ms, telas, \
+               vagas_livres, conexoes, conexoes_livres) \
+             select s, date_trunc('minute', now()) - make_interval(mins => g), case when s = 'dois' and g >= 90 then 'v1' else 'v2' end, \
+               10, 0, 0, 0, 20, 1, 1, 1, 1, 1 from generate_series(0, 1430) g, unnest(array['um', 'dois']) s; \
+             analyze plataforma_pulsos",
+        )
+        .execute(&dono)
+        .await
+        .unwrap();
+        let mut tx = dono.begin().await.unwrap();
+        let f = foto(&mut tx).await.unwrap();
+        let [dois, um] = f.servidores.as_slice() else { panic!("{}", f.servidores.len()) };
+        assert_eq!((&*dois.versao, &*um.versao, um.versao_ha), ("v2", "v2", None));
+        assert!(dois.versao_ha.is_some_and(|h| (90..93).contains(&h)), "{:?}", dois.versao_ha);
+        let lidos: i64 = sqlx::query_scalar(
+            "select (seq_tup_read + coalesce(idx_tup_fetch, 0))::bigint from pg_stat_xact_user_tables where relname = 'plataforma_pulsos'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert!(lidos < 100_000, "leu {lidos} linhas");
+    }
+
     fn trecho(pedidos: i64, falhas: i64, recusas: i64) -> Trecho {
         Trecho { i: 288, pedidos, falhas, recusas, p95_ms: 10, telas: 0 }
     }

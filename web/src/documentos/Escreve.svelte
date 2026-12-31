@@ -1,14 +1,14 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
-  import { ehErro, ErroApi, pede, recado } from '../nucleo/api';
+  import { ehErro, ErroApi, le, pede, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
-  import type { Documento, ModeloDocumento } from '../nucleo/tipos';
+  import type { Documento, DocumentoCurto, Lista, ModeloDocumento } from '../nucleo/tipos';
   import { passos } from '../desfazer/passos.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -21,7 +21,7 @@
   import Folha from './Folha.svelte';
   import Fonte from './Fonte.svelte';
   import Mesa from './Mesa.svelte';
-  import { chave, ehHora, fixo, junta, naHora, pedacos, situacao, sugere } from './texto';
+  import { asMesmas, chave, ehHora, fixo, junta, naHora, oUltimo, pedacos, situacao, sugere } from './texto';
 
   const { inicial, modelo }: { inicial: Documento; /** De onde o texto veio: diz a norma e se falta alguém ler. */ modelo?: ModeloDocumento | undefined } = $props();
   // svelte-ignore state_referenced_locally
@@ -85,6 +85,7 @@
     addEventListener('online', volta);
     document.addEventListener('visibilitychange', some);
     addEventListener('pagehide', some);
+    if (p.escreve && falta.length) void le<Lista<DocumentoCurto>>(`/documentos?paciente_id=${d.paciente.id}`).then((r) => (ultimo = oUltimo(r.itens, d)), () => {});
     // Folha recém-aberta: o cursor já espera na primeira lacuna. No dedo, não: o teclado taparia a folha.
     if (p.escreve && vazio && falta[0] && matchMedia('(hover: hover)').matches) vaiAte(falta[0]);
     return () => {
@@ -100,6 +101,18 @@
   const vazio = $derived(p.folha.base === inicial.base && !Object.values(p.folha.campos).some((v) => v.trim()));
   /** Papel que nasceu na consulta devolve para ela. */
   const saida = $derived(d.atendimento_id ? `/atendimento/${d.atendimento_id}` : '/documentos');
+  /** O mesmo papel que a pessoa já levou. Só se abre quando alguém pede para repetir. */
+  let ultimo = $state.raw<DocumentoCurto>();
+  async function repete(x: DocumentoCurto): Promise<void> {
+    try {
+      const mesmas = asMesmas(falta, (await le<Documento>(`/documentos/${x.id}`)).campos);
+      for (const [c, v] of mesmas) p.responde(c, v);
+      if (!mesmas.length) avisos.mostra('O último não tem resposta que sirva aqui.');
+      ultimo = undefined;
+    } catch (e) {
+      avisos.ruim(recado(e));
+    }
+  }
   let trocando = $state(false);
   /** Rascunho largado volta pelo Desfazer do recado. */
   async function larga(para: string): Promise<void> {
@@ -137,6 +150,7 @@
       {#if perguntas.length}
         <section class="bandeja">
           <header><h2 class="cresce">{falta.length ? 'Falta preencher' : respondidas < perguntas.length ? 'Falta acertar' : 'Tudo preenchido'}</h2><small>{respondidas} de {perguntas.length}</small></header>
+          {#if ultimo && falta.some((n) => !fixo(n) && !ehHora(n))}{const u = $derived(ultimo)}<button class="bt pequeno repete surge" onclick={() => repete(u)}>Repetir o de {diaFalado(partes(u.quando, sessao.fuso).dia, sessao.hoje)}</button>{/if}
           <ul class="miolo">
             {#each perguntas as c, i (c)}
               {const v = $derived(p.folha.campos[chave(c)]?.trim() || (erros[chave(c)] ? (p.sozinhos[chave(c)] ?? '') : ''))}
@@ -223,6 +237,9 @@
 {/if}
 
 <style>
+  .repete {
+    margin: 2px 8px 10px;
+  }
   .volta {
     margin-left: -14px;
     padding-inline: 12px;

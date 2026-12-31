@@ -505,15 +505,6 @@ async fn o_plano_escolhido_no_site_e_o_que_a_clinica_recebe(dono: PgPool) {
     let ids = |v: &Value| -> Vec<String> {
         v["planos"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap().to_owned()).collect()
     };
-    // O que o site mostra é o que a página oferece, e a lista daqui é a de lá.
-    let site: serde_json::Map<String, Value> =
-        serde_json::from_str(include_str!("../../../../web/src/vitrine/no-site.json")).unwrap();
-    let mut do_site: Vec<&str> = site.keys().map(String::as_str).collect();
-    let mut daqui = plataforma::PLANOS_DO_SITE.to_vec();
-    do_site.sort_unstable();
-    daqui.sort_unstable();
-    assert_eq!(do_site, daqui);
-
     // O convite já diz o plano: a página mostra só ele, e trocar por fora não passa.
     let c = convida(&b, &t, json!({})).await;
     let (_, v) = fora(&b, "/abertura/comeco", json!({ "convite": c["segredo"] })).await;

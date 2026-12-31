@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { liga, rota } from '../nucleo/rota.svelte';
-  import { sessao } from '../nucleo/sessao.svelte';
   import { PALAVRAS } from '../nucleo/procura';
   import type { Tela } from '../nucleo/telas';
   import { casa } from '../menu/frase';
@@ -9,8 +8,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Acha from '../pecas/novas/Acha.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import { parado } from '../nucleo/parado.svelte';
-  import { achaAjuste } from './ajustes';
+  import { achaLugar } from '../menu/onde';
 
   /** A casa das configurações: o índice fica, a parte ao lado troca. Quem só tem uma parte não vê índice. */
   const { telas, atual, children }: { telas: Tela[]; atual: string; children: Snippet } = $props();
@@ -25,8 +23,9 @@
   let folha = $state.raw<Origem | null>(null);
   const minhas = $derived(telas.filter((t) => t.raiz === 'configuracoes' || t.raiz === 'conta' || t.dentro === 'configuracoes'));
   const grupos = $derived(GRUPOS.map((g) => ({ t: g.t, v: g.v.flatMap((r) => minhas.filter((t) => t.raiz === r && casa(`${nome(t)} ${PALAVRAS[t.raiz] ?? ''} ${t.diz ?? ''}`, texto))) })).filter((g) => g.v.length));
-  const pontos = $derived(sessao.pode('ConfigurarModulos') || sessao.pode('GerenciarEquipe') ? achaAjuste(texto, parado.valem) : []);
-  const primeira = $derived(pontos[0]?.para ?? (grupos[0] && `/${grupos[0].v[0]!.raiz}`));
+  const abertas = $derived(new Set(telas.map((t) => t.raiz)));
+  const pontos = $derived(achaLugar(texto, abertas));
+  const primeira = $derived(pontos[0]?.faz ?? (grupos[0] && (() => rota.vai(`/${grupos[0]!.v[0]!.raiz}`))));
   const vez = $derived(minhas.find((t) => t.raiz === atual));
 </script>
 
@@ -35,7 +34,7 @@
     <h2>{g.t}</h2>
     <ul>{#each g.v as t (t.raiz)}<li><a href="/{t.raiz}" {@attach liga} onclick={foi} aria-current={t.raiz === atual ? 'page' : undefined}>{nome(t)}</a></li>{/each}</ul>
   {/each}
-  {#if pontos.length}<h2>Ajustes</h2><ul>{#each pontos.slice(0, 8) as p (p.para)}<li><a href={p.para} {@attach liga} onclick={foi}>{p.t}</a></li>{/each}</ul>{/if}
+  {#if pontos.length}<h2>Direto ao ponto</h2><ul>{#each pontos.slice(0, 8) as p (p.t)}<li><button onclick={() => { foi(); p.faz(); }}>{p.t}</button></li>{/each}</ul>{/if}
   {#if texto.trim() && !grupos.length && !pontos.length}<p class="apoio">Nada com "{texto.trim()}".</p>{/if}
 {/snippet}
 
@@ -45,7 +44,7 @@
 {:else}
   <div class="casa">
     <nav class="indice sem-papel" aria-label="Configurações">
-      <form onsubmit={(e) => { e.preventDefault(); if (texto.trim() && primeira) { rota.vai(primeira); texto = ''; } }}><Acha bind:valor={texto} nome="Achar um ajuste" dica="Achar um ajuste" /></form>
+      <form onsubmit={(e) => { e.preventDefault(); if (texto.trim() && primeira) { primeira(); texto = ''; } }}><Acha bind:valor={texto} nome="Achar um ajuste" dica="Achar um ajuste" /></form>
       {@render indice(() => (texto = ''))}
     </nav>
     <div class="parte">
@@ -81,7 +80,8 @@
     font-size: 12.5px;
     font-weight: 500;
   }
-  a {
+  a,
+  li button {
     display: flex;
     align-items: center;
     min-height: var(--alvo);
@@ -89,9 +89,14 @@
     border-radius: var(--r-p);
     color: var(--tinta-2);
     font-weight: 500;
+    text-align: left;
     transition: background-color 140ms;
   }
-  a:hover {
+  li button {
+    width: 100%;
+  }
+  a:hover,
+  li button:hover {
     background: var(--nevoa);
     color: var(--tinta);
   }

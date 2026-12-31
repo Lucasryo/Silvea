@@ -364,7 +364,7 @@ async fn o_site_anuncia_so_o_que_vale(dono: PgPool) {
     let (b, _s, t) = cena(dono).await;
     let site = async || {
         // Cada servidor guarda a resposta uns segundos: aqui, um novo a cada vez.
-        let r = plataforma::rota_da_oferta(&b.app).with_state(b.app.clone());
+        let r = plataforma::rota_da_oferta(plataforma::Vitrine::nova(&b.app)).with_state(b.app.clone());
         let p = axum::http::Request::get("/oferta").body(axum::body::Body::empty()).unwrap();
         let r = tower::ServiceExt::oneshot(r, p).await.unwrap();
         assert_eq!(r.headers()[header::CACHE_CONTROL], "public, max-age=60");

@@ -80,6 +80,40 @@ async fn previsto_confirmado_e_cancelado(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_ja_foi_pago_entra_confirmado_num_pedido_so(dono: PgPool) {
+    let p = palco(dono).await;
+    let luz = json!({ "id": novo_id(), "pago": true, "forma": "pix" });
+    let v = p.lanca(luz.clone()).await;
+    let l = &v["itens"][0];
+    assert_eq!(
+        (&l["situacao"], &l["forma"], &l["dia"]),
+        (&json!("confirmado"), &json!("pix"), &json!(p.hoje.to_string()))
+    );
+    assert_eq!(p.lanca(luz).await, v, "dois cliques, uma conta paga");
+    assert_eq!(p.caixa_de_hoje().await["somas"]["saiu"], 10_000);
+    assert_eq!(p.conta("select count(*) from auditoria where acao = 'lancou'").await, 1);
+    assert_eq!(p.conta("select count(*) from auditoria where acao = 'confirmou'").await, 1);
+
+    // Sem a forma, ou parcelado, não dá para dizer que já foi.
+    for falta in [json!({ "pago": true }), json!({ "pago": true, "forma": "pix", "parcelas": 2 })] {
+        let corpo = com(p.conta_de_luz(), falta);
+        assert_eq!(p.erro(Financeiro, "POST", "/caixa", corpo).await, e(422, "pago_sem_forma"));
+    }
+    let corpo = com(p.conta_de_luz(), json!({ "pago": true, "forma": "pix" }));
+    assert_eq!(p.pede(Recepcao, "POST", "/caixa", corpo).await.0.as_u16(), 403);
+    assert_eq!(p.conta("select count(*) from lancamentos").await, 1);
+
+    // Um passo só, com o peso de quem confirma dinheiro: desfez, a conta sai do caixa.
+    let passo = p.b.passo(0).await;
+    let previa = p.certo(Financeiro, "GET", &format!("/passos/{passo}/desfazer"), Value::Null).await;
+    assert_eq!(previa["pede"]["pin"], true, "{previa}");
+    let (st, r) = p.b.volta(0, Financeiro, passo, "desfazer").await;
+    assert_eq!(st.as_u16(), 200, "{r}");
+    assert_eq!(p.conta("select count(*) from lancamentos where situacao = 'confirmado'").await, 0);
+    assert_eq!(p.caixa_de_hoje().await["somas"]["saiu"], 0);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn caixa_confere_o_pedido_e_pagina(dono: PgPool) {
     let p = palco(dono).await;
     for (mais, erro) in [

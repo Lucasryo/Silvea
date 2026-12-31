@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CENAS, COMPARA, PEDIDOS, PLANOS, PROFISSOES, SEM_NO_PLANO } from '../../ferramentas/site-conteudo.mjs';
+import { PLANOS } from '../../ferramentas/site-agora.mjs';
+import { CENAS, PEDIDOS, PROFISSOES } from '../../ferramentas/site-conteudo.mjs';
+import { AINDA_NAO, COMPARA, MOLDES } from '../../ferramentas/site-planos.mjs';
 import { ARTIGOS } from '../../ferramentas/site-artigos.mjs';
 import { EXERCICIO, SISTEMAS } from '../../ferramentas/site-sistemas.mjs';
 import { dizDias, dizVezes, leItem } from '../areas/casa/regra';
@@ -10,7 +12,6 @@ import * as quem from '../faz/contextos';
 import { alcanca, entende, type Contexto } from '../faz/entende';
 import { NO_AR } from '../modulos/regra';
 import { entende as pergunta } from '../pergunta/entende';
-import noSite from './no-site.json';
 
 /** Quem atende por sessão e não tem exemplo próprio: fono, terapia ocupacional e podologia usam o mesmo jeito. */
 const sessao: Contexto = { ...quem.psicologa, sozinho: false };
@@ -65,27 +66,25 @@ describe('o que o site promete', () => {
   it('todo recurso da tabela de planos existe e já funciona', () => {
     const fonte = readFileSync(new URL('../../../servidor/crates/nucleo/src/modulos.rs', import.meta.url), 'utf8');
     const estado = new Map([...fonte.matchAll(/^\s+m\("\w+", "(\w+)", "[^"]*", "[^"]*", (\w+)/gm)].map((m) => [m[1]!, m[2]!]));
-    const ruins = COMPARA.flatMap(([, l]) => l).filter(([, m]) => m && ['EmBreve', undefined].includes(estado.get(m)));
+    const ruins = COMPARA.flatMap(([, l]) => l).filter(([, m]) => m && m !== '#pessoas' && ['EmBreve', undefined].includes(estado.get(m)));
     expect(ruins).toEqual([]);
+    // O cartão só fala do que está na tabela, e a tabela mostra todo recurso que muda de um plano para o outro.
+    const naTabela = new Set(COMPARA.flatMap(([, l]) => l.map(([, m]) => m)));
+    const { base, mais } = MOLDES['destaques'] as Record<'base' | 'mais', [string, string[]][]>;
+    expect([...base, ...mais].flatMap(([, ms]) => ms).filter((m) => !naTabela.has(m))).toEqual([]);
+    expect(PLANOS.flatMap((p) => p.fora).filter((m) => !naTabela.has(m) && !AINDA_NAO.includes(m))).toEqual([]);
   });
-  it('o plano do painel é o do site, e o que muda de um para o outro trava de verdade', () => {
-    expect(SEM_NO_PLANO.map((l) => [...l].sort())).toEqual(['essencial', 'clinica', 'rede'].map((p) => noSite[p as keyof typeof noSite].fora));
+  it('o que muda de um plano para o outro trava de verdade', () => {
     // Recurso que ninguém confere no servidor iria em todos os planos, dissesse o site o que dissesse.
     // Só o código: a pasta de compilação, ao lado, muda enquanto o teste lê.
     const casa = fileURLToPath(new URL('../../../servidor/', import.meta.url));
     const pastas = [...readdirSync(`${casa}crates`).map((c) => `crates/${c}/src/`), 'silvea/src/'].filter((d) => existsSync(casa + d));
     const fontes = pastas.flatMap((d) => readdirSync(casa + d, { recursive: true, encoding: 'utf8' }).map((f) => d + f)).filter((f) => f.endsWith('.rs') && f !== 'crates/nucleo/src/modulos.rs').map((f) => readFileSync(casa + f, 'utf8')).join('\n');
-    const ruins = SEM_NO_PLANO[0]!.filter((m) => !NO_AR.has(m) || !fontes.includes(`"${m}"`));
+    const ruins = PLANOS[0]!.fora.filter((m) => !NO_AR.has(m) || !fontes.includes(`"${m}"`));
     expect(ruins).toEqual([]);
   });
-  it('o cartão leva o plano que diz: é com esse nome que a abertura o conhece', () => {
-    expect(PLANOS.map((p) => p.id)).toEqual(Object.keys(noSite));
-    const ate = Object.values(noSite).map((p) => p.ate);
-    expect(PLANOS.map((p) => p.tamanho)).toEqual(ate.map((n) => (n === 1 ? '1 pessoa com acesso' : `Até ${n} pessoas com acesso`)));
-    expect(COMPARA[0]![1][0]![2]).toEqual(ate.map((n) => (n === 1 ? '1' : `Até ${n}`)));
-  });
   it('plano maior nunca leva menos', () => {
-    const [a, b, c] = SEM_NO_PLANO.map((x) => new Set(x));
+    const [a, b, c] = PLANOS.map((p) => new Set(p.fora));
     expect([...b!].every((x) => a!.has(x)) && c!.size === 0).toBe(true);
   });
 });

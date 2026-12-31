@@ -6,12 +6,12 @@ import { geraSite, paraRobos } from './ferramentas/site.mjs';
 
 const aqui = (f: string): string => fileURLToPath(new URL(f, import.meta.url));
 
-/** O mapa do site, o `robots.txt` e o `llms.txt` saem ao lado das páginas, e o servidor os entrega na raiz do domínio. */
+/** O mapa do site, o `robots.txt`, o `llms.txt` e os moldes do que vem do painel saem ao lado das páginas, e o servidor os entrega na raiz do domínio. */
 const robos: Plugin = {
   name: 'silvea-robos',
   apply: 'build',
   generateBundle() {
-    for (const [nome, source] of Object.entries(paraRobos())) this.emitFile({ type: 'asset', fileName: `vitrine/${nome}`, source });
+    for (const [nome, source] of Object.entries(paraRobos(true))) this.emitFile({ type: 'asset', fileName: `vitrine/${nome}`, source });
   },
 };
 

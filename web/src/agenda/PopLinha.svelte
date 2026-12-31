@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { le, recado } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
-  import type { Id, PacienteCurto } from '../nucleo/tipos';
+  import type { Compromisso, Id, PacienteCurto } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import { fichas } from '../pecas/fichas.svelte';
   import type { Origem } from '../pecas/lugar';
@@ -21,6 +23,18 @@
     fecha();
     setTimeout(faz, 150);
   };
+  /** O próximo horário pode ser de uma semana que a agenda ainda não abriu: lê antes de mexer nele. */
+  let indo = $state(false);
+  async function nele(id: Id, fecha: () => void, faz: () => void): Promise<void> {
+    indo = true;
+    try {
+      if (!agenda.comps.has(id)) agenda.aplica(await le<Compromisso>(`/agenda/compromissos/${id}`));
+      depois(fecha, faz);
+    } catch (e) {
+      avisos.ruim(recado(e));
+    }
+    indo = false;
+  }
 </script>
 
 <Pop titulo="Quem está na linha?" {de} largura={420} {onfecha}>
@@ -37,8 +51,8 @@
           {#if f?.proximo}
             {const c = $derived(agenda.comps.get(f.proximo.id) ?? f.proximo)}
             <p class="prox"><b>{alta(diaFalado(partes(c.inicio, sessao.fuso).dia, sessao.hoje))}, {horaDe(c.inicio, sessao.fuso)}</b>{agenda.nomeTipo(c.tipo_id)} com {agenda.prof(c.profissional_id)?.curto ?? ''}</p>
-            {#if c.situacao === 'marcado' && agenda.comps.has(c.id)}<button class="bt todo" onclick={() => depois(fecha, () => void agenda.passa(c.id, 'confirmado'))}>Confirmar presença</button>{/if}
-            {#if agenda.comps.has(c.id)}<button class="bt todo" onclick={() => depois(fecha, () => onmuda(c.id))}>Remarcar</button>{/if}
+            {#if c.situacao === 'marcado'}<button class="bt todo" disabled={indo} onclick={() => nele(c.id, fecha, () => void agenda.passa(c.id, 'confirmado'))}>Confirmar presença</button>{/if}
+            {#if ['marcado', 'confirmado'].includes(c.situacao)}<button class="bt todo" disabled={indo} onclick={() => nele(c.id, fecha, () => onmuda(c.id))}>Remarcar</button>{/if}
           {:else if f}<p class="apoio">Nada marcado daqui para a frente.</p>{/if}
           <button class="bt tinta todo" onclick={() => depois(fecha, () => onmarca({ id: p!.id, nome }))}>Marcar um horário</button>
         </div>

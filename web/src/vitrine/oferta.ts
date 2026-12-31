@@ -1,6 +1,7 @@
 /**
- * O preço e a promoção do site. Tudo vem do painel por `GET /api/v1/oferta`, em centavos, e nada disso está no repositório.
- * O que chega entra sempre como texto. Se não chegar, a página fica com a frase que já estava no HTML.
+ * O preço e a promoção do site. Tudo vem do painel, em centavos, e nada disso está no repositório. O servidor escreve os
+ * preços na página e deixa a oferta junto. Só quando ele não conseguiu, ela se pede por `GET /api/v1/oferta` e o preço entra
+ * por `pede.ts`, sempre como texto. Se não chegar, a página fica com a frase que já estava no HTML.
  */
 export interface Cupom { codigo: string; por_cento: number | null; valor: number | null; meses: number | null; precos: Record<string, number> }
 export interface Aviso { titulo: string; texto: string | null; botao: string; ate: string | null; cupom: Cupom | null }
@@ -37,32 +38,8 @@ export function no<K extends keyof HTMLElementTagNameMap>(tag: K, classe = '', .
   el.append(...dentro.filter((x) => x !== null));
   return el;
 }
-const lido = (t: string): HTMLElement => no('span', 'so-leitor', t);
-const riscado = (c: number | null): HTMLElement | null => (c ? no('s', '', lido('De '), reais(c)) : null);
-
-export function poePrecos(o: Oferta): void {
-  const cupom = cupomDe(o);
-  const contas = o.planos.flatMap((p) => { const q = quanto(p, cupom); return q ? [{ id: p.id, ...q }] : []; });
-  const menor = contas.reduce<(typeof contas)[number] | null>((a, b) => (a && a.hoje <= b.hoje ? a : b), null);
-  for (const lugar of document.querySelectorAll<HTMLElement>('[data-preco]')) {
-    const q = contas.find((x) => x.id === lugar.dataset['preco']);
-    if (!q) continue;
-    lugar.replaceChildren(no('p', 'valor', riscado(q.cheio), q.cheio ? lido(' por ') : null, no('b', '', reais(q.hoje)), ' por mês'), no('p', 'quando', (q.cheio && depois(cupom!.meses, q.cheio)) || 'Sem fidelidade'));
-    lugar.classList.add('veio');
-  }
-  if (!menor) return;
-  for (const lugar of document.querySelectorAll<HTMLElement>('[data-partir]')) {
-    const fim = menor.cheio ? depois(cupom!.meses, menor.cheio) : '';
-    lugar.replaceChildren('A partir de ', no('b', '', reais(menor.hoje)), ' por mês', ...(fim ? [no('small', '', fim)] : []));
-    lugar.classList.add('veio');
-  }
-}
-
-export async function pedeOferta(): Promise<Oferta | null> {
-  try {
-    const r = await fetch('/api/v1/oferta', { headers: { accept: 'application/json' } });
-    if (!r.ok) return null;
-    const o = (await r.json()) as Oferta;
-    return Array.isArray(o.planos) ? o : null;
-  } catch { return null; }
+export const serve = (o: Oferta | null): Oferta | null => (Array.isArray(o?.planos) ? o : null);
+/** A que veio dentro da página. */
+export function daPagina(): Oferta | null {
+  try { return serve(JSON.parse(document.querySelector('#oferta')?.textContent ?? 'null') as Oferta | null); } catch { return null; }
 }

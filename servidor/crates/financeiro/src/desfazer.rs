@@ -620,7 +620,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/orcamentos/{id}/resposta", Passo(&["orcamento.respondeu"])),
     ("POST", "/autorizacoes", Passo(&["autorizacao.pediu"])),
     ("PATCH", "/autorizacoes/{id}", Passo(&["autorizacao.mudou"])),
-    ("POST", "/caixa", Passo(&["caixa.lancou"])),
+    ("POST", "/caixa", Passo(&["caixa.lancou", "caixa.confirmou"])),
     ("POST", "/caixa/gaveta", Passo(&["caixa.conferiu_gaveta"])),
     ("POST", "/caixa/{id}/confirmar", Passo(&["caixa.confirmou"])),
     ("POST", "/caixa/saldo", Passo(&["caixa.disse_saldo"])),

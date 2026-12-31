@@ -9,7 +9,7 @@
   import { Leitura } from '../nucleo/leitura.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
+  import { diaCheio, diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
   import { plural, primeiro } from '../nucleo/texto';
   import type { ItemReceita, Receita } from '../nucleo/tipos';
   import Espia from '../pecas/Espia.svelte';
@@ -23,7 +23,7 @@
   import AchaRemedio from './AchaRemedio.svelte';
   import Dia from './Dia.svelte';
   import { Receituario } from './estado.svelte';
-  import { comoTomar, diaDela, faltaCaneta, faltaDe, folhasProntas, juntaEmUso } from './leitura';
+  import { comoTomar, diaDela, faltaCaneta, faltaDe, folhasProntas, jaTem, juntaEmUso, paraRepetir } from './leitura';
   import NaFarmacia from './NaFarmacia.svelte';
   import { lista } from '../nucleo/texto';
   import { porQueAMao } from '../certificado/regra';
@@ -76,8 +76,15 @@
       r.larga();
     };
   });
-  const tem = (i: ItemReceita): boolean => r.linhas.some((x) => (i.medicamento_id ? x.medicamento_id === i.medicamento_id : x.nome === i.nome));
-  const daUltima = $derived((ultima?.itens ?? []).slice(0, 3));
+  const tem = (i: ItemReceita): boolean => jaTem(r.linhas, i);
+  const daUltima = $derived(ultima?.itens ?? []);
+  /** Três cabem na linha. O resto abre no lugar: quem repete um só precisa achar o quarto também. */
+  let todos = $state(false);
+  const cartas = $derived(todos || daUltima.length < 5 ? daUltima : daUltima.slice(0, 3));
+  function repeteTudo(): void {
+    const ks = paraRepetir(daUltima, r.linhas).map(repete);
+    avisos.mostra(plural(ks.length, 'remédio da última receita entrou', 'remédios da última receita entraram'), () => ks.forEach((k) => r.tira(k)));
+  }
   const sobram = $derived(costumo.filter((c) => !tem(c.item) && !daUltima.some((u) => u.nome === c.item.nome)).slice(0, r.linhas.length ? 3 : 6));
   function repete(i: ItemReceita): string {
     return r.poe({ id: i.medicamento_id, nome: i.nome, unidade: i.unidade, tipo: i.tipo }, comoTomar(i), i.quantidade ?? 0);
@@ -141,17 +148,18 @@
       {#if r.minha}
         <div class="linha busca">
           <AchaRemedio ja={r.linhas.flatMap((x) => (x.medicamento_id ? [x.medicamento_id] : []))} onescolhe={(m) => (aberto = r.poe(m))} />
-          {#if daUltima.length}<button class="bt" disabled={daUltima.every(tem)} onclick={() => { const n = daUltima.filter((i) => !tem(i)).map(repete); avisos.mostra(plural(n.length, 'remédio da última receita entrou', 'remédios da última receita entraram')); }}>Repetir a última</button>{/if}
+          {#if daUltima.length}<button class="bt" disabled={daUltima.every(tem)} onclick={repeteTudo}>Repetir a última</button>{/if}
         </div>
         {#if daUltima.length}
           <section aria-label="Da última receita">
-            <h3>Da última receita</h3>
+            <h3>Da última receita{#if ultima?.assinada_em}, {diaCheio(partes(ultima.assinada_em, sessao.fuso).dia)}{/if}</h3>
             <div class="favs">
-              {#each daUltima as i, n (i.nome)}
+              {#each cartas as i, n (n)}
                 {const ja = $derived(tem(i))}
                 <button class="cartao carta linha sobe" style:--i={n} disabled={ja} onclick={() => repete(i)}><span class="cresce"><b class="corta">{i.nome}</b><small class={['corta', { ja }]}>{ja ? 'Já na receita' : comoTomar(i)}</small></span></button>
               {/each}
             </div>
+            {#if cartas.length < daUltima.length}<button class="bt solto" onclick={() => (todos = true)}>Mais {daUltima.length - cartas.length}</button>{/if}
           </section>
         {/if}
       {/if}

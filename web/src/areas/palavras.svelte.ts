@@ -53,3 +53,6 @@ export function naFala(t: string, quem: 'um' | 'dono' = 'um'): string {
   if (pal.sozinho) t = t.replace(/\b(a) recepção\b/gi, (_, a: string) => (a === 'A' ? 'Você' : 'você'));
   return t;
 }
+
+/** Como cada um se chama, para a busca achar pela palavra de quem procura. Não aparece em tela. */
+export const QUEM_TRABALHA = 'medico dentista nutricionista psicologo fisioterapeuta fonoaudiologo enfermeiro veterinario esteticista podologo secretaria recepcionista';
