@@ -80,14 +80,35 @@
     const x = await agenda.marca({ id: este, paciente: { id: a.paciente.id, nome: a.paciente.nome }, profissional_id: v.profissional_id, sala_id: sala, tipo_id: tipo.id, inicio: v.inicio, duracao_min: Math.round((Date.parse(v.fim) - Date.parse(v.inicio)) / 60_000), encaixe: false, nota: null, espera_id: null });
     indo = false;
     if (x) return void (erro = x.message);
+    // Se a resposta de um toque anterior se perdeu, o horário que vale é o que o servidor guardou, e não o desta vez.
+    const feito = agenda.comps.get(este);
+    if (feito && Date.parse(feito.inicio) !== Date.parse(v.inicio)) return void (ficou = v);
     fecha();
-    setTimeout(() => onescreve(`${volta.marcado}: ${fala(v)}.`, partes(v.inicio, sessao.fuso).dia), 150);
+    setTimeout(() => conta(feito?.inicio ?? v.inicio), 150);
+  }
+  /** O texto diz o horário que está na agenda. */
+  const conta = (inicio: string): void => onescreve(`${volta.marcado}: ${fala({ inicio })}.`, partes(inicio, sessao.fuso).dia);
+  /** O que a pessoa escolheu por último, quando na agenda ficou outro. */
+  let ficou = $state.raw<Vaga | null>(null);
+  const guardado = $derived(ficou ? agenda.comps.get(este) : undefined);
+  /** O mesmo horário anda para a hora escolhida. Se não der, a tela diz e o de antes continua valendo. */
+  async function muda(v: Vaga, fecha: () => void): Promise<void> {
+    if (indo) return;
+    indo = true;
+    const ok = await agenda.move(este, { inicio: v.inicio, profissional_id: v.profissional_id, sala_id: agenda.salas.some((s) => s.id === v.sala_id) ? v.sala_id : null });
+    indo = false;
+    if (ok) fecha();
+  }
+  /** Fechar de qualquer jeito escreve o que ficou: o horário já está na agenda. */
+  function sai(): void {
+    if (guardado) conta(guardado.inicio);
+    onfecha();
   }
   /** Já tem horário: a frase entra no texto, e a agenda fica como está. */
   function escreveJa(fecha: () => void): void {
     const i = ja!.inicio;
     fecha();
-    setTimeout(() => onescreve(`${volta.marcado}: ${fala({ inicio: i })}.`, partes(i, sessao.fuso).dia), 150);
+    setTimeout(() => conta(i), 150);
   }
   // svelte-ignore state_referenced_locally
   const naLista = Boolean(a.compromisso_id) && sessao.tem('retorno_no_prazo');
@@ -116,8 +137,16 @@
   const fala = (v: { inicio: string }): string => `${diaLongo(partes(v.inicio, sessao.fuso).dia)}, ${horaDe(v.inicio, sessao.fuso)}`;
 </script>
 
-<Pop capa="agenda" titulo={volta.nome} sub="Perto de {diaLongo(alvo)}" {de} {onfecha}>
+<Pop capa="agenda" titulo={volta.nome} sub="Perto de {diaLongo(alvo)}" {de} onfecha={sai}>
   {#snippet children(fecha)}
+    {#if ficou && guardado}
+      {const v = $derived(ficou)}
+      <div class="pilha">
+        <p class="erro" role="alert">Ficou marcado para {fala(guardado)}. O primeiro toque já tinha valido quando a resposta se perdeu.</p>
+        <button class="bt tinta todo" disabled={indo} {@attach (n) => n.focus()} onclick={() => muda(v, fecha)}>Mudar para {diaCurto(partes(v.inicio, sessao.fuso).dia)} às {horaDe(v.inicio, sessao.fuso)}</button>
+        <button class="bt todo" disabled={indo} onclick={fecha}>Ficar com {diaCurto(partes(guardado.inicio, sessao.fuso).dia)} às {horaDe(guardado.inicio, sessao.fuso)}</button>
+      </div>
+    {:else}
     <div class="pilha">
       {#if ja}<button class="ja sobe" data-foco onclick={() => escreveJa(fecha)}><span class="cresce"><b>{volta.nome === 'Retorno' ? 'Já está marcado' : 'Já está marcada'}: {diaLongo(partes(ja.inicio, sessao.fuso).dia)}, {horaDe(ja.inicio, sessao.fuso)}</b><small>Toque para escrever isto no texto, ou escolha outro horário</small></span></button>{/if}
       <div class="prazos" role="group" aria-label="Daqui a quanto tempo">{#each PRAZOS as x (x.d)}<button class="pilula" data-foco={!ja && x.d === dias ? true : undefined} aria-pressed={x.d === dias} onclick={() => (quer = x.d)}>{x.t}</button>{/each}</div>
@@ -140,6 +169,7 @@
         <p class="miudo">Isto não reserva o horário. {temPedido ? `A recepção vê o pedido ${naLista ? 'em Hoje, na lista de retornos' : 'nas tarefas'}, e marca.` : 'Quem cuida da agenda marca na saída.'}</p>
       {/if}
     </div>
+    {/if}
   {/snippet}
 </Pop>
 
