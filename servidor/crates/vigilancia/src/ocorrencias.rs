@@ -38,11 +38,12 @@ macro_rules! ocorrencias {
                  'leituras', (select coalesce(jsonb_agg(",
             leitura!(),
             " order by l.quando desc), '[]') from vig_leituras l join usuarios lu on lu.id = l.por \
-                     where l.ocorrencia_id = o.id or l.corrige in (select x.id from vig_leituras x where x.ocorrencia_id = o.id)), \
+                     where l.id in (select x.id from vig_leituras x where x.ocorrencia_id = o.id \
+                         union all select k.id from vig_leituras x join vig_leituras k on k.corrige = x.id where x.ocorrencia_id = o.id)), \
                  'ultima', case when o.origem = 'leitura' then (select ",
             leitura!(),
             " from vig_leituras l join usuarios lu on lu.id = l.por where l.aparelho_id = o.aparelho_id \
-                     and l.quando <= coalesce(o.conferida_em, now()) \
+                     and l.quando <= case when o.conferida_em is null then now() else o.conferida_em end \
                      and not exists (select from vig_leituras c where c.corrige = l.id) order by l.quando desc, l.id desc limit 1) end, \
                  'corrigida', (select jsonb_build_object('atual', trim_scale(c.atual), 'motivo', c.motivo) \
                      from vig_leituras l join vig_leituras c on c.corrige = l.id where l.ocorrencia_id = o.id and not c.fora \

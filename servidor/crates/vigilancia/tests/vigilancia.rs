@@ -159,6 +159,9 @@ async fn leitura_nao_se_apaga_e_a_correcao_fica_ao_lado(dono: PgPool) {
         (&json!(4.5), &json!({ "atual": 4.5, "motivo": "Faltou a vírgula" })),
         "{o}"
     );
+    // A correção não é de ocorrência nenhuma, e ainda assim entra na lista, em cima da que ela corrige.
+    let l: Vec<_> = o["leituras"].as_array().unwrap().iter().map(|l| &l["id"]).collect();
+    assert_eq!(l, [&c["leitura"]["id"], &json!(meu)], "{o}");
     let outra = json!({ "atual": 5, "corrige": meu, "motivo": "De novo" });
     nega(&b, ENFERMAGEM, "POST", &rota, outra, "ja_corrigida").await;
     let l = faz(&b, ENFERMAGEM, "GET", &rota, Value::Null).await;
