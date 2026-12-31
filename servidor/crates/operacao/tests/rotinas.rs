@@ -1157,8 +1157,15 @@ impl tracing::Subscriber for Idas {
     }
     fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
     fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
-    fn event(&self, _: &tracing::Event<'_>) {
-        self.0.fetch_add(1, Relaxed);
+    fn event(&self, e: &tracing::Event<'_>) {
+        // Conexão que nasce no meio da conta traz o preparo dela: não é ida da rotina.
+        let mut preparo = false;
+        e.record(&mut |c: &tracing::field::Field, v: &dyn std::fmt::Debug| {
+            preparo |= c.name() == "summary" && format!("{v:?}").contains("set role");
+        });
+        if !preparo {
+            self.0.fetch_add(1, Relaxed);
+        }
     }
     fn enter(&self, _: &tracing::span::Id) {}
     fn exit(&self, _: &tracing::span::Id) {}
