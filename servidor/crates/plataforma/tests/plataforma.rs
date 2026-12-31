@@ -379,6 +379,10 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             // Os registros de acesso que a lei manda guardar: põe e apaga o que venceu, sem ler.
             "apaga_acessos",
             "avisa_da_silvea",
+            // Os e-mails da abertura: põem na fila para o endereço já cadastrado, sem devolver nada da clínica.
+            "avisa_o_endereco",
+            "avisa_que_abriu",
+            "avisa_que_falta_pagar",
             "aviso_falhou",
             "aviso_resolvido",
             "avisos_na_vez",
@@ -386,6 +390,8 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "contas_das_clinicas",
             "correio_esperando",
             "correio_falhou",
+            // Só diz se há quem mande e-mail.
+            "correio_ligado",
             "correio_na_vez",
             "correio_saiu",
             "correio_sela",
@@ -396,6 +402,8 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "liga_modulos",
             "limites_das_clinicas",
             "limpa_avisos",
+            // Guarda o link que confirma o e-mail. Responde só se coube.
+            "link_do_email",
             "modulos_das_clinicas",
             "prepara_avisos",
             "prepara_clinica",
