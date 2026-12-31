@@ -37,9 +37,11 @@ const foto = (nome, alt, classe, { primeiro = false, tamanhos = '(max-width: 620
   return `<img class="${classe}" src="${de(1000)}" srcset="${tem.map((w) => `${de(w)} ${w}w`).join(', ')}" sizes="${tamanhos}" width="2000" height="1200" alt="${alt}" ${primeiro ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" />`;
 };
 /** Uma peça do sistema, fotografada sem fundo por `ferramentas/vitrine_pecas.js`. O tamanho vem do próprio arquivo, para a página não pular. */
-const peca = (area, alt) => {
+const peca = (area, alt, cartao = false) => {
   const b = readFileSync(new URL(`../src/vitrine/pecas/${area}.webp`, import.meta.url));
-  return `<img src="/src/vitrine/pecas/${area}.webp" width="${b.readUIntLE(24, 3) + 1}" height="${b.readUIntLE(27, 3) + 1}" alt="${alt}" loading="lazy" decoding="async" />`;
+  // O cartão da inicial usa a cópia pequena, e a grande só na tela larga de muita nitidez. As larguras são arredondadas, iguais para todas: quem dá o tamanho é o estilo.
+  const menor = cartao ? ` srcset="/src/vitrine/pecas/menores/${area}.webp 400w, /src/vitrine/pecas/${area}.webp 900w" sizes="(max-width: 620px) 130px, 340px"` : '';
+  return `<img src="/src/vitrine/pecas/${area}.webp"${menor} width="${b.readUIntLE(24, 3) + 1}" height="${b.readUIntLE(27, 3) + 1}" alt="${alt}" loading="lazy" decoding="async" />`;
 };
 /** A foto da profissão, em pé. O foco diz onde está o assunto, para o corte deitado não perder o rosto. */
 const FOCO = JSON.parse(readFileSync(new URL('../src/vitrine/oficios/foco.json', import.meta.url), 'utf8'));
@@ -289,7 +291,7 @@ const tabela = () => `<div class="rola">${agora('tabela', 'html')}</div>`;
 const galeria = () => `<ul class="galeria">${PROFISSOES.map((p) => `
           <li data-revela><a href="${casaDe(p.caminho)}" class="a-${p.id}">
             <b>${p.nome}</b><small>${p.tem[0][0]}</small>
-            ${peca(p.area, `${p.tem[0][0]}, no sistema para ${p.fala}`)}
+            ${peca(p.area, `${p.tem[0][0]}, no sistema para ${p.fala}`, true)}
           </a></li>`).join('')}
         </ul>`;
 const seta = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -896,7 +898,8 @@ export function geraSite(base = '/vitrine/') {
     const pasta = `${RAIZ}${caminho}`;
     mkdirSync(pasta, { recursive: true });
     const arquivo = `${pasta}${caminho ? '/' : ''}index.html`;
-    writeFileSync(arquivo, html);
+    // O recuo só serve para quem lê o molde: sem ele, cada página pesa menos.
+    writeFileSync(arquivo, html.replace(/\n\s+/g, '\n'));
     return [caminho ? `vitrine-${caminho.replace('/', '-')}` : 'vitrine', arquivo];
   }));
 }
