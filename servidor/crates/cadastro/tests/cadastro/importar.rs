@@ -284,6 +284,91 @@ async fn agenda_futura(dono: PgPool) {
     assert_eq!((&v["contas"]["voltou"], &v["contas"]["ficou"]), (&json!(1), &json!(1)));
 }
 
+/// Quem já está na agenda quando o arquivo chega, a tantos dias de hoje: um plantão de 12 horas que atravessa a noite, um
+/// horário cancelado e um da própria Nair. Devolve o arquivo que encosta neles.
+pub async fn agenda_cheia(b: &Banca, tipo: Uuid) -> String {
+    let c = &b.casas[0];
+    let outra = Uuid::now_v7();
+    sqlx::query("insert into pacientes (clinica_id, id, nome) values ($1, $2, 'Ana Souza')")
+        .bind(c.id)
+        .bind(outra)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    for (quem, dia, hora, minutos, situacao) in [
+        (outra, 20, "18:00", 720, "marcado"),
+        (outra, 21, "08:00", 60, "cancelado"),
+        (c.paciente, 21, "12:00", 45, "confirmado"),
+    ] {
+        sqlx::query(
+            "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, criado_por) \
+             select $1, $2, $3, d.id, $4, i, i + make_interval(mins => $7), $8, $9 from profissionais d, \
+               (select ((now() at time zone 'America/Sao_Paulo')::date + $5 + $6::time) at time zone 'America/Sao_Paulo' as i) h \
+             where d.clinica_id = $1 and d.nome like '%Marina%'",
+        )
+        .bind(c.id)
+        .bind(Uuid::now_v7())
+        .bind(quem)
+        .bind(tipo)
+        .bind(dia)
+        .bind(hora)
+        .bind(minutos)
+        .bind(situacao)
+        .bind(c.pessoas[&R].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    }
+    let (d, d1): (String, String) = sqlx::query_as(
+        "select to_char(h + 20, 'DD/MM/YYYY'), to_char(h + 21, 'DD/MM/YYYY') from (select (now() at time zone 'America/Sao_Paulo')::date as h) x",
+    )
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    format!(
+        "Data;Hora;Paciente;Médico;Tipo;Duração\n\
+        {d};17:30;Nair Coelho;Marina Falcão;Consulta;30\n\
+        {d};17:45;Nair Coelho;Marina Falcão;Consulta;30\n\
+        {d1};05:30;Nair Coelho;Marina Falcão;Consulta;30\n\
+        {d1};06:00;Nair Coelho;Marina Falcão;Consulta;30\n\
+        {d1};08:00;Nair Coelho;Marina Falcão;Consulta;30\n\
+        {d1};08:15;Nair Coelho;Marina Falcão;Consulta;30\n\
+        {d1};12:00;Nair Coelho;Marina Falcão;Consulta;30\n"
+    )
+}
+
+/// Encostar não é bater, o que atravessa a noite ainda ocupa a manhã, e a volta tira só o que entrou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn agenda_que_encosta_na_que_ja_existe(dono: PgPool) {
+    let b = banca(dono).await;
+    let tipo = Uuid::now_v7();
+    sqlx::query(
+        "insert into tipos_atendimento (clinica_id, id, nome, duracao_min) values ($1, $2, 'Consulta', 30)",
+    )
+    .bind(b.casas[0].id)
+    .bind(tipo)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let csv = agenda_cheia(&b, tipo).await;
+    let so_n = |l: Vec<(i64, String)>| l.into_iter().map(|l| l.0).collect::<Vec<_>>();
+    let v = passo(&b, &envia(&b, "agenda", &csv).await, "conferir", json!({}), "conferida").await;
+    assert_eq!(so_n(linhas(&b, &v, "nova").await), [2, 5, 6, 7]);
+    assert_eq!(so_n(linhas(&b, &v, "repete").await), [8]);
+    let erros = linhas(&b, &v, "erro").await;
+    assert!(erros.iter().all(|e| e.1.contains("Já há alguém")), "{erros:?}");
+    assert_eq!(so_n(erros), [3, 4]);
+    // 08:15 só bate com 08:00 do próprio arquivo: quem diz é o banco, na hora de entrar.
+    let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    assert_eq!((so_n(linhas(&b, &v, "erro").await), &v["contas"]["entrou"]), (vec![3, 4, 7], &json!(3)));
+
+    let w = passo(&b, &envia(&b, "agenda", &csv).await, "conferir", json!({}), "conferida").await;
+    assert_eq!(so_n(linhas(&b, &w, "repete").await), [2, 5, 6, 8], "o mesmo arquivo outra vez");
+    let v = passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "semana errada" }), "desfeita").await;
+    assert_eq!(v["contas"]["voltou"], 3, "{v}");
+    assert_eq!(conta(&b, "select count(*) from compromissos").await, 3);
+}
+
 /// Paciente importado que já tem horário não some quando a importação é desfeita.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn desfazer_nao_leva_quem_ja_esta_em_uso(dono: PgPool) {

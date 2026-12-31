@@ -413,6 +413,50 @@ async fn mandar_de_novo_so_acrescenta(dono: PgPool) {
     );
 }
 
+/// Na mudança o horário que bate entra como encaixe. Encostar não é bater, e o que atravessa a noite ainda ocupa a manhã.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_agenda_encosta_na_que_ja_existe(dono: PgPool) {
+    let b = banca(dono).await;
+    com_tipo(&b).await;
+    let tipo: Uuid = sqlx::query_scalar("select id from tipos_atendimento where clinica_id = $1")
+        .bind(b.casas[0].id)
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    let csv = crate::importar::agenda_cheia(&b, tipo).await;
+    let linhas = async |v: &Value| {
+        let l = vai(&b, "GET", &format!("/importacoes/{}/linhas", id(parte(v, "agenda"))), None, S::OK).await;
+        l["itens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| {
+                let encaixe = l["porque"].as_str().is_some_and(|p| p.contains("encaixe"));
+                (l["linha"].as_i64().unwrap(), l["situacao"].as_str().unwrap().to_owned(), encaixe)
+            })
+            .collect::<Vec<_>>()
+    };
+    let espera = |nova: &str, oito_e_quinze: bool| {
+        [(2, nova, false), (3, nova, true), (4, nova, true), (5, nova, false), (6, nova, false)]
+            .into_iter()
+            .chain([(7, nova, oito_e_quinze), (8, "repete", false)])
+            .map(|(n, s, e)| (n, s.to_owned(), e))
+            .collect::<Vec<_>>()
+    };
+    let v = solta(&b, &[("agenda.csv", csv.as_bytes())]).await;
+    assert_eq!(linhas(&v).await, espera("nova", false));
+    // 08:15 só bate com 08:00 do próprio arquivo: vira encaixe na hora de entrar.
+    let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    assert_eq!(linhas(&v).await, espera("entrou", true));
+
+    let w = solta(&b, &[("agenda.csv", csv.as_bytes())]).await;
+    assert_eq!(parte(&w, "agenda")["contas"]["repete"], 7, "o mesmo arquivo outra vez");
+    // Uma mudança aberta por vez: a segunda sai antes de a primeira voltar.
+    vai(&b, "DELETE", &format!("/mudancas/{}", id(&w)), None, S::NO_CONTENT).await;
+    passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "semana errada" }), "desfeita").await;
+    assert_eq!(conta(&b, "select count(*) from compromissos").await, 3);
+}
+
 /// A pessoa corrige o que a Silvea não reconheceu, e o que muda se confere de novo.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_pessoa_corrige_com_um_toque(dono: PgPool) {

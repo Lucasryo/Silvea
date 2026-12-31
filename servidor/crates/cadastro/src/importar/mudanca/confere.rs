@@ -676,6 +676,19 @@ async fn da_agenda(tx: &mut Tx, c: &Clinica, m: &Mudanca, criadas: Vec<(Uuid, Va
     Ok(())
 }
 
+/// Um horário tem no máximo 12 horas: quem começou antes de `h.de` já acabou. O `offset 0` é a regra 10 do banco em
+/// `docs/OTIMIZACAO.md`: sem ele, cada linha lê a agenda inteira da clínica, e a grande nunca passa da conferência.
+const CHOQUES: &str = "select x.n, h.inicio, h.fim, h.inicio > now() + interval '3 years', o.mesmo, \
+         exists (select 1 from bloqueios b where b.fim > h.inicio and b.inicio < h.fim \
+                 and (b.profissional_id = (x.d->>'profissional_id')::uuid or (b.profissional_id is null and b.sala_id is null))) \
+     from unnest($1::int[], $2::jsonb[], $3::uuid[]) x(n, d, q) \
+     cross join lateral (select i as inicio, i + make_interval(mins => (x.d->>'duracao')::int) as fim, i - interval '12 hours' as de \
+         from (select ((x.d->>'dia') || ' ' || (x.d->>'hora'))::timestamp at time zone $4 as i) i offset 0) h \
+     left join lateral (select c.paciente_id = x.q and c.inicio = h.inicio as mesmo from compromissos c \
+         where c.profissional_id = (x.d->>'profissional_id')::uuid and tstzrange(c.inicio, c.fim) && tstzrange(h.inicio, h.fim) \
+           and c.inicio > h.de and c.inicio < h.fim \
+           and c.situacao not in ('cancelado','faltou') order by 1 desc nulls last limit 1) o on true";
+
 /// O horário já está ocupado, bloqueado ou é o mesmo que já está aqui?
 async fn choques(tx: &mut Tx, c: &Clinica, sai: &mut [Sai]) -> Resposta<()> {
     let (mut n, mut d, mut q) = (vec![], vec![], vec![]);
@@ -688,23 +701,8 @@ async fn choques(tx: &mut Tx, c: &Clinica, sai: &mut [Sai]) -> Resposta<()> {
         return Ok(());
     }
     type Choque = (i32, time::OffsetDateTime, time::OffsetDateTime, bool, Option<bool>, bool);
-    let r: Vec<Choque> = sqlx::query_as(
-        "select x.n, h.inicio, h.fim, h.inicio > now() + interval '3 years', o.mesmo, \
-             exists (select 1 from bloqueios b where b.fim > h.inicio and b.inicio < h.fim \
-                     and (b.profissional_id = (x.d->>'profissional_id')::uuid or (b.profissional_id is null and b.sala_id is null))) \
-         from unnest($1::int[], $2::jsonb[], $3::uuid[]) x(n, d, q) \
-         cross join lateral (select i as inicio, i + make_interval(mins => (x.d->>'duracao')::int) as fim \
-             from (select ((x.d->>'dia') || ' ' || (x.d->>'hora'))::timestamp at time zone $4 as i) i) h \
-         left join lateral (select c.paciente_id = x.q and c.inicio = h.inicio as mesmo from compromissos c \
-             where c.profissional_id = (x.d->>'profissional_id')::uuid and tstzrange(c.inicio, c.fim) && tstzrange(h.inicio, h.fim) \
-               and c.situacao not in ('cancelado','faltou') order by 1 desc nulls last limit 1) o on true",
-    )
-    .bind(n)
-    .bind(d)
-    .bind(q)
-    .bind(&c.fuso)
-    .fetch_all(&mut **tx)
-    .await?;
+    let r: Vec<Choque> =
+        sqlx::query_as(CHOQUES).bind(n).bind(d).bind(q).bind(&c.fuso).fetch_all(&mut **tx).await?;
     let r: HashMap<i32, Choque> = r.into_iter().map(|x| (x.0, x)).collect();
     for s in sai {
         let Some((_, inicio, fim, longe, mesmo, bloqueado)) = r.get(&s.n) else { continue };
@@ -839,4 +837,33 @@ pub fn faltam(tipo: &str, colunas: &[Achada]) -> Vec<&'static str> {
         })
         .map(|c| c.campo.nome)
         .collect()
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// A hora tem de entrar na busca do índice. Se virar filtro, cada linha do arquivo lê a agenda inteira.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn o_choque_procura_pela_hora(dono: sqlx::PgPool) {
+        let mut tx = dono.begin().await.unwrap();
+        sqlx::raw_sql(
+            "set local role silvea_app; set local enable_seqscan = off; set local enable_bitmapscan = off",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let plano: Vec<String> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("explain (costs off) {CHOQUES}")))
+                .bind(vec![1])
+                .bind(vec![json!({})])
+                .bind(vec![novo_id()])
+                .bind("America/Sao_Paulo")
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        let busca =
+            |l: &String| l.contains("Index Cond") && l.contains("inicio > ") && l.contains("inicio < ");
+        assert!(plano.iter().any(busca), "{}", plano.join("\n"));
+    }
 }
