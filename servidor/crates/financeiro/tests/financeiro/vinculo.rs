@@ -375,6 +375,20 @@ async fn o_extrato_e_os_numeros_contam_a_mesma_historia(dono: PgPool) {
             [contas[0], "pago", 40_000, 40_000, 0],
         ])
     );
+    // Em páginas ou de uma vez, as mesmas linhas na mesma ordem. Pedido torto não estoura.
+    let mut em_partes = vec![];
+    let mut cursor = String::new();
+    loop {
+        let v = p.certo(Financeiro, "GET", &r(&format!("/extrato{q}&limite=2{cursor}")), Value::Null).await;
+        em_partes.extend(v["itens"].as_array().unwrap().clone());
+        let Some(c) = v["cursor"].as_str() else { break };
+        cursor = format!("&cursor={c}");
+    }
+    assert_eq!(json!(em_partes), l["itens"]);
+    for (limite, vem) in [(0, 1), (3, 3), (3_000, 5), (65_535, 5)] {
+        let v = p.certo(Financeiro, "GET", &r(&format!("/extrato{q}&limite={limite}")), Value::Null).await;
+        assert_eq!(v["itens"].as_array().unwrap().len(), vem, "limite {limite}");
+    }
     let u = &l["itens"][4];
     assert_eq!(
         (&u["paciente"], &u["servico"], &u["protocolo"], &u["enviada_em"], &u["recebido_em"], &u["dia"]),
