@@ -16,7 +16,7 @@ poe() {
 }
 no_banco() { docker compose exec -T banco psql -qAtX -v ON_ERROR_STOP=1 -U silvea_dono -d silvea "$@"; }
 # Anota no banco o que aconteceu aqui, para o painel mostrar. Nunca derruba quem chamou.
-#   marca <copia|prova|vigia|troca> <true|false> [detalhe] [numero]
+#   marca <copia|prova|vigia|troca|batida> <true|false> [detalhe] [numero]
 marca() {
   # O banco da reserva só lê: quem conta dela é a principal.
   case $(papel) in reserva | parada) return 0 ;; esac
@@ -32,6 +32,17 @@ anota_medida() {
   case $(papel) in reserva | parada) return 0 ;; esac
   no_banco -c "insert into plataforma_maquina (nome, numero) values ('$1', $2) on conflict (nome) do update set numero = excluded.numero, quando = now()" >/dev/null 2>&1 || true
 }
+# O aviso que não depende do painel nem do banco. Sem texto é a batida de que está tudo bem; com texto, o que foi.
+# Falso é que não há para onde, ou que não chegou.
+bate() {
+  local b r=0; b=$(pega AVISO_BATIDA); [ -n "$b" ] || return 1
+  if [ -n "${1:-}" ]; then curl -fsS -m 10 --retry 3 --retry-all-errors -o /dev/null --data-raw "$1" "$b/fail" 2>/dev/null || r=1
+  else curl -fsS -m 10 --retry 3 --retry-all-errors -o /dev/null "$b" 2>/dev/null || r=1; fi
+  if [ $r = 0 ]; then marca batida true; else marca batida false "o endereço de AVISO_BATIDA não respondeu"; fi
+  return $r
+}
+# Quanto sobra no disco do Docker, em MB.
+livre_mb() { df -m --output=avail /var/lib/docker 2>/dev/null | tail -1 | tr -dc '0-9'; }
 # Com duas máquinas, cada uma sabe quem é: principal, reserva ou parada. Sem par, `unica`.
 papel() { cat replica/papel 2>/dev/null || echo unica; }
 na_principal() {

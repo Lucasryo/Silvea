@@ -51,10 +51,11 @@ services:
       - dados:/var/lib/postgresql/data
       - ./papeis.sh:/docker-entrypoint-initdb.d/papeis.sh:ro
     # Contas para 4 GB de memória e disco SSD. Com mais memória: um quarto em shared_buffers, metade em
-    # effective_cache_size. São 2 servidores x 20 conexões, mais os dois ouvintes e a manutenção.
+    # effective_cache_size. Conexões de cada servidor: SILVEA_CONEXOES, a que ouve o banco e os grupos do painel. Duas vezes
+    # isso, mais a manutenção, cabe no teto. Quem refaz a conta é o teste `as_conexoes_cabem_no_banco`, em silvea/src/entrega.rs.
     command: >-
       postgres
-      -c max_connections=60
+      -c max_connections=100
       -c shared_buffers=1GB
       -c effective_cache_size=2GB
       -c work_mem=8MB

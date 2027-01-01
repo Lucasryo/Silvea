@@ -142,3 +142,42 @@ Um banco com 20 mil pacientes, 150 mil horários e 132 mil atendimentos numa cl�
 | Em Receitas, em tela de 1280, todo nome da lista aparecia cortado, mesmo o curto. Em Contatos, o valor cortava o nome no cartão. Na Agenda, a hora cortava o nome na consulta de meia hora. O nome agora é o último a encolher. | `ferramentas/responsivo.js` acusa nome curto cortado, e foto em 1280 |
 | Na tela escura, o botão do alto de uma tela ainda vazia tinha a letra da cor do fundo: não se lia "Nova ficha". | `ferramentas/robo.js --escura`, e contraste medido nas dez profissões |
 | Nome comprido no celular: a idade sumia da lista de pacientes, e o nome passava por cima do botão ou da quantidade em Repasses, Estoque, Contatos, Planos, Tutores e Internação. | `ferramentas/responsivo.js` com um banco só de nomes compridos |
+
+# Clínica médica, da compra ao dia a dia, 01/01/2027
+
+O que vale agora, e o teste que prova.
+
+| Regra | Prova |
+|---|---|
+| Nenhum teste depende do dia em que roda, e uma rodada à noite repete tudo em datas difíceis. | `datas.yml`, `ferramentas/ci/noutra-data.sh` |
+| A clínica nasce no dia de Brasília, mesmo à noite, e o dinheiro é do dia da clínica, no fuso dela. | `plataforma`: `clinica_criada_a_noite_e_do_dia_de_brasilia`; `financeiro`: `o_dia_do_caixa_e_o_da_clinica_tarde_da_noite` |
+| Escolher o dia funciona no dia 1º e no último do mês, e a pergunta com dia escrito lê o ano certo. | `web`: `dinheiro/quando.svelte.test.ts`, `pergunta/entende.test.ts` |
+| Dia fechado se diz antes do toque em Marcar. | `web`: `agenda/curto.svelte.test.ts` |
+| Da marcação ao caixa, gravando, no navegador. | `ferramentas/jornada.js` |
+| Controlado, antibiótico e GLP-1 escritos pela marca saem na folha certa. Nome que o sistema não conhece só se assina com o tipo dito. | `clinico`: `marca_cai_na_folha_da_substancia`, `nome_desconhecido_so_se_assina_com_o_tipo_dito` |
+| A receita leva um item por remédio, mesmo com dois na mesma frase. Remédio que sobra no jeito de tomar de outro não assina. | `web`: `receita/separa.test.ts`, `receita/receituario.svelte.test.ts` |
+| Um PIN encerra e assina, com a lista do que sai. Recado não cobre os botões no celular. | `web`: `atendimento/saida.test.ts`, `nucleo/avisos.test.ts` |
+| Alergia avisa por grafia, marca, família e associação. O que não se conhece é dito, e par sem parentesco fica quieto. | `clinico`: `as_trinta_e_oito_combinacoes_de_alergia_avisam`, `alergia_desconhecida_volta_marcada`, `trinta_pares_sem_parentesco_ficam_quietos` |
+| Registro no paciente errado diz isso em cada página do papel. | `papel_do_registro_enganado_diz_em_cada_pagina` |
+| O selo do prontuário é conferido sozinho, e nome e registro de quem encerrou ficam como eram no dia. | `clinico`: `selo_confere_e_acusa_o_que_mudou_por_fora`, `papel_antigo_guarda_o_nome_do_dia` |
+| Evolução encerrada com certificado sai assinada. | `documentos`: `evolucao_encerrada_com_certificado` |
+| Quem recebe no CPF aparece em recibo, segunda via, anual e estorno, e em nenhum outro papel. | `recibos`: `o_recibo_diz_quem_recebeu_e_os_outros_papeis_nao_levam_o_cpf` |
+| A lista para o Receita Saúde parte do pagamento, menos a devolução. | `recibos`: `receita_saude_parte_do_que_entrou_menos_o_que_voltou` |
+| Mês fechado do caixa não muda, e o acerto cai no mês aberto. Devolução depois do repasse sai de Já entrou. | `relatorios`: `cancelar_pagamento_de_mes_fechado_acerta_no_mes_aberto`, `devolucao_depois_do_repasse_sai_do_que_ja_entrou` |
+| Desconto já recebido não se desfaz, e a recusa diz o caminho. | `financeiro`: `desconto_ja_recebido_diz_o_caminho` |
+| Imposto retido pelo convênio é parte do pagamento: não é recusa nem baixa o repasse. | `financeiro`: `guias.rs` e testes do lote |
+| Devolvida a primeira mensalidade, nada mais se cobra. Encerrar a clínica fecha a página de pagamento. | `plataforma`: `devolvida_a_primeira_nada_mais_se_cobra`, `encerrar_fecha_a_pagina_de_pagamento`, `pagamento_de_encerrada_para_e_alerta` |
+| Quem não paga não gasta o limite de aberturas do dia, e preço que sobe espera trinta dias. | `plataforma`: `quem_nao_paga_nao_gasta_o_limite_do_dia`, `preco_de_quem_assina_sobe_com_trinta_dias` |
+| O e-mail da compra se corrige, e só o de quem comprou. | `plataforma`: `o_email_da_compra_se_corrige_ate_confirmar`, `so_o_email_de_quem_comprou_se_troca_por_fora` |
+| O total montado de uma planilha tem teto. | `planilha`: `o_total_montado_tem_teto` |
+| A clínica leva o prontuário inteiro, fechado para quem não o lê. A resposta da pré-consulta só volta a quem pode ler. | `cadastro`: `o_prontuario_sai_fechado_para_quem_nao_o_le`; `documentos`: `a_resposta_do_paciente_nao_volta_por_um_link_da_recepcao` |
+| O limite do botão do site é por rede e por clínica. Trocar o fuso não muda a hora combinada. | `ligacoes`: `uma_rede_insistindo_nao_fecha_a_pagina_das_outras`; `cadastro`: `trocar_a_hora_guarda_o_combinado` |
+| Remédio no jeito de tomar de outro não se assina: folha, lote de Hoje e encerrar. O duvidoso pede confirmação, que fica guardada. | `clinico`: `remedio_no_jeito_de_tomar_de_outro_nao_se_assina`; `documentos`: `lote_nao_assina_remedio_no_jeito_de_tomar_de_outro` |
+| Senha dada por outra pessoa não assina nem abre anotação sigilosa: a própria pessoa prova quem é. Registro de conselho pede PIN e motivo, e avisa quem atende. | `identidade`: `prova.rs`; `cadastro`: `dar_registro_a_alguem_pede_pin_e_motivo_e_avisa_quem_atende` |
+| Encerrar o acesso de alguém corta o que ele criou: chaves, IAs, calendários e aparelhos. | `identidade`: `deixou.rs`; `ligacoes`: `chave_de_quem_saiu_nao_abre` |
+| A regra da senha é uma só na tela e no servidor. A espera cresce por conta e por rede, e aparelho conhecido passa. | `nucleo`: `senha`; `web`: `acesso/senha.test.ts`; `identidade`: `entrar.rs` |
+| A prévia do desfazer pede a permissão do passo. A permissão de cada rota está escrita, e mudança aparece no teste. | `a_volta_de_um_passo_pede_a_permissao_do_primeiro`; `silvea`: `a_permissao_de_cada_rota_e_a_escrita` |
+| Depósito de cópias fora não derruba o banco, e a vigia avisa. Voltar de versão e restaurar funciona. | `entrega/ensaio.sh` |
+| Uma clínica não atrasa as outras nem gasta os e-mails delas. | `nucleo`: `quem_pede_demais_espera_na_propria_fila`; `plataforma`: `uma_clinica_nao_gasta_os_emails_das_outras` |
+| Tarefa de fundo roda com o papel do painel. | `entrega/ensaio.sh` |
+| Clínica que pagou aparece em Chegada com o passo em que parou, e vira alerta em três dias. O painel não lê paciente. | `plataforma`: `quem_pagou_pelo_site_aparece_na_chegada_e_avisa_se_parar`, `papel_da_plataforma_nao_le_a_clinica` |

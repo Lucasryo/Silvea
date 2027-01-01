@@ -73,6 +73,7 @@ export const painel = {
 
 // Lugar que fala com o banco sem dizer a clínica: ali a trava por linha não devolve nada, a não ser por função própria.
 const BANCO_DIRETO = {
+  'servidor/crates/clinico/src/selo.rs': 'a conferência dos prontuários pergunta quais clínicas existem, por função do banco',
   'servidor/crates/ia/src/lib.rs': 'limpeza da noite, por função do banco',
   'servidor/crates/financeiro/src/banco/mod.rs': 'a ronda do Pix pergunta de quem é a vez, por função do banco',
   'servidor/crates/ligacoes/src/envio.rs': 'a fila pergunta quais clínicas têm o que mandar, por função do banco',

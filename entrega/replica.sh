@@ -97,3 +97,26 @@ espera_receber() {
   docker compose logs --tail 15 banco >&2
   return 1
 }
+
+# A reserva não escreve no banco da clínica. O que ela tem a dizer fica num papel só dela, no banco `postgres` da principal,
+# que o reserva.sh prepara. A vigia da principal lê e passa para o painel.
+#   conta_para_a_principal <true|false> [detalhe]
+conta_para_a_principal() {
+  local roteiro; roteiro=$(cat <<'F'
+psql "$(cat /etc/silvea/ligacao)" -XqAt -v ON_ERROR_STOP=1 -v certo="$1" -v detalhe="$2" <<'SQL'
+insert into recado_da_reserva (um, quando, certo, detalhe) values (true, now(), :'certo', nullif(:'detalhe', ''))
+on conflict (um) do update set quando = excluded.quando, certo = excluded.certo, detalhe = excluded.detalhe;
+SQL
+F
+)
+  dentro "$roteiro" "$1" "${2:-}" || diz "A prova terminou, mas não consegui contar à principal." >&2
+}
+ouve_a_prova_da_reserva() {
+  local r quando certo detalhe
+  r=$(docker compose exec -T banco psql -qAtX -U silvea_dono -d postgres \
+    -c "select extract(epoch from quando)::bigint, certo, coalesce(detalhe, '') from recado_da_reserva" 2>/dev/null) || return 0
+  IFS='|' read -r quando certo detalhe <<<"$r"
+  [ -n "$quando" ] && [ "$quando" -gt "$(cat .prova-ouvida 2>/dev/null || echo 0)" ] || return 0
+  echo "$quando" >.prova-ouvida
+  if [ "$certo" = t ]; then echo "$quando" >.ultima-prova; marca prova true "na reserva"; else marca prova false "$detalhe"; fi
+}

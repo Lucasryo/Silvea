@@ -26,7 +26,9 @@ rua ── https (Caddy) ── balanceador (nginx) ── silvea1 e silvea2 ─
 | `copia.sh`, `testa-copia.sh` | Cópia avulsa num arquivo só, para levar a outro lugar |
 
 ## De onde vem a imagem
-Cada commit na `main` com o CI verde publica `ghcr.io/lucasryo/silvea:<commit>` e `silvea-banco:<commit>` (`.github/workflows/entrega.yml`). A etiqueta `main` aponta para a última. Em servidor de verdade use sempre o commit.
+Cada commit na `main` com o CI e o Ensaio verdes publica `ghcr.io/lucasryo/silvea:<commit>` e `silvea-banco:<commit>` (`.github/workflows/entrega.yml`). A etiqueta `main` aponta para a última. Em servidor de verdade use sempre o commit.
+
+Para quem cuida do sistema no dia a dia, comece por **A semana de quem cuida**, mais abaixo.
 
 ## Pôr no ar
 **Antes, tenha em mãos:**
@@ -47,7 +49,21 @@ Ele pergunta o que falta e faz o resto: fecha as portas que não são https nem 
 
 **Contar à busca que o site existe.** Uma vez, depois de instalar. No Google Search Console, crie uma propriedade do tipo Domínio e prove que ela é sua com a linha TXT que ele pede no DNS: não há arquivo para pôr no servidor. Em Sitemaps, mande `https://seudominio/sitemap.xml`. No Bing Webmaster Tools, importe do Search Console: ele leva a prova e o mapa. O resto anda sozinho: o mapa, o `robots.txt` e o endereço oficial de cada página saem com o seu domínio, e as clínicas, o painel e a abertura pedem para ficar fora da busca. Mudou de domínio, faça de novo.
 
-**Aviso de queda.** Ponha em `AVISO_BATIDA` um endereço que espera uma batida a cada 5 minutos e avisa por e-mail ou celular quando ela falta (healthchecks.io ou parecido, tolerância de 10 minutos). Fica do lado de fora: avisa mesmo se a máquina inteira cair. O texto nunca leva nome de clínica nem de paciente.
+**Aviso de queda.** São dois, e os dois contam:
+- A **batida** fica do lado de fora e avisa mesmo se a máquina inteira cair. É um endereço que espera uma batida a cada 5 minutos e avisa por e-mail ou celular quando ela falta (healthchecks.io ou parecido, tolerância de 10 minutos). `sudo ./instala.sh aviso` pergunta o endereço, manda uma falha de mentira e só dá por certo quando você diz que chegou.
+- O **canal** é o do painel, em Alertas, Para onde avisa.
+
+Sem nenhum dos dois, a vigia não diz "Tudo certo": diz "Sem ninguém para avisar". O texto nunca leva nome de clínica nem de paciente.
+
+**E-mail que chega.** Sem isto o código de abertura e a senha nova caem no lixo eletrônico, ou nem isso. Antes de ligar a conta de envio no painel, em E-mail, ponha no DNS do domínio que aparece no remetente:
+
+| O quê | Linha | Para quê |
+|---|---|---|
+| SPF | TXT no próprio domínio: `v=spf1 include:<o que o fornecedor disser> ~all`. Só pode haver uma: se já existe, junte o `include` nela | Diz quem pode mandar em nome do domínio |
+| DKIM | A linha, ou as três, que o fornecedor mostra. Copie o nome e o valor inteiros | Assina cada mensagem |
+| DMARC | TXT em `_dmarc`: `v=DMARC1; p=none; rua=mailto:voce@seudominio` | Diz o que fazer com quem finge ser você, e manda um resumo por dia |
+
+Espere o fornecedor dizer que conferiu. Mande um teste pelo painel para um Gmail e um Outlook. No Gmail, em Mostrar original, SPF, DKIM e DMARC têm de dizer PASS. Depois faça "esqueci a senha" de ponta a ponta. Passadas duas semanas sem nada estranho no resumo, troque `p=none` por `p=quarantine`.
 
 **Só para olhar na sua máquina,** sem https e com as clínicas fictícias, nunca num banco de verdade:
 ```
@@ -81,14 +97,48 @@ O banco vai primeiro, depois um servidor por vez. Quem está usando não percebe
 
 **Voltar não desfaz a migração**: toda migração aceita a versão que estava no ar (`docs/CONSTRUCAO.md`), então o programa antigo trabalha com o banco novo. Se um dado foi estragado, aí sim é caso de cópia.
 
+**Voltar de versão e depois restaurar uma cópia** também funciona. O programa de antes aceita o banco de depois, desde que o que ele não conhece seja mais novo que tudo o que ele conhece, e diz isso no registro de `migrar`. Se faltar uma migração no meio das dele, para: é banco de outro lugar.
+
 Se o commit mudou algo nesta pasta, baixe a pasta de novo com o comando do começo e rode `sudo ./instala.sh`. O `.env` fica como está.
 
-**O Postgres** tem correção umas quatro vezes por ano. Troque de madrugada, porque para o sistema por alguns segundos: `docker compose pull banco https balanceador && docker compose up -d && docker compose restart silvea1 silvea2`. O último passo troca as ligações que o programa tinha com o banco de antes.
+**Quando a mudança é no banco do `docker-compose`** (ajuste, memória, `init`), não basta reiniciar: a peça precisa nascer de novo. O dado fica no volume e não sai do lugar. De madrugada, porque para por uns 5 segundos:
+```
+docker compose up -d --wait banco
+docker compose restart silvea1 && sleep 15 && docker compose restart silvea2
+docker compose exec -T banco cat /proc/1/comm      # docker-init
+sudo ./vigia.sh                                    # Tudo certo.
+```
+Com duas máquinas, faça **primeiro na reserva**: ela não abre se aceitar menos conexões que a principal.
+
+**Correção do Postgres, do Caddy e do nginx.** O Ubuntu se corrige sozinho; estes três, não. O Postgres tem correção umas quatro vezes por ano, e os outros dois, quando aparece falha. Uma vez por mês, de madrugada, porque para o sistema por alguns segundos:
+```
+docker compose pull banco https balanceador
+docker compose up -d && docker compose restart silvea1 silvea2
+sudo ./vigia.sh
+```
+O `restart` troca as ligações que o programa tinha com o banco de antes. Com duas máquinas, a reserva primeiro. Isto é correção dentro da mesma versão: ir do Postgres 16 para o 17 é outra obra, e não se faz por aqui.
 
 Depois da primeira entrega de verdade, escreva em `banco/no-ar` o número da última migração que subiu. Dali para trás o CI barra qualquer edição.
 
+## De homologação para produção, do zero
+Antes da primeira clínica de verdade, recomece com o banco vazio. Depois dela não dá mais. Limpar o que foi teste não serve: o histórico tem selo e não deixa apagar, recibo e nota não podem repetir número, e a cópia guardaria tudo.
+
+1. No Stripe, cancele toda assinatura de teste e devolva o que foi cobrado. Ele não sabe que o banco recomeçou.
+2. Anote o que mora no painel: planos, textos do site, dados da empresa, conta de e-mail, chaves, canais. Em Auditoria, baixe a planilha.
+3. Guarde o que existe: `sudo ./copia-continua.sh full`, depois `sudo mkdir -p homologacao && sudo cp .env homologacao/env && sudo ./copia.sh homologacao`, e leve a pasta para fora da máquina.
+4. `docker compose stop && docker compose rm -f`. **Nunca `down -v`**, que apaga o banco e os certificados.
+5. No `.env`, troque três linhas: `VOLUME_DADOS=silvea_dados_producao`, `COPIA_BALDE` com um balde novo e vazio, e `COPIA_CHAVE` nova (`openssl rand -hex 32`). Guarde o `.env` novo no cofre. O instalador se recusa a criar banco vazio sobre um depósito que já tem cópia: por isso o balde é outro.
+6. `sudo rm -f .ultima-copia .ultima-prova && sudo ./instala.sh`, `sudo ./painel.sh voce@seudominio 'Seu Nome'`, e refaça no painel o que anotou.
+7. Prove de novo: `sudo ./restaura.sh prova`, `sudo ./instala.sh aviso`, um teste do canal, um e-mail, e uma compra de ponta a ponta com o seu cartão, devolvida no Stripe.
+
+O balde antigo fica fechado por cinco semanas e depois se apaga. Dali em diante, teste só em `entrega/teste` ou noutra máquina.
+
 ## Cópia de segurança
-Cada escrita do banco sai para o depósito em até um minuto, já cifrada (`COPIA_CHAVE`). Toda noite vai uma cópia, inteira no domingo. Dá para voltar a qualquer minuto das últimas cinco semanas.
+Cada escrita do banco sai para o depósito em até um minuto, já cifrada (`COPIA_CHAVE`), também logo depois de o banco reiniciar. Toda noite vai uma cópia, inteira no domingo. Dá para voltar a qualquer minuto das últimas cinco semanas.
+
+**Se o depósito sai do ar,** ou recusa a chave, a clínica não sente: o que há para mandar espera no disco, e a vigia avisa em minutos, com quantos pedaços esperam e há quanto tempo. Quando ele volta, a fila anda sozinha. Passou de 8 GB de fila, o que dá umas oito horas parado, o banco solta o que esperava para não encher o disco. Aí fica um buraco, a vigia diz isso, e uma cópia nova sai sozinha para fechar.
+
+**A prova pede espaço.** Ela põe um banco inteiro ao lado do que está no ar. Se não couber com folga, não começa: avisa e deixa o disco como estava. Com duas máquinas, ponha `PROVA_NA_RESERVA=sim` no `.env` das duas e rode `sudo ./instala.sh vigia` em cada uma: quem prova passa a ser a reserva, e a principal conta o resultado no painel.
 
 | Aconteceu | O que fazer |
 |---|---|
@@ -101,10 +151,40 @@ Estrago de uma pessoa só raramente pede cópia: quase tudo se desfaz pela tela,
 
 A cópia guarda também o que já foi apagado, por até cinco semanas. Conte isso no contrato com a clínica.
 
+## A semana de quem cuida
+Uma pessoa dá conta. O sistema avisa do que não pode esperar; isto é o resto.
+
+**Chegou um aviso.** Abra o incidente no painel e toque em **Já vi**: ele para de insistir, e a equipe sabe que alguém soube. Assumir é outra coisa, é dizer que está com você. Sem ninguém dizer que viu, o grave lembra em 30 minutos, depois uma hora, duas, e de quatro em quatro.
+
+| Quando | O que fazer | Está certo se |
+|---|---|---|
+| Segunda, 10 minutos | No painel: Alertas, e Sistema. No servidor: `sudo ./vigia.sh` | Nada aberto sem dono, a prova de domingo verde, o disco abaixo de 75%, e a vigia diz "Tudo certo." |
+| Segunda | E-mail e cobrança, no painel | Nenhum erro parado na fila |
+| Quarta, 5 minutos | Erros, no painel | O que é novo tem dono, ou foi resolvido |
+| Todo mês | Correção do Postgres, do Caddy e do nginx, de madrugada. Um teste do canal e `sudo ./instala.sh aviso` | A vigia diz "Tudo certo.", e os dois avisos chegaram no celular |
+| Todo mês | `test -f /var/run/reboot-required && echo reiniciar` | Não escreve nada: o Ubuntu reinicia sozinho às 4h40 quando precisa |
+| A cada três meses | Perca a máquina de mentira: máquina alugada por uma hora, a pasta, o `.env` do cofre, `sudo ./instala.sh`, `sudo ./restaura.sh prova`. **Nunca `valer`** com a de verdade no ar | "A cópia volta.", e você sabe quanto tempo levou |
+| Mudou o `.env` | Cópia nova no cofre de senhas | A do cofre é igual à do servidor |
+
+**O que a vigia diz, e o que fazer**
+
+| Ela diz | O que fazer |
+|---|---|
+| o banco caiu e voltou sozinho | `docker compose logs banco --since 1h`. Uma vez, anote. Repetiu no dia, chame quem conserta |
+| a cópia contínua não está saindo da máquina | Veja se o depósito está no ar, se a conta está paga e se a chave vale. A clínica segue trabalhando |
+| ficou um buraco na cópia contínua | Nada: a cópia nova já foi pedida. Se continua no dia seguinte, `sudo ./copia-continua.sh diff` |
+| sobram só tantos MB no disco | `docker system df`. Fila de cópia parada é a causa mais comum. Não apague nada do volume do banco |
+| o certificado vence em menos de dez dias | `docker compose logs https --since 24h`. Quase sempre é o DNS que mudou, ou a porta 80 fechada |
+| o relógio da máquina não está sendo acertado | `sudo systemctl restart systemd-timesyncd`. Relógio torto recusa o código do celular de todo mundo |
+| Sem ninguém para avisar | `sudo ./instala.sh aviso` |
+
+**Não pode morar só na cabeça de alguém:** em que empresa está o servidor e em qual está o depósito, quem tem a chave do ssh, onde está o `.env`, e que versão é a de voltar. Duas pessoas sabem, e está escrito no cofre.
+
 ## O que olhar
 - `sudo ./vigia.sh` diz numa linha se está tudo certo, ou o que não está. `systemctl list-timers 'silvea-*'` mostra as tarefas.
 - `docker compose exec silvea1 /silvea pronto` responde se está atendendo. `/pronto` por dentro da rede mostra memória, vagas, fila de entrada e conexões. De fora ele não existe.
 - Aviso `recusei pedidos por lotação` no registro: passou do que a máquina aguenta.
+- Recusa `espere_a_vez` nos registros do painel é de uma clínica só, que pediu muitos relatórios juntos. A tela dela espera e pede de novo sozinha. Não é falta de máquina.
 - O registro não leva nome, texto clínico nem endereço de busca. Mantenha assim ao mudar o `nginx.conf`.
 
 ## Duas máquinas

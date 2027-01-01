@@ -8,5 +8,6 @@ tranca 3600
 tipo=${1:-$([ "$(date +%u)" = 7 ] && echo full || echo diff)}
 guarda --type="$tipo" backup || { marca copia false "a cópia $tipo não terminou"; para "a cópia $tipo não terminou"; }
 date +%s >.ultima-copia
+rm -f .falta-copia
 marca copia true "$tipo"
 diz "Cópia $tipo guardada fora da máquina."

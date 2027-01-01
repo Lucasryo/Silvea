@@ -41,6 +41,7 @@ COPY banco/catalogo /obra/banco/catalogo
 # Os termos têm um texto só, o da página do site, e o programa sai com ele dentro.
 COPY web/src/vitrine/termos.json /obra/web/src/vitrine/termos.json
 COPY web/src/vitrine/termos-mudancas.json /obra/web/src/vitrine/termos-mudancas.json
+COPY web/src/acesso/senhas-comuns.json /obra/web/src/acesso/senhas-comuns.json
 COPY servidor ./
 # O `touch` obriga a compilar de novo o que é nosso: pela data do arquivo, o cargo poderia entregar o programa vazio da
 # etapa de cima.

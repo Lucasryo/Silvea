@@ -2,6 +2,9 @@
 # Quem escolhe os dois arquivos é COMPOSE_FILE, no .env. O instala.sh faz isso.
 x-banco: &banco
   image: ${SILVEA_IMAGEM_BANCO:-ghcr.io/lucasryo/silvea-banco:main}
+  # O pgBackRest solta ajudantes que ficam sem pai. Sem este primeiro processo para recolher, quem recolhe é o Postgres:
+  # um ajudante que termina com erro parece um pedaço dele que morreu, e ele reinicia o banco inteiro.
+  init: true
   environment:
     PGBACKREST_REPO1_S3_ENDPOINT: ${COPIA_ENDERECO:?falta no .env}
     PGBACKREST_REPO1_S3_BUCKET: ${COPIA_BALDE:?falta no .env}
@@ -15,7 +18,7 @@ services:
     <<: *banco
     command:
       - postgres
-      - -cmax_connections=60
+      - -cmax_connections=100
       - -cshared_buffers=${BANCO_MEMORIA:-2GB}
       - -ceffective_cache_size=${BANCO_CACHE:-5GB}
       - -cwork_mem=8MB
@@ -35,14 +38,26 @@ services:
       - -carchive_mode=on
       - -carchive_command=pgbackrest --stanza=silvea archive-push %p
       - -carchive_timeout=60
+    healthcheck:
+      # Quem fecha o pedaço de cada minuto dorme 15 minutos quando o banco acaba de abrir. Reler os ajustes o acorda: uma
+      # vez por partida, e só aqui, porque a partida de um servidor que religou sozinho não passa por roteiro nenhum.
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready -q -U silvea_dono -d silvea && { psql -qAtX -U silvea_dono -d silvea -c
+          "select pg_reload_conf() from pg_stat_activity where backend_type = 'checkpointer' and not pg_is_in_recovery()
+          and backend_start > pg_conf_load_time()" >/dev/null 2>&1 || true; }
+      interval: 3s
+      retries: 20
 
   # Só existe enquanto se prova que a cópia volta: outro volume, sem escrever no depósito. Ver restaura.sh.
+  # O número de conexões não pode ser menor que o do banco de verdade: a cópia se recusaria a abrir.
   volta:
     <<: *banco
     profiles: [volta]
     user: postgres
     restart: "no"
-    command: [postgres, -cmax_connections=60, -cshared_buffers=256MB, -carchive_mode=off, -cshared_preload_libraries=pg_stat_statements]
+    command: [postgres, -cmax_connections=100, -cshared_buffers=256MB, -carchive_mode=off, -cshared_preload_libraries=pg_stat_statements]
     volumes: ["volta:/var/lib/postgresql/data"]
     healthcheck: { disable: true }
 

@@ -26,7 +26,8 @@ prepara() {
       -addext "subjectAltName=DNS:outra" -keyout replica/banco.key -out replica/banco.crt 2>/dev/null
     echo "*:*:*:silvea_replica:$(openssl rand -hex 24)" >replica/senha
   fi
-  # Entra só para copiar o banco. Não vê tabela nenhuma por consulta. As quatro funções são o que o volta.sh usa.
+  # Entra só para copiar o banco. Das tabelas, só alcança o papel em que conta se a prova da cópia deu certo. As quatro
+  # funções são o que o volta.sh usa.
   { echo "\\set senha '$(cut -d: -f5 replica/senha)'"; cat <<'SQL'; } | no_banco >/dev/null
 \c postgres
 select not exists (select from pg_roles where rolname = 'silvea_replica') as nova \gset
@@ -41,6 +42,9 @@ set pg_stat_statements.track_utility = off;
 alter role silvea_replica login password :'senha';
 grant execute on function pg_ls_dir(text, boolean, boolean), pg_stat_file(text, boolean),
   pg_read_binary_file(text), pg_read_binary_file(text, bigint, bigint, boolean) to silvea_replica;
+create table if not exists recado_da_reserva (um boolean primary key default true check (um),
+  quando timestamptz not null, certo boolean not null, detalhe text check (length(detalhe) <= 300));
+grant select, insert, update on recado_da_reserva to silvea_replica;
 SQL
   liga_as_duas "$1"
   anota_papel principal
@@ -97,7 +101,7 @@ cria() {
   date +%s >.ultima-prova
   [ "${ENSAIO:-}" = 1 ] || ./instala.sh vigia
   diz "" "A reserva está no ar e recebendo, em $((SECONDS - antes))s. Ela não atende ninguém até alguém rodar ./assume.sh aqui." "Falta você:" \
-    "1. Ponha em AVISO_BATIDA, no .env desta máquina, um endereço de batida só dela. Não use o da principal: um cobriria a falta do outro." \
+    "1. Rode ./instala.sh aviso nesta máquina, com um endereço de batida só dela. Não use o da principal: um cobriria a falta do outro." \
     "2. Baixe para 60 segundos o prazo (TTL) das três linhas de DNS. É ele que diz quanto a troca demora para chegar às clínicas." \
     "3. Ensaie a troca combinada numa noite calma: ./reserva.sh passa na principal, ./assume.sh aqui."
 }

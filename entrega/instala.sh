@@ -149,11 +149,39 @@ tarefas() {
   systemctl enable -q --now silvea-copia.timer silvea-prova.timer silvea-vigia.timer
 }
 
+# Quem avisa se a máquina inteira cair tem de estar fora dela. Pergunta uma vez, e prova na hora: aviso que nunca chegou
+# a ninguém só se descobre no dia em que faz falta.
+aviso() {
+  local b="" r
+  if [ -z "$(pega AVISO_BATIDA)" ]; then
+    [ -t 0 ] || return 1
+    diz "" "Quem avisa você se esta máquina parar? Crie, fora daqui, um vigia que espera uma batida a cada 5 minutos e chama" \
+      "no celular quando ela falta (healthchecks.io e parecidos), e cole o endereço dele. O LEIAME.md conta como."
+    read -rp "Endereço da batida (Enter deixa para depois): " b
+    [ -n "$b" ] || return 1
+    case $b in https://* | http://*) poe AVISO_BATIDA "${b%/}" ;; *) diz "Isto não é um endereço: precisa começar com https://"; return 1 ;; esac
+  fi
+  bate "Prova da Silvea: se você está lendo isto, o aviso chega." || {
+    # Endereço errado, recém-digitado, não fica: na próxima vez ele pergunta de novo.
+    [ -z "$b" ] || poe AVISO_BATIDA ""
+    diz "O endereço não respondeu: ${b:-o de AVISO_BATIDA, no .env}. Confira e rode de novo: ./instala.sh aviso"; return 1; }
+  if [ -t 0 ]; then
+    read -rp "Mandei um aviso de prova. Chegou no seu celular? (s/n) " r
+    bate || true
+    [ "$r" = s ] || { diz "Falta ligar o celular ou o e-mail lá no vigia de fora. Depois prove de novo: ./instala.sh aviso"; return 1; }
+  else bate || true; fi
+  diz "Alguém recebe o aviso."
+}
+
 # A reserva usa só um pedaço daqui: preparar a máquina, e depois a vigia. Quando assume, liga as tarefas todas.
 case ${1:-} in
   maquina) maquina; exit 0 ;;
-  vigia) unidade vigia "*:0/5" "vigia.sh"; systemctl daemon-reload; systemctl enable -q --now silvea-vigia.timer
-    systemctl disable -q --now silvea-copia.timer silvea-prova.timer 2>/dev/null || true; exit 0 ;;
+  vigia) unidade vigia "*:0/5" "vigia.sh"; unidade prova "Sun *-*-* 05:20:00 America/Sao_Paulo" "restaura.sh prova"
+    systemctl daemon-reload; systemctl enable -q --now silvea-vigia.timer
+    systemctl disable -q --now silvea-copia.timer silvea-prova.timer 2>/dev/null || true
+    # Quem prova a cópia toda semana pode ser a reserva, que tem disco e memória sobrando.
+    [ "$(pega PROVA_NA_RESERVA)" != sim ] || systemctl enable -q --now silvea-prova.timer; exit 0 ;;
+  aviso) aviso || exit 1; exit 0 ;;
   tarefas) tarefas; exit 0 ;;
 esac
 na_principal
@@ -165,12 +193,13 @@ confere_endereco
 sobe
 diz "5 de 5. Tarefas que rodam sozinhas."
 [ "${ENSAIO:-}" = 1 ] || tarefas
+avisa=1; aviso || avisa=0
 d=$(pega SILVEA_DOMINIO)
 diz "" "No ar: https://$d e https://painel.$d" "" \
   "Falta você:" \
   "1. Guarde uma cópia do arquivo $aqui/.env num cofre de senhas, fora desta máquina. Sem ele a cópia não abre." \
   "2. Crie quem entra no painel: ./painel.sh seu@email 'Seu Nome'"
-[ -n "$(pega AVISO_BATIDA)" ] || diz "3. Ponha em AVISO_BATIDA o endereço de quem avisa se a máquina cair. Ver LEIAME.md."
+[ $avisa = 1 ] || diz "3. Ninguém recebe aviso se isto parar. Não atenda clínica assim: rode ./instala.sh aviso. Ver LEIAME.md."
 [ "${ENSAIO:-}" = 1 ] || ! sshd -T 2>/dev/null | grep -qi '^passwordauthentication yes' ||
   diz "" "Aviso: esta máquina aceita senha no ssh, e robôs tentam o dia inteiro. Entre com chave e ponha" \
     "PasswordAuthentication no em /etc/ssh/sshd_config.d/00-silvea.conf"

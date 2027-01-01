@@ -3,8 +3,8 @@
     python3 -I ferramentas/anvisa.py TA_PRECO_MEDICAMENTO.csv
 
 O arquivo sai de https://dados.anvisa.gov.br/dados/TA_PRECO_MEDICAMENTO.csv. Entra o que se vende em farmácia
-e foi vendido no último ano. A folha da receita vem da tarja oficial, e controlado só entra quando a tarja concorda
-com a lista da Portaria 344 escrita aqui embaixo. Na dúvida, fica fora e sai no relatório: quem prescreve ainda
+e foi vendido no último ano. A folha da receita vem da lista da Portaria 344 escrita aqui embaixo e, no que
+não está nela, da tarja oficial. Na dúvida, fica fora e sai no relatório: quem prescreve ainda
 pode escrever o nome à mão, e a receita sai do mesmo jeito.
 
 Associação é o ponto perigoso: o arquivo lista as substâncias numa ordem e as forças em outra. Cada força só vai para
@@ -20,12 +20,12 @@ import unicodedata
 
 SAIDA = pathlib.Path(__file__).parent.parent / 'banco/catalogo/medicamentos.tsv'
 
-# Portaria 344/1998, só o que se vende em farmácia. '' é controle especial em duas vias, pelos adendos das listas A2 e B1.
+# Portaria 344/1998, Anexo I na RDC 1.052/2026 (DOU de 22/12/2026), só o que se vende em farmácia. '' é controle especial em duas vias, pelos adendos das listas A2 e B1.
 LISTAS = {
     'A1': 'morfina metadona oxicodona fentanila hidromorfona buprenorfina tapentadol petidina',
-    'A3': 'metilfenidato lisdexanfetamina modafinila',
+    'A3': 'metilfenidato lisdexanfetamina',
     'B1': 'alprazolam bromazepam clobazam clonazepam clordiazepoxido cloxazolam diazepam estazolam flunitrazepam '
-          'flurazepam lorazepam midazolam nitrazepam zolpidem zopiclona eszopiclona',
+          'flurazepam lorazepam midazolam modafinila nitrazepam triexifenidil zolpidem zopiclona eszopiclona',
     'B2': 'sibutramina anfepramona femproporex mazindol',
     'C1': 'agomelatina amitriptilina aripiprazol atomoxetina biperideno brexpiprazol bupropiona buspirona '
           'carbamazepina citalopram clomipramina clorpromazina clozapina desvenlafaxina donepezila duloxetina '
@@ -35,21 +35,23 @@ LISTAS = {
           'pimozida pramipexol pregabalina primidona quetiapina risperidona rivastigmina ropinirol selegilina '
           'sertralina sulpirida tioridazina topiramato tranilcipromina trazodona trifluoperazina valproato valproico '
           'venlafaxina vigabatrina vortioxetina ziprasidona brivaracetam cisaprida dissulfiram '
-          'amissulprida tiagabina rufinamida perampanel celecoxibe etoricoxibe divalproato zuclopentixol '
-          'deutetrabenazina tetrabenazina triexifenidil',
+          'amissulprida tiagabina rufinamida celecoxibe etoricoxibe divalproato zuclopentixol '
+          'deutetrabenazina tetrabenazina amantadina dapoxetina leflunomida teriflunomida rasagilina ramelteona rotigotina',
     'C2': 'isotretinoina acitretina',
-    'C3': 'talidomida',
+    'C3': 'talidomida lenalidomida pomalidomida',
     'C5': 'testosterona nandrolona oxandrolona somatropina estanozolol',
-    '': 'codeina tramadol fenobarbital',
+    '': 'codeina tramadol fenobarbital perampanel',
 }
 CONTROLE = {s: lista for lista, nomes in LISTAS.items() for s in nomes.split()}
+# IN 360/2025, artigo 2º: receita retida sem ser antibiótico nem controlado. O servidor acha pelo nome, em `marcas.tsv`.
+GLP1 = set('semaglutida liraglutida dulaglutida tirzepatida lixisenatida'.split())
 # Classe terapêutica do arquivo, e a família que a conferência de alergia entende.
 FAMILIA = [('J1C', 'penicilina'), ('J1D', 'cefalosporina'), ('J1F', 'macrolideo'), ('J1A', 'tetraciclina'), ('J1E', 'sulfa'),
            ('J1G', 'quinolona')]
 AINES = set('ibuprofeno diclofenaco naproxeno cetoprofeno dexcetoprofeno nimesulida meloxicam piroxicam tenoxicam cetorolaco aceclofenaco '
             'indometacina etodolaco flurbiprofeno loxoprofeno celecoxibe etoricoxibe mefenamico acetilsalicilico'.split())
 PENICILINAS = {'amoxicilina', 'ampicilina', 'benzilpenicilina', 'fenoximetilpenicilina', 'oxacilina', 'piperacilina'}
-ANTIMICROBIANO = re.compile(r'^(J1|S1A|S1C|S2A|S2C|S3A|S3C|D6A|D7B|G1)')
+ANTIMICROBIANO = re.compile(r'^(J1|S1A|S1C|S2A|S2C|S3A|S3C|D6A|D7B|G1|G04A9)')
 # Quem dá o nome à associação, do jeito que todo mundo chama.
 PRIMEIROS = {'AMOXICILINA', 'SULFAMETOXAZOL', 'LOSARTANA', 'VALSARTANA', 'OLMESARTANA', 'TELMISARTANA', 'PARACETAMOL', 'DIPIRONA'}
 SAIS = re.compile(
@@ -240,8 +242,11 @@ def main(arquivo):
         classe = classes[chave].most_common(1)[0][0]
         nomes = [minusculo(acento[k]) for k in chave]
         chaves = {p for k in chave for p in k.lower().split()}
-        controle = [CONTROLE[p] for p in chaves if p in CONTROLE]
         for n, ((unidade, qual), quantas) in enumerate(fs.most_common()):
+            if GLP1 & chaves and unidade == 'ampola':
+                unidade = 'aplicação'  # é caneta de várias aplicações, e não ampola que se usa inteira
+            # Tretinoína só é controlada por boca: o creme sai em receita simples, pelo adendo da lista C2.
+            controle = [CONTROLE[p] for p in chaves if p in CONTROLE] + ['C2'] * ('tretinoina' in chaves and unidade == 'cápsula')
             tj = tarjas[tuple(sorted(chave)), qual if unidade in ('gota', 'aplicação', 'óvulo') else '']
             total = sum(tj.values())
             preta, retida = tj['Tarja Preta'] / total if total else 0, tj['Tarja Vermelha sob restrição'] / total if total else 0
@@ -249,10 +254,17 @@ def main(arquivo):
             if controle:
                 lista = max(controle, key=lambda x: ('', 'C5', 'C1', 'C2', 'C3', 'B2', 'B1', 'A3', 'A1').index(x))
                 local = unidade in ('aplicação', 'gota') and qual not in ('gotas',)
-                if local or total and preta + retida < 0.5:
+                # Quem manda é a lista da norma. A tarja da lista de preços vem velha ou em branco em muito controlado.
+                if local:
                     duvida[f'{" + ".join(chave)}: na lista {lista or "adendo"}, mas a tarja diz {dict(tj)}'] += 1
                     continue
+                # Adendos 5 e 8 da lista A1: liberação controlada até 40 mg e adesivo saem em receita, e não em talonário.
+                if 'oxicodona' in chaves and 'prolongada' in qual and float(t.split()[0].replace(',', '.')) <= 40 or \
+                        'buprenorfina' in chaves and unidade == 'adesivo':
+                    lista = ''
                 tipo = 'controlado'
+            elif GLP1 & chaves:
+                tipo = 'simples'
             elif ANTIMICROBIANO.match(classe) and retida >= 0.5 or classe.startswith('J1') and not preta:
                 tipo = 'antibiotico'
             elif total and preta + retida <= 0.2:

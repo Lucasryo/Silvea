@@ -1,26 +1,60 @@
 name: Entrega
 
-# Só depois do CI inteiro verde na main. Monta a imagem do mesmo commit que o CI conferiu.
+# Só depois do CI e do Ensaio verdes na main. Monta a imagem do mesmo commit que os dois conferiram.
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Ensaio]
     types: [completed]
     branches: [main]
-
-concurrency:
-  group: entrega
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  imagem:
-    name: Imagem
+  # O CI e o Ensaio acabam em horas diferentes. Cada um que acaba pergunta pelos dois, e só o último acha os dois verdes.
+  confere:
+    name: Os dois verdes
     # `push` importa: um pedido de fora, vindo de um ramo também chamado main, não publica nada.
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      vai: ${{ steps.os_dois.outputs.vai }}
+    steps:
+      - id: os_dois
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          como() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?event=push&branch=main&per_page=1$2" \
+              --jq 'if (.workflow_runs | length) == 0 then "nenhum" else (.workflow_runs[0].conclusion // "andando") end'
+          }
+          ci=$(como ci.yml "&head_sha=$COMMIT")
+          ensaio=$(como ensaio.yml "&head_sha=$COMMIT")
+          qual="deste commit"
+          # O Ensaio só nasce quando muda o que vai para a máquina. Sem um deste commit, o que vai é o do último que mudou:
+          # se aquele caiu, este não passa por cima.
+          if [ "$ensaio" = nenhum ]; then ensaio=$(como ensaio.yml ""); qual="o último da main"; fi
+          if [ "$ci $ensaio" = "success success" ]; then vai=sim; else vai=nao; fi
+          echo "vai=$vai" >> "$GITHUB_OUTPUT"
+          {
+            echo "CI: $ci. Ensaio, $qual: $ensaio. Publica: $vai."
+            if [ "$ensaio" = andando ]; then echo "Quando o Ensaio acabar, a Entrega dele publica. Se ele é de outro commit, rode esta de novo."; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  imagem:
+    name: Imagem
+    needs: confere
+    if: needs.confere.outputs.vai == 'sim'
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # Uma publicação por vez. Fica aqui, e não no arquivo inteiro: quem só pergunta não tira da fila quem vai publicar.
+    concurrency:
+      group: entrega
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: write
@@ -45,7 +79,7 @@ jobs:
           IMAGEM="ghcr.io/${DONO,,}/silvea"
           echo "IMAGEM=$IMAGEM" >> "$GITHUB_ENV"
           {
-            # Dois CIs podem terminar fora de ordem: a etiqueta `main` só anda para o commit mais novo.
+            # Duas entregas podem terminar fora de ordem: a etiqueta `main` só anda para o commit mais novo.
             ultimo=$(git ls-remote origin refs/heads/main | cut -f1)
             for saida in "lista $IMAGEM" "banco $IMAGEM-banco"; do
               read -r nome qual <<<"$saida"

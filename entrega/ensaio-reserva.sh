@@ -8,10 +8,10 @@ raiz=$(cd "$(dirname "$0")/.." && pwd)
 [ -z "$(docker volume ls -q --filter name=silvea)" ] || { echo "Já existe Silvea nesta máquina. Não ensaio por cima." >&2; exit 1; }
 casa=$(mktemp -d); A=$casa/a; B=$casa/b; mkdir "$A" "$B"
 ea=192.0.2.1; eb=192.0.2.2; d=ensaio.test; l=lumiar.$d
-export ENSAIO=1 SIM=1 VIGIA_DISCO=100 PACOTE_CODIGO=ensaio COMPOSE_PROGRESS=quiet
+export ENSAIO=1 SIM=1 VIGIA_DISCO=100 VIGIA_LIVRE_MB=0 VIGIA_RELOGIO=0 VIGIA_CERTIFICADO=0 PROVA_FOLGA_MB=0 PACOTE_CODIGO=ensaio COMPOSE_PROGRESS=quiet
 fim() {
   local r=$? m
-  touch "$casa/chega"; wait 2>/dev/null || true
+  kill "${ouve:-}" 2>/dev/null || true; touch "$casa/chega"; wait 2>/dev/null || true
   [ $r = 0 ] || { iptables -w -t nat -S; nft list table ip ensaio_saida; echo '== quem usa 80 e 443'; ss -tuanp '( sport = :80 or sport = :443 )'; } >&2 || true
   for m in "$A" "$B"; do
     cd "$m" || continue
@@ -75,7 +75,19 @@ done
 sed -i 's/silvea_dados/silveab_dados/g; s/silvea_volta/silveab_volta/g; s/10\.77\.0\./10.78.0./g; s/^name: silvea$/name: silveab/' "$B"/*.sh "$B"/*.yml "$B/nginx.conf"
 sed -i 's/${REPLICA_ESCUTA:-0.0.0.0}/'$eb/ "$B/docker-compose.reserva.yml"
 cp "$A/.env.exemplo" "$A/.env"
+# Quem espera a batida das duas, do lado de fora.
+python3 - >/dev/null 2>&1 <<'F' &
+import http.server
+class Ouve(http.server.BaseHTTPRequestHandler):
+    def do_GET(s):
+        s.rfile.read(int(s.headers.get("content-length") or 0))
+        s.send_response(200); s.send_header("content-length", "0"); s.end_headers()
+    do_POST = do_GET
+http.server.ThreadingHTTPServer(("127.0.0.1", 8219), Ouve).serve_forever()
+F
+ouve=$!
 prepara_env() {
+  poe AVISO_BATIDA http://127.0.0.1:8219/batida
   poe SILVEA_IMAGEM ensaio:um; poe SILVEA_IMAGEM_BANCO "$banco"; poe SILVEA_DOMINIO $d; poe AVISO_EMAIL ensaio@$d
   poe COPIA_ENDERECO deposito.$d; poe COPIA_REGIAO br; poe COPIA_BALDE copias; poe COPIA_USUARIO ensaio; poe COPIA_SEGREDO ensaioensaio
   poe SILVEA_CERTIFICADO local_certs; poe COMPOSE_FILE docker-compose.yml:docker-compose.producao.yml:docker-compose.ensaio.yml
@@ -118,9 +130,19 @@ done
 cp "$A/reserva.pacote" "$B/"
 tem "sem o código certo o pacote não abre" "$(cd "$B" && PACOTE_CODIGO=errado ./reserva.sh cria $ea 2>&1 || true)" "não abre o pacote"
 (cd "$B" && ./reserva.sh cria $ea) | tail -8
+tem "sem batida própria, a reserva não aprova" "$(cd "$B" && ./vigia.sh 2>&1 || true)" "Sem ninguém para avisar"
+em "$B" poe AVISO_BATIDA http://127.0.0.1:8219/reserva
 ok "a principal sabe que ela está em dia" "$(sql "$A" "set role silvea_plataforma; select ligada, atraso_s, atraso_bytes < 1048576 from estado_da_replica()" | tail -1)" "t|0|t"
 ok "a ligação é cifrada" "$(sql "$A" "select version from pg_stat_ssl s join pg_stat_replication r using (pid)")" TLSv1.3
 ok "a vigia das duas diz que está tudo certo" "$(cd "$A" && VIGIA_CURL="--cacert $A/ca.crt" ./vigia.sh) $(cd "$B" && ./vigia.sh)" "Tudo certo. Tudo certo."
+
+passo "A reserva prova a cópia no lugar da principal"
+em "$A" poe PROVA_NA_RESERVA sim; em "$B" poe PROVA_NA_RESERVA sim
+ok "a principal não gasta o disco dela" "$(cd "$A" && ./restaura.sh prova)" "Quem prova a cópia é a reserva."
+(cd "$B" && ./restaura.sh prova) | tail -2
+sql "$A" "delete from plataforma_marcas where nome = 'prova'"; rm -f "$A/.prova-ouvida"
+(cd "$A" && VIGIA_CURL="--cacert $A/ca.crt" ./vigia.sh)
+ok "e a principal conta no painel o que ela achou" "$(sql "$A" "select certo from plataforma_marcas where nome = 'prova'")" t
 
 # A foto de todas as tabelas, linha por linha, menos o que o próprio servidor escreve a cada minuto e ao desligar.
 foto() { em "$1" no_banco <<'SQL'

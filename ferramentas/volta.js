@@ -8,7 +8,7 @@ const PASTA = process.env.CAPTURAS || '';
 const W = Number(process.argv[2]) || 1440;
 const [PARTE, DE] = (process.env.GENTE || '1/1').split('/').map(Number);
 const GENTE = 'marina@lumiar sofia@lumiar bia@lumiar taina@aroeira gerencia@aroeira lia@horta yara@quintal celia@quintal inara@ipe caetano@vertice nara@vertice dora@vertice berta@vertice noemi@alva rita@alva'.split(' ').map((x) => `${x}.exemplo`).filter((_, i) => i % DE === PARTE - 1);
-const TELAS = 'hoje assistente agenda atendimento pacientes contatos interno receita prescricao documentos arcada infusao plano grupos empresas internacao cirurgias vacinas tutores tratamentos orcamentos servicos planos convenios pacotes custo caixa adiante devedores extrato notas repasses direcao retorno relatorios estoque vigilancia configuracoes salas regras modulos importar clinica equipe acessos historico ia ligacoes meu-plano ajuda comecar conta'.split(' ');
+const TELAS = 'hoje assistente agenda atendimento pacientes contatos interno receita prescricao documentos arcada infusao plano grupos empresas internacao cirurgias vacinas tutores tratamentos orcamentos servicos planos convenios pacotes custo caixa adiante devedores extrato notas repasses direcao retorno relatorios estoque vigilancia configuracoes salas regras modulos importar clinica equipe acessos historico ia ligacoes meu-plano ajuda comecar ensaio conta'.split(' ');
 if (PASTA) fs.mkdirSync(PASTA, { recursive: true });
 let falhou = false;
 (async () => { const b = await chromium.launch();

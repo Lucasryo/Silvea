@@ -1,0 +1,66 @@
+name: Datas ruins
+
+# Toda noite, os testes do servidor e das telas com o relógio no dia 1º, no 15, no 31, em 29 de fevereiro, às 23h e nos
+# dias de março em que a lei muda. A lista e o porquê de cada data estão em ferramentas/ci/noutra-data.sh.
+# Não entra em "Tudo verde" nem segura a entrega: vermelho aqui é defeito com data marcada, para consertar antes dela.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 4 * * *'
+
+concurrency:
+  group: datas-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  servidor:
+    name: Servidor ${{ matrix.parte }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix: { parte: [1, 2, 3, 4] }
+    # Como em ci.yml, para usar o que a `main` já guardou montado.
+    env: { CARGO_PROFILE_DEV_DEBUG: 0 }
+    defaults: { run: { working-directory: servidor } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { workspaces: servidor, shared-key: "testes-${{ matrix.parte }}", save-if: false }
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with: { tool: cargo-nextest@0.9.154, fallback: none }
+      - run: echo "IMAGEM=$ImageVersion" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/pacotes, key: "ubuntu-datas-${{ env.IMAGEM }}" }
+      - run: ../ferramentas/ci/pacotes.sh ~/pacotes bash -c 'sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends poppler-utils faketime postgresql-16'
+      - run: |
+          quem=$(../ferramentas/ci/parte.sh "$PARTE")
+          # Monta com a hora certa. Depois, só roda.
+          cargo nextest run --locked --no-run $quem
+          ../ferramentas/ci/noutra-data.sh todas cargo nextest run --locked --no-fail-fast --status-level fail $quem
+        env: { PARTE: "${{ matrix.parte }}" }
+
+  web:
+    name: Telas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends faketime
+      # No relógio de quem usa: o navegador da clínica está em Brasília.
+      - run: ../ferramentas/ci/noutra-data.sh todas npx vitest run --reporter=dot
+        env: { SEM_BANCO: sim, TZ: America/Sao_Paulo }

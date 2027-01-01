@@ -28,6 +28,10 @@ const teste = () => `${janela(60, 60, 206, 112, `<div class="l">${gota(36)}<b st
 
 // Da conta e da clínica.
 const boas = () => janela(105, 58, 390, 290, topo('Primeiros passos') + ['Clínica aberta', 'Horários e serviços', 'Primeiro horário marcado'].map((t, i) => `<div class="l ${i ? 'r' : ''}" style="height:56px;gap:14px;${i ? 'color:#54565A' : 'font-weight:650'}">${i ? '<div style="width:32px;height:32px;border-radius:99px;border:2px solid #DCDCD9"></div>' : certo(32)}<span>${t}</span></div>`).join(''));
+// Os primeiros dias: o passo que falta, a consulta de ensaio e o calendário enchendo.
+const continuar = () => janela(90, 62, 420, 286, topo('Primeiro dia', selo('Falta pouco')) + [1, 1, 0].map((ok, i) => `<div class="l ${i ? 'r' : ''}" style="height:58px;gap:14px">${ok ? certo(32) : '<div style="width:32px;height:32px;border-radius:99px;border:3px solid #F9B52B;box-shadow:0 0 0 5px rgb(249 181 43/.25)"></div>'}${barra([190, 150, 220][i], ok ? '#DCDCD9' : '#17181A', 11)}${ok ? '' : '<span class="cont">Continuar</span>'}</div>`).join(''));
+const ensaio = () => janela(70, 60, 460, 288, `${topo('Consulta de ensaio', selo('Ensaio'))}<div class="l" style="gap:0;margin:4px 0 20px">${['Chegar', 'Escrever', 'Receitar', 'Receber'].map((t, i) => `<div style="flex:1;display:grid;justify-items:center;gap:8px;position:relative">${i ? `<i style="position:absolute;right:50%;top:15px;width:100%;height:3px;background:${i < 3 ? '#F9B52B' : '#DCDCD9'}"></i>` : ''}<span style="position:relative;z-index:1">${i < 2 ? certo(32) : `<div style="width:32px;height:32px;border-radius:99px;background:#fff;border:3px solid ${i === 2 ? '#F9B52B' : '#DCDCD9'}"></div>`}</span><span class="s" style="font-size:15px">${t}</span></div>`).join('')}</div>${[300, 360, 240].map((w) => `<div style="margin-top:14px">${barra(w)}</div>`).join('')}`);
+const dias = (titulo, tag, n, cheios) => janela(110, 60, 380, 296, `${topo(titulo, selo(tag))}<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:4px">${linhas(n, (i) => `<div style="height:${n > 7 ? 38 : 150}px;border-radius:9px;background:#F5F5F4;padding:${n > 7 ? 0 : 6}px;display:grid;gap:5px;align-content:end">${n > 7 ? (cheios(i) ? '<i style="height:38px;border-radius:9px;background:#F9B52B"></i>' : '') : linhas(cheios(i), (k) => `<i style="height:${18 + ((i + k) % 3) * 6}px;border-radius:6px;background:${k % 3 ? '#FFE2A3' : '#F9B52B'}"></i>`)}</div>`)}</div>`);
 const equipe = () => janela(120, 76, 360, 162, `${topo('Equipe', selo('Convite'))}<div class="l" style="gap:0">${['#2F6BD0', '#C0366F', '#6A55C8'].map((c) => `<div style="width:74px;height:74px;border-radius:99px;background:color-mix(in srgb,${c} 16%,#fff);border:4px solid #fff;margin-right:-12px;display:grid;place-items:center"><svg width="38" height="38" viewBox="-12 -12 24 24" fill="${c}"><circle cy="-5" r="6"/><path d="M-11 11a11 9.5 0 0 1 22 0z"/></svg></div>`).join('')}
   <div style="width:86px;height:86px;border-radius:99px;background:#F9B52B;border:4px solid #fff;display:grid;place-items:center;font-weight:680;font-size:19px;color:#1D1608">Você</div></div>`);
 const trocada = () => janela(120, 84, 360, 260, `<div class="l" style="gap:16px;margin-bottom:18px">${certo(52)}<div><b style="font-size:21px">Senha trocada</b><div class="s">A de antes não abre mais</div></div></div><div class="c l" style="gap:7px">${'<i class="pt"></i>'.repeat(10)}</div><div class="c" style="margin-top:14px;background:#F5F5F4;border-color:#F5F5F4"></div>`);
@@ -74,6 +78,10 @@ const CAPAS = {
   'codigo.jpg': ['luz', codigo()],
   'teste.jpg': ['nuvem', teste()],
   'boas-vindas.jpg': ['mar', boas()],
+  'continuar.jpg': ['mar', continuar()],
+  'ensaio.jpg': ['nuvem', ensaio()],
+  'semana.jpg': ['serra', dias('A semana', 'Sete dias', 7, (i) => [2, 3, 2, 4, 3, 1, 0][i])],
+  'mes.jpg': ['praia', dias('O mês', 'Trinta dias', 28, (i) => i % 7 < 5 && i % 9 !== 4)],
   'equipe.jpg': ['lago', equipe()],
   'senha-trocada.jpg': ['luz', trocada()],
   'email-trocado.jpg': ['nuvem', email()],
@@ -103,6 +111,7 @@ const pagina = (luz, meio) => `<!doctype html><meta charset="utf-8"><style>
   b{font-weight:650;letter-spacing:-.02em}.s{color:#6C6E72;font-size:16px}.l{display:flex;align-items:center;gap:12px}.e{justify-content:space-between}
   .c{border:1.5px solid #DCDCD9;border-radius:10px;height:46px;padding:0 14px}.on{border-color:#17181A;box-shadow:0 0 0 4px rgb(249 181 43/.38)}
   .t{background:#F5F5F4;border-radius:8px;padding:4px 10px;font-size:15px;color:#45474B;font-weight:600;white-space:nowrap}.am{background:#FFF1CF;color:#1D1608}.r{border-top:1px solid #ECECEA}
+  .cont{margin-left:auto;background:#F9B52B;border-radius:10px;padding:8px 14px;font-weight:650;font-size:16px}
   .pt{width:10px;height:10px;border-radius:9px;background:#17181A}.v{border-radius:99px;background:#F9B52B;display:grid;place-items:center;flex:none}
 </style>${meio}`;
 

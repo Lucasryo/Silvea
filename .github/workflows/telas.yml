@@ -2,7 +2,8 @@ name: Telas
 
 # Sobe o sistema com os exemplos e passa pela clínica de cada profissão: toda tela e toda aba, com quem atende, quem
 # recebe e quem cuida. Acusa recusa do servidor, erro de página, texto quebrado e coisa que não cabe.
-# Em todo envio, chamado pelo CI: computador e celular. Toda noite, na main: os outros tamanhos, as janelas e a consulta aberta.
+# Em todo envio, chamado pelo CI: computador e celular, e a jornada que grava, da marcação ao caixa.
+# Toda noite, na main: os outros tamanhos, as janelas e a consulta aberta.
 on:
   workflow_call:
   workflow_dispatch:
@@ -40,10 +41,10 @@ jobs:
           {"nome": "Janelas no computador", "volta": "", "mede": "1280 janelas"},
           {"nome": "Ficha e consulta abertas", "volta": "", "mede": "390 dentro;1280 dentro"}
           ]' || '[
-          {"nome": "No computador, 1 de 3", "volta": "1440", "mede": "1280", "gente": "1/3"},
+          {"nome": "No computador, 1 de 3", "volta": "1440", "mede": "1280", "gente": "1/3", "jornada": "1440"},
           {"nome": "No computador, 2 de 3", "volta": "1440", "mede": "1280", "gente": "2/3"},
           {"nome": "No computador, 3 de 3", "volta": "1440", "mede": "1280", "gente": "3/3"},
-          {"nome": "No celular, 1 de 3", "volta": "390", "mede": "390", "gente": "1/3"},
+          {"nome": "No celular, 1 de 3", "volta": "390", "mede": "390", "gente": "1/3", "jornada": "390"},
           {"nome": "No celular, 2 de 3", "volta": "390", "mede": "390", "gente": "2/3"},
           {"nome": "No celular, 3 de 3", "volta": "390", "mede": "390", "gente": "3/3"}
           ]') }}
@@ -80,13 +81,25 @@ jobs:
       - run: ./pacotes.sh ~/pacotes npx playwright install --with-deps --only-shell chromium && npx playwright install --only-shell chromium
         working-directory: ferramentas/ci
       - name: Servidor de exemplo no ar
+        id: no-ar
         working-directory: servidor
         run: |
           target/debug/silvea migrar
           ../.github/exemplos.sh "$SILVEA_BANCO"
           SILVEA_COFRE=$(openssl rand -hex 32) target/debug/silvea > servidor.log 2>&1 &
           curl -sf --retry 20 --retry-delay 1 --retry-all-errors http://lumiar.localhost:8081/api/v1/clinica
+      # Antes de percorrer, um dia inteiro que grava: marca, atende, receita, recebe e confere o caixa.
+      - name: Jornada
+        if: matrix.parte.jornada
+        env:
+          NODE_PATH: ${{ github.workspace }}/ferramentas/ci/node_modules
+          CAPTURAS: capturas
+          PORTA: "8081"
+          JORNADA: ${{ matrix.parte.jornada }}
+        run: node ferramentas/jornada.js "$JORNADA"
       - name: Percorre
+        # A jornada que parou não esconde o que o resto acharia.
+        if: ${{ !cancelled() && steps.no-ar.outcome == 'success' }}
         env:
           NODE_PATH: ${{ github.workspace }}/ferramentas/ci/node_modules
           CAPTURAS: capturas
