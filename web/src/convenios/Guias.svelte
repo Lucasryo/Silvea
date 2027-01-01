@@ -171,6 +171,10 @@
     gap: 4px 12px;
     min-height: var(--alvo-g);
   }
+  /* Sem largura para os dois, quem preenche desce para a linha de baixo. */
+  .consertos .cresce {
+    flex-basis: 200px;
+  }
   .mesa {
     display: grid;
     grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
