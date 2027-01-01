@@ -522,12 +522,12 @@ async fn desistir_volta_ao_preco_que_vale_hoje(dono: PgPool) {
     desiste().await;
     assert_eq!((preco_la(&s, &a), volta().await), (5500, Some(6000)));
 
-    // E tira, com outra esperando.
+    // E tira, com outra esperando. Tirar antes da hora é preço que sobe: no cartão, só depois dos trinta dias do aviso.
     assert_eq!(muda(&b, "clinica", 0).await.0, S::OK);
     roda(&b, "update contratos set desconto = null, desconto_ate = null, desconto_motivo = null where desconto is not null").await;
     pelo_painel().await;
     desiste().await;
-    assert_eq!((preco_la(&s, &a), volta().await), (6000, None));
+    assert_eq!((preco_la(&s, &a), volta().await), (5500, Some(6000)));
 }
 
 /// A volta de sempre mexe na assinatura enquanto o fornecedor responde ao painel: o preço já mudou lá, e fica escrito aqui.
@@ -535,14 +535,14 @@ async fn desistir_volta_ao_preco_que_vale_hoje(dono: PgPool) {
 async fn o_que_o_painel_mudou_la_fica_escrito_aqui(dono: PgPool) {
     let (b, s, a) = cena(dono).await;
     let c = entra(&b).await;
-    roda(&b, "update contratos set valor = 1500 where plano_id = 'essencial'").await;
+    roda(&b, "update contratos set valor = 900 where plano_id = 'essencial'").await;
     let versao: i32 = um(&b, "select versao from assinaturas where clinica_id = $1").await;
     let rota = format!("/plataforma/clinicas/{}/assinatura", b.casas[0].id);
     let pede =
         b.pede_cru("painel", Some(&c), "POST", &rota, Some(json!({ "versao": versao, "faz": "valor" })));
     let no_meio = async {
         for _ in 0..500 {
-            if preco_la(&s, &a) == 1500 {
+            if preco_la(&s, &a) == 900 {
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(2)).await;
@@ -550,7 +550,7 @@ async fn o_que_o_painel_mudou_la_fica_escrito_aqui(dono: PgPool) {
         roda(&b, "update assinaturas set versao = versao + 1 where fora is not null").await;
     };
     let ((st, _, r), ()) = tokio::join!(pede, no_meio);
-    assert_eq!((st, &r["valor"], preco_la(&s, &a)), (S::OK, &json!(1500), 1500), "{r}");
+    assert_eq!((st, &r["valor"], preco_la(&s, &a)), (S::OK, &json!(900), 900), "{r}");
     let anotou =
         "select count(*) from plataforma_historico where clinica_id = $1 and acao = 'mexeu_assinatura'";
     assert_eq!(um::<i64>(&b, anotou).await, 1);
@@ -563,13 +563,15 @@ async fn acertar_o_valor_leva_o_plano_que_o_painel_trocou(dono: PgPool) {
     let c = entra(&b).await;
     let nome = |v: &Value| v["assinatura"]["plano"].clone();
     let antes = b.pede(0, Gerencia, "GET", "/assinatura", None).await.1;
+    // O plano novo sai por menos: o que sobe espera os trinta dias do aviso.
+    roda(&b, "update planos set preco = 800 where id = 'rede'").await;
     roda(&b, "update contratos set plano_id = 'rede' where plano_id = 'essencial'").await;
     let versao: i32 = um(&b, "select versao from assinaturas where clinica_id = $1").await;
     let rota = format!("/plataforma/clinicas/{}/assinatura", b.casas[0].id);
     let (st, _, r) = b
         .pede_cru("painel", Some(&c), "POST", &rota, Some(json!({ "versao": versao, "faz": "valor" })))
         .await;
-    assert_eq!((st, preco_la(&s, &a)), (S::OK, 6000), "{r}");
+    assert_eq!((st, preco_la(&s, &a)), (S::OK, 800), "{r}");
     let rede: String = um(&b, "select p.nome from planos p where p.id = 'rede' and $1 is not null").await;
     assert_eq!(r["plano"], json!(rede), "{r}");
     let depois = b.pede(0, Gerencia, "GET", "/assinatura", None).await.1;
@@ -582,7 +584,7 @@ async fn acertar_o_valor_leva_o_plano_que_o_painel_trocou(dono: PgPool) {
     let l = b.pede_cru("painel", Some(&c), "GET", "/plataforma/assinaturas", None).await.2;
     assert_eq!(
         (&l["itens"][0]["valor"], &l["itens"][0]["valor_contrato"]),
-        (&json!(6000), &json!(6000)),
+        (&json!(800), &json!(800)),
         "{l}"
     );
 }

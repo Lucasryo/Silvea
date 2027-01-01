@@ -259,12 +259,15 @@ pub async fn usa(
         .bind(&s.clinica.fuso)
         .fetch_one(&mut *tx)
         .await?;
+    // O dinheiro é o mesmo e fica no dia dele: mês fechado não muda de soma.
+    mesmo_dinheiro(&mut tx, true).await?;
     let (mut conta, mut falta) = (Some(id), l.valor);
     for k in creditos.iter().filter(|k| k.resta > 0) {
         let Some(esta) = conta else { break };
         let agora = k.resta.min(falta);
         conta = if agora < falta { Some(parte(&mut tx, s.clinica.id, esta, agora).await?) } else { None };
         falta -= agora;
+        let lancado = lancado_na_receita(&mut tx, k).await?;
         encolhe(&mut tx, s.usuario, k, agora, l.descricao()).await?;
         let cheio: i64 = sqlx::query_scalar(
             "update lancamentos set situacao = 'confirmado', forma = $2, taxa = 0, confirmado_em = now(), confirmado_por = $3, \
@@ -278,7 +281,11 @@ pub async fn usa(
         .await
         .map_err(|e| traduz(e.into()))?;
         producao::recebe(&mut tx, esta, cheio, 0, hoje).await?;
+        if let Some(em) = lancado {
+            leva_a_marca(&mut tx, &s, k, esta, em, hoje).await?;
+        }
     }
+    mesmo_dinheiro(&mut tx, false).await?;
     let usado = l.valor - falta;
     if usado == 0 {
         return Err(Erro::conflito("sem_credito", "Esta pessoa não tem crédito agora."));
@@ -301,6 +308,51 @@ pub async fn usa(
     let (paga, sobra) = (caixa::le(&mut tx, &s.clinica.fuso, id).await?, saldo(&mut tx, paciente).await?);
     tx.commit().await?;
     Ok(Json(json!({ "lancamento": paga, "usado": usado, "falta": resta, "credito": sobra })))
+}
+
+pub async fn mesmo_dinheiro(tx: &mut Tx, sim: bool) -> Resposta<()> {
+    sqlx::query("select set_config('app.mesmo_dinheiro', $1, true)")
+        .bind(if sim { "sim" } else { "" })
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// O dia em que este crédito foi lançado no Receita Saúde, se foi e se o valor ainda é o de lá.
+async fn lancado_na_receita(tx: &mut Tx, k: &Credito) -> Resposta<Option<Dia>> {
+    Ok(sqlx::query_scalar(
+        "select min(lancado_em) from receita_saude_marcas where lancamento_id = $1 having sum(valor) = $2",
+    )
+    .bind(k.id)
+    .bind(k.resta)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// O recibo da Receita foi do dinheiro, e ele só trocou de conta: a marca vai junto, e ninguém lança duas vezes.
+async fn leva_a_marca(tx: &mut Tx, s: &Sessao, k: &Credito, conta: Uuid, em: Dia, hoje: Dia) -> Resposta<()> {
+    sqlx::query(
+        "insert into receita_saude_marcas (clinica_id, id, lancamento_id, profissional_id, valor, lancado_em, por) \
+         select $1, id_em_ordem(), r.lancamento_id, r.profissional_id, r.valor, $4, $2 \
+         from receita_saude($5, $5, $6, array[$3]::uuid[]) r where r.valor > 0 on conflict do nothing",
+    )
+    .bind(s.clinica.id)
+    .bind(s.usuario)
+    .bind(conta)
+    .bind(em)
+    .bind(k.dia)
+    .bind(hoje)
+    .execute(&mut **tx)
+    .await?;
+    for sql in [
+        "update receita_saude_marcas m set valor = r.valor from receita_saude($2, $2, $3, array[$1]::uuid[]) r \
+         where r.marca_id = m.id and r.valor > 0",
+        "delete from receita_saude_marcas m using receita_saude($2, $2, $3, array[$1]::uuid[]) r \
+         where r.marca_id = m.id and r.valor = 0",
+    ] {
+        sqlx::query(sql).bind(k.id).bind(k.dia).bind(hoje).execute(&mut **tx).await?;
+    }
+    Ok(())
 }
 
 /// Tira do crédito o que ele acabou de pagar. Inteiro, ele sai: o dinheiro agora é da outra conta.

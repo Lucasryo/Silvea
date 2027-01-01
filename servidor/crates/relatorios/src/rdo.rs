@@ -94,6 +94,14 @@ const LINHAS: &[Linha] = &[
         "O que voltou para quem tinha pago.",
     ),
     l(
+        "descontos_balcao",
+        "Dinheiro",
+        "Descontos no balcão",
+        "recebido",
+        Some(5),
+        "O que se tirou da conta do paciente antes de receber.",
+    ),
+    l(
         "descontos",
         "Dinheiro",
         "Descontos em orçamentos",

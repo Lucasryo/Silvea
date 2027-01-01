@@ -332,7 +332,10 @@ async fn pin_novo_leva_o_certificado_ou_trava(dono: PgPool) {
     let (st, r) = m.assina(&r, "135790").await;
     assert_eq!((st, &r["folhas"][0]["papel"]["digital"]), (200, &json!(true)), "{r}");
 
-    // Sem o antigo: o papel sai para assinar à mão, e a resposta diz por quê.
+    // Sem o antigo, só quem provou de outro jeito que é a pessoa.
+    assert_eq!(pin("2468", Value::Null).await.1["erro"]["codigo"], "falta_pin_antigo");
+    sqlx::query("update sessoes set provada_em = now()").execute(&m.b.dono).await.unwrap();
+    // O papel sai para assinar à mão, e a resposta diz por quê.
     assert_eq!(pin("2468", Value::Null).await.0, 204);
     assert_eq!(situacao().await, "travado");
     let r = m.receita(json!([med(3)])).await;
@@ -632,4 +635,139 @@ async fn a_receita_leva_o_endereco_e_o_tutor(dono: PgPool) {
         assert!(t.contains(x), "falta {x}: {t}");
     }
     assert!(!t.contains("Rua do Sol"), "{t}");
+}
+
+/// Com certificado, encerrar a evolução assina o registro. Sem ele, sai a linha para a caneta. No paciente errado, o papel
+/// assinado deixa de valer, e o que nasceu ali some do link.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn evolucao_encerrada_com_certificado(dono: PgPool) {
+    let m = mesa(dono).await;
+    let encerra = async || {
+        let c = json!({ "paciente_id": m.b.casas[0].paciente });
+        let (_, a) = m.pede(Profissional, "POST", "/atendimentos", c).await;
+        let rota = format!("/atendimentos/{}", a["id"].as_str().unwrap());
+        let c = json!({ "versao": 1, "texto": "Dor lombar há três dias." });
+        assert_eq!(m.pede(Profissional, "PUT", &format!("{rota}/rascunho"), c).await.0, 200);
+        let (st, v) = m
+            .pede(Profissional, "POST", &format!("{rota}/encerrar"), json!({ "versao": 2, "pin": "2468" }))
+            .await;
+        assert_eq!(st, 200, "{v}");
+        (a["id"].clone(), rota, v)
+    };
+    let (_, rota, v) = encerra().await;
+    assert_eq!((&v["digital"], &v["aviso_certificado"]), (&json!(false), &Value::Null), "{v}");
+    let (_, _, pdf) = m.baixa(0, Profissional, &format!("{rota}/papel")).await;
+    assert!(assinatura::pdf::confere(&pdf).is_none() && Mesa::escrito(&pdf).contains("Dor lombar"));
+
+    m.poe_certificado().await;
+    let (id, rota, v) = encerra().await;
+    assert_eq!(v["digital"], true, "{v}");
+    let papel = format!("{rota}/papel");
+    let (st, _, pdf) = m.baixa(0, Profissional, &papel).await;
+    assert!(st == 200 && assinatura::pdf::confere(&pdf).is_some(), "assinado de verdade");
+    let escrito = Mesa::escrito(&pdf);
+    assert!(
+        escrito.contains("Dor lombar")
+            && escrito.contains("Assinado digitalmente")
+            && !escrito.to_lowercase().contains("rascunho"),
+        "{escrito}"
+    );
+    assert_eq!(m.baixa(0, Profissional, &papel).await.2, pdf, "é o mesmo arquivo");
+    let (_, s) = m.pede(Profissional, "GET", &format!("{rota}/selo"), Value::Null).await;
+    assert_eq!((&s["confere"], s["certificado"]["codigo"].is_string()), (&json!(true), true), "{s}");
+    let arquivo = format!("/papeis/{}", s["certificado"]["papel_id"].as_str().unwrap());
+    assert_eq!(m.baixa(0, Profissional, &arquivo).await.2, pdf);
+    assert_eq!(m.baixa(0, Recepcao, &arquivo).await.0, 403);
+    assert_eq!(m.baixa(1, Profissional, &arquivo).await.0, 404);
+    let pagina = format!("/c/{}", s["certificado"]["codigo"].as_str().unwrap());
+    assert!(m.publico("lumiar", &pagina).await.2.contains("Este papel vale"));
+
+    // Uma receita feita nele, com link para o paciente.
+    let c = json!({ "paciente_id": m.b.casas[0].paciente, "atendimento_id": id, "itens": [med(2)] });
+    let (st, r) = m.pede(Profissional, "POST", "/receitas", c).await;
+    assert_eq!(st, 201, "{r}");
+    assert_eq!(m.assina(&r, "2468").await.0, 200);
+    let nascimento = m.nascimento().await;
+    let (_, l) =
+        m.pede(Profissional, "POST", "/links", json!({ "assunto": "receita", "assunto_id": r["id"] })).await;
+    let segredo = l["url"].as_str().unwrap().split_once('#').unwrap().1.to_owned();
+    let abre = async || {
+        let p = Request::builder()
+            .method("POST")
+            .uri("/api/v1/p/abrir")
+            .header(header::HOST, "lumiar.localhost:8081")
+            .header("x-silvea", "1")
+            .header("x-link", &segredo)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({ "nascimento": nascimento }).to_string()))
+            .unwrap();
+        m.cru(p).await.0.as_u16()
+    };
+    assert_eq!(abre().await, 200);
+
+    // O adendo sai num papel novo, que diz qual é o assinado.
+    let (_, r) = m
+        .pede(
+            Profissional,
+            "POST",
+            &format!("{rota}/adendos"),
+            json!({ "texto": "Ligou e está bem.", "pin": "2468" }),
+        )
+        .await;
+    assert!(r["id"].is_string(), "{r}");
+    let (_, _, novo) = m.baixa(0, Profissional, &papel).await;
+    let escrito = Mesa::escrito(&novo);
+    assert!(
+        escrito.contains("Ligou e está bem")
+            && escrito.contains(s["certificado"]["codigo"].as_str().unwrap()),
+        "{escrito}"
+    );
+
+    let c = json!({ "versao": 3, "pin": "2468", "motivo": "Era a irmã" });
+    let (st, v) = m.pede(Profissional, "POST", &format!("{rota}/engano"), c).await;
+    assert_eq!(st, 200, "{v}");
+    let (_, _, marcado) = m.baixa(0, Profissional, &papel).await;
+    let escrito = Mesa::escrito(&marcado).split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        escrito.contains("Registro feito no paciente errado") && escrito.contains("Era a irmã"),
+        "{escrito}"
+    );
+    assert!(m.publico("lumiar", &pagina).await.2.contains("foi cancelado"));
+    assert_ne!(abre().await, 200, "a receita dali não chega a quem não é dela");
+}
+
+/// O lote do fim do dia passa pela mesma conferência da folha: remédio no jeito de tomar de outro não sai, e o resto sai.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn lote_nao_assina_remedio_no_jeito_de_tomar_de_outro(dono: PgPool) {
+    let m = mesa(dono).await;
+    let com = |t: &str| {
+        let mut i = med(2);
+        i["instrucao"] = json!(t);
+        json!([i])
+    };
+    let ruim = m.receita(com("1 comprimido de 8 em 8 horas e amoxicilina 500 mg à noite")).await;
+    let duvida = m.receita(com("1 comprimido de 8 em 8 horas, junto com dipirona")).await;
+    let boa = m.receita(com("1 comprimido de 8 em 8 horas com água")).await;
+    let item = |v: &Value| json!({ "tipo": "receita", "id": v["id"], "versao": 1 });
+    let lote = json!({ "pin": "2468", "itens": [item(&ruim), item(&duvida), item(&boa)] });
+    let (st, v) = m.pede(Profissional, "POST", "/assinar-lote", lote).await;
+    let diz: Vec<_> =
+        v["itens"].as_array().unwrap().iter().map(|i| (&i["assinado"], &i["erro"]["codigo"])).collect();
+    let (nao, sim) = (json!(false), json!(true));
+    assert_eq!(
+        (st, diz),
+        (
+            200,
+            vec![(&nao, &json!("remedio_dentro")), (&nao, &json!("aviso_sem_ciencia")), (&sim, &Value::Null)]
+        ),
+        "{v}"
+    );
+    assert!(
+        v["itens"][0]["erro"]["mensagem"]
+            .as_str()
+            .unwrap()
+            .contains("amoxicilina 500 mg está no jeito de tomar")
+    );
+    let (_, fila) = m.pede(Profissional, "GET", "/para-assinar", Value::Null).await;
+    assert_eq!(fila["itens"].as_array().map(Vec::len), Some(2), "as duas continuam esperando: {fila}");
 }

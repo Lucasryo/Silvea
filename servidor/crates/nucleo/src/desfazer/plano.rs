@@ -354,13 +354,30 @@ pub(super) async fn pensa(
     }
     let base = le(tx, fuso, &[id]).await?.into_iter().next().ok_or(Erro::NaoEncontrado)?;
     let acao = motor.acao(&base.alvo, &base.acao);
-    if base.desfaz.is_none() && base.refaz.is_none() && !acao.is_some_and(|a| pode_fazer(a, s)) {
+    // Um passo que é a volta de outro vale o que vale o primeiro: a permissão é a de quem fez aquele, antes de dizer nome
+    // ou assunto.
+    let mut origem_dele = base.desfaz.or(base.refaz);
+    let mut pode = acao.is_some_and(|a| pode_fazer(a, s));
+    while let Some(o) = origem_dele {
+        let passo = le(tx, fuso, &[o]).await?.into_iter().next().ok_or(Erro::NaoEncontrado)?;
+        pode = motor.acao(&passo.alvo, &passo.acao).is_some_and(|a| pode_fazer(a, s));
+        origem_dele = passo.desfaz.or(passo.refaz);
+    }
+    if !pode {
         return Err(Erro::SemAcesso);
     }
     let mut barra: Option<Barra> = None;
     let mut para = |b: Barra| {
         barra.get_or_insert(b);
     };
+    // Todo passo nasce de uma linha que mudou. Sem nenhuma, ela já saiu pelo prazo de guarda, e não há o que repor.
+    let guardado: bool = sqlx::query_scalar("select exists (select from passo_linhas where passo_id = $1)")
+        .bind(id)
+        .fetch_one(&mut **tx)
+        .await?;
+    if !guardado {
+        para(Barra::nova("Isto passou do prazo de desfazer, que é de dois anos. Corrija pela tela.", None));
+    }
     if let Some(original) = base.desfaz.or(base.refaz) {
         let (texto, acao) = if base.desfaz.is_some() {
             ("Refazer o passo", "refazer")

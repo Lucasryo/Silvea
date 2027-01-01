@@ -234,6 +234,61 @@ async fn paciente_assina_uma_vez_e_nada_muda_depois(dono: PgPool) {
     assert_eq!(b.celular(&mut c, "POST", "/p/abrir", json!({})).await.0, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
+/// Quem cria o link tem o segredo na mão e a data de nascimento na ficha. Abrir como se fosse o paciente não mostra o que
+/// ele contou: isso só volta ao aparelho dele, ou ao link de quem já lê o prontuário.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_resposta_do_paciente_nao_volta_por_um_link_da_recepcao(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = b.compromisso(0, "confirmado", "0").await;
+    let (mut cel, v) = b.aberto(Recepcao, "preconsulta", c).await;
+    assert_eq!((&v["preconsulta"]["guardadas"], &v["preconsulta"]["respostas"]), (&json!(false), &json!({})));
+    let tudo = json!({ "versao": 0, "respostas": { "dados_certos": true, "motivo": "Assunto reservado", "alergia": "nao", "sem_remedio": true,
+        "autorizacao": { "nome": "Nair Coelho" }, "chamar": "Nair" } });
+    assert_eq!(b.celular(&mut cel, "PUT", "/p/preconsulta", tudo).await.0, StatusCode::OK);
+
+    // O mesmo aparelho continua de onde parou.
+    let (_, v) = b.abre(&mut cel, NASCIMENTO).await;
+    assert_eq!(v["preconsulta"]["respostas"]["motivo"], "Assunto reservado", "{v}");
+    assert_eq!(b.celular(&mut cel, "POST", "/p/preconsulta/enviar", json!({})).await.0, StatusCode::OK);
+
+    // A recepção cria outro e abre com a data que está na ficha.
+    let (_, v) = b.aberto(Recepcao, "preconsulta", c).await;
+    assert_eq!(
+        (&v["preconsulta"]["guardadas"], &v["preconsulta"]["respostas"]),
+        (&json!(true), &json!({})),
+        "{v}"
+    );
+    assert!(!v.to_string().contains("Assunto reservado"), "{v}");
+
+    // No aparelho do paciente, o link novo também continua a dele.
+    let mut novo = b.link(Recepcao, "preconsulta", c).await;
+    novo.cookie = cel.cookie.clone();
+    let (_, v) = b.abre(&mut novo, NASCIMENTO).await;
+    assert_eq!(v["preconsulta"]["respostas"]["motivo"], "Assunto reservado", "{v}");
+
+    // E de novo, com a data digitada outra vez: o passe troca, e o aparelho é o mesmo.
+    let (_, v) = b.abre(&mut novo, NASCIMENTO).await;
+    assert_eq!(v["preconsulta"]["respostas"]["motivo"], "Assunto reservado", "{v}");
+
+    // Quem atende já lê isto na ficha: pelo link dele a resposta aparece.
+    let (_, v) = b.aberto(Profissional, "preconsulta", c).await;
+    assert_eq!(v["preconsulta"]["respostas"]["motivo"], "Assunto reservado", "{v}");
+
+    // E toda abertura diz de quem era o link.
+    let quem: Vec<String> = sqlx::query_scalar(
+        "select distinct u.cargo from auditoria a join usuarios u on u.id = (a.detalhe->>'criado_por_id')::uuid and a.detalhe->>'link_de' = u.nome \
+         where a.acao = 'paciente_abriu_link' and a.alvo_id = $1 order by 1",
+    )
+    .bind(c)
+    .fetch_all(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(quem, ["Profissional", "Recepcao"]);
+    // Na casa ao lado este horário não existe.
+    let alheio = Some(json!({ "assunto": "preconsulta", "assunto_id": c }));
+    assert_eq!(b.pede(1, Recepcao, "POST", "/links", alheio).await.0, StatusCode::NOT_FOUND);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn preconsulta_vira_aviso_e_nunca_registro(dono: PgPool) {
     let b = banca(dono).await;

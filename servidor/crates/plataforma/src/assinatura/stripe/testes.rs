@@ -92,7 +92,7 @@ async fn a_pagina_diz_ate_quando_vai_o_desconto() {
 #[tokio::test]
 async fn do_teste_ate_a_segunda_mensalidade() {
     let m = mesa().await;
-    prova(&m.app, &m.c).await.unwrap();
+    prova(&m.app, &m.c, None).await.unwrap();
     let a = m.assina(Some(10)).await;
 
     let comeca = m.vira_em(&a);
@@ -337,27 +337,27 @@ async fn o_que_da_errado_diz_se_adianta_tentar() {
     m.s.fora_do_ar(false);
 
     m.s.sem_permissao(true);
-    let f = prova(&m.app, &m.c).await.unwrap_err();
+    let f = prova(&m.app, &m.c, None).await.unwrap_err();
     assert!(f.de_vez && f.porque.starts_with("a chave não serve"), "{f:?}");
     m.s.sem_permissao(false);
     // As que faltam vêm todas de uma vez, pelo nome da tela de chaves.
     m.s.sem_permissao_em(&["products", "disputes", "billing_portal"]);
-    let f = prova(&m.app, &m.c).await.unwrap_err();
+    let f = prova(&m.app, &m.c, None).await.unwrap_err();
     assert_eq!(f.porque, "a chave não serve: falta permissão nela em Products, Disputes, Customer portal");
     m.s.sem_permissao_em(&[]);
 
     let outra =
         Conta { segredos: Segredos { chave: "chave-errada".into(), aviso: String::new() }, ..m.c.clone() };
-    let f = prova(&m.app, &outra).await.unwrap_err();
+    let f = prova(&m.app, &outra, None).await.unwrap_err();
     assert_eq!((f.porque.as_str(), f.de_vez), ("a chave não serve", true));
 
     assert!(portal(&m.app, &m.c, &p.cliente, "http://x/meu-plano").await.unwrap().starts_with("https://"));
     m.s.sem_portal(true);
-    assert_eq!(prova(&m.app, &m.c).await.unwrap_err().porque, SEM_PORTAL);
+    assert_eq!(prova(&m.app, &m.c, None).await.unwrap_err().porque, SEM_PORTAL);
     assert_eq!(portal(&m.app, &m.c, &p.cliente, "http://x/").await.unwrap_err().porque, SEM_PORTAL);
 
     let ninguem = Conta { endereco: "http://127.0.0.1:1".into(), ..m.c.clone() };
-    assert!(!prova(&m.app, &ninguem).await.unwrap_err().de_vez);
+    assert!(!prova(&m.app, &ninguem, None).await.unwrap_err().de_vez);
 }
 
 #[test]
@@ -450,7 +450,7 @@ async fn a_conta_do_painel_fala_com_o_falso(dono: sqlx::PgPool) {
     let s = Stripe::liga().await;
     s.guarda(&b).await;
     let c = super::super::conta(&casa).await.unwrap().unwrap();
-    prova(&b.app, &c).await.unwrap();
+    prova(&b.app, &c, None).await.unwrap();
 }
 
 #[tokio::test]

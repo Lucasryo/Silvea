@@ -7,12 +7,16 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
 use apoio::Banca;
 use axum::http::StatusCode;
 use ia::Ia;
-use nucleo::Cargo;
+use nucleo::{Cargo, Permissao};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -40,6 +44,8 @@ const PUBLICAS: &[(&str, &str, &str)] = &[
     ("GET", "/app.webmanifest", "o manifesto do app, que o navegador lê sem sessão"),
     ("POST", "/tropeco", "a tela que quebrou, mesmo antes de entrar"),
     ("POST", "/oauth/sair", "a IA de fora se desliga; a resposta é sempre a mesma, com ou sem passe"),
+    ("POST", "/cartas/parar", "sair das cartas pelo link do próprio e-mail, com a prova dentro dele"),
+    ("POST", "/interesse", "me avise quando abrir para a minha profissão, no site e na abertura"),
     ("GET", "/botao.js", "o botão de marcar, no site da clínica"),
     ("GET", "/marcar", "a página do botão de marcar"),
     ("POST", "/marcar", "a página do botão de marcar"),
@@ -81,9 +87,18 @@ const QUALQUER_SESSAO: &[(&str, &str)] = &[
     ("/eu/fator/desligar", "o próprio segundo fator"),
     ("/eu/fator/reservas", "o próprio segundo fator"),
     ("/eu/pin", "o próprio PIN"),
+    ("/eu/prova", "a própria prova"),
+    ("/eu/prova/esperar", "a própria prova"),
+    ("/eu/avisos", "os próprios avisos"),
+    ("/eu/avisos/vistos", "os próprios avisos"),
     ("/eu/senha", "a própria senha"),
     ("/sair", "a própria sessão"),
     ("/areas", "o que a clínica atende, para montar o menu"),
+    (
+        "/primeiros-passos",
+        "os primeiros dias da própria pessoa; os números da clínica só vão para quem cuida dela",
+    ),
+    ("/primeiros-passos/visto", "o que a própria pessoa dispensou"),
     ("/ajustes", "os ajustes que a tela lê para desenhar"),
     ("/municipios", "a busca de cidade, que não é dado de ninguém"),
     ("/comunicados", "os avisos da Silvea para a equipe"),
@@ -297,7 +312,43 @@ fn fontes() -> Vec<Fonte> {
         }
     }
     arquivos("silvea", &raiz.join("silvea/src"), &mut sai);
+    // Rota montada dentro de um teste não é rota do sistema.
+    for f in &mut sai {
+        if let Some(i) = f.texto.find("#[cfg(test)]\nmod testes {") {
+            f.texto.truncate(i);
+        }
+    }
     sai
+}
+
+/// As permissões que o código da rota cobra, pelo nome, seguindo as mesmas funções que [`cobra`] segue. Papel cobrado de
+/// outro jeito (o da profissão, o do dono do registro) não tem nome e não entra.
+fn permissoes(fontes: &[Fonte], de: &Fonte, corpo: &str, fundo: u8, sai: &mut BTreeSet<&'static str>) {
+    let corpo: String =
+        corpo.lines().filter(|l| !l.trim_start().starts_with("//")).flat_map(|l| [l, "\n"]).collect();
+    let palavra = |c: char| c.is_alphanumeric() || c == '_';
+    for p in Permissao::TODAS {
+        let nome = p.nome();
+        if corpo
+            .match_indices(nome)
+            .any(|(i, _)| !corpo[..i].ends_with(palavra) && !corpo[i + nome.len()..].starts_with(palavra))
+        {
+            sai.insert(nome);
+        }
+    }
+    if fundo == 0 {
+        return;
+    }
+    for (i, _) in corpo.match_indices('(') {
+        let leva = dentro(&corpo[i + 1..]).0.split(',').any(|a| matches!(a.trim(), "&s" | "s"));
+        let antes = &corpo[..i];
+        let n = antes.rfind(|c: char| !(palavra(c) || c == ':')).map_or(0, |n| n + 1);
+        if leva && !antes[n..].is_empty() {
+            for (f, c) in acha(fontes, de, &antes[n..]) {
+                permissoes(fontes, f, c, fundo - 1, sai);
+            }
+        }
+    }
 }
 
 /// Cada rota, e se quem a atende cobra papel no código.
@@ -452,6 +503,296 @@ async fn todas_as_rotas_tem_muro(dono: PgPool) {
         }
     }
     assert!(furos.is_empty(), "{} furos:\n{}", furos.len(), furos.join("\n"));
+}
+
+/// Que permissão abre cada rota está escrito em `permissoes-das-rotas.txt`. Trocar uma por outra no código não passa sem
+/// trocar lá também, à vista de quem revisa. Para gravar o arquivo de novo: `SILVEA_GRAVA=1 cargo test --locked -p silvea a_permissao_de_cada_rota`.
+#[test]
+fn a_permissao_de_cada_rota_e_a_escrita() {
+    let fontes = fontes();
+    let mut l = BTreeMap::<String, BTreeSet<&str>>::new();
+    for f in &fontes {
+        for (m, c, quem) in rotas_do_arquivo(&f.texto) {
+            let sai = l.entry(format!("{m} {c}")).or_default();
+            for (f, corpo) in acha(&fontes, f, &quem) {
+                permissoes(&fontes, f, corpo, 3, sai);
+            }
+        }
+    }
+    let agora: Vec<String> = l
+        .into_iter()
+        .filter(|(_, p)| !p.is_empty())
+        .map(|(r, p)| format!("{r}: {}", p.into_iter().collect::<Vec<_>>().join(" ")))
+        .collect();
+    let onde = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/permissoes-das-rotas.txt");
+    if std::env::var_os("SILVEA_GRAVA").is_some() {
+        fs::write(&onde, agora.join("\n") + "\n").unwrap();
+    }
+    let escrito = fs::read_to_string(&onde).unwrap();
+    let escrito: Vec<&str> = escrito.lines().collect();
+    let sobra: Vec<&str> = escrito.iter().filter(|e| !agora.iter().any(|a| a == *e)).copied().collect();
+    let falta: Vec<&String> = agora.iter().filter(|a| !escrito.contains(&a.as_str())).collect();
+    assert!(
+        sobra.is_empty() && falta.is_empty(),
+        "a permissão destas rotas não é a escrita em permissoes-das-rotas.txt\nno arquivo: {sobra:#?}\nno código: {falta:#?}"
+    );
+}
+
+/// Chave de fora leva a clínica junto: senão um id da vizinha, aceito no corpo de um pedido, ficaria gravado na nossa linha.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn nenhuma_ligacao_entre_tabelas_atravessa_a_clinica(dono: PgPool) {
+    let soltas: Vec<String> = sqlx::query_scalar(
+        "with da_clinica as (select attrelid as tabela, attnum as n from pg_attribute a join pg_class c on c.oid = a.attrelid \
+             where attname = 'clinica_id' and relkind in ('r', 'p') and relnamespace = 'public'::regnamespace) \
+         select k.conrelid::regclass || ' (' || k.conname || ')' from pg_constraint k \
+         join da_clinica a on a.tabela = k.conrelid join da_clinica b on b.tabela = k.confrelid \
+         where k.contype = 'f' and not exists (select from unnest(k.conkey, k.confkey) x(daqui, de_la) where x.daqui = a.n and x.de_la = b.n) \
+         order by 1",
+    )
+    .fetch_all(&dono)
+    .await
+    .unwrap();
+    assert!(soltas.is_empty(), "ligação sem a clínica: {soltas:#?}");
+}
+
+const VIZINHA: &str = "md5('lumiar')::uuid";
+
+/// A clínica de exemplo inteira ao lado da nossa, e o token de quem pode tudo na nossa.
+async fn com_a_vizinha(dono: PgPool) -> (Banca, String) {
+    let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+    b.atende(&[
+        "medica",
+        "odonto",
+        "nutricao",
+        "psicologia",
+        "veterinaria",
+        "fono",
+        "reabilitacao",
+        "ocupacional",
+        "estetica",
+    ])
+    .await;
+    let p = &b.casas[0].pessoas[&Cargo::Profissional];
+    for sql in [
+        "update clinicas set slug = 'ex-' || slug".to_owned(),
+        include_str!("../../../banco/exemplo.sql").to_owned(),
+        format!(
+            "update usuarios set permissoes_mais = (1::bigint << 35) - 1 where id = '{}'; \
+             insert into recursos_clinica (clinica_id, modulo, estado) select '{1}', unnest(array['{2}']), 'ligado' \
+               on conflict (clinica_id, modulo) do update set estado = 'ligado'; \
+             insert into modulos_clinica (clinica_id, modulo, estado) select '{1}', unnest(array['{2}']), 'ligado' \
+               on conflict (clinica_id, modulo) do update set estado = 'ligado'",
+            p.id,
+            b.casas[0].id,
+            nucleo::modulos::MODULOS.iter().map(|m| m.id).collect::<Vec<_>>().join("','")
+        ),
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&b.dono).await.unwrap();
+    }
+    b.app.esquece_modulos(b.casas[0].id).await;
+    b.app.esquece_pessoa(b.casas[0].id, p.id).await;
+    let token = p.token.clone();
+    (b, token)
+}
+
+/// O que a vizinha tem, tabela por tabela. Um pedido nosso que mudasse ou acrescentasse algo lá mudaria a conta.
+async fn retrato(b: &Banca) -> BTreeMap<String, String> {
+    let tabelas: Vec<String> = sqlx::query_scalar(
+        "select c.relname::text from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'clinica_id' \
+         where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace order by 1",
+    )
+    .fetch_all(&b.dono)
+    .await
+    .unwrap();
+    let mut l = BTreeMap::new();
+    for t in tabelas {
+        let sql = format!(
+            "select md5(coalesce(string_agg(x::text, '' order by x::text), '')) from {t} x where clinica_id = {VIZINHA}"
+        );
+        l.insert(t, sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_one(&b.dono).await.unwrap());
+    }
+    l
+}
+
+/// Sessão nossa, com tudo liberado, e no caminho um id que existe de verdade na vizinha: a resposta tem de ser a mesma de
+/// um id que não é de ninguém. Diferença, mesmo entre duas recusas, já conta que o registro existe.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn id_da_vizinha_no_caminho_e_como_id_de_ninguem(dono: PgPool) {
+    let (b, token) = com_a_vizinha(dono).await;
+    let antes = retrato(&b).await;
+    let mut ids: BTreeMap<String, String> = BTreeMap::new();
+    for t in antes.keys() {
+        let sql =
+            format!("select (select to_jsonb(x) ->> 'id' from {t} x where clinica_id = {VIZINHA} limit 1)");
+        let id: Option<String> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_one(&b.dono).await.unwrap();
+        ids.extend(id.filter(|i| i.len() == 36).map(|i| (t.clone(), i)));
+    }
+    assert!(ids.len() > 30, "a vizinha tem pouca coisa: {}", ids.len());
+
+    let fontes = fontes();
+    let mut palavras: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for f in &fontes {
+        palavras
+            .entry(&f.area)
+            .or_default()
+            .extend(f.texto.split(|c: char| !(c.is_alphanumeric() || c == '_')));
+    }
+    let cookie = format!("silvea_sessao={token}");
+    let (mut furos, mut medidas) = (vec![], 0);
+    for f in &fontes {
+        for (metodo, caminho, _) in rotas_do_arquivo(&f.texto) {
+            let fora = OUTRA_CHAVE
+                .iter()
+                .any(|(c, _)| caminho == *c || (c.ends_with('/') && caminho.starts_with(c)));
+            if !caminho.contains('{')
+                || fora
+                || publica(&metodo, &caminho)
+                || caminho.starts_with("/plataforma")
+            {
+                continue;
+            }
+            let url = endereco(&caminho);
+            let pede = async |url: &str| {
+                let (st, _, v) =
+                    b.pede_cru("ex-lumiar", Some(&cookie), &metodo, url, corpo(&metodo, &caminho)).await;
+                (st, v)
+            };
+            let ninguem = pede(&url).await;
+            let ninguem_diz = ninguem.1.to_string();
+            for (tabela, id) in ids.iter().filter(|(t, _)| palavras[f.area.as_str()].contains(t.as_str())) {
+                medidas += 1;
+                let dela = pede(&url.replace(NINGUEM, id)).await;
+                let iguais = dela.0 == ninguem.0 && dela.1.to_string().replace(id, NINGUEM) == ninguem_diz;
+                if !iguais {
+                    furos.push(format!(
+                        "{metodo} {caminho} com id de {tabela}: {} {} e não {} {}",
+                        dela.0, dela.1, ninguem.0, ninguem.1
+                    ));
+                }
+            }
+        }
+    }
+    assert!(medidas > 1000, "poucas medidas: {medidas}");
+    assert!(furos.is_empty(), "{} furos:\n{}", furos.len(), furos.join("\n"));
+    assert_eq!(antes, retrato(&b).await, "nada da vizinha muda");
+}
+
+/// O mesmo no corpo: cada pedido passa inteiro com os nossos ids, e cai com um só trocado pelo da vizinha.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn id_da_vizinha_no_corpo_nao_entra(dono: PgPool) {
+    let (b, token) = com_a_vizinha(dono).await;
+    let c = &b.casas[0];
+    let tipo = nucleo::novo_id();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "insert into tipos_atendimento (clinica_id, id, nome, duracao_min, ordem) values ('{0}', '{tipo}', 'Consulta', 30, 1); \
+         insert into horarios_clinica (clinica_id, dia, de_min, ate_min) select '{0}', d, 0, 1439 from generate_series(0, 6) d; \
+         insert into expedientes (clinica_id, id, profissional_id, dia, de_min, ate_min) select '{0}', gen_random_uuid(), '{1}', d, 0, 1439 from generate_series(0, 6) d",
+        c.id, c.profissional
+    )))
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let antes = retrato(&b).await;
+    let cookie = format!("silvea_sessao={token}");
+    let dela = async |quem: &str| -> String {
+        let sql = format!("select id::text from {quem} where clinica_id = {VIZINHA} order by id limit 1");
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_one(&b.dono).await.unwrap()
+    };
+    let quando = (time::OffsetDateTime::now_utc() + time::Duration::days(3)).date();
+    let casos = [
+        (
+            "/agenda/espera",
+            json!({ "paciente_id": c.paciente, "tipo_id": tipo }),
+            vec!["paciente_id", "tipo_id"],
+        ),
+        (
+            "/agenda/compromissos",
+            json!({ "paciente_id": c.paciente, "profissional_id": c.profissional, "tipo_id": tipo, "sala_id": c.sala, "inicio": format!("{quando}T14:00:00Z") }),
+            vec!["paciente_id", "profissional_id", "tipo_id", "sala_id"],
+        ),
+        ("/atendimentos", json!({ "paciente_id": c.paciente }), vec!["paciente_id"]),
+        ("/receitas", json!({ "paciente_id": c.paciente, "itens": [] }), vec!["paciente_id"]),
+        (
+            "/tarefas",
+            json!({ "texto": "Avise quando chegar.", "paciente_id": c.paciente }),
+            vec!["paciente_id"],
+        ),
+        ("/profissionais", json!({ "nome": "Dra. Nova", "sala_id": c.sala }), vec!["sala_id"]),
+        (
+            "/ligacoes/calendarios",
+            json!({ "profissional_id": c.profissional, "mostra": "ocupado" }),
+            vec!["profissional_id"],
+        ),
+    ];
+    let mut furos = vec![];
+    for (rota, certo, campos) in casos {
+        let pede = async |mut corpo: Value| {
+            corpo["id"] = json!(nucleo::novo_id());
+            let (st, _, v) =
+                b.pede_cru("ex-lumiar", Some(&cookie), "POST", &format!("/api/v1{rota}"), Some(corpo)).await;
+            (st, v)
+        };
+        for campo in campos {
+            let mut com = certo.clone();
+            com[campo] = json!(
+                dela(match campo {
+                    "paciente_id" => "pacientes",
+                    "profissional_id" => "profissionais",
+                    "tipo_id" => "tipos_atendimento",
+                    _ => "salas",
+                })
+                .await
+            );
+            let (st, v) = pede(com).await;
+            if !st.is_client_error() {
+                furos.push(format!("POST {rota} com {campo} da vizinha: {st} {v}"));
+            }
+        }
+        // Por último: o que se marca aqui ocuparia a hora dos pedidos de cima.
+        let (st, v) = pede(certo).await;
+        if !st.is_success() {
+            furos.push(format!("{rota} nem com os nossos ids: {st} {v}"));
+        }
+    }
+    assert!(furos.is_empty(), "{}", furos.join("\n"));
+    assert_eq!(antes, retrato(&b).await, "nada da vizinha muda");
+}
+
+/// Quem saiu não entra por porta nenhuma: nem pela sessão, nem pela chave que criou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn chave_de_quem_saiu_nao_abre(dono: PgPool) {
+    let (b, token) = com_a_vizinha(dono).await;
+    let quem = b.casas[0].pessoas[&Cargo::Profissional].id;
+    let chave = format!("{}{}", "slc_", "a".repeat(64));
+    sqlx::query(
+        "insert into ligacoes_chaves (clinica_id, id, nome, resumo, comeco, alcance, criada_por, expira_em) \
+         values ($1, $2, 'Site', $3, 'slc_aaa', '{agenda.ler}', $4, now() + interval '9 days')",
+    )
+    .bind(b.casas[0].id)
+    .bind(nucleo::novo_id())
+    .bind(nucleo::sessao::resume(&chave).as_slice())
+    .bind(quem)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let pela_chave = async || {
+        let p = axum::http::Request::get("/api/v1/aberta")
+            .header("host", "ex-lumiar.localhost:8081")
+            .header("authorization", format!("Bearer {chave}"))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        b.manda(p).await.0
+    };
+    let cookie = format!("silvea_sessao={token}");
+    let pela_sessao = async || b.pede_cru("ex-lumiar", Some(&cookie), "GET", "/api/v1/eu", None).await.0;
+    assert_eq!((pela_chave().await, pela_sessao().await), (StatusCode::OK, StatusCode::OK));
+    sqlx::query("update usuarios set ativo = false where id = $1").bind(quem).execute(&b.dono).await.unwrap();
+    b.app.esquece_pessoa(b.casas[0].id, quem).await;
+    assert_eq!(
+        (pela_chave().await, pela_sessao().await),
+        (StatusCode::UNAUTHORIZED, StatusCode::UNAUTHORIZED)
+    );
 }
 
 #[test]

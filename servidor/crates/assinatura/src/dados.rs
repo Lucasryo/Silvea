@@ -24,6 +24,7 @@
 //!     pago_em: casa.hoje(),
 //!     profissional: None,
 //!     por: s.nome.clone(),
+//!     recebedor: None,
 //! };
 //! // Na bobina do balcão: `casa.em(papel::Formato::Bobina)`. Cancelado: `imprime_com(Some("cancelado"), ..)`.
 //! let pdf = casa.imprime(Peca::Recibo(recibo)).await?;
@@ -125,6 +126,7 @@ impl Casa {
             timbre: self.timbre.clone(),
             formato: self.formato,
             marca: None,
+            aviso: None,
             conferencia: None,
             emitido_em: self.agora,
             peca,
@@ -152,6 +154,14 @@ impl Casa {
     /// Os mesmos de [`Self::imprime`].
     pub async fn imprime_com(&self, marca: Option<&str>, peca: Peca) -> Resposta<Vec<u8>> {
         desenha(Folha { marca: marca.map(Into::into), ..self.folha(peca) }).await
+    }
+
+    /// Com um aviso no alto da primeira página e no cabeçalho das outras.
+    ///
+    /// # Errors
+    /// Os mesmos de [`Self::imprime`].
+    pub async fn imprime_com_aviso(&self, aviso: String, peca: Peca) -> Resposta<Vec<u8>> {
+        desenha(Folha { aviso: Some(aviso), ..self.folha(peca) }).await
     }
 
     /// Como sairia, com "rascunho" atravessado.

@@ -3,11 +3,11 @@
 use axum::{extract::State, http::StatusCode};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao, auditoria,
-    correio::avisa_da_conta,
+    correio::{avisa_da_conta, avisa_pessoa},
     erro::{Caminho, Corpo},
     eventos::publica,
-    senha::{self, exige_forte},
-    sessao::{Quem, resume},
+    senha::{self, exige_forte_de},
+    sessao::Quem,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -15,94 +15,18 @@ use uuid::Uuid;
 use crate::{
     equipe::{cuida_do_acesso, pega, tranca},
     fator::esquece_erros,
+    prova,
+    tentativas::{Achar, as_outras, da_conta, de_dentro, tenta},
 };
 
 pub use senha::SENHA_MAX;
-/// Erros seguidos até prender, e por quanto tempo.
-const ERROS: i16 = 5;
-const PRESA_SEG: i32 = 60;
-
-/// Conta a tentativa e traz a pessoa, se ela existir. A conta vem antes da senha: várias tentativas mandadas
-/// juntas não passam pela trava. E vale para qualquer e-mail: preso ou não, a resposta não conta quem tem
-/// cadastro. Quem acerta apaga a marca.
-pub async fn tenta(app: &App, clinica: Uuid, chave: &[u8; 32], achar: &Achar) -> Resposta<Option<Pessoa>> {
-    let (email, id) = match achar {
-        Achar::Email(e) => (Some(e.as_str()), None),
-        Achar::Id(i) => (None, Some(*i)),
-    };
-    let mut tx = app.tx_da_clinica(clinica).await?;
-    let l: Tentativa = sqlx::query_as(
-        "with t as ( \
-           insert into entradas as e (clinica_id, chave) values ($1, $2) \
-           on conflict (clinica_id, chave) do update set em = now(), \
-             erros = case when e.presa_ate is not null or e.em < now() - interval '15 minutes' then 1 \
-                          else e.erros + 1 end, \
-             presa_ate = case when e.presa_ate is null and e.em >= now() - interval '15 minutes' \
-                                and e.erros + 1 >= $3 then now() + make_interval(secs => $4) end \
-           where e.presa_ate is null or e.presa_ate <= now() returning 1), \
-         limpa as ( \
-           delete from entradas where (clinica_id, chave) in ( \
-             select clinica_id, chave from entradas where em < now() - interval '1 day' and chave <> $2 \
-             limit 20 for update skip locked)) \
-         select exists (select 1 from t) as pode, u.id, u.senha_hash, f.ligado_em is not null as fator, \
-                coalesce(u.cargo = any (x.cargos), false) as exigido \
-         from (select 1) um left join usuarios u on (u.email = $5 or u.id = $6) and u.ativo \
-         left join fatores f on f.clinica_id = u.clinica_id and f.usuario_id = u.id \
-         left join fator_exigido x on x.clinica_id = u.clinica_id",
-    )
-    .bind(clinica)
-    .bind(chave.as_slice())
-    .bind(ERROS)
-    .bind(f64::from(PRESA_SEG))
-    .bind(email)
-    .bind(id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !l.pode {
-        let segundos: Option<i64> = sqlx::query_scalar(
-            "select greatest(1, ceil(extract(epoch from presa_ate - now())))::bigint from entradas where chave = $1",
-        )
-        .bind(chave.as_slice())
-        .fetch_optional(&mut *tx)
-        .await?
-        .flatten();
-        return Err(Erro::MuitasTentativas { segundos: segundos.unwrap_or(1) });
-    }
-    // Devolve a conexão antes da conta pesada da senha: na fila das 8h ela faria falta.
-    tx.commit().await?;
-    let (fator, exigido) = (l.fator, l.exigido);
-    Ok(l.id.zip(l.senha_hash).map(|(id, senha_hash)| Pessoa { id, senha_hash, fator, exigido }))
-}
-
-#[derive(sqlx::FromRow)]
-struct Tentativa {
-    pode: bool,
-    id: Option<Uuid>,
-    senha_hash: Option<String>,
-    fator: bool,
-    exigido: bool,
-}
-
-pub enum Achar {
-    Email(String),
-    Id(Uuid),
-}
-
-pub struct Pessoa {
-    pub id: Uuid,
-    pub senha_hash: String,
-    /// Já ligou o segundo fator.
-    pub fator: bool,
-    /// A clínica exige do cargo dela.
-    pub exigido: bool,
-}
 
 /// Sessão roubada não pode servir para descobrir a senha tentando sem parar: a trava é a mesma da entrada.
 pub async fn exige_senha(app: &App, s: &Sessao, senha: String) -> Resposta<String> {
     if senha.len() > SENHA_MAX {
         return Err(Erro::invalido("senha_errada", "A senha atual não confere."));
     }
-    let chave = resume(&s.email);
+    let chave = de_dentro(s.usuario);
     let p = tenta(app, s.clinica.id, &chave, &Achar::Id(s.usuario)).await?.ok_or(Erro::SemSessao)?;
     if !app.confere_dentro(senha, p.senha_hash.clone()).await? {
         return Err(Erro::invalido("senha_errada", "A senha atual não confere."));
@@ -114,7 +38,8 @@ pub async fn exige_senha(app: &App, s: &Sessao, senha: String) -> Resposta<Strin
 pub struct NovoPin {
     senha: String,
     pin: String,
-    /// Leva junto o certificado digital, que só abre com ele. Sem isto, o certificado trava.
+    /// Quem já tem PIN diz o de antes, ou prova que é ela em `/eu/prova`. O de
+    /// antes também leva o certificado digital, que só abre com ele. Sem isto, o certificado trava.
     pin_antigo: Option<String>,
 }
 
@@ -130,6 +55,9 @@ pub async fn pin(State(app): State<App>, Quem(s): Quem, Corpo(c): Corpo<NovoPin>
     };
     let novo = senha::embaralha(c.pin).await?;
     let mut tx = app.tx(&s).await?;
+    if c.pin_antigo.is_none() {
+        prova::para_o_pin(&mut tx, &s).await?;
+    }
     let n = sqlx::query(
         "with zera as (delete from entradas where chave = $4) \
          update usuarios set pin_hash = $2, pin_erros = 0, pin_preso_ate = null, versao = versao + 1 \
@@ -138,7 +66,7 @@ pub async fn pin(State(app): State<App>, Quem(s): Quem, Corpo(c): Corpo<NovoPin>
     .bind(s.usuario)
     .bind(&novo)
     .bind(atual)
-    .bind(resume(&s.email).as_slice())
+    .bind(de_dentro(s.usuario).as_slice())
     .execute(&mut *tx)
     .await?
     .rows_affected();
@@ -164,7 +92,7 @@ pub async fn senha(
     Quem(s): Quem,
     Corpo(c): Corpo<NovaSenha>,
 ) -> Resposta<StatusCode> {
-    exige_forte(&c.nova, &s.email)?;
+    exige_forte_de(&c.nova, &[&s.email, &s.nome, &s.clinica.nome])?;
     if c.nova == c.atual {
         return Err(Erro::invalido("senha_igual", "A senha nova precisa ser diferente da atual."));
     }
@@ -182,7 +110,7 @@ pub async fn senha(
     .bind(s.usuario)
     .bind(nova)
     .bind(atual)
-    .bind(resume(&s.email).as_slice())
+    .bind(de_dentro(s.usuario).as_slice())
     .bind(s.resumo_token.as_slice())
     .execute(&mut *tx)
     .await?
@@ -232,7 +160,8 @@ pub struct Provisoria {
 }
 
 /// Esqueceu a senha. Quem cuida da equipe dá uma provisória, com PIN, motivo e histórico. A pessoa cai de todas as
-/// telas, e o sistema pede que ela escolha a própria ao entrar. O PIN e o segundo fator dela continuam os mesmos.
+/// telas, e o sistema pede que ela escolha a própria ao entrar. O PIN e o segundo fator dela continuam os mesmos, e é com eles que
+/// quem assina diz depois que é ela: `prova.rs`.
 pub async fn da_provisoria(
     State(app): State<App>,
     Quem(s): Quem,
@@ -249,15 +178,23 @@ pub async fn da_provisoria(
     }
     app.exige_pin(&s, &c.pin).await?;
     // A conta pesada da senha fica fora da transação, e quem é a pessoa se confere de novo lá dentro.
-    exige_forte(&c.senha, "")?;
+    exige_forte_de(&c.senha, &[&s.clinica.nome])?;
     let nova = senha::embaralha(c.senha.clone()).await?;
     let mut tx = app.tx(&s).await?;
     tranca(&mut tx, &s).await?;
     let p = pega(&mut tx, id).await?.ok_or(Erro::NaoEncontrado)?;
     cuida_do_acesso(&s, &p)?;
-    exige_forte(&c.senha, &p.email)?;
+    exige_forte_de(&c.senha, &[&p.email, &p.nome, &s.clinica.nome])?;
+    // Quem ainda nem entrou não tem identidade a proteger: é a primeira senha, dada de novo.
+    let nova_aqui: bool = sqlx::query_scalar(
+        "select exists (select from senhas_provisorias where usuario_id = $1) and not exists (select from provas_pendentes where usuario_id = $1)",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let assina = p.tem_pin || !nova_aqui && p.permissoes().tem(Permissao::VerProntuario);
     sqlx::query(
-        "with zera as (delete from entradas where chave = $4), \
+        "with zera as (delete from entradas where conta = $4 or chave = any($6)), \
               fora as (delete from sessoes where usuario_id = $2), \
               passes as (delete from fator_passes where usuario_id = $2), \
               estranhos as (delete from aparelhos_confiaveis where usuario_id = $2), \
@@ -268,13 +205,18 @@ pub async fn da_provisoria(
     .bind(s.clinica.id)
     .bind(id)
     .bind(nova)
-    .bind(resume(&p.email).as_slice())
+    .bind(da_conta(&p.email).as_slice())
     .bind(s.usuario)
+    .bind(as_outras(&p.email, id))
     .execute(&mut *tx)
     .await?;
+    if assina {
+        prova::marca(&mut tx, s.clinica.id, id, s.usuario).await?;
+    }
     let detalhe = serde_json::json!({ "motivo": motivo });
     auditoria::registra(&mut tx, &s, "deu_senha", "usuario", Some(id), Some(detalhe)).await?;
-    avisa_da_conta(&mut tx, id, "senha_trocada").await?;
+    let chave = nucleo::novo_id().to_string();
+    avisa_pessoa(&mut tx, id, "senha_trocada", &chave, serde_json::json!({ "por": s.usuario }), 48).await?;
     publica(&mut tx, s.clinica.id, "sessao", id, 0).await?;
     tx.commit().await?;
     app.esquece_pessoa(s.clinica.id, id).await;

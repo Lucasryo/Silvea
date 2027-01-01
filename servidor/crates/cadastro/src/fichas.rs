@@ -16,7 +16,8 @@ use uuid::Uuid;
 use crate::{
     campos::{Campo, Tipo, arruma, c, confere_lugar, mudaram, vazios},
     comum::{Mudanca, registra, traduz},
-    profissionais::exige_conselho,
+    fuso,
+    profissionais::{antes_do_registro, com_motivo, conta_a_quem_atende, exige_conselho},
 };
 
 pub const DO_PACIENTE: &[Campo] = &[
@@ -283,6 +284,9 @@ pub async fn muda_profissional(
     Corpo(mut m): Corpo<Mudar>,
 ) -> Resposta<Json<Value>> {
     cuida(&s, id)?;
+    // Pedidos só quando muda o registro de quem assina.
+    let mut tira = |c: &str| m.campos.remove(c).and_then(|v| v.as_str().map(str::to_owned));
+    let (pin, motivo) = (tira("pin"), tira("motivo"));
     sem_nada(&m.campos)?;
     let lista = m.campos.remove("especialidades").map(|v| especialidades(&v)).transpose()?;
     let mut novos = arruma(DO_PROFISSIONAL, &m.campos)?;
@@ -293,6 +297,7 @@ pub async fn muda_profissional(
         }
         novos.insert("numero".into(), json!(n));
     }
+    let motivo = antes_do_registro(&app, &s, id, &novos, (pin.as_deref(), motivo.as_deref())).await?;
     novos.extend(lista.map(|l| ("especialidades".to_owned(), l)));
     let mut tx = app.tx(&s).await?;
     // A primeira gravação parte do que já estava escrito em `conselho`.
@@ -337,10 +342,13 @@ pub async fn muda_profissional(
         acao: "mudou",
         alvo: "profissional",
         id,
-        detalhe: json!({ "campos": campos }),
+        detalhe: com_motivo(json!({ "campos": campos }), motivo.as_deref()),
         avisa: None,
     };
     registra(&mut tx, &s, m).await?;
+    if motivo.is_some() {
+        conta_a_quem_atende(&mut tx, &s, id).await?;
+    }
     // O conselho diz a profissão, e ela vai na sessão: sem isto, a pessoa continuaria na de antes.
     let pessoa: Option<Uuid> = if antes["conselho"] == f["conselho"] {
         None
@@ -493,16 +501,28 @@ async fn grava_clinica(
         avisa: None,
     };
     registra(&mut tx, s, m).await?;
+    let (acertou, outro) = if antes["uf"] != f["uf"] || antes["ibge"] != f["ibge"] {
+        fuso::acerta(&mut tx, s).await?
+    } else {
+        (false, None)
+    };
     // O nome está na memória de cada servidor.
     let nome = antes["nome"] != f["nome"];
     if nome {
         publica(&mut tx, s.clinica.id, "cache", s.clinica.id, versao + 1).await?;
     }
     tx.commit().await?;
-    if nome {
+    if nome || acertou {
         app.esquece(s.clinica.id).await;
     }
-    Ok(Json(da_clinica(f)))
+    let mut f = da_clinica(f);
+    if acertou {
+        f["fuso_acertado"] = json!(true);
+    }
+    if let Some(z) = outro {
+        f["outro_fuso"] = json!(z);
+    }
+    Ok(Json(f))
 }
 
 #[cfg(test)]

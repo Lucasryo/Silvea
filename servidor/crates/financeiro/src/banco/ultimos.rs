@@ -24,7 +24,7 @@ use uuid::Uuid;
 use super::{Fim, MODULO, Veio, codigos, decide, fala, fecha, prende};
 use crate::{
     credito::{self, se_parte},
-    extrato,
+    extrato, mes,
     tipos::Hora,
 };
 use fala::{Banco, Caiu, Recusa};
@@ -281,8 +281,8 @@ pub async fn e_desta(State(app): State<App>, Quem(s): Quem, Corpo(d): Corpo<Dest
         return Err(Erro::conflito("pix_devolvido", "Este Pix foi devolvido, inteiro ou em parte."));
     }
     match fecha_esta(&app, &s, &d, &p, true).await {
-        // O dia em que caiu está num repasse já fechado: conta hoje.
-        Err(e) if e.regra() == Some("mes_fechado") => fecha_esta(&app, &s, &d, &p, false).await,
+        // O dia em que caiu está num mês já fechado: conta hoje.
+        Err(e) if mes::e_de_mes_fechado(&e) => fecha_esta(&app, &s, &d, &p, false).await,
         r => r,
     }
     .map(Json)

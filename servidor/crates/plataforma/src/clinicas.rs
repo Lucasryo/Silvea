@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::{
     Casa, areas as tipos,
+    assinatura::{aumento, trabalha::fecha_a_pagina},
     financeiro::ABERTAS,
     quem::{Atende, AtendeOuCobra, Papel, Quem},
     recursos::{Regua, hoje},
@@ -94,7 +95,9 @@ async fn em_dia(tx: &mut Tx, ids: &[Uuid]) -> Resposta<HashMap<Uuid, J<Value>>> 
            'sozinha', exists (select from assinaturas a where a.clinica_id = c.clinica_id and a.situacao in ('marcada', 'ativa', 'atrasada')), \
            'recusou', exists (select from assinaturas a where a.clinica_id = c.clinica_id and a.situacao = 'atrasada'), \
            'antes', case when v.n is not null then jsonb_build_object('meses', v.n, 'valor', v.valor, 'desde', v.desde) end, \
-           'chamados', (select count(*) from ajuda_chamados h where h.clinica_id = c.clinica_id and h.situacao in ('novo', 'andando'))) \
+           'chamados', (select count(*) from ajuda_chamados h where h.clinica_id = c.clinica_id and h.situacao in ('novo', 'andando')), \
+           'aumento', (select jsonb_build_object('para', u.para, 'em', u.vale_em, 'avisados', u.avisados) from assinatura_aumentos u \
+             where u.clinica_id = c.clinica_id and u.situacao = 'marcado')) \
          from contratos c left join velhas v on v.clinica_id = c.clinica_id \
            left join plataforma_faturas f on f.clinica_id = c.clinica_id and f.mes = date_trunc('month', $1::date)::date \
          where c.clinica_id = any($2)"
@@ -331,7 +334,8 @@ pub async fn cria(
             == 1;
     if criou {
         sqlx::query(
-            "insert into contratos (clinica_id, plano_id, area, responsavel, desde) values ($1, $2, $3, $4, (now() at time zone 'America/Sao_Paulo')::date)",
+            "insert into contratos (clinica_id, plano_id, area, responsavel, desde) \
+             values ($1, $2, $3, $4, (now() at time zone 'America/Sao_Paulo')::date)",
         )
         .bind(id)
         .bind(&n.plano)
@@ -472,7 +476,12 @@ pub async fn muda(
         return Err(Erro::invalido("dia_invalido", "Escolha um dia de 1 a 28, que todo mês tem."));
     }
 
+    if m.situacao.as_deref() == Some("encerrada") {
+        // A página de pagamento que ficou aberta morre lá fora antes: fechada a clínica, ninguém paga por ela.
+        fecha_a_pagina(&casa, id).await?;
+    }
     let mut tx = casa.tx().await?;
+    let pagava = aumento::paga_hoje(&mut tx, id).await?;
     let antes = uma(&mut tx, id).await?;
     let outro_plano = m.plano.as_ref().is_some_and(|p| *p != antes.plano_id);
     let outro_valor = m.valor.is_some_and(|v| Some(v).filter(|v| *v >= 0) != antes.valor);
@@ -493,7 +502,7 @@ pub async fn muda(
     // Encerrar não mexe no cartão: sem isto, a clínica fechada seguiria pagando todo mês.
     if m.situacao.as_deref() == Some("encerrada") && antes.situacao != "encerrada" {
         let cobra: bool = sqlx::query_scalar(
-            "select exists (select from assinaturas where clinica_id = $1 and situacao in ('marcada', 'ativa', 'atrasada'))",
+            "select exists (select from assinaturas where clinica_id = $1 and fora is not null and situacao <> 'cancelada')",
         )
         .bind(id)
         .fetch_one(&mut *tx)
@@ -520,6 +529,12 @@ pub async fn muda(
             m.situacao = era;
         }
     }
+    let espera = match pagava {
+        Some(de) if !outro_plano && (m.segue_o_plano || m.valor.is_some()) => {
+            subiria(&mut tx, id, &m, de).await?.map(|para| (de, para))
+        }
+        _ => None,
+    };
     let mudou = sqlx::query(
         "update contratos set plano_id = coalesce($3, plano_id), situacao = coalesce($4, situacao), por_cobranca = por_cobranca and $4::text is null, \
            passo = coalesce($5, passo), area = coalesce($6, area), responsavel = coalesce($7, responsavel), \
@@ -540,7 +555,7 @@ pub async fn muda(
     .bind(aviso)
     .bind(telefone)
     .bind(email)
-    .bind(m.valor)
+    .bind(m.valor.filter(|_| espera.is_none()))
     .bind(m.dia_vence)
     .execute(&mut *tx)
     .await
@@ -553,14 +568,24 @@ pub async fn muda(
         // O preço de quem assina quem cobra é o fornecedor: ele só muda se a clínica trocar de plano.
         sqlx::query(
             "update contratos k set limites_de_antes = '{}', leva_de_antes = '{}', \
-               valor = case when k.valor_de_antes and not exists (select from assinaturas a where a.clinica_id = k.clinica_id \
+               valor = case when k.valor_de_antes and not $2 and not exists (select from assinaturas a where a.clinica_id = k.clinica_id \
                  and a.fora is not null and a.situacao in ('marcada', 'ativa', 'atrasada')) then null else k.valor end \
              where k.clinica_id = $1",
         )
         .bind(id)
+        .bind(espera.is_some())
         .execute(&mut *tx)
         .await?;
     }
+    let aumento = match espera {
+        Some((de, para)) => aumento::marca(&mut tx, id, de, para, q.id).await?,
+        None => {
+            if outro_plano || (pagava.is_some() && (m.segue_o_plano || m.valor.is_some())) {
+                aumento::larga(&mut tx, id).await?;
+            }
+            Value::Null
+        }
+    };
     let c = uma(&mut tx, id).await?;
     if m.segue_o_plano || m.valor.is_some() || m.plano.is_some() {
         // O desconto sai do valor cheio: mensalidade menor do que ele ficaria negativa.
@@ -584,6 +609,9 @@ pub async fn muda(
     };
     let detalhe = json!({ "de": foto(&antes), "para": foto(&c) });
     historia(&mut tx, &q, "mudou_contrato", id, detalhe).await?;
+    if !aumento.is_null() {
+        historia(&mut tx, &q, "marcou_aumento", id, aumento).await?;
+    }
     // Suspender vale agora, em todos os servidores, e não daqui a um minuto.
     publica(&mut tx, id, "cache", id, c.versao).await?;
     if antes.plano_id != c.plano_id {
@@ -597,6 +625,24 @@ pub async fn muda(
     tx.commit().await?;
     casa.app.esquece(id).await;
     Ok(Json(r))
+}
+
+/// Mensalidade de quem já paga por fora não sobe na hora: o contrato fica no valor de antes até o dia avisado. Devolve o
+/// valor novo, quando ele é mais do que ela paga. Quem assina só muda em Assinaturas, e lá a regra é a mesma.
+async fn subiria(tx: &mut Tx, id: Uuid, m: &Mudar, pagava: i64) -> Resposta<Option<i64>> {
+    Ok(sqlx::query_scalar(
+        "select v.agora from contratos k join planos p on p.id = k.plano_id \
+           cross join lateral (select coalesce(case when $2::bigint is not null then nullif(greatest($2, -1), -1) \
+             when $3 and k.valor_de_antes then null else k.valor end, p.preco) + k.a_mais_valor as agora) v \
+         where k.clinica_id = $1 and v.agora > $4 \
+           and not exists (select from assinaturas a where a.clinica_id = k.clinica_id and a.situacao in ('marcada', 'ativa', 'atrasada'))",
+    )
+    .bind(id)
+    .bind(m.valor)
+    .bind(m.segue_o_plano)
+    .bind(pagava)
+    .fetch_optional(&mut **tx)
+    .await?)
 }
 
 #[derive(Deserialize)]

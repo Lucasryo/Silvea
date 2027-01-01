@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
-    avisos,
+    avisos, marcas,
     texto::{limpa, palavras},
 };
 
@@ -128,8 +128,35 @@ impl Catalogo {
         }
         let nome: Vec<_> =
             p.iter().filter(|w| !w.starts_with(|c: char| c.is_ascii_digit())).cloned().collect();
-        let leva = avisos::da_marca(&nome).and_then(|l| l.first().copied());
-        self.busca(leva.map_or_else(|| nome.join(" "), str::to_owned).as_str())
+        if let Some(l) = avisos::da_marca(&nome).and_then(|l| l.first().copied()) {
+            return self.busca(l);
+        }
+        self.da_marca(texto, false).map_or_else(|| self.busca(&nome.join(" ")), |(_, v)| v)
+    }
+
+    /// Os remédios do que a marca leva: primeiro os que levam tudo e só aquilo. Quem procura "Rivotril" quer clonazepam.
+    /// Com `so_ela`, ficam esses e mais nenhum: dipirona sozinha não é Dorflex, e não se oferece no lugar dele.
+    fn da_marca(&self, texto: &str, so_ela: bool) -> Option<(Value, Vec<&Remedio>)> {
+        let p = palavras(texto);
+        let (nome, m) = marcas::na_frente(&p).or_else(|| marcas::comeca_com(&p.join(" ")))?;
+        let leva: Vec<String> = m.leva.iter().map(|s| palavras(s).join(" ")).collect();
+        // A família vem junto na lista do catálogo e não é parte do remédio.
+        let sobra =
+            |r: &Remedio| r.substancias.iter().filter(|s| !leva.contains(s) && !avisos::e_familia(s)).count();
+        let falta = |r: &Remedio| leva.iter().filter(|s| !r.substancias.contains(s)).count();
+        let mut v: Vec<&Remedio> = self
+            .remedios
+            .iter()
+            .filter(|r| r.substancias.first().is_some_and(|s| leva.contains(s)) || falta(r) == 0)
+            .collect();
+        if so_ela {
+            v.retain(|r| falta(r) + sobra(r) == 0);
+        }
+        v.sort_by_key(|r| falta(r) + sobra(r));
+        v.truncate(20);
+        let mut letras = nome.chars();
+        let nome = letras.next().map(|c| c.to_uppercase().chain(letras).collect::<String>());
+        Some((json!({ "nome": nome, "substancias": m.leva }), v))
     }
 }
 
@@ -165,7 +192,12 @@ pub async fn busca(State(app): State<App>, Quem(s): Quem, Busca(p): Busca<Procur
     let c = do_banco(&app, &s).await?;
     // Ninguém digita nome de remédio com mais de 80 letras.
     let texto: String = p.busca.chars().take(80).collect();
-    Ok(Json(json!({ "itens": c.busca(&texto) })))
+    let itens = c.busca(&texto);
+    let marca = if itens.is_empty() { c.da_marca(&texto, true) } else { None };
+    Ok(Json(match marca {
+        Some((marca, itens)) => json!({ "itens": itens, "marca": marca }),
+        None => json!({ "itens": itens, "marca": null }),
+    }))
 }
 
 #[cfg(test)]
@@ -215,6 +247,23 @@ pub mod testes {
         assert_eq!(nomes("amox 875"), ["Amoxicilina com clavulanato 875 mg"]);
         assert!(nomes("micina").is_empty());
         assert_eq!(nomes("").len(), 10);
+    }
+
+    /// Quem receita pela marca não recebe um pedaço dela: Dorflex leva dipirona, e dipirona não é Dorflex.
+    #[test]
+    fn marca_de_mistura_nao_oferece_um_componente_so() {
+        let c = exemplo();
+        let nomes = |b: &str| {
+            let (marca, v) = c.da_marca(b, true).unwrap();
+            (marca["substancias"].as_array().unwrap().len(), v.iter().map(|r| &*r.nome).collect::<Vec<_>>())
+        };
+        assert_eq!(nomes("Zoloft"), (1, vec!["Sertralina 50 mg"]));
+        assert_eq!(nomes("Clavulin"), (2, vec!["Amoxicilina com clavulanato 875 mg"]));
+        assert_eq!(nomes("Dorflex"), (3, vec![]));
+        assert_eq!(nomes("Tandrilax"), (4, vec![]));
+        assert_eq!(nomes("Tylenol"), (1, vec!["Paracetamol 500 mg"]));
+        // A dúvida sobre o remédio quer a lista larga, para avisar da alergia a qualquer parte.
+        assert_eq!(c.da_marca("Dorflex", false).unwrap().1.len(), 1);
     }
 
     #[test]

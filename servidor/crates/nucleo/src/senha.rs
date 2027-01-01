@@ -16,7 +16,7 @@ use argon2::{
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use crate::{App, Erro, Resposta, Sessao, erro::espera_de_gente, fator::PRESAS};
+use crate::{App, Erro, Resposta, Sessao, correio::avisa_pessoa, erro::espera_de_gente, fator::PRESAS};
 
 /// Mínimo recomendado pela OWASP para Argon2id: 19 MiB, 2 voltas, 1 linha.
 fn argon() -> Resposta<Argon2<'static>> {
@@ -27,9 +27,127 @@ fn argon() -> Resposta<Argon2<'static>> {
 pub const SENHA_MAX: usize = 200;
 const SENHA_MIN: usize = 10;
 
+/// O que a pessoa usaria sem pensar: o nome, o e-mail e as palavras de sempre não contam como senha. O que sobra precisa
+/// ter pelo menos isto.
+const SOBRA_MIN: usize = 6;
+/// Os vizinhos do teclado e da ordem: andar por eles é repetir.
+const FILEIRAS: &[&str] =
+    &["01234567890", "abcdefghijklmnopqrstuvwxyz", "qwertyuiop", "asdfghjkl", "zxcvbnm"];
+
+/// A mesma lista que a tela lê, com a origem e a licença dentro dela.
+#[derive(serde::Deserialize)]
+struct Comuns {
+    palavras: Vec<String>,
+    #[cfg(test)]
+    fracas: Vec<String>,
+    #[cfg(test)]
+    fortes: Vec<String>,
+}
+static COMUNS: std::sync::LazyLock<Comuns> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../../web/src/acesso/senhas-comuns.json"))
+        .unwrap_or_else(|_| unreachable!("a lista vai junto com o programa, e o teste a lê"))
+});
+
+/// Uma letra por letra: minúscula e sem acento, para `Falcão` e `falcao` serem a mesma palavra.
+fn simples(c: char) -> char {
+    match c.to_lowercase().next().unwrap_or(c) {
+        'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ç' => 'c',
+        'ñ' => 'n',
+        c => c,
+    }
+}
+/// `S3nh4` é `senha`.
+fn sem_disfarce(c: char) -> char {
+    match c {
+        '0' => 'o',
+        '1' | '!' => 'i',
+        '3' => 'e',
+        '4' | '@' => 'a',
+        '5' | '$' => 's',
+        '7' => 't',
+        c => c,
+    }
+}
+
+/// Quantas letras sobram sem as palavras fáceis, as sequências e as repetições.
+fn sobra(senha: &str, nomes: &[&str]) -> usize {
+    let t: Vec<char> =
+        senha.chars().map(simples).filter(|c| c.is_alphanumeric() || sem_disfarce(*c) != *c).collect();
+    let n = t.len();
+    // Só número é data, telefone ou documento.
+    if !t.iter().any(|c| c.is_alphabetic()) {
+        return 0;
+    }
+    if let Some(p) = (1..=n / 2).find(|p| (*p..n).all(|i| t[i] == t[i - p])) {
+        return sobra_de(&t[..p], nomes);
+    }
+    sobra_de(&t, nomes)
+}
+fn sobra_de(t: &[char], nomes: &[&str]) -> usize {
+    let lido: Vec<char> = t.iter().copied().map(sem_disfarce).collect();
+    let mut palavras: Vec<Vec<char>> = COMUNS.palavras.iter().map(|p| p.chars().collect()).collect();
+    for nome in nomes {
+        let limpo: Vec<char> = nome.chars().map(simples).collect();
+        palavras.extend(limpo.split(|c| !c.is_alphanumeric()).filter(|p| p.len() > 3).map(<[char]>::to_vec));
+    }
+    palavras.sort_by_key(|p| std::cmp::Reverse(p.len()));
+    let mut fica = vec![true; t.len()];
+    // O ano, que quase todo mundo põe no fim.
+    for i in 0..t.len().saturating_sub(3) {
+        if matches!(t[i..i + 4], ['1', '9', d, u] | ['2', '0', d, u] if d.is_ascii_digit() && u.is_ascii_digit())
+        {
+            fica[i..i + 4].fill(false);
+        }
+    }
+    for p in &palavras {
+        let mut i = 0;
+        while i + p.len() <= t.len() {
+            if fica[i..i + p.len()].iter().all(|f| *f) && (lido[i..].starts_with(p) || t[i..].starts_with(p))
+            {
+                fica[i..i + p.len()].fill(false);
+                i += p.len();
+            } else {
+                i += 1;
+            }
+        }
+    }
+    // O passo de uma letra para a seguinte: a mesma, a do lado para a frente ou a do lado para trás. Dois passos iguais
+    // seguidos já são sequência, e a letra não conta.
+    let passo = |i: usize| -> Option<(usize, i32)> {
+        if i == 0 || !fica[i] || !fica[i - 1] {
+            return None;
+        }
+        if t[i] == t[i - 1] {
+            return Some((0, 0));
+        }
+        FILEIRAS.iter().enumerate().find_map(|(f, l)| {
+            let d = i32::try_from(l.find(t[i])?).ok()? - i32::try_from(l.find(t[i - 1])?).ok()?;
+            (d.abs() == 1).then_some((f, d))
+        })
+    };
+    (0..t.len())
+        .filter(|i| fica[*i] && !(*i > 0 && passo(*i).is_some() && passo(*i) == passo(*i - 1)))
+        .count()
+}
+
+/// A senha de quem só tem o e-mail a comparar.
+///
 /// # Errors
-/// `senha_fraca` quando é curta, longa demais ou igual ao e-mail.
+/// As mesmas de [`exige_forte_de`].
 pub fn exige_forte(senha: &str, email: &str) -> Resposta<()> {
+    exige_forte_de(senha, &[email])
+}
+
+/// `nomes` é o que um estranho tentaria primeiro: o e-mail, o nome da pessoa e o da clínica.
+///
+/// # Errors
+/// `senha_fraca` quando é curta, longa demais ou fácil de adivinhar.
+pub fn exige_forte_de(senha: &str, nomes: &[&str]) -> Resposta<()> {
     let n = senha.chars().count();
     if n < SENHA_MIN || senha.len() > SENHA_MAX {
         return Err(Erro::invalido(
@@ -37,8 +155,11 @@ pub fn exige_forte(senha: &str, email: &str) -> Resposta<()> {
             format!("Use uma senha com pelo menos {SENHA_MIN} letras."),
         ));
     }
-    if senha.eq_ignore_ascii_case(email) || senha.chars().all(|c| senha.starts_with(c)) {
-        return Err(Erro::invalido("senha_fraca", "Esta senha é fácil demais. Tente uma frase curta."));
+    if sobra(senha, nomes) < SOBRA_MIN {
+        return Err(Erro::invalido(
+            "senha_fraca",
+            "Fácil de adivinhar. Tente uma frase curta, sem o seu nome nem o da clínica.",
+        ));
     }
     Ok(())
 }
@@ -248,22 +369,41 @@ impl App {
         let guardado = guardado.ok_or_else(|| Erro::invalido("sem_pin", "Crie seu PIN antes de assinar."))?;
         tx.commit().await?;
         if pin.len() > 6 || !self.confere_dentro(pin.to_owned(), guardado).await? {
+            if prendeu.is_some() {
+                // Errado cinco vezes pode não ser ela: a pessoa fica sabendo, uma vez por dia.
+                let mut tx = self.tx(s).await?;
+                let dia = time::OffsetDateTime::now_utc().date();
+                avisa_pessoa(
+                    &mut tx,
+                    s.usuario,
+                    "tentativas",
+                    &format!("pin {dia}"),
+                    serde_json::json!({ "de": "pin" }),
+                    24,
+                )
+                .await?;
+                tx.commit().await?;
+            }
             return Err(Erro::invalido(
                 "pin_errado",
                 prendeu.map_or_else(
                     || "O PIN não confere.".to_owned(),
                     |s| {
                         let espera = espera_de_gente(s);
-                        format!("O PIN não confere. Foram cinco erros: espere {espera}, ou troque o PIN na sua conta, com a sua senha.")
+                        format!("O PIN não confere. Foram cinco erros: espere {espera}, ou confirme na sua conta que é você e escolha outro.")
                     },
                 ),
             ));
         }
         let mut tx = self.tx(s).await?;
-        sqlx::query("update usuarios set pin_erros = 0, pin_preso_ate = null where id = $1")
-            .bind(s.usuario)
-            .execute(&mut *tx)
-            .await?;
+        // O PIN de antes é a prova de que é ela: o que estava esperando deixa de esperar.
+        sqlx::query(
+            "with provou as (delete from provas_pendentes where usuario_id = $1) \
+             update usuarios set pin_erros = 0, pin_preso_ate = null where id = $1",
+        )
+        .bind(s.usuario)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         Ok(())
     }
@@ -288,5 +428,17 @@ mod testes {
         assert!(exige_forte("aaaaaaaaaaaa", "a@b").is_err());
         assert!(exige_forte("Pessoa@lumiar.exemplo", "pessoa@lumiar.exemplo").is_err());
         assert!(exige_forte("café com pão", "a@b").is_ok());
+    }
+
+    /// A tela faz a mesma conta, com a mesma lista e os mesmos exemplos: `senha.test.ts`.
+    #[test]
+    fn senha_comum_sequencia_e_nome_nao_passam() {
+        let nomes = ["marina@lumiar.exemplo", "Dra. Marina Falcão", "Clínica Lumiar"];
+        for s in &COMUNS.fracas {
+            assert!(exige_forte_de(s, &nomes).is_err(), "passou: {s} ({})", sobra(s, &nomes));
+        }
+        for s in &COMUNS.fortes {
+            assert!(exige_forte_de(s, &nomes).is_ok(), "não passou: {s} ({})", sobra(s, &nomes));
+        }
     }
 }

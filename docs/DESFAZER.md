@@ -8,6 +8,7 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 - Nada se apaga. Dinheiro, estoque, recado e chamada ficam guardados como desfeitos, com quem, quando e por quê. O próprio desfazer é um passo, e se refaz.
 - O que veio depois sobre a mesma coisa volta junto, com a frase na prévia. Se uma parte não pode voltar, nada volta, e a tela mostra o caminho.
 - Prévia velha não executa: volta 409 com a prévia nova.
+- O antes e o depois de cada linha ficam guardados por dois anos (`guarda_do_desfazer()`, na migração 0180). Passou disso, o passo continua no Histórico, com quem, quando e o quê, e a prévia diz que o prazo acabou. A auditoria não tem prazo.
 - E-mail que já saiu não volta. Desfez o horário depois disso, o paciente recebe outro, dizendo como ficou. Desfez em até dois minutos, não sai nenhum.
 
 ## Quem pode
@@ -86,7 +87,7 @@ Por lei, o que foi encerrado ou assinado não se apaga.
 | Abrir atendimento | `atendimento.abriu_atendimento` | Motivo | O atendimento sai, e a pessoa volta para a fila | | Já há texto: leve para a pessoa certa |
 | Levar o rascunho para a pessoa certa | `atendimento.mudou_de_paciente` | Motivo | Texto, marcas, exame, medidas, a parte da arcada marcada nele nas duas bocas, a vacina, a prevenção, o tratamento e a alergia registrados nele, receita em rascunho, orçamento cancelado e os dois horários | As versões das duas arcadas, e a alergia retirada na ficha de antes | Já encerrado |
 | Encerrar | `atendimento.encerrou_atendimento` | Forte | Nada | Tudo | Sempre: adendo, ou marcar como registrada no paciente errado |
-| Marcar como registrada no paciente errado | `atendimento.marcou_engano` | Forte | Volta para a linha do paciente, sem a marca, o encaixe que nasceu ao encerrar volta ao dia e ao que falta receber, a arcada volta a ter o que foi marcado nele, e a sessão do pacote volta a contar | Texto, assinatura e resumo nunca mudam. Marcar não mexe no dinheiro já recebido | |
+| Marcar como registrada no paciente errado | `atendimento.marcou_engano` | Forte | Volta para a linha do paciente, sem a marca, o encaixe que nasceu ao encerrar volta ao dia e ao que falta receber, a arcada volta a ter o que foi marcado nele, e a sessão do pacote volta a contar | Texto, assinatura e resumo nunca mudam. Marcar não mexe no dinheiro já recebido. O papel assinado com certificado continua cancelado, e o registro sai para assinar à mão | |
 | Registrar alergia | `paciente.registrou_alergia` | Motivo | Sai da ficha | A história de que foi registrada e retirada | |
 | Retirar alergia | `paciente.retirou_alergia` | Leve | Volta para a ficha e para os avisos | | Já foi registrada de novo |
 | Guardar que perguntou e não tem alergia | `paciente.perguntou_alergia` | Leve | A ficha volta a pedir para perguntar | | |
@@ -166,7 +167,7 @@ Por lei, o que foi encerrado ou assinado não se apaga.
 | Conferir aviso | `aviso.conferiu_aviso` | Leve | Volta para a lista | | |
 
 ## Dinheiro
-Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volta sozinho: reabra o mês, ou acerte no seguinte.
+Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volta sozinho: reabra o mês, ou acerte no seguinte. O mês do caixa fechado também segura: o que muda o dinheiro dele pede para reabrir antes.
 
 | Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
 |---|---|---|---|---|---|
@@ -191,11 +192,16 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Guardar a taxa combinada | `extrato.combinou` | Leve | A taxa de antes | | |
 | Conferir a gaveta | `caixa.conferiu_gaveta` | Leve | A conta sai da folha do dia, e a anterior volta | | |
 | Cancelar | `caixa.cancelou` | Forte | O lançamento volta como estava, e as próximas que saíram junto também | | Mês fechado |
+| Cancelar pagamento de um mês do caixa já fechado | `caixa.acertou` | Forte | As devoluções que nasceram no mês aberto ficam canceladas, e o pagamento volta a valer inteiro | As linhas, riscadas. O mês fechado não muda nem na ida nem na volta | O mês da devolução também já fechou: reabra antes |
+| Fechar o mês do caixa | `caixa.fechou_mes` | Forte | O mês reabre, com o motivo, como em Reabrir | O fechamento, na lista dos reabertos | Refazer não há: a conta pode ser outra, e fecha-se de novo |
+| Reabrir o mês do caixa | `caixa.reabriu_mes` | Motivo | Nada | Tudo | Sempre: feche de novo, conferindo a sobra |
+| Marcar como lançado no Receita Saúde | `receita_saude.lancou` | Leve | Volta a faltar, ou volta a marca de antes | O que foi lançado na Receita: lá, quem cancela é a pessoa | |
+| Tirar a marca do Receita Saúde | `receita_saude.tirou` | Leve | A marca volta, com o dia e o valor | | |
 | Devolver, tudo ou parte | `caixa.devolveu` | Forte | A devolução fica cancelada, e o pagamento volta a valer inteiro | As duas linhas | Mês fechado |
 | Corrigir a forma ou a taxa | `caixa.trocou_a_forma` | Motivo | A forma e a taxa de antes | | Mês fechado |
 | Dividir em formas | `caixa.dividiu` | Motivo | As partes saem, e fica o pagamento único | | Uma parte já foi devolvida |
 | Usar o crédito numa conta | `caixa.usou_credito` | Motivo | A conta volta a ficar aberta, e o crédito volta para a pessoa | | Mês fechado. Já devolvido |
-| Dar desconto | `caixa.deu_desconto` | Forte | O valor de antes, na conta e em quem atendeu | | Já recebido: devolva a diferença |
+| Dar desconto | `caixa.deu_desconto` | Forte | O valor de antes, na conta e em quem atendeu | | Já recebido: desfaça o recebimento antes, ou devolva a diferença |
 | Lançar atendimento | `producao.lancou` | Motivo | O atendimento lançado fica cancelado | A linha, riscada | Mês fechado |
 | Levar à conta o que ficou de fora | `producao.contou` | Leve | Os atendimentos voltam para a lista do que ficou fora da conta | As linhas, riscadas. O serviço criado na tabela | Mês fechado |
 | Mudar atendimento lançado | `producao.mudou` | Motivo | Como era antes | | Mês fechado |
@@ -230,7 +236,10 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Passar fichas a particular, pelo texto | `convenio.fez_particular` | Leve | As fichas voltam ao texto que tinham | | Uma das fichas trocou de convênio depois: volte essa antes |
 | Convênio não paga este tipo | `tipo.nao_cobra` | Leve | A pergunta volta | | |
 | Guias entregues ao convênio | `convenio.enviou` | Leve | Voltam a esperar envio | O que o convênio já recebeu | |
-| Pagamento do convênio | `convenio.recebeu` | Forte | A entrada sai do caixa, e os atendimentos voltam a esperar. A que veio do extrato fica | O lançamento, riscado | Mês fechado |
+| Pagamento do convênio | `convenio.recebeu` | Forte | A entrada sai do caixa, com o imposto retido, e os atendimentos voltam a esperar. A que veio do extrato fica | O lançamento, riscado | Mês fechado |
+| Guia do convênio: escrever por cima de um campo | `guia.preencheu` | Leve | Os campos de antes | O que já foi digitado no portal e o papel que saiu | |
+| Guia digitada no portal da operadora, ou de volta à lista | `guia.digitou`, `guia.nao_digitou` | Leve | A marca de antes | O que já foi digitado no portal | |
+| Ocupação (CBO) de quem atende | `guia.disse_ocupacao` | Leve | A de antes | As guias que já saíram | |
 | Recusa do convênio | `convenio.negou` | Leve | Os atendimentos voltam para onde estavam, e a recusa sai da fila | | |
 | Passos da recusa | `glosa.corrigiu`, `glosa.recorreu`, `glosa.perdeu`, `glosa.reabriu` | Leve | O passo de antes | A carta que já saiu | |
 | Dinheiro recuperado do convênio | `glosa.recuperou` | Forte | A entrada sai do caixa, e a recusa volta à fila | O lançamento, riscado | Mês fechado |
@@ -296,7 +305,7 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | Ação | Nome | Peso | O que volta | O que fica | Quando não dá, e o que fazer |
 |---|---|---|---|---|---|
 | Incluir pessoa | `usuario.criou_pessoa` | Motivo | Perde o acesso na hora | O cadastro e o que ela já fez | |
-| Mudar cargo, permissão, ou desligar | `usuario.mudou_acesso` | Forte | O acesso de antes, com a mesma senha | Ela entra de novo | O próprio acesso, ou o de quem manda sem ser gerente: peça a outra pessoa |
+| Mudar cargo, permissão, ou desligar | `usuario.mudou_acesso` | Forte | O acesso de antes, com a mesma senha | Ela entra de novo. Chave, IA, calendário, aviso para fora e Ponte que pararam com a saída não voltam: faça outros | O próprio acesso, ou o de quem manda sem ser gerente: peça a outra pessoa |
 | Mudar o nome | `usuario.mudou_nome` | Leve | O nome de antes | | |
 | Módulo | `modulo.mudou_modulo` | Leve | Ligado, desligado ou em teste, como antes | O que foi feito com ele | Outro módulo depende: mude aquele antes |
 | Área do profissional | `profissional.mudou_area` | Leve | A área de antes | | |
@@ -368,7 +377,13 @@ Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`
 | `POST /entrar/esqueci` | Só manda um link para o e-mail da pessoa. Nada muda até ela usar. |
 | `POST /entrar/nova-senha` | Segredo não se guarda para voltar. Peça outro link e troque de novo. |
 | `POST /teste/visto` | Só guarda que a gerência viu o prazo do teste. |
+| `PUT /primeiros-passos` | São as três respostas do primeiro dia. Responda de novo na mesma tela. |
+| `POST /primeiros-passos/visto` | Só tira o cartão da tela de quem tocou. |
+| `POST /cartas/parar` | Só para as cartas dos primeiros dias. Os avisos da conta continuam. |
 | `POST /sair` | Para voltar, entre de novo. |
+| `POST /eu/prova` | É a pessoa dizendo que é ela. Vale quinze minutos na tela e acaba sozinho. |
+| `POST /eu/prova/esperar` | A espera acaba sozinha em um dia. Quem acha o PIN antigo cancela na hora, ao confirmar. |
+| `POST /eu/avisos/vistos` | Só marca que a pessoa leu. O aviso continua na lista por sessenta dias. |
 | `PUT /eu/pin` | Segredo não se guarda para voltar. Troque de novo. |
 | `PUT /eu/senha` | Segredo não se guarda para voltar. Troque de novo. |
 | `POST /eu/conferir` | Só destrava a tela. Não muda nada da clínica. |
@@ -419,6 +434,7 @@ Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`
 | `DELETE /plataforma/canais/{id}` | É do painel da Silvea, fora de qualquer clínica. Põe o canal de novo. Fica no histórico de lá. |
 | `POST /plataforma/canais/{id}/provar` | É do painel da Silvea, fora de qualquer clínica. Só manda um aviso de teste. |
 | `POST /plataforma/exportar` | É do painel da Silvea, fora de qualquer clínica. Não muda nada, e fica escrito quem levou o quê. |
+| `POST /plataforma/registros-de-conselho/{clinica}/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela marca de novo, e fica no histórico de lá. |
 | `DELETE /plataforma/sessoes/outras` | É do painel da Silvea, fora de qualquer clínica. Quem caiu entra de novo. |
 | `DELETE /plataforma/sessoes/{id}` | É do painel da Silvea, fora de qualquer clínica. Quem caiu entra de novo. |
 | `POST /plataforma/chaves` | É do painel da Silvea, fora de qualquer clínica. Cortar a chave é a volta. |
@@ -440,12 +456,16 @@ Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`
 | `PUT /plataforma/provedores/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo. A senha apagada se cola outra vez. Fica no histórico de lá. |
 | `PUT /plataforma/provedores/cobranca` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo. A chave apagada se cola outra vez. Fica no histórico de lá. |
 | `POST /plataforma/provedores/cobranca/provar` | É do painel da Silvea, fora de qualquer clínica. Só pergunta se a chave serve. |
-| `POST /plataforma/clinicas/{id}/assinatura` | É do painel da Silvea, fora de qualquer clínica. Marcar leitura se desfaz na mesma tela, e o valor se muda de novo. Parar de cobrar não volta: a clínica assina outra vez. Fica no histórico de lá. |
+| `POST /plataforma/clinicas/{id}/assinatura` | É do painel da Silvea, fora de qualquer clínica. Marcar leitura se desfaz na mesma tela, e o valor se muda de novo. Parar de cobrar não volta: a clínica assina outra vez. Devolver também não volta, e por isso pede o código e o motivo. Desistir do aumento é na mesma tela. Fica no histórico de lá. |
 | `POST /plataforma/cupons` | É do painel da Silvea, fora de qualquer clínica. Parar o cupom é a volta: quem já digitou continua com ele. Fica no histórico de lá. |
 | `PUT /plataforma/cupons/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
 | `PUT /plataforma/banners/{lugar}` | É do painel da Silvea, fora de qualquer clínica. Desligar é a volta. Fica no histórico de lá. |
 | `POST /plataforma/ligacoes/{id}/parar` | É do painel da Silvea, fora de qualquer clínica. Voltar é a volta, e a fila anda de onde parou. Fica no histórico de lá. |
 | `POST /plataforma/ligacoes/{id}/voltar` | É do painel da Silvea, fora de qualquer clínica. Parar é a volta. Fica no histórico de lá. |
+| `PUT /plataforma/clinicas/{id}/email` | É do painel da Silvea, fora de qualquer clínica. A mesma tela corrige de novo, com outro código. Os dois endereços recebem o aviso, e fica no histórico de lá. |
+| `PUT /plataforma/notas/{clinica}/{mes}` | É do painel da Silvea, fora de qualquer clínica. A mesma tela troca ou tira o número. Fica no histórico de lá. |
+| `DELETE /plataforma/abertura/interesses/{id}` | É do painel da Silvea, fora de qualquer clínica. Não volta: a pessoa deixa o e-mail no site outra vez. |
+| `POST /interesse` | Só guarda um e-mail para avisar. Quem quiser sair pede à Silvea, que tira no painel. |
 | `PUT /plataforma/abertura/porta` | É do painel da Silvea, fora de qualquer clínica. A própria tela fecha e abre de novo, e fica no histórico de lá. |
 | `POST /plataforma/abertura/convites` | É do painel da Silvea, fora de qualquer clínica. Cortar o convite é a volta. Fica no histórico de lá. |
 | `DELETE /plataforma/abertura/convites/{id}` | É do painel da Silvea, fora de qualquer clínica. Cortado não volta: cria outro. A clínica que já nasceu dele continua. |
@@ -459,6 +479,8 @@ Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`
 | `POST /abertura/criar` | A clínica nasce. O painel suspende ou encerra, e o histórico dela começa ali. |
 | `POST /abertura/achar` | Só manda um e-mail a quem já entra na clínica. |
 | `POST /abertura/pedido` | Só avisa a Silvea. Recusar tira da fila. |
+| `PUT /assinatura/nota` | A própria tela troca de novo, e fica no histórico. |
+| `PUT /assinatura/email` | Corrigir de novo é na mesma tela, enquanto ninguém confirmou. Depois, a Silvea corrige pelo painel. |
 | `POST /assinatura/pagar` | Só abre a página de pagamento. Saiu sem pagar, nada acontece. |
 | `POST /assinatura/conferir` | Só pergunta se o pagamento entrou. |
 | `POST /assinatura/mudar/conta` | Só faz a conta da troca de plano. |
@@ -502,6 +524,8 @@ Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`
 | `POST /alergias/{id}/conferir` | A própria tela liga e desliga. |
 | `POST /pacientes/{id}/levar` | Só copia para um arquivo. Fica no histórico quem levou. |
 | `POST /levar` | Só copia para um arquivo. Fica no histórico quem levou. |
+| `POST /levar/senhas/{id}` | Só mostra a senha. Fica no histórico quem viu. |
+| `PUT /clinica/fuso` | Escolha a hora de antes na mesma tela: o que está marcado volta junto. |
 | `POST /contador` | Só copia para um arquivo. Fica no histórico quem levou. |
 | `POST /entrar/ligar` | Segredo não se guarda para voltar. A pessoa liga e desliga na conta dela. |
 | `POST /entrar/codigo` | Entrar não muda nada da clínica. |

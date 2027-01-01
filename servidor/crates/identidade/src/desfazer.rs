@@ -109,6 +109,9 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/eu/pin", Sem("Segredo não se guarda para voltar. Troque de novo.")),
     ("PUT", "/eu/senha", Sem("Segredo não se guarda para voltar. Troque de novo.")),
     ("POST", "/eu/conferir", Sem("Só destrava a tela. Não muda nada da clínica.")),
+    ("POST", "/eu/prova", Sem("A pessoa só diz que é ela. Não muda nada da clínica.")),
+    ("POST", "/eu/prova/esperar", Sem("Dizer o PIN de antes, ao assinar ou na conta, acaba com a espera.")),
+    ("POST", "/eu/avisos/vistos", Sem("Só diz que a pessoa leu. O aviso continua na lista.")),
     ("PUT", "/modulos/{id}", Passo(&["modulo.mudou_modulo"])),
     (
         "POST",
@@ -134,6 +137,13 @@ const ROTAS: &[(&str, &str, Rota)] = &[
         "/teste/visto",
         Sem("Só diz à Silvea que o prazo do teste foi visto. Não muda nada da clínica."),
     ),
+    (
+        "PUT",
+        "/primeiros-passos",
+        Sem("São as três respostas do primeiro dia. Responda de novo quando quiser."),
+    ),
+    ("POST", "/primeiros-passos/visto", Sem("Só tira o cartão da tela de quem tocou.")),
+    ("POST", "/cartas/parar", Sem("Só para as cartas dos primeiros dias. Os avisos da conta continuam.")),
     ("POST", "/entrar/codigo", Sem("Entrar não muda nada da clínica.")),
     ("POST", "/eu/fator", Sem(FATOR)),
     ("POST", "/eu/fator/confirmar", Sem(FATOR)),

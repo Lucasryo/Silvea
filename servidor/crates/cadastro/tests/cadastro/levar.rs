@@ -16,7 +16,9 @@ async fn zip(b: &Banca, casa: usize) -> std::collections::BTreeMap<String, Strin
     assert_eq!(st, S::OK, "{}", String::from_utf8_lossy(&v));
     assert_eq!(h["content-type"], "application/zip");
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(v)).unwrap();
-    (0..z.len())
+    let abertas: Vec<usize> = (0..z.len()).filter(|i| !z.by_index_raw(*i).unwrap().encrypted()).collect();
+    abertas
+        .into_iter()
         .map(|i| {
             let mut a = z.by_index(i).unwrap();
             let mut t = String::new();
@@ -121,8 +123,12 @@ async fn a_clinica_leva_o_que_e_dela(dono: PgPool) {
     let tudo: String = z.values().cloned().collect();
     assert!(!tudo.contains(&c.id.to_string()) || !z.contains_key("sessoes.csv"));
     assert!(!tudo.contains(&b.casas[1].paciente.to_string()), "nada da casa ao lado");
-    // Gerência não lê prontuário, e o papel diz isso.
-    assert!(!z.contains_key("alergias.csv") && z["LEIA-ME.txt"].contains("- alergias\r\n"));
+    // Gerência não lê prontuário: ele sai fechado, e o papel diz com quem está a senha.
+    let leia = &z["LEIA-ME.txt"];
+    assert!(
+        !z.contains_key("alergias.csv") && leia.contains("- pasta prontuario: a senha está com "),
+        "{leia}"
+    );
     // Com o acesso dado, vai.
     sqlx::query("update usuarios set permissoes_mais = 1 << 6 where id = $1")
         .bind(c.pessoas[&G].id)
@@ -283,4 +289,151 @@ async fn quem_baixa_devagar_nao_tranca_a_vizinha(dono: PgPool) {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     panic!("a vaga não voltou");
+}
+
+/// O que saiu fechado, aberto com a senha.
+fn abre(v: &[u8], pasta: &str, senha: &str) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(v)).unwrap();
+    (0..z.len())
+        .filter_map(|i| {
+            let fechada = z.by_index_raw(i).unwrap();
+            let nome = fechada.name().unwrap().into_owned();
+            let e_dela = fechada.encrypted() && nome.starts_with(pasta);
+            drop(fechada);
+            e_dela.then(|| {
+                let mut b = vec![];
+                z.by_index_decrypt(i, senha.as_bytes()).unwrap().read_to_end(&mut b).unwrap();
+                (nome, b)
+            })
+        })
+        .collect()
+}
+
+/// Levar tudo não depende de a gerência ler prontuário, nem dá a ela esse acesso: a senha fica com quem atende.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_prontuario_sai_fechado_para_quem_nao_o_le(dono: PgPool) {
+    let _fila = FILA.lock().await;
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    sqlx::query("insert into alergias (clinica_id, id, paciente_id, substancia, gravidade, registrada_por) values ($1, gen_random_uuid(), $2, 'Penicilina', 'grave', $3)")
+        .bind(c.id).bind(c.paciente).bind(c.pessoas[&P].id).execute(&b.dono).await.unwrap();
+    aviso_de_alergia(&b).await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "insert into anexos (clinica_id, id, paciente_id, tipo, titulo, formato, tamanho, pedacos, sha256, situacao, enviado_por) \
+           values ('{0}', '{0}', '{1}', 'exame', 'Exame da Nair', 'pdf', 9, 2, sha256('x'), 'subindo', '{2}'); \
+         insert into anexo_pedacos (clinica_id, anexo_id, n, bytes) values ('{0}', '{0}', 0, '%PDF-'), ('{0}', '{0}', 1, 'fim!'); \
+         update anexos set situacao = 'pronto' where id = '{0}'",
+        c.id, c.paciente, c.pessoas[&P].id
+    )))
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    // Encerrada ou só para leitura, ela leva do mesmo jeito, e quem atende ainda abre.
+    sqlx::query("insert into contratos (clinica_id, plano_id, situacao, aviso, responsavel) select $1, id, 'suspensa', 'Fale com a Silvea.', 'Exemplo' from planos limit 1")
+        .bind(c.id).execute(&b.dono).await.unwrap();
+    b.app.esquece(c.id).await;
+
+    let previa = b.pede(0, G, "GET", "/levar/previa", None).await;
+    assert_eq!(previa.0, S::OK, "{}", previa.1);
+    assert_eq!((&previa.1["arquivos"], &previa.1["bytes"]), (&json!(1), &json!(9)), "{}", previa.1);
+    assert!(!previa.1["fechadas"][0]["quem_abre"].as_array().unwrap().is_empty(), "{}", previa.1);
+
+    let corpo = json!({ "pin": PIN, "arquivos": true }).to_string().into_bytes();
+    let (st, _, v) = b.pede_arquivo(0, G, "POST", "/levar", corpo).await;
+    assert_eq!(st, S::OK);
+    // Nem nome de gente nem nome de arquivo aparece na lista, que se lê sem senha.
+    assert!(!String::from_utf8_lossy(&v).contains("Exame da Nair"));
+    if let Ok(onde) = std::env::var("GUARDA_ZIP") {
+        std::fs::write(&onde, &v).unwrap();
+    }
+
+    let id: String =
+        b.pede(0, P, "GET", "/levar/senhas", None).await.1["itens"][0]["id"].as_str().unwrap().into();
+    let rota = format!("/levar/senhas/{id}");
+    let pin = || Some(json!({ "pin": PIN }));
+    let (st, r) = b.pede(0, P, "POST", &rota, pin()).await;
+    assert_eq!(st, S::OK, "{r}");
+    let senha = r["senha"].as_str().unwrap();
+    if let Ok(onde) = std::env::var("GUARDA_ZIP") {
+        std::fs::write(format!("{onde}.senha"), senha).unwrap();
+    }
+    let d = abre(&v, "prontuario/", senha);
+    let t = |n: &str| String::from_utf8_lossy(&d[&format!("prontuario/{n}")]).into_owned();
+    assert!(t("alergias.csv").contains("Penicilina") && t("avisos_paciente.csv").contains("Dipirona"));
+    assert!(t("pacientes.csv").contains("Nair Coelho"));
+    assert_eq!(d[&format!("prontuario/arquivos/{}.pdf", c.id)], b"%PDF-fim!");
+
+    // Quem baixou não lê a senha, e a casa ao lado nem sabe que ela existe.
+    assert_eq!(b.pede(0, G, "GET", "/levar/senhas", None).await.0, S::FORBIDDEN);
+    assert_eq!(b.pede(0, G, "POST", &rota, pin()).await.0, S::FORBIDDEN);
+    assert_eq!(b.pede(0, R, "POST", &rota, pin()).await.0, S::FORBIDDEN);
+    assert_eq!(b.pede(1, P, "POST", &rota, pin()).await.0, S::NOT_FOUND);
+    assert_eq!(b.pede(1, P, "GET", "/levar/senhas", None).await.1["itens"], json!([]));
+    assert_eq!(erro(&b, P, "POST", &rota, Some(json!({ "pin": "0000" }))).await.1, "pin_errado");
+    for cargo in [R, P, E, F] {
+        assert_eq!(b.pede(0, cargo, "GET", "/levar/previa", None).await.0, S::FORBIDDEN);
+    }
+
+    // Fica escrito quem levou e quem viu a senha, e quem atende recebe o aviso.
+    let h: Vec<(String, Value)> =
+        sqlx::query_as("select acao, detalhe from auditoria where clinica_id = $1 and acao in ('levou_dados', 'viu_senha_do_arquivo') order by id")
+            .bind(c.id)
+            .fetch_all(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(h.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["levou_dados", "viu_senha_do_arquivo"]);
+    assert_eq!((&h[0].1["prontuario_fechado"], &h[0].1["com_prontuario"]), (&json!(true), &json!(false)));
+    assert!(!h.iter().any(|x| x.1.to_string().contains(senha)), "a senha não fica no histórico");
+    let avisos: i64 = sqlx::query_scalar(
+        "select count(*) from tarefas where clinica_id = $1 and para = $2 and texto like '%senha está em Minha conta%'",
+    )
+    .bind(c.id)
+    .bind(c.pessoas[&P].id)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(avisos, 1);
+}
+
+/// Em clínica de duas profissões, a senha de uma não abre a pasta da outra, e quem atende numa não vê a da outra.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cada_profissao_tem_a_propria_pasta(dono: PgPool) {
+    let _fila = FILA.lock().await;
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    let (outra, nome) = b.duas_profissoes("medica", "psicologia").await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "insert into atendimentos (clinica_id, id, paciente_id, profissional_id, texto) values \
+           ('{0}', gen_random_uuid(), '{1}', '{2}', 'Texto da medica'), ('{0}', gen_random_uuid(), '{1}', '{3}', 'Texto da psicologia')",
+        c.id, c.paciente, c.profissional, outra
+    )))
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let corpo = json!({ "pin": PIN }).to_string().into_bytes();
+    let (st, _, v) = b.pede_arquivo(0, G, "POST", "/levar", corpo).await;
+    assert_eq!(st, S::OK, "{nome}");
+    let l = b.pede(0, P, "GET", "/levar/senhas", None).await.1;
+    assert_eq!(l["itens"].as_array().unwrap().len(), 1, "só a da própria profissão: {l}");
+    let rota = format!("/levar/senhas/{}", l["itens"][0]["id"].as_str().unwrap());
+    let senha = b.pede(0, P, "POST", &rota, Some(json!({ "pin": PIN }))).await.1;
+    let d = abre(&v, "prontuario-medica/", senha["senha"].as_str().unwrap());
+    let t = String::from_utf8_lossy(&d["prontuario-medica/atendimentos.csv"]).into_owned();
+    assert!(t.contains("Texto da medica") && !t.contains("Texto da psicologia"), "{t}");
+    let alheia: uuid::Uuid =
+        sqlx::query_scalar("select id from levar_senhas where clinica_id = $1 and area = 'psicologia'")
+            .bind(c.id)
+            .fetch_one(&b.dono)
+            .await
+            .unwrap();
+    let r = b.pede(0, P, "POST", &format!("/levar/senhas/{alheia}"), Some(json!({ "pin": PIN }))).await;
+    assert_eq!(r.0, S::NOT_FOUND);
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(&v[..])).unwrap();
+    assert!(
+        z.by_name_decrypt(
+            "prontuario-psicologia/atendimentos.csv",
+            senha["senha"].as_str().unwrap().as_bytes()
+        )
+        .is_err()
+    );
 }

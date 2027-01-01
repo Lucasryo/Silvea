@@ -463,7 +463,14 @@ async fn busca_medicamento(dono: PgPool) {
     assert_eq!(st, 200);
     assert_eq!(
         r,
-        json!({ "itens": [{ "id": med(1), "nome": "Amoxicilina 500 mg", "unidade": "cápsula", "tipo": "antibiotico" }] })
+        json!({ "itens": [{ "id": med(1), "nome": "Amoxicilina 500 mg", "unidade": "cápsula", "tipo": "antibiotico" }], "marca": null })
+    );
+    // A marca que não está no catálogo leva ao que ela leva.
+    let (_, r) = medica(&b, "GET", "/medicamentos?busca=zoloft", Value::Null).await;
+    assert_eq!(
+        (&r["marca"], &r["itens"][0]["nome"]),
+        (&json!({ "nome": "Zoloft", "substancias": ["sertralina"] }), &json!("Sertralina 50 mg")),
+        "{r}"
     );
     assert_eq!(b.pede(0, Enfermagem, "GET", "/medicamentos?busca=a", None).await.0, 403);
 }
@@ -643,6 +650,9 @@ async fn duvida_de_remedio(dono: PgPool) {
     let (_, v) =
         medica(&b, "GET", &format!("/medicamentos/duvida?busca=amox&paciente_id={p}"), Value::Null).await;
     assert_eq!(v["paciente"]["avisos"].as_array().unwrap().len(), 1, "{v}");
+    let (_, v) =
+        medica(&b, "GET", &format!("/medicamentos/duvida?busca=xilaroba&paciente_id={p}"), Value::Null).await;
+    assert_eq!(v["paciente"]["avisos"][0]["id"], "nao_comparo:xilaroba", "{v}");
     let r = cria(&b, json!([{ "nome": "Losartana 50 mg", "unidade": "comprimido", "dose": 1, "vezes": 1, "continuo": true, "quantidade": 30 }])).await;
     assert_eq!(assina(&b, &r, json!([])).await.0, 200);
     let (_, v) = medica(&b, "GET", &format!("/medicamentos/duvida?paciente_id={p}"), Value::Null).await;
@@ -670,4 +680,110 @@ async fn duvida_de_remedio(dono: PgPool) {
         let r = medica(&b, "GET", "/medicamentos/duvida?busca=amoxicilina", Value::Null).await;
         assert_eq!((r.0.as_u16(), &r.1["erro"]["codigo"]), (409, &json!("nao_receita")), "{area}: {}", r.1);
     }
+}
+
+/// Nome que ninguém conhece não sai como simples por omissão: a pessoa diz, e fica gravado que foi ela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn nome_desconhecido_so_se_assina_com_o_tipo_dito(dono: PgPool) {
+    let b = banca(dono).await;
+    let com = |nome: &str, tipo: Value, dito: bool| {
+        let mut i = mao(nome);
+        (i["tipo"], i["tipo_dito"]) = (tipo, json!(dito));
+        i
+    };
+    let r = cria(&b, json!([item(2), mao("Xilaroba 10 mg")])).await;
+    assert_eq!((&r["falta_tipo"], &r["itens"][1]["tipo"]), (&json!([1]), &Value::Null), "{r}");
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (422, "falta_tipo"));
+    for i in [com("Xilaroba 10 mg", json!("simples"), false), com("Xilaroba 10 mg", Value::Null, false)] {
+        let r = cria(&b, json!([i])).await;
+        assert_eq!(codigo(&assina(&b, &r, json!([])).await), (422, "falta_tipo"));
+    }
+    for (tipo, folha) in
+        [("simples", "simples"), ("controlado", "controle_especial"), ("antibiotico", "antimicrobiano")]
+    {
+        let r = cria(&b, json!([com("Xilaroba 10 mg", json!(tipo), true)])).await;
+        assert!(r.get("falta_tipo").is_none(), "{r}");
+        let (st, r) = assina(&b, &r, json!([])).await;
+        assert_eq!((st.as_u16(), &r["folhas"][0]["tipo"]), (200, &json!(folha)), "{r}");
+        assert_eq!(
+            (&r["itens"][0]["tipo"], &r["itens"][0]["tipo_dito"]),
+            (&json!(tipo), &json!(true)),
+            "{r}"
+        );
+    }
+    // Conhecido pela marca: dizer que é simples não rebaixa.
+    let r = cria(&b, json!([com("Zoloft 50 mg", json!("simples"), true)])).await;
+    assert_eq!(r["folhas"][0]["tipo"], "controle_especial", "{r}");
+    assert!(r["itens"][0].get("tipo_dito").is_none() && r.get("falta_tipo").is_none(), "{r}");
+}
+
+/// A conta impossível volta como aviso, e só se assina com a ciência de quem escreveu.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn posologia_impossivel_pede_confirmacao(dono: PgPool) {
+    let b = banca(dono).await;
+    let r = cria(
+        &b,
+        json!([{ "medicamento_id": med(2), "dose": 1000, "vezes": 24, "dias": 365, "quantidade": 15 }]),
+    )
+    .await;
+    assert_eq!(r["avisos"].as_array().unwrap().len(), 1, "{r}");
+    let texto = r["avisos"][0]["texto"].as_str().unwrap();
+    assert!(texto.contains("1000 comprimidos por vez, 24 vezes por dia"), "{texto}");
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
+    assert_eq!(assina(&b, &r, json!([{ "id": r["avisos"][0]["id"] }])).await.0, 200);
+}
+
+/// Alergia que a Silvea não conhece volta dita, em vez de calada.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn alergia_desconhecida_volta_marcada(dono: PgPool) {
+    let b = banca(dono).await;
+    alergica(&b, "Xaropada da vó").await;
+    let r = cria(&b, json!([item(2)])).await;
+    let a = &r["avisos"][0];
+    assert_eq!(
+        (&a["id"], &a["trava"], &a["geral"]),
+        (&json!("nao_conheco:xaropada-da-vo"), &json!(false), &json!(true)),
+        "{r}"
+    );
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
+    assert_eq!(assina(&b, &r, json!([{ "id": a["id"] }])).await.0, 200);
+}
+
+/// O remédio que sobra no jeito de tomar de outro não passa pela conferência de alergia, de tipo nem de folha: assim a
+/// receita não se assina. O que é só cuidado ou está em dúvida espera a pessoa confirmar, e fica guardado que confirmou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn remedio_no_jeito_de_tomar_de_outro_nao_se_assina(dono: PgPool) {
+    let b = banca(dono).await;
+    alergica(&b, "Penicilina").await;
+    let com = |t: &str| {
+        let mut i = item(2);
+        i["instrucao"] = json!(t);
+        i
+    };
+    let r = cria(
+        &b,
+        json!([item(3), com("1 comprimido de 8 em 8 horas e amoxicilina 500 mg de 12 em 12 horas")]),
+    )
+    .await;
+    let recusa = assina(&b, &r, json!([])).await;
+    assert_eq!(codigo(&recusa), (422, "remedio_dentro"));
+    let m = recusa.1["erro"]["mensagem"].as_str().unwrap();
+    assert!(m.starts_with("Item 2: amoxicilina 500 mg está no jeito de tomar de Paracetamol 500 mg."), "{m}");
+
+    // Em dúvida: pergunta, e a resposta fica na receita.
+    let r = cria(&b, json!([com("1 comprimido de 8 em 8 horas por 5 dias. Suspender a dipirona")])).await;
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
+    let a = &r["avisos"][0];
+    assert_eq!((&a["item"], &a["trava"]), (&json!(0), &json!(false)), "{r}");
+    assert!(a["id"].as_str().unwrap().starts_with("dentro:dipirona:"), "{a}");
+    let (st, r) = assina(&b, &r, json!([{ "id": a["id"] }])).await;
+    assert_eq!((st.as_u16(), &r["avisos"][0]["id"]), (200, &a["id"]), "{r}");
+
+    // Jeito de tomar que cita comida, água ou outro remédio como horário não pergunta nada.
+    let mut quieta = item(3);
+    quieta["instrucao"] =
+        json!("1 comprimido com água, 1 hora antes do omeprazol. Não tomar junto com antiácido");
+    let r = cria(&b, json!([quieta])).await;
+    assert_eq!(r["avisos"], json!([]), "{r}");
+    assert_eq!(assina(&b, &r, json!([])).await.0, 200);
 }

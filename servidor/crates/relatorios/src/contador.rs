@@ -22,6 +22,7 @@ use papel::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sqlx::types::Json as Jsonb;
 use time::{Date, macros::format_description};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
@@ -29,7 +30,8 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
     arquivo,
-    forma::{Dia as DoMes, Tabela, Tipo::*, Total::*, Trecho, trecho},
+    fecha::{self, Fechado, Guardada},
+    forma::{Dia as DoMes, Tabela, Tipo::*, Total::*, Trecho, totais, trecho},
     lista::{Periodo, roda},
     modelos::{Modelo, c, com_fim, consulta, forma},
 };
@@ -295,29 +297,31 @@ struct Arquivo {
 }
 
 /// O que ainda dá para acertar antes de mandar. O texto e o caminho são da tela.
-#[derive(Serialize)]
-struct Falta {
+#[derive(Serialize, Clone)]
+pub struct Falta {
     id: &'static str,
     quantos: i64,
     valor: Option<i64>,
 }
 
 #[derive(Serialize)]
-struct Resumo {
+pub struct Resumo {
     mes: String,
     /// O mês não acabou: os números ainda mudam.
-    corre: bool,
-    entrou: i64,
-    saiu: i64,
-    taxas: i64,
+    pub corre: bool,
+    /// O mês foi fechado: tudo aqui é como estava naquela hora.
+    pub fechado: Option<Fechado>,
+    pub entrou: i64,
+    pub saiu: i64,
+    pub taxas: i64,
     /// O que entrou, menos o que saiu e as taxas. Igual ao caixa.
-    sobra: i64,
+    pub sobra: i64,
     a_entrar: i64,
     a_sair: i64,
     formas: Vec<Fatia>,
     categorias: Vec<Fatia>,
     arquivos: Vec<Arquivo>,
-    falta: Vec<Falta>,
+    pub falta: Vec<Falta>,
 }
 
 /// O que um arquivo soma: uma linha dele, ou várias já juntas pelo banco.
@@ -379,7 +383,7 @@ fn por(somas: &[Soma], qual: fn(&Soma) -> Option<&str>) -> Vec<Fatia> {
 }
 
 /// "2026-12" vira o primeiro e o último dia.
-fn limites(mes: &str) -> Resposta<(DoMes, DoMes)> {
+pub fn limites(mes: &str) -> Resposta<(DoMes, DoMes)> {
     let de = (mes.len() == 7)
         .then(|| Date::parse(&format!("{mes}-01"), format_description!("[year]-[month]-[day]")).ok())
         .flatten()
@@ -406,8 +410,11 @@ async fn abre<'a>(tx: &mut Tx, s: &'a Sessao, mes: &str) -> Resposta<(Periodo<'a
 }
 
 /// Só os números, que o banco soma: a tela não mostra linha nenhuma.
-async fn soma(tx: &mut Tx, s: &Sessao, mes: &str, com_repasse: bool) -> Resposta<Resumo> {
+pub async fn soma(tx: &mut Tx, s: &Sessao, mes: &str, com_repasse: bool) -> Resposta<Resumo> {
     let (p, t) = abre(tx, s, mes).await?;
+    if let Some(f) = fecha::fechado(tx, p.de).await? {
+        return Ok(guardada(mes, f, tx).await?.0);
+    }
     let mut somas = Vec::with_capacity(PARTES.len());
     for m in PARTES {
         let x: Vec<Soma> = sqlx::query_as(m.conta)
@@ -424,12 +431,73 @@ async fn soma(tx: &mut Tx, s: &Sessao, mes: &str, com_repasse: bool) -> Resposta
         }
         somas.push(x);
     }
-    resume(tx, mes, p, t, &somas, com_repasse).await
+    let falta = o_que_falta(tx, p, t, com_repasse).await?;
+    Ok(resume(mes, t.hoje <= p.ate, None, &somas, falta))
+}
+
+/// A pasta como saiu no fechamento: nada do que mudou depois entra nela.
+async fn guardada(mes: &str, f: Fechado, tx: &mut Tx) -> Resposta<(Resumo, Vec<Tabela>)> {
+    let g = fecha::pasta(tx, f.id).await?;
+    let parte = |id: &str| g.iter().find(|x| x.parte == id).map(|x| x.linhas.0.clone()).unwrap_or_default();
+    let tabelas: Vec<Tabela> = PARTES
+        .iter()
+        .map(|m| {
+            let linhas = parte(m.modelo.id);
+            Tabela {
+                colunas: m.modelo.colunas.into(),
+                total: totais(m.modelo.colunas, &linhas),
+                linhas,
+                cortada: false,
+            }
+        })
+        .collect();
+    let somas: Vec<_> = PARTES.iter().zip(&tabelas).map(|(m, t)| das_linhas(m, t)).collect();
+    let falta = parte("falta")
+        .iter()
+        .filter_map(|l| {
+            let id = IDS.into_iter().find(|i| l.first().and_then(Value::as_str) == Some(i))?;
+            Some(Falta { id, quantos: l.get(1)?.as_i64()?, valor: l.get(2).and_then(Value::as_i64) })
+        })
+        .collect();
+    Ok((resume(mes, false, Some(f), &somas, falta), tabelas))
+}
+
+/// O que se guarda ao fechar: as linhas de cada arquivo, o que faltava e quais notas vão com XML.
+pub async fn guarda(
+    tx: &mut Tx,
+    s: &Sessao,
+    mes: &str,
+    com_repasse: bool,
+) -> Resposta<(Resumo, Vec<Guardada>)> {
+    let (resumo, tabelas) = monta(tx, s, mes, com_repasse).await?;
+    let (de, ate) = limites(mes)?;
+    let xmls: Vec<(Uuid, String)> = sqlx::query_as(
+        "select n.id, a.tipo from notas n join nota_arquivos a on a.nota_id = n.id \
+         where n.competencia between $1 and $2 and n.ambiente = 1 and n.chave is not null \
+           and a.tipo in ('nfse', 'cancelamento') order by n.id, a.tipo",
+    )
+    .bind(de)
+    .bind(ate)
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut g: Vec<Guardada> = PARTES
+        .iter()
+        .zip(tabelas)
+        .map(|(m, t)| Guardada { parte: m.modelo.id.into(), linhas: Jsonb(t.linhas) })
+        .collect();
+    let falta = resumo.falta.iter().map(|f| vec![json!(f.id), json!(f.quantos), json!(f.valor)]).collect();
+    g.push(Guardada { parte: "falta".into(), linhas: Jsonb(falta) });
+    let xmls = xmls.into_iter().map(|(id, tipo)| vec![json!(id), json!(tipo)]).collect();
+    g.push(Guardada { parte: "notas-xml".into(), linhas: Jsonb(xmls) });
+    Ok((resumo, g))
 }
 
 /// As linhas que vão na pasta, e os números delas.
 async fn monta(tx: &mut Tx, s: &Sessao, mes: &str, com_repasse: bool) -> Resposta<(Resumo, Vec<Tabela>)> {
     let (p, t) = abre(tx, s, mes).await?;
+    if let Some(f) = fecha::fechado(tx, p.de).await? {
+        return guardada(mes, f, tx).await;
+    }
     let mut tabelas = Vec::with_capacity(PARTES.len());
     for m in PARTES {
         let x = roda(tx, &m.modelo, p, t, LINHAS).await?;
@@ -439,18 +507,21 @@ async fn monta(tx: &mut Tx, s: &Sessao, mes: &str, com_repasse: bool) -> Respost
         tabelas.push(x);
     }
     let somas: Vec<_> = PARTES.iter().zip(&tabelas).map(|(m, t)| das_linhas(m, t)).collect();
-    Ok((resume(tx, mes, p, t, &somas, com_repasse).await?, tabelas))
+    let falta = o_que_falta(tx, p, t, com_repasse).await?;
+    Ok((resume(mes, t.hoje <= p.ate, None, &somas, falta), tabelas))
 }
 
-/// `somas` vem na ordem de `PARTES`.
-async fn resume(
-    tx: &mut Tx,
-    mes: &str,
-    p: Periodo<'_>,
-    t: Trecho,
-    somas: &[Vec<Soma>],
-    com_repasse: bool,
-) -> Resposta<Resumo> {
+const IDS: [&str; 7] = [
+    "sem_confirmar_entrada",
+    "sem_confirmar_saida",
+    "nota_recusada",
+    "nota_na_fila",
+    "nota_sem_xml",
+    "repasse_aberto",
+    "sem_papel",
+];
+
+async fn o_que_falta(tx: &mut Tx, p: Periodo<'_>, t: Trecho, com_repasse: bool) -> Resposta<Vec<Falta>> {
     let falta: Vec<(String, i64, Option<i64>)> = sqlx::query_as(
         "select 'sem_confirmar_entrada', count(*), sum(valor)::bigint from lancamentos \
            where situacao = 'previsto' and tipo = 'entrada' and dia between $1 and least($2, $3) \
@@ -477,28 +548,30 @@ async fn resume(
     .bind(com_repasse)
     .fetch_all(&mut **tx)
     .await?;
-    const IDS: [&str; 7] = [
-        "sem_confirmar_entrada",
-        "sem_confirmar_saida",
-        "nota_recusada",
-        "nota_na_fila",
-        "nota_sem_xml",
-        "repasse_aberto",
-        "sem_papel",
-    ];
-    let falta = falta
+    Ok(falta
         .into_iter()
         .filter(|f| f.1 > 0)
         .filter_map(|(id, quantos, valor)| {
             Some(Falta { id: IDS.into_iter().find(|i| *i == id)?, quantos, valor })
         })
-        .collect();
+        .collect())
+}
+
+/// `somas` vem na ordem de `PARTES`.
+fn resume(
+    mes: &str,
+    corre: bool,
+    fechado: Option<Fechado>,
+    somas: &[Vec<Soma>],
+    falta: Vec<Falta>,
+) -> Resumo {
     let (caixa, aberto) = (&somas[0], &somas[1]);
     let (entrou, saiu, taxas) =
         (total(caixa, |s| s.entrou), total(caixa, |s| s.saiu), total(caixa, |s| s.taxas));
-    Ok(Resumo {
+    Resumo {
         mes: mes.into(),
-        corre: t.hoje <= p.ate,
+        corre,
+        fechado,
         entrou,
         saiu,
         taxas,
@@ -518,7 +591,7 @@ async fn resume(
             })
             .collect(),
         falta,
-    })
+    }
 }
 
 async fn pode(app: &App, s: &Sessao) -> Resposta<bool> {
@@ -597,18 +670,24 @@ pub async fn baixa(State(app): State<App>, Quem(s): Quem, Corpo(p): Corpo<Pedido
     let d = json!({ "mes": resumo.mes, "linhas": resumo.arquivos.iter().map(|a| a.linhas).sum::<i64>() });
     auditoria::registra(&mut tx, &s, "baixou_pasta", "relatorio", None, Some(d)).await?;
     let (de, ate) = limites(&p.mes)?;
+    // Do mês fechado, só os que já existiam ali.
+    let so: Option<Uuid> = resumo.fechado.as_ref().map(|f| f.id);
     let mut depois = (Uuid::nil(), String::new());
     loop {
         let xmls: Vec<(Uuid, String, String, String)> = sqlx::query_as(
             "select n.id, a.tipo, n.chave, a.xml from notas n join nota_arquivos a on a.nota_id = n.id \
              where n.competencia between $1 and $2 and n.ambiente = 1 and n.chave is not null \
-               and a.tipo in ('nfse', 'cancelamento') and (n.id, a.tipo) > ($3, $4) order by n.id, a.tipo limit $5",
+               and a.tipo in ('nfse', 'cancelamento') and (n.id, a.tipo) > ($3, $4) \
+               and ($6::uuid is null or exists (select 1 from caixa_pastas g where g.fechamento_id = $6 and g.parte = 'notas-xml' \
+                 and g.linhas @> jsonb_build_array(jsonb_build_array(n.id, a.tipo)))) \
+             order by n.id, a.tipo limit $5",
         )
         .bind(de)
         .bind(ate)
         .bind(depois.0)
         .bind(&depois.1)
         .bind(XMLS)
+        .bind(so)
         .fetch_all(&mut *tx)
         .await?;
         let Some(u) = xmls.last() else { break };
@@ -668,6 +747,9 @@ fn leia_me(r: &Resumo) -> String {
     if r.corre {
         t.push_str("\r\nO mês ainda não acabou quando esta pasta saiu: os números vão mudar.\r\n");
     }
+    if let Some(f) = &r.fechado {
+        t.push_str(&format!("\r\n{}.\r\n", f.escrito()));
+    }
     t.push_str("\r\nComo ler\r\n");
     for (_, d) in COMO_LER {
         t.push_str(&format!("- {d}\r\n"));
@@ -687,7 +769,7 @@ const COMO_LER: [(&str, &str); 4] = [
     ("Devolução", "A devolução já está entre as saídas do caixa. Não desconte de novo."),
     (
         "Pagamento cancelado",
-        "O que foi cancelado não está no caixa. Se era de um mês que já saiu, peça a pasta daquele mês outra vez.",
+        "O que foi cancelado não está no caixa. Se era de um mês já fechado, ele continua lá, e o acerto é uma devolução no mês em que foi feito. Se aquele mês estava aberto, peça a pasta dele outra vez.",
     ),
     ("Notas", "As notas entram pelo mês do serviço, e só as que o governo autorizou."),
 ];
@@ -762,7 +844,11 @@ fn no_papel(r: &Resumo, por: &str) -> Relatorio {
             total: None,
         });
     }
-    let corre = if r.corre { ". O mês ainda não acabou: os números vão mudar" } else { "" };
+    let corre = match &r.fechado {
+        Some(f) => format!(". {}", f.escrito()),
+        None if r.corre => ". O mês ainda não acabou: os números vão mudar".into(),
+        None => String::new(),
+    };
     Relatorio {
         titulo: "Resumo do mês para o contador".into(),
         periodo: Some(format!("{}{corre}", em_mes(&r.mes))),

@@ -10,8 +10,8 @@ use std::{
 };
 
 use sqlx::{
-    AssertSqlSafe, Connection, PgPool, Postgres, Transaction,
-    migrate::Migrator,
+    AssertSqlSafe, Connection, PgConnection, PgPool, Postgres, Transaction,
+    migrate::{Migrate as _, MigrateError, Migrator},
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use uuid::Uuid;
@@ -19,6 +19,31 @@ use uuid::Uuid;
 use crate::{App, Resposta, Sessao, desfazer};
 
 pub static MIGRACOES: Migrator = sqlx::migrate!("../../../banco/migracoes");
+
+/// Deixa o banco como este programa precisa, e devolve as migrações que ele tem e este programa não conhece.
+///
+/// Voltar a versão nunca mexe nos dados, então o programa de antes encontra migração de depois: se todas as que ele não
+/// conhece são mais novas que a última dele, está tudo certo, porque migração só acrescenta. Uma desconhecida no meio das
+/// dele é outra coisa, banco de outro lugar ou arquivo que sumiu, e aí para.
+///
+/// # Errors
+/// Quando uma migração não entra, ou o banco tem uma que não devia.
+pub async fn migra(con: &mut PgConnection, nossas: &Migrator) -> Result<Vec<i64>, MigrateError> {
+    con.ensure_migrations_table(&nossas.table_name).await?;
+    let ultima = nossas.iter().map(|m| m.version).max().unwrap_or(0);
+    let de_depois: Vec<i64> = con
+        .list_applied_migrations(&nossas.table_name)
+        .await?
+        .into_iter()
+        .map(|m| m.version)
+        .filter(|v| !nossas.version_exists(*v))
+        .collect();
+    let aceita = de_depois.iter().all(|v| *v > ultima);
+    let mut m = Migrator { migrations: nossas.migrations.clone(), ..Migrator::DEFAULT };
+    m.set_ignore_missing(aceita);
+    m.run(con).await?;
+    Ok(de_depois)
+}
 
 pub type Tx = Transaction<'static, Postgres>;
 
@@ -136,7 +161,34 @@ impl App {
 
 #[cfg(test)]
 mod testes {
-    use super::MIGRACOES;
+    #![allow(clippy::unwrap_used)]
+    use super::{MIGRACOES, migra};
+    use sqlx::{
+        SqlSafeStr as _,
+        migrate::{MigrateError, Migration, MigrationType, Migrator},
+    };
+
+    /// Voltar de versão e depois restaurar a cópia roda o `migrar` do programa velho num banco mais novo.
+    #[sqlx::test(migrations = false)]
+    async fn aceita_migracao_mais_nova_e_recusa_a_do_meio(banco: sqlx::PgPool) {
+        let de = |v: &[i64]| {
+            let uma = |v: &i64| {
+                let sql = format!("create table t{v} (a int)");
+                let sql = sqlx::AssertSqlSafe(sql).into_sql_str();
+                Migration::new(*v, "x".into(), MigrationType::Simple, sql, false)
+            };
+            Migrator::with_migrations(v.iter().map(uma).collect())
+        };
+        let mut con = banco.acquire().await.unwrap();
+        // O banco de prova pode nascer já com as tabelas: aqui o histórico é outro.
+        sqlx::raw_sql("create schema prova; set search_path = prova").execute(&mut *con).await.unwrap();
+        assert!(migra(&mut con, &de(&[1, 2, 5])).await.unwrap().is_empty());
+        assert_eq!(migra(&mut con, &de(&[1, 2])).await.unwrap(), [5], "o de antes aceita a de depois");
+        // O que é dele e ainda falta continua entrando.
+        assert_eq!(migra(&mut con, &de(&[1, 2, 3])).await.unwrap(), [5]);
+        let r = migra(&mut con, &de(&[1, 3, 4])).await;
+        assert!(matches!(r, Err(MigrateError::VersionMissing(2))), "{r:?}");
+    }
 
     /// Dois ramos que somam a mesma migração derrubam todos os testes com um erro de chave. Aqui sai o número.
     #[test]

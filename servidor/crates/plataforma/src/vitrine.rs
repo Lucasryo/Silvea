@@ -99,6 +99,10 @@ impl Vitrine {
         }))
     }
 
+    pub(crate) fn casa(&self) -> &Casa {
+        &self.0.casa
+    }
+
     /// O que o painel diz agora, ou o último que se soube. Nada é o banco fora do ar desde que o servidor subiu.
     pub async fn agora(&self) -> Option<Arc<DoSite>> {
         let painel = self.0.casa.app.painel_mudou();
@@ -203,13 +207,14 @@ async fn monta(casa: &Casa) -> Resposta<DoSite> {
     .await?;
     let ids: Vec<Uuid> = banners.iter().filter_map(|b| b.cupom_id).collect();
     let valem = cupons::que_valem(&mut tx, &ids).await?;
-    let aberta = abertura::compra_sozinho(&mut tx).await?;
+    let porta = abertura::porta(&mut tx, false).await?;
     let dados = dados::le(&mut tx).await?;
     tx.commit().await?;
     let com_preco: Vec<&Plano> = planos.iter().filter(|p| p.preco > 0).collect();
     let mut oferta = json!({
         "planos": com_preco.iter().map(|p| json!({ "id": p.id, "nome": p.nome, "ate": p.ate, "preco": p.preco })).collect::<Vec<_>>(),
-        "aberta": aberta, "faixa": null, "entrada": null,
+        // `aberta`: quem chega sem convite abre a conta sozinho, agora, se for de uma destas profissões.
+        "aberta": porta.porta == "aberta", "areas": porta.areas, "faixa": null, "entrada": null,
     });
     for b in banners {
         let cupom = match b.cupom_id {

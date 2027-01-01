@@ -1,6 +1,7 @@
 //! Prontuário errado. Aberto, o rascunho vai inteiro para a pessoa certa, e a prévia diz o que muda. Encerrado,
 //! ele não se move nem se apaga: ganha a marca de que foi escrito no prontuário errado, e a arcada volta ao que era.
 
+use assinatura::papeis;
 use axum::{Json, extract::State};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao, areas,
@@ -454,6 +455,8 @@ pub async fn marca(
     .bind(novo_id())
     .fetch_one(&mut *tx)
     .await?;
+    // O arquivo assinado continua guardado, e a página de conferência dele passa a dizer que não vale mais.
+    papeis::cancela(&mut tx, "atendimento", id).await?;
     let mut feito = separa_do_atendimento(&mut tx, &s, id, (paciente, &nome), None).await?;
     feito.extend(sai_do_dia(&mut tx, &s, id, &nome).await?);
     feito.extend(o_que_fica(&nascidos(&mut tx, &s, id, paciente).await?, &nome, true));

@@ -3,12 +3,15 @@
 
 use std::{sync::Arc, time::Duration};
 
-use nucleo::{App, Erro, Resposta, areas, banco::Tx, clinica::Clinica, eventos::publica, novo_id};
+use nucleo::{
+    App, Erro, Resposta, areas, banco::Tx, clinica::Clinica, eventos::publica, novo_id,
+    registros::telefone_certo,
+};
 use serde_json::{Value, json};
 use sqlx::{Connection as _, types::Json as J};
 use uuid::Uuid;
 
-use super::entende::{Achada, Linha, campos, entende, limpo};
+use super::entende::{Achada, Linha, campos, entende, limpo, numeros, sem_ddd};
 
 const LOTE: i64 = 500;
 /// Cada paciente que entra também entra na busca, palavra por palavra: lote menor, transação curta.
@@ -110,6 +113,33 @@ async fn passo(app: &App, c: &Clinica, id: Uuid) -> Resposta<bool> {
     Ok(true)
 }
 
+/// O DDD do telefone da clínica, quando ela já disse o dela.
+async fn ddd_da_casa(tx: &mut Tx) -> Resposta<Option<String>> {
+    let t: Option<String> =
+        sqlx::query_scalar("select telefone from clinica_ficha where telefone is not null limit 1")
+            .fetch_optional(&mut **tx)
+            .await?;
+    Ok(t.filter(|t| telefone_certo(t)).and_then(|t| {
+        let n = numeros(&t);
+        let n = if n.len() > 11 { n.strip_prefix("55").unwrap_or(&n) } else { &n };
+        n.trim_start_matches('0').get(..2).map(str::to_owned)
+    }))
+}
+
+/// Telefone sem DDD não liga nem recebe mensagem. Entra com o da clínica, e a linha diz isso: quem confere é gente.
+fn completa_ddd(l: &mut Linha, ddd: Option<&str>) {
+    let Some(t) = l.dados.get("telefone").and_then(Value::as_str).filter(|t| sem_ddd(t)).map(str::to_owned)
+    else {
+        return;
+    };
+    if let Some(ddd) = ddd {
+        l.avisos.push(format!("O telefone veio sem DDD e entra com o da clínica, {ddd}. Confira."));
+        l.dados.insert("telefone".into(), format!("({ddd}) {t}").into());
+    } else {
+        l.avisos.push("O telefone veio sem DDD. Complete na ficha, ou ponha o telefone da clínica em Dados da clínica e confira de novo.".into());
+    }
+}
+
 /// O que vai em três listas para o banco: número da linha, dados, erro e aviso.
 #[derive(Default)]
 struct Lote {
@@ -136,6 +166,7 @@ async fn confere(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, colunas: &[Acha
         return Ok(0);
     }
     let casa = if tipo == "agenda" { Some(Casa::le(tx).await?) } else { None };
+    let ddd = if tipo == "pacientes" { ddd_da_casa(tx).await? } else { None };
     let tipo_ = tipo.to_owned();
     let colunas: Vec<Option<String>> = colunas.iter().map(|a| a.campo.clone()).collect();
     // Quinhentas linhas de texto levam alguns milissegundos: fora das linhas que atendem pedidos.
@@ -150,6 +181,9 @@ async fn confere(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, colunas: &[Acha
             let mut linha = entende(&tipo_, &mapa, &celulas);
             if let Some(casa) = casa.as_ref().filter(|_| linha.erro.is_none()) {
                 casa.acha(&mut linha);
+            }
+            if tipo_ == "pacientes" {
+                completa_ddd(&mut linha, ddd.as_deref());
             }
             lote.n.push(n);
             lote.dados.push(Value::Object(linha.dados));
@@ -173,28 +207,42 @@ async fn confere(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, colunas: &[Acha
     if tipo != "procedimentos" {
         q = q.bind(so_de_animal(tx).await?);
     }
+    if tipo == "pacientes" {
+        q = q.bind(&c.fuso);
+    }
     q.execute(&mut **tx).await?;
     Ok(quantas)
 }
 
 /// O `any` repete a lista de linhas para o banco ir direto nelas pelo índice, e não passar por todas a cada lote. O
 /// `offset 0` é a regra 10 do banco em `docs/OTIMIZACAO.md`: sem ele, cada linha lê o nome de todos os pacientes.
-const CONFERE_PACIENTES: &str = "update importacao_linhas l set dados = x.dados, alvo_id = r.id, porque = coalesce(x.erro, r.porque, x.aviso), \
-       situacao = case when x.erro is not null then 'erro' when r.id is not null then 'repete' else 'nova' end \
+///
+/// Só o nome igual não diz quem é: a linha continua `nova`, com `alvo_id` na ficha que já existe, e quem traz a planilha
+/// responde antes de entrar. Dois CPF ou dois nascimentos diferentes já respondem que são duas pessoas.
+const CONFERE_PACIENTES: &str = "update importacao_linhas l set dados = x.dados, alvo_id = r.id, \
+       porque = coalesce(x.erro, case when r.duvida then concat_ws(' ', r.porque, x.aviso) else coalesce(r.porque, x.aviso) end), \
+       situacao = case when x.erro is not null then 'erro' when r.id is not null and not r.duvida then 'repete' else 'nova' end \
      from unnest($2::int[], $3::jsonb[], $4::text[], $5::text[]) x(n, dados, erro, aviso) \
      cross join lateral (select x.dados->>'cpf' as cpf, sem_acento(x.dados->>'nome') collate \"C\" as nome offset 0) k \
      left join lateral ( \
-       (select p.id, 'Já existe ficha com este CPF: ' || p.nome || '.' as porque from pacientes p \
+       (select p.id, 'Já existe ficha com este CPF: ' || p.nome || '.' as porque, false as duvida from pacientes p \
          where p.cpf = k.cpf and p.junto_de is null and (not $6 or sem_acento(p.nome) = sem_acento(x.dados->>'nome'))) \
        union all \
-       (select p.id, case when p.nascimento = (x.dados->>'nascimento')::date then 'Já existe ficha com este nome e nascimento.' \
-                          else 'Já existe ficha com este nome e telefone.' end \
-        from paciente_palavras w join pacientes p on p.clinica_id = w.clinica_id and p.id = w.paciente_id \
+       (select p.id, case when i.nasc then 'Já existe ficha com este nome e nascimento.' \
+                          when i.tel then 'Já existe ficha com este nome e telefone.' \
+                          else 'Já existe ficha com este nome: ' || concat_ws(', ', coalesce('nascimento ' || to_char(p.nascimento, 'DD/MM/YYYY'), 'sem nascimento'), \
+                            coalesce('telefone com final ' || right(regexp_replace(p.telefone, '\\D', '', 'g'), 4), 'sem telefone'), \
+                            coalesce('última visita em ' || to_char(v.dia, 'DD/MM/YYYY'), 'nunca veio')) || '.' end, not i.nasc and not i.tel \
+        from paciente_palavras w join pacientes p on p.clinica_id = w.clinica_id and p.id = w.paciente_id and p.junto_de is null \
+        cross join lateral (select coalesce(p.nascimento = (x.dados->>'nascimento')::date, false) as nasc, \
+          coalesce(right(regexp_replace(p.telefone, '\\D', '', 'g'), 8) = right(regexp_replace(x.dados->>'telefone', '\\D', '', 'g'), 8), false) as tel) i \
+        left join lateral (select max(c.inicio) at time zone $7 as dia from compromissos c where not i.nasc and not i.tel and c.clinica_id = p.clinica_id \
+          and c.paciente_id = p.id and c.inicio < now() and c.situacao in ('chegou','atendimento','finalizado')) v on true \
         where w.palavra = '' and w.nome = k.nome \
           and (p.cpf is null or not x.dados ? 'cpf') \
-          and (p.nascimento = (x.dados->>'nascimento')::date \
-               or right(regexp_replace(p.telefone, '\\D', '', 'g'), 8) = right(regexp_replace(x.dados->>'telefone', '\\D', '', 'g'), 8)) \
-        limit 1) \
+          and (i.nasc or i.tel or not $6 and coalesce(p.nascimento = (x.dados->>'nascimento')::date, true) \
+            and not exists (select 1 from animais a where a.clinica_id = p.clinica_id and a.paciente_id = p.id)) \
+        order by i.nasc desc, i.tel desc, p.criado_em limit 1) \
        limit 1) r on x.erro is null \
      where l.importacao_id = $1 and l.n = any($2) and l.n = x.n";
 
@@ -308,7 +356,11 @@ async fn repetidas_no_arquivo(tx: &mut Tx, id: Uuid, tipo: &str) -> Resposta<()>
             "(dados->>'cpf') || sem_acento(dados->>'nome')",
             "sem_acento(dados->>'nome') || (dados->>'nascimento')",
         ],
-        _ => &["dados->>'cpf'", "sem_acento(dados->>'nome') || (dados->>'nascimento')"],
+        _ => &[
+            "dados->>'cpf'",
+            "sem_acento(dados->>'nome') || (dados->>'nascimento')",
+            "sem_acento(dados->>'nome') || right(regexp_replace(dados->>'telefone', '\\D', '', 'g'), 8)",
+        ],
     };
     for chave in chaves {
         // Uma passada só, sem juntar a tabela com ela mesma: vinte mil linhas acabaram de chegar, o banco ainda não
@@ -466,7 +518,9 @@ mod testes {
                 .bind(vec![None::<String>])
                 .bind(vec![None::<String>]);
             let q = if agenda { q.bind("America/Sao_Paulo") } else { q };
-            let plano: Vec<String> = q.bind(false).fetch_all(&mut *tx).await.unwrap();
+            let q = q.bind(false);
+            let q = if agenda { q } else { q.bind("America/Sao_Paulo") };
+            let plano: Vec<String> = q.fetch_all(&mut *tx).await.unwrap();
             let busca = |pede: &[&str]| {
                 plano.iter().any(|l| l.contains("Index Cond") && pede.iter().all(|p| l.contains(p)))
             };

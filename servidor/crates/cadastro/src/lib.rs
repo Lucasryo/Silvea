@@ -5,6 +5,7 @@ mod campos;
 mod comum;
 mod exames;
 mod fichas;
+mod fuso;
 mod guarda;
 mod importar;
 mod juntar;
@@ -34,6 +35,7 @@ pub fn rotas() -> Router<App> {
         .route("/profissionais/{id}/desligar", post(profissionais::desliga))
         .route("/profissionais/{id}/religar", post(profissionais::religa))
         .route("/clinica/dados", get(fichas::clinica).patch(fichas::muda_clinica).put(fichas::troca_clinica))
+        .route("/clinica/fuso", get(fuso::mostra).put(fuso::muda))
         .route("/pacientes/{id}/anexos", get(anexos::lista))
         .route("/pacientes/{id}/fotos/series", get(anexos::series))
         .route("/anexos/{id}", patch(anexos::muda))
@@ -49,9 +51,13 @@ pub fn rotas() -> Router<App> {
         .route("/juncoes", get(juntar::lista))
         .route("/juncoes/{id}/desfazer", post(juntar::separa))
         .route("/pacientes/{id}/levar", post(levar::paciente))
+        .route("/levar/previa", get(levar::previa))
+        .route("/levar/senhas", get(levar::fechado::senhas))
+        .route("/levar/senhas/{id}", post(levar::fechado::mostra))
         .route("/importacoes", get(importar::lista))
         .route("/importacoes/{id}", get(importar::uma))
         .route("/importacoes/{id}/linhas", get(importar::linhas))
+        .route("/importacoes/{id}/fora", get(importar::fora))
         .route("/importacoes/{id}/conferir", post(importar::confere))
         .route("/importacoes/{id}/confirmar", post(importar::confirma))
         .route("/importacoes/{id}/desfazer", post(importar::desfaz))

@@ -15,6 +15,7 @@ use nucleo::{
     cofre::Cofre,
     erro::{Busca, Caminho, Corpo},
     novo_id,
+    prova::exige_prova,
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
@@ -247,6 +248,7 @@ pub async fn ve(
     app.exige_modulo(&s, MODULO).await?;
     let cofre = app.cofre()?;
     let mut tx = app.tx(&s).await?;
+    exige_prova(&mut tx, &s).await?;
     leu(&mut tx, &s, paciente).await?;
     let achou = match meu(&mut tx, &s, paciente, q.mapa).await? {
         Ok(a) => a,
@@ -285,6 +287,7 @@ pub async fn grava(
     let cofre = app.cofre()?;
     let d = Desenho { pessoas: e.pessoas, lacos: e.lacos, nota: e.nota }.confere()?;
     let mut tx = app.tx(&s).await?;
+    exige_prova(&mut tx, &s).await?;
     // A primeira vez não tem linha para travar: dois toques juntos fariam dois mapas.
     sqlx::query("select from pacientes where id = $1 for no key update")
         .bind(paciente)
@@ -358,6 +361,7 @@ pub async fn versoes(
     app.exige_modulo(&s, MODULO).await?;
     let cofre = app.cofre()?;
     let mut tx = app.tx(&s).await?;
+    exige_prova(&mut tx, &s).await?;
     leu(&mut tx, &s, paciente).await?;
     let achou = match meu(&mut tx, &s, paciente, q.mapa).await? {
         Ok(a) => a,
@@ -387,6 +391,7 @@ pub async fn de_um_dia(
     let dia = Date::parse(&dia, DIA).map_err(|_| Erro::invalido("data_invalida", "Confira a data."))?;
     let cofre = app.cofre()?;
     let mut tx = app.tx(&s).await?;
+    exige_prova(&mut tx, &s).await?;
     leu(&mut tx, &s, paciente).await?;
     let achou = match meu(&mut tx, &s, paciente, q.mapa).await? {
         Ok(a) => a.ok_or(Erro::NaoEncontrado)?,

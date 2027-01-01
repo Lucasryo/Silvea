@@ -6,6 +6,7 @@ mod arquivo;
 mod contador;
 mod desfazer;
 mod desfeito;
+mod fecha;
 mod forma;
 mod lista;
 mod modelos;
@@ -33,6 +34,9 @@ pub fn rotas() -> Router<App> {
         .route("/relatorios/{id}", get(lista::um))
         .route("/relatorios/{id}/papel", get(papel::relatorio))
         .route("/contador", get(contador::ve).post(contador::baixa))
+        .route("/caixa/mes", get(fecha::ve))
+        .route("/caixa/mes/fechar", post(fecha::fecha))
+        .route("/caixa/mes/reabrir", post(fecha::reabre))
         .route("/retorno", get(retorno::le))
         .route("/opinioes", get(opinioes::lista))
         .route("/opinioes/{id}/tratar", post(opinioes::trata))

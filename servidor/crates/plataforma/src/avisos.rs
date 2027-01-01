@@ -64,6 +64,7 @@ pub(crate) async fn prepara(casa: &Casa, ligado: bool) -> Resposta<()> {
     sqlx::query("select limpa_avisos()").execute(&casa.banco).await?;
     if ligado {
         sqlx::query("select prepara_avisos()").execute(&casa.banco).await?;
+        sqlx::query("select prepara_cartas_da_chegada()").execute(&casa.banco).await?;
     }
     Ok(())
 }
@@ -82,6 +83,13 @@ async fn falhou(casa: &Casa, a: &Aviso, de_vez: bool) -> Resposta<()> {
 async fn manda(casa: &Casa, c: Option<&Conta>, a: &Aviso) -> Resposta<()> {
     let sai = match a.alvo {
         Some(alvo) => ao_paciente(casa, a, alvo).await?,
+        None if a.tipo.starts_with("chegada_") => {
+            let prova = prova_o_email(casa, a).await?;
+            let (_, url) = endereco(&casa.app, &a.casa, a.dominio.as_deref());
+            let carta =
+                crate::chegada::carta(casa, a.clinica, &a.tipo, &url, prova.as_deref().unwrap_or_default());
+            Sai { vai: a.para.clone().zip(carta.await?), dito: None }
+        }
         None => {
             let prova = prova_o_email(casa, a).await?;
             Sai { vai: a.para.clone().zip(Some(a_equipe(casa, a, prova.as_deref())?)), dito: None }
@@ -139,6 +147,11 @@ impl Aviso {
         let t = t.to_offset(fuso);
         Ok(Hora(PrimitiveDateTime::new(t.date(), t.time())))
     }
+    fn dia(&self, campo: &str) -> Resposta<Hora> {
+        Date::parse(self.texto(campo)?, format_description!("[year]-[month]-[day]"))
+            .map(meia_noite)
+            .map_err(|_| torto(campo))
+    }
     fn hora(&self, campo: &str) -> Resposta<Hora> {
         self.no_relogio(quando(&self.dados[campo]).ok_or_else(|| torto(campo))?)
     }
@@ -151,7 +164,10 @@ fn quando(v: &Value) -> Option<OffsetDateTime> {
 /// Nas mensagens de quem abriu a clínica, o botão também diz que o e-mail é dela. O segredo nasce aqui, no banco fica só
 /// o resumo, e depois do `#` ele não passa por servidor nenhum no caminho. Quem já confirmou recebe o endereço puro.
 async fn prova_o_email(casa: &Casa, a: &Aviso) -> Resposta<Option<String>> {
-    if !matches!(a.tipo.as_str(), "boas_vindas" | "falta_pagar") {
+    if !matches!(
+        a.tipo.as_str(),
+        "boas_vindas" | "falta_pagar" | "email_corrigido" | "chegada_1" | "chegada_3"
+    ) {
         return Ok(None);
     }
     let (segredo, resumo) = novo_token()?;
@@ -181,17 +197,21 @@ fn a_equipe(casa: &Casa, a: &Aviso, prova: Option<&str>) -> Resposta<Carta> {
         "endereco" => s.do_endereco(&onde, &url),
         "equipe" => s.da_equipe(&onde, &url),
         "senha_trocada" => s.da_senha_trocada(&onde, &url, foi),
+        "prova_espera" => s.da_prova_que_espera(&onde, &url, foi, a.hora("ate")?),
+        "tentativas" => s.das_tentativas(&onde, &url, foi, a.dados["de"] == "pin"),
         "email_trocado" => s.do_email_trocado(&onde, foi, a.texto("novo")?),
         "aparelho" => s.do_aparelho(&onde, &url, foi, a.texto("aparelho")?),
         "dois_passos" => s.dos_dois_passos(&onde, foi),
         "um_passo" => s.do_um_passo(&onde, &url, foi),
         "ajuda" => s.da_ajuda(&url, a.dados["n"].as_i64().ok_or_else(|| torto("n"))?, foi),
         "plano" => s.do_plano(&url, a.texto("antes")?, a.texto("agora")?, foi),
-        "vencimento" => {
-            let dia = Date::parse(a.texto("dia")?, format_description!("[year]-[month]-[day]"))
-                .map_err(|_| torto("dia"))?;
-            s.do_vencimento(&url, meia_noite(dia))
+        "vencimento" => s.do_vencimento(&url, a.dia("dia")?),
+        "email_corrigido" => s.do_email_corrigido(&onde, &url, prova.unwrap_or_default()),
+        "preco" => {
+            let valor = |campo: &str| a.dados[campo].as_i64().ok_or_else(|| torto(campo));
+            s.do_preco_novo(&url, valor("de")?, valor("para")?, a.dia("em")?)
         }
+        "endereco_vai" => s.do_endereco_que_vai(&onde, &url, a.dia("em")?),
         "instavel" => s.da_falha(a.hora("em")?, a.texto("o_que")?),
         "de_volta" => s.da_volta(a.hora("em")?, a.hora("voltou")?),
         t => return Err(Erro::Interno(format!("aviso desconhecido: {t}"))),

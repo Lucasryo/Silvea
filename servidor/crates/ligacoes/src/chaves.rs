@@ -38,7 +38,9 @@ pub struct Item {
     nome: String,
     comeco: String,
     alcance: Vec<String>,
+    /// Quem responde por ela. Saiu da clínica, a chave não entra mais.
     quem: String,
+    quem_ativo: bool,
     criada_em: Hora,
     expira_em: Hora,
     usada_em: Option<Hora>,
@@ -56,10 +58,10 @@ pub struct Item {
 macro_rules! item {
     ($depois:literal) => {
         concat!(
-            "select k.id, k.nome, k.comeco, k.alcance, u.nome as quem, k.criada_em, k.expira_em, k.usada_em, \
+            "select k.id, k.nome, k.comeco, k.alcance, u.nome as quem, u.ativo as quem_ativo, k.criada_em, k.expira_em, k.usada_em, \
                     case when k.usos_dia = (now() at time zone $1)::date then k.usos_hoje else 0 end as usos_hoje, \
                     k.cortada_em, k.versao, k.modo, k.cliente \
-             from ligacoes_chaves k join usuarios u on u.clinica_id = k.clinica_id and u.id = k.criada_por ",
+             from ligacoes_chaves k join usuarios u on u.clinica_id = k.clinica_id and u.id = coalesce(k.responsavel, k.criada_por) ",
             $depois
         )
     };

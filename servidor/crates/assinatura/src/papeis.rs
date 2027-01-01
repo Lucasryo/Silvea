@@ -270,10 +270,12 @@ pub async fn le(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid
              case when $2 and p.clinico then anota_leitura($3, case p.alvo \
                  when 'receita' then (select r.paciente_id from receitas r where r.id = p.alvo_id) \
                  when 'infusao' then (select i.paciente_id from infusoes i where i.id = p.alvo_id) \
+                 when 'atendimento' then (select a.paciente_id from atendimentos a where a.id = p.alvo_id) \
                  when 'documento' then (select d.paciente_id from documentos d where d.id = p.alvo_id) end) end \
          from papeis p where p.id = $1 and (not p.clinico or (case p.alvo \
              when 'receita' then (select r.profissional_id from receitas r where r.id = p.alvo_id) \
              when 'infusao' then (select i.profissional_id from infusoes i where i.id = p.alvo_id) \
+             when 'atendimento' then (select a.profissional_id from atendimentos a where a.id = p.alvo_id) \
              when 'documento' then (select d.profissional_id from documentos d where d.id = p.alvo_id) end = any($4)) is not true)",
     )
     .bind(id)

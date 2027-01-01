@@ -403,7 +403,7 @@ pub async fn muda(
         "em": n.quando.map(|d| d.to_string()) });
     conta_na_casa(&app, &s, "mudou_de_plano", d).await?;
     conclui(&casa, &c, s.clinica.id, &n.la.fora).await?;
-    Ok(Json(monta(&casa, s.clinica.id).await?))
+    Ok(Json(monta(&casa, &s).await?))
 }
 
 fn nao_mudou(texto: &'static str) -> Erro {
@@ -576,7 +576,7 @@ pub async fn desiste(
     conta_a_falha(&casa, &s, r.await).await?;
     conta_na_casa(&app, &s, "desistiu_da_troca", json!({})).await?;
     conclui(&casa, &c, clinica, &m.fora).await?;
-    Ok(Json(monta(&casa, clinica).await?))
+    Ok(Json(monta(&casa, &s).await?))
 }
 
 #[cfg(test)]

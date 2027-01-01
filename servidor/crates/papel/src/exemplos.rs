@@ -37,7 +37,15 @@ pub fn timbre() -> Timbre {
 }
 
 fn folha(peca: Peca) -> Folha {
-    Folha { timbre: timbre(), formato: Formato::A4, marca: None, conferencia: None, emitido_em: AGORA, peca }
+    Folha {
+        timbre: timbre(),
+        formato: Formato::A4,
+        marca: None,
+        aviso: None,
+        conferencia: None,
+        emitido_em: AGORA,
+        peca,
+    }
 }
 
 fn conferida(peca: Peca) -> Folha {
@@ -581,6 +589,7 @@ pub fn recibo() -> Folha {
         pago_em: HOJE,
         profissional: Some(profissional()),
         por: "Bia Moura".into(),
+        recebedor: None,
     };
     Folha { formato: Formato::A5, ..conferida(Peca::Recibo(p)) }
 }
@@ -614,6 +623,7 @@ pub fn recibo_anual() -> Folha {
         total: pagamentos.iter().map(|p| p.valor).sum(),
         pagamentos,
         por: "Nico Tavares".into(),
+        recebedor: None,
     }))
 }
 
@@ -694,6 +704,7 @@ pub fn estorno() -> Folha {
         prazo: t("Até 1 dia útil"),
         pedido_por: "Bia Moura".into(),
         autorizado_por: t("Sofia Lins"),
+        recebedor: None,
     };
     Folha { formato: Formato::A5, ..conferida(Peca::Estorno(p)) }
 }
@@ -866,6 +877,85 @@ pub fn relatorio_deitado() -> Folha {
             }],
             definicoes: vec![],
             por: t("Nico Tavares"),
+        }))
+    }
+}
+
+/// Um maço de duas guias, com a folha de rosto. Fica fora de [`todas`]: guia tem folha própria.
+#[must_use]
+pub fn guias() -> Folha {
+    let c = |n: &str, nome: &str, valor: &str, largura: u8| CampoDaGuia {
+        n: n.into(),
+        nome: nome.into(),
+        valor: valor.into(),
+        largura,
+        assina: false,
+    };
+    let guia = |titulo: &str, numero: &str| Guia {
+        titulo: titulo.into(),
+        numero: numero.into(),
+        secoes: vec![SecaoDaGuia {
+            titulo: "Dados do beneficiário".into(),
+            linhas: vec![vec![
+                c("4", "Número da carteira", "000123456", 40),
+                c("5", "Validade da carteira", "", 20),
+                c("7", "Nome", "Nair Coelho", 40),
+            ]],
+            repete: 2,
+        }],
+    };
+    // A de serviço tem quinze linhas, mais as vazias, e é ela que diz se a folha aguenta: as linhas de cada parte, quantas
+    // levam assinatura e quantas ficam em branco.
+    let servico = Guia {
+        secoes: [
+            (2, 0, 0),
+            (2, 0, 0),
+            (1, 1, 0),
+            (2, 0, 4),
+            (1, 0, 0),
+            (1, 0, 0),
+            (1, 0, 4),
+            (1, 0, 3),
+            (2, 2, 0),
+        ]
+        .iter()
+        .enumerate()
+        .map(|(i, &(linhas, assinadas, repete))| SecaoDaGuia {
+            titulo: if i == 0 || i == 8 { String::new() } else { format!("Parte {i}") },
+            linhas: (0..linhas + assinadas)
+                .map(|l| {
+                    vec![
+                        CampoDaGuia {
+                            assina: l >= linhas,
+                            ..c("10", "Nome do contratado", "Clínica Exemplo", 60)
+                        },
+                        c("11", "Código", "0099", 40),
+                    ]
+                })
+                .collect(),
+            repete,
+        })
+        .collect(),
+        ..guia("Guia de serviço, SP/SADT", "13")
+    };
+    let linha = |numero: &str| LinhaDoRosto {
+        numero: numero.into(),
+        paciente: "Nair Coelho".into(),
+        carteira: "000123456".into(),
+        dia: "21/12/2026".into(),
+        servico: "Consulta".into(),
+        valor: "R$\u{a0}210,00".into(),
+    };
+    Folha {
+        formato: Formato::A4Deitado,
+        ..folha(Peca::Guias(Guias {
+            operadora: "Cedro Saúde".into(),
+            rosto: Some(Rosto {
+                resumo: "Atendimentos de 21/12/2026.".into(),
+                linhas: vec![linha("12"), linha("13")],
+                total: "R$\u{a0}420,00".into(),
+            }),
+            guias: vec![guia("Guia de consulta", "12"), servico],
         }))
     }
 }

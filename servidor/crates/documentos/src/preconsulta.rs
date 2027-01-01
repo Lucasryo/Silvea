@@ -222,23 +222,32 @@ fn mascara(email: &str) -> String {
     }
 }
 
-pub async fn para_o_paciente(tx: &mut Tx, app: &App, clinica: &Clinica, l: &Aberto) -> Resposta<Conteudo> {
+/// O link passa pela mão de quem o criou, e a data de nascimento está na ficha: os dois juntos não provam que é o
+/// paciente. O que já foi escrito só volta ao aparelho em que foi escrito, ao link que saiu direto para o e-mail dele
+/// ou ao link criado por quem pode ler o prontuário.
+pub async fn para_o_paciente(tx: &mut Tx, app: &App, b: &Batida, l: &Aberto) -> Resposta<Conteudo> {
+    let clinica = &*b.clinica;
     type Linha = (String, Value, Option<String>);
     let Some(vez) = crate::chegada::busca(tx, clinica, l).await? else { return Ok(None) };
     let a_pagar = crate::chegada::a_pagar(tx, app, clinica, &vez, l).await?;
     let l: Option<Linha> = sqlx::query_as(concat!(
         "select ",
         apelido!(),
-        ", jsonb_build_object('respostas', coalesce(q.respostas, '{}'), 'enviada_em', q.enviada_em, \
+        ", jsonb_build_object('respostas', case when e.entrega then coalesce(q.respostas, '{}') else '{}' end, \
+             'guardadas', coalesce(q.respostas <> '{}', false) and not e.entrega, 'enviada_em', q.enviada_em, \
              'conferida', q.conferida_em is not null, 'versao', coalesce(q.versao, 0), \
              'cadastro', jsonb_build_object('nome', p.nome, 'telefone_final', right(regexp_replace(p.telefone, '\\D', '', 'g'), 4), \
                  'convenio', p.convenio)), \
              p.email \
          from compromissos c join pacientes p on p.id = c.paciente_id \
              left join preconsultas q on q.compromisso_id = c.id \
+             cross join lateral (select coalesce(q.aparelho = any($3), false) or exists (select from links k \
+                 where k.token_hash = $2 and (k.por_email or k.le_respostas or k.passe_hash = q.aparelho)) as entrega) e \
          where c.id = $1"
     ))
     .bind(l.assunto_id)
+    .bind(b.link_resumo().as_slice())
+    .bind(b.passes())
     .fetch_optional(&mut **tx)
     .await?;
     let Some((apelido, mut v, email)) = l else { return Ok(None) };
@@ -318,14 +327,15 @@ pub async fn grava(State(app): State<App>, b: Batida, Corpo(e): Corpo<Envio>) ->
         return Err(Erro::VersaoAntiga);
     }
     let versao: i32 = sqlx::query_scalar(
-        "insert into preconsultas (clinica_id, compromisso_id, respostas, perguntas) values ($1, $2, $3, $4) \
+        "insert into preconsultas (clinica_id, compromisso_id, respostas, perguntas, aparelho) values ($1, $2, $3, $4, $5) \
          on conflict (clinica_id, compromisso_id) do update set respostas = $3, perguntas = $4, enviada_em = null, termo = null, \
-             versao = preconsultas.versao + 1 returning versao",
+             aparelho = $5, versao = preconsultas.versao + 1 returning versao",
     )
     .bind(b.clinica.id)
     .bind(l.assunto_id)
     .bind(Jsonb(&r))
     .bind(perguntas::por_escrito(da_area, &r.perguntas))
+    .bind(b.aparelho())
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;

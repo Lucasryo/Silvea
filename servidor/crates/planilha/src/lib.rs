@@ -25,6 +25,9 @@ pub struct Limites {
     /// Bytes abertos de cada peça da planilha. Um arquivo de 10 MB feito de zeros se abre em 10 GB: aqui ele para.
     aberto: u64,
     textos: u64,
+    /// Bytes de tudo que a planilha vira depois de montada, somando os textos e as células de todas as linhas. A célula
+    /// aponta para o texto pelo número, e um texto só apontado um milhão de vezes cabe em 80 KB de arquivo.
+    montado: u64,
     /// Na planilha solta a célula grande é cortada calada. Na mudança, o corte fica escrito no fim dela.
     avisa_corte: bool,
 }
@@ -34,6 +37,7 @@ pub const SOLTA: Limites = Limites {
     celula: 1000,
     aberto: 120 << 20,
     textos: 40 << 20,
+    montado: 64 << 20,
     avisa_corte: false,
 };
 /// A mudança traz o prontuário inteiro: mais linhas, e texto comprido.
@@ -43,6 +47,7 @@ pub const MUDANCA: Limites = Limites {
     celula: 300_000,
     aberto: 1 << 30,
     textos: 200 << 20,
+    montado: 2 << 30,
     avisa_corte: true,
 };
 #[cfg(test)]
@@ -61,7 +66,38 @@ fn grande() -> Erro {
     Erro::invalido("planilha_grande", "A planilha passa de 20 mil linhas ou 60 colunas. Divida em partes.")
 }
 
+/// A célula guardada custa mais do que as letras dela: o endereço, o tamanho e a folga da memória.
+const CELULA_CUSTA: u64 = 32;
+
+/// O que já foi montado, somado enquanto se lê: quem passa do teto para na hora, antes de a linha ir para a memória.
+struct Montado {
+    resta: u64,
+    lim: Limites,
+}
+impl Montado {
+    const fn novo(lim: Limites) -> Self {
+        Self { resta: lim.montado, lim }
+    }
+    fn soma(&mut self, letras: usize, celulas: usize) -> Resposta<()> {
+        let peso = letras as u64 + celulas as u64 * CELULA_CUSTA;
+        self.resta = self.resta.checked_sub(peso).ok_or_else(|| self.lim.pesada())?;
+        Ok(())
+    }
+    fn linha(&mut self, l: &[String]) -> Resposta<()> {
+        self.soma(l.iter().map(String::len).sum(), l.len())
+    }
+}
+
 impl Limites {
+    fn pesada(self) -> Erro {
+        let mb = self.montado >> 20;
+        Erro::invalido(
+            "planilha_grande",
+            format!(
+                "Esta planilha passa de {mb} MB depois de aberta. Tire as colunas que não precisa ou divida em partes."
+            ),
+        )
+    }
     fn grande(self) -> Erro {
         if self.linhas == SOLTA.linhas {
             return grande();
@@ -210,6 +246,7 @@ pub fn do_csv(
     };
     let mut r = BufReader::with_capacity(256 << 10, Cursor::new(comeco).chain(r));
     let (mut linha, mut celula, mut linhas) = (vec![], Vec::<u8>::new(), 0usize);
+    let mut montado = Montado::novo(lim);
     // `talvez`: dentro das aspas veio outra. Se a próxima também for, é uma aspa de verdade; senão, fechou.
     let (mut dentro, mut talvez, mut abriu) = (false, false, 0);
     let teto = lim.celula * 4 + 8;
@@ -250,6 +287,7 @@ pub fn do_csv(
                     if linhas > lim.linhas + 1 {
                         return Err(lim.grande());
                     }
+                    montado.linha(&linha)?;
                     f(n, std::mem::take(&mut linha))?;
                 }
                 c if celula.len() < teto => celula.push(c),
@@ -270,6 +308,7 @@ pub fn do_csv(
         if linhas > lim.linhas {
             return Err(lim.grande());
         }
+        montado.linha(&linha)?;
         f(n + 1, linha)?;
     }
     Ok(())
@@ -537,14 +576,15 @@ pub fn do_xlsx<R: Read + Seek>(
         folhas.push(("xl/worksheets/sheet1.xml".to_owned(), String::new()));
     }
     let formatos = le_formatos(z)?;
-    let textos = le_textos(z, lim)?;
+    let mut montado = Montado::novo(lim);
+    let textos = le_textos(z, lim, &mut montado)?;
     for (caminho, nome) in folhas {
         // Folha de gráfico não tem linhas.
         if !so_a_primeira && !caminho.contains("worksheets/") {
             continue;
         }
         f(Peca::Folha(nome))?;
-        folha(z, &caminho, &formatos, &textos, de_1904, lim, f)?;
+        folha(z, &caminho, (&formatos, &textos, de_1904), &mut montado, f)?;
     }
     Ok(())
 }
@@ -552,12 +592,11 @@ pub fn do_xlsx<R: Read + Seek>(
 fn folha<R: Read + Seek>(
     z: &mut ZipArchive<R>,
     caminho: &str,
-    formatos: &[Como],
-    textos: &[String],
-    de_1904: bool,
-    lim: Limites,
+    (formatos, textos, de_1904): (&[Como], &[String], bool),
+    montado: &mut Montado,
     f: &mut dyn FnMut(Peca) -> Resposta<()>,
 ) -> Resposta<()> {
+    let lim = montado.lim;
     let r = abre(z, caminho, lim.aberto)?.ok_or_else(estragado)?;
     let (mut linhas, mut numero_da_linha) = (0usize, 0i32);
     let mut linha: Vec<String> = vec![];
@@ -607,6 +646,7 @@ fn folha<R: Read + Seek>(
                         if col >= lim.colunas {
                             return Err(lim.grande());
                         }
+                        montado.soma(v.len(), (col + 1).saturating_sub(linha.len()))?;
                         if linha.len() < col {
                             linha.resize(col, String::new());
                         }
@@ -659,9 +699,15 @@ fn le_formatos<R: Read + Seek>(z: &mut ZipArchive<R>) -> Resposta<Vec<Como>> {
 }
 
 /// Os textos ficam todos numa peça só, e a folha aponta para eles pelo número.
-fn le_textos<R: Read + Seek>(z: &mut ZipArchive<R>, lim: Limites) -> Resposta<Vec<String>> {
+fn le_textos<R: Read + Seek>(
+    z: &mut ZipArchive<R>,
+    lim: Limites,
+    montado: &mut Montado,
+) -> Resposta<Vec<String>> {
     let Some(r) = abre(z, "xl/sharedStrings.xml", lim.textos)? else { return Ok(vec![]) };
     let (mut sai, mut atual, mut lendo, mut fora) = (vec![], String::new(), false, false);
+    // Estes ficam na memória até a última folha: milhões de textos vazios também pesam.
+    let mut guardados = Montado { resta: lim.textos, lim };
     percorre(r, false, |p| {
         match p {
             Pedaco::Abre(t) => match t.local_name().as_ref() {
@@ -676,6 +722,8 @@ fn le_textos<R: Read + Seek>(z: &mut ZipArchive<R>, lim: Limites) -> Resposta<Ve
                 "t" => lendo = false,
                 "rPh" => fora = false,
                 "si" => {
+                    guardados.soma(atual.len(), 1)?;
+                    montado.soma(atual.len(), 1)?;
                     sai.push(std::mem::take(&mut atual));
                     if sai.len() > lim.linhas.min(100_000) * 60 {
                         return Err(lim.grande());
@@ -775,6 +823,53 @@ pub mod testes {
             t[1],
             ["Ana & Bia", "", "1968-06-11", "1234,5", "2026-12-21 10:30", "10:30", "52998224725", "sim"]
         );
+    }
+
+    /// Um texto só, apontado por um milhão de células: 80 KB de arquivo que viravam mais de 1 GB.
+    fn aponta(linhas: usize, colunas: usize, letras: usize) -> Vec<u8> {
+        let linha = format!("<row>{}</row>", r#"<c t="s"><v>0</v></c>"#.repeat(colunas));
+        pacote(&[
+            ("xl/sharedStrings.xml", &format!("<sst><si><t>{}</t></si></sst>", "a".repeat(letras))),
+            (
+                "xl/worksheets/sheet1.xml",
+                &format!("<worksheet><sheetData>{}</sheetData></worksheet>", linha.repeat(linhas)),
+            ),
+        ])
+    }
+
+    #[test]
+    fn o_total_montado_tem_teto() {
+        let p = aponta(20_000, 60, 1000);
+        assert!(p.len() < 200 << 10, "{}", p.len());
+        let Err(Erro::Invalido { codigo, mensagem, .. }) = le(&p) else { panic!("passou") };
+        assert_eq!(codigo, "planilha_grande");
+        assert!(mensagem.contains("64 MB") && mensagem.contains("divida em partes"), "{mensagem}");
+        // Textos vazios também pesam: ficam na memória até a última folha.
+        let pouco = Limites { textos: 1 << 20, montado: 2 << 20, ..MUDANCA };
+        let fim = |p: Vec<u8>, lim| {
+            let mut linhas = 0;
+            let mut z = ZipArchive::new(Cursor::new(p)).unwrap();
+            let r = do_xlsx(&mut z, lim, false, &mut |p| {
+                linhas += usize::from(matches!(p, Peca::Linha(..)));
+                Ok(())
+            });
+            (cod(r), linhas)
+        };
+        let soltos = format!("<sst>{}</sst>", "<si><t/></si>".repeat(40_000));
+        let p = pacote(&[("xl/sharedStrings.xml", &soltos), ("xl/worksheets/sheet1.xml", "<worksheet/>")]);
+        assert_eq!(fim(p, pouco), ("planilha_grande", 0));
+        // Na mudança a linha não fica na memória: o teto é o que iria para o banco, e as que couberam já saíram.
+        assert_eq!(fim(aponta(100, 200, 1000), pouco), ("planilha_grande", 10));
+        // CSV não repete texto, e o que cabe no arquivo cabe aqui.
+        let t = format!("{}\n", ["x".repeat(900).as_str(); 60].join(";")).repeat(1500);
+        assert_eq!(cod(le(t.as_bytes())), "planilha_grande");
+    }
+
+    /// A maior planilha de verdade continua entrando: 20 mil linhas, 60 colunas, tudo preenchido.
+    #[test]
+    fn a_planilha_cheia_de_verdade_entra() {
+        let t = le(&aponta(20_000, 60, 8)).unwrap();
+        assert_eq!((t.len(), t[0].len()), (20_000, 60));
     }
 
     #[test]

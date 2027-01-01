@@ -128,7 +128,7 @@ async fn conta_com_desconto_vale_o_que_a_pessoa_paga(dono: PgPool) {
         let caixa = r["numeros"].as_array().unwrap().iter().find(|n| n["chave"] == "recebido").unwrap();
         assert_eq!(caixa["dia"], entrou, "o que entrou é o que o Caixa recebeu");
         assert_eq!(d.total("convenios").await[3], entrou, "Convênio por convênio");
-        assert_eq!(d.total("receita_saude").await[5], entrou, "Receita Saúde");
+        assert_eq!(d.total("receita_saude").await[7], entrou, "Receita Saúde");
         let p = d.certo("GET", &format!("/contador?mes={}", &d.hoje[..7]), None).await;
         let aberto = p["falta"].as_array().unwrap().iter().find(|f| f["id"] == "repasse_aberto").unwrap();
         assert_eq!(aberto["valor"], entrou, "a pasta do contador");

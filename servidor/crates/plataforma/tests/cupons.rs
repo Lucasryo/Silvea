@@ -251,6 +251,7 @@ fn acha_a_conta(sal: &Value) -> u64 {
 
 /// Alguém pede para entrar e o painel aprova: o convite que sai daí.
 async fn aprovado(b: &Banca, t: &str, sem_cobrar: bool) -> Value {
+    roda(b, "update abertura_porta set areas = '{nutricao}'").await;
     let v = fora(b, "/abertura/comeco", json!({})).await.1;
     let n = acha_a_conta(&v["enigma"]["sal"]);
     let p = json!({ "visita": v["visita"], "nome": "Lia Prado", "telefone": "(11) 90000-0000", "clinica": "Horta Dois", "area": "nutricao", "conta": n });
@@ -337,6 +338,7 @@ async fn compra_no_site_paga_e_so_entao_usa(dono: PgPool) {
         (&json!(true), &Value::Null, &json!("BEMVINDO"))
     );
     assert_eq!(do_plano(&a, "clinica")["valor"], 10_000);
+    comum::diz_da_nota(&b).await;
     let (st, r) =
         dentro("POST", "/assinatura/pagar", Some(json!({ "plano": "clinica", "termos": termos }))).await;
     assert_eq!(st, S::OK, "{r}");
@@ -465,7 +467,7 @@ async fn ninguem_chega_ao_pagamento_sem_ter_o_que_pagar(dono: PgPool) {
     let (b, _s, t) = cena(dono).await;
     roda(
         &b,
-        "update abertura_porta set porta = 'aberta', plano_id = 'essencial', teste_dias = 0, por_dia = 9",
+        "update abertura_porta set porta = 'aberta', plano_id = 'essencial', teste_dias = 0, por_dia = 9, areas = '{nutricao}'",
     )
     .await;
     let comeco = async || fora(&b, "/abertura/comeco", json!({})).await.1;

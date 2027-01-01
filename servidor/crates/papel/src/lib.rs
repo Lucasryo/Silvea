@@ -15,12 +15,14 @@
 mod dados;
 pub mod escrita;
 pub mod exemplos;
+mod guia;
 mod limpeza;
 mod mundo;
 
 use std::{sync::OnceLock, time::Duration};
 
 pub use dados::*;
+pub use guia::{CampoDaGuia, Guia, Guias, LinhaDoRosto, Rosto, SecaoDaGuia};
 use tokio::sync::Semaphore;
 
 #[derive(Debug, thiserror::Error)]

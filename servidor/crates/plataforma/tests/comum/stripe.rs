@@ -63,6 +63,10 @@ struct Mundo {
     /// Só o que começa com um destes caminhos é negado.
     nega: Vec<&'static str>,
     sem_portal: bool,
+    /// Como o portal deixa cancelar: `at_period_end`, `immediately` ou nada.
+    cancela_no: Option<&'static str>,
+    /// Os endereços de aviso cadastrados.
+    avisos: Vec<Value>,
     tropeca: u32,
     engole: u32,
     /// Clientes, páginas, assinaturas e meios de pagamento, pelo número.
@@ -205,6 +209,35 @@ impl Mundo {
                     "invoice_settings": { "default_payment_method": null } });
                 self.coisas.insert(id, v.clone());
                 Ok(v)
+            }
+            ("POST", ["customers", id]) => {
+                so(&["email"])?;
+                let v = self.coisas.get_mut(*id).ok_or_else(|| nao_achou(id))?;
+                v["email"] = campo(c, "email").into();
+                Ok(v.clone())
+            }
+            ("POST", ["refunds"]) => {
+                so(&["payment_intent", "reason"])?;
+                let pi = campo(c, "payment_intent").unwrap_or_default();
+                let p = self.pagamentos.iter_mut().find(|p| p["id"] == pi);
+                let p = p.ok_or_else(|| invalido("resource_missing", "payment_intent"))?;
+                let k = &mut p["_cobranca"];
+                if k["refunded"] == true {
+                    return Err(invalido("charge_already_refunded", "payment_intent"));
+                }
+                assert_eq!(k["paid"], true, "não há o que devolver");
+                k["refunded"] = true.into();
+                k["amount_refunded"] = k["amount"].clone();
+                let valor = k["amount"].clone();
+                let id = self.id("re");
+                Ok(
+                    json!({ "id": id, "object": "refund", "amount": valor, "payment_intent": pi, "status": "succeeded" }),
+                )
+            }
+            ("GET", ["refunds"]) => Ok(lista(caminho, vec![], c)),
+            ("GET", ["webhook_endpoints"]) => Ok(lista(caminho, self.avisos.clone(), c)),
+            ("GET", ["invoices", id]) => {
+                self.faturas.iter().find(|f| f["id"] == *id).cloned().ok_or_else(|| nao_achou(id))
             }
             ("POST", ["checkout", "sessions"]) => {
                 so(&[
@@ -372,7 +405,8 @@ impl Mundo {
             }
             ("GET", ["billing_portal", "configurations"]) => {
                 let uma = json!({ "id": "bpc_mentira", "object": "billing_portal.configuration", "active": true,
-                    "is_default": true });
+                    "is_default": true, "features": { "subscription_cancel": {
+                        "enabled": self.cancela_no.is_some(), "mode": self.cancela_no.unwrap_or("at_period_end") } } });
                 Ok(lista(caminho, if self.sem_portal { vec![] } else { vec![uma] }, c))
             }
             ("POST", ["billing_portal", "sessions"]) => {
@@ -697,7 +731,11 @@ impl Stripe {
     pub async fn liga() -> Self {
         let porta_tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endereco = format!("http://{}", porta_tcp.local_addr().unwrap());
-        let mundo = Mundo { agora: OffsetDateTime::now_utc().unix_timestamp(), ..Mundo::default() };
+        let mundo = Mundo {
+            agora: OffsetDateTime::now_utc().unix_timestamp(),
+            cancela_no: Some("at_period_end"),
+            ..Mundo::default()
+        };
         let m = Arc::new(Mutex::new(mundo));
         let rotas = Router::new().fallback(porta).with_state(m.clone());
         tokio::spawn(async move { axum::serve(porta_tcp, rotas).await.unwrap() });
@@ -717,6 +755,24 @@ impl Stripe {
         .execute(&b.dono)
         .await
         .unwrap();
+        // O endereço dos avisos já cadastrado lá, com tudo marcado.
+        let url = format!(
+            "http://abrir.{}:{}/chega/cobranca/stripe",
+            b.app.config.dominio_base, b.app.config.porta
+        );
+        self.avisa_em(&[json!({ "url": url, "status": "enabled", "enabled_events": ["*"] })]);
+    }
+
+    /// O endereço dos avisos como a pessoa cadastrou lá.
+    pub fn avisa_em(&self, avisos: &[Value]) {
+        self.m().avisos = avisos.to_vec();
+    }
+    pub fn portal_cancela(&self, como: Option<&'static str>) {
+        self.m().cancela_no = como;
+    }
+    /// O cliente, do jeito que está lá.
+    pub fn cliente(&self, id: &str) -> Value {
+        self.m().uma(id).clone()
     }
 
     fn m(&self) -> MutexGuard<'_, Mundo> {

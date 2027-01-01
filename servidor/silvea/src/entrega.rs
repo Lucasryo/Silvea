@@ -73,3 +73,51 @@ fn a_rede_de_quem_pede_e_sempre_o_balanceador_que_escreve() {
         assert!(!dentro.contains("proxy_set_header"), "{o_que}");
     }
 }
+
+/// O teto do banco cobre os dois servidores com tudo aberto, mais quem entra por fora: a troca de versão, a cópia, a vigia
+/// e uma pessoa olhando. Passar do teto é clínica ouvindo que não deu, na hora mais cheia do dia.
+#[test]
+fn as_conexoes_cabem_no_banco() {
+    let numero = |texto: &str, antes: &str| -> Vec<usize> {
+        texto
+            .split(antes)
+            .skip(1)
+            .map(|p| p.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap())
+            .collect()
+    };
+    let arquivos = [
+        include_str!("../../../entrega/docker-compose.yml"),
+        include_str!("../../../entrega/docker-compose.producao.yml"),
+    ];
+    let tetos: Vec<usize> = arquivos.iter().flat_map(|a| numero(a, "max_connections=")).collect();
+    let comum: usize = arquivos.iter().flat_map(|a| numero(a, "SILVEA_CONEXOES: ")).sum();
+    assert!(tetos.len() >= 3 && comum > 0, "a leitura dos arquivos quebrou: {tetos:?} {comum}");
+
+    // Cada `Casa::nova` que vive com o servidor é um grupo à parte. As que acabam em `_ja` são de um instante, e o que vem
+    // depois de `mod testes` não corre aqui.
+    let lib = include_str!("../../crates/plataforma/src/lib.rs");
+    let grupos: usize = [
+        lib,
+        include_str!("../../crates/plataforma/src/sistema.rs"),
+        include_str!("../../crates/plataforma/src/vitrine.rs"),
+        include_str!("../../crates/plataforma/src/correio.rs"),
+        include_str!("../../crates/plataforma/src/assinatura/trabalha.rs"),
+    ]
+    .iter()
+    .flat_map(|f| f.split("mod testes").next().unwrap().split("fn ").skip(1))
+    .filter(|f| !f.split('(').next().unwrap().ends_with("_ja"))
+    .map(|f| f.matches("Casa::nova(").count())
+    .sum();
+    let do_grupo = numero(lib, ".max_connections(")[0];
+    assert!(grupos >= 6, "achei só {grupos} grupos: a leitura do painel quebrou");
+
+    // Mais uma por servidor, a que fica ouvindo o banco. Três o Postgres guarda para quem administra.
+    let servidores = 2 * (comum + 1 + grupos * do_grupo);
+    let por_fora = 10;
+    for teto in tetos {
+        assert!(
+            servidores + por_fora + 3 <= teto,
+            "{servidores} dos servidores, {por_fora} por fora, e cabem {teto}"
+        );
+    }
+}

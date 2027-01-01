@@ -107,6 +107,26 @@ pub fn so_letras(t: &str) -> String {
         .to_ascii_uppercase()
 }
 
+/// O registro no conselho tem forma de registro? Só a forma: quem confere se é dela é gente, no painel. O do CRM tem de um a
+/// sete números, com o prefixo do estado onde há, e às vezes uma letra no fim (`52-12345-6`, `1234-P`). Só zeros não é
+/// número de ninguém.
+#[must_use]
+pub fn registro_certo(conselho: &str, numero: &str, uf: &str) -> bool {
+    let numeros = numero.bytes().filter(u8::is_ascii_digit).count();
+    let letras = numero.bytes().filter(u8::is_ascii_alphabetic).count();
+    let so_o_que_cabe = numero.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'/' | b'-'));
+    // A sigla vem no próprio campo: escrita de novo no número, sairia duas vezes no papel.
+    let forma = match conselho {
+        "CRM" | "CRMV" | "CRO" => (1..=8).contains(&numeros) && letras <= 2,
+        _ => (1..=12).contains(&numeros) && letras <= 4,
+    };
+    uf_certa(uf)
+        && so_o_que_cabe
+        && forma
+        && numero.len() <= 20
+        && numero.bytes().any(|b| matches!(b, b'1'..=b'9'))
+}
+
 #[must_use]
 pub fn uf_certa(uf: &str) -> bool {
     ESTADOS.iter().any(|(e, _)| *e == uf)
@@ -172,5 +192,30 @@ mod testes {
         assert!(municipio_certo("3550308", Some("SP")) && municipio_certo("5300108", None));
         assert!(!municipio_certo("3550308", Some("RJ")) && !municipio_certo("355030", None));
         assert!(!municipio_certo("9950308", None) && uf_certa("DF") && !uf_certa("sp"));
+    }
+
+    #[test]
+    fn registro_do_conselho() {
+        for (c, n, uf) in [
+            ("CRM", "123456", "SP"),
+            ("CRM", "12", "AC"),
+            ("CRM", "52-12345-6", "RJ"),
+            ("CRM", "1234-P", "MG"),
+            ("CRP", "06/12345", "SP"),
+            ("COREN", "112233-ENF", "SP"),
+        ] {
+            assert!(super::registro_certo(c, n, uf), "{c} {n} {uf}");
+        }
+        for (c, n, uf) in [
+            ("CRM", "0000", "SP"),
+            ("CRM", "123456789", "SP"),
+            ("CRM", "CRM123", "SP"),
+            ("CRM", "123456", "XX"),
+            ("CRM", "", "SP"),
+            ("CRM", "12 34", "SP"),
+            ("CRP", "ABC", "SP"),
+        ] {
+            assert!(!super::registro_certo(c, n, uf), "{c} {n} {uf}");
+        }
     }
 }

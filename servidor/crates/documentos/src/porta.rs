@@ -79,6 +79,8 @@ pub struct Batida {
     pub clinica: Arc<Clinica>,
     link: [u8; 32],
     passe: Option<[u8; 32]>,
+    /// Os passes de todo link aberto neste aparelho: trocar de link não faz dele um aparelho novo.
+    passes: Vec<Vec<u8>>,
     cookie: String,
     conta: Option<Arc<AtomicU32>>,
 }
@@ -87,14 +89,12 @@ fn segredo(v: Option<&str>) -> Option<[u8; 32]> {
     v.filter(|v| v.len() == 64 && v.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))).map(resume)
 }
 
-fn le_cookie<'a>(h: &'a HeaderMap, nome: &str) -> Option<&'a str> {
+fn cookies(h: &HeaderMap) -> impl Iterator<Item = (&str, &str)> {
     h.get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|c| c.trim().split_once('='))
-        .find(|(k, _)| *k == nome)
-        .map(|(_, v)| v)
 }
 
 impl FromRequestParts<App> for Batida {
@@ -123,8 +123,14 @@ impl FromRequestParts<App> for Batida {
         };
         // Um cookie por link: abrir o orçamento não derruba a pré-consulta no mesmo celular.
         let cookie = format!("silvea_p_{:02x}{:02x}{:02x}{:02x}", link[0], link[1], link[2], link[3]);
-        let passe = segredo(le_cookie(&p.headers, &cookie));
-        Ok(Self { clinica, link, passe, cookie, conta })
+        let passe = segredo(cookies(&p.headers).find(|(k, _)| *k == cookie).map(|(_, v)| v));
+        let passes = cookies(&p.headers)
+            .filter(|(k, _)| k.starts_with("silvea_p_"))
+            .filter_map(|(_, v)| segredo(Some(v)))
+            .map(|r| r.to_vec())
+            .take(40)
+            .collect();
+        Ok(Self { clinica, link, passe, passes, cookie, conta })
     }
 }
 
@@ -184,11 +190,14 @@ impl Batida {
                      cross join lateral (select coalesce(k.chave = $2 and k.valor = $6, false) as certa) c \
                  where o.token_hash = $1 and l.clinica_id = o.clinica_id and l.token_hash = o.token_hash \
                      and l.encerrado_em is null and l.expira_em > now() \
-                 returning c.certa, k.chave, l.erros, l.encerrado_em, l.paciente_id, l.assunto, l.assunto_id, l.expira_em), \
+                 returning c.certa, k.chave, l.erros, l.encerrado_em, l.paciente_id, l.assunto, l.assunto_id, l.expira_em, \
+                     l.criado_por, l.por_email), \
              hist as ( \
-                 insert into auditoria (clinica_id, id, acao, alvo, alvo_id) \
+                 insert into auditoria (clinica_id, id, acao, alvo, alvo_id, detalhe) \
                  select $4, $5, case when t.certa then 'paciente_abriu_link' else 'link_encerrado_por_erros' end, \
-                     t.assunto, t.assunto_id from t where t.certa or t.encerrado_em is not null) \
+                     t.assunto, t.assunto_id, jsonb_build_object('link_de', case when t.por_email then 'e-mail da clínica' \
+                         else (select u.nome from usuarios u where u.id = t.criado_por) end, 'criado_por_id', t.criado_por) \
+                 from t where t.certa or t.encerrado_em is not null) \
              select certa, chave, erros, paciente_id, assunto, assunto_id, expira_em from t",
         )
         .bind(self.link.as_slice())
@@ -203,6 +212,17 @@ impl Batida {
             Some(t) if t.certa => {
                 self.acertou();
                 let cookie = self.cookie(app, &passe, t.link.expira_em)?;
+                // O aparelho acaba de trocar de passe: o que foi escrito nele continua dele.
+                if t.link.assunto == Assunto::Preconsulta && !self.passes.is_empty() {
+                    sqlx::query(
+                        "update preconsultas set aparelho = $1 where compromisso_id = $2 and aparelho = any($3) and conferida_em is null",
+                    )
+                    .bind(resumo.as_slice())
+                    .bind(t.link.assunto_id)
+                    .bind(&self.passes)
+                    .execute(&mut *tx)
+                    .await?;
+                }
                 Ok((tx, t.link, cookie))
             }
             // O erro precisa ficar gravado: sair com `?` daqui desfaria a conta.
@@ -270,6 +290,16 @@ impl Batida {
     pub async fn para_mudar(&self, app: &App, assuntos: &[Assunto]) -> Resposta<(Tx, Aberto)> {
         let (tx, l) = self.com_passe_em(app, true).await?;
         if assuntos.contains(&l.assunto) { Ok((tx, l)) } else { Err(l.fechado()) }
+    }
+
+    /// Os resumos dos passes que este aparelho já recebeu.
+    pub fn passes(&self) -> &[Vec<u8>] {
+        &self.passes
+    }
+
+    /// O passe deste link, para saber depois em qual aparelho algo foi escrito.
+    pub fn aparelho(&self) -> Option<&[u8]> {
+        self.passe.as_ref().map(<[u8; 32]>::as_slice)
     }
 
     pub fn link_resumo(&self) -> &[u8; 32] {

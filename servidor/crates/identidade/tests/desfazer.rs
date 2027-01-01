@@ -117,3 +117,102 @@ async fn o_historico_diz_o_que_mudou(dono: PgPool) {
     let l = b.pede(1, G, "GET", "/auditoria", None).await.1;
     assert!(!l.to_string().contains("Marcar e remarcar"), "{l}");
 }
+
+/// O antes e o depois de cada linha vencem em dois anos. O passo fica, com quem e quando, e quem tenta desfazer ouve por
+/// que não dá. O que ainda está no prazo, ninguém apaga, nem a própria limpeza.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_desfazer_vence_em_dois_anos_e_o_registro_fica(dono: PgPool) {
+    let b = banca(dono).await;
+    let bia = b.casas[0].pessoas[&Cargo::Recepcao].id;
+    let r = format!("/equipe/{bia}");
+    for nome in ["Bia Moura", "Bia M. Moura"] {
+        let muda = json!({ "versao": versao(&b, bia).await, "nome": nome });
+        assert_eq!(b.pede(0, G, "PATCH", &r, Some(muda)).await.0, S::OK);
+    }
+    let novo = b.passo(0).await;
+    let conta = async |de: &str| -> Vec<i64> {
+        let q = format!(
+            "select count(*) filter (where {de} = '{novo}') || ',' || count(*) filter (where {de} <> '{novo}') from "
+        );
+        let mut l = Vec::new();
+        for t in ["passo_linhas", "passo_sobre"] {
+            let t: String =
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!("{q}{t}"))).fetch_one(&b.dono).await.unwrap();
+            l.extend(t.split(',').map(|n| n.parse::<i64>().unwrap()));
+        }
+        l
+    };
+    let velho: Uuid = sqlx::query_scalar("select id from passos where id <> $1")
+        .bind(novo)
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    // O passo de antes passa a ser de dois anos e um dia atrás. O número dele começa pela hora.
+    let antigo: Uuid = sqlx::query_scalar(
+        "select (lpad(to_hex((extract(epoch from now() - interval '2 years 1 day') * 1000)::bigint), 12, '0') || right(replace($1::text, '-', ''), 20))::uuid",
+    )
+    .bind(velho)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "alter table passo_linhas disable trigger user; alter table passos disable trigger user; \
+         update passos set id = '{antigo}', quando = now() - interval '2 years 1 day' where id = '{velho}'; \
+         update passo_linhas set passo_id = '{antigo}' where passo_id = '{velho}'; \
+         update passo_sobre set passo_id = '{antigo}' where passo_id = '{velho}'; \
+         alter table passo_linhas enable trigger user; alter table passos enable trigger user"
+    )))
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let antes = conta("passo_id").await;
+    assert!(antes.iter().all(|n| *n > 0), "{antes:?}");
+    let registros = "select count(*) from auditoria";
+    let auditoria: i64 = sqlx::query_scalar(registros).fetch_one(&b.dono).await.unwrap();
+
+    let esvazia =
+        async || sqlx::query_scalar::<_, i32>("select esvazia_passos(500)").fetch_one(&b.dono).await.unwrap();
+    assert_eq!((esvazia().await, esvazia().await), (1, 0));
+    assert_eq!(conta("passo_id").await, [antes[0], 0, antes[2], 0], "só o vencido saiu");
+    assert_eq!(sqlx::query_scalar::<_, i64>(registros).fetch_one(&b.dono).await.unwrap(), auditoria);
+    let v = b.pede(0, G, "GET", &format!("/passos/{antigo}/desfazer"), None).await.1;
+    assert!(v["pode"] == false && v["por_que_nao"].as_str().unwrap().contains("dois anos"), "{v}");
+    let v = b.pede(0, G, "GET", &format!("/passos/{novo}/desfazer"), None).await.1;
+    assert_eq!(v["pode"], true, "{v}");
+
+    // Nem com o sinal da limpeza o que está no prazo sai.
+    let r = sqlx::raw_sql(
+        "begin; select set_config('app.limpa_passos', 'sim', true); delete from passo_linhas; commit",
+    )
+    .execute(&b.dono)
+    .await;
+    assert!(r.unwrap_err().to_string().contains("não pode ser alterado"));
+}
+
+/// A prévia de um passo que é a volta de outro confere a permissão do primeiro antes de dizer nome ou assunto.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_volta_de_um_passo_pede_a_permissao_do_primeiro(dono: PgPool) {
+    let b = banca(dono).await;
+    let bia = b.casas[0].pessoas[&Cargo::Financeiro].id;
+    b.pede(
+        0,
+        G,
+        "PATCH",
+        &format!("/equipe/{bia}"),
+        Some(json!({ "versao": versao(&b, bia).await, "nome": "Nico Tavares" })),
+    )
+    .await;
+    let fez = b.passo(0).await;
+    assert_eq!(b.volta(0, G, fez, "desfazer").await.0, S::OK);
+    let desfez = b.passo(0).await;
+    assert_eq!(b.volta(0, G, fez, "refazer").await.0, S::OK);
+    let refez = b.passo(0).await;
+    for passo in [fez, desfez, refez] {
+        for ida in ["desfazer", "refazer"] {
+            let (s, v) = b.pede(0, Cargo::Recepcao, "GET", &format!("/passos/{passo}/{ida}"), None).await;
+            assert_eq!(s, S::FORBIDDEN, "{ida}: {v}");
+            assert!(!v.to_string().contains("Nico"), "{v}");
+        }
+        assert_eq!(b.pede(0, G, "GET", &format!("/passos/{passo}/desfazer"), None).await.0, S::OK);
+    }
+}

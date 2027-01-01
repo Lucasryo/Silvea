@@ -125,8 +125,39 @@ pub struct Paga {
 pub struct Receber {
     /// O id do pagamento no caixa.
     id: Option<Uuid>,
+    /// Por linha, o que o convênio reconheceu, antes do imposto.
     linhas: Vec<Paga>,
+    /// O que ele reteve de imposto no pagamento inteiro. Não é recusa: entra e sai no mesmo dia, como imposto.
+    #[serde(default)]
+    retidos: Vec<Retido>,
     dia: Option<Dia>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+pub struct Retido {
+    nome: String,
+    valor: i64,
+}
+
+/// Quanto ficou retido ao todo. O que sobra tem de ser dinheiro: o convênio não retém a guia inteira.
+fn confere_retidos(retidos: &mut [Retido], reconhecido: i64) -> Resposta<i64> {
+    if retidos.len() > 8 || retidos.iter().any(|r| !(1..=TETO).contains(&r.valor)) {
+        return Err(Erro::invalido(
+            "retido_invalido",
+            "Confira o imposto retido. São até 8, cada um com o valor.",
+        ));
+    }
+    for r in retidos.iter_mut() {
+        r.nome = texto(Some(std::mem::take(&mut r.nome)), 40, "Imposto")?.unwrap_or_else(|| "Imposto".into());
+    }
+    let retido = retidos.iter().map(|r| r.valor).sum();
+    if retido >= reconhecido {
+        return Err(Erro::invalido(
+            "retido_maior",
+            "O imposto retido não pode passar do que o convênio pagou.",
+        ));
+    }
+    Ok(retido)
 }
 
 #[derive(sqlx::FromRow)]
@@ -143,7 +174,7 @@ pub async fn recebe(
     State(app): State<App>,
     Quem(s): Quem,
     Caminho(convenio): Caminho<Uuid>,
-    Corpo(n): Corpo<Receber>,
+    Corpo(mut n): Corpo<Receber>,
 ) -> Resposta<Json<Value>> {
     exige(&s, RECEBE)?;
     confere_lote(n.linhas.len())?;
@@ -154,6 +185,8 @@ pub async fn recebe(
          não pago.",
         ));
     }
+    let total: i64 = n.linhas.iter().map(|l| l.pago).sum();
+    let retido = confere_retidos(&mut n.retidos, total)?;
     let id = n.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
     existe(&mut tx, convenio).await?;
@@ -170,11 +203,11 @@ pub async fn recebe(
     }
     let pagos: BTreeMap<Uuid, i64> = n.linhas.iter().map(|l| (l.id, l.pago)).collect();
     let (id, a_menos) =
-        paga(&mut tx, &s, convenio, id, &pagos, dia, "recebeu", ("convenio", convenio)).await?;
+        paga(&mut tx, &s, convenio, id, &pagos, &n.retidos, dia, "recebeu", ("convenio", convenio)).await?;
     avisa(&mut tx, convenio).await?;
     tx.commit().await?;
     Ok(Json(
-        json!({ "id": id, "quantos": pagos.len(), "valor": pagos.values().sum::<i64>(), "a_menos": a_menos }),
+        json!({ "id": id, "quantos": pagos.len(), "valor": total, "retido": retido, "caiu": total - retido, "a_menos": a_menos }),
     ))
 }
 
@@ -198,7 +231,45 @@ async fn do_extrato(tx: &mut Tx, convenio: Uuid, total: i64, dia: Dia) -> Respos
     .await?)
 }
 
+/// O imposto retido, junto do pagamento: a parte que não caiu na conta entra como parte dele, e sai no mesmo dia como
+/// imposto, um por nome. O saldo fica igual ao do banco, e o que foi produzido continua inteiro.
+async fn retem(
+    tx: &mut Tx,
+    s: &Sessao,
+    convenio: Uuid,
+    pagamento: Uuid,
+    retidos: &[Retido],
+    dia: Dia,
+) -> Resposta<()> {
+    // A saída nasce antes: a parte do pagamento aponta para ela, e cancelar uma leva a outra.
+    for r in retidos.iter().filter(|r| r.valor > 0) {
+        sqlx::query(
+            "with v as (select nome from convenios where id = $2), \
+             saiu as (insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, \
+                 convenio_id, confirmado_em, confirmado_por, criado_por) \
+               select $1, id_em_ordem(), 'saida', 'confirmado', left($4 || ' retido por ' || nome, 200), 'impostos', $5, 'convenio', \
+                 $6, $6, $2, now(), $7, $7 from v returning id) \
+             insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, \
+               paciente_id, convenio_id, parte_de, retido_em, confirmado_em, confirmado_por, criado_por) \
+             select $1, id_em_ordem(), 'entrada', 'confirmado', left($4 || ' retido por ' || v.nome, 200), l.categoria, $5, 'convenio', \
+               $6, $6, l.paciente_id, $2, l.id, saiu.id, now(), $7, $7 from v, saiu, lancamentos l where l.id = $3",
+        )
+        .bind(s.clinica.id)
+        .bind(convenio)
+        .bind(pagamento)
+        .bind(&r.nome)
+        .bind(r.valor)
+        .bind(dia)
+        .bind(s.usuario)
+        .execute(&mut **tx)
+        .await
+        .map_err(|e| traduz(e.into()))?;
+    }
+    Ok(())
+}
+
 /// Liga as linhas a uma entrada nova, já confirmada, ou à que o extrato já trouxe. O que veio a menos abate da linha.
+/// `pagos` é o que o convênio reconheceu por linha; o que caiu na conta é isso menos `retidos`.
 /// Devolve o pagamento e quantas vieram a menos.
 #[allow(clippy::too_many_arguments)]
 pub async fn paga(
@@ -207,6 +278,7 @@ pub async fn paga(
     convenio: Uuid,
     lancamento: Uuid,
     pagos: &BTreeMap<Uuid, i64>,
+    retidos: &[Retido],
     dia: Dia,
     acao: &'static str,
     alvo: (&'static str, Uuid),
@@ -226,9 +298,11 @@ pub async fn paga(
     }
     let total: i64 = pagos.values().sum();
     let deviam: i64 = linhas.iter().map(|l| l.valor.max(pagos[&l.id])).sum();
-    let achado = do_extrato(tx, convenio, total, dia).await?;
+    let retido: i64 = retidos.iter().map(|r| r.valor).sum();
+    let caiu = total - retido;
+    let achado = do_extrato(tx, convenio, caiu, dia).await?;
     let lancamento = achado.map_or(lancamento, |a| a.0);
-    let d = json!({ "quantos": linhas.len(), "valor": total, "a_menos": deviam - total, "lancamento_id": lancamento });
+    let d = json!({ "quantos": linhas.len(), "valor": total, "a_menos": deviam - total, "retido": retido, "lancamento_id": lancamento });
     // A primeira linha do histórico dá nome ao passo inteiro: o caixa escreve a dele depois.
     auditoria::registra(tx, s, acao, alvo.0, Some(alvo.1), Some(d)).await?;
     if achado.is_none() {
@@ -244,7 +318,7 @@ pub async fn paga(
         .bind(convenio)
         .bind(s.usuario)
         .bind(i32::try_from(linhas.len()).unwrap_or(0))
-        .bind(total)
+        .bind(caiu)
         .bind(deviam - total)
         .bind(dia)
         .bind((linhas.len() == 1).then(|| linhas[0].paciente_id))
@@ -293,11 +367,12 @@ pub async fn paga(
     .bind(&ids)
     .fetch_all(&mut **tx)
     .await?;
-    if let Some((_, caiu)) = achado {
-        producao::recebe(tx, lancamento, total, 0, caiu).await?;
+    if let Some((_, quando)) = achado {
+        producao::recebe(tx, lancamento, total, 0, quando).await?;
     } else {
         caixa::confirma_em(tx, s, lancamento, &Confirmar::nova(1, "convenio".into(), 0), Some(dia)).await?;
     }
+    retem(tx, s, convenio, lancamento, retidos, achado.map_or(dia, |a| a.1)).await?;
     let curtas: Vec<(Uuid, i64)> = linhas
         .iter()
         .map(|l| (l.id, l.valor - pagos[&l.id]))

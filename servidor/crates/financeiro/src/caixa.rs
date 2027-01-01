@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::{
     balcao, credito,
     dinheiro::{TETO, divide, id_da_parcela, soma_meses},
-    producao, taxas,
+    mes, producao, taxas,
     tipos::{
         Dia, Hora, Lista, NomeDoBanco, com_historico, confere_dia, escrita, motivo, texto, texto_certo,
         traduz,
@@ -66,6 +66,10 @@ pub struct Lancamento {
     /// É o que sobrou daquela conta, paga a mais: crédito da pessoa.
     credito_de: Option<Uuid>,
     cancelado_motivo: Option<String>,
+    /// Cancelado depois que o mês fechou: a saída que nasceu hoje no lugar.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    acerto: Option<mes::Acerto>,
     pub versao: i32,
     #[serde(skip)]
     confirmado_por: Option<Uuid>,
@@ -538,6 +542,14 @@ pub async fn cancela(
         tx.commit().await?;
         return Ok(Json(antes));
     }
+    if antes.situacao == "confirmado" && antes.versao == c.versao + 1 && antes.devolvido == antes.valor {
+        // O segundo clique no cancelamento de mês fechado encontra o acerto que o primeiro fez.
+        let acerto = mes::o_acerto(&mut tx, id, s.usuario).await?;
+        if acerto.is_some() && mes::fechado(&mut tx, antes.dia).await? {
+            tx.commit().await?;
+            return Ok(Json(Lancamento { acerto, ..antes }));
+        }
+    }
     if antes.situacao == "cancelado" || antes.versao != c.versao {
         return Err(barra(&antes, c.versao));
     }
@@ -555,6 +567,13 @@ pub async fn cancela(
         })?;
         app.exige_pin(&s, &pin).await?;
         tx = app.tx(&s).await?;
+        if mes::fechado(&mut tx, antes.dia).await? {
+            mes::acerta(&mut tx, &s, &antes, c.versao, &porque).await?;
+            let mut l = le(&mut tx, &s.clinica.fuso, id).await?;
+            l.acerto = mes::o_acerto(&mut tx, id, s.usuario).await?;
+            tx.commit().await?;
+            return Ok(Json(l));
+        }
     }
     escrita(
         concat!(

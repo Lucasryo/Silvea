@@ -40,6 +40,13 @@ macro_rules! forma {
     };
 }
 
+/// CPF com pontuação. Nulo fica nulo.
+macro_rules! cpf {
+    ($c:literal) => {
+        concat!("regexp_replace(", $c, ", '(...)(...)(...)(..)', '\\1.\\2.\\3-\\4')")
+    };
+}
+
 /// Número inteiro ou a frase: conta que falta uma parte não vira zero.
 macro_rules! sem_dado {
     ($e:literal) => {
@@ -252,16 +259,21 @@ pub const MODELOS: &[Modelo] = &[
             c("Recebido", Dinheiro, Soma),
             c("Taxas", Dinheiro, Soma),
             c("Ficou", Dinheiro, Soma),
+            c("Descontos", Dinheiro, Soma),
         ],
         sql: consulta!(
             "select coalesce(",
             forma!(),
             ", 'Sem forma') as a, \
-               count(*) as b, sum(l.valor)::bigint as c, sum(l.taxa)::bigint as d, sum(l.valor - l.taxa)::bigint as e \
+               count(*) as b, sum(l.valor)::bigint as c, sum(l.taxa)::bigint as d, sum(l.valor - l.taxa)::bigint as e, \
+               coalesce(sum(l.desconto) filter (where l.convenio_id is null), 0)::bigint as f \
              from p join lancamentos l on l.dia between p.de and p.ate and l.tipo = 'entrada' and l.situacao = 'confirmado' \
              group by 1 order by 3 desc, 1"
         ),
-        definicoes: &["Conta no dia em que o dinheiro foi confirmado. Estornado não entra."],
+        definicoes: &[
+            "Conta no dia em que o dinheiro foi confirmado. Estornado não entra.",
+            "Descontos: o que se tirou da conta do paciente antes de receber. Recebido já vem sem ele.",
+        ],
     },
     Modelo {
         id: "movimento",
@@ -414,13 +426,14 @@ pub const MODELOS: &[Modelo] = &[
         ],
         sql: consulta!(
             "select f.nome as a, q.nome as b, count(distinct coalesce(d.parte_de, d.id)) as c, sum(d.valor)::bigint as d, \
-               coalesce(sum(d.valor - greatest(d.abatido, g.falta)) filter (where d.situacao = 'recebido'), 0)::bigint as e, \
+               coalesce(sum(d.valor - greatest(d.abatido, z.abatido, g.falta)) filter (where d.situacao = 'recebido'), 0)::bigint as e, \
                coalesce(sum(d.valor - d.abatido) filter (where d.situacao = 'aguarda'), 0)::bigint as f, \
                coalesce(sum(case d.situacao when 'recebido' then g.falta when 'glosa' then d.valor - d.abatido else 0 end), 0)::bigint as g \
              from p join producao d on d.dia between p.de and p.ate and d.situacao <> 'cancelado' \
                and (p.prof is null or d.profissional_id = p.prof) \
              left join lateral (select least(d.valor, coalesce(sum(x.valor - x.recuperado), 0))::bigint as falta from glosas x \
                  where x.producao_id = d.id and x.situacao <> 'cancelada') g on true \
+             left join voltou_depois_do_repasse() z on z.producao_id = d.id \
              join profissionais f on f.id = d.profissional_id join procedimentos q on q.id = d.procedimento_id \
              group by f.id, f.ordem, f.nome, q.nome order by f.ordem, f.nome, 4 desc, 2"
         ),
@@ -469,7 +482,7 @@ pub const MODELOS: &[Modelo] = &[
             sem_dado!("x.sobra / x.n * 60 / nullif(x.minutos, 0)"),
             " as j \
              from (select y.*, y.preco - coalesce(y.material, 0) - y.taxa - y.repasse as sobra from ( \
-               select q.id, q.nome, count(distinct coalesce(d.parte_de, d.id))::numeric as n, sum(d.valor - d.abatido)::numeric as preco, \
+               select q.id, q.nome, count(distinct coalesce(d.parte_de, d.id))::numeric as n, sum(d.valor - greatest(d.abatido, z.abatido))::numeric as preco, \
                  nullif(sum(d.desconto - d.abatido), 0)::numeric as material, sum(d.taxa)::numeric as taxa, \
                  case when bool_and(d.fechamento_id is not null) then sum(coalesce(r.repasse, 0)) end::numeric as repasse, \
                  avg(extract(epoch from s.terminou_em - s.comecou_em) / 60) as minutos \
@@ -478,6 +491,7 @@ pub const MODELOS: &[Modelo] = &[
                join procedimentos q on q.id = d.procedimento_id \
                left join lateral (select sum(l.repasse) as repasse from repasse_linhas l \
                  join repasse_fechamentos f on f.id = l.fechamento_id and f.reaberto_em is null where l.producao_id = d.id) r on true \
+               left join voltou_depois_do_repasse() z on z.producao_id = d.id \
                left join compromissos s on s.id = d.compromisso_id and s.terminou_em > s.comecou_em \
                  and not exists (select 1 from producao o where o.compromisso_id = s.id and coalesce(o.parte_de, o.id) <> coalesce(d.parte_de, d.id) and o.situacao <> 'cancelado') \
                group by q.id, q.nome) y) x order by x.preco desc, x.nome, x.id"
@@ -511,7 +525,7 @@ pub const MODELOS: &[Modelo] = &[
         ],
         sql: consulta!(
             "select coalesce(v.nome, 'Particular') as a, count(distinct coalesce(d.parte_de, d.id)) as b, sum(d.valor)::bigint as c, \
-               coalesce(sum(d.valor - greatest(d.abatido, g.falta)) filter (where d.situacao = 'recebido'), 0)::bigint as d, \
+               coalesce(sum(d.valor - greatest(d.abatido, z.abatido, g.falta)) filter (where d.situacao = 'recebido'), 0)::bigint as d, \
                coalesce(sum(case d.situacao when 'recebido' then g.falta when 'glosa' then d.valor - d.abatido else 0 end), 0)::bigint as e, \
                round(10000.0 * coalesce(sum(case d.situacao when 'recebido' then g.falta when 'glosa' then d.valor - d.abatido else 0 end), 0) / nullif(sum(d.valor), 0))::bigint as f, \
                round(avg(d.recebido_em - d.dia) filter (where d.situacao = 'recebido'))::bigint as g \
@@ -519,6 +533,7 @@ pub const MODELOS: &[Modelo] = &[
                and (p.prof is null or d.profissional_id = p.prof) \
              left join lateral (select least(d.valor, coalesce(sum(x.valor - x.recuperado), 0))::bigint as falta from glosas x \
                  where x.producao_id = d.id and x.situacao <> 'cancelada') g on true \
+             left join voltou_depois_do_repasse() z on z.producao_id = d.id \
              left join convenios v on v.id = d.convenio_id group by v.id, v.nome order by 3 desc, 1"
         ),
         definicoes: &[
@@ -563,29 +578,43 @@ pub const MODELOS: &[Modelo] = &[
         id: "receita_saude",
         grupo: "Dinheiro",
         nome: "Para lançar no Receita Saúde",
-        diz: "Pagamentos de paciente por profissional, para quem atende como pessoa física.",
+        diz: "Cada pagamento de paciente a quem atende como pessoa física, e quais já foram lançados.",
         pede: &[VerFinanceiro],
         por_profissional: true,
         tem_paciente: true,
         colunas: &[
             c("Dia do pagamento", Dia, Nada),
             c("Profissional", Texto, Nada),
+            c("Quem pagou", Texto, Nada),
+            c("CPF de quem pagou", Texto, Nada),
             c("Paciente", Texto, Nada),
-            c("CPF", Texto, Nada),
-            c("Procedimento", Texto, Nada),
+            c("CPF do paciente", Texto, Nada),
+            c("O que foi", Texto, Nada),
             c("Valor", Dinheiro, Soma),
+            c("O que falta", Texto, Nada),
+            c("Lançado em", Dia, Nada),
         ],
         sql: consulta!(
-            "select d.recebido_em as a, f.nome as b, x.nome as c, \
-               coalesce(regexp_replace(x.cpf, '(...)(...)(...)(..)', '\\1.\\2.\\3-\\4'), 'Falta o CPF') as d, q.nome as e, d.valor - d.abatido as f \
-             from p join producao d on d.recebido_em between p.de and p.ate and d.situacao = 'recebido' and d.convenio_id is null \
-               and (p.prof is null or d.profissional_id = p.prof) \
-             join profissionais f on f.id = d.profissional_id join procedimentos q on q.id = d.procedimento_id \
-             join pacientes x on x.id = d.paciente_id order by d.recebido_em, f.nome, d.id"
+            "select r.dia as a, f.nome as b, r.pagador as c, ",
+            cpf!("r.pagador_cpf"),
+            " as d, r.paciente as e, ",
+            cpf!("r.paciente_cpf"),
+            " as f, r.o_que as g, r.valor as h, case \
+                 when r.lancado = r.valor then null \
+                 when r.lancado is not null and r.valor = 0 then 'O dinheiro voltou: cancele na Receita' \
+                 when r.lancado is not null then 'O valor mudou: cancele na Receita e lance de novo' \
+                 else concat_ws(', ', 'Lançar', case when r.pagador_cpf is null then 'falta o CPF de quem pagou' end, \
+                   case when r.outro_paga and r.paciente_cpf is null then 'falta o CPF do paciente' end, \
+                   case when r.profissional_id is null then 'falta dizer quem atendeu' end) end as i, r.lancado_em as j \
+             from p cross join lateral receita_saude(p.de, p.ate, (now() at time zone p.fuso)::date) r \
+             left join profissionais f on f.id = r.profissional_id \
+             where p.prof is null or r.profissional_id = p.prof order by r.dia, f.nome, r.lancamento_id"
         ),
         definicoes: &[
-            "Quem lança no aplicativo da Receita Federal é o profissional. Esta lista só ajuda a não esquecer nenhum.",
-            "Valor é o que a pessoa pagou, sem o desconto e sem o que foi devolvido.",
+            "A Silvea não lança na Receita. Quem lança é o profissional, no aplicativo Receita Saúde, e depois marca aqui.",
+            "O recibo é do dia do pagamento, um para cada parcela paga. O que atrasou se lança até o fim de fevereiro do ano seguinte.",
+            "Lançado errado se cancela no aplicativo em até dez dias, e se lança de novo.",
+            "Valor é o que entrou, sem o desconto e sem o que foi devolvido. Pagamento adiantado e parcela também entram.",
             "Quem recebe pela clínica, como empresa, não usa o Receita Saúde. Confirme com o contador.",
         ],
     },

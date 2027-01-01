@@ -10,7 +10,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{
-    cupons,
+    aumento, cupons,
     fornecedor::{Como, Fatura, Foto, Situacao, SituacaoDaFatura},
 };
 use crate::{
@@ -386,6 +386,15 @@ pub async fn aplica(
     let mut n = decide(&k.c, &visto);
     let troca = muda(&mut tx, clinica, foto).await?;
     let vale = troca.as_ref().filter(|(_, p)| *p == Passo::Vale).map(|(m, _)| m);
+    if let Some((m, Passo::Vale | Passo::Marca)) = &troca {
+        // O aumento avisado era do que ela tinha. Gente a mais no mesmo plano muda a conta; outro plano tem o preço dele.
+        let mudou = (m.plano_id == k.c.plano_id).then_some(m.a_mais_valor - k.a_mais_valor);
+        match mudou {
+            Some(mudou) if vale.is_some() => aumento::soma(&mut tx, clinica, mudou).await?,
+            Some(_) => {}
+            None => _ = aumento::larga(&mut tx, clinica).await?,
+        }
+    }
     if let Some(m) = vale {
         n.plano_id.clone_from(&m.plano_id);
         a.plano_id = Some(m.plano_id.clone());

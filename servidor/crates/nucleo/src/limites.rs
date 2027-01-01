@@ -1,17 +1,18 @@
 //! Quando passa do que o servidor aguenta, é melhor recusar um pouco e rápido do que atrasar todo mundo.
 
 use std::{
+    collections::HashMap,
     net::IpAddr,
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     time::Duration,
 };
 
 use axum::{
-    extract::{Request, State},
-    http::HeaderMap,
+    extract::{MatchedPath, Request, State},
+    http::{HeaderMap, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -25,8 +26,58 @@ const ESPERA: Duration = Duration::from_millis(500);
 /// Nenhuma rota comum demora isto. Passou, solta a vaga e a transação.
 const PRAZO: Duration = Duration::from_secs(10);
 
+/// Quantos pedidos de uma clínica só correm juntos em cada servidor. Uma equipe inteira usando não chega perto.
+const DA_CLINICA: usize = 32;
+/// Desses, quantos podem ser dos que leem meses de dados. Os outros esperam a vez, e só os dela.
+const PESADOS: usize = 4;
+/// Quanto um pedido espera a vez na própria clínica antes de a tela ouvir que tente depois.
+const VEZ: Duration = Duration::from_secs(3);
+/// O que lê um período inteiro ou monta arquivo. Rota nova que faça isso entra aqui, pelo começo do caminho.
+const LE_MUITO: [&str; 12] = [
+    "/relatorios",
+    "/repasses",
+    "/retorno",
+    "/balcao/sem-conta",
+    "/direcao",
+    "/contador",
+    "/levar",
+    "/pacientes/{id}/levar",
+    "/auditoria",
+    "/convenios/{id}/extrato",
+    "/convenios/{id}/numeros",
+    "/extrato",
+];
+
+/// As vagas de uma clínica, contadas pelo endereço por onde o pedido chegou: quem é a pessoa só se sabe depois.
+struct DaClinica {
+    todas: Semaphore,
+    pesadas: Semaphore,
+}
+
+/// A vez de um pedido na clínica dele. Ao sair o último, a conta da clínica some da memória.
+struct Vez<'a> {
+    l: &'a Limites,
+    onde: String,
+    casa: Arc<DaClinica>,
+}
+impl Drop for Vez<'_> {
+    fn drop(&mut self) {
+        let mut m = self.l.clinicas.lock().unwrap_or_else(PoisonError::into_inner);
+        // A do mapa e a desta vez: não sobrou mais ninguém.
+        if Arc::strong_count(&self.casa) == 2 {
+            m.remove(&self.onde);
+        }
+    }
+}
+
+fn le_muito(caminho: &str) -> bool {
+    let c = caminho.strip_prefix("/api/v1").unwrap_or(caminho);
+    LE_MUITO.iter().any(|p| c.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/')))
+}
+
 pub struct Limites {
     vagas: Arc<Semaphore>,
+    clinicas: Mutex<HashMap<String, Arc<DaClinica>>>,
     pub(crate) senha: Filas,
     recusas: AtomicU64,
 }
@@ -35,9 +86,17 @@ impl Limites {
     pub(crate) fn novo(simultaneos: usize) -> Self {
         Self {
             vagas: Arc::new(Semaphore::new(simultaneos)),
+            clinicas: Mutex::default(),
             senha: Filas::default(),
             recusas: AtomicU64::new(0),
         }
+    }
+    fn vez(&self, onde: &str) -> Vez<'_> {
+        let mut m = self.clinicas.lock().unwrap_or_else(PoisonError::into_inner);
+        let nova =
+            || Arc::new(DaClinica { todas: Semaphore::new(DA_CLINICA), pesadas: Semaphore::new(PESADOS) });
+        let casa = Arc::clone(m.entry(onde.to_owned()).or_insert_with(nova));
+        Vez { l: self, onde: onde.to_owned(), casa }
     }
     #[must_use]
     pub fn livres(&self) -> usize {
@@ -60,11 +119,48 @@ impl Limites {
 
 /// Camada das rotas comuns. Ficam de fora a rota de eventos, que vive aberta, e a de entrar, que tem fila
 /// própria: quem espera a conta da senha não pode tomar o lugar de quem já está trabalhando.
-pub async fn admite(State(app): State<App>, pedido: Request, segue: Next) -> Response {
+///
+/// Antes da vaga de todos vem a vez na própria clínica: quem pede demais espera na fila dela, e não na das vizinhas.
+pub async fn admite(
+    State(app): State<App>,
+    rota: Option<MatchedPath>,
+    pedido: Request,
+    segue: Next,
+) -> Response {
+    let h = pedido.headers();
+    // O site, a página de abrir e o painel são de todo mundo: ali não há uma clínica para segurar.
+    let de_todos = app.na_raiz(h) || app.na_abertura(h) || app.no_painel(h);
+    let onde = if de_todos { None } else { crate::clinica::endereco(h) };
+    let vez = onde.map(|o| app.limites.vez(&o));
+    let pesado = rota.is_some_and(|r| le_muito(r.as_str()));
+    let na_casa = async {
+        let Some(v) = &vez else { return Some(None) };
+        // A pesada primeiro: quem espera por ela não pode segurar a vaga de quem só abre a agenda.
+        let p = if pesado { Some(v.casa.pesadas.acquire().await.ok()?) } else { None };
+        Some(Some((p, v.casa.todas.acquire().await.ok()?)))
+    };
+    let Ok(Some(_dela)) = tokio::time::timeout(VEZ, na_casa).await else {
+        return muito_junto(pesado).into_response();
+    };
     let Ok(Ok(_vaga)) = tokio::time::timeout(ESPERA, app.limites.vagas.acquire()).await else {
         return Erro::Cheio.into_response();
     };
     tokio::time::timeout(PRAZO, segue.run(pedido)).await.unwrap_or_else(|_| Erro::Cheio.into_response())
+}
+
+/// A mesma recusa de sistema cheio, que a tela já sabe esperar e repetir, com outra frase e sem contar como lotação: o
+/// servidor tem folga, e quem passou da conta foi uma clínica só.
+fn muito_junto(pesado: bool) -> Erro {
+    Erro::Recusa {
+        status: StatusCode::SERVICE_UNAVAILABLE,
+        codigo: "espere_a_vez",
+        mensagem: if pesado {
+            "Há muitos relatórios da clínica saindo ao mesmo tempo. Tente de novo em instantes.".into()
+        } else {
+            "A clínica mandou pedidos demais ao mesmo tempo. Tente de novo em instantes.".into()
+        },
+        espera: Some(2),
+    }
 }
 
 /// A rede de quem pede, como o nosso balanceador escreveu por cima do que veio. Em IPv6 uma casa inteira tem o mesmo
@@ -132,5 +228,91 @@ pub async fn avisa_recusas(app: App) {
             );
         }
         antes = agora;
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn so_o_que_le_um_periodo_inteiro_e_pesado() {
+        for c in [
+            "/api/v1/relatorios/{id}",
+            "/relatorios",
+            "/repasses/{profissional_id}/linhas",
+            "/pacientes/{id}/levar",
+        ] {
+            assert!(le_muito(c), "{c}");
+        }
+        for c in ["/agenda", "/pacientes/{id}", "/retornos", "/auditorias", "/painel"] {
+            assert!(!le_muito(c), "{c}");
+        }
+    }
+
+    /// O endereço vem de quem pede, e pode ser qualquer um: a conta não pode crescer para sempre.
+    #[test]
+    fn a_clinica_sem_ninguem_sai_da_memoria() {
+        let l = Limites::novo(8);
+        let (a, b) = (l.vez("a.exemplo"), l.vez("a.exemplo"));
+        let c = l.vez("b.exemplo");
+        assert_eq!(l.clinicas.lock().unwrap().len(), 2);
+        drop(a);
+        assert_eq!(l.clinicas.lock().unwrap().len(), 2, "ainda há um pedido desta");
+        drop(b);
+        drop(c);
+        assert!(l.clinicas.lock().unwrap().is_empty());
+    }
+
+    /// Uma clínica que pede relatório demais espera por si mesma. A agenda dela e os relatórios da vizinha andam.
+    #[tokio::test]
+    async fn quem_pede_demais_espera_na_propria_fila() {
+        use axum::{Router, body::Body, routing::get};
+        use tower::ServiceExt as _;
+        let url = "postgres://ninguem@127.0.0.1:1/nada";
+        let banco = sqlx::postgres::PgPoolOptions::new().connect_lazy(url).unwrap();
+        let app = App::novo(crate::Config::de_teste(url.into()), banco);
+        let solta = Arc::new(Semaphore::new(0));
+        let s = Arc::clone(&solta);
+        let rotas = Router::new()
+            .route(
+                "/relatorios/{id}",
+                get(move || {
+                    let s = Arc::clone(&s);
+                    async move { s.acquire().await.unwrap().forget() }
+                }),
+            )
+            .route("/agenda", get(|| async {}))
+            .layer(axum::middleware::from_fn_with_state(app.clone(), admite));
+        let pede = |casa: &str, rota: &str| {
+            let p =
+                Request::builder().uri(rota).header("host", format!("{casa}.localhost")).body(Body::empty());
+            let r = rotas.clone().oneshot(p.unwrap());
+            async move { r.await.unwrap() }
+        };
+        let presos: Vec<_> =
+            (0..PESADOS).map(|_| tokio::spawn(pede("lumiar", "/relatorios/caixa"))).collect();
+        let da_vizinha = tokio::spawn(pede("aroeira", "/relatorios/caixa"));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(pede("lumiar", "/agenda").await.status(), StatusCode::OK);
+
+        // Com a porta escrita, com ponto no fim ou em maiúscula, é a mesma clínica.
+        let r = pede("LUMIAR.localhost.:8081", "/relatorios/caixa").await;
+        assert_eq!(
+            (r.status(), &r.headers()["retry-after"]),
+            (StatusCode::SERVICE_UNAVAILABLE, &"2".parse().unwrap())
+        );
+        let corpo = axum::body::to_bytes(r.into_body(), 1000).await.unwrap();
+        assert!(String::from_utf8_lossy(&corpo).contains("espere_a_vez"));
+
+        // Um acaba, e quem estava na fila entra.
+        let espera = tokio::spawn(pede("lumiar", "/relatorios/caixa"));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!espera.is_finished() && !da_vizinha.is_finished());
+        solta.add_permits(PESADOS + 2);
+        for p in presos.into_iter().chain([espera, da_vizinha]) {
+            assert_eq!(p.await.unwrap().status(), StatusCode::OK);
+        }
     }
 }

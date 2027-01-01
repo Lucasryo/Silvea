@@ -391,3 +391,22 @@ async fn trazido_sem_forma_dividido_volta_recebido(dono: PgPool) {
         1
     );
 }
+
+/// O desconto de uma conta já recebida não volta: o caixa passaria a esperar um dinheiro que não entrou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn desconto_ja_recebido_diz_o_caminho(dono: PgPool) {
+    let p = palco(dono).await;
+    let corpo = json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 42_000, "vence_em": p.hoje.to_string(),
+        "paciente_id": p.paciente() });
+    let l = p.certo(F, "POST", "/caixa", corpo).await["itens"][0].clone();
+    let corpo = json!({ "versao": 1, "valor": 2_000, "pin": apoio::PIN, "motivo": "Combinado" });
+    let l = p.certo(F, "POST", &rota("/caixa/{}/desconto", &l), corpo).await;
+    let desconto = p.b.passo(0).await;
+    p.confirma(&l, 0).await;
+    let (_, v) = p.b.volta(0, F, desconto, "desfazer").await;
+    assert_eq!(v["pode"], false, "{v}");
+    assert!(v["por_que_nao"].as_str().unwrap().starts_with("Este desconto já foi recebido"), "{v}");
+    assert_eq!((&v["no_lugar"]["acao"], &v["no_lugar"]["id"]), (&json!("abrir_lancamento"), &l["id"]), "{v}");
+    let agora = p.conta("select valor from lancamentos where situacao = 'confirmado'").await;
+    assert_eq!(agora, 40_000);
+}

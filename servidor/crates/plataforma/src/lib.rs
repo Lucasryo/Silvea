@@ -17,6 +17,7 @@ mod chaves;
 mod chegada;
 mod clinicas;
 mod cobranca;
+mod conselhos;
 mod convites;
 mod correio;
 mod dados;
@@ -168,6 +169,8 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/gastos", get(financeiro::gastos).post(financeiro::poe_gasto))
         .route("/plataforma/gastos/{id}", patch(financeiro::muda_gasto).delete(financeiro::tira_gasto))
         .route("/plataforma/abertura", get(convites::tudo))
+        .route("/plataforma/abertura/interesses", get(convites::interesses))
+        .route("/plataforma/abertura/interesses/{id}", delete(convites::esquece_interesse))
         .route("/plataforma/abertura/porta", put(convites::muda_porta))
         .route("/plataforma/abertura/convites", post(convites::cria))
         .route("/plataforma/abertura/convites/{id}", delete(convites::corta))
@@ -186,6 +189,9 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/provedores/cobranca/provar", post(assinatura::conta::prova))
         .route("/plataforma/assinaturas", get(assinatura::painel::lista))
         .route("/plataforma/clinicas/{id}/assinatura", post(assinatura::painel::mexe))
+        .route("/plataforma/clinicas/{id}/email", put(assinatura::email::troca))
+        .route("/plataforma/notas", get(assinatura::nota::do_mes))
+        .route("/plataforma/notas/{clinica}/{mes}", put(assinatura::nota::escreve))
         .route("/plataforma/venda", get(venda::ve))
         .route("/plataforma/cupons", get(assinatura::cupons::lista).post(assinatura::cupons::cria))
         .route("/plataforma/cupons/{id}", put(assinatura::cupons::muda))
@@ -232,6 +238,8 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/seguranca", get(seguranca::seguranca))
         .route("/plataforma/sessoes/outras", delete(seguranca::encerra_outras))
         .route("/plataforma/sessoes/{id}", delete(seguranca::encerra))
+        .route("/plataforma/registros-de-conselho", get(conselhos::lista))
+        .route("/plataforma/registros-de-conselho/{clinica}/{id}", post(conselhos::confere))
         .route("/plataforma/chaves", get(chaves::lista).post(chaves::cria))
         .route("/plataforma/chaves/{id}", delete(chaves::corta))
         .route("/plataforma/leitura", get(chaves::eu))
@@ -258,9 +266,12 @@ pub fn rotas_da_abertura(app: &App) -> Router<App> {
         .with_state(Casa::nova(app))
 }
 
-/// Os preços e os anúncios que o site mostra. Qualquer um lê, em qualquer endereço.
+/// Os preços e os anúncios que o site mostra, e o e-mail de quem espera a vez da profissão dele. Em qualquer endereço.
 pub fn rota_da_oferta(v: Vitrine) -> Router<App> {
-    Router::new().route("/oferta", get(vitrine::oferta)).with_state(v)
+    Router::new()
+        .route("/oferta", get(vitrine::oferta))
+        .route("/interesse", post(abertura::interesse))
+        .with_state(v)
 }
 
 /// O que fica no endereço da clínica: a tela dela conta que quebrou, e a equipe dela pede ajuda.
@@ -279,6 +290,8 @@ pub fn rotas_da_assinatura(app: &App) -> Router<App> {
     Router::new()
         .route("/assinatura", get(assinatura::rotas::le))
         .route("/assinatura/pagar", post(assinatura::rotas::paga))
+        .route("/assinatura/nota", put(assinatura::nota::guarda))
+        .route("/assinatura/email", put(assinatura::email::corrige))
         .route("/assinatura/conferir", post(assinatura::rotas::confere))
         .route("/assinatura/portal", post(assinatura::rotas::portal))
         .route("/assinatura/mudar", post(assinatura::mudanca::muda).delete(assinatura::mudanca::desiste))
@@ -305,7 +318,10 @@ pub fn rota_publica(app: &App) -> Router<App> {
 pub async fn separa(State(app): State<App>, p: Request, segue: Next) -> Response {
     let da_plataforma = p.uri().path().starts_with("/plataforma/");
     let da_abertura = p.uri().path().starts_with("/abertura/");
-    if app.no_painel(p.headers()) == da_plataforma && app.na_abertura(p.headers()) == da_abertura {
+    // Quem espera a profissão dele deixa o e-mail no site e também na abertura.
+    let dos_dois = p.uri().path() == "/interesse" && !app.no_painel(p.headers());
+    if dos_dois || app.no_painel(p.headers()) == da_plataforma && app.na_abertura(p.headers()) == da_abertura
+    {
         segue.run(p).await
     } else {
         Erro::NaoEncontrado.into_response()

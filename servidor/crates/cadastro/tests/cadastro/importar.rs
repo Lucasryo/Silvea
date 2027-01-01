@@ -477,3 +477,122 @@ async fn o_convenio_do_arquivo_se_liga_ao_da_casa(dono: PgPool) {
     passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "lista errada" }), "desfeita").await;
     assert_eq!(conta(&b, "select count(*) from pacientes").await, 2);
 }
+
+/// Uma planilha como outro sistema exporta: Windows-1252, ponto e vírgula, nomes de coluna próprios, DDD à parte e datas em
+/// dois formatos. Nada do que serve se perde.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_exportacao_de_outro_sistema_entra_inteira(dono: PgPool) {
+    let b = banca(dono).await;
+    sqlx::query("insert into clinica_ficha (clinica_id, telefone) values ($1, '(67) 3000-0000')")
+        .bind(b.casas[0].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let csv = "NOME DO PACIENTE;DT. NASC.;DDD;CELULAR;CONVÊNIO;Nº CARTEIRINHA;VALIDADE CARTEIRINHA;OBSERVAÇÕES\r\n\
+        José Conceição;01/02/1980;011;90000-0001;Particular;;;Prefere manhã\r\n\
+        Lúcia Brandão;1990-04-03;21;90000-0002;Amparo;000123-45;2099-12-31;\r\n\
+        Íris Falcão;05-06-70;;90000-0003;Amparo;778;31/12/2099;\r\n\
+        Otávio Leão;07/08/1966;31;(11) 90000-0004;;;;\r\n";
+    // Cada letra com acento em um byte só, como o Windows antigo escreve.
+    let velho: Vec<u8> = csv.chars().map(|c| u8::try_from(u32::from(c)).unwrap()).collect();
+    let (st, _, v) =
+        b.pede_arquivo(0, G, "POST", "/importacoes/enviar?tipo=pacientes&nome=Exportacao.csv", velho).await;
+    let v: Value = serde_json::from_slice(&v).unwrap();
+    assert_eq!(st, S::CREATED, "{v}");
+    let mapa: Vec<Option<&str>> =
+        v["colunas"].as_array().unwrap().iter().map(|c| c["campo"].as_str()).collect();
+    assert_eq!(
+        mapa,
+        [
+            "nome",
+            "nascimento",
+            "ddd",
+            "telefone",
+            "convenio",
+            "carteirinha",
+            "convenio_validade",
+            "observacao"
+        ]
+        .map(Some)
+    );
+    let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
+    assert_eq!((&v["contas"]["nova"], &v["contas"]["com_aviso"]), (&json!(4), &json!(1)), "{v}");
+    assert!(linhas(&b, &v, "nova").await[2].1.contains("sem DDD e entra com o da clínica, 67"));
+    passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    let l: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+        "select p.nome, p.nascimento::text, p.telefone, f.carteirinha from pacientes p left join pacientes_ficha f on f.paciente_id = p.id \
+         where p.nome <> 'Nair Coelho' order by p.nascimento",
+    )
+    .fetch_all(&b.dono)
+    .await
+    .unwrap();
+    let certo = |n: &str, d: &str, t: &str, c: Option<&str>| {
+        (n.to_owned(), d.to_owned(), t.to_owned(), c.map(str::to_owned))
+    };
+    assert_eq!(
+        l,
+        [
+            certo("Otávio Leão", "1966-08-07", "(11) 90000-0004", None),
+            certo("Íris Falcão", "1970-06-05", "(67) 90000-0003", Some("778")),
+            certo("José Conceição", "1980-02-01", "(11) 90000-0001", None),
+            certo("Lúcia Brandão", "1990-04-03", "(21) 90000-0002", Some("000123-45")),
+        ]
+    );
+}
+
+/// Só o nome igual não diz se é a mesma pessoa. A planilha espera a resposta, e o que fica de fora sai num arquivo só.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn mesmo_nome_pergunta_e_o_que_ficou_de_fora_volta_num_arquivo(dono: PgPool) {
+    let b = banca(dono).await;
+    sqlx::query("insert into pacientes (clinica_id, id, nome, nascimento, telefone) values \
+         ($1, gen_random_uuid(), 'Ana Souza', '1980-02-01', '(11) 90000-0001'), ($1, gen_random_uuid(), 'Bia Lima', '1990-04-03', null), \
+         ($2, gen_random_uuid(), 'Caio Reis', null, null)")
+        .bind(b.casas[0].id).bind(b.casas[1].id).execute(&b.dono).await.unwrap();
+    let csv = "Nome;Nascimento;Celular;Obs\n\
+        Ana Souza;;;primeira\n\
+        Bia Lima;05/05/1985;;outra data, outra pessoa\n\
+        Caio Reis;;;da casa ao lado\n\
+        ANA SOUZA;;(21) 90000-0009;=1+1\n\
+        ;01/01/1990;+55 11 90000-0005;\"sem nome; com ponto e vírgula\"\n";
+    let v = envia(&b, "pacientes", csv).await;
+    let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
+    let c = &v["contas"];
+    assert_eq!((&c["nova"], &c["mesmo_nome"], &c["com_aviso"]), (&json!(4), &json!(2), &json!(0)), "{c}");
+    let l = linhas(&b, &v, "nova").await;
+    assert_eq!(
+        l[0].1,
+        "Já existe ficha com este nome: nascimento 01/02/1980, telefone com final 0001, nunca veio."
+    );
+    assert!(l[1].1.is_empty() && l[2].1.is_empty(), "{l:?}");
+
+    let rota = format!("/importacoes/{}", v["id"].as_str().unwrap());
+    let sem = Some(json!({ "versao": v["versao"] }));
+    assert_eq!(
+        erro(&b, G, "POST", &format!("{rota}/confirmar"), sem).await,
+        (S::CONFLICT, "mesmo_nome".into())
+    );
+    // A da linha 5 é outra pessoa. A da linha 2 é a mesma.
+    let v = passo(&b, &v, "confirmar", json!({ "outras": [5] }), "pronta").await;
+    assert_eq!((&v["contas"]["entrou"], &v["contas"]["repete"]), (&json!(3), &json!(1)), "{v}");
+    assert_eq!(conta(&b, "select count(*) from pacientes where nome ilike 'ana souza'").await, 2);
+
+    let (st, h, t) = b.pede_arquivo(0, G, "GET", &format!("{rota}/fora"), vec![]).await;
+    assert_eq!(st, S::OK);
+    assert!(h["content-disposition"].to_str().unwrap().contains("ficou-de-fora-lista.csv"));
+    assert_eq!(
+        String::from_utf8(t.clone()).unwrap(),
+        "\u{feff}Nome;Nascimento;Celular;Obs;Linha no arquivo;Por que ficou de fora\r\n\
+         Ana Souza;;;primeira;2;Você disse que é a mesma pessoa da ficha que já existe.\r\n\
+         ;01/01/1990;+55 11 90000-0005;\"sem nome; com ponto e vírgula\";6;Falta nome.\r\n"
+    );
+    // Consertado, o mesmo arquivo volta a entrar: as duas colunas do fim não atrapalham.
+    let certo = String::from_utf8(t).unwrap().replace("\n;01/01/1990", "\nRosa Dias;01/01/1990");
+    let v = envia(&b, "pacientes", &certo).await;
+    let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
+    assert_eq!((&v["contas"]["nova"], &v["contas"]["mesmo_nome"]), (&json!(2), &json!(1)), "{v}");
+
+    assert_eq!(b.pede(1, G, "GET", &format!("{rota}/fora"), None).await.0, S::NOT_FOUND);
+    for cargo in [R, P, E, F] {
+        assert_eq!(b.pede(0, cargo, "GET", &format!("{rota}/fora"), None).await.0, S::FORBIDDEN);
+    }
+}

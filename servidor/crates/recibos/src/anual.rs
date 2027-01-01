@@ -16,6 +16,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::{
+    recebe,
     recibos::gente,
     tipos::{Dia, do_balcao},
 };
@@ -121,6 +122,7 @@ pub async fn pdf(
     do_balcao(&s).or_else(|_| s.exige(Permissao::VerFinanceiro))?;
     let mut tx = app.tx(&s).await?;
     let (d, paciente) = busca(&mut tx, &s, id, q.ano).await?;
+    let recebeu = recebe::quem(&mut tx).await?;
     let casa = Casa::busca(&mut tx, &app, &s).await?;
     tx.commit().await?;
     let pedido = q.cpf.map(|c| so_letras(&c)).filter(|c| !c.is_empty());
@@ -154,6 +156,7 @@ pub async fn pdf(
         de: p.nome,
         cpf: p.cpf,
         por: s.nome.clone(),
+        recebedor: recebeu.map(Into::into),
     });
     Ok(papeis::resposta(casa.imprime(peca).await?, &format!("recibo-anual-{}", d.ano)))
 }

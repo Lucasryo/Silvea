@@ -134,7 +134,7 @@ pub async fn cria(
             }
             alvo!(
                 "x.situacao in ('marcado', 'confirmado', 'chegou') as serve, null::text as assina, \
-                 (date_trunc('day', x.inicio at time zone $2) + interval '1 day') at time zone $2 as expira_em",
+                 (date_trunc('day', x.inicio at time zone $2) + interval '1 day') at time zone $2 as expira_em, x.profissional_id as de",
                 "compromissos"
             )
         }
@@ -201,7 +201,13 @@ pub async fn cria(
     if let Some(assina) = &a.assina {
         pode_ler(&s, assina)?;
     }
-    areas::de_outra(&mut tx, &s).await?.exige(a.de)?;
+    let da_area = areas::de_outra(&mut tx, &s).await?.exige(a.de);
+    // A resposta que o paciente já deu só sai por um link de quem poderia lê-la no prontuário.
+    let le =
+        e.assunto == Assunto::Preconsulta && da_area.is_ok() && s.permissoes.tem(Permissao::VerProntuario);
+    if e.assunto != Assunto::Preconsulta {
+        da_area?;
+    }
     if s.area.zip(a.da_area.as_deref()).is_some_and(|(minha, dela)| minha != dela) {
         return Err(Erro::NaoEncontrado);
     }
@@ -225,7 +231,7 @@ pub async fn cria(
             }
         });
     }
-    grava(&mut tx, &s, &e, &a, &resumo).await?;
+    grava(&mut tx, &s, &e, &a, &resumo, le).await?;
     tx.commit().await?;
     Ok((
         StatusCode::CREATED,
@@ -242,6 +248,7 @@ async fn grava(
     e: &Novo,
     a: &Alvo,
     resumo: &[u8; 32],
+    le: bool,
 ) -> Resposta<()> {
     // O `insert` lê a conta de quem foi encerrado para vir depois: o índice só aceita um link vivo por assunto.
     sqlx::query(
@@ -249,8 +256,8 @@ async fn grava(
              update links set encerrado_em = now() where assunto = $4 and assunto_id = $5 and encerrado_em is null and not por_email \
              returning 1), \
          novo as ( \
-             insert into links (clinica_id, token_hash, paciente_id, assunto, assunto_id, expira_em, criado_por) \
-             select $1, $2, $3, $4, $5, $6, $7 from (select count(*) from fecha) f) \
+             insert into links (clinica_id, token_hash, paciente_id, assunto, assunto_id, expira_em, criado_por, le_respostas) \
+             select $1, $2, $3, $4, $5, $6, $7, $9 from (select count(*) from fecha) f) \
          insert into auditoria (clinica_id, id, usuario_id, acao, alvo, alvo_id) values ($1, $8, $7, 'criou_link', $4, $5)",
     )
     .bind(s.clinica.id)
@@ -261,6 +268,7 @@ async fn grava(
     .bind(a.expira_em)
     .bind(s.usuario)
     .bind(novo_id())
+    .bind(le)
     .execute(&mut **tx)
     .await?;
     Ok(())

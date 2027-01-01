@@ -15,7 +15,7 @@ use nucleo::{
     erro::Corpo,
     eventos::publica,
     limites,
-    senha::{self, SENHA_MAX, exige_forte},
+    senha::{self, SENHA_MAX, exige_forte_de},
     sessao::{Quem, exige_marca, resume},
 };
 use serde::Deserialize;
@@ -24,7 +24,8 @@ use uuid::Uuid;
 
 use crate::{
     fator::esquece_erros,
-    senha::{Achar, exige_senha, tenta},
+    senha::exige_senha,
+    tentativas::{Achar, as_outras, da_conta, tenta},
 };
 
 /// Códigos errados até este código morrer. Outro se pede na hora.
@@ -93,9 +94,9 @@ fn link_vencido() -> Erro {
 }
 
 /// De quem é o link. Fica preso até a transação acabar: dois toques trocam a senha uma vez só.
-async fn de_quem(tx: &mut Tx, resumo: &[u8; 32]) -> Resposta<(Uuid, String)> {
+async fn de_quem(tx: &mut Tx, resumo: &[u8; 32]) -> Resposta<(Uuid, String, String)> {
     sqlx::query_as(
-        "select u.id, u.email from correio k \
+        "select u.id, u.email, u.nome from correio k \
          join usuarios u on u.clinica_id = k.clinica_id and u.id = k.usuario_id and u.ativo and u.email = k.email \
          where k.tipo = 'senha' and k.resumo = $1 and k.expira_em > now() for update of k",
     )
@@ -120,17 +121,19 @@ pub async fn nova_senha(
     let resumo = resume(&e.token);
     // Link que não vale não paga a conta pesada da senha, e senha fraca não gasta o link.
     let mut tx = app.tx_da_clinica(c.id).await?;
-    let (_, email) = de_quem(&mut tx, &resumo).await?;
+    let (_, email, nome) = de_quem(&mut tx, &resumo).await?;
     tx.commit().await?;
-    exige_forte(&e.nova, &email)?;
+    exige_forte_de(&e.nova, &[&email, &nome, &c.nome])?;
     let nova = senha::embaralha(e.nova).await?;
 
     let mut tx = app.tx_da_clinica(c.id).await?;
-    let (id, email) = de_quem(&mut tx, &resumo).await?;
+    let (id, email, _) = de_quem(&mut tx, &resumo).await?;
     sqlx::query(
         "with gasto as (update correio set resumo = null, expira_em = null, situacao = 'saiu' \
                         where usuario_id = $1 and tipo = 'senha'), \
-              zera as (delete from entradas where chave = $3), \
+              zera as (delete from entradas where conta = $3 or chave = any($4)), \
+              provou as (delete from provas_pendentes p using emails_confirmados k where p.usuario_id = $1 \
+                           and k.usuario_id = p.usuario_id and k.email = $5 and k.confirmado_em < p.desde), \
               fora as (delete from sessoes where usuario_id = $1), \
               passes as (delete from fator_passes where usuario_id = $1), \
               estranhos as (delete from aparelhos_confiaveis where usuario_id = $1), \
@@ -139,7 +142,9 @@ pub async fn nova_senha(
     )
     .bind(id)
     .bind(nova)
-    .bind(resume(&email).as_slice())
+    .bind(da_conta(&email).as_slice())
+    .bind(as_outras(&email, id))
+    .bind(&email)
     .execute(&mut *tx)
     .await?;
     auditoria::registra_de(&mut tx, c.id, Some(id), "recuperou_senha", "usuario", Some(id), None).await?;
@@ -189,18 +194,11 @@ struct Esperado {
     erros: i16,
 }
 
-/// `POST /eu/email/confirmar`: os seis números e a senha de hoje. A senha é porque o e-mail confirmado passa a abrir a
-/// conta: numa tela esquecida aberta, só o código não basta.
-pub async fn confirma(
-    State(app): State<App>,
-    Quem(s): Quem,
-    Corpo(c): Corpo<Confirmar>,
-) -> Resposta<StatusCode> {
+/// Os seis números que chegaram, contra o que se espera. Devolve o endereço. Quando volta `Ok(Err(_))`, quem chamou
+/// precisa fechar a transação antes de responder, senão o erro não conta.
+pub async fn confere_codigo(tx: &mut Tx, usuario: Uuid, codigo: &str) -> Resposta<Result<String, Erro>> {
     let vencido = || Erro::invalido("codigo_vencido", "Este código não vale mais. Peça outro.");
-    let digitado: String = c.codigo.chars().filter(char::is_ascii_digit).collect();
-    exige_senha(&app, &s, c.senha).await?;
-    let mut tx = app.tx(&s).await?;
-    esquece_erros(&mut tx, &s).await?;
+    let digitado: String = codigo.chars().filter(char::is_ascii_digit).collect();
     // O erro conta antes de comparar: vários palpites juntos não passam pela trava.
     let e: Option<Esperado> = sqlx::query_as(
         "update correio k set erros = k.erros + 1 from usuarios u \
@@ -208,23 +206,39 @@ pub async fn confirma(
            and u.clinica_id = k.clinica_id and u.id = k.usuario_id and u.email = k.email \
          returning k.email, k.resumo, k.erros",
     )
-    .bind(s.usuario)
+    .bind(usuario)
     .bind(ERROS)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await?;
-    let Some(e) = e else {
-        tx.commit().await?;
-        return Err(vencido());
-    };
-    if resume_codigo(s.usuario, &digitado).as_slice() != e.resumo {
-        // O erro só conta se a transação fechar.
-        tx.commit().await?;
-        return Err(if e.erros >= ERROS {
+    let Some(e) = e else { return Ok(Err(vencido())) };
+    if resume_codigo(usuario, &digitado).as_slice() != e.resumo {
+        return Ok(Err(if e.erros >= ERROS {
             vencido()
         } else {
             Erro::invalido("codigo_errado", "O código não confere. Olhe a última mensagem que chegou.")
-        });
+        }));
     }
+    Ok(Ok(e.email))
+}
+
+/// `POST /eu/email/confirmar`: os seis números e a senha de hoje. A senha é porque o e-mail confirmado passa a abrir a
+/// conta: numa tela esquecida aberta, só o código não basta.
+pub async fn confirma(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Corpo(c): Corpo<Confirmar>,
+) -> Resposta<StatusCode> {
+    exige_senha(&app, &s, c.senha).await?;
+    let mut tx = app.tx(&s).await?;
+    esquece_erros(&mut tx, &s).await?;
+    let email = match confere_codigo(&mut tx, s.usuario, &c.codigo).await? {
+        Ok(e) => e,
+        Err(e) => {
+            // O erro só conta se a transação fechar.
+            tx.commit().await?;
+            return Err(e);
+        }
+    };
     let primeira: bool = sqlx::query_scalar(
         "select not exists (select from emails_confirmados k where k.usuario_id = u.id) from usuarios u where u.id = $1",
     )
@@ -235,11 +249,12 @@ pub async fn confirma(
         "with gasto as (update correio set resumo = null, expira_em = null, situacao = 'saiu' \
                         where usuario_id = $2 and tipo = 'confirma') \
          insert into emails_confirmados (clinica_id, usuario_id, email) values ($1, $2, $3) \
-         on conflict (clinica_id, usuario_id) do update set email = excluded.email, confirmado_em = now()",
+         on conflict (clinica_id, usuario_id) do update set email = excluded.email, \
+           confirmado_em = case when emails_confirmados.email = excluded.email then emails_confirmados.confirmado_em else now() end",
     )
     .bind(s.clinica.id)
     .bind(s.usuario)
-    .bind(&e.email)
+    .bind(&email)
     .execute(&mut *tx)
     .await?;
     auditoria::registra(&mut tx, &s, "confirmou_email", "usuario", Some(s.usuario), None).await?;
@@ -281,7 +296,8 @@ pub async fn pelo_link(
     sqlx::query(
         "with gastos as (delete from emails_links where usuario_id = $2) \
          insert into emails_confirmados (clinica_id, usuario_id, email) values ($1, $2, $3) \
-         on conflict (clinica_id, usuario_id) do update set email = excluded.email, confirmado_em = now()",
+         on conflict (clinica_id, usuario_id) do update set email = excluded.email, \
+           confirmado_em = case when emails_confirmados.email = excluded.email then emails_confirmados.confirmado_em else now() end",
     )
     .bind(s.clinica.id)
     .bind(s.usuario)

@@ -41,7 +41,7 @@ pub async fn abre(State(app): State<App>, b: Batida, Corpo(e): Corpo<Dita>) -> R
         Assunto::Documento => documento(&mut tx, &l).await?,
         Assunto::Receita => receita(&mut tx, &l).await?,
         Assunto::Orcamento => orcamento(&mut tx, &l).await?,
-        Assunto::Preconsulta => preconsulta::para_o_paciente(&mut tx, &app, &b.clinica, &l).await?,
+        Assunto::Preconsulta => preconsulta::para_o_paciente(&mut tx, &app, &b, &l).await?,
         Assunto::Chegada => chegada::para_o_paciente(&mut tx, &app, &b.clinica, &l).await?,
         Assunto::Agendar => agendar(&mut tx, &app, &b, &l).await?,
         Assunto::Opiniao => opiniao::para_o_paciente(&mut tx, &l).await?,
@@ -154,7 +154,8 @@ async fn documento(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
              'profissional', (select jsonb_build_object('nome', f.nome, 'conselho', f.conselho) \
                  from profissionais f where f.id = d.profissional_id)) \
          from documentos d join pacientes p on p.id = d.paciente_id \
-         where d.id = $1 and d.situacao in ('emitido', 'aguarda_paciente', 'assinado')"
+         where d.id = $1 and d.situacao in ('emitido', 'aguarda_paciente', 'assinado') \
+             and not exists (select from atendimentos t where t.id = d.atendimento_id and t.enganado_em is not null)"
     ))
     .bind(l.assunto_id)
     .fetch_optional(&mut **tx)
@@ -172,7 +173,10 @@ pub async fn papel(State(app): State<App>, b: Batida, Busca(q): Busca<Folha>) ->
     let (mut tx, l) = b.para(&app, &[Assunto::Documento, Assunto::Receita]).await?;
     let (titulo, bytes): (String, Vec<u8>) = sqlx::query_as(
         "select p.titulo, b.bytes from papeis p join papel_bytes b on b.papel_id = p.id \
-         where p.alvo = $1 and p.alvo_id = $2 and p.ordem = $3 and p.certificado_id is not null and p.cancelado_em is null",
+         where p.alvo = $1 and p.alvo_id = $2 and p.ordem = $3 and p.certificado_id is not null and p.cancelado_em is null \
+             and not exists (select from atendimentos t where t.enganado_em is not null and t.id = case p.alvo \
+                 when 'receita' then (select r.atendimento_id from receitas r where r.id = p.alvo_id) \
+                 when 'documento' then (select d.atendimento_id from documentos d where d.id = p.alvo_id) end)",
     )
     .bind(l.assunto.nome())
     .bind(l.assunto_id)
@@ -198,7 +202,8 @@ async fn receita(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
                  from jsonb_array_elements(r.itens) with ordinality i(v, n)), \
              'profissional', (select jsonb_build_object('nome', f.nome, 'conselho', f.conselho) \
                  from profissionais f where f.id = r.profissional_id)) \
-         from receitas r join pacientes p on p.id = r.paciente_id where r.id = $1 and r.situacao = 'assinada'"
+         from receitas r join pacientes p on p.id = r.paciente_id where r.id = $1 and r.situacao = 'assinada' \
+             and not exists (select from atendimentos t where t.id = r.atendimento_id and t.enganado_em is not null)"
     ))
     .bind(l.assunto_id)
     .fetch_optional(&mut **tx)

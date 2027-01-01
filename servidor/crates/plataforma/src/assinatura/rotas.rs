@@ -20,10 +20,10 @@ use time::{Date, OffsetDateTime, Time, UtcOffset};
 use uuid::Uuid;
 
 use super::{
-    Conta, anota, conta,
+    Conta, anota, aumento, conta,
     cupons::{self, Cupom, Desconto, vezes},
     fornecedor::{ComoFicou, Falha, NovoCliente, Pedido},
-    stripe,
+    nota, stripe,
     trabalha::{Deu, pergunta, ve_pagina, venceu},
 };
 use crate::{Casa, recursos::hoje, termos};
@@ -176,7 +176,8 @@ async fn planos(casa: &Casa, clinica: Uuid, dia: Date, cupom: Option<&Cupom>) ->
         .collect())
 }
 
-pub(super) async fn monta(casa: &Casa, clinica: Uuid) -> Resposta<Value> {
+pub(super) async fn monta(casa: &Casa, s: &Sessao) -> Resposta<Value> {
+    let clinica = s.clinica.id;
     let q = quadro(casa, clinica).await?;
     let hoje = hoje();
     let comeca = comeca(q.teste_ate, OffsetDateTime::now_utc()).filter(|_| !q.assina());
@@ -224,6 +225,23 @@ pub(super) async fn monta(casa: &Casa, clinica: Uuid) -> Resposta<Value> {
     .bind(clinica)
     .fetch_one(&casa.banco)
     .await?;
+    let mut tx = casa.app.tx(s).await?;
+    let email: J<Value> = sqlx::query_scalar(
+        "select jsonb_build_object('endereco', u.email, 'confirmado', x.sim, 'corrige', not x.sim) from usuarios u, \
+           lateral (select exists (select from emails_confirmados e where e.usuario_id = u.id and e.email = u.email) as sim) x where u.id = $1",
+    )
+    .bind(s.usuario)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let solta_em: Option<Date> = sqlx::query_scalar(
+        "select v.solta_em from abertura_visitas v join contratos k on k.clinica_id = v.clinica_id \
+         where v.clinica_id = $1 and k.a_pagar and v.soltou_em is null",
+    )
+    .bind(clinica)
+    .fetch_optional(&casa.banco)
+    .await?
+    .flatten();
     Ok(json!({
         "ligada": q.ligada && q.contrato.is_some(),
         "so_leitura": q.contrato.as_deref() == Some("suspensa"),
@@ -242,13 +260,17 @@ pub(super) async fn monta(casa: &Casa, clinica: Uuid) -> Resposta<Value> {
         "abertas": q.abertas,
         "faturas": faturas,
         "termos": { "versao": termos::versao(), "partes": &termos::termos().partes },
+        "nota": nota::da_clinica(&casa.banco, clinica).await?,
+        "aumento": aumento::da_clinica(&casa.banco, clinica).await?,
+        "email": email.0,
+        "solta_em": solta_em.map(|d| d.to_string()),
     }))
 }
 
 /// `GET /assinatura`
 pub async fn le(Extension(casa): Extension<Casa>, Quem(s): Quem) -> Resposta<Json<Value>> {
     s.exige(Permissao::ConfigurarModulos)?;
-    Ok(Json(monta(&casa, s.clinica.id).await?))
+    Ok(Json(monta(&casa, &s).await?))
 }
 
 fn freia(app: &App, s: &Sessao, o_que: &str) -> Resposta<()> {
@@ -277,7 +299,7 @@ pub async fn confere(
     if let Ok(r) = tokio::time::timeout(PRAZO, pergunta(&casa, s.clinica.id)).await {
         r?;
     }
-    Ok(Json(monta(&casa, s.clinica.id).await?))
+    Ok(Json(monta(&casa, &s).await?))
 }
 
 fn fora_do_ar() -> Erro {
@@ -360,6 +382,10 @@ pub async fn paga(
             ),
         ));
     }
+    // Quem paga recebe nota. Sem saber de quem ela é, a Silvea cobraria sem poder emitir.
+    if nota::da_clinica(&casa.banco, s.clinica.id).await?.is_null() {
+        return Err(Erro::invalido("falta_nota", "Falta dizer de quem é a nota da mensalidade."));
+    }
     freia(&app, &s, "pagar")?;
     let quer = Quer { plano, comeca };
     let r = tokio::time::timeout(PRAZO, abre(&casa, &c, &s, &q, &quer)).await;
@@ -397,7 +423,7 @@ pub async fn poe_cupom(
     let mut tx = casa.tx().await?;
     cupons::guarda(&mut tx, s.clinica.id, &d.codigo, "meu_plano").await?;
     tx.commit().await?;
-    Ok(Json(monta(&casa, s.clinica.id).await?))
+    Ok(Json(monta(&casa, &s).await?))
 }
 
 /// `DELETE /assinatura/cupom`
@@ -406,7 +432,7 @@ pub async fn tira_cupom(Extension(casa): Extension<Casa>, Quem(s): Quem) -> Resp
     let mut tx = casa.tx().await?;
     cupons::larga(&mut tx, s.clinica.id).await?;
     tx.commit().await?;
-    Ok(Json(monta(&casa, s.clinica.id).await?))
+    Ok(Json(monta(&casa, &s).await?))
 }
 
 struct Quer {

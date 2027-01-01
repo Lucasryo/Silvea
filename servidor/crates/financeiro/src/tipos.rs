@@ -179,6 +179,10 @@ pub fn traduz(e: Erro) -> Erro {
         Some("mes_fechado") => {
             Erro::conflito("mes_fechado", "Este mês já foi fechado. Lance um ajuste no mês seguinte.")
         }
+        Some("caixa_fechado") => Erro::conflito(
+            "caixa_fechado",
+            "O caixa deste mês já foi fechado. Use um dia do mês aberto, ou reabra o mês antes.",
+        ),
         // Id que não existe ou é de outra clínica dá no mesmo: não contamos qual dos dois.
         Some(r) if r.contains("_fkey") => Erro::NaoEncontrado,
         _ => e,

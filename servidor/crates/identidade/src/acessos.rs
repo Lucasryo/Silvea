@@ -165,10 +165,11 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
     .await?;
     // O banco guarda só o resumo do e-mail tentado. Dá para dizer de quem é quando ele é da equipe.
     let recusas: Vec<Recusa> = sqlx::query_as(
-        "select u.id as usuario_id, u.nome, e.erros as tentativas, coalesce(e.presa_ate > now(), false) as presa, \
-                e.em as ultima_em \
-         from (select * from entradas where em > now() - interval '1 day' order by em desc limit 50) e \
-         left join usuarios u on sha256(convert_to(u.email, 'UTF8')) = e.chave order by e.em desc",
+        "select u.id as usuario_id, u.nome, e.tentativas, e.presa, e.em as ultima_em \
+         from (select conta, least(sum(erros), 999)::smallint as tentativas, coalesce(bool_or(presa_ate > now()), false) as presa, max(em) as em \
+               from entradas where em > now() - interval '1 day' and conta is not null \
+               group by conta order by 4 desc limit 50) e \
+         left join usuarios u on sha256(convert_to(u.email, 'UTF8')) = e.conta order by e.em desc",
     )
     .fetch_all(&mut *tx)
     .await?;

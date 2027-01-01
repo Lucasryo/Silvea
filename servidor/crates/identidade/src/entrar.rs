@@ -23,7 +23,8 @@ use uuid::Uuid;
 
 use crate::acessos::aparelho;
 use crate::fator;
-use crate::senha::{Achar, SENHA_MAX, tenta};
+use crate::senha::SENHA_MAX;
+use crate::{prova, tentativas};
 
 #[derive(Serialize)]
 pub struct Publica {
@@ -73,11 +74,14 @@ pub async fn entrar(
     }
     // Quem espera aqui não segura conexão do banco nem vaga de quem já está dentro.
     let lugar = app.lugar_para_entrar().await?;
-    let chave = resume(&e.email.trim().to_lowercase());
-    let p = tenta(&app, c.id, &chave, &Achar::Email(e.email.trim().to_lowercase())).await?;
+    let email = e.email.trim().to_lowercase();
+    let (p, conta) = tentativas::na_porta(&app, c.id, &h, &email).await?;
     let guardado = p.as_ref().map(|p| p.senha_hash.clone());
     let certa = app.confere_entrada(&lugar, e.senha, guardado).await?;
     let errada = || Erro::invalido("entrada_errada", "E-mail ou senha não conferem.");
+    if !certa {
+        tentativas::avisa_se_trancou(&app, c.id, &conta, p.as_ref().map(|p| p.id)).await?;
+    }
     let p = p.filter(|_| certa).ok_or_else(errada)?;
 
     let agente = agente(&h);
@@ -86,18 +90,23 @@ pub async fn entrar(
     let mut como = None;
     if p.fator {
         if !de_confianca(&mut tx, &h, p.id).await? {
-            return espera(tx, &c, p.id, &resumo_senha, "codigo", &chave).await;
+            return espera(tx, &c, p.id, &resumo_senha, "codigo", &conta).await;
         }
         como = Some("aparelho");
     } else if p.exigido {
         // Sem a chave do servidor não há como ligar: melhor dizer agora do que na tela do código.
         app.cofre()?;
-        return espera(tx, &c, p.id, &resumo_senha, "ligar", &chave).await;
+        return espera(tx, &c, p.id, &resumo_senha, "ligar", &conta).await;
     }
-    zera_tentativas(&mut tx, &chave).await?;
+    tentativas::acertou(&mut tx, &conta).await?;
     let token = abre_sessao(&mut tx, &c, p.id, &resumo_senha, agente, como).await?.ok_or_else(errada)?;
+    if p.fator {
+        // O aparelho de confiança passou pelo segundo fator.
+        prova::provou_ao_entrar(&mut tx, p.id).await?;
+    }
+    let visto = tentativas::lembra(&app, &mut tx, c.id, &h, p.id, &email).await?;
     tx.commit().await?;
-    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie(&app, &token, HORAS * 3600)?)]).into_response())
+    Ok((StatusCode::NO_CONTENT, dois_cookies(&app, &token, &visto)?).into_response())
 }
 
 #[derive(Deserialize)]
@@ -117,28 +126,37 @@ pub async fn chegada(
     let vencido =
         || Erro::invalido("passe_vencido", "Passou do tempo. Entre com o seu e-mail e a sua senha.");
     let mut tx = app.tx_da_clinica(c.id).await?;
-    let quem: Option<(Uuid, String)> = sqlx::query_as(
+    let quem: Option<(Uuid, String, String)> = sqlx::query_as(
         "with p as (delete from chegada_passes where resumo = $1 returning usuario_id, expira_em) \
-         select u.id, u.senha_hash from p join usuarios u on u.id = p.usuario_id and u.ativo where p.expira_em > now()",
+         select u.id, u.senha_hash, u.email from p join usuarios u on u.id = p.usuario_id and u.ativo where p.expira_em > now()",
     )
     .bind(resume(&e.passe).as_slice())
     .fetch_optional(&mut *tx)
     .await?;
-    let (usuario, senha_hash) = quem.ok_or_else(vencido)?;
+    let (usuario, senha_hash, email) = quem.ok_or_else(vencido)?;
     let token = abre_sessao(&mut tx, &c, usuario, &resume(&senha_hash), agente(&h), None)
         .await?
         .ok_or_else(vencido)?;
+    let visto = tentativas::lembra(&app, &mut tx, c.id, &h, usuario, &email).await?;
     tx.commit().await?;
-    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie(&app, &token, HORAS * 3600)?)]).into_response())
+    Ok((StatusCode::NO_CONTENT, dois_cookies(&app, &token, &visto)?).into_response())
 }
 
 fn agente(h: &HeaderMap) -> Option<String> {
     h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(|v| v.chars().take(200).collect())
 }
 
-async fn zera_tentativas(tx: &mut Tx, chave: &[u8; 32]) -> Resposta<()> {
-    sqlx::query("delete from entradas where chave = $1").bind(chave.as_slice()).execute(&mut **tx).await?;
-    Ok(())
+/// A sessão e o navegador conhecido.
+fn dois_cookies(
+    app: &App,
+    token: &str,
+    visto: &str,
+) -> Resposta<AppendHeaders<Vec<(header::HeaderName, HeaderValue)>>> {
+    let visto = visto.parse().map_err(|_| Erro::Interno("cookie".into()))?;
+    Ok(AppendHeaders(vec![
+        (header::SET_COOKIE, cookie(app, token, HORAS * 3600)?),
+        (header::SET_COOKIE, visto),
+    ]))
 }
 
 /// Cria a sessão e devolve o segredo do cookie. Nada quando a pessoa não vale mais: a conta da senha demora, e o
@@ -205,10 +223,10 @@ async fn espera(
     usuario: Uuid,
     resumo_senha: &[u8; 32],
     falta: &str,
-    chave: &[u8; 32],
+    conta: &tentativas::Conta,
 ) -> Resposta<Response> {
     let (passe, resumo) = novo_token()?;
-    zera_tentativas(&mut tx, chave).await?;
+    tentativas::acertou(&mut tx, conta).await?;
     sqlx::query(
         "with limpa as (delete from fator_passes where expira_em < now()) \
          insert into fator_passes (clinica_id, token_hash, usuario_id, senha_resumo, expira_em) \
@@ -336,7 +354,11 @@ pub async fn codigo(
     } else {
         None
     };
-    let mut cookies = AppendHeaders(vec![(header::SET_COOKIE, cookie(&app, &token, HORAS * 3600)?)]);
+    if !passou.ligou {
+        prova::provou_ao_entrar(&mut tx, p.usuario_id).await?;
+    }
+    let visto = tentativas::lembra(&app, &mut tx, c.id, &h, p.usuario_id, &p.email).await?;
+    let mut cookies = dois_cookies(&app, &token, &visto)?;
     if e.confiar {
         let (segredo, resumo) = novo_token()?;
         sqlx::query(
@@ -412,6 +434,8 @@ struct DeQuem {
     areas: Vec<String>,
     jeito: String,
     convenios: bool,
+    prova: Option<String>,
+    avisos: i64,
 }
 
 pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
@@ -425,7 +449,10 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
                 case when p.id is not null then nullif(trim(p.conselho), '') is not null end as tem_conselho, \
                 coalesce(f.conselho, p.conselho) as conselho, p.area, \
                 coalesce(c.areas, '{}') as areas, coalesce(c.jeito, 'equipe') as jeito, \
-                exists (select 1 from convenios v where v.ativo) as convenios \
+                exists (select 1 from convenios v where v.ativo) as convenios, \
+                (select case when g.libera_em <= now() then 'livre' when g.libera_em is not null then 'espera' else 'falta' end \
+                   from provas_pendentes g where g.usuario_id = u.id and (g.dada_por is not null or g.libera_em is not null)) as prova, \
+                (select count(*) from avisos_da_conta a where a.usuario_id = u.id and a.visto_em is null) as avisos \
          from usuarios u left join clinica_areas c on c.clinica_id = u.clinica_id left join profissionais p on p.clinica_id = u.clinica_id and p.id = $2 \
          left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id where u.id = $1",
     )
@@ -451,6 +478,10 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         "usuario": usuario,
         // Outra pessoa deu esta senha: a tela pede para escolher a própria.
         "senha_provisoria": s.senha_provisoria,
+        // A identidade de quem assina: `falta`, `espera` ou `livre`, e nulo quando está tudo certo.
+        "prova": e.prova,
+        // O que mexeram na conta dela e ela ainda não leu.
+        "avisos": e.avisos,
         "clinica": &*s.clinica,
         "permissoes": s.permissoes.nomes(),
         "modulos": ligados,

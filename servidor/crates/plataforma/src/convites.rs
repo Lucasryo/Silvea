@@ -5,7 +5,8 @@ use std::time::Duration as Espera;
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    Erro, Resposta, areas,
+    Erro, Resposta,
+    areas::{self, AREAS},
     banco::Tx,
     clinica::ABRIR,
     erro::{Caminho, Corpo},
@@ -20,7 +21,7 @@ use uuid::Uuid;
 
 use crate::{
     Casa,
-    abertura::da_para_pagar,
+    abertura::{da_para_pagar, porta},
     cartas::{Hora, Silvea},
     clinicas::{historia, medido, parece_email, traduz},
     correio, prazos,
@@ -38,7 +39,8 @@ pub async fn tudo(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
     let mut tx = casa.tx().await?;
     let v: J<Value> = sqlx::query_scalar(
         "select jsonb_build_object( \
-           'porta', (select jsonb_build_object('porta', porta, 'plano', plano_id, 'teste_dias', teste_dias, 'por_dia', por_dia, 'versao', versao) from abertura_porta), \
+           'porta', (select jsonb_build_object('porta', porta, 'plano', plano_id, 'teste_dias', teste_dias, 'por_dia', por_dia, 'areas', areas, 'versao', versao) from abertura_porta), \
+           'interesses', (select coalesce(jsonb_object_agg(area, n), '{}') from (select area, count(*) as n from abertura_interesses group by area) x), \
            'convites', (select coalesce(jsonb_agg(to_jsonb(x) order by x.em desc), '[]') from ( \
               select c.id, c.para, c.plano_id as plano, c.teste_dias, c.area, c.jeito, c.usos, c.usos_ate, c.vale_ate, c.em, u.nome as quem, \
                 case when c.cortado_em is not null then 'cortado' when c.usos >= c.usos_ate then 'usado' when c.vale_ate <= now() then 'vencido' else 'vale' end as estado, \
@@ -51,6 +53,11 @@ pub async fn tudo(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
     .fetch_one(&mut *tx)
     .await?;
     let mut v = v.0;
+    let agora = porta(&mut tx, false).await?;
+    v["porta"]["parou"] = json!(agora.parou);
+    v["porta"]["hoje"] =
+        json!({ "contam": agora.hoje, "sem_pagar": agora.sem_pagar, "sem_pagar_ate": agora.sem_pagar_ate() });
+    v["areas"] = AREAS.iter().map(|a| json!({ "id": a.id, "nome": a.nome })).collect();
     v["funil"] = funil(&mut tx).await?;
     v["testes"] = json!(prazos::em_teste(&mut tx, None).await?);
     tx.commit().await?;
@@ -263,6 +270,8 @@ pub struct Porta {
     plano: String,
     teste_dias: i16,
     por_dia: i16,
+    /// As profissões que a venda aceita. Vazio deixa como está.
+    areas: Option<Vec<String>>,
 }
 
 /// `PUT /plataforma/abertura/porta`: só o dono. Nasce fechada.
@@ -276,16 +285,26 @@ pub async fn muda_porta(
     }
     let teste = entre(p.teste_dias, 0, 90, "Dias grátis")?;
     let por_dia = entre(p.por_dia, 1, 500, "Clínicas por dia")?;
+    let areas = p.areas.as_ref().map(|l| {
+        // Na ordem da lista, e cada uma uma vez.
+        let v: Vec<&str> = AREAS.iter().map(|a| a.id).filter(|a| l.iter().any(|x| x == a)).collect();
+        if v.is_empty() || l.iter().any(|x| areas::acha(x).is_none()) {
+            return Err(Erro::invalido("area_desconhecida", "Escolha pelo menos uma profissão da lista."));
+        }
+        Ok(v)
+    });
+    let areas = areas.transpose()?;
     let mut tx = casa.tx().await?;
     let antes: String = sqlx::query_scalar("select porta from abertura_porta").fetch_one(&mut *tx).await?;
     let n = sqlx::query(
-        "update abertura_porta set porta = $1, plano_id = $2, teste_dias = $3, por_dia = $4, versao = versao + 1 where versao = $5",
+        "update abertura_porta set porta = $1, plano_id = $2, teste_dias = $3, por_dia = $4, areas = coalesce($6, areas), versao = versao + 1 where versao = $5",
     )
     .bind(&p.porta)
     .bind(&p.plano)
     .bind(teste)
     .bind(por_dia)
     .bind(p.versao)
+    .bind(&areas)
     .execute(&mut *tx)
     .await
     .map_err(|e| {
@@ -300,9 +319,37 @@ pub async fn muda_porta(
     if n == 0 {
         return Err(Erro::VersaoAntiga);
     }
-    let d =
-        json!({ "de": antes, "para": p.porta, "plano": p.plano, "teste_dias": teste, "por_dia": por_dia });
+    let d = json!({ "de": antes, "para": p.porta, "plano": p.plano, "teste_dias": teste, "por_dia": por_dia, "areas": areas });
     historia(&mut tx, &q, "mudou_porta", None, d).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /plataforma/abertura/interesses`: quem espera a vez da profissão dele, para avisar. Some sozinho em um ano.
+pub async fn interesses(State(casa): State<Casa>, _q: Atende) -> Resposta<Json<Value>> {
+    let itens: J<Value> = sqlx::query_scalar(
+        "select coalesce(jsonb_agg(jsonb_build_object('id', id, 'email', email, 'area', area, 'em', em) order by em desc), '[]') \
+         from (select * from abertura_interesses order by em desc limit 1000) x",
+    )
+    .fetch_one(&casa.banco)
+    .await?;
+    Ok(Json(json!({ "itens": itens })))
+}
+
+/// `DELETE /plataforma/abertura/interesses/{id}`: já foi avisado, ou pediu para sair da lista.
+pub async fn esquece_interesse(
+    State(casa): State<Casa>,
+    Atende(q): Atende,
+    Caminho(id): Caminho<Uuid>,
+) -> Resposta<StatusCode> {
+    let mut tx = casa.tx().await?;
+    let area: Option<String> =
+        sqlx::query_scalar("delete from abertura_interesses where id = $1 returning area")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let area = area.ok_or(Erro::NaoEncontrado)?;
+    historia(&mut tx, &q, "apagou_interesse", None, json!({ "area": area })).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

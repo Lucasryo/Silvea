@@ -41,7 +41,20 @@ pub const PACIENTES: &[Coluna] = &[
         ],
     ),
     col(c("nome_social", "Nome social", Tipo::Nome), false, &["nome social", "apelido"]),
-    col(c("cpf", "CPF", Tipo::Cpf), false, &["cpf", "cpf do paciente", "cpf cnpj", "documento"]),
+    col(
+        c("cpf", "CPF", Tipo::Cpf),
+        false,
+        &[
+            "cpf",
+            "c p f",
+            "cpf do paciente",
+            "cpf paciente",
+            "cpf cnpj",
+            "documento",
+            "n cpf",
+            "numero do cpf",
+        ],
+    ),
     col(
         c("nascimento", "Nascimento", Tipo::Passado),
         false,
@@ -55,9 +68,29 @@ pub const PACIENTES: &[Coluna] = &[
             "nasc",
             "aniversario",
             "data de nasc",
+            "dt de nascimento",
+            "dt nascto",
+            "data nascto",
+            "nascimento do paciente",
+            "d n",
+            "dn",
             "birth date",
             "birthday",
             "birthdate",
+        ],
+    ),
+    col(
+        c("ddd", "DDD do telefone", Tipo::Texto(4)),
+        false,
+        &[
+            "ddd",
+            "ddd celular",
+            "ddd telefone",
+            "ddd 1",
+            "ddd do telefone",
+            "ddd do celular",
+            "cod area",
+            "codigo de area",
         ],
     ),
     col(
@@ -75,6 +108,18 @@ pub const PACIENTES: &[Coluna] = &[
             "contato",
             "telefone principal",
             "celular 1",
+            "celular whatsapp",
+            "telefone whatsapp",
+            "whats",
+            "cel",
+            "tel celular",
+            "fone celular",
+            "telefone movel",
+            "numero de telefone",
+            "numero do celular",
+            "telefone do paciente",
+            "telefone residencial",
+            "telefone fixo",
             "phone",
             "mobile phone",
             "phone 1 value",
@@ -88,20 +133,74 @@ pub const PACIENTES: &[Coluna] = &[
     col(
         c("convenio", "Convênio", Tipo::Texto(80)),
         false,
-        &["convenio", "plano", "plano de saude", "operadora"],
+        &[
+            "convenio",
+            "plano",
+            "plano de saude",
+            "operadora",
+            "nome do convenio",
+            "convenio plano",
+            "convenio medico",
+            "seguradora",
+        ],
     ),
     col(
         c("convenio_validade", "Validade do convênio", Tipo::Dia),
         false,
-        &["validade", "validade do convenio", "validade da carteirinha", "validade carteira"],
+        &[
+            "validade",
+            "validade do convenio",
+            "validade convenio",
+            "validade da carteirinha",
+            "validade carteirinha",
+            "validade carteira",
+            "validade da carteira",
+            "validade do plano",
+        ],
     ),
     col(
         c("carteirinha", "Carteirinha", Tipo::Texto(40)),
         false,
-        &["carteirinha", "numero da carteirinha", "carteira", "matricula", "numero do convenio"],
+        &[
+            "carteirinha",
+            "numero da carteirinha",
+            "numero carteirinha",
+            "num carteirinha",
+            "n carteirinha",
+            "n da carteirinha",
+            "no carteirinha",
+            "nr carteirinha",
+            "carteirinha do convenio",
+            "carteirinha convenio",
+            "carteirinha do plano",
+            "carteira",
+            "numero da carteira",
+            "numero carteira",
+            "n carteira",
+            "n da carteira",
+            "carteira do convenio",
+            "carteira convenio",
+            "carteira do plano",
+            "cartao do convenio",
+            "cartao convenio",
+            "cartao do plano",
+            "numero do cartao",
+            "matricula",
+            "matricula do convenio",
+            "matricula convenio",
+            "numero do convenio",
+            "n convenio",
+            "n do convenio",
+            "codigo do beneficiario",
+            "numero do beneficiario",
+        ],
     ),
     col(c("cep", "CEP", Tipo::Cep), false, &["cep", "endereco cep"]),
-    col(c("rua", "Rua", Tipo::Texto(160)), false, &["rua", "endereco", "logradouro", "endereco rua"]),
+    col(
+        c("rua", "Rua", Tipo::Texto(160)),
+        false,
+        &["rua", "endereco", "logradouro", "endereco rua", "endereco residencial", "endereco logradouro"],
+    ),
     col(
         c("numero", "Número", Tipo::Texto(20)),
         false,
@@ -115,7 +214,7 @@ pub const PACIENTES: &[Coluna] = &[
     col(c("bairro", "Bairro", Tipo::Texto(80)), false, &["bairro", "endereco bairro"]),
     col(c("cidade", "Cidade", Tipo::Texto(80)), false, &["cidade", "municipio", "endereco cidade"]),
     col(c("uf", "Estado", Tipo::Uf), false, &["uf", "estado", "endereco uf", "endereco estado"]),
-    col(c("mae", "Nome da mãe", Tipo::Nome), false, &["mae", "nome da mae", "filiacao"]),
+    col(c("mae", "Nome da mãe", Tipo::Nome), false, &["mae", "nome da mae", "nome mae", "filiacao"]),
     col(c("sexo", "Sexo de registro", Tipo::Opcao(SEXO)), false, &["sexo", "genero"]),
     col(
         c("responsavel_nome", "Responsável", Tipo::Nome),
@@ -145,7 +244,7 @@ pub const PACIENTES: &[Coluna] = &[
     col(
         c("observacao", "Observação da recepção", Tipo::Texto(500)),
         false,
-        &["observacao", "observacoes", "obs", "anotacoes"],
+        &["observacao", "observacoes", "obs", "anotacoes", "observacoes gerais"],
     ),
 ];
 
@@ -461,6 +560,22 @@ pub fn recado(e: &nucleo::Erro) -> String {
     }
 }
 
+/// Número sem o código da área: oito ou nove algarismos.
+pub fn sem_ddd(t: &str) -> bool {
+    !t.trim_start().starts_with('+') && matches!(numeros(t).trim_start_matches('0').len(), 8 | 9)
+}
+
+/// Muito sistema guarda o DDD em outra coluna, às vezes com o zero da frente. O que já veio com o dele não muda.
+fn poe_ddd(l: &mut Linha, ddd: &str) {
+    let ddd = ddd.trim_start_matches('0');
+    if ddd.len() == 2
+        && let Some(t) = l.dados.get("telefone").and_then(Value::as_str).filter(|t| sem_ddd(t))
+    {
+        let certo = format!("({ddd}) {t}");
+        l.dados.insert("telefone".into(), json!(certo));
+    }
+}
+
 /// `mapa` diz, para cada coluna do arquivo, que campo ela é. Campo opcional que não serve fica de fora com aviso:
 /// perder um telefone torto é melhor que perder o paciente. O obrigatório vira erro.
 pub fn entende(tipo: &str, mapa: &[Option<&Coluna>], celulas: &[String]) -> Linha {
@@ -528,6 +643,9 @@ pub fn entende(tipo: &str, mapa: &[Option<&Coluna>], celulas: &[String]) -> Linh
                 l.sobra.push(i);
             }
         }
+    }
+    if let Some(ddd) = l.dados.remove("ddd") {
+        poe_ddd(&mut l, &numeros(ddd.as_str().unwrap_or_default()));
     }
     // Dado a mais de quem já está em outra lista não precisa trazer o nome de novo.
     if l.erro.is_none()

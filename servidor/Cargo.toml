@@ -69,7 +69,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1.29", features = ["v7", "serde"] }
 # Abre planilha e monta o arquivo de levar embora. Já vinha junto da que escreve planilha.
-zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9.10", default-features = false, features = ["aes-crypto", "deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

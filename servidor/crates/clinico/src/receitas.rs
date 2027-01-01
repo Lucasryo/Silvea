@@ -24,7 +24,7 @@ use crate::{
     atendimentos::id_repetido,
     avisos::{self, Alergia, Aviso, Ciente, Item, Uso, alergias_de, usos_de},
     catalogo::{self, Catalogo},
-    cuidado, leitura,
+    cuidado, dentro, leitura,
     papel::{self, FolhaDaReceita, Partes, Quando},
     resumo::{self, Dono},
     texto::aceita,
@@ -112,6 +112,9 @@ pub struct Receita {
     cancelada_motivo: Option<String>,
     /// Uma receita misturada sai em mais de uma folha.
     folhas: Vec<FolhaDaReceita>,
+    /// Só no rascunho: itens de nome desconhecido, em que a tela pergunta o tipo antes de assinar.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    falta_tipo: Vec<usize>,
     /// Só na resposta de assinar: por que saiu para assinar à mão mesmo havendo certificado.
     #[serde(skip_serializing_if = "Option::is_none")]
     aviso_certificado: Option<&'static str>,
@@ -142,17 +145,25 @@ impl Regra {
         // Receita vazia ainda não tem o que conferir.
         if !l.itens.is_empty() {
             lista.extend(avisos::contadas(alergias, &lista));
+            lista.extend(avisos::nao_reconhecidos(alergias, &l.itens, &self.catalogo));
+            lista.extend(avisos::posologia(&l.itens, &self.catalogo));
+            lista.extend(dentro::duvidas(&l.itens, &self.catalogo));
         }
         lista
+    }
+    /// Posições dos itens em que a pessoa ainda precisa dizer o tipo.
+    fn falta_tipo(&self, l: &Linha) -> Vec<usize> {
+        let falta = |(n, i): (usize, &Item)| i.falta_tipo(&self.catalogo).then_some(n);
+        if l.cuidado { vec![] } else { l.itens.iter().enumerate().filter_map(falta).collect() }
     }
 }
 
 impl Receita {
     /// Rascunho mostra os avisos de agora. Assinada mostra os que foram vistos.
     fn de(l: Linha, regra: Option<&Regra>) -> Self {
-        let avisos = match regra {
-            Some(r) if l.situacao == "rascunho" => r.avisos(&l),
-            _ => l.avisos_vistos.0,
+        let (avisos, falta_tipo) = match regra {
+            Some(r) if l.situacao == "rascunho" => (r.avisos(&l), r.falta_tipo(&l)),
+            _ => (l.avisos_vistos.0, vec![]),
         };
         Self {
             folhas: papel::na_tela(
@@ -163,6 +174,7 @@ impl Receita {
                 l.situacao == "rascunho",
                 Quando { dia: l.dia, animal: l.especie.is_some() },
             ),
+            falta_tipo,
             aviso_certificado: None,
             id: l.id,
             paciente: l.paciente,
@@ -552,6 +564,14 @@ fn confere(
             None => Ok(vec![]),
         };
     }
+    if let Some((n, outro)) = dentro::na_receita(&l.itens, &regra.catalogo) {
+        let m = format!(
+            "Item {}: {outro} está no jeito de tomar de {}. Ponha cada remédio no item dele, ou tire do texto.",
+            n + 1,
+            l.itens[n].nome
+        );
+        return Err(Erro::invalido("remedio_dentro", m));
+    }
     if let Some(n) = l.itens.iter().position(Item::dois_prazos) {
         let m = format!("Item {}: diz dias e também uso contínuo. Escolha um dos dois.", n + 1);
         return Err(Erro::invalido("dois_prazos", m));
@@ -559,6 +579,13 @@ fn confere(
     if let Some(n) = l.itens.iter().position(|i| !i.completo()) {
         let m = format!("Item {}: diga quanto, quando, até quando e a quantidade.", n + 1);
         return Err(Erro::invalido("falta_como_tomar", m));
+    }
+    if let Some(n) = regra.falta_tipo(l).first() {
+        let m = format!(
+            "Item {}: não conheço este nome. Diga se é receita simples, antibiótico ou controlado.",
+            n + 1
+        );
+        return Err(Erro::invalido("falta_tipo", m));
     }
     if let Some(n) = l.itens.iter().position(|i| i.pede_notificacao() && i.talonario.is_none()) {
         let m = format!(

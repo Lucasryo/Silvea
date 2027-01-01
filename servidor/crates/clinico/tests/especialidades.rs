@@ -78,7 +78,30 @@ async fn infusao_do_rascunho_ao_encerramento(dono: PgPool) {
     // Quem prescreveu não checa, nem pela rota nem direto no banco.
     let (i1, i2) = (Uuid::from_u128(1), Uuid::from_u128(2));
     let dela = medica(&b, "POST", &rota(&f, "/checagens"), json!({ "item_id": i1, "tipo": "feito" })).await;
+    assert_eq!(codigo(&dela).0, 403, "só quem checa infusão: {}", dela.1);
+    for (metodo, qual, corpo) in [
+        ("PUT", "/poltrona", json!({ "versao": 2, "poltrona": 1 })),
+        ("POST", "/encerrar", json!({ "versao": 2, "pin": "2468" })),
+    ] {
+        let r = medica(&b, metodo, &rota(&f, qual), corpo).await;
+        assert_eq!(codigo(&r).0, 403, "{qual} também: {}", r.1);
+    }
+    // A clínica pode dar a permissão a quem prescreve. Mesmo assim, a própria folha ela não checa.
+    let da = async |bits: i64| {
+        sqlx::query(
+            "update usuarios set permissoes_mais = $2 where clinica_id = $1 and cargo = 'Profissional'",
+        )
+        .bind(b.casas[0].id)
+        .bind(bits)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        b.app.esquece(b.casas[0].id).await;
+    };
+    da(1 << nucleo::Permissao::ChecarInfusao as i64).await;
+    let dela = medica(&b, "POST", &rota(&f, "/checagens"), json!({ "item_id": i1, "tipo": "feito" })).await;
     assert_eq!(codigo(&dela), (409, "duas_pessoas"));
+    da(0).await;
     let id = novo_id();
     let feito = json!({ "id": id, "item_id": i1, "tipo": "feito" });
     let (st, v) = checa(&b, &f, feito.clone()).await;
@@ -472,7 +495,12 @@ async fn vizinho_e_modulo_desligado(dono: PgPool) {
     ];
     let pede = async |casa, (m, r, c): &(&str, String, Value)| {
         veste(&b, casa, r).await;
-        b.pede(casa, Profissional, m, r, (*m != "GET").then(|| c.clone())).await
+        let quem = if ["/checagens", "/poltrona", "/encerrar"].iter().any(|f| r.ends_with(f)) {
+            Enfermagem
+        } else {
+            Profissional
+        };
+        b.pede(casa, quem, m, r, (*m != "GET").then(|| c.clone())).await
     };
     for r in &rotas {
         let v = pede(1, r).await;
@@ -518,4 +546,26 @@ async fn receita_so_se_apaga_em_rascunho(dono: PgPool) {
     );
     assert_eq!(codigo(&medica(&b, "DELETE", &rota, json!({})).await), (409, "assinada"));
     assert!(pelo_sql(&b, "delete from receitas").await.contains("não pode ser alterad"));
+}
+
+/// Na folha de infusão, outro remédio na observação ou na orientação é pergunta: junto na bolsa também se escreve assim.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn remedio_na_observacao_da_infusao_pede_confirmacao(dono: PgPool) {
+    let b = ligada(dono).await;
+    for (observacao, orientacao, quantos) in [
+        ("Correr com dipirona 1 g na mesma bolsa", "", 1),
+        ("", "Fazer amoxicilina 500 mg antes de sair", 1),
+        ("Correr devagar. Lavar com soro fisiológico 10 ml", "Repouso e água", 0),
+    ] {
+        let mut i = bolsa(1, "Paracetamol");
+        i["observacao"] = json!(observacao);
+        let c = json!({ "paciente_id": b.casas[0].paciente, "orientacao": orientacao, "itens": [i] });
+        let (st, f) = medica(&b, "POST", "/infusoes", c).await;
+        assert_eq!(st, StatusCode::CREATED, "{f}");
+        let avisos = f["avisos"].as_array().unwrap();
+        let dentro = avisos.iter().filter(|a| a["id"].as_str().unwrap().starts_with("dentro:"));
+        assert_eq!(dentro.count(), quantos, "{observacao} {orientacao}: {f}");
+        let (st, r) = medica(&b, "POST", &rota(&f, "/assinar"), json!({ "versao": 1, "pin": "2468" })).await;
+        assert_eq!(st, if quantos == 0 { StatusCode::OK } else { StatusCode::CONFLICT }, "{r}");
+    }
 }

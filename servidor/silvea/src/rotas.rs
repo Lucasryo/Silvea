@@ -639,6 +639,8 @@ mod testes {
             let c = json!({ "paciente_id": nair["id"], "profissional_id": quem["id"], "tipo_id": tipo["id"], "inicio": vagas["itens"][0]["inicio"] });
             let (st, _, c) = pede(slug, Some(&lia), "POST", "/agenda/compromissos", Some(c)).await;
             assert_eq!(st, StatusCode::CREATED, "{c}");
+            // Feriado nacional nasce fechado, e o teste roda em qualquer dia do ano.
+            sqlx::query("delete from bloqueios").execute(&b.dono).await.unwrap();
             // Atender é do dia: quem apareceu sem hora marcada entra agora.
             let agora =
                 time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339);
@@ -680,11 +682,17 @@ mod testes {
         let p = json!({ "nome": "Dr. Caio Reis", "email": "caio@ipe.exemplo", "cargo": "Profissional", "senha": "outra senha de teste 9" });
         let (st, _, caio) = manda("ipe", Some(&lia), "/equipe", p).await;
         assert_eq!(st, StatusCode::CREATED, "{caio}");
+        // Dar registro a outra pessoa pede o PIN dela, que nasce aqui, e o motivo.
+        let pin = json!({ "senha": "a senha que Lia escolheu 7", "pin": "2468" });
+        assert_eq!(
+            b.pede_cru("ipe", Some(&lia), "PUT", "/api/v1/eu/pin", Some(pin)).await.0,
+            StatusCode::NO_CONTENT
+        );
         let (st, _, quem) = manda(
             "ipe",
             Some(&lia),
             "/profissionais",
-            json!({ "nome": "Dr. Caio Reis", "usuario_id": caio["id"], "conselho": "CREFITO", "numero": "12345", "uf": "SP" }),
+            json!({ "nome": "Dr. Caio Reis", "usuario_id": caio["id"], "conselho": "CREFITO", "numero": "12345", "uf": "SP", "pin": "2468", "motivo": "Começa hoje" }),
         )
         .await;
         assert_eq!(st, StatusCode::CREATED, "{quem}");

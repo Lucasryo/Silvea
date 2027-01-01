@@ -223,3 +223,39 @@ async fn escrever_nao_avisa_as_outras_telas(dono: PgPool) {
         }
     }
 }
+
+/// A senha que outra pessoa deu abre a conta da psicóloga, e não a anotação dela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn senha_dada_por_outra_pessoa_nao_abre_a_anotacao(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    let rota = format!("/pacientes/{}/sigilosas", c.paciente);
+    let feita = certo(&b, "POST", &rota, json!({ "texto": SEGREDO })).await;
+    let dela = format!("/sigilosas/{}", id(&feita));
+    let (ela, gerencia) = (c.pessoas[&Profissional].id, c.pessoas[&Gerencia].id);
+    sqlx::query("insert into provas_pendentes (clinica_id, usuario_id, dada_por) values ($1, $2, $3)")
+        .bind(c.id)
+        .bind(ela)
+        .bind(gerencia)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let mapa = format!("/pacientes/{}/relacoes", c.paciente);
+    for (metodo, rota, corpo) in [
+        ("GET", &dela, None),
+        ("PUT", &dela, Some(json!({ "versao": 1, "texto": "Troquei" }))),
+        ("DELETE", &dela, Some(json!({ "versao": 1 }))),
+        ("POST", &rota, Some(json!({ "texto": "Em nome dela" }))),
+        ("GET", &mapa, None),
+    ] {
+        let (s, v) = b.pede(0, Profissional, metodo, rota, corpo).await;
+        assert_eq!(
+            (s, &v["erro"]["codigo"]),
+            (S::FORBIDDEN, &json!("prove_que_e_voce")),
+            "{metodo} {rota}: {v}"
+        );
+        assert!(!v.to_string().contains("irmão"));
+    }
+    sqlx::query("delete from provas_pendentes").execute(&b.dono).await.unwrap();
+    assert_eq!(certo(&b, "GET", &dela, json!({})).await["texto"], SEGREDO);
+}

@@ -26,7 +26,7 @@ use crate::{
     atendimentos::id_repetido,
     avisos::{self, Alergia, Aviso, Certeza, Ciente, Tipo, Uso, alergias_de, usos_de},
     catalogo::Catalogo,
-    leitura,
+    dentro, leitura,
     pacientes::{Pagina, cursor, le_cursor},
     papel::Partes,
     receitas::Regra,
@@ -167,8 +167,28 @@ fn horarios(inicio: Option<OffsetDateTime>, itens: &[Item]) -> Vec<Option<(Offse
         .collect()
 }
 
+/// Outro remédio na observação de um item, ou na orientação. Aqui é sempre pergunta: dois na mesma bolsa se escreve assim.
+fn no_texto(itens: &[Item], nomes: &[avisos::Item], orientacao: &str, c: &Catalogo) -> Vec<Aviso> {
+    // O que já está na folha não é novidade, nem o que dilui.
+    let diluentes: Vec<avisos::Item> =
+        itens.iter().map(|i| avisos::Item { nome: i.diluente.clone(), ..avisos::Item::default() }).collect();
+    let da_folha: Vec<&avisos::Item> = nomes.iter().chain(&diluentes).collect();
+    let citados = |t: &str| dentro::outros_em(t, &da_folha, &[], c);
+    let por_item = itens.iter().enumerate().flat_map(|(n, i)| {
+        citados(&i.observacao).into_iter().map(move |a| dentro::pergunta(n, &a.nome, Some(&i.medicamento)))
+    });
+    let no_fim = citados(orientacao).into_iter().map(|a| dentro::pergunta(0, &a.nome, None));
+    dentro::sem_repetir(por_item.chain(no_fim))
+}
+
 /// Os avisos da receita, mais o do ritmo. Alergia registrada trava igual.
-fn da_folha(alergias: &[Alergia], usos: &[Uso], itens: &[Item], regra: &Regra) -> Vec<Aviso> {
+fn da_folha(
+    alergias: &[Alergia],
+    usos: &[Uso],
+    itens: &[Item],
+    orientacao: &str,
+    regra: &Regra,
+) -> Vec<Aviso> {
     let como_receita: Vec<avisos::Item> = itens
         .iter()
         .map(|i| avisos::Item {
@@ -206,6 +226,8 @@ fn da_folha(alergias: &[Alergia], usos: &[Uso], itens: &[Item], regra: &Regra) -
     }
     if !itens.is_empty() {
         l.extend(avisos::contadas(alergias, &l));
+        l.extend(avisos::nao_reconhecidos(alergias, &como_receita, &regra.catalogo));
+        l.extend(no_texto(itens, &como_receita, orientacao, &regra.catalogo));
     }
     l
 }
@@ -309,7 +331,7 @@ impl Linha {
     fn avisos(&self, regra: &Regra) -> Vec<Aviso> {
         let alergias = self.alergias.as_ref().map_or(&[][..], |a| &a.0);
         let usos = self.usos.as_ref().map_or(&[][..], |u| &u.0);
-        da_folha(alergias, usos, &self.itens, regra)
+        da_folha(alergias, usos, &self.itens, &self.orientacao, regra)
     }
 }
 
@@ -955,7 +977,7 @@ pub async fn checa(
     Caminho(id): Caminho<Uuid>,
     Corpo(e): Corpo<NovaChecagem>,
 ) -> Resposta<(StatusCode, Json<Folha>)> {
-    s.exige(Permissao::VerProntuario)?;
+    s.exige(Permissao::ChecarInfusao)?;
     app.exige_modulo(&s, MODULO).await?;
     let agora = OffsetDateTime::now_utc();
     let hora = e.hora.unwrap_or(agora).truncate_to_microsecond();
@@ -1048,7 +1070,7 @@ pub async fn poltrona(
     Caminho(id): Caminho<Uuid>,
     Corpo(e): Corpo<Lugar>,
 ) -> Resposta<Json<Folha>> {
-    s.exige(Permissao::VerProntuario)?;
+    s.exige(Permissao::ChecarInfusao)?;
     app.exige_modulo(&s, MODULO).await?;
     if e.poltrona.is_some_and(|p| !(1..=200).contains(&p)) {
         return Err(Erro::invalido("pedido_invalido", "Esta poltrona não existe."));
@@ -1100,7 +1122,7 @@ pub async fn encerra(
     Caminho(id): Caminho<Uuid>,
     Corpo(e): Corpo<Fim>,
 ) -> Resposta<Json<Folha>> {
-    s.exige(Permissao::VerProntuario)?;
+    s.exige(Permissao::ChecarInfusao)?;
     app.exige_modulo(&s, MODULO).await?;
     app.exige_pin(&s, &e.pin).await?;
     let mut tx = app.tx(&s).await?;
@@ -1303,7 +1325,7 @@ mod testes {
     #[test]
     fn ritmo_avisa_e_nao_trava() {
         let regra = Regra { catalogo: std::sync::Arc::default(), repeticao: true };
-        let l = da_folha(&[], &[], &[item(1, 500.0, 50), item(2, 500.0, 49)], &regra);
+        let l = da_folha(&[], &[], &[item(1, 500.0, 50), item(2, 500.0, 49)], "", &regra);
         let ritmo: Vec<_> = l.iter().filter(|a| a.tipo == Tipo::Ritmo).collect();
         assert_eq!(
             (ritmo.len(), ritmo[0].item, ritmo[0].trava),
@@ -1318,9 +1340,9 @@ mod testes {
         let regra = Regra { catalogo: std::sync::Arc::default(), repeticao: true };
         let a = |s: &str, informada| Alergia { id: Uuid::from_u128(9), substancia: s.into(), informada };
         let i = Item { diluente: "Lidocaína 1%".into(), ..item(1, 100.0, 30) };
-        let l = da_folha(&[a("lidocaina", false)], &[], &[i], &regra);
+        let l = da_folha(&[a("lidocaina", false)], &[], &[i], "", &regra);
         assert_eq!((l.len(), l[0].tipo, l[0].trava), (1, Tipo::Alergia, true));
-        let l = da_folha(&[a("dipirona", true)], &[], &[item(1, 100.0, 30)], &regra);
+        let l = da_folha(&[a("dipirona", true)], &[], &[item(1, 100.0, 30)], "", &regra);
         assert_eq!((l[0].trava, l[0].certeza), (false, Certeza::Media));
         assert!(l[0].texto.contains("sem conferir"), "{}", l[0].texto);
     }

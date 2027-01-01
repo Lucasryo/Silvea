@@ -37,6 +37,7 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
             // Convite, porta, pedido e a conta do robô: são do painel, de antes de a clínica nascer.
             "abertura_contas",
             "abertura_convites",
+            "abertura_interesses",
             "abertura_pedidos",
             "abertura_porta",
             "alimento_palavras",
@@ -55,6 +56,7 @@ async fn toda_tabela_de_clinica_tem_seguranca_por_linha(dono: PgPool) {
             "plataforma_chaves",
             "plataforma_dias",
             "plataforma_entradas",
+            "plataforma_envios",
             "plataforma_erros",
             "plataforma_erros_horas",
             "plataforma_falhas",

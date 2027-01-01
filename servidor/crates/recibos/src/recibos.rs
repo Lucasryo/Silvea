@@ -26,7 +26,10 @@ use serde_json::{Value, json};
 use sqlx::{FromRow, types::Json as NoBanco};
 use uuid::Uuid;
 
-use crate::tipos::{Dia, Hora, Lista, com_pin, de_quem, do_balcao, exige, motivo, registra, traduz};
+use crate::{
+    recebe::{self, Recebeu},
+    tipos::{Dia, Hora, Lista, com_pin, de_quem, do_balcao, exige, motivo, registra, traduz},
+};
 
 const PAGINA: u16 = 50;
 /// O mês inteiro de uma clínica grande numa ida só, como no caixa.
@@ -165,6 +168,9 @@ struct Escrito {
     /// Só no estorno.
     de_que: Option<String>,
     motivo: Option<String>,
+    /// Só de quem trabalha sem CNPJ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recebeu: Option<Recebeu>,
 }
 
 #[derive(FromRow)]
@@ -323,7 +329,7 @@ async fn emite(
                                   from recibo_lancamentos x join recibos r on r.id = x.recibo_id \
                                   where x.lancamento_id = l.id and x.vale), \
                                  'ao pagamento de ' || to_char(l.dia, 'DD/MM/YYYY')), \
-                        (select h.detalhe ->> 'motivo' from auditoria h where h.alvo_id = l.id and h.acao = 'devolveu' \
+                        (select h.detalhe ->> 'motivo' from auditoria h where h.alvo_id = l.id and h.acao in ('devolveu', 'acertou') \
                            and h.detalhe ->> 'devolucao' = $2 order by h.id desc limit 1) \
                  from lancamentos l where l.id = $1",
             )
@@ -363,6 +369,7 @@ async fn emite(
         por: s.nome.clone(),
         de_que,
         motivo,
+        recebeu: recebe::quem(tx).await?,
     };
     let numero: String = sqlx::query_scalar(
         "insert into recibos (clinica_id, id, tipo, paciente_id, pagador, pagador_cpf, valor, pago_em, dados, refaz, \
@@ -524,8 +531,12 @@ pub async fn pdf(
         tx.commit().await?;
         return Ok(papeis::resposta(b, &nome));
     }
-    let NoBanco(e): NoBanco<Escrito> =
+    let NoBanco(mut e): NoBanco<Escrito> =
         sqlx::query_scalar("select dados from recibos where id = $1").bind(id).fetch_one(&mut *tx).await?;
+    // O recibo dado antes de a clínica dizer o CPF leva o de agora.
+    if e.recebeu.is_none() {
+        e.recebeu = recebe::quem(&mut tx).await?;
+    }
     let casa = Casa::busca(&mut tx, &app, &s).await?;
     tx.commit().await?;
     let peca = peca(&r, e, segunda);
@@ -595,6 +606,7 @@ fn peca(r: &Item, e: Escrito, segunda_via: bool) -> Peca {
             prazo: None,
             pedido_por: e.por,
             autorizado_por: None,
+            recebedor: e.recebeu.map(Into::into),
         });
     }
     Peca::Recibo(Recibo {
@@ -613,5 +625,6 @@ fn peca(r: &Item, e: Escrito, segunda_via: bool) -> Peca {
             ..Default::default()
         }),
         por: e.por,
+        recebedor: e.recebeu.map(Into::into),
     })
 }

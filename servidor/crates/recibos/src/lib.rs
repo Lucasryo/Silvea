@@ -14,6 +14,8 @@ mod dps;
 pub mod emissor;
 mod fila;
 mod notas;
+mod recebe;
+mod receita_saude;
 mod recibos;
 mod reforma;
 mod tipos;
@@ -41,6 +43,9 @@ pub fn rotas(porta: Porta) -> Router<App> {
         .route("/recibos/{id}/cancelar", post(recibos::cancela))
         .route("/pacientes/{id}/pagamentos", get(anual::pagamentos))
         .route("/pacientes/{id}/recibo-anual", get(anual::pdf))
+        .route("/receita-saude", get(receita_saude::lista).post(receita_saude::marca))
+        .route("/receita-saude/aviso", get(receita_saude::aviso))
+        .route("/receita-saude/desmarcar", post(receita_saude::desmarca))
         .route("/notas", get(notas::lista).post(notas::cria))
         .route("/notas/por-fazer", get(notas::por_fazer))
         .route("/notas/configuracao", get(config::le).put(config::grava))

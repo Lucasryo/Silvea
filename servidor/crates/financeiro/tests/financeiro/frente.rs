@@ -183,3 +183,50 @@ async fn convenio_que_atrasa_entra_no_dia_em_que_costuma_pagar(dono: PgPool) {
     assert_eq!((&i["dia"], &i["era"]), (&dia(&p, 15), &dia(&p, 3)), "{v}");
     assert_eq!(i["porque"], "Cedro Saúde costuma pagar 12 dias depois do vencimento");
 }
+
+/// Sem relatório da maquininha, o débito cai no próximo dia útil, e a tela diz que é previsão. O que já devia ter caído
+/// está no saldo. Com o relatório, vale o dia que ele dá.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn debito_sem_relatorio_entra_no_dia_provavel(dono: PgPool) {
+    apoio::poe_relogio(&dono).await;
+    let p = palco(dono).await;
+    // Sexta-feira, com feriado na segunda.
+    p.b.acerta("2026-12-18 10:00").await;
+    p.sql(
+        "insert into feriados (clinica_id, dia, nome) select id, '2026-12-21', 'Dia da cidade' from clinicas",
+    )
+    .await;
+    p.certo(Financeiro, "POST", "/caixa/saldo", json!({ "valor": 100_000 })).await;
+    let corpo =
+        json!({ "tipo": "entrada", "descricao": "Consulta", "valor": 40_000, "vence_em": "2026-12-18" });
+    let l = p.certo(Financeiro, "POST", "/caixa", corpo).await["itens"][0].clone();
+    let corpo = json!({ "versao": 1, "forma": "debito", "taxa": 600 });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &l), corpo).await;
+    let v = ve(&p).await;
+    let i = &v["itens"][0];
+    assert_eq!(
+        (&i["dia"], &i["valor"], &i["nome"]),
+        (&json!("2026-12-22"), &json!(39_400), &json!("Débito, 1 venda")),
+        "{v}"
+    );
+    assert!(i["porque"].as_str().unwrap().starts_with("Previsão"), "{i}");
+    assert_eq!(v["saldo"]["valor"], 100_000);
+    p.b.acerta("2026-12-22 10:00").await;
+    let v = ve(&p).await;
+    assert_eq!((&v["itens"], &v["saldo"]["valor"]), (&json!([]), &json!(139_400)), "{v}");
+
+    p.b.acerta("2026-12-18 11:00").await;
+    p.sql(
+        "with c as (insert into extrato_cargas (clinica_id, id, nome, de, ate, linhas, novas) \
+           select id, gen_random_uuid(), 'maquininha.csv', '2026-12-18', '2026-12-18', 1, 1 from clinicas returning clinica_id, id) \
+         insert into maquininha_vendas (clinica_id, id, carga_id, vendida_em, recebe_em, bruto, taxa, forma, parcela, parcelas, n) \
+         select clinica_id, gen_random_uuid(), id, '2026-12-18', '2026-12-23', 40000, 600, 'debito', 1, 1, 1 from c",
+    )
+    .await;
+    let v = ve(&p).await;
+    assert_eq!(
+        (v["itens"].as_array().unwrap().len(), &v["itens"][0]["dia"]),
+        (1, &json!("2026-12-23")),
+        "{v}"
+    );
+}

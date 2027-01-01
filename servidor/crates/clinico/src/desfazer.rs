@@ -2,7 +2,7 @@
 //! Nenhuma frase daqui leva texto clínico, nem o nome da substância.
 
 use nucleo::{
-    Permissao::{self, ChecarInfusao, DesfazerDosOutros, EditarProntuario, Prescrever, VerProntuario},
+    Permissao::{self, ChecarInfusao, DesfazerDosOutros, EditarProntuario, Prescrever},
     Sessao,
     banco::Tx,
     desfazer::{
@@ -19,7 +19,7 @@ use uuid::Uuid;
 const ESCREVE: &[Permissao] = &[EditarProntuario];
 const CUIDADO: &[Permissao] = &[EditarProntuario, ChecarInfusao];
 const RECEITA: &[Permissao] = &[Prescrever];
-const CUIDA: &[Permissao] = &[VerProntuario];
+const CUIDA: &[Permissao] = &[ChecarInfusao];
 
 const ACOES: &[Acao] = &[
     Acao::nova("atendimento", "abriu_atendimento", "Atendimento aberto", Motivo, &[EditarProntuario, DesfazerDosOutros]),
@@ -29,7 +29,8 @@ const ACOES: &[Acao] = &[
         "Escrever um adendo",
         "adendo",
     ),
-    Acao::nova("atendimento", "marcou_engano", "Registro no paciente errado", Forte, ESCREVE),
+    Acao::nova("atendimento", "marcou_engano", "Registro no paciente errado", Forte, ESCREVE)
+        .fica(&["O papel assinado com certificado continua cancelado. O registro volta a sair para assinar à mão."]),
     Acao::nova("paciente", "registrou_alergia", "Alergia registrada", Motivo, CUIDADO)
         .fica(&["Fica na história que ela foi registrada e retirada."]),
     Acao::nova("paciente", "retirou_alergia", "Alergia retirada", Leve, CUIDADO),

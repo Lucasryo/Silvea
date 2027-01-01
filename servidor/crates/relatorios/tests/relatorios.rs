@@ -75,9 +75,9 @@ async fn as_contas_do_dia(dono: PgPool) {
     let r = um(&b, Cargo::Financeiro, "recebido", "").await;
     assert_eq!(
         r["linhas"],
-        json!([["Pix", 1, 30000, 0, 30000], ["Cartão de crédito", 1, 20000, 600, 19400]])
+        json!([["Pix", 1, 30000, 0, 30000, 0], ["Cartão de crédito", 1, 20000, 600, 19400, 0]])
     );
-    assert_eq!(r["total"], json!(["Total", 2, 50000, 600, 49400]));
+    assert_eq!(r["total"], json!(["Total", 2, 50000, 600, 49400, 0]));
     let r = um(&b, Cargo::Gerencia, "cancelamentos", "").await;
     assert_eq!(r["linhas"], json!([["Viajou", 1, 1, 1]]));
     let r = um(&b, Cargo::Gerencia, "tipos", "").await;

@@ -25,6 +25,11 @@ struct Destaques {
 pub struct Moldes {
     destaques: Destaques,
     pub compara: Vec<(String, Vec<Linha>)>,
+    areas: Vec<(String, String)>,
+    fechada: String,
+    so_uma: String,
+    vende_todas: String,
+    vende: String,
     cartao: String,
     assinar: String,
     pedir: String,
@@ -53,6 +58,20 @@ pub struct Moldes {
 pub type Pedacos = HashMap<&'static str, String>;
 
 const PESSOAS: &str = "#pessoas";
+
+/// O pedaço que diz se a venda aceita cada profissão.
+const FECHA: [(&str, &str); 10] = [
+    ("fecha-medica", "medica"),
+    ("fecha-odonto", "odonto"),
+    ("fecha-nutricao", "nutricao"),
+    ("fecha-veterinaria", "veterinaria"),
+    ("fecha-psicologia", "psicologia"),
+    ("fecha-fisioterapia", "fisioterapia"),
+    ("fecha-fono", "fono"),
+    ("fecha-terapia-ocupacional", "terapia_ocupacional"),
+    ("fecha-estetica", "estetica"),
+    ("fecha-podologia", "podologia"),
+];
 
 /// Texto de fora nunca vira marcação.
 pub fn texto(t: &str) -> String {
@@ -461,6 +480,25 @@ impl Moldes {
     }
 
     /// Todos os pedaços da página, com o que o painel diz agora.
+    /// Que profissões o site vende. A que não se assina troca o botão pelo de avisar.
+    fn da_venda(&self, oferta: &Value, v: &mut Pedacos) {
+        let Some(areas) = oferta["areas"].as_array() else { return };
+        let vende = |id: &str| areas.iter().any(|a| a == id);
+        for (nome, id) in FECHA {
+            v.insert(nome, if vende(id) { String::new() } else { self.fechada.clone() });
+        }
+        let uma = if let [a] = areas.as_slice() { a.as_str() } else { None };
+        v.insert("so-uma", uma.map(|a| enche(&self.so_uma, &[("x", &texto(a))])).unwrap_or_default());
+        let nomes: Vec<String> =
+            self.areas.iter().filter(|(id, _)| vende(id)).map(|(_, n)| n.clone()).collect();
+        let diz = if nomes.len() == self.areas.len() {
+            self.vende_todas.clone()
+        } else {
+            enche(&self.vende, &[("x", &lista(&nomes))])
+        };
+        v.insert("vende", diz);
+    }
+
     pub fn pedacos(&self, s: &DoSite) -> Pedacos {
         let mut v = Pedacos::new();
         let oferta = s.oferta.to_string().replace('<', "\\u003c");
@@ -472,6 +510,7 @@ impl Moldes {
         // Com a entrada por pedido, o botão não promete assinar na hora.
         let aberta = s.oferta["aberta"] != false;
         v.insert("assinar", if aberta { &self.assinar } else { &self.pedir }.clone());
+        self.da_venda(&s.oferta, &mut v);
         // Sem plano nenhum no painel, não há o que contar: fica a reserva.
         if s.planos.is_empty() {
             return v;
@@ -544,7 +583,7 @@ pub mod testes {
             let site = DoSite {
                 dados: um(&c["empresa"]),
                 planos: c["planos"].as_array().unwrap().iter().map(plano).collect(),
-                oferta: json!({ "faixa": { "cupom": c["cupom"] }, "entrada": null, "aberta": c["aberta"] }),
+                oferta: json!({ "faixa": { "cupom": c["cupom"] }, "entrada": null, "aberta": c["aberta"], "areas": c["areas"] }),
             };
             let saiu = moldes.pedacos(&site);
             for (nome, diz) in c["sai"].as_object().unwrap() {

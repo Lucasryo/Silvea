@@ -298,7 +298,7 @@ pub async fn muda(
                 volta_o_que_faltou(&mut tx, &s, &antes, lancamento, valor, dia).await?;
             } else {
                 let um = BTreeMap::from([(antes.producao_id, valor)]);
-                paga(&mut tx, &s, antes.convenio_id, lancamento, &um, dia, "recuperou", ("glosa", id))
+                paga(&mut tx, &s, antes.convenio_id, lancamento, &um, &[], dia, "recuperou", ("glosa", id))
                     .await?;
             }
         }

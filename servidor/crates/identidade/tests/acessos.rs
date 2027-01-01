@@ -22,7 +22,8 @@ async fn ve_quem_esta_dentro_e_tira(dono: PgPool) {
          update sessoes set agente = 'Mozilla (iPhone) Safari', criada_em = criada_em + interval '13 hours' where usuario_id = '{nico}'; \
          insert into auditoria (clinica_id, id, usuario_id, acao, alvo, quando, detalhe) \
            values ('{c}', gen_random_uuid(), '{nico}', 'entrou', 'usuario', now() - interval '10 days', '{{\"aparelho\":\"Chrome no Windows\"}}'); \
-         insert into entradas (clinica_id, chave, erros) values ('{c}', sha256('financeiro@lumiar.exemplo'), 3), ('{c}', sha256('ninguem@lumiar.exemplo'), 1)"
+         insert into entradas (clinica_id, chave, conta, erros) values ('{c}', sha256('rede um'), sha256('financeiro@lumiar.exemplo'), 1), \
+           ('{c}', sha256('rede dois'), sha256('financeiro@lumiar.exemplo'), 2), ('{c}', sha256('rede tres'), sha256('ninguem@lumiar.exemplo'), 1)"
     )))
     .execute(&b.dono)
     .await

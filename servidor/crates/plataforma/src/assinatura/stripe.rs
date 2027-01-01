@@ -189,7 +189,7 @@ fn itens(v: &Value) -> &[Value] {
 }
 
 /// O que a cobrança usa, com o nome que a permissão tem na tela de chaves do Stripe.
-const PERMISSOES: [(&str, &str); 7] = [
+const PERMISSOES: [(&str, &str); 9] = [
     ("customers", "Customers"),
     ("checkout/sessions", "Checkout Sessions"),
     ("subscriptions", "Subscriptions"),
@@ -197,12 +197,25 @@ const PERMISSOES: [(&str, &str); 7] = [
     ("invoices", "Invoices"),
     ("payment_intents", "PaymentIntents"),
     ("disputes", "Disputes"),
+    ("refunds", "Charges and Refunds"),
+    ("webhook_endpoints", "Webhook Endpoints"),
 ];
 
-/// A chave serve? Lê um de cada coisa que a cobrança usa, para a falta de permissão aparecer agora, e confere se a página
-/// do cliente já foi salva no painel do Stripe. Não muda nada lá. Diz de uma vez todas as permissões que faltam: descobrir
+/// O que o endereço dos avisos precisa contar. Sem um deles a Silvea ainda descobre, só que mais tarde.
+const AVISOS: [&str; 7] = [
+    "checkout.session.completed",
+    "customer.subscription.created",
+    "customer.subscription.updated",
+    "customer.subscription.deleted",
+    "invoice.paid",
+    "invoice.payment_failed",
+    "charge.refunded",
+];
+
+/// A chave serve? Lê um de cada coisa que a cobrança usa, para a falta de permissão aparecer agora, e confere a página do
+/// cliente e o aviso para `avisos_em`, quando vem. Não muda nada lá. Diz de uma vez todas as permissões que faltam: descobrir
 /// uma por vez é voltar ao Stripe uma vez para cada.
-pub async fn prova(app: &App, c: &Conta) -> Volta<()> {
+pub async fn prova(app: &App, c: &Conta, avisos_em: Option<&str>) -> Volta<()> {
     let mut faltam = vec![];
     let mut ve = |r: Result<Value, Nao>, nome: &'static str| match r {
         Ok(v) => Ok(v),
@@ -220,8 +233,31 @@ pub async fn prova(app: &App, c: &Conta) -> Volta<()> {
     if !faltam.is_empty() {
         return falha(format!("a chave não serve: falta permissão nela em {}", faltam.join(", ")), true);
     }
-    if itens(&portal).is_empty() {
-        return falha(SEM_PORTAL, true);
+    let Some(portal) = itens(&portal).first() else { return falha(SEM_PORTAL, true) };
+    let cancelar = &portal["features"]["subscription_cancel"];
+    if cancelar["enabled"] != true {
+        return falha("o portal do cliente não deixa cancelar", true);
+    }
+    if cancelar["mode"] != "at_period_end" {
+        return falha("o portal do cliente cancela na hora, e não no fim do período pago", true);
+    }
+    let Some(avisos_em) = avisos_em else { return Ok(()) };
+    let l = le(app, c, "webhook_endpoints", vec![("limit", "100".into())]).await?;
+    let nosso = |w: &&Value| w["url"].as_str().is_some_and(|u| u.trim_end_matches('/') == avisos_em);
+    let nossos: Vec<&Value> = itens(&l).iter().filter(nosso).collect();
+    let Some(aviso) = nossos.iter().find(|w| w["status"] == "enabled") else {
+        let porque = if nossos.is_empty() {
+            "falta cadastrar o endereço dos avisos no painel do Stripe"
+        } else {
+            "o endereço dos avisos está desligado no painel do Stripe"
+        };
+        return falha(porque, true);
+    };
+    let conta =
+        |e: &str| aviso["enabled_events"].as_array().is_some_and(|l| l.iter().any(|x| x == "*" || x == e));
+    let faltam: Vec<&str> = AVISOS.into_iter().filter(|e| !conta(e)).collect();
+    if !faltam.is_empty() {
+        return falha(format!("falta marcar no endereço dos avisos: {}", faltam.join(", ")), true);
     }
     Ok(())
 }
@@ -245,6 +281,13 @@ pub async fn cria_cliente(app: &App, c: &Conta, n: &NovoCliente) -> Volta<String
     }
     let v = escreve(app, c, "customers", campos, &chave).await?;
     texto(&v["id"])
+}
+
+/// O e-mail de quem paga mudou aqui: os recibos passam a ir para o certo.
+pub async fn muda_email(app: &App, c: &Conta, cliente: &str, email: &str) -> Volta<()> {
+    let caminho = format!("customers/{}", numero(cliente)?);
+    pede(app, c, Method::POST, &caminho, vec![("email", email.to_owned())], None).await?;
+    Ok(())
 }
 
 pub async fn abre_pagina(app: &App, c: &Conta, p: &Pedido) -> Volta<Pagina> {
@@ -678,6 +721,35 @@ pub async fn cancela(app: &App, c: &Conta, fora: &str) -> Volta<()> {
         }
         Err(n) => Err(n.into()),
     }
+}
+
+/// Devolve inteiro o que entrou por esta fatura, no mesmo cartão. `devolucao` é a chave: repetir não devolve outra vez, e a
+/// que já tinha sido devolvida lá não é falha. Quem chama já parou a cobrança.
+pub async fn devolve(app: &App, c: &Conta, fatura: &str, devolucao: uuid::Uuid) -> Volta<()> {
+    let caminho = format!("invoices/{}", numero(fatura)?);
+    let f = le(app, c, &caminho, vec![("expand[0]", "payments".into())]).await?;
+    let pagos = itens(&f["payments"]).iter().filter(|p| p["status"] == "paid");
+    let pis: Vec<&str> = pagos.filter_map(|p| id(&p["payment"]["payment_intent"])).collect();
+    if pis.is_empty() {
+        return falha("esta mensalidade não tem pagamento para devolver", true);
+    }
+    for pi in pis {
+        let campos = vec![
+            ("payment_intent", pi.to_owned()),
+            ("reason", "requested_by_customer".into()),
+            ("metadata[devolucao]", devolucao.to_string()),
+        ];
+        let chave = format!("devolucao-{devolucao}-{pi}");
+        match pede(app, c, Method::POST, "refunds", campos, Some(&chave)).await {
+            Ok(r) if matches!(r["status"].as_str(), Some("failed" | "canceled")) => {
+                return falha("o banco do cartão não aceitou a devolução", true);
+            }
+            Ok(_) => {}
+            Err(Nao::Recusou { codigo, .. }) if codigo == "charge_already_refunded" => {}
+            Err(n) => return Err(n.into()),
+        }
+    }
+    Ok(())
 }
 
 /// O aviso veio mesmo do Stripe, e agora? Confere o corpo como chegou, antes de ler qualquer coisa dele. O cabeçalho é

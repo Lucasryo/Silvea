@@ -12,6 +12,7 @@ mod devedores;
 mod direcao;
 mod extrato;
 mod frente;
+mod guias;
 mod orcamentos;
 mod pacotes;
 mod pix;

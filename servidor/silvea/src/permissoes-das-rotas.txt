@@ -1,0 +1,666 @@
+DELETE /agenda/bloqueios/{id}: EditarAgenda
+DELETE /agenda/espera/{id}: EditarAgenda
+DELETE /alimentos/{id}: EditarProntuario
+DELETE /assinatura/cupom: ConfigurarModulos
+DELETE /assinatura/mudar: ConfigurarModulos
+DELETE /avaliacoes/{id}: ChecarInfusao EditarProntuario
+DELETE /cirurgias/{id}/linha/{ponto}: ChecarInfusao EditarProntuario
+DELETE /documentos/{id}: ColherAssinaturaPaciente Prescrever VerDocumentos
+DELETE /feriados/{dia}: GerenciarEquipe
+DELETE /frases/{atalho}: EditarProntuario
+DELETE /grupos/{id}/pessoas/{paciente}: EditarProntuario
+DELETE /imagens/aparelhos/{id}: GerenciarLigacoes
+DELETE /imagens/marcas/{id}: EditarProntuario
+DELETE /imagens/pacs/{id}: GerenciarLigacoes
+DELETE /imagens/pastas/{id}: GerenciarLigacoes
+DELETE /ligacoes/avisos/{id}: GerenciarLigacoes
+DELETE /ligacoes/calendarios/{id}: GerenciarLigacoes
+DELETE /ligacoes/chaves/{id}: GerenciarLigacoes
+DELETE /mudancas/{id}: ConfigurarModulos
+DELETE /mudancas/{id}/arquivos/{arquivo}: ConfigurarModulos
+DELETE /mural/{id}: GerenciarEquipe
+DELETE /para-casa/modelos/{id}: EditarProntuario
+DELETE /planos-alimentares/{id}: EditarProntuario
+DELETE /prevencoes/{id}: ChecarInfusao EditarProntuario
+DELETE /receitas-de-cozinha/{id}: EditarProntuario
+DELETE /receitas/{id}: Prescrever
+DELETE /recordatorios/{id}: EditarProntuario
+DELETE /sigilosas/{id}: EditarProntuario
+DELETE /tratamentos/metas/{id}/passos/{passo}: EditarProntuario
+DELETE /tratamentos/{id}/sessoes/{sessao}: EditarProntuario
+DELETE /visitas-tecnicas/{id}: RegistrarRotina
+GET /acessos: GerenciarUsuarios
+GET /acessos/fator: GerenciarUsuarios
+GET /agenda: VerAgenda
+GET /agenda/abertas: VerAgenda
+GET /agenda/catalogo: VerAgenda
+GET /agenda/compromissos/{id}: VerAgenda
+GET /agenda/confirmacoes: VerAgenda VerFichaPaciente
+GET /agenda/encaixe: VerAgenda
+GET /agenda/espera: VerAgenda
+GET /agenda/papel: VerAgenda VerFichaPaciente
+GET /agenda/precos: LancarAtendimento ReceberNoBalcao VenderPacote VerFaturamento VerFinanceiro
+GET /agenda/quem/{paciente_id}: EditarAgenda VerAgenda VerFichaPaciente
+GET /agenda/retornos: VerAgenda VerFichaPaciente
+GET /agenda/series/{id}: VerAgenda
+GET /agenda/vagas: VerAgenda
+GET /agenda/vazamento: EditarAgenda VerFinanceiro VerIndicadores
+GET /ajuda: ConfigurarModulos
+GET /ajuda/{id}: ConfigurarModulos
+GET /alimentos: VerProntuario
+GET /alimentos/{id}/trocas: VerProntuario
+GET /anexos/{id}/arquivo: VerFichaPaciente VerProntuario
+GET /animais: VerFichaPaciente
+GET /ao-vivo: VerAgenda
+GET /aparelhos: RegistrarRotina
+GET /aparelhos/{id}/leituras: RegistrarRotina
+GET /areas: GerenciarUsuarios
+GET /assinatura: ConfigurarModulos
+GET /atendimentos/abertos: EditarProntuario
+GET /atendimentos/{id}: VerProntuario
+GET /atendimentos/{id}/mover: EditarProntuario
+GET /atendimentos/{id}/papel: VerProntuario
+GET /atendimentos/{id}/selo: VerProntuario
+GET /atendimentos/{id}/servicos: EditarProntuario
+GET /atendimentos/{id}/video: VerProntuario
+GET /auditoria: VerAuditoria VerFichaPaciente
+GET /auditoria/acoes: VerAuditoria
+GET /autorizacoes: LancarAtendimento VerFaturamento
+GET /balcao/paciente/{paciente_id}: EditarFinanceiro ReceberNoBalcao
+GET /balcao/saida: EditarFinanceiro ReceberNoBalcao
+GET /balcao/sem-conta: EditarFinanceiro ReceberNoBalcao VerFinanceiro VerIndicadores
+GET /balcao/{compromisso_id}: EditarFinanceiro ReceberNoBalcao
+GET /caixa: VerFinanceiro
+GET /caixa/frente: VerFinanceiro
+GET /caixa/gaveta: EditarFinanceiro ReceberNoBalcao VerFinanceiro
+GET /caixa/maiores: VerFinanceiro
+GET /caixa/mes: VerFinanceiro
+GET /caixa/taxas: EditarFinanceiro ReceberNoBalcao
+GET /caixa/{id}/caiu: EditarFinanceiro ReceberNoBalcao
+GET /caixa/{id}/devolver: EditarFinanceiro
+GET /caixa/{id}/pix: EditarFinanceiro ReceberNoBalcao
+GET /campanhas: GerenciarCampanhas
+GET /campanhas/{id}: GerenciarCampanhas
+GET /campanhas/{id}/previa: GerenciarCampanhas
+GET /chamadas: VerAgenda
+GET /ciclos: RegistrarRotina
+GET /ciclos/{id}: RegistrarRotina VerFichaPaciente
+GET /ciclos/{id}/etiquetas: RegistrarRotina
+GET /cirurgias: VerProntuario
+GET /cirurgias/usados: VerProntuario
+GET /cirurgias/{id}: VerProntuario
+GET /cirurgias/{id}/papel: VerProntuario
+GET /clinica/dados: ConfigurarModulos
+GET /clinica/fuso: ConfigurarModulos
+GET /clube/adesoes: VenderPacote
+GET /clube/adesoes/{id}: VenderPacote
+GET /clube/adesoes/{id}/conta: VenderPacote
+GET /clube/adesoes/{id}/papel: VenderPacote
+GET /clube/planos: VenderPacote
+GET /compromissos/{id}/comprovante: VerAgenda VerFichaPaciente
+GET /contador: VerFinanceiro
+GET /contatos: GerenciarCampanhas
+GET /contatos/parecidos: GerenciarCampanhas VerFichaPaciente
+GET /contatos/quadro: GerenciarCampanhas
+GET /contatos/{id}: GerenciarCampanhas
+GET /convenios: LancarAtendimento VerFaturamento VerFinanceiro
+GET /convenios/a-vincular: ConfigurarFaturamento
+GET /convenios/aviso: VerAgenda
+GET /convenios/opcoes: EditarPaciente VerAgenda
+GET /convenios/{id}: ConfigurarFaturamento VerFaturamento VerFinanceiro
+GET /convenios/{id}/extrato: EditarFinanceiro ReceberNoBalcao VerFinanceiro
+GET /convenios/{id}/numeros: EditarFinanceiro ReceberNoBalcao VerFinanceiro
+GET /custo: VerFinanceiro
+GET /devedores: VerFinanceiro
+GET /direcao: VerIndicadores
+GET /documentos: VerDocumentos VerProntuario
+GET /documentos/modelos: VerDocumentos
+GET /documentos/{id}: VerDocumentos VerProntuario
+GET /documentos/{id}/papel: VerDocumentos VerProntuario
+GET /empresas: RegistrarRotina
+GET /empresas/pendencias: RegistrarRotina
+GET /empresas/roteiros: RegistrarRotina
+GET /empresas/{id}: RegistrarRotina
+GET /empresas/{id}/visitas: RegistrarRotina
+GET /equipe: GerenciarUsuarios
+GET /equipe/{id}/deixou: GerenciarUsuarios
+GET /eu: ConfigurarModulos
+GET /extrato: VerFinanceiro
+GET /extrato/linhas: VerFinanceiro
+GET /extrato/maquininha: VerFinanceiro
+GET /fichas: VerProntuario
+GET /frases: EditarProntuario
+GET /grupos: VerFichaPaciente
+GET /grupos/{id}: VerFichaPaciente VerProntuario
+GET /grupos/{id}/metas-sugeridas: VerProntuario
+GET /horarios: VerAgenda
+GET /ia: ConfigurarModulos
+GET /ia/pedidos: VerAuditoria
+GET /imagens/aparelhos: GerenciarLigacoes
+GET /imagens/estudos/{id}: VerProntuario
+GET /imagens/instancias/{id}/arquivo: VerProntuario
+GET /imagens/sem-dono: EditarPaciente EditarProntuario VerFichaPaciente VerProntuario
+GET /importacoes: ConfigurarModulos
+GET /importacoes/{id}: ConfigurarModulos
+GET /importacoes/{id}/fora: ConfigurarModulos
+GET /importacoes/{id}/linhas: ConfigurarModulos VerProntuario
+GET /infusoes: VerProntuario
+GET /infusoes/sala: VerProntuario
+GET /infusoes/{id}: VerProntuario
+GET /infusoes/{id}/papel: VerProntuario
+GET /internacao: VerProntuario
+GET /internacao/{id}: VerProntuario
+GET /juncoes: ConfigurarModulos EditarPaciente EditarProntuario VerFichaPaciente VerProntuario
+GET /levar/previa: ConfigurarModulos VerProntuario
+GET /levar/senhas: EditarProntuario VerProntuario
+GET /ligacoes: GerenciarLigacoes
+GET /ligacoes/avisos: GerenciarLigacoes
+GET /ligacoes/avisos/{id}/entregas: GerenciarLigacoes
+GET /ligacoes/botao: GerenciarLigacoes
+GET /ligacoes/calendarios: GerenciarLigacoes
+GET /ligacoes/chaves: GerenciarLigacoes
+GET /ligacoes/entrada: EditarAgenda
+GET /ligacoes/ia: GerenciarLigacoes
+GET /ligacoes/ia/entrada: GerenciarLigacoes
+GET /ligacoes/registro: GerenciarLigacoes
+GET /listas: RegistrarRotina
+GET /listas/respostas: RegistrarRotina
+GET /medicamentos: Prescrever
+GET /medicamentos/duvida: Prescrever VerProntuario
+GET /mensagens: GerenciarCampanhas VerFichaPaciente
+GET /modelos-alimentares: EditarProntuario
+GET /modulos: ConfigurarModulos
+GET /mudancas: ConfigurarModulos
+GET /mudancas/carta: ConfigurarModulos
+GET /mudancas/{id}: ConfigurarModulos VerProntuario
+GET /mudancas/{id}/amostra: ConfigurarModulos VerFichaPaciente VerProntuario
+GET /mudancas/{id}/prova: ConfigurarModulos
+GET /mudancas/{id}/prova/papel: ConfigurarModulos
+GET /mural: GerenciarEquipe
+GET /notas: VerFinanceiro
+GET /notas/configuracao: ConfigurarFaturamento VerFinanceiro
+GET /notas/por-fazer: VerFinanceiro
+GET /notas/{id}: VerFinanceiro
+GET /notas/{id}/xml: VerFinanceiro
+GET /ocorrencias: RegistrarRotina
+GET /opinioes: VerFichaPaciente VerIndicadores
+GET /orcamentos: VenderPacote
+GET /orcamentos/quadro: VenderPacote
+GET /orcamentos/{id}: VenderPacote
+GET /orcamentos/{id}/papel: VenderPacote
+GET /origens: GerenciarCampanhas
+GET /origens/resultado: GerenciarCampanhas VerFinanceiro VerIndicadores
+GET /origens/{id}/gastos/{mes}: GerenciarCampanhas VerIndicadores
+GET /pacientes: VerFichaPaciente
+GET /pacientes/papel: VerFichaPaciente
+GET /pacientes/{id}: VerFichaPaciente
+GET /pacientes/{id}/alergias: VerProntuario
+GET /pacientes/{id}/anexos: VerFichaPaciente VerProntuario
+GET /pacientes/{id}/animal: VerFichaPaciente VerProntuario
+GET /pacientes/{id}/aplicacoes: VerProntuario
+GET /pacientes/{id}/arcada: VerProntuario
+GET /pacientes/{id}/arcada/versoes: VerProntuario
+GET /pacientes/{id}/arcada/versoes/{versao}: VerProntuario
+GET /pacientes/{id}/avaliacoes: VerProntuario
+GET /pacientes/{id}/avaliacoes/linhas: VerProntuario
+GET /pacientes/{id}/calculos: VerProntuario
+GET /pacientes/{id}/cirurgias: VerProntuario
+GET /pacientes/{id}/clube: VenderPacote VerFichaPaciente
+GET /pacientes/{id}/consentimentos: VerFichaPaciente
+GET /pacientes/{id}/entre-sessoes: VerProntuario
+GET /pacientes/{id}/exames: VerProntuario
+GET /pacientes/{id}/exames/no-tempo: VerProntuario
+GET /pacientes/{id}/ficha: VerFichaPaciente
+GET /pacientes/{id}/fotos/series: VerProntuario
+GET /pacientes/{id}/imagens: VerProntuario
+GET /pacientes/{id}/imagens/medidas: VerProntuario
+GET /pacientes/{id}/internacoes: VerProntuario
+GET /pacientes/{id}/juntar/{outro}: EditarPaciente VerProntuario
+GET /pacientes/{id}/linha: VerProntuario
+GET /pacientes/{id}/mapas/{mapa}: VerProntuario
+GET /pacientes/{id}/movimentos: GerenciarCampanhas VerAgenda VerFichaPaciente VerFinanceiro VerProntuario
+GET /pacientes/{id}/pacotes: RegistrarRotina VerFichaPaciente
+GET /pacientes/{id}/pagamentos: EditarFinanceiro ReceberNoBalcao VerFinanceiro
+GET /pacientes/{id}/papel: VerFichaPaciente VerProntuario
+GET /pacientes/{id}/para-casa: VerProntuario
+GET /pacientes/{id}/pes: VerProntuario
+GET /pacientes/{id}/planos-alimentares: VerProntuario
+GET /pacientes/{id}/prevencoes: VerProntuario
+GET /pacientes/{id}/recibo-anual: EditarFinanceiro ReceberNoBalcao VerFinanceiro
+GET /pacientes/{id}/recordatorios: VerProntuario
+GET /pacientes/{id}/relacoes: VerProntuario
+GET /pacientes/{id}/relacoes/versoes: VerProntuario
+GET /pacientes/{id}/relacoes/versoes/{dia}: VerProntuario
+GET /pacientes/{id}/sigilosas: VerProntuario
+GET /pacientes/{id}/tratamentos: VerProntuario
+GET /pacientes/{id}/trazidos: VerFichaPaciente VerProntuario
+GET /pacientes/{id}/vacinas: VerProntuario
+GET /pacientes/{id}/vacinas/papel: VerProntuario
+GET /pacotes-vendidos: VenderPacote VerFinanceiro
+GET /pacotes-vendidos/{id}: VenderPacote VerFinanceiro
+GET /pacotes/{codigo}: RegistrarRotina VerFichaPaciente
+GET /painel: ConfigurarModulos EditarAgenda EditarFinanceiro GerenciarCampanhas MovimentarFila Prescrever ReceberNoBalcao VerAgenda
+GET /papeis-da-casa: RegistrarRotina
+GET /papeis/{id}: VerDocumentos VerProntuario
+GET /para-assinar: Prescrever
+GET /para-casa/modelos: EditarProntuario
+GET /para-casa/{id}/registros: VerProntuario
+GET /passagem: GerenciarEquipe
+GET /passos: ChecarInfusao DesfazerDosOutros EditarProntuario Prescrever VerFichaPaciente VerProntuario
+GET /passos/{id}/desfazer: DesfazerDosOutros
+GET /passos/{id}/refazer: DesfazerDosOutros
+GET /pix: ConfigurarFaturamento EditarFinanceiro ReceberNoBalcao
+GET /pix/banco: ConfigurarFaturamento VerFinanceiro
+GET /pix/conferir: VerFinanceiro
+GET /pix/ultimos: VerFinanceiro
+GET /plano: ConfigurarModulos
+GET /planos-alimentares: VerProntuario
+GET /planos-alimentares/{id}: VerProntuario
+GET /planos-alimentares/{id}/compras: VerProntuario
+GET /planos-alimentares/{id}/papel: VerProntuario
+GET /preconsultas/{compromisso}: VerProntuario
+GET /prevencoes/vencendo: VerFichaPaciente
+GET /primeiros-passos: ConfigurarModulos ReceberNoBalcao VerFinanceiro
+GET /procedimentos: LancarAtendimento VenderPacote VerFinanceiro
+GET /profissionais: GerenciarUsuarios
+GET /profissionais/{id}: GerenciarUsuarios
+GET /profissionais/{id}/ficha: GerenciarEquipe
+GET /racas: VerFichaPaciente
+GET /rdo: VerFinanceiro VerIndicadores
+GET /rdo/{dia}/papel: VerFinanceiro VerIndicadores
+GET /recados/{id}: VerFichaPaciente
+GET /receita-saude: EditarFinanceiro ReceberNoBalcao VerFinanceiro
+GET /receita-saude/aviso: VerFinanceiro
+GET /receitas: VerProntuario
+GET /receitas-de-cozinha: VerProntuario
+GET /receitas-de-cozinha/{id}: VerProntuario
+GET /receitas/costumo: Prescrever
+GET /receitas/{id}: VerProntuario
+GET /receitas/{id}/papel: VerProntuario
+GET /recibos: EditarFinanceiro ReceberNoBalcao VerFinanceiro
+GET /recibos/{id}: EditarFinanceiro ReceberNoBalcao VerFinanceiro
+GET /recibos/{id}/pdf: EditarFinanceiro ReceberNoBalcao VerFinanceiro
+GET /recordatorios/{id}: VerProntuario
+GET /regras: ConfigurarModulos
+GET /regras/feitos: ConfigurarModulos VerFichaPaciente
+GET /repasses: VerFinanceiro
+GET /repasses/regras: EditarFinanceiro
+GET /repasses/{profissional_id}/linhas: VerFinanceiro
+GET /repasses/{profissional_id}/papel: VerFinanceiro
+GET /repetidos: EditarPaciente
+GET /retorno: VerFichaPaciente VerFinanceiro VerIndicadores
+GET /sigilosas/{id}: VerProntuario
+GET /tarefas: GerenciarEquipe VerFichaPaciente
+GET /telas: MovimentarFila
+GET /termos: ConfigurarModulos
+GET /tratamentos: VerFichaPaciente VerProntuario
+GET /tratamentos/acabando: VerFichaPaciente VerProntuario
+GET /tratamentos/na-agenda: VerAgenda VerProntuario
+GET /tratamentos/{id}/metas: VerProntuario
+GET /trazidos/{id}: VerFichaPaciente VerProntuario
+GET /tutores: VerFichaPaciente
+GET /tutores/{id}: VerFichaPaciente
+GET /vacinas/vencendo: VerFichaPaciente VerProntuario
+GET /videos: VerAgenda
+GET /vigilancia/hoje: RegistrarRotina
+GET /vigilancia/pasta: RegistrarRotina
+GET /visitas-tecnicas/{id}: RegistrarRotina
+GET /visitas-tecnicas/{id}/papel: RegistrarRotina
+PATCH /agenda/chamados/{id}: EditarAgenda
+PATCH /agenda/compromissos/{id}: EditarAgenda GerenciarEquipe
+PATCH /agenda/espera/{id}: EditarAgenda
+PATCH /agenda/series/{id}: EditarAgenda
+PATCH /alimentos/{id}: EditarProntuario
+PATCH /anexos/{id}: ConfigurarModulos EditarPaciente EditarProntuario GerenciarUsuarios VerFichaPaciente VerProntuario
+PATCH /aparelhos/{id}: ConfigurarModulos
+PATCH /autorizacoes/{id}: LancarAtendimento
+PATCH /avaliacoes/{id}: ChecarInfusao EditarProntuario
+PATCH /cirurgias/{id}: ChecarInfusao EditarProntuario
+PATCH /clinica/dados: ConfigurarModulos
+PATCH /empresas/pendencias/{id}: RegistrarRotina
+PATCH /empresas/{id}: RegistrarRotina
+PATCH /equipe/{id}: GerenciarUsuarios VerProntuario
+PATCH /estoque/itens/{id}: GerenciarEquipe
+PATCH /grupos/{id}: EditarProntuario VerProntuario
+PATCH /imagens/ajustes: GerenciarLigacoes
+PATCH /imagens/aparelhos/{id}: GerenciarLigacoes
+PATCH /imagens/marcas/{id}: EditarProntuario
+PATCH /internacao/{id}: EditarProntuario
+PATCH /ligacoes/avisos/{id}: GerenciarLigacoes
+PATCH /listas/{id}: ConfigurarModulos
+PATCH /mapas/{mapa}/{id}: EditarProntuario
+PATCH /mudancas/{id}/partes/{parte}: ConfigurarModulos VerProntuario
+PATCH /ocorrencias/{id}: RegistrarRotina
+PATCH /pacientes/{id}: EditarPaciente
+PATCH /pacientes/{id}/animal: EditarPaciente VerProntuario
+PATCH /pacientes/{id}/ficha: EditarPaciente
+PATCH /papeis-da-casa/{id}: RegistrarRotina
+PATCH /pes/{id}: EditarProntuario
+PATCH /producao/{id}: EditarFinanceiro LancarAtendimento RegistrarGlosa
+PATCH /profissionais/{id}: GerenciarUsuarios
+PATCH /profissionais/{id}/ficha: GerenciarEquipe
+PATCH /rdo/anotacoes/{id}: VerFinanceiro VerIndicadores
+PATCH /recados/canais/{id}: GerenciarEquipe
+PATCH /regras/{id}: ConfigurarModulos
+PATCH /telas/{id}: MovimentarFila
+PATCH /tratamentos/metas/{id}: EditarProntuario
+PATCH /tratamentos/{id}: EditarProntuario
+PATCH /tutores/{id}: EditarPaciente
+POST /acessos/encerrar: GerenciarUsuarios
+POST /agenda/abertas/{id}: EditarAgenda
+POST /agenda/abertas/{id}/chamados: EditarAgenda
+POST /agenda/bloqueios: EditarAgenda
+POST /agenda/compromissos: EditarAgenda GerenciarEquipe
+POST /agenda/compromissos/{id}/pedido: EditarAgenda MovimentarFila
+POST /agenda/compromissos/{id}/retorno: EditarAgenda EditarProntuario
+POST /agenda/compromissos/{id}/situacao: EditarAgenda MovimentarFila
+POST /agenda/espera: EditarAgenda
+POST /agenda/series: EditarAgenda
+POST /agenda/series/ver: EditarAgenda
+POST /agenda/series/{id}/cancelar: EditarAgenda
+POST /agenda/trocar: EditarAgenda
+POST /ajuda: ConfigurarModulos
+POST /ajuda/{id}/mensagens: ConfigurarModulos
+POST /ajuda/{id}/resolvido: ConfigurarModulos
+POST /alimentos: EditarProntuario
+POST /anexos/{id}/excluir: ConfigurarModulos EditarPaciente GerenciarUsuarios VerFichaPaciente VerProntuario
+POST /anexos/{id}/voltar: ConfigurarModulos EditarPaciente GerenciarUsuarios VerFichaPaciente VerProntuario
+POST /animais: EditarPaciente VerProntuario
+POST /aparelhos: ConfigurarModulos
+POST /aparelhos/{id}/leituras: RegistrarRotina
+POST /aplicacoes/{id}/repetir: EditarProntuario
+POST /assinar-lote: Prescrever VerDocumentos
+POST /assinatura/conferir: ConfigurarModulos
+POST /assinatura/cupom: ConfigurarModulos
+POST /assinatura/mudar: ConfigurarModulos
+POST /assinatura/mudar/conta: ConfigurarModulos
+POST /assinatura/pagar: ConfigurarModulos
+POST /assinatura/portal: ConfigurarModulos
+POST /atendimentos: EditarProntuario
+POST /atendimentos/{id}/adendos: EditarProntuario
+POST /atendimentos/{id}/encerrar: EditarProntuario
+POST /atendimentos/{id}/engano: DesfazerDosOutros EditarProntuario
+POST /atendimentos/{id}/gravacoes: EditarProntuario
+POST /atendimentos/{id}/mover: EditarProntuario
+POST /atendimentos/{id}/organizar: EditarProntuario
+POST /atendimentos/{id}/video: EditarProntuario
+POST /autorizacoes: LancarAtendimento
+POST /balcao/paciente/{paciente_id}: EditarFinanceiro ReceberNoBalcao
+POST /balcao/{compromisso_id}: EditarFinanceiro ReceberNoBalcao
+POST /caixa: EditarFinanceiro
+POST /caixa/gaveta: EditarFinanceiro ReceberNoBalcao VerFinanceiro
+POST /caixa/mes/fechar: EditarFinanceiro
+POST /caixa/mes/reabrir: EditarFinanceiro
+POST /caixa/saldo: EditarFinanceiro
+POST /caixa/{id}/adiar: EditarFinanceiro
+POST /caixa/{id}/cancelar: EditarFinanceiro
+POST /caixa/{id}/confirmar: EditarFinanceiro ReceberNoBalcao
+POST /caixa/{id}/credito: EditarFinanceiro ReceberNoBalcao
+POST /caixa/{id}/desconto: EditarFinanceiro
+POST /caixa/{id}/devolver: EditarFinanceiro
+POST /caixa/{id}/dividir: EditarFinanceiro
+POST /caixa/{id}/forma: EditarFinanceiro
+POST /campanhas/{id}/preparar: GerenciarCampanhas
+POST /campanhas/{id}/recolher: GerenciarCampanhas
+POST /chamadas: MovimentarFila
+POST /chamadas/{id}/tirar: MovimentarFila
+POST /ciclos: RegistrarRotina VerFichaPaciente
+POST /ciclos/{id}/liberar: RegistrarRotina VerFichaPaciente
+POST /ciclos/{id}/reprovar: RegistrarRotina VerFichaPaciente
+POST /ciclos/{id}/resultado: RegistrarRotina VerFichaPaciente
+POST /cirurgias/{id}/encerrar: EditarProntuario
+POST /cirurgias/{id}/linha: ChecarInfusao EditarProntuario
+POST /clube/adesoes: VenderPacote
+POST /clube/adesoes/{id}/cancelar: VenderPacote
+POST /clube/adesoes/{id}/reabrir: VenderPacote
+POST /clube/adesoes/{id}/renovar: VenderPacote
+POST /clube/adesoes/{id}/usos: EditarFinanceiro VenderPacote
+POST /clube/usos/{id}/desfazer: VenderPacote
+POST /contador: VerFinanceiro
+POST /contatos: GerenciarCampanhas
+POST /contatos/{id}/apagar: GerenciarCampanhas
+POST /contatos/{id}/etapa: GerenciarCampanhas
+POST /contatos/{id}/paciente: EditarPaciente GerenciarCampanhas
+POST /contatos/{id}/passos: GerenciarCampanhas
+POST /contatos/{id}/soltar: EditarPaciente GerenciarCampanhas
+POST /convenios/cobrar: ConfigurarFaturamento
+POST /convenios/vincular: ConfigurarFaturamento
+POST /convenios/{id}/precos: ConfigurarFaturamento
+POST /devedores/{paciente_id}/conversas: EditarFinanceiro
+POST /devedores/{paciente_id}/parcelar: EditarFinanceiro
+POST /documentos: ColherAssinaturaPaciente Prescrever VerDocumentos
+POST /documentos/{id}/cancelar: ColherAssinaturaPaciente Prescrever VerDocumentos
+POST /documentos/{id}/emitir: VerDocumentos
+POST /doses: Prescrever
+POST /empresas: RegistrarRotina
+POST /empresas/{id}/pendencias: RegistrarRotina
+POST /empresas/{id}/visitas: RegistrarRotina
+POST /equipe: GerenciarUsuarios VerProntuario
+POST /equipe/{id}/fator/zerar: GerenciarUsuarios
+POST /equipe/{id}/senha: GerenciarUsuarios VerProntuario
+POST /estoque/itens: GerenciarEquipe
+POST /exames/{id}/retirar: EditarProntuario
+POST /exames/{id}/voltar: EditarProntuario
+POST /extrato/arquivos: EditarFinanceiro
+POST /extrato/fechar: EditarFinanceiro
+POST /extrato/repete: EditarFinanceiro
+POST /extrato/responder: EditarFinanceiro
+POST /fichas/{id}/conta: ChecarInfusao EditarProntuario
+POST /grupos: EditarProntuario VerProntuario
+POST /grupos/{id}/pessoas: EditarProntuario VerProntuario
+POST /grupos/{id}/planos: EditarProntuario
+POST /imagens/aparelhos: GerenciarLigacoes
+POST /imagens/estudos/{id}/ligar: EditarPaciente EditarProntuario VerFichaPaciente
+POST /imagens/estudos/{id}/marcas: EditarProntuario
+POST /imagens/estudos/{id}/soltar: EditarProntuario
+POST /imagens/estudos/{id}/tirar: EditarProntuario
+POST /imagens/pedidos/{id}/cancelar: EditarProntuario
+POST /imagens/pontes/codigo: GerenciarLigacoes
+POST /imagens/pontes/{id}/cortar: GerenciarLigacoes
+POST /imagens/testar: GerenciarLigacoes
+POST /importacoes/enviar: ConfigurarModulos
+POST /importacoes/{id}/conferir: ConfigurarModulos
+POST /importacoes/{id}/confirmar: ConfigurarModulos
+POST /importacoes/{id}/desfazer: ConfigurarModulos
+POST /infusoes: Prescrever
+POST /infusoes/{id}/assinar: Prescrever
+POST /infusoes/{id}/checagens: ChecarInfusao
+POST /infusoes/{id}/encerrar: ChecarInfusao
+POST /infusoes/{id}/suspender: Prescrever
+POST /internacao: EditarProntuario
+POST /internacao/{id}/alta: EditarProntuario
+POST /internacao/{id}/cuidados/{cuidado}/fiz: ChecarInfusao EditarProntuario
+POST /juncoes/{id}/desfazer: ConfigurarModulos EditarPaciente EditarProntuario VerFichaPaciente VerProntuario
+POST /levar: ConfigurarModulos VerProntuario
+POST /levar/senhas/{id}: EditarProntuario VerProntuario
+POST /ligacoes/avisos: GerenciarLigacoes
+POST /ligacoes/avisos/{id}/segredo: GerenciarLigacoes
+POST /ligacoes/avisos/{id}/testar: GerenciarLigacoes
+POST /ligacoes/calendarios: GerenciarLigacoes
+POST /ligacoes/chaves: GerenciarLigacoes
+POST /ligacoes/entrada/{id}/lida: EditarAgenda
+POST /ligacoes/entregas/{id}/reenviar: GerenciarLigacoes
+POST /ligacoes/ia: GerenciarLigacoes
+POST /ligacoes/ia/entrada: GerenciarLigacoes
+POST /ligacoes/sugestoes/{id}/aceitar: EditarAgenda
+POST /ligacoes/sugestoes/{id}/recusar: EditarAgenda
+POST /ligacoes/{id}/desligar: GerenciarLigacoes
+POST /ligacoes/{id}/testar: GerenciarLigacoes
+POST /links: EditarAgenda MovimentarFila VenderPacote VerDocumentos VerProntuario
+POST /listas: ConfigurarModulos
+POST /listas/{id}/respostas: RegistrarRotina
+POST /mensagens: GerenciarCampanhas VerFichaPaciente
+POST /mensagens/{id}/aprovar: GerenciarCampanhas VerFichaPaciente
+POST /mensagens/{id}/cancelar: GerenciarCampanhas VerFichaPaciente
+POST /mensagens/{id}/enviada: GerenciarCampanhas VerFichaPaciente
+POST /modulos/{id}/pedir: ConfigurarModulos
+POST /mudancas: ConfigurarModulos VerProntuario
+POST /mudancas/{id}/amostra: ConfigurarModulos
+POST /mudancas/{id}/arquivos: ConfigurarModulos
+POST /mudancas/{id}/confirmar: ConfigurarModulos VerProntuario
+POST /mudancas/{id}/desfazer: ConfigurarModulos VerProntuario
+POST /mudancas/{id}/enviar: ConfigurarModulos
+POST /mudancas/{id}/ler: ConfigurarModulos VerProntuario
+POST /mudancas/{id}/nomes: ConfigurarModulos VerProntuario
+POST /mural: GerenciarEquipe
+POST /notas: EditarFinanceiro
+POST /notas/{id}/cancelar: EditarFinanceiro
+POST /notas/{id}/emitir: EditarFinanceiro
+POST /notas/{id}/recolher: EditarFinanceiro
+POST /notas/{id}/substituir: EditarFinanceiro
+POST /ocorrencias: RegistrarRotina
+POST /ocorrencias/{id}/conferir: RegistrarRotina
+POST /opinioes/{id}/tratar: VerIndicadores
+POST /orcamentos: VenderPacote
+POST /orcamentos/{id}/aprovar: VenderPacote
+POST /orcamentos/{id}/enviar: VenderPacote
+POST /orcamentos/{id}/resposta: VenderPacote
+POST /pacientes: EditarPaciente
+POST /pacientes/parecidas: EditarPaciente VerAgenda VerFichaPaciente
+POST /pacientes/{id}/anexos/enviar: EditarPaciente EditarProntuario VerProntuario
+POST /pacientes/{id}/animal/tutor: EditarPaciente VerProntuario
+POST /pacientes/{id}/aplicacoes: EditarProntuario
+POST /pacientes/{id}/arcada/orcamento: LancarAtendimento Prescrever VenderPacote VerFinanceiro
+POST /pacientes/{id}/avaliacoes: ChecarInfusao EditarProntuario
+POST /pacientes/{id}/calculos: VerProntuario
+POST /pacientes/{id}/cirurgias: EditarProntuario
+POST /pacientes/{id}/consentimentos: EditarPaciente
+POST /pacientes/{id}/degluticoes: EditarProntuario
+POST /pacientes/{id}/exames: EditarProntuario
+POST /pacientes/{id}/imagens/pedidos: EditarProntuario
+POST /pacientes/{id}/juntar/{outro}: ConfigurarModulos EditarPaciente EditarProntuario VerFichaPaciente VerProntuario
+POST /pacientes/{id}/levar: VerFichaPaciente VerFinanceiro VerProntuario
+POST /pacientes/{id}/mapas/{mapa}: EditarProntuario
+POST /pacientes/{id}/obito: EditarProntuario
+POST /pacientes/{id}/obito/voltar: EditarProntuario
+POST /pacientes/{id}/para-casa: EditarProntuario
+POST /pacientes/{id}/pes: EditarProntuario
+POST /pacientes/{id}/planos-alimentares: EditarProntuario
+POST /pacientes/{id}/prevencoes: ChecarInfusao EditarProntuario
+POST /pacientes/{id}/recordatorios: EditarProntuario
+POST /pacientes/{id}/sigilosas: EditarProntuario
+POST /pacientes/{id}/tratamentos: EditarProntuario
+POST /pacotes-vendidos: VenderPacote
+POST /pacotes-vendidos/{id}/parar: EditarFinanceiro
+POST /pacotes-vendidos/{id}/usos: VenderPacote
+POST /pacotes-vendidos/{id}/usos/{uso}/tirar: VenderPacote
+POST /pacotes/{codigo}/recolher: RegistrarRotina VerFichaPaciente
+POST /pacotes/{codigo}/usar: RegistrarRotina VerFichaPaciente
+POST /papeis-da-casa: RegistrarRotina
+POST /para-casa/modelos: EditarProntuario
+POST /para-casa/{id}/encerrar: EditarProntuario
+POST /para-casa/{id}/retomar: EditarProntuario
+POST /passagem: GerenciarEquipe
+POST /passagem/{id}/lida: GerenciarEquipe
+POST /passos/{id}/desfazer: ChecarInfusao DesfazerDosOutros EditarProntuario Prescrever VerProntuario
+POST /passos/{id}/refazer: ChecarInfusao DesfazerDosOutros EditarProntuario Prescrever VerProntuario
+POST /pix/banco/desligar: ConfigurarFaturamento
+POST /pix/banco/olhar: ConfigurarFaturamento EditarFinanceiro
+POST /pix/conferir/{id}: EditarFinanceiro
+POST /pix/ultimos: EditarFinanceiro
+POST /planos-alimentares/{id}/copiar: EditarProntuario
+POST /planos-alimentares/{id}/encerrar: EditarProntuario
+POST /planos-alimentares/{id}/modelo: EditarProntuario
+POST /planos-alimentares/{id}/valer: EditarProntuario
+POST /preconsultas/{compromisso}/conferir: VerProntuario
+POST /precos/reajuste: ConfigurarFaturamento GerenciarEquipe
+POST /producao: EditarFinanceiro LancarAtendimento
+POST /profissionais: GerenciarUsuarios
+POST /profissionais/{id}/desligar: GerenciarUsuarios
+POST /profissionais/{id}/religar: GerenciarUsuarios
+POST /rdo/anotacoes: VerFinanceiro VerIndicadores
+POST /recados/canais: GerenciarEquipe
+POST /recados/{id}: VerFichaPaciente
+POST /receita-saude: EditarFinanceiro ReceberNoBalcao
+POST /receita-saude/desmarcar: EditarFinanceiro ReceberNoBalcao
+POST /receitas: Prescrever
+POST /receitas-de-cozinha: EditarProntuario
+POST /receitas/{id}/assinar: Prescrever
+POST /receitas/{id}/cancelar: Prescrever
+POST /recibos: EditarFinanceiro ReceberNoBalcao
+POST /recibos/{id}/cancelar: EditarFinanceiro
+POST /regras: ConfigurarModulos
+POST /regras/entender: ConfigurarModulos
+POST /regras/feitos/desfazer: ConfigurarModulos
+POST /regras/provar: ConfigurarModulos VerFichaPaciente VerFinanceiro
+POST /regras/testar: ConfigurarModulos VerAgenda
+POST /repasses/ajustes: EditarFinanceiro
+POST /repasses/contar: EditarFinanceiro
+POST /repasses/fechar: EditarFinanceiro
+POST /repasses/reabrir: EditarFinanceiro
+POST /repasses/regras: EditarFinanceiro
+POST /repasses/regras/{id}/encerrar: EditarFinanceiro
+POST /repetidos/recusar: EditarPaciente
+POST /tarefas: GerenciarEquipe VerFichaPaciente
+POST /tarefas/{id}/feita: GerenciarEquipe VerFichaPaciente
+POST /telas/ligar: MovimentarFila
+POST /telas/{id}/desligar: MovimentarFila
+POST /termos/aceitar: ConfigurarModulos
+POST /teste/visto: ConfigurarModulos
+POST /tratamentos/metas/{id}/passos: EditarProntuario
+POST /tratamentos/{id}/metas: EditarProntuario
+POST /tratamentos/{id}/sessoes: EditarProntuario
+POST /trazidos/{id}/conferir: EditarProntuario
+POST /tutores: EditarPaciente
+POST /videos/{id}/comecou: EditarProntuario
+POST /videos/{id}/encerrar: EditarProntuario
+POST /videos/{id}/ouvir: EditarProntuario
+POST /videos/{id}/sinais: EditarProntuario
+POST /visitas-tecnicas/{id}/fechar: RegistrarRotina
+PUT /acessos/fator: GerenciarUsuarios
+PUT /agenda/equipamentos/{id}: GerenciarEquipe
+PUT /agenda/motivos/{id}: GerenciarEquipe
+PUT /agenda/salas/{id}: GerenciarEquipe
+PUT /agenda/tipos/{id}: ConfigurarFaturamento GerenciarEquipe
+PUT /ajustes/{chave}: ConfigurarModulos
+PUT /aplicacoes/{id}: EditarProntuario
+PUT /assinatura/email: ConfigurarModulos
+PUT /assinatura/nota: ConfigurarModulos
+PUT /atendimentos/{id}/ajuda-ia: EditarProntuario
+PUT /atendimentos/{id}/rascunho: EditarProntuario
+PUT /campanhas/{id}: GerenciarCampanhas
+PUT /clinica/dados: ConfigurarModulos
+PUT /clinica/fuso: ConfigurarModulos
+PUT /clube/adesoes/{id}/pessoas/{paciente_id}: VenderPacote
+PUT /clube/planos/{id}: EditarFinanceiro
+PUT /contatos/{id}: GerenciarCampanhas
+PUT /convenios/{id}: ConfigurarFaturamento
+PUT /convenios/{id}/ficha: ConfigurarFaturamento
+PUT /convenios/{id}/servicos: ConfigurarFaturamento
+PUT /custo: EditarFinanceiro
+PUT /documentos/modelos/{id}: ConfigurarModulos
+PUT /documentos/{id}: ColherAssinaturaPaciente Prescrever VerDocumentos
+PUT /extrato/maquininha/combinado: EditarFinanceiro
+PUT /feriados/{dia}: GerenciarEquipe
+PUT /frases/{atalho}: EditarProntuario
+PUT /gravacoes/{id}/pedacos/{n}: EditarProntuario
+PUT /horarios: GerenciarEquipe
+PUT /ia/acordo: ConfigurarModulos
+PUT /imagens/pacs/{id}: GerenciarLigacoes
+PUT /imagens/pastas/{id}: GerenciarLigacoes
+PUT /infusoes/{id}: Prescrever
+PUT /infusoes/{id}/poltrona: ChecarInfusao
+PUT /ligacoes/{id}: GerenciarLigacoes
+PUT /metas/{mes}: DefinirMetas
+PUT /modulos/{id}: ConfigurarModulos
+PUT /notas/configuracao: ConfigurarFaturamento
+PUT /notas/{id}: EditarFinanceiro
+PUT /orcamentos/{id}: VenderPacote
+PUT /origens/{id}: GerenciarCampanhas
+PUT /origens/{id}/gastos/{mes}: GerenciarCampanhas VerIndicadores
+PUT /pacientes/{id}/arcada: EditarProntuario
+PUT /pacientes/{id}/relacoes: EditarProntuario
+PUT /pacotes-vendidos/{id}: VenderPacote
+PUT /para-casa/{id}: EditarProntuario
+PUT /pix: ConfigurarFaturamento
+PUT /pix/banco: ConfigurarFaturamento
+PUT /planos-alimentares/{id}: EditarProntuario
+PUT /primeiros-passos: ConfigurarModulos
+PUT /procedimentos/{id}: ConfigurarFaturamento
+PUT /profissionais/{id}/area: GerenciarUsuarios
+PUT /receitas-de-cozinha/{id}: EditarProntuario
+PUT /receitas/{id}: Prescrever
+PUT /recordatorios/{id}: EditarProntuario
+PUT /regras/ordem: ConfigurarModulos
+PUT /sigilosas/{id}: EditarProntuario
+PUT /visitas-tecnicas/{id}: RegistrarRotina

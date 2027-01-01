@@ -13,7 +13,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use nucleo::senha::exige_forte;
+use nucleo::senha::exige_forte_de;
+
+use crate::deixou;
 
 const COLUNAS: &str = "select id, nome, email, cargo, permissoes_mais as mais, permissoes_menos as menos, ativo, \
      pin_hash is not null as tem_pin, versao, \
@@ -23,13 +25,13 @@ const COLUNAS: &str = "select id, nome, email, cargo, permissoes_mais as mais, p
 #[derive(sqlx::FromRow, Clone)]
 pub struct Pessoa {
     id: Uuid,
-    nome: String,
+    pub nome: String,
     pub email: String,
     cargo: Cargo,
     mais: i64,
     menos: i64,
     ativo: bool,
-    tem_pin: bool,
+    pub tem_pin: bool,
     /// Tem agenda ligada ao próprio acesso.
     atende: bool,
     /// Segundo fator ligado.
@@ -38,7 +40,7 @@ pub struct Pessoa {
 }
 
 impl Pessoa {
-    fn permissoes(&self) -> Permissoes {
+    pub fn permissoes(&self) -> Permissoes {
         self.cargo.permissoes(self.mais, self.menos, self.atende)
     }
     /// Mexe na equipe. Só a gerência faz, desfaz ou destranca quem manda.
@@ -158,7 +160,7 @@ pub async fn cria(
     if email.len() > 200 || email.split_once('@').is_none_or(|(a, b)| a.is_empty() || b.is_empty()) {
         return Err(Erro::invalido("email_invalido", "Este e-mail não parece certo."));
     }
-    exige_forte(&c.senha, &email)?;
+    exige_forte_de(&c.senha, &[&email, &nome, &s.clinica.nome])?;
     let hash = senha::embaralha(c.senha).await?;
     let id = c.id.unwrap_or_else(novo_id);
 
@@ -189,8 +191,15 @@ pub async fn cria(
             .bind(s.usuario)
             .execute(&mut *tx)
             .await?;
+        // Quem trabalhava só ganhou alguém: recepção, recados e salas passam a fazer sentido, e o menu muda.
+        sqlx::query("update clinica_areas set jeito = 'equipe', versao = versao + 1 where jeito = 'sozinho'")
+            .execute(&mut *tx)
+            .await?;
         let detalhe = json!({ "cargo": p.cargo });
         auditoria::registra(&mut tx, &s, "criou_pessoa", "usuario", Some(id), Some(detalhe)).await?;
+        if p.permissoes().tem(Permissao::VerProntuario) {
+            le_prontuario(&mut tx, &s, &p).await?;
+        }
         if app.correio_ligado(&mut tx).await? {
             // Ainda não se sabe se o endereço é dela: vai um aviso só, sem o nome de ninguém e sem abrir nada.
             sqlx::query(
@@ -211,6 +220,18 @@ pub async fn cria(
     Ok((StatusCode::CREATED, Json(p.json())))
 }
 
+/// Quem já atende fica sabendo de toda pessoa que passa a ler prontuário.
+async fn le_prontuario(tx: &mut Tx, s: &Sessao, p: &Pessoa) -> Resposta<()> {
+    sqlx::query("select avisa_quem_atende($1, $2, 'novo_leitor', $2::text || ' ' || $3::text, $4)")
+        .bind(s.usuario)
+        .bind(p.id)
+        .bind(p.versao)
+        .bind(json!({ "nome": p.nome, "cargo": p.cargo }))
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct Mudanca {
     versao: i32,
@@ -222,6 +243,9 @@ pub struct Mudanca {
     /// Na troca de cargo, o que a pessoa tinha a mais só fica se quem troca disser que fica.
     #[serde(default)]
     extras_ficam: bool,
+    /// Ao encerrar o acesso, o que ela criou e continua valendo, em nome de quem encerra. O resto sai junto.
+    #[serde(default)]
+    fica: Vec<Uuid>,
 }
 
 pub async fn muda(
@@ -277,6 +301,15 @@ pub async fn muda(
     .bind(acesso)
     .execute(&mut *tx)
     .await?;
+    if antes.ativo && !p.ativo {
+        deixou::encerra(&mut tx, &s, id, &c.fica).await?;
+    }
+    if p.ativo
+        && p.permissoes().tem(Permissao::VerProntuario)
+        && !(antes.ativo && antes.permissoes().tem(Permissao::VerProntuario))
+    {
+        le_prontuario(&mut tx, &s, &p).await?;
+    }
     let foto = |p: &Pessoa| json!({ "cargo": p.cargo, "mais": Permissoes(p.mais).nomes(), "menos": Permissoes(p.menos).nomes(), "ativo": p.ativo });
     let (acao, detalhe) = if acesso {
         ("mudou_acesso", Some(json!({ "de": foto(&antes), "para": foto(&p) })))

@@ -47,7 +47,7 @@ const fn regra(
     Regra { id, nome, conta, nivel, limite }
 }
 
-pub const REGRAS: [Regra; 20] = [
+pub const REGRAS: [Regra; 24] = [
     regra("servidor_calado", "mal", "Servidor sem dar notícia", "sem dar notícia", Some((3, "minutos"))),
     regra(
         "falhas",
@@ -109,7 +109,29 @@ pub const REGRAS: [Regra; 20] = [
     regra("vigia_achou", "mal", "Problema na máquina", "a vigia achou algo fora do lugar", None),
     regra("vigia_parada", "olhar", "Vigia parada", "uma hora sem olhar a máquina", None),
     regra("disco", "olhar", "Disco enchendo", "do disco em uso", Some((75, "%"))),
+    regra(
+        "clinica_parou",
+        "olhar",
+        "Clínica que parou na chegada",
+        "sem ninguém mexer, antes do primeiro horário",
+        Some((3, "dias")),
+    ),
+    regra("canal_mudo", "mal", "Canal que não recebe", "três avisos seguidos sem chegar", None),
     regra("conexoes", "olhar", "Banco sem conexão livre", "das conexões em uso", Some((90, "%"))),
+    regra(
+        "dinheiro_sem_par",
+        "mal",
+        "Cobrança que não combina com a clínica",
+        "devolução com a cobrança andando, ou pagamento de clínica encerrada",
+        None,
+    ),
+    regra(
+        "porta_parada",
+        "olhar",
+        "Venda parada sozinha",
+        "a porta está aberta e ninguém consegue abrir",
+        None,
+    ),
 ];
 fn acha(id: &str) -> Option<&'static Regra> {
     REGRAS.iter().find(|r| r.id == id)
@@ -246,6 +268,22 @@ async fn sinais(tx: &mut Tx, f: &Foto, r: &Regras) -> Resposta<Vec<Sinal>> {
             format!("{tentativas} entradas recusadas em 15 minutos. Em Segurança está de onde vieram."),
         ));
     }
+    let mudos: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
+        "select id, nome, ultimo_erro from plataforma_canais where ativo and falhas >= 3 order by nome",
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    v.extend(mudos.into_iter().map(|(id, nome, erro)| Sinal {
+        chave: id.to_string(),
+        ..sinal(
+            "canal_mudo",
+            format!("O canal {nome} não recebe os avisos"),
+            format!(
+                "{}. Continuo tentando. Confira o endereço em Para onde avisa.",
+                erro.unwrap_or_default()
+            ),
+        )
+    }));
     let gasto = crate::medidas::meta(tx).await?.gasto_por_cento();
     if gasto >= r.limite("meta") {
         v.push(sinal(
@@ -254,6 +292,8 @@ async fn sinais(tx: &mut Tx, f: &Foto, r: &Regras) -> Resposta<Vec<Sinal>> {
             "Quando ela acaba, o melhor é segurar novidade e cuidar do que falha.",
         ));
     }
+    v.extend(crate::chegada::paradas(tx, r.limite("clinica_parou")).await?);
+    v.extend(crate::assinatura::sinais(tx).await?);
     v.retain(|s| r.ligada(s.regra));
     v.sort_by_key(|s| s.nivel != "mal");
     Ok(v)
@@ -289,7 +329,8 @@ pub async fn confere(casa: &Casa) -> Resposta<()> {
     for s in sinais(&mut tx, &f, &r).await? {
         // Fechou há pouco e voltou: é o mesmo, não outro.
         let reabriu = sqlx::query(
-            "update plataforma_incidentes set fechou_em = null, avisou_fechou = null, visto_em = now(), texto = $3, versao = versao + 1 \
+            "update plataforma_incidentes set fechou_em = null, avisou_fechou = null, visto_em = now(), texto = $3, \
+               viu_em = null, viu_por = null, lembrou_em = null, lembrou_vezes = 0, versao = versao + 1 \
              where id = (select id from plataforma_incidentes where regra = $1 and chave = $2 and fechou_em > now() - interval '30 minutes' \
                 order by abriu_em desc limit 1) \
                and not exists (select 1 from plataforma_incidentes where regra = $1 and chave = $2 and fechou_em is null)",
@@ -327,33 +368,45 @@ pub async fn confere(casa: &Casa) -> Resposta<()> {
     .bind(CALMA_MIN)
     .execute(&mut *tx)
     .await?;
-    let avisos: Vec<canais::Aviso> = sqlx::query_as(
-        "with a as (update plataforma_incidentes set avisou_abriu = case when fechou_em is null then now() else avisou_abriu end, \
-             avisou_fechou = case when fechou_em is not null then now() end \
-           where regra <> 'manual' and ((fechou_em is null and avisou_abriu is null) \
-             or (fechou_em is not null and avisou_fechou is null and avisou_abriu is not null)) \
-           returning id, regra, nivel, titulo, texto, fechou_em is not null as fechou, \
-             (extract(epoch from coalesce(fechou_em, now()) - abriu_em) / 60)::bigint as minutos) \
-         select * from a order by nivel, id",
+    // Quem está calado não fala, nem gasta o lembrete: ele sai quando o silêncio acabar.
+    let calados: Vec<&str> = REGRAS.iter().map(|x| x.id).filter(|id| r.silenciada(id, f.agora)).collect();
+    let novos: Vec<(Uuid, bool, bool)> = sqlx::query_as(
+        "update plataforma_incidentes set avisou_abriu = case when fechou_em is null then now() else avisou_abriu end, \
+           avisou_fechou = case when fechou_em is not null then now() end \
+         where regra <> 'manual' and ((fechou_em is null and avisou_abriu is null) \
+           or (fechou_em is not null and avisou_fechou is null and avisou_abriu is not null)) \
+         returning id, fechou_em is not null, regra = any($1)",
     )
+    .bind(&calados)
     .fetch_all(&mut *tx)
     .await?;
+    let quais = |fechou| novos.iter().filter(|n| n.1 == fechou && !n.2).map(|n| n.0).collect::<Vec<_>>();
+    canais::enfileira(&mut tx, "abriu", &quais(false)).await?;
+    canais::enfileira(&mut tx, "fechou", &quais(true)).await?;
+    // O grave que ninguém viu insiste, e a cada vez espera mais. Visto, só lembra de meio em meio dia que continua.
+    let lembra: Vec<Uuid> = sqlx::query_scalar(
+        "update plataforma_incidentes set lembrou_em = now(), lembrou_vezes = lembrou_vezes + 1 \
+         where fechou_em is null and nivel = 'mal' and regra <> 'manual' and regra <> all($1) \
+           and greatest(avisou_abriu, lembrou_em, viu_em) < now() - case when viu_em is not null then interval '12 hours' \
+             else least(interval '30 minutes' * 2 ^ least(lembrou_vezes, 3), interval '4 hours') end returning id",
+    )
+    .bind(&calados)
+    .fetch_all(&mut *tx)
+    .await?;
+    canais::enfileira(&mut tx, "lembra", &lembra).await?;
     tx.commit().await?;
-    let falam: Vec<canais::Aviso> = avisos.into_iter().filter(|a| !r.silenciada(&a.regra, f.agora)).collect();
-    if !falam.is_empty() {
-        canais::manda(casa, &falam).await?;
-    }
-    Ok(())
+    canais::entrega(casa).await
 }
 
 const LISTA: &str = "select coalesce(jsonb_agg(to_jsonb(x)), '[]') from ( \
     select i.id, i.regra, i.nivel, i.titulo, i.titulo_publico, i.texto, i.recurso, i.erro_id, i.abriu_em, i.visto_em, i.fechou_em, i.assumido_em, \
-      u.nome as assumido_por, i.publico, i.versao, \
+      u.nome as assumido_por, i.viu_em, w.nome as viu_por, i.publico, i.versao, \
       (select jsonb_build_object('titulo', e.titulo, 'onde', e.onde, 'origem', e.origem) from plataforma_erros e where e.id = i.erro_id) as erro, \
       (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'quando', n.quando, 'quem', q.nome, 'situacao', n.situacao, \
          'texto', n.texto, 'publico', n.publico) order by n.quando desc, n.id desc), '[]') from plataforma_incidentes_notas n \
          left join plataforma_usuarios q on q.id = n.usuario_id where n.incidente_id = i.id) as notas \
     from plataforma_incidentes i left join plataforma_usuarios u on u.id = i.assumido_por \
+      left join plataforma_usuarios w on w.id = i.viu_por \
     where ($1::uuid is null or i.id = $1) order by i.fechou_em is not null, i.nivel, i.abriu_em desc limit 100) x";
 
 pub async fn incidentes(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
@@ -460,8 +513,8 @@ pub async fn abre(
     let id = n.id.unwrap_or_else(novo_id);
     let mut tx = casa.tx().await?;
     let fez = sqlx::query(
-        "insert into plataforma_incidentes (id, regra, chave, nivel, titulo, texto, publico, assumido_em, assumido_por) \
-         values ($1, 'manual', $1::text, $2, $3, $4, $5, now(), $6) on conflict (id) do nothing",
+        "insert into plataforma_incidentes (id, regra, chave, nivel, titulo, texto, publico, assumido_em, assumido_por, viu_em, viu_por) \
+         values ($1, 'manual', $1::text, $2, $3, $4, $5, now(), $6, now(), $6) on conflict (id) do nothing",
     )
     .bind(id)
     .bind(&n.nivel)
@@ -512,6 +565,9 @@ async fn poe_nota(
 pub struct MudaIncidente {
     versao: i32,
     assumir: Option<bool>,
+    /// A pessoa soube. Não é cuidar dele: só faz o aviso parar de insistir.
+    #[serde(default)]
+    vi: bool,
     publico: Option<bool>,
     /// O que as clínicas leem na página de situação.
     titulo: Option<String>,
@@ -540,7 +596,9 @@ pub async fn muda(
     let titulo: Option<String> = sqlx::query_scalar(
         "update plataforma_incidentes set versao = versao + 1, publico = coalesce($3, publico), titulo_publico = coalesce($6, titulo_publico), \
            assumido_em = case $4 when true then now() when false then null else assumido_em end, \
-           assumido_por = case $4 when true then $5 when false then null else assumido_por end \
+           assumido_por = case $4 when true then $5 when false then null else assumido_por end, \
+           viu_em = case when $7 or $4 then coalesce(viu_em, now()) else viu_em end, \
+           viu_por = case when $7 or $4 then coalesce(viu_por, $5) else viu_por end \
          where id = $1 and versao = $2 returning titulo",
     )
     .bind(id)
@@ -549,6 +607,7 @@ pub async fn muda(
     .bind(m.assumir)
     .bind(q.id)
     .bind(para_fora)
+    .bind(m.vi)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(titulo) = titulo else {
@@ -563,6 +622,7 @@ pub async fn muda(
         (Some(true), _) => "publicou_incidente",
         (Some(false), _) => "recolheu_incidente",
         (_, Some(false)) => "largou_incidente",
+        (None, None) if m.vi => "viu_incidente",
         _ => "assumiu_incidente",
     };
     historia(&mut tx, &q, acao, None, json!({ "titulo": titulo, "incidente": id })).await?;

@@ -13,12 +13,17 @@ use axum::{
 use nucleo::{
     App, Erro, Resposta,
     auditoria::registra_de,
+    banco::Tx,
     clinica::{Clinica, DoEndereco},
-    novo_id, seguro,
+    limites, novo_id, seguro,
     sessao::{Quem, novo_token},
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use std::{
+    sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
+};
 use uuid::Uuid;
 
 use crate::{
@@ -27,8 +32,29 @@ use crate::{
 };
 
 const ONLINE: &str = "agendamento_online";
-/// Fichas que o site cria por hora. Passou disto não é gente: a página manda ligar.
-const POR_HORA: i64 = 30;
+/// Fichas que o site cria por hora, de todo mundo junto: protege a agenda de quem troca de rede a cada pedido.
+const POR_HORA: i64 = 60;
+/// E de uma rede só. Uma família, uma empresa ou o celular de uma operadora inteira cabem; um programa, não.
+const POR_REDE: u32 = 10;
+/// A mesma frase para todos: se ela mudasse para quem já é paciente, contaria a um estranho quem se trata ali.
+const CHEIO: &str = "Muita gente marcando agora. Se você já é paciente, a clínica recebe o seu pedido e chama você. Se é a \
+    primeira vez, tente daqui a uma hora ou fale com a clínica.";
+
+/// As fichas que cada rede criou em cada clínica, na hora que corre. Fica só na memória, e some com a hora.
+static DAS_REDES: Mutex<Vec<(Uuid, String, Instant)>> = Mutex::new(Vec::new());
+const HORA: Duration = Duration::from_hours(1);
+
+/// Ainda cabe uma ficha desta rede? Com `conta`, ela fica anotada.
+fn cabe_da_rede(clinica: Uuid, rede: Option<&str>, conta: bool) -> bool {
+    let Some(rede) = rede else { return true };
+    let mut l = DAS_REDES.lock().unwrap_or_else(PoisonError::into_inner);
+    l.retain(|x| x.2.elapsed() < HORA);
+    let foram = l.iter().filter(|x| x.0 == clinica && x.1 == rede).count();
+    if conta {
+        l.push((clinica, rede.to_owned(), Instant::now()));
+    }
+    foram < POR_REDE as usize
+}
 
 pub async fn trecho(State(app): State<App>, Quem(s): Quem, h: HeaderMap) -> Resposta<Json<Value>> {
     entra(&app, &s).await?;
@@ -113,7 +139,12 @@ pub async fn mostra(State(app): State<App>, DoEndereco(c): DoEndereco) -> Respos
     Ok(if aberto(&app, &c).await? { pagina(&c, &Veio::default(), None, StatusCode::OK) } else { fechada(&c) })
 }
 
-pub async fn comeca(State(app): State<App>, DoEndereco(c): DoEndereco, corpo: String) -> Resposta<Response> {
+pub async fn comeca(
+    State(app): State<App>,
+    DoEndereco(c): DoEndereco,
+    h: HeaderMap,
+    corpo: String,
+) -> Resposta<Response> {
     if !aberto(&app, &c).await? {
         return Ok(fechada(&c));
     }
@@ -124,7 +155,7 @@ pub async fn comeca(State(app): State<App>, DoEndereco(c): DoEndereco, corpo: St
         .and_then(|u| Query::try_from_uri(&u).ok())
         .map(|Query(v)| v)
         .unwrap_or_default();
-    match entra_pelo_site(&app, &c, &v).await {
+    match entra_pelo_site(&app, &c, &v, limites::rede(&h).as_deref()).await {
         Ok(segredo) => Ok(Redirect::to(&format!("/p#{segredo}")).into_response()),
         Err(Erro::Invalido { mensagem, .. } | Erro::Conflito { mensagem, .. }) => {
             Ok(pagina(&c, &v, Some(&mensagem), StatusCode::UNPROCESSABLE_ENTITY))
@@ -133,7 +164,31 @@ pub async fn comeca(State(app): State<App>, DoEndereco(c): DoEndereco, corpo: St
     }
 }
 
-async fn entra_pelo_site(app: &App, c: &Clinica, v: &Veio) -> Resposta<String> {
+/// A página encheu e quem chegou já tem ficha: a recepção recebe o pedido, uma vez por dia. Devolve nada, e a página diz o
+/// mesmo a quem não tem.
+async fn pede_a_recepcao(tx: &mut Tx, c: &Clinica, campos: &Map<String, Value>, dono: Uuid) -> Resposta<()> {
+    sqlx::query(
+        "with p as (select p.id from pacientes p where p.junto_de is null and sem_acento(p.nome) = sem_acento($2) \
+               and p.nascimento = $4::date and fim_do_telefone(p.telefone) = fim_do_telefone($3) \
+               and not exists (select 1 from tarefas t where t.paciente_id = p.id and t.texto = $6 and t.criada_em > now() - interval '1 day') \
+               order by p.criado_em limit 1), \
+             t as (insert into tarefas (clinica_id, id, texto, de, para_cargo, paciente_id) \
+               select $1, $5, $6, $7, 'Recepcao', p.id from p returning id, versao) \
+         select count(avisa('tarefa', t.id, t.versao)) from t",
+    )
+    .bind(c.id)
+    .bind(campos["nome"].as_str())
+    .bind(campos["telefone"].as_str())
+    .bind(campos["nascimento"].as_str())
+    .bind(novo_id())
+    .bind("Quis marcar pelo site e a página estava cheia. Ligue para marcar.")
+    .bind(dono)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn entra_pelo_site(app: &App, c: &Clinica, v: &Veio, rede: Option<&str>) -> Resposta<String> {
     if !v.site.is_empty() {
         return Err(Erro::invalido("nao_deu", "Não deu para continuar. Fale com a clínica."));
     }
@@ -166,9 +221,15 @@ async fn entra_pelo_site(app: &App, c: &Clinica, v: &Veio) -> Resposta<String> {
     let paciente = if let Some(id) = dele {
         id
     } else {
-        if na_hora >= POR_HORA {
-            return Err(Erro::conflito("muita_gente", "Muita gente marcando agora. Fale com a clínica."));
+        if na_hora >= POR_HORA || !cabe_da_rede(c.id, rede, false) {
+            // Aviso da casa, e não passo do paciente: não há o que desfazer.
+            drop(tx);
+            let mut tx = app.tx_da_clinica(c.id).await?;
+            pede_a_recepcao(&mut tx, c, &campos, dono).await?;
+            tx.commit().await?;
+            return Err(Erro::conflito("muita_gente", CHEIO));
         }
+        cabe_da_rede(c.id, rede, true);
         let id = novo_id();
         registra_de(&mut tx, c.id, None, "criou_pelo_site", "paciente", Some(id), None).await?;
         sqlx::query(

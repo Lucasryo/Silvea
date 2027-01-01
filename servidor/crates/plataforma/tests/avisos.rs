@@ -256,6 +256,8 @@ async fn quem_parou_no_pagamento_recebe_o_caminho_de_volta(dono: PgPool) {
     assert_eq!(na_dela("/eu/email/link", prova.clone()).await.0, S::NO_CONTENT);
     assert_eq!(codigo(&na_dela("/eu/email/link", prova).await.1), "link_vencido", "serve uma vez");
     let corpo = json!({ "plano": "essencial", "termos": comum::versao_dos_termos() });
+    c.roda("insert into assinatura_notas (clinica_id, documento, nome, cep, endereco, numero, bairro, cidade, uf) \
+        select id, '52998224725', 'Lia Prado', '01310100', 'Avenida Paulista', '1000', 'Bela Vista', 'São Paulo', 'SP' from clinicas where slug = 'quintal'").await;
     let (st, v) = na_dela("/assinatura/pagar", corpo).await;
     assert_eq!(st, S::OK, "{v}");
     s.paga(v["ir"].as_str().unwrap().rsplit('/').next().unwrap());
@@ -263,6 +265,75 @@ async fn quem_parou_no_pagamento_recebe_o_caminho_de_volta(dono: PgPool) {
     let m = c.chega_uma(LIA, "boas-vindas").await;
     assert!(m.contains("http://quintal.localhost:8081") && !m.contains("#prova="), "já confirmou: {m}");
     c.nada("o último lembrete não sai para quem pagou").await;
+}
+
+/// As cartas dos primeiros dias: no dia certo, no passo certo, só para quem abriu, e param quando ela pede.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn as_cartas_dos_primeiros_dias_seguem_a_clinica(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let lia = abre_pelo_convite(&c, 30, "quintal").await;
+    c.chega_uma(LIA, "boas-vindas").await;
+    // De manhã na clínica, seja que horas forem: o relógio dela é que anda.
+    let no_dia = async |dia: i32, mais: &str| {
+        c.roda(&format!(
+            "update clinicas set fuso = (select name from pg_timezone_names where name ~ '^Etc/GMT[+-]' \
+               and extract(hour from now() at time zone name) between 9 and 11 order by name limit 1) where slug = 'quintal'; \
+             update primeiros_passos p set aberta_em = now() - interval '{dia} days' from clinicas k where k.id = p.clinica_id and k.slug = 'quintal'; {mais}"
+        ))
+        .await;
+        c.roda("select prepara_cartas_da_chegada()").await;
+    };
+    no_dia(0, "").await;
+    c.nada("no próprio dia já foram as boas-vindas").await;
+    no_dia(1, "").await;
+    let m = c.chega_uma(LIA, "continuar").await;
+    assert!(m.contains("http://quintal.localhost:8081/comecar/salas"), "cai no passo em que parou: {m}");
+    assert!(!m.contains("Quintal Verde") && !m.contains("Lia"), "sem nome de ninguém: {m}");
+    no_dia(1, "").await;
+    c.nada("uma vez só").await;
+    no_dia(3, "").await;
+    assert!(c.chega_uma(LIA, "ajuda").await.contains("Travou em alguma coisa?"));
+    // A da semana espera a prova do endereço.
+    no_dia(7, "").await;
+    c.nada("e-mail sem prova não recebe a da semana").await;
+    c.roda("insert into emails_confirmados (clinica_id, usuario_id, email) select clinica_id, id, email from usuarios where email = 'lia@quintal.exemplo'").await;
+    no_dia(7, "").await;
+    let (_, _, crua) = {
+        c.roda("update correio_avisos set proxima_em = now() where situacao = 'espera'").await;
+        while plataforma::manda_ja(&c.b.app).await.unwrap() > 0 {}
+        let (para, m) = c.correio.tira().remove(0);
+        (para, qual(&m), m)
+    };
+    assert_eq!(qual(&crua), "semana");
+    let i = crua.find("/#cartas=").unwrap() + 9;
+    let corpo = json!({ "token": &crua[i..i + 64] });
+    let _ = lia;
+    let (st, _, v) = c.b.pede_cru("quintal", None, "POST", "/cartas/parar", Some(corpo)).await;
+    assert_eq!(st, S::NO_CONTENT, "{v}");
+    no_dia(30, "").await;
+    c.nada("pediu para parar, parou").await;
+}
+
+/// A carta que perdeu o sentido não sai: quem marcou o primeiro horário não lê que travou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_carta_de_quem_travou_nao_vai_para_quem_andou(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    abre_pelo_convite(&c, 30, "quintal").await;
+    c.chega_uma(LIA, "boas-vindas").await;
+    c.roda("insert into correio_avisos (clinica_id, tipo, usuario_id, email, chave, vale_ate) \
+        select clinica_id, 'chegada_3', id, email, 'teste', now() + interval '1 hour' from usuarios where email = 'lia@quintal.exemplo'; \
+        insert into pacientes (clinica_id, id, nome) select id, id, 'Nair' from clinicas where slug = 'quintal'; \
+        insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, criado_por) \
+          select k.id, k.id, k.id, p.id, t.id, now() + interval '1 day', now() + interval '25 hours', u.id from clinicas k \
+            join profissionais p on p.clinica_id = k.id join usuarios u on u.clinica_id = k.id \
+            join lateral (select id from tipos_atendimento t where t.clinica_id = k.id limit 1) t on true where k.slug = 'quintal'")
+        .await;
+    c.nada("já há horário na agenda").await;
+    assert_eq!(
+        c.conta("select count(*) from correio_avisos where tipo = 'chegada_3' and situacao = 'desistiu'")
+            .await,
+        1
+    );
 }
 
 /// O primeiro lembrete ainda sai com 24h30 de vida: só o de três dias se despede.
@@ -809,6 +880,53 @@ async fn o_limite_do_dia_nunca_segura_a_seguranca(dono: PgPool) {
     c.chega_uma("recepcao@lumiar.exemplo", "senha-trocada").await;
     c.roda("update correio_avisos set saiu_em = now() - interval '2 days' where tipo = 'recibo'").await;
     c.chega_uma(NAIR, "marcada").await;
+}
+
+/// Uma clínica que manda muito gasta a parte dela, e não a das vizinhas. O que é da compra não espera o dia virar.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn uma_clinica_nao_gasta_os_emails_das_outras(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let ja = |n: usize, quantos: u8| {
+        format!(
+            "insert into correio_avisos (clinica_id, tipo, alvo_id, chave, situacao, vale_ate, saiu_em) \
+             select '{}', 'recibo', gen_random_uuid(), gen_random_uuid()::text, 'saiu', now() + interval '1 day', now() from generate_series(1, {quantos})",
+            c.b.casas[n].id
+        )
+    };
+    c.roda("delete from correio_avisos").await;
+    c.roda(
+        "insert into correio_avisos (clinica_id, tipo, alvo_id, chave, vale_ate, proxima_em) \
+           select k.id, 'recibo', gen_random_uuid(), 'r' || n, now() + interval '1 day', now() - interval '1 hour' \
+           from clinicas k cross join generate_series(1, 30) n; \
+         insert into correio_avisos (clinica_id, tipo, usuario_id, email, chave, vale_ate, proxima_em) \
+           select distinct on (clinica_id) clinica_id, 'plano', id, email, 'p', now() + interval '1 day', now() from usuarios order by clinica_id, id",
+    )
+    .await;
+    c.roda(&ja(0, 15)).await;
+    let sai = async |cabem: i32| {
+        let mut l: Vec<(String, String, i64)> = sqlx::query_as(
+            "select k.slug::text, v.tipo, count(*) from avisos_na_vez($1, 50) v join clinicas k on k.id = v.clinica group by 1, 2",
+        )
+        .bind(cabem)
+        .fetch_all(&c.b.dono)
+        .await
+        .unwrap();
+        l.sort();
+        l
+    };
+    let (a, v) = (c.b.casas[0].slug.to_string(), c.b.casas[1].slug.to_string());
+    // Cabem quatro: os dois da compra, e depois a vizinha, que ainda não mandou nada.
+    let plano = "plano".to_owned();
+    let mut certo =
+        vec![(a.clone(), plano.clone(), 1), (v.clone(), plano.clone(), 1), (v.clone(), "recibo".into(), 2)];
+    certo.sort();
+    assert_eq!(sai(4).await, certo);
+    // Sem aperto, cada uma até a sua parte: esta já tinha mandado 15 de 20.
+    c.roda("update correio_avisos set proxima_em = now() - interval '1 hour' where situacao = 'espera' and tipo = 'recibo'").await;
+    c.roda("update correio_avisos set situacao = 'saiu', saiu_em = now() where tipo = 'plano'").await;
+    let mut certo = vec![(a, "recibo".to_owned(), 5), (v, "recibo".to_owned(), 20)];
+    certo.sort();
+    assert_eq!(sai(100).await, certo);
 }
 
 /// Esqueceu o endereço da clínica: ele chega no e-mail de quem entra, e a página não diz se o e-mail existe.

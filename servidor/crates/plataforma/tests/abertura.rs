@@ -224,6 +224,7 @@ async fn convite_so_vale_o_que_diz(dono: PgPool) {
         ("slug", json!("Horta Nova"), "slug_invalido"),
         ("area", json!("medica"), "falta_conselho"),
         ("senha", json!("curta"), "senha_fraca"),
+        ("senha", json!("Lia Prado 2026"), "senha_fraca"),
         ("pin", json!("12a4"), "pin_invalido"),
         ("registro", json!({ "conselho": "CRM", "numero": "1", "uf": "SP" }), "falta_conselho"),
         ("atende", json!(false), "sem_quem_atende"),
@@ -248,7 +249,16 @@ async fn convite_so_vale_o_que_diz(dono: PgPool) {
 async fn a_porta_nasce_fechada_e_cada_um_no_seu_endereco(dono: PgPool) {
     let b = banca(dono).await;
     let (st, v) = fora(&b, "/abertura/comeco", json!({})).await;
-    assert_eq!((st, &v), (S::OK, &json!({ "porta": "fechada" })), "sem visita nem lista de profissões");
+    assert_eq!((st, &v["porta"], &v["visita"]), (S::OK, &json!("fechada"), &Value::Null), "sem visita: {v}");
+    let areas: Vec<&str> = v["areas"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect();
+    assert_eq!(
+        (areas, &v["whatsapp"]),
+        (vec!["medica"], &Value::Null),
+        "diz o que se vende, e ainda não há número"
+    );
+    sqlx::query("update silvea_dados set whatsapp = '5511900000000'").execute(&b.dono).await.unwrap();
+    let (_, v) = fora(&b, "/abertura/comeco", json!({})).await;
+    assert_eq!(v["whatsapp"], "5511900000000", "porta fechada leva à conversa");
     // A abertura só existe em `abrir`, e em `abrir` não existe mais nada.
     for casa in ["lumiar", "painel", "nada"] {
         assert_eq!(
@@ -273,7 +283,7 @@ async fn a_porta_nasce_fechada_e_cada_um_no_seu_endereco(dono: PgPool) {
 
     // Só o dono mexe na porta.
     let t = entra(&b).await;
-    let abre = |porta: &str, versao: i32, por_dia: i16| json!({ "porta": porta, "plano": "essencial", "teste_dias": 14, "por_dia": por_dia, "versao": versao });
+    let abre = |porta: &str, versao: i32, por_dia: i16| json!({ "porta": porta, "plano": "essencial", "teste_dias": 14, "por_dia": por_dia, "areas": ["nutricao"], "versao": versao });
     sqlx::query("update plataforma_usuarios set papel = 'atendimento'").execute(&b.dono).await.unwrap();
     assert_eq!(
         painel(&b, &t, "PUT", "/plataforma/abertura/porta", Some(abre("aberta", 1, 1))).await.0,
@@ -523,7 +533,7 @@ async fn o_plano_escolhido_no_site_e_o_que_a_clinica_recebe(dono: PgPool) {
     .await
     .unwrap();
     sqlx::query(
-        "update abertura_porta set porta = 'aberta', plano_id = 'clinica', por_dia = 9, teste_dias = 7",
+        "update abertura_porta set porta = 'aberta', plano_id = 'clinica', por_dia = 9, teste_dias = 7, areas = '{nutricao}'",
     )
     .execute(&b.dono)
     .await
@@ -565,6 +575,228 @@ async fn o_plano_escolhido_no_site_e_o_que_a_clinica_recebe(dono: PgPool) {
         let (_, v) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
         assert_eq!(v["convites"][0]["plano"], json!(sai));
     }
+}
+
+fn de_medico(visita: &Value, slug: &str, n: u64) -> Value {
+    let f = com(ficha(visita, slug), "area", json!("medica"));
+    com(com(f, "registro", json!({ "conselho": "CRM", "numero": "1", "uf": "SP" })), "conta", json!(n))
+}
+/// Chega sem convite, faz a conta do aparelho e cria.
+async fn chega(b: &Banca, slug: &str) -> (S, Value) {
+    zera(b).await;
+    let (_, v) = fora(b, "/abertura/comeco", json!({})).await;
+    if v["porta"] != "aberta" {
+        return (S::CONFLICT, v);
+    }
+    fora(b, "/abertura/criar", de_medico(&v["visita"], slug, acha_a_conta(&v["enigma"]["sal"]))).await
+}
+
+/// A venda começa pela médica. Convite continua abrindo qualquer uma.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_porta_so_vende_as_profissoes_que_o_painel_escolheu(dono: PgPool) {
+    let b = banca(dono).await;
+    let t = entra(&b).await;
+    let porta = |areas: Value, versao: i32| json!({ "porta": "aberta", "plano": "essencial", "teste_dias": 14, "por_dia": 9, "areas": areas, "versao": versao });
+    let poe = async |areas: Value, versao: i32| {
+        painel(&b, &t, "PUT", "/plataforma/abertura/porta", Some(porta(areas, versao))).await
+    };
+    for errado in [json!([]), json!(["medica", "astrologia"])] {
+        assert_eq!(codigo(&poe(errado, 1).await.1), "area_desconhecida");
+    }
+    assert_eq!(poe(Value::Null, 1).await.0, S::NO_CONTENT, "sem dizer, fica como estava");
+    let (_, v) = fora(&b, "/abertura/comeco", json!({})).await;
+    let ids = |v: &Value| -> Vec<String> {
+        v["areas"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap().into()).collect()
+    };
+    assert_eq!(ids(&v), ["medica"]);
+    let n = acha_a_conta(&v["enigma"]["sal"]);
+    let (st, r) =
+        fora(&b, "/abertura/criar", com(ficha(&v["visita"], "horta-nova"), "conta", json!(n))).await;
+    assert_eq!(
+        (st, codigo(&r)),
+        (S::UNPROCESSABLE_ENTITY, "area_fechada"),
+        "a tela escondeu, e o servidor recusa"
+    );
+    let pedido = json!({ "visita": v["visita"], "nome": "Lia Prado", "telefone": "(11) 90000-0000", "clinica": "Horta", "area": "nutricao", "conta": n });
+    assert_eq!(codigo(&fora(&b, "/abertura/pedido", pedido).await.1), "area_fechada");
+    let (st, r) = fora(&b, "/abertura/criar", de_medico(&v["visita"], "lumiar-norte", n)).await;
+    assert_eq!(st, S::CREATED, "{r}");
+
+    let c = convida(&b, &t, json!({})).await;
+    let (_, v) = fora(&b, "/abertura/comeco", json!({ "convite": c["segredo"] })).await;
+    assert_eq!(ids(&v).len(), nucleo::areas::AREAS.len());
+    let (st, r) = fora(&b, "/abertura/criar", ficha(&v["visita"], "horta-nova")).await;
+    assert_eq!(st, S::CREATED, "{r}");
+
+    assert_eq!(poe(json!(["nutricao", "medica"]), 2).await.0, S::NO_CONTENT);
+    let (_, v) = fora(&b, "/abertura/comeco", json!({})).await;
+    assert_eq!(ids(&v), ["medica", "nutricao"], "na ordem da lista, e na hora");
+}
+
+/// Quem abre e não paga não gasta a vez de quem paga, e a porta que parou sozinha diz por quê.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_nao_paga_nao_gasta_o_limite_do_dia(dono: PgPool) {
+    let b = banca(dono).await;
+    let t = entra(&b).await;
+    let s = comum::stripe::Stripe::liga().await;
+    s.guarda(&b).await;
+    sqlx::query("update planos set preco = 10000").execute(&b.dono).await.unwrap();
+    sqlx::query(
+        "update abertura_porta set porta = 'aberta', plano_id = 'essencial', por_dia = 2, teste_dias = 0",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let ve = async || painel(&b, &t, "GET", "/plataforma/abertura", None).await.1["porta"].clone();
+    for slug in ["casa-um", "casa-dois", "casa-tres"] {
+        let (st, v) = chega(&b, slug).await;
+        assert_eq!(st, S::CREATED, "{v}");
+    }
+    let p = ve().await;
+    assert_eq!(
+        (&p["parou"], &p["hoje"]),
+        (&Value::Null, &json!({ "contam": 0, "sem_pagar": 3, "sem_pagar_ate": 20 })),
+        "{p}"
+    );
+    let paga = async |slug: &'static str| {
+        sqlx::query("update contratos k set a_pagar = false, situacao = 'ativa' from clinicas c where c.id = k.clinica_id and c.slug = $1")
+            .bind(slug).execute(&b.dono).await.unwrap();
+    };
+    paga("casa-um").await;
+    assert_eq!(chega(&b, "casa-quatro").await.0, S::CREATED);
+    paga("casa-dois").await;
+    assert_eq!(chega(&b, "casa-cinco").await.1["porta"], "fila", "duas pagaram: o dia encheu");
+    let p = ve().await;
+    assert_eq!(
+        (&p["porta"], &p["parou"]),
+        (&json!("aberta"), &json!("dia_cheio")),
+        "ela diz as duas coisas: {p}"
+    );
+    let (_, v) = painel(&b, &t, "GET", "/plataforma/venda", None).await;
+    assert_eq!(v["porta"]["parou"], "dia_cheio", "{v}");
+
+    // Mas ninguém abre sem fim: muitas sem pagar param a porta também.
+    sqlx::query("update abertura_porta set por_dia = 9").execute(&b.dono).await.unwrap();
+    assert_eq!(ve().await["parou"], Value::Null);
+    for sql in [
+        "insert into clinicas (id, slug, nome) select gen_random_uuid(), 'serie-' || n, 'Série' from generate_series(1, 45) n",
+        "insert into contratos (clinica_id, plano_id, responsavel, a_pagar, situacao, aviso, desde) select id, 'essencial', 'Alguém', true, 'suspensa', 'Falta pagar', now()::date from clinicas where slug like 'serie-%'",
+        "insert into abertura_visitas (id, resumo, passo, clinica_id) select gen_random_uuid(), decode(md5(slug) || md5(slug), 'hex'), 6, id from clinicas where slug like 'serie-%'",
+    ] {
+        sqlx::query(sql).execute(&b.dono).await.unwrap();
+    }
+    assert_eq!(ve().await["parou"], "muitas_sem_pagar");
+    sqlx::query("update planos set preco = 0").execute(&b.dono).await.unwrap();
+    assert_eq!(ve().await["parou"], "sem_como_pagar");
+}
+
+/// O endereço de quem criou e nunca pagou avisa uma semana antes, e só então fica livre.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn endereco_de_quem_nunca_pagou_fica_livre_com_aviso(dono: PgPool) {
+    let b = banca(dono).await;
+    let t = entra(&b).await;
+    let s = comum::stripe::Stripe::liga().await;
+    s.guarda(&b).await;
+    sqlx::query("update planos set preco = 10000").execute(&b.dono).await.unwrap();
+    sqlx::query(
+        "update abertura_porta set porta = 'aberta', plano_id = 'essencial', por_dia = 9, teste_dias = 0",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    for slug in ["casa-um", "casa-dois"] {
+        assert_eq!(chega(&b, slug).await.0, S::CREATED);
+    }
+    let volta = async || plataforma::cobra_ja(&b.app).await.unwrap();
+    let passa = async |sql: &'static str| sqlx::query(sql).execute(&b.dono).await.unwrap();
+    let cartas = async || conta(&b, "select count(*) from correio_avisos where tipo = 'endereco_vai'").await;
+    passa("update abertura_visitas set mexida_em = now() - interval '15 days'").await;
+    volta().await;
+    assert_eq!(cartas().await, 0, "sem correio ninguém seria avisado: nada anda");
+    passa("insert into plataforma_provedores (id, ligado, campos, segredo) values ('email', true, '{}', '\\x00') on conflict (id) do update set ligado = true").await;
+    volta().await;
+    assert_eq!(cartas().await, 2);
+    assert_eq!(
+        conta(&b, "select count(*) from abertura_visitas where solta_em is not null and soltou_em is null")
+            .await,
+        2
+    );
+    volta().await;
+    assert_eq!(
+        (cartas().await, conta(&b, "select count(*) from clinicas where slug like 'casa-%'").await),
+        (2, 2),
+        "uma carta só, e ainda guardado"
+    );
+    // Uma pagou nesse meio tempo.
+    passa("update contratos k set a_pagar = false, situacao = 'ativa' from clinicas c where c.id = k.clinica_id and c.slug = 'casa-dois'").await;
+    passa("update abertura_visitas set solta_em = (now() at time zone 'America/Sao_Paulo')::date").await;
+    volta().await;
+    assert_eq!(conta(&b, "select count(*) from clinicas where slug = 'casa-um'").await, 0);
+    assert_eq!(
+        conta(&b, "select count(*) from clinicas where slug = 'casa-dois'").await,
+        1,
+        "quem pagou fica"
+    );
+    let (_, v) = painel(&b, &t, "GET", "/plataforma/historico", None).await;
+    let h = v["itens"].as_array().unwrap().iter().find(|i| i["acao"] == "soltou_endereco").unwrap();
+    assert_eq!(h["detalhe"]["slug"], "casa-um");
+    assert_eq!(chega(&b, "casa-um").await.0, S::CREATED, "outra pessoa pode usar");
+}
+
+/// Deixa o e-mail, e só ele: com aceite, uma vez por profissão, e quem cuida do painel tira quando pedem.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn avise_quando_abrir_guarda_so_email_e_profissao(dono: PgPool) {
+    let b = banca(dono).await;
+    let t = entra(&b).await;
+    let quer =
+        |email: &str, area: &str, aceito: bool| json!({ "email": email, "area": area, "aceito": aceito });
+    for (c, cod) in [
+        (quer("lia@horta.exemplo", "nutricao", false), "falta_aceite"),
+        (quer("sem arroba", "nutricao", true), "email_invalido"),
+        (quer("lia@horta.exemplo", "astrologia", true), "area_desconhecida"),
+    ] {
+        assert_eq!(codigo(&fora(&b, "/interesse", c).await.1), cod);
+    }
+    assert_eq!(conta(&b, "select count(*) from abertura_interesses").await, 0, "sem aceite nada fica");
+    for e in ["Lia@horta.exemplo", "lia@horta.exemplo", "inara@ipe.exemplo"] {
+        assert_eq!(
+            fora(&b, "/interesse", quer(e, "nutricao", true)).await,
+            (S::ACCEPTED, Value::Null),
+            "a resposta não conta quem já estava"
+        );
+    }
+    let no_site = b
+        .pede_cru("lumiar", None, "POST", "/interesse", Some(quer("inara@ipe.exemplo", "nutricao", true)))
+        .await
+        .0;
+    assert_eq!(no_site, S::ACCEPTED, "o site não mora em `abrir`");
+    assert_eq!(b.pede_cru("painel", Some(&t), "POST", "/interesse", Some(json!({}))).await.0, S::NOT_FOUND);
+    let (_, v) = painel(&b, &t, "GET", "/plataforma/abertura", None).await;
+    assert_eq!(v["interesses"], json!({ "nutricao": 2 }));
+    let (_, v) = painel(&b, &t, "GET", "/plataforma/abertura/interesses", None).await;
+    let mut campos: Vec<&String> = v["itens"][0].as_object().unwrap().keys().collect();
+    campos.sort();
+    assert_eq!(campos, ["area", "em", "email", "id"]);
+    let rota = format!("/plataforma/abertura/interesses/{}", v["itens"][0]["id"].as_str().unwrap());
+    assert_eq!(painel(&b, &t, "DELETE", &rota, None).await.0, S::NO_CONTENT);
+    assert_eq!(painel(&b, &t, "DELETE", &rota, None).await.0, S::NOT_FOUND);
+    let (_, h) = painel(&b, &t, "GET", "/plataforma/historico", None).await;
+    assert!(!h.to_string().contains("exemplo\""), "o e-mail apagado não fica no histórico");
+    let mut tx = b.app.tx_da_clinica(b.casas[0].id).await.unwrap();
+    assert!(
+        sqlx::query("select 1 from abertura_interesses").execute(&mut *tx).await.is_err(),
+        "clínica nenhuma vê a lista"
+    );
+    drop(tx);
+    // Quem só lê o painel não vê e-mail de ninguém.
+    sqlx::query("update plataforma_usuarios set papel = 'leitura'").execute(&b.dono).await.unwrap();
+    assert_eq!(painel(&b, &t, "GET", "/plataforma/abertura/interesses", None).await.0, S::FORBIDDEN);
+    zera(&b).await;
+    let mut ultima = S::OK;
+    for _ in 0..7 {
+        ultima = fora(&b, "/interesse", quer("a@b.exemplo", "fono", true)).await.0;
+    }
+    assert!(ultima == S::TOO_MANY_REQUESTS || ultima == S::UNPROCESSABLE_ENTITY, "{ultima}");
 }
 
 /// Os termos mudaram depois do aceite: quem cuida do sistema lê o que mudou, aceita uma vez, e fica escrito.
@@ -625,4 +857,67 @@ async fn a_segunda_pessoa_faz_a_clinica_ter_equipe(dono: PgPool) {
     let (st, _, r) = b.pede_cru("horta-nova", Some(&cookie), "POST", "/equipe", Some(nair)).await;
     assert_eq!(st, S::CREATED, "{r}");
     assert_eq!(jeito().await, "equipe");
+}
+
+/// As três respostas entram com a clínica, e tudo o que a tela pede antes do pagamento passa antes do pagamento.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_se_diz_antes_de_pagar_fica_guardado(dono: PgPool) {
+    let b = banca(dono).await;
+    let t = entra(&b).await;
+    let c = convida(&b, &t, json!({})).await;
+    let visita = comeca(&b, &c).await;
+    let f = ficha(&visita, "casa-nova");
+    // Só ele trabalha e a clínica é de equipe: as duas coisas não podem ser verdade.
+    let torta = json!({ "com": "equipe", "recebe": "particular", "vem": "agora" });
+    let (st, r) = fora(&b, "/abertura/criar", com(f.clone(), "chegada", torta)).await;
+    assert_eq!((st, codigo(&r)), (S::UNPROCESSABLE_ENTITY, "resposta_desconhecida"));
+    let certa = json!({ "com": "sozinho", "recebe": "os_dois", "vem": "sistema" });
+    let (st, r) = fora(&b, "/abertura/criar", com(f, "chegada", certa)).await;
+    assert_eq!(st, S::CREATED, "{r}");
+    sqlx::query("update contratos k set a_pagar = true, situacao = 'suspensa', aviso = 'Falta pagar' from clinicas c where c.id = k.clinica_id and c.slug = 'casa-nova'")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+
+    let (st, h, _) =
+        b.pede_cru("casa-nova", None, "POST", "/entrar/chegada", Some(json!({ "passe": r["passe"] }))).await;
+    assert_eq!(st, S::NO_CONTENT);
+    let cookie = h[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned();
+    let pede = async |metodo: &str, rota: &str, c: Option<Value>| {
+        let (st, _, v) = b.pede_cru("casa-nova", Some(&cookie), metodo, rota, c).await;
+        (st, v)
+    };
+    let (_, v) = pede("GET", "/primeiros-passos", None).await;
+    assert_eq!(
+        (&v["com"], &v["recebe"], &v["vem"]),
+        (&json!("sozinho"), &json!("os_dois"), &json!("sistema")),
+        "{v}"
+    );
+    let nota = json!({ "documento": "529.982.247-25", "nome": "Lia Prado", "cep": "69010-001", "endereco": "Avenida Sete de Setembro", "numero": "1000", "bairro": "Centro", "cidade": "Manaus", "uf": "AM" });
+    let (st, v) = pede("PUT", "/assinatura/nota", Some(nota)).await;
+    assert_eq!(st, S::OK, "sem a nota não se paga, e ela se diz antes: {v}");
+    let c = json!({ "email": "lia@certo.exemplo", "senha": "uma frase bem comprida" });
+    let (st, v) = pede("PUT", "/assinatura/email", Some(c)).await;
+    assert_eq!(st, S::OK, "{v}");
+    // O resto continua esperando o pagamento.
+    let (st, _) = pede(
+        "POST",
+        "/equipe",
+        Some(json!({ "nome": "Bia Moura", "email": "bia@certo.exemplo", "cargo": "Recepcao" })),
+    )
+    .await;
+    assert_eq!(st, S::CONFLICT);
+    // Pagou: quem muda é só a situação, como no caminho do fornecedor, e o primeiro dia começa a contar.
+    sqlx::query("update contratos k set situacao = 'ativa' from clinicas c where c.id = k.clinica_id and c.slug = 'casa-nova'")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let (_, v) = pede("GET", "/primeiros-passos", None).await;
+    assert_eq!((&v["dia"], &v["fatos"]["marcou"]), (&json!(0), &json!(false)), "{v}");
+    // O primeiro horário já se marca na hora de Manaus, sem ninguém perguntar.
+    let fuso: String = sqlx::query_scalar("select fuso from clinicas where slug = 'casa-nova'")
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(fuso, "America/Manaus");
 }

@@ -6,6 +6,7 @@
 #import "relatorio.typ"
 #import "etiqueta.typ"
 #import "anestesia.typ"
+#import "guia.typ"
 
 #let pecas = (
   receita: clinico.receita,
@@ -29,8 +30,9 @@
   relatorio: relatorio.relatorio,
   etiquetas: etiqueta.etiquetas,
   anestesia: anestesia.anestesia,
+  guias: guia.guias,
 )
 
 // Etiqueta não tem timbre nem rodapé: a folha dela é outra.
-#show: if dados.peca.tipo == "etiquetas" { etiqueta.folha } else { folha }
+#show: if dados.peca.tipo == "etiquetas" { etiqueta.folha } else if dados.peca.tipo == "guias" { guia.folha } else { folha }
 #(pecas.at(dados.peca.tipo))(dados.peca)

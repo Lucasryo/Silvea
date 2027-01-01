@@ -1,5 +1,6 @@
 //! Atendimento: abrir, ler, salvar o rascunho, encerrar e emendar.
 
+use assinatura::{Caneta, papeis};
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao, areas,
@@ -14,7 +15,9 @@ use time::{OffsetDateTime, serde::rfc3339};
 use uuid::Uuid;
 
 use crate::{
-    leitura,
+    avisos::marca_desconhecidas,
+    catalogo, leitura,
+    papel::Registro,
     resumo::{self, Dono},
     texto::{aceita, aceita_json, tem_texto},
 };
@@ -70,7 +73,7 @@ macro_rules! tela {
             " as alergia_perguntada, ",
             crate::avisos::contadas_de!("a.paciente_id"),
             " as alergias_contadas, \
-                (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'texto', d.texto, 'autor', u.nome, \
+                (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'texto', d.texto, 'autor', coalesce(d.assinou, u.nome), \
                         'criado_em', d.criado_em) order by d.criado_em, d.id), '[]') \
                     from adendos d left join usuarios u on u.id = d.usuario_id where d.atendimento_id = a.id) as adendos, \
                 (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'situacao', r.situacao, 'cuidado', r.cuidado, 'itens', r.itens) \
@@ -84,6 +87,14 @@ macro_rules! tela {
     };
 }
 
+impl Atendimento {
+    /// A alergia que a Silvea não reconhece volta marcada, para a tela pedir que a pessoa confira.
+    async fn olha_alergias(&mut self, app: &App, s: &Sessao) -> Resposta<()> {
+        marca_desconhecidas(&mut self.alergias, &*catalogo::do_banco(app, s).await?);
+        Ok(())
+    }
+}
+
 pub async fn le(
     State(app): State<App>,
     Quem(s): Quem,
@@ -93,7 +104,7 @@ pub async fn le(
     let leitura = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
     let outra = areas::de_outra(&mut tx, &s).await?;
-    let a =
+    let mut a =
         sqlx::query_as::<_, Atendimento>(tela!("a.id = $1 and (a.profissional_id = any($4)) is not true"))
             .bind(id)
             .bind(leitura.nova)
@@ -103,6 +114,7 @@ pub async fn le(
             .await?
             .ok_or(Erro::NaoEncontrado)?;
     leitura.fecha(tx).await?;
+    a.olha_alergias(&app, &s).await?;
     Ok(Json(a))
 }
 
@@ -134,7 +146,7 @@ pub async fn abre(
     }
     let paciente = if compromisso.is_some() && e.compromisso_id.is_none() { None } else { e.paciente_id };
     // Dois comandos de propósito: quem perdeu a corrida só enxerga o que o outro abriu num comando novo.
-    let (abriu, a) = match (compromisso, paciente) {
+    let (abriu, mut a) = match (compromisso, paciente) {
         (Some(c), None) => {
             let (abriu, recusa) = abre_compromisso(&mut tx, &s, c, id, profissional).await?;
             let a = sqlx::query_as::<_, Atendimento>(tela!(
@@ -165,6 +177,7 @@ pub async fn abre(
         _ => return Err(Erro::invalido("pedido_invalido", "Diga o horário ou o paciente.")),
     };
     tx.commit().await?;
+    a.olha_alergias(&app, &s).await?;
     Ok((if abriu { StatusCode::CREATED } else { StatusCode::OK }, Json(a)))
 }
 
@@ -461,6 +474,15 @@ struct Fechando {
     agora: OffsetDateTime,
 }
 
+impl Fechando {
+    /// Nada do que o papel mostra mudou. A ajuda da IA contada ao paciente não mexe na versão.
+    fn mesmo_texto(&self, o: &Self) -> bool {
+        (self.paciente_id, self.ajuda_ia_contada_em, &self.texto)
+            == (o.paciente_id, o.ajuda_ia_contada_em, &o.texto)
+            && (&self.marcas, &self.exame, &self.ajuda_ia) == (&o.marcas, &o.exame, &o.ajuda_ia)
+    }
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Servico {
     id: Uuid,
@@ -626,6 +648,31 @@ async fn horario_da_consulta(
     Ok((Some(novo), None))
 }
 
+/// O que se vai fechar, travado, com tudo o que precisa estar certo para isso.
+async fn fechando(tx: &mut Tx, id: Uuid, profissional: Uuid, versao: i32) -> Resposta<Fechando> {
+    let a = sqlx::query_as::<_, Fechando>(
+        "select paciente_id, profissional_id, compromisso_id, situacao, texto, marcas, exame, ajuda_ia, ajuda_ia_contada_em, versao, now() as agora \
+         from atendimentos where id = $1 for update",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Erro::NaoEncontrado)?;
+    if a.profissional_id != profissional {
+        return Err(Erro::SemAcesso);
+    }
+    if a.situacao != "aberto" {
+        return Err(encerrado());
+    }
+    if a.versao != versao {
+        return Err(Erro::VersaoAntiga);
+    }
+    if !tem_texto(&a.texto) {
+        return Err(Erro::invalido("falta_evolucao", "Escreva a evolução antes de encerrar."));
+    }
+    Ok(a)
+}
+
 pub async fn encerra(
     State(app): State<App>,
     Quem(s): Quem,
@@ -635,30 +682,39 @@ pub async fn encerra(
     s.exige(Permissao::EditarProntuario)?;
     let profissional = s.exige_profissional()?;
     app.exige_pin(&s, &e.pin).await?;
+    let mut caneta = Caneta::da_pessoa(&app, &s, &e.pin).await?;
+    // Com certificado, o papel se desenha e se assina sem transação aberta. Depois tudo se confere de novo, travado.
+    let mut pronto = None;
+    if caneta.digital() {
+        let mut tx = app.tx(&s).await?;
+        let a = fechando(&mut tx, id, profissional, e.versao).await?;
+        let registro = Registro::busca(&mut tx, &app, &s, id, false).await?;
+        tx.commit().await?;
+        let (casa, rascunho) = registro.rascunho(id, &caneta);
+        match papeis::prepara(&casa, &caneta, vec![rascunho]).await {
+            Ok(p) => pronto = Some((a, casa.agora, p)),
+            // Papel que não sai não segura o prontuário: encerra, e fica para assinar à mão.
+            Err(Erro::Invalido { .. }) => {
+                caneta = Caneta::de_tinta();
+                caneta.aviso = Some("papel_nao_saiu");
+            }
+            Err(e) => return Err(e),
+        }
+    }
     let mut tx = app.tx(&s).await?;
-    let a = sqlx::query_as::<_, Fechando>(
-        "select paciente_id, profissional_id, compromisso_id, situacao, texto, marcas, exame, ajuda_ia, ajuda_ia_contada_em, versao, now() as agora \
-         from atendimentos where id = $1 for update",
-    )
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(Erro::NaoEncontrado)?;
-    if a.profissional_id != profissional {
-        return Err(Erro::SemAcesso);
+    let mut a = fechando(&mut tx, id, profissional, e.versao).await?;
+    if let Some((antes, quando, _)) = &pronto {
+        if !a.mesmo_texto(antes) {
+            return Err(Erro::VersaoAntiga);
+        }
+        // A hora que está no papel é a que fica no registro e no selo.
+        a.agora = *quando;
     }
-    if a.situacao != "aberto" {
-        return Err(encerrado());
-    }
-    if a.versao != e.versao {
-        return Err(Erro::VersaoAntiga);
-    }
-    if !tem_texto(&a.texto) {
-        return Err(Erro::invalido("falta_evolucao", "Escreva a evolução antes de encerrar."));
-    }
+    let assinou = serde_json::to_value(Registro::busca(&mut tx, &app, &s, id, false).await?.assina())
+        .map_err(|e| Erro::Interno(e.to_string()))?;
     let dono = Dono { clinica: s.clinica.id, id, paciente: a.paciente_id, profissional, quando: a.agora };
-    let r =
-        resumo::de_atendimento(&dono, &a.texto, &a.marcas, &a.exame, (&a.ajuda_ia, a.ajuda_ia_contada_em));
+    let ajuda = (&a.ajuda_ia, a.ajuda_ia_contada_em);
+    let r = resumo::de_atendimento(&dono, &a.texto, &a.marcas, &a.exame, ajuda, Some(&assinou));
     let (horario, valeu) = match a.compromisso_id {
         None => horario_da_consulta(&mut tx, &s, id, e.tipo_id).await?,
         ja => (ja, None),
@@ -666,7 +722,7 @@ pub async fn encerra(
     let (versao, _, _): (i32, Option<i32>, Option<i32>) = sqlx::query_as(
         "with fecha as ( \
              update atendimentos set situacao = 'encerrado', encerrado_em = $3, encerrado_por = $4, \
-                 resumo_hash = $5, compromisso_id = $8, versao = versao + 1 where id = $2 returning id, versao, compromisso_id), \
+                 resumo_hash = $5, compromisso_id = $8, assinou = $9, versao = versao + 1 where id = $2 returning id, versao, compromisso_id), \
          comp as ( \
              update compromissos k set situacao = 'finalizado', terminou_em = $3, versao = k.versao + 1, \
                  retorno_em = coalesce(k.retorno_em, ($3 at time zone $7)::date + \
@@ -687,12 +743,18 @@ pub async fn encerra(
     .bind(novo_id())
     .bind(&s.clinica.fuso)
     .bind(horario)
+    .bind(&assinou)
     .fetch_one(&mut *tx)
     .await?;
+    let digital = pronto.is_some();
+    if let Some((_, _, prontos)) = &pronto {
+        papeis::grava(&mut tx, &s, prontos).await?;
+    }
     tx.commit().await?;
     let quando = a.agora.format(&time::format_description::well_known::Rfc3339);
     Ok(Json(
-        json!({ "versao": versao, "encerrado_em": quando.ok(), "resumo_hash": resumo::hexa(&r), "valeu_o_marcado": valeu }),
+        json!({ "versao": versao, "encerrado_em": quando.ok(), "resumo_hash": resumo::hexa(&r), "valeu_o_marcado": valeu,
+            "digital": digital, "aviso_certificado": caneta.aviso }),
     ))
 }
 
@@ -730,8 +792,8 @@ pub async fn adendo(
     let outra = areas::de_outra(&mut tx, &s).await?;
     let (situacao, criado_em, _): (String, Option<OffsetDateTime>, Option<i32>) = sqlx::query_as(
         "with novo as ( \
-             insert into adendos (clinica_id, id, atendimento_id, texto, usuario_id) \
-             select $1, $3, a.id, $4, $5 from atendimentos a where a.id = $2 and a.situacao = 'encerrado' \
+             insert into adendos (clinica_id, id, atendimento_id, texto, usuario_id, assinou) \
+             select $1, $3, a.id, $4, $5, $8 from atendimentos a where a.id = $2 and a.situacao = 'encerrado' \
                  and (a.profissional_id = any($7)) is not true \
              on conflict do nothing returning criado_em), \
          hist as ( \
@@ -748,6 +810,7 @@ pub async fn adendo(
     .bind(s.usuario)
     .bind(novo_id())
     .bind(outra.profissionais)
+    .bind(&s.nome)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
@@ -759,7 +822,7 @@ pub async fn adendo(
     } else {
         // O mesmo adendo mandado de novo: devolve o que já está gravado.
         sqlx::query_as::<_, Adendo>(
-            "select d.id, d.texto, u.nome as autor, d.criado_em from adendos d join usuarios u on u.id = d.usuario_id \
+            "select d.id, d.texto, coalesce(d.assinou, u.nome) as autor, d.criado_em from adendos d join usuarios u on u.id = d.usuario_id \
              where d.id = $1 and d.atendimento_id = $2 and d.usuario_id = $3",
         )
         .bind(novo)

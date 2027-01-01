@@ -148,6 +148,8 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/alergias/{id}/conferir", Sem("A própria tela liga e desliga.")),
     ("POST", "/pacientes/{id}/levar", Sem(LEVA)),
     ("POST", "/levar", Sem(LEVA)),
+    ("POST", "/levar/senhas/{id}", Sem("Só mostra a senha. Fica no histórico quem viu.")),
+    ("PUT", "/clinica/fuso", Sem("Escolha a hora de antes na mesma tela: o que está marcado volta junto.")),
     ("POST", "/eu/certificado", Sem(CERTO)),
     ("POST", "/clinica/certificado", Sem(CERTO)),
     ("POST", "/eu/certificado/confirmar", Sem(CERT)),

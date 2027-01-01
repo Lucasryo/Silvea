@@ -271,6 +271,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         // A abertura de clínicas é do painel: quem abriu o link e em que passo parou, nunca paciente.
         "abertura_contas",
         "abertura_convites",
+        "abertura_interesses",
         "abertura_pedidos",
         "abertura_porta",
         "abertura_visitas",
@@ -278,9 +279,12 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "acessos_juntos",
         "ajuda_chamados",
         "ajuda_mensagens",
+        "assinatura_aumentos",
         "assinatura_avisos",
+        "assinatura_devolucoes",
         "assinatura_faturas",
         "assinatura_mudancas",
+        "assinatura_notas",
         "assinatura_tentativas",
         "assinaturas",
         // O tipo de sistema, escolhido na venda. É configuração do contrato: não diz nada de paciente.
@@ -306,6 +310,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "plataforma_chaves",
         "plataforma_dias",
         "plataforma_entradas",
+        "plataforma_envios",
         "plataforma_erros",
         "plataforma_erros_clinicas",
         "plataforma_erros_horas",
@@ -332,10 +337,14 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
         "plataforma_uso_dias",
         "plataforma_uso_horas",
         "plataforma_usuarios",
+        // As três respostas da abertura, o dia em que a clínica abriu e se ela quer as cartas. Nada de paciente.
+        "primeiros_passos",
         "receita_passos",
         "recursos",
         "recursos_clinica",
         "recursos_pedidos",
+        // Nome, conselho e número de quem atende, para conferir no site do conselho. Nada de paciente.
+        "registros_a_conferir",
         "silvea_dados",
         "site_banners",
     ];
@@ -405,7 +414,11 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "aviso_falhou",
             "aviso_resolvido",
             "avisos_na_vez",
+            // Em que passo a clínica parou, para a carta cair na tela certa. Responde só o nome do passo.
+            "carta_da_chegada",
             "chegada_das_clinicas",
+            // As três respostas, o passo e há quanto tempo ninguém mexe. Nunca quem, nem o que foi escrito.
+            "chegada_por_dentro",
             "contas_das_clinicas",
             "correio_esperando",
             "correio_falhou",
@@ -414,7 +427,11 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "correio_na_vez",
             "correio_saiu",
             "correio_sela",
+            // O e-mail errado na compra: troca o de quem comprou, nunca o de quem atende. Responde só o endereço de antes.
+            "corrige_email",
             "estado_da_replica",
+            // Tira do desfazer o que passou do prazo. Responde só quantos.
+            "esvazia_passos",
             "filas_das_clinicas",
             "guarda_acessos",
             "ia_das_clinicas",
@@ -424,9 +441,19 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             // Guarda o link que confirma o e-mail. Responde só se coube.
             "link_do_email",
             "modulos_das_clinicas",
+            // Quantos da gerência já receberam o aviso do preço novo. Responde só quantos.
+            "preco_avisado",
             "prepara_avisos",
+            // Põe na fila a carta para quem abriu a clínica, sem devolver nada.
+            "prepara_cartas_da_chegada",
             "prepara_clinica",
+            // Nome e e-mail de quem comprou a Silvea, uma pessoa só, para o recibo e a correção. Nada de paciente.
+            "quem_comprou",
             "repete_passe",
+            // Guarda as três respostas da abertura, sem devolver nada.
+            "responde_a_chegada",
+            // Clínica que nunca pagou, e por isso nunca entrou: avisa e solta o endereço dela. Responde qual era.
+            "solta_enderecos",
             "uso_da_clinica"
         ]
     );
@@ -1271,6 +1298,33 @@ async fn o_registro_de_acesso_fica_seis_meses_e_tela_nenhuma_le(dono: PgPool) {
             .unwrap();
     assert_eq!(velhas, 1);
     assert_eq!(tudo().await.len(), 3);
+}
+
+/// Uma tabela que não deixa apagar não pode parar a limpeza das outras, e o que é muito sai todo, em partes.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_limpeza_segue_mesmo_se_uma_parte_falha(dono: PgPool) {
+    let b = banca(dono).await;
+    sqlx::raw_sql(
+        "insert into plataforma_pulsos (servidor, minuto, versao, pedidos, falhas, recusas, lentos, p95_ms, banco_ms, telas, vagas_livres, conexoes, conexoes_livres) \
+           select 'um', date_trunc('minute', now()) - interval '40 days' - make_interval(mins => n), 'v1', 1, 0, 0, 0, 1, 1, 1, 1, 1, 1 from generate_series(1, 12000) n; \
+         insert into plataforma_tarefas (servidor, nome, ultima, certo, ms, cada_s) values ('um', 'correio', now() - interval '8 days', true, 1, 60); \
+         insert into abertura_visitas (id, resumo, em) values (gen_random_uuid(), sha256('x'), now() - interval '91 days'); \
+         create function trava_prova() returns trigger language plpgsql as $$ begin raise exception 'não'; end $$; \
+         create trigger trava_prova before delete on plataforma_tarefas for each row execute function trava_prova()",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    assert!(plataforma::limpa_ja(&b.app).await.is_err(), "a falha aparece no fim");
+    let ficou: (i64, i64, i64) = sqlx::query_as(
+        "select (select count(*) from plataforma_pulsos), (select count(*) from plataforma_tarefas), (select count(*) from abertura_visitas)",
+    )
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(ficou, (0, 1, 0));
+    sqlx::raw_sql("drop trigger trava_prova on plataforma_tarefas").execute(&b.dono).await.unwrap();
+    plataforma::limpa_ja(&b.app).await.unwrap();
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

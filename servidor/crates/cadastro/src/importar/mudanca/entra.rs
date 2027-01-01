@@ -182,6 +182,9 @@ impl Leva<'_> {
             let porque = match regra.as_str() {
                 "bloqueado" => "Este horário está bloqueado na agenda.",
                 "paciente_faleceu" => "A ficha desta pessoa diz que ela faleceu.",
+                "caixa_fechado" | "mes_fechado" => {
+                    "O mês deste pagamento já foi fechado no caixa. Reabra o mês e traga a linha de novo."
+                }
                 "paciente_cpf" => "Este CPF já está em outra ficha.",
                 _ => "O sistema não aceitou esta linha. Cadastre pela tela.",
             };

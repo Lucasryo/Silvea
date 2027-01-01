@@ -135,6 +135,7 @@ Alprazolam 2 mg, liberação prolongada	comprimido	controlado	B1	alprazolam
 Alprostadil 10 mcg, injetável	ampola	simples		alprostadil
 Alprostadil 20 mcg, injetável	ampola	simples		alprostadil
 Alprostadil alfaciclodextrina 20 mcg, injetável	ampola	simples		alprostadil alfaciclodextrina
+Amantadina 100 mg	comprimido	controlado	C1	amantadina
 Ambroxol 15 mg/5ml, xarope	ml	simples		ambroxol
 Ambroxol 3 mg/ml, xarope	ml	simples		ambroxol
 Ambroxol 30 mg/5ml, xarope	ml	simples		ambroxol
@@ -299,6 +300,10 @@ Bissulfato de clopidogrel 75 mg	comprimido	simples		bissulfato de clopidogrel
 Blinatumomabe 38,5 mcg, injetável	ampola	simples		blinatumomabe
 Bosentana 125 mg	comprimido	simples		bosentana
 Bosentana 62,5 mg	comprimido	simples		bosentana
+Brexpiprazol 0,5 mg	comprimido	controlado	C1	brexpiprazol
+Brexpiprazol 1 mg	comprimido	controlado	C1	brexpiprazol
+Brexpiprazol 2 mg	comprimido	controlado	C1	brexpiprazol
+Brexpiprazol 3 mg	comprimido	controlado	C1	brexpiprazol
 Brigatinibe 180 mg	comprimido	simples		brigatinibe
 Brigatinibe 30 mg	comprimido	simples		brigatinibe
 Brigatinibe 90 mg	comprimido	simples		brigatinibe
@@ -332,11 +337,11 @@ Budesonida 64 mcg, spray nasal	jato	simples		budesonida
 Budesonida 64 mcg/dose, spray nasal	jato	simples		budesonida
 Budesonida 9 mg, liberação prolongada	comprimido	simples		budesonida
 Budesonida com formoterol 400 mcg + 12 mcg, para inalar	cápsula	simples		budesonida|formoterol
-Buprenorfina 10 mg, adesivo	adesivo	controlado	A1	buprenorfina
-Buprenorfina 20 mg, adesivo	adesivo	controlado	A1	buprenorfina
-Buprenorfina 30 mg, adesivo	adesivo	controlado	A1	buprenorfina
-Buprenorfina 40 mg, adesivo	adesivo	controlado	A1	buprenorfina
-Buprenorfina 5 mg, adesivo	adesivo	controlado	A1	buprenorfina
+Buprenorfina 10 mg, adesivo	adesivo	controlado		buprenorfina
+Buprenorfina 20 mg, adesivo	adesivo	controlado		buprenorfina
+Buprenorfina 30 mg, adesivo	adesivo	controlado		buprenorfina
+Buprenorfina 40 mg, adesivo	adesivo	controlado		buprenorfina
+Buprenorfina 5 mg, adesivo	adesivo	controlado		buprenorfina
 Bupropiona 150 mg, liberação prolongada	comprimido	controlado	C1	bupropiona
 Bupropiona 300 mg, liberação prolongada	comprimido	controlado	C1	bupropiona
 Buspirona 10 mg	comprimido	controlado	C1	buspirona
@@ -532,6 +537,7 @@ Dapagliflozina com metformina 10 mg + 1.000 mg, liberação prolongada	comprimid
 Dapagliflozina com metformina 10 mg + 500 mg, liberação prolongada	comprimido	simples		dapagliflozina|metformina
 Dapagliflozina com metformina 5 mg + 1.000 mg, liberação prolongada	comprimido	simples		dapagliflozina|metformina
 Dapagliflozina com saxagliptina 10 mg + 5 mg	comprimido	simples		dapagliflozina|saxagliptina
+Dapoxetina 30 mg	comprimido	controlado	C1	dapoxetina
 Daptomicina 500 mg, injetável	ampola	antibiotico		daptomicina
 Darifenacina 15 mg, liberação prolongada	comprimido	simples		darifenacina
 Darifenacina 7,5 mg, liberação prolongada	comprimido	simples		darifenacina
@@ -667,8 +673,8 @@ Doxiciclina 100 mg	comprimido	antibiotico		doxiciclina|tetraciclina
 Dropropizina 1,5 mg/ml, xarope	ml	simples		dropropizina
 Dropropizina 3 mg/ml, xarope	ml	simples		dropropizina
 Drospirenona 4 mg	comprimido	simples		drospirenona
-Dulaglutida 0,75 mg, injetável	ampola	simples		dulaglutida
-Dulaglutida 1,5 mg, injetável	ampola	simples		dulaglutida
+Dulaglutida 0,75 mg, injetável	aplicação	simples		dulaglutida
+Dulaglutida 1,5 mg, injetável	aplicação	simples		dulaglutida
 Duloxetina 30 mg, cápsula de liberação prolongada	cápsula	controlado	C1	duloxetina
 Duloxetina 60 mg, cápsula de liberação prolongada	cápsula	controlado	C1	duloxetina
 Dupilumabe 150 mg/ml, injetável	ampola	simples		dupilumabe
@@ -797,6 +803,8 @@ Faricimabe 120 mg/ml, injetável	ampola	simples		faricimabe
 Fenazopiridina 100 mg	comprimido	simples		fenazopiridina
 Fenazopiridina 200 mg	comprimido	simples		fenazopiridina
 Fenitoína 100 mg	comprimido	controlado	C1	fenitoina
+Fenobarbital 100 mg	comprimido	controlado		fenobarbital
+Fenobarbital 40 mg/ml, gotas	gota	controlado		fenobarbital
 Fenofibrato 160 mg	comprimido	simples		fenofibrato
 Fenofibrato 200 mg	cápsula	simples		fenofibrato
 Fenofibratos microgrânulos a 75% 250 mg, cápsula de liberação prolongada	cápsula	simples		fenofibratos microgranulos a 75%
@@ -1042,6 +1050,12 @@ Latanoprosta 0,05 mg/ml, colírio	gota	simples		latanoprosta
 Latanoprosta 50 mcg/ml, colírio	gota	simples		latanoprosta
 Latanoprosta com timolol 0,05 mg/ml + 5 mg/ml, colírio	gota	simples		latanoprosta|timolol
 Latanoprosteno bunode 0,24 mg/ml, colírio	gota	simples		latanoprosteno bunode
+Leflunomida 20 mg	comprimido	controlado	C1	leflunomida
+Lenalidomida 10 mg	cápsula	controlado	C3	lenalidomida
+Lenalidomida 15 mg	cápsula	controlado	C3	lenalidomida
+Lenalidomida 20 mg	cápsula	controlado	C3	lenalidomida
+Lenalidomida 25 mg	cápsula	controlado	C3	lenalidomida
+Lenalidomida 5 mg	cápsula	controlado	C3	lenalidomida
 Lenvatinibe 10 mg	cápsula	simples		lenvatinibe
 Lenvatinibe 4 mg	cápsula	simples		lenvatinibe
 Lercanidipino 10 mg	comprimido	simples		lercanidipino
@@ -1103,6 +1117,7 @@ Limeciclina 300 mg	cápsula	antibiotico		limeciclina|tetraciclina
 Linagliptina 5 mg	comprimido	simples		linagliptina
 Linezolida 2 mg/ml, injetável	ampola	antibiotico		linezolida
 Linezolida 600 mg	comprimido	antibiotico		linezolida
+Liraglutida 6 mg/ml, injetável	aplicação	simples		liraglutida
 Lisdexanfetamina 30 mg	cápsula	controlado	A3	lisdexanfetamina
 Lisdexanfetamina 50 mg	cápsula	controlado	A3	lisdexanfetamina
 Lisdexanfetamina 70 mg	cápsula	controlado	A3	lisdexanfetamina
@@ -1264,8 +1279,8 @@ Mirtazapina 30 mg, dissolve na boca	comprimido	controlado	C1	mirtazapina
 Mirtazapina 45 mg	comprimido	controlado	C1	mirtazapina
 Mirtazapina 45 mg, dissolve na boca	comprimido	controlado	C1	mirtazapina
 Mitotano 500 mg	comprimido	simples		mitotano
-Modafinila 100 mg	comprimido	controlado	A3	modafinila
-Modafinila 200 mg	comprimido	controlado	A3	modafinila
+Modafinila 100 mg	comprimido	controlado	B1	modafinila
+Modafinila 200 mg	comprimido	controlado	B1	modafinila
 Mometasona 0,5 mg/g, spray nasal	jato	simples		mometasona
 Mometasona 1 mg/g, creme	aplicação	simples		mometasona
 Mometasona 1 mg/g, pomada	aplicação	simples		mometasona
@@ -1331,6 +1346,7 @@ Nitisinona 5 mg	cápsula	simples		nitisinona
 Nitrazepam 5 mg	comprimido	controlado	B1	nitrazepam
 Nitrendipino 10 mg	comprimido	simples		nitrendipino
 Nitrendipino 20 mg	comprimido	simples		nitrendipino
+Nitrofurantoína 100 mg	cápsula	antibiotico		nitrofurantoina
 Noretisterona 0,35 mg	comprimido	simples		noretisterona
 Noretisterona 10 mg	comprimido	simples		noretisterona
 Norfloxacino 400 mg	comprimido	antibiotico		norfloxacino|quinolona
@@ -1387,12 +1403,15 @@ Osimertinibe 40 mg	comprimido	simples		osimertinibe
 Osimertinibe 80 mg	comprimido	simples		osimertinibe
 Otilônio 40 mg	comprimido	simples		otilonio
 Oxacilina 500 mg, injetável	ampola	antibiotico		oxacilina|penicilina
+Oxcarbazepina 300 mg	comprimido	controlado	C1	oxcarbazepina
+Oxcarbazepina 60 mg/ml, suspensão	ml	controlado	C1	oxcarbazepina
+Oxcarbazepina 600 mg	comprimido	controlado	C1	oxcarbazepina
 Oxibutinina 1 mg/ml, xarope	ml	simples		oxibutinina
 Oxibutinina 10 mg, liberação prolongada	comprimido	simples		oxibutinina
 Oxibutinina 5 mg	comprimido	simples		oxibutinina
-Oxicodona 10 mg, liberação prolongada	comprimido	controlado	A1	oxicodona
-Oxicodona 20 mg, liberação prolongada	comprimido	controlado	A1	oxicodona
-Oxicodona 40 mg, liberação prolongada	comprimido	controlado	A1	oxicodona
+Oxicodona 10 mg, liberação prolongada	comprimido	controlado		oxicodona
+Oxicodona 20 mg, liberação prolongada	comprimido	controlado		oxicodona
+Oxicodona 40 mg, liberação prolongada	comprimido	controlado		oxicodona
 Oxiconazol 10 mg/g, creme	aplicação	simples		oxiconazol
 Oxiconazol 10 mg/ml, gotas	gota	simples		oxiconazol
 Oximetazolina 0,25 mg/ml, spray nasal	jato	simples		oximetazolina
@@ -1454,6 +1473,10 @@ Penciclovir 10 mg/g, creme	aplicação	simples		penciclovir
 Penicilamina 250 mg	cápsula	simples		penicilamina
 Penicilina g 1.200.000 UI, injetável	ampola	antibiotico		penicilina g
 Pentoxifilina 400 mg, liberação prolongada	comprimido	simples		pentoxifilina
+Perampanel 2 mg	comprimido	controlado		perampanel
+Perampanel 4 mg	comprimido	controlado		perampanel
+Perampanel 6 mg	comprimido	controlado		perampanel
+Perampanel 8 mg	comprimido	controlado		perampanel
 Perindopril 10 mg	comprimido	simples		perindopril
 Perindopril 4 mg	comprimido	simples		perindopril
 Perindopril 5 mg	comprimido	simples		perindopril
@@ -1489,6 +1512,10 @@ Policresuleno 360 mg/g, solução para a pele	aplicação	simples		policresuleno
 Policresuleno a 36% 18 mg/g, creme vaginal	aplicação	simples		policresuleno a 36%
 Policresuleno a 36% 90 mg, óvulo	óvulo	simples		policresuleno a 36%
 Polypodium leucotomos 250 mg	cápsula	simples		polypodium leucotomos
+Pomalidomida 1 mg	cápsula	controlado	C3	pomalidomida
+Pomalidomida 2 mg	cápsula	controlado	C3	pomalidomida
+Pomalidomida 3 mg	cápsula	controlado	C3	pomalidomida
+Pomalidomida 4 mg	cápsula	controlado	C3	pomalidomida
 Ponatinibe 15 mg	comprimido	simples		ponatinibe
 Posaconazol 40 mg/ml, suspensão	ml	simples		posaconazol
 Potássio 1.080 mg, liberação prolongada	comprimido	simples		potassio
@@ -1559,12 +1586,14 @@ Racecadotrila 30 mg, sachê	sachê	simples		racecadotrila
 Raloxifeno 60 mg	comprimido	simples		raloxifeno
 Raltegravir 100 mg, mastigável	comprimido	simples		raltegravir
 Raltegravir 400 mg	comprimido	simples		raltegravir
+Ramelteona 8 mg	comprimido	controlado	C1	ramelteona
 Ramipril 10 mg	comprimido	simples		ramipril
 Ramipril 2,5 mg	comprimido	simples		ramipril
 Ramipril 5 mg	comprimido	simples		ramipril
 Ranibizumabe 10 mg/ml, injetável	ampola	simples		ranibizumabe
 Ranitidina 150 mg	comprimido	simples		ranitidina
 Ranolazina 500 mg, liberação prolongada	comprimido	simples		ranolazina
+Rasagilina 1 mg	comprimido	controlado	C1	rasagilina
 Regorafenibe 40 mg	comprimido	simples		regorafenibe
 Rhamnus purshiana dc. 75 mg	cápsula	simples		rhamnus purshiana dc.
 Ribociclibe 200 mg	comprimido	simples		ribociclibe
@@ -1608,6 +1637,12 @@ Rosuvastatina 10 mg	comprimido	simples		rosuvastatina
 Rosuvastatina 20 mg	comprimido	simples		rosuvastatina
 Rosuvastatina 40 mg	comprimido	simples		rosuvastatina
 Rosuvastatina 5 mg	comprimido	simples		rosuvastatina
+Rotigotina 13,5 mg, adesivo	adesivo	controlado	C1	rotigotina
+Rotigotina 18 mg, adesivo	adesivo	controlado	C1	rotigotina
+Rotigotina 4,5 mg, adesivo	adesivo	controlado	C1	rotigotina
+Rotigotina 9 mg, adesivo	adesivo	controlado	C1	rotigotina
+Rufinamida 200 mg	comprimido	controlado	C1	rufinamida
+Rufinamida 400 mg	comprimido	controlado	C1	rufinamida
 Ruxolitinibe 10 mg	comprimido	simples		ruxolitinibe
 Ruxolitinibe 15 mg	comprimido	simples		ruxolitinibe
 Ruxolitinibe 20 mg	comprimido	simples		ruxolitinibe
@@ -1643,6 +1678,10 @@ Selexipague 1,4 mg	comprimido	simples		selexipague
 Selexipague 1,6 mg	comprimido	simples		selexipague
 Selumetinibe 10 mg	cápsula	simples		selumetinibe
 Selumetinibe 25 mg	cápsula	simples		selumetinibe
+Semaglutida 1,34 mg/ml, injetável	aplicação	simples		semaglutida
+Semaglutida 14 mg	comprimido	simples		semaglutida
+Semaglutida 3 mg	comprimido	simples		semaglutida
+Semaglutida 7 mg	comprimido	simples		semaglutida
 Senna alexandrina mill. 100 mg	comprimido	simples		senna alexandrina mill.
 Senna alexandrina mill. 100 mg, cápsula	cápsula	simples		senna alexandrina mill.
 Senna alexandrina mill. 29 mg	comprimido	simples		senna alexandrina mill.
@@ -1758,6 +1797,7 @@ Tepotinibe 250 mg	comprimido	simples		tepotinibe
 Terbinafina 10 mg/g, creme	aplicação	simples		terbinafina
 Terbinafina 250 mg	comprimido	simples		terbinafina
 Terbutalina 0,5 mg/ml, injetável	ampola	simples		terbutalina
+Teriflunomida 14 mg	comprimido	controlado	C1	teriflunomida
 Terlipressina 0,12 mg/ml, injetável	ampola	simples		terlipressina
 Terlipressina 1 mg, injetável	ampola	simples		terlipressina
 Testosterona 100 mg/ml, injetável	ampola	controlado	C5	testosterona
@@ -1818,13 +1858,13 @@ Trazodona 50 mg	comprimido	controlado	C1	trazodona
 Tretinoína 0,25 mg/g, creme	aplicação	simples		tretinoina
 Tretinoína 0,5 mg/g, creme	aplicação	simples		tretinoina
 Tretinoína 1 mg/g, creme	aplicação	simples		tretinoina
-Tretinoína 10 mg	cápsula	simples		tretinoina
+Tretinoína 10 mg	cápsula	controlado	C2	tretinoina
 Triancinolona acetonida 1 mg/g, pomada	aplicação	simples		triancinolona acetonida
 Tribulus terrestris l. 280 mg	comprimido	simples		tribulus terrestris l.
 Tribulus terrestris l. 94 mg	comprimido	simples		tribulus terrestris l.
 Trientina 250 mg	cápsula	simples		trientina
-Triexifenidil 2 mg	comprimido	controlado	C1	triexifenidil
-Triexifenidil 5 mg	comprimido	controlado	C1	triexifenidil
+Triexifenidil 2 mg	comprimido	controlado	B1	triexifenidil
+Triexifenidil 5 mg	comprimido	controlado	B1	triexifenidil
 Trifolium pratense l. 100 mg	comprimido	simples		trifolium pratense l.
 Trifolium pratense l. 200 mg	comprimido	simples		trifolium pratense l.
 Trimebutina 200 mg	cápsula	simples		trimebutina

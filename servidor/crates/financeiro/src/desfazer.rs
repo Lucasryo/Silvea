@@ -19,7 +19,10 @@ use nucleo::{
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::fica::{Volta, no_caixa};
+use crate::{
+    credito,
+    fica::{Volta, no_caixa},
+};
 
 const DINHEIRO: &[Permissao] = &[EditarFinanceiro];
 /// O que a recepção faz com o dinheiro de quem está na frente dela.
@@ -29,6 +32,7 @@ const PRECOS: &[Permissao] = &[ConfigurarFaturamento];
 const VENDE: &[Permissao] = &[VenderPacote];
 const ENTREGA: &[Permissao] = &[GerenciarLotesTiss, EditarFinanceiro];
 const BAIXA: &[Permissao] = &[BaixarGuia, EditarFinanceiro];
+const GUIA: &[Permissao] = &[ReceberNoBalcao, GerenciarLotesTiss, EditarFinanceiro];
 const GLOSA: &[Permissao] = &[RegistrarGlosa, EditarFinanceiro];
 
 const ACOES: &[Acao] = &[
@@ -55,6 +59,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("caixa", "cancelou", "Lançamento cancelado", Forte, DINHEIRO),
     Acao::nova("caixa", "devolveu", "Dinheiro devolvido", Forte, DINHEIRO)
         .fica(&["O sistema não busca o dinheiro de volta. Confira com quem recebeu a devolução."]),
+    Acao::nova("caixa", "acertou", "Pagamento de mês fechado cancelado", Forte, DINHEIRO)
+        .fica(&["O que já foi devolvido à pessoa."]),
     Acao::nova("caixa", "trocou_a_forma", "Forma ou taxa corrigida", Motivo, DINHEIRO),
     Acao::nova("caixa", "dividiu", "Pagamento dividido em formas", Motivo, DINHEIRO),
     Acao::nova("caixa", "deu_desconto", "Desconto no pagamento", Forte, DINHEIRO),
@@ -93,6 +99,12 @@ const ACOES: &[Acao] = &[
         .fica(&["O que já foi entregue continua com o convênio. Avise a eles, se for o caso."]),
     Acao::nova("convenio", "recebeu", "Pagamento do convênio", Forte, BAIXA),
     Acao::nova("convenio", "negou", "Recusa do convênio", Leve, GLOSA),
+    Acao::nova("guia", "preencheu", "Guia do convênio preenchida", Leve, GUIA)
+        .fica(&["O que já foi digitado no portal da operadora continua lá."]),
+    Acao::nova("guia", "digitou", "Guia digitada no portal", Leve, GUIA)
+        .fica(&["O que já foi digitado no portal da operadora continua lá."]),
+    Acao::nova("guia", "nao_digitou", "Guia de volta à lista de digitar", Leve, GUIA),
+    Acao::nova("guia", "disse_ocupacao", "Ocupação de quem atende", Leve, GUIA),
     Acao::nova("glosa", "corrigiu", "Recusa corrigida", Leve, GLOSA),
     Acao::nova("glosa", "recorreu", "Recusa contestada", Leve, GLOSA),
     Acao::nova("glosa", "recuperou", "Dinheiro recuperado do convênio", Forte, BAIXA),
@@ -250,12 +262,18 @@ const TABELAS: &[Tabela] = &[
             ("cai_no_util", "o prazo que passa ao próximo útil", Tipo::SimNao),
             ("contrato_em", "o começo do contrato", Tipo::Dia),
             ("observacao", "a observação", Tipo::Texto),
+            ("registro_ans", "o registro na ANS", Tipo::Texto),
+            ("codigo_na_operadora", "o código na operadora", Tipo::Texto),
+            ("tipo_consulta", "", Tipo::Calado),
+            ("retencoes", "o imposto retido", Tipo::Calado),
         ],
     ),
     Tabela::nova("convenio_servicos", "o que o serviço pede", &[]).frase(do_servico),
     Tabela::nova("convenio_precos", "o preço combinado", &[]).frase(do_preco),
     Tabela::nova("convenio_entregas", "a entrega ao convênio", &[]).frase(da_entrega),
     Tabela::nova("glosas", "a recusa", &[]).frase(da_glosa),
+    Tabela::nova("guias", "a guia", &[]).frase(da_guia),
+    Tabela::nova("guia_profissionais", "a ocupação", &[]).frase(da_ocupacao),
     Tabela::nova("metas", "a meta", &[("valor", "a meta", Tipo::Reais)]),
     Tabela::nova(
         "pix_recebe",
@@ -336,6 +354,9 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
             return Some(format!(
                 "A devolução de {valor} sai do caixa, e o dinheiro volta a contar como recebido."
             ));
+        }
+        if l.v("retido_em").is_some_and(|v| !v.is_null()) {
+            return Some(format!("{o_que}, {valor}, sai do caixa."));
         }
         if l.v("resto_de").is_some_and(|v| !v.is_null()) {
             return Some(format!("O que faltava, {valor}, volta para a conta inteira."));
@@ -489,6 +510,24 @@ fn da_glosa(l: &Linha, n: &Nomes) -> Option<String> {
     Some(format!("A recusa de {valor}, de {quem}, {era}."))
 }
 
+fn da_guia(l: &Linha, _: &Nomes) -> Option<String> {
+    let numero = l.v("numero").and_then(Value::as_i64).unwrap_or(0);
+    Some(if l.mudou("digitada_em") {
+        if l.antes.get("digitada_em").is_some_and(|v| !v.is_null()) {
+            format!("A guia {numero} volta a constar como digitada.")
+        } else {
+            format!("A guia {numero} volta para a lista de digitar no portal.")
+        }
+    } else {
+        format!("A guia {numero} volta a ter os campos de antes.")
+    })
+}
+
+fn da_ocupacao(l: &Linha, n: &Nomes) -> Option<String> {
+    let quem = n.nome(l.v("profissional_id")).unwrap_or("quem atende");
+    Some(format!("A ocupação de {quem} volta a ser a de antes."))
+}
+
 fn do_saldo(l: &Linha, n: &Nomes) -> Option<String> {
     Some(format!("O saldo de {} deixa de valer, e o de antes volta.", reais(l, n, "valor")))
 }
@@ -622,6 +661,8 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/convenios/{id}/enviar", Passo(&["convenio.enviou"])),
     ("POST", "/convenios/{id}/receber", Passo(&["convenio.recebeu"])),
     ("POST", "/convenios/{id}/negar", Passo(&["convenio.negou"])),
+    ("PUT", "/guias/{id}", Passo(&["guia.preencheu", "guia.digitou", "guia.nao_digitou"])),
+    ("PUT", "/guias/ocupacao/{profissional_id}", Passo(&["guia.disse_ocupacao"])),
     (
         "PATCH",
         "/glosas/{id}",
@@ -649,7 +690,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/devedores/{paciente_id}/parcelar", Passo(&["caixa.parcelou"])),
     ("POST", "/balcao/{compromisso_id}", Passo(&["caixa.recebeu", "caixa.lancou"])),
     ("POST", "/balcao/paciente/{paciente_id}", Passo(&["caixa.recebeu", "caixa.lancou"])),
-    ("POST", "/caixa/{id}/cancelar", Passo(&["caixa.cancelou"])),
+    ("POST", "/caixa/{id}/cancelar", Passo(&["caixa.cancelou", "caixa.acertou"])),
     ("POST", "/caixa/{id}/devolver", Passo(&["caixa.devolveu"])),
     ("POST", "/caixa/{id}/forma", Passo(&["caixa.trocou_a_forma"])),
     ("POST", "/caixa/{id}/dividir", Passo(&["caixa.dividiu"])),
@@ -734,6 +775,26 @@ fn olha<'a>(tx: &'a mut Tx, s: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
                     brl(v)
                 ));
             }
+        }
+        // Voltar o desconto de uma conta já recebida poria no caixa um dinheiro que não entrou.
+        let recebido = p
+            .da("lancamentos")
+            .find(|l| {
+                l.mudou("desconto")
+                    && !l.mudou("situacao")
+                    && l.atual.as_ref().and_then(|a| a.get("situacao")).is_some_and(|x| x == "confirmado")
+            })
+            .filter(|_| p.tem("caixa", "deu_desconto") && !p.tem("caixa", "confirmou"));
+        if let Some(l) = recebido {
+            o.barra = Some(Barra::nova(
+                "Este desconto já foi recebido. Desfaça o recebimento antes, ou devolva a diferença.",
+                Some(NoLugar::novo("Ver o pagamento", "abrir_lancamento", l.chave.parse().ok())),
+            ));
+            return Ok(o);
+        }
+        // O crédito que volta é o mesmo dinheiro, no mesmo dia: o mês fechado continua com a mesma soma.
+        if p.passos.len() == 1 && p.tem("caixa", "usou_credito") {
+            credito::mesmo_dinheiro(tx, true).await?;
         }
         // O mês fechou depois: abrir um mês inteiro nunca vai de carona num passo pequeno.
         let pediu_o_mes =
@@ -826,6 +887,10 @@ fn socorre<'a>(tx: &'a mut Tx, _: &'a Sessao, p: &'a Plano, r: &'a Recusa) -> Fu
     Box::pin(async move {
         Ok(match r.regra.as_deref() {
             Some("mes_fechado") => Some(mes_fechado(p)),
+            Some("caixa_fechado") => Some(Barra::nova(
+                "O caixa deste mês já foi fechado. Cancele pelo Caixa, que o acerto cai no mês aberto, ou reabra o mês.",
+                Some(NoLugar::novo("Ver o caixa", "abrir_caixa", None)),
+            )),
             Some("em_uso") if r.tabela.as_deref() == Some("pacotes") => Some(Barra::nova(
                 "Este pacote já tem sessão feita. Abra o pacote, toque em Parar antes do fim e devolva a diferença.",
                 None,

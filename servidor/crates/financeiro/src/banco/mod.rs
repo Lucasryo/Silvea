@@ -38,7 +38,7 @@ use uuid::Uuid;
 
 use crate::{
     credito::{self, se_parte},
-    producao,
+    mes, producao,
     tipos::{Dia, Hora, NomeDoBanco, com_historico, escrita},
 };
 pub use codigos::{Nasceu, espera, gera, pronto};
@@ -327,11 +327,11 @@ async fn fecha(tx: &mut Tx, clinica: Uuid, id: Uuid, c: &Conta, v: &Veio<'_>) ->
 }
 
 async fn chegou(app: &App, clinica: Uuid, fuso: &str, (id, e): &(Uuid, Entrou)) -> Resposta<()> {
-    // Conta em mês de repasse já fechado não aceita o dia de lá: entra hoje. Se nem assim, uma pessoa decide.
+    // Conta em mês já fechado, do repasse ou do caixa, não aceita o dia de lá: entra hoje. Se nem assim, uma pessoa decide.
     for (no_dia, trava) in [(true, None), (false, None), (false, Some("mes_fechado"))] {
         let v = Veio { valor: e.valor, quando: e.quando, fuso, no_dia, por: None };
         match registra(app, clinica, *id, e, &v, trava).await {
-            Err(e) if e.regra() == Some("mes_fechado") => {}
+            Err(e) if mes::e_de_mes_fechado(&e) => {}
             r => return r,
         }
     }

@@ -100,9 +100,18 @@
   )
 }
 
+// O aviso que vale para a folha inteira: barra grossa e letra forte, para não passar por observação.
+#let aviso-da-folha(tamanho) = block(
+  width: 100%,
+  stroke: (left: 2.4pt + tinta),
+  inset: (left: 3mm, y: 0.8mm),
+  text(size: tamanho, weight: 700, fill: tinta, dados.aviso),
+)
+
 #let continuacao() = context {
   let t = trecho()
   if t.pagina == 1 { return }
+  if dados.aviso != none { aviso-da-folha(miudo); v(1.6mm, weak: true) }
   set text(size: miudo, fill: cinza)
   grid(
     columns: (eixo, 1fr, auto),
@@ -150,6 +159,8 @@
 #let folha(corpo-da-folha) = {
   let com-qr = dados.conferencia != none
   let topo = if bobina { 5mm } else if a5 { 18mm } else { 22mm }
+  // O aviso comprido ocupa até quatro linhas no alto de cada página.
+  if dados.aviso != none and not bobina { topo += 11mm }
   let pe = if bobina { 8mm } else if com-qr { if a5 { 25mm } else { 29mm } } else if a5 { 15mm } else { 18mm }
   let tamanho = if bobina { (width: 80mm, height: auto) } else if a5 { (width: 148mm, height: 210mm) } else if deitado {
     (width: 297mm, height: 210mm)
@@ -210,6 +221,7 @@
 // alto das continuações.
 #let abertura(titulo, nome, resumo: none, lado: none) = {
   capa(nome)
+  if dados.aviso != none { aviso-da-folha(corpo); v(if bobina { 3mm } else { 14mm }, weak: true) }
   if not bobina { v(if a5 { -8.5mm } else { -8mm }) }
   timbre()
   v(if bobina { 3mm } else if a5 { 8mm } else { 13mm }, weak: true)

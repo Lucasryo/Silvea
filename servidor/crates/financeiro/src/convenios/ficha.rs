@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sqlx::types::Json as J;
 use uuid::Uuid;
 
-use super::{exige, existe};
+use super::{exige, existe, guias::tabelas};
 use crate::{
     dinheiro::TETO,
     tipos::{Dia, confere_dia, texto},
@@ -31,7 +31,7 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid
                from generate_series(1, 200) a) y where x >= h.hoje) end, \
            'servicos', (select coalesce(jsonb_agg(jsonb_build_object('procedimento_id', p.id, 'nome', \
            p.nome, 'tabela', p.preco, 'pede_senha', coalesce(s.pede_senha, false), \
-               'papel', s.papel, 'codigo', s.codigo, 'preco', a.preco, 'desde', a.de, 'depois', d.preco, \
+               'papel', s.papel, 'codigo', s.codigo, 'tabela_tiss', s.tabela, 'guia', s.guia, 'preco', a.preco, 'desde', a.de, 'depois', d.preco, \
                'depois_em', d.de) order by p.nome), '[]') \
              from procedimentos p left join convenio_servicos s on s.convenio_id = v.id and \
              s.procedimento_id = p.id \
@@ -71,6 +71,31 @@ pub struct Ficha {
     cai_no_util: bool,
     contrato_em: Option<Dia>,
     observacao: Option<String>,
+    registro_ans: Option<String>,
+    codigo_na_operadora: Option<String>,
+    /// Como este convênio chama a consulta de quem já veio: um código da tabela 52 do TISS.
+    tipo_consulta: Option<String>,
+    #[serde(default)]
+    retencoes: Vec<Retencao>,
+}
+/// O que o convênio desconta na fonte, em centésimos de por cento. Quem informa é a clínica.
+#[derive(Deserialize, serde::Serialize)]
+pub struct Retencao {
+    nome: String,
+    por: i64,
+}
+fn confere_retencoes(l: &mut [Retencao]) -> Resposta<()> {
+    for r in l.iter_mut() {
+        r.nome = texto(Some(std::mem::take(&mut r.nome)), 40, "Nome do imposto")?
+            .ok_or_else(|| Erro::invalido("falta_nome", "Diga o nome de cada imposto retido."))?;
+    }
+    if l.len() > 8 || l.iter().any(|r| r.por < 1) || l.iter().map(|r| r.por).sum::<i64>() >= 10_000 {
+        return Err(Erro::invalido(
+            "retencao_invalida",
+            "Confira os impostos retidos. Juntos, ficam abaixo de 100%.",
+        ));
+    }
+    Ok(())
 }
 fn sim() -> bool {
     true
@@ -81,7 +106,7 @@ pub async fn grava(
     state: State<App>,
     quem: Quem,
     Caminho(id): Caminho<Uuid>,
-    Corpo(f): Corpo<Ficha>,
+    Corpo(mut f): Corpo<Ficha>,
 ) -> Resposta<Json<Value>> {
     let s = &quem.0;
     s.exige(P::ConfigurarFaturamento)?;
@@ -98,6 +123,16 @@ pub async fn grava(
     confere_dia(f.contrato_em)?;
     let contato = texto(f.contato, 300, "Contato")?;
     let observacao = texto(f.observacao, 1000, "Observação")?;
+    let registro = texto(f.registro_ans, 20, "Registro na ANS")?
+        .map(|t| t.chars().filter(char::is_ascii_digit).collect::<String>());
+    if registro.as_ref().is_some_and(|r| r.len() != 6) {
+        return Err(Erro::invalido("registro_invalido", "O registro na ANS tem 6 números."));
+    }
+    let codigo = texto(f.codigo_na_operadora, 14, "Código na operadora")?;
+    if f.tipo_consulta.as_deref().is_some_and(|t| !["1", "2", "3", "4"].contains(&t)) {
+        return Err(Erro::invalido("tipo_invalido", "Escolha o tipo de consulta na lista."));
+    }
+    confere_retencoes(&mut f.retencoes)?;
     let mut tambem = vec![];
     for t in f.tambem {
         if let Some(t) = texto(Some(t), 120, "Nome")?.filter(|t| !tambem.contains(t)) {
@@ -112,7 +147,8 @@ pub async fn grava(
     let nova: Option<i32> = sqlx::query_scalar(
         "update convenios set tambem = $3, contato = $4, dia_entrega = $5, enviar_em = $6, contestar_em = \
          $7, responde_em = $8, paga_em = $9, dias_uteis = $10, \
-            cai_no_util = $11, contrato_em = $12, observacao = $13, versao = versao + 1 where id = $1 and \
+            cai_no_util = $11, contrato_em = $12, observacao = $13, registro_ans = $14, \
+            codigo_na_operadora = $15, tipo_consulta = $16, retencoes = $17, versao = versao + 1 where id = $1 and \
             versao = $2 returning avisa('convenio', id, versao)",
     )
     .bind(id)
@@ -128,6 +164,10 @@ pub async fn grava(
     .bind(f.cai_no_util)
     .bind(f.contrato_em)
     .bind(observacao)
+    .bind(registro)
+    .bind(codigo)
+    .bind(f.tipo_consulta)
+    .bind(J(&f.retencoes))
     .fetch_optional(&mut *tx)
     .await?;
     nova.ok_or(Erro::VersaoAntiga)?;
@@ -160,6 +200,10 @@ pub struct Servico {
     pede_senha: bool,
     papel: Option<String>,
     codigo: Option<String>,
+    /// A tabela do código, da 87 do TISS. Vazio, com código, vale a 22.
+    tabela_tiss: Option<String>,
+    /// `consulta` ou o tipo de atendimento da guia de serviço. Vazio, decide o nome do serviço.
+    guia: Option<String>,
 }
 #[derive(Deserialize)]
 pub struct Servicos {
@@ -192,16 +236,21 @@ pub async fn servicos(
     for i in &mut n.itens {
         i.papel = texto(i.papel.take(), 200, "Papel")?.filter(|t| t.chars().count() > 1);
         i.codigo = texto(i.codigo.take(), 40, "Código")?;
+        if i.tabela_tiss.as_deref().is_some_and(|t| tabelas::diz("procedimento", t).is_none())
+            || i.guia.as_deref().is_some_and(|g| g != "consulta" && tabelas::diz("atendimento", g).is_none())
+        {
+            return Err(Erro::invalido("guia_invalida", "Escolha a tabela e a guia na lista."));
+        }
     }
     let mut tx = state.0.tx(s).await?;
     existe(&mut tx, id).await?;
     let foram = sqlx::query(
-        "insert into convenio_servicos (clinica_id, convenio_id, procedimento_id, pede_senha, papel, codigo) \
-         select $1, $2, p.id, x.pede_senha, x.papel, x.codigo from jsonb_to_recordset($3) x(procedimento_id \
-         uuid, pede_senha boolean, papel text, codigo text) \
+        "insert into convenio_servicos (clinica_id, convenio_id, procedimento_id, pede_senha, papel, codigo, tabela, guia) \
+         select $1, $2, p.id, x.pede_senha, x.papel, x.codigo, x.tabela_tiss, x.guia from jsonb_to_recordset($3) x(procedimento_id \
+         uuid, pede_senha boolean, papel text, codigo text, tabela_tiss text, guia text) \
            join procedimentos p on p.id = x.procedimento_id \
          on conflict (clinica_id, convenio_id, procedimento_id) do update set pede_senha = \
-         excluded.pede_senha, papel = excluded.papel, codigo = excluded.codigo, \
+         excluded.pede_senha, papel = excluded.papel, codigo = excluded.codigo, tabela = excluded.tabela, guia = excluded.guia, \
            versao = convenio_servicos.versao + 1",
     )
     .bind(s.clinica.id)

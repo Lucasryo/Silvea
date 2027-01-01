@@ -64,6 +64,7 @@ async fn alergia_registra_uma_vez_e_retira_com_motivo(dono: PgPool) {
     }
     let (_, l) = b.pede(0, Enfermagem, "GET", &rota, None).await;
     assert_eq!(l["itens"].as_array().unwrap().len(), 1);
+    assert_eq!(l["itens"][0]["conhecida"], Value::Null, "a penicilina a Silvea conhece");
     assert!(pelo_sql(&b, "update alergias set substancia = 'Iodo'").await.contains("não pode ser alterada"));
 
     let tira = format!("{rota}/{}/retirar", a["id"].as_str().unwrap());
@@ -87,6 +88,25 @@ async fn alergia_registra_uma_vez_e_retira_com_motivo(dono: PgPool) {
         d.len() == 3 && !d.iter().any(|d| d.to_lowercase().contains("penic") || d.contains("negativo")),
         "{d:?}"
     );
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn alergia_que_a_silvea_nao_reconhece_volta_marcada_na_ficha_e_na_consulta(dono: PgPool) {
+    let b = banca(dono).await;
+    let p = b.casas[0].paciente;
+    let rota = format!("/pacientes/{p}/alergias");
+    for s in ["Xaropada da vó", "Dipirona"] {
+        assert_eq!(medica(&b, "POST", &rota, json!({ "substancia": s })).await.0, 201);
+    }
+    let diz =
+        |l: &Value| -> Vec<Value> { l.as_array().unwrap().iter().map(|a| a["conhecida"].clone()).collect() };
+    let certo = [json!(false), Value::Null];
+    assert_eq!(diz(&medica(&b, "GET", &rota, Value::Null).await.1["itens"]), certo);
+    let (_, a) = medica(&b, "POST", "/atendimentos", json!({ "paciente_id": p })).await;
+    assert_eq!(diz(&a["alergias"]), certo, "{a}");
+    let (_, a) =
+        medica(&b, "GET", &format!("/atendimentos/{}", a["id"].as_str().unwrap()), Value::Null).await;
+    assert_eq!(diz(&a["alergias"]), certo);
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

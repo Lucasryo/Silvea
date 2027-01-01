@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use apoio::Banca;
 use axum::http::StatusCode;
 use nucleo::{Cargo, senha};
@@ -119,4 +119,107 @@ fn quem_assina(b: &Banca) -> nucleo::Sessao {
         resumo_token: [0; 32],
         senha_provisoria: false,
     }
+}
+
+/// Pede para entrar de uma rede, com os cookies que o navegador guardou.
+async fn de_fora(b: &Banca, rede: &str, cookie: Option<&str>, senha: &str) -> (StatusCode, Vec<String>) {
+    let mut p = axum::http::Request::post("/entrar")
+        .header("host", "lumiar.localhost")
+        .header("x-silvea", "1")
+        .header("x-real-ip", rede)
+        .header("content-type", "application/json");
+    if let Some(c) = cookie {
+        p = p.header("cookie", c);
+    }
+    let corpo = json!({ "email": "profissional@lumiar.exemplo", "senha": senha }).to_string();
+    let (s, h, _) = b.manda(p.body(corpo.into()).unwrap()).await;
+    let l =
+        h.get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()?.split(';').next().map(str::to_owned));
+    (s, l.collect())
+}
+
+/// Quem só sabe o e-mail não deixa a pessoa de fora, nem de outra rede nem da dela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn um_estranho_com_o_email_nao_tranca_ninguem(dono: PgPool) {
+    let b =
+        Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area())
+            .await;
+    let h = senha::embaralha("ponte de madeira".into()).await.unwrap();
+    sqlx::query("update usuarios set senha_hash = $1").bind(h).execute(&b.dono).await.unwrap();
+    for _ in 0..5 {
+        assert_eq!(de_fora(&b, "203.0.113.9", None, "chute").await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    assert_eq!(de_fora(&b, "203.0.113.9", None, "chute").await.0, StatusCode::TOO_MANY_REQUESTS);
+    let (s, cookies) = de_fora(&b, "198.51.100.7", None, "ponte de madeira").await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "de outra rede, entra");
+    let conhecido =
+        cookies.iter().find(|c| c.starts_with("silvea_visto_")).expect("o navegador fica conhecido").clone();
+    // Na mesma rede da pessoa, quem está no aparelho dela passa.
+    for _ in 0..6 {
+        de_fora(&b, "198.51.100.7", None, "chute").await;
+    }
+    assert_eq!(de_fora(&b, "198.51.100.7", None, "ponte de madeira").await.0, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        de_fora(&b, "198.51.100.7", Some(&conhecido), "ponte de madeira").await.0,
+        StatusCode::NO_CONTENT
+    );
+    // O cookie inventado não é conhecido, e o aparelho conhecido também tem a própria conta.
+    let falso = format!("{}={}", conhecido.split('=').next().unwrap(), "ab".repeat(32));
+    assert_eq!(
+        de_fora(&b, "198.51.100.7", Some(&falso), "ponte de madeira").await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    for _ in 0..5 {
+        de_fora(&b, "198.51.100.7", Some(&conhecido), "chute").await;
+    }
+    assert_eq!(de_fora(&b, "198.51.100.7", Some(&conhecido), "chute").await.0, StatusCode::TOO_MANY_REQUESTS);
+    // Um aviso por dia, e não um por chute.
+    let n: i64 = sqlx::query_scalar("select count(*) from avisos_da_conta where tipo = 'tentativas'")
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_espera_da_entrada_cresce(dono: PgPool) {
+    let b =
+        Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area())
+            .await;
+    let mut esperas = vec![];
+    for _ in 0..3 {
+        for _ in 0..5 {
+            de_fora(&b, "203.0.113.9", None, "chute").await;
+        }
+        let s: f64 = sqlx::query_scalar(
+            "select extract(epoch from max(presa_ate) - now())::float8 from entradas where presa_ate is not null",
+        )
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+        esperas.push(s);
+        sqlx::query(
+            "update entradas set presa_ate = now() - interval '1 second' where presa_ate is not null",
+        )
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    }
+    assert!(esperas[0] < 61.0 && esperas[1] > 200.0 && esperas[2] > 800.0, "{esperas:?}");
+}
+
+/// Muitas redes, a mesma conta: quem nunca entrou por ali espera, e a rede conhecida da pessoa passa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn de_muitas_redes_a_conta_se_fecha_so_para_estranho(dono: PgPool) {
+    let b =
+        Banca::com_motor(dono, identidade::rotas().merge(identidade::rota_de_entrar()), identidade::area())
+            .await;
+    let h = senha::embaralha("ponte de madeira".into()).await.unwrap();
+    sqlx::query("update usuarios set senha_hash = $1").bind(h).execute(&b.dono).await.unwrap();
+    assert_eq!(de_fora(&b, "198.51.100.7", None, "ponte de madeira").await.0, StatusCode::NO_CONTENT);
+    for i in 0..50 {
+        de_fora(&b, &format!("203.0.113.{i}"), None, "chute").await;
+    }
+    assert_eq!(de_fora(&b, "203.0.113.200", None, "ponte de madeira").await.0, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(de_fora(&b, "198.51.100.7", None, "ponte de madeira").await.0, StatusCode::NO_CONTENT);
 }

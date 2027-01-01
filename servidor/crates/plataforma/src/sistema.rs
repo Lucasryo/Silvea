@@ -296,31 +296,65 @@ async fn bate(casa: &Casa, m: &Minuto, recusas: u64) -> Resposta<()> {
     Ok(())
 }
 
+/// O que vence, e quando. Os prazos do que é de gente estão na página de privacidade.
+const VENCE: [(&str, &str); 13] = [
+    ("plataforma_pulsos", "minuto < now() - interval '35 days'"),
+    ("plataforma_rotas_horas", "hora < now() - interval '35 days'"),
+    // O pedido comum serve para ver como anda agora; o que falhou, para achar a causa depois.
+    (
+        "plataforma_registros",
+        "(nivel = 'normal' and em < now() - interval '2 days') \
+         or (nivel in ('recusado', 'aviso') and em < now() - interval '14 days') or em < now() - interval '30 days'",
+    ),
+    ("plataforma_erros_horas", "hora < now() - interval '30 days'"),
+    ("plataforma_erros", "ultima < now() - interval '180 days'"),
+    ("plataforma_tarefas", "ultima < now() - interval '7 days'"),
+    ("plataforma_dias", "dia < current_date - 400"),
+    ("plataforma_falhas", "hora < now() - interval '30 days'"),
+    ("plataforma_uso_horas", "hora < now() - interval '60 days'"),
+    ("plataforma_uso_dias", "dia < current_date - 400"),
+    ("plataforma_saude_dias", "dia < current_date - 400"),
+    // Quem só olhou, ou pediu contato, e não virou clínica.
+    ("abertura_visitas", "clinica_id is null and em < now() - interval '90 days'"),
+    ("abertura_pedidos", "em < now() - interval '90 days'"),
+];
+/// Quantas linhas saem de cada vez, cada vez na sua transação.
+const PARTE: u64 = 5000;
+/// Atraso grande se paga em várias horas, e não numa noite só.
+const PARTES: u32 = 100;
+
+/// Em partes, cada uma por si: uma que falha não desfaz as outras nem as impede, e nenhuma segura a mesa de ninguém.
 async fn limpa(casa: &Casa) -> Resposta<()> {
-    let mut tx = casa.tx().await?;
-    for sql in [
-        "delete from plataforma_pulsos where minuto < now() - interval '35 days'",
-        "delete from plataforma_rotas_horas where hora < now() - interval '35 days'",
-        // O pedido comum serve para ver como anda agora; o que falhou, para achar a causa depois.
-        "delete from plataforma_registros where (nivel = 'normal' and em < now() - interval '2 days') \
-           or (nivel in ('recusado', 'aviso') and em < now() - interval '14 days') or em < now() - interval '30 days'",
-        "delete from plataforma_erros_horas where hora < now() - interval '30 days'",
-        "delete from plataforma_erros where ultima < now() - interval '180 days'",
-        "delete from plataforma_tarefas where ultima < now() - interval '7 days'",
-        "delete from plataforma_dias where dia < current_date - 400",
-        "delete from plataforma_falhas where hora < now() - interval '30 days'",
-        "delete from plataforma_uso_horas where hora < now() - interval '60 days'",
-        "delete from plataforma_uso_dias where dia < current_date - 400",
-        "delete from plataforma_saude_dias where dia < current_date - 400",
-        // Quem só olhou, ou pediu contato, e não virou clínica. O prazo está na página de privacidade, como os daqui de cima.
-        "delete from abertura_visitas where clinica_id is null and em < now() - interval '90 days'",
-        "delete from abertura_pedidos where em < now() - interval '90 days'",
-        "select apaga_acessos()",
-    ] {
-        sqlx::query(sql).execute(&mut *tx).await?;
+    let mut falhou = None;
+    for (tabela, vence) in VENCE {
+        let sql = format!(
+            "delete from {tabela} where ctid = any(array(select ctid from {tabela} where {vence} limit {PARTE}))"
+        );
+        for _ in 0..PARTES {
+            match sqlx::query(sqlx::AssertSqlSafe(sql.clone())).execute(&casa.banco).await {
+                Ok(r) if r.rows_affected() >= PARTE => {}
+                Ok(_) => break,
+                Err(e) => {
+                    falhou.get_or_insert(e);
+                    break;
+                }
+            }
+        }
     }
-    tx.commit().await?;
-    Ok(())
+    if let Err(e) = sqlx::query("select apaga_acessos()").execute(&casa.banco).await {
+        falhou.get_or_insert(e);
+    }
+    for _ in 0..PARTES {
+        match sqlx::query_scalar::<_, i32>("select esvazia_passos(500)").fetch_one(&casa.banco).await {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) => {
+                falhou.get_or_insert(e);
+                break;
+            }
+        }
+    }
+    falhou.map_or(Ok(()), |e| Err(e.into()))
 }
 
 /// Fecha hoje e ontem. Buraco de mais de dois minutos sem nenhum servidor dando notícia é tempo fora do ar.

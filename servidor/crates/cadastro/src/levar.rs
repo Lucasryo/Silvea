@@ -1,5 +1,7 @@
-//! Tudo que é da clínica num arquivo só, e a ficha de uma pessoa a pedido dela. Vai o que quem pede pode ver: sem
-//! acesso ao prontuário, ele fica de fora, e o LEIA-ME diz isso com todas as letras.
+//! Tudo que é da clínica num arquivo só, e a ficha de uma pessoa a pedido dela. Vai aberto o que quem pede pode ver: sem
+//! acesso ao prontuário, ele vai fechado com a senha de quem atende (`fechado`), e o LEIA-ME diz isso com todas as letras.
+
+pub(crate) mod fechado;
 
 use std::{
     collections::BTreeSet,
@@ -27,9 +29,13 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::{Semaphore, SemaphorePermit, mpsc};
 use uuid::Uuid;
-use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions, write::StreamWriter};
+use zip::{
+    AesMode, CompressionMethod, ZipWriter,
+    write::{FileOptions, SimpleFileOptions, StreamWriter},
+};
 
 use crate::comum::{Mudanca, registra};
+pub use fechado::previa;
 
 use Permissao as P;
 
@@ -108,6 +114,9 @@ pub const VAI: &[(&str, P)] = &[
     ("convenio_precos", P::VerFinanceiro),
     ("convenio_entregas", P::VerFinanceiro),
     ("glosas", P::VerFinanceiro),
+    // A guia pode trazer a indicação clínica, escrita por quem a preencheu.
+    ("guias", P::VerProntuario),
+    ("guia_profissionais", P::VerAgenda),
     // Atestado e exame dizem do que a pessoa trata.
     ("documentos", P::VerProntuario),
     ("equipamentos", P::VerAgenda),
@@ -141,6 +150,7 @@ pub const VAI: &[(&str, P)] = &[
     ("extrato_aprendidos", P::VerFinanceiro),
     ("extrato_fixas", P::VerFinanceiro),
     ("caixa_saldos", P::VerFinanceiro),
+    ("caixa_fechamentos", P::VerFinanceiro),
     ("custos_da_casa", P::VerFinanceiro),
     ("pacotes", P::VerFinanceiro),
     ("pacote_usos", P::VerFinanceiro),
@@ -159,6 +169,7 @@ pub const VAI: &[(&str, P)] = &[
     ("notas", P::VerFinanceiro),
     ("recibo_lancamentos", P::VerFinanceiro),
     ("recibos", P::VerFinanceiro),
+    ("receita_saude_marcas", P::VerFinanceiro),
     ("motivos", P::VerAgenda),
     ("mural", P::VerAgenda),
     ("opinioes", P::VerIndicadores),
@@ -211,9 +222,12 @@ pub const FICA: &[(&str, &str)] = &[
     ("alimento_usos", "índice da busca de alimentos, refeito pelo uso"),
     (
         "anexo_pedacos",
-        "os arquivos dos pacientes: baixe cada um na ficha da pessoa. A lista deles está em anexos.csv",
+        "os arquivos dos pacientes: vão na pasta arquivos quando quem pede quer, e a lista está em anexos.csv",
     ),
     ("aparelhos_confiaveis", "segurança do acesso"),
+    ("assinatura_aumentos", "a mensalidade da clínica com a Silvea: o preço novo está em Meu plano"),
+    ("assinatura_devolucoes", "a mensalidade da clínica com a Silvea: a devolução está em Meu plano"),
+    ("assinatura_notas", "a mensalidade da clínica com a Silvea: de quem é a nota está em Meu plano"),
     ("assinaturas", "a mensalidade da clínica com a Silvea: está em Meu plano"),
     ("assinatura_faturas", "a mensalidade da clínica com a Silvea: os recibos estão em Meu plano"),
     ("cupom_usos", "a mensalidade da clínica com a Silvea: o cupom que ela digitou"),
@@ -228,11 +242,15 @@ pub const FICA: &[(&str, &str)] = &[
     ),
     ("assistente_falas", "conversa de cada pessoa com o Assistente, que só ela lê e que se apaga sozinha"),
     ("assistente_jeitos", "fundo e atalhos que cada pessoa fez para si, e que só ela lê"),
+    ("aparelhos_conhecidos", "segurança do acesso"),
+    ("avisos_da_conta", "segurança do acesso"),
     ("canais", "conversa interna da equipe"),
     ("chegada_passes", "segurança do acesso"),
+    ("caixa_pastas", "a pasta do contador de cada mês fechado: baixe em Relatórios"),
     ("canal_pessoas", "conversa interna da equipe"),
     ("certificados", "certificado digital: a chave só abre com o PIN do dono"),
     ("comunicados", "recado da Silvea na tela"),
+    ("cartas_links", "segurança do acesso"),
     ("contratos", "o contrato da clínica com a Silvea"),
     ("correio", "segurança do acesso"),
     ("correio_avisos", "a fila dos e-mails, que se apaga sozinha"),
@@ -285,12 +303,16 @@ pub const FICA: &[(&str, &str)] = &[
     ("ligacoes_registro", "registro técnico das ligações, que se apaga sozinho"),
     ("limites_clinica", "o contrato da clínica com a Silvea"),
     ("limites_usos", "contagem de uso, da Silvea"),
+    ("levar_senhas", "a senha de cada prontuário que saiu fechado: quem atende a vê em Minha conta"),
     ("links", "segurança dos links enviados"),
     ("mensagens_fora", "o andamento do envio: a mensagem está em mensagens.csv"),
     ("modulos_clinica", "configuração do sistema"),
     ("mural_leituras", "conversa interna da equipe"),
     ("paciente_palavras", "índice da busca, refeito a partir das fichas"),
-    ("papel_bytes", "o PDF de cada papel: baixe na ficha da pessoa. A lista está em papeis.csv"),
+    (
+        "papel_bytes",
+        "o PDF de cada papel: vai na pasta papeis quando quem pede quer, e a lista está em papeis.csv",
+    ),
     ("passagens", "conversa interna da equipe"),
     (
         "passo_linhas",
@@ -298,6 +320,8 @@ pub const FICA: &[(&str, &str)] = &[
     ),
     ("passo_sobre", "guarda interna do desfazer"),
     ("passos", "guarda interna do desfazer: quem fez está em auditoria"),
+    ("primeiros_passos", "configuração do sistema"),
+    ("primeiros_vistos", "o que cada pessoa dispensou da tela"),
     ("plataforma_afazeres", "tarefa da equipe da Silvea"),
     ("plataforma_erros_clinicas", "conta de falha do sistema, da Silvea"),
     ("plataforma_faturas", "a mensalidade da clínica com a Silvea"),
@@ -313,6 +337,11 @@ pub const FICA: &[(&str, &str)] = &[
     ("recursos_pedidos", "o contrato da clínica com a Silvea"),
     ("rotina_vez", "o relógio das rotinas: só a hora da próxima vez"),
     ("senhas_do_dia", "contador da senha de chegada"),
+    ("provas_pendentes", "segurança do acesso"),
+    (
+        "registros_a_conferir",
+        "o que a Silvea confere: o registro de quem atende já vai em profissionais_ficha.csv",
+    ),
     ("senhas_provisorias", "segurança do acesso"),
     ("sessoes", "segurança do acesso"),
     ("tarefas", "conversa interna da equipe"),
@@ -364,10 +393,18 @@ pub const SO_DA_CASA: &[(&str, &str)] = &[
     ("extrato_linhas", "conferência do caixa: o pagamento está em lancamentos"),
     ("extrato_movimentos", "conferência do caixa: o pagamento está em lancamentos"),
     ("pix_entrou", "conferência do banco: o pagamento está em lancamentos"),
+    (
+        "guias",
+        "o papel entre a clínica e o convênio: a visita está em compromissos, e o que se cobrou, em producao",
+    ),
     ("ia_pedidos", "rascunho: o que valeu, e que a IA ajudou, está no atendimento"),
     ("nota_arquivos", "o arquivo da nota: ela está em notas"),
     ("nota_lancamentos", "que pagamento entrou em que nota: os dois já vão"),
     ("orcamento_contatos", "o que a equipe anotou ao oferecer o orçamento"),
+    (
+        "receita_saude_marcas",
+        "a conta da clínica do que já lançou na Receita, onde a pessoa vê o recibo dela",
+    ),
     ("recibo_lancamentos", "que pagamento entrou em que recibo: os dois já vão"),
     ("repasse_ajustes", "o que a clínica paga a quem atende"),
     ("repasse_linhas", "o que a clínica paga a quem atende"),
@@ -439,6 +476,10 @@ fn da_profissao(tabela: &str, minha: &str, outra: &DeOutra) -> Option<String> {
             format!("(x.area is null or x.area = '{minha}')")
         }
         "adendos" => em("x.atendimento_id", "atendimentos")?,
+        "guias" => format!(
+            "(x.producao_id in (select x.id from producao x where {0}) or x.compromisso_id in (select x.id from compromissos x where {0}))",
+            de("x.profissional_id")
+        ),
         "vig_usos" => format!("(x.atendimento_id is null or {})", em("x.atendimento_id", "atendimentos")?),
         "checagens" => em("x.infusao_id", "infusoes")?,
         "exame_itens" => em("x.exame_id", "exames")?,
@@ -454,10 +495,11 @@ fn da_profissao(tabela: &str, minha: &str, outra: &DeOutra) -> Option<String> {
             )
         }
         "papeis" => format!(
-            "(not x.clinico or case x.alvo when 'receita' then {} when 'documento' then {} when 'infusao' then {} else true end)",
+            "(not x.clinico or case x.alvo when 'receita' then {} when 'documento' then {} when 'infusao' then {} when 'atendimento' then {} else true end)",
             em("x.alvo_id", "receitas")?,
             em("x.alvo_id", "documentos")?,
-            em("x.alvo_id", "infusoes")?
+            em("x.alvo_id", "infusoes")?,
+            em("x.alvo_id", "atendimentos")?
         ),
         _ => return None,
     })
@@ -512,6 +554,28 @@ const PEDACO: usize = 64 << 10;
 #[derive(Deserialize)]
 pub struct Pedido {
     pin: String,
+    /// Leva junto os arquivos dos pacientes e os PDF de cada papel. Só no arquivo da clínica.
+    #[serde(default)]
+    arquivos: bool,
+}
+
+/// Um pedaço do arquivo: o que vai aberto, ou uma pasta fechada com senha.
+struct Parte {
+    pasta: String,
+    senha: Option<String>,
+    tabelas: Vec<&'static str>,
+    ve: bool,
+    separa: Separa,
+    arquivos: bool,
+}
+
+/// Como cada peça entra: apertada quando é texto, como está quando é foto ou PDF, e fechada quando há senha.
+fn como(senha: Option<&str>, metodo: CompressionMethod) -> FileOptions<'_, 'static, ()> {
+    let o = SimpleFileOptions::default().compression_method(metodo).large_file(true);
+    match senha {
+        Some(s) => o.with_aes_encryption(AesMode::Aes256, s),
+        None => o,
+    }
 }
 
 fn vao(s: &Sessao) -> impl Iterator<Item = &'static str> {
@@ -525,29 +589,34 @@ pub async fn clinica(State(app): State<App>, Quem(s): Quem, Corpo(p): Corpo<Pedi
     app.exige_pin(&s, &p.pin).await?;
     let vaga = Vaga::pega(s.clinica.id)?;
     let tabelas: Vec<&'static str> = vao(&s).collect();
+    let ve = s.permissoes.tem(P::VerProntuario);
     let mut tx = app.tx(&s).await?;
+    let separa = separa(&mut tx, &s).await?;
+    let pastas = fechado::pastas(&mut tx, &s, separa.is_some()).await?;
+    let quem_abre: Vec<&str> = pastas.iter().flat_map(fechado::Pasta::quem_abre).collect();
     let m = Mudanca {
         acao: "levou_dados",
         alvo: "clinica",
         id: s.clinica.id,
-        detalhe: json!({ "tabelas": tabelas.len(), "com_prontuario": s.permissoes.tem(P::VerProntuario) }),
+        detalhe: json!({ "tabelas": tabelas.len(), "com_prontuario": ve, "prontuario_fechado": !pastas.is_empty(),
+            "com_arquivos": p.arquivos, "quem_abre": quem_abre }),
         avisa: None,
     };
     registra(&mut tx, &s, m).await?;
-    let separa = separa(&mut tx, &s).await?;
+    let fechadas = fechado::fecha(&mut tx, &s, &pastas, p.arquivos).await?;
     tx.commit().await?;
 
     let (manda, recebe) = mpsc::channel::<Result<Bytes, std::io::Error>>(4);
     let (clinica, nome) = (s.clinica.id, format!("silvea-{}.zip", s.clinica.slug));
-    let leia = leia_me(&s, separa.is_some());
-    let ve = s.permissoes.tem(P::VerProntuario);
+    let leia = leia_me(&s, &pastas, p.arquivos);
+    let mut partes =
+        vec![Parte { pasta: String::new(), senha: None, tabelas, ve, separa, arquivos: p.arquivos && ve }];
+    partes.extend(fechadas);
+    // Foto e PDF pesam, e quem baixa pode ter internet lenta. Parada no meio, a conexão cai em segundos do mesmo jeito.
+    let prazo = Duration::from_mins(if p.arquivos { 180 } else { 15 });
     tokio::spawn(async move {
         let _vaga = vaga;
-        let r = tokio::time::timeout(
-            Duration::from_mins(15),
-            Box::pin(monta(&app, clinica, leia, (&tabelas, ve, &separa), &manda)),
-        )
-        .await;
+        let r = tokio::time::timeout(prazo, Box::pin(monta(&app, clinica, leia, &partes, &manda))).await;
         if !matches!(r, Ok(Ok(()))) {
             tracing::warn!(%clinica, "o arquivo da clínica saiu pela metade");
             // O navegador precisa saber que veio pela metade: a conexão cai em vez de terminar.
@@ -573,31 +642,36 @@ pub async fn clinica(State(app): State<App>, Quem(s): Quem, Corpo(p): Corpo<Pedi
 const SO_DA_MINHA: &str = "O prontuário é por profissão. Aqui está o da profissão de quem pediu, e ficou de fora o das outras: peça também \
     a quem atende em cada uma, ou a quem tem acesso ao prontuário e não atende.";
 
-fn leia_me(s: &Sessao, separado: bool) -> String {
+fn leia_me(s: &Sessao, pastas: &[fechado::Pasta], arquivos: bool) -> String {
     let mut t = String::from(
         "Dados da clínica\r\n\r\nCada arquivo é uma tabela, com ponto e vírgula entre as colunas e acentos em UTF-8.\r\n\
          Dinheiro está em centavos e horário em UTC. As colunas que terminam em _id ligam uma tabela à outra.\r\n\
          Texto que começa com sinal de conta leva um apóstrofo na frente, para a planilha não rodar como fórmula.\r\n",
     );
-    let faltam: Vec<&str> = VAI.iter().filter(|x| !s.permissoes.tem(x.1)).map(|x| x.0).collect();
+    let faltam: Vec<&str> =
+        VAI.iter().filter(|x| x.1 != P::VerProntuario && !s.permissoes.tem(x.1)).map(|x| x.0).collect();
     if !faltam.is_empty() {
         t.push_str("\r\nFicou de fora porque quem pediu não tem acesso:\r\n");
         for f in faltam {
             t.push_str(&format!("- {f}\r\n"));
         }
     }
-    if separado {
-        t.push_str(&format!("\r\n{SO_DA_MINHA}\r\n"));
+    if !pastas.is_empty() {
+        t.push_str(&fechado::explica(pastas));
     }
-    if s.permissoes.tem(P::VerProntuario) {
+    if arquivos {
         t.push_str(
+            "\r\nOs arquivos dos pacientes estão na pasta arquivos, e os PDF assinados e impressos na pasta papeis, dentro do \
+             prontuário quando ele vai fechado. O nome de cada um é o id dele em anexos.csv ou em papeis.csv.\r\n",
+        );
+    }
+    t.push_str(
             "\r\nA anotação sigilosa sai fechada em sigilosas.csv, e o mapa das relações em relacoes.csv e \
              relacoes_versoes.csv: só quem escreveu abre, dentro do sistema. Para levar o texto, o autor abre cada um \
              e copia.\r\n",
         );
-    }
     t.push_str("\r\nNunca sai por aqui:\r\n");
-    for (f, porque) in FICA {
+    for (f, porque) in FICA.iter().filter(|f| !(arquivos && matches!(f.0, "anexo_pedacos" | "papel_bytes"))) {
         t.push_str(&format!("- {f}: {porque}\r\n"));
     }
     t
@@ -655,49 +729,112 @@ async fn envia(sai: &Sai, manda: &Canal) -> Resposta<()> {
     Ok(())
 }
 
-async fn monta(
-    app: &App,
-    clinica: Uuid,
-    leia: String,
-    (tabelas, ve, separa): (&[&'static str], bool, &Separa),
-    manda: &Canal,
-) -> Resposta<()> {
+async fn monta(app: &App, clinica: Uuid, leia: String, partes: &[Parte], manda: &Canal) -> Resposta<()> {
     let sai = Sai::default();
-    let como = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated).large_file(true);
     let mut z = Box::new(ZipWriter::new_stream(sai.clone()));
     z = escreve(z, &sai, manda, move |z| {
-        z.start_file("LEIA-ME.txt", como)?;
+        z.start_file("LEIA-ME.txt", como(None, CompressionMethod::Deflated))?;
         z.write_all("\u{feff}".as_bytes())?;
         z.write_all(leia.as_bytes())?;
         Ok(())
     })
     .await?;
-    for &t in tabelas {
-        let mut tx = app.tx_da_clinica(clinica).await?;
-        // Uma tabela grande passa dos 5 segundos dos pedidos comuns. Só lê: não prende ninguém.
-        sqlx::query("select set_config('statement_timeout', '300s', true)").execute(&mut *tx).await?;
-        let sql = copia(&mut tx, t, ve, separa).await?;
-        z = escreve(z, &sai, manda, move |z| {
-            z.start_file(format!("{t}.csv"), como)?;
-            z.write_all("\u{feff}".as_bytes())?;
-            Ok(())
-        })
-        .await?;
-        let mut linhas = tx.copy_out_raw(&sql).await?;
-        let mut junto = Vec::with_capacity(PEDACO * 2);
-        while let Some(l) = linhas.next().await {
-            junto.extend_from_slice(&l?);
-            if junto.len() >= PEDACO {
-                let b = std::mem::replace(&mut junto, Vec::with_capacity(PEDACO * 2));
-                z = escreve(z, &sai, manda, move |z| Ok(z.write_all(&b)?)).await?;
-            }
+    for p in partes {
+        for &t in &p.tabelas {
+            z = tabela(app, clinica, (p, t), (z, &sai, manda)).await?;
         }
-        z = escreve(z, &sai, manda, move |z| Ok(z.write_all(&junto)?)).await?;
-        drop(linhas);
-        tx.commit().await?;
+        if p.arquivos {
+            z = arquivos(app, clinica, p, (z, &sai, manda)).await?;
+        }
     }
     tokio::task::spawn_blocking(move || z.finish().map(|_| ())).await.map_err(quebrou)?.map_err(quebrou)?;
     envia(&sai, manda).await
+}
+
+type Saida<'a> = (Zip, &'a Sai, &'a Canal);
+
+async fn tabela(
+    app: &App,
+    clinica: Uuid,
+    (p, t): (&Parte, &'static str),
+    (mut z, sai, manda): Saida<'_>,
+) -> Resposta<Zip> {
+    let mut tx = app.tx_da_clinica(clinica).await?;
+    // Uma tabela grande passa dos 5 segundos dos pedidos comuns. Só lê: não prende ninguém.
+    sqlx::query("select set_config('statement_timeout', '300s', true)").execute(&mut *tx).await?;
+    let sql = copia(&mut tx, t, p.ve, &p.separa).await?;
+    let (nome, senha) = (format!("{}{t}.csv", p.pasta), p.senha.clone());
+    z = escreve(z, sai, manda, move |z| {
+        z.start_file(nome, como(senha.as_deref(), CompressionMethod::Deflated))?;
+        z.write_all("\u{feff}".as_bytes())?;
+        Ok(())
+    })
+    .await?;
+    let mut linhas = tx.copy_out_raw(&sql).await?;
+    let mut junto = Vec::with_capacity(PEDACO * 2);
+    while let Some(l) = linhas.next().await {
+        junto.extend_from_slice(&l?);
+        if junto.len() >= PEDACO {
+            let b = std::mem::replace(&mut junto, Vec::with_capacity(PEDACO * 2));
+            z = escreve(z, sai, manda, move |z| Ok(z.write_all(&b)?)).await?;
+        }
+    }
+    z = escreve(z, sai, manda, move |z| Ok(z.write_all(&junto)?)).await?;
+    drop(linhas);
+    tx.commit().await?;
+    Ok(z)
+}
+
+/// Os arquivos dos pacientes e o PDF de cada papel, um por vez e em pedaços: nenhum fica inteiro na memória. O nome é o id,
+/// porque a lista de nomes de um zip fechado se lê sem senha.
+async fn arquivos(app: &App, clinica: Uuid, p: &Parte, (mut z, sai, manda): Saida<'_>) -> Resposta<Zip> {
+    let vao = |t: &str| linhas_que_vao(t, p.ve, &p.separa);
+    let mut tx = app.tx_da_clinica(clinica).await?;
+    let anexos: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select x.id, x.formato from anexos x where x.situacao = 'pronto' and {} order by x.id",
+        vao("anexos")
+    )))
+    .fetch_all(&mut *tx)
+    .await?;
+    let papeis: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select x.id from papeis x where {} order by x.id",
+        vao("papeis")
+    )))
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let nomes = anexos
+        .into_iter()
+        .map(|(id, f)| {
+            (
+                id,
+                format!("{}arquivos/{id}.{f}", p.pasta),
+                "select bytes from anexo_pedacos where anexo_id = $1 and n = $2",
+            )
+        })
+        .chain(papeis.into_iter().map(|id| {
+            (
+                id,
+                format!("{}papeis/{id}.pdf", p.pasta),
+                "select bytes from papel_bytes where papel_id = $1 and $2 = 0",
+            )
+        }));
+    for (id, nome, sql) in nomes {
+        let senha = p.senha.clone();
+        z = escreve(z, sai, manda, move |z| {
+            z.start_file(nome, como(senha.as_deref(), CompressionMethod::Stored))
+        })
+        .await?;
+        for n in 0_i32.. {
+            let mut tx = app.tx_da_clinica(clinica).await?;
+            let b: Option<Vec<u8>> =
+                sqlx::query_scalar(sql).bind(id).bind(n).fetch_optional(&mut *tx).await?;
+            tx.commit().await?;
+            let Some(b) = b else { break };
+            z = escreve(z, sai, manda, move |z| Ok(z.write_all(&b)?)).await?;
+        }
+    }
+    Ok(z)
 }
 
 /// As colunas que podem sair, com o tipo.

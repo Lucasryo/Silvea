@@ -6,7 +6,7 @@ use nucleo::{
     App, Cargo, Erro, Permissao, Resposta, Sessao, auditoria,
     banco::Tx,
     clinica::Clinica,
-    correio::avisa_da_conta,
+    correio::{avisa_da_conta, avisa_pessoa},
     erro::{Caminho, Corpo},
     eventos::publica,
     fator::{self, Digitado, Guardado},
@@ -213,7 +213,7 @@ pub async fn comeca(
 /// Acertou a senha: a conta de tentativas dela volta ao zero.
 pub async fn esquece_erros(tx: &mut Tx, s: &Sessao) -> Resposta<()> {
     sqlx::query("delete from entradas where chave = $1")
-        .bind(nucleo::sessao::resume(&s.email).as_slice())
+        .bind(crate::tentativas::de_dentro(s.usuario).as_slice())
         .execute(&mut **tx)
         .await?;
     Ok(())
@@ -386,7 +386,8 @@ pub async fn zera(
     sqlx::query("delete from sessoes where usuario_id = $1").bind(id).execute(&mut *tx).await?;
     let detalhe = json!({ "motivo": motivo });
     auditoria::registra(&mut tx, &s, "zerou_fator", "usuario", Some(id), Some(detalhe)).await?;
-    avisa_da_conta(&mut tx, id, "um_passo").await?;
+    let chave = nucleo::novo_id().to_string();
+    avisa_pessoa(&mut tx, id, "um_passo", &chave, json!({ "por": s.usuario }), 48).await?;
     publica(&mut tx, s.clinica.id, "sessao", id, 0).await?;
     tx.commit().await?;
     app.esquece_pessoa(s.clinica.id, id).await;

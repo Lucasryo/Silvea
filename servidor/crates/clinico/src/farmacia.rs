@@ -20,27 +20,9 @@ pub use nucleo::prazos::RECEITA_SEM_NUMERO as ULTIMO_DIA_SEM_NUMERO;
 use serde::Serialize;
 use time::Date;
 
-use crate::{papel::TipoFolha, texto::palavras};
+use crate::{marcas, papel::TipoFolha};
 
 time::serde::format_description!(dia, Date, "[year]-[month]-[day]");
-
-/// As substâncias que a Anvisa nomeia, e os nomes com que elas são vendidas aqui.
-const GLP1: [&str; 14] = [
-    "semaglutida",
-    "liraglutida",
-    "dulaglutida",
-    "tirzepatida",
-    "lixisenatida",
-    "ozempic",
-    "wegovy",
-    "rybelsus",
-    "victoza",
-    "saxenda",
-    "trulicity",
-    "mounjaro",
-    "soliqua",
-    "xultophy",
-];
 
 /// O que a tela diz sobre a folha antes e depois de assinar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -53,10 +35,11 @@ pub struct Farmacia {
     pub texto: String,
 }
 
-/// Emagrecedor e remédio de diabetes que fica retido na farmácia desde a RDC 973/2025.
+/// Emagrecedor e remédio de diabetes que fica retido na farmácia desde a RDC 973/2025, pela substância ou por qualquer marca
+/// registrada dela. A lista está em `banco/catalogo`.
 #[must_use]
 pub fn retido(nome: &str) -> bool {
-    palavras(nome).iter().any(|p| GLP1.contains(&p.as_str()))
+    marcas::retida(nome)
 }
 
 fn pede_numero(t: TipoFolha) -> bool {

@@ -59,6 +59,12 @@ pub async fn seguranca(State(casa): State<Casa>, q: Quem) -> Resposta<Json<Value
     .bind(q.id)
     .fetch_one(&mut *tx)
     .await?;
+    let (canal, batida): (bool, Option<bool>) = sqlx::query_as(
+        "select exists (select from plataforma_canais where ativo and ultimo_em is not null and ultimo_erro is null), \
+           (select certo and quando > now() - interval '1 hour' from plataforma_marcas where nome = 'batida')",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     let (total, quebrou): (i64, Option<i64>) =
         sqlx::query_as("select total, quebrou from confere_historico()").fetch_one(&mut *tx).await?;
     tx.commit().await?;
@@ -77,6 +83,20 @@ pub async fn seguranca(State(casa): State<Casa>, q: Quem) -> Resposta<Json<Value
             "Cópia que volta",
             "A última saiu da máquina e a prova voltou certa.",
             "Falta uma cópia recente fora da máquina, ou a prova de que ela volta.",
+        ),
+        trava(
+            canal && batida == Some(true),
+            "Alguém recebe o aviso",
+            "Um canal já recebeu, e a batida de fora está em dia.",
+            match (canal, batida) {
+                (false, _) => "Nenhum canal provado. Ligue um em Alertas, Para onde avisa, e mande um teste.",
+                (true, None) => {
+                    "Falta a batida: se a máquina inteira parar, nada daqui avisa. No servidor: ./instala.sh aviso"
+                }
+                (true, _) => {
+                    "A batida não está chegando lá fora. Confira o endereço de AVISO_BATIDA no servidor."
+                }
+            },
         ),
         trava(
             casa.app.config.cookie_seguro,

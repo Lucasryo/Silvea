@@ -41,6 +41,7 @@ pub struct Item {
     profissional: Option<String>,
     mostra: Mostra,
     quem: String,
+    quem_ativo: bool,
     criado_em: Hora,
     lido_em: Option<Hora>,
     versao: i32,
@@ -49,8 +50,8 @@ pub struct Item {
 macro_rules! item {
     ($depois:literal) => {
         concat!(
-            "select k.id, k.profissional_id, d.nome as profissional, k.mostra, u.nome as quem, k.criado_em, k.lido_em, k.versao \
-             from ligacoes_calendarios k join usuarios u on u.clinica_id = k.clinica_id and u.id = k.criado_por \
+            "select k.id, k.profissional_id, d.nome as profissional, k.mostra, u.nome as quem, u.ativo as quem_ativo, k.criado_em, k.lido_em, k.versao \
+             from ligacoes_calendarios k join usuarios u on u.clinica_id = k.clinica_id and u.id = coalesce(k.responsavel, k.criado_por) \
              left join profissionais d on d.clinica_id = k.clinica_id and d.id = k.profissional_id ",
             $depois
         )
@@ -174,6 +175,7 @@ pub async fn le(
     let mut tx = app.tx_da_clinica(c.id).await?;
     let (de_quem, mostra): (Option<Uuid>, Mostra) = sqlx::query_as(
         "with k as (update ligacoes_calendarios set lido_em = now() where resumo = $1 and not exists (select 1 from ligacoes_paradas p where p.ligacao = 'calendario') \
+                      and exists (select from usuarios u where u.id = coalesce(responsavel, criado_por) and u.ativo) \
                     returning profissional_id, mostra) \
          select k.profissional_id, k.mostra from k cross join lateral (select conta_ligacao('calendario', true)) z",
     )

@@ -2,14 +2,18 @@
 
 mod acessos;
 mod auditoria;
+mod comeco;
+mod deixou;
 mod desfazer;
 mod entrar;
 mod equipe;
 mod fator;
 mod modulos;
 mod plano;
+mod prova;
 mod recupera;
 mod senha;
+mod tentativas;
 mod teste;
 
 use axum::{
@@ -27,6 +31,10 @@ pub fn rotas() -> Router<App> {
         .route("/eu/pin", put(senha::pin))
         .route("/eu/senha", put(senha::senha))
         .route("/eu/conferir", post(senha::confere))
+        .route("/eu/prova", get(prova::ve).post(prova::da))
+        .route("/eu/prova/esperar", post(prova::espera))
+        .route("/eu/avisos", get(prova::avisos))
+        .route("/eu/avisos/vistos", post(prova::vistos))
         .route("/eu/email/codigo", post(recupera::codigo))
         .route("/eu/email/confirmar", post(recupera::confirma))
         .route("/eu/email/link", post(recupera::pelo_link))
@@ -38,6 +46,7 @@ pub fn rotas() -> Router<App> {
         .route("/equipe", get(equipe::lista).post(equipe::cria))
         .route("/equipe/colegas", get(equipe::colegas))
         .route("/equipe/{id}", patch(equipe::muda))
+        .route("/equipe/{id}/deixou", get(deixou::lista))
         .route("/equipe/{id}/senha", post(senha::da_provisoria))
         .route("/auditoria", get(auditoria::lista))
         .route("/auditoria/acoes", get(auditoria::acoes))
@@ -47,6 +56,9 @@ pub fn rotas() -> Router<App> {
         .route("/entrar/esqueci", post(recupera::esqueci))
         .route("/entrar/nova-senha", post(recupera::nova_senha))
         .route("/teste/visto", post(teste::visto))
+        .route("/primeiros-passos", get(comeco::ve).put(comeco::responde))
+        .route("/primeiros-passos/visto", post(comeco::visto))
+        .route("/cartas/parar", post(comeco::para))
         .route("/entrar/ligar", post(entrar::liga))
         .route("/entrar/codigo", post(entrar::codigo))
         .route("/eu/fator", get(fator::meu).post(fator::comeca))

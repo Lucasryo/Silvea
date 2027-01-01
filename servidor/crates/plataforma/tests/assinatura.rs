@@ -538,7 +538,7 @@ async fn o_combinado_e_o_que_uma_pessoa_decidiu_ficam(dono: PgPool) {
     // No plano dela vale o combinado com o desconto; nos outros, o preço do plano.
     roda(
         &b,
-        "update contratos set valor = 90, desconto = 15, desconto_motivo = 'Primeira turma', desconto_ate = current_date + 30",
+        "update contratos set valor = 90, desconto = 15, desconto_motivo = 'Primeira turma', desconto_ate = current_date + 40",
     )
     .await;
     let valor = |v: &Value, i: usize| v["planos"][i]["valor"].clone();
@@ -693,9 +693,8 @@ async fn dinheiro_que_volta_sai_do_recebido(dono: PgPool) {
     s.devolve(&f);
     confere(&b).await;
     assert_eq!(do_mes(&b).await, ("perdoada".into(), 200, false));
-    // Cancelou e assinou de novo no mesmo mês: conta só o que ficou.
-    s.cancela(&a);
-    confere(&b).await;
+    // Devolvida a única, a assinatura parou junto. Assinou de novo no mesmo mês: conta só o que ficou.
+    assert_eq!(s.assinatura(&a)["status"], "canceled");
     assina(&b, &s, 0, "rede").await;
     assert_eq!(do_mes(&b).await, ("paga".into(), 300, true));
 }
@@ -731,8 +730,7 @@ async fn devolver_o_cartao_nao_tira_o_que_se_anotou_a_mao(dono: PgPool) {
         confere(&b).await;
         assert_eq!(do_mes(&b).await, ("paga".into(), 150, true), "{como}: devolveu o cartão");
         assert_eq!(um::<String>(&b, "select como from plataforma_faturas where clinica_id = $1").await, como);
-        s.cancela(&a);
-        confere(&b).await;
+        assert_eq!(s.assinatura(&a)["status"], "canceled", "e a cobrança parou");
     }
 }
 

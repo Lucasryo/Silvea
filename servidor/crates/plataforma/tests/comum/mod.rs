@@ -52,6 +52,18 @@ pub async fn contrata(b: &Banca) {
     .execute(&b.dono)
     .await
     .unwrap();
+    diz_da_nota(b).await;
+}
+/// Toda clínica já disse de quem é a nota da mensalidade.
+pub async fn diz_da_nota(b: &Banca) {
+    sqlx::query(
+        "insert into assinatura_notas (clinica_id, documento, nome, cep, endereco, numero, bairro, cidade, uf) \
+         select id, '52998224725', 'Sofia Lins', '01310100', 'Avenida Paulista', '1000', 'Bela Vista', 'São Paulo', 'SP' from clinicas \
+         on conflict do nothing",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
 }
 pub async fn senha_certa(b: &Banca) -> Value {
     let c = json!({ "email": " Sofia@silvea.exemplo", "senha": SENHA });

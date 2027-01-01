@@ -12,6 +12,8 @@ pub struct Folha {
     pub formato: Formato,
     /// Escrito atravessado em todas as páginas, como "rascunho".
     pub marca: Option<String>,
+    /// O que muda a leitura da folha inteira, como "registro feito no paciente errado". Sai no alto de todas as páginas.
+    pub aviso: Option<String>,
     pub conferencia: Option<Conferencia>,
     /// Na hora da clínica.
     pub emitido_em: OffsetDateTime,
@@ -164,6 +166,7 @@ pub enum Peca {
     Relatorio(Relatorio),
     Etiquetas(Etiquetas),
     Anestesia(Anestesia),
+    Guias(crate::Guias),
 }
 
 // Clínico
@@ -486,6 +489,16 @@ pub struct FichaAtendimento {
 
 // Dinheiro. Tudo em centavos.
 
+/// Quem recebe o dinheiro sem CNPJ. O CPF dele só existe aqui: recibo, recibo anual e comprovante de estorno.
+#[derive(Debug, Clone, Serialize)]
+pub struct Recebedor {
+    pub nome: String,
+    #[serde(serialize_with = "escrita::cpf")]
+    pub cpf: Option<String>,
+    /// "CRM 123456 SP".
+    pub registro: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Recibo {
     pub numero: String,
@@ -506,6 +519,8 @@ pub struct Recibo {
     pub profissional: Option<Profissional>,
     /// Quem recebeu.
     pub por: String,
+    /// Só da clínica sem CNPJ.
+    pub recebedor: Option<Recebedor>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -525,6 +540,7 @@ pub struct ReciboAnual {
     #[serde(serialize_with = "escrita::reais")]
     pub total: i64,
     pub por: String,
+    pub recebedor: Option<Recebedor>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -622,6 +638,7 @@ pub struct Estorno {
     /// Quem pediu e quem autorizou.
     pub pedido_por: String,
     pub autorizado_por: Option<String>,
+    pub recebedor: Option<Recebedor>,
 }
 
 // Relatório de qualquer assunto

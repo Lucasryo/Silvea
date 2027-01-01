@@ -14,8 +14,8 @@ use uuid::Uuid;
 use super::{
     Conta, anota,
     aplica::aplica,
-    conta,
-    fornecedor::{ComoFicou, Falha},
+    aumento, conta, devolve,
+    fornecedor::{ComoFicou, Falha, Foto},
     stripe,
 };
 use crate::{Casa, clinicas::historia_de, recursos::hoje};
@@ -71,10 +71,43 @@ pub async fn ve_pagina(
             let agora = sqlx::query_scalar("select clock_timestamp()").fetch_one(&casa.banco).await?;
             let foto = stripe::assinatura(&casa.app, c, &fora).await?;
             aplica(casa, clinica, &foto, Some(tentativa), agora).await?;
+            // Quem pagou com a clínica já encerrada não pode esperar a volta de amanhã.
+            devolve::cuida(casa, c, clinica, &foto).await?;
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// A clínica vai ser encerrada: a página de pagamento aberta morre lá fora antes, para ninguém pagar por uma clínica
+/// fechada. Se ela acabou de ser paga, a assinatura entra, e quem encerra fica sabendo. Cobrança desligada não tem página.
+pub async fn fecha_a_pagina(casa: &Casa, clinica: Uuid) -> Resposta<()> {
+    let t: Option<(Uuid, Option<String>)> = sqlx::query_as(
+        "select id, fora from assinatura_tentativas where clinica_id = $1 and situacao = 'aberta'",
+    )
+    .bind(clinica)
+    .fetch_optional(&casa.banco)
+    .await?;
+    let Some((id, fora)) = t else { return Ok(()) };
+    let (Some(c), Some(fora)) = (conta(casa).await?, fora) else { return venceu(casa, id).await };
+    let fecha = async {
+        let como = match stripe::fecha_pagina(&casa.app, &c, &fora).await {
+            Ok(ComoFicou::Aberta) => {
+                return Err(Falha { porque: "a página não fechou".into(), de_vez: false }.into());
+            }
+            Err(f) if f.nao_tem() => ComoFicou::Venceu,
+            r => r?,
+        };
+        ve_pagina(casa, &c, clinica, id, como).await
+    };
+    match tokio::time::timeout(super::rotas::PRAZO, fecha).await {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(Deu::Aqui(e))) => Err(e),
+        Ok(Err(Deu::La(_))) | Err(_) => Err(nucleo::Erro::conflito(
+            "pagina_aberta",
+            "Há uma página de pagamento aberta, e o Stripe não respondeu para fechá-la. Tente de novo em instantes.",
+        )),
+    }
 }
 
 pub async fn venceu(casa: &Casa, tentativa: Uuid) -> Resposta<()> {
@@ -92,11 +125,40 @@ async fn conversa(casa: &Casa, c: &Conta, clinica: Uuid, a: &Antes) -> Result<()
             return Ok(());
         }
     }
+    leva_o_email(casa, c, clinica).await?;
     if let Some(fora) = &a.fora {
         let foto = stripe::assinatura(&casa.app, c, fora).await?;
         aplica(casa, clinica, &foto, None, a.agora).await?;
-        volta_ao_cheio(casa, c, clinica).await?;
+        depois(casa, c, clinica, &foto).await?;
     }
+    Ok(())
+}
+
+/// Com a foto já aplicada: o que volta, o que para e o preço que muda.
+async fn depois(casa: &Casa, c: &Conta, clinica: Uuid, foto: &Foto) -> Result<(), Deu> {
+    devolve::cuida(casa, c, clinica, foto).await?;
+    volta_ao_cheio(casa, c, clinica).await?;
+    aumento::no_cartao(casa, c, clinica).await
+}
+
+/// O e-mail da compra foi corrigido: os recibos passam a ir para ele.
+async fn leva_o_email(casa: &Casa, c: &Conta, clinica: Uuid) -> Result<(), Deu> {
+    let l: Option<(String, String)> = sqlx::query_as(
+        "select a.cliente, q.email from assinaturas a, quem_comprou(a.clinica_id) q where a.clinica_id = $1 and a.email_a_levar",
+    )
+    .bind(clinica)
+    .fetch_optional(&casa.banco)
+    .await?;
+    let Some((cliente, email)) = l else { return Ok(()) };
+    match stripe::muda_email(&casa.app, c, &cliente, &email).await {
+        // O cliente não existe na conta de agora: o próximo nasce com o e-mail certo.
+        Err(f) if !f.nao_tem() => return Err(f.into()),
+        _ => {}
+    }
+    sqlx::query("update assinaturas set email_a_levar = false where clinica_id = $1")
+        .bind(clinica)
+        .execute(&casa.banco)
+        .await?;
     Ok(())
 }
 
@@ -258,9 +320,37 @@ async fn volta(casa: &Casa) -> Resposta<usize> {
     Ok(vez.len())
 }
 
+/// O que não depende de quem cobra, uma vez por hora: o endereço de quem nunca pagou, o aumento de quem paga por fora e o
+/// pedido de aviso que passou de um ano.
+async fn de_hora_em_hora(casa: &Casa) -> Resposta<()> {
+    aumento::sem_cartao(casa).await?;
+    let mut tx = casa.tx().await?;
+    let soltos: Vec<(Uuid, String)> =
+        sqlx::query_as("select clinica, slug from solta_enderecos()").fetch_all(&mut *tx).await?;
+    for (clinica, slug) in &soltos {
+        historia_de(&mut tx, None, "soltou_endereco", *clinica, json!({ "slug": slug }), None, None).await?;
+        nucleo::eventos::publica(&mut tx, *clinica, "cache", *clinica, 0).await?;
+    }
+    sqlx::query("delete from abertura_interesses where em < now() - interval '1 year'")
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    for (clinica, _) in &soltos {
+        casa.app.esquece(*clinica).await;
+    }
+    Ok(())
+}
+
 /// Corre enquanto o servidor viver.
 pub async fn cobra_sempre(casa: &Casa) {
+    let mut da_hora: Option<Instant> = None;
     loop {
+        if da_hora.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
+            da_hora = Some(Instant::now());
+            if let Err(e) = de_hora_em_hora(casa).await {
+                tracing::warn!(erro = %e, "os prazos da venda não andaram");
+            }
+        }
         let t = Instant::now();
         let r = volta(casa).await;
         nucleo::diario::rodou("Conferir as assinaturas", 60, r.is_ok(), t.elapsed());
@@ -277,5 +367,6 @@ pub async fn cobra_sempre(casa: &Casa) {
 /// Uma volta, já. Para os testes não esperarem o relógio.
 #[doc(hidden)]
 pub async fn cobra_ja(app: &App) -> Resposta<usize> {
+    de_hora_em_hora(&Casa::nova(app)).await?;
     volta(&Casa::nova(app)).await
 }

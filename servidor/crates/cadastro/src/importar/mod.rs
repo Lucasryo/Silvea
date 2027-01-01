@@ -9,7 +9,8 @@ use axum::{
     Json,
     body::Body,
     extract::{Query, State},
-    http::StatusCode,
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
@@ -176,8 +177,10 @@ async fn detalhe(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
             .await?
             .ok_or(Erro::NaoEncontrado)?;
     let contas: Value = sqlx::query_scalar(
-        "select coalesce(jsonb_object_agg(situacao, n), '{}') || jsonb_build_object('com_aviso', coalesce(sum(a), 0)) \
-         from (select situacao, count(*) as n, count(porque) filter (where situacao = 'nova') as a \
+        "select coalesce(jsonb_object_agg(situacao, n), '{}') || jsonb_build_object('com_aviso', coalesce(sum(a), 0), \
+             'mesmo_nome', coalesce(sum(m), 0)) \
+         from (select situacao, count(*) as n, count(porque) filter (where situacao = 'nova' and alvo_id is null) as a, \
+                 count(alvo_id) filter (where situacao = 'nova') as m \
                from importacao_linhas where importacao_id = $1 group by situacao) x",
     )
     .bind(id)
@@ -267,7 +270,8 @@ pub async fn linhas(
         "select l.n, l.situacao, l.porque, l.alvo_id, coalesce(l.dados->>'nome', l.dados->>'paciente', p.nome, r.nome) as nome, l.celulas \
          from importacao_linhas l left join pacientes p on p.clinica_id = l.clinica_id and p.id = l.alvo_id \
          left join procedimentos r on r.clinica_id = l.clinica_id and r.id = l.alvo_id \
-         where l.importacao_id = $1 and l.n > $2 and ($3::text is null or l.situacao = $3) order by l.n limit $4",
+         where l.importacao_id = $1 and l.n > $2 and ($3::text is null or l.situacao = $3 \
+             or $3 = 'mesmo_nome' and l.situacao = 'nova' and l.alvo_id is not null) order by l.n limit $4",
     )
     .bind(id)
     .bind(f.cursor.unwrap_or(0))
@@ -286,6 +290,58 @@ pub async fn linhas(
         .map(|l| json!({ "linha": l.n, "situacao": l.situacao, "porque": l.porque, "alvo_id": l.alvo_id, "nome": l.nome, "celulas": l.celulas.filter(|_| !esconde) }))
         .collect();
     Ok(Json(json!({ "itens": itens, "cursor": cursor })))
+}
+
+/// Uma célula de planilha. Texto que começa como fórmula rodaria no computador de quem abre; telefone com `+` não roda.
+fn celula(t: &str) -> String {
+    let formula = t.starts_with(['=', '+', '@', '\t', '\r', '-'])
+        && !t.chars().all(|c| c.is_ascii_digit() || " ()+-.,".contains(c));
+    let t = if formula { format!("'{t}") } else { t.to_owned() };
+    if t.contains([';', '"', '\n', '\r']) { format!("\"{}\"", t.replace('"', "\"\"")) } else { t }
+}
+
+/// Só as linhas que ficaram de fora, com as colunas do arquivo e o motivo no fim. Consertou, manda este mesmo arquivo.
+pub async fn fora(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Response> {
+    pode(&s)?;
+    let mut tx = app.tx(&s).await?;
+    let (arquivo, J(colunas)): (String, J<Vec<Achada>>) =
+        sqlx::query_as("select arquivo, colunas from importacoes where id = $1 and mudanca_id is null")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Erro::NaoEncontrado)?;
+    let l: Vec<(i32, J<Vec<String>>, Option<String>)> = sqlx::query_as(
+        "select n, celulas, porque from importacao_linhas \
+         where importacao_id = $1 and situacao in ('erro','repete') and celulas is not null order by n",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let mut t = String::from("\u{feff}");
+    for c in &colunas {
+        t.push_str(&celula(&c.nome));
+        t.push(';');
+    }
+    t.push_str("Linha no arquivo;Por que ficou de fora\r\n");
+    for (n, J(celulas), porque) in l {
+        for i in 0..colunas.len() {
+            t.push_str(&celula(celulas.get(i).map_or("", String::as_str)));
+            t.push(';');
+        }
+        t.push_str(&format!("{n};{}\r\n", celula(porque.as_deref().unwrap_or_default())));
+    }
+    // Só letra simples no nome: o cabeçalho não leva acento.
+    let base = entende::limpo(arquivo.rsplit_once('.').map_or(arquivo.as_str(), |a| a.0)).replace(' ', "-");
+    let base: String = base.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(60).collect();
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/csv; charset=utf-8".to_owned()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"ficou-de-fora-{base}.csv\"")),
+        ],
+        t,
+    )
+        .into_response())
 }
 
 /// Muda a situação e põe o trabalho para andar. Só passa quem viu a versão de agora.
@@ -375,9 +431,54 @@ pub async fn confere(
     Ok((StatusCode::ACCEPTED, Json(r)))
 }
 
+/// Das linhas com o nome de uma ficha que já existe, quais são outra pessoa.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Outras {
+    Linhas(Vec<i32>),
+    /// `true`: todas são outra pessoa. `false`: nenhuma.
+    Todas(bool),
+}
+
 #[derive(Deserialize)]
 pub struct Confirmar {
     versao: i32,
+    outras: Option<Outras>,
+}
+
+/// Nome igual não diz se é a mesma pessoa: quem traz a planilha diz. A mesma fica de fora, e a ficha dela não muda.
+async fn separa_mesmo_nome(tx: &mut Tx, id: Uuid, outras: Option<Outras>) -> Resposta<()> {
+    let duvida = sqlx::query(
+        "select 1 from importacao_linhas where importacao_id = $1 and situacao = 'nova' and alvo_id is not null limit 1",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if duvida.is_none() {
+        return Ok(());
+    }
+    let (todas, linhas) = match outras {
+        Some(Outras::Todas(t)) => (t, vec![]),
+        Some(Outras::Linhas(l)) => (false, l),
+        None => {
+            return Err(Erro::conflito(
+                "mesmo_nome",
+                "Há gente com o nome de uma ficha que já existe. Diga quem é outra pessoa.",
+            ));
+        }
+    };
+    sqlx::query(
+        "update importacao_linhas set situacao = case when $2 or n = any($3) then 'nova' else 'repete' end, \
+             alvo_id = case when $2 or n = any($3) then null else alvo_id end, \
+             porque = case when $2 or n = any($3) then null else 'Você disse que é a mesma pessoa da ficha que já existe.' end \
+         where importacao_id = $1 and situacao = 'nova' and alvo_id is not null",
+    )
+    .bind(id)
+    .bind(todas)
+    .bind(linhas)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 pub async fn confirma(
@@ -389,6 +490,7 @@ pub async fn confirma(
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
     vira(&mut tx, id, c.versao, &["conferida"], "entrando").await?;
+    separa_mesmo_nome(&mut tx, id, c.outras).await?;
     // Quem confirma é quem responde: é o nome dela que fica no histórico e em cada horário marcado.
     let novas: i64 = sqlx::query_scalar(
         "with i as (update importacoes set confirmada_em = now(), criada_por = $2 where id = $1) \

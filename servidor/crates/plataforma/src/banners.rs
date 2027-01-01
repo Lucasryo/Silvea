@@ -38,7 +38,7 @@ pub async fn lista(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> 
     let mut tx = casa.tx().await?;
     let itens = le(&mut tx, None).await?;
     let porta: String = sqlx::query_scalar("select porta from abertura_porta").fetch_one(&mut *tx).await?;
-    let aberta = abertura::compra_sozinho(&mut tx).await?;
+    let aberta = abertura::porta(&mut tx, false).await?.porta == "aberta";
     tx.commit().await?;
     Ok(Json(json!({ "itens": itens, "porta": porta, "aberta": aberta })))
 }

@@ -9,6 +9,7 @@ mod boca;
 mod catalogo;
 pub mod cita;
 mod cuidado;
+mod dentro;
 mod desfazer;
 mod duvida;
 mod engano;
@@ -17,11 +18,13 @@ mod ficha;
 mod frases;
 mod infusao;
 mod leitura;
+mod marcas;
 mod pacientes;
 pub mod papel;
 mod receitas;
 pub mod resumo;
 mod ritmo;
+mod selo;
 mod texto;
 
 use axum::{
@@ -30,6 +33,7 @@ use axum::{
 };
 pub use desfazer::area;
 use nucleo::App;
+pub use selo::{confere_os_selos, confere_sempre};
 
 pub fn rotas() -> Router<App> {
     Router::new()
@@ -40,6 +44,7 @@ pub fn rotas() -> Router<App> {
         .route("/atendimentos/{id}/servicos", get(atendimentos::servicos))
         .route("/atendimentos/{id}/encerrar", post(atendimentos::encerra))
         .route("/atendimentos/{id}/papel", get(papel::atendimento))
+        .route("/atendimentos/{id}/selo", get(selo::ve))
         .route("/atendimentos/{id}/adendos", post(atendimentos::adendo))
         .route("/pacientes/papel", get(ficha::vazia))
         .route("/pacientes/{id}/papel", get(ficha::do_paciente))

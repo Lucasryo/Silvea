@@ -290,6 +290,14 @@ pub async fn de_outra(tx: &mut Tx, s: &Sessao) -> Resposta<DeOutra> {
     let Some(minha) = s.area.filter(|_| s.permissoes.tem(Permissao::EditarProntuario)) else {
         return Ok(DeOutra::default());
     };
+    de_outra_que(tx, minha, s.profissional).await
+}
+
+/// Quem não é da área `minha`, para quem separa o prontuário sem ter uma sessão na mão.
+///
+/// # Errors
+/// Quando o banco não responde.
+pub async fn de_outra_que(tx: &mut Tx, minha: &str, eu: Option<Uuid>) -> Resposta<DeOutra> {
     let casa = da_casa(tx).await?;
     type Linha = (Uuid, Option<Uuid>, Option<String>, Option<String>);
     let todos: Vec<Linha> = sqlx::query_as(
@@ -302,7 +310,7 @@ pub async fn de_outra(tx: &mut Tx, s: &Sessao) -> Resposta<DeOutra> {
     let mut l = DeOutra::default();
     for (id, usuario, dita, conselho) in todos {
         let area = reconhece(dita.as_deref(), conselho.as_deref(), &casa);
-        if s.profissional == Some(id) || area.is_none_or(|a| a.id == minha) {
+        if eu == Some(id) || area.is_none_or(|a| a.id == minha) {
             continue;
         }
         l.profissionais.push(id);

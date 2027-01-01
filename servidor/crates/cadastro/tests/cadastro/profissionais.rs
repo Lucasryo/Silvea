@@ -70,12 +70,14 @@ async fn quem_atende_nasce_muda_e_sai(dono: PgPool) {
     assert_eq!(erro(&b, G, "POST", "/profissionais", Some(nova.clone())).await, falta);
     let (_, solta) = b.pede(0, G, "POST", "/profissionais", Some(json!({ "nome": "Dra. Nova" }))).await;
     let dela = format!("/profissionais/{}", solta["id"].as_str().unwrap());
-    let liga = Some(json!({ "versao": 1, "usuario_id": medica }));
+    let liga = Some(json!({ "versao": 1, "usuario_id": medica, "pin": apoio::PIN, "motivo": "médica nova" }));
     assert_eq!(erro(&b, G, "PATCH", &dela, liga.clone()).await, falta);
     let ficha = async |v: Value| {
         let f = b.pede(0, G, "GET", &format!("{dela}/ficha"), None).await.1;
         let mut m = v;
         m["versao"] = f["versao"].clone();
+        m["pin"] = json!(apoio::PIN);
+        m["motivo"] = json!("acerto do registro");
         erro(&b, G, "PATCH", &format!("{dela}/ficha"), Some(m)).await
     };
     assert_eq!(ficha(json!({ "conselho": "CRO", "numero": "1234", "uf": "SP" })).await.0, S::OK);
@@ -198,6 +200,8 @@ async fn a_dona_que_atende(dono: PgPool) {
             v["conselho"] = json!("CRM");
             v["numero"] = json!("998877");
             v["uf"] = json!("SP");
+            v["pin"] = json!(apoio::PIN);
+            v["motivo"] = json!("também atendo");
         }
         Some(v)
     };
@@ -215,4 +219,90 @@ async fn a_dona_que_atende(dono: PgPool) {
         .await;
     assert_eq!(st, S::OK, "{p}");
     assert_eq!(b.pede(0, G, "GET", &rota, None).await.0, S::FORBIDDEN, "saiu da agenda, saiu do prontuário");
+}
+
+/// Quem dá registro a uma pessoa que entra no sistema, ou se põe como quem atende, confirma com PIN e motivo. Quem já
+/// atende fica sabendo, e a Silvea recebe o registro para conferir.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn dar_registro_a_alguem_pede_pin_e_motivo_e_avisa_quem_atende(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    let g = c.pessoas[&G].id;
+    let corpo = |mais: Value| {
+        let mut v = json!({ "nome": "Sofia Lins", "usuario_id": g, "conselho": "CRM", "numero": "445566", "uf": "SP" });
+        v.as_object_mut().unwrap().extend(mais.as_object().unwrap().clone());
+        Some(v)
+    };
+    let conta =
+        async |sql: &'static str| sqlx::query_scalar::<_, i64>(sql).bind(g).fetch_one(&b.dono).await.unwrap();
+    let quer = |s: S, c: &str| (s, c.to_owned());
+    let e = async |c: Option<Value>| erro(&b, G, "POST", "/profissionais", c).await;
+    assert_eq!(e(corpo(json!({}))).await, quer(S::UNPROCESSABLE_ENTITY, "pede_pin"));
+    assert_eq!(e(corpo(json!({ "pin": apoio::PIN }))).await, quer(S::UNPROCESSABLE_ENTITY, "pede_pin"));
+    assert_eq!(
+        e(corpo(json!({ "pin": apoio::PIN, "motivo": "oi" }))).await,
+        quer(S::UNPROCESSABLE_ENTITY, "falta_motivo")
+    );
+    assert_eq!(
+        e(corpo(json!({ "pin": "0000", "motivo": "também atendo" }))).await,
+        quer(S::UNPROCESSABLE_ENTITY, "pin_errado")
+    );
+    assert_eq!(
+        e(corpo(json!({ "numero": "000000" }))).await,
+        quer(S::UNPROCESSABLE_ENTITY, "registro_invalido")
+    );
+    assert_eq!(conta("select count(*) from profissionais where usuario_id = $1").await, 0);
+    let sim = json!({ "pin": apoio::PIN, "motivo": "também atendo" });
+    let (s, v) = b.pede(0, G, "POST", "/profissionais", corpo(sim.clone())).await;
+    assert_eq!(s, S::CREATED, "a dona que também atende continua podendo: {v}");
+    assert_eq!(conta("select count(*) from auditoria where usuario_id = $1 and acao = 'criou' and detalhe ->> 'motivo' = 'também atendo'").await, 1);
+    let avisado: Vec<Uuid> =
+        sqlx::query_scalar("select usuario_id from avisos_da_conta where tipo = 'novo_registro'")
+            .fetch_all(&b.dono)
+            .await
+            .unwrap();
+    assert_eq!(avisado, [c.pessoas[&P].id], "só quem já atende, e não quem fez");
+
+    // O registro dela na ficha: a própria gerência também confirma. De quem só atende, não.
+    let rota = format!("/profissionais/{}/ficha", v["id"].as_str().unwrap());
+    let muda = |mais: Value| {
+        let mut v = json!({ "versao": 1, "numero": "778899" });
+        v.as_object_mut().unwrap().extend(mais.as_object().unwrap().clone());
+        Some(v)
+    };
+    assert_eq!(erro(&b, G, "PATCH", &rota, muda(json!({}))).await, quer(S::UNPROCESSABLE_ENTITY, "pede_pin"));
+    assert_eq!(
+        b.pede(0, G, "PATCH", &rota, Some(json!({ "versao": 1, "telefone": "11987654321" }))).await.0,
+        S::OK,
+        "o resto da ficha não pede"
+    );
+    let mut com = sim.clone();
+    com["versao"] = json!(2);
+    assert_eq!(b.pede(0, G, "PATCH", &rota, muda(com)).await.0, S::OK);
+    let (numero, conferido): (String, bool) =
+        sqlx::query_as("select numero, conferido_em is not null from registros_a_conferir r join profissionais p on p.id = r.profissional_id where p.usuario_id = $1")
+            .bind(g).fetch_one(&b.dono).await.unwrap();
+    assert_eq!((numero.as_str(), conferido), ("778899", false));
+
+    // Atende só ela, com secretária e enfermagem: o próprio registro não pede nada. Dar registro a outra pessoa pede.
+    sqlx::query(
+        "update profissionais set ativo = false where clinica_id = $1 and usuario_id is distinct from $2",
+    )
+    .bind(c.id)
+    .bind(g)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(b.pede(0, G, "PATCH", &rota, Some(json!({ "versao": 3, "numero": "990011" }))).await.0, S::OK);
+    let outra = json!({ "nome": "Paula Reis", "usuario_id": c.pessoas[&E].id, "conselho": "COREN", "numero": "123456", "uf": "SP" });
+    assert_eq!(e(Some(outra)).await, quer(S::UNPROCESSABLE_ENTITY, "pede_pin"));
+
+    // Sozinha na clínica, nada a mais: é o primeiro dia dela.
+    sqlx::query("update usuarios set ativo = false where clinica_id = $1 and id <> $2")
+        .bind(c.id)
+        .bind(g)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(b.pede(0, G, "PATCH", &rota, Some(json!({ "versao": 4, "numero": "445566" }))).await.0, S::OK);
 }

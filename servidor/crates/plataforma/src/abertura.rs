@@ -7,7 +7,7 @@
 use axum::{
     Json,
     extract::{FromRequestParts, State},
-    http::{HeaderMap, StatusCode, request::Parts},
+    http::{HeaderMap, Method, StatusCode, request::Parts},
 };
 use nucleo::{
     Erro, Resposta,
@@ -27,9 +27,11 @@ use crate::{
     Casa, areas as tipos,
     assinatura::cupons,
     clinicas::{confere_slug, historia_de, medido, parece_email, traduz},
+    dados,
     quem::origem,
     recursos::hoje,
     termos,
+    vitrine::Vitrine,
 };
 
 /// Quantos zeros, em bits, o resumo precisa ter na frente. Um celular simples acha em um ou dois segundos.
@@ -43,6 +45,7 @@ const POR_HORA: &[(&str, i32)] = &[
     ("criar", 12),
     ("pedido", 4),
     ("achar", 6),
+    ("interesse", 6),
 ];
 /// O que a gerência lê enquanto o primeiro pagamento não chega.
 const FALTA_PAGAR: &str = "Falta o primeiro pagamento para a clínica começar.";
@@ -104,27 +107,66 @@ const VALE: &str = "cortado_em is null and vale_ate > now() and usos < usos_ate"
 
 /// Como a porta está agora. `aberta` vira `fila` quando o dia encheu, e quando se paga para entrar e não há como pagar o plano dela.
 #[derive(sqlx::FromRow)]
-struct Porta {
-    porta: String,
+pub struct Porta {
+    pub porta: String,
     plano_id: String,
     teste_dias: i16,
     por_dia: i16,
+    /// As profissões à venda. Convite entra com qualquer uma.
+    pub areas: Vec<String>,
+    /// Abriu e parou sozinha, e por quê: `dia_cheio`, `muitas_sem_pagar` ou `sem_como_pagar`.
+    #[sqlx(skip)]
+    pub parou: Option<&'static str>,
+    /// As de hoje: as que contam no limite, e as que nasceram e ainda não pagaram.
+    #[sqlx(skip)]
+    pub hoje: i64,
+    #[sqlx(skip)]
+    pub sem_pagar: i64,
 }
 
-async fn porta(tx: &mut Tx, prende: bool) -> Resposta<Porta> {
-    const LE: &str = "select porta, plano_id, teste_dias, por_dia from abertura_porta";
+impl Porta {
+    /// Quem abre e não paga não tira a vez de quem paga. Mas também não abre clínica sem fim: cinco vezes o limite do dia,
+    /// e nunca menos de vinte.
+    pub fn sem_pagar_ate(&self) -> i64 {
+        (i64::from(self.por_dia) * 5).max(20)
+    }
+    fn vende(&self, area: &str) -> bool {
+        self.areas.iter().any(|a| a == area)
+    }
+}
+
+fn area_fechada() -> Erro {
+    Erro::invalido(
+        "area_fechada",
+        "A Silvea ainda não abriu para esta profissão. Deixe o e-mail e a gente avisa.",
+    )
+}
+
+pub async fn porta(tx: &mut Tx, prende: bool) -> Resposta<Porta> {
+    const LE: &str = "select porta, plano_id, teste_dias, por_dia, areas from abertura_porta";
     if prende {
         // Uma por vez: duas ao mesmo tempo não passam juntas pela última vaga do dia.
         sqlx::query("select pg_advisory_xact_lock(7094, 1)").execute(&mut **tx).await?;
     }
     let mut p: Porta = sqlx::query_as(LE).fetch_one(&mut **tx).await?;
     if p.porta == "aberta" {
-        let hoje: i64 = sqlx::query_scalar(
-            "select count(*) from abertura_visitas where convite_id is null and passo = 6 and mexida_em > now() - interval '1 day'",
+        (p.hoje, p.sem_pagar) = sqlx::query_as(
+            "select count(*) filter (where k.a_pagar is not true), count(*) filter (where k.a_pagar) \
+             from abertura_visitas v left join contratos k on k.clinica_id = v.clinica_id \
+             where v.convite_id is null and v.passo = 6 and v.mexida_em > now() - interval '1 day'",
         )
         .fetch_one(&mut **tx)
         .await?;
-        if hoje >= i64::from(p.por_dia) || (p.teste_dias == 0 && !da_para_pagar(tx, &p.plano_id).await?) {
+        p.parou = if p.teste_dias == 0 && !da_para_pagar(tx, &p.plano_id).await? {
+            Some("sem_como_pagar")
+        } else if p.hoje >= i64::from(p.por_dia) {
+            Some("dia_cheio")
+        } else if p.sem_pagar >= p.sem_pagar_ate() {
+            Some("muitas_sem_pagar")
+        } else {
+            None
+        };
+        if p.parou.is_some() {
             p.porta = "fila".into();
         }
     }
@@ -140,11 +182,6 @@ pub async fn da_para_pagar(tx: &mut Tx, plano: &str) -> Resposta<bool> {
     .bind(plano)
     .fetch_one(&mut **tx)
     .await?)
-}
-
-/// Quem chega sem convite abre a conta sozinho, agora?
-pub async fn compra_sozinho(tx: &mut Tx) -> Resposta<bool> {
-    Ok(porta(tx, false).await?.porta == "aberta")
 }
 
 #[derive(sqlx::FromRow, serde::Serialize)]
@@ -231,8 +268,15 @@ pub async fn comeco(
         Some(c) => ("convite", c.teste_dias),
         None => (p.porta.as_str(), Some(p.teste_dias)),
     };
+    let areas: Vec<Value> = AREAS
+        .iter()
+        .filter(|a| convite.is_some() || p.vende(a.id))
+        .map(|a| json!({ "id": a.id, "nome": a.nome, "texto": a.texto, "conselhos": a.conselho }))
+        .collect();
+    // Porta fechada não é beco: a pessoa fala com alguém, ou deixa o e-mail.
+    let whatsapp = dados::le(&mut tx).await?.whatsapp;
     if modo == "fechada" {
-        return Ok(Json(json!({ "porta": "fechada" })));
+        return Ok(Json(json!({ "porta": "fechada", "whatsapp": whatsapp, "areas": areas })));
     }
     let plano = convite.as_ref().map_or(p.plano_id.as_str(), |c| c.plano_id.as_str());
     let mut planos = oferta(&mut tx, plano).await?;
@@ -253,12 +297,8 @@ pub async fn comeco(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    let areas: Vec<Value> = AREAS
-        .iter()
-        .map(|a| json!({ "id": a.id, "nome": a.nome, "texto": a.texto, "conselhos": a.conselho }))
-        .collect();
     Ok(Json(json!({
-        "porta": modo, "visita": token, "teste_dias": teste, "areas": areas,
+        "porta": modo, "visita": token, "teste_dias": teste, "areas": areas, "whatsapp": whatsapp,
         "area": convite.as_ref().and_then(|c| c.area.clone()), "jeito": convite.as_ref().and_then(|c| c.jeito.clone()),
         "plano": plano, "planos": planos,
         // Para aceitar num toque, com o texto a um toque de distância.
@@ -581,6 +621,8 @@ pub struct Abrir {
     /// O que ela digitou, ou o que veio no link.
     cupom: Option<String>,
     conta: Option<u64>,
+    /// As três respostas que montam o primeiro dia. Quem não deu responde ao entrar.
+    chegada: Option<crate::chegada::Respostas>,
 }
 
 const UFS: &[&str] = &[
@@ -658,8 +700,9 @@ pub async fn criar(
     if !parece_email(&email) {
         return Err(Erro::invalido("email_invalido", "Este e-mail não parece certo."));
     }
-    senha::exige_forte(&a.senha, &email)?;
+    senha::exige_forte_de(&a.senha, &[&email, &a.pessoa, &a.nome])?;
     a.pin.as_deref().map(senha::exige_pin_novo).transpose()?;
+    a.chegada.as_ref().map(|r| r.confere(jeito)).transpose()?;
     if a.termos != termos::versao() {
         return Err(Erro::invalido(
             "termos_mudaram",
@@ -761,6 +804,9 @@ pub async fn criar(
     .bind(area.id)
     .execute(&mut *tx)
     .await?;
+    if let Some(r) = &a.chegada {
+        r.guarda(&mut tx, id).await?;
+    }
     let d = json!({ "slug": slug, "plano": e.plano_id, "areas": [area.id], "jeito": jeito, "para": e.para,
         "teste_ate": teste_ate.map(|d| d.to_string()), "a_pagar": a_pagar });
     historia_de(&mut tx, None, "abriu_clinica", id, d, origem(&h), nucleo::medidas::aparelho(&h)).await?;
@@ -788,6 +834,9 @@ async fn entrada(tx: &mut Tx, v: &Visita, gasta: bool, area: &AreaDaSaude, a: &A
     let quer = a.plano.as_deref();
     let Some(convite) = v.convite_id else {
         let p = porta(tx, gasta).await?;
+        if p.porta != "fechada" && !p.vende(area.id) {
+            return Err(area_fechada());
+        }
         return match p.porta.as_str() {
             "aberta" => Ok(Entrada {
                 teste_dias: Some(p.teste_dias),
@@ -863,6 +912,9 @@ pub async fn pede(
     if v.convite_id.is_some() || porta.porta == "fechada" {
         return Err(Erro::conflito("porta_fechada", "Hoje só dá para abrir com um convite."));
     }
+    if !porta.vende(area.id) {
+        return Err(area_fechada());
+    }
     // Quem não escolheu fica sem plano dito: vale o que a porta tiver no dia da resposta.
     let plano = match p.plano.as_deref() {
         Some(quer) => Some(escolhido(&mut tx, porta.plano_id, None, Some(quer)).await?),
@@ -882,6 +934,52 @@ pub async fn pede(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+#[derive(Deserialize)]
+pub struct Interesse {
+    email: String,
+    area: String,
+    aceito: bool,
+}
+
+/// A frase que a pessoa aceita ao deixar o e-mail. Mudou a frase, muda a versão: cada um fica com a que leu.
+const ACEITE: &str = "interesse-1";
+
+/// `POST /interesse`: me avise quando abrir para a minha profissão. Serve ao site e à abertura, sem sessão. Guarda o
+/// e-mail e a profissão, e a resposta é a mesma para quem já estava na lista.
+pub async fn interesse(
+    State(v): State<Vitrine>,
+    metodo: Method,
+    h: HeaderMap,
+    Corpo(i): Corpo<Interesse>,
+) -> Resposta<StatusCode> {
+    exige_marca(&metodo, &h)?;
+    let casa = v.casa();
+    let email = i.email.trim().to_lowercase();
+    if !parece_email(&email) {
+        return Err(Erro::invalido("email_invalido", "Este e-mail não parece certo."));
+    }
+    let area = areas::acha(&i.area)
+        .ok_or_else(|| Erro::invalido("area_desconhecida", "Escolha a sua profissão."))?;
+    if !i.aceito {
+        return Err(Erro::invalido(
+            "falta_aceite",
+            "Para avisar, a Silvea precisa que você aceite receber o e-mail.",
+        ));
+    }
+    conta(casa, &h, "interesse").await?;
+    sqlx::query(
+        "insert into abertura_interesses (id, email, area, aceite) values ($1, $2, $3, $4) \
+         on conflict (email, area) do update set aceite = excluded.aceite, em = now()",
+    )
+    .bind(novo_id())
+    .bind(email)
+    .bind(area.id)
+    .bind(ACEITE)
+    .execute(&casa.banco)
+    .await?;
     Ok(StatusCode::ACCEPTED)
 }
 

@@ -68,13 +68,18 @@ fn da_teste(chave: &str) -> bool {
     chave.contains("_test_")
 }
 
-async fn le(casa: &Casa, tx: &mut Tx) -> Resposta<Value> {
+/// O endereço que se cadastra no fornecedor, para ele avisar cada pagamento.
+fn avisos_em(casa: &Casa) -> String {
     let c = &casa.app.config;
-    let avisos = if c.cookie_seguro {
+    if c.cookie_seguro {
         format!("https://abrir.{}/chega/cobranca/stripe", c.dominio_base)
     } else {
         format!("http://abrir.{}:{}/chega/cobranca/stripe", c.dominio_base, c.porta)
-    };
+    }
+}
+
+async fn le(casa: &Casa, tx: &mut Tx) -> Resposta<Value> {
+    let avisos = avisos_em(casa);
     let v: Option<J<Value>> = sqlx::query_scalar(
         "select jsonb_build_object('ligado', ligado, 'final', final, 'teste', campos -> 'teste', 'endereco', campos -> 'endereco', \
             'mudou_em', mudou_em, 'versao', versao, 'usado_em', usado_em, 'ultimo_erro', ultimo_erro) \
@@ -227,7 +232,10 @@ pub async fn muda(
 pub async fn prova(State(casa): State<Casa>, Manda(_): Manda) -> Resposta<Json<Value>> {
     let c = conta(&casa).await?;
     let c = c.ok_or_else(|| Erro::conflito("cobranca_desligada", "Ligue a cobrança antes de provar."))?;
-    let erro = stripe::prova(&casa.app, &c).await.err().map(|e| e.porque);
+    // No computador de quem desenvolve, com a chave de teste, os avisos vêm por um túnel, e não há o que conferir lá.
+    let avisos = avisos_em(&casa);
+    let confere = casa.app.config.cookie_seguro || !da_teste(&c.segredos.chave);
+    let erro = stripe::prova(&casa.app, &c, confere.then_some(avisos.as_str())).await.err().map(|e| e.porque);
     anota(&casa, erro.as_deref()).await?;
     Ok(Json(json!({ "chegou": erro.is_none(), "erro": erro })))
 }

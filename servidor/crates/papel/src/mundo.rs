@@ -27,7 +27,7 @@ pub const FONTES: [&[u8]; 4] = [
 /// A gota com o canal em S, igual à da tela (`web/src/pecas/Gota.svelte`). Única cor do papel.
 const GOTA: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 6.4 40 40"><g transform="rotate(42 24 26)"><path d="M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z" fill="#F9B52B"/><path d="M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48" fill="none" stroke="#fff" stroke-width="4.4"/></g></svg>"##;
 
-const MODELOS: [(&str, &str); 8] = [
+const MODELOS: [(&str, &str); 9] = [
     ("papel.typ", include_str!("../modelos/papel.typ")),
     ("base.typ", include_str!("../modelos/base.typ")),
     ("clinico.typ", include_str!("../modelos/clinico.typ")),
@@ -36,6 +36,7 @@ const MODELOS: [(&str, &str); 8] = [
     ("relatorio.typ", include_str!("../modelos/relatorio.typ")),
     ("etiqueta.typ", include_str!("../modelos/etiqueta.typ")),
     ("anestesia.typ", include_str!("../modelos/anestesia.typ")),
+    ("guia.typ", include_str!("../modelos/guia.typ")),
 ];
 
 struct Casa {
@@ -165,12 +166,19 @@ fn titulo(p: &Peca) -> String {
         Peca::Relatorio(r) => r.titulo.clone(),
         Peca::Etiquetas(_) => "Etiquetas".into(),
         Peca::Anestesia(_) => "Ficha anestésica".into(),
+        Peca::Guias(g) => match &g.guias[..] {
+            [uma] => uma.titulo.clone(),
+            _ => "Guias do convênio".into(),
+        },
     }
 }
 
 /// Peça de lista e relatório não é documento para guardar por décadas: sai sem o peso do formato de arquivo.
 fn para_guardar(p: &Peca) -> bool {
-    !matches!(p, Peca::AgendaDia(_) | Peca::AgendaSemana(_) | Peca::Relatorio(_) | Peca::Etiquetas(_))
+    !matches!(
+        p,
+        Peca::AgendaDia(_) | Peca::AgendaSemana(_) | Peca::Relatorio(_) | Peca::Etiquetas(_) | Peca::Guias(_)
+    )
 }
 
 /// Só a mensagem do modelo: ela fala do nosso código, não do que a pessoa escreveu.
@@ -192,6 +200,7 @@ fn poe_na_mesa(f: &Folha) -> Result<Mesa, Erro> {
         "timbre": f.timbre,
         "formato": f.formato,
         "marca": f.marca,
+        "aviso": f.aviso,
         "conferencia": f.conferencia,
         "emitido": { "data": crate::escrita::em_data(em.date()), "hora": crate::escrita::em_hora(em.time()),
                      "extenso": crate::escrita::por_extenso(em.date()) },
@@ -319,6 +328,16 @@ mod testes {
     }
 
     #[test]
+    fn guia_sai_uma_por_folha_com_a_soma_na_frente() {
+        let p = paginas(&exemplos::guias());
+        assert_eq!(p.len(), 3, "cada guia cabe na sua folha");
+        assert!(p[0].contains("2guias,R$\u{a0}420,00") || p[0].contains("2guias,R$420,00"), "{}", p[0]);
+        assert!(p[1].contains("GUIADECONSULTA") && p[1].contains("nãoéaguiaeletrônica"), "{}", p[1]);
+        assert!(p[2].contains("GUIADESERVIÇO,SP/SADT"), "{}", p[2]);
+        assert!(desenha(&exemplos::guias()).unwrap().starts_with(b"%PDF-1."));
+    }
+
+    #[test]
     fn recibo_sem_cpf_nao_leva_virgula_solta() {
         let mut f = exemplos::recibo();
         assert!(paginas(&f)[0].contains("NairCoelho,CPF111.444.777-35,aquantia"), "{:?}", paginas(&f));
@@ -326,6 +345,32 @@ mod testes {
             r.cpf = None;
         }
         assert!(paginas(&f)[0].contains("RecebemosdeNairCoelhoaquantiaacima"), "{:?}", paginas(&f));
+    }
+
+    /// Quem trabalha sem CNPJ: recibo, recibo anual e estorno dizem quem recebeu, com CPF e registro, nos dois tamanhos.
+    #[test]
+    fn sem_cnpj_o_papel_do_dinheiro_diz_quem_recebeu() {
+        let quem = || {
+            let registro = Some("CRM 123456 SP".into());
+            Some(crate::Recebedor {
+                nome: "Marina Falcão".into(), cpf: Some("52998224725".into()), registro
+            })
+        };
+        for mut f in
+            [exemplos::recibo(), exemplos::recibo_bobina(), exemplos::recibo_anual(), exemplos::estorno()]
+        {
+            f.timbre.cnpj = None;
+            assert!(!paginas(&f).concat().contains("529.982.247-25,CRM"), "{:?}", f.formato);
+            match &mut f.peca {
+                Peca::Recibo(r) => r.recebedor = quem(),
+                Peca::ReciboAnual(r) => r.recebedor = quem(),
+                Peca::Estorno(e) => e.recebedor = quem(),
+                _ => panic!("não é recibo"),
+            }
+            let p = paginas(&f);
+            assert_eq!(p.len(), 1, "{:?}", f.formato);
+            assert!(p[0].contains("MarinaFalcãoCPF529.982.247-25,CRM123456SP"), "{p:?}");
+        }
     }
 
     /// O modelo da pessoa pode terminar com o nome e o registro dela. A assinatura já escreve os dois.

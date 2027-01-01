@@ -14,8 +14,8 @@ use uuid::Uuid;
 
 use crate::{
     atendimentos::id_repetido,
-    avisos::{contadas_de, perguntou_de},
-    leitura,
+    avisos::{contadas_de, marca_desconhecidas, perguntou_de},
+    catalogo, leitura,
     texto::{aceita, aceita_opcional, primeira_linha},
 };
 
@@ -163,7 +163,7 @@ pub async fn alergias(
     s.exige(Permissao::VerProntuario)?;
     let leitura = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
-    let (itens, perguntada, contadas, _): (Value, Option<Value>, Value, Option<i32>) =
+    let (mut itens, perguntada, contadas, _): (Value, Option<Value>, Value, Option<i32>) =
         sqlx::query_as(concat!(
             "select (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'substancia', l.substancia, \
                  'reacao', l.reacao, 'gravidade', l.gravidade, 'registrada_em', l.registrada_em, \
@@ -182,6 +182,7 @@ pub async fn alergias(
         .await?
         .ok_or(Erro::NaoEncontrado)?;
     leitura.fecha(tx).await?;
+    marca_desconhecidas(&mut itens, &*catalogo::do_banco(&app, &s).await?);
     Ok(Json(json!({ "itens": itens, "perguntada": perguntada, "contadas": contadas })))
 }
 

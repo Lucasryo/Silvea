@@ -88,7 +88,7 @@ pub async fn lista(
     q.push(
         ") a left join usuarios u on u.clinica_id = a.clinica_id and u.id = a.usuario_id \
          left join lateral (select * from alvo_do_historico(a.alvo, a.alvo_id) offset 0) x on true \
-         left join pacientes p on p.clinica_id = a.clinica_id and p.id = x.paciente_id order by a.id desc",
+         left join pacientes p on p.id = x.paciente_id order by a.id desc",
     );
     let mut tx = app.tx(&s).await?;
     let mut l: Vec<Linha> = q.build_query_as().fetch_all(&mut *tx).await?;

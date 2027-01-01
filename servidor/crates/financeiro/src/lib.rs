@@ -21,6 +21,7 @@ mod fora_da_conta;
 mod frente;
 mod gaveta;
 mod leitor;
+mod mes;
 mod ocupacao;
 mod orcamentos;
 mod pacotes;
@@ -73,6 +74,11 @@ pub fn rotas() -> Router<App> {
         .route("/convenios/{id}/enviar", post(convenios::lote::envia))
         .route("/convenios/{id}/receber", post(convenios::lote::recebe))
         .route("/convenios/{id}/negar", post(convenios::lote::nega))
+        .route("/guias", get(convenios::guias::lista))
+        .route("/guias/papel", get(convenios::guias::papel))
+        .route("/guias/quais", get(convenios::guias::quais))
+        .route("/guias/{id}", put(convenios::guias::muda))
+        .route("/guias/ocupacao/{profissional_id}", put(convenios::guias::ocupacao))
         .route("/glosas", get(convenios::glosas::lista))
         .route("/glosas/{id}", patch(convenios::glosas::muda))
         .route("/glosas/{id}/papel", get(convenios::glosas::carta))

@@ -108,7 +108,9 @@ async fn resumo_confere_com_o_que_esta_no_banco(dono: PgPool) {
         profissional: b.casas[0].profissional,
         quando,
     };
-    let conta = clinico::resumo::de_atendimento(&d, &texto, &marcas, &exame, (&json!([]), None));
+    let assinou = json!({ "nome": "Dra. Marina Falcão", "conselho": "CRM 123456 SP", "especialidade": null });
+    let conta =
+        clinico::resumo::de_atendimento(&d, &texto, &marcas, &exame, (&json!([]), None), Some(&assinou));
     assert_eq!(r["resumo_hash"], clinico::resumo::hexa(&conta));
 }
 
@@ -309,8 +311,16 @@ async fn a_ajuda_da_ia_fica_no_prontuario(dono: PgPool) {
         profissional: b.casas[0].profissional,
         quando,
     };
+    let assinou = json!({ "nome": "Dra. Marina Falcão", "conselho": "CRM 123456 SP", "especialidade": null });
     let conta = |ajuda: &Value, contada| {
-        let r = clinico::resumo::de_atendimento(&d, TEXTO, &json!([]), &json!({}), (ajuda, contada));
+        let r = clinico::resumo::de_atendimento(
+            &d,
+            TEXTO,
+            &json!([]),
+            &json!({}),
+            (ajuda, contada),
+            Some(&assinou),
+        );
         clinico::resumo::hexa(&r)
     };
     let contada = Some(time::macros::datetime!(2026-12-21 13:25 UTC));
@@ -463,4 +473,162 @@ async fn leitura_entra_no_historico_uma_vez_por_hora(dono: PgPool) {
     b.pede(1, Profissional, "GET", &rota, None).await;
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert_eq!(conta(&b, LEU).await, 2);
+}
+
+/// O texto do papel numa linha só, e em quantas páginas saiu.
+fn corrido(papel: &str) -> (String, usize) {
+    (papel.split_whitespace().collect::<Vec<_>>().join(" "), papel.matches("Página ").count())
+}
+
+/// Registro no paciente errado continua imprimível, e cada página diz que é do paciente errado, quando e por quê.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn papel_do_registro_enganado_diz_em_cada_pagina(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = aberto(&b).await;
+    let longo = "Dor lombar há três dias, sem febre, piora ao sentar e melhora ao andar.\n".repeat(160);
+    medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), json!({ "versao": 1, "texto": longo })).await;
+    medica(&b, "POST", &format!("/atendimentos/{id}/encerrar"), json!({ "versao": 2, "pin": PIN })).await;
+    let rota = format!("/atendimentos/{id}/papel");
+    let (_, antes) = b.papel(0, Profissional, &rota).await;
+    assert!(!antes.contains("paciente errado"), "{antes}");
+    let c = json!({ "versao": 3, "pin": PIN, "motivo": "Abri a ficha da irmã." });
+    assert_eq!(medica(&b, "POST", &format!("/atendimentos/{id}/engano"), c).await.0, 200);
+    let (_, depois) = b.papel(0, Profissional, &rota).await;
+    let (texto, paginas) = corrido(&depois);
+    assert!(paginas > 2, "{paginas}");
+    assert_eq!(texto.matches("Registro feito no paciente errado. Marcado por").count(), paginas, "{depois}");
+    assert_eq!(texto.matches("Motivo: Abri a ficha da irmã.").count(), paginas, "{depois}");
+    let dia: String = sqlx::query_scalar(
+        "select to_char(enganado_em at time zone 'America/Sao_Paulo', 'DD/MM/YYYY \"às\" HH24:MI') from atendimentos",
+    )
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert!(texto.contains(&format!("em {dia}. Motivo")), "{depois}");
+}
+
+/// Trocar o nome e o registro na equipe não muda o papel do que já foi encerrado.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn papel_antigo_guarda_o_nome_do_dia(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = encerrado(&b).await;
+    let adendo = json!({ "texto": "Voltou com melhora.", "pin": PIN });
+    assert_eq!(medica(&b, "POST", &format!("/atendimentos/{id}/adendos"), adendo).await.0, 201);
+    sqlx::raw_sql(
+        "update profissionais set nome = 'Dra. Outra Pessoa', conselho = 'CRM 999999 RJ'; update usuarios set nome = 'Outra Pessoa'",
+    )
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let (_, papel) = b.papel(0, Profissional, &format!("/atendimentos/{id}/papel")).await;
+    assert!(!papel.contains("Outra Pessoa") && !papel.contains("999999"), "{papel}");
+    let (_, v) = medica(&b, "GET", &format!("/atendimentos/{id}/selo"), Value::Null).await;
+    assert_eq!(v["confere"], true, "{v}");
+    assert_eq!(v["certificado"], Value::Null);
+    let novo = encerrado(&b).await;
+    let (_, papel) = b.papel(0, Profissional, &format!("/atendimentos/{novo}/papel")).await;
+    assert!(papel.contains("Dra. Outra Pessoa") && papel.contains("999999"), "{papel}");
+}
+
+/// O selo confere depois de juntar fichas, e deixa de conferir com uma letra mudada por fora. A volta diária conta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn selo_confere_e_acusa_o_que_mudou_por_fora(dono: PgPool) {
+    let b = banca(dono).await;
+    let aberta = aberto(&b).await;
+    let rota = |id: &str| format!("/atendimentos/{id}/selo");
+    assert_eq!(codigo(&medica(&b, "GET", &rota(&aberta), Value::Null).await), (409, "aberto"));
+    medica(&b, "PUT", &format!("/atendimentos/{aberta}/rascunho"), json!({ "versao": 1, "texto": TEXTO }))
+        .await;
+    medica(&b, "POST", &format!("/atendimentos/{aberta}/encerrar"), json!({ "versao": 2, "pin": PIN })).await;
+    let id = aberta;
+    let confere = async || medica(&b, "GET", &rota(&id), Value::Null).await.1["confere"].clone();
+    assert_eq!(confere().await, true);
+    assert_eq!(b.pede(1, Profissional, "GET", &rota(&id), None).await.0, 404, "o vizinho");
+    assert_eq!(b.pede(0, Recepcao, "GET", &rota(&id), None).await.0, 403);
+
+    // Juntar troca o paciente, e o selo segue valendo. Separar também.
+    let (casa, de, para, junta) = (b.casas[0].id, b.casas[0].paciente, novo_id(), novo_id());
+    sqlx::query("insert into pacientes (clinica_id, id, nome) values ($1, $2, 'Nair C.')")
+        .bind(casa)
+        .bind(para)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let quem: uuid::Uuid = sqlx::query_scalar("select id from usuarios where clinica_id = $1 limit 1")
+        .bind(casa)
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    let mut tx = b.app.tx_da_clinica(casa).await.unwrap();
+    sqlx::query("select junta_cadastros($1, $2, $3, $4, 'Mesma pessoa')")
+        .bind(junta)
+        .bind(de)
+        .bind(para)
+        .bind(quem)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(conta(&b, "select count(*) from atendimentos a join pacientes p on p.id = a.paciente_id and p.nome = 'Nair C.'").await, 1);
+    assert_eq!(confere().await, true, "juntou");
+    let volta = async || clinico::confere_os_selos(&b.app, &mut Default::default()).await.unwrap();
+    assert_eq!(volta().await, 0);
+    let mut tx = b.app.tx_da_clinica(casa).await.unwrap();
+    sqlx::query("select separa_cadastros($1, $2, 'Eram duas')")
+        .bind(junta)
+        .bind(quem)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(confere().await, true, "separou");
+
+    // Quem tem o banco na mão tira a tranca e muda uma letra.
+    for (muda, desmuda) in [
+        ("texto = texto || '.'", "texto = left(texto, -1)"),
+        (
+            "assinou = jsonb_set(assinou, '{nome}', '\"Outra\"')",
+            "assinou = jsonb_set(assinou, '{nome}', to_jsonb((select nome from profissionais where id = profissional_id)))",
+        ),
+        ("encerrado_em = encerrado_em - interval '1 day'", "encerrado_em = encerrado_em + interval '1 day'"),
+    ] {
+        for (feito, ruins) in [(muda, 1), (desmuda, 0)] {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                "alter table atendimentos disable trigger atendimento_encerrado_fixo; update atendimentos set {feito}; \
+                 alter table atendimentos enable trigger atendimento_encerrado_fixo"
+            )))
+            .execute(&b.dono)
+            .await
+            .unwrap();
+            assert_eq!((confere().await, volta().await), (json!(ruins == 0), ruins), "{feito}");
+        }
+    }
+}
+
+/// O que se encerrou antes de o nome ser guardado confere pela forma antiga.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn selo_antigo_continua_conferindo(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = encerrado(&b).await;
+    let quando: time::OffsetDateTime =
+        sqlx::query_scalar("select encerrado_em from atendimentos").fetch_one(&b.dono).await.unwrap();
+    let d = clinico::resumo::Dono {
+        clinica: b.casas[0].id,
+        id: id.parse().unwrap(),
+        paciente: b.casas[0].paciente,
+        profissional: b.casas[0].profissional,
+        quando,
+    };
+    let antigo = clinico::resumo::de_atendimento(&d, TEXTO, &json!([]), &json!({}), (&json!([]), None), None);
+    sqlx::raw_sql("alter table atendimentos disable trigger atendimento_encerrado_fixo")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    sqlx::query("update atendimentos set assinou = null, resumo_hash = $1")
+        .bind(antigo.as_slice())
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let (_, v) = medica(&b, "GET", &format!("/atendimentos/{id}/selo"), Value::Null).await;
+    assert_eq!((&v["confere"], &v["assinou"]), (&json!(true), &Value::Null), "{v}");
 }

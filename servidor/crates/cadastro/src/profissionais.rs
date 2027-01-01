@@ -8,6 +8,7 @@ use nucleo::{
     erro::{Caminho, Corpo},
     eventos::publica,
     novo_id,
+    registros::registro_certo,
     sessao::Quem,
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -99,6 +100,9 @@ pub struct Novo {
     tipos: Option<Vec<Faz>>,
     /// Sem a lista, o horário da clínica.
     expediente: Option<Vec<Turno>>,
+    /// Pedidos quando a pessoa entra no sistema e ganha registro, ou é da gerência.
+    pin: Option<String>,
+    motivo: Option<String>,
     /// `conselho`, `numero`, `uf`, `cpf`, `telefone`, `endereco` e `especialidades`: a ficha para os papéis.
     #[serde(flatten)]
     ficha: Map<String, Value>,
@@ -208,6 +212,117 @@ pub async fn exige_conselho(tx: &mut Tx, id: Uuid) -> Resposta<()> {
     Ok(())
 }
 
+/// Quem passa a atender, ou ganha registro, passa a assinar e a ler prontuário. Quem dá isso a outra pessoa, ou a si mesma
+/// sendo gerência, confirma com PIN e motivo. Não há a quem prestar conta quando a pessoa está sozinha na clínica, ou cuida
+/// do próprio registro e ninguém mais atende: nada a mais, como no primeiro dia do médico que já tem secretária. Chame fora
+/// de transação. Devolve o motivo.
+async fn confirma(
+    app: &App,
+    s: &Sessao,
+    precisa: bool,
+    de_si: bool,
+    pin: Option<&str>,
+    motivo: Option<&str>,
+) -> Resposta<Option<String>> {
+    if !precisa {
+        return Ok(None);
+    }
+    let mut tx = app.tx(s).await?;
+    let sozinho: bool =
+        sqlx::query_scalar("select not exists (select from usuarios where ativo and id <> $1) \
+             or ($2 and not exists (select from profissionais where ativo and usuario_id is distinct from $1))")
+            .bind(s.usuario)
+            .bind(de_si)
+            .fetch_one(&mut *tx)
+            .await?;
+    tx.commit().await?;
+    if sozinho {
+        return Ok(None);
+    }
+    let motivo = motivo.unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
+    let Some(pin) = pin.filter(|_| !motivo.is_empty()) else {
+        return Err(Erro::invalido("pede_pin", "Confirme com o seu PIN e diga o motivo."));
+    };
+    if !(5..=200).contains(&motivo.chars().count()) {
+        return Err(Erro::invalido("falta_motivo", "Escreva o motivo, de 5 a 200 letras."));
+    }
+    app.exige_pin(s, pin).await?;
+    Ok(Some(motivo))
+}
+
+/// O histórico guarda o motivo quando houve um.
+pub fn com_motivo(mut detalhe: Value, motivo: Option<&str>) -> Value {
+    if let Some(m) = motivo {
+        detalhe["motivo"] = json!(m);
+    }
+    detalhe
+}
+
+/// O registro, na forma do conselho.
+fn confere_registro(conselho: &str, numero: &str, uf: &str) -> Resposta<()> {
+    if registro_certo(conselho, numero, uf) {
+        Ok(())
+    } else {
+        Err(Erro::invalido(
+            "registro_invalido",
+            "Confira o número no conselho. No CRM são até 8 números, sem a sigla.",
+        ))
+    }
+}
+
+/// Mudança de registro na ficha: a forma certa e, quando o registro é de outra pessoa ou de quem é gerência, PIN e motivo.
+/// Chame antes da transação, e depois dela [`conta_a_quem_atende`].
+pub async fn antes_do_registro(
+    app: &App,
+    s: &Sessao,
+    id: Uuid,
+    novo: &Map<String, Value>,
+    (pin, motivo): (Option<&str>, Option<&str>),
+) -> Resposta<Option<String>> {
+    const DO_REGISTRO: [&str; 3] = ["conselho", "numero", "uf"];
+    if !DO_REGISTRO.iter().any(|c| novo.contains_key(*c)) {
+        return Ok(None);
+    }
+    let mut tx = app.tx(s).await?;
+    let de: Option<(Option<Uuid>, Vec<Option<String>>)> = sqlx::query_as(
+        "select p.usuario_id, array[coalesce(f.conselho, x.p[1]), coalesce(f.numero, x.p[2]), coalesce(f.uf, x.p[3])] from profissionais p \
+         left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id \
+         left join lateral (select regexp_match(p.conselho, '^([A-Z]{2,10}) ([0-9A-Z./-]{1,20}) ([A-Z]{2})$') as p) x on true where p.id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let (usuario, era) = de.ok_or(Erro::NaoEncontrado)?;
+    let fica: Vec<Option<String>> = DO_REGISTRO
+        .iter()
+        .zip(&era)
+        .map(|(c, v)| novo.get(*c).map_or_else(|| v.clone(), |n| n.as_str().map(str::to_owned)))
+        .collect();
+    if fica == era {
+        return Ok(None);
+    }
+    if let [Some(c), Some(n), Some(u)] = fica.as_slice() {
+        confere_registro(c, n, u)?;
+    }
+    let de_si = usuario == Some(s.usuario);
+    let precisa = usuario.is_some() && !(de_si && s.cargo != Cargo::Gerencia);
+    confirma(app, s, precisa, de_si, pin, motivo).await
+}
+
+/// Quem já atende fica sabendo, com o nome, o registro e quem deu.
+pub async fn conta_a_quem_atende(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<()> {
+    sqlx::query(
+        "select avisa_quem_atende($2, p.usuario_id, 'novo_registro', p.id || ' ' || coalesce(p.conselho, ''), \
+           jsonb_build_object('nome', p.nome, 'registro', p.conselho)) from profissionais p where p.id = $1 and p.usuario_id is not null",
+    )
+    .bind(id)
+    .bind(s.usuario)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 async fn grava_tipos(
     tx: &mut Tx,
     s: &Sessao,
@@ -289,13 +404,27 @@ pub async fn cria(
     confere_fones(DO_PROFISSIONAL, &Value::Null, &ficha, false)?;
     let t = |c: &str| ficha.get(c).and_then(Value::as_str);
     let conselho = match (t("conselho"), t("numero"), t("uf")) {
-        (Some(c), Some(n), Some(u)) => Some(format!("{c} {n} {u}")),
+        (Some(c), Some(n), Some(u)) => {
+            confere_registro(c, n, u)?;
+            Some(format!("{c} {n} {u}"))
+        }
         (None, None, None) => None,
         _ => return Err(Erro::invalido("falta_conselho", "Diga o conselho, o número e o estado, os três.")),
     };
     ficha.insert("especialidades".into(), lista.unwrap_or_else(|| json!([])));
 
     let id = n.id.unwrap_or_else(novo_id);
+    let mut tx = app.tx(&s).await?;
+    let repetido: bool = sqlx::query_scalar("select exists (select from profissionais where id = $1)")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    // Sem registro, a gerência e quem receita são recusadas logo abaixo, e os outros não assinam nada.
+    let precisa = !repetido && n.usuario_id.is_some() && conselho.is_some();
+    let motivo =
+        confirma(&app, &s, precisa, n.usuario_id == Some(s.usuario), n.pin.as_deref(), n.motivo.as_deref())
+            .await?;
     let mut tx = app.tx(&s).await?;
     let ja =
         sqlx::query("select 1 from profissionais where id = $1").bind(id).fetch_optional(&mut *tx).await?;
@@ -327,7 +456,8 @@ pub async fn cria(
     exige_conselho(&mut tx, id).await?;
     grava_tipos(&mut tx, &s, id, n.tipos.as_deref(), n.duracao_min).await?;
     grava_expediente(&mut tx, &s, id, n.expediente.as_deref()).await?;
-    let detalhe = json!({ "usuario_id": n.usuario_id });
+    let detalhe = com_motivo(json!({ "usuario_id": n.usuario_id }), motivo.as_deref());
+    conta_a_quem_atende(&mut tx, &s, id).await?;
     registra(&mut tx, &s, Mudanca { acao: "criou", alvo: "profissional", id, detalhe, avisa: None }).await?;
     let pessoas: Vec<Uuid> = n.usuario_id.into_iter().collect();
     avisa(&mut tx, &s, id, &pessoas).await?;
@@ -362,6 +492,9 @@ pub struct Mudar {
     #[serde(default, deserialize_with = "veio")]
     #[expect(clippy::option_option, reason = "nulo tira o limite")]
     encaixes_dia: Option<Option<i16>>,
+    /// Pedidos quando a ficha passa a ser de outra pessoa que entra no sistema.
+    pin: Option<String>,
+    motivo: Option<String>,
 }
 
 /// Prende a linha e confere a versão.
@@ -393,6 +526,24 @@ pub async fn muda(
     if m.encaixes_dia.flatten().is_some_and(|n| !(0..=50).contains(&n)) {
         return Err(Erro::invalido("fora_do_limite", "O limite de encaixes vai de 0 a 50 por dia."));
     }
+    let mut tx = app.tx(&s).await?;
+    let outra = match m.usuario_id.flatten() {
+        Some(u) => {
+            let p = le(&mut tx, id).await?;
+            do_usuario(&p) != Some(u) && p["conselho"].is_string()
+        }
+        None => false,
+    };
+    tx.commit().await?;
+    let motivo = confirma(
+        &app,
+        &s,
+        outra,
+        m.usuario_id == Some(Some(s.usuario)),
+        m.pin.as_deref(),
+        m.motivo.as_deref(),
+    )
+    .await?;
     let mut tx = app.tx(&s).await?;
     let antes = prende(&mut tx, id, m.versao).await?;
     if let Some(Some(u)) = m.usuario_id
@@ -446,7 +597,11 @@ pub async fn muda(
             .into_iter()
             .filter(|c| antes[c] != p[c])
             .collect();
-    let detalhe = json!({ "campos": campos });
+    let mut detalhe = json!({ "campos": campos });
+    if outra {
+        detalhe = com_motivo(detalhe, motivo.as_deref());
+        conta_a_quem_atende(&mut tx, &s, id).await?;
+    }
     registra(&mut tx, &s, Mudanca { acao: "mudou", alvo: "profissional", id, detalhe, avisa: None }).await?;
     // O usuário que saiu e o que entrou precisam saber, e quem mudou de conselho também: a profissão vai na sessão.
     let pessoas: Vec<Uuid> =

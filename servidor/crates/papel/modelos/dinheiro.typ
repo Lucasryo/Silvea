@@ -64,6 +64,16 @@
   t.nome + if t.cnpj != none { ", CNPJ " + t.cnpj } else { "" }
 }
 
+// Sem CNPJ, quem recebe é uma pessoa: o recibo leva o nome, o CPF e o registro dela, e quem assina é ela.
+#let documentos(p) = (if not vazio(p.cpf) { "CPF " + p.cpf }, p.registro).filter(x => not vazio(x)).join(", ")
+#let quem-recebeu(p) = if p != none {
+  let dele = { strong(p.nome); linebreak(); fino(documentos(p)) }
+  if bobina { v(4mm); rotulo("Quem recebeu"); v(1.6mm, weak: true); dele } else { faixa("Quem recebeu", par(leading: 0.55em, dele)) }
+}
+#let recebe-e-assina(por, p, largura: 100%) = if p == none { linha-para-assinar(por, emissor(), largura: largura) } else {
+  linha-para-assinar(p.nome, documentos(p), largura: largura)
+}
+
 #let recibo(r) = {
   let via = if r.segunda_via { "Segunda via" }
   abertura("Recibo", r.de, lado: numero-e-data(r.numero, extra: via), resumo: if bobina { r.numero + if via != none { ", segunda via" } else { "" } })
@@ -74,18 +84,21 @@
   if bobina { frase } else { faixa("De quem", frase) }
   lista-de-valores("Pelo quê", r.itens)
   lista-de-valores("Como pagou", r.formas)
-  if r.profissional != none {
+  quem-recebeu(r.recebedor)
+  // Quem recebeu e quem atendeu quase sempre é a mesma pessoa, e uma vez basta.
+  if r.profissional != none and (r.recebedor == none or r.recebedor.nome != r.profissional.nome) {
     let p = r.profissional
     let dele = p.nome + if vazio(p.conselho) { "" } else { ", " + p.conselho }
     if bobina { v(4mm); [Atendimento com #dele] } else { faixa("Atendimento com", dele) }
   }
-  no-eixo(block(breakable: false, width: if bobina { 100% } else { 74% }, linha-para-assinar(r.por, emissor())))
+  no-eixo(block(breakable: false, width: if bobina { 100% } else { 74% }, recebe-e-assina(r.por, r.recebedor)))
 }
 
 #let recibo-anual(r) = {
   abertura("Recibo anual " + str(r.ano), r.de, resumo: "Para a declaração do imposto de renda", lado: data-de-hoje())
   valor-grande("Total pago em " + str(r.ano), r.total.texto, r.total.extenso)
   faixa("Quem pagou", desce: 0.9mm, { nome-de-gente(r.de); if r.cpf != none { v(2.6mm, weak: true); pares((("CPF", r.cpf),)) } })
+  quem-recebeu(r.recebedor)
   v(3mm)
   let c = coluna
   set text(size: corpo - 1pt)
@@ -109,8 +122,8 @@
   block(breakable: false, width: 100%, {
     v(7mm)
     no-eixo({
-      [Declaramos ter recebido os valores acima por serviços de saúde prestados por #strong(emissor()).]
-      block(width: 74%, linha-para-assinar(r.por, emissor()))
+      [Declaramos ter recebido os valores acima por serviços de saúde prestados por #strong(if r.recebedor == none { emissor() } else { r.recebedor.nome + ", " + documentos(r.recebedor) }).]
+      block(width: 74%, recebe-e-assina(r.por, r.recebedor))
     })
   })
 }
@@ -191,10 +204,11 @@
     frase
     v(3mm, weak: true)
     grid(columns: (22mm, 1fr), row-gutter: 2mm, ..l.map(x => (text(fill: cinza, x.at(0)), x.at(1))).flatten())
+    if e.recebedor != none { v(4mm); rotulo("Quem devolveu"); v(1.6mm, weak: true); strong(e.recebedor.nome); linebreak(); fino(documentos(e.recebedor)) }
     linha-para-assinar(e.para, "Recebi o comprovante")
   } else {
     faixa("Para quem", frase)
     for x in l { faixa(x.at(0), x.at(1)) }
-    no-eixo(grid(columns: (1fr, 1fr), column-gutter: 7mm, linha-para-assinar(e.pedido_por, emissor()), linha-para-assinar(e.para, "Recebi o comprovante")))
+    no-eixo(grid(columns: (1fr, 1fr), column-gutter: 7mm, recebe-e-assina(e.pedido_por, e.recebedor), linha-para-assinar(e.para, "Recebi o comprovante")))
   }
 }

@@ -27,6 +27,7 @@ use crate::{
     farmacia::{self, Farmacia},
     leitura,
     ritmo::{tem_dias_certos, tempo},
+    selo::{self, Assinou},
     texto::{em_partes, palavras},
 };
 
@@ -489,6 +490,10 @@ struct Atendido {
     videos: Vec<String>,
     /// Uma linha por ajuda da IA que entrou no texto, e a de que quem foi atendido soube.
     ajuda: Vec<String>,
+    /// Nome e registro de quem encerrou, como eram no dia. Registro antigo não tem.
+    assinou: Option<Jsonb<Assinou>>,
+    /// Escrito no prontuário errado: quem marcou, quando e por quê, numa frase.
+    engano: Option<String>,
 }
 
 /// Os órgãos do corpo em 3D, com o nome que a tela mostra.
@@ -556,20 +561,20 @@ fn no_corpo(marcas: &Value, exame: &Value) -> Vec<String> {
     l
 }
 
-/// `GET /atendimentos/{id}/papel`: a evolução como está no prontuário, com os adendos.
-pub async fn atendimento(
-    State(app): State<App>,
-    Quem(s): Quem,
-    Caminho(id): Caminho<Uuid>,
-) -> Resposta<Response> {
-    s.exige(Permissao::VerProntuario)?;
-    let lida = leitura::comeca(&s, id).await;
-    let mut tx = app.tx(&s).await?;
-    let outra = areas::de_outra(&mut tx, &s).await?;
-    let l: Atendido = sqlx::query_as(
+/// A evolução como está no prontuário, com os adendos, e quem está nela.
+pub struct Registro {
+    lido: Atendido,
+    partes: Partes,
+}
+
+impl Registro {
+    /// `anota` diz se esta leitura entra no histórico.
+    pub async fn busca(tx: &mut Tx, app: &App, s: &Sessao, id: Uuid, anota: bool) -> Resposta<Self> {
+        let outra = areas::de_outra(tx, s).await?;
+        let lido: Atendido = sqlx::query_as(
         "select a.paciente_id, a.profissional_id, a.texto, a.marcas, a.exame, a.situacao = 'aberto' as aberto, \
              to_char(a.comecou_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI') as quando, \
-             array(select concat(u.nome, ', ', to_char(d.criado_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI'), E'\\n', d.texto) \
+             array(select concat(coalesce(d.assinou, u.nome), ', ', to_char(d.criado_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI'), E'\\n', d.texto) \
                  from adendos d left join usuarios u on u.id = d.usuario_id where d.atendimento_id = a.id order by d.id) as adendos, \
              array(select concat('Atendimento por vídeo, ', to_char(v.comecou_em at time zone $4, '\"das\" HH24:MI'), \
                      coalesce(to_char(v.encerrado_em at time zone $4, ' \"às\" HH24:MI'), ''), '. Quem foi atendido leu e aceitou o termo em ', \
@@ -578,24 +583,100 @@ pub async fn atendimento(
                  from videos v where v.atendimento_id = a.id and v.comecou_em is not null order by v.comecou_em, v.id) as videos, \
              array(select concat('Uma inteligência artificial organizou ', case when u.linhas = 1 then '1 linha' else u.linhas || ' linhas' end, \
                      ' deste texto, a partir ', case u.de when 'conversa' then 'da conversa ouvida' else 'das anotações' end, '. ', \
-                     (select f.nome from profissionais f where f.id = a.profissional_id), ' conferiu em ', \
+                     coalesce(a.assinou ->> 'nome', (select f.nome from profissionais f where f.id = a.profissional_id)), ' conferiu em ', \
                      to_char(u.em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI'), '.') \
                  from jsonb_to_recordset(a.ajuda_ia) as u(de text, linhas int, em timestamptz) order by u.em) \
              || case when a.ajuda_ia_contada_em is null then '{}'::text[] else array[to_char(a.ajuda_ia_contada_em at time zone $4, \
                      '\"A ajuda foi contada durante o atendimento, em \"DD/MM/YYYY \"às\" HH24:MI\".\"')] end as ajuda, \
+             a.assinou, case when a.enganado_em is not null then concat('Registro feito no paciente errado. Marcado', \
+                 ' por ' || (select u.nome from usuarios u where u.id = a.enganado_por), ' em ', \
+                 to_char(a.enganado_em at time zone $4, 'DD/MM/YYYY \"às\" HH24:MI'), '. Motivo: ', rtrim(a.enganado_motivo, '. '), '.') end as engano, \
              case when $2 then anota_leitura($3, a.paciente_id) end as anotou from atendimentos a \
          where a.id = $1 and (a.profissional_id = any($5)) is not true",
     )
     .bind(id)
-    .bind(lida.nova)
+    .bind(anota)
     .bind(s.usuario)
     .bind(&s.clinica.fuso)
     .bind(outra.profissionais)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
-    let partes = Partes::busca(&mut tx, &app, &s, l.paciente_id, l.profissional_id).await?;
+        let mut partes = Partes::busca(tx, app, s, lido.paciente_id, lido.profissional_id).await?;
+        if let Some(Jsonb(a)) = lido.assinou.clone() {
+            a.no_papel(&mut partes.medico.papel);
+        }
+        Ok(Self { lido, partes })
+    }
+
+    /// Quem está assinando agora, para gravar no registro.
+    #[must_use]
+    pub fn assina(&self) -> Assinou {
+        Assinou::de(&self.partes.medico.papel)
+    }
+
+    #[must_use]
+    pub fn casa(&self) -> &Casa {
+        &self.partes.casa
+    }
+
+    /// O papel que o certificado assina, junto com o encerramento.
+    #[must_use]
+    pub fn rascunho(self, id: Uuid, caneta: &Caneta) -> (Casa, Rascunho) {
+        let assinatura = caneta.assinatura(self.partes.casa.agora);
+        let r = Rascunho {
+            tipo: "atendimento",
+            titulo: "Registro de atendimento".into(),
+            alvo: ("atendimento", id),
+            ordem: 0,
+            clinico: true,
+            paciente: Some(self.partes.doente.papel.nome.clone()),
+            emissor: self.partes.medico.por_escrito(),
+            marcas: self.partes.marcas(Documento::RegistroDeAtendimento),
+            peca: peca_do_registro(self.lido, &self.partes, assinatura, None),
+        };
+        (self.partes.casa, r)
+    }
+}
+
+/// `GET /atendimentos/{id}/papel`. Com certificado e sem adendo, é o arquivo exato que foi assinado. Registro marcado como
+/// do paciente errado diz isso no alto e em cada página.
+pub async fn atendimento(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+) -> Resposta<Response> {
+    s.exige(Permissao::VerProntuario)?;
+    let lida = leitura::comeca(&s, id).await;
+    let mut tx = app.tx(&s).await?;
+    let Registro { lido, partes } = Registro::busca(&mut tx, &app, &s, id, lida.nova).await?;
+    let digital = selo::digital(&mut tx, id).await?;
+    let original = match &digital {
+        Some(d) if lido.adendos.is_empty() && lido.engano.is_none() => {
+            papeis::bytes(&mut tx, "atendimento", id, d.ordem).await?
+        }
+        _ => None,
+    };
     lida.fecha(tx).await?;
+    if let Some(b) = original {
+        return Ok(papeis::resposta(b, "atendimento"));
+    }
+    let (aberto, engano) = (lido.aberto, lido.engano.clone());
+    let peca = peca_do_registro(lido, &partes, Assinatura::AMao, digital);
+    let b = match engano {
+        Some(aviso) => partes.casa.imprime_com_aviso(aviso, peca).await?,
+        None if aberto => partes.casa.rascunho(peca).await?,
+        None => partes.casa.imprime(peca).await?,
+    };
+    Ok(papeis::resposta(b, "atendimento"))
+}
+
+fn peca_do_registro(
+    l: Atendido,
+    partes: &Partes,
+    assinatura: Assinatura,
+    digital: Option<selo::Digital>,
+) -> Peca {
     let adendo = |a: String| {
         a.split_once('\n').map(|(q, t)| Secao { titulo: format!("Adendo de {q}"), texto: t.into() })
     };
@@ -614,20 +695,25 @@ pub async fn atendimento(
                 texto: l.ajuda.join("\n"),
             }),
         )
+        .chain(digital.map(|d| Secao {
+            titulo: "Assinatura digital".into(),
+            texto: format!(
+                "O registro original foi assinado com certificado digital em {}. Código {}. O que veio depois está aqui.",
+                d.quando, d.codigo
+            ),
+        }))
         .chain(l.adendos.into_iter().filter_map(adendo))
         .collect();
-    let peca = Peca::Texto(papel::Texto {
+    Peca::Texto(papel::Texto {
         titulo: "Registro de atendimento".into(),
         resumo: Some(format!("Atendimento de {}", l.quando)),
         paciente: Some(partes.doente.papel.clone()),
         profissional: Some(partes.medico.papel.clone()),
         texto,
         secoes,
-        assinatura: Assinatura::AMao,
+        assinatura,
         assinam: vec![],
-    });
-    let b = if l.aberto { partes.casa.rascunho(peca).await? } else { partes.casa.imprime(peca).await? };
-    Ok(papeis::resposta(b, "atendimento"))
+    })
 }
 
 #[cfg(test)]

@@ -12,6 +12,9 @@
 //!   `texto`, `marcas`, `exame`
 //! - atendimento que a IA ajudou a escrever: `atendimento.2`, com os mesmos campos e mais `ajuda_ia` e
 //!   `ajuda_ia_contada_em` (vazio se quem foi atendido não soube). Sem ajuda, continua `atendimento.1`
+//! - atendimento desde a migração 0174: `atendimento.3`, com os campos do `atendimento.2`, tenha ou não ajuda, e mais
+//!   `assinou`, com o nome, o conselho e a especialidade de quem encerrou
+//! - `paciente` é o do dia em que se assinou: ficha juntada depois a outra confere com o de antes
 //! - receita: `silvea` = `receita.1`, `clinica`, `id`, `paciente`, `profissional`, `assinada_em`, `itens`, `avisos`
 //! - infusão: `silvea` = `infusao.1`, `clinica`, `id`, `paciente`, `profissional`, `assinada_em`, `indicacao`,
 //!   `orientacao`, `inicio` (vazio sem horário), `itens`, `avisos`
@@ -75,15 +78,24 @@ pub fn de_atendimento(
     marcas: &Value,
     exame: &Value,
     (ajuda, contada_em): (&Value, Option<OffsetDateTime>),
+    assinou: Option<&Value>,
 ) -> [u8; 32] {
     let ajudou = ajuda.as_array().is_some_and(|l| !l.is_empty());
-    let mut c = Conta::nova(if ajudou { "atendimento.2" } else { "atendimento.1" }, d, "encerrado_em");
+    let forma = match (assinou, ajudou) {
+        (Some(_), _) => "atendimento.3",
+        (None, true) => "atendimento.2",
+        (None, false) => "atendimento.1",
+    };
+    let mut c = Conta::nova(forma, d, "encerrado_em");
     c.campo("texto", texto);
     c.json("marcas", marcas);
     c.json("exame", exame);
-    if ajudou {
+    if ajudou || assinou.is_some() {
         c.json("ajuda_ia", ajuda);
         c.campo("ajuda_ia_contada_em", &micros(contada_em));
+    }
+    if let Some(a) = assinou {
+        c.json("assinou", a);
     }
     c.fim()
 }
@@ -136,18 +148,29 @@ mod testes {
 
     /// Escrito à mão, que é o de sempre.
     fn a_mao(d: &Dono, texto: &str, m: &Value, e: &Value) -> [u8; 32] {
-        de_atendimento(d, texto, m, e, (&json!([]), None))
+        de_atendimento(d, texto, m, e, (&json!([]), None), None)
     }
 
     #[test]
     fn a_ajuda_da_ia_entra_no_resumo() {
         let (m, e) = (json!([]), json!({}));
         let com = |linhas: i32, contada| {
-            de_atendimento(&dono(), "x", &m, &e, (&json!([{ "linhas": linhas }]), contada))
+            de_atendimento(&dono(), "x", &m, &e, (&json!([{ "linhas": linhas }]), contada), None)
         };
         assert_ne!(com(1, None), a_mao(&dono(), "x", &m, &e));
         assert_ne!(com(1, None), com(2, None));
         assert_ne!(com(1, None), com(1, Some(dono().quando)));
+    }
+
+    #[test]
+    fn quem_assinou_entra_no_resumo() {
+        let faz = |quem: Value| {
+            de_atendimento(&dono(), "x", &json!([]), &json!({}), (&json!([]), None), Some(&quem))
+        };
+        let ana = json!({ "nome": "Ana", "conselho": "CRM 1 SP" });
+        assert_eq!(faz(ana.clone()), faz(ana.clone()));
+        assert_ne!(faz(ana.clone()), faz(json!({ "nome": "Bia", "conselho": "CRM 1 SP" })));
+        assert_ne!(faz(ana), a_mao(&dono(), "x", &json!([]), &json!({})));
     }
 
     #[test]

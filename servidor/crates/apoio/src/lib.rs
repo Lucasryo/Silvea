@@ -110,9 +110,9 @@ impl Banca {
     pub async fn acerta(&self, quando: &str) {
         let mut tx = self.dono.begin().await.unwrap();
         for sql in [
+            "update sessoes set expira_em = ($1 || '-03')::timestamptz + interval '1 hour' where expira_em > relogio.now()",
+            "update plataforma_sessoes set expira_em = ($1 || '-03')::timestamptz + interval '1 hour' where expira_em > relogio.now()",
             "update relogio.desvio set quanto = ($1 || '-03')::timestamptz - pg_catalog.now()",
-            "update sessoes set expira_em = ($1 || '-03')::timestamptz + interval '1 hour' where expira_em > pg_catalog.now()",
-            "update plataforma_sessoes set expira_em = ($1 || '-03')::timestamptz + interval '1 hour' where expira_em > pg_catalog.now()",
         ] {
             sqlx::query(sql).bind(quando).execute(&mut *tx).await.unwrap();
         }

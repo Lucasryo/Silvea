@@ -31,6 +31,10 @@ const BOAS_VINDAS: Capa = Capa(
     "boas-vindas.jpg",
     "Primeiros passos: clínica aberta, horários e serviços, primeiro horário marcado",
 );
+const CONTINUAR: Capa = Capa("continuar.jpg", "Primeiro dia: o próximo passo espera por você");
+const ENSAIO: Capa = Capa("ensaio.jpg", "Consulta de ensaio: chegar, escrever, receitar e receber");
+const SEMANA: Capa = Capa("semana.jpg", "A semana da clínica, com os dias preenchidos");
+const MES: Capa = Capa("mes.jpg", "O mês da clínica, com os dias preenchidos");
 const EQUIPE: Capa = Capa("equipe.jpg", "Uma equipe na Silvea, com um lugar para você");
 const SENHA_TROCADA: Capa = Capa("senha-trocada.jpg", "Senha trocada. A de antes não abre mais.");
 const EMAIL_TROCADO: Capa = Capa("email-trocado.jpg", "O e-mail da conta mudou");
@@ -116,6 +120,28 @@ fn botao(nome: &str, link: &str) -> Bloco {
         texto: format!("{nome}:\n{link}"),
     }
 }
+
+/// O link que para as cartas. Pequeno e no fim, mas sempre à vista: achar a saída não pode dar trabalho.
+fn saida(link: &str) -> Bloco {
+    const NOME: &str = "Não quero mais estas dicas";
+    Bloco {
+        html: format!(
+            "<p class=\"t3\" style=\"margin:0 0 18px;{F};font-size:13px;line-height:1.55\"><a href=\"{}\" class=\"t3\" style=\"color:#6C6E72;text-decoration:underline\">{NOME}</a></p>",
+            seguro(link)
+        ),
+        texto: format!("{NOME}:\n{link}"),
+    }
+}
+
+/// Os passos da chegada como o banco os chama: o nome dito no meio da frase e onde ele se faz.
+const PASSOS: &[(&str, &str, &str)] = &[
+    ("trazer", "trazer os seus pacientes", "/comecar/trazer"),
+    ("horario", "dizer quando você atende", "/comecar/salas"),
+    ("precos", "dizer quanto custa cada atendimento", "/comecar/precos"),
+    ("convenio", "cadastrar os convênios que você atende", "/comecar/convenio"),
+    ("equipe", "chamar quem trabalha com você", "/comecar/equipe"),
+    ("marcar", "marcar o primeiro horário", "/comecar/marcar"),
+];
 
 fn codigo(c: &str) -> Bloco {
     Bloco {
@@ -362,6 +388,113 @@ impl Silvea {
         })
     }
 
+    /// As cartas dos dias 1, 3, 7 e 30. `passo` é onde a clínica está agora, e `para` o link que para estas cartas.
+    pub fn da_chegada(&self, dia: i64, url: &str, passo: &str, prova: &str, para: &str) -> Carta {
+        let parada = PASSOS.iter().find(|p| p.0 == passo);
+        let confirma = match tambem_confirma(prova).trim_start() {
+            "" => "Precisa de alguém? Em Ajuda, uma pessoa da Silvea responde.",
+            t => t,
+        };
+        let monta = |assunto, previa, capa, titulo, texto: Bloco, toque, onde: &str, fim| {
+            let link = format!("{url}{onde}{}", prova.trim_start_matches('/'));
+            self.monta(&Folha {
+                assunto,
+                previa,
+                capa,
+                titulo,
+                blocos: &[texto, botao(toque, &link), saida(para)],
+                fim,
+                leva: Some(&link),
+                quem: None,
+            })
+        };
+        match (dia, parada) {
+            (1, Some((_, nome, onde))) => monta(
+                "O próximo passo da sua clínica",
+                "Já vem preenchido. É só conferir.",
+                &CONTINUAR,
+                "Continue de onde parou",
+                frase("Agora falta ", nome, ". Já vem preenchido: é conferir e seguir."),
+                "Continuar daqui",
+                onde,
+                confirma,
+            ),
+            (1, None) if passo == "atender" => monta(
+                "Ensaie antes do primeiro paciente",
+                "Uma consulta inteira, sem gravar nada.",
+                &ENSAIO,
+                "Ensaie antes do primeiro paciente",
+                frase(
+                    "A agenda já tem o primeiro horário. Antes dele, faça uma ",
+                    "consulta de ensaio",
+                    ": chegar, escrever, receitar e receber, com um paciente inventado. Nada fica gravado.",
+                ),
+                "Ensaiar agora",
+                "/ensaio",
+                confirma,
+            ),
+            (1, None) => monta(
+                "A sua clínica já está andando",
+                "Em Hoje está o que vale fazer agora.",
+                &SEMANA,
+                "A sua clínica já está andando",
+                frase(
+                    "O começo está feito. Em ",
+                    "Hoje",
+                    ", a Silvea mostra uma coisa por vez, na hora em que ela serve.",
+                ),
+                "Abrir a clínica",
+                "/",
+                confirma,
+            ),
+            (3, _) => {
+                let (nome, onde) = parada.map_or(("marcar o primeiro horário", "/comecar"), |p| (p.1, p.2));
+                monta(
+                    "Travou em alguma coisa?",
+                    "Uma pessoa da Silvea ajuda a terminar.",
+                    &AJUDA,
+                    "Travou em alguma coisa?",
+                    frase(
+                        "Ainda falta ",
+                        nome,
+                        ". Se algo não ficou claro, abra a tela e toque em Falar com a Silvea: quem responde é uma pessoa, e ela já recebe em que passo você está.",
+                    ),
+                    "Abrir a tela",
+                    onde,
+                    confirma,
+                )
+            }
+            (30, _) => monta(
+                "Um mês de Silvea",
+                "Veja o que a sua clínica já fez.",
+                &MES,
+                "Um mês de Silvea",
+                frase(
+                    "Em ",
+                    "Hoje",
+                    " está o que a clínica já fez neste mês, em números que só você vê, e uma ideia do que ligar agora.",
+                ),
+                "Ver o meu mês",
+                "/",
+                "Esta é a última carta dos primeiros dias. A Ajuda continua no mesmo lugar.",
+            ),
+            _ => monta(
+                "Uma semana de Silvea",
+                "Veja o que a sua clínica já fez.",
+                &SEMANA,
+                "Uma semana de Silvea",
+                frase(
+                    "Em ",
+                    "Hoje",
+                    " está o que a clínica já fez nesta semana, em números que só você vê, e uma ideia do que ligar agora.",
+                ),
+                "Ver a minha semana",
+                "/",
+                "Os números ficam só dentro da Silvea, porque são da sua clínica.",
+            ),
+        }
+    }
+
     /// Criou a clínica e parou no pagamento. Vai uma hora depois e, a última, três dias depois.
     pub fn do_que_falta(&self, casa: &str, url: &str, prova: &str, ultima: bool) -> Carta {
         let link = format!("{url}{prova}");
@@ -443,6 +576,54 @@ impl Silvea {
                 botao("Não fui eu", &link),
             ],
             fim: "Não foi você? Em Entrar, toque em Esqueci a senha e avise a gerência. A Silvea nunca pede a sua senha por e-mail, telefone ou mensagem.",
+            leva: None,
+            quem: None,
+        })
+    }
+
+    /// Alguém pediu para confirmar a identidade só com a espera. Se não foi a dona da conta, ela tem até o fim da espera.
+    pub fn da_prova_que_espera(&self, casa: &str, url: &str, quando: Hora, ate: Hora) -> Carta {
+        let link = format!("{url}/entrar");
+        self.monta(&Folha {
+            assunto: "Pediram para trocar o seu PIN sem o PIN antigo",
+            previa: "Se foi você, é só esperar.",
+            capa: &SENHA_TROCADA,
+            titulo: "Foi você que pediu?",
+            blocos: &[
+                frase("A sua senha foi dada por outra pessoa, e quem entrou com ela disse que não tem o PIN antigo. Se foi você, é só esperar.", "", ""),
+                dados(&[("Pedido em", &quando.curta()), ("Vale a partir de", &ate.curta()), ("Onde", casa)]),
+                botao("Entrar e ver", &link),
+            ],
+            fim: "Não foi você? Fale agora com a gerência. Até a hora acima, ninguém assina nem lê anotação sigilosa em seu nome. Quem tem o seu PIN cancela o pedido na hora.",
+            leva: None,
+            quem: None,
+        })
+    }
+
+    pub fn das_tentativas(&self, casa: &str, url: &str, quando: Hora, do_pin: bool) -> Carta {
+        let link = format!("{url}/entrar");
+        let (titulo, texto) = if do_pin {
+            (
+                "Erraram o seu PIN várias vezes",
+                "O PIN foi errado cinco vezes dentro da sua conta, e agora espera um pouco antes de aceitar outro.",
+            )
+        } else {
+            (
+                "Tentaram entrar na sua conta",
+                "Alguém errou a sua senha várias vezes. Ninguém entrou, e o lugar de onde tentaram está esperando.",
+            )
+        };
+        self.monta(&Folha {
+            assunto: titulo,
+            previa: "Se foi você, está tudo certo.",
+            capa: &SENHA_TROCADA,
+            titulo,
+            blocos: &[
+                frase(texto, "", ""),
+                dados(&[("Quando", &quando.curta()), ("Onde", casa)]),
+                botao("Ver os meus aparelhos", &link),
+            ],
+            fim: "Não foi você? Troque a sua senha em Minha conta. Você continua entrando do seu aparelho de sempre.",
             leva: None,
             quem: None,
         })
@@ -577,6 +758,63 @@ impl Silvea {
                 botao("Ver o meu plano", &link),
             ],
             fim: "Não pediu esta mudança? Fale com a gente pela Ajuda, dentro da Silvea.",
+            leva: Some(&link),
+            quem: None,
+        })
+    }
+
+    /// O e-mail da compra foi corrigido, e este é o certo.
+    pub fn do_email_corrigido(&self, casa: &str, url: &str, prova: &str) -> Carta {
+        let link = format!("{url}{}", if prova.is_empty() { "/entrar" } else { prova });
+        self.monta(&Folha {
+            assunto: "Este é o e-mail da sua conta agora",
+            previa: "Toque no botão para confirmar que ele é seu.",
+            capa: &EMAIL_TROCADO,
+            titulo: "Confirme o e-mail novo",
+            blocos: &[
+                frase("O e-mail da sua conta foi corrigido para este. É com ele que você entra, recebe os recibos e troca a senha se esquecer.", "", ""),
+                dados(&[("Onde", casa)]),
+                botao("Confirmar e entrar", &link),
+            ],
+            fim: "Não conhece a Silvea? Alguém escreveu o seu e-mail por engano. Não toque em nada, e nada acontece.",
+            leva: None,
+            quem: None,
+        })
+    }
+
+    /// O preço vai subir. Diz quanto, desde quando e o que a clínica pode fazer até lá.
+    pub fn do_preco_novo(&self, url: &str, de: i64, para: i64, em: Hora) -> Carta {
+        let link = format!("{url}/meu-plano");
+        self.monta(&Folha {
+            assunto: "A mensalidade da Silvea vai mudar",
+            previa: "Nada muda antes do dia que está aqui.",
+            capa: &VENCIMENTO,
+            titulo: &format!("Muda a partir de {}", em.data()),
+            blocos: &[
+                frase("Até esse dia você paga o de sempre. Se assina com cartão, o valor novo começa na primeira cobrança depois dele.", "", ""),
+                dados(&[("Hoje, por mês", &reais(de)), ("Depois, por mês", &reais(para)), ("A partir de", &em.data())]),
+                botao("Ver o meu plano", &link),
+            ],
+            fim: "Não quer continuar com o valor novo? Em Meu plano você muda de plano ou cancela antes, sem multa.",
+            leva: Some(&link),
+            quem: None,
+        })
+    }
+
+    /// A clínica que nasceu e nunca pagou. `em` é o dia em que o endereço fica livre.
+    pub fn do_endereco_que_vai(&self, casa: &str, url: &str, em: Hora) -> Carta {
+        let link = format!("{url}/entrar");
+        self.monta(&Folha {
+            assunto: "O endereço da sua clínica vai ser liberado",
+            previa: "Falta só o pagamento para ele continuar seu.",
+            capa: &FALTA_PAGAR,
+            titulo: &format!("Guardamos até {}", em.data()),
+            blocos: &[
+                frase("A clínica está pronta, e falta o primeiro pagamento. Sem ele, o endereço volta a ficar livre para outra clínica.", "", ""),
+                dados(&[("Endereço", casa), ("Guardado até", &em.data())]),
+                botao("Entrar e pagar", &link),
+            ],
+            fim: "Mudou de ideia? Não precisa fazer nada. Nada foi cobrado, e nada será.",
             leva: Some(&link),
             quem: None,
         })
@@ -823,6 +1061,14 @@ impl Silvea {
     }
 }
 
+/// `R$ 1.234,50`.
+fn reais(centavos: i64) -> String {
+    let inteiro = (centavos / 100).to_string();
+    let partes: Vec<&str> =
+        inteiro.as_bytes().rchunks(3).rev().filter_map(|p| std::str::from_utf8(p).ok()).collect();
+    format!("R$ {},{:02}", partes.join("."), centavos % 100)
+}
+
 fn duracao(minutos: i64) -> String {
     let um = |n: i64, nome: &str| format!("{n} {nome}{}", if n == 1 { "" } else { "s" });
     match (minutos / 60, minutos % 60) {
@@ -854,6 +1100,7 @@ mod testes {
     const URL: &str = "https://horta.silvea.exemplo";
     const LINK: &str = "https://horta.silvea.exemplo/entrar#nova=abc";
     const CASA: &str = "horta.silvea.exemplo";
+    const PARA: &str = "https://horta.silvea.exemplo/#cartas=abc";
     const Q: Hora = Hora(datetime!(2027-01-14 15:30));
     const ANTES: Hora = Hora(datetime!(2027-01-12 09:00));
 
@@ -870,9 +1117,18 @@ mod testes {
             s.da_abertura(CASA, URL, "/#prova=abc"),
             s.do_que_falta(CASA, URL, "/#prova=abc", false),
             s.do_que_falta(CASA, URL, "", true),
+            s.da_chegada(1, URL, "precos", "/#prova=abc", PARA),
+            s.da_chegada(1, URL, "atender", "", PARA),
+            s.da_chegada(1, URL, "pronto", "", PARA),
+            s.da_chegada(3, URL, "marcar", "", PARA),
+            s.da_chegada(7, URL, "pronto", "", PARA),
+            s.da_chegada(30, URL, "pronto", "", PARA),
             s.do_endereco(CASA, URL),
             s.da_equipe(CASA, URL),
             s.da_senha_trocada(CASA, URL, Q),
+            s.da_prova_que_espera(CASA, URL, Q, Q),
+            s.das_tentativas(CASA, URL, Q, false),
+            s.das_tentativas(CASA, URL, Q, true),
             s.do_email_trocado(CASA, Q, "m***@horta.exemplo"),
             s.do_aparelho(CASA, URL, Q, "Chrome no Windows"),
             s.dos_dois_passos(CASA, Q),
@@ -882,6 +1138,10 @@ mod testes {
             s.da_ajuda(URL, 12, Q),
             s.do_plano(URL, "Essencial", "Completo", Q),
             s.do_vencimento(URL, Q),
+            s.do_email_corrigido(CASA, URL, "/#prova=abc"),
+            s.do_email_corrigido(CASA, URL, ""),
+            s.do_preco_novo(URL, 10_000, 1_234_567, Q),
+            s.do_endereco_que_vai(CASA, URL, Q),
             s.da_falha(ANTES, "A agenda demora a abrir"),
             s.da_volta(ANTES, Q),
         ]
@@ -965,6 +1225,16 @@ mod testes {
     }
 
     #[test]
+    fn o_preco_novo_diz_quanto_e_desde_quando() {
+        let t = silvea().do_preco_novo(URL, 10_000, 1_234_567, Q).texto;
+        assert!(t.contains("Hoje, por mês: R$ 100,00"), "{t}");
+        assert!(t.contains("Depois, por mês: R$ 12.345,67"), "{t}");
+        assert!(t.contains("A partir de: 14/01/2027"), "{t}");
+        let t = silvea().do_email_corrigido(CASA, URL, "/#prova=abc").texto;
+        assert!(t.contains(&format!("{URL}/#prova=abc")), "{t}");
+    }
+
+    #[test]
     fn nada_que_vem_de_fora_vira_pagina() {
         let mal = "\"><b onclick='x'>&";
         let certo = "&quot;&gt;&lt;b onclick=&#39;x&#39;&gt;&amp;";
@@ -976,9 +1246,12 @@ mod testes {
             s.do_teste(mal, Some(mal)),
             s.da_abertura(mal, mal, mal),
             s.do_que_falta(mal, mal, mal, false),
+            s.da_chegada(3, mal, "marcar", "", mal),
             s.do_endereco(mal, mal),
             s.da_equipe(mal, mal),
             s.da_senha_trocada(mal, mal, Q),
+            s.da_prova_que_espera(mal, mal, Q, Q),
+            s.das_tentativas(mal, mal, Q, false),
             s.do_email_trocado(mal, Q, mal),
             s.do_aparelho(mal, mal, Q, mal),
             s.dos_dois_passos(mal, Q),
@@ -1028,6 +1301,26 @@ mod testes {
             };
             assert_eq!(confirma("/#prova=abc"), [true; 2], "última: {ultima}");
             assert_eq!(confirma(""), [false; 2], "já confirmou, última: {ultima}");
+        }
+    }
+
+    /// Cada carta cai no passo em que a clínica parou, e todas têm a saída.
+    #[test]
+    fn a_carta_da_chegada_cai_no_passo_certo() {
+        let s = silvea();
+        let c = |dia, passo, prova| s.da_chegada(dia, URL, passo, prova, PARA);
+        for (id, nome, onde) in PASSOS {
+            for dia in [1, 3] {
+                let t = c(dia, id, "").texto;
+                assert!(t.contains(nome) && t.contains(&format!("{URL}{onde}\n")), "{t}");
+            }
+        }
+        assert!(c(1, "precos", "/#prova=abc").texto.contains(&format!("{URL}/comecar/precos#prova=abc")));
+        assert!(c(1, "atender", "").texto.contains("/ensaio"));
+        assert!(c(30, "pronto", "").texto.contains("última carta"));
+        for dia in [1, 3, 7, 30] {
+            let t = c(dia, "pronto", "").texto;
+            assert!(t.contains(&format!("Não quero mais estas dicas:\n{PARA}")), "{t}");
         }
     }
 

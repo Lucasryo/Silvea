@@ -30,12 +30,20 @@ const LIVRES: &[&str] = &[
     "/eu/email/link",
     "/acessos/encerrar",
     "/levar",
+    // O PIN abre a senha do arquivo que a clínica levou, e quem nunca teve um precisa poder criar.
+    "/eu/pin",
     "/contador",
     "/assinatura",
     "/assinatura/pagar",
     "/assinatura/conferir",
     "/assinatura/portal",
     "/assinatura/cupom",
+    // De quem é a nota se diz antes de pagar, e o e-mail errado também se corrige ali.
+    "/assinatura/nota",
+    "/assinatura/email",
+    // As três respostas se dão antes do pagamento, e as cartas param para quem não quer mais.
+    "/primeiros-passos",
+    "/cartas/parar",
     // O paciente relê o que já é dele. Só é `POST` porque leva a data de nascimento.
     "/p/abrir",
 ];
@@ -45,6 +53,7 @@ fn livre(rota: &str) -> bool {
     LIVRES.contains(&rota)
         || rota == "/ajuda"
         || rota.starts_with("/ajuda/")
+        || rota.starts_with("/levar/senhas/")
         || (rota.starts_with("/pacientes/") && rota.ends_with("/levar"))
 }
 
@@ -89,7 +98,7 @@ fn da_silvea(slug: &str) -> bool {
     slug == PAINEL || slug == ABRIR
 }
 
-fn endereco(h: &HeaderMap) -> Option<String> {
+pub(crate) fn endereco(h: &HeaderMap) -> Option<String> {
     limpo(h.get(header::HOST)?.to_str().ok()?)
 }
 

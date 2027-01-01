@@ -7,7 +7,7 @@ use nucleo::{App, Resposta, Sessao};
 use uuid::Uuid;
 
 use crate::{
-    avisos::{self, Alergia, Item},
+    avisos::{self, Alergia},
     catalogo::{self, Catalogo},
 };
 
@@ -25,10 +25,9 @@ impl Cita {
     /// Quais destas alergias o texto cita, pelo nome, pela marca ou pela família.
     #[must_use]
     pub fn em<'a>(&self, texto: &str, alergias: &[&'a str]) -> Vec<&'a str> {
-        let item = Item { nome: texto.to_owned(), ..Item::default() };
         let cita = |a: &&&str| {
             let a = Alergia { id: Uuid::nil(), substancia: (**a).to_owned(), informada: false };
-            !avisos::avisos(&[a], &[], std::slice::from_ref(&item), &self.0, false).is_empty()
+            avisos::encosta(&a, texto, &self.0)
         };
         alergias.iter().filter(cita).copied().collect()
     }

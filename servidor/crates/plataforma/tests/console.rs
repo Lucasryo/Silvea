@@ -611,6 +611,168 @@ async fn canal_recebe_o_aviso_e_guarda_o_endereco_fechado(dono: PgPool) {
     assert_eq!(pede(&b, &c, "DELETE", &rota, None).await.0, S::NO_CONTENT);
 }
 
+/// Um canal que obedece: responde 200 ou 500, conforme mandarem, e devolve o que ouviu.
+async fn canal(
+    b: &Banca,
+    c: &str,
+) -> (String, std::sync::Arc<std::sync::atomic::AtomicBool>, tokio::sync::mpsc::UnboundedReceiver<String>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let porta = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endereco = format!("http://{}/gancho", porta.local_addr().unwrap());
+    let no_ar = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (manda, chega) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let vale = no_ar.clone();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = porta.accept().await {
+            let mut t = String::new();
+            let mut p = [0u8; 4096];
+            while !t.trim_end().ends_with('}') {
+                match s.read(&mut p).await {
+                    Ok(n) if n > 0 => t.push_str(&String::from_utf8_lossy(&p[..n])),
+                    _ => break,
+                }
+            }
+            let certo = vale.load(std::sync::atomic::Ordering::SeqCst);
+            let st = if certo { "200 OK" } else { "500 Fora" };
+            let r = format!("HTTP/1.1 {st}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+            let _ = s.write_all(r.as_bytes()).await;
+            if certo {
+                let _ = manda.send(t);
+            }
+        }
+    });
+    let n = json!({ "nome": "Plantão", "tipo": "slack", "endereco": endereco, "nivel": "mal" });
+    let (st, r) = pede(b, c, "POST", "/plataforma/canais", Some(n)).await;
+    assert_eq!(st, S::CREATED, "{r}");
+    (r["id"].as_str().unwrap().to_owned(), no_ar, chega)
+}
+
+/// O canal fora do ar por um minuto não pode engolir o único aviso. E um canal mudo é, ele mesmo, um problema.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn aviso_que_falhou_e_tentado_de_novo(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let (_, no_ar, mut chega) = canal(&b, &c).await;
+    no_ar.store(false, std::sync::atomic::Ordering::SeqCst);
+    quebra(&b, 6).await;
+    let confere = async || plataforma::confere_ja(&b.app).await.unwrap();
+    let espera = async || {
+        let q = "select tentativas, round(extract(epoch from proxima_em - now()) / 60)::int from plataforma_envios";
+        sqlx::query_as::<_, (i32, i32)>(q).fetch_all(&b.dono).await.unwrap()
+    };
+    let venceu = async || {
+        sqlx::query("update plataforma_envios set proxima_em = now()").execute(&b.dono).await.unwrap()
+    };
+    confere().await;
+    assert_eq!(espera().await, [(1, 1)], "não chegou: espera um minuto");
+    confere().await;
+    assert_eq!(espera().await, [(1, 1)], "antes da hora não insiste");
+    for certo in [(2, 2), (3, 4)] {
+        venceu().await;
+        confere().await;
+        assert_eq!(espera().await, [certo], "a espera dobra");
+    }
+    let l = pede(&b, &c, "GET", "/plataforma/incidentes", None).await.1;
+    confere().await;
+    let mudo = pede(&b, &c, "GET", "/plataforma/incidentes", None).await.1;
+    assert!(
+        mudo.to_string().contains("canal_mudo") && !l["itens"].to_string().contains("canal_mudo"),
+        "{mudo}"
+    );
+    no_ar.store(true, std::sync::atomic::Ordering::SeqCst);
+    venceu().await;
+    confere().await;
+    assert!(chega.recv().await.unwrap().contains("Muitos pedidos falhando"));
+    sqlx::query("delete from plataforma_envios where incidente_id in (select id from plataforma_incidentes where regra = 'canal_mudo')")
+        .execute(&b.dono).await.unwrap();
+    assert!(espera().await.is_empty(), "chegou, sai da fila");
+}
+
+/// Grave que ninguém viu lembra, cada vez mais espaçado. Quem diz que viu cala a insistência, e fica o nome.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_grave_lembra_ate_alguem_dizer_que_viu(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let (_, _, mut chega) = canal(&b, &c).await;
+    let confere = async || plataforma::confere_ja(&b.app).await.unwrap();
+    let passa = async |t: &str| {
+        let q = format!(
+            "update plataforma_incidentes set avisou_abriu = avisou_abriu - interval '{t}', lembrou_em = lembrou_em - interval '{t}', \
+            viu_em = viu_em - interval '{t}'"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(q)).execute(&b.dono).await.unwrap();
+    };
+    quebra(&b, 6).await;
+    confere().await;
+    assert!(chega.recv().await.unwrap().contains("Precisa de alguém agora"));
+    passa("29 minutes").await;
+    confere().await;
+    assert!(chega.try_recv().is_err(), "ainda não");
+    passa("2 minutes").await;
+    confere().await;
+    let t = chega.recv().await.unwrap();
+    assert!(t.contains("ninguém disse que viu") && t.contains("Muitos pedidos falhando"), "{t}");
+    passa("31 minutes").await;
+    confere().await;
+    assert!(chega.try_recv().is_err(), "a segunda vez é só depois de uma hora");
+    passa("30 minutes").await;
+    confere().await;
+    assert!(chega.recv().await.unwrap().contains("ninguém disse que viu"));
+
+    let acha = async || {
+        let l = pede(&b, &c, "GET", "/plataforma/incidentes", None).await.1;
+        l["itens"].as_array().unwrap().iter().find(|i| i["regra"] == "falhas").unwrap().clone()
+    };
+    let i = acha().await;
+    let rota = format!("/plataforma/incidentes/{}", i["id"].as_str().unwrap());
+    assert_eq!(
+        pede(&b, &c, "PATCH", &rota, Some(json!({ "versao": i["versao"], "vi": true }))).await.0,
+        S::NO_CONTENT
+    );
+    let i = acha().await;
+    assert!(i["viu_em"].is_string() && i["viu_por"] == "Sofia Lins" && i["assumido_em"].is_null(), "{i}");
+    let h = pede(&b, &c, "GET", "/plataforma/historico", None).await.1;
+    assert!(h.to_string().contains("viu_incidente"), "{h}");
+    passa("11 hours").await;
+    confere().await;
+    assert!(chega.try_recv().is_err(), "alguém já sabe");
+    passa("2 hours").await;
+    confere().await;
+    assert!(chega.recv().await.unwrap().contains("Continua"), "meio dia depois, ainda aberto");
+}
+
+/// Sem canal que já tenha recebido algo, ou sem a batida de fora, a trava fica aberta e diz o que falta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_casa_so_fecha_com_alguem_para_avisar(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let trava = async || {
+        let l = pede(&b, &c, "GET", "/plataforma/seguranca", None).await.1;
+        l["travas"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["titulo"] == "Alguém recebe o aviso")
+            .unwrap()
+            .clone()
+    };
+    let t = trava().await;
+    assert!(t["certo"] == false && t["texto"].as_str().unwrap().contains("canal"), "{t}");
+    let (id, _, _chega) = canal(&b, &c).await;
+    assert_eq!(trava().await["certo"], false, "ligado não é provado");
+    pede(&b, &c, "POST", &format!("/plataforma/canais/{id}/provar"), None).await;
+    let t = trava().await;
+    assert!(t["certo"] == false && t["texto"].as_str().unwrap().contains("batida"), "{t}");
+    sqlx::query("insert into plataforma_marcas (nome, certo) values ('batida', true)")
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(trava().await["certo"], true);
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn encerra_a_sessao_de_quem_ficou_dentro(dono: PgPool) {
     longe_da_virada();
@@ -658,4 +820,46 @@ async fn dia_conta_o_tempo_fora_do_ar(dono: PgPool) {
     let r = pede(&b, &c, "GET", "/plataforma/saude", None).await.1;
     let d = &r["dias"][0];
     assert_eq!((&d["pedidos"], &d["fora"]), (&json!(14300), &json!(9)), "{}", r["dias"]);
+}
+
+/// O registro de quem atende chega sozinho ao painel, só com nome, conselho e número, e volta a esperar quando muda.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_registro_de_conselho_espera_gente_conferir(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let (casa, prof) = (b.casas[0].id, b.casas[0].profissional);
+    let grava = async |numero: &'static str| {
+        sqlx::query("insert into profissionais_ficha (clinica_id, profissional_id, conselho, numero, uf) values ($1, $2, 'CRM', $3, 'SP') \
+             on conflict (clinica_id, profissional_id) do update set numero = excluded.numero")
+            .bind(casa).bind(prof).bind(numero).execute(&b.dono).await.unwrap();
+    };
+    grava("123456").await;
+    let lista =
+        async || pede(&b, &c, "GET", "/plataforma/registros-de-conselho", None).await.1["itens"].clone();
+    let l = lista().await;
+    assert_eq!(
+        (l.as_array().unwrap().len(), &l[0]["numero"], &l[0]["certo"]),
+        (1, &json!("123456"), &Value::Null),
+        "{l}"
+    );
+    let rota = format!("/plataforma/registros-de-conselho/{casa}/{prof}");
+    let diz = |n: &str, certo: bool| Some(json!({ "numero": n, "certo": certo }));
+    grava("654321").await;
+    assert_eq!(
+        pede(&b, &c, "POST", &rota, diz("123456", true)).await.0,
+        S::CONFLICT,
+        "mudou enquanto a pessoa lia"
+    );
+    assert_eq!(pede(&b, &c, "POST", &rota, diz("654321", false)).await.0, S::NO_CONTENT);
+    assert_eq!(lista().await[0]["certo"], false, "o que não confere continua à vista");
+    assert_eq!(pede(&b, &c, "POST", &rota, diz("654321", true)).await.0, S::NO_CONTENT);
+    assert_eq!(lista().await, json!([]));
+    let volta = Some(json!({ "numero": "654321", "certo": null }));
+    assert_eq!(pede(&b, &c, "POST", &rota, volta).await.0, S::NO_CONTENT);
+    assert_eq!(lista().await[0]["certo"], Value::Null, "toque errado volta para a fila");
+    grava("111111").await;
+    assert_eq!(lista().await[0]["certo"], Value::Null, "mudou o número, confere de novo");
+    let outra = format!("/plataforma/registros-de-conselho/{}/{prof}", b.casas[1].id);
+    assert_eq!(pede(&b, &c, "POST", &outra, diz("111111", true)).await.0, S::NOT_FOUND);
 }

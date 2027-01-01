@@ -14,6 +14,7 @@ use nucleo::{
     diario::Codigo,
     erro::{Busca, Caminho, Corpo},
     novo_id,
+    prova::exige_prova,
     sessao::Quem,
 };
 use serde::Deserialize;
@@ -129,6 +130,7 @@ pub async fn abre(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uu
     app.exige_modulo(&s, MODULO).await?;
     let cofre = app.cofre()?;
     let mut tx = app.tx(&s).await?;
+    exige_prova(&mut tx, &s).await?;
     let (paciente, _, cifra, mut v, _) = acha(&mut tx, &s, id, true).await?;
     let Some(cifra) = cifra else { return Ok(so_o_autor(DE_OUTRO)) };
     leu(&mut tx, &s, paciente).await?;
@@ -154,6 +156,7 @@ pub async fn cria(
     let id = e.id.unwrap_or_else(novo_id);
     let cifra = fecha(app.cofre()?, &assunto(s.clinica.id, id, s.usuario), &e.texto)?;
     let mut tx = app.tx(&s).await?;
+    exige_prova(&mut tx, &s).await?;
     let nova: Option<Value> = sqlx::query_scalar(concat!(
         "with g as (insert into sigilosas (clinica_id, id, paciente_id, autor_id, cifra) \
              select $2, $3, p.id, $1, translate(encode($5, 'base64'), E'\\n', '') from pacientes p where p.id = $4 \
@@ -197,6 +200,7 @@ pub async fn grava(
     app.exige_modulo(&s, MODULO).await?;
     let cifra = fecha(app.cofre()?, &assunto(s.clinica.id, id, s.usuario), &e.texto)?;
     let mut tx = app.tx(&s).await?;
+    exige_prova(&mut tx, &s).await?;
     let (paciente, minha, ..) = acha(&mut tx, &s, id, false).await?;
     if !minha {
         return Ok(so_o_autor(DE_OUTRO));
@@ -228,6 +232,7 @@ pub async fn apaga(
     s.exige(Permissao::EditarProntuario)?;
     app.exige_modulo(&s, MODULO).await?;
     let mut tx = app.tx(&s).await?;
+    exige_prova(&mut tx, &s).await?;
     let (paciente, minha, ..) = acha(&mut tx, &s, id, false).await?;
     if !minha {
         return Ok(so_o_autor(DE_OUTRO));

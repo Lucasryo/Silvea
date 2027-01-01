@@ -12,10 +12,11 @@ use serde_json::{Value, json};
 use sqlx::types::Json as J;
 use uuid::Uuid;
 
-use super::{conta, fornecedor::Falha, stripe, trabalha};
+use super::{aumento, conta, devolve, fornecedor::Falha, stripe, trabalha};
 use crate::{
     Casa,
     clinicas::{historia, medido},
+    fator,
     quem::{Cobra, Quem},
     recursos::hoje,
 };
@@ -25,18 +26,30 @@ use crate::{
 pub const DIAS_PARA_LEITURA: i32 = 7;
 
 async fn le(tx: &mut Tx, so: Option<Uuid>) -> Resposta<Vec<J<Value>>> {
+    // `devolver`: o que entrou nos últimos 90 dias e ainda não voltou, e o que já se pediu.
     Ok(sqlx::query_scalar(
         "select to_jsonb(x) from (select a.clinica_id as clinica, c.nome, a.situacao, p.nome as plano, a.valor, \
              coalesce(m.cheio, coalesce(k.valor, q.preco) + k.a_mais_valor) - case when k.desconto_ate >= coalesce(a.cobra_em, $1) then coalesce(k.desconto, 0) else 0 end as valor_contrato, \
              a.como, a.final, a.cobra_em, a.pago_ate, a.cancela_em, a.atrasada_desde, $1 - a.atrasada_desde as dias_atraso, \
              (a.situacao in ('atrasada', 'cancelada') and a.leitura_em is null and not c.suspensa and $1 - a.atrasada_desde >= $2) is true as pode_leitura, \
              k.a_mais, case when m.id is not null then jsonb_build_object('plano', d.nome, 'a_mais', m.a_mais, 'valor', m.valor, 'em', m.vale_em) end as troca, \
+             case when u.id is not null then jsonb_build_object('de', u.de, 'para', u.para, 'em', u.vale_em, \
+               'avisados', u.avisados) end as aumento, \
+             case when not a.olhar_visto then a.olhar end as olhar, jsonb_build_object( \
+               'pagas', (select coalesce(jsonb_agg(jsonb_build_object('id', f.fora, 'valor', f.valor, 'em', f.paga_em, \
+               'no_prazo', f.paga_em + 7 >= $1 and f.paga_em = (select min(x.paga_em) from assinatura_faturas x where x.clinica_id = f.clinica_id and x.paga_em is not null)) \
+               order by f.paga_em desc, f.fora), '[]') from assinatura_faturas f \
+               where f.clinica_id = a.clinica_id and f.situacao = 'paga' and f.valor > 0 and f.paga_em > $1 - 90 \
+               and not exists (select from assinatura_devolucoes d where d.clinica_id = f.clinica_id and d.fatura = f.fora and d.situacao <> 'recusada')), \
+               'pedidas', (select coalesce(jsonb_agg(jsonb_build_object('valor', d.valor, 'situacao', d.situacao, 'porque', d.porque, 'motivo', d.motivo, 'em', d.pedida_em) \
+               order by d.pedida_em desc), '[]') from assinatura_devolucoes d where d.clinica_id = a.clinica_id)) as devolver, \
              a.volta_para, a.volta_em, a.leitura_em, c.suspensa as so_leitura, a.falhas, case when a.falhas > 0 then a.falhou_porque end as falhou_porque, a.visto_em, a.versao \
            from assinaturas a join clinicas c on c.id = a.clinica_id join contratos k on k.clinica_id = a.clinica_id \
              join planos q on q.id = k.plano_id join planos p on p.id = a.plano_id \
              left join assinatura_mudancas m on m.clinica_id = a.clinica_id and m.situacao = 'marcada' left join planos d on d.id = m.plano_id \
+             left join assinatura_aumentos u on u.clinica_id = a.clinica_id and u.situacao = 'marcado' \
            where a.situacao <> 'espera' and ($3::uuid is null or a.clinica_id = $3) limit 2000) x \
-         order by not x.pode_leitura, array_position(array['atrasada', 'cancelada'], x.situacao) nulls last, x.valor = x.valor_contrato, x.nome",
+         order by x.olhar is null, not x.pode_leitura, array_position(array['atrasada', 'cancelada'], x.situacao) nulls last, x.valor = x.valor_contrato, x.nome",
     )
     .bind(hoje())
     .bind(DIAS_PARA_LEITURA)
@@ -61,10 +74,15 @@ pub async fn lista(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> 
 #[derive(Deserialize)]
 pub struct Mexe {
     versao: i32,
-    /// `leitura`, `desiste`, `valor`, `cancela` ou `conferir`.
+    /// `leitura`, `desiste`, `valor`, `mantem`, `cancela`, `devolve`, `visto` ou `conferir`.
     faz: String,
     /// De `leitura`: o que a gerência vai ler.
     aviso: Option<String>,
+    /// De `devolve`: as mensalidades, por que, e o código do segundo fator.
+    #[serde(default)]
+    faturas: Vec<String>,
+    motivo: Option<String>,
+    codigo: Option<String>,
 }
 
 #[allow(clippy::needless_pass_by_value)]
@@ -91,6 +109,9 @@ pub async fn mexe(
         return Err(Erro::VersaoAntiga);
     }
     let fora = fora.ok_or_else(sem)?;
+    if m.faz == "devolve" {
+        return devolve(&casa, &q, id, &m).await;
+    }
     let viva = a["situacao"] != "cancelada";
     // O que fala com o fornecedor vai antes, sem segurar o banco. Repetir não cobra nem muda duas vezes.
     let mut d = json!({ "faz": m.faz });
@@ -107,6 +128,13 @@ pub async fn mexe(
             }
             d["aviso"] = medido(m.aviso.as_deref().unwrap_or_default(), 3, 300, "Aviso")?.into();
         }
+        "mantem" if a["aumento"].is_null() => {
+            return Err(Erro::conflito("nada_marcado", "Não há aumento marcado para esta clínica."));
+        }
+        "visto" if a["olhar"].is_null() => {
+            return Err(Erro::conflito("nada_marcado", "Não há nada a conferir nesta clínica."));
+        }
+        "mantem" | "visto" => {}
         "desiste" => {
             if a["leitura_em"].is_null() {
                 return Err(Erro::conflito("nada_marcado", "Não há dia marcado para esta clínica."));
@@ -140,6 +168,9 @@ pub async fn mexe(
                         "O contrato está sem valor. Para não cobrar, pare a assinatura.",
                     )
                 })?;
+                if let Some(v) = sobe(&casa, &q, &a, id, para).await? {
+                    return Ok(Json(v));
+                }
                 d["de"] = a["valor"].clone();
                 d["para"] = para.into();
                 stripe::muda_valor(&casa.app, &c, &fora, para).await.map_err(nao_deu)?;
@@ -172,6 +203,16 @@ pub async fn mexe(
         .fetch_optional(&mut *tx)
         .await?;
         let versao = versao.ok_or(Erro::VersaoAntiga)?;
+        if matches!(m.faz.as_str(), "valor" | "cancela" | "mantem") {
+            aumento::larga(&mut tx, id).await?;
+        }
+        if m.faz == "visto" {
+            sqlx::query("update assinaturas set olhar_visto = true where clinica_id = $1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            d["olhar"] = a["olhar"].clone();
+        }
         historia(&mut tx, &q, "mexeu_assinatura", id, d).await?;
         nucleo::eventos::publica(&mut tx, id, "cache", id, versao).await?;
         tx.commit().await?;
@@ -180,8 +221,74 @@ pub async fn mexe(
     if matches!(m.faz.as_str(), "conferir" | "valor" | "cancela") {
         trabalha::pergunta(&casa, id).await?;
     }
+    Ok(Json(uma(&casa, id).await?))
+}
+
+async fn uma(casa: &Casa, id: Uuid) -> Resposta<Value> {
     let mut tx = casa.tx().await?;
     let v = le(&mut tx, Some(id)).await?.pop().ok_or(Erro::NaoEncontrado)?.0;
     tx.commit().await?;
-    Ok(Json(v))
+    Ok(v)
+}
+
+/// O novo é mais do que a próxima cobrança promete? Então ninguém cobra agora: marca o aumento e avisa. Nulo é para mudar
+/// na hora.
+async fn sobe(casa: &Casa, q: &Quem, a: &Value, id: Uuid, para: i64) -> Resposta<Option<Value>> {
+    let mut tx = casa.tx().await?;
+    let (promete, cheio, novo): (i64, i64, i64) = sqlx::query_as(
+        "select case when a.volta_em < coalesce(a.cobra_em, $2) then a.volta_para else a.valor end, coalesce(a.volta_para, a.valor), \
+           coalesce(k.valor, p.preco) + k.a_mais_valor \
+         from assinaturas a join contratos k on k.clinica_id = a.clinica_id join planos p on p.id = k.plano_id where a.clinica_id = $1 for update of a",
+    )
+    .bind(id)
+    .bind(hoje())
+    .fetch_one(&mut *tx)
+    .await?;
+    if para <= promete {
+        return Ok(None);
+    }
+    if a["aumento"]["para"] == json!(novo) {
+        return Err(Erro::conflito(
+            "ja_avisado",
+            "Este aumento já foi avisado. Ele vale sozinho no dia marcado.",
+        ));
+    }
+    // Desconto tirado antes da hora também é preço que sobe.
+    let d = aumento::marca(&mut tx, id, if novo > cheio { cheio } else { promete }, novo, q.id).await?;
+    historia(&mut tx, q, "marcou_aumento", id, d).await?;
+    tx.commit().await?;
+    Ok(Some(uma(casa, id).await?))
+}
+
+/// Devolve e para de cobrar, num pedido só: fica anotado, e a conversa com o fornecedor cancela antes e devolve depois. Caiu
+/// no meio, a volta de sempre termina.
+async fn devolve(casa: &Casa, q: &Quem, id: Uuid, m: &Mexe) -> Resposta<Json<Value>> {
+    let motivo = medido(m.motivo.as_deref().unwrap_or_default(), 3, 300, "Motivo")?;
+    if conta(casa).await?.is_none() {
+        return Err(Erro::conflito("cobranca_desligada", "A cobrança está desligada no painel."));
+    }
+    let mut tx = casa.tx().await?;
+    let passou = fator::confere(casa, &mut tx, q.id, m.codigo.as_deref().unwrap_or_default()).await?;
+    tx.commit().await?;
+    passou?;
+    let mut tx = casa.tx().await?;
+    let valores = devolve::anota(&mut tx, id, &m.faturas, &motivo, q.id).await?;
+    if valores.is_empty() {
+        return Err(Erro::conflito(
+            "nada_a_devolver",
+            "Escolha uma mensalidade paga que ainda não foi devolvida.",
+        ));
+    }
+    let mut d = devolve::valores(&valores);
+    d["faz"] = "devolve".into();
+    d["motivo"] = motivo.into();
+    historia(&mut tx, q, "mexeu_assinatura", id, d).await?;
+    aumento::larga(&mut tx, id).await?;
+    sqlx::query("update assinaturas set proxima_em = now(), versao = versao + 1 where clinica_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    trabalha::pergunta(casa, id).await?;
+    Ok(Json(uma(casa, id).await?))
 }

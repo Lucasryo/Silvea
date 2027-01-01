@@ -5,6 +5,7 @@ pub mod aviso;
 pub mod conta;
 pub mod ficha;
 pub mod glosas;
+pub mod guias;
 pub mod lote;
 pub mod vinculo;
 

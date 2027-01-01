@@ -437,7 +437,33 @@ async fn antes_de_criar_pergunta_se_e_a_mesma_pessoa(dono: PgPool) {
     ] {
         assert_eq!(acha(corpo).await, [(id.clone(), por)]);
     }
-    // A filha no mesmo telefone, e o xará sem nada igual além do nome, passam direto.
+    // Só o nome, sem nada mais para comparar: pergunta. Uma letra trocada também.
+    for nome in ["Raul Pimenta", "raúl  pimenta", "Raul Pimentas", "Raull Pimenta"] {
+        assert_eq!(acha(json!({ "nome": nome })).await, [(id.clone(), json!(["nome"]))], "{nome}");
+    }
+    assert!(acha(json!({ "nome": "Raul Prado" })).await.is_empty());
+    assert!(acha(json!({ "nome": "Raul Pimenta", "cpf": "11144477735" })).await.is_empty());
+    // O que distingue vai junto, e a última visita só para quem vê a agenda.
+    sqlx::query(
+        "insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, situacao, criado_por) \
+         select $1, $2, $3, $4, $5, now() - interval '400 days', now() - interval '400 days' + interval '30 minutes', 'finalizado', $6",
+    )
+    .bind(p.b.casas[0].id)
+    .bind(novo_id())
+    .bind(id.as_str().unwrap().parse::<Uuid>().unwrap())
+    .bind(p.b.casas[0].profissional)
+    .bind(p.tipos[0])
+    .bind(p.b.casas[0].pessoas[&Cargo::Recepcao].id)
+    .execute(&p.b.dono)
+    .await
+    .unwrap();
+    let (_, r) =
+        p.b.pede(0, Cargo::Recepcao, "POST", "/pacientes/parecidas", Some(json!({ "nome": "Raul Pimenta" })))
+            .await;
+    let visto = &r["itens"][0];
+    assert_eq!(visto["nascimento"], "1985-08-02");
+    assert_eq!(visto["ultima_visita"].as_str().map(str::len), Some(10), "{r}");
+    // A filha no mesmo telefone, e o xará que nasceu em outro dia, passam direto.
     assert!(acha(json!({ "nome": "Clara Pimenta", "telefone": "11900000001" })).await.is_empty());
     assert!(acha(json!({ "nome": "Raul Pimenta", "nascimento": "1990-01-01" })).await.is_empty());
 

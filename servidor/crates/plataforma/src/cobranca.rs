@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     Casa,
+    assinatura::aumento,
     clinicas::{historia, medido},
     quem::{Cobra, Quem},
     recursos::{dia, hoje},
@@ -182,6 +183,14 @@ pub async fn muda_plano(
     });
     historia(&mut tx, &q, "mudou_plano", None, detalhe).await?;
     let desfaz = guardados.continua(&mut tx).await?;
+    // Quem já paga e ficou no preço de antes: se é para mudar, o aumento de cada uma nasce agora, com o aviso.
+    aumento::larga_do_plano(&mut tx, &id).await?;
+    let encareceu = antes.as_ref().is_some_and(|a| a.preco > 0 && p.preco > a.preco);
+    let avisadas = if p.quem_ja_esta == QuemJaEsta::Muda && encareceu {
+        aumento::do_plano(&mut tx, &id, q.id).await?
+    } else {
+        0
+    };
     let mexeu = velho != fora.as_slice();
     if mexeu {
         publica(&mut tx, Uuid::nil(), "modulos", Uuid::nil(), novo.versao).await?;
@@ -192,6 +201,7 @@ pub async fn muda_plano(
     }
     let mut v = json!(novo);
     v["desfaz"] = json!(desfaz);
+    v["avisadas"] = json!(avisadas);
     Ok(Json(v))
 }
 
@@ -277,7 +287,7 @@ pub async fn poe_no_site(
 
 #[derive(Deserialize)]
 pub struct DoMes {
-    mes: Option<String>,
+    pub mes: Option<String>,
 }
 
 pub fn primeiro_dia(t: &str) -> Resposta<Date> {

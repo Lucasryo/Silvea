@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     catalogo::{Catalogo, Folha},
+    marcas,
     ritmo::barra,
     texto::{limpa, palavras},
 };
@@ -25,8 +26,12 @@ pub struct Item {
     pub medicamento_id: Option<Uuid>,
     pub nome: String,
     pub unidade: String,
-    /// O que a pessoa disse. Com `medicamento_id`, vale o do catálogo.
-    pub tipo: Folha,
+    /// O que a pessoa disse. Com `medicamento_id`, vale o do catálogo. Vazio é ninguém disse, e não vai para o banco.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tipo: Option<Folha>,
+    /// Foi a pessoa quem tocou no tipo, porque o nome não é conhecido. Só vale assim: `simples` sozinho pode ser o começo da tela.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tipo_dito: bool,
     pub dose: Option<f64>,
     pub vezes: Option<i32>,
     pub se_precisar: bool,
@@ -66,6 +71,13 @@ impl Item {
             && self.quantidade.is_some()
             && (self.vezes.is_some() || self.se_precisar)
             && (self.dias.is_some() || self.continuo)
+    }
+
+    /// Ninguém sabe em que folha ele sai: o nome não é conhecido e a pessoa ainda não disse. Nunca se assume que é simples.
+    #[must_use]
+    pub fn falta_tipo(&self, c: &Catalogo) -> bool {
+        let disse = self.tipo.is_some_and(|t| self.tipo_dito || t != Folha::Simples);
+        self.medicamento_id.is_none() && !disse && !marcas::sabe(&self.nome, c).conhecido
     }
 
     /// Para quantos dias o remédio dá.
@@ -229,7 +241,8 @@ pub fn arruma(itens: &mut [Item], catalogo: &Catalogo) -> Resposta<()> {
         }
         if let Some(id) = i.medicamento_id {
             let Some(r) = catalogo.acha(id) else { return recusa(n, "o medicamento") };
-            (i.nome, i.unidade, i.tipo) = (r.nome.clone(), r.unidade.clone(), r.tipo);
+            (i.nome, i.unidade, i.tipo) = (r.nome.clone(), r.unidade.clone(), Some(r.tipo));
+            i.tipo_dito = false;
             i.folha = r.tipo;
             i.lista.clone_from(&r.lista);
         } else {
@@ -238,9 +251,11 @@ pub fn arruma(itens: &mut [Item], catalogo: &Catalogo) -> Resposta<()> {
             if i.unidade.is_empty() {
                 i.unidade = "unidade".into();
             }
-            let p = palavras(&i.nome);
-            i.folha = catalogo.citados(&p).map(|r| r.tipo).max().unwrap_or_default().max(i.tipo);
-            i.lista = catalogo.citados(&p).find_map(|r| r.lista.clone());
+            // O que a pessoa diz só sobe a folha. Nome conhecido manda, e "foi ela quem disse" não cabe nele.
+            let sabe = marcas::sabe(&i.nome, catalogo);
+            i.tipo_dito = i.tipo_dito && i.tipo.is_some() && !sabe.conhecido;
+            i.folha = sabe.regra.folha.max(i.tipo.unwrap_or_default());
+            i.lista = sabe.regra.lista.map(str::to_owned);
         }
         i.talonario =
             i.talonario.take().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty() && i.pede_notificacao());
@@ -379,7 +394,8 @@ pub enum Tipo {
     Repetido,
     /// Só em animal: o remédio é conhecido por fazer mal àquela espécie.
     Especie,
-    /// Só na infusão: gotas depressa demais para contar.
+    /// O que está escrito pede outra olhada: gotas depressa demais na infusão, conta que não parece possível e nome a uma
+    /// letra de outro.
     Ritmo,
     /// Só na infusão: remédio e via que não combinam. Por enquanto só se lê; quem avisa vem na versão seguinte.
     Via,
@@ -410,16 +426,27 @@ pub struct Aviso {
 }
 
 /// Remédios parentes. O catálogo também diz a família, mas só do que está nele: quem decide o parentesco é esta lista.
-struct Familia {
+pub(crate) struct Familia {
     /// Como se escreve a família inteira na ficha.
-    nomes: &'static [&'static str],
-    membros: &'static [&'static str],
+    pub nomes: &'static [&'static str],
+    pub membros: &'static [&'static str],
     /// Quem reage a um reage aos outros, até prova em contrário.
     certa: bool,
 }
 // Lista fechada, e não "começa com cef": cefaleia é queixa, não remédio.
+/// As sete primeiras são as de sempre. Das outras, o que a fonte diz, lida em 01/01/2027. Pede leitura de profissional:
+/// - Aminoglicosídeo, tetraciclina, anestésico amida e inibidor da ECA: as bulas de tobramicina, doxiciclina, lidocaína e
+///   enalapril contraindicam em quem reagiu a outro do grupo. <https://dailymed.nlm.nih.gov>
+/// - Anticonvulsivante aromático: a bula da carbamazepina conta reação em quem reagiu a fenitoína, primidona e
+///   fenobarbital, e em quem trocou por oxcarbazepina.
+/// - Opioide com a peça da morfina: a reação cruzada é mais provável entre eles que com fentanila, metadona e tramadol, que
+///   por isso só entram quando a ficha diz o grupo inteiro. <https://www.pharmacytimes.com/view/opioid-allergy-pseudo-allergy-or-adverse-effect>
+/// - Corticoide: a reação cruzada é descrita na alergia tardia e não está provada na imediata.
+///   <https://smw.ch/index.php/smw/article/view/3296>
+/// - Pirazolona: <https://pmc.ncbi.nlm.nih.gov/articles/PMC6004000>
+/// - Nitroimidazólico: a bula do tinidazol contraindica em quem reagiu a outro do grupo.
 #[rustfmt::skip]
-const FAMILIAS: [Familia; 7] = [
+pub(crate) const FAMILIAS: [Familia; 16] = [
     Familia {
         nomes: &["penicilina"],
         membros: &["amoxicilina", "ampicilina", "benzilpenicilina", "fenoximetilpenicilina", "oxacilina", "cloxacilina",
@@ -460,6 +487,74 @@ const FAMILIAS: [Familia; 7] = [
             "cimicoxibe", "flunixina"],
         certa: false,
     },
+    Familia {
+        nomes: &["aminoglicosideo", "aminoglicosidio"],
+        membros: &["gentamicina", "tobramicina", "amicacina", "neomicina", "estreptomicina", "netilmicina", "canamicina"],
+        certa: false,
+    },
+    Familia {
+        nomes: &["ciclina"],
+        membros: &["tetraciclina", "doxiciclina", "minociclina", "limeciclina", "oxitetraciclina", "tigeciclina"],
+        certa: false,
+    },
+    Familia {
+        nomes: &["nitroimidazolico", "imidazolico"],
+        membros: &["metronidazol", "secnidazol", "tinidazol", "ornidazol", "nimorazol", "benznidazol"],
+        certa: false,
+    },
+    Familia {
+        nomes: &["pirazolona"],
+        membros: &["dipirona", "propifenazona", "fenazona", "aminofenazona"],
+        certa: false,
+    },
+    Familia {
+        nomes: &["morfinico"],
+        membros: &["morfina", "codeina", "oxicodona", "hidromorfona", "hidrocodona", "diidrocodeina", "etilmorfina",
+            "buprenorfina", "nalbufina"],
+        certa: false,
+    },
+    Familia {
+        nomes: &["anticonvulsivante"],
+        membros: &["carbamazepina", "oxcarbazepina", "fenitoina", "fenobarbital", "primidona"],
+        certa: false,
+    },
+    Familia {
+        nomes: &["ieca"],
+        membros: &["captopril", "enalapril", "lisinopril", "ramipril", "perindopril", "benazepril", "fosinopril", "quinapril",
+            "trandolapril", "cilazapril", "delapril"],
+        certa: false,
+    },
+    Familia {
+        nomes: &["corticoide", "corticosteroide", "glicocorticoide", "cortisona"],
+        membros: &["prednisona", "prednisolona", "metilprednisolona", "dexametasona", "betametasona", "hidrocortisona",
+            "triancinolona", "deflazacorte", "budesonida", "fluticasona", "mometasona", "beclometasona", "clobetasol",
+            "fludrocortisona", "desonida", "ciclesonida"],
+        certa: false,
+    },
+    Familia {
+        nomes: &["anestesico"],
+        membros: &["lidocaina", "bupivacaina", "levobupivacaina", "ropivacaina", "mepivacaina", "prilocaina", "articaina"],
+        certa: false,
+    },
+];
+/// Grupo que só conta quando a ficha diz o nome dele: entre os membros, a troca de um por outro é o que se faz.
+const OPIOIDES: &[&str] = &[
+    "morfina",
+    "codeina",
+    "oxicodona",
+    "hidromorfona",
+    "hidrocodona",
+    "buprenorfina",
+    "nalbufina",
+    "tramadol",
+    "fentanila",
+    "metadona",
+    "petidina",
+    "tapentadol",
+    "remifentanila",
+    "sufentanila",
+    "alfentanila",
+    "dextropropoxifeno",
 ];
 /// As três primeiras têm a mesma peça, e quem tem alergia ao grupo inteiro escreve assim.
 const BETALACTAMICOS: &[Familia] = {
@@ -468,7 +563,7 @@ const BETALACTAMICOS: &[Familia] = {
 };
 /// Nome de rua e de marca, e o que ele leva. Marca de duas palavras fica com as duas.
 #[rustfmt::skip]
-const APELIDOS: &[(&str, &[&str])] = &[
+pub(crate) const APELIDOS: &[(&str, &[&str])] = &[
     ("aas", &["acetilsalicilico"]), ("aspirina", &["acetilsalicilico"]), ("melhoral", &["acetilsalicilico", "cafeina"]),
     ("somalgin", &["acetilsalicilico"]), ("ecasil", &["acetilsalicilico"]), ("salicilato", &["acetilsalicilico"]),
     ("novalgina", &["dipirona"]), ("anador", &["dipirona"]), ("magnopyrol", &["dipirona"]), ("metamizol", &["dipirona"]),
@@ -488,6 +583,7 @@ const APELIDOS: &[(&str, &[&str])] = &[
     ("cipro", &["ciprofloxacino"]), ("levaquin", &["levofloxacino"]), ("tavanic", &["levofloxacino"]),
     ("baytril", &["enrofloxacino"]),
     ("bactrim", &["sulfametoxazol", "trimetoprima"]), ("azulfin", &["sulfassalazina"]),
+    ("xilocain", &["lidocaina"]), ("xylocain", &["lidocaina"]), ("bezetacil", &["benzilpenicilina"]), ("opiaceo", &["opioide"]), ("opiacea", &["opioide"]),
 ];
 /// É nome de marca que se conhece?
 pub fn de_marca(palavra: &str) -> bool {
@@ -503,7 +599,7 @@ pub fn da_marca(nome: &[String]) -> Option<&'static [&'static str]> {
 }
 /// Palavras que aparecem em remédios sem parentesco: sozinhas não dizem nada.
 #[rustfmt::skip]
-const COMUNS: &[&str] = &[
+pub(crate) const COMUNS: &[&str] = &[
     "acido", "sodico", "sodica", "potassico", "potassica", "calcico", "calcica", "magnesico", "magnesica",
     "cloridrato", "bromidrato", "sulfato", "fosfato", "acetato", "maleato", "succinato", "tartarato", "mesilato",
     "besilato", "nitrato", "citrato", "carbonato", "cloreto", "hidroxido", "sodio", "potassio", "calcio", "magnesio",
@@ -511,6 +607,7 @@ const COMUNS: &[&str] = &[
     "comprimido", "capsula", "gota", "xarope", "creme", "pomada", "gel", "solucao", "suspensao", "injetavel",
     "colirio", "spray", "sache", "alergia", "alergico", "alergica", "reacao", "medicamento", "remedio", "generico",
     "todas", "todos", "tipo", "forte", "infantil", "adulto", "mcg", "trometamol", "trometamina", "extrato", "seco",
+    "humana", "humano", "heterologa", "virus", "fator", "alfa", "beta", "inativada", "recombinante",
 ];
 
 fn singular(p: &str) -> &str {
@@ -534,6 +631,112 @@ fn sentido(p: &[String]) -> BTreeSet<String> {
     s
 }
 
+/// O que a marca leva, palavra por palavra.
+fn da_tabela(m: &marcas::Marca) -> BTreeSet<String> {
+    m.leva.iter().flat_map(|s| sentido(&palavras(s))).collect()
+}
+
+/// Uma alergia da ficha, lida.
+struct Lida {
+    diz: BTreeSet<String>,
+    /// Escrita errado: o que parece ser, com todos os que empataram.
+    parece: Option<(BTreeSet<String>, String, bool)>,
+    /// Alguma coisa nela é nome de remédio ou de grupo.
+    conhecida: bool,
+}
+
+/// Alergia que não é de remédio, ou que diz que não há: não há o que comparar, e perguntar cansaria à toa.
+#[rustfmt::skip]
+const NAO_E_REMEDIO: &[&str] = &[
+    "nega", "nenhuma", "nenhum", "nao", "latex", "borracha", "camarao", "marisco", "crustaceo", "fruto", "mar", "peixe", "poeira",
+    "acaro", "mofo", "fungo", "polen", "graminea", "leite", "lactose", "caseina", "proteina", "ovo", "amendoim", "castanha", "noz",
+    "nozes", "soja", "trigo", "gluten", "milho", "corante", "conservante", "chocolate", "cacau", "morango", "kiwi", "abacaxi",
+    "banana", "mamao", "tomate", "frango", "carne", "porco", "abelha", "vespa", "formiga", "inseto", "mosquito", "picada", "gato",
+    "cachorro", "pelo", "animal", "animais", "niquel", "bijuteria", "metal", "esmalte", "perfume", "cosmetico", "sabao",
+    "detergente", "sol", "frio", "calor", "esparadrapo", "micropore", "adesivo", "curativo", "fumaca", "cigarro", "contraste",
+    "iodo", "iodado", "tinta", "cabelo", "cloro", "mel",
+];
+
+/// A palavra é de um remédio, de uma família ou de um apelido?
+fn e_nome(w: &str, c: &Catalogo) -> bool {
+    FAMILIAS.iter().any(|f| f.nomes.contains(&w) || f.membros.contains(&w))
+        || matches!(w, "lactamico" | "betalactamico" | "opioide")
+        || de_marca(w)
+        || c.e_substancia(w)
+        || marcas::registrado(w)
+}
+
+/// Lê a ficha pedaço por pedaço: "Dipirona, Keflex e camarão" são três alergias.
+fn le(substancia: &str, c: &Catalogo) -> Lida {
+    let mut l = Lida { diz: BTreeSet::new(), parece: None, conhecida: false };
+    let inteira = palavras(substancia);
+    l.diz = sentido(&inteira);
+    l.conhecida = l.diz.iter().any(|w| e_nome(w, c));
+    for pedaco in substancia.split([',', ';', '/', '+', '(', ')', '.', '\n']) {
+        let p = palavras(pedaco);
+        for p in p.split(|w| w == "e" || w == "ou") {
+            if let Some((_, m)) = marcas::na_frente(p).filter(|(n, _)| !marcas::de_todo_dia(n)) {
+                l.diz.extend(da_tabela(m));
+                l.conhecida = true;
+            }
+            for (w, s) in p.iter().map(|w| (w, singular(w))) {
+                if e_nome(s, c)
+                    || e_nome(w, c)
+                    || NAO_E_REMEDIO.contains(&s)
+                    || NAO_E_REMEDIO.contains(&w.as_str())
+                {
+                    continue;
+                }
+                let Some(nomes) = marcas::parece(s).or_else(|| marcas::parece(w)) else { continue };
+                l.conhecida = true;
+                let leva = nomes.iter().flat_map(|n| sentido_de(n));
+                let (junto, qual, um_so) =
+                    l.parece.get_or_insert_with(|| (BTreeSet::new(), nomes[0].to_owned(), true));
+                junto.extend(leva);
+                *um_so &= nomes.len() == 1;
+                if !qual.contains(nomes[0]) {
+                    qual.push_str(" e ");
+                    qual.push_str(nomes[0]);
+                }
+            }
+        }
+    }
+    l
+}
+
+/// Um nome do vocabulário, com o que ele leva se for marca.
+fn sentido_de(nome: &str) -> BTreeSet<String> {
+    let mut s = sentido(&[nome.to_owned()]);
+    if let Some((_, m)) = marcas::na_frente(&[nome.to_owned()]) {
+        s.extend(da_tabela(m));
+    }
+    s
+}
+
+/// É nome de família, e não de remédio.
+pub(crate) fn e_familia(nome: &str) -> bool {
+    FAMILIAS.iter().any(|f| f.dita(&sentido(&palavras(nome))))
+}
+
+/// O nome inteiro é de um grupo: "penicilina", "anti-inflamatório".
+pub(crate) fn so_familia(nome: &str) -> bool {
+    FAMILIAS.iter().any(|f| f.nomes.contains(&nome))
+        || matches!(nome, "lactamico" | "betalactamico" | "opioide")
+}
+
+/// Tudo o que um item leva, para saber se dois nomes são do mesmo remédio.
+pub(crate) fn leva_de(i: &Item, c: &Catalogo) -> BTreeSet<String> {
+    let r = conhece(i, c, false);
+    r.leva.into_iter().chain(r.principal).collect()
+}
+
+/// Nada nela é de remédio: comida, bicho, poeira, ou "nega alergias".
+fn nao_e_remedio(substancia: &str) -> bool {
+    palavras(substancia)
+        .iter()
+        .any(|w| NAO_E_REMEDIO.contains(&singular(w)) || NAO_E_REMEDIO.contains(&w.as_str()))
+}
+
 impl Familia {
     fn dita(&self, s: &BTreeSet<String>) -> bool {
         self.nomes.iter().any(|n| s.contains(*n))
@@ -551,12 +754,20 @@ struct Remedio {
     principal: BTreeSet<String>,
     /// Tudo o que ele leva, com a família.
     leva: BTreeSet<String>,
+    /// A marca por que se chegou nele, e o que ela leva, para o aviso explicar.
+    marca: Option<String>,
+    /// Não se conhece o nome, e é com isto que ele se parece.
+    parece: Vec<&'static str>,
+    conhecido: bool,
 }
 
-fn conhece(i: &Item, c: &Catalogo) -> Remedio {
+/// `livre` é frase de gente, e não nome de remédio: ali a marca da tabela seria palavra comum, e ficam só os apelidos.
+fn conhece(i: &Item, c: &Catalogo, livre: bool) -> Remedio {
     let nome = palavras(&i.nome);
     let mut leva = sentido(&nome);
     let mut principal = BTreeSet::new();
+    let mut marca = None;
+    let conhecido = livre || i.medicamento_id.is_some() || marcas::sabe(&i.nome, c).conhecido;
     let do_catalogo = i.medicamento_id.and_then(|id| c.acha(id));
     let citados: Vec<_> = match do_catalogo {
         Some(r) => vec![r],
@@ -573,6 +784,21 @@ fn conhece(i: &Item, c: &Catalogo) -> Remedio {
             leva.extend(s);
         }
     }
+    if !livre
+        && i.medicamento_id.is_none()
+        && let Some((n, m)) = marcas::na_frente(&nome)
+    {
+        let tem = da_tabela(m);
+        if !tem.is_subset(&leva) {
+            marca = Some(format!("{} leva {}", com_maiuscula(n), em_lista(&m.leva)));
+        }
+        if principal.is_empty() {
+            principal.extend(m.leva.first().map(|s| sentido(&palavras(s))).unwrap_or_default());
+        }
+        leva.extend(tem);
+    }
+    let parece =
+        if conhecido { vec![] } else { nome.iter().find_map(|w| marcas::parece(w)).unwrap_or_default() };
     if principal.is_empty() {
         // Fora do catálogo: a primeira palavra com sentido é o remédio.
         principal.extend(
@@ -580,7 +806,19 @@ fn conhece(i: &Item, c: &Catalogo) -> Remedio {
         );
     }
     let chave = i.medicamento_id.map_or_else(|| nome.join("-"), |id| id.to_string());
-    Remedio { chave, principal, leva }
+    Remedio { chave, principal, leva, marca, parece, conhecido }
+}
+
+pub(crate) fn com_maiuscula(t: &str) -> String {
+    let mut c = t.chars();
+    c.next().map_or_else(String::new, |p| p.to_uppercase().chain(c).collect())
+}
+/// "cafeina, dipirona e orfenadrina".
+fn em_lista(l: &[&str]) -> String {
+    match l {
+        [antes @ .., ultimo] if !antes.is_empty() => format!("{} e {ultimo}", antes.join(", ")),
+        _ => l.concat(),
+    }
 }
 
 /// Alergia registrada contra um remédio.
@@ -591,6 +829,7 @@ fn cruza(alergia: &BTreeSet<String>, r: &Remedio) -> Option<(Certeza, &'static s
     if !alergia.is_disjoint(&r.leva)
         || FAMILIAS.iter().filter(dos_dois).any(|f| f.certa || f.dita(alergia))
         || (grupo && betalactamico(&r.leva))
+        || (alergia.contains("opioide") && OPIOIDES.iter().any(|o| r.leva.contains(*o)))
     {
         return Some((Certeza::Alta, "É o mesmo remédio ou da mesma família"));
     }
@@ -646,12 +885,55 @@ pub fn avisos_em(
     catalogo: &Catalogo,
     repeticao: bool,
 ) -> Vec<Aviso> {
-    let remedios: Vec<Remedio> = itens.iter().map(|i| conhece(i, catalogo)).collect();
-    let alergias: Vec<_> = alergias.iter().map(|a| (a, sentido(&palavras(&a.substancia)))).collect();
+    compara(onde, alergias, usos, itens, catalogo, repeticao, false)
+}
+
+/// Quais destas alergias um texto livre encosta. Ali marca é só a dos apelidos: as outras são também palavra comum.
+pub(crate) fn encosta(alergia: &Alergia, texto: &str, catalogo: &Catalogo) -> bool {
+    let item = [Item { nome: texto.to_owned(), ..Item::default() }];
+    !compara("receita", std::slice::from_ref(alergia), &[], &item, catalogo, false, true).is_empty()
+}
+
+fn compara(
+    onde: &str,
+    alergias: &[Alergia],
+    usos: &[Uso],
+    itens: &[Item],
+    catalogo: &Catalogo,
+    repeticao: bool,
+    livre: bool,
+) -> Vec<Aviso> {
+    let remedios: Vec<Remedio> = itens.iter().map(|i| conhece(i, catalogo, livre)).collect();
+    let alergias: Vec<_> = alergias.iter().map(|a| (a, le(&a.substancia, catalogo))).collect();
     let mut lista = Vec::new();
     for (n, (item, r)) in itens.iter().zip(&remedios).enumerate() {
+        // O nome escrito errado se compara pelo que parece ser. Com mais de um candidato, avisa sem travar.
+        let pelo_parecido = Remedio {
+            leva: r.parece.iter().flat_map(|n| sentido_de(n)).collect(),
+            principal: BTreeSet::new(),
+            chave: String::new(),
+            marca: None,
+            parece: vec![],
+            conhecido: false,
+        };
         for (a, s) in &alergias {
-            if let Some((certeza, porque)) = cruza(s, r) {
+            let certo = cruza(&s.diz, r).map(|(c, p)| (c, p, String::new()));
+            let da_ficha = || {
+                let (leva, qual, um_so) = s.parece.as_ref()?;
+                let (c, p) = cruza(leva, r).or_else(|| cruza(leva, &pelo_parecido))?;
+                Some((
+                    if *um_so { c } else { Certeza::Media },
+                    p,
+                    format!(" {} parece {qual}.", a.substancia),
+                ))
+            };
+            let do_item = || {
+                let (c, p) = cruza(&s.diz, &pelo_parecido)?;
+                let c = if r.parece.len() == 1 { c } else { Certeza::Media };
+                Some((c, p, format!(" O nome escrito parece {}.", em_lista(&r.parece[..1]))))
+            };
+            if let Some((certeza, porque, mais)) = certo.or_else(da_ficha).or_else(do_item) {
+                let leva = r.marca.as_ref().map(|m| format!(" {m}.")).unwrap_or_default();
                 // O que o paciente informou ainda pode ser engano: aparece, e quem trava é o registro.
                 let certeza = if a.informada { Certeza::Media } else { certeza };
                 let origem = if a.informada {
@@ -663,7 +945,7 @@ pub fn avisos_em(
                     id: format!("alergia:{}:{}", a.id, r.chave),
                     item: n,
                     tipo: Tipo::Alergia,
-                    texto: format!("{}: {origem} a {}. {porque}.", item.nome, a.substancia),
+                    texto: format!("{}: {origem} a {}. {porque}.{mais}{leva}", item.nome, a.substancia),
                     certeza,
                     trava: certeza == Certeza::Alta,
                     geral: false,
@@ -697,7 +979,7 @@ pub fn avisos_em(
     }
     for u in usos {
         let ativos: Vec<Remedio> =
-            u.itens.iter().filter(|i| em_uso(i, u.idade)).map(|i| conhece(i, catalogo)).collect();
+            u.itens.iter().filter(|i| em_uso(i, u.idade)).map(|i| conhece(i, catalogo, livre)).collect();
         for (n, r) in remedios.iter().enumerate() {
             if ativos.iter().any(|a| repete(a, r)) {
                 let texto = format!("{} já está em uso pela receita de {}.", itens[n].nome, u.dia);
@@ -767,13 +1049,150 @@ pub fn contadas(alergias: &[Alergia], vistos: &[Aviso]) -> Vec<Aviso> {
         .collect()
 }
 
+pub(crate) fn olhada(id: String, item: usize, tipo: Tipo, texto: String, geral: bool) -> Aviso {
+    Aviso { id, item, tipo, texto, certeza: Certeza::Media, trava: false, geral, justificativa: None }
+}
+
+/// A alergia da ficha que não é de remédio nenhum da lista, nem de coisa que não é remédio: a tela diz para a pessoa conferir.
+#[must_use]
+pub fn alergia_desconhecida(substancia: &str, catalogo: &Catalogo) -> bool {
+    !palavras(substancia).is_empty() && !nao_e_remedio(substancia) && !le(substancia, catalogo).conhecida
+}
+
+/// Põe `conhecida: false` em cada alergia da lista que não se reconhece. As outras ficam como vieram.
+pub fn marca_desconhecidas(itens: &mut serde_json::Value, catalogo: &Catalogo) {
+    for a in itens.as_array_mut().into_iter().flatten() {
+        if a["substancia"].as_str().is_some_and(|s| alergia_desconhecida(s, catalogo)) {
+            a["conhecida"] = false.into();
+        }
+    }
+}
+
+/// O que a Silvea não conhece, dito em vez de calado: a alergia da ficha que não é de remédio nenhum da lista, o remédio que
+/// ela não consegue comparar com as alergias, e o nome a uma ou duas letras de outro que fica na farmácia. Nunca trava.
+#[must_use]
+pub fn nao_reconhecidos(alergias: &[Alergia], itens: &[Item], catalogo: &Catalogo) -> Vec<Aviso> {
+    let mut lista = vec![];
+    let mut ditas = BTreeSet::new();
+    let da_ficha: Vec<_> = alergias.iter().filter(|a| !nao_e_remedio(&a.substancia)).collect();
+    for a in da_ficha.iter().filter(|a| !a.informada && !le(&a.substancia, catalogo).conhecida) {
+        let nome = palavras(&a.substancia).join("-");
+        if !nome.is_empty() && ditas.insert(nome.clone()) {
+            let texto = format!(
+                "Alergia registrada a {}: não reconheço este nome e não consigo comparar com o que está aqui. Confira antes de assinar.",
+                a.substancia
+            );
+            lista.push(olhada(format!("nao_conheco:{nome}"), 0, Tipo::Alergia, texto, true));
+        }
+    }
+    for (n, i) in itens.iter().enumerate() {
+        let r = conhece(i, catalogo, false);
+        if r.conhecido || i.nome.is_empty() {
+            continue;
+        }
+        let de_quem = |p: &&'static str| {
+            let regra = marcas::regra_de(p);
+            let e = match regra.folha {
+                _ if !regra.cuidadosa() => return None,
+                Folha::Controlado => "controlado",
+                Folha::Antibiotico => "antibiótico",
+                Folha::Simples => "de receita retida",
+            };
+            Some(format!("{p}, que é {e}"))
+        };
+        let parece: Vec<String> = r.parece.iter().filter_map(de_quem).take(2).collect();
+        if !parece.is_empty() {
+            let texto =
+                format!("{}: o nome parece {}. Confira se está escrito certo.", i.nome, parece.join(", ou "));
+            lista.push(olhada(format!("nome:{}", r.chave), n, Tipo::Ritmo, texto, false));
+        }
+        if !da_ficha.is_empty() && r.parece.is_empty() {
+            let texto = format!(
+                "{}: não reconheço este nome e não consigo comparar com as alergias da ficha.",
+                i.nome
+            );
+            lista.push(olhada(format!("nao_comparo:{}", r.chave), n, Tipo::Alergia, texto, false));
+        }
+    }
+    lista
+}
+
+/// Até onde uma tomada ainda parece de gente, pela unidade. Não é limite de dose, que depende do remédio e é de quem
+/// receita: é onde um zero a mais ou o campo trocado deixam de ser dúvida.
+fn cabe_por_vez(unidade: &str) -> f64 {
+    let u = limpa(unidade);
+    match u.trim_end_matches('s') {
+        "comprimido" | "capsula" | "dragea" => 20.0,
+        "ampola" | "frasco" | "seringa" | "caneta" | "adesivo" | "supositorio" | "ovulo" | "sache"
+        | "jato" | "aplicacao" => 12.0,
+        "gota" | "ml" => 150.0,
+        _ => 300.0,
+    }
+}
+/// Mais vezes que isto é de hora em hora ou quase: acontece em colírio, e pede a confirmação de quem escreveu.
+const VEZES_DEMAIS: i32 = 12;
+/// O que o papel mandaria comprar, em unidades da própria receita, dividido pelo que foi pedido.
+const FOLGA: f64 = 10.0;
+
+fn escreve(v: f64) -> String {
+    format!("{v}").replace('.', ",")
+}
+
+/// A conta que não parece possível: mil comprimidos por vez, a cada hora, ou quantidade muito longe do que se escreveu.
+/// Repete o que leu e pede confirmação. Nunca diz quanto seria o certo.
+#[must_use]
+pub fn posologia(itens: &[Item], catalogo: &Catalogo) -> Vec<Aviso> {
+    let mut lista = vec![];
+    for (n, i) in itens.iter().enumerate() {
+        let (dose, vezes) = (i.dose.unwrap_or(0.0), i.vezes.unwrap_or(0));
+        let conta = dose * f64::from(vezes) * f64::from(i.dias.unwrap_or(0));
+        let pedida = f64::from(i.quantidade.unwrap_or(0));
+        let un = |v: f64| match &*i.unidade {
+            u if v > 1.0 && u.ends_with(|c: char| c.is_ascii_lowercase() && c != 's' && c != 'l') => {
+                format!("{u}s")
+            }
+            u => u.to_owned(),
+        };
+        let cabe = cabe_por_vez(&i.unidade);
+        let mut estranho = vec![];
+        if dose > cabe {
+            estranho.push(format!("{} {} por vez", escreve(dose), un(dose)));
+        }
+        if vezes > VEZES_DEMAIS {
+            estranho.push(format!("{vezes} vezes por dia"));
+        }
+        // Só para o que se conta inteiro: um frasco rende muitas gotas.
+        if cabe <= 20.0 && conta > 0.0 && pedida > conta * FOLGA {
+            estranho.push(format!(
+                "{} {} para {} dias",
+                i.quantidade.unwrap_or(0),
+                un(pedida),
+                i.dias.unwrap_or(0)
+            ));
+        }
+        if estranho.is_empty() {
+            continue;
+        }
+        let r = conhece(i, catalogo, false);
+        // Mudou a conta, é outro aviso.
+        let id = format!("dose:{}:{dose}x{vezes}x{}x{pedida}", r.chave, i.dias.unwrap_or(0));
+        let texto = format!(
+            "{}: está escrito {}. Não parece possível. Confira o que escreveu.",
+            i.nome,
+            estranho.join(", ")
+        );
+        lista.push(olhada(id, n, Tipo::Ritmo, texto, false));
+    }
+    lista
+}
+
 /// O que se sabe que faz mal à espécie. Nunca trava e nunca diz dose: quem decide é quem assina.
 #[must_use]
 pub fn da_especie(especie: Option<&str>, itens: &[Item], catalogo: &Catalogo) -> Vec<Aviso> {
     let Some(especie) = especie else { return vec![] };
     let mut lista = Vec::new();
     for (n, item) in itens.iter().enumerate() {
-        let r = conhece(item, catalogo);
+        let r = conhece(item, catalogo, false);
         for t in TOXICOS.iter().filter(|t| t.especie == especie) {
             let Some(qual) = t.remedios.iter().find(|m| r.leva.contains(**m)) else { continue };
             lista.push(Aviso {
@@ -823,7 +1242,7 @@ pub fn confere(avisos: &mut [Aviso], cientes: &[Ciente]) -> Resposta<()> {
 }
 
 #[cfg(test)]
-mod testes {
+pub(crate) mod testes {
     use super::*;
     use crate::catalogo::testes::exemplo;
 
@@ -903,12 +1322,20 @@ mod testes {
     }
 
     /// O catálogo que vai para o banco, e não o de exemplo.
-    fn de_verdade() -> Catalogo {
+    pub(crate) fn de_verdade() -> Catalogo {
         let tsv = include_str!("../../../../banco/catalogo/medicamentos.tsv");
         let um = |(n, l): (usize, &str)| {
             let c: Vec<&str> = l.split('\t').collect();
             let substancias: Vec<&str> = c[4].split('|').collect();
-            crate::catalogo::testes::remedio(n as u128, c[0], Folha::Simples, &substancias)
+            let tipo = match c[2] {
+                "controlado" => Folha::Controlado,
+                "antibiotico" => Folha::Antibiotico,
+                _ => Folha::Simples,
+            };
+            let lista = Some(c[3].to_owned()).filter(|l| !l.is_empty());
+            let mut r = crate::catalogo::testes::remedio(n as u128, c[0], tipo, &substancias);
+            r.lista = lista;
+            r
         };
         Catalogo::novo(tsv.lines().enumerate().map(um).collect())
     }
@@ -1149,9 +1576,337 @@ mod testes {
         };
         assert_eq!(folha(mao("Sertralina 25 mg")), Folha::Controlado);
         assert_eq!(folha(mao("Chá")), Folha::Simples);
-        assert_eq!(folha(Item { tipo: Folha::Controlado, ..mao("Fórmula") }), Folha::Controlado);
+        assert_eq!(folha(Item { tipo: Some(Folha::Controlado), ..mao("Fórmula") }), Folha::Controlado);
         let mentira =
             Item { medicamento_id: Some(Uuid::from_u128(5)), folha: Folha::Simples, ..mao("Outro nome") };
         assert_eq!(folha(mentira), Folha::Antibiotico);
+    }
+
+    /// As marcas e os nomes que a análise achou na folha errada, com a folha e a lista que a norma pede.
+    #[test]
+    fn marca_cai_na_folha_da_substancia() {
+        let c = de_verdade();
+        let (a, k, s) = (Folha::Antibiotico, Folha::Controlado, Folha::Simples);
+        for (nome, folha, lista) in [
+            ("Rivotril 2 mg", k, "B1"),
+            ("Ritalina 10 mg", k, "A3"),
+            ("Ritalina LA 20 mg", k, "A3"),
+            ("Stilnox 10 mg", k, "B1"),
+            ("Lyrica 75 mg", k, "C1"),
+            ("Venvanse 30 mg", k, "A3"),
+            ("Zoloft 50 mg", k, "C1"),
+            ("Lexapro 10 mg", k, "C1"),
+            ("Frontal 0,5 mg", k, "B1"),
+            ("Roacutan 20 mg", k, "C2"),
+            ("Tramal 50 mg", k, ""),
+            ("Tylex 30 mg", k, ""),
+            ("Gardenal 100 mg", k, ""),
+            ("Keflex 500 mg", a, ""),
+            ("Astro 500 mg", a, ""),
+            ("Clavulin 875 mg", a, ""),
+            ("Bactrim F", a, ""),
+            ("Macrodantina 100 mg", a, ""),
+            ("Nitrofurantoína 100 mg", a, ""),
+            ("Cloranfenicol colírio", a, ""),
+            ("Doxiciclina 100 mg", a, ""),
+            ("Norfloxacino 400 mg", a, ""),
+            ("Monuril", a, ""),
+            ("Flagyl 250 mg", a, ""),
+            ("Canabidiol 200 mg/ml", k, "C1"),
+            ("Oxandrolona 5 mg", k, "C5"),
+            ("Anfepramona 50 mg", k, "B2"),
+            ("Dissulfiram 250 mg", k, "C1"),
+            ("Brexpiprazol 1 mg", k, "C1"),
+            ("Escetamina", k, "B1"),
+            ("Clonazepam 2 mg", k, "B1"),
+            ("Zolpidem 10 mg", k, "B1"),
+            ("Codeína 30 mg", k, ""),
+            ("Deposteron", k, "C5"),
+            ("Durateston 250 mg", k, "C5"),
+            ("Comprimido de Rivotril", k, "B1"),
+            ("Trocar por Rivotril 2 mg", k, "B1"),
+            ("Oxycontin 10 mg", k, ""),
+            // O adendo tira a retenção do carisoprodol, e Nebacetin se vende sem receita.
+            ("Torsilax", s, ""),
+            ("Mioflex A", s, ""),
+            ("Nebacetin pomada", s, ""),
+            ("Losartana 50 mg", s, ""),
+        ] {
+            let mut i = [mao(nome)];
+            arruma(&mut i, &c).unwrap();
+            assert_eq!((i[0].folha, i[0].lista.as_deref().unwrap_or("")), (folha, lista), "{nome}");
+            assert!(!i[0].falta_tipo(&c), "{nome} é conhecido");
+        }
+        for nome in [
+            "Ozempic",
+            "Olire",
+            "Lirux",
+            "Poviztra",
+            "Extensior",
+            "Mounjaro 5 mg, caneta",
+            "Semaglutida 1 mg",
+        ] {
+            let mut i = [mao(nome)];
+            arruma(&mut i, &c).unwrap();
+            assert!(crate::farmacia::retido(nome) && i[0].folha == s && !i[0].falta_tipo(&c), "{nome}");
+        }
+        for nome in ["Metformina 850 mg", "Glifage XR", "Torsilax", "Insulina glargina"] {
+            assert!(!crate::farmacia::retido(nome), "{nome}");
+        }
+    }
+
+    #[test]
+    fn nome_a_uma_letra_de_controlado_pede_outra_olhada() {
+        let c = de_verdade();
+        for (nome, parece) in [
+            ("Clonazepan 2 mg", "clonazepam"),
+            ("Rivotrill", "rivotril"),
+            ("Amoxilina 500 mg", "amoxicilina"),
+            ("Duraston", "durateston"),
+            ("Sertralinna 50 mg", "sertralina"),
+            ("Ozempik", "ozempic"),
+        ] {
+            let i = [mao(nome)];
+            let l = nao_reconhecidos(&[], &i, &c);
+            assert_eq!(l.len(), 1, "{nome}");
+            assert!(l[0].id.starts_with("nome:") && !l[0].trava && l[0].texto.contains(parece), "{:?}", l[0]);
+            assert!(i[0].falta_tipo(&c), "{nome} não é conhecido: a pessoa diz o tipo");
+        }
+        for nome in [
+            "Chá de camomila",
+            "Losartana",
+            "Rivotril",
+            "Dipirona gotas",
+            "Creme hidratante",
+            "Compressa morna",
+        ] {
+            assert!(nao_reconhecidos(&[], &[mao(nome)], &c).is_empty(), "{nome}");
+        }
+    }
+
+    #[test]
+    fn nome_desconhecido_espera_a_pessoa_dizer_o_tipo() {
+        let c = de_verdade();
+        let arrumado = |i: Item| {
+            let mut l = [i];
+            arruma(&mut l, &c).unwrap();
+            l[0].clone()
+        };
+        let dito = |tipo, tipo_dito, nome: &str| arrumado(Item { tipo, tipo_dito, ..mao(nome) });
+        for nome in ["Fórmula manipulada com melatonina", "Xilaroba 10 mg", "Chá de camomila"] {
+            assert!(dito(None, false, nome).falta_tipo(&c), "{nome}");
+            assert!(
+                dito(Some(Folha::Simples), false, nome).falta_tipo(&c),
+                "o começo da tela não é resposta"
+            );
+            let i = dito(Some(Folha::Simples), true, nome);
+            assert!(!i.falta_tipo(&c) && i.tipo_dito && i.folha == Folha::Simples);
+            assert_eq!(dito(Some(Folha::Controlado), true, nome).folha, Folha::Controlado);
+        }
+        // Conhecido: a pessoa só sobe, e a marca de quem disse não fica.
+        let i = dito(Some(Folha::Simples), true, "Rivotril 2 mg");
+        assert!(i.folha == Folha::Controlado && !i.tipo_dito && !i.falta_tipo(&c));
+        assert_eq!(dito(Some(Folha::Antibiotico), true, "Losartana 50 mg").folha, Folha::Antibiotico);
+        // Sem resposta, o campo não vai para o banco: o programa de antes lê a falta, e não lê nulo.
+        let v = serde_json::to_value(dito(None, false, "Xilaroba")).unwrap();
+        assert!(v.get("tipo").is_none() && v.get("tipo_dito").is_none(), "{v}");
+    }
+
+    /// As 38 combinações da análise: a alergia da ficha e o remédio da receita.
+    #[test]
+    fn as_trinta_e_oito_combinacoes_de_alergia_avisam() {
+        let c = de_verdade();
+        let mut mudas = vec![];
+        for (a, nome) in [
+            ("Penicilina", "Amoxicilina"),
+            ("Penicilina", "Clavulin 875 mg"),
+            ("Bezetacil", "Amoxicilina"),
+            ("Benzetacil", "Ampicilina"),
+            ("penicelina", "Amoxicilina"),
+            ("Amoxilina", "Amoxicilina"),
+            ("Dipirina", "Dipirona"),
+            ("Novalgina", "Dipirona"),
+            ("Dipirona", "Buscopan Composto"),
+            ("Dipirona", "Dorflex"),
+            ("AAS", "Ibuprofeno"),
+            ("Anti-inflamatórios", "Nimesulida"),
+            ("Diclofenaco", "Torsilax"),
+            ("Voltarem", "Diclofenaco"),
+            ("Anti-inflamatório", "Tandrilax"),
+            ("Ibuprofeno", "Buscofem"),
+            ("Sulfa", "Bactrim F"),
+            ("Sulfa", "Sulfametoxazol com trimetoprima"),
+            ("Cipro", "Levofloxacino"),
+            ("Ciprofloxacina", "Ciprofloxacino"),
+            ("Azitromicina", "Astro 500 mg"),
+            ("Cefalexina", "Ceftriaxona"),
+            ("Penicilina", "Cefalexina"),
+            ("Tetraciclina", "Doxiciclina"),
+            ("Codeína", "Tylex 30 mg"),
+            ("Codeína", "Paracetamol com codeína"),
+            ("Morfina", "Codeína"),
+            ("Tramadol", "Tramal 50 mg"),
+            ("Carbamazepina", "Oxcarbazepina"),
+            ("Tegretol", "Carbamazepina"),
+            ("Plasil", "Metoclopramida"),
+            ("Gentamicina", "Tobramicina"),
+            ("Flagyl", "Metronidazol"),
+            ("Corticoide", "Prednisona"),
+            ("Xilocaína", "Lidocaína"),
+            ("Captopril", "Enalapril"),
+            ("Mioflex", "Paracetamol"),
+            ("Paracetamol", "Mioflex A"),
+        ] {
+            let l = avisos(&[alergia(a)], &[], &[mao(nome)], &c, false);
+            match l.first() {
+                Some(v) if l.len() == 1 && v.tipo == Tipo::Alergia => {}
+                _ => mudas.push(format!("{a} com {nome}: {l:?}")),
+            }
+        }
+        assert!(mudas.is_empty(), "{}", mudas.join("\n"));
+    }
+
+    /// Trinta pares sem parentesco. Aviso à toa ensina a pessoa a passar por cima do aviso de verdade.
+    #[test]
+    fn trinta_pares_sem_parentesco_ficam_quietos() {
+        let c = de_verdade();
+        let mut falsos = vec![];
+        for (a, nome) in [
+            ("Penicilina", "Dipirona 500 mg"),
+            ("Penicilina", "Azitromicina 500 mg"),
+            ("Penicilina", "Losartana 50 mg"),
+            ("Penicilina", "Penicilamina"),
+            ("Dipirona", "Paracetamol 750 mg"),
+            ("Dipirona", "Ibuprofeno 600 mg"),
+            ("Dipirona", "Buscopan"),
+            ("Sulfa", "Furosemida 40 mg"),
+            ("Sulfa", "Hidroclorotiazida 25 mg"),
+            ("Sulfa", "Sulfato ferroso"),
+            ("Sulfa", "Glibenclamida 5 mg"),
+            ("AAS", "Paracetamol 500 mg"),
+            ("Ibuprofeno", "Tylenol 750 mg"),
+            ("Anti-inflamatório", "Prednisona 20 mg"),
+            ("Captopril", "Losartana 50 mg"),
+            ("Enalapril", "Anlodipino 5 mg"),
+            ("Azitromicina", "Clindamicina 300 mg"),
+            ("Cefalexina", "Ciprofloxacino 500 mg"),
+            ("Cipro", "Nitrofurantoína 100 mg"),
+            ("Morfina", "Tramal 50 mg"),
+            ("Codeína", "Fentanila"),
+            ("Carbamazepina", "Valproato de sódio"),
+            ("Metoclopramida", "Ondansetrona 8 mg"),
+            ("Metronidazol", "Omeprazol 20 mg"),
+            ("Lidocaína", "Loratadina 10 mg"),
+            ("Corticoide", "Loratadina 10 mg"),
+            ("Camarão", "Amoxicilina 500 mg"),
+            ("Látex", "Rivotril 2 mg"),
+            ("Poeira e mofo", "Alenia"),
+            ("Nega alergias", "Amoxicilina 500 mg"),
+        ] {
+            let i = [mao(nome)];
+            let a = [alergia(a)];
+            let mut l = avisos(&a, &[], &i, &c, false);
+            l.extend(nao_reconhecidos(&a, &i, &c));
+            if !l.is_empty() {
+                falsos.push(format!("{:?}", l));
+            }
+        }
+        assert!(falsos.is_empty(), "{}", falsos.join("\n"));
+    }
+
+    #[test]
+    fn a_ficha_diz_qual_alergia_nao_se_conhece() {
+        let mut l = serde_json::json!([
+            {"substancia": "Xaropada da vó"}, {"substancia": "Penicilina"}, {"substancia": "Camarão"}, {"substancia": "Dipirona e camarão"}
+        ]);
+        marca_desconhecidas(&mut l, &de_verdade());
+        let v: Vec<bool> = l.as_array().unwrap().iter().map(|a| a["conhecida"] == false).collect();
+        assert_eq!(v, [true, false, false, false]);
+    }
+
+    #[test]
+    fn o_que_nao_se_conhece_volta_dito() {
+        let c = de_verdade();
+        let ve = |a: &str, nome: &str| nao_reconhecidos(&[alergia(a)], &[mao(nome)], &c);
+        let l = ve("Xaropada da vó", "Losartana 50 mg");
+        assert_eq!(l.len(), 1);
+        assert!(
+            l[0].id == "nao_conheco:xaropada-da-vo"
+                && l[0].geral
+                && !l[0].trava
+                && l[0].texto.contains("não reconheço")
+        );
+        let l = ve("Dipirona", "Xilaroba 10 mg");
+        assert_eq!(l.len(), 1);
+        assert!(
+            l[0].id.starts_with("nao_comparo:") && !l[0].geral && l[0].texto.contains("não consigo comparar")
+        );
+        assert!(ve("Dipirona", "Losartana 50 mg").is_empty() && ve("Camarão", "Xilaroba 10 mg").is_empty());
+        // A ficha com várias numa linha só: cada uma vale.
+        let l = avisos(
+            &[alergia("camarão, Keflex e Plasil")],
+            &[],
+            &[mao("Cefadroxila"), mao("Metoclopramida")],
+            &c,
+            false,
+        );
+        assert_eq!(l.len(), 2, "{l:?}");
+        // A palavra escrita errado diz o que pareceu, e a marca diz o que leva.
+        let l = avisos(&[alergia("penicelina")], &[], &[mao("Amoxicilina")], &c, false);
+        assert!(l[0].trava && l[0].texto.contains("penicelina parece penicilina"), "{}", l[0].texto);
+        let l = avisos(&[alergia("Azitromicina")], &[], &[mao("Astro 500 mg")], &c, false);
+        assert!(l[0].texto.contains("Astro leva azitromicina"), "{}", l[0].texto);
+    }
+
+    #[test]
+    fn opioide_de_grupo_avisa_em_todos_e_entre_membros_so_os_da_morfina() {
+        let c = de_verdade();
+        let ve =
+            |a: &str, n: &str| avisos(&[alergia(a)], &[], &[mao(n)], &c, false).first().map(|a| a.certeza);
+        assert_eq!(ve("Opioides", "Tramal"), Some(Certeza::Alta));
+        assert_eq!(ve("opiáceos", "Fentanila"), Some(Certeza::Alta));
+        assert_eq!(ve("Morfina", "Codeína"), Some(Certeza::Media));
+        assert_eq!(ve("Morfina", "Metadona"), None);
+    }
+
+    #[test]
+    fn conta_que_nao_parece_possivel_pede_confirmacao_e_nao_diz_o_certo() {
+        let c = de_verdade();
+        let i = |dose: f64, vezes: i32, dias: i32, quantidade: i32, unidade: &str| {
+            let i = Item {
+                dose: Some(dose),
+                vezes: Some(vezes),
+                dias: Some(dias),
+                quantidade: Some(quantidade),
+                unidade: unidade.into(),
+                ..mao("Dipirona 500 mg")
+            };
+            posologia(&[i], &c)
+        };
+        let l = i(1000.0, 24, 365, 2000, "comprimido");
+        assert_eq!(l.len(), 1);
+        assert!(l[0].id.starts_with("dose:") && !l[0].trava && l[0].tipo == Tipo::Ritmo);
+        assert!(l[0].texto.contains("1000 comprimidos por vez, 24 vezes por dia"), "{}", l[0].texto);
+        for (d, v, di, q, u) in [
+            (1.0, 24, 7, 20, "comprimido"),
+            (21.0, 1, 7, 150, "comprimido"),
+            (1.0, 1, 3, 600, "comprimido"),
+            (50.0, 2, 7, 10, "ampola"),
+        ] {
+            assert_eq!(i(d, v, di, q, u).len(), 1, "{d} {v} {di} {q} {u}");
+        }
+        for (d, v, di, q, u) in [
+            (1.0, 3, 7, 21, "comprimido"),
+            (8.0, 1, 7, 56, "comprimido"),
+            (35.0, 4, 5, 1, "gota"),
+            (20.0, 3, 10, 1, "ml"),
+            (1.0, 12, 5, 1, "gota"),
+            (60.0, 2, 30, 5, "unidade"),
+            (2.0, 2, 365, 1460, "cápsula"),
+            (1.0, 1, 7, 30, "comprimido"),
+        ] {
+            assert!(i(d, v, di, q, u).is_empty(), "{d} {v} {di} {q} {u}");
+        }
+        assert_ne!(i(1000.0, 1, 7, 7, "comprimido")[0].id, i(900.0, 1, 7, 7, "comprimido")[0].id);
     }
 }

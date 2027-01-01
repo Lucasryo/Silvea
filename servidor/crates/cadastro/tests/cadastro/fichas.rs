@@ -274,7 +274,7 @@ async fn trocar_o_conselho_troca_a_profissao_na_hora(dono: PgPool) {
     b.atende(&["psicologia", "fisioterapia"]).await;
     let rota = format!("/profissionais/{}/ficha", b.casas[0].profissional);
     for (versao, conselho, area) in [(0, "CRP", "psicologia"), (1, "CREFITO", "fisioterapia")] {
-        let ficha = json!({ "versao": versao, "conselho": conselho, "numero": "123456", "uf": "SP" });
+        let ficha = json!({ "versao": versao, "conselho": conselho, "numero": "123456", "uf": "SP", "pin": apoio::PIN, "motivo": "acerto do registro" });
         let (st, v) = b.pede(0, G, "PATCH", &rota, Some(ficha)).await;
         assert_eq!(st, S::OK, "{v}");
         assert_eq!(b.pede(0, P, "GET", "/area", None).await.1, area);
@@ -298,7 +298,7 @@ async fn desfazer_o_conselho_ou_a_area_troca_a_profissao_na_hora(dono: PgPool) {
         .execute(&b.dono)
         .await
         .unwrap();
-    let ficha = json!({ "versao": 0, "conselho": "CREFITO", "numero": "123456", "uf": "SP" });
+    let ficha = json!({ "versao": 0, "conselho": "CREFITO", "numero": "123456", "uf": "SP", "pin": apoio::PIN, "motivo": "acerto do registro" });
     for (metodo, rota, corpo) in [
         ("PATCH", format!("/profissionais/{p}/ficha"), ficha),
         ("PUT", format!("/profissionais/{p}/area"), json!({ "area": "fisioterapia" })),

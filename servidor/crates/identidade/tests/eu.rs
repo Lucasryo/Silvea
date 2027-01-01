@@ -22,7 +22,13 @@ async fn troca_o_pin(dono: PgPool) {
     let b = banca(dono).await;
     let pin = async |senha: &str, pin: &str| {
         let (st, v) = b
-            .pede(0, Cargo::Profissional, "PUT", "/eu/pin", Some(json!({ "senha": senha, "pin": pin })))
+            .pede(
+                0,
+                Cargo::Profissional,
+                "PUT",
+                "/eu/pin",
+                Some(json!({ "senha": senha, "pin": pin, "pin_antigo": apoio::PIN })),
+            )
             .await;
         (st, codigo(&v).to_owned())
     };
@@ -235,7 +241,7 @@ async fn a_espera_do_pin_cresce_ate_o_acerto(dono: PgPool) {
             passa().await;
         }
         let fim = format!(
-            "O PIN não confere. Foram cinco erros: espere {espera}, ou troque o PIN na sua conta, com a sua senha."
+            "O PIN não confere. Foram cinco erros: espere {espera}, ou confirme na sua conta que é você e escolha outro."
         );
         assert_eq!(tenta(r, "0000").await, (422, fim));
         let preso = format!("Muitas tentativas. Espere {espera}.");
@@ -255,13 +261,20 @@ async fn a_espera_do_pin_cresce_ate_o_acerto(dono: PgPool) {
     assert_eq!(tenta(r, apoio::PIN).await.0, 204);
     volta("5 minutos").await;
 
-    // Preso, a saída é o PIN novo, com a própria senha: vale na hora, e a conta recomeça.
+    // Preso, a saída é provar de outro jeito e escolher outro: vale na hora, e a conta recomeça. Só a senha não basta.
     volta("20 minutos").await;
     for _ in 0..5 {
         tenta(r, "0000").await;
     }
     assert_eq!(tenta(r, apoio::PIN).await.0, 429);
     let novo = json!({ "senha": "senha de antes", "pin": "8642" });
+    let (_, v) = b.pede(0, r, "PUT", "/eu/pin", Some(novo.clone())).await;
+    assert_eq!(codigo(&v), "falta_pin_antigo");
+    sqlx::query("update sessoes set provada_em = now() where usuario_id = $1")
+        .bind(eu)
+        .execute(&b.dono)
+        .await
+        .unwrap();
     assert_eq!(b.pede(0, r, "PUT", "/eu/pin", Some(novo)).await.0, S::NO_CONTENT);
     assert_eq!(tenta(r, "8642").await.0, 204);
 }

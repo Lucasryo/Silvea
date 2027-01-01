@@ -66,6 +66,21 @@ async fn o_calendario_diz_so_ocupado_ou_as_iniciais(dono: PgPool) {
         )
         .await;
     assert_eq!(alheio.0, S::NOT_FOUND, "{}", alheio.1);
+    // Quem criou saiu da clínica: o endereço para de abrir.
+    let sofia = m.b.casas[0].pessoas[&Cargo::Gerencia].id;
+    let ativo = async |sim: bool| {
+        sqlx::query("update usuarios set ativo = $2 where id = $1")
+            .bind(sofia)
+            .bind(sim)
+            .execute(&m.b.dono)
+            .await
+            .unwrap();
+    };
+    ativo(false).await;
+    assert_eq!(m.cru("lumiar", "GET", &caminho(&ocupado), vec![], &[]).await.0, S::NOT_FOUND);
+    ativo(true).await;
+    assert_eq!(m.cru("lumiar", "GET", &caminho(&ocupado), vec![], &[]).await.0, S::OK);
+
     m.gerencia("DELETE", &rota, Value::Null).await;
     assert_eq!(m.cru("lumiar", "GET", &caminho(&ocupado), vec![], &[]).await.0, S::NOT_FOUND);
     m.modulo("api", "desligado").await;
@@ -143,14 +158,46 @@ async fn quem_vem_do_site_ganha_ficha_nova_e_o_link(dono: PgPool) {
     let previa = m.b.pede(0, Cargo::Gerencia, "GET", &format!("/passos/{passo}/desfazer"), None).await;
     assert_eq!(previa.0, S::OK, "{}", previa.1);
 
-    m.faz("insert into auditoria (clinica_id, id, acao, alvo) select id, id_em_ordem(), 'criou_pelo_site', 'paciente' from clinicas, generate_series(1, 30) where slug = 'lumiar'").await;
+    m.faz("insert into auditoria (clinica_id, id, acao, alvo) select id, id_em_ordem(), 'criou_pelo_site', 'paciente' from clinicas, generate_series(1, 60) where slug = 'lumiar'").await;
     let (st, _, b) = manda("nome=Rosa+Lima&telefone=11977770001&nascimento=1990-01-01&site=").await;
-    assert_eq!((st, String::from_utf8(b).unwrap().contains("Muita gente")), (S::UNPROCESSABLE_ENTITY, true));
+    let novo = String::from_utf8(b).unwrap();
+    assert_eq!((st, novo.contains("Muita gente")), (S::UNPROCESSABLE_ENTITY, true));
+    // Quem já é paciente ouve a mesma frase, letra por letra: a página não conta quem se trata ali. Mas a recepção recebe o
+    // pedido, uma vez só.
+    let conhecida = "nome=NAIR+COELHO&telefone=11900000077&nascimento=1968-03-14&site=";
+    m.faz("update pacientes set telefone = '(11) 90000-0077', nascimento = '1968-03-14' where nome = 'Nair Coelho' and id not in (select alvo_id from auditoria where acao = 'criou_pelo_site' and alvo_id is not null)").await;
+    for _ in 0..2 {
+        let (st, _, b) = manda(conhecida).await;
+        let dela = String::from_utf8(b).unwrap();
+        assert!(dela.contains("role=\"alert\""), "{st} {dela}");
+        let recado =
+            |t: &str| t.split("role=\"alert\">").nth(1).unwrap().split("</p>").next().unwrap().to_owned();
+        assert_eq!((st, recado(&dela)), (S::UNPROCESSABLE_ENTITY, recado(&novo)));
+    }
+    assert_eq!(m.num("select count(*) from tarefas where para_cargo = 'Recepcao' and texto like 'Quis marcar pelo site%'").await, 1);
 
     m.modulo("agendamento_online", "desligado").await;
     assert_eq!(m.cru("lumiar", "GET", "/marcar", vec![], &[]).await.0, S::NOT_FOUND);
     assert_eq!(manda(nair).await.0, S::NOT_FOUND);
     assert_eq!(m.b.pede(0, Cargo::Gerencia, "GET", "/ligacoes/botao", None).await.0, S::FORBIDDEN);
+}
+
+/// O limite de uma rede não fecha a página para as outras: um programa insistindo de um lugar não tira a vez de ninguém.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn uma_rede_insistindo_nao_fecha_a_pagina_das_outras(dono: PgPool) {
+    let m = Mesa::nova(dono).await;
+    let manda = async |rede: &str, n: usize| {
+        let corpo = format!("nome=Pessoa+Exemplo+{n}&telefone=119{n:08}&nascimento=1990-01-01&site=");
+        let h = [("content-type", "application/x-www-form-urlencoded"), ("x-real-ip", rede)];
+        m.cru("lumiar", "POST", "/marcar", corpo.into_bytes(), &h).await.0
+    };
+    for n in 0..10 {
+        assert_eq!(manda("203.0.113.7", n).await, S::SEE_OTHER, "{n}");
+    }
+    assert_eq!(manda("203.0.113.7", 10).await, S::UNPROCESSABLE_ENTITY);
+    // Quem já tinha começado continua, e a rede ao lado nem percebe.
+    assert_eq!(manda("203.0.113.7", 3).await, S::SEE_OTHER);
+    assert_eq!(manda("203.0.113.8", 11).await, S::SEE_OTHER);
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

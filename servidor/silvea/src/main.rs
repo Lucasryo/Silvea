@@ -29,7 +29,7 @@ use std::{env, error::Error, path::Path, str::FromStr, time::Duration};
 use axum::serve::{Listener, ListenerExt};
 use nucleo::{
     App, Config,
-    banco::{MIGRACOES, conecta},
+    banco::{MIGRACOES, conecta, migra},
     cofre::Cofre,
     estado::Rele,
     eventos,
@@ -74,11 +74,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let mut con = PgConnection::connect(&dono).await?;
         // O CI usa a pasta para montar o banco como estava antes e subir as novas por cima.
         match env::var("SILVEA_MIGRACOES") {
-            Ok(pasta) => Migrator::new(Path::new(&pasta)).await?.run(&mut con).await?,
+            Ok(pasta) => drop(migra(&mut con, &Migrator::new(Path::new(&pasta)).await?).await?),
             Err(_) => {
-                MIGRACOES.run(&mut con).await?;
-                catalogo::grava(&mut con).await?;
-                catalogo::grava_alimentos(&mut con).await?;
+                let de_depois = migra(&mut con, &MIGRACOES).await?;
+                if de_depois.is_empty() {
+                    catalogo::grava(&mut con).await?;
+                    catalogo::grava_alimentos(&mut con).await?;
+                } else {
+                    // O catálogo fica como está: o que a versão mais nova gravou é melhor que o daqui.
+                    tracing::info!(migracoes = ?de_depois, "o banco já esteve numa versão mais nova, e este programa serve nele");
+                }
             }
         }
         tracing::info!("banco em dia");
@@ -135,6 +140,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(avisa_recusas(app.clone()));
     tokio::spawn(recibos::manda_sempre(app.clone(), rotas::emissor()));
     tokio::spawn(relatorios::fecha_os_dias(app.clone()));
+    tokio::spawn(clinico::confere_sempre(app.clone()));
     tokio::spawn(ia::limpa_conversas(app.clone()));
     tokio::spawn(video::fecha_as_velhas(app.clone()));
     tokio::spawn(plataforma::bate_sempre(app.clone()));

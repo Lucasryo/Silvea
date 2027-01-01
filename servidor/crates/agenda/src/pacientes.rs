@@ -420,6 +420,10 @@ struct Candidata {
     pelo_cpf: bool,
     pelo_telefone: bool,
     pelo_nascimento: bool,
+    /// Os dois têm, e não é o mesmo.
+    outro_cpf: bool,
+    outro_nascimento: bool,
+    ultima_visita: Option<Dia>,
 }
 
 /// Uma ficha que pode ser da mesma pessoa, e no que ela bate.
@@ -427,20 +431,43 @@ struct Candidata {
 pub struct Parecida {
     #[serde(flatten)]
     curto: Curto,
-    /// `cpf`, `telefone` e `nascimento`: o que é igual, além do nome.
+    /// `cpf`, `telefone` e `nascimento`: o que é igual, além do nome. Só o nome, inteiro ou quase: `nome`.
     por: Vec<&'static str>,
+    /// Só para quem vê a agenda.
+    ultima_visita: Option<Dia>,
+}
+
+/// As palavras do nome que dizem quem é. `da`, `de` e `dos` cada um escreve de um jeito.
+fn partes(t: &str) -> Vec<String> {
+    t.replace(['\'', '`', '´', '’'], "")
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|p| p.chars().count() > 1 && !matches!(*p, "da" | "de" | "di" | "do" | "das" | "dos"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// O nome inteiro, ou quase: as mesmas palavras na mesma ordem, com no máximo uma delas a uma letra de distância, ou um
+/// nome comprido que só deixou de fora um do meio. Um nome só não diz quem é.
+fn nome_quase_igual(a: &str, b: &str) -> bool {
+    let (a, b) = (partes(a), partes(b));
+    let (menor, maior) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+    if menor.len() < 2 {
+        return a == b && !a.is_empty();
+    }
+    if menor.len() == maior.len() {
+        let trocadas = menor.iter().zip(maior).filter(|(x, y)| x != y).count();
+        return trocadas == 0 || trocadas == 1 && menor.iter().zip(maior).all(|(x, y)| uma_letra(x, y));
+    }
+    let mut resto = maior.iter();
+    menor.len() >= 3
+        && menor.first() == maior.first()
+        && menor.last() == maior.last()
+        && menor.iter().all(|p| resto.any(|q| q == p))
 }
 
 /// Nomes de uma pessoa só: o primeiro é o mesmo, ou um é o começo do outro. Mãe e filha
 /// no mesmo telefone têm o primeiro nome diferente, e não são perguntadas.
 fn nome_parecido(a: &str, b: &str) -> bool {
-    let partes = |t: &str| -> Vec<String> {
-        t.replace(['\'', '`', '´', '’'], "")
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|p| p.chars().count() > 1)
-            .map(str::to_owned)
-            .collect()
-    };
     let (a, b) = (partes(a), partes(b));
     let (Some(x), Some(y)) = (a.first(), b.first()) else { return false };
     uma_letra(x, y)
@@ -479,45 +506,81 @@ pub async fn parecidas(
         q.cpf.map(|c| c.chars().filter(char::is_ascii_digit).collect::<String>()).filter(|c| c.len() == 11);
     let fone = q.telefone.filter(|t| t.chars().filter(char::is_ascii_digit).count() >= 8);
     let mut tx = app.tx(&s).await?;
-    // Três perguntas, cada uma no seu índice. O nome se compara depois, em quem sobrou.
+    let nome: String = sqlx::query_scalar("select sem_acento($1)").bind(&q.nome).fetch_one(&mut *tx).await?;
+    // Quem divide com este nome o começo ou o fim: por eles passa o nome inteiro com uma letra trocada.
+    let ditas = partes(&nome);
+    let (primeira, ultima) = if ditas.len() > 1 {
+        (ditas.first().map_or("", String::as_str), ditas.last().map_or("", String::as_str))
+    } else {
+        ("", "")
+    };
+    let letra = |p: &str| p.chars().take(1).collect::<String>();
+    // Cinco perguntas, cada uma no seu índice. O nome se compara depois, em quem sobrou.
     let l: Vec<Candidata> = sqlx::query_as(
         "select p.id, p.nome, p.nome_social, p.nascimento, p.telefone, p.convenio, p.convenio_id, p.convenio_validade, \
                 (select f.falecido_em from pacientes_ficha f where f.clinica_id = p.clinica_id and f.paciente_id = p.id) as falecido_em, \
                 sem_acento(p.nome) as nome_sem, sem_acento(p.nome_social) as social_sem, \
                 coalesce(p.cpf = $1, false) as pelo_cpf, \
                 coalesce(fim_do_telefone(p.telefone) = fim_do_telefone($2), false) as pelo_telefone, \
-                coalesce(p.nascimento = $3, false) as pelo_nascimento \
+                coalesce(p.nascimento = $3, false) as pelo_nascimento, \
+                coalesce(p.cpf <> $1, false) as outro_cpf, coalesce(p.nascimento <> $3, false) as outro_nascimento, \
+                case when $8 then (select (max(c.inicio) at time zone $9)::date from compromissos c where c.clinica_id = p.clinica_id \
+                     and c.paciente_id = p.id and c.inicio < now() and c.situacao in ('chegou','atendimento','finalizado')) end as ultima_visita \
          from pacientes p where p.junto_de is null and p.id in ( \
               select id from pacientes where junto_de is null and cpf = $1 \
               union (select id from pacientes where junto_de is null and telefone is not null \
                        and fim_do_telefone(telefone) = fim_do_telefone($2) limit 40) \
-              union (select id from pacientes where junto_de is null and nascimento = $3 limit 200)) \
+              union (select id from pacientes where junto_de is null and nascimento = $3 limit 200) \
+              union (select w.paciente_id from paciente_palavras w where w.palavra = '' and w.nome = $4 limit 40) \
+              union (select w.paciente_id from paciente_palavras w where $5 <> '' and w.palavra = $5 \
+                       and w.nome ~ (' ' || $7 || '[^ ]*$') limit 300) \
+              union (select w.paciente_id from paciente_palavras w where $6 <> '' and w.palavra = $6 \
+                       and w.nome >= left($5, 1) and w.nome < left($5, 1) || chr(1114111) limit 2000)) \
            and not exists (select 1 from animais a where a.clinica_id = p.clinica_id and a.paciente_id = p.id)",
     )
     .bind(&cpf)
     .bind(&fone)
     .bind(q.nascimento)
+    .bind(&nome)
+    .bind(primeira)
+    .bind(ultima)
+    .bind(letra(ultima))
+    .bind(s.permissoes.tem(Permissao::VerAgenda))
+    .bind(&s.clinica.fuso)
     .fetch_all(&mut *tx)
     .await?;
-    let nome: String = sqlx::query_scalar("select sem_acento($1)").bind(&q.nome).fetch_one(&mut *tx).await?;
     tx.commit().await?;
     let mut itens: Vec<Parecida> = l
         .into_iter()
-        .filter(|c| {
-            c.pelo_cpf
-                || nome_parecido(&nome, &c.nome_sem)
-                || c.social_sem.as_deref().is_some_and(|n| nome_parecido(&nome, n))
-        })
-        .map(|c| Parecida {
-            por: [("cpf", c.pelo_cpf), ("telefone", c.pelo_telefone), ("nascimento", c.pelo_nascimento)]
+        .filter_map(|c| {
+            let nomes = [Some(c.nome_sem.as_str()), c.social_sem.as_deref()];
+            let bate = |f: fn(&str, &str) -> bool| nomes.iter().flatten().any(|n| f(&nome, n));
+            let algo = c.pelo_telefone || c.pelo_nascimento;
+            // Só o nome igual pergunta; dois CPF ou dois nascimentos diferentes já respondem que são duas pessoas.
+            let so_o_nome = !algo && !c.outro_cpf && !c.outro_nascimento && bate(nome_quase_igual);
+            (c.pelo_cpf || algo && bate(nome_parecido) || so_o_nome).then(|| Parecida {
+                por: [
+                    ("cpf", c.pelo_cpf),
+                    ("telefone", c.pelo_telefone),
+                    ("nascimento", c.pelo_nascimento),
+                    ("nome", so_o_nome && !c.pelo_cpf),
+                ]
                 .into_iter()
                 .filter_map(|(n, sim)| sim.then_some(n))
                 .collect(),
-            curto: c.curto,
+                ultima_visita: c.ultima_visita,
+                curto: c.curto,
+            })
         })
         .collect();
     itens.sort_by_key(|p| {
-        (std::cmp::Reverse(p.por.contains(&"cpf")), std::cmp::Reverse(p.por.len()), p.curto.id)
+        (
+            std::cmp::Reverse(p.por.contains(&"cpf")),
+            p.por.contains(&"nome"),
+            std::cmp::Reverse(p.por.len()),
+            std::cmp::Reverse(p.ultima_visita.map(|d| d.0)),
+            p.curto.id,
+        )
     });
     itens.truncate(3);
     Ok(Json(json!({ "itens": itens })))
@@ -611,6 +674,31 @@ mod testes {
             [("marta reis", "clara reis"), ("ana lima", "eva lima"), ("bia", "beatriz"), ("", "ana")]
         {
             assert!(!nome_parecido(a, b) && !nome_parecido(b, a), "{a} e {b}");
+        }
+    }
+
+    #[test]
+    fn nome_inteiro_igual_ou_quase() {
+        for (a, b) in [
+            ("nair coelho", "nair coelho"),
+            ("nair coelho", "nair coelo"),
+            ("tereza lima", "teresa lima"),
+            ("ana de souza lima", "ana souza lima"),
+            ("ana paula souza lima", "ana souza lima"),
+            ("joao d'avila", "joao davila"),
+        ] {
+            assert!(nome_quase_igual(a, b) && nome_quase_igual(b, a), "{a} e {b}");
+        }
+        for (a, b) in [
+            // Duas Marias, com e sem o nome do meio, são gente demais para perguntar.
+            ("maria silva", "maria aparecida silva"),
+            ("tereza lina", "teresa lima"),
+            ("ana lima", "eva lima"),
+            ("nair coelho", "coelho nair"),
+            ("nair", "nair coelho"),
+            ("", ""),
+        ] {
+            assert!(!nome_quase_igual(a, b) && !nome_quase_igual(b, a), "{a} e {b}");
         }
     }
 

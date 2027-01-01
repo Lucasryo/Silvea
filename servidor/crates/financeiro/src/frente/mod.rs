@@ -40,6 +40,23 @@ struct Saldo {
     contas: Vec<Value>,
 }
 
+/// Venda no débito sem relatório da maquininha: o dinheiro costuma cair no dia útil seguinte. `$1` e `$2` são o primeiro
+/// dia de fora e o último de dentro. O que voltou pelo próprio débito não cai.
+macro_rules! do_debito {
+    () => {
+        "select c.cai, count(*) as vendas, sum(c.valor) as valor from ( \
+           select (select g.d::date from generate_series(l.dia + 1, l.dia + 15, interval '1 day') g(d) \
+                     where dia_util(l.clinica_id, g.d::date) order by g.d limit 1) as cai, \
+             l.valor - l.taxa - coalesce((select sum(e.valor) from lancamentos e where e.estorno_de = l.id \
+               and e.situacao = 'confirmado' and e.forma = 'debito'), 0) as valor \
+           from lancamentos l where l.tipo = 'entrada' and l.situacao = 'confirmado' and l.forma = 'debito' and l.estorno_de is null \
+             and l.dia > $1::date - 16 and l.dia <= $2 \
+             and not exists (select 1 from extrato_fechadas f where f.lancamento_id = l.id and f.vale) \
+             and not exists (select 1 from maquininha_vendas v where v.vale and v.vendida_em >= l.dia)) c \
+         where c.valor > 0 and c.cai > $1 and c.cai <= $2 group by c.cai"
+    };
+}
+
 /// Vale o saldo mais novo: o do banco ou o que a pessoa disse. O que o caixa confirmou depois entra por cima, menos a
 /// venda no cartão, que ainda não caiu.
 async fn saldo(tx: &mut Tx, b: &DoBanco, hoje: Date) -> Resposta<Option<Saldo>> {
@@ -54,15 +71,18 @@ async fn saldo(tx: &mut Tx, b: &DoBanco, hoje: Date) -> Resposta<Option<Saldo>> 
         (None, Some(d)) => (b.saldos.iter().map(|x| x.1).sum(), d, "extrato", None),
         (None, None) => return Ok(None),
     };
-    let desde: i64 = sqlx::query_scalar(
+    let desde: i64 = sqlx::query_scalar(concat!(
         "select (select coalesce(sum(case l.tipo when 'entrada' then l.valor - l.taxa else -l.valor end), 0) from lancamentos l \
                  where l.situacao = 'confirmado' and l.dia >= $1 and l.dia <= $2 \
                    and (case when $3::timestamptz is null then l.dia > $1 else l.confirmado_em > $3 end) \
                    and not ((l.tipo = 'entrada' or l.estorno_de is not null) and l.forma in ('credito','debito')) \
                    and not exists (select 1 from extrato_fechadas f where f.lancamento_id = l.id and f.vale))::bigint \
               + (select coalesce(sum(v.bruto - v.taxa), 0) from maquininha_vendas v \
-                 where v.vale and v.recebe_em > $1 and v.recebe_em <= $2)::bigint",
-    )
+                 where v.vale and v.recebe_em > $1 and v.recebe_em <= $2)::bigint \
+              + (select coalesce(sum(d.valor), 0) from (",
+        do_debito!(),
+        ") d where d.cai > $1 and d.cai <= $2)::bigint"
+    ))
     .bind(dia)
     .bind(hoje)
     .bind(em)
@@ -330,6 +350,33 @@ async fn da_maquininha(tx: &mut Tx, hoje: Date, fim: Date) -> Resposta<Vec<Item>
         .collect())
 }
 
+/// O débito que ainda vai cair, quando nenhum relatório diz o dia.
+async fn do_debito(tx: &mut Tx, hoje: Date, fim: Date) -> Resposta<Vec<Item>> {
+    let v: Vec<(Dia, i64, i64)> = sqlx::query_as(concat!(
+        "select d.cai, d.valor::bigint, d.vendas from (",
+        do_debito!(),
+        ") d order by 1"
+    ))
+    .bind(hoje)
+    .bind(fim)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(v.into_iter()
+        .map(|(dia, valor, n)| Item {
+            id: None,
+            versao: None,
+            dia,
+            era: None,
+            valor,
+            nome: if n == 1 { "Débito, 1 venda".into() } else { format!("Débito, {n} vendas") },
+            categoria: "cartao".into(),
+            fonte: Fonte::Maquininha,
+            porque: Some("Previsão: o débito costuma cair no dia útil seguinte, já sem a taxa".into()),
+            mensal: false,
+        })
+        .collect())
+}
+
 /// O caixa confirmado, no formato do extrato: quem não traz arquivo também tem costume.
 async fn passado_do_caixa(tx: &mut Tx, hoje: Date) -> Resposta<Vec<Mov>> {
     Ok(sqlx::query_as(
@@ -441,6 +488,7 @@ async fn monta(tx: &mut Tx, s: &Sessao, hoje: Date) -> Resposta<Value> {
     let c = do_caixa(tx, hoje, fim).await?;
     let mut itens = c.itens;
     itens.extend(da_maquininha(tx, hoje, fim).await?);
+    itens.extend(do_debito(tx, hoje, fim).await?);
     itens.extend(das_fixas(tx, hoje, fim).await?);
 
     // Quem conta o passado: o banco, se chega perto de hoje e tem semanas que bastem; senão, o caixa.

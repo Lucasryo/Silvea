@@ -2,6 +2,7 @@
 
 mod arquivos;
 mod fichas;
+mod fuso;
 mod importar;
 mod juntar;
 mod levar;

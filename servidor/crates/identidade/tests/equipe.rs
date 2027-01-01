@@ -15,6 +15,11 @@ fn codigo(v: &Value) -> &str {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn cria_lista_e_a_pessoa_entra(dono: PgPool) {
     let b = banca(dono).await;
+    sqlx::query("insert into clinica_areas (clinica_id, areas, jeito) values ($1, '{medica}', 'sozinho')")
+        .bind(b.casas[0].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
     let nova = json!({ "id": novo_id(), "nome": " Lia Prado ", "email": "Lia@Lumiar.exemplo", "cargo": "Recepcao", "senha": "uma frase boa" });
     let (st, p) = b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(nova.clone())).await;
     assert_eq!(
@@ -22,6 +27,12 @@ async fn cria_lista_e_a_pessoa_entra(dono: PgPool) {
         (S::CREATED, Some("Lia Prado"), Some("lia@lumiar.exemplo"))
     );
     assert_eq!(p["tem_pin"], false);
+    let jeito: String = sqlx::query_scalar("select jeito from clinica_areas where clinica_id = $1")
+        .bind(b.casas[0].id)
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(jeito, "equipe", "quem trabalhava só ganhou a secretária, e o menu dela aparece");
     // Repetir o pedido devolve a mesma pessoa. Mudar o corpo com o mesmo id, não.
     assert_eq!(
         b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(nova.clone())).await,
@@ -262,4 +273,30 @@ async fn trocar_de_cargo_tira_o_que_havia_a_mais_se_ninguem_disser_que_fica(dono
     assert_eq!(p["mais"], json!(["VerIndicadores"]));
     let p = muda(json!({ "versao": 5, "cargo": "Recepcao", "extras_ficam": true })).await;
     assert_eq!((p["cargo"].as_str(), &p["mais"]), (Some("Recepcao"), &json!(["VerIndicadores"])));
+}
+
+/// Conta nova que lê prontuário não aparece em silêncio: quem já atende fica sabendo. A de recepção, não.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_atende_sabe_de_quem_passa_a_ler_prontuario(dono: PgPool) {
+    let b = banca(dono).await;
+    let avisos = async || {
+        sqlx::query_scalar::<_, uuid::Uuid>(
+            "select usuario_id from avisos_da_conta where tipo = 'novo_leitor'",
+        )
+        .fetch_all(&b.dono)
+        .await
+        .unwrap()
+    };
+    let nova = |email: &str, cargo: &str| json!({ "id": novo_id(), "nome": "Lia Prado", "email": email, "cargo": cargo, "senha": "uma frase boa" });
+    let (_, p) =
+        b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(nova("lia@lumiar.exemplo", "Recepcao"))).await;
+    assert!(avisos().await.is_empty());
+    let muda = Some(json!({ "versao": p["versao"], "cargo": "Profissional" }));
+    let (s, v) =
+        b.pede(0, Cargo::Gerencia, "PATCH", &format!("/equipe/{}", p["id"].as_str().unwrap()), muda).await;
+    assert_eq!(s, S::OK, "{v}");
+    let marina = b.casas[0].pessoas[&Cargo::Profissional].id;
+    assert_eq!(avisos().await, [marina]);
+    b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(nova("rui@lumiar.exemplo", "Profissional"))).await;
+    assert_eq!(avisos().await, [marina, marina]);
 }

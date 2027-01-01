@@ -104,6 +104,9 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Busca(d): Busca<Duvida>) 
             let item = std::slice::from_ref(item);
             let mut lista = avisos::avisos(&alergias, &usos, item, &catalogo, repeticao);
             lista.extend(avisos::da_especie(especie.as_deref(), item, &catalogo));
+            // Nome pela metade que achou remédio não é nome desconhecido.
+            let achou = |a: &Aviso| a.geral || achados.is_empty();
+            lista.extend(avisos::nao_reconhecidos(&alergias, item, &catalogo).into_iter().filter(achou));
             lista
         });
         // O aviso só repete o remédio que a pessoa perguntou. A lista do que ele usa é da profissão dela.

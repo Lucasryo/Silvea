@@ -46,6 +46,9 @@ const ACOES: &[Acao] = &[
         "Fazer outra nota",
         "fazer_nota",
     ),
+    Acao::nova("receita_saude", "lancou", "Marcado como lançado no Receita Saúde", Leve, BALCAO)
+        .fica(&["O que foi lançado na Receita continua lá. Para tirar, cancele no aplicativo dela, em até dez dias."]),
+    Acao::nova("receita_saude", "tirou", "Marca do Receita Saúde tirada", Leve, BALCAO),
     Acao::nova("nota", "configurou", "Configuração da nota", Leve, &[ConfigurarFaturamento]),
 ];
 
@@ -79,6 +82,7 @@ const TABELAS: &[Tabela] = &[
         ],
     )
     .frase(da_nota),
+    Tabela::nova("receita_saude_marcas", "a marca do Receita Saúde", &[]).frase(da_marca),
     Tabela::nova("nota_lancamentos", "o pagamento da nota", &[]).frase(calada),
     Tabela::nova(
         "nota_config",
@@ -97,6 +101,20 @@ const TABELAS: &[Tabela] = &[
         ],
     ),
 ];
+
+fn da_marca(l: &Linha, n: &Nomes) -> Option<String> {
+    let valor = n.escreve(Tipo::Reais, l.v("valor"));
+    Some(if l.nasceu {
+        format!("O pagamento de {valor} volta a faltar no Receita Saúde.")
+    } else if l.sumiu {
+        format!(
+            "O pagamento de {} volta a contar como lançado.",
+            n.escreve(Tipo::Reais, l.antes.get("valor"))
+        )
+    } else {
+        "A marca volta a ser a de antes.".into()
+    })
+}
 
 fn calada(_: &Linha, _: &Nomes) -> Option<String> {
     Some(String::new())
@@ -124,6 +142,8 @@ fn da_nota(l: &Linha, n: &Nomes) -> Option<String> {
 const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/recibos", Passo(&["recibo.emitiu"])),
     ("POST", "/recibos/{id}/cancelar", Passo(&["recibo.cancelou"])),
+    ("POST", "/receita-saude", Passo(&["receita_saude.lancou"])),
+    ("POST", "/receita-saude/desmarcar", Passo(&["receita_saude.tirou"])),
     ("POST", "/notas", Passo(&["nota.criou"])),
     ("PUT", "/notas/configuracao", Passo(&["nota.configurou"])),
     ("PUT", "/notas/{id}", Passo(&["nota.mudou"])),

@@ -74,7 +74,8 @@ async fn liga_entra_confia_e_desliga(dono: PgPool) {
     let certo = codigo_de(&segredo, 0);
     let (st, h, v) = com_codigo(&b, &p["passe"], &certo, true).await;
     assert_eq!((st, &v["reservas"], &v["restam"]), (S::OK, &Value::Null, &json!(10)), "{v}");
-    let l = cookies(&h);
+    let mut l = cookies(&h);
+    l.retain(|c| !c.starts_with("silvea_visto_"));
     assert!(l[0].starts_with("silvea_sessao=") && l[1].starts_with("silvea_aparelho_"), "{l:?}");
     assert!(
         l[1].contains("Path=/api/v1/entrar;")

@@ -259,6 +259,10 @@ async fn cada_toque_no_contrato_vira_movimento(dono: PgPool) {
         let (st, v) = pede(&b, &c, "PATCH", &r, Some(corpo)).await;
         assert_eq!(st, S::OK, "{v}");
     }
+    // O que sobe espera os trinta dias do aviso, e só então entra na conta.
+    assert_eq!(hoje("recorrente").await, preco * 2);
+    roda(&b, "update assinatura_aumentos set vale_em = current_date - 1 where situacao = 'marcado'").await;
+    plataforma::cobra_ja(&b.app).await.unwrap();
     assert_eq!(hoje("recorrente").await, preco * 2 + 5000);
     // O preço do plano mexe em quem não tem valor combinado, e só nele.
     roda(&b, "update planos set preco = preco + 700 where id = 'essencial'").await;
@@ -378,6 +382,48 @@ async fn gasto_que_se_repete_guarda_o_passado(dono: PgPool) {
     );
 }
 
+/// Quem pagou pelo site já nasce ativa, e continua em Chegada até o primeiro recebimento, com o passo em que parou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_pagou_pelo_site_aparece_na_chegada_e_avisa_se_parar(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let a = b.casas[0].id;
+    let fica = async |dias: i32| {
+        roda(&b, &format!(
+            "update contratos set situacao = 'ativa', telefone = '(11) 98888-0000' where clinica_id = '{a}'; \
+             update primeiros_passos set aberta_em = now() - interval '{dias} days', com = 'sozinho', recebe = 'particular', vem = 'agora' where clinica_id = '{a}'; \
+             delete from sessoes where clinica_id = '{a}'; update clinicas set criada_em = now() - interval '{dias} days' where id = '{a}'"
+        )).await;
+    };
+    let item = async || {
+        let v = le(&b, &c, "/plataforma/implantacao").await["itens"].clone();
+        v.as_array().unwrap().iter().find(|x| x["clinica"]["id"] == json!(a)).cloned()
+    };
+    let aberto = async || {
+        plataforma::confere_ja(&b.app).await.unwrap();
+        let v = le(&b, &c, "/plataforma/incidentes").await;
+        v["itens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["regra"] == "clinica_parou" && i["fechou_em"].is_null())
+    };
+    fica(1).await;
+    let x = item().await.expect("quem pagou hoje está chegando");
+    assert_eq!((&x["dentro"]["onde"], &x["dentro"]["com"]), (&json!("horario"), &json!("sozinho")), "{x}");
+    assert_eq!(x["telefone"], "(11) 98888-0000");
+    assert!(!x.to_string().contains("Nair"), "nada de paciente: {x}");
+    assert!(!aberto().await, "no primeiro dia ninguém liga");
+    fica(5).await;
+    assert!(aberto().await, "pagou e parou");
+    fica(60).await;
+    assert!(item().await.is_none(), "depois de 45 dias sai da Chegada");
+    // Ele espera cinco minutos sem ver o motivo, para não abrir e fechar à toa.
+    roda(&b, "update plataforma_incidentes set visto_em = now() - interval '6 minutes'").await;
+    assert!(!aberto().await, "e o aviso fecha sozinho");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn implantacao_diz_o_que_falta_sem_abrir_nada(dono: PgPool) {
     let b = banca(dono).await;
@@ -386,6 +432,7 @@ async fn implantacao_diz_o_que_falta_sem_abrir_nada(dono: PgPool) {
     let a = b.casas[0].id;
     roda(&b, &format!("update contratos set situacao = 'implantacao', passo = 1 where clinica_id = '{a}'"))
         .await;
+    roda(&b, "update primeiros_passos set aberta_em = now() - interval '60 days'").await;
     roda(&b, &format!("update contratos set passo_desde = now() - interval '9 days', area = 'Clínica médica' where clinica_id = '{a}'")).await;
     let item = async || le(&b, &c, "/plataforma/implantacao").await["itens"].clone();
     let v = item().await;
@@ -1165,7 +1212,13 @@ async fn quem_ja_esta_no_plano_fica_como_estava(dono: PgPool) {
     assert_eq!((cabe(a).await, leva(a).await), (None, true));
     assert_eq!(ficha(a).await["valor"], Value::Null, "desfazer não guarda o preço do engano");
     muda(12_000, Some(2), &["estoque"], Some("muda")).await;
-    assert_eq!((cabe(a).await, ficha(a).await["valor"].is_null()), (Some(2), true));
+    // O limite muda já, e o preço de quem paga, depois dos trinta dias do aviso.
+    let f = ficha(a).await;
+    assert_eq!(
+        (cabe(a).await, &f["valor"], &f["em_dia"]["aumento"]["para"]),
+        (Some(2), &json!(11_000), &json!(12_000)),
+        "{f}"
+    );
 
     // Quem assina paga o que assinou, suba ou desça, e a receita não inventa outro número.
     roda(&b, &format!("insert into assinaturas (clinica_id, fornecedor, cliente, fora, situacao, plano_id, valor) values ('{a}', 'stripe', 'cus_1', 'sub_1', 'ativa', 'essencial', 12000)")).await;

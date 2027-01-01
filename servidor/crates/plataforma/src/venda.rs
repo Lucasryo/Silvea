@@ -3,16 +3,17 @@
 
 use axum::{Json, extract::State};
 use nucleo::Resposta;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::types::Json as J;
 
-use crate::{Casa, quem::Quem};
+use crate::{Casa, abertura::porta, quem::Quem};
 
 /// `GET /plataforma/venda`.
 pub async fn ve(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
-    let v: J<Value> = sqlx::query_scalar(
+    let mut tx = casa.tx().await?;
+    let mut v: J<Value> = sqlx::query_scalar(
         "select jsonb_build_object( \
-           'porta', (select jsonb_build_object('porta', porta, 'teste_dias', teste_dias, 'plano', plano_id) from abertura_porta), \
+           'porta', (select jsonb_build_object('porta', porta, 'teste_dias', teste_dias, 'plano', plano_id, 'areas', areas) from abertura_porta), \
            'planos', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'preco', preco, 'pessoas', usuarios_ate, \
                'pessoa_a_mais', pessoa_a_mais) order by no_site desc, ordem, usuarios_ate nulls last, id), '[]') \
              from planos where no_site \
@@ -25,7 +26,8 @@ pub async fn ve(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
              from assinaturas a join clinicas c on c.id = a.clinica_id where a.falhas >= 3), \
            'dados', (select to_jsonb(d) - 'um' - 'versao' from silvea_dados d))",
     )
-    .fetch_one(&casa.banco)
+    .fetch_one(&mut *tx)
     .await?;
+    v.0["porta"]["parou"] = json!(porta(&mut tx, false).await?.parou);
     Ok(Json(v.0))
 }
