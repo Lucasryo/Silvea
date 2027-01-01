@@ -174,6 +174,13 @@
     letter-spacing: 0;
   }
   @media (max-width: 420px) {
+    header {
+      flex-wrap: wrap;
+      column-gap: 4px;
+    }
+    h2 {
+      min-width: min-content;
+    }
     h2 small {
       white-space: normal;
     }

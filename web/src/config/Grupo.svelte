@@ -43,6 +43,9 @@
     }
   }
   @media (max-width: 560px) {
+    h2 {
+      white-space: normal;
+    }
     small {
       display: none;
     }
