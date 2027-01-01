@@ -23,7 +23,7 @@ case $eu:$(pega COMPOSE_FILE) in unica:*rele* | principal:*rele*) pecas+=(rele) 
 for s in "${pecas[@]}"; do
   id=$(docker compose ps -q "$s")
   e=$([ -n "$id" ] && docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id")
-  case $e in healthy | running) ;; *) ruim+=("$s está ${e:-fora do ar}") ;; esac
+  case $e in healthy | running) ;; *) ruim+=("$s está fora do ar${e:+: $e}") ;; esac
 done
 # O banco que cai e volta sozinho em dois segundos parece bem para quem só olha agora, e leva junto os contadores dele.
 # Por isso a conta vem do registro da peça, desde a última vez em que se olhou.
@@ -35,7 +35,7 @@ if [ -n "$id" ]; then
   [ "${antes% *}" != "${ja% *}" ] || [ "${ja#* }" -le "${antes#* }" ] || quedas=$((quedas + ${ja#* } - ${antes#* }))
   [ "$quedas" = 0 ] || ruim+=("o banco caiu e voltou sozinho, $quedas vez(es) desde a última olhada")
   # A fila encheu e o banco soltou o que não conseguia mandar. Só uma cópia nova fecha esse buraco.
-  ! docker logs --since "$vez" "$id" 2>&1 | grep -q 'dropped WAL file' || touch .falta-copia
+  ! docker logs --since "$vez" "$id" 2>&1 | grep 'dropped WAL file' >/dev/null || touch .falta-copia
 fi
 onde=$(pega SILVEA_DOMINIO)
 # No segundo em que um servidor para, um pedido pode cair no caminho. Só é queda se a porta continua sem responder.
@@ -44,6 +44,8 @@ df -m --output=used,size /var/lib/docker 2>/dev/null | tail -1 | { read -r usado
 for onde in "$aqui" /var/lib/docker; do
   uso=$(df --output=pcent "$onde" 2>/dev/null | tr -dc '0-9\n' | tail -1)
   [ "${uso:-0}" -le "$cheio" ] || cheio=$uso
+  # Com outra frase, o painel sabe que piorou e avisa de novo quem já tinha visto o primeiro.
+  [ "${uso:-0}" -lt 95 ] || [ "${VIGIA_DISCO:-85}" = 100 ] || { ruim+=("disco quase cheio: $uso% em uso"); break; }
   [ "${uso:-0}" -lt "${VIGIA_DISCO:-85}" ] || { ruim+=("disco com $uso% em uso"); break; }
 done
 velha() { local t; t=$(cat "$1" 2>/dev/null || echo 0); [ $(($(date +%s) - t)) -gt "$2" ]; }
@@ -57,7 +59,7 @@ vence() { # nome, dias
 }
 case $eu in unica | principal)
   prazo=${VIGIA_CERTIFICADO:-10}; d=$(pega SILVEA_DOMINIO); n=0
-  for h in "$d" "painel.$d"; do ! vence "$h" "$prazo" || ruim+=("o certificado de $h vence em menos de $prazo dias e não se renovou"); done
+  for h in "$d" "www.$d" "painel.$d"; do ! vence "$h" "$prazo" || ruim+=("o certificado de $h vence em menos de $prazo dias e não se renovou"); done
   for h in $(no_banco -c "select coalesce(c.dominio, c.slug || '.$d') from clinicas c where c.ativa and exists (select from plataforma_uso_horas u
       where u.clinica_id = c.id and u.hora > now() - interval '2 days') limit 60" 2>/dev/null); do ! vence "$h" "$prazo" || n=$((n + 1)); done
   [ $n = 0 ] || ruim+=("$n clínica(s) com o certificado vencendo em menos de $prazo dias")
@@ -92,7 +94,7 @@ esac
 if [ "$eu" = principal ]; then
   # O que se perderia se esta máquina sumisse agora. Um pico passa; mais de um minuto de atraso é a rede ou o disco de lá.
   r=$(no_banco -c "select case when not ligada then 'a reserva não está recebendo' || case when (select wal_status from pg_replication_slots where slot_name = 'reserva') = 'lost' then ', e já soltei o que guardava para ela' else '' end
-      when atraso_s > 60 then 'a reserva está ' || atraso_s || 's atrasada' when atraso_bytes > 256 * 1048576 then 'a reserva está ' || pg_size_pretty(atraso_bytes) || ' atrasada'
+      when atraso_s > 60 then 'a reserva está atrasada: ' || atraso_s || ' segundos' when atraso_bytes > 256 * 1048576 then 'a reserva está atrasada: ' || pg_size_pretty(atraso_bytes)
       else 'certa' end from estado_da_replica()" 2>/dev/null)
   case $r in certa) ;; "") ruim+=("esta principal está sem reserva") ;; *) ruim+=("$r") ;; esac
 fi
@@ -116,16 +118,20 @@ if [ -z "$(pega AVISO_BATIDA)" ] && [ "$eu" != parada ]; then
     ruim+=("Sem ninguém para avisar: rode ./instala.sh aviso")
 fi
 
+# A batida que não chega não avisa de nada: quem espera por ela do lado de fora acha que a máquina caiu, ou nem existe mais.
+if [ ${#ruim[@]} = 0 ] && [ -n "$(pega AVISO_BATIDA)" ] && ! bate; then
+  ruim+=("a batida não chegou em AVISO_BATIDA: confira o endereço com ./instala.sh aviso"); calada=1
+fi
+
 if [ ${#ruim[@]} = 0 ]; then
   marca vigia true "" "$cheio"
   # A última vez em que a reserva estava em dia: se ela cair, é daqui que o painel conta o atraso.
   [ "$eu" != principal ] || marca reserva true
-  [ -z "$(pega AVISO_BATIDA)" ] || bate || diz "A batida não chegou em AVISO_BATIDA." >&2
   diz "Tudo certo."
 else
   texto=$(printf '%s\n' "${ruim[@]}")
   marca vigia false "$(printf '%s; ' "${ruim[@]}" | sed 's/; $//')" "$cheio"
-  bate "$texto" || true
+  [ -n "${calada:-}" ] || bate "$texto" || [ -z "$(pega AVISO_BATIDA)" ] || texto+=$'\n'"a batida não chegou em AVISO_BATIDA: confira o endereço com ./instala.sh aviso"
   printf '%s\n' "$texto" >&2
   exit 1
 fi

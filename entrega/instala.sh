@@ -200,6 +200,6 @@ diz "" "No ar: https://$d e https://painel.$d" "" \
   "1. Guarde uma cópia do arquivo $aqui/.env num cofre de senhas, fora desta máquina. Sem ele a cópia não abre." \
   "2. Crie quem entra no painel: ./painel.sh seu@email 'Seu Nome'"
 [ $avisa = 1 ] || diz "3. Ninguém recebe aviso se isto parar. Não atenda clínica assim: rode ./instala.sh aviso. Ver LEIAME.md."
-[ "${ENSAIO:-}" = 1 ] || ! sshd -T 2>/dev/null | grep -qi '^passwordauthentication yes' ||
+[ "${ENSAIO:-}" = 1 ] || ! sshd -T 2>/dev/null | grep -i '^passwordauthentication yes' >/dev/null ||
   diz "" "Aviso: esta máquina aceita senha no ssh, e robôs tentam o dia inteiro. Entre com chave e ponha" \
     "PasswordAuthentication no em /etc/ssh/sshd_config.d/00-silvea.conf"

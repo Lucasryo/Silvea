@@ -16,7 +16,7 @@ fim() {
   kill "${gente:-}" "${ouve:-}" 2>/dev/null || true
   docker compose --profile volta down -v --remove-orphans >/dev/null 2>&1 || true
   docker volume ls -q --filter name=silvea_ | xargs -r docker volume rm -f >/dev/null || true
-  docker image rm -f ensaio:um ensaio:dois ensaio:ruim >/dev/null 2>&1 || true
+  docker image rm -f ensaio:um ensaio:dois ensaio:velha ensaio:ruim "${banco%:*}:outra" "${banco%:*}:estranha" >/dev/null 2>&1 || true
   rm -rf "$casa"; exit $r
 }
 trap fim EXIT
@@ -32,6 +32,9 @@ printf 'FROM %s\nCOPY velha.js /web/pecas/velha.js\n' "$imagem" | docker build -
 # E a segunda tem uma migração que a primeira não conhece.
 mkdir depois; cp "$raiz"/banco/migracoes/*.sql depois/; echo 'create table ensaio_de_depois (id int);' >depois/9999_de_depois.sql
 printf 'FROM %s\nCOPY . /migracoes\nENV SILVEA_MIGRACOES=/migracoes\n' "$imagem" | docker build -q --load -t ensaio:dois -f - depois >/dev/null
+# Uma que não serve no banco de agora: conhece uma mudança mais nova que a 9999, e não a 9999.
+mkdir velha; cp "$raiz"/banco/migracoes/*.sql velha/; echo 'select 1;' >velha/99999_de_outra_historia.sql
+printf 'FROM %s\nCOPY . /migracoes\nENV SILVEA_MIGRACOES=/migracoes\n' "$imagem" | docker build -q --load -t ensaio:velha -f - velha >/dev/null
 # Uma versão que sobe e nunca diz que está pronta.
 printf 'FROM %s\nHEALTHCHECK --interval=2s --retries=3 CMD ["/nao-existe"]\n' "$imagem" | docker build -q --load -t ensaio:ruim - >/dev/null
 cat >docker-compose.ensaio.yml <<F
@@ -120,6 +123,15 @@ kill $gente; wait $gente 2>/dev/null || true
 ok "ninguém ficou sem resposta em $(wc -l <gente.txt) pedidos" "$(grep -vc '^200$' <(sed '$d' gente.txt) || true)" 0
 wait $vivo; ok "a tela ao vivo recebe por https" "$([ -s vivo.txt ] && echo sim)" sim
 
+passo "A correção do Postgres chega pela imagem do banco"
+docker tag "$banco" "${banco%:*}:outra"; docker tag ensaio:um "${banco%:*}:estranha"
+if ./troca.sh banco estranha 2>/dev/null; then ok "imagem que não é do banco é recusada" aceita recusada; fi
+ok "e o banco continua com a dele" "$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q banco)")" "$banco"
+./troca.sh banco outra
+ok "o banco roda a imagem pedida" "$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q banco)")" "${banco%:*}:outra"
+ok "e a clínica entra" "$(entra)" 204
+ok "nenhum servidor ficou ligado ao banco de antes" "$(docker compose ps --format '{{.Service}} {{.Health}}' silvea1 silvea2 | sort | xargs)" "silvea1 healthy silvea2 healthy"
+
 passo "Cópia de toda noite, prova e vigia"
 ./copia-continua.sh diff
 if PROVA_FOLGA_MB=99999999 ./restaura.sh prova 2>/dev/null; then ok "sem espaço, a prova não começa" começou recusou; fi
@@ -129,6 +141,9 @@ ok "a vigia diz que está tudo certo" "$(./vigia.sh)" "Tudo certo."
 ok "e a batida chega lá fora" "$(tail -1 batidas.txt | tr -d ' ')" /batida
 poe AVISO_BATIDA ""
 ok "sem ninguém para avisar, ela não aprova" "$(./vigia.sh 2>&1 || true)" "Sem ninguém para avisar: rode ./instala.sh aviso"
+poe AVISO_BATIDA http://127.0.0.1:1/batida
+ok "a batida que não chega não passa por certa" "$(if ./vigia.sh 2>/dev/null; then echo passou; else echo "saiu com $?"; fi)" "saiu com 1"
+ok "e o painel sabe qual é o problema" "$(no_banco -c "select detalhe from plataforma_marcas where nome = 'vigia' and not certo" | grep -c 'a batida não chegou')" 1
 poe AVISO_BATIDA http://127.0.0.1:8219/batida; ./vigia.sh >/dev/null
 ok "o painel fica sabendo de tudo" "$(no_banco -c "select string_agg(nome || case when certo then '' else ' falhou' end, ', ' order by nome) from plataforma_marcas")" "batida, copia, prova, troca, vigia"
 # Limpeza, fechamento do dia, avisos: cada uma roda com o papel do painel, que não alcança tudo. Aqui é onde isso aparece.
@@ -138,7 +153,7 @@ quais() { no_banco -c "select string_agg(servidor || ' ' || versao, ', ' order b
 for _ in $(seq 26); do [ "$(quais)" != "silvea1 um, silvea2 um" ] || break; sleep 5; done
 ok "cada servidor diz quem é e que versão roda" "$(quais)" "silvea1 um, silvea2 um"
 docker compose stop -t 1 silvea2 >/dev/null 2>&1
-ok "a vigia percebe um servidor parado" "$(./vigia.sh 2>&1 || true)" "silvea2 está fora do ar"
+ok "a vigia percebe um servidor parado" "$(./vigia.sh 2>&1 | cut -d: -f1 || true)" "silvea2 está fora do ar"
 docker compose up -d --wait >/dev/null 2>&1
 
 passo "O depósito some, e depois recusa a chave"
@@ -168,8 +183,15 @@ ok "o primeiro pedaço saiu em $((SECONDS - volta))s" "$([ $((SECONDS - volta)) 
 passo "Alguém estraga um dado: voltar ao minuto de antes"
 sleep 2; antes=$(no_banco -c "select now()"); sleep 2
 no_banco -c "update clinicas set nome = 'ESTRAGO' where slug = 'lumiar'"
+# Com uma versão que não abre este banco, a recusa vem antes de parar qualquer coisa, e o sistema nem sente.
+poe SILVEA_IMAGEM ensaio:velha; volume=$(pega VOLUME_DADOS); pecas=$(docker compose ps -q | sort)
+if ./restaura.sh valer "$antes" 2>recusa.txt; then ok "versão que não serve no banco da cópia" aceita recusada; fi
+ok "ela diz qual comando falta" "$(grep -c './troca.sh <commit>' recusa.txt)" 1
+ok "nada parou, e o banco é o mesmo" "$(docker compose ps -q --status running | sort) $(pega VOLUME_DADOS)" "$pecas $volume"
+ok "a recepção continua entrando" "$(entra)" 204
+poe SILVEA_IMAGEM ensaio:um
 ./restaura.sh valer "$antes"
-ok "a versão de antes aceitou o banco de depois, e disse isso" "$(docker compose logs migrar 2>&1 | grep -q 'versão mais nova' && echo sim)" sim
+ok "a versão de antes aceitou o banco de depois, e disse isso" "$(docker compose logs migrar 2>&1 | grep 'versão mais nova' >/dev/null && echo sim)" sim
 ok "o dado de antes voltou" "$(no_banco -c "select count(*) from clinicas where nome = 'ESTRAGO'")" 0
 ok "a recepção entra de novo" "$(entra)" 204
 

@@ -2,10 +2,40 @@
 # Troca de versão sem parar a clínica.
 #   troca.sh <commit>   sobe esta versão, um servidor por vez. Se ela não ficar de pé, a anterior volta sozinha.
 #   troca.sh volta      volta para a versão que estava antes.
+#   troca.sh banco <commit>   traz a correção do Postgres, que vem na imagem do banco desse commit. Para por segundos.
 # O banco novo aceita o programa antigo: voltar nunca mexe nos dados.
 set -euo pipefail
 . "$(dirname "$0")/comum.sh"
-qual=${1:?diga o commit, ou volta}
+qual=${1:?diga o commit, volta, ou banco e o commit}
+
+# O nome com commit não muda nunca: a correção do Postgres chega pela imagem de um commit novo. O dado fica no volume.
+troca_banco() {
+  local antes nova de para_qual s
+  antes=$(pega SILVEA_IMAGEM_BANCO); antes=${antes:-ghcr.io/lucasryo/silvea-banco:main}; nova="${antes%:*}:$1"
+  docker pull -q "$nova" >/dev/null || docker image inspect "$nova" >/dev/null 2>&1 || para "não achei a imagem $nova"
+  de=$(docker compose exec -T banco postgres --version | grep -oE '[0-9]+\.[0-9]+' | head -1) || para "o banco não está no ar"
+  para_qual=$(docker run --rm --entrypoint postgres "$nova" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+' | head -1) || true
+  # De 16 para 17 o dado precisa ser convertido: por aqui, não abriria.
+  [ "${de%%.*}" = "${para_qual%%.*}" ] || para "essa imagem traz o Postgres ${para_qual:-?}, e o daqui é o $de. Isso não se troca por aqui"
+  poe SILVEA_IMAGEM_BANCO "$nova"
+  if ! docker compose up -d --no-deps --wait --wait-timeout 300 banco; then
+    docker compose logs --tail 15 banco >&2 || true
+    poe SILVEA_IMAGEM_BANCO "$antes"
+    docker compose up -d --no-deps --wait banco || para "nem o de agora nem o de antes abriram. Os dados estão no volume. Veja: docker compose logs banco"
+    para "o banco novo não abriu, e o de antes voltou"
+  fi
+  # As ligações que cada servidor tinha eram com o banco de antes.
+  if [ "$(papel)" != reserva ]; then
+    for s in silvea1 silvea2; do docker compose restart "$s" && docker compose up -d --no-deps --wait "$s" && sleep 4 || para "o banco trocou, mas o $s não voltou. Veja: docker compose logs $s"; done
+  fi
+  diz "Postgres $de trocado por $para_qual, da imagem ${nova##*:}. Confira com ./vigia.sh"
+}
+if [ "$qual" = banco ]; then
+  [ "$(papel)" != parada ] || para "esta máquina está parada"
+  tranca 600
+  troca_banco "${2:?diga o commit}"
+  exit 0
+fi
 na_principal
 tranca 600
 atual=$(pega SILVEA_IMAGEM)

@@ -10,7 +10,7 @@ rua ── https (Caddy) ── balanceador (nginx) ── silvea1 e silvea2 ─
 |---|---|
 | `instala.sh` | Máquina nova até o ar, num comando. Pode rodar de novo |
 | `painel.sh` | Cria quem entra em `painel.<domínio>`, ou troca a senha |
-| `troca.sh` | Troca de versão sem parar, e volta sozinha se a nova não ficar de pé |
+| `troca.sh` | Troca de versão sem parar, e volta sozinha se a nova não ficar de pé. `troca.sh banco` traz a correção do Postgres |
 | `copia-continua.sh`, `restaura.sh` | A cópia de toda noite, a prova de que ela volta e a volta de verdade |
 | `vigia.sh` | A cada 5 minutos confere tudo e avisa quando algo sai do lugar |
 | `reserva.sh`, `assume.sh`, `volta.sh` | A segunda máquina: nasce, assume, e a antiga volta. Ver Duas máquinas |
@@ -53,7 +53,7 @@ Ele pergunta o que falta e faz o resto: fecha as portas que não são https nem 
 - A **batida** fica do lado de fora e avisa mesmo se a máquina inteira cair. É um endereço que espera uma batida a cada 5 minutos e avisa por e-mail ou celular quando ela falta (healthchecks.io ou parecido, tolerância de 10 minutos). `sudo ./instala.sh aviso` pergunta o endereço, manda uma falha de mentira e só dá por certo quando você diz que chegou.
 - O **canal** é o do painel, em Alertas, Para onde avisa.
 
-Sem nenhum dos dois, a vigia não diz "Tudo certo": diz "Sem ninguém para avisar". O texto nunca leva nome de clínica nem de paciente.
+Sem nenhum dos dois, a vigia não diz "Tudo certo": diz "Sem ninguém para avisar". Com a batida ligada e sem chegar lá fora, também não. O texto nunca leva nome de clínica nem de paciente.
 
 **E-mail que chega.** Sem isto o código de abertura e a senha nova caem no lixo eletrônico, ou nem isso. Antes de ligar a conta de envio no painel, em E-mail, ponha no DNS do domínio que aparece no remetente:
 
@@ -82,6 +82,18 @@ Rodar de novo com o mesmo e-mail troca a senha, fecha as sessões dela e zera o 
 
 **Depois de entrar.** Em Alertas, Para onde avisa, ligue um canal do Slack ou do Discord e mande um teste: sem ele o alerta só aparece com o painel aberto. Em Equipe, ponha uma segunda pessoa como dono. Em Acessos, veja o que ainda falta fechar. `https://painel.seudominio/situacao` é pública e não pede senha: é o endereço para dar às clínicas.
 
+**Começar a vender.** Tudo no painel, com quem é dono, e nesta ordem. Preço nenhum se escreve neste repositório.
+
+1. **E-mail**, em Vender, Stripe e e-mail. Sem ele quem compra não recebe o código. Ver "E-mail que chega", acima.
+2. **Dados da empresa**, em Vender, Site: razão social, CNPJ, endereço, e-mail e encarregado. Saem nos termos e no rodapé.
+3. **Stripe**, na mesma tela do e-mail, em Ligar. Crie na conta do Stripe o endereço de aviso que a tela mostra, com os avisos que ela lista, e traga o segredo dele e a chave secreta. Comece pela chave de teste. No portal do cliente do Stripe, ligue trocar o cartão, ver as faturas e cancelar no fim do período. Toque em **Provar**: ele confere a chave, os avisos e o portal.
+4. **Planos**, em Vender, Planos e cupons: o preço de cada um, quantas pessoas cabem e quanto custa a pessoa a mais. O site muda junto, na visita seguinte.
+5. **A porta**, em Vender, Abertura, Abrir sem convite. Escolha o plano, zero dias grátis, quantas clínicas por dia no máximo e as profissões à venda. Ela nasce fechada.
+6. **Pronto para vender** mostra o que ainda impede, com o botão que resolve. Só siga com tudo certo.
+7. Compre uma vez com o cartão de teste do Stripe. Deu certo, troque as duas senhas do passo 3 pelas de verdade, **Provar** de novo, compre com o seu cartão e devolva pelo painel, em Mensalidades.
+
+Para parar de vender, feche a porta: quem já é cliente não sente. Se algo quebra com a porta aberta, quem chega deixa o contato em vez de ver um erro, e o painel abre um alerta.
+
 **Grafana ou Prometheus.** Crie uma chave em Chaves e aponte para `https://painel.seudominio/api/v1/plataforma/leitura/metricas`, com `Authorization: Bearer`. A chave só lê e tem prazo.
 
 **Cofre.** `SILVEA_COFRE` fecha os segredos do segundo fator e fica fora do banco. Gere com `openssl rand -hex 32` e guarde uma cópia longe do servidor e longe da cópia do banco. Sem ela ninguém entra na plataforma, e quem ligou o segundo fator na clínica precisa ligar de novo. Para trocar, ponha a nova na frente e a antiga depois, com vírgula: a nova fecha, e as duas abrem.
@@ -97,7 +109,12 @@ O banco vai primeiro, depois um servidor por vez. Quem está usando não percebe
 
 **Voltar não desfaz a migração**: toda migração aceita a versão que estava no ar (`docs/CONSTRUCAO.md`), então o programa antigo trabalha com o banco novo. Se um dado foi estragado, aí sim é caso de cópia.
 
-**Voltar de versão e depois restaurar uma cópia** também funciona. O programa de antes aceita o banco de depois, desde que o que ele não conhece seja mais novo que tudo o que ele conhece, e diz isso no registro de `migrar`. Se faltar uma migração no meio das dele, para: é banco de outro lugar.
+**Voltar de versão e depois restaurar uma cópia.** A cópia traz o banco como ele está hoje, com as mudanças da versão mais nova. O `restaura.sh valer` prova primeiro, num banco à parte, se a versão que está no `.env` abre esse banco. Se não abre, ele para **antes** de tirar qualquer coisa do ar e diz o que fazer:
+
+1. `sudo ./troca.sh volta`, ou `sudo ./troca.sh <commit>` com a versão mais nova que já esteve no ar;
+2. o mesmo `sudo ./restaura.sh valer` outra vez.
+
+Se algo falha depois, no meio da volta, o banco de antes volta sozinho, com o sistema no ar.
 
 Se o commit mudou algo nesta pasta, baixe a pasta de novo com o comando do começo e rode `sudo ./instala.sh`. O `.env` fica como está.
 
@@ -112,11 +129,12 @@ Com duas máquinas, faça **primeiro na reserva**: ela não abre se aceitar meno
 
 **Correção do Postgres, do Caddy e do nginx.** O Ubuntu se corrige sozinho; estes três, não. O Postgres tem correção umas quatro vezes por ano, e os outros dois, quando aparece falha. Uma vez por mês, de madrugada, porque para o sistema por alguns segundos:
 ```
-docker compose pull banco https balanceador
-docker compose up -d && docker compose restart silvea1 silvea2
-sudo ./vigia.sh
+docker compose pull https balanceador
+sudo ./troca.sh banco <commit>                     # o commit mais novo da main
+docker compose up -d --no-deps https balanceador
+sudo ./vigia.sh                                    # Tudo certo.
 ```
-O `restart` troca as ligações que o programa tinha com o banco de antes. Com duas máquinas, a reserva primeiro. Isto é correção dentro da mesma versão: ir do Postgres 16 para o 17 é outra obra, e não se faz por aqui.
+O banco tem imagem própria, com o commit no nome, e um nome com commit nunca muda: `docker compose pull banco` não traria nada. Cada commit da `main` monta essa imagem de novo, por cima do Postgres 16 mais corrigido daquele dia. Por isso a correção vem por um commit novo, e o `troca.sh banco` faz o resto: baixa, sobe o banco, religa os dois servidores e diz de que versão para qual foi. Se o banco não abre, a imagem de antes volta. Com duas máquinas, a reserva primeiro. Isto é correção dentro da mesma versão: ir do Postgres 16 para o 17 é outra obra, e não se faz por aqui.
 
 Depois da primeira entrega de verdade, escreva em `banco/no-ar` o número da última migração que subiu. Dali para trás o CI barra qualquer edição.
 
@@ -154,7 +172,7 @@ A cópia guarda também o que já foi apagado, por até cinco semanas. Conte iss
 ## A semana de quem cuida
 Uma pessoa dá conta. O sistema avisa do que não pode esperar; isto é o resto.
 
-**Chegou um aviso.** Abra o incidente no painel e toque em **Já vi**: ele para de insistir, e a equipe sabe que alguém soube. Assumir é outra coisa, é dizer que está com você. Sem ninguém dizer que viu, o grave lembra em 30 minutos, depois uma hora, duas, e de quatro em quatro.
+**Chegou um aviso.** Abra o incidente no painel e toque em **Já vi**: ele para de insistir, e a equipe sabe que alguém soube. Assumir é outra coisa, é dizer que está com você. Sem ninguém dizer que viu, o grave lembra em 30 minutos, depois uma hora, duas, e de quatro em quatro. **Já vi** vale para o que você viu: se piora, ou se aparece outro problema, chega aviso novo. O mesmo problema com outro número não avisa de novo.
 
 | Quando | O que fazer | Está certo se |
 |---|---|---|
@@ -174,7 +192,9 @@ Uma pessoa dá conta. O sistema avisa do que não pode esperar; isto é o resto.
 | a cópia contínua não está saindo da máquina | Veja se o depósito está no ar, se a conta está paga e se a chave vale. A clínica segue trabalhando |
 | ficou um buraco na cópia contínua | Nada: a cópia nova já foi pedida. Se continua no dia seguinte, `sudo ./copia-continua.sh diff` |
 | sobram só tantos MB no disco | `docker system df`. Fila de cópia parada é a causa mais comum. Não apague nada do volume do banco |
-| o certificado vence em menos de dez dias | `docker compose logs https --since 24h`. Quase sempre é o DNS que mudou, ou a porta 80 fechada |
+| o certificado vence em menos de dez dias | `docker compose logs https --since 24h`. Quase sempre é o DNS que mudou, ou a porta 80 fechada. Vale para o domínio, o `www` e o `painel`: se é o do `www`, confira a linha dele no DNS |
+| a batida não chegou em AVISO_BATIDA | O endereço mudou, a conta de lá fechou, ou a máquina está sem saída. `sudo ./instala.sh aviso` |
+| disco quase cheio | É urgente: cheio, o banco para de gravar. `docker system df`, e disco maior no provedor |
 | o relógio da máquina não está sendo acertado | `sudo systemctl restart systemd-timesyncd`. Relógio torto recusa o código do celular de todo mundo |
 | Sem ninguém para avisar | `sudo ./instala.sh aviso` |
 

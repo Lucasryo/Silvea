@@ -36,7 +36,7 @@ Primeiro medir, depois mudar, depois medir de novo. Otimização sem número ant
 1. Sessão, clínica e módulos ficam em memória. Mudança avisa por evento `cache`; a validade de 60 segundos é só rede de segurança.
 2. Aviso ao vivo é um por mudança: cada servidor lê uma vez e entrega a todas as telas da clínica.
 3. Passou do limite, recusa rápido com 503 e `Retry-After`. Fila sem fim derruba todo mundo.
-   Antes disso vem a vez de cada clínica (`nucleo/src/limites.rs`): em cada servidor, 32 pedidos dela correm juntos, e só 4 dos que leem um período inteiro. Os outros esperam até 3 segundos na fila dela, sem tomar o lugar das vizinhas. Rota nova que lê meses de dados ou monta arquivo entra em `LE_MUITO`.
+   Antes disso vem a vez de cada clínica (`nucleo/src/limites.rs`): em cada servidor, os pedidos dela que correm juntos ocupam no máximo três de cada cinco ligações com o banco (12 das 20 de costume), e os que leem um período inteiro, uma de cada cinco (4). Assim sobram sempre ligações para as vizinhas. Os outros esperam até 3 segundos na fila dela. Rota nova que lê meses de dados ou monta arquivo entra em `LE_MUITO`: `silvea/src/muros/peso.rs` pede cada rota de leitura a uma clínica de um ano de trabalho, conta as linhas lidas no banco e acusa a que ficou de fora.
 4. Senha de quem está entrando usa metade dos núcleos no máximo e tem fila própria. PIN e senha de quem já entrou têm uma vaga separada.
 5. Resposta que não mudou: `ETag` e 304.
 6. Clonar `Arc` é livre. Clonar texto em caminho quente, não.

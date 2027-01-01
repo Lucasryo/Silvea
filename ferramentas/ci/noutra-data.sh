@@ -6,7 +6,8 @@
 #   ferramentas/ci/noutra-data.sh '*-31 23:30' cargo test --locked -p financeiro      só esta
 #   ferramentas/ci/noutra-data.sh '2027-03-04 12:00' cargo test --locked -p recibos   um dia escrito inteiro
 #
-# A hora é de Brasília, e `*` é a próxima vez que esse dia acontece. Precisa da libfaketime e do Postgres 16.
+# A hora é de Brasília, e `*` é a próxima vez que esse dia acontece. Precisa da libfaketime, do Postgres 16 e do gcc: o
+# relógio do Postgres é o nosso, relogio.c, porque com a libfaketime os prazos dele não disparam.
 # SEM_BANCO=sim não sobe o Postgres, para os testes das telas. PORTA_DO_RELOGIO troca a porta, 5599.
 # Passa por todas as datas mesmo que uma falhe, diz quais falharam e sai com 1.
 set -euo pipefail
@@ -23,7 +24,7 @@ DATAS=(
   '03-04 12:00|4 de março'
 )
 
-[ $# -ge 2 ] || { sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -ge 2 ] || { sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 2; }
 quais=$1
 shift
 cd_de=$PWD
@@ -60,8 +61,19 @@ sobe() {
     { cat "$pasta/registro" >&2; exit 2; }
 }
 
+# Um banco que não cumpre prazo deixa vermelho, sem defeito, todo teste que espera um: melhor parar e dizer.
+confere_o_relogio() {
+  local certo prazo
+  certo=$(psql "$DATABASE_URL" -Atc "select abs(extract(epoch from now() - timestamp '$1' at time zone '$TZ_DAQUI')) < 120")
+  prazo=$(psql "$DATABASE_URL" -v VERBOSITY=sqlstate -Atc "set statement_timeout = '200ms'" -c 'select pg_sleep(3)' 2>&1 || true)
+  [ "$certo" = t ] || { echo "O relógio do banco não foi para $1." >&2; exit 2; }
+  [[ $prazo == *57014* ]] || { echo 'Com este relógio, o prazo de comando do banco não dispara.' >&2; exit 2; }
+}
+
 if [ "${SEM_BANCO:-}" != sim ]; then
   "${como[@]}" "$banco/initdb" -D "$pasta/dados" -U silvea_admin -A trust -E UTF8 --locale=C.UTF-8 --no-sync >/dev/null
+  cc -Wall -Werror -O2 -shared -fPIC -o "$pasta/relogio.so" "$raiz/ferramentas/ci/relogio.c"
+  chmod 644 "$pasta/relogio.so"
   sobe TZ=UTC
   export DATABASE_URL=postgres://silvea_admin:dev@localhost:$porta/postgres
   DESCARTAVEL=sim "$raiz/ferramentas/ci/molde.sh"
@@ -77,7 +89,8 @@ for linha in "${DATAS[@]}"; do
   relogio=(LD_PRELOAD="$falso" FAKETIME="$(printf '%+d' "$desvio")s" FAKETIME_DONT_FAKE_MONOTONIC=1)
   echo "::group::$quando, $por"
   if [ "${SEM_BANCO:-}" != sim ]; then
-    sobe TZ=UTC "${relogio[@]}"
+    sobe TZ=UTC LD_PRELOAD="$pasta/relogio.so" RELOGIO_ANDA="$desvio"
+    confere_o_relogio "$quando"
     # O banco de um teste que caiu fica de pé, para se olhar. Aqui ninguém olha, e a próxima data começa limpa.
     psql "$DATABASE_URL" -Atc "select format('drop database %I;', datname) from pg_database where datname like '\_sqlx%'" |
       psql "$DATABASE_URL" -q -c 'drop schema if exists _sqlx_test cascade' -f - >/dev/null 2>&1 || true

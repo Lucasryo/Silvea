@@ -83,6 +83,7 @@ const BANCO_DIRETO = {
   'servidor/crates/recibos/src/fila.rs': 'a fila pergunta quais clínicas têm nota, por função do banco',
   'servidor/crates/relatorios/src/rdo.rs': 'o fechamento pergunta quais clínicas viraram o dia, por função do banco',
   'servidor/crates/video/src/lib.rs': 'limpeza da noite, por função do banco',
+  'servidor/silvea/src/muros/peso.rs': 'é teste: conta o que cada rota leu',
   'servidor/silvea/src/rotas.rs': 'só pergunta se o banco responde',
 };
 export const bancoDireto = {

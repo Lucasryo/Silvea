@@ -4,7 +4,8 @@
 #                                              Com PROVA_NA_RESERVA=sim no .env das duas, quem prova é a reserva.
 #   restaura.sh valer                          volta tudo o que foi guardado, até o último minuto.
 #   restaura.sh valer '2026-12-22 10:15:00-03' volta ao minuto escolhido. O que veio depois sai do ar.
-# Valer sempre prova antes, pede confirmação e não apaga o banco atual: ele fica no volume antigo.
+# Valer sempre prova antes, pede confirmação e não apaga o banco atual: ele fica no volume antigo. Se esta versão do programa
+# não serve no banco da cópia, recusa antes de parar qualquer coisa e diz o que fazer.
 set -euo pipefail
 . "$(dirname "$0")/comum.sh"
 modo=${1:-}; quando=${2:-}
@@ -65,12 +66,28 @@ if [ -z "$quando" ] && [ -n "$ultimo" ]; then
   tem=$(docker compose exec -T volta psql -qAtX -U silvea_dono -d silvea -c "select max(quando) >= '$ultimo' from auditoria")
   [ "$tem" = t ] || para "a cópia voltou, mas sem o registro mais novo ($ultimo)"
 fi
+# Quem vai abrir este banco é a versão que está no .env. A mais velha que ele pode não servir, e isso se descobre aqui, no
+# banco à parte, e não depois de tirar a clínica do ar.
+serve=1; senha=$(pega SENHA_DONO)
+if [ "$modo" = valer ]; then
+  disse=$(SILVEA_BANCO="postgres://silvea_dono:$senha@volta/silvea" docker compose run --rm --no-deps -T -e SILVEA_BANCO migrar </dev/null 2>&1) || serve=0
+fi
 limpa
 trap - EXIT
 date +%s >.ultima-prova
 conta_a_prova true
 diz "A cópia volta."
 [ "$modo" = valer ] || exit 0
+if [ $serve = 0 ]; then
+  printf '%s\n' "$disse" | tail -5 >&2
+  im=$(pega SILVEA_IMAGEM); antes=$(pega SILVEA_IMAGEM_ANTERIOR)
+  diz "A cópia está boa, mas a versão ${im##*:} não abre este banco. Quase sempre é porque ele já passou por uma versão mais nova." >&2
+  if [ -z "$no_ar" ]; then diz "Ponha no .env, em SILVEA_IMAGEM, a versão que estava no ar por último${antes:+ (a anterior era ${antes##*:})}, e repita este comando." >&2
+  else
+    diz "Suba antes a versão mais nova que já rodou aqui: ./troca.sh <commit>${antes:+, ou ./troca.sh volta, que sobe ${antes##*:}}. Depois repita este comando." >&2
+  fi
+  para "nada mudou, e quem estava no ar continua"
+fi
 
 if [ "${SIM:-}" != 1 ]; then
   diz "" "Agora valendo: o sistema sai do ar, e a clínica volta a ${quando:-o último minuto guardado}."
@@ -79,16 +96,29 @@ if [ "${SIM:-}" != 1 ]; then
 fi
 antigo=$(pega VOLUME_DADOS); antigo=${antigo:-silvea_dados}
 novo="silvea_dados_$(date +%Y%m%d%H%M%S)"
+# Não deu: o banco de antes volta, e o sistema com ele. Sem passar por `migrar`, que já fez o que tinha de fazer nele.
+volta_atras() {
+  trap - EXIT
+  diz "Não deu. Voltando para o banco de antes." >&2
+  docker compose logs --tail 15 banco migrar >&2 2>/dev/null || true
+  poe VOLUME_DADOS "$antigo"
+  [ -n "$no_ar" ] || para "a cópia não entrou. Nada estava no ar antes, e a cópia continua no depósito"
+  if docker compose up -d --no-deps --wait banco && docker compose up -d --no-deps --wait silvea1 silvea2 && docker compose up -d --no-deps balanceador https; then
+    para "a cópia não entrou, e o sistema está no ar como antes"
+  fi
+  para "a cópia não entrou, e o de antes não subiu sozinho. Os dados estão inteiros no volume $antigo. Veja: docker compose ps"
+}
+trap volta_atras EXIT
 docker compose stop https balanceador silvea1 silvea2 >/dev/null 2>&1 || true
 # Ao parar, o banco manda para o depósito o que ainda não tinha ido.
 docker compose stop -t 300 banco
-volta_atras() { poe VOLUME_DADOS "$antigo"; para "não deu. O banco antigo está no volume $antigo: docker compose up -d volta tudo como estava"; }
 poe VOLUME_DADOS "$novo"
-docker compose run --rm --no-deps -T -u postgres banco pgbackrest --stanza=silvea "${alvo[@]}" restore </dev/null || volta_atras
-docker compose up -d --no-deps banco || volta_atras
-espera banco || volta_atras
-no_banco <confere.sql || volta_atras
+docker compose run --rm --no-deps -T -u postgres banco pgbackrest --stanza=silvea "${alvo[@]}" restore </dev/null
+docker compose up -d --no-deps banco
+espera banco
+no_banco <confere.sql
 docker compose up -d --wait
+trap - EXIT
 guarda --type=full backup
 date +%s >.ultima-copia
 marca copia true full
