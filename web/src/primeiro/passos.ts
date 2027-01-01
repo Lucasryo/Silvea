@@ -8,26 +8,36 @@ import { alta } from '../nucleo/tempo';
 import { lista, plural } from '../nucleo/texto';
 import type { Compromisso, Id } from '../nucleo/tipos';
 import type { Coisa, Tipo } from '../salas/catalogo';
+import type { Respostas } from './respostas';
 
 /** Quem atende na agenda. Pode existir sem entrar no sistema. */
 export interface Atende { id: Id; nome: string; curto: string; conselho: string | null; sala_id: Id | null; ativo: boolean; versao: number; horarios_futuros: number; usuario: { id: Id; nome: string } | null; tipos: { id: Id; duracao_min: number }[]; expediente: { dia: number; de_min: number; ate_min: number }[] }
 /** O que a clínica já tem, buscado de verdade. Nenhum passo se marca à mão. */
-export interface Casa { dados: FichaBase | null; equipe: PessoaDaEquipe[]; atendem: Atende[]; horarios: Horarios | null; salas: Coisa[]; tipos: Tipo[]; pacientes: number; mais: boolean; marcado: Compromisso | null; /** Quem está na tela atende, e a profissão assina com registro que ainda não está na ficha. */ semRegistro: boolean }
-export const VAZIA: Casa = { dados: null, equipe: [], atendem: [], horarios: null, salas: [], tipos: [], pacientes: 0, mais: false, marcado: null, semRegistro: false };
+export interface Casa { dados: FichaBase | null; equipe: PessoaDaEquipe[]; atendem: Atende[]; horarios: Horarios | null; salas: Coisa[]; tipos: Tipo[]; pacientes: number; mais: boolean; marcado: Compromisso | null; /** Quem está na tela atende, e a profissão assina com registro que ainda não está na ficha. */ semRegistro: boolean; /** As três respostas. Sem elas, nada de convênio nem de outro sistema aparece. */ respostas: Respostas | null; /** Já há um convênio na clínica. */ convenio: boolean }
+export const VAZIA: Casa = { dados: null, equipe: [], atendem: [], horarios: null, salas: [], tipos: [], pacientes: 0, mais: false, marcado: null, semRegistro: false, respostas: null, convenio: false };
 
-export type Etapa = 'salas' | 'precos' | 'equipe' | 'marcar' | 'dados';
+export type Etapa = 'trazer' | 'salas' | 'precos' | 'convenio' | 'equipe' | 'marcar' | 'dados';
 export interface Passo { v: Etapa; t: string; curto: string }
 /** Primeiro o que põe alguém na agenda. O que só o papel pede fica para o fim. */
 const TODOS: Passo[] = [
+  { v: 'trazer', get t() { return `Trazer os seus ${pal.uns}`; }, curto: 'Trazer' },
   { v: 'salas', get t() { return pal.sozinho ? 'O seu horário' : 'Salas e horário'; }, get curto() { return pal.sozinho ? 'Horário' : 'Salas'; } },
   { v: 'precos', t: 'Quanto custa cada atendimento', curto: 'Preços' },
+  { v: 'convenio', t: 'Os seus convênios', curto: 'Convênio' },
   { v: 'equipe', get t() { return pal.sozinho ? 'O seu registro' : 'Quem trabalha com você'; }, get curto() { return pal.sozinho ? 'Registro' : 'Equipe'; } },
   { v: 'marcar', get t() { return `O primeiro ${pal.um}`; }, curto: 'Marcar' },
   { v: 'dados', t: 'O que sai no papel', curto: 'Papel' },
 ];
 const atendem = (c: Casa): Atende[] => c.atendem.filter((a) => a.ativo);
-/** Os passos desta clínica. Quem trabalha sozinho e já tem a própria agenda não passa por equipe. */
-export const etapas = (c: Casa): Passo[] => TODOS.filter((e) => e.v !== 'equipe' || !pal.sozinho || !atendem(c).length);
+/** O passo que só aparece para quem respondeu que precisa dele. */
+const CABE: Partial<Record<Etapa, (c: Casa) => boolean>> = {
+  trazer: (c) => c.respostas?.vem === 'sistema',
+  convenio: (c) => c.respostas?.recebe === 'convenio' || c.respostas?.recebe === 'os_dois',
+  // Quem trabalha sozinho e já tem a própria agenda não passa por equipe.
+  equipe: (c) => !pal.sozinho || !atendem(c).length,
+};
+/** Os passos desta clínica. */
+export const etapas = (c: Casa): Passo[] => TODOS.filter((e) => CABE[e.v]?.(c) ?? true);
 const salas = (c: Casa): Coisa[] => c.salas.filter((s) => s.ativo);
 const precos = (c: Casa): Tipo[] => c.tipos.filter((t) => t.ativo && t.preco !== null);
 /** Quem tem acesso, e quem só atende sem entrar no sistema. */
@@ -38,9 +48,11 @@ export const FEITO: Record<Etapa, (c: Casa) => boolean> = {
   dados: (c) => Boolean(c.dados && !c.dados.faltam.documento?.length) && !c.semRegistro,
   // A clínica nasce com uma sala e de segunda a sexta. Só conta quando alguém mexeu, ou disse que é isso mesmo.
   salas: (c) => Boolean(c.horarios?.dias.length) && salas(c).length > 0 && (c.salas.length > 1 || c.salas.some((s) => s.versao > 1)),
-  // Quem seguiu sozinha e já fez um passo de depois não volta para cá.
-  equipe: (c) => atendem(c).length > 0 && (!semNinguem(c) || c.pacientes > 0 || Boolean(c.marcado)),
+  // Quem seguiu sozinha e já fez um passo de depois não volta para cá. Paciente trazido de outro sistema veio antes, e não conta.
+  equipe: (c) => atendem(c).length > 0 && (!semNinguem(c) || Boolean(c.marcado) || (c.pacientes > 0 && c.respostas?.vem !== 'sistema')),
   precos: (c) => precos(c).length > 0,
+  convenio: (c) => c.convenio,
+  trazer: (c) => c.pacientes > 0,
   marcar: (c) => Boolean(c.marcado),
 };
 export const feitas = (c: Casa): Etapa[] => etapas(c).map((e) => e.v).filter((e) => FEITO[e](c));
@@ -63,6 +75,8 @@ export function diz(e: Etapa, c: Casa): string {
   if (e === 'equipe' && pal.sozinho) return a.length ? (a[0]!.conselho ?? a[0]!.nome) : 'Abre a sua agenda e o prontuário';
   if (e === 'equipe' && a.length && semNinguem(c)) return FEITO.equipe(c) ? 'Só você, por enquanto' : 'Quem mais entra no sistema';
   if (e === 'equipe') return a.length ? `${plural(a.length, 'pessoa atende', 'pessoas atendem')}, ${plural(c.equipe.filter((x) => x.ativo).length, 'tem acesso', 'têm acesso')}` : 'Quem aparece na agenda';
+  if (e === 'trazer') return c.pacientes ? `${c.mais ? 'Mais de ' : ''}${plural(c.pacientes, pal.um, pal.uns)} na clínica` : 'Uma planilha ou o arquivo do outro sistema';
+  if (e === 'convenio') return c.convenio ? 'Já dá para marcar por convênio' : 'Quais você atende e quanto pagam';
   if (e === 'precos') return p.length ? (p.length === 1 ? `${p[0]!.nome} por ${reais(p[0]!.preco!)}` : `${p.length} atendimentos com preço`) : 'Quanto dura e quanto custa';
   if (c.marcado) return `${c.marcado.paciente.nome}, o primeiro`;
   return c.pacientes ? `${c.mais ? 'Mais de ' : ''}${plural(c.pacientes, pal.um, pal.uns)} na clínica, falta marcar` : 'Um horário de verdade na agenda';

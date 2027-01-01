@@ -222,7 +222,7 @@
     {/snippet}
   </Pop>
 {:else if pop?.q === 'link'}
-  {#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="documento" id={d.id} {nome} de={pop.de} onfecha={() => (pop = null)} onpronto={() => void p.recarrega().catch(() => {})} />{/await}
+  {#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="documento" id={d.id} paciente={d.paciente?.id} {nome} de={pop.de} onfecha={() => (pop = null)} onpronto={() => void p.recarrega().catch(() => {})} />{/await}
 {:else if pop?.q === 'cancela'}
   <Pop titulo="Cancelar documento" sub="O texto e a assinatura ficam no histórico, e o endereço do {pal.dono} para de abrir." de={pop.de} tipo="centro" largura={420} onfecha={() => (pop = null)}>
     {#snippet children(fecha)}

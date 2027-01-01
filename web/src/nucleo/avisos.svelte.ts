@@ -37,6 +37,11 @@ class Avisos {
     this.#oferta = { ate: Date.now() + 1500, faz };
     this.#falta = setTimeout(() => this.#n === n && this.mostra(texto, faz), 700);
   }
+  /** O que o passo fez já está aberto na tela: o recado não sai. Desfazer continua no alto da tela e na história do dia. */
+  naTela(): void {
+    clearTimeout(this.#falta);
+    this.#oferta = null;
+  }
   mostra(texto: string, desfazer?: () => void, nome = 'Desfazer', tom: Aviso['tom'] = 'normal'): void {
     if (this.#dito && tom === 'normal') return void this.#dito.push(texto);
     if (!desfazer && tom === 'normal' && this.#oferta && this.#oferta.ate > Date.now()) desfazer = this.#oferta.faz;

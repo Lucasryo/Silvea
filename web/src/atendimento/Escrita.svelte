@@ -87,6 +87,11 @@
     const l = proximaLacuna(campo.value, desde ?? campo.selectionEnd, volta);
     if (l) mostra(...l);
   }
+  /** A consulta abriu: o cursor já está no texto, sem rolar a tela. */
+  export function entra(): void {
+    campo.focus({ preventScroll: true });
+    campo.setSelectionRange(campo.value.length, campo.value.length);
+  }
   export function noFim(): void {
     mostra(campo.value.length);
   }

@@ -63,7 +63,7 @@
   }
   /** Já existe ficha desta pessoa? Só pergunta: sem resposta do servidor, a ficha nasce do mesmo jeito. */
   async function procura(): Promise<Parecida[]> {
-    if (feita || !sessao.pode('VerFichaPaciente') || !(nascimento || telefone.trim() || doc.trim())) return [];
+    if (feita || !sessao.pode('VerFichaPaciente')) return [];
     const { itens } = await pede<Lista<Parecida>>('POST', '/pacientes/parecidas', { nome: nome.trim(), telefone: telefone.trim() || null, nascimento: nascimento || null, cpf: doc.trim() || null }).catch(() => ({ itens: [] }));
     return itens.filter((x) => !outras.has(x.id));
   }

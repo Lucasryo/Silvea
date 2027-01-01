@@ -14,12 +14,13 @@
   import Osso from '../pecas/novas/Osso.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
+  import { fazGuia } from './guia';
   import type { Ficha, LinhaDele, Numeros } from './tipos';
 
   /** Um convênio por inteiro: o que rendeu, quem veio, o que o contrato manda e quem ele é. */
   const { id }: { id: Id } = $props();
-  type Aba = 'extrato' | 'consultas' | 'regras' | 'cadastro';
-  const ABAS: { v: Aba; t: string }[] = [{ v: 'extrato', t: 'Extrato' }, { v: 'consultas', t: 'Consultas' }, { v: 'regras', t: 'Regras' }, { v: 'cadastro', t: 'Cadastro' }];
+  type Aba = 'extrato' | 'guias' | 'consultas' | 'regras' | 'cadastro';
+  const ABAS: { v: Aba; t: string }[] = [{ v: 'extrato', t: 'Extrato' }, ...(fazGuia() ? [{ v: 'guias' as const, t: 'Para digitar' }] : []), { v: 'consultas', t: 'Consultas' }, { v: 'regras', t: 'Regras' }, { v: 'cadastro', t: 'Cadastro' }];
   const aba = $derived<Aba>(ABAS.find((a) => a.v === rota.pedacos[2])?.v ?? 'extrato');
   const noTempo = $derived(aba === 'extrato' || aba === 'consultas');
   const este = mesDe(sessao.hoje);
@@ -77,7 +78,8 @@
   {#if f.dado}
     {const x = $derived(f.dado)}
     <h1>{x.nome}{#if !x.ativo}<span class="etiqueta">Não atende mais</span>{/if}</h1>
-    {#if aba === 'regras'}{#await import('./Regras.svelte') then { default: Regras }}{#key `${id}${vez}`}<Regras f={x} bind:sujo onmudou={(y) => (f.dado = y)} onvelha={velha} />{/key}{/await}
+    {#if aba === 'guias'}{#await import('./Guias.svelte') then { default: Guias }}<Guias so={id} />{/await}
+    {:else if aba === 'regras'}{#await import('./Regras.svelte') then { default: Regras }}{#key `${id}${vez}`}<Regras f={x} bind:sujo onmudou={(y) => (f.dado = y)} onvelha={velha} />{/key}{/await}
     {:else if aba === 'cadastro'}{#await import('./Cadastro.svelte') then { default: Cadastro }}{#key `${id}${vez}`}<Cadastro f={x} bind:sujo onmudou={(y) => (f.dado = y)} onvelha={velha} />{/key}{/await}
     {:else if m.dado}
       {const d = $derived(m.dado)}

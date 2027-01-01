@@ -1,4 +1,5 @@
 import { pal, QUEM_TRABALHA } from '../areas/palavras.svelte';
+import { fazGuia, veConta } from '../convenios/guia';
 import { achaAjuste } from '../config/ajustes';
 import { origemDe } from '../pecas/lugar';
 import { parado } from '../nucleo/parado.svelte';
@@ -33,6 +34,9 @@ export const LUGARES: Lugar[] = [
   { t: 'Serviço novo', tela: 'servicos', se: () => sessao.pode('GerenciarEquipe') || sessao.pode('ConfigurarFaturamento'), vai: '/servicos?faz=novo', busca: 'criar cadastrar procedimento consulta tipo atendimento preco valor duracao tempo' },
   { t: 'Mudar o preço de um serviço', tela: 'servicos', vai: '/servicos', busca: 'valor tabela consulta cobrar duracao tempo quanto dura' },
   { t: 'Reajustar os preços', tela: 'servicos', se: () => sessao.pode('ConfigurarFaturamento') && sessao.pode('GerenciarEquipe'), vai: '/servicos?faz=reajuste', busca: 'aumentar reajuste porcentagem todos tabela' },
+  { t: 'Cadastrar um convênio', tela: 'servicos', se: () => sessao.pode('ConfigurarFaturamento'), vai: '/servicos/convenios', busca: 'plano de saude operadora unimed bradesco sulamerica amil hapvida cassi geap aceitar atender credenciar controle de convenio' },
+  { t: 'Guias para digitar no portal', tela: 'convenios', se: () => Boolean(sessao.eu?.convenios) && fazGuia(), vai: '/convenios/guias', busca: 'guia tiss sadt convenio operadora unimed faturar faturamento enviar lote copiar imprimir' },
+  { t: 'O que o convênio negou', tela: 'convenios', se: () => Boolean(sessao.eu?.convenios) && veConta(), vai: '/convenios/negados', busca: 'glosa recusa contestar recurso guia plano de saude' },
   { t: 'Documento novo', tela: 'documentos', vai: '/documentos/novo', busca: 'criar emitir atestado declaracao comparecimento pedido exame laudo relatorio encaminhamento termo consentimento contrato orientacao carta' },
   { t: 'Assinar o que falta', tela: 'receita', se: assina, vai: '/receita', busca: 'assinar receita documento pendente lote todas sem assinatura' },
   { t: 'Modelos de documento', tela: 'documentos', vai: '/documentos', busca: 'modelo atestado declaracao texto pronto arrumar editar' },
@@ -105,7 +109,7 @@ export function achaLugar(texto: string, telas: ReadonlySet<string>, modulos: Do
   if (!texto.trim()) return [];
   const pode = LUGARES.filter((l) => (!l.tela || telas.has(l.tela)) && (!l.se || l.se()));
   const vai = (x: Lugar['vai']): (() => void) => (typeof x === 'string' ? () => rota.vai(x) : x);
-  const onde = (l: Lugar): string => (!l.tela ? (typeof l.vai === 'string' ? 'Minha conta' : 'Ação') : l.tela === 'agenda' ? 'Agenda' : ['servicos', 'documentos', 'direcao', 'relatorios', 'repasses', 'receita'].includes(l.tela) ? 'Ir para lá' : 'Configurações');
+  const onde = (l: Lugar): string => (!l.tela ? (typeof l.vai === 'string' ? 'Minha conta' : 'Ação') : l.tela === 'agenda' ? 'Agenda' : ['servicos', 'convenios', 'documentos', 'direcao', 'relatorios', 'repasses', 'receita'].includes(l.tela) ? 'Ir para lá' : 'Configurações');
   const a = acha(pode, (l) => ({ nome: l.t, busca: l.busca }), texto).slice(0, 5).map((l) => ({ t: l.t, faz: vai(l.vai), sub: onde(l) }));
   const j = telas.has('configuracoes') && (sessao.pode('ConfigurarModulos') || sessao.pode('GerenciarEquipe')) ? achaAjuste(texto, parado.valem).filter((x) => !a.some((y) => y.t === x.t)).slice(0, 4).map((x) => ({ t: x.t, faz: () => rota.vai(x.para), sub: 'Ajuste' })) : [];
   const m = acha(modulos, (x) => ({ nome: x.nome, busca: x.texto }), texto).slice(0, 3).map((x) => ({ t: x.nome, faz: () => rota.vai(`/modulos?ver=${x.id}`), sub: x.ligado ? 'Módulo ligado' : 'Módulo desligado' }));

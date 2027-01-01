@@ -68,6 +68,8 @@ export interface PixDaCasa { /** O banco da clínica conta quando cair. */ sozin
 export interface ContaDaVez { valor: Centavos; pago: boolean; /** Já entrou uma parte: `valor` é o que falta. */ entrou?: Centavos; /** Pagou a mais em algum dia: é da pessoa. */ credito?: Centavos; pix: PixDaCasa | null }
 export interface Pre extends Vez {
   respostas: Partial<Respostas>;
+  /** A clínica já tem respostas, escritas em outro aparelho. Elas não vêm para este. */
+  guardadas?: boolean;
   enviada_em: Instante | null;
   conferida: boolean;
   versao: number;

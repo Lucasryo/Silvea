@@ -18,6 +18,7 @@ import type { Cargo, Compromisso, Dia, Documento, Id, Medicamento, ModeloDocumen
 import { pal } from '../areas/palavras.svelte';
 import type { Balcao } from '../pix/chave';
 import { comoTomar, itemDe } from '../receita/leitura';
+import { unidadeDita } from '../receita/unidade';
 import { acha } from './acha';
 import { Caso, daFrase, ENCAIXE, type Campo, type Hora, type Opcao, type Periodo, type Regra, type Remedio } from './caso.svelte';
 import type { Faz, ParaQuem, Passo } from './entende';
@@ -27,7 +28,7 @@ import type { Mundo } from './mundo';
 import { daCasa, faz as fazArea } from './especialidade';
 import { diaClaro, longe } from './quando';
 import { porQueNao } from './livre';
-import { noCatalogo } from './remedio';
+import { buscaDe, noCatalogo } from './remedio';
 import { servicosDa, type Servico } from './servico';
 
 type Quem = { id: Id; nome: string };
@@ -110,6 +111,20 @@ const vagas = (prof: Id, tipo: Id, de: Dia, n: number, min?: number, menos?: Id 
   le<{ itens: VagaLivre[] }>(`/agenda/vagas?profissional_id=${prof}&tipo_id=${tipo}&de=${de}&dias=${n}${min === undefined ? '' : `&minuto=${min}`}${menos ? `&menos=${menos}` : ''}`).then((r) => r.itens.map(horaDe), () => []);
 /** Do mesmo dia que já está na gota, basta a hora. */
 const opcoesDe = (l: Hora[], dia: Dia): Opcao[] => l.slice(0, 6).map((h) => ({ v: `${h.dia}T${h.min}`, t: l.slice(0, 6).every((x) => x.dia === dia) ? hora(h.min) : dizQuando(h) }));
+/** "No mesmo horário": a hora é a que ela já tem. Quem disse só a semana fica também no mesmo dia dela. */
+function mesmaHora(c: Caso, x: Compromisso | undefined): void {
+  const { p } = c;
+  // Disse só a hora: é no dia em que ela já está.
+  if (x && !p.dia && !p.naoServe && !p.mesma && (p.hora || p.turno)) p.dia = { v: horaDe(x).dia, trecho: '' };
+  if (!p.mesma || !x) return;
+  const era = horaDe(x), diaMesmo = p.dia && p.ate ? Array.from({ length: 7 }, (_, i) => somaDias(p.dia!.v, i)).find((d) => d <= p.ate!.v && diaDaSemana(d) === diaDaSemana(era.dia)) : undefined;
+  p.hora = { v: era.min, trecho: p.mesma.trecho };
+  if (diaMesmo) {
+    p.dia = { ...p.dia!, v: diaMesmo };
+    delete p.ate;
+  }
+  delete p.perto;
+}
 /** O dia e a hora: os da frase, se estão livres; senão, a primeira vaga que combina com o que foi dito. */
 async function quando(c: Caso, prof: Id | null, tipo: Id | null): Promise<void> {
   const { p, m } = c;
@@ -280,13 +295,13 @@ const texto = (k: string, nome: string, d: { v: string; trecho: string } | undef
 const comoUm = (r: Remedio): string => [r.nome, r.como].filter(Boolean).join(', ');
 async function remedio(k: string, x: { nome: string; como: string; trecho: string }): Promise<Campo> {
   const base = { k, nome: 'Remédio', jeito: 'remedio' as const, precisa: true, trecho: x.trecho };
-  const { itens } = await le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(x.nome.split(/\s+\d/)[0]!)}`).catch(() => ({ itens: [] as Medicamento[] }));
+  const { itens } = await le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(buscaDe(x.nome))}`).catch(() => ({ itens: [] as Medicamento[] }));
   const v = noCatalogo(x.nome, x.como, itens);
   const vira = (m: Medicamento): Remedio => ({ id: m.id, nome: m.nome, unidade: m.unidade, tipo: m.tipo, como: x.como });
   if (v.length === 1) return { ...base, v: vira(v[0]!), t: comoUm(vira(v[0]!)), de: 'da sua frase, no catálogo' };
   if (v.length) return { ...vazio(k, 'Remédio', 'remedio', `Qual ${x.nome.split(/\s+\d/)[0]}?`), trecho: x.trecho, t: x.como, opcoes: v.slice(0, 12).map((m) => ({ v: m.id, t: m.nome, sub: m.unidade, tipo: m.tipo })) };
-  const fora: Remedio = { id: null, nome: x.nome, unidade: /gota/i.test(x.como) ? 'gota' : /\bml\b/i.test(x.como) ? 'ml' : /c[aá]psula/i.test(x.como) ? 'cápsula' : 'comprimido', tipo: 'simples', como: x.como };
-  return { ...base, v: fora, t: comoUm(fora), de: 'da sua frase', confere: 'Não está no catálogo. Entra como você escreveu.' };
+  const fora: Remedio = { id: null, nome: x.nome, unidade: unidadeDita(x.como), como: x.como };
+  return { ...base, v: fora, t: comoUm(fora), de: 'da sua frase', confere: 'Não está no catálogo. Entra como você escreveu, e a receita pergunta o tipo.' };
 }
 async function daUltima(c: Caso, so?: string[]): Promise<boolean> {
   const q = pessoa(c);
@@ -297,7 +312,7 @@ async function daUltima(c: Caso, so?: string[]): Promise<boolean> {
   const r = u && (await le<Receita>(`/receitas/${u.id}`).catch(() => null));
   const itens = (r?.itens ?? []).filter((i) => !so || so.some((n) => semAcento(i.nome).startsWith(semAcento(n))));
   itens.forEach((i, n) => {
-    const v: Remedio = { id: i.medicamento_id, nome: i.nome, unidade: i.unidade, tipo: i.tipo, como: comoTomar(i) };
+    const v: Remedio = { id: i.medicamento_id, nome: i.nome, unidade: i.unidade, ...(i.tipo && { tipo: i.tipo }), ...(i.tipo_dito && { tipo_dito: true }), como: comoTomar(i) };
     c.poe({ k: `r${n}`, nome: 'Remédio', jeito: 'remedio', v, t: comoUm(v), de: `da receita de ${diaCurto(partes(r!.assinada_em ?? u!.quando, sessao.fuso).dia)}`, precisa: true });
   });
   if (!itens.length && !so) c.nao = `${q.nome} ainda não tem receita assinada aqui.`;
@@ -363,9 +378,9 @@ const DE: Record<Faz, Regra> = {
       const q = pessoa(c)!;
       const itens = c.campos.filter((x) => x.k.startsWith('r') && x.v).map((x) => {
         const r = x.v as Remedio;
-        return itemDe({ id: r.id, nome: r.nome, unidade: r.unidade, tipo: r.tipo }, r.como);
+        return itemDe({ id: r.id, nome: r.nome, unidade: r.unidade, ...(r.tipo && { tipo: r.tipo }), ...(r.tipo_dito && { tipo_dito: true }) }, r.como);
       });
-      pedidos.receita = { paciente: q, atendimento_id: c.m.aberto?.id === q.id ? c.m.aberto.consulta : null, frases: [], itens };
+      pedidos.receita = { paciente: q, atendimento_id: c.m.aberto?.id === q.id ? c.m.aberto.consulta : null, itens };
       if (itens.length) pedindo.preenche(c.r.diz(c));
       rota.vai('/receita');
       return Promise.resolve();
@@ -436,6 +451,7 @@ const DE: Record<Faz, Regra> = {
       await quem(c);
       await marcado(c, (x) => x.situacao === 'marcado' || x.situacao === 'confirmado', c.p.era?.v.dia, c.p.era?.v.hora, c.p.era?.trecho);
       const x = await doHorario(c);
+      mesmaHora(c, x);
       if (c.p.prof && x) c.poe({ k: 'prof', nome: 'Com quem', jeito: 'escolha', ...daFrase(c.p.prof), t: agenda.prof(c.p.prof.v)?.nome ?? '', opcoes: agenda.profissionais.map((y) => ({ v: y.id, t: y.nome })) });
       else if (c.p.qual) c.poe(qualDeles('prof', 'Com quem', c.p.qual, agenda.profissionais.map((y) => ({ v: y.id, t: y.nome }))));
       await quando(c, c.p.qual ? null : (c.p.prof?.v ?? x?.profissional_id ?? null), x?.tipo_id ?? null);
@@ -443,6 +459,7 @@ const DE: Record<Faz, Regra> = {
     async depois(c, k) {
       if (k === 'quem') await marcado(c, (x) => x.situacao === 'marcado' || x.situacao === 'confirmado', c.p.era?.v.dia, c.p.era?.v.hora, c.p.era?.trecho);
       const x = await doHorario(c);
+      mesmaHora(c, x);
       const prof = c.v<Id>('prof') ?? x?.profissional_id ?? null;
       if (k !== 'quando') await quando(c, prof, x?.tipo_id ?? null);
       else daMao(c, prof, x?.tipo_id ?? null);
@@ -558,7 +575,7 @@ const DE: Record<Faz, Regra> = {
       return Promise.resolve();
     },
     botao: () => 'Fechar a agenda',
-    diz: () => 'Ninguém marca enquanto estiver fechado. Dá para desfazer.',
+    diz: (c) => (c.p.tudo ? 'Fecha o dia para novos horários. Quem já está marcado continua: desmarque cada um na agenda.' : 'Ninguém marca enquanto estiver fechado. Dá para desfazer.'),
   },
   receber: {
     titulo: () => 'Receber',

@@ -14,7 +14,7 @@ export interface Ligacao {
   parada?: string | null;
 }
 export interface Teste { certo: boolean; texto: string; passos: { nome: string; certo: boolean; texto: string }[] }
-export interface Chave { id: Id; nome: string; comeco: string; alcance: string[]; quem: string; criada_em: Instante; expira_em: Instante; usada_em: Instante | null; usos_hoje: number; cortada_em: Instante | null; versao: number; chave?: string | null }
+export interface Chave { id: Id; nome: string; comeco: string; alcance: string[]; quem: string; /** Saiu da equipe quem responde por ela: está parada. */ quem_ativo?: boolean; criada_em: Instante; expira_em: Instante; usada_em: Instante | null; usos_hoje: number; cortada_em: Instante | null; versao: number; chave?: string | null }
 export interface AvisoFora {
   id: Id; nome: string; endereco: string; eventos: string[]; leva_contato: boolean; ativo: boolean; desligado_porque: string | null; falhando_desde: Instante | null;
   antigo_ate: Instante | null; quem: string; criado_em: Instante; certas: number; erradas: number; esperando: number; versao: number; segredo?: string | null;
@@ -22,7 +22,7 @@ export interface AvisoFora {
 export type SituacaoPassou = 'certa' | 'errada' | 'espera' | 'retirada';
 export interface EntregaFora { id: Id; quando: Instante; tipo: string; o_que: string; situacao: SituacaoPassou; status: number | null; ms: number | null; tentativa: number; erro: string | null; proxima_em: Instante | null }
 export interface Passou { id: Id; quando: Instante; ligacao: string; sentido: 'saiu' | 'entrou'; o_que: string; situacao: SituacaoPassou; status: number | null; ms: number | null; tentativa?: number; erro: string | null; proxima_em?: Instante | null }
-export interface CalendarioFora { id: Id; profissional_id: Id | null; profissional: string | null; mostra: 'ocupado' | 'iniciais'; quem: string; criado_em: Instante; lido_em: Instante | null; versao: number; endereco?: string | null }
+export interface CalendarioFora { id: Id; profissional_id: Id | null; profissional: string | null; mostra: 'ocupado' | 'iniciais'; quem: string; /** Saiu da equipe quem responde por ele: está parado. */ quem_ativo?: boolean; criado_em: Instante; lido_em: Instante | null; versao: number; endereco?: string | null }
 
 /** O que cada ligação leva e o que ela nunca leva. A pessoa lê isto antes de ligar, e não num contrato. */
 const LEVA: Record<string, { sai: string; nunca: string }> = {

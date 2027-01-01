@@ -53,9 +53,21 @@ const DESTAQUES = {
   cabem: 7,
 };
 
+/** As profissões, como o site as chama no meio de uma frase. Quais delas a venda aceita, quem diz é o painel. */
+const AREAS = [
+  ['medica', 'clínica médica'], ['odonto', 'odontologia'], ['nutricao', 'nutrição'], ['veterinaria', 'veterinária'], ['psicologia', 'psicologia'], ['fisioterapia', 'fisioterapia'],
+  ['fono', 'fonoaudiologia'], ['terapia_ocupacional', 'terapia ocupacional'], ['estetica', 'estética'], ['podologia', 'podologia'],
+];
+
 export const MOLDES = {
   destaques: DESTAQUES,
   compara: COMPARA,
+  areas: AREAS,
+  /** A classe da página ou do cartão de uma profissão que ainda não se assina: o estilo troca o botão de assinar pelo de avisar. */
+  fechada: ' fechada',
+  /** Com uma profissão só à venda, o botão da inicial já a leva escolhida. */
+  so_uma: 'data-area="%x%"',
+  vende_todas: 'Escolha a sua.', vende: 'Hoje você assina como %x%. Nas outras, deixe o seu e-mail e a Silvea avisa quando abrir.',
   cartao: `
           <li data-revela%classe%><%h%>%nome%</%h%><p class="tamanho">%tamanho%</p><p>%texto%</p>
             <div class="preco" data-preco="%id%">%preco%</div>
@@ -210,14 +222,27 @@ function partir(planos, cupom, texto) {
 export const dono = (c) => [c.razao_social, c.cnpj && `CNPJ ${c.cnpj}`, c.endereco].filter(Boolean).join(', ');
 const cita = (t) => JSON.stringify(t).replace(/</g, '\\u003c');
 
-/** Todos os pedaços da página, pelo nome. `v` é o que o painel manda: `{ planos, cupom, empresa, aberta }`. */
-export function pedacos({ planos, cupom = null, empresa, aberta = true }) {
+/** O pedaço que fecha uma profissão. */
+export const fecha = (area) => `fecha-${area.replaceAll('_', '-')}`;
+/** O que a página diz das profissões, conforme as que a venda aceita. */
+function daVenda(areas) {
+  const nomes = AREAS.filter(([id]) => areas.includes(id)).map(([, n]) => n);
+  return {
+    ...Object.fromEntries(AREAS.map(([id]) => [fecha(id), areas.includes(id) ? '' : MOLDES.fechada])),
+    'so-uma': areas.length === 1 ? enche(MOLDES.so_uma, { x: e(areas[0]) }) : '',
+    vende: nomes.length === AREAS.length ? MOLDES.vende_todas : enche(MOLDES.vende, { x: lista(nomes) }),
+  };
+}
+
+/** Todos os pedaços da página, pelo nome. `v` é o que o painel manda: `{ planos, cupom, empresa, aberta, areas }`. */
+export function pedacos({ planos, cupom = null, empresa, aberta = true, areas = ['medica'] }) {
   const quem = dono(empresa);
   const linhas = [quem && `Quem responde pela Silvea: ${e(quem)}.`, empresa.encarregado && `Encarregado pelos dados pessoais: ${e(empresa.encarregado)}.`, empresa.email && enche(MOLDES.email, { x: e(empresa.email) })].filter(Boolean);
   const f = frases(planos);
   const comPreco = planos.filter((p) => p.preco);
   return {
     ...f,
+    ...daVenda(areas),
     'cartoes-h2': cartoes(planos, cupom, 'h2', aberta),
     'cartoes-h3': cartoes(planos, cupom, 'h3', aberta),
     assinar: aberta ? MOLDES.assinar : MOLDES.pedir,

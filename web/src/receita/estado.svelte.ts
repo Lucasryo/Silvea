@@ -3,16 +3,18 @@ import { Fila, type EstadoFila } from '../nucleo/fila';
 import { copia, igual, type Copia } from '../nucleo/guarda';
 import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
-import type { AvisoReceita, Id, ItemReceita, Medicamento, Receita } from '../nucleo/tipos';
+import { alta } from '../nucleo/tempo';
+import type { AvisoReceita, Id, ItemReceita, Receita, TipoMedicamento } from '../nucleo/tipos';
 import { aindaValem, ligaAvisos } from './avisa';
 import { comoTomar, faltaDe, itemDe, leInstrucao, totalDepois } from './leitura';
+import type { Escolha } from './unidade';
 
 /** Um item na tela. A chave não muda quando a ordem muda: é ela que liga o aviso ao remédio certo. */
 export interface Linha extends ItemReceita { chave: string; total: number }
 const chave = (): string => uuid7();
-const linhas = (v: ItemReceita[]): Linha[] => v.map((i) => ({ ...i, chave: chave(), total: 0 }));
+const linhas = (v: ItemReceita[], semTipo: number[] = []): Linha[] => v.map((i, n) => ({ ...i, chave: chave(), total: 0, falta_tipo: semTipo.includes(n) }));
 /** Só o que vai para o servidor. `folha` é ele quem diz. */
-const limpo = ({ chave: _c, total: _t, folha: _f, lista: _l, ...i }: Linha & { folha?: unknown; lista?: unknown }): ItemReceita => i;
+const limpo = ({ chave: _c, total: _t, folha: _f, lista: _l, falta_tipo: _q, ...i }: Linha & { folha?: unknown; lista?: unknown }): ItemReceita => i;
 const mesmos = (a: ItemReceita[], b: ItemReceita[]): boolean => {
   const so = (v: ItemReceita[]): unknown[] => v.map((i) => limpo({ chave: '', total: 0, ...i }));
   return igual(so(a), so(b));
@@ -28,6 +30,8 @@ export class Receituario {
   estado = $state<EstadoFila>('salvo');
   salvoEm = $state(sessao.agora);
   recusa = $state('');
+  /** Quem acha remédio dentro do jeito de tomar de outro. Desce com os nomes, depois da folha, e assinar espera por ele. */
+  #le = $state.raw<typeof import('./separa') | null>(null);
   outro = $state.raw<Receita | null>(null);
   readonly id: Id;
   minha = $derived.by(() => this.dados.situacao === 'rascunho' && sessao.pode('Prescrever') && this.dados.profissional.id === sessao.eu?.usuario.profissional_id);
@@ -37,6 +41,7 @@ export class Receituario {
 
   constructor(r: Receita) {
     this.id = r.id;
+    this.#desce().catch(() => {});
     this.#copia = copia(r.id, () => this.#fila.versao);
     this.#recebe(r);
     this.#fila = new Fila<Linha[]>(r.versao, {
@@ -63,7 +68,7 @@ export class Receituario {
   }
   #recebe(r: Receita): void {
     this.dados = r;
-    this.linhas = linhas(r.itens);
+    this.linhas = linhas(r.itens, r.falta_tipo);
     this.#avisa(r, this.linhas);
   }
   #avisa(r: Receita, de: Linha[]): void {
@@ -76,8 +81,12 @@ export class Receituario {
     this.#copia.remarca(r.versao);
     this.dados = r;
     this.#avisa(r, v);
-    const folha = new Map(v.map((x, i) => [x.chave, r.itens[i]]));
-    this.linhas = this.linhas.map((x) => ({ ...x, ...(folha.get(x.chave)?.folha && { folha: folha.get(x.chave)!.folha! }), ...(folha.get(x.chave)?.lista && { lista: folha.get(x.chave)!.lista! }) }));
+    const veio = new Map(v.map((x, i) => [x.chave, { nome: x.nome, folha: r.itens[i]?.folha, lista: r.itens[i]?.lista, falta: Boolean(r.falta_tipo?.includes(i)) }]));
+    this.linhas = this.linhas.map((x) => {
+      const q = veio.get(x.chave);
+      // A resposta fala do nome que subiu. Trocado no meio do caminho, a próxima é que vale.
+      return !q || q.nome !== x.nome ? x : { ...x, ...(q.folha && { folha: q.folha }), ...(q.lista && { lista: q.lista }), falta_tipo: q.falta && !x.tipo_dito };
+    });
     return r;
   }
   async #confere(): Promise<void> {
@@ -110,7 +119,7 @@ export class Receituario {
     // Remédio sem nome ainda não é item: espera a pessoa escolher.
     this.#fila.poe(v);
   }
-  poe(m: Pick<Medicamento, 'nome' | 'unidade' | 'tipo'> & { id: Id | null }, frase = '', quantidade = 0): string {
+  poe(m: Escolha, frase = '', quantidade = 0): string {
     const n: Linha = { ...itemDe(m, frase, quantidade), chave: chave(), total: quantidade === leInstrucao(frase).quantidade ? 0 : quantidade };
     this.#muda([...this.linhas, n]);
     return n.chave;
@@ -125,7 +134,7 @@ export class Receituario {
     this.#muda(this.linhas.map((x) => (x.chave === k ? { ...x, ...p } : x)));
   }
   /** O mesmo lugar e o mesmo jeito de tomar, com outro remédio. */
-  troca(k: string, m: Pick<Medicamento, 'nome' | 'unidade' | 'tipo'> & { id: Id | null }): void {
+  troca(k: string, m: Escolha): void {
     this.avisos = this.avisos.filter((a) => a.chave !== k);
     this.#muda(this.linhas.map((x) => (x.chave === k ? { ...itemDe(m, x.unidade === m.unidade ? comoTomar(x) : ''), chave: k, total: 0 } : x)));
   }
@@ -133,13 +142,40 @@ export class Receituario {
     this.#muda(this.linhas.map((x) => {
       if (x.chave !== k) return x;
       const total = totalDepois(x, comoTomar(x), frase);
-      return { ...x, ...itemDe({ id: x.medicamento_id, nome: x.nome, unidade: x.unidade, tipo: x.tipo }, frase, total), total };
+      return { ...x, ...itemDe({ id: x.medicamento_id, nome: x.nome, unidade: x.unidade, tipo: x.tipo, tipo_dito: x.tipo_dito }, frase, total), total };
     }));
   }
   conta(k: string, total: number): void {
     this.#muda(this.linhas.map((x) => (x.chave === k ? { ...x, total, quantidade: total } : x)));
   }
-  ajusta(k: string, p: Partial<Pick<ItemReceita, 'unidade' | 'tipo'>>): void {
+  /** O tipo que a pessoa tocou, no remédio que a Silvea não conhece. */
+  dizTipo(k: string, tipo: TipoMedicamento): void {
+    this.ajusta(k, { tipo, tipo_dito: true, falta_tipo: false });
+  }
+  /** O outro remédio que estava no jeito de tomar deste vira um item só dele, logo abaixo. */
+  async separa(k: string): Promise<void> {
+    const l = this.#le, dele = (x: Linha | undefined) => (x && l ? l.separaDele({ nome: x.nome, instrucao: comoTomar(x) }) : null);
+    const dito = dele(this.linhas.find((x) => x.chave === k))?.sai;
+    if (!dito) return;
+    const novo = await (await import('./cria')).itemDito({ nome: alta(dito.nome), como: dito.como });
+    // O catálogo respondeu: a linha pode ter mudado enquanto isso.
+    const n = this.linhas.findIndex((x) => x.chave === k), x = this.linhas[n];
+    const s = dele(x);
+    if (!x || !s || s.sai.nome !== dito.nome || s.sai.como !== dito.como) return;
+    const fica = { ...x, ...itemDe({ id: x.medicamento_id, nome: x.nome, unidade: x.unidade, tipo: x.tipo, tipo_dito: x.tipo_dito }, s.fica), total: 0 };
+    const sai = { ...novo, chave: chave(), total: 0 };
+    this.#muda([...this.linhas.slice(0, n), fica, sai, ...this.linhas.slice(n + 1)]);
+  }
+  /** O remédio que está no jeito de tomar de outro: assim, a receita não assina. */
+  get misturados(): { chave: string; nome: string; outro: string }[] {
+    const l = this.#le;
+    if (!l || !this.minha || this.dados.cuidado) return [];
+    return this.linhas.flatMap((x) => {
+      const o = l.outroDentro({ nome: x.nome, instrucao: comoTomar(x) });
+      return o ? [{ chave: x.chave, nome: x.nome, outro: alta(o.nome) }] : [];
+    });
+  }
+  ajusta(k: string, p: Partial<Pick<ItemReceita, 'unidade' | 'tipo' | 'tipo_dito' | 'falta_tipo' | 'talonario'>>): void {
     this.#muda(this.linhas.map((x) => (x.chave === k ? { ...x, ...p } : x)));
   }
   tira(k: string): () => void {
@@ -171,13 +207,21 @@ export class Receituario {
     this.#recebe(r);
     this.#fila.resolve(r.versao, null);
   }
+  async #desce(): Promise<void> {
+    const m = await import('./separa');
+    await m.prontos();
+    this.#le = m;
+  }
   async assina(pin: string, cientes: { id: string; justificativa?: string }[]): Promise<void> {
+    await this.#desce();
+    const m = this.misturados[0];
+    if (m) throw new ErroApi(422, 'remedio_dentro', `${m.outro} está no jeito de tomar de ${m.nome}. Separe antes de assinar.`);
     if (!(await this.guardaTudo())) throw new ErroApi(0, 'sem_conexao', 'A receita ainda não foi salva. Espere a conexão voltar.');
     try {
       await this.#depois(await pede<Receita>('POST', `/receitas/${this.id}/assinar`, { versao: this.#fila.versao, pin, cientes }, { repete: true }));
     } catch (e) {
       // Apareceu alergia ou aviso novo entre abrir e assinar: mostra antes de deixar tentar de novo.
-      if (ehErro(e, 'aviso_sem_ciencia', 'falta_justificativa')) await this.recarrega();
+      if (ehErro(e, 'aviso_sem_ciencia', 'falta_justificativa', 'falta_tipo')) await this.recarrega();
       // Já estava assinada: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho.
       if (!ehErro(e, 'assinada')) throw e;
       await this.#depois(await le<Receita>(`/receitas/${this.id}`));

@@ -1,6 +1,6 @@
 import type { Farmacia, FolhaDaReceita, ItemReceita, Receita, TipoMedicamento } from '../nucleo/tipos';
 import { diaCurto, diaDaSemana, SEMANA, somaDias } from '../nucleo/tempo';
-import { lista, remedioSolto } from '../nucleo/texto';
+import { lista } from '../nucleo/texto';
 import { leInstrucao, type Leitura } from './prazos';
 import { temDiasCertos } from './ritmo';
 import { comoTomar, doseFalada, feminina, unidades } from './tomar';
@@ -39,7 +39,7 @@ export function totalDepois(i: Pick<ItemReceita, 'quantidade'> & { total: number
   return nova && nova !== antes ? 0 : digitada;
 }
 export function itemDe(
-  r: { id: string | null; nome: string; unidade: string; tipo: TipoMedicamento },
+  r: { id: string | null; nome: string; unidade: string; tipo?: TipoMedicamento | undefined; tipo_dito?: boolean | undefined },
   frase: string,
   quantidade = 0,
 ): ItemReceita {
@@ -47,7 +47,7 @@ export function itemDe(
   // Fora destas faixas o servidor recusa: melhor aparecer como "falta dizer" do que sumir com o resto.
   const cabe = (n: number, max: number): number | null => (n > 0 && n <= max ? n : null);
   return {
-    medicamento_id: r.id, nome: r.nome, unidade: r.unidade, tipo: r.tipo,
+    medicamento_id: r.id, nome: r.nome, unidade: r.unidade, ...(r.tipo && { tipo: r.tipo }), ...(r.tipo && r.tipo_dito && !r.id && { tipo_dito: true }),
     dose: cabe(l.dose, 1000),
     vezes: l.quando === 'se precisar' ? null : cabe(l.vezes, 24),
     se_precisar: l.seNecessario,
@@ -62,6 +62,7 @@ export function itemDe(
 
 /** O que falta dizer neste item, em palavras. Vazio quando está completo. */
 export function faltaDe(i: ItemReceita): string {
+  if (i.falta_tipo) return 'o tipo de receita';
   if (!i.dose) return 'quanto tomar';
   if (!i.vezes && !i.se_precisar) return 'quantas vezes';
   const { dois } = leInstrucao(i.instrucao);
@@ -71,7 +72,7 @@ export function faltaDe(i: ItemReceita): string {
 }
 
 /** A folha que o item pede. O servidor manda a mais cuidadosa; antes dele responder, vale o que a pessoa disse. */
-export const folhaDe = (i: ItemReceita): TipoMedicamento => i.folha ?? i.tipo;
+export const folhaDe = (i: ItemReceita): TipoMedicamento => i.folha ?? i.tipo ?? 'simples';
 /** Controlado vai em folha sozinha. Vias e validade não aparecem: ainda dependem de conferência. */
 /** Listas A e B da Portaria 344: só no talonário oficial. A receita impressa não serve na farmácia. */
 export const deTalonario = (i: Pick<ItemReceita, 'lista'>): boolean => Boolean(i.lista && !['C1', 'C5'].includes(i.lista));
@@ -143,15 +144,6 @@ export function diaDela(itens: ItemReceita[], hoje: string): { horas: { h: numbe
     else if (l.dias) notas.push({ nome: i.nome, texto: `${l.continuo ? 'todos os dias' : l.dias === 1 ? 'só hoje' : `até ${ate(hoje, l.dias)}`}${ex ? `, ${ex}` : ''}.` });
   }
   return { horas: [...por].sort((a, b) => a[0] - b[0]).map(([h, toma]) => ({ h, toma })), notas };
-}
-
-const COM_VERBO = /\b(?:renovo|renovar|prescrevo|prescrever|receito|receitar|in[ií]cio|iniciar)\s+(?:o |a |uso de )?(\p{L}[\p{L}-]{3,}(?:\s+\p{L}(?=\s|$))?(?:\s+\d[\d.,]*\s*(?:mg|mcg|ui|ml|g)\b)?)[\s,:]*(.*)$/iu;
-/** Separa o remédio e o jeito de tomar de uma frase da evolução. Em "Ibuprofeno 400 mg de 8 em 8 horas, início hoje", o remédio é o do começo. */
-export function doTexto(frase: string): { nome: string; como: string } | null {
-  const solto = remedioSolto(frase);
-  if (solto && !COM_VERBO.test(solto.nome)) return solto;
-  const m = COM_VERBO.exec(frase.trim());
-  return m ? { nome: m[1]!.trim(), como: m[2]!.replace(/[.;]\s*$/, '').trim() } : solto;
 }
 
 const EM_USO = / pela receita de (\S+)\.$/;

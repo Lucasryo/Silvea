@@ -163,13 +163,16 @@ export class Ficha {
     this.servicos = await le<Servicos>(`/atendimentos/${this.id}/servicos`);
   }
   /** `servico` só conta quando a consulta começou sem horário. Devolve o nome do serviço da recepção, se ele valeu no lugar deste. */
+  /** Como a evolução saiu assinada, logo depois de encerrar: com o certificado, ou à mão e por quê. */
+  caneta = $state.raw<{ digital: boolean; aviso: string | null } | null>(null);
   async encerra(pin: string, servico: Id | '' = ''): Promise<string | null> {
     if (!(await this.guardaTudo())) throw new ErroApi(0, 'sem_conexao', 'O texto ainda não foi salvo. Espere a conexão voltar.');
-    const r = await pede<{ valeu_o_marcado?: string | null }>('POST', `/atendimentos/${this.id}/encerrar`, { versao: this.#fila.versao, pin, ...(servico && { tipo_id: servico }) }, { repete: true }).catch((e: unknown) => {
+    const r = await pede<{ valeu_o_marcado?: string | null; digital?: boolean; aviso_certificado?: string | null }>('POST', `/atendimentos/${this.id}/encerrar`, { versao: this.#fila.versao, pin, ...(servico && { tipo_id: servico }) }, { repete: true }).catch((e: unknown) => {
       // Já estava encerrado: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho. Era o que a pessoa queria.
       if (ehErro(e, 'encerrado')) return null;
       throw e;
     });
+    if (r) this.caneta = { digital: r.digital === true, aviso: r.aviso_certificado ?? null };
     await this.recarrega();
     return r?.valeu_o_marcado ?? null;
   }

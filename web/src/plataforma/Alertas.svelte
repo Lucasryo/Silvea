@@ -50,7 +50,7 @@
     indo = false;
     return false;
   }
-  const muda = (i: Incidente, m: { assumir?: boolean; publico?: boolean; titulo?: string }, disse: string): Promise<boolean> => faz(() => pede('PATCH', `/plataforma/incidentes/${i.id}`, { versao: i.versao, ...m }, { repete: false }), disse);
+  const muda = (i: Incidente, m: { assumir?: boolean; vi?: boolean; publico?: boolean; titulo?: string }, disse: string): Promise<boolean> => faz(() => pede('PATCH', `/plataforma/incidentes/${i.id}`, { versao: i.versao, ...m }, { repete: false }), disse);
   /** Contar às clínicas pede o texto de fora: o título das regras é interno. */
   let conta = $state.raw<{ i: Incidente; de: Origem } | null>(null);
   let paraFora = $state('');
@@ -91,11 +91,11 @@
       {#if !vivos.length}<p class="calmo">Nada pede atenção agora.{#if v.contas.trinta}{' '}Em 30 dias, {plural(v.contas.trinta, 'incidente', 'incidentes')}{v.contas.graves ? `, ${plural(v.contas.graves, 'grave', 'graves')}` : ''}{v.contas.minutos ? `. Metade fechou em até ${plural(v.contas.minutos, 'minuto', 'minutos')}` : ''}.{/if}</p>{/if}
       {#each [vivos, fechados] as l, g (g)}{#if l.length}<section>{#if g}<h3>Já fecharam</h3>{/if}<ul>{#each l as i (i.id)}
         <li class={['inc sobe', { [i.nivel]: !i.fechou_em, sim: abre === i.id }]} id="inc-{i.id}">
-          <button class="alto" aria-expanded={abre === i.id} onclick={() => ((abre = abre === i.id ? null : i.id), (nota = ''), (situacao = i.notas[0]?.situacao ?? 'investigando'), (publica = i.publico))}><span class="cresce"><b>{i.erro ? tituloDe(i.erro) : i.titulo}</b><small>{i.erro ? i.titulo : i.texto}</small></span><span class="lado"><b>{i.fechou_em ? duracaoDe(i) : `há ${duracaoDe(i)}`}</b><small>{i.fechou_em ? quando(i.abriu_em) : i.assumido_por ? `Com ${i.assumido_por}` : 'Ninguém assumiu'}</small></span></button>
+          <button class="alto" aria-expanded={abre === i.id} onclick={() => ((abre = abre === i.id ? null : i.id), (nota = ''), (situacao = i.notas[0]?.situacao ?? 'investigando'), (publica = i.publico))}><span class="cresce"><b>{i.erro ? tituloDe(i.erro) : i.titulo}</b><small>{i.erro ? i.titulo : i.texto}</small></span><span class="lado"><b>{i.fechou_em ? duracaoDe(i) : `há ${duracaoDe(i)}`}</b><small>{i.fechou_em ? quando(i.abriu_em) : i.assumido_por ? `Com ${i.assumido_por}` : i.viu_por ? `${i.viu_por} viu` : i.viu_em ? 'Já viram' : 'Ninguém viu ainda'}</small></span></button>
           {#if abre === i.id}<div class="dentro">
               {#if i.erro}{const x = $derived(explica(i.erro))}<p class="diz">{x.efeito} {x.faz}</p><p class="apoio">{i.texto}</p>{#if x.ir}<p><a class="bt" href="#{x.ir.h}">{x.ir.t}</a></p>{/if}{/if}
               {#if manda || i.erro_id || i.recurso}<div class="linha quebra">
-                {#if manda && !i.fechou_em}<button class={['bt', { tinta: !i.assumido_por }]} disabled={indo} onclick={() => muda(i, { assumir: !i.assumido_por }, i.assumido_por ? 'Ninguém está com ele agora.' : 'Está com você.')}>{i.assumido_por ? 'Largar' : 'Assumir'}</button>{/if}
+                {#if manda && !i.fechou_em}<button class={['bt', { tinta: !i.assumido_por }]} disabled={indo} onclick={() => muda(i, { assumir: !i.assumido_por }, i.assumido_por ? 'Ninguém está com ele agora.' : 'Está com você.')}>{i.assumido_por ? 'Largar' : 'Assumir'}</button>{#if !i.viu_em}<button class="bt" disabled={indo} onclick={() => muda(i, { vi: true }, 'Anotado. Agora ele só lembra de 12 em 12 horas.')}>Já vi</button>{/if}{/if}
                 {#if i.erro_id}<a class="bt" href="#erros/{i.erro_id}">Abrir o erro</a>{/if}
                 {#if i.recurso}<a class="bt" href="#recursos/{i.recurso}">Abrir o recurso</a>{/if}
                 {#if manda}<button class="bt solto" disabled={indo} onclick={(e) => i.publico ? void muda(i, { publico: false }, 'Saiu da página de situação.') : ((paraFora = i.titulo_publico ?? (i.regra === 'manual' ? i.titulo : '')), (conta = { i, de: origemDe(e) }))}>{i.publico ? 'Tirar da página de situação' : 'Contar na página de situação'}</button>{/if}
@@ -103,6 +103,7 @@
               <ol class="fio">
                 {#if i.fechou_em}<li><time>{quando(i.fechou_em)}</time><b>Fechou{i.regra === 'manual' ? '' : ', o sinal sumiu'}</b></li>{/if}
                 {#each i.notas as n (n.id)}<li><time>{quando(n.quando)}</time><b>{SITUACOES[n.situacao]}{#if n.publico}<span class="etiqueta">As clínicas leem</span>{/if}</b><p>{n.texto}</p>{#if n.quem}<small>{n.quem}</small>{/if}</li>{/each}
+                {#if i.viu_em && i.viu_em !== i.assumido_em}<li><time>{quando(i.viu_em)}</time><b>{i.viu_por ?? 'Alguém'} viu</b></li>{/if}
                 {#if i.assumido_em}<li><time>{quando(i.assumido_em)}</time><b>{i.assumido_por} assumiu</b></li>{/if}
                 <li><time>{quando(i.abriu_em)}</time><b>Abriu{i.regra === 'manual' ? '' : ' sozinho'}</b></li>
               </ol>

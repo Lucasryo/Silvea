@@ -57,6 +57,17 @@ describe('Marcar numa hora já tocada', () => {
     expect(texto()).toContain('Consultório 1, uma vez só, sem recado');
     for (const c of ['Dia', 'Sala', 'Duração', 'Horas livres', 'Recado para a equipe, sem dado de saúde']) expect(tem(c), c).toBe(false);
   });
+  it('dia fechado se diz antes do toque, e o botão não marca', async () => {
+    const b = { id: 'b1', profissional_id: null, sala_id: null, inicio: instante('2027-01-06', 0, sessao.fuso), fim: instante('2027-01-07', 0, sessao.fuso), motivo: 'Feriado' };
+    agenda.bloqueios.set('b1', b);
+    await abre();
+    expect(texto()).toContain('Fechado: Feriado.');
+    expect(botao('Horário fechado').disabled).toBe(true);
+    agenda.bloqueios.set('b1', { ...b, profissional_id: 'davi' });
+    flushSync();
+    expect(texto()).not.toContain('Fechado');
+    agenda.bloqueios.clear();
+  });
   it('trocar o serviço muda o fim na linha', async () => {
     await abre();
     botao('Retorno').click();

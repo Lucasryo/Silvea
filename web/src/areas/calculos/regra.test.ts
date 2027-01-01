@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { entende, faltas } from '../../atendimento/evolucao';
+import { faltas } from '../../atendimento/evolucao';
+import { entende } from '../../atendimento/le';
 import { aindaVencidos, ditos, naMargemAsContas, oQueFalta, mesa, origem, paraGuardar, semBriga, semVencidos, valoresDitos, vence } from './regra';
 import type { Calculo, Falta, Usou } from './tipos';
 

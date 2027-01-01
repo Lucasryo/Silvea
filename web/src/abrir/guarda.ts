@@ -1,9 +1,10 @@
 import type { AreaId } from '../areas/tipos';
+import type { Respostas } from '../primeiro/respostas';
 import { sha256 } from './conta';
 
 /** O que se escreve na abertura. Senha nunca entra aqui. */
-export interface Escrito { area: AreaId | null; plano: string | null; cupom: string; nome: string; slug: string; pessoa: string; atende: boolean; email: string; telefone: string }
-export const nada = (): Escrito => ({ area: null, plano: null, cupom: '', nome: '', slug: '', pessoa: '', atende: true, email: '', telefone: '' });
+export interface Escrito extends Respostas { area: AreaId | null; plano: string | null; cupom: string; nome: string; slug: string; pessoa: string; atende: boolean; email: string; telefone: string }
+export const nada = (): Escrito => ({ area: null, plano: null, cupom: '', nome: '', slug: '', pessoa: '', atende: true, email: '', telefone: '', com: null, recebe: null, vem: null });
 interface NaAba { segredo?: string; busca?: string; f?: Partial<Escrito> }
 export interface JaCriada { slug: string; nome: string }
 
@@ -48,7 +49,7 @@ export function doAparelho(segredo: string, agora = Date.now()): Partial<Escrito
 }
 export function guardaNoAparelho(segredo: string, f: Escrito, agora = Date.now()): void {
   const { email: _e, telefone: _t, ...resto } = f;
-  poe(() => localStorage, APARELHO, resto.nome.trim() || resto.pessoa.trim() ? { de: marca(segredo), em: agora, f: resto } : null);
+  poe(() => localStorage, APARELHO, resto.nome.trim() || resto.pessoa.trim() || resto.com ? { de: marca(segredo), em: agora, f: resto } : null);
 }
 export const esqueceRascunho = (): void => poe(() => localStorage, APARELHO, null);
 

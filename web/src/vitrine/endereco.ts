@@ -30,3 +30,15 @@ export function enderecoDe(texto: string, base: string): string {
   const so = host.endsWith(casa) ? host.slice(0, -casa.length) : host;
   return so.includes('.') ? doNome(so) : so.replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 40);
 }
+
+/** Leva à clínica escrita na janela de entrar, ou diz ali mesmo o que falta. */
+export function entra(base: string): void {
+  const campo = document.querySelector<HTMLInputElement>('#slug')!;
+  const slug = enderecoDe(campo.value, base);
+  if (slug) return location.assign(`${location.protocol}//${slug}.${base}/`);
+  const diz = document.querySelector('#diz-slug')!;
+  diz.textContent = campo.value.includes('@') ? 'Aqui vai o endereço da clínica. Só lembra do e-mail? Toque em Não lembro o endereço.' : 'Escreva o endereço da clínica. Está no link que ela mandou para você entrar.';
+  diz.classList.add('ruim');
+  campo.setAttribute('aria-invalid', 'true');
+  campo.focus();
+}

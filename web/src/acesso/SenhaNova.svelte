@@ -20,7 +20,7 @@
   let ver = $state(false);
   let erro = $state('');
   let indo = $state(false);
-  const falta = $derived(faltaNaSenha(nova, '', ''));
+  const falta = $derived(faltaNaSenha(nova, '', '', [clinica.nome]));
   async function guarda(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     if (indo || falta) return;

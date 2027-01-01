@@ -53,7 +53,7 @@
     </form>
   {/if}
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-  {#if f.v.itens.length}<ul>{#each f.v.itens as c (c.id)}<li><span class="cresce"><b>{nome(c)}</b><small>{c.mostra === 'ocupado' ? 'Mostra só Ocupado' : 'Mostra as iniciais'}. {c.lido_em ? `Lido ${quando(c.lido_em)}` : 'Nenhum calendário leu ainda'}.</small></span>{#if apaga === c.id}<button class="bt critico" disabled={indo} onclick={() => vai(async () => { await pede('DELETE', `/ligacoes/calendarios/${c.id}`, undefined, { repete: false }); if (feito?.id === c.id) feito = null; apaga = null; avisos.mostra('Endereço apagado. Quem o tinha já não vê a agenda.'); })}>Apagar mesmo</button><button class="bt" onclick={() => (apaga = null)}>Deixar</button>{:else}<button class="bt solto" onclick={() => (apaga = c.id)}>Apagar</button>{/if}</li>{/each}</ul>{/if}
+  {#if f.v.itens.length}<ul>{#each f.v.itens as c (c.id)}<li><span class="cresce"><b>{nome(c)}</b><small>{#if c.quem_ativo === false}Parado: {c.quem} saiu da equipe. {/if}{c.mostra === 'ocupado' ? 'Mostra só Ocupado' : 'Mostra as iniciais'}. {c.lido_em ? `Lido ${quando(c.lido_em)}` : 'Nenhum calendário leu ainda'}.</small></span>{#if apaga === c.id}<button class="bt critico" disabled={indo} onclick={() => vai(async () => { await pede('DELETE', `/ligacoes/calendarios/${c.id}`, undefined, { repete: false }); if (feito?.id === c.id) feito = null; apaga = null; avisos.mostra('Endereço apagado. Quem o tinha já não vê a agenda.'); })}>Apagar mesmo</button><button class="bt" onclick={() => (apaga = null)}>Deixar</button>{:else}<button class="bt solto" onclick={() => (apaga = c.id)}>Apagar</button>{/if}</li>{/each}</ul>{/if}
 {/if}
 
 <style>

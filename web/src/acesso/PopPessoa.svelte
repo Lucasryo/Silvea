@@ -16,10 +16,11 @@
   import { DIZ_CARGO, podeDeixar, senhaNova } from './permissoes';
 
   /** Pessoa nova em três respostas. No fim, um recado pronto com o que ela precisa para entrar. */
-  const { de, onfecha, onpronto }: { de: Origem; onfecha: () => void; onpronto: (p: PessoaDaEquipe) => void } = $props();
+  const { de, onfecha, onpronto, comeca = null }: { de: Origem; /** O cargo que já vem escolhido. */ comeca?: Cargo | null; onfecha: () => void; onpronto: (p: PessoaDaEquipe) => void } = $props();
   let nome = $state('');
   let email = $state('');
-  let cargo = $state<Cargo | null>(null);
+  // svelte-ignore state_referenced_locally
+  let cargo = $state<Cargo | null>(comeca);
   const senha = senhaNova();
   let erro = $state('');
   /** O plano encheu, e quem está aqui pode resolver. */
@@ -37,6 +38,8 @@
     try {
       pronta = await pede<PessoaDaEquipe>('POST', '/equipe', { id, nome: nome.trim(), email: email.trim(), cargo, senha }, { repete: true });
       onpronto(pronta);
+      // Quem trabalhava só agora tem equipe: o menu ganha a recepção e os recados.
+      if (pal.sozinho) void sessao.abre();
     } catch (x) {
       erro = recado(x);
       aumenta = podeAumentar(x);

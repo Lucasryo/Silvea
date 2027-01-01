@@ -8,6 +8,8 @@
   import Faixa from '../pecas/novas/Faixa.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Vazio from '../pecas/Vazio.svelte';
+  import { zap } from './abertura';
+  import { mensagemDe, paradaDe, respostasDe } from './recado';
   import { MARCOS, ORDEM_MARCOS, paradaEm, type Implantacao } from './empresa';
   import Espera from '../pecas/novas/Espera.svelte';
   import { Fonte } from '../nucleo/fonte.svelte';
@@ -21,12 +23,19 @@
   const { onclinica }: { onclinica: (id: Id) => void } = $props();
   const f = new Fonte<Implantacao>(() => '/plataforma/implantacao');
   const gente = new Fonte<{ itens: { id: Id; nome: string; ativo: boolean }[] }>(() => '/plataforma/equipe');
-  onMount(() => void Promise.all([f.olha(), gente.olha()]));
+  const eu = new Fonte<{ nome: string }>(() => '/plataforma/eu');
+  onMount(() => void Promise.all([f.olha(), gente.olha(), eu.olha()]));
   let so = $state('');
   let pop = $state.raw<{ id: Id; de: Origem } | null>(null);
+  /** A mensagem nasce pronta, e quem lê, ajusta e manda é gente. */
+  let recadoA = $state.raw<{ id: Id; de: Origem } | null>(null);
+  let texto = $state('');
   let indo = $state(false);
   const manda = $derived(posso('clientes'));
-  const todas = $derived([...(f.v?.itens ?? [])].sort((a, b) => b.dias - a.dias));
+  const ha = (x: Item): number => x.dentro?.parada_dias ?? x.dias;
+  /** Quem está parada há mais tempo vem primeiro. */
+  const todas = $derived([...(f.v?.itens ?? [])].sort((a, b) => ha(b) - ha(a)));
+  const paraQuem = $derived(todas.find((x) => x.clinica.id === recadoA?.id));
   const vistas = $derived(todas.filter((x) => !so || x.etapa === so));
   const param = (m: string): number => todas.filter((x) => paradaEm(x.feito) === m).length;
   const pior = $derived(Math.max(0, ...ORDEM_MARCOS.map(param)));
@@ -56,14 +65,17 @@
       <div class="linha-t alto" aria-hidden="true"><span>Clínica</span><div class="marcos">{#each ORDEM_MARCOS as m (m)}{const n = $derived(param(m))}<span class={{ pior: n && n === pior && pior > 1 }}>{MARCOS[m]}<small>{n ? plural(n, 'parada', 'paradas') : ''}</small></span>{/each}</div><span class="trava">O que trava</span></div>
       <ul>{#each vistas as x, i (x.clinica.id)}{const p = $derived(paradaEm(x.feito))}
         <li class="linha-t sobe" style:--i={i}>
-          <span class="quem"><button class="nome dedo" onclick={() => onclinica(x.clinica.id)}>{x.clinica.nome}</button><small>{x.dias ? plural(x.dias, 'dia', 'dias') : 'Chegou hoje'}, {etapa(x.etapa).toLowerCase()}</small></span>
+          <span class="quem"><button class="nome dedo" onclick={() => onclinica(x.clinica.id)}>{x.clinica.nome}</button><small>{respostasDe(x) || `${x.dias ? plural(x.dias, 'dia', 'dias') : 'Chegou hoje'}, ${etapa(x.etapa).toLowerCase()}`}</small></span>
           <div class="marcos" role="img" aria-label={ORDEM_MARCOS.map((m) => `${MARCOS[m]}: ${x.feito[m] ? 'feito' : m === p ? 'parou aqui' : 'falta'}`).join(', ')}>{#each ORDEM_MARCOS as m, k (m)}<span class={['ponto', { feito: x.feito[m], aqui: m === p, liga: k > 0, veio: k > 0 && x.feito[ORDEM_MARCOS[k - 1]!] && (x.feito[m] || m === p) }]}><i></i><em>{MARCOS[m]}</em></span>{/each}</div>
-          <span class="trava">{x.trava ?? (p ? 'Andando' : 'Tudo feito')}<small>{x.quem ? `Com ${x.quem.nome}` : 'Sem ninguém cuidando'}</small></span>
-          {#if manda}<button class="bt" onclick={(e) => (pop = { id: x.clinica.id, de: origemDe(e) })}>Mudar</button>{/if}
+          <span class={['trava', { parou: (x.dentro?.parada_dias ?? 0) >= 2 }]}><b>{paradaDe(x) || (x.trava ?? (p ? 'Andando' : 'Tudo feito'))}</b><small>{x.quem ? `Com ${x.quem.nome}` : 'Sem ninguém cuidando'}</small></span>
+          {#if manda}<span class="gestos"><button class="bt" onclick={(e) => { texto = mensagemDe(x, eu.v?.nome ?? ''); recadoA = { id: x.clinica.id, de: origemDe(e) }; }}>Mensagem</button><button class="bt solto" onclick={(e) => (pop = { id: x.clinica.id, de: origemDe(e) })}>Mudar</button></span>{/if}
         </li>{/each}</ul>
     </div>
   {/if}
 </div>
+{#if recadoA && paraQuem}{const x = $derived(paraQuem!)}<Pop capa="celular" titulo="Mensagem para {x.responsavel}" sub={[x.clinica.nome, x.telefone ?? 'sem telefone no contrato: escolha o contato no WhatsApp'].join(', ')} de={recadoA.de} tipo="centro" largura={460} onfecha={() => (recadoA = null)}>{#snippet children(fecha)}
+  <div class="pilha"><label class="campo"><span>Leia e ajuste antes de mandar</span><textarea class="entrada" rows="6" maxlength="1000" data-foco bind:value={texto}></textarea></label>
+  <a class="bt tinta todo" href={zap(texto, x.telefone ?? undefined)} target="_blank" rel="noopener" onclick={fecha}>Abrir no WhatsApp</a></div>{/snippet}</Pop>{/if}
 {#if pop && aberta}{const x = $derived(aberta!)}<Pop titulo={x.clinica.nome} sub={x.trava ?? ''} de={pop.de} largura={360} onfecha={() => (pop = null)}>{#snippet children(fecha)}
   <div class="pilha">
     <div class="campo"><span>Em que etapa está</span><div class="lista">{#each f.v!.etapas as e, i (e.id)}<button aria-pressed={e.id === x.etapa} data-foco={e.id === x.etapa || undefined} disabled={indo} onclick={() => { fecha(); if (e.id !== x.etapa) void muda(x, { etapa: e.id }, `${x.clinica.nome} está em ${e.nome.toLowerCase()}.`, { etapa: x.etapa }); }}><span class="n">{i + 1}</span>{e.nome}</button>{/each}</div></div>
@@ -87,7 +99,7 @@
   }
   .linha-t {
     display: grid;
-    grid-template-columns: minmax(150px, 1fr) minmax(420px, 2.4fr) minmax(190px, 1.3fr) 76px;
+    grid-template-columns: minmax(150px, 1fr) minmax(420px, 2.4fr) minmax(190px, 1.3fr) 118px;
     align-items: center;
     gap: 18px;
     min-height: 74px;
@@ -169,6 +181,23 @@
     width: 17px;
     height: 17px;
     border: 3px solid var(--tinta);
+  }
+  .trava b {
+    font-weight: 500;
+  }
+  .parou b {
+    color: var(--atencao);
+    font-weight: 600;
+  }
+  .gestos {
+    display: grid;
+    gap: 4px;
+  }
+  textarea {
+    height: auto;
+    padding-block: 10px;
+    line-height: 1.5;
+    resize: vertical;
   }
   .lista {
     display: grid;

@@ -152,7 +152,7 @@ export interface ClinicaDaPlataforma {
   /** O desconto que ainda vale. */
   desconto?: { valor: number; ate: Dia | null; motivo: string } | null;
   /** Se pagou o mês, o que ficou de meses antes e os chamados que esperam a Silvea. Sem `mes`, ainda não paga. */
-  em_dia?: { mes: { situacao: 'paga' | 'perdoada' | 'aberta'; em: Dia | null; vence: Dia } | null; sozinha: boolean; /** O cartão de quem assina não passou. */ recusou?: boolean; antes: { meses: number; valor: Centavos; desde: Dia } | null; chamados: number } | null;
+  em_dia?: { mes: { situacao: 'paga' | 'perdoada' | 'aberta'; em: Dia | null; vence: Dia } | null; sozinha: boolean; /** O cartão de quem assina não passou. */ recusou?: boolean; antes: { meses: number; valor: Centavos; desde: Dia } | null; chamados: number; /** O preço que sobe depois dos 30 dias de aviso. */ aumento?: { para: Centavos; em: Dia; avisados: number } | null } | null;
   responsavel: string;
   desde: Dia;
   usuarios: number;

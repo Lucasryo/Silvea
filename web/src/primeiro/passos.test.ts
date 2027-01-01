@@ -75,3 +75,16 @@ it('o papel só fica pronto com o registro de quem assina', () => {
   expect(feitas(com({ dados, semRegistro: true }))).toEqual([]);
   expect(diz('dados', com({ dados, semRegistro: true }))).toBe('Falta o seu registro');
 });
+const disse = (recebe: 'particular' | 'convenio' | 'os_dois', vem: 'agora' | 'sistema' = 'agora'): Partial<Casa> => ({ respostas: { com: 'secretaria', recebe, vem } });
+it('os passos nascem das respostas: convênio e outro sistema só para quem disse', () => {
+  const quais = (m: Partial<Casa>): string[] => etapas(com(m)).map((e) => e.v);
+  expect(quais(disse('particular'))).toEqual(['salas', 'precos', 'equipe', 'marcar', 'dados']);
+  expect(quais(disse('os_dois'))).toEqual(['salas', 'precos', 'convenio', 'equipe', 'marcar', 'dados']);
+  expect(quais(disse('convenio', 'sistema'))).toEqual(['trazer', 'salas', 'precos', 'convenio', 'equipe', 'marcar', 'dados']);
+  expect(proxima(com(disse('particular', 'sistema')))).toBe('trazer');
+});
+it('o convênio se marca sozinho, e paciente trazido não faz a equipe parecer pronta', () => {
+  expect(feitas(com({ ...disse('convenio'), convenio: true }))).toEqual(['convenio']);
+  const so = com({ ...disse('particular', 'sistema'), equipe: [pessoa()], atendem: [{ ...atende(), usuario: { id: 'd', nome: 'Marina Falcão' } }], pacientes: 40 });
+  expect(feitas(so)).toEqual(['trazer']);
+});

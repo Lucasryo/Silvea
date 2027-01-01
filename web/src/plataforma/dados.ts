@@ -177,6 +177,7 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
   switch (acao) {
     case 'mudou_papel': return `passou ${nome} de ${NOME_DO_PAPEL[x.de as string]} para ${NOME_DO_PAPEL[x.para as string]}`;
     case 'exportou': return `baixou ${PLANILHA[x.o_que as string] ?? 'uma planilha'}, com ${plural(x.linhas as number, 'linha', 'linhas')}`;
+    case 'conferiu_registro': return `${x.certo === null ? 'devolveu para a fila' : x.certo ? 'conferiu' : 'marcou que não confere'} o registro de ${nome}, ${x.registro}`;
     case 'encerrou_sessao': return `encerrou a sessão de ${nome}`;
     case 'encerrou_outras': return `saiu de ${plural(x.quantas as number, 'outro lugar', 'outros lugares')}`;
     case 'criou_chave': return `criou a chave ${nome}, que lê ${lista((x.alcance as string[]).map((a) => LIDAS[a] ?? a))}`;
@@ -188,6 +189,7 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
     case 'largou_erro': return `largou o erro ${titulo}`;
     case 'abriu_incidente': return `abriu o incidente ${titulo}${x.publico ? ' e contou às clínicas' : ''}`;
     case 'assumiu_incidente': return `assumiu o incidente ${titulo}`;
+    case 'viu_incidente': return `viu o incidente ${titulo}`;
     case 'largou_incidente': return `largou o incidente ${titulo}`;
     case 'publicou_incidente': return `pôs na página de situação o incidente ${titulo}`;
     case 'recolheu_incidente': return `tirou da página de situação o incidente ${titulo}`;
@@ -235,9 +237,23 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
     case 'mexeu_assinatura': {
       const [de, para] = [x.de, x.para] as (number | null | undefined)[];
       if (x.faz === 'leitura') return `marcou para ficar só para leitura, se não pagar${x.aviso ? `: ${x.aviso}` : ''}`;
+      if (x.faz === 'devolve') return `parou de cobrar e pediu a devolução de ${reais(x.valor as number)}: ${x.motivo}`;
+      if (x.faz === 'mantem') return 'desistiu do aumento, e o preço fica como está';
+      if (x.faz === 'visto') return x.olhar === 'encerrada' ? 'viu o pagamento que entrou depois de encerrada' : 'viu a mensalidade devolvida, e a cobrança segue';
       if (x.faz === 'valor') return `passou a cobrar ${para == null ? 'o valor do contrato' : reais(para)}${de == null ? '' : `, no lugar de ${reais(de)}`}`;
       return x.faz === 'desiste' ? 'desistiu de deixar só para leitura' : x.faz === 'cancela' ? 'parou de cobrar a assinatura' : 'conferiu a assinatura';
     }
+    case 'marcou_aumento': return `marcou o preço para passar de ${reais(x.de as number)} a ${reais(x.para as number)}, a partir de ${diaCurto(x.em as string)}`;
+    case 'preco_subiu': return `passou o preço de ${reais(x.de as number)} para ${reais(x.para as number)}, depois dos 30 dias de aviso`;
+    case 'parou_para_devolver': return 'parou de cobrar, antes de devolver';
+    case 'parou_encerrada': return 'parou de cobrar, porque a clínica está encerrada';
+    case 'parou_por_devolucao': return 'parou de cobrar, porque a mensalidade foi devolvida inteira';
+    case 'devolveu': return `devolveu ${reais(x.valor as number)} no cartão`;
+    case 'nao_devolveu': return `não conseguiu devolver ${reais(x.valor as number)}: ${x.porque}`;
+    case 'trocou_email_da_compra': return `trocou o e-mail da compra de ${x.de} para ${x.para}: ${x.motivo}`;
+    case 'escreveu_nota': return `${x.cancelada ? 'marcou como cancelada' : x.para ? 'escreveu' : 'tirou'} a nota ${x.para ?? x.de}, de ${MESES[Number((x.mes as string).slice(5, 7)) - 1]}`;
+    case 'soltou_endereco': return `soltou o endereço ${x.slug}, de uma clínica que nunca pagou`;
+    case 'apagou_interesse': return 'tirou um e-mail da lista de quem espera abrir';
     case 'trocou_plano': return trocouPlano(x as unknown as Troca);
     case 'assinatura_mudou': return mudouAssinatura(x.de, x.para);
     default: return null;

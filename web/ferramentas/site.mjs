@@ -13,7 +13,7 @@ import { ARTIGOS, ESCRITO } from './site-artigos.mjs';
 import { DESVIOS } from './site-desvios.mjs';
 import { SISTEMAS } from './site-sistemas.mjs';
 import { agora } from './site-agora.mjs';
-import { e, MOLDES, semMarca } from './site-planos.mjs';
+import { e, fecha, MOLDES, semMarca } from './site-planos.mjs';
 import { conversa } from '../src/vitrine/contato.ts';
 
 const le = (nome) => JSON.parse(readFileSync(new URL(`../src/vitrine/${nome}.json`, import.meta.url), 'utf8'));
@@ -66,12 +66,17 @@ const gota = (veio = '#fff') =>
 
 const abrir = (texto, classe = 'bt', area = '', plano = '') => `<a class="${classe}" href="/abrir/" data-abrir${area ? ` data-area="${area}"` : ''}${plano ? ` data-plano="${plano}"` : ''}>${texto}</a>`;
 const ASSINAR = agora('assinar');
+/** Diz se a profissão ainda não se assina. Vai na classe da página ou do cartão, e o estilo troca `so-aberta` por `so-fechada`. */
+const fechada = (area) => (area ? agora(fecha(area), 'html') : '');
+const AVISE = 'Avise quando abrir';
+/** O botão de uma página de profissão: assina, ou deixa o e-mail enquanto ela não está à venda. */
+const assinar = (area) => (area ? `${abrir(ASSINAR, 'bt so-aberta', area)}<button type="button" class="bt so-fechada" popovertarget="pop-avise">${AVISE}</button>` : abrir(ASSINAR));
 /**
  * O preço nunca está aqui: o servidor escreve o que está no painel antes de entregar a página. O texto que vai no HTML é o que
  * fica se o painel não responder, e aí `oferta.ts` ainda tenta. O lugar já tem a altura do preço, para a página não pular.
  */
 const partir = () => agora('partir', 'html');
-const garante = () => `<p class="garante">${partir()}<span>${GARANTIA} dias para pedir tudo de volta.</span></p>`;
+const garante = (area = '') => `<p class="garante${area ? ' so-aberta' : ''}">${partir()}<span>${GARANTIA} dias para pedir tudo de volta.</span></p>`;
 const conversar = (texto, classe = 'bt claro', clinica = '') => `<a class="${classe}" href="${conversa(agora('whatsapp'), clinica || null)}" target="_blank" rel="noreferrer">${texto}</a>`;
 
 const topo = () => `
@@ -86,7 +91,7 @@ const topo = () => `
         <a href="${casaDe('guias')}">Guias</a>
       </nav>
       <button type="button" class="entrar" popovertarget="pop-entrar">Entrar</button>
-      ${abrir(ASSINAR, 'bt so-largo')}
+      ${abrir(ASSINAR, 'bt so-largo so-aberta')}
       <button type="button" class="abre-menu" popovertarget="menu-celular">Menu</button>
     </header>
 
@@ -105,7 +110,7 @@ ${PROFISSOES.map((p) => `        <li><a href="${casaDe(p.caminho)}">${oficioNoMe
         <li><a href="${casaDe('guias')}">Guias</a></li>
         <li><a href="${BASE}#perguntas">Perguntas</a></li>
       </ul>
-      ${abrir(ASSINAR)}
+      ${abrir(ASSINAR, 'bt so-aberta')}
       <button type="button" class="bt claro" popovertarget="pop-entrar">Entrar na clínica</button>
       ${conversar('Conversar no WhatsApp', 'mais')}
     </div>
@@ -157,7 +162,21 @@ const rodape = () => `
 
 /** No celular, o botão acompanha a leitura. Some onde já há outro igual na tela. */
 const fixa = (area) => `
-    <aside class="fixa" aria-label="Assinar">${partir()}${abrir(ASSINAR, 'bt', area)}</aside>`;
+    <aside class="fixa" aria-label="Assinar">${area ? `<span class="partir so-fechada">Ainda não está à venda.</span><span class="so-aberta">${partir()}</span>` : partir()}${assinar(area)}</aside>`;
+
+/** Quem é de uma profissão que ainda não se assina deixa o e-mail. Fica só ele e a profissão, com o sim da pessoa. */
+const popAvise = (area) => `
+    <div id="pop-avise" class="pop pop-entrar" popover>
+      <h2>${AVISE}</h2>
+      <p>A Silvea para ${PROFISSOES.find((p) => p.area === area).fala} ainda não está à venda. Deixe o seu e-mail, e a gente escreve uma vez, no dia em que abrir.</p>
+      <form data-avise="${area}" novalidate>
+        <label for="avise-email">O seu e-mail</label>
+        <span class="endereco"><input id="avise-email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="200" required aria-describedby="diz-avise" /></span>
+        <label class="aceito"><input type="checkbox" name="aceito" required /><span>Aceito receber um e-mail da Silvea quando ela abrir para a minha profissão. Só isso, e por até um ano.</span></label>
+        <p id="diz-avise" class="diz-slug" role="status">Guardamos só o e-mail e a profissão. <a href="${casaDe('privacidade')}">Privacidade</a></p>
+        <button class="bt">Quero o aviso</button>
+      </form>
+    </div>`;
 
 const fim = (titulo, texto, area = '', clinica = '') => `
       <section class="fim">
@@ -165,8 +184,8 @@ const fim = (titulo, texto, area = '', clinica = '') => `
         <div>
           <h2>${titulo}</h2>
           <p>${texto}</p>
-          <p class="acoes">${abrir(ASSINAR, 'bt', area)}${conversar('Conversar antes', 'bt claro', clinica)}</p>
-          ${garante()}
+          <p class="acoes">${assinar(area)}${conversar('Conversar antes', 'bt claro', clinica)}</p>
+          ${garante(area)}
         </div>
       </section>`;
 
@@ -291,8 +310,8 @@ const garantia = () => `<div class="garantia" data-revela><p class="dias-g" aria
 const tabela = () => `<div class="rola">${agora('tabela', 'html')}</div>`;
 
 const galeria = () => `<ul class="galeria">${PROFISSOES.map((p) => `
-          <li data-revela><a href="${casaDe(p.caminho)}" class="a-${p.id}">
-            <b>${p.nome}</b><small>${p.tem[0][0]}</small>
+          <li data-revela class="${fechada(p.area)}"><a href="${casaDe(p.caminho)}" class="a-${p.id}">
+            <b>${p.nome}</b><small>${p.tem[0][0]}<span class="so-fechada">. Em breve</span></small>
             ${peca(p.area, `${p.tem[0][0]}, no sistema para ${p.fala}`, true)}
           </a></li>`).join('')}
         </ul>`;
@@ -338,8 +357,8 @@ const casa = (p = PROFISSOES[0], inteira = true) => {
   const desenho = pecas(p.casa);
   const bloco = (classe, qual, titulo, texto) => `<li class="${classe}" data-revela>${desenho[qual].replace('<div class="peca', '<div aria-hidden="true" class="peca')}<div><h3>${titulo}</h3><p>${texto}</p></div></li>`;
   const fecho = [
-    ['assina', 'Assinatura com certificado', `${p.casa.assina[2]} saem em PDF, com o seu PIN. Com o seu certificado A1, a assinatura já vai junto. Sem certificado, fica a linha para assinar à caneta.`],
-    ['convenio', 'Convênio sem dinheiro parado', 'Do feito ao pago, com o prazo de cada um e a carta para o que foi negado.'],
+    ['assina', 'Assinatura com certificado', `${p.casa.assina[2]} saem em PDF, com o seu PIN. Com o seu certificado A1, em arquivo, a assinatura já vai junto. Sem ele, fica a linha para assinar à caneta.`],
+    ['convenio', 'Convênio sem dinheiro parado', 'Do feito ao pago, com o prazo de cada um e a carta para o que foi negado. A guia continua indo pelo portal do convênio.'],
     ['volta', 'Errou? Volta', 'Toda ação se desfaz, ou avisa antes que não tem volta.'],
   ];
   return `<ul class="mosaico">
@@ -431,12 +450,12 @@ const pagina = ({ onde, titulo, descricao, classe, corpo, dados = [], migalhas =
     <link rel="stylesheet" href="/src/vitrine/dentro.css" />`}
     ${agora('oferta', 'html')}<script type="module" src="/src/vitrine/main.ts"></script>
   </head>
-  <body class="${classe}"${/^(inicio|profissao|sistema|assistente|planos-pag)/.test(classe) ? ' data-entrada' : ''}>${topo()}
+  <body class="${classe}${fechada(area)}"${/^(inicio|profissao|sistema|assistente|planos-pag)/.test(classe) ? ' data-entrada' : ''}>${topo()}
 
     <main id="conteudo">
 ${corpo}
     </main>
-${/legal|nada/.test(classe) ? '' : fixa(area)}${rodape()}
+${/legal|nada/.test(classe) ? '' : fixa(area)}${rodape()}${area ? popAvise(area) : ''}
   </body>
 </html>
 `;
@@ -451,7 +470,7 @@ const inicio = () => {
         <div class="fala">
           <h1>Você pede.<br />A Silvea faz.</h1>
           <p class="abre">O sistema para clínicas e consultórios com assistente próprio. Marca, responde, cobra e prepara os papéis. Você confere e volta para quem está na sua frente.</p>
-          <p class="acoes">${abrir(ASSINAR)}<a class="bt claro" href="${casaDe('assistente')}">Ver o que ela faz</a></p>
+          <p class="acoes"><a class="bt" href="/abrir/" data-abrir ${agora('so-uma', 'html')}>${ASSINAR}</a><a class="bt claro" href="${casaDe(PROFISSOES[0].caminho)}">Ver o sistema do médico</a></p>
           ${garante()}
         </div>
         ${demo(CENAS, true)}
@@ -463,7 +482,7 @@ const inicio = () => {
       </section>
 
       <section id="profissoes" class="quem">
-        <div class="cabeca"><h2>Dentista não usa sistema de médico.</h2><p>São dez profissões, cada uma com o próprio menu e as próprias ferramentas. Escolha a sua. O tamanho também muda: há um <a href="${casaDe('sistema-para-clinicas')}">sistema para clínicas</a> com equipe e um <a href="${casaDe('sistema-para-consultorios')}">sistema para consultórios</a> de quem atende sozinho.</p></div>
+        <div class="cabeca"><h2>Dentista não usa sistema de médico.</h2><p>Cada profissão tem o próprio menu e as próprias ferramentas. ${agora('vende')} O tamanho também muda: há um <a href="${casaDe('sistema-para-clinicas')}">sistema para clínicas</a> com equipe e um <a href="${casaDe('sistema-para-consultorios')}">sistema para consultórios</a> de quem atende sozinho.</p></div>
         ${galeria()}
       </section>
 
@@ -510,7 +529,7 @@ ${[0, 4, 5].map((i) => GARANTIAS[i]).map(([t, d]) => `          <li data-revela>
       </section>
 ${comeco()}
 ${perguntas(faq)}
-${fim('Comece pela agenda de amanhã.', 'Três telas, o pagamento, e a sua clínica está no ar.')}`;
+${fim('Comece pela agenda de amanhã.', 'Poucos minutos, o pagamento, e a sua clínica está no ar.')}`;
   return pagina({
     titulo: 'Silvea, sistema para clínicas e consultórios',
     descricao: 'Silvea, sistema para clínicas: agenda, prontuário, cobrança por Pix e um Assistente que marca e cobra. Um sistema para cada profissão.',
@@ -527,20 +546,20 @@ const comeco = () => `
         <ol class="passos">
           <li data-revela><h3>A sua profissão</h3><p>Um toque. O menu, a consulta e as palavras já vêm da sua área.</p></li>
           <li data-revela><h3>A sua clínica</h3><p>O plano, o seu nome e o da clínica. O endereço de entrada sai dele.</p></li>
-          <li data-revela><h3>O seu acesso</h3><p>E-mail, senha e o aceite dos termos. Sem CNPJ e sem registro nesta hora.</p></li>
-          <li data-revela><h3>O pagamento</h3><p>Com cartão, na página do Stripe. O valor aparece antes, e você volta com a clínica aberta.</p></li>
+          <li data-revela><h3>O seu acesso</h3><p>E-mail, senha e o aceite dos termos. O registro no conselho fica para depois de entrar.</p></li>
+          <li data-revela><h3>O pagamento</h3><p>Você diz o CPF ou o CNPJ e o endereço, para a nota, e paga com cartão na página do Stripe. O valor aparece antes.</p></li>
         </ol>
       </section>`;
 
 /** O topo das outras páginas: o texto no branco, e a paisagem ao lado com o que a página mostra. */
-const alto = ({ nome, classe = '', caminho = '', titulo, texto, acoes, cenas = null, aqui = false }) => `
+const alto = ({ nome, classe = '', caminho = '', titulo, texto, acoes, cenas = null, aqui = false, area = '' }) => `
       <section class="alto" data-palco>
         <div class="fala">
           ${caminho ? `<p class="caminho">${caminho}</p>` : ''}
           <h1>${titulo}</h1>
           <p class="abre">${texto}</p>
           <p class="acoes">${acoes}</p>
-          ${garante()}
+          ${garante(area)}
         </div>
         <div class="vista ${classe}">
           ${foto(nome, '', 'fundo', { primeiro: true, tamanhos: '(max-width: 620px) 136vw, (max-width: 900px) 160vw, 90vw' })}
@@ -554,7 +573,7 @@ const profissao = (p) => {
   const [titulo, descricao] = p.busca;
   const corpo = `${alto({
     nome: p.area, classe: `vt-${p.id}`, caminho: `<a href="${BASE}#profissoes">Profissões</a> / ${p.nome}`, titulo: p.titulo, texto: p.abre,
-    acoes: `${abrir(ASSINAR, 'bt', p.area)}${conversar('Conversar antes', 'bt claro', p.nome)}`,
+    area: p.area, acoes: `${assinar(p.area)}${conversar('Conversar antes', 'bt claro', p.nome)}`,
     cenas: p.cenas,
   })}
 
@@ -578,7 +597,7 @@ ${p.dia.map(([q, t, d]) => `          <li data-revela><span>${q}</span><h3>${t}<
         ${casa(p)}
       </section>
 
-      <section class="precos">
+      <section class="precos so-aberta">
         <div class="cabeca"><h2>Escolha pelo tamanho da equipe.</h2><p>Tudo o que é da ${p.fala} vem nos três. <a href="${casaDe('planos')}">Comparar linha por linha</a></p></div>
         ${planos()}
         ${garantia()}
@@ -588,7 +607,7 @@ ${SISTEMAS.filter((s) => s.area === p.area).map((s) => `
 ${perguntas(faq, `Perguntas de quem trabalha com ${p.fala}`)}
 ${guiasDe(guiasDa(p.area).slice(0, 4), 'Guias para o seu dia.', `<a class="mais" href="${casaDe('guias')}${ARTIGOS.some((a) => a.area === p.area) ? `#${p.id}` : ''}">Ver todos os guias</a>`)}
 ${outras(p.id)}
-${fim('Comece pela agenda de amanhã.', 'Duas telas, o pagamento, e o sistema já abre na sua profissão.', p.area, p.nome)}`;
+${fim('Comece pela agenda de amanhã.', 'O sistema já abre na sua profissão.', p.area, p.nome)}`;
   return pagina({
     onde: p.caminho, titulo, descricao, classe: `profissao p-${p.id}`, corpo, area: p.area, migalhas: [[p.nome, p.caminho]],
     dados: [app(p.caminho, descricao, p.nome, p.tem.map(([t]) => t)), faqDados(p.perguntas)],
@@ -606,7 +625,7 @@ const sistema = (s) => {
   const guias = (s.area ? GUIAS.filter((g) => g.areas?.includes(s.area)) : GUIAS.filter((g) => !g.areas)).slice(0, 4);
   const corpo = `${alto({
     nome: s.foto, titulo: s.titulo, texto: s.abre, cenas: s.cenas,
-    acoes: `${abrir(ASSINAR, 'bt', s.area ?? '')}${conversar('Conversar antes', 'bt claro', s.nome)}`,
+    area: s.area ?? '', acoes: `${assinar(s.area ?? '')}${conversar('Conversar antes', 'bt claro', s.nome)}`,
   })}
 ${s.partes.map(([t, parte, nota]) => `
       <section class="parte parte-${parte.tipo}">
@@ -762,7 +781,7 @@ const paginaGuia = (g) => {
           <nav aria-label="Nesta página"><h2>Nesta página</h2><ol>${g.partes.map(([t]) => `<li><a href="#${ancora(t)}">${t}</a></li>`).join('')}</ol></nav>
           <div class="texto">
 ${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n            ${h.replaceAll('{casa}', BASE)}`).join('\n')}
-            <aside><p>${g.aqui}${daArea ? ` <a href="${casaDe(daArea.caminho)}">${daArea.titulo}</a>.` : ''}</p>${abrir(ASSINAR, 'bt', g.area ?? '')}</aside>
+            <aside><p>${g.aqui}${daArea ? ` <a href="${casaDe(daArea.caminho)}">${daArea.titulo}</a>.` : ''}</p>${assinar(g.area ?? '')}</aside>
             <footer>
               ${g.fontes?.length ? `<h2 id="fontes">Fontes</h2>
               <ul>${g.fontes.map(([n, u]) => `<li><a href="${u}" rel="noreferrer" target="_blank">${n}</a></li>`).join('')}</ul>` : ''}
@@ -772,7 +791,7 @@ ${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n       
         </div>
       </article>
 ${guiasDe(irmas, 'Leia também')}
-${fim('Comece pela agenda de amanhã.', 'Três telas, o pagamento, e a sua clínica está no ar.')}`;
+${fim('Comece pela agenda de amanhã.', 'O sistema já abre na sua profissão.', g.area ?? '')}`;
   return pagina({
     onde, titulo: g.busca, descricao: g.descricao, classe: artigo ? 'guia-pag artigo' : 'guia-pag', corpo, area: g.area ?? '', guia: dia, migalhas: [['Guias', 'guias'], [g.nome, onde]],
     dados: [{

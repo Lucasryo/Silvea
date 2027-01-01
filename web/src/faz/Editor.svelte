@@ -56,7 +56,7 @@
       const o = c.opcoes?.find((x) => x.v === qual);
       const antes = c.v as Remedio | null;
       if (!o && !antes) return void (erro = 'Escolha qual deles.');
-      const v: Remedio = o ? { id: o.v, nome: o.t, unidade: o.sub ?? 'comprimido', tipo: o.tipo ?? 'simples', como: escrito.trim() } : { ...antes!, como: escrito.trim() };
+      const v: Remedio = o ? { id: o.v, nome: o.t, unidade: o.sub ?? 'comprimido', ...(o.tipo && { tipo: o.tipo }), como: escrito.trim() } : { ...antes!, como: escrito.trim() };
       return pronto(v, [v.nome, v.como].filter(Boolean).join(', '));
     }
   }

@@ -1,8 +1,7 @@
 <script lang="ts">
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaCheio, idadeDe } from '../nucleo/tempo';
-  import { telefone } from '../pacientes/telefone';
-  import { mesmo, type Parecida } from './parecida';
+  import { idadeDe } from '../nucleo/tempo';
+  import { distingue, mesmo, type Parecida } from './parecida';
   import Rosto from './Rosto.svelte';
 
   /** Antes de nascer uma ficha igual a outra: a que já existe aparece, e quem decide é a pessoa. */
@@ -22,8 +21,8 @@
         <Rosto nome={nome(p)} />
         <div class="cresce">
           <b>{nome(p)}</b>
-          <small>{[idadeDe(p, sessao.hoje), p.nascimento && `nascimento ${diaCheio(p.nascimento)}`].filter(Boolean).join(', ')}</small>
-          <small>{[p.telefone && telefone(p.telefone), p.convenio ?? 'particular'].filter(Boolean).join(', ')}</small>
+          <small>{[idadeDe(p, sessao.hoje), p.convenio ?? 'particular'].filter(Boolean).join(', ')}</small>
+          {#each distingue(p) as d (d)}<small>{d}</small>{/each}
           {#if p.por.length}<em>{mesmo(p.por)}</em>{/if}
         </div>
         <button type="button" class={['bt', { tinta: i === 0 }]} disabled={indo} aria-label="É esta: usar a ficha de {nome(p)}" onclick={() => onusa(p)}>É esta</button>

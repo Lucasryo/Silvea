@@ -104,6 +104,8 @@ export interface Lancamento {
   /** É o que sobrou daquela conta: crédito da pessoa. */
   credito_de?: Id | null;
   cancelado_motivo: string | null;
+  /** O mês do pagamento já fechou: em vez de cancelar, o dinheiro saiu neste dia. */
+  acerto?: { id: Id; dia: Dia; valor: Centavos } | null;
   versao: number;
 }
 export interface SomasCaixa { entrou: Centavos; saiu: Centavos; a_entrar: Centavos; a_sair: Centavos; taxas: Centavos }

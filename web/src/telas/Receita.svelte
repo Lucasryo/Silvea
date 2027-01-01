@@ -14,17 +14,18 @@
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import Escreve from '../receita/Escreve.svelte';
-  import { criaReceita } from '../receita/cria';
 
   const id = $derived(rota.pedacos[0] === 'receita' ? rota.pedacos[1] : undefined);
   let r = $state.raw<Receita | null>(null);
   let erro = $state('');
+  /** O que o texto da consulta disse e não ficou claro se entra nesta receita. */
+  let duvida = $state.raw<string[]>([]);
   let vez = $state(0);
   let abrindo = $state(false);
   const ORDEM = { atendimento: 0, chegou: 1, finalizado: 2, confirmado: 3, marcado: 4 } as Record<string, number>;
   let quem = $state.raw<{ p: { id: string; nome: string }; de: Origem } | null>(null);
   let campo = $state<HTMLElement>();
-  const comecaCom = (p: { id: string; nome: string }): Promise<void> => comeca({ paciente: { id: p.id, nome: p.nome }, atendimento_id: null, frases: [] });
+  const comecaCom = (p: { id: string; nome: string }): Promise<void> => comeca({ paciente: { id: p.id, nome: p.nome }, atendimento_id: null });
   const JA = { atendimento: { t: 'Com você agora', tom: 'cor' }, chegou: { t: pal.Espera, tom: 'cor' }, finalizado: { t: `${pal.Ato} encerrada`, tom: 'feito' }, confirmado: { t: 'Confirmou', tom: '' }, marcado: { t: 'A confirmar', tom: '' } } as Record<string, { t: string; tom: string }>;
   const deHoje = $derived(
     agenda
@@ -58,7 +59,8 @@
     abrindo = true;
     erro = '';
     try {
-      const n = await criaReceita(p);
+      const { receita: n, duvida: d } = await (await import('../receita/cria')).criaReceita(p);
+      duvida = d;
       r = n;
       rota.vai(`/receita/${n.id}`, true);
     } catch (e) {
@@ -68,7 +70,7 @@
   }
 </script>
 
-{#if r && r.id === id}{#key r.id}<Escreve inicial={r} />{/key}
+{#if r && r.id === id}{#key r.id}<Escreve inicial={r} {duvida} />{/key}
 {:else if erro && id}<Vazio titulo="Não abriu" texto={erro}><div class="linha"><button class="bt" onclick={() => rota.vai('/receita')}>Fazer outra</button><button class="bt tinta" onclick={() => vez++}>Tentar de novo</button></div></Vazio>
 {:else if id || abrindo}<p class="pagina apoio surge" role="status">Abrindo a receita</p>
 {:else if sessao.eu?.usuario.profissional_id}

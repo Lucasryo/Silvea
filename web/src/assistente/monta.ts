@@ -30,7 +30,7 @@ export function monta(faz: Faz, titulo: string, campos: Campo[], encaixe = false
   const pecas = ordem.flatMap(([antes, k]) => curtos.filter((c) => c.k === k).map((c) => ({ antes, c })));
   return { abre: encaixe ? 'Marcar encaixe,' : abre, pecas: [...pecas, ...curtos.filter((c) => !pecas.some((p) => p.c === c)).map((c) => ({ antes: LIGA[c.k] ?? '', c }))], textos };
 }
-const FALTA: Record<string, string> = { quem: 'quem?', prof: 'quem atende?', quando: 'quando?', horario: 'qual horário?', valor: 'quanto?', item: 'qual item?', dias: 'quantos dias?', motivo: 'por quê?', tipo: 'o que é?', para: 'quem?', dia: 'que dia?', minutos: 'quantos minutos?', exames: 'quais?', area: 'onde?' };
+const FALTA: Record<string, string> = { quem: 'quem?', prof: 'quem atende?', quando: 'quando?', horario: 'qual horário?', valor: 'quanto?', item: 'qual item?', dias: 'quantos dias?', motivo: 'quê?', tipo: 'o que é?', para: 'quem?', dia: 'que dia?', minutos: 'quantos minutos?', exames: 'quais?', area: 'onde?' };
 export const falta = (c: Campo): string => FALTA[c.k] ?? `${c.nome.toLowerCase()}?`;
 /** No meio da frase o dia não leva maiúscula. */
 export const mostra = (c: Campo): string => (c.v === null ? falta(c) : c.k === 'quando' || c.k === 'horario' ? c.t.charAt(0).toLowerCase() + c.t.slice(1) : c.t);

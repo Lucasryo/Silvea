@@ -5,6 +5,7 @@
   import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
+  import { dizAcerto } from './mes';
   import type { Origem } from '../pecas/lugar';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -26,9 +27,10 @@
     indo = true;
     erro = '';
     try {
-      await pede<Lancamento>('POST', `/caixa/${l.id}/cancelar`, { versao: l.versao, motivo: dito, ...(pin && { pin }), ...(vem && quais === 'seguintes' && { seguintes: true }) }, { repete: !pin });
+      const r = await pede<Lancamento>('POST', `/caixa/${l.id}/cancelar`, { versao: l.versao, motivo: dito, ...(pin && { pin }), ...(vem && quais === 'seguintes' && { seguintes: true }) }, { repete: !pin });
       fecha();
       onmudou();
+      if (r.acerto) return void avisos.mostra(dizAcerto(l.descricao, r.acerto.dia, reais(r.acerto.valor)));
       avisos.mostra(vem && quais === 'seguintes' ? `${l.descricao}: esta e as próximas saíram da previsão` : `${l.descricao}: cancelado. Fica na lista, riscado, com o motivo`);
     } catch (e) {
       if (ehErro(e, 'versao_antiga', 'passo_invalido')) onmudou();

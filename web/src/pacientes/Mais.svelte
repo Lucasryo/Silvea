@@ -20,8 +20,8 @@
     (
       [
         [sessao.pode('EditarAgenda') && sessao.tem('agendamento_online'), 'Mandar para marcar sozinho', 'marcar'],
-        [sessao.pode('Prescrever') && Boolean(sessao.sistema.receita), 'Fazer uma receita', () => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/receita'); }],
-        [sessao.pode('Prescrever') && Boolean(sessao.sistema.cuidado), 'Fazer uma prescrição', () => { pedidos.receita = { paciente: eu, atendimento_id: null, frases: [] }; rota.vai('/prescricao'); }],
+        [sessao.pode('Prescrever') && Boolean(sessao.sistema.receita), 'Fazer uma receita', () => { pedidos.receita = { paciente: eu, atendimento_id: null }; rota.vai('/receita'); }],
+        [sessao.pode('Prescrever') && Boolean(sessao.sistema.cuidado), 'Fazer uma prescrição', () => { pedidos.receita = { paciente: eu, atendimento_id: null }; rota.vai('/prescricao'); }],
         [fazDocumento.tem, 'Fazer um documento', () => rota.vai(`/documentos/novo?paciente=${p.id}`)],
         [sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro') || sessao.pode('VerFinanceiro'), 'Recibo para o imposto de renda', 'anual'],
         [sessao.tem('recados') && !pal.sozinho, 'Mandar recado à equipe', () => { pedidos.recado = eu; rota.vai('/interno'); }],
@@ -49,7 +49,7 @@
 {:else if q === 'anual'}{#await import('../recibos/PopAnual.svelte') then { default: PopAnual }}<PopAnual paciente={p.id} {nome} {de} {onfecha} />{/await}
 {:else if q === 'levar'}{#await import('./PopLevar.svelte') then { default: PopLevar }}<PopLevar id={p.id} {nome} {de} {onfecha} />{/await}
 {:else if q === 'mudou'}{#await import('../desfazer/Historia.svelte') then { default: Historia }}<Pop titulo="O que mudou" sub={nome} tipo="gaveta" largura={460} {de} {onfecha}>{#snippet children()}<Historia filtro="paciente_id={p.id}" vazio="Nada mudou nesta ficha ainda." />{/snippet}</Pop>{/await}
-{:else if q === 'marcar'}<PopLink assunto="agendar" id={p.id} {nome} {de} {onfecha} />
+{:else if q === 'marcar'}<PopLink assunto="agendar" id={p.id} paciente={p.id} {nome} {de} {onfecha} />
 {:else if q === 'papel'}{#await import('./PopFichas.svelte') then { default: PopFichas }}<PopFichas paciente={eu} {de} {onfecha} />{/await}
 {:else if q === 'obito'}{#await import('../areas/animal/PopObito.svelte') then { default: PopObito }}<PopObito paciente={p.id} {nome} {de} {onfecha} onpronto={() => void le<Paciente>(`/pacientes/${p.id}`).then(onmudou, () => {})} />{/await}
 {:else if q === 'viu'}{#await import('./PopQuemViu.svelte') then { default: PopQuemViu }}<PopQuemViu id={p.id} {nome} {de} {onfecha} />{/await}

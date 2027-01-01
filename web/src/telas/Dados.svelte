@@ -16,6 +16,8 @@
   import Chave from '../pix/Chave.svelte';
   import { pal } from '../areas/palavras.svelte';
   import { cpf, telefone } from '../pacientes/diz';
+  import { horaDe } from '../nucleo/tempo';
+  import PopHora from '../config/PopHora.svelte';
 
   /** Os dados da empresa em linhas, e ao lado o papel onde eles saem. Os dois se tocam para mudar. */
   let f = $state.raw<FichaBase | null>(null);
@@ -26,6 +28,16 @@
   onMount(() => void busca());
   const s = (k: string): string => (typeof f?.[k] === 'string' ? (f[k] as string) : '');
   const abre = (q: DaClinica, foca?: string) => (e: Event): void => void (pop = { q, foca, de: origemDe(e) });
+  let hora = $state.raw<Origem | null>(null);
+  /** O endereço diz uma hora e a clínica anda em outra: só se fala disso quando a pessoa acabou de mudar o endereço. */
+  let outra = $state(false);
+  function guardou(n: FichaBase, oQue: DaClinica): void {
+    f = n;
+    const k = n as unknown as { nome?: string; fuso_acertado?: boolean; outro_fuso?: string };
+    if (k.nome) sessao.veste({ ...clinica, nome: k.nome });
+    if (k.fuso_acertado) void le<{ fuso: string }>('/clinica/fuso').then((x) => sessao.veste({ ...clinica, fuso: x.fuso }), () => {});
+    if (oQue === 'lugar') outra = Boolean(k.outro_fuso);
+  }
   let papel = $state<'documento' | 'nota'>('documento');
   const faltam = $derived(f?.faltam[papel] ?? []);
   // O endereço pode existir numa linha só, de antes da ficha em partes.
@@ -55,6 +67,7 @@
             {#each g.v as x (x.nome)}
               <button class="dado" onclick={abre(x.q, x.foca)}><span class="nome">{x.nome}</span><span class={['cresce', { vazio: !x.valor }]}>{x.valor || 'Não informado'}</span>{#if x.falta}<span class="etiqueta atencao">{x.falta}</span>{/if}</button>
             {/each}
+            {#if g.t === 'Como a clínica aparece'}<button class="dado" onclick={(e) => (hora = origemDe(e))}><span class="nome">Hora</span><span class="cresce">Agora são {horaDe(new Date(sessao.agora).toISOString(), clinica.fuso)} na clínica</span>{#if outra}<span class="etiqueta atencao">O endereço é de outra hora</span>{/if}</button>{/if}
           </Grupo>
         {/each}
         <Chave nome={s('nome') || clinica.nome} cidade={s('cidade')} />
@@ -91,7 +104,8 @@
     </div>
   {/if}
 </div>
-{#if pop && f}{const b = $derived(DA_CLINICA[pop.q])}<PopCampos capa="empresa" titulo={b.nome} campos={b.campos} foca={pop.foca} ficha={f} faltam={[...f.faltam.documento!, ...f.faltam.nota!]} de={pop.de} onfecha={() => (pop = null)} onguarda={(m) => gravaComVolta('/clinica/dados', f!, m, `${b.nome}: guardado.`, (n) => { f = n; const k = n as unknown as { nome?: string }; if (k.nome) sessao.veste({ ...clinica, nome: k.nome }); })} />{/if}
+{#if pop && f}{const b = $derived(DA_CLINICA[pop.q])}<PopCampos capa="empresa" titulo={b.nome} campos={b.campos} foca={pop.foca} ficha={f} faltam={[...f.faltam.documento!, ...f.faltam.nota!]} de={pop.de} onfecha={() => (pop = null)} onguarda={(m) => gravaComVolta('/clinica/dados', f!, m, `${b.nome}: guardado.`, (n) => guardou(n, pop!.q))} />{/if}
+{#if hora}<PopHora de={hora} onfecha={() => (hora = null)} onpronto={() => (outra = false)} />{/if}
 
 <style>
   .duas {

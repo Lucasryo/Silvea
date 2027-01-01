@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { prova } from './nucleo/prova.svelte';
   import { pal } from './areas/palavras.svelte';
-  import type { Component, Snippet } from 'svelte';
+  import { onMount, type Component, type Snippet } from 'svelte';
   import { agenda } from './agenda/estado.svelte';
   import { comeca } from './atendimento/comeca.svelte';
   import { segueAgenda } from './agenda/segue.svelte';
@@ -21,6 +22,7 @@
   import type { Acao } from './menu/Busca.svelte';
   import Lateral from './menu/Lateral.svelte';
   import { lugaresDe } from './menu/lugares';
+  import { enxuto } from './primeiro/menuCurto.svelte';
   import { noAndroid } from './nucleo/noapp';
   import Icone from './pecas/Icone.svelte';
   import { origemDe, type Origem } from './pecas/lugar';
@@ -95,13 +97,13 @@
   const daBusca = $derived<Acao[]>([...acoes, { nome: 'Pedir ajuda à Silvea', busca: 'suporte socorro problema erro duvida falar atendente chamado', faz: () => ajuda.abre() }, ...(app.jeito ? [{ nome: 'Instalar a Silvea neste aparelho', busca: 'aplicativo app celular icone baixar', faz: () => abre('instalar') }] : [])]);
   const busca = $derived(sessao.tem('busca_geral'));
   /** No celular cabem poucos: o que passar vai para Mais, para o alvo não encolher. */
-  const noMenu = $derived(telas.filter((t) => t.dentro === undefined));
+  const noMenu = $derived(enxuto.telas(telas.filter((t) => t.dentro === undefined), atual?.dentro || atual?.raiz));
   const aqui = (t: Tela): 'page' | undefined => (t === atual || (atual?.dentro && atual.dentro === t.raiz) ? 'page' : undefined);
   const lugares = $derived(lugaresDe(noMenu));
   /** A conversa tem lugar próprio, acima do menu: não disputa vaga com as telas. */
   const assistente = $derived(telas.find((t) => t.raiz === 'assistente'));
   /** Onde o canto de baixo já tem botão próprio, ou a tela pede a página inteira, a gota fica só no menu. */
-  const SEM_GOTA = ['assistente', 'atendimento', 'interno', 'receita', 'prescricao', 'comecar', 'importar', 'arcada'];
+  const SEM_GOTA = ['assistente', 'atendimento', 'interno', 'receita', 'prescricao', 'comecar', 'ensaio', 'importar', 'arcada'];
   const comGota = $derived(Boolean(assistente && atual && !SEM_GOTA.includes(atual.raiz)));
   /** O lugar da tela aberta, quando ele tem mais de uma: o nome no alto vira a porta para as irmãs. */
   const lugar = $derived(lugares.find((l) => l.telas.length > 1 && atual && l.telas.includes(atual)));
@@ -127,6 +129,7 @@
   const longeDaConsulta = $derived(sessao.pode('ConfigurarModulos') && Boolean(atual) && !EM_CONSULTA.includes(atual!.raiz) && !pedidos.video && atual!.raiz !== 'meu-plano');
   const naoPagou = $derived(eu.assinatura?.situacao === 'atrasada' || eu.assinatura?.situacao === 'cancelada');
   const doPlano = $derived(longeDaConsulta && !clinica.suspensa && (naoPagou || Boolean(eu.teste?.perto && !eu.teste.avisada)));
+  onMount(() => enxuto.liga());
   $effect(() => comunicados.liga());
   $effect(() => (decideIa() ? pedemIa.liga() : undefined));
   // O desfazer vale no sistema inteiro. A gaveta e o cartão dele só carregam quando alguém pede.
@@ -177,6 +180,7 @@
   </header>
 
   <main id="tela" class={{ folga: comGota, grade: raiz === 'agenda' }} tabindex="-1" {@attach seguraFoco}>
+    {#if prova.quer || prova.confirma || eu.avisos || eu.prova === 'falta' || eu.prova === 'espera'}{#await import('./acesso/DaConta.svelte') then { default: DaConta }}<DaConta faixa={!EM_CONSULTA.includes(raiz ?? '') && !pedidos.video} />{/await}{/if}
     {#each comunicados.itens as c (c.id)}<p class="recado sem-papel surge" role="status"><b>Silvea</b><span class="cresce">{c.texto}</span><button class="bt solto" onclick={() => comunicados.vi(c.id)}>Entendi</button></p>{/each}
     {#if app.nova}<p class="recado sem-papel surge" role="status"><span class="cresce">Há uma versão nova da Silvea. Atualize quando terminar o que está fazendo.</span><button class="bt solto" onclick={() => location.reload()}>Atualizar</button></p>
     {:else if app.convida}<p class="recado sem-papel surge"><span class="cresce">Deixe a Silvea na tela inicial do celular, com ícone e tela cheia.</span><button class="bt solto" onclick={(e) => abre('instalar', e)}>Ver como</button><button class="bt solto so" aria-label="Agora não" onclick={() => app.dispensa()}><Icone nome="x" /></button></p>{/if}

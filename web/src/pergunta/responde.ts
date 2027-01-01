@@ -11,7 +11,7 @@ import type { Compromisso, Dia, Id, Profissional, TipoAtendimento } from '../nuc
 import type { ItemEstoque } from '../gestao/tipos';
 import type { Lancamento } from '../dinheiro/tipos';
 import { frase as fraseDo, TIPOS, type Retorno } from '../retorno/regra';
-import { entende, type Pedido, type Quando, type Tema } from './entende';
+import { AINDA_NAO, entende, type Pedido, type Quando, type Tema } from './entende';
 import type { DeQuem, Quem } from './quem';
 
 export interface Linha { id: string; nome: string; sub: string; valor?: string; vai?: () => void; /** Tocar responde a mesma pergunta, desta pessoa. */ quem?: Quem }
@@ -120,9 +120,13 @@ const FAZ: Record<Tema, (p: Pedido, de: DeQuem | null) => Promise<Resposta>> = {
   },
   async quem_vem(p) {
     const { v, prof, nota } = await daAgenda(p);
+    const um = p.quando.de === p.quando.ate;
+    if (AINDA_NAO.test(p.texto)) {
+      const n = v.filter((c) => c.situacao === 'marcado' || c.situacao === 'confirmado');
+      return { frase: n.length ? `${plural(n.length, 'pessoa ainda não chegou', 'pessoas ainda não chegaram')} ${p.quando.diz}${nota}.` : `Não falta chegar ninguém ${p.quando.diz}${nota}.`, sub: '', ...corta(n.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', ...noDia(p.quando) };
+    }
     const f = v.filter((c) => c.situacao !== 'cancelado' && c.situacao !== 'faltou');
     const falta = f.filter((c) => c.situacao === 'marcado').length;
-    const um = p.quando.de === p.quando.ate;
     return { frase: f.length ? `${plural(f.length, 'horário marcado', 'horários marcados')} ${p.quando.diz}${nota}.` : `Ninguém marcado ${p.quando.diz}${nota}.`, sub: falta ? `${plural(falta, 'ainda não confirmou', 'ainda não confirmaram')}.` : '', ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', ...noDia(p.quando) };
   },
   async esperando() {

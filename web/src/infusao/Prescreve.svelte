@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { naoTem } from '../atendimento/alergia';
+  import { naoConheco, naoTem } from '../atendimento/alergia';
   import { registraAlergia } from '../atendimento/alergia';
   import { alergiaContada, alergiasDe } from '../atendimento/linha';
   import PopAlergia from '../atendimento/PopAlergia.svelte';
@@ -79,7 +79,7 @@
       <p class="linha quebra apoio">{[idadeDe(d.paciente, sessao.hoje), `com ${d.profissional.nome}`].filter(Boolean).join(', ')}<span class="etiqueta">Rascunho</span></p>
     </div>
     {#if semLer === 'falhou' && !alergias}<button class="cartao carta alergia sobe" onclick={() => void ficha.le()}><Icone nome="alerta" /><span><b>Não deu para ler as alergias</b><small>Toque para tentar de novo</small></span></button>
-    {:else if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length || contada ? 'alerta' : perguntada ? 'certo' : 'duvida'} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{contada ? `Contou alergia a ${contada}. Toque para conferir` : alergias.length ? 'Confiro cada bolsa com ela, e o diluente também' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>{/if}
+    {:else if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length || contada ? 'alerta' : perguntada ? 'certo' : 'duvida'} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{contada ? `Contou alergia a ${contada}. Toque para conferir` : alergias.length ? naoConheco(alergias) || 'Confiro cada bolsa com ela, e o diluente também' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>{/if}
   </header>
   <div class="meio">
     <div class="esq">

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { diferenca, junta } from './conflito';
-import { barraEm, blocos, conteudo, entende, faltas, jaEsta, juntaParte, lacunas, pedacos, poeParte, proximaLacuna, remediosDitos, vazia } from './evolucao';
+import { barraEm, blocos, conteudo, faltas, jaEsta, juntaParte, lacunas, pedacos, poeParte, proximaLacuna, vazia } from './evolucao';
+import { entende, remediosDitos } from './le';
 
 const T = 'Queixa\nDor lombar voltou.\n\nExame\nPalpação lombar: ___\n\nConduta\nPeço radiografia lombar.\nRetorno em 30 dias.\n\nOrientações\n';
 

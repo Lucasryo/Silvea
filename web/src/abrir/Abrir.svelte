@@ -1,20 +1,22 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { completa, planoPara, sabida, type Respostas as AsTres } from '../primeiro/respostas';
+  import Respostas from '../primeiro/Respostas.svelte';
   import type { AreaId } from '../areas/tipos';
   import { ehErro, le, recado } from '../nucleo/api';
   import { primeiro } from '../nucleo/texto';
   import Gota from '../pecas/Gota.svelte';
+  import { WHATSAPP } from '../vitrine/contato';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import Nascendo from './Nascendo.svelte';
   import type Plano from './OPlano.svelte';
-  import { resolve } from './conta';
-  import { areaDoEndereco, cartoesDe, cupomDoEndereco, doSite, enderecoDe, entradaDe, faltaNaSenha, focoDe, fotoDe, jeitoDe, manda, planoDoEndereco, telefoneBonito, type Comeco, type CupomAberto, type Endereco, type Termos } from './dados';
+  import { areaDoEndereco, cartoesDe, cupomDoEndereco, doSite, enderecoDe, entradaDe, faltaNaSenha, focoDe, fotoDe, jeitoDe, manda, planoDoEndereco, type Comeco, type CupomAberto, type Endereco, type Termos } from './dados';
   import { doAparelho, esqueceCriada, esqueceRascunho, guardaNaAba, guardaNoAparelho, jaCriada, lembraCriada, naAba, nada, type Escrito } from './guarda';
 
-  /** A clínica nasce em três telas, e ao lado ela vai se formando com o que se escreve. O registro e o PIN ficam para depois de entrar. */
-  type Onde = 'area' | 'clinica' | 'acesso' | 'pedido' | 'pediu' | 'pronta';
-  const PASSOS: Onde[] = ['area', 'clinica', 'acesso'];
-  const NOMES: Partial<Record<Onde, string>> = { area: 'Profissão', clinica: 'Clínica', acesso: 'Acesso' };
+  /** A clínica nasce em quatro telas, e ao lado ela vai se formando com o que se escreve. O registro e o PIN ficam para depois de entrar. */
+  type Onde = 'area' | 'jeito' | 'clinica' | 'acesso' | 'pedido' | 'pediu' | 'pronta';
+  const PASSOS: Onde[] = ['area', 'jeito', 'clinica', 'acesso'];
+  const NOMES: Partial<Record<Onde, string>> = { area: 'Profissão', jeito: 'Seu dia', clinica: 'Clínica', acesso: 'Acesso' };
+  const NA_TELA: Partial<Record<Onde, string>> = { area: 'na escolha da profissão', jeito: 'nas três perguntas', clinica: 'nos dados da clínica', acesso: 'no e-mail e na senha' };
   /** O número que o painel conta. O 3 era de uma tela que não existe mais. */
   const DEGRAU: Partial<Record<Onde, number>> = { clinica: 2, acesso: 4 };
 
@@ -24,7 +26,6 @@
   let onde = $state<Onde>('area');
   let f = $state<Escrito>(nada());
   let senha = $state('');
-  let ve = $state(false);
   let aceito = $state(false);
   let lendo = $state<Origem | null>(null);
   let erro = $state('');
@@ -37,8 +38,12 @@
   /** O que se achou escrito de outro dia, e a clínica que já nasceu neste aparelho. */
   let voltou = $state(false);
   let criada = $state.raw(jaCriada());
+  /** Veio do site com uma profissão que a compra ainda não aceita. */
+  let quis = $state<AreaId | null>(null);
   let conta: Promise<number> | null = null;
   let titulo = $state<HTMLElement>();
+  /** As telas de escrever. */
+  let Depois = $state.raw<typeof import('./Depois.svelte').default>();
   /** Preço e cupom chegam logo depois da primeira pergunta: ninguém espera por eles para começar. */
   let OPlano = $state.raw<typeof Plano>();
   let cupom = $state.raw<CupomAberto | null>(null);
@@ -49,15 +54,25 @@
   const plano = $derived(c?.planos?.find((p) => p.id === f.plano) ?? c?.planos?.find((p) => p.id === c!.plano) ?? null);
   /** Quem escolhe o plano já disse se vem mais gente. */
   const jeito = $derived(c?.jeito ?? (plano ? (plano.ate === 1 ? 'sozinho' : 'equipe') : jeitoDe(f.area)));
+  const tres = $derived(sabida({ com: f.com, recebe: f.recebe, vem: f.vem }, c?.jeito ?? null));
   const atende = $derived(jeito === 'sozinho' || f.atende);
   /** Quem trabalha só costuma atender com o próprio nome: ele serve até a pessoa escrever outro. */
   const nome = $derived(f.nome.trim() || (jeito === 'sozinho' ? f.pessoa.trim() : ''));
-  const passos = $derived((c?.area ? PASSOS.slice(1) : PASSOS).slice(0, c?.porta === 'fila' ? 1 : 3));
+  const passos = $derived((c?.area ? PASSOS.slice(1) : PASSOS).slice(0, c?.porta === 'fila' ? 1 : PASSOS.length));
+  /** A conversa já começa dizendo em que tela a pessoa está. */
+  const zap = $derived((c?.whatsapp || WHATSAPP).replace(/\D/g, ''));
+  const falar = $derived(zap && onde !== 'pronta' ? `https://wa.me/${zap}?text=${encodeURIComponent(`Olá! Estou abrindo a minha clínica na Silvea, e parei ${NA_TELA[onde] ?? 'no começo'}. Podem me ajudar?`)}` : '');
   const n = $derived(c && c.porta !== 'fechada' ? passos.indexOf(onde) : -1);
+  /** A regra da senha é a do servidor, com a lista das comuns: desce só na tela que a pede. */
+  let falta = $state.raw(faltaNaSenha);
+  $effect(() => {
+    if (onde === 'acesso') void import('../acesso/senha').then((m) => void (falta = (s, e, n) => m.faltaNaSenha(s, '', e, n)), () => {});
+  });
   const serve = $derived<Record<Onde, boolean>>({
     area: !!f.area,
+    jeito: completa(tres),
     clinica: f.pessoa.trim().length > 1 && nome.length > 1 && !!end?.livre && end.slug === f.slug && !conferindo,
-    acesso: /^\S+@\S+$/.test(f.email.trim()) && !faltaNaSenha(senha, f.email.trim()) && aceito,
+    acesso: /^\S+@\S+$/.test(f.email.trim()) && !falta(senha, f.email.trim(), [f.pessoa, nome]) && aceito,
     pedido: f.pessoa.trim().length > 1 && f.nome.trim().length > 1 && f.telefone.replace(/\D/g, '').length >= 10,
     pediu: false,
     pronta: false,
@@ -80,16 +95,25 @@
       guardaNaAba({ ...g, segredo, busca });
     }
     try {
-      c = await manda<Comeco>('comeco', { convite: segredo || null }, true);
+      const r = await manda<Comeco>('comeco', { convite: segredo || null }, true);
+      // Uma profissão só não é pergunta.
+      c = { ...r, area: r.area ?? (r.areas?.length === 1 && r.porta !== 'fila' ? r.areas[0]!.id : null) };
     } catch (e) {
       vencido = ehErro(e, 'convite_nao_vale');
       if (vencido) guardaNaAba(null);
       return void (fora = recado(e));
     }
+    // Quase ninguém chega pedindo o que ainda não abriu: o nome de cada profissão só desce para quem pediu.
+    const pediu = new URLSearchParams(busca).get('area');
+    if (pediu && !segredo && !c.areas?.some((a) => a.id === pediu)) quis = await import('./aindanao').then((m) => m.aindaNao(busca, c!.areas ?? [], false), () => null);
+    // Recarregar leva à lista: quem veio pela página errada escolhe a profissão certa.
+    if (quis) guardaNaAba({ ...g, segredo, busca: '' });
+    if (quis || c.porta === 'fechada') return;
     if (c.teste_dias !== null) void import('./OPlano.svelte').then((m) => (OPlano = m.default), () => {});
-    if (c.enigma) conta = resolve(c.enigma.sal, c.enigma.bits);
+    void fazConta().catch(() => {});
+    void traz().catch(() => {});
     if (c.area) f.area = c.area;
-    onde = c.area ? 'clinica' : 'area';
+    onde = c.area ? 'jeito' : 'area';
     guarda = segredo;
     f.plano = planoDoEndereco(busca, c.planos ?? []) ?? f.plano;
     f.cupom = cupomDoEndereco(busca) || f.cupom;
@@ -97,8 +121,10 @@
     // Quem escolheu a profissão no site não escolhe de novo, e pode voltar para trocar. Quem voltou segue de onde parou.
     if (!c.area) {
       f.area = areaDoEndereco(busca, c.areas ?? []) ?? c.areas?.find((a) => a.id === f.area)?.id ?? null;
-      if (f.area) void vai(c.porta === 'fila' ? 'pedido' : 'clinica');
+      if (f.area) void vai(c.porta === 'fila' ? 'pedido' : 'jeito');
     }
+    // Quem já tinha respondido volta para o que estava escrevendo.
+    if (onde === 'jeito' && antes && completa(tres)) void vai('clinica');
     voltou = !!(antes?.nome || antes?.pessoa) && c.porta !== 'fila';
     if (nome) confere(0);
   });
@@ -110,7 +136,7 @@
     guardaNoAparelho(guarda, f);
   });
   function doZero(): void {
-    Object.assign(f, nada(), { area: c?.area ?? f.area, plano: f.plano, cupom: f.cupom });
+    Object.assign(f, nada(), { area: c?.area ?? f.area, plano: f.plano, cupom: f.cupom, ...tres });
     end = null;
     meu = trocaEnd = voltou = false;
   }
@@ -156,11 +182,31 @@
   }
   function escolhe(a: AreaId): void {
     f.area = a;
-    void vai(c?.porta === 'fila' ? 'pedido' : 'clinica');
+    void vai(c?.porta === 'fila' ? 'pedido' : 'jeito');
   }
+  /** Quem diz com quem trabalha já escolheu o tamanho do plano. */
+  function responde(r: AsTres): void {
+    if (r.com && r.com !== f.com) f.plano = planoPara(c?.planos ?? [], r.com, plano)?.id ?? f.plano;
+    Object.assign(f, r);
+  }
+  /** E quem troca o plano pelo tamanho troca a resposta junto. */
+  function trocaPlano(id: string): void {
+    const antes = plano, p = c?.planos?.find((x) => x.id === id);
+    f.plano = id;
+    if (f.com && p && antes && (p.ate === 1) !== (antes.ate === 1)) f.com = p.ate === 1 ? 'sozinho' : 'secretaria';
+  }
+  const ESCREVE: Onde[] = ['clinica', 'acesso', 'pedido'];
+  const traz = async (): Promise<void> => void (Depois ??= (await import('./Depois.svelte')).default);
   /** Cada tela é uma volta do navegador: o gesto de voltar do celular vai para a anterior, e não para fora. */
   async function vai(para: Onde, anota = true): Promise<void> {
     erro = '';
+    if (!Depois && ESCREVE.includes(para)) {
+      try {
+        await traz();
+      } catch {
+        return void (erro = 'A próxima tela não abriu. Confira a internet e toque de novo.');
+      }
+    }
     onde = para;
     if (anota) history.pushState({ onde: para }, '');
     const passo = DEGRAU[para];
@@ -171,8 +217,17 @@
   }
   function volta(e: PopStateEvent): void {
     if (!c || onde === 'pronta' || onde === 'pediu' || indo) return;
-    const para = (e.state as { onde?: Onde } | null)?.onde ?? (c.area ? 'clinica' : 'area');
+    const para = (e.state as { onde?: Onde } | null)?.onde ?? (c.area ? 'jeito' : 'area');
     void vai(para, false);
+  }
+  /** Começa junto com a tela e termina antes de mandar. Se o arquivo dela não veio, mandar tenta de novo. */
+  function fazConta(): Promise<number | null> {
+    if (!c?.enigma) return Promise.resolve(null);
+    const { sal, bits } = c.enigma;
+    return (conta ??= import('./conta').then((m) => m.resolve(sal, bits)).catch((x: unknown) => {
+      conta = null;
+      throw x;
+    }));
   }
   async function segue(e: SubmitEvent): Promise<void> {
     e.preventDefault();
@@ -189,7 +244,7 @@
     try {
       const r = await manda<{ slug: string; passe: string | null }>('criar', {
         visita: c!.visita, area: f.area, jeito, plano: plano?.id, cupom: c!.teste_dias === null ? null : f.cupom || null, nome: f.nome, slug: f.slug, pessoa: f.pessoa, atende,
-        email: f.email, senha, termos: c!.termos, conta: conta ? await conta : null,
+        email: f.email, senha, termos: c!.termos, chegada: completa(tres) ? tres : null, conta: await fazConta(),
       }, true);
       guarda = null;
       guardaNaAba(null);
@@ -222,7 +277,7 @@
   async function pedeEntrada(): Promise<void> {
     indo = true;
     try {
-      await manda('pedido', { visita: c!.visita, nome: f.pessoa, telefone: f.telefone, clinica: f.nome, area: f.area, plano: plano?.id, conta: conta ? await conta : null }, true);
+      await manda('pedido', { visita: c!.visita, nome: f.pessoa, telefone: f.telefone, clinica: f.nome, area: f.area, plano: plano?.id, conta: await fazConta() }, true);
       guarda = null;
       guardaNaAba(null);
       esqueceRascunho();
@@ -232,19 +287,15 @@
     }
     indo = false;
   }
-  function endereco(e: Event & { currentTarget: HTMLInputElement }): void {
-    const v = e.currentTarget.value.toLowerCase().normalize('NFD').replace(/[^a-z0-9-]/g, '');
-    e.currentTarget.value = f.slug = v;
-    meu = v !== '';
-    confere();
-  }
 </script>
 
 <svelte:window onpopstate={volta} />
 
 {#snippet voltar(para: Onde)}<button type="button" class="bt solto" onclick={() => ((history.state as { onde?: Onde } | null)?.onde ? history.back() : void vai(para, false))}>Voltar</button>{/snippet}
-{#snippet oPlano(i: number, fim = false)}{#if OPlano && c && plano}<OPlano {c} {plano} {fim} {i} {cupom} codigo={f.cupom} aviso={semCupom} onplano={(p) => (f.plano = p)} oncupom={poeCupom} />{/if}{/snippet}
+{#snippet oPlano(i: number, fim = false)}{#if OPlano && c && plano}<OPlano {c} {plano} {fim} {i} {cupom} codigo={f.cupom} aviso={semCupom} onplano={trocaPlano} oncupom={poeCupom} />{/if}{/snippet}
 {#snippet pergunta(t: string, p: string)}<div class="sobe"><h1 tabindex="-1" bind:this={titulo}>{t}</h1><p class="apoio">{p}</p></div>{/snippet}
+
+{#snippet depois()}{#if Depois && (onde === 'clinica' || onde === 'acesso' || onde === 'pedido')}<Depois {onde} bind:f {jeito} {nome} {end} {conferindo} bind:trocaEnd bind:meu bind:senha bind:aceito {erro} {falta} {oPlano} {confere} onler={(e) => (lendo = origemDe(e))} />{/if}{/snippet}
 
 <header class="alto">
   <a class="marca" href={doSite()}><Gota t={24} /><b>silvea</b></a>
@@ -254,25 +305,27 @@
     </ol>
     <span class="so-leitor" role="status">Passo {n + 1} de {passos.length}</span>
   {/if}
+  {#if c && falar}<a class="bt solto fala" href={falar} target="_blank" rel="noopener"><span class="longo">Falar com uma pessoa</span><span class="breve">Ajuda</span></a>{/if}
   <a class="bt solto sai" href={doSite()}>Voltar ao site</a>
 </header>
 
-{#if fora || c?.porta === 'fechada'}
+{#if fora || c?.porta === 'fechada' || quis}
   <main class="so">
     <img class="fundo" src={fotoDe(null, true)} alt="" />
     <div class="cartao sobe">
     <Gota t={44} />
-    <h1>{vencido ? 'Este convite não vale mais' : fora ? 'Este link não abriu' : 'A Silvea abre por convite'}</h1>
-    <p class="apoio">{vencido ? 'Ele venceu ou já foi usado. Peça outro a quem mandou.' : fora || 'Quem conversa com você na Silvea manda um link pelo WhatsApp. É por ele que a sua clínica nasce.'}</p>
+    {#if fora}<h1>{vencido ? 'Este convite não vale mais' : 'Este link não abriu'}</h1><p class="apoio">{vencido ? 'Ele venceu ou já foi usado. Peça outro a quem mandou.' : fora}</p>
+    {:else}{#await import('./AindaNao.svelte') then { default: AindaNao }}<AindaNao {quis} whatsapp={c?.whatsapp} />{:catch}<h1>Esta página não abriu</h1><p class="apoio">Confira a internet e atualize.</p>{/await}{/if}
     {#if fora && !vencido}<button class="bt" onclick={() => location.reload()}>Tentar de novo</button>{/if}
-    <a class="bt tinta" href={doSite()}>Conhecer a Silvea</a>
+    {#if quis && c?.porta !== 'fechada'}<button class="bt solto" onclick={() => location.reload()}>Minha profissão é outra</button>{/if}
+    <a class={['bt', fora ? 'tinta' : 'solto']} href={doSite()}>Conhecer a Silvea</a>
     </div>
   </main>
 {:else if c}
   <main class={['dupla', onde]}>
     <form onsubmit={segue} novalidate aria-busy={indo}>
       {#key onde}
-        {#if criada && (onde === 'area' || onde === 'clinica')}
+        {#if criada && (onde === 'area' || onde === 'jeito')}
           <!-- Quem parou no pagamento volta por aqui, sem lembrar do endereço. Do site, a profissão já vem escolhida e a primeira tela não aparece. -->
           <p class="recado surge" role="status"><span class="cresce">A {criada.nome} já foi criada neste aparelho.</span><a class="bt" href={entradaDe(criada.slug, null)}>Continuar nela</a><button type="button" class="bt solto" onclick={() => { esqueceCriada(); criada = null; }}>Abrir outra</button></p>
         {/if}
@@ -287,48 +340,19 @@
             {/each}
           </div>
           <p class="miudo">Já usa a Silvea? <a href="?achar">Achar o endereço da minha clínica</a></p>
+        {:else if onde === 'jeito'}
+          {@render pergunta('Como é o seu dia?', 'Três toques, e o primeiro dia já vem montado com o que é seu.')}
+          <div class="sobe" style:--i="1"><Respostas r={tres} jeito={c.jeito} onmuda={responde} onpronto={() => void vai('clinica')} /></div>
         {:else if onde === 'clinica'}
           {@render pergunta('A sua clínica', area?.texto ?? 'Dá para mudar tudo depois.')}
           {#if voltou}<p class="recado surge" role="status"><span class="cresce">O que você já tinha escrito está aqui.</span><button type="button" class="bt solto" onclick={doZero}>Começar do zero</button></p>{/if}
-          {@render oPlano(1)}
-          <label class="campo sobe" style:--i="2"><span>Seu nome</span><input class="entrada" data-foco maxlength="120" autocomplete="name" bind:value={f.pessoa} oninput={() => { if (!f.nome.trim()) confere(); }} /></label>
-          {#if jeito === 'equipe'}
-            <div class="escolha sobe" style:--i="3" role="radiogroup" aria-label="Você também atende?">
-              <button type="button" role="radio" class="pilula" aria-checked={f.atende} onclick={() => (f.atende = true)}>Também atendo</button>
-              <button type="button" role="radio" class="pilula" aria-checked={!f.atende} onclick={() => (f.atende = false)}>Só cuido da clínica</button>
-            </div>
-          {/if}
-          <div class="campo sobe" style:--i="4">
-            <label for="nome">{jeito === 'sozinho' ? 'Nome da clínica, se tiver um' : 'Nome da clínica'}</label>
-            <input id="nome" class="entrada" maxlength="80" autocomplete="organization" placeholder={nome} aria-describedby="diz-end" bind:value={f.nome} oninput={() => confere()} />
-            {#if trocaEnd}
-              <label class="rotulo" for="end">O endereço dela</label>
-              <span class={['juntos', { ruim: !!f.slug && !conferindo && end && !end.livre }]}><input id="end" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="diz-end" value={f.slug} oninput={endereco} {@attach (e) => { if (!erro) e.focus(); }} /><small>{enderecoDe('')}</small></span>
-            {/if}
-            <span id="diz-end" class={['diz', { ruim: end && !end.livre && !conferindo }]} role="status">
-              {#if nome.length < 2}O endereço para entrar todo dia sai do nome.
-              {:else if conferindo}Conferindo o endereço
-              {:else if end?.livre}{#if trocaEnd}Está livre. É por ele que você entra todo dia.{:else}Você entra por <b class="ende">{enderecoDe(f.slug)}</b>{/if}
-              {:else if end}{end.motivo}{#if end.sugestao}{' '}<button type="button" class="trecho" onclick={() => { f.slug = end!.sugestao!; meu = true; confere(0); }}>{end.sugestao}</button> está livre.{/if}{/if}
-              {#if !trocaEnd && nome.length > 1 && end && !conferindo}<button type="button" class="trecho" onclick={() => (trocaEnd = true)}>Trocar</button>{/if}
-            </span>
-          </div>
+          {@render depois()}
         {:else if onde === 'acesso'}
           {@render pergunta('Como você vai entrar?', c.teste_dias === 0 ? 'É a última tela antes do pagamento.' : 'É a última tela.')}
-          <label class="campo sobe" style:--i="1"><span>E-mail</span><input class="entrada" data-foco type="email" maxlength="200" autocomplete="username" autocapitalize="none" spellcheck="false" bind:value={f.email} /><span class="diz">Confira letra por letra. É por ele que você entra, e é nele que chega o endereço da clínica.</span></label>
-          <div class="campo sobe" style:--i="2">
-            <div class="linha larga"><label class="rotulo" for="senha">Senha</label><button type="button" class="ve" aria-pressed={ve} onclick={() => (ve = !ve)}>{ve ? 'Esconder' : 'Mostrar'}</button></div>
-            <input id="senha" class="entrada" type={ve ? 'text' : 'password'} maxlength="200" autocomplete="new-password" aria-describedby="diz-senha" bind:value={senha} />
-            <span id="diz-senha" class="diz" role="status">{senha ? faltaNaSenha(senha, f.email.trim()) || 'Serve.' : 'Pelo menos 10 letras. Uma frase curta é fácil de lembrar.'}</span>
-          </div>
-          {@render oPlano(3, true)}
-          <div class="aceite sobe" style:--i="4"><input id="aceito" type="checkbox" bind:checked={aceito} /><label for="aceito">Li e aceito os termos em nome da clínica.</label><button type="button" class="trecho" onclick={(e) => (lendo = origemDe(e))}>Ler os termos</button></div>
+          {@render depois()}
         {:else if onde === 'pedido'}
           {@render pergunta('Deixe o seu contato', 'Uma pessoa da Silvea lê e responde pelo WhatsApp com o seu link. Nada sai sozinho.')}
-          <label class="campo sobe" style:--i="1"><span>Seu nome</span><input class="entrada" data-foco maxlength="120" autocomplete="name" bind:value={f.pessoa} /></label>
-          <label class="campo sobe" style:--i="2"><span>Nome da clínica</span><input class="entrada" maxlength="80" autocomplete="organization" bind:value={f.nome} /></label>
-          <label class="campo sobe" style:--i="3"><span>WhatsApp, com DDD</span><input class="entrada" type="tel" inputmode="tel" autocomplete="tel-national" value={f.telefone} oninput={(e) => { f.telefone = telefoneBonito(e.currentTarget.value); e.currentTarget.value = f.telefone; }} /></label>
-          {@render oPlano(4)}
+          {@render depois()}
         {:else if onde === 'pediu'}
           {@render pergunta('Recebemos', `${primeiro(f.pessoa.trim())}, o link da ${f.nome.trim()} chega no seu WhatsApp quando alguém da Silvea aprovar. Pode fechar esta página.`)}
         {:else}
@@ -339,11 +363,11 @@
       {#if onde !== 'pediu' && onde !== 'pronta'}
         <div class="pe">
           {#if onde === 'pedido'}{@render voltar('area')}{:else if n > 0}{@render voltar(passos[n - 1]!)}{/if}
-          {#if onde !== 'area' || f.area}<button class="bt tinta" disabled={indo || !serve[onde]}>{#if indo}<span class="girando"></span>{onde === 'pedido' ? 'Mandando' : 'Montando a clínica'}{:else}{onde === 'acesso' ? (c.teste_dias === 0 ? 'Criar e ir para o pagamento' : 'Abrir a clínica') : onde === 'pedido' ? 'Pedir o link' : 'Continuar'}{/if}</button>{/if}
+          {#if onde === 'jeito' ? serve.jeito : onde !== 'area' || f.area}<button class="bt tinta" disabled={indo || !serve[onde]}>{#if indo}<span class="girando"></span>{onde === 'pedido' ? 'Mandando' : 'Montando a clínica'}{:else}{onde === 'acesso' ? (c.teste_dias === 0 ? 'Criar e ir para o pagamento' : 'Abrir a clínica') : onde === 'pedido' ? 'Pedir o link' : 'Continuar'}{/if}</button>{/if}
         </div>
       {/if}
     </form>
-    <Nascendo area={area} {jeito} {nome} endereco={nome && f.slug ? enderecoDe(f.slug) : ''} pessoa={onde === 'area' ? '' : f.pessoa.trim()} {atende} pronta={onde === 'pronta'} teste={c.teste_dias} plano={plano?.nome ?? ''} {onde} />
+    {#await import('./Nascendo.svelte')}<div class="lugar"></div>{:then { default: Nascendo }}<Nascendo area={area} {jeito} {nome} endereco={nome && f.slug ? enderecoDe(f.slug) : ''} pessoa={onde === 'area' ? '' : f.pessoa.trim()} {atende} pronta={onde === 'pronta'} teste={c.teste_dias} plano={plano?.nome ?? ''} {onde} tres={onde === 'jeito' && (f.com || f.recebe || f.vem) ? tres : null} respondido={onde !== 'jeito' || Boolean(f.com)} />{:catch}<div class="lugar"></div>{/await}
   </main>
 {:else}
   <main class="so espera" role="status"><Gota t={44} /><span class="so-leitor">Abrindo</span></main>
@@ -463,7 +487,8 @@
     width: min(100%, 520px);
     padding: 24px 0 40px;
   }
-  h1 {
+  h1,
+  .cartao :global(h1) {
     margin-bottom: 8px;
     font-family: Funnel, Inter, sans-serif;
     font-size: clamp(32px, 3.6vw, 46px);
@@ -523,75 +548,6 @@
   .recado .cresce {
     flex-basis: 220px;
   }
-  .ende {
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-  .escolha {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .escolha .pilula {
-    min-height: 40px;
-    padding: 0 15px;
-  }
-  .diz {
-    color: var(--tinta-2);
-    font-size: 13px;
-    font-weight: 400;
-  }
-  .diz.ruim {
-    color: var(--critico);
-  }
-  .juntos {
-    display: flex;
-    align-items: center;
-    min-height: var(--alvo-g);
-    border: 1px solid var(--linha-forte);
-    border-radius: var(--r);
-  }
-  .juntos:focus-within {
-    border-color: var(--tinta);
-    box-shadow: 0 0 0 3px rgb(249 181 43 / 0.35);
-  }
-  .juntos.ruim {
-    border-color: var(--critico);
-  }
-  .juntos input {
-    flex: 1;
-    width: 0;
-    min-width: 0;
-    align-self: stretch;
-    padding: 0 0 0 12px;
-    border: 0;
-    outline: 0;
-    background: none;
-  }
-  .juntos small {
-    padding: 0 12px 0 2px;
-    color: var(--tinta-2);
-    font-size: 13px;
-    white-space: nowrap;
-  }
-  .ve {
-    padding: 4px 0;
-    color: var(--tinta-2);
-    font-size: 13px;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .aceite {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 10px;
-  }
-  .aceite input {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--cor);
-  }
   .pe {
     display: flex;
     align-items: center;
@@ -608,9 +564,26 @@
     order: 1;
     min-height: 44px;
   }
+  .fala {
+    margin-left: auto;
+  }
+  .breve {
+    display: none;
+  }
+  /* Guarda o espaço da foto enquanto ela vem: no celular ela é uma faixa em cima da pergunta. */
   @media (max-width: 860px) {
+    .lugar {
+      height: 132px;
+    }
     .alto {
       gap: 12px;
+    }
+    .longo,
+    .fala + .sai {
+      display: none;
+    }
+    .breve {
+      display: inline;
     }
     /* A trilha cede o lugar: em 320 o link de voltar saía da tela. */
     .trilha {
@@ -620,6 +593,7 @@
     .trilha li {
       flex: 1;
       min-width: 0;
+      padding-top: 3px;
       font-size: 0;
     }
     .sai {

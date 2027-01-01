@@ -4,7 +4,7 @@
   import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { pasta } from '../agenda/pasta';
-  import { registraAlergia, soCuida } from '../atendimento/alergia';
+  import { naoConheco, registraAlergia, soCuida } from '../atendimento/alergia';
   import { comeca } from '../atendimento/comeca.svelte';
   import { le, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
@@ -182,7 +182,7 @@
     </div>
     <div class="avisos">
       {#if h.leuAlergias === 'falhou'}<button class="etiqueta atencao dedo" onclick={h.mostraAlergias}>Não deu para ver as alergias. Tentar de novo</button>
-      {:else if h.leuAlergias}<button class={['etiqueta dedo', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{/if}
+      {:else if h.leuAlergias}<button class={['etiqueta dedo', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{#if pal.receita && naoConheco(h.alergias)}<span class="etiqueta atencao">{naoConheco(h.alergias)}</span>{/if}{/if}
       {#if vencido}<button class="etiqueta critico dedo" onclick={() => { vaiAba('cadastro'); completa = 'convenio'; }}>Convênio venceu em {diaCheio(p.convenio_validade!)}</button>{/if}
     </div>
     <div class="acoes">

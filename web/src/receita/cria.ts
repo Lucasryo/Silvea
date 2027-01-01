@@ -1,23 +1,31 @@
+import { avisos } from '../nucleo/avisos.svelte';
+import { buscaDe, noCatalogo } from '../faz/remedio';
 import { le, pede } from '../nucleo/api';
 import { uuid7 } from '../nucleo/id';
 import type { ReceitaPedida } from '../nucleo/pedidos.svelte';
-import { semAcento } from '../nucleo/texto';
 import type { ItemReceita, Medicamento, Receita } from '../nucleo/tipos';
-import { doTexto, itemDe } from './leitura';
+import { itemDe } from './leitura';
+import { unidadeDita } from './unidade';
 
-/** A frase da evolução vira item. Só casa com o catálogo se o nome começar igual; senão fica como foi escrita. */
-async function itemDaFrase(frase: string): Promise<ItemReceita | null> {
-  const t = doTexto(frase);
-  if (!t) return null;
-  const b = semAcento(t.nome);
-  const { itens } = await le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(t.nome.split(' ')[0]!)}`).catch(() => ({ itens: [] }));
-  const igual = itens.filter((m) => semAcento(m.nome).startsWith(b));
-  // Dois tamanhos do mesmo remédio e a frase não disse qual: não escolhe pela pessoa.
-  const m = igual.length === 1 ? igual[0] : itens.find((x) => semAcento(x.nome) === b);
-  return itemDe(m ?? { id: null, nome: t.nome, unidade: 'comprimido', tipo: 'simples' }, t.como);
+/** O remédio dito vira item. Só casa com o catálogo quando é um só; senão fica como foi escrito, e o tipo quem diz é a pessoa. */
+export async function itemDito(x: { nome: string; como: string }): Promise<ItemReceita> {
+  const { itens } = await le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(buscaDe(x.nome))}`).catch(() => ({ itens: [] }));
+  const v = noCatalogo(x.nome, x.como, itens);
+  return itemDe(v.length === 1 ? v[0]! : { id: null, nome: x.nome, unidade: unidadeDita(x.como) }, x.como);
 }
-/** O rascunho da receita, já com o que foi escrito. Serve à tela Receitas e à receita dentro da consulta. */
-export async function criaReceita(p: ReceitaPedida): Promise<Receita> {
-  const itens = [...(p.itens ?? []), ...(await Promise.all(p.frases.map(itemDaFrase))).filter((x) => x !== null)];
-  return pede<Receita>('POST', '/receitas', { id: uuid7(), paciente_id: p.paciente.id, atendimento_id: p.atendimento_id, itens }, { repete: true });
+/**
+ * O rascunho da receita, já com o que foi escrito. Serve à tela Receitas e à receita dentro da consulta. `duvida` são os
+ * remédios ditos sem ficar claro se entram: a tela pergunta, e nenhum some calado.
+ */
+export async function criaReceita(p: ReceitaPedida): Promise<{ receita: Receita; duvida: string[] }> {
+  let ditos: { nome: string; como: string }[] = [], duvida: string[] = [];
+  if (p.texto?.trim()) {
+    const l = await import('../atendimento/le');
+    await l.prontos();
+    ({ itens: ditos, duvida } = l.leRemedios(p.texto));
+  }
+  const itens = [...(p.itens ?? []), ...(await Promise.all(ditos.map(itemDito)))];
+  const receita = await pede<Receita>('POST', '/receitas', { id: uuid7(), paciente_id: p.paciente.id, atendimento_id: p.atendimento_id, itens }, { repete: true });
+  avisos.naTela();
+  return { receita, duvida };
 }

@@ -19,9 +19,9 @@ const dois = [consulta, retorno];
 const marcou = (fechado: boolean, s = consulta): Servicos['marcado'] => ({ ...s, tipo_id: s.id, fechado });
 /** A janela de encerrar de Teresa, com o que o servidor já disse que pode ter sido feito. Nulo é que ainda não disse. */
 const tela = (servicos: Servicos | null, compromisso_id: string | null = null): string => {
-  const dados = { id: 'a1', compromisso_id, paciente: { id: 'teresa', nome: 'Teresa Prado' }, profissional: { id: 'marina' }, ajuda_ia: [], ajuda_ia_contada_em: null };
+  const dados = { id: 'a1', compromisso_id, paciente: { id: 'teresa', nome: 'Teresa Prado' }, profissional: { id: 'marina' }, ajuda_ia: [], ajuda_ia_contada_em: null, receitas: [], alergias: [], alergia_perguntada: null };
   const nada = (): void => {};
-  return render(Encerra, { props: { f: { dados, texto: 'Dor de garganta.', estado: 'salvo', servicos } as unknown as Ficha, nome: 'Teresa Prado', falta: [], nLacunas: 0, tratamentos: [], fecha: nada, onresolve: nada, onparte: nada, onguardou: nada } }).body;
+  return render(Encerra, { props: { f: { dados, texto: 'Dor de garganta.', estado: 'salvo', servicos } as unknown as Ficha, nome: 'Teresa Prado', falta: [], nLacunas: 0, tratamentos: [], fecha: nada, onresolve: nada, onparte: nada, onguardou: nada, onpapel: nada, onassinou: nada } }).body;
 };
 const pinFechado = (t: string): boolean => /<input[^>]*\sdisabled/.test(t);
 

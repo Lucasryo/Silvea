@@ -15,6 +15,12 @@ export interface Tela {
   dentro?: string;
   carrega: () => Promise<{ default: Component }>;
 }
+/** Quem vê a conta ou prepara a guia. Antes do primeiro convênio, só quem pode cadastrar, para ter por onde começar. */
+const comConvenio = (): boolean => {
+  const conta = sessao.pode('VerFaturamento') || sessao.pode('VerFinanceiro');
+  if (!sessao.eu?.convenios) return conta && sessao.pode('ConfigurarFaturamento');
+  return conta || sessao.pode('ReceberNoBalcao') || sessao.pode('GerenciarLotesTiss') || sessao.pode('EditarFinanceiro');
+};
 const configura = (): boolean => sessao.pode('ConfigurarModulos');
 export const TELAS: Tela[] = [
   { raiz: 'hoje', nome: 'Hoje', diz: 'O que espera por você agora, com o porquê.', pode: () => sessao.pode('VerAgenda'), carrega: () => import('../telas/Hoje.svelte') },
@@ -42,7 +48,7 @@ export const TELAS: Tela[] = [
   { raiz: 'custo', nome: 'Quanto custa abrir a porta', dentro: 'servicos', diz: 'O custo da casa por hora, quantos atendimentos pagam o mês e o preço que empata.', pode: () => sessao.pode('VerFinanceiro'), carrega: () => import('../telas/Custo.svelte') },
   { raiz: 'pacotes', nome: 'Pacotes', secao: 'Dinheiro', diz: 'Sessões vendidas por um preço só: quantas faltam, o que falta pagar e o que devolver se parar.', pode: () => sessao.tem('pacotes') && (sessao.pode('VenderPacote') || sessao.pode('VerFinanceiro')), carrega: () => import('../telas/Pacotes.svelte') },
   { raiz: 'planos', nome: 'Planos', secao: 'Dinheiro', diz: 'O plano que a clínica vende: quem está dentro, o que ainda pode usar e o que entra todo mês.', pode: () => sessao.tem('planos') && sessao.pode('VenderPacote'), carrega: () => import('../telas/Planos.svelte') },
-  { raiz: 'convenios', nome: 'Convênios', secao: 'Dinheiro', diz: 'O que cada convênio deve, o que falta enviar, o que negou e até quando dá para contestar.', pode: () => Boolean(sessao.eu?.convenios) && (sessao.pode('VerFaturamento') || sessao.pode('VerFinanceiro')), carrega: () => import('../telas/Convenios.svelte') },
+  { raiz: 'convenios', nome: 'Convênios', secao: 'Dinheiro', diz: 'O controle de cada convênio: a guia pronta para digitar, o que falta enviar, o que deve, o que negou e o prazo de contestar.', pode: comConvenio, carrega: () => import('../telas/Convenios.svelte') },
   { raiz: 'caixa', nome: 'Caixa', secao: 'Dinheiro', diz: 'O dinheiro do mês como um rio: o que entra, o que sai e o que falta confirmar.', pode: () => sessao.pode('VerFinanceiro'), carrega: () => import('../telas/Caixa.svelte') },
   { raiz: 'adiante', nome: 'Próximos 90 dias', dentro: 'caixa', diz: 'Em que dia vai faltar dinheiro e o que faria não faltar.', pode: () => sessao.tem('previsao_caixa') && sessao.pode('VerFinanceiro'), carrega: () => import('../telas/Adiante.svelte') },
   { raiz: 'devedores', nome: 'Quem deve', dentro: 'caixa', diz: 'Com quem falar hoje, o que já foi dito e o que ficou combinado.', pode: () => sessao.pode('VerFinanceiro'), carrega: () => import('../telas/Devedores.svelte') },
@@ -69,6 +75,7 @@ export const TELAS: Tela[] = [
   { raiz: 'meu-plano', nome: 'Meu plano', dentro: 'configuracoes', diz: 'A assinatura, o que o plano dá e quanto já foi usado.', pode: configura, carrega: () => import('../ligacoes/MeuPlano.svelte') },
   { raiz: 'ajuda', nome: 'Ajuda da Silvea', dentro: '', diz: 'O que você pediu e o que a Silvea respondeu.', pode: () => true, carrega: () => import('../ligacoes/Ajuda.svelte') },
   { raiz: 'comecar', nome: 'Primeiro dia', dentro: '', diz: 'Poucos passos até o primeiro horário marcado.', pode: () => configura() && sessao.pode('GerenciarUsuarios') && sessao.pode('EditarAgenda') && sessao.pode('EditarPaciente') && sessao.pode('ConfigurarFaturamento'), carrega: () => import('../telas/Comecar.svelte') },
+  { raiz: 'ensaio', nome: 'Consulta de ensaio', dentro: '', diz: 'Uma consulta inteira com alguém inventado. Nada fica gravado.', pode: () => sessao.pode('EditarProntuario') || sessao.pode('EditarAgenda'), carrega: () => import('../telas/Ensaio.svelte') },
   { raiz: 'conta', nome: 'Minha conta', dentro: '', pode: () => true, carrega: () => import('../telas/Conta.svelte') },
 ];
 

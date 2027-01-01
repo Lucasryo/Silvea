@@ -12,18 +12,29 @@
   import Pop from '../pecas/Pop.svelte';
   import { enviados } from './enviados.svelte';
   import { doNome, type Anexo, type TipoAnexo } from './exames';
+  import { reduz } from './reduz';
 
   /** O arquivo já chega com nome, tipo e data lidos do próprio nome. A pessoa confere e manda. */
   interface Props { id: Id; nome: string; arquivos: File[]; tipo?: TipoAnexo | undefined; de: Origem; onfecha: () => void; onpronto: () => void }
   const { id, nome, arquivos, tipo, de, onfecha, onpronto }: Props = $props();
   const TETO = 15 * 1024 * 1024;
-  const serve = (a: File): string => (a.size > TETO ? 'Passa de 15 MB. Diminua e envie de novo.' : /\.(pdf|jpe?g|png|webp)$/i.test(a.name) ? '' : 'Só entra PDF, JPG, PNG ou WebP.');
+  const grande = (a: File): string => (a.size > TETO ? 'Passa de 15 MB. Diminua e envie de novo.' : '');
+  const serve = (a: File): string => (/\.(pdf|jpe?g|png|webp)$/i.test(a.name) ? '' : 'Só entra PDF, JPG, PNG ou WebP.');
   // svelte-ignore state_referenced_locally
   const l = $state(arquivos.slice(0, 20).map((a) => {
     const imagem = /^image\//.test(a.type);
     const lido = doNome(a.name, imagem, sessao.hoje);
-    return { id: uuid7(), a, url: imagem ? URL.createObjectURL(a) : '', titulo: lido.titulo, tipo: tipo ?? lido.tipo, feito_em: lido.feito_em as string, andou: 0, foi: false, erro: serve(a), fora: Boolean(serve(a)) };
+    return { id: uuid7(), a, url: imagem ? URL.createObjectURL(a) : '', titulo: lido.titulo, tipo: tipo ?? lido.tipo, feito_em: lido.feito_em as string, andou: 0, foi: false, erro: serve(a), fora: Boolean(serve(a)), cabe: null as File | null };
   }));
+  // Começa logo, enquanto a pessoa escreve o nome: no toque em Guardar a foto já está pronta para subir. Uma por vez, pela memória.
+  const prontas = (async () => {
+    for (const x of l) {
+      if (x.fora) continue;
+      const f = await reduz(x.a);
+      const erro = grande(f);
+      Object.assign(x, { cabe: f, erro, fora: Boolean(erro) });
+    }
+  })();
   onDestroy(() => l.forEach((x) => x.url && URL.revokeObjectURL(x.url)));
   let indo = $state(false);
   const vao = $derived(l.filter((x) => !x.fora && !x.foi));
@@ -44,10 +55,11 @@
     indo = true;
     const foram: Anexo[] = [];
     // Um de cada vez: na internet da clínica, dois juntos demoram mais que dois seguidos.
+    await prontas;
     for (const x of [...vao]) {
       x.erro = '';
       try {
-        foram.push(await envia<Anexo>(`/pacientes/${id}/anexos/enviar${busca({ tipo: x.tipo, titulo: x.titulo.trim(), feito_em: x.feito_em, id: x.id })}`, x.a, (p) => (x.andou = p)));
+        foram.push(await envia<Anexo>(`/pacientes/${id}/anexos/enviar${busca({ tipo: x.tipo, titulo: x.titulo.trim(), feito_em: x.feito_em, id: x.id })}`, x.cabe ?? x.a, (p) => (x.andou = p)));
         x.foi = true;
       } catch (r) {
         x.erro = recado(r);
@@ -71,7 +83,7 @@
           <span class="nivel" style:transform="scaleX({x.foi ? 1 : x.andou})"></span>
           <span class="mini">{#if x.url}<img src={x.url} alt="" />{:else}<Icone nome="documento" />{/if}</span>
           <div class="cresce">
-            <p class="miudo corta">{x.a.name}, {tamanho(x.a.size)}</p>
+            <p class="miudo corta">{x.a.name}, {tamanho(x.a.size)}{x.cabe && x.cabe.size < x.a.size ? `, vai com ${tamanho(x.cabe.size)}` : ''}</p>
             {#if x.fora}<p class="erro">{x.erro}</p>
             {:else if x.foi}<p class="certo">Guardado</p>
             {:else}

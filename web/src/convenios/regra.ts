@@ -140,7 +140,7 @@ export function lugarNo(dia: Dia, de: Dia, ate: Dia): number {
 /** O servidor troca a ficha inteira: cada tela manda o que mudou por cima do que já estava. */
 export const corpoFicha = (f: Ficha, muda: Partial<Ficha> = {}): Record<string, unknown> => {
   const x = { ...f, ...muda };
-  return { versao: f.versao, tambem: x.tambem, contato: x.contato, dia_entrega: x.dia_entrega, enviar_em: x.enviar_em, contestar_em: x.contestar_em, responde_em: x.responde_em, paga_em: x.paga_em, dias_uteis: x.dias_uteis, cai_no_util: x.cai_no_util, contrato_em: x.contrato_em, observacao: x.observacao };
+  return { versao: f.versao, tambem: x.tambem, contato: x.contato, dia_entrega: x.dia_entrega, enviar_em: x.enviar_em, contestar_em: x.contestar_em, responde_em: x.responde_em, paga_em: x.paga_em, dias_uteis: x.dias_uteis, cai_no_util: x.cai_no_util, contrato_em: x.contrato_em, observacao: x.observacao, registro_ans: x.registro_ans, codigo_na_operadora: x.codigo_na_operadora, tipo_consulta: x.tipo_consulta, retencoes: x.retencoes };
 };
 /** A visita que ninguém cobrou por causa do nome solto espera: ligar o nome responde as duas perguntas. */
 export const semOsSoltos = (s: Solta[], v: AVincular[]): Solta[] => {

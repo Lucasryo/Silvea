@@ -2,13 +2,15 @@ import { mesFalado } from '../dinheiro/mes';
 import type { Mes } from '../dinheiro/tipos';
 import { reais } from '../nucleo/dinheiro';
 import { plural } from '../nucleo/texto';
-import type { Centavos, Dia } from '../nucleo/tipos';
+import type { Centavos, Dia, Instante } from '../nucleo/tipos';
 
 export interface Fatia { nome: string; quantos: number; entrou: Centavos; saiu: Centavos }
 export interface Falta { id: string; quantos: number; valor: Centavos | null }
 export interface Pasta {
   mes: Mes;
   corre: boolean;
+  /** O caixa deste mês está fechado: a pasta é a daquela hora. */
+  fechado?: { em: Instante; por: string | null } | null;
   entrou: Centavos;
   saiu: Centavos;
   taxas: Centavos;

@@ -57,7 +57,7 @@ export const deCem = (centesimos: number): number => Math.round(centesimos / 100
 
 export interface Implantacao {
   etapas: { id: string; nome: string }[];
-  itens: { clinica: Casa; etapa: string; desde: Instante; dias: number; quem: { id: Id; nome: string } | null; feito: Record<Marco, boolean>; trava: string | null; versao: number }[];
+  itens: { clinica: Casa; etapa: string; desde: Instante; dias: number; quem: { id: Id; nome: string } | null; feito: Record<Marco, boolean>; trava: string | null; versao: number; telefone: string | null; responsavel: string; /** O que a própria clínica conta: as três respostas, o passo de agora e há quantos dias ninguém mexe. */ dentro: { com: 'sozinho' | 'secretaria' | 'equipe' | null; recebe: 'particular' | 'convenio' | 'os_dois' | null; vem: 'agora' | 'sistema' | null; onde: string; falta: string; aberta: boolean; parada_dias: number | null } | null }[];
 }
 export type Marco = 'area' | 'equipe' | 'pacientes' | 'agenda' | 'primeiro_atendimento' | 'primeiro_recebimento';
 export const MARCOS: Record<Marco, string> = { area: 'Área', equipe: 'Equipe', pacientes: 'Pacientes', agenda: 'Agenda', primeiro_atendimento: 'Atendeu', primeiro_recebimento: 'Recebeu' };

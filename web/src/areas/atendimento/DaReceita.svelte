@@ -12,9 +12,10 @@
   import type { Vivo } from './vivo.svelte';
 
   /** A receita escrita dentro da consulta, com o peso do dia na mão para a conta da dose. */
-  interface Props { paciente: string; nome: string; atendimento: string; leitura: boolean; vivo: Vivo; frases: () => Promise<string[]>; onmudou: () => void; onsai: () => void }
-  const { paciente, nome, atendimento, leitura, vivo, frases, onmudou, onsai }: Props = $props();
+  interface Props { paciente: string; nome: string; atendimento: string; leitura: boolean; vivo: Vivo; texto: () => Promise<string>; onmudou: () => void; onsai: () => void }
+  const { paciente, nome, atendimento, leitura, vivo, texto, onmudou, onsai }: Props = $props();
   let r = $state.raw<Receita | null>(null);
+  let duvida = $state.raw<string[]>([]);
   let animal = $state.raw<Animal | null>(null);
   let erro = $state('');
   let indo = $state(false);
@@ -36,7 +37,7 @@
     indo = true;
     erro = '';
     try {
-      r = await criaReceita({ paciente: { id: paciente, nome }, atendimento_id: atendimento, frases: await frases() });
+      ({ receita: r, duvida } = await criaReceita({ paciente: { id: paciente, nome }, atendimento_id: atendimento, texto: await texto() }));
       onmudou();
     } catch (e) {
       erro = recado(e);
@@ -46,7 +47,7 @@
 </script>
 
 {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-{#if r}{#key r.id}<Escreve inicial={r} folha={{ onmudou, onsai: () => { r = null; onmudou(); onsai(); }, onnova: pode ? () => { r = null; void comeca(); } : undefined }} />{/key}
+{#if r}{#key r.id}<Escreve inicial={r} {duvida} folha={{ onmudou, onsai: () => { r = null; onmudou(); onsai(); }, onnova: pode ? () => { r = null; void comeca(); } : undefined }} />{/key}
 {:else}
   <div class="comeca">
     {#if animal?.peso}<p class="peso"><strong>{escreve(animal.peso.kg, 2)} kg</strong><span>O peso de {nome}, medido {faltaOuFaz(partes(animal.peso.em, sessao.fuso).dia, sessao.hoje)}. A conta da dose já sai com ele.</span></p>

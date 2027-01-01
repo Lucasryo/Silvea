@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { naAba } from '../nucleo/caixa';
   import { leReais, noCampo } from '../nucleo/dinheiro';
   import { duracao } from '../nucleo/tempo';
   import { semAcento } from '../nucleo/texto';
@@ -11,6 +12,7 @@
   import type { Catalogo } from '../salas/catalogo.svelte';
   import { CORES, type Tipo } from '../salas/catalogo';
   import { guardaDuracao, guardaNome, SO_O_VALOR } from '../salas/guarda';
+  import { PRECO } from './espera';
   import { Escritos } from './escritos.svelte';
 
   /** O que a clínica atende, já escrito com o que quase toda clínica tem. O preço é o que falta, então ele é o campo aberto. */
@@ -19,6 +21,13 @@
 
   // svelte-ignore state_referenced_locally
   const folha = new Escritos(c);
+  // O que se escreveu enquanto o pagamento se confirmava já vem no primeiro campo vazio.
+  // svelte-ignore state_referenced_locally
+  const vazio = naAba.le(PRECO) && v.find((t) => t.preco === null);
+  if (vazio) {
+    folha.campo[vazio.id] = naAba.le(PRECO)!;
+    naAba.tira(PRECO);
+  }
   const campos: Record<Id, HTMLInputElement | undefined> = {};
   /** Do preço para o próximo preço, como numa planilha. O nome e o tempo ficam no caminho de volta. */
   function anda(e: KeyboardEvent, id: Id): void {

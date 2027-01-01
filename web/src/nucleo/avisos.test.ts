@@ -27,3 +27,13 @@ it('o mouse em cima do recado inteiro o segura, e sair solta', () => {
   vi.advanceTimersByTime(5200);
   expect(avisos.atual).toBeNull();
 });
+it('o passo cujo resultado já abriu na tela não ganha recado: no celular ele cobria os botões do pé', () => {
+  avisos.fecha();
+  vi.advanceTimersByTime(20_000);
+  avisos.oferece('Receita começada', () => undefined);
+  avisos.naTela();
+  vi.advanceTimersByTime(1000);
+  expect(avisos.atual).toBeNull();
+  avisos.mostra('Salvo');
+  expect(avisos.atual?.acao, 'nem empresta o Desfazer ao próximo recado').toBeUndefined();
+});

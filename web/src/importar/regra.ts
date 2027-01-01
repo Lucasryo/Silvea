@@ -10,7 +10,7 @@ export interface Importacao extends Resumo {
   colunas: Coluna[];
   campos: { id: string; nome: string; obrigatorio: boolean }[];
   faltam: string[];
-  contas: Partial<Record<SituacaoLinha | 'com_aviso', number>>;
+  contas: Partial<Record<SituacaoLinha | 'com_aviso' | 'mesmo_nome', number>>;
 }
 export interface Linha { linha: number; situacao: SituacaoLinha; porque: string | null; alvo_id: Id | null; nome: string | null; celulas: string[] | null }
 
@@ -33,8 +33,24 @@ export const PARTES: Record<SituacaoLinha, { um: string; t: string; tom: 'feito'
   voltou: { um: 'saiu', t: 'saíram', tom: 'neutro' },
 };
 export const dizParte = (v: SituacaoLinha, n: number): string => `${n.toLocaleString('pt-BR')} ${n === 1 ? PARTES[v].um : PARTES[v].t}`;
-/** Dito antes de confirmar: o dado que não serve não segura a linha, mas também não entra. */
-export const dizEmBranco = (n: number): string => (n === 1 ? '1 linha tem dado que não serve. Ela entra, e esse campo fica em branco.' : `${n.toLocaleString('pt-BR')} linhas têm dado que não serve. Elas entram, e esses campos ficam em branco.`);
+/** Dito antes de confirmar: o dado que não serve não segura a linha, mas também não entra calado. */
+export const dizParaConferir = (n: number): string => (n === 1 ? '1 linha tem um dado para conferir. Ela entra, e o motivo está ao lado do nome.' : `${n.toLocaleString('pt-BR')} linhas têm um dado para conferir. Elas entram, e o motivo está ao lado de cada nome.`);
+/** No fim, o que não entrou: dito em uma frase, com o arquivo só dessas linhas ao lado. */
+export function dizFora(i: Importacao): string {
+  const [erro, repete] = [i.contas.erro ?? 0, i.contas.repete ?? 0];
+  const l = [erro && `${plural(erro, 'com problema', 'com problema')}`, repete && plural(repete, 'que já estava aqui', 'que já estavam aqui')].filter(Boolean);
+  return l.length ? `${erro + repete === 1 ? 'Ficou de fora 1 linha' : `Ficaram de fora ${(erro + repete).toLocaleString('pt-BR')} linhas`}: ${l.join(' e ')}.` : '';
+}
+/** As respostas de quem tem o nome de uma ficha que já existe: a geral, e as exceções ditas linha por linha. */
+export interface Resposta { todas: boolean | null; uma: Record<number, boolean> }
+export const eOutra = (r: Resposta, linha: number): boolean | null => r.uma[linha] ?? r.todas;
+export const respondeu = (r: Resposta, quantas: number): boolean => r.todas !== null || Object.keys(r.uma).length >= quantas;
+/** Quantas já foram ditas a mesma pessoa: essas não entram de novo. */
+export function mesmas(r: Resposta, quantas: number): number {
+  const ditas = Object.values(r.uma);
+  const sim = ditas.filter((outra) => !outra).length;
+  return r.todas === false ? quantas - (ditas.length - sim) : sim;
+}
 const ORDEM: SituacaoLinha[] = ['nova', 'entrou', 'ficou', 'repete', 'erro', 'voltou'];
 export const partes = (i: Importacao): { v: SituacaoLinha; n: number }[] => ORDEM.map((v) => ({ v, n: i.contas[v] ?? 0 })).filter((p) => p.n);
 

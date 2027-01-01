@@ -1,7 +1,7 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
-  import { pede, recado } from '../nucleo/api';
+  import { ehErro, pede, recado } from '../nucleo/api';
   import { desenhoQr, qr } from '../nucleo/qr';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaFalado, horaDe, partes } from '../nucleo/tempo';
@@ -14,8 +14,8 @@
    * Leva algo para o celular do paciente. O endereço tem um segredo que só aparece aqui, uma vez:
    * vive na memória deste cartão e some com ele. O sistema não manda nada sozinho, e a tela diz isso.
    */
-  interface Props { assunto: 'documento' | 'receita' | 'orcamento' | 'preconsulta' | 'chegada' | 'opiniao' | 'agendar' | 'plano_alimentar' | 'para_casa'; id: Id; nome: string; de: Origem; onfecha: () => void; onpronto?: () => void; paga?: boolean }
-  const { assunto, id, nome, de, onfecha, onpronto, paga = false }: Props = $props();
+  interface Props { assunto: 'documento' | 'receita' | 'orcamento' | 'preconsulta' | 'chegada' | 'opiniao' | 'agendar' | 'plano_alimentar' | 'para_casa'; id: Id; nome: string; de: Origem; onfecha: () => void; onpronto?: () => void; paga?: boolean; /** De quem é: com isto, a data de nascimento que falta se preenche aqui mesmo. */ paciente?: Id | undefined }
+  const { assunto, id, nome, de, onfecha, onpronto, paga = false, paciente }: Props = $props();
   const DIZ: Record<Props['assunto'], [string, string]> = {
     documento: ['Abrir no celular', 'ler e assinar o documento'],
     receita: ['Receita no celular', 'ver a receita e como tomar'],
@@ -31,6 +31,7 @@
   let link = $state.raw<{ url: string; expira_em: string } | null>(null);
   let erro = $state('');
   let copiou = $state(false);
+  let faltaNascer = $state(false);
   /** Só animal, só gente ou, no balcão de quem atende os dois, as duas chaves ditas. */
   const abreCom = $derived(pal.bicho ? 'os quatro últimos números do telefone do tutor' : sessao.areas.includes('veterinaria') ? 'a data de nascimento ou, se for animal, os quatro últimos números do telefone do tutor' : 'a data de nascimento');
   const quadro = $derived(link ? qr(link.url) : null);
@@ -42,11 +43,13 @@
   });
   async function cria(): Promise<void> {
     erro = '';
+    faltaNascer = false;
     try {
       link = await pede<{ url: string; expira_em: string }>('POST', '/links', { assunto, assunto_id: id });
       onpronto?.();
     } catch (e) {
-      erro = recado(e);
+      if (paciente && !pal.bicho && sessao.pode('EditarPaciente') && ehErro(e, 'falta_nascimento')) faltaNascer = true;
+      else erro = recado(e);
     }
   }
   onMount(() => void cria());
@@ -60,6 +63,7 @@
         <button class="bt todo" data-foco onclick={() => navigator.clipboard.writeText(link!.url).then(() => (copiou = true), () => (erro = 'Não deu para copiar. Use o código.'))}>{copiou ? 'Copiado' : 'Copiar o endereço'}</button>
         <p class="apoio">Vale até {ate}. Na primeira vez, o celular pede {abreCom}.</p>
         <p class="miudo">Nada foi enviado. Mande só para o próprio {pal.dono}. Abrir de novo cria outro endereço, e este para de valer.</p>
+      {:else if faltaNascer}{#await import('../atendimento/NascimentoAqui.svelte') then { default: NascimentoAqui }}<NascimentoAqui paciente={paciente!} {nome} onpronto={() => void cria()} />{/await}
       {:else if erro}
         <p class="erro" role="alert">{erro}</p><button class="bt" onclick={cria}>Tentar de novo</button>
       {:else}<div class="qr vazio" role="status"><span class="apoio">Criando o endereço</span></div>{/if}

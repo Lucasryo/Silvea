@@ -7,15 +7,17 @@ import { AINDA_NAO, COMPARA, MOLDES } from '../../ferramentas/site-planos.mjs';
 import { ARTIGOS } from '../../ferramentas/site-artigos.mjs';
 import { EXERCICIO, SISTEMAS } from '../../ferramentas/site-sistemas.mjs';
 import { dizDias, dizVezes, leItem } from '../areas/casa/regra';
-import { entende as leTexto } from '../atendimento/evolucao';
+import { entende as leTexto } from '../atendimento/le';
 import * as quem from '../faz/contextos';
 import { alcanca, entende, type Contexto } from '../faz/entende';
 import { NO_AR } from '../modulos/regra';
 import { entende as pergunta } from '../pergunta/entende';
 
+/** A médica que atende sem recepção: o sistema dela é o de uma pessoa só. */
+const sozinha: Contexto = { ...quem.dona, sozinho: true };
 /** Quem atende por sessão e não tem exemplo próprio: fono, terapia ocupacional e podologia usam o mesmo jeito. */
 const sessao: Contexto = { ...quem.psicologa, sozinho: false };
-const CONTEXTOS: Record<string, Contexto> = { ...quem, sessao, fisio: sessao };
+const CONTEXTOS: Record<string, Contexto> = { ...quem, sozinha, sessao, fisio: sessao };
 const HOJE = '2026-12-21';
 
 /** O site só mostra pedido que o Assistente entende inteiro, feito por quem pode pedir. */

@@ -66,13 +66,13 @@ const LUGARES: Record<string, string> = {
   marcar: '/agenda', ver_agenda: '/agenda',
   devolver: '/caixa', abrir_caixa: '/caixa', dar_recibo: '/caixa', cancelar_recibo: '/notas?ver=recibos',
   cancelar_nota: '/notas', corrigir_nota: '/notas', emitir_nota: '/notas', fazer_nota: '/notas', recolher_nota: '/notas', ver_notas: '/notas',
-  ajustar_repasse: '/repasses', fechar_mes: '/repasses', reabrir_mes: '/repasses',
+  fechar_caixa: '/caixa', abrir_lancamento: '/caixa', ajustar_repasse: '/repasses', fechar_mes: '/repasses', reabrir_mes: '/repasses',
   ver_regras: '/regras', abrir_modulos: '/modulos', abrir_item: '/estoque', contar: '/estoque',
   mensagem: '/interno', recado: '/interno', abrir_canal: '/interno',
   corrigir_leitura: '/vigilancia/temperatura', abrir_aparelho: '/vigilancia/temperatura', abrir_lote: '/vigilancia/esterilizacao', novo_lote: '/vigilancia/esterilizacao',
 };
 /** O que só o financeiro faz: a recepção chegaria a uma tela que não abre para ela. */
-const DO_FINANCEIRO = ['cancelar_recibo', 'cancelar_nota', 'corrigir_nota', 'recolher_nota', 'abrir_caixa', 'ver_notas'];
+const DO_FINANCEIRO = ['cancelar_recibo', 'cancelar_nota', 'corrigir_nota', 'recolher_nota', 'abrir_caixa', 'abrir_lancamento', 'fechar_caixa', 'ver_notas'];
 /** Se a pessoa alcança o que o cartão propõe no lugar. Sem isto, o botão levaria para o Hoje e nada aconteceria. */
 export const alcanca = (acao: string, pode: (p: 'EditarFinanceiro' | 'VerFinanceiro') => boolean): boolean => !DO_FINANCEIRO.includes(acao) || pode(/^(?:abrir|ver)_/.test(acao) ? 'VerFinanceiro' : 'EditarFinanceiro');
 /** O que "Tirar de uso" muda, direto do cartão: a lista para achar a versão e a rota da coisa. */
@@ -85,7 +85,7 @@ export function motivosDe(alvo: string | undefined, outra: string): string[] {
   const sem = 'Toquei sem querer';
   if (alvo === 'estoque') return [sem, 'Quantidade errada', 'Era outro item'];
   if (alvo === 'usuario') return [sem, 'Era outra pessoa da equipe', 'Mudou o combinado'];
-  if (['caixa', 'extrato', 'pix', 'repasse', 'custo', 'recibo', 'nota', 'convenio', 'glosa', 'meta'].includes(alvo ?? '')) return [sem, 'Valor errado', 'Era outra conta'];
+  if (['caixa', 'extrato', 'pix', 'repasse', 'custo', 'recibo', 'nota', 'convenio', 'glosa', 'meta', 'receita_saude'].includes(alvo ?? '')) return [sem, 'Valor errado', 'Era outra conta'];
   if (['aparelho', 'leitura', 'ocorrencia', 'roteiro', 'roteiro_respondido', 'papel_da_casa', 'ciclo', 'pacote', 'uso_de_pacote', 'modulo', 'ajuste', 'regra', 'clinica', 'bloqueio', 'sala', 'equipamento', 'tipo', 'procedimento', 'motivo', 'convenio_servico', 'mural', 'canal', 'tarefa', 'passagem', 'rdo'].includes(alvo ?? '')) return [sem, 'Preenchi errado', 'Mudou o combinado'];
   return [sem, `Era ${outra}`, 'A pessoa mudou de ideia'];
 }

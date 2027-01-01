@@ -117,6 +117,12 @@
   });
   /** Fora do expediente não trava: a tela diz, e o botão passa a dizer que é mesmo assim. */
   const fora = $derived(agenda.leu(dia) && !espera ? agenda.fora(prof, dia, { de: min, ate: min + dur }) : '');
+  /** Feriado, reunião, sala parada: o servidor recusa, até como encaixe. A janela diz antes do toque, com o motivo. */
+  const fechado = $derived.by(() => {
+    if (espera || serie) return undefined;
+    const de = Date.parse(instante(dia, min, sessao.fuso));
+    return [...agenda.bloqueios.values()].find((b) => ((!b.profissional_id && !b.sala_id) || b.profissional_id === prof || (salaFinal && b.sala_id === salaFinal)) && Date.parse(b.inicio) < de + dur * 60_000 && Date.parse(b.fim) > de);
+  });
   const passou = $derived(espera ? '' : dia < sessao.hoje ? 'Este dia já passou.' : dia === sessao.hoje && min + 15 < sessao.minuto ? 'Este horário já passou.' : '');
 
   /** Quem já está neste lugar: o encaixe se mostra antes de alguém tentar marcar por cima. */
@@ -306,7 +312,8 @@
           <p class="cheio"><b>{choca ? `${choca.paciente.nome} está neste horário` : 'Este horário já está ocupado'}</b>{choca ? `, até ${horaDe(choca.fim, sessao.fuso)}` : ''}.{mostra && !conta.pode ? '' : ' Dá para entrar como encaixe.'}</p>
           {#if mostra && tipo}{#await import('./Encaixe.svelte') then { default: Encaixe }}<Encaixe {prof} {tipo} {dur} {dia} {min} onmin={poeHora} onconta={(c) => (conta = c)} />{/await}{/if}
         {/if}
-        {#if fora}<p class="cheio" role="status"><b>Fora do expediente.</b> {fora}</p>{/if}
+        {#if fechado}<p class="cheio" role="status"><b>{fechado.motivo ? `Fechado: ${fechado.motivo}.` : 'Este horário está fechado.'}</b> Escolha outra hora, ou tire o bloqueio na agenda.</p>
+        {:else if fora}<p class="cheio" role="status"><b>Fora do expediente.</b> {fora}</p>{/if}
         {#if !curto && !espera}<Repete bind:this={repete} ja={ini.repete} {prof} {tipo} sala={salaFinal} {aparelho} {dur} {dia} {min} {primeira} {segue} oniguais={depois && ((v) => (iguais = v))} onmuda={(s) => (serie = s)} />{/if}
         {#if preparo}<p class="preparo"><b>Avise antes de desligar</b>{preparo}</p>{/if}
         {#if !curto}<input class="entrada" aria-label="Recado para a equipe, sem dado de saúde" placeholder="Recado, sem dado de saúde" maxlength="500" bind:value={nota} />{/if}
@@ -320,6 +327,8 @@
       <div class="fim-marcar">
         {#if serie}
           <button class="bt tinta todo" form="marcar" data-mao-fim disabled={indo || serie.lendo || serie.presas > 0 || serie.inicios.length < 2}>{serie.presas ? (serie.presas === 1 ? 'Falta escolher uma data' : `Faltam ${serie.presas} datas`) : `Marcar ${serie.inicios.length} horários`}</button>
+        {:else if fechado}
+          <button class="bt tinta todo" form="marcar" disabled>Horário fechado</button>
         {:else if cheio}
           <button type="submit" class="bt tinta todo" form="marcar" data-mao-fim disabled={indo || (mostra && !conta.pode)} onclick={() => (encaixe = true)}>{fora ? 'Encaixar mesmo assim' : `Encaixar às ${hora(min)}`}</button>
         {:else}

@@ -1,0 +1,57 @@
+// @vitest-environment happy-dom
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { Documento, ItemReceita, Receita } from '../nucleo/tipos';
+
+const pede = vi.fn();
+const le = vi.fn();
+vi.mock('../nucleo/api', async (de) => ({ ...(await de<object>()), pede, le }));
+const { ErroApi } = await import('../nucleo/api');
+const { assina, daReceita, doDocumento } = await import('./saida');
+const { prontos } = await import('../receita/separa');
+
+const item = (nome: string, p: Partial<ItemReceita> = {}): ItemReceita => ({ medicamento_id: 'm', nome, unidade: 'comprimido', tipo: 'simples', dose: 1, vezes: 3, se_precisar: false, dias: 7, continuo: false, instrucao: '1 comprimido de 8 em 8 horas por 7 dias', quantidade: 21, ...p });
+const receita = (itens: ItemReceita[], p: Partial<Receita> = {}): Receita => ({ id: 'r1', versao: 3, itens, avisos: [], situacao: 'rascunho', ...p }) as unknown as Receita;
+const doc = (p: Partial<Documento> = {}): Documento => ({ id: 'd1', versao: 2, titulo: 'Atestado', campos: { dias: '2' }, faltam: [], texto: 'Afastamento por 2 dias.', ...p }) as unknown as Documento;
+
+beforeEach(async () => {
+  pede.mockReset();
+  await prontos();
+});
+
+it('receita pronta entra com o que vai escrito nela', () => {
+  const p = daReceita(receita([item('Amoxicilina 500 mg')]));
+  expect([p.prende, p.titulo, p.linhas.length]).toEqual(['', 'Receita', 1]);
+  expect(p.linhas[0]).toContain('Amoxicilina 500 mg');
+});
+it('remédio fora do catálogo se diz na lista', () => expect(daReceita(receita([item('Xilaroba 10 mg', { medicamento_id: null, tipo_dito: true })])).fora).toEqual(['Xilaroba 10 mg']));
+it('remédio no jeito de tomar de outro, tipo por dizer e alergia prendem: só se assina na folha', () => {
+  expect(daReceita(receita([item('Amoxicilina 500 mg', { instrucao: '8 em 8 horas e dipirona 1 comprimido se dor' })])).prende).toMatch(/Dipirona está no jeito de tomar de Amoxicilina/i);
+  expect(daReceita(receita([item('Xilaroba 10 mg', { medicamento_id: null })], { falta_tipo: [0] } as Partial<Receita>)).prende).toContain('o tipo de receita');
+  const alergia = { id: 'alergia:1:penicilina', item: 0, tipo: 'alergia', texto: 'Alergia a penicilina.', trava: true };
+  expect(daReceita(receita([item('Amoxicilina 500 mg')], { avisos: [alergia] } as unknown as Partial<Receita>)).prende).toBe('Alergia a penicilina.');
+});
+it('documento com campo vazio ou com CID se assina na folha dele', () => {
+  expect(doDocumento(doc()).prende).toBe('');
+  expect(doDocumento(doc({ faltam: ['dias'] })).prende).toBe('Falta preencher dias');
+  expect(doDocumento(doc({ texto: 'CID J03.9' })).prende).toContain('CID');
+});
+const dois = [daReceita(receita([item('Losartana 50 mg')], { avisos: [{ id: 'dose:0', item: 0, tipo: 'ritmo', texto: 'Confira.', trava: false }] } as unknown as Partial<Receita>)), doDocumento(doc())];
+it('com o lote, vai um pedido só, com a versão e a ciência de cada um', async () => {
+  pede.mockResolvedValue({ itens: [{ id: 'r1', assinado: true }, { id: 'd1', assinado: false, erro: { codigo: 'versao_antiga', mensagem: 'Mudou em outra tela.' } }] });
+  expect(await assina('1234', dois, true)).toEqual({ d1: 'Mudou em outra tela.' });
+  expect(pede.mock.calls).toEqual([['POST', '/assinar-lote', { pin: '1234', itens: [{ tipo: 'receita', id: 'r1', versao: 3, cientes: [{ id: 'dose:0' }] }, { tipo: 'documento', id: 'd1', versao: 2, cientes: [] }] }, { repete: true }]]);
+});
+it('sem o lote, cada papel vai na rota dele, com o PIN em cada uma', async () => {
+  pede.mockResolvedValueOnce({}).mockRejectedValueOnce(new ErroApi(409, 'versao_antiga', 'Mudou em outra tela.'));
+  expect(await assina('1234', dois, false)).toEqual({ d1: 'Mudou em outra tela.' });
+  expect(pede.mock.calls.map((c) => [c[1], (c[2] as { pin: string }).pin])).toEqual([['/receitas/r1/assinar', '1234'], ['/documentos/d1/emitir', '1234']]);
+});
+it('PIN errado para no primeiro, e nada mais é tentado', async () => {
+  pede.mockRejectedValue(new ErroApi(401, 'pin_errado', 'PIN errado.'));
+  await expect(assina('0000', dois, false)).rejects.toThrow('PIN errado.');
+  expect(pede).toHaveBeenCalledTimes(1);
+});
+it('já assinado em outra tela conta como saiu', async () => {
+  pede.mockRejectedValueOnce(new ErroApi(409, 'assinada', 'Já foi.')).mockResolvedValueOnce({});
+  expect(await assina('1234', dois, false)).toEqual({});
+});

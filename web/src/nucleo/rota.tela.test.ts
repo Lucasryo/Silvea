@@ -24,6 +24,10 @@ beforeEach(() => {
       em++;
       poe(onde);
     },
+    replaceState(estado: unknown, _: string, onde: string) {
+      passos[em] = { estado, onde };
+      poe(onde);
+    },
     go: (n: number) => anda(n),
   });
 });
@@ -49,4 +53,25 @@ it('voltar com janela aberta fecha a janela, e a tela fica; sem janela, volta a 
   // Para a frente também.
   anda(1);
   expect(rota.caminho).toBe('/pacientes');
+});
+
+it('com mudança por guardar, sair pergunta antes: pelo menu e por Voltar, e só segue quando a pessoa deixa', async () => {
+  const { rota } = await import('./rota.svelte');
+  document.body.innerHTML = '';
+  rota.vai('/convenios');
+  rota.vai('/convenios/v1/regras');
+  const perguntas: (() => void)[] = [];
+  const solta = rota.segura((segue) => perguntas.push(segue));
+  // A busca dentro da mesma tela não é saída.
+  rota.vai('/convenios/v1/regras?em=preco', true);
+  expect([perguntas.length, rota.caminho]).toEqual([0, '/convenios/v1/regras']);
+  rota.vai('/hoje');
+  expect([perguntas.length, rota.caminho]).toEqual([1, '/convenios/v1/regras']);
+  anda(-1);
+  expect([perguntas.length, rota.caminho, location.pathname]).toEqual([2, '/convenios/v1/regras', '/convenios/v1/regras']);
+  perguntas[1]!();
+  expect(rota.caminho).toBe('/convenios');
+  solta();
+  rota.vai('/hoje');
+  expect(rota.caminho).toBe('/hoje');
 });

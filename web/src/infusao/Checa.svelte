@@ -80,7 +80,8 @@
   <button class="bt solto volta" onclick={() => rota.vai('/infusao')}><Icone nome="esq" />Sala de infusão</button>
   <header class="linha larga quebra">
     <div><h1><Pessoa id={d.paciente.id} {nome} /></h1><p class="apoio">{[idadeDe(d.paciente, sessao.hoje), `prescrita por ${d.profissional.nome}`, d.assinada_em ? `assinada às ${hm(d.assinada_em)}` : ''].filter(Boolean).join(', ')}</p></div>
-    {#if aberta}<button class="bt" onclick={(e) => (pop = { q: 'poltrona', de: origemDe(e) })}>{d.poltrona ? `Poltrona ${d.poltrona}` : 'Escolher poltrona'}<Icone nome="baixo" /></button>
+    {#if aberta && sessao.pode('ChecarInfusao')}<button class="bt" onclick={(e) => (pop = { q: 'poltrona', de: origemDe(e) })}>{d.poltrona ? `Poltrona ${d.poltrona}` : 'Escolher poltrona'}<Icone nome="baixo" /></button>
+    {:else if aberta}{#if d.poltrona}<span class="etiqueta">Poltrona {d.poltrona}</span>{/if}
     {:else}<span class={['etiqueta', d.situacao === 'encerrada' ? 'feito' : 'critico']}>{d.situacao === 'encerrada' ? 'Encerrada' : 'Suspensa'} às {hm(d.encerrada_em!)}</span>{/if}
   </header>
   {#if alergias?.length}<p class="alergia" role="note"><Icone nome="alerta" />Alergia a {alergias.join(', ')}</p>{:else if alergias}<p class="apoio linha">Sem alergia no registro</p>{/if}
@@ -105,7 +106,7 @@
           {:else}<strong>{h[k] ? hm(h[k].de) : 'Sem hora'}</strong><small class={{ atrasa: vez && agora.proxima!.atraso > 9 }}>{vez && agora.proxima!.atraso > 9 ? `${agora.proxima!.atraso} min de atraso` : 'prevista'}</small>{/if}
         </div>
         <div class="fala">
-          <div class="linha larga"><h2>{i.medicamento}</h2>{#if c && aberta && !p.dono && !f}<button class="bt" onclick={() => abre(i, c.tipo, c)}>Corrigir</button>{/if}</div>
+          <div class="linha larga"><h2>{i.medicamento}</h2>{#if c && aberta && p.podeChecar && !f}<button class="bt" onclick={() => abre(i, c.tipo, c)}>Corrigir</button>{/if}</div>
           {#if corre}<p class="apoio">Correndo desde {hm(corre.desde)}, termina às {hm(corre.ate)}.</p>{/if}
           <dl>{#each campos(i) as [r, v] (r)}<div><dt>{r}</dt><dd>{v}</dd></div>{/each}</dl>
           {#if i.observacao}<p>{i.observacao}</p>{/if}
@@ -114,7 +115,7 @@
             <p class="apoio">{h[k] ? `Prevista para ${hm(h[k].de)}. ` : ''}Registrado às {hm(c.registrada_em)}{c.por ? ` por ${c.por}` : ''}</p>
           {/if}
           {#each velhas as a (a.id)}<p class="velha"><s>{a.tipo === 'feito' ? `Feito às ${hm(a.hora)}` : `Não feito: ${a.motivo}`}</s> Corrigido: {d.checagens.find((x) => x.corrige === a.id)?.correcao}</p>{/each}
-          {#if !c && aberta && !p.dono && f?.item !== i.id}
+          {#if !c && aberta && p.podeChecar && f?.item !== i.id}
             <div class="acoes"><button class={['bt', { tinta: vez }]} onclick={() => abre(i, 'feito')}>Foi feito</button>{#if !i.se_necessario}<button class="bt" onclick={() => abre(i, 'nao_feito')}>Não foi feito</button>{/if}</div>
           {/if}
           {#if f?.item === i.id}
@@ -141,9 +142,9 @@
 
   <footer class={['cartao', { vivo: aberta && !d.faltam, fica: f }]}>
     {#if aberta}
-      <div class="cresce"><b>{p.dono ? 'Quem prescreveu não checa.' : d.faltam ? `Falta registrar ${d.faltam === 1 ? '1 item' : `${d.faltam} itens`}.` : 'Tudo registrado.'}</b><small>{p.dono ? 'O registro é de outra pessoa da equipe. Aqui você acompanha.' : d.faltam ? 'A folha encerra quando não faltar nenhum.' : agora.corre ? `${agora.corre.item.medicamento} ainda corre até ${hm(agora.corre.ate)}.` : 'Confira e encerre.'}</small></div>
+      <div class="cresce"><b>{p.dono ? 'Quem prescreveu não checa.' : d.faltam ? `Falta registrar ${d.faltam === 1 ? '1 item' : `${d.faltam} itens`}.` : 'Tudo registrado.'}</b><small>{!p.podeChecar ? 'O registro é de outra pessoa da equipe. Aqui você acompanha.' : d.faltam ? 'A folha encerra quando não faltar nenhum.' : agora.corre ? `${agora.corre.item.medicamento} ainda corre até ${hm(agora.corre.ate)}.` : 'Confira e encerre.'}</small></div>
       {#if sessao.pode('Prescrever') && sessao.eu?.usuario.profissional_id}<button class="bt critico" onclick={(e) => { motivoFim = ''; pop = { q: 'suspende', de: origemDe(e) }; }}>Suspender</button>{/if}
-      {#if !p.dono}<button class="bt tinta" disabled={Boolean(d.faltam) || Boolean(f)} onclick={(e) => (pop = { q: 'encerra', de: origemDe(e) })}>Encerrar a folha</button>{/if}
+      {#if p.podeChecar}<button class="bt tinta" disabled={Boolean(d.faltam) || Boolean(f)} onclick={(e) => (pop = { q: 'encerra', de: origemDe(e) })}>Encerrar a folha</button>{/if}
     {:else}<div class="cresce"><b>{d.situacao === 'encerrada' ? 'Agora falta a caneta.' : 'Folha suspensa.'}</b><small>Imprima a via, confira cada hora e assine à mão, com o registro profissional.</small></div>{/if}
     <button class={['bt', { tinta: !aberta }]} onclick={(e) => (pop = { q: 'papel', de: origemDe(e) })}>Imprimir</button>
   </footer>

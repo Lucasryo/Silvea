@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dizTroca, estado, pede, planoCom, resumeAssinantes, semResposta, valorVelho, type Assinante } from './assinaturas';
+import { dizAumento, dizTroca, estado, pede, planoCom, resumeAssinantes, semResposta, valorVelho, type Assinante } from './assinaturas';
 import { conta, quemFez } from './dados';
 
 const um = (x: Partial<Assinante> = {}): Assinante => ({ clinica: 'c', nome: 'Lumiar', situacao: 'ativa', plano: 'Clínica', valor: 22200, valor_contrato: 22200, como: 'cartao', final: '4242', cobra_em: null, pago_ate: null, cancela_em: null, atrasada_desde: null, dias_atraso: 0, pode_leitura: false, leitura_em: null, so_leitura: false, a_mais: 0, troca: null, falhas: 0, visto_em: null, versao: 1, ...x });
@@ -16,6 +16,14 @@ describe('as assinaturas no painel', () => {
     expect(pede(um({ falhas: 2 }))).toBe(false);
     expect(semResposta(um({ falhas: 3 })) && pede(um({ falhas: 3 }))).toBe(true);
     expect(resumeAssinantes([um({ falhas: 4 }), um()])).toBe('1 sem resposta do Stripe.');
+  });
+  it('dinheiro que mexeu sem passar por aqui pede alguém, e o aumento avisado não', () => {
+    expect([pede(um({ olhar: 'devolvida' })), pede(um({ olhar: null }))]).toEqual([true, false]);
+    expect(pede(um({ devolver: { pagas: [], pedidas: [{ valor: 100, situacao: 'recusada', porque: 'x', motivo: 'y', em: '2027-01-02' }] } }))).toBe(true);
+    const sobe = um({ valor_contrato: 33300, aumento: { de: 22200, para: 33300, em: '2027-02-02', avisados: 1 } });
+    expect([pede(sobe), valorVelho(sobe)]).toEqual([false, false]);
+    expect(dizAumento(sobe).replaceAll('\u00a0', ' ')).toBe('Passa a R$ 333 na primeira cobrança a partir de 02/02');
+    expect(resumeAssinantes([um({ olhar: 'encerrada' }), um()])).toBe('1 com dinheiro para acertar.');
   });
   it('diz o estado com palavra, nunca só com cor', () => {
     expect(estado(um({ situacao: 'atrasada', dias_atraso: 1 })).t).toBe('Atrasada há 1 dia');
@@ -38,6 +46,11 @@ it('a auditoria conta o que se fez com a assinatura', () => {
   const diz = (acao: string, detalhe: Record<string, unknown>): string => conta({ id: '1', quando: '2027-01-03T12:00:00Z', acao, quem: null, clinica: null, detalhe }, []).replaceAll('\u00a0', ' ');
   expect(diz('mexeu_assinatura', { faz: 'valor', de: 22200, para: 33300 })).toBe('passou a cobrar R$ 333, no lugar de R$ 222');
   expect(diz('mexeu_assinatura', { faz: 'leitura', aviso: 'Falta pagar' })).toBe('marcou para ficar só para leitura, se não pagar: Falta pagar');
+  expect(diz('mexeu_assinatura', { faz: 'devolve', valor: 22200, motivo: 'Pediu no segundo dia' })).toBe('parou de cobrar e pediu a devolução de R$ 222: Pediu no segundo dia');
+  expect(diz('marcou_aumento', { de: 22200, para: 33300, em: '2027-02-02' })).toBe('marcou o preço para passar de R$ 222 a R$ 333, a partir de 02/02');
+  expect(diz('parou_por_devolucao', {})).toBe('parou de cobrar, porque a mensalidade foi devolvida inteira');
+  expect(diz('escreveu_nota', { mes: '2027-01-01', para: '15' })).toBe('escreveu a nota 15, de janeiro');
+  expect(diz('trocou_email_da_compra', { de: 'a@b.c', para: 'd@e.f', motivo: 'Errou' })).toBe('trocou o e-mail da compra de a@b.c para d@e.f: Errou');
   expect(diz('assinatura_mudou', { de: 'ativa', para: 'atrasada' })).toBe('viu a assinatura mudar: era em dia, agora está atrasada');
   const foto = (assinatura: string, situacao: string, cobra = 22200): object => ({ assinatura, situacao, cobra, plano: 'clinica', valor: 22200, aviso: null });
   expect(diz('assinatura_mudou', { de: foto('atrasada', 'suspensa'), para: foto('ativa', 'ativa') })).toBe('viu a assinatura mudar: era atrasada, agora está em dia, e devolveu a clínica, porque o pagamento entrou');

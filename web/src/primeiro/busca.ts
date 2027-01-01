@@ -5,6 +5,7 @@ import { sessao } from '../nucleo/sessao.svelte';
 import { somaDias } from '../nucleo/tempo';
 import type { AgendaResposta, Compromisso, Lista, Paciente } from '../nucleo/tipos';
 import { reto, type Tudo } from '../salas/catalogo';
+import { comeco } from './chegada.svelte';
 import type { Atende, Casa } from './passos';
 
 /** O primeiro que está de pé, das duas semanas de antes às quatro da frente. */
@@ -21,6 +22,7 @@ export async function buscaCasa(): Promise<Casa> {
     le<Tudo>('/agenda/catalogo'),
     le<Lista<Paciente>>('/pacientes'),
     primeiroMarcado(),
+    comeco.olha(sessao.clinica!.id),
   ]);
-  return { dados, equipe: equipe.itens, atendem: atendem.itens, horarios, salas: cat.salas.map(reto), tipos: cat.tipos, pacientes: pac.itens.length, mais: Boolean(pac.cursor), marcado, semRegistro: sessao.eu?.usuario.tem_conselho === false };
+  return { dados, equipe: equipe.itens, atendem: atendem.itens, horarios, salas: cat.salas.map(reto), tipos: cat.tipos, pacientes: pac.itens.length, mais: Boolean(pac.cursor), marcado, semRegistro: sessao.eu?.usuario.tem_conselho === false, respostas: comeco.v?.respondido ? comeco.v : null, convenio: Boolean(sessao.eu?.convenios) };
 }

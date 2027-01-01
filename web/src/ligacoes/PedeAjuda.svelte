@@ -13,7 +13,7 @@
   const { tela }: { tela: Tela | undefined } = $props();
   const p = untrack(() => ajuda.pedido!);
   let assunto = $state(p.assunto ?? '');
-  let texto = $state('');
+  let texto = $state(p.texto ?? '');
   let levaCodigo = $state(true);
   let erro = $state('');
   let indo = $state(false);

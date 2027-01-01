@@ -11,8 +11,9 @@
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { lista } from '../nucleo/texto';
+  import { quemFechou, type CaixaDoMes } from '../caixa/mes';
   import Icone from '../pecas/Icone.svelte';
-  import type { Origem } from '../pecas/lugar';
+  import { origemDe, type Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
@@ -36,6 +37,7 @@
   const cheias = $derived(p?.arquivos.filter((a) => a.linhas) ?? []);
   const vazias = $derived(lista(p?.arquivos.filter((a) => !a.linhas).map((a) => a.nome.toLowerCase()) ?? []));
   let cheio = $state('');
+  let fechando = $state.raw<Origem | null>(null);
   let saiu = $state.raw<{ nome: string; t: number } | null>(null);
   function troca(m: Mes): void {
     mes = m;
@@ -102,6 +104,7 @@
       <section class="antes" aria-label="Antes de mandar">
         <h3>{p && !falta.length ? 'Tudo certo neste mês' : 'Antes de mandar'}</h3>
         {#if p}
+          {#if p.fechado}<p class="apoio">{quemFechou(p.fechado, sessao.fuso)}. A pasta é a daquela hora, e não muda mais.</p>{/if}
           {#if p.corre}<p class="aviso"><span>O mês ainda não acabou. O que mudar depois não vai na pasta que você baixar agora.</span></p>{/if}
           {#if falta.length}
             <ul class="falta">
@@ -110,7 +113,8 @@
               {/each}
             </ul>
             <p class="miudo">Nada disso impede de baixar. A lista vai no resumo, e o contador fica sabendo.</p>
-          {:else if !p.corre}<p class="apoio">Nenhuma conta sem confirmar, nenhuma nota recusada e nenhum repasse aberto.</p>{/if}
+          {:else if !p.corre && !p.fechado}<p class="apoio">Nenhuma conta sem confirmar, nenhuma nota recusada e nenhum repasse aberto.</p>{/if}
+          {#if !p.corre && !p.fechado && !muda && sessao.pode('EditarFinanceiro')}<div class="fecha"><span>Com o mês fechado, o que o contador levou não muda mais.</span><button class="bt" onclick={(e) => (fechando = origemDe(e))}>Fechar {mesFalado(mes, sessao.hoje)}</button></div>{/if}
         {/if}
         <div class="baixar">
           {#if saiu}
@@ -126,6 +130,7 @@
     </div>
   {/snippet}
 </Pop>
+{#if fechando && p}{const de = $derived(fechando)}{#await import('../caixa/PopMes.svelte') then { default: PopMes }}<PopMes d={{ ...p, fechado: null, reabertos: [] } as CaixaDoMes} {de} onfecha={() => (fechando = null)} onmudou={() => f.busca()} />{/await}{/if}
 
 <style>
   b {
@@ -365,6 +370,14 @@
     padding: 11px 13px;
     border-radius: var(--r);
     background: var(--feito-suave);
+    font-size: 13px;
+  }
+  .fecha {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r);
     font-size: 13px;
   }
   @media (max-width: 760px) {

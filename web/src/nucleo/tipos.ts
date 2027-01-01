@@ -48,6 +48,10 @@ export interface Eu {
   convenios?: boolean;
   /** Entrou com a senha que outra pessoa deu: escolhe a própria antes de qualquer tela. */
   senha_provisoria?: boolean;
+  /** Falta dizer que é você, depois de uma senha dada por outra pessoa. `livre` é a espera que já terminou. */
+  prova?: 'falta' | 'espera' | 'livre' | null;
+  /** Quantas coisas mexeram na sua conta e você ainda não viu. */
+  avisos?: number;
 }
 export interface Lista<T> {
   itens: T[];
@@ -162,7 +166,7 @@ export interface Paciente extends PacienteCurto {
 
 export type Gravidade = 'leve' | 'moderada' | 'grave' | 'desconhecida';
 /** `trazida` veio do sistema antigo: vale como as outras, e alguém ainda precisa conferir com a pessoa. */
-export interface Alergia { id: Id; substancia: string; reacao: string | null; gravidade: Gravidade; trazida?: boolean; conferida?: boolean }
+export interface Alergia { id: Id; substancia: string; reacao: string | null; gravidade: Gravidade; trazida?: boolean; conferida?: boolean; /** `false`: a Silvea não reconhece o nome, e não avisa por ele na receita. */ conhecida?: boolean }
 /** Alguém perguntou e a pessoa disse que não tem. Some quando uma alergia é registrada. */
 export interface Perguntada { em: Instante; por: string }
 export interface Marca {
@@ -184,7 +188,12 @@ export interface ItemReceita {
   medicamento_id: Id | null;
   nome: string;
   unidade: string;
-  tipo: TipoMedicamento;
+  /** Vazio é ninguém disse. Quem decide a folha é o servidor, e o que a pessoa diz só a sobe. */
+  tipo?: TipoMedicamento;
+  /** Foi a pessoa quem tocou no tipo, porque a Silvea não conhece o nome. */
+  tipo_dito?: boolean;
+  /** O servidor não conhece o nome, e a receita não assina sem o tipo. Só na tela. */
+  falta_tipo?: boolean;
   dose: number | null;
   vezes: number | null;
   se_precisar: boolean;
@@ -206,7 +215,8 @@ export interface AvisoReceita {
   id: string;
   item: number;
   /** `especie`: só em animal, o remédio que faz mal àquela espécie. */
-  tipo: 'alergia' | 'repetido' | 'especie';
+  /** `ritmo`: o que está escrito pede outra olhada. */
+  tipo: 'alergia' | 'repetido' | 'especie' | 'ritmo';
   texto: string;
   certeza: string;
   trava: boolean;
@@ -227,6 +237,10 @@ export interface Receita {
   situacao: SituacaoReceita;
   itens: ItemReceita[];
   avisos: AvisoReceita[];
+  /** Prescrição de cuidado, sem remédio. */
+  cuidado?: boolean;
+  /** Só no rascunho: posições dos itens de nome desconhecido, em que a tela pergunta o tipo. */
+  falta_tipo?: number[];
   assinada_em: Instante | null;
   resumo_hash: string | null;
   folhas?: FolhaDaReceita[];

@@ -116,7 +116,7 @@
 {#if erro && aberta}<p class="erro" role="alert">{erro}</p>{/if}
 
 {#if pop?.q === 'link' && compromisso}
-  {const de = $derived(pop.de)}{#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="chegada" id={compromisso} {nome} {de} onfecha={() => (pop = null)} />{/await}
+  {const de = $derived(pop.de)}{#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="chegada" id={compromisso} {paciente} {nome} {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'termo' && d}
   {const c = $derived(d.conversas[pop.i]!)}
   <Pop titulo="O que {curto} leu e aceitou" sub="{diaCheio(partes(c.aceito_em!, sessao.fuso).dia)}, às {h(c.aceito_em!)}." de={pop.de} largura={440} onfecha={() => (pop = null)}>

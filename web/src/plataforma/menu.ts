@@ -26,7 +26,7 @@ export const ASSUNTOS: Assunto[] = [
 export const INICIO: Parte = { v: 'visao', t: 'Visão geral', p: 'inicio' };
 export const TELAS: Parte[] = [INICIO, ...ASSUNTOS.flatMap((a) => a.l)];
 /** Endereço antigo continua abrindo o lugar certo. */
-const ANTIGO: Record<string, string> = { assinaturas: 'cobranca', cupons: 'planos', banners: 'site', historico: 'auditoria', uso: 'saude', entregas: 'api' };
+const ANTIGO: Record<string, string> = { assinaturas: 'cobranca', notas: 'cobranca', cupons: 'planos', banners: 'site', historico: 'auditoria', uso: 'saude', entregas: 'api' };
 export const telaDe = (parte: string): Parte => TELAS.find((m) => m.v === (ANTIGO[parte] ?? parte)) ?? INICIO;
 export const assuntoDe = (v: string): string => ASSUNTOS.find((a) => a.l.some((x) => x.v === v))?.g ?? '';
 /** No celular ficam as quatro de quem está de plantão; o resto abre em Mais. */
@@ -40,6 +40,7 @@ export const ACOES: { t: string; p: string; h: string; de: Area[] }[] = [
   { t: 'Conferir se está pronto para vender', p: 'compra parada stripe porta', h: '#venda', de: ['equipe', 'clientes', 'cobranca'] },
   { t: 'Criar convite de abertura', p: 'link whatsapp teste novo', h: '#abertura/novo', de: ['clientes'] },
   { t: 'Avisar clínicas', p: 'recado comunicado', h: '#clinicas/avisa', de: ['clientes'] },
+  { t: 'Emitir as notas do mês', p: 'nota fiscal mensalidade numero', h: '#notas', de: ['cobranca'] },
   { t: 'Ver as assinaturas', p: 'cartao cobranca atraso leitura', h: '#assinaturas', de: ['cobranca'] },
   { t: 'Criar cupom', p: 'desconto promocao codigo novo', h: '#cupons/novo', de: ['cobranca'] },
   { t: 'Lançar gasto', p: 'despesa novo', h: '#gastos/novo', de: ['cobranca'] },

@@ -127,7 +127,7 @@ export const DA_CLINICA: Record<DaClinica, { nome: string; campos: Def[] }> = {
     campos: [
       { id: 'razao_social', nome: 'Razão social', maximo: 160, largo: true },
       { id: 'cnpj', nome: 'CNPJ', maximo: 18, arruma: cnpj, largo: true },
-      { id: 'cpf', nome: 'CPF', tipo: 'tel', maximo: 14, arruma: cpf, largo: true, dica: 'Para quem atende sem empresa. Fica só aqui: não sai em papel nenhum.' },
+      { id: 'cpf', nome: 'CPF', tipo: 'tel', maximo: 14, arruma: cpf, largo: true, dica: 'Para quem atende sem empresa. Sai só no recibo, no recibo do ano e no de estorno.' },
       { id: 'inscricao_municipal', nome: 'Inscrição municipal', maximo: 30 },
       { id: 'cnes', nome: 'CNES', tipo: 'tel', maximo: 7, arruma: numeros(7) },
     ],

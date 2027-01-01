@@ -20,6 +20,7 @@
   import Equipe from './Equipe.svelte';
   import { dizMesDaMargem, mesDaMargem, modelos as osModelos, pegaRelatorio, type MesDaMargem } from './fechado';
   import { antesDe, cabeca, compara, dizAntes, dizPeriodo, filtraveis, mostra, noPeriodo, periodo, periodoDoEndereco, recorta, vazias, vitrine } from './leitura';
+  import DaReceita from '../recibos/DaReceita.svelte';
   import Partes from './Partes.svelte';
   import PopEscolhe from './PopEscolhe.svelte';
   import PopFiltro from './PopFiltro.svelte';
@@ -109,6 +110,7 @@
       {/if}
     </header>
 
+    {#if m.id === 'receita_saude'}<div class="receita sem-papel"><DaReceita /></div>{/if}
     {#if r && t}
       {#if r.linhas.length}
         <div class="controle sem-papel">
@@ -171,6 +173,9 @@
 {/if}
 
 <style>
+  .receita:has(> :global(*)) {
+    margin-bottom: 14px;
+  }
   .nome {
     display: flex;
     align-items: center;

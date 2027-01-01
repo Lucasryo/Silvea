@@ -1,12 +1,13 @@
 <script lang="ts">
   import { le, recado } from '../nucleo/api';
-  import type { Id, Medicamento } from '../nucleo/tipos';
+  import { lista } from '../nucleo/texto';
+  import type { Medicamento } from '../nucleo/tipos';
   import { andou } from '../pecas/lugar';
   import Icone from '../pecas/Icone.svelte';
   import { injetaveisAntes } from './injetavel';
+  import type { Escolha } from './unidade';
 
   /** Busca no catálogo. Fora dele também vale: entra como a pessoa escreveu. */
-  type Escolha = Pick<Medicamento, 'nome' | 'unidade' | 'tipo'> & { id: Id | null };
   interface Props { onescolhe: (m: Escolha) => void; ja?: string[]; foco?: boolean; solta?: boolean; /** Na sala de infusão o injetável vem primeiro. */ injetavel?: boolean }
   const { onescolhe, ja = [], foco = false, solta = false, injetavel = false }: Props = $props();
   const id = $props.id();
@@ -14,6 +15,8 @@
   let itens = $state.raw<Medicamento[]>([]);
   let buscou = $state('');
   let sobram = $state(0);
+  /** Buscou pela marca: o que ela leva. */
+  let marca = $state.raw<{ nome: string; substancias: string[] } | null>(null);
   let vez = $state(0);
   let aberto = $state(false);
   let erro = $state('');
@@ -35,11 +38,12 @@
     }
     t = setTimeout(() => {
       const c = (corta = new AbortController());
-      le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(b)}`, { sinal: c.signal }).then(
+      le<{ itens: Medicamento[]; marca?: typeof marca }>(`/medicamentos?busca=${encodeURIComponent(b)}`, { sinal: c.signal }).then(
         (r) => {
           const l = injetavel ? injetaveisAntes(r.itens) : r.itens;
           itens = l.slice(0, 7);
           sobram = l.length - itens.length;
+          marca = r.marca ?? null;
           buscou = b;
           vez = 0;
           aberto = true;
@@ -51,7 +55,7 @@
   /** `Pomada X 20 g` do jeito que veio. A unidade sai do nome quando dá. */
   function livre(nome: string): Escolha {
     const u = /xarope|solu|suspens/i.test(nome) ? 'ml' : /gota/i.test(nome) ? 'gota' : /c[áa]psula/i.test(nome) ? 'cápsula' : /pomada|creme|gel/i.test(nome) ? 'aplicação' : 'comprimido';
-    return { id: null, nome: nome[0]!.toUpperCase() + nome.slice(1), unidade: u, tipo: 'simples' };
+    return { id: null, nome: nome[0]!.toUpperCase() + nome.slice(1), unidade: u };
   }
   function escolhe(i: number): void {
     const m = itens[i] ?? livre(buscou);
@@ -80,12 +84,13 @@
   <Icone nome="busca" />
   <input bind:this={campo} class="entrada" type="text" autocomplete="off" spellcheck="false" placeholder="Buscar medicamento" aria-label="Buscar medicamento" bind:value={texto} oninput={digita} onkeydown={tecla} onblur={() => setTimeout(() => (aberto = false), 150)} role="combobox" aria-expanded={aberto} aria-controls="{id}l" aria-activedescendant={aberto ? `${id}${vez}` : undefined} data-foco={foco || undefined} />
   <ul id="{id}l" role="listbox" aria-label="Medicamentos" hidden={!aberto}>
+    {#if marca}<li class="resto" role="option" aria-selected="false" aria-disabled="true"><small>{marca.nome} leva {lista(marca.substancias)}.{itens.length ? '' : ' O catálogo não tem um remédio com tudo isso: escreva à mão, como está na caixa.'}</small></li>{/if}
     {#each itens as m, i (m.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <li id="{id}{i}" role="option" aria-selected={i === vez} onclick={() => escolhe(i)} onpointermove={(e) => andou(e) && (vez = i)}><b>{m.nome}</b><small>{[m.unidade, TIPO[m.tipo], ja.includes(m.id) ? 'já na receita' : ''].filter(Boolean).join(', ')}</small></li>
     {/each}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <li id="{id}{itens.length}" role="option" aria-selected={vez === itens.length} onclick={() => escolhe(itens.length)} onpointermove={(e) => andou(e) && (vez = itens.length)}><b>Usar "{buscou}"</b><small>fora do catálogo, os avisos podem não reconhecer</small></li>
+    <li id="{id}{itens.length}" role="option" aria-selected={vez === itens.length} onclick={() => escolhe(itens.length)} onpointermove={(e) => andou(e) && (vez = itens.length)}><b>Usar "{buscou}"</b><small>{marca && !itens.length ? 'escrito à mão, com o nome da marca' : 'fora do catálogo, os avisos podem não reconhecer'}</small></li>
     {#if sobram}<li class="resto" role="option" aria-selected="false" aria-disabled="true"><small>{sobram === 1 ? 'Há mais um.' : `Há mais ${sobram}.`} Escreva mais do nome para ver.</small></li>{/if}
   </ul>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}

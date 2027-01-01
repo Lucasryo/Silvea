@@ -20,7 +20,7 @@ export const PALAVRAS: Record<string, string> = {
   repasses: 'comissao porcentagem honorario salario quanto vou receber fechar mes',
   caixa: 'receber pagar despesa conta estorno devolver dinheiro dre entrada saida lancar',
   direcao: 'dre lucro meta resultado faturamento indicadores',
-  convenios: 'guia tiss autorizacao glosa lote operadora plano de saude',
+  convenios: 'guia tiss autorizacao glosa negado recusa lote operadora plano de saude carteirinha portal faturamento controle de convenio unimed bradesco sulamerica amil hapvida cassi geap',
   orcamentos: 'proposta fechar negociar parcelar',
   devedores: 'inadimplencia inadimplente atraso cobrar cobranca devendo promessa parcelar acordo mensagem',
   adiante: 'fluxo de caixa previsao futuro falta dinheiro saldo contas a pagar adiar vencimento projecao',
@@ -44,5 +44,6 @@ export const PALAVRAS: Record<string, string> = {
   'meu-plano': 'limite uso espaco arquivos mensagens pessoas contrato assinatura assinar mensalidade pagar cartao recibo cancelar teste',
   ajuda: 'suporte socorro problema erro duvida falar chamado',
   comecar: 'comecar implantacao passos instalar novo guia',
+  ensaio: 'ensaiar treinar praticar aprender simular teste consulta exemplo',
   conta: 'pin senha assinatura certificado',
 };

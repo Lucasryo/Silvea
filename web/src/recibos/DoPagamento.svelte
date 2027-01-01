@@ -6,6 +6,7 @@
   import { vigia } from '../dinheiro/fonte.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import QuemPagou from './QuemPagou.svelte';
+  import { pal } from '../areas/palavras.svelte';
   import { noNomeDe, nomeDo } from './regra';
   import type { DoAno, Pagador, Pago, Recibo } from './tipos';
 
@@ -19,6 +20,9 @@
   let outro = $state(false);
   let v = $state({ nome: '', cpf: '' });
   let certo = $state(false);
+  /** O CPF que falta na ficha de quem paga: entra aqui mesmo e fica guardado nela. */
+  let numero = $state({ v: '', vale: true });
+  const pedeCpf = $derived(Boolean(quem && !quem.cpf && p.paciente && !p.volta && !pal.bicho && sessao.pode('EditarPaciente')));
   let indo = $state(false);
   let erro = $state('');
   let pop = $state.raw<{ r: Recibo; novo: boolean; de: Origem } | null>(null);
@@ -52,12 +56,18 @@
     indo = true;
     erro = '';
     try {
+      if (!outro && pedeCpf && numero.v && quem && p.paciente) {
+        const { guardaCpf } = await import('./cpf');
+        await guardaCpf(p.paciente.id, quem.nome, numero.v);
+        quem = { nome: quem.nome, cpf: numero.v.replace(/\D/g, '') };
+        numero.v = '';
+      }
       r = await pede<Recibo>('POST', '/recibos', { id, lancamentos: [p.id, ...(p.mais ?? [])], ...(outro && { pagador: { nome: v.nome.trim(), ...(v.cpf && { cpf: v.cpf }) } }) }, { repete: true });
       id = uuid7();
       outro = false;
       pop = { r, novo: true, de };
     } catch (e) {
-      erro = recado(e);
+      erro = e instanceof Error && !('codigo' in e) ? e.message : recado(e);
       if (ehErro(e, 'ja_tem_recibo')) void busca();
     } finally {
       indo = false;
@@ -77,10 +87,12 @@
         <div class="linha"><button type="button" class="bt" onclick={() => (outro = false)}>Voltar</button><button class={['bt cresce', { tinta: forte }]} disabled={!certo || indo}>{diz}</button></div>
       </form>
     {:else}
-      <button type="button" class={['bt todo', { tinta: forte }]} disabled={indo} {@attach (n) => { if (forte) n.focus({ preventScroll: true }); }} onclick={(e) => { if (p.paciente || quem || p.volta) void faz(origemDe(e)); else outro = true; }}>{indo ? 'Numerando' : diz}</button>
+      {#if pedeCpf && quem}{const nome = $derived(quem.nome)}{#await import('./CampoCpf.svelte') then { default: CampoCpf }}<CampoCpf de={nome} bind:v={numero.v} bind:vale={numero.vale} />{/await}{/if}
+      <button type="button" class={['bt todo', { tinta: forte }]} disabled={indo || !numero.vale} {@attach (n) => { if (forte) n.focus({ preventScroll: true }); }} onclick={(e) => { if (p.paciente || quem || p.volta) void faz(origemDe(e)); else outro = true; }}>{indo ? 'Numerando' : diz}</button>
       {#if !p.volta}<p class="nome"><span class="cresce">{quem ? noNomeDe(quem) : p.paciente ? '' : 'Diga de quem é antes'}</span><button type="button" class="bt link" onclick={() => (outro = true)}>Outra pessoa pagou</button></p>{/if}
     {/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+    {#if r}{#await import('./DaReceita.svelte') then { default: DaReceita }}<DaReceita />{/await}{/if}
   </div>
 {/if}
 

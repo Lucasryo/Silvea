@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import Secretaria from '../acesso/Secretaria.svelte';
   import { pal } from '../areas/palavras.svelte';
   import { cabe, dizAjuste } from '../config/ajustes';
   import Grupo from '../config/Grupo.svelte';
@@ -91,6 +92,7 @@
     </div>
   {/if}
   {#if h && pessoas}<div class="atendem"><QuemAtende bind:this={atendem} clinica={h.dias} onmudou={busca} /></div>{/if}
+  {#if pal.sozinho && configura && pessoas}<div class="atendem"><Secretaria /></div>{/if}
   <div class="resto">
     {#each grupos as x (x.g)}
       <Grupo titulo={TITULO[x.g]}>

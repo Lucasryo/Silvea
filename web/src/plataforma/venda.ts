@@ -4,11 +4,14 @@ import empresa from '../vitrine/empresa.json';
 import { lista, plural } from '../nucleo/texto';
 import type { Centavos, Id, Instante } from '../nucleo/tipos';
 import { ha } from './console';
+import { SISTEMAS } from '../areas/sistemas';
+import type { AreaId } from '../areas/tipos';
+import { dizParou, type Parou } from './abertura';
 import { daCobranca } from './explica';
 
 /** O que precisa estar certo para alguém comprar a Silvea pelo site sem falar com ninguém. */
 export interface Venda {
-  porta: { porta: 'fechada' | 'fila' | 'aberta'; teste_dias: number; plano: string } | null;
+  porta: { porta: 'fechada' | 'fila' | 'aberta'; teste_dias: number; plano: string; areas?: AreaId[]; parou?: Parou | null } | null;
   planos: { id: string; nome: string; preco: Centavos; pessoas: number | null; pessoa_a_mais: Centavos | null }[];
   cobranca: { ligada: boolean; teste: boolean; usada_em: Instante | null; erro: string | null } | null;
   email: { ligado: boolean; usado_em: Instante | null; erro: string | null; esperando: number } | null;
@@ -60,8 +63,10 @@ export function confere(v: Venda, site: DoSite): Linha[] {
   }
   // A porta vem por último: só se abre com o preço e a cobrança prontos.
   l.push(
-    aberta
-      ? { id: 'porta', t: 'A porta está aberta', s: porta.teste_dias ? `Quem chega pelo site abre a clínica e usa ${plural(porta.teste_dias, 'dia', 'dias')} sem pagar.` : 'Quem chega pelo site paga e abre a clínica sozinho.', tom: 'certo', ir: { t: 'Ver a porta', h: 'abertura' } }
+    aberta && porta.parou && porta.parou !== 'sem_como_pagar'
+      ? { id: 'porta', ...dizParou({ parou: porta.parou, por_dia: 0 })!, s: 'O site está recebendo só pedidos. Ela volta sozinha em até 24 horas, ou veja agora.', tom: 'para', ir: { t: 'Ver a porta', h: 'abertura' } }
+      : aberta
+      ? { id: 'porta', t: `A porta está aberta${porta.areas ? ` para ${lista(porta.areas.map((a) => SISTEMAS[a].nome.toLowerCase()))}` : ''}`, s: porta.teste_dias ? `Quem chega pelo site abre a clínica e usa ${plural(porta.teste_dias, 'dia', 'dias')} sem pagar.` : 'Quem chega pelo site paga e abre a clínica sozinho.', tom: 'certo', ir: { t: 'Ver a porta', h: 'abertura' } }
       : { id: 'porta', t: porta?.porta === 'fila' ? 'A porta só recebe pedidos' : 'A porta está fechada', s: porta?.porta === 'fila' ? 'Quem chega pelo site pede para entrar e espera alguém aprovar.' : 'O site não vende: só entra quem recebeu convite.', tom: 'para', ir: { t: 'Abrir a porta', h: 'abertura' } },
   );
   l.push(

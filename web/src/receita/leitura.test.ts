@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FolhaDaReceita } from '../nucleo/tipos';
 import { ficaCom } from './dois';
-import { ate, comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, doTexto, extenso, faltaCaneta, faltaDe, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, paraRepetir, totalDepois, unidades } from './leitura';
+import { ate, comoTomar, completa, deTalonario, diaDela, dicas, doseFalada, extenso, faltaCaneta, faltaDe, folhas, folhasProntas, itemDe, juntaEmUso, leInstrucao, naFarmacia, paraRepetir, totalDepois, unidades } from './leitura';
+import { doTexto } from './separa';
 import { temDiasCertos } from './ritmo';
 
 describe('repetir a última', () => {

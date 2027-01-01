@@ -29,7 +29,27 @@ export interface Conta {
   /** Quantas pessoas a mais a clínica paga, e quantas o plano dela tem sem elas. */
   a_mais?: { tem: number; ate: number | null };
   troca?: TrocaMarcada | null;
+  /** De quem é a nota da mensalidade. Nulo enquanto ninguém preencheu: sem ela não se paga. */
+  nota?: DadosDaNota | null;
+  /** O preço que sobe, avisado com 30 dias. */
+  aumento?: { de: Centavos; para: Centavos; em: Dia } | null;
+  /** O e-mail de quem comprou. Enquanto ele não confirma pelo link, dá para corrigir daqui. */
+  email?: { endereco: string; confirmado: boolean; corrige: boolean } | null;
+  /** O dia em que o endereço de quem nunca pagou fica livre para outra clínica. */
+  solta_em?: Dia | null;
 }
+export interface DadosDaNota { documento: string; nome: string; cep: string; endereco: string; numero: string; complemento: string | null; bairro: string; cidade: string; uf: string }
+/** O que ainda falta para a nota sair, em ordem de tela. Vazio é tudo certo. */
+export function faltaNaNota(v: Record<string, string>, documentoCerto: (d: string) => boolean): string {
+  const t = (k: string): string => (v[k] ?? '').trim();
+  if (!documentoCerto(t('documento'))) return 'Confira o CPF ou o CNPJ: algum número não bate.';
+  if (t('nome').length < 2) return 'Falta o nome que vai na nota.';
+  if (t('rua').length < 2 || !t('numero') || t('bairro').length < 2) return 'Faltam a rua, o número ou o bairro.';
+  if (t('cep').replace(/\D/g, '').length !== 8) return 'O CEP tem 8 números.';
+  if (t('cidade').length < 2 || t('uf').length !== 2) return 'Escreva a cidade com o estado, como São Paulo, SP.';
+  return '';
+}
+export const diaDoAumento = (a: NonNullable<Conta['aumento']>): string => `A mensalidade passa de ${reais(a.de)} para ${reais(a.para)} na cobrança de ${noDia(a.em)}.`;
 
 /** Quantas pessoas ainda podem ganhar acesso. Nulo é sem limite, ou servidor que não diz. */
 export const sobra = (c: Conta): number | null => (c.a_mais?.ate == null ? null : Math.max(0, c.a_mais.ate + c.a_mais.tem - c.pessoas));

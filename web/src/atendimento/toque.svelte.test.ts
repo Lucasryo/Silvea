@@ -15,10 +15,13 @@ const exame = servico('exame', 'Exame');
 const marcou = (s: typeof consulta, fechado = false): Servicos['marcado'] => ({ ...s, tipo_id: s.id, fechado });
 
 let foram: string[];
+/** O que já foi escrito na consulta. */
+let perguntada: string | null = '2026-12-01T12:00:00Z';
+let receitas: { id: string; situacao: string; itens: unknown[] }[] = [];
 let janela: Record<string, unknown> | undefined;
 /** `marcados` é o que a recepção tinha marcado a cada vez que a tela perguntou. `recusa` é a primeira resposta do servidor. */
 async function abre(marcados: Servicos['marcado'][], recusa?: ErroApi): Promise<void> {
-  const dados = { id: 'a1', compromisso_id: null, paciente: { id: 'teresa', nome: 'Teresa Prado' }, profissional: { id: 'marina' }, ajuda_ia: [], ajuda_ia_contada_em: null };
+  const dados = { id: 'a1', compromisso_id: null, paciente: { id: 'teresa', nome: 'Teresa Prado' }, profissional: { id: 'marina' }, ajuda_ia: [], ajuda_ia_contada_em: null, receitas, alergias: [], alergia_perguntada: perguntada };
   let servicos = $state.raw<Servicos | null>(null);
   const f = {
     dados,
@@ -37,7 +40,7 @@ async function abre(marcados: Servicos['marcado'][], recusa?: ErroApi): Promise<
     },
   };
   const nada = (): void => {};
-  janela = mount(Encerra, { target: document.body, props: { f: f as unknown as Ficha, nome: 'Teresa Prado', falta: [], nLacunas: 0, tratamentos: [], fecha: nada, onresolve: nada, onparte: nada, onguardou: nada } });
+  janela = mount(Encerra, { target: document.body, props: { f: f as unknown as Ficha, nome: 'Teresa Prado', falta: [], nLacunas: 0, tratamentos: [], fecha: nada, onresolve: nada, onparte: nada, onguardou: nada, onpapel: nada, onassinou: () => foram.push('abre os papéis') } });
   await vi.waitUntil(() => servicos);
   flushSync();
 }
@@ -57,6 +60,8 @@ async function assina(): Promise<void> {
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
   foram = [];
+  receitas = [];
+  perguntada = '2026-12-01T12:00:00Z';
   sessao.eu = { permissoes: [], modulos: [], usuario: { id: 'u', tem_pin: true } } as unknown as Eu;
   vi.stubGlobal('scrollTo', () => {});
   vi.stubGlobal('fetch', async () => new Response('{"itens":[]}', { headers: { 'content-type': 'application/json' } }));
@@ -93,4 +98,61 @@ it('o que a recepção já fechou não se escolhe, e nada vai', async () => {
   await abre([marcou(consulta, true)]);
   await assina();
   expect(foram).toEqual(['']);
+});
+
+/** A consulta tem uma receita pronta: o mesmo PIN assina as duas, a receita antes. */
+const item = { medicamento_id: 'm', nome: 'Losartana 50 mg', unidade: 'comprimido', tipo: 'simples', dose: 1, vezes: 1, se_precisar: false, dias: 30, continuo: false, instrucao: '', quantidade: 30 };
+function comReceita(assinar: () => Response): string[] {
+  const pediu: string[] = [];
+  receitas = [{ id: 'r1', situacao: 'rascunho', itens: ['Losartana'] }];
+  sessao.eu = { permissoes: ['Prescrever', 'EditarProntuario'], modulos: [], usuario: { id: 'u', tem_pin: true, profissional_id: 'marina' } } as unknown as Eu;
+  const j = (o: unknown, status = 200): Response => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+  vi.stubGlobal('fetch', async (u: RequestInfo | URL, o?: RequestInit) => {
+    const r = String(u instanceof Request ? u.url : u).replace(/^.*\/api/, '');
+    if (o?.method === 'POST') pediu.push(r);
+    if (r.endsWith('/receitas/r1/assinar')) return assinar();
+    if (r.endsWith('/receitas/r1')) return j({ id: 'r1', versao: 4, situacao: 'rascunho', avisos: [], itens: [item] });
+    return j({ itens: [] });
+  });
+  return pediu;
+}
+const assinarCom = (t: string): Promise<HTMLButtonElement> => espera(() => [...document.querySelectorAll<HTMLButtonElement>('form button.tinta')].find((b) => b.textContent.includes(t)));
+it('a receita pronta aparece marcada, sai no mesmo PIN e vem para imprimir', async () => {
+  const pediu = comReceita(() => new Response('{}', { headers: { 'content-type': 'application/json' } }));
+  await abre([marcou(consulta, true)]);
+  await assinarCom('e 1 papel');
+  expect(document.body.textContent).toContain('Losartana 50 mg');
+  await assina();
+  await espera(() => foram.includes('abre os papéis'));
+  expect(pediu.filter((r) => r.includes('assinar'))).toHaveLength(1);
+  expect(foram).toEqual(['', 'abre os papéis']);
+});
+it('receita a sair sem ninguém ter perguntado de alergia: a pergunta está na própria janela', async () => {
+  comReceita(() => new Response('{}'));
+  perguntada = null;
+  await abre([marcou(consulta, true)]);
+  await espera(() => document.body.textContent.includes('Ninguém perguntou de alergia a Teresa'));
+});
+it('desmarcada, ela fica como rascunho e só a consulta encerra', async () => {
+  const pediu = comReceita(() => new Response('{}'));
+  await abre([marcou(consulta, true)]);
+  await assinarCom('e 1 papel');
+  document.querySelector<HTMLElement>('[aria-label="Assinar Receita"], input[name="Assinar Receita"]')!.click();
+  flushSync();
+  await assinarCom('Assinar e encerrar');
+  await assina();
+  expect(pediu.filter((r) => r.includes('assinar'))).toEqual([]);
+  expect(foram).toEqual(['']);
+});
+it('papel que não sai segura a consulta aberta, e a linha dele diz por quê', async () => {
+  comReceita(() => new Response(JSON.stringify({ erro: { codigo: 'versao_antiga', mensagem: 'A receita mudou em outra tela.' } }), { status: 409, headers: { 'content-type': 'application/json' } }));
+  await abre([marcou(consulta, true)]);
+  await assinarCom('e 1 papel');
+  const pin = await espera(() => document.querySelector<HTMLInputElement>('input[type="password"]:not([disabled])'));
+  pin.value = '1234';
+  pin.dispatchEvent(new Event('input', { bubbles: true }));
+  flushSync();
+  (await assinarCom('e 1 papel')).click();
+  await espera(() => document.body.textContent.includes('A consulta continua aberta'));
+  expect(foram).toEqual([]);
 });

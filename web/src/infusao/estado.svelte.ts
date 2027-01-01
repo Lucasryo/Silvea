@@ -19,6 +19,8 @@ export class Folha {
   estado = $state<EstadoFila>('salvo');
   recusa = $state('');
   dono = $derived.by(() => sessao.pode('Prescrever') && this.dados.profissional.id === sessao.eu?.usuario.profissional_id);
+  /** Quem pode checar, menos a própria folha: são duas pessoas. */
+  podeChecar = $derived.by(() => !this.dono && sessao.pode('ChecarInfusao'));
   escreve = $derived.by(() => this.dono && this.dados.situacao === 'rascunho');
   avisos = $state.raw<(Infusao['avisos'][number] & { chave: Id })[]>([]);
   faltando = $derived.by(() => this.f.itens.filter((i) => faltaNoItem(i)));

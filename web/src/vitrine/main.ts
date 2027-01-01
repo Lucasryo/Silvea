@@ -28,15 +28,11 @@ const leitor = (): Promise<typeof import('./endereco')> => import('./endereco');
 entrar.addEventListener('beforetoggle', () => void leitor().catch(() => undefined));
 document.querySelector<HTMLFormElement>('[data-entrar]')!.addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const campo = document.querySelector<HTMLInputElement>('#slug')!;
-  const slug = await leitor().then(({ enderecoDe }) => enderecoDe(campo.value, BASE), () => '');
-  if (slug) return location.assign(`${location.protocol}//${slug}.${BASE}/`);
-  const diz = document.querySelector('#diz-slug')!;
-  diz.textContent = campo.value.includes('@') ? 'Aqui vai o endereço da clínica. Só lembra do e-mail? Toque em Não lembro o endereço.' : 'Escreva o endereço da clínica. Está no link que ela mandou para você entrar.';
-  diz.classList.add('ruim');
-  campo.setAttribute('aria-invalid', 'true');
-  campo.focus();
+  await leitor().then(({ entra }) => entra(BASE), () => (document.querySelector('#diz-slug')!.textContent = 'Não abriu. Confira a internet e toque de novo.'));
 });
+// A profissão que ainda não se assina: o que manda o e-mail só desce para quem abre a janela.
+const avise = document.querySelector<HTMLFormElement>('[data-avise]');
+if (avise) document.querySelector('#pop-avise')!.addEventListener('beforetoggle', () => void import('./avise').then(({ ligaAvise }) => ligaAvise(avise), () => undefined), { once: true });
 // No celular, uma janela sai para a outra entrar.
 for (const b of todos<HTMLElement>('.menu-celular [popovertarget]')) b.addEventListener('click', (ev) => {
   ev.preventDefault();
@@ -70,72 +66,8 @@ if (!quieto) {
   todos<HTMLElement>('.gotas i').forEach((el, i) => el.style.setProperty('--n', String(i)));
 }
 
-// O Assistente trabalhando: a frase é escrita, sobe, a gota lê e a resposta chega. Tudo já está no HTML.
-const LE = 8000;
-for (const palco of todos<HTMLElement>('[data-palco]')) {
-  const demo = palco.querySelector<HTMLElement>('[data-demo]');
-  if (!demo) continue;
-  const cenas = todos<HTMLElement>('[data-cena]', demo);
-  const botoes = todos<HTMLButtonElement>('.trilho button', palco);
-  const pausa = palco.querySelector<HTMLButtonElement>('[data-pausa]')!;
-  const digita = demo.querySelector<HTMLElement>('[data-digita]')!;
-  let atual = 0;
-  let parado = quieto;
-  let visivel = true;
-  let vez = 0;
-  let relogio: ReturnType<typeof setTimeout> | undefined;
-  const espera = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
-
-  const anda = (dura = LE): void => {
-    clearTimeout(relogio);
-    const vai = !parado && visivel && !document.hidden;
-    palco.classList.toggle('andando', vai);
-    palco.style.setProperty('--dura', `${dura}ms`);
-    if (vai) relogio = setTimeout(() => void mostra(atual + 1), dura);
-  };
-  async function mostra(n: number): Promise<void> {
-    clearTimeout(relogio);
-    const minha = (vez += 1);
-    atual = (n + cenas.length) % cenas.length;
-    const c = cenas[atual]!;
-    const b = botoes[atual]!;
-    botoes.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    // Só o trilho anda: rolar a página tiraria a pessoa de onde ela está lendo.
-    const trilho = b.parentElement!;
-    trilho.scrollTo({ left: b.offsetLeft - (trilho.clientWidth - b.offsetWidth) / 2, behavior: quieto ? 'auto' : 'smooth' });
-    cenas.forEach((x) => x.toggleAttribute('data-ligada', x === c));
-    if (quieto) return;
-    const texto = c.querySelector('.fala-dela')!.textContent!;
-    // A barra do botão corre pelo tempo todo da cena: escrever, ler e responder.
-    anda(texto.length * 26 + 1200 + LE);
-    demo!.dataset['passo'] = 'escreve';
-    for (let i = 1; i <= texto.length; i += 1) {
-      digita.textContent = texto.slice(0, i);
-      digita.scrollLeft = digita.scrollWidth;
-      await espera(26);
-      if (minha !== vez) return;
-    }
-    await espera(280);
-    if (minha !== vez) return;
-    digita.textContent = '';
-    demo!.dataset['passo'] = 'pensa';
-    await espera(950);
-    if (minha === vez) demo!.dataset['passo'] = 'responde';
-  }
-  const para = (v: boolean): void => {
-    parado = v;
-    pausa.setAttribute('aria-pressed', String(v));
-    pausa.textContent = v ? 'Continuar' : 'Pausar';
-    anda();
-  };
-  // Quem escolheu passou a mandar: a volta automática para, e o botão dela sai do caminho.
-  botoes.forEach((b, i) => b.addEventListener('click', () => { para(true); pausa.hidden = true; void mostra(i); }));
-  pausa.addEventListener('click', () => para(!parado));
-  document.addEventListener('visibilitychange', () => anda());
-  new IntersectionObserver(([v]) => { if (visivel !== v!.isIntersecting) { visivel = v!.isIntersecting; anda(); } }, { threshold: 0.2 }).observe(demo);
-  if (quieto) pausa.hidden = true;
-  else void mostra(0);
-}
+// O Assistente trabalhando no topo. O que move a cena desce depois da página: parada, ela já se lê inteira.
+if (document.querySelector('[data-palco]')) void import('./palco').then(({ ligaPalco }) => ligaPalco(quieto), () => undefined);
 
 /** O que se mexe mais embaixo só desce quando está para aparecer. Sem ele, fica na tela o que já veio no HTML. */
 const perto = (s: string, traz: (el: HTMLElement) => Promise<unknown>): void => todos<HTMLElement>(s).forEach((el) => {
@@ -145,23 +77,7 @@ const perto = (s: string, traz: (el: HTMLElement) => Promise<unknown>): void => 
 perto('[data-muda]', async (el) => (await import('./arrasta')).ligaMuda(el, quieto));
 perto('[data-conta]', async (el) => (await import('./conta')).ligaConta(el));
 
-// Quem pede: uma lista por cargo. O fundo branco escorrega de um para o outro.
-for (const caixa of todos<HTMLElement>('[data-abas]')) {
-  const botoes = todos<HTMLButtonElement>('.abas button', caixa);
-  const abas = botoes[0]!.parentElement!;
-  const marca = (b: HTMLElement): void => {
-    abas.style.setProperty('--x', `${b.offsetLeft}px`);
-    abas.style.setProperty('--y', `${b.offsetTop}px`);
-    abas.style.setProperty('--l', `${b.offsetWidth}px`);
-    abas.classList.add('corre');
-  };
-  new ResizeObserver(() => marca(botoes.find((x) => x.getAttribute('aria-pressed') === 'true')!)).observe(abas);
-  botoes.forEach((b, i) => b.addEventListener('click', () => {
-    botoes.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    marca(b);
-    todos<HTMLElement>('[data-lista]', caixa).forEach((l, k) => { l.toggleAttribute('data-ligada', k === i); l.toggleAttribute('data-trocou', k === i); });
-  }));
-}
+perto('[data-abas]', async (el) => (await import('./abas')).ligaAbas(el));
 
 // A caixa de escrever um pedido traz o leitor de verdade, que pesa: só desce para quem chega perto dela, ou toca na do alto.
 const prova = document.querySelector<HTMLElement>('[data-experimenta]');
@@ -195,7 +111,7 @@ for (const d of todos<HTMLElement>('[data-dia]')) {
 if (document.querySelector('[data-passa]')) void import('./passa').then(({ ligaPassa }) => ligaPassa(quieto), () => undefined);
 
 // Tocar em qualquer parte do campo do endereço, até no fim dele, já deixa escrever.
-document.querySelector<HTMLElement>('.endereco')?.addEventListener('click', () => document.querySelector<HTMLInputElement>('#slug')!.focus());
+for (const c of todos<HTMLElement>('.endereco')) c.addEventListener('click', () => c.querySelector('input')!.focus());
 
 // A página já sai do servidor com os preços e as promoções do painel. Se saiu sem eles, tenta de novo daqui, e ela se lê inteira do mesmo jeito.
 const comCupom = (cupom: string | undefined): string => abertura({ cupom });
@@ -218,15 +134,6 @@ const pronta = daPagina();
 if (pronta) anuncia(pronta);
 else void import('./pede').then(async ({ pedeOferta, poePrecos }) => { const o = await pedeOferta(); if (o) { poePrecos(o); anuncia(o); } }, () => undefined);
 
-// No celular, o botão de assinar acompanha a leitura, e sai quando já há outro igual na tela ou a pessoa está escrevendo um pedido.
+// No celular, o botão de assinar acompanha a leitura.
 const fixa = document.querySelector<HTMLElement>('.fixa');
-if (fixa) {
-  const vistos = new Set<Element>();
-  const olha = new IntersectionObserver((l) => {
-    for (const v of l) if (v.isIntersecting) vistos.add(v.target); else vistos.delete(v.target);
-    const some = vistos.size > 0;
-    fixa.classList.toggle('la', !some);
-    fixa.inert = some;
-  });
-  todos('main .bt[data-abrir], .garantia, .pedidos, footer').forEach((x) => olha.observe(x));
-}
+if (fixa) void import('./fixa').then(({ ligaFixa }) => ligaFixa(fixa), () => undefined);

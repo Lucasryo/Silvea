@@ -25,11 +25,13 @@
   const souEu = $derived(Boolean(eu && mesma(eu.nome, tecnico.nome)));
   const falta = $derived(tecnico.nome && !souEu && !casa.atendem.some((a) => mesma(a.nome, tecnico.nome)) ? tecnico : null);
   const so = $derived(semNinguem(casa));
+  /** Médico com secretária: o passo é ela, e o cargo já vem escolhido. */
+  const dela = $derived(casa.respostas?.com === 'secretaria' && so);
   const cargo = (c: string): string => CARGOS.find((x) => x.v === c)?.t ?? c;
 </script>
 
-{#snippet dar()}<button class={['bt', { tinta: !FEITO.equipe(casa) && atendem.length }]} onclick={(e) => (pop = { q: 'pessoa', de: origemDe(e) })}>Dar acesso</button>{/snippet}
-<div class="pilha">
+{#snippet dar()}<button class={['bt', { tinta: !FEITO.equipe(casa) && atendem.length }]} onclick={(e) => (pop = { q: 'pessoa', de: origemDe(e) })}>{dela ? 'Dar acesso a ela' : 'Dar acesso'}</button>{/snippet}
+<div class={['pilha', { dela: dela && atendem.length }]}>
   <Grupo titulo={pal.sozinho ? 'Você' : 'Quem atende'} sub={pal.sozinho ? 'O registro vai em tudo o que você assina' : 'Uma coluna na agenda para cada um'}>
     {#snippet acao()}{#if !pal.sozinho}<button class="bt" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: livres[0] ?? null })}>Pôr na agenda</button>{/if}{/snippet}
     {#each atendem as a, i (a.id)}<div class="gente surge"><i style:background="var(--pasta-{(i % 8) + 1})"></i><span class="cresce"><b>{a.nome}</b><small>{a.conselho ?? 'Sem registro no conselho ainda'}</small></span>{#if !a.usuario}<small>Não entra no sistema</small>{/if}</div>
@@ -42,7 +44,7 @@
   {#if !pal.sozinho}<Grupo titulo="Quem entra no sistema" sub="Cada um com a própria senha">
     {#snippet acao()}{#if !so}{@render dar()}{/if}{/snippet}
     {#each dentro as p (p.id)}<div class="gente surge"><Rosto nome={p.nome} t={30} /><span class="cresce"><b>{p.nome}{p.id === sessao.eu?.usuario.id ? ', você' : ''}</b><small>{cargo(p.cargo)}</small></span>{#if livres.includes(p)}<button class="bt solto" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: p })}>Pôr na agenda</button>{/if}</div>{/each}
-    {#if so}<div class="gente chama surge"><span class="cresce"><b>Quem mais trabalha aqui?</b><small>Recepção, financeiro ou quem atende. Cada pessoa vê só o que é dela.</small></span>{@render dar()}</div>{/if}
+    {#if so}<div class="gente chama surge"><span class="cresce"><b>{dela ? 'A sua secretária' : 'Quem mais trabalha aqui?'}</b><small>{dela ? 'Ela marca, recebe e manda recado. Prontuário, ela não abre.' : 'Recepção, financeiro ou quem atende. Cada pessoa vê só o que é dela.'}</small></span>{@render dar()}</div>{/if}
   </Grupo>{/if}
 </div>
 
@@ -50,10 +52,15 @@
 {:else if pop}
   {const de = $derived(pop.de)}
   <!-- Deu acesso a quem atende: a próxima pergunta é a agenda dessa pessoa. -->
-  {#await import('../acesso/PopPessoa.svelte') then { default: PopPessoa }}<PopPessoa {de} onpronto={(p) => { veio = p; onpessoa(p); }} onfecha={() => { const p = veio; veio = null; pop = p && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem') ? { q: 'atende', de, quem: p } : null; }} />{/await}
+  {#await import('../acesso/PopPessoa.svelte') then { default: PopPessoa }}<PopPessoa {de} comeca={dela ? 'Recepcao' : null} onpronto={(p) => { veio = p; onpessoa(p); }} onfecha={() => { const p = veio; veio = null; pop = p && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem') ? { q: 'atende', de, quem: p } : null; }} />{/await}
 {/if}
 
 <style>
+  /* Quem falta vem primeiro: a agenda de quem atende já nasceu com a clínica. */
+  .dela {
+    display: flex;
+    flex-direction: column-reverse;
+  }
   .atalho {
     display: flex;
     flex-wrap: wrap;

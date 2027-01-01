@@ -33,7 +33,7 @@
   {#await import('../agenda/PopCompromisso.svelte') then { default: PopCompromisso }}<PopCompromisso id={x.id} de={x.de} onfecha={() => (pop = null)} onmuda={(id) => { pedidos.muda = id; rota.vai('/agenda'); }} oncelular={(c) => (celular = { c, de: x.de })} />{/await}
 {:else if celular}
   {const y = $derived(celular)}
-  {#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="preconsulta" id={y.c.id} nome={y.c.paciente.nome} de={y.de} onfecha={() => (celular = null)} />{/await}
+  {#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="preconsulta" id={y.c.id} paciente={y.c.paciente.id} nome={y.c.paciente.nome} de={y.de} onfecha={() => (celular = null)} />{/await}
 {/if}
 
 <style>

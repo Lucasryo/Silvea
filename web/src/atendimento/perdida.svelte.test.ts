@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Atendimento } from '../nucleo/tipos';
+import { porQueNaoAssinou } from './caneta';
 import { Ficha } from './ficha.svelte';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -30,4 +31,13 @@ it('a resposta que se perde não pede o PIN outra vez', async () => {
   }));
   await f.encerra('2468');
   expect([f.dados.situacao, vezes]).toEqual(['encerrado', 2]);
+});
+it('a folha guarda se a evolução saiu com o certificado, ou por que ficou para assinar à mão', async () => {
+  for (const [digital, aviso_certificado] of [[true, null], [false, 'certificado_vencido'], [false, null]] as const) {
+    const f = new Ficha(folha('aberto'));
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, i: RequestInit) => resposta(200, i.method === 'POST' ? { valeu_o_marcado: null, digital, aviso_certificado } : folha('encerrado'))));
+    await f.encerra('2468');
+    expect(f.caneta).toEqual({ digital, aviso: aviso_certificado });
+  }
+  for (const a of ['certificado_vencido', 'certificado_travado', 'papel_nao_saiu', 'outro_dia']) expect(porQueNaoAssinou(a)).toContain('imprima e assine');
 });

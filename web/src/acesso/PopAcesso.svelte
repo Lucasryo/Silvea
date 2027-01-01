@@ -84,8 +84,19 @@
       avisos.ruim(recado(e));
     }
   }
+  /** O que ela criou e continuaria valendo. Sai tudo junto, menos o que alguém desmarcar. */
+  interface Deixado { id: Id; tipo: 'chave' | 'ia' | 'calendario' | 'aviso' | 'aparelho'; nome: string }
+  const DO_TIPO: Record<Deixado['tipo'], string> = { chave: 'Chave de outro sistema', ia: 'IA ligada', calendario: 'Calendário com endereço secreto', aviso: 'Aviso para outro sistema', aparelho: 'Aparelho que manda imagem' };
+  let deixou = $state.raw<Deixado[] | null>(null);
+  let fica = $state.raw<Id[]>([]);
+  const abreSaida = (de: Origem): void => {
+    deixou = null;
+    fica = [];
+    pop = { q: 'sai', de };
+    void le<{ itens: Deixado[] }>(`/equipe/${p.id}/deixou`).then((r) => void (deixou = r.itens), (e: unknown) => { avisos.ruim(recado(e)); pop = null; });
+  };
   async function liga(ativo: boolean, fecha?: () => void): Promise<void> {
-    const n = await manda(p, { ativo });
+    const n = await manda(p, { ativo, ...(!ativo && fica.length && { fica }) });
     fecha?.();
     if (n) avisos.mostra(ativo ? `${primeiro(n.nome)} pode entrar de novo.` : `${primeiro(n.nome)} não entra mais. O que fez continua no histórico.`, () => void manda(n, { ativo: !ativo }));
   }
@@ -123,7 +134,7 @@
         </section>
       {:else}<p class="apoio">Nenhuma permissão com "{busca.trim()}".</p>{/each}
       <button class="bt solto" onclick={(e) => (pop = { q: 'mudou', de: origemDe(e) })}>O que mudou aqui</button>
-      {#if !travada}<button class="bt critico sai" onclick={(e) => (pop = { q: 'sai', de: origemDe(e) })}>{primeiro(p.nome)} saiu da clínica</button>{/if}
+      {#if !travada}<button class="bt critico sai" onclick={(e) => abreSaida(origemDe(e))}>{primeiro(p.nome)} saiu da clínica</button>{/if}
     </div>
   {/snippet}
 </Pop>
@@ -148,9 +159,11 @@
 {:else if pop?.q === 'fator'}
   <Desfazer rotulo="O que muda" titulo="Tirar a segunda chave de {primeiro(p.nome)}?" sub="Confirme com a pessoa, por voz ou ao vivo. Pedido por mensagem pode ser golpe." volta={['A entrada volta a ser só com a senha.']} junto={['Os aparelhos onde a pessoa está dentro fecham agora.', 'Os códigos de reserva param de valer.']} pede="pin" acao="Tirar a segunda chave" de={pop.de} onfecha={() => (pop = null)} onfaz={async (o) => { const alvo = p; await pede('POST', `/equipe/${alvo.id}/fator/zerar`, o); await onvelha(); avisos.mostra(`${primeiro(alvo.nome)} entra só com a senha e pode ligar outro celular.`); }} />
 {:else if pop?.q === 'senha'}
-  <Desfazer rotulo="O que muda" titulo="Dar senha nova a {primeiro(p.nome)}?" sub="Confirme com a pessoa, por voz ou ao vivo. Pedido por mensagem pode ser golpe." volta={['A senha de agora para de valer.']} junto={['Todos os aparelhos onde a pessoa está dentro fecham agora.']} fica={[p.fator ? 'O PIN e a segunda chave no celular são os mesmos.' : 'O PIN é o mesmo.']} pede="pin" acao="Dar a senha nova" de={pop.de} onfecha={() => pop?.q === 'senha' && (pop = null)} onfaz={async (o) => { const alvo = p, senha = senhaNova(); await pede('POST', `/equipe/${alvo.id}/senha`, { ...o, senha }); dada = { nome: alvo.nome, email: alvo.email, senha }; await onvelha(); }} />
+  <Desfazer rotulo="O que muda" titulo="Dar senha nova a {primeiro(p.nome)}?" sub="Confirme com a pessoa, por voz ou ao vivo. Pedido por mensagem pode ser golpe." volta={['A senha de agora para de valer.']} junto={['Todos os aparelhos onde a pessoa está dentro fecham agora.']} fica={[p.fator ? 'O PIN e a segunda chave no celular são os mesmos.' : 'O PIN é o mesmo.', ...(p.atende || p.permissoes.includes('VerProntuario') ? ['Para assinar, a própria pessoa confirma que é ela. A sua senha não basta.'] : [])]} pede="pin" acao="Dar a senha nova" de={pop.de} onfecha={() => pop?.q === 'senha' && (pop = null)} onfaz={async (o) => { const alvo = p, senha = senhaNova(); await pede('POST', `/equipe/${alvo.id}/senha`, { ...o, senha }); dada = { nome: alvo.nome, email: alvo.email, senha }; await onvelha(); }} />
 {:else if pop?.q === 'sai'}
-  <Pop titulo="{primeiro(p.nome)} saiu da clínica?" de={pop.de} largura={380} onfecha={() => (pop = null)}>{#snippet children(fecha)}<ul class="efeito"><li>Os aparelhos dessa pessoa fecham na hora.</li><li>O que ela escreveu e assinou continua com o nome dela.</li><li>Dá para deixar entrar de novo quando quiser.</li></ul><button class="bt critico todo" data-foco disabled={indo} onclick={() => liga(false, fecha)}>Encerrar o acesso</button>{/snippet}</Pop>{/if}
+  <Pop titulo="{primeiro(p.nome)} saiu da clínica?" de={pop.de} largura={380} onfecha={() => (pop = null)}>{#snippet children(fecha)}<ul class="efeito"><li>Os aparelhos dessa pessoa fecham na hora.</li><li>O que ela escreveu e assinou continua com o nome dela.</li><li>Dá para deixar entrar de novo quando quiser.</li></ul>
+    {#if deixou?.length}<fieldset class="deixou surge"><legend>O que {primeiro(p.nome)} criou e para junto</legend>{#each deixou as d (d.id)}<label class="linha"><input type="checkbox" checked={!fica.includes(d.id)} onchange={(e) => (fica = e.currentTarget.checked ? fica.filter((x) => x !== d.id) : [...fica, d.id])} /><span class="cresce"><b>{d.nome}</b><small>{DO_TIPO[d.tipo]}{fica.includes(d.id) ? '. Continua, e passa a ser sua' : ''}</small></span></label>{/each}<p class="apoio">Parou, não volta: é preciso criar outra.</p></fieldset>{/if}
+    <button class="bt critico todo" data-foco disabled={indo || !deixou} onclick={() => liga(false, fecha)}>Encerrar o acesso</button>{/snippet}</Pop>{/if}
 {#if turno}{#await import('../config/PopTurno.svelte') then { default: PopTurno }}<PopTurno a={turno!.a} de={turno!.de} onfecha={() => (turno = null)} onpronto={() => {}} />{/await}{/if}
 {#if dada}<Pop capa="ficha" titulo="Entregue a {primeiro(dada.nome)}" sub="A senha aparece só agora." tipo="centro" largura={440} onfecha={() => (dada = null)}>{#snippet children(fecha)}<Entrega {...dada!} volta onentregue={fecha} />{/snippet}</Pop>{/if}
 
@@ -271,6 +284,30 @@
   }
   .menu .filha :global(svg) {
     display: none;
+  }
+  .deixou {
+    display: grid;
+    gap: 2px;
+    margin: 0 0 18px;
+    padding: 0;
+    border: 0;
+  }
+  .deixou legend {
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+  .deixou label {
+    gap: 12px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .deixou input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--tinta);
+  }
+  .deixou .apoio {
+    margin-top: 6px;
   }
   .efeito {
     display: grid;

@@ -27,7 +27,7 @@ export interface Leitura {
 const POR_INTERVALO: Record<number, number[]> = { 1: [8], 2: [8, 20], 3: [6, 14, 22], 4: [6, 12, 18, 24], 6: [2, 6, 10, 14, 18, 22] };
 const POR_DIA: Record<number, number[]> = { 1: [8], 2: [8, 20], 3: [8, 14, 20], 4: [8, 12, 16, 20] };
 const EXTRAS: [string, RegExp][] = [
-  ['junto com a comida', /(junto )?com a (comida|racao)|na comida/], ['depois de comer', /depois de comer|apos (as )?refeic/], ['em jejum', /jejum/], ['com um copo de água', /agua/], ['se tiver dor', /se tiver dor|em caso de dor/],
+  ['junto com a comida', /(junto )?com a (comida|racao)|na comida/], ['depois de comer', /depois de comer|apos (as )?refeic/], ['em jejum', /jejum/], ['com um copo de água', /agua/], ['se tiver dor', /\bse (?:tiver |houver )?dor\b|em caso de dor/],
 ];
 
 /** `7 dias`, `sete dias` e, como se escreve em receita, `7 (sete) dias`. "Meio dia" é hora. */
@@ -76,7 +76,7 @@ export function leInstrucao(frase: string): Leitura {
     dias = emDias(m[1]!, m[2]!);
   }
   if (continuo && !dias) dias = 30;
-  const seNecessario = /se (tiver|precisar|necessario|houver)|em caso/.test(t);
+  const seNecessario = /\bse (?:tiver|precisar|necessario|houver|dor|dores|febre|enjoo|nausea|vomito|colica|coceira|tosse|insonia|crise|azia|tontura)\b|em caso/.test(t);
   if (seNecessario && !vezes && dose) {
     vezes = 1;
     quando = 'se precisar';

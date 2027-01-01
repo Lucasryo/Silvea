@@ -50,7 +50,8 @@
   async function leva(c: Conta): Promise<void> {
     const plano = planoDeSaida(c);
     // Só o plano que a pessoa escolheu lá. Qualquer dúvida volta para a tela, que mostra tudo.
-    if (c.a_pagar && escolhe(c) && !c.abertas && plano && plano === c.plano?.id) {
+    // Sem os dados da nota não se paga: a tela pergunta antes.
+    if (c.a_pagar && c.nota !== null && escolhe(c) && !c.abertas && plano && plano === c.plano?.id) {
       try {
         const { ir } = await pede<{ ir: string }>('POST', '/assinatura/pagar', { plano, termos: c.termos.versao }, { repete: false });
         location.assign(ir);
@@ -65,7 +66,7 @@
   $effect(() => (cuida ? ajuda.liga((onde) => rota.vai(onde)) : undefined));
 </script>
 
-{#snippet falar(principal: boolean)}<button class={['bt', { tinta: principal }]} onclick={(e) => ajuda.abre({ assunto: 'Começar a usar a Silvea', de: origemDe(e) })}>Falar com a Silvea</button>{/snippet}
+{#snippet falar(principal: boolean)}<button class={['bt', { tinta: principal }]} onclick={(e) => ajuda.abre({ assunto: 'Começar a usar a Silvea', texto: volta ? 'Já paguei, a clínica ainda não abriu e ' : 'Estou no pagamento e ', de: origemDe(e) })}>Falar com a Silvea</button>{/snippet}
 
 <svelte:window onpageshow={(e) => { if (e.persisted) { levando = false; void f.olha(); } }} />
 <header class="linha"><Logo t={28} /><strong class="corta">{eu.clinica.nome}</strong><span class="cresce"></span>{#if ajuda.respostas && !naAjuda}<a class="bt" href="/ajuda" {@attach liga}>Ler a resposta</a>{/if}<button class="bt solto" onclick={() => sessao.sai()}>Sair</button></header>
@@ -83,6 +84,7 @@
         <div class="linha sobe" style:--i="1">{@render falar(true)}</div>
       {:else}
         <div class="sobe" role="status">{#if volta === 'conferindo'}<span class="girando"></span>{/if}<h1>{dita!.frase}</h1><p class="chama">{dita!.resto}</p></div>
+        {#if volta === 'conferindo' || volta === 'demora'}{#await import('../primeiro/Adianta.svelte') then { default: Adianta }}<Adianta />{:catch}{''}{/await}{/if}
         <div class="sobe" style:--i="1"><Assinatura c={f.v} entrada houve={naoAbriu} bind:volta onmudou={chegou} /></div>
         <p class="duvida">Ficou com alguma dúvida? {@render falar(false)}</p>
       {/if}

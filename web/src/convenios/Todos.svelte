@@ -7,6 +7,7 @@
   import AVincular from './AVincular.svelte';
   import Contas from './Contas.svelte';
   import Fila from './Fila.svelte';
+  import { fazGuia, NO_PORTAL } from './guia';
   import { PARADAS, semOsSoltos, temAlgo } from './regra';
   import Soltas from './Soltas.svelte';
   import type { AVincular as Solto, Caminho, Glosa, Linha, Parada, Quando } from './tipos';
@@ -26,7 +27,7 @@
   const este = mesDe(sessao.hoje);
   let mes = $state<Quando>('');
   let todas = $state(false);
-  const aba = $derived(rota.pedacos[1] === 'negados' ? 'negados' : 'caminho');
+  const aba = $derived(rota.pedacos[1] === 'negados' ? 'negados' : rota.pedacos[1] === 'guias' && fazGuia() ? 'guias' : 'caminho');
   const configura = sessao.pode('ConfigurarFaturamento');
   const f = new Fonte(async () => {
     const m = mes;
@@ -102,17 +103,22 @@
 </script>
 
 <h1 class="so-leitor">Convênios</h1>
-<Faixa>
-  <Abas naFaixa nome="O que ver" opcoes={[{ v: 'caminho', t: 'O caminho' }, { v: 'negados', t: 'Negados', n: paraContestar || undefined }]} valor={aba} onmuda={(v) => rota.vai(v === 'negados' ? '/convenios/negados' : '/convenios', true)} />
+{#if !(aba === 'caminho' && c && !linhas.length)}<Faixa>
+  <Abas naFaixa nome="O que ver" opcoes={[{ v: 'caminho', t: 'O caminho' }, ...(fazGuia() ? [{ v: 'guias' as const, t: 'Para digitar' }] : []), { v: 'negados', t: 'Negados', n: paraContestar || undefined }]} valor={aba} onmuda={(v) => rota.vai(v === 'caminho' ? '/convenios' : `/convenios/${v}`, true)} />
   <span class="cresce"></span>
-  <Segmento nome="Período" opcoes={[{ v: 'agora', t: 'Em aberto' }, { v: 'mes', t: 'Por mês' }]} valor={mes ? 'mes' : 'agora'} onmuda={(v) => vaiMes(v === 'mes' ? este : '')} />
-  {#if mes}<EscolheMes {mes} max={este} onmuda={vaiMes} />{/if}
-</Faixa>
+  {#if aba !== 'guias'}<Segmento nome="Período" opcoes={[{ v: 'agora', t: 'Em aberto' }, { v: 'mes', t: 'Por mês' }]} valor={mes ? 'mes' : 'agora'} onmuda={(v) => vaiMes(v === 'mes' ? este : '')} />
+  {#if mes}<EscolheMes {mes} max={este} onmuda={vaiMes} />{/if}{/if}
+</Faixa>{/if}
 
 <div class="pagina pilha">
-  {#if aba === 'negados'}<Fila f={g} {todas} ontodas={(t) => { todas = t; void g.busca(); }} onmudou={busca} />
+  {#if aba === 'guias'}{#await import('./Guias.svelte') then { default: Guias }}<Guias />{/await}
+  {:else if aba === 'negados'}<Fila f={g} {todas} ontodas={(t) => { todas = t; void g.busca(); }} onmudou={busca} />
   {:else if c && !linhas.length}
-    <Vazio titulo="Nenhum convênio ainda" texto="Cadastre os convênios que a clínica atende. Daí em diante, cada atendimento que acaba entra sozinho na conta de quem paga."><button class="bt tinta" onclick={() => rota.vai('/servicos/convenios')}>Cadastrar convênio</button></Vazio>
+    {#if configura}
+      <section class="comeca"><h2>O controle dos seus convênios começa aqui</h2><p class="apoio">Diga quem você atende. Daí em diante, cada consulta que acaba entra na conta de quem paga, com a guia preenchida e o prazo correndo. Quem só atende particular não precisa de nada disto.</p>
+        {#await import('./Comeca.svelte') then { default: Comeca }}<Comeca onpronto={(r) => r.convenios.length && busca()} />{/await}
+        <p class="miudo">{NO_PORTAL}</p></section>
+    {:else}<Vazio titulo="Nenhum convênio ainda" texto="Quem cuida dos preços cadastra os convênios. Daí em diante, cada consulta que acaba entra sozinha na conta de quem paga." />{/if}
   {:else if c}
     {#if configura && v.dado?.itens.length}<AVincular itens={v.dado.itens} fichas={v.dado.fichas} onmudou={busca} />{/if}
     {#if configura && soltas.length && h.dado}<Soltas {soltas} convenios={h.dado.convenios} servicos={h.dado.servicos} mes={f.dado!.mes} onmudou={busca} />{/if}
@@ -130,6 +136,14 @@
 </div>
 
 <style>
+  .comeca {
+    display: grid;
+    gap: 18px;
+    max-width: 720px;
+  }
+  .comeca > h2 {
+    margin-bottom: -14px;
+  }
   .lista {
     scroll-margin-top: 70px;
   }

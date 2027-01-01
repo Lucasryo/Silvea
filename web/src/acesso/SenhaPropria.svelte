@@ -26,7 +26,7 @@
   const pausa = presa();
   let campoAtual = $state<HTMLInputElement>();
   let campoNova: HTMLInputElement;
-  const falta = $derived(faltaNaSenha(nova, atual, eu.usuario.email));
+  const falta = $derived(faltaNaSenha(nova, atual, eu.usuario.email, [eu.usuario.nome, eu.clinica.nome]));
   onMount(() => (campoAtual ?? campoNova).focus());
   async function guarda(e: SubmitEvent): Promise<void> {
     e.preventDefault();

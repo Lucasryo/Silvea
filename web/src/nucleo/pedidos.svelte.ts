@@ -5,7 +5,7 @@ import type { ItemReceita } from './tipos';
 
 /** O que uma tela pede para a outra. Passa pela memória, nunca pelo endereço: tem nome de paciente. */
 export interface QuemMarcar { id: string; nome: string }
-export interface ReceitaPedida { paciente: { id: string; nome: string }; atendimento_id: string | null; frases: string[]; /** Itens já escolhidos no catálogo: entram como estão. */ itens?: ItemReceita[] }
+export interface ReceitaPedida { paciente: { id: string; nome: string }; atendimento_id: string | null; /** O texto da consulta: cada remédio que ele manda tomar vira um item. */ texto?: string; /** Itens já escolhidos no catálogo: entram como estão. */ itens?: ItemReceita[] }
 /** O que o caixa já sabe quando alguém pede para lançar. */
 export interface LancaPedido { tipo: 'entrada' | 'saida'; descricao: string; valor: number | null; vence: string | null; parcelas: number; forma: Forma | null; categoria?: string; paciente?: QuemMarcar | null }
 /** `so` são as contas da pessoa, sem olhar o horário de hoje. `conta` é a que já vem marcada. */

@@ -66,7 +66,7 @@
   const vira = (id: string): void => void (fora = fora.includes(id) ? fora.filter((x) => !sobe(id).includes(x)) : [...fora, ...(todos ?? []).map((r) => r.id).filter((x) => !fora.includes(x) && sobe(x).includes(id))]);
   type Escrito = Pick<Plano, 'versao' | 'nome' | 'preco' | 'usuarios_ate' | 'pessoa_a_mais' | 'fora'> & { para: string; resolve: string; quem_ja_esta: 'fica' | 'muda' | 'segue' };
   /** `desfaz` falso: a mudança apagou o que alguma clínica guardava, e o Desfazer não devolveria. */
-  const poe = (id: string, c: Escrito): Promise<Plano & { desfaz?: boolean }> => pede('PUT', `/plataforma/planos/${id}`, c, { repete: false });
+  const poe = (id: string, c: Escrito): Promise<Plano & { desfaz?: boolean; /** Quantas clínicas receberam o aviso do preço que sobe. */ avisadas?: number }> => pede('PUT', `/plataforma/planos/${id}`, c, { repete: false });
   async function guarda(fecha: () => void): Promise<void> {
     const id = p?.id ?? slugDe(nome);
     // O Desfazer se toca com a janela já fechada, e aí `p` não existe mais.
@@ -79,7 +79,7 @@
       onplano(g);
       fecha();
       const volta = era && g.desfaz !== false;
-      avisos.mostra(era ? `Plano ${g.nome} mudado${g.no_site ? ', e o site já mostra' : ''}.` : `Plano ${g.nome} criado.`, volta ? () => void poe(id, { versao: g.versao, nome: era.nome, preco: era.preco, usuarios_ate: era.usuarios_ate, pessoa_a_mais: era.pessoa_a_mais, fora: era.fora, para: era.para ?? '', resolve: era.resolve ?? '', quem_ja_esta: 'segue' }).then(onplano, (e: unknown) => avisos.ruim(recado(e))) : undefined);
+      avisos.mostra(era ? `Plano ${g.nome} mudado${g.no_site ? ', e o site já mostra' : ''}.${g.avisadas ? ` ${plural(g.avisadas, 'clínica foi avisada', 'clínicas foram avisadas')} do preço, que vale daqui a 30 dias.` : ''}` : `Plano ${g.nome} criado.`, volta ? () => void poe(id, { versao: g.versao, nome: era.nome, preco: era.preco, usuarios_ate: era.usuarios_ate, pessoa_a_mais: era.pessoa_a_mais, fora: era.fora, para: era.para ?? '', resolve: era.resolve ?? '', quem_ja_esta: 'segue' }).then(onplano, (e: unknown) => avisos.ruim(recado(e))) : undefined);
     } catch (e) {
       erro = recado(e);
     }
@@ -114,6 +114,7 @@
     <div class="pe">
       {#if menos}<div class="quem surge"><Segmento nome="Quem já está no plano" cheio opcoes={[{ v: 'fica', t: 'Quem já está fica como está' }, { v: 'muda', t: 'Muda para todas' }]} valor={quem} onmuda={(x) => (quem = x)} /></div>{/if}
       {#if menos && quem === 'fica'}<p class="surge"><b>{elas}</b> {suas.length > 1 ? 'continuam' : 'continua'} com o que {suas.length > 1 ? 'tinham' : 'tinha'}{entram.length ? ` e ${suas.length > 1 ? 'ganham' : 'ganha'} ${nomes(entram)}` : ''}. O novo vale para quem entrar no plano daqui em diante.</p>
+      {:else if suas.length && menos && quem === 'muda' && !!p && (v ?? 0) > p.preco && !saem.length && !entram.length}<p class="surge">O preço sobe para {suas.length > 1 ? 'elas' : 'ela'} daqui a 30 dias, e a gerência recebe o aviso agora. Quem paga no cartão sobe em Assinaturas.</p>
       {:else if suas.length && (saem.length || entram.length)}<p class="surge"><b>{elas}</b> {[saem.length && `${suas.length > 1 ? 'perdem' : 'perde'} ${nomes(saem)}`, entram.length && `${suas.length > 1 ? 'ganham' : 'ganha'} ${nomes(entram)}`].filter(Boolean).join(', e ')}, na hora.{saem.length ? ' O que já foi feito fica guardado, e quem ganhou à parte continua com ele.' : ''}</p>{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       {#if manda}<button class="bt tinta todo" form="plano" disabled={indo || igual || v === null || maisRuim || nome.trim().length < 2}>{p ? 'Guardar o plano' : 'Criar o plano'}</button>{:else}<p class="apoio">Quem muda plano é o financeiro ou quem é dono.</p>{/if}

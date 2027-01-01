@@ -3,7 +3,7 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
-  import { naoTem } from './alergia';
+  import { NAO_CONHECO, naoTem } from './alergia';
   import type { Alergia, Gravidade, Id, Perguntada } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
@@ -52,7 +52,7 @@
       {:else}
         {#each alergias as a, i (a.id)}
           <div class="al linha sobe" style:--i={i}>
-            <span class="cresce"><b>{a.substancia}</b><small>{[a.reacao, a.gravidade === 'desconhecida' ? '' : NOME[a.gravidade].toLowerCase()].filter(Boolean).join(', ') || 'reação não informada'}{a.trazida && !a.conferida ? '. Veio do sistema antigo, confira' : ''}</small></span>
+            <span class="cresce"><b>{a.substancia}</b><small>{[a.reacao, a.gravidade === 'desconhecida' ? '' : NOME[a.gravidade].toLowerCase()].filter(Boolean).join(', ') || 'reação não informada'}{a.trazida && !a.conferida ? '. Veio do sistema antigo, confira' : ''}</small>{#if pal.receita && a.conhecida === false}<small class="olhe">{NAO_CONHECO}. A receita não avisa por este nome.</small>{/if}</span>
             {#if !leitura && a.trazida && !a.conferida}<button class="bt" disabled={indo} onclick={() => void faz(() => pede('POST', `/alergias/${a.id}/conferir`, { conferido: true }, { repete: true }), `Alergia a ${a.substancia.toLowerCase()} conferida`, fecha)}>Conferi</button>{/if}
             {#if !leitura}<button class="bt so solto" aria-label="Retirar {a.substancia}" onclick={() => (tirando = a)}><Icone nome="lixo" /></button>{/if}
           </div>
@@ -87,5 +87,10 @@
   .al small {
     display: block;
     font-size: 12.5px;
+  }
+  .al .olhe {
+    margin-top: 2px;
+    color: var(--tinta);
+    font-weight: 500;
   }
 </style>

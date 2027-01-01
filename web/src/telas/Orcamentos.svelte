@@ -26,7 +26,6 @@
   import Acha from '../pecas/novas/Acha.svelte';
   import Faixa from '../pecas/novas/Faixa.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
-  import PopLink from '../pecas/PopLink.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
@@ -170,7 +169,7 @@
     {const p = pop}
     {#if p.q === 'montar'}{#await import('../orcamentos/PopMontar.svelte') then { default: PopMontar }}<PopMontar o={p.o} de={p.de} onfecha={() => pop === p && some()} onpronto={(o, segue, de) => { buscaTudo(); pop = segue ? { q: 'enviar', o, de } : null; }} />{/await}
     {:else if p.q === 'enviar'}<PopEnviar curto={p.o} de={p.de} onfecha={() => pop === p && some()} onmudou={buscaTudo} oncelular={(o, de) => (pop = { q: 'celular', o, de })} />
-    {:else if p.q === 'celular'}<PopLink assunto="orcamento" paga={p.o.situacao === 'fechado'} id={p.o.id} nome={p.o.paciente.nome} de={p.de} onfecha={() => pop === p && some()} />
+    {:else if p.q === 'celular'}{#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink paciente={p.o.paciente.id} assunto="orcamento" paga={p.o.situacao === 'fechado'} id={p.o.id} nome={p.o.paciente.nome} de={p.de} onfecha={() => pop === p && some()} />{/await}
     {:else if p.q === 'ver'}<PopVer o={p.o} de={p.de} onfecha={() => pop === p && some()} onvai={(x, o, de) => (pop = { q: x, o, de })} />
     {:else if p.q === 'resposta'}<PopResposta o={p.o} de={p.de} inicial={p.r ?? null} onfecha={() => pop === p && some()} onmudou={() => { if (vivo?.o.id === p.o.id) largaVivo(); buscaTudo(); }} onpacote={sessao.tem('pacotes') && sessao.pode('VenderPacote') ? (o) => setTimeout(() => (pop === null || pop === p) && (pop = { q: 'pacote', o, de: p.de }), 900) : undefined} onpagahoje={(o) => setTimeout(() => (pop === null || pop === p) && (pop = { q: 'ver', o, de: p.de }), 900)} />
     {:else if p.q === 'pacote'}{#await import('../pacotes/DoOrcamento.svelte') then { default: DoOrcamento }}<DoOrcamento o={p.o} de={p.de} onfecha={() => pop === p && some()} onmudou={buscaTudo} />{/await}

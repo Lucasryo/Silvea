@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ESTADOS } from '../../falso/assinatura.mjs';
-import { cupomParado, escolhe, nuncaPagou, oCupom, planoDeSaida, porQuanto, porQueNao, recadoDe, respondeu, situa, voltaA, VOLTAS, type Assinatura, type Cobranca, type Conta } from './assinatura';
+import { documentoCerto } from '../notas/regra';
+import { cupomParado, diaDoAumento, escolhe, faltaNaNota, nuncaPagou, oCupom, planoDeSaida, porQuanto, porQueNao, recadoDe, respondeu, situa, voltaA, VOLTAS, type Assinatura, type Cobranca, type Conta } from './assinatura';
 
 const HOJE = '2027-01-03', FUSO = 'America/Sao_Paulo';
 const assina = (x: Partial<Assinatura>): Assinatura => ({ situacao: 'ativa', plano: { id: 'clinica', nome: 'Clínica' }, valor: 22200, como: 'cartao', final: '4242', cobra_em: null, pago_ate: null, cancela_em: null, atrasada_desde: null, leitura_em: null, versao: 1, ...x });
@@ -10,6 +11,22 @@ const conta = (x: Partial<Conta> = {}): Conta => ({
 });
 const recusada: Cobranca = { id: 'f', valor: 22200, situacao: 'aberta', de: HOJE, ate: '2027-02-03', paga_em: null, ver: 'https://exemplo.com' };
 const diz = (x: Partial<Conta>): string => { const d = situa(conta(x), HOJE, FUSO); return `${d.frase} ${d.resto}`.replaceAll('\u00a0', ' '); };
+
+describe('a compra', () => {
+  const certo = { documento: '529.982.247-25', nome: 'Sofia Lins', rua: 'Avenida Paulista', numero: '1000', bairro: 'Bela Vista', cep: '01310-100', cidade: 'São Paulo', uf: 'SP' };
+  it('diz o primeiro dado que falta para a nota', () => {
+    const falta = (x: Partial<Record<keyof typeof certo, string>>): string => faltaNaNota({ ...certo, ...x }, documentoCerto);
+    expect(falta({})).toBe('');
+    expect(falta({ documento: '529.982.247-24' })).toMatch(/CPF ou o CNPJ/);
+    expect(falta({ numero: ' ' })).toMatch(/número/);
+    expect(falta({ cep: '0131' })).toMatch(/CEP/);
+    expect(falta({ uf: '' })).toMatch(/estado/);
+    expect(faltaNaNota({}, documentoCerto)).not.toBe('');
+  });
+  it('avisa o aumento com os dois valores e o dia', () => {
+    expect(diaDoAumento({ de: 11100, para: 22200, em: '2027-03-01' }).replaceAll('\u00a0', ' ')).toBe('A mensalidade passa de R$ 111 para R$ 222 na cobrança de 1º de março.');
+  });
+});
 
 describe('a situação em uma frase', () => {
   it('conta o teste, o que passou do prazo e quem nunca teve', () => {

@@ -9,7 +9,7 @@ import { agora } from './site-agora.mjs';
 /** Os dias para se arrepender e receber tudo de volta. É o artigo 49 do Código de Defesa do Consumidor, e está nos termos. */
 export const GARANTIA = 7;
 /** O dia em que o texto do site mudou pela última vez. Vai no mapa do site, para a busca saber o que reler. */
-export const ATUALIZADO = '2026-12-31';
+export const ATUALIZADO = '2027-01-01';
 
 /* Um pedido de demonstração. Na frase, o que fica entre colchetes é o que o Assistente sublinha. */
 export const feito = (diz, dia, hora, quem, linha, botoes = ['Comprovante', 'Avisar', 'Desfazer']) => ({ tipo: 'feito', diz, dia, hora, quem, linha, botoes });
@@ -86,7 +86,7 @@ export const PROFISSOES = [
   {
     id: 'medica', area: 'medica', caminho: 'sistema-para-clinica-medica', nome: 'Clínica médica', fala: 'medicina',
     busca: ['Sistema para clínica médica | Silvea, sistema para clínicas',
-      'Silvea, sistema para clínicas: prontuário eletrônico, receita assinada com o seu certificado, corpo em 3D e Assistente que marca e cobra.'],
+      'Silvea, sistema para clínicas: prontuário eletrônico, receita assinada com o seu certificado A1, corpo em 3D e Assistente que marca e cobra.'],
     titulo: 'Sistema para clínica médica e consultório',
     lema: 'Olhe para a pessoa.',
     abre: 'A tela acompanha a consulta sem pedir a sua atenção. O que precisa de papel sai pronto para assinar.',
@@ -97,10 +97,10 @@ export const PROFISSOES = [
     ],
     tem: [
       ['Corpo em 3D', 'Marque onde dói e mostre o órgão enquanto explica.'],
-      ['Contas que nascem da frase', 'Escreveu creatinina 1,4: a filtração do rim aparece ao lado, com a fonte.'],
       ['Alergia e remédio repetido', 'O aviso vem antes da assinatura, com o motivo.'],
       ['Exames no tempo', 'Cada resultado vira uma linha que mostra a direção.'],
-      ['Imagem direto do aparelho', 'O ultrassom e o raio-x abrem na ficha certa.'],
+      ['As suas frases, com uma barra', 'Digite / na evolução e o texto que você sempre escreve entra pronto.'],
+      ['Carteira de vacinas', 'Doses, lotes e quem tem dose para tomar.'],
     ],
     casa: {
       clinica: 'Clínica Lumiar', prof: 'Dra. Marina Falcão', curto: 'Dra. Marina', ato: 'Consulta', oi: 'Oi, Nair. É amanhã,', com: 'Consulta com a Dra. Marina Falcão. Reserve 30 minutos.', para: 'Traga os exames que você já tem.',
@@ -113,9 +113,10 @@ export const PROFISSOES = [
     cenas: [CENAS[1], CENAS[2], CENAS[0]],
     perguntas: [
       ['O que um sistema para clínica médica precisa ter?', 'Agenda, prontuário com data e autor em cada registro, receita e atestado com assinatura digital, e o dinheiro ligado à consulta. O que mais pesa no dia é escrever a mesma coisa duas vezes. Por isso, o que você escreve na consulta já abre a receita e o pedido ao lado do texto, com um toque.'],
-      ['A receita assinada na Silvea vale na farmácia?', 'A receita sai em PDF, com o seu PIN. Com o seu certificado A1, ela já sai assinada no padrão ICP-Brasil, que é o que a farmácia confere. Sem certificado, sai com a linha para assinar à caneta. Quando a folha precisa ser de papel, a tela avisa antes. A notificação de receita continua no talonário oficial.'],
+      ['A receita assinada na Silvea vale na farmácia?', 'A receita sai em PDF, com o seu PIN. Com o seu certificado A1, ela já sai assinada no padrão ICP-Brasil, que é o que a farmácia confere. Sem certificado, sai com a linha para assinar à caneta. Quando a folha precisa ser de papel, a tela avisa antes. A notificação de receita continua no talonário oficial. A partir de 4 de março de 2027, a farmácia deixa de aceitar PDF que não veio de um sistema ligado ao SNCR, do governo. Até a Silvea se ligar a ele, a receita de controlado sai em papel.'],
       ['Serve para consultório com um médico só?', 'Sim. Quem atende sozinho recebe o sistema sem o que só faz sentido com equipe.'],
-      ['Dá para assinar com certificado digital?', 'Sim, com certificado A1. Sem certificado, o documento sai com a linha para assinar à mão.'],
+      ['Qual certificado digital a Silvea aceita?', 'O A1, que é um arquivo, em nome de quem assina. Cada pessoa guarda o seu e assina com o PIN. Cartão, token e certificado em nuvem ainda não servem, nem o que o Conselho Federal de Medicina oferece ao médico. Sem A1, o documento sai com a linha para assinar à mão.'],
+      ['Atendo por convênio. O que a Silvea faz?', 'Guarda a tabela e o preço de cada convênio, preenche a guia com o que já está na ficha e acompanha cada uma do feito ao pago, com o prazo para contestar o que foi negado. Ela não manda nada para a operadora: a guia e o lote você digita no portal do convênio. O lote eletrônico do padrão TISS ainda não sai daqui.'],
     ],
   },
   {

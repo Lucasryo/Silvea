@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { prontos } from '../receita/separa';
 import { hora } from '../nucleo/tempo';
 import * as quem from './contextos';
 import { entende, foraDaqui, type ParaQuem, type Passo } from './entende';
@@ -6,6 +7,7 @@ import { simples } from './vazias';
 import { arruma, distancia, plano, Riscada } from './frase';
 import { quandoDito, type Dito } from './quando';
 
+beforeAll(() => prontos());
 /** O passo numa linha. `~` é palpite: a tela pede para conferir. `<` diz o pedido que virou tarefa da recepção. */
 function resumo(p: Passo): string {
   const de = ([k, v]: [string, unknown]): string => {
@@ -147,7 +149,7 @@ const SIM = {
     ['bloqueia minha agenda amanhã de manhã, vou a um congresso', 'tarefa<bloquear para=Recepção texto=Bloqueia minha agenda amanhã de manhã, vou a um congresso (terça, 22/12)'],
     ['avisa que vou me atrasar uns 15 minutos', 'atraso minutos=15'],
     ['estou 1 hora atrasada', 'atraso minutos=60'],
-    ['estou presa no trânsito, 30 min de atraso', 'atraso minutos=30'],
+    ['estou presa no trânsito, 30 min de atraso', 'atraso minutos=30 sobrou=presa no trânsito'],
     ['lembrar de renovar o seguro dia 10', 'tarefa texto=Renovar o seguro dia 10'],
     ['pedir para o Nico conferir a nota da Selma', 'tarefa para=Nico Tavares texto=Conferir a nota da Selma'],
     ['recado pro financeiro: a Rosa pediu nota', 'recado para=Financeiro texto=A Rosa pediu nota'],
@@ -282,7 +284,7 @@ const SIM = {
     ['Nair pagou no pix', 'receber forma=pix quem=Nair~'],
     ['lança pagamento de 80 reais da Rosa em dinheiro', 'receber forma=dinheiro valor=8000 quem=Rosa'],
     ['avisa a Selma que o Dr. Davi está atrasado 20 minutos', 'mensagem quem=Selma texto=O Dr. Davi está atrasado 20 minutos'],
-    ['manda uma mensagem de aniversário para a Nair', 'mensagem quem=Nair'],
+    ['manda uma mensagem de aniversário para a Nair', 'mensagem quem=Nair sobrou=aniversário'],
     ['avisar o Davi que o paciente dele chegou', 'recado para=Dr. Davi Arantes texto=O paciente dele chegou'],
     ['abrir ficha da Nair', 'ficha quem=Nair'],
   ],
@@ -413,7 +415,6 @@ const NAO: Partial<Record<keyof typeof quem, string[]>> = {
     'muda o telefone da Nair para 11 98888-7777',
     'me vê um horário para o Rui amanhã de manhã',
     'empurra a Selma meia hora',
-    'desmarcar todo mundo de amanhã',
     'cancela tudo',
     'a Marina não atende sexta à tarde',
     'receber o Bruno',
@@ -460,6 +461,41 @@ const NAO: Partial<Record<keyof typeof quem, string[]>> = {
 
 for (const [c, casos] of Object.entries(SIM)) describe(`entende: ${c}`, () => it.each(casos as [string, string][])('%s', (f, r) => expect(le(c as keyof typeof SIM, f)).toBe(r)));
 for (const [c, casos] of Object.entries(NAO)) describe(`não vira ação: ${c}`, () => it.each(casos)('%s', (f) => expect(entende(f, quem[c as keyof typeof quem]).passos).toEqual([])));
+
+/** As frases de quem digita com pressa, do balcão e do consultório. */
+const PRESSA: [keyof typeof quem, string, string][] = [
+  ['recepcao', 'desmarca a joana e avisa ela', 'desmarcar quem=Joana~  ++  mensagem quem=Joana~ texto=Seu horário foi desmarcado. Se quiser outro, responda aqui.~'],
+  ['recepcao', 'anota ai ligar pro laboratorio amanha cedo', 'tarefa texto=Ligar pro laboratorio amanha cedo'],
+  ['recepcao', 'anota comprar luva', 'tarefa texto=Comprar luva'],
+  ['recepcao', 'avisa a marina q a nair chegou', 'recado para=Dra. Marina Falcão texto=A nair chegou'],
+  ['recepcao', 'a teresa ligou e nao vem mais', 'desmarcar quem=Teresa~'],
+  ['recepcao', 'a nair ligou aqui e disse que nao vem amanha', 'desmarcar dia=2026-12-22 quem=Nair~'],
+  ['recepcao', 'o caio nao pode vir hoje porque ta doente', 'desmarcar motivo=ta doente dia=2026-12-21 quem=Caio~'],
+  ['recepcao', 'desmarca a nair de sexta e guarda a vaga pra rosa', 'desmarcar dia=2026-12-25 quem=Nair~ sobrou=guarda a vaga pra rosa'],
+  ['recepcao', 'marca o caio sexta 10h no mesmo horario da nair', 'marcar dia=2026-12-25 hora=10:00 quem=Caio~ sobrou=no mesmo horario da nair'],
+  ['recepcao', 'marca a nair sexta 10h e leva os exames', 'marcar dia=2026-12-25 hora=10:00 quem=Nair~ sobrou=leva os exames'],
+  ['recepcao', 'da baixa em 2 seringas para a nair', 'baixa quantidade=2 item=seringas sobrou=nair'],
+  ['medica', 'atestado d 3 dias pro caio a partir de ontem', 'atestado sobrou=a partir de ontem dias=3 quem=Caio'],
+  ['medica', 'atestado de 2 dias pra nair e pinta a parede', 'atestado dias=2 quem=Nair sobrou=pinta a parede'],
+  ['medica', 'pede hemograma pra nair amanha em jejum', 'exame quem=Nair exames=hemograma sobrou=amanha em jejum'],
+  ['medica', 'encaminha o bruno pro cardio urgente', 'encaminha area=cardio quem=Bruno~ sobrou=urgente'],
+];
+it.each(PRESSA)('com pressa, %s: %s', (c, f, r) => expect(le(c, f)).toBe(r));
+it('dois nomes são duas pessoas, e o dinheiro não se repete', () => {
+  const nomes = (f: string): (string | undefined)[] => entende(f, quem.recepcao).passos.map((p) => p.quem?.v);
+  expect(nomes('marca nair e caio segunda 9h')).toEqual(['Nair', 'Caio']);
+  expect(nomes('marca nair souza e silva segunda 9h')).toEqual(['Nair Souza e Silva']);
+  const [p, outro] = entende('recebi 200 da nair e caio no pix', quem.recepcao).passos;
+  expect([p?.quem?.v, p?.valor?.v, p?.sobrou, outro]).toEqual(['Nair', 20000, 'e Caio', undefined]);
+});
+it('mesmo horário é dito no passo, para a hora não mudar', () => {
+  expect(entende('passa a selma pra semana que vem mesmo horario', quem.recepcao).passos[0]).toMatchObject({ faz: 'remarcar', quem: { v: 'Selma' }, dia: { v: '2026-12-28' }, mesma: { v: true } });
+});
+it('cancela tudo de um dia fecha o dia, e sem dizer o dia não é pedido', () => {
+  expect(entende('cancela tudo de amanha q vou viajar', quem.dona).passos[0]).toMatchObject({ faz: 'bloquear', dia: { v: '2026-12-22' }, tudo: { v: true }, motivo: { v: 'Viajar' } });
+  expect(entende('cancela tudo', quem.dona).passos).toEqual([]);
+});
+it.each(['se a nair nao vier me avisa', 'ninguem vem amanha', 'quem nao vem mais?', 'ja anotei ai'])('conversa não vira ação: %s', (f) => expect(entende(f, quem.recepcao).passos).toEqual([]));
 
 describe('o que se escreve sai como foi dito', () => {
   const de = (t: string, c = quem.dona): unknown => { const [p] = entende(t, c).passos; return p?.texto?.v ?? p?.remedios?.map((x) => [x.nome, x.como, p.quem?.v]); };

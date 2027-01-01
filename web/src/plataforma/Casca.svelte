@@ -92,7 +92,7 @@
       {#if aqui.v === 'visao'}{#await import('./Visao.svelte') then { default: Visao }}<Visao {planos} />{/await}
       {:else if aqui.v === 'receita'}{#await import('./Receita.svelte') then { default: Receita }}<Receita aba={qual === 'fica' || qual === 'adiante' ? qual : 'mes'} onclinica={naClinica} />{/await}
       {:else if aqui.v === 'gastos'}{#await import('./Gastos.svelte') then { default: Gastos }}<Gastos novo={qual === 'novo'} />{/await}
-      {:else if aqui.v === 'cobranca'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'assinaturas' ? parte : 'mes'} atrasadas={qual === 'atrasadas'} {planos} {casas} onplano={mudouPlano} onplanos={(l) => (planos = l)} onclinica={naClinica} />{/await}
+      {:else if aqui.v === 'cobranca'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'assinaturas' || parte === 'notas' ? parte : 'mes'} atrasadas={qual === 'atrasadas'} {planos} {casas} onplano={mudouPlano} onplanos={(l) => (planos = l)} onclinica={naClinica} />{/await}
       {:else if aqui.v === 'planos'}{#await import('./Cobranca.svelte') then { default: Cobranca }}<Cobranca aba={parte === 'cupons' ? parte : 'planos'} novo={parte === 'cupons' && qual === 'novo'} {planos} {casas} onplano={mudouPlano} onplanos={(l) => (planos = l)} onclinica={naClinica} />{/await}
       {:else if aqui.v === 'venda'}{#await import('./Venda.svelte') then { default: Venda }}<Venda />{/await}
       {:else if aqui.v === 'provedores'}{#await import('./Provedores.svelte') then { default: Provedores }}<div class="pagina-p"><Provedores /></div>{/await}

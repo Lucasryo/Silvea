@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Falta from '../../cadastro/Falta.svelte';
   import { onMount, untrack } from 'svelte';
   import { le, recado } from '../../nucleo/api';
   import { avisos, festa } from '../../nucleo/avisos.svelte';
@@ -101,7 +100,7 @@
       <footer><b>{r.dados.profissional.nome}</b>{#if r.dados.profissional.conselho}<span>{r.dados.profissional.conselho}</span>{/if}</footer>
     </article>
     {#if r.minha}
-      <Falta paciente={r.dados.paciente.id} {nome} papel="a prescrição" />
+      {#await import('../../cadastro/Falta.svelte') then { default: Falta }}<Falta paciente={r.dados.paciente.id} {nome} papel="a prescrição" />{/await}
       <button class="bt tinta todo" disabled={!r.linhas.length || faltam.length > 0} onclick={(e) => { const de = origemDe(e); void r.guardaTudo().then((ok) => { if (ok) pop = { q: 'assina', de }; else avisos.ruim(r.recusa || 'Ainda não salvou. Espere um instante.'); }); }}>Assinar</button>
       {#if faltam.length}<p class="miudo">Falta {falta(faltam[0]!)} em {faltam[0]!.nome || 'um item'}.</p>{/if}
       <button class="bt solto" onclick={(e) => (pop = { q: 'descarta', de: origemDe(e) })}>Descartar</button>

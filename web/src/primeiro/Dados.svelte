@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { cep, cnpj, cnpjOuCpf, numaLinha, type FichaBase, type Valores } from '../cadastro/campos';
   import { leEndereco } from '../cadastro/endereco';
   import { grava } from '../cadastro/grava';
@@ -7,6 +8,8 @@
   import { le, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Id } from '../nucleo/tipos';
+  import type { Conta } from '../ligacoes/assinatura';
+  import { daCompra } from './compra';
   import { telefone } from '../pacientes/diz';
   import { primeiro, semAcento } from '../nucleo/texto';
 
@@ -20,6 +23,19 @@
   const lugarDeAntes = v.lugar;
   let erro = $state('');
   let indo = $state(false);
+  /** O endereço entrou pelo que se disse na compra, e a pessoa confere. */
+  let veioDaCompra = $state(false);
+  onMount(() => {
+    if (v.lugar || !sessao.pode('ConfigurarModulos')) return;
+    void le<Conta>('/assinatura').then(({ nota }) => {
+      // Quem já começou a escrever manda.
+      if (!nota || v.lugar) return;
+      const c = daCompra(nota, pal.sozinho);
+      v.lugar = c.lugar;
+      v.empresa ||= c.empresa;
+      veioDaCompra = Boolean(c.lugar);
+    }, () => {});
+  });
   const e = $derived(leEndereco(v.lugar));
   const mudouLugar = $derived(v.lugar.trim() !== lugarDeAntes);
   /** A responsável é a própria pessoa: um registro só serve para os dois lugares. */
@@ -68,7 +84,7 @@
 <form class="pilha" onsubmit={guarda}>
   <label class="campo"><span>Nome da clínica</span><input class="entrada" maxlength="80" required autocomplete="organization" bind:value={v.nome} /></label>
   <div class="campo"><label for="onde">Endereço</label><input id="onde" class="entrada" maxlength="240" autocomplete="off" placeholder="Rua das Acácias 120, Centro, São Paulo SP, 01310-100" aria-describedby="partes" bind:value={v.lugar} />
-    <div id="partes" class="partes" aria-live="polite">{#if mudouLugar && v.lugar.trim()}{#each PARTES.filter(([k]) => e[k]) as [k, t] (k)}<span class="surge"><small>{t}</small>{k === 'cep' ? cep(e[k]!) : e[k]}</span>{/each}{:else if !v.lugar}<small>Escreva ou cole numa linha só. Eu separo as partes.</small>{/if}</div></div>
+    <div id="partes" class="partes" aria-live="polite">{#if mudouLugar && v.lugar.trim()}{#each PARTES.filter(([k]) => e[k]) as [k, t] (k)}<span class="surge"><small>{t}</small>{k === 'cep' ? cep(e[k]!) : e[k]}</span>{/each}{:else if !v.lugar}<small>Escreva ou cole numa linha só. Eu separo as partes.</small>{/if}{#if veioDaCompra && mudouLugar}<small class="surge">Veio da compra. Troque, se a clínica fica em outro lugar.</small>{/if}</div></div>
   <div class="par"><label class="campo"><span>{pal.sozinho ? 'CNPJ ou CPF' : 'CNPJ'}</span><input class="entrada" inputmode="numeric" maxlength="18" autocomplete="off" placeholder={pal.sozinho ? '000.000.000-00' : '00.000.000/0000-00'} value={v.empresa} oninput={(x) => (v.empresa = x.currentTarget.value = (pal.sozinho ? cnpjOuCpf : cnpj)(x.currentTarget.value))} /></label>
     <label class="campo"><span>Telefone</span><input class="entrada" type="tel" maxlength="16" autocomplete="off" placeholder="(11) 90000-0000" value={v.telefone} oninput={(x) => (v.telefone = x.currentTarget.value = telefone(x.currentTarget.value))} /></label></div>
   <div class="par"><label class="campo"><span>{pal.sozinho ? 'O seu nome, como sai no papel' : 'Responsável técnico'}</span><input class="entrada" maxlength="160" autocomplete="off" bind:value={v.tecnico} /></label>

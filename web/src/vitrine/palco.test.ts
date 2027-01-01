@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-const css = readFileSync(new URL('./vitrine.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = ['vitrine', 'palco'].map((f) => readFileSync(new URL(`./${f}.css`, import.meta.url), 'utf8')).join('').replace(/\/\*[\s\S]*?\*\//g, '');
 /** O que vale para um seletor, com todas as regras dele juntas. */
 const regras = (seletor: string): string => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, s]) => s!.split(',').some((x) => x.trim() === seletor)).map(([, , r]) => r).join(' ');
 

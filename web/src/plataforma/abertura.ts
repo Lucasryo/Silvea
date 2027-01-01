@@ -10,12 +10,15 @@ export type Estado = 'vale' | 'usado' | 'vencido' | 'cortado';
 export interface ConviteFeito { id: Id; para: string; plano: string; teste_dias: number | null; area: AreaId | null; jeito: Jeito | null; usos: number; usos_ate: number; vale_ate: string; em: string; quem: string | null; estado: Estado; aberturas: number; foi_ate: number | null }
 export interface Pedido { id: Id; nome: string; telefone: string; clinica: string; area: AreaId; plano: string | null; em: string }
 export interface Visita { id: Id; passo: number; area: AreaId | null; pediu: boolean; em: string; mexida_em: string; para: string | null; clinica: string | null; paciente: boolean; consulta: boolean; /** Criou e ainda não pagou. */ a_pagar: boolean; pessoa: string | null; telefone: string | null; email: string | null }
-export interface Porta { porta: 'fechada' | 'fila' | 'aberta'; plano: string; teste_dias: number; por_dia: number; versao: number }
+export interface Porta { porta: 'fechada' | 'fila' | 'aberta'; plano: string; teste_dias: number; por_dia: number; versao: number; /** As profissões que a compra pelo site aceita. Convite abre qualquer uma. */ areas: AreaId[]; /** Está aberta e parou sozinha de receber. */ parou?: Parou | null; /** Quantas contam no limite de hoje, e quantas nasceram e não pagaram. */ hoje?: { contam: number; sem_pagar: number; sem_pagar_ate: number } }
+export type Parou = 'dia_cheio' | 'muitas_sem_pagar' | 'sem_como_pagar';
+/** Quem quer comprar e a profissão ainda não abriu. */
+export interface Interesse { id: Id; email: string; area: AreaId; em: string }
 export interface EmTeste { id: Id; nome: string; slug: string; situacao: string; responsavel: string | null; telefone: string | null; email: string | null; versao: number; desde: string; teste_ate: string; dias: number; teste_aviso_em: string | null; pode_leitura: boolean; usada_em: string | null }
 export const DEGRAUS = ['abriu', 'profissao', 'clinica', 'senha', 'criou', 'aberta', 'paciente', 'consulta'] as const;
 export type Degrau = (typeof DEGRAUS)[number];
 export type Funil = Record<Degrau, number> & { dias: number; visitas: Visita[] };
-export interface Abertura { porta: Porta; convites: ConviteFeito[]; pedidos: Pedido[]; funil: Funil; testes: EmTeste[] }
+export interface Abertura { porta: Porta; convites: ConviteFeito[]; pedidos: Pedido[]; funil: Funil; testes: EmTeste[]; areas?: { id: AreaId; nome: string }[]; /** Quantos esperam cada profissão. */ interesses?: Partial<Record<AreaId, number>> }
 export interface Feito { id: Id; para: string; endereco: string; segredo: string; vale_dias: number; teste_dias: number | null; nome?: string; telefone?: string; email?: { foi: boolean } | null }
 
 /** Como a clínica começa. Zero dias é pagar antes de entrar; nulo é a cobrança que alguém combinou por fora do site. */
@@ -32,8 +35,17 @@ export const NOME: Record<Degrau, string> = { abriu: 'Abriu o link', profissao: 
 export const PORTA: Record<Porta['porta'], { t: string; faz: string }> = {
   fechada: { t: 'Fechada', faz: 'Só entra quem recebeu convite. É assim que ela nasce.' },
   fila: { t: 'Por pedido', faz: 'Qualquer pessoa pede. A clínica só nasce quando alguém daqui aprova e manda o link.' },
-  aberta: { t: 'Aberta', faz: 'Qualquer pessoa abre a clínica na hora, e o site mostra o botão de comprar. Nenhum e-mail é conferido ainda: quem entra é quem disse que é.' },
+  aberta: { t: 'Aberta', faz: 'Qualquer pessoa abre a clínica na hora, e o site mostra o botão de comprar. O e-mail de quem compra se confirma por um link, depois de pagar.' },
 };
+/** Por que a porta aberta parou de receber, e quando volta. */
+export function dizParou(p: Pick<Porta, 'parou' | 'por_dia' | 'hoje'>): { t: string; s: string } | null {
+  if (!p.parou) return null;
+  return {
+    dia_cheio: { t: 'A porta parou: o limite de hoje encheu', s: `${plural(p.por_dia, 'clínica paga abriu', 'clínicas pagas abriram')} nas últimas 24 horas. Ela volta sozinha, ou aumente o limite agora.` },
+    muitas_sem_pagar: { t: 'A porta parou: muita gente abriu e não pagou', s: `${plural(p.hoje?.sem_pagar ?? 0, 'clínica nasceu', 'clínicas nasceram')} nas últimas 24 horas sem pagar. Pode ser o cartão que não passa, ou alguém abusando. Ela volta sozinha.` },
+    sem_como_pagar: { t: 'A porta parou: ninguém consegue pagar', s: 'A cobrança está desligada, ou o plano da porta está sem preço.' },
+  }[p.parou] as { t: string; s: string };
+}
 /** Até onde a visita chegou, contando o que veio depois de a clínica nascer. */
 type Passos = Pick<Visita, 'passo' | 'paciente' | 'consulta' | 'a_pagar'>;
 export function chegou(v: Passos): Degrau {

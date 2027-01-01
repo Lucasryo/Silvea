@@ -5,7 +5,9 @@
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Segmento from '../pecas/Segmento.svelte';
+  import { alta } from '../nucleo/tempo';
   import type { Linha } from './estado.svelte';
+  import { tituloDe } from './avisa';
   import { ate, comoTomar, completa, dicas, faltaDe, folhaDe, leInstrucao, quantoFalado, unidades, deTalonario } from './leitura';
   import { temDiasCertos } from './ritmo';
 
@@ -19,13 +21,18 @@
     onabre: () => void;
     onescreve: (t: string) => void;
     onconta: (n: number) => void;
-    onajusta: (p: { unidade?: string; tipo?: TipoMedicamento; talonario?: string | null }) => void;
+    onajusta: (p: { unidade?: string; talonario?: string | null }) => void;
+    /** O tipo de receita, quando a Silvea não conhece o nome. */
+    ontipo: (t: TipoMedicamento) => void;
+    /** O outro remédio que ficou no jeito de tomar deste. */
+    misturado: string | undefined;
+    onsepara: () => void;
     ontroca: (de: Origem) => void;
     ontira: () => void;
     /** Só para animal: abre a conta da dose pelo peso. */
     animal?: string | null;
   }
-  const { x, n, aberto, leitura, avisos, onabre, onescreve, onconta, onajusta, ontroca, ontira, animal = null }: Props = $props();
+  const { x, n, aberto, leitura, avisos, onabre, onescreve, onconta, onajusta, ontipo, onsepara, misturado, ontroca, ontira, animal = null }: Props = $props();
   const como = $derived(comoTomar(x));
   const l = $derived(leInstrucao(como));
   /** Em dias certos, "1x por dia" enganaria: a frase diz quais são. */
@@ -56,8 +63,11 @@
     {#if !leitura}<button class="bt so solto" aria-label={aberto ? 'Fechar' : `Abrir ${x.nome}`} tabindex="-1" onclick={onabre}><Icone nome={aberto ? 'cima' : 'baixo'} /></button>{/if}
   </div>
   {#each avisos as a (a.id)}
-    <p class={['aviso sobe', { trava: a.trava }]}><Icone nome="alerta" /><span class="cresce"><b>{a.tipo === 'alergia' ? 'Alergia registrada.' : a.tipo === 'especie' ? 'Cuidado com a espécie.' : 'Já em uso.'}</b> {a.texto}{#if a.justificativa}<em>Justificativa: {a.justificativa}</em>{/if}</span>{#if a.trava && !leitura}<button class="bt" onclick={(e) => ontroca(origemDe(e))}>Trocar</button>{/if}</p>
+    <p class={['aviso sobe', { trava: a.trava }]}><Icone nome="alerta" /><span class="cresce"><b>{tituloDe(a).replace(/([^?.])$/, '$1.')}</b> {a.texto}{#if a.justificativa}<em>Justificativa: {a.justificativa}</em>{/if}</span>{#if a.trava && !leitura}<button class="bt" onclick={(e) => ontroca(origemDe(e))}>Trocar</button>{/if}</p>
   {/each}
+  {#if misturado && !leitura}
+    <p class="aviso trava sobe" role="alert"><Icone nome="alerta" /><span class="cresce"><b>{alta(misturado)} está no jeito de tomar deste.</b> Cada remédio vai no seu item, senão a receita não assina.</span><button class="bt" onclick={onsepara}>Separar</button></p>
+  {/if}
   {#if aberto && !leitura}
     <div class="dentro" transition:slide={{ duration: calmo ? 0 : 260 }}>
       <label class="campo"><span>Como {animal ? 'dar' : 'tomar'}, do seu jeito</span><input bind:this={campo} data-mao-falta={falta ? '' : undefined} id="como-{x.chave}" class="entrada" value={como} maxlength="500" placeholder="1 {x.unidade} de 8 em 8 horas por 5 dias" oninput={(e) => onescreve(e.currentTarget.value)} /></label>
@@ -82,9 +92,14 @@
       </div>
       {#if deTalonario(x)}<label class="campo sobe"><span>Número da notificação, no talonário</span><input class="entrada" maxlength="40" autocomplete="off" value={x.talonario ?? ''} oninput={(e) => onajusta({ talonario: e.currentTarget.value.trim() || null })} /><small class="apoio">Lista {x.lista}: este remédio sai no talonário oficial, preenchido à mão. Aqui fica o registro.</small></label>{/if}
       {#if !x.medicamento_id}
-        <div class="fora"><p class="miudo">Fora do catálogo. Diga a unidade e o tipo de folha.</p>
+        {#if x.falta_tipo || x.tipo_dito}
+          <div class={['qual', { falta: x.falta_tipo }]} role="group" aria-label="Tipo de receita de {x.nome}">
+            <p><b>{x.falta_tipo ? 'Qual é o tipo desta receita?' : 'O tipo, como você disse'}</b><span>Não conheço este nome. Antibiótico e controlado têm regra própria na farmácia, e não dá para supor.</span></p>
+            <div class="linha quebra">{#each [{ v: 'simples', t: 'Simples' }, { v: 'antibiotico', t: 'Antibiótico' }, { v: 'controlado', t: 'Controlado' }] as const as o (o.v)}<button type="button" class="pilula" aria-pressed={Boolean(x.tipo_dito) && x.tipo === o.v} onclick={() => ontipo(o.v)}>{o.t}</button>{/each}</div>
+          </div>
+        {/if}
+        <div class="fora"><p class="miudo">Fora do catálogo. Diga a unidade.</p>
           <Segmento nome="Unidade" cheio opcoes={[...new Set([x.unidade, ...UNIDADES])].slice(0, 5).map((v) => ({ v, t: v }))} valor={x.unidade} onmuda={(unidade) => onajusta({ unidade })} />
-          <Segmento nome="Tipo" cheio opcoes={[{ v: 'simples', t: 'Simples' }, { v: 'antibiotico', t: 'Antibiótico' }, { v: 'controlado', t: 'Controlado' }]} valor={x.tipo} onmuda={(tipo) => onajusta({ tipo })} />
         </div>
       {/if}
     </div>
@@ -249,6 +264,30 @@
     text-align: center;
     font-size: 18px;
     font-weight: 600;
+  }
+  .qual {
+    display: grid;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--r);
+    background: var(--nevoa);
+  }
+  .qual.falta {
+    background: var(--atencao-suave);
+  }
+  .qual b,
+  .qual span {
+    display: block;
+  }
+  .qual b {
+    font-weight: 600;
+  }
+  .qual.falta b {
+    color: var(--atencao);
+  }
+  .qual span {
+    color: var(--tinta-2);
+    font-size: 12.5px;
   }
   .fora {
     display: grid;

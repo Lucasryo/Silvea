@@ -15,7 +15,7 @@
   import type { Compromisso, Id } from '../nucleo/tipos';
   import Assinar from '../painel/Assinar.svelte';
   import Balanco from '../painel/Balanco.svelte';
-  import Chegada from '../painel/Chegada.svelte';
+  import { comeco } from '../primeiro/chegada.svelte';
   import Consultas from '../painel/Consultas.svelte';
   import Clinica from '../painel/Clinica.svelte';
   import Decisoes from '../painel/Decisoes.svelte';
@@ -36,6 +36,7 @@
   const buscaMural = (): void => void (sessao.tem('recados') && le<{ itens: AvisoMural[] }>('/mural').then((r) => (mural = r.itens.filter((a) => !a.lido_em)), () => {}));
   onMount(() => {
     void f.busca();
+    void comeco.olha(sessao.clinica!.id);
     buscaMural();
     const relogio = setInterval(() => document.hidden || void f.busca(), 60_000);
     const a = vigia(['tarefa', 'estoque', 'orcamento', 'mensagem', 'aviso', 'meta'], f.busca);
@@ -104,9 +105,13 @@
     <p class="apoio">{alta(saudacao(sessao.minuto))}, {primeiro(sessao.eu?.usuario.nome ?? '')}. {alta(diaLongo(sessao.hoje))}.</p>
   </header>
 
-  {#if !sessao.clinica?.suspensa && sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}<Chegada />{/if}
-  {#if sessao.eu?.usuario.tem_pin === false}<article class="mural sobe"><div class="cresce"><b>Crie o seu PIN</b><p>É o número que assina, encerra e confirma por você.</p></div><button class="bt" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar o PIN</button></article>{/if}
-  {#if sessao.eu?.usuario.tem_conselho === false}<article class="mural sobe"><div class="cresce"><b>Falta o seu registro no conselho</b><p>Sem ele você não assina {pal.receita ? 'receita nem documento' : 'documento'}.{sessao.pode('GerenciarUsuarios') ? '' : ' Quem cuida da equipe cadastra para você.'}</p>{#if registra}{#await import('../cadastro/MeuRegistro.svelte') then { default: MeuRegistro }}<div class="registra"><MeuRegistro foco /></div>{/await}{/if}</div>{#if sessao.pode('GerenciarUsuarios') && !registra}<button class="bt" onclick={() => (registra = true)}>Pôr o registro</button>{/if}</article>{/if}
+  <!-- Nos primeiros dias, um cartão só. Depois deles, e em quem é de antes, o PIN e o registro continuam pedindo aqui. -->
+  {#if comeco.v}{#await import('../primeiro/Vez.svelte') then { default: Vez }}<Vez onabre={(q, de) => (q === 'fecha' ? fechar(de) : (pop = { q, de }))} />{:catch}{''}{/await}
+  {:else if comeco.veio}
+    {#if !sessao.clinica?.suspensa && sessao.pode('ConfigurarModulos') && sessao.pode('GerenciarUsuarios')}{#await import('../painel/Chegada.svelte') then { default: Chegada }}<Chegada />{:catch}{''}{/await}{/if}
+    {#if sessao.eu?.usuario.tem_pin === false}<article class="mural sobe"><div class="cresce"><b>Crie o seu PIN</b><p>É o número que assina, encerra e confirma por você.</p></div><button class="bt" onclick={(e) => (pop = { q: 'pin', de: origemDe(e) })}>Criar o PIN</button></article>{/if}
+    {#if sessao.eu?.usuario.tem_conselho === false}<article class="mural sobe"><div class="cresce"><b>Falta o seu registro no conselho</b><p>Sem ele você não assina {pal.receita ? 'receita nem documento' : 'documento'}.{sessao.pode('GerenciarUsuarios') ? '' : ' Quem cuida da equipe cadastra para você.'}</p>{#if registra}{#await import('../cadastro/MeuRegistro.svelte') then { default: MeuRegistro }}<div class="registra"><MeuRegistro foco /></div>{/await}{/if}</div>{#if sessao.pode('GerenciarUsuarios') && !registra}<button class="bt" onclick={() => (registra = true)}>Pôr o registro</button>{/if}</article>{/if}
+  {/if}
   {#if p}
     {#each mural as a (a.id)}
       <article class="mural sobe"><div class="cresce"><b>{a.titulo}</b><p>{a.texto}</p><small>{a.de.nome}</small></div><button class="bt" onclick={() => leu(a)}>Li</button></article>
@@ -137,7 +142,7 @@
     <!-- svelte-ignore state_referenced_locally -->
     {const x = pop}
     {#if x.q === 'horario'}{#await import('../agenda/PopCompromisso.svelte') then { default: PopCompromisso }}<PopCompromisso id={x.id} de={x.de} onfecha={() => { some(x); void f.busca(); if (x.volta && !pop) fechar(x.de); }} onmuda={(id) => { pedidos.muda = id; rota.vai('/agenda'); }} oncelular={(c) => (pop = { q: 'celular', c, de: x.de })} />{/await}
-    {:else if x.q === 'celular'}{#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="preconsulta" id={x.c.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />{/await}
+    {:else if x.q === 'celular'}{#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="preconsulta" id={x.c.id} paciente={x.c.paciente.id} nome={x.c.paciente.nome} de={x.de} onfecha={() => some(x)} />{/await}
     {:else if x.q === 'fecha'}{#if Fecha}<Fecha de={x.de} onfecha={() => some(x)} onabre={(c, de) => (pop = { q: 'horario', id: c.id, de, volta: true })} onmensagens={(de) => (pop = { q: 'mensagens', de })} />{/if}
     {:else if x.q === 'receber'}{#await import('../interno/PopReceber.svelte') then { default: PopReceber }}<PopReceber id={x.id} de={x.de} onfecha={() => some(x)} onpronto={f.busca} />{/await}
     {:else if x.q === 'pin'}{#await import('../acesso/PopSegredo.svelte') then { default: PopSegredo }}<PopSegredo que="pin" de={x.de} onfecha={() => some(x)} />{/await}

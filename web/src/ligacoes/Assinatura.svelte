@@ -10,8 +10,9 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import CampoCupom from './CampoCupom.svelte';
+  import Compra from './Compra.svelte';
   import ListaDePlanos from './ListaDePlanos.svelte';
-  import { COBRADA, comoPaga, cupomParado, escolhe, leva, noDia, nuncaPagou, pendente, planoDeSaida, porQuanto, porQueNao, respondeu, situa, sobra, voltaA, VOLTAS, type Conta, type Volta } from './assinatura';
+  import { COBRADA, comoPaga, cupomParado, diaDoAumento, escolhe, leva, noDia, nuncaPagou, pendente, planoDeSaida, porQuanto, porQueNao, respondeu, situa, sobra, voltaA, VOLTAS, type Conta, type Volta } from './assinatura';
   import { dizTroca } from './mudar';
 
   /** A assinatura da Silvea. O cartão se digita na página do Stripe, e quem diz que pagou é o servidor, nunca a volta do navegador. */
@@ -45,7 +46,7 @@
       erro = recado(e);
       indo = null;
       // O servidor sabe de algo que esta tela ainda não mostrava.
-      if (ehErro(e, 'cobranca_desligada', 'ja_assina', 'plano_nao_cabe', 'plano_desconhecido', 'termos_mudaram', 'sem_assinatura')) await pergunta().catch(() => {});
+      if (ehErro(e, 'cobranca_desligada', 'ja_assina', 'plano_nao_cabe', 'plano_desconhecido', 'termos_mudaram', 'sem_assinatura', 'falta_nota')) await pergunta().catch(() => {});
     }
   }
   async function pergunta(): Promise<Conta> {
@@ -138,6 +139,7 @@
   <p class={['frase', { pede: dita.pede }]}>{dita.frase} <span>{dita.resto}</span></p>
 {/if}
 
+{#if c.aumento && volta !== 'conferindo'}<div class="volta" role="status"><p><b>{diaDoAumento(c.aumento)}</b> Até lá, nada muda. Se não quiser continuar, cancele antes, daqui mesmo.</p></div>{/if}
 {#if c.mudando}<div class="volta" role="status"><span class="girando"></span><p><b>Conferindo o pagamento.</b> Se passou, o plano muda sozinho em alguns minutos.</p></div>{/if}
 {#if c.troca && volta !== 'conferindo'}{const t = $derived(dizTroca(c.troca, c))}
   <div class="devolve marcada linha quebra"><p class="cresce"><b>{t.forte}</b> {t.resto}</p><button class="bt" disabled={largando || !!indo} onclick={larga}>{largando ? 'Desistindo' : 'Desistir da troca'}</button></div>
@@ -158,11 +160,12 @@
       {#snippet preco(p)}{#if p.desconto && p.cheio}<s><span class="so-leitor">De </span>{reais(p.cheio)}</s><span class="so-leitor"> por </span>{/if}{reais(p.valor)}{/snippet}
     </ListaDePlanos>
     <CampoCupom cupom={c.cupom ?? null} parado={cupomParado(c, escolhido)} preso={!!indo} {onmudou} />
-    {#if escolhido}
+    <Compra {c} {entrada} preso={!!indo} {onmudou} onpronto={() => abre('pagar')} />
+    {#if escolhido && c.nota !== null}
       <p class="quando">{#if escolhido.desconto}<b>{porQuanto(escolhido)}</b>{' '}{/if}{c.comeca_em ? `A primeira cobrança é em ${noDia(c.comeca_em)}, depois do teste. Daí em diante, uma por mês.` : 'A primeira cobrança é agora. Daí em diante, uma por mês.'} Dá para cancelar quando quiser.{#if nuncaPagou(c)}{' '}Não gostou nos primeiros 7 dias, a Silvea devolve tudo.{/if}</p>
       <div class="linha quebra"><button class="bt tinta" disabled={!!indo} onclick={() => abre('pagar')}>{#if indo === 'pagar'}<span class="girando"></span>Abrindo{:else}{c.abertas ? 'Continuar o pagamento' : 'Ir para o pagamento'}{/if}</button></div>
       <p class="miudo">O cartão é digitado na página do Stripe, e a Silvea não vê o número. Ao continuar, você aceita os <button type="button" class="trecho" onclick={(e) => (lendo = origemDe(e))}>termos de uso</button> em nome da clínica.</p>
-    {:else}
+    {:else if !escolhido}
       <p class="quando">A equipe não cabe nos planos daqui. Uma pessoa da Silvea resolve com você.</p>
       <div class="linha"><button class="bt tinta" onclick={(e) => ajuda.abre({ assunto: 'Assinar a Silvea', de: origemDe(e) })}>Falar com a Silvea</button></div>
     {/if}
@@ -196,6 +199,8 @@
     <ul>{#each c.faturas.slice(0, 6) as f (f.id)}{const e = $derived(COBRADA[f.situacao])}<li><span class="cresce"><b>{reais(f.valor)}</b><small>{diaCurto(f.de)} a {diaCurto(f.ate)}</small></span><span class={['etiqueta', e.tom]}>{e.t}{f.situacao === 'paga' && f.paga_em ? ` em ${diaCurto(f.paga_em)}` : ''}</span>{#if f.ver}<a class="ver" href={f.ver} target="_blank" rel="noopener noreferrer" aria-label="{e.ver} de {diaCheio(f.de)}">{e.ver}</a>{/if}</li>{/each}</ul>
   </section>
 {/if}
+
+{#if c.nota !== undefined && !escolhe(c) && volta !== 'conferindo'}<Compra {c} {entrada} {onmudou} />{/if}
 
 {#if mudar}{#await import('./MudaPlano.svelte') then { default: MudaPlano }}<MudaPlano {c} gente={mudar!.gente} de={mudar!.de} onfecha={() => (mudar = null)} {onmudou} onpergunta={pergunta} oncartao={() => abre('portal')} ontermos={(o) => (lendo = o)} />{/await}{/if}
 {#if lendo}

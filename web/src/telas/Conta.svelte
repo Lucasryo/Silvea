@@ -11,6 +11,7 @@
   import DoProfissional from '../cadastro/DoProfissional.svelte';
   import Grupo from '../config/Grupo.svelte';
   import Item from '../config/Item.svelte';
+  import Senhas from '../importar/Senhas.svelte';
   import { CARGOS } from '../modulos/regra';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -54,6 +55,7 @@
       </div>
     </Grupo>
   {/if}
+  {#if sessao.pode('VerProntuario')}<Senhas />{/if}
   {#if sessao.pode('EditarProntuario')}<Frases />{/if}
 </div>
 {#if pop?.q === 'email'}<PopEmail de={pop.de} onfecha={() => (pop = null)} />{:else if pop}<PopSegredo que={pop.q} de={pop.de} onfecha={() => (pop = null)} />{/if}

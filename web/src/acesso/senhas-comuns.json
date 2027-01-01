@@ -1,0 +1,28 @@
+{
+  "origem": "Lista escrita para a Silvea em janeiro de 2027: as palavras que mais aparecem em senha no Brasil e no consultório. Nenhuma linha foi copiada de outra lista nem de vazamento.",
+  "licenca": "A mesma deste repositório.",
+  "palavras": [
+    "senha", "password", "passwd", "admin", "administrador", "administradora", "root", "user", "usuario", "login", "acesso", "entrar", "sistema", "silvea",
+    "mudar", "trocar", "teste", "test", "temporaria", "provisoria", "padrao", "default", "welcome", "bemvindo", "bemvinda", "letmein", "iloveyou", "monkey", "dragon",
+    "master", "princess", "princesa", "sunshine", "football", "futebol", "baseball", "superman", "batman", "pokemon", "starwars", "google", "facebook", "instagram",
+    "whatsapp", "gmail", "hotmail", "outlook", "microsoft", "windows", "iphone", "android", "internet", "computador",
+    "clinica", "consultorio", "hospital", "medico", "medica", "medicina", "doutor", "doutora", "dentista", "odonto", "enfermagem", "enfermeira", "enfermeiro",
+    "recepcao", "recepcionista", "secretaria", "gerencia", "gerente", "financeiro", "paciente", "saude", "psicologia", "psicologa", "nutricao", "nutricionista",
+    "fisioterapia", "veterinaria", "veterinario", "estetica", "crm",
+    "brasil", "brazil", "saopaulo", "riodejaneiro", "flamengo", "corinthians", "palmeiras", "santos", "vasco", "gremio", "cruzeiro", "internacional", "botafogo",
+    "fluminense", "atletico", "neymar", "jesus", "cristo", "deus", "deusefiel", "jesuscristo", "nossasenhora", "teamo", "amor", "meuamor", "familia", "saudade",
+    "felicidade", "coracao", "estrela", "borboleta", "chocolate", "cachorro", "mamae", "papai", "maria", "jose", "joao", "antonio", "ana", "carlos", "paulo",
+    "pedro", "lucas", "gabriel", "rafael", "mateus", "bruno", "fernanda", "juliana", "patricia", "camila", "amanda", "leticia", "beatriz", "eduarda", "vitoria",
+    "janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+    "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo", "verao", "inverno", "outono", "primavera", "natal", "carnaval",
+    "qwerty", "qwertyuiop", "asdfgh", "asdfghjkl", "zxcvbn", "zxcvbnm", "qazwsx", "qazwsxedc", "abcdef", "abc"
+  ],
+  "fracas": [
+    "1234567890", "0987654321", "aaaaaaaaab", "aaaaaaaaaaaa", "abcdefghij", "qwertyuiop", "qwerty12345", "abc123abc123", "1212121212", "12345 12345",
+    "senha123456", "Senha@2027", "S3nh4@2027!", "senhasenha", "minha senha", "password123", "Medico2027!", "clinica2027", "admin12345", "brasil2026", "flamengo1981",
+    "Jesus Cristo 7", "01012027010", "marina1234", "MarinaFalcao", "Marina Falcao 1", "Falcão@2027", "lumiar2027!", "Clinica Lumiar", "marina.falcao"
+  ],
+  "fortes": [
+    "café com pão", "ponte-vela-123", "lagoa clara 82", "a minha de verdade", "chuva na serra", "xK9#mQ2$vLp7", "o bonde passa tarde", "marina gosta de chuva", "trem azul 41 norte"
+  ]
+}

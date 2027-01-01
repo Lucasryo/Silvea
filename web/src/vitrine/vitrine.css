@@ -82,6 +82,9 @@ h3 { font-size: 22px; font-weight: 560; letter-spacing: -0.025em; line-height: 1
 .endereco small { font-size: 13px; color: var(--texto-3); }
 .pop-entrar .diz-slug { margin: 0 0 8px; font-size: 14px; }
 .pop-entrar .diz-slug.ruim { color: #a5430b; }
+/* A profissão que ainda não se assina: a página troca o botão de assinar pelo de avisar. Quem diz é o painel, pela classe. */
+.so-fechada:not(.fechada *) { display: none !important; }
+.fechada .so-aberta { display: none !important; }
 
 /* No celular, o botão de assinar fica à mão enquanto se lê. */
 .fixa { display: none; }
@@ -106,10 +109,6 @@ h3 { font-size: 22px; font-weight: 560; letter-spacing: -0.025em; line-height: 1
 .cabo small { margin-left: auto; color: var(--texto); font-size: 12.5px; }
 .gotinha { position: relative; display: grid; place-items: center; width: 30px; height: 30px; }
 .gotinha::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; background: conic-gradient(var(--ambar) 0 12%, transparent 12%); mask: radial-gradient(closest-side, transparent 84%, #000 86%); opacity: 0; }
-[data-passo='pensa'] .gotinha::before { opacity: 1; animation: ronda 0.9s linear infinite; }
-[data-passo='responde'] .gotinha svg { animation: pousa 0.52s var(--curva); }
-@keyframes ronda { to { rotate: 360deg; } }
-@keyframes pousa { 0% { scale: 1.25 0.8; } 45% { scale: 0.9 1.14; } }
 /* Todas as cenas moram no mesmo lugar: a caixa tem o tamanho da maior, e nada pula ao trocar. */
 .cenas { flex: 1; display: grid; }
 .cena { grid-area: 1 / 1; min-width: 0; padding: 4px 18px 0; display: flex; flex-direction: column; visibility: hidden; }
@@ -152,19 +151,9 @@ h3 { font-size: 22px; font-weight: 560; letter-spacing: -0.025em; line-height: 1
 .caixa { display: flex; text-decoration: none; transition: box-shadow 0.18s; align-items: center; gap: 10px; min-height: 52px; margin: 12px 14px 14px; padding: 6px 7px 6px 16px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1.5px var(--ambar); font-size: 14.5px; }
 .caixa span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; display: flex; align-items: center; }
 .caixa span::after { content: ''; flex: none; height: 20px; border-left: 2px solid var(--tinta); margin-left: 1px; }
-[data-passo='pensa'] .caixa span::after, [data-passo='responde'] .caixa span::after { border-color: transparent; }
 .caixa span:empty::before { content: 'Marca, muda, cobra, avisa'; color: var(--texto-3); }
 .caixa:hover { box-shadow: 0 0 0 2.5px var(--ambar); }
 .caixa i { font-style: normal; font-size: 13.5px; font-weight: 600; padding: 9px 14px; border-radius: 12px; background: var(--bandeja); }
-/* Os passos: a frase é escrita embaixo, sobe, a gota lê, a resposta chega. */
-[data-passo='escreve'] .cena[data-ligada] > *, [data-passo='pensa'] .cena[data-ligada] .resp { visibility: hidden; }
-/* A resposta guarda o lugar dela, e o aviso não ocupa altura: sem isso o quadro encolhe e a página pula para quem lê embaixo. */
-[data-passo='pensa'] .pensa { display: block; height: 0; margin-bottom: -14px; }
-[data-passo='pensa'] .fala-dela { animation: envia 0.36s var(--curva); }
-[data-passo='pensa'] .pensa { animation: surge 0.3s var(--curva) 0.2s backwards; }
-[data-passo='responde'] .resp > * { animation: chega 0.5s var(--curva) backwards; }
-[data-passo='responde'] .resp > :nth-child(2) { animation-delay: 0.1s; } [data-passo='responde'] .resp > :nth-child(3) { animation-delay: 0.22s; } [data-passo='responde'] .resp > :nth-child(4) { animation-delay: 0.32s; }
-@keyframes envia { from { opacity: 0; transform: translateY(150px) scale(0.96); } }
 @keyframes surge { from { opacity: 0; } }
 @keyframes chega { from { opacity: 0; transform: translateY(18px); } }
 
@@ -174,8 +163,6 @@ h3 { font-size: 22px; font-weight: 560; letter-spacing: -0.025em; line-height: 1
 .trilho button:hover { background: var(--bandeja); }
 .trilho button[aria-pressed='true'] { background: var(--bandeja); font-weight: 600; }
 .trilho button[aria-pressed='true']::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--ambar); transform-origin: left; }
-.andando .trilho button[aria-pressed='true']::after { animation: corre var(--dura, 9s) linear; }
-@keyframes corre { from { scale: 0 1; } }
 .pausa { flex: none; color: var(--texto-3); font-size: 13px; }
 
 section:not(.palco, .alto, .fim) { max-width: 1296px; margin: 0 auto; padding: clamp(96px, 12vw, 176px) var(--margem) 0; }
@@ -265,8 +252,6 @@ section.numeros { padding-top: clamp(48px, 6vw, 84px) !important; }
 .abas { position: relative; display: flex; gap: 4px; margin-bottom: 12px; padding: 5px; width: fit-content; max-width: 100%; border-radius: 15px; background: var(--bandeja); overflow-x: auto; scrollbar-width: none; }
 .abas button { flex: none; min-height: 44px; padding: 0 20px; border-radius: 11px; font-size: 15px; font-weight: 500; color: var(--tinta); }
 .abas button[aria-pressed='true'] { background: #fff; font-weight: 600; box-shadow: 0 1px 3px rgb(23 24 26 / 0.14); }
-.abas.corre button { position: relative; background: none; box-shadow: none; }
-.abas.corre::before { content: ''; position: absolute; left: 0; top: 0; height: 44px; width: var(--l); translate: var(--x) var(--y); border-radius: 11px; background: #fff; box-shadow: 0 1px 3px rgb(23 24 26 / 0.14); transition: translate 0.38s var(--curva), width 0.38s var(--curva); }
 /* Sem o código, fica a lista do que se pede e do que acontece. Com ele, `experimenta.css` põe a conversa no lugar. */
 .pedidos { min-height: 560px; }
 .pedidos [data-lista]:not([data-ligada]) { display: none; }

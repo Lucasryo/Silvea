@@ -8,7 +8,7 @@ const [essencial, clinica, rede] = PLANOS as [PlanoNoSite, PlanoNoSite, PlanoNoS
 const texto = (h: string): string => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** Os mesmos casos passam pelo servidor, em `servidor/silvea/src/vitrine.rs`, que tem de escrever igual. */
-const CASOS: Record<string, { planos: PlanoNoSite[]; cupom: CupomNoSite | null; empresa?: Partial<Empresa>; aberta?: boolean }> = {
+const CASOS: Record<string, { planos: PlanoNoSite[]; cupom: CupomNoSite | null; empresa?: Partial<Empresa>; aberta?: boolean; areas?: string[] }> = {
   'como nasceu': { planos: PLANOS, cupom: null },
   'com preço, cupom e pessoa a mais': { planos: [{ ...essencial, preco: 19900 }, { ...clinica, ate: 5, preco: 123450, pessoa: 4900 }, { ...rede, preco: 250000, pessoa: 3990 }], cupom: { meses: 3, precos: { essencial: 15920, clinica: 98760 } }, empresa: { razao_social: 'Empresa "Inventada" & <Cia> Ltda.', cnpj: '11.222.333/0001-81', endereco: 'Rua dos Testes, 10, Cidade Fictícia', email: 'contato@silvea.exemplo', encarregado: 'Pessoa <b>Inventada</b>' } },
   'quatro planos, um sem limite e com nome torto': {
@@ -19,12 +19,14 @@ const CASOS: Record<string, { planos: PlanoNoSite[]; cupom: CupomNoSite | null; 
   'um plano só, sem o Assistente nem o Pix': { planos: [plano('unico', { nome: 'Único', ate: 1, preco: 90000, fora: ['assistente', 'pix_automatico', 'repasses', 'estoque', 'vigilancia', 'api'] })], cupom: { meses: null, precos: { unico: 80000 } } },
   'frase escrita sem ponto no painel': { planos: [{ ...clinica, para: 'Para a equipe que cresce junto', resolve: 'Ninguém fecha repasse em planilha' }], cupom: null },
   'entrada por pedido': { planos: [{ ...essencial, preco: 19900 }, clinica], cupom: null, aberta: false },
+  'duas profissões à venda': { planos: PLANOS, cupom: null, areas: ['medica', 'terapia_ocupacional'] },
+  'todas à venda': { planos: PLANOS, cupom: null, areas: (MOLDES['areas'] as [string, string][]).map(([id]) => id) },
 };
 
 describe('o painel manda no site', () => {
   it('o servidor escreve com os mesmos moldes e as mesmas contas daqui', async () => {
     // `cartoes-h2` é o `cartoes-h3` com outra letra.
-    const casos = Object.entries(CASOS).map(([nome, v]) => { const x = { ...v, empresa: { ...EMPRESA, ...v.empresa } }; return { nome, ...x, sai: Object.fromEntries(Object.entries(pedacos(x)).filter(([k]) => k !== 'cartoes-h2')) }; });
+    const casos = Object.entries(CASOS).map(([nome, v]) => { const x = { ...v, areas: v.areas ?? ['medica'], empresa: { ...EMPRESA, ...v.empresa } }; return { nome, ...x, sai: Object.fromEntries(Object.entries(pedacos(x)).filter(([k]) => k !== 'cartoes-h2')) }; });
     await expect(`${JSON.stringify({ moldes: MOLDES, casos }, null, 1)}\n`).toMatchFileSnapshot('./planos-prova.json');
   });
 

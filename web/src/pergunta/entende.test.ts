@@ -14,6 +14,10 @@ describe('pergunta em português', () => {
     expect(e('quanto entrou na segunda')).toEqual(['entrou', '2026-12-21', '2026-12-21', '']);
     expect(e('quanto entrou na terça')).toEqual(['entrou', '2026-12-15', '2026-12-15', '']);
     expect(e('quem está devendo')?.[0]).toBe('deve');
+    // Quem falta chegar ainda vem. Quem faltou não veio.
+    for (const t of ['quem falta chegar?', 'quem ainda não chegou?', 'qts faltam chegar']) expect(e(t)?.[0]).toBe('quem_vem');
+    expect(e('quem faltou hoje?')?.[0]).toBe('faltou');
+    expect(e('quem falta confirmar?')?.[0]).toBe('confirmar');
   });
   it('agenda olha para a frente', () => {
     expect(e('quem falta confirmar amanhã?')).toEqual(['confirmar', '2026-12-23', '2026-12-23', '']);
@@ -37,6 +41,37 @@ describe('pergunta em português', () => {
     expect(e('quantos atendemos ontem')).toEqual(['atendidos', '2026-12-21', '2026-12-21', '']);
     expect(e('quem está esperando')?.[0]).toBe('esperando');
     expect(e('o que está acabando no estoque')?.[0]).toBe('acabando');
+  });
+  it('o dia escrito é o do lado para onde a pergunta olha', () => {
+    const em = (hoje: string, t: string) => { const q = entende(t, hoje)!.quando; return [q.de, q.ate, q.diz]; };
+    const um = (d: string, diz: string) => [d, d, diz];
+    // Na virada do ano, o dinheiro é o de dezembro que passou, e a agenda é a de janeiro que vem.
+    expect(em('2027-01-02', 'quanto entrou em 28/12?')).toEqual(um('2026-12-28', 'em 28/12/2026'));
+    expect(em('2027-01-02', 'quem faltou 30/12')).toEqual(um('2026-12-30', 'em 30/12/2026'));
+    expect(em('2026-12-28', 'quem vem dia 05/01?')).toEqual(um('2027-01-05', 'em 05/01/2027'));
+    expect(em('2026-12-28', 'tem vaga em 4/1?')).toEqual(um('2027-01-04', 'em 04/01/2027'));
+    // No meio do ano nada muda, e hoje é dos dois lados.
+    expect(em('2026-12-22', 'quanto entrou em 10/12')).toEqual(um('2026-12-10', 'em 10/12'));
+    expect(em('2026-12-22', 'quem vem 22/12')).toEqual(um('2026-12-22', 'em 22/12'));
+    expect(em('2026-12-22', 'quanto entrou 22/12')).toEqual(um('2026-12-22', 'em 22/12'));
+    // Por extenso é o dia, e não o mês inteiro.
+    expect(em('2027-01-02', 'quanto entrou em 28 de dezembro?')).toEqual(um('2026-12-28', 'em 28/12/2026'));
+    expect(em('2026-12-28', 'quem vem no dia 1º de março')).toEqual(um('2027-03-01', 'em 01/03/2027'));
+    // Só o número do dia.
+    expect(em('2027-01-02', 'quanto entrou no dia 30')).toEqual(um('2026-12-30', 'em 30/12/2026'));
+    expect(em('2026-12-28', 'quem vem dia 5')).toEqual(um('2027-01-05', 'em 05/01/2027'));
+    expect(em('2027-03-01', 'quanto entrou no dia 31?')).toEqual(um('2027-01-31', 'em 31/01'));
+    expect(em('2027-03-10', 'quanto entrou em 29/02')).toEqual(um('2024-02-29', 'em 29/02/2024'));
+  });
+  it('o ano escrito vale como foi escrito', () => {
+    const em = (hoje: string, t: string) => { const q = entende(t, hoje)!.quando; return [q.de, q.ate, q.diz]; };
+    for (const t of ['quanto entrou 15/12/2026', 'quanto entrou em 15/12/26?', 'quanto entrou em 15 de dezembro de 2026']) expect(em('2027-01-02', t)).toEqual(['2026-12-15', '2026-12-15', 'em 15/12/2026']);
+    expect(em('2027-01-02', 'quem vem 15/12/2026')[0]).toBe('2026-12-15');
+    expect(em('2026-12-22', 'quanto entrou em dezembro de 2025')).toEqual(['2025-12-01', '2025-12-31', 'em dezembro de 2025']);
+    expect(em('2026-12-22', 'quanto entrou em 03/2026')).toEqual(['2026-03-01', '2026-03-31', 'em março']);
+    // O nome do mês não é o nome de ninguém.
+    expect(entende('quem faltou em 3 de dezembro com a Marina', '2026-12-22')?.quem).toBe('marina');
+    expect(entende('faltas de novembro', '2026-12-22')?.quem).toBe('');
   });
   it('se o sistema valeu é conta do mês', () => {
     expect(e('A Silvea se pagou?')).toEqual(['valeu', '2026-12-01', '2026-12-31', '']);
@@ -96,6 +131,8 @@ describe('de remédio e de pessoa', () => {
     for (const t of ['tem alergia a quê?', 'ela é alérgica?', 'ela tem alergia a quê?', 'tem alergia?', 'alérgica a quê?', 'tem alguma alergia?', 'alergias dela', 'alergia?', 'ela tem alergia a alguma coisa?', 'o paciente tem alergia a que remédio?']) expect(g(t), t).toEqual(['alergia', '']);
     expect(g('quando a Nair veio pela última vez?')).toEqual(['veio', 'nair']);
     expect(g('última consulta da Nair')).toEqual(['veio', 'nair']);
+    expect(g('qdo foi a ultima consulta da nair')).toEqual(['veio', 'nair']);
+    expect(g('qto a nair ta devendo')).toEqual(['deve', 'nair']);
     expect(g('quando a Nair volta?')).toEqual(['volta', 'nair']);
     expect(g('próxima sessão do Lucas')).toEqual(['volta', 'lucas']);
   });

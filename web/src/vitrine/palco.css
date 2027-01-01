@@ -1,0 +1,16 @@
+/* Os passos: a frase é escrita embaixo, sobe, a gota lê, a resposta chega. */
+[data-passo='pensa'] .gotinha::before { opacity: 1; animation: ronda 0.9s linear infinite; }
+[data-passo='responde'] .gotinha svg { animation: pousa 0.52s var(--curva); }
+@keyframes ronda { to { rotate: 360deg; } }
+@keyframes pousa { 0% { scale: 1.25 0.8; } 45% { scale: 0.9 1.14; } }
+[data-passo='pensa'] .caixa span::after, [data-passo='responde'] .caixa span::after { border-color: transparent; }
+[data-passo='escreve'] .cena[data-ligada] > *, [data-passo='pensa'] .cena[data-ligada] .resp { visibility: hidden; }
+/* A resposta guarda o lugar dela, e o aviso não ocupa altura: sem isso o quadro encolhe e a página pula para quem lê embaixo. */
+[data-passo='pensa'] .pensa { display: block; height: 0; margin-bottom: -14px; }
+[data-passo='pensa'] .fala-dela { animation: envia 0.36s var(--curva); }
+[data-passo='pensa'] .pensa { animation: surge 0.3s var(--curva) 0.2s backwards; }
+[data-passo='responde'] .resp > * { animation: chega 0.5s var(--curva) backwards; }
+[data-passo='responde'] .resp > :nth-child(2) { animation-delay: 0.1s; } [data-passo='responde'] .resp > :nth-child(3) { animation-delay: 0.22s; } [data-passo='responde'] .resp > :nth-child(4) { animation-delay: 0.32s; }
+@keyframes envia { from { opacity: 0; transform: translateY(150px) scale(0.96); } }
+.andando .trilho button[aria-pressed='true']::after { animation: corre var(--dura, 9s) linear; }
+@keyframes corre { from { scale: 0 1; } }

@@ -4,13 +4,15 @@
   import Quando from '../dinheiro/Quando.svelte';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { noCampo, reais } from '../nucleo/dinheiro';
+  import { cento, leCento, noCampo, parteDe, reais } from '../nucleo/dinheiro';
+  import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, diaCurto } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Dia, Id } from '../nucleo/tipos';
+  import PorGuardar from './PorGuardar.svelte';
   import { corpoFicha, motivo } from './regra';
-  import type { Ficha, ServicoDele } from './tipos';
+  import type { Ficha, Retencao, ServicoDele } from './tipos';
 
   /** O contrato desenhado: os prazos são o caminho entre um passo e outro, e cada serviço diz o que pede e quanto paga. */
   interface Props { f: Ficha; onmudou: (f: Ficha) => void; onvelha: () => void; /** Há o que guardar: a tela não relê por cima. */ sujo: boolean }
@@ -23,8 +25,9 @@
   type Prazo = (typeof CAMINHOS)[number]['prazos'][number];
   const TODOS: Prazo[] = ['enviar_em', 'paga_em', 'contestar_em', 'responde_em'];
   const texto = (n: number | null): string => (n === null ? '' : String(n));
-  const deF = (x: Ficha): { prazos: Record<Prazo, string>; entrega: string; uteis: boolean; passa: boolean } => ({ prazos: Object.fromEntries(TODOS.map((k) => [k, texto(x[k])])) as Record<Prazo, string>, entrega: texto(x.dia_entrega), uteis: x.dias_uteis, passa: x.cai_no_util });
-  const doServico = (s: ServicoDele): { senha: boolean; papel: string; codigo: string; preco: number | null } => ({ senha: s.pede_senha, papel: s.papel ?? '', codigo: s.codigo ?? '', preco: s.preco });
+  const doImposto = (r: Retencao): { nome: string; por: string } => ({ nome: r.nome, por: cento(r.por).replace('%', '') });
+  const deF = (x: Ficha): { prazos: Record<Prazo, string>; entrega: string; uteis: boolean; passa: boolean; retencoes: { nome: string; por: string }[] } => ({ retencoes: x.retencoes.map(doImposto), prazos: Object.fromEntries(TODOS.map((k) => [k, texto(x[k])])) as Record<Prazo, string>, entrega: texto(x.dia_entrega), uteis: x.dias_uteis, passa: x.cai_no_util });
+  const doServico = (s: ServicoDele): { senha: boolean; papel: string; codigo: string; preco: number | null; tabela: string; guia: string } => ({ tabela: s.tabela_tiss ?? '', guia: s.guia ?? '', senha: s.pede_senha, papel: s.papel ?? '', codigo: s.codigo ?? '', preco: s.preco });
   // svelte-ignore state_referenced_locally
   let c = $state(deF(f));
   // svelte-ignore state_referenced_locally
@@ -34,28 +37,38 @@
   let indo = $state(false);
   const numero = (t: string): number | null => (/^\d{1,3}$/.test(t.trim()) ? Number(t) : null);
   const ruim = $derived(TODOS.some((k) => c.prazos[k].trim() && !(numero(c.prazos[k]) && numero(c.prazos[k])! <= 730)) || Boolean(c.entrega.trim() && !(numero(c.entrega) && numero(c.entrega)! <= 31)));
-  const mudaPrazo = $derived(JSON.stringify(c) !== JSON.stringify(deF(f)));
-  const mudaPede = $derived(f.servicos.filter((x) => { const y = s[x.procedimento_id]; return y && (y.senha !== x.pede_senha || y.papel.trim() !== (x.papel ?? '') || y.codigo.trim() !== (x.codigo ?? '')); }));
+  /** O que se ofereceu e ninguém preencheu não é mudança. */
+  const impostos = $derived(c.retencoes.filter((r) => r.por.trim()));
+  const tortoImposto = $derived(impostos.some((r) => !leCento(r.por) || !r.nome.trim()) || impostos.reduce((t, r) => t + (leCento(r.por) ?? 0), 0) >= 10_000);
+  const mudaImposto = $derived(JSON.stringify(impostos.map((r) => [r.nome.trim(), leCento(r.por)])) !== JSON.stringify(f.retencoes.map((r) => [r.nome, r.por])));
+  const IMPOSTOS = ['IRRF', 'PIS', 'Cofins', 'CSLL', 'ISS'];
+  const mudaPrazo = $derived(JSON.stringify({ ...c, retencoes: 0 }) !== JSON.stringify({ ...deF(f), retencoes: 0 }));
+  const mudaPede = $derived(f.servicos.filter((x) => { const y = s[x.procedimento_id]; return y && (y.senha !== x.pede_senha || y.papel.trim() !== (x.papel ?? '') || y.codigo.trim() !== (x.codigo ?? '') || y.tabela !== (x.tabela_tiss ?? '') || y.guia !== (x.guia ?? '')); }));
   const mudaPreco = $derived(f.servicos.filter((x) => s[x.procedimento_id] && s[x.procedimento_id]!.preco !== x.preco));
-  const mudou = $derived(mudaPrazo || mudaPede.length > 0 || mudaPreco.length > 0);
+  const mudou = $derived(mudaPrazo || mudaImposto || mudaPede.length > 0 || mudaPreco.length > 0);
   $effect(() => void (sujo = mudou));
-  const diz = $derived([mudaPrazo && 'prazos', mudaPede.length && `o que ${plural(mudaPede.length, 'serviço pede', 'serviços pedem')}`, mudaPreco.length && plural(mudaPreco.length, 'preço', 'preços')].filter(Boolean).join(', '));
+  const diz = $derived([mudaPrazo && 'prazos', mudaImposto && 'imposto retido', mudaPede.length && `o que ${plural(mudaPede.length, 'serviço pede', 'serviços pedem')}`, mudaPreco.length && plural(mudaPreco.length, 'preço', 'preços')].filter(Boolean).join(', '));
   function desfaz(): void {
     c = deF(f);
     s = Object.fromEntries(f.servicos.map((x) => [x.procedimento_id, doServico(x)]));
     erro = '';
   }
-  async function guarda(): Promise<void> {
-    if (indo || ruim || !mudou || (mudaPreco.length && !desde)) return;
+  async function guarda(): Promise<boolean> {
+    if (indo || ruim || tortoImposto || (mudaPreco.length && !desde)) {
+      erro = ruim || tortoImposto ? 'Confira o que está marcado antes de guardar.' : erro;
+      return false;
+    }
+    if (!mudou) return true;
+    let foi = false;
     indo = true;
     erro = '';
     const b = `/convenios/${f.id}`;
     // O que cada passo guarda deixa de ser mudança: se um falhar, os outros já valem e só ele fica na barra.
-    const pedem = mudaPede.map((x) => ({ procedimento_id: x.procedimento_id, pede_senha: s[x.procedimento_id]!.senha, papel: s[x.procedimento_id]!.papel.trim() || null, codigo: s[x.procedimento_id]!.codigo.trim() || null }));
+    const pedem = mudaPede.map((x) => ({ procedimento_id: x.procedimento_id, pede_senha: s[x.procedimento_id]!.senha, papel: s[x.procedimento_id]!.papel.trim() || null, codigo: s[x.procedimento_id]!.codigo.trim() || null, tabela_tiss: s[x.procedimento_id]!.tabela || null, guia: s[x.procedimento_id]!.guia || null }));
     const precos = mudaPreco.map((x) => ({ procedimento_id: x.procedimento_id, preco: s[x.procedimento_id]!.preco }));
     let acertou = 0;
     try {
-      if (mudaPrazo) onmudou(await pede<Ficha>('PUT', `${b}/ficha`, corpoFicha(f, { ...Object.fromEntries(TODOS.map((k) => [k, numero(c.prazos[k])])), dia_entrega: numero(c.entrega), dias_uteis: c.uteis, cai_no_util: c.passa })));
+      if (mudaPrazo || mudaImposto) onmudou(await pede<Ficha>('PUT', `${b}/ficha`, corpoFicha(f, { ...Object.fromEntries(TODOS.map((k) => [k, numero(c.prazos[k])])), dia_entrega: numero(c.entrega), dias_uteis: c.uteis, cai_no_util: c.passa, retencoes: impostos.map((r) => ({ nome: r.nome.trim(), por: leCento(r.por)! })) })));
       if (pedem.length) onmudou(await pede<Ficha>('PUT', `${b}/servicos`, { itens: pedem }));
       if (precos.length) {
         const x = await pede<Ficha>('POST', `${b}/precos`, { de: desde, itens: precos });
@@ -66,16 +79,23 @@
       }
       avisos.mostra(acertou ? `Regras guardadas, e ${plural(acertou, 'atendimento acertado', 'atendimentos acertados')}` : precos.length && desde > sessao.hoje ? `Regras guardadas. O preço vale a partir de ${diaCurto(desde)}` : 'Regras guardadas. Já valem para quem marcar');
       desde = sessao.hoje;
+      foi = true;
     } catch (e) {
       const velha = ehErro(e, 'versao_antiga');
       erro = velha ? 'Alguém mexeu nesta ficha agora. Confira o que mudou e guarde de novo.' : recado(e);
       if (velha) onvelha();
     }
     indo = false;
+    return foi;
   }
+  /** Como cada serviço sai na guia. Abre sozinho para quem veio de um campo em branco. */
+  let naGuia = $state(rota.parametros.has('guia'));
+  const TIPOS: [string, string][] = [['', 'Pelo nome do serviço'], ['consulta', 'Guia de consulta'], ['23', 'Guia de serviço, exame'], ['02', 'Guia de serviço, pequena cirurgia'], ['13', 'Guia de serviço, pequeno atendimento'], ['03', 'Guia de serviço, outras terapias'], ['04', 'Guia de serviço, consulta'], ['01', 'Guia de serviço, remoção']];
+  const TABELAS: [string, string][] = [['', '22, TUSS'], ['00', '00, própria da operadora'], ['18', '18, diárias e taxas'], ['19', '19, materiais'], ['20', '20, medicamentos']];
   const preco = (x: ServicoDele): string => [x.preco === null ? '' : `Desde ${diaCheio(x.desde!)}. Tabela ${reais(x.tabela)}`, x.depois_em ? `Em ${diaCurto(x.depois_em)} passa a ${x.depois === null ? 'tabela' : reais(x.depois)}` : ''].filter(Boolean).join('. ');
 </script>
 
+<PorGuardar sujo={mudou && pode} {guarda} oque={diz} />
 <form class="pilha" onsubmit={(e) => { e.preventDefault(); void guarda(); }}>
   <section class="prazos" aria-label="Prazos do contrato">
     {#each CAMINHOS as k, i (k.nome)}
@@ -115,7 +135,23 @@
         {/each}
       </div>
       {#if pode}<p class="miudo pe">Preço vazio vale o da tabela da clínica, em cinza.</p>{/if}
+      <button type="button" class="bt abre-guia" aria-expanded={naGuia} onclick={() => (naGuia = !naGuia)}>{naGuia ? 'Fechar a parte da guia' : 'Como cada serviço sai na guia'}</button>
+      {#if naGuia}
+        <ul class="na-guia sobe">{#each f.servicos as x (x.procedimento_id)}{const y = $derived(s[x.procedimento_id])}{#if y}
+          <li><b class="cresce">{x.nome}</b><select class="entrada" disabled={!pode} aria-label="Guia de {x.nome}" bind:value={y.guia}>{#each TIPOS as [k, t] (k)}<option value={k}>{t}</option>{/each}</select><select class="entrada" disabled={!pode} aria-label="Tabela do código de {x.nome}" bind:value={y.tabela}>{#each TABELAS as [k, t] (k)}<option value={k}>{t}</option>{/each}</select></li>{/if}{/each}</ul>
+        <p class="miudo pe">Serviço que começa com consulta ou retorno sai na guia de consulta. Exame e procedimento saem na de serviço, e pedem o tipo.</p>
+      {/if}
     {:else}<p class="apoio">Nenhum serviço cadastrado na clínica ainda.</p>{/if}
+  </section>
+
+  <section>
+    <div class="topo"><h3>Imposto que {f.nome} retém</h3><p class="apoio">O que ele desconta antes de pagar. Entra em Impostos, e não conta como negado nem baixa o repasse.</p></div>
+    <ul class="impostos">
+      {#each c.retencoes as r, i (i)}<li class="sobe"><input class="entrada" maxlength="40" autocomplete="off" disabled={!pode} placeholder="Nome do imposto" aria-label="Nome do imposto {i + 1}" bind:value={r.nome} /><span class="por"><input class="entrada" inputmode="decimal" maxlength="6" autocomplete="off" disabled={!pode} placeholder="0,00" aria-label="Quanto retém de {r.nome || `imposto ${i + 1}`}, em porcentagem" aria-invalid={(r.por.trim() && !leCento(r.por)) || undefined} bind:value={r.por} /><i>%</i></span>{#if pode}<button type="button" class="bt solto" onclick={() => (c.retencoes = c.retencoes.filter((y) => y !== r))}>Tirar</button>{/if}</li>{/each}
+    </ul>
+    {#if pode && c.retencoes.length < 8}<div class="mais">{#each IMPOSTOS.filter((n) => !c.retencoes.some((r) => r.nome.trim().toLowerCase() === n.toLowerCase())) as n (n)}<button type="button" class="bt" onclick={() => c.retencoes.push({ nome: n, por: '' })}>{n}</button>{/each}<button type="button" class="bt" onclick={() => c.retencoes.push({ nome: '', por: '' })}>Outro</button></div>{/if}
+    {#if tortoImposto}<p class="erro" role="alert">Cada imposto tem nome e porcentagem, como 1,5. Juntos, ficam abaixo de 100%.</p>{/if}
+    <p class="miudo pe">{#if impostos.length && !tortoImposto}Em uma guia de {reais(10_000)}, retém {reais(impostos.reduce((t, r) => t + parteDe(10_000, leCento(r.por)!), 0))}.{' '}{/if}Os percentuais quem diz é o seu contador ou o demonstrativo do convênio. A Silvea faz a conta.</p>
   </section>
 
   {#if f.motivos.length}
@@ -126,7 +162,7 @@
   {#if mudou && pode}
     <div class="barra sobe" role="region" aria-label="Mudanças por guardar">
       {#if mudaPreco.length}<Quando nome="O preço vale a partir de" opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: `${sessao.hoje.slice(0, 7)}-01`, t: 'Começo do mês' }]} valor={desde} onmuda={(d) => (desde = d)} />{/if}
-      <div class="linha"><p class="cresce">Mudou {diz}.</p><button type="button" class="bt solto" disabled={indo} onclick={desfaz}>Voltar atrás</button><button class="bt tinta" disabled={indo || ruim || Boolean(mudaPreco.length && !desde)}>{#if indo}<span class="girando"></span>{/if}Guardar</button></div>
+      <div class="linha"><p class="cresce">Mudou {diz}.</p><button type="button" class="bt solto" disabled={indo} onclick={desfaz}>Voltar atrás</button><button class="bt tinta" disabled={indo || ruim || tortoImposto || Boolean(mudaPreco.length && !desde)}>{#if indo}<span class="girando"></span>{/if}Guardar</button></div>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
     </div>
   {:else if erro}<p class="erro" role="alert">{erro}</p>{/if}
@@ -333,6 +369,59 @@
   .pe {
     margin-top: 8px;
   }
+  .abre-guia {
+    margin-top: 12px;
+  }
+  .na-guia,
+  .impostos {
+    display: grid;
+    gap: 8px;
+  }
+  .na-guia {
+    margin-top: 10px;
+  }
+  .na-guia li,
+  .impostos li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .na-guia b {
+    flex-basis: 180px;
+    font-weight: 600;
+  }
+  .na-guia .entrada {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .impostos .entrada {
+    width: 180px;
+  }
+  .por {
+    position: relative;
+  }
+  .por .entrada {
+    width: 104px;
+    padding-right: 30px;
+    text-align: right;
+  }
+  .por i {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    color: var(--tinta-2);
+    font-style: normal;
+    translate: 0 -50%;
+    pointer-events: none;
+  }
+  .mais {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
   .motivos li {
     display: flex;
     align-items: baseline;
@@ -368,6 +457,24 @@
     }
     .um:first-of-type {
       border-top: 0;
+    }
+    .na-guia li {
+      padding: 10px 0;
+      border-top: 1px solid var(--linha);
+    }
+    .na-guia b {
+      flex-basis: 100%;
+    }
+    .na-guia .entrada {
+      flex: 1 1 0;
+    }
+    .impostos li {
+      flex-wrap: nowrap;
+    }
+    .impostos li > .entrada {
+      flex: 1;
+      width: 0;
+      min-width: 0;
     }
     .quanto {
       grid-row: 1;

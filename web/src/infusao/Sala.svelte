@@ -84,7 +84,7 @@
           {#if v.f.alergias.length}<span class="etiqueta critico"><Icone nome="alerta" />{v.f.alergias.map((a) => a.substancia).join(', ')}</span>{/if}
         </span>
       </a>
-      <button class="lugar" aria-label="{v.f.poltrona ? `Poltrona ${v.f.poltrona}` : 'Sem poltrona'}, {v.f.paciente.nome}: mudar" onclick={(e) => (pop = { f: v.f, de: origemDe(e) })}>{v.f.poltrona ?? 'Sentar'}</button>
+      <button class="lugar" aria-label="{v.f.poltrona ? `Poltrona ${v.f.poltrona}` : 'Sem poltrona'}, {v.f.paciente.nome}: mudar" disabled={!sessao.pode('ChecarInfusao')} onclick={(e) => (pop = { f: v.f, de: origemDe(e) })}>{v.f.poltrona ?? 'Sentar'}</button>
       <div class="andamento" role="img" aria-label="{v.f.itens.filter((x) => !x.se_necessario).length - v.f.faltam} de {v.f.itens.filter((x) => !x.se_necessario).length} registrados">{#each v.f.itens.filter((x) => !x.se_necessario) as x (x.id)}<i class={{ ok: v.f.checagens.some((c) => c.item_id === x.id && !c.corrigida) }} style:--c={corDa(x.medicamento)} style:flex-grow={x.minutos ?? 10}></i>{/each}</div>
     </li>
   {/snippet}

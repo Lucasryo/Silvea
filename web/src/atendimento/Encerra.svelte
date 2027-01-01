@@ -9,15 +9,17 @@
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { uuid7 } from '../nucleo/id';
-  import { primeiro } from '../nucleo/texto';
+  import { plural, primeiro } from '../nucleo/texto';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pin from '../pecas/Pin.svelte';
   import type { Falta } from './evolucao';
   import type { Ficha } from './ficha.svelte';
+  import type { Papel } from './saida';
+  import Saida from './Saida.svelte';
 
   /** O fim da consulta: o que ainda falta, a sessão que conta no tratamento e o PIN. Desce logo depois da consulta, para abrir também sem internet. */
-  interface Props { f: Ficha; nome: string; falta: Falta[]; nLacunas: number; tratamentos: Tratamento[]; fecha: () => void; onresolve: (x: Falta, de: Origem) => void; onparte: (p: ParteId | null, ficha: string, de: Origem) => void; onguardou: (p: ParteId | null) => void }
-  const { f, nome, falta, nLacunas, tratamentos, fecha, onresolve, onparte, onguardou }: Props = $props();
+  interface Props { f: Ficha; nome: string; falta: Falta[]; nLacunas: number; tratamentos: Tratamento[]; fecha: () => void; onresolve: (x: Falta, de: Origem) => void; onparte: (p: ParteId | null, ficha: string, de: Origem) => void; onguardou: (p: ParteId | null) => void; /** Abre um papel para ler ou completar. */ onpapel: (p: Papel) => void; /** Saiu assinado junto: hora de ver e imprimir. */ onassinou: () => void }
+  const { f, nome, falta, nLacunas, tratamentos, fecha, onresolve, onparte, onguardou, onpapel, onassinou }: Props = $props();
   const id = $derived(f.dados.id);
   const branca = $derived(falta.find((x) => x.tipo === 'texto'));
   const soltas = $derived(pendentes.de(id));
@@ -40,8 +42,11 @@
   /** O que aparece escolhido, por ela ou pela recepção. É isto que vai para o servidor: trocado do outro lado, vale o que ela viu. */
   const naTela = $derived(marcado?.fechado ? '' : foi || marcado?.tipo_id || '');
   let semLista = $state('');
+  /** Papel de quem atende só se assina com registro e permissão. Sem isso, nem pergunta. */
+  const assinaPapel = sessao.pode('Prescrever');
+  let lendo = $state(assinaPapel && navigator.onLine);
   const sabe = $derived(!pergunta || Boolean(f.servicos));
-  const pronto = $derived(!trava && sabe && (faz.length < 2 || Boolean(naTela || marcado)));
+  const pronto = $derived(!trava && !lendo && sabe && (faz.length < 2 || Boolean(naTela || marcado)));
   async function busca(): Promise<void> {
     semLista = '';
     try {
@@ -55,6 +60,10 @@
   $effect(() => {
     if (naRede && pergunta) void untrack(busca);
   });
+  let saida = $state<Saida>();
+  let quantos = $state(0);
+  /** O que já saiu, mesmo que o encerramento só valha na segunda vez. */
+  let sairam = 0;
   const sessaoId = uuid7();
   const depois = (x: Falta) => (e: MouseEvent): void => {
     const de = origemDe(e);
@@ -96,6 +105,8 @@
   async function encerra(pin: string): Promise<void> {
     const x = t;
     let valeu: string | null;
+    // O papel vai primeiro: se um não sai, a consulta continua aberta para resolver.
+    sairam += (await saida?.assina(pin)) ?? 0;
     try {
       // Sem nada escolhido na tela, é serviço único ou horário já fechado: o servidor sabe qual é.
       valeu = await f.encerra(pin, naTela);
@@ -105,7 +116,8 @@
     }
     fecha();
     scrollTo(0, 0);
-    festa.mostra('Atendimento encerrado', `${primeiro(nome)} ${pal.sozinho ? 'já pode ir' : 'já pode ir para a recepção'}`);
+    festa.mostra('Atendimento encerrado', sairam ? `${plural(sairam, 'papel assinado', 'papéis assinados')}. ${primeiro(nome)} já pode ir` : `${primeiro(nome)} ${pal.sozinho ? 'já pode ir' : 'já pode ir para a recepção'}`);
+    if (sairam) onassinou();
     if (valeu) avisos.mostra(`A recepção já tinha fechado este horário como ${valeu}. É o que vale na conta.`);
     if (x) await contaSessao(x);
   }
@@ -128,7 +140,7 @@
   {/each}
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if f.estado === 'sem_conexao' || !naRede}<p class="aviso" role="status">Sem internet. O texto está guardado neste computador, e dá para encerrar quando ela voltar.</p>{/if}
-  {#each falta.filter((x) => x.tipo === 'receita' || x.tipo === 'achado') as x (x.tipo)}<p class="aviso">Falta: {x.texto[0]!.toLowerCase()}{x.texto.slice(1)}. <button class="bt link" onclick={depois(x)}>{x.acao}</button></p>{/each}
+  {#each falta.filter((x) => (x.tipo === 'receita' && !assinaPapel) || x.tipo === 'achado') as x (x.tipo)}<p class="aviso">Falta: {x.texto[0]!.toLowerCase()}{x.texto.slice(1)}. <button class="bt link" onclick={depois(x)}>{x.acao}</button></p>{/each}
   {#if semLista && !f.servicos}<p class="aviso" role="alert">A lista de serviços não abriu. {semLista} <button class="bt link" onclick={() => void busca()}>Tentar de novo</button></p>
   {:else if !sabe && naRede}<p class="miudo" role="status">Vendo os serviços desta consulta.</p>
   {:else if marcado?.fechado}<p class="miudo">A recepção já fechou este horário como {marcado.nome}.</p>
@@ -143,7 +155,8 @@
     <div class="campo"><span>{dizCurto(f.dados.ajuda_ia)} deste texto</span><div class="linha quebra"><button type="button" class="pilula" aria-pressed={Boolean(f.dados.ajuda_ia_contada_em)} disabled={Boolean(indo)} onclick={() => void contei()}>Contei ao {pal.dono}</button></div></div>
   {/if}
   {#if sessao.eu?.usuario.tem_conselho === false && sessao.pode('GerenciarUsuarios') && naRede}<div class="registro"><p><b>Falta o seu registro no conselho.</b> Ele sai no papel desta consulta.</p>{#await import('../cadastro/MeuRegistro.svelte') then { default: MeuRegistro }}<MeuRegistro />{:catch}{''}{/await}</div>{/if}
-  {#key sabe}<Pin acao="Assinar e encerrar" {pronto} foco={pronto} onassina={encerra} />{/key}
+  {#if assinaPapel && naRede}<Saida bind:this={saida} a={f.dados} bind:quantos bind:lendo onalergia={() => f.recarrega()} onabre={(p) => { fecha(); setTimeout(() => onpapel(p), 150); }} />{/if}
+  {#key sabe && !lendo}<Pin acao={quantos ? `Assinar a ${pal.ato} e ${plural(quantos, 'papel', 'papéis')}` : 'Assinar e encerrar'} {pronto} foco={pronto} onassina={encerra} />{/key}
 </div>
 
 <style>

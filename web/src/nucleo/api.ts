@@ -1,4 +1,5 @@
 import { depoisDe, espera as sorteia, pausa } from './espera';
+import { prova } from './prova.svelte';
 import { conta } from './tropeco';
 
 const BASE = '/api/v1';
@@ -177,6 +178,8 @@ async function tenta<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opco
       if (!(e instanceof ErroApi)) throw e;
       if (e.status === 401 && !o.publica) aoPerderSessao();
       if (e.codigo === 'troque_a_senha') aoPedirSenha();
+      if (e.codigo === 'prove_que_e_voce') prova.pede();
+      if (e.codigo === 'pede_pin') return prova.comPin(e, (x) => pede<T>(metodo, caminho, { ...(corpo as object), ...x }, o));
       const cheio = e.status === 503;
       const caiu = e.codigo === 'sem_conexao' && (metodo === 'GET' || o.repete);
       if (i + 1 >= vezes || !(cheio || caiu)) throw e;

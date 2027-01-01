@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Medicamento } from '../nucleo/tipos';
-import { noCatalogo } from './remedio';
+import { buscaDe, noCatalogo } from './remedio';
 
 const m = (nome: string, unidade: string): Medicamento => ({ id: nome, nome, unidade, tipo: 'simples' });
 const L = [m('Amoxicilina 100 mg/ml, suspensão', 'ml'), m('Amoxicilina 50 mg/ml, suspensão', 'ml'), m('Amoxicilina 500 mg', 'cápsula'), m('Amoxicilina 875 mg', 'comprimido'), m('Amoxicilina com clavulanato 500 mg + 125 mg', 'comprimido'),
@@ -23,6 +23,12 @@ describe('o remédio dito no catálogo', () => {
   it('tamanho que não existe não vira outro', () => {
     expect(acha('Amoxicilina 250 mg')).toEqual([]);
     expect(acha('Amoxicilina com clavulanato 500 mg')).toEqual(['Amoxicilina com clavulanato 500 mg + 125 mg']);
+  });
+  it('dois juntos num comprimido só casam com a mesma dupla, nunca com um deles', () => {
+    for (const n of ['amoxicilina + clavulanato 500/125 mg', 'Amoxicilina 500 mg + clavulanato 125 mg', 'amoxicilina e clavulanato de potássio 500 mg', 'amoxicilina associada a clavulanato 500 + 125 mg']) expect(acha(n), n).toEqual(['Amoxicilina com clavulanato 500 mg + 125 mg']);
+    expect(acha('amoxicilina com clavulanato 875/125 mg')).toEqual([]);
+    expect(acha('losartana 50 mg + hidroclorotiazida 12,5 mg')).toEqual([]);
+    expect(['losartana 50 mg + hidroclorotiazida 12,5 mg', 'Vitamina D 7000 ui', 'losartana+hidroclorotiazida 50/12,5 mg'].map(buscaDe)).toEqual(['losartana', 'Vitamina D', 'losartana']);
   });
   it('nome parecido não entra', () => expect(acha('Amoxi 500 mg')).toEqual([]));
 });

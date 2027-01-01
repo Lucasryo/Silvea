@@ -2,7 +2,9 @@
   import { onMount, tick, untrack } from 'svelte';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { presa } from '../nucleo/presa.svelte';
+  import { prova } from '../nucleo/prova.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
+  import { origemDe } from './lugar';
 
   /** PIN de quem assina. Um campo só, para teclado, colar e leitor de tela funcionarem sem truque. */
   interface Props {
@@ -24,7 +26,7 @@
   /** Quem nunca criou um PIN cria aqui mesmo, com a senha de entrar, e segue. Só vale para quem está na tela. */
   let cria = $state(untrack(() => rotulo === 'Seu PIN' && sessao.eu?.usuario.tem_pin === false));
   let senha = $state('');
-  /** Preso depois de cinco erros. O dono troca o PIN aqui mesmo, com a senha de entrar, e segue: a troca solta na hora. */
+  /** Preso depois de cinco erros. Quem prova de outro jeito que é ela troca o PIN aqui mesmo, e segue: a troca solta na hora. */
   const pausa = presa();
   const meu = $derived(rotulo === 'Seu PIN');
   let troca = $state(false);
@@ -97,11 +99,11 @@
     {/key}
   </label>
   {#if cria}<label class="campo surge"><span>A senha com que você entra</span><input bind:this={campoSenha} class="entrada" type="password" autocomplete="current-password" bind:value={senha} disabled={indo} /></label>{/if}
-  <p class="erro" role="alert">{pausa.falta && !cria ? `Muitas tentativas. Espere ${pausa.diz}${meu ? ', ou troque o PIN com a sua senha' : ''}.` : erro}</p>
+  <p class="erro" role="alert">{pausa.falta && !cria ? `Muitas tentativas. Espere ${pausa.diz}${meu ? ', ou confirme de outro jeito que é você' : ''}.` : erro}</p>
   <button class="bt tinta todo" disabled={!vale}>
     {#if indo}<span class="girando"></span>{/if}{cria ? `${troca ? 'Trocar' : 'Criar'} o PIN${acao.includes(' e ') ? ',' : ' e'} ${acao.charAt(0).toLowerCase()}${acao.slice(1)}` : acao}
   </button>
-  {#if pausa.falta && meu && !cria}<button type="button" class="bt solto" onclick={async () => { cria = troca = true; erro = pin = ''; await tick(); campo?.focus(); }}>Trocar o PIN</button>{/if}
+  {#if pausa.falta && meu && !cria}<button type="button" class="bt solto" onclick={(e) => prova.pede(origemDe(e), () => { cria = troca = true; erro = pin = ''; void tick().then(() => campo?.focus()); })}>Confirmar de outro jeito</button>{/if}
 </form>
 
 <style>

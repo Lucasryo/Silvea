@@ -34,6 +34,7 @@ describe('contas do console', () => {
   it('põe a clínica no fim da frase sem dobrar o ponto', () => {
     expect(comCasa('anotou: Vão trocar o cartão.', 'Pequi')).toBe('anotou: Vão trocar o cartão, em Pequi');
     expect(fala({ acao: 'subiu_versao', quem: null, quando: '2026-12-21T13:20:00Z', detalhe: { versao: 'b7d21fe' }, clinica: null }, [])).toBe('Versão b7d21fe entrou no ar');
+    expect(fala({ acao: 'viu_incidente', quem: 'Lia', quando: '2026-12-21T13:20:00Z', detalhe: { titulo: 'Disco enchendo' }, clinica: null }, [])).toBe('Lia viu o incidente Disco enchendo');
     // Quem abre a clínica e usa cupom é ela, não o servidor.
     const dela = { quem: null, quando: '2026-12-21T13:20:00Z', clinica: { nome: 'Clínica Horta' } };
     expect(fala({ ...dela, acao: 'abriu_clinica', detalhe: { de: 'site', area: 'nutricao' } }, [])).toMatch(/^A própria clínica se abriu sem convite.*, em Clínica Horta$/);

@@ -26,3 +26,21 @@ it('a que combina com um remédio continua com o caminho de registrar', () => {
   expect(t).toContain('Vi e quero manter');
 });
 it('sem aviso nenhum, diz que está limpa', () => expect(tela({})).toContain('Nenhum aviso para esta receita'));
+it('remédio dentro do jeito de tomar de outro: diz quais são, oferece separar e o PIN não abre', () => {
+  const t = tela({ misturados: [{ chave: 'a', nome: 'Amoxicilina 500 mg', outro: 'Dipirona' }] });
+  expect(t).toContain('Dipirona está no jeito de tomar de Amoxicilina 500 mg');
+  expect(t).toContain('Separar em dois itens');
+  expect(t).not.toContain('Nenhum aviso');
+  expect(t).toMatch(/<input[^>]*\sdisabled/);
+});
+it('alergia que a Silvea não conhece aparece com a frase, e pede só a conferência', () => {
+  const t = tela({ avisos: [{ id: 'nao_conheco:xaropada', chave: '', nome: '', texto: 'Alergia registrada a Xaropada.', trava: false, geral: true }], oncontada: nada });
+  expect(t).toContain('Não conheço esta alergia: confira você');
+  expect(t).toContain('Já conferi');
+  expect(t).not.toContain('Registrar na ficha');
+});
+it('dose fora do comum pede confirmação, sem dizer outra', () => {
+  const t = tela({ avisos: [{ id: 'dose:0', chave: 'a', nome: 'Losartana', texto: 'São 20 comprimidos por vez.', trava: false }] });
+  expect(t).toContain('É isso mesmo?');
+});
+it('sem resposta sobre alergia, não diz que está limpa', () => expect(tela({ semResposta: true })).not.toContain('Nenhum aviso'));

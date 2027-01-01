@@ -15,6 +15,8 @@
   const f = new Fonte<ProvedorDaCobranca>(() => '/plataforma/provedores/cobranca');
   onMount(() => void f.olha());
   const aqui = /(^|\.)localhost$/.test(location.hostname);
+  /** O que o servidor espera ouvir do Stripe. Os mesmos que Provar confere. */
+  const AVISOS = ['checkout.session.completed', 'customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted', 'invoice.paid', 'invoice.payment_failed', 'charge.refunded'];
   let de = $state.raw<Origem | null>(null);
   let chave = $state('');
   let aviso = $state('');
@@ -34,7 +36,7 @@
     provando = true;
     try {
       const r = await pede<{ chegou: boolean; erro: string | null }>('POST', '/plataforma/provedores/cobranca/provar', {}, { repete: false });
-      if (r.chegou) avisos.mostra('O Stripe respondeu, e a chave serve.');
+      if (r.chegou) avisos.mostra('Está tudo certo no Stripe: a chave, os avisos e o portal.');
       else avisos.ruim(`${daCobranca(r.erro).t}.`);
       void f.olha();
     } catch (x) {
@@ -72,10 +74,11 @@
   </article>
 {/if}
 {#if de}{const v = $derived(f.v!)}<Pop capa="recebe" titulo="Cobrança" sub="As duas senhas saem do painel do Stripe." {de} largura={440} onfecha={() => (de = null)}>{#snippet children(fecha)}<form class="pilha" onsubmit={(e) => { e.preventDefault(); void guarda(true, fecha); }}>
-  <div class="campo"><span>1. Cadastre lá este endereço, para o Stripe avisar cada pagamento</span>{@render lugar()}</div>
+  <div class="campo"><span>1. Cadastre lá este endereço, para o Stripe avisar cada pagamento</span>{@render lugar()}<small>Marque estes avisos: {AVISOS.join(', ')}.</small></div>
   <label class="campo"><span>2. O segredo que ele dá ao cadastrar o endereço</span><input class="entrada" type="password" autocomplete="off" required={!v.ligado} maxlength="400" bind:value={aviso} /><small>{v.ligado ? 'Em branco, fica o que já estava.' : 'Prova que o aviso veio mesmo do Stripe.'}</small></label>
   <label class="campo"><span>3. A chave secreta da conta</span><input class="entrada" type="password" autocomplete="off" required={!v.final} maxlength="400" bind:value={chave} /><small>{v.final ? `Em branco, fica a que termina em ${v.final}.` : 'Fica cifrada e não volta para a tela.'}</small></label>
   {#if aqui}<label class="campo"><span>Outro endereço no lugar do Stripe</span><input class="entrada" maxlength="200" autocapitalize="off" spellcheck="false" placeholder="http://127.0.0.1:9000" bind:value={endereco} /><small>Só existe neste computador, para testar.</small></label>{/if}
+  <p class="apoio">No portal do cliente do Stripe, deixe ligado: trocar o cartão, ver as faturas e cancelar no fim do período. Provar confere tudo isto.</p>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}<button class="bt tinta todo" disabled={indo}>{v.ligado ? 'Guardar' : 'Ligar'}</button>{#if v.ligado}<button type="button" class="bt critico todo" disabled={indo} onclick={() => guarda(false, fecha)}>Desligar</button>{/if}</form>{/snippet}</Pop>{/if}
 
 <style>

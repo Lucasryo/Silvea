@@ -1,6 +1,7 @@
 import { semAcento } from '../nucleo/texto';
-import { diaCurto, diaDaSemana, diaFalado, MESES, SEMANA, segunda, somaDias } from '../nucleo/tempo';
+import { diaCheio, diaCurto, diaDaSemana, diaFalado, MESES, SEMANA, segunda, somaDias } from '../nucleo/tempo';
 import type { Dia } from '../nucleo/tipos';
+import { porInteiro } from '../faz/frase';
 import { dePessoa, deRemedio, type DePessoa, type DeRemedio } from './dito';
 
 /**
@@ -14,7 +15,10 @@ export interface Turno { de: number; ate: number; diz: string }
 /** `aberto`: a pessoa não disse o dia. `texto` vai sem acento, para achar o tipo de atendimento. */
 export interface Pedido { tema: Tema; quando: Quando; quem: string; turno: Turno | null; aberto: boolean; texto: string; remedio?: DeRemedio; pessoa?: DePessoa }
 
+/** Quem está marcado e ainda não veio. "Quem falta chegar" não pergunta por quem faltou. */
+export const AINDA_NAO = /\b(?:faltam?|(?:ainda )?nao) (?:ainda )?(?:cheg(?:ar|ou|aram)|vir(?:em)?)\b/;
 const TEMAS: [Tema, RegExp][] = [
+  ['quem_vem', AINDA_NAO],
   ['valeu', /\b(se pag\w+|vale a pena|valeu|silvea)\b/],
   // "Tem horário com a Marina?" pergunta por vaga; "tem horário marcado?" pergunta por quem vem.
   ['livre', /\b(livres?|vagas?|vago|cabe|encaix\w*|espaco)\b|\bproximo horario\b(?! marcad)|\b(tem|ha|teria|sobrou|consegue|consigo) (algum |um |uma )?(horario|hora)s?\b(?! marcad)|\bquando\b.*\b(pode|atende)\b|\b(da|posso|quero) (para |pra )?(marcar|agendar)\b/],
@@ -32,6 +36,43 @@ const TEMAS: [Tema, RegExp][] = [
 const fimDoMes = (a: number, m: number): Dia => new Date(Date.UTC(a, m + 1, 0)).toISOString().slice(0, 10);
 const inicioDoMes = (a: number, m: number): Dia => new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 10);
 
+const NOMES = MESES.map(semAcento);
+const DATA = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\d/])/;
+const POR_EXTENSO = new RegExp(`\\b(\\d{1,2})[ºo]? de (${NOMES.join('|')})(?:(?: de |/| )(\\d{4}))?\\b`);
+const MES = new RegExp(`\\b(?:de )?(${NOMES.join('|')})(?:(?: de |/| )(\\d{4}))?\\b`);
+
+/**
+ * O dia que a pessoa escreveu. Com o ano, é aquele ano. Sem o ano, é o mais perto de hoje para o lado que a pergunta
+ * olha: o dinheiro para trás, a agenda para a frente. Assim 28/12 perguntado em janeiro é o de dezembro que passou.
+ */
+function diaEscrito(t: string, hoje: Dia, frente: boolean): Dia | null {
+  const [x, y] = [DATA.exec(t), POR_EXTENSO.exec(t)];
+  const so = x || y ? null : /\bdia (\d{1,2})[ºo]?(?![\d/:])/.exec(t);
+  const [n, mes, a] = x ? [x[1], Number(x[2]) - 1, x[3]] : y ? [y[1], NOMES.indexOf(y[2]!), y[3]] : [so?.[1], null, undefined];
+  if (!n || (mes !== null && (mes < 0 || mes > 11))) return null;
+  const [anoHoje, mesHoje] = [Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7)) - 1];
+  const monta = (ano: number, m: number): Dia | null => {
+    const dia = `${inicioDoMes(ano, m).slice(0, 8)}${n.padStart(2, '0')}`;
+    return Number(n) >= 1 && dia <= fimDoMes(ano, m) ? dia : null;
+  };
+  if (a && mes !== null) return monta(Number(a) < 100 ? 2000 + Number(a) : Number(a), mes);
+  // Oito passos alcançam o 29 de fevereiro mais longe, e o dia 31 no mês que o tem.
+  for (let i = 0; i <= 8; i++) {
+    const k = frente ? i : -i;
+    const d = mes === null ? monta(anoHoje, mesHoje + k) : monta(anoHoje + k, mes);
+    if (d && (frente ? d >= hoje : d <= hoje)) return d;
+  }
+  return null;
+}
+
+/** O mês por nome ou por número com o ano, `12/2026`. */
+function mesEscrito(t: string): { mes: number; ano: number | null } | null {
+  const n = /\b(\d{1,2})\/(\d{4})\b/.exec(t);
+  if (n && Number(n[1]) >= 1 && Number(n[1]) <= 12) return { mes: Number(n[1]) - 1, ano: Number(n[2]) };
+  const m = MES.exec(t);
+  return m && { mes: NOMES.indexOf(m[1]!), ano: m[2] ? Number(m[2]) : null };
+}
+
 /** Para trás é o passado do dinheiro e das faltas; para a frente, a agenda. "Segunda" depende de qual dos dois. */
 function quando(t: string, hoje: Dia, frente: boolean, doMes: boolean): Quando {
   const um = (d: Dia, diz = diaFalado(d, hoje)): Quando => ({ de: d, ate: d, diz });
@@ -48,16 +89,12 @@ function quando(t: string, hoje: Dia, frente: boolean, doMes: boolean): Quando {
   if (/\bmes (passado|anterior)\b/.test(t)) return { de: inicioDoMes(ano, mes - 1), ate: fimDoMes(ano, mes - 1), diz: `em ${MESES[(mes + 11) % 12]}` };
   if (/\bmes\b/.test(t)) return { de: inicioDoMes(ano, mes), ate: fimDoMes(ano, mes), diz: 'neste mês' };
   const semDia = doMes ? { de: inicioDoMes(ano, mes), ate: fimDoMes(ano, mes), diz: 'neste mês' } : um(hoje, 'hoje');
-  const m = MESES.findIndex((x) => new RegExp(`\\b${semAcento(x)}\\b`).test(t));
-  if (m >= 0) {
-    const a = frente ? (m < mes ? ano + 1 : ano) : m > mes ? ano - 1 : ano;
-    return { de: inicioDoMes(a, m), ate: fimDoMes(a, m), diz: a === ano ? `em ${MESES[m]}` : `em ${MESES[m]} de ${a}` };
-  }
-  const data = /\b(\d{1,2})\/(\d{1,2})\b/.exec(t);
-  if (data) {
-    const [d, x] = [Number(data[1]), Number(data[2])];
-    const dia = `${ano}-${String(x).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    if (x >= 1 && x <= 12 && d >= 1 && dia <= fimDoMes(ano, x - 1)) return um(dia, `em ${diaCurto(dia)}`);
+  const d = diaEscrito(t, hoje, frente);
+  if (d) return um(d, `em ${d.startsWith(`${ano}`) ? diaCurto(d) : diaCheio(d)}`);
+  const m = mesEscrito(t);
+  if (m) {
+    const a = m.ano ?? (frente ? (m.mes < mes ? ano + 1 : ano) : m.mes > mes ? ano - 1 : ano);
+    return { de: inicioDoMes(a, m.mes), ate: fimDoMes(a, m.mes), diz: a === ano ? `em ${MESES[m.mes]}` : `em ${MESES[m.mes]} de ${a}` };
   }
   const w = SEMANA.findIndex((x) => new RegExp(`\\b${semAcento(x)}\\b`).test(t));
   if (w >= 0) {
@@ -81,7 +118,7 @@ function turno(t: string): Turno | null {
 }
 
 export function entende(texto: string, hoje: Dia): Pedido | null {
-  const t = semAcento(texto).replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+  const t = semAcento(porInteiro(texto)).replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
   const solto = { quando: { de: hoje, ate: hoje, diz: 'hoje' }, quem: '', turno: null, aberto: true, texto: t };
   const dela = t.replace(/\bdel([ae])\b/g, 'd$1 el$1');
   const remedio = deRemedio(dela);
@@ -92,7 +129,7 @@ export function entende(texto: string, hoje: Dia): Pedido | null {
   if (!tema) return null;
   // "Quantas vagas" e "quem falta confirmar" olham para a frente; o resto conta o que já foi.
   const frente = tema === 'livre' || tema === 'confirmar' || tema === 'quem_vem' || (tema === 'atendidos' && /\b(tem|temos|vem|vou|marcad\w+)\b/.test(t));
-  const quem = /\b(?:da|do|de|com)(?: [oa])? (?:dra?|enf|doutora?)? ?([a-z]{3,})\b/.exec(t.replace(/\bda (para|pra)\b|\b(da|do|de|com) (semana|mes|dia|hoje|amanha|ontem|manha|tarde|noite|estoque|caixa|agenda)\b/g, ''))?.[1] ?? /\b(?:dra?|enf|doutora?) ([a-z]{3,})\b/.exec(t)?.[1] ?? '';
+  const quem = /\b(?:da|do|de|com)(?: [oa])? (?:dra?|enf|doutora?)? ?([a-z]{3,})\b/.exec(t.replace(/\bda (para|pra)\b|\b(da|do|de|com) (semana|mes|dia|hoje|amanha|ontem|manha|tarde|noite|estoque|caixa|agenda)\b/g, '').replace(MES, ''))?.[1] ?? /\b(?:dra?|enf|doutora?) ([a-z]{3,})\b/.exec(t)?.[1] ?? '';
   const q = quando(t, hoje, frente, tema === 'valeu');
   return { tema: tema === 'atendidos' && frente ? 'quem_vem' : tema, quando: q, quem, turno: turno(t), aberto: q.diz === 'hoje' && !/\b(hoje|agora)\b/.test(t), texto: t };
 }

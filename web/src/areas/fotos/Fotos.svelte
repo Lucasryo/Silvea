@@ -4,6 +4,7 @@
   import { busca as q, le, pede, recado } from '../../nucleo/api';
   import { avisos } from '../../nucleo/avisos.svelte';
   import { envia, paraVer, pega } from '../../nucleo/envio';
+  import { reduz } from '../../pacientes/reduz';
   import { uuid7 } from '../../nucleo/id';
   import { sessao } from '../../nucleo/sessao.svelte';
   import { diaCheio, partes } from '../../nucleo/tempo';
@@ -105,7 +106,7 @@
     falhou = null;
     andou = 0;
     try {
-      const x = await envia<Anexo>(`/pacientes/${paciente}/anexos/enviar${q({ tipo: 'foto', titulo: serie, feito_em, id, serie, atendimento_id: atendimento })}`, arquivo, (p) => (andou = p));
+      const x = await envia<Anexo>(`/pacientes/${paciente}/anexos/enviar${q({ tipo: 'foto', titulo: serie, feito_em, id, serie, atendimento_id: atendimento })}`, arquivo instanceof File ? await reduz(arquivo) : arquivo, (p) => (andou = p));
       qual = serie;
       quer = null;
       await busca();

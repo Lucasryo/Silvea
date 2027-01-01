@@ -8,6 +8,7 @@
   import Osso from '../pecas/novas/Osso.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Pop from '../pecas/Pop.svelte';
+  import Conselhos from './Conselhos.svelte';
   import { ha, lugar, PAPEIS, quando, type Eu, type Papel } from './console';
 
   /** Quem está dentro, quem tentou entrar e o que segura a porta. O que falta vem primeiro. */
@@ -51,6 +52,8 @@
   {:else}
     <section><h2>{faltam ? `${plural(faltam, 'trava aberta', 'travas abertas')} de ${travas.length}` : `As ${travas.length} travas estão fechadas`}</h2>
       <ul class="travas">{#each travas as t (t.titulo)}<li class={{ falta: !t.certo }}><b>{t.titulo}<span class={['etiqueta', t.certo ? 'feito' : 'atencao']}>{t.certo ? 'Certo' : 'Falta'}</span></b><p>{t.texto}</p></li>{/each}</ul></section>
+
+    <Conselhos />
 
     <section><h3 class="linha"><span class="cresce">Quem da Silvea está dentro</span>{#if v.sessoes.length > 1}<button class="bt solto" onclick={(e) => (pop = { q: 'outras', de: origemDe(e) })}>Sair de todos os outros lugares</button>{/if}</h3>
       <Tabela nome="Sessões abertas">

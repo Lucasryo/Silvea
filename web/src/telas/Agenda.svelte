@@ -321,7 +321,7 @@
   {#await import('../agenda/PopPapel.svelte') then { default: PopPapel }}<PopPapel {de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'lista'}
   {#await import('../agenda/PopLista.svelte') then { default: PopLista }}<PopLista {...pop} onfecha={fecha} onabre={(c) => (pop = { q: 'comp', id: c.id, de: { x: innerWidth / 2, y: 260, w: 0, h: 0 } })} />{/await}
-{:else if pop?.q === 'celular'}<PopLink assunto="preconsulta" id={pop.c.id} nome={pop.c.paciente.nome} de={pop.de} onfecha={fecha} />
+{:else if pop?.q === 'celular'}<PopLink assunto="preconsulta" id={pop.c.id} paciente={pop.c.paciente.id} nome={pop.c.paciente.nome} de={pop.de} onfecha={fecha} />
 {:else if pop?.q === 'bloqueio'}
   {const p = $derived(pop)}
   <Pop titulo={p.b.motivo} sub="{falaFechado(p.b, sessao.fuso)}, {agenda.prof(p.b.profissional_id)?.curto ?? (p.b.sala_id ? agenda.nomeSala(p.b.sala_id) : 'clínica inteira')}" de={p.de} largura={340} onfecha={fecha}>

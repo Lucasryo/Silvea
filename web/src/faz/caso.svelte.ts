@@ -17,7 +17,7 @@ export function deOpcao(v: string): Hora {
   return { dia, min: Number(min), ...(e === ENCAIXE && { encaixe: true as const }) };
 }
 export interface Periodo { dia: Dia; ate: Dia; de: number; fim: number }
-export interface Remedio { id: string | null; nome: string; unidade: string; tipo: 'simples' | 'antibiotico' | 'controlado'; como: string }
+export interface Remedio { id: string | null; nome: string; unidade: string; /** Fora do catálogo não há: quem diz é a pessoa, na receita. */ tipo?: 'simples' | 'antibiotico' | 'controlado'; tipo_dito?: boolean; como: string }
 export interface Campo {
   k: string;
   nome: string;

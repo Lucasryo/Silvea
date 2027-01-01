@@ -5,8 +5,8 @@
   import type { Vivo } from './vivo.svelte';
 
   /** O meio da folha, conforme a parte. Cada ferramenta é a mesma que abre por cima em outras telas, aqui morando na consulta. */
-  interface Props { p: Parte; paciente: string; nome: string; atendimento: string; leitura: boolean; vivo: Vivo; ontexto: (t: string) => (() => void) | undefined; onmediu: () => void; onvai: (p: ParteId) => void; frases: () => Promise<string[]>; onreceita: () => void }
-  const { p, paciente, nome, atendimento, leitura, vivo, ontexto, onmediu, onvai, frases, onreceita }: Props = $props();
+  interface Props { p: Parte; paciente: string; nome: string; atendimento: string; leitura: boolean; vivo: Vivo; ontexto: (t: string) => (() => void) | undefined; onmediu: () => void; onvai: (p: ParteId) => void; texto: () => Promise<string>; onreceita: () => void }
+  const { p, paciente, nome, atendimento, leitura, vivo, ontexto, onmediu, onvai, texto, onreceita }: Props = $props();
   /** A ferramenta que terminou nasce de novo, pronta para a próxima. */
   let vez = $state(0);
   const denovo = (): void => void vez++;
@@ -18,7 +18,7 @@
 {:else if p.id === 'plano'}{#await import('./DoPlano.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {vivo} />{/await}
 {:else if p.id === 'entrega'}{#await import('./Entrega.svelte')}{@render espera()}{:then { default: P }}<P {nome} {vivo} onplano={() => onvai('plano')} />{/await}
 {:else if p.id === 'internacao'}{#await import('./NoBox.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {leitura} {vivo} />{/await}
-{:else if p.id === 'remedios'}{#await import('./DaReceita.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} {vivo} {frases} onmudou={onreceita} onsai={() => onvai('texto')} />{/await}
+{:else if p.id === 'remedios'}{#await import('./DaReceita.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} {vivo} {texto} onmudou={onreceita} onsai={() => onvai('texto')} />{/await}
 {:else if p.id === 'cuidado'}{#await import('../cuidado/NaSessao.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {atendimento} {leitura} {vivo} onmudou={onreceita} onsai={() => onvai('texto')} />{/await}
 {:else if p.id === 'casa'}{#await import('../casa/Casa.svelte')}{@render espera()}{:then { default: P }}<P {paciente} {nome} {leitura} onmudou={mudou} />{/await}
 {:else if p.id === 'ontem'}{#await import('../nutricao/ontem/Ontem.svelte')}{@render espera()}{:then { default: P }}<div class="coluna"><P {paciente} {nome} {leitura} onmudou={mudou} onplano={() => { vivo.le('plano'); onvai('plano'); }} /></div>{/await}

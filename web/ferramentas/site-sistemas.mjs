@@ -52,7 +52,8 @@ export const SISTEMAS = [
       )],
       ['Médico, nutricionista e fisioterapeuta na mesma porta', texto(
         'Numa clínica com mais de uma profissão, cada pessoa abre a consulta da profissão dela. A nutricionista encontra o plano alimentar, o fisioterapeuta encontra as sessões, e nenhum passa pelas telas do outro.',
-        'O balcão continua com uma agenda só, porque quem recebe na porta precisa enxergar todo mundo.')],
+        'O balcão continua com uma agenda só, porque quem recebe na porta precisa enxergar todo mundo.',
+        agora('vende'))],
       ['Como trocar de sistema sem fechar a porta', texto(
         'Comece pelo arquivo que o sistema antigo deixa você baixar. Pacientes, contatos, agenda, fotos e PDF entram por ele, e a importação inteira se desfaz se algo vier torto.',
         `Depois, escolha um profissional para usar por uma semana antes dos outros. A recepção aprende com uma agenda, não com seis. O guia ${leva('guias/escolher-sistema', 'como escolher um sistema')} traz dez perguntas para fazer a qualquer fornecedor, inclusive a nós.`)],
@@ -61,7 +62,7 @@ export const SISTEMAS = [
       ['Quantas pessoas da equipe podem usar?', `${agora('planos-cabem')}. A conta é de quem tem acesso, e a recepção também conta. Se faltar lugar, você ${agora('falta-lugar')} em Meu plano. Cada uma entra com a própria senha, para o histórico dizer quem fez o quê.`],
       ['A recepção consegue ler o prontuário?', 'Não, no acesso que a recepção recebe ao entrar. Ela vê a agenda, o cadastro e o que precisa cobrar. A evolução fica com quem atende.'],
       ['O sistema calcula o repasse dos profissionais?', `Calcula, ${agora('leva-repasses')}. A conta sai do que foi atendido e recebido, e alguém da clínica confere antes de fechar.`],
-      ['Serve para clínica com mais de uma profissão?', 'Serve. Você escolhe as profissões da casa, cada pessoa trabalha com as ferramentas da sua e a recepção vê a agenda de todas.'],
+      ['Serve para clínica com mais de uma profissão?', `Serve. Você escolhe as profissões da casa, cada pessoa trabalha com as ferramentas da sua e a recepção vê a agenda de todas. ${agora('vende')}`],
     ],
     fim: ['Chame a recepção para ver junto.', 'É ela quem vai dizer em um dia se funciona.'],
   },
@@ -72,11 +73,11 @@ export const SISTEMAS = [
     titulo: 'Sistema para consultórios sem recepção',
     abre: 'Você atende, marca, cobra e ainda responde mensagem. Aqui, o que é de equipe sai do menu, e o resto cabe no intervalo entre um paciente e outro.',
     cenas: [
-      cena('Remarcar', 'psicologa', 'Muda a [Lívia Monteiro] para [sexta às 9h]', 'Procurando quem é',
-        feito('Lívia está no horário novo.', 5, '09:00', 'Lívia Monteiro', 'Sessão, Inara Veiga')),
-      cena('Cobrar', 'psicologa', 'Gera o Pix da sessão da [Lívia Monteiro]', 'Olhando a conta',
-        pix('Lívia Monteiro', 'Pix da sessão', 'Sessão de hoje, às 09:00')),
-      cena('Não esquecer', 'psicologa', 'Me lembra de [ligar para a contadora] [amanhã]', 'Anotando',
+      cena('Remarcar', 'sozinha', 'Muda a [Lívia Monteiro] para [sexta às 9h]', 'Procurando quem é',
+        feito('Lívia está no horário novo.', 5, '09:00', 'Lívia Monteiro', 'Consulta, Dra. Marina Falcão')),
+      cena('Cobrar', 'sozinha', 'Gera o Pix da consulta da [Lívia Monteiro]', 'Olhando a conta',
+        pix('Lívia Monteiro', 'Pix da consulta', 'Consulta de hoje, às 09:00')),
+      cena('Não esquecer', 'sozinha', 'Me lembra de [ligar para a contadora] [amanhã]', 'Anotando',
         cartao('Lembrete para [amanhã]: [ligar para a contadora]', 'Lembrar', 'Aparece no alto do seu dia.')),
     ],
     partes: [

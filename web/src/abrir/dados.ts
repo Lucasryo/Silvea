@@ -16,6 +16,7 @@ export interface Comeco {
   plano: string; planos: PlanoAberto[];
   /** A versão dos termos que vale agora: é ela que a pessoa aceita. */
   termos: string;
+  /** O número que o painel guarda, para falar com uma pessoa. */ whatsapp?: string | null;
   area: AreaId | null; jeito: Jeito | null; enigma: { sal: string; bits: number } | null;
 }
 export interface Endereco { slug: string; livre: boolean; sugestao: string | null; motivo: string | null }
@@ -49,8 +50,8 @@ export const doSite = (): string => `${location.protocol}//${location.host.repla
 export const jeitoDe = (a: AreaId | null): Jeito => (a === 'medica' || a === 'odonto' || a === 'veterinaria' ? 'equipe' : 'sozinho');
 export const UFS = 'AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO'.split(' ');
 
-/** Senha que serve, dito enquanto se escreve. As regras são as do servidor. */
-export function faltaNaSenha(senha: string, email: string): string {
+/** O mínimo, enquanto a regra inteira, a de `acesso/senha.ts` e do servidor, não desce. */
+export function faltaNaSenha(senha: string, email: string, _nomes: string[] = []): string {
   const n = 10 - [...senha].length;
   if (n > 0) return `Mais ${n} ${n === 1 ? 'letra' : 'letras'}. Uma frase curta é fácil de lembrar.`;
   return senha.toLowerCase() === email.toLowerCase() || new Set(senha).size === 1 ? 'Fácil de adivinhar. Tente uma frase curta.' : '';

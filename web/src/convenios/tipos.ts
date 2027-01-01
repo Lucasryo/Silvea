@@ -28,12 +28,21 @@ export interface Glosa {
 
 export interface ServicoDele {
   procedimento_id: Id; nome: string; tabela: Centavos; pede_senha: boolean; papel: string | null; codigo: string | null;
+  /** Da tabela 87 do TISS. Sem ela, com código, vale a TUSS. */
+  tabela_tiss: string | null;
+  /** `consulta`, ou o tipo de atendimento da guia de serviço. Nulo é pelo nome do serviço. */
+  guia: string | null;
   /** Nulo é o preço da tabela da clínica. */
   preco: Centavos | null; desde: Dia | null; depois: Centavos | null; depois_em: Dia | null;
 }
+export interface Retencao { nome: string; por: number }
 export interface Ficha {
   id: Id; nome: string; ativo: boolean; tambem: string[]; contato: string | null; dia_entrega: number | null; enviar_em: number | null; contestar_em: number | null;
   responde_em: number | null; paga_em: number | null; dias_uteis: boolean; cai_no_util: boolean; contrato_em: Dia | null; observacao: string | null;
+  /** O que a guia pede e é igual em todas. */
+  registro_ans: string | null; codigo_na_operadora: string | null; tipo_consulta: string | null;
+  /** O imposto que ele retém, em centésimos de por cento, como a clínica informou. */
+  retencoes: Retencao[];
   aniversario: Dia | null; versao: number; servicos: ServicoDele[]; motivos: { motivo: Motivo; vezes: number; valor: Centavos; voltou: Centavos }[]; mudaram?: number;
 }
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sozinho } from '../assistente/regra';
 import * as quemPede from './contextos';
 import { entende } from './entende';
@@ -8,6 +8,8 @@ const HOJE = '2026-12-21';
 const CASA = [{ id: 'n', nome: 'Nair Coelho', nome_social: null, nascimento: '1968-05-14' }, { id: 'c', nome: 'Carla Menezes', nome_social: null, nascimento: null }];
 const liso = (t: string): string => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 let livres: string[] = [];
+/** O que a agenda já tem pela frente. */
+let marcados: unknown[] = [];
 const le = vi.fn(async (u: string): Promise<unknown> => {
   if (u.startsWith('/pacientes?busca=')) {
     const w = liso(decodeURIComponent(u.split('=')[1]!)).split(' ');
@@ -18,7 +20,7 @@ const le = vi.fn(async (u: string): Promise<unknown> => {
     const min = q.get('minuto');
     return { itens: livres.filter((x) => x.startsWith(q.get('de')!) && (!min || x.endsWith(`${String(Math.floor(Number(min) / 60)).padStart(2, '0')}:${String(Number(min) % 60).padStart(2, '0')}`))).map((x) => ({ profissional_id: 'p-davi', inicio: `${x}:00-03:00` })) };
   }
-  if (u.startsWith('/agenda?')) return { compromissos: [] };
+  if (u.startsWith('/agenda?')) return { compromissos: marcados };
   return { itens: [] };
 });
 vi.mock('../nucleo/api', () => ({ le, pede: vi.fn(), busca: () => '', recado: (e: Error) => e.message, ErroApi: class extends Error {} }));
@@ -127,6 +129,28 @@ describe('receber sem horário hoje', () => {
     expect(pedindo.receber).toMatchObject({ caminho: 'paciente/n', valor: 15000 });
     expect(pedindo.receber?.compromisso).toBeUndefined();
   });
+});
+describe('mudar de horário', () => {
+  // Nair está na quarta às 15h, com o Davi. O relógio anda porque a agenda fica guardada por alguns segundos.
+  let volta = 0;
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 * ++volta }));
+  afterEach(() => void vi.useRealTimers());
+  beforeEach(() => void (marcados = [{ id: 'h1', paciente: { id: 'n', nome: 'Nair Coelho' }, profissional_id: 'p-davi', tipo_id: 't-consulta', inicio: '2026-12-23T15:00:00-03:00', situacao: 'marcado' }]));
+  afterEach(() => void (marcados = []));
+  it('semana que vem no mesmo horário: no mesmo dia da semana e na mesma hora', async () => {
+    livres = ['2026-12-28T09:00', '2026-12-30T15:00'];
+    const c = await mesa('passa a nair pra semana que vem mesmo horario');
+    expect(c.acha('quando')?.v).toMatchObject({ dia: '2026-12-30', min: 900 });
+  });
+  it('mudou só a hora: fica no dia em que ela já está', async () => {
+    livres = ['2026-12-21T16:00', '2026-12-23T16:00'];
+    const c = await mesa('muda a nair pras 16h');
+    expect(c.acha('quando')?.v).toMatchObject({ dia: '2026-12-23', min: 960 });
+  });
+});
+it('cancela tudo: fecha o dia e diz que quem já está marcado continua', async () => {
+  const c = await mesa('cancela tudo de amanha q vou viajar', quemPede.dona);
+  expect(c.r.diz(c)).toContain('Quem já está marcado continua');
 });
 describe('tentar de novo', () => {
   it('o mesmo pedido leva o mesmo número, e outro conteúdo, outro', async () => {

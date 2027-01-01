@@ -324,3 +324,7 @@ section.manda { max-width: none !important; padding-left: var(--moldura) !import
 @media (max-width: 900px) { .g4 { grid-column: 1 / -1; } }
 /* No telefone, o desenho destes três conta menos que a altura que toma. E na página da profissão os cartões de plano vão sem a lista, que está em Planos. */
 @media (max-width: 620px) { .g4 .peca, .profissao .planos :is(.antes, ul) { display: none; } .profissao .planos .bt { margin-bottom: 0; } .guias ul a { grid-template-columns: 1fr; gap: 4px; padding: 18px 0; } }
+
+/* O sim de quem pede para ser avisado: só as páginas de profissão têm essa janela. */
+.pop-entrar .aceito { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; min-height: 44px; padding: 6px 0; font-size: 14px; font-weight: 400; line-height: 1.45; color: var(--texto); cursor: pointer; }
+.pop-entrar .aceito input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--ambar); }

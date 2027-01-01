@@ -17,10 +17,15 @@
    */
   function desvia(): void {
     caixa.classList.remove('alto');
-    // O pé da consulta quebra em duas linhas, e no celular a receita prende o Assinar: vale a altura que ele tem agora.
-    const topo = pe?.isConnected && getComputedStyle(pe).position === 'sticky' ? innerHeight - pe.getBoundingClientRect().top : 0;
-    caixa.style.bottom = topo > 0 ? `${topo + 12}px` : '';
-    const j = carta, r = caixa.getBoundingClientRect();
+    caixa.style.bottom = '';
+    let r = caixa.getBoundingClientRect();
+    // O pé da consulta quebra em duas linhas, solta enquanto se escreve e anda com a rolagem: vale onde ele está agora.
+    const p = pe?.isConnected ? pe.getBoundingClientRect() : null;
+    if (p?.height && p.top < r.bottom + 12 && p.bottom > r.top && p.top > innerHeight / 3) {
+      caixa.style.bottom = `${innerHeight - p.top + 12}px`;
+      r = caixa.getBoundingClientRect();
+    }
+    const j = carta;
     caixa.classList.toggle('alto', Boolean(j && j.offsetTop + j.offsetHeight > r.top && j.offsetTop < r.bottom && j.offsetLeft < r.right && j.offsetLeft + j.offsetWidth > r.left));
   }
   // A janela cresce quando a lista dela chega, e só depois ela mesma se ajeita na tela: vale medir no quadro seguinte também.
@@ -31,7 +36,7 @@
   /** Sobe para a camada de cima, dentro da janela aberta: fora dela o recado aparece, mas não aceita toque. */
   function aloja(): void {
     const onde = palco(document.querySelectorAll('dialog'), document.activeElement) ?? casa;
-    const p = document.querySelector('footer.pe') ?? document.querySelector('.pagina .assina');
+    const p = document.querySelector('footer.pe') ?? document.querySelector('.pagina .assina, .pagina .recebe-aqui');
     if (caixa.parentElement === onde && caixa.matches(':popover-open') && p === pe) return;
     pe = p;
     const foco = caixa.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
@@ -63,7 +68,11 @@
     // Janela que abre ou fecha com o recado na tela leva o recado junto.
     const olho = new MutationObserver(aloja);
     olho.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    // O pé solta com o cursor no texto e prende quando ele sai, e isso não muda o tamanho dele.
+    const anda = (): void => void requestAnimationFrame(desvia);
+    for (const q of ['focusin', 'focusout', 'scroll']) addEventListener(q, anda, { capture: true, passive: true });
     return () => {
+      for (const q of ['focusin', 'focusout', 'scroll']) removeEventListener(q, anda, { capture: true });
       olho.disconnect();
       olhoDaCarta.disconnect();
       if (caixa.matches(':popover-open')) caixa.hidePopover();

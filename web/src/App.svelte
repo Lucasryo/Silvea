@@ -33,7 +33,7 @@
 
   /** Quem acabou de abrir a clínica chega com um bilhete de uma vez só. Ele sai do endereço antes de ser usado. */
   async function chega(passe: string): Promise<void> {
-    rota.vai('/comecar/salas', true);
+    rota.vai('/comecar', true);
     // O endereço acabou de nascer: outro servidor pode levar um instante para saber dele.
     for (let i = 0; ; i++) {
       try {
@@ -56,6 +56,12 @@
   if (prova) {
     history.replaceState(null, '', location.pathname);
     naAba.poe(PROVA, prova);
+  }
+  // O pé da carta dos primeiros dias: para as próximas sem entrar, e diz que parou.
+  const cartas = /^#cartas=([0-9a-f]{64})$/.exec(location.hash)?.[1];
+  if (cartas) {
+    history.replaceState(null, '', location.pathname);
+    pede('POST', '/cartas/parar', { token: cartas }, { publica: true, repete: true }).then(() => avisos.mostra('Pronto. Você não recebe mais estas dicas.'), () => avisos.ruim('Este link venceu. As dicas param sozinhas depois do primeiro mês.'));
   }
   let daSenha = $state.raw<{ email: string; falta?: Falta; recado?: string } | null>(null);
   function falhou(e: unknown): void {
@@ -131,7 +137,7 @@
       if (sessao.pode('ConfigurarModulos')) naAba.poe(ENTRANDO, '1');
     } else if (naAba.le(ENTRANDO)) {
       naAba.tira(ENTRANDO);
-      rota.vai('/comecar/salas', true);
+      rota.vai('/comecar', true);
       festa.mostra('A clínica está aberta', 'Agora é deixar do seu jeito.');
     }
   });

@@ -1,0 +1,13 @@
+import type { Chegada } from './chegada.svelte';
+
+/** O que se usa no primeiro dia de uma clínica médica. O resto continua na busca e no endereço, e volta ao menu sozinho. */
+const USA = new Set(['hoje', 'agenda', 'atendimento', 'pacientes', 'receita', 'documentos', 'caixa', 'servicos', 'configuracoes']);
+/** Até a primeira consulta de verdade, e no máximo na primeira semana. */
+export const noPrimeiroDia = (c: Chegada | null): boolean => Boolean(c?.respondido && c.dia !== null && c.dia < 7 && c.fatos?.encerradas === 0);
+/** Quem só atende particular não vê convênio no menu, hoje nem depois, até cadastrar um. */
+export const semConvenio = <T extends { raiz: string }>(telas: T[], recebe: Chegada['recebe'], tem: boolean, aberta: string | undefined): T[] =>
+  recebe === 'particular' && !tem ? telas.filter((t) => t.raiz !== 'convenios' || t.raiz === aberta) : telas;
+/** `aberta` nunca some do menu enquanto a pessoa está nela. */
+export function soOQueUsa<T extends { raiz: string }>(telas: T[], recebe: Chegada['recebe'], aberta: string | undefined): T[] {
+  return telas.filter((t) => USA.has(t.raiz) || t.raiz === aberta || (t.raiz === 'convenios' && recebe !== 'particular'));
+}

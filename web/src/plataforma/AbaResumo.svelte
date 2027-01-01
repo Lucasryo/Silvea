@@ -32,6 +32,27 @@
   // svelte-ignore state_referenced_locally
   let mail = $state(c.email ?? '');
   const cadastro = (r: string, a: string | null, t: string | null, m: string | null): Mudanca => ({ responsavel: r.trim(), telefone: (t ?? '').trim(), email: (m ?? '').trim(), ...(a && a.trim().length > 1 && { area: a.trim() }) });
+  /** O e-mail de quem comprou, escrito errado: quem entra, quem recebe o link da senha e quem recebe o recibo é ele. */
+  let corrige = $state(false);
+  let certo = $state('');
+  let porque = $state('');
+  let codigo = $state('');
+  let naoFoi = $state('');
+  async function corrigeEmail(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    mexe = true;
+    naoFoi = '';
+    try {
+      onmudou(await pede<ClinicaDaPlataforma>('PUT', `/plataforma/clinicas/${c.id}/email`, { email: certo.trim(), motivo: porque.trim(), codigo: codigo.trim() }, { repete: false }));
+      avisos.mostra('E-mail corrigido. Os dois endereços receberam o aviso, e a pessoa entra de novo com o certo.');
+      corrige = false;
+      await historia();
+    } catch (x) {
+      naoFoi = recado(x);
+    }
+    codigo = '';
+    mexe = false;
+  }
   let nota = $state('');
   async function anota(): Promise<void> {
     mexe = true;
@@ -110,8 +131,9 @@
     <div><dt>Endereço</dt><dd><span class="corta">{c.endereco}</span><button class="bt solto so" aria-label="Copiar o endereço" title="Copiar o endereço" onclick={copia}><Icone nome="copia" /></button></dd></div>
     <div><dt>Quem responde</dt><dd>{c.responsavel}{#if !edita && posso('clientes')}<button class="bt solto so" aria-label="Mudar o cadastro" title="Mudar o cadastro" onclick={() => (edita = true)}><Icone nome="lapis" /></button>{/if}</dd></div>
     <div><dt>Telefone</dt><dd>{#if c.telefone}<a class="dedo" href={conversa(c.telefone, '')} target="_blank" rel="noreferrer">{telefone(c.telefone)}</a>{:else if posso('clientes')}<button class="bt link" onclick={() => (edita = true)}>Pôr o telefone</button>{:else}Sem telefone{/if}</dd></div>
-    {#if c.email}<div><dt>E-mail</dt><dd><span class="corta">{c.email}</span></dd></div>{/if}
+    {#if c.email || posso('clientes')}<div><dt>E-mail</dt><dd><span class="corta">{c.email ?? 'Sem e-mail'}</span>{#if posso('clientes') && c.usada_em && !corrige}<button class="bt link" onclick={() => { corrige = true; certo = porque = codigo = naoFoi = ''; }}>Corrigir o da compra</button>{/if}</dd></div>{/if}
   </dl>
+  {#if corrige}<form class="pilha caixa surge" onsubmit={corrigeEmail}><p>É o e-mail com que a pessoa que comprou entra. Confirme com ela por telefone antes: quem tem o endereço novo consegue trocar a senha.</p><label class="campo"><span>O e-mail certo</span><input class="entrada" type="email" required maxlength="200" autocomplete="off" data-foco bind:value={certo} /></label><label class="campo"><span>Por quê</span><input class="entrada" required minlength="3" maxlength="300" bind:value={porque} /></label><label class="campo"><span>O código do seu aplicativo, agora</span><input class="entrada" required inputmode="numeric" autocomplete="one-time-code" maxlength="12" bind:value={codigo} /></label>{#if naoFoi}<p class="erro" role="alert">{naoFoi}</p>{/if}<div class="linha"><button class="bt tinta" disabled={indo || codigo.trim().length < 6 || porque.trim().length < 3}>Corrigir e avisar</button><button type="button" class="bt solto" onclick={() => (corrige = false)}>Desistir</button></div></form>{/if}
   {#if edita}<form class="pilha caixa surge" onsubmit={(e) => { e.preventDefault(); void vai(cadastro(resp, area, tel, mail), 'Cadastro mudado.', cadastro(c.responsavel, c.area, c.telefone, c.email)); }}><label class="campo"><span>Quem responde</span><input class="entrada" required minlength="2" maxlength="120" data-foco bind:value={resp} /></label><label class="campo"><span>Especialidade, se tiver</span><input class="entrada" maxlength="80" bind:value={area} /></label><label class="campo"><span>Telefone com DDD</span><input class="entrada" type="tel" maxlength="20" bind:value={tel} /></label><label class="campo"><span>E-mail</span><input class="entrada" type="email" maxlength="200" bind:value={mail} /></label><div class="linha"><button class="bt tinta" disabled={indo}>Guardar</button><button type="button" class="bt solto" onclick={() => (edita = false)}>Desistir</button></div></form>{/if}
 
   {#if mostra}<section><h2>Pessoas por dia</h2><div class="uso" role="img" aria-label="Pessoas que usaram nos últimos 14 dias: {c.uso.join(', ')}">{#each c.uso as n, i (i)}<span title="{i === 13 ? 'Hoje' : `Há ${13 - i} dias`}: {plural(n, 'pessoa', 'pessoas')}"><i class={{ vez: i === 13 }} style:height="{n ? Math.max(4, (n / pico) * 44) : 2}px"></i></span>{/each}</div><p class="apoio">Hoje, {plural(c.uso[13] ?? 0, 'pessoa', 'pessoas')}. No melhor dos últimos 14, {pico}.</p></section>{/if}

@@ -13,6 +13,7 @@ class Comeca {
   async abre(corpo: Corpo, de?: Origem, certo = false): Promise<boolean> {
     try {
       const a = await pede<Atendimento>('POST', '/atendimentos', { id: uuid7(), ...corpo, ...(!certo && { pergunta: true }) }, { repete: true });
+      avisos.naTela();
       rota.vai(`/atendimento/${a.id}`);
       return true;
     } catch (e) {

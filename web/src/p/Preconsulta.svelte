@@ -58,6 +58,10 @@
   const comecou = $derived(falta.length < 6 || perguntas.some((p) => disse(r, p)));
   const retoma = (): Promise<void> => vai(ondeParou(r, perguntas) + 1);
   const dia = $derived(partes(inicial.inicio, clinica.fuso).dia);
+  /** O que foi escrito em outro aparelho não vem para este: quem tem o link pode não ser quem respondeu. */
+  // svelte-ignore state_referenced_locally
+  const noutro = inicial.guardadas === true;
+  const NOUTRO = 'A clínica já tem respostas desta visita. Por segurança, elas só aparecem no aparelho em que foram escritas. Se você responder aqui, valem as daqui.';
 
   // svelte-ignore state_referenced_locally
   const fila = new Fila<Respostas>(inicial.versao, {
@@ -223,6 +227,7 @@
   <div class="corpo inicio">
     <div class="sobe"><h1 class="grande">Oi{oi && `, ${oi}`}.</h1><p class="diz">{bicho ? `A ${ato} de ${nome}` : `Sua ${ato}`} é {diaFalado(dia, partes(Date.now(), clinica.fuso).dia)}, às <b>{horaDe(inicial.inicio, clinica.fuso)}</b>, com {quem(inicial.profissional)}.</p><p class="apoio sub">Responda {perguntas.length ? passos.length : 'seis'} perguntas{perguntas.length ? ' curtas' : ''} agora e não preencha nada {perguntas.length ? 'ao chegar' : 'no balcão'}.</p></div>
     <div class="chao">
+      {#if noutro}<p class="apoio" role="status">{NOUTRO}</p>{/if}
       <button class="bt tinta todo" onclick={retoma}>{comecou ? 'Continuar' : 'Começar'}</button>
       <button class="bt link" onclick={() => vai(FIM)}>Só quero avisar que cheguei</button>
       <p class="miudo">Dá para parar e voltar pelo mesmo endereço. Só a equipe que atende {bicho ? nome : 'você'} lê as respostas.</p>
@@ -288,11 +293,15 @@
   {/key}
 {:else}
   {#if enviada || conferida}<p class="ok sobe fim" role="status">{conferida ? 'A equipe já leu suas respostas.' : `Pronto${oi && `, ${oi}`}. Suas respostas chegaram.`}</p>{/if}
+  {#if noutro && !conferida}<p class="apoio sobe noutro">{NOUTRO}</p>{/if}
   <Vez {clinica} {telefone} paciente={nome} chamar={oi || sabido} minutos={Math.ceil(passos.length / 3)} inicial={vez} onmuda={(v) => (vez = { ...vez, ...v })} onadianta={enviada || conferida ? undefined : retoma} onrevisa={enviada && !conferida ? () => vai(1) : undefined} />
   {#if apoio}<div class="preso"><Apoio a={apoio} curto /></div>{/if}
 {/if}
 
 <style>
+  .noutro {
+    margin-top: 16px;
+  }
   /* A quem ligar não pode ficar embaixo da dobra: segue o pé da tela. */
   .preso {
     position: sticky;

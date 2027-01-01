@@ -61,7 +61,7 @@ const PESSOA: [DePessoa['quer'], RegExp][] = [
   ['tudo', r(`(?:me )?(?:fala|conta|diz)(?: tudo)? ${DE} ${Q}`)],
   ['tudo', r(`(?:me )?(?:antes d[aeo]|prepara(?: para)?) ${A}(?:consulta|sessao|visita|atendimento) (?:d[aeo]|com)(?: a| o)? ${Q}`)],
   ['tudo', r(`quem e ${A}${Q}`)],
-  ['deve', r(`(?:quanto (?:que |e que )?)?${A}${Q} (?:nos )?(?:deve|esta devendo|tem (?:algo|alguma coisa|alguma conta|conta) (?:em aberto|atrasad[ao]|vencid[ao]|(?:para|pra) pagar))(?: algo| alguma coisa| quanto| aqui)?`)],
+  ['deve', r(`(?:quanto (?:que |e que )?)?${A}${Q} (?:nos )?(?:deve|(?:es)?ta devendo|tem (?:algo|alguma coisa|alguma conta|conta) (?:em aberto|atrasad[ao]|vencid[ao]|(?:para|pra) pagar))(?: algo| alguma coisa| quanto| aqui)?`)],
   ['alergia', r(`(?:quais |qual |ver |tem )?(?:e |sao )?${A}alergias? ${DE} ${Q}`)],
   ['alergia', r(`(?:a |de |do )?que(?: remedios?)? ${A}${Q} (?:tem alergias?|e alergic[ao])`)],
   ['alergia', r(`${A}${Q} (?:tem|e) (?:alguma )?(?:alergias?|alergic[ao])(?: ${QUE})?`)],

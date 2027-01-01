@@ -10,6 +10,10 @@ class Rota {
   #passo = passoDe(globalThis.history?.state);
   /** A janela que espera o passo ser desfeito para se fechar. */
   #janela: Element | undefined;
+  /** Quem tem o que guardar segura a saída. Recebe como seguir, para quando a pessoa disser que pode. */
+  #porta: ((segue: () => void) => void) | undefined;
+  /** O passo de volta ao lugar, que não é da pessoa. */
+  #voltando = false;
 
   constructor() {
     addEventListener('popstate', (e) => this.#andou(passoDe(e.state)));
@@ -19,6 +23,7 @@ class Rota {
    * ela escreveu ali. A janela decide como em Esc: com texto, pergunta antes.
    */
   #andou(passo: number): void {
+    if (this.#voltando) return void (this.#voltando = false);
     if (this.#janela) {
       // De volta ao lugar: só agora ela se fecha, porque fechar pode trocar o endereço.
       this.#janela.dispatchEvent(new Event('cancel', { cancelable: true }));
@@ -29,8 +34,25 @@ class Rota {
       this.#janela = janela;
       return history.go(this.#passo - passo);
     }
+    const n = passo - this.#passo;
+    if (this.#porta && n && location.pathname !== this.caminho) {
+      this.#voltando = true;
+      history.go(-n);
+      return this.#pergunta(() => history.go(n));
+    }
     this.#passo = passo;
     this.#le();
+  }
+  /** A tela com mudança por guardar pede para ser ouvida antes de sair. Devolve como soltar. */
+  segura(porta: (segue: () => void) => void): () => void {
+    this.#porta = porta;
+    return () => void (this.#porta === porta && (this.#porta = undefined));
+  }
+  #pergunta(vai: () => void): void {
+    this.#porta!(() => {
+      this.#porta = undefined;
+      vai();
+    });
   }
   #le(): void {
     this.caminho = location.pathname;
@@ -38,6 +60,7 @@ class Rota {
   }
   vai(para: string, troca = false): void {
     if (para === location.pathname + location.search) return;
+    if (this.#porta && para.split(/[?#]/)[0] !== location.pathname) return this.#pergunta(() => this.vai(para, troca));
     if (!troca) this.#passo++;
     history[troca ? 'replaceState' : 'pushState']({ passo: this.#passo }, '', para);
     this.#le();

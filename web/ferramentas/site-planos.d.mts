@@ -5,12 +5,13 @@ export interface Empresa { razao_social: string | null; cnpj: string | null; end
 export const COMPARA: [string, [string, string | null][]][];
 export const AINDA_NAO: string[];
 export const MOLDES: Record<string, unknown>;
+export const fecha: (area: string) => string;
 export const reais: (centavos: number) => string;
 export const tamanho: (ate: number | null) => string;
 export const paraQuem: (ate: number | null) => string;
 export function cartao(p: PlanoNoSite, vizinho: PlanoNoSite | undefined, cupom: CupomNoSite | null, h?: string, aberta?: boolean): string;
 export function frases(planos: PlanoNoSite[]): Record<string, string>;
 export const dono: (c: Empresa) => string;
-export function pedacos(v: { planos: PlanoNoSite[]; cupom?: CupomNoSite | null; empresa: Empresa; aberta?: boolean }): Record<string, string>;
+export function pedacos(v: { planos: PlanoNoSite[]; cupom?: CupomNoSite | null; empresa: Empresa; aberta?: boolean; areas?: string[] }): Record<string, string>;
 export const marca: (nome: string, reserva: string, como?: string) => string;
 export const semMarca: (texto: string) => string;
