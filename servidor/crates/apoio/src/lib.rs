@@ -86,7 +86,39 @@ pub struct Banca {
     pub casas: [Casa; 2],
 }
 
+/// Um relógio que o teste acerta: `now()` sem esquema acha primeiro este, em toda conexão que nasce depois. Chame antes
+/// de montar a `Banca`, e acerte com [`Banca::acerta`]. `current_date` e o padrão das colunas seguem na hora real.
+pub async fn poe_relogio(dono: &PgPool) {
+    sqlx::raw_sql(
+        "create schema relogio; create table relogio.desvio (quanto interval not null); \
+         insert into relogio.desvio values ('0'); \
+         create function relogio.now() returns timestamptz language sql stable \
+             as $$ select pg_catalog.now() + (select quanto from relogio.desvio) $$; \
+         grant usage on schema relogio to public; grant select on relogio.desvio to public; \
+         do $$ begin \
+             execute format('alter database %I set search_path = relogio, public, pg_catalog', current_database()); \
+         end $$",
+    )
+    .execute(dono)
+    .await
+    .unwrap();
+}
+
 impl Banca {
+    /// Para o banco, passa a ser esta hora de Brasília, como `2027-03-03 23:30`. Pede [`poe_relogio`] antes. Quem estava
+    /// dentro continua dentro.
+    pub async fn acerta(&self, quando: &str) {
+        let mut tx = self.dono.begin().await.unwrap();
+        for sql in [
+            "update relogio.desvio set quanto = ($1 || '-03')::timestamptz - pg_catalog.now()",
+            "update sessoes set expira_em = ($1 || '-03')::timestamptz + interval '1 hour' where expira_em > pg_catalog.now()",
+            "update plataforma_sessoes set expira_em = ($1 || '-03')::timestamptz + interval '1 hour' where expira_em > pg_catalog.now()",
+        ] {
+            sqlx::query(sql).bind(quando).execute(&mut *tx).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+
     /// Chame de um `#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]` que recebe `PgPool`.
     pub async fn nova(dono: PgPool, rotas: Router<App>) -> Self {
         Self::nova_com(dono, |app| rotas.with_state(app)).await

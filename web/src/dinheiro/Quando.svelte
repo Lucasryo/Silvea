@@ -6,7 +6,9 @@
 
   /** Um dia: os prováveis à mão, e o calendário para o resto. `''` é nenhum dia. */
   interface Props { nome: string; opcoes: { v: Dia | ''; t: string }[]; valor: Dia | '' | null; onmuda: (d: Dia | '') => void; min?: Dia | undefined; max?: Dia | undefined }
-  const { nome, opcoes, valor, onmuda, min, max }: Props = $props();
+  const { nome, opcoes: pedidas, valor, onmuda, min, max }: Props = $props();
+  /** No dia 1º, "Hoje" e "Começo do mês" são o mesmo dia; no último, "Hoje" e "Fim do mês". Fica o primeiro dos dois. */
+  const opcoes = $derived(pedidas.filter((o, i) => pedidas.findIndex((x) => x.v === o.v) === i));
   const fora = $derived(valor !== null && !opcoes.some((o) => o.v === valor));
   let outro = $state(false);
   const aberto = $derived(outro || fora);

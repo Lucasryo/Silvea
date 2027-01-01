@@ -50,32 +50,16 @@ async fn mesa(dono: PgPool) -> Mesa {
     Mesa { b, rotas: guardada.unwrap() }
 }
 
-/// A mesa com um relógio que o teste acerta: `now()` sem esquema acha primeiro o de lá, em toda conexão que nasce depois.
+/// A mesa com um relógio que o teste acerta com `no_dia`.
 async fn mesa_com_relogio(dono: PgPool) -> Mesa {
-    sqlx::raw_sql(
-        "create schema relogio; create table relogio.desvio (quanto interval not null); \
-         insert into relogio.desvio values ('0'); \
-         create function relogio.now() returns timestamptz language sql stable \
-             as $$ select pg_catalog.now() + (select quanto from relogio.desvio) $$; \
-         grant usage on schema relogio to public; grant select on relogio.desvio to public; \
-         do $$ begin \
-             execute format('alter database %I set search_path = relogio, public, pg_catalog', current_database()); \
-         end $$",
-    )
-    .execute(&dono)
-    .await
-    .unwrap();
+    apoio::poe_relogio(&dono).await;
     mesa(dono).await
 }
 
 impl Mesa {
     /// Para o banco, passa a ser meio-dia deste dia.
     async fn no_dia(&self, dia: &str) {
-        sqlx::query("update relogio.desvio set quanto = ($1 || ' 12:00-03')::timestamptz - pg_catalog.now()")
-            .bind(dia)
-            .execute(&self.b.dono)
-            .await
-            .unwrap();
+        self.b.acerta(&format!("{dia} 12:00")).await;
     }
 
     async fn pede(&self, c: Cargo, metodo: &str, rota: &str, corpo: Value) -> (u16, Value) {
@@ -167,7 +151,9 @@ fn med(n: u128) -> Value {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn do_certificado_a_farmacia(dono: PgPool) {
-    let m = mesa(dono).await;
+    let m = mesa_com_relogio(dono).await;
+    // Antes do prazo da Anvisa, quando o certificado assina as três folhas. O depois tem teste próprio, mais abaixo.
+    m.no_dia("2027-01-15").await;
     // A prévia não guarda nada.
     let mut c = json!({ "arquivo": STANDARD.encode(&teste::cadeia().pessoa), "senha": SENHA });
     let (st, v) = m.pede(Profissional, "POST", "/eu/certificado", c.clone()).await;

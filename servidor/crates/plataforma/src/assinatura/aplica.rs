@@ -757,6 +757,37 @@ mod testes {
         (n.situacao, n.por_cobranca)
     }
 
+    /// Uma troca no dia 5 acerta a mensalidade que começou em dezembro, e é em dezembro que ela entra nas contas do painel.
+    #[test]
+    fn o_acerto_entra_no_mes_da_mensalidade_que_ele_acerta() {
+        let f = |acerto: bool, de: Date, ate: Date| Fatura {
+            fora: "in_1".into(),
+            valor: 1000,
+            situacao: SituacaoDaFatura::Paga,
+            de,
+            ate,
+            acerto,
+            paga_em: Some(de),
+            ver: None,
+        };
+        let (dez, jan, fev) = (date!(2026 - 12 - 20), date!(2027 - 01 - 20), date!(2027 - 02 - 20));
+        let (de_dezembro, de_janeiro) = (f(false, dez, jan), f(false, jan, fev));
+        let cedo = f(true, date!(2027 - 01 - 05), jan);
+        // No dia em que o mês da assinatura vira, o acerto já é da mensalidade nova.
+        let na_virada = f(true, jan, fev);
+        let todas = [&de_dezembro, &de_janeiro, &cedo, &na_virada];
+        for (qual, mes) in [
+            (&de_dezembro, date!(2026 - 12 - 01)),
+            (&cedo, date!(2026 - 12 - 01)),
+            (&de_janeiro, date!(2027 - 01 - 01)),
+            (&na_virada, date!(2027 - 01 - 01)),
+        ] {
+            assert_eq!(mes_dela(qual, &todas), mes, "{qual:?}");
+        }
+        // Sem a mensalidade à vista, vale o dia do próprio acerto.
+        assert_eq!(mes_dela(&cedo, &[&cedo]), date!(2027 - 01 - 01));
+    }
+
     #[test]
     fn o_contrato_segue_a_assinatura() {
         use Situacao::{Ativa, Atrasada, Cancelada, Espera, Marcada};

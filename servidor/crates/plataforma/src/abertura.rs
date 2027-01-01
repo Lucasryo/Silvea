@@ -701,8 +701,9 @@ pub async fn criar(
     // Zero dias é pagar antes: nasce só para leitura, e o pagamento solta.
     let a_pagar = e.teste_dias == Some(0);
     sqlx::query(
-        "insert into contratos (clinica_id, plano_id, responsavel, email, area, teste_ate, nasceu_em_teste, a_pagar, situacao, aviso, por_cobranca) \
-         values ($1, $2, $3, $4, $5, $6, $6 is not null, $7, case when $7 then 'suspensa' else 'implantacao' end, case when $7 then $8 end, $7)",
+        "insert into contratos (clinica_id, plano_id, responsavel, email, area, teste_ate, nasceu_em_teste, a_pagar, situacao, aviso, por_cobranca, desde) \
+         values ($1, $2, $3, $4, $5, $6, $6 is not null, $7, case when $7 then 'suspensa' else 'implantacao' end, case when $7 then $8 end, $7, \
+           (now() at time zone 'America/Sao_Paulo')::date)",
     )
     .bind(id)
     .bind(&e.plano_id)

@@ -332,6 +332,7 @@ async fn origem_mostra_quanto_custou_cada_pessoa(dono: PgPool) {
 async fn campanha_so_vai_para_quem_disse_sim_e_se_recolhe(dono: PgPool) {
     let b = cena(dono).await;
     let c = &b.casas[0];
+    // Nasceram há 32 anos: de 29 de fevereiro se volta a outro 29 de fevereiro.
     // Quatro aniversariantes: um disse sim, um disse sim e depois não, um nunca respondeu, um disse sim e não tem telefone.
     for (nome, telefone, respostas) in [
         ("Ana Maria Reis", Some("11911112222"), &[true][..]),
@@ -340,7 +341,7 @@ async fn campanha_so_vai_para_quem_disse_sim_e_se_recolhe(dono: PgPool) {
         ("Duda Melo", None, &[true]),
     ] {
         let id = novo_id();
-        sqlx::query("insert into pacientes (clinica_id, id, nome, telefone, nascimento) values ($1, $2, $3, $4, (now() at time zone 'America/Sao_Paulo')::date - interval '30 years')")
+        sqlx::query("insert into pacientes (clinica_id, id, nome, telefone, nascimento) values ($1, $2, $3, $4, (now() at time zone 'America/Sao_Paulo')::date - interval '32 years')")
             .bind(c.id).bind(id).bind(nome).bind(telefone).execute(&b.dono).await.unwrap();
         for (i, r) in (0i32..).zip(respostas) {
             sqlx::query("insert into consentimentos (clinica_id, id, paciente_id, finalidade, aceita, origem, quando) values ($1, $2, $3, 'campanhas', $4, 'no balcão', now() - make_interval(mins => 10 - $5))")

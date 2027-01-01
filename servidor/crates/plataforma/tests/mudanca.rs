@@ -13,6 +13,10 @@ use sqlx::PgPool;
 /// A Lumiar assina o Essencial por 1.000. Clínica custa 3.000 e Rede 6.000, e a pessoa a mais custa 500, 400 e 300. Cabem
 /// 6, 8 e 10 pessoas, e a casa tem 5.
 async fn cena(dono: PgPool) -> (Banca, Stripe, String) {
+    cena_ha(dono, 0).await
+}
+/// A mesma cena, com a assinatura paga há tantos dias. A fatura já chega assim: o período de uma fatura paga não muda.
+async fn cena_ha(dono: PgPool, dias: i64) -> (Banca, Stripe, String) {
     let b = banca(dono).await;
     contrata(&b).await;
     roda(
@@ -24,7 +28,7 @@ async fn cena(dono: PgPool) -> (Banca, Stripe, String) {
     .await;
     let s = Stripe::liga().await;
     s.guarda(&b).await;
-    let a = assina(&b, &s, "essencial").await;
+    let a = assina(&b, &s, "essencial", dias).await;
     (b, s, a)
 }
 async fn roda(b: &Banca, sql: &'static str) -> u64 {
@@ -45,12 +49,13 @@ async fn confere(b: &Banca) {
     roda(b, "update assinaturas set proxima_em = now()").await;
     plataforma::cobra_ja(&b.app).await.unwrap();
 }
-async fn assina(b: &Banca, s: &Stripe, plano: &str) -> String {
+async fn assina(b: &Banca, s: &Stripe, plano: &str, dias: i64) -> String {
     let termos = le(b).await["termos"]["versao"].clone();
     let c = json!({ "plano": plano, "termos": termos });
     let (st, v) = b.pede(0, Gerencia, "POST", "/assinatura/pagar", Some(c)).await;
     assert_eq!(st, S::OK, "{v}");
     let a = s.paga(v["ir"].as_str().unwrap().rsplit('/').next().unwrap());
+    s.faz_tempo(&a, dias);
     confere(b).await;
     a
 }
@@ -93,10 +98,8 @@ async fn entra_gente(b: &Banca, n: i32) -> (S, Value) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn subir_cobra_so_a_diferenca_e_vale_na_hora(dono: PgPool) {
-    let (b, s, a) = cena(dono).await;
     // Quinze dias dentro do mês.
-    s.faz_tempo(&a, 15);
-    confere(&b).await;
+    let (b, s, a) = cena_ha(dono, 15).await;
     let v = le(&b).await;
     assert_eq!((&v["muda"], &v["mudando"], &v["troca"]), (&json!(true), &json!(false), &Value::Null));
     assert_eq!(v["a_mais"], json!({ "tem": 0, "ate": 6 }));
@@ -124,15 +127,17 @@ async fn subir_cobra_so_a_diferenca_e_vale_na_hora(dono: PgPool) {
     assert_eq!(s.assinatura(&produto)["name"], "Silvea, plano Clínica, com 2 pessoas a mais");
     assert_eq!((preco_la(&s, &a), receita(&b).await), (3800, 3800));
 
-    // O acerto entra no mês da mensalidade que ele acerta, uma vez só.
+    // O acerto entra no mês da mensalidade que ele acerta, uma vez só. Do dia 1 ao 15, é o mês que passou.
+    let brasilia = time::UtcOffset::from_hms(-3, 0, 0).unwrap();
+    let comecou = (s.agora() - time::Duration::days(15)).to_offset(brasilia).date().replace_day(1).unwrap();
     for _ in 0..2 {
         confere(&b).await;
-        let entrou: i64 = um(
+        let entrou: Value = um(
             &b,
-            "select sum(valor)::bigint from plataforma_faturas where clinica_id = $1 and situacao = 'paga'",
+            "select jsonb_agg(jsonb_build_array(mes, valor)) from plataforma_faturas where clinica_id = $1 and situacao = 'paga'",
         )
         .await;
-        assert_eq!(entrou, 1000 + agora);
+        assert_eq!(entrou, json!([[comecou.to_string(), 1000 + agora]]));
     }
     let historico: i64 =
         um(&b, "select count(*) from plataforma_historico where clinica_id = $1 and acao = 'trocou_plano'")
@@ -395,7 +400,7 @@ async fn nos_dias_gratis_muda_na_hora_sem_cobrar(dono: PgPool) {
     roda(&b, "update contratos set situacao = 'implantacao', passo = 1, nasceu_em_teste = true, teste_ate = current_date + 10").await;
     let s = Stripe::liga().await;
     s.guarda(&b).await;
-    let a = assina(&b, &s, "clinica").await;
+    let a = assina(&b, &s, "clinica", 0).await;
     let faturas = s.faturas(&a).len();
     let (st, v) = conta(&b, "essencial", 1).await;
     assert_eq!(
@@ -591,7 +596,7 @@ async fn trocar_o_cartao_nao_desfaz_a_troca(dono: PgPool) {
     roda(&b, "update contratos set situacao = 'implantacao', passo = 1, nasceu_em_teste = true, teste_ate = current_date + 10").await;
     let s = Stripe::liga().await;
     s.guarda(&b).await;
-    let a = assina(&b, &s, "essencial").await;
+    let a = assina(&b, &s, "essencial", 0).await;
     roda(&b, "update assinatura_tentativas set cheio = 1000, valor = 500, desconto_ate = current_date + 70 where situacao = 'paga'").await;
     com_desconto(&b, &s, &a, 1000, 500).await;
     assert_eq!(muda(&b, "rede", 0).await.0, S::OK);

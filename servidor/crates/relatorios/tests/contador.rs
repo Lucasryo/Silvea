@@ -247,7 +247,15 @@ async fn a_pasta_abre_na_planilha_e_leva_so_nota_de_verdade(dono: PgPool) {
         c.contains("01/11/2026;Entrada;\"'=1+1;Consulta\";Atendimentos;Nair Coelho;"),
         "fórmula desarmada: {c}"
     );
-    assert!(c.contains(";300,00;;0,00;1 de 2026;;"), "{c}");
+    // O ano do recibo é o do dia em que ele saiu, no fuso da clínica, e não o do pagamento.
+    let ano: i32 = sqlx::query_scalar(
+        "select extract(year from emitido_em at time zone 'America/Sao_Paulo')::int from recibos where clinica_id = $1",
+    )
+    .bind(b.casas[0].id)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert!(c.contains(&format!(";300,00;;0,00;1 de {ano};;")), "{c}");
     let r = texto(&z, "recibos.csv");
     assert!(r.contains("012.345.678-90") && r.contains(";300,00;Vale;"), "{r}");
     let n = texto(&z, "notas.csv");

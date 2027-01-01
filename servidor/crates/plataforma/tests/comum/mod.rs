@@ -46,8 +46,8 @@ pub async fn banca(dono: PgPool) -> Banca {
 /// As clínicas da banca nascem sem contrato. Aqui elas viram clientes.
 pub async fn contrata(b: &Banca) {
     sqlx::query(
-        "insert into contratos (clinica_id, plano_id, situacao, passo, responsavel) \
-         select id, 'essencial', 'ativa', 5, 'Sofia Lins' from clinicas",
+        "insert into contratos (clinica_id, plano_id, situacao, passo, responsavel, desde) \
+         select id, 'essencial', 'ativa', 5, 'Sofia Lins', (now() at time zone 'America/Sao_Paulo')::date from clinicas",
     )
     .execute(&b.dono)
     .await

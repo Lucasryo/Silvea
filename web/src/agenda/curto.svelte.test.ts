@@ -31,6 +31,9 @@ async function abre(r: Partial<Rascunho> = {}): Promise<void> {
 }
 
 beforeEach(() => {
+  // Dois dias antes do dia que estes testes marcam. Só a data para: as esperas seguem na hora real.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-04T13:00:00Z') });
+  sessao.agora = Date.now();
   sessao.eu = { usuario: { id: 'ana' }, modulos: [], permissoes: ['EditarPaciente'] } as unknown as Eu;
   agenda.profissionais = [{ id: 'marina', nome: 'Marina', curto: 'Marina', tipos, sala_id: 's1' }] as unknown as Profissional[];
   agenda.tipos = tipos as unknown as typeof agenda.tipos;
@@ -44,6 +47,7 @@ afterEach(async () => {
   recente.esquece('joao');
   document.body.innerHTML = '';
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('Marcar numa hora já tocada', () => {

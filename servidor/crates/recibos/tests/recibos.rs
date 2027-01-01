@@ -57,6 +57,10 @@ impl Emissor for Governo {
     }
 }
 
+/// A última semana de paz da clínica do Simples: dali a pouco a nota passa a pedir a classificação do IBS e da CBS, e o
+/// que muda nesse dia se confere em `ibs_e_cbs_entram_no_dia_de_cada_regime`.
+const ANTES_DE_MARCO: Option<&str> = Some("2027-02-10");
+
 struct Palco {
     b: Banca,
     governo: Arc<Governo>,
@@ -65,6 +69,13 @@ struct Palco {
 
 impl Palco {
     async fn novo(dono: PgPool, ligado: bool) -> Self {
+        Self::no_dia(dono, ligado, None).await
+    }
+    /// Com a data marcada, para a nota: o que ela precisa levar muda no dia da lei, e cada teste diz de que lado está.
+    async fn no_dia(dono: PgPool, ligado: bool, dia: Option<&str>) -> Self {
+        if dia.is_some() {
+            apoio::poe_relogio(&dono).await;
+        }
         let governo = Arc::new(Governo::default());
         let porta: recibos::Porta = if ligado { governo.clone() } else { Arc::new(recibos::Desligado) };
         let b = Banca::nova_com(dono, |app| {
@@ -77,10 +88,15 @@ impl Palco {
                 .with_state(app)
         })
         .await;
-        let hoje = sqlx::query_scalar("select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')")
-            .fetch_one(&b.dono)
-            .await
-            .unwrap();
+        let hoje = if let Some(dia) = dia {
+            b.acerta(&format!("{dia} 12:00")).await;
+            dia.to_owned()
+        } else {
+            sqlx::query_scalar("select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')")
+                .fetch_one(&b.dono)
+                .await
+                .unwrap()
+        };
         let p = Self { b, governo, hoje };
         p.sql(&format!("update pacientes set cpf = '11144477735' where id = '{}'", p.paciente())).await;
         p
@@ -121,6 +137,9 @@ impl Palco {
     }
     /// Deixa a clínica pronta para emitir.
     async fn configura(&self) {
+        self.configura_com(json!({})).await;
+    }
+    async fn configura_com(&self, mais: Value) {
         let c = self.b.casas[0].id;
         self.sql(&format!(
             "update clinicas set cnpj = '12345678000195' where id = '{c}'; \
@@ -129,8 +148,9 @@ impl Palco {
         ))
         .await;
         self.b.app.esquece_modulos(c).await;
-        let corpo = json!({ "ambiente": 2, "serie": 1, "simples": "me_epp", "simples_apuracao": 1, "servico": "040303",
+        let mut corpo = json!({ "ambiente": 2, "serie": 1, "simples": "me_epp", "simples_apuracao": 1, "servico": "040303",
             "tributos_federais": 600, "versao": 0 });
+        corpo.as_object_mut().unwrap().extend(mais.as_object().unwrap().clone());
         self.certo(Cargo::Gerencia, "PUT", "/notas/configuracao", corpo).await;
     }
     async fn configurada(&self, c: Value) -> Value {
@@ -442,7 +462,7 @@ fn confere_xml(xml: &str, esquema: &str) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn nota_vai_volta_e_e_trocada(dono: PgPool) {
     use Cargo::{Financeiro, Gerencia, Recepcao};
-    let p = Palco::novo(dono, true).await;
+    let p = Palco::no_dia(dono, true, ANTES_DE_MARCO).await;
     let l = p.pago(48_050, json!({})).await;
     let pede = json!({ "lancamentos": [l["id"]] });
     assert_eq!(p.erro(Financeiro, "POST", "/notas", pede.clone()).await.0, 403, "módulo desligado");
@@ -553,7 +573,7 @@ const VOLTA: &str = "<NFSe><infNFSe><valores><vBC>100.00</vBC><vISSQN>2.00</vISS
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn ibs_e_cbs_entram_no_dia_de_cada_regime(dono: PgPool) {
     use Cargo::{Financeiro, Gerencia, Recepcao};
-    let p = Palco::novo(dono, true).await;
+    let p = Palco::no_dia(dono, true, Some("2027-02-28")).await;
     p.b.atende(&["medica"]).await;
     p.configura().await;
     p.certifica().await;
@@ -609,12 +629,32 @@ async fn ibs_e_cbs_entram_no_dia_de_cada_regime(dono: PgPool) {
     );
 
     // Simples: sem nada a confirmar até a véspera de março, e a nota sai sem o grupo.
-    let v = p.configurada(json!({ "simples": "me_epp", "simples_apuracao": 1, "servico": "040303", "tributos_federais": 600 })).await;
-    if p.hoje.as_str() < "2027-03-01" {
-        assert_eq!(v["falta"], json!([]), "{v}");
-        p.emite(&p.nota(&p.pago(5_000, json!({})).await).await).await;
-        assert!(!p.governo.recebeu.lock().unwrap()[1].xml.contains("IBSCBS"));
-    }
+    let simples =
+        json!({ "simples": "me_epp", "simples_apuracao": 1, "servico": "040303", "tributos_federais": 600 });
+    let v = p.configurada(simples.clone()).await;
+    assert_eq!(v["falta"], json!([]), "{v}");
+    p.emite(&p.nota(&p.pago(5_000, json!({})).await).await).await;
+    assert!(!p.governo.recebeu.lock().unwrap()[1].xml.contains("IBSCBS"));
+
+    // No dia 1º de março ela também precisa confirmar. Até lá, a nota do dia não sai; confirmada, sai com o grupo.
+    p.b.acerta("2027-03-01 00:10").await;
+    let v = p.certo(Gerencia, "GET", "/notas/configuracao", Value::Null).await;
+    assert_eq!(v["falta"][0]["o_que"], json!("classificacao"), "{v}");
+    let l = p.pago(7_000, json!({ "vence_em": "2027-03-01" })).await;
+    let n = p.nota(&l).await;
+    let emitir = json!({ "versao": n["versao"], "pin": PIN });
+    let rota = format!("/notas/{}/emitir", s(&n["id"]));
+    assert_eq!(p.erro(Financeiro, "POST", &rota, emitir).await, (409, "falta_classificacao".into()));
+    let mut c = simples;
+    c.as_object_mut()
+        .unwrap()
+        .extend(json!({ "nbs": "123012100", "classe": "200029" }).as_object().unwrap().clone());
+    let v = p.configurada(c).await;
+    assert_eq!(v["falta"], json!([]), "{v}");
+    assert_eq!(p.emite(&n).await["situacao"], "emitida");
+    let xml = p.governo.recebeu.lock().unwrap()[2].xml.clone();
+    assert!(xml.contains("<cClassTrib>200029</cClassTrib>"));
+    confere_xml(&xml, "DPS_v1.02.xsd");
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -670,7 +710,7 @@ async fn empresa_retem_o_iss_e_distancia_pede_endereco(dono: PgPool) {
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn sem_resposta_ninguem_tira_da_fila(dono: PgPool) {
-    let p = Palco::novo(dono, true).await;
+    let p = Palco::no_dia(dono, true, ANTES_DE_MARCO).await;
     p.configura().await;
     p.certifica().await;
     let l = p.pago(10_000, json!({})).await;
@@ -684,7 +724,7 @@ async fn sem_resposta_ninguem_tira_da_fila(dono: PgPool) {
         .await;
     assert_eq!(r, (409, "nota_saindo".into()));
     // A fila tenta sozinha, e avisa que já tinha mandado.
-    p.sql("update notas set tentar_em = now()").await;
+    p.sql("update notas set tentar_em = '2026-01-01'").await;
     let fila: Vec<(Uuid, Uuid)> = sqlx::query_as("select clinica_id, nota_id from notas_para_enviar()")
         .fetch_all(&p.b.app.banco)
         .await
@@ -706,7 +746,9 @@ async fn sem_resposta_ninguem_tira_da_fila(dono: PgPool) {
 async fn sem_emissor_a_nota_espera_e_tudo_volta(dono: PgPool) {
     use Cargo::{Financeiro, Gerencia};
     let p = Palco::novo(dono, false).await;
-    p.configura().await;
+    // Com a classificação já confirmada, a nota sai em qualquer dia do ano.
+    p.b.atende(&["medica"]).await;
+    p.configura_com(json!({ "nbs": "123012100", "classe": "200029" })).await;
     let l = p.pago(10_000, json!({})).await;
     p.b.vai_e_volta(Financeiro, "POST", "/notas", json!({ "lancamentos": [l["id"]] })).await;
     let mes = format!("/notas/por-fazer?de={0}&ate={0}", p.hoje);
@@ -772,7 +814,7 @@ async fn sem_emissor_a_nota_espera_e_tudo_volta(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn nota_da_fila_nunca_sai_sem_assinar(dono: PgPool) {
     use Cargo::Financeiro;
-    let p = Palco::novo(dono, false).await;
+    let p = Palco::no_dia(dono, false, ANTES_DE_MARCO).await;
     p.configura().await;
     let (a, b) = (p.pago(10_000, json!({})).await, p.pago(20_000, json!({})).await);
     // Envio desligado e sem certificado: ficam na fila, sem assinatura.
@@ -815,7 +857,7 @@ async fn nota_da_fila_nunca_sai_sem_assinar(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn nota_de_pagamento_devolvido_em_parte_sai_pelo_que_ficou(dono: PgPool) {
     use Cargo::Financeiro;
-    let p = Palco::novo(dono, false).await;
+    let p = Palco::no_dia(dono, false, ANTES_DE_MARCO).await;
     p.configura().await;
     let devolve = async |l: &Value| {
         let corpo = json!({ "versao": l["versao"], "valor": 10_000, "forma": "pix", "motivo": "Parte não foi feita", "pin": PIN });
@@ -841,7 +883,7 @@ async fn nota_de_pagamento_devolvido_em_parte_sai_pelo_que_ficou(dono: PgPool) {
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn antes_de_devolver_diz_do_recibo_e_da_nota(dono: PgPool) {
     use Cargo::{Financeiro, Recepcao};
-    let p = Palco::novo(dono, false).await;
+    let p = Palco::no_dia(dono, false, ANTES_DE_MARCO).await;
     p.configura().await;
     let l = p.pago(30_000, json!({})).await;
     let rota = format!("/caixa/{}/devolver", s(&l["id"]));

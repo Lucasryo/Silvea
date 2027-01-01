@@ -77,6 +77,24 @@ async fn cria_clinica_e_a_gerencia_entra(dono: PgPool) {
     assert!(!h.to_string().contains(&senha));
 }
 
+/// Às onze e meia da noite de 31 de janeiro já é fevereiro em Greenwich. A clínica é de janeiro, e aparece na cobrança dele.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn clinica_criada_a_noite_e_do_dia_de_brasilia(dono: PgPool) {
+    apoio::poe_relogio(&dono).await;
+    let b = banca(dono).await;
+    let c = entra(&b).await;
+    b.acerta("2027-01-31 23:30").await;
+    let (st, _, r) = b.pede_cru("painel", Some(&c), "POST", "/plataforma/clinicas", Some(nova("ipe"))).await;
+    assert_eq!(st, S::CREATED, "{r}");
+    let desde: time::Date = sqlx::query_scalar(
+        "select k.desde from contratos k join clinicas c on c.id = k.clinica_id where c.slug = 'ipe'",
+    )
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(desde.to_string(), "2027-01-31");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn suspender_deixa_ler_e_nunca_apaga(dono: PgPool) {
     let b = banca(dono).await;

@@ -462,7 +462,12 @@ async fn trocar_cobra_o_pedaco_que_falta_ou_nada_muda() {
     assert_eq!((la.valor, la.testa, la.para), (VALOR, false, false));
     let em = OffsetDateTime::now_utc();
     let falta = diferenca(&m.app, &m.c, &la, 3 * VALOR, em).await.unwrap();
-    assert!((VALOR..VALOR * 11 / 10).contains(&falta), "metade do dobro, no mês de 28 a 31 dias: {falta}");
+    // A diferença de um mês inteiro, só pelo pedaço que falta dele. O mês tem de 28 a 31 dias.
+    let item = m.s.assinatura(&a)["items"]["data"][0].clone();
+    let dia = |c: &str| item[c].as_i64().unwrap();
+    let (de, ate) = (dia("current_period_start"), dia("current_period_end"));
+    let certo = 2 * VALOR * (ate - em.unix_timestamp()) / (ate - de);
+    assert!((certo - 1..=certo + 1).contains(&falta), "{falta} em vez de {certo}");
 
     let t =
         Troca { id: nucleo::novo_id(), nome: "Silvea, plano Rede".into(), valor: 3 * VALOR, cobra: Some(em) };

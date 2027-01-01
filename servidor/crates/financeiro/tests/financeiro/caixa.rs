@@ -79,6 +79,34 @@ async fn previsto_confirmado_e_cancelado(dono: PgPool) {
     assert!(forca.is_err());
 }
 
+/// Às onze e meia da noite já é amanhã em Greenwich. O dinheiro é do dia da clínica, e do mês dela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_dia_do_caixa_e_o_da_clinica_tarde_da_noite(dono: PgPool) {
+    apoio::poe_relogio(&dono).await;
+    let p = palco(dono).await;
+    let entrou = async |dia: &str| {
+        let c = p.certo(Financeiro, "GET", &format!("/caixa?de={dia}&ate={dia}"), Value::Null).await;
+        c["somas"]["entrou"].as_i64().unwrap()
+    };
+    let recebe = async || {
+        let c = json!({ "tipo": "entrada", "descricao": "Consulta", "vence_em": "2027-01-31" });
+        let l = p.lanca(c).await["itens"][0].clone();
+        let c = json!({ "versao": l["versao"], "forma": "pix" });
+        p.certo(Financeiro, "POST", &rota("/caixa/{}/confirmar", &l), c).await["dia"].clone()
+    };
+    p.b.acerta("2027-01-31 23:30").await;
+    assert_eq!(recebe().await, "2027-01-31");
+    assert_eq!((entrou("2027-01-31").await, entrou("2027-02-01").await), (10_000, 0));
+
+    // Meia hora depois da meia-noite em Brasília, em Manaus ainda são onze e meia do dia 31.
+    let casa = p.b.casas[0].id;
+    p.sql("update clinicas set fuso = 'America/Manaus' where slug = 'lumiar'").await;
+    p.b.app.esquece(casa).await;
+    p.b.acerta("2027-02-01 00:30").await;
+    assert_eq!(recebe().await, "2027-01-31");
+    assert_eq!((entrou("2027-01-31").await, entrou("2027-02-01").await), (20_000, 0));
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn o_que_ja_foi_pago_entra_confirmado_num_pedido_so(dono: PgPool) {
     let p = palco(dono).await;

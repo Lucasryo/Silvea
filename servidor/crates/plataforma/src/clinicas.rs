@@ -331,7 +331,7 @@ pub async fn cria(
             == 1;
     if criou {
         sqlx::query(
-            "insert into contratos (clinica_id, plano_id, area, responsavel) values ($1, $2, $3, $4)",
+            "insert into contratos (clinica_id, plano_id, area, responsavel, desde) values ($1, $2, $3, $4, (now() at time zone 'America/Sao_Paulo')::date)",
         )
         .bind(id)
         .bind(&n.plano)
