@@ -134,7 +134,7 @@ async fn devolver_um_mes_de_varios_chama_alguem(dono: PgPool) {
     c.confere().await;
     assert_eq!(c.s.assinatura(&a)["status"], "active", "quem decide se para é uma pessoa");
     assert_eq!(c.item(0).await["olhar"], "devolvida");
-    assert_eq!(c.alertas().await, [format!("dinheiro_sem_par {}", c.b.casas[0].id)]);
+    assert_eq!(c.alertas().await, [format!("dinheiro_sem_par {}/devolvida", c.b.casas[0].id)]);
     let (st, v) = c.mexe(0, json!({ "faz": "visto" })).await;
     assert_eq!((st, &v["olhar"]), (S::OK, &Value::Null), "{v}");
     c.confere().await;
@@ -233,7 +233,7 @@ async fn pagamento_de_encerrada_para_e_alerta(dono: PgPool) {
     );
     let i = c.item(0).await;
     assert_eq!(i["olhar"], "encerrada");
-    assert_eq!(c.alertas().await, [format!("dinheiro_sem_par {}", c.b.casas[0].id)]);
+    assert_eq!(c.alertas().await, [format!("dinheiro_sem_par {}/encerrada", c.b.casas[0].id)]);
     // Devolvido, o alerta se fecha.
     let f = i["devolver"]["pagas"][0]["id"].clone();
     let p = json!({ "faz": "devolve", "faturas": [f], "motivo": "Pagou depois de sair", "codigo": c.codigo().await });

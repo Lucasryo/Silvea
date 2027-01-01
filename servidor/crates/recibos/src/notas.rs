@@ -162,7 +162,7 @@ pub async fn por_fazer(
                  (array_agg(l.paciente_id))[1] as paciente_id \
              from lancamentos l \
              where l.dia between $1 and $2 and l.tipo = 'entrada' and l.situacao = 'confirmado' \
-               and l.convenio_id is null and l.forma <> 'convenio' and l.trazido_de is null \
+               and l.convenio_id is null and l.forma <> 'convenio' and not ja_veio_pago(l) \
                and not exists (select 1 from nota_lancamentos n where n.lancamento_id = l.id and n.vale) \
              group by 1) \
          select l.id, l.dia, l.descricao, l.valor, l.paciente_id, coalesce(p.nome_social, p.nome) as paciente, \

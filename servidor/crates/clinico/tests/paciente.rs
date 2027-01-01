@@ -235,3 +235,25 @@ async fn ficha_no_papel(dono: PgPool) {
     }
     b.papel_do_vizinho(&rota).await;
 }
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_papel_diz_se_negou_ou_se_ninguem_perguntou(dono: PgPool) {
+    let b = banca(dono).await;
+    let paciente = b.casas[0].paciente;
+    let alergias = format!("/pacientes/{paciente}/alergias");
+    let papel = format!("/pacientes/{paciente}/papel");
+    for (pergunta, diz, nao) in
+        [(false, "Ninguém perguntou de alergia", "Nega alergia"), (true, "Nega alergia", "Ninguém perguntou")]
+    {
+        if pergunta {
+            let r = medica(&b, "POST", &format!("{alergias}/nenhuma"), json!({})).await;
+            assert!(r.0.is_success(), "{}", r.1);
+        }
+        for rota in [papel.clone(), format!("{papel}?modelo=atendimento")] {
+            let t = b.papel(0, Enfermagem, &rota).await.1;
+            assert!(t.contains(diz) && !t.contains(nao), "{rota}: {t}");
+            let t = b.papel(0, Recepcao, &rota).await.1;
+            assert!(!t.contains(diz) && !t.contains(nao), "o balcão não lê: {t}");
+        }
+    }
+}

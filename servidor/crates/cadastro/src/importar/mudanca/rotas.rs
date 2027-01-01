@@ -2,12 +2,7 @@
 
 use std::collections::HashMap;
 
-use axum::{
-    Json,
-    body::Body,
-    extract::{Query, State},
-    http::StatusCode,
-};
+use axum::{Json, body::Body, extract::State, http::StatusCode};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
@@ -458,7 +453,7 @@ pub async fn envia(
     State(app): State<App>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
-    Query(e): Query<Envio>,
+    Busca(e): Busca<Envio>,
     corpo: Body,
 ) -> Resposta<Json<Value>> {
     pode(&s)?;

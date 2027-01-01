@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 use crate::{
     atendimentos::id_repetido,
-    avisos::{self, Alergia, Aviso, Certeza, Ciente, Tipo, Uso, alergias_de, usos_de},
+    avisos::{self, Alergia, Aviso, Certeza, Ciente, Tipo, Uso, alergias_de, negou_em, usos_de},
     catalogo::Catalogo,
     dentro, leitura,
     pacientes::{Pagina, cursor, le_cursor},
@@ -279,7 +279,9 @@ macro_rules! colunas {
             checagens!(),
             " as checagens, ",
             alergias_de!("i.paciente_id"),
-            " as alergias, case when i.situacao = 'rascunho' then ",
+            " as alergias, ",
+            negou_em!(),
+            " as alergia_negada, case when i.situacao = 'rascunho' then ",
             usos_de!("i.paciente_id"),
             " end as usos, \
              (select jsonb_build_object('id', k.id, 'tipo', k.tipo, 'titulo', k.titulo, 'ordem', k.ordem, \
@@ -320,6 +322,7 @@ struct Linha {
     profissional: Value,
     checagens: Jsonb<Vec<Checagem>>,
     alergias: Option<Jsonb<Vec<Alergia>>>,
+    alergia_negada: Option<String>,
     usos: Option<Jsonb<Vec<Uso>>>,
     papel: Option<Jsonb<Papel>>,
     /// Só na gravação do rascunho: a versão nova, quando gravou.
@@ -874,6 +877,7 @@ fn no_papel(l: &Linha, partes: &Partes, assinatura: papel::Assinatura, sala: boo
         paciente: partes.doente.papel.clone(),
         profissional: partes.medico.papel.clone(),
         alergias: l.alergias.iter().flat_map(|a| &a.0).map(alergia).collect(),
+        alergia_negada: l.alergia_negada.clone(),
         indicacao: cheio(&l.indicacao),
         orientacao: cheio(&l.orientacao),
         tempo: quanto_dura(&horas, minutos, l.itens.iter().any(|i| i.se_necessario)),
@@ -888,7 +892,7 @@ fn no_papel(l: &Linha, partes: &Partes, assinatura: papel::Assinatura, sala: boo
 #[derive(Debug, Default, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum ViaDoPapel {
-    /// O que foi assinado, igual para sempre.
+    /// O que foi assinado, igual enquanto vale.
     #[default]
     Prescricao,
     /// A mesma folha com as horas e os motivos que a enfermagem registrou até agora.
@@ -912,7 +916,8 @@ pub async fn papel(
     let mut tx = app.tx(&s).await?;
     let l = busca(&mut tx, &s, id).await?.ok_or(Erro::NaoEncontrado)?;
     sqlx::query("select anota_leitura($1, $2)").bind(s.usuario).bind(l.paciente_id).execute(&mut *tx).await?;
-    let sala = q.via == ViaDoPapel::Sala && l.situacao != "rascunho";
+    // Suspensa não sai como foi assinada: vale a via que traz a suspensão escrita.
+    let sala = l.situacao == "suspensa" || (q.via == ViaDoPapel::Sala && l.situacao != "rascunho");
     let pronto = if sala { None } else { papeis::bytes(&mut tx, "infusao", id, 0).await? };
     let partes = Partes::busca(&mut tx, &app, &s, l.paciente_id, l.profissional_id).await?;
     tx.commit().await?;

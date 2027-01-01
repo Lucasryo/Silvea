@@ -720,6 +720,7 @@ async fn aprova(app: &App, s: &Sessao, quem: Usuario, pin: &str) -> Resposta<Uui
         profissional: None,
         area: s.area,
         permissoes: s.permissoes,
+        presas: s.presas,
         resumo_token: s.resumo_token,
         senha_provisoria: false,
     };

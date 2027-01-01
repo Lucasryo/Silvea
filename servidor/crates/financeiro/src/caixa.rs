@@ -278,7 +278,7 @@ pub struct Lancar {
     /// Atendimentos que este pagamento cobre. Só em entrada de uma parcela.
     #[serde(default)]
     producao: Vec<Uuid>,
-    /// O dinheiro já saiu ou já entrou hoje: lança e confirma num pedido só.
+    /// O dinheiro já saiu ou já entrou, no dia de `vence_em`: lança e confirma num pedido só.
     #[serde(default)]
     pago: bool,
 }
@@ -371,7 +371,13 @@ pub async fn lanca(
         } else {
             None
         };
-        credito::quita(&mut tx, &s, &l, &Confirmar { versao: l.versao, forma, taxa, valor: None }).await?;
+        credito::quita(
+            &mut tx,
+            &s,
+            &l,
+            &Confirmar { versao: l.versao, forma, taxa, valor: None, dia: Some(n.vence_em) },
+        )
+        .await?;
     }
     let itens =
         sqlx::query_as::<_, Lancamento>(concat!(colunas!(), "where l.id = any($2) order by l.parcela"))
@@ -392,11 +398,13 @@ pub struct Confirmar {
     /// Quanto entrou de verdade. Sem isto, a conta inteira. Menos: o resto fica numa conta aberta. Mais: a sobra é crédito
     /// da pessoa.
     pub valor: Option<i64>,
+    /// O dia em que o dinheiro entrou ou saiu, quando não foi hoje.
+    pub dia: Option<Dia>,
 }
 
 impl Confirmar {
     pub fn nova(versao: i32, forma: String, taxa: i64) -> Self {
-        Self { versao, forma, taxa: Some(taxa), valor: None }
+        Self { versao, forma, taxa: Some(taxa), valor: None, dia: None }
     }
     pub fn e_pix(&self) -> bool {
         self.forma == "pix"
@@ -409,7 +417,7 @@ impl Confirmar {
         if self.valor.is_some_and(|v| !(1..=TETO).contains(&v)) {
             return Err(Erro::invalido("valor_invalido", "Diga quanto entrou."));
         }
-        Ok(())
+        confere_dia(self.dia)
     }
 }
 
@@ -460,7 +468,7 @@ pub async fn confirma_em(
             "with m as (update lancamentos set situacao = 'confirmado', forma = $5, taxa = $6, confirmado_em = now(), \
                           confirmado_por = $2, dia = coalesce($8, (now() at time zone $7)::date), versao = versao + 1 \
                         where id = $3 and versao = $4 and situacao = 'previsto' \
-                        returning id, versao, jsonb_build_object('valor', valor, 'taxa', taxa, 'forma', forma) as detalhe)",
+                        returning id, versao, jsonb_build_object('valor', valor, 'taxa', taxa, 'forma', forma, 'dia', dia) as detalhe)",
             com_historico!("confirmou", "caixa")
         ),
         s,
@@ -481,6 +489,7 @@ pub async fn confirma_em(
             // Pago a menos, a conta mudou duas vezes: encolheu e entrou.
             && (l.versao == c.versao + 1 || c.valor == Some(l.valor) && l.versao == c.versao + 2)
             && l.confirmado_por == Some(s.usuario)
+            && dia.is_none_or(|d| d == l.dia)
             && (l.forma.as_deref(), l.taxa) == (Some(c.forma.as_str()), c.taxa.unwrap_or(0));
         // O banco confirmou enquanto a pessoa olhava: é o mesmo dinheiro, e não há o que corrigir.
         let foi_o_banco = l.situacao == "confirmado" && l.pelo_banco && c.forma == "pix";

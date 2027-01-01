@@ -41,7 +41,7 @@ pub async fn sinais(tx: &mut nucleo::banco::Tx) -> nucleo::Resposta<Vec<Sinal>> 
                     "Em Assinaturas, pare de cobrar, ou diga que está certo assim.",
                 )
             };
-            Sinal { chave: clinica.to_string(), ..sinal("dinheiro_sem_par", titulo, texto) }
+            Sinal { chave: format!("{clinica}/{o_que}"), ..sinal("dinheiro_sem_par", titulo, texto) }
         })
         .collect();
     let p = porta(tx, false).await?;
@@ -54,7 +54,10 @@ pub async fn sinais(tx: &mut nucleo::banco::Tx) -> nucleo::Resposta<Vec<Sinal>> 
                 p.sem_pagar
             ),
         };
-        v.push(sinal("porta_parada", "Quem chega pelo site cai no pedido de acesso", texto));
+        v.push(Sinal {
+            chave: porque.into(),
+            ..sinal("porta_parada", "Quem chega pelo site cai no pedido de acesso", texto)
+        });
     }
     Ok(v)
 }

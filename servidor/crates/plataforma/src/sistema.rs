@@ -9,7 +9,7 @@ use std::{
 
 use axum::{Json, extract::State};
 use nucleo::{
-    App, Resposta,
+    App, Erro, Resposta,
     banco::Tx,
     medidas::{Acessos, Minuto, Rota},
 };
@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use crate::{
     Casa,
-    alertas::{self, Regras, Sinal, sinal},
+    alertas::{self, Regras, Sinal, grau, sinal},
     assinatura, chamados, correio,
     quem::Quem,
     saude, senhas, tropecos,
@@ -106,6 +106,7 @@ async fn minuto_a_minuto(casa: &Casa) {
             )
             .await;
             anda("Apagar medida antiga", 3600, "não deu para limpar as medidas antigas", limpa(casa)).await;
+            anda("Fechar os feriados", 3600, "os feriados não fecharam", feriados(casa)).await;
         }
         anda("Conferir os alertas", 60, "não deu para conferir os alertas", alertas::confere(casa)).await;
         n = n.wrapping_add(1);
@@ -148,6 +149,11 @@ pub async fn bate_ja(app: &App) -> Resposta<()> {
 #[doc(hidden)]
 pub async fn limpa_ja(app: &App) -> Resposta<()> {
     limpa(&Casa::nova(app)).await
+}
+/// Os feriados do ano que virou, já. Para os testes não esperarem o relógio.
+#[doc(hidden)]
+pub async fn feriados_ja(app: &App) -> Resposta<()> {
+    feriados(&Casa::nova(app)).await
 }
 /// O que cada minuto confere, já. Para os testes não esperarem o relógio.
 #[doc(hidden)]
@@ -357,6 +363,15 @@ async fn limpa(casa: &Casa) -> Resposta<()> {
     falhou.map_or(Ok(()), |e| Err(e.into()))
 }
 
+/// Os feriados nacionais deste ano e do próximo, fechados na agenda de quem ainda não os tem. Ver `feriados_de_cada_ano`.
+async fn feriados(casa: &Casa) -> Resposta<()> {
+    let faltou: i32 = sqlx::query_scalar("select feriados_de_cada_ano(now())").fetch_one(&casa.banco).await?;
+    if faltou > 0 {
+        return Err(Erro::Interno(format!("{faltou} clínicas ficaram sem")));
+    }
+    Ok(())
+}
+
 /// Fecha hoje e ontem. Buraco de mais de dois minutos sem nenhum servidor dando notícia é tempo fora do ar.
 async fn fecha_dias(casa: &Casa) -> Resposta<()> {
     sqlx::query(
@@ -481,45 +496,77 @@ fn dos_servidores(l: &[Servidor], ultimos: &[Trecho], r: &Regras) -> Vec<Sinal> 
     let soma = |f: fn(&Trecho) -> i64| ultimos.iter().map(f).sum::<i64>();
     let (pedidos, falhas, recusas) = (soma(|t| t.pedidos), soma(|t| t.falhas), soma(|t| t.recusas));
     if recusas >= r.limite("lotacao") {
-        v.push(sinal(
-            "lotacao",
-            "Teve gente recusada por lotação",
-            format!("{recusas} pedidos nos últimos 15 minutos. Falta máquina para este movimento."),
-        ));
+        v.push(Sinal {
+            grau: grau(recusas, r.limite("lotacao")),
+            ..sinal(
+                "lotacao",
+                "Teve gente recusada por lotação",
+                format!("{recusas} pedidos nos últimos 15 minutos. Falta máquina para este movimento."),
+            )
+        });
     }
     // Uma falha solta é defeito para consertar; muitas são incêndio.
     if falhas >= 5 && falhas * 100 >= pedidos * r.limite("falhas") {
-        v.push(sinal(
-            "falhas",
-            "Muitos pedidos falhando",
-            format!("{falhas} de {pedidos} nos últimos 15 minutos. Em Erros está o que falhou."),
-        ));
+        v.push(Sinal {
+            grau: grau(falhas * 100 / pedidos.max(1), r.limite("falhas")),
+            ..sinal(
+                "falhas",
+                "Muitos pedidos falhando",
+                format!("{falhas} de {pedidos} nos últimos 15 minutos. Em Erros está o que falhou."),
+            )
+        });
     }
     let lento = ultimos.iter().map(|t| i64::from(t.p95_ms)).min().unwrap_or(0);
     if pedidos >= 50 && ultimos.len() >= 2 && lento >= r.limite("lentidao") {
-        v.push(sinal(
-            "lentidao",
-            "O sistema está lento",
-            format!(
-                "Faz 15 minutos que uma de cada vinte respostas passa de {lento} ms. Em Rotas está qual."
-            ),
-        ));
+        v.push(Sinal {
+            grau: grau(lento, r.limite("lentidao")),
+            ..sinal(
+                "lentidao",
+                "O sistema está lento",
+                format!(
+                    "Faz 15 minutos que uma de cada vinte respostas passa de {lento} ms. Em Rotas está qual."
+                ),
+            )
+        });
     }
     v
+}
+
+/// O nome do problema, sem o que muda de uma olhada para outra: o que vem depois dos dois pontos e os números soltos. "disco
+/// com 86% em uso" e "disco com 87% em uso" são o mesmo; `silvea1` e `silvea2`, não.
+fn qual_problema(texto: &str) -> String {
+    let mut antes = ' ';
+    texto
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|&c| {
+            let numero = c.is_ascii_digit() && !antes.is_alphanumeric();
+            if !numero {
+                antes = c;
+            }
+            !numero
+        })
+        .take(80)
+        .collect()
 }
 
 fn das_copias(marcas: &[Marca], b: &Banco, agora: OffsetDateTime, r: &Regras) -> Vec<Sinal> {
     let mut v = vec![];
     let idade = |n: &str| marcas.iter().find(|m| m.nome == n).map(|m| ((agora - m.em).whole_hours(), m));
     match idade("copia") {
-        Some((h, _)) if h > r.limite("copia_atrasada") => v.push(sinal(
-            "copia_atrasada",
-            "Sem cópia nova fora da máquina",
-            format!(
-                "A última saiu há {h} {}. Toda noite deveria sair uma.",
-                crate::saude::plural(h, "hora", "horas")
-            ),
-        )),
+        Some((h, _)) if h > r.limite("copia_atrasada") => v.push(Sinal {
+            grau: grau(h, r.limite("copia_atrasada")),
+            ..sinal(
+                "copia_atrasada",
+                "Sem cópia nova fora da máquina",
+                format!(
+                    "A última saiu há {h} {}. Toda noite deveria sair uma.",
+                    crate::saude::plural(h, "hora", "horas")
+                ),
+            )
+        }),
         _ => {}
     }
     if b.parada {
@@ -552,7 +599,10 @@ fn das_copias(marcas: &[Marca], b: &Banco, agora: OffsetDateTime, r: &Regras) ->
             ),
         )),
         Some((_, m)) if !m.certo => {
-            v.push(sinal("vigia_achou", "A vigia achou um problema", m.detalhe.clone().unwrap_or_default()));
+            v.extend(m.detalhe.as_deref().unwrap_or("Ela não disse o quê.").split("; ").map(|t| Sinal {
+                chave: qual_problema(t),
+                ..sinal("vigia_achou", "A vigia achou um problema", t)
+            }));
         }
         Some((_, Marca { numero: Some(n), .. })) if i64::from(*n) >= r.limite("disco") => {
             v.push(sinal("disco", format!("Disco com {n}% em uso"), "Cheio, o banco para de gravar."));
@@ -852,6 +902,28 @@ mod testes {
         let v = das_copias(&mal, &b(true), agora, &r);
         assert_eq!(v.len(), 4, "{v:?}");
         assert_eq!(v[3].texto, "silvea2 está fora do ar");
+    }
+
+    #[test]
+    fn cada_problema_da_vigia_e_um_e_o_numero_nao_faz_outro() {
+        let (agora, r) = (OffsetDateTime::now_utc(), Regras::default());
+        let acha = |detalhe: &str| {
+            let m = Marca {
+                nome: "vigia".into(),
+                em: agora,
+                certo: false,
+                detalhe: Some(detalhe.into()),
+                numero: Some(86),
+            };
+            let b = Banco { tamanho_mb: 1, abertas: 3, cabem: 60, cresceu: true, parada: false };
+            das_copias(&[m], &b, agora, &r).into_iter().map(|s| s.chave).collect::<Vec<_>>()
+        };
+        let dois = acha("disco com 86% em uso; silvea2 está fora do ar");
+        assert_eq!(dois.len(), 2, "{dois:?}");
+        assert_eq!(acha("disco com 87% em uso; silvea2 está fora do ar: exited"), dois);
+        assert_ne!(acha("silvea1 está fora do ar"), acha("silvea2 está fora do ar"));
+        assert_eq!(acha("a reserva está atrasada: 75s"), acha("a reserva está atrasada: 300 MB"));
+        assert!(acha(&"ç".repeat(300))[0].chars().count() <= 80);
     }
 
     #[test]

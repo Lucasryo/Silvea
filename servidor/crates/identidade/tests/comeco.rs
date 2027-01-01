@@ -212,3 +212,62 @@ async fn o_link_da_carta_para_so_as_cartas_daquela_clinica(dono: PgPool) {
     .unwrap();
     assert_eq!(querem, [true, false], "a vizinha continua recebendo");
 }
+
+/// Quem atende com CPF tem documento, e o papel dela está completo com o endereço.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cpf_de_quem_atende_sozinho_completa_o_papel(dono: PgPool) {
+    let b = banca(dono).await;
+    abriu(&b, 0, 1).await;
+    let c = b.casas[0].id;
+    let completo = async || b.pede(0, Gerencia, "GET", AQUI, None).await.1["fatos"]["papel_completo"].clone();
+    roda(&b, &format!("update clinicas set endereco = 'Rua das Acácias, 120', cnpj = null where id = '{c}'"))
+        .await;
+    assert_eq!(completo().await, json!(false), "sem documento nenhum, falta");
+    roda(
+        &b,
+        &format!(
+            "insert into clinica_ficha (clinica_id, cpf) values ('{c}', '52998224725') \
+             on conflict (clinica_id) do update set cpf = excluded.cpf"
+        ),
+    )
+    .await;
+    assert_eq!(completo().await, json!(true));
+    roda(&b, &format!("update clinicas set endereco = '  ' where id = '{c}'")).await;
+    assert_eq!(completo().await, json!(false), "sem endereço, falta");
+}
+
+/// A primeira consulta por convênio deixa uma guia esperando, e isto se diz até a clínica tratar de uma.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_primeira_guia_aparece_ate_ser_digitada_e_so_na_propria_clinica(dono: PgPool) {
+    let b = banca(dono).await;
+    for n in 0..2 {
+        abriu(&b, n, 2).await;
+    }
+    let guia_de = async |n, quem| b.pede(n, quem, "GET", AQUI, None).await.1["fatos"]["guia_de"].clone();
+    assert_eq!(guia_de(0, Gerencia).await, Value::Null);
+    let k = &b.casas[0];
+    let (c, u) = (k.id, k.pessoas[&Gerencia].id);
+    roda(&b, &format!(
+        "insert into convenios (clinica_id, id, nome) values ('{c}', '0192a000-0000-7000-8000-0000000000c1', 'Saúde Serrana'); \
+         insert into procedimentos (clinica_id, id, nome, preco) values ('{c}', '0192a000-0000-7000-8000-0000000000e1', 'Consulta', 12000); \
+         insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, convenio_id, dia, valor) \
+           select '{c}', '0192a000-0000-7000-8000-0000000000d1', (select id from profissionais where clinica_id = '{c}' limit 1), \
+             (select id from pacientes where clinica_id = '{c}' limit 1), '0192a000-0000-7000-8000-0000000000e1', \
+             '0192a000-0000-7000-8000-0000000000c1', current_date, 12000")).await;
+    assert_eq!(guia_de(0, Gerencia).await, json!("0192a000-0000-7000-8000-0000000000c1"));
+    assert_eq!(guia_de(0, Profissional).await, Value::Null, "quem não vê guia não ouve dela");
+    assert_eq!(guia_de(1, Gerencia).await, Value::Null, "a da vizinha não conta");
+    assert_eq!(
+        b.pede(0, Gerencia, "POST", "/primeiros-passos/visto", Some(json!({ "dica": "guia" }))).await.0,
+        S::NO_CONTENT
+    );
+    roda(
+        &b,
+        &format!(
+            "insert into guias (clinica_id, id, producao_id, digitada_em, digitada_por) \
+           values ('{c}', gen_random_uuid(), '0192a000-0000-7000-8000-0000000000d1', now(), '{u}')"
+        ),
+    )
+    .await;
+    assert_eq!(guia_de(0, Gerencia).await, Value::Null, "tratou de uma, já sabe");
+}

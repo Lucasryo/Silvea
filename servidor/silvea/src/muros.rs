@@ -11,6 +11,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::Path,
+    time::Duration,
 };
 
 use apoio::Banca;
@@ -21,6 +22,8 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::rotas::todas;
+
+mod peso;
 
 /// Um id que não é de ninguém: a recusa vem do muro, não de o alvo não existir.
 const NINGUEM: &str = "00000000-0000-0000-0000-000000000000";
@@ -408,10 +411,8 @@ fn corpo(metodo: &str, caminho: &str) -> Option<Value> {
     (metodo != "GET").then(|| pedido_certo(caminho).unwrap_or_else(|| json!({ "versao": 0 })))
 }
 
-#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-async fn todas_as_rotas_tem_muro(dono: PgPool) {
-    let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
-    // A casa 0 atende de tudo, com tudo ligado, para nenhuma recusa ser só de módulo desligado.
+/// A casa 0 atende de tudo, com tudo ligado, para nenhuma recusa ser só de módulo desligado.
+async fn tudo_ligado(b: &Banca) {
     b.atende(&[
         "medica",
         "odonto",
@@ -437,6 +438,12 @@ async fn todas_as_rotas_tem_muro(dono: PgPool) {
         .unwrap();
     }
     b.app.esquece_modulos(b.casas[0].id).await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn todas_as_rotas_tem_muro(dono: PgPool) {
+    let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+    tudo_ligado(&b).await;
     // Uma pessoa sem papel nenhum na casa 0: tudo o que o cargo daria foi tirado.
     let sem = b.casas[0].pessoas[&Cargo::Recepcao].token.clone();
     sqlx::query("update usuarios set permissoes_menos = (1::bigint << 40) - 1 where id = $1")
@@ -536,6 +543,89 @@ fn a_permissao_de_cada_rota_e_a_escrita() {
         sobra.is_empty() && falta.is_empty(),
         "a permissão destas rotas não é a escrita em permissoes-das-rotas.txt\nno arquivo: {sobra:#?}\nno código: {falta:#?}"
     );
+}
+
+/// Enquanto falta a pessoa dizer que é ela, nenhuma rota do prontuário abre, para ler nem para escrever. Quais são, quem diz
+/// é a permissão escrita de cada rota: rota clínica nova entra aqui sozinha. A agenda e o cadastro seguem abertos.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn com_a_prova_pendente_o_prontuario_espera_e_o_resto_segue(dono: PgPool) {
+    let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+    tudo_ligado(&b).await;
+    let p = &b.casas[0].pessoas[&Cargo::Profissional];
+    sqlx::query("update usuarios set permissoes_mais = (1::bigint << 35) - 1 where id = $1")
+        .bind(p.id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    b.app.esquece_pessoa(b.casas[0].id, p.id).await;
+    let cookie = format!("silvea_sessao={}", p.token);
+    let pede = async |metodo: &str, caminho: &str| {
+        let (url, corpo) = (endereco(caminho), corpo(metodo, caminho));
+        let pedido = b.pede_cru(b.casas[0].slug, Some(&cookie), metodo, &url, corpo);
+        // O que fica aberto, contando o que muda, não termina: abriu, e não pediu nada.
+        match tokio::time::timeout(Duration::from_secs(5), pedido).await {
+            Ok((st, _, v)) => (st, v["erro"]["codigo"].as_str().unwrap_or_default() == "prove_que_e_voce"),
+            Err(_) => (StatusCode::OK, false),
+        }
+    };
+    let clinica: Vec<&str> = nucleo::Permissao::TODAS
+        .iter()
+        .filter(|x| nucleo::sessao::CLINICAS.tem(**x))
+        .map(|x| x.nome())
+        .collect();
+    let rotas: Vec<(&str, &str, bool, bool)> = include_str!("permissoes-das-rotas.txt")
+        .lines()
+        .map(|l| {
+            let (rota, quais) = l.split_once(": ").unwrap();
+            let (metodo, caminho) = rota.split_once(' ').unwrap();
+            let do_prontuario = |x: &str| clinica.contains(&x);
+            (metodo, caminho, quais.split(' ').all(do_prontuario), quais.split(' ').any(do_prontuario))
+        })
+        .collect();
+    assert!(rotas.iter().filter(|r| r.2).count() > 150, "poucas rotas do prontuário");
+
+    for (metodo, caminho, so, _) in rotas.iter().filter(|r| r.0 == "GET") {
+        assert!(!pede(metodo, caminho).await.1, "sem nada pendente, {caminho} ({so}) pediu a prova");
+    }
+    sqlx::query("insert into provas_pendentes (clinica_id, usuario_id, dada_por) values ($1, $2, $3)")
+        .bind(b.casas[0].id)
+        .bind(p.id)
+        .bind(b.casas[0].pessoas[&Cargo::Gerencia].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    b.app.esquece_pessoa(b.casas[0].id, p.id).await;
+    let (mut furos, mut pediram) = (vec![], 0);
+    for (metodo, caminho, so, alguma) in rotas {
+        // O que não é do prontuário só se lê: gravar com tudo liberado mudaria a casa no meio da conta.
+        if !so && (alguma || metodo != "GET") {
+            continue;
+        }
+        let (st, pediu) = pede(metodo, caminho).await;
+        pediram += usize::from(pediu);
+        // Corpo incompleto e endereço torto se recusam antes de olhar quem pede: ali basta que não abra.
+        if pediu && !so || so && (st.is_success() || st.is_server_error()) {
+            furos.push(format!("{metodo} {caminho} -> {st}"));
+        }
+    }
+    assert!(pediram > 100, "só {pediram} rotas pediram a prova");
+    assert!(furos.is_empty(), "{} furos:\n{}", furos.len(), furos.join("\n"));
+}
+
+/// Quem não cuida da equipe não lê, nem pela volta, o que mudou na ficha de quem atende.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_volta_da_ficha_de_quem_atende_e_de_quem_cuida_da_equipe(dono: PgPool) {
+    let b = Banca::nova_com(dono, |app| todas(app, "/nao-existe", Ia::nova(None, None))).await;
+    let c = &b.casas[0];
+    let rota = format!("/api/v1/profissionais/{}/ficha", c.profissional);
+    let muda = json!({ "versao": 0, "telefone": "11987654321" });
+    assert_eq!(b.pede(0, Cargo::Gerencia, "PATCH", &rota, Some(muda)).await.0, StatusCode::OK);
+    let volta = format!("/api/v1/passos/{}/desfazer", b.passo(0).await);
+    assert_eq!(b.pede(0, Cargo::Gerencia, "GET", &volta, None).await.0, StatusCode::OK);
+    for quem in [Cargo::Recepcao, Cargo::Financeiro] {
+        let (st, v) = b.pede(0, quem, "GET", &volta, None).await;
+        assert!(st.is_client_error() && !v.to_string().contains("Ficha"), "{quem:?}: {v}");
+    }
 }
 
 /// Chave de fora leva a clínica junto: senão um id da vizinha, aceito no corpo de um pedido, ficaria gravado na nossa linha.

@@ -1,15 +1,19 @@
 //! O que não é planilha vira planilha: JSON, XML, contatos (VCF), calendário (ICS) e a tabela em HTML que muito sistema
 //! antigo salva com nome de Excel. Daqui para a frente tudo é linha e coluna, e uma regra só serve para todos.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    borrow::Cow,
+    collections::{HashMap, HashSet},
+    fmt,
+};
 
-use ::planilha::{Pedaco, atributo, percorre};
+use ::planilha::{Juntos, LINHA_MAX, MUDANCA, Pedaco, Raso, atributo, corta, linha_grande, percorre, raso};
 use nucleo::{Erro, Resposta};
 use serde::{
-    Deserialize, Deserializer,
-    de::{MapAccess, Visitor},
+    Deserializer,
+    de::{IgnoredAny, MapAccess, SeqAccess, Visitor},
 };
-use serde_json::{Map, Value, value::RawValue};
+use serde_json::{Value, value::RawValue};
 use time::{Date, Duration, Month, PrimitiveDateTime, Weekday, macros::format_description};
 
 use super::super::entende::limpo;
@@ -26,7 +30,18 @@ const LISTAS_MAX: usize = 300;
 /// 60 bytes por compromisso se abre em 750 linhas cada.
 const CELULAS_MAX: usize = 4_000_000;
 const LETRAS_MAX: usize = 128 << 20;
+/// As listas já montadas e o arquivo que está sendo lido, juntos.
+const JUNTO_MAX: usize = 160 << 20;
+/// Campos de um registro ou de uma folha de rosto. Há exportação que guarda cada paciente num campo com o código dele.
+const CAMPOS_MAX: usize = 300_000;
+/// Letras no nome de uma coluna.
+const NOME_MAX: usize = 200;
 const FONES_MAX: usize = 20;
+/// Compromissos de um calendário que foram mudados sozinhos, e datas tiradas de um só.
+const MUDADOS_MAX: usize = 200_000;
+const TIRADOS_MAX: usize = 5000;
+/// Linha de contato ou de calendário. O que passa disto é foto escrita em letras, que não entra.
+const DOBRA_MAX: usize = 2 << 20;
 
 fn cresce_demais() -> Erro {
     Erro::invalido("arquivo_grande", "O arquivo cresce demais quando se abre. Divida em partes.")
@@ -56,7 +71,9 @@ pub struct Monte {
     pub nome: String,
     pub colunas: Vec<String>,
     onde: HashMap<String, usize>,
-    pub linhas: Vec<Vec<String>>,
+    celulas: Juntos,
+    /// Em que célula cada linha começa.
+    linhas: Vec<u32>,
 }
 
 #[derive(Default)]
@@ -71,66 +88,266 @@ struct Gasto {
 
 type Par = (String, String);
 
+fn encolhe(k: &str) -> String {
+    k.chars().take(NOME_MAX).collect()
+}
+
 impl Monte {
-    fn poe(&mut self, pares: Vec<Par>, g: &mut Gasto) -> Resposta<()> {
-        let mut l = vec![String::new(); self.colunas.len()];
-        g.letras += pares.iter().map(|p| p.1.len()).sum::<usize>();
+    fn poe(&mut self, pares: &[Par], g: &mut Gasto) -> Resposta<()> {
+        let mut l = vec![""; self.colunas.len()];
         for (k, v) in pares {
-            let i = *self.onde.entry(k.clone()).or_insert_with(|| {
-                self.colunas.push(k);
+            let i = *self.onde.entry(encolhe(k)).or_insert_with_key(|k| {
+                self.colunas.push(k.clone());
                 self.colunas.len() - 1
             });
             if l.len() <= i {
-                l.resize(i + 1, String::new());
+                l.resize(i + 1, "");
             }
             l[i] = v;
         }
+        let letras: usize = l.iter().map(|v| v.len()).sum();
+        g.letras += letras;
         g.celulas += l.len() + 1;
         if self.colunas.len() > COLUNAS_MAX {
             return Err(torto("há colunas demais"));
         }
+        if letras > LINHA_MAX {
+            return Err(linha_grande());
+        }
         if g.celulas > CELULAS_MAX || g.letras > LETRAS_MAX {
             return Err(cresce_demais());
         }
-        self.linhas.push(l);
+        self.linhas.push(u32::try_from(self.celulas.len()).unwrap_or(u32::MAX));
+        for v in l {
+            self.celulas.poe(v, LETRAS_MAX);
+        }
         Ok(())
+    }
+
+    fn volta(&mut self, linhas: usize, colunas: usize) {
+        if let Some(c) = self.linhas.get(linhas) {
+            self.celulas.volta(*c as usize);
+        }
+        self.linhas.truncate(linhas);
+        self.colunas.truncate(colunas);
+        self.onde.retain(|_, i| *i < colunas);
+    }
+
+    /// As linhas, uma por vez: juntas elas ocupariam várias vezes o que ocupam aqui.
+    pub fn linhas(&self) -> impl Iterator<Item = Vec<String>> + '_ {
+        (0..self.linhas.len()).map(|i| {
+            let fim = self.linhas.get(i + 1).map_or(self.celulas.len(), |f| *f as usize);
+            (self.linhas[i] as usize..fim).filter_map(|c| self.celulas.get(c)).map(str::to_owned).collect()
+        })
     }
 }
 
+/// Um valor do arquivo ainda por abrir: quem lê só abre um nível por vez, e nunca um registro inteiro com tudo que há
+/// dentro. Um paciente sozinho pode trazer milhões de itens.
+#[derive(Clone)]
+enum Valor<'a> {
+    Json(&'a str),
+    /// Um elemento, da etiqueta que abre à que fecha.
+    Xml(&'a str),
+    /// O arquivo XML inteiro.
+    Raiz(&'a str),
+    /// Elementos com o mesmo nome dentro do mesmo pai: onde cada um está.
+    Varios(Option<String>, &'a str, Vec<(u32, u32)>),
+    Solto(String),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Cara {
+    Lista,
+    Objeto,
+    Escrito,
+    Nada,
+}
+
+type Campos<'a> = Vec<(Cow<'a, str>, Valor<'a>)>;
+
+impl<'a> Valor<'a> {
+    fn cara(&self) -> Resposta<Cara> {
+        Ok(match self {
+            Self::Json(t) => match t.as_bytes().first() {
+                Some(b'[') => Cara::Lista,
+                Some(b'{') => Cara::Objeto,
+                Some(b'n') | None => Cara::Nada,
+                _ => Cara::Escrito,
+            },
+            Self::Xml(t) => {
+                let mut cara = Cara::Escrito;
+                raso(t, false, |r| {
+                    if !matches!(r, Raso::Texto(_)) {
+                        cara = Cara::Objeto;
+                    }
+                    Ok(cara == Cara::Escrito)
+                })?;
+                cara
+            }
+            Self::Raiz(_) => Cara::Objeto,
+            Self::Varios(..) => Cara::Lista,
+            Self::Solto(_) => Cara::Escrito,
+        })
+    }
+
+    /// O que está escrito, quando não é lista nem registro.
+    fn escrito(&self) -> Resposta<Option<String>> {
+        if self.cara()? != Cara::Escrito {
+            return Ok(None);
+        }
+        let t = match self {
+            Self::Json(t) => match serde_json::from_str(t).map_err(|_| quebrado())? {
+                Value::String(t) => t,
+                Value::Number(n) => n.to_string().replace('.', ","),
+                Value::Bool(b) => if b { "sim" } else { "não" }.to_owned(),
+                _ => return Ok(None),
+            },
+            Self::Xml(t) => {
+                let mut s = String::new();
+                raso(t, false, |r| {
+                    if let Raso::Texto(t) = r {
+                        s.push_str(&t);
+                    }
+                    Ok(true)
+                })?;
+                s
+            }
+            Self::Solto(t) => t.clone(),
+            _ => return Ok(None),
+        };
+        Ok(Some(corta(t.trim(), MUDANCA)))
+    }
+
+    /// Cada item da lista.
+    fn cada(&self, mut f: impl FnMut(Self) -> Resposta<()>) -> Resposta<()> {
+        match self {
+            Self::Json(t) => {
+                let mut parou = None;
+                let r = serde_json::Deserializer::from_str(t)
+                    .deserialize_seq(Itens(|i| f(Self::Json(i)).map_err(|e| parou = Some(e)).is_ok()));
+                match parou {
+                    Some(e) => Err(e),
+                    None => r.map_err(|_| quebrado()),
+                }
+            }
+            Self::Varios(solto, pai, onde) => {
+                if let Some(t) = solto {
+                    f(Self::Solto(t.clone()))?;
+                }
+                onde.iter()
+                    .filter_map(|(de, ate)| pai.get(*de as usize..*ate as usize))
+                    .try_for_each(|t| f(Self::Xml(t)))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Os campos do registro, na ordem do arquivo.
+    fn campos(&self) -> Resposta<Campos<'a>> {
+        match *self {
+            Self::Json(t) => {
+                let l =
+                    serde_json::Deserializer::from_str(t).deserialize_map(Pares).map_err(|_| quebrado())?;
+                l.ok_or_else(cresce_demais)
+            }
+            Self::Xml(t) => campos_do_xml(t, false),
+            Self::Raiz(t) => campos_do_xml(t, true),
+            _ => Ok(vec![]),
+        }
+    }
+}
+
+/// Atributo e elemento viram campo, elemento repetido vira lista.
+fn campos_do_xml(t: &str, solto: bool) -> Resposta<Campos<'_>> {
+    let mut l: Campos<'_> = vec![];
+    let mut onde: HashMap<String, usize> = HashMap::new();
+    let mut texto = String::new();
+    let lugar = |x: &str| {
+        let de = x.as_ptr() as usize - t.as_ptr() as usize;
+        u32::try_from(de).ok().zip(u32::try_from(de + x.len()).ok()).ok_or_else(cresce_demais)
+    };
+    raso(t, solto, |r| {
+        let (k, v) = match r {
+            Raso::Texto(x) => {
+                texto.push_str(&x);
+                return Ok(true);
+            }
+            Raso::Atributo(k, v) => (k, Valor::Solto(v)),
+            Raso::Filho(k, x) => (k.into_owned(), Valor::Xml(x)),
+        };
+        if let Some(i) = onde.get(&k) {
+            let Valor::Xml(novo) = v else { return Ok(true) };
+            let novo = lugar(novo)?;
+            match &mut l[*i].1 {
+                Valor::Varios(_, _, v) => v.push(novo),
+                outro => {
+                    let v = match outro {
+                        Valor::Xml(x) => Valor::Varios(None, t, vec![lugar(x)?, novo]),
+                        Valor::Solto(x) => Valor::Varios(Some(std::mem::take(x)), t, vec![novo]),
+                        _ => return Ok(true),
+                    };
+                    *outro = v;
+                }
+            }
+            return Ok(true);
+        }
+        if l.len() == CAMPOS_MAX {
+            return Err(cresce_demais());
+        }
+        onde.insert(k.clone(), l.len());
+        l.push((Cow::Owned(k), v));
+        Ok(true)
+    })?;
+    let texto = texto.trim();
+    if !texto.is_empty() && !solto {
+        let v = Valor::Solto(texto.to_owned());
+        match onde.get("valor") {
+            Some(i) => l[*i].1 = v,
+            None => l.push((Cow::Borrowed("valor"), v)),
+        }
+    }
+    Ok(l)
+}
+
 impl Montes {
-    fn poe(&mut self, nome: &str, pares: Vec<Par>) -> Resposta<()> {
+    fn poe(&mut self, nome: &str, pares: &[Par]) -> Resposta<()> {
+        let nome = encolhe(nome);
         let i = self.0.iter().position(|m| m.nome == nome).unwrap_or(self.0.len());
         if i == LISTAS_MAX {
             return Err(torto("há listas demais"));
         }
         if i == self.0.len() {
-            self.0.push(Monte { nome: nome.to_owned(), ..Monte::default() });
+            self.0.push(Monte { nome, ..Monte::default() });
         }
         self.0[i].poe(pares, &mut self.1)
     }
 
-    /// Outra lista com o mesmo nome continua a de antes.
+    /// Antes de montar mais um arquivo: ele fica na memória enquanto as listas crescem.
     ///
     /// # Errors
-    /// `arquivo_grande` quando as duas juntas não cabem.
-    pub fn soma(&mut self, m: Monte) -> Resposta<()> {
-        self.tudo_ou_nada(|t| {
-            m.linhas.into_iter().try_for_each(|l| t.poe(&m.nome, m.colunas.iter().cloned().zip(l).collect()))
-        })
+    /// `arquivo_grande` quando os dois juntos não cabem.
+    pub fn cabe_mais(&self, letras: usize) -> Resposta<()> {
+        if self.1.letras + letras > JUNTO_MAX { Err(cresce_demais()) } else { Ok(()) }
     }
 
-    /// # Errors
-    /// `arquivo_torto` quando a lista passa do tamanho ou do fundo.
-    pub fn abre(&mut self, v: &Value, nome: &str) -> Resposta<()> {
-        self.tudo_ou_nada(|m| m.anda(v, nome, &[], 0))
-    }
-
-    /// O mesmo que abrir o JSON inteiro, com um registro por vez na memória: 60 MB de fichas viravam 600.
+    /// Um registro por vez, e de cada um só o nível que se está lendo.
     ///
     /// # Errors
-    /// `arquivo_torto` quando não é JSON de verdade ou a lista passa do tamanho ou do fundo.
+    /// `arquivo_torto` quando não é JSON de verdade ou a lista passa do tamanho ou do fundo; `arquivo_grande` quando não cabe.
     pub fn abre_json(&mut self, t: &str, nome: &str) -> Resposta<()> {
-        self.tudo_ou_nada(|m| m.desembrulha(t, nome, 0))
+        // Confere o arquivo todo antes, sem guardar nada: o que vem depois confia nele.
+        serde_json::from_str::<IgnoredAny>(t).map_err(|_| quebrado())?;
+        self.tudo_ou_nada(|m| m.anda(&Valor::Json(t.trim()), nome, &[], 0))
+    }
+
+    /// XML no mesmo desenho do JSON.
+    ///
+    /// # Errors
+    /// `planilha_estragada` quando não é XML de verdade, tem entidade inventada ou é fundo demais.
+    pub fn abre_xml(&mut self, t: &str, nome: &str) -> Resposta<()> {
+        confere_xml(t)?;
+        self.tudo_ou_nada(|m| m.anda(&Valor::Raiz(t), nome, &[], 0))
     }
 
     /// O arquivo que para no meio não deixa linha nem coluna para trás: ele é recusado, e os outros do pacote seguem.
@@ -141,115 +358,93 @@ impl Montes {
         if r.is_err() {
             self.0.truncate(antes.len());
             for (m, (linhas, colunas)) in self.0.iter_mut().zip(antes) {
-                m.linhas.truncate(linhas);
-                m.colunas.truncate(colunas);
-                m.onde.retain(|_, i| *i < colunas);
+                m.volta(linhas, colunas);
             }
             (self.1.celulas, self.1.letras) = gasto;
         }
         r
     }
 
-    /// Desce pelas listas e folhas de rosto sem abrir o que há dentro. Do primeiro registro para baixo, é com `anda`.
-    fn desembrulha(&mut self, t: &str, nome: &str, fundo: usize) -> Resposta<()> {
+    fn anda(&mut self, v: &Valor<'_>, nome: &str, herda: &[Par], fundo: usize) -> Resposta<()> {
         if fundo > FUNDO {
             return Err(torto("há listas dentro de listas demais"));
         }
-        if t.starts_with('[') {
-            let l: Vec<&RawValue> = le_json(t)?;
-            for i in l {
-                self.anda(&Value::Array(vec![le_json(i.get())?]), nome, &[], fundo)?;
-            }
-            return Ok(());
-        }
-        if t.starts_with('{') {
-            let Campos(o) = le_json(t)?;
-            let com = |c: &[char]| o.iter().any(|(_, v)| v.get().starts_with(c));
-            let so_embrulho = o.iter().all(|(_, v)| v.get().starts_with(['[', '{', 'n']));
-            // Só interessa o nome dos campos: abrir o valor aqui seria guardar tudo de novo.
-            let gente = || e_gente(&o.iter().map(|(k, _)| (k.clone(), Value::Null)).collect(), nome);
-            if so_embrulho || (fundo == 0 && com(&['[', '{']) && !gente()) {
-                return o.iter().try_for_each(|(k, v)| self.desembrulha(v.get(), k, fundo + 1));
-            }
-        }
-        self.anda(&le_json(t)?, nome, &[], fundo)
-    }
-
-    fn anda(&mut self, v: &Value, nome: &str, herda: &[Par], fundo: usize) -> Resposta<()> {
-        if fundo > FUNDO {
-            return Err(torto("há listas dentro de listas demais"));
-        }
-        match v {
-            Value::Array(l) => {
-                for i in l {
-                    match i {
-                        Value::Array(_) | Value::Object(_) => self.anda(i, nome, herda, fundo + 1)?,
-                        // `"alergias": ["penicilina"]`: a coluna leva o nome da lista.
-                        i => {
-                            if let Some(t) = escrito(i) {
-                                let mut p = herda.to_vec();
-                                p.push((nome.to_owned(), t));
-                                self.poe(nome, p)?;
-                            }
-                        }
-                    }
+        match v.cara()? {
+            Cara::Lista => v.cada(|i| match i.cara()? {
+                Cara::Lista | Cara::Objeto => self.anda(&i, nome, herda, fundo + 1),
+                // `"alergias": ["penicilina"]`: a coluna leva o nome da lista.
+                _ => {
+                    let Some(t) = i.escrito()? else { return Ok(()) };
+                    let mut p = herda.to_vec();
+                    p.push((nome.to_owned(), t));
+                    self.poe(nome, &p)
                 }
-                Ok(())
-            }
-            Value::Object(o) => self.registro(o, nome, herda, fundo),
+            }),
+            Cara::Objeto => self.registro(&v.campos()?, nome, herda, fundo),
             _ => Ok(()),
         }
     }
 
-    fn registro(&mut self, o: &Map<String, Value>, nome: &str, herda: &[Par], fundo: usize) -> Resposta<()> {
-        let tem_listas = o.values().any(|v| v.is_array() || v.is_object());
+    fn registro(&mut self, o: &Campos<'_>, nome: &str, herda: &[Par], fundo: usize) -> Resposta<()> {
+        let caras = o.iter().map(|(_, v)| v.cara()).collect::<Resposta<Vec<_>>>()?;
+        let tem_listas = caras.iter().any(|c| matches!(c, Cara::Lista | Cara::Objeto));
         let gente = e_gente(o, nome);
-        let so_embrulho = !o.values().any(|v| escrito(v).is_some());
+        let so_embrulho = !caras.contains(&Cara::Escrito);
         // `{"versao": 2, "pacientes": [...]}` ou `<pacientes><paciente>`: a folha de rosto não é registro de ninguém.
         if so_embrulho || (fundo == 0 && tem_listas && !gente) {
-            for (k, v) in o {
-                self.anda(v, k, herda, fundo + 1)?;
-            }
-            return Ok(());
+            return o.iter().try_for_each(|(k, v)| self.anda(v, k, herda, fundo + 1));
         }
-        let (mut pares, mut filhos) = (herda.to_vec(), vec![]);
-        for (k, v) in o {
+        let (mut pares, mut filhos) = (herda.to_vec(), Campos::new());
+        let mut letras = 0;
+        let mut poe = |pares: &mut Vec<Par>, k: String, t: String| {
+            letras += t.len();
+            poe_par(pares, k, t);
             if pares.len() > COLUNAS_MAX {
-                return Err(torto("há colunas demais"));
+                Err(torto("há colunas demais"))
+            } else if letras > LINHA_MAX {
+                Err(linha_grande())
+            } else {
+                Ok(())
             }
-            if let Some(t) = escrito(v) {
-                poe_par(&mut pares, k.clone(), t);
-            } else if let Value::Object(d) = v {
-                let chave = limpo(k);
-                let pessoa = matches!(chave.as_str(), "paciente" | "cliente" | "patient");
-                if d.values().all(|x| escrito(x).is_none()) {
-                    filhos.push((k, v));
-                    continue;
-                }
-                for (sub, x) in d {
-                    if pares.len() > COLUNAS_MAX {
-                        return Err(torto("há colunas demais"));
+        };
+        for ((k, v), cara) in o.iter().zip(&caras) {
+            match cara {
+                Cara::Escrito => {
+                    if let Some(t) = v.escrito()? {
+                        poe(&mut pares, encolhe(k), t)?;
                     }
-                    let Some(t) = escrito(x) else {
-                        if !x.is_null() {
-                            filhos.push((sub, x));
-                        }
-                        continue;
-                    };
-                    let c = match (pessoa, limpo(sub).as_str()) {
-                        (true, "id" | "codigo" | "prontuario") => "Código do paciente".into(),
-                        (_, "nome" | "name" | "descricao" | "valor" | "text") => k.clone(),
-                        _ => format!("{k} {sub}"),
-                    };
-                    poe_par(&mut pares, c, t);
                 }
-            } else if v.is_array() {
-                filhos.push((k, v));
+                Cara::Objeto => {
+                    let d = v.campos()?;
+                    let caras = d.iter().map(|(_, v)| v.cara()).collect::<Resposta<Vec<_>>>()?;
+                    if !caras.contains(&Cara::Escrito) {
+                        filhos.push((k.clone(), v.clone()));
+                        continue;
+                    }
+                    let pessoa = matches!(limpo(k).as_str(), "paciente" | "cliente" | "patient");
+                    for ((sub, x), cara) in d.into_iter().zip(caras) {
+                        if cara == Cara::Nada {
+                            continue;
+                        }
+                        let Some(t) = x.escrito()? else {
+                            filhos.push((sub, x));
+                            continue;
+                        };
+                        let c = match (pessoa, limpo(&sub).as_str()) {
+                            (true, "id" | "codigo" | "prontuario") => "Código do paciente".into(),
+                            (_, "nome" | "name" | "descricao" | "valor" | "text") => encolhe(k),
+                            _ => encolhe(&format!("{} {}", encolhe(k), encolhe(&sub))),
+                        };
+                        poe(&mut pares, c, t)?;
+                    }
+                }
+                Cara::Lista => filhos.push((k.clone(), v.clone())),
+                Cara::Nada => {}
             }
         }
         let mut herda = herda.to_vec();
         let acha = |nomes: &[&str]| {
-            o.iter().find(|(k, _)| nomes.contains(&limpo(k).as_str())).and_then(|(_, v)| escrito(v))
+            o.iter().find(|(k, _)| nomes.contains(&limpo(k).as_str())).map_or(Ok(None), |(_, v)| v.escrito())
         };
         if gente {
             herda.clear();
@@ -258,7 +453,7 @@ impl Montes {
                 ("Paciente", &["nome", "nome completo", "name", "paciente"]),
                 ("CPF do paciente", &["cpf"]),
             ] {
-                herda.extend(acha(nomes).map(|v| (c.to_owned(), v)));
+                herda.extend(acha(nomes)?.map(|v| (c.to_owned(), v)));
             }
         } else {
             // O filho sem data nem autor é da mesma hora e da mesma mão que o pai.
@@ -266,43 +461,57 @@ impl Montes {
                 [("Data", &["data", "date", "data hora"][..]), ("Profissional", &["profissional", "medico"])]
             {
                 if !herda.iter().any(|h| h.0 == c) {
-                    herda.extend(acha(nomes).map(|v| (c.to_owned(), v)));
+                    herda.extend(acha(nomes)?.map(|v| (c.to_owned(), v)));
                 }
             }
         }
         let dono = if gente && fundo == 0 { "pacientes" } else { nome };
-        self.poe(dono, pares)?;
-        for (k, v) in filhos {
-            self.anda(v, k, &herda, fundo + 1)?;
+        self.poe(dono, &pares)?;
+        // Os filhos podem ser muitos: o pai já entrou, e sai da memória antes deles.
+        drop(pares);
+        filhos.iter().try_for_each(|(k, v)| self.anda(v, k, &herda, fundo + 1))
+    }
+}
+
+fn quebrado() -> Erro {
+    torto("o JSON está quebrado")
+}
+
+/// Passa pelos itens de uma lista sem guardar nenhum. A função devolve `false` para parar.
+struct Itens<F>(F);
+impl<'de, F: FnMut(&'de str) -> bool> Visitor<'de> for Itens<F> {
+    type Value = ();
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("uma lista")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(mut self, mut l: A) -> Result<(), A::Error> {
+        while let Some(i) = l.next_element::<&RawValue>()? {
+            if !(self.0)(i.get()) {
+                return Err(serde::de::Error::custom("parou"));
+            }
         }
         Ok(())
     }
 }
 
-fn le_json<'a, T: Deserialize<'a>>(t: &'a str) -> Resposta<T> {
-    serde_json::from_str(t).map_err(|_| torto("o JSON está quebrado"))
-}
-
-/// Os campos de um objeto na ordem do arquivo, cada valor ainda por abrir.
-struct Campos<'a>(Vec<(String, &'a RawValue)>);
-
-impl<'de> Deserialize<'de> for Campos<'de> {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V;
-        impl<'de> Visitor<'de> for V {
-            type Value = Campos<'de>;
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("um objeto")
+/// Os campos de um objeto na ordem do arquivo, cada valor ainda por abrir. `None` quando há campos demais.
+struct Pares;
+impl<'de> Visitor<'de> for Pares {
+    type Value = Option<Campos<'de>>;
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("um objeto")
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<Self::Value, A::Error> {
+        let mut l = vec![];
+        while let Some((k, v)) = m.next_entry::<String, &RawValue>()? {
+            if l.len() == CAMPOS_MAX {
+                while m.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+                return Ok(None);
             }
-            fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<Self::Value, A::Error> {
-                let mut l = vec![];
-                while let Some(c) = m.next_entry()? {
-                    l.push(c);
-                }
-                Ok(Campos(l))
-            }
+            let k = if k.len() > NOME_MAX { encolhe(&k) } else { k };
+            l.push((Cow::Owned(k), Valor::Json(v.get())));
         }
-        d.deserialize_map(V)
+        Ok(Some(l))
     }
 }
 
@@ -315,8 +524,8 @@ fn poe_par(p: &mut Vec<Par>, k: String, v: String) {
     }
 }
 
-fn e_gente(o: &Map<String, Value>, nome: &str) -> bool {
-    let tem = |n: &[&str]| o.keys().any(|k| n.contains(&limpo(k).as_str()));
+fn e_gente(o: &Campos<'_>, nome: &str) -> bool {
+    let tem = |n: &[&str]| o.iter().any(|(k, _)| n.contains(&limpo(k).as_str()));
     let nome = limpo(nome);
     tem(&["nome", "nome completo", "name"])
         && (nome.starts_with("paciente")
@@ -324,72 +533,22 @@ fn e_gente(o: &Map<String, Value>, nome: &str) -> bool {
             || tem(&["cpf", "nascimento", "data nascimento", "data de nascimento", "birthdate"]))
 }
 
-fn escrito(v: &Value) -> Option<String> {
-    match v {
-        Value::String(t) => Some(t.trim().to_owned()),
-        Value::Number(n) => Some(n.to_string().replace('.', ",")),
-        Value::Bool(b) => Some(if *b { "sim" } else { "não" }.into()),
-        _ => None,
-    }
-}
-
-/// XML no mesmo desenho do JSON: atributo e elemento viram campo, elemento repetido vira lista.
-///
-/// # Errors
-/// `planilha_estragada` quando não é XML de verdade, tem entidade inventada ou é fundo demais.
-pub fn do_xml(t: &str) -> Resposta<Value> {
-    // Cada nível: nome, campos e o texto solto.
-    let mut pilha: Vec<(String, Map<String, Value>, String)> =
-        vec![(String::new(), Map::new(), String::new())];
+/// Lê o XML inteiro sem guardar nada: diz se fecha, se não é fundo demais e se não traz entidade inventada.
+fn confere_xml(t: &str) -> Resposta<()> {
+    let (mut fundo, mut algum) = (0, false);
     percorre(t.as_bytes(), true, |p| {
         match p {
-            Pedaco::Abre(t) => {
-                if pilha.len() > FUNDO * 2 {
-                    return Err(torto("há elementos dentro de elementos demais"));
-                }
-                let mut campos = Map::new();
-                for a in t.attributes().with_checks(false).flatten().take(100) {
-                    let k = a.key.local_name().as_ref().to_owned();
-                    if let Some(v) = atributo(t, &k).filter(|_| !k.starts_with("xmlns")) {
-                        campos.insert(k, Value::String(v));
-                    }
-                }
-                pilha.push((t.local_name().as_ref().to_owned(), campos, String::new()));
+            Pedaco::Abre(_) if fundo == FUNDO * 2 => {
+                return Err(torto("há elementos dentro de elementos demais"));
             }
-            Pedaco::Texto(t) => {
-                if let Some(u) = pilha.last_mut() {
-                    u.2.push_str(t);
-                }
-            }
-            Pedaco::Fecha(_) => {
-                let Some((nome, mut campos, texto)) = pilha.pop() else {
-                    return Err(torto("o XML não fecha"));
-                };
-                let texto = texto.trim();
-                let v = if campos.is_empty() {
-                    Value::String(texto.to_owned())
-                } else {
-                    if !texto.is_empty() {
-                        campos.insert("valor".into(), Value::String(texto.to_owned()));
-                    }
-                    Value::Object(campos)
-                };
-                let Some(pai) = pilha.last_mut() else { return Err(torto("o XML não fecha")) };
-                match pai.1.get_mut(&nome) {
-                    None => {
-                        pai.1.insert(nome, v);
-                    }
-                    Some(Value::Array(l)) => l.push(v),
-                    Some(outro) => *outro = Value::Array(vec![outro.take(), v]),
-                }
-            }
+            Pedaco::Abre(_) => (fundo, algum) = (fundo + 1, true),
+            Pedaco::Fecha(_) if fundo == 0 => return Err(torto("o XML não fecha")),
+            Pedaco::Fecha(_) => fundo -= 1,
+            Pedaco::Texto(_) => {}
         }
         Ok(true)
     })?;
-    match pilha.pop() {
-        Some((_, raiz, _)) if pilha.is_empty() && !raiz.is_empty() => Ok(Value::Object(raiz)),
-        _ => Err(torto("o XML está pela metade")),
-    }
+    if fundo == 0 && algum { Ok(()) } else { Err(torto("o XML está pela metade")) }
 }
 
 /// O Excel de 2003 em XML, que ainda sai de muito sistema: linhas e células com nome próprio.
@@ -441,7 +600,10 @@ pub fn do_excel_xml(
 /// Onde começa a primeira destas marcas. Para na que achar: procurar cada uma até o fim do arquivo, a cada célula, levaria
 /// horas numa linha de um milhão delas.
 fn primeira(t: &str, marcas: &[&str]) -> Option<usize> {
-    t.match_indices('<').map(|x| x.0).find(|i| marcas.iter().any(|m| t[*i..].starts_with(m)))
+    let igual = |i: usize, m: &str| {
+        t.as_bytes().get(i..i + m.len()).is_some_and(|x| x.eq_ignore_ascii_case(m.as_bytes()))
+    };
+    t.match_indices('<').map(|x| x.0).find(|i| marcas.iter().any(|m| igual(*i, m)))
 }
 
 /// A tabela em HTML com nome de `.xls`.
@@ -449,19 +611,23 @@ fn primeira(t: &str, marcas: &[&str]) -> Option<usize> {
 /// # Errors
 /// O que `f` devolver.
 pub fn do_html(t: &str, f: &mut dyn FnMut(i32, Vec<String>) -> Resposta<()>) -> Resposta<()> {
-    let menor = t.to_ascii_lowercase();
-    let (mut n, mut onde) = (0, 0);
-    while let Some(i) = menor[onde..].find("<tr") {
-        let comeco = onde + i;
-        let fim = menor[comeco + 3..].find("<tr").map_or(menor.len(), |j| comeco + 3 + j);
-        let (mut linha, mut p) = (vec![], comeco);
-        while let Some(c) = primeira(&menor[p..fim], &["<td", "<th"]) {
+    let (mut n, mut onde) = (0, primeira(t, &["<tr"]));
+    while let Some(comeco) = onde {
+        let proxima = primeira(&t[comeco + 3..], &["<tr"]).map(|j| comeco + 3 + j);
+        let fim = proxima.unwrap_or(t.len());
+        let (mut linha, mut p, mut letras) = (vec![], comeco, 0);
+        while let Some(c) = primeira(&t[p..fim], &["<td", "<th"]) {
             let abre = p + c;
-            let Some(dentro) = menor[abre..fim].find('>').map(|j| abre + j + 1) else { break };
+            let Some(dentro) = t[abre..fim].find('>').map(|j| abre + j + 1) else { break };
             let fecha =
-                primeira(&menor[dentro..fim], &["</td", "</th", "<td", "<th"]).map_or(fim, |j| dentro + j);
+                primeira(&t[dentro..fim], &["</td", "</th", "<td", "<th"]).map_or(fim, |j| dentro + j);
             if linha.len() < COLUNAS_MAX {
-                linha.push(sem_html(&t[dentro..fecha]).replace('\n', " "));
+                let v = corta(sem_html(&t[dentro..fecha]).replace('\n', " ").trim(), MUDANCA);
+                letras += v.len();
+                if letras > LINHA_MAX {
+                    return Err(linha_grande());
+                }
+                linha.push(v);
             }
             p = fecha.max(dentro);
         }
@@ -469,7 +635,7 @@ pub fn do_html(t: &str, f: &mut dyn FnMut(i32, Vec<String>) -> Resposta<()>) -> 
         if !linha.is_empty() {
             f(n, linha)?;
         }
-        onde = fim;
+        onde = proxima;
     }
     Ok(())
 }
@@ -696,16 +862,23 @@ pub fn legivel(t: &str) -> String {
     if t.trim_start().starts_with("{\\rtf") { sem_rtf(t) } else { sem_html(t) }
 }
 
-/// Linha comprida quebrada com um espaço na frente volta a ser uma só. Vale para contato e calendário.
-fn desdobra(t: &str) -> Vec<String> {
-    let mut l: Vec<String> = vec![];
-    for x in t.lines() {
-        match (x.strip_prefix([' ', '\t']), l.last_mut()) {
-            (Some(r), Some(u)) => u.push_str(r),
-            _ => l.push(x.to_owned()),
+/// Linha comprida quebrada com um espaço na frente volta a ser uma só. Vale para contato e calendário. No formato antigo
+/// de contato a linha dobra com `=` no fim, e a de foto só acaba com ele.
+fn desdobra(t: &str, com_igual: bool) -> impl Iterator<Item = Cow<'_, str>> {
+    let mut l = t.lines().peekable();
+    std::iter::from_fn(move || {
+        let mut x = Cow::Borrowed(l.next()?);
+        loop {
+            let igual = com_igual && x.ends_with('=') && x.contains("QUOTED-PRINTABLE");
+            let Some(mais) = l.next_if(|p| igual || p.starts_with([' ', '\t'])) else { return Some(x) };
+            if igual {
+                x.to_mut().pop();
+            }
+            if x.len() < DOBRA_MAX {
+                x.to_mut().push_str(if igual { mais } else { &mais[1..] });
+            }
         }
-    }
-    l
+    })
 }
 
 /// `TEL;TYPE=CELL:+55 11...` em nome, parâmetros e valor.
@@ -716,6 +889,9 @@ fn propriedade(l: &str) -> Option<(String, String, String)> {
         *c == ':' && !aspas
     })?;
     let (nome, valor) = (&l[..i.0], &l[i.0 + 1..]);
+    if l.len() > DOBRA_MAX {
+        return None;
+    }
     let (n, p) = nome.split_once(';').unwrap_or((nome, ""));
     // `item1.TEL`: o iPhone agrupa.
     let n = n.rsplit_once('.').map_or(n, |x| x.1);
@@ -748,19 +924,19 @@ fn sem_qp(v: &str) -> String {
 ///
 /// # Errors
 /// `arquivo_grande` quando não cabe na memória.
-pub fn do_vcf(t: &str) -> Resposta<Monte> {
-    let mut g = Gasto::default();
-    let mut m = Monte { nome: "contatos".into(), ..Monte::default() };
+pub fn do_vcf(t: &str, m: &mut Montes) -> Resposta<()> {
+    m.tudo_ou_nada(|m| contatos(t, m))
+}
+
+fn contatos(t: &str, m: &mut Montes) -> Resposta<()> {
     let mut p: Vec<Par> = vec![];
-    // No formato antigo a linha dobra com `=` no fim, e não com espaço.
-    let t = t.replace("=\r\n", "").replace("=\n", "");
-    for l in desdobra(&t) {
+    for l in desdobra(t, true) {
         let Some((n, par, v)) = propriedade(&l) else { continue };
         let v = if par.contains("QUOTED-PRINTABLE") { sem_qp(&v) } else { v };
         let v = solta(&v);
         match n.as_str() {
             "BEGIN" => p = vec![],
-            "END" if !p.is_empty() => m.poe(std::mem::take(&mut p), &mut g)?,
+            "END" if !p.is_empty() => m.poe("contatos", &std::mem::take(&mut p))?,
             "FN" if !v.is_empty() => poe_par(&mut p, "Nome".into(), v),
             "N" if !p.iter().any(|x| x.0 == "Nome") => {
                 let mut x = v.split(';').map(str::trim);
@@ -797,7 +973,7 @@ pub fn do_vcf(t: &str) -> Resposta<Monte> {
             _ => {}
         }
     }
-    Ok(m)
+    Ok(())
 }
 
 /// `19800201` ou `1980-02-01T00:00:00Z`.
@@ -806,7 +982,7 @@ fn dia_junto(v: &str) -> Option<String> {
     (d.len() == 8).then(|| format!("{}-{}-{}", &d[..4], &d[4..6], &d[6..]))
 }
 
-#[derive(Default, Clone)]
+#[derive(Default)]
 struct Evento {
     uid: String,
     comeco: Option<PrimitiveDateTime>,
@@ -839,14 +1015,32 @@ const COLUNAS_ICS: [&str; 11] = [
 ];
 
 /// Calendário do Google, da Apple ou do Outlook. Horário com `Z` está em Greenwich e volta para o relógio da clínica;
-/// `fuso` são os minutos de diferença de hoje.
+/// `fuso` são os minutos de diferença de hoje. Calendário sem nome dentro fica com `arquivo`, que costuma ser o da agenda.
 ///
 /// # Errors
 /// `arquivo_grande` quando os compromissos repetidos não cabem na memória.
-pub fn do_ics(t: &str, fuso: i64, hoje: Date) -> Resposta<Monte> {
-    let mut g = Gasto::default();
-    let mut m = Monte { nome: "agenda".into(), ..Monte::default() };
-    let (mut dono, mut e, mut dentro, mut eventos) = (String::new(), Evento::default(), 0, vec![]);
+pub fn do_ics(t: &str, fuso: i64, hoje: Date, arquivo: &str, m: &mut Montes) -> Resposta<()> {
+    // O nome do calendário e o que foi mudado sozinho podem vir depois do compromisso: uma volta só para achar os dois.
+    let (mut dono, mut mudados) = (String::new(), HashSet::new());
+    eventos(t, fuso, &mut |n| dono = n, &mut |e| {
+        if let Some(q) = e.no_lugar {
+            mudados.insert((e.uid, q));
+        }
+        if mudados.len() > MUDADOS_MAX { Err(cresce_demais()) } else { Ok(()) }
+    })?;
+    if dono.is_empty() {
+        arquivo.clone_into(&mut dono);
+    }
+    m.tudo_ou_nada(|m| eventos(t, fuso, &mut |_| {}, &mut |e| marca(&e, hoje, &dono, &mudados, m)))
+}
+
+fn eventos(
+    t: &str,
+    fuso: i64,
+    nome: &mut dyn FnMut(String),
+    f: &mut dyn FnMut(Evento) -> Resposta<()>,
+) -> Resposta<()> {
+    let (mut e, mut dentro) = (Evento::default(), 0);
     let hora = |par: &str, v: &str| -> Option<(PrimitiveDateTime, bool)> {
         let v = v.trim();
         let d = Date::parse(v.get(..8)?, format_description!("[year][month][day]")).ok()?;
@@ -857,18 +1051,19 @@ pub fn do_ics(t: &str, fuso: i64, hoje: Date) -> Resposta<Monte> {
         let q = PrimitiveDateTime::new(d, h);
         Some((if v.ends_with('Z') { q.checked_add(Duration::minutes(fuso))? } else { q }, false))
     };
-    for l in desdobra(t) {
+    let curta = |v: &str| corta(&solta(v), MUDANCA);
+    for l in desdobra(t, false) {
         let Some((n, par, v)) = propriedade(&l) else { continue };
         match (n.as_str(), dentro) {
             ("BEGIN", 0) if v == "VEVENT" => (e, dentro) = (Evento::default(), 1),
             // Alarme dentro do compromisso tem descrição e duração próprias, que não são dele.
             ("BEGIN", d) if d > 0 => dentro += 1,
             ("END", 1) => {
-                eventos.push(std::mem::take(&mut e));
+                f(std::mem::take(&mut e))?;
                 dentro = 0;
             }
             ("END", d) if d > 1 => dentro -= 1,
-            ("X-WR-CALNAME", _) => dono = solta(&v),
+            ("X-WR-CALNAME", _) => nome(encolhe(&solta(&v))),
             ("DTSTART", 1) => {
                 if let Some((q, todo)) = hora(&par, &v) {
                     (e.comeco, e.o_dia_todo) = (Some(q), todo);
@@ -876,54 +1071,67 @@ pub fn do_ics(t: &str, fuso: i64, hoje: Date) -> Resposta<Monte> {
             }
             ("DTEND", 1) => e.fim = hora(&par, &v).map(|x| x.0),
             ("DURATION", 1) => e.dura = duracao(&v),
-            ("SUMMARY", 1) => e.titulo = solta(&v),
-            ("DESCRIPTION", 1) => e.nota = sem_html(&solta(&v)),
-            ("LOCATION", 1) => e.onde = solta(&v),
+            ("SUMMARY", 1) => e.titulo = curta(&v),
+            ("DESCRIPTION", 1) => e.nota = sem_html(&curta(&v)),
+            ("LOCATION", 1) => e.onde = curta(&v),
             ("STATUS", 1) => e.situacao = v,
-            ("UID", 1) => e.uid = v,
+            ("UID", 1) => e.uid = encolhe(&v),
             ("RRULE", 1) => e.regra = v,
-            ("EXDATE", 1) => e.tirados.extend(v.split(',').filter_map(|x| hora(&par, x)).map(|x| x.0)),
+            ("EXDATE", 1) => {
+                let cabem = TIRADOS_MAX.saturating_sub(e.tirados.len());
+                e.tirados.extend(v.split(',').take(cabem).filter_map(|x| hora(&par, x)).map(|x| x.0));
+            }
             ("RECURRENCE-ID", 1) => e.no_lugar = hora(&par, &v).map(|x| x.0),
-            ("ATTENDEE", 1) => e.convidado.push(v.to_lowercase().replace("mailto:", "")),
+            // Só interessa quando é um convidado só.
+            ("ATTENDEE", 1) if e.convidado.len() < 2 => {
+                e.convidado.push(encolhe(&v.to_lowercase().replace("mailto:", "")));
+            }
             _ => {}
         }
     }
-    let mudados: HashSet<(String, PrimitiveDateTime)> =
-        eventos.iter().filter_map(|e| Some((e.uid.clone(), e.no_lugar?))).collect();
-    for e in eventos {
-        let Some(comeco) = e.comeco else { continue };
-        let minutos = e.dura.or_else(|| e.fim.map(|f| (f - comeco).whole_minutes())).filter(|m| *m > 0);
-        let (quem, tipo) = do_titulo(&e.titulo);
-        let fone = telefone_no_texto(&format!("{} {}", e.titulo, e.nota)).unwrap_or_default();
-        let situacao = match e.situacao.trim() {
-            "CANCELLED" => "Cancelado",
-            "TENTATIVE" => "A confirmar",
-            _ => "",
-        };
-        for q in repete(&e.regra, comeco, hoje) {
-            let trocado = e.no_lugar.is_none() && mudados.contains(&(e.uid.clone(), q));
-            if trocado || e.tirados.contains(&q) {
-                continue;
-            }
-            let hora =
-                if e.o_dia_todo { String::new() } else { format!("{:02}:{:02}", q.hour(), q.minute()) };
-            let v = [
-                q.date().to_string(),
-                hora,
-                minutos.filter(|_| !e.o_dia_todo).map(|m| m.to_string()).unwrap_or_default(),
-                quem.clone(),
-                fone.clone(),
-                e.convidado.first().filter(|_| e.convidado.len() == 1).cloned().unwrap_or_default(),
-                dono.clone(),
-                tipo.clone(),
-                situacao.into(),
-                e.nota.clone(),
-                e.onde.clone(),
-            ];
-            m.poe(COLUNAS_ICS.iter().map(|c| (*c).to_owned()).zip(v).collect(), &mut g)?;
+    Ok(())
+}
+
+/// Cada dia em que o compromisso acontece vira uma linha.
+fn marca(
+    e: &Evento,
+    hoje: Date,
+    dono: &str,
+    mudados: &HashSet<(String, PrimitiveDateTime)>,
+    m: &mut Montes,
+) -> Resposta<()> {
+    let Some(comeco) = e.comeco else { return Ok(()) };
+    let minutos = e.dura.or_else(|| e.fim.map(|f| (f - comeco).whole_minutes())).filter(|m| *m > 0);
+    let (quem, tipo) = do_titulo(&e.titulo);
+    let fone = telefone_no_texto(&format!("{} {}", e.titulo, e.nota)).unwrap_or_default();
+    let situacao = match e.situacao.trim() {
+        "CANCELLED" => "Cancelado",
+        "TENTATIVE" => "A confirmar",
+        _ => "",
+    };
+    for q in repete(&e.regra, comeco, hoje) {
+        let trocado = e.no_lugar.is_none() && mudados.contains(&(e.uid.clone(), q));
+        if trocado || e.tirados.contains(&q) {
+            continue;
         }
+        let hora = if e.o_dia_todo { String::new() } else { format!("{:02}:{:02}", q.hour(), q.minute()) };
+        let v = [
+            q.date().to_string(),
+            hora,
+            minutos.filter(|_| !e.o_dia_todo).map(|m| m.to_string()).unwrap_or_default(),
+            quem.clone(),
+            fone.clone(),
+            e.convidado.first().filter(|_| e.convidado.len() == 1).cloned().unwrap_or_default(),
+            dono.to_owned(),
+            tipo.clone(),
+            situacao.into(),
+            e.nota.clone(),
+            e.onde.clone(),
+        ];
+        let pares: Vec<Par> = COLUNAS_ICS.iter().map(|c| (*c).to_owned()).zip(v).collect();
+        m.poe("agenda", &pares)?;
     }
-    Ok(m)
+    Ok(())
 }
 
 /// `PT1H30M` em minutos.
@@ -963,6 +1171,7 @@ fn repete(regra: &str, comeco: PrimitiveDateTime, hoje: Date) -> Vec<PrimitiveDa
     let dias: Vec<Weekday> = campo("BYDAY")
         .map(|v| {
             v.split(',')
+                .take(64)
                 .filter_map(|d| match d.trim_start_matches(|c: char| !c.is_ascii_alphabetic()) {
                     "MO" => Some(Weekday::Monday),
                     "TU" => Some(Weekday::Tuesday),
@@ -1155,8 +1364,15 @@ mod testes {
 
     fn de(v: &Value, nome: &str) -> Montes {
         let mut m = Montes::default();
-        m.abre(v, nome).unwrap();
+        m.abre_json(&v.to_string(), nome).unwrap();
         m
+    }
+    fn do_xml(t: &str) -> Resposta<Montes> {
+        let mut m = Montes::default();
+        m.abre_xml(t, "arquivo").map(|()| m)
+    }
+    fn linhas(m: &Monte) -> Vec<Vec<String>> {
+        m.linhas().collect()
     }
     fn monte<'a>(m: &'a Montes, n: &str) -> &'a Monte {
         m.0.iter()
@@ -1173,47 +1389,86 @@ mod testes {
         let m = de(&v, "42");
         let p = monte(&m, "pacientes");
         assert_eq!(p.colunas, ["cpf", "endereco cidade", "endereco rua", "id", "nome"]);
-        assert_eq!(p.linhas, [["529.982.247-25", "Santos", "das Flores", "42", "Ana Souza"]]);
+        assert_eq!(linhas(p), [["529.982.247-25", "Santos", "das Flores", "42", "Ana Souza"]]);
         let a = monte(&m, "alergias");
         assert_eq!(a.colunas, ["Código do paciente", "Paciente", "CPF do paciente", "alergias"]);
-        assert_eq!(a.linhas[0][3], "Dipirona");
+        assert_eq!(linhas(a)[0][3], "Dipirona");
         let t = monte(&m, "atendimentos");
-        assert_eq!(t.linhas[0][3..], ["2020-01-02", "Dr. Rui", "Tosse"]);
+        assert_eq!(linhas(t)[0][3..], ["2020-01-02", "Dr. Rui", "Tosse"]);
         // O filho sem data herda a do pai.
         let x = monte(&m, "medidas");
-        assert!(x.linhas[0].contains(&"2020-01-02".to_owned()) && x.linhas[0].contains(&"70,5".to_owned()));
+        assert!(linhas(x)[0].contains(&"2020-01-02".to_owned()) && linhas(x)[0].contains(&"70,5".to_owned()));
         // Fundo demais não derruba.
         let mut fundo = json!([1]);
         for _ in 0..40 {
             fundo = json!([fundo]);
         }
-        assert!(Montes::default().abre(&fundo, "x").is_err());
+        assert!(Montes::default().abre_json(&fundo.to_string(), "x").is_err());
     }
 
-    /// Ler um registro por vez dá a mesma lista que abrir o arquivo inteiro.
+    /// A lista que sai do arquivo, seja qual for o embrulho em volta dela.
     #[test]
-    fn json_aos_poucos_e_igual_ao_inteiro() {
-        for t in [
-            r#"[{"cpf":"1","nome":"Ana","alergias":["Dipirona"]}, {"cpf":"2","nome":"Bia"}, 7, "solto", null, [1]]"#,
-            r#"{"pacientes":[{"id":1,"nome":"Ana","visitas":[{"data":"2020-01-02","texto":"Tosse"}]}],"versao":2}"#,
-            r#"{"dados":{"pacientes":[{"id":1,"nome":"Ana"}]}, "nada": null}"#,
-            r#"{"alergias":["Dipirona"],"cpf":"1","nome":"Ana"}"#,
-            r#"{"a":1,"b":"dois"}"#,
-            r#"{"id":1,"listas":{"a":[1,2],"b":{"c":3}}}"#,
-            "[]",
-            "{}",
-            "3",
+    fn json_em_todo_embrulho() {
+        for (t, sai) in [
+            (
+                r#"[{"cpf":"1","nome":"Ana","alergias":["Dipirona"]}, {"cpf":"2","nome":"Bia"}, 7, "solto", null, [1]]"#,
+                "arquivo:cpf|nome|arquivo/1|Ana/2|Bia/||7/||solto/||1 alergias:Paciente|CPF do paciente|alergias/Ana|1|Dipirona",
+            ),
+            (
+                r#"{"pacientes":[{"id":1,"nome":"Ana","visitas":[{"data":"2020-01-02","texto":"Tosse"}]}],"versao":2}"#,
+                "pacientes:id|nome/1|Ana visitas:Código do paciente|Paciente|data|texto/1|Ana|2020-01-02|Tosse",
+            ),
+            (r#"{"dados":{"pacientes":[{"id":1,"nome":"Ana"}]}, "nada": null}"#, "pacientes:id|nome/1|Ana"),
+            (
+                r#"{"alergias":["Dipirona"],"cpf":"1","nome":"Ana"}"#,
+                "pacientes:cpf|nome/1|Ana alergias:Paciente|CPF do paciente|alergias/Ana|1|Dipirona",
+            ),
+            (r#"{"a":1,"b":"dois"}"#, "arquivo:a|b/1|dois"),
+            (r#"{"id":1,"listas":{"a":[1,2],"b":{"c":3.50}}}"#, "a:a/1/2 b:c/3,5"),
+            (
+                r#"{"dados":{"clinica":"X","pacientes":[{"id":1,"nome":"Ana"}]}}"#,
+                "dados:clinica/X pacientes:id|nome/1|Ana",
+            ),
+            ("[]", ""),
+            ("{}", ""),
+            ("3", ""),
         ] {
-            let mut aos_poucos = Montes::default();
-            aos_poucos.abre_json(t, "arquivo").unwrap();
-            let v = |m: &Montes| -> Vec<_> {
-                m.0.iter().map(|x| (x.nome.clone(), x.colunas.clone(), x.linhas.clone())).collect()
-            };
-            assert_eq!(v(&aos_poucos), v(&de(&serde_json::from_str(t).unwrap(), "arquivo")), "{t}");
+            let mut m = Montes::default();
+            m.abre_json(t, "arquivo").unwrap();
+            let v: Vec<String> =
+                m.0.iter()
+                    .map(|x| {
+                        let l: String = x.linhas().map(|l| format!("/{}", l.join("|"))).collect();
+                        format!("{}:{}{l}", x.nome, x.colunas.join("|"))
+                    })
+                    .collect();
+            assert_eq!(v.join(" "), sai, "{t}");
         }
         for ruim in ["", "[1", "{\"a\":}", "[1] 2", "[{\"a\":1,}]"] {
             assert!(Montes::default().abre_json(ruim, "x").is_err(), "{ruim}");
         }
+    }
+
+    /// Uma pessoa com dois milhões de itens ocupa o mesmo que dois milhões de pessoas: um item por vez.
+    #[test]
+    fn um_registro_enorme_nao_se_abre_inteiro() {
+        let itens = r#"{"a":1},"#.repeat(2_000_000);
+        let t = format!(r#"[{{"id":1,"nome":"Ana","evolucoes":[{itens}{{"a":1}}]}}]"#);
+        let mut m = Montes::default();
+        assert!(m.abre_json(&t, "x").is_err() && m.0.is_empty());
+        let x = format!("<r><p><id>1</id><nome>Ana</nome>{}</p></r>", "<e><a>1</a></e>".repeat(2_100_000));
+        assert!(m.abre_xml(&x, "x").is_err() && m.0.is_empty());
+        // Texto que não cabe numa linha, e nome de coluna que não acaba.
+        let longo = format!(r#"[{{{}"b":1}}]"#, format!(r#""c%":"{}","#, "x".repeat(299_999)).repeat(20));
+        let longo =
+            longo.split('%').enumerate().map(|(i, p)| if i == 0 { p.to_owned() } else { format!("{i}{p}") });
+        assert!(matches!(
+            m.abre_json(&longo.collect::<String>(), "x"),
+            Err(Erro::Invalido { codigo: "linha_grande", .. })
+        ));
+        m.abre_json(&format!(r#"[{{"{}":"{}"}}]"#, "k".repeat(1 << 20), "x".repeat(400_000)), "x").unwrap();
+        assert_eq!(m.0[0].colunas[0].len(), NOME_MAX);
+        assert!(linhas(&m.0[0])[0][0].ends_with("passava de 300 mil letras.]"));
     }
 
     #[test]
@@ -1227,11 +1482,11 @@ mod testes {
     #[test]
     fn xml_vira_a_mesma_coisa() {
         let x = r#"<?xml version="1.0"?><backup versao="2"><pacientes><paciente id="7"><nome>Jo&#227;o &amp; Cia</nome><evolucoes><evolucao data="01/02/2020">Melhor</evolucao><evolucao data="03/02/2020">Alta</evolucao></evolucoes></paciente></pacientes></backup>"#;
-        let m = de(&do_xml(x).unwrap(), "arquivo");
-        assert_eq!(monte(&m, "paciente").linhas, [["7", "João & Cia"]]);
+        let m = do_xml(x).unwrap();
+        assert_eq!(linhas(monte(&m, "paciente")), [["7", "João & Cia"]]);
         let e = monte(&m, "evolucao");
         assert_eq!(e.colunas, ["Código do paciente", "Paciente", "data", "valor"]);
-        assert_eq!(e.linhas[1], ["7", "João & Cia", "03/02/2020", "Alta"]);
+        assert_eq!(linhas(e)[1], ["7", "João & Cia", "03/02/2020", "Alta"]);
         assert!(do_xml("<a><b></a>").is_err() && do_xml("<a>").is_err() && do_xml("nada").is_err());
         assert!(do_xml(r#"<!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>"#).is_err());
         assert!(do_xml(&"<a>".repeat(5000)).is_err());
@@ -1272,20 +1527,25 @@ mod testes {
 
     #[test]
     fn contatos_do_celular() {
-        let m = do_vcf(
+        let mut m = Montes::default();
+        do_vcf(
             "BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Souza;Jo=C3=A3o;;;\r\nTEL;CELL:+55 11 90000-0000\r\nTEL;HOME:1133334444\r\nBDAY:19800201\r\nEND:VCARD\r\nBEGIN:VCARD\r\nFN:Bia Lima\r\nitem1.EMAIL:bia@x.exemplo\r\nNOTE:prefere\r\n  manhã\r\nEND:VCARD\r\n",
+            &mut m,
         ).unwrap();
+        let (m, l) = (&m.0[0], linhas(&m.0[0]));
         assert_eq!(m.colunas, ["Nome", "Telefone", "Telefone 2", "Nascimento", "E-mail", "Observação"]);
-        assert_eq!(m.linhas[0], ["João Souza", "+55 11 90000-0000", "1133334444", "1980-02-01"]);
-        assert_eq!((m.linhas[1][0].as_str(), m.linhas[1][5].as_str()), ("Bia Lima", "prefere manhã"));
+        assert_eq!(l[0], ["João Souza", "+55 11 90000-0000", "1133334444", "1980-02-01"]);
+        assert_eq!((l[1][0].as_str(), l[1][5].as_str()), ("Bia Lima", "prefere manhã"));
     }
 
     #[test]
     fn calendario_com_repeticao() {
         let i = "BEGIN:VCALENDAR\nX-WR-CALNAME:Dra. Marina\nBEGIN:VEVENT\nUID:1\nDTSTART;TZID=America/Sao_Paulo:20261221T103000\nDTEND;TZID=America/Sao_Paulo:20261221T110000\nRRULE:FREQ=WEEKLY;COUNT=4;BYDAY=MO,WE\nEXDATE;TZID=America/Sao_Paulo:20261223T103000\nSUMMARY:Ana Souza - Retorno\nDESCRIPTION:Tel (11) 90000-0000\nBEGIN:VALARM\nDESCRIPTION:aviso\nEND:VALARM\nEND:VEVENT\nBEGIN:VEVENT\nUID:1\nRECURRENCE-ID;TZID=America/Sao_Paulo:20261228T103000\nDTSTART;TZID=America/Sao_Paulo:20261229T140000\nDURATION:PT45M\nSUMMARY:Ana Souza\nEND:VEVENT\nBEGIN:VEVENT\nUID:2\nDTSTART:20261222T130000Z\nDTEND:20261222T133000Z\nSUMMARY:Consulta Bia Lima\nSTATUS:CANCELLED\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:20261225\nSUMMARY:Natal\nEND:VEVENT\nEND:VCALENDAR";
-        let m = do_ics(i, -180, date!(2026 - 12 - 21)).unwrap();
+        let mut m = Montes::default();
+        do_ics(i, -180, date!(2026 - 12 - 21), "arquivo", &mut m).unwrap();
+        let l = linhas(&m.0[0]);
         let v: Vec<String> =
-            m.linhas.iter().map(|l| format!("{} {} {} {} {}", l[0], l[1], l[2], l[3], l[7])).collect();
+            l.iter().map(|l| format!("{} {} {} {} {}", l[0], l[1], l[2], l[3], l[7])).collect();
         assert_eq!(
             v,
             [
@@ -1297,7 +1557,7 @@ mod testes {
             ]
         );
         assert_eq!(
-            (m.linhas[0][4].as_str(), m.linhas[0][6].as_str(), m.linhas[3][8].as_str()),
+            (l[0][4].as_str(), l[0][6].as_str(), l[3][8].as_str()),
             ("(11) 90000-0000", "Dra. Marina", "Cancelado")
         );
         assert_eq!(repete("FREQ=MONTHLY", date!(2026 - 01 - 31).midnight(), date!(2026 - 02 - 01)).len(), 15);

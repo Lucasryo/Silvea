@@ -227,6 +227,10 @@ async fn do_rascunho_ao_cancelamento(dono: PgPool) {
         (200, &json!("cancelada"), &json!("Dose errada"))
     );
     assert_eq!((&c["resumo_hash"], &c["itens"]), (&a["resumo_hash"], &a["itens"]));
+    assert_eq!(
+        codigo(&medica(&b, "GET", &format!("{rota}/papel?folha=0"), Value::Null).await),
+        (409, "cancelada")
+    );
     assert_eq!(codigo(&tenta(6, "Dose errada", PIN).await), (409, "cancelada"));
     let d: Option<String> =
         sqlx::query_scalar("select string_agg(detalhe::text, ' ') from auditoria where alvo = 'receita'")
@@ -729,8 +733,90 @@ async fn posologia_impossivel_pede_confirmacao(dono: PgPool) {
     assert_eq!(r["avisos"].as_array().unwrap().len(), 1, "{r}");
     let texto = r["avisos"][0]["texto"].as_str().unwrap();
     assert!(texto.contains("1000 comprimidos por vez, 24 vezes por dia"), "{texto}");
+    let id = &r["avisos"][0]["id"];
     assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
-    assert_eq!(assina(&b, &r, json!([{ "id": r["avisos"][0]["id"] }])).await.0, 200);
+    // Ritmo que não existe não passa com um toque: pede o porquê escrito, como a alergia forte.
+    let so_ciente = assina(&b, &r, json!([{ "id": id }])).await;
+    assert_eq!(codigo(&so_ciente), (409, "falta_justificativa"));
+    assert!(!so_ciente.1["erro"]["mensagem"].as_str().unwrap().contains("alergia"), "{}", so_ciente.1);
+    let com_motivo = json!([{ "id": id, "justificativa": "Protocolo do serviço, conferido" }]);
+    assert_eq!(assina(&b, &r, com_motivo).await.0, 200);
+}
+
+/// O intervalo do texto que não existe também pede o porquê, e o texto que não bate com os campos pergunta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn intervalo_que_nao_existe_e_texto_que_nao_bate(dono: PgPool) {
+    let b = banca(dono).await;
+    let com = |vezes: i32, unidade: &str, t: &str| {
+        json!([{ "nome": "Dipirona 500 mg", "unidade": unidade, "dose": 1, "vezes": vezes, "dias": 5,
+        "quantidade": 10, "instrucao": t }])
+    };
+    for (vezes, unidade, t, trava) in [
+        (8, "comprimido", "A partir de 03 em 01 horas", true),
+        (24, "comprimido", "De manhã e à noite", true),
+        (12, "comprimido", "", true),
+        (2, "comprimido", "De 1 em 2 horas", true),
+        (4, "comprimido", "De 5 em 5 horas", true),
+        (8, "comprimido", "De 12 em 12 horas", false),
+        (24, "gota", "De hora em hora, no olho direito", false),
+    ] {
+        let r = cria(&b, com(vezes, unidade, t)).await;
+        let a = r["avisos"].as_array().unwrap();
+        assert_eq!(a.iter().filter(|a| a["tipo"] == "ritmo").count(), 1, "{vezes} {t}: {r}");
+        let cientes: Vec<Value> = a.iter().map(|a| json!({ "id": a["id"] })).collect();
+        let esperado = if trava { (409, "falta_justificativa") } else { (200, "") };
+        assert_eq!(codigo(&assina(&b, &r, json!(cientes)).await), esperado, "{vezes} {t}");
+    }
+}
+
+/// NPH e regular são dois remédios: não é repetição. O mesmo nome duas vezes é.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn insulina_de_dois_tipos_nao_e_repetida(dono: PgPool) {
+    let b = banca(dono).await;
+    b.recurso(b.casas[0].id, "alergia_interacao", "ligado").await;
+    let i = |nome: &str| json!({ "nome": nome, "unidade": "unidade", "dose": 10, "vezes": 2, "continuo": true, "quantidade": 1 });
+    let r = cria(&b, json!([i("Insulina NPH"), i("Insulina regular")])).await;
+    assert_eq!((&r["avisos"], r["falta_tipo"].as_array().map_or(0, Vec::len)), (&json!([]), 0), "{r}");
+    let r = cria(&b, json!([i("Insulina NPH"), i("Insulina NPH 100 UI/ml")])).await;
+    assert_eq!(r["avisos"][0]["tipo"], "repetido", "{r}");
+}
+
+/// Abreviação e erro de escrita não escondem o outro remédio, no jeito de tomar nem no nome do item.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn remedio_abreviado_ou_mal_escrito_tambem_nao_passa(dono: PgPool) {
+    let b = banca(dono).await;
+    alergica(&b, "Penicilina").await;
+    for t in ["e amoxi 500 de 8/8h", "e amoxacilina 500 mg de 8/8h", "e clonazepan 2 mg à noite"] {
+        let mut i = item(2);
+        i["instrucao"] = json!(format!("1 comprimido de 6 em 6 horas {t}"));
+        let r = cria(&b, json!([i])).await;
+        assert_eq!(codigo(&assina(&b, &r, json!([])).await), (422, "remedio_dentro"), "{t}");
+    }
+    for nome in
+        ["Dipirona 500 mg, amoxacilina 500 mg", "Dipirona 500 mg; clonazepan 2 mg", "Dipirona, amoxi 500"]
+    {
+        let r = cria(&b, json!([mao(nome)])).await;
+        let recusa = assina(&b, &r, json!([])).await;
+        assert_eq!(codigo(&recusa), (422, "remedio_dentro"), "{nome}");
+        assert!(
+            recusa.1["erro"]["mensagem"].as_str().unwrap().contains("dois remédios no nome"),
+            "{}",
+            recusa.1
+        );
+    }
+    // Com "+" pode ser fórmula: pergunta, e confere a alergia e a folha dos dois.
+    let r = cria(&b, json!([mao("Dipirona 500 mg + amoxacilina 500 mg")])).await;
+    let ids: Vec<&str> = r["avisos"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect();
+    assert!(
+        ids.iter().any(|i| i.starts_with("alergia:")) && ids.iter().any(|i| i.starts_with("dois_no_nome:")),
+        "{r}"
+    );
+    assert_eq!(r["falta_tipo"], json!([0]), "{r}");
+    let r = cria(&b, json!([mao("Dipirona 500 mg + clonazepam 2 mg")])).await;
+    assert_eq!(r["itens"][0]["folha"], "controlado", "{r}");
+    // A mistura que existe no registro é um remédio só.
+    let r = cria(&b, json!([mao("Losartana 50 mg + hidroclorotiazida 12,5 mg")])).await;
+    assert!(!r["avisos"].to_string().contains("dois_no_nome"), "{r}");
 }
 
 /// Alergia que a Silvea não conhece volta dita, em vez de calada.
@@ -786,4 +872,113 @@ async fn remedio_no_jeito_de_tomar_de_outro_nao_se_assina(dono: PgPool) {
     let r = cria(&b, json!([quieta])).await;
     assert_eq!(r["avisos"], json!([]), "{r}");
     assert_eq!(assina(&b, &r, json!([])).await.0, 200);
+}
+
+/// Uma evolução aberta com este texto, e a receita dela com o paracetamol da banca.
+async fn consulta(b: &Banca, texto: &str) -> (String, Value) {
+    let id = aberto(b).await;
+    let r = medica(b, "PUT", &format!("/atendimentos/{id}/rascunho"), json!({ "versao": 1, "texto": texto }))
+        .await;
+    assert_eq!(r.0, 200, "{}", r.1);
+    let e = json!({ "paciente_id": b.casas[0].paciente, "atendimento_id": id, "itens": [item(2)] });
+    let (st, r) = medica(b, "POST", "/receitas", e).await;
+    assert_eq!(st, 201, "{r}");
+    (id, r)
+}
+
+/// O texto manda usar, a receita não tem: pergunta uma vez, para todos, e não trava.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_remedio_do_texto_que_ficou_sem_receita_e_perguntado(dono: PgPool) {
+    let b = banca(dono).await;
+    let (id, r) =
+        consulta(&b, "Olho seco. Oriento dipirona se dor e sertralina à noite. Mãe usa amoxicilina.").await;
+    let (st, v) = medica(&b, "GET", &format!("/atendimentos/{id}/relido"), json!({})).await;
+    assert_eq!(st, 200, "{v}");
+    let nomes: Vec<&str> =
+        v["citados"].as_array().unwrap().iter().map(|c| c["nome"].as_str().unwrap()).collect();
+    assert_eq!((nomes, &v["alergias"]), (vec!["Dipirona", "Sertralina"], &json!([])), "{v}");
+    assert_eq!(r["avisos"].as_array().unwrap().len(), 1, "{r}");
+    let a = &r["avisos"][0];
+    assert_eq!(
+        (&a["id"], &a["geral"], &a["trava"]),
+        (&json!("citado:dipirona,sertralina"), &json!(true), &json!(false))
+    );
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
+
+    // Um foi para o papel: a pergunta é outra, e só do que sobrou.
+    let rota = format!("/receitas/{}", r["id"].as_str().unwrap());
+    let (_, r) =
+        medica(&b, "PUT", &rota, json!({ "versao": r["versao"], "itens": [item(2), item(3)] })).await;
+    assert_eq!(r["avisos"][0]["id"], "citado:dipirona", "{r}");
+    let (st, r) = assina(&b, &r, json!([{ "id": "citado:dipirona" }])).await;
+    assert_eq!((st, &r["avisos"][0]["id"]), (StatusCode::OK, &json!("citado:dipirona")), "{r}");
+
+    // A vizinha não relê o que não é dela.
+    let rota = format!("/atendimentos/{id}/relido");
+    assert_eq!(b.pede(1, nucleo::Cargo::Profissional, "GET", &rota, None).await.0, StatusCode::NOT_FOUND);
+}
+
+/// A alergia do texto segura a assinatura até ir para a ficha.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_alergia_do_texto_segura_ate_registrar(dono: PgPool) {
+    let b = banca(dono).await;
+    let (_, r) = consulta(&b, "Refere alergia a dipirona. Exame normal.").await;
+    let e = assina(&b, &r, json!([])).await;
+    assert_eq!(codigo(&e), (409, "alergia_no_texto"));
+    let m = e.1["erro"]["mensagem"].as_str().unwrap();
+    assert!(m.starts_with("O texto da consulta diz alergia a Dipirona, e a ficha não."), "{m}");
+    alergica(&b, "Dipirona").await;
+    assert_eq!(assina(&b, &r, json!([])).await.0, StatusCode::OK);
+}
+
+/// "Não é dela" fica guardado, com o nome de quem disse, e vale enquanto a frase for a mesma.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_alergia_de_outra_pessoa_se_responde_uma_vez(dono: PgPool) {
+    let b = banca(dono).await;
+    let (id, r) = consulta(&b, "Filho com alergia a dipirona. Exame normal.").await;
+    let rota = format!("/atendimentos/{id}/alergias-de-outro");
+    let e = json!({ "substancia": "Dipirona" });
+    assert_eq!(
+        b.pede(1, nucleo::Cargo::Profissional, "POST", &rota, Some(e.clone())).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "alergia_no_texto"), "a vizinha não responde");
+    for _ in 0..2 {
+        assert_eq!(medica(&b, "POST", &rota, e.clone()).await.0, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(conta(&b, "select count(*) from alergias_de_outro").await, 1);
+    assert_eq!(conta(&b, "select count(*) from auditoria where acao = 'disse_de_outro'").await, 1);
+    let relido = async || medica(&b, "GET", &format!("/atendimentos/{id}/relido"), json!({})).await.1;
+    assert_eq!(relido().await, json!({ "citados": [], "alergias": [], "respondidas": ["dipirona"] }));
+    // O que não está no texto não se responde.
+    assert_eq!(
+        medica(&b, "POST", &rota, json!({ "substancia": "Penicilina" })).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(conta(&b, "select count(*) from alergias_de_outro").await, 1);
+
+    // Mudou a frase: agora pode ser dela.
+    let texto = json!({ "versao": 2, "texto": "Paciente com alergia a dipirona. Exame normal." });
+    assert_eq!(medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), texto).await.0, 200);
+    assert_eq!(relido().await, json!({ "citados": [], "alergias": ["Dipirona"], "respondidas": [] }));
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "alergia_no_texto"));
+    let texto = json!({ "versao": 3, "texto": "Filho com alergia a dipirona. Exame de hoje normal." });
+    assert_eq!(medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), texto).await.0, 200);
+    assert_eq!(assina(&b, &r, json!([])).await.0, StatusCode::OK);
+}
+
+/// Sem unidade no campo, na frase nem no nome, quem diz é a pessoa: "unidade" posta por conta própria sairia no papel.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn unidade_vazia_volta_vazia_e_segura_a_assinatura(dono: PgPool) {
+    let b = banca(dono).await;
+    let mut i = mao("Losartana 50 mg");
+    i["unidade"] = json!(" ");
+    let r = cria(&b, json!([i])).await;
+    assert_eq!(r["itens"][0]["unidade"], "", "{r}");
+    let e = assina(&b, &r, json!([])).await;
+    assert_eq!(codigo(&e), (422, "falta_unidade"));
+    assert_eq!(e.1["erro"]["mensagem"], "Item 1: diga a unidade, como comprimido, gota ou mL.");
+    // No catálogo a unidade já vem do remédio.
+    let r = cria(&b, json!([item(2)])).await;
+    assert_eq!(assina(&b, &r, json!([])).await.0, StatusCode::OK);
 }

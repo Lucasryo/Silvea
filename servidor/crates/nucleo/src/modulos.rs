@@ -157,7 +157,7 @@ pub const MODULOS: &[Modulo] = &[
     m("dinheiro", "nota_fiscal", "Nota de serviço", "A nota nasce do pagamento, no padrão nacional, e a fila cuida do resto.", Desligado, None),
     m("dinheiro", "caixa_conferido", "Caixa conferido", "A recepção conta primeiro, o sistema mostra a diferença depois.", Ligado, None),
     m("dinheiro", "margem", "Margem por procedimento", "Preço, material, repasse e tempo de sala numa conta só.", Ligado, None),
-    m("dinheiro", "recurso_glosa", "Recurso de glosa", "Motivo, prazo e carta de recurso já montada.", Desligado, None),
+    m("dinheiro", "recurso_glosa", "Contestar o convênio", "O que ele negou (a glosa), com motivo, prazo e a carta já montada.", Desligado, None),
     m("dinheiro", "ia_numeros", "Perguntar aos números", "Escreva a pergunta e o relatório certo se abre. Nenhum número sai da clínica.", Desligado, None),
     m("dinheiro", "previsao_caixa", "Previsão de caixa", "O mês até o fim, com tudo o que já está previsto entrar e sair.", Ligado, None),
     m("dinheiro", "planos", "Planos mensais", "Assinatura do paciente com o que já foi usado.", Desligado, Some("pix")),

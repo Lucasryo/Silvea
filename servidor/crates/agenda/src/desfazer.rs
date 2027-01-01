@@ -218,6 +218,8 @@ const TABELAS: &[Tabela] = &[
             NOME,
             ("area", "a área", Tipo::Texto),
             ("encaixes_dia", "o limite de encaixes por dia", Tipo::Texto),
+            ("usuario_id", "a conta", Tipo::Nome),
+            ("dona", "", Tipo::Calado),
         ],
     ),
     Tabela::nova("expedientes", "o expediente", &[]),
@@ -502,11 +504,11 @@ fn olha<'a>(tx: &'a mut Tx, s: &'a Sessao, p: &'a Plano) -> Futuro<'a, Olhar> {
             if q.encerrada && sai_do_atendimento {
                 o.barra = Some(Barra::nova(
                     format!(
-                        "A evolução de {} já foi encerrada e assinada. Por lei ela não volta: complete com um adendo, \
+                        "A evolução de {} já foi encerrada e assinada. Por lei ela não volta: escreva um complemento (adendo), \
                          ou marque como registrada no paciente errado.",
                         q.paciente
                     ),
-                    Some(NoLugar::novo("Escrever um adendo", "adendo", Some(q.id))),
+                    Some(NoLugar::novo("Escrever um complemento", "adendo", Some(q.id))),
                 ));
                 return Ok(o);
             }

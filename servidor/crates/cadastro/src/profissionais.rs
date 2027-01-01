@@ -527,23 +527,22 @@ pub async fn muda(
         return Err(Erro::invalido("fora_do_limite", "O limite de encaixes vai de 0 a 50 por dia."));
     }
     let mut tx = app.tx(&s).await?;
-    let outra = match m.usuario_id.flatten() {
-        Some(u) => {
-            let p = le(&mut tx, id).await?;
-            do_usuario(&p) != Some(u) && p["conselho"].is_string()
-        }
-        None => false,
+    // Entrar numa ficha é passar a assinar com o nome dela. Quem põe a si mesmo numa que já foi de outra conta, ou que já
+    // escreveu, também presta conta, mesmo que ninguém mais atenda.
+    let (entra, sem_historia): (bool, bool) = match m.usuario_id.flatten() {
+        Some(u) => sqlx::query_as(
+            "select usuario_id is distinct from $2, coalesce(dona = $2, not ficha_escreveu(clinica_id, id)) from profissionais where id = $1",
+        )
+        .bind(id)
+        .bind(u)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?,
+        None => (false, false),
     };
     tx.commit().await?;
-    let motivo = confirma(
-        &app,
-        &s,
-        outra,
-        m.usuario_id == Some(Some(s.usuario)),
-        m.pin.as_deref(),
-        m.motivo.as_deref(),
-    )
-    .await?;
+    let de_si = m.usuario_id == Some(Some(s.usuario)) && sem_historia;
+    let motivo = confirma(&app, &s, entra, de_si, m.pin.as_deref(), m.motivo.as_deref()).await?;
     let mut tx = app.tx(&s).await?;
     let antes = prende(&mut tx, id, m.versao).await?;
     if let Some(Some(u)) = m.usuario_id
@@ -597,12 +596,11 @@ pub async fn muda(
             .into_iter()
             .filter(|c| antes[c] != p[c])
             .collect();
-    let mut detalhe = json!({ "campos": campos });
-    if outra {
-        detalhe = com_motivo(detalhe, motivo.as_deref());
-        conta_a_quem_atende(&mut tx, &s, id).await?;
-    }
-    registra(&mut tx, &s, Mudanca { acao: "mudou", alvo: "profissional", id, detalhe, avisa: None }).await?;
+    let detalhe = com_motivo(json!({ "campos": campos }), motivo.as_deref());
+    // A troca de conta tem nome próprio: desfazê-la também pede PIN e motivo. Quem avisa a dona e quem atende é o banco,
+    // para valer igual no desfazer.
+    let acao = if campos.contains(&"usuario") { "mudou_conta" } else { "mudou" };
+    registra(&mut tx, &s, Mudanca { acao, alvo: "profissional", id, detalhe, avisa: None }).await?;
     // O usuário que saiu e o que entrou precisam saber, e quem mudou de conselho também: a profissão vai na sessão.
     let pessoas: Vec<Uuid> =
         if antes["usuario"]["id"] == p["usuario"]["id"] && antes["conselho"] == p["conselho"] {

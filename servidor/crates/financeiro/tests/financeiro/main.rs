@@ -10,6 +10,7 @@ mod custo;
 mod desfazer;
 mod devedores;
 mod direcao;
+mod entrou;
 mod extrato;
 mod frente;
 mod guias;

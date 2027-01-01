@@ -1114,3 +1114,22 @@ async fn visita_de_convenio_sem_servico_espera_a_resposta(dono: PgPool) {
     );
     assert_eq!(p.conta("select count(*) from procedimentos where nome = 'Procedimento'").await, 0);
 }
+
+/// Prazo de envio também é prazo combinado.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn so_diz_sem_prazo_quem_nao_tem_nenhum(dono: PgPool) {
+    let p = palco(dono).await;
+    let sem = async || {
+        let v = p.certo(Gerencia, "GET", "/convenios/caminho", Value::Null).await;
+        v["convenios"].as_array().unwrap().iter().find(|x| x["id"] == json!(p.cedro)).unwrap()["sem_prazo"]
+            .clone()
+    };
+    for (i, campo) in ["enviar_em", "contestar_em", "responde_em", "paga_em"].iter().enumerate() {
+        let i = i32::try_from(i).unwrap() * 2;
+        let ficha = format!("/convenios/{}/ficha", p.cedro);
+        p.certo(Gerencia, "PUT", &ficha, json!({ "versao": i + 1 })).await;
+        assert_eq!(sem().await, true);
+        p.certo(Gerencia, "PUT", &ficha, json!({ "versao": i + 2, (*campo): 30 })).await;
+        assert_eq!(sem().await, false, "{campo}");
+    }
+}

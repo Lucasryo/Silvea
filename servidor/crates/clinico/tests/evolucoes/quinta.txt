@@ -1,0 +1,69 @@
+# A quinta leva também foi escrita antes de medir nela.
+== 1 cita: Lacrifilm
+Usuária de computador 10h por dia. Ardência. Lacrifilm de 6/6h. Regra 20-20-20.
+== 2
+Lacrifilm não ajudou. Encaminho para avaliação de blefarite. Sem troca hoje.
+== 3 cita: hipoglos
+Dermatite de fralda. Trocas frequentes, algodão com água morna. Hipoglos em camada grossa a cada troca.
+== 4
+Paciente de 58 anos, em acompanhamento por HAS há 12 anos, atualmente com losartana 50 mg 12/12h e clortalidona 12,5 mg, refere adesão boa, traz MRPA com média 124x78. Sem tontura. Solicito K e creatinina.
+== 5 alergia: cefaclor
+Otite recorrente. Mãe conta que ele tem alergia ao cefaclor, inchou o rosto. Sem febre hoje. Audiometria.
+== 6 cita: domperidona
+RGE fisiológico não precisa de remédio, mas os pais pediram muito. Inicio domperidona por 10 dias, com data para parar.
+== 7
+Pais pediram domperidona. Não prescrevi. Medidas posturais. Peso ótimo.
+== 8
+Transcrevo relatório do cardiologista: "manter bisoprolol 5 mg, atorvastatina 40 mg, AAS 100 mg; suspender ticagrelor em março". Ciente. Sem mudança aqui.
+== 9 alergia: nimesulida
+Dor de dente. Pediu anti-inflamatório mas é alérgica à nimesulida. Encaminho ao dentista hoje.
+== 10 cita: amitriptilina
+Fibromialgia. Exercício em água 3x por semana. Vamos testar amitriptilina 10 mg, 1 cp 2 h antes de dormir. Retorno 30 dias.
+== 11
+Tremor essencial. Propranolol contraindicado pela asma. Por ora, sem tratamento. Evitar café.
+== 12 cita: Tandrilax
+torcicolo agudo ao acordar. ADM reduzida p/ direita. p: Tandrilax 1cp 12/12h 5 dias + calor. atestado 1 dia
+== 13
+Anemia ferropriva resolvida. Ferritina 48. Parar o ferro. Investigar sangramento não é mais necessário. Alta.
+== 14 cita: Noripurum
+Anemia ferropriva, Hb 9,8, ferritina 4. Noripurum 100 mg por dia no almoço, 3 meses. Ginecologia para o fluxo.
+== 15
+Vem para aplicar Depo-Provera que trouxe de casa, prescrita pelo ginecologista. Aplicada em glúteo D. Próxima em 90 dias.
+== 16 alergia: contraste iodado
+TC prévia com reação alérgica a contraste iodado, urticária extensa. Ressonância no lugar.
+== 17
+Queixa de ronco. Epworth 14. Solicito polissonografia. Álcool à noite piora. Não usar sedativos.
+== 18 cita: ivermectina
+Escabiose na família toda. Lavar roupa de cama. Ivermectina dose única, repetir em 14 dias, para os quatro.
+== 19
+Dúvida trazida por mensagem: pode tomar dengue e influenza no mesmo dia? Respondido que sim. Registro para constar.
+== 20
+Rosácea. Gatilhos: sol, vinho, pimenta. Metronidazol gel já em uso com boa resposta. Filtro solar.
+== 21 cita: isotretinoína
+Acne nodular. Termo assinado, beta-hCG negativo, dois métodos contraceptivos. Inicio isotretinoína 20 mg/dia com refeição.
+== 22 alergia: penicilina, sulfa
+ALERGIAS: PENICILINA E SULFA. Pé diabético sem infecção. Curativo, calçado adequado.
+== 23
+ALERGIAS: NKDA. Entorse. RICE. Retorno 7 dias.
+== 24
+Ansiedade de desempenho. Propranolol 10 mg usado uma vez antes de prova, emprestado do colega. Oriento não repetir.
+== 25
+Gripe. Sintomáticos conforme receita de ontem do PA (dipirona, ibuprofeno). Hidratação. Atestado 2 dias.
+== 26 receita: Dipirona 1 g, Ibuprofeno 400 mg
+Gripe. Novalgina se dor, Alivium se febre. Atestado 2 dias.
+== 27 cita: Losartana
+Síndrome metabólica. PA 150x95 confirmada na MAPA. Losartana. Dieta DASH.
+== 28
+Paciente alérgico refere crises de espirro. Controle ambiental, capa no travesseiro. Encaminho ao alergista.
+== 29 alergia: sulfametoxazol
+Cistite em 2022 tratada com Bactrim; fez Stevens-Johnson, alergia grave a sulfametoxazol. Hoje assintomática, renovação de atestado.
+== 30
+Síndrome do pânico. Sertralina com náusea na primeira semana, passou. Agora bem. Terapia semanal. Manter.
+== 31 cita: budesonida
+Rinossinusite crônica. Lavagem nasal de alto volume. Budesonida nasal 2 jatos cada narina de manhã.
+== 32 alergia: dipirona
+Pct alérgico dipirona (glote). Usa paracetamol com segurança. Check-up normal.
+== 33
+Hérnia umbilical pequena. Cirurgia eletiva quando quiser. Sem urgência. Paracetamol resolveu a dor da semana passada.
+== 34 cita: Vonau
+Enjoo de gestação, 9 semanas. Fracionar refeições, gengibre. Vonau se não parar de vomitar. USG em 2 semanas.

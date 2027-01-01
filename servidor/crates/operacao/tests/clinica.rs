@@ -775,3 +775,70 @@ async fn quem_ficou_no_horario_fechado_aparece_ate_remarcar(dono: PgPool) {
         .unwrap();
     assert_eq!(acha(&painel(&b, 0, Recepcao).await), None);
 }
+
+/// A guia tem prazo para chegar ao convênio. Quem digita e quem cuida do dinheiro sabem uma semana antes, no dia e depois.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_guia_por_enviar_avisa_antes_de_vencer_e_depois(dono: PgPool) {
+    use Cargo::{Enfermagem, Financeiro, Gerencia, Recepcao};
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    let c = &b.casas[0];
+    let faz = async |sql: &'static str| {
+        sqlx::query(sql)
+            .bind(c.id)
+            .bind(c.paciente)
+            .bind(c.profissional)
+            .bind(c.pessoas[&Gerencia].id)
+            .execute(&b.dono)
+            .await
+            .unwrap();
+    };
+    faz("with v as (insert into convenios (clinica_id, id, nome, enviar_em, cai_no_util) values ($1, $2, 'Cedro Saúde', 30, false)), \
+           w as (insert into convenios (clinica_id, id, nome) values ($1, $3, 'Lavanda')) \
+         insert into procedimentos (clinica_id, id, nome, preco) values ($1, $2, 'Consulta', 30000), ($1, $4, 'Retorno', 0)")
+    .await;
+    let guias = async || -> Vec<(String, String)> {
+        let p = painel(&b, 0, Recepcao).await;
+        let l = p["decisoes"].as_array().unwrap().iter().filter(|d| d["tipo"] == "guia");
+        l.map(|d| (d["titulo"].as_str().unwrap().into(), d["texto"].as_str().unwrap().into())).collect()
+    };
+    let atende = async |ha: i32, convenio: uuid::Uuid| {
+        sqlx::query(
+            "insert into producao (clinica_id, id, profissional_id, paciente_id, procedimento_id, convenio_id, dia, valor) \
+             values ($1, gen_random_uuid(), $2, $3, $3, $4, (now() at time zone 'America/Sao_Paulo')::date - $5, 30000)",
+        )
+        .bind(c.id)
+        .bind(c.profissional)
+        .bind(c.paciente)
+        .bind(convenio)
+        .bind(ha)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    };
+    // Falta mais de uma semana, ou o convênio não tem prazo combinado: nada a dizer.
+    atende(22, c.paciente).await;
+    atende(300, c.profissional).await;
+    assert_eq!(guias().await, []);
+    atende(23, c.paciente).await;
+    let um = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+    assert_eq!(guias().await, [um("1 guia para enviar ao convênio", "Cedro Saúde: vence em 7 dias.")]);
+    atende(30, c.paciente).await;
+    assert_eq!(guias().await, [um("2 guias para enviar ao convênio", "Cedro Saúde: 1 vence hoje.")]);
+    atende(31, c.paciente).await;
+    atende(40, c.paciente).await;
+    let passou = um(
+        "2 guias passaram do prazo do convênio",
+        "Cedro Saúde: o prazo mais antigo acabou há 10 dias. Veja com a operadora se ela ainda aceita.",
+    );
+    assert_eq!(guias().await, [passou, um("2 guias para enviar ao convênio", "Cedro Saúde: 1 vence hoje.")]);
+
+    let ve = async |casa, q| tipos(&painel(&b, casa, q).await).contains(&"guia");
+    assert!(ve(0, Financeiro).await && ve(0, Gerencia).await);
+    assert!(!ve(0, Enfermagem).await, "quem não mexe na guia não vê");
+    assert!(!ve(1, Gerencia).await, "a vizinha não vê");
+    let p = painel(&b, 0, Gerencia).await;
+    let d = p["decisoes"].as_array().unwrap().iter().find(|d| d["tipo"] == "guia").unwrap();
+    assert_eq!((&d["acao"]["tela"], &d["acao"]["id"]), (&json!("guias"), &json!(c.paciente)));
+    faz("update producao set situacao = 'cancelado' where clinica_id = $1 and $2::uuid is not null and $3::uuid is not null and $4::uuid is not null").await;
+    assert_eq!(guias().await, []);
+}

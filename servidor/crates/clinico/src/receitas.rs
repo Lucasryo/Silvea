@@ -26,6 +26,7 @@ use crate::{
     catalogo::{self, Catalogo},
     cuidado, dentro, leitura,
     papel::{self, FolhaDaReceita, Partes, Quando},
+    relido::{self, Escrito, Relido, Sabido, escrito},
     resumo::{self, Dono},
     texto::aceita,
 };
@@ -42,10 +43,13 @@ macro_rules! colunas {
             alergias_de!("r.paciente_id"),
             " end as alergias, case when r.situacao = 'rascunho' then ",
             usos_de!("r.paciente_id"),
-            " end as usos, (select coalesce(jsonb_object_agg(j.chave, j.valor), '{}') from ajustes j \
+            " end as usos, case when r.situacao = 'rascunho' and not r.cuidado then (select ",
+            escrito!("and o.id <> r.id"),
+            " from atendimentos t where t.id = r.atendimento_id and t.enganado_em is null) end as escrito, (select coalesce(jsonb_object_agg(j.chave, j.valor), '{}') from ajustes j \
                  where j.chave like 'receita%') as ajustes, \
              (coalesce(r.assinada_em, now()) at time zone $1)::date as dia, \
              (select n.especie from animais n where n.paciente_id = r.paciente_id) as especie, \
+             exists (select from atendimentos t where t.id = r.atendimento_id and t.enganado_em is not null) as enganado, \
              (select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'tipo', k.tipo, 'titulo', k.titulo, 'ordem', k.ordem, \
                  'digital', k.certificado_id is not null, 'codigo', k.codigo, 'emitido_em', k.emitido_em, \
                  'cancelado_em', k.cancelado_em) order by k.ordem), '[]') \
@@ -79,6 +83,8 @@ struct Linha {
     profissional: Value,
     alergias: Option<Jsonb<Vec<Alergia>>>,
     usos: Option<Jsonb<Vec<Uso>>>,
+    /// Só no rascunho: a evolução de onde ela saiu, para reler.
+    escrito: Option<Jsonb<Escrito>>,
     /// Vias e validade, no que a clínica mudou.
     ajustes: Value,
     papeis: Jsonb<Vec<Papel>>,
@@ -86,6 +92,8 @@ struct Linha {
     dia: Date,
     /// Só quando o paciente é animal.
     especie: Option<String>,
+    /// O atendimento dela foi marcado como escrito no paciente errado.
+    enganado: bool,
     /// Só na gravação do rascunho: a versão nova, quando gravou.
     #[sqlx(default)]
     nova: Option<i32>,
@@ -134,6 +142,18 @@ impl Regra {
             catalogo: catalogo::do_banco(app, s).await?,
         })
     }
+    /// O que o texto da consulta diz e a receita ou a ficha não.
+    fn relido(&self, l: &Linha) -> Relido {
+        let Some(e) = l.escrito.as_ref().filter(|_| !l.itens.is_empty()) else { return Relido::default() };
+        let receitas: Vec<Item> = l.itens.iter().chain(&e.itens).cloned().collect();
+        let sabido = Sabido {
+            receitas: &receitas,
+            usos: l.usos.as_ref().map_or(&[][..], |u| &u.0),
+            alergias: l.alergias.as_ref().map_or(&[][..], |a| &a.0),
+            de_outro: &e.de_outro,
+        };
+        relido::rele(&e.texto, &sabido, &self.catalogo)
+    }
     fn avisos(&self, l: &Linha) -> Vec<Aviso> {
         if l.cuidado {
             return vec![];
@@ -148,6 +168,7 @@ impl Regra {
             lista.extend(avisos::nao_reconhecidos(alergias, &l.itens, &self.catalogo));
             lista.extend(avisos::posologia(&l.itens, &self.catalogo));
             lista.extend(dentro::duvidas(&l.itens, &self.catalogo));
+            lista.extend(self.relido(l).pergunta());
         }
         lista
     }
@@ -537,6 +558,13 @@ pub async fn assina(
     Box::pin(assina_com(&app, &s, id, e.versao, &e.cientes, &caneta)).await.map(Json)
 }
 
+/// O nome de como a pessoa é chamada, só o primeiro.
+fn paciente_de(l: &Linha) -> &str {
+    let nome =
+        l.paciente["nome_social"].as_str().filter(|n| !n.is_empty()).or_else(|| l.paciente["nome"].as_str());
+    nome.and_then(|n| n.split_whitespace().next()).unwrap_or("quem está na ficha")
+}
+
 /// O que impede de assinar agora, ou os avisos já com a justificativa.
 fn confere(
     l: &Linha,
@@ -554,6 +582,12 @@ fn confere(
     if l.versao != versao {
         return Err(Erro::VersaoAntiga);
     }
+    if l.enganado {
+        return Err(Erro::conflito(
+            "paciente_errado",
+            "O atendimento desta receita foi marcado como paciente errado. Apague este rascunho e faça outra na ficha certa.",
+        ));
+    }
     if l.itens.is_empty() {
         return Err(Erro::invalido("receita_vazia", "Ponha ao menos um item antes de assinar."));
     }
@@ -564,12 +598,10 @@ fn confere(
             None => Ok(vec![]),
         };
     }
-    if let Some((n, outro)) = dentro::na_receita(&l.itens, &regra.catalogo) {
-        let m = format!(
-            "Item {}: {outro} está no jeito de tomar de {}. Ponha cada remédio no item dele, ou tire do texto.",
-            n + 1,
-            l.itens[n].nome
-        );
+    if let Some(e) = regra.relido(l).trava(paciente_de(l)) {
+        return Err(e);
+    }
+    if let Some(m) = dentro::na_receita(&l.itens, &regra.catalogo) {
         return Err(Erro::invalido("remedio_dentro", m));
     }
     if let Some(n) = l.itens.iter().position(Item::dois_prazos) {
@@ -579,6 +611,11 @@ fn confere(
     if let Some(n) = l.itens.iter().position(|i| !i.completo()) {
         let m = format!("Item {}: diga quanto, quando, até quando e a quantidade.", n + 1);
         return Err(Erro::invalido("falta_como_tomar", m));
+    }
+    // Em branco volta em branco: "unidade" posta por conta própria sairia no papel como se alguém tivesse dito.
+    if let Some(n) = l.itens.iter().position(|i| i.unidade.is_empty()) {
+        let m = format!("Item {}: diga a unidade, como comprimido, gota ou mL.", n + 1);
+        return Err(Erro::invalido("falta_unidade", m));
     }
     if let Some(n) = regra.falta_tipo(l).first() {
         let m = format!(

@@ -248,6 +248,53 @@ pub const PACIENTES: &[Coluna] = &[
     ),
 ];
 
+/// O que é de saúde na lista de pacientes. Não é campo da ficha: a alergia vai para as alergias e o remédio vira anotação,
+/// os dois para quem atende conferir.
+pub const DE_SAUDE: &[Coluna] = &[
+    col(
+        c("alergias", "Alergias", Tipo::Texto(500)),
+        false,
+        &[
+            "alergias",
+            "alergia",
+            "alergico a",
+            "alergia a medicamentos",
+            "alergias a medicamentos",
+            "alergias conhecidas",
+            "alergia conhecida",
+            "alergia medicamentosa",
+            "alergias medicamentosas",
+            "alergico",
+            "tem alergia",
+            "possui alergia",
+            "qual alergia",
+            "allergies",
+        ],
+    ),
+    col(
+        c("remedios", "Remédios em uso", Tipo::Texto(1000)),
+        false,
+        &[
+            "medicamento",
+            "medicamentos",
+            "medicamentos em uso",
+            "medicamento em uso",
+            "medicacao",
+            "medicacoes",
+            "medicacao em uso",
+            "medicacoes em uso",
+            "remedio",
+            "remedios",
+            "remedio em uso",
+            "remedios em uso",
+            "uso continuo",
+            "medicamentos de uso continuo",
+            "remedios de uso continuo",
+            "medicacao de uso continuo",
+        ],
+    ),
+];
+
 pub const AGENDA: &[Coluna] = &[
     col(
         c("dia", "Dia", Tipo::Dia),
@@ -302,12 +349,42 @@ pub const PROCEDIMENTOS: &[Coluna] = &[
     ),
 ];
 
-pub fn campos(tipo: &str) -> &'static [Coluna] {
+pub fn campos(tipo: &str) -> Vec<&'static Coluna> {
     match tipo {
-        "agenda" => AGENDA,
-        "procedimentos" => PROCEDIMENTOS,
-        _ => PACIENTES,
+        "agenda" => AGENDA.iter().collect(),
+        "procedimentos" => PROCEDIMENTOS.iter().collect(),
+        // Os de saúde vêm primeiro: na lista de campos, são os que não podem passar despercebidos.
+        _ => PACIENTES.iter().take(3).chain(DE_SAUDE).chain(PACIENTES.iter().skip(3)).collect(),
     }
+}
+
+/// A coluna que faz falta se ficar de fora: alergia, remédio em uso ou convênio. Vale pelo nome dela e, na lista de gente,
+/// pelo que está escrito. Coluna vazia não faz falta.
+fn cuidado<'a>(tipo: &str, nome: &str, mut valores: impl Iterator<Item = &'a str>) -> Option<&'static str> {
+    const PELO_NOME: [(&str, &[&str]); 3] = [
+        ("alergia", &["alerg", "allerg", "anafil", "intoler", "hipersens", "contraindic", "reaca", "reaco"]),
+        ("remedio", &["remedi", "medicament", "medicac"]),
+        ("convenio", &["conven", "operadora", "carteir", "seguradora"]),
+    ];
+    let chave = limpo(nome);
+    let pelo_nome = PELO_NOME
+        .iter()
+        .find(|(_, p)| chave.split(' ').any(|x| p.iter().any(|p| x.starts_with(p))))
+        .map(|x| x.0)
+        .or_else(|| {
+            ["nao pode", "nao tomar", "nao usar"].iter().any(|p| chave.contains(p)).then_some("alergia")
+        })
+        .or_else(|| chave.contains("uso continuo").then_some("remedio"))
+        .or_else(|| (chave == "plano" || chave.contains("plano de saude")).then_some("convenio"));
+    if let Some(c) = pelo_nome {
+        return valores.any(|v| !v.trim().is_empty()).then_some(c);
+    }
+    (tipo != "procedimentos" && valores.any(fala_de_alergia)).then_some("alergia")
+}
+
+/// "Alérgica a dipirona" escrito no meio de uma observação.
+pub fn fala_de_alergia(v: &str) -> bool {
+    limpo(v).split(' ').any(|p| p.starts_with("alergi") && p != "alergista" && p != "alergologista")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -318,6 +395,9 @@ pub struct Achada {
     /// Por onde se soube: `nome`, `conteudo` ou `pessoa`, quando alguém escolheu.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub como: Option<String>,
+    /// `alergia`, `remedio` ou `convenio`: esta coluna não fica de fora sem a pessoa dizer que pode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuidado: Option<String>,
 }
 
 /// Minúscula, sem acento e sem sinal, com um espaço só. Serve para comparar nome de coluna.
@@ -389,7 +469,7 @@ pub fn parece(t: &str) -> Option<&'static str> {
 
 /// Tira o cabeçalho e diz o que é cada coluna: primeiro pelo nome, depois pelo que está escrito nela.
 pub fn reconhece(tipo: &str, mut t: Numerada) -> (Vec<Achada>, Numerada) {
-    let campos: Vec<&Coluna> = campos(tipo).iter().collect();
+    let campos = campos(tipo);
     let primeira = t.first().map(|l| l.1.clone()).unwrap_or_default();
     let com_nome = conhecidas(&campos, &primeira) > 0 || !tem_dado(&primeira);
     let nomes: Vec<String> =
@@ -423,7 +503,9 @@ pub fn acha_colunas(tipo: &str, campos: &[&Coluna], nomes: Vec<String>, t: &Nume
             let campo =
                 campos.iter().find(|c| c.nomes.contains(&chave.as_str()) && !usados.contains(&c.campo.id));
             usados.extend(campo.map(|c| c.campo.id));
+            let valores = t.iter().filter_map(|l| l.1.get(i).map(String::as_str));
             Achada {
+                cuidado: cuidado(tipo, &nome, valores).map(str::to_owned),
                 nome: nome.chars().take(80).collect(),
                 exemplos,
                 campo: campo.map(|c| c.campo.id.to_owned()),
@@ -650,7 +732,7 @@ pub fn entende(tipo: &str, mapa: &[Option<&Coluna>], celulas: &[String]) -> Linh
     // Dado a mais de quem já está em outra lista não precisa trazer o nome de novo.
     if l.erro.is_none()
         && tipo != "complemento"
-        && let Some(c) = campos(tipo).iter().find(|c| c.obrigatorio && !l.dados.contains_key(c.campo.id))
+        && let Some(c) = campos(tipo).into_iter().find(|c| c.obrigatorio && !l.dados.contains_key(c.campo.id))
     {
         l.erro = Some(format!("Falta {}.", c.campo.nome.to_lowercase()));
     }
@@ -669,6 +751,23 @@ mod testes {
     }
     fn mapa(l: &[Achada]) -> Vec<Option<&str>> {
         l.iter().map(|a| a.campo.as_deref()).collect()
+    }
+
+    #[test]
+    fn coluna_que_faz_falta_se_acha_pelo_jeito_de_dizer() {
+        let c = |n: &str, v: &str| cuidado("pacientes", n, [v].into_iter());
+        for n in ["Não pode tomar", "Intolerâncias", "Reação a medicamentos", "Contraindicações", "ALERGIA 2"]
+        {
+            assert_eq!(c(n, "dipirona"), Some("alergia"), "{n}");
+        }
+        assert_eq!(c("Obs", "Alérgica a iodo"), Some("alergia"));
+        assert_eq!(c("Medicamentos de uso contínuo", "Losartana"), Some("remedio"));
+        assert_eq!((c("Carteirinha", "123"), c("Plano", "Amil")), (Some("convenio"), Some("convenio")));
+        // Vazia não faz falta, e palavra parecida não pergunta à toa.
+        assert_eq!(
+            (c("Não pode tomar", " "), c("Pasta azul", "A1"), c("Indicado por", "alergista")),
+            (None, None, None)
+        );
     }
 
     #[test]

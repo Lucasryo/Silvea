@@ -29,6 +29,7 @@ pub mod registros;
 pub mod saida;
 pub mod senha;
 pub mod sessao;
+pub mod tentativas;
 pub mod vigia;
 
 pub use erro::{Erro, Resposta};

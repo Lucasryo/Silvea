@@ -26,14 +26,20 @@ const ESPERA: Duration = Duration::from_millis(500);
 /// Nenhuma rota comum demora isto. Passou, solta a vaga e a transação.
 const PRAZO: Duration = Duration::from_secs(10);
 
-/// Quantos pedidos de uma clínica só correm juntos em cada servidor. Uma equipe inteira usando não chega perto.
-const DA_CLINICA: usize = 32;
+/// Quantos pedidos de uma clínica só correm juntos em cada servidor: três de cada cinco conexões com o banco. Menos do que
+/// todas, sempre, porque a que sobra é das vizinhas. Com vinte conexões são doze, e uma equipe inteira usando não chega lá.
+fn da_clinica(conexoes: u32) -> usize {
+    (conexoes as usize * 3 / 5).clamp(1, 32)
+}
 /// Desses, quantos podem ser dos que leem meses de dados. Os outros esperam a vez, e só os dela.
-const PESADOS: usize = 4;
+fn pesados(conexoes: u32) -> usize {
+    (conexoes as usize / 5).clamp(1, 4)
+}
 /// Quanto um pedido espera a vez na própria clínica antes de a tela ouvir que tente depois.
 const VEZ: Duration = Duration::from_secs(3);
-/// O que lê um período inteiro ou monta arquivo. Rota nova que faça isso entra aqui, pelo começo do caminho.
-const LE_MUITO: [&str; 12] = [
+/// O que lê um período inteiro ou monta arquivo. Rota nova que faça isso entra aqui, pelo começo do caminho, e quem cobra é
+/// `quem_le_muito_espera_a_vez`, em `silvea/src/muros/peso.rs`, que pede cada rota a uma clínica de um ano e conta o que ela leu.
+const LE_MUITO: [&str; 21] = [
     "/relatorios",
     "/repasses",
     "/retorno",
@@ -45,7 +51,16 @@ const LE_MUITO: [&str; 12] = [
     "/auditoria",
     "/convenios/{id}/extrato",
     "/convenios/{id}/numeros",
+    "/convenios/caminho",
+    "/guias",
     "/extrato",
+    "/caixa/mes",
+    "/caixa/frente",
+    "/custo",
+    "/notas/por-fazer",
+    "/receita-saude",
+    "/pacientes/{id}/recibo-anual",
+    "/repetidos",
 ];
 
 /// As vagas de uma clínica, contadas pelo endereço por onde o pedido chegou: quem é a pessoa só se sabe depois.
@@ -70,7 +85,9 @@ impl Drop for Vez<'_> {
     }
 }
 
-fn le_muito(caminho: &str) -> bool {
+/// Se o caminho, como está escrito na rota, é dos que leem muito.
+#[must_use]
+pub fn le_muito(caminho: &str) -> bool {
     let c = caminho.strip_prefix("/api/v1").unwrap_or(caminho);
     LE_MUITO.iter().any(|p| c.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/')))
 }
@@ -78,23 +95,29 @@ fn le_muito(caminho: &str) -> bool {
 pub struct Limites {
     vagas: Arc<Semaphore>,
     clinicas: Mutex<HashMap<String, Arc<DaClinica>>>,
+    conexoes: u32,
     pub(crate) senha: Filas,
     recusas: AtomicU64,
 }
 
 impl Limites {
-    pub(crate) fn novo(simultaneos: usize) -> Self {
+    pub(crate) fn novo(simultaneos: usize, conexoes: u32) -> Self {
         Self {
             vagas: Arc::new(Semaphore::new(simultaneos)),
             clinicas: Mutex::default(),
+            conexoes,
             senha: Filas::default(),
             recusas: AtomicU64::new(0),
         }
     }
     fn vez(&self, onde: &str) -> Vez<'_> {
         let mut m = self.clinicas.lock().unwrap_or_else(PoisonError::into_inner);
-        let nova =
-            || Arc::new(DaClinica { todas: Semaphore::new(DA_CLINICA), pesadas: Semaphore::new(PESADOS) });
+        let nova = || {
+            Arc::new(DaClinica {
+                todas: Semaphore::new(da_clinica(self.conexoes)),
+                pesadas: Semaphore::new(pesados(self.conexoes)),
+            })
+        };
         let casa = Arc::clone(m.entry(onde.to_owned()).or_insert_with(nova));
         Vez { l: self, onde: onde.to_owned(), casa }
     }
@@ -243,10 +266,14 @@ mod testes {
             "/relatorios",
             "/repasses/{profissional_id}/linhas",
             "/pacientes/{id}/levar",
+            "/receita-saude/aviso",
+            "/convenios/caminho",
         ] {
             assert!(le_muito(c), "{c}");
         }
-        for c in ["/agenda", "/pacientes/{id}", "/retornos", "/auditorias", "/painel"] {
+        for c in
+            ["/agenda", "/pacientes/{id}", "/retornos", "/auditorias", "/painel", "/convenios/{id}", "/caixa"]
+        {
             assert!(!le_muito(c), "{c}");
         }
     }
@@ -254,7 +281,7 @@ mod testes {
     /// O endereço vem de quem pede, e pode ser qualquer um: a conta não pode crescer para sempre.
     #[test]
     fn a_clinica_sem_ninguem_sai_da_memoria() {
-        let l = Limites::novo(8);
+        let l = Limites::novo(8, 20);
         let (a, b) = (l.vez("a.exemplo"), l.vez("a.exemplo"));
         let c = l.vez("b.exemplo");
         assert_eq!(l.clinicas.lock().unwrap().len(), 2);
@@ -265,6 +292,23 @@ mod testes {
         assert!(l.clinicas.lock().unwrap().is_empty());
     }
 
+    /// Por mais que uma clínica peça, sobra conexão para a vizinha, e dentro dela sobra vaga para quem só abre a agenda.
+    #[test]
+    fn uma_clinica_nunca_ocupa_todas_as_conexoes() {
+        for conexoes in [2, 3, 5, 10, 20, 40, 200] {
+            let (todas, pesadas) = (da_clinica(conexoes), pesados(conexoes));
+            assert!(todas < conexoes as usize, "{conexoes} conexões e {todas} vagas");
+            assert!(
+                pesadas <= todas && (conexoes < 5 || pesadas < todas),
+                "{conexoes}: {pesadas} de {todas}"
+            );
+        }
+        assert_eq!((da_clinica(20), pesados(20)), (12, 4));
+        let l = Limites::novo(256, 20);
+        let v = l.vez("lumiar");
+        assert_eq!((v.casa.todas.available_permits(), v.casa.pesadas.available_permits()), (12, 4));
+    }
+
     /// Uma clínica que pede relatório demais espera por si mesma. A agenda dela e os relatórios da vizinha andam.
     #[tokio::test]
     async fn quem_pede_demais_espera_na_propria_fila() {
@@ -272,7 +316,9 @@ mod testes {
         use tower::ServiceExt as _;
         let url = "postgres://ninguem@127.0.0.1:1/nada";
         let banco = sqlx::postgres::PgPoolOptions::new().connect_lazy(url).unwrap();
-        let app = App::novo(crate::Config::de_teste(url.into()), banco);
+        let config = crate::Config { conexoes: 20, ..crate::Config::de_teste(url.into()) };
+        let app = App::novo(config, banco);
+        let pesados = pesados(20);
         let solta = Arc::new(Semaphore::new(0));
         let s = Arc::clone(&solta);
         let rotas = Router::new()
@@ -292,7 +338,7 @@ mod testes {
             async move { r.await.unwrap() }
         };
         let presos: Vec<_> =
-            (0..PESADOS).map(|_| tokio::spawn(pede("lumiar", "/relatorios/caixa"))).collect();
+            (0..pesados).map(|_| tokio::spawn(pede("lumiar", "/relatorios/caixa"))).collect();
         let da_vizinha = tokio::spawn(pede("aroeira", "/relatorios/caixa"));
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(pede("lumiar", "/agenda").await.status(), StatusCode::OK);
@@ -310,7 +356,7 @@ mod testes {
         let espera = tokio::spawn(pede("lumiar", "/relatorios/caixa"));
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(!espera.is_finished() && !da_vizinha.is_finished());
-        solta.add_permits(PESADOS + 2);
+        solta.add_permits(pesados + 2);
         for p in presos.into_iter().chain([espera, da_vizinha]) {
             assert_eq!(p.await.unwrap().status(), StatusCode::OK);
         }

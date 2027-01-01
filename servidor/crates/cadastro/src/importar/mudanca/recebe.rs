@@ -10,7 +10,7 @@ use tokio::sync::{Semaphore, mpsc};
 use uuid::Uuid;
 
 use super::{
-    abre::{self, Ambiente, Chega},
+    abre::{self, Ambiente, Chega, peso},
     classifica::{self, Parecer},
     pedacos::Pedacos,
     tipos,
@@ -22,6 +22,11 @@ const LEVA: usize = 1000;
 const LEVA_LETRAS: usize = 3 << 20;
 /// Linhas que se olha para dizer o que a lista é.
 const AMOSTRA: usize = 200;
+const AMOSTRA_LETRAS: usize = 4 << 20;
+/// Vezes que se começa a ler o mesmo arquivo. A leitura que não chega ao fim é a que derrubou o servidor, e ela derrubaria
+/// de novo.
+const LEITURAS_MAX: i16 = 2;
+const NAO_CHEGOU_AO_FIM: &str = "A leitura deste arquivo parou no meio duas vezes, e ele não entrou. Divida em partes menores e envie de novo.";
 /// O cabeçalho pode vir depois do nome da clínica e do período.
 const ESPERA: usize = 15;
 const LISTAS_MAX: usize = 300;
@@ -43,6 +48,7 @@ struct Lista {
     espera: Vec<(i32, Vec<String>)>,
     nomes: Option<Vec<String>>,
     amostra: Vec<(i32, Vec<String>)>,
+    amostra_letras: usize,
     leva: Vec<(i32, Vec<String>)>,
     letras: usize,
     total: i32,
@@ -97,6 +103,7 @@ impl Recebe<'_> {
                     espera: vec![],
                     nomes: None,
                     amostra: vec![],
+                    amostra_letras: 0,
                     leva: vec![],
                     letras: 0,
                     total: 0,
@@ -353,7 +360,7 @@ impl Recebe<'_> {
 
 impl Lista {
     fn espera(&mut self, n: i32, l: Vec<String>) {
-        self.letras += l.iter().map(String::len).sum::<usize>();
+        self.letras += peso(&l);
         self.espera.push((n, l));
         // A linha 0 é o cabeçalho que a própria Silvea montou, de um JSON ou de um calendário. E linha enorme não espera
         // pelas outras: quinze delas não cabem na memória.
@@ -392,10 +399,12 @@ impl Lista {
             return;
         }
         self.total += 1;
-        self.letras += l.iter().map(String::len).sum::<usize>();
-        if self.amostra.len() < AMOSTRA {
+        self.letras += peso(&l);
+        if self.amostra.len() < AMOSTRA && self.amostra_letras < AMOSTRA_LETRAS {
             let curta = |c: &String| if c.len() > 2000 { c.chars().take(500).collect() } else { c.clone() };
-            self.amostra.push((n, l.iter().map(curta).collect()));
+            let curtas: Vec<String> = l.iter().map(curta).collect();
+            self.amostra_letras += peso(&curtas);
+            self.amostra.push((n, curtas));
         }
         self.leva.push((n, l));
     }
@@ -415,15 +424,29 @@ async fn lido(tx: &mut nucleo::banco::Tx, arquivo: Uuid) -> Resposta<()> {
 
 pub async fn arquivo(app: &App, c: &Arc<Clinica>, mudanca: Uuid, quem: Uuid, a: &Arquivo) -> Resposta<()> {
     let _vaga = LENDO.acquire().await.map_err(|e| Erro::Interno(e.to_string()))?;
+    let r = le(app, c, mudanca, quem, a).await;
+    if r.is_err() {
+        // Quem falhou foi o banco ou a rede, e o servidor está de pé: esta não conta.
+        let mut tx = app.tx_da_clinica(c.id).await?;
+        sqlx::query("update mudanca_arquivos set leituras = greatest(leituras - 1, 0) where id = $1")
+            .bind(a.id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+    }
+    r
+}
+
+async fn le(app: &App, c: &Arc<Clinica>, mudanca: Uuid, quem: Uuid, a: &Arquivo) -> Resposta<()> {
     let mut tx = app.tx_da_clinica(c.id).await?;
     vivo(&mut tx, mudanca).await?;
-    let falta = sqlx::query("select 1 from mudanca_arquivos where id = $1 and situacao = 'chegando'")
-        .bind(a.id)
-        .fetch_optional(&mut *tx)
-        .await?;
-    if falta.is_none() {
-        return Ok(());
-    }
+    let leituras: Option<i16> = sqlx::query_scalar(
+        "update mudanca_arquivos set leituras = leituras + 1 where id = $1 and situacao = 'chegando' returning leituras",
+    )
+    .bind(a.id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(leituras) = leituras else { return Ok(()) };
     // Se o servidor caiu no meio deste arquivo, ele começa de novo do zero.
     sqlx::query("delete from importacoes where mudanca_id = $1 and origem = $2")
         .bind(mudanca)
@@ -431,6 +454,15 @@ pub async fn arquivo(app: &App, c: &Arc<Clinica>, mudanca: Uuid, quem: Uuid, a: 
         .execute(&mut *tx)
         .await?;
     sqlx::query("delete from mudanca_arquivos where de_id = $1").bind(a.id).execute(&mut *tx).await?;
+    if leituras > LEITURAS_MAX {
+        sqlx::query("update mudanca_arquivos set situacao = 'recusado', porque = $2 where id = $1")
+            .bind(a.id)
+            .bind(NAO_CHEGOU_AO_FIM)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("delete from mudanca_pedacos where arquivo_id = $1").bind(a.id).execute(&mut *tx).await?;
+        return Ok(tx.commit().await?);
+    }
     let (fuso, hoje): (i32, time::Date) = sqlx::query_as(
         "select extract(epoch from (now() at time zone $1) - (now() at time zone 'UTC'))::int, (now() at time zone $1)::date",
     )
@@ -516,6 +548,7 @@ mod testes {
             espera: vec![],
             nomes: None,
             amostra: vec![],
+            amostra_letras: 0,
             leva: vec![],
             letras: 0,
             total: 0,

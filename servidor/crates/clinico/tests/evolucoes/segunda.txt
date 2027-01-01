@@ -1,0 +1,62 @@
+# A segunda leva foi escrita antes das regras e só se mede no fim. O formato é o da primeira.
+== 1 cita: systane
+Blefarite. Limpeza das pálpebras com compressa morna 2x ao dia. Receitar systane. Revejo em 1 mês.
+== 2
+Paciente de 67 anos, diabético, hipertenso e dislipidêmico. Toma gliclazida, metformina, valsartana e atorvastatina. Pé sem lesões, pulsos presentes. Fundo de olho em dia.
+== 3
+Hoje relata melhora da azia depois que trocou o café pelo chá. Não precisou mais do pantoprazol. Alta.
+== 4 cita: bepantol
+Fissura mamilar. Corrijo a pega. Bepantol depois das mamadas.
+== 5 alergia: ibuprofeno
+Entorse de tornozelo esquerdo. Teve reação alérgica a ibuprofeno em 2020. Gelo, elevação e tala.
+== 6
+História familiar: pai faleceu de infarto, mãe usa marevan por fibrilação atrial, avó alérgica a AAS. Paciente sem comorbidades.
+== 7 cita: Dramin
+Labirintite? Manobra de Dix-Hallpike positiva. Faço Epley. Dramin se enjoo forte.
+== 8
+Pergunta se pode tomar melatonina. Explico que ainda não vejo necessidade. Ajustar rotina primeiro.
+== 9 receita: Azitromicina 500 mg
+Alérgico a penicilina já em ficha. Faringite com exsudato. Azitromicina 500 mg por dia, 5 dias.
+ficha: Penicilina
+== 10 cita: aerolin
+Bronquiolite leve em resolução. Mãe insegura com a inalação. Aerolin só se chiar, mostro o espaçador.
+== 11
+Dor crônica. Já tentou pregabalina, duloxetina e amitriptilina, todas suspensas por sonolência. Encaminho ao ambulatório de dor.
+== 12 uso: Losartana potássica 50 mg
+PA 132x84 em casa. Segue losartana. Sem edema. Retorno em 6 meses.
+== 13
+Lesão em face há 1 ano, perolada, 6 mm. Sugestiva de carcinoma basocelular. Encaminho ao dermatologista com prioridade. Protetor solar.
+== 14 cita: ondansetrona
+Gastroenterite. Sem sinais de desidratação. Soro de reidratação à vontade. Ondansetrona 4 mg se vomitar.
+== 15
+Acne grau II. Usou adapaleno com irritação e peróxido de benzoíla sem resposta. Quer discutir isotretinoína. Explico exames e contracepção obrigatória. Volta com beta-hCG.
+== 16
+Palpitação ao deitar. Holter normal. Nega uso de descongestionante, nega energético. Reduzir café.
+== 17 alergia: látex
+Pré-operatório. Refere alergia a látex, coceira com luva e balão. Informar centro cirúrgico.
+== 18
+Obesidade grau I. IMC 32. Faz acompanhamento com endócrino, em uso de semaglutida há 4 meses, perdeu 9 kg. Mantém atividade física.
+== 19 cita: Ozempic
+DM2 com obesidade. Glicada 8,1 em uso de metformina. Acrescento Ozempic semanal. Ensino a aplicar.
+== 20
+Internado semana passada por pneumonia, recebeu ceftriaxona e claritromicina, alta com levofloxacino, terminou ontem. Ausculta com melhora. RX de controle em 6 semanas.
+== 21
+Carteira de vacinação: falta hepatite B, antitetânica e influenza. Encaminho à sala de vacina.
+== 22 cita: fluticasona
+Rinite persistente. Inicio fluticasona nasal, 1 jato por narina à noite. Lavagem com soro antes.
+== 23
+Retorno de exames. Colesterol total 180, HDL 52, LDL 101, triglicérides 130. Ácido úrico 5,1. Magnésio 2,0. Tudo dentro do esperado.
+== 24 alergia: dipirona, tramadol
+Dor renal há 6 horas. Alergia: dipirona e tramadol. Giordano positivo à esquerda. Encaminho ao pronto-socorro com relatório.
+== 25
+Menopausa. Fogachos. Conversamos sobre terapia hormonal com estradiol e progesterona, riscos e benefícios. Vai decidir após mamografia.
+== 26 cita: Dersani
+Úlcera venosa em perna esquerda, 3 cm, sem infecção. Curativo diário com Dersani. Elevar as pernas.
+== 27
+Criança com TDAH, em uso de Ritalina 10 mg nos dias de aula. Escola relata melhora. Apetite preservado. Mantida.
+== 28
+Queda da própria altura. Não bateu a cabeça. Usa Eliquis. Sem sinais focais. Oriento sinais de alarme à família.
+== 29
+Marido usa sildenafil. Casal em investigação de infertilidade. Solicito espermograma e histerossalpingografia.
+== 30 cita: nimesulida
+Pós-extração dentária, edema leve. Sem trismo. Nimesulida de 12 em 12 horas por 3 dias e gelo.

@@ -677,7 +677,7 @@ pub(crate) fn resumo_do_erro(e: &Erro) -> (u16, String, bool) {
         Erro::NaoEncontrado => (404, "Não existe nesta clínica.".into(), false),
         Erro::Invalido { mensagem, .. } => (422, mensagem.clone(), true),
         Erro::Recusa { status, mensagem, .. } => (status.as_u16(), mensagem.clone(), true),
-        Erro::ModuloDesligado => (403, "A clínica não usa este módulo.".into(), true),
+        Erro::ModuloDesligado => (403, "A clínica não usa este recurso.".into(), true),
         _ => (500, "Falhou aqui dentro.".into(), true),
     }
 }

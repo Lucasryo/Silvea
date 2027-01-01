@@ -161,6 +161,37 @@ async fn mudar_de_dia_abre_vaga_e_mudar_de_hora_nao(dono: PgPool) {
     assert_eq!(abertas(&p).await.len(), 0, "a pessoa voltou para o lugar");
 }
 
+/// A hora limite vale para quem marcou antes dela. Quem marcou agora há pouco acabou de dizer que vem.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn horario_marcado_depois_do_limite_nao_nasce_vencido(dono: PgPool) {
+    let p = palco(dono).await;
+    let c = p.marcado(&dia(2, 14)).await;
+    let poe = async |marcou: &str| {
+        p.b.dono
+            .execute(sqlx::AssertSqlSafe(format!(
+                "update compromissos set inicio = now() + interval '20 minutes', fim = now() + interval '50 minutes', \
+                   criado_em = now() - interval '{marcou}'"
+            )))
+            .await
+            .unwrap();
+        let rota = format!("/agenda/confirmacoes?de={}&ate={}", &dia(0, 0)[..10], &dia(5, 0)[..10]);
+        let (st, r) = p.b.pede(0, Cargo::Recepcao, "GET", &rota, None).await;
+        assert_eq!(st, StatusCode::OK, "{r}");
+        r["itens"][0].clone()
+    };
+    let f = poe("1 minute").await;
+    assert_eq!(
+        (&f["compromisso_id"], &f["passou"], &f["ate"]),
+        (&c["id"], &json!(false), &f["inicio"]),
+        "{f}"
+    );
+    assert_eq!(
+        poe("20 days").await["passou"],
+        true,
+        "quem marcou antes do limite e não respondeu continua vencido"
+    );
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_confirmacao_tem_memoria(dono: PgPool) {
     use Cargo::{Financeiro, Recepcao};

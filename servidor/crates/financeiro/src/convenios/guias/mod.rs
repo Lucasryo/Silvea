@@ -102,6 +102,7 @@ struct Linha {
     codigo: Option<String>,
     tabela: Option<String>,
     guia: Option<String>,
+    procedimento_id: Uuid,
     servico: String,
     paciente_id: Uuid,
     nome: String,
@@ -138,6 +139,8 @@ pub struct Pronta {
     paciente: String,
     profissional_id: Uuid,
     profissional: String,
+    #[serde(skip)]
+    procedimento_id: Uuid,
     servico: String,
     dia: Dia,
     valor: i64,
@@ -190,7 +193,7 @@ async fn busca(tx: &mut Tx, s: &Sessao, q: &Quais) -> Resposta<Vec<Pronta>> {
         "select g.id, g.numero, g.versao, g.campos, g.digitada_em, u.nome as digitada_por, a.producao_id, a.compromisso_id, \
              a.convenio_id, v.nome as convenio, a.entrega_id is not null as entregue, a.dia, a.valor, a.senha, a.senha_vale, \
              v.registro_ans, v.codigo_na_operadora, v.tipo_consulta, coalesce(s.pede_senha, false) as pede_senha, s.codigo, s.tabela, \
-             s.guia, r.nome as servico, p.id as paciente_id, p.nome, nullif(trim(p.nome_social), '') as nome_social, \
+             s.guia, r.id as procedimento_id, r.nome as servico, p.id as paciente_id, p.nome, nullif(trim(p.nome_social), '') as nome_social, \
              coalesce(a.dia - p.nascimento between 0 and 30, false) as recem_nascido, pf.carteirinha as carteira, \
              p.convenio_validade as carteira_vale, a.profissional_id, gp.cbo, d.cpf, d.especialidades, \
              coalesce(c.por_video or t.por_video, false) as por_video, \
@@ -293,6 +296,7 @@ fn monta(l: Linha, m: &dados::Medico) -> Pronta {
         paciente: social.unwrap_or(l.nome),
         profissional_id: l.profissional_id,
         profissional: m.papel.nome.clone(),
+        procedimento_id: l.procedimento_id,
         servico: l.servico,
         dia: l.dia,
         valor: l.valor,
@@ -545,6 +549,138 @@ pub async fn muda(
     Ok(Json(json!(depois)))
 }
 
+fn cbo_certo(c: Option<String>) -> Resposta<Option<String>> {
+    let cbo = texto(c, 6, "Código CBO")?;
+    if cbo.as_ref().is_some_and(|c| c.len() != 6 || !c.chars().all(|c| c.is_ascii_digit())) {
+        return Err(Erro::invalido("cbo_invalido", "O código CBO tem 6 números."));
+    }
+    Ok(cbo)
+}
+
+/// O que a guia pede e mora fora dela. Só entra onde o cadastro está em branco.
+#[derive(Deserialize)]
+pub struct Cadastro {
+    registro_ans: Option<String>,
+    codigo_na_operadora: Option<String>,
+    /// De quem atende nesta guia.
+    cbo: Option<String>,
+    /// Do serviço desta guia, neste convênio.
+    tabela: Option<String>,
+    codigo: Option<String>,
+}
+
+/// O que falta gravar: nada, se já é isto. Trocar o que alguém combinou é de quem configura o convênio.
+fn falta(tem: Option<String>, quer: Option<String>) -> Resposta<Option<String>> {
+    match (tem, quer) {
+        (Some(t), Some(q)) if t != q => Err(Erro::conflito(
+            "ja_preenchido",
+            "Alguém já preencheu isto com outro valor. Confira a guia de novo.",
+        )),
+        (None, quer) => Ok(quer),
+        _ => Ok(None),
+    }
+}
+
+/// `PUT /guias/{id}/cadastro`: o que falta no convênio, no serviço e em quem atende, dito uma vez para todas as guias.
+pub async fn completa(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Corpo(n): Corpo<Cadastro>,
+) -> Resposta<Json<Value>> {
+    exige(&s, GUIA)?;
+    let registro = texto(n.registro_ans, 20, "Registro ANS")?
+        .map(|t| t.chars().filter(char::is_ascii_digit).collect::<String>());
+    if registro.as_ref().is_some_and(|r| r.len() != 6) {
+        return Err(Erro::invalido("registro_invalido", "O registro na ANS tem 6 números."));
+    }
+    let operadora = texto(n.codigo_na_operadora, 14, "Código na operadora")?;
+    let cbo = cbo_certo(n.cbo)?;
+    let codigo = texto(n.codigo, 10, "Código do procedimento")?;
+    let tabela = texto(n.tabela, 2, "Tabela")?;
+    if tabela.as_deref().is_some_and(|t| tabelas::diz("procedimento", t).is_none()) {
+        return Err(Erro::invalido("fora_da_lista", "Escolha uma opção da lista."));
+    }
+    if [&registro, &operadora, &cbo, &codigo, &tabela].iter().all(|x| x.is_none()) {
+        return Err(Erro::invalido("nada_escolhido", "Preencha ao menos um campo."));
+    }
+    let mut tx = app.tx(&s).await?;
+    let guia: Option<(Option<Uuid>, Option<Uuid>)> =
+        sqlx::query_as("select compromisso_id, producao_id from guias where id = $1")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (visita, linha) = guia.ok_or(Erro::NaoEncontrado)?;
+    let q = Quais { visita, producao: linha.map(|l| l.to_string()), ..Quais::default() };
+    let desta = async |tx: &mut Tx| {
+        busca(tx, &s, &q).await?.into_iter().find(|g| g.id == id).ok_or(Erro::NaoEncontrado)
+    };
+    let g = desta(&mut tx).await?;
+    // O convênio é a tranca: dois preenchendo juntos, o segundo já vê o que o primeiro disse.
+    let (r, o): (Option<String>, Option<String>) =
+        sqlx::query_as("select registro_ans, codigo_na_operadora from convenios where id = $1 for update")
+            .bind(g.convenio_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    let (c, t, b): (Option<String>, Option<String>, Option<String>) = sqlx::query_as(
+        "select s.codigo, s.tabela, p.cbo from (select 1) x \
+           left join convenio_servicos s on s.convenio_id = $1 and s.procedimento_id = $2 \
+           left join guia_profissionais p on p.profissional_id = $3",
+    )
+    .bind(g.convenio_id)
+    .bind(g.procedimento_id)
+    .bind(g.profissional_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let (registro, operadora, cbo) = (falta(r, registro)?, falta(o, operadora)?, falta(b, cbo)?);
+    let (codigo, tabela) = (falta(c, codigo)?, falta(t, tabela)?);
+    if [&registro, &operadora, &cbo, &codigo, &tabela].iter().any(|x| x.is_some()) {
+        let detalhe = json!({ "convenio": g.convenio, "servico": g.servico });
+        auditoria::registra(&mut tx, &s, "completou", "guia", Some(id), Some(detalhe)).await?;
+    }
+    if registro.is_some() || operadora.is_some() {
+        sqlx::query(
+            "update convenios set registro_ans = coalesce(registro_ans, $2), \
+               codigo_na_operadora = coalesce(codigo_na_operadora, $3), versao = versao + 1 where id = $1",
+        )
+        .bind(g.convenio_id)
+        .bind(registro)
+        .bind(operadora)
+        .execute(&mut *tx)
+        .await?;
+    }
+    if codigo.is_some() || tabela.is_some() {
+        sqlx::query(
+            "insert into convenio_servicos as s (clinica_id, convenio_id, procedimento_id, codigo, tabela) values ($1, $2, $3, $4, $5) \
+             on conflict (clinica_id, convenio_id, procedimento_id) do update set codigo = coalesce(s.codigo, excluded.codigo), \
+               tabela = coalesce(s.tabela, excluded.tabela), versao = s.versao + 1",
+        )
+        .bind(s.clinica.id)
+        .bind(g.convenio_id)
+        .bind(g.procedimento_id)
+        .bind(codigo)
+        .bind(tabela)
+        .execute(&mut *tx)
+        .await?;
+    }
+    if cbo.is_some() {
+        sqlx::query(
+            "insert into guia_profissionais as p (clinica_id, profissional_id, cbo) values ($1, $2, $3) \
+             on conflict (clinica_id, profissional_id) do update set cbo = coalesce(p.cbo, excluded.cbo), versao = p.versao + 1",
+        )
+        .bind(s.clinica.id)
+        .bind(g.profissional_id)
+        .bind(cbo)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query("select avisa('convenio', $1, 0)").bind(g.convenio_id).execute(&mut *tx).await?;
+    let mut depois = desta(&mut tx).await?;
+    tx.commit().await?;
+    depois.secoes = modelo::para_a_tela(depois.secoes);
+    Ok(Json(json!(depois)))
+}
+
 #[derive(Deserialize)]
 pub struct Ocupacao {
     /// Seis números da CBO. Vazio tira.
@@ -559,10 +695,7 @@ pub async fn ocupacao(
     Corpo(n): Corpo<Ocupacao>,
 ) -> Resposta<Json<Value>> {
     exige(&s, GUIA)?;
-    let cbo = texto(n.cbo, 6, "Código CBO")?;
-    if cbo.as_ref().is_some_and(|c| c.len() != 6 || !c.chars().all(|c| c.is_ascii_digit())) {
-        return Err(Erro::invalido("cbo_invalido", "O código CBO tem 6 números."));
-    }
+    let cbo = cbo_certo(n.cbo)?;
     let mut tx = app.tx(&s).await?;
     let nome: Option<String> = sqlx::query_scalar("select nome from profissionais where id = $1")
         .bind(quem)

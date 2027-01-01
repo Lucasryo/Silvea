@@ -299,6 +299,38 @@ fn o_documento_tem_cada_acao_e_cada_rota_sem_volta() {
     assert!(faltam.is_empty(), "falta em docs/DESFAZER.md: {}", faltam.join("\n"));
 }
 
+/// A prévia do desfazer conta o que foi feito: toda ação diz quem pode ler. Estas são da equipe inteira, como as rotas delas.
+const DA_EQUIPE: &[&str] = &[
+    "estoque.entrada",
+    "estoque.uso",
+    "estoque.perda",
+    "estoque.contagem",
+    "recado.enviou",
+    "tarefa.criou",
+    "tarefa.fez",
+    "tarefa.reabriu",
+    "passagem.passou_o_dia",
+    "passagem.recebeu_o_dia",
+    "aviso.conferiu_aviso",
+    "rdo.anotou",
+    "rdo.tirou",
+    "rdo.devolveu",
+];
+
+#[test]
+fn toda_acao_diz_quem_pode_desfazer() {
+    let m = motor();
+    let soltas: Vec<String> = m
+        .areas
+        .iter()
+        .flat_map(|a| a.acoes)
+        .filter(|a| a.exige.is_empty())
+        .map(|a| a.nome())
+        .filter(|n| !DA_EQUIPE.contains(&n.as_str()))
+        .collect();
+    assert!(soltas.is_empty(), "sem permissão escrita: {soltas:?}");
+}
+
 /// Frase sem cara de sistema: a pessoa lê estas.
 #[test]
 fn frases_sem_travessao_nem_jargao() {

@@ -205,6 +205,14 @@ async fn so_quem_pode_e_so_na_propria_casa(dono: PgPool) {
             b.pede_arquivo(0, G, "POST", "/importacoes/enviar?tipo=pacientes", corpo.to_vec()).await;
         assert_eq!((st, codigo(&serde_json::from_slice(&r).unwrap())), (S::UNPROCESSABLE_ENTITY, cod));
     }
+    // Endereço incompleto também se explica em português.
+    for (rota, cod) in [
+        ("/importacoes/enviar", "tipo_desconhecido"),
+        ("/importacoes/enviar?tipo=pacientes&id=nada", "pedido_invalido"),
+    ] {
+        let (st, _, r) = b.pede_arquivo(0, G, "POST", rota, b"Nome\nAna".to_vec()).await;
+        assert_eq!((st, codigo(&serde_json::from_slice(&r).unwrap())), (S::UNPROCESSABLE_ENTITY, cod));
+    }
     let (st, ..) =
         b.pede_arquivo(0, G, "POST", "/importacoes/enviar?tipo=pacientes", vec![b'a'; (10 << 20) + 1]).await;
     assert_eq!(st, S::UNPROCESSABLE_ENTITY);
@@ -595,4 +603,85 @@ async fn mesmo_nome_pergunta_e_o_que_ficou_de_fora_volta_num_arquivo(dono: PgPoo
     for cargo in [R, P, E, F] {
         assert_eq!(b.pede(0, cargo, "GET", &format!("{rota}/fora"), None).await.0, S::FORBIDDEN);
     }
+}
+
+/// A planilha do primeiro dia traz a alergia para a ficha, e nenhuma coluna de saúde ou de convênio some calada.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn alergia_da_planilha_entra_na_ficha_e_coluna_importante_nao_some(dono: PgPool) {
+    let b = banca(dono).await;
+    let longo = "Losartana 50 mg de manhã. ".repeat(60);
+    let csv = format!(
+        "Nome;Alergias;Medicamentos em uso;Alergia antiga;Time\n\
+         Ana Souza;Penicilina, dipirona;{longo};Látex;Azul\n\
+         Bia Lima;;;;\n\
+         Caio Reis;Nega alergias;nenhum;;\n\
+         Ana Souza;Iodo;;;\n"
+    );
+    let v = envia(&b, "pacientes", &csv).await;
+    let achadas: Vec<(Option<&str>, Option<&str>)> = v["colunas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["campo"].as_str(), c["cuidado"].as_str()))
+        .collect();
+    assert_eq!(
+        achadas,
+        [
+            (Some("nome"), None),
+            (Some("alergias"), Some("alergia")),
+            (Some("remedios"), Some("remedio")),
+            (None, Some("alergia")),
+            (None, None)
+        ]
+    );
+    let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
+    assert_eq!(v["com_alergia"], 2, "{v}");
+    let rota = format!("/importacoes/{}/confirmar", v["id"].as_str().unwrap());
+    assert_eq!(
+        erro(&b, G, "POST", &rota, Some(json!({ "versao": v["versao"], "outras": true }))).await,
+        (S::CONFLICT, "coluna_sem_resposta".into())
+    );
+    assert_eq!(conta(&b, "select count(*) from alergias where trazida_de is not null").await, 0);
+    // A segunda coluna de alergia se junta à primeira. Nos outros campos, duas colunas são recusadas.
+    let duas = json!({ "versao": v["versao"], "colunas": ["nome", "nome", "remedios", "alergias", null] });
+    let conferir = format!("/importacoes/{}/conferir", v["id"].as_str().unwrap());
+    assert_eq!(erro(&b, G, "POST", &conferir, Some(duas)).await.1, "coluna_repetida");
+    let junta = json!({ "colunas": ["nome", "alergias", "remedios", "alergias", null] });
+    let v = passo(&b, &v, "conferir", junta, "conferida").await;
+    let v = passo(&b, &v, "confirmar", json!({ "outras": true }), "pronta").await;
+    assert_eq!((&v["contas"]["entrou"], &v["com_alergia"]), (&json!(4), &json!(2)), "{v}");
+
+    let l: Vec<(String, String, bool)> = sqlx::query_as(
+        "select p.nome, a.substancia, a.conferida_em is null from alergias a join pacientes p on p.id = a.paciente_id \
+         where a.trazida_de is not null order by 2",
+    )
+    .fetch_all(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(
+        l,
+        [
+            ("Ana Souza", "Iodo"),
+            ("Ana Souza", "Látex"),
+            ("Ana Souza", "Penicilina"),
+            ("Ana Souza", "dipirona")
+        ]
+        .map(|(p, a)| (p.to_owned(), a.to_owned(), true))
+    );
+    // O remédio em uso entra inteiro, e a negação fica escrita para alguém conferir.
+    let t: Vec<(String, String)> = sqlx::query_as(
+        "select p.nome, t.texto from trazidos t join pacientes p on p.id = t.paciente_id order by 1, 2",
+    )
+    .fetch_all(&b.dono)
+    .await
+    .unwrap();
+    assert!(t.iter().any(|(p, x)| p == "Ana Souza" && x.trim() == longo.trim()), "{t:?}");
+    assert!(t.iter().any(|(p, x)| p == "Caio Reis" && x.contains("Nega alergias")), "{t:?}");
+    // Célula vazia e "nega" não viram resposta: ninguém perguntou ainda.
+    assert_eq!(conta(&b, "select count(*) from pacientes where alergia_perguntada_em is not null").await, 0);
+
+    // Desfazer leva a alergia junto da ficha que ninguém tocou.
+    passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "lista errada" }), "desfeita").await;
+    assert_eq!(conta(&b, "select count(*) from alergias where trazida_de is not null").await, 0);
+    assert_eq!(conta(&b, "select count(*) from trazidos").await, 0);
 }

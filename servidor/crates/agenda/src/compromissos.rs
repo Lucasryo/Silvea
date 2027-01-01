@@ -205,7 +205,7 @@ pub async fn por_que(tx: &mut Tx, id: Uuid, versao: i32, para: Option<Situacao>)
         // A versão está certa e o passo existe: só a evolução encerrada segura quem já terminou.
         Ok(Some((Situacao::Finalizado, _))) if para == Some(Situacao::Atendimento) => Erro::conflito(
             "tem_evolucao",
-            "A evolução deste atendimento já foi encerrada. Para completar, use o adendo no prontuário.",
+            "A evolução deste atendimento já foi encerrada. Para completar, escreva um complemento (adendo) no prontuário.",
         ),
         Ok(Some((de, _))) => Erro::conflito(
             "passo_invalido",

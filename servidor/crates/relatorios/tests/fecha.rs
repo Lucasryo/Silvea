@@ -364,3 +364,29 @@ async fn desconto_do_balcao_aparece_na_folha_do_dia(dono: PgPool) {
     p.confirma(&l, "dinheiro", 0).await;
     assert_eq!((folha("recebido").await, folha("descontos_balcao").await), (json!(37_800), json!(4_200)));
 }
+
+/// Nem o desfazer, que pode mexer no que já foi pago, leva dinheiro de um mês fechado para o aberto, ou ao contrário.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn pagamento_nao_troca_de_mes_quando_um_dos_dois_esta_fechado(dono: PgPool) {
+    let p = Palco::novo(dono).await;
+    let de_novembro = p.pago(10_000, p.do_paciente()).await;
+    p.b.acerta("2026-12-02 09:00").await;
+    let de_dezembro = p.pago(20_000, p.do_paciente()).await;
+    let troca = async |l: &Value, dia: &str| -> Option<String> {
+        let mut tx = p.b.dono.begin().await.unwrap();
+        sqlx::query("select set_config('app.desfaz', 'sim', true)").execute(&mut *tx).await.unwrap();
+        let foi = sqlx::query("update lancamentos set dia = $2::date where id = $1::uuid")
+            .bind(s(&l["id"]))
+            .bind(dia)
+            .execute(&mut *tx)
+            .await;
+        tx.rollback().await.unwrap();
+        foi.err()
+            .map(|e| e.as_database_error().and_then(|e| e.constraint()).unwrap_or("outro erro").to_owned())
+    };
+    assert_eq!(troca(&de_novembro, "2026-12-01").await, None, "com os dois abertos, o desfazer pode");
+    p.fecha(NOV).await;
+    for (l, dia) in [(&de_novembro, "2026-12-01"), (&de_dezembro, "2026-11-30")] {
+        assert_eq!(troca(l, dia).await.as_deref(), Some("caixa_fechado"), "{dia}");
+    }
+}

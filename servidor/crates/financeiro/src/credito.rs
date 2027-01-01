@@ -19,7 +19,7 @@ use crate::{
     caixa::{self, Confirmar, Lancamento, barra},
     corrige::libera,
     dinheiro::reparte,
-    producao,
+    mes, producao,
     tipos::{Dia, com_historico, escrita, traduz},
 };
 
@@ -94,15 +94,23 @@ async fn acerta(tx: &mut Tx, conta: Uuid, saiu: i64) -> Resposta<bool> {
 /// aberto. Veio mais: ela fecha, e a sobra é crédito da pessoa. Convênio e mensalidade só se pagam
 /// inteiros.
 pub async fn quita(tx: &mut Tx, s: &Sessao, l: &Lancamento, c: &Confirmar) -> Resposta<Lancamento> {
+    if let Some(dia) = c.dia {
+        mes::aceita(tx, &s.clinica.fuso, dia, &c.forma).await?;
+    }
     let veio = c.valor.unwrap_or(l.valor);
     // Conta que mudou, ou que já entrou: quem confirma sabe dizer o que houve.
     if veio == l.valor || l.situacao != "previsto" || l.versao != c.versao {
-        return caixa::confirma_em(tx, s, l.id, c, None).await;
+        return caixa::confirma_em(tx, s, l.id, c, c.dia).await;
     }
     if l.tipo == "saida" && acerta(tx, l.id, veio).await? {
-        let certo =
-            Confirmar { versao: c.versao + 1, forma: c.forma.clone(), taxa: c.taxa, valor: Some(veio) };
-        return caixa::confirma_em(tx, s, l.id, &certo, None).await;
+        let certo = Confirmar {
+            versao: c.versao + 1,
+            forma: c.forma.clone(),
+            taxa: c.taxa,
+            valor: Some(veio),
+            dia: c.dia,
+        };
+        return caixa::confirma_em(tx, s, l.id, &certo, c.dia).await;
     }
     let aceita: bool =
         sqlx::query_scalar(concat!("select ", se_parte!(), " from lancamentos l where l.id = $1"))
@@ -112,12 +120,13 @@ pub async fn quita(tx: &mut Tx, s: &Sessao, l: &Lancamento, c: &Confirmar) -> Re
     if !aceita {
         return Err(Erro::conflito("conta_inteira", "Esta conta só se recebe inteira."));
     }
-    let mut certo = Confirmar { versao: c.versao, forma: c.forma.clone(), taxa: c.taxa, valor: None };
+    let mut certo =
+        Confirmar { versao: c.versao, forma: c.forma.clone(), taxa: c.taxa, valor: None, dia: c.dia };
     if veio < l.valor {
         parte(tx, s.clinica.id, l.id, veio).await?;
         certo.versao += 1;
     }
-    let paga = caixa::confirma_em(tx, s, l.id, &certo, None).await?;
+    let paga = caixa::confirma_em(tx, s, l.id, &certo, c.dia).await?;
     if veio > l.valor {
         guarda(tx, s.clinica.id, l.id, veio - l.valor).await?;
     }
@@ -213,7 +222,8 @@ pub struct Usar {
 }
 
 /// `POST /caixa/{id}/credito`: a conta aberta se paga com o crédito da pessoa, até onde ele der. O dinheiro não entra de
-/// novo: sai do crédito e passa a ser desta conta, no dia em que caiu. Quem atendeu conta como recebido hoje.
+/// novo: sai do crédito e passa a ser desta conta, no dia em que caiu. Quem atendeu conta como recebido hoje. O recibo que
+/// já dizia este dinheiro continua valendo, e a conta não leva outro.
 pub async fn usa(
     State(app): State<App>,
     Quem(s): Quem,
@@ -267,23 +277,20 @@ pub async fn usa(
         let agora = k.resta.min(falta);
         conta = if agora < falta { Some(parte(&mut tx, s.clinica.id, esta, agora).await?) } else { None };
         falta -= agora;
-        let lancado = lancado_na_receita(&mut tx, k).await?;
         encolhe(&mut tx, s.usuario, k, agora, l.descricao()).await?;
         let cheio: i64 = sqlx::query_scalar(
             "update lancamentos set situacao = 'confirmado', forma = $2, taxa = 0, confirmado_em = now(), confirmado_por = $3, \
-                dia = $4, versao = versao + 1 where id = $1 and situacao = 'previsto' returning valor + desconto",
+                dia = $4, veio_de = $5, recibo_de = recibo_deste($5), versao = versao + 1 where id = $1 and situacao = 'previsto' returning valor + desconto",
         )
         .bind(esta)
         .bind(k.forma.as_deref().unwrap_or("pix"))
         .bind(s.usuario)
         .bind(k.dia)
+        .bind(k.id)
         .fetch_one(&mut *tx)
         .await
         .map_err(|e| traduz(e.into()))?;
         producao::recebe(&mut tx, esta, cheio, 0, hoje).await?;
-        if let Some(em) = lancado {
-            leva_a_marca(&mut tx, &s, k, esta, em, hoje).await?;
-        }
     }
     mesmo_dinheiro(&mut tx, false).await?;
     let usado = l.valor - falta;
@@ -315,43 +322,6 @@ pub async fn mesmo_dinheiro(tx: &mut Tx, sim: bool) -> Resposta<()> {
         .bind(if sim { "sim" } else { "" })
         .execute(&mut **tx)
         .await?;
-    Ok(())
-}
-
-/// O dia em que este crédito foi lançado no Receita Saúde, se foi e se o valor ainda é o de lá.
-async fn lancado_na_receita(tx: &mut Tx, k: &Credito) -> Resposta<Option<Dia>> {
-    Ok(sqlx::query_scalar(
-        "select min(lancado_em) from receita_saude_marcas where lancamento_id = $1 having sum(valor) = $2",
-    )
-    .bind(k.id)
-    .bind(k.resta)
-    .fetch_optional(&mut **tx)
-    .await?)
-}
-
-/// O recibo da Receita foi do dinheiro, e ele só trocou de conta: a marca vai junto, e ninguém lança duas vezes.
-async fn leva_a_marca(tx: &mut Tx, s: &Sessao, k: &Credito, conta: Uuid, em: Dia, hoje: Dia) -> Resposta<()> {
-    sqlx::query(
-        "insert into receita_saude_marcas (clinica_id, id, lancamento_id, profissional_id, valor, lancado_em, por) \
-         select $1, id_em_ordem(), r.lancamento_id, r.profissional_id, r.valor, $4, $2 \
-         from receita_saude($5, $5, $6, array[$3]::uuid[]) r where r.valor > 0 on conflict do nothing",
-    )
-    .bind(s.clinica.id)
-    .bind(s.usuario)
-    .bind(conta)
-    .bind(em)
-    .bind(k.dia)
-    .bind(hoje)
-    .execute(&mut **tx)
-    .await?;
-    for sql in [
-        "update receita_saude_marcas m set valor = r.valor from receita_saude($2, $2, $3, array[$1]::uuid[]) r \
-         where r.marca_id = m.id and r.valor > 0",
-        "delete from receita_saude_marcas m using receita_saude($2, $2, $3, array[$1]::uuid[]) r \
-         where r.marca_id = m.id and r.valor = 0",
-    ] {
-        sqlx::query(sql).bind(k.id).bind(k.dia).bind(hoje).execute(&mut **tx).await?;
-    }
     Ok(())
 }
 

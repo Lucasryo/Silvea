@@ -2,19 +2,24 @@
 //! o extrato da conta. Tudo aqui desconfia do arquivo: tamanho
 //! aberto, quantidade de linhas, de colunas e de letras têm teto, e nada do que está escrito nele é executado.
 
+use std::fmt::Write as _;
 use std::{
+    borrow::Cow,
     cell::Cell,
-    io::{BufRead, BufReader, Cursor, Read, Seek},
+    io::{BufRead, BufReader, Cursor, Read, Seek, SeekFrom},
+    rc::Rc,
 };
 
 use nucleo::{Erro, Resposta};
 use quick_xml::{
     XmlVersion,
-    events::{BytesStart, Event},
+    events::{BytesRef, BytesStart, Event},
     reader::Reader,
 };
 use zip::ZipArchive;
 
+/// Bytes de uma linha: treze textos dos maiores que cabem numa célula.
+pub const LINHA_MAX: usize = 4 << 20;
 /// Até onde se lê. O que passa disso não é cadastro, é arquivo feito para derrubar.
 #[derive(Clone, Copy)]
 pub struct Limites {
@@ -22,29 +27,33 @@ pub struct Limites {
     pub colunas: usize,
     /// Letras de uma célula.
     pub celula: usize,
+    /// Bytes de uma linha inteira. Ela é montada de uma vez, e é o que mais gasta memória de tudo que se lê aos poucos.
+    linha: usize,
     /// Bytes abertos de cada peça da planilha. Um arquivo de 10 MB feito de zeros se abre em 10 GB: aqui ele para.
     aberto: u64,
     textos: u64,
     /// Bytes de tudo que a planilha vira depois de montada, somando os textos e as células de todas as linhas. A célula
     /// aponta para o texto pelo número, e um texto só apontado um milhão de vezes cabe em 80 KB de arquivo.
     montado: u64,
-    /// Na planilha solta a célula grande é cortada calada. Na mudança, o corte fica escrito no fim dela.
+    /// O corte fica escrito no fim da célula: texto de saúde não perde o resto calado.
     avisa_corte: bool,
 }
 pub const SOLTA: Limites = Limites {
     linhas: 20_000,
     colunas: 60,
-    celula: 1000,
+    celula: 4000,
+    linha: LINHA_MAX,
     aberto: 120 << 20,
     textos: 40 << 20,
     montado: 64 << 20,
-    avisa_corte: false,
+    avisa_corte: true,
 };
 /// A mudança traz o prontuário inteiro: mais linhas, e texto comprido.
 pub const MUDANCA: Limites = Limites {
     linhas: 500_000,
     colunas: 250,
     celula: 300_000,
+    linha: LINHA_MAX,
     aberto: 1 << 30,
     textos: 200 << 20,
     montado: 2 << 30,
@@ -66,6 +75,84 @@ fn grande() -> Erro {
     Erro::invalido("planilha_grande", "A planilha passa de 20 mil linhas ou 60 colunas. Divida em partes.")
 }
 
+/// Uma linha só com texto demais.
+#[must_use]
+pub fn linha_grande() -> Erro {
+    Erro::invalido("linha_grande", "Uma linha só passa de 4 MB de texto. Divida esse texto e envie de novo.")
+}
+
+/// Textos um atrás do outro numa peça só. Guardado solto, cada um custa dezenas de bytes além das letras: quatro milhões
+/// de células curtas não cabem na memória.
+#[derive(Default)]
+pub struct Juntos {
+    texto: String,
+    fins: Vec<u32>,
+}
+/// Daqui para cima a peça pede de uma vez o lugar todo que pode usar. Crescer dobrando copiaria tudo, com as duas na
+/// memória; lugar pedido e não usado não gasta.
+const PEDE_TUDO: usize = 4 << 20;
+impl Juntos {
+    /// `teto` é até onde a peça inteira pode crescer.
+    pub fn poe(&mut self, t: &str, teto: usize) {
+        if self.texto.capacity() < self.texto.len() + t.len() && self.texto.len() + t.len() > PEDE_TUDO {
+            self.texto.reserve_exact(teto.max(self.texto.len() + t.len()) - self.texto.len());
+        }
+        self.texto.push_str(t);
+        self.fins.push(u32::try_from(self.texto.len()).unwrap_or(u32::MAX));
+    }
+    #[must_use]
+    pub fn get(&self, i: usize) -> Option<&str> {
+        let fim = *self.fins.get(i)? as usize;
+        let comeco = i.checked_sub(1).map_or(0, |i| self.fins[i] as usize);
+        self.texto.get(comeco..fim)
+    }
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.fins.len()
+    }
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.fins.is_empty()
+    }
+    #[must_use]
+    pub const fn letras(&self) -> usize {
+        self.texto.len()
+    }
+    /// Volta a ter só os `n` primeiros.
+    pub fn volta(&mut self, n: usize) {
+        self.fins.truncate(n);
+        self.texto.truncate(self.fins.last().map_or(0, |f| *f as usize));
+    }
+}
+
+/// A lista de tudo que há no pacote vai inteira para a memória, antes de dar para contar. Sessenta mil arquivos com nome
+/// comprido cabem aqui.
+const INDICE_MAX: u64 = 16 << 20;
+/// Conta o que se lê enquanto o índice do pacote se abre.
+pub struct Contido<R> {
+    de: R,
+    resta: Rc<Cell<u64>>,
+}
+impl<R: Read> Read for Contido<R> {
+    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.de.read(b)?;
+        self.resta.set(self.resta.get().checked_sub(n as u64).ok_or(std::io::ErrorKind::FileTooLarge)?);
+        Ok(n)
+    }
+}
+impl<R: Seek> Seek for Contido<R> {
+    fn seek(&mut self, p: SeekFrom) -> std::io::Result<u64> {
+        self.de.seek(p)
+    }
+}
+/// Abre o pacote sem confiar em quantas peças ele diz que tem. `None` quando não é pacote, está quebrado ou tem peças demais.
+pub fn pacote<R: Read + Seek>(de: R) -> Option<ZipArchive<Contido<R>>> {
+    let resta = Rc::new(Cell::new(INDICE_MAX));
+    let z = ZipArchive::new(Contido { de, resta: resta.clone() }).ok()?;
+    resta.set(u64::MAX);
+    Some(z)
+}
+
 /// A célula guardada custa mais do que as letras dela: o endereço, o tamanho e a folga da memória.
 const CELULA_CUSTA: u64 = 32;
 
@@ -73,14 +160,31 @@ const CELULA_CUSTA: u64 = 32;
 struct Montado {
     resta: u64,
     lim: Limites,
+    /// Texto comprido que veio de novo para a lista, apontado pelo número: quase não ocupa o arquivo, e ocupa o banco.
+    repetido: u64,
 }
+/// Nome, cidade e situação se repetem à vontade. Daqui para cima é evolução, e a mesma não aparece mil vezes.
+const COMPRIDO: usize = 4096;
+const REPETIDO_MAX: u64 = 64 << 20;
 impl Montado {
     const fn novo(lim: Limites) -> Self {
-        Self { resta: lim.montado, lim }
+        Self { resta: lim.montado, lim, repetido: 0 }
     }
     fn soma(&mut self, letras: usize, celulas: usize) -> Resposta<()> {
         let peso = letras as u64 + celulas as u64 * CELULA_CUSTA;
         self.resta = self.resta.checked_sub(peso).ok_or_else(|| self.lim.pesada())?;
+        Ok(())
+    }
+    fn aponta(&mut self, t: &str, guardados: usize) -> Resposta<()> {
+        if t.len() > COMPRIDO {
+            self.repetido += t.len() as u64;
+            if self.repetido > guardados as u64 + REPETIDO_MAX {
+                return Err(Erro::invalido(
+                    "planilha_grande",
+                    "Esta planilha repete o mesmo texto comprido vezes demais. Tire as repetições e envie de novo.",
+                ));
+            }
+        }
         Ok(())
     }
     fn linha(&mut self, l: &[String]) -> Resposta<()> {
@@ -116,7 +220,7 @@ impl Limites {
 pub fn le(bytes: &[u8]) -> Resposta<Numerada> {
     let mut t: Numerada = vec![];
     if bytes.starts_with(b"PK\x03\x04") {
-        let mut z = ZipArchive::new(Cursor::new(bytes)).map_err(|_| estragado())?;
+        let mut z = pacote(Cursor::new(bytes)).ok_or_else(estragado)?;
         do_xlsx(&mut z, SOLTA, true, &mut |p| {
             if let Peca::Linha(n, l) = p {
                 t.push((n, l));
@@ -149,17 +253,29 @@ pub fn le(bytes: &[u8]) -> Resposta<Numerada> {
 #[must_use]
 pub fn texto(bytes: &[u8]) -> String {
     let b = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
-    if let Ok(t) = std::str::from_utf8(b) {
-        return t.to_owned();
+    std::str::from_utf8(b).map_or_else(|_| do_windows(b), str::to_owned)
+}
+
+/// O mesmo que `texto`, sem uma segunda cópia na memória quando o arquivo já é UTF-8.
+#[must_use]
+pub fn texto_de(mut bytes: Vec<u8>) -> String {
+    if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        bytes.drain(..3);
     }
+    String::from_utf8(bytes).unwrap_or_else(|e| do_windows(e.as_bytes()))
+}
+
+fn do_windows(b: &[u8]) -> String {
     // Entre 0x80 e 0x9F o Windows põe aspas, traço e euro onde o Latin-1 não tem nada.
     const MEIO: [char; 32] = [
         '€', ' ', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', ' ', 'Ž', ' ', ' ', '‘', '’', '“',
         '”', '•', '–', '\u{2014}', '˜', '™', 'š', '›', 'œ', ' ', 'ž', 'Ÿ',
     ];
-    b.iter()
-        .map(|b| if (0x80..0xA0).contains(b) { MEIO[usize::from(b - 0x80)] } else { char::from(*b) })
-        .collect()
+    let letra = |b: &u8| if (0x80..0xA0).contains(b) { MEIO[usize::from(b - 0x80)] } else { char::from(*b) };
+    // O tamanho certo antes: crescer no meio do caminho poria duas cópias na memória.
+    let mut t = String::with_capacity(b.iter().map(|b| letra(b).len_utf8()).sum());
+    t.extend(b.iter().map(letra));
+    t
 }
 
 /// O separador que mais aparece fora de aspas nas primeiras linhas, e do mesmo jeito em mais delas. A primeira pode ser
@@ -195,13 +311,21 @@ fn poe(linha: &mut Vec<String>, celula: &str, lim: Limites) -> Resposta<()> {
         // Vírgula sobrando no fim da linha é comum: só reclama se houver algo escrito.
         return if limpa.is_empty() { Ok(()) } else { Err(lim.grande()) };
     }
-    let mut letras = limpa.chars().filter(|c| !c.is_control() || *c == '\n');
+    linha.push(corta(limpa, lim));
+    Ok(())
+}
+
+/// Uma célula no tamanho que cabe, sem as letras que não se veem. O corte fica escrito no fim dela.
+#[must_use]
+pub fn corta(t: &str, lim: Limites) -> String {
+    let mut letras = t.chars().filter(|c| !c.is_control() || *c == '\n');
     let mut sai: String = letras.by_ref().take(lim.celula).collect();
     if lim.avisa_corte && letras.next().is_some() {
-        sai.push_str("\n[Texto cortado aqui: passava de 300 mil letras.]");
+        let quantas =
+            if lim.celula < 10_000 { lim.celula.to_string() } else { format!("{} mil", lim.celula / 1000) };
+        let _ = write!(sai, "\n[Texto cortado aqui: passava de {quantas} letras.]");
     }
-    linha.push(sai);
-    Ok(())
+    sai
 }
 
 /// CSV de qualquer tamanho, lido aos poucos. Cada célula é decodificada sozinha: arquivo que mistura duas codificações,
@@ -248,7 +372,7 @@ pub fn do_csv(
     let (mut linha, mut celula, mut linhas) = (vec![], Vec::<u8>::new(), 0usize);
     let mut montado = Montado::novo(lim);
     // `talvez`: dentro das aspas veio outra. Se a próxima também for, é uma aspa de verdade; senão, fechou.
-    let (mut dentro, mut talvez, mut abriu) = (false, false, 0);
+    let (mut dentro, mut talvez, mut abriu, mut na_linha) = (false, false, 0, 0);
     let teto = lim.celula * 4 + 8;
     let vazia = |c: &[u8]| c.iter().all(u8::is_ascii_whitespace);
     loop {
@@ -274,6 +398,10 @@ pub fn do_csv(
                     abriu = n + 1;
                 }
                 c if c == sep && !dentro => {
+                    na_linha += celula.len();
+                    if na_linha > lim.linha {
+                        return Err(linha_grande());
+                    }
                     poe(&mut linha, &texto(&celula), lim)?;
                     celula.clear();
                 }
@@ -283,6 +411,7 @@ pub fn do_csv(
                     celula.clear();
                     n += 1;
                     linhas += 1;
+                    na_linha = 0;
                     // Uma a mais por causa do cabeçalho.
                     if linhas > lim.linhas + 1 {
                         return Err(lim.grande());
@@ -392,21 +521,7 @@ pub fn percorre(
             Event::End(t) => f(Pedaco::Fecha(t.local_name().as_ref()))?,
             Event::Text(t) => f(Pedaco::Texto(&t.xml10_content()))?,
             Event::CData(t) => f(Pedaco::Texto(&t))?,
-            Event::GeneralRef(g) => {
-                let c = match &*g {
-                    "amp" => Some('&'),
-                    "lt" => Some('<'),
-                    "gt" => Some('>'),
-                    "quot" => Some('"'),
-                    "apos" => Some('\''),
-                    // Entidade que o arquivo inventou não se abre: só número de letra.
-                    _ => g.resolve_char_ref().map_err(|_| estragado())?,
-                };
-                match c {
-                    Some(c) => f(Pedaco::Texto(c.encode_utf8(&mut [0; 4])))?,
-                    None => return Err(estragado()),
-                }
-            }
+            Event::GeneralRef(g) => f(Pedaco::Texto(letra(&g)?.encode_utf8(&mut [0; 4])))?,
             Event::DocType(_) => return Err(estragado()),
             Event::Eof => return Ok(()),
             _ => true,
@@ -416,6 +531,80 @@ pub fn percorre(
         }
         buf.clear();
     }
+}
+
+fn letra(g: &BytesRef<'_>) -> Resposta<char> {
+    match &**g {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        // Entidade que o arquivo inventou não se abre: só número de letra.
+        _ => g.resolve_char_ref().map_err(|_| estragado())?,
+    }
+    .ok_or_else(estragado)
+}
+
+/// O que há logo dentro de um elemento, sem abrir os filhos dele.
+pub enum Raso<'a> {
+    Atributo(String, String),
+    /// O nome do filho e o pedaço do arquivo que ele ocupa, com a própria etiqueta.
+    Filho(Cow<'a, str>, &'a str),
+    Texto(Cow<'a, str>),
+}
+
+/// Um elemento por vez, sem montar a árvore: `t` começa na etiqueta dele. Com `solto`, `t` é o arquivo inteiro, e os
+/// filhos são os de fora. Para parar antes do fim, `f` devolve `false`. O arquivo já passou por `percorre`, que é quem
+/// recusa o que está torto.
+///
+/// # Errors
+/// `planilha_estragada`, ou o que `f` devolver.
+pub fn raso<'a>(t: &'a str, solto: bool, mut f: impl FnMut(Raso<'a>) -> Resposta<bool>) -> Resposta<()> {
+    let mut r = Reader::from_str(t);
+    let torto = |_| estragado();
+    let mut dentro = solto;
+    loop {
+        let antes = r.buffer_position();
+        let e = r.read_event().map_err(torto)?;
+        let segue = match e {
+            Event::Start(ref x) | Event::Empty(ref x) if !dentro => {
+                dentro = true;
+                let mut segue = true;
+                for a in x.attributes().with_checks(false).flatten().take(100) {
+                    let k = a.key.local_name().as_ref().to_owned();
+                    if let Some(v) = atributo(x, &k).filter(|_| !k.starts_with("xmlns")) {
+                        segue = segue && f(Raso::Atributo(k, v))?;
+                    }
+                }
+                segue && matches!(e, Event::Start(_))
+            }
+            Event::Start(x) => {
+                r.read_to_end(x.name()).map_err(torto)?;
+                filho(t, &x, (antes, r.buffer_position()), &mut f)?
+            }
+            Event::Empty(x) => filho(t, &x, (antes, r.buffer_position()), &mut f)?,
+            Event::Text(x) => f(Raso::Texto(Cow::Owned(x.xml10_content().into_owned())))?,
+            Event::CData(x) => f(Raso::Texto(Cow::Owned(x.to_string())))?,
+            Event::GeneralRef(g) => f(Raso::Texto(Cow::Owned(letra(&g)?.to_string())))?,
+            Event::End(_) | Event::Eof => false,
+            _ => true,
+        };
+        if !segue {
+            return Ok(());
+        }
+    }
+}
+fn filho<'a>(
+    t: &'a str,
+    x: &BytesStart<'_>,
+    (de, ate): (u64, u64),
+    f: &mut impl FnMut(Raso<'a>) -> Resposta<bool>,
+) -> Resposta<bool> {
+    let (de, ate) =
+        (usize::try_from(de).map_err(|_| estragado())?, usize::try_from(ate).map_err(|_| estragado())?);
+    let nome = x.local_name().as_ref().to_owned();
+    f(Raso::Filho(Cow::Owned(nome), t.get(de..ate).ok_or_else(estragado)?))
 }
 
 pub enum Pedaco<'a> {
@@ -592,7 +781,7 @@ pub fn do_xlsx<R: Read + Seek>(
 fn folha<R: Read + Seek>(
     z: &mut ZipArchive<R>,
     caminho: &str,
-    (formatos, textos, de_1904): (&[Como], &[String], bool),
+    (formatos, textos, de_1904): (&[Como], &Juntos, bool),
     montado: &mut Montado,
     f: &mut dyn FnMut(Peca) -> Resposta<()>,
 ) -> Resposta<()> {
@@ -602,13 +791,13 @@ fn folha<R: Read + Seek>(
     let mut linha: Vec<String> = vec![];
     // A célula de agora: coluna, tipo, formato e o texto que já chegou.
     let (mut col, mut tipo, mut como, mut valor) = (0usize, String::new(), Como::Numero, String::new());
-    let (mut proxima, mut lendo) = (0usize, false);
+    let (mut proxima, mut lendo, mut na_linha) = (0usize, false, 0usize);
     percorre(r, false, |p| {
         match p {
             Pedaco::Abre(t) => match t.local_name().as_ref() {
                 "row" => {
                     linha.clear();
-                    proxima = 0;
+                    (proxima, na_linha) = (0, 0);
                     numero_da_linha = atributo(t, "r")
                         .and_then(|r| r.parse().ok())
                         .unwrap_or(numero_da_linha.saturating_add(1));
@@ -633,18 +822,25 @@ fn folha<R: Read + Seek>(
                 "v" | "t" => lendo = false,
                 "c" => {
                     let v = match tipo.as_str() {
-                        "s" => valor.trim().parse::<usize>().ok().and_then(|i| textos.get(i)).cloned(),
-                        "str" | "inlineStr" => Some(valor.clone()),
-                        "b" => Some(if valor.trim() == "1" { "sim".into() } else { "não".into() }),
+                        "s" => {
+                            let t = valor.trim().parse().ok().and_then(|i| textos.get(i)).unwrap_or("");
+                            montado.aponta(t, textos.letras())?;
+                            Cow::Borrowed(t)
+                        }
+                        "str" | "inlineStr" => Cow::Borrowed(valor.as_str()),
+                        "b" => Cow::Borrowed(if valor.trim() == "1" { "sim" } else { "não" }),
                         // Conta que deu errado na planilha, como #N/D.
-                        "e" => None,
-                        "d" => Some(valor.replace('T', " ")),
-                        _ => Some(numero(&valor, como, de_1904)),
+                        "e" => Cow::Borrowed(""),
+                        "d" => Cow::Owned(valor.replace('T', " ")),
+                        _ => Cow::Owned(numero(&valor, como, de_1904)),
                     };
-                    let v = v.unwrap_or_default();
                     if !v.trim().is_empty() {
                         if col >= lim.colunas {
                             return Err(lim.grande());
+                        }
+                        na_linha += v.len();
+                        if na_linha > lim.linha {
+                            return Err(linha_grande());
                         }
                         montado.soma(v.len(), (col + 1).saturating_sub(linha.len()))?;
                         if linha.len() < col {
@@ -699,15 +895,12 @@ fn le_formatos<R: Read + Seek>(z: &mut ZipArchive<R>) -> Resposta<Vec<Como>> {
 }
 
 /// Os textos ficam todos numa peça só, e a folha aponta para eles pelo número.
-fn le_textos<R: Read + Seek>(
-    z: &mut ZipArchive<R>,
-    lim: Limites,
-    montado: &mut Montado,
-) -> Resposta<Vec<String>> {
-    let Some(r) = abre(z, "xl/sharedStrings.xml", lim.textos)? else { return Ok(vec![]) };
-    let (mut sai, mut atual, mut lendo, mut fora) = (vec![], String::new(), false, false);
+fn le_textos<R: Read + Seek>(z: &mut ZipArchive<R>, lim: Limites, montado: &mut Montado) -> Resposta<Juntos> {
+    let mut sai = Juntos::default();
+    let Some(r) = abre(z, "xl/sharedStrings.xml", lim.textos)? else { return Ok(sai) };
+    let (mut atual, mut lendo, mut fora) = (String::new(), false, false);
     // Estes ficam na memória até a última folha: milhões de textos vazios também pesam.
-    let mut guardados = Montado { resta: lim.textos, lim };
+    let mut guardados = Montado { resta: lim.textos, lim, repetido: 0 };
     percorre(r, false, |p| {
         match p {
             Pedaco::Abre(t) => match t.local_name().as_ref() {
@@ -724,7 +917,8 @@ fn le_textos<R: Read + Seek>(
                 "si" => {
                     guardados.soma(atual.len(), 1)?;
                     montado.soma(atual.len(), 1)?;
-                    sai.push(std::mem::take(&mut atual));
+                    sai.poe(&atual, usize::try_from(lim.textos).unwrap_or(0));
+                    atual.clear();
                     if sai.len() > lim.linhas.min(100_000) * 60 {
                         return Err(lim.grande());
                     }
@@ -770,6 +964,56 @@ pub mod testes {
             Ok(true)
         });
         assert_eq!((cod(fim), visto), ("planilha_grande", 0));
+    }
+    #[test]
+    fn uma_linha_so_tem_teto_e_a_lista_repetida_tambem() {
+        let larga = |n: usize| format!("a;b\n{}", format!("{};", "x".repeat(1 << 20)).repeat(n));
+        let solto = Limites { celula: 2 << 20, ..SOLTA };
+        let mut f = |_, _| Ok(());
+        assert_eq!(cod(do_csv(Cursor::new(larga(3)), solto, &mut f)), "");
+        assert_eq!(cod(do_csv(Cursor::new(larga(5)), solto, &mut f)), "linha_grande");
+        // Um texto comprido guardado uma vez, e pedido pelo número em milhares de células.
+        let pede = |vezes: usize| {
+            let linhas = "<row><c t=\"s\"><v>0</v></c></row>".repeat(vezes);
+            pacote(&[
+                ("xl/workbook.xml", LIVRO),
+                ("xl/_rels/workbook.xml.rels", LIGA),
+                (
+                    "xl/worksheets/outra.xml",
+                    &format!("<worksheet><sheetData>{linhas}</sheetData></worksheet>"),
+                ),
+                ("xl/sharedStrings.xml", &format!("<sst><si><t>{}</t></si></sst>", "a".repeat(100_000))),
+            ])
+        };
+        assert_eq!(cod(le(&pede(20))), "");
+        assert_eq!(cod(le(&pede(2000))), "planilha_grande");
+    }
+    #[test]
+    fn o_indice_do_pacote_tem_teto() {
+        let com = |quantos: usize| {
+            let mut z = ZipWriter::new(Cursor::new(vec![]));
+            for i in 0..quantos {
+                z.start_file(format!("{i:0>1000}"), SimpleFileOptions::default()).unwrap();
+            }
+            z.finish().unwrap().into_inner()
+        };
+        assert!(super::pacote(Cursor::new(com(1000))).is_some());
+        assert!(super::pacote(Cursor::new(com(20_000))).is_none());
+    }
+    #[test]
+    fn um_elemento_se_le_sem_abrir_os_filhos() {
+        let t = r#"<p id="7">Oi &amp; tchau<a x="1"><b>2</b></a><c/></p>"#;
+        let mut viu = vec![];
+        raso(t, false, |r| {
+            viu.push(match r {
+                Raso::Atributo(k, v) => format!("@{k}={v}"),
+                Raso::Filho(n, de) => format!("{n}:{de}"),
+                Raso::Texto(x) => x.into_owned(),
+            });
+            Ok(true)
+        })
+        .unwrap();
+        assert_eq!(viu, ["@id=7", "Oi ", "&", " tchau", "a:<a x=\"1\"><b>2</b></a>", "c:<c/>"]);
     }
     fn cod<T>(r: Resposta<T>) -> &'static str {
         match r {

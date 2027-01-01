@@ -418,6 +418,7 @@ pub fn infusao() -> Folha {
         paciente: Paciente { nome: "Helena Prado".into(), idade: Some(52), ..Paciente::default() },
         profissional: profissional(),
         alergias: lista(&["dipirona"]),
+        alergia_negada: None,
         indicacao: t("Crise de dor de cabeça"),
         orientacao: t("Administrar na ordem da folha, uma bolsa por vez."),
         itens: vec![
@@ -534,6 +535,7 @@ pub fn ficha_paciente() -> Folha {
         contato: t("Otávio Coelho, filho, (19) 95555-0146"),
         saude: Some(Saude {
             alergias: lista(&["penicilina"]),
+            alergia_negada: None,
             remedios: lista(&["Losartana 50 mg, duas vezes ao dia", "Vitamina D 1.000 UI, uma vez ao dia"]),
         }),
         outros: vec![Par::novo("Paciente desde", "14/02/2024"), Par::novo("Como conheceu", "Indicação")],
@@ -553,6 +555,7 @@ pub fn ficha_atendimento() -> Folha {
         profissional: t("Dra. Marina Falcão"),
         alergias: lista(&["penicilina"]),
         alergias_fora: false,
+        alergia_negada: None,
         convenio: t("Particular"),
         medidas: lista(&["Pressão", "Batimentos", "Saturação", "Temperatura", "Peso", "Altura"]),
     }))
@@ -566,6 +569,7 @@ pub fn ficha_atendimento_vazia() -> Folha {
         profissional: None,
         alergias: vec![],
         alergias_fora: false,
+        alergia_negada: None,
         convenio: None,
         medidas: lista(&["Pressão", "Batimentos", "Saturação", "Temperatura", "Peso", "Altura"]),
     }))
@@ -728,7 +732,7 @@ fn quadro_de_profissionais() -> Quadro {
             Coluna::nova("Marcados", Tipo::Numero),
             Coluna::nova("Atendidos", Tipo::Numero),
             Coluna::nova("Faltas", Tipo::Numero),
-            Coluna::nova("Ocupação", Tipo::Barra),
+            Coluna::nova("Agenda ocupada", Tipo::Barra),
             Coluna::nova("Recebido", Tipo::Numero),
         ],
         linhas: vec![
@@ -768,7 +772,7 @@ pub fn rdo() -> Folha {
         numeros: vec![
             n("Atendidos", Celula::Inteiro(19), "Acumulado: 312"),
             n("Faltas", Celula::Inteiro(2), "Acumulado: 21"),
-            n("Ocupação", Celula::PorCento(755), "Acumulado: 71,2%"),
+            n("Agenda ocupada", Celula::PorCento(755), "Acumulado: 71,2%"),
             n("Recebido", Celula::Dinheiro(471_050), "Acumulado: R$ 78.420,00"),
         ],
         quadros: vec![
@@ -811,7 +815,7 @@ pub fn rdo() -> Folha {
         definicoes: vec![
             Par::novo("Atendidos", "Quem teve o atendimento encerrado no dia."),
             Par::novo("Faltas", "Quem não veio e não avisou até a hora marcada."),
-            Par::novo("Ocupação", "Minutos atendidos divididos pelos minutos abertos na agenda."),
+            Par::novo("Agenda ocupada", "Minutos atendidos divididos pelos minutos abertos na agenda."),
             Par::novo("Recebido", "Dinheiro que entrou no dia, já sem os estornos."),
         ],
         por: t("Sofia Lins"),

@@ -91,6 +91,7 @@ Por lei, o que foi encerrado ou assinado não se apaga.
 | Registrar alergia | `paciente.registrou_alergia` | Motivo | Sai da ficha | A história de que foi registrada e retirada | |
 | Retirar alergia | `paciente.retirou_alergia` | Leve | Volta para a ficha e para os avisos | | Já foi registrada de novo |
 | Guardar que perguntou e não tem alergia | `paciente.perguntou_alergia` | Leve | A ficha volta a pedir para perguntar | | |
+| Dizer que a alergia do texto não é da pessoa | `atendimento.disse_de_outro` | Leve | A receita volta a perguntar | | |
 | Começar receita | `receita.criou_receita` | Leve | O rascunho sai | | |
 | Apagar rascunho de receita | `receita.apagou_receita` | Leve | O rascunho volta, com os itens | | |
 | Assinar receita | `receita.assinou_receita` | Forte | Nada | Tudo | Sempre: cancelar e refazer, já preenchida |
@@ -240,6 +241,7 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Guia do convênio: escrever por cima de um campo | `guia.preencheu` | Leve | Os campos de antes | O que já foi digitado no portal e o papel que saiu | |
 | Guia digitada no portal da operadora, ou de volta à lista | `guia.digitou`, `guia.nao_digitou` | Leve | A marca de antes | O que já foi digitado no portal | |
 | Ocupação (CBO) de quem atende | `guia.disse_ocupacao` | Leve | A de antes | As guias que já saíram | |
+| Preencher pela guia o que faltava no convênio, no serviço e em quem atende | `guia.completou` | Leve | Os campos voltam a ficar em branco | As guias que já saíram | |
 | Recusa do convênio | `convenio.negou` | Leve | Os atendimentos voltam para onde estavam, e a recusa sai da fila | | |
 | Passos da recusa | `glosa.corrigiu`, `glosa.recorreu`, `glosa.perdeu`, `glosa.reabriu` | Leve | O passo de antes | A carta que já saiu | |
 | Dinheiro recuperado do convênio | `glosa.recuperou` | Forte | A entrada sai do caixa, e a recusa volta à fila | O lançamento, riscado | Mês fechado |
@@ -311,6 +313,7 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | Área do profissional | `profissional.mudou_area` | Leve | A área de antes | | |
 | Dados da clínica | `clinica.mudou_dados` | Leve | Nome, endereço, CNPJ, CPF, CNES e contato de antes. Do CPF, a prévia diz que volta, sem o número | O papel que já saiu | |
 | Quem atende | `profissional.criou`, `profissional.mudou`, `profissional.desligou`, `profissional.religou` | Leve | O cadastro, a agenda e a ficha de antes | O papel que já saiu | Já há horário marcado: remarque antes |
+| Conta de quem atende | `profissional.mudou_conta` | Forte | A conta de antes na ficha, com aviso à dona e a quem atende | O papel que já saiu | A ficha já escreveu no prontuário com a conta de agora |
 | Juntar cadastros | `paciente.juntou_fichas` | Forte | Nada por aqui | Tudo | Sempre: abra os cadastros juntados e separe. Cada coisa volta para quem era |
 | Separar cadastros | `paciente.separou_fichas` | Forte | Nada | Tudo | Sempre: junte de novo |
 
@@ -382,7 +385,7 @@ Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`
 | `POST /cartas/parar` | Só para as cartas dos primeiros dias. Os avisos da conta continuam. |
 | `POST /sair` | Para voltar, entre de novo. |
 | `POST /eu/prova` | É a pessoa dizendo que é ela. Vale quinze minutos na tela e acaba sozinho. |
-| `POST /eu/prova/esperar` | A espera acaba sozinha em um dia. Quem acha o PIN antigo cancela na hora, ao confirmar. |
+| `POST /eu/prova/esperar` | A espera acaba sozinha em até três dias. Quem acha o PIN antigo cancela na hora, ao confirmar. |
 | `POST /eu/avisos/vistos` | Só marca que a pessoa leu. O aviso continua na lista por sessenta dias. |
 | `PUT /eu/pin` | Segredo não se guarda para voltar. Troque de novo. |
 | `PUT /eu/senha` | Segredo não se guarda para voltar. Troque de novo. |
@@ -435,6 +438,7 @@ Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`
 | `POST /plataforma/canais/{id}/provar` | É do painel da Silvea, fora de qualquer clínica. Só manda um aviso de teste. |
 | `POST /plataforma/exportar` | É do painel da Silvea, fora de qualquer clínica. Não muda nada, e fica escrito quem levou o quê. |
 | `POST /plataforma/registros-de-conselho/{clinica}/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela marca de novo, e fica no histórico de lá. |
+| `POST /plataforma/esperas/{clinica}/{id}/cancelar` | É do painel da Silvea, fora de qualquer clínica. A pessoa entra e pede a espera de novo, e fica no histórico de lá. |
 | `DELETE /plataforma/sessoes/outras` | É do painel da Silvea, fora de qualquer clínica. Quem caiu entra de novo. |
 | `DELETE /plataforma/sessoes/{id}` | É do painel da Silvea, fora de qualquer clínica. Quem caiu entra de novo. |
 | `POST /plataforma/chaves` | É do painel da Silvea, fora de qualquer clínica. Cortar a chave é a volta. |

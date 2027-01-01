@@ -4,14 +4,16 @@
 
 use std::io::{Cursor, ErrorKind, Read, Seek, SeekFrom};
 
-use ::planilha::{MUDANCA, Peca, Teto, do_csv, do_xlsx, texto};
+use ::planilha::{
+    LINHA_MAX, MUDANCA, Peca, Teto, do_csv, do_xlsx, linha_grande, pacote as indice, texto, texto_de,
+};
 use nucleo::{Erro, Resposta};
 use time::Date;
 use zip::ZipArchive;
 
 use super::{
     super::entende::limpo,
-    formas::{Montes, cabe, do_excel_xml, do_html, do_ics, do_vcf, do_xml, torto},
+    formas::{Montes, cabe, do_excel_xml, do_html, do_ics, do_vcf, torto},
     pedacos::PEDACO,
 };
 
@@ -21,11 +23,17 @@ const PECAS_MAX: usize = 60_000;
 const ABERTO_MAX: u64 = 6 << 30;
 /// JSON, XML, contato e calendário são lidos inteiros.
 const INTEIRO_MAX: u64 = 64 << 20;
-/// Planilha dentro do pacote.
-const PLANILHA_MAX: u64 = 100 << 20;
+/// Planilha dentro do pacote que se abre ali mesmo, na memória. A maior vai para a fila, como um pacote de dentro.
+const PLANILHA_MAX: u64 = 16 << 20;
 pub const MIDIA_MAX: u64 = 15 << 20;
 const LINHAS_JUNTAS: usize = 500;
 const LETRAS_JUNTAS: usize = 2 << 20;
+/// O que uma célula ocupa além das letras.
+pub const CELULA_CUSTA: usize = 48;
+/// O que uma linha ocupa na memória, com as células vazias.
+pub fn peso(l: &[String]) -> usize {
+    l.iter().map(|c| c.len() + CELULA_CUSTA).sum()
+}
 
 /// O que vai saindo do arquivo, na ordem.
 pub enum Chega {
@@ -83,7 +91,10 @@ impl<'a, 'b> Fila<'a, 'b> {
         Self { envia, linhas: vec![], letras: 0 }
     }
     fn poe(&mut self, n: i32, l: Vec<String>) -> Resposta<()> {
-        self.letras += l.iter().map(String::len).sum::<usize>();
+        if l.iter().map(String::len).sum::<usize>() > LINHA_MAX {
+            return Err(linha_grande());
+        }
+        self.letras += peso(&l);
         self.linhas.push((n, l));
         if self.linhas.len() >= LINHAS_JUNTAS || self.letras >= LETRAS_JUNTAS { self.solta() } else { Ok(()) }
     }
@@ -179,8 +190,17 @@ fn midia(caminho: &str, tamanho: u64, i: i32, envia: &mut Envia<'_>) -> Resposta
 
 /// Tudo de uma vez, com teto no que sai da compressão.
 fn inteiro(r: impl Read, teto: u64) -> Resposta<Vec<u8>> {
+    /// Daqui para cima pede de uma vez o lugar todo: crescer dobrando poria duas cópias na memória.
+    const PEDE_TUDO: u64 = 4 << 20;
     let mut b = vec![];
-    Teto { de: r, resta: teto }.read_to_end(&mut b).map_err(|e| {
+    let mut r = Teto { de: r, resta: teto };
+    let lido = (&mut r).take(PEDE_TUDO).read_to_end(&mut b).and_then(|n| {
+        if n as u64 == PEDE_TUDO {
+            b.reserve_exact(usize::try_from(teto.saturating_sub(PEDE_TUDO)).unwrap_or(0) + 64);
+        }
+        r.read_to_end(&mut b)
+    });
+    lido.map_err(|e| {
         if e.kind() == ErrorKind::FileTooLarge {
             Erro::invalido(
                 "arquivo_grande",
@@ -194,7 +214,8 @@ fn inteiro(r: impl Read, teto: u64) -> Resposta<Vec<u8>> {
 }
 
 fn pacote<R: Read + Seek>(r: R, caminho: &str, a: &Ambiente, envia: &mut Envia<'_>) -> Resposta<()> {
-    let mut z = ZipArchive::new(r).map_err(|_| torto("o pacote está quebrado ou pela metade"))?;
+    let mut z =
+        indice(r).ok_or_else(|| torto("o pacote está quebrado ou pela metade, ou tem arquivos demais"))?;
     if z.index_for_name("xl/workbook.xml").is_some() || z.index_for_name("xl/worksheets/sheet1.xml").is_some()
     {
         return planilha(&mut z, caminho, envia);
@@ -281,9 +302,10 @@ fn peca_de_texto(
     if !comeco.starts_with(b"PK\x03\x04") {
         return do_texto(tudo, nome, a, m, envia);
     }
-    if matches!(extensao(nome).as_str(), "xlsx" | "xlsm" | "docx" | "pptx" | "odt" | "ods") {
+    let e_planilha = matches!(extensao(nome).as_str(), "xlsx" | "xlsm" | "docx" | "pptx" | "odt" | "ods");
+    if e_planilha && tamanho <= PLANILHA_MAX {
         let b = inteiro(tudo, PLANILHA_MAX)?;
-        let mut z = ZipArchive::new(Cursor::new(b)).map_err(|_| torto("a planilha está quebrada"))?;
+        let mut z = indice(Cursor::new(b)).ok_or_else(|| torto("a planilha está quebrada"))?;
         if z.index_for_name("xl/workbook.xml").is_none()
             && z.index_for_name("xl/worksheets/sheet1.xml").is_none()
         {
@@ -291,7 +313,7 @@ fn peca_de_texto(
         }
         return planilha(&mut z, nome, envia);
     }
-    if a.dentro {
+    if a.dentro && !e_planilha {
         return Err(torto("é um pacote dentro de outro, dentro de outro. Envie este separado"));
     }
     envia(Chega::Pacote(nome.to_owned(), tamanho.max(1)))?;
@@ -359,29 +381,24 @@ fn do_texto(
         stem.split(' ').filter(|p| !p.bytes().any(|b| b.is_ascii_digit())).collect::<Vec<_>>().join(" ");
     let stem = if stem.is_empty() { "registros" } else { &stem };
     if menor.starts_with(['{', '[']) && matches!(extensao(caminho).as_str(), "json" | "txt" | "") {
-        let t = texto(&inteiro(tudo, INTEIRO_MAX)?);
+        let t = texto_de(inteiro(tudo, INTEIRO_MAX)?);
         cabe(&t)?;
+        m.cabe_mais(t.len())?;
         return m.abre_json(t.trim_start_matches('\u{feff}').trim(), stem);
     }
     if menor.starts_with("begin:vcard") {
-        let v = do_vcf(&texto(&inteiro(tudo, INTEIRO_MAX)?))?;
-        return m.soma(v);
+        let t = texto_de(inteiro(tudo, INTEIRO_MAX)?);
+        m.cabe_mais(t.len())?;
+        return do_vcf(&t, m);
     }
     // Dois arquivos de contatos ou de calendário são uma lista só: as colunas são as mesmas.
     if menor.starts_with("begin:vcalendar") {
-        let mut v = do_ics(&texto(&inteiro(tudo, INTEIRO_MAX)?), a.fuso, a.hoje)?;
-        if v.linhas.iter().all(|l| l.get(6).is_none_or(String::is_empty)) {
-            // Calendário sem nome dentro: o nome do arquivo costuma ser o da agenda.
-            for l in &mut v.linhas {
-                if let Some(c) = l.get_mut(6) {
-                    c.push_str(stem);
-                }
-            }
-        }
-        return m.soma(v);
+        let t = texto_de(inteiro(tudo, INTEIRO_MAX)?);
+        m.cabe_mais(t.len())?;
+        return do_ics(&t, a.fuso, a.hoje, stem, m);
     }
     if menor.starts_with('<') {
-        let t = texto(&inteiro(tudo, INTEIRO_MAX)?);
+        let t = texto_de(inteiro(tudo, INTEIRO_MAX)?);
         let mut f = Fila::nova(envia);
         if menor.contains("urn:schemas-microsoft-com:office:spreadsheet") {
             let mut folha = None;
@@ -401,9 +418,8 @@ fn do_texto(
             return f.solta();
         }
         cabe(&t)?;
-        let v = do_xml(&t)?;
-        drop(t);
-        return m.abre(&v, stem);
+        m.cabe_mais(t.len())?;
+        return m.abre_xml(&t, stem);
     }
     envia(Chega::Lista(caminho.to_owned(), String::new()))?;
     let mut f = Fila::nova(envia);
@@ -413,10 +429,10 @@ fn do_texto(
 
 fn despeja(m: Montes, caminho: &str, envia: &mut Envia<'_>) -> Resposta<()> {
     for monte in m.0 {
-        envia(Chega::Lista(caminho.to_owned(), monte.nome))?;
+        envia(Chega::Lista(caminho.to_owned(), monte.nome.clone()))?;
         let mut f = Fila::nova(envia);
-        f.poe(0, monte.colunas)?;
-        for (i, l) in monte.linhas.into_iter().enumerate() {
+        f.poe(0, monte.colunas.clone())?;
+        for (i, l) in monte.linhas().enumerate() {
             f.poe(i32::try_from(i + 1).unwrap_or(i32::MAX), l)?;
         }
         f.solta()?;

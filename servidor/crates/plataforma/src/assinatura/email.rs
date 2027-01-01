@@ -8,7 +8,8 @@ use nucleo::{
     erro::{Caminho, Corpo},
     eventos::publica,
     senha::SENHA_MAX,
-    sessao::{Quem as DaClinica, resume},
+    sessao::Quem as DaClinica,
+    tentativas::{SENHA, de_dentro, soma},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -43,30 +44,21 @@ fn traduz(e: sqlx::Error) -> Erro {
     }
 }
 
-/// A conta de senha errada é a mesma da entrada: sessão roubada não descobre a senha por aqui.
+/// A conta de senha errada é a mesma de quem já está dentro: sessão esquecida aberta não descobre a senha por aqui.
 async fn exige_senha(app: &App, s: &Sessao, senha: String) -> Resposta<()> {
     let errada = || Erro::invalido("senha_errada", "A senha não confere.");
     if senha.len() > SENHA_MAX {
         return Err(errada());
     }
-    let chave = resume(&s.email);
+    let chave = de_dentro(s.usuario);
     let mut tx = app.tx(s).await?;
-    let pode: Option<String> = sqlx::query_scalar(
-        "with t as (insert into entradas as e (clinica_id, chave) values ($1, $2) \
-           on conflict (clinica_id, chave) do update set em = now(), \
-             erros = case when e.presa_ate is not null or e.em < now() - interval '15 minutes' then 1 else e.erros + 1 end, \
-             presa_ate = case when e.presa_ate is null and e.em >= now() - interval '15 minutes' and e.erros + 1 >= 5 \
-               then now() + interval '1 minute' end \
-           where e.presa_ate is null or e.presa_ate <= now() returning 1) \
-         select senha_hash from usuarios where id = $3 and ativo and exists (select from t)",
-    )
-    .bind(s.clinica.id)
-    .bind(chave.as_slice())
-    .bind(s.usuario)
-    .fetch_optional(&mut *tx)
-    .await?;
+    soma(&mut tx, s.clinica.id, &chave, None, SENHA).await?;
+    let guardada: String = sqlx::query_scalar("select senha_hash from usuarios where id = $1 and ativo")
+        .bind(s.usuario)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::SemSessao)?;
     tx.commit().await?;
-    let guardada = pode.ok_or(Erro::MuitasTentativas { segundos: 60 })?;
     if !app.confere_dentro(senha, guardada).await? {
         return Err(errada());
     }

@@ -61,7 +61,7 @@ const LINHAS: &[Linha] = &[
     l(
         "ocupacao",
         "Agenda",
-        "Ocupação",
+        "Agenda ocupada",
         "atendimentos",
         Some(10),
         "Tempo marcado dividido pelo tempo aberto.",
@@ -112,15 +112,22 @@ const LINHAS: &[Linha] = &[
     l(
         "produzido",
         "Produção",
-        "Produzido",
+        "Atendido",
         "producao",
         Some(3),
         "O que foi feito, mesmo que o dinheiro entre depois.",
     ),
-    l("glosado", "Produção", "Glosado", "producao", Some(6), "O convênio negou."),
+    l("glosado", "Produção", "Convênio negou (glosa)", "producao", Some(6), "O que o convênio não pagou."),
     l("novos", "Pacientes", "Pacientes novos", "novos", None, "Cadastros feitos."),
     l("opinioes", "Pacientes", "Opiniões", "opiniao", Some(1), "Respostas recebidas."),
-    l("nps", "Pacientes", "NPS", "opiniao", Some(5), "Notas 9 e 10 menos notas até 6, em cada cem."),
+    l(
+        "nps",
+        "Pacientes",
+        "Quanto recomendaria a clínica",
+        "opiniao",
+        Some(5),
+        "Notas 9 e 10 menos notas até 6, em cada cem.",
+    ),
 ];
 
 /// Os que a tela mostra abertos, linha a linha. Nenhum traz paciente: a coluna sai sem o nome que a clínica usa.

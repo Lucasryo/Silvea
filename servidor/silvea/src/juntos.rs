@@ -394,7 +394,8 @@ async fn cancelar_devolver_e_voltar_contam_a_mesma_historia(dono: PgPool) {
     let c = k.hoje().await;
     let situacao = format!("/agenda/compromissos/{c}/situacao");
     k.certo(Recepcao, "POST", &situacao, json!({ "versao": 1, "para": "chegou" })).await;
-    let pago = json!({ "id": novo_id(), "valor": 30000, "descricao": "Consulta", "forma": "pix" });
+    let pago =
+        json!({ "id": novo_id(), "valor": 30000, "descricao": "Consulta", "forma": "pix", "vistos": 0 });
     let l = k.certo(Recepcao, "POST", &format!("/balcao/{c}"), pago).await;
     let recebeu = k.b.passo(0).await;
     let caixa = json!("R$ 300,00 já recebido por esta visita continua no caixa.");
@@ -919,7 +920,7 @@ async fn marcado_no_meio_da_consulta_vale_o_que_quem_atendeu_fez(dono: PgPool) {
     let a = k.abre_pela_ficha().await;
     let c2 = k.hoje().await;
     assert_ne!(c, c2);
-    let pago = json!({ "forma": "pix", "valor": 35_000, "versao": 1 });
+    let pago = json!({ "forma": "pix", "valor": 35_000, "versao": 1, "vistos": 0 });
     k.certo(Cargo::Recepcao, "POST", &format!("/balcao/{c2}"), pago).await;
     assert_eq!(k.servicos(&a).await.1["fechado"], json!(true));
     let (st, v) = k.tenta_encerrar(&a, retorno).await;
@@ -938,7 +939,7 @@ async fn o_que_ja_foi_pago_no_paciente_errado_fica_no_caixa_e_avisa(dono: PgPool
     k.sql("update tipos_atendimento set preco = 35000").await;
     let v = k.atende_sem_horario(json!({})).await;
     let c = v["compromisso_id"].as_str().unwrap();
-    let pago = json!({ "forma": "pix", "valor": 35_000, "versao": 2 });
+    let pago = json!({ "forma": "pix", "valor": 35_000, "versao": 2, "vistos": 0 });
     k.certo(Cargo::Recepcao, "POST", &format!("/balcao/{c}"), pago).await;
     assert_eq!(k.falta_receber().await, (0, 0));
     let id = v["id"].as_str().unwrap();

@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::{
     anda::{Mudanca, Parte},
+    confere::LOTE_LETRAS,
     linha::{Escrito, Lista, anotacoes_da_ficha},
 };
 
@@ -61,8 +62,12 @@ struct Leva<'a> {
 
 pub async fn lote(tx: &mut Tx, c: &Clinica, m: &Mudanca, p: &Parte) -> Resposta<i64> {
     let l: Vec<Linha> = sqlx::query_as(
-        "select n, situacao, porque, dados, de_quem, marca, alvo_id, case when $4 then celulas end as celulas from importacao_linhas \
-         where importacao_id = $1 and situacao in ('nova','completa') and n > $2 order by n limit $3",
+        "select n, situacao, porque, dados, de_quem, marca, alvo_id, celulas from ( \
+             select x.*, sum(octet_length(coalesce(dados::text, '')) + octet_length(coalesce(celulas::text, ''))) \
+                 over (order by n rows between unbounded preceding and 1 preceding) as antes \
+             from (select n, situacao, porque, dados, de_quem, marca, alvo_id, case when $4 then celulas end as celulas from importacao_linhas \
+                   where importacao_id = $1 and situacao in ('nova','completa') and n > $2 order by n limit $3) x) y \
+         where coalesce(antes, 0) < $5 order by n",
     )
     .bind(p.id)
     .bind(p.passou)
@@ -72,6 +77,7 @@ pub async fn lote(tx: &mut Tx, c: &Clinica, m: &Mudanca, p: &Parte) -> Resposta<
         _ => LOTE,
     })
     .bind(matches!(p.tipo.as_str(), "evolucoes" | "anotacoes" | "remedios" | "agenda"))
+    .bind(LOTE_LETRAS)
     .fetch_all(&mut **tx)
     .await?;
     let Some(ultima) = l.last().map(|l| l.n) else { return Ok(0) };
@@ -100,6 +106,34 @@ pub async fn lote(tx: &mut Tx, c: &Clinica, m: &Mudanca, p: &Parte) -> Resposta<
         .execute(&mut **tx)
         .await?;
     Ok(quantas)
+}
+
+/// O que veio na planilha do primeiro dia além dos campos da ficha, pelo mesmo caminho do arquivo do outro sistema: a
+/// alergia entra para conferir, e o remédio em uso vira anotação.
+pub async fn junto_da_ficha(
+    tx: &mut PgConnection,
+    c: &Clinica,
+    (importacao, quem): (Uuid, Uuid),
+    l: &[(i32, Uuid, &Value)],
+) -> Resposta<()> {
+    let m = Mudanca {
+        id: importacao,
+        fonte: "Planilha".into(),
+        situacao: String::new(),
+        nomes: Value::Null,
+        quem,
+    };
+    let p = Parte {
+        id: importacao,
+        tipo: "pacientes".into(),
+        arquivo: String::new(),
+        situacao: String::new(),
+        colunas: vec![],
+        passou: 0,
+        total: 0,
+    };
+    Leva { c, m: &m, p: &p }.junto(tx, l).await?;
+    Ok(())
 }
 
 /// A regra do banco que não aceitou a linha. Banco fora do ar não é culpa da linha: tenta de novo depois.

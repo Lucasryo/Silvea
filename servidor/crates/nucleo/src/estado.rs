@@ -144,7 +144,7 @@ impl App {
         // A validade curta é a rede de segurança. Quem limpa na hora é o evento `cache`.
         let validade = Duration::from_secs(60);
         Self(Arc::new(Dentro {
-            limites: Limites::novo(config.simultaneos),
+            limites: Limites::novo(config.simultaneos, config.conexoes),
             eventos: Eventos::default(),
             medidas: Medidas::default(),
             diario: Diario::default(),

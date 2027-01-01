@@ -119,7 +119,7 @@ pub async fn caminho(
                group by 1) \
          select jsonb_build_object('hoje', (select hoje from h), 'convenios', coalesce((select \
          jsonb_agg(jsonb_build_object('id', v.id, 'nome', v.nome, 'ativo', v.ativo, \
-               'dia_entrega', v.dia_entrega, 'sem_prazo', v.contestar_em is null, 'feito', a.feito, \
+               'dia_entrega', v.dia_entrega, 'sem_prazo', num_nonnulls(v.enviar_em, v.contestar_em, v.responde_em, v.paga_em) = 0, 'feito', a.feito, \
                'enviado', a.enviado, 'pago', a.pago, 'negado', n.negado) order by v.nome) \
              from convenios v left join a on a.convenio_id = v.id left join n on n.convenio_id = v.id \
              where v.ativo or a.convenio_id is not null or n.convenio_id is not null), '[]'), \

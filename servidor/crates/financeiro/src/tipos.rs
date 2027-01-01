@@ -144,6 +144,13 @@ pub fn escrita<'q>(sql: &'static str, s: &Sessao) -> QueryScalar<'q, Postgres, i
     sqlx::query_scalar(sql).bind(s.clinica.id).bind(s.usuario)
 }
 
+pub fn tem_recibo() -> Erro {
+    Erro::conflito("tem_recibo", "Este pagamento tem recibo valendo. Cancele o recibo antes.")
+}
+pub fn tem_nota() -> Erro {
+    Erro::conflito("tem_nota", "Este pagamento tem nota de serviço. Tire a nota da fila ou cancele antes.")
+}
+
 /// Troca a regra do banco que barrou por um recado claro.
 pub fn traduz(e: Erro) -> Erro {
     match e.regra() {
@@ -165,13 +172,8 @@ pub fn traduz(e: Erro) -> Erro {
             "ja_devolvido",
             "Parte deste dinheiro já foi devolvida. Desfaça a devolução, ou devolva o que falta.",
         ),
-        Some("tem_recibo") => {
-            Erro::conflito("tem_recibo", "Este pagamento tem recibo valendo. Cancele o recibo antes.")
-        }
-        Some("tem_nota") => Erro::conflito(
-            "tem_nota",
-            "Este pagamento tem nota de serviço. Tire a nota da fila ou cancele antes.",
-        ),
+        Some("tem_recibo") => tem_recibo(),
+        Some("tem_nota") => tem_nota(),
         Some("uma_regra_por_vez") => Erro::conflito(
             "regra_repetida",
             "Já existe uma regra assim valendo neste período. Encerre aquela antes.",

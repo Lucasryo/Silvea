@@ -90,7 +90,7 @@ pub struct Lista {
 }
 
 /// O que um sistema antigo escreve quando não tem nada para escrever.
-fn vazio(v: &str) -> bool {
+pub fn vazio(v: &str) -> bool {
     matches!(
         v.trim(),
         "" | "-"
@@ -295,34 +295,10 @@ impl Lista {
             l.dados.insert("nome".into(), json!(n));
         }
         if let Some(a) = self.pega("alergias", celulas) {
-            self.poe_alergias(a, l);
+            le_alergias(a, &mut l.dados, &mut l.sobra);
         }
         if let Some(r) = self.pega("remedios", celulas) {
-            if nega(r) {
-                l.sobra.push(("Remédios em uso".into(), legivel(r)));
-            } else {
-                l.dados.insert("remedios".into(), json!(legivel(r)));
-            }
-        }
-    }
-
-    /// "Nega alergias" não é alergia, e "dipirona, iodo" são duas.
-    fn poe_alergias(&self, escrito: &str, l: &mut Lida) {
-        let escrito = legivel(escrito);
-        let mut achadas: Vec<String> = vec![];
-        for a in escrito.split([',', ';', '\n', '/']).map(|a| a.trim().trim_matches('.').trim()) {
-            if a.chars().count() < 2 || nega(a) {
-                continue;
-            }
-            achadas.push(corta(a, 120));
-        }
-        let certas =
-            achadas.len() == escrito.split([',', ';', '\n', '/']).filter(|a| !a.trim().is_empty()).count();
-        if !certas || achadas.iter().any(|a| a.ends_with("...")) {
-            l.sobra.push(("Alergias".into(), escrito));
-        }
-        if !achadas.is_empty() {
-            l.dados.insert("alergias".into(), json!(achadas));
+            le_remedios(r, &mut l.dados, &mut l.sobra);
         }
     }
 
@@ -331,7 +307,7 @@ impl Lista {
             l.erro = Some("Falta dizer a quê é a alergia.".into());
             return;
         };
-        self.poe_alergias(s, l);
+        le_alergias(s, &mut l.dados, &mut l.sobra);
         l.sobra.extend(self.soltas(celulas));
         if let Some(r) = self.pega("reacao", celulas) {
             l.dados.insert("reacao".into(), json!(corta(&legivel(r), 300)));
@@ -546,6 +522,35 @@ impl Lista {
     }
 }
 
+/// A célula de alergias da ficha. "Nega alergias" não é alergia, e "dipirona, iodo" são duas.
+pub fn le_alergias(escrito: &str, dados: &mut Map<String, Value>, sobra: &mut Vec<(String, String)>) {
+    let escrito = legivel(escrito);
+    let mut achadas: Vec<String> = vec![];
+    for a in escrito.split([',', ';', '\n', '/']).map(|a| a.trim().trim_matches('.').trim()) {
+        if a.chars().count() < 2 || nega(a) {
+            continue;
+        }
+        achadas.push(corta(a, 120));
+    }
+    let certas =
+        achadas.len() == escrito.split([',', ';', '\n', '/']).filter(|a| !a.trim().is_empty()).count();
+    if !certas || achadas.iter().any(|a| a.ends_with("...")) {
+        sobra.push(("Alergias".into(), escrito));
+    }
+    if !achadas.is_empty() {
+        dados.insert("alergias".into(), json!(achadas));
+    }
+}
+/// A célula de remédios em uso. "Nenhum" não é remédio: fica escrito, e quem atende confere.
+pub fn le_remedios(escrito: &str, dados: &mut Map<String, Value>, sobra: &mut Vec<(String, String)>) {
+    let escrito = legivel(escrito);
+    if nega(&escrito) {
+        sobra.push(("Remédios em uso".into(), escrito));
+    } else {
+        dados.insert("remedios".into(), json!(escrito));
+    }
+}
+
 /// Um valor que a pessoa escreveu para dizer que não há.
 fn nega(t: &str) -> bool {
     let l = limpo(t);
@@ -628,6 +633,7 @@ mod testes {
                 exemplos: vec![],
                 campo: (!c.is_empty()).then(|| (*c).into()),
                 como: None,
+                cuidado: None,
             })
             .collect();
         Lista::nova(tipo, c, arquivo).le(&v.iter().map(|v| (*v).to_owned()).collect::<Vec<_>>(), AGORA)

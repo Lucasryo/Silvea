@@ -93,6 +93,11 @@ impl Catalogo {
         self.por_substancia.contains_key(nome)
     }
 
+    /// O que leva cada remédio do catálogo que tem mais de uma substância.
+    pub fn misturas(&self) -> impl Iterator<Item = &[String]> {
+        self.remedios.iter().map(|r| r.substancias.as_slice()).filter(|s| s.len() > 1)
+    }
+
     /// Remédios do catálogo citados num nome escrito à mão, por substância de até três palavras.
     pub fn citados<'a>(&'a self, p: &'a [String]) -> impl Iterator<Item = &'a Remedio> {
         (1..=3)

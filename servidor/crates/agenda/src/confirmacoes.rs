@@ -54,7 +54,7 @@ pub struct Falta {
     quantos: i64,
     /// `{id, por, quando, quem, resposta}`. Sem `quem`, foi a rotina que mandou.
     ultimo: Option<Jsonb<Value>>,
-    /// Até quando a clínica espera o sim.
+    /// Até quando a clínica espera o sim. Quem marcou depois da hora limite acabou de dizer que vem: vale até o horário.
     ate: Hora,
     passou: bool,
 }
@@ -98,11 +98,14 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Period
                    and coalesce(m.enviada_em, m.criada_em) >= coalesce(( \
                      select min(h.quando) from auditoria h where h.clinica_id = c.clinica_id and h.alvo_id = c.id and h.alvo = 'compromisso' \
                        and h.acao = 'mudou_de_lugar' and (h.detalhe ->> 'inicio')::timestamptz = c.inicio), '-infinity')) y) u on true \
+         cross join lateral (select greatest(c.criado_em, (select max(h.quando) from auditoria h where h.clinica_id = c.clinica_id \
+                              and h.alvo_id = c.id and h.alvo = 'compromisso' and h.acao = 'mudou_de_lugar')) as em) marcou \
          cross join lateral ( \
            select (coalesce((select max(g.d)::date from generate_series((c.inicio at time zone $3)::date - 7, (c.inicio at time zone $3)::date - 1, interval '1 day') g(d) \
                              where exists (select 1 from horarios_clinica h where h.dia = extract(dow from g.d)::int) \
                                and not exists (select 1 from feriados f where f.dia = g.d::date)), \
-                            (c.inicio at time zone $3)::date - 1) + make_interval(hours => $4)) at time zone $3 as ate) l \
+                            (c.inicio at time zone $3)::date - 1) + make_interval(hours => $4)) at time zone $3 as ate) k0 \
+         cross join lateral (select case when marcou.em < k0.ate then k0.ate else c.inicio end as ate) l \
          where c.situacao = 'marcado' and c.inicio > now() \
            and c.inicio >= $1::date::timestamp at time zone $3 and c.inicio < ($2::date + 1)::timestamp at time zone $3 \
          order by c.inicio, c.id limit $6",

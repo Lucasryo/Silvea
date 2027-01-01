@@ -50,7 +50,7 @@ mod vitrine;
 
 pub use assinatura::trabalha::cobra_ja;
 pub use correio::manda_ja;
-pub use sistema::{bate_ja, bate_sempre, confere_ja, limpa_ja};
+pub use sistema::{bate_ja, bate_sempre, confere_ja, feriados_ja, limpa_ja};
 
 use std::{sync::Arc, time::Duration};
 
@@ -240,6 +240,8 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/sessoes/{id}", delete(seguranca::encerra))
         .route("/plataforma/registros-de-conselho", get(conselhos::lista))
         .route("/plataforma/registros-de-conselho/{clinica}/{id}", post(conselhos::confere))
+        .route("/plataforma/esperas", get(conselhos::esperas))
+        .route("/plataforma/esperas/{clinica}/{id}/cancelar", post(conselhos::cancela_espera))
         .route("/plataforma/chaves", get(chaves::lista).post(chaves::cria))
         .route("/plataforma/chaves/{id}", delete(chaves::corta))
         .route("/plataforma/leitura", get(chaves::eu))

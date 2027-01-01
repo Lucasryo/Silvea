@@ -49,7 +49,7 @@ impl Permissao {
             Self::LancarAtendimento => "Lançar atendimento",
             Self::BaixarGuia => "Dar baixa em guia",
             Self::EstornarBaixa => "Estornar uma baixa",
-            Self::RegistrarGlosa => "Registrar e recorrer de glosa",
+            Self::RegistrarGlosa => "Registrar e contestar o que o convênio negou",
             Self::GerenciarLotesTiss => "Enviar lote ao convênio",
             Self::MarcarNaoConformidade => "Decidir não cobrar",
             Self::ConfigurarFaturamento => "Configurar convênios e preços",

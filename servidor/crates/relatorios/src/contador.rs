@@ -134,8 +134,7 @@ static CAIXA: Parte = parte(
         " end as f, ",
         forma!(),
         " as g, case when l.tipo = 'entrada' then l.valor end as h, case when l.tipo = 'saida' then l.valor end as i, \
-           l.taxa as j, (select r.numero || ' de ' || r.ano from recibo_lancamentos n join recibos r on r.id = n.recibo_id \
-             where n.lancamento_id = l.id and n.vale limit 1) as k, \
+           l.taxa as j, (select r.numero || ' de ' || r.ano from recibos r where r.id = recibo_deste(l.id)) as k, \
            (select 'NFS-e ' || t.numero_nfse from nota_lancamentos n join notas t on t.id = n.nota_id \
              where n.lancamento_id = l.id and n.vale and t.situacao = 'emitida' and t.ambiente = 1 limit 1) as l, \
            coalesce(u.nome, case when l.pelo_banco then 'O banco' end) as m \
@@ -537,9 +536,9 @@ async fn o_que_falta(tx: &mut Tx, p: Periodo<'_>, t: Trecho, com_repasse: bool) 
          union all select 'repasse_aberto', count(*), sum(valor - abatido)::bigint from producao \
            where $4 and mes = $1 and situacao = 'recebido' and fechamento_id is null \
          union all select 'sem_papel', count(*), sum(valor)::bigint from lancamentos l \
-           where l.situacao = 'confirmado' and l.tipo = 'entrada' and l.paciente_id is not null and l.convenio_id is null and l.trazido_de is null \
+           where l.situacao = 'confirmado' and l.tipo = 'entrada' and l.paciente_id is not null and l.convenio_id is null and not ja_veio_pago(l) \
              and l.dia between $1 and $2 \
-             and not exists (select 1 from recibo_lancamentos r where r.lancamento_id = l.id and r.vale) \
+             and recibo_deste(l.id) is null \
              and not exists (select 1 from nota_lancamentos n where n.lancamento_id = l.id and n.vale)",
     )
     .bind(p.de)

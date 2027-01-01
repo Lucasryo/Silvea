@@ -4,7 +4,7 @@
 use axum::{
     Json,
     body::Body,
-    extract::{Query, State},
+    extract::State,
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -196,7 +196,7 @@ pub async fn envia(
     State(app): State<App>,
     Quem(s): Quem,
     Caminho(paciente): Caminho<Uuid>,
-    Query(e): Query<Envio>,
+    Busca(e): Busca<Envio>,
     corpo: Body,
 ) -> Resposta<(StatusCode, Json<Anexo>)> {
     tipo_certo(&e.tipo)?;

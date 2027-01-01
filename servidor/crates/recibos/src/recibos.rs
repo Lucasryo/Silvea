@@ -124,7 +124,7 @@ pub async fn lista(
     let itens: Vec<Item> = sqlx::query_as(concat!(
         colunas!(),
         "where ($1::uuid is null or r.paciente_id = $1) \
-           and ($2::uuid is null or r.id in (select x.recibo_id from recibo_lancamentos x where x.lancamento_id = $2)) \
+           and ($2::uuid is null or r.id in (select x.recibo_id from recibo_lancamentos x where x.lancamento_id = $2) or r.id = recibo_deste($2)) \
            and ($3::date is null or r.pago_em >= $3) and ($4::date is null or r.pago_em <= $4) \
            and ($5::uuid is null or r.id < $5) order by r.id desc limit $6"
     ))
@@ -326,8 +326,7 @@ async fn emite(
             let (a, b): (String, Option<String>) = sqlx::query_as(
                 "select coalesce((select 'ao recibo ' || r.ano || '/' || lpad(r.numero::text, 5, '0') || ', de ' \
                                     || to_char(r.pago_em, 'DD/MM/YYYY') \
-                                  from recibo_lancamentos x join recibos r on r.id = x.recibo_id \
-                                  where x.lancamento_id = l.id and x.vale), \
+                                  from recibos r where r.id = recibo_deste(l.id)), \
                                  'ao pagamento de ' || to_char(l.dia, 'DD/MM/YYYY')), \
                         (select h.detalhe ->> 'motivo' from auditoria h where h.alvo_id = l.id and h.acao in ('devolveu', 'acertou') \
                            and h.detalhe ->> 'devolucao' = $2 order by h.id desc limit 1) \
@@ -492,9 +491,19 @@ pub async fn cancela(
     registra(&mut tx, de_quem(&s), "cancelou", ("recibo", id, c.versao + 1), detalhe).await?;
     let refeito = match novo {
         Some(n) => {
+            // O crédito que estava no cancelado pode ter pago outra conta: o novo diz o dinheiro onde ele está.
+            let ids: Vec<Uuid> = sqlx::query_scalar(
+                "select l.id from lancamentos l where l.situacao = 'confirmado' and l.paciente_id is not distinct from $3 \
+                   and (l.id = any($1) or l.recibo_de = $2) order by l.dia, l.id",
+            )
+            .bind(&antes.lancamentos)
+            .bind(id)
+            .bind(antes.paciente_id)
+            .fetch_all(&mut *tx)
+            .await?;
             // Mantém quem pagou, a menos que seja isso que estava errado.
             let quem = pagador.unwrap_or_else(|| (antes.pagador.clone(), antes.pagador_cpf.clone()));
-            emite(&mut tx, &s, n, &antes.lancamentos, Some(quem), Some(id)).await?;
+            emite(&mut tx, &s, n, &ids, Some(quem), Some(id)).await?;
             Some(le(&mut tx, n).await?)
         }
         None => None,

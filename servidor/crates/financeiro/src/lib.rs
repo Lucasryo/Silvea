@@ -78,6 +78,7 @@ pub fn rotas() -> Router<App> {
         .route("/guias/papel", get(convenios::guias::papel))
         .route("/guias/quais", get(convenios::guias::quais))
         .route("/guias/{id}", put(convenios::guias::muda))
+        .route("/guias/{id}/cadastro", put(convenios::guias::completa))
         .route("/guias/ocupacao/{profissional_id}", put(convenios::guias::ocupacao))
         .route("/glosas", get(convenios::glosas::lista))
         .route("/glosas/{id}", patch(convenios::glosas::muda))

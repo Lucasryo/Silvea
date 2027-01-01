@@ -437,3 +437,26 @@ async fn o_prontuario_de_outro_nao_se_pede_a_gerencia(dono: PgPool) {
         assert!(v["por_que_nao"].as_str().unwrap().ends_with(diz), "{v}");
     }
 }
+
+/// "Não é dela" volta: a receita pergunta de novo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_resposta_sobre_a_alergia_do_texto_volta(dono: PgPool) {
+    let b = banca(dono).await;
+    let id = aberto(&b).await;
+    let rota = format!("/atendimentos/{id}");
+    certo(
+        &b,
+        "PUT",
+        &format!("{rota}/rascunho"),
+        json!({ "versao": 1, "texto": "Mãe alérgica. Alergia a dipirona." }),
+    )
+    .await;
+    let falta = async || certo(&b, "GET", &format!("{rota}/relido"), json!({})).await["alergias"].clone();
+    assert_eq!(falta().await, json!(["Dipirona"]));
+    let corpo = json!({ "substancia": "dipirona" });
+    let v = b.vai_e_volta(Profissional, "POST", &format!("{rota}/alergias-de-outro"), corpo.clone()).await.1;
+    assert!(v.to_string().contains("volta a perguntar") && !v.to_string().contains("ipirona"), "{v}");
+    assert_eq!(falta().await, json!(["Dipirona"]));
+    assert_eq!(medica(&b, "POST", &format!("{rota}/alergias-de-outro"), corpo).await.0, 204);
+    assert_eq!(falta().await, json!([]));
+}

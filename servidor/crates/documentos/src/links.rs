@@ -106,7 +106,8 @@ pub async fn cria(
         Assunto::Documento => {
             s.exige(Permissao::VerDocumentos)?;
             alvo!(
-                "x.situacao in ('emitido', 'aguarda_paciente', 'assinado') as serve, x.assina, \
+                "x.situacao in ('emitido', 'aguarda_paciente', 'assinado') \
+                    and not exists (select from atendimentos t where t.id = x.atendimento_id and t.enganado_em is not null) as serve, x.assina, \
                  (date_trunc('day', now() at time zone $2 + interval '2 hours') + interval '1 day') at time zone $2 as expira_em, \
                  case when x.assina in ('profissional', 'os_dois') then x.profissional_id end as de",
                 "documentos"
@@ -115,7 +116,8 @@ pub async fn cria(
         Assunto::Receita => {
             s.exige(Permissao::VerProntuario)?;
             alvo!(
-                "x.situacao = 'assinada' and $2 <> '' as serve, null::text as assina, now() + interval '7 days' as expira_em, x.profissional_id as de",
+                "x.situacao = 'assinada' and $2 <> '' \
+                    and not exists (select from atendimentos t where t.id = x.atendimento_id and t.enganado_em is not null) as serve, null::text as assina, now() + interval '7 days' as expira_em, x.profissional_id as de",
                 "receitas"
             )
         }

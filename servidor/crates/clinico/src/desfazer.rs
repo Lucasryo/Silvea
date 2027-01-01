@@ -35,6 +35,7 @@ const ACOES: &[Acao] = &[
         .fica(&["Fica na história que ela foi registrada e retirada."]),
     Acao::nova("paciente", "retirou_alergia", "Alergia retirada", Leve, CUIDADO),
     Acao::nova("paciente", "perguntou_alergia", "Pergunta sobre alergia", Leve, CUIDADO),
+    Acao::nova("atendimento", "disse_de_outro", "Alergia do texto que não é da pessoa", Leve, ESCREVE),
     Acao::nova("receita", "criou_receita", "Receita começada", Leve, RECEITA),
     Acao::nova("receita", "apagou_receita", "Rascunho de receita apagado", Leve, RECEITA),
     Acao::nova("receita", "assinou_receita", "Receita assinada", Forte, RECEITA).nao(
@@ -83,6 +84,7 @@ const DA_FOLHA: Tipo = Tipo::Palavra(&[
 const TABELAS: &[Tabela] = &[
     Tabela::nova("atendimentos", "o atendimento", &[]).frase(do_atendimento),
     Tabela::nova("alergias", "a alergia", &[]).frase(da_alergia),
+    Tabela::nova("alergias_de_outro", "a resposta sobre a alergia do texto", &[]).frase(da_resposta),
     Tabela::nova("receitas", "a receita em rascunho", &[]).frase(da_receita),
     Tabela::nova("arcadas", "a arcada", &[]).frase(da_arcada),
     Tabela::nova(
@@ -138,6 +140,10 @@ fn da_alergia(l: &Linha, _: &Nomes) -> Option<String> {
     )
 }
 
+fn da_resposta(_: &Linha, _: &Nomes) -> Option<String> {
+    Some("A receita volta a perguntar de quem é a alergia escrita no texto.".into())
+}
+
 fn da_receita(l: &Linha, n: &Nomes) -> Option<String> {
     if l.mudou("paciente_id") {
         return Some(format!(
@@ -180,8 +186,9 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     (
         "POST",
         "/atendimentos/{id}/adendos",
-        Sem("Adendo é parte do prontuário e não se apaga. Errou, escreva outro."),
+        Sem("Complemento (adendo) é parte do prontuário e não se apaga. Errou, escreva outro."),
     ),
+    ("POST", "/atendimentos/{id}/alergias-de-outro", Passo(&["atendimento.disse_de_outro"])),
     ("POST", "/atendimentos/{id}/mover", Passo(&["atendimento.mudou_de_paciente"])),
     ("POST", "/atendimentos/{id}/engano", Passo(&["atendimento.marcou_engano"])),
     ("POST", "/pacientes/{id}/alergias", Passo(&["paciente.registrou_alergia"])),

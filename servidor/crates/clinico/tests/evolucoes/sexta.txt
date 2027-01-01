@@ -1,0 +1,62 @@
+# A sexta leva é a da medida final: escrita com as regras prontas, medida uma vez antes de qualquer conserto por causa dela.
+# Na 7 não há nome de remédio, só o tipo: a tela lê pela dose, e a releitura não repete.
+== 1
+Lombalgia crônica em seguimento. Faz pilates. Última crise em junho, resolvida com dipirona e calor. Exame sem déficit. Manter atividade.
+== 2 cita: celecoxibe
+Crise de gota em hálux E. Articulação quente. Gelo, repouso. Celecoxibe 200 mg 12/12h por 5 dias. Ácido úrico após a crise.
+== 3
+Ácido úrico 8,9. Alopurinol mantido em 300 mg. Dieta. Sem crises há 1 ano.
+== 4 cita: alopurinol
+Ácido úrico 9,4 e três crises no ano. Hoje fora de crise. Começo alopurinol 100 mg e subo devagar.
+== 5 alergia: diclofenaco
+Alergia: diclofenaco (urticária em 2015). Demais AINEs nunca testou. Tendinite de punho. Órtese.
+== 6
+Avaliação pré-anestésica. ASA II. Nega alergia a látex e a medicamentos. Última refeição às 22h. Apto.
+== 7
+Olho seco leve. Colírio lubrificante sem conservante 4x ao dia, qualquer marca.
+== 8
+Veio renovar atestado de vacina contra febre amarela. Cartão em dia. Documento entregue.
+== 9 cita: Lacribell
+Ceratite puntata leve. Suspender lente por 1 semana. Lacribell de 2/2h e reavaliação em 7 dias.
+== 10
+Traz lista: atenolol 25 mg, pravastatina 20 mg, Calcitran. Pergunta se pode trocar por genérico. Pode. Mesma dose.
+== 11 cita: mebendazol
+Oxiúros em duas crianças da casa. Mebendazol para todos, repetir em 15 dias. Unhas curtas.
+== 12
+Mãe pergunta se ibuprofeno faz mal para dengue. Explico. A criança está bem, sem febre há 3 dias.
+== 13 cita: tobramicina
+Conjuntivite bacteriana, secreção amarela. Tobramicina colírio 4/4h por 7 dias. Não compartilhar toalha.
+== 14
+Conjuntivite viral. Compressa fria. Sem antibiótico. Afastamento 5 dias da escola.
+== 15
+Hipertensão resistente? Lista de hoje: olmesartana, anlodipino, indapamida. Esquece doses 2x por semana. Combinamos caixa de comprimidos.
+== 16 cita: espironolactona
+Hipertensão resistente confirmada, adesão boa. Somo espironolactona 25 mg pela manhã. K em 2 semanas.
+== 17
+Paciente de 30 anos relata que a dentista receitou amoxicilina e nimesulida ontem. Está tomando direito. Dúvida sobre álcool esclarecida.
+== 18 alergia: frutos do mar
+Alergia a frutos do mar, com edema de glote em 2012. Vai viajar ao litoral. Plano de ação por escrito.
+== 19
+Psoríase em placas, 5% da superfície. Calcipotriol acabou, mas já comprou outro. Fototerapia no hospital. Sem artrite.
+== 20
+Desejo de engravidar. Ácido fólico 400 mcg desde o mês passado. Rubéola imune. Papanicolau em dia.
+== 21 cita: ácido fólico
+Desejo de engravidar. Inicia ácido fólico 400 mcg por dia já. Rubéola imune. Papanicolau em dia.
+== 22
+Infiltração de ombro direito com triancinolona 40 mg e lidocaína, sem intercorrências. Gelo à noite.
+== 23
+Tia com câncer de mama aos 60, uso de tamoxifeno. Paciente assustada. Risco calculado baixo. Mamografia aos 40.
+== 24 alergia: dipirona
+Diz ter alergia a dipirona "desde criança", não lembra a reação. Vou encaminhar ao alergista para esclarecer.
+== 25 cita: dimenidrinato
+Cinetose. Viagem de ônibus sexta. Dimenidrinato 1 h antes da viagem. Sentar na frente.
+== 26
+Luto recente. Chora ao falar do marido. Não deseja medicação. Ofereço retorno em 15 dias. Rede de apoio boa.
+== 27
+Internação domiciliar. Dieta por sonda. Omeprazol, lactulona e fenitoína conforme prescrição da equipe. Visita sem alterações.
+== 28 cita: Trok-N
+Dermatite de contato por bijuteria. Afastar o níquel. Trok-N fina camada 2x/dia, 5 dias.
+== 29
+Exames antigos: VDRL 1:2, tratado com penicilina benzatina em 2019, três doses. Cicatriz sorológica.
+== 30
+Criança com febre há 6 horas. Sem sinais de gravidade. Mãe já deu paracetamol às 14h. Reavaliar amanhã se persistir.

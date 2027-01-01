@@ -1,8 +1,13 @@
 //! A senha dada por outra pessoa abre a conta, e não a identidade de quem atende.
 #![allow(clippy::unwrap_used)]
 use apoio::{Banca, PIN};
-use axum::http::StatusCode as S;
-use nucleo::{Cargo, correio::resume_codigo, senha, sessao::novo_token};
+use axum::{http::StatusCode as S, routing::get};
+use nucleo::{
+    Cargo, Erro, Permissao,
+    correio::resume_codigo,
+    senha,
+    sessao::{Quem, novo_token},
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -18,11 +23,22 @@ fn codigo(v: &Value) -> &str {
     v["erro"]["codigo"].as_str().unwrap_or("")
 }
 
+async fn prontuario(Quem(s): Quem) -> Result<&'static str, Erro> {
+    s.exige(Permissao::VerProntuario)?;
+    s.exige_profissional().map(|_| "1")
+}
+async fn dia(Quem(s): Quem) -> Result<&'static str, Erro> {
+    s.exige(Permissao::VerAgenda).map(|()| "1")
+}
+
 impl Cena {
     async fn nova(dono: PgPool) -> Self {
         let b = Banca::com_motor(
             dono,
-            identidade::rotas().merge(identidade::rota_de_entrar()),
+            identidade::rotas()
+                .merge(identidade::rota_de_entrar())
+                .route("/prontuario", get(prontuario))
+                .route("/dia", get(dia)),
             identidade::area(),
         )
         .await;
@@ -135,14 +151,21 @@ async fn prova_com_o_codigo_do_email_que_ja_era_dela(dono: PgPool) {
     assert_eq!(c.troca_pin(&t).await.0, S::FORBIDDEN);
 }
 
-/// Sem PIN, sem e-mail e sem segundo fator ainda há saída: um dia de espera, com todos avisados.
+/// Sem o PIN, sem e-mail e sem segundo fator ainda há saída: três dias de espera, com todos avisados.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-async fn sem_nenhum_meio_espera_um_dia_com_aviso_a_todos(dono: PgPool) {
+async fn sem_nenhum_meio_espera_tres_dias_com_aviso_a_todos(dono: PgPool) {
     let c = Cena::nova(dono).await;
+    // A enfermeira também atende: fica sabendo.
+    c.roda("insert into profissionais (clinica_id, id, usuario_id, nome, curto, ordem) select clinica_id, gen_random_uuid(), id, 'Paula Reis', 'Paula', 9 from usuarios \
+        where cargo = 'Enfermagem' and clinica_id = (select clinica_id from usuarios where id = $1)").await;
     let t = c.com_a_provisoria().await;
+    assert_eq!(c.de(&t, "GET", "/eu/prova", None).await.1["espera_horas"], 72);
     let (s, v) = c.de(&t, "POST", "/eu/prova/esperar", None).await;
     assert_eq!(s, S::OK, "{v}");
     let ate = v["libera_em"].clone();
+    let falta: f64 = sqlx::query_scalar("select (extract(epoch from libera_em - now()) / 3600)::float8 from provas_pendentes where usuario_id = $1")
+        .bind(c.medica).fetch_one(&c.b.dono).await.unwrap();
+    assert!((71.9..=72.0).contains(&falta), "{falta}");
     assert_eq!(
         c.de(&t, "POST", "/eu/prova/esperar", None).await.1["libera_em"],
         ate,
@@ -159,7 +182,8 @@ async fn sem_nenhum_meio_espera_um_dia_com_aviso_a_todos(dono: PgPool) {
     assert_eq!(
         conta("select count(*) from avisos_da_conta where tipo = 'prova_de_outro' and usuario_id <> $1")
             .await,
-        1
+        2,
+        "a gerência e quem mais atende"
     );
     assert_eq!(
         conta("select count(*) from correio_avisos where tipo = 'prova_espera' and usuario_id = $1").await,
@@ -174,7 +198,7 @@ async fn sem_nenhum_meio_espera_um_dia_com_aviso_a_todos(dono: PgPool) {
     };
     assert_eq!(espera(&t).await, false);
 
-    // Outra senha de outra pessoa zera a espera, e o aviso dela para de dizer que vale amanhã.
+    // Outra senha de outra pessoa zera a espera, e o aviso dela para de dizer quando vale.
     let t = c.com_a_provisoria().await;
     assert_eq!(espera(&t).await, true);
     assert_eq!(c.de(&t, "GET", "/eu/prova", None).await.1["libera_em"], Value::Null);
@@ -183,6 +207,67 @@ async fn sem_nenhum_meio_espera_um_dia_com_aviso_a_todos(dono: PgPool) {
     assert_eq!(c.de(&t, "GET", "/eu", None).await.1["prova"], "livre");
     assert_eq!(c.troca_pin(&t).await.0, S::NO_CONTENT);
     assert_eq!(c.de(&t, "GET", "/eu", None).await.1["prova"], Value::Null);
+}
+
+/// Conta que nunca teve PIN não espera nada que já não fosse dela: o primeiro PIN sai na hora.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn conta_nova_cria_o_primeiro_pin_sem_espera(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    c.roda("update usuarios set pin_hash = null where id = $1").await;
+    let t = c.tela().await;
+    let (_, v) = c.de(&t, "POST", "/eu/prova/esperar", None).await;
+    assert_eq!(codigo(&v), "nada_a_esperar");
+    assert_eq!(c.troca_pin(&t).await.0, S::NO_CONTENT);
+}
+
+/// Com a prova pendente o prontuário espera, e a tela sabe o que é dela. O PIN de antes abre na hora, sem entrar de novo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_prontuario_abre_na_hora_com_o_pin_de_antes(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let t = c.tela().await;
+    let abre = async || c.de(&t, "GET", "/prontuario", None).await;
+    assert_eq!(abre().await.0, S::OK);
+    for meio in [json!({ "prova": true }), json!({ "conferir": true })] {
+        let rota = format!("/equipe/{}/senha", c.medica);
+        let pede = json!({ "pin": PIN, "senha": "lagoa clara 82", "motivo": "esqueceu a senha" });
+        assert_eq!(c.b.pede(0, Cargo::Gerencia, "POST", &rota, Some(pede)).await.0, S::NO_CONTENT);
+        c.roda("delete from senhas_provisorias where usuario_id = $1").await;
+        let t = c.tela().await;
+        let abre = async || c.de(&t, "GET", "/prontuario", None).await;
+        let (s, v) = abre().await;
+        assert_eq!((s, codigo(&v)), (S::FORBIDDEN, "prove_que_e_voce"));
+        assert_eq!(c.de(&t, "GET", "/dia", None).await.0, S::OK, "a agenda segue");
+        let eu = c.de(&t, "GET", "/eu", None).await.1;
+        assert!(
+            eu["permissoes"].as_array().unwrap().contains(&json!("VerProntuario")),
+            "o menu continua o dela: {eu}"
+        );
+        let rota = if meio.get("prova").is_some() { "/eu/prova" } else { "/eu/conferir" };
+        assert_eq!(c.de(&t, "POST", rota, Some(json!({ "pin": PIN }))).await.0, S::NO_CONTENT);
+        assert_eq!(abre().await.0, S::OK, "{rota} abre no pedido seguinte");
+    }
+}
+
+/// Trocar de conta se diz à parte, e só com a prova certa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_vai_trocar_de_conta_diz_com_o_pin(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let t = c.tela().await;
+    let marcada = async || -> bool {
+        let q = sqlx::query_scalar(
+            "select exists (select from sessoes where usuario_id = $1 and troca_em is not null)",
+        );
+        q.bind(c.medica).fetch_one(&c.b.dono).await.unwrap()
+    };
+    c.de(&t, "POST", "/eu/prova", Some(json!({ "pin": PIN }))).await;
+    assert!(!marcada().await, "provar por outro motivo não solta a ficha");
+    c.de(&t, "POST", "/eu/prova", Some(json!({ "pin": "0000", "troca": true }))).await;
+    assert!(!marcada().await);
+    assert_eq!(
+        c.de(&t, "POST", "/eu/prova", Some(json!({ "pin": PIN, "troca": true }))).await.0,
+        S::NO_CONTENT
+    );
+    assert!(marcada().await);
 }
 
 /// A recepção não assina: a senha nova que a gerência deu serve, sem nada a mais.

@@ -1,5 +1,5 @@
-//! Os registros de conselho que a Silvea confere à mão, no site de cada conselho. Aqui só chegam nome, conselho e número
-//! de quem atende: nada de paciente, e nenhum acesso muda sozinho pela resposta.
+//! Quem assina nas clínicas: os registros de conselho, que a Silvea confere à mão no site de cada um, e quem pediu um PIN
+//! novo sem o antigo e espera. Aqui só chegam nome, cargo, conselho e número: nada de paciente.
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
@@ -9,6 +9,7 @@ use nucleo::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::types::Json as J;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
@@ -72,6 +73,49 @@ pub async fn confere(
     .await?;
     let detalhe = json!({ "nome": era.0, "registro": era.1, "certo": r.certo });
     historia(&mut tx, &q, "conferiu_registro", clinica, detalhe).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(sqlx::FromRow, serde::Serialize)]
+pub struct Espera {
+    clinica_id: Uuid,
+    clinica: String,
+    id: Uuid,
+    nome: String,
+    cargo: String,
+    registro: Option<String>,
+    /// Quem deu a senha. Nulo é a própria pessoa, que esqueceu o PIN.
+    por: Option<String>,
+    #[serde(with = "nucleo::hora")]
+    libera_em: OffsetDateTime,
+}
+
+/// Quem espera um PIN novo sem nenhum meio de provar que é ela, a que termina antes na frente.
+pub async fn esperas(State(casa): State<Casa>, _q: Quem) -> Resposta<Json<Value>> {
+    let mut tx = casa.tx().await?;
+    let itens: Vec<Espera> = sqlx::query_as("select * from esperas_de_pin() order by libera_em limit 200")
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(json!({ "itens": itens })))
+}
+
+/// A pessoa disse à Silvea que não pediu: a espera acaba, e a conta sai de todos os aparelhos. Para entrar e esperar de
+/// novo, começa do zero, com os avisos de novo.
+pub async fn cancela_espera(
+    State(casa): State<Casa>,
+    Atende(q): Atende,
+    Caminho((clinica, id)): Caminho<(Uuid, Uuid)>,
+) -> Resposta<StatusCode> {
+    let mut tx = casa.tx().await?;
+    let nome: Option<String> = sqlx::query_scalar("select cancela_espera_de_pin($1, $2)")
+        .bind(clinica)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let nome = nome.ok_or_else(|| Erro::conflito("ja_acabou", "Esta espera já não está correndo."))?;
+    historia(&mut tx, &q, "cancelou_espera", clinica, json!({ "nome": nome })).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -64,7 +64,7 @@ const ACOES: &[Acao] = &[
     Acao::nova("caixa", "trocou_a_forma", "Forma ou taxa corrigida", Motivo, DINHEIRO),
     Acao::nova("caixa", "dividiu", "Pagamento dividido em formas", Motivo, DINHEIRO),
     Acao::nova("caixa", "deu_desconto", "Desconto no pagamento", Forte, DINHEIRO),
-    Acao::nova("caixa", "usou_credito", "Conta paga com crédito", Motivo, BALCAO),
+    Acao::nova("caixa", "usou_credito", "Crédito usado na conta", Motivo, BALCAO),
     Acao::nova("producao", "lancou", "Atendimento lançado", Motivo, LANCA),
     Acao::nova("producao", "contou", "Atendimentos levados à conta", Leve, DINHEIRO),
     Acao::nova("producao", "mudou", "Atendimento lançado, mudança", Motivo, LANCA),
@@ -104,7 +104,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("guia", "digitou", "Guia digitada no portal", Leve, GUIA)
         .fica(&["O que já foi digitado no portal da operadora continua lá."]),
     Acao::nova("guia", "nao_digitou", "Guia de volta à lista de digitar", Leve, GUIA),
-    Acao::nova("guia", "disse_ocupacao", "Ocupação de quem atende", Leve, GUIA),
+    Acao::nova("guia", "disse_ocupacao", "CBO de quem atende", Leve, GUIA),
+    Acao::nova("guia", "completou", "O que faltava no cadastro para as guias", Leve, GUIA),
     Acao::nova("glosa", "corrigiu", "Recusa corrigida", Leve, GLOSA),
     Acao::nova("glosa", "recorreu", "Recusa contestada", Leve, GLOSA),
     Acao::nova("glosa", "recuperou", "Dinheiro recuperado do convênio", Forte, BAIXA),
@@ -663,6 +664,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/convenios/{id}/negar", Passo(&["convenio.negou"])),
     ("PUT", "/guias/{id}", Passo(&["guia.preencheu", "guia.digitou", "guia.nao_digitou"])),
     ("PUT", "/guias/ocupacao/{profissional_id}", Passo(&["guia.disse_ocupacao"])),
+    ("PUT", "/guias/{id}/cadastro", Passo(&["guia.completou"])),
     (
         "PATCH",
         "/glosas/{id}",
@@ -876,7 +878,7 @@ fn mes_fechado(p: &Plano) -> Barra {
 /// O recibo que segura os pagamentos deste plano.
 async fn recibo_do_plano(tx: &mut Tx, p: &Plano) -> nucleo::Resposta<Option<Uuid>> {
     Ok(sqlx::query_scalar(
-        "select recibo_id from recibo_lancamentos where lancamento_id = any($1) and vale limit 1",
+        "select r from unnest($1::uuid[]) i cross join lateral recibo_deste(i) r where r is not null limit 1",
     )
     .bind(ids(p, "lancamentos", |_| true))
     .fetch_optional(&mut **tx)

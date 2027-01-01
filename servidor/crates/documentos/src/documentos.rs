@@ -41,6 +41,7 @@ macro_rules! colunas {
          (select jsonb_build_object('id', f.id, 'nome', f.nome, 'conselho', f.conselho) \
              from profissionais f where f.id = d.profissional_id) as profissional, \
          (select u.nome from usuarios u where u.id = coalesce(d.emitido_por, d.criado_por)) as por, \
+         exists (select from atendimentos t where t.id = d.atendimento_id and t.enganado_em is not null) as enganado, \
          (select jsonb_build_object('expira_em', l.expira_em, 'aberto_em', l.aberto_em) from links l \
              where l.assunto = 'documento' and l.assunto_id = d.id and l.encerrado_em is null \
              and not l.por_email and l.expira_em > now()) as link, \
@@ -78,6 +79,8 @@ pub struct Linha {
     paciente: Value,
     profissional: Option<Value>,
     por: Option<String>,
+    /// O atendimento dele foi marcado como escrito no paciente errado.
+    enganado: bool,
     link: Option<Value>,
     papel: Option<Jsonb<Papel>>,
 }
@@ -590,6 +593,12 @@ fn confere(s: &Sessao, l: &Linha, versao: i32, cid_autorizado: bool) -> Resposta
     if l.versao != versao {
         return Err(Erro::VersaoAntiga);
     }
+    if l.enganado {
+        return Err(Erro::conflito(
+            "paciente_errado",
+            "O atendimento deste documento foi marcado como paciente errado. Apague este rascunho e faça outro na ficha certa.",
+        ));
+    }
     let g = &l.campos.0;
     let (texto, faltam) = modelos::preenche(&l.base, &g.sozinhos, &g.respostas);
     if !faltam.is_empty() {
@@ -775,6 +784,10 @@ pub async fn papel(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<U
             .execute(&mut *tx)
             .await?;
     }
+    // O guardado de quando valia sai em `GET /papeis/{id}`: por aqui, cancelado não volta como se valesse.
+    if l.situacao == "cancelado" {
+        return Err(Erro::conflito("cancelado", "Este documento foi cancelado."));
+    }
     let pronto = if l.paciente_assinou_em.is_some() {
         None
     } else {
@@ -805,10 +818,10 @@ pub async fn papel(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<U
             ),
         });
     }
-    let b = match l.situacao.as_str() {
-        "rascunho" => partes.casa.rascunho(peca).await?,
-        "cancelado" => return Err(Erro::conflito("cancelado", "Este documento foi cancelado.")),
-        _ => partes.casa.imprime(peca).await?,
+    let b = if l.situacao == "rascunho" {
+        partes.casa.rascunho(peca).await?
+    } else {
+        partes.casa.imprime(peca).await?
     };
     Ok(papeis::resposta(b, &l.titulo))
 }

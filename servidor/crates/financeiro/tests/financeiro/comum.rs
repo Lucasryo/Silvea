@@ -57,7 +57,16 @@ pub async fn palco(dono: PgPool) -> Palco {
 }
 
 impl Palco {
-    pub async fn pede(&self, c: Cargo, metodo: &str, rota: &str, corpo: Value) -> R {
+    /// No balcão de um horário, o pedido diz quanto a tela mostrava, como ela faz.
+    pub async fn pede(&self, c: Cargo, metodo: &str, rota: &str, mut corpo: Value) -> R {
+        let horario = rota.strip_prefix("/balcao/").filter(|r| r.len() == 36);
+        if metodo == "POST" && horario.is_some() && corpo.get("vistos").is_none() {
+            let (st, v) = self.b.pede(0, c, "GET", rota, None).await;
+            if st.is_success() {
+                let conta = |k: &str| v[k].as_array().unwrap().iter().filter(|l| l["daqui"] == true).count();
+                corpo["vistos"] = json!(conta("abertas") + conta("recebidas"));
+            }
+        }
         self.b.pede(0, c, metodo, rota, (!corpo.is_null()).then_some(corpo)).await
     }
     /// Pede e confere que deu certo.
@@ -72,7 +81,10 @@ impl Palco {
         (r.0.as_u16(), codigo(&r).to_owned())
     }
     /// O mesmo pedido feito por outra clínica, com todas as permissões, não acha nada.
-    pub async fn vizinho(&self, metodo: &str, rota: &str, corpo: Value) {
+    pub async fn vizinho(&self, metodo: &str, rota: &str, mut corpo: Value) {
+        if metodo == "POST" && rota.starts_with("/balcao/") && corpo.is_object() {
+            corpo["vistos"] = json!(0);
+        }
         let (st, v) =
             self.b.pede(1, Cargo::Gerencia, metodo, rota, (!corpo.is_null()).then_some(corpo)).await;
         assert_eq!(st, StatusCode::NOT_FOUND, "{metodo} {rota}: {v}");

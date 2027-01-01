@@ -15,7 +15,7 @@ use sqlx::{FromRow, types::Json as Jsonb};
 use uuid::Uuid;
 
 use crate::{
-    avisos::{Alergia, Uso, alergias_de, correndo, usos_de},
+    avisos::{Alergia, Uso, alergias_de, correndo, negou_em, usos_de},
     leitura,
     papel::item_no_papel,
 };
@@ -77,6 +77,7 @@ struct Lida {
     /// Quem atende hoje.
     profissional: Option<String>,
     alergias: Option<Jsonb<Vec<Alergia>>>,
+    alergia_negada: Option<String>,
     usos: Option<Jsonb<Vec<Uso>>>,
 }
 
@@ -103,6 +104,8 @@ pub async fn do_paciente(
              case when $3 then ",
         alergias_de!("p.id"),
         " end as alergias, case when $3 then ",
+        negou_em!(),
+        " end as alergia_negada, case when $3 then ",
         usos_de!("p.id"),
         " end as usos, case when $4 then anota_leitura($5, p.id) end as anotou \
          from pacientes p left join pacientes_ficha f on f.paciente_id = p.id where p.id = $2"
@@ -142,6 +145,7 @@ pub async fn do_paciente(
             profissional: l.profissional,
             alergias,
             alergias_fora: !clinico,
+            alergia_negada: l.alergia_negada,
             convenio: l.convenio,
             medidas: medidas(),
         }),
@@ -175,7 +179,7 @@ pub async fn do_paciente(
                 email: l.email,
                 convenio: l.convenio,
                 contato: l.emergencia,
-                saude: clinico.then_some(Saude { alergias, remedios }),
+                saude: clinico.then_some(Saude { alergias, alergia_negada: l.alergia_negada, remedios }),
                 outros: outros.into_iter().filter_map(|(r, v)| Some(Par::novo(r, v?))).collect(),
             })
         }

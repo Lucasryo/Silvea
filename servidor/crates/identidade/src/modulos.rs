@@ -67,7 +67,7 @@ pub async fn pede(
     let m = acha(&id).ok_or(Erro::NaoEncontrado)?;
     let a = app.ajustes(s.clinica.id).await?;
     if a.get(m.id).and_then(|a| a.fora) != Some(Fora::Plano) {
-        return Err(Erro::conflito("ja_alcanca", "Este módulo não precisa de pedido."));
+        return Err(Erro::conflito("ja_alcanca", "Este recurso não precisa de pedido."));
     }
     let mut tx = app.tx(&s).await?;
     let novo = sqlx::query(
@@ -122,9 +122,9 @@ pub async fn muda(
     let m = acha(&id).ok_or(Erro::NaoEncontrado)?;
     match m.padrao {
         Padrao::Fixo => {
-            return Err(Erro::conflito("fixo", "Este módulo faz parte da base e fica sempre ligado."));
+            return Err(Erro::conflito("fixo", "Este recurso faz parte da base e fica sempre ligado."));
         }
-        Padrao::EmBreve => return Err(Erro::conflito("em_breve", "Este módulo ainda não está pronto.")),
+        Padrao::EmBreve => return Err(Erro::conflito("em_breve", "Este recurso ainda não está pronto.")),
         _ => {}
     }
     if !(0..=100).contains(&c.porcentagem) || c.usuarios.len() > 500 {
@@ -147,11 +147,11 @@ pub async fn muda(
         Some(Fora::Parado) => {
             return Err(Erro::conflito(
                 "parado",
-                "A Silvea parou este módulo por enquanto. Ele volta sozinho.",
+                "A Silvea parou este recurso por enquanto. Ele volta sozinho.",
             ));
         }
         Some(_) => {
-            return Err(Erro::conflito("fora_do_plano", "Este módulo não está no contrato da clínica."));
+            return Err(Erro::conflito("fora_do_plano", "Este recurso não está no contrato da clínica."));
         }
         None => {}
     }

@@ -26,6 +26,8 @@ const VENCE_LOGO: i64 = 30;
 /// Classificação depende do contador, e contador demora. Papel na impressora, não.
 const NOTA_ANTES: i64 = 90;
 const RECEITA_ANTES: i64 = 30;
+/// A guia se digita uma por uma: uma semana dá tempo.
+const GUIA_ANTES: i32 = 7;
 
 #[derive(Debug, Serialize)]
 struct Acao {
@@ -218,6 +220,7 @@ struct Ve {
     nota: bool,
     papeis: bool,
     internacao: bool,
+    guias: bool,
     avisos: Vec<&'static str>,
 }
 
@@ -235,6 +238,8 @@ impl Ve {
                 && (app.modulo_ligado(s, "vigilancia").await?
                     || app.modulo_ligado(s, "papeis_em_dia").await?),
             internacao: tem(P::VerProntuario) && app.modulo_ligado(s, "internacao").await?,
+            // Quem prepara a guia ou cuida do dinheiro, e o médico sozinho, que faz os dois.
+            guias: tem(P::ReceberNoBalcao) || tem(P::GerenciarLotesTiss) || tem(P::EditarFinanceiro),
             avisos: [
                 ("alergia", P::VerProntuario),
                 ("cadastro", P::EditarPaciente),
@@ -375,9 +380,15 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
     .await?;
     let (rotinas, paradas) =
         if ve.rotinas { feitos::no_dia(&mut tx, &s.clinica.fuso).await? } else { (None, vec![]) };
-    let atrasados = if ve.internacao { cuidados_atrasados(&mut tx).await? } else { None };
+    let mut prontas = vec![];
+    if ve.internacao {
+        prontas.extend(cuidados_atrasados(&mut tx).await?);
+    }
+    if ve.guias {
+        prontas.extend(guias_no_prazo(&mut tx, &s.clinica.fuso).await?);
+    }
     tx.commit().await?;
-    let mut p = monta(&s, &dia, resto, &paradas, atrasados);
+    let mut p = monta(&s, &dia, resto, &paradas, prontas);
     p.rotinas = rotinas;
     Ok(Json(p))
 }
@@ -411,7 +422,74 @@ async fn cuidados_atrasados(tx: &mut nucleo::banco::Tx) -> Resposta<Option<Decis
     }))
 }
 
-fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada], atrasados: Option<Decisao>) -> Painel {
+#[derive(FromRow)]
+struct NoPrazo {
+    passou: bool,
+    n: i64,
+    /// Quantos dias faltam para a primeira. Negativo, há quantos acabou.
+    faltam: i32,
+    vence_hoje: i64,
+    convenios: Vec<String>,
+    primeiro: Uuid,
+}
+
+/// As guias por enviar cujo prazo combinado está perto ou já passou: uma decisão para cada caso, com o convênio que abre.
+async fn guias_no_prazo(tx: &mut nucleo::banco::Tx, fuso: &str) -> Resposta<Vec<Decisao>> {
+    let v: Vec<NoPrazo> = sqlx::query_as(
+        "with h as (select (now() at time zone $1)::date as hoje), \
+           d as materialized (select p.clinica_id, p.convenio_id, p.dia, count(*) as n from producao p \
+             where p.convenio_id is not null and p.situacao = 'aguarda' and p.entrega_id is null and p.lancamento_id is null \
+               and p.parte_de is null group by 1, 2, 3), \
+           x as (select v.id, v.nome, d.n, prazo_de(d.clinica_id, d.dia, v.enviar_em, v.dias_uteis, v.cai_no_util) - h.hoje as faltam \
+             from d join convenios v on v.id = d.convenio_id cross join h where v.enviar_em is not null) \
+         select faltam < 0 as passou, sum(n)::bigint as n, min(faltam) as faltam, \
+           coalesce(sum(n) filter (where faltam = 0), 0)::bigint as vence_hoje, array_agg(distinct nome) as convenios, \
+           (array_agg(id order by faltam, nome))[1] as primeiro \
+         from x where faltam <= $2 group by 1 order by 1 desc",
+    )
+    .bind(fuso)
+    .bind(GUIA_ANTES)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(v.iter().map(da_guia).collect())
+}
+
+fn da_guia(g: &NoPrazo) -> Decisao {
+    let de = match &g.convenios[..] {
+        [um] => um.clone(),
+        [um, dois] => format!("{um} e {dois}"),
+        todos => format!("{}, {} e mais {}", todos[0], todos[1], todos.len() - 2),
+    };
+    let dias = |n: i32| quantos(n.into(), "dia", "dias");
+    let quando = match (g.passou, g.n, g.vence_hoje, g.faltam) {
+        (true, 1, _, f) => {
+            format!("o prazo acabou há {}. Veja com a operadora se ela ainda aceita.", dias(-f))
+        }
+        (true, _, _, f) => {
+            format!("o prazo mais antigo acabou há {}. Veja com a operadora se ela ainda aceita.", dias(-f))
+        }
+        (_, 1, 1, _) => "vence hoje.".into(),
+        (_, 1, _, f) => format!("vence em {}.", dias(f)),
+        (_, _, 0, f) => format!("a primeira vence em {}.", dias(f)),
+        (_, _, hoje, _) => format!("{} hoje.", quantos(hoje, "vence", "vencem")),
+    };
+    Decisao {
+        id: format!("guia-{}", if g.passou { "vencida" } else { "perto" }),
+        tipo: "guia",
+        titulo: if g.passou {
+            quantos(g.n, "guia passou do prazo do convênio", "guias passaram do prazo do convênio")
+        } else {
+            quantos(g.n, "guia para enviar ao convênio", "guias para enviar ao convênio")
+        },
+        texto: format!("{de}: {quando}"),
+        hora: None,
+        acao: Acao { texto: "Ver as guias", tela: "guias", id: Some(g.primeiro) },
+        peso: if g.passou || g.vence_hoje > 0 { 1 } else { 3 },
+        quem: None,
+    }
+}
+
+fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada], prontas: Vec<Decisao>) -> Painel {
     let itens: Vec<Item> =
         r.estoque.take().map(|e| e.0.into_iter().map(Item::from).collect()).unwrap_or_default();
     let regras: Vec<Regra> = std::mem::take(&mut r.regras.0)
@@ -442,7 +520,7 @@ fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada], atrasados:
         peso: 1,
         quem: None,
     }));
-    decisoes.extend(atrasados);
+    decisoes.extend(prontas);
     let hoje = r.agora.0.to_offset(fuso(r.fuso_seg)).date();
     decisoes.extend(do_estoque(&itens, hoje));
     decisoes.extend(r.prazos.iter().flat_map(|p| do_prazo(p, hoje)));

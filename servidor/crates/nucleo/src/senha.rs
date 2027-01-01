@@ -16,7 +16,10 @@ use argon2::{
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use crate::{App, Erro, Resposta, Sessao, correio::avisa_pessoa, erro::espera_de_gente, fator::PRESAS};
+use crate::{
+    App, Erro, Resposta, Sessao, correio::avisa_pessoa, erro::espera_de_gente, eventos::publica,
+    fator::PRESAS,
+};
 
 /// Mínimo recomendado pela OWASP para Argon2id: 19 MiB, 2 voltas, 1 linha.
 fn argon() -> Resposta<Argon2<'static>> {
@@ -396,15 +399,22 @@ impl App {
             ));
         }
         let mut tx = self.tx(s).await?;
-        // O PIN de antes é a prova de que é ela: o que estava esperando deixa de esperar.
-        sqlx::query(
-            "with provou as (delete from provas_pendentes where usuario_id = $1) \
-             update usuarios set pin_erros = 0, pin_preso_ate = null where id = $1",
+        // O PIN de antes é a prova de que é ela: o que estava esperando deixa de esperar, e o prontuário abre na hora.
+        let provou: bool = sqlx::query_scalar(
+            "with provou as (delete from provas_pendentes where usuario_id = $1 returning 1), \
+                  solta as (update usuarios set pin_erros = 0, pin_preso_ate = null where id = $1) \
+             select exists (select from provou)",
         )
         .bind(s.usuario)
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await?;
+        if provou {
+            publica(&mut tx, s.clinica.id, "sessao", s.usuario, 0).await?;
+        }
         tx.commit().await?;
+        if provou {
+            self.esquece_pessoa(s.clinica.id, s.usuario).await;
+        }
         Ok(())
     }
 }

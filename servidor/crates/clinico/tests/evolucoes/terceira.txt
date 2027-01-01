@@ -1,0 +1,73 @@
+# A terceira leva é a suja: telegráfica, ditada, colada de outro lugar e com armadilhas. Escrita depois das regras e antes de medir nela.
+== 1 receita: Fosfomicina 3 g
+S: dor em flanco E, 2 dias
+O: BEG, afebril, abd flácido
+A: ITU não complicada
+P: fosfomicina trometamol DU, aumentar ingesta hídrica, ret SN
+== 2
+pct retorna p/ mostrar exames. hb 13,2 leuco 6700 plaq 210 mil. tgo 22 tgp 30. cr 0,8. k 4,1. vit d 32. tsh 1,9. tudo ok. mantenho medicações. ret 6m
+== 3 cita: dorflex
+lombalgia após faxina, sem irradiação, sem sinais de alarme. dorflex sn. evitar peso. retorno se necessário
+== 4
+#HAS - losartana 50 12/12, hctz 25 manhã
+#DM2 - metformina 850 2x, gliclazida 60 cedo
+#Dislipidemia - sinva 20 noite
+PA hoje 130x80, sem queixas. Conduta mantida.
+== 5 cita: Forxiga
+#HAS - losartana 50 12/12
+#DM2 - metformina 850 2x, A1c 8,4
+Conduta: associar Forxiga pela manhã. Oriento higiene íntima.
+== 6
+Doutora, a paciente conta que a vizinha indicou Ivermectina e ela tomou ontem. Está bem. Orientada a não repetir.
+== 7 alergia: Plasil
+Enxaqueca com náusea importante. Ela diz que é alérgica ao Plasil, ficou agitada no pronto-socorro em 2018. Repouso em quarto escuro.
+== 8
+Reação a picada de inseto em antebraço. Sem sinais de anafilaxia. Gelo local.
+== 9
+Rinite alérgica com piora no inverno. Dermatite de contato alérgica prévia. Conjuntivite alérgica na primavera.
+== 10 alergia: penicilina
+ALERGIA A PENICILINA!!! Faringoamigdalite, centor 3. Aguardo cultura.
+== 11
+Alergia medicamentosa: nega. Alergia alimentar: nega. Alergia a picada de inseto: nega.
+== 12
+Alergias: não. Medicações: Selozok 50, Vytorin 10/20, Xarelto 20. Tabagismo: não.
+== 13 cita: prednisona, Allegra
+Urticária há 3 dias. Prescrevo prednisona 20 mg de manhã por 5 dias e Allegra 180 à noite. Suspender amoxicilina, possível gatilho.
+== 14
+O paciente usava Concerta, trocou por Venvanse no ano passado com o psiquiatra e está satisfeito. Dorme bem.
+== 15 cita: hidroxizina
+Prurido noturno. Troco a loratadina pela hidroxizina. Hidratante após o banho.
+== 16
+Consulta por vídeo. Mostrou a caixa do remédio do pai, donepezila. Dúvidas sobre o horário. Esclarecidas.
+== 17
+Hoje veio a filha buscar o relatório da mãe, que tem Alzheimer e toma memantina e quetiapina. Entrego o relatório.
+== 18
+Não há indicação de antibiótico no momento. Explico que amoxicilina não age em vírus. Mel e lavagem nasal.
+== 19 cita: amoxicilina
+Explico que pode ser viral. Se a febre voltar em 48 horas, iniciar amoxicilina e me avisar.
+== 20
+Gestante. Parou o topiramato antes de engravidar. Sem crises. Pré-natal no posto em paralelo.
+== 21
+Pele: ressecada. Coração: bulhas normofonéticas. Abdome: sem visceromegalias. Visão: turva à noite. Nesta consulta foco no sono. A constante troca de turno atrapalha. Frontal: sem dor à palpação de seios.
+== 22
+Yasmin, 27 anos, professora. Telma, a mãe, acompanha. Queixa de cansaço. Ciclo regular. Peço hemograma.
+== 23
+Kelly usa Yasmin há 3 anos sem falhas. Deseja continuar. PA 110x70.
+== 24 cita: losartana
+PA 160x100 em três medidas. Inicio tratamento. Losartana 50 1 cp pela manhã. Reduzir sal.
+== 25
+Recebi da fisioterapeuta: melhora de 60% da dor. Não precisa mais de Arcoxia. Segue fisioterapia 2x por semana.
+== 26 cita: ciclobenzaprina
+Contratura cervical. Manipulação suave com melhora imediata. Para casa: ciclobenzaprina 5 mg à noite, calor local.
+== 27
+Exame toxicológico positivo para cocaína e metabólitos de anfetamina. Nega uso recente. Acolho e encaminho ao CAPS AD.
+== 28 alergia: AAS, ibuprofeno
+Asmático. Broncoespasmo e alergia a AAS e ibuprofeno confirmados pelo alergista. Pico de fluxo 80%.
+== 29
+Teste de alergia à penicilina negativo em 2022. Liberado uso de betalactâmicos pelo alergista.
+== 30
+Nódulo de tireoide 8 mm, TIRADS 3. Cálcio e PTH normais. Calcitonina normal. Ultrassom em 1 ano.
+== 31 cita: nistatina
+Candidíase oral em usuário de prótese. Higiene da prótese. Nistatina 4x ao dia, bochechar e engolir, 7 dias.
+== 32
+Pós covid. Perda de olfato persistente. Treino olfativo com café, cravo, limão e eucalipto, 2x ao dia. Vitamina A não tem benefício claro.

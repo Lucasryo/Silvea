@@ -2,13 +2,17 @@
 //! aparelho e a rede em que ela já entrou têm a própria conta. A espera cresce a cada vez que se tranca de novo.
 
 use axum::http::{HeaderMap, header};
-use nucleo::{App, Erro, Resposta, banco::Tx, correio::avisa_pessoa, limites, sessao::resume};
+pub use nucleo::tentativas::de_dentro;
+use nucleo::{
+    App, Erro, Resposta,
+    banco::Tx,
+    correio::avisa_pessoa,
+    limites,
+    sessao::resume,
+    tentativas::{SENHA, soma},
+};
 use uuid::Uuid;
 
-/// Erros seguidos até prender, e quanto dura cada vez, em segundos.
-const ERROS: i16 = 5;
-const ESPERAS: &[i64] = &[60, 300, 900, 3600];
-const JANELA_MIN: i32 = 15;
 /// De muitas redes, a mesma conta: depois disto em uma hora, só entra quem já entrou por ali.
 const ERROS_DE_LONGE: i16 = 50;
 const ESPERAS_DE_LONGE: &[i64] = &[900, 3600];
@@ -51,11 +55,6 @@ pub fn da_conta(email: &str) -> [u8; 32] {
     resume(email)
 }
 
-/// A linha de quem já está dentro: uma sessão esquecida aberta não tranca a entrada, nem o contrário.
-pub fn de_dentro(usuario: Uuid) -> [u8; 32] {
-    resume(&format!("dentro {usuario}"))
-}
-
 fn de_longe(email: &str) -> [u8; 32] {
     resume(&format!("de longe {email}"))
 }
@@ -63,46 +62,6 @@ fn de_longe(email: &str) -> [u8; 32] {
 /// A senha mudou por um caminho certo: as linhas que não têm `conta` e também voltam ao zero.
 pub fn as_outras(email: &str, usuario: Uuid) -> Vec<Vec<u8>> {
     vec![de_dentro(usuario).to_vec(), de_longe(email).to_vec()]
-}
-
-/// Conta uma tentativa. A conta vem antes da senha: várias mandadas juntas não passam pela trava.
-async fn soma(
-    tx: &mut Tx,
-    clinica: Uuid,
-    chave: &[u8; 32],
-    conta: Option<&[u8; 32]>,
-    (erros, esperas, janela): (i16, &[i64], i32),
-) -> Resposta<bool> {
-    let trancou: Option<bool> = sqlx::query_scalar(
-        "insert into entradas as e (clinica_id, chave, conta) values ($1, $2, $3) \
-         on conflict (clinica_id, chave) do update set em = now(), conta = excluded.conta, \
-           erros = case when e.presa_ate is not null or e.em < now() - make_interval(mins => $6) then 1 else e.erros + 1 end, \
-           presa_ate = case when e.presa_ate is null and e.em >= now() - make_interval(mins => $6) and e.erros + 1 >= $4 \
-             then now() + make_interval(secs => ($5::bigint[])[least(e.trancas + 1, cardinality($5))]) end, \
-           trancas = case when e.em < now() - interval '1 day' then 0 \
-             when e.presa_ate is null and e.em >= now() - make_interval(mins => $6) and e.erros + 1 >= $4 \
-             then least(e.trancas + 1, 100) else e.trancas end \
-         where e.presa_ate is null or e.presa_ate <= now() returning presa_ate is not null",
-    )
-    .bind(clinica)
-    .bind(chave.as_slice())
-    .bind(conta.map(<[u8; 32]>::as_slice))
-    .bind(erros)
-    .bind(esperas)
-    .bind(janela)
-    .fetch_optional(&mut **tx)
-    .await?;
-    if let Some(t) = trancou {
-        return Ok(t);
-    }
-    let segundos: Option<i64> = sqlx::query_scalar(
-        "select greatest(1, ceil(extract(epoch from presa_ate - now())))::bigint from entradas where chave = $1",
-    )
-    .bind(chave.as_slice())
-    .fetch_optional(&mut **tx)
-    .await?
-    .flatten();
-    Err(Erro::MuitasTentativas { segundos: segundos.unwrap_or(1) })
 }
 
 const QUEM: &str = "with limpa as ( \
@@ -126,7 +85,7 @@ async fn quem(tx: &mut Tx, achar: &Achar) -> Resposta<Option<Pessoa>> {
 /// Uma conta só, com a chave dada: quem já está dentro, ou a rede que pede o link da senha.
 pub async fn tenta(app: &App, clinica: Uuid, chave: &[u8; 32], achar: &Achar) -> Resposta<Option<Pessoa>> {
     let mut tx = app.tx_da_clinica(clinica).await?;
-    soma(&mut tx, clinica, chave, None, (ERROS, ESPERAS, JANELA_MIN)).await?;
+    soma(&mut tx, clinica, chave, None, SENHA).await?;
     let p = quem(&mut tx, achar).await?;
     // Devolve a conexão antes da conta pesada da senha: na fila das 8h ela faria falta.
     tx.commit().await?;
@@ -157,7 +116,7 @@ pub async fn na_porta(
         Some(v) => resume(&format!("aparelho {}", hex(&v))),
         None => resume(&format!("rede {email} {}", hex(&rede))),
     };
-    let trancou = soma(&mut tx, clinica, &propria, Some(&conta), (ERROS, ESPERAS, JANELA_MIN)).await?;
+    let trancou = soma(&mut tx, clinica, &propria, Some(&conta), SENHA).await?;
     let de_longe = (!aparelho && !na_rede).then(|| de_longe(email));
     if let Some(l) = &de_longe {
         soma(&mut tx, clinica, l, None, (ERROS_DE_LONGE, ESPERAS_DE_LONGE, JANELA_DE_LONGE_MIN))

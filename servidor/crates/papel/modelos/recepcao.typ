@@ -153,6 +153,9 @@
   no-eixo(grid(columns: (1.6fr, 1fr), column-gutter: 7mm, linha-para-assinar(none, "Paciente ou responsável"), linha-para-assinar(none, "Data")))
 }
 
+// Negou e ninguém perguntou são duas coisas: o papel diz qual.
+#let sem-alergia(negada) = if vazio(negada) { "Ninguém perguntou de alergia." } else { "Nega alergia. Perguntado em " + negada + "." }
+
 #let ficha-paciente(f) = {
   if f.paciente == none { return ficha-em-branco() }
   let p = f.paciente
@@ -174,7 +177,7 @@
     for x in itens { block(above: 0pt, below: 2.5mm, desenha-linha("- " + x)) }
   })
   if f.saude != none {
-    if alergias.len() == 0 { listinha("Alergias", (), "Nenhuma registrada.") }
+    if alergias.len() == 0 { listinha("Alergias", (), sem-alergia(f.saude.alergia_negada)) }
     listinha("Receitado aqui, em uso", f.saude.remedios, "Nenhum registrado.")
   }
   block(breakable: false, width: 100%, no-eixo({
@@ -200,7 +203,11 @@
   if f.alergias.len() == 0 {
     risca(fio)
     v(6mm, weak: true)
-    ao-eixo(text(size: corpo - 0.4pt, weight: 700, "Alergias"), if f.alergias_fora { text(size: corpo - 0.4pt, "Confira na ficha do sistema antes de atender. Quem imprimiu esta folha não vê alergias.") } else { v(3mm); risca(caneta) })
+    ao-eixo(text(size: corpo - 0.4pt, weight: 700, "Alergias"), if f.alergias_fora { text(size: corpo - 0.4pt, "Confira na ficha do sistema antes de atender. Quem imprimiu esta folha não vê alergias.") } else {
+      if p != none { text(size: corpo - 0.4pt, sem-alergia(f.alergia_negada)) }
+      v(3mm)
+      risca(caneta)
+    })
     v(5mm, weak: true)
   }
   if f.medidas.len() > 0 {

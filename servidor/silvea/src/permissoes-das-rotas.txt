@@ -60,6 +60,7 @@ GET /atendimentos/abertos: EditarProntuario
 GET /atendimentos/{id}: VerProntuario
 GET /atendimentos/{id}/mover: EditarProntuario
 GET /atendimentos/{id}/papel: VerProntuario
+GET /atendimentos/{id}/relido: VerProntuario
 GET /atendimentos/{id}/selo: VerProntuario
 GET /atendimentos/{id}/servicos: EditarProntuario
 GET /atendimentos/{id}/video: VerProntuario
@@ -260,7 +261,7 @@ GET /planos-alimentares/{id}/compras: VerProntuario
 GET /planos-alimentares/{id}/papel: VerProntuario
 GET /preconsultas/{compromisso}: VerProntuario
 GET /prevencoes/vencendo: VerFichaPaciente
-GET /primeiros-passos: ConfigurarModulos ReceberNoBalcao VerFinanceiro
+GET /primeiros-passos: ConfigurarModulos EditarFinanceiro GerenciarLotesTiss ReceberNoBalcao VerFinanceiro
 GET /procedimentos: LancarAtendimento VenderPacote VerFinanceiro
 GET /profissionais: GerenciarUsuarios
 GET /profissionais/{id}: GerenciarUsuarios
@@ -270,6 +271,7 @@ GET /rdo: VerFinanceiro VerIndicadores
 GET /rdo/{dia}/papel: VerFinanceiro VerIndicadores
 GET /recados/{id}: VerFichaPaciente
 GET /receita-saude: EditarFinanceiro ReceberNoBalcao VerFinanceiro
+GET /receita-saude/arquivo: VerFinanceiro
 GET /receita-saude/aviso: VerFinanceiro
 GET /receitas: VerProntuario
 GET /receitas-de-cozinha: VerProntuario
@@ -378,6 +380,7 @@ POST /assinatura/pagar: ConfigurarModulos
 POST /assinatura/portal: ConfigurarModulos
 POST /atendimentos: EditarProntuario
 POST /atendimentos/{id}/adendos: EditarProntuario
+POST /atendimentos/{id}/alergias-de-outro: EditarProntuario
 POST /atendimentos/{id}/encerrar: EditarProntuario
 POST /atendimentos/{id}/engano: DesfazerDosOutros EditarProntuario
 POST /atendimentos/{id}/gravacoes: EditarProntuario

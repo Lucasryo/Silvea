@@ -98,7 +98,7 @@ pub const MODELOS: &[Modelo] = &[
             c("Primeira vez", Numero, Soma),
             c("Horas marcadas, em minutos", Minutos, Soma),
             c("Horas abertas, em minutos", Minutos, Soma),
-            c("Ocupação", Porcento, Por(8, 9)),
+            c("Agenda ocupada", Porcento, Por(8, 9)),
         ],
         sql: consulta!(
             "select f.nome as a, coalesce(x.marcados, 0) as b, coalesce(x.atendidos, 0) as c, coalesce(x.faltas, 0) as d, \
@@ -124,8 +124,8 @@ pub const MODELOS: &[Modelo] = &[
         definicoes: &[
             "Marcados: tudo que ocupou a agenda, menos os cancelados. Encaixe e falta contam.",
             "Falta: faltas divididas pelos marcados.",
-            "Ocupação: tempo marcado, sem cancelados nem faltas, dividido pelo tempo aberto, que é o expediente menos folga, bloqueio e feriado. Encaixe pode passar de 100%. É a mesma conta da Direção.",
-            "As horas e a ocupação contam só os dias em que a pessoa abriu a agenda, e param em ontem quando o período passa por hoje: o dia de hoje ainda não acabou.",
+            "Agenda ocupada: tempo marcado, sem cancelados nem faltas, dividido pelo tempo aberto, que é o expediente menos folga, bloqueio e feriado. Encaixe pode passar de 100%. É a mesma conta da Direção.",
+            "As horas e a agenda ocupada contam só os dias em que a pessoa abriu a agenda, e param em ontem quando o período passa por hoje: o dia de hoje ainda não acabou.",
             "Primeira vez: pacientes sem nenhum atendimento finalizado antes.",
         ],
     },
@@ -419,10 +419,10 @@ pub const MODELOS: &[Modelo] = &[
             c("Profissional", Texto, Nada),
             c("Procedimento", Texto, Nada),
             c("Quantos", Numero, Soma),
-            c("Produzido", Dinheiro, Soma),
+            c("Atendido", Dinheiro, Soma),
             c("Já entrou", Dinheiro, Soma),
             c("Aguarda", Dinheiro, Soma),
-            c("Glosado", Dinheiro, Soma),
+            c("Convênio negou (glosa)", Dinheiro, Soma),
         ],
         sql: consulta!(
             "select f.nome as a, q.nome as b, count(distinct coalesce(d.parte_de, d.id)) as c, sum(d.valor)::bigint as d, \
@@ -439,8 +439,8 @@ pub const MODELOS: &[Modelo] = &[
         ),
         definicoes: &[
             "O período é o do dia do atendimento, mesmo que o dinheiro entre depois.",
-            "Produzido é o preço cheio. Já entrou e Aguarda são sem o desconto e sem o que foi devolvido.",
-            "O que o convênio pagou a menos conta em Glosado, e não em Já entrou.",
+            "Atendido é o preço cheio. Já entrou e Aguarda são sem o desconto e sem o que foi devolvido.",
+            "O que o convênio negou (glosa) tem coluna própria, e não conta em Já entrou.",
         ],
     },
     Modelo {
@@ -510,17 +510,17 @@ pub const MODELOS: &[Modelo] = &[
         id: "convenios",
         grupo: "Dinheiro",
         nome: "Convênio por convênio",
-        diz: "Quanto cada um paga, demora e glosa.",
+        diz: "Quanto cada um paga, demora e nega.",
         pede: &[VerFinanceiro],
         por_profissional: true,
         tem_paciente: false,
         colunas: &[
             c("Quem paga", Texto, Nada),
             c("Atendimentos", Numero, Soma),
-            c("Produzido", Dinheiro, Soma),
+            c("Atendido", Dinheiro, Soma),
             c("Já entrou", Dinheiro, Soma),
-            c("Glosado", Dinheiro, Soma),
-            c("Glosa", Porcento, Por(4, 2)),
+            c("Convênio negou (glosa)", Dinheiro, Soma),
+            c("Quanto negou", Porcento, Por(4, 2)),
             c("Dias até pagar", Numero, Nada),
         ],
         sql: consulta!(
@@ -537,7 +537,7 @@ pub const MODELOS: &[Modelo] = &[
              left join convenios v on v.id = d.convenio_id group by v.id, v.nome order by 3 desc, 1"
         ),
         definicoes: &[
-            "Produzido é o preço cheio. Já entrou é sem o desconto e sem o que foi devolvido.",
+            "Atendido é o preço cheio. Já entrou é sem o desconto e sem o que foi devolvido.",
             "Dias até pagar: média entre o atendimento e o dinheiro na conta, só do que já entrou.",
         ],
     },
@@ -687,7 +687,7 @@ pub const MODELOS: &[Modelo] = &[
             c("Notas 9 e 10", Numero, Soma),
             c("Notas 7 e 8", Numero, Soma),
             c("Notas até 6", Numero, Soma),
-            c("NPS", Numero, Nps(2, 4, 1)),
+            c("Quanto recomendaria a clínica", Numero, Nps(2, 4, 1)),
             c("Atendidos", Numero, Soma),
             c("Responderam", Porcento, Por(1, 6)),
         ],
@@ -704,7 +704,7 @@ pub const MODELOS: &[Modelo] = &[
              order by 6 desc, 2 desc, 1"
         ),
         definicoes: &[
-            "NPS: porcentagem de notas 9 e 10 menos a de notas até 6. Vai de -100 a 100.",
+            "De 0 a 10, quanto você recomendaria a clínica? O resultado é a porcentagem de notas 9 e 10 menos a de notas até 6, e vai de -100 a 100.",
             "Com poucas respostas, uma pessoa muda muito o resultado. Olhe a coluna Respostas antes de concluir.",
         ],
     },

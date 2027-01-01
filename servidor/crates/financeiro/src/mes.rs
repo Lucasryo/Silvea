@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::{
     caixa::Lancamento,
     producao,
-    tipos::{Dia, com_historico, escrita, traduz},
+    tipos::{Dia, Mes, com_historico, escrita, tem_nota, tem_recibo, traduz},
 };
 
 /// O banco recusou porque o dia cai num mês já fechado, do repasse ou do caixa. O Pix que chega atrasado conta hoje.
@@ -24,6 +24,43 @@ pub async fn fechado(tx: &mut Tx, dia: Dia) -> Resposta<bool> {
     .bind(dia)
     .fetch_one(&mut **tx)
     .await?)
+}
+
+/// O dia em que o dinheiro entrou, dito por quem recebe: nunca depois de hoje, nem num mês que o contador já levou, nem
+/// numa gaveta já contada. A de hoje ainda se conta de novo.
+pub async fn aceita(tx: &mut Tx, fuso: &str, dia: Dia, forma: &str) -> Resposta<()> {
+    let (futuro, passou, contada): (bool, bool, bool) = sqlx::query_as(
+        "select $1 > h.hoje, $1 < h.hoje, $3 = 'dinheiro' and $1 < h.hoje and exists (select 1 from rdo_anotacoes \
+           where dia = $1 and contado is not null and tirada_em is null) from (select (now() at time zone $2)::date as hoje) h",
+    )
+    .bind(dia)
+    .bind(fuso)
+    .bind(forma)
+    .fetch_one(&mut **tx)
+    .await?;
+    if futuro {
+        return Err(Erro::invalido(
+            "dia_futuro",
+            "Este dia ainda não chegou. Use hoje ou um dia que já passou.",
+        ));
+    }
+    if passou && fechado(tx, dia).await? {
+        let m = Mes::de(dia.0);
+        return Err(Erro::conflito(
+            "caixa_fechado",
+            format!(
+                "O caixa de {} já foi fechado. Use um dia do mês aberto, ou abra esse mês no Caixa, toque em Reabrir e receba de novo.",
+                m.nome()
+            ),
+        ));
+    }
+    if contada {
+        return Err(Erro::conflito(
+            "gaveta_conferida",
+            "A gaveta desse dia já foi contada. Tire a contagem em Relatórios, O dia, e receba de novo. Ou use hoje.",
+        ));
+    }
+    Ok(())
 }
 
 /// A saída que nasceu no mês aberto no lugar do cancelamento.
@@ -70,6 +107,18 @@ pub async fn acerta(tx: &mut Tx, s: &Sessao, l: &Lancamento, versao: i32, porque
     }
     if retido {
         return Err(reabra("O convênio reteve imposto neste pagamento: reabra o mês para cancelar."));
+    }
+    // O papel que vale diz o valor cheio: sai antes do dinheiro, como no mês aberto.
+    let (recibo, nota): (bool, bool) = sqlx::query_as(
+        "select exists (select 1 from lancamentos where (id = $1 or parte_de = $1) and situacao = 'confirmado' and recibo_deste(id) is not null), \
+            exists (select 1 from lancamentos l join nota_lancamentos x on x.lancamento_id = l.id and x.vale join notas n on n.id = x.nota_id \
+              where (l.id = $1 or l.parte_de = $1) and n.situacao in ('na_fila', 'emitida'))",
+    )
+    .bind(raiz)
+    .fetch_one(&mut **tx)
+    .await?;
+    if recibo || nota {
+        return Err(if recibo { tem_recibo() } else { tem_nota() });
     }
     let preso = sqlx::query("update lancamentos set versao = versao + 1 where id = $1 and versao = $2 and situacao = 'confirmado'")
         .bind(l.id)

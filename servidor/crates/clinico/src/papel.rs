@@ -260,6 +260,34 @@ pub fn posologia(i: &Item) -> String {
     t
 }
 
+/// Que palavras são hora do relógio, e quantas horas são: "às 8h", "às 8 e 20h", "às 08:00", "às 8 horas".
+fn relogio(p: &[String]) -> (Vec<bool>, usize) {
+    let so_numero = |x: &str| !x.is_empty() && x.len() <= 2 && x.bytes().all(|c| c.is_ascii_digit());
+    let colada = |x: &str| {
+        x.split_once('h').is_some_and(|(h, m)| so_numero(h) && (m.is_empty() || m == "s" || so_numero(m)))
+    };
+    let mut e = vec![false; p.len()];
+    let (mut quantas, mut n, mut depois_de_as) = (0, 0, false);
+    while n < p.len() {
+        let x = p[n].as_str();
+        if colada(x) || (depois_de_as && so_numero(x)) {
+            quantas += 1;
+            e[n] = true;
+            // Os minutos e a palavra que vêm junto.
+            while p.get(n + 1).is_some_and(|m| {
+                matches!(m.as_str(), "h" | "hora" | "horas") || (!colada(x) && m.len() == 2 && so_numero(m))
+            }) {
+                n += 1;
+                e[n] = true;
+            }
+        } else if x != "e" {
+            depois_de_as = x == "as";
+        }
+        n += 1;
+    }
+    (e, quantas)
+}
+
 /// O que a pessoa escreveu já diz a dose e até quando? Então vai para o papel só ela, letra por letra.
 fn diz_tudo(i: &Item) -> bool {
     let p = palavras(&i.instrucao);
@@ -273,12 +301,22 @@ fn diz_tudo(i: &Item) -> bool {
     let certos = tem_dias_certos(&i.instrucao);
     // Em "1 dia sim, 1 dia não" o número é do dia, e não da dose.
     let do_dia = |n: usize| p[n..].iter().find(|x| !numero(x)).is_some_and(|x| tempo(x));
-    let dose = (0..corte).any(|n| numero(&p[n]) && !(certos && do_dia(n)));
+    let (e_hora, horas) = relogio(&p);
+    let dose = (0..corte).any(|n| numero(&p[n]) && !e_hora[n] && !(certos && do_dia(n)));
+    let unica = p.windows(2).any(|x| x[0] == "dose" && x[1] == "unica");
+    let uma_vez = i.vezes.is_none_or(|v| v == 1);
     let quando = i.se_precisar
+        || (horas > 0 && i.vezes.is_none_or(|v| usize::try_from(v) == Ok(horas)))
+        || (uma_vez && (unica || tem(&["cedo", "dormir"])))
         || (certos && i.vezes.is_none_or(|v| v == 1))
-        || tem(&["vez", "vezes", "hora", "horas", "noite", "manha", "deitar", "almoco", "jantar", "semana"]);
+        || (0..p.len()).any(|n| !e_hora[n] && matches!(p[n].as_str(), "hora" | "horas"))
+        || tem(&["vez", "vezes", "noite", "manha", "deitar", "almoco", "jantar", "semana"]);
     let ate = i.dias.is_none_or(|d| {
-        p.contains(&d.to_string()) || tem(&["semana", "semanas", "mes", "meses", "quinzena"])
+        // "7 dias" e "7 (sete) dias". O 7 de "7 gotas" não é prazo.
+        let d_dias = |n: usize| p[n] == d.to_string() && p[n + 1..].iter().take(2).any(|x| tempo(x));
+        (0..p.len()).any(d_dias)
+            || (unica && d == 1)
+            || tem(&["semana", "semanas", "mes", "meses", "quinzena"])
     });
     let sempre = !i.continuo || tem(&["continuo", "continua", "sempre"]);
     dose && quando && ate && sempre
@@ -448,6 +486,10 @@ pub async fn receita(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(Erro::NaoEncontrado)?;
+    // O guardado de quando valia sai em `GET /papeis/{id}`: por aqui, cancelada não volta como se valesse.
+    if l.situacao == "cancelada" {
+        return Err(Erro::conflito("cancelada", "Esta receita foi cancelada."));
+    }
     let pronto = papeis::bytes(&mut tx, "receita", id, q.folha).await?;
     let partes = Partes::busca(&mut tx, &app, &s, l.paciente_id, l.profissional_id).await?;
     lida.fecha(tx).await?;
@@ -467,10 +509,10 @@ pub async fn receita(
         )
     })?;
     // Assinada antes de o sistema guardar papel: sai agora, para assinar à mão, sem código de conferência.
-    let b = match l.situacao.as_str() {
-        "rascunho" => partes.casa.rascunho(peca).await?,
-        "assinada" => partes.casa.imprime(peca).await?,
-        _ => return Err(Erro::conflito("cancelada", "Esta receita foi cancelada.")),
+    let b = if l.situacao == "rascunho" {
+        partes.casa.rascunho(peca).await?
+    } else {
+        partes.casa.imprime(peca).await?
     };
     Ok(papeis::resposta(b, "receita"))
 }
@@ -678,7 +720,8 @@ fn peca_do_registro(
     digital: Option<selo::Digital>,
 ) -> Peca {
     let adendo = |a: String| {
-        a.split_once('\n').map(|(q, t)| Secao { titulo: format!("Adendo de {q}"), texto: t.into() })
+        a.split_once('\n')
+            .map(|(q, t)| Secao { titulo: format!("Complemento (adendo) de {q}"), texto: t.into() })
     };
     let (texto, evolucao) = em_partes(&l.texto);
     let corpo = no_corpo(&l.marcas, &l.exame);
@@ -821,6 +864,44 @@ mod testes {
             let (i, n) = com(falta);
             assert_eq!(i, "1 cápsula de 8 em 8 horas, por 7 dias.", "{falta}");
             assert!(n.is_some());
+        }
+    }
+
+    /// A hora é quando, e nunca a dose nem o prazo.
+    #[test]
+    fn a_hora_escrita_diz_quando() {
+        let com = |t: &str, vezes, dias| {
+            let i = Item {
+                instrucao: t.into(),
+                vezes: Some(vezes),
+                dias: Some(dias),
+                ..item(Folha::Simples, None)
+            };
+            item_no_papel(&i, false).nota.is_none()
+        };
+        for (t, vezes, dias) in [
+            ("1 cápsula às 8h por 7 dias", 1, 7),
+            ("1 cápsula às 8h e às 20h por 7 dias", 2, 7),
+            ("1 cápsula às 8 e 20h por 7 dias", 2, 7),
+            ("1 cápsula às 08:00 e às 20:30 por 7 dias", 2, 7),
+            ("1 cápsula às 8h30 por 7 dias", 1, 7),
+            ("2 cápsulas em dose única", 1, 1),
+            ("1 cápsula cedo por 7 dias", 1, 7),
+            ("1 cápsula antes de dormir por 7 (sete) dias", 1, 7),
+        ] {
+            assert!(com(t, vezes, dias), "{t}");
+        }
+        for (t, vezes, dias, falta) in [
+            ("às 8h por 7 dias", 1, 7, "a dose"),
+            ("às 8 horas por 7 dias", 1, 7, "a dose"),
+            ("às 08:00 por 7 dias", 1, 7, "a dose"),
+            ("1 cápsula às 8h por 7 dias", 2, 7, "a outra hora"),
+            ("1 cápsula cedo por 7 dias", 2, 7, "a outra vez"),
+            ("1 cápsula às 7 horas", 1, 7, "o prazo"),
+            ("7 gotas 3 vezes ao dia", 3, 7, "o prazo"),
+            ("dose única", 1, 1, "a dose"),
+        ] {
+            assert!(!com(t, vezes, dias), "{t}: falta {falta}");
         }
     }
 

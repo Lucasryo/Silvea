@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+    bate,
     catalogo::{Catalogo, Folha},
     marcas,
     ritmo::barra,
@@ -248,9 +249,6 @@ pub fn arruma(itens: &mut [Item], catalogo: &Catalogo) -> Resposta<()> {
         } else {
             i.nome = i.nome.trim().to_owned();
             i.unidade = i.unidade.trim().to_owned();
-            if i.unidade.is_empty() {
-                i.unidade = "unidade".into();
-            }
             // O que a pessoa diz só sobe a folha. Nome conhecido manda, e "foi ela quem disse" não cabe nele.
             let sabe = marcas::sabe(&i.nome, catalogo);
             i.tipo_dito = i.tipo_dito && i.tipo.is_some() && !sabe.conhecido;
@@ -306,6 +304,14 @@ macro_rules! perguntou_de {
         "(select jsonb_build_object('em', p.alergia_perguntada_em, 'por', u.nome) from usuarios u \
             where u.id = p.alergia_perguntada_por and not exists (select from alergias y where y.paciente_id = p.id \
                 and (y.retirada_em is null or y.retirada_em > p.alergia_perguntada_em)))"
+    };
+}
+
+/// O dia em que a pessoa disse que não tem alergia, ou nada se ninguém perguntou. `$1` é o fuso. A regra é a de `perguntou_de`.
+macro_rules! negou_em {
+    () => {
+        "(select to_char(p.alergia_perguntada_em at time zone $1, 'DD/MM/YYYY') where not exists (select from alergias y \
+            where y.paciente_id = p.id and (y.retirada_em is null or y.retirada_em > p.alergia_perguntada_em)))"
     };
 }
 
@@ -370,7 +376,7 @@ macro_rules! usos_de {
         )
     };
 }
-pub(crate) use {alergias_de, contadas_de, perguntou_de, por_registrar, usos_de};
+pub(crate) use {alergias_de, contadas_de, negou_em, perguntou_de, por_registrar, usos_de};
 
 /// Receita assinada do mesmo paciente.
 #[derive(Debug, Clone, Deserialize)]
@@ -585,6 +591,22 @@ pub(crate) const APELIDOS: &[(&str, &[&str])] = &[
     ("bactrim", &["sulfametoxazol", "trimetoprima"]), ("azulfin", &["sulfassalazina"]),
     ("xilocain", &["lidocaina"]), ("xylocain", &["lidocaina"]), ("bezetacil", &["benzilpenicilina"]), ("opiaceo", &["opioide"]), ("opiacea", &["opioide"]),
 ];
+/// Abreviação de todo dia, de quem escreve com pressa. Serve à conferência, e nunca à busca: ali "pred" ainda é começo de
+/// palavra. A que pode ser dois remédios sem parentesco (levo, fluo, metro) fica de fora. Pede leitura de profissional.
+#[rustfmt::skip]
+pub(crate) const ABREVIADOS: &[(&str, &[&str])] = &[
+    ("amoxi", &["amoxicilina"]), ("amox", &["amoxicilina"]), ("amoxiclav", &["amoxicilina", "clavulanato"]),
+    ("clav", &["clavulanato"]), ("clavulanato", &["clavulanato"]), ("clavulanico", &["clavulanato"]), ("azitro", &["azitromicina"]), ("claritro", &["claritromicina"]), ("eritro", &["eritromicina"]),
+    ("clinda", &["clindamicina"]), ("doxi", &["doxiciclina"]), ("cefa", &["cefalexina"]), ("cefalex", &["cefalexina"]),
+    ("ceftri", &["ceftriaxona"]), ("benza", &["benzilpenicilina"]), ("norflox", &["norfloxacino"]),
+    ("dipi", &["dipirona"]), ("dipir", &["dipirona"]), ("parac", &["paracetamol"]), ("paracet", &["paracetamol"]),
+    ("ibupro", &["ibuprofeno"]), ("diclo", &["diclofenaco"]), ("nimes", &["nimesulida"]), ("nimesu", &["nimesulida"]),
+    ("cetopro", &["cetoprofeno"]), ("dexa", &["dexametasona"]), ("predni", &["prednisona", "prednisolona"]), ("pred", &["prednisona", "prednisolona"]),
+    ("clona", &["clonazepam"]), ("clonaz", &["clonazepam"]), ("alpra", &["alprazolam"]), ("diaze", &["diazepam"]),
+    ("sertra", &["sertralina"]), ("escita", &["escitalopram"]), ("amitrip", &["amitriptilina"]), ("trama", &["tramadol"]),
+    ("losar", &["losartana"]), ("enala", &["enalapril"]), ("hctz", &["hidroclorotiazida"]), ("metfor", &["metformina"]),
+    ("sinva", &["sinvastatina"]), ("omepra", &["omeprazol"]), ("panto", &["pantoprazol"]),
+];
 /// É nome de marca que se conhece?
 pub fn de_marca(palavra: &str) -> bool {
     APELIDOS.iter().any(|(a, _)| *a == palavra)
@@ -620,7 +642,9 @@ fn sentido(p: &[String]) -> BTreeSet<String> {
     for (n, p1) in p.iter().enumerate() {
         let duas = p.get(n + 1).map(|p2| format!("{p1} {p2}"));
         let p1 = singular(p1);
-        for (_, leva) in APELIDOS.iter().filter(|(a, _)| *a == p1 || Some(*a) == duas.as_deref()) {
+        for (_, leva) in
+            APELIDOS.iter().chain(ABREVIADOS).filter(|(a, _)| *a == p1 || Some(*a) == duas.as_deref())
+        {
             s.extend(leva.iter().map(ToString::to_string));
         }
         if p1.len() < 3 || p1.starts_with(|c: char| c.is_ascii_digit()) || COMUNS.contains(&p1) {
@@ -724,14 +748,21 @@ pub(crate) fn so_familia(nome: &str) -> bool {
         || matches!(nome, "lactamico" | "betalactamico" | "opioide")
 }
 
-/// Tudo o que um item leva, para saber se dois nomes são do mesmo remédio.
+/// Tudo o que um item leva, para saber se dois nomes são do mesmo remédio. O mal escrito leva o que ele parece.
 pub(crate) fn leva_de(i: &Item, c: &Catalogo) -> BTreeSet<String> {
     let r = conhece(i, c, false);
-    r.leva.into_iter().chain(r.principal).collect()
+    let parece = r.parece.iter().flat_map(|n| sentido_de(n));
+    r.leva.into_iter().chain(r.principal).chain(parece).collect()
+}
+
+/// A alergia dita no texto já está coberta por esta da ficha? Registrada a família, qualquer uma dela já trava.
+pub(crate) fn mesma_alergia(dita: &str, ficha: &str, c: &Catalogo) -> bool {
+    let (d, f) = (le(dita, c).diz, le(ficha, c).diz);
+    !d.is_disjoint(&f) || FAMILIAS.iter().any(|x| x.dita(&f) && x.tem(&d))
 }
 
 /// Nada nela é de remédio: comida, bicho, poeira, ou "nega alergias".
-fn nao_e_remedio(substancia: &str) -> bool {
+pub(crate) fn nao_e_remedio(substancia: &str) -> bool {
     palavras(substancia)
         .iter()
         .any(|w| NAO_E_REMEDIO.contains(&singular(w)) || NAO_E_REMEDIO.contains(&w.as_str()))
@@ -759,6 +790,7 @@ struct Remedio {
     /// Não se conhece o nome, e é com isto que ele se parece.
     parece: Vec<&'static str>,
     conhecido: bool,
+    insulina: Option<&'static str>,
 }
 
 /// `livre` é frase de gente, e não nome de remédio: ali a marca da tabela seria palavra comum, e ficam só os apelidos.
@@ -806,13 +838,26 @@ fn conhece(i: &Item, c: &Catalogo, livre: bool) -> Remedio {
         );
     }
     let chave = i.medicamento_id.map_or_else(|| nome.join("-"), |id| id.to_string());
-    Remedio { chave, principal, leva, marca, parece, conhecido }
+    let insulina = nome.iter().find_map(|w| INSULINAS.iter().find(|(n, _)| n == w)).map(|(_, tipo)| *tipo);
+    Remedio { chave, principal, leva, marca, parece, conhecido, insulina }
 }
 
 pub(crate) fn com_maiuscula(t: &str) -> String {
     let mut c = t.chars();
     c.next().map_or_else(String::new, |p| p.to_uppercase().chain(c).collect())
 }
+/// NPH e regular são a mesma substância no registro, e dois remédios na vida de quem usa as duas.
+fn insulinas_diferentes(a: &Remedio, b: &Remedio) -> bool {
+    let tipo = |r: &Remedio| r.insulina;
+    a.principal.contains("insulina") && matches!((tipo(a), tipo(b)), (Some(x), Some(y)) if x != y)
+}
+/// O tipo de insulina dito no nome, pela letra da marca ou por extenso: "Novolin N", "insulina regular".
+#[rustfmt::skip]
+const INSULINAS: [(&str, &str); 11] = [
+    ("nph", "nph"), ("n", "nph"), ("regular", "regular"), ("r", "regular"), ("asparte", "asparte"), ("lispro", "lispro"),
+    ("glargina", "glargina"), ("degludeca", "degludeca"), ("detemir", "detemir"), ("glulisina", "glulisina"), ("icodeca", "icodeca"),
+];
+
 /// "cafeina, dipirona e orfenadrina".
 fn em_lista(l: &[&str]) -> String {
     match l {
@@ -915,6 +960,7 @@ fn compara(
             marca: None,
             parece: vec![],
             conhecido: false,
+            insulina: None,
         };
         for (a, s) in &alergias {
             let certo = cruza(&s.diz, r).map(|(c, p)| (c, p, String::new()));
@@ -958,7 +1004,8 @@ fn compara(
         return lista;
     }
     let repete = |a: &Remedio, b: &Remedio| {
-        a.chave == b.chave || (!a.principal.is_empty() && a.principal == b.principal)
+        a.chave == b.chave
+            || (!a.principal.is_empty() && a.principal == b.principal && !insulinas_diferentes(a, b))
     };
     let aviso = |id: String, item: usize, texto: String, certeza: Certeza| Aviso {
         id,
@@ -1131,6 +1178,20 @@ fn cabe_por_vez(unidade: &str) -> f64 {
 }
 /// Mais vezes que isto é de hora em hora ou quase: acontece em colírio, e pede a confirmação de quem escreveu.
 const VEZES_DEMAIS: i32 = 12;
+/// O que se engole ou se aplica inteiro não se usa de duas em duas horas o dia todo. Gota, spray, ampola e goma podem. Sem
+/// unidade dita, só escapa o que se reconhece pelo nome ou pelo texto.
+fn de_hora_em_hora_nao(i: &Item) -> bool {
+    let u = limpa(&i.unidade);
+    match u.trim_end_matches('s') {
+        "comprimido" | "capsula" | "dragea" | "sache" | "supositorio" | "ovulo" | "adesivo" => true,
+        "" => {
+            !["gota", "colirio", "oftalm", "spray", "jato", "ampola", "goma", "pastilha", "inala", "nebuliz"]
+                .iter()
+                .any(|p| limpa(&format!("{} {}", i.nome, i.instrucao)).contains(p))
+        }
+        _ => false,
+    }
+}
 /// O que o papel mandaria comprar, em unidades da própria receita, dividido pelo que foi pedido.
 const FOLGA: f64 = 10.0;
 
@@ -1138,8 +1199,41 @@ fn escreve(v: f64) -> String {
     format!("{v}").replace('.', ",")
 }
 
+fn no_plural(unidade: &str, v: f64) -> String {
+    let pede = unidade.ends_with(|c: char| c.is_ascii_lowercase() && c != 's' && c != 'l');
+    format!("{unidade}{}", if v > 1.0 && pede { "s" } else { "" })
+}
+
+/// O texto diz um número e o campo diz outro. O papel leva os dois.
+fn nao_bate(n: usize, i: &Item, dito: &bate::Dito, chave: impl Fn() -> String) -> Option<Aviso> {
+    let difere = |a: f64, b: f64| (a - b).abs() > 0.01;
+    let un = |v: f64| format!("{} {} por vez", escreve(v), no_plural(&i.unidade, v));
+    let pares = [
+        dito.dose.zip(i.dose).filter(|(a, b)| difere(*a, *b)).map(|(a, b)| (un(a), un(b))),
+        dito.vezes
+            .zip(i.vezes)
+            .filter(|(a, b)| a != b)
+            .map(|(a, b)| (format!("{a} por dia"), format!("{b} por dia"))),
+        dito.dias
+            .zip(i.dias)
+            .filter(|(a, b)| a != b)
+            .map(|(a, b)| (format!("{a} dias"), format!("{b} dias"))),
+    ];
+    let (texto, campos): (Vec<_>, Vec<_>) = pares.into_iter().flatten().unzip();
+    if texto.is_empty() {
+        return None;
+    }
+    let (texto, campos) = (texto.join(", "), campos.join(", "));
+    let so = |t: &str| palavras(t).join("-");
+    let id = format!("nao_bate:{}:{}:{}", chave(), so(&texto), so(&campos));
+    let m = format!("{}: o texto diz {texto}, e os campos dizem {campos}. Confira qual vale.", i.nome);
+    Some(olhada(id, n, Tipo::Ritmo, m, false))
+}
+
 /// A conta que não parece possível: mil comprimidos por vez, a cada hora, ou quantidade muito longe do que se escreveu.
-/// Repete o que leu e pede confirmação. Nunca diz quanto seria o certo.
+/// Repete o que leu e pede confirmação. O ritmo que não existe pede o porquê escrito, como a alergia forte: um toque não
+/// basta para mandar tomar um comprimido por hora. O texto que diz um número e o campo que diz outro também perguntam.
+/// Nunca diz quanto seria o certo.
 #[must_use]
 pub fn posologia(itens: &[Item], catalogo: &Catalogo) -> Vec<Aviso> {
     let mut lista = vec![];
@@ -1147,20 +1241,25 @@ pub fn posologia(itens: &[Item], catalogo: &Catalogo) -> Vec<Aviso> {
         let (dose, vezes) = (i.dose.unwrap_or(0.0), i.vezes.unwrap_or(0));
         let conta = dose * f64::from(vezes) * f64::from(i.dias.unwrap_or(0));
         let pedida = f64::from(i.quantidade.unwrap_or(0));
-        let un = |v: f64| match &*i.unidade {
-            u if v > 1.0 && u.ends_with(|c: char| c.is_ascii_lowercase() && c != 's' && c != 'l') => {
-                format!("{u}s")
-            }
-            u => u.to_owned(),
-        };
+        let un = |v: f64| no_plural(&i.unidade, v);
         let cabe = cabe_por_vez(&i.unidade);
         let mut estranho = vec![];
         if dose > cabe {
             estranho.push(format!("{} {} por vez", escreve(dose), un(dose)));
         }
-        if vezes > VEZES_DEMAIS {
-            estranho.push(format!("{vezes} vezes por dia"));
+        let mut dito = bate::le(&i.instrucao, &i.unidade);
+        let inteiro = de_hora_em_hora_nao(i);
+        let ao_dia = i.vezes.or(dito.vezes).unwrap_or(0);
+        let mut trava = inteiro && ao_dia >= VEZES_DEMAIS;
+        if trava || ao_dia > VEZES_DEMAIS {
+            estranho.push(format!("{ao_dia} vezes por dia"));
         }
+        trava |= dito.impossivel.is_some();
+        let mut quanto = "Não parece possível.";
+        if estranho.is_empty() && dito.impossivel.is_none() {
+            quanto = "Dá para ler de mais de um jeito.";
+        }
+        estranho.extend(dito.impossivel.iter().chain(&dito.dubio).map(|t| format!("“{t}”")));
         // Só para o que se conta inteiro: um frasco rende muitas gotas.
         if cabe <= 20.0 && conta > 0.0 && pedida > conta * FOLGA {
             estranho.push(format!(
@@ -1170,18 +1269,26 @@ pub fn posologia(itens: &[Item], catalogo: &Catalogo) -> Vec<Aviso> {
                 i.dias.unwrap_or(0)
             ));
         }
-        if estranho.is_empty() {
-            continue;
+        let chave = || conhece(i, catalogo, false).chave;
+        if !estranho.is_empty() {
+            // Mudou a conta, é outro aviso.
+            let ditos: String = dito
+                .impossivel
+                .iter()
+                .chain(&dito.dubio)
+                .map(|t| format!(":{}", palavras(t).join("-")))
+                .collect();
+            let id = format!("dose:{}:{dose}x{vezes}x{}x{pedida}{ditos}", chave(), i.dias.unwrap_or(0));
+            let fim =
+                if trava { "Corrija, ou escreva por que vai manter." } else { "Confira o que escreveu." };
+            let texto = format!("{}: está escrito {}. {quanto} {fim}", i.nome, estranho.join(", "));
+            lista.push(Aviso { trava, ..olhada(id, n, Tipo::Ritmo, texto, false) });
         }
-        let r = conhece(i, catalogo, false);
-        // Mudou a conta, é outro aviso.
-        let id = format!("dose:{}:{dose}x{vezes}x{}x{pedida}", r.chave, i.dias.unwrap_or(0));
-        let texto = format!(
-            "{}: está escrito {}. Não parece possível. Confira o que escreveu.",
-            i.nome,
-            estranho.join(", ")
-        );
-        lista.push(olhada(id, n, Tipo::Ritmo, texto, false));
+        // O que já foi dito acima não se pergunta de novo.
+        if ao_dia >= VEZES_DEMAIS || dito.impossivel.is_some() {
+            dito.vezes = None;
+        }
+        lista.extend(nao_bate(n, i, &dito, chave));
     }
     lista
 }
@@ -1231,10 +1338,12 @@ pub fn confere(avisos: &mut [Aviso], cientes: &[Ciente]) -> Resposta<()> {
             return Err(Erro::invalido("texto_longo", "A justificativa passou de 500 letras."));
         }
         if a.trava && j.map_or(0, |j| j.chars().filter(|c| c.is_alphanumeric()).count()) < JUSTIFICATIVA {
-            return Err(Erro::conflito(
-                "falta_justificativa",
-                "O paciente tem alergia registrada. Troque o remédio ou escreva por que vai manter.",
-            ));
+            let m = if a.tipo == Tipo::Alergia {
+                "O paciente tem alergia registrada. Troque o remédio ou escreva por que vai manter."
+            } else {
+                "Há um ritmo que não parece possível. Corrija, ou escreva por que vai manter."
+            };
+            return Err(Erro::conflito("falta_justificativa", m));
         }
         a.justificativa = j.map(str::to_owned);
     }
@@ -1885,7 +1994,7 @@ pub(crate) mod testes {
         };
         let l = i(1000.0, 24, 365, 2000, "comprimido");
         assert_eq!(l.len(), 1);
-        assert!(l[0].id.starts_with("dose:") && !l[0].trava && l[0].tipo == Tipo::Ritmo);
+        assert!(l[0].id.starts_with("dose:") && l[0].trava && l[0].tipo == Tipo::Ritmo);
         assert!(l[0].texto.contains("1000 comprimidos por vez, 24 vezes por dia"), "{}", l[0].texto);
         for (d, v, di, q, u) in [
             (1.0, 24, 7, 20, "comprimido"),
@@ -1908,5 +2017,40 @@ pub(crate) mod testes {
             assert!(i(d, v, di, q, u).is_empty(), "{d} {v} {di} {q} {u}");
         }
         assert_ne!(i(1000.0, 1, 7, 7, "comprimido")[0].id, i(900.0, 1, 7, 7, "comprimido")[0].id);
+    }
+
+    /// Comprimido o dia todo pede o porquê escrito. Colírio de hora em hora existe, e só pergunta.
+    #[test]
+    fn ritmo_impossivel_trava_e_numero_que_nao_bate_pergunta() {
+        let c = de_verdade();
+        let v = |unidade: &str, dose: f64, vezes: i32, dias: i32, instrucao: &str| {
+            let i = Item {
+                dose: Some(dose),
+                vezes: Some(vezes),
+                dias: Some(dias),
+                quantidade: Some(10),
+                unidade: unidade.into(),
+                instrucao: instrucao.into(),
+                ..mao("Dipirona 500 mg")
+            };
+            posologia(&[i], &c)
+                .into_iter()
+                .map(|a| (a.id.split(':').next().unwrap().to_owned(), a.trava))
+                .collect::<Vec<_>>()
+        };
+        let um = |t: &str, trava: bool| vec![(t.to_owned(), trava)];
+        assert_eq!(v("comprimido", 1.0, 24, 5, ""), um("dose", true));
+        assert_eq!(v("cápsula", 1.0, 12, 5, "de 2 em 2 horas"), um("dose", true));
+        assert_eq!(v("comprimido", 1.0, 8, 5, "A partir de 03 em 01 horas"), um("dose", true));
+        assert_eq!(v("gota", 1.0, 24, 5, "de hora em hora"), um("dose", false));
+        assert_eq!(v("gota", 1.0, 12, 5, "de 2 em 2 horas"), []);
+        assert_eq!(v("", 1.0, 24, 5, ""), um("dose", true), "sem unidade não é colírio");
+        assert_eq!(v("", 1.0, 24, 5, "1 gota de hora em hora"), um("dose", false));
+        assert_eq!(v("comprimido", 1.0, 4, 5, "4/6h se dor"), um("dose", false));
+        assert_eq!(v("comprimido", 1.0, 8, 5, "2 vezes ao dia"), um("nao_bate", false));
+        assert_eq!(v("comprimido", 1.0, 2, 5, "2 comprimidos de 12 em 12 horas"), um("nao_bate", false));
+        assert_eq!(v("comprimido", 1.0, 2, 10, "de 12 em 12 horas por 7 dias"), um("nao_bate", false));
+        assert_eq!(v("comprimido", 1.0, 2, 7, "1 comprimido de 12 em 12 horas por 7 dias"), []);
+        assert_eq!(v("comprimido", 1.0, 3, 7, "Com um copo de água"), []);
     }
 }

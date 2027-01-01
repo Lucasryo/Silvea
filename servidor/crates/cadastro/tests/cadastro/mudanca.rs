@@ -742,6 +742,39 @@ async fn arquivo_que_nao_chega_inteiro_ou_quer_derrubar(dono: PgPool) {
     assert_eq!(conta(&b, "select count(*) from pacientes").await, 2);
 }
 
+/// A leitura que não chegou ao fim recomeça, mas não para sempre: na terceira o arquivo fica de fora, com o porquê.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn leitura_que_nao_chega_ao_fim_nao_recomeca_para_sempre(dono: PgPool) {
+    let b = banca(dono).await;
+    let m = vai(&b, "POST", "/mudancas", Some(json!({})), S::CREATED).await;
+    let m = id(&m).to_owned();
+    let csv = b"Nome;CPF\nAna Souza;529.982.247-25\n";
+    let (uma, duas) = (Uuid::now_v7(), Uuid::now_v7());
+    let l = json!({ "arquivos": [
+        { "id": uma, "caminho": "uma.csv", "tamanho": csv.len() },
+        { "id": duas, "caminho": "duas.csv", "tamanho": csv.len() },
+    ] });
+    vai(&b, "POST", &format!("/mudancas/{m}/arquivos"), Some(l), S::CREATED).await;
+    for a in [uma, duas] {
+        let rota = format!("/mudancas/{m}/enviar?arquivo={a}&n=0");
+        assert_eq!(b.pede_arquivo(0, G, "POST", &rota, csv.to_vec()).await.0, S::OK);
+    }
+    // O servidor caiu uma vez no primeiro, e duas no segundo.
+    sqlx::query("update mudanca_arquivos set leituras = case when id = $1 then 1 else 2 end")
+        .bind(uma)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let v = vai(&b, "GET", &format!("/mudancas/{m}"), None, S::OK).await;
+    vai(&b, "POST", &format!("/mudancas/{m}/ler"), Some(json!({ "versao": v["versao"] })), S::ACCEPTED).await;
+    let v = ate(&b, &m, "conferida").await;
+    let de =
+        |a: Uuid| v["arquivos"].as_array().unwrap().iter().find(|x| x["id"] == json!(a)).unwrap().clone();
+    assert_eq!(de(uma)["situacao"], "lido", "{v}");
+    assert_eq!(de(duas)["situacao"], "recusado", "{v}");
+    assert!(de(duas)["porque"].as_str().unwrap().contains("Divida em partes menores"), "{v}");
+}
+
 /// Só uma mudança anda por vez. A vazia, que "Trazer mais" abre, sai do caminho; a que tem arquivo fica, e a pessoa lê por quê.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn desfazer_com_outra_aberta(dono: PgPool) {

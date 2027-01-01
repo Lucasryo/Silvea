@@ -1,6 +1,6 @@
 //! O que cada lista do sistema antigo pode trazer, com os nomes que cada coluna costuma ter.
 
-use super::super::entende::{AGENDA, Coluna, PACIENTES, PROCEDIMENTOS, col};
+use super::super::entende::{AGENDA, Coluna, DE_SAUDE, PACIENTES, PROCEDIMENTOS, col};
 use crate::campos::{Tipo, c};
 
 /// As listas, na ordem em que entram: cada uma precisa da anterior.
@@ -167,28 +167,6 @@ const DO_PACIENTE: &[Coluna] = &[
         c("sobrenome", "Sobrenome", Tipo::Texto(120)),
         false,
         &["sobrenome", "last name", "family name", "ultimo nome"],
-    ),
-    col(
-        c("alergias", "Alergias", Tipo::Texto(500)),
-        false,
-        &["alergias", "alergia", "alergico a", "alergia a medicamentos", "alergias a medicamentos"],
-    ),
-    col(
-        c("remedios", "Remédios em uso", Tipo::Texto(1000)),
-        false,
-        &[
-            "medicamentos",
-            "medicamentos em uso",
-            "medicamento em uso",
-            "medicacao",
-            "medicacoes",
-            "medicacao em uso",
-            "medicacoes em uso",
-            "remedios",
-            "remedios em uso",
-            "uso continuo",
-            "medicamentos de uso continuo",
-        ],
     ),
     col(
         c("responsavel_parentesco", "Parentesco do responsável", Tipo::Texto(40)),
@@ -467,11 +445,12 @@ const FINANCEIRO: &[Coluna] = &[
 /// Todos os campos de uma lista. Os que ligam a linha à pessoa vêm primeiro: na dúvida, o nome da coluna é deles.
 pub fn campos(tipo: &str) -> Vec<&'static Coluna> {
     match tipo {
-        "pacientes" => DO_PACIENTE.iter().chain(PACIENTES).collect(),
+        "pacientes" => DO_PACIENTE.iter().chain(DE_SAUDE).chain(PACIENTES).collect(),
         // O nome aqui é de quem já está na outra lista, e não obriga ninguém a existir de novo.
         "complemento" => COMPLEMENTO
             .iter()
             .chain(&DO_PACIENTE[2..])
+            .chain(DE_SAUDE)
             .chain(PACIENTES.iter().filter(|c| c.campo.id != "nome"))
             .collect(),
         "agenda" => DA_AGENDA.iter().chain(AGENDA).collect(),

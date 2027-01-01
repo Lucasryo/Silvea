@@ -338,3 +338,52 @@ async fn nada_do_vizinho_entra_na_pasta(dono: PgPool) {
         S::UNAUTHORIZED
     );
 }
+
+/// Só fica fora o que já veio pago do sistema de antes. O que chegou em aberto e se pagou aqui pede papel como os outros.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_conta_trazida_e_paga_aqui_pede_papel(dono: PgPool) {
+    let b = banca(dono).await;
+    mes_cheio(&b, 0).await;
+    roda(
+        &b,
+        0,
+        "with i as (insert into importacoes (clinica_id, id, tipo, arquivo, colunas, total, criada_por) \
+             values ($1, gen_random_uuid(), 'pacientes', 'contas.csv', '[]', 2, $3) returning id) \
+         insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, \
+             confirmado_por, paciente_id, criado_por, trazido_de, trazida_linha) \
+         select $1, gen_random_uuid(), 'entrada', 'confirmado', 'Trazida', 'atendimentos', v, 'pix', '2026-11-12', '2026-11-12', q, $3, $2, $3, i.id, n \
+         from i, (values (1, 11000, '2026-11-12 12:00-03'::timestamptz), (2, 13000, '2026-11-12 12:34:56-03')) y(n, v, q) \
+         where $4::uuid is not null",
+    )
+    .await;
+    assert_eq!(sem_papel(&b).await, (2, 33_000));
+}
+
+/// O crédito que já estava num recibo paga outra conta, e o recibo dele é o dela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_conta_paga_com_credito_que_tem_recibo_nao_pede_outro(dono: PgPool) {
+    let b = banca(dono).await;
+    mes_cheio(&b, 0).await;
+    roda(
+        &b,
+        0,
+        "insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, \
+             confirmado_por, paciente_id, criado_por, veio_de, recibo_de) \
+         select $1, gen_random_uuid(), 'entrada', 'confirmado', 'Retorno', 'atendimentos', 5000, 'pix', '2026-11-20', '2026-11-20', \
+             '2026-11-20 12:00-03', $3, $2, $3, k.lancamento_id, k.recibo_id \
+         from recibo_lancamentos k where k.clinica_id = $1 and $4::uuid is not null",
+    )
+    .await;
+    assert_eq!(sem_papel(&b).await, (1, 20_000));
+    let (_, z) = baixa(&b, 0, Cargo::Gerencia, MES).await;
+    let c = texto(&z, "caixa.csv");
+    let (oque, recibo) = (coluna(&c, "Descrição"), coluna(&c, "Recibo"));
+    let i = oque.iter().position(|x| x == "Retorno").unwrap();
+    assert!(!recibo[i].is_empty(), "{c}");
+}
+
+async fn sem_papel(b: &Banca) -> (i64, i64) {
+    let (_, v) = b.pede(0, Cargo::Gerencia, "GET", &format!("/contador?mes={MES}"), None).await;
+    let f = v["falta"].as_array().unwrap().iter().find(|f| f["id"] == "sem_papel").unwrap();
+    (f["quantos"].as_i64().unwrap(), f["valor"].as_i64().unwrap())
+}

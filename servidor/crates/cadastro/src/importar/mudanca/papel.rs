@@ -1,12 +1,13 @@
 //! A prova na tela e no papel, e a carta que pede os dados ao fornecedor antigo.
 
 use assinatura::{Casa, papeis};
-use axum::{
-    Json,
-    extract::{Query, State},
-    response::Response,
+use axum::{Json, extract::State, response::Response};
+use nucleo::{
+    App, Erro, Resposta,
+    banco::Tx,
+    erro::{Busca, Caminho},
+    sessao::Quem,
 };
-use nucleo::{App, Erro, Resposta, banco::Tx, erro::Caminho, sessao::Quem};
 use papel::{
     Assinatura, Celula, Coluna, Formato, Linha, Numero, Par, Peca, Quadro, Relatorio, Secao, Texto, Tipo,
 };
@@ -306,7 +307,7 @@ pub struct Pedido {
 
 /// O pedido ao fornecedor antigo. Pede como quem decide sobre os dados, que é o que a clínica é na lei, e não promete direito
 /// que não existe: a portabilidade da LGPD é do paciente, não da clínica.
-pub async fn carta(State(app): State<App>, Quem(s): Quem, Query(p): Query<Pedido>) -> Resposta<Response> {
+pub async fn carta(State(app): State<App>, Quem(s): Quem, Busca(p): Busca<Pedido>) -> Resposta<Response> {
     pode(&s)?;
     let fonte: String = p.fonte.unwrap_or_default().chars().filter(|c| !c.is_control()).take(60).collect();
     let fonte =

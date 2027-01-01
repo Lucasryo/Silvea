@@ -2,27 +2,29 @@
 //! sai no papel do mesmo jeito. Quando a frase manda tomar, a receita não se assina. Quando só cita, pode ser cuidado ou
 //! pode ser remédio: quem diz é a pessoa, e fica guardado que ela disse.
 
-use std::{cell::LazyCell, collections::BTreeSet};
+use std::{cell::LazyCell, collections::BTreeSet, sync::LazyLock};
 
 use crate::{
-    avisos::{APELIDOS, Aviso, COMUNS, FAMILIAS, Item, Tipo, com_maiuscula, leva_de, olhada, so_familia},
+    avisos::{
+        ABREVIADOS, APELIDOS, Aviso, COMUNS, FAMILIAS, Item, Tipo, com_maiuscula, leva_de, olhada, so_familia,
+    },
     catalogo::Catalogo,
     marcas,
     texto::{limpa, palavras},
 };
 
 /// Uma palavra ou um número, e onde está no texto.
-struct Pedaco {
-    limpo: String,
-    ini: usize,
-    fim: usize,
+pub struct Pedaco {
+    pub limpo: String,
+    pub ini: usize,
+    pub fim: usize,
     /// Há vírgula, barra, sinal de mais ou parêntese antes dele: começa outra coisa.
-    corta: bool,
+    pub corta: bool,
     /// Há ponto, ponto e vírgula ou linha nova antes dele: começa outra frase.
-    frase: bool,
+    pub frase: bool,
 }
 
-fn pedacos(t: &str) -> Vec<Pedaco> {
+pub fn pedacos(t: &str) -> Vec<Pedaco> {
     let mut v: Vec<Pedaco> = vec![];
     let (mut corta, mut frase, mut anterior) = (true, true, ' ');
     let mut letras = t.char_indices().peekable();
@@ -79,7 +81,7 @@ const DO_JEITO: &[&str] = &[
 ];
 /// O que segue o remédio e diz quanto.
 #[rustfmt::skip]
-const DOSE: &[&str] = &[
+pub const DOSE: &[&str] = &[
     "comprimido", "comprimidos", "cp", "cps", "cpr", "comp", "capsula", "capsulas", "caps", "gota", "gotas", "gts", "jato",
     "jatos", "ampola", "ampolas", "sache", "saches", "colher", "colheres", "adesivo", "adesivos", "puff", "puffs", "aplicacao",
     "aplicacoes", "dose", "doses", "supositorio", "supositorios", "dragea", "drageas", "frasco", "frascos",
@@ -102,19 +104,31 @@ const SAL: &[&str] = &[
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Sei {
+pub enum Sei {
     /// Está no catálogo, nas listas da norma ou nos apelidos.
     Sim,
     /// Está só no registro de marcas, ou é também comida.
     Talvez,
 }
 
+/// Os pedaços com um espaço onde a pessoa pôs um: "Puran T4" são três, e o nome é "puran t4".
+fn junto(p: &[Pedaco]) -> String {
+    let mut s = String::new();
+    for (n, x) in p.iter().enumerate() {
+        if n > 0 && p[n - 1].fim != x.ini {
+            s.push(' ');
+        }
+        s.push_str(&x.limpo);
+    }
+    s
+}
+
 /// O nome que começa em `n`: quantos pedaços ele tem e quanto se sabe dele. O mais comprido ganha.
-fn nome_em(p: &[Pedaco], n: usize, c: &Catalogo) -> Option<(usize, Sei)> {
+pub fn nome_em(p: &[Pedaco], n: usize, c: &Catalogo) -> Option<(usize, Sei)> {
     let inteiro = |k: usize| p.get(n..n + k).filter(|v| v[1..].iter().all(|x| !x.corta));
     (1..=4).rev().find_map(|k| {
         let v = inteiro(k)?;
-        let nome = v.iter().map(|x| x.limpo.as_str()).collect::<Vec<_>>().join(" ");
+        let nome = junto(v);
         // No plural também: "os corticoides" não é nome, "aspirinas" é.
         let um = if k == 1 && nome.len() > 5 { nome.strip_suffix('s').unwrap_or(&nome) } else { &nome };
         if nome.len() < 3 || nome.starts_with(|c: char| c.is_ascii_digit()) {
@@ -124,7 +138,7 @@ fn nome_em(p: &[Pedaco], n: usize, c: &Catalogo) -> Option<(usize, Sei)> {
             return (k == 1).then_some((k, Sei::Talvez));
         }
         let da_lista = |n: &str| {
-            APELIDOS.iter().any(|(a, _)| *a == n)
+            APELIDOS.iter().chain(ABREVIADOS).any(|(a, _)| *a == n)
                 || FAMILIAS.iter().any(|f| f.membros.contains(&n))
                 || c.e_substancia(n)
         };
@@ -141,10 +155,36 @@ fn nome_em(p: &[Pedaco], n: usize, c: &Catalogo) -> Option<(usize, Sei)> {
     })
 }
 
+/// O nome que começa em `n`, também o escrito errado. Erro de escrita só se procura onde cabe um remédio: antes de quanto
+/// tomar, ou ligado ao que veio antes. Em qualquer palavra da frase, ele acharia parente em tudo.
+fn nome_ou_erro(p: &[Pedaco], n: usize, c: &Catalogo) -> Option<(usize, Sei)> {
+    nome_em(p, n, c).or_else(|| {
+        let w = p[n].limpo.as_str();
+        if w.len() < 6 || comum(w) {
+            return None;
+        }
+        let depois = &p[n + 1..];
+        let quanto = tem_peso(depois) || solto(depois) || manda_tomar(depois);
+        if !quanto && lugar(p, n, false).0 != Lugar::Ligado {
+            return None;
+        }
+        marcas::parece(w).map(|_| (1, if quanto { Sei::Sim } else { Sei::Talvez }))
+    })
+}
+
+/// Palavra que nunca é remédio, mesmo sendo nome no registro ou parecendo um.
+fn comum(w: &str) -> bool {
+    [NAO_E_NOME, DOSE, DO_JEITO, DO_NOME, QUANTOS, COMUNS].iter().any(|l| l.contains(&w))
+        || marcas::de_todo_dia(w)
+        || de_comida(w)
+        || so_familia(w)
+}
+
 /// Depois do nome vem quanto ou de quanto em quanto tempo: é para tomar.
-fn manda_tomar(p: &[Pedaco]) -> bool {
+pub fn manda_tomar(p: &[Pedaco]) -> bool {
     let n = p.iter().take_while(|x| !x.corta && DO_NOME.contains(&x.limpo.as_str())).count();
-    let p = &p[n..];
+    let p = &p[n + usize::from(solto(&p[n..]))..];
+    let p = &p[usize::from(p.first().is_some_and(|x| !x.corta && x.limpo == "de"))..];
     let palavra = |k: usize| p.get(k).map_or("", |x| x.limpo.as_str());
     let numero = |k: usize| palavra(k).starts_with(|c: char| c.is_ascii_digit());
     let quanto = numero(0) || QUANTOS.contains(&palavra(0));
@@ -177,9 +217,9 @@ pub fn outros_em(texto: &str, deste: &[&Item], outros: &[&Item], c: &Catalogo) -
     let mut antes: Option<(usize, Lugar)> = None;
     let mut n = 0;
     while n < p.len() {
-        let Some((k, sei)) = nome_em(&p, n, c) else {
-            // Nome que ninguém conhece, com o tamanho escrito e ligado ao que veio antes: "e fulanol 30 mg à noite".
-            if desconhecido(&p, n) {
+        let Some((k, sei)) = nome_ou_erro(&p, n, c) else {
+            // Nome que ninguém conhece, com o tamanho ou o ritmo ao lado: "e fulanol 30 mg à noite".
+            if desconhecido(&p, n) && !do_mesmo_nome(&p[n].limpo, deste.iter().chain(outros).copied()) {
                 achados.push(Achado { nome: escrito(texto, &p, n, 1), certo: false });
             }
             n += 1;
@@ -225,24 +265,46 @@ pub fn outros_em(texto: &str, deste: &[&Item], outros: &[&Item], c: &Catalogo) -
     achados
 }
 
-fn de_comida(nome: &str) -> bool {
+pub fn de_comida(nome: &str) -> bool {
     COMIDA.contains(&nome) || nome.strip_suffix('s').is_some_and(|n| COMIDA.contains(&n))
 }
 
 /// O nome é do próprio remédio? "Insulina" é de muitas: a regular não é a glargina.
-fn e_dele(leva: &BTreeSet<String>, dele: &BTreeSet<String>) -> bool {
+pub fn e_dele(leva: &BTreeSet<String>, dele: &BTreeSet<String>) -> bool {
     let mut comuns = leva.intersection(dele).peekable();
     comuns.peek().is_some() && (leva.is_subset(dele) || comuns.any(|w| w != "insulina"))
 }
 
+/// "500" sem a unidade, logo depois do nome: "amoxi 500 de 8/8h". Com outra palavra de medida, o número é dela.
+fn solto(p: &[Pedaco]) -> bool {
+    #[rustfmt::skip]
+    const MEDE: &[&str] = &[
+        "x", "vez", "vezes", "h", "hs", "min", "minutos", "dia", "dias", "hora", "horas", "semana", "semanas", "mes", "meses",
+        "ano", "anos", "kg", "cm",
+    ];
+    let [n, resto @ ..] = p else { return false };
+    let depois = resto.first().map_or("", |x| x.limpo.as_str());
+    n.limpo.len() > 1
+        && n.limpo.starts_with(|c: char| c.is_ascii_digit())
+        && !n.corta
+        && ![DOSE, TAMANHO, MEDE].iter().any(|l| l.contains(&depois))
+        // Em "12/12" e "12 em 12", o número é do ritmo.
+        && !(depois == "em" && resto.get(1).is_some_and(|x| x.limpo.starts_with(|c: char| c.is_ascii_digit())))
+        && !(resto.first().is_some_and(|x| x.corta) && depois.starts_with(|c: char| c.is_ascii_digit()))
+}
+
 /// Depois do nome, e do tamanho, vem quanto ou de quanto em quanto tempo.
-fn tem_vez(p: &[Pedaco]) -> bool {
-    let p = if tem_peso(p) { &p[2..] } else { p };
+pub fn tem_vez(p: &[Pedaco]) -> bool {
+    let p = match p {
+        p if tem_peso(p) => &p[2..],
+        p if solto(p) => &p[1..],
+        p => p,
+    };
     !tem_peso(p) && manda_tomar(p)
 }
 
 /// "500 mg" logo depois. Volume não conta: "água 200 ml".
-fn tem_peso(p: &[Pedaco]) -> bool {
+pub fn tem_peso(p: &[Pedaco]) -> bool {
     p.first().is_some_and(|x| x.limpo.starts_with(|c: char| c.is_ascii_digit()))
         && p.get(1).is_some_and(|x| TAMANHO.contains(&x.limpo.as_str()) && x.limpo != "ml")
 }
@@ -251,7 +313,11 @@ fn tem_peso(p: &[Pedaco]) -> bool {
 fn escrito(t: &str, p: &[Pedaco], n: usize, k: usize) -> String {
     let sal = n >= 2 && SAL.contains(&p[n - 2].limpo.as_str()) && !p[n].corta && !p[n - 1].corta;
     let ini = if sal { n - 2 } else { n };
-    let fim = if tem_peso(&p[n + k..]) { n + k + 1 } else { n + k - 1 };
+    let fim = match &p[n + k..] {
+        d if tem_peso(d) => n + k + 1,
+        d if solto(d) => n + k,
+        _ => n + k - 1,
+    };
     t[p[ini].ini..p[fim].fim].to_owned()
 }
 
@@ -282,11 +348,11 @@ const DE_OUTRO: &[&str] = &[
     "usava", "toma", "tomava", "tomou",
 ];
 
-fn de(w: &str) -> bool {
+pub fn de(w: &str) -> bool {
     matches!(w, "de" | "do" | "da" | "dos" | "das" | "o" | "a" | "os" | "as")
 }
 
-fn liga(w: &str) -> bool {
+pub fn liga(w: &str) -> bool {
     matches!(w, "e" | "ou" | "nem")
 }
 
@@ -382,32 +448,193 @@ const NAO_E_NOME: &[&str] = &[
     "maximo", "minimo", "total", "dose", "inicial", "final", "manha", "tarde", "noite", "almoco", "jantar", "cafe", "seguida",
     "outro", "outra", "outros", "outras", "mais", "menos", "cada", "entao", "tomar", "usar", "aplicar", "diluir", "metade",
     "semana", "semanas", "dias", "meses", "horas", "sendo", "correspondente", "equivalente", "manutencao", "ataque", "reforco",
+    "nunca", "sempre", "cerca", "sopa", "sobremesa", "seringa", "colher", "copo", "medida", "glicemia", "pressao", "sabao", "agulha",
+    "narina", "narinas", "olho", "olhos", "ouvido", "ouvidos", "direito", "direita", "esquerdo", "esquerda", "ambos", "ambas",
+    "subcutanea", "intramuscular", "endovenosa", "intravenosa", "topica", "retal", "vaginal", "profunda", "lenta", "concentracao",
+    "contem", "contendo", "equivale", "corresponde",
 ];
+/// Verbo de quem ensina a usar, no começo da frase.
+#[rustfmt::skip]
+const MANDA: &[&str] = &[
+    "aplique", "beba", "chupe", "coloque", "dilua", "dissolva", "engula", "espalhe", "inale", "injete", "instile", "mantenha",
+    "mastigue", "misture", "nebulize", "passe", "pingue", "ponha", "repita", "aumente", "reduza", "diminua", "administre",
+    "infunda", "complete",
+];
+/// Palavra que ninguém conhece num lugar de remédio: com o tamanho, ou ligada ao que veio antes e com o ritmo dela.
 fn desconhecido(p: &[Pedaco], n: usize) -> bool {
     let w = p[n].limpo.as_str();
-    w.len() > 4
-        && w.bytes().all(|c| c.is_ascii_lowercase())
-        && tem_peso(&p[n + 1..])
-        && !p[n + 1].corta
-        && ![NAO_E_NOME, DOSE, COMIDA, DO_JEITO, DO_NOME, QUANTOS].iter().any(|l| l.contains(&w))
-        && !(w.ends_with("ar") || w.ends_with("er"))
-        && lugar(p, n, tem_vez(&p[n + 1..])).0 == Lugar::Ligado
-        // A primeira palavra da frase costuma ser o verbo: "aplicar 2 g", "inalar 400 mcg".
-        && n > 0
+    if w.len() < 5
+        || !w.bytes().all(|c| c.is_ascii_lowercase())
+        || comum(w)
+        // Verbo e modo: "aplicar 2 g", "inalando 400 mcg", "lentamente 2 vezes".
+        || ["ar", "er", "ir", "ando", "endo", "indo", "mente"].iter().any(|f| w.ends_with(f))
+    {
+        return false;
+    }
+    let depois = &p[n + 1..];
+    let vez = tem_vez(depois);
+    // A primeira palavra da frase costuma ser o verbo: "inale 400 mcg", "pingue 2 gotas".
+    if p[n].frase && (MANDA.contains(&w) || !tem_peso(depois)) {
+        return false;
+    }
+    let (onde, contada) = lugar(p, n, vez);
+    if (tem_peso(depois) && !depois[0].corta) || (solto(depois) && vez) {
+        return vez || !matches!(onde, Lugar::Hora | Lugar::Proibido);
+    }
+    // Só com o ritmo, a palavra pode ser qualquer coisa: conta quando está ligada ao que veio antes.
+    contada || (vez && !depois[0].corta && onde == Lugar::Ligado && !onde_se_passa(p, n))
 }
 
-/// O primeiro item da receita em que outro remédio é para tomar: a posição e o nome.
+/// "No rosto e pescoço", "nos braços, pernas e tronco": é onde se passa. "No almoço e fulanol" não é.
+fn onde_se_passa(p: &[Pedaco], n: usize) -> bool {
+    let ini = (0..=n).rev().find(|k| p[*k].frase).unwrap_or(0);
+    (ini..n).rev().take_while(|k| !p[*k].limpo.starts_with(|c: char| c.is_ascii_digit())).any(|k| {
+        matches!(p[k].limpo.as_str(), "no" | "na" | "nos" | "nas")
+            && !NAO_E_NOME.contains(&p[k + 1].limpo.as_str())
+    })
+}
+
+/// A palavra é do nome de um dos itens, escrita igual ou quase?
+fn do_mesmo_nome<'a>(w: &str, mut itens: impl Iterator<Item = &'a Item>) -> bool {
+    itens.any(|i| {
+        palavras(&i.nome)
+            .iter()
+            .any(|n| n == w || (n.len() > 5 && marcas::distancia(n.as_bytes(), w.as_bytes(), 2).is_some()))
+    })
+}
+
+/* ---------- o nome do item ---------- */
+
+/// Dois remédios escritos no nome de um item só.
+pub struct Dois {
+    pub um: String,
+    pub outro: String,
+    /// Há vírgula, ponto e vírgula ou linha nova entre eles: são dois pedidos. Com "+" ou "com", pode ser uma fórmula.
+    pub separados: bool,
+}
+
+/// O nome do item leva dois remédios que o registro não conhece juntos? Quem escreve "fórmula" já disse que é uma mistura.
 #[must_use]
-pub fn na_receita(itens: &[Item], c: &Catalogo) -> Option<(usize, String)> {
-    cada(itens, c).find(|(_, a)| a.certo).map(|(n, a)| (n, a.nome))
+pub fn dois_no_nome(nome: &str, c: &Catalogo) -> Option<Dois> {
+    let p = pedacos(nome);
+    if p.iter().any(|x| marcas::MANIPULADA.contains(&x.limpo.as_str())) {
+        return None;
+    }
+    let mut antes: Vec<(String, BTreeSet<String>)> = vec![];
+    let mut n = 0;
+    while n < p.len() {
+        // Erro de escrita só no começo ou no que vem ligado: "Dipirona Medley 500 mg" é um remédio.
+        let achou = if n == 0 || separa(&p, n) { nome_ou_erro(&p, n, c) } else { nome_em(&p, n, c) };
+        let Some((k, _)) = achou.filter(|_| !de_comida(&p[n].limpo)) else {
+            n += 1;
+            continue;
+        };
+        let ini = n;
+        n += k;
+        let dito = p[ini..n].iter().map(|x| x.limpo.as_str()).collect::<Vec<_>>().join(" ");
+        let leva = leva_de(&Item { nome: dito, ..Item::default() }, c);
+        if antes.iter().any(|(_, a)| !a.is_disjoint(&leva)) {
+            continue;
+        }
+        if let Some((um, a)) = antes.first()
+            && !existe_junto(a, &leva, c)
+        {
+            // Onde acaba o de antes, pulando a ligação e o sal: ", cloridrato de tramadol".
+            let pula = |w: &str| liga(w) || de(w) || SAL.contains(&w);
+            let meio = (0..ini).rev().find(|k| !pula(&p[*k].limpo)).map_or(0, |k| k + 1);
+            return Some(Dois {
+                um: um.clone(),
+                outro: escrito(nome, &p, ini, k),
+                separados: p[meio..=ini].iter().any(|x| x.frase)
+                    || (meio > 0 && nome[p[meio - 1].fim..p[ini].ini].contains(',')),
+            });
+        }
+        antes.push((escrito(nome, &p, ini, k), leva));
+    }
+    None
 }
 
-/// A pergunta de cada remédio citado sem dizer para tomar.
+/// Começa outra coisa em `n`: depois de vírgula, de "+", de "e" ou de "com".
+fn separa(p: &[Pedaco], n: usize) -> bool {
+    n > 0 && (p[n].corta || matches!(p[n - 1].limpo.as_str(), "e" | "com" | "mais"))
+}
+
+/// A mistura está no registro, ou é um remédio do catálogo?
+fn existe_junto(a: &BTreeSet<String>, b: &BTreeSet<String>, c: &Catalogo) -> bool {
+    fn nomes<'a>(l: impl Iterator<Item = &'a str>) -> BTreeSet<String> {
+        l.flat_map(palavras).filter(|w| w != "acido" && !DO_NOME.contains(&w.as_str())).collect()
+    }
+    static JUNTOS: LazyLock<Vec<BTreeSet<String>>> =
+        LazyLock::new(|| marcas::misturas().map(|l| nomes(l.iter().copied())).collect());
+    let (a, b) = (nomes(a.iter().map(String::as_str)), nomes(b.iter().map(String::as_str)));
+    let os_dois = |l: &BTreeSet<String>| !l.is_disjoint(&a) && !l.is_disjoint(&b);
+    JUNTOS.iter().any(os_dois) || c.misturas().any(|l| os_dois(&nomes(l.iter().map(String::as_str))))
+}
+
+/// O segundo nome de um item que ninguém conhece, ou que só parece um: "Dipirona 500 mg + clonazepan 2 mg".
+#[must_use]
+pub fn estranho_no_nome(nome: &str, c: &Catalogo) -> Option<String> {
+    let p = pedacos(nome);
+    // O nome de quem descreveu a planta também vem depois do parêntese: "Silybum marianum (L.) Gaertn 90 mg".
+    let separa = |n: usize| {
+        separa(&p, n) && (!p[n].corta || nome[p[n - 1].fim..p[n].ini].contains(['+', ',', ';', '/', '\n']))
+    };
+    (1..p.len()).filter(|n| separa(*n) && nome_em(&p, *n, c).is_none()).find_map(|n| {
+        let w = p[n].limpo.as_str();
+        let depois = &p[n + 1..];
+        let medido = w.len() > 4
+            && w.bytes().all(|c| c.is_ascii_lowercase())
+            && tem_peso(depois)
+            && !depois[0].corta
+            && !marcas::registrado(w);
+        (!comum(w) && (medido || marcas::parece(w).is_some())).then(|| escrito(nome, &p, n, 1))
+    })
+}
+
+/// O que impede a receita: outro remédio no jeito de tomar de um item, ou dois separados no nome dele. A frase já diz qual.
+#[must_use]
+pub fn na_receita(itens: &[Item], c: &Catalogo) -> Option<String> {
+    let no_texto = cada(itens, c).find(|(_, a)| a.certo).map(|(n, a)| {
+        format!(
+            "Item {}: {} está no jeito de tomar de {}. Ponha cada remédio no item dele, ou tire do texto.",
+            n + 1,
+            a.nome,
+            itens[n].nome
+        )
+    });
+    no_texto.or_else(|| {
+        a_mao(itens).find_map(|(n, i)| {
+            let d = dois_no_nome(&i.nome, c).filter(|d| d.separados)?;
+            Some(format!(
+                "Item {}: há dois remédios no nome, {} e {}. Ponha cada um num item. Se é uma fórmula só, comece o nome por Fórmula.",
+                n + 1,
+                d.um,
+                d.outro
+            ))
+        })
+    })
+}
+
+/// A pergunta de cada remédio citado sem dizer para tomar, e a do nome que pode ser de dois.
 #[must_use]
 pub fn duvidas(itens: &[Item], c: &Catalogo) -> Vec<Aviso> {
-    sem_repetir(
-        cada(itens, c).filter(|(_, a)| !a.certo).map(|(n, a)| pergunta(n, &a.nome, Some(&itens[n].nome))),
-    )
+    let no_texto =
+        cada(itens, c).filter(|(_, a)| !a.certo).map(|(n, a)| pergunta(n, &a.nome, Some(&itens[n].nome)));
+    let no_nome = a_mao(itens).filter_map(|(n, i)| {
+        let d = dois_no_nome(&i.nome, c).filter(|d| !d.separados)?;
+        let id = format!("dois_no_nome:{}", palavras(&i.nome).join("-"));
+        let texto = format!(
+            "{}: há dois remédios no nome, {} e {}. Se não é um produto só, ponha cada um num item.",
+            i.nome, d.um, d.outro
+        );
+        Some(olhada(id, n, Tipo::Ritmo, texto, false))
+    });
+    sem_repetir(no_texto.chain(no_nome))
+}
+
+/// Os que a pessoa escreveu. O nome do catálogo já é o de um produto.
+fn a_mao(itens: &[Item]) -> impl Iterator<Item = (usize, &Item)> {
+    itens.iter().enumerate().filter(|(_, i)| i.medicamento_id.is_none())
 }
 
 fn cada<'a>(itens: &'a [Item], c: &'a Catalogo) -> impl Iterator<Item = (usize, Achado)> + 'a {
@@ -518,6 +745,12 @@ mod testes {
             "1/2 comprimido à noite, ao deitar, por 7 dias",
             "Aplicar fina camada na pele limpa 2 vezes ao dia",
             "Reduzir 5 mg por semana, total 30 mg",
+            "Pingue 2 gotas em cada olho de 6 em 6 horas",
+            "Inale 400 mcg de manhã e à noite",
+            "Aplicar nos braços, pernas e tronco 2 vezes ao dia",
+            "Lave com água e sabão, uma vez por dia",
+            "Via subcutânea 40 mg 1x ao dia",
+            "1 colher de sobremesa 3x/dia",
         ] {
             assert_eq!(le("Dipirona", como), (vec![], vec![]), "{como}");
         }
@@ -540,6 +773,63 @@ mod testes {
         let l = [i("Amoxicilina", "1 cápsula e dipirona 1 g de 6/6h"), i("Dipirona", "1 comprimido se dor")];
         assert!(na_receita(&l, &c).is_none());
         assert_eq!(duvidas(&l, &c).len(), 1);
-        assert_eq!(na_receita(&l[..1], &c), Some((0, "dipirona 1 g".into())));
+        assert!(na_receita(&l[..1], &c).unwrap().starts_with("Item 1: dipirona 1 g está no jeito de tomar"));
+    }
+
+    #[test]
+    fn abreviado_e_mal_escrito_tambem_sao_remedio() {
+        for (como, qual) in [
+            ("1 comprimido de 6/6h e amoxi 500 de 8/8h", "amoxi 500"),
+            ("1 comprimido de 6/6h e amoxacilina 500 mg de 8/8h", "amoxacilina 500 mg"),
+            ("1 comprimido de 6/6h, clonazepan 2 mg à noite", "clonazepan 2 mg"),
+            ("1 comprimido de 6/6h. Azitro 1x ao dia por 3 dias", "Azitro"),
+            ("1 comprimido ao dia e omeprazol 20 em jejum", "omeprazol 20"),
+        ] {
+            assert_eq!(le("Dipirona", como), (vec![qual.to_owned()], vec![]), "{como}");
+        }
+        assert_eq!(le("Amoxicilina 500 mg", "Tomar a amoxacilina 500 mg de 8/8h"), (vec![], vec![]));
+        for (como, qual) in [
+            ("1 comprimido de 6/6h e fulanol de 8/8h", "fulanol"),
+            ("1 comprimido de 6/6h e fulanol 20 de 8/8h", "fulanol 20"),
+            ("Fulanol 30 mg à noite", "Fulanol 30 mg"),
+            ("1 comprimido no almoço e fulanol de 8/8h", "fulanol"),
+            ("1 comprimido ao dia e 20 gotas de fulanol", "fulanol"),
+            ("1 comprimido ao dia e clonazepan", "clonazepan"),
+        ] {
+            assert_eq!(le("Dipirona", como), (vec![], vec![qual.to_owned()]), "{como}");
+        }
+    }
+
+    #[test]
+    fn dois_remedios_no_nome() {
+        let c = crate::avisos::testes::de_verdade();
+        let ve = |n: &str| dois_no_nome(n, &c).map(|d| (d.um, d.outro, d.separados));
+        for (nome, outro, separados) in [
+            ("Dipirona 500 mg, amoxacilina 500 mg", "amoxacilina 500 mg", true),
+            ("Dipirona 500 mg; amoxi 500", "amoxi 500", true),
+            ("Dipirona 500 mg, cloridrato de tramadol 50 mg", "cloridrato de tramadol 50 mg", true),
+            ("Dipirona 500 mg\nRivotril 2 mg", "Rivotril 2 mg", true),
+            ("Dipirona 500 mg + clonazepan 2 mg", "clonazepan 2 mg", false),
+            ("Dipirona e amoxicilina", "amoxicilina", false),
+        ] {
+            let (_, o, s) = ve(nome).unwrap_or_else(|| panic!("{nome}"));
+            assert_eq!((o.as_str(), s), (outro, separados), "{nome}");
+        }
+        for nome in [
+            "Dipirona 500 mg",
+            "Dipirona (Novalgina) 1 g",
+            "Losartana 50 mg + hidroclorotiazida 12,5 mg",
+            "Amoxicilina 875 mg, clavulanato 125 mg",
+            "Dipirona, cafeína e orfenadrina",
+            "Carbonato de cálcio 500 mg + vitamina D 400 UI",
+            "Fórmula: dipirona 300 mg, amoxicilina 200 mg",
+            "Amoxicilina 250 mg/5 ml, suspensão oral 150 ml",
+            "Insulina NPH 100 UI/ml, Humulin N",
+        ] {
+            assert_eq!(ve(nome), None, "{nome}");
+        }
+        assert!(estranho_no_nome("Dipirona 500 mg + clonazepan 2 mg", &c).is_some());
+        assert!(estranho_no_nome("Dipirona 500 mg + fulanol 30 mg", &c).is_some());
+        assert!(estranho_no_nome("Losartana 50 mg + hidroclorotiazida 12,5 mg", &c).is_none());
     }
 }

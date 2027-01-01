@@ -7,6 +7,7 @@ use axum::{
     http::{HeaderMap, Method, header, request::Parts},
 };
 use sha2::{Digest, Sha256};
+use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
 use crate::{
@@ -15,6 +16,7 @@ use crate::{
     medidas::Marca,
     modulos::{self, Ajustes},
     permissao::Permissoes,
+    prova::{FALTA_PROVA, falta_prova},
 };
 
 pub const COOKIE: &str = "silvea_sessao";
@@ -33,6 +35,8 @@ pub struct Sessao {
     /// A profissão de quem atende, só em clínica de duas ou mais. Vazia, a pessoa usa o que a clínica tem.
     pub area: Option<&'static str>,
     pub permissoes: Permissoes,
+    /// O que é dela e fica fechado até ela provar que é ela. Vazio, não falta nada.
+    pub presas: Permissoes,
     pub resumo_token: [u8; 32],
     /// Outra pessoa deu a senha com que ela entrou, e ela ainda não escolheu a própria.
     pub senha_provisoria: bool,
@@ -51,20 +55,45 @@ struct Linha {
     conselho: Option<String>,
     areas: Vec<String>,
     senha_provisoria: bool,
+    falta_prova: bool,
 }
+
+/// O prontuário, de qualquer lado que se chegue a ele: ler, escrever, assinar e checar. Permissão clínica nova entra
+/// aqui, e toda rota que a cobra passa a pedir a prova junto.
+pub const CLINICAS: Permissoes = Permissoes::de(&[
+    Permissao::VerProntuario,
+    Permissao::EditarProntuario,
+    Permissao::Prescrever,
+    Permissao::ChecarInfusao,
+]);
 
 impl Sessao {
     /// # Errors
-    /// `SemAcesso` quando a pessoa não tem a permissão.
+    /// `SemAcesso` quando a pessoa não tem a permissão, e `prove_que_e_voce` quando tem e falta dizer que é ela.
     pub fn exige(&self, p: Permissao) -> Resposta<()> {
-        if self.permissoes.tem(p) { Ok(()) } else { Err(Erro::SemAcesso) }
+        if self.permissoes.tem(p) {
+            Ok(())
+        } else if self.presas.tem(p) {
+            Err(falta_prova())
+        } else {
+            Err(Erro::SemAcesso)
+        }
     }
     /// Id do profissional, para quem escreve no prontuário ou assina.
     ///
     /// # Errors
-    /// `SemAcesso` quando a pessoa não atende.
+    /// `SemAcesso` quando a pessoa não atende, e `prove_que_e_voce` quando falta dizer que é ela.
     pub fn exige_profissional(&self) -> Resposta<Uuid> {
-        self.profissional.ok_or(Erro::SemAcesso)
+        if self.presas == Permissoes::default() {
+            self.profissional.ok_or(Erro::SemAcesso)
+        } else {
+            Err(falta_prova())
+        }
+    }
+    /// Tudo o que é dela, com o que espera a prova: é o que a tela mostra no menu.
+    #[must_use]
+    pub const fn todas(&self) -> Permissoes {
+        Permissoes(self.permissoes.0 | self.presas.0)
     }
     /// Quem escreve no prontuário e a enfermagem: alergia, vacina, sinais, peso e triagem.
     ///
@@ -72,7 +101,7 @@ impl Sessao {
     /// `SemAcesso` quando a pessoa não cuida de ninguém.
     pub fn exige_cuidado(&self) -> Resposta<()> {
         let p = Permissao::ChecarInfusao;
-        self.exige(if self.permissoes.tem(p) { p } else { Permissao::EditarProntuario })
+        self.exige(if self.todas().tem(p) { p } else { Permissao::EditarProntuario })
     }
     /// Este módulo funciona para esta pessoa? A tela e as rotas perguntam aqui.
     #[must_use]
@@ -131,20 +160,21 @@ impl App {
         }
         let epoca = self.epoca();
         let mut tx = self.tx_da_clinica(clinica.id).await?;
-        let l = sqlx::query_as::<_, Linha>(
+        let l = sqlx::query_as::<_, Linha>(AssertSqlSafe(format!(
             // Anota a visita de cinco em cinco minutos. A cada leitura, os pedidos juntos de quem acabou de
             // abrir a tela esperariam um pelo outro para escrever na mesma linha.
             "with v as (update sessoes set vista_em = now() \
                         where token_hash = $1 and vista_em < now() - interval '5 minutes') \
              select s.usuario_id, u.nome, u.email, u.cargo, u.permissoes_mais, u.permissoes_menos, \
                     p.id as profissional_id, p.area as area_dita, coalesce(f.conselho, p.conselho) as conselho, \
-                    coalesce((select c.areas from clinica_areas c where c.clinica_id = s.clinica_id), '{}') as areas, \
-                    exists (select from senhas_provisorias x where x.usuario_id = u.id) as senha_provisoria \
+                    coalesce((select c.areas from clinica_areas c where c.clinica_id = s.clinica_id), '{{}}') as areas, \
+                    exists (select from senhas_provisorias x where x.usuario_id = u.id) as senha_provisoria, \
+                    exists ({FALTA_PROVA} and usuario_id = u.id) as falta_prova \
              from sessoes s join usuarios u on u.clinica_id = s.clinica_id and u.id = s.usuario_id and u.ativo \
              left join profissionais p on p.clinica_id = u.clinica_id and p.usuario_id = u.id and p.ativo \
              left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id \
              where s.token_hash = $1 and s.expira_em > now()",
-        )
+        )))
         .bind(resumo.as_slice())
         .fetch_optional(&mut *tx)
         .await?
@@ -152,12 +182,11 @@ impl App {
         tx.commit().await?;
         let area = (l.profissional_id.is_some() && areas::da_clinica(&l.areas).len() > 1)
             .then(|| areas::da_pessoa(l.area_dita.as_deref(), l.conselho.as_deref(), &l.areas).id);
+        let todas = l.cargo.permissoes(l.permissoes_mais, l.permissoes_menos, l.profissional_id.is_some());
+        let presas = if l.falta_prova { Permissoes(todas.0 & CLINICAS.0) } else { Permissoes::default() };
         let s = Arc::new(Sessao {
-            permissoes: l.cargo.permissoes(
-                l.permissoes_mais,
-                l.permissoes_menos,
-                l.profissional_id.is_some(),
-            ),
+            permissoes: Permissoes(todas.0 & !presas.0),
+            presas,
             clinica,
             usuario: l.usuario_id,
             nome: l.nome,

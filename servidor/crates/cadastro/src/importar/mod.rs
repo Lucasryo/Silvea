@@ -8,7 +8,7 @@ mod trabalho;
 use axum::{
     Json,
     body::Body,
-    extract::{Query, State},
+    extract::State,
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -43,6 +43,7 @@ fn pode(s: &Sessao) -> Resposta<()> {
 #[derive(Deserialize)]
 pub struct Envio {
     id: Option<Uuid>,
+    #[serde(default)]
     tipo: String,
     nome: Option<String>,
 }
@@ -50,7 +51,7 @@ pub struct Envio {
 pub async fn envia(
     State(app): State<App>,
     Quem(s): Quem,
-    Query(e): Query<Envio>,
+    Busca(e): Busca<Envio>,
     corpo: Body,
 ) -> Resposta<(StatusCode, Json<Value>)> {
     pode(&s)?;
@@ -188,6 +189,17 @@ async fn detalhe(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
     .await?;
     let mut r = i.resumo();
     let lista = campos(&i.tipo);
+    if i.tipo == "pacientes" {
+        // Só quantos: o que é de cada um está na ficha, para quem atende conferir.
+        r["com_alergia"] = sqlx::query_scalar::<_, i64>(
+            "select (select count(*) from importacao_linhas where importacao_id = $1 and situacao = 'nova' and dados ? 'alergias') \
+                  + (select count(distinct paciente_id) from alergias where trazida_de = $1)",
+        )
+        .bind(id)
+        .fetch_one(&mut **tx)
+        .await?
+        .into();
+    }
     r["colunas"] = json!(i.colunas.0);
     r["contas"] = contas;
     r["campos"] = lista
@@ -403,10 +415,9 @@ pub async fn confere(
     if ditos.iter().any(|d| !lista.iter().any(|c| c.campo.id == *d)) {
         return Err(Erro::invalido("colunas_erradas", "Há uma coluna com um campo que não existe."));
     }
-    let quantos = ditos.len();
     ditos.sort_unstable();
-    ditos.dedup();
-    if ditos.len() != quantos {
+    // Duas colunas de alergia, ou de remédio, se juntam na mesma ficha. Nos outros campos, uma apagaria a outra.
+    if ditos.windows(2).any(|d| d[0] == d[1] && !matches!(d[0], "alergias" | "remedios")) {
         return Err(Erro::invalido("coluna_repetida", "Duas colunas estão com o mesmo campo. Deixe só uma."));
     }
     if let Some(f) = lista.iter().find(|c| c.obrigatorio && !ditos.contains(&c.campo.id)) {
@@ -444,6 +455,9 @@ pub enum Outras {
 pub struct Confirmar {
     versao: i32,
     outras: Option<Outras>,
+    /// As colunas com `cuidado` que a pessoa disse que podem ficar de fora, pela posição no arquivo.
+    #[serde(default)]
+    fora: Vec<usize>,
 }
 
 /// Nome igual não diz se é a mesma pessoa: quem traz a planilha diz. A mesma fica de fora, e a ficha dela não muda.
@@ -491,6 +505,21 @@ pub async fn confirma(
     let mut tx = app.tx(&s).await?;
     vira(&mut tx, id, c.versao, &["conferida"], "entrando").await?;
     separa_mesmo_nome(&mut tx, id, c.outras).await?;
+    let J(colunas): J<Vec<Achada>> = sqlx::query_scalar("select colunas from importacoes where id = $1")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    // Alergia, remédio em uso e convênio não somem calados: sem um sim, a planilha inteira espera.
+    if let Some((_, a)) = colunas
+        .iter()
+        .enumerate()
+        .find(|(i, a)| a.campo.is_none() && a.cuidado.is_some() && !c.fora.contains(i))
+    {
+        let m =
+            format!("A coluna \"{}\" não vai entrar. Diga o que ela é, ou que pode ficar de fora.", a.nome);
+        return Err(Erro::conflito("coluna_sem_resposta", m));
+    }
+    let de_fora = colunas.iter().filter(|a| a.campo.is_none() && !a.exemplos.is_empty()).count();
     // Quem confirma é quem responde: é o nome dela que fica no histórico e em cada horário marcado.
     let novas: i64 = sqlx::query_scalar(
         "with i as (update importacoes set confirmada_em = now(), criada_por = $2 where id = $1) \
@@ -507,7 +536,7 @@ pub async fn confirma(
         acao: "importou",
         alvo: "importacao",
         id,
-        detalhe: json!({ "linhas": novas }),
+        detalhe: json!({ "linhas": novas, "colunas_de_fora": de_fora }),
         avisa: None,
     };
     registra(&mut tx, &s, m).await?;

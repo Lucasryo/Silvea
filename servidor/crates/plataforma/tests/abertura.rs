@@ -899,6 +899,21 @@ async fn o_que_se_diz_antes_de_pagar_fica_guardado(dono: PgPool) {
     let c = json!({ "email": "lia@certo.exemplo", "senha": "uma frase bem comprida" });
     let (st, v) = pede("PUT", "/assinatura/email", Some(c)).await;
     assert_eq!(st, S::OK, "{v}");
+    // Senha errada aqui tranca cada vez por mais tempo, como em toda tela de quem já está dentro.
+    let errada = json!({ "email": "lia@outro.exemplo", "senha": "não é esta frase" });
+    let erra = async || codigo(&pede("PUT", "/assinatura/email", Some(errada.clone())).await.1).to_owned();
+    assert_eq!(erra().await, "senha_errada");
+    let mut esperas = vec![];
+    for _ in 0..2 {
+        sqlx::query("update entradas set erros = 4, presa_ate = null where erros > 0")
+            .execute(&b.dono)
+            .await
+            .unwrap();
+        erra().await;
+        let q = "select extract(epoch from presa_ate - em)::int8 from entradas where presa_ate is not null";
+        esperas.push(sqlx::query_scalar::<_, i64>(q).fetch_one(&b.dono).await.unwrap());
+    }
+    assert_eq!(esperas, [60, 300]);
     // O resto continua esperando o pagamento.
     let (st, _) = pede(
         "POST",

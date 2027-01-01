@@ -29,8 +29,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("usuario", "mudou_acesso", "Cargo ou acesso mudado", Forte, PESSOAS)
         .fica(&["A pessoa precisa entrar de novo."]),
     Acao::nova("usuario", "mudou_nome", "Nome da pessoa", Leve, PESSOAS),
-    Acao::nova("modulo", "mudou_modulo", "Módulo ligado ou desligado", Leve, CONFIGURA)
-        .fica(&["O que foi feito com o módulo ligado continua guardado."]),
+    Acao::nova("modulo", "mudou_modulo", "Recurso ligado ou desligado", Leve, CONFIGURA)
+        .fica(&["O que foi feito com o recurso ligado continua guardado."]),
 ];
 
 const TABELAS: &[Tabela] = &[
@@ -46,7 +46,7 @@ const TABELAS: &[Tabela] = &[
         ],
     )
     .frase(da_pessoa),
-    Tabela::nova("modulos_clinica", "o módulo", &[]).frase(do_modulo),
+    Tabela::nova("modulos_clinica", "o recurso", &[]).frase(do_modulo),
     Tabela::nova(
         "clinicas",
         "a clínica",
@@ -233,7 +233,7 @@ async fn depende(tx: &mut Tx, clinica: Uuid, p: &Plano) -> nucleo::Resposta<Opti
         (toca && estado(&ficam, m) != "desligado" && estado(&ficam, baixo) == "desligado").then(|| {
             Barra::nova(
                 format!("{} precisa de {} ligado.", m.nome, baixo.nome),
-                Some(NoLugar::novo("Ver os módulos", "abrir_modulos", None)),
+                Some(NoLugar::novo("Ver os recursos", "abrir_modulos", None)),
             )
         })
     }))

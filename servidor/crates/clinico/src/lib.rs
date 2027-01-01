@@ -5,6 +5,7 @@ mod arcada;
 pub mod assinar;
 mod atendimentos;
 pub mod avisos;
+mod bate;
 mod boca;
 mod catalogo;
 pub mod cita;
@@ -22,6 +23,7 @@ mod marcas;
 mod pacientes;
 pub mod papel;
 mod receitas;
+mod relido;
 pub mod resumo;
 mod ritmo;
 mod selo;
@@ -46,6 +48,8 @@ pub fn rotas() -> Router<App> {
         .route("/atendimentos/{id}/papel", get(papel::atendimento))
         .route("/atendimentos/{id}/selo", get(selo::ve))
         .route("/atendimentos/{id}/adendos", post(atendimentos::adendo))
+        .route("/atendimentos/{id}/relido", get(relido::ve))
+        .route("/atendimentos/{id}/alergias-de-outro", post(relido::nao_e_da_pessoa))
         .route("/pacientes/papel", get(ficha::vazia))
         .route("/pacientes/{id}/papel", get(ficha::do_paciente))
         .route("/atendimentos/{id}/mover", get(engano::ve).post(engano::move_de_paciente))

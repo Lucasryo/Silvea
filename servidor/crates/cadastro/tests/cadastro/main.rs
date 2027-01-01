@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
 mod arquivos;
+mod de_quem_e;
 mod fichas;
 mod fuso;
 mod importar;

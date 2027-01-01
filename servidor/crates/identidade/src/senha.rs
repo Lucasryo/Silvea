@@ -77,7 +77,10 @@ pub async fn pin(State(app): State<App>, Quem(s): Quem, Corpo(c): Corpo<NovoPin>
         l.grava(&mut tx, &novo).await?;
     }
     auditoria::registra(&mut tx, &s, "trocou_pin", "usuario", Some(s.usuario), None).await?;
+    // Com o PIN novo acaba o que esperava a prova, e o prontuário abre.
+    publica(&mut tx, s.clinica.id, "sessao", s.usuario, 0).await?;
     tx.commit().await?;
+    app.esquece_pessoa(s.clinica.id, s.usuario).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

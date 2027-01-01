@@ -483,7 +483,7 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         // O que mexeram na conta dela e ela ainda não leu.
         "avisos": e.avisos,
         "clinica": &*s.clinica,
-        "permissoes": s.permissoes.nomes(),
+        "permissoes": s.todas().nomes(),
         "modulos": ligados,
         "area": area.id,
         "areas": da_casa,

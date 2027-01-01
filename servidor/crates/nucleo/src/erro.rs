@@ -96,6 +96,10 @@ pub fn espera_de_gente(segundos: i64) -> String {
     }
 }
 
+/// Quem já assinou continua com a ficha. Dito igual na tela e no desfazer.
+pub(crate) const FICHA_TEM_DONA: &str = "Esta ficha já escreveu no prontuário e não muda de conta. Para outra pessoa, crie uma \
+     ficha nova. Se é a mesma pessoa em outra conta, ela confirma antes, na conta de hoje, que vai trocar.";
+
 impl IntoResponse for Erro {
     fn into_response(self) -> Response {
         let (status, codigo, mensagem) = match &self {
@@ -111,7 +115,7 @@ impl IntoResponse for Erro {
                 "Escolha a sua senha para continuar. A de agora foi dada por outra pessoa.".into(),
             ),
             Self::ModuloDesligado => {
-                (StatusCode::FORBIDDEN, "modulo_desligado", "A clínica não usa este módulo.".into())
+                (StatusCode::FORBIDDEN, "modulo_desligado", "A clínica não usa este recurso.".into())
             }
             Self::NaoEncontrado => (StatusCode::NOT_FOUND, "nao_encontrado", "Isto não existe mais.".into()),
             Self::VersaoAntiga => (
@@ -179,6 +183,20 @@ impl IntoResponse for Erro {
                 StatusCode::CONFLICT,
                 "paciente_faleceu",
                 "Esta ficha tem óbito registrado e fica só para leitura.".into(),
+            ),
+            // A ficha de quem atende é de uma conta só, e o registro, de uma ficha só. Vale para a tela, o lote e o desfazer.
+            Self::Banco(sqlx::Error::Database(e)) if e.constraint() == Some("ficha_tem_dona") => {
+                (StatusCode::CONFLICT, "ficha_tem_dona", FICHA_TEM_DONA.into())
+            }
+            Self::Banco(sqlx::Error::Database(e)) if e.constraint() == Some("registro_de_outra_ficha") => (
+                StatusCode::CONFLICT,
+                "registro_repetido",
+                "Este registro já é de outra ficha desta clínica. Se a pessoa voltou a atender, religue a ficha dela.".into(),
+            ),
+            Self::Banco(sqlx::Error::Database(e)) if e.constraint() == Some("assina_quem_esta_na_ficha") => (
+                StatusCode::CONFLICT,
+                "ficha_mudou",
+                "A ficha de quem atende mudou de conta. Entre de novo antes de assinar.".into(),
             ),
             // Letra que o banco não guarda, como a nula, ou data fora do calendário: o erro é do que veio.
             Self::Banco(sqlx::Error::Database(e))

@@ -485,6 +485,7 @@ async fn depois_do_prazo_a_receita_retida_so_sai_no_papel(dono: PgPool) {
     let itens = || {
         let mut caneta = med(2);
         (caneta["medicamento_id"], caneta["nome"]) = (Value::Null, json!("Semaglutida 1 mg"));
+        caneta["unidade"] = json!("aplicação");
         json!([med(2), med(1), caneta, med(3)])
     };
 
@@ -742,7 +743,7 @@ async fn lote_nao_assina_remedio_no_jeito_de_tomar_de_outro(dono: PgPool) {
     let m = mesa(dono).await;
     let com = |t: &str| {
         let mut i = med(2);
-        i["instrucao"] = json!(t);
+        (i["vezes"], i["instrucao"]) = (json!(3), json!(t));
         json!([i])
     };
     let ruim = m.receita(com("1 comprimido de 8 em 8 horas e amoxicilina 500 mg à noite")).await;
@@ -770,4 +771,108 @@ async fn lote_nao_assina_remedio_no_jeito_de_tomar_de_outro(dono: PgPool) {
     );
     let (_, fila) = m.pede(Profissional, "GET", "/para-assinar", Value::Null).await;
     assert_eq!(fila["itens"].as_array().map(Vec::len), Some(2), "as duas continuam esperando: {fila}");
+}
+
+/// A alergia escrita na evolução segura também no lote, e a frase diz qual é e o que fazer.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn lote_nao_assina_com_alergia_do_texto_fora_da_ficha(dono: PgPool) {
+    let m = mesa(dono).await;
+    let paciente = m.b.casas[0].paciente;
+    let (_, a) = m.pede(Profissional, "POST", "/atendimentos", json!({ "paciente_id": paciente })).await;
+    let rota = format!("/atendimentos/{}", a["id"].as_str().unwrap());
+    let texto = json!({ "versao": a["versao"], "texto": "Dor lombar. Refere alergia a dipirona." });
+    assert_eq!(m.pede(Profissional, "PUT", &format!("{rota}/rascunho"), texto).await.0, 200);
+    let c = json!({ "paciente_id": paciente, "atendimento_id": a["id"], "itens": [med(2)] });
+    let (st, r) = m.pede(Profissional, "POST", "/receitas", c).await;
+    assert_eq!(st, 201, "{r}");
+    let lote = json!({ "pin": "2468", "itens": [{ "tipo": "receita", "id": r["id"], "versao": 1 }] });
+    let (_, v) = m.pede(Profissional, "POST", "/assinar-lote", lote.clone()).await;
+    let e = &v["itens"][0]["erro"];
+    assert_eq!(e["codigo"], "alergia_no_texto", "{v}");
+    assert!(e["mensagem"].as_str().unwrap().contains("alergia a Dipirona"), "{v}");
+    let (st, _) = m
+        .pede(Profissional, "POST", &format!("{rota}/alergias-de-outro"), json!({ "substancia": "Dipirona" }))
+        .await;
+    assert_eq!(st, 204);
+    let (_, v) = m.pede(Profissional, "POST", "/assinar-lote", lote).await;
+    assert_eq!(v["itens"][0]["assinado"], true, "{v}");
+}
+
+/// O que ficou em rascunho num registro do paciente errado leva o nome da pessoa errada: não se assina por nenhum caminho.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn rascunho_do_paciente_errado_nao_se_assina(dono: PgPool) {
+    let m = mesa(dono).await;
+    let paciente = m.b.casas[0].paciente;
+    let (st, a) = m.pede(Profissional, "POST", "/atendimentos", json!({ "paciente_id": paciente })).await;
+    assert_eq!(st, 201, "{a}");
+    let rota = format!("/atendimentos/{}", a["id"].as_str().unwrap());
+    let texto = json!({ "versao": a["versao"], "texto": "Dor lombar." });
+    let (_, v) = m.pede(Profissional, "PUT", &format!("{rota}/rascunho"), texto).await;
+    let c = json!({ "paciente_id": paciente, "atendimento_id": a["id"], "itens": [med(2)] });
+    let (st, r) = m.pede(Profissional, "POST", "/receitas", c).await;
+    assert_eq!(st, 201, "{r}");
+    let (_, l) = m.pede(Profissional, "GET", "/documentos/modelos", Value::Null).await;
+    let modelo = l["itens"].as_array().unwrap().iter().find(|m| m["tipo"] == "atestado").unwrap();
+    let campos =
+        json!({ "hora de chegada": "09:00", "hora de saída": "09:40", "dias de afastamento": "dois dias" });
+    let c = json!({ "paciente_id": paciente, "atendimento_id": a["id"], "modelo_id": modelo["id"], "campos": campos });
+    let (st, d) = m.pede(Profissional, "POST", "/documentos", c).await;
+    assert_eq!(st, 201, "{d}");
+    let (st, e) = m
+        .pede(
+            Profissional,
+            "POST",
+            &format!("{rota}/encerrar"),
+            json!({ "versao": v["versao"], "pin": "2468" }),
+        )
+        .await;
+    assert_eq!(st, 200, "{e}");
+    let c = json!({ "versao": e["versao"], "pin": "2468", "motivo": "Era a irmã" });
+    let (st, v) = m.pede(Profissional, "POST", &format!("{rota}/engano"), c).await;
+    assert_eq!(st, 200, "{v}");
+
+    let (st, v) = m.assina(&r, "2468").await;
+    assert_eq!((st, &v["erro"]["codigo"]), (409, &json!("paciente_errado")), "{v}");
+    let emitir = format!("/documentos/{}/emitir", d["id"].as_str().unwrap());
+    let (st, v) = m.pede(Profissional, "POST", &emitir, json!({ "versao": 1, "pin": "2468" })).await;
+    assert_eq!((st, &v["erro"]["codigo"]), (409, &json!("paciente_errado")), "{v}");
+    let itens =
+        [("receita", &r), ("documento", &d)].map(|(t, v)| json!({ "tipo": t, "id": v["id"], "versao": 1 }));
+    let (st, v) =
+        m.pede(Profissional, "POST", "/assinar-lote", json!({ "pin": "2468", "itens": itens })).await;
+    assert_eq!(st, 200, "{v}");
+    for i in v["itens"].as_array().unwrap() {
+        assert_eq!((&i["assinado"], &i["erro"]["codigo"]), (&json!(false), &json!("paciente_errado")), "{v}");
+    }
+    let (_, fila) = m.pede(Profissional, "GET", "/para-assinar", Value::Null).await;
+    assert_eq!(fila["itens"], json!([]), "não fica esperando o que não se assina");
+}
+
+/// Cancelado não sai em PDF limpo pela rota da folha. O arquivo de quando valia continua em `/papeis/{id}`.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn cancelado_nao_sai_em_papel_limpo(dono: PgPool) {
+    let m = mesa(dono).await;
+    let (_, l) = m.pede(Profissional, "GET", "/documentos/modelos", Value::Null).await;
+    let modelo = l["itens"].as_array().unwrap().iter().find(|m| m["tipo"] == "atestado").unwrap();
+    let campos =
+        json!({ "hora de chegada": "09:00", "hora de saída": "09:40", "dias de afastamento": "dois dias" });
+    let c = json!({ "paciente_id": m.b.casas[0].paciente, "modelo_id": modelo["id"], "campos": campos });
+    let (_, d) = m.pede(Profissional, "POST", "/documentos", c).await;
+    let r = m.receita(json!([med(2)])).await;
+    assert_eq!(m.assina(&r, "2468").await.0, 200);
+    let [rd, rr] =
+        [("documentos", &d), ("receitas", &r)].map(|(t, v)| format!("/{t}/{}", v["id"].as_str().unwrap()));
+    assert_eq!(
+        m.pede(Profissional, "POST", &format!("{rd}/emitir"), json!({ "versao": 1, "pin": "2468" })).await.0,
+        200
+    );
+    for (rota, codigo) in [(rd, "cancelado"), (rr, "cancelada")] {
+        let (_, v) = m.pede(Profissional, "GET", &rota, Value::Null).await;
+        let papel = format!("{rota}/papel");
+        assert_eq!(m.baixa(0, Profissional, &papel).await.0, 200);
+        let c = json!({ "versao": v["versao"], "pin": "2468", "motivo": "Troquei a dose" });
+        assert_eq!(m.pede(Profissional, "POST", &format!("{rota}/cancelar"), c).await.0, 200);
+        let (st, v) = m.pede(Profissional, "GET", &papel, Value::Null).await;
+        assert_eq!((st, &v["erro"]["codigo"]), (409, &json!(codigo)), "{rota}");
+    }
 }

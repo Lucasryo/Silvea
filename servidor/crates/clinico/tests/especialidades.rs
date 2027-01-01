@@ -371,6 +371,10 @@ async fn folha_da_versao_seguinte_abre_nesta(dono: PgPool) {
     let (st, papel) = b.papel(0, Enfermagem, &rota(&f, "/papel")).await;
     assert_eq!(st, StatusCode::OK, "{papel}");
     assert!(papel.contains("Outra") && papel.contains("Na pele do braço"), "{papel}");
+    assert!(
+        papel.contains("ninguém perguntou"),
+        "sem alergia na ficha, o papel diz se alguém perguntou: {papel}"
+    );
     let (st, v) = checa(&b, &f, json!({ "item_id": Uuid::from_u128(1), "tipo": "feito" })).await;
     assert_eq!(st, StatusCode::CREATED, "{v}");
 }
@@ -568,4 +572,18 @@ async fn remedio_na_observacao_da_infusao_pede_confirmacao(dono: PgPool) {
         let (st, r) = medica(&b, "POST", &rota(&f, "/assinar"), json!({ "versao": 1, "pin": "2468" })).await;
         assert_eq!(st, if quantos == 0 { StatusCode::OK } else { StatusCode::CONFLICT }, "{r}");
     }
+}
+
+/// A folha suspensa não sai como se valesse: a prescrição pedida de novo traz a suspensão escrita.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn infusao_suspensa_nao_sai_limpa(dono: PgPool) {
+    let b = ligada(dono).await;
+    let f = assinada(&b, json!([bolsa(1, "Paracetamol")])).await;
+    let papel = rota(&f, "/papel");
+    let (_, antes) = b.papel(0, Profissional, &papel).await;
+    assert!(!antes.contains("Reagiu mal"), "{antes}");
+    let c = json!({ "versao": f["versao"], "pin": "2468", "motivo": "Reagiu mal" });
+    let (st, v) = medica(&b, "POST", &rota(&f, "/suspender"), c).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert!(b.papel(0, Profissional, &papel).await.1.contains("Reagiu mal"));
 }

@@ -269,8 +269,10 @@ pub async fn assina(State(app): State<App>, b: Batida, Corpo(e): Corpo<Assinatur
     let (mut tx, l) = b.para(&app, &[Assunto::Documento]).await?;
     let e = e.confere()?;
     let (situacao, texto, emitido, antes, assinou_em, agora): ParaAssinar = sqlx::query_as(
-        "select situacao, texto, resumo_hash, paciente_assinatura, paciente_assinou_em, now() from documentos \
-         where id = $1 and situacao in ('emitido', 'aguarda_paciente', 'assinado') for update",
+        "select situacao, texto, resumo_hash, paciente_assinatura, paciente_assinou_em, now() from documentos d \
+         where id = $1 and situacao in ('emitido', 'aguarda_paciente', 'assinado') \
+             and not exists (select from atendimentos t where t.id = d.atendimento_id and t.enganado_em is not null) \
+         for update",
     )
     .bind(l.assunto_id)
     .fetch_optional(&mut *tx)

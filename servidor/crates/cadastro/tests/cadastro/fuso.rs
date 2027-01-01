@@ -56,6 +56,25 @@ async fn trocar_a_hora_guarda_o_combinado(dono: PgPool) {
     .execute(&b.dono)
     .await
     .unwrap();
+    // A vaga que abriu às 9h continua sendo a das 9h: senão quem a recebe por mensagem aceita uma hora que não existe.
+    sqlx::query(
+        "insert into vagas_abertas (clinica_id, id, profissional_id, inicio, fim, compromisso_id, situacao) \
+         select clinica_id, gen_random_uuid(), profissional_id, inicio, fim, id, case when inicio = '2099-03-02T13:00Z' then 'fechada' else 'aberta' end \
+         from compromissos where clinica_id = $1",
+    )
+    .bind(c.id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let vagas = async || -> Vec<String> {
+        sqlx::query_scalar(
+            "select to_char(inicio at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' ' || situacao from vagas_abertas \
+             where fim - inicio = interval '30 minutes' order by situacao, inicio",
+        )
+        .fetch_all(&b.dono)
+        .await
+        .unwrap()
+    };
     let cartas: i64 = sqlx::query_scalar("select count(*) from mensagens").fetch_one(&b.dono).await.unwrap();
 
     let (st, v) = b.pede(0, G, "GET", "/clinica/fuso", None).await;
@@ -71,6 +90,11 @@ async fn trocar_a_hora_guarda_o_combinado(dono: PgPool) {
     .await
     .unwrap();
     assert_eq!(quando, ["2020-03-02 12:00", "2099-03-02 13:00", "2099-03-02 14:00", "2099-03-02 15:00"]);
+    // A que passou fica onde estava. A fechada anda junto, senão toma o lugar da vizinha.
+    assert_eq!(
+        vagas().await,
+        ["2020-03-02 12:00 aberta", "2099-03-02 13:00 aberta", "2099-03-02 14:00 fechada"]
+    );
     let depois: i64 = sqlx::query_scalar("select count(*) from mensagens").fetch_one(&b.dono).await.unwrap();
     assert_eq!(cartas, depois, "para o paciente nada mudou");
 
@@ -86,6 +110,7 @@ async fn trocar_a_hora_guarda_o_combinado(dono: PgPool) {
         .await
         .unwrap();
     assert_eq!(n, 1);
+    assert_eq!(vagas().await[1], "2099-03-02 12:00 aberta");
 
     assert_eq!(
         erro(&b, G, "PUT", "/clinica/fuso", Some(json!({ "fuso": "Europe/Lisbon" }))).await,
@@ -180,4 +205,15 @@ async fn a_clinica_nasce_com_feriados_e_na_hora_certa(dono: PgPool) {
     .unwrap();
     assert_eq!((faltam, tortos), (0, 0));
     assert!((1..=2).contains(&natal), "{natal}");
+    // Ponto facultativo não é feriado: quem fecha no Carnaval e em Corpus Christi é a clínica.
+    let por_ano: Vec<(i32, i64, bool)> = sqlx::query_as(
+        "select a, count(*), bool_or(f.nome ~* 'carnaval|corpus|cinzas') from generate_series(2026, 2040) a, feriados_nacionais(a) f group by a",
+    )
+    .fetch_all(&dono)
+    .await
+    .unwrap();
+    assert!(
+        por_ano.len() == 15 && por_ano.iter().all(|(_, n, facultativo)| *n == 10 && !facultativo),
+        "{por_ano:?}"
+    );
 }

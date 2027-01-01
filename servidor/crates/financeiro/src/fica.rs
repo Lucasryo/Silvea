@@ -87,8 +87,7 @@ pub async fn antes_de_devolver(
         "select r.id as recibo, r.ano || '/' || lpad(r.numero::text, 5, '0') as recibo_numero, n.id as nota, \
                 n.situacao as nota_situacao, coalesce(n.numero_nfse, n.numero::text) as nota_numero \
          from (select 1) u \
-         left join lateral (select r.* from recibo_lancamentos x join recibos r on r.id = x.recibo_id \
-           where x.lancamento_id = $1 and x.vale limit 1) r on true \
+         left join recibos r on r.id = recibo_deste($1) \
          left join lateral (select n.* from nota_lancamentos x join notas n on n.id = x.nota_id \
            where x.lancamento_id = $1 and x.vale limit 1) n on true",
     )

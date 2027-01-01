@@ -137,6 +137,18 @@ fn acha(id: &str) -> Option<&'static Regra> {
     REGRAS.iter().find(|r| r.id == id)
 }
 
+/// Quantas vezes passou do limite, em degraus: três, dez, trinta, cem. Entre um degrau e outro é o mesmo problema com outro
+/// número; subir um degrau é piorar, e quem já tinha visto fica sabendo.
+#[must_use]
+pub fn grau(quanto: i64, limite: i64) -> i16 {
+    let (mut g, mut degrau) = (0, 3);
+    while g < 12 && quanto >= limite.max(1).saturating_mul(degrau) {
+        g += 1;
+        degrau = if g % 2 == 1 { degrau / 3 * 10 } else { degrau * 3 };
+    }
+    g
+}
+
 /// O que a equipe mudou nas regras.
 #[derive(Default)]
 pub struct Regras(HashMap<String, Mudou>);
@@ -176,7 +188,11 @@ impl Regras {
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Sinal {
     pub regra: &'static str,
+    /// De quem é, ou qual problema, quando a regra junta vários. Problema novo tem chave nova, e avisa por si.
     pub chave: String,
+    /// O quanto passou do limite. Ver [`grau`].
+    #[serde(skip)]
+    pub grau: i16,
     pub nivel: &'static str,
     pub titulo: String,
     pub texto: String,
@@ -188,6 +204,7 @@ pub fn sinal(regra: &'static str, titulo: impl Into<String>, texto: impl Into<St
     Sinal {
         regra,
         chave: String::new(),
+        grau: 0,
         nivel: acha(regra).map_or("olhar", |r| r.nivel),
         titulo: titulo.into(),
         texto: texto.into(),
@@ -219,7 +236,8 @@ fn do_erro(e: &DoErro, r: &Regras) -> Option<Sinal> {
     } else {
         return None;
     };
-    Some(Sinal { chave: e.id.to_string(), erro_id: Some(e.id), ..sinal(regra, titulo, em) })
+    let grau = if regra == "erro_disparou" { grau(e.agora, r.limite(regra)) } else { 0 };
+    Some(Sinal { chave: e.id.to_string(), erro_id: Some(e.id), grau, ..sinal(regra, titulo, em) })
 }
 
 /// Tudo o que dispara agora, já sem as regras desligadas, o mais grave primeiro.
@@ -262,11 +280,14 @@ async fn sinais(tx: &mut Tx, f: &Foto, r: &Regras) -> Resposta<Vec<Sinal>> {
     .fetch_one(&mut **tx)
     .await?;
     if tentativas >= r.limite("entradas_recusadas") {
-        v.push(sinal(
-            "entradas_recusadas",
-            "Muita senha errada em pouco tempo",
-            format!("{tentativas} entradas recusadas em 15 minutos. Em Segurança está de onde vieram."),
-        ));
+        v.push(Sinal {
+            grau: grau(tentativas, r.limite("entradas_recusadas")),
+            ..sinal(
+                "entradas_recusadas",
+                "Muita senha errada em pouco tempo",
+                format!("{tentativas} entradas recusadas em 15 minutos. Em Segurança está de onde vieram."),
+            )
+        });
     }
     let mudos: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
         "select id, nome, ultimo_erro from plataforma_canais where ativo and falhas >= 3 order by nome",
@@ -286,11 +307,14 @@ async fn sinais(tx: &mut Tx, f: &Foto, r: &Regras) -> Resposta<Vec<Sinal>> {
     }));
     let gasto = crate::medidas::meta(tx).await?.gasto_por_cento();
     if gasto >= r.limite("meta") {
-        v.push(sinal(
-            "meta",
-            format!("{gasto}% da folga de 30 dias já foi gasta"),
-            "Quando ela acaba, o melhor é segurar novidade e cuidar do que falha.",
-        ));
+        v.push(Sinal {
+            grau: i16::from(gasto >= 100),
+            ..sinal(
+                "meta",
+                format!("{gasto}% da folga de 30 dias já foi gasta"),
+                "Quando ela acaba, o melhor é segurar novidade e cuidar do que falha.",
+            )
+        });
     }
     v.extend(crate::chegada::paradas(tx, r.limite("clinica_parou")).await?);
     v.extend(crate::assinatura::sinais(tx).await?);
@@ -330,7 +354,7 @@ pub async fn confere(casa: &Casa) -> Resposta<()> {
         // Fechou há pouco e voltou: é o mesmo, não outro.
         let reabriu = sqlx::query(
             "update plataforma_incidentes set fechou_em = null, avisou_fechou = null, visto_em = now(), texto = $3, \
-               viu_em = null, viu_por = null, lembrou_em = null, lembrou_vezes = 0, versao = versao + 1 \
+               grau = greatest(grau, $4), viu_em = null, viu_por = null, lembrou_em = null, lembrou_vezes = 0, versao = versao + 1 \
              where id = (select id from plataforma_incidentes where regra = $1 and chave = $2 and fechou_em > now() - interval '30 minutes' \
                 order by abriu_em desc limit 1) \
                and not exists (select 1 from plataforma_incidentes where regra = $1 and chave = $2 and fechou_em is null)",
@@ -338,6 +362,7 @@ pub async fn confere(casa: &Casa) -> Resposta<()> {
         .bind(s.regra)
         .bind(&s.chave)
         .bind(&s.texto)
+        .bind(s.grau)
         .execute(&mut *tx)
         .await?
         .rows_affected();
@@ -345,9 +370,10 @@ pub async fn confere(casa: &Casa) -> Resposta<()> {
             continue;
         }
         sqlx::query(
-            "insert into plataforma_incidentes as i (id, regra, chave, nivel, titulo, texto, recurso, erro_id) \
-             values ($1, $2, $3, $4, left($5, 200), left($6, 1000), $7, $8) \
-             on conflict (regra, chave) where fechou_em is null do update set visto_em = now(), texto = excluded.texto, titulo = excluded.titulo",
+            "insert into plataforma_incidentes as i (id, regra, chave, nivel, titulo, texto, recurso, erro_id, grau) \
+             values ($1, $2, $3, $4, left($5, 200), left($6, 1000), $7, $8, $9) \
+             on conflict (regra, chave) where fechou_em is null do update set visto_em = now(), texto = excluded.texto, \
+               titulo = excluded.titulo, grau = greatest(i.grau, excluded.grau)",
         )
         .bind(novo_id())
         .bind(s.regra)
@@ -357,6 +383,7 @@ pub async fn confere(casa: &Casa) -> Resposta<()> {
         .bind(&s.texto)
         .bind(&s.recurso)
         .bind(s.erro_id)
+        .bind(s.grau)
         .execute(&mut *tx)
         .await?;
     }
@@ -370,8 +397,20 @@ pub async fn confere(casa: &Casa) -> Resposta<()> {
     .await?;
     // Quem está calado não fala, nem gasta o lembrete: ele sai quando o silêncio acabar.
     let calados: Vec<&str> = REGRAS.iter().map(|x| x.id).filter(|id| r.silenciada(id, f.agora)).collect();
+    // Piorou depois do que se avisou ou do que alguém disse que viu: é notícia de novo. Quem ainda não viu e acabou de ser
+    // avisado não recebe um aviso por minuto enquanto o número sobe.
+    sqlx::query(
+        "update plataforma_incidentes set avisou_abriu = null, viu_em = null, viu_por = null, lembrou_em = null, \
+           lembrou_vezes = 0, versao = versao + 1 \
+         where fechou_em is null and regra <> 'manual' and regra <> all($1) and grau > grau_avisado \
+           and (viu_em is not null or greatest(avisou_abriu, lembrou_em) < now() - interval '30 minutes')",
+    )
+    .bind(&calados)
+    .execute(&mut *tx)
+    .await?;
     let novos: Vec<(Uuid, bool, bool)> = sqlx::query_as(
         "update plataforma_incidentes set avisou_abriu = case when fechou_em is null then now() else avisou_abriu end, \
+           grau_avisado = grau, \
            avisou_fechou = case when fechou_em is not null then now() end \
          where regra <> 'manual' and ((fechou_em is null and avisou_abriu is null) \
            or (fechou_em is not null and avisou_fechou is null and avisou_abriu is not null)) \
@@ -385,7 +424,7 @@ pub async fn confere(casa: &Casa) -> Resposta<()> {
     canais::enfileira(&mut tx, "fechou", &quais(true)).await?;
     // O grave que ninguém viu insiste, e a cada vez espera mais. Visto, só lembra de meio em meio dia que continua.
     let lembra: Vec<Uuid> = sqlx::query_scalar(
-        "update plataforma_incidentes set lembrou_em = now(), lembrou_vezes = lembrou_vezes + 1 \
+        "update plataforma_incidentes set lembrou_em = now(), lembrou_vezes = lembrou_vezes + 1, grau_avisado = grau \
          where fechou_em is null and nivel = 'mal' and regra <> 'manual' and regra <> all($1) \
            and greatest(avisou_abriu, lembrou_em, viu_em) < now() - case when viu_em is not null then interval '12 hours' \
              else least(interval '30 minutes' * 2 ^ least(lembrou_vezes, 3), interval '4 hours') end returning id",
@@ -598,6 +637,7 @@ pub async fn muda(
            assumido_em = case $4 when true then now() when false then null else assumido_em end, \
            assumido_por = case $4 when true then $5 when false then null else assumido_por end, \
            viu_em = case when $7 or $4 then coalesce(viu_em, now()) else viu_em end, \
+           grau_avisado = case when $7 or $4 then grau else grau_avisado end, \
            viu_por = case when $7 or $4 then coalesce(viu_por, $5) else viu_por end \
          where id = $1 and versao = $2 returning titulo",
     )

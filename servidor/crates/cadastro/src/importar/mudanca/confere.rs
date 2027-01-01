@@ -21,6 +21,8 @@ use super::{
 };
 
 const LOTE: i64 = 500;
+/// Letras de uma leva. Linha comprida vem com menos companhia: quinhentas das maiores não cabem na memória.
+pub const LOTE_LETRAS: i64 = 8 << 20;
 
 /// Como a linha sai da conferência.
 struct Sai {
@@ -45,11 +47,14 @@ pub async fn lote(tx: &mut Tx, c: &Clinica, m: &Mudanca, p: &Parte) -> Resposta<
     }
     // Pela ordem, e não pela situação: conferir de novo passa por todas outra vez, sem ninguém ter de limpar antes.
     let l: Vec<(i32, J<Vec<String>>)> = sqlx::query_as(
-        "select n, celulas from importacao_linhas where importacao_id = $1 and n > $2 order by n limit $3",
+        "select n, celulas from (select n, celulas, sum(octet_length(celulas::text)) over (order by n rows between unbounded preceding and 1 preceding) as antes \
+             from (select n, celulas from importacao_linhas where importacao_id = $1 and n > $2 order by n limit $3) x) y \
+         where coalesce(antes, 0) < $4 order by n",
     )
     .bind(p.id)
     .bind(p.passou)
     .bind(LOTE)
+    .bind(LOTE_LETRAS)
     .fetch_all(&mut **tx)
     .await?;
     let Some(ultima) = l.last().map(|l| l.0) else { return Ok(0) };

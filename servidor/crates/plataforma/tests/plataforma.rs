@@ -414,6 +414,7 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "aviso_falhou",
             "aviso_resolvido",
             "avisos_na_vez",
+            "cancela_espera_de_pin",
             // Em que passo a clínica parou, para a carta cair na tela certa. Responde só o nome do passo.
             "carta_da_chegada",
             "chegada_das_clinicas",
@@ -429,9 +430,12 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "correio_sela",
             // O e-mail errado na compra: troca o de quem comprou, nunca o de quem atende. Responde só o endereço de antes.
             "corrige_email",
+            "esperas_de_pin",
             "estado_da_replica",
             // Tira do desfazer o que passou do prazo. Responde só quantos.
             "esvazia_passos",
+            // Fecha na agenda os feriados nacionais do ano que virou. Responde só quantas clínicas ficaram sem.
+            "feriados_de_cada_ano",
             "filas_das_clinicas",
             "guarda_acessos",
             "ia_das_clinicas",
@@ -1348,4 +1352,103 @@ async fn o_que_a_pagina_de_privacidade_diz_que_some_some_sozinho(dono: PgPool) {
     .await
     .unwrap();
     assert_eq!(ficou, (1, 1));
+}
+
+/// O ano vira, e a agenda de cada clínica já tem os feriados nacionais do ano seguinte. O que ela reabriu continua aberto.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn todo_ano_comeca_com_os_feriados_fechados(dono: PgPool) {
+    apoio::poe_relogio(&dono).await;
+    let b = banca(dono).await;
+    let fecha = async || plataforma::feriados_ja(&b.app).await.unwrap();
+    // De uma casa: quantos dias por ano, e se o Natal de cada ano está fechado.
+    let dias = async |casa: usize| -> Vec<(i32, i64, bool)> {
+        sqlx::query_as(
+            "select extract(year from f.dia)::int, count(b.id), bool_or(f.nome = 'Natal' and b.id is not null) from feriados f \
+             left join bloqueios b on b.clinica_id = f.clinica_id and b.inicio = f.dia::timestamp at time zone 'America/Sao_Paulo' \
+               and b.fim - b.inicio = interval '1 day' \
+             where f.clinica_id = $1 group by 1 order by 1",
+        )
+        .bind(b.casas[casa].id)
+        .fetch_all(&b.dono)
+        .await
+        .unwrap()
+    };
+    let roda = async |sql: &str| {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql.replace("{c}", &b.casas[0].id.to_string())))
+            .execute(&b.dono)
+            .await
+            .unwrap()
+    };
+    b.acerta("2027-12-01 10:00").await;
+    // Antes de o sistema fechar sozinho, a casa 0 tinha tirado o Tiradentes, e escrito o Natal do jeito dela.
+    roda(
+        "insert into auditoria (clinica_id, id, acao, alvo, alvo_id) values ('{c}', gen_random_uuid(), 'tirou_feriado', 'bloqueio', \
+           md5('feriado/{c}/2028-04-21')::uuid); \
+         insert into feriados (clinica_id, dia, nome) values ('{c}', '2027-12-25', 'Recesso')",
+    )
+    .await;
+    fecha().await;
+    assert_eq!(dias(0).await, [(2027, 0, false), (2028, 9, true)]);
+    assert_eq!(dias(1).await, [(2027, 1, true), (2028, 10, true)]);
+    // A casa 0 resolve atender no Dia do Trabalho. Passa a hora, passa o ano, e o dia continua aberto.
+    roda(
+        "delete from feriados where clinica_id = '{c}' and dia = '2028-05-01'; \
+          delete from bloqueios where clinica_id = '{c}' and id = md5('feriado/{c}/2028-05-01')::uuid",
+    )
+    .await;
+    fecha().await;
+    assert_eq!(dias(0).await[1].1, 8);
+    b.acerta("2027-12-31 23:30").await;
+    fecha().await;
+    assert_eq!(dias(0).await.len(), 2, "em Greenwich já virou, na clínica ainda não");
+    b.acerta("2028-01-01 00:10").await;
+    fecha().await;
+    assert_eq!(dias(0).await, [(2027, 0, false), (2028, 8, true), (2029, 10, true)]);
+    assert_eq!(dias(1).await, [(2027, 1, true), (2028, 10, true), (2029, 10, true)]);
+    // Uma clínica que não deixa gravar não tira os feriados das outras, e a tarefa diz que falhou.
+    b.acerta("2029-01-01 00:10").await;
+    roda(
+        "create function trava_prova() returns trigger language plpgsql as $$ begin \
+           if new.clinica_id = '{c}' then raise exception 'não'; end if; return new; end $$; \
+         create trigger trava_prova before insert on feriados for each row execute function trava_prova()",
+    )
+    .await;
+    assert!(plataforma::feriados_ja(&b.app).await.is_err());
+    assert_eq!((dias(0).await.len(), dias(1).await.len()), (3, 4));
+    roda("drop trigger trava_prova on feriados").await;
+    fecha().await;
+    assert_eq!(dias(0).await.len(), 4);
+}
+
+/// Dois anos é o prazo que a Silvea promete para desfazer. A limpeza de cada hora não tira nada que ainda valha.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_desfazer_dura_dois_anos(dono: PgPool) {
+    let b = banca(dono).await;
+    let (casa, quem) = (b.casas[0].id, b.casas[0].pessoas[&Cargo::Gerencia].id);
+    let passo = |ha: &str| {
+        format!(
+            "(lpad(to_hex((extract(epoch from now() - interval '{ha}') * 1000)::bigint), 12, '0') || '0000' || '8' || repeat('0', 15))::uuid"
+        )
+    };
+    for ha in ["3 months", "1 year", "2 years -1 day", "2 years 1 day"] {
+        let id = passo(ha);
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "begin; set local session_replication_role = replica; \
+             insert into passos (clinica_id, id, usuario_id, quando, acao, alvo) values ('{casa}', {id}, '{quem}', now() - interval '{ha}', 'mudou', 'sala'); \
+             insert into passo_linhas (clinica_id, passo_id, tabela, chave, primeira, antes, depois) values ('{casa}', {id}, 'salas', gen_random_uuid()::text, true, '{{}}', '{{}}'); commit"
+        )))
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    }
+    plataforma::limpa_ja(&b.app).await.unwrap();
+    let ficaram: Vec<String> = sqlx::query_scalar(
+        "select to_char(p.quando, 'YYYY-MM-DD') = any(select to_char(now() - i, 'YYYY-MM-DD') from unnest(array[interval '3 months', \
+           interval '1 year', interval '2 years -1 day']) i) || ' ' || exists (select from passo_linhas l where l.passo_id = p.id) \
+         from passos p order by p.id",
+    )
+    .fetch_all(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!(ficaram, ["false false", "true true", "true true", "true true"]);
 }

@@ -863,3 +863,110 @@ async fn o_registro_de_conselho_espera_gente_conferir(dono: PgPool) {
     let outra = format!("/plataforma/registros-de-conselho/{}/{prof}", b.casas[1].id);
     assert_eq!(pede(&b, &c, "POST", &outra, diz("111111", true)).await.0, S::NOT_FOUND);
 }
+
+/// Quem perdeu o PIN e espera aparece no painel, só com nome, cargo e registro. A Silvea para a espera, e a conta sai de todo lugar.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_silvea_ve_e_para_a_espera_de_um_pin(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let casa = &b.casas[0];
+    let medica = casa.pessoas[&Cargo::Profissional].id;
+    sqlx::query("insert into provas_pendentes (clinica_id, usuario_id, dada_por, libera_em) values ($1, $2, $3, now() + interval '72 hours')")
+        .bind(casa.id).bind(medica).bind(casa.pessoas[&Cargo::Gerencia].id).execute(&b.dono).await.unwrap();
+    let lista = async || pede(&b, &c, "GET", "/plataforma/esperas", None).await.1["itens"].clone();
+    let l = lista().await;
+    assert_eq!(l.as_array().unwrap().len(), 1, "{l}");
+    assert_eq!(
+        (&l[0]["id"], &l[0]["clinica_id"], &l[0]["cargo"], &l[0]["por"]),
+        (&json!(medica), &json!(casa.id), &json!("Profissional"), &json!("Gerencia")),
+        "{l}"
+    );
+    let rota = |casa: uuid::Uuid| format!("/plataforma/esperas/{casa}/{medica}/cancelar");
+    assert_eq!(pede(&b, &c, "POST", &rota(b.casas[1].id), None).await.0, S::CONFLICT, "só na clínica dela");
+    sqlx::query("update plataforma_usuarios set papel = 'leitura'").execute(&b.dono).await.unwrap();
+    assert_eq!(pede(&b, &c, "POST", &rota(casa.id), None).await.0, S::FORBIDDEN, "quem só lê não para");
+    sqlx::query("update plataforma_usuarios set papel = 'dono'").execute(&b.dono).await.unwrap();
+    assert_eq!(lista().await.as_array().unwrap().len(), 1);
+
+    assert_eq!(pede(&b, &c, "POST", &rota(casa.id), None).await.0, S::NO_CONTENT);
+    assert_eq!(lista().await, json!([]));
+    assert_eq!(pede(&b, &c, "POST", &rota(casa.id), None).await.0, S::CONFLICT, "já parou");
+    let (falta, telas, avisos, historia): (bool, i64, i64, i64) = sqlx::query_as(
+        "select exists (select from provas_pendentes where usuario_id = $1 and libera_em is null), \
+           (select count(*) from sessoes where usuario_id = $1), \
+           (select count(*) from avisos_da_conta where usuario_id = $1 and tipo = 'espera_cancelada'), \
+           (select count(*) from auditoria where alvo_id = $1 and acao = 'cancelou_espera')",
+    )
+    .bind(medica)
+    .fetch_one(&b.dono)
+    .await
+    .unwrap();
+    assert_eq!((falta, telas, avisos, historia), (true, 0, 1, 1), "a prova continua faltando");
+}
+
+/// "Já vi" vale para o que se viu. O mesmo problema com outro número continua calado; piorou, ou apareceu outro, avisa.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_ja_viu_sabe_quando_piora(dono: PgPool) {
+    let b = banca(dono).await;
+    contrata(&b).await;
+    let c = entra(&b).await;
+    let (_, _, mut chega) = canal(&b, &c).await;
+    let confere = async || plataforma::confere_ja(&b.app).await.unwrap();
+    let vigia = async |achou: &str| {
+        sqlx::query(
+            "insert into plataforma_marcas (nome, quando, certo, detalhe, numero) values ('vigia', now(), false, $1, 86) \
+             on conflict (nome) do update set quando = now(), detalhe = excluded.detalhe",
+        )
+        .bind(achou)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        confere().await;
+    };
+    let falhas = async |quantas: i32| {
+        sqlx::query(
+            "insert into plataforma_pulsos (servidor, minuto, versao, pedidos, falhas, recusas, lentos, p95_ms, banco_ms, telas, vagas_livres, conexoes, conexoes_livres) \
+               values ('prova', date_trunc('minute', now()), 'v1', 1000, $1, 0, 0, 1, 1, 1, 1, 1, 1) \
+             on conflict (servidor, minuto) do update set falhas = excluded.falhas",
+        )
+        .bind(quantas)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        confere().await;
+    };
+    let ja_vi = async || {
+        let l = pede(&b, &c, "GET", "/plataforma/incidentes", None).await.1;
+        for i in l["itens"].as_array().unwrap().iter().filter(|i| i["fechou_em"].is_null()) {
+            let rota = format!("/plataforma/incidentes/{}", i["id"].as_str().unwrap());
+            let v = json!({ "versao": i["versao"], "vi": true });
+            assert_eq!(pede(&b, &c, "PATCH", &rota, Some(v)).await.0, S::NO_CONTENT);
+        }
+    };
+    vigia("disco com 86% em uso").await;
+    assert!(chega.recv().await.unwrap().contains("86%"));
+    ja_vi().await;
+    vigia("disco com 87% em uso").await;
+    assert!(chega.try_recv().is_err(), "o mesmo, com outro número");
+    vigia("disco com 87% em uso; o https não responde").await;
+    let t = chega.recv().await.unwrap();
+    assert!(t.contains("o https não responde") && !t.contains("disco com"), "{t}");
+    ja_vi().await;
+
+    falhas(20).await;
+    assert!(chega.recv().await.unwrap().contains("20 de"));
+    falhas(25).await;
+    assert!(chega.try_recv().is_err());
+    ja_vi().await;
+    falhas(28).await;
+    assert!(chega.try_recv().is_err(), "a mesma ordem de grandeza");
+    falhas(600).await;
+    assert!(chega.recv().await.unwrap().contains("600 de"), "de 3% para 60%");
+    falhas(700).await;
+    assert!(chega.try_recv().is_err(), "uma vez por degrau");
+    ja_vi().await;
+    falhas(20).await;
+    falhas(650).await;
+    assert!(chega.try_recv().is_err(), "melhorou e voltou ao que já se viu");
+}

@@ -44,6 +44,7 @@ use Permissao as P;
 pub const VAI: &[(&str, P)] = &[
     ("adendos", P::VerProntuario),
     ("alergias", P::VerProntuario),
+    ("alergias_de_outro", P::VerProntuario),
     ("alimentos_da_clinica", P::VerProntuario),
     ("anexos", P::VerProntuario),
     ("animais", P::VerFichaPaciente),
@@ -475,7 +476,7 @@ fn da_profissao(tabela: &str, minha: &str, outra: &DeOutra) -> Option<String> {
         "tratamentos" | "casa_programas" | "casa_modelos" => {
             format!("(x.area is null or x.area = '{minha}')")
         }
-        "adendos" => em("x.atendimento_id", "atendimentos")?,
+        "adendos" | "alergias_de_outro" => em("x.atendimento_id", "atendimentos")?,
         "guias" => format!(
             "(x.producao_id in (select x.id from producao x where {0}) or x.compromisso_id in (select x.id from compromissos x where {0}))",
             de("x.profissional_id")

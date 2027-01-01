@@ -24,6 +24,7 @@ const DICAS: &[&str] = &[
     "registro",
     "ensaio",
     "papel",
+    "guia",
     "caixa",
     "equipe",
     "dois_passos",
@@ -54,14 +55,20 @@ async fn chegada(tx: &mut Tx) -> Resposta<Option<Chegada>> {
     .await?)
 }
 
-/// O que já aconteceu. Cada pergunta para na primeira linha que acha, e as contas param em poucas.
+/// O que já aconteceu. `guia_de` é o convênio da primeira guia que espera, e some quando a clínica já tratou de uma.
+/// Cada pergunta para na primeira linha que acha, e as contas param em poucas.
 async fn fatos(tx: &mut Tx, s: &Sessao) -> Resposta<J<Value>> {
     Ok(sqlx::query_scalar(
         "select jsonb_build_object( \
            'marcou', exists (select from compromissos where situacao <> 'cancelado'), \
            'encerradas', (select count(*) from (select from atendimentos where situacao = 'encerrado' limit 5) x), \
            'receitou', exists (select from receitas where situacao = 'assinada' and profissional_id = $2), \
-           'papel_completo', (select nullif(trim(k.endereco), '') is not null and nullif(trim(k.cnpj), '') is not null from clinicas k where k.id = $3), \
+           'papel_completo', (select nullif(trim(k.endereco), '') is not null and coalesce(nullif(trim(k.cnpj), ''), f.cpf) is not null \
+               from clinicas k left join clinica_ficha f on f.clinica_id = k.id where k.id = $3), \
+           'guia_de', case when $5 and not exists (select from guias where digitada_em is not null) \
+               and not exists (select from producao where convenio_id is not null and entrega_id is not null) \
+             then (select p.convenio_id from producao p where p.convenio_id is not null and p.situacao = 'aguarda' \
+               and p.lancamento_id is null and p.parte_de is null order by p.dia, p.id limit 1) end, \
            'recebeu_hoje', $4 and exists (select from lancamentos where tipo = 'entrada' and situacao = 'confirmado' \
                and dia = (now() at time zone c.fuso)::date and confirmado_em > now() - interval '1 day'), \
            'fechou', exists (select from auditoria where acao = 'conferiu_gaveta'), \
@@ -78,6 +85,7 @@ async fn fatos(tx: &mut Tx, s: &Sessao) -> Resposta<J<Value>> {
     .bind(s.profissional)
     .bind(s.clinica.id)
     .bind(s.permissoes.tem(P::ReceberNoBalcao) || s.permissoes.tem(P::VerFinanceiro))
+    .bind([P::ReceberNoBalcao, P::GerenciarLotesTiss, P::EditarFinanceiro].iter().any(|x| s.permissoes.tem(*x)))
     .fetch_one(&mut **tx)
     .await?)
 }

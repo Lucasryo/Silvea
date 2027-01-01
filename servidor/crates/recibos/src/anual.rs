@@ -69,8 +69,7 @@ async fn busca(tx: &mut Tx, s: &Sessao, paciente: Uuid, ano: i32) -> Resposta<(D
          from lancamentos l \
          cross join lateral (select coalesce(sum(x.valor), 0)::bigint as voltou from lancamentos x \
                              where x.estorno_de = l.id and x.situacao = 'confirmado') v \
-         left join recibo_lancamentos k on k.lancamento_id = l.id and k.vale \
-         left join recibos r on r.id = k.recibo_id \
+         left join recibos r on r.id = recibo_deste(l.id) \
          left join compromissos c on c.id = l.compromisso_id \
          left join profissionais d on d.id = coalesce((select x.profissional_id from producao x \
              where x.lancamento_id = case when l.parte_de is null then l.id else l.parte_de end order by x.id limit 1), c.profissional_id) \

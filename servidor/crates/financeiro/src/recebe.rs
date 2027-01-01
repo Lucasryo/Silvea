@@ -1,6 +1,8 @@
 //! O dinheiro que a pessoa entrega no balcão: numa conta só ou em várias juntas, inteiro, a menos ou a mais. O que falta
 //! nunca some e nunca se cobra em dobro: fica numa conta aberta, ligada à que entrou. O que sobra é crédito da pessoa.
 
+use std::collections::HashSet;
+
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     App, Erro, Resposta, Sessao, auditoria,
@@ -39,8 +41,11 @@ pub struct Receber {
     /// Atendimentos já lançados que o dinheiro cobre.
     #[serde(default)]
     feitos: Vec<Uuid>,
-    /// Quantas cobranças e recebimentos deste horário a tela mostrava (`abertas` e `recebidas` com `daqui`).
+    /// Quantas cobranças e recebimentos deste horário a tela mostrava (`abertas` e `recebidas` com `daqui`). Num horário,
+    /// obrigatório.
     vistos: Option<i64>,
+    /// O dia em que o dinheiro entrou, quando não foi hoje. Só com `forma`.
+    dia: Option<Dia>,
     /// Contas que já estavam abertas e que este dinheiro paga, da que vence antes para a que vence depois.
     #[serde(default)]
     contas: Vec<Aberta>,
@@ -68,14 +73,14 @@ async fn ninguem_mexeu(tx: &mut Tx, compromisso: Uuid, vistos: i64) -> Resposta<
     .bind(compromisso)
     .fetch_one(&mut **tx)
     .await?;
-    if ha == vistos {
-        Ok(())
-    } else {
-        Err(Erro::conflito(
-            "balcao_mudou",
-            "O dinheiro deste horário mudou enquanto você olhava. Confira antes de receber.",
-        ))
-    }
+    if ha == vistos { Ok(()) } else { Err(mudou()) }
+}
+
+fn mudou() -> Erro {
+    Erro::conflito(
+        "balcao_mudou",
+        "O dinheiro deste horário mudou enquanto você olhava. Confira antes de receber.",
+    )
 }
 
 /// O Pix desta visita que já entrou no caixa pelo extrato, sem ninguém dizer de quem era: mesmo valor, com o nome da
@@ -132,6 +137,9 @@ pub async fn na_visita(
     Corpo(r): Corpo<Receber>,
 ) -> Volta {
     let (mut r, entrou) = confere(&s, r)?;
+    let vistos = r.vistos.ok_or_else(|| {
+        Erro::invalido("falta_vistos", "Esta tela está velha. Atualize a página e receba de novo.")
+    })?;
     let id = r.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
     // Trava antes de olhar: dois balcões juntos, ou o celular da pessoa no mesmo instante, não cobram duas vezes.
@@ -144,16 +152,14 @@ pub async fn na_visita(
     if let Some(ja) = ja_feito(&mut tx, &s, id, &r.contas, Some(compromisso)).await? {
         return Ok((StatusCode::OK, Json(ja)));
     }
-    let feitos = soma_dos_feitos(&mut tx, paciente, &r.feitos).await?;
     // Só procura no extrato o que diz qual atendimento paga, e paga inteiro: sem isso, seria palpite sobre dinheiro.
     let pix = entrou.as_ref().is_some_and(Confirmar::e_pix) && !r.feitos.is_empty() && r.contas.is_empty();
     if pix && let Some(l) = ja_do_extrato(&mut tx, compromisso, r.valor, &r.feitos).await? {
         let l = caixa::le(&mut tx, &s.clinica.fuso, l).await?;
         return Ok((StatusCode::OK, Json(credito::com_o_resto(&mut tx, &l).await?)));
     }
-    if let Some(v) = r.vistos {
-        ninguem_mexeu(&mut tx, compromisso, v).await?;
-    }
+    ninguem_mexeu(&mut tx, compromisso, vistos).await?;
+    let feitos = soma_dos_feitos(&mut tx, paciente, &r.feitos).await?;
     if pix
         && feitos == r.valor
         && let Some((l, dia)) = do_extrato(&mut tx, &s.clinica.fuso, compromisso, r.valor).await?
@@ -268,7 +274,8 @@ fn confere(s: &Sessao, mut r: Receber) -> Resposta<(Receber, Option<Confirmar>)>
         return Err(Erro::invalido("contas_misturadas", "Receba a outra cobrança sozinha."));
     }
     r.descricao = texto(r.descricao, 200, "Descrição")?.filter(|d| d.chars().count() >= 2);
-    let entrou = r.forma.take().map(|forma| Confirmar { versao: 1, forma, taxa: r.taxa, valor: None });
+    let entrou =
+        r.forma.take().map(|forma| Confirmar { versao: 1, forma, taxa: r.taxa, valor: None, dia: r.dia });
     if let Some(c) = &entrou {
         c.confere()?;
     } else if r.contas.len() > 1 || (r.contas.len() == 1 && (r.visita == Some(true) || !r.feitos.is_empty()))
@@ -302,18 +309,24 @@ async fn ja_feito(
     Ok(Some(credito::com_o_resto(tx, &l).await?))
 }
 
+/// Quanto valem os atendimentos pedidos. Um que já se pagou recusa o pedido: a pessoa não paga o mesmo duas vezes.
 async fn soma_dos_feitos(tx: &mut Tx, paciente: Uuid, feitos: &[Uuid]) -> Resposta<i64> {
     if feitos.is_empty() {
         return Ok(0);
     }
-    Ok(sqlx::query_scalar(
-        "select coalesce(sum(valor), 0)::bigint from producao where id = any($1) and paciente_id = $2 \
+    let (soma, livres): (i64, i64) = sqlx::query_as(
+        "select coalesce(sum(valor), 0)::bigint, count(*) from producao where id = any($1) and paciente_id = $2 \
            and lancamento_id is null and situacao in ('aguarda','glosa')",
     )
     .bind(feitos)
     .bind(paciente)
     .fetch_one(&mut **tx)
-    .await?)
+    .await?;
+    if livres == i64::try_from(feitos.iter().collect::<HashSet<_>>().len()).unwrap_or(0) {
+        Ok(soma)
+    } else {
+        Err(mudou())
+    }
 }
 
 /// As contas abertas que o dinheiro paga, presas e conferidas, da mais antiga para a mais nova.
@@ -421,7 +434,8 @@ async fn segue(
     let taxas = reparte(taxa, r.valor, &valores);
     for (&(id, versao, valor), taxa) in pagas.iter().zip(taxas) {
         let l = caixa::le(&mut tx, &s.clinica.fuso, id).await?;
-        let certo = Confirmar { versao, forma: c.forma.clone(), taxa: Some(taxa), valor: Some(valor) };
+        let certo =
+            Confirmar { versao, forma: c.forma.clone(), taxa: Some(taxa), valor: Some(valor), dia: c.dia };
         credito::quita(&mut tx, s, &l, &certo).await?;
     }
     if !r.contas.is_empty() {

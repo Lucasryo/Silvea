@@ -1019,3 +1019,41 @@ async fn clinica_so_para_leitura_nao_fecha_o_papel_do_paciente(dono: PgPool) {
     let (st, v, _) = b.celular(&mut link, "POST", "/p/chegada", json!({})).await;
     assert_eq!((st, &v["erro"]["codigo"]), (StatusCode::CONFLICT, &json!("agora_nao")), "{v}");
 }
+
+/// O termo leva o nome de quem não é dono dele: com a página já aberta no celular, também não se assina mais.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn termo_do_paciente_errado_nao_recebe_assinatura(dono: PgPool) {
+    let b = banca(dono).await;
+    let d = b.termo().await;
+    let id = uuid(&d["id"]);
+    let atendimento = uuid::Uuid::now_v7();
+    sqlx::query(
+        "insert into atendimentos (clinica_id, id, paciente_id, profissional_id) \
+         select clinica_id, $2, paciente_id, profissional_id from documentos where id = $1",
+    )
+    .bind(id)
+    .bind(atendimento)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    // O papel emitido não muda por nenhuma rota: sem os gatilhos, só para montar o caso.
+    let mut c = b.dono.acquire().await.unwrap();
+    let mut roda = async |sql: &'static str| sqlx::query(sql).execute(&mut *c).await.unwrap();
+    roda("set session_replication_role = replica").await;
+    roda("update documentos set atendimento_id = (select id from atendimentos)").await;
+    let (mut cel, _) = b.aberto(Profissional, "documento", id).await;
+    roda(
+        "update atendimentos set enganado_em = now(), enganado_motivo = 'Era a irmã', \
+             enganado_por = (select criado_por from documentos)",
+    )
+    .await;
+    roda("set session_replication_role = origin").await;
+    let r = b.celular(&mut cel, "POST", "/p/documento/assinar", json!({ "nome": "Nair Coelho" })).await;
+    assert_ne!(r.0, StatusCode::OK, "{}", r.1);
+    let corpo = json!({ "assunto": "documento", "assunto_id": id });
+    let r = b.pede(0, Profissional, "POST", "/links", Some(corpo)).await;
+    assert_eq!(codigo(&r), (409, "sem_link"));
+    let situacao: String =
+        sqlx::query_scalar("select situacao from documentos").fetch_one(&b.dono).await.unwrap();
+    assert_eq!(situacao, "aguarda_paciente");
+}

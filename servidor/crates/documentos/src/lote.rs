@@ -44,19 +44,22 @@ pub async fn fila(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>
     s.exige(Permissao::Prescrever)?;
     let eu = s.exige_profissional()?;
     let mut tx = app.tx(&s).await?;
-    // O nome do que está dentro ajuda a reconhecer o papel sem abrir. Rascunho vazio não é para assinar.
+    // O nome do que está dentro ajuda a reconhecer o papel sem abrir. Rascunho vazio não é para assinar, nem o de
+    // atendimento marcado como paciente errado.
     let itens: Vec<Value> = sqlx::query_scalar(
         "with f as ( \
            select 'receita' as tipo, id, paciente_id, criada_em as quando, versao, case when cuidado then 'Prescrição' else 'Receita' end as titulo, \
              (select string_agg(i.x->>'nome', ', ' order by i.n) from jsonb_array_elements(itens) with ordinality i(x, n) \
                where i.n <= 3) as dentro \
              from receitas where situacao = 'rascunho' and profissional_id = $1 and itens <> '[]' \
+               and not exists (select from atendimentos t where t.id = atendimento_id and t.enganado_em is not null) \
            union all \
            select 'infusao', id, paciente_id, criada_em, versao, 'Folha de infusão', indicacao \
              from infusoes where situacao = 'rascunho' and profissional_id = $1 and itens <> '[]' \
            union all \
            select 'documento', id, paciente_id, criado_em, versao, titulo, null \
-             from documentos where situacao = 'rascunho' and profissional_id = $1 and assina in ('profissional', 'os_dois')) \
+             from documentos where situacao = 'rascunho' and profissional_id = $1 and assina in ('profissional', 'os_dois') \
+               and not exists (select from atendimentos t where t.id = atendimento_id and t.enganado_em is not null)) \
          select jsonb_build_object('tipo', f.tipo, 'id', f.id, 'versao', f.versao, 'titulo', f.titulo, 'dentro', f.dentro, \
            'quando', f.quando, 'paciente', jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome))) \
          from f join pacientes p on p.id = f.paciente_id order by f.quando, f.id limit 30",

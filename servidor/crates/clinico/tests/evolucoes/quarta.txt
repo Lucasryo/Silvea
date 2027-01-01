@@ -1,0 +1,62 @@
+# A quarta leva foi escrita depois dos consertos da terceira, também antes de medir nela.
+# Na 22 a releitura pergunta de propósito: "filho", numa consulta de criança, pode ser o paciente.
+== 1
+HPP: HAS, DM2, ICC FE 35%. Alergias: desconhece. MUC: carvedilol 25 12/12h, espironolactona 25, furosemida 40, dapagliflozina 10, sacubitril/valsartana. NYHA II. Peso estável. Sem ajustes hoje.
+== 2 cita: furosemida
+ICC descompensada leve, edema 2+/4+, peso +3 kg. Aumento furosemida para 40 mg 12/12h. Restrição hídrica 1 L. Revejo em 5 dias.
+== 3
+Questiona sobre ganho de peso com anticoncepcional. Explico que drospirenona tem menos retenção. Segue sem método hormonal por opção.
+== 4 cita: simeticona
+Bebê 40 dias com cólica. Ganho de peso ótimo. Mãe exausta, acolhida. Massagem, colo. Pode tentar simeticona gotas antes das mamadas.
+== 5
+Bebê 40 dias com cólica. A avó deu simeticona e chá de erva-doce. Peço suspender o chá. Ganho de peso ótimo.
+== 6 alergia: cefalexina
+Ferida infectada em perna. Apresentou rash com cefalexina em 2021, tem alergia à cefalexina documentada. Curativo. Coleta de swab.
+== 7
+Usuária de lítio. Litemia 0,7. Creatinina estável. TSH normal. Psiquiatra mantém esquema. Sem tremor.
+== 8 cita: Dermatop
+Eczema de mãos. Evitar detergente, luva de algodão. Dermatop 2x ao dia por 10 dias nas placas.
+== 9
+Paciente 74 anos, viúva, mora só. Vem com a caixa organizadora: Aradois, Natrilix, Crestor, Somalgin, Puran T4. Conferi uma por uma. Tudo certo. Parabenizo.
+== 10 cita: Natrilix
+PA 148x92 apesar de Aradois em dose plena. Conduta: acrescentar Natrilix pela manhã. Exames em 30 dias: Na, K, ureia, creatinina.
+== 11
+Paciente pede receita de zolpidem da irmã. Explico que não posso. Converso sobre insônia. Combinamos diário do sono.
+== 12
+Foi ao PS no domingo, fez benzetacil e soro. Hoje sem dor, garganta limpa. Sem conduta adicional.
+== 13 cita: Benzetacil
+Amigdalite bacteriana de repetição, dificuldade com comprimido. Faço Benzetacil 1.200.000 UI hoje aqui na sala. Observo 30 minutos.
+== 14
+Sangramento nasal. AAS por conta própria, para "afinar o sangue". Peço que pare. Cauterização não foi necessária.
+== 15
+Dosagem de testosterona 480. Não se justifica reposição. Sono e treino. Paciente concorda.
+== 16
+Dor no peito típica. ECG com supra em parede inferior. AAS 300 mg e clopidogrel 300 mg administrados às 10h12. SAMU acionado 10h14.
+== 17
+Ausência de alergias referidas. Nunca fez cirurgia. Nunca internou. Não bebe, não fuma.
+== 18 alergia: iodo
+Tireoide: cintilografia prévia. Informa ser alérgica a iodo. Usar outro antisséptico.
+== 19 cita: óleo mineral
+Constipação funcional. Fibras, água, rotina no banheiro. Óleo mineral 15 ml à noite até regular. Diário.
+== 20
+Infecção por H. pylori tratada em 2024 com claritromicina, amoxicilina e omeprazol; teste respiratório negativo. Encerrado.
+== 21 cita: omeprazol
+H. pylori negativo. Dispepsia funcional. Teste terapêutico com omeprazol 20 mg antes do café, 4 semanas.
+== 22 alergia: leite
+Casada, 2 filhos. Filho pequeno com alergia ao leite. Cansaço da rotina. Ferro normal. Encaminho ao grupo de mães.
+== 23
+Retorno precoce: entendeu errado e tomou o dobro de metformina por 1 semana, com diarreia. Reexplico com desenho. Sem outras queixas.
+== 24 cita: tansulosina
+LUTS, IPSS 17. Toque: próstata 40 g, fibroelástica. PSA 1,1. Inicia tansulosina à noite. Aviso sobre tontura.
+== 25
+Dor neuropática pós-herpética. Gabapentina 300 mg iniciada pelo neurologista na sexta. Ainda sem efeito. Aguardar 2 semanas.
+== 26
+Bula trazida pela paciente, com medo do Roacutan. Li junto. Por enquanto só limpeza e filtro solar.
+== 27 cita: paracetamol, loratadina
+Ao final: orientações por escrito. Paracetamol se dor. Loratadina se coriza. Antibiótico não. Retorno se falta de ar.
+== 28 alergia: dipirona
+Cólica renal. Nega comorbidades, mas tem alergia a dipirona. Encaminho com carta.
+== 29
+Fez o teste do pezinho. Vitamina K ao nascer. BCG e hepatite B na maternidade. Mama bem.
+== 30
+Conversa difícil com a família. Paciente em cuidados paliativos, morfina e midazolam conduzidos pela equipe de casa. Hoje visita de apoio.

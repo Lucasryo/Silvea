@@ -1,0 +1,167 @@
+# Evoluções inventadas, de pessoas que não existem. Cada uma diz o que se espera da releitura:
+# receita = o que já tem item, uso = o que a ficha diz que corre, ficha = alergia já registrada,
+# cita = remédio que ficou sem dono, alergia = alergia escrita que falta na ficha.
+== 1 receita: Losartana 50 mg
+Paciente hipertensa, em acompanhamento. Nega dor torácica, nega dispneia. PA 150x95.
+Em uso de hidroclorotiazida 25 mg, sem efeitos colaterais.
+Associo losartana 50 mg 1x ao dia. Retorno em 30 dias com MAPA.
+== 2 cita: lacrifilm
+Refere olho seco há 3 meses, pior com ar condicionado. Ao exame, hiperemia leve bilateral.
+Vou passar lacrifilm e oriento pausas da tela. Retorno se não melhorar.
+== 3 cita: Lacrilube
+Olho seco moderado. Já usa colírio lubrificante de dia.
+Lacrilube à noite. Encaminho ao oftalmologista.
+== 4 alergia: penicilina
+Dor de garganta há 2 dias, febre de 38,5. Paciente alérgica a penicilina, teve urticária na infância.
+Orofaringe hiperemiada com exsudato. Solicito teste rápido.
+== 5 alergia: dipirona
+Cefaleia tensional. Refere alergia a dipirona (edema de lábio). Nega outras alergias.
+Oriento hidratação e sono.
+== 6
+Mãe hipertensa, em uso de losartana. Pai com diabetes, usava metformina e insulina. Irmã com alergia a penicilina.
+Paciente assintomático, check-up. Solicito hemograma, glicemia, colesterol total e frações, TSH.
+== 7
+Nega alergias medicamentosas. Nega uso de medicamentos contínuos. Nega tabagismo e etilismo.
+Exame físico sem alterações. Retorno em 1 ano.
+== 8
+HAS e DM2.
+Medicações em uso:
+losartana 50 mg 2x ao dia
+metformina 850 mg 2x ao dia
+sinvastatina 20 mg à noite
+AAS 100 mg no almoço
+
+PA 128x80. HbA1c 6,9%. Mantida conduta. Retorno em 4 meses.
+== 9
+Hipotireoidismo em tratamento com levotiroxina 75 mcg. TSH 2,1, T4 livre 1,2. Mantenho a dose.
+== 10
+Veio por dor lombar após carregar peso. Já tomou ibuprofeno e dipirona em casa, sem melhora.
+Lasègue negativo. Oriento calor local e alongamento. Evitar repouso absoluto.
+== 11 cita: torsilax
+Lombalgia mecânica. Já tomou dipirona sem melhora. Passo torsilax por 5 dias e fisioterapia.
+== 12
+Suspendo omeprazol, em uso há 4 anos sem indicação. Oriento sobre rebote.
+== 13 cita: pantoprazol
+Trocar omeprazol por pantoprazol por interação com clopidogrel, em uso desde o stent.
+== 14 receita: Amoxicilina 500 mg
+Otite média aguda à direita. Membrana abaulada e hiperemiada.
+Amoxicilina 500 mg 8/8h por 7 dias. Explico sinais de piora.
+== 15 cita: dipirona
+Quadro gripal há 2 dias. Afebril agora. Pulmões limpos.
+Oriento hidratação, repouso e dipirona se febre ou dor.
+== 16
+Paciente em tratamento para depressão com sertralina 50 mg, boa resposta. Dorme bem. Nega ideação suicida.
+Mantenho sertralina. Reavaliar em 60 dias.
+== 17
+Parou a fluoxetina por conta própria há 2 meses. Sem piora do humor. Optamos por observar.
+== 18
+Gastrite. Fez uso de omeprazol por 8 semanas com remissão. Hoje sem queixas. Alta do quadro.
+== 19
+Risco cardiovascular intermediário. Conversamos sobre estatina, paciente prefere mudança de estilo de vida por 3 meses. Recusou rosuvastatina.
+== 20 cita: rosuvastatina
+LDL 172, risco alto. Explico benefício e inicio rosuvastatina. Repetir perfil lipídico em 8 semanas.
+== 21
+Asma controlada. Uso de salbutamol 1x por mês, no resgate. Corticoide inalatório em uso regular: beclometasona 200 mcg 12/12h. Espirometria normal.
+== 22 cita: salbutamol
+Asma leve, sem medicação atual. Prescrevo salbutamol spray para resgate e mostro a técnica.
+== 23
+Pós-operatório de colecistectomia, 10 dias. Ferida limpa e seca. Retirados pontos. Já sem analgésicos desde ontem; vinha tomando dipirona e tramadol.
+== 24
+Queixa de tosse seca há 3 semanas desde o início do enalapril. Suspenso enalapril hoje. Aguardar 4 semanas para reavaliar.
+== 25 receita: Losartana 50 mg
+Tosse por IECA. Suspendo enalapril e inicio losartana 50 mg/dia.
+== 26
+Criança de 3 anos, trazida pela mãe. Febre ontem, medicada com paracetamol, cedeu. Hoje brincando, aceitando líquidos. Exame normal. Oriento sinais de alerta.
+== 27 alergia: amoxicilina
+Criança de 5 anos. Mãe refere alergia a amoxicilina, com rash aos 2 anos. Otoscopia normal. Observo.
+== 28
+Mãe alérgica a penicilina. Criança nunca usou antibiótico. Consulta de puericultura, desenvolvimento adequado. Vacinas em dia.
+== 29 ficha: Penicilina
+Alérgica a penicilina, já anotado. Sinusite viral, conduta expectante.
+== 30
+Solicito vitamina D, vitamina B12, ferritina, ácido fólico, TSH, cortisol basal e testosterona total.
+== 31
+Trouxe exames: vitamina D 18 ng/mL, ferritina 12, glicemia 99 mg/dL, creatinina 0,9 mg/dL, potássio 4,2, sódio 139. Discutidos resultados.
+== 32 cita: Addera
+Vitamina D 14. Faço reposição com Addera 1x por semana e repito o exame em 3 meses.
+== 33
+Diabetes tipo 1. Insulina glargina 20 UI à noite e lispro nas refeições, em uso há 5 anos. Glicemias de jejum entre 90 e 130. Sem hipoglicemia. Mantido esquema.
+== 34 uso: Glifage XR 500 mg
+DM2. Metformina bem tolerada. Glicada 6,5. Seguir igual.
+== 35 receita: Novalgina 1 g
+Enxaqueca sem aura. Dipirona 1 g na crise, até 3x por semana.
+== 36
+Nega uso de anticoncepcional. DUM há 2 semanas. Discutidas opções, entre elas DIU de cobre e DIU hormonal (levonorgestrel). Vai pensar.
+== 37 cita: cerazette
+Lactante, 2 meses. Deseja contracepção. Oriento cerazette todos os dias no mesmo horário.
+== 38
+Paciente ex-tabagista. Usou bupropiona em 2019 com sucesso. Hoje sem fissura.
+== 39
+Idoso de 82 anos, acompanhado da filha. Polifarmácia: anlodipino, atenolol, AAS, sinvastatina, omeprazol, clonazepam. Filha relata quedas. Conversamos sobre desmame do clonazepam na próxima consulta.
+== 40
+Ansiedade. Já fez uso de clonazepam e alprazolam, não quer voltar a tomar. Encaminho para psicoterapia.
+== 41 cita: escitalopram
+TAG. Explico opções. Paciente aceita iniciar escitalopram 10 mg pela manhã. Retorno em 3 semanas.
+== 42
+ITU de repetição. Urocultura com E. coli sensível a nitrofurantoína, ciprofloxacino, resistente a sulfametoxazol e ampicilina. Assintomática no momento, não trato.
+== 43 cita: fosfomicina
+Disúria há 1 dia, sem febre. Urocultura: E. coli resistente a ciprofloxacino e sensível a nitrofurantoína. Conduta: fosfomicina dose única.
+== 44
+Dor abdominal. Evitar anti-inflamatórios. Não usar AAS nem ibuprofeno até a endoscopia.
+== 45
+Orientado a não tomar dipirona sem orientação e a evitar bebida alcoólica. Retorna com exames.
+== 46 cita: minâncora
+Assadura em dobra inframamária. Manter região seca. Pode usar minâncora à noite.
+== 47
+Dengue provável, grupo A. Não usar AAS e anti-inflamatório. Hidratação oral 60 ml/kg/dia. Hemograma amanhã.
+== 48 cita: paracetamol
+Dengue provável, grupo A. Não usar AAS nem anti-inflamatório. Paracetamol se febre. Hidratação oral. Hemograma amanhã.
+== 49
+Rinite alérgica. Alergia a poeira e mofo? Encaminho para teste cutâneo. Lavagem nasal com soro fisiológico.
+== 50 alergia: contraste iodado
+TC de abdome solicitada. Paciente com alergia a contraste iodado, avisar radiologia.
+== 51
+Nega alergia a dipirona, penicilina e látex. Liberado para o procedimento.
+== 52
+Sem alergias conhecidas. Faz uso contínuo de Puran T4 e Selozok. Sem queixas.
+== 53
+Comparece para renovar atestado de academia. ECG normal. Sem medicações. Libero para atividade física.
+== 54 cita: Puran T4
+TSH 9,8 confirmado em segunda amostra. Início de Puran T4 50 mcg em jejum. Repetir TSH em 6 semanas.
+== 55
+Dermatite seborreica. Melhorou com cetoconazol xampu que já tinha em casa. Manter 2x por semana.
+== 56 cita: hixizine
+Urticária aguda sem gatilho claro. Passo hixizine à noite e observar. Se falta de ar, pronto-socorro.
+== 57
+Varizes. Uso de meia elástica. Diosmina sem benefício no passado. Ecodoppler solicitado.
+== 58
+HIV em seguimento no SAE, em TARV com dolutegravir, tenofovir e lamivudina, carga viral indetectável. Aqui por lombalgia. Alongamentos.
+== 59
+Hipertenso. Esqueceu de tomar o remédio por 3 dias. Losartana reiniciada ontem. PA 142x88. Reforço adesão.
+== 60
+Insuficiência renal crônica estágio 3. Creatinina 1,8. Explico risco de ibuprofeno e de outros anti-inflamatórios para o rim. Encaminho ao nefrologista.
+== 61
+Gestante de 20 semanas. Em uso de sulfato ferroso e ácido fólico do posto. Movimentação fetal presente. PA 110x70. Morfológico normal.
+== 62 cita: Buscopan
+Cólica menstrual. Atestado de 1 dia. Buscopan quando tiver dor. Se intensa, volta.
+== 63
+Epilepsia em acompanhamento com neurologista, usa carbamazepina e ácido valproico. Última crise em 2024. Hoje por IVAS. Sintomáticos que já tem em casa.
+== 64
+Cirurgia amanhã. Jejum de 8 horas. Xarelto suspenso há 48 horas pelo cardiologista. Risco cirúrgico baixo.
+== 65 alergia: sulfa
+Mulher, 34 anos. ALERGIAS: SULFA. Corrimento há 1 semana. Exame especular com secreção branca grumosa. Colho material.
+== 66
+Alergias: nega. Medicamentos: nega. Cirurgias: apendicectomia aos 12.
+Queixa de dor no joelho direito ao subir escada. Crepitação. Raio X solicitado.
+== 67 cita: meloxicam
+Gonartrose. Dor 7/10. Peço raio X de joelho. Meloxicam 15 mg 1x ao dia, 7 dias, com alimento.
+== 68 receita: Meloxicam 15 mg
+Gonartrose. Dor 7/10. Meloxicam 15 mg 1x ao dia, 7 dias, com alimento. Fisioterapia.
+== 69
+Automedicou-se com azitromicina por 3 dias, sobra de outra pessoa da casa. Sem febre. Ausculta limpa. Explico por que não repetir antibiótico.
+== 70
+Paciente trouxe a receita antiga: fluconazol, secnidazol e metronidazol gel, de outro serviço, em 2023. Não usou.
+== 71 cita: novalgina, allegra
+Quadro viral. Novalgina se dor, allegra se coçar. Repouso 2 dias. Retorno se febre.
+== 72
+Sono ruim. Higiene do sono explicada. Café só até as 14h. Chá de camomila e banho morno à noite. Sem indicação de remédio por ora.

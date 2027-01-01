@@ -116,6 +116,7 @@ fn quem_assina(b: &Banca) -> nucleo::Sessao {
         profissional: None,
         area: None,
         permissoes: Cargo::Profissional.padrao(),
+        presas: nucleo::permissao::Permissoes::default(),
         resumo_token: [0; 32],
         senha_provisoria: false,
     }

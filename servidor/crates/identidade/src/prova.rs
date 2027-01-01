@@ -1,11 +1,12 @@
-//! A pessoa diz que é ela. A senha que outra pessoa deu abre a conta, e mais nada: assinar, trocar o PIN e abrir o que é
-//! só dela pedem um meio que já era dela antes disso. São três, e qualquer um serve: o PIN de antes, um código no e-mail
-//! que ela já tinha confirmado, ou o segundo fator que ela já tinha ligado. Sem nenhum, há uma espera de um dia, com aviso
-//! a ela e à gerência, para ninguém ficar trancado para sempre.
+//! A pessoa diz que é ela. A senha que outra pessoa deu abre a conta, a agenda e o cadastro. O prontuário, a assinatura, o
+//! PIN e o que é só dela pedem um meio que já era dela antes disso. São três, e qualquer um serve: o PIN de antes, um código
+//! no e-mail que ela já tinha confirmado, ou o segundo fator que ela já tinha ligado. Sem nenhum, há uma espera, com aviso a
+//! ela, à gerência e a todos que atendem, para ninguém ficar trancado para sempre. A Silvea vê a espera e pode parar.
 
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Erro, Resposta, Sessao, auditoria, banco::Tx, erro::Corpo, prova::falta_prova, sessao::Quem,
+    App, Erro, Resposta, Sessao, auditoria, banco::Tx, erro::Corpo, eventos::publica, prova::falta_prova,
+    sessao::Quem,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -15,8 +16,9 @@ use uuid::Uuid;
 
 use crate::{fator, recupera};
 
-/// Quanto espera quem não tem nenhum meio.
-const ESPERA_HORAS: i32 = 24;
+/// Quanto espera quem não tem nenhum meio: três dias para quem já assinava com PIN, um para quem nunca criou um.
+const ESPERA_HORAS: i32 = 72;
+const ESPERA_SEM_PIN_HORAS: i32 = 24;
 /// Quanto a prova vale na tela em que foi dada.
 const VALE_MIN: i32 = 15;
 
@@ -71,6 +73,7 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     Ok(Json(json!({
         "falta": e.pendente && e.dada && !e.livre, "por": e.por, "desde": hora(e.desde), "libera_em": hora(e.libera_em),
         "livre": e.livre, "provada": e.provada, "pin": e.tem_pin, "correio": correio,
+        "espera_horas": if e.tem_pin { ESPERA_HORAS } else { ESPERA_SEM_PIN_HORAS },
         "email": e.email.as_deref().map(sem_o_meio), "fator": e.fator,
     })))
 }
@@ -83,6 +86,9 @@ pub struct Prova {
     email: Option<String>,
     /// O código do aplicativo, ou um de reserva.
     fator: Option<String>,
+    /// Vai passar a usar outra conta: a ficha de quem atende pode ir com ela, uma vez, por quinze minutos.
+    #[serde(default)]
+    troca: bool,
 }
 
 fn sem_este() -> Erro {
@@ -134,28 +140,34 @@ pub async fn da(State(app): State<App>, Quem(s): Quem, Corpo(c): Corpo<Prova>) -
         }
     };
     sqlx::query(
-        "with foi as (delete from provas_pendentes where usuario_id = $1) update sessoes set provada_em = now() where token_hash = $2",
+        "with foi as (delete from provas_pendentes where usuario_id = $1) update sessoes set provada_em = now(), \
+           troca_em = case when $3 then now() else troca_em end where token_hash = $2",
     )
     .bind(s.usuario)
     .bind(s.resumo_token.as_slice())
+    .bind(c.troca)
     .execute(&mut *tx)
     .await?;
-    auditoria::registra(
-        &mut tx,
-        &s,
-        "provou_ser_ela",
-        "usuario",
-        Some(s.usuario),
-        Some(json!({ "meio": meio })),
-    )
-    .await?;
+    let acao = if c.troca { "vai_trocar_de_conta" } else { "provou_ser_ela" };
+    let detalhe = Some(json!({ "meio": meio }));
+    auditoria::registra(&mut tx, &s, acao, "usuario", Some(s.usuario), detalhe).await?;
+    publica(&mut tx, s.clinica.id, "sessao", s.usuario, 0).await?;
     tx.commit().await?;
+    app.esquece_pessoa(s.clinica.id, s.usuario).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /eu/prova/esperar`: sem nenhum meio, começa a contar um dia. Pedir de novo não muda o dia.
+/// `POST /eu/prova/esperar`: sem nenhum meio, começa a contar. Pedir de novo não muda a hora.
 pub async fn espera(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     let mut tx = app.tx(&s).await?;
+    let e = estado(&mut tx, &s).await?;
+    // O primeiro PIN de quem escolheu a própria senha não pede nada: não há o que esperar.
+    if !e.tem_pin && !e.pendente {
+        return Err(Erro::conflito(
+            "nada_a_esperar",
+            "Você ainda não tem PIN. Crie o primeiro em Minha conta.",
+        ));
+    }
     sqlx::query(
         "insert into provas_pendentes (clinica_id, usuario_id) values ($1, $2) on conflict do nothing",
     )
@@ -168,7 +180,7 @@ pub async fn espera(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Valu
          where usuario_id = $1 and libera_em is null returning libera_em",
     )
     .bind(s.usuario)
-    .bind(ESPERA_HORAS)
+    .bind(if e.tem_pin { ESPERA_HORAS } else { ESPERA_SEM_PIN_HORAS })
     .fetch_optional(&mut *tx)
     .await?;
     let ate: OffsetDateTime =

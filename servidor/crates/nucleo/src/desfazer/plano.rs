@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{Acao, Motor, Peso, feito, frases, frases::Nomes, pode_fazer};
-use crate::{Erro, Permissao, Resposta, Sessao, banco::Tx, permissao::Cargo};
+use crate::{Erro, Permissao, Resposta, Sessao, banco::Tx, erro::FICHA_TEM_DONA, permissao::Cargo};
 
 /// Cadeia maior que isto não é um engano para voltar com um toque.
 const CADEIA: usize = 40;
@@ -673,6 +673,7 @@ pub(super) async fn explica(
                 plano.passos.first().and_then(|p| p.alvo_id),
             )),
         ),
+        (Some("ficha_tem_dona"), _) => Barra::nova(FICHA_TEM_DONA, None),
         (Some("em_uso"), _) | (_, Some("23503")) => {
             Barra::nova(format!("Já há algo ligado depois disto, e {coisa} não pode sumir."), None)
         }

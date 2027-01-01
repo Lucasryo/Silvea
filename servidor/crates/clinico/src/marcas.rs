@@ -5,7 +5,7 @@
 use std::{collections::HashMap, sync::LazyLock};
 
 use crate::{
-    avisos::{APELIDOS, COMUNS, FAMILIAS},
+    avisos::{ABREVIADOS, APELIDOS, COMUNS, FAMILIAS},
     catalogo::{Catalogo, Folha},
     texto::palavras,
 };
@@ -70,6 +70,7 @@ static SUBSTANCIAS: LazyLock<HashMap<&'static str, Regra>> = LazyLock::new(|| {
             let mut c = l.split('\t');
             Some((c.next()?, Regra::de(c.next()?, c.next()?)))
         })
+        .chain(SEM_O_SAL.iter().map(|n| (*n, Regra::default())))
         .collect()
 });
 
@@ -81,8 +82,16 @@ const DE_TODO_DIA: &[&str] = &[
     "opera", "plenty", "pondera", "praiva", "prompt", "regressa", "rosa", "serenata", "sonata", "spark", "stabil", "tempora",
     "turno", "visual", "vivencia",
 ];
+/// Nome do dia a dia que o registro só traz por extenso ("bissulfato de clopidogrel"), dentro de uma mistura, ou que é
+/// suplemento. Todos de receita simples: nenhum está nas listas da Portaria 344 nem na de antimicrobianos.
+#[rustfmt::skip]
+const SEM_O_SAL: &[&str] = &[
+    "clobetasona", "clopidogrel", "dabigatrana", "flumetasona", "fluocortolona", "hidroxiprogesterona", "insulina", "isossorbida",
+    "loteprednol", "melatonina", "neostigmina", "pentamidina", "pizotifeno", "pralidoxima", "rimegepanto", "sacubitril",
+    "sunitinibe", "trametinibe",
+];
 /// Receita que a farmácia de manipulação faz: o nome não diz tudo o que vai dentro.
-const MANIPULADA: &[&str] = &["formula", "manipulado", "manipulada", "manipular", "magistral", "qsp"];
+pub const MANIPULADA: &[&str] = &["formula", "manipulado", "manipulada", "manipular", "magistral", "qsp"];
 /// Não está no registro de medicamento, e ninguém precisa de dúvida para saber que é receita simples.
 const SIMPLES: &[&str] = &["vitamina", "soro", "protetor", "hidratante", "suplemento", "probiotico"];
 
@@ -149,8 +158,18 @@ pub fn sabe(nome: &str, c: &Catalogo) -> Sabe {
         retida: false,
     };
     let marca = na_frente(&p).map(|(_, m)| m.regra);
-    let regra =
-        c.citados(&p).map(do_catalogo).chain(citadas(&p)).chain(marca).fold(Regra::default(), Regra::com);
+    // "Amoxi" é antibiótico como a amoxicilina: a abreviação leva à substância, e ela diz a folha.
+    let apelidadas = ABREVIADOS
+        .iter()
+        .filter(|(a, _)| p.iter().any(|w| w == a))
+        .flat_map(|(_, leva)| leva.iter().map(|s| regra_de(s)));
+    let regra = c
+        .citados(&p)
+        .map(do_catalogo)
+        .chain(citadas(&p))
+        .chain(marca)
+        .chain(apelidadas)
+        .fold(Regra::default(), Regra::com);
     let substancia = |p: &[String]| {
         (1..=p.len().min(3)).any(|n| {
             let j = p[..n].join(" ");
@@ -158,11 +177,15 @@ pub fn sabe(nome: &str, c: &Catalogo) -> Sabe {
         })
     };
     let da_rua = |p: &[String]| {
-        crate::avisos::da_marca(p).is_some() || p.first().is_some_and(|w| SIMPLES.contains(&w.as_str()))
+        crate::avisos::da_marca(p).is_some()
+            || p.first().is_some_and(|w| ABREVIADOS.iter().any(|(a, _)| a == w))
+            || p.first().is_some_and(|w| SIMPLES.contains(&w.as_str()))
     };
     let manipulada = p.iter().any(|w| MANIPULADA.contains(&w.as_str()));
-    let conhecido = regra.cuidadosa()
-        || (!manipulada && (marca.is_some() || comecos(&p).any(|p| substancia(p) || da_rua(p))));
+    let conhecido = (regra.cuidadosa()
+        || (!manipulada && (marca.is_some() || comecos(&p).any(|p| substancia(p) || da_rua(p)))))
+        // O primeiro nome conhecido não responde pelo segundo: "Dipirona 500 mg + clonazepan 2 mg".
+        && crate::dentro::estranho_no_nome(nome, c).is_none();
     Sabe { conhecido, regra }
 }
 const LISTAS: [&str; 9] = ["A1", "A2", "A3", "B1", "B2", "C1", "C2", "C3", "C5"];
@@ -174,7 +197,7 @@ pub fn de_todo_dia(nome: &str) -> bool {
 }
 
 /// Troca, falta, sobra e duas letras invertidas contam um cada. Para na que passar de `ate`.
-fn distancia(a: &[u8], b: &[u8], ate: usize) -> Option<usize> {
+pub fn distancia(a: &[u8], b: &[u8], ate: usize) -> Option<usize> {
     if a.len().abs_diff(b.len()) > ate {
         return None;
     }
@@ -268,6 +291,11 @@ pub fn registrado(nome: &str) -> bool {
     SUBSTANCIAS.contains_key(nome) || (MARCAS.contains_key(nome) && !de_todo_dia(nome))
 }
 
+/// As misturas do registro, cada uma com o que leva.
+pub fn misturas() -> impl Iterator<Item = &'static [&'static str]> {
+    MARCAS.values().map(|m| m.leva.as_slice()).filter(|l| l.len() > 1)
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -277,10 +305,30 @@ mod testes {
         let marcas = include_str!("../../../../banco/catalogo/marcas.tsv").lines().count();
         let substancias = include_str!("../../../../banco/catalogo/substancias.tsv").lines().count();
         assert!(marcas > 12_000 && MARCAS.len() == marcas, "{marcas}");
-        assert!(substancias > 2_000 && SUBSTANCIAS.len() == substancias, "{substancias}");
+        assert!(substancias > 2_000 && SUBSTANCIAS.len() == substancias + SEM_O_SAL.len(), "{substancias}");
         for (n, m) in MARCAS.iter() {
             assert!(!m.leva.is_empty() && palavras(n).join(" ") == **n, "{n}");
         }
+    }
+
+    /// O nome do dia a dia, sem o sal do registro, e a abreviação de quem escreve com pressa.
+    #[test]
+    fn nome_sem_o_sal_e_abreviado_se_conhecem() {
+        let c = crate::avisos::testes::de_verdade();
+        for n in [
+            "Clopidogrel 75 mg",
+            "Melatonina 0,21 mg",
+            "Insulina regular",
+            "Dabigatrana 150 mg",
+            "Sacubitril + valsartana 49/51 mg",
+            "Losar 50 mg",
+        ] {
+            let s = sabe(n, &c);
+            assert!(s.conhecido && s.regra == Regra::default(), "{n}: {s:?}");
+        }
+        assert_eq!(sabe("Amoxi 500 mg", &c).regra.folha, Folha::Antibiotico);
+        assert_eq!(sabe("Clona 2 mg", &c).regra, regra_de("clonazepam"));
+        assert!(!sabe("Dipirona 500 mg + clonazepan 2 mg", &c).conhecido);
     }
 
     #[test]

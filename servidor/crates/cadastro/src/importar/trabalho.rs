@@ -1,7 +1,7 @@
 //! O trabalho da importação, em lotes curtos. Cada lote é uma transação: se o servidor cair, o que entrou está
 //! marcado e o próximo continua dali. Entre um lote e outro os pedidos comuns passam na frente.
 
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use nucleo::{
     App, Erro, Resposta, areas, banco::Tx, clinica::Clinica, eventos::publica, novo_id,
@@ -11,7 +11,13 @@ use serde_json::{Value, json};
 use sqlx::{Connection as _, types::Json as J};
 use uuid::Uuid;
 
-use super::entende::{Achada, Linha, campos, entende, limpo, numeros, sem_ddd};
+use super::{
+    entende::{Achada, Linha, campos, entende, fala_de_alergia, limpo, numeros, sem_ddd},
+    mudanca::{
+        entra::junto_da_ficha,
+        linha::{le_alergias, le_remedios, vazio},
+    },
+};
 
 const LOTE: i64 = 500;
 /// Cada paciente que entra também entra na busca, palavra por palavra: lote menor, transação curta.
@@ -140,6 +146,35 @@ fn completa_ddd(l: &mut Linha, ddd: Option<&str>) {
     }
 }
 
+/// A alergia e o remédio em uso escritos na linha. Célula vazia é pergunta que ninguém fez: não vira "sem alergia".
+fn poe_de_saude(l: &mut Linha, quais: &[(usize, &str)], celulas: &[String]) {
+    let mut sobra = vec![];
+    // Duas colunas do mesmo assunto são uma resposta só.
+    let tudo = |campo: &str| {
+        let v: Vec<&str> = quais
+            .iter()
+            .filter(|(_, c)| *c == campo)
+            .filter_map(|(i, _)| celulas.get(*i).map(String::as_str).filter(|v| !vazio(v)))
+            .collect();
+        (!v.is_empty()).then(|| v.join("; "))
+    };
+    if let Some(v) = tudo("alergias") {
+        le_alergias(&v, &mut l.dados, &mut sobra);
+    }
+    if let Some(v) = tudo("remedios") {
+        le_remedios(&v, &mut l.dados, &mut sobra);
+    }
+    if !sobra.is_empty() {
+        l.dados.insert("sobra".into(), json!(sobra));
+    }
+    let obs = l.dados.get("observacao").and_then(Value::as_str).unwrap_or_default();
+    if !l.dados.contains_key("alergias") && fala_de_alergia(obs) {
+        l.avisos.push(
+            "A observação fala de alergia, e entra só como recado. Registre a alergia na ficha.".into(),
+        );
+    }
+}
+
 /// O que vai em três listas para o banco: número da linha, dados, erro e aviso.
 #[derive(Default)]
 struct Lote {
@@ -174,8 +209,17 @@ async fn confere(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, colunas: &[Acha
         let lista = campos(&tipo_);
         let mapa: Vec<_> = colunas
             .iter()
-            .map(|c| c.as_deref().and_then(|c| lista.iter().find(|x| x.campo.id == c)))
+            .map(|c| c.as_deref().and_then(|c| lista.iter().find(|x| x.campo.id == c).copied()))
             .collect();
+        // O de saúde não é campo da ficha: tem leitura própria, e nunca se perde por ser comprido.
+        let de_saude: Vec<(usize, &str)> = mapa
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| c.map(|c| (i, c.campo.id)))
+            .filter(|(_, c)| matches!(*c, "alergias" | "remedios"))
+            .collect();
+        let mapa: Vec<_> =
+            mapa.into_iter().map(|c| c.filter(|c| !matches!(c.campo.id, "alergias" | "remedios"))).collect();
         let mut lote = Lote::default();
         for (n, J(celulas)) in l {
             let mut linha = entende(&tipo_, &mapa, &celulas);
@@ -184,6 +228,7 @@ async fn confere(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, colunas: &[Acha
             }
             if tipo_ == "pacientes" {
                 completa_ddd(&mut linha, ddd.as_deref());
+                poe_de_saude(&mut linha, &de_saude, &celulas);
             }
             lote.n.push(n);
             lote.dados.push(Value::Object(linha.dados));
@@ -220,7 +265,8 @@ async fn confere(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, colunas: &[Acha
 /// Só o nome igual não diz quem é: a linha continua `nova`, com `alvo_id` na ficha que já existe, e quem traz a planilha
 /// responde antes de entrar. Dois CPF ou dois nascimentos diferentes já respondem que são duas pessoas.
 const CONFERE_PACIENTES: &str = "update importacao_linhas l set dados = x.dados, alvo_id = r.id, \
-       porque = coalesce(x.erro, case when r.duvida then concat_ws(' ', r.porque, x.aviso) else coalesce(r.porque, x.aviso) end), \
+       porque = coalesce(x.erro, case when r.duvida then concat_ws(' ', r.porque, x.aviso) \
+         when r.id is not null and x.dados ? 'alergias' then r.porque || ' A alergia desta linha não entra: confira na ficha.' else coalesce(r.porque, x.aviso) end), \
        situacao = case when x.erro is not null then 'erro' when r.id is not null and not r.duvida then 'repete' else 'nova' end \
      from unnest($2::int[], $3::jsonb[], $4::text[], $5::text[]) x(n, dados, erro, aviso) \
      cross join lateral (select x.dados->>'cpf' as cpf, sem_acento(x.dados->>'nome') collate \"C\" as nome offset 0) k \
@@ -380,6 +426,7 @@ async fn repetidas_no_arquivo(tx: &mut Tx, id: Uuid, tipo: &str) -> Resposta<()>
         for (n, primeira) in n.chunks(LOTE_REPETE).zip(primeira.chunks(LOTE_REPETE)) {
             sqlx::query(
                 "update importacao_linhas l set situacao = 'repete', porque = 'Repete a linha ' || x.primeira || '.' \
+                   || case when l.dados ? 'alergias' then ' A alergia desta linha não entra: confira na ficha.' else '' end \
                  from unnest($2::int[], $3::int[]) x(n, primeira) where l.importacao_id = $1 and l.n = any($2) and l.n = x.n",
             )
             .bind(id)
@@ -413,7 +460,7 @@ const ENTRA_PACIENTES: &str = "with x as (select * from unnest($3::int[], $4::uu
        select $1, x.id, r.cep, r.rua, r.numero, r.complemento, r.bairro, r.cidade, r.uf, r.mae, r.sexo, r.responsavel_nome, \
          r.responsavel_cpf, r.emergencia_nome, r.emergencia_telefone, r.carteirinha, r.conheceu, r.observacao \
        from x cross join lateral jsonb_populate_record(null::pacientes_ficha, x.dados) r \
-       where x.id in (select id from p) and x.dados - '{nome,nome_social,nascimento,cpf,telefone,email,convenio,convenio_validade}'::text[] <> '{}') \
+       where x.id in (select id from p) and x.dados - '{nome,nome_social,nascimento,cpf,telefone,email,convenio,convenio_validade,alergias,remedios,sobra}'::text[] <> '{}') \
      update importacao_linhas l set alvo_id = case when x.entrou then x.id end, celulas = case when not x.entrou then l.celulas end, dados = null, \
        situacao = case when x.entrou then 'entrou' else 'erro' end, \
        porque = case when not x.entrou then 'Este CPF entrou em outra ficha enquanto isso.' else l.porque end \
@@ -459,7 +506,31 @@ async fn entra(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, quem: Uuid) -> Re
         });
         let q = q.bind(c.id).bind(id).bind(n).bind(ids).bind(dados);
         let q = if tipo == "agenda" { q.bind(quem) } else { q };
-        q.execute(tx).await
+        q.execute(&mut *tx).await?;
+        if tipo != "pacientes" {
+            return Ok(());
+        }
+        let extras: Vec<(i32, &Value)> = n
+            .iter()
+            .copied()
+            .zip(dados)
+            .filter(|(_, d)| ["alergias", "remedios", "sobra"].iter().any(|k| d.get(*k).is_some()))
+            .collect();
+        if extras.is_empty() {
+            return Ok(());
+        }
+        let foram: HashMap<i32, Uuid> = sqlx::query_as::<_, (i32, Uuid)>(
+            "select n, alvo_id from importacao_linhas where importacao_id = $1 and n = any($2) and situacao = 'entrou'",
+        )
+        .bind(id)
+        .bind(extras.iter().map(|x| x.0).collect::<Vec<_>>())
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .collect();
+        let l: Vec<(i32, Uuid, &Value)> =
+            extras.into_iter().filter_map(|(n, d)| Some((n, *foram.get(&n)?, d))).collect();
+        junto_da_ficha(tx, c, (id, quem), &l).await
     };
     // Horário trazido de outro sistema já foi combinado com a pessoa: marcar aqui não vira e-mail.
     sqlx::query("select set_config('app.sem_aviso', 'sim', true)").execute(&mut **tx).await?;
@@ -474,7 +545,7 @@ async fn entra(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, quem: Uuid) -> Re
         let mut ponto = tx.begin().await?;
         match grava(&mut ponto, &n[i..=i], &ids[i..=i], &dados[i..=i]).await {
             Ok(_) => ponto.commit().await?,
-            Err(sqlx::Error::Database(e)) => {
+            Err(Erro::Banco(sqlx::Error::Database(e))) => {
                 ponto.rollback().await?;
                 let porque = match e.constraint() {
                     Some("bloqueado") => "Este horário está bloqueado na agenda.",
@@ -490,7 +561,7 @@ async fn entra(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, quem: Uuid) -> Re
                     .execute(&mut **tx)
                     .await?;
             }
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(e),
         }
     }
     Ok(quantas)

@@ -155,8 +155,8 @@ async fn preenche(p: &Palco) {
         "insert into pacientes_ficha (clinica_id, paciente_id, carteirinha) select clinica_id, id, '000123456' from pacientes \
          on conflict (clinica_id, paciente_id) do update set carteirinha = excluded.carteirinha",
         "insert into profissionais_ficha (clinica_id, profissional_id, conselho, numero, uf, especialidades) \
-         select clinica_id, id, 'CRM', '123456', 'SP', '[{\"nome\": \"Cardiologia\"}]' from profissionais \
-         on conflict (clinica_id, profissional_id) do update set conselho = 'CRM', numero = '123456', uf = 'SP', especialidades = excluded.especialidades",
+         select clinica_id, id, 'CRM', (123455 + row_number() over (partition by clinica_id order by ordem, id))::text, 'SP', '[{\"nome\": \"Cardiologia\"}]' from profissionais \
+         on conflict (clinica_id, profissional_id) do update set conselho = 'CRM', numero = excluded.numero, uf = 'SP', especialidades = excluded.especialidades",
         "update clinicas set cnpj = '11222333000181' where id in (select clinica_id from convenios)",
     ] {
         p.sql(sql).await;
@@ -318,4 +318,52 @@ async fn o_maco_sai_com_a_folha_de_rosto(dono: PgPool) {
     p.sql("update producao set situacao = 'cancelado'").await;
     let nada = format!("/guias/papel?convenio_id={}", p.cedro);
     assert_eq!(p.erro(Recepcao, "GET", &nada, Value::Null).await, e(409, "sem_guia"));
+}
+
+/// O que falta na guia e mora no cadastro se diz uma vez, na própria guia, e vale em todas. O que já está lá não muda por aqui.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_falta_no_cadastro_se_preenche_pela_guia_uma_vez(dono: PgPool) {
+    let p = palco(dono).await;
+    preenche(&p).await;
+    let ficha = json!({ "versao": 2, "observacao": "Portal novo" });
+    p.certo(Gerencia, "PUT", &r(&p, "/ficha"), ficha).await;
+    let servico = json!({ "itens": [{ "procedimento_id": p.consulta, "pede_senha": false, "papel": "Pedido médico" }] });
+    p.certo(Gerencia, "PUT", &r(&p, "/servicos"), servico).await;
+    do_cedro(&p, json!({})).await;
+    do_cedro(&p, json!({})).await;
+    let de_la = format!("convenio_id={}", p.cedro);
+    let g = guias(&p, Recepcao, &de_la).await["guias"][0].clone();
+    let nomes: Vec<&str> =
+        g["faltam"].as_array().unwrap().iter().map(|f| f["nome"].as_str().unwrap()).collect();
+    assert_eq!(
+        nomes,
+        ["Registro ANS", "Código na operadora", "Código CBO", "Tabela", "Código do procedimento"]
+    );
+    let rota = format!("/guias/{}/cadastro", g["id"].as_str().unwrap());
+    let tudo = json!({ "registro_ans": "123456", "codigo_na_operadora": "0099", "cbo": "225120", "tabela": "22", "codigo": "10101012" });
+    for (ruim, erro) in [
+        (json!({}), "nada_escolhido"),
+        (json!({ "registro_ans": "12" }), "registro_invalido"),
+        (json!({ "cbo": "12" }), "cbo_invalido"),
+        (json!({ "tabela": "zz" }), "fora_da_lista"),
+    ] {
+        assert_eq!(p.erro(Recepcao, "PUT", &rota, ruim).await, e(422, erro));
+    }
+    p.vizinho("PUT", &rota, tudo.clone()).await;
+    p.barrados(&[Profissional, Enfermagem], "PUT", &rota, tudo.clone()).await;
+    p.b.vai_e_volta(Gerencia, "PUT", &rota, tudo.clone()).await;
+    p.certo(Recepcao, "PUT", &rota, tudo.clone()).await;
+    let v = guias(&p, Recepcao, &de_la).await;
+    for g in v["guias"].as_array().unwrap() {
+        assert_eq!(g["faltam"], json!([]), "{g}");
+    }
+    let f = p.certo(Gerencia, "GET", &r(&p, ""), Value::Null).await;
+    assert_eq!((&f["registro_ans"], &f["observacao"]), (&json!("123456"), &json!("Portal novo")));
+    let s =
+        f["servicos"].as_array().unwrap().iter().find(|s| s["procedimento_id"] == json!(p.consulta)).unwrap();
+    assert_eq!((&s["codigo"], &s["papel"]), (&json!("10101012"), &json!("Pedido médico")));
+    // O mesmo de novo passa. Outro valor é mudar o combinado, e isso é de quem configura.
+    p.certo(Recepcao, "PUT", &rota, tudo).await;
+    let outro = json!({ "registro_ans": "654321" });
+    assert_eq!(p.erro(Recepcao, "PUT", &rota, outro).await, e(409, "ja_preenchido"));
 }

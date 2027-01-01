@@ -2,7 +2,10 @@
 //! conhece cada linha: aqui eles só dizem onde ela fica.
 
 use nucleo::{
-    Permissao::{ConfigurarModulos, EditarPaciente},
+    Permissao::{
+        self, ChecarInfusao, ConfigurarModulos, EditarPaciente, EditarProntuario, GerenciarEquipe,
+        GerenciarUsuarios,
+    },
     desfazer::{
         Acao, Area, Linha, Nomes,
         Peso::{Forte, Leve},
@@ -12,13 +15,26 @@ use nucleo::{
 };
 use serde_json::Value;
 
+const QUEM_ENTRA: &[Permissao] = &[GerenciarUsuarios];
+
 const ACOES: &[Acao] = &[
-    Acao::nova("profissional", "mudou", "Ficha de quem atende", Leve, &[])
-        .fica(&["O papel que já saiu fica como está."]),
-    Acao::nova("profissional", "criou", "Pessoa posta na agenda", Leve, &[])
+    // A própria ficha é de quem atende; a dos outros, de quem cuida da equipe.
+    Acao::nova(
+        "profissional",
+        "mudou",
+        "Ficha de quem atende",
+        Leve,
+        &[GerenciarUsuarios, GerenciarEquipe, EditarProntuario, ChecarInfusao],
+    )
+    .fica(&["O papel que já saiu fica como está."]),
+    Acao::nova("profissional", "mudou_conta", "Conta de quem atende", Forte, QUEM_ENTRA).fica(&[
+        "Quem atende e a dona da ficha são avisadas de novo.",
+        "O papel que já saiu fica como está.",
+    ]),
+    Acao::nova("profissional", "criou", "Pessoa posta na agenda", Leve, QUEM_ENTRA)
         .fica(&["O acesso ao sistema, se já existia, continua como está."]),
-    Acao::nova("profissional", "desligou", "Quem atende saiu da agenda", Leve, &[]),
-    Acao::nova("profissional", "religou", "Quem atende voltou para a agenda", Leve, &[]),
+    Acao::nova("profissional", "desligou", "Quem atende saiu da agenda", Leve, QUEM_ENTRA),
+    Acao::nova("profissional", "religou", "Quem atende voltou para a agenda", Leve, QUEM_ENTRA),
     Acao::nova("clinica", "mudou_dados", "Dados da clínica", Leve, &[ConfigurarModulos])
         .fica(&["O papel que já saiu fica como está."]),
     Acao::nova("paciente", "juntou_fichas", "Cadastros juntados", Forte, &[EditarPaciente]).nao(
@@ -112,7 +128,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PATCH", "/clinica/dados", Passo(&["clinica.mudou_dados"])),
     ("PUT", "/clinica/dados", Passo(&["clinica.mudou_dados"])),
     ("POST", "/profissionais", Passo(&["profissional.criou"])),
-    ("PATCH", "/profissionais/{id}", Passo(&["profissional.mudou"])),
+    ("PATCH", "/profissionais/{id}", Passo(&["profissional.mudou", "profissional.mudou_conta"])),
     ("POST", "/profissionais/{id}/desligar", Passo(&["profissional.desligou"])),
     ("POST", "/profissionais/{id}/religar", Passo(&["profissional.religou"])),
     ("POST", "/pacientes/{id}/juntar/{outro}", Passo(&["paciente.juntou_fichas"])),

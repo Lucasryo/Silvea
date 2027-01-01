@@ -27,7 +27,7 @@ use crate::{
 /// As cinco paradas do contrato, com o nome que a tela mostra.
 const ETAPAS: [(&str, &str); 5] = [
     ("dados", "Dados da clínica"),
-    ("modulos", "Módulos escolhidos"),
+    ("modulos", "Recursos escolhidos"),
     ("migracao", "Dados do sistema antigo"),
     ("equipe", "Equipe dentro"),
     ("primeiro_dia", "Primeiro dia acompanhado"),
