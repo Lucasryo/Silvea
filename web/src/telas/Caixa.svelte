@@ -87,14 +87,14 @@
   const lote = new Adia<Feito>(
     (x, saindo) =>
       x.faz === 'confirmar'
-        ? pede('POST', `/caixa/${x.l.id}/confirmar`, { versao: x.l.versao, forma: x.forma, ...(x.l.tipo === 'entrada' && { taxa: x.taxa }) }, { repete: true, segura: saindo })
+        ? pede('POST', `/caixa/${x.l.id}/confirmar`, { versao: x.l.versao, forma: x.forma, ...(x.l.tipo === 'entrada' && { taxa: x.taxa }), ...(x.dia !== sessao.hoje && { dia: x.dia }) }, { repete: true, segura: saindo })
         : pede('POST', `/caixa/${x.l.id}/cancelar`, { versao: x.l.versao, motivo: x.motivo }, { repete: true, segura: saindo }),
     async (falharam, erro) => {
       if (falharam.length) avisos.ruim(`${plural(falharam.length, 'lançamento ficou', 'lançamentos ficaram')} como estava. ${recado(erro)}`);
       await f.busca();
     },
   );
-  const d = $derived(f.dado && { ...f.dado, itens: aplica(f.dado.itens, lote.itens, sessao.hoje, f.dado.mes), s: somas(f.dado.s, lote.itens, sessao.hoje, f.dado.mes) });
+  const d = $derived(f.dado && { ...f.dado, itens: aplica(f.dado.itens, lote.itens, f.dado.mes), s: somas(f.dado.s, lote.itens, f.dado.mes) });
   const s = $derived(d?.s);
   const v = $derived(d ? rio(d.itens, d.mes, sessao.hoje) : []);
   const fila = $derived(d ? esperando(d.itens) : []);

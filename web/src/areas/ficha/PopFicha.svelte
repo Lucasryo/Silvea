@@ -31,7 +31,7 @@
   {#snippet children(fecha)}
     {#if erro}<p class="erro" role="alert">{erro}</p>
     {:else if !l}<Osso n={8} alto={36} />
-    {:else if !f}<p class="apoio">Nenhuma ficha para as áreas desta clínica. A gerência escolhe a área em Módulos.</p>
+    {:else if !f}<p class="apoio">Nenhuma ficha para as áreas desta clínica. A gerência escolhe a área em Recursos.</p>
     {:else}
       <div class="alto">
         {#if l.length > 1}<div class="linha quebra" role="group" aria-label="Qual ficha">{#each l as x (x.id)}<button class="pilula" aria-pressed={x.id === qual} onclick={() => (qual = x.id)}>{x.nome}</button>{/each}</div>{/if}

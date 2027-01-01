@@ -113,6 +113,8 @@
       avisos.ruim(recado(e));
     }
   }
+  /** O atendimento dele foi marcado como paciente errado: o que o servidor disse. Daqui só se apaga. */
+  let errado = $state('');
   let trocando = $state(false);
   /** Rascunho largado volta pelo Desfazer do recado. */
   async function larga(para: string): Promise<void> {
@@ -207,11 +209,13 @@
         {#if citaCid}
           <label class="cid"><input type="checkbox" bind:checked={cid} /><span><b>{assinante} autorizou o CID</b><small>O texto cita um CID, que revela a doença a quem receber. Pergunte antes de emitir.</small></span></label>
         {/if}
-        <Pin acao={paciente ? 'Emitir e pedir a assinatura' : 'Emitir'} pronto={!citaCid || cid} foco onassina={async (pin) => {
+        {#if errado}<button class="bt critico todo" disabled={trocando} onclick={() => { fecha(); void larga(saida); }}>Apagar rascunho</button>{/if}
+        <Pin acao={paciente ? 'Emitir e pedir a assinatura' : 'Emitir'} pronto={!errado && (!citaCid || cid)} foco onassina={async (pin) => {
           try {
             await p.emite(pin, cid);
           } catch (e) {
             if (ehErro(e, 'falta_autorizacao_cid')) pedeCid = true;
+            if (ehErro(e, 'paciente_errado')) errado = recado(e);
             throw e;
           }
           fecha();

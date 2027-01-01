@@ -4,6 +4,7 @@
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import Chips from '../dinheiro/Chips.svelte';
   import { tudo } from '../dinheiro/fonte.svelte';
+  import OutroDia from '../dinheiro/OutroDia.svelte';
   import Quando from '../dinheiro/Quando.svelte';
   import type { Convenio, Forma, Lancamento } from '../dinheiro/tipos';
   import { pede, recado } from '../nucleo/api';
@@ -12,7 +13,7 @@
   import { uuid7 } from '../nucleo/id';
   import type { LancaPedido } from '../nucleo/pedidos.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaCurto, somaDias } from '../nucleo/tempo';
+  import { diaCurto, diaFalado, somaDias } from '../nucleo/tempo';
   import type { Centavos, Dia } from '../nucleo/tipos';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import type { Origem } from '../pecas/lugar';
@@ -43,6 +44,7 @@
   let paciente = $state.raw<{ id: string; nome: string } | null>(ja?.paciente ?? null);
   /** Já saiu ou já entrou: é o que a pessoa viu acontecer, e entra confirmado sem abrir outra janela. */
   let pago = $state(false);
+  let pagoEm = $state<Dia>(sessao.hoje);
   let convenio = $state<string | null>(null);
   let convenios = $state.raw<Convenio[]>([]);
   let erro = $state('');
@@ -59,11 +61,11 @@
     indo = true;
     erro = '';
     try {
-      const r = await pede<{ itens: Lancamento[] }>('POST', '/caixa', { id, tipo, descricao: descricao.trim(), categoria, valor: total, ...(pago ? { vence_em: sessao.hoje, pago } : { vence_em: vence, parcelas }), ...(forma && { forma }), ...(paciente && { paciente_id: paciente.id }), ...(tipo === 'entrada' && convenio && { convenio_id: convenio }) }, { repete: true });
+      const r = await pede<{ itens: Lancamento[] }>('POST', '/caixa', { id, tipo, descricao: descricao.trim(), categoria, valor: total, ...(pago ? { vence_em: pagoEm, pago } : { vence_em: vence, parcelas }), ...(forma && { forma }), ...(paciente && { paciente_id: paciente.id }), ...(tipo === 'entrada' && convenio && { convenio_id: convenio }) }, { repete: true });
       fecha();
       onmudou(r.itens[0]!);
       const l = r.itens[0]!;
-      avisos.mostra(pago ? `${l.descricao}: ${reais(l.valor)} ${tipo === 'saida' ? 'saíram' : 'entraram'} hoje` : r.itens.length > 1 ? `${r.itens.length} ${mensal ? 'meses previstos, o primeiro' : 'parcelas previstas, a primeira'} em ${diaCurto(r.itens[0]!.vence_em)}` : `Previsto para ${diaCurto(r.itens[0]!.vence_em)}`);
+      avisos.mostra(pago ? `${l.descricao}: ${reais(l.valor)} ${tipo === 'saida' ? 'saíram' : 'entraram'} no caixa de ${diaFalado(pagoEm, sessao.hoje)}` : r.itens.length > 1 ? `${r.itens.length} ${mensal ? 'meses previstos, o primeiro' : 'parcelas previstas, a primeira'} em ${diaCurto(r.itens[0]!.vence_em)}` : `Previsto para ${diaCurto(r.itens[0]!.vence_em)}`);
     } catch (x) {
       erro = recado(x);
     } finally {
@@ -72,14 +74,15 @@
   }
 </script>
 
-<Pop capa="recebe" titulo="Lançar no caixa" sub={pago ? 'Conta no caixa de hoje.' : 'Entra como previsto. Conta quando alguém confirmar.'} tipo="centro" {de} largura={480} {onfecha}>
+<Pop capa="recebe" titulo="Lançar no caixa" sub={pago ? 'O que já aconteceu entra confirmado.' : 'Entra como previsto. Conta quando alguém confirmar.'} tipo="centro" {de} largura={480} {onfecha}>
   {#snippet children(fecha)}
     <form id="lancar" class="pilha" onsubmit={(e) => lanca(e, fecha)}>
       <Segmento nome="Entra ou sai" cheio opcoes={[{ v: 'saida', t: 'Vai sair' }, { v: 'entrada', t: 'Vai entrar' }]} valor={tipo} onmuda={(v) => { tipo = v; categoria = v === 'entrada' ? 'atendimentos' : 'outros'; }} />
       <div data-mao><CampoReais rotulo={mensal && !pago ? 'Valor de cada mês' : 'Valor total'} valor={valor} foco onmuda={(v) => (valor = v)} /></div>
       <label class="campo"><span>O que é</span><input class="entrada" data-mao maxlength="160" placeholder={tipo === 'saida' ? 'Conta de luz' : 'Consulta, sala alugada'} bind:value={descricao} /></label>
       <div data-mao><Chips nome="Tipo" opcoes={CATEGORIAS[tipo]} valor={categoria} onmuda={(c) => (categoria = c)} /></div>
-      <label class="marca"><input type="checkbox" bind:checked={pago} />{tipo === 'saida' ? 'Já foi paga hoje' : 'O dinheiro já entrou hoje'}</label>
+      <label class="marca"><input type="checkbox" bind:checked={pago} />{tipo === 'saida' ? 'Já foi paga' : 'O dinheiro já entrou'}</label>
+      {#if pago}<div data-mao><OutroDia dia={pagoEm} entra={tipo === 'entrada'} onmuda={(d) => (pagoEm = d)} /></div>{/if}
       {#if !pago}
         <div data-mao><Quando nome={mensal ? 'O primeiro vence em' : parcelas > 1 ? 'Primeira em' : 'Vence em'} opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: somaDias(sessao.hoje, 7), t: 'Em uma semana' }, { v: somaDias(sessao.hoje, 30), t: 'Em 30 dias' }]} valor={vence} onmuda={(d) => d && (vence = d)} /></div>
         <div data-mao><Chips nome="Quantas vezes" opcoes={[{ v: 'uma', t: 'Uma vez' }, { v: 'parcelas', t: 'Parcelada' }, { v: 'mes', t: 'Todo mês' }]} valor={vezes} onmuda={(v) => muda(v as typeof vezes)} /></div>

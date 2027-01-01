@@ -48,7 +48,7 @@
 </script>
 
 <div class="pagina">
-  {#if !cuida}<Vazio titulo="Quem liga uma IA é a gerência" texto={sessao.tem('ia_ligada') ? 'Peça a quem cuida das ligações da clínica que entre aqui, no mesmo endereço.' : 'O módulo Ligar uma IA está desligado nesta clínica. Quem liga é a gerência, em Módulos.'} />
+  {#if !cuida}<Vazio titulo="Quem liga uma IA é a gerência" texto={sessao.tem('ia_ligada') ? 'Peça a quem cuida das ligações da clínica que entre aqui, no mesmo endereço.' : 'O recurso Ligar uma IA está desligado nesta clínica. Quem liga é a gerência, em Recursos.'} />
   {:else if !pedida.client_id}<Vazio titulo="Nada para ligar aqui" texto="Esta tela abre sozinha quando um programa pede para entrar."><a class="bt tinta" href="/ligacoes/ia" {@attach liga}>Ligar uma IA</a></Vazio>
   {:else if erro}<Vazio titulo="Este programa não entrou" texto={erro}><button class="bt" onclick={olha}>Tentar de novo</button></Vazio>
   {:else if !p}<Osso n={6} />

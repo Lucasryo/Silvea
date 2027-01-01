@@ -73,8 +73,8 @@
       <h2>Em {pal.ato}<span>{dentro.length}</span></h2>
       {#each dentro as c (c.id)}
         {const fim = $derived(partes(c.fim, sessao.fuso).min - sessao.minuto)}
-        {@render pessoa(c, fim >= 0 ? `até ${horaDe(c.fim, sessao.fuso)}` : `passou ${duracao(-fim)}`, `${curto(c)}, ${agenda.nomeSala(c.sala_id)}`, fim < 0)}
-      {:else}<p>Nenhuma sala ocupada.</p>{/each}
+        {@render pessoa(c, fim >= 0 ? `até ${horaDe(c.fim, sessao.fuso)}` : `passou ${duracao(-fim)}`, `${curto(c)}${agenda.temSala ? `, ${agenda.nomeSala(c.sala_id)}` : ''}`, fim < 0)}
+      {:else}<p>{agenda.temSala ? 'Nenhuma sala ocupada.' : 'Ninguém agora.'}</p>{/each}
     </section>
   {/if}
   {#if (saida.itens.length || saida.recebendo) && visao.dia === sessao.hoje}

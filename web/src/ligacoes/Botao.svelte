@@ -23,7 +23,7 @@
   <label class="campo"><span>O que está escrito nele</span><input class="entrada" maxlength="40" bind:value={texto} /></label>
   <UmaVez nome="Para colar no site" valor={codigo} fica foco nota="Quem cuida do site cola onde o botão deve aparecer. Não guarda nada de quem visita e não conta visita." />
   <UmaVez nome="Sem site? Use o endereço" valor={v.endereco} fica nota="Serve no perfil do Instagram, no Google e na assinatura do e-mail." />
-{:else if erro}{#if sem}<p>O botão abre o agendamento pelo celular, que está desligado. {l.estado === 'desligada' ? 'Ligue o módulo e volte aqui.' : ''}</p><a class="bt tinta" href="/modulos" {@attach liga}>Abrir os módulos</a>{:else}<p class="erro" role="alert">{erro}</p>{/if}
+{:else if erro}{#if sem}<p>O botão abre o agendamento pelo celular, que está desligado. {l.estado === 'desligada' ? 'Ligue o recurso e volte aqui.' : ''}</p><a class="bt tinta" href="/modulos" {@attach liga}>Abrir os recursos</a>{:else}<p class="erro" role="alert">{erro}</p>{/if}
 {:else}<Osso n={3} />{/if}
 
 <style>

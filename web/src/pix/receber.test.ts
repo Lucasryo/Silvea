@@ -2,6 +2,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessao } from '../nucleo/sessao.svelte';
+import { somaDias } from '../nucleo/tempo';
 import type { Eu } from '../nucleo/tipos';
 import type { Recibo } from '../recibos/tipos';
 import type { Balcao } from './chave';
@@ -109,10 +110,19 @@ describe('faltam R$ 120, a forma já está escolhida, e a pessoa mexe no recibo 
     await papel();
     expect(gravou[0]!.corpo.pagador).toEqual({ nome: 'Rui Vilela' });
   });
+  it('hoje não pede toque nenhum, e o dinheiro de ontem vai com o dia dele', async () => {
+    expect(document.body.textContent).toContain('Conta no caixa de hoje.');
+    await toca('Entrou outro dia');
+    await toca('Ontem');
+    expect(document.body.textContent).toContain('Conta no caixa de ontem.');
+    await toca('Vi o Pix cair, receber');
+    await vi.waitUntil(() => gravou.length);
+    expect(gravou[0]!.corpo.dia).toBe(somaDias(sessao.hoje, -1));
+  });
   it('quem recebe é o botão Receber, uma vez só', async () => {
     await toca('Vi o Pix cair, receber');
     await vi.waitUntil(() => document.body.textContent.includes('recebidos'));
-    expect(gravou.map((g) => [g.caminho, g.corpo.valor, g.corpo.forma])).toEqual([['/balcao/visita', 12_000, 'pix']]);
+    expect(gravou.map((g) => [g.caminho, g.corpo.valor, g.corpo.forma, g.corpo.dia])).toEqual([['/balcao/visita', 12_000, 'pix', undefined]]);
   });
 });
 it('com nada em aberto, abrir o recibo não manda um recebimento vazio', async () => {

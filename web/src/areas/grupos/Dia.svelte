@@ -34,7 +34,7 @@
   let antes = $state<Record<Id, number | null>>({});
   let quais = $state.raw<Origem | null>(null);
   let palco = $state<HTMLElement>();
-  fichasDaClinica().then((l) => { ficha = l.find((f) => f.id === 'antropometria') ?? null; if (!ficha) erro = 'A ficha de medidas não está ligada nesta clínica. Quem liga é a gerência, em Módulos.'; }, (e: unknown) => (erro = recado(e)));
+  fichasDaClinica().then((l) => { ficha = l.find((f) => f.id === 'antropometria') ?? null; if (!ficha) erro = 'A ficha de medidas não está ligada nesta clínica. Quem liga é a gerência, em Recursos.'; }, (e: unknown) => (erro = recado(e)));
 
   const gente = $derived(so ? g.pessoas.filter((p) => so.includes(p.paciente.id)) : g.pessoas);
   // Quem tocou em "medir de novo" quer medir hoje outra vez: aí a pessoa entra mesmo já medida.

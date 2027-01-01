@@ -147,7 +147,7 @@
     if (outraPessoa) abriu = true;
   });
   const curto = $derived(!abriu && !outraPessoa);
-  const resumo = $derived([agenda.profissionais.length > 1 && `com ${agenda.prof(prof)?.curto ?? ''}`, agenda.salas.length > 0 && agenda.nomeSala(salaFinal).replace(/^./, (l) => l.toLowerCase()), (longe ?? doTipo) && 'por vídeo', 'uma vez só', 'sem recado'].filter(Boolean).join(', '));
+  const resumo = $derived([agenda.profissionais.length > 1 && `com ${agenda.prof(prof)?.curto ?? ''}`, agenda.temSala && agenda.nomeSala(salaFinal).replace(/^./, (l) => l.toLowerCase()), (longe ?? doTipo) && 'por vídeo', 'uma vez só', !pal.sozinho && 'sem recado'].filter(Boolean).join(', '));
   let pessoa = $state<HTMLSelectElement>();
   let grupo = $state<HTMLElement>();
   async function abreTudo(): Promise<void> {
@@ -284,13 +284,13 @@
         {#if curto}
           <div class="resumo" data-mao>
             <p class="cresce"><b>{tipo ? `Termina às ${hora(min + dur)}` : `Começa às ${hora(min)}`}</b><span>{resumo.charAt(0).toUpperCase() + resumo.slice(1)}</span></p>
-            <button type="button" class="bt link" aria-label="Mudar dia, hora, sala, repetição ou recado" onclick={abreTudo}>Mudar</button>
+            <button type="button" class="bt link" aria-label="Mudar dia, hora{agenda.temSala ? ', sala' : ''}, repetição ou {pal.sozinho ? 'anotação' : 'recado'}" onclick={abreTudo}>Mudar</button>
           </div>
         {/if}
         {#if !curto && sessao.tem('telemedicina')}<fieldset><legend class="rotulo">Onde</legend><div class="tipos">{#each [false, true] as q (q)}<button type="button" class={{ sim: (longe ?? doTipo) === q }} aria-pressed={(longe ?? doTipo) === q} onclick={() => (longe = q)}>{q ? 'Por vídeo' : 'Na clínica'}</button>{/each}</div></fieldset>{/if}
-        {#if !curto && !espera}<div class="dois" data-mao bind:this={grupo} tabindex="-1" role="group" aria-label="Dia, hora e sala">
+        {#if !curto && !espera}<div class="dois" data-mao bind:this={grupo} tabindex="-1" role="group" aria-label={agenda.temSala ? 'Dia, hora e sala' : 'Dia e hora'}>
           <div class="campo"><span>Dia</span><input class="entrada" type="date" aria-label="Dia" min={sessao.hoje} bind:value={() => dia, (v) => v && poeDia(v)} /></div>
-          <div class="campo"><span>Sala</span><select class="entrada" aria-label="Sala" value={salaFinal ?? ''} onchange={(e) => { sala = e.currentTarget.value || null; mexe(); }}><option value="">Sem sala</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></div>
+          {#if agenda.temSala}<div class="campo"><span>Sala</span><select class="entrada" aria-label="Sala" value={salaFinal ?? ''} onchange={(e) => { sala = e.currentTarget.value || null; mexe(); }}><option value="">Sem sala</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></div>{/if}
           <CampoHora nome="Início" {min} ate={1439 - dur} onmuda={poeHora} onruim={(x) => (horaRuim = x)} />
           <div class="campo"><span>Duração</span><Passo nome="Duração" texto={duracao(dur)} onmenos={() => { durQuer = dur - 5; mexe(); }} onmais={() => { durQuer = dur + 5; mexe(); }} menos={dur > 5} mais={dur < 720} /></div>
           {#if pulou}<p class="tudo miudo" role="status">{pulou}</p>{/if}
@@ -316,7 +316,7 @@
         {:else if fora}<p class="cheio" role="status"><b>Fora do expediente.</b> {fora}</p>{/if}
         {#if !curto && !espera}<Repete bind:this={repete} ja={ini.repete} {prof} {tipo} sala={salaFinal} {aparelho} {dur} {dia} {min} {primeira} {segue} oniguais={depois && ((v) => (iguais = v))} onmuda={(s) => (serie = s)} />{/if}
         {#if preparo}<p class="preparo"><b>Avise antes de desligar</b>{preparo}</p>{/if}
-        {#if !curto}<input class="entrada" aria-label="Recado para a equipe, sem dado de saúde" placeholder="Recado, sem dado de saúde" maxlength="500" bind:value={nota} />{/if}
+        {#if !curto}<input class="entrada" aria-label="{pal.sozinho ? 'Anotação' : 'Recado para a equipe'}, sem dado de saúde" placeholder="{pal.sozinho ? 'Anotação' : 'Recado'}, sem dado de saúde" maxlength="500" bind:value={nota} />{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       </form>
     {/if}

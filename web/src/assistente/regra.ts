@@ -10,11 +10,13 @@ const dito = (c: Campo | undefined): boolean => Boolean(c && c.v !== null && !c.
  * Na hora só sem nenhuma dúvida: a pessoa, o dia e a hora têm que ter sido ditos, e nada pode estar pedindo para conferir.
  * "Da última visita" é palpite sobre quem atende: aí a pessoa confirma.
  */
-export function sozinho(c: { faz: Faz; pronto: boolean; campos: Campo[]; p?: { sobrou?: string } }): boolean {
+export function sozinho(c: { faz: Faz; pronto: boolean; campos: Campo[]; p?: { sobrou?: string; hora?: unknown } }): boolean {
   // Sobrou palavra que ninguém usou: pode ser justo o que importava.
   if (!NA_HORA.has(c.faz) || !c.pronto || c.p?.sobrou || c.campos.some((x) => x.confere)) return false;
   if (c.faz === 'tarefa') return true;
   const acha = (k: string): Campo | undefined => c.campos.find((x) => x.k === k);
+  // Só o dia dito não basta: a primeira vaga é escolha do sistema, e a hora é de quem pede.
+  if (c.p && !c.p.hora && acha('quando')?.de !== DISSE) return false;
   return dito(acha('quem')) && dito(acha('quando')) && acha('prof')?.de !== 'da última visita';
 }
 

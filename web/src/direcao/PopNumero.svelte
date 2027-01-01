@@ -50,7 +50,7 @@
         <p><b>Mesmo pedaço do mês.</b> {d.ate ? `${ate}, contra ${antes}${d.antes_ate ? ` até ${diaCurto(d.antes_ate)}` : ''}.` : ''}</p>
         <p><b>Por dia aberto.</b> Foram {d.dias_abertos.valor} dias abertos agora e {d.dias_abertos.antes} antes. A frase do alto usa o valor por dia, para feriado e fim de semana não enganarem.</p>
         <p><b>Só o que foi confirmado.</b> O previsto aparece à parte, e nunca soma no que entrou.</p>
-        <p><b>Ocupação.</b> É o tempo com {pal.um} marcado dividido pelo tempo aberto da agenda. Cancelado não conta, e bloqueio não é tempo aberto.</p>
+        <p><b>Agenda ocupada.</b> É o tempo com {pal.um} marcado dividido pelo tempo aberto da agenda. Cancelado não conta, e bloqueio não é tempo aberto.</p>
       </div>
     {/if}
   {/snippet}

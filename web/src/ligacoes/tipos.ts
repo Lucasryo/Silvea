@@ -101,6 +101,9 @@ export function enderecoRuim(t: string): string {
 }
 /** O código de um erro, tirado do recado que a pessoa leu. */
 export const codigoNo = (texto: string): string | null => /Código ([0-9A-F]{4}-[0-9A-F]{4})/.exec(texto)?.[1] ?? null;
+export const daParaMandar = (assunto: string, texto: string): boolean => assunto.trim().length >= 3 && Boolean(texto.trim());
+/** O pedido do dinheiro de volta já abre pronto para mandar: o motivo é de quem quiser contar. */
+export const DE_VOLTA = { assunto: 'Quero o dinheiro de volta', texto: 'Quero cancelar e receber de volta tudo o que paguei.', rotulo: 'O seu pedido já está pronto. Não precisa explicar o motivo' };
 /** Do que a pessoa escreve, o que parece dado de paciente. O servidor tira de novo; aqui ela vê antes de mandar. */
 export function pareceDado(t: string): string {
   if (/\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/.test(t)) return 'Parece ter um CPF. Ele será tirado antes de sair daqui.';

@@ -21,7 +21,7 @@ export type PorqueConferir = 'valor' | 'ja_paga' | 'cancelada' | 'devolvido' | '
 export interface PixEstranho { id: Id; lancamento_id: Id; valor: Centavos; era: Centavos; /** O dia da conta no caixa. */ dia: Dia; entrou_em: Instante; porque: PorqueConferir; descricao: string; paciente: { id: Id; nome: string } | null; versao: number }
 /** O que houve com a conta que o código mostrava. */
 export interface Caiu { valor: Centavos; entrou: boolean; falta: { id: Id; valor: Centavos; versao: number } | null; /** Entrou a mais nesta conta. */ credito: Centavos; /** O crédito que a pessoa pode usar nesta conta. */ saldo: Centavos }
-export interface PixFalta { id: Id; valor: Centavos; veio: Centavos; descricao: string; dia: Dia; paciente: { id: Id; nome: string }; versao: number }
+export interface PixFalta { id: Id; valor: Centavos; veio: Centavos; /** O que veio era crédito da pessoa. */ do_credito: boolean; descricao: string; dia: Dia; paciente: { id: Id; nome: string }; versao: number }
 export interface PixCredito { id: Id; valor: Centavos; descricao: string; dia: Dia; paciente: { id: Id; nome: string } }
 export interface ContaDoPix { id: Id; descricao: string; valor: Centavos; paciente: { id: Id; nome: string } | null }
 export interface ContaPossivel extends ContaDoPix { vence_em: Dia; versao: number; /** Só fecha com o valor exato. */ inteira?: boolean; pelo_nome?: boolean }

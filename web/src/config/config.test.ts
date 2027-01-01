@@ -16,6 +16,7 @@ test('a semana vira frase', () => {
 test('feriados que mudam de dia', () => {
   const d = Object.fromEntries(feriados(2027).map((f) => [f.nome, f.dia]));
   expect([d['Carnaval'], d['Sexta-feira Santa'], d['Corpus Christi']]).toEqual(['2027-02-09', '2027-03-26', '2027-05-27']);
+  expect(feriados(2027).filter((f) => f.facultativo).map((f) => f.nome)).toEqual(['Carnaval', 'Corpus Christi']);
   expect(sugere('2026-12-21', ['2026-12-25', '2027-01-01']).map((f) => f.nome).slice(0, 2)).toEqual(['Carnaval', 'Sexta-feira Santa']);
 });
 test('o número entra na frase da regra', () => {

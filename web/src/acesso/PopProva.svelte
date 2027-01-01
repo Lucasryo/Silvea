@@ -3,6 +3,7 @@
   import { le, pede, recado } from '../nucleo/api';
   import { festa } from '../nucleo/avisos.svelte';
   import { presa } from '../nucleo/presa.svelte';
+  import { prova } from '../nucleo/prova.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaFalado, horaDe, partes } from '../nucleo/tempo';
   import type { Instante } from '../nucleo/tipos';
@@ -11,11 +12,11 @@
   import Pop from '../pecas/Pop.svelte';
 
   /**
-   * Dizer que é você por um meio que já era seu: o PIN antigo, o e-mail confirmado ou a segunda chave. Sem nenhum, um dia de
+   * Dizer que é você por um meio que já era seu: o PIN antigo, o e-mail confirmado ou a segunda chave. Sem nenhum, uma
    * espera com aviso a todos, para ninguém ficar trancado nem se passar por outra pessoa em silêncio.
    */
   type Meio = 'pin' | 'email' | 'fator';
-  interface Estado { falta: boolean; por: string | null; libera_em: Instante | null; livre: boolean; provada: boolean; pin: boolean; correio: boolean; email: string | null; fator: boolean }
+  interface Estado { falta: boolean; por: string | null; libera_em: Instante | null; livre: boolean; provada: boolean; pin: boolean; correio: boolean; espera_horas: number; email: string | null; fator: boolean }
   const { de, depois, onfecha }: { de: Origem | null; depois?: (() => void) | undefined; onfecha: () => void } = $props();
   let v = $state.raw<Estado | null>(null);
   let meio = $state<Meio | null>(null);
@@ -50,10 +51,11 @@
     try {
       await pede('POST', '/eu/prova', { [meio!]: codigo.trim() }, { repete: false });
       if (sessao.eu) sessao.eu = { ...sessao.eu, prova: null };
+      prova.fim(true);
       const segue = depois;
       fecha();
       if (segue) segue();
-      else festa.mostra('É você', 'Agora você assina e abre o que é só seu.');
+      else festa.mostra('É você', 'O prontuário abriu, e você já pode assinar.');
     } catch (x) {
       if (!pausa.pega(x)) erro = recado(x);
       codigo = '';
@@ -75,7 +77,7 @@
   }
 </script>
 
-<Pop capa="assina" titulo="Confirme que é você" sub={v?.por ? `${v.por} deu a sua senha. Ela abre a conta, mas não assina por você.` : 'Por um meio que já era seu.'} de={de ?? undefined} largura={400} {onfecha}>
+<Pop capa="assina" titulo="Confirme que é você" sub={v?.por ? `${v.por} deu a sua senha. Ela abre a agenda e o cadastro. O prontuário espera você.` : 'Por um meio que já era seu.'} de={de ?? undefined} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if !v}{#if !erro}<Osso n={3} />{/if}
@@ -88,7 +90,7 @@
           <button type="button" class="bt solto" onclick={() => { meio = null; erro = ''; }}>Usar outro meio</button>
         </form>
       {:else if sem}
-        <ul class="efeito"><li>Você espera 24 horas. Atender, agendar e escrever continuam normais.</li><li>Você e a gerência recebem um aviso, para ninguém fazer isso no seu lugar.</li><li>Depois, você escolhe um PIN novo e volta a assinar.</li></ul>
+        <ul class="efeito"><li>Você espera {v.espera_horas} horas. {v.falta ? 'A agenda e o cadastro continuam abertos, e o prontuário não.' : 'Atender, agendar e escrever continuam normais.'}</li><li>Você, a gerência e todos que atendem recebem um aviso, para ninguém fazer isso no seu lugar.</li><li>Depois, você escolhe um PIN novo e volta a assinar.</li></ul>
         <button class="bt tinta todo" data-foco disabled={indo} onclick={espera}>Começar a espera</button>
         <button class="bt solto" onclick={() => (sem = false)}>Voltar</button>
       {:else}

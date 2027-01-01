@@ -7,7 +7,7 @@
   import { rota } from '../nucleo/rota.svelte';
   import type { Tela } from '../nucleo/telas';
   import Pop from '../pecas/Pop.svelte';
-  import { pareceDado, type Ajuda } from './tipos';
+  import { daParaMandar, pareceDado, type Ajuda } from './tipos';
 
   /** Escrever para a Silvea sem sair de onde se está. A tela e o código do erro vão sozinhos, e a pessoa vê que foram. */
   const { tela }: { tela: Tela | undefined } = $props();
@@ -22,7 +22,7 @@
   const cuidado = $derived(pareceDado(`${assunto} ${texto}`));
   async function manda(e?: SubmitEvent): Promise<void> {
     e?.preventDefault();
-    if (indo || assunto.trim().length < 3 || !texto.trim()) return;
+    if (indo || !daParaMandar(assunto, texto)) return;
     indo = true;
     erro = '';
     try {
@@ -42,10 +42,10 @@
     {:else}
       <form class="pilha" onsubmit={manda}>
         <label class="campo"><span>Assunto</span><input class="entrada" data-foco={!p.assunto || undefined} maxlength="120" placeholder="A folha não imprime" bind:value={assunto} /></label>
-        <label class="campo"><span>O que aconteceu</span><textarea class="entrada" rows="5" data-foco={p.assunto ? true : undefined} maxlength="4000" placeholder="O que você fez, e o que esperava que acontecesse" bind:value={texto} onkeydown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void manda(); }}></textarea><small class={{ mal: cuidado }}>{cuidado || `Não escreva nome de ${pal.um}. Diga só o que houve.`}</small></label>
+        <label class="campo"><span>{p.rotulo ?? 'O que aconteceu'}</span><textarea class="entrada" rows="5" data-foco={p.assunto ? true : undefined} maxlength="4000" placeholder="O que você fez, e o que esperava que acontecesse" bind:value={texto} onkeydown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void manda(); }}></textarea><small class={{ mal: cuidado }}>{cuidado || `Não escreva nome de ${pal.um}. Diga só o que houve.`}</small></label>
         {#if tela || p.codigo}<div class="vai"><b>Vai junto</b>{#if tela}<span>A tela em que você está: {tela.nome}.</span>{/if}{#if p.codigo}<label><input type="checkbox" bind:checked={levaCodigo} /><span>O código do erro que apareceu: <code>{p.codigo}</code></span></label>{/if}</div>{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-        <button class="bt tinta todo" disabled={indo || assunto.trim().length < 3 || !texto.trim()}>Mandar</button>
+        <button class="bt tinta todo" disabled={indo || !daParaMandar(assunto, texto)}>Mandar</button>
       </form>
     {/if}
   {/snippet}

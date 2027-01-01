@@ -14,12 +14,13 @@
   import Pin from '../pecas/Pin.svelte';
   import type { Falta } from './evolucao';
   import type { Ficha } from './ficha.svelte';
+  import { levaParaReceita } from '../receita/ficou';
   import type { Papel } from './saida';
   import Saida from './Saida.svelte';
 
   /** O fim da consulta: o que ainda falta, a sessão que conta no tratamento e o PIN. Desce logo depois da consulta, para abrir também sem internet. */
-  interface Props { f: Ficha; nome: string; falta: Falta[]; nLacunas: number; tratamentos: Tratamento[]; fecha: () => void; onresolve: (x: Falta, de: Origem) => void; onparte: (p: ParteId | null, ficha: string, de: Origem) => void; onguardou: (p: ParteId | null) => void; /** Abre um papel para ler ou completar. */ onpapel: (p: Papel) => void; /** Saiu assinado junto: hora de ver e imprimir. */ onassinou: () => void }
-  const { f, nome, falta, nLacunas, tratamentos, fecha, onresolve, onparte, onguardou, onpapel, onassinou }: Props = $props();
+  interface Props { f: Ficha; nome: string; falta: Falta[]; nLacunas: number; tratamentos: Tratamento[]; fecha: () => void; onresolve: (x: Falta, de: Origem) => void; onparte: (p: ParteId | null, ficha: string, de: Origem) => void; onguardou: (p: ParteId | null) => void; /** Abre um papel para ler ou completar. */ onpapel: (p: Papel) => void; /** Abre a receita desta consulta. */ onreceita?: () => void; /** Saiu assinado junto: hora de ver e imprimir. */ onassinou: () => void }
+  const { f, nome, falta, nLacunas, tratamentos, fecha, onresolve, onparte, onguardou, onpapel, onreceita = () => {}, onassinou }: Props = $props();
   const id = $derived(f.dados.id);
   const branca = $derived(falta.find((x) => x.tipo === 'texto'));
   const soltas = $derived(pendentes.de(id));
@@ -46,7 +47,8 @@
   const assinaPapel = sessao.pode('Prescrever');
   let lendo = $state(assinaPapel && navigator.onLine);
   const sabe = $derived(!pergunta || Boolean(f.servicos));
-  const pronto = $derived(!trava && !lendo && sabe && (faz.length < 2 || Boolean(naTela || marcado)));
+  let presa = $state(false);
+  const pronto = $derived(!trava && !presa && !lendo && sabe && (faz.length < 2 || Boolean(naTela || marcado)));
   async function busca(): Promise<void> {
     semLista = '';
     try {
@@ -155,7 +157,7 @@
     <div class="campo"><span>{dizCurto(f.dados.ajuda_ia)} deste texto</span><div class="linha quebra"><button type="button" class="pilula" aria-pressed={Boolean(f.dados.ajuda_ia_contada_em)} disabled={Boolean(indo)} onclick={() => void contei()}>Contei ao {pal.dono}</button></div></div>
   {/if}
   {#if sessao.eu?.usuario.tem_conselho === false && sessao.pode('GerenciarUsuarios') && naRede}<div class="registro"><p><b>Falta o seu registro no conselho.</b> Ele sai no papel desta consulta.</p>{#await import('../cadastro/MeuRegistro.svelte') then { default: MeuRegistro }}<MeuRegistro />{:catch}{''}{/await}</div>{/if}
-  {#if assinaPapel && naRede}<Saida bind:this={saida} a={f.dados} bind:quantos bind:lendo onalergia={() => f.recarrega()} onabre={(p) => { fecha(); setTimeout(() => onpapel(p), 150); }} />{/if}
+  {#if assinaPapel && naRede}<Saida bind:this={saida} a={f.dados} bind:quantos bind:lendo bind:presa texto={f.texto} salva={() => f.guardaTudo()} onabreitem={(x) => { fecha(); levaParaReceita(x); setTimeout(onreceita, 150); }} onalergia={() => f.recarrega()} onabre={(p) => { fecha(); setTimeout(() => onpapel(p), 150); }} />{/if}
   {#key sabe && !lendo}<Pin acao={quantos ? `Assinar a ${pal.ato} e ${plural(quantos, 'papel', 'papéis')}` : 'Assinar e encerrar'} {pronto} foco={pronto} onassina={encerra} />{/key}
 </div>
 

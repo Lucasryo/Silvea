@@ -44,8 +44,10 @@ const precos = (c: Casa): Tipo[] => c.tipos.filter((t) => t.ativo && t.preco !==
 const gente = (c: Casa): number => c.equipe.filter((p) => p.ativo).length + atendem(c).filter((a) => !a.usuario).length;
 /** Disse que tem equipe, e por enquanto só há uma pessoa: ela não conta como equipe. */
 export const semNinguem = (c: Casa): boolean => !pal.sozinho && gente(c) < 2;
+/** O que falta para o papel sair certo. O telefone ajuda e não segura ninguém. */
+export const faltaNoPapel = (f: FichaBase | null): string[] => (f?.faltam.documento ?? []).filter((x) => x !== 'telefone');
 export const FEITO: Record<Etapa, (c: Casa) => boolean> = {
-  dados: (c) => Boolean(c.dados && !c.dados.faltam.documento?.length) && !c.semRegistro,
+  dados: (c) => Boolean(c.dados) && !faltaNoPapel(c.dados).length && !c.semRegistro,
   // A clínica nasce com uma sala e de segunda a sexta. Só conta quando alguém mexeu, ou disse que é isso mesmo.
   salas: (c) => Boolean(c.horarios?.dias.length) && salas(c).length > 0 && (c.salas.length > 1 || c.salas.some((s) => s.versao > 1)),
   // Quem seguiu sozinha e já fez um passo de depois não volta para cá. Paciente trazido de outro sistema veio antes, e não conta.
@@ -66,9 +68,9 @@ export function proxima(c: Casa, de?: Etapa): Etapa | null {
 export function diz(e: Etapa, c: Casa): string {
   const a = atendem(c), p = precos(c);
   if (e === 'dados') {
-    const f = c.dados?.faltam.documento ?? [];
+    const f = faltaNoPapel(c.dados);
     if (c.semRegistro && f.length < 4) return `Falta ${lista(['o seu registro', ...f.map((x) => naFolha(x, pal.sozinho))])}`;
-    return f.length ? (f.length > 3 ? 'Endereço, documento e registro' : `Falta ${lista(f.map((x) => naFolha(x, pal.sozinho)))}`) : 'Todo papel já sai completo';
+    return f.length ? (f.length > 3 ? 'Endereço, documento e registro' : `Falta ${lista(f.map((x) => naFolha(x, pal.sozinho)))}`) : c.dados?.faltam.documento?.length ? 'Pronto. O telefone pode entrar depois' : 'Todo papel já sai completo';
   }
   if (e === 'salas' && pal.sozinho) return FEITO.salas(c) ? alta(dias(c.horarios!.dias.map((d) => d.dia))) : 'Os dias e as horas em que você atende';
   if (e === 'salas') return FEITO.salas(c) ? `${plural(salas(c).length, 'sala', 'salas')}, ${dias(c.horarios!.dias.map((d) => d.dia))}` : 'Onde se atende e quando abre';

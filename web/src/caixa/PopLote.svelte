@@ -1,8 +1,11 @@
 <script lang="ts">
   import Chips from '../dinheiro/Chips.svelte';
+  import OutroDia from '../dinheiro/OutroDia.svelte';
   import type { Forma, Lancamento } from '../dinheiro/tipos';
   import { parteDe, reais } from '../nucleo/dinheiro';
+  import { sessao } from '../nucleo/sessao.svelte';
   import { plural } from '../nucleo/texto';
+  import type { Dia } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import { quem, type Feito } from './lista';
@@ -18,6 +21,8 @@
   const sem = itens.filter((l) => !sabida(l));
   let forma = $state<Forma | null>(null);
   let taxa = $state('0');
+  /** Um dia para todos: o do extrato que a pessoa está olhando. */
+  let dia = $state<Dia>(sessao.hoje);
   let todas = $state.raw<Combinada[]>([]);
   const formaCerta = (l: Lancamento): Forma | null => sabida(l) ?? forma;
   const cartao = $derived(itens.filter((l) => l.tipo === 'entrada' && temTaxa(formaCerta(l))));
@@ -43,7 +48,7 @@
     onpronto(itens.map((l): Feito => {
       if (faz === 'cancelar') return { l, faz, motivo: dito };
       const f = formaCerta(l)!;
-      return { l, faz, forma: f, taxa: l.tipo === 'entrada' && temTaxa(f) ? parteDe(l.valor, daVez(f)) : 0 };
+      return { l, faz, forma: f, taxa: l.tipo === 'entrada' && temTaxa(f) ? parteDe(l.valor, daVez(f)) : 0, dia };
     }));
     fecha();
   }
@@ -61,6 +66,7 @@
         {#if sem.length}<Chips nome={sem.length === itens.length ? 'Como foi pago' : `Como foi pago, nos ${sem.length} sem forma`} opcoes={FORMAS.filter((f) => f.v !== 'convenio')} valor={forma} onmuda={(f) => (forma = f)} />{/if}
         {#if cartao.length}<div class="sobe"><Chips nome="Taxa em {plural(cartao.length, 'pagamento', 'pagamentos')} de cartão ou boleto" {opcoes} valor={taxa} onmuda={(t) => { mexeu = true; taxa = t; }} /><p class="miudo dica">Taxa diferente em cada um? Confirme esses separados.</p></div>{/if}
       {/if}
+      {#if faz === 'confirmar'}<OutroDia {dia} entra={entra > 0} onmuda={(d) => (dia = d)} />{/if}
       {#if falta}<p class="miudo" role="status">{falta}</p>{/if}
       <button class="bt tinta todo" disabled={!vale}>{faz === 'confirmar' ? `Confirmar ${itens.length}` : `Cancelar ${itens.length}`}</button>
       <p class="miudo">Você tem alguns segundos para desfazer o conjunto.</p>

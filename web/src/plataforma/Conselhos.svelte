@@ -37,7 +37,7 @@
     <p class="apoio">Procure a pessoa no site do conselho. Nome e número batem, marque Confere.</p>
     <Tabela nome="Registros de conselho para conferir">
       {#snippet alto()}<th>Pessoa</th><th>Registro</th><th class="larga">Clínica</th><th>Desde</th><th><span class="so-leitor">Ação</span></th>{/snippet}
-      {#snippet linhas()}{#each l! as r (r.clinica_id + r.id)}<tr><td class="um"><b>{r.nome}</b></td><td class="tres">{r.conselho} {r.numero} {r.uf}{#if r.certo === false}&nbsp;<span class="etiqueta atencao">Não confere</span>{/if}</td><td class="larga"><a class="nome dedo" href="#clinicas/{r.clinica_id}">{r.clinica}</a></td><td class="quatro apagado">{ha(r.desde)}</td><td class="acao">{#if posso('clientes')}<button class="bt solto" disabled={indo === r.id} onclick={() => diz(r, true)}>Confere</button>{#if r.certo === null}<button class="bt solto" disabled={indo === r.id} onclick={() => diz(r, false)}>Não confere</button>{/if}{/if}</td></tr>{/each}{/snippet}
+      {#snippet linhas()}{#each l! as r (r.clinica_id + r.id)}<tr><td class="um"><b>{r.nome}</b></td><td class="tres">{r.conselho} {r.numero} {r.uf}{#if r.certo === false}&nbsp;<span class="etiqueta atencao">Não confere</span>{/if}</td><td class="larga"><a class="nome dedo" href="#clinicas/{r.clinica_id}">{r.clinica}</a></td><td class="quatro apagado">{ha(r.desde)}</td><td class="acao inteira">{#if posso('clientes')}<button class="bt solto" disabled={indo === r.id} onclick={() => diz(r, true)}>Confere</button>{#if r.certo === null}<button class="bt solto" disabled={indo === r.id} onclick={() => diz(r, false)}>Não confere</button>{/if}{/if}</td></tr>{/each}{/snippet}
     </Tabela>
   </section>
 {/if}

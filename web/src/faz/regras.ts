@@ -17,7 +17,7 @@ import { plural, primeiro, semAcento } from '../nucleo/texto';
 import type { Cargo, Compromisso, Dia, Documento, Id, Medicamento, ModeloDocumento, PacienteCurto, Receita } from '../nucleo/tipos';
 import { pal } from '../areas/palavras.svelte';
 import type { Balcao } from '../pix/chave';
-import { comoTomar, itemDe } from '../receita/leitura';
+import { comoTomar, itemDe, leInstrucao } from '../receita/leitura';
 import { unidadeDita } from '../receita/unidade';
 import { acha } from './acha';
 import { Caso, daFrase, ENCAIXE, type Campo, type Hora, type Opcao, type Periodo, type Regra, type Remedio } from './caso.svelte';
@@ -26,6 +26,7 @@ import { ehDoPedido } from './vazias';
 import { pedindo } from './estado.svelte';
 import type { Mundo } from './mundo';
 import { daCasa, faz as fazArea } from './especialidade';
+import { dizPeriodo } from './periodo';
 import { diaClaro, longe } from './quando';
 import { porQueNao } from './livre';
 import { buscaDe, noCatalogo } from './remedio';
@@ -154,6 +155,11 @@ async function quando(c: Caso, prof: Id | null, tipo: Id | null): Promise<void> 
     if (!livre && !fora) return c.poe(vazio('quando', 'Quando', 'quando', `${dizQuando(v)} não está livre. ${perto.length ? 'Qual destas?' : 'Que outra hora?'}`, { trecho, opcoes: [...opcoes, ...(c.faz === 'marcar' && opcoes.length ? [{ v: `${v.dia}T${v.min}T${ENCAIXE}`, t: `${hora(v.min)}, como encaixe` }] : [])] }));
     c.poe({ ...base, v, t: dizQuando(v), de: 'da sua frase', trecho, mesmo: Boolean(fora), confere: fora || (outroAno ?? (palpite ? `Entendi ${hora(v.min)}. Confira.` : undefined)), opcoes });
     return;
+  }
+  // "Retorno do João em 15 dias" diz o dia e não diz a hora: quem marca escolhe, entre as livres perto do dia.
+  if (c.faz === 'marcar' && p.dia && !p.hora && !p.turno && /\bretorno\b|\bvolt(?:a|ar)\b/.test(semAcento(p.frase))) {
+    const perto = doDia.length ? doDia : await vagas(prof, tipo, de, 14, undefined, seu);
+    return c.poe(vazio('quando', 'Quando', 'quando', doDia.length || !perto.length ? `${diaClaro(de, m.hoje)}, a que horas?` : `Sem vaga ${diaClaro(de, m.hoje).toLowerCase()}. Qual destas?`, { trecho, opcoes: opcoesDe(perto, de) }));
   }
   let l = doDia.filter(cabe), pulou = false;
   if (!l.length && (p.dia || p.turno || p.hora)) {
@@ -297,11 +303,13 @@ async function remedio(k: string, x: { nome: string; como: string; trecho: strin
   const base = { k, nome: 'Remédio', jeito: 'remedio' as const, precisa: true, trecho: x.trecho };
   const { itens } = await le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(buscaDe(x.nome))}`).catch(() => ({ itens: [] as Medicamento[] }));
   const v = noCatalogo(x.nome, x.como, itens);
+  // O que a frase diz e a Silvea não leu aparece já no cartão: a receita não fica pronta com isso.
+  const falta = leInstrucao(x.como).sobra.join('”, “'), olhe = falta && { confere: `Não entendi “${falta}”. A receita pergunta antes de assinar.` };
   const vira = (m: Medicamento): Remedio => ({ id: m.id, nome: m.nome, unidade: m.unidade, tipo: m.tipo, como: x.como });
-  if (v.length === 1) return { ...base, v: vira(v[0]!), t: comoUm(vira(v[0]!)), de: 'da sua frase, no catálogo' };
+  if (v.length === 1) return { ...base, v: vira(v[0]!), t: comoUm(vira(v[0]!)), de: 'da sua frase, no catálogo', ...olhe };
   if (v.length) return { ...vazio(k, 'Remédio', 'remedio', `Qual ${x.nome.split(/\s+\d/)[0]}?`), trecho: x.trecho, t: x.como, opcoes: v.slice(0, 12).map((m) => ({ v: m.id, t: m.nome, sub: m.unidade, tipo: m.tipo })) };
-  const fora: Remedio = { id: null, nome: x.nome, unidade: unidadeDita(x.como), como: x.como };
-  return { ...base, v: fora, t: comoUm(fora), de: 'da sua frase', confere: 'Não está no catálogo. Entra como você escreveu, e a receita pergunta o tipo.' };
+  const fora: Remedio = { id: null, nome: x.nome, unidade: unidadeDita(x.como, x.nome), como: x.como };
+  return { ...base, v: fora, t: comoUm(fora), de: 'da sua frase', confere: 'Não está no catálogo. Entra como você escreveu, e a receita pergunta o tipo.', ...olhe };
 }
 async function daUltima(c: Caso, so?: string[]): Promise<boolean> {
   const q = pessoa(c);
@@ -785,12 +793,6 @@ const DE: Record<Faz, Regra> = {
     diz: () => '',
   },
 };
-export function dizPeriodo(v: Periodo, abre?: number, fecha?: number): string {
-  const d = diaClaro(v.dia, sessao.hoje);
-  const inteiro = v.de === abre && v.fim === fecha;
-  if (v.ate !== v.dia) return `${d} até ${diaClaro(v.ate, sessao.hoje).toLowerCase()}${inteiro ? '' : `, ${hora(v.de)} às ${hora(v.fim)}`}`;
-  return `${d}, ${inteiro ? 'o dia todo' : `${hora(v.de)} às ${hora(v.fim)}`}`;
-}
 function fechado(c: Caso): { profissional_id: Id | null; sala_id: null; inicio: string; fim: string; motivo: string } {
   const v = c.v<Periodo>('periodo')!, q = c.v<string>('prof')!;
   return { profissional_id: q === 'todos' ? null : q.slice(2), sala_id: null, inicio: instante(v.dia, v.de, sessao.fuso), fim: instante(v.ate, v.fim, sessao.fuso), motivo: c.v<string>('motivo')!.trim() };

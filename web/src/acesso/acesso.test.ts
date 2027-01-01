@@ -66,7 +66,7 @@ test('o registro vira frase', () => {
   // Horário desmarcado por outro sistema não é papel assinado que caiu.
   expect(olhar({ acao: 'cancelou_pela_ligacao', alvo: 'compromisso', detalhe: null }, 600)).toBeNull();
   expect(detalhes({ aparelho: 'Chrome', paciente_id: 'x', aceita: true, para: { tipo: 'pix' } })).toEqual([{ nome: 'Aparelho', valor: 'Chrome' }, { nome: 'Aceitou', valor: 'sim' }, { nome: 'Para', valor: 'tipo Pix' }]);
-  expect(frase({ acao: 'desfez', alvo: 'modulo', detalhe: { acao: 'mudou_modulo' } })).toBe('desfez: mudou um módulo');
+  expect(frase({ acao: 'desfez', alvo: 'modulo', detalhe: { acao: 'mudou_modulo' } })).toBe('desfez: mudou um recurso');
   expect(frase({ acao: 'confirmou', alvo: 'caixa' })).toBe('confirmou um pagamento');
 });
 test('dinheiro, data e nome de acesso saem escritos como gente lê', () => {

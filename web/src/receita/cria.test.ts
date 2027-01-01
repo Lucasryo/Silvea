@@ -26,3 +26,7 @@ it('fora do catálogo não nasce em Simples: sobe sem tipo', async () => {
 it('remédio suspenso não entra', async () => {
   expect((await cria('Suspendo losartana 50 mg. Receito dipirona 500 mg de 6 em 6 horas por 3 dias.')).itens.map((i) => i.medicamento_id)).toEqual(['dip']);
 });
+it('o que já está em outra receita da consulta não entra de novo', async () => {
+  await criaReceita({ paciente: { id: 'n', nome: 'Nair' }, atendimento_id: 'a1', texto: 'Receito dipirona 500 mg de 6 em 6 horas por 3 dias e losartana 50 mg 1 comprimido por dia.', ja: ['Losartana 50 mg'] });
+  expect(pede.mock.calls.at(-1)![2].itens.map((i) => i.medicamento_id)).toEqual(['dip']);
+});

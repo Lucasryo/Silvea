@@ -32,12 +32,14 @@ function pascoa(ano: number): Dia {
   const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
   return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
 }
-/** Os feriados nacionais do ano, mais Carnaval e Corpus Christi, que quase toda clínica fecha. */
-export function feriados(ano: number): { dia: Dia; nome: string }[] {
+/** Carnaval e Corpus Christi são ponto facultativo: a Silvea lembra, e fechar é escolha da clínica. */
+export interface Feriado { dia: Dia; nome: string; facultativo?: true }
+/** Os feriados nacionais do ano, que já nascem fechados, e os dois facultativos. */
+export function feriados(ano: number): Feriado[] {
   const p = pascoa(ano);
-  const f = (d: string, nome: string): { dia: Dia; nome: string } => ({ dia: `${ano}-${d}`, nome });
-  return [f('01-01', 'Ano-novo'), { dia: somaDias(p, -47), nome: 'Carnaval' }, { dia: somaDias(p, -2), nome: 'Sexta-feira Santa' }, f('04-21', 'Tiradentes'), f('05-01', 'Dia do Trabalho'), { dia: somaDias(p, 60), nome: 'Corpus Christi' }, f('09-07', 'Independência'), f('10-12', 'Nossa Senhora Aparecida'), f('11-02', 'Finados'), f('11-15', 'Proclamação da República'), f('11-20', 'Consciência Negra'), f('12-25', 'Natal')].sort((x, y) => (x.dia < y.dia ? -1 : 1));
+  const f = (d: string, nome: string): Feriado => ({ dia: `${ano}-${d}`, nome });
+  return [f('01-01', 'Ano-novo'), { dia: somaDias(p, -47), nome: 'Carnaval', facultativo: true } as const, { dia: somaDias(p, -2), nome: 'Sexta-feira Santa' }, f('04-21', 'Tiradentes'), f('05-01', 'Dia do Trabalho'), { dia: somaDias(p, 60), nome: 'Corpus Christi', facultativo: true } as const, f('09-07', 'Independência'), f('10-12', 'Nossa Senhora Aparecida'), f('11-02', 'Finados'), f('11-15', 'Proclamação da República'), f('11-20', 'Consciência Negra'), f('12-25', 'Natal')].sort((x, y) => (x.dia < y.dia ? -1 : 1));
 }
 /** Os próximos que ainda não estão na lista da clínica. */
-export const sugere = (hoje: Dia, tem: Dia[]): { dia: Dia; nome: string }[] =>
+export const sugere = (hoje: Dia, tem: Dia[]): Feriado[] =>
   [...feriados(Number(hoje.slice(0, 4))), ...feriados(Number(hoje.slice(0, 4)) + 1)].filter((x) => x.dia > hoje && !tem.includes(x.dia)).slice(0, 5);

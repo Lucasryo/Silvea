@@ -12,11 +12,13 @@
   import { app } from '../nucleo/app.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, horaDe, partes } from '../nucleo/tempo';
-  import { lista } from '../nucleo/texto';
+  import { lista, plural } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Osso from '../pecas/novas/Osso.svelte';
+  import type { Pronto } from '../convenios/Comeca.svelte';
+  import { ligaEscritos } from '../primeiro/escritoNaFicha';
   import { buscaCasa, primeiroMarcado } from '../primeiro/busca';
   import Dados from '../primeiro/Dados.svelte';
   import Marcar from '../primeiro/Marcar.svelte';
@@ -29,6 +31,7 @@
   import { ajuda } from '../nucleo/ajuda.svelte';
   import { diz, etapas, FEITO, feitas, proxima, VAZIA, type Casa, type Etapa } from '../primeiro/passos';
   import Precos from '../primeiro/Precos.svelte';
+  import { guardaDito } from '../primeiro/precoDito';
 
   /** Da clínica vazia ao primeiro horário marcado, nos passos que as três respostas pedem. Cada um se marca sozinho, quando acontece de verdade. */
   const cat = new Catalogo();
@@ -43,6 +46,8 @@
   let salvando = $state(false);
   let porDia = $state(false);
   let planilha = $state<Id | null>(null);
+  /** A que se trouxe de dentro do passo de marcar. A do passo Trazer não toma o lugar das vagas. */
+  let daVaga = $state<Id | null>(null);
   const vivo = $state({ nome: '', lugar: '' });
   const prontas = $derived(feitas(casa));
   const ETAPAS = $derived(etapas(casa));
@@ -75,6 +80,7 @@
   async function busca(): Promise<void> {
     try {
       [base] = await Promise.all([buscaCasa(), cat.busca()]);
+      if (!veio) await guardaDito(cat);
       if (!vivo.nome) {
         vivo.nome = (casa.dados?.nome as string) ?? '';
         vivo.lugar = (casa.dados?.endereco as string) ?? '';
@@ -124,10 +130,13 @@
     festa.mostra(`${sessao.clinica!.nome} está funcionando`, `${m.paciente.nome} é o primeiro horário da agenda.`);
     segue();
   }
-  async function entrou(): Promise<void> {
-    const antes = casa.pacientes;
-    await busca();
-    if (!antes && casa.pacientes) avisos.mostra(`Os ${pal.uns} já estão na clínica.`);
+  /** O convênio que a planilha trouxe só escrito é o da lista, agora que ela existe. */
+  async function temConvenio(r: Pronto): Promise<void> {
+    if (r.particular) return semConvenio();
+    muda({ convenio: r.convenios.length > 0 });
+    if (!casa.pacientes || !sessao.pode('ConfigurarFaturamento')) return;
+    const n = await ligaEscritos().catch(() => 0);
+    if (n) avisos.mostra(`${plural(n, 'ficha da planilha já está', 'fichas da planilha já estão')} no convênio certo.`);
   }
   const quando = $derived(casa.marcado ? `${diaFalado(partes(casa.marcado.inicio, sessao.fuso).dia, sessao.hoje)}, ${horaDe(casa.marcado.inicio, sessao.fuso)}` : '');
   const AJUDA: Record<Etapa, string> = $derived({
@@ -165,7 +174,7 @@
           <h2 id="passo">{ETAPAS[n]!.t}</h2>
           <p class="apoio ajuda">{AJUDA[etapa]}</p>
           {#if etapa === 'dados'}<Dados f={casa.dados} {eu} falta={casa.semRegistro} {vivo} onguardou={(f, registrou) => { muda({ dados: f, ...(registrou && { semRegistro: false }) }); if (typeof f.nome === 'string') sessao.veste({ ...sessao.clinica!, nome: f.nome }); segue(); }} />
-          {:else if etapa === 'equipe'}{#await import('../primeiro/Equipe.svelte') then { default: Equipe }}<Equipe {casa} onatende={(a) => { muda({ atendem: [...casa.atendem, a] }); void cat.busca(); }} onpessoa={(p) => muda({ equipe: [...casa.equipe, p] })} />{:catch}<p class="erro" role="alert">Este passo não abriu. Confira a internet e atualize a página.</p>{/await}
+          {:else if etapa === 'equipe'}{#await import('../primeiro/Equipe.svelte') then { default: Equipe }}<Equipe {casa} onatende={(a) => { muda({ atendem: [...casa.atendem, a] }); void cat.busca(); }} onpessoa={(p) => muda({ equipe: [...casa.equipe, p] })} onfim={segue} />{:catch}<p class="erro" role="alert">Este passo não abriu. Confira a internet e atualize a página.</p>{/await}
           {:else if etapa === 'salas'}
             <div class="pilha">
               <Horas h={casa.horarios!} dura={casa.tipos.find((t) => t.ativo)?.duracao_min ?? 60} pode={sessao.pode('GerenciarEquipe')} onmudou={(h) => muda({ horarios: h })} />
@@ -175,14 +184,14 @@
               {#if !pal.sozinho}<Lista c={cat} q="salas" titulo="Salas" sub="Toque no nome para mudar" um="Nome da sala nova" dica="Outra sala" vazio="Nenhuma sala ainda." minimo={1} porque="A agenda precisa de pelo menos uma" />{/if}
             </div>
           {:else if etapa === 'precos'}<Grupo titulo="Atendimentos" sub="Toque no nome ou no tempo para trocar"><Precos bind:this={precos} c={cat} onsegue={salvaPrecos} atendem={casa.atendem.filter((a) => a.ativo).map((a) => a.id)} /></Grupo>
-          {:else if etapa === 'trazer'}<Trazer passo titulo="De onde vêm" bind:planilha temGente={casa.pacientes > 0} onmudou={entrou} />
-          {:else if etapa === 'convenio'}{#await import('../convenios/Comeca.svelte')}<Osso n={4} />{:then { default: Comeca }}<Comeca bind:this={pecaDoConvenio} botoes={false} onpronto={(r) => void (r.particular ? semConvenio() : muda({ convenio: r.convenios.length > 0 }))} onsegue={segue} />{/await}
+          {:else if etapa === 'trazer'}<Trazer passo titulo="De onde vêm" bind:planilha temGente={casa.pacientes > 0} onmudou={busca} />
+          {:else if etapa === 'convenio'}{#await import('../convenios/Comeca.svelte')}<Osso n={4} />{:then { default: Comeca }}<Comeca bind:this={pecaDoConvenio} botoes={false} onpronto={temConvenio} onsegue={segue} />{/await}
           {:else if casa.marcado}<div class="feito"><b>{casa.marcado.paciente.nome}</b><span>{alta(quando)}</span><a href="/agenda" {@attach liga}>Ver na agenda</a></div>
-          {:else if planilha}<Trazer titulo="" bind:planilha temGente={casa.pacientes > 0} onmudou={entrou} />
+          {:else if daVaga}<Trazer titulo="" bind:planilha={daVaga} temGente={casa.pacientes > 0} onmudou={busca} />
           {:else}
             <div class="pilha">
               <div><Marcar vazia={!casa.pacientes} onfechou={fechouHorario} /></div>
-              {#if !casa.respostas}<Trazer titulo="Já tem {pal.uns} em outro lugar?" bind:planilha temGente={casa.pacientes > 0} onmudou={entrou} />{/if}
+              {#if !casa.respostas}<Trazer titulo="Já tem {pal.uns} em outro lugar?" bind:planilha={daVaga} temGente={casa.pacientes > 0} onmudou={busca} />{/if}
             </div>
           {/if}
           {#if etapa !== 'dados'}<div class="pe">{#if n > 0}<button class="bt" onclick={() => vai(ETAPAS[n - 1]!.v)}>Voltar</button>{:else}<span></span>{/if}{#if etapa === 'precos'}{const tem = $derived(precos?.temPreco())}<button class={['bt', 'grande', { tinta: tem }]} disabled={salvando} onclick={salvaPrecos}>{!tem ? 'Seguir sem preço' : ETAPAS.some((e) => e.v !== 'precos' && !FEITO[e.v](casa)) ? 'Salvar e seguir' : 'Salvar e terminar'}</button>{:else if etapa === 'convenio'}<button class="bt tinta grande" disabled={salvando} onclick={salvaConvenio}>{casa.convenio ? 'Seguir' : 'Salvar e seguir'}</button>{:else if FEITO[etapa](casa)}<button class="bt tinta grande" onclick={segue}>{falta ? 'Seguir' : 'Terminar'}</button>{:else if etapa === 'salas'}<button class="bt tinta grande" disabled={!casa.salas.length} onclick={async () => { if (await cat.muda('salas', cat.em('salas')[0]!, {}, pal.sozinho ? 'Horário conferido.' : 'Salas e horário conferidos.')) segue(); }}>É isso mesmo, seguir</button>{:else if etapa !== 'marcar'}<button class="bt solto" onclick={adiante}>{etapa === 'equipe' && !pal.sozinho && casa.atendem.some((a) => a.ativo) ? 'Só eu, por enquanto' : 'Fazer depois'}</button>{/if}</div>
@@ -198,8 +207,8 @@
             {:else if !matchMedia('(pointer: coarse)').matches}<div class="agora parada"><span class="cresce"><b>Ter a Silvea no celular</b><small>Abra {location.host} no navegador dele, entre e toque em Instalar.</small></span></div>{/if}
             {#if !pal.sozinho}<a class="agora" href="/equipe" {@attach liga}><span class="cresce"><b>Entregar o acesso à equipe</b><small>Cada pessoa troca a senha e cria o próprio PIN.</small></span></a>{/if}
             {#if comeco.v}<a class="agora" href="/ensaio" {@attach liga}><span class="cresce"><b>Ensaiar uma consulta</b><small>Chegar, escrever e receber com um {pal.um} inventado. Nada fica gravado.</small></span></a>{/if}
-            <a class="agora" href="/modulos" {@attach liga}><span class="cresce"><b>Escolher os módulos</b><small>Ligue só o que a clínica usa. O resto não aparece.</small></span></a>
-            <a class="agora" href="/regras" {@attach liga}><span class="cresce"><b>Conferir as regras</b><small>O que o sistema avisa e o que ele não deixa passar.</small></span></a>
+            <a class="agora" href="/modulos" {@attach liga}><span class="cresce"><b>Escolher o que a clínica usa</b><small>Cada recurso se liga com um toque. O que fica desligado não aparece.</small></span></a>
+            <a class="agora" href="/regras" {@attach liga}><span class="cresce"><b>Ver o que o sistema avisa e o que ele segura</b><small>Alergia, guia, horário. Mude o que não servir para você.</small></span></a>
           </Grupo></div>
           <div class="pe"><span></span><a class="bt tinta grande" href="/agenda" {@attach liga}>Abrir a agenda</a></div>
         {/if}

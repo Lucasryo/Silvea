@@ -112,6 +112,6 @@ export function achaLugar(texto: string, telas: ReadonlySet<string>, modulos: Do
   const onde = (l: Lugar): string => (!l.tela ? (typeof l.vai === 'string' ? 'Minha conta' : 'Ação') : l.tela === 'agenda' ? 'Agenda' : ['servicos', 'convenios', 'documentos', 'direcao', 'relatorios', 'repasses', 'receita'].includes(l.tela) ? 'Ir para lá' : 'Configurações');
   const a = acha(pode, (l) => ({ nome: l.t, busca: l.busca }), texto).slice(0, 5).map((l) => ({ t: l.t, faz: vai(l.vai), sub: onde(l) }));
   const j = telas.has('configuracoes') && (sessao.pode('ConfigurarModulos') || sessao.pode('GerenciarEquipe')) ? achaAjuste(texto, parado.valem).filter((x) => !a.some((y) => y.t === x.t)).slice(0, 4).map((x) => ({ t: x.t, faz: () => rota.vai(x.para), sub: 'Ajuste' })) : [];
-  const m = acha(modulos, (x) => ({ nome: x.nome, busca: x.texto }), texto).slice(0, 3).map((x) => ({ t: x.nome, faz: () => rota.vai(`/modulos?ver=${x.id}`), sub: x.ligado ? 'Módulo ligado' : 'Módulo desligado' }));
+  const m = acha(modulos, (x) => ({ nome: x.nome, busca: x.texto }), texto).slice(0, 3).map((x) => ({ t: x.nome, faz: () => rota.vai(`/modulos?ver=${x.id}`), sub: x.ligado ? 'Recurso ligado' : 'Recurso desligado' }));
   return [...a, ...j, ...m];
 }

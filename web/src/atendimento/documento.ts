@@ -17,7 +17,7 @@ export const tipoDoPapel = (x: Pick<Achado, 'tipo'>): ModeloDocumento['tipo'] | 
 /** Os que saem em nome de quem atende, da profissão dela. */
 export const modelosDeQuemAtende = (): Promise<ModeloDocumento[]> => le<{ itens: ModeloDocumento[] }>(`/documentos/modelos${busca({ area: sessao.areas[0] })}`).then((l) => l.itens.filter((m) => m.ativo && clinico(m)));
 /** Os papéis de hoje desta pessoa: é o que diz se a frase da consulta já virou papel. */
-export const papeisDeHoje = (paciente: Id): Promise<DocumentoCurto[]> => le<Lista<DocumentoCurto>>(`/documentos?paciente_id=${paciente}&dia=${sessao.hoje}`).then((l) => l.itens.filter((d) => d.situacao !== 'cancelado'));
+export const papeisDeHoje = (paciente: Id, dia = sessao.hoje): Promise<DocumentoCurto[]> => le<Lista<DocumentoCurto>>(`/documentos?paciente_id=${paciente}&dia=${dia}`).then((l) => l.itens.filter((d) => d.situacao !== 'cancelado'));
 
 /** O rascunho nasce ligado à consulta, com o que o texto já disse. Quem confere e emite é a pessoa. */
 export function respostasDo(m: Pick<ModeloDocumento, 'perguntas'>, x: Achado | null): Record<string, string> {

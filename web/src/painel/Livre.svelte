@@ -18,7 +18,7 @@
   import { dizLivre, oQueFalta, proximoDe } from './livre';
 
   /**
-   * O dia vazio de quem atende diz o próximo passo. Em Hoje, quem vem depois e Atender agora. Em Atendimento, a busca já
+   * O dia vazio de quem atende diz o próximo passo. Em Hoje, quem vem depois e Atender sem hora marcada, que é para outra pessoa. Em Atendimento, a busca já
    * vem aberta: a pessoa e a consulta, dois toques.
    */
   interface Props { atendidos: number; busca: boolean; indo: string; onabre: (c: Compromisso, de: Origem) => void; onatende: (paciente: string, de: Origem) => void; onprocura: (de: Origem) => void; onnovo: (nome: string, de: Origem) => void }
@@ -73,7 +73,7 @@
     </div>
   {:else}
     <div class="linha quebra pe">
-      <button class={['bt', { tinta: !nova }]} onclick={(e) => onprocura(origemDe(e))}>Atender agora</button>
+      <button class={['bt', { tinta: !nova }]} onclick={(e) => onprocura(origemDe(e))}>Atender sem hora marcada</button>
       {#if falta}<span class="falta surge"><span>{falta.diz}</span><a class="bt link" href="/comecar/{falta.v}" {@attach liga}>Resolver</a></span>{/if}
     </div>
   {/if}

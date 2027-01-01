@@ -59,9 +59,9 @@
 {/if}
 {#if v?.faltas.length}
   <section class="sobe" aria-labelledby="t-faltas">
-    <h2 id="t-faltas">Pagaram a menos</h2>
+    <h2 id="t-faltas">{v.faltas.every((p) => p.do_credito) ? 'O crédito pagou uma parte' : v.faltas.some((p) => p.do_credito) ? 'Falta uma parte' : 'Pagaram a menos'}</h2>
     <ul>{#each v.faltas as p (p.id)}
-      <li><span class="cresce"><b>Faltam {reais(p.valor)} de {p.paciente.nome}</b><small>Entraram {reais(p.veio)} de {p.descricao}. O que falta ficou aberto.</small></span><button class="bt" onclick={() => onacha(p)}>Ver a conta</button></li>
+      <li><span class="cresce"><b>Faltam {reais(p.valor)} de {p.paciente.nome}</b><small>{p.do_credito ? `O crédito pagou ${reais(p.veio)}` : `Entraram ${reais(p.veio)}`} de {p.descricao}. O que falta ficou aberto.</small></span><button class="bt" onclick={() => onacha(p)}>Ver a conta</button></li>
     {/each}</ul>
   </section>
 {/if}

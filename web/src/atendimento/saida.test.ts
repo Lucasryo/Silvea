@@ -6,7 +6,7 @@ const pede = vi.fn();
 const le = vi.fn();
 vi.mock('../nucleo/api', async (de) => ({ ...(await de<object>()), pede, le }));
 const { ErroApi } = await import('../nucleo/api');
-const { assina, daReceita, doDocumento } = await import('./saida');
+const { assina, daReceita, doDocumento, folhasDaConsulta } = await import('./saida');
 const { prontos } = await import('../receita/separa');
 
 const item = (nome: string, p: Partial<ItemReceita> = {}): ItemReceita => ({ medicamento_id: 'm', nome, unidade: 'comprimido', tipo: 'simples', dose: 1, vezes: 3, se_precisar: false, dias: 7, continuo: false, instrucao: '1 comprimido de 8 em 8 horas por 7 dias', quantidade: 21, ...p });
@@ -54,4 +54,17 @@ it('PIN errado para no primeiro, e nada mais é tentado', async () => {
 it('já assinado em outra tela conta como saiu', async () => {
   pede.mockRejectedValueOnce(new ErroApi(409, 'assinada', 'Já foi.')).mockResolvedValueOnce({});
   expect(await assina('1234', dois, false)).toEqual({});
+});
+it('dose improvável só se confirma na folha, digitando o número: não entra no PIN de encerrar', () => {
+  const a = (id: string) => daReceita(receita([item('Losartana 50 mg')], { avisos: [{ id, item: 0, tipo: 'ritmo', texto: 'Confira.', trava: false }] } as unknown as Partial<Receita>));
+  expect(a('dose:losartana:40x2').prende).toBe('Confira a dose na folha da receita');
+  expect([a('nao_bate:losartana').prende, a('nao_bate:losartana').avisos.length]).toEqual(['', 1]);
+});
+it('dois remédios no nome prendem a receita, com os dois nomes', () => {
+  expect(daReceita(receita([item('Dipirona 500 mg, amoxicilina 500 mg', { medicamento_id: null, tipo_dito: true })])).prende).toBe('Há dois remédios no nome de um item: Dipirona 500 mg e amoxicilina 500 mg');
+});
+it('papel cancelado não entra no que se imprime da consulta', async () => {
+  const d = (id: string, situacao: string): object => ({ id, situacao, titulo: 'Atestado', atendimento_id: 'a1' });
+  le.mockImplementation(async (u: string) => (u.startsWith('/documentos?') ? { itens: [d('d1', 'emitido'), d('d2', 'cancelado'), d('d3', 'rascunho')] } : d(u.split('/').pop()!, 'emitido')));
+  expect((await folhasDaConsulta({ id: 'a1', paciente: { id: 'n' }, receitas: [] } as never)).map((x) => x.caminho)).toEqual(['/documentos/d1/papel']);
 });

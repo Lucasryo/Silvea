@@ -5,7 +5,7 @@
   import type { Alergia, Id, Perguntada } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import { registraAlergia, soCuida } from './alergia';
+  import { registraAlergia, semAlergia, soCuida } from './alergia';
 
   /** Na janela do horário, para quem lê prontuário: a alergia à vista e, para a enfermagem, os sinais. O resto continua fechado. */
   const { paciente, nome }: { paciente: Id; nome: string } = $props();
@@ -27,7 +27,7 @@
 {#if falhou}<p class="miudo">Não deu para ver as alergias. <button class="bt link" onclick={busca}>Tentar de novo</button></p>
 {:else if alergias}
   <div class="linha quebra">
-    <button class={['etiqueta dedo sobe', { critico: alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if alergias.length}<Icone nome="alerta" />Alergia a {lista(alergias.map((a) => a.substancia.toLowerCase()))}{:else}{perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>
+    <button class={['etiqueta dedo sobe', { critico: alergias.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if alergias.length}<Icone nome="alerta" />Alergia a {lista(alergias.map((a) => a.substancia.toLowerCase()))}{:else}{semAlergia(perguntada)}{#if !perguntada && registraAlergia()}. <u>Perguntar</u>{/if}{/if}</button>
     {#if soCuida() && sessao.tem('modelos_especialidade')}<button class="bt" onclick={(e) => (pop = { q: 'sinais', de: origemDe(e) })}>Sinais e peso</button>{/if}
   </div>
 {/if}

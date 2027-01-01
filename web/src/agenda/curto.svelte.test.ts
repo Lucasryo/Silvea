@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { pal } from '../areas/palavras.svelte';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,6 +46,7 @@ afterEach(async () => {
   if (janela) await unmount(janela);
   janela = undefined;
   recente.esquece('joao');
+  pal.sozinho = false;
   document.body.innerHTML = '';
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -56,6 +58,14 @@ describe('Marcar numa hora já tocada', () => {
     expect(texto()).toContain('Termina às 08:45');
     expect(texto()).toContain('Consultório 1, uma vez só, sem recado');
     for (const c of ['Dia', 'Sala', 'Duração', 'Horas livres', 'Recado para a equipe, sem dado de saúde']) expect(tem(c), c).toBe(false);
+  });
+  it('quem trabalha sozinho num lugar só não vê sala nem recado de equipe', async () => {
+    pal.sozinho = true;
+    await abre();
+    expect(texto()).not.toMatch(/Consultório 1|recado/);
+    document.querySelector<HTMLButtonElement>('button[aria-label^="Mudar dia"]')!.click();
+    await vi.waitFor(() => { flushSync(); expect(tem('Dia')).toBe(true); });
+    for (const c of ['Sala', 'Recado para a equipe, sem dado de saúde']) expect(tem(c), c).toBe(false);
   });
   it('dia fechado se diz antes do toque, e o botão não marca', async () => {
     const b = { id: 'b1', profissional_id: null, sala_id: null, inicio: instante('2027-01-06', 0, sessao.fuso), fim: instante('2027-01-07', 0, sessao.fuso), motivo: 'Feriado' };

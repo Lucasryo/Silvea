@@ -20,7 +20,7 @@
 
 <Espera {f} n={3} />
 {#if f.v}
-  <section>{#if !c.modulos.includes('api')}<p>O módulo Ligações está desligado nesta clínica. Se o plano dela alcança, quem liga é a gerência, em Configurações.</p>
+  <section>{#if !c.modulos.includes('api')}<p>O recurso Ligações está desligado nesta clínica. Se o plano dela alcança, quem liga é a gerência, em Configurações.</p>
     {:else if caidas.length}<ul>{#each caidas as { l, p } (l.id)}<li><b>{l.nome}</b><span class="mal">{p.erro ?? 'Só falha'}{p.desde ? `. A última tentativa foi ${ha(p.desde)}` : ''}</span></li>{/each}</ul>
     {:else}<p>Nada caído agora.</p>{/if}
     {#if paradas.length}<p class="apoio">Paradas por nós em todas as clínicas: {paradas.map((l) => l.nome).join(', ')}.</p>{/if}</section>

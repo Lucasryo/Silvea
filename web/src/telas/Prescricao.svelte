@@ -12,7 +12,6 @@
   import DeHoje from '../pecas/DeHoje.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import Pessoa from '../pecas/Pessoa.svelte';
-  import Assinar from '../painel/Assinar.svelte';
   import Vazio from '../pecas/Vazio.svelte';
   import Ultimas from '../receita/Ultimas.svelte';
 
@@ -60,7 +59,7 @@
 {:else if sessao.eu?.usuario.profissional_id}
   <h1 class="so-leitor">Prescrições</h1>
   <div class="pagina duas">
-    <section><Assinar />{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<Ultimas cuidado /></section>
+    <section>{#await import('../painel/Assinar.svelte') then { default: Assinar }}<Assinar />{/await}{#if erro}<p class="erro" role="alert">{erro}</p>{/if}<Ultimas cuidado /></section>
     <aside class="bandeja" aria-labelledby="t-nova">
       <header><h2 id="t-nova">Nova prescrição</h2></header>
       <div class="miolo pilha"><AchaPaciente rotulo={pal.Um} escolhido={null} onescolhe={(p) => p && void comeca(p.id)} /><DeHoje onescolhe={(p) => void comeca(p.id)} /><p class="miudo">Prática, orientação ou encaminhamento, em folha assinada com o seu PIN. Remédio não entra.</p></div>

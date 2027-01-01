@@ -91,7 +91,7 @@
 </script>
 
 {#if vez === 'lista'}
-  {#if !sessao.tem('ia_ligada')}<p>O módulo Ligar uma IA está desligado. Enquanto estiver, nenhuma IA entra.</p><a class="bt tinta" href="/modulos" {@attach liga}>Abrir os módulos</a>
+  {#if !sessao.tem('ia_ligada')}<p>O recurso Ligar uma IA está desligado. Enquanto estiver, nenhuma IA entra.</p><a class="bt tinta" href="/modulos" {@attach liga}>Abrir os módulos</a>
   {:else}<Espera {f} n={2} />{/if}
   {#if f.v}
     {#if !vivas.length}<p>Pergunte à IA que você já usa quem falta confirmar, ou peça que ela marque alguém. Ela lê só o que você deixar, e o que quer mudar espera uma pessoa da equipe.</p>{/if}

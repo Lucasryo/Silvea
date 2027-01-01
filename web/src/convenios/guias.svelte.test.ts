@@ -11,6 +11,7 @@ import type { Eu } from '../nucleo/tipos';
 import Comeca, { type Pronto } from './Comeca.svelte';
 import type { Guia } from './guia';
 import Guias from './Guias.svelte';
+import PapelDaGuia from './PapelDaGuia.svelte';
 import { opcoes } from './opcoes.svelte';
 import PopLote from './PopLote.svelte';
 import Regras from './Regras.svelte';
@@ -85,6 +86,41 @@ it('digita a guia campo por campo: copia na ordem, marca como digitada e abre a 
   botao('Já digitei esta').click();
   await mostra('Tudo digitado');
   await mostra('Enviei as 2 digitadas');
+});
+
+it('o que falta no cadastro é pedido de uma vez, no lugar em que falta, e vale em todas', async () => {
+  const c = (n: string, nome: string, onde: 'convenio' | 'servico' | 'profissional', tam: number, x: object = {}) => ({ n, nome, valor: '', tam, onde, falta: true, confira: false, mudou: false, muda: true, ...x });
+  const campos = [c('1', 'Registro ANS', 'convenio', 6), c('9', 'Código na operadora', 'convenio', 14), c('16', 'Código CBO', 'profissional', 6, { tabela: 'cbo', sugere: '225120' }), c('20', 'Tabela', 'servico', 2, { tabela: 'procedimento' }), c('21', 'Código do procedimento', 'servico', 10)];
+  const vazia = (id: string): Guia => guia(id, { faltam: campos.map((x) => ({ nome: x.nome, onde: x.onde })), secoes: [{ titulo: '', linhas: [campos] }] });
+  let l = [vazia('1'), vazia('2')];
+  le.mockImplementation(async (x: string) => (x === '/guias/quais' ? { itens: [{ id: 'v1', nome: 'Convênio Exemplo', n: 2, digitadas: 0 }] } : { guias: x.includes('producao') ? l.slice(0, 1) : l, mais: false, tabelas: { cbo: [['225120', 'Médico cardiologista']], procedimento: [['22', 'TUSS, procedimentos'], ['90', 'Tabela própria']] } }));
+  pede.mockImplementation(async () => (l = [guia('1'), guia('2')])[0]);
+  abre(Guias, {});
+  await mostra('Preencha uma vez');
+  // Os cinco no mesmo lugar, e nenhum repetido como conserto à parte.
+  expect([...document.querySelectorAll('.completa label')].map((x) => x.textContent.trim())).toEqual(['Registro ANS', 'Código na operadora', 'Código CBO', 'Tabela', 'Código do procedimento']);
+  expect(document.querySelector('.consertos')).toBeNull();
+  expect(texto()).toContain('Médico cardiologista');
+  expect(texto()).toContain('Confira');
+  const poe = (rotulo: string, v: string): void => escreve(document.getElementById([...document.querySelectorAll<HTMLLabelElement>('.completa label')].find((x) => x.textContent.trim() === rotulo)!.htmlFor) as HTMLInputElement, v);
+  poe('Registro ANS', '123456');
+  poe('Código do procedimento', '10101012');
+  botao('Guardar no cadastro').click();
+  await vi.waitFor(() => expect(pede).toHaveBeenCalled());
+  // O que ficou em branco não vai.
+  expect(pede.mock.calls[0]!.slice(0, 3)).toEqual(['PUT', '/guias/1/cadastro', { registro_ans: '123456', cbo: '225120', tabela: '22', codigo: '10101012' }]);
+  await vi.waitFor(() => {
+    flushSync();
+    expect(document.querySelector('.completa')).toBeNull();
+  }, 3_000);
+});
+it('no papel, o que falta no cadastro também se pede ali', async () => {
+  const campo1 = { n: '1', nome: 'Registro ANS', valor: '', tam: 6, onde: 'convenio' as const, falta: true, confira: false, mudou: false, muda: true };
+  le.mockResolvedValue({ guias: [guia('1', { faltam: [{ nome: 'Registro ANS', onde: 'convenio' }], secoes: [{ titulo: '', linhas: [[campo1]] }] })], mais: false, tabelas: {} });
+  abre(PapelDaGuia as unknown as Component<Record<string, unknown>>, { pedido: 'producao=l1', de: { x: 0, y: 0, w: 0, h: 0 }, onfecha: () => {} });
+  await mostra('Preencha uma vez');
+  expect(document.querySelectorAll('.completa label')).toHaveLength(1);
+  expect(texto()).not.toContain('sai em branco');
 });
 
 it('o primeiro convênio: toca no nome, diz o preço e os prazos, e sai pronto', async () => {

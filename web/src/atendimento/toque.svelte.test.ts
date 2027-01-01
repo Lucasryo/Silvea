@@ -18,6 +18,7 @@ let foram: string[];
 /** O que já foi escrito na consulta. */
 let perguntada: string | null = '2026-12-01T12:00:00Z';
 let receitas: { id: string; situacao: string; itens: unknown[] }[] = [];
+let texto = 'Dor de garganta.';
 let janela: Record<string, unknown> | undefined;
 /** `marcados` é o que a recepção tinha marcado a cada vez que a tela perguntou. `recusa` é a primeira resposta do servidor. */
 async function abre(marcados: Servicos['marcado'][], recusa?: ErroApi): Promise<void> {
@@ -25,11 +26,13 @@ async function abre(marcados: Servicos['marcado'][], recusa?: ErroApi): Promise<
   let servicos = $state.raw<Servicos | null>(null);
   const f = {
     dados,
-    texto: 'Dor de garganta.',
+    texto,
     estado: 'salvo',
     get servicos() {
       return servicos;
     },
+    recarrega: async () => {},
+    guardaTudo: async () => true,
     buscaServicos: async () => void (servicos = { itens: [consulta, retorno], marcado: marcados.shift() ?? null }),
     encerra: async (_pin: string, s = '') => {
       foram.push(s);
@@ -61,6 +64,7 @@ vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
   foram = [];
   receitas = [];
+  texto = 'Dor de garganta.';
   perguntada = '2026-12-01T12:00:00Z';
   sessao.eu = { permissoes: [], modulos: [], usuario: { id: 'u', tem_pin: true } } as unknown as Eu;
   vi.stubGlobal('scrollTo', () => {});
@@ -155,4 +159,71 @@ it('papel que não sai segura a consulta aberta, e a linha dele diz por quê', a
   (await assinarCom('e 1 papel')).click();
   await espera(() => document.body.textContent.includes('A consulta continua aberta'));
   expect(foram).toEqual([]);
+});
+it('alergia escrita nesta consulta e fora da ficha segura o PIN, e um toque registra', async () => {
+  const pediu = comReceita(() => new Response('{}', { headers: { 'content-type': 'application/json' } }));
+  sessao.eu = { ...sessao.eu!, permissoes: ['Prescrever', 'EditarProntuario', 'RegistrarAlergia'] } as unknown as Eu;
+  receitas = [{ id: 'r1', situacao: 'rascunho', itens: [item] }];
+  texto = 'Alérgica a penicilina. Losartana 50 mg 1 comprimido por dia, uso contínuo.';
+  perguntada = null;
+  await abre([marcou(consulta)]);
+  const b = await espera(() => [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Registrar penicilina na ficha'));
+  expect(document.querySelector<HTMLInputElement>('input[type="password"]')!.disabled).toBe(true);
+  expect(document.body.textContent).not.toContain('Ninguém perguntou de alergia');
+  b.click();
+  await espera(() => pediu.some((u) => u.endsWith('/pacientes/teresa/alergias')));
+  expect(foram).toEqual([]);
+});
+it('o remédio do texto que não está na receita aparece na tela de encerrar', async () => {
+  comReceita(() => new Response('{}'));
+  receitas = [{ id: 'r1', situacao: 'rascunho', itens: [item] }];
+  texto = 'Losartana 50 mg 1 comprimido por dia. Passar Nebacetin no local 2x/dia.';
+  await abre([marcou(consulta)]);
+  await espera(() => document.body.textContent.includes('Nebacetin'));
+});
+
+/** O que o servidor relê na consulta, com a lista inteira de marcas. */
+function relendo(relido: Record<string, unknown>, avisos: unknown[] = []): { foi: string[]; assinou: string[] } {
+  const antes = comReceita(() => new Response('{}')), base = fetch, assinou: string[] = [];
+  const j = (o: unknown): Response => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
+  receitas = [{ id: 'r1', situacao: 'rascunho', itens: [item] }];
+  vi.stubGlobal('fetch', async (u: string, o?: RequestInit) => {
+    if (String(u).endsWith('/relido')) return j({ citados: [], alergias: [], respondidas: [], ...relido });
+    if (String(u).endsWith('/receitas/r1')) return j({ id: 'r1', versao: 4, situacao: 'rascunho', avisos, itens: [item] });
+    if (String(u).endsWith('/assinar')) assinou.push(String(o?.body));
+    return base(u, o);
+  });
+  return { foi: antes, assinou };
+}
+const botao = (t: string): Promise<HTMLButtonElement> => espera(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t));
+it('a marca que só o servidor conhece é perguntada uma vez, e a resposta vai com o PIN', async () => {
+  const id = 'citado:lacrifilm,lacrilube';
+  const { assinou } = relendo(
+    { citados: [{ nome: 'Lacrifilm', trecho: 'vou passar lacrifilm' }, { nome: 'Lacrilube', trecho: 'lacrilube à noite' }] },
+    [{ id, item: 0, tipo: 'ritmo', geral: true, trava: false, certeza: 'alta', texto: 'Lacrifilm e Lacrilube estão no texto da consulta, e não na receita.' }],
+  );
+  texto = 'Olho seco, vou passar lacrifilm. lacrilube à noite.';
+  await abre([marcou(consulta)]);
+  const todos = await botao('Deixar os 2 de fora');
+  expect(document.body.textContent).toContain('Antes, diga embaixo');
+  expect(document.body.textContent).not.toContain('e não na receita.Conferi');
+  todos.click();
+  await assinarCom('e 1 papel');
+  await assina();
+  await espera(() => foram.includes('abre os papéis'));
+  expect(assinou.map((x) => (JSON.parse(x) as { cientes: unknown }).cientes)).toEqual([[{ id }]]);
+});
+it('a alergia que só o servidor leu segura o PIN, e "Não é alergia" fica guardada na consulta', async () => {
+  const relido = { alergias: ['Novalgina'] };
+  const { foi } = relendo(relido);
+  texto = 'NOVALGINA: teve placas, alergia.';
+  await abre([marcou(consulta)]);
+  const b = await botao('Não é alergia de Teresa');
+  expect(document.querySelector<HTMLInputElement>('input[type="password"]')!.disabled).toBe(true);
+  relido.alergias = [];
+  relendo({ respondidas: ['novalgina'] });
+  b.click();
+  await espera(() => !document.body.textContent.includes('Você escreveu alergia'));
+  await assinarCom('e 1 papel');
+  expect(foi).toEqual([]);
 });

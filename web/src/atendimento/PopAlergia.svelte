@@ -41,7 +41,7 @@
   }
 </script>
 
-<Pop titulo="Alergias" sub={alergias.length ? pal.receita ? 'O aviso aparece na receita antes de assinar.' : `Aparece no alto da ficha e da ${pal.ato}.` : perguntada ? naoTem(perguntada) : 'Nenhuma registrada até agora.'} {de} {onfecha}>
+<Pop titulo="Alergias" sub={alergias.length ? pal.receita ? 'O aviso aparece na receita antes de assinar.' : `Aparece no alto da ficha e da ${pal.ato}.` : perguntada ? naoTem(perguntada) : 'Ninguém perguntou ainda.'} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if tirando}

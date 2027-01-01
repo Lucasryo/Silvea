@@ -6,8 +6,8 @@
   import type { Id } from '../nucleo/tipos';
 
   /** Ninguém perguntou de alergia ainda. A resposta entra aqui mesmo, na janela em que ela faz falta. */
-  interface Props { paciente: Id; nome: string; onmuda: () => Promise<void> }
-  const { paciente, nome, onmuda }: Props = $props();
+  interface Props { paciente: Id; nome: string; /** O texto da consulta diz que não tem: falta só guardar. */ nega?: boolean; onmuda: () => Promise<void> }
+  const { paciente, nome, nega = false, onmuda }: Props = $props();
   let sub = $state('');
   let indo = $state(false);
   let erro = $state('');
@@ -27,11 +27,12 @@
 </script>
 
 <form class="aqui sobe" onsubmit={(e) => { e.preventDefault(); const s = sub.trim(); if (s.length > 1) void faz(() => pede('POST', `/pacientes/${paciente}/alergias`, { id: uuid7(), substancia: s, reacao: null, gravidade: 'desconhecida' }, { repete: true }), `Alergia a ${s.toLowerCase()} registrada`); }}>
-  <p><b>Ninguém perguntou de alergia a {primeiro(nome)}.</b> Pergunte agora e guarde aqui.</p>
+  {#if nega}<p><b>Você escreveu que {primeiro(nome)} nega alergia.</b> Guarde na ficha, e a receita passa a saber.</p>
+  {:else}<p><b>Ninguém perguntou de alergia a {primeiro(nome)}.</b> Pergunte agora e guarde aqui.</p>{/if}
   <div class="linha">
     <input class="entrada cresce" aria-label="Tem alergia a" placeholder="Tem alergia a" maxlength="120" bind:value={sub} />
     {#if sub.trim().length > 1}<button class="bt tinta" disabled={indo}>Registrar</button>
-    {:else}<button type="button" class="bt" disabled={indo} onclick={() => void faz(() => pede('POST', `/pacientes/${paciente}/alergias/nenhuma`), 'Guardado: perguntei, e não tem alergia')}>Não tem</button>{/if}
+    {:else}<button type="button" class={['bt', { tinta: nega }]} disabled={indo} onclick={() => void faz(() => pede('POST', `/pacientes/${paciente}/alergias/nenhuma`), 'Guardado: perguntei, e não tem alergia')}>{nega ? 'Guardar que não tem' : 'Não tem'}</button>{/if}
   </div>
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 </form>

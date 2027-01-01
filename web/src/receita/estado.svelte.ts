@@ -5,7 +5,8 @@ import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
 import { alta } from '../nucleo/tempo';
 import type { AvisoReceita, Id, ItemReceita, Receita, TipoMedicamento } from '../nucleo/tipos';
-import { aindaValem, ligaAvisos } from './avisa';
+import { aindaValem, doisDitos, ligaAvisos } from './avisa';
+import { ficaAssim } from './conta';
 import { comoTomar, faltaDe, itemDe, leInstrucao, totalDepois } from './leitura';
 import type { Escolha } from './unidade';
 
@@ -33,6 +34,10 @@ export class Receituario {
   /** Quem acha remédio dentro do jeito de tomar de outro. Desce com os nomes, depois da folha, e assinar espera por ele. */
   #le = $state.raw<typeof import('./separa') | null>(null);
   outro = $state.raw<Receita | null>(null);
+  /** O atendimento dela foi marcado como paciente errado: o que o servidor disse. Daqui só se apaga. */
+  errado = $state('');
+  /** O item em que o servidor leu dois remédios no nome, e quais são. */
+  #noNome = $state.raw<{ nome: string; dito: { um: string; outro: string } } | null>(null);
   readonly id: Id;
   minha = $derived.by(() => this.dados.situacao === 'rascunho' && sessao.pode('Prescrever') && this.dados.profissional.id === sessao.eu?.usuario.profissional_id);
   #fila: Fila<Linha[]>;
@@ -145,6 +150,11 @@ export class Receituario {
       return { ...x, ...itemDe({ id: x.medicamento_id, nome: x.nome, unidade: x.unidade, tipo: x.tipo, tipo_dito: x.tipo_dito }, frase, total), total };
     }));
   }
+  /** A pessoa leu o pedaço que a Silvea não entendeu e manda sair como está escrito. */
+  confirma(k: string): void {
+    const x = this.linhas.find((y) => y.chave === k);
+    if (x) ficaAssim(comoTomar(x));
+  }
   conta(k: string, total: number): void {
     this.#muda(this.linhas.map((x) => (x.chave === k ? { ...x, total, quantidade: total } : x)));
   }
@@ -155,7 +165,9 @@ export class Receituario {
   /** O outro remédio que estava no jeito de tomar deste vira um item só dele, logo abaixo. */
   async separa(k: string): Promise<void> {
     const l = this.#le, dele = (x: Linha | undefined) => (x && l ? l.separaDele({ nome: x.nome, instrucao: comoTomar(x) }) : null);
-    const dito = dele(this.linhas.find((x) => x.chave === k))?.sai;
+    const de = this.linhas.find((x) => x.chave === k), dois = de && this.#dois(de);
+    if (de && dois) return this.#parte(de, dois);
+    const dito = dele(de)?.sai;
     if (!dito) return;
     const novo = await (await import('./cria')).itemDito({ nome: alta(dito.nome), como: dito.como });
     // O catálogo respondeu: a linha pode ter mudado enquanto isso.
@@ -166,11 +178,29 @@ export class Receituario {
     const sai = { ...novo, chave: chave(), total: 0 };
     this.#muda([...this.linhas.slice(0, n), fica, sai, ...this.linhas.slice(n + 1)]);
   }
-  /** O remédio que está no jeito de tomar de outro: assim, a receita não assina. */
-  get misturados(): { chave: string; nome: string; outro: string }[] {
+  #dois(x: Linha): { um: string; outro: string } | null {
+    if (x.medicamento_id || !this.#le) return null;
+    const a = this.avisos.find((y) => y.chave === x.chave && y.id.startsWith('dois_no_nome:'));
+    const dito = this.#noNome?.nome === x.nome ? this.#noNome.dito : a && doisDitos(a.texto);
+    return this.#le.doisNoNome(x.nome, dito ?? undefined);
+  }
+  /** Cada nome no seu item. O jeito de tomar fica no primeiro: de quem ele era, quem escreveu confere. */
+  async #parte(x: Linha, d: { um: string; outro: string }): Promise<void> {
+    const { itemDito } = await import('./cria');
+    const [um, outro] = await Promise.all([itemDito({ nome: alta(d.um), como: comoTomar(x) }), itemDito({ nome: alta(d.outro), como: '' })]);
+    const n = this.linhas.findIndex((y) => y.chave === x.chave);
+    if (this.linhas[n]?.nome !== x.nome) return;
+    this.avisos = this.avisos.filter((a) => a.chave !== x.chave);
+    this.#muda([...this.linhas.slice(0, n), { ...um, chave: x.chave, total: 0 }, { ...outro, chave: chave(), total: 0 }, ...this.linhas.slice(n + 1)]);
+  }
+  /** O remédio que está no jeito de tomar de outro, ou no nome dele: assim, a receita não assina. */
+  get misturados(): { chave: string; nome: string; outro: string; noNome?: boolean }[] {
     const l = this.#le;
     if (!l || !this.minha || this.dados.cuidado) return [];
     return this.linhas.flatMap((x) => {
+      const d = this.#dois(x);
+      // Juntos por "+", pode ser um produto só: aí é pergunta, e não trava.
+      if (d && !this.avisos.some((a) => a.chave === x.chave && a.id.startsWith('dois_no_nome:'))) return [{ chave: x.chave, nome: d.um, outro: d.outro, noNome: true }];
       const o = l.outroDentro({ nome: x.nome, instrucao: comoTomar(x) });
       return o ? [{ chave: x.chave, nome: x.nome, outro: alta(o.nome) }] : [];
     });
@@ -215,13 +245,18 @@ export class Receituario {
   async assina(pin: string, cientes: { id: string; justificativa?: string }[]): Promise<void> {
     await this.#desce();
     const m = this.misturados[0];
-    if (m) throw new ErroApi(422, 'remedio_dentro', `${m.outro} está no jeito de tomar de ${m.nome}. Separe antes de assinar.`);
+    if (m) throw new ErroApi(422, 'remedio_dentro', m.noNome ? `Há dois remédios no nome: ${m.nome} e ${m.outro}. Separe antes de assinar.` : `${m.outro} está no jeito de tomar de ${m.nome}. Separe antes de assinar.`);
     if (!(await this.guardaTudo())) throw new ErroApi(0, 'sem_conexao', 'A receita ainda não foi salva. Espere a conexão voltar.');
     try {
       await this.#depois(await pede<Receita>('POST', `/receitas/${this.id}/assinar`, { versao: this.#fila.versao, pin, cientes }, { repete: true }));
     } catch (e) {
+      if (ehErro(e, 'paciente_errado') && e instanceof ErroApi) this.errado = e.message;
+      if (ehErro(e, 'remedio_dentro') && e instanceof ErroApi) {
+        const dito = doisDitos(e.message), x = this.linhas[Number(/^Item (\d+)/.exec(e.message)?.[1]) - 1];
+        if (dito && x) this.#noNome = { nome: x.nome, dito };
+      }
       // Apareceu alergia ou aviso novo entre abrir e assinar: mostra antes de deixar tentar de novo.
-      if (ehErro(e, 'aviso_sem_ciencia', 'falta_justificativa', 'falta_tipo')) await this.recarrega();
+      if (ehErro(e, 'aviso_sem_ciencia', 'falta_justificativa', 'falta_tipo', 'alergia_no_texto')) await this.recarrega();
       // Já estava assinada: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho.
       if (!ehErro(e, 'assinada')) throw e;
       await this.#depois(await le<Receita>(`/receitas/${this.id}`));

@@ -2,7 +2,7 @@ import { semAcento } from '../nucleo/texto';
 import { diaCheio, diaCurto, diaDaSemana, diaFalado, MESES, SEMANA, segunda, somaDias } from '../nucleo/tempo';
 import type { Dia } from '../nucleo/tipos';
 import { porInteiro } from '../faz/frase';
-import { dePessoa, deRemedio, type DePessoa, type DeRemedio } from './dito';
+import { contaAlergia, dePessoa, deRemedio, type DePessoa, type DeRemedio } from './dito';
 
 /**
  * A pergunta em português vira uma conta que o sistema já sabe fazer. É por regras: sem modelo, sem mandar nada
@@ -121,6 +121,8 @@ export function entende(texto: string, hoje: Dia): Pedido | null {
   const t = semAcento(porInteiro(texto)).replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
   const solto = { quando: { de: hoje, ate: hoje, diz: 'hoje' }, quem: '', turno: null, aberto: true, texto: t };
   const dela = t.replace(/\bdel([ae])\b/g, 'd$1 el$1');
+  const conta = texto.includes('?') ? null : contaAlergia(dela);
+  if (conta) return { tema: 'pessoa', ...solto, pessoa: conta };
   const remedio = deRemedio(dela);
   if (remedio) return { tema: 'remedio', ...solto, remedio };
   const pessoa = dePessoa(dela);

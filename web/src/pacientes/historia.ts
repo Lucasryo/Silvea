@@ -22,6 +22,8 @@ export interface Evento {
   quem: string | null;
   prof: Id | null;
   etiqueta?: { t: string; tom: Tom } | undefined;
+  /** Horário que ainda vai acontecer: nem cancelado, nem atendido, nem faltou. */
+  vem?: boolean | undefined;
   valor?: Centavos | undefined;
   /** Veio do sistema antigo. */
   trazido?: boolean;
@@ -44,6 +46,9 @@ export const DA_ABA: Record<Exclude<Aba, '' | 'cadastro' | 'imagens'>, TipoEvent
 const TRAZIDO: Record<string, string> = { evolucao: 'Evolução', anotacao: 'Registro', remedio: 'Remédio em uso', horario: 'Horário de antes' };
 type DiaDe = (q: Instante) => Dia;
 const TOM: Partial<Record<Situacao, Tom>> = { faltou: 'atencao', cancelado: '', confirmado: '', chegou: 'cor', atendimento: 'cor' };
+const dePe = (s: string): boolean => s === 'marcado' || s === 'confirmado';
+/** O próximo horário da pessoa. Consulta encerrada antes da hora marcada já foi. */
+export const proximoHorario = (l: Evento[], agora: number): Evento | undefined => l.filter((e) => e.vem && Date.parse(e.quando) > agora).sort((a, b) => Date.parse(a.quando) - Date.parse(b.quando))[0];
 /** Atendido é o esperado: só leva etiqueta o que foge disso. */
 const doHorario = (s: Situacao): Evento['etiqueta'] => (s === 'finalizado' ? undefined : { t: NOME[s], tom: TOM[s] ?? '' });
 
@@ -108,7 +113,7 @@ export const dosOrcamentos = (l: OrcamentoCurto[], dia: DiaDe): Evento[] =>
   l.map((o) => ({ chave: `orcamento:${o.id}`, tipo: 'orcamento', id: o.id, dia: dia(o.enviado_em ?? o.criado_em), quando: o.enviado_em ?? o.criado_em, titulo: o.titulo, texto: `Orçamento${o.parcelas > 1 ? ` em ${o.parcelas} vezes` : ''}`, quem: null, prof: o.profissional_id, valor: o.situacao === 'cancelado' ? undefined : o.a_pagar, etiqueta: ORCAMENTO[o.situacao] }));
 
 export const dosHorarios = (l: Compromisso[], dia: DiaDe, tipo: (id: Id) => string): Evento[] =>
-  l.map((c) => ({ chave: `horario:${c.id}`, tipo: 'horario', id: c.id, dia: dia(c.inicio), quando: c.inicio, titulo: tipo(c.tipo_id) || 'Horário', texto: c.nota ?? '', quem: null, prof: c.profissional_id, etiqueta: doHorario(c.situacao) }));
+  l.map((c) => ({ chave: `horario:${c.id}`, tipo: 'horario', id: c.id, dia: dia(c.inicio), quando: c.inicio, titulo: tipo(c.tipo_id) || 'Horário', texto: c.nota ?? '', quem: null, prof: c.profissional_id, etiqueta: doHorario(c.situacao), vem: dePe(c.situacao) }));
 
 const DINHEIRO: Record<string, Evento['etiqueta']> = { previsto: { t: 'a receber', tom: 'atencao' }, cancelado: { t: 'cancelado', tom: '' }, estornado: { t: 'estornado', tom: '' } };
 const MENSAGEM: Record<string, Evento['etiqueta']> = { pronta: { t: 'espera aprovação', tom: 'atencao' }, aprovada: { t: 'por enviar', tom: 'atencao' }, cancelada: { t: 'cancelada', tom: '' } };
@@ -124,6 +129,7 @@ export const dosMovimentos = (l: Movimento[], dia: DiaDe): Evento[] =>
     quem: m.por,
     prof: null,
     valor: m.valor ?? undefined,
+    ...(m.tipo === 'horario' && { vem: dePe(m.situacao) }),
     etiqueta: m.tipo === 'horario' ? doHorario(m.situacao as Situacao) : m.tipo === 'dinheiro' ? DINHEIRO[m.situacao] : MENSAGEM[m.situacao],
   }));
 

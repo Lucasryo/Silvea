@@ -13,16 +13,18 @@
   import { naLinha } from '../pecas/novas/linha';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import Escreve from '../receita/Escreve.svelte';
 
   const id = $derived(rota.pedacos[0] === 'receita' ? rota.pedacos[1] : undefined);
   let r = $state.raw<Receita | null>(null);
   let erro = $state('');
-  /** O que o texto da consulta disse e não ficou claro se entra nesta receita. */
-  let duvida = $state.raw<string[]>([]);
+  /** O texto da consulta, quando a receita nasceu dele. */
+  let texto = $state.raw<string | undefined>();
   let vez = $state(0);
   let abrindo = $state(false);
   const ORDEM = { atendimento: 0, chegou: 1, finalizado: 2, confirmado: 3, marcado: 4 } as Record<string, number>;
+  /** A folha de escrever é outra parte: a lista abre sem esperar por ela. */
+  const escreve = import('../receita/Escreve.svelte');
+  escreve.catch(() => {});
   let quem = $state.raw<{ p: { id: string; nome: string }; de: Origem } | null>(null);
   let campo = $state<HTMLElement>();
   const comecaCom = (p: { id: string; nome: string }): Promise<void> => comeca({ paciente: { id: p.id, nome: p.nome }, atendimento_id: null });
@@ -59,8 +61,8 @@
     abrindo = true;
     erro = '';
     try {
-      const { receita: n, duvida: d } = await (await import('../receita/cria')).criaReceita(p);
-      duvida = d;
+      const { receita: n } = await (await import('../receita/cria')).criaReceita(p);
+      texto = p.texto;
       r = n;
       rota.vai(`/receita/${n.id}`, true);
     } catch (e) {
@@ -70,7 +72,7 @@
   }
 </script>
 
-{#if r && r.id === id}{#key r.id}<Escreve inicial={r} {duvida} />{/key}
+{#if r && r.id === id}{const esta = $derived(r)}{#await escreve}<p class="pagina apoio" role="status">Abrindo a receita</p>{:then { default: Escreve }}{#key esta.id}<Escreve inicial={esta} {texto} />{/key}{:catch}<Vazio titulo="Não abriu" texto="A internet falhou ao abrir a receita."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></Vazio>{/await}
 {:else if erro && id}<Vazio titulo="Não abriu" texto={erro}><div class="linha"><button class="bt" onclick={() => rota.vai('/receita')}>Fazer outra</button><button class="bt tinta" onclick={() => vez++}>Tentar de novo</button></div></Vazio>
 {:else if id || abrindo}<p class="pagina apoio surge" role="status">Abrindo a receita</p>
 {:else if sessao.eu?.usuario.profissional_id}

@@ -15,7 +15,7 @@
     total: number;
     hora: { de: number; ate: number } | null;
     aberto: boolean;
-    avisos: { id: string; texto: string; trava: boolean }[];
+    avisos: { id: string; texto: string; trava: boolean; tipo?: string }[];
     primeira: boolean;
     onabre: () => void;
     onmuda: (p: Partial<ItemInfusao>) => void;
@@ -35,7 +35,7 @@
   <button class="topo" aria-expanded={aberto} onclick={onabre}>
     <span class="n">{n + 1}</span><Bolsa {nivel} cor={corDa(i.medicamento)} w={28} />
     <span class="cresce"><b>{i.medicamento}{i.dose ? ` ${i.dose}` : ''}</b><small class="corta">{preparo(i)}</small></span>
-    {#if avisos.length}<span class={['etiqueta', avisos.some((a) => a.trava) ? 'critico' : 'atencao']}><Icone nome="alerta" />{avisos.some((a) => a.trava) ? 'Alergia' : 'Aviso'}</span>
+    {#if avisos.length}<span class={['etiqueta', avisos.some((a) => a.trava) ? 'critico' : 'atencao']}><Icone nome="alerta" />{avisos.some((a) => a.trava && a.tipo === 'alergia') ? 'Alergia' : avisos.some((a) => a.trava) ? 'Confira' : 'Aviso'}</span>
     {:else if falta}<span class="etiqueta atencao">Falta {falta}</span>{/if}
     <span class="tempo">{#if i.via === 'ev' && i.minutos}<b>{i.minutos} min</b>{/if}{#if g}<small>{g} gotas/min</small>{/if}</span>
     <b class="hora">{i.se_necessario ? 'Se precisar' : hora ? h(hora.de) : ''}</b><Icone nome={aberto ? 'cima' : 'baixo'} />

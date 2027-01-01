@@ -31,6 +31,7 @@ export function vez(c: Chegada, p: Pessoa): Vez | null {
     p.semRegistro && (p.gerencia
       ? { id: 'registro', t: 'Falta o seu registro no conselho', d: `Sem ele você não assina ${p.receita ? 'receita nem documento' : 'documento'}.`, botao: 'Pôr o registro', faz: { abre: 'registro' }, fica: true }
       : { id: 'registro', t: 'Falta o seu registro no conselho', d: 'Sem ele você não assina. Quem cuida da equipe cadastra para você, na sua ficha.', botao: '', faz: { vai: '/' } }),
+    f.guia_de !== null && { id: 'guia', t: 'A primeira guia de convênio está pronta', d: 'Confira, e imprima ou copie campo por campo no portal da operadora. Quem envia é você.', botao: 'Abrir a guia', faz: { vai: `/convenios/${f.guia_de}/guias` } },
     p.gerencia && c.marco !== null && c.marco.horarios + c.marco.consultas > 0 && { id: `marco_${c.marco.dia}`, t: '', d: liga.t, botao: liga.botao, faz: { vai: liga.vai }, marco: c.marco },
     (atende || p.balcao) && f.encerradas === 0 && { id: 'ensaio', t: 'Ensaie antes do primeiro paciente', d: atende ? `Chegar, escrever, ${p.receita ? 'receitar' : 'entregar o papel'} e receber, com um paciente inventado. Nada fica gravado.` : 'Receber quem chega e cobrar, com um paciente inventado. Nada fica gravado.', botao: 'Ensaiar uma consulta', faz: { vai: '/ensaio' } },
     f.receitou && !f.papel_completo && p.gerencia && { id: 'papel', t: 'A sua receita já saiu. Confira o papel', d: 'Falta endereço ou documento da clínica, e a farmácia olha os dois.', botao: 'Completar o papel', faz: { vai: '/comecar/dados' } },

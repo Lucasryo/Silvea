@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { DA_ABA, daLinha, dasInfusoes, desdeAUltima, dosExames, dosMovimentos, dosOrcamentos, junta, porDia, type Evento, type TipoEvento } from './historia';
+import { DA_ABA, daLinha, dasInfusoes, desdeAUltima, dosExames, dosMovimentos, dosOrcamentos, junta, porDia, proximoHorario, type Evento, type TipoEvento } from './historia';
 
 const dia = (q: string): string => q.slice(0, 10);
 const e = (tipo: TipoEvento, d: string, o: Partial<Evento> = {}): Evento => ({ chave: `${tipo}:${o.id ?? d}`, tipo, id: d, dia: d, quando: `${d}T12:00:00Z`, titulo: tipo, texto: '', quem: null, prof: null, ...o });
 
 describe('a linha do tempo única', () => {
+  it('o próximo horário é o mais cedo que ainda vai acontecer, nunca a consulta já encerrada', () => {
+    const agora = Date.parse('2026-12-21T13:00:00Z');
+    const m = (id: string, quando: string, situacao: string) => ({ tipo: 'horario' as const, id, quando, titulo: 'Consulta', texto: null, situacao, valor: null, por: null });
+    const l = dosMovimentos([m('longe', '2027-01-20T13:00:00Z', 'marcado'), m('perto', '2026-12-28T13:00:00Z', 'confirmado'), m('feita', '2026-12-21T17:00:00Z', 'finalizado'), m('saiu', '2026-12-22T17:00:00Z', 'cancelado'), m('antes', '2026-12-01T17:00:00Z', 'marcado')], dia);
+    expect(proximoHorario(l, agora)?.id).toBe('perto');
+    expect(proximoHorario(l.filter((x) => x.id === 'feita'), agora)).toBeUndefined();
+  });
   it('põe tudo em ordem, sem repetir', () => {
     const l = junta([{ eventos: [e('consulta', '2026-11-20'), e('consulta', '2026-09-18')], mais: false }, { eventos: [e('receita', '2026-11-20', { quando: '2026-11-20T15:00:00Z' }), e('consulta', '2026-09-18')], mais: false }]);
     expect(l.map((x) => x.chave)).toEqual(['receita:2026-11-20', 'consulta:2026-11-20', 'consulta:2026-09-18']);

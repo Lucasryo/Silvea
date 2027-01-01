@@ -24,5 +24,6 @@ it('marca sem remédio igual no catálogo: diz o que ela leva e oferece escrever
   const opcoes = [...document.querySelectorAll<HTMLElement>('[role=option]:not([aria-disabled])')];
   expect(opcoes.map((o) => o.textContent)).toEqual(['Usar "dorflex"escrito à mão, com o nome da marca']);
   opcoes[0]!.click();
-  expect(veio).toEqual([{ id: null, nome: 'Dorflex', unidade: 'comprimido' }]);
+  // Ninguém disse a unidade: ela fica por dizer, e a receita pergunta. Nunca vira comprimido por falta de outra.
+  expect(veio).toEqual([{ id: null, nome: 'Dorflex', unidade: '' }]);
 });

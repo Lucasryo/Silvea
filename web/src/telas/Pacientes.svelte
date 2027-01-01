@@ -16,6 +16,8 @@
   import type { Compromisso, Id, Paciente, PacienteDaLista } from '../nucleo/tipos';
   import { faz, telefone } from '../pacientes/diz';
   import Ficha from '../pacientes/Ficha.svelte';
+  import { comeco } from '../primeiro/chegada.svelte';
+  import { falaDeConvenio } from '../primeiro/enxuto';
   import { pacientes as l, type Quais } from '../pacientes/lista.svelte';
   import { fichas } from '../pecas/fichas.svelte';
   import Icone from '../pecas/Icone.svelte';
@@ -97,6 +99,8 @@
       return f ? daLista(f as PacienteDaLista) : { id: c.paciente.id, nome: c.paciente.nome, nascimento: null, telefone: undefined, convenio: undefined, validade: null, ultima: null, proximo: null, hoje: c };
     });
   });
+  /** Quem só atende particular não tem coluna de convênio, até aparecer alguém com um. */
+  const comConvenio = $derived(!pal.bicho && (falaDeConvenio(comeco.recebe, Boolean(sessao.eu?.convenios), null) || vista.some((x) => x.convenio)));
   $effect(() => {
     if (l.quais === 'hoje') for (const c of l.deHoje.values()) if (!fichas.de(c.paciente.id)) fichas.busca(c.paciente.id);
   });
@@ -194,7 +198,7 @@
         <Tabela nome={pal.Uns} vez={l.quais}>
           {#snippet alto()}
             <th class="marca"><Caixinha nome="Marcar todos os que aparecem" sim={marcados.length > 0 && marcados.length === vista.length} meio={marcados.length > 0} onmuda={() => marca.tudo(l.ordem)} /></th>
-            <th>Nome</th><th class="fone">{pal.bicho ? 'Tutor' : 'Telefone'}</th>{#if !pal.bicho}<th class="larga conv">Convênio</th>{/if}
+            <th>Nome</th><th class="fone">{pal.bicho ? 'Tutor' : 'Telefone'}</th>{#if comConvenio}<th class="larga conv">Convênio</th>{/if}
             {#if comDatas}<th class="larga">Última vez</th><th>Próximo horário</th>{/if}<th class="hoje">Hoje</th>
           {/snippet}
           {#snippet linhas()}
@@ -204,7 +208,7 @@
                 <td class="marca"><Caixinha nome="Marcar {x.nome}" sim={marca.ids.has(x.id)} onmuda={(t) => marca.toca(x.id, l.ordem, t)} /></td>
                 <td class="um"><a class="nome" href="/pacientes/{x.id}" {@attach liga}>{x.nome}<span>{[donos.get(x.id)?.especie, idadeDe(x, sessao.hoje)].filter(Boolean).join(', ')}</span></a></td>
                 <td class={['tres', { apagado: !x.telefone }]}>{#if donos.get(x.id)}<span class="tutor">{donos.get(x.id)!.tutor}</span>{/if}{#if x.telefone}<span class="disca">{telefone(x.telefone)}</span>{:else if x.telefone === null}Sem telefone{/if}</td>
-                {#if !pal.bicho}<td class="larga">{x.convenio ?? (x.convenio === null ? 'Particular' : '')}{#if vencido}<span class="etiqueta critico vence">vencido</span>{/if}</td>{/if}
+                {#if comConvenio}<td class="larga">{x.convenio ?? (x.convenio === null ? 'Particular' : '')}{#if vencido}<span class="etiqueta critico vence">vencido</span>{/if}</td>{/if}
                 {#if comDatas}<td class="larga apagado">{x.ultima ? faz(partes(x.ultima, sessao.fuso).dia, sessao.hoje) : 'nunca veio'}</td><td>{x.proximo ? quando(x.proximo) : ''}</td>{/if}
                 <td class="quatro">{#if x.hoje}<span class={['etiqueta', tomHoje(x.hoje)]} style:--p={pasta(x.hoje.profissional_id)}>{#if vivo(x.hoje)}<i class="aqui"></i>{/if}{horaDe(x.hoje.inicio, sessao.fuso)}, {NOME[x.hoje.situacao].toLowerCase()}</span>{/if}</td>
               </tr>

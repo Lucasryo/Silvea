@@ -1,5 +1,6 @@
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { pal } from '../areas/palavras.svelte';
 import { ehErro, ErroApi, le, pede, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
 import { uuid7 } from '../nucleo/id';
@@ -208,6 +209,10 @@ class Agenda {
   }
   nomeTipo(id: Id): string {
     return (this.tipos.find((t) => t.id === id) ?? this.catalogo?.tipos.find((t) => t.id === id))?.nome ?? '';
+  }
+  /** Quem trabalha sozinho num lugar só não ouve falar de sala. */
+  get temSala(): boolean {
+    return this.salas.length > (pal.sozinho ? 1 : 0);
   }
   nomeSala(id: Id | null): string {
     return (this.salas.find((s) => s.id === id) ?? this.catalogo?.salas.find((s) => s.id === id))?.nome ?? 'sem sala';

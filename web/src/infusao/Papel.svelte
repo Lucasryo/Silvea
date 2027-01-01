@@ -1,13 +1,14 @@
 <script lang="ts">
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, horaDe, idadeDe, partes } from '../nucleo/tempo';
-  import type { Clinica, Infusao, Instante, ItemInfusao } from '../nucleo/tipos';
+  import { semAlergia } from '../atendimento/alergia';
+  import type { Clinica, Infusao, Instante, ItemInfusao, Perguntada } from '../nucleo/tipos';
   import Logo from '../pecas/Logo.svelte';
   import { gotas, horarios, preparo, valeDe } from './conta';
 
   /** A prévia da folha, enquanto se escreve. A de verdade é o PDF do servidor. */
-  interface Props { d: Infusao; itens: ItemInfusao[]; inicio: Instante | null; indicacao: string; orientacao: string; alergias: string[]; clinica: Clinica }
-  const { d, itens, inicio, indicacao, orientacao, alergias, clinica }: Props = $props();
+  interface Props { d: Infusao; itens: ItemInfusao[]; inicio: Instante | null; indicacao: string; orientacao: string; alergias: string[]; perguntada: Perguntada | null; clinica: Clinica }
+  const { d, itens, inicio, indicacao, orientacao, alergias, perguntada, clinica }: Props = $props();
   const dia = $derived(partes(d.assinada_em ?? inicio ?? sessao.agora, sessao.fuso).dia);
   const h = $derived(horarios(inicio, itens));
   const hora = (q: number | string): string => horaDe(q, sessao.fuso);
@@ -18,7 +19,7 @@
   <h3>Prescrição de infusão, uso interno</h3>
   <p><b>{d.paciente.nome}</b>{d.paciente.nascimento ? `, ${idadeDe(d.paciente, dia)}` : ''}{#if d.poltrona}, poltrona {d.poltrona}{/if}</p>
   {#if indicacao}<p>Indicação: {indicacao}</p>{/if}
-  <p class={['al', { tem: alergias.length }]}>{alergias.length ? `Alergia a ${alergias.join(', ')}` : 'Sem alergia no registro'}</p>
+  <p class={['al', { tem: alergias.length }]}>{alergias.length ? `Alergia a ${alergias.join(', ')}` : semAlergia(perguntada)}</p>
   <ol>
     {#each itens as i, k (i.id)}
       {const c = $derived(valeDe(i.id, d.checagens))}

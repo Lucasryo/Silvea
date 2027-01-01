@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { avisa, comeco, oQueMudou, seMarca, type AvisoSaude, type Lancar } from './saude';
+import { avisa, comeco, ficouFora, oQueMudou, seMarca, type AvisoSaude, type Lancar } from './saude';
 
 const a = (x: Partial<AvisoSaude>): AvisoSaude => ({ usa: true, falta: 0, valor: 0, mudou: 0, ate: null, do_ano_passado: 0, ...x });
 const x = (v: Partial<Lancar>): Lancar => ({ lancamento_id: 'a', profissional_id: null, profissional: null, dia: '2026-12-21', paciente_id: 'p', paciente: 'Nair', paciente_cpf: null, pagador: 'Nair', pagador_cpf: null, outro_paga: false, o_que: 'Consulta', valor: 100, marca_id: null, lancado: null, lancado_em: null, situacao: 'falta', falta: [], ate: '2027-02-28', ...v });
@@ -23,10 +23,24 @@ it('o que voltou inteiro não se lança: tira-se a marca', () => {
   expect(seMarca(x({}))).toBe(true);
   expect(seMarca(x({ situacao: 'lancado' }))).toBe(false);
   expect(seMarca(x({ situacao: 'mudou', valor: 0 }))).toBe(false);
-  expect(oQueMudou(x({ valor: 0 }))).toContain('tire a marca');
+  expect(oQueMudou(x({ valor: 0 }), '2026-12-21')).toContain('tire a marca');
 });
 it('até fevereiro a lista ainda traz o ano passado, nunca antes de 2025', () => {
   expect(comeco('2027-02-28')).toBe('2026-01-01');
   expect(comeco('2027-03-01')).toBe('2027-01-01');
   expect(comeco('2025-01-10')).toBe('2025-01-01');
+});
+it('mudou depois de lançado: diz até quando a Receita cancela, e depois disso manda ao contador', () => {
+  const m = x({ situacao: 'mudou', lancado: 200, lancado_em: '2026-12-11' });
+  expect(oQueMudou(m, '2026-12-21')).toBe('O valor mudou depois de lançado. A Receita cancela em até dez dias da emissão: cancele lá até 21/12, lance este e marque de novo');
+  const tarde = oQueMudou(m, '2026-12-22');
+  expect(tarde).toContain('o prazo da Receita para cancelar foi até 21/12');
+  expect(tarde).toContain('Fale com o contador');
+  expect(tarde).not.toContain('cancele lá');
+  expect(oQueMudou({ ...m, valor: 0 }, '2026-12-22')).toContain('Fale com o contador');
+  expect(avisa(a({ mudou: 1 }))!.diz).toContain('dez dias');
+});
+it('o que ficou fora do arquivo sai dito com o motivo', () => {
+  expect(ficouFora({ nome: '', texto: '', quantos: 1, soma: 1, restam: 3, itens: [], fora: [{ porque: 'mudou', quantos: 2 }] })).toBe('2 com valor que mudou depois de lançado, 3 para o próximo arquivo, que leva até mil');
+  expect(ficouFora({ nome: '', texto: '', quantos: 1, soma: 1, restam: 0, itens: [], fora: [] })).toBe('');
 });

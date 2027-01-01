@@ -8,7 +8,7 @@
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import { deOpcao, type Campo, type Caso, type Hora, type Periodo, type Remedio } from './caso.svelte';
   import { diaClaro } from './quando';
-  import { dizPeriodo } from './regras';
+  import { dizPeriodo } from './periodo';
 
   /** Muda um campo ali mesmo. Escolha de um toque já vale; o que se digita vale no Enter ou ao sair. */
   const { caso, campo, onpronto }: { caso: Caso; campo: Campo; onpronto: (k: string) => void } = $props();
@@ -56,7 +56,7 @@
       const o = c.opcoes?.find((x) => x.v === qual);
       const antes = c.v as Remedio | null;
       if (!o && !antes) return void (erro = 'Escolha qual deles.');
-      const v: Remedio = o ? { id: o.v, nome: o.t, unidade: o.sub ?? 'comprimido', ...(o.tipo && { tipo: o.tipo }), como: escrito.trim() } : { ...antes!, como: escrito.trim() };
+      const v: Remedio = o ? { id: o.v, nome: o.t, unidade: o.sub ?? '', ...(o.tipo && { tipo: o.tipo }), como: escrito.trim() } : { ...antes!, como: escrito.trim() };
       return pronto(v, [v.nome, v.como].filter(Boolean).join(', '));
     }
   }

@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { espaco, folgaDe, LIMITES, ORDEM, parte, quanto, resta } from './limites';
 import { acerta, ensaio, frase, prazo, valor, type PedidoIa } from './ia';
-import { codigoNo, enderecoRuim, levaDe, muda, pareceDado, podeEmPalavras, saudeDe, separa, venceDe, type Ligacao } from './tipos';
+import { codigoNo, daParaMandar, DE_VOLTA, enderecoRuim, levaDe, muda, pareceDado, podeEmPalavras, saudeDe, separa, venceDe, type Ligacao } from './tipos';
 
 const l = (id: string, estado: Ligacao['estado'], grupo = 'dados'): Ligacao => ({ id, nome: id, texto: '', grupo, estado, saude: null, precisa: [], final: null, versao: 0 });
 
+it('pedir o dinheiro de volta não exige motivo: abre pronto para mandar', () => {
+  expect(daParaMandar(DE_VOLTA.assunto, DE_VOLTA.texto)).toBe(true);
+  expect(daParaMandar('Dúvida', '  ')).toBe(false);
+});
 describe('o diretório', () => {
   it('n8n, Make e Zapier não aparecem como ligados por causa das chaves', () => {
     const v = separa([l('chaves', 'ligada'), l('automacao', 'com_problema')]);

@@ -3,7 +3,7 @@ import { leReais } from '../nucleo/dinheiro';
 import { alta, diaCurto, diaDaSemana, SEMANA, somaDias } from '../nucleo/tempo';
 import { semAcento } from '../nucleo/texto';
 import type { Cargo, Centavos, Dia, Id, Permissao } from '../nucleo/tipos';
-import { leFrase } from '../receita/separa';
+import { conhece, leFrase, naoLidos } from '../receita/separa';
 import { arruma, plano, Riscada } from './frase';
 import { quandoDito, type Dito, type Tempo } from './quando';
 import { DO_TEMPO, pesa, VAZIAS } from './vazias';
@@ -355,6 +355,7 @@ function remedios(r: Riscada, p: Passo): void {
   const itens = l.itens.filter((x) => !VAZIAS.has(plano(x.nome)));
   if (itens.length) p.remedios = itens.map((x) => ({ nome: alta(x.nome), como: x.como, trecho: poda(o.slice(x.de, x.ate)) }));
   const sobra = [itens[0] ? poda(o.slice(0, itens[0].de)) : poda(o), ...l.duvida].filter((x) => x && plano(x).split(/[^a-z0-9]+/).some((w) => w && !VAZIAS.has(w) && w !== 'remedio'));
+  for (const x of naoLidos(o, l, 'ordem')) if (!sobra.some((y) => plano(y).includes(plano(x.trecho)) || plano(x.trecho).includes(plano(y)))) sobra.push(x.trecho);
   if (sobra.length) p.sobrou = sobra.join(', ');
 }
 
@@ -370,11 +371,13 @@ function monta(faz: Faz, frase: string, c: Contexto): Passo | null {
   let largou = '';
   switch (faz) {
     case 'receita': {
-      const rep = r.pega(/\brepet(?:e|ir|a) (?:a )?(?:ultima )?(?:receita|prescricao)|\ba mesma receita(?: de sempre)?|\bultima receita|\breceita de sempre/);
+      const rep = r.pega(/\brepet(?:e|ir|a) (?:a )?(?:ultima )?(?:receita|prescricao)|\ba mesma receita(?: de sempre)?|\bultima receita|\breceita de sempre|\brenov(?:a|ar|e|o) (?:a )?(?:ultima )?(?:receita|prescricao)\b/);
       if (rep) p.repete = { v: true, trecho: rep.trecho };
       verbo(/\b(?:receit(?:a|ar|e|inha)|prescrev(?:a|e|er|o)|prescricao|renov(?:a|ar|e|o)(?: (?:a )?receita)?)\b(?: (?:de|do|da)(?= ))?/);
       dequemReceita(r, p);
-      if (!rep) remedios(r, p);
+      // "Renova a receita de losartana": disse qual, e vai só ela. Nome que não é de remédio conhecido não vira um.
+      if (rep && /\bde\b/.test(r.resta) && r.resta.split(/[^a-z0-9]+/).some(conhece)) delete p.repete;
+      if (!p.repete) remedios(r, p);
       return p;
     }
     case 'atestado': {

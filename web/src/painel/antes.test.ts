@@ -11,7 +11,7 @@ type Ouvinte = (e: { data: string }) => void;
 let fio: Map<string, Ouvinte>;
 let janela: Record<string, unknown> | undefined;
 let pedidos: string[];
-let alergias: { itens: { id: string; substancia: string }[] } | null;
+let alergias: { itens: { id: string; substancia: string }[]; perguntada?: { em: string; por: string } } | null;
 let consultas: string[];
 let segura: Promise<void> | undefined;
 
@@ -68,7 +68,7 @@ const TUDO = ['/atendimentos/a1', ...CONFERE, '/pacientes/nair/linha'].sort();
 
 it('o dia anda para os outros: o cartão fica no lugar, confere alergia e respostas e não relê o histórico', async () => {
   expect(lidos()).toEqual(TUDO);
-  expect(texto()).toContain('Nenhuma registrada');
+  expect(texto()).toContain('Ninguém perguntou de alergia');
   const cartao = document.querySelector('section');
   for (let i = 1; i <= 10; i++) {
     avisa('compromisso', comp('h2', 'raul', i));
@@ -105,12 +105,23 @@ it('o que mexe com esta pessoa relê o histórico, e a consulta nova entra no lu
   expect(lidos()).toContain('/pacientes/nair/linha');
 });
 
+it('quem negou e quem ninguém perguntou são duas coisas: o cartão diz qual', async () => {
+  expect(texto()).toContain('Ninguém perguntou de alergia');
+  expect(texto()).not.toContain('Nega alergia');
+  alergias = { itens: [], perguntada: { em: '2026-12-01T12:00:00Z', por: 'Marina' } };
+  avisa('compromisso', comp('h2', 'raul', 1));
+  await anda();
+  expect(texto()).toContain('Nega alergia');
+  expect(texto()).toMatch(/Perguntado .+ por Marina/);
+  expect(texto()).not.toContain('Ninguém perguntou');
+});
+
 it('sem conseguir conferir, não diz que não há alergia, e a que já se sabia continua', async () => {
   alergias = null;
   avisa('compromisso', comp('h2', 'raul', 1));
   await anda();
   expect(texto()).toContain('Não deu para ver');
-  expect(texto()).not.toContain('Nenhuma registrada');
+  expect(texto()).not.toContain('Ninguém perguntou de alergia');
   alergias = { itens: [{ id: 'x', substancia: 'Penicilina' }] };
   avisa('recarregue');
   await anda();
@@ -134,6 +145,6 @@ it('resposta atrasada de quem já entrou não aparece no cartão de quem vem dep
   solta();
   await anda();
   expect(texto()).toContain('Antes de raul entrar');
-  expect(texto()).toContain('Nenhuma registrada');
+  expect(texto()).toContain('Ninguém perguntou de alergia');
   expect(texto()).not.toContain('Penicilina');
 });

@@ -69,11 +69,12 @@ export async function doPix(c: Caso, frente: Compromisso[], mudou = 'quem'): Pro
   lido.set(c, b);
   if (!b.tem_pix) return void (c.nao = `A clínica ainda não disse a chave Pix dela. ${sessao.pode('ConfigurarFaturamento') ? 'Você cadastra em Dados da clínica.' : 'A gerência cadastra em Dados da clínica.'}`);
   const { valor } = c.p;
-  if (valor) return void c.poe({ ...quanto(), v: valor.v, t: reais(valor.v), de: 'da sua frase', trecho: valor.trecho, confere: valor.palpite ? 'Entendi assim. Confira.' : undefined });
-  const l = contas(b), x = l[0];
+  const l = contas(b), x = l[0], paga = !l.length && b.recebidas.some((y) => y.daqui);
+  // Visita paga não impede cobrar mais, mas quem pede fica sabendo antes de nascer outra conta.
+  if (valor) return void c.poe({ ...quanto(), v: valor.v, t: reais(valor.v), de: 'da sua frase', trecho: valor.trecho, confere: paga ? 'Esta visita já está paga. Gerar cria outra cobrança, a mais.' : valor.palpite ? 'Entendi assim. Confira.' : undefined });
   c.tira('conta');
   if (x && l.length > 1) c.poe({ k: 'conta', nome: 'O que', jeito: 'escolha', v: x.k, t: x.nome, de: x.diz || 'do que falta receber', opcoes: l.map((y) => ({ v: y.k, t: y.nome, sub: [reais(y.valor), y.diz].filter(Boolean).join(', ') })) });
-  c.poe(x ? { ...quanto(), v: x.valor, t: reais(x.valor), de: x.diz || 'do que falta receber' } : { ...quanto(), pede: b.convenio ? `É pelo ${b.convenio}. Quanto cobrar à parte?` : b.recebidas.some((y) => y.daqui) ? 'Esta visita já está paga. Quanto cobrar a mais?' : 'Quanto?' });
+  c.poe(x ? { ...quanto(), v: x.valor, t: reais(x.valor), de: x.diz || 'do que falta receber' } : { ...quanto(), pede: b.convenio ? `É pelo ${b.convenio}. Quanto cobrar à parte?` : paga ? 'Esta visita já está paga. Quanto cobrar a mais?' : 'Quanto?' });
 }
 /** Gerar cria a conta a receber, ou usa a que já existe. O dinheiro só entra quando alguém, ou o banco da clínica, confirma. */
 export async function gera(c: Caso): Promise<boolean> {

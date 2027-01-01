@@ -13,6 +13,7 @@
   import Compra from './Compra.svelte';
   import ListaDePlanos from './ListaDePlanos.svelte';
   import { COBRADA, comoPaga, cupomParado, diaDoAumento, escolhe, leva, noDia, nuncaPagou, pendente, planoDeSaida, porQuanto, porQueNao, respondeu, situa, sobra, voltaA, VOLTAS, type Conta, type Volta } from './assinatura';
+  import { DE_VOLTA } from './tipos';
   import { dizTroca } from './mudar';
 
   /** A assinatura da Silvea. O cartão se digita na página do Stripe, e quem diz que pagou é o servidor, nunca a volta do navegador. */
@@ -187,7 +188,7 @@
       <button class="bt solto" disabled={!!indo} onclick={() => abre('portal')}>{s.cancela_em ? 'Desistir de cancelar' : 'Cancelar a assinatura'}</button>
     </div>
     <p class="miudo">{indo ? 'Abrindo a página do Stripe.' : 'Abre a página do Stripe, que cuida do pagamento.'}</p>
-    {#if s.devolve_ate}<div class="devolve linha quebra"><p class="cresce"><b>Não era o que você esperava?</b> Até {noDia(s.devolve_ate)}, a Silvea devolve tudo o que você pagou.</p><button class="bt" onclick={(e) => ajuda.abre({ assunto: 'Quero o dinheiro de volta', de: origemDe(e) })}>Pedir de volta</button></div>{/if}
+    {#if s.devolve_ate}<div class="devolve linha quebra"><p class="cresce"><b>Não era o que você esperava?</b> Até {noDia(s.devolve_ate)}, a Silvea devolve tudo o que você pagou.</p><button class="bt" onclick={(e) => ajuda.abre({ ...DE_VOLTA, de: origemDe(e) })}>Pedir de volta</button></div>{/if}
   </section>
 {/if}
 {#if ir}<p class="abriu" role="status">A página do pagamento não abriu? <a href={ir} rel="noopener noreferrer">Abrir a página</a></p>{/if}

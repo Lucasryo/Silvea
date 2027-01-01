@@ -130,11 +130,12 @@ export function ordena(t: Tabela, i: number, desce: boolean): Celula[][] {
   });
 }
 
+const RECOMENDA = 'de recomendação';
 /** O número que apresenta um relatório no catálogo. O que não está aqui usa a primeira coluna de dinheiro ou de contagem. */
 const VITRINE: Record<string, { coluna?: string; nome?: string; linhas?: [string, string] }> = {
   a_receber: { nome: 'em aberto' }, receita_saude: { nome: 'a lançar' }, orcamentos: { nome: 'em orçamentos' }, equipe: { nome: 'registros' },
   faltas: { linhas: ['falta', 'faltas'] }, novos: { linhas: ['paciente', 'pacientes'] }, sumidos: { linhas: ['paciente', 'pacientes'] },
-  estoque: { linhas: ['item', 'itens'] }, estornos: { linhas: ['cancelado', 'cancelados'] }, devolucoes: { linhas: ['devolução', 'devoluções'] }, opiniao: { coluna: 'NPS' }, espera: { coluna: 'Atraso' },
+  estoque: { linhas: ['item', 'itens'] }, estornos: { linhas: ['cancelado', 'cancelados'] }, devolucoes: { linhas: ['devolução', 'devoluções'] }, opiniao: { coluna: 'Quanto recomendaria a clínica', nome: RECOMENDA }, espera: { coluna: 'Atraso' },
 };
 const somaDe = (v: Celula[][], i: number): number => v.reduce((s, l) => s + (typeof l[i] === 'number' ? l[i] : 0), 0);
 export interface Vitrine { tipo: Forma; valor: number; nome: string; i: number }
@@ -160,7 +161,7 @@ export function vitrine(id: string, t: Tabela): Vitrine {
     const dinheiro = moedas.find((n) => soma(n) > 0) ?? moedas[0] ?? -1;
     const i = posta >= 0 ? posta : dinheiro >= 0 ? dinheiro : t.total ? t.colunas.findIndex((c, n) => c.tipo === 'numero' && t.total![n] !== null) : -1;
     const x = i < 0 ? null : t.total ? t.total[i] : somaDe(t.linhas, i);
-    if (typeof x === 'number') return { tipo: t.colunas[i]!.tipo, valor: x, nome: v?.nome ?? cabeca(t.colunas[i]!).toLowerCase().replace('nps', 'NPS'), i };
+    if (typeof x === 'number') return { tipo: t.colunas[i]!.tipo, valor: x, nome: v?.nome ?? cabeca(t.colunas[i]!).toLowerCase(), i };
   }
   const n = t.linhas.length;
   return { tipo: 'numero', valor: n, nome: `${naFala((v?.linhas ?? ['linha', 'linhas'])[n === 1 ? 0 : 1]!)}${t.cortada ? ' ou mais' : ''}`, i: -1 };
@@ -168,7 +169,7 @@ export function vitrine(id: string, t: Tabela): Vitrine {
 /** A vitrine contra a de antes. Nota não se compara por porcentagem, e nomes diferentes não se comparam. */
 export function compara(v: Vitrine, antes: Vitrine | null | undefined): string {
   if (!antes || antes.nome.replace(/s$/, '') !== v.nome.replace(/s$/, '')) return '';
-  return v.nome === 'NPS' ? (v.valor === antes.valor ? 'igual a' : `era ${mostra(v.tipo, antes.valor)}`) : contra(v.tipo, v.valor, antes.valor);
+  return v.nome === RECOMENDA ? (v.valor === antes.valor ? 'igual a' : `era ${mostra(v.tipo, antes.valor)}`) : contra(v.tipo, v.valor, antes.valor);
 }
 /** O perfil do relatório em poucas barras: por dia quando a linha tem dia, da maior para a menor quando não tem. De 0 a 1. */
 export function perfil(t: Tabela, i: number, p: Periodo): number[] {

@@ -14,7 +14,7 @@
   const menos = (v: number): string => (v ? comSinal(-v) : reais(0));
   type Coluna = { q: Qual | 'ajuste'; t: string; v: (r: Repasse) => number; diz: (v: number) => string; larga?: boolean; folga?: boolean };
   const COLUNAS: Coluna[] = [
-    { q: 'produzido', t: 'Produzido', v: (r) => r.produzido, diz: reais },
+    { q: 'produzido', t: 'Atendido', v: (r) => r.produzido, diz: reais },
     { q: 'nao_entrou', t: 'Não entrou', v: (r) => r.nao_entrou, diz: menos },
     { q: 'descontos', t: 'Descontos', v: (r) => r.descontos, diz: menos, larga: true },
     { q: 'fica', t: 'Fica na clínica', v: (r) => r.fica, diz: menos, larga: true },
@@ -30,7 +30,7 @@
         <td class="um"><button class="nome" aria-pressed={vez ? vez === r.profissional.id : undefined} onclick={(e) => onpessoa(r, origemDe(e))}>{r.profissional.nome}<span>{plural(r.linhas, 'atendimento', 'atendimentos')}</span></button></td>
         {#each COLUNAS as c (c.q)}<td class={['num parte', { larga: c.larga, folga: c.folga, falta: c.q === 'nao_entrou' && r.nao_entrou, zero: !c.v(r) }]}><button aria-label="{c.t}: {c.diz(c.v(r))}. Ver de onde" onclick={(e) => onver(r, c.q, origemDe(e))}>{c.diz(c.v(r))}</button></td>{/each}
         <td class="num dois recebe"><button aria-label="{r.a_receber < 0 ? 'Fica devendo' : 'A receber'}: {reais(Math.abs(r.a_receber))}. Ver linha a linha" onclick={(e) => onver(r, 'a_receber', origemDe(e))}>{r.a_receber < 0 ? '\u2212 ' : ''}{reais(Math.abs(r.a_receber))}</button></td>
-        <td class="tres apagado celular">Produziu {reais(r.produzido)}{r.nao_entrou ? `, ${reais(r.nao_entrou)} não entrou` : ''}</td>
+        <td class="tres apagado celular">Atendeu {reais(r.produzido)}{r.nao_entrou ? `, ${reais(r.nao_entrou)} não entrou` : ''}</td>
       </tr>
     {/each}
     {#if itens.length > 1}<tr class="soma"><td class="um">Total</td>{#each COLUNAS as c (c.q)}<td class={['num parte', { larga: c.larga, folga: c.folga }]}>{c.diz(soma(c.v))}</td>{/each}<td class="num dois">{reais(total)}</td></tr>{/if}

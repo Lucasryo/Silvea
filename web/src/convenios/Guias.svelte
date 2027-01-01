@@ -15,8 +15,9 @@
   import Osso from '../pecas/novas/Osso.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import Vazio from '../pecas/Vazio.svelte';
+  import Completa from './Completa.svelte';
   import Digita from './Digita.svelte';
-  import { brancos, deQuem, donoDe, juntos, lugarDe, NO_PORTAL, outra, type Branco, type Espera, type Guia, type Guias } from './guia';
+  import { brancos, deQuem, doCadastro, donoDe, juntos, lugarDe, NO_PORTAL, outra, semCadastro, type Branco, type Espera, type Guia, type Guias } from './guia';
 
   /**
    * Para digitar no portal: as guias de uma operadora, prontas, uma ao lado da outra. Sem `so`, a pessoa escolhe de quem
@@ -49,7 +50,8 @@
   const digitadas = $derived(gs.filter((g) => g.digitada_em));
   const prontas = $derived(digitadas.filter((g) => !g.entregue && g.producao_id));
   const envia = sessao.pode('GerenciarLotesTiss') || sessao.pode('EditarFinanceiro');
-  const falta = $derived(juntos(brancos(gs).filter((b) => b.guias.length > 1)));
+  const incompleta = $derived(gs.find((x) => !x.entregue && doCadastro(x).length) ?? null);
+  const falta = $derived(juntos(brancos(semCadastro(gs)).filter((b) => b.guias.length > 1)));
   let vez = $state<Id | null>(null);
   /** No celular a lista e a guia não cabem juntas: tocar abre a guia, e o botão de cima volta. */
   let dentro = $state(false);
@@ -103,6 +105,7 @@
       {#if gs.length}<button class="bt" onclick={(e) => (pop = { q: 'papel', pedido, de: origemDe(e) })}>{gs.length === 1 ? 'Imprimir a guia' : `Imprimir as ${gs.length}`}</button>{/if}
       {#if envia && prontas.length}<button class={['bt', { tinta: digitadas.length === gs.length }]} onclick={(e) => (pop = { q: 'envio', de: origemDe(e) })}>Enviei {prontas.length === 1 ? 'a digitada' : `as ${prontas.length} digitadas`}</button>{/if}
     </div>
+    {#if incompleta && f.dado}<div class="faltou">{#key incompleta.id}<Completa g={incompleta} quantas={gs.length} tabelas={f.dado.tabelas} onpronto={f.busca} />{/key}</div>{/if}
     {#if falta.length}
       <ul class="consertos" aria-label="O que falta em mais de uma guia">
         {#each falta.slice(0, 4) as b (b)}{const l = $derived(lugarDe(b.onde, b.guias[0]!))}
@@ -252,7 +255,8 @@
     }
     .tudo:not(.dentro) .uma,
     .dentro .lado,
-    .dentro .consertos {
+    .dentro .consertos,
+    .dentro .faltou {
       display: none;
     }
     .volta {

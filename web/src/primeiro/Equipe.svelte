@@ -10,9 +10,9 @@
   import { FEITO, semNinguem, type Atende, type Casa } from './passos';
 
   /** Duas listas: quem tem agenda e quem entra no sistema. Quase sempre a mesma pessoa está nas duas, e uma puxa a outra. */
-  interface Props { casa: Casa; onatende: (a: Atende) => void; onpessoa: (p: PessoaDaEquipe) => void }
-  const { casa, onatende, onpessoa }: Props = $props();
-  let pop = $state.raw<{ q: 'pessoa'; de: Origem } | { q: 'atende'; de: Origem; quem: PessoaDaEquipe | null; pronto?: { nome: string; registro: string } | null } | null>(null);
+  interface Props { casa: Casa; onatende: (a: Atende) => void; onpessoa: (p: PessoaDaEquipe) => void; /** Era só a secretária que faltava, e o acesso dela está entregue. */ onfim: () => void }
+  const { casa, onatende, onpessoa, onfim }: Props = $props();
+  let pop = $state.raw<{ q: 'pessoa'; de: Origem; dela: boolean } | { q: 'atende'; de: Origem; quem: PessoaDaEquipe | null; pronto?: { nome: string; registro: string } | null } | null>(null);
   let veio = $state.raw<PessoaDaEquipe | null>(null);
   const atendem = $derived(casa.atendem.filter((a) => a.ativo));
   const dentro = $derived(casa.equipe.filter((p) => p.ativo));
@@ -30,7 +30,7 @@
   const cargo = (c: string): string => CARGOS.find((x) => x.v === c)?.t ?? c;
 </script>
 
-{#snippet dar()}<button class={['bt', { tinta: !FEITO.equipe(casa) && atendem.length }]} onclick={(e) => (pop = { q: 'pessoa', de: origemDe(e) })}>{dela ? 'Dar acesso a ela' : 'Dar acesso'}</button>{/snippet}
+{#snippet dar()}<button class={['bt', { tinta: !FEITO.equipe(casa) && atendem.length }]} onclick={(e) => (pop = { q: 'pessoa', de: origemDe(e), dela })}>{dela ? 'Dar acesso a ela' : 'Dar acesso'}</button>{/snippet}
 <div class={['pilha', { dela: dela && atendem.length }]}>
   <Grupo titulo={pal.sozinho ? 'Você' : 'Quem atende'} sub={pal.sozinho ? 'O registro vai em tudo o que você assina' : 'Uma coluna na agenda para cada um'}>
     {#snippet acao()}{#if !pal.sozinho}<button class="bt" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: livres[0] ?? null })}>Pôr na agenda</button>{/if}{/snippet}
@@ -52,7 +52,7 @@
 {:else if pop}
   {const de = $derived(pop.de)}
   <!-- Deu acesso a quem atende: a próxima pergunta é a agenda dessa pessoa. -->
-  {#await import('../acesso/PopPessoa.svelte') then { default: PopPessoa }}<PopPessoa {de} comeca={dela ? 'Recepcao' : null} onpronto={(p) => { veio = p; onpessoa(p); }} onfecha={() => { const p = veio; veio = null; pop = p && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem') ? { q: 'atende', de, quem: p } : null; }} />{/await}
+  {#await import('../acesso/PopPessoa.svelte') then { default: PopPessoa }}<PopPessoa {de} comeca={pop.dela ? 'Recepcao' : null} onpronto={(p) => { veio = p; onpessoa(p); }} onfecha={() => { const p = veio, so = pop?.q === 'pessoa' && pop.dela; veio = null; pop = p && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem') ? { q: 'atende', de, quem: p } : null; if (p && !pop && so && FEITO.equipe(casa)) onfim(); }} />{/await}
 {/if}
 
 <style>

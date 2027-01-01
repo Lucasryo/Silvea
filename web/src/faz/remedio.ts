@@ -6,7 +6,8 @@ interface Tamanho { mg: number; ml: boolean; outra: string }
 const NUM = (t: string): number => Number(t.replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
 function tamanho(t: string): Tamanho | null {
   const m = /(\d[\d.,]*)\s*(mg|mcg|g|ui|%)?(?![a-z])(?:\s*\/\s*(\d*[\d.,]*)\s*(ml|g|dose|gota)\b)?/.exec(semAcento(t));
-  if (!m) return null;
+  // Miligrama por quilo ou por dia é conta de quem receita, e não o tamanho do comprimido.
+  if (!m || /^\s*\/\s*(?:kg|dia|d)\b/.test(semAcento(t).slice(m.index + m[0].length))) return null;
   const un = m[2] ?? 'mg';
   const n = NUM(m[1]!.replace(/[.,]$/, '')) * (un === 'g' ? 1000 : un === 'mcg' ? 0.001 : 1);
   return { mg: n / (m[4] === 'ml' && m[3] ? NUM(m[3]) || 1 : 1), ml: m[4] === 'ml', outra: un === 'ui' || un === '%' ? un : '' };

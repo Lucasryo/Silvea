@@ -65,7 +65,7 @@
       <label class="campo"><span>De quem</span>
         <select class="entrada" data-mao bind:value={quem}><option value="">Clínica inteira</option>
           <optgroup label="Pessoa">{#each agenda.profissionais as p (p.id)}<option value="p:{p.id}">{p.nome}</option>{/each}</optgroup>
-          <optgroup label="Sala">{#each agenda.salas as s (s.id)}<option value="s:{s.id}">{s.nome}</option>{/each}</optgroup>
+          {#if agenda.temSala}<optgroup label="Sala">{#each agenda.salas as s (s.id)}<option value="s:{s.id}">{s.nome}</option>{/each}</optgroup>{/if}
         </select></label>
       <div class="dois">
         <label class="campo"><span>{ultimo ? 'Do dia' : 'Dia'}</span><input class="entrada" data-mao type="date" bind:value={() => dia, (v) => { if (!v) return; if (ultimo && ultimo <= v) ultimo = somaDias(v, 1); dia = v; erro = ''; }} /></label>

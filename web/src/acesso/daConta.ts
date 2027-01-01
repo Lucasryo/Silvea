@@ -18,6 +18,9 @@ export function diz(a: AvisoDaConta, hora: (i: Instante) => string): { o_que: st
     case 'prova_de_outro': return a.acabou ? { o_que: `${a.pessoa ?? 'Uma pessoa da equipe'} pediu um PIN novo sem o antigo.`, senao: 'O pedido já não está esperando.' } : { o_que: `${a.pessoa ?? 'Uma pessoa da equipe'} pediu um PIN novo sem o antigo. Vale a partir de ${hora(t('ate'))}.`, senao: 'Confirme com a pessoa, por voz ou ao vivo. Não foi ela? Encerre o acesso em Equipe.' };
     case 'novo_registro': return { o_que: `${alguem} pôs ${t('nome')} para atender${t('registro') ? `, com ${t('registro')}` : ''}.`, senao: 'Não reconhece? Fale com a gerência e com a Silvea.' };
     case 'novo_leitor': return { o_que: `${alguem} deu a ${t('nome')} acesso ao prontuário.`, senao: 'Não reconhece? Fale com a gerência.' };
+    case 'espera_cancelada': return { o_que: 'A Silvea parou o pedido de PIN novo da sua conta, que saiu de todos os aparelhos.', senao: 'Foi você quem pediu? Use o PIN antigo, ou peça de novo.' };
+    case 'sua_ficha': return { o_que: `${alguem} ${a.pessoa ? `pôs a sua ficha de quem atende${t('registro') ? `, com ${t('registro')},` : ''} na conta de ${a.pessoa}` : 'tirou a sua ficha de quem atende da sua conta'}.`, senao: 'Não pediu? Fale com a gerência e com a Silvea, hoje.' };
+    case 'ficha_mudou': return { o_que: `${alguem} pôs a ficha de ${t('nome')}${t('registro') ? `, com ${t('registro')},` : ''} na conta de ${a.pessoa ?? 'outra pessoa'}.`, senao: 'Não reconhece? Fale com a dona da ficha e com a gerência.' };
     default: return { o_que: 'Mexeram na sua conta.', senao: 'Não foi você? Fale com a gerência.' };
   }
 }

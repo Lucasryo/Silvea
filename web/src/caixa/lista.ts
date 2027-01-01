@@ -28,22 +28,22 @@ export function filtra(itens: Lancamento[], f: Filtro): Lancamento[] {
 }
 
 /** Uma mudança pedida em lote e ainda não mandada: a tela já mostra como fica. */
-export type Feito = { l: Lancamento } & ({ faz: 'confirmar'; forma: Forma; taxa: Centavos } | { faz: 'cancelar'; motivo: string });
-export function aplica(itens: Lancamento[], v: Feito[], hoje: Dia, mes: Mes): Lancamento[] {
+export type Feito = { l: Lancamento } & ({ faz: 'confirmar'; forma: Forma; taxa: Centavos; /** O dia em que entrou ou saiu. */ dia: Dia } | { faz: 'cancelar'; motivo: string });
+export function aplica(itens: Lancamento[], v: Feito[], mes: Mes): Lancamento[] {
   if (!v.length) return itens;
   const m = new Map(v.map((x) => [x.l.id, x]));
   return itens.map((l): Lancamento => {
     const x = m.get(l.id);
     if (!x || x.l.versao !== l.versao) return l;
-    return x.faz === 'cancelar' ? { ...l, situacao: 'cancelado', cancelado_motivo: x.motivo } : { ...l, situacao: 'confirmado', forma: x.forma, taxa: x.taxa, dia: hoje, atrasado: false };
+    return x.faz === 'cancelar' ? { ...l, situacao: 'cancelado', cancelado_motivo: x.motivo } : { ...l, situacao: 'confirmado', forma: x.forma, taxa: x.taxa, dia: x.dia, atrasado: false };
   }).filter((l) => mesDe(l.dia) === mes);
 }
-export function somas(s: SomasCaixa, v: Feito[], hoje: Dia, mes: Mes): SomasCaixa {
+export function somas(s: SomasCaixa, v: Feito[], mes: Mes): SomasCaixa {
   const r = { ...s };
   for (const x of v) {
     const entra = x.l.tipo === 'entrada';
     r[entra ? 'a_entrar' : 'a_sair'] -= x.l.valor;
-    if (x.faz === 'cancelar' || mesDe(hoje) !== mes) continue;
+    if (x.faz === 'cancelar' || mesDe(x.dia) !== mes) continue;
     r[entra ? 'entrou' : 'saiu'] += x.l.valor;
     r.taxas += x.taxa;
   }

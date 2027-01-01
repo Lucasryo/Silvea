@@ -52,6 +52,15 @@ export function lugarDe(onde: Onde, g: Pick<Guia, 'convenio_id' | 'paciente_id'>
 const DONO: Record<Onde, string> = { convenio: 'no cadastro do convênio', servico: 'nas regras do convênio', clinica: 'nos dados da clínica', paciente: 'na ficha da pessoa', profissional: 'no carimbo de quem atende', guia: 'nesta guia' };
 export const donoDe = (o: Onde): string => DONO[o];
 
+/** O que falta fora da guia e qualquer pessoa que a prepara pode dizer, no corpo de `PUT /guias/{id}/cadastro`. */
+const NO_CADASTRO: Record<string, string> = { 'Registro ANS': 'registro_ans', 'Código na operadora': 'codigo_na_operadora', 'Código CBO': 'cbo', Tabela: 'tabela', 'Código do procedimento': 'codigo' };
+const deCadastro = (f: { nome: string; onde: Onde }): boolean => f.nome in NO_CADASTRO && f.onde !== 'guia';
+export interface NoCadastro extends Campo { chave: string }
+/** Os campos do cadastro que faltam nesta guia, um de cada: a guia de serviço repete alguns. */
+export const doCadastro = (g: Guia): NoCadastro[] => camposDe(g).filter((c, i, v) => c.falta && deCadastro(c) && v.findIndex((x) => x.nome === c.nome) === i).map((c) => ({ ...c, chave: NO_CADASTRO[c.nome]! }));
+/** A guia sem o que já se pede no cadastro: o que sobra é dela, da ficha ou da clínica. */
+export const semCadastro = (gs: Guia[]): Guia[] => gs.map((g) => ({ ...g, faltam: g.faltam.filter((f) => !deCadastro(f)) }));
+
 export interface Branco { nome: string; onde: Onde; guias: Guia[] }
 /** O que sai em branco no maço: o mesmo campo em trinta guias é um conserto só, e o que resolve mais vem primeiro. */
 export function brancos(gs: Guia[]): Branco[] {

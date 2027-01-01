@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { aindaValem, cienciaDe, ligaAvisos, tituloDe } from './avisa';
+import { aindaValem, cienciaDe, digita, doisDitos, ligaAvisos, seReescreve, tituloDe } from './avisa';
 
 const doItem = { id: 'alergia:1:dipirona', item: 1 };
 const daPessoa = { id: 'contada:latex', item: 0, geral: true };
@@ -18,4 +18,22 @@ it('outro remédio citado no texto é pergunta, no item e na folha inteira', () 
     const a = { id: 'dentro:dipirona:amoxicilina-500-mg', tipo: 'ritmo', geral };
     expect([tituloDe(a, 'Amoxicilina 500 mg'), cienciaDe(a)]).toEqual(['Tem outro remédio no texto?', 'Conferi: fica no texto']);
   }
+});
+it('ritmo impossível, texto que não bate e dois no nome têm título e resposta próprios', () => {
+  const t = (id: string, trava = false) => { const a = { id, tipo: 'ritmo', trava }; return [tituloDe(a, 'Dipirona'), cienciaDe(a)]; };
+  expect(tituloDe({ id: 'dose:x', tipo: 'ritmo', trava: true })).toBe('Este ritmo não parece possível');
+  expect(t('nao_bate:x')).toEqual(['O texto diz uma coisa, e os campos dizem outra', 'Conferi: sai como está']);
+  expect(t('dois_no_nome:x')).toEqual(['São dois remédios?', 'É um produto só']);
+  expect([seReescreve({ id: 'dose:x', trava: true }), seReescreve({ id: 'alergia:1:x', trava: true })]).toEqual([true, false]);
+});
+it('a dose improvável se confirma digitando de novo o número que está na receita', () => {
+  const i = { dose: 40, vezes: 2, quantidade: 400, unidade: 'comprimido' }, a = (texto: string, trava = false) => digita({ id: 'dose:x', texto, trava }, i);
+  expect(a('está escrito 40 comprimidos por vez.')).toEqual([{ pergunta: 'Quantos comprimidos por vez?', certo: 40 }]);
+  expect(a('está escrito 40 comprimidos por vez, 400 comprimidos para 5 dias.').map((x) => x.certo)).toEqual([40, 400]);
+  expect(a('está escrito “de 3 em 1 horas”.', true)).toEqual([]);
+  expect(digita({ id: 'nome:x', texto: '', trava: false }, i)).toEqual([]);
+});
+it('a recusa do servidor diz quais são os dois remédios do nome', () => {
+  expect(doisDitos('Item 1: há dois remédios no nome, Dipirona 500 mg e amoxacilina 500 mg. Ponha cada um num item. Se é uma fórmula só, comece o nome por Fórmula.')).toEqual({ um: 'Dipirona 500 mg', outro: 'amoxacilina 500 mg' });
+  expect(doisDitos('Item 2: amoxicilina 500 mg está no jeito de tomar de Paracetamol.')).toBeNull();
 });

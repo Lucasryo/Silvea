@@ -1,6 +1,6 @@
 /** Lê a evolução por regras simples. Não decide nada: só aponta a frase e o que dá para adiantar. */
 import { semAcento } from '../nucleo/texto';
-import { leFrase, NEGA, RELATO, TIRA, type Lida, type Prova } from '../receita/separa';
+import { conhece, leFrase, naoLidos, NEGA, RELATO, TIRA, type Lida, type Lido, type NaoLido, type Prova } from '../receita/separa';
 import { partesDe, type Achado } from './evolucao';
 
 export { prontos } from '../receita/separa';
@@ -50,11 +50,11 @@ function leAcima(t: string): (de: number) => Acima {
   };
 }
 /** "Prescrevo:", "Receita:", "Iniciar:": o que vem embaixo é para tomar. */
-const MANDA = /\b(?:prescrev\w+|prescricao|receit\w+|inici(?:o|ar)|renov\w+)\b[^:]*:\s*$/;
-/** Frase da consulta. O ponto de "1.000 mg" e o de "1 cp. de manhã" não acabam com ela. */
-const FRASE = /(?:[^.;!?\n]|(?<=\d)\.(?=\d)|(?<=\b(?:cp|cps|cpr|comp|caps|gts|amp))\.(?= ))+/g;
+const MANDA = /\b(?:prescrev\w+|prescricao|receit\w+|inici(?:o|ar)|renov\w+|uso (?:oral|interno|externo|topico|ocular|nasal|inalatorio|injetavel))\b[^:]*:\s*$/;
+/** Frase da consulta. O ponto de "1.000 mg" e o de "1 cp. de manhã" não acabam com ela, e a linha de baixo que só diz quanto tomar é do remédio de cima. */
+const FRASE = /(?:[^.;!?\n]|(?<=\d)\.(?=\d)|(?<=\b(?:cp|cps|cpr|comp|caps|gts|amp))\.(?= )|(?<=[a-z]{4}[^\n:]*)\n(?=[ \t]*(?:(?:tomar|tome|usar|aplicar|pingar|inalar|dar)\s+)?(?:\d+(?:,\d+|\/\d)?|uma?|meio|meia|dois|duas) ?(?:cps?|cprs?|comp(?:rimidos?)?|caps?|c[aá]psulas?|gts?|gotas?|ml|jatos?|ampolas?|amp|aplica\S+|sach[eê]s?)\b))+/gi;
 /** As frases do texto, cada uma com os remédios que manda tomar. A marca na margem e o item da receita saem daqui, para nunca dizerem coisas diferentes. */
-function* frases(t: string): Generator<{ de: number; cru: string; b: string; remedios: Lida }> {
+function* frases(t: string): Generator<{ de: number; cru: string; b: string; remedios: Lida; prova: Prova; fora: boolean }> {
   const acima = leAcima(t);
   let segue = false;
   for (const { index: de, 0: cru } of t.matchAll(FRASE)) {
@@ -63,17 +63,69 @@ function* frases(t: string): Generator<{ de: number; cru: string; b: string; rem
     // Depois do ponto e vírgula, a lista que se estava ditando continua.
     const prova: Prova = MANDA.test(cabeca) || (segue && t[de - 1] === ';') ? 'sim' : solto ? 'dose' : 'nao';
     const remedios: Lida = fora ? { itens: [], duvida: [], manda: false } : leFrase(cru, prova, b);
-    segue = !fora && (remedios.manda || (prova === 'sim' && remedios.itens.length > 0));
-    yield { de, cru, b, remedios };
+    segue = !fora && (remedios.manda || remedios.itens.length > 0 || (segue && t[de - 1] === ';'));
+    yield { de, cru, b, remedios, prova, fora };
   }
 }
-/** O que o texto manda tomar, um por um, e o que ficou em dúvida. */
-export function leRemedios(t: string): Pick<Lida, 'itens' | 'duvida'> {
-  const l = [...frases(t.normalize('NFC'))].map((x) => x.remedios);
-  return { itens: l.flatMap((x) => x.itens), duvida: l.flatMap((x) => x.duvida) };
+/** O que dá alergia e não está no catálogo de remédios. Lista curta, só para separar os nomes de uma frase; pede leitura de profissional. */
+const DA_ALERGIA = /^(?:penicilinas?|sulfas?|cefalosporinas?|latex|iodo|contraste|corantes?|aas|aines?|camarao|amendoim|leite|ovo|soja|trigo|mel|abelha|polen|acaros?|mofo|niquel|esparadrapo|anti-?inflamatorios?)$/;
+const ALERGIA = /\b(?:(?:alergias?|alergic[oa]s?|hipersensibilidade|hipersensivel)\s*(?::\s*|(?:a|ao|aos|as|com)\s+)|reac(?:ao|oes)(?: alergicas?)?\s+(?:a|ao|aos|as|com)\s+)(?:(?:a|ao|aos|as|o|os)\s+)?([a-z][a-z-]{2,}(?:\s+[a-z]{4,})?)/g;
+/** Onde o nome acaba: o que vem depois conta a história, e não a substância. */
+const CAUDA = /\s+(?:desde|quando|com|e|na|no|em|que|ja|nao|por|pela|pelo|grave|leve|severa|moderad[oa]|importante|conhecid[oa]|confirmad[oa]|refer\w+|relat\w+|prescrev\w+|receit\w+|inici\w+|nega\w*|usa|toma|hoje|segundo|conforme)(?:\s.*)?$/;
+const NAO_E_NOME = /^(?:confirmar|esclarecer|investigar|nega\w*|nao|nenhuma?|sem|nada|medicament\w*|remedios?|aliment\w*|desconhec\w+|ausente|ninguem|qualquer|algum\w*|outr[oa]s?)\b/;
+/** "Mãe com alergia a", "alergia a dipirona na família": é da família. "Mãe refere alergia a" conta a de quem está ali, e "filha alérgica" pode ser ela. A mesma regra de `relido.rs`. */
+const PARENTE = '(?:mae|pais?|irma(?:os?|s)?|avos?|ti[oa]|prim[oa]|marido|espos[oa]|famili(?:a|ar|ares)|parentes?)';
+const DA_FAMILIA = new RegExp(`\\b${PARENTE}(?:\\s+(?!(?:refere|relata|informa|diz|conta|contou|traz|trouxe|lembra|acha)\\b)\\S+){0,3}\\s*$`);
+const NA_FAMILIA = new RegExp(`^\\s+(?:na|da|do|no)\\s+(?:\\S+\\s+)?${PARENTE}\\b`);
+/** As alergias que uma frase diz que a pessoa tem, com o lugar de cada nome. A negação vale no pedaço dela: "nega outras alergias" não apaga a primeira. */
+function alergiasDaFrase(cru: string, b: string): { de: number; ate: number; ini: number; nome: string }[] {
+  const r: { de: number; ate: number; ini: number; nome: string }[] = [];
+  for (const m of b.matchAll(ALERGIA)) {
+    const antes = b.slice(0, m.index).split(/[,;]|\b(?:mas|porem)\b/).at(-1)!;
+    if (NEGA.test(antes) || DA_FAMILIA.test(antes) || NAO_E_NOME.test(m[1]!)) continue;
+    let ini = m.index + m[0].length - m[1]!.length, nome = m[1]!.replace(CAUDA, '');
+    const um = nome.split(/\s/)[0]!;
+    if (um !== nome && !conhece(nome) && (conhece(um) || DA_ALERGIA.test(um))) nome = um;
+    if (NA_FAMILIA.test(b.slice(ini + nome.length))) continue;
+    r.push({ de: m.index, ate: ini + nome.length, ini, nome: cru.slice(ini, ini + nome.length) });
+    // "Penicilina, dipirona e látex": os outros só quando são nome conhecido.
+    for (const mais = /(?:\s*[,/+]\s*|\s+(?:e|ou)\s+)(?:(?:e|a|ao|aos|as|o|os)\s+)*([a-z][a-z-]{2,})/y; ; ) {
+      mais.lastIndex = ini + nome.length;
+      const q = mais.exec(b);
+      if (!q || !(conhece(q[1]!) || DA_ALERGIA.test(q[1]!))) break;
+      nome = q[1]!;
+      ini = mais.lastIndex - nome.length;
+      r.push({ de: ini, ate: ini + nome.length, ini, nome: cru.slice(ini, ini + nome.length) });
+    }
+  }
+  return r;
 }
+const naFicha = (nome: string, ficha: string[]): boolean => ficha.some((q) => semAcento(q).includes(semAcento(nome)) || semAcento(nome).includes(semAcento(q)));
+/** "Nega alergias", "sem alergia", "alergias: nenhuma". "Nega alergia a dipirona" fala só dela. */
+const NEGA_TODAS = /\b(?:nega|negou|sem|nao (?:tem|refere|relata|apresenta|ha|possui))\s+(?:(?:qualquer|historic[oa]|historia|antecedentes?|ter|de|outras?)\s+)*alergias?\b(?!\s+(?:a|ao|aos|as)\s)|\balergias?\s*:?\s+(?:nega|nao|nenhuma|negativ\w+|ausentes?)\b|\bnao (?:e|era) alergic[oa]\b(?!\s+(?:a|ao|aos|as)\s)|\bnkda\b/;
+/** O que o texto diz de alergia e a ficha ainda não tem. `nega`: diz que não há nenhuma. Quem registra é a pessoa. */
+export function alergiasDitas(t: string, ficha: string[] = []): { tem: string[]; nega: boolean } {
+  const tem: string[] = [];
+  let nega = false, disse = false;
+  for (const { 0: cru } of t.normalize('NFC').matchAll(/[^.;!?\n]+/g)) {
+    const b = semAcento(cru);
+    if (b.length !== cru.length) continue;
+    for (const x of alergiasDaFrase(cru, b)) {
+      disse = true;
+      if (!naFicha(x.nome, [...ficha, ...tem])) tem.push(alta(x.nome));
+    }
+    nega ||= NEGA_TODAS.test(b);
+  }
+  return { tem, nega: nega && !disse };
+}
+/** O que o texto manda tomar, um por um, o que ficou em dúvida e o que parece remédio e não foi lido. `dito` é o pedaço como a pessoa escreveu. */
+export function leRemedios(t: string): { itens: (Lido & { dito: string })[]; duvida: string[]; naoLi: NaoLido[] } {
+  const l = [...frases(t.normalize('NFC'))];
+  return { itens: l.flatMap((x) => x.remedios.itens.map((i) => ({ ...i, dito: seu(x.cru, i) }))), duvida: l.flatMap((x) => x.remedios.duvida), naoLi: l.flatMap((x) => (x.fora ? [] : naoLidos(x.cru, x.remedios, x.prova, x.b))) };
+}
+const seu = (cru: string, x: Lido): string => cru.slice(x.de, x.ate).replace(/^[\s,]+|[\s,;+]+$/g, '');
 /** A parte da frase que é de cada remédio, como foi escrita. */
-export const remediosDitos = (t: string): string[] => [...frases(t.normalize('NFC'))].flatMap(({ cru, remedios }) => remedios.itens.map((x) => cru.slice(x.de, x.ate).replace(/^[\s,]+|[\s,;+]+$/g, '')));
+export const remediosDitos = (t: string): string[] => [...frases(t.normalize('NFC'))].flatMap(({ cru, remedios }) => remedios.itens.map((x) => seu(cru, x)));
 const alta = (t: string): string => (t ? t[0]!.toUpperCase() + t.slice(1) : t);
 const numero = (t: string): number => N[t] ?? Number(t);
 
@@ -93,14 +145,7 @@ export function entende(t: string, marcadas: string[] = [], alergias: string[] =
     };
     const nega = NEGA.test(b);
     let m: RegExpExecArray | null;
-    if ((m = /\b(?:alergia|alergic[oa])\s+(?:a|ao|aos|as|à)\s+([a-z][a-z-]{2,}(?:\s+[a-z]{4,})?)/.exec(b)) && !nega) {
-      const i = m.index + m[0].length - m[1]!.length;
-      const sub = cru.slice(i, i + m[1]!.length).replace(/\s+(desde|quando|com|e|na|no|em|que).*$/i, '');
-      m[0] = m[0].slice(0, m[0].length - m[1]!.length + sub.length);
-      if (!alergias.some((q) => semAcento(q).includes(semAcento(sub)) || semAcento(sub).includes(semAcento(q)))) {
-        poe(m, { tipo: 'alergia', titulo: 'Registrar alergia', texto: alta(sub) });
-      }
-    }
+    for (const x of alergiasDaFrase(cru, b)) if (!naFicha(x.nome, alergias)) poe({ index: x.de, 0: cru.slice(x.de, x.ate) }, { tipo: 'alergia', titulo: 'Registrar alergia', texto: alta(x.nome) });
     if (!nega && !RELATO.test(b)) {
       if ((m = /\b(solicito|solicitar|solicitado|solicitados|peco|pedir|requisito|requisitar)\s+(.+)$/.exec(b)) && !DUVIDA.test(b.slice(0, m.index))) {
         const ini = m.index + m[0].length - m[2]!.length;

@@ -5,7 +5,7 @@ import { avisos } from './avisos.svelte';
 import { aoVivo } from './sessao.svelte';
 
 /** O pedido de ajuda, que abre de qualquer tela. O código do último erro vai junto, para ninguém precisar copiar. */
-interface Pedido { codigo?: string | null; assunto?: string; /** O começo da mensagem, com o que a tela já sabe. */ texto?: string; de?: Origem | undefined }
+interface Pedido { codigo?: string | null; assunto?: string; /** O começo da mensagem, com o que a tela já sabe. */ texto?: string; /** O nome do campo, quando não é defeito nem dúvida. */ rotulo?: string; de?: Origem | undefined }
 interface Resumo { id: string; meu: boolean; assunto: string; situacao: string }
 const DEZ_MIN = 600_000;
 class Ajuda {

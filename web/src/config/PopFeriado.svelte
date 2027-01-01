@@ -41,7 +41,7 @@
 <Pop capa="fecha" titulo="Fechar um dia" {de} largura={400} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => { e.preventDefault(); void fechaDia(fecha); }}>
-      <div class="linha quebra">{#each sugere(sessao.hoje, tem) as f (f.dia)}<button type="button" class="pilula" aria-pressed={dia === f.dia} onclick={() => { dia = f.dia; nome = f.nome; gente = ''; }}>{f.nome}</button>{/each}</div>
+      <div class="linha quebra">{#each sugere(sessao.hoje, tem) as f (f.dia)}<button type="button" class="pilula" aria-pressed={dia === f.dia} onclick={() => { dia = f.dia; nome = f.nome; gente = ''; }}>{f.nome}{#if f.facultativo}<small>facultativo</small>{/if}</button>{/each}</div>
       <label class="campo"><span>Dia</span><input class="entrada" type="date" min={sessao.hoje} data-foco bind:value={dia} oninput={() => (gente = '')} /></label>
       <label class="campo"><span>Motivo</span><input class="entrada" maxlength="80" bind:value={nome} placeholder="Reforma, treinamento" /></label>
       {#if dia}<p class="miudo">{alta(diaFalado(dia, sessao.hoje))}, o dia inteiro.</p>{/if}
@@ -53,6 +53,11 @@
 </Pop>
 
 <style>
+  .pilula small {
+    margin-left: 6px;
+    color: var(--tinta-3);
+    font-weight: 400;
+  }
   .gente {
     padding: 12px 14px;
     border-radius: var(--r);

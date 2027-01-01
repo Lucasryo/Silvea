@@ -5,11 +5,14 @@ export type TipoPlanilha = 'pacientes' | 'agenda' | 'procedimentos';
 export type Passo = 'lida' | 'conferindo' | 'conferida' | 'entrando' | 'pronta' | 'desfazendo' | 'desfeita';
 export type SituacaoLinha = 'nova' | 'repete' | 'erro' | 'entrou' | 'voltou' | 'ficou';
 export interface Resumo { id: Id; tipo: TipoPlanilha; arquivo: string; situacao: Passo; total: number; andou: number; criada_por: string; criada_em: Instante; confirmada_em: Instante | null; desfeita_em: Instante | null; versao: number }
-export interface Coluna { nome: string; campo: string | null; exemplos: string[] }
+export type Cuidado = 'alergia' | 'remedio' | 'convenio';
+export interface Coluna { nome: string; campo: string | null; exemplos: string[]; /** Não fica de fora sem a pessoa dizer que pode. */ cuidado?: Cuidado }
 export interface Importacao extends Resumo {
   colunas: Coluna[];
   campos: { id: string; nome: string; obrigatorio: boolean }[];
   faltam: string[];
+  /** Quantas pessoas trazem alergia, para conferir na ficha. */
+  com_alergia?: number;
   contas: Partial<Record<SituacaoLinha | 'com_aviso' | 'mesmo_nome', number>>;
 }
 export interface Linha { linha: number; situacao: SituacaoLinha; porque: string | null; alvo_id: Id | null; nome: string | null; celulas: string[] | null }
@@ -72,5 +75,16 @@ export function dizPasso(r: Resumo): string {
       return 'Desfeita';
   }
 }
-/** Trocar o campo de uma coluna tira da outra: dois donos para o mesmo campo o servidor recusa. */
-export const troca = (l: (string | null)[], i: number, campo: string | null): (string | null)[] => l.map((c, j) => (j === i ? campo : campo && c === campo ? null : c));
+/** Na planilha de pacientes, duas colunas destas viram uma resposta só. */
+export const SE_JUNTAM: readonly string[] = ['alergias', 'remedios'];
+/** Trocar o campo de uma coluna tira da outra: dois donos para o mesmo campo o servidor recusa, menos nos que se juntam. */
+export const troca = (l: (string | null)[], i: number, campo: string | null, juntam: readonly string[] = []): (string | null)[] => l.map((c, j) => (j === i ? campo : campo && c === campo && !juntam.includes(campo) ? null : c));
+
+/** As colunas que ninguém ligou a um campo, pelo nome do arquivo. */
+export const deFora = (i: Pick<Importacao, 'colunas'>): string[] => i.colunas.filter((c) => !c.campo).map((c) => c.nome);
+/** As que não ficam de fora caladas, e ainda esperam a resposta: a posição de cada uma. */
+export const semResposta = (i: Pick<Importacao, 'colunas'>, podem: readonly number[]): number[] => i.colunas.flatMap((c, n) => (!c.campo && c.cuidado && !podem.includes(n) ? [n] : []));
+export const PARECE: Record<Cuidado, string> = { alergia: 'Parece falar de alergia', remedio: 'Parece dizer o remédio em uso', convenio: 'Parece falar de convênio' };
+/** O campo que recebe a coluna num toque, quando há um só. */
+export const DIRETO: Partial<Record<Cuidado, { campo: string; t: string }>> = { alergia: { campo: 'alergias', t: 'Trazer como alergia' }, remedio: { campo: 'remedios', t: 'Trazer como remédio em uso' } };
+export const dizAlergia = (n: number, entrou: boolean): string => `${n === 1 ? '1 pessoa' : `${n.toLocaleString('pt-BR')} pessoas`} com alergia na planilha. ${entrou ? 'Está na ficha, e pede para conferir até alguém perguntar à pessoa.' : 'Entra na ficha, e pede para conferir na primeira consulta.'}`;

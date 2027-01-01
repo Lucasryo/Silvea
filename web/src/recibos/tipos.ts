@@ -25,4 +25,4 @@ export interface PagoNoAno { lancamento_id: Id; dia: Dia; descricao: string; pro
 export interface DoAno { ano: number; pagadores: (Pagador & { total: Centavos })[]; itens: PagoNoAno[] }
 
 /** O que o papel precisa saber de um pagamento. Serve ao caixa, ao balcão e à ficha. */
-export interface Pago { id: Id; valor: Centavos; dia: Dia; paciente: { id: Id; nome: string } | null; volta?: boolean; /** Outras contas pagas no mesmo dinheiro: um recibo só. */ mais?: Id[] }
+export interface Pago { id: Id; valor: Centavos; dia: Dia; paciente: { id: Id; nome: string } | null; volta?: boolean; /** Outras contas pagas no mesmo dinheiro: um recibo só. */ mais?: Id[]; /** Pago com o crédito que a pessoa tinha: nada entrou agora. */ credito?: boolean }

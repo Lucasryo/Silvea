@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Chegada } from './chegada.svelte';
-import { noPrimeiroDia, semConvenio, soOQueUsa } from './enxuto';
+import { falaDeConvenio, noPrimeiroDia, semConvenio, soOQueUsa } from './enxuto';
 
 const L = ['hoje', 'agenda', 'atendimento', 'pacientes', 'receita', 'infusao', 'internacao', 'caixa', 'convenios', 'repasses', 'estoque', 'configuracoes'].map((raiz) => ({ raiz }));
 const nomes = (r: Chegada['recebe'], aberta?: string): string[] => soOQueUsa(L, r, aberta).map((t) => t.raiz);
@@ -12,6 +12,9 @@ it('no primeiro dia o menu só tem o que se usa, e convênio só para quem atend
 it('quem só atende particular não vê convênio nem depois do primeiro dia, até cadastrar um', () => {
   const ve = (r: Chegada['recebe'], tem: boolean, aberta?: string): boolean => semConvenio(L, r, tem, aberta).some((t) => t.raiz === 'convenios');
   expect([ve('particular', false), ve('particular', true), ve('particular', false, 'convenios'), ve('os_dois', false), ve(null, false)]).toEqual([false, true, true, true, true]);
+});
+it('na ficha, a mesma regra: convênio só aparece em quem tem um, ou na clínica que atende', () => {
+  expect([falaDeConvenio('particular', false, null), falaDeConvenio('particular', false, 'Unimed'), falaDeConvenio('particular', true, null), falaDeConvenio('os_dois', false, null), falaDeConvenio(null, false, null)]).toEqual([false, true, true, true, true]);
 });
 it('a primeira consulta de verdade, ou a primeira semana, devolve o menu inteiro', () => {
   const c = { respondido: true, dia: 1, fatos: { encerradas: 0 } } as Chegada;

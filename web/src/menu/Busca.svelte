@@ -90,7 +90,7 @@
   });
   const abertas = $derived(new Set(telas.map((x) => x.raiz)));
   const lugares = $derived(achaLugar(texto, abertas, modulos).map((x): Item => ({ k: `l ${x.t}`, nome: x.t, sub: x.sub, faz: x.faz })));
-  const doModulo = (x: Item): boolean => x.sub.startsWith('Módulo ');
+  const doModulo = (x: Item): boolean => x.sub.startsWith('Recurso ');
   const daTela = (x: Tela): Item => ({ k: x.raiz, nome: x.nome, sub: x.dentro ? 'Configurações' : 'Tela', faz: () => rota.vai(`/${x.raiz}`) });
   const itens = $derived<Item[]>(
     vazio

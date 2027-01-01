@@ -13,6 +13,9 @@ import type { Lancamento } from '../dinheiro/tipos';
 import { frase as fraseDo, TIPOS, type Retorno } from '../retorno/regra';
 import { AINDA_NAO, entende, type Pedido, type Quando, type Tema } from './entende';
 import type { DeQuem, Quem } from './quem';
+import { PEDE } from './sabe';
+
+export { deAlguem, exemplos, sabe } from './sabe';
 
 export interface Linha { id: string; nome: string; sub: string; valor?: string; vai?: () => void; /** Tocar responde a mesma pergunta, desta pessoa. */ quem?: Quem }
 export interface Resposta {
@@ -37,19 +40,6 @@ export interface Resposta {
 
 interface Grade { profissionais: Profissional[]; tipos: TipoAtendimento[]; compromissos: Compromisso[] }
 interface Vaga { profissional_id: Id; inicio: string }
-
-const PEDE: Record<Tema, () => boolean> = {
-  entrou: () => sessao.pode('VerFinanceiro'), saiu: () => sessao.pode('VerFinanceiro'), deve: () => sessao.pode('VerFinanceiro'),
-  confirmar: () => sessao.pode('VerAgenda'), faltou: () => sessao.pode('VerAgenda'), atendidos: () => sessao.pode('VerAgenda'),
-  livre: () => sessao.pode('VerAgenda'), esperando: () => sessao.pode('VerAgenda'), quem_vem: () => sessao.pode('VerAgenda'),
-  acabando: () => sessao.tem('estoque'), valeu: () => sessao.pode('VerIndicadores'),
-  remedio: () => sessao.pode('Prescrever') && Boolean(sessao.sistema.receita), pessoa: () => sessao.pode('VerFichaPaciente'),
-};
-/** Exemplos do que esta pessoa pode perguntar. */
-export function exemplos(): string[] {
-  const v: [Tema, string][] = [['valeu', 'A Silvea se pagou?'], ['confirmar', 'Quem falta confirmar amanhã?'], ['livre', 'Próximo horário livre'], ['entrou', 'Quanto entrou ontem?'], ['deve', 'Quem está devendo?'], ['faltou', 'Quem faltou nesta semana?'], ['acabando', 'O que está acabando?']];
-  return v.filter(([t]) => PEDE[t]()).map(([, x]) => x).slice(0, 4);
-}
 
 const CABEM = 5;
 const corta = (l: Linha[]): Pick<Resposta, 'linhas' | 'mais' | 'resto'> => ({ linhas: l.slice(0, CABEM), mais: Math.max(0, l.length - CABEM), ...(l.length > CABEM && { resto: l.slice(CABEM) }) });
@@ -184,13 +174,6 @@ const FAZ: Record<Tema, (p: Pedido, de: DeQuem | null) => Promise<Resposta>> = {
   },
 };
 
-/** Se dá para responder, sem ir buscar nada. A lacuna do atalho conta como um nome. */
-export const sabe = (texto: string): boolean => {
-  const p = entende(texto.replace(/_{2,}/g, 'fulana'), sessao.hoje);
-  return Boolean(p && PEDE[p.tema]());
-};
-/** "Posso dar dipirona para a Nair" e "resumo do Lucas" são pergunta mesmo sem o ponto de interrogação. */
-export const deAlguem = (texto: string): boolean => ['remedio', 'pessoa'].includes(entende(texto, sessao.hoje)?.tema ?? '') && sabe(texto);
 /** Nulo quando a pergunta não é uma das que o sistema sabe, ou quando o cargo não vê aquilo. */
 export async function responde(texto: string, de: DeQuem | null = null): Promise<Resposta | 'sem_acesso' | null> {
   const p = entende(texto, sessao.hoje);

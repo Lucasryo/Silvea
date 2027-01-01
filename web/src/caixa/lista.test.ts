@@ -30,16 +30,17 @@ describe('lista do caixa', () => {
     expect(oque(itens[0]!)).toBe('Fisioterapia, 10 sessões, 1 de 3');
   });
   it('mostra o lote como vai ficar, na lista e nas somas', () => {
-    const v = [{ l: itens[0]!, faz: 'confirmar' as const, forma: 'credito' as const, taxa: 1200 }];
-    const [a] = aplica(itens, v, '2026-12-22', '2026-12');
-    expect(a).toMatchObject({ situacao: 'confirmado', dia: '2026-12-22', taxa: 1200 });
+    const v = [{ l: itens[0]!, faz: 'confirmar' as const, forma: 'credito' as const, taxa: 1200, dia: '2026-12-19' }];
+    const [a] = aplica(itens, v, '2026-12');
+    expect(a).toMatchObject({ situacao: 'confirmado', dia: '2026-12-19', taxa: 1200 });
     const s = { entrou: 0, saiu: 9900, a_entrar: 40000, a_sair: 0, taxas: 0 };
-    expect(somas(s, v, '2026-12-22', '2026-12')).toEqual({ entrou: 40000, saiu: 9900, a_entrar: 0, a_sair: 0, taxas: 1200 });
-    // Confirmado hoje conta hoje: sai do mês que está na tela.
-    expect(aplica(itens, v, '2027-01-04', '2026-12').map((x) => x.id)).toEqual(['b', 'c']);
-    expect(somas(s, v, '2027-01-04', '2026-12').entrou).toBe(0);
+    expect(somas(s, v, '2026-12')).toEqual({ entrou: 40000, saiu: 9900, a_entrar: 0, a_sair: 0, taxas: 1200 });
+    // Entrou em outro mês: sai do que está na tela.
+    const la = v.map((x) => ({ ...x, dia: '2027-01-04' }));
+    expect(aplica(itens, la, '2026-12').map((x) => x.id)).toEqual(['b', 'c']);
+    expect(somas(s, la, '2026-12').entrou).toBe(0);
   });
   it('quem mudou no servidor não é tocado pelo lote', () => {
-    expect(aplica([l({ versao: 2, situacao: 'cancelado' })], [{ l: l({}), faz: 'cancelar', motivo: 'x' }], '2026-12-22', '2026-12')[0]!.cancelado_motivo).toBeNull();
+    expect(aplica([l({ versao: 2, situacao: 'cancelado' })], [{ l: l({}), faz: 'cancelar', motivo: 'x' }], '2026-12')[0]!.cancelado_motivo).toBeNull();
   });
 });

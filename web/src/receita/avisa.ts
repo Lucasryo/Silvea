@@ -1,3 +1,5 @@
+import { feminina, unidades } from './palavras';
+
 /** O aviso fala da posição na lista que subiu, não na de agora: aqui ele ganha a chave do item. O `geral` é da pessoa, sem item, e a chave fica vazia. */
 export const ligaAvisos = <A extends { item: number; geral?: boolean }>(l: A[], chaves: string[]): (A & { chave: string })[] =>
   l.flatMap((a) => (a.geral ? [{ ...a, chave: '' }] : chaves[a.item] ? [{ ...a, chave: chaves[a.item]! }] : []));
@@ -5,15 +7,37 @@ export const ligaAvisos = <A extends { item: number; geral?: boolean }>(l: A[], 
 export const aindaValem = <A extends { chave: string; geral?: boolean }>(l: A[], chaves: string[]): A[] => l.filter((a) => a.geral || chaves.includes(a.chave));
 
 /** O nome do aviso, pelo que ele é. Serve à linha do remédio e à janela de assinar. */
-export function tituloDe(a: { id: string; tipo?: string; geral?: boolean | undefined }, nome = ''): string {
+export function tituloDe(a: { id: string; tipo?: string; geral?: boolean | undefined; trava?: boolean }, nome = ''): string {
   const q = a.id.split(':')[0];
   if (q === 'nao_conheco') return 'Não conheço esta alergia: confira você';
   if (q === 'nao_comparo') return 'Não conheço este remédio: confira você';
-  if (q === 'dose') return 'É isso mesmo?';
+  if (q === 'dose') return a.trava ? 'Este ritmo não parece possível' : 'É isso mesmo?';
+  if (q === 'nao_bate') return 'O texto diz uma coisa, e os campos dizem outra';
+  if (q === 'dois_no_nome') return 'São dois remédios?';
   if (q === 'nome') return 'Confira o nome';
   if (q === 'dentro') return 'Tem outro remédio no texto?';
+  if (q === 'citado') return 'Está no texto e não na receita';
   if (a.geral) return 'Falta registrar uma alergia';
   return nome || ({ alergia: 'Alergia registrada', especie: 'Cuidado com a espécie', repetido: 'Já em uso' }[a.tipo ?? ''] ?? 'Confira');
 }
+interface Contas { dose: number | null; vezes: number | null; quantidade: number | null; unidade: string }
+/**
+ * Dose ou ritmo improvável não passa num toque: a pessoa digita de novo o número que está na receita. Sem número para
+ * perguntar, volta vazio, e fica a ciência de sempre.
+ */
+export function digita(a: { id: string; texto: string; trava: boolean }, i: Contas | undefined): { pergunta: string; certo: number }[] {
+  if (a.trava || !i || !a.id.startsWith('dose:')) return [];
+  const un = unidades(i.unidade || 'unidade', 2), quantos = `Quant${feminina(un) ? 'as' : 'os'} ${un}`;
+  const l = [/ por vez\b/.test(a.texto) && { pergunta: `${quantos} por vez?`, certo: i.dose }, / vezes por dia\b/.test(a.texto) && { pergunta: 'Quantas vezes por dia?', certo: i.vezes }, / para \d+ dias\b/.test(a.texto) && { pergunta: `${quantos} no total?`, certo: i.quantidade }];
+  const achou = l.filter((x) => x !== false), serve = achou.length ? achou : [i.vezes ? { pergunta: 'Quantas vezes por dia?', certo: i.vezes } : { pergunta: `${quantos} por vez?`, certo: i.dose }];
+  return serve.flatMap((x) => (x.certo ? [{ pergunta: x.pergunta, certo: x.certo }] : []));
+}
+/** O que o servidor leu como dois remédios num nome só, para separar num toque. */
+export function doisDitos(texto: string): { um: string; outro: string } | null {
+  const m = /há dois remédios no nome, (.+?) e (.+?)\. (?:Ponha|Se não é)/.exec(texto);
+  return m ? { um: m[1]!, outro: m[2]! } : null;
+}
+/** Aviso que trava e não é de alergia fala do que se escreveu: a saída é reescrever, não trocar o remédio. */
+export const seReescreve = (a: { id: string; trava: boolean }): boolean => a.trava && a.id.startsWith('dose:');
 /** O que a pessoa diz ao marcar que viu. */
-export const cienciaDe = (a: { id: string; geral?: boolean | undefined }): string => (a.id.startsWith('dentro:') ? 'Conferi: fica no texto' : /^(?:nao_|nome:)/.test(a.id) ? 'Já conferi' : a.id.startsWith('dose:') ? 'É isso mesmo' : a.geral ? 'Vi e quero assinar assim' : 'Vi e quero manter');
+export const cienciaDe = (a: { id: string; geral?: boolean | undefined }): string => (a.id.startsWith('dentro:') ? 'Conferi: fica no texto' : a.id.startsWith('citado:') ? 'Conferi: fica fora da receita' : a.id.startsWith('dois_no_nome:') ? 'É um produto só' : a.id.startsWith('nao_bate:') ? 'Conferi: sai como está' : /^(?:nao_|nome:)/.test(a.id) ? 'Já conferi' : a.id.startsWith('dose:') ? 'É isso mesmo' : a.geral ? 'Vi e quero assinar assim' : 'Vi e quero manter');

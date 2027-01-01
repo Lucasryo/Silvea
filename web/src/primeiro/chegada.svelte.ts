@@ -4,7 +4,7 @@ import type { Respostas } from './respostas';
 
 /** O que já aconteceu na clínica, em sim, não e quantos. Nada aqui se marca à mão. */
 export interface Fatos {
-  marcou: boolean; encerradas: number; receitou: boolean; papel_completo: boolean; recebeu_hoje: boolean; fechou: boolean;
+  marcou: boolean; encerradas: number; receitou: boolean; papel_completo: boolean; /** O convênio da primeira guia que espera, enquanto a clínica não tratou de nenhuma. */ guia_de: Id | null; recebeu_hoje: boolean; fechou: boolean;
   acabou_o_dia: boolean; equipe: number; dois_passos: boolean; pix_do_banco: boolean; marca_online: boolean;
 }
 export interface Marco { dia: number; pacientes: number; horarios: number; consultas: number; papeis: number; recebido: number | null }

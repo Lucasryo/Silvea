@@ -11,7 +11,7 @@
   let aceso = $state<Qual | 'ajuste' | null>(null);
   const menos = (v: number): string => (v ? comSinal(-v) : reais(0));
   const v = $derived<{ q: Qual | 'ajuste'; y: number; t: string; s: string; v: string; c?: string }[]>([
-    { q: 'produzido', y: 0, t: 'Produzido', s: plural(r.linhas, 'atendimento', 'atendimentos'), v: reais(r.produzido) },
+    { q: 'produzido', y: 0, t: 'Atendido', s: plural(r.linhas, 'atendimento', 'atendimentos'), v: reais(r.produzido) },
     { q: 'nao_entrou', y: 62, t: 'Ainda não entrou', s: r.nao_entrou ? (r.retido ? `segura ${reais(r.retido)} do repasse` : r.sem_regra.length ? 'sem regra de repasse ainda' : 'não muda o valor fixo') : 'todo o dinheiro entrou', v: menos(r.nao_entrou), ...(r.nao_entrou && { c: 'atencao' }) },
     { q: 'descontos', y: 124, t: 'Descontos', s: r.descontos ? 'taxa e material' : 'nada descontado', v: menos(r.descontos) },
     { q: 'base', y: 178, t: 'Base', s: 'entrou, já sem descontos', v: reais(r.base) },

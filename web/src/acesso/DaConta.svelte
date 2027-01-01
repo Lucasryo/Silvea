@@ -29,7 +29,7 @@
 </script>
 
 {#if faixa}
-  {#if eu.prova === 'falta' || eu.prova === 'espera'}<p class="recado sem-papel surge"><span class="cresce"><b>{eu.prova === 'espera' ? 'O seu pedido de PIN novo está esperando.' : 'Confirme que é você.'}</b> {eu.prova === 'espera' ? 'Se lembrar do antigo, é na hora.' : 'Outra pessoa deu a sua senha. Até confirmar, você não assina nem troca o PIN.'}</span><button class="bt" onclick={(e) => prova.pede(origemDe(e))}>{eu.prova === 'espera' ? 'Ver' : 'Confirmar'}</button></p>{/if}
+  {#if eu.prova === 'falta' || eu.prova === 'espera'}<p class="recado sem-papel surge"><span class="cresce"><b>{eu.prova === 'espera' ? 'O seu pedido de PIN novo está esperando.' : 'Confirme que é você.'}</b> {eu.prova === 'espera' ? 'Se lembrar do antigo, é na hora.' : 'Outra pessoa deu a sua senha. Até confirmar, o prontuário fica fechado. A agenda e o cadastro, não.'}</span><button class="bt" onclick={(e) => prova.pede(origemDe(e))}>{eu.prova === 'espera' ? 'Ver' : 'Confirmar'}</button></p>{/if}
   {#if novos[0]}{const d = $derived(diz(novos[0]!, quando))}<p class="recado sem-papel surge" role="status"><span class="cresce"><b>{d.o_que}</b> {alta(quando(novos[0]!.em))}. {d.senao}</span>{#if novos.length > 1}<button class="bt solto" onclick={(e) => (todos = origemDe(e))}>Ver {plural(novos.length, 'aviso', 'avisos')}</button>{/if}<button class="bt solto" onclick={vi}>Entendi</button></p>{/if}
 {/if}
 {#if todos}
@@ -40,7 +40,7 @@
     {/snippet}
   </Pop>
 {/if}
-{#if prova.quer}<PopProva de={prova.quer.de} depois={prova.quer.depois} onfecha={() => (prova.quer = null)} />{/if}
+{#if prova.quer}<PopProva de={prova.quer.de} depois={prova.quer.depois} onfecha={() => { prova.quer = null; prova.fim(false); }} />{/if}
 {#if prova.confirma}<Desfazer titulo="Confirme esta mudança" sub="Quem passa a atender assina e lê prontuário em nome próprio." rotulo="O que acontece" volta={['Quem já atende aqui recebe um aviso.', 'Fica no histórico, com o seu nome e o motivo.', 'A Silvea confere o registro no conselho.']} pede="pin" acao="Confirmar" onfaz={(o) => prova.confirma!.faz(o)} onfecha={() => prova.confirma?.desiste()} />{/if}
 
 <style>

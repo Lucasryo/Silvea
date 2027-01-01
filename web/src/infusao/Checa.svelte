@@ -7,7 +7,8 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { hora, horaDe, idadeDe, instante, partes, somaDias } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
-  import type { Alergia, Checagem, ItemInfusao } from '../nucleo/tipos';
+  import { semAlergia } from '../atendimento/alergia';
+  import type { Alergia, Checagem, ItemInfusao, Perguntada } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
@@ -28,6 +29,7 @@
   const agora = $derived(agoraNa(d, sessao.agora));
   const hm = (q: string | number): string => horaDe(q, sessao.fuso);
   let alergias = $state.raw<string[] | null>(null);
+  let perguntada = $state.raw<Perguntada | null>(null);
   let pop = $state.raw<{ q: 'encerra' | 'suspende' | 'poltrona' | 'papel'; de: Origem } | null>(null);
   let motivoFim = $state('');
   /** O registro aberto. O `id` nasce com ele: tentar de novo não checa duas vezes. */
@@ -35,7 +37,7 @@
   let indo = $state(false);
   let erro = $state('');
   onMount(() => {
-    le<{ itens: Alergia[] }>(`/pacientes/${d.paciente.id}/alergias`).then((x) => (alergias = x.itens.map((a) => a.substancia.toLowerCase())), () => {});
+    le<{ itens: Alergia[]; perguntada?: Perguntada | null }>(`/pacientes/${d.paciente.id}/alergias`).then((x) => ([alergias, perguntada] = [x.itens.map((a) => a.substancia.toLowerCase()), x.perguntada ?? null]), () => {});
   });
   function abre(i: ItemInfusao, tipo: 'feito' | 'nao_feito', corrige: Checagem | null = null): void {
     erro = '';
@@ -84,7 +86,7 @@
     {:else if aberta}{#if d.poltrona}<span class="etiqueta">Poltrona {d.poltrona}</span>{/if}
     {:else}<span class={['etiqueta', d.situacao === 'encerrada' ? 'feito' : 'critico']}>{d.situacao === 'encerrada' ? 'Encerrada' : 'Suspensa'} às {hm(d.encerrada_em!)}</span>{/if}
   </header>
-  {#if alergias?.length}<p class="alergia" role="note"><Icone nome="alerta" />Alergia a {alergias.join(', ')}</p>{:else if alergias}<p class="apoio linha">Sem alergia no registro</p>{/if}
+  {#if alergias?.length}<p class="alergia" role="note"><Icone nome="alerta" />Alergia a {alergias.join(', ')}</p>{:else if alergias}<p class="apoio linha">{semAlergia(perguntada)}</p>{/if}
   {#if d.situacao === 'suspensa'}<p class="aviso">Suspensa: {d.suspensa_motivo}. O que já foi registrado fica como está.</p>{/if}
   {#each d.avisos.filter((a) => a.justificativa) as a (a.id)}<p class="aviso">{a.texto} Mantido porque: {a.justificativa}</p>{/each}
   {#if d.orientacao}<p class="orienta">{d.orientacao}</p>{/if}

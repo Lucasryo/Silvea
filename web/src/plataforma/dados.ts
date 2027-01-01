@@ -12,7 +12,7 @@ import { JEITO, nomeDoTipo } from './tipos';
 
 export const FUSO = Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** O que acontece em cada passo, dito para quem conduz a chegada da clínica. */
-export const PASSOS = ['Dados da clínica', 'Módulos escolhidos', 'Dados do sistema antigo', 'Equipe dentro', 'Primeiro dia acompanhado'];
+export const PASSOS = ['Dados da clínica', 'Recursos escolhidos', 'Dados do sistema antigo', 'Equipe dentro', 'Primeiro dia acompanhado'];
 export const SITUACAO: Record<SituacaoClinica, { t: string; tom: string }> = {
   atencao: { t: 'Pede atenção', tom: 'atencao' },
   implantacao: { t: 'Chegando', tom: '' },
@@ -143,7 +143,7 @@ export function conta(r: RegistroPlataforma, planos: Plano[]): string {
 const LIDAS: Record<string, string> = { metricas: 'medidas', auditoria: 'auditoria', erros: 'erros', clinicas: 'clínicas' };
 const PLANILHA: Record<string, string> = { auditoria: 'a auditoria', registros: 'os registros', uso: 'o uso das clínicas' };
 const NOME_DO_PAPEL: Record<string, string> = { dono: 'dono', operacao: 'operação', atendimento: 'atendimento', financeiro: 'financeiro', leitura: 'leitura' };
-const ETAPAS: Record<string, string> = { dados: 'dados da clínica', modulos: 'módulos escolhidos', migracao: 'dados do sistema antigo', equipe: 'equipe dentro', primeiro_dia: 'primeiro dia acompanhado' };
+const ETAPAS: Record<string, string> = { dados: 'dados da clínica', modulos: 'recursos escolhidos', migracao: 'dados do sistema antigo', equipe: 'equipe dentro', primeiro_dia: 'primeiro dia acompanhado' };
 function contaChegada(x: Record<string, unknown>): string {
   const [de, para] = [x.de, x.para] as { etapa?: string; quem?: string | null }[];
   if (de?.quem !== para?.quem) return para?.quem ? `pôs ${para.quem} para cuidar da chegada` : 'deixou a chegada sem ninguém cuidando';
@@ -178,6 +178,7 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
     case 'mudou_papel': return `passou ${nome} de ${NOME_DO_PAPEL[x.de as string]} para ${NOME_DO_PAPEL[x.para as string]}`;
     case 'exportou': return `baixou ${PLANILHA[x.o_que as string] ?? 'uma planilha'}, com ${plural(x.linhas as number, 'linha', 'linhas')}`;
     case 'conferiu_registro': return `${x.certo === null ? 'devolveu para a fila' : x.certo ? 'conferiu' : 'marcou que não confere'} o registro de ${nome}, ${x.registro}`;
+    case 'cancelou_espera': return `parou a espera de ${nome} por um PIN novo`;
     case 'encerrou_sessao': return `encerrou a sessão de ${nome}`;
     case 'encerrou_outras': return `saiu de ${plural(x.quantas as number, 'outro lugar', 'outros lugares')}`;
     case 'criou_chave': return `criou a chave ${nome}, que lê ${lista((x.alcance as string[]).map((a) => LIDAS[a] ?? a))}`;

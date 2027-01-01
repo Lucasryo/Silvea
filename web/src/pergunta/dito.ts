@@ -4,7 +4,7 @@
  * acento e sem pontuação. Nome vazio é "ela", "dele", "o paciente": quem está na conversa ou na tela.
  */
 export interface DeRemedio { nome: string; quem: string; quer: 'posso' | 'dose' | 'junto' | 'usa' | 'geral' }
-export interface DePessoa { quem: string; quer: 'tudo' | 'deve' | 'alergia' | 'veio' | 'volta' }
+export interface DePessoa { quem: string; quer: 'tudo' | 'deve' | 'alergia' | 'veio' | 'volta' | 'anota'; /** O que a frase diz que dá alergia, quando ela conta em vez de perguntar. */ alergias?: string[] }
 
 const X = "([a-z][a-z0-9' -]{2,48}?)", Q = "([a-z][a-z' -]{1,48}?)";
 const A = '(?:a |o |as |os )?', DE = '(?:d[aeo]s?|sobre)(?: a| o)?';
@@ -73,6 +73,22 @@ const PESSOA: [DePessoa['quer'], RegExp][] = [
   ['volta', r(`quando (?:e que |que )?${A}${Q} (?:volta|retorna|vem|tem (?:horario|consulta|sessao))`)],
   ['volta', r(`(?:quando e |qual e |quando sera )?(?:a )?proxima (?:consulta|sessao|visita) ${DE} ${Q}`)],
 ];
+/** "A Ana é alérgica a penicilina", "anota alergia a dipirona na ficha da Nair": quem fala conta, e não pergunta. */
+const NA_FICHA = '(?: (?:e )?(?:registr|anot|guard|marc|coloc|bot)[a-z]*(?: (?:ai|isso|pra mim|(?:na|no) (?:ficha|cadastro|prontuario)))*)?';
+const MANDA = '(?:(?:registr|anot|guard|coloc|adicion|inclu|bot|poe|ponha)[a-z]* (?:ai )?)';
+const CONTA: [RegExp, q: 1 | 2, x: 1 | 2][] = [
+  [r(`${MANDA}?(?:que )?${A}${Q} (?:tem|e) (?:(?:uma|muita) )?(?:alergia|alergic[ao]) (?:a|ao|aos|as|de|do|da|com) (?!${QUE}$)${X}${NA_FICHA}`), 1, 2],
+  [r(`${MANDA}(?:uma? |a )?alergia (?:a|ao|aos|as|de) ${X} (?:(?:na|no) (?:ficha|cadastro|prontuario) )?(?:d[aeo]|para|pra|pro|n[ao])(?: [ao])? ${Q}`), 2, 1],
+  [r(`${MANDA}(?:uma? |a )?alergia (?:a|ao|aos|as|de) ()${X}`), 1, 2],
+];
+export function contaAlergia(t: string): DePessoa | null {
+  for (const [regra, q, x] of CONTA) {
+    const m = regra.exec(t);
+    if (!m || NAO.test(m[q]!) || NAO.test(m[x]!) || /^(?:quem|se|sera|quais|qual|que)\b/.test(m[q]!)) continue;
+    return { quer: 'anota', quem: quem(m[q]), alergias: m[x]!.split(/ (?:e|ou) (?:(?:a|ao|aos|as) )?/).map((y) => y.trim()).filter(Boolean) };
+  }
+  return null;
+}
 export function dePessoa(t: string): DePessoa | null {
   for (const [quer, regra] of PESSOA) {
     const m = regra.exec(t);

@@ -14,7 +14,7 @@
     return vigia(['repasse', 'producao', 'caixa'], f.busca);
   });
   const DIZ: Record<Qual, [string, string]> = {
-    produzido: ['Produzido', 'Tudo o que foi atendido no mês, pelo preço cheio.'],
+    produzido: ['Atendido', 'Tudo o que foi atendido no mês, pelo preço cheio.'],
     nao_entrou: ['Ainda não entrou', 'Conta no mês em que o dinheiro chegar. O valor fixo não espera.'],
     descontos: ['Descontos', 'Taxa do cartão e material usado, tirados antes da conta.'],
     base: ['Base', 'O que entrou, já sem descontos. A regra se aplica aqui.'],

@@ -171,6 +171,7 @@ export function pede<T>(metodo: Metodo, caminho: string, corpo?: unknown, o: Opc
 }
 async function tenta<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opcoes): Promise<T> {
   const vezes = o.tentativas ?? 3;
+  let provei = false;
   for (let i = 0; ; i++) {
     try {
       return await uma<T>(metodo, caminho, corpo, o);
@@ -178,7 +179,10 @@ async function tenta<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opco
       if (!(e instanceof ErroApi)) throw e;
       if (e.status === 401 && !o.publica) aoPerderSessao();
       if (e.codigo === 'troque_a_senha') aoPedirSenha();
-      if (e.codigo === 'prove_que_e_voce') prova.pede();
+      if (e.codigo === 'prove_que_e_voce' && !provei) {
+        if (!(provei = await prova.aguarda(metodo === 'GET')) || o.sinal?.aborted) throw e;
+        continue;
+      }
       if (e.codigo === 'pede_pin') return prova.comPin(e, (x) => pede<T>(metodo, caminho, { ...(corpo as object), ...x }, o));
       const cheio = e.status === 503;
       const caiu = e.codigo === 'sem_conexao' && (metodo === 'GET' || o.repete);

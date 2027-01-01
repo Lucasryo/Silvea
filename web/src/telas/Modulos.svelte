@@ -136,7 +136,7 @@
 <Faixa>
   <Abas nome="Mostrar" opcoes={[{ v: 'tudo', t: 'Todos' }, { v: 'ligados', t: 'Ligados', n: todos.length ? mostra.filter((m) => escolhido(m) && !barrado(m)).length : undefined }, { v: 'teste', t: 'Em teste', n: todos.length ? mostra.filter((m) => escolhido(m) && m.estado === 'teste').length : undefined }]} valor={filtro} onmuda={(v) => (filtro = v)} naFaixa />
   <span class="cresce"></span>
-  <Acha bind:valor={busca} nome="Procurar módulo" dica="Faltas, Pix, foto" />
+  <Acha bind:valor={busca} nome="Procurar recurso" dica="Faltas, Pix, foto" />
 </Faixa>
 <div class="pagina">
   {#if erro && !todos.length}<Vazio titulo="Não deu para buscar" texto={erro}><button class="bt" onclick={carrega}>Tentar de novo</button></Vazio>
@@ -148,8 +148,8 @@
       <aside class="linha quebra teste"><span class="cresce"><b>{m.nome} está em teste.</b> {dizQuem(m, nome).replace('Em teste, ', 'Usando agora: ')}. Deu certo?</span><button class="bt" onclick={(e) => (pop = { q: 'quem', id: m.id, de: origemDe(e) })}>Mudar quem testa</button><button class="bt" disabled={indo.includes(m.id)} onclick={() => guarda(m, { estado: 'ligado', cargos: [], usuarios: [], porcentagem: 100 })}>Liberar para todos</button></aside>
     {/if}
     {#if vistos.length}
-      <Tabela nome="Módulos" vez={filtro}>
-        {#snippet alto()}<th>Módulo</th><th>Quem usa</th><th class="acao">Ligado</th>{/snippet}
+      <Tabela nome="Recursos" vez={filtro}>
+        {#snippet alto()}<th>Recurso</th><th>Quem usa</th><th class="acao">Ligado</th>{/snippet}
         {#snippet linhas()}
           {#each grupos as g (g.v)}
             <tr class="dia"><td class="inteira" colspan="3">{g.t}<span>{g.on ? `${g.on} de ${g.m.length} ${g.on === 1 ? 'ligado' : 'ligados'}` : ''}</span></td></tr>
@@ -171,7 +171,7 @@
         {/snippet}
       </Tabela>
       <p class="miudo pe">Desligar esconde da equipe e nunca apaga o que foi feito.</p>
-    {:else}<Vazio titulo={busca.trim() ? `Nada com "${busca.trim()}"` : 'Nenhum módulo em teste'} texto={busca.trim() ? 'Tente outra palavra, como falta, estoque ou receita.' : 'Para testar, toque em quem usa um módulo e escolha as pessoas.'} />{/if}
+    {:else}<Vazio titulo={busca.trim() ? `Nada com "${busca.trim()}"` : 'Nenhum recurso em teste'} texto={busca.trim() ? 'Tente outra palavra, como falta, estoque ou receita.' : 'Para testar, toque em quem usa um módulo e escolha as pessoas.'} />{/if}
   {/if}
 </div>
 

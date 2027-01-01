@@ -5,13 +5,13 @@
   import { festa } from '../nucleo/avisos.svelte';
   import { guardaNoAparelho, pega } from '../nucleo/envio';
   import { rota } from '../nucleo/rota.svelte';
-  import { plural } from '../nucleo/texto';
+  import { lista, plural } from '../nucleo/texto';
   import type { Id } from '../nucleo/tipos';
   import Desfazer from '../pecas/Desfazer.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import PopCampo from './PopCampo.svelte';
-  import { andando, dizFora, dizParaConferir, dizParte, eOutra, mesmas, PARTES, partes, quantos, respondeu, troca, type Importacao, type Linha, type Resposta, type SituacaoLinha } from './regra';
+  import { andando, deFora, DIRETO, dizAlergia, PARECE, SE_JUNTAM, semResposta, dizFora, dizParaConferir, dizParte, eOutra, mesmas, PARTES, partes, quantos, respondeu, troca, type Importacao, type Linha, type Resposta, type SituacaoLinha } from './regra';
 
   /** Uma planilha, do arquivo ao fim: o que entendi de cada coluna, o que cada linha vai virar, e só então entra. */
   const { id, onmudou }: { id: Id; onmudou: () => void } = $props();
@@ -41,6 +41,10 @@
   const mesmoNome = $derived(v?.situacao === 'conferida' ? (v.contas.mesmo_nome ?? 0) : 0);
   /** As que vão entrar de verdade: quem foi dito a mesma pessoa já sai da conta. */
   const vao = $derived(novas - (mesmoNome ? mesmas(resposta, mesmoNome) : 0));
+  /** As colunas de alergia, remédio ou convênio que a pessoa disse que podem ficar de fora. */
+  let podem = $state.raw<number[]>([]);
+  const calada = $derived(v?.situacao === 'conferida' && !mudou ? semResposta(v, podem) : []);
+  const soltas = $derived(v ? deFora(v) : []);
   const falta = $derived(mesmoNome > 0 && !respondeu(resposta, mesmoNome));
   async function buscaDuvidas(): Promise<void> {
     const r = await le<{ itens: Linha[]; cursor: number | null }>(`/importacoes/${id}/linhas${q({ situacao: 'mesmo_nome', cursor: duvidaMais })}`);
@@ -48,16 +52,17 @@
     duvidaMais = r.cursor;
   }
   async function traz(): Promise<void> {
-    if (!mesmoNome) return anda('confirmar', {});
+    const fora = podem;
+    if (!mesmoNome) return anda('confirmar', { fora });
     const excecao = Object.values(resposta.uma).some((x) => x !== resposta.todas);
-    if (!excecao) return anda('confirmar', { outras: resposta.todas });
+    if (!excecao) return anda('confirmar', { outras: resposta.todas, fora });
     try {
       // Com exceção, vai a lista: as que ainda não estão na tela seguem a resposta geral.
       while (duvidaMais) await buscaDuvidas();
     } catch (e) {
       return void (erro = recado(e));
     }
-    return anda('confirmar', { outras: duvidas.filter((l) => eOutra(resposta, l.linha)).map((l) => l.linha) });
+    return anda('confirmar', { outras: duvidas.filter((l) => eOutra(resposta, l.linha)).map((l) => l.linha), fora });
   }
   let baixando = $state(false);
   async function baixaFora(): Promise<void> {
@@ -150,6 +155,14 @@
         {#if mudou || (v.situacao === 'lida' && !faltam.length)}<button class="bt tinta" disabled={indo || faltam.length > 0} onclick={confere}>Conferir de novo com estas colunas</button>{/if}
       </section>
     {/if}
+    {#if calada.length}
+      <section class="duvidas sobe" aria-label="Colunas que precisam da sua resposta">
+        <h2>{calada.length === 1 ? '1 coluna não vai entrar, e pode fazer falta' : `${calada.length} colunas não vão entrar, e podem fazer falta`}</h2>
+        <ul>{#each calada as i (i)}{const c = $derived(v.colunas[i]!)}{const d = $derived(DIRETO[c.cuidado!])}{const ja = $derived(d && v.campos.some((x) => x.id === d.campo))}
+          <li class="quem coluna"><span><b>{c.nome}</b><small>{PARECE[c.cuidado!]}: {c.exemplos.filter(Boolean).slice(0, 3).join(', ')}</small></span>
+            <span class="linha quebra">{#if d && ja}<button class="bt" disabled={indo} onclick={() => { mapa = troca(mapa, i, d.campo, SE_JUNTAM); void confere(); }}>{d.t}</button>{:else}<button class="bt" onclick={(e) => (pop = { q: 'campo', i, de: origemDe(e) })}>Dizer o que é</button>{/if}<button class="bt solto" onclick={() => (podem = [...podem, i])}>Pode ficar de fora</button></span></li>{/each}</ul>
+      </section>
+    {/if}
     {#if mesmoNome && !mudou}
       <section class="duvidas sobe" aria-label="Mesmo nome de uma ficha que já existe">
         <h2>{mesmoNome === 1 ? '1 pessoa tem o nome de uma ficha que já existe' : `${mesmoNome.toLocaleString('pt-BR')} pessoas têm o nome de uma ficha que já existe`}</h2>
@@ -166,6 +179,8 @@
         <h2>{v.situacao === 'conferida' ? (vao ? `De ${v.total.toLocaleString('pt-BR')} linhas, ${vao.toLocaleString('pt-BR')} ${vao === 1 ? 'vai' : 'vão'} entrar` : 'Nada para entrar') : v.situacao === 'pronta' ? `${naFala(quantos(v.contas.entrou ?? 0, v.tipo))} ${v.contas.entrou === 1 ? 'entrou' : 'entraram'}` : 'Esta planilha foi desfeita'}</h2>
         <div class="barra" aria-hidden="true">{#each p as x (x.v)}<i class={PARTES[x.v].tom} style:flex-grow={x.n}></i>{/each}</div>
         <div class="linha quebra" role="group" aria-label="Mostrar linhas">{#each p as x (x.v)}<button class="pilula" aria-pressed={so === x.v} onclick={() => { so = x.v; abre = null; void buscaLinhas(null); }}><i class={PARTES[x.v].tom}></i>{dizParte(x.v, x.v === 'nova' ? vao : x.n)}</button>{/each}</div>
+        {#if v.com_alergia && v.situacao !== 'desfeita'}<p class="branco" role="status"><b>{dizAlergia(v.com_alergia, v.situacao === 'pronta')}</b></p>{/if}
+        {#if soltas.length && v.situacao !== 'desfeita'}<p class="apoio"><b>{v.situacao === 'pronta' ? (soltas.length === 1 ? 'Não entrou a coluna' : 'Não entraram as colunas') : soltas.length === 1 ? 'Não vai entrar a coluna' : 'Não vão entrar as colunas'}</b> {lista(soltas)}.{v.situacao === 'pronta' ? ' Continua no seu arquivo.' : ''}</p>{/if}
         {#if v.situacao === 'conferida' && v.contas.com_aviso}<p class="branco" role="status"><b>{dizParaConferir(v.contas.com_aviso)}</b> Para não perder, conserte na planilha e mande de novo.{#if so !== 'nova'} <button class="bt link" onclick={() => { so = 'nova'; abre = null; void buscaLinhas(null); }}>Ver quais</button>{/if}</p>{/if}
         {#if dizFora(v) && v.situacao !== 'desfeita'}<div class="fora-daqui"><p class="cresce">{#if v.situacao === 'pronta'}<b>{dizFora(v)}</b>{' '}{/if}Baixe só o que ficou de fora, com o motivo ao lado. Conserte nele mesmo e mande de novo: quem já entrou não repete.</p><button class="bt" disabled={baixando} onclick={baixaFora}>Baixar estas linhas</button></div>{/if}
         {#if so === 'entrou' && v.contas.com_aviso}<p class="apoio">{plural(v.contas.com_aviso, 'linha entrou com um dado para conferir', 'linhas entraram com um dado para conferir')}. O motivo está ao lado do nome.</p>{/if}
@@ -178,13 +193,13 @@
   {/if}
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   {#if v.situacao === 'conferida' && !mudou}
-    <footer class="surge"><p class="cresce">{falta ? 'Falta dizer quem é a mesma pessoa.' : vao ? 'Nada entrou ainda.' : 'Todas as linhas já estavam aqui ou têm problema.'} {vao ? 'Depois de entrar, dá para desfazer tudo de uma vez.' : ''}</p><button class="bt tinta" disabled={indo || !vao || falta} onclick={traz}>Trazer {naFala(quantos(vao, v.tipo))}</button></footer>
+    <footer class="surge"><p class="cresce">{calada.length ? `Falta responder sobre ${lista(calada.map((i) => v!.colunas[i]!.nome))}.` : falta ? 'Falta dizer quem é a mesma pessoa.' : vao ? 'Nada entrou ainda.' : 'Todas as linhas já estavam aqui ou têm problema.'} {vao ? 'Depois de entrar, dá para desfazer tudo de uma vez.' : ''}</p><button class="bt tinta" disabled={indo || !vao || falta || calada.length > 0} onclick={traz}>Trazer {naFala(quantos(vao, v.tipo))}</button></footer>
   {:else if v.situacao === 'pronta'}
     <footer><button class="bt" onclick={() => rota.vai(v!.tipo === 'pacientes' ? '/pacientes' : v!.tipo === 'agenda' ? '/agenda' : '/orcamentos')}>Ver {v.tipo === 'pacientes' ? `os ${pal.uns}` : v.tipo === 'agenda' ? 'a agenda' : 'nos orçamentos'}</button><span class="cresce"></span><button class="bt solto critico" onclick={(e) => (pop = { q: 'volta', de: origemDe(e) })}>Desfazer esta planilha</button></footer>
   {/if}
 {:else if erro}<p class="erro" role="alert">{erro}</p>{/if}
 
-{#if pop?.q === 'campo' && v}{const i = $derived(pop.i)}<PopCampo coluna={v.colunas[i]!} atual={mapa[i] ?? null} usados={mapa} campos={v.campos} de={pop.de} onfecha={() => (pop = null)} onescolhe={(c) => (mapa = troca(mapa, i, c))} />
+{#if pop?.q === 'campo' && v}{const i = $derived(pop.i)}<PopCampo coluna={v.colunas[i]!} atual={mapa[i] ?? null} usados={mapa.filter((c) => c === null || !SE_JUNTAM.includes(c))} campos={v.campos} de={pop.de} onfecha={() => (pop = null)} onescolhe={(c) => (mapa = troca(mapa, i, c, v!.tipo === 'pacientes' ? SE_JUNTAM : []))} />
 {:else if pop && v}
   <Desfazer titulo="Desfazer esta planilha?" sub={v.arquivo} volta={[`Saem ${naFala(quantos(v.contas.entrou ?? 0, v.tipo))} que ninguém tocou desde então.`]} fica={['Quem já teve consulta, horário ou mudança continua, e aparece numa lista com o motivo.', 'O que já estava na clínica antes da planilha.']} pede="pin" acao="Desfazer a planilha" de={pop.de} onfecha={() => (pop = null)} onfaz={async (o) => { await pede('POST', `/importacoes/${id}/desfazer`, { versao: v!.versao, ...o }); void busca(); }} />
 {/if}
@@ -330,6 +345,9 @@
     gap: 8px 14px;
     padding: 10px 0;
   }
+  .coluna {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
   .quem small {
     display: block;
     color: var(--tinta-2);
@@ -433,7 +451,8 @@
     .porque {
       grid-column: 1 / -1;
     }
-    .quem {
+    .quem,
+    .coluna {
       grid-template-columns: minmax(0, 1fr);
     }
     .porque:empty {

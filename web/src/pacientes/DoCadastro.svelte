@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import DoPaciente from '../cadastro/DoPaciente.svelte';
+  import { comeco } from '../primeiro/chegada.svelte';
+  import { falaDeConvenio } from '../primeiro/enxuto';
   import NaFicha from '../convenios/NaFicha.svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
@@ -76,7 +78,7 @@
         />
       {/if}
     {/each}
-    <NaFicha bind:this={convenio} {p} {carteirinha} onmudou={(n, c) => { carteirinha = c; onmudou(n); }} />
+    {#if falaDeConvenio(comeco.recebe, Boolean(sessao.eu?.convenios), p.convenio)}<NaFicha bind:this={convenio} {p} {carteirinha} onmudou={(n, c) => { carteirinha = c; onmudou(n); }} />{/if}
     {#if pal.bicho}<p class="apoio">Telefone, e-mail e CPF são do tutor. Mude pelo cartão dele, na aba Tudo.</p>{/if}
   </section>
   <div class="lado">

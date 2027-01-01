@@ -20,7 +20,9 @@
   import Abas from '../pecas/novas/Abas.svelte';
   import Rosto from '../pecas/Rosto.svelte';
   import { faz, telefone } from './diz';
-  import { DA_ABA, type Aba, type Evento } from './historia';
+  import { comeco } from '../primeiro/chegada.svelte';
+  import { falaDeConvenio } from '../primeiro/enxuto';
+  import { DA_ABA, proximoHorario, type Aba, type Evento } from './historia';
   import { historiaDe } from './historia.svelte';
   import { pacientes } from './lista.svelte';
   import Rio from './Rio.svelte';
@@ -44,9 +46,10 @@
   const atende = $derived(!morreu && sessao.pode('EditarProntuario') && Boolean(sessao.eu?.usuario.profissional_id));
   /** Quem recebe ou cuida do dinheiro vê o que foi pago e dá o recibo daqui. */
   const recebe = $derived(sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro') || sessao.pode('VerFinanceiro'));
+  const fala = $derived(falaDeConvenio(comeco.recebe, Boolean(sessao.eu?.convenios), p.convenio));
   const vencido = $derived(Boolean(p.convenio_validade && p.convenio_validade < sessao.hoje));
   const hoje = $derived(agenda.doDia(sessao.hoje).find((c) => c.paciente.id === p.id && (c.situacao === 'chegou' || c.situacao === 'atendimento')));
-  const proximo = $derived(h.eventos.filter((e) => e.tipo === 'horario' && Date.parse(e.quando) > sessao.agora && !['Cancelado', 'Faltou'].includes(e.etiqueta?.t ?? '')).at(-1));
+  const proximo = $derived(proximoHorario(h.eventos, sessao.agora));
   const grave = $derived(h.alergias.some((a) => a.gravidade === 'grave'));
   /** O último de cada, para quem só quer saber como a pessoa está sem ler a história toda. */
   const ultimos = $derived(
@@ -178,11 +181,11 @@
     <Rosto {nome} t={40} vivo={Boolean(hoje)} />
     <div class="nome">
       <h1 class="corta">{nome}</h1>
-      <p class="corta">{[p.nome_social && `registro: ${p.nome}`, idadeDe(p, sessao.hoje), p.convenio ?? 'Particular'].filter(Boolean).join(', ')}{#if p.telefone}<span class="fone">{telefone(p.telefone)}</span>{/if}</p>
+      <p class="corta">{[p.nome_social && `registro: ${p.nome}`, idadeDe(p, sessao.hoje), fala && (p.convenio ?? 'Particular')].filter(Boolean).join(', ')}{#if p.telefone}<span class="fone">{telefone(p.telefone)}</span>{/if}</p>
     </div>
     <div class="avisos">
       {#if h.leuAlergias === 'falhou'}<button class="etiqueta atencao dedo" onclick={h.mostraAlergias}>Não deu para ver as alergias. Tentar de novo</button>
-      {:else if h.leuAlergias}<button class={['etiqueta dedo', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{:else}{h.perguntada ? 'Diz não ter alergia' : 'Sem alergia registrada'}{/if}</button>{#if pal.receita && naoConheco(h.alergias)}<span class="etiqueta atencao">{naoConheco(h.alergias)}</span>{/if}{/if}
+      {:else if h.leuAlergias}<button class={['etiqueta dedo', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{h.alergias.some((a) => a.trazida && !a.conferida) ? ', confira' : ''}{:else}{h.perguntada ? 'Nega alergia' : 'Ninguém perguntou de alergia'}{/if}</button>{#if pal.receita && naoConheco(h.alergias)}<span class="etiqueta atencao">{naoConheco(h.alergias)}</span>{/if}{/if}
       {#if vencido}<button class="etiqueta critico dedo" onclick={() => { vaiAba('cadastro'); completa = 'convenio'; }}>Convênio venceu em {diaCheio(p.convenio_validade!)}</button>{/if}
     </div>
     <div class="acoes">
@@ -241,7 +244,7 @@
         <h2>Contato</h2>
         {#if p.telefone}<a class="dado" href="tel:{p.telefone.replace(/\D/g, '')}"><span>Telefone</span>{telefone(p.telefone)}</a>{/if}
         {#if p.email}<a class="dado" href="mailto:{p.email}"><span>E-mail</span><i class="corta">{p.email}</i></a>{/if}
-        <p class="dado"><span>Convênio</span><i class="corta">{p.convenio ?? 'Particular'}</i></p>
+        {#if fala}<p class="dado"><span>Convênio</span><i class="corta">{p.convenio ?? 'Particular'}</i></p>{/if}
         {#if edita && p.convenio && p.convenio_id === null}<p class="faltam">O convênio está só escrito. <button class="trecho" onclick={() => { vaiAba('cadastro'); completa = 'convenio'; }}>Escolher na lista</button></p>{/if}
         {#if p.nascimento}<p class="dado"><span>Nascimento</span>{diaCheio(p.nascimento)}</p>{/if}
         {#if edita && faltam.length}<p class="faltam">Falta {lista(faltam.map((k) => FALTA[k]))}. <button class="trecho" onclick={() => { const k = faltam[0]!; vaiAba('cadastro'); completa = k; }}>Completar</button></p>{/if}

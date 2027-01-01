@@ -7,7 +7,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, diaCurto } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
-  import type { Dia } from '../nucleo/tipos';
+  import type { Dia, Id } from '../nucleo/tipos';
   import { cpf } from '../pacientes/diz';
   import type { Origem } from '../pecas/lugar';
   import Caixinha from '../pecas/novas/Caixinha.svelte';
@@ -16,29 +16,34 @@
   import Osso from '../pecas/novas/Osso.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
+  import ArquivoSaude from './ArquivoSaude.svelte';
   import CampoCpf from './CampoCpf.svelte';
   import { guardaCpf } from './cpf';
-  import { chave, comeco, oQueMudou, seMarca, type Lancar, type Saude } from './saude';
+  import { chave, comeco, oQueMudou, seMarca, type ArquivoPronto, type Lancar, type Marcavel, type Saude } from './saude';
 
   /** O que falta lançar no Receita Saúde, com o que o aplicativo da Receita pede. A pessoa lança lá e marca aqui. */
   const { de, onfecha, onmudou }: { de: Origem; onfecha: () => void; onmudou: () => void } = $props();
   const inicio = comeco(sessao.hoje);
-  const f = new Fonte(() => le<Saude>(`/receita-saude?de=${inicio}&ate=${sessao.hoje}`));
-  void f.busca();
   let ver = $state<'falta' | 'lancado'>('falta');
-  const PAGINA = 40;
-  let quantos = $state(PAGINA);
+  /** Quantos já estão na tela: reler traz os mesmos, e quem estava lá embaixo não volta ao começo. */
+  const PAGINA = 100;
+  let quantos = PAGINA;
+  const f = new Fonte(async () => {
+    const v = ver;
+    return { ...(await le<Saude>(`/receita-saude?ver=${v}&quantos=${quantos}`)), ver: v };
+  });
+  void f.busca();
   const marca = new Marca();
+  /** O que foi no arquivo pode estar em página que ainda não desceu. */
+  let doArquivo = $state.raw<Marcavel[]>([]);
   let em = $state<Dia>(sessao.hoje);
   let indo = $state(false);
   let erro = $state('');
-  const itens = $derived(f.dado?.itens ?? []);
-  const falta = $derived(itens.filter((x) => x.situacao !== 'lancado'));
-  const feitos = $derived(itens.filter((x) => x.situacao === 'lancado').reverse());
-  const lista = $derived(ver === 'falta' ? falta : feitos);
-  const vistos = $derived(lista.slice(0, quantos));
-  const marcaveis = $derived(vistos.filter((x) => ver === 'lancado' || seMarca(x)).map(chave));
-  const sim = $derived(lista.filter((x) => marca.ids.has(chave(x))));
+  /** Trocou de lado e a outra lista ainda não chegou: nada, em vez da errada. */
+  const lista = $derived(f.dado?.ver === ver ? f.dado.itens : null);
+  const marcaveis = $derived((lista ?? []).filter((x) => ver === 'lancado' || seMarca(x)).map(chave));
+  const conhecidos = $derived(new Map<string, Marcavel & { marca_id?: Id | null }>([...doArquivo, ...(lista ?? [])].map((x) => [chave(x), x])));
+  const sim = $derived([...marca.ids].flatMap((k) => conhecidos.get(k) ?? []));
   const soma = $derived(sim.reduce((s, x) => s + x.valor, 0));
   const pode = $derived(sessao.pode('EditarFinanceiro') || sessao.pode('ReceberNoBalcao'));
   const edita = $derived(sessao.pode('EditarPaciente'));
@@ -65,10 +70,39 @@
     }
   }
   function troca(v: 'falta' | 'lancado'): void {
+    if (v === ver) return;
     ver = v;
     quantos = PAGINA;
-    marca.limpa();
+    limpa();
     erro = '';
+    void f.busca();
+  }
+  function limpa(): void {
+    marca.limpa();
+    doArquivo = [];
+  }
+  let indoMais = $state(false);
+  async function mais(): Promise<void> {
+    const d = f.dado;
+    if (!d?.proximo || indoMais) return;
+    indoMais = true;
+    try {
+      const p = await le<Saude>(`/receita-saude?ver=${ver}&depois=${encodeURIComponent(d.proximo)}`);
+      if (f.dado !== d) return;
+      f.dado = { ...d, itens: [...d.itens, ...p.itens], proximo: p.proximo };
+      quantos = Math.min(500, f.dado.itens.length);
+    } catch (e) {
+      erro = recado(e);
+    } finally {
+      indoMais = false;
+    }
+  }
+  /** O que foi no arquivo fica marcado: falta só a pessoa dizer que importou. */
+  function baixou(a: ArquivoPronto): void {
+    if (!pode) return;
+    limpa();
+    doArquivo = a.itens;
+    marca.tudo(a.itens.map(chave));
   }
   async function manda(): Promise<void> {
     if (!sim.length || indo) return;
@@ -78,7 +112,8 @@
     try {
       if (ver === 'falta') await pede('POST', '/receita-saude', { itens: sim.map((x) => ({ lancamento_id: x.lancamento_id, profissional_id: x.profissional_id, valor: x.valor })), lancado_em: dia }, { repete: true });
       else await pede('POST', '/receita-saude/desmarcar', { ids: sim.map((x) => x.marca_id) });
-      marca.limpa();
+      limpa();
+      quantos = PAGINA;
       avisos.mostra(ver === 'falta' ? `${plural(n, 'pagamento marcado', 'pagamentos marcados')} como ${n === 1 ? 'lançado' : 'lançados'} no Receita Saúde` : `${plural(n, 'pagamento voltou', 'pagamentos voltaram')} para a lista do que falta`);
       onmudou();
     } catch (e) {
@@ -99,15 +134,17 @@
 <Pop capa="papel" titulo="Receita Saúde" sub="O recibo eletrônico da Receita Federal, para quem recebe no CPF" tipo="centro" largura={620} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
-      <p class="apoio">A Silvea não lança na Receita. Você lança no aplicativo Receita Saúde, um para cada pagamento, e marca aqui para saber o que ainda falta.</p>
+      <p class="apoio">A Silvea não lança na Receita. Você lança no aplicativo Receita Saúde, um para cada pagamento, ou importa um arquivo com vários, e marca aqui para saber o que ainda falta.</p>
       {#if !f.dado && f.erro}<p class="erro" role="alert">{f.erro} <button class="bt link" onclick={f.busca}>Tentar de novo</button></p>
       {:else if !f.dado}<Osso n={5} alto={56} />
       {:else}
-        <Segmento nome="Ver" opcoes={[{ v: 'falta', t: `Falta lançar ${falta.length}` }, { v: 'lancado', t: `Lançados ${feitos.length}` }]} valor={ver} onmuda={troca} />
-        {#if lista.length}
-          {#if pode && marcaveis.length > 1}<div class="todos"><span class="caixa"><Caixinha nome="Marcar todos" sim={marcaveis.every((k) => marca.ids.has(k))} meio={sim.length > 0} onmuda={() => marca.tudo(marcaveis)} /></span><span>Todos</span></div>{/if}
+        <Segmento nome="Ver" opcoes={[{ v: 'falta', t: `Falta lançar ${f.dado.falta ?? 0}` }, { v: 'lancado', t: `Lançados ${f.dado.lancados ?? 0}` }]} valor={ver} onmuda={troca} />
+        {#if ver === 'falta' && lista}<ArquivoSaude todos={f.dado.arquivos ?? []} onbaixou={baixou} />{/if}
+        {#if !lista}<Osso n={5} alto={56} />
+        {:else if lista.length}
+          {#if pode && marcaveis.length > 1}<div class="todos"><span class="caixa"><Caixinha nome="Marcar todos" sim={marcaveis.every((k) => marca.ids.has(k))} meio={sim.length > 0} onmuda={() => marca.tudo(marcaveis)} /></span><span>Todos{f.dado.proximo ? ' os que estão na tela' : ''}</span></div>{/if}
           <ul>
-            {#each vistos as x (chave(x))}
+            {#each lista as x (chave(x))}
               {const k = $derived(chave(x))}
               {const sem = $derived(semCpf(x))}
               <li class={{ sim: marca.ids.has(k) }}>
@@ -116,7 +153,7 @@
                   <p class="linha larga"><span class="apoio">Pago em {diaCheio(x.dia)}</span><b>{reais(x.valor)}</b></p>
                   <p>{@render documento(x.pagador, x.pagador_cpf)}{#if x.outro_paga}<small>pagou por</small>{@render documento(x.paciente, x.paciente_cpf)}{/if}</p>
                   <small>{[x.o_que, x.profissional].filter(Boolean).join(', ')}{x.lancado_em ? `. Lançado em ${diaCurto(x.lancado_em)}${x.situacao === 'mudou' ? ` com ${reais(x.lancado ?? 0)}` : ''}` : ''}</small>
-                  {#if x.situacao === 'mudou'}<p class="nota">{oQueMudou(x)}.{#if !x.valor && x.marca_id && pode} <button type="button" class="bt link" onclick={() => { troca('falta'); void pede('POST', '/receita-saude/desmarcar', { ids: [x.marca_id] }).then(() => { onmudou(); void f.busca(); }, (e: unknown) => (erro = recado(e))); }}>Cancelei lá, tirar a marca</button>{/if}</p>{/if}
+                  {#if x.situacao === 'mudou'}<p class="nota">{oQueMudou(x, sessao.hoje)}.{#if !x.valor && x.marca_id && pode} <button type="button" class="bt link" onclick={() => void pede('POST', '/receita-saude/desmarcar', { ids: [x.marca_id] }).then(() => { onmudou(); void f.busca(); }, (e: unknown) => (erro = recado(e)))}>Cancelei lá, tirar a marca</button>{/if}</p>{/if}
                   {#if x.falta.includes('quem_atendeu')}<p class="nota">Não há quem atendeu neste pagamento. <button type="button" class="bt link" onclick={() => { fecha(); rota.vai(`/caixa?mes=${x.dia.slice(0, 7)}&dia=${x.dia}`); }}>Ver no caixa</button></p>{/if}
                   {#if sem && pondo?.k === k}
                     <form class="cpf" onsubmit={(e) => { e.preventDefault(); void poe(); }}><CampoCpf de={pondo.nome} bind:v={pondo.v} bind:vale={pondo.vale} diz="O aplicativo da Receita pede." foco /><div class="linha"><button type="button" class="bt" onclick={() => (pondo = null)}>Voltar</button><button class="bt" disabled={!pondo.v || !pondo.vale || indo}>Guardar na ficha</button></div></form>
@@ -125,14 +162,14 @@
               </li>
             {/each}
           </ul>
-          {#if lista.length > quantos}<button class="bt todo" onclick={() => (quantos += PAGINA)}>Mostrar mais {Math.min(PAGINA, lista.length - quantos)}</button>{/if}
+          {#if f.dado.proximo}<button class="bt todo" disabled={indoMais} onclick={mais}>Mostrar mais</button>{/if}
         {:else}<p class="vazio">{ver === 'falta' ? `Nada falta desde ${diaCheio(inicio)}.` : 'Nada marcado ainda. O que você marcar aparece aqui.'}</p>{/if}
-        <p class="miudo">O recibo leva a data do pagamento. O que atrasou se lança até o fim de fevereiro do ano seguinte.</p>
+        <p class="miudo">O recibo leva a data do pagamento. O que atrasou se lança até o fim de fevereiro do ano seguinte. Lançou errado, a Receita só cancela em até dez dias.</p>
       {/if}
     </div>
   {/snippet}
   {#snippet pe()}
-    {#if pode && lista.length}
+    {#if pode && lista?.length}
       <div class="pe">
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
         {#if ver === 'falta'}<div class="linha"><span class="apoio">Lançado</span><Data nome="Dia em que lançou" valor={dia} {min} max={sessao.hoje} curto onmuda={(d) => (em = d)} /><button class="bt tinta cresce" disabled={!sim.length || indo} onclick={manda}>{sim.length ? `Marcar ${sim.length}, ${reais(soma)}` : 'Marque o que você já lançou'}</button></div>

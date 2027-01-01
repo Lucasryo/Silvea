@@ -1,5 +1,6 @@
 import { agenda } from '../agenda/estado.svelte';
 import type { Decisao } from '../gestao/tipos';
+import { veConta } from '../convenios/guia';
 import { rota } from '../nucleo/rota.svelte';
 import { sessao } from '../nucleo/sessao.svelte';
 import { partes } from '../nucleo/tempo';
@@ -25,6 +26,7 @@ export const CARA: Record<Decisao['tipo'], { tom: 'critico' | 'atencao' | 'cor' 
   rotina: { tom: 'atencao' },
   prazo: { tom: 'atencao' },
   cuidado: { tom: 'atencao' },
+  guia: { tom: 'atencao' },
 };
 
 /** Para onde leva o que não se resolve aqui mesmo. */
@@ -41,6 +43,8 @@ export function leva(d: Decisao): void {
       return rota.vai(id ? `/orcamentos?abre=${id}` : '/orcamentos');
     case 'caixa':
       return rota.vai('/caixa');
+    case 'guias':
+      return rota.vai(id && veConta() ? `/convenios/${id}/guias` : '/convenios/guias');
     case 'notas':
       return rota.vai('/notas?abre=config');
     case 'certificado':

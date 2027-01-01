@@ -5,8 +5,9 @@
   import { plural } from '../nucleo/texto';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import Completa from './Completa.svelte';
   import EditaCampo from './EditaCampo.svelte';
-  import { brancos, camposDe, deQuem, juntos, lugarDe, type Guias } from './guia';
+  import { brancos, camposDe, deQuem, doCadastro, juntos, lugarDe, semCadastro, type Guias } from './guia';
 
   /** A guia no papel, uma ou o maço. O que sai em branco é dito antes, e numa guia só se preenche ali. */
   interface Props { /** O mesmo pedido de `GET /guias`, sem a interrogação. */ pedido: string; de: Origem; onfecha: () => void }
@@ -26,12 +27,15 @@
   }
   onMount(busca);
   const uma = $derived(r?.guias.length === 1 ? r.guias[0]! : null);
-  const falta = $derived(r ? (uma ? brancos(r.guias) : juntos(brancos(r.guias))) : []);
+  const incompleta = $derived(r?.guias.find((g) => doCadastro(g).length) ?? null);
+  const resto = $derived(r ? brancos(semCadastro(r.guias)) : []);
+  const falta = $derived(uma ? resto : juntos(resto));
   const cabem = $derived(uma ? 12 : 6);
   const nomes = $derived(uma ? uma.paciente : plural(r?.guias.length ?? 0, 'guia', 'guias'));
 </script>
 
 {#snippet antes()}
+  {#if r && incompleta}{#key incompleta.id + incompleta.versao}<Completa g={incompleta} quantas={r.guias.length} tabelas={r.tabelas} onpronto={busca} />{/key}{/if}
   {#if r && falta.length}
     <div class="sai" role="status">
       <b>{uma ? (falta.length === 1 ? 'Um campo sai em branco' : `${falta.length} campos saem em branco`) : 'O que sai em branco'}</b>

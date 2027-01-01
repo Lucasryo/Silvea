@@ -4,12 +4,12 @@
   import type { AvisoReceita, TipoMedicamento } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import Segmento from '../pecas/Segmento.svelte';
   import { alta } from '../nucleo/tempo';
   import type { Linha } from './estado.svelte';
-  import { tituloDe } from './avisa';
-  import { ate, comoTomar, completa, dicas, faltaDe, folhaDe, leInstrucao, quantoFalado, unidades, deTalonario } from './leitura';
+  import { seReescreve, tituloDe } from './avisa';
+  import { ateQuando, comoTomar, completa, dicas, faltaDe, folhaDe, leInstrucao, quantoFalado, unidades, deTalonario } from './leitura';
   import { temDiasCertos } from './ritmo';
+  import { semUnidade } from './unidade';
 
   /** Um remédio. Fechado é uma linha; aberto, a frase vira quanto, quando e até quando na frente da pessoa. */
   interface Props {
@@ -19,20 +19,22 @@
     leitura: boolean;
     avisos: AvisoReceita[];
     onabre: () => void;
+    /** O pedaço que a Silvea não entendeu fica como está escrito. */
+    onfica: () => void;
     onescreve: (t: string) => void;
     onconta: (n: number) => void;
     onajusta: (p: { unidade?: string; talonario?: string | null }) => void;
     /** O tipo de receita, quando a Silvea não conhece o nome. */
     ontipo: (t: TipoMedicamento) => void;
     /** O outro remédio que ficou no jeito de tomar deste. */
-    misturado: string | undefined;
+    misturado: { outro: string; noNome?: boolean } | undefined;
     onsepara: () => void;
     ontroca: (de: Origem) => void;
     ontira: () => void;
     /** Só para animal: abre a conta da dose pelo peso. */
     animal?: string | null;
   }
-  const { x, n, aberto, leitura, avisos, onabre, onescreve, onconta, onajusta, ontipo, onsepara, misturado, ontroca, ontira, animal = null }: Props = $props();
+  const { x, n, aberto, leitura, avisos, onabre, onfica, onescreve, onconta, onajusta, ontipo, onsepara, misturado, ontroca, ontira, animal = null }: Props = $props();
   const como = $derived(comoTomar(x));
   const l = $derived(leInstrucao(como));
   /** Em dias certos, "1x por dia" enganaria: a frase diz quais são. */
@@ -41,7 +43,16 @@
   const parte = $derived([x.dose, x.vezes || x.se_precisar, x.dias || x.continuo].filter(Boolean).length / 3);
   const total = $derived(x.quantidade ? `${x.quantidade} ${unidades(x.unidade, x.quantidade)}` : '');
   const FOLHA: Record<TipoMedicamento, string> = { simples: '', antibiotico: 'Antibiótico', controlado: 'Controlado, folha separada' };
-  const UNIDADES = ['comprimido', 'cápsula', 'ml', 'gota', 'aplicação'];
+  const UNIDADES = ['comprimido', 'cápsula', 'gota', 'ml', 'jato', 'aplicação', 'ampola', 'unidade', 'sachê'];
+  const semUn = $derived(semUnidade(x));
+  /** "10 à noite": a unidade entra na frase, ao lado do número, e vai assim para o papel. */
+  const semMedida = $derived(/^(\D{0,14}?\d+(?:[.,]\d+)?)(?=\s*(?:$|,)|\s+(?:de|a|à|às|ao|pela|por|em|antes|depois|no|na|se)(?![\p{L}]))/iu.exec(como));
+  const pilulas = $derived([...new Set([...(semUn || UNIDADES.includes(x.unidade) ? [] : [x.unidade]), ...UNIDADES])].filter((v) => v !== 'unidade' || semMedida));
+  function onunidade(v: string): void {
+    const m = semMedida;
+    if (m) onescreve(`${m[0]} ${unidades(v, Number(/[\d.,]+$/.exec(m[0])![0].replace(',', '.')))}${como.slice(m[0].length)}`);
+    onajusta({ unidade: v });
+  }
   const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let campo = $state<HTMLInputElement>();
   $effect(() => {
@@ -53,7 +64,7 @@
   <div class="topo">
     <button class="abre" aria-expanded={aberto} disabled={leitura} onclick={onabre}>
       {#if !aberto}<span class="n">{n + 1}</span>{/if}
-      <span class="cresce"><b>{x.nome}</b><small>{aberto ? [x.unidade, FOLHA[folhaDe(x)]].filter(Boolean).join('. ') : como || 'Falta dizer como tomar'}</small></span>
+      <span class="cresce"><b>{x.nome}</b><small>{aberto ? [semUn ? '' : x.unidade, FOLHA[folhaDe(x)]].filter(Boolean).join('. ') : como || 'Falta dizer como tomar'}</small></span>
       {#if !aberto}<span class={['total', { falta }]}>{falta ? `Falta ${falta}` : total}</span>{/if}
     </button>
     {#if aberto}
@@ -63,18 +74,19 @@
     {#if !leitura}<button class="bt so solto" aria-label={aberto ? 'Fechar' : `Abrir ${x.nome}`} tabindex="-1" onclick={onabre}><Icone nome={aberto ? 'cima' : 'baixo'} /></button>{/if}
   </div>
   {#each avisos as a (a.id)}
-    <p class={['aviso sobe', { trava: a.trava }]}><Icone nome="alerta" /><span class="cresce"><b>{tituloDe(a).replace(/([^?.])$/, '$1.')}</b> {a.texto}{#if a.justificativa}<em>Justificativa: {a.justificativa}</em>{/if}</span>{#if a.trava && !leitura}<button class="bt" onclick={(e) => ontroca(origemDe(e))}>Trocar</button>{/if}</p>
+    <p class={['aviso sobe', { trava: a.trava }]}><Icone nome="alerta" /><span class="cresce"><b>{tituloDe(a).replace(/([^?.])$/, '$1.')}</b> {a.texto}{#if a.justificativa}<em>Justificativa: {a.justificativa}</em>{/if}</span>{#if a.id.startsWith('dois_no_nome:') && !leitura}<button class="bt" onclick={onsepara}>Separar</button>{:else if a.trava && !seReescreve(a) && !leitura}<button class="bt" onclick={(e) => ontroca(origemDe(e))}>Trocar</button>{/if}</p>
   {/each}
   {#if misturado && !leitura}
-    <p class="aviso trava sobe" role="alert"><Icone nome="alerta" /><span class="cresce"><b>{alta(misturado)} está no jeito de tomar deste.</b> Cada remédio vai no seu item, senão a receita não assina.</span><button class="bt" onclick={onsepara}>Separar</button></p>
+    <p class="aviso trava sobe" role="alert"><Icone nome="alerta" /><span class="cresce"><b>{misturado.noNome ? `Há dois remédios neste nome. O outro é ${alta(misturado.outro)}.` : `${alta(misturado.outro)} está no jeito de tomar deste.`}</b> Cada remédio vai no seu item, senão a receita não assina.</span><button class="bt" onclick={onsepara}>Separar</button></p>
   {/if}
   {#if aberto && !leitura}
     <div class="dentro" transition:slide={{ duration: calmo ? 0 : 260 }}>
-      <label class="campo"><span>Como {animal ? 'dar' : 'tomar'}, do seu jeito</span><input bind:this={campo} data-mao-falta={falta ? '' : undefined} id="como-{x.chave}" class="entrada" value={como} maxlength="500" placeholder="1 {x.unidade} de 8 em 8 horas por 5 dias" oninput={(e) => onescreve(e.currentTarget.value)} /></label>
+      <label class="campo"><span>Como {animal ? 'dar' : 'tomar'}, do seu jeito</span><input bind:this={campo} data-mao-falta={falta ? '' : undefined} id="como-{x.chave}" class="entrada" value={como} maxlength="500" placeholder={semUn ? 'Quanto, quando e por quantos dias' : `1 ${x.unidade} de 8 em 8 horas por 5 dias`} oninput={(e) => onescreve(e.currentTarget.value)} /></label>
+      {#if l.sobra.length}<p class="aviso nele sobe" role="status"><Icone nome="alerta" /><span class="cresce"><b>Não entendi “{l.sobra.join('”, “')}”.</b> Reescreva, ou confirme que sai assim no papel.</span><button class="bt" type="button" onclick={onfica}>Fica assim</button></p>{/if}
       {#if l.dois}
         {#await import('./Dois.svelte') then { default: Dois }}<Dois {como} dias={l.dois} onfica={(f) => { onescreve(f); campo?.focus(); }} />{/await}
       {:else}<div class="dicas" role="group" aria-label="Completar a frase">
-        {#each dicas(l, x.unidade, animal !== null) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(como, d)); campo?.focus(); }}>{d.t}</button>{/each}
+        {#each dicas(l, semUn ? '' : x.unidade, animal !== null) as d, i (d.t)}<button class="sobe" style:--i={i} onclick={() => { onescreve(completa(como, d)); campo?.focus(); }}>{d.t}</button>{/each}
       </div>{/if}
       {#if animal}{#await import('../areas/animal/Dose.svelte') then { default: Dose }}{#key `${x.nome} ${x.unidade}`}<Dose paciente={animal} remedio={x.nome} unidade={x.unidade} onusa={(d) => { onescreve(x.dose ? como.replace(/^\S+\s+\S+/, d) : [d, como].filter(Boolean).join(' ')); campo?.focus(); }} />{/key}{/await}{/if}
       <div class="lido">
@@ -82,7 +94,7 @@
           <i class="nivel"><b style:transform="scaleX({parte})"></b></i>
           <p><small>Quanto</small><b class={{ vazia: !x.dose }}>{x.dose ? quantoFalado(l, x.dose, x.unidade) : 'falta'}</b></p>
           <p><small>Quando</small><b class={{ vazia: !quando }}>{quando || 'falta'}</b></p>
-          <p><small>Até</small><b class={{ vazia: !x.dias && !x.continuo }}>{x.continuo ? 'uso contínuo' : x.dias ? ate(sessao.hoje, x.dias) : l.dois ? 'escolha' : 'falta'}</b></p>
+          <p><small>Até</small><b class={{ vazia: !x.dias && !x.continuo }}>{x.continuo ? 'uso contínuo' : x.dias ? ateQuando(como, sessao.hoje, x.dias) : l.dois ? 'escolha' : 'falta'}</b></p>
         </div>
         <div class="conta" role="group" aria-label="Total">
           <button aria-label="Menos" disabled={!x.quantidade || x.quantidade < 2} onclick={() => onconta(x.quantidade! - 1)}><Icone nome="menos" /></button>
@@ -98,9 +110,11 @@
             <div class="linha quebra">{#each [{ v: 'simples', t: 'Simples' }, { v: 'antibiotico', t: 'Antibiótico' }, { v: 'controlado', t: 'Controlado' }] as const as o (o.v)}<button type="button" class="pilula" aria-pressed={Boolean(x.tipo_dito) && x.tipo === o.v} onclick={() => ontipo(o.v)}>{o.t}</button>{/each}</div>
           </div>
         {/if}
-        <div class="fora"><p class="miudo">Fora do catálogo. Diga a unidade.</p>
-          <Segmento nome="Unidade" cheio opcoes={[...new Set([x.unidade, ...UNIDADES])].slice(0, 5).map((v) => ({ v, t: v }))} valor={x.unidade} onmuda={(unidade) => onajusta({ unidade })} />
-        </div>
+        {#if l.un}<p class="miudo">Fora do catálogo.</p>
+        {:else}<div class={['qual', { falta: semUn }]} role="group" aria-label="Unidade de {x.nome}">
+          <p><b>{semUn ? 'Em que unidade?' : 'A unidade'}</b><span>Fora do catálogo: quem diz é você.</span></p>
+          <div class="linha quebra">{#each pilulas as v (v)}<button type="button" class="pilula" aria-pressed={!semUn && x.unidade === v} onclick={() => onunidade(v)}>{v}</button>{/each}</div>
+        </div>{/if}
       {/if}
     </div>
   {/if}
@@ -289,10 +303,13 @@
     color: var(--tinta-2);
     font-size: 12.5px;
   }
-  .fora {
-    display: grid;
-    gap: 8px;
-    min-width: 0;
+  .nele {
+    margin: 0;
+    flex-wrap: wrap;
+  }
+  .nele .cresce {
+    flex-basis: 200px;
+    overflow-wrap: anywhere;
   }
   @media (max-width: 560px) {
     .abre {
@@ -306,9 +323,6 @@
     }
     .aviso {
       flex-wrap: wrap;
-    }
-    .fora {
-      overflow-x: auto;
     }
   }
 </style>

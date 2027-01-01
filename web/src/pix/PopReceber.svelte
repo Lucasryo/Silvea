@@ -3,6 +3,7 @@
   import Taxa from '../caixa/Taxa.svelte';
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import Chips from '../dinheiro/Chips.svelte';
+  import OutroDia from '../dinheiro/OutroDia.svelte';
   import type { Forma, Lancamento } from '../dinheiro/tipos';
   import { ehErro, pede, recado } from '../nucleo/api';
   import { reais } from '../nucleo/dinheiro';
@@ -10,7 +11,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { horaDe } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
-  import type { Centavos, Id } from '../nucleo/tipos';
+  import type { Centavos, Dia, Id } from '../nucleo/tipos';
   import { passos } from '../desfazer/passos.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
@@ -53,6 +54,8 @@
   /** O que a maquininha tira. Em branco, o servidor põe a combinada. */
   let taxa = $state<Centavos | null>(null);
   const cartao = $derived(temTaxa(forma));
+  /** O dia em que o dinheiro entrou. */
+  let dia = $state<Dia>(sessao.hoje);
   /** A cobrança que o QR mostra. Nasce quando a pessoa pede o código. */
   let cobranca = $state.raw<{ id: Id; versao: number; valor: Centavos } | null>(null);
   let id = uuid7();
@@ -144,7 +147,7 @@
       if (!conta[0]?.aberta) cobranca = c;
       const r = await pede<{ lancamento: Lancamento; usado: Centavos; falta: Lancamento | null }>('POST', `/caixa/${c.id}/credito`, { versao: c.versao }, { repete: true });
       if (r.falta) cobranca = r.falta;
-      else entrou = { p: { id: r.lancamento.id, valor: r.usado, dia: sessao.hoje, paciente: b.paciente }, diz: `${nome}, com o crédito que tinha.` };
+      else entrou = { p: { id: r.lancamento.id, valor: r.usado, dia: r.lancamento.dia, paciente: b.paciente, credito: true }, diz: `${nome}. Nada entrou de novo no caixa.` };
       onmudou();
     });
   /** Entrou agora: a janela vira a pergunta do recibo. */
@@ -163,7 +166,7 @@
   const recebe = (): Promise<void> =>
     faz(async () => {
       const troca = volta;
-      const como = { forma, ...(cartao && taxa !== null && { taxa }) };
+      const como = { forma, ...(cartao && taxa !== null && { taxa }), ...(dia !== sessao.hoje && { dia }) };
       const sobra = todas.reduce((s, c) => s + c.valor, 0) - (outra ? 0 : (valor ?? 0));
       const l = cobranca ? await pede<Resposta>('POST', `/caixa/${cobranca.id}/confirmar`, { versao: cobranca.versao, ...como }, { repete: true }) : await pede<Resposta>('POST', alvo, { id, ...novo, ...como }, { repete: true });
       const pagas = l.pagas ?? [{ id: l.id, valor: l.valor }];
@@ -173,7 +176,7 @@
       ].filter(Boolean).join('. ');
       // A sobra não é deste recibo: ela é da próxima conta que pagar.
       const quanto = pagas.reduce((s, p) => s + p.valor, 0) - (l.pagas ? l.credito : 0);
-      entrou = { p: { id: l.id, valor: quanto, dia: sessao.hoje, paciente: b.paciente, mais: pagas.map((p) => p.id).filter((x) => x !== l.id) }, diz };
+      entrou = { p: { id: l.id, valor: quanto, dia, paciente: b.paciente, mais: pagas.map((p) => p.id).filter((x) => x !== l.id) }, diz };
       onmudou();
     });
 </script>
@@ -218,6 +221,7 @@
         <div class="linha sobe troco"><div class="quanto-campo"><CampoReais rotulo="Entregou" valor={veio} onmuda={(v) => (veio = v)} foco /></div><p class="cresce" role="status">{#if volta}<small>Troco</small><b>{reais(volta)}</b>{:else if curto && valor && veio}<small>Ainda falta</small><b class="venceu">{reais(valor - veio)}</b>{/if}</p></div>
         {#if curto && veio && !outra && !cobranca}<button type="button" class="bt todo sobe" onclick={() => { entra = veio; veio = null; }}>Receber só {reais(veio)} e deixar o resto em aberto</button>{/if}
       {/if}
+      {#if forma}<OutroDia {dia} onmuda={(d) => (dia = d)} />{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo" data-mao-fim disabled={!vale}>{forma === 'pix' ? `Vi o Pix cair, receber${valor ? ` ${reais(valor)}` : ''}` : `Receber${valor ? ` ${reais(valor)}` : ''}`}</button>
       {#if falta && !indo}<p class="miudo" role="status">{falta}</p>{/if}

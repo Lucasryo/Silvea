@@ -8,7 +8,7 @@
   import { Fonte } from '../dinheiro/fonte.svelte';
   import { le } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
-  import { naoTem } from '../atendimento/alergia';
+  import { naoTem, semAlergia } from '../atendimento/alergia';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, diaLongo, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
@@ -90,8 +90,8 @@
         <dd>
           {#if alergias === null}Não deu para ver. Confira na ficha.
           {:else if alergias.length}<b><Icone nome="alerta" />{alergias.map((a) => a.substancia + (a.reacao ? `, ${a.reacao.toLowerCase()}` : '')).join('. ')}</b>
-          {:else if lido?.alergias.dado?.perguntada}Diz não ter <small>{naoTem(lido.alergias.dado.perguntada)}</small>
-          {:else}Nenhuma registrada{/if}
+          {:else if lido?.alergias.dado?.perguntada}{semAlergia(lido.alergias.dado.perguntada, novas.length > 0)} <small>{naoTem(lido.alergias.dado.perguntada)}</small>
+          {:else}{semAlergia(null, novas.length > 0)}{/if}
           {#if novas.length}<small>Contou no celular: {novas.map((n) => n.substancia).join(', ')}. Falta registrar.</small>{/if}
         </dd>
       </div>

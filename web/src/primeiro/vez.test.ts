@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Chegada, Fatos } from './chegada.svelte';
 import { sugestao, vez, type Pessoa } from './vez';
 
-const F: Fatos = { marcou: true, encerradas: 0, receitou: false, papel_completo: true, recebeu_hoje: false, fechou: false, acabou_o_dia: false, equipe: 1, dois_passos: false, pix_do_banco: false, marca_online: false };
+const F: Fatos = { marcou: true, encerradas: 0, receitou: false, papel_completo: true, guia_de: null, recebeu_hoje: false, fechou: false, acabou_o_dia: false, equipe: 1, dois_passos: false, pix_do_banco: false, marca_online: false };
 const c = (fatos: Partial<Fatos> = {}, mais: Partial<Chegada> = {}): Chegada => ({ com: 'sozinho', recebe: 'particular', vem: 'agora', respondido: true, versao: 1, dia: 1, marco: null, vistos: [], ...mais, fatos: { ...F, ...fatos } });
 const DONO: Pessoa = { gerencia: true, balcao: true, assina: true, recebe: true, semPin: false, semRegistro: false, tem: () => true, receita: true };
 const BIA: Pessoa = { ...DONO, gerencia: false, assina: false };
@@ -36,6 +36,17 @@ describe('a próxima coisa que vale a pena', () => {
     expect(sugestao(c({ dois_passos: true }), () => true).vai).toBe('/clinica?em=pix');
     expect(sugestao(c({ dois_passos: true }), () => false).vai, 'não oferece o que o plano não tem').toBe('/relatorios');
     expect(qual(c({ encerradas: 0 }, { dia: 7, marco: { ...m, horarios: 0, consultas: 0 } })), 'sem nada feito não se comemora').toBe('ensaio');
+  });
+  it('a primeira guia se diz uma vez, no dia em que existir, mesmo num marco', () => {
+    const m = { dia: 7, pacientes: 3, horarios: 4, consultas: 2, papeis: 1, recebido: 100 };
+    for (const dia of [2, 7, 14, 30]) {
+      const x = c({ encerradas: 1, guia_de: 'c1' }, { recebe: 'convenio', dia, marco: dia < 7 ? null : { ...m, dia } });
+      expect(vez(x, DONO)).toMatchObject({ id: 'guia', faz: { vai: '/convenios/c1/guias' } });
+      expect(vez(x, DONO)?.d, 'nunca promete envio').toMatch(/portal/);
+      expect(qual({ ...x, vistos: ['guia'] })).not.toBe('guia');
+      expect(qual({ ...x, fatos: { ...x.fatos!, guia_de: null } })).not.toBe('guia');
+    }
+    expect(qual(c({ encerradas: 1, guia_de: 'c1' }), BIA), 'a recepção também cuida dela').toBe('guia');
   });
   it('antes do pagamento e depois do fim não há cartão', () => {
     expect(vez({ ...c(), dia: null, fatos: null }, DONO)).toBeNull();

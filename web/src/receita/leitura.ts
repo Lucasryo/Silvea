@@ -4,6 +4,7 @@ import { lista } from '../nucleo/texto';
 import { leInstrucao, type Leitura } from './prazos';
 import { temDiasCertos } from './ritmo';
 import { comoTomar, doseFalada, feminina, unidades } from './tomar';
+import { mesmaUnidade, semUnidade } from './unidade';
 
 export { leInstrucao } from './prazos';
 export { comoTomar, doseFalada, unidades } from './tomar';
@@ -11,6 +12,9 @@ export { comoTomar, doseFalada, unidades } from './tomar';
 /** O que oferecer para completar a frase, sempre o próximo pedaço que falta. */
 export function dicas(l: Leitura, un: string, bicho = false): { t: string; junta: string }[] {
   const s = (t: string, junta = ' '): { t: string; junta: string } => ({ t, junta });
+  // O número está na frase e não foi entendido: somar outra dose poria duas no papel.
+  if (!l.dose && l.sobra.some((x) => /\d/.test(x))) return [];
+  if (!l.dose && !un) return [s('1 comprimido'), s('1 cápsula'), s('1 jato'), s('1 aplicação')];
   if (!l.dose) return [s(`1 ${un}`), s(`2 ${unidades(un, 2)}`), s(`${feminina(un) ? 'meia' : 'meio'} ${un}`)];
   if (!l.vezes) return [s('de 8 em 8 horas'), s('de 12 em 12 horas'), s('uma vez por dia'), s('à noite')];
   if (!l.dias) return [s('por 5 dias'), s('por 7 dias'), s('por 10 dias'), s('uso contínuo', ', ')];
@@ -18,6 +22,8 @@ export function dicas(l: Leitura, un: string, bicho = false): { t: string; junta
 }
 export function completa(frase: string, d: { t: string; junta: string }): string {
   const base = frase.trim().replace(/,$/, '');
+  // Quanto tomar vem antes de quando: "1 comprimido de 12 em 12 horas".
+  if (base && leInstrucao(d.t).dose && !leInstrucao(base).dose) return `${d.t} ${base[0]!.toLowerCase()}${base.slice(1)}`;
   return base ? base + d.junta + d.t : d.t;
 }
 
@@ -27,6 +33,8 @@ export function ate(hoje: string, dias: number): string {
   return `${SEMANA[diaDaSemana(d)]}, ${diaCurto(d)}`;
 }
 
+/** Com começo marcado na frase, o último dia não se conta de hoje: fica só a duração. */
+export const ateQuando = (frase: string, hoje: string, dias: number): string => (/\b(?:a partir|inici|come[cç]|amanh[aã])/i.test(frase) ? `${dias} ${dias === 1 ? 'dia' : 'dias'}` : ate(hoje, dias));
 /** `1 comprimido`, ou o que a pessoa soma no dia quando cada hora tem a sua dose. */
 export const quantoFalado = (l: Leitura, dose: number, un: string): string => (l.incerta ? 'muda, como na frase' : new Set(l.doses).size > 1 ? `${doseFalada(l.porDia, un)} no dia` : doseFalada(dose, un));
 
@@ -46,9 +54,11 @@ export function itemDe(
   const l = leInstrucao(frase);
   // Fora destas faixas o servidor recusa: melhor aparecer como "falta dizer" do que sumir com o resto.
   const cabe = (n: number, max: number): number | null => (n > 0 && n <= max ? n : null);
+  // Fora do catálogo, a unidade é a da frase. No catálogo, "10 ml" de um remédio em gotas não vira 10 gotas: a dose espera.
+  const unidade = r.id || !l.un ? r.unidade : l.un, outra = Boolean(l.un && unidade && !mesmaUnidade(l.un, unidade, l.dose));
   return {
-    medicamento_id: r.id, nome: r.nome, unidade: r.unidade, ...(r.tipo && { tipo: r.tipo }), ...(r.tipo && r.tipo_dito && !r.id && { tipo_dito: true }),
-    dose: cabe(l.dose, 1000),
+    medicamento_id: r.id, nome: r.nome, unidade, ...(r.tipo && { tipo: r.tipo }), ...(r.tipo && r.tipo_dito && !r.id && { tipo_dito: true }),
+    dose: outra ? null : cabe(l.dose, 1000),
     vezes: l.quando === 'se precisar' ? null : cabe(l.vezes, 24),
     se_precisar: l.seNecessario,
     // Uso contínuo não tem último dia: os 30 só servem para sugerir a quantidade.
@@ -56,18 +66,21 @@ export function itemDe(
     dias: l.continuo ? null : cabe(l.dias, 365),
     continuo: l.continuo && !l.dois,
     instrucao: frase,
-    quantidade: cabe(quantidade || l.quantidade, 2000),
+    quantidade: cabe(quantidade || (outra ? 0 : l.quantidade), 2000),
   };
 }
 
 /** O que falta dizer neste item, em palavras. Vazio quando está completo. */
 export function faltaDe(i: ItemReceita): string {
   if (i.falta_tipo) return 'o tipo de receita';
-  if (!i.dose) return 'quanto tomar';
+  const { dois, sobra, un, dose, escrito } = leInstrucao(i.instrucao);
+  const outra = Boolean(un && i.unidade && !mesmaUnidade(un, i.unidade, dose));
+  if (!i.dose || (outra && i.medicamento_id && dose % 1)) return outra ? `quanto tomar em ${unidades(i.unidade, 2)}` : 'quanto tomar';
+  if (sobra.length) return `conferir “${sobra[0]}”`;
+  if (semUnidade(i)) return 'a unidade: comprimido, gota, ml';
   if (!i.vezes && !i.se_precisar) return 'quantas vezes';
-  const { dois } = leInstrucao(i.instrucao);
   if (dois) return `escolher entre ${dois} e uso contínuo`;
-  if (!i.dias && !i.continuo) return 'até quando';
+  if (!i.dias && !i.continuo) return /\bat[eé] (?:o )?(?:dia )?\d{1,2}\/|\d (?:a|ou) \d+ (?:dias|semanas|meses)\b/.test(escrito) ? 'até quando, em dias' : 'até quando';
   return i.quantidade ? '' : 'a quantidade';
 }
 

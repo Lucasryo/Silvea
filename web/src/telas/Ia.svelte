@@ -128,7 +128,7 @@
             </div>
             <p class="apoio">O fornecedor da IA pode guardar o que recebe por até 30 dias, por segurança. Fale com quem cuida dos dados da clínica antes de ligar.</p>
             {@render limite()}
-            <Pin acao="Ligar a IA" onassina={async (pin) => { await acorda(true, pin); fecha(); festa.mostra('A IA está ligada', 'Agora escolha em Módulos quem usa'); }} />
+            <Pin acao="Ligar a IA" onassina={async (pin) => { await acorda(true, pin); fecha(); festa.mostra('A IA está ligada', 'Agora escolha em Recursos quem usa'); }} />
           </div>
         {/snippet}
       </Pop>

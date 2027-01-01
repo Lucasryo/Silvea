@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { naoConheco, naoTem } from '../atendimento/alergia';
+  import { naoConheco, naoTem, semAlergia } from '../atendimento/alergia';
   import { registraAlergia } from '../atendimento/alergia';
   import { alergiaContada, alergiasDe } from '../atendimento/linha';
   import PopAlergia from '../atendimento/PopAlergia.svelte';
@@ -79,7 +79,7 @@
       <p class="linha quebra apoio">{[idadeDe(d.paciente, sessao.hoje), `com ${d.profissional.nome}`].filter(Boolean).join(', ')}<span class="etiqueta">Rascunho</span></p>
     </div>
     {#if semLer === 'falhou' && !alergias}<button class="cartao carta alergia sobe" onclick={() => void ficha.le()}><Icone nome="alerta" /><span><b>Não deu para ler as alergias</b><small>Toque para tentar de novo</small></span></button>
-    {:else if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length || contada ? 'alerta' : perguntada ? 'certo' : 'duvida'} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{contada ? `Contou alergia a ${contada}. Toque para conferir` : alergias.length ? naoConheco(alergias) || 'Confiro cada bolsa com ela, e o diluente também' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>{/if}
+    {:else if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length || contada ? 'alerta' : perguntada ? 'certo' : 'duvida'} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : semAlergia(perguntada, Boolean(contada))}</b><small>{contada ? `Contou alergia a ${contada}. Toque para conferir` : alergias.length ? naoConheco(alergias) || 'Confiro cada bolsa com ela, e o diluente também' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>{/if}
   </header>
   <div class="meio">
     <div class="esq">
@@ -113,7 +113,7 @@
         <div class="linha"><button class="bt so" aria-label="Cinco minutos antes" onclick={() => comecaEm((comeco?.min ?? sessao.minuto) - 5)}><Icone nome="menos" /></button><strong class="cresce" aria-live="polite">{comeco ? hora(comeco.min) : 'sem hora'}</strong><button class="bt so" aria-label="Cinco minutos depois" onclick={() => comecaEm((comeco?.min ?? sessao.minuto) + 5)}><Icone nome="mais" /></button></div>
         <button class={['bt todo', { solto: !passou }]} onclick={() => comecaEm(Math.ceil((sessao.minuto + 5) / 5) * 5)}>Daqui a pouco, {hora(Math.min(1435, Math.ceil((sessao.minuto + 5) / 5) * 5))}</button>
       </section>
-      <div class="previa"><p class="miudo">Prévia da folha, ao vivo</p><Papel {d} {itens} inicio={p.f.inicio} indicacao={p.f.indicacao} orientacao={p.f.orientacao} alergias={(alergias ?? []).map((a) => a.substancia.toLowerCase())} {clinica} /></div>
+      <div class="previa"><p class="miudo">Prévia da folha, ao vivo</p><Papel {d} {itens} inicio={p.f.inicio} indicacao={p.f.indicacao} orientacao={p.f.orientacao} alergias={(alergias ?? []).map((a) => a.substancia.toLowerCase())} {perguntada} {clinica} /></div>
       {#if p.faltando[0]}<button class="falta linha" onclick={() => completa(p.faltando[0]!.id)}><span class="cresce">{p.faltando[0].medicamento}: falta {faltaNoItem(p.faltando[0])}</span><b>Completar</b></button>{/if}
       <button class="bt tinta todo" disabled={!itens.length} onclick={(e) => (pop = { q: 'assina', de: origemDe(e) })}>Assinar e enviar para a sala</button>
       <button class="bt solto todo" onclick={() => rota.vai('/infusao')}>Voltar para a sala</button>

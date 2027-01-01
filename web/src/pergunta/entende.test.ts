@@ -144,3 +144,17 @@ describe('de remédio e de pessoa', () => {
     }
   });
 });
+
+describe('quem conta uma alergia não está perguntando', () => {
+  const p = (t: string) => { const x = entende(t, '2026-12-21')?.pessoa; return x?.quer === 'anota' ? [x.quem, x.alergias] : null; };
+  it.each([
+    ['a Ana é alérgica a penicilina', ['ana', ['penicilina']]],
+    ['Nair tem alergia a dipirona e AAS', ['nair', ['dipirona', 'aas']]],
+    ['ela é alérgica a penicilina, registra aí', ['', ['penicilina']]],
+    ['registra alergia a dipirona na ficha da Nair', ['nair', ['dipirona']]],
+    ['anota que o Caio tem alergia a sulfa', ['caio', ['sulfa']]],
+  ])('%s', (t, v) => expect(p(t)).toEqual(v));
+  it('a pergunta continua pergunta', () => {
+    for (const t of ['a Nair tem alergia a dipirona?', 'a Nair tem alergia a quê?', 'a Nair tem alergia a quê', 'quem tem alergia a dipirona?', 'posso dar dipirona para a Nair']) expect(p(t), t).toBeNull();
+  });
+});

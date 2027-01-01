@@ -2,7 +2,7 @@ import { ErroApi, le, pede } from '../nucleo/api';
 import { alta } from '../nucleo/tempo';
 import type { Atendimento, AvisoReceita, Documento, Id, Receita } from '../nucleo/tipos';
 import { comoTomar, faltaDe, folhasProntas } from '../receita/leitura';
-import { outroDentro, prontos } from '../receita/separa';
+import { doisNoNome, outroDentro, prontos } from '../receita/separa';
 import { papeisDeHoje } from './documento';
 
 /** O que foi começado nesta consulta e pode sair no mesmo PIN que a encerra. */
@@ -23,13 +23,15 @@ export interface Papel {
 export function daReceita(r: Receita): Papel {
   const prende = r.itens.map((i, n) => {
     const o = r.cuidado ? null : outroDentro({ nome: i.nome, instrucao: comoTomar(i) });
+    const d = r.cuidado || i.medicamento_id ? null : doisNoNome(i.nome);
     const falta = r.cuidado ? (i.instrucao.trim() ? '' : 'dizer como fazer') : faltaDe({ ...i, falta_tipo: Boolean(r.falta_tipo?.includes(n)) });
-    return o ? `${alta(o.nome)} está no jeito de tomar de ${i.nome}` : falta ? `${i.nome}: falta ${falta}` : '';
+    return d ? `Há dois remédios no nome de um item: ${d.um} e ${d.outro}` : o ? `${alta(o.nome)} está no jeito de tomar de ${i.nome}` : falta ? `${i.nome}: falta ${falta}` : '';
   }).find(Boolean);
   return {
     tipo: 'receita', id: r.id, versao: r.versao, titulo: r.cuidado ? 'Prescrição' : 'Receita',
     linhas: r.itens.map((i) => [i.nome, comoTomar(i)].filter(Boolean).join(', ')),
-    prende: prende ?? r.avisos.find((a) => a.trava)?.texto ?? '',
+    // Dose ou ritmo improvável se confirma na folha, digitando o número de novo, com a frase ao lado.
+    prende: prende ?? r.avisos.find((a) => a.trava)?.texto ?? (r.avisos.some((a) => a.id.startsWith('dose:')) ? 'Confira a dose na folha da receita' : ''),
     avisos: r.avisos.filter((a) => !a.trava),
     fora: r.cuidado ? [] : r.itens.filter((i) => !i.medicamento_id).map((i) => i.nome),
   };
@@ -82,7 +84,7 @@ export async function assina(pin: string, l: Papel[], lote: boolean): Promise<Re
 export async function folhasDaConsulta(a: Pick<Atendimento, 'id' | 'paciente' | 'receitas'>): Promise<{ nome: string; caminho: string }[]> {
   const [receitas, papeis] = await Promise.all([
     Promise.all(a.receitas.filter((x) => x.situacao === 'assinada').map((x) => le<Receita>(`/receitas/${x.id}`))),
-    papeisDeHoje(a.paciente.id).then((l) => Promise.all(l.filter((x) => x.situacao !== 'rascunho').map((x) => le<Documento>(`/documentos/${x.id}`)))),
+    papeisDeHoje(a.paciente.id).then((l) => Promise.all(l.filter((x) => x.situacao !== 'rascunho' && x.situacao !== 'cancelado').map((x) => le<Documento>(`/documentos/${x.id}`)))),
   ]);
   return [...receitas.flatMap(folhasProntas), ...papeis.filter((d) => d.atendimento_id === a.id).map((d) => ({ nome: d.titulo, caminho: `/documentos/${d.id}/papel` }))];
 }

@@ -35,3 +35,36 @@ it('o tipo que falta vem do servidor, conta como dado faltando e some quando a p
   r.dizTipo(r.linhas[0]!.chave, 'antibiotico');
   expect(r.linhas[0]).toMatchObject({ tipo: 'antibiotico', tipo_dito: true, falta_tipo: false });
 });
+const nome = (t: string, p: Partial<Receita> = {}) => abre([item(t, '1 comprimido de 8 em 8 horas por 3 dias', { medicamento_id: null, tipo_dito: true, dose: 1, vezes: 3, dias: 3, quantidade: 9 })], { ...p, id: crypto.randomUUID() } as Partial<Receita>);
+it('dois remédios no nome travam e viram dois itens, e o segundo ainda pede como tomar', async () => {
+  const r = nome('Dipirona 500 mg, amoxicilina 500 mg');
+  await expect(r.assina('1234', [])).rejects.toMatchObject({ codigo: 'remedio_dentro', message: expect.stringContaining('Há dois remédios no nome') });
+  expect(r.misturados).toMatchObject([{ noNome: true, outro: 'amoxicilina 500 mg' }]);
+  await r.separa(r.linhas[0]!.chave);
+  expect(r.linhas).toHaveLength(2);
+  expect([r.misturados, r.linhas[1]!.dose]).toEqual([[], null]);
+});
+it('quando só o servidor vê os dois nomes, a recusa dele abre o mesmo caminho', async () => {
+  const r = nome('Dipirona 500 mg, amoxacilinna 500 mg');
+  const { ErroApi } = await import('../nucleo/api');
+  pede.mockImplementation(async (_m: string, u: string, c: { itens?: ItemReceita[] }) => {
+    if (u.endsWith('/assinar')) throw new ErroApi(422, 'remedio_dentro', 'Item 1: há dois remédios no nome, Dipirona 500 mg e amoxacilinna 500 mg. Ponha cada um num item.');
+    return { id: 'r1', versao: 2, situacao: 'rascunho', avisos: [], profissional: { id: 'marina' }, itens: c.itens ?? [] };
+  });
+  await expect(r.assina('1234', [])).rejects.toMatchObject({ codigo: 'remedio_dentro' });
+  expect(r.misturados).toMatchObject([{ noNome: true, outro: 'amoxacilinna 500 mg' }]);
+});
+it('juntos por "+" é pergunta: não trava, e separar continua à mão', async () => {
+  const r = nome('Dipirona 500 mg + amoxicilina 500 mg', { avisos: [{ id: 'dois_no_nome:x', item: 0, tipo: 'ritmo', texto: 'X: há dois remédios no nome, Dipirona 500 mg e amoxicilina 500 mg. Se não é um produto só, ponha cada um num item.', certeza: 'media', trava: false }] } as Partial<Receita>);
+  await vi.waitFor(async () => { await r.separa('nada'); expect(r.misturados).toEqual([]); });
+  await new Promise((f) => setTimeout(f, 50));
+  await r.separa(r.linhas[0]!.chave);
+  expect(r.linhas).toHaveLength(2);
+});
+it('receita de paciente errado guarda o recado, para oferecer apagar', async () => {
+  const r = abre([item('Losartana 50 mg', '1 comprimido por dia por 30 dias', { dose: 1, vezes: 1, dias: 30, quantidade: 30 })], { id: 'r9' } as Partial<Receita>);
+  const { ErroApi } = await import('../nucleo/api');
+  pede.mockRejectedValue(new ErroApi(409, 'paciente_errado', 'O atendimento desta receita foi marcado como paciente errado.'));
+  await expect(r.assina('1234', [])).rejects.toMatchObject({ codigo: 'paciente_errado' });
+  expect(r.errado).toContain('paciente errado');
+});

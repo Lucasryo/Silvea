@@ -3,7 +3,7 @@ import type { PessoaDaEquipe } from '../gestao/tipos';
 import type { Compromisso } from '../nucleo/tipos';
 import type { Coisa, Tipo } from '../salas/catalogo';
 import { pal } from '../areas/palavras.svelte';
-import { diz, etapas, feitas, proxima, VAZIA, type Atende, type Casa } from './passos';
+import { diz, etapas, FEITO, feitas, proxima, VAZIA, type Atende, type Casa } from './passos';
 
 const atende = (ativo = true): Atende => ({ id: 'a', nome: 'Dra. Marina Falcão', curto: 'Dra. Marina', conselho: null, sala_id: null, ativo, versao: 1, horarios_futuros: 0, usuario: null, tipos: [], expediente: [] });
 const pessoa = (id = 'd', ativo = true): PessoaDaEquipe => ({ id, nome: 'Marina Falcão', cargo: 'Gerencia', ativo }) as PessoaDaEquipe;
@@ -52,6 +52,13 @@ it('o último passo que falta continua sendo ele, e acabou é nulo', () => {
   const tudo = com({ dados: { versao: 2, faltam: { documento: [] } }, atendem: [atende()], horarios, salas: [sala(2)], tipos: [tipo()], pacientes: 1 });
   expect(proxima(tudo, 'marcar')).toBe('marcar');
   expect(proxima({ ...tudo, marcado: { paciente: { id: 'x', nome: 'Nair Coelho' } } as Compromisso }, 'marcar')).toBe(null);
+});
+it('telefone vazio não prende o passo do papel, e a linha diz', () => {
+  const c = com({ dados: { versao: 2, faltam: { documento: ['telefone'] } }, atendem: [atende()], horarios, salas: [sala(2)], tipos: [tipo()], pacientes: 1, marcado: { paciente: { id: 'x', nome: 'Nair Coelho' } } as Compromisso });
+  expect(FEITO.dados(c)).toBe(true);
+  expect(proxima(c, 'dados')).toBe(null);
+  expect(diz('dados', c)).toMatch(/telefone/);
+  expect(proxima({ ...c, dados: { versao: 2, faltam: { documento: ['endereco'] } } }, 'dados')).toBe('dados');
 });
 it('a linha do passo diz o que há ou o que falta', () => {
   expect(diz('dados', com({ dados: { versao: 1, faltam: { documento: ['cnpj', 'endereco'] } } }))).toBe('Falta CNPJ e endereço');

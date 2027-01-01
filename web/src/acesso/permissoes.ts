@@ -39,7 +39,7 @@ export const PERMS: Perm[] = [
   p('LancarAtendimento', 'fat', 'Lançar atendimento', 'Cria a guia pela regra do convênio.'),
   p('BaixarGuia', 'fat', 'Dar baixa em guia', 'Registra que o convênio pagou.'),
   { ...p('EstornarBaixa', 'fat', 'Estornar uma baixa', 'Desfaz a baixa que outra pessoa deu.'), espera: true },
-  p('RegistrarGlosa', 'fat', 'Registrar e recorrer de glosa', 'Abre o prazo do recurso.'),
+  p('RegistrarGlosa', 'fat', 'Registrar e contestar o que o convênio negou', 'É a glosa. Registrar abre o prazo da contestação.'),
   p('GerenciarLotesTiss', 'fat', 'Enviar lote ao convênio', 'Guia que foi num lote não entra em outro.'),
   { ...p('MarcarNaoConformidade', 'fat', 'Decidir não cobrar', 'Faz uma pendência sumir sem cobrar.'), espera: true },
   p('ConfigurarFaturamento', 'fat', 'Configurar convênios e preços', 'Vale para todos.'),
@@ -52,7 +52,7 @@ export const PERMS: Perm[] = [
   p('VerAuditoria', 'dir', 'Ler o histórico', 'Quem fez o quê, e a que horas.'),
   p('DesfazerDosOutros', 'dir', 'Desfazer o que outra pessoa fez', 'Também o que ficou de outro dia. O próprio passo, no dia, cada um desfaz.'),
   p('GerenciarLigacoes', 'dir', 'Ligar a outros sistemas', 'Chaves, avisos, calendário e WhatsApp da clínica.'),
-  p('ConfigurarModulos', 'dir', 'Configurar o sistema', 'Módulos, regras e ajustes da clínica.'),
+  p('ConfigurarModulos', 'dir', 'Configurar o sistema', 'Recursos, regras e ajustes da clínica.'),
 ];
 /** As que fazem alguma coisa hoje: só estas a tela oferece e conta. */
 export const OFERECE = PERMS.filter((x) => !x.espera);

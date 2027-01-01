@@ -348,7 +348,7 @@
           {#if voltou}<p class="recado surge" role="status"><span class="cresce">O que você já tinha escrito está aqui.</span><button type="button" class="bt solto" onclick={doZero}>Começar do zero</button></p>{/if}
           {@render depois()}
         {:else if onde === 'acesso'}
-          {@render pergunta('Como você vai entrar?', c.teste_dias === 0 ? 'É a última tela antes do pagamento.' : 'É a última tela.')}
+          {@render pergunta('Como você vai entrar?', c.teste_dias === 0 ? 'Depois daqui, só os dados da nota e o cartão.' : 'É a última tela.')}
           {@render depois()}
         {:else if onde === 'pedido'}
           {@render pergunta('Deixe o seu contato', 'Uma pessoa da Silvea lê e responde pelo WhatsApp com o seu link. Nada sai sozinho.')}

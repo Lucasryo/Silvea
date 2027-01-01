@@ -1,15 +1,16 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import { onMount, untrack } from 'svelte';
-  import { alergiaContada, alergiasDe, linhaDe } from '../atendimento/linha';
+  import { alergiaContada, alergiasDe, atendimento, linhaDe } from '../atendimento/linha';
+  import AlergiaDita from '../atendimento/AlergiaDita.svelte';
   import { passos } from '../desfazer/passos.svelte';
   import { le, recado } from '../nucleo/api';
-  import { naoConheco, naoTem, registraAlergia } from '../atendimento/alergia';
+  import { naoConheco, naoTem, registraAlergia, semAlergia } from '../atendimento/alergia';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { Leitura } from '../nucleo/leitura.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { diaCheio, diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
+  import { alta, diaCheio, diaFalado, horaDe, idadeDe, partes } from '../nucleo/tempo';
   import { plural, primeiro } from '../nucleo/texto';
   import type { ItemReceita, Receita } from '../nucleo/tipos';
   import Espia from '../pecas/Espia.svelte';
@@ -19,18 +20,22 @@
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
   import AchaRemedio from './AchaRemedio.svelte';
+  import { digita } from './avisa';
   import Dia from './Dia.svelte';
+  import { DoTexto } from './doTexto.svelte';
   import { Receituario } from './estado.svelte';
+  import { deixaFora, mesmoNome, trouxe, volta as voltaFicou, type Ficou } from './ficou';
   import { comoTomar, diaDela, faltaCaneta, faltaDe, folhaDe, folhasProntas, jaTem, juntaEmUso, paraRepetir } from './leitura';
   import { lista } from '../nucleo/texto';
   import { porQueAMao } from '../certificado/regra';
+  import NaoEntendi from './NaoEntendi.svelte';
   import Papel from './Papel.svelte';
   import Remedio from './Remedio.svelte';
 
   interface Folha { onmudou: () => void; onsai: () => void; onnova: (() => void) | undefined }
   /** `folha`: a receita escrita dentro da consulta, que já mostra de quem é e a alergia. */
-  /** `duvida`: remédios do texto da consulta que não ficou claro se entram. */
-  const { inicial, folha, duvida = [] }: { inicial: Receita; folha?: Folha | undefined; duvida?: string[] } = $props();
+  /** `texto`: o que a consulta diz, quando quem abriu já sabe. Sem ele, a folha busca: por qualquer porta, a conferência é a mesma. */
+  const { inicial, folha, texto }: { inicial: Receita; folha?: Folha | undefined; texto?: string | (() => Promise<string>) | undefined } = $props();
   // svelte-ignore state_referenced_locally
   const r = new Receituario(inicial);
   const p = $derived(r.dados.paciente);
@@ -46,8 +51,43 @@
   const alergias = $derived(ficha.valor?.itens ?? null);
   const perguntada = $derived(ficha.valor?.perguntada ?? null);
   const semResposta = $derived(alergias !== null && !alergias.length && !perguntada && registraAlergia());
-  const contada = $derived(alergiaContada(ficha.valor?.contadas ?? [], alergias ?? []));
   const semLer = $derived(ficha.estado === 'pronto' ? undefined : ficha.estado);
+  /** O remédio e a alergia que o texto da consulta diz e ainda não estão onde deviam. */
+  // svelte-ignore state_referenced_locally
+  const dito = new DoTexto(inicial.paciente.id, inicial.atendimento_id ?? inicial.id, inicial.atendimento_id);
+  /** O que está em outra receita da mesma consulta conta como feito. */
+  let outras = $state.raw<string[]>([]);
+  async function daConsulta(): Promise<string> {
+    const dado = typeof texto === 'function' ? await texto() : texto;
+    if (!inicial.atendimento_id) return dado ?? '';
+    const a = await atendimento(inicial.atendimento_id);
+    outras = a.receitas.filter((x) => x.id !== inicial.id && x.situacao !== 'cancelada').flatMap((x) => x.itens.map((i) => i.nome));
+    return dado ?? a.texto;
+  }
+  const minhaAssinada = $derived(r.dados.profissional.id === sessao.eu?.usuario.profissional_id);
+  const nomesDaFicha = $derived((alergias ?? []).map((a) => a.substancia));
+  const ditas = $derived(r.minha && registraAlergia() && (alergias || semLer === 'falhou') ? dito.alergias(nomesDaFicha) : { tem: [], nega: false });
+  const nomes = $derived([...r.linhas.map((x) => x.nome), ...outras]);
+  const ficou = $derived(r.minha ? dito.ficou(nomes) : []);
+  async function abreItem(x: Ficou): Promise<void> {
+    const m = await import('./cria').catch(() => null);
+    if (!m) return avisos.ruim('A internet falhou. Este remédio ainda não está na receita.', () => void abreItem(x));
+    const i = await m.itemDito({ nome: alta(x.nome || x.trecho), como: x.como });
+    deixaFora(dito.onde, x);
+    escreveNele(r.poeItem({ ...i, falta_tipo: !i.medicamento_id && !i.tipo }));
+  }
+  function fica(l: Ficou[]): void {
+    for (const x of l) deixaFora(dito.onde, x);
+    avisos.mostra(l.length > 1 ? 'Ficaram de fora da receita' : 'Ficou de fora da receita', () => { for (const x of l) voltaFicou(dito.onde, x); });
+  }
+  /** Tirou da receita o que o texto manda tomar: foi de propósito, e a Silvea não repete o que acabou de ouvir. */
+  function tira(k: string, n: string): void {
+    const volta = r.tira(k), fora = dito.ficou(nomes).filter((y) => mesmoNome(y.nome, n));
+    for (const y of fora) deixaFora(dito.onde, y);
+    avisos.mostra(`${n} saiu da receita`, () => { for (const y of fora) voltaFicou(dito.onde, y); volta(); });
+  }
+  const releFicha = async (): Promise<void> => { await ficha.le(); await dito.rele(); await r.recarrega(); };
+  const contada = $derived(alergiaContada(ficha.valor?.contadas ?? [], alergias ?? []));
   let costumo = $state.raw<{ item: ItemReceita; vezes: number }[]>([]);
   let ultima = $state.raw<Receita | null>(null);
   let aba = $state<'folha' | 'dela'>('folha');
@@ -66,6 +106,7 @@
     aberto = incompleto ? incompleto.chave : null;
     if (r.minha) le<{ itens: typeof costumo }>('/receitas/costumo').then((x) => (costumo = x.itens), () => {});
     void ficha.le();
+    if (r.minha) void dito.le(daConsulta).then(() => { const x = trouxe(); if (x && !r.linhas.some((y) => mesmoNome(y.nome, x.nome))) void abreItem(x); });
     linhaDe(p.id).then((l) => {
       const u = l.find((x) => x.tipo === 'receita' && x.situacao === 'assinada' && x.id !== r.id);
       if (u) le<Receita>(`/receitas/${u.id}`).then((x) => (ultima = x)).catch(() => {});
@@ -95,14 +136,18 @@
   /** O mesmo remédio em uso por três receitas é um aviso só, com as três datas e uma ciência. */
   // Desfez uma alergia, por exemplo: os avisos são outros.
   passos.aoPassar(() => void ficha.le().then(async () => { if (r.minha) await r.recarrega(); }).catch(() => {}));
-  const vistos = $derived(juntaEmUso(r.avisos));
+  const vistos = $derived(juntaEmUso(r.avisos.filter((a) => !dito.cobre(a))));
+  /** O remédio do texto que ficou sem receita se responde em Não entendi, e a resposta vai junto com o PIN. */
+  const citados = $derived(r.avisos.filter((a) => dito.cobre(a)));
+  const faltaCitado = $derived(citados.length > 0 && ficou.some((x) => dito.citou(x)));
   const separa = (k: string): void => void r.separa(k).catch((e) => avisos.ruim(recado(e)));
   const confere = $derived([
-    ...(r.misturados.length ? [{ ok: false, t: 'Um remédio por item', s: `${r.misturados[0]!.outro} está no jeito de tomar de ${r.misturados[0]!.nome}` }] : []),
-    { ok: !semLer && !contada && !semResposta && !r.avisos.some((a) => a.tipo === 'alergia'), t: 'Alergias da ficha', s: semLer === 'falhou' ? 'não deu para ler, confira com a pessoa' : alergias === null ? 'buscando' : contada ? `contou alergia a ${contada} e não está na ficha` : alergias.length ? alergias.map((a) => a.substancia).join(', ') : perguntada ? 'diz não ter' : 'ninguém perguntou' },
+    ...(r.misturados.length ? [{ ok: false, t: 'Um remédio por item', s: r.misturados[0]!.noNome ? `${r.misturados[0]!.nome} e ${r.misturados[0]!.outro} estão num nome só` : `${r.misturados[0]!.outro} está no jeito de tomar de ${r.misturados[0]!.nome}` }] : []),
+    { ok: !semLer && !contada && !semResposta && !ditas.tem.length && !r.avisos.some((a) => a.tipo === 'alergia'), t: 'Alergias da ficha', s: semLer === 'falhou' ? 'não deu para ler, confira com a pessoa' : alergias === null ? 'buscando' : ditas.tem[0] ? `você escreveu alergia a ${lista(ditas.tem).toLowerCase()} e não está na ficha` : contada ? `contou alergia a ${contada} e não está na ficha` : alergias.length ? alergias.map((a) => a.substancia).join(', ') : perguntada ? 'nega alergia' : 'ninguém perguntou' },
     { ok: !r.avisos.some((a) => a.tipo === 'repetido'), t: 'Remédio repetido', s: vistos.find((a) => a.tipo === 'repetido')?.texto ?? 'nada igual em uso' },
     ...(vistos.some((a) => a.tipo === 'especie') ? [{ ok: false, t: 'Espécie', s: vistos.find((a) => a.tipo === 'especie')!.texto }] : []),
     { ok: r.linhas.length > 0 && !r.faltando.length, t: 'Como tomar', s: r.faltando.length ? `falta em ${r.faltando[0]!.nome}` : r.linhas.length ? 'quanto, quando e até quando' : 'nenhum remédio ainda' },
+    ...(ficou.length ? [{ ok: false, t: 'O que o texto diz', s: `falta conferir “${ficou[0]!.trecho}”` }] : []),
     ...(fora.length ? [{ ok: false, t: 'Fora do catálogo', s: `confira você: ${fora.map((x) => x.nome).join(', ')}` }] : []),
   ]);
   const certos = $derived(confere.filter((x) => x.ok).length);
@@ -136,15 +181,19 @@
     {#if semLer === 'falhou' && !alergias}
       <button class="cartao carta alergia sobe" onclick={() => void ficha.le()}><Icone nome="alerta" /><span><b>Não deu para ler as alergias</b><small>Toque para tentar de novo</small></span></button>
     {:else if alergias}
-      <button class={['cartao carta alergia sobe', { tem: alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length || contada ? 'alerta' : perguntada ? 'certo' : 'duvida'} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : perguntada ? 'Diz não ter alergia' : 'Sem alergia no registro'}</b><small>{contada ? `Contou alergia a ${contada}. Toque para conferir` : alergias.length ? naoConheco(alergias) || 'Confiro cada remédio com ela' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>
+      <button class={['cartao carta alergia sobe', { tem: alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length || contada ? 'alerta' : perguntada ? 'certo' : 'duvida'} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : semAlergia(perguntada, Boolean(contada || ditas.tem.length))}</b><small>{contada ? `Contou alergia a ${contada}. Toque para conferir` : alergias.length ? naoConheco(alergias) || 'Confiro cada remédio com ela' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>
     {/if}
   </header>{/if}
 
+  {#if situacao === 'assinada' && minhaAssinada && alergias?.length}{#await import('../atendimento/BateuDepois.svelte') then { default: BateuDepois }}<BateuDepois paciente={p.id} {alergias} assinadas={[r.id]} acao="Cancelar receita" onabre={() => (pop = { q: 'cancela', de: { x: innerWidth / 2, y: innerHeight / 2, w: 0, h: 0 } })} />{/await}{/if}
+  {#if r.errado && r.minha}<p class="reler" role="alert"><span class="cresce">{r.errado}</span><button type="button" class="bt" onclick={(e) => (pop = { q: 'descarta', de: origemDe(e) })}>Apagar rascunho</button></p>{/if}
   {#if situacao === 'cancelada'}<p class="cancelada">Cancelada: {r.dados.cancelada_motivo}. Fica no histórico e não vale mais.</p>{/if}
 
   <div class="meio">
     <div class="esq">
-      {#if duvida.length && r.minha}<p class="duvida sobe" role="status"><b>Não usei do texto: {lista(duvida)}.</b> Não ficou claro se entra nesta receita. Se entra, acrescente aqui embaixo.</p>{/if}
+      {#if ditas.tem.length}<AlergiaDita paciente={p.id} {nome} ditas={ditas.tem} onoutro={(s) => dito.naoEhDele(s)} onmuda={releFicha} />{/if}
+      {#if r.minha && dito.estado === 'falhou'}{@render semTexto()}{/if}
+      <NaoEntendi l={ficou} onabre={(x) => void abreItem(x)} onfora={fica} />
       {#if r.minha}
         <div class="linha busca">
           <AchaRemedio ja={r.linhas.flatMap((x) => (x.medicamento_id ? [x.medicamento_id] : []))} onescolhe={(m) => (aberto = r.poe(m))} />
@@ -169,8 +218,8 @@
           {#each r.linhas as x, n (x.chave)}
             <Remedio {x} {n} aberto={aberto === x.chave} leitura={!r.minha} avisos={vistos.filter((a) => a.chave === x.chave)}
               onabre={() => (aberto = aberto === x.chave ? null : x.chave)} onescreve={(t) => r.escreve(x.chave, t)} onconta={(q) => r.conta(x.chave, q)} onajusta={(m) => r.ajusta(x.chave, m)} ontipo={(t) => r.dizTipo(x.chave, t)}
-              misturado={r.misturados.find((m) => m.chave === x.chave)?.outro} onsepara={() => separa(x.chave)}
-              ontroca={(de) => (pop = { q: 'troca', k: x.chave, de })} animal={pal.bicho ? r.dados.paciente.id : null} ontira={() => avisos.mostra(`${x.nome} saiu da receita`, r.tira(x.chave))} />
+              misturado={r.misturados.find((m) => m.chave === x.chave)} onsepara={() => separa(x.chave)}
+              ontroca={(de) => (pop = { q: 'troca', k: x.chave, de })} animal={pal.bicho ? r.dados.paciente.id : null} ontira={() => tira(x.chave, x.nome)} onfica={() => r.confirma(x.chave)} />
           {:else}<li class="vazia"><p class="apoio">Busque o remédio e escreva como fala: "1 comprimido de 8 em 8 horas por 5 dias".</p></li>{/each}
         </ul>
         {#if r.minha && sobram.length}
@@ -196,7 +245,7 @@
       {#if r.minha}
         {#await import('./NaFarmacia.svelte') then { default: NaFarmacia }}<NaFarmacia folhas={r.dados.folhas ?? []} />{/await}
         <div class="linha assina">
-          <button class="bt tinta cresce assinar" data-mao-fim disabled={!r.linhas.length} onclick={(e) => { const de = origemDe(e); void r.guardaTudo().then(() => (pop = { q: 'assina', de })); }}>Assinar receita</button>
+          <button class="bt tinta cresce assinar" data-mao-fim disabled={!r.linhas.length} onclick={(e) => { const de = origemDe(e); if (typeof texto !== 'string') void dito.le(daConsulta); void r.guardaTudo().then(() => { pop = { q: 'assina', de }; if (inicial.atendimento_id) void r.recarrega().catch(() => {}); }); }}>Assinar receita</button>
           <Espia>
             <button class={['bt assinar', { certo: certos === confere.length }]} aria-label="{certos} de {confere.length} conferidos">{#if certos === confere.length}{/if}{certos} de {confere.length}</button>
             {#snippet cartao()}<h3>Conferi enquanto você escrevia</h3><ul class="conf">{#each confere as c (c.t)}<li class="linha"><span class={['bola', { ok: c.ok }]}>{#if c.ok}<Icone nome="certo" />{:else}!{/if}</span><span><b>{c.t}</b><small>{c.s}</small></span></li>{/each}</ul>{/snippet}
@@ -213,15 +262,16 @@
         {#if folha}{#if !r.minha && folha.onnova}<button class="bt cresce" onclick={folha.onnova}>Outra receita</button>{/if}
         {:else if r.dados.atendimento_id}<button class="bt cresce" onclick={volta}><Icone nome="esq" />Voltar ao atendimento</button>{/if}
         {#if r.minha}<button class="bt solto" onclick={(e) => (pop = { q: 'descarta', de: origemDe(e) })}>Descartar</button>
-        {:else if situacao === 'assinada' && r.dados.profissional.id === sessao.eu?.usuario.profissional_id}<button class="bt critico" onclick={(e) => (pop = { q: 'cancela', de: origemDe(e) })}>Cancelar receita</button>{/if}
+        {:else if situacao === 'assinada' && minhaAssinada}<button class="bt critico" onclick={(e) => (pop = { q: 'cancela', de: origemDe(e) })}>Cancelar receita</button>{/if}
       </div>
     </aside>
   </div>
 </div>
 
+{#snippet semTexto()}<p class="reler" role="alert"><span class="cresce">Não deu para reler o texto da consulta. Confira se falta remédio ou alergia.</span><button type="button" class="bt" onclick={() => void dito.le(daConsulta)}>Tentar de novo</button></p>{/snippet}
 {#if pop?.q === 'papel'}{const de = $derived(pop.de)}{#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Receita de {nome}" folhas={prontas} {de} onfecha={() => (pop = null)} />{/await}
 {:else if pop?.q === 'alergia'}
-  {#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={alergias ?? []} {perguntada} substancia={contada ?? ''} de={pop.de} leitura={!registraAlergia()} onfecha={fecha} onmuda={async () => { await ficha.le(); await r.recarrega(); }} />{/await}
+  {#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={alergias ?? []} {perguntada} substancia={ditas.tem[0] ?? contada ?? ''} de={pop.de} leitura={!registraAlergia()} onfecha={fecha} onmuda={releFicha} />{/await}
 {:else if pop?.q === 'troca'}
   <!-- svelte-ignore state_referenced_locally -->
   {const k = pop.k}
@@ -236,19 +286,22 @@
   </Pop>
 {:else if pop?.q === 'assina'}
   {#snippet daFicha()}
-    {#if semResposta}{#await import('../atendimento/AlergiaAqui.svelte') then { default: AlergiaAqui }}<AlergiaAqui paciente={p.id} {nome} onmuda={async () => { await ficha.le(); await r.recarrega(); }} />{/await}{/if}
+    {#if ditas.tem.length}<AlergiaDita paciente={p.id} {nome} ditas={ditas.tem} onoutro={(s) => dito.naoEhDele(s)} onmuda={releFicha} />
+    {:else if semResposta}{#await import('../atendimento/AlergiaAqui.svelte') then { default: AlergiaAqui }}<AlergiaAqui paciente={p.id} {nome} nega={ditas.nega} onmuda={releFicha} />{/await}{/if}
+    {#if dito.estado === 'falhou'}{@render semTexto()}{/if}
+    <NaoEntendi l={ficou} onabre={(x) => { fecha(); setTimeout(() => void abreItem(x), 170); }} onfora={fica} />
     {#await import('../cadastro/Falta.svelte') then { default: Falta }}<Falta paciente={p.id} {nome} papel="a receita" />{/await}
   {/snippet}
   <!-- svelte-ignore state_referenced_locally -->
   {const de = pop.de}
-  {#await import('../pecas/PopAssina.svelte') then { default: PopAssina }}<PopAssina titulo="Assinar a receita" sub="{plural(r.linhas.length, 'remédio', 'remédios')} para {nome}" {de} {contada} {semLer} onler={() => void ficha.le()} oncontada={() => (pop = { q: 'alergia', de })} vazia={!r.linhas.length} misturados={r.misturados} onsepara={separa} {semResposta} ficha={daFicha} fora={fora.map((x) => x.nome)}
-    faltas={r.faltando.map((x) => ({ chave: x.chave, texto: `${x.nome}: falta ${faltaDe(x)}` }))} avisos={vistos.map((a) => ({ ...a, nome: r.linhas.find((x) => x.chave === a.chave)?.nome ?? '' }))}
-    ok="Nenhum aviso para esta receita" nota={r.dados.folhas?.some((f) => f.farmacia?.eletronica === false) ? 'O que a farmácia só aceita em papel sai com a linha para assinar à mão, mesmo com certificado digital.' : 'Com certificado digital, o papel já sai assinado. Sem ele, sai com a linha para assinar à mão.'} onassina={(pin, cientes) => r.assina(pin, cientes.flatMap((c) => (vistos.find((a) => a.id === c.id)?.ids ?? [c.id]).map((id) => ({ ...c, id }))))} onfecha={fecha} onabre={escreveNele} ontroca={(k) => (pop = { q: 'troca', k, de })} onpronto={() => { aberto = null; festa.mostra('Receita assinada', caneta.length ? `Falta imprimir e assinar à mão: ${lista(caneta)}` : r.dados.folhas?.some((f) => f.papel?.digital) ? 'O papel já saiu assinado por você' : 'É só imprimir e assinar à mão'); }} />{/await}
+  {#await import('../pecas/PopAssina.svelte') then { default: PopAssina }}<PopAssina titulo="Assinar a receita" sub="{plural(r.linhas.length, 'remédio', 'remédios')} para {nome}" {de} {contada} {semLer} onler={() => void ficha.le()} oncontada={() => (pop = { q: 'alergia', de })} vazia={!r.linhas.length} misturados={r.misturados} onsepara={separa} semResposta={semResposta || ficou.length > 0 || dito.estado === 'falhou'} espera={semLer === 'lendo' || dito.estado === 'lendo' || ditas.tem.length > 0 || faltaCitado} ficha={daFicha} fora={fora.map((x) => x.nome)}
+    faltas={r.faltando.map((x) => ({ chave: x.chave, texto: `${x.nome}: falta ${faltaDe(x)}` }))} avisos={vistos.map((a) => { const x = r.linhas.find((y) => y.chave === a.chave); return { ...a, nome: x?.nome ?? '', digita: digita(a, x), ...(a.tipo === 'ritmo' && x && { frase: comoTomar(x) }) }; })}
+    ok="Nenhum aviso para esta receita" nota={r.dados.folhas?.some((f) => f.farmacia?.eletronica === false) ? 'O que a farmácia só aceita em papel sai com a linha para assinar à mão, mesmo com certificado digital.' : 'Com certificado digital, o papel já sai assinado. Sem ele, sai com a linha para assinar à mão.'} onassina={(pin, cientes) => r.assina(pin, [...citados.map((a) => ({ id: a.id })), ...cientes].flatMap((c) => (vistos.find((a) => a.id === c.id)?.ids ?? [c.id]).map((id) => ({ ...c, id }))))} onfecha={() => (pop = r.errado ? { q: 'descarta', de } : null)} onabre={escreveNele} ontroca={(k) => (pop = { q: 'troca', k, de })} onpronto={() => { aberto = null; festa.mostra('Receita assinada', caneta.length ? `Falta imprimir e assinar à mão: ${lista(caneta)}` : r.dados.folhas?.some((f) => f.papel?.digital) ? 'O papel já saiu assinado por você' : 'É só imprimir e assinar à mão'); }} />{/await}
 {:else if pop?.q === 'celular'}
   {#await import('../pecas/PopLink.svelte') then { default: PopLink }}<PopLink assunto="receita" id={r.id} paciente={p.id} {nome} de={pop.de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'descarta'}
-  <Pop titulo="Descartar este rascunho?" sub="Ele some da ficha. Logo depois, dá para desfazer." de={pop.de} onfecha={fecha}>
-    {#snippet children(fechaPop)}<div class="linha"><button class="bt cresce" data-foco onclick={fechaPop}>Continuar escrevendo</button><button class="bt critico cresce" onclick={() => descarta(fechaPop)}>Descartar</button></div>{/snippet}
+  <Pop titulo={r.errado ? 'Esta receita é do paciente errado' : 'Descartar este rascunho?'} sub={r.errado || 'Ele some da ficha. Logo depois, dá para desfazer.'} de={pop.de} onfecha={fecha}>
+    {#snippet children(fechaPop)}<div class="linha"><button class="bt cresce" data-foco onclick={fechaPop}>{r.errado ? 'Agora não' : 'Continuar escrevendo'}</button><button class="bt critico cresce" onclick={() => descarta(fechaPop)}>{r.errado ? 'Apagar rascunho' : 'Descartar'}</button></div>{/snippet}
   </Pop>
 {:else if pop?.q === 'cancela'}
   <Pop titulo="Cancelar a receita" sub="Não dá para desfazer. Ela fica no histórico como cancelada." de={pop.de} onfecha={fecha}>
@@ -277,15 +330,15 @@
 {/if}
 
 <style>
-  .duvida {
-    padding: 11px 14px;
+  .reler {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 8px 8px 14px;
     border-radius: var(--r);
     background: var(--atencao-suave);
     color: var(--atencao);
     font-size: 13.5px;
-  }
-  .duvida b {
-    font-weight: 600;
   }
   .costumo {
     gap: 8px;

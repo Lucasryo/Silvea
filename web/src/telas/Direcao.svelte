@@ -105,7 +105,7 @@
       <Pede v={pede} onabre={(q, x, de) => (pop = q === 'agenda' ? { q, foco: x.id.replace('agenda-', ''), de } : { q, de })} />
 
       <section class="caixa" aria-labelledby="t-ocupa">
-        <h2 id="t-ocupa">Ocupação da agenda <span>{centoCheio(d.agenda.ocupacao)}{d.agenda.antes.horarios ? `, em ${antes} ${centoCheio(d.agenda.antes.ocupacao)}` : ''}</span></h2>
+        <h2 id="t-ocupa">Agenda ocupada <span>{centoCheio(d.agenda.ocupacao)}{d.agenda.antes.horarios ? `, em ${antes} ${centoCheio(d.agenda.antes.ocupacao)}` : ''}</span></h2>
         <ul>
           {#each profs as p, i (p.id)}
             <li><button aria-label="{p.nome}: {centoCheio(p.ocupacao)} da agenda ocupada{temAntes(p) ? `, ${antes} ${centoCheio(p.antes.ocupacao)}` : ''}" onclick={(ev) => (pop = { q: 'agenda', foco: p.id, de: origemDe(ev) })}>

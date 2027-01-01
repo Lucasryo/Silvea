@@ -5,6 +5,7 @@
   import { andou } from '../pecas/lugar';
   import Icone from '../pecas/Icone.svelte';
   import { injetaveisAntes } from './injetavel';
+  import { unidadeDaForma } from './palavras';
   import type { Escolha } from './unidade';
 
   /** Busca no catálogo. Fora dele também vale: entra como a pessoa escreveu. */
@@ -52,10 +53,9 @@
       );
     }, 200);
   }
-  /** `Pomada X 20 g` do jeito que veio. A unidade sai do nome quando dá. */
+  /** `Pomada X 20 g` do jeito que veio. A unidade sai do nome quando ele diz a forma; senão, a folha pergunta. */
   function livre(nome: string): Escolha {
-    const u = /xarope|solu|suspens/i.test(nome) ? 'ml' : /gota/i.test(nome) ? 'gota' : /c[áa]psula/i.test(nome) ? 'cápsula' : /pomada|creme|gel/i.test(nome) ? 'aplicação' : 'comprimido';
-    return { id: null, nome: nome[0]!.toUpperCase() + nome.slice(1), unidade: u };
+    return { id: null, nome: nome[0]!.toUpperCase() + nome.slice(1), unidade: unidadeDaForma(nome) };
   }
   function escolhe(i: number): void {
     const m = itens[i] ?? livre(buscou);
