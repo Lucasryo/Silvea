@@ -469,7 +469,7 @@ export default [
     aqui: 'Na Silvea, o QR do Pix já sai com o valor certo, e um relatório separa o que entrou por forma de pagamento. Assim você decide olhando para o seu mês.',
   },
   {
-    caminho: 'testar-sistema-clinica-equipe', nome: 'Teste com a equipe', area: null,
+    caminho: 'testar-sistema-clinica-equipe', revisto: '2026-12-30', nome: 'Teste com a equipe', area: null,
     titulo: 'Como testar um sistema de clínica com a equipe antes de começar?',
     busca: 'Testar sistema de clínica com a equipe: roteiro | Silvea',
     descricao: 'Chame cinco tipos de pessoa para o teste, do apressado ao desconfiado, e dê a cada um três tarefas reais. Veja a folha de anotação e quando adiar a troca.',
@@ -491,7 +491,7 @@ export default [
     aqui: 'Na Silvea, a primeira semana serve de teste com a equipe inteira: até o sétimo dia, quem não gostou recebe o dinheiro de volta. O que vier do sistema antigo se confere linha por linha e se desfaz inteiro, se preciso.',
   },
   {
-    caminho: 'sistema-lento-clinica', nome: 'Sistema lento', area: null,
+    caminho: 'sistema-lento-clinica', revisto: '2026-12-30', nome: 'Sistema lento', area: null,
     titulo: 'Sistema lento na clínica: como saber se é rápido o suficiente?',
     busca: 'Sistema lento na clínica: como medir e o que fazer | Silvea',
     descricao: 'Cronometre cinco tarefas comuns no computador do balcão, na hora de mais movimento. Veja a folha para anotar e como achar se a culpa é da internet ou do sistema.',

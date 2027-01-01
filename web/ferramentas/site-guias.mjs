@@ -177,7 +177,7 @@ export const GUIAS = [
     fontes: [F.lgpd, F.anpd2, F.anpd15],
   },
   {
-    caminho: 'escolher-sistema', nome: 'Como escolher um sistema', retrato: 'Duas pessoas da clínica avaliam a tela do computador', areas: null,
+    caminho: 'escolher-sistema', revisto: '2026-12-30', nome: 'Como escolher um sistema', retrato: 'Duas pessoas da clínica avaliam a tela do computador', areas: null,
     titulo: 'Como escolher um sistema para a clínica?',
     busca: 'Como escolher um sistema para clínica: 10 perguntas | Silvea',
     descricao: 'Dez perguntas para fazer a qualquer fornecedor de sistema para clínica, e um jeito de testar em uma semana sem parar o atendimento.',
