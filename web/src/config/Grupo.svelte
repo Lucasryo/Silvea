@@ -23,10 +23,12 @@
   }
   h2 {
     color: var(--tinta);
+    flex: none;
     font-size: 13.5px;
     white-space: nowrap;
   }
   small {
+    min-width: 0;
     font-size: 12.5px;
     font-weight: 400;
   }
@@ -44,6 +46,7 @@
   }
   @media (max-width: 560px) {
     h2 {
+      flex: 0 1 auto;
       white-space: normal;
     }
     small {
