@@ -740,6 +740,9 @@ ${fim('Menos papel, mais gente.', 'A sua clínica pode estar no ar ainda hoje.')
   });
 };
 
+/** O dia da última mudança de um guia: o da leva dele, ou o `revisto` de quem mudou sozinho depois. */
+const mudouEm = (g) => g.revisto ?? (ARTIGOS.includes(g) ? ESCRITO : CONFERIDO);
+
 const paginaGuia = (g) => {
   const onde = `guias/${g.caminho}`;
   const artigo = ARTIGOS.includes(g);
@@ -766,7 +769,7 @@ ${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n       
             <footer>
               ${g.fontes?.length ? `<h2 id="fontes">Fontes</h2>
               <ul>${g.fontes.map(([n, u]) => `<li><a href="${u}" rel="noreferrer" target="_blank">${n}</a></li>`).join('')}</ul>` : ''}
-              <p>Escrito pela Silvea${g.fontes?.length ? ' e conferido nas fontes acima' : ''} em <time datetime="${dia}">${porExtenso(dia)}</time>.${artigo ? ' Os nomes dos exemplos são inventados.' : ''}${g.saude ? ' Esta página trata de registro e organização: avaliação e conduta são de quem atende.' : ''}${!artigo || g.fontes?.length ? ' Regra muda: antes de decidir, confirme com o seu conselho, o seu contador ou um advogado.' : ''}</p>
+              <p>Escrito pela Silvea${g.fontes?.length ? ' e conferido nas fontes acima' : ''} em <time datetime="${dia}">${porExtenso(dia)}</time>${g.revisto ? `, e revisto em <time datetime="${g.revisto}">${porExtenso(g.revisto)}</time>` : ''}.${artigo ? ' Os nomes dos exemplos são inventados.' : ''}${g.saude ? ' Esta página trata de registro e organização: avaliação e conduta são de quem atende.' : ''}${!artigo || g.fontes?.length ? ' Regra muda: antes de decidir, confirme com o seu conselho, o seu contador ou um advogado.' : ''}</p>
             </footer>
           </div>
         </div>
@@ -774,10 +777,10 @@ ${g.partes.map(([t, h]) => `            <h2 id="${ancora(t)}">${t}</h2>\n       
 ${guiasDe(irmas, 'Leia também')}
 ${fim('Comece pela agenda de amanhã.', 'Três telas, o pagamento, e a sua clínica está no ar.')}`;
   return pagina({
-    onde, titulo: g.busca, descricao: g.descricao, classe: artigo ? 'guia-pag artigo' : 'guia-pag', corpo, area: g.area ?? '', guia: dia, migalhas: [['Guias', 'guias'], [g.nome, onde]],
+    onde, titulo: g.busca, descricao: g.descricao, classe: artigo ? 'guia-pag artigo' : 'guia-pag', corpo, area: g.area ?? '', guia: mudouEm(g), migalhas: [['Guias', 'guias'], [g.nome, onde]],
     dados: [{
       '@type': 'Article', '@id': `${inteiro(onde)}#guia`, headline: g.titulo, description: g.descricao, abstract: g.curta, inLanguage: 'pt-BR', image: FIGURA, mainEntityOfPage: { '@id': `${inteiro(onde)}#pagina` },
-      author: QUEM, publisher: QUEM, datePublished: g.saiu ?? dia, dateModified: dia, ...(g.fontes?.length ? { citation: g.fontes.map(([name, url]) => ({ '@type': 'CreativeWork', name, url })) } : {}),
+      author: QUEM, publisher: QUEM, datePublished: g.saiu ?? dia, dateModified: mudouEm(g), ...(g.fontes?.length ? { citation: g.fontes.map(([name, url]) => ({ '@type': 'CreativeWork', name, url })) } : {}),
     }],
   });
 };
@@ -851,7 +854,8 @@ export function paginas(base = '/', vivas = false) {
 
 /** Os arquivos que o robô procura na raiz: o mapa, a permissão e o resumo em texto para quem responde com IA. */
 export function paraRobos(vivas = false) {
-  const mapa = paginas().filter(([c]) => c !== 'nao-achei').map(([c]) => `  <url><loc>${inteiro(c)}</loc><lastmod>${ARTIGOS.some((a) => c === `guias/${a.caminho}`) ? ESCRITO : c.startsWith('guias/') ? CONFERIDO : c === 'termos' ? TERMOS.versao : c === 'privacidade' ? PRIVACIDADE.versao : ATUALIZADO}</lastmod></url>`);
+  const guias = new Map([...GUIAS, ...ARTIGOS].map((g) => [`guias/${g.caminho}`, mudouEm(g)]));
+  const mapa = paginas().filter(([c]) => c !== 'nao-achei').map(([c]) => `  <url><loc>${inteiro(c)}</loc><lastmod>${guias.get(c) ?? (c === 'termos' ? TERMOS.versao : c === 'privacidade' ? PRIVACIDADE.versao : ATUALIZADO)}</lastmod></url>`);
   // Aqui não há HTML para cuidar: o valor entra como está.
   const noTexto = (t) => (vivas ? t.replace(/\{\{([a-z0-9-]+)\|/g, '{{cru:$1|') : semMarca(t));
   const item = (nome, caminho, texto) => `- [${nome}](${inteiro(caminho)}): ${texto}`;

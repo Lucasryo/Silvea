@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GUIAS, RECEITA_SEM_NUMERO } from '../../ferramentas/site-guias.mjs';
+import { ARTIGOS } from '../../ferramentas/site-artigos.mjs';
 import { DESVIOS } from '../../ferramentas/site-desvios.mjs';
 import { PROFISSOES } from '../../ferramentas/site-conteudo.mjs';
 import { SISTEMAS } from '../../ferramentas/site-sistemas.mjs';
@@ -19,6 +20,18 @@ describe('o que a busca e a IA leem no site', () => {
     // Passou disto, a busca corta no meio.
     expect(cabeca.filter((x) => x.t[0]!.length > 62 || x.d[0]!.length > 165 || x.d[0]!.length < 110).map((x) => x.c)).toEqual([]);
     for (const k of ['t', 'd', 'h1'] as const) expect(repetido(cabeca.map((x) => limpo(x[k][0]!)))).toEqual([]);
+  });
+
+  it('guia que mudou sozinho diz o dia novo na página, no dado da busca e no mapa', () => {
+    const revistos = [...GUIAS, ...ARTIGOS].filter((g) => g.revisto);
+    expect(revistos.length).toBeGreaterThan(0);
+    const mapa = paraRobos()['sitemap.xml']!;
+    for (const g of revistos) {
+      const html = TODAS.find(([c]) => c === `guias/${g.caminho}`)![1];
+      expect(mapa).toContain(`/guias/${g.caminho}/</loc><lastmod>${g.revisto}</lastmod>`);
+      expect(html).toContain(`<time datetime="${g.revisto}">`);
+      expect(acha(html, /"dateModified":"(.*?)"/g).filter((d) => d !== g.revisto)).toEqual([]);
+    }
   });
 
   it('todo endereço de dentro existe, e nenhum fala da pasta em que a página é escrita', () => {
