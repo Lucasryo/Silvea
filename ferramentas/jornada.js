@@ -51,7 +51,8 @@ async function parte(nome, faz) {
   await prova(async (p) => {
     // No celular o recado do passo anterior fica por cima do pé: a pessoa fecha e segue.
     const recado = p.pagina.getByRole('button', { name: 'Fechar recado' });
-    await p.pagina.addLocatorHandler(recado, () => recado.click({ force: true }));
+    // Ele pode estar chegando ou saindo na hora do toque: errou, a próxima volta olha de novo; sumiu, não há o que fechar.
+    await p.pagina.addLocatorHandler(recado, () => recado.click({ force: true, timeout: 1000 }).catch(() => {}), { noWaitAfter: true });
     await faz(p);
     const quebrou = [...p.ruim].filter((r) => /^(erro da página|5\d\d )/.test(r));
     assert.deepEqual(quebrou, [], 'a tela ou o servidor quebrou no caminho');

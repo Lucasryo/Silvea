@@ -444,7 +444,8 @@ async fn balcao(t: &Turno, p: &Pessoa, s: &mut Sorte) -> Resultado<()> {
     let Some(valor) = v["preco"].as_i64() else { return Ok(()) };
     t.le(s).await;
     let forma = s.um(&["pix", "credito", "debito", "dinheiro"]).copied();
-    let corpo = json!({ "id": novo_id(), "valor": valor, "forma": forma });
+    // `preco` só vem quando o horário ainda não tem dinheiro nenhum: a tela viu zero.
+    let corpo = json!({ "id": novo_id(), "valor": valor, "forma": forma, "vistos": 0 });
     t.pedidor.pede(p, "receber no balcão", Method::POST, &caminho, Some(&corpo), None).await?;
     Ok(())
 }

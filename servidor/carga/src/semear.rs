@@ -40,8 +40,8 @@ insert into usuarios (clinica_id, id, nome, email, cargo, senha_hash, pin_hash)
          case when n <= {prof} then 'Profissional' when n <= 14 then 'Enfermagem' when n <= 34 then 'Recepcao'
               when n <= 37 then 'Financeiro' else 'Gerencia' end, '{senha}', '{pin}'
   from generate_series(1, {gente}) n;
-insert into profissionais (clinica_id, id, usuario_id, nome, curto, sala_id, ordem)
-  select clinica_atual(), pg_temp.cid({c}, 2, n), pg_temp.cid({c}, 1, n), 'Dra. Pessoa ' || n, 'Dra. ' || n, pg_temp.cid({c}, 3, n), n
+insert into profissionais (clinica_id, id, usuario_id, nome, curto, sala_id, ordem, conselho)
+  select clinica_atual(), pg_temp.cid({c}, 2, n), pg_temp.cid({c}, 1, n), 'Dra. Pessoa ' || n, 'Dra. ' || n, pg_temp.cid({c}, 3, n), n, 'CRM ' || 100000 + n || ' SP'
   from generate_series(1, {prof}) n;
 insert into tipos_atendimento (clinica_id, id, nome, duracao_min, ordem, preco)
   select clinica_atual(), pg_temp.cid({c}, 4, n), (array['Consulta','Retorno','Exame'])[n], 30, n, 15000 + n * 5000 from generate_series(1, 3) n;

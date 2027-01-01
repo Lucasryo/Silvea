@@ -653,7 +653,7 @@ async fn alergia_da_planilha_entra_na_ficha_e_coluna_importante_nao_some(dono: P
 
     let l: Vec<(String, String, bool)> = sqlx::query_as(
         "select p.nome, a.substancia, a.conferida_em is null from alergias a join pacientes p on p.id = a.paciente_id \
-         where a.trazida_de is not null order by 2",
+         where a.trazida_de is not null order by a.substancia collate \"C\"",
     )
     .fetch_all(&b.dono)
     .await
