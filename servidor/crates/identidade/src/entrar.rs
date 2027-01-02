@@ -448,7 +448,9 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     let e: DeQuem = sqlx::query_as(
         "select u.pin_hash is not null as tem_pin, \
                 exists (select 1 from emails_confirmados e where e.usuario_id = u.id and e.email = u.email) as email_confirmado, \
-                case when p.id is not null then nullif(trim(p.conselho), '') is not null end as tem_conselho, \
+                case when p.id is not null then nullif(trim(p.conselho), '') is not null \
+                     when u.cargo = 'Profissional' and not exists (select from profissionais d where d.usuario_id = u.id or d.dona = u.id) then false \
+                end as tem_conselho, \
                 coalesce(f.conselho, p.conselho) as conselho, p.area, \
                 coalesce(c.areas, '{}') as areas, coalesce(c.jeito, 'equipe') as jeito, \
                 exists (select 1 from convenios v where v.ativo) as convenios, \

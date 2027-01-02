@@ -163,6 +163,51 @@ async fn busca_com_letra_dobrada_e_data_de_nascimento(dono: PgPool) {
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn busca_perdoa_uma_letra_e_o_tratamento(dono: PgPool) {
+    let p = palco(dono).await;
+    for nome in [
+        "Olga Coelho",
+        "Caio Bandeira",
+        "Bruno Lessa",
+        "Bruna Lemos",
+        "Donato Lessa",
+        "Joana Coelho",
+        "Rui Seabra",
+    ] {
+        assert_eq!(cria(&p, json!({ "nome": nome })).await.0, StatusCode::CREATED);
+    }
+    for (b, quem) in [
+        ("olga coelo", vec!["Olga Coelho"]),
+        ("coelo", vec!["Joana Coelho", "Nair Coelho", "Olga Coelho"]),
+        ("bandera", vec!["Caio Bandeira"]),
+        ("caio bandera", vec!["Caio Bandeira"]),
+        ("Ogla Coelho", vec!["Olga Coelho"]),
+        ("lesa", vec!["Bruno Lessa", "Donato Lessa"]),
+        ("seu Bruno", vec!["Bruno Lessa"]),
+        ("dona olga", vec!["Olga Coelho"]),
+        ("Dra. Bruna", vec!["Bruna Lemos"]),
+        ("dona", vec!["Donato Lessa"]),
+        ("dona olga coelo", vec!["Olga Coelho"]),
+    ] {
+        assert_eq!(acha(&p, 0, b).await, quem, "{b}");
+    }
+    // Quem se escreve assim vem sozinho, sem os parecidos. Duas palavras erradas, ou nome curto trocado, já é outra pessoa.
+    for (b, quem) in [
+        ("bruno", vec!["Bruno Lessa"]),
+        ("alga coelo", vec![]),
+        ("cato", vec![]),
+        ("rua", vec![]),
+        ("carlos coelho", vec![]),
+    ] {
+        assert_eq!(acha(&p, 0, b).await, quem, "{b}");
+    }
+    assert_eq!(acha(&p, 1, "olga coelo").await, [""; 0], "a vizinha não acha");
+    sqlx::query("insert into pacientes (clinica_id, id, nome) select $1, gen_random_uuid(), 'Zuleica Figueira ' || i from generate_series(1, 40) i")
+        .bind(p.b.casas[0].id).execute(&p.b.dono).await.unwrap();
+    assert_eq!(acha(&p, 0, "zuleika figueira").await.len(), 8, "palpite não enche a tela");
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn paginas_nao_repetem_nem_pulam(dono: PgPool) {
     let p = palco(dono).await;
     sqlx::query("insert into pacientes (clinica_id, id, nome) select $1, gen_random_uuid(), 'Maria Marta ' || chr(65 + i % 7) || i from generate_series(1, 75) i")
@@ -434,6 +479,11 @@ async fn telefone_pede_ddd_e_nao_trava_ficha_antiga(dono: PgPool) {
     for bom in ["(11) 90000-0001", "11 4000-0000", "+351 912 345 678", ""] {
         let (st, r) = cria(&p, json!({ "nome": "Raul Pimenta", "telefone": bom })).await;
         assert_eq!(st, StatusCode::CREATED, "{bom}: {r}");
+    }
+    // O zero da operadora e o 55 do país não são do número: por qualquer caminho, é o mesmo telefone.
+    for t in ["021 98877-6655", "+55 21 98877-6655", "5521988776655"] {
+        let (_, r) = cria(&p, json!({ "nome": "Raul Pimenta", "telefone": t })).await;
+        assert_eq!(r["telefone"], "21988776655", "{t}");
     }
     let casa = &p.b.casas[0];
     sqlx::query("update pacientes set telefone = '90000-0001' where id = $1")

@@ -36,6 +36,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("paciente", "retirou_alergia", "Alergia retirada", Leve, CUIDADO),
     Acao::nova("paciente", "perguntou_alergia", "Pergunta sobre alergia", Leve, CUIDADO),
     Acao::nova("atendimento", "disse_de_outro", "Alergia do texto que não é da pessoa", Leve, ESCREVE),
+    Acao::nova("atendimento", "deixou_fora_da_receita", "Trecho do texto que não é para a receita", Leve, ESCREVE),
+    Acao::nova("paciente", "disse_de_outro", "Alergia do texto que não é da pessoa", Leve, ESCREVE),
     Acao::nova("receita", "criou_receita", "Receita começada", Leve, RECEITA),
     Acao::nova("receita", "apagou_receita", "Rascunho de receita apagado", Leve, RECEITA),
     Acao::nova("receita", "assinou_receita", "Receita assinada", Forte, RECEITA).nao(
@@ -85,6 +87,7 @@ const TABELAS: &[Tabela] = &[
     Tabela::nova("atendimentos", "o atendimento", &[]).frase(do_atendimento),
     Tabela::nova("alergias", "a alergia", &[]).frase(da_alergia),
     Tabela::nova("alergias_de_outro", "a resposta sobre a alergia do texto", &[]).frase(da_resposta),
+    Tabela::nova("trechos_respondidos", "a resposta sobre um trecho do texto", &[]).frase(do_trecho),
     Tabela::nova("receitas", "a receita em rascunho", &[]).frase(da_receita),
     Tabela::nova("arcadas", "a arcada", &[]).frase(da_arcada),
     Tabela::nova(
@@ -144,6 +147,10 @@ fn da_resposta(_: &Linha, _: &Nomes) -> Option<String> {
     Some("A receita volta a perguntar de quem é a alergia escrita no texto.".into())
 }
 
+fn do_trecho(_: &Linha, _: &Nomes) -> Option<String> {
+    Some("A receita volta a perguntar se o trecho do texto é para ela.".into())
+}
+
 fn da_receita(l: &Linha, n: &Nomes) -> Option<String> {
     if l.mudou("paciente_id") {
         return Some(format!(
@@ -189,10 +196,12 @@ const ROTAS: &[(&str, &str, Rota)] = &[
         Sem("Complemento é parte do prontuário e não se apaga. Errou, escreva outro."),
     ),
     ("POST", "/atendimentos/{id}/alergias-de-outro", Passo(&["atendimento.disse_de_outro"])),
+    ("POST", "/atendimentos/{id}/trechos", Passo(&["atendimento.deixou_fora_da_receita"])),
     ("POST", "/atendimentos/{id}/mover", Passo(&["atendimento.mudou_de_paciente"])),
     ("POST", "/atendimentos/{id}/engano", Passo(&["atendimento.marcou_engano"])),
     ("POST", "/pacientes/{id}/alergias", Passo(&["paciente.registrou_alergia"])),
     ("POST", "/pacientes/{id}/alergias/{alergia}/retirar", Passo(&["paciente.retirou_alergia"])),
+    ("POST", "/pacientes/{id}/alergias-de-outro", Passo(&["paciente.disse_de_outro"])),
     ("POST", "/pacientes/{id}/alergias/nenhuma", Passo(&["paciente.perguntou_alergia"])),
     ("PUT", "/frases/{atalho}", Passo(&["frase.gravou"])),
     ("DELETE", "/frases/{atalho}", Passo(&["frase.apagou"])),

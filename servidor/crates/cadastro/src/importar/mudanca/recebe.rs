@@ -47,11 +47,15 @@ struct Lista {
     /// Enquanto não se sabe onde está o cabeçalho, as primeiras linhas esperam.
     espera: Vec<(i32, Vec<String>)>,
     nomes: Option<Vec<String>>,
+    /// O que estava escrito antes do cabeçalho.
+    acima: Vec<String>,
     amostra: Vec<(i32, Vec<String>)>,
     amostra_letras: usize,
     leva: Vec<(i32, Vec<String>)>,
     letras: usize,
     total: i32,
+    /// Em quantas linhas cada coluna tem algo escrito.
+    cheias: Vec<u32>,
     aberta: bool,
 }
 
@@ -102,11 +106,13 @@ impl Recebe<'_> {
                     folha: folha.chars().take(120).collect(),
                     espera: vec![],
                     nomes: None,
+                    acima: vec![],
                     amostra: vec![],
                     amostra_letras: 0,
                     leva: vec![],
                     letras: 0,
                     total: 0,
+                    cheias: vec![],
                     aberta: false,
                 });
                 Ok(())
@@ -264,14 +270,17 @@ impl Recebe<'_> {
             return Ok(());
         }
         let (caminho, folha) = (l.arquivo.clone(), l.folha.clone());
-        let (nomes, amostra) = (l.nomes.unwrap_or_default(), l.amostra);
-        let p: Parecer =
+        let (nomes, amostra, acima) = (l.nomes.unwrap_or_default(), l.amostra, l.acima);
+        let mut p: Parecer =
             tokio::task::spawn_blocking(move || classifica::olha(&caminho, &folha, nomes, &amostra))
                 .await
                 .map_err(|e| Erro::Interno(e.to_string()))?;
+        for (c, n) in p.colunas.iter_mut().zip(&l.cheias) {
+            c.cheias = *n;
+        }
         let mut tx = self.app.tx_da_clinica(self.c.id).await?;
         sqlx::query(
-            "update importacoes set tipo = $2, ordem = $3, certeza = $4, colunas = $5, situacao = 'lida', prova = jsonb_build_object('sistema', $6::text) \
+            "update importacoes set tipo = $2, ordem = $3, certeza = $4, colunas = $5, situacao = 'lida', prova = jsonb_build_object('sistema', $6::text), acima = $7 \
              where id = $1",
         )
         .bind(l.id)
@@ -280,6 +289,7 @@ impl Recebe<'_> {
         .bind(p.certeza)
         .bind(J(&p.colunas))
         .bind(p.sistema)
+        .bind(J(&acima))
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -375,9 +385,14 @@ impl Lista {
         let montado = espera.first().is_some_and(|l| l.0 == 0);
         let i = if montado { Some(0) } else { classifica::cabecalho(&espera) };
         let largura = espera.iter().map(|l| l.1.len()).max().unwrap_or(0);
-        let mut nomes = match i {
-            Some(i) => espera[i].1.clone(),
-            None => (1..=largura).map(|n| format!("Coluna {n}")).collect(),
+        let (mut nomes, sai) = match i {
+            Some(0) if montado => (espera[0].1.clone(), 1),
+            Some(i) => {
+                let c = classifica::nomes(&espera, i);
+                self.acima = c.acima;
+                (c.nomes, c.sai)
+            }
+            None => ((1..=largura).map(|n| format!("Coluna {n}")).collect(), 0),
         };
         while nomes.last().is_some_and(|n| n.trim().is_empty()) && i.is_some() {
             nomes.pop();
@@ -388,7 +403,7 @@ impl Lista {
             }
         }
         self.nomes = Some(nomes);
-        for (n, l) in espera.into_iter().skip(i.map_or(0, |i| i + 1)) {
+        for (n, l) in espera.into_iter().skip(sai) {
             self.poe(n, l);
         }
     }
@@ -399,6 +414,10 @@ impl Lista {
             return;
         }
         self.total += 1;
+        self.cheias.resize(self.cheias.len().max(l.len()), 0);
+        for (n, _) in self.cheias.iter_mut().zip(&l).filter(|(_, v)| !v.is_empty()) {
+            *n += 1;
+        }
         self.letras += peso(&l);
         if self.amostra.len() < AMOSTRA && self.amostra_letras < AMOSTRA_LETRAS {
             let curta = |c: &String| if c.len() > 2000 { c.chars().take(500).collect() } else { c.clone() };
@@ -547,11 +566,13 @@ mod testes {
             folha: String::new(),
             espera: vec![],
             nomes: None,
+            acima: vec![],
             amostra: vec![],
             amostra_letras: 0,
             leva: vec![],
             letras: 0,
             total: 0,
+            cheias: vec![],
             aberta: false,
         };
         for n in 1..3 {

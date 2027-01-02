@@ -419,6 +419,28 @@ async fn a_conta_paga_com_credito_que_tem_recibo_nao_pede_outro(dono: PgPool) {
     assert!(!recibo[i].is_empty(), "{c}");
 }
 
+/// O que voltou inteiro não pede papel, e o que voltou em parte pede só o que ficou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_foi_devolvido_nao_pede_papel(dono: PgPool) {
+    let b = banca(dono).await;
+    mes_cheio(&b, 0).await;
+    let antes = sem_papel(&b).await;
+    roda(
+        &b,
+        0,
+        "with l as (insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, \
+             confirmado_por, paciente_id, criado_por) \
+           select $1, gen_random_uuid(), 'entrada', 'confirmado', 'Consulta', 'atendimentos', v, 'pix', '2026-11-18', '2026-11-18', '2026-11-18 12:00-03', $3, $2, $3 \
+           from (values (30000), (40000)) x(v) where $4::uuid is not null returning *) \
+         insert into lancamentos (clinica_id, id, tipo, situacao, descricao, categoria, valor, forma, vence_em, dia, confirmado_em, \
+             confirmado_por, paciente_id, criado_por, estorno_de) \
+         select clinica_id, gen_random_uuid(), 'saida', 'confirmado', 'Devolução', categoria, 30000, forma, dia, dia, confirmado_em, confirmado_por, \
+             paciente_id, criado_por, id from l",
+    )
+    .await;
+    assert_eq!(sem_papel(&b).await, (antes.0 + 1, antes.1 + 10_000));
+}
+
 async fn sem_papel(b: &Banca) -> (i64, i64) {
     let (_, v) = b.pede(0, Cargo::Gerencia, "GET", &format!("/contador?mes={MES}"), None).await;
     let f = v["falta"].as_array().unwrap().iter().find(|f| f["id"] == "sem_papel").unwrap();

@@ -7,6 +7,7 @@ use serde::Serialize;
 use crate::{
     avisos::{Item, Jeito},
     catalogo::Folha,
+    cobre::Texto,
     farmacia,
     gramatica::{self, CONTAVEIS, Lido},
     papel,
@@ -162,8 +163,13 @@ pub fn soltos(itens: &[Item], texto: &str) -> Vec<usize> {
     if itens.iter().all(|i| i.trecho.is_empty()) {
         return vec![];
     }
-    let texto = corrido(texto);
-    let solto = |i: &Item| !i.trecho.is_empty() && !esta_em(&corrido(&i.trecho), &texto);
+    let (cortado, texto) = (Texto::novo(texto, None), corrido(texto));
+    // O pedaço cortado por aqui começa e acaba num corte, e não numa frase inteira. Nos dois casos, o que se escreveu
+    // depois e é do mesmo remédio solta o item: "Suspender se…" não some do papel calado.
+    let solto = |i: &Item| {
+        let t = corrido(&i.trecho);
+        !t.is_empty() && !cortado.preso(&i.trecho) && (!esta_em(&t, &texto) || cortado.mais_que(&i.trecho))
+    };
     itens.iter().enumerate().filter(|(_, i)| solto(i)).map(|(n, _)| n).collect()
 }
 

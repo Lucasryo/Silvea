@@ -20,6 +20,17 @@ use crate::{
 
 /// Letras da justificativa para assinar com alergia registrada.
 pub const JUSTIFICATIVA: usize = 10;
+/// Letras diferentes na justificativa: "aaaaaaaaaa" não é motivo nenhum.
+const JUSTIFICATIVA_LETRAS: usize = 4;
+
+/// A justificativa diz alguma coisa: letras bastantes, e nem todas iguais.
+fn vale_justificativa(j: &str) -> bool {
+    let letras: Vec<char> = limpa(j).chars().filter(|c| c.is_alphanumeric()).collect();
+    let mut diferentes: Vec<char> = letras.clone();
+    diferentes.sort_unstable();
+    diferentes.dedup();
+    letras.len() >= JUSTIFICATIVA && diferentes.len() >= JUSTIFICATIVA_LETRAS
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -476,6 +487,9 @@ pub(crate) const APELIDOS: &[(&str, &[&str])] = &[
 #[rustfmt::skip]
 pub(crate) const ABREVIADOS: &[(&str, &[&str])] = &[
     ("amoxi", &["amoxicilina"]), ("amox", &["amoxicilina"]), ("amoxiclav", &["amoxicilina", "clavulanato"]),
+    ("smx", &["sulfametoxazol"]), ("smz", &["sulfametoxazol"]), ("smx tmp", &["sulfametoxazol", "trimetoprima"]),
+    ("tmp", &["trimetoprima"]), ("sulfametoxazoltrimetoprima", &["sulfametoxazol", "trimetoprima"]),
+    ("cotrimoxazol", &["sulfametoxazol", "trimetoprima"]), ("sulfatrim", &["sulfametoxazol", "trimetoprima"]),
     ("clav", &["clavulanato"]), ("clavulanato", &["clavulanato"]), ("clavulanico", &["clavulanato"]), ("azitro", &["azitromicina"]), ("claritro", &["claritromicina"]), ("eritro", &["eritromicina"]),
     ("clinda", &["clindamicina"]), ("doxi", &["doxiciclina"]), ("cefa", &["cefalexina"]), ("cefalex", &["cefalexina"]),
     ("ceftri", &["ceftriaxona"]), ("benza", &["benzilpenicilina"]), ("norflox", &["norfloxacino"]),
@@ -639,6 +653,27 @@ pub(crate) fn leva_de(i: &Item, c: &Catalogo) -> BTreeSet<String> {
 pub(crate) fn mesma_alergia(dita: &str, ficha: &str, c: &Catalogo) -> bool {
     let (d, f) = (le(dita, c).diz, le(ficha, c).diz);
     !d.is_disjoint(&f) || FAMILIAS.iter().any(|x| x.dita(&f) && x.tem(&d))
+}
+
+/// Só as palavras que são nome de remédio ou de coisa que dá alergia. O resto pode ser conversa, e não sai daqui.
+pub(crate) fn so_o_nome(dita: &str, c: &Catalogo) -> Option<String> {
+    let sabe = |w: &str| {
+        e_nome(w, c)
+            || e_nome(singular(w), c)
+            || NAO_E_REMEDIO.contains(&w)
+            || NAO_E_REMEDIO.contains(&singular(w))
+    };
+    let l: Vec<&str> = dita
+        .split(|c: char| !c.is_alphanumeric() && c != '-')
+        .filter(|w| {
+            let w = limpa(w);
+            sabe(&w) && !crate::relido::QUIETAS.contains(&w.as_str())
+        })
+        .collect();
+    if !l.is_empty() {
+        return Some(com_maiuscula(&l.join(" ")));
+    }
+    palavras(dita).iter().find_map(|w| marcas::parece(singular(w))).map(|n| com_maiuscula(n[0]))
 }
 
 /// Nada nela é de remédio: comida, bicho, poeira, ou "nega alergias".
@@ -1043,9 +1078,12 @@ pub fn nao_reconhecidos(alergias: &[Alergia], itens: &[Item], catalogo: &Catalog
             lista.push(olhada(format!("nome:{}", r.chave), n, Tipo::Ritmo, texto, false));
         }
         if !da_ficha.is_empty() && r.parece.is_empty() {
+            // A confirmação diz com o que não deu para comparar: sem isso, quem assina não sabe o que conferir.
+            let quais: Vec<String> = da_ficha.iter().map(|a| a.substancia.to_lowercase()).take(3).collect();
             let texto = format!(
-                "{}: não reconheço este nome e não consigo comparar com as alergias da ficha.",
-                i.nome
+                "{}: não reconheço este nome e não consigo comparar com a alergia a {} da ficha. Confira você.",
+                i.nome,
+                quais.join(", ")
             );
             lista.push(olhada(format!("nao_comparo:{}", r.chave), n, Tipo::Alergia, texto, false));
         }
@@ -1280,7 +1318,7 @@ pub fn confere(avisos: &mut [Aviso], cientes: &[Ciente]) -> Resposta<()> {
         if j.is_some_and(|j| j.contains('\0') || j.chars().count() > 500) {
             return Err(Erro::invalido("texto_longo", "A justificativa passou de 500 letras."));
         }
-        if a.trava && j.map_or(0, |j| j.chars().filter(|c| c.is_alphanumeric()).count()) < JUSTIFICATIVA {
+        if a.trava && !j.is_some_and(vale_justificativa) {
             let m = if a.tipo == Tipo::Alergia {
                 "O paciente tem alergia registrada. Troque o remédio ou escreva por que vai manter."
             } else {
@@ -1311,6 +1349,24 @@ pub(crate) mod testes {
     }
     fn certeza(a: &str, i: Item) -> Option<Certeza> {
         avisos(&[alergia(a)], &[], &[i], &exemplo(), true).first().map(|a| a.certeza)
+    }
+
+    /// A sigla e o nome de marca cruzam a família como o nome inteiro: quem escreve com pressa também é conferido.
+    #[test]
+    fn a_sigla_e_a_marca_chegam_na_familia() {
+        for (ficha, nome) in [
+            ("Sulfa", "SMX-TMP 800/160"),
+            ("Sulfa", "SMX/TMP"),
+            ("Sulfa", "Cotrimoxazol 480 mg"),
+            ("Sulfametoxazol", "Bactrim F"),
+            ("Penicilina", "Amoxi-clav 875 mg"),
+            ("Penicilina", "Amoxi 500"),
+            ("Penicilina", "Clavulin BD"),
+            ("Dipirona", "Dipi 1 g"),
+        ] {
+            let l = avisos(&[alergia(ficha)], &[], &[mao(nome)], &de_verdade(), false);
+            assert!(l.iter().any(|a| a.trava && a.tipo == Tipo::Alergia), "{ficha} com {nome}: {l:?}");
+        }
     }
 
     #[test]

@@ -24,13 +24,15 @@ use crate::{
     atendimentos::id_repetido,
     avisos::{self, Alergia, Aviso, Ciente, Item, Uso, alergias_de, usos_de},
     catalogo::{self, Catalogo},
-    cuidado, dentro,
+    cobre, cuidado, dentro,
     jeito::{self, Falta},
     leitura, marcas,
     papel::{self, FolhaDaReceita, Partes, Quando},
+    passado::Passado,
     relido::{self, Escrito, Relido, Sabido, escrito},
     resumo::{self, Dono},
     texto::aceita,
+    trechos,
 };
 
 /// Colunas da receita `r`, com o que a regra dos avisos precisa quando ainda é rascunho. `$1` é o fuso.
@@ -134,6 +136,9 @@ pub struct Receita {
     /// Só no rascunho: itens cuja frase mudou ou sumiu da evolução.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     soltos: Vec<usize>,
+    /// Só no rascunho: itens em que o papel diz outra coisa que o pedaço do texto de onde vieram. A janela do PIN mostra os dois.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    diferem: Vec<usize>,
     /// Só na resposta de assinar: por que saiu para assinar à mão mesmo havendo certificado.
     #[serde(skip_serializing_if = "Option::is_none")]
     aviso_certificado: Option<&'static str>,
@@ -179,7 +184,6 @@ impl Regra {
             lista.extend(avisos::nao_reconhecidos(alergias, &l.itens, &self.catalogo));
             lista.extend(avisos::posologia(&l.itens, &self.catalogo));
             lista.extend(dentro::duvidas(&l.itens, &self.catalogo));
-            lista.extend(self.relido(l).pergunta());
         }
         lista
     }
@@ -202,6 +206,26 @@ impl Regra {
 }
 
 impl Linha {
+    /// O que os outros textos da pessoa dizem de alergia. Prescrição de cuidado não leva remédio.
+    async fn passado(
+        &self,
+        tx: &mut Tx,
+        s: &Sessao,
+        regra: &Regra,
+        outra: &areas::DeOutra,
+    ) -> Resposta<Passado> {
+        if self.cuidado {
+            return Ok(Passado::default());
+        }
+        Passado::le(tx, s, &regra.catalogo, self.paciente_id, self.atendimento_id, outra).await
+    }
+    /// Nenhum pedaço do texto da consulta que fala de remédio está sem resposta.
+    async fn responde_ao_texto(&self, tx: &mut Tx, regra: &Regra) -> Resposta<()> {
+        match self.atendimento_id.filter(|_| !self.cuidado) {
+            Some(t) => trechos::confere(tx, t, &regra.catalogo).await,
+            None => Ok(()),
+        }
+    }
     /// Rascunho de antes ganha o jeito dele ao ser lido: a tela e o papel saem da mesma frase.
     fn assentada(mut self) -> Self {
         if self.situacao == "rascunho" && !self.cuidado {
@@ -229,10 +253,15 @@ impl Receita {
             Some(r) if l.situacao == "rascunho" => (r.avisos(&l), r.falta_tipo(&l)),
             _ => (l.avisos_vistos.0, vec![]),
         };
+        let mut diferem = vec![];
         if !l.cuidado {
+            if l.situacao == "rascunho" {
+                diferem = (0..l.itens.len()).filter(|n| cobre::difere(&l.itens[*n])).collect();
+            }
             papel::frases(&mut l.itens);
         }
         Self {
+            diferem,
             faltas,
             desconhecidos,
             soltos,
@@ -646,6 +675,7 @@ fn paciente_de(l: &Linha) -> &str {
 fn confere(
     l: &Linha,
     regra: &Regra,
+    passado: &Passado,
     profissional: Uuid,
     versao: i32,
     cientes: &[Ciente],
@@ -675,7 +705,7 @@ fn confere(
             None => Ok(vec![]),
         };
     }
-    if let Some(e) = regra.relido(l).trava(paciente_de(l)) {
+    if let Some(e) = regra.relido(l).trava(paciente_de(l)).or_else(|| passado.trava(paciente_de(l))) {
         return Err(e);
     }
     if let Some(n) = l.soltos().first() {
@@ -711,7 +741,10 @@ pub async fn assina_com(
     if l.cuidado != cuidado {
         return Err(nao_receita("Sua profissão de agora"));
     }
-    confere(&l, &regra, profissional, versao, cientes)?;
+    let outra = areas::de_outra(&mut tx, s).await?;
+    let passado = l.passado(&mut tx, s, &regra, &outra).await?;
+    confere(&l, &regra, &passado, profissional, versao, cientes)?;
+    l.responde_ao_texto(&mut tx, &regra).await?;
     areas::exige_registro(&mut tx, profissional).await?;
     let partes = Partes::busca(&mut tx, app, s, l.paciente_id, profissional).await?;
     tx.commit().await?;
@@ -732,7 +765,9 @@ pub async fn assina_com(
     .execute(&mut *tx)
     .await?;
     let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
-    let vistos = confere(&l, &regra, profissional, versao, cientes)?;
+    let passado = l.passado(&mut tx, s, &regra, &outra).await?;
+    let vistos = confere(&l, &regra, &passado, profissional, versao, cientes)?;
+    l.responde_ao_texto(&mut tx, &regra).await?;
     let json = |r: Result<Value, serde_json::Error>| r.map_err(|e| Erro::Interno(e.to_string()));
     let (itens, avisos) = (json(serde_json::to_value(&l.itens.0))?, json(serde_json::to_value(&vistos))?);
     let dono = Dono { clinica: s.clinica.id, id, paciente: l.paciente_id, profissional, quando };

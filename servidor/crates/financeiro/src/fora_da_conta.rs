@@ -60,7 +60,7 @@ macro_rules! fora {
              and c.inicio >= (($2::date - interval '11 months') at time zone $1) \
              and c.inicio < (($2::date + interval '1 month') at time zone $1) \
              and not exists (select 1 from producao o where o.compromisso_id = c.id and (o.situacao <> 'cancelado' \
-               or coalesce(o.explicacao, '') not in ('Desfeito', 'O atendimento foi reaberto'))) \
+               or coalesce(o.explicacao, '') not in ('Desfeito', 'O atendimento foi reaberto', 'O atendimento mudou'))) \
              and not exists (select 1 from atendimentos a where a.compromisso_id = c.id and a.enganado_em is not null)), \
          fora as (select v.id, v.inicio, v.dia, v.paciente, v.servico, v.profissional, \
              case when v.de_convenio then 'convenio' else 'conta' end as porque, \

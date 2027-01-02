@@ -306,3 +306,64 @@ async fn dar_registro_a_alguem_pede_pin_e_motivo_e_avisa_quem_atende(dono: PgPoo
         .unwrap();
     assert_eq!(b.pede(0, G, "PATCH", &rota, Some(json!({ "versao": 4, "numero": "445566" }))).await.0, S::OK);
 }
+
+/// A médica convidada sem registro põe o dela ao entrar, e a agenda nasce junto. Só para si, só na primeira vez.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_foi_convidado_poe_o_proprio_registro(dono: PgPool) {
+    let b = banca(dono).await;
+    let c = &b.casas[0];
+    // A enfermagem da banca não tem ficha: com o cargo de quem atende, é a convidada.
+    let sonia = c.pessoas[&E].id;
+    sqlx::query("update usuarios set cargo = 'Profissional', nome = 'dra Sônia Melo' where id = $1")
+        .bind(sonia)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    sqlx::query("insert into horarios_clinica (clinica_id, dia, de_min, ate_min) values ($1, 1, 480, 1080)")
+        .bind(c.id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    let diz = |n: &str| Some(json!({ "conselho": "CRM", "numero": n, "uf": "PE" }));
+    let invalido = (S::UNPROCESSABLE_ENTITY, "registro_invalido".to_owned());
+    for torto in ["12O456", "12345O", "123456789"] {
+        assert_eq!(erro(&b, E, "POST", "/meu-registro", diz(torto)).await, invalido, "{torto}");
+    }
+    let (st, v) = b.pede(0, E, "POST", "/meu-registro", diz("21345")).await;
+    assert_eq!(
+        (st, &v["nome"], &v["curto"], &v["conselho"], &v["usuario"]["id"]),
+        (S::CREATED, &json!("dra Sônia Melo"), &json!("dra Sônia"), &json!("CRM 21345 PE"), &json!(sonia)),
+        "{v}"
+    );
+    assert_eq!(v["expediente"], json!([{ "dia": 1, "de_min": 480, "ate_min": 1080 }]));
+    let ja = (S::CONFLICT, "pessoa_ja_atende".to_owned());
+    assert_eq!(erro(&b, E, "POST", "/meu-registro", diz("99887")).await, ja);
+    // Nem quem já atende, nem quem perdeu a ficha por decisão de quem cuida da equipe.
+    assert_eq!(erro(&b, P, "POST", "/meu-registro", diz("99887")).await, ja);
+    sqlx::query("update profissionais set usuario_id = null, ativo = false where usuario_id = $1")
+        .bind(sonia)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(erro(&b, E, "POST", "/meu-registro", diz("99887")).await, ja);
+    // Quem não atende não vira quem atende por aqui, nem a gerência, que pede PIN e motivo no caminho dela.
+    for q in [R, F, G] {
+        assert_eq!(b.pede(0, q, "POST", "/meu-registro", diz("99887")).await.0, S::FORBIDDEN, "{q:?}");
+    }
+    // A vizinha só grava na própria casa, e nada do que foi dito aqui aparece lá.
+    let la = b.casas[1].pessoas[&E].id;
+    sqlx::query("update usuarios set cargo = 'Profissional' where id = $1")
+        .bind(la)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(b.pede(1, E, "POST", "/meu-registro", diz("21345")).await.0, S::CREATED);
+    let quantas = |casa: Uuid| {
+        sqlx::query_scalar::<_, i64>("select count(*) from profissionais where clinica_id = $1")
+            .bind(casa)
+            .fetch_one(&b.dono)
+    };
+    assert_eq!((quantas(c.id).await.unwrap(), quantas(b.casas[1].id).await.unwrap()), (2, 2));
+    let l = b.pede(1, G, "GET", "/profissionais", None).await.1;
+    assert!(!l.to_string().contains("Sônia"), "{l}");
+}

@@ -4,6 +4,8 @@
 use ::planilha::Numerada;
 
 use super::{
+    super::aberto::nome_e_sobrenome,
+    super::cabecalho::{Cabecalho, monta},
     super::entende::{Achada, acha_colunas, conhecidas, dia_e_hora, hora, limpo, parece, tem_dado},
     tipos::{ORDEM, campos},
 };
@@ -96,7 +98,15 @@ pub fn cabecalho(primeiras: &[(i32, Vec<String>)]) -> Option<usize> {
         return Some(i);
     }
     let primeira = &primeiras.first()?.1;
-    (conta(primeira) > 0 || !tem_dado(primeira)).then_some(0)
+    // Lista sem cabeçalho: a primeira linha já é alguém.
+    let e_gente = primeira.iter().any(|v| nome_e_sobrenome(v));
+    (conta(primeira) > 0 || !tem_dado(primeira) && !e_gente).then_some(0)
+}
+
+/// Os nomes das colunas, com o de cima quando o cabeçalho tem duas linhas.
+pub fn nomes(primeiras: &[(i32, Vec<String>)], onde: usize) -> Cabecalho {
+    let todos: Vec<_> = ORDEM.iter().flat_map(|t| campos(t.0)).collect();
+    monta(primeiras, onde, &|l| conhecidas(&todos, l))
 }
 
 /// Só a última parte do caminho, sem a extensão: `Arquivo 1/PACIENTE_evolucao.csv` é `paciente evolucao`.

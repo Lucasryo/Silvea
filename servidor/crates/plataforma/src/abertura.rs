@@ -641,6 +641,9 @@ fn confere_registro(area: &AreaDaSaude, r: Option<&Registro>) -> Resposta<Option
     let conselho = r.conselho.trim().to_uppercase();
     let numero: String = r.numero.trim().to_uppercase().chars().filter(|c| !c.is_whitespace()).collect();
     let uf = r.uf.trim().to_uppercase();
+    if registros::tem_letra_no_lugar(&numero) {
+        return Err(Erro::invalido("registro_invalido", registros::LETRA_NO_LUGAR));
+    }
     let certo = area.conselho.contains(&conselho.as_str())
         && (1..=20).contains(&numero.len())
         && numero
@@ -653,24 +656,16 @@ fn confere_registro(area: &AreaDaSaude, r: Option<&Registro>) -> Resposta<Option
 
 /// Só os números, com um DDD que existe, sem o 55 e sem o zero.
 fn telefone_de(t: &str) -> Resposta<String> {
-    if registros::telefone_certo(t) {
-        let n: String = t.chars().filter(char::is_ascii_digit).collect();
-        let n = if n.len() > 11 { n.strip_prefix("55").unwrap_or(&n) } else { &n };
-        Ok(n.strip_prefix('0').unwrap_or(n).to_owned())
-    } else {
-        Err(Erro::invalido("telefone_invalido", "Confira o telefone: o DDD e o número."))
-    }
+    registros::telefone_lido(t)
+        .ok_or_else(|| Erro::invalido("telefone_invalido", "Confira o telefone: o DDD e o número."))
 }
 
 fn linha_unica(t: &str) -> String {
     t.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `Dra. Marina Falcão` vira `Dra. Marina`.
 fn curto(nome: &str) -> String {
-    let p: Vec<&str> = nome.split(' ').collect();
-    let n = if p.first().is_some_and(|t| t.ends_with('.')) { 2 } else { 1 };
-    p.into_iter().take(n).collect::<Vec<_>>().join(" ").chars().take(40).collect()
+    registros::nome_curto(nome).chars().take(40).collect()
 }
 
 /// Quem já abriu e perdeu a resposta recebe outro bilhete, enquanto ninguém entrou.
@@ -914,10 +909,7 @@ pub async fn pede(
     let clinica = medido(&linha_unica(&p.clinica), 2, 80, "Nome da clínica")?;
     let area = areas::acha(&p.area)
         .ok_or_else(|| Erro::invalido("area_desconhecida", "Escolha a sua profissão."))?;
-    let telefone: String = p.telefone.chars().filter(char::is_ascii_digit).collect();
-    if !(10..=13).contains(&telefone.len()) {
-        return Err(Erro::invalido("telefone_invalido", "Escreva o telefone com DDD."));
-    }
+    let telefone = telefone_de(&p.telefone)?;
     let mut tx = casa.tx().await?;
     let v = visita(&mut tx, &p.visita, true).await?;
     if v.pediu {

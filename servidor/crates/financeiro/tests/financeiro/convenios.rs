@@ -819,6 +819,70 @@ async fn o_que_veio_curto_e_voltou_chega_a_quem_atendeu(dono: PgPool) {
     assert_eq!(b.uma_glosa().await["situacao"], "aberta");
 }
 
+/// O que volta de uma recusa também vem com imposto retido: a recusa fecha inteira, no caixa cai o líquido, e a parte de quem
+/// atendeu é sobre o que o convênio reconheceu.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn recusa_recuperada_com_imposto_retido(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(Some("Cedro Saúde")).await;
+    p.regra(json!({ "valor": 5000 })).await;
+    let id = b.acaba().await["id"].clone();
+    p.certo(Gerencia, "POST", &b.r("/receber"), json!({ "linhas": [{ "id": id, "pago": 30_000 }] })).await;
+    assert!(p.fecha(&p.mes(), &json!(15_000)).await.0.is_success());
+    let g = b.uma_glosa().await;
+    let r = rota("/glosas/{}", &g);
+    let volta = |g: &Value, retido: i64| json!({ "versao": g["versao"], "acao": "recuperar", "valor": 10_000, "retidos": [{ "nome": "IRRF", "valor": retido }] });
+    assert_eq!(p.erro(Gerencia, "PATCH", &r, volta(&g, 0)).await, e(422, "retido_invalido"));
+    assert_eq!(p.erro(Gerencia, "PATCH", &r, volta(&g, 10_000)).await, e(422, "retido_maior"));
+    p.b.vai_e_volta(Gerencia, "PATCH", &r, volta(&g, 615)).await;
+    let g = p.certo(Gerencia, "PATCH", &r, volta(&b.uma_glosa().await, 615)).await;
+    assert_eq!((&g["situacao"], &g["recuperado"]), (&json!("recuperada"), &json!(10_000)), "{g}");
+    assert_eq!(
+        p.conta("select sum(case tipo when 'entrada' then valor else -valor end)::bigint from lancamentos where situacao = 'confirmado'").await,
+        39_385,
+        "no banco cai o líquido"
+    );
+    assert_eq!(
+        p.conta("select sum(valor)::bigint from lancamentos where situacao = 'confirmado' and tipo = 'saida' and categoria = 'impostos'")
+            .await,
+        615
+    );
+    assert_eq!(p.repasses(&p.outro_mes()).await["total"], 5_000);
+}
+
+/// Recebimento do convênio cancelado depois do repasse: as guias voltam para a lista, recebem de novo, e a parte de quem
+/// atendeu também. Reabrir o mês não muda a conta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn guia_paga_repassada_e_cancelada_volta_para_a_lista(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(Some("Cedro Saúde")).await;
+    p.regra(json!({ "valor": 5000 })).await;
+    let id = b.acaba().await["id"].clone();
+    let recebe = json!({ "linhas": [{ "id": id, "pago": 40_000 }] });
+    let pago = p.certo(Gerencia, "POST", &b.r("/receber"), recebe.clone()).await;
+    assert!(p.fecha(&p.mes(), &json!(20_000)).await.0.is_success());
+    let versao = p.conta("select versao::bigint from lancamentos where situacao = 'confirmado'").await;
+    let corpo = json!({ "versao": versao, "motivo": "Depósito de outro", "pin": apoio::PIN });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/cancelar", &pago), corpo).await;
+    assert_eq!(
+        (&b.cedro().await["feito"]["n"], &p.repasses(&p.outro_mes()).await["total"]),
+        (&json!(1), &json!(-20_000))
+    );
+    p.certo(Gerencia, "POST", &b.r("/receber"), recebe).await;
+    assert_eq!(
+        p.repasses(&p.outro_mes()).await["total"],
+        0,
+        "voltou e entrou de novo: a soma é uma parte só"
+    );
+    let reabre = json!({ "mes": p.mes(), "pin": apoio::PIN, "motivo": "Faltou um atendimento" });
+    p.certo(Financeiro, "POST", "/repasses/reabrir", reabre).await;
+    let soma = p.repasses(&p.mes()).await["total"].as_i64().unwrap()
+        + p.repasses(&p.outro_mes()).await["total"].as_i64().unwrap();
+    assert_eq!(soma, 20_000);
+}
+
 /// O convênio pagou o resto depois de o mês da pessoa fechar. O repasse fechado não muda, mas o convênio pagou tudo, e a tela
 /// dele diz isso. A parte de quem atendeu arredonda, não corta.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

@@ -11,8 +11,9 @@ use uuid::Uuid;
 
 use super::{
     super::{
+        aberto::{Assunto, Volta, papel_de_balcao, tem_a_forma},
         entende::{Achada, limpo},
-        trabalho::{sem_titulo, so_de_animal},
+        trabalho::{convenios_da_casa, sem_titulo, so_de_animal},
     },
     anda::{Mudanca, Parte, contas},
     linha::{Lida, Liga, Lista},
@@ -65,9 +66,11 @@ pub async fn lote(tx: &mut Tx, c: &Clinica, m: &Mudanca, p: &Parte) -> Resposta<
         let agora: PrimitiveDateTime =
             sqlx::query_scalar("select now() at time zone $1").bind(&c.fuso).fetch_one(&mut **tx).await?;
         let (tipo, colunas, nome) = (p.tipo.clone(), p.colunas.clone(), p.arquivo.clone());
+        let convenios = convenios_da_casa(tx).await?;
+        let animais = so_de_animal(tx).await?;
         // Quinhentas evoluções compridas levam tempo de processador: fora das linhas que atendem pedidos.
         let lidas: Vec<(i32, Lida)> = tokio::task::spawn_blocking(move || {
-            let lista = Lista::nova(&tipo, colunas, &nome);
+            let lista = Lista::nova(&tipo, colunas, &nome).com_convenios(convenios).de_animais(animais);
             l.into_iter().map(|(n, J(celulas))| (n, lista.le(&celulas, agora))).collect()
         })
         .await
@@ -363,7 +366,10 @@ fn financeiro(pessoas: &Pessoas, lidas: Vec<(i32, Lida)>) -> Vec<Sai> {
                 None => None,
             };
             if id.is_none() && !l.sobra.is_empty() {
-                avisos.push("Parte da descrição não coube: a linha original fica nesta lista.".into());
+                avisos.push(
+                    "Parte do que estava escrito não vai para o caixa: a linha original fica nesta lista."
+                        .into(),
+                );
             }
             let marca = l.dados.remove("chave").and_then(|c| c.as_str().and_then(|c| c.parse().ok()));
             if let Some(n) = &l.liga.nome {
@@ -413,10 +419,12 @@ async fn arquivos(tx: &mut Tx, m: &Mudanca, l: Vec<(i32, J<Vec<String>>)>) -> Re
 /// Na dúvida o PDF é exame, que só abre quem vê o prontuário. Papel de balcão é o que diz que é.
 fn tipo_do_arquivo(caminho: &str) -> &'static str {
     let l = limpo(caminho);
+    // O título do arquivo vem do nome dele, e a recepção lê o dos papéis de balcão.
+    let nome = caminho.rsplit(['/', '\\']).next().unwrap_or(caminho);
     let tem = |p: &[&str]| l.split(' ').any(|x| p.iter().any(|p| x.starts_with(p)));
     if tem(&["laudo"]) {
         "laudo"
-    } else if tem(&["rg", "cnh", "carteir", "comprovante", "contrato", "autorizac", "boleto", "recibo"]) {
+    } else if papel_de_balcao(nome) {
         "documento"
     } else if l.ends_with("pdf") || tem(&["exame", "raio", "resultado"]) {
         "exame"
@@ -591,9 +599,9 @@ async fn agenda(
                 let mut s = Sai::erro(
                     n,
                     if x.is_empty() {
-                        "Não diz quem atende.".into()
+                        "Não diz quem atende.".to_owned()
                     } else {
-                        format!("Diga quem é \"{x}\" na equipe.")
+                        "Diga quem é, na equipe, quem atendia este horário.".to_owned()
                     },
                     None,
                     nome.as_deref(),
@@ -610,16 +618,30 @@ async fn agenda(
         let mut nota = texto("nota").unwrap_or_default();
         let mut acrescenta = |t: String| nota = if nota.is_empty() { t } else { format!("{nota}\n{t}") };
         if let Some(a) = antigo_quem.filter(|_| !certo) {
-            avisos.push(format!("Era de {a} no sistema antigo."));
-            acrescenta(format!("No sistema antigo era de {a}."));
+            // A nota do horário é lida no balcão: só vai para ela o que se prova nome de gente ou de serviço.
+            if tem_a_forma(Assunto::Gente, &a, &Volta::default()) {
+                avisos.push(format!("Era de {a} no sistema antigo."));
+                acrescenta(format!("No sistema antigo era de {a}."));
+            } else {
+                avisos.push("Quem atendia no sistema antigo não está na equipe.".into());
+                l.sobra.push(("Quem atendia".into(), a));
+            }
         }
         if let Some(a) = antigo_tipo.filter(|_| !mesmo) {
-            avisos.push(format!("\"{a}\" não está nos tipos da clínica."));
-            acrescenta(format!("No sistema antigo: {a}."));
+            if tem_a_forma(Assunto::Servico, &a, &Volta::default()) {
+                avisos.push(format!("\"{a}\" não está nos tipos da clínica."));
+                acrescenta(format!("No sistema antigo: {a}."));
+            } else {
+                avisos.push("O tipo de atendimento não está entre os da clínica.".into());
+                l.sobra.push(("Tipo de atendimento".into(), a.clone()));
+            }
             l.dados.insert("sem_tipo".into(), json!(a));
         }
         if !nota.is_empty() {
             l.dados.insert("nota".into(), json!(nota.chars().take(500).collect::<String>()));
+            if nota.chars().count() > 500 {
+                l.sobra.push(("Observação".into(), nota));
+            }
         }
         l.dados.entry("duracao").or_insert(json!(dura));
         l.dados.insert("paciente".into(), json!(quem.1));

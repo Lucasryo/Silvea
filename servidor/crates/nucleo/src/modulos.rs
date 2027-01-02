@@ -113,7 +113,7 @@ pub const MODULOS: &[Modulo] = &[
     m("base", "permissoes", "Permissões e auditoria", "Quem pode o quê e quem fez o quê.", Fixo, None),
     m("base", "repasses", "Repasses", "O que cada profissional tem a receber, linha a linha.", Ligado, None),
     m("base", "whatsapp", "WhatsApp da clínica", "Confirmações e avisos saem do número da clínica.", Ligado, None),
-    m("base", "recados", "Equipe e recados", "Conversas, tarefas e passagem do dia.", Ligado, None),
+    m("base", "recados", "Equipe e recados", "Conversas, tarefas e troca de turno.", Ligado, None),
     m("base", "rotinas", "Rotinas", "O trabalho repetido anda sozinho, com freio. Antes de ligar, mostra o que teria feito no passado.", Ligado, None),
     m("base", "estoque", "Estoque", "Entrada, saída, lote e validade.", Ligado, None),
     m("agenda", "previsao_falta", "Risco de falta", "Mostra quem costuma faltar para a recepção ligar antes.", Teste, Some("whatsapp")),

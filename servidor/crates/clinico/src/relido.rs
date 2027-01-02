@@ -20,14 +20,16 @@ use uuid::Uuid;
 
 use crate::{
     avisos::{
-        Alergia, Aviso, Item, Tipo, Uso, alergias_de, com_maiuscula, correndo, leva_de, mesma_alergia,
-        nao_e_remedio, olhada, so_familia, usos_de,
+        Alergia, Item, Uso, alergias_de, com_maiuscula, correndo, leva_de, mesma_alergia, nao_e_remedio,
+        so_familia, usos_de,
     },
     catalogo::{self, Catalogo},
     dentro::{
         Pedaco, Sei, de, de_comida, e_dele, liga, manda_tomar, nome_em, parece_nome, pedacos, quase_nome,
         solto, tem_peso, tem_vez,
     },
+    escrita::{self, Achada},
+    estranha::estranha,
     jeito, leitura, marcas,
     texto::{aceita, palavras},
 };
@@ -40,17 +42,29 @@ pub struct Citado {
     pub trecho: String,
 }
 
+/// Remédio que o texto manda usar e que não saiu em receita porque a pessoa tem alergia a ele. A Silvea propõe a linha;
+/// quem escreve no prontuário é a pessoa.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Trocado {
+    pub nome: String,
+    pub trecho: String,
+    /// A linha que a pessoa aceita com um toque.
+    pub linha: String,
+}
+
 /// Alergia que o texto conta e a ficha não tem.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dita {
     pub nome: String,
     /// A frase inteira, sem acento nem ponto: a resposta "não é dela" vale enquanto a frase for esta.
     pub frase: String,
+    /// A frase como a pessoa escreveu, cortada quando é longa.
+    pub trecho: String,
 }
 
 /// Palavra de todo dia, ou nome de gente, que o registro também tem como marca. Aqui fica quieta.
 #[rustfmt::skip]
-const QUIETAS: &[&str] = &[
+pub(crate) const QUIETAS: &[&str] = &[
     "acaros", "adrenalina", "agatha", "aires", "alanina", "alcachofra", "aliviador", "altiva", "aluminio", "amato", "amonia",
     "amonio", "apice", "apraz", "artico", "associacoes", "astro", "bario", "benzol", "brisa", "caminho", "canfora",
     "caramelo", "celebra", "clorofila", "cobalto", "codex", "cogit", "colina", "complemento", "compress", "coques", "cromo",
@@ -150,7 +164,7 @@ const CONTA_COMECA: &[&str] = &[
     "historic",
     "antecedent",
 ];
-const NEGA: &[&str] =
+pub(crate) const NEGA: &[&str] =
     &["nao", "nunca", "nem", "sem", "nega", "negou", "negam", "jamais", "parou", "parar", "proibido"];
 #[rustfmt::skip]
 const NEGA_COMECA: &[&str] = &[
@@ -169,32 +183,43 @@ const DEPOIS: &[&str] = &[
     "tolerado", "tolerada", "toma", "tomou", "tomava", "trouxe", "serico", "serica", "basal", "ng", "pg", "dl", "sem", "nao", "usou", "usava", "recente", "anterior",
 ];
 
-fn comeca(w: &str, l: &[&str]) -> bool {
+pub(crate) fn comeca(w: &str, l: &[&str]) -> bool {
     l.iter().any(|i| w.starts_with(i))
 }
 
-fn numero(w: &str) -> bool {
+pub(crate) fn numero(w: &str) -> bool {
     w.starts_with(|c: char| c.is_ascii_digit())
 }
 
 /// O texto em pedaços, com o que há entre eles.
-struct Texto<'a> {
+const MAIOR_FRASE: usize = 200;
+pub(crate) struct Texto<'a> {
     t: &'a str,
-    p: Vec<Pedaco>,
+    pub(crate) p: Vec<Pedaco>,
 }
 
 impl<'a> Texto<'a> {
-    fn novo(t: &'a str) -> Self {
+    pub(crate) fn novo(t: &'a str) -> Self {
         let mut p = pedacos(t);
         // Aqui a pergunta e a exclamação também acabam a frase.
         for n in 1..p.len() {
-            let fim = t[p[n - 1].fim..p[n].ini].contains(['?', '!']);
+            // "Alergia a remédio? sim: dipirona": a resposta é da pergunta.
+            let responde =
+                matches!(p[n].limpo.as_str(), "sim" | "s" | "nao" | "n" | "nega" | "qual" | "quais");
+            let fim = t[p[n - 1].fim..p[n].ini].contains(['?', '!']) && !responde;
             p[n].frase |= fim;
             p[n].corta |= fim;
         }
+        // Texto sem ponto nenhum: ninguém diz uma coisa só em tantas palavras.
+        let mut desde = 0;
+        for (n, x) in p.iter_mut().enumerate() {
+            if x.frase || n - desde >= MAIOR_FRASE {
+                (x.frase, x.corta, desde) = (true, true, n);
+            }
+        }
         Self { t, p }
     }
-    fn w(&self, n: usize) -> &str {
+    pub(crate) fn w(&self, n: usize) -> &str {
         self.p.get(n).map_or("", |p| &p.limpo)
     }
     /// O que está escrito antes do pedaço `n`, desde o anterior.
@@ -233,6 +258,20 @@ impl<'a> Texto<'a> {
     }
     fn frase(&self, n: usize) -> String {
         self.p[self.comeco(n)..self.fim(n)].iter().map(|p| p.limpo.as_str()).collect::<Vec<_>>().join(" ")
+    }
+    /// A frase em que `n` está, com as letras dela. Longa, só as palavras em volta.
+    fn dita(&self, n: usize) -> String {
+        let (a, b) = (self.comeco(n), self.fim(n));
+        if b - a <= 24 {
+            return self.escrito(a, b);
+        }
+        let (i, f) = (n.saturating_sub(12).max(a), (n + 12).min(b));
+        format!(
+            "{}{}{}",
+            if i > a { "... " } else { "" },
+            self.escrito(i, f),
+            if f < b { " ..." } else { "" }
+        )
     }
     /// A frase inteira quando é curta. Senão, do nome até a próxima vírgula.
     fn trecho(&self, ini: usize, fim: usize) -> String {
@@ -312,7 +351,7 @@ fn ja_era(t: &Texto, fim: usize) -> bool {
 }
 
 /// Quanto, de quanto em quanto tempo, que hora ou em que caso: quem escreve assim manda usar.
-fn com_ordem(t: &Texto, fim: usize) -> bool {
+pub(crate) fn com_ordem(t: &Texto, fim: usize) -> bool {
     let p = &t.p[fim..t.fim(fim - 1)];
     let quando = ["noite", "manha", "tarde", "deitar", "dormir", "jejum"];
     let p = if tem_peso(p) { &p[2..] } else { p };
@@ -442,7 +481,7 @@ const SEM_NOME: &[&str] = &[
     "confirmar", "esclarecer", "investigar", "nega", "negou", "negativa", "negativo", "nao", "nenhum", "nenhuma", "sem", "nada",
     "medicamento", "medicamentos", "medicamentosa", "medicacao", "medicacoes", "remedio", "remedios", "alimento", "alimentos",
     "alimentar", "alimentares", "desconhece", "desconhecida", "desconhecidas", "conhecida", "conhecidas", "ausente", "ausentes",
-    "ninguem", "nkda", "nka", "qualquer", "algum", "alguma", "algo", "outro", "outra", "outros", "outras", "isso", "ela", "ele", "respiratoria",
+    "ninguem", "sim", "nkda", "nka", "ver", "vide", "conforme", "qualquer", "algum", "alguma", "algo", "outro", "outra", "outros", "outras", "isso", "ela", "ele", "respiratoria",
 ];
 /// Onde o nome acaba: o que vem depois conta a história.
 #[rustfmt::skip]
@@ -452,7 +491,7 @@ const ACABA: &[&str] = &[
     "para", "se", "ha", "aos",
 ];
 #[rustfmt::skip]
-const PARENTE: &[&str] = &[
+pub(crate) const PARENTE: &[&str] = &[
     "mae", "pai", "pais", "irmao", "irma", "irmaos", "irmas", "avo", "avos", "filho", "filha", "filhos", "tio", "tia", "primo", "prima",
     "marido", "esposa", "esposo", "familia", "familiar", "familiares", "parente", "parentes",
 ];
@@ -472,7 +511,7 @@ const DO_MEIO: &[&str] = &[
     "antiga",
 ];
 /// "Rinite alérgica": o nome é da doença.
-const DOENCA: &[&str] = &[
+pub(crate) const DOENCA: &[&str] = &[
     "rinite",
     "conjuntivite",
     "dermatite",
@@ -485,9 +524,12 @@ const DOENCA: &[&str] = &[
 ];
 
 /// "Sinais de alergia", "se alergia": ainda não aconteceu.
-fn hipotese(t: &Texto, n: usize) -> bool {
-    (n.saturating_sub(3).max(t.comeco(n))..n)
-        .any(|k| matches!(t.w(k), "sinais" | "sinal" | "risco" | "teste" | "se" | "caso" | "houver"))
+pub(crate) fn hipotese(t: &Texto, n: usize) -> bool {
+    (n.saturating_sub(3).max(t.comeco(n))..n).any(|k| {
+        // "Ficou se coçando": este "se" não é condição.
+        let dela = t.w(k) == "se" && k > 0 && comeca(t.w(k - 1), &["fic", "est", "nao"]);
+        matches!(t.w(k), "sinais" | "sinal" | "risco" | "teste" | "se" | "caso" | "houver") && !dela
+    })
 }
 /// Está no ar e na casa: não muda receita nenhuma, e não segura assinatura.
 #[rustfmt::skip]
@@ -496,13 +538,17 @@ const AMBIENTE: &[&str] = &[
 ];
 
 /// A alergia que começa em `n` é de outra pessoa, ou ainda se investiga? "Mãe refere alergia" é de quem está na consulta.
-fn nao_e_dela(t: &Texto, n: usize) -> bool {
+pub(crate) fn nao_e_dela(t: &Texto, n: usize) -> bool {
     let ini = t.comeco(n);
     let corte = (ini..=n).rev().find(|k| t.p[*k].corta || matches!(t.w(*k), "mas" | "porem")).unwrap_or(ini);
     let antes: Vec<&str> = (corte..n).map(|k| t.w(k)).collect();
     if antes.iter().any(|w| {
         NEGA.contains(w) || comeca(w, &["desconhec", "investig", "pesquis", "descart"]) || *w == "teste"
     }) {
+        return true;
+    }
+    // "Alergia na família: dipirona".
+    if matches!(t.w(n + 1), "na" | "da" | "do" | "no" | "de") && PARENTE.contains(&t.w(n + 2)) {
         return true;
     }
     // "Filha alérgica", numa consulta de criança, pode ser quem está ali: pergunta.
@@ -514,17 +560,23 @@ fn nao_e_dela(t: &Texto, n: usize) -> bool {
 }
 
 /// Depois do nome, a própria frase desfaz: "alergia a penicilina: nega", "alergia a dipirona na família".
-fn desfaz(t: &Texto, fim: usize) -> bool {
+pub(crate) fn desfaz(t: &Texto, fim: usize) -> bool {
     let acaba = t.fim(fim - 1);
     let w = t.w(fim);
-    if fim < acaba && (NEGA.contains(&w) || comeca(w, &["descart", "negativ", "ausent", "afastad"])) {
+    // "Dipirona jamais", "penicilina nem pensar": é do remédio que se fala.
+    let dele = w == "jamais" || (w == "nem" && t.w(fim + 1) == "pensar");
+    if fim < acaba && !dele && (NEGA.contains(&w) || comeca(w, &["descart", "negativ", "ausent", "afastad"]))
+    {
         return true;
     }
     (fim..acaba).any(|k| t.antes(k).contains(':') && NEGA.contains(&t.w(k)))
         || (fim..acaba)
             .take(3)
             .any(|k| PARENTE.contains(&t.w(k)) && matches!(t.w(k - 1), "na" | "da" | "do" | "no"))
-        || t.antes(acaba).contains('?')
+        || (fim..acaba).any(|k| t.antes(k).contains('?') && NEGA.contains(&t.w(k)))
+        // "Achava que era alérgico a dipirona, mas tomou e não teve nada".
+        || ((t.comeco(fim - 1)..fim).any(|k| comeca(t.w(k), &["achav", "pensav", "acreditav"]))
+            && (fim..acaba).any(|k| NEGA.contains(&t.w(k)) && comeca(t.w(k + 1), &["teve", "deu", "senti", "acontec"])))
 }
 
 /// As alergias que o texto diz que a pessoa tem.
@@ -629,7 +681,7 @@ fn alergias(t: &Texto, c: &Catalogo) -> Vec<Dita> {
         }
         if !desfaz(t, fim) {
             for (a, b) in lista.into_iter().filter(|(a, _)| !AMBIENTE.contains(&t.w(*a))) {
-                v.push(Dita { nome: com_maiuscula(&t.escrito(a, b)), frase: t.frase(a) });
+                v.push(Dita { nome: com_maiuscula(&t.escrito(a, b)), frase: t.frase(a), trecho: t.dita(a) });
             }
         }
         n = fim;
@@ -656,44 +708,98 @@ fn e_alergia(t: &Texto, n: usize) -> Option<usize> {
     }
     if comeca(
         w,
-        &["alergi", "hipersens", "anafila", "farmacoderm", "stevens", "glote", "angioedema", "intolera"],
-    ) {
+        &[
+            "alergi",
+            "hipersens",
+            "anafila",
+            "farmacoderm",
+            "stevens",
+            "glote",
+            "angioedema",
+            "intolera",
+            "proib",
+        ],
+    ) || matches!(w, "ram" | "dress")
+    {
         return Some(n + 1);
+    }
+    // "Tem alergia? dipirona."
+    if n > 0
+        && t.p[n].frase
+        && t.antes(n).contains('?')
+        && t.fim(n) - n <= 4
+        && (t.comeco(n - 1)..n).any(|k| t.w(k).starts_with("alergi"))
+    {
+        return Some(n);
+    }
+    // "Não tem a dipirona, mas tem a ibuprofeno".
+    if w == "mas" && t.w(n + 1) == "tem" && matches!(t.w(n + 2), "a" | "ao" | "as" | "aos") {
+        return Some(n + 2);
+    }
+    // "Alergia: (x) sim. Qual: dipirona".
+    if matches!(w, "qual" | "quais") && t.antes(n + 1).contains(':') {
+        let antes = t.comeco(n).saturating_sub(1);
+        return (t.comeco(antes)..=n).any(|k| t.w(k).starts_with("alergi")).then_some(n + 1);
+    }
+    // "O corpo não aceita AAS", "nunca mais pode tomar novalgina".
+    if matches!(w, "corpo" | "organismo") && t.w(n + 1) == "nao" && comeca(t.w(n + 2), &["aceita", "tolera"])
+    {
+        return Some(n + 3);
+    }
+    if w == "nunca" && t.w(n + 1) == "mais" && comeca(t.w(n + 2), &["pode", "tom", "us"]) {
+        return Some(n + 3 + usize::from(comeca(t.w(n + 3), &["tom", "us"])));
     }
     (w == "nao" && comeca(t.w(n + 1), &["tolera", "pode"]))
         .then(|| {
             let usar = t.w(n + 1).starts_with("pode")
-                && comeca(t.w(n + 2), &["tomar", "usar", "receber", "fazer", "ingerir"]);
-            n + 2 + usize::from(usar)
+                && comeca(t.w(n + 2), &["tomar", "usar", "receber", "fazer", "ingerir", "nem"]);
+            n + 2 + usize::from(usar) + usize::from(t.w(n + 2) == "nem")
         })
         .filter(|f| t.w(n + 1).starts_with("tolera") || *f > n + 2 || t.w(n + 2) == "com")
 }
 /// O que também se sente por outro motivo: só segura ligado ao nome. Pede leitura de profissional.
 fn e_sintoma(t: &Texto, n: usize) -> Option<usize> {
-    let w = t.w(n);
-    let um = comeca(
-        w,
-        &[
-            "reacao",
-            "reacoes",
-            "rash",
-            "urticari",
-            "empol",
-            "inch",
-            "vermelh",
-            "broncoesp",
-            "coceira",
-            "cocando",
-            "cocou",
-            "prurido",
-        ],
-    ) || matches!(w, "placas" | "placa" | "manchas" | "problema" | "problemas" | "coca");
-    let dois = (comeca(w, &["passou", "passa", "passo", "passei", "sentiu"]) && t.w(n + 1) == "mal")
-        || (matches!(w, "garganta" | "glote") && comeca(t.w(n + 1), &["fech"]));
-    if w == "falta" && t.w(n + 1) == "de" && t.w(n + 2) == "ar" {
-        return Some(n + 3);
-    }
-    (um || dois).then_some(n + 1 + usize::from(dois))
+    let (w, x, y) = (t.w(n), t.w(n + 1), t.w(n + 2));
+    #[rustfmt::skip]
+    let um = comeca(w, &[
+        "reacao", "reacoes", "rash", "urticari", "empol", "inch", "vermelh", "broncoesp", "coceira", "cocando", "cocou", "prurido",
+        "bolinh", "brotoej", "calomb", "caroco", "pipoc", "empipoc", "grosseir", "vergao", "vergoes", "pintad", "deform", "descasc",
+        "desmai", "exantem", "eritem", "pereba",
+    ]) || matches!(w, "placas" | "placa" | "manchas" | "mancha" | "problema" | "problemas" | "coca" | "treco" | "apagou")
+        || (w == "choque" && !comeca(x, &["septic", "eletric", "termic", "cardiog", "hipovol"]))
+        || (matches!(w, "roxa" | "roxo") && n > 0 && t.w(n - 1).starts_with("fic"))
+        || (matches!(w, "reagiu" | "reage" | "reagia") && x != "bem");
+    let dois = (comeca(w, &["passou", "passa", "passo", "passei", "sentiu"]) && x == "mal")
+        || (matches!(w, "garganta" | "glote") && x.starts_with("fech"))
+        || (w == "quase" && (comeca(x, &["morr", "perd"]) || matches!(x, "foi" | "fui")))
+        || (w == "edema" && comeca(x, &["labi", "palpebr", "fac", "glot", "periorb", "rost"]))
+        || (matches!(w, "lesao" | "lesoes") && x.starts_with("cutane"))
+        || (matches!(w, "faz" | "fez" | "fazia" | "fazem") && x == "mal")
+        || (w == "troco" && x == "ruim")
+        || (w == "sem" && x == "ar")
+        || (w == "nem" && x == "pensar");
+    let tres = (w == "falta" && x == "de" && y == "ar")
+        || (comeca(w, &["passou", "passa", "sentiu"])
+            && matches!(x, "muito" | "bem" | "super")
+            && y == "mal")
+        || (w.starts_with("fech") && x == "a" && matches!(y, "garganta" | "glote"))
+        || (w == "lingua" && (x.starts_with("gross") || y.starts_with("gross")))
+        || (w == "parar" && x == "no" && y == "hospital")
+        || (w == "nao" && x.starts_with("consegu") && y == "respirar")
+        || (w.starts_with("atac") && matches!(x, "a" | "minha") && matches!(y, "asma" | "bronquite"));
+    let quatro = w == "nao" && x == "se" && matches!(y, "da" | "deu" | "dava") && t.w(n + 3) == "bem";
+    let k = [quatro, tres, dois, um].iter().position(|x| *x)?;
+    Some(n + 4 - k)
+}
+/// O que se sentiu já diz que foi o remédio: "dipirona faz mal", "penicilina nem pensar".
+fn culpa(t: &Texto, n: usize) -> bool {
+    matches!(t.w(n), "faz" | "fez" | "fazia" | "fazem" | "nem" | "quase")
+        || comeca(t.w(n), &["atac", "fech"])
+        || (t.w(n) == "nao" && t.w(n + 1) == "se")
+}
+/// Também acontece por doença ou por falta do remédio: só perto dele.
+fn de_longe(t: &Texto, n: usize) -> bool {
+    matches!(t.w(n), "parar" | "quase" | "apagou" | "choque") || t.w(n).starts_with("desmai")
 }
 /// Entre o que se sentiu e o nome: o remédio tratou, ou está sendo receitado, e não causou.
 const TRATOU: &[&str] = &[
@@ -747,7 +853,7 @@ fn causou(t: &Texto, (a, b): (usize, usize), (i, f): (usize, usize)) -> bool {
             }
         };
         let este = g;
-        g = fim;
+        g = fim.max(este + 1);
         let corte =
             (a..=este).rev().find(|k| t.p[*k].corta || matches!(t.w(*k), "mas" | "porem")).unwrap_or(a);
         // "Sem dipirona por alergia": a negação é do remédio.
@@ -759,7 +865,8 @@ fn causou(t: &Texto, (a, b): (usize, usize), (i, f): (usize, usize)) -> bool {
                     "nenhuma" | "nenhum" | "ausente" | "ausentes" | "negativo" | "negativa"
                 ));
         if negou {
-            let so = i > fim && t.w(i - 1) == "so" && !corta(fim, i - 1);
+            // "Nega alergias, só à dipirona".
+            let so = tem(fim.min(i), i, &["so", "apenas", "somente"]);
             if i >= fim && !tratou(fim, i) && (so || tem(fim, i, MENOS)) {
                 return true;
             }
@@ -780,7 +887,8 @@ fn causou(t: &Texto, (a, b): (usize, usize), (i, f): (usize, usize)) -> bool {
         if i >= fim {
             let perto = !corta(fim, i + 1);
             let liga_causa =
-                tem(fim, i, &["com", "apos", "depois", "quando", "por", "ao", "a", "pelo", "pela"]);
+                tem(fim, i, &["com", "apos", "depois", "quando", "por", "ao", "a", "pelo", "pela"])
+                    || (tem(fim, i, &["uso"]) && comeca(t.w(este), &["exantem", "eritem", "rash", "empol"]));
             let direto =
                 i > fim && perto && tem(fim, fim + 1, &["a", "ao", "aos", "as", "por", "apos", "com"]);
             if tratou(fim, i) || (receitado && !direto) || (doenca && !(direto && t.w(fim) != "com")) {
@@ -788,21 +896,26 @@ fn causou(t: &Texto, (a, b): (usize, usize), (i, f): (usize, usize)) -> bool {
             }
             // Perna inchada é outra coisa: é efeito conhecido, e não alergia.
             let perna = (fim..i)
-                .any(|k| comeca(t.w(k), &["perna", "tornoz", "pe", "pes", "membro"]) && t.w(k).len() != 3);
-            if forte || (liga_causa && i - fim <= 7 && !perna) {
+                .any(|k| comeca(t.w(k), &["perna", "tornoz", "membro"]) || matches!(t.w(k), "pe" | "pes"));
+            let longe = if de_longe(t, este) { 4 } else { 7 };
+            if forte || (liga_causa && i - fim <= longe && !perna) {
                 return true;
             }
         } else if f <= este {
-            let deu = (f..este).any(|k| {
-                comeca(
-                    t.w(k),
-                    &[
-                        "da", "deu", "dava", "dao", "caus", "provoc", "fez", "faz", "fic", "teve",
-                        "desencad", "gera",
-                    ],
-                )
-            }) || t.w(este).ends_with("ou")
-                || (i > a && matches!(t.w(i - 1), "com" | "tomou" | "usou"));
+            let deu = tem(f, este, &["por", "devido", "pela", "porque", "pq"])
+                || (f..este).any(|k| {
+                    comeca(
+                        t.w(k),
+                        &[
+                            "da", "deu", "dava", "dao", "caus", "provoc", "fez", "faz", "fic", "teve",
+                            "desencad", "gera",
+                        ],
+                    )
+                })
+                || t.w(este).ends_with("ou")
+                || culpa(t, este)
+                || (i > a && matches!(t.w(i - 1), "com" | "tomou" | "usou"))
+                || (i > a + 1 && t.w(i - 2) == "quando");
             // "Pediu dipirona, mas é alérgica à nimesulida": a alergia já tem o nome dela.
             let de_outro = matches!(t.w(fim), "a" | "ao" | "aos" | "as");
             if doenca || de_outro || tratou(f, este) || (receitado && !forte) {
@@ -824,13 +937,15 @@ fn reacoes(t: &Texto, c: &Catalogo) -> Vec<Dita> {
     let mut a = 0;
     while a < t.p.len() {
         let b = t.fim(a);
-        if (a..b).any(|n| e_alergia(t, n).or_else(|| e_sintoma(t, n)).is_some()) {
+        let conhecida = (a..b).any(|n| e_alergia(t, n).or_else(|| e_sintoma(t, n)).is_some());
+        {
             let mut i = a;
             while i < b {
                 let k = nome(t, i, c).map(|(k, _)| k).or_else(|| {
                     (so_familia(singular(t.w(i)))
                         || nome_de_grupo(t, i)
-                        || *vistas.entry(t.w(i).to_owned()).or_insert_with_key(|w| parece_nome(w)))
+                        || (conhecida
+                            && *vistas.entry(t.w(i).to_owned()).or_insert_with_key(|w| parece_nome(w))))
                     .then_some(1)
                 });
                 let Some(k) = k.filter(|_| !(de_comida(t.w(i)) || DO_CORPO.contains(&t.w(i)))) else {
@@ -839,8 +954,13 @@ fn reacoes(t: &Texto, c: &Catalogo) -> Vec<Dita> {
                 };
                 let f = (i + k + usize::from(t.w(i) == "anti")).min(b);
                 // Perto é até quarenta palavras: frase sem ponto nenhum não junta o começo com o fim.
-                if causou(t, (a.max(i.saturating_sub(40)), b.min(f + 40)), (i, f)) {
-                    v.push(Dita { nome: com_maiuscula(&t.escrito(i, f)), frase: t.frase(a) });
+                let perto = (a.max(i.saturating_sub(40)), b.min(f + 40));
+                if (conhecida && causou(t, perto, (i, f))) || estranha(t, perto, (i, f)) {
+                    v.push(Dita {
+                        nome: com_maiuscula(&t.escrito(i, f)),
+                        frase: t.frase(a),
+                        trecho: t.dita(i),
+                    });
                 }
                 i = f;
             }
@@ -871,9 +991,53 @@ pub struct Sabido<'a> {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Relido {
     pub citados: Vec<Citado>,
-    pub alergias: Vec<Dita>,
+    /// Os que ficaram sem receita porque a pessoa tem alergia a eles: aqui não se pergunta, se propõe a linha.
+    pub trocados: Vec<Trocado>,
+    pub alergias: Vec<Achada>,
     /// As que alguém já disse que não são desta pessoa, com as frases ainda iguais: nenhuma tela pergunta de novo.
     pub respondidas: Vec<String>,
+}
+
+/// Tudo o que o texto conta de alergia desta pessoa, com "alergia a" ou com outras palavras. Aceita repetir o nome em
+/// frases diferentes: cada frase é uma prova.
+pub(crate) fn ditas(t: &Texto, c: &Catalogo) -> Vec<Dita> {
+    let mut ditas = alergias(t, c);
+    let limpo = |d: &Dita| palavras(&d.nome).join(" ");
+    let mut por_frase: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+    for d in &ditas {
+        por_frase.entry(d.frase.clone()).or_default().push(limpo(d));
+    }
+    for m in reacoes(t, c) {
+        let (n, ja) = (limpo(&m), por_frase.entry(m.frase.clone()).or_default());
+        if !ja.iter().any(|d| d.contains(&n)) {
+            ja.push(n);
+            ditas.push(m);
+        }
+    }
+    ditas
+}
+
+/// "Nega alergias", "alergias: nenhuma", "NKDA": o texto diz que não há nenhuma. "Nega alergia a dipirona" fala só dela.
+pub(crate) fn nega_todas(t: &Texto) -> bool {
+    (0..t.p.len()).any(|n| {
+        let w = t.w(n);
+        if matches!(w, "nkda" | "nka") {
+            return true;
+        }
+        if !comeca(w, &["alergi"]) {
+            return false;
+        }
+        let segue = n + 1 < t.p.len() && !t.p[n + 1].frase;
+        let de_uma = segue && !t.p[n + 1].corta && matches!(t.w(n + 1), "a" | "ao" | "aos" | "as");
+        let ini = (t.comeco(n)..=n).rev().find(|k| t.p[*k].corta).unwrap_or(n).max(n.saturating_sub(5));
+        let antes = || (ini..n).any(|k| NEGA.contains(&t.w(k)));
+        let parente = (ini..n).any(|k| PARENTE.contains(&t.w(k)));
+        let fim = (n + 1..t.fim(n)).take(3).any(|k| {
+            matches!(t.w(k), "nega" | "nao" | "nenhuma" | "nenhum" | "nada")
+                || comeca(t.w(k), &["negativ", "ausent", "desconhec"])
+        });
+        !de_uma && !parente && (antes() || (fim && !(n + 1..t.fim(n)).any(|k| MENOS.contains(&t.w(k)))))
+    })
 }
 
 #[must_use]
@@ -882,18 +1046,10 @@ pub fn rele(texto: &str, s: &Sabido, c: &Catalogo) -> Relido {
     let correm = correndo(s.usos);
     let tem: Vec<&Item> = s.receitas.iter().chain(correm.iter().map(|(i, _)| *i)).collect();
     let igual = |a: &str, b: &str| palavras(a) == palavras(b);
-    let mut faltam: Vec<Dita> = vec![];
-    let mut ditas = alergias(&t, c);
-    for m in reacoes(&t, c) {
-        let n = palavras(&m.nome).join(" ");
-        if !ditas.iter().any(|d| d.frase == m.frase && palavras(&d.nome).join(" ").contains(&n)) {
-            ditas.push(m);
-        }
-    }
-    for d in ditas {
+    let mut faltam: Vec<Achada> = vec![];
+    for d in escrita::le(texto, false, c).achadas {
         let registrada = s.alergias.iter().any(|a| !a.informada && mesma_alergia(&d.nome, &a.substancia, c));
-        let outro =
-            s.de_outro.iter().any(|o| igual(&o.substancia, &d.nome) && o.frase == resumo_da(&d.frase));
+        let outro = s.de_outro.iter().any(|o| igual(&o.substancia, &d.nome) && o.frase == d.frase);
         if !registrada && !outro && !faltam.iter().any(|x| igual(&x.nome, &d.nome)) {
             faltam.push(d);
         }
@@ -908,10 +1064,25 @@ pub fn rele(texto: &str, s: &Sabido, c: &Catalogo) -> Relido {
     respondidas.sort_unstable();
     respondidas.dedup();
     respondidas.retain(|q| respondida(q));
-    Relido { citados: citados(&t, &tem, c), alergias: faltam, respondidas }
+    // O remédio escrito que não saiu por causa da alergia não vira pergunta: vira a linha que conta a troca.
+    let tem_alergia = |nome: &str| {
+        let na_ficha = s.alergias.iter().any(|a| mesma_alergia(nome, &a.substancia, c));
+        na_ficha || faltam.iter().any(|d| mesma_alergia(nome, &d.nome, c))
+    };
+    let (trocados, citados): (Vec<Citado>, Vec<Citado>) =
+        citados(&t, &tem, c).into_iter().partition(|x| tem_alergia(&x.nome));
+    let trocados = trocados
+        .into_iter()
+        .map(|x| Trocado {
+            linha: format!("{} não foi prescrito por causa da alergia.", x.nome),
+            nome: x.nome,
+            trecho: x.trecho,
+        })
+        .collect();
+    Relido { citados, trocados, alergias: faltam, respondidas }
 }
 
-fn resumo_da(frase: &str) -> String {
+pub(crate) fn resumo_da(frase: &str) -> String {
     Sha256::digest(frase).iter().fold(String::with_capacity(64), |mut s, b| {
         let _ = write!(s, "{b:02x}");
         s
@@ -1066,20 +1237,6 @@ fn frases_de(t: &Texto, substancia: &str) -> Vec<String> {
 }
 
 impl Relido {
-    /// Uma pergunta só para todos os remédios sem dono. Mudou a lista, pergunta de novo.
-    pub fn pergunta(&self) -> Option<Aviso> {
-        let nomes: Vec<&str> = self.citados.iter().map(|c| c.nome.as_str()).collect();
-        let (ultimo, antes) = nomes.split_last()?;
-        let quais =
-            if antes.is_empty() { (*ultimo).to_owned() } else { format!("{} e {ultimo}", antes.join(", ")) };
-        let mut chaves: Vec<String> = nomes.iter().map(|n| palavras(n).join("-")).collect();
-        chaves.sort_unstable();
-        let (esta, e) = if antes.is_empty() { ("está", "é") } else { ("estão", "são") };
-        let texto = format!(
-            "{quais} {esta} no texto da consulta, e não na receita. Se {e} para usar, ponha um item."
-        );
-        Some(olhada(format!("citado:{}", chaves.join(",")), 0, Tipo::Ritmo, texto, true))
-    }
     /// A alergia escrita segura a assinatura até ir para a ficha, ou até alguém dizer que não é desta pessoa.
     pub fn trava(&self, paciente: &str) -> Option<Erro> {
         let d = self.alergias.first()?;
@@ -1092,7 +1249,7 @@ impl Relido {
         ))
     }
     pub fn json(&self) -> Value {
-        json!({ "citados": self.citados, "alergias": self.alergias.iter().map(|d| &d.nome).collect::<Vec<_>>(), "respondidas": self.respondidas })
+        json!({ "citados": self.citados, "trocados": self.trocados, "alergias": self.alergias.iter().map(|d| &d.nome).collect::<Vec<_>>(), "respondidas": self.respondidas })
     }
 }
 
@@ -1225,13 +1382,17 @@ mod testes {
     /// Cada linha: se a frase conta uma alergia desta pessoa, e a frase.
     #[test]
     fn a_reacao_contada_segura_e_a_negada_nao() {
-        let erros: Vec<&str> = include_str!("../tests/evolucoes/alergias.tsv")
-            .lines()
-            .filter(|l| {
-                let mut c = l.split('\t');
-                (c.next() == Some("sim")) == nomes(c.next().unwrap()).1.is_empty()
-            })
-            .collect();
+        let erros: Vec<&str> = concat!(
+            include_str!("../tests/evolucoes/alergias.tsv"),
+            include_str!("../tests/evolucoes/alergias_outras.tsv"),
+            include_str!("../tests/evolucoes/alergias_revisao.tsv")
+        )
+        .lines()
+        .filter(|l| {
+            let mut c = l.split('\t');
+            (c.next() == Some("sim")) == nomes(c.next().unwrap()).1.is_empty()
+        })
+        .collect();
         assert!(erros.is_empty(), "{erros:#?}");
     }
 
@@ -1275,6 +1436,8 @@ mod testes {
             ("Reação alérgica ao Plasil", &["Plasil"]),
             ("Anafilaxia por dipirona em 2019", &["Dipirona"]),
             ("alergia a fulanol", &["Fulanol"]),
+            // A pergunta sem resposta também se confere.
+            ("Alergia a dipirona?", &["Dipirona"]),
             ("Nega tabagismo, alergia a dipirona", &["Dipirona"]),
             ("Traz a filha alérgica a penicilina", &["Penicilina"]),
         ] {
@@ -1284,7 +1447,7 @@ mod testes {
             "Nega alergia a dipirona, penicilina e látex",
             "Alergias: nega",
             "Alergia a penicilina: nega",
-            "Alergia a dipirona?",
+            "Alergia a dipirona? Não.",
             "Sem alergias",
             "Mãe alérgica a penicilina",
             "Pai com alergia a dipirona",
@@ -1298,6 +1461,24 @@ mod testes {
     }
 
     /// Mudou a frase, a resposta de antes não vale: agora ela pode estar falando de quem está ali.
+    /// O remédio que o texto manda usar e que ficou fora da receita por causa da alergia não vira pergunta: vira a linha
+    /// que conta a troca, para o prontuário não ficar dizendo o que não saiu.
+    #[test]
+    fn o_trocado_por_alergia_nao_vira_pergunta() {
+        let c = crate::avisos::testes::de_verdade();
+        let a = [Alergia { id: uuid::Uuid::nil(), substancia: "Amoxicilina".into(), informada: false }];
+        let le = |t: &str, alergias: &[Alergia]| {
+            rele(t, &Sabido { receitas: &[], usos: &[], alergias, de_outro: &[] }, &c)
+        };
+        let r = le("Amigdalite. Vou receitar amoxicilina 500 mg de 8/8h.", &a);
+        assert_eq!(r.trocados.iter().map(|x| x.nome.as_str()).collect::<Vec<_>>(), ["Amoxicilina"], "{r:?}");
+        assert_eq!(r.trocados[0].linha, "Amoxicilina não foi prescrito por causa da alergia.");
+        assert!(r.citados.is_empty(), "a pergunta some: {r:?}");
+        // Sem alergia nenhuma, continua sendo pergunta.
+        let r = le("Amigdalite. Vou receitar amoxicilina 500 mg de 8/8h.", &[]);
+        assert!(r.trocados.is_empty() && !r.citados.is_empty(), "{r:?}");
+    }
+
     #[test]
     fn a_resposta_vale_enquanto_a_frase_e_a_mesma() {
         let c = crate::avisos::testes::de_verdade();
@@ -1327,15 +1508,6 @@ mod testes {
         assert!(!falta("alergia a dipirona", "Novalgina") && !falta("alergia a amoxicilina", "Penicilina"));
         // A ficha sabe de um só, e o texto diz o grupo.
         assert!(falta("alergia a penicilina", "Amoxicilina"));
-    }
-
-    #[test]
-    fn a_pergunta_e_uma_so() {
-        let a = so("Oriento lacrifilm. Dipirona se dor.").pergunta().unwrap();
-        assert!(a.geral && !a.trava);
-        assert_eq!(a.id, "citado:dipirona,lacrifilm");
-        assert!(a.texto.starts_with("Lacrifilm e Dipirona estão no texto"), "{}", a.texto);
-        assert!(so("Exame normal").pergunta().is_none());
     }
 
     #[test]

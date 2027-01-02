@@ -7,7 +7,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use time::{Date, Month, OffsetDateTime};
 
-use super::{mudanca::tipos::DO_PACIENTE, saude};
+use super::{
+    aberto::{self, Assunto, Volta, aberto, assunto_da_coluna, assunto_do_campo, tem_a_forma},
+    cabecalho::{self, partes},
+    mudanca::tipos::DO_PACIENTE,
+    saude,
+};
 use crate::campos::{Campo, Tipo, c, escreve_dia};
 use planilha::{Numerada, dia_do_excel};
 
@@ -42,9 +47,12 @@ pub const PACIENTES: &[Coluna] = &[
             "name",
             "full name",
             "patient name",
+            "primeiro nome",
+            "first name",
+            "given name",
         ],
     ),
-    col(c("nome_social", "Nome social", Tipo::Nome), false, &["nome social", "apelido"]),
+    col(c("nome_social", "Nome social", Tipo::Nome), false, &["nome social"]),
     col(
         c("cpf", "CPF", Tipo::Cpf),
         false,
@@ -254,11 +262,8 @@ pub const PACIENTES: &[Coluna] = &[
         false,
         &["como conheceu", "origem", "indicacao", "como nos conheceu"],
     ),
-    col(
-        c("observacao", "Observação da recepção", Tipo::Texto(500)),
-        false,
-        &["observacao", "observacoes", "obs", "anotacoes", "observacoes gerais"],
-    ),
+    // O recado do balcão não tem nome de coluna: texto livre nasce fechado, e quem traz a planilha diz qual é recado.
+    col(c("observacao", "Observação da recepção", Tipo::Texto(500)), false, &[]),
 ];
 
 /// O que é de saúde na lista de pacientes. Não é campo da ficha: a alergia vai para as alergias e o remédio vira anotação,
@@ -350,7 +355,8 @@ pub const AGENDA: &[Coluna] = &[
         false,
         &["duracao", "duracao min", "minutos", "tempo"],
     ),
-    col(c("nota", "Observação", Tipo::Texto(500)), false, &["observacao", "observacoes", "obs", "nota"]),
+    // Como o recado da ficha: a recepção lê a nota do horário, e só a pessoa diz que coluna é ela.
+    col(c("nota", "Observação", Tipo::Texto(500)), false, &[]),
 ];
 
 pub const PROCEDIMENTOS: &[Coluna] = &[
@@ -414,6 +420,91 @@ pub struct Achada {
     /// `alergia`, `remedio` ou `convenio`: o que a tela avisa ao lado da coluna.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cuidado: Option<String>,
+    /// Em quantas linhas a coluna tem algo escrito.
+    #[serde(default)]
+    pub cheias: u32,
+    /// Nas colunas de bairro, de convênio e do que foi pago, os nomes que se repetem: é o que prova que são nomes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repetidos: Vec<String>,
+}
+
+/// O que a pessoa disse de uma coluna sem campo na ficha. As três ficam escritas com o nome da coluna: o que muda é quem lê.
+pub const CADASTRO: &str = "cadastro";
+pub const SAUDE: &str = "saude";
+pub const GUARDAR: &str = "guardar";
+pub fn e_resposta(campo: &str) -> bool {
+    matches!(campo, CADASTRO | SAUDE | GUARDAR | FORA)
+}
+/// Lista em que a coluna sem campo vira texto na ficha de alguém: a dúvida sobre ela é pergunta.
+pub fn pergunta_coluna(tipo: &str) -> bool {
+    matches!(tipo, "pacientes" | "complemento" | "agenda")
+}
+
+/// O recado do balcão e a nota do horário só recebem a coluna que uma pessoa escolheu.
+pub fn e_recado(campo: &str) -> bool {
+    matches!(campo, "observacao" | "nota")
+}
+
+impl Achada {
+    /// Ninguém sabe o que é esta coluna, e há algo escrito nela. Nada entra antes de a pessoa dizer, nem que seja "guarde".
+    pub fn pergunta(&self, tipo: &str) -> bool {
+        pergunta_coluna(tipo)
+            && self.cheias > 0
+            && self.vale().is_none()
+            && self.como.as_deref() != Some("pessoa")
+            && assunto_da_coluna(&self.nome).is_none()
+    }
+
+    /// O campo que vale. Coluna de recado que ninguém escolheu é coluna sem campo.
+    pub fn vale(&self) -> Option<&str> {
+        self.campo.as_deref().filter(|c| !e_recado(c) || self.como.as_deref() == Some("pessoa"))
+    }
+
+    /// O que quem não abre prontuário lê desta célula: o que se prova do cadastro, e mais nada.
+    pub fn mostra(&self, tipo: &str, v: &str) -> Option<String> {
+        // Tabela de preços não fala de ninguém.
+        if tipo == "procedimentos" {
+            return Some(v.to_owned());
+        }
+        let x = Volta { repetidos: &self.repetidos, ..Volta::default() };
+        match self.vale().filter(|c| !e_resposta(c)) {
+            Some("nome" | "paciente") => Some(aberto::so_o_nome(v).0),
+            Some(c) => assunto_do_campo(c).is_some_and(|a| tem_a_forma(a, v, &x)).then(|| v.to_owned()),
+            None => aberto(&self.nome, v).then(|| v.to_owned()),
+        }
+    }
+
+    /// A coluna como a tela recebe. Sem ver prontuário, o texto livre não vem nem como exemplo: vem só que há algo ali.
+    pub fn na_tela(&self, tipo: &str, ve: bool) -> Value {
+        let ditos = self.exemplos.iter().filter(|e| !e.is_empty());
+        let exemplos: Vec<String> =
+            ditos.clone().filter_map(|e| if ve { Some(e.clone()) } else { self.mostra(tipo, e) }).collect();
+        let fechada = exemplos.len() < ditos.count();
+        json!({ "nome": self.nome, "campo": self.campo, "como": self.como, "cuidado": self.cuidado, "cheias": self.cheias,
+            "exemplos": if fechada { vec![] } else { exemplos }, "fechada": fechada, "pergunta": self.pergunta(tipo) })
+    }
+}
+
+/// Os campos de cada coluna, na ordem, já sem o recado que ninguém escolheu.
+pub fn mapa(lista: &[&'static Coluna], colunas: &[Achada]) -> Vec<Option<&'static Coluna>> {
+    colunas.iter().map(|a| a.vale().and_then(|c| lista.iter().find(|x| x.campo.id == c).copied())).collect()
+}
+
+/// Os nomes que aparecem em pelo menos três linhas desta coluna.
+fn repetidos<'a>(nome: &str, campo: Option<&str>, valores: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let assunto = campo.and_then(assunto_do_campo).or_else(|| assunto_da_coluna(nome));
+    if !matches!(assunto, Some(Assunto::Bairro | Assunto::Convenio))
+        && !matches!(campo, Some("categoria" | "descricao"))
+    {
+        return vec![];
+    }
+    let mut vezes = HashMap::<String, u32>::new();
+    for v in valores.filter(|v| !v.trim().is_empty() && v.chars().count() <= 60) {
+        *vezes.entry(limpo(v)).or_default() += 1;
+    }
+    let mut l: Vec<(String, u32)> = vezes.into_iter().filter(|(v, n)| *n >= 3 && !aberto::fecha(v)).collect();
+    l.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    l.into_iter().take(300).map(|x| x.0).collect()
 }
 
 /// Minúscula, sem acento e sem sinal, com um espaço só. Serve para comparar nome de coluna.
@@ -485,7 +576,7 @@ pub fn parece(t: &str) -> Option<&'static str> {
 
 /// Tira o cabeçalho e diz o que é cada coluna: primeiro pelo nome, depois pelo que está escrito nela. Relatório costuma
 /// começar com o nome da clínica e o período: o cabeçalho é a primeira linha com dois nomes de coluna.
-pub fn reconhece(tipo: &str, mut t: Numerada) -> (Vec<Achada>, Numerada) {
+pub fn reconhece(tipo: &str, mut t: Numerada) -> (Vec<Achada>, Numerada, Vec<String>) {
     const OLHA: usize = 30;
     let campos = campos(tipo);
     let largura = t.iter().map(|l| l.1.len()).max().unwrap_or(0);
@@ -496,24 +587,62 @@ pub fn reconhece(tipo: &str, mut t: Numerada) -> (Vec<Achada>, Numerada) {
         .position(|l| conhecidas(&campos, &l.1) >= 2)
         .or_else(|| (conhecidas(&campos, &primeira) > 0).then_some(0))
         .or_else(|| t.iter().take(OLHA).position(|l| conhecidas(&campos, &l.1) > 0 && !tem_dado(&l.1)))
-        .or_else(|| (!tem_dado(&primeira)).then_some(0));
-    let mut nomes =
-        onde.map_or_else(Vec::new, |i| t.drain(..=i).next_back().map(|l| l.1).unwrap_or_default());
+        // Lista sem cabeçalho: a primeira linha já é alguém.
+        .or_else(|| {
+            (!tem_dado(&primeira) && !primeira.iter().any(|v| aberto::nome_e_sobrenome(v))).then_some(0)
+        });
+    let (mut nomes, acima) = onde.map_or_else(Default::default, |i| {
+        let c = cabecalho::monta(&t, i, &|l| conhecidas(&campos, l));
+        t.drain(..c.sai);
+        (c.nomes, c.acima)
+    });
     nomes.resize(largura, String::new());
     let nomes = nomes
         .into_iter()
         .enumerate()
         .map(|(i, n)| if n.trim().is_empty() { format!("Coluna {}", i + 1) } else { n })
         .collect();
-    (acha_colunas(tipo, &campos, nomes, &t), t)
+    (acha_colunas(tipo, &campos, nomes, &t), t, acima)
 }
 
 /// O campo que o nome da coluna diz. "Cel / WhatsApp" e "Convênio (plano)" são um só quando as partes dizem o mesmo.
 pub fn campo_do_nome<'a>(campos: &[&'a Coluna], nome: &str) -> Option<&'a Coluna> {
     let acha = |n: &str| {
         let chave = limpo(n);
-        campos.iter().find(|c| c.nomes.contains(&chave.as_str())).copied()
+        // "Telefones" e "Convênios" são o mesmo nome no plural.
+        let um = chave
+            .split(' ')
+            .map(|p| if p.len() > 4 { p.strip_suffix('s').unwrap_or(p) } else { p })
+            .collect::<Vec<_>>()
+            .join(" ");
+        campos.iter().find(|c| c.nomes.contains(&chave.as_str()) || c.nomes.contains(&um.as_str())).copied()
     };
+    if let (Some(cima), baixo) = partes(nome) {
+        // Os dois nomes juntos dizem mais do que o de baixo: "Responsável" em cima de "Nome" não é o nome do paciente.
+        if let Some(c) = acha(&format!("{baixo} {cima}"))
+            .or_else(|| acha(&format!("{cima} {baixo}")))
+            .or_else(|| acha(&format!("{baixo} do {cima}")))
+            .or_else(|| acha(&format!("{baixo} da {cima}")))
+            .or_else(|| acha(&format!("{baixo} de {cima}")))
+        {
+            return Some(c);
+        }
+        if saude::coluna_que_faz_mal(cima) == Some(true)
+            && !limpo(cima).contains("remed")
+            && !limpo(cima).contains("medic")
+        {
+            return campos.iter().find(|c| c.campo.id == "alergias").copied();
+        }
+        let de_outro = [
+            "resp", "mae", "pai", "conjuge", "espos", "marido", "emerg", "medic", "profis", "filia", "indica",
+        ];
+        if limpo(cima).split(' ').any(|p| de_outro.iter().any(|x| p.starts_with(x)))
+            && saude::coluna_de_remedio_em_uso(nome).eq(&false)
+        {
+            return None;
+        }
+        return campo_do_nome(campos, baixo);
+    }
     let ha = |id: &str| campos.iter().find(|c| c.campo.id == id).copied();
     if let Some(c) = acha(nome) {
         return Some(c);
@@ -531,7 +660,13 @@ pub fn campo_do_nome<'a>(campos: &[&'a Coluna], nome: &str) -> Option<&'a Coluna
 
 /// Quantas células desta linha têm nome de coluna.
 pub fn conhecidas(campos: &[&Coluna], linha: &[String]) -> usize {
-    linha.iter().filter(|l| campo_do_nome(campos, l).is_some()).count()
+    // Letra sozinha é resposta, "S" ou "N", e não nome de coluna. E o mesmo campo duas vezes é um só.
+    let mut ids: Vec<&str> = (linha.iter().filter(|l| limpo(l).len() > 1))
+        .filter_map(|l| campo_do_nome(campos, l).map(|c| c.campo.id))
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids.len()
 }
 /// Cabeçalho não tem CPF, e-mail nem data. Se tem, a planilha começa direto nos dados.
 pub fn tem_dado(linha: &[String]) -> bool {
@@ -543,9 +678,25 @@ pub fn junta(campo: &str) -> bool {
     matches!(campo, "alergias" | "remedios")
 }
 
+/// O nome da coluna vai inteiro para a ficha: é ele que diz de que fala o que está escrito.
+const NOME_MAX: usize = 300;
+
 /// O que é cada coluna, pelos nomes e por uma amostra das linhas.
 pub fn acha_colunas(tipo: &str, campos: &[&Coluna], nomes: Vec<String>, t: &Numerada) -> Vec<Achada> {
     let mut usados: Vec<&str> = vec![];
+    let id_da = |n: &str| campo_do_nome(campos, n).map(|c| c.campo.id);
+    let ruas: Vec<usize> = (0..nomes.len()).filter(|i| id_da(&nomes[*i]) == Some("rua")).collect();
+    // "Nº" na frente de tudo conta as linhas. O da casa vem logo depois da rua, ou ao menos não é 1, 2, 3.
+    let e_contagem = |i: usize| {
+        let v: Vec<i64> = t.iter().filter_map(|l| l.1.get(i)?.trim().parse().ok()).collect();
+        !v.is_empty() && v.windows(2).all(|p| p[1] > p[0])
+    };
+    let nomes_de_antes = nomes.clone();
+    let e_da_casa = |i: usize| {
+        limpo(&nomes_de_antes[i]).len() > 7
+            || i > 0 && ruas.contains(&(i - 1))
+            || !ruas.is_empty() && !e_contagem(i)
+    };
     let mut achadas: Vec<Achada> = nomes
         .into_iter()
         .enumerate()
@@ -557,16 +708,19 @@ pub fn acha_colunas(tipo: &str, campos: &[&Coluna], nomes: Vec<String>, t: &Nume
                 .map(|v| v.chars().take(60).collect())
                 .collect();
             // Duas colunas de alergia, ou de remédio, são uma resposta só. Nos outros campos vale a primeira.
-            let campo =
-                campo_do_nome(campos, &nome).filter(|c| junta(c.campo.id) || !usados.contains(&c.campo.id));
+            let campo = campo_do_nome(campos, &nome)
+                .filter(|c| junta(c.campo.id) || !usados.contains(&c.campo.id))
+                .filter(|c| tipo != "pacientes" || c.campo.id != "numero" || e_da_casa(i));
             usados.extend(campo.map(|c| c.campo.id));
-            let valores = t.iter().filter_map(|l| l.1.get(i).map(String::as_str));
+            let valores = || t.iter().filter_map(|l| l.1.get(i).map(String::as_str));
             Achada {
-                cuidado: cuidado(tipo, &nome, valores).map(str::to_owned),
-                nome: nome.chars().take(80).collect(),
+                cuidado: cuidado(tipo, &nome, valores()).map(str::to_owned),
+                nome: nome.chars().take(NOME_MAX).collect(),
                 exemplos,
                 campo: campo.map(|c| c.campo.id.to_owned()),
                 como: campo.map(|_| "nome".into()),
+                cheias: u32::try_from(valores().filter(|v| !v.is_empty()).count()).unwrap_or(u32::MAX),
+                repetidos: vec![],
             }
         })
         .collect();
@@ -608,6 +762,10 @@ pub fn acha_colunas(tipo: &str, campos: &[&Coluna], nomes: Vec<String>, t: &Nume
             a.campo = Some(campo.to_owned());
             a.como = Some("conteudo".into());
         }
+    }
+    for (i, a) in achadas.iter_mut().enumerate() {
+        let valores = t.iter().filter_map(|l| l.1.get(i).map(String::as_str));
+        a.repetidos = repetidos(&a.nome, a.campo.as_deref(), valores);
     }
     achadas
 }
@@ -655,6 +813,17 @@ pub fn hora(t: &str) -> Option<(u8, u8)> {
     let m: u8 = p.next().map_or(Some(0), |m| m.trim().parse().ok())?;
     let segundos = p.next().is_none_or(|s| s.trim().parse::<f32>().is_ok());
     (h < 24 && m < 60 && segundos).then_some((h, m))
+}
+
+/// Quantos minutos: "30", "30 min", "1h30" e "00:30", que é meia hora, e não meia-noite e meia.
+pub fn duracao(t: &str) -> Option<i32> {
+    let t = t.trim().to_lowercase();
+    let m = if t.contains([':', 'h']) {
+        hora(&t).map(|(h, m)| i32::from(h) * 60 + i32::from(m))
+    } else {
+        t.trim_end_matches(|c: char| c.is_alphabetic() || c == '.' || c == '\'').trim().parse().ok()
+    };
+    m.filter(|m| (5..=720).contains(m))
 }
 
 /// `R$ 1.234,56`, `1234.56`, `1.234` ou `80`, em centavos.
@@ -762,11 +931,14 @@ pub fn entende(tipo: &str, mapa: &[Option<&Coluna>], celulas: &[String]) -> Linh
             continue;
         }
         if campo.id == "duracao" {
-            match numeros(v).parse::<i32>().ok().filter(|n| (5..=720).contains(n)) {
+            match duracao(v) {
                 Some(n) => {
                     l.dados.insert("duracao".into(), json!(n));
                 }
-                None => l.avisos.push("Duração fora do comum: vale a do tipo de atendimento.".into()),
+                None => {
+                    l.avisos.push("Duração fora do comum: vale a do tipo de atendimento.".into());
+                    l.sobra.push(i);
+                }
             }
             continue;
         }
@@ -847,7 +1019,7 @@ mod testes {
 
     #[test]
     fn reconhece_por_nome_e_por_conteudo() {
-        let (a, l) = reconhece(
+        let (a, l, _) = reconhece(
             "pacientes",
             tabela(&[
                 &["Nome do Paciente", "C.P.F.", "Dt. Nasc.", "Nº", "xyz", "Contato 2", "Última consulta"],
@@ -868,7 +1040,8 @@ mod testes {
                 Some("nome"),
                 Some("cpf"),
                 Some("nascimento"),
-                Some("numero"),
+                // "Nº" sem rua antes dele conta as linhas.
+                None,
                 Some("email"),
                 Some("telefone"),
                 None
@@ -876,10 +1049,10 @@ mod testes {
         );
         assert_eq!((l.len(), a[0].exemplos[0].as_str()), (1, "Ana Souza"));
         // Sem cabeçalho.
-        let (a, l) =
+        let (a, l, _) =
             reconhece("pacientes", tabela(&[&["Ana Souza", "52998224725"], &["Bia Lima", "11144477735"]]));
         assert_eq!((mapa(&a), l.len(), a[0].nome.as_str()), (vec![Some("nome"), Some("cpf")], 2, "Coluna 1"));
-        let (a, _) = reconhece(
+        let (a, _, _) = reconhece(
             "agenda",
             tabela(&[&["Data", "Hora", "Paciente", "Médico", "Tipo"], &["", "", "", "", ""]]),
         );

@@ -316,3 +316,21 @@ async fn a_senha_que_a_pessoa_trocou_nao_avisa_para_sempre(dono: PgPool) {
     assert_eq!(v["itens"].as_array().unwrap().len(), 2, "a outra continua na lista");
     assert_eq!(c.de(&t, "GET", "/eu", None).await.1["avisos"], 1);
 }
+
+/// Escolher a própria senha no primeiro acesso é o que o sistema pede: ninguém pergunta se foi ela mesma.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_acabou_de_entrar_nao_e_avisado_da_propria_senha(dono: PgPool) {
+    let mut c = Cena::nova(dono).await;
+    let id = Uuid::now_v7();
+    let nova = json!({ "id": id, "nome": "Cleide Moraes", "email": "cleide@x.exemplo", "cargo": "Recepcao", "senha": "lagoa clara 82" });
+    assert_eq!(c.b.pede(0, Cargo::Gerencia, "POST", "/equipe", Some(nova)).await.0, S::CREATED);
+    c.medica = id;
+    let t = c.tela().await;
+    let troca = |de: &str, para: &str| Some(json!({ "atual": de, "nova": para }));
+    assert_eq!(c.de(&t, "PUT", "/eu/senha", troca("lagoa clara 82", MINHA)).await.0, S::NO_CONTENT);
+    assert_eq!(c.de(&t, "GET", "/eu", None).await.1["avisos"], 0);
+    assert_eq!(c.de(&t, "GET", "/eu/avisos", None).await.1["itens"], json!([]));
+    // Da segunda vez em diante o aviso volta.
+    assert_eq!(c.de(&t, "PUT", "/eu/senha", troca(MINHA, "outra ponte de pedra")).await.0, S::NO_CONTENT);
+    assert_eq!(c.de(&t, "GET", "/eu", None).await.1["avisos"], 1);
+}

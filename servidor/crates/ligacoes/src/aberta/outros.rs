@@ -62,7 +62,11 @@ pub async fn contato(p: &Ped, tx: &mut Tx) -> Resposta<(StatusCode, Value)> {
     let c: Contato = Ped::le(&p.corpo)?;
     let nome = exige(&c.nome, 2, 160, "Nome")?;
     let origem = exige(&c.origem, 2, 60, "Origem")?;
-    let fone = c.telefone.as_deref().map(so_numeros).filter(|t| !t.is_empty());
+    let fone = c
+        .telefone
+        .as_deref()
+        .map(|t| nucleo::registros::telefone_lido(t).unwrap_or_else(|| so_numeros(t)))
+        .filter(|t| !t.is_empty());
     let email = texto(c.email, 160, "E-mail")?.map(|e| e.to_lowercase());
     if fone.as_ref().is_some_and(|t| !(10..=13).contains(&t.len())) {
         return Err(Erro::invalido("telefone_invalido", "Confira o telefone, com DDD."));

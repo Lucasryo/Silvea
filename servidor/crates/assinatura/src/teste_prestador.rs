@@ -41,6 +41,8 @@ pub struct Jeito {
     pub quebra: HashMap<&'static str, (u16, &'static str)>,
     /// Aceita a conexão e não responde neste caminho.
     pub preso: Option<&'static str>,
+    /// Quanto leva para responder a cada pedido de assinatura.
+    pub demora: Duration,
     /// Mexe na resposta da assinatura antes de ela sair.
     pub adultera: Option<fn(&mut Value)>,
     pub escopo: Option<&'static str>,
@@ -56,6 +58,7 @@ impl Default for Jeito {
             cpf: json!(CPF),
             quebra: HashMap::new(),
             preso: None,
+            demora: Duration::ZERO,
             adultera: None,
             escopo: None,
             expira: 7 * 24 * 3600,
@@ -135,6 +138,10 @@ async fn responde(State(p): State<Prestador>, r: Request) -> Response {
     p.d.lock().unwrap().pedidos.push(format!("{} {} {corpo}", c.method, c.uri));
     if p.d.lock().unwrap().jeito.preso == Some(onde.as_str()) {
         tokio::time::sleep(Duration::from_secs(60)).await;
+    }
+    if onde == "/signature" {
+        let demora = p.d.lock().unwrap().jeito.demora;
+        tokio::time::sleep(demora).await;
     }
     let mut d = p.d.lock().unwrap();
     if let Some((st, t)) = d.jeito.quebra.get(onde.as_str()) {

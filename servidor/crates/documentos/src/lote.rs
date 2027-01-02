@@ -1,5 +1,10 @@
 //! Assinar vários de uma vez: a fila do fim do dia. A pessoa conferiu a lista na tela, e cada item leva a versão que
 //! ela viu. Um PIN abre o certificado uma vez, e cada papel é assinado sozinho: um que falha não segura os outros.
+//!
+//! Anda por partes. Passou do tempo de uma, responde o que saiu e diz de cada um dos outros que ainda falta: a tela mostra
+//! quantos já foram e pede o resto, com o mesmo PIN. O que foi assinado fica assinado, aconteça o que acontecer depois.
+
+use std::time::{Duration, Instant};
 
 use assinatura::Caneta;
 use axum::{Json, extract::State};
@@ -12,6 +17,8 @@ use uuid::Uuid;
 use crate::documentos;
 
 const MAIOR: usize = 30;
+/// Depois disto nenhum papel começa. O que já começou termina: com o certificado em nuvem, pode levar mais meio minuto.
+const PARTE: Duration = Duration::from_secs(4);
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -67,7 +74,16 @@ pub async fn fila(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>
     .bind(eu)
     .fetch_all(&mut *tx)
     .await?;
+    let id = |v: &Value| v["id"].as_str().and_then(|i| i.parse::<Uuid>().ok());
+    let receitas: Vec<Uuid> = itens.iter().filter(|v| v["tipo"] == "receita").filter_map(id).collect();
+    let faltam = assinar::trechos_das_receitas(&app, &s, &mut tx, &receitas).await?;
     tx.commit().await?;
+    // O que o texto da consulta diz e ninguém respondeu: esta não entra no lote.
+    for v in &mut itens {
+        if let Some(f) = id(v).and_then(|i| faltam.get(&i)) {
+            v["faltam"] = json!(f);
+        }
+    }
     // Um PIN assina vários: a lista mostra de cada receita a frase que o papel leva.
     for v in &mut itens {
         let cuidado = v["cuidado"] == true;
@@ -87,8 +103,17 @@ pub async fn assina(State(app): State<App>, Quem(s): Quem, Corpo(e): Corpo<Lote>
     }
     app.exige_pin(&s, &e.pin).await?;
     let caneta = Caneta::da_pessoa(&app, &s, &e.pin).await?;
+    let comeco = Instant::now();
     let mut itens = Vec::with_capacity(e.itens.len());
     for i in &e.itens {
+        let adiado = caneta.parou().map(|e| recado(&e)).or_else(|| {
+            (!itens.is_empty() && comeco.elapsed() > PARTE)
+                .then(|| json!({ "codigo": "falta", "mensagem": "Este ainda não saiu. Assine de novo para terminar." }))
+        });
+        if let Some(erro) = adiado {
+            itens.push(json!({ "tipo": i.tipo, "id": i.id, "assinado": false, "erro": erro }));
+            continue;
+        }
         let r = match i.tipo {
             Tipo::Receita => assinar::assina_receita(&app, &s, i.id, i.versao, &i.cientes, &caneta).await,
             Tipo::Infusao => {

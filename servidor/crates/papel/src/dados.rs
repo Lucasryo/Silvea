@@ -349,7 +349,7 @@ pub struct Infusao {
     pub paciente: Paciente,
     pub profissional: Profissional,
     pub alergias: Vec<String>,
-    /// Sem alergia: o dia em que a pessoa disse que não tem. Vazio é que ninguém perguntou, e o papel diz isso.
+    /// Sem alergia: o dia em que a pessoa disse que não tem. Vazio, o papel diz que a ficha não tem nenhuma e manda perguntar.
     pub alergia_negada: Option<String>,
     pub indicacao: Option<String>,
     pub orientacao: Option<String>,
@@ -473,7 +473,7 @@ pub struct FichaPaciente {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Saude {
     pub alergias: Vec<String>,
-    /// Sem alergia: o dia em que a pessoa disse que não tem. Vazio é que ninguém perguntou, e o papel diz isso.
+    /// Sem alergia: o dia em que a pessoa disse que não tem. Vazio, o papel diz que a ficha não tem nenhuma e manda perguntar.
     pub alergia_negada: Option<String>,
     pub remedios: Vec<String>,
 }
@@ -486,7 +486,7 @@ pub struct FichaAtendimento {
     pub alergias: Vec<String>,
     /// Quem imprime não pode ver alergia: a folha manda conferir, porque em branco pareceria que não há.
     pub alergias_fora: bool,
-    /// Sem alergia: o dia em que a pessoa disse que não tem. Vazio é que ninguém perguntou, e o papel diz isso.
+    /// Sem alergia: o dia em que a pessoa disse que não tem. Vazio, o papel diz que a ficha não tem nenhuma e manda perguntar.
     pub alergia_negada: Option<String>,
     pub convenio: Option<String>,
     /// Quadros para anotar: "Pressão", "Peso".

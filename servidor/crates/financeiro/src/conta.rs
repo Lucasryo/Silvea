@@ -48,6 +48,8 @@ pub struct Linha {
     pub situacao: String,
     /// Pedaço de um atendimento que a pessoa paga em parcelas. O atendimento é um só.
     pub em_parte: bool,
+    /// O dinheiro voltou inteiro para quem pagou, e ninguém espera outro.
+    pub devolvida: bool,
 }
 
 impl Linha {
@@ -56,9 +58,14 @@ impl Linha {
         self.situacao == "recebido" && self.mes == mes
     }
     /// Valor fixo aparece só no mês do atendimento, mesmo que o dinheiro venha depois. Se aquele mês fechou sem
-    /// repassar a linha, porque a regra fixa nasceu mais tarde, vale o mês do dinheiro.
+    /// repassar a linha, porque a regra fixa nasceu mais tarde, vale o mês do dinheiro. Devolvida inteira, só o valor
+    /// fixo fica: ele é pelo atendimento feito.
     pub fn cabe(&self, regra: Option<&Regra>, mes: Mes) -> bool {
-        !regra.is_some_and(Regra::fixa) || self.mes_feito == mes || (self.feito_fechou && self.mes == mes)
+        if regra.is_some_and(Regra::fixa) {
+            self.mes_feito == mes || (self.feito_fechou && self.mes == mes)
+        } else {
+            !self.devolvida
+        }
     }
     fn liquido(&self) -> i64 {
         self.valor - self.desconto - self.taxa
@@ -219,6 +226,7 @@ mod testes {
                 taxa: 0,
                 situacao: situacao.into(),
                 em_parte: false,
+                devolvida: false,
             }
         }
     }
@@ -290,7 +298,10 @@ mod testes {
         assert_eq!((l.cabe(Some(&pct), dez), l.cabe(Some(&pct), jan)), (true, true));
         assert_eq!(parte(&l, Some(&fixa), dez), Parte { base: 0, repasse: 4500, retido: 0 });
         // A regra fixa nasceu depois de dezembro fechar: a linha não some, vai com o dinheiro.
-        assert!(Linha { feito_fechou: true, ..l }.cabe(Some(&fixa), jan));
+        assert!(Linha { feito_fechou: true, ..l.clone() }.cabe(Some(&fixa), jan));
+        // O dinheiro voltou inteiro: a parte do percentual não espera mais nada, e o valor fixo é do trabalho feito.
+        let volta = Linha { devolvida: true, ..l };
+        assert_eq!((volta.cabe(Some(&pct), dez), volta.cabe(Some(&fixa), dez)), (false, true));
     }
 
     #[test]

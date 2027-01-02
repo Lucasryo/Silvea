@@ -1,0 +1,80 @@
+sim	Ficou zonza e cheia de pereba depois do Keflex.	Cefalexina 500 mg
+sim	Tomou nimesulida e a cara ficou um balão.	Nimesulida 100 mg
+sim	Edema palpebral após diclofenaco.	Diclofenaco 50 mg
+sim	RAM prévia: cefalexina (rash).	Cefalexina 500 mg
+sim	HPP: RAM a sulfametoxazol.	Bactrim F
+sim	Broncoespasmo por AAS.	AAS 100 mg
+sim	Não tem a penicilina, mas tem a dipirona.	Dipirona 500 mg
+sim	Alergias: dipirona sim, penicilina não.	Dipirona 500 mg
+sim	Nega alergias, só ao ibuprofeno.	Ibuprofeno 600 mg
+sim	Nega alergia, apenas dipirona.	Dipirona 500 mg
+sim	Alergia? Sim, amoxicilina.	Amoxicilina 500 mg
+sim	Tem alergia? dipirona.	Dipirona 500 mg
+sim	Alergia medicamentosa: (x) sim ( ) não. Qual: dipirona	Dipirona 500 mg
+sim	Eritema difuso após uso de cefalexina.	Cefalexina 500 mg
+sim	Evoluiu com exantema em uso de amoxicilina.	Amoxicilina 500 mg
+sim	Angioedema com losartana.	Losartana 50 mg
+sim	Ficou ruim da pele quando tomou sulfa.	Bactrim F
+sim	Encaroçou inteira com novalgina.	Dipirona 500 mg
+sim	Estourou de bolha com dipirona.	Dipirona 500 mg
+sim	O remédio cefalexina estufou o rosto dela.	Cefalexina 500 mg
+sim	Dipirona deu ruim.	Dipirona 500 mg
+sim	Amoxicilina deixou ela toda marcada.	Amoxicilina 500 mg
+sim	Foi internada por causa de dipirona.	Dipirona 500 mg
+sim	Precisou de adrenalina depois da amoxicilina.	Amoxicilina 500 mg
+sim	Quase foi embora com a benzetacil.	Amoxicilina 500 mg
+sim	Não pode nem ver dipirona.	Dipirona 500 mg
+sim	Dipirona jamais.	Dipirona 500 mg
+sim	Evitar dipirona por reação prévia.	Dipirona 500 mg
+sim	Contraindicação: dipirona (anafilaxia).	Dipirona 500 mg
+sim	ALÉRGICA: AAS, DIPIRONA	Dipirona 500 mg
+sim	alergica dipirona	Dipirona 500 mg
+sim	Alerg: amoxi	Amoxicilina 500 mg
+sim	Intolerante a ibuprofeno.	Ibuprofeno 600 mg
+sim	Hipersensível à penicilina.	Amoxicilina 500 mg
+sim	Queimou a pele com sulfa.	Bactrim F
+sim	Após dipirona, pipocou o corpo todo.	Dipirona 500 mg
+sim	Quando usou amoxicilina, abriu ferida na boca.	Amoxicilina 500 mg
+sim	Cefalexina causou lesão de pele.	Cefalexina 500 mg
+sim	Teve Stevens com carbamazepina.	Carbamazepina 200 mg
+sim	DRESS por alopurinol.	Alopurinol 100 mg
+sim	Mãe conta que ele inchou com dipirona.	Dipirona 500 mg
+sim	Diz ter ficado com falta de ar após AAS.	AAS 100 mg
+sim	Nega alergias. Refere que passou mal com dipirona.	Dipirona 500 mg
+sim	Sem alergias, exceto à amoxicilina.	Amoxicilina 500 mg
+sim	Reação cutânea prévia a amoxicilina.	Amoxicilina 500 mg
+sim	Usou novalgina e teve que correr para o pronto socorro.	Dipirona 500 mg
+sim	Histórico de farmacodermia com dipirona.	Dipirona 500 mg
+sim	Dipirona: alergia.	Dipirona 500 mg
+sim	Dipirona (alérgica).	Dipirona 500 mg
+sim	Trocado amoxicilina por azitromicina porque empolou.	Amoxicilina 500 mg
+nao	Nega alergia a dipirona, AAS e penicilina.	Dipirona 500 mg
+nao	Não tem alergia a dipirona nem a penicilina.	Dipirona 500 mg
+nao	Melhorou com dipirona.	Dipirona 500 mg
+nao	Cefaleia cedeu com dipirona.	Dipirona 500 mg
+nao	Retorno após amoxicilina, sem queixas.	Amoxicilina 500 mg
+nao	Febre persistiu após amoxicilina, troco por clavulin.	Amoxicilina 500 mg
+nao	Azia com ibuprofeno.	Ibuprofeno 600 mg
+nao	Náusea após metformina.	Metformina 850 mg
+nao	Pressão controlada com losartana.	Losartana 50 mg
+nao	Edema de membros inferiores com anlodipino.	Anlodipino 5 mg
+nao	Tontura com anlodipino, reduzo.	Anlodipino 5 mg
+nao	Prurido. Prescrevo loratadina 10 mg.	Loratadina 10 mg
+nao	Lesão de pele tratada com cetoconazol.	Cetoconazol creme
+nao	Urticária aguda, melhorou com loratadina.	Loratadina 10 mg
+nao	Dermatite. Uso de hidrocortisona com melhora.	Hidrocortisona creme
+nao	HAS em uso de losartana, diabetes com metformina.	Losartana 50 mg
+nao	Voltou a fumar depois que parou a bupropiona.	Bupropiona 150 mg
+nao	Dormiu bem com melatonina.	Melatonina 3 mg
+nao	Engordou com a amitriptilina.	Amitriptilina 25 mg
+nao	Irmã teve reação a dipirona.	Dipirona 500 mg
+nao	Já tomou dipirona várias vezes sem reação.	Dipirona 500 mg
+nao	Dengue: evitar AAS e ibuprofeno.	AAS 100 mg
+nao	Gastrite, evitar anti-inflamatório.	Ibuprofeno 600 mg
+nao	Orientado a suspender losartana se inchar o rosto.	Losartana 50 mg
+nao	Tomou duas doses de dipirona ontem e a febre baixou.	Dipirona 500 mg
+nao	Teve alta hoje com amoxicilina.	Amoxicilina 500 mg
+nao	Fez tratamento para H. pylori com amoxicilina em 2022.	Amoxicilina 500 mg
+nao	Iniciou acompanhamento com losartana em 2020.	Losartana 50 mg
+nao	Coceira melhorou após loratadina.	Loratadina 10 mg
+nao	Chegou com dor, medicada com dipirona na triagem.	Dipirona 500 mg

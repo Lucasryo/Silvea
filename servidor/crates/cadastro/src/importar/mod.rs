@@ -2,6 +2,8 @@
 //! Nada entra antes de a pessoa confirmar.
 
 mod abas;
+mod aberto;
+mod cabecalho;
 mod entende;
 #[cfg(test)]
 mod jeitos;
@@ -32,7 +34,7 @@ use uuid::Uuid;
 
 use crate::comum::{Hora, Mudanca, motivo, registra};
 use abas::{DaAba, linha_na_aba, onde};
-use entende::{Achada, FORA, campos, junta};
+use entende::{Achada, FORA, campos, e_recado, e_resposta, junta};
 
 pub const ARQUIVO_MAX: usize = 10 << 20;
 /// Duas planilhas abertas por vez em cada servidor. A terceira espera sem gastar memória: o arquivo só é lido depois.
@@ -81,7 +83,7 @@ pub async fn envia(
         .await?;
     if ja.is_some() {
         // A resposta se perdeu e a tela mandou de novo.
-        let r = detalhe(&mut tx, id).await?;
+        let r = detalhe(&mut tx, &s, id).await?;
         tx.commit().await?;
         return Ok((StatusCode::CREATED, Json(r)));
     }
@@ -92,9 +94,10 @@ pub async fn envia(
         Erro::invalido("arquivo_grande", "Não recebi o arquivo inteiro. O limite é de 10 MB.")
     })?;
     let tipo = e.tipo.clone();
-    let abas::Junta { colunas, linhas, abas } = tokio::task::spawn_blocking(move || abas::le(&tipo, &bytes))
-        .await
-        .map_err(|e| Erro::Interno(e.to_string()))??;
+    let abas::Junta { colunas, linhas, abas, acima } =
+        tokio::task::spawn_blocking(move || abas::le(&tipo, &bytes))
+            .await
+            .map_err(|e| Erro::Interno(e.to_string()))??;
     drop(vaga);
     if linhas.is_empty() {
         return Err(Erro::invalido(
@@ -105,8 +108,8 @@ pub async fn envia(
 
     let mut tx = app.tx(&s).await?;
     let nova = sqlx::query(
-        "insert into importacoes (clinica_id, id, tipo, arquivo, colunas, total, criada_por, abas) \
-         values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing",
+        "insert into importacoes (clinica_id, id, tipo, arquivo, colunas, total, criada_por, abas, acima) \
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict do nothing",
     )
     .bind(s.clinica.id)
     .bind(id)
@@ -116,6 +119,7 @@ pub async fn envia(
     .bind(i32::try_from(linhas.len()).unwrap_or(i32::MAX))
     .bind(s.usuario)
     .bind(J(&abas))
+    .bind(J(&acima))
     .execute(&mut *tx)
     .await?;
     if nova.rows_affected() == 0 {
@@ -140,7 +144,7 @@ pub async fn envia(
     }
     let mut tx = app.tx(&s).await?;
     sqlx::query("update importacoes set situacao = 'lida' where id = $1").bind(id).execute(&mut *tx).await?;
-    let r = detalhe(&mut tx, id).await?;
+    let r = detalhe(&mut tx, &s, id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(r)))
 }
@@ -153,6 +157,7 @@ struct Importacao {
     situacao: String,
     colunas: J<Vec<Achada>>,
     abas: J<Vec<DaAba>>,
+    acima: J<Vec<String>>,
     total: i32,
     andou: i32,
     criada_por: String,
@@ -162,7 +167,7 @@ struct Importacao {
     versao: i32,
 }
 
-const LINHA: &str = "select i.id, i.tipo, i.arquivo, i.situacao, i.colunas, i.abas, i.total, i.andou, u.nome as criada_por, i.criada_em, \
+const LINHA: &str = "select i.id, i.tipo, i.arquivo, i.situacao, i.colunas, i.abas, i.acima, i.total, i.andou, u.nome as criada_por, i.criada_em, \
      i.confirmada_em, i.desfeita_em, i.versao from importacoes i join usuarios u on u.clinica_id = i.clinica_id and u.id = i.criada_por";
 
 impl Importacao {
@@ -175,7 +180,7 @@ impl Importacao {
     }
 }
 
-async fn detalhe(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
+async fn detalhe(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Value> {
     // Texto fixo, montado só com a lista de colunas acima.
     let i: Importacao =
         sqlx::query_as(sqlx::AssertSqlSafe(format!("{LINHA} where i.id = $1 and i.mudanca_id is null")))
@@ -207,7 +212,12 @@ async fn detalhe(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
         .into();
     }
     r["abas"] = json!(i.abas.0);
-    r["colunas"] = json!(i.colunas.0);
+    let ve = s.permissoes.tem(Permissao::VerProntuario);
+    r["colunas"] = i.colunas.iter().map(|c| c.na_tela(&i.tipo, ve)).collect();
+    // Texto livre que esta pessoa não lê: a tela mostra o nome da coluna e em quantas linhas há algo.
+    r["escondida"] = json!(i.colunas.iter().any(|c| c.na_tela(&i.tipo, ve)["fechada"] == true));
+    // O que não é de paciente nenhum também se mostra antes: quem não lê texto livre sabe quantas linhas são.
+    r["acima"] = acima(&i.acima, ve);
     r["contas"] = contas;
     r["campos"] = lista
         .iter()
@@ -215,7 +225,7 @@ async fn detalhe(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
         .collect();
     r["faltam"] = lista
         .iter()
-        .filter(|c| c.obrigatorio && !i.colunas.iter().any(|a| a.campo.as_deref() == Some(c.campo.id)))
+        .filter(|c| c.obrigatorio && !i.colunas.iter().any(|a| a.vale() == Some(c.campo.id)))
         .map(|c| c.campo.id)
         .collect();
     Ok(r)
@@ -237,7 +247,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value
 pub async fn uma(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Json<Value>> {
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
-    let r = detalhe(&mut tx, id).await?;
+    let r = detalhe(&mut tx, &s, id).await?;
     let parada: bool = sqlx::query_scalar(
         "select situacao in ('conferindo','entrando','desfazendo') and vivo_em < now() - interval '20 seconds' \
          from importacoes where id = $1",
@@ -271,6 +281,9 @@ struct Vista {
     celulas: Option<Value>,
 }
 
+/// O tipo, as abas e as colunas da importação.
+type DaLista = (String, J<Vec<DaAba>>, J<Vec<Achada>>);
+
 pub async fn linhas(
     State(app): State<App>,
     Quem(s): Quem,
@@ -280,13 +293,18 @@ pub async fn linhas(
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
     // Quem não abre o prontuário vê que a linha existe e por que ficou de fora, sem ler o que está escrito nela.
-    let da_lista: Option<(String, J<Vec<DaAba>>)> =
-        sqlx::query_as("select tipo, abas from importacoes where id = $1")
+    let da_lista: Option<DaLista> =
+        sqlx::query_as("select tipo, abas, colunas from importacoes where id = $1")
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
-    let (tipo, J(abas)) = da_lista.unwrap_or_default();
-    let esconde = mudanca::e_clinico(&tipo) && !s.permissoes.tem(Permissao::VerProntuario);
+    let (tipo, J(abas), J(colunas)) = da_lista.unwrap_or_default();
+    let ve = s.permissoes.tem(Permissao::VerProntuario);
+    let esconde = mudanca::e_clinico(&tipo) && !ve;
+    let celulas = |c: Option<Value>| -> Option<Value> {
+        let c = c.filter(|_| !esconde)?;
+        if ve { Some(c) } else { Some(json!(no_balcao(&tipo, &colunas, serde_json::from_value(c).ok()?))) }
+    };
     let mut l: Vec<Vista> = sqlx::query_as(
         "select l.n, l.situacao, l.porque, l.alvo_id, coalesce(l.dados->>'nome', l.dados->>'paciente', p.nome, r.nome) as nome, l.celulas \
          from importacao_linhas l left join pacientes p on p.clinica_id = l.clinica_id and p.id = l.alvo_id \
@@ -308,9 +326,26 @@ pub async fn linhas(
     let cursor = l.last().filter(|_| mais).map(|l| l.n);
     let itens: Vec<Value> = l
         .into_iter()
-        .map(|l| json!({ "linha": l.n, "onde": onde(&abas, l.n), "situacao": l.situacao, "porque": l.porque, "alvo_id": l.alvo_id, "nome": l.nome, "celulas": l.celulas.filter(|_| !esconde) }))
+        .map(|l| json!({ "linha": l.n, "onde": onde(&abas, l.n), "situacao": l.situacao, "porque": l.porque, "alvo_id": l.alvo_id, "nome": l.nome, "celulas": celulas(l.celulas) }))
         .collect();
     Ok(Json(json!({ "itens": itens, "cursor": cursor })))
+}
+
+/// O que quem não abre prontuário lê no lugar do texto livre.
+const FECHADA: &str = "Só quem vê prontuário lê.";
+
+/// As células de uma linha para quem não abre prontuário: o que não se prova do cadastro vira só o aviso de que há algo.
+fn no_balcao(tipo: &str, colunas: &[Achada], celulas: Vec<String>) -> Vec<String> {
+    celulas
+        .into_iter()
+        .enumerate()
+        .map(|(i, v)| {
+            if v.trim().is_empty() {
+                return v;
+            }
+            colunas.get(i).and_then(|c| c.mostra(tipo, &v)).unwrap_or_else(|| FECHADA.into())
+        })
+        .collect()
 }
 
 /// Uma célula de planilha. Texto que começa como fórmula rodaria no computador de quem abre; telefone com `+` não roda.
@@ -325,12 +360,14 @@ fn celula(t: &str) -> String {
 pub async fn fora(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Response> {
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
-    let (arquivo, J(colunas), J(abas)): (String, J<Vec<Achada>>, J<Vec<DaAba>>) =
-        sqlx::query_as("select arquivo, colunas, abas from importacoes where id = $1 and mudanca_id is null")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(Erro::NaoEncontrado)?;
+    let (tipo, arquivo, J(colunas), J(abas)): (String, String, J<Vec<Achada>>, J<Vec<DaAba>>) =
+        sqlx::query_as(
+            "select tipo, arquivo, colunas, abas from importacoes where id = $1 and mudanca_id is null",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?;
     let l: Vec<(i32, J<Vec<String>>, Option<String>)> = sqlx::query_as(
         "select n, celulas, porque from importacao_linhas \
          where importacao_id = $1 and situacao in ('erro','repete') and celulas is not null order by n",
@@ -339,13 +376,33 @@ pub async fn fora(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uu
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
+    let ve = s.permissoes.tem(Permissao::VerProntuario);
+    let l: Vec<(i32, Vec<String>, Option<String>)> = l
+        .into_iter()
+        .map(|(n, J(c), p)| {
+            if ve {
+                return (n, c, p);
+            }
+            let vistas = no_balcao(&tipo, &colunas, c.clone());
+            let falta = vistas.iter().zip(&c).any(|(v, c)| v != c);
+            // Este arquivo volta a entrar depois de consertado: o aviso não pode virar dado da ficha.
+            let vistas = vistas.into_iter().map(|v| if v == FECHADA { String::new() } else { v }).collect();
+            let aviso =
+                "Há texto que só quem vê prontuário lê: conserte esta linha no arquivo que você mandou.";
+            (
+                n,
+                vistas,
+                if falta { Some([p.as_deref().unwrap_or(""), aviso].join(" ").trim().to_owned()) } else { p },
+            )
+        })
+        .collect();
     let mut t = String::from("\u{feff}");
     for c in &colunas {
         t.push_str(&celula(&c.nome));
         t.push(';');
     }
     t.push_str("Linha no arquivo;Por que ficou de fora\r\n");
-    for (n, J(celulas), porque) in l {
+    for (n, celulas, porque) in l {
         for i in 0..colunas.len() {
             t.push_str(&celula(celulas.get(i).map_or("", String::as_str)));
             t.push(';');
@@ -419,11 +476,16 @@ pub async fn confere(
             return Err(Erro::invalido("colunas_erradas", "Diga o que é cada coluna do arquivo."));
         }
         for (a, n) in colunas.iter_mut().zip(novas) {
+            // O recado do balcão não é reconhecido: se a coluna veio dita assim, foi alguém que disse.
+            if a.campo != n || n.as_deref().is_some_and(e_recado) {
+                a.como = Some("pessoa".into());
+            }
             a.campo = n;
         }
     }
     let mut ditos: Vec<&str> =
-        colunas.iter().filter_map(|a| a.campo.as_deref()).filter(|c| *c != FORA).collect();
+        colunas.iter().filter_map(|a| a.campo.as_deref()).filter(|c| !e_resposta(c)).collect();
+    resposta_serve(&tipo, &colunas)?;
     if ditos.iter().any(|d| !lista.iter().any(|c| c.campo.id == *d)) {
         return Err(Erro::invalido("colunas_erradas", "Há uma coluna com um campo que não existe."));
     }
@@ -448,7 +510,7 @@ pub async fn confere(
     .bind(id)
     .execute(&mut *tx)
     .await?;
-    let r = detalhe(&mut tx, id).await?;
+    let r = detalhe(&mut tx, &s, id).await?;
     tx.commit().await?;
     trabalho::comeca(app, s.clinica.clone(), id);
     Ok((StatusCode::ACCEPTED, Json(r)))
@@ -463,9 +525,35 @@ pub enum Outras {
     Todas(bool),
 }
 
+pub fn acima(l: &[String], ve: bool) -> Value {
+    json!({ "linhas": l.len(), "textos": if ve { l } else { &[] } })
+}
+
+/// "Saúde", "Cadastro" e "Deixar só guardado" são respostas de lista que vira ficha.
+pub fn resposta_serve(tipo: &str, colunas: &[Achada]) -> Resposta<()> {
+    let dita = |c: &Achada| c.campo.as_deref().is_some_and(|c| c != FORA && e_resposta(c));
+    if !entende::pergunta_coluna(tipo) && colunas.iter().any(dita) {
+        return Err(Erro::invalido(
+            "colunas_erradas",
+            "Nesta lista, diga um campo para a coluna ou não traga.",
+        ));
+    }
+    Ok(())
+}
+
+pub fn coluna_sem_resposta() -> Erro {
+    Erro::conflito(
+        "coluna_sem_resposta",
+        "Há colunas que não reconheci. Diga o que são, ou mande guardar todas fechadas.",
+    )
+}
+
 #[derive(Deserialize)]
 pub struct Confirmar {
     versao: i32,
+    /// Uma resposta só para todas as colunas que ninguém reconheceu: ficam guardadas, e a recepção não lê.
+    #[serde(default)]
+    guardar: bool,
     outras: Option<Outras>,
 }
 
@@ -493,10 +581,14 @@ pub async fn confirma(
             "Há linhas que podem ser a mesma pessoa. Diga quem é outra pessoa.",
         ));
     }
-    let J(colunas): J<Vec<Achada>> = sqlx::query_scalar("select colunas from importacoes where id = $1")
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let (tipo, J(colunas)): (String, J<Vec<Achada>>) =
+        sqlx::query_as("select tipo, colunas from importacoes where id = $1")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if !c.guardar && colunas.iter().any(|a| a.pergunta(&tipo)) {
+        return Err(coluna_sem_resposta());
+    }
     let de_fora = colunas.iter().filter(|a| a.campo.as_deref() == Some(FORA)).count();
     // Quem confirma é quem responde: é o nome dela que fica no histórico e em cada horário marcado.
     let novas: i64 = sqlx::query_scalar(
@@ -518,7 +610,7 @@ pub async fn confirma(
         avisa: None,
     };
     registra(&mut tx, &s, m).await?;
-    let r = detalhe(&mut tx, id).await?;
+    let r = detalhe(&mut tx, &s, id).await?;
     tx.commit().await?;
     trabalho::comeca(app, s.clinica.clone(), id);
     Ok((StatusCode::ACCEPTED, Json(r)))
@@ -556,7 +648,7 @@ pub async fn desfaz(
         avisa: None,
     };
     registra(&mut tx, &s, m).await?;
-    let r = detalhe(&mut tx, id).await?;
+    let r = detalhe(&mut tx, &s, id).await?;
     tx.commit().await?;
     trabalho::comeca(app, s.clinica.clone(), id);
     Ok((StatusCode::ACCEPTED, Json(r)))

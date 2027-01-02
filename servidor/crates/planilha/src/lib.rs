@@ -41,7 +41,7 @@ pub struct Limites {
 pub const SOLTA: Limites = Limites {
     linhas: 20_000,
     colunas: 60,
-    celula: 4000,
+    celula: 300_000,
     linha: LINHA_MAX,
     aberto: 120 << 20,
     textos: 40 << 20,
@@ -68,6 +68,12 @@ pub type Tabela = Vec<Vec<String>>;
 /// Cada linha com o número que ela tem no Excel: é por ele que a pessoa acha o erro.
 pub type Numerada = Vec<(i32, Vec<String>)>;
 
+fn abas_demais() -> Erro {
+    Erro::invalido(
+        "planilha_grande",
+        "Esta planilha tem abas demais para ler de uma vez. Divida em mais de um arquivo e mande um de cada vez.",
+    )
+}
 fn estragado() -> Erro {
     Erro::invalido("planilha_estragada", "Não consegui abrir este arquivo. Salve de novo em XLSX ou CSV.")
 }
@@ -229,7 +235,16 @@ pub fn le(bytes: &[u8]) -> Resposta<Numerada> {
         })?;
     } else if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
         return Err(Erro::invalido("planilha_antiga", "Este é o Excel antigo. Salve como XLSX ou CSV."));
-    } else if bytes.starts_with(b"%PDF") || bytes.iter().take(4096).any(|b| *b == 0) {
+    } else if e_pagina(bytes) {
+        return Err(Erro::invalido(
+            "planilha_antiga",
+            "Este arquivo é uma página com nome de Excel. Abra no Excel e salve como XLSX.",
+        ));
+    } else if bytes.starts_with(b"%PDF")
+        || !bytes.starts_with(&[0xFF, 0xFE])
+            && !bytes.starts_with(&[0xFE, 0xFF])
+            && bytes.iter().take(4096).any(|b| *b == 0)
+    {
         return Err(estragado());
     } else {
         do_csv(bytes, SOLTA, &mut |n, l| {
@@ -238,6 +253,12 @@ pub fn le(bytes: &[u8]) -> Resposta<Numerada> {
         })?;
     }
     cheia(t)
+}
+
+/// Sistema antigo salva uma página da internet e chama de `.xls`.
+fn e_pagina(b: &[u8]) -> bool {
+    let t = texto(&b[..b.len().min(512)]).trim_start_matches('\u{feff}').trim_start().to_lowercase();
+    ["<html", "<table", "<!doctype", "<?xml", "<meta", "<style"].iter().any(|x| t.starts_with(x))
 }
 
 /// Uma folha da planilha. A escondida vem só com o nome, e a que passa do limite diz por quê.
@@ -261,7 +282,7 @@ pub fn abas(bytes: &[u8]) -> Resposta<Vec<Aba>> {
     let mut montado = Montado::novo(SOLTA);
     let textos = le_textos(&mut z, SOLTA, &mut montado)?;
     let mut sai = vec![];
-    for f in folhas.into_iter().filter(|f| f.caminho.contains("worksheets/")) {
+    for f in folhas.into_iter().filter(|f| f.caminho.is_empty() || f.caminho.contains("worksheets/")) {
         let mut t: Numerada = vec![];
         let linhas = if f.escondida {
             Ok(vec![])
@@ -349,7 +370,7 @@ fn separador(t: &str) -> char {
             .filter(|l| **l > 0)
             .fold((0, 0), |melhor, l| melhor.max((linhas.iter().filter(|x| *x == l).count(), *l)))
     };
-    [';', ',', '\t'].into_iter().max_by_key(|s| (conta(*s), *s == ';')).unwrap_or(';')
+    [';', ',', '\t', '|'].into_iter().max_by_key(|s| (conta(*s), *s == ';')).unwrap_or(';')
 }
 
 fn poe(linha: &mut Vec<String>, celula: &str, lim: Limites) -> Resposta<()> {
@@ -768,7 +789,7 @@ struct Livro {
 /// Que folhas a planilha tem, e em que peça do pacote cada uma está.
 fn livro<R: Read + Seek>(z: &mut ZipArchive<R>) -> Resposta<Livro> {
     if z.len() > PECAS_MAX {
-        return Err(estragado());
+        return Err(abas_demais());
     }
     let (mut ditas, mut de_1904) = (Vec::<(String, String, bool)>::new(), false);
     if let Some(r) = abre(z, "xl/workbook.xml", 4 << 20)? {
@@ -778,7 +799,8 @@ fn livro<R: Read + Seek>(z: &mut ZipArchive<R>) -> Resposta<Livro> {
                     "workbookPr" => {
                         de_1904 = matches!(atributo(t, "date1904").as_deref(), Some("1" | "true"));
                     }
-                    "sheet" if ditas.len() < 100 => ditas.push((
+                    "sheet" if ditas.len() >= PECAS_MAX => return Err(abas_demais()),
+                    "sheet" => ditas.push((
                         atributo(t, "id").unwrap_or_default(),
                         atributo(t, "name").unwrap_or_default(),
                         atributo(t, "state").is_some_and(|s| s != "visible"),
@@ -806,9 +828,14 @@ fn livro<R: Read + Seek>(z: &mut ZipArchive<R>) -> Resposta<Livro> {
     }
     let mut folhas: Vec<Folha> = ditas
         .into_iter()
-        .filter_map(|(id, nome, escondida)| Some(Folha { nome, caminho: caminhos.remove(&id)?, escondida }))
+        // A folha dita na lista e sem peça no pacote fica, sem caminho: quem lê diz que ela não abriu.
+        .map(|(id, nome, escondida)| Folha {
+            nome,
+            caminho: caminhos.remove(&id).unwrap_or_default(),
+            escondida,
+        })
         .collect();
-    if !folhas.iter().any(|f| !f.escondida) {
+    if !folhas.iter().any(|f| !f.escondida && !f.caminho.is_empty()) {
         folhas.push(Folha {
             nome: String::new(),
             caminho: "xl/worksheets/sheet1.xml".to_owned(),
@@ -838,7 +865,7 @@ pub fn do_xlsx<R: Read + Seek>(
     let textos = le_textos(z, lim, &mut montado)?;
     for x in folhas {
         // Folha de gráfico não tem linhas.
-        if !so_a_primeira && !x.caminho.contains("worksheets/") {
+        if !so_a_primeira && !x.caminho.is_empty() && !x.caminho.contains("worksheets/") {
             continue;
         }
         f(Peca::Folha(x.nome))?;
@@ -898,8 +925,8 @@ fn folha<R: Read + Seek>(
                         }
                         "str" | "inlineStr" => Cow::Borrowed(valor.as_str()),
                         "b" => Cow::Borrowed(if valor.trim() == "1" { "sim" } else { "não" }),
-                        // Conta que deu errado na planilha, como #N/D.
-                        "e" => Cow::Borrowed(""),
+                        // Conta que deu errado na planilha, como #N/D: fica escrita, e quem confere vê.
+                        "e" => Cow::Borrowed(valor.as_str()),
                         "d" => Cow::Owned(valor.replace('T', " ")),
                         _ => Cow::Owned(numero(&valor, como, de_1904)),
                     };
@@ -1103,11 +1130,21 @@ pub mod testes {
         assert_eq!(le("a,b\n\"1,5\",x\n".as_bytes()).unwrap(), [["a", "b"], ["1,5", "x"]]);
         assert_eq!(le("sep=,\na,b\n".as_bytes()).unwrap(), [["a", "b"]]);
         assert_eq!(le("\u{feff}a\tb\nc\td".as_bytes()).unwrap(), [["a", "b"], ["c", "d"]]);
+        assert_eq!(
+            le("Nome|CPF/RG\nAna, Bia|1\n".as_bytes()).unwrap(),
+            [["Nome", "CPF/RG"], ["Ana, Bia", "1"]]
+        );
+        // O "texto Unicode" do Excel.
+        let largo: Vec<u8> = "\u{feff}João\tVê\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert_eq!(le(&largo).unwrap(), [["João", "Vê"]]);
+        let longo = format!("a;{}\n", "x".repeat(40_000));
+        assert_eq!(le(longo.as_bytes()).unwrap()[0][1].len(), 40_000, "célula comprida vem inteira");
         // Do jeito que o Excel brasileiro salva.
         assert_eq!(le(b"Jo\xe3o;Jos\xe9 \x96 filho\n").unwrap(), [["João", "José – filho"]]);
         assert_eq!(le("Rua 7 \"B\";x\n".as_bytes()).unwrap(), [["Rua 7 \"B\"", "x"]]);
         assert_eq!(cod(le(b" ; \n;")), "planilha_vazia");
         assert_eq!(cod(le(b"%PDF-1.7 ...")), "planilha_estragada");
+        assert_eq!(cod(le(b"<html><table><tr><td>Nome</td></tr></table></html>")), "planilha_antiga");
         assert_eq!(cod(le(&[0xD0, 0xCF, 0x11, 0xE0, 1])), "planilha_antiga");
         let muitas = "a;b\n".repeat(LINHAS_MAX + 2);
         assert_eq!(cod(le(muitas.as_bytes())), "planilha_grande");
@@ -1131,10 +1168,21 @@ pub mod testes {
             ("xl/worksheets/outra.xml", folha),
         ]);
         let t = le(&p).unwrap();
-        assert_eq!(t[0], ["Nome", "", "Nasc", "", "", "", "", ""]);
+        assert_eq!(t[0], ["Nome", "", "Nasc", "", "", "", "", "", ""]);
         assert_eq!(
             t[1],
-            ["Ana & Bia", "", "1968-06-11", "1234,5", "2026-12-21 10:30", "10:30", "52998224725", "sim"]
+            [
+                "Ana & Bia",
+                "",
+                "1968-06-11",
+                "1234,5",
+                "2026-12-21 10:30",
+                "10:30",
+                "52998224725",
+                "sim",
+                "#N/A"
+            ],
+            "a conta que deu erro fica escrita"
         );
     }
 

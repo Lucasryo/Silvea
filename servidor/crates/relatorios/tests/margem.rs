@@ -83,6 +83,25 @@ async fn a_margem_fecha_a_conta_e_diz_o_que_nao_sabe(dono: PgPool) {
     assert!(String::from_utf8(c).unwrap().contains("Exame;1;90,00;sem dado;0,00;sem dado;"));
 }
 
+/// O que entrou depois do repasse rende a parte de quem atende como ajuste, e ela também sai da sobra.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_margem_conta_o_ajuste_do_repasse(dono: PgPool) {
+    let b = Banca::nova(dono, relatorios::rotas()).await;
+    mes(&b, 0).await;
+    sqlx::query(
+        "insert into repasse_ajustes (clinica_id, id, profissional_id, mes, valor, motivo, producao_id, criado_por) \
+         select d.clinica_id, gen_random_uuid(), d.profissional_id, '2026-12-01', 2000, 'Recusa recuperada', d.id, $2 from producao d where d.clinica_id = $1 and d.valor = 30000",
+    )
+    .bind(b.casas[0].id)
+    .bind(b.casas[0].pessoas[&Cargo::Financeiro].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let r = b.pede(0, Cargo::Financeiro, "GET", ROTA, None).await.1;
+    // Os 9.500 por visita viram 10.500, e a sobra perde os mesmos 1.000.
+    assert_eq!((&r["linhas"][0][5], &r["linhas"][0][6]), (&json!(10_500), &json!(10_700)), "{r}");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn margem_e_modulo_e_nao_olha_o_vizinho(dono: PgPool) {
     let b = Banca::nova(dono, relatorios::rotas()).await;

@@ -8,7 +8,7 @@ use nucleo::{
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     eventos, novo_id,
-    registros::{TELEFONE_PEDE, cpf_certo, so_letras, telefone_certo},
+    registros::{TELEFONE_PEDE, cpf_certo, so_letras, telefone_certo, telefone_guardado},
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
@@ -156,7 +156,7 @@ fn telefone(t: Option<&str>) -> Resposta<Option<String>> {
     if t.as_ref().is_some_and(|t| !telefone_certo(t)) {
         return Err(Erro::invalido("telefone_invalido", format!("Telefone: {TELEFONE_PEDE}")));
     }
-    Ok(t)
+    Ok(t.map(telefone_guardado))
 }
 fn email(t: Option<&str>) -> Resposta<Option<String>> {
     let t = talvez(t, "o e-mail", 1, 160)?.map(|t| t.to_lowercase());

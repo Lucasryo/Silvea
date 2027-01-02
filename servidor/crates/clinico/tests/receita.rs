@@ -951,36 +951,119 @@ async fn consulta(b: &Banca, texto: &str) -> (String, Value) {
     (id, r)
 }
 
-/// O texto manda usar, a receita não tem: pergunta uma vez, para todos, e não trava.
+/// O texto manda usar, a receita não tem: segura a assinatura e o encerrar, até ir para o papel ou alguém dizer que não vai.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn o_remedio_do_texto_que_ficou_sem_receita_e_perguntado(dono: PgPool) {
     let b = banca(dono).await;
-    let (id, r) =
-        consulta(&b, "Olho seco. Oriento dipirona se dor e sertralina à noite. Mãe usa amoxicilina.").await;
-    let (st, v) = medica(&b, "GET", &format!("/atendimentos/{id}/relido"), json!({})).await;
-    assert_eq!(st, 200, "{v}");
-    let nomes: Vec<&str> =
-        v["citados"].as_array().unwrap().iter().map(|c| c["nome"].as_str().unwrap()).collect();
-    assert_eq!((nomes, &v["alergias"]), (vec!["Dipirona", "Sertralina"], &json!([])), "{v}");
-    assert_eq!(r["avisos"].as_array().unwrap().len(), 1, "{r}");
-    let a = &r["avisos"][0];
-    assert_eq!(
-        (&a["id"], &a["geral"], &a["trava"]),
-        (&json!("citado:dipirona,sertralina"), &json!(true), &json!(false))
-    );
-    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
+    let (id, r) = consulta(
+        &b,
+        "Olho seco. Prescrevo dipirona 1 g se dor e sertralina 50 mg à noite. Mãe usa amoxicilina.",
+    )
+    .await;
+    let rota = format!("/atendimentos/{id}/trechos");
+    let ve = async || {
+        let (st, v) = medica(&b, "GET", &rota, json!({})).await;
+        assert_eq!(st, 200, "{v}");
+        v
+    };
+    let faltam = async || -> Vec<String> {
+        ve().await["faltam"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["trecho"].as_str().unwrap().into())
+            .collect()
+    };
+    assert_eq!(faltam().await, ["Prescrevo dipirona 1 g se dor", "e sertralina 50 mg à noite"]);
+    assert_eq!(ve().await["fora"][0]["classe"], "outro");
+    // O relido continua dizendo o que ficou no texto, e a receita não pergunta a mesma coisa duas vezes.
+    assert_eq!(r["avisos"], json!([]), "{r}");
+    let recusa = assina(&b, &r, json!([])).await;
+    assert_eq!(codigo(&recusa), (409, "trecho_sem_resposta"));
+    let m = recusa.1["erro"]["mensagem"].as_str().unwrap();
+    assert_eq!(m, "O texto da consulta diz dipirona 1 g, e a receita não. Diga se vai para ela.");
+    let fecha = json!({ "versao": 2, "pin": PIN });
+    let e = medica(&b, "POST", &format!("/atendimentos/{id}/encerrar"), fecha.clone()).await;
+    assert_eq!(codigo(&e), (409, "trecho_sem_resposta"));
 
-    // Um foi para o papel: a pergunta é outra, e só do que sobrou.
-    let rota = format!("/receitas/{}", r["id"].as_str().unwrap());
+    // Um foi para o papel. Do outro, alguém diz que não vai.
+    let receita = format!("/receitas/{}", r["id"].as_str().unwrap());
+    let mut sertralina = item(3);
+    sertralina["trecho"] = json!("e sertralina 50 mg à noite");
     let (_, r) =
-        medica(&b, "PUT", &rota, json!({ "versao": r["versao"], "itens": [item(2), item(3)] })).await;
-    assert_eq!(r["avisos"][0]["id"], "citado:dipirona", "{r}");
-    let (st, r) = assina(&b, &r, json!([{ "id": "citado:dipirona" }])).await;
-    assert_eq!((st, &r["avisos"][0]["id"]), (StatusCode::OK, &json!("citado:dipirona")), "{r}");
+        medica(&b, "PUT", &receita, json!({ "versao": r["versao"], "itens": [item(2), sertralina] })).await;
+    assert_eq!(faltam().await, ["Prescrevo dipirona 1 g se dor"]);
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "trecho_sem_resposta"));
 
-    // A vizinha não relê o que não é dela.
-    let rota = format!("/atendimentos/{id}/relido");
-    assert_eq!(b.pede(1, nucleo::Cargo::Profissional, "GET", &rota, None).await.0, StatusCode::NOT_FOUND);
+    // A vizinha não lê nem responde o que não é dela, e quem não escreve no prontuário também não.
+    let corpo = json!({ "trechos": ["Prescrevo dipirona 1 g se dor"] });
+    use nucleo::Cargo::{Profissional, Recepcao};
+    assert_eq!(b.pede(1, Profissional, "GET", &rota, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(b.pede(1, Profissional, "POST", &rota, Some(corpo.clone())).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(b.pede(0, Recepcao, "POST", &rota, Some(corpo.clone())).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(faltam().await.len(), 1);
+
+    // Pedaço que o texto não tem não grava. Repetir também não.
+    for (trecho, tem) in [
+        ("Prescrevo dipirona 2 g", 0),
+        ("Prescrevo dipirona 1 g se dor", 1),
+        ("prescrevo  dipirona 1 g, se dor", 1),
+    ] {
+        let (st, _) = medica(&b, "POST", &rota, json!({ "trechos": [trecho] })).await;
+        assert_eq!(
+            (st.as_u16(), conta(&b, "select count(*) from trechos_respondidos").await),
+            (204, tem),
+            "{trecho}"
+        );
+    }
+    assert_eq!(conta(&b, "select count(*) from auditoria where acao = 'deixou_fora_da_receita'").await, 1);
+    assert_eq!(ve().await["respondidos"], json!(["Prescrevo dipirona 1 g se dor"]));
+    assert_eq!(faltam().await, [""; 0]);
+    let (st, r) = assina(&b, &r, json!([])).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(medica(&b, "POST", &format!("/atendimentos/{id}/encerrar"), fecha).await.0, StatusCode::OK);
+}
+
+/// Mudou a frase, a resposta de antes não vale. O que se escreve depois e é do mesmo remédio solta o item.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_resposta_sobre_o_trecho_vale_enquanto_ele_for_o_mesmo(dono: PgPool) {
+    let b = banca(dono).await;
+    let (id, r) = consulta(&b, "Prescrevo dipirona 1 g se dor.").await;
+    let rota = format!("/atendimentos/{id}/trechos");
+    let corpo = json!({ "trechos": ["Prescrevo dipirona 1 g se dor"] });
+    assert_eq!(medica(&b, "POST", &rota, corpo).await.0, 204);
+    let muda = async |versao: i32, texto: &str| {
+        let e = json!({ "versao": versao, "texto": texto });
+        assert_eq!(medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), e).await.0, 200);
+    };
+    muda(2, "Prescrevo dipirona 1 g de 6/6h.").await;
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "trecho_sem_resposta"));
+    let mut i = item(2);
+    (i["trecho"], i["instrucao"]) = (json!("Prescrevo dipirona 1 g de 6/6h"), json!("de 6/6h"));
+    let rota = format!("/receitas/{}", r["id"].as_str().unwrap());
+    let (_, r) = medica(&b, "PUT", &rota, json!({ "versao": r["versao"], "itens": [i] })).await;
+    assert_eq!(r["soltos"], Value::Null, "{r}");
+    muda(3, "Prescrevo dipirona 1 g de 6/6h. Suspender se vermelhidão.").await;
+    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "receita_mudou"));
+}
+
+/// Duas leituras, correção e nome que ninguém conhece também seguram.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_tem_duas_leituras_nao_se_assina_sem_escolha(dono: PgPool) {
+    let b = banca(dono).await;
+    let (id, r) = consulta(&b, "Exame normal.").await;
+    for (versao, texto, porque) in [
+        (2, "Prescrevo dipirona 1 g por 5 dias, digo, 7 dias.", "corrige"),
+        (3, "Prescrevo dipirona 1 g ou ibuprofeno 600 mg de 8/8h.", "ou"),
+        (4, "Prescrevo Zarbinol 20 mg 1 cp à noite.", "nao_sei"),
+    ] {
+        let rota = format!("/atendimentos/{id}/rascunho");
+        let (st, v) = medica(&b, "PUT", &rota, json!({ "versao": versao, "texto": texto })).await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+        let (_, v) = medica(&b, "GET", &format!("/atendimentos/{id}/trechos"), json!({})).await;
+        assert_eq!(v["faltam"][0]["porque"], porque, "{v}");
+        assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "trecho_sem_resposta"), "{texto}");
+    }
 }
 
 /// A alergia do texto segura a assinatura até ir para a ficha.
@@ -1016,7 +1099,7 @@ async fn a_alergia_de_outra_pessoa_se_responde_uma_vez(dono: PgPool) {
     let relido = async || medica(&b, "GET", &format!("/atendimentos/{id}/relido"), json!({})).await.1;
     assert_eq!(
         relido().await,
-        json!({ "citados": [], "alergias": [], "respondidas": ["dipirona"], "soltos": [] })
+        json!({ "citados": [], "alergias": [], "respondidas": ["dipirona"], "soltos": [], "trocados": [] })
     );
     // O que não está no texto não se responde.
     assert_eq!(
@@ -1030,7 +1113,7 @@ async fn a_alergia_de_outra_pessoa_se_responde_uma_vez(dono: PgPool) {
     assert_eq!(medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), texto).await.0, 200);
     assert_eq!(
         relido().await,
-        json!({ "citados": [], "alergias": ["Dipirona"], "respondidas": [], "soltos": [] })
+        json!({ "citados": [], "alergias": ["Dipirona"], "respondidas": [], "soltos": [], "trocados": [] })
     );
     assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "alergia_no_texto"));
     let texto = json!({ "versao": 3, "texto": "Filho com alergia a dipirona. Exame de hoje normal." });

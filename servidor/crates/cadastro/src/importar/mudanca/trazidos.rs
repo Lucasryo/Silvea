@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::super::aberto::{Assunto, Volta, tem_a_forma};
 use crate::comum::{Hora, Mudanca, registra};
 
 const PAGINA: i64 = 30;
@@ -72,6 +73,9 @@ pub async fn lista(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
+    // O código liga os arquivos, e por isso entra como veio. Quem não abre prontuário só lê o que tem jeito de código.
+    let codigos: Vec<_> =
+        codigos.into_iter().filter(|c| ve || tem_a_forma(Assunto::Codigo, &c.1, &Volta::default())).collect();
     let mais = l.len() as i64 > PAGINA;
     l.truncate(PAGINA as usize);
     let cursor = l.last().filter(|_| mais).map(|l| l.id);

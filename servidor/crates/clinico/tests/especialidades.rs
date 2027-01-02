@@ -264,10 +264,20 @@ async fn alergia_que_o_paciente_informou_avisa_sem_travar(dono: PgPool) {
     assert_eq!(folha(&b, json!([bolsa(1, "Ampicilina")])).await["avisos"][0]["trava"], false);
     // Sem parentesco com o que vai na veia, ainda assim quem assina precisa saber.
     let f = folha(&b, json!([bolsa(2, "Dexametasona")])).await;
-    assert_eq!((&f["avisos"][0]["geral"], &f["avisos"][0]["trava"]), (&json!(true), &json!(false)), "{f}");
+    let alergia = |f: &Value| {
+        let l = f["avisos"].as_array().unwrap().clone();
+        l.into_iter().find(|a| a["tipo"] == "alergia").unwrap_or_default()
+    };
+    let a = alergia(&f);
+    assert_eq!((&a["geral"], &a["trava"]), (&json!(true), &json!(false)), "{f}");
     let sem = medica(&b, "POST", &rota(&f, "/assinar"), json!({ "versao": 1, "pin": "2468" })).await;
     assert_eq!(codigo(&sem), (409, "aviso_sem_ciencia"));
-    assert_eq!(assinada(&b, json!([bolsa(3, "Dexametasona")])).await["avisos"].as_array().unwrap().len(), 1);
+    // Fora da lista de máximos, a folha também diz que não tem limite com o que comparar.
+    let assinada = assinada(&b, json!([bolsa(3, "Dexametasona")])).await;
+    let ids: Vec<&str> =
+        assinada["avisos"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(), 2, "{assinada}");
+    assert!(ids.iter().any(|x| x.ends_with(":sem_limite")) && ids.contains(&"contada:penicilina"), "{ids:?}");
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -372,8 +382,8 @@ async fn folha_da_versao_seguinte_abre_nesta(dono: PgPool) {
     assert_eq!(st, StatusCode::OK, "{papel}");
     assert!(papel.contains("Outra") && papel.contains("Na pele do braço"), "{papel}");
     assert!(
-        papel.contains("ninguém perguntou"),
-        "sem alergia na ficha, o papel diz se alguém perguntou: {papel}"
+        papel.contains("nenhuma na ficha, pergunte"),
+        "sem alergia na ficha, o papel manda perguntar: {papel}"
     );
     let (st, v) = checa(&b, &f, json!({ "item_id": Uuid::from_u128(1), "tipo": "feito" })).await;
     assert_eq!(st, StatusCode::CREATED, "{v}");
@@ -571,6 +581,50 @@ async fn remedio_na_observacao_da_infusao_pede_confirmacao(dono: PgPool) {
         assert_eq!(dentro.count(), quantos, "{observacao} {orientacao}: {f}");
         let (st, r) = medica(&b, "POST", &rota(&f, "/assinar"), json!({ "versao": 1, "pin": "2468" })).await;
         assert_eq!(st, if quantos == 0 { StatusCode::OK } else { StatusCode::CONFLICT }, "{r}");
+    }
+}
+
+/// Folha de veia: só apresentação injetável, eletrólito conferido venha de que campo vier, e dose em ampolas que ninguém
+/// consegue conferir. Sem limite conhecido, a folha diz isso em vez de ficar sem aviso nenhum.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn folha_de_veia_confere_o_eletrolito_de_qualquer_campo(dono: PgPool) {
+    let b = ligada(dono).await;
+    let poe = async |i: Value| {
+        let c = json!({ "paciente_id": b.casas[0].paciente, "itens": [i] });
+        medica(&b, "POST", "/infusoes", c).await
+    };
+    // Comprimido não entra na veia, por mais que o nome sirva.
+    let mut i = bolsa(1, "Paracetamol");
+    i["medicamento_id"] = json!(med(2));
+    assert_eq!(codigo(&poe(i).await), (422, "nao_injetavel"));
+    let ids = |f: &Value| {
+        f["avisos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    for (nome, dose, diluente, quem) in [
+        // A concentração está no nome e o volume na dose: juntos dão 256 mEq por litro.
+        ("Cloreto de potássio 19,1%", "10 ml", "Soro 0,9%", "potassio:"),
+        // O mesmo potássio, escrito só no diluente.
+        ("Ondansetrona", "8 mg", "Soro 0,9% com cloreto de potássio 19,1% 10 ml", "potassio:"),
+        // Ampola não é dose: sem a unidade ninguém confere.
+        ("Dipirona", "10 ampolas", "Soro 0,9%", "maximo:"),
+        // Fora da lista de máximos, a folha diz que não tem com o que comparar.
+        ("Vitamina C", "1 g", "Soro 0,9%", "maximo:"),
+    ] {
+        let mut i = bolsa(1, nome);
+        i["dose"] = json!(dose);
+        i["diluente"] = json!(diluente);
+        i["minutos"] = json!(240);
+        let (st, f) = poe(i).await;
+        assert_eq!(st, StatusCode::CREATED, "{f}");
+        assert!(ids(&f).iter().any(|x| x.starts_with(quem)), "{nome} {dose} {diluente}: {:?}", ids(&f));
+        // Com qualquer aviso, ninguém assina sem dizer que está ciente.
+        let r = medica(&b, "POST", &rota(&f, "/assinar"), json!({ "versao": 1, "pin": "2468" })).await;
+        assert_eq!(codigo(&r), (409, "aviso_sem_ciencia"), "{nome}");
     }
 }
 

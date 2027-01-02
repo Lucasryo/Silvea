@@ -8,11 +8,16 @@ pub mod avisos;
 mod boca;
 mod catalogo;
 pub mod cita;
+mod cobre;
+mod corta;
 mod cuidado;
 mod dentro;
 mod desfazer;
 mod duvida;
+mod eletrolito;
 mod engano;
+pub mod escrita;
+mod estranha;
 pub mod farmacia;
 mod ficha;
 mod frases;
@@ -23,12 +28,14 @@ mod leitura;
 mod marcas;
 mod pacientes;
 pub mod papel;
+pub mod passado;
 mod receitas;
 mod relido;
 pub mod resumo;
 mod ritmo;
 mod selo;
 mod texto;
+mod trechos;
 
 use axum::{
     Router,
@@ -51,12 +58,14 @@ pub fn rotas() -> Router<App> {
         .route("/atendimentos/{id}/adendos", post(atendimentos::adendo))
         .route("/atendimentos/{id}/relido", get(relido::ve))
         .route("/atendimentos/{id}/alergias-de-outro", post(relido::nao_e_da_pessoa))
+        .route("/atendimentos/{id}/trechos", get(trechos::ve).post(trechos::nao_vai))
         .route("/pacientes/papel", get(ficha::vazia))
         .route("/pacientes/{id}/papel", get(ficha::do_paciente))
         .route("/atendimentos/{id}/mover", get(engano::ve).post(engano::move_de_paciente))
         .route("/atendimentos/{id}/engano", post(engano::marca))
         .route("/pacientes/{id}/linha", get(pacientes::linha))
         .route("/pacientes/{id}/alergias", get(pacientes::alergias).post(pacientes::registra_alergia))
+        .route("/pacientes/{id}/alergias-de-outro", post(passado::nao_e_da_pessoa))
         .route("/pacientes/{id}/alergias/nenhuma", post(pacientes::sem_alergia))
         .route("/pacientes/{id}/alergias/{alergia}/retirar", post(pacientes::retira_alergia))
         .route("/frases", get(frases::lista))

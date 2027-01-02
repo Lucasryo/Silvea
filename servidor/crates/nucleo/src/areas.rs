@@ -202,7 +202,7 @@ pub async fn exige_registro(tx: &mut Tx, profissional: Uuid) -> Resposta<()> {
     if falta_registro(dita.as_deref(), conselho.as_deref(), &da_casa(tx).await?) {
         return Err(Erro::conflito(
             "sem_conselho",
-            "Falta o seu registro no conselho para assinar. A gerência preenche em Equipe.",
+            "Falta o seu registro no conselho para assinar. Ele se põe em Hoje.",
         ));
     }
     Ok(())

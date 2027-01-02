@@ -277,7 +277,8 @@ async fn mes_fechado_mostra_o_caminho(dono: PgPool) {
     );
     assert_eq!(p.erro(F, "POST", "/repasses/reabrir", reabrir.clone()).await, (409, "mes_aberto".into()));
     // Entrou coisa nova: fechar de novo com os números velhos perderia o atendimento.
-    p.atende(json!({})).await;
+    let nova = p.atende(json!({})).await;
+    p.paga(&[&nova], 40_000, 0).await;
     nao_pode(&p.previa(reabriu).await, "mudou depois que foi reaberto", "fechar_mes");
     let total = p.repasses(&mes).await["total"].clone();
     p.certo(F, "POST", "/repasses/fechar", json!({ "mes": mes, "pin": apoio::PIN, "conferido": total }))

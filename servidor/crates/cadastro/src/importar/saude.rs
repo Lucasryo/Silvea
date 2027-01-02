@@ -41,6 +41,9 @@ fn proibe(l: &str) -> bool {
 
 /// A coluna diz que o que vem nela faz mal. O segundo diz se é certo ou só um aviso, como "Atenção".
 pub fn coluna_que_faz_mal(nome: &str) -> Option<bool> {
+    if e_da_familia(nome) {
+        return None;
+    }
     let l = limpo(nome);
     let tem = |f: &str| format!(" {l} ").contains(&format!(" {f} "));
     let certo = l.split(' ').any(|p| {
@@ -70,13 +73,136 @@ pub fn coluna_que_faz_mal(nome: &str) -> Option<bool> {
         return Some(true);
     }
     l.split(' ')
-        .any(|p| comeca(p, &["cuidado", "atenc", "alerta", "restric", "risco", "perigo"]))
+        .any(|p| {
+            matches!(p, "cuidado" | "cuidados")
+                || comeca(p, &["atenc", "alerta", "restric", "risco", "perigo"])
+        })
         .then_some(false)
 }
 
 /// A coluna é a de alergias, com qualquer coisa ao redor: "Alergia?", "ALÉRGICO(A)", "Tem alergia a algum remédio?".
 pub fn e_a_coluna_de_alergia(nome: &str) -> bool {
-    limpo(nome).split(' ').any(e_alergia)
+    !e_da_familia(nome) && limpo(nome).split(' ').any(e_alergia)
+}
+
+/// "Mãe alérgica?" e "Alguém na família tem alergia?" falam de outra pessoa. O filho não entra: na ficha de criança, é ele.
+fn e_da_familia(nome: &str) -> bool {
+    const QUEM: &[&str] = &[
+        "mae",
+        "pai",
+        "pais",
+        "irma",
+        "irmao",
+        "irmaos",
+        "irmas",
+        "avo",
+        "avos",
+        "tio",
+        "tia",
+        "primo",
+        "prima",
+        "familia",
+        "familiar",
+        "familiares",
+        "parente",
+        "parentes",
+        "conjuge",
+        "marido",
+        "esposa",
+    ];
+    let l = limpo(nome);
+    let p: Vec<&str> = l.split(' ').collect();
+    let onde = |f: &dyn Fn(&str) -> bool| p.iter().position(|p| f(p));
+    onde(&|p| QUEM.contains(&p)).is_some_and(|i| onde(&e_alergia).is_none_or(|a| i < a))
+}
+
+/// "Alergia a penicilina", "Alergia: látex?": a coluna é de uma alergia só, e diz qual. "Alergia a algum remédio?" não diz.
+/// Na coluna que alguém apontou como de alergia, o nome inteiro é o que ela diz: "Penicilina?".
+pub fn de_que_e_a_coluna(nome: &str) -> Option<String> {
+    let nome = super::cabecalho::partes(nome).1;
+    const SEM_NOME: &[&str] = &[
+        "a",
+        "ao",
+        "aos",
+        "as",
+        "o",
+        "os",
+        "de",
+        "da",
+        "do",
+        "das",
+        "dos",
+        "e",
+        "ou",
+        "com",
+        "por",
+        "para",
+        "s",
+        "n",
+        "sim",
+        "nao",
+        "x",
+        "tem",
+        "possui",
+        "ha",
+        "qual",
+        "quais",
+        "que",
+        "algo",
+        "tipo",
+        "tipos",
+        "lista",
+        "descricao",
+        "obs",
+        "historico",
+        "paciente",
+    ];
+    let generica = |p: &str| {
+        comeca(
+            p,
+            &[
+                "medicament",
+                "remedi",
+                "aliment",
+                "substanc",
+                "produt",
+                "algum",
+                "outr",
+                "conhecid",
+                "relatad",
+                "informad",
+                "respirat",
+                "grave",
+                "droga",
+                "intoler",
+                "reaca",
+                "reaco",
+                "restric",
+            ],
+        )
+    };
+    let fica: Vec<&str> = nome
+        .split(|c: char| !(c.is_alphanumeric() || c == '-'))
+        .filter(|p| {
+            let l = limpo(p);
+            !l.is_empty()
+                && !e_alergia(&l)
+                && !SEM_NOME.contains(&l.as_str())
+                && !generica(&l)
+                && !l.bytes().all(|b| b.is_ascii_digit())
+        })
+        .collect();
+    (!fica.is_empty()).then(|| fica.join(" "))
+}
+
+/// "Alergia a penicilina", "Alergia: látex?": depois da palavra vem o "a" ou os dois pontos, e então a substância.
+pub fn e_de_uma_alergia_so(nome: &str) -> bool {
+    let nome = super::cabecalho::partes(nome).1;
+    let mut p = nome.split_whitespace().skip_while(|p| !e_alergia(&limpo(p)));
+    let Some(alergia) = p.next() else { return false };
+    (alergia.ends_with(':')
+        || p.next().is_some_and(|p| matches!(limpo(p).as_str(), "a" | "ao" | "aos" | "as")))
+        && de_que_e_a_coluna(nome).is_some()
 }
 
 /// A coluna diz que a pessoa usa aquele remédio hoje. O que é proibido, passou ou foi só receitado não é remédio em uso.
@@ -140,9 +266,56 @@ pub fn nega(t: &str) -> bool {
             | "0"
             | "ok"
             | "normal"
-    ) || ["nega ", "nada ", "nao ", "sem ", "nenhum ", "nenhuma ", "desconhece ", "nunca "]
-        .iter()
-        .any(|p| l.starts_with(p))
+            | "nunca"
+    ) || [
+        "nega ",
+        "nada ",
+        "nao ",
+        "n tem",
+        "n ha",
+        "n possui",
+        "sem ",
+        "nenhum ",
+        "nenhuma ",
+        "desconhece ",
+        "nunca ",
+    ]
+    .iter()
+    .any(|p| l.starts_with(p))
+}
+
+/// A alergia que se conta é de alguém da família: "mãe alérgica a dipirona". "Mãe relata alergia" é da pessoa mesmo.
+pub fn de_parente(t: &str) -> bool {
+    // "Neto: leite" diz de quem é antes dos dois-pontos.
+    let antes = t.split_once(':').map(|x| limpo(x.0));
+    let l = antes.clone().unwrap_or_else(|| limpo(t));
+    let mut p = l.split(' ').skip_while(|p| matches!(*p, "a" | "o" | "sua" | "seu"));
+    let quem = p.next().unwrap_or("").trim_end_matches('s');
+    matches!(
+        quem,
+        "mae"
+            | "pai"
+            | "filho"
+            | "filha"
+            | "irma"
+            | "irmao"
+            | "avo"
+            | "tio"
+            | "tia"
+            | "primo"
+            | "prima"
+            | "neto"
+            | "neta"
+            | "marido"
+            | "esposa"
+            | "esposo"
+            | "mulher"
+            | "familia"
+            | "familiar"
+            | "parente"
+    ) && p.next().map_or(antes.is_some(), |p| {
+        comeca(p, &["alerg"]) || matches!(p, "tem" | "teve" | "e" | "com" | "sao")
+    })
 }
 
 /// Disse só que tem, sem dizer a quê.
@@ -151,7 +324,7 @@ pub fn so_sim(t: &str) -> bool {
 }
 
 /// Diabetes, pressão, cirurgia, uso de remédio: o que a recepção não lê.
-fn fala_de_saude(l: &str) -> bool {
+pub fn fala_de_saude(l: &str) -> bool {
     let p: Vec<&str> = l.split(' ').collect();
     p.iter().enumerate().any(|(i, x)| {
         comeca(
@@ -389,143 +562,25 @@ pub fn talvez_alergia(coluna: &str, v: &str) -> Vec<String> {
     sai
 }
 
-/// O que não virou campo é de saúde ou é do cadastro? Na dúvida é de saúde: a recepção não lê.
-pub fn e_de_saude(coluna: &str, v: &str) -> bool {
-    const DO_CADASTRO: &[&str] = &[
-        "nome",
-        "cpf",
-        "rg",
-        "nasc",
-        "telef",
-        "tel",
-        "fone",
-        "cel",
-        "whats",
-        "recado",
-        "email",
-        "mail",
-        "ender",
-        "rua",
-        "bairro",
-        "cidade",
-        "uf",
-        "estado",
-        "cep",
-        "profiss",
-        "ocupa",
-        "indic",
-        "origem",
-        "conheceu",
-        "pasta",
-        "codig",
-        "cod",
-        "id",
-        "matric",
-        "cadastr",
-        "data",
-        "ult",
-        "primeir",
-        "retorn",
-        "conven",
-        "plano",
-        "carteir",
-        "valid",
-        "respons",
-        "resp",
-        "mae",
-        "pai",
-        "conjug",
-        "sexo",
-        "genero",
-        "cor",
-        "civil",
-        "escolar",
-        "valor",
-        "pago",
-        "saldo",
-        "obs",
-        "observ",
-        "anotac",
-        "lembrete",
-        "recepc",
-        "time",
-        "empresa",
-        "instagram",
-        "naturalid",
-        "nacional",
-        "ddd",
-        "numero",
-        "n",
-        "compl",
-        "foto",
-        "situac",
-        "status",
-        "ativo",
-        "num",
-        "nr",
-        "relig",
-        "idade",
-        "contato",
-        "emergenc",
-        "titular",
-        "parentesc",
-        "quem",
-        "local",
-        "sala",
-        "horar",
-        "aniver",
-        "apelido",
-        "documento",
-        "cns",
-        "sus",
-        "nota",
-        "no",
-    ];
-    const DE_SAUDE: &[&str] = &[
-        "histor",
-        "doenc",
-        "diagnos",
-        "medicam",
-        "medicac",
-        "remed",
-        "anamn",
-        "queix",
-        "cirurg",
-        "cid",
-        "exame",
-        "sintom",
-        "evoluc",
-        "clinic",
-        "clin",
-        "comorb",
-        "saude",
-        "sangu",
-        "peso",
-        "altura",
-        "motiv",
-        "antecedent",
-        "risco",
-        "deficien",
-        "vacin",
-        "tratament",
-        "gesta",
-        "gravid",
-        "pressao",
-        "uso",
-        "usou",
-        "tomou",
-        "dum",
-    ];
-    let c = limpo(coluna);
-    let palavra = |l: &[&str]| {
-        c.split(' ').any(|p| l.iter().any(|x| if x.len() <= 3 { p == *x } else { p.starts_with(x) }))
-    };
-    if coluna_que_faz_mal(coluna).is_some() || fala_de_saude(&c) || palavra(DE_SAUDE) {
-        return true;
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn de_quem_e_a_alergia() {
+        for t in ["mãe alérgica a dipirona", "Neto: leite", "a irmã tem alergia a iodo", "pai é alérgico"]
+        {
+            assert!(de_parente(t), "{t}");
+        }
+        for t in
+            ["mãe relata alergia a dipirona", "dipirona", "Alergia: leite", "filho", "leite (mãe contou)"]
+        {
+            assert!(!de_parente(t), "{t}");
+        }
+        for c in ["Mãe alérgica?", "Alguém na família tem alergia?", "Cuidadora", "Cuidador"] {
+            assert!(!e_a_coluna_de_alergia(c) && coluna_que_faz_mal(c).is_none(), "{c}");
+        }
+        assert!(e_a_coluna_de_alergia("Alergia (mãe informou)") && coluna_que_faz_mal("CUIDADO!!").is_some());
+        assert!(nega("ñ tem") && nega("Nunca") && !nega("naproxeno"));
     }
-    let l = limpo(v);
-    if !talvez_alergia("", v).is_empty() || fala_de_saude(&l) {
-        return true;
-    }
-    !palavra(DO_CADASTRO) && l.split(' ').filter(|p| p.chars().any(char::is_alphabetic)).count() >= 3
 }

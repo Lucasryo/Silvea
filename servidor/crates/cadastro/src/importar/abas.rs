@@ -29,6 +29,8 @@ pub struct Junta {
     pub linhas: Numerada,
     /// Vazia quando o arquivo é uma lista só.
     pub abas: Vec<DaAba>,
+    /// O que estava escrito acima do cabeçalho: nome da clínica, período, aviso. Não é de paciente nenhum.
+    pub acima: Vec<String>,
 }
 
 pub fn linha_na_aba(n: i32) -> i32 {
@@ -95,9 +97,9 @@ fn junta_abas(tipo: &str, abas: Vec<Aba>) -> Resposta<Junta> {
                 None,
             ),
             Ok(t) => {
-                let (colunas, linhas) = reconhece(tipo, t);
+                let (colunas, linhas, escrito) = reconhece(tipo, t);
                 let fora = nao_serve(tipo, &a.nome, &colunas, &linhas).filter(|_| varias);
-                (fora, Some((i, colunas, linhas)))
+                (fora, Some((i, colunas, linhas, escrito)))
             }
             Err(Erro::Invalido { mensagem, .. }) => (Some(mensagem), None),
             Err(e) => return Err(e),
@@ -111,9 +113,13 @@ fn junta_abas(tipo: &str, abas: Vec<Aba>) -> Resposta<Junta> {
     {
         ditas[primeira].fora = None;
     }
-    let mut j = Junta { colunas: vec![], linhas: vec![], abas: vec![] };
-    for (i, colunas, linhas) in lidas.into_iter().filter(|l| ditas[l.0].fora.is_none()).collect::<Vec<_>>() {
+    let mut j = Junta { colunas: vec![], linhas: vec![], abas: vec![], acima: vec![] };
+    for (i, colunas, linhas, escrito) in
+        lidas.into_iter().filter(|l| ditas[l.0].fora.is_none()).collect::<Vec<_>>()
+    {
         ditas[i].linhas = linhas.len();
+        let da_aba = |t: String| if varias { format!("{}: {t}", ditas[i].nome) } else { t };
+        j.acima.extend(escrito.into_iter().map(da_aba));
         let para = acomoda(&mut j.colunas, colunas);
         let comeco = i32::try_from(i).unwrap_or(0) * POR_ABA;
         for (n, celulas) in linhas {
@@ -146,13 +152,16 @@ fn acomoda(todas: &mut Vec<Achada>, novas: Vec<Achada>) -> Vec<usize> {
             _ => false,
         };
         let i = (0..todas.len()).find(|i| !usadas.contains(i) && igual(&todas[*i])).unwrap_or_else(|| {
-            todas.push(Achada { exemplos: vec![], cuidado: None, ..c.clone() });
+            todas.push(Achada { exemplos: vec![], cuidado: None, cheias: 0, repetidos: vec![], ..c.clone() });
             todas.len() - 1
         });
         let t = &mut todas[i];
         t.exemplos.extend(c.exemplos);
         t.exemplos.truncate(3);
         t.cuidado = t.cuidado.take().or(c.cuidado);
+        t.cheias = t.cheias.saturating_add(c.cheias);
+        let novos: Vec<String> = c.repetidos.into_iter().filter(|r| !t.repetidos.contains(r)).collect();
+        t.repetidos.extend(novos);
         usadas.push(i);
     }
     usadas

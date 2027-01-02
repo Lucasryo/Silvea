@@ -14,7 +14,15 @@ use sqlx::types::Json as J;
 use time::PrimitiveDateTime;
 use uuid::Uuid;
 
-use super::{super::entende::Achada, linha::Lista, rotas::pode, tipos};
+use super::{
+    super::{
+        aberto::{Volta, aberto, assunto_do_campo, so_o_nome, tem_a_forma},
+        entende::Achada,
+    },
+    linha::Lista,
+    rotas::pode,
+    tipos,
+};
 
 const QUANTAS: i64 = 10;
 /// Trecho do texto que se compara na tela.
@@ -172,7 +180,8 @@ fn compara(a: &Sorteado, ve: bool) -> Value {
         .filter_map(|(coluna, valor, campo)| {
             let c = campo.as_deref().unwrap_or("");
             let clinico = matches!(c, "alergias" | "remedios") || c.starts_with("evolucao:");
-            if clinico && !ve {
+            // Quem não abre prontuário compara só o que se prova do cadastro.
+            if !ve && (clinico || !no_balcao(coluna, c, valor)) {
                 return None;
             }
             let sobra = texto(a.agora.get("sobra"));
@@ -207,6 +216,15 @@ fn compara(a: &Sorteado, ve: bool) -> Value {
             "alergias": a.agora["alergias"], "financeiro": a.agora["financeiro"], "arquivos": a.agora["arquivos"] },
         "resposta": a.resposta, "nota": a.nota,
     })
+}
+
+/// Esta linha da comparação tem só dado de cadastro?
+fn no_balcao(coluna: &str, campo: &str, valor: &str) -> bool {
+    match campo {
+        "" => aberto(coluna, valor),
+        "nome" => !so_o_nome(valor).1,
+        c => assunto_do_campo(c).is_some_and(|a| tem_a_forma(a, valor, &Volta::default())),
+    }
 }
 
 /// A data e o CPF como a pessoa escreve, e não como o banco guarda.

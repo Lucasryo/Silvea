@@ -8,7 +8,7 @@ use nucleo::{
     erro::{Caminho, Corpo},
     eventos::publica,
     novo_id,
-    registros::registro_certo,
+    registros::{LETRA_NO_LUGAR, nome_curto, registro_certo, tem_letra_no_lugar},
     sessao::Quem,
 };
 use serde::{Deserialize, Deserializer, Serialize};
@@ -115,13 +115,6 @@ fn texto(t: &str, max: usize, campo: &str) -> Resposta<String> {
     } else {
         Err(Erro::invalido("nome_invalido", format!("{campo}: use de 2 a {max} letras.")))
     }
-}
-
-/// `Dra. Marina Falcão` vira `Dra. Marina`.
-fn encurta(nome: &str) -> String {
-    let p: Vec<&str> = nome.split(' ').collect();
-    let quantas = if p.first().is_some_and(|t| t.ends_with('.')) { 2 } else { 1 };
-    p.iter().take(quantas).copied().collect::<Vec<_>>().join(" ")
 }
 
 fn duracao(d: Option<i16>) -> Resposta<()> {
@@ -275,6 +268,8 @@ pub fn numero_do_registro(ficha: &mut Map<String, Value>) -> Resposta<()> {
 fn confere_registro(conselho: &str, numero: &str, uf: &str) -> Resposta<()> {
     if registro_certo(conselho, numero, uf) {
         Ok(())
+    } else if tem_letra_no_lugar(numero) {
+        Err(Erro::invalido("registro_invalido", LETRA_NO_LUGAR))
     } else if conselho == "CRM" && uf == "RJ" {
         Err(Erro::invalido(
             "registro_invalido",
@@ -411,7 +406,7 @@ pub async fn cria(
 ) -> Resposta<(StatusCode, Json<Value>)> {
     pode(&s)?;
     let nome = texto(&n.nome, 120, "Nome")?;
-    let curto = n.curto.as_deref().map_or_else(|| Ok(encurta(&nome)), |c| texto(c, 40, "Nome curto"))?;
+    let curto = n.curto.as_deref().map_or_else(|| Ok(nome_curto(&nome)), |c| texto(c, 40, "Nome curto"))?;
     duracao(n.duracao_min)?;
     confere_tipos(n.tipos.as_deref().unwrap_or_default())?;
     if let Some(e) = &mut n.expediente {
@@ -454,6 +449,29 @@ pub async fn cria(
     if let Some(u) = n.usuario_id {
         confere_usuario(&mut tx, &s, u).await?;
     }
+    let nova =
+        Ficha { usuario: n.usuario_id, nome: &nome, curto: &curto, conselho, sala: n.sala_id, papel: &ficha };
+    nasce(&mut tx, &s, id, nova).await?;
+    exige_conselho(&mut tx, id).await?;
+    grava_tipos(&mut tx, &s, id, n.tipos.as_deref(), n.duracao_min).await?;
+    grava_expediente(&mut tx, &s, id, n.expediente.as_deref()).await?;
+    let p = conta_que_nasceu(&mut tx, &s, id, n.usuario_id, motivo.as_deref()).await?;
+    tx.commit().await?;
+    esquece(&app, &s, n.usuario_id.as_slice()).await;
+    Ok((StatusCode::CREATED, Json(p)))
+}
+
+/// O que se grava de quem passa a atender. `papel` é a ficha para os papéis.
+struct Ficha<'a> {
+    usuario: Option<Uuid>,
+    nome: &'a str,
+    curto: &'a str,
+    conselho: Option<String>,
+    sala: Option<Uuid>,
+    papel: &'a Map<String, Value>,
+}
+
+async fn nasce(tx: &mut Tx, s: &Sessao, id: Uuid, f: Ficha<'_>) -> Resposta<()> {
     sqlx::query(
         "with p as (insert into profissionais (clinica_id, id, usuario_id, nome, curto, conselho, sala_id, ordem) \
            select $1, $2, $3, $4, $5, $6, $7, coalesce(max(ordem), 0) + 1 from profissionais returning clinica_id, id) \
@@ -463,26 +481,86 @@ pub async fn cria(
     )
     .bind(s.clinica.id)
     .bind(id)
-    .bind(n.usuario_id)
-    .bind(&nome)
-    .bind(&curto)
-    .bind(conselho)
-    .bind(n.sala_id)
-    .bind(J(&ficha))
-    .execute(&mut *tx)
+    .bind(f.usuario)
+    .bind(f.nome)
+    .bind(f.curto)
+    .bind(f.conselho)
+    .bind(f.sala)
+    .bind(J(f.papel))
+    .execute(&mut **tx)
     .await
     .map_err(traduz_)?;
-    exige_conselho(&mut tx, id).await?;
-    grava_tipos(&mut tx, &s, id, n.tipos.as_deref(), n.duracao_min).await?;
-    grava_expediente(&mut tx, &s, id, n.expediente.as_deref()).await?;
-    let detalhe = com_motivo(json!({ "usuario_id": n.usuario_id }), motivo.as_deref());
-    conta_a_quem_atende(&mut tx, &s, id).await?;
-    registra(&mut tx, &s, Mudanca { acao: "criou", alvo: "profissional", id, detalhe, avisa: None }).await?;
-    let pessoas: Vec<Uuid> = n.usuario_id.into_iter().collect();
-    avisa(&mut tx, &s, id, &pessoas).await?;
-    let p = le(&mut tx, id).await?;
+    Ok(())
+}
+
+/// Quem já atende fica sabendo, o histórico guarda, e as telas abertas buscam de novo.
+async fn conta_que_nasceu(
+    tx: &mut Tx,
+    s: &Sessao,
+    id: Uuid,
+    usuario: Option<Uuid>,
+    motivo: Option<&str>,
+) -> Resposta<Value> {
+    let detalhe = com_motivo(json!({ "usuario_id": usuario }), motivo);
+    conta_a_quem_atende(tx, s, id).await?;
+    registra(tx, s, Mudanca { acao: "criou", alvo: "profissional", id, detalhe, avisa: None }).await?;
+    avisa(tx, s, id, usuario.as_slice()).await?;
+    le(tx, id).await
+}
+
+#[derive(Deserialize)]
+pub struct Meu {
+    conselho: String,
+    numero: String,
+    uf: String,
+}
+
+/// `POST /meu-registro`: quem foi convidado para atender diz o próprio registro, e a agenda dele nasce junto. Só quem tem o
+/// cargo de quem atende, só para si, e só na primeira vez: depois, o registro muda na ficha.
+pub async fn do_proprio(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Corpo(m): Corpo<Meu>,
+) -> Resposta<(StatusCode, Json<Value>)> {
+    if s.cargo != Cargo::Profissional {
+        return Err(Erro::SemAcesso);
+    }
+    let dito = Map::from_iter([
+        ("conselho".to_owned(), json!(m.conselho)),
+        ("numero".to_owned(), json!(m.numero)),
+        ("uf".to_owned(), json!(m.uf)),
+    ]);
+    let mut ficha = arruma(DO_PROFISSIONAL, &dito)?;
+    numero_do_registro(&mut ficha)?;
+    let t = |c: &str| ficha.get(c).and_then(Value::as_str);
+    let (Some(c), Some(n), Some(u)) = (t("conselho"), t("numero"), t("uf")) else {
+        return Err(Erro::invalido("falta_conselho", "Diga o conselho, o número e o estado, os três."));
+    };
+    confere_registro(c, n, u)?;
+    let conselho = Some(format!("{c} {n} {u}"));
+    ficha.insert("especialidades".into(), json!([]));
+    let nome = texto(&s.nome, 120, "Nome")?;
+    let id = novo_id();
+    let mut tx = app.tx(&s).await?;
+    confere_usuario(&mut tx, &s, s.usuario).await?;
+    // Ficha desligada, ou de que tiraram a conta, não renasce por aqui: quem cuida da equipe é que religa.
+    let tem: bool =
+        sqlx::query_scalar("select exists (select from profissionais where usuario_id = $1 or dona = $1)")
+            .bind(s.usuario)
+            .fetch_one(&mut *tx)
+            .await?;
+    if tem {
+        return Err(Erro::conflito("pessoa_ja_atende", "Você já está na lista de quem atende."));
+    }
+    let curto: String = nome_curto(&nome).chars().take(40).collect();
+    let nova =
+        Ficha { usuario: Some(s.usuario), nome: &nome, curto: &curto, conselho, sala: None, papel: &ficha };
+    nasce(&mut tx, &s, id, nova).await?;
+    grava_tipos(&mut tx, &s, id, None, None).await?;
+    grava_expediente(&mut tx, &s, id, None).await?;
+    let p = conta_que_nasceu(&mut tx, &s, id, Some(s.usuario), None).await?;
     tx.commit().await?;
-    esquece(&app, &s, &pessoas).await;
+    esquece(&app, &s, &[s.usuario]).await;
     Ok((StatusCode::CREATED, Json(p)))
 }
 
@@ -704,8 +782,8 @@ mod testes {
 
     #[test]
     fn nome_curto() {
-        assert_eq!(encurta("Dra. Marina Falcão"), "Dra. Marina");
-        assert_eq!(encurta("Paula Reis"), "Paula");
+        assert_eq!(nucleo::registros::nome_curto("Dra. Marina Falcão"), "Dra. Marina");
+        assert_eq!(nucleo::registros::nome_curto("Paula Reis"), "Paula");
     }
 
     #[test]

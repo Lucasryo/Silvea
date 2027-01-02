@@ -5,6 +5,7 @@ use nucleo::{App, Resposta, Sessao};
 use uuid::Uuid;
 
 pub use crate::avisos::Ciente;
+pub use crate::trechos::das_receitas as trechos_das_receitas;
 use crate::{infusao, receitas};
 
 /// Assina uma receita que a pessoa já conferiu. O PIN já passou e o certificado já está aberto. `true` quando alguma

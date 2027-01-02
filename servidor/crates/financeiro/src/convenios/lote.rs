@@ -136,11 +136,11 @@ pub struct Receber {
 #[derive(Deserialize, serde::Serialize)]
 pub struct Retido {
     nome: String,
-    valor: i64,
+    pub valor: i64,
 }
 
 /// Quanto ficou retido ao todo. O que sobra tem de ser dinheiro: o convênio não retém a guia inteira.
-fn confere_retidos(retidos: &mut [Retido], reconhecido: i64) -> Resposta<i64> {
+pub fn confere_retidos(retidos: &mut [Retido], reconhecido: i64) -> Resposta<i64> {
     if retidos.len() > 8 || retidos.iter().any(|r| !(1..=TETO).contains(&r.valor)) {
         return Err(Erro::invalido(
             "retido_invalido",
@@ -233,7 +233,7 @@ async fn do_extrato(tx: &mut Tx, convenio: Uuid, total: i64, dia: Dia) -> Respos
 
 /// O imposto retido, junto do pagamento: a parte que não caiu na conta entra como parte dele, e sai no mesmo dia como
 /// imposto, um por nome. O saldo fica igual ao do banco, e o que foi produzido continua inteiro.
-async fn retem(
+pub async fn retem(
     tx: &mut Tx,
     s: &Sessao,
     convenio: Uuid,

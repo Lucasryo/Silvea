@@ -45,6 +45,7 @@ pub fn rotas() -> Router<App> {
         .route("/agenda/vagas", get(vagas::vagas))
         .route("/agenda/compromissos", post(compromissos::marca))
         .route("/agenda/compromissos/{id}", patch(compromissos::move_).get(compromissos::um))
+        .route("/agenda/compromissos/{id}/conta", get(compromissos::ve_conta))
         .route("/agenda/compromissos/{id}/situacao", post(compromissos::situacao))
         .route("/agenda/compromissos/{id}/retorno", post(retornos::pede))
         .route("/agenda/compromissos/{id}/pedido", post(confirmacoes::pede))

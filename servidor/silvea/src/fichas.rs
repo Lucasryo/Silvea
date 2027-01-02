@@ -130,6 +130,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PATCH", "/clinica/dados", Passo(&["clinica.mudou_dados"])),
     ("PUT", "/clinica/dados", Passo(&["clinica.mudou_dados"])),
     ("POST", "/profissionais", Passo(&["profissional.criou"])),
+    ("POST", "/meu-registro", Passo(&["profissional.criou"])),
     ("PATCH", "/profissionais/{id}", Passo(&["profissional.mudou", "profissional.mudou_conta"])),
     ("POST", "/profissionais/{id}/desligar", Passo(&["profissional.desligou"])),
     ("POST", "/profissionais/{id}/religar", Passo(&["profissional.religou"])),

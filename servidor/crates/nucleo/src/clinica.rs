@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::{
     extract::FromRequestParts,
-    http::{HeaderMap, header, request::Parts},
+    http::{HeaderMap, Method, header, request::Parts},
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -50,13 +50,15 @@ const LIVRES: &[&str] = &[
     "/p/abrir",
 ];
 
-fn livre(rota: &str) -> bool {
+fn livre(metodo: &Method, rota: &str) -> bool {
     // Quem está suspensa é quem mais precisa falar com a Silvea.
     LIVRES.contains(&rota)
         || rota == "/ajuda"
         || rota.starts_with("/ajuda/")
         || rota.starts_with("/levar/senhas/")
         || (rota.starts_with("/pacientes/") && rota.ends_with("/levar"))
+        // Tirar de si o poder de assinar. Dar, pelo mesmo caminho, não.
+        || (rota == "/eu/nuvem" && metodo == Method::DELETE)
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -81,7 +83,7 @@ impl FromRequestParts<App> for DoEndereco {
             let _ = m.clinica.set(c.id);
         }
         // Aqui passa todo pedido de clínica, com ou sem sessão: rota nova já nasce parada junto.
-        if c.suspensa && !p.method.is_safe() && !livre(p.uri.path()) {
+        if c.suspensa && !p.method.is_safe() && !livre(&p.method, p.uri.path()) {
             // O porquê é assunto da equipe. Paciente e visitante sabem só que agora não dá.
             return Err(if token_do_cookie(&p.headers).is_some() {
                 Erro::conflito(

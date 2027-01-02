@@ -67,8 +67,11 @@ pub fn exige(t: Option<String>, limite: usize, campo: &str) -> Resposta<String> 
         .ok_or_else(|| Erro::invalido("falta_texto", format!("{campo}: escreva para continuar.")))
 }
 
-/// Só os números, com DDD.
+/// Só os números, com DDD. O 55 e o zero da frente saem, pela leitura única de `nucleo::registros`.
 pub fn telefone(t: Option<String>) -> Resposta<Option<String>> {
+    if let Some(n) = t.as_deref().and_then(nucleo::registros::telefone_lido) {
+        return Ok(Some(n));
+    }
     let t: Option<String> =
         t.map(|t| t.chars().filter(char::is_ascii_digit).collect()).filter(|t: &String| !t.is_empty());
     match t {

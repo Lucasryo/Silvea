@@ -14,6 +14,7 @@ use crate::{
     avisos::{self, Alergia, Aviso, Item, Uso, alergias_de, perguntou_de, usos_de},
     catalogo::{self, Folha, Remedio},
     leitura,
+    passado::Passado,
     receitas::{nao_receita, prescreve_cuidado},
 };
 
@@ -97,6 +98,7 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Busca(d): Busca<Duvida>) 
         .await?
         .ok_or(Erro::NaoEncontrado)?;
         let outra = areas::de_outra(&mut tx, &s).await?;
+        let passado = Passado::le(&mut tx, &s, &catalogo, id, None, &outra).await?;
         leitura.fecha(tx).await?;
         let (alergias, mut usos) =
             (alergias.map_or_else(Vec::new, |a| a.0), usos.map_or_else(Vec::new, |u| u.0));
@@ -113,6 +115,7 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem, Busca(d): Busca<Duvida>) 
         usos.retain(|u| !outra.tem(u.de));
         dela = json!({
             "id": id, "nome": nome, "perguntada": perguntada,
+            "escritas": passado.escritas, "negada_no_texto": passado.nega,
             "alergias": alergias.iter().map(|a| json!({ "substancia": a.substancia, "informada": a.informada })).collect::<Vec<_>>(),
             "em_uso": avisos::correndo(&usos).into_iter().map(|(i, dia)| json!({ "nome": i.nome, "dia": dia })).collect::<Vec<_>>(),
             "avisos": contra,

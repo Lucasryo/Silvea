@@ -80,22 +80,42 @@ pub const TELEFONE_PEDE: &str = "use o DDD e 8 ou 9 números. De outro país, co
 /// é de outro país, e vale de 8 a 15 números. O que vem depois de uma letra, como o ramal, não conta.
 #[must_use]
 pub fn telefone_certo(t: &str) -> bool {
+    telefone_lido(t).is_some()
+}
+
+/// Só os números que se guardam: o do Brasil com o DDD, sem o 55 e sem o zero, e o de outro país com o código dele. É a
+/// leitura única, a mesma de `web/src/pacientes/telefone.ts`. Número a mais não some: aí não há leitura, e a tela pergunta.
+#[must_use]
+pub fn telefone_lido(t: &str) -> Option<String> {
     let t = t.trim();
     let n: String = t.chars().take_while(|c| !c.is_alphabetic()).filter(char::is_ascii_digit).collect();
     if t.starts_with('+') && !n.starts_with("55") {
-        return (8..=15).contains(&n.len());
+        return (8..=15).contains(&n.len()).then_some(n);
     }
-    let n = match n.len() {
-        // Com o `+`, o 55 é sempre o país: depois dele ainda falta o DDD.
-        _ if t.starts_with('+') => &n[2..],
-        12 | 13 if n.starts_with("55") => &n[2..],
-        11 | 12 if n.starts_with('0') => &n[1..],
-        _ => &n,
+    // Com o `+`, o 55 é sempre o país. Sem ele, 55 também é DDD: um número a mais num celular de lá não vira outro telefone.
+    let celular_do_55 = n.len() == 12 && n[2..].starts_with('9') && n.as_bytes()[4] >= b'6';
+    let n = if t.starts_with('+') || (n.len() >= 12 && n.starts_with("55") && !celular_do_55) {
+        &n[2..]
+    } else {
+        &n
     };
+    let n = n.strip_prefix('0').unwrap_or(n);
     let b = n.as_bytes();
-    matches!(b.len(), 10 | 11)
+    let certo = matches!(b.len(), 10 | 11)
         && DDDS.contains(&((b[0] - b'0') * 10 + b[1] - b'0'))
-        && if b.len() == 11 { b[2] == b'9' } else { b[2] >= b'2' }
+        && if b.len() == 11 { b[2] == b'9' } else { b[2] >= b'2' };
+    certo.then(|| n.to_owned())
+}
+
+/// O telefone como fica na ficha: o 55 e o zero da frente saem, e o resto fica do jeito que foi escrito. Com recado junto,
+/// ou sem leitura, não se mexe em nada.
+#[must_use]
+pub fn telefone_guardado(t: String) -> String {
+    let n: String = t.chars().filter(char::is_ascii_digit).collect();
+    match telefone_lido(&t) {
+        Some(lido) if lido.len() < n.len() && !t.contains(char::is_alphabetic) => lido,
+        _ => t,
+    }
 }
 
 /// Tira ponto, barra, traço, parêntese e espaço, e põe em maiúscula.
@@ -124,9 +144,52 @@ pub fn registro_certo(conselho: &str, numero: &str, uf: &str) -> bool {
     };
     uf_certa(uf)
         && so_o_que_cabe
+        && !tem_letra_no_lugar(numero)
         && forma
         && numero.len() <= 20
         && numero.bytes().any(|b| matches!(b, b'1'..=b'9'))
+}
+
+/// O título na frente do nome, com ou sem o ponto: `dr`, `Dra.`, `enf.`. Em branco quando não há.
+#[must_use]
+pub fn titulo(nome: &str) -> &str {
+    let (t, resto) = nome.trim().split_once(' ').unwrap_or_default();
+    let puro = t.strip_suffix('.').unwrap_or(t).to_lowercase();
+    let e_titulo = ["dr", "dra", "doutor", "doutora", "enf", "prof", "profa"].contains(&puro.as_str());
+    if e_titulo && !resto.trim().is_empty() { t } else { "" }
+}
+
+/// `Dra. Marina Falcão` vira `Dra. Marina`, e `dr otavio lins` vira `dr otavio`.
+#[must_use]
+pub fn nome_curto(nome: &str) -> String {
+    let n = if titulo(nome).is_empty() { 1 } else { 2 };
+    nome.split_whitespace().take(n).collect::<Vec<_>>().join(" ")
+}
+
+/// O que se diz a quem escreveu letra no lugar de número no registro.
+pub const LETRA_NO_LUGAR: &str = "Há uma letra no meio do número do registro. Se for zero, escreva 0.";
+
+/// Letra no lugar de número: a letra O sozinha, que é quase sempre um zero, e letra colada entre dois números. A letra de
+/// verdade vem no fim ou separada, como `1234-P` e `112233-ENF`.
+#[must_use]
+pub fn tem_letra_no_lugar(numero: &str) -> bool {
+    let b = numero.as_bytes();
+    let numero_em = |i: usize| b.get(i).is_some_and(u8::is_ascii_digit);
+    let mut i = 0;
+    while i < b.len() {
+        let de = i;
+        while b.get(i).is_some_and(u8::is_ascii_alphabetic) {
+            i += 1;
+        }
+        if i > de {
+            let meio = de > 0 && numero_em(de - 1) && numero_em(i);
+            if meio || b[de..i].iter().all(|l| l.eq_ignore_ascii_case(&b'O')) {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 /// A sigla, o número e o estado de um registro escrito numa linha só: `CRM 52-98765-4 RJ`, `CRM/SP 123456`, `CRM 1234-P SP`.
@@ -193,6 +256,57 @@ mod testes {
         }
     }
 
+    /// O zero e o 55 da frente não são do número, e nenhum outro algarismo some.
+    #[test]
+    fn telefone_se_le_de_um_jeito_so() {
+        for t in [
+            "(21) 98877-6655",
+            "021 98877-6655",
+            "0 21 98877 6655",
+            "+55 21 98877-6655",
+            "+55 (021) 98877-6655",
+            "5521988776655",
+            "55 021 98877-6655",
+            "21 98877-6655 recado 3322-1100",
+        ] {
+            assert_eq!(telefone_lido(t).as_deref(), Some("21988776655"), "{t}");
+        }
+        for (t, n) in [
+            ("(55) 99999-1234", "55999991234"),
+            ("055 3222-1234", "5532221234"),
+            ("55 99 3521-1234", "9935211234"),
+            ("+351 912 345 678", "351912345678"),
+        ] {
+            assert_eq!(telefone_lido(t).as_deref(), Some(n), "{t}");
+        }
+        for (t, fica) in [
+            ("021 98877-6655", "21988776655"),
+            ("(21) 98877-6655", "(21) 98877-6655"),
+            ("021 98877-6655 recado 3322-1100", "021 98877-6655 recado 3322-1100"),
+            ("021 98877-665512", "021 98877-665512"),
+        ] {
+            assert_eq!(telefone_guardado(t.to_owned()), fica);
+        }
+        for t in ["(21) 98877-66551", "(55) 99999-12345", "(21) 98877-6655 / 3322-1100", "21 8877-66"] {
+            assert_eq!(telefone_lido(t), None, "{t}");
+        }
+    }
+
+    #[test]
+    fn titulo_sem_ponto_nao_e_nome() {
+        for (n, t, c) in [
+            ("Dra. Marina Falcão", "Dra.", "Dra. Marina"),
+            ("dr otavio lins", "dr", "dr otavio"),
+            ("DRA SÔNIA", "DRA", "DRA SÔNIA"),
+            ("Drauzio Lins", "", "Drauzio"),
+            ("Enfiel Rocha", "", "Enfiel"),
+            ("Dr", "", "Dr"),
+            ("Lia Prado", "", "Lia"),
+        ] {
+            assert_eq!((titulo(n), nome_curto(n).as_str()), (t, c), "{n}");
+        }
+    }
+
     #[test]
     fn cpf_e_cnpj() {
         for certo in ["52998224725", "11144477735", "00000000191"] {
@@ -246,6 +360,9 @@ mod testes {
             ("CRM", "1234-P", "MG"),
             ("CRP", "06/12345", "SP"),
             ("COREN", "112233-ENF", "SP"),
+            ("COREN", "112233-OBST", "SP"),
+            ("CREFITO", "3/12345-F", "SP"),
+            ("CRO", "CD-12345", "RJ"),
         ] {
             assert!(super::registro_certo(c, n, uf), "{c} {n} {uf}");
         }
@@ -258,6 +375,13 @@ mod testes {
             ("CRM", "", "SP"),
             ("CRM", "12 34", "SP"),
             ("CRP", "ABC", "SP"),
+            // A letra O no lugar do zero, e letra no meio do número.
+            ("CRM", "12O456", "SP"),
+            ("CRM", "12345O", "SP"),
+            ("CRM", "O12345", "SP"),
+            ("CRM", "52-1O345-6", "RJ"),
+            ("CRM", "12L456", "SP"),
+            ("COREN", "1122O3-ENF", "SP"),
         ] {
             assert!(!super::registro_certo(c, n, uf), "{c} {n} {uf}");
         }

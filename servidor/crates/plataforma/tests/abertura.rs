@@ -882,7 +882,10 @@ async fn o_que_se_diz_antes_de_pagar_fica_guardado(dono: PgPool) {
         let (st, r) = fora(&b, "/abertura/criar", com(f.clone(), "telefone", json!(torto))).await;
         assert_eq!((st, codigo(&r)), (S::UNPROCESSABLE_ENTITY, "telefone_invalido"), "{torto}");
     }
-    let (st, r) = fora(&b, "/abertura/criar", com(f, "telefone", json!("+55 (11) 98888-0000"))).await;
+    let letra = json!({ "conselho": "CRN", "numero": "12O45", "uf": "SP" });
+    let (st, r) = fora(&b, "/abertura/criar", com(f.clone(), "registro", letra)).await;
+    assert_eq!((st, codigo(&r)), (S::UNPROCESSABLE_ENTITY, "registro_invalido"), "letra O no lugar do zero");
+    let (st, r) = fora(&b, "/abertura/criar", com(f, "telefone", json!("+55 (011) 98888-0000"))).await;
     assert_eq!(st, S::CREATED, "{r}");
     let tel: String = sqlx::query_scalar("select k.telefone from contratos k join clinicas c on c.id = k.clinica_id where c.slug = 'casa-nova'")
         .fetch_one(&b.dono)

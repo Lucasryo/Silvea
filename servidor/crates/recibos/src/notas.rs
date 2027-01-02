@@ -28,7 +28,7 @@ use crate::{
     Porta, assina, config,
     dps::{self, Endereco, Tomador, latim},
     emissor::{Falha, Volta},
-    fila,
+    fila, recebe,
     recibos::{gente, pagos, so_entrada},
     tipos::{Dia, Hora, Lista, com_pin, de_quem, exige, motivo, registra, texto, traduz},
 };
@@ -130,7 +130,28 @@ pub struct Periodo {
     ate: Dia,
 }
 
-/// Pagamento que entrou e ainda não tem nota. As partes de um mesmo pagamento vêm somadas.
+/// Nota é só do dinheiro que entrou na empresa que emite. O do CPF se declara no Receita Saúde, com recibo.
+async fn entrou_na_empresa(tx: &mut Tx, pagos: &[(Uuid, i64)]) -> Resposta<()> {
+    let cnpj: Option<String> = sqlx::query_scalar("select cnpj from clinicas where id = clinica_atual()")
+        .fetch_one(&mut **tx)
+        .await?;
+    let partes = recebe::de(tx, pagos).await?;
+    if partes.iter().any(|p| p.cnpj.is_none()) {
+        return Err(Erro::conflito(
+            "entrou_no_cpf",
+            "Este dinheiro entrou no CPF de quem atendeu, e nota fiscal é só do que entrou no CNPJ. Faça o recibo.",
+        ));
+    }
+    if partes.iter().any(|p| p.cnpj != cnpj) {
+        return Err(Erro::conflito(
+            "entrou_em_outro_cnpj",
+            "Este dinheiro entrou num CNPJ que a clínica não usa mais. A nota dele sai por aquela empresa.",
+        ));
+    }
+    Ok(())
+}
+
+/// Pagamento que entrou na empresa e ainda não tem nota. As partes de um mesmo pagamento vêm somadas.
 #[derive(Serialize, FromRow)]
 pub struct PorFazer {
     id: Uuid,
@@ -144,27 +165,37 @@ pub struct PorFazer {
     falta_cpf: bool,
 }
 
+/// O que falta fazer, e quantos pagamentos do período são do CPF de quem atendeu: nesses, o papel é o recibo.
+#[derive(Serialize)]
+pub struct Faltam {
+    itens: Vec<PorFazer>,
+    no_cpf: i64,
+}
+
 /// `GET /notas/por-fazer?de=2026-12-01&ate=2026-12-31`: até 500, do mais novo ao mais antigo.
 pub async fn por_fazer(
     State(app): State<App>,
     Quem(s): Quem,
     Busca(p): Busca<Periodo>,
-) -> Resposta<Json<Lista<PorFazer>>> {
+) -> Resposta<Json<Faltam>> {
     s.exige(Permissao::VerFinanceiro)?;
     if p.ate < p.de || (p.ate.0 - p.de.0).whole_days() > 366 {
         return Err(Erro::invalido("periodo_invalido", "Escolha até um ano."));
     }
     let mut tx = app.tx(&s).await?;
     let itens = sqlx::query_as(
-        "with l as (select coalesce(l.parte_de, l.id) as id, max(l.dia) as dia, min(l.descricao) as descricao, \
-                 sum(l.valor - (select coalesce(sum(d.valor), 0)::bigint from lancamentos d where d.estorno_de = l.id \
-                                and d.situacao <> 'cancelado'))::bigint as valor, \
-                 (array_agg(l.paciente_id))[1] as paciente_id \
+        "with pagos as materialized (select l.id, coalesce(l.parte_de, l.id) as raiz, l.dia, l.descricao, l.paciente_id, \
+                 (l.valor - (select coalesce(sum(d.valor), 0)::bigint from lancamentos d where d.estorno_de = l.id \
+                             and d.situacao <> 'cancelado')) as valor \
              from lancamentos l \
              where l.dia between $1 and $2 and l.tipo = 'entrada' and l.situacao = 'confirmado' \
                and l.convenio_id is null and l.forma <> 'convenio' and not ja_veio_pago(l) \
-               and not exists (select 1 from nota_lancamentos n where n.lancamento_id = l.id and n.vale) \
-             group by 1) \
+               and not exists (select 1 from nota_lancamentos n where n.lancamento_id = l.id and n.vale)), \
+         l as (select l.raiz as id, max(l.dia) as dia, min(l.descricao) as descricao, sum(l.valor)::bigint as valor, \
+                 (array_agg(l.paciente_id))[1] as paciente_id \
+             from (select array_agg(id) as ids, array_agg(valor) as valores from pagos) x \
+             cross join lateral quem_recebeu(x.ids, x.valores) q join pagos l on l.id = q.lancamento_id \
+             where q.cnpj = (select k.cnpj from clinicas k where k.id = clinica_atual()) group by 1) \
          select l.id, l.dia, l.descricao, l.valor, l.paciente_id, coalesce(p.nome_social, p.nome) as paciente, \
              case when t.id is not null then t.nome when m.sim then f.responsavel_nome else p.nome end as pagador, \
              case when t.id is not null then t.cpf when m.sim then f.responsavel_cpf else p.cpf end is null as falta_cpf \
@@ -179,8 +210,19 @@ pub async fn por_fazer(
     .bind(&s.clinica.fuso)
     .fetch_all(&mut *tx)
     .await?;
+    let no_cpf = sqlx::query_scalar(
+        "select count(distinct coalesce(l.parte_de, l.id)) from ( \
+             select array_agg(l.id) as ids, array_agg(l.valor) as valores from lancamentos l \
+             where l.dia between $1 and $2 and l.tipo = 'entrada' and l.situacao = 'confirmado' and l.paciente_id is not null \
+               and l.convenio_id is null and l.forma <> 'convenio' and not ja_veio_pago(l)) x \
+           cross join lateral quem_recebeu(x.ids, x.valores) q join lancamentos l on l.id = q.lancamento_id where q.cnpj is null",
+    )
+    .bind(p.de)
+    .bind(p.ate)
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
-    Ok(Json(Lista { itens, cursor: None }))
+    Ok(Json(Faltam { itens, no_cpf }))
 }
 
 async fn busca(tx: &mut Tx, id: Uuid) -> Resposta<Nota> {
@@ -331,6 +373,7 @@ pub async fn cria(State(app): State<App>, Quem(s): Quem, Corpo(n): Corpo<Nova>) 
     if !so_entrada(&l) {
         return Err(Erro::invalido("nao_e_recebimento", "Nota é do que a clínica recebeu."));
     }
+    entrou_na_empresa(&mut tx, &l.iter().map(|x| (x.id, x.valor)).collect::<Vec<_>>()).await?;
     let tomador = match tomador {
         Some(t) => t,
         None => tomador_do_cadastro(&mut tx, &s, l[0].paciente_id).await?,
@@ -466,6 +509,12 @@ pub async fn emite(
     let mut tx = app.tx(&s).await?;
     let config = config::busca(&mut tx).await?;
     let clinica = config.para_a_dps()?;
+    let deste: Vec<(Uuid, i64)> =
+        sqlx::query_as("select lancamento_id, valor from nota_lancamentos where nota_id = $1 and vale")
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await?;
+    entrou_na_empresa(&mut tx, &deste).await?;
     let declara = config.declara(antes.competencia.0, &antes.onde)?;
     if declara.as_ref().is_some_and(|d| d.indicador == "100301") && antes.tomador.endereco.is_none() {
         return Err(Erro::invalido(

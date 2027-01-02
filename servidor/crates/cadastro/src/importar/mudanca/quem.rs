@@ -181,46 +181,40 @@ impl Pessoas {
         vec![]
     }
 
-    /// Esta linha da lista de pacientes é de alguém que já existe? Só com prova: CPF, código com nome ou nascimento, ou nome
-    /// com nascimento ou telefone.
+    /// Esta linha da lista de pacientes é de alguém que já existe? Só com prova: o CPF, o código do mesmo sistema com o
+    /// mesmo nome, ou o nome com o nascimento. Telefone é da casa, e não da pessoa: pai e filho têm o mesmo.
     pub fn mesma(&self, l: &Liga) -> Option<&Achado> {
         let todos = |c: &str| self.todos(c);
         let nome = l.nome.as_deref().map(limpo).unwrap_or_default();
         if let Some(c) = &l.cpf
             && let Some(a) = todos(&format!("d:{c}")).into_iter().find(|a| {
-                if self.animais { limpo(&a.nome) == nome } else { primeiro(&a.nome) == primeiro(&nome) }
+                if self.animais {
+                    limpo(&a.nome) == nome
+                } else {
+                    primeiro(&a.nome) == primeiro(&nome)
+                        && !matches!((a.nascimento, l.nascimento), (Some(x), Some(y)) if x != y)
+                }
             })
         {
             return Some(a);
         }
         let outro_cpf = |a: &Achado| matches!((&a.cpf, &l.cpf), (Some(x), Some(y)) if x != y);
+        let outro_dia = |a: &Achado| matches!((a.nascimento, l.nascimento), (Some(x), Some(y)) if x != y);
         let nasceu = |a: &Achado| a.nascimento.is_some() && a.nascimento == l.nascimento;
-        let fone = |a: &Achado| {
-            let (x, y) = (
-                a.telefone.as_deref().and_then(fim_do_telefone),
-                l.telefone.as_deref().and_then(fim_do_telefone),
-            );
-            x.is_some() && x == y
-        };
         if let Some(c) = &l.codigo
             && let Some(a) = todos(&format!("c:{c}"))
                 .into_iter()
-                .find(|a| !outro_cpf(a) && (limpo(&a.nome) == nome || nasceu(a)))
+                .find(|a| !outro_cpf(a) && (limpo(&a.nome) == nome && !outro_dia(a) || nasceu(a)))
         {
             return Some(a);
         }
-        let do_nome = todos(&format!("n:{nome}"));
-        let sem_nada =
-            l.cpf.is_none() && l.nascimento.is_none() && l.telefone.is_none() && l.codigo.is_none();
-        do_nome
-            .iter()
-            .find(|a| !outro_cpf(a) && (nasceu(a) || fone(a)))
-            .or_else(|| {
-                do_nome
-                    .first()
-                    .filter(|a| sem_nada && a.cpf.is_none() && a.nascimento.is_none() && a.telefone.is_none())
-            })
-            .copied()
+        let fone = |a: &Achado| {
+            self.animais && !outro_dia(a) && {
+                let fim = |t: &Option<String>| t.as_deref().and_then(fim_do_telefone);
+                fim(&a.telefone).is_some() && fim(&a.telefone) == fim(&l.telefone)
+            }
+        };
+        todos(&format!("n:{nome}")).into_iter().find(|a| !outro_cpf(a) && (nasceu(a) || fone(a)))
     }
 
     /// Pode ser a mesma pessoa, sem prova: o mesmo nome, o mesmo CPF com outro nome, ou o mesmo celular com o mesmo primeiro
@@ -240,8 +234,14 @@ impl Pessoas {
                 .find(|a| !outra(a) && (!so_o_primeiro || primeiro(&a.nome) == primeiro(&nome)))
         };
         let fone = l.telefone.as_deref().and_then(fim_do_telefone);
-        acha(l.cpf.as_ref().map(|c| format!("d:{c}")), false)
-            .map(|a| (a, "tem o mesmo CPF, com outro nome"))
+        // O mesmo CPF e o mesmo primeiro nome, com outro nascimento: pode ser o filho com o CPF do pai.
+        let do_cpf = l.cpf.as_ref().and_then(|c| {
+            self.todos(&format!("d:{c}"))
+                .into_iter()
+                .find(|a| !outra(a) || primeiro(&a.nome) == primeiro(&nome))
+        });
+        do_cpf
+            .map(|a| (a, "tem o mesmo CPF, e o nome ou o nascimento é outro"))
             .or_else(|| acha(Some(format!("n:{nome}")), false).map(|a| (a, "tem o mesmo nome")))
             .or_else(|| {
                 acha(fone.map(|f| format!("t:{f}")), true)
@@ -298,6 +298,8 @@ impl Pessoas {
         if l.cpf.is_some() {
             a.retain(|x| x.cpf.is_none() || x.cpf == l.cpf);
         }
+        // Mesmo nome com outro nascimento é outra pessoa: o que é de uma não vai para a outra.
+        a.retain(|x| l.nascimento.is_none() || x.nascimento.is_none() || x.nascimento == l.nascimento);
         if a.len() > 1 {
             let fone = l.telefone.as_deref().and_then(fim_do_telefone);
             let certo = |x: &&Achado| {

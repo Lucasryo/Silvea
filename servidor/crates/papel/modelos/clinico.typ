@@ -332,7 +332,7 @@
     aviso("Alergia a " + f.alergias.join(", ", last: " e "), texto: "Confira com o paciente antes de cada item.")
     v(5mm, weak: true)
   }
-  quem(f.paciente, mais: if f.alergias.len() > 0 { () } else { (("Alergias", if vazio(f.alergia_negada) { "ninguém perguntou, pergunte antes de começar" } else { "nega alergia, perguntado em " + f.alergia_negada + ", confirme com o paciente" }),) })
+  quem(f.paciente, mais: if f.alergias.len() > 0 { () } else { (("Alergias", if vazio(f.alergia_negada) { "nenhuma na ficha, pergunte antes de começar" } else { "nega alergia, perguntado em " + f.alergia_negada + ", confirme com o paciente" }),) })
   if not vazio(f.indicacao) { faixa("Indicação", f.indicacao) }
   if not vazio(f.orientacao) { faixa("Orientações gerais", f.orientacao, junto: false) }
   v(2mm)

@@ -53,7 +53,7 @@ Sem travessão e sem jargão. Nunca diga que algo foi feito, marcado ou enviado.
 diga que isso é com quem atende. Havendo passo ou pergunta, `fala` vazia.";
 
 /// O que o sistema sabe fazer. É a lista de `web/src/faz/entende.ts`: código novo lá entra aqui.
-const FAZ: [(&str, &str); 22] = [
+const FAZ: [(&str, &str); 24] = [
     ("pix", "gerar o código Pix para o paciente pagar"),
     ("receita", "receitar remédio"),
     ("atestado", "atestado de dias ou de comparecimento"),
@@ -76,8 +76,10 @@ const FAZ: [(&str, &str); 22] = [
     ("chegou", "marcar que o paciente chegou"),
     ("faltou", "marcar que o paciente faltou"),
     ("confirmou", "marcar que o paciente confirmou o horário"),
+    ("espera", "pôr o paciente na lista de espera. `texto` é quando ele pode vir"),
+    ("cadastra", "abrir a ficha de um paciente novo"),
 ];
-const TEMAS: [(&str, &str); 11] = [
+const TEMAS: [(&str, &str); 13] = [
     ("entrou", "quanto dinheiro entrou"),
     ("saiu", "quanto foi gasto"),
     ("deve", "quem está devendo"),
@@ -88,6 +90,8 @@ const TEMAS: [(&str, &str); 11] = [
     ("esperando", "quem está esperando agora"),
     ("acabando", "o que está acabando no estoque"),
     ("quem_vem", "quem tem horário"),
+    ("proximo", "quem é o próximo paciente"),
+    ("repasse", "quanto quem atende tem para receber da clínica"),
     ("valeu", "quanto o sistema devolveu para a clínica"),
 ];
 const CAMPOS: [&str; 21] = [

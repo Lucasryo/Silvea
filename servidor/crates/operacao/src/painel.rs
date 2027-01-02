@@ -364,6 +364,9 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
     if ve.internacao {
         prontas.extend(cuidados_atrasados(&mut tx).await?);
     }
+    if s.permissoes.tem(P::GerenciarUsuarios) {
+        prontas.extend(sem_registro(&mut tx, &s).await?);
+    }
     if ve.guias {
         prontas.extend(guias_no_prazo(&mut tx, &s.clinica.fuso).await?);
     }
@@ -400,6 +403,62 @@ async fn cuidados_atrasados(tx: &mut nucleo::banco::Tx) -> Resposta<Option<Decis
         peso: 1,
         quem: None,
     }))
+}
+
+/// Quem foi convidado para atender e ainda não disse o registro no conselho: sem ele, nada sai assinado. Cada um na sua
+/// linha até três; mais do que isso, uma só, e a equipe diz quem.
+async fn sem_registro(tx: &mut nucleo::banco::Tx, s: &Sessao) -> Resposta<Vec<Decisao>> {
+    let v: Vec<(Uuid, String, Option<String>)> = sqlx::query_as(
+        "select u.id, u.nome, p.area from usuarios u left join profissionais p on p.clinica_id = u.clinica_id and p.usuario_id = u.id \
+         left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id \
+         where u.ativo and u.cargo = 'Profissional' and u.id <> $1 \
+           and case when p.id is null then not exists (select from profissionais d where d.dona = u.id) \
+                else p.ativo and nullif(trim(coalesce(f.conselho, p.conselho)), '') is null end \
+         order by u.nome, u.id limit 50",
+    )
+    .bind(s.usuario)
+    .fetch_all(&mut **tx)
+    .await?;
+    if v.is_empty() {
+        return Ok(vec![]);
+    }
+    let casa = nucleo::areas::da_casa(tx).await?;
+    let v: Vec<_> =
+        v.into_iter().filter(|x| nucleo::areas::falta_registro(x.2.as_deref(), None, &casa)).collect();
+    let uma = |id: String, titulo: String, quem: Option<Uuid>| Decisao {
+        id,
+        tipo: "registro",
+        titulo,
+        texto: "Sem ele, nada sai assinado. A própria pessoa preenche ao entrar, ou você põe agora.".into(),
+        hora: None,
+        acao: Acao { texto: "Pôr o registro", tela: "equipe", id: quem },
+        peso: 2,
+        quem: None,
+    };
+    Ok(if v.len() > 3 {
+        vec![uma("registro-varios".into(), format!("Falta o registro de {} pessoas", v.len()), None)]
+    } else {
+        v.iter()
+            .map(|(id, nome, _)| uma(format!("registro-{id}"), falta_o_registro(nome), Some(*id)))
+            .collect()
+    })
+}
+
+/// "Falta o registro da Dra. Sônia": o título diz se é da ou do, e sem título é só o nome.
+fn falta_o_registro(nome: &str) -> String {
+    use nucleo::registros::{nome_curto, titulo};
+    let curto = nome_curto(nome);
+    let puro = titulo(nome);
+    let (um, resto) = {
+        let so = curto[puro.len()..].trim();
+        so.split_at(so.chars().next().map_or(0, char::len_utf8))
+    };
+    let so = um.to_uppercase() + resto;
+    match puro.trim_end_matches('.').to_lowercase().as_str() {
+        "dra" | "doutora" => format!("Falta o registro da Dra. {so}"),
+        "dr" | "doutor" => format!("Falta o registro do Dr. {so}"),
+        _ => format!("Falta o registro de {so}"),
+    }
 }
 
 #[derive(FromRow)]
@@ -823,7 +882,7 @@ fn do_resto(r: &Resto, regras: &[Regra]) -> Vec<Decisao> {
             1,
             format!("{} passou o dia para você", g.de),
             "Leia e confirme com o PIN. As tarefas passam a ser suas.".into(),
-            vai("Ler a passagem", "interno", Some(g.id)),
+            vai("Ler o que ficou", "interno", Some(g.id)),
         ));
     }
     for a in &r.avisos.0 {

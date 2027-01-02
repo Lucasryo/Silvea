@@ -9,8 +9,8 @@ use std::{
     net::TcpListener,
     path::PathBuf,
     process::Command,
-    sync::OnceLock,
-    time::{SystemTime, UNIX_EPOCH},
+    sync::{Arc, OnceLock},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 pub const SENHA: &str = "senha do arquivo";
@@ -43,22 +43,29 @@ pub struct Cadeia {
 pub struct DaNuvem {
     pub chave_pem: String,
     /// `certo`, `outro` (de outra pessoa), `empresa`, `vencido`, `de_fora`, `revogado`, `sem_lista`, `lista_velha`,
-    /// `lista_falsa`.
+    /// `lista_falsa`, `lista_lenta`, e pelo que há com quem emitiu: `de_cancelada`, `de_sem_lista`.
     pub certificados: HashMap<&'static str, String>,
 }
 
 /// As listas de revogados das autoridades inventadas, num endereço deste computador. Vive o quanto durar o processo.
 fn publica(porta: TcpListener, listas: HashMap<String, Vec<u8>>) {
     std::thread::spawn(move || {
+        let listas = Arc::new(listas);
         for mut c in porta.incoming().flatten() {
-            let mut b = [0; 2048];
-            let n = c.read(&mut b).unwrap_or(0);
-            let t = String::from_utf8_lossy(&b[..n]).into_owned();
-            let qual = t.split(' ').nth(1).unwrap_or_default();
-            let (st, corpo) = listas.get(qual).map_or(("404 Not Found", &[][..]), |l| ("200 OK", l));
-            let topo =
-                format!("HTTP/1.1 {st}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", corpo.len());
-            let _ = c.write_all(topo.as_bytes()).and_then(|()| c.write_all(corpo));
+            let listas = Arc::clone(&listas);
+            std::thread::spawn(move || {
+                let mut b = [0; 2048];
+                let n = c.read(&mut b).unwrap_or(0);
+                let t = String::from_utf8_lossy(&b[..n]).into_owned();
+                let qual = t.split(' ').nth(1).unwrap_or_default();
+                if qual == "/lenta.crl" {
+                    std::thread::sleep(Duration::from_secs(60));
+                }
+                let (st, corpo) = listas.get(qual).map_or(("404 Not Found", &[][..]), |l| ("200 OK", l));
+                let topo =
+                    format!("HTTP/1.1 {st}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", corpo.len());
+                let _ = c.write_all(topo.as_bytes()).and_then(|()| c.write_all(corpo));
+            });
         }
     });
 }
@@ -117,7 +124,17 @@ fn faz() -> Cadeia {
     let agora = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
     let pasta = std::env::temp_dir().join(format!("silvea-cadeia-{}-{agora}", std::process::id()));
     fs::create_dir_all(&pasta).unwrap();
-    fs::write(pasta.join("c.cnf"), CONFIGURA).unwrap();
+    let porta = TcpListener::bind("127.0.0.1:0").unwrap();
+    let onde = format!("http://{}", porta.local_addr().unwrap());
+    // Cada autoridade diz onde está a lista de quem a emitiu, que é a raiz.
+    let uma = |nome: &str, lista: &str| {
+        format!(
+            "[{nome}]\nbasicConstraints = critical, CA:true\nkeyUsage = critical, keyCertSign, cRLSign\n\
+             subjectKeyIdentifier = hash\ncrlDistributionPoints = URI:{onde}/{lista}.crl\n"
+        )
+    };
+    let autoridades = [uma("ca_com_lista", "da_raiz"), uma("ca_sem_lista", "nenhuma")].concat();
+    fs::write(pasta.join("c.cnf"), format!("{CONFIGURA}{autoridades}")).unwrap();
     let p = &pasta;
     for raiz in ["raiz", "fora"] {
         openssl(
@@ -143,7 +160,7 @@ fn faz() -> Cadeia {
     };
     let rsa = "-newkey rsa:2048";
     let marina = "/C=BR/O=ICP-Teste/CN=MARINA FALCÃO:11144477735";
-    assina("ac", rsa, "/C=BR/O=Teste/CN=AC Inventada para Teste", "ca", "raiz", "-days 3000");
+    assina("ac", rsa, "/C=BR/O=Teste/CN=AC Inventada para Teste", "ca_com_lista", "raiz", "-days 3000");
     assina("pessoa", rsa, marina, "pessoa", "ac", "-days 365");
     assina("p4096", "-newkey rsa:4096", marina, "pessoa", "ac", "-days 365");
     assina("curva", "-newkey ec -pkeyopt ec_paramgen_curve:P-256", marina, "pessoa", "ac", "-days 365");
@@ -165,6 +182,22 @@ fn faz() -> Cadeia {
     }
     let ac = "/C=BR/O=Teste/CN=AC Inventada para Teste";
     assina("ac_falsa", ja, ac, "ca", "fora", "-days 3000");
+    assina(
+        "ac_cancelada",
+        ja,
+        "/C=BR/O=Teste/CN=AC Cancelada para Teste",
+        "ca_com_lista",
+        "raiz",
+        "-days 3000",
+    );
+    assina(
+        "ac_sem_lista",
+        ja,
+        "/C=BR/O=Teste/CN=AC Sem Lista para Teste",
+        "ca_sem_lista",
+        "raiz",
+        "-days 3000",
+    );
     assina("ac_vencida", ja, "/C=BR/O=Teste/CN=AC Vencida para Teste", "ca", "raiz", "-days -1");
     for pai in ["ac_falsa", "ac_vencida", "pessoa"] {
         assina(&format!("por_{pai}"), ja, marina, "pessoa", pai, "-days 365");
@@ -196,8 +229,6 @@ fn faz() -> Cadeia {
         fs::read(p.join(format!("{nome}.pfx"))).unwrap()
     };
     let nuvem = {
-        let porta = TcpListener::bind("127.0.0.1:0").unwrap();
-        let onde = format!("http://{}", porta.local_addr().unwrap());
         let davi = "/C=BR/O=ICP-Teste/CN=DAVI ARANTES:52998224725";
         let lumiar = "/C=BR/O=ICP-Teste/CN=LUMIAR CLINICA LTDA:12345678000195";
         let mut certificados = HashMap::new();
@@ -211,6 +242,9 @@ fn faz() -> Cadeia {
             ("sem_lista", "nenhuma", marina, "nome_pessoa", "ac", "-days 365"),
             ("lista_velha", "velha", marina, "nome_pessoa", "ac", "-days 365"),
             ("lista_falsa", "falsa", marina, "nome_pessoa", "ac", "-days 365"),
+            ("lista_lenta", "lenta", marina, "nome_pessoa", "ac", "-days 365"),
+            ("de_cancelada", "da_cancelada", marina, "nome_pessoa", "ac_cancelada", "-days 365"),
+            ("de_sem_lista", "da_sem_lista", marina, "nome_pessoa", "ac_sem_lista", "-days 365"),
         ] {
             let ext = format!(
                 "[n_{nome}]\nbasicConstraints = CA:false\nkeyUsage = critical, digitalSignature, nonRepudiation\n\
@@ -221,28 +255,35 @@ fn faz() -> Cadeia {
             let arquivo = format!("n_{nome}");
             assina(&arquivo, ja, titular, &arquivo, pai, dias);
             // Com a autoridade junto, porque a inventada não está entre as que o programa traz.
-            let junto: String = [arquivo.as_str(), "ac"]
+            let junto: String = [arquivo.as_str(), if pai == "fora" { "ac" } else { pai }]
                 .map(|n| fs::read_to_string(p.join(format!("{n}.pem"))).unwrap())
                 .concat();
             certificados.insert(nome, junto);
         }
-        fs::write(
-            p.join("l.cnf"),
-            "[ca]\ndefault_ca = d\n[d]\ndatabase = index.txt\ndefault_md = sha256\ndefault_crl_days = 7\n",
-        )
-        .unwrap();
-        fs::write(p.join("index.txt"), "").unwrap();
+        for (arquivo, lista) in [("l.cnf", "index.txt"), ("raiz.cnf", "raiz.txt")] {
+            let c = format!(
+                "[ca]\ndefault_ca = d\n[d]\ndatabase = {lista}\ndefault_md = sha256\ndefault_crl_days = 7\n"
+            );
+            fs::write(p.join(arquivo), c).unwrap();
+            fs::write(p.join(lista), "").unwrap();
+        }
         let mut listas = HashMap::new();
         for (nome, quem, chave, mais) in [
             ("boa", "ac", "ac", ""),
             ("velha", "ac", "ac", "-crl_lastupdate 20200101000000Z -crl_nextupdate 20200108000000Z"),
             // O nome é o da autoridade, e a chave não.
             ("falsa", "ac_falsa", "pessoa", ""),
+            ("da_cancelada", "ac_cancelada", "pessoa", ""),
+            ("da_sem_lista", "ac_sem_lista", "pessoa", ""),
             ("revogada", "ac", "ac", ""),
+            ("da_raiz", "raiz", "raiz", ""),
         ] {
-            let com = format!("ca -config l.cnf -keyfile {chave}.key -cert {quem}.pem");
-            if nome == "revogada" {
-                openssl(p, &format!("{com} -revoke n_revogado.pem"));
+            let de = if quem == "raiz" { "raiz" } else { "l" };
+            let com = format!("ca -config {de}.cnf -keyfile {chave}.key -cert {quem}.pem");
+            for (lista, cancela) in [("revogada", "n_revogado"), ("da_raiz", "ac_cancelada")] {
+                if nome == lista {
+                    openssl(p, &format!("{com} -revoke {cancela}.pem"));
+                }
             }
             openssl(p, &format!("{com} -gencrl {mais} -out {nome}.lista"));
             openssl(p, &format!("crl -in {nome}.lista -outform DER -out {nome}.crl"));

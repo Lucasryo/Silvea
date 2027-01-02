@@ -47,12 +47,24 @@ macro_rules! internado {
     };
 }
 
-/// O cuidado que cita uma alergia do animal diz qual: quem vai dar o remédio vê antes de tocar em "Fiz".
-fn destaca(cita: &Cita, i: &mut Value) {
+/// O cuidado que cita uma alergia do animal diz qual: quem vai dar o remédio vê antes de tocar em "Fiz". Vale a da ficha e
+/// a que está escrita em algum texto dele.
+async fn destaca(tx: &mut Tx, s: &Sessao, cita: &Cita, i: &mut Value) -> Resposta<()> {
+    let Some(animal) = i["paciente"]["id"].as_str().and_then(|p| p.parse().ok()) else { return Ok(()) };
+    if i["cuidados"].as_array().is_none_or(Vec::is_empty) {
+        return Ok(());
+    }
     let alergias = i["paciente"]["alergias"].clone();
-    let alergias: Vec<&str> = alergias.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let escritas = cita.escritas(tx, s, animal).await?;
+    let alergias: Vec<&str> = alergias
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .chain(escritas.iter().map(String::as_str))
+        .collect();
     if alergias.is_empty() {
-        return;
+        return Ok(());
     }
     for c in i["cuidados"].as_array_mut().into_iter().flatten() {
         let bate = cita.em(c["texto"].as_str().unwrap_or_default(), &alergias);
@@ -60,6 +72,7 @@ fn destaca(cita: &Cita, i: &mut Value) {
             c["alergia"] = json!(bate);
         }
     }
+    Ok(())
 }
 
 async fn le(tx: &mut Tx, s: &Sessao, cita: &Cita, id: Uuid) -> Resposta<Value> {
@@ -69,7 +82,7 @@ async fn le(tx: &mut Tx, s: &Sessao, cita: &Cita, id: Uuid) -> Resposta<Value> {
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Erro::NaoEncontrado)?;
-    destaca(cita, &mut i);
+    destaca(tx, s, cita, &mut i).await?;
     Ok(i)
 }
 
@@ -98,8 +111,10 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Valu
     .bind(s.clinica.id)
     .fetch_one(&mut *tx)
     .await?;
+    for i in &mut itens {
+        destaca(&mut tx, &s, &cita, i).await?;
+    }
     tx.commit().await?;
-    itens.iter_mut().for_each(|i| destaca(&cita, i));
     Ok(Json(json!({ "agora": agora, "itens": itens, "boxes": boxes })))
 }
 
@@ -144,8 +159,10 @@ pub async fn do_paciente(
             .bind(id)
             .fetch_all(&mut *tx)
             .await?;
+    for i in &mut itens {
+        destaca(&mut tx, &s, &cita, i).await?;
+    }
     tx.commit().await?;
-    itens.iter_mut().for_each(|i| destaca(&cita, i));
     Ok(Json(json!({ "itens": itens })))
 }
 

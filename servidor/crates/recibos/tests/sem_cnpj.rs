@@ -288,6 +288,19 @@ async fn o_que_entrou_no_cpf_continua_no_cpf_depois_do_cnpj(dono: PgPool) {
     ))
     .await;
     let depois = no_dia("2027-07-01", 7_000).await;
+    // Nota é só do que entrou no CNPJ: na lista e no pedido.
+    p.sql(&format!(
+        "insert into modulos_clinica (clinica_id, modulo, estado) values ('{c}', 'nota_fiscal', 'ligado')"
+    ))
+    .await;
+    p.b.app.esquece_modulos(c).await;
+    let v = p.certo(Financeiro, "GET", "/notas/por-fazer?de=2027-03-01&ate=2027-07-31", Value::Null).await;
+    let itens = v["itens"].as_array().unwrap();
+    assert_eq!((itens.len(), &itens[0]["id"], &v["no_cpf"]), (1, &depois["id"], &json!(2)), "{v}");
+    for no_cpf in [json!([sem_papel["id"]]), json!([depois["id"], sem_papel["id"]])] {
+        let nota = json!({ "lancamentos": no_cpf });
+        assert_eq!(p.erro(Financeiro, "POST", "/notas", nota).await, (409, "entrou_no_cpf".into()));
+    }
 
     assert_eq!(
         p.falta().await,
@@ -581,6 +594,15 @@ async fn a_conta_trazida_e_paga_aqui_entra_no_receita_saude_e_na_nota(dono: PgPo
     let corpo = json!({ "versao": aqui["versao"], "forma": "pix" });
     p.certo(Financeiro, "POST", &format!("/caixa/{}/confirmar", s(&aqui["id"])), corpo).await;
     assert_eq!(p.falta().await, (1, 30_000, 0));
+    let v =
+        p.certo(Financeiro, "GET", &format!("/notas/por-fazer?de={0}&ate={0}", p.hoje), Value::Null).await;
+    assert_eq!(v["itens"], json!([]), "entrou no CPF, e nota é de empresa");
+    p.sql(&format!(
+        "update clinicas set cnpj = '11222333000181' where id = '{0}'; \
+         update clinica_ficha set recebe = '[{{\"desde\":null,\"cnpj\":\"11222333000181\"}}]' where clinica_id = '{0}'",
+        p.b.casas[0].id
+    ))
+    .await;
     let v =
         p.certo(Financeiro, "GET", &format!("/notas/por-fazer?de={0}&ate={0}", p.hoje), Value::Null).await;
     let valores: Vec<&Value> = v["itens"].as_array().unwrap().iter().map(|i| &i["valor"]).collect();

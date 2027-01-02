@@ -16,6 +16,7 @@ use crate::{
     atendimentos::id_repetido,
     avisos::{contadas_de, marca_desconhecidas, perguntou_de},
     catalogo, leitura,
+    passado::Passado,
     texto::{aceita, aceita_opcional, primeira_linha},
 };
 
@@ -155,12 +156,20 @@ pub struct Alergia {
     registrada_em: OffsetDateTime,
 }
 
+#[derive(Deserialize)]
+pub struct NaConsulta {
+    /// A consulta aberta na tela: o texto dela se lê em `/atendimentos/{id}/relido`, e não conta aqui.
+    consulta: Option<Uuid>,
+}
+
 pub async fn alergias(
     State(app): State<App>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
+    Busca(q): Busca<NaConsulta>,
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerProntuario)?;
+    let catalogo = catalogo::do_banco(&app, &s).await?;
     let leitura = leitura::comeca(&s, id).await;
     let mut tx = app.tx(&s).await?;
     let (mut itens, perguntada, contadas, _): (Value, Option<Value>, Value, Option<i32>) =
@@ -181,9 +190,12 @@ pub async fn alergias(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(Erro::NaoEncontrado)?;
+    let outra = areas::de_outra(&mut tx, &s).await?;
+    let p = Passado::le(&mut tx, &s, &catalogo, id, q.consulta, &outra).await?;
     leitura.fecha(tx).await?;
-    marca_desconhecidas(&mut itens, &*catalogo::do_banco(&app, &s).await?);
-    Ok(Json(json!({ "itens": itens, "perguntada": perguntada, "contadas": contadas })))
+    marca_desconhecidas(&mut itens, &catalogo);
+    Ok(Json(json!({ "itens": itens, "perguntada": perguntada, "contadas": contadas, "escritas": p.escritas,
+        "negada_no_texto": p.nega })))
 }
 
 #[derive(Deserialize)]

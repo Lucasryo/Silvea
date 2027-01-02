@@ -7,7 +7,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::{
-    caixa::Lancamento,
+    caixa::{Lancamento, sem_recuperado},
     producao,
     tipos::{Dia, Mes, com_historico, escrita, tem_nota, tem_recibo, traduz},
 };
@@ -100,6 +100,7 @@ pub async fn acerta(tx: &mut Tx, s: &Sessao, l: &Lancamento, versao: i32, porque
     .bind(raiz)
     .fetch_one(&mut **tx)
     .await?;
+    sem_recuperado(tx, raiz).await?;
     if recuperado {
         return Err(reabra(
             "Este dinheiro é de uma recusa recuperada do convênio: reabra o mês para cancelar.",
@@ -166,5 +167,5 @@ pub async fn acerta(tx: &mut Tx, s: &Sessao, l: &Lancamento, versao: i32, porque
     .bind(raiz)
     .fetch_one(&mut **tx)
     .await?;
-    producao::acerta(tx, s, raiz, Some(ultima), false, porque).await
+    producao::acerta(tx, s, raiz, Some(ultima), false, &format!("Pagamento devolvido: {porque}")).await
 }

@@ -8,16 +8,24 @@ use uuid::Uuid;
 
 use super::{
     super::{
-        entende::{
-            Achada, Coluna, FORA, ajeita, campo_do_nome, com_zeros, dia_e_hora, entende, hora, limpo,
-            numeros, reais,
+        aberto::{
+            Assunto, Volta, aberto, assunto_do_campo, do_cadastro, fecha, mais_de_um, parece_gente,
+            so_o_fone, so_o_nome, tem_a_forma,
         },
-        saude::{e_de_saude, nega, so_sim, substancia, talvez_alergia},
+        cabecalho::partes,
+        entende::{
+            Achada, CADASTRO, Coluna, FORA, SAUDE, ajeita, campo_do_nome, com_zeros, dia_e_hora, duracao,
+            entende, hora, limpo, mapa, numeros, reais,
+        },
+        saude::{
+            coluna_que_faz_mal, de_parente, de_que_e_a_coluna, e_a_coluna_de_alergia, e_de_uma_alergia_so,
+            nega, so_sim, substancia, talvez_alergia,
+        },
     },
     formas::legivel,
     tipos::campos,
 };
-use crate::campos::escreve_dia;
+use crate::campos::{Tipo, escreve_dia};
 
 /// Por onde se acha a pessoa.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -93,7 +101,13 @@ pub struct Lista {
     /// Lista de despesas: sem dizer o contrário, o dinheiro saiu.
     saida: bool,
     nome: String,
+    /// Os convênios que a clínica já tem, sem acento: provam o nome que nenhuma lista conhece.
+    convenios: Vec<String>,
+    /// Casa só de animal: o nome é o dele, e nome de bicho é qualquer palavra.
+    animais: bool,
 }
+
+const FECHADO: &str = "Fica na ficha, só para quem vê prontuário.";
 
 /// O que um sistema antigo escreve quando não tem nada para escrever.
 pub fn vazio(v: &str) -> bool {
@@ -122,11 +136,7 @@ fn corta(t: &str, n: usize) -> String {
 
 impl Lista {
     pub fn nova(tipo: &str, colunas: Vec<Achada>, arquivo: &str) -> Self {
-        let lista = campos(tipo);
-        let mapa = colunas
-            .iter()
-            .map(|a| a.campo.as_deref().and_then(|c| lista.iter().find(|x| x.campo.id == c).copied()))
-            .collect();
+        let mapa = mapa(&campos(tipo), &colunas);
         let limpo_ = limpo(arquivo);
         let nome = arquivo.rsplit('/').next().unwrap_or(arquivo).rsplit_once('.').map_or(arquivo, |x| x.0);
         let nome: String = nome.replace(['_', '-'], " ").split_whitespace().collect::<Vec<_>>().join(" ");
@@ -136,7 +146,19 @@ impl Lista {
             nome: corta(&nome, 120),
             colunas,
             mapa,
+            convenios: vec![],
+            animais: false,
         }
+    }
+
+    pub fn com_convenios(mut self, c: Vec<String>) -> Self {
+        self.convenios = c;
+        self
+    }
+
+    pub fn de_animais(mut self, sim: bool) -> Self {
+        self.animais = sim;
+        self
     }
 
     fn pega<'a>(&self, campo: &str, celulas: &'a [String]) -> Option<&'a str> {
@@ -144,16 +166,21 @@ impl Lista {
         celulas.get(i).map(|v| v.trim()).filter(|v| !vazio(v))
     }
 
-    /// Tudo que está escrito nas colunas deste campo, na ordem. Duas colunas de alergia são uma resposta só.
-    fn pega_todas(&self, campo: &str, celulas: &[String]) -> Option<String> {
-        let v: Vec<&str> = self
-            .mapa
-            .iter()
-            .zip(celulas)
-            .filter(|(c, v)| c.is_some_and(|c| c.campo.id == campo) && !vazio(v))
-            .map(|(_, v)| v.trim())
-            .collect();
-        (!v.is_empty()).then(|| v.join("; "))
+    /// Cada coluna deste campo com algo escrito: o nome dela e o que está nela.
+    fn cada_uma(&self, campo: &str, celulas: &[String]) -> Vec<(String, String)> {
+        (0..celulas.len().min(self.mapa.len()))
+            .filter(|i| self.mapa[*i].is_some_and(|c| c.campo.id == campo) && !vazio(&celulas[*i]))
+            .map(|i| (self.nome_da(i), legivel(&celulas[i])))
+            .filter(|x| !x.1.is_empty())
+            .collect()
+    }
+
+    /// O que a linha de um horário diz da pessoa. A ficha dela já pode ter, e isso só se sabe quando o horário entra.
+    pub fn a_conferir(&self, celulas: &[String]) -> Vec<(String, String, String)> {
+        ["telefone", "cpf", "paciente", "codigo"]
+            .into_iter()
+            .flat_map(|id| self.cada_uma(id, celulas).into_iter().map(move |(c, v)| (id.to_owned(), c, v)))
+            .collect()
     }
 
     fn nome_da(&self, i: usize) -> String {
@@ -162,12 +189,16 @@ impl Lista {
 
     /// Colunas sem campo, com o que está escrito nelas.
     fn soltas(&self, celulas: &[String]) -> Vec<(String, String)> {
+        self.soltas_com_indice(celulas).into_iter().map(|(i, v)| (self.nome_da(i), v)).collect()
+    }
+
+    fn soltas_com_indice(&self, celulas: &[String]) -> Vec<(usize, String)> {
         celulas
             .iter()
             .enumerate()
             .filter(|(i, v)| !vazio(v) && self.mapa.get(*i).is_none_or(Option::is_none))
             .filter(|(i, _)| self.colunas.get(*i).is_none_or(|c| c.campo.as_deref() != Some(FORA)))
-            .map(|(i, v)| (self.nome_da(i), legivel(v)))
+            .map(|(i, v)| (i, legivel(v)))
             .filter(|x| !x.1.is_empty())
             .collect()
     }
@@ -175,8 +206,7 @@ impl Lista {
     fn liga(&self, celulas: &[String]) -> Liga {
         let p = |c| self.pega(c, celulas);
         let e_ficha = self.tipo == "pacientes";
-        let nome = p(if e_ficha { "nome" } else { "paciente" })
-            .map(|n| corta(&n.split_whitespace().collect::<Vec<_>>().join(" "), 160));
+        let nome = p(if e_ficha { "nome" } else { "paciente" }).map(|n| corta(&so_o_nome(n).0, 160));
         Liga {
             // `42,0` e `000042` são o 42 que a planilha mexeu.
             codigo: p("codigo").map(limpa_codigo).filter(|c| !c.is_empty()),
@@ -187,9 +217,19 @@ impl Lista {
         }
     }
 
+    /// O que estava escrito ao lado do nome, quando havia algo.
+    fn ao_lado_do_nome(&self, campo: &str, celulas: &[String]) -> Option<(String, String)> {
+        let i = self.mapa.iter().position(|c| c.is_some_and(|c| c.campo.id == campo))?;
+        let v = self.pega(campo, celulas).filter(|v| so_o_nome(v).1)?;
+        Some((self.nome_da(i), v.to_owned()))
+    }
+
     pub fn le(&self, celulas: &[String], agora: PrimitiveDateTime) -> Lida {
         let mut l = Lida { liga: self.liga(celulas), ..Lida::default() };
         match self.tipo.as_str() {
+            "pacientes" if self.nao_e_uma_pessoa(celulas).is_some() => {
+                l.erro = self.nao_e_uma_pessoa(celulas)
+            }
             "pacientes" | "complemento" => self.ficha(celulas, &mut l),
             "procedimentos" => {
                 let x = entende("procedimentos", &self.mapa, celulas);
@@ -247,7 +287,12 @@ impl Lista {
     ) {
         let mut soltas = self.soltas(celulas);
         // `Queixa`, `Exame` e `Conduta` em colunas: cada uma vira um parágrafo com o próprio nome.
-        let texto_solto: Vec<String> = soltas.drain(..).map(|(c, v)| format!("{c}: {v}")).collect();
+        let mut texto_solto: Vec<String> = soltas.drain(..).map(|(c, v)| format!("{c}: {v}")).collect();
+        // Autor, título e data têm tamanho: o que passa dele fica escrito inteiro no texto.
+        for (id, cabe) in [("autor", 160), ("titulo", 200), ("dia", 80)] {
+            let longas = self.cada_uma(id, celulas).into_iter().filter(|x| x.1.chars().count() > cabe);
+            texto_solto.extend(longas.map(|(c, v)| format!("{c}: {v}")));
+        }
         if !texto_solto.is_empty() {
             if !linhas.is_empty() {
                 linhas.push(String::new());
@@ -286,30 +331,44 @@ impl Lista {
     }
 
     fn ficha(&self, celulas: &[String], l: &mut Lida) {
+        l.sobra.extend(self.ao_lado_do_nome("nome", celulas));
         let proprios = ["codigo", "sobrenome", "alergias", "remedios", "paciente"];
         let mapa: Vec<_> = self.mapa.iter().map(|c| c.filter(|c| !proprios.contains(&c.campo.id))).collect();
         let limpas: Vec<String> =
             celulas.iter().map(|v| if vazio(v) { String::new() } else { v.clone() }).collect();
         let x = entende(&self.tipo, &mapa, &limpas);
         (l.dados, l.erro, l.avisos) = (x.dados, x.erro, x.avisos);
-        l.sobra = self.soltas(celulas);
+        self.convenio_da_casa(l);
+        if let Some(Value::String(n)) = l.dados.get_mut("nome") {
+            *n = so_o_nome(n).0;
+        }
+        if !l.sobra.is_empty() {
+            l.avisos.push(format!("Havia mais do que o nome na coluna do nome. {FECHADO}"));
+        }
+        // O que a pessoa disse da coluna diz quem lê. O que tem cara de saúde não abre nem na coluna dita do cadastro.
+        let (mut abertas, mut saude) = (vec![], vec![]);
+        for (i, v) in self.soltas_com_indice(celulas) {
+            let c = self.nome_da(i);
+            match self.colunas.get(i).and_then(|c| c.campo.as_deref()) {
+                Some(CADASTRO) if do_cadastro(&c, &v) && coluna_que_faz_mal(&c).is_none() => {
+                    abertas.push((c, v))
+                }
+                Some(SAUDE) => saude.push((c, v)),
+                _ => l.sobra.push((c, v)),
+            }
+        }
         for i in x.sobra {
             l.sobra.push((self.nome_da(i), legivel(&celulas[i])));
-        }
-        // Dois telefones na mesma célula: o primeiro vira o telefone, e a célula inteira fica na anotação.
-        for (i, c) in self.mapa.iter().enumerate().filter_map(|(i, c)| c.map(|c| (i, c))) {
-            let v = celulas.get(i).map_or("", |v| v.trim());
-            if c.campo.tipo == crate::campos::Tipo::Telefone
-                && v.contains(['/', ';', ','])
-                && !l.sobra.iter().any(|s| s.0 == c.campo.nome)
-            {
-                l.sobra.push((self.nome_da(i), v.to_owned()));
-            }
         }
         if let (Some(s), Some(n)) =
             (self.pega("sobrenome", celulas), l.dados.get("nome").and_then(Value::as_str))
         {
-            let n = corta(&format!("{n} {s}"), 160);
+            let inteiro = format!("{n} {s}");
+            let (n, tirou) = so_o_nome(&inteiro);
+            if tirou {
+                l.sobra.push(("Nome".into(), inteiro));
+            }
+            let n = corta(&n, 160);
             l.liga.nome = Some(n.clone());
             l.dados.insert("nome".into(), json!(n));
         }
@@ -322,46 +381,223 @@ impl Lista {
             });
             l.dados.extend(outro.map(|v| ("telefone".to_owned(), v)));
         }
+        self.so_o_que_se_prova(celulas, l);
+        self.nada_se_perde(celulas, l);
+        for (c, v) in &saude {
+            self.pode_ser_alergia(c, v, l);
+        }
         self.de_saude(celulas, l);
+        for (k, v) in [("abertas", abertas), ("saude", saude)] {
+            if !v.is_empty() {
+                l.dados.insert(k.into(), json!(v));
+            }
+        }
+    }
+
+    /// "Unimed Curitiba", e a clínica só tem "Unimed": é ela. Havendo mais de uma que sirva, ninguém escolhe sozinho. O que
+    /// estava escrito fica na ficha, porque é outro nome.
+    fn convenio_da_casa(&self, l: &mut Lida) {
+        let Some(v) = l.dados.get("convenio").and_then(Value::as_str).map(limpo).filter(|v| v.len() > 2)
+        else {
+            return;
+        };
+        if self.convenios.iter().any(|c| limpo(c) == v) {
+            return;
+        }
+        let comeca = |a: &str, b: &str| a.strip_prefix(b).is_some_and(|r| r.starts_with(' '));
+        let mut serve: Vec<&String> = self
+            .convenios
+            .iter()
+            .filter(|c| {
+                let c = limpo(c);
+                c.len() > 2 && (comeca(&v, &c) || comeca(&c, &v))
+            })
+            .collect();
+        // Dois nomes do mesmo convênio dizem a mesma coisa: vale o mais comprido, se um é o começo do outro.
+        serve.sort_by_key(|c| std::cmp::Reverse(c.len()));
+        let Some(primeiro) =
+            serve.first().filter(|p| serve.iter().all(|c| comeca(&format!("{} ", limpo(p)), &limpo(c))))
+        else {
+            return;
+        };
+        l.avisos.push(format!("O convênio entra como {primeiro}, que é o da clínica. Confira."));
+        l.dados.insert("convenio".into(), json!(primeiro));
+    }
+
+    /// A conta de cada linha: a célula com texto está inteira no campo dela, ou fica escrita com o nome da coluna.
+    fn nada_se_perde(&self, celulas: &[String], l: &mut Lida) {
+        for (i, c) in self.mapa.iter().enumerate().filter_map(|(i, c)| c.map(|c| (i, c))) {
+            let v = celulas.get(i).map_or("", |v| v.trim());
+            if vazio(v) || matches!(c.campo.id, "alergias" | "remedios") || coube(c, v, l) {
+                continue;
+            }
+            let par = (self.nome_da(i), legivel(v));
+            if !l.sobra.contains(&par) {
+                l.sobra.push(par);
+            }
+        }
+    }
+
+    /// A linha que não é de ninguém: o cabeçalho repetido, o título, o total. E a que é de mais de uma pessoa.
+    fn nao_e_uma_pessoa(&self, celulas: &[String]) -> Option<String> {
+        let cheias: Vec<(usize, &str)> =
+            celulas.iter().map(|v| v.trim()).enumerate().filter(|(_, v)| !vazio(v)).collect();
+        let e_o_nome = |(i, v): &(usize, &str)| {
+            let (cima, baixo) = partes(self.colunas.get(*i).map_or("", |c| &c.nome));
+            limpo(v) == limpo(baixo) || cima.is_some_and(|c| limpo(v) == limpo(c))
+        };
+        let iguais = cheias.iter().filter(|c| e_o_nome(c)).count();
+        if iguais > 0 && iguais * 2 >= cheias.len() {
+            return Some("É o cabeçalho de novo, no meio da planilha.".into());
+        }
+        let nome = self.pega("nome", celulas)?;
+        // "#REF!" e "#N/D" são a conta que deu errado no Excel, e não o nome de alguém.
+        if nome.starts_with('#') && !nome.chars().any(char::is_lowercase) {
+            return Some(format!("O nome veio como {nome}, que é erro do Excel. Conserte e mande de novo."));
+        }
+        let l = limpo(nome);
+        // O número da linha não conta: vem em toda linha do relatório.
+        let com_texto = cheias.iter().filter(|(_, v)| v.chars().any(char::is_alphabetic)).count();
+        if com_texto <= 1 && ["total", "subtotal", "pagina", "quantidade"].iter().any(|p| l.starts_with(p)) {
+            return Some("É o rodapé da planilha, e não uma pessoa.".into());
+        }
+        // Com nascimento, telefone ou CPF ao lado, é gente, tenha o nome que tiver.
+        let liga = self.liga(celulas);
+        let e_gente = liga.nascimento.is_some() || liga.telefone.is_some() || liga.cpf.is_some();
+        if !e_gente
+            && self.colunas.len() > 2
+            && com_texto <= 1
+            && cheias.len() <= 2
+            && (nome.contains(':') || !self.animais && !parece_gente(nome))
+        {
+            return Some(
+                "Só tem isto escrito, e não parece nome de gente. Se for uma pessoa, ponha o telefone ou o nascimento ao lado e mande de novo."
+                    .into(),
+            );
+        }
+        (!self.animais && mais_de_um(nome)).then(|| {
+            "Parece mais de uma pessoa na mesma linha. Ponha cada uma na sua linha e mande de novo.".into()
+        })
+    }
+
+    /// O campo que a recepção lê só recebe o valor com a forma dele. O outro fica escrito, só para quem vê prontuário.
+    fn so_o_que_se_prova(&self, celulas: &[String], l: &mut Lida) {
+        let dono = l.dados.get("nome").and_then(Value::as_str).unwrap_or("").to_owned();
+        let texto = |l: &Lida, c: &str| l.dados.get(c).and_then(Value::as_str).unwrap_or("").to_owned();
+        let sem_volta = Volta::default();
+        let na_cidade = l.dados.contains_key("cep")
+            || !texto(l, "cidade").is_empty()
+                && tem_a_forma(Assunto::Cidade, &texto(l, "cidade"), &sem_volta);
+        let na_rua = na_cidade
+            && !texto(l, "rua").is_empty()
+            && tem_a_forma(Assunto::Rua, &texto(l, "rua"), &Volta { endereco: true, ..sem_volta });
+        let mut fora: Vec<&str> = vec![];
+        for (i, c) in self.mapa.iter().enumerate().filter_map(|(i, c)| c.map(|c| (i, c))) {
+            let id = c.campo.id;
+            let Some(assunto) = assunto_do_campo(id).filter(|_| !matches!(id, "nome" | "codigo")) else {
+                continue;
+            };
+            let Some(v) = l.dados.get(id).and_then(Value::as_str).map(str::to_owned) else { continue };
+            let bruto = celulas.get(i).map_or("", |v| v.trim()).to_owned();
+            let x = Volta {
+                repetidos: &self.colunas[i].repetidos,
+                convenios: &self.convenios,
+                dono: &dono,
+                endereco: if assunto == Assunto::Rua { na_cidade } else { na_rua },
+            };
+            // O telefone se mede pela célula: o número serve, e o que está escrito ao lado dele pode não servir.
+            let mede = if assunto == Assunto::Fone { &bruto } else { &v };
+            if tem_a_forma(assunto, mede, &x) {
+                continue;
+            }
+            match so_o_fone(&v).filter(|_| assunto == Assunto::Fone) {
+                Some(f) => l.dados.insert(id.into(), json!(f)),
+                None => l.dados.remove(id),
+            };
+            fora.push(c.campo.nome);
+            let sobra = (self.nome_da(i), legivel(&bruto));
+            if !l.sobra.contains(&sobra) {
+                l.sobra.push(sobra);
+            }
+        }
+        if !fora.is_empty() {
+            l.avisos.push(format!(
+                "{}: o que estava escrito não tem jeito de ser isso. {FECHADO}",
+                fora.join(", ")
+            ));
+        }
     }
 
     /// Alergia, remédio em uso e o que pode ser alergia, venha da coluna que vier.
     fn de_saude(&self, celulas: &[String], l: &mut Lida) {
-        // O recado da recepção é lido no balcão: o que tem cara de saúde sai dele e vai para quem atende.
+        // Mesmo na coluna que alguém disse ser de recado, o que tem cara de saúde vai só para quem atende.
         if let Some(i) = self.mapa.iter().position(|c| c.is_some_and(|c| c.campo.id == "observacao"))
             && let Some(v) = l.dados.get("observacao").and_then(Value::as_str)
-            && e_de_saude(&self.nome_da(i), v)
+            && (fecha(v) || coluna_que_faz_mal(&self.nome_da(i)).is_some())
         {
             l.sobra.push((self.nome_da(i), v.to_owned()));
             l.dados.remove("observacao");
         }
-        let mut talvez: Vec<(String, String)> = vec![];
-        let mut ve = |coluna: &str, onde: &str, v: &str| {
-            for s in talvez_alergia(coluna, v) {
-                if talvez.len() < 20 && !talvez.iter().any(|t| limpo(&t.0) == limpo(&s)) {
-                    let porque =
-                        format!("Pode ser alergia, confira. Em \"{onde}\": {}", v.replace('\n', " "));
-                    talvez.push((s, corta(&porque, 300)));
+        for (c, v) in l.sobra.clone() {
+            self.pode_ser_alergia(&c, &v, l);
+        }
+        // O que se escreve depois daqui já foi lido.
+        let mut escrito: Vec<(String, String)> = vec![];
+        for (c, v) in self.cada_uma("alergias", celulas) {
+            // Só a coluna "alergia a tal" diz de quê com qualquer texto ao lado. Nas outras, o nome vale quando a célula diz "sim".
+            let de_que = de_que_e_a_coluna(&c)
+                .filter(|_| e_de_uma_alergia_so(&c) || so_sim(&v) && coluna_que_faz_mal(&c).is_none());
+            let inteira = match &de_que {
+                // "Alergia a penicilina: S". O nome da coluna é a alergia, e a célula só diz se tem.
+                Some(s) if so_sim(&v) => {
+                    poe_alergia(&mut l.dados, s);
+                    false
                 }
+                None if so_sim(&v) => {
+                    self.pode_ser_alergia("Alergias", &v, l);
+                    false
+                }
+                // "Alergia a dipirona: N" nega a dipirona, e mais nada.
+                Some(_) if nega(&v) => false,
+                Some(s) => {
+                    poe_alergia(&mut l.dados, s);
+                    le_alergias(&v, &mut l.dados);
+                    false
+                }
+                None => le_alergias(&v, &mut l.dados) && e_a_coluna_de_alergia(&c),
+            };
+            if !inteira {
+                escrito.push((c, v));
             }
-        };
-        for (c, v) in &l.sobra {
-            ve(c, c, v);
         }
-        for campo in ["conheceu", "complemento"] {
-            if let Some(v) = l.dados.get(campo).and_then(Value::as_str) {
-                ve("", campo, v);
+        for (c, v) in self.cada_uma("remedios", celulas) {
+            self.pode_ser_alergia("", &v, l);
+            // Na coluna com o nome do remédio, a célula só diz se usa. E a que alguém apontou leva o nome dela junto.
+            let conhecida = campo_do_nome(&campos("pacientes"), &c).is_some_and(|c| c.campo.id == "remedios");
+            let (v_, inteira) = if so_sim(&v) && !conhecida {
+                (Some(partes(&c).1.trim_end_matches(['?', ':', ' ']).to_owned()), false)
+            } else {
+                let usa = le_remedios(&v);
+                let inteira = usa.as_deref() == Some(v.as_str());
+                (usa.map(|u| if conhecida { u } else { format!("{c}: {u}") }), inteira)
+            };
+            if let Some(v) = v_ {
+                let antes = l
+                    .dados
+                    .get("remedios")
+                    .and_then(Value::as_str)
+                    .map(|r| format!("{r}; "))
+                    .unwrap_or_default();
+                l.dados.insert("remedios".into(), json!(antes + &v));
+            }
+            if !inteira {
+                escrito.push((c, v));
             }
         }
-        if let Some(a) = self.pega_todas("alergias", celulas) {
-            if so_sim(&a) {
-                ve("Alergias", "Alergias", &a);
+        for par in escrito {
+            if !l.sobra.contains(&par) {
+                l.sobra.push(par);
             }
-            le_alergias(&a, &mut l.dados, &mut l.sobra);
-        }
-        if let Some(r) = self.pega_todas("remedios", celulas) {
-            ve("", "Remédios em uso", &r);
-            le_remedios(&r, &mut l.dados, &mut l.sobra);
         }
         let certas: Vec<String> = l
             .dados
@@ -371,11 +607,28 @@ impl Lista {
             .flatten()
             .filter_map(|a| a.as_str().map(limpo))
             .collect();
-        talvez.retain(|t| !certas.contains(&limpo(&t.0)));
-        if !talvez.is_empty() {
-            let t: Vec<Value> =
-                talvez.into_iter().map(|(s, r)| json!({ "substancia": s, "reacao": r })).collect();
-            l.dados.insert("talvez".into(), json!(t));
+        if let Some(Value::Array(t)) = l.dados.get_mut("talvez") {
+            t.retain(|t| !t["substancia"].as_str().is_some_and(|s| certas.contains(&limpo(s))));
+            if t.is_empty() {
+                l.dados.remove("talvez");
+            }
+        }
+    }
+
+    /// O que nesta célula pode ser alergia vai para conferir, com o lugar de onde saiu.
+    fn pode_ser_alergia(&self, coluna: &str, v: &str, l: &mut Lida) {
+        for s in talvez_alergia(coluna, v) {
+            let onde = if coluna.is_empty() { "Remédios em uso" } else { coluna };
+            let porque = format!("Pode ser alergia, confira. Em \"{onde}\": {}", v.replace('\n', " "));
+            let Value::Array(t) = l.dados.entry("talvez").or_insert_with(|| json!([])) else { continue };
+            if t.len() < 20
+                && !t.iter().any(|t| t["substancia"].as_str().is_some_and(|x| limpo(x) == limpo(&s)))
+            {
+                t.push(json!({ "substancia": s, "reacao": corta(&porque, 300) }));
+            }
+        }
+        if l.dados.get("talvez").and_then(Value::as_array).is_some_and(Vec::is_empty) {
+            l.dados.remove("talvez");
         }
     }
 
@@ -384,18 +637,29 @@ impl Lista {
             l.erro = Some("Falta dizer a quê é a alergia.".into());
             return;
         };
-        le_alergias(s, &mut l.dados, &mut l.sobra);
+        if !le_alergias(s, &mut l.dados) {
+            l.sobra.push(("Alergias".into(), legivel(s)));
+        }
         l.sobra.extend(self.soltas(celulas));
         if let Some(r) = self.pega("reacao", celulas) {
-            l.dados.insert("reacao".into(), json!(corta(&legivel(r), 300)));
+            let r = legivel(r);
+            l.dados.insert("reacao".into(), json!(corta(&r, 300)));
+            if r.chars().count() > 300 {
+                l.sobra.push(("Reação".into(), r));
+            }
         }
-        let g = self.pega("gravidade", celulas).map(limpo).unwrap_or_default();
+        let dita = self.pega("gravidade", celulas).unwrap_or_default();
+        let g = limpo(dita);
         let g = match g.split(' ').next().unwrap_or("") {
             "leve" | "baixa" | "mild" => "leve",
             "moderada" | "media" | "moderate" => "moderada",
             "grave" | "alta" | "severa" | "gravissima" | "severe" => "grave",
             _ => "desconhecida",
         };
+        // O que não é um dos três graus, ou diz mais do que ele, fica escrito.
+        if !dita.is_empty() && (g == "desconhecida" || dita.trim().contains(' ')) {
+            l.sobra.push(("Gravidade".into(), legivel(dita)));
+        }
         l.dados.insert("gravidade".into(), json!(g));
     }
 
@@ -445,8 +709,22 @@ impl Lista {
             l.erro = Some("Falta a hora. Pode ser um aviso de dia inteiro.".into());
             return;
         };
-        let mut nota: Vec<String> = p("nota").map(legivel).into_iter().collect();
-        nota.extend(self.soltas(celulas).into_iter().map(|(c, v)| format!("{c}: {v}")));
+        // A recepção lê a nota do horário: entra o que alguém escolheu como nota e o que se prova do balcão, como a sala.
+        let mut nota: Vec<String> = vec![];
+        match p("nota").map(legivel) {
+            Some(v) if fecha(&v) => l.sobra.push(("Observação".into(), v)),
+            v => nota.extend(v),
+        }
+        for (i, v) in self.soltas_com_indice(celulas) {
+            let c = self.nome_da(i);
+            let dita = self.colunas.get(i).and_then(|c| c.campo.as_deref());
+            if dita.is_none() && aberto(&c, &v) || dita == Some(CADASTRO) && do_cadastro(&c, &v) {
+                nota.push(format!("{c}: {v}"));
+            } else {
+                l.sobra.push((c, v));
+            }
+        }
+        l.sobra.extend(self.ao_lado_do_nome("paciente", celulas));
         let nota = nota.join("\n");
         if !nota.is_empty() {
             l.dados.insert("nota".into(), json!(corta(&nota, 500)));
@@ -454,13 +732,24 @@ impl Lista {
                 l.sobra.push((format!("Observação do horário de {}", p("dia").unwrap_or("")), nota));
             }
         }
-        // "00:30" é meia hora, não meia-noite e meia.
-        let dura = p("duracao").and_then(|d| match d.contains(':') {
-            true => hora(d).map(|(h, m)| i32::from(h) * 60 + i32::from(m)),
-            false => numeros(d).parse().ok(),
-        });
-        if let Some(d) = dura.filter(|d| (5..=720).contains(d)) {
-            l.dados.insert("duracao".into(), json!(d));
+        if !l.sobra.is_empty() {
+            l.sobra
+                .insert(0, ("Escrito no horário de".into(), format!("{} {h:02}:{m:02}", escreve_dia(dia))));
+        }
+        match p("duracao").map(|d| (d, duracao(d))) {
+            Some((_, Some(d))) => {
+                l.dados.insert("duracao".into(), json!(d));
+            }
+            Some((d, None)) => l.sobra.push(("Duração".into(), d.to_owned())),
+            None => {}
+        }
+        // A hora da coluna manda. A que veio junto da data, se é outra, fica escrita.
+        if let Some(d) = p("dia").filter(|_| hd.is_some_and(|x| x != (0, 0) && x != (h, m))) {
+            l.sobra.push(("Data".into(), d.to_owned()));
+        }
+        let confere = self.a_conferir(celulas);
+        if !confere.is_empty() {
+            l.dados.insert("confere".into(), json!(confere));
         }
         l.dados.insert("dia".into(), json!(escreve_dia(dia)));
         l.dados.insert("hora".into(), json!(format!("{h:02}:{m:02}")));
@@ -550,31 +839,57 @@ impl Lista {
             || menos
             || self.saida
             || (p("fornecedor").is_some() && l.liga.vazia());
-        let mut desc: Vec<String> =
-            [p("descricao"), p("fornecedor")].into_iter().flatten().map(legivel).collect();
+        let (mut soltas, mut fechadas): (Vec<_>, Vec<_>) =
+            self.soltas(celulas).into_iter().partition(|(c, v)| super::super::aberto::aberto(c, v));
+        fechadas.extend(self.ao_lado_do_nome("paciente", celulas));
+        soltas.extend(p("numero").map(|n| ("Número".into(), n.to_owned())));
+        // Quem cuida do dinheiro lê a descrição. A que fala de alguém só fica se é nome de serviço; a da casa, se não fala
+        // de saúde.
+        let casa = l.liga.vazia();
+        let serve = |campo: &str, v: &str| {
+            let i = self.mapa.iter().position(|c| c.is_some_and(|c| c.campo.id == campo));
+            let repetidos = i.map_or(&[][..], |i| &self.colunas[i].repetidos);
+            let assunto = if campo == "fornecedor" { Assunto::Gente } else { Assunto::Servico };
+            if casa { !fecha(v) } else { tem_a_forma(assunto, v, &Volta { repetidos, ..Volta::default() }) }
+        };
+        let mut desc: Vec<String> = vec![];
+        for (campo, nome) in [("descricao", "Descrição"), ("fornecedor", "Fornecedor"), ("forma", "Forma")]
+        {
+            match p(campo).filter(|_| campo != "forma" || forma.is_none()).map(legivel) {
+                Some(v) if serve(campo, &v) => desc.push(v),
+                v => fechadas.extend(v.map(|v| (nome.to_owned(), v))),
+            }
+        }
         if desc.is_empty() {
             desc.push(
                 if e_saida { "Despesa do sistema antigo" } else { "Recebimento do sistema antigo" }.into(),
             );
         }
-        if forma.is_none() {
-            desc.extend(p("forma").map(legivel));
-        }
-        let mut soltas = self.soltas(celulas);
-        soltas.extend(p("numero").map(|n| ("Número".into(), n.to_owned())));
         let desc = desc.join(", ").replace('\n', " ");
         let inteira =
             soltas.iter().fold(desc.clone(), |d, (c, v)| format!("{d}, {c}: {}", v.replace('\n', " ")));
         let cabe = inteira.chars().count() <= 200;
-        if !cabe {
+        if cabe {
+            soltas.clear();
+        } else {
             soltas.insert(0, ("Descrição".into(), desc.clone()));
+        }
+        let cat = p("categoria").map(|c| corta(&legivel(c), 40)).filter(|c| c.chars().count() >= 2);
+        let cat = match cat {
+            Some(c) if !serve("categoria", &c) => {
+                fechadas.push(("Categoria".into(), c));
+                None
+            }
+            c => c,
+        };
+        soltas.extend(fechadas);
+        if !soltas.is_empty() {
             l.sobra = vec![(
                 format!("Lançamento de {}", escreve_dia(base)),
                 soltas.iter().map(|(c, v)| format!("{c}: {v}")).collect::<Vec<_>>().join("; "),
             )];
         }
         l.dados.insert("descricao".into(), json!(corta(if cabe { &inteira } else { &desc }, 200)));
-        let cat = p("categoria").map(|c| corta(&legivel(c), 40)).filter(|c| c.chars().count() >= 2);
         l.dados.insert("categoria".into(), json!(cat.unwrap_or_else(|| "Sistema antigo".into())));
         l.dados.insert("tipo".into(), json!(if e_saida { "saida" } else { "entrada" }));
         l.dados.insert("partes".into(), json!(partes));
@@ -599,31 +914,45 @@ impl Lista {
     }
 }
 
-/// A célula de alergias da ficha. "Nega alergias" não é alergia, e "dipirona, iodo" são duas.
-pub fn le_alergias(escrito: &str, dados: &mut Map<String, Value>, sobra: &mut Vec<(String, String)>) {
-    let escrito = legivel(escrito);
-    let mut achadas: Vec<String> = vec![];
-    for a in escrito.split([',', ';', '\n', '/']).map(|a| a.trim().trim_matches('.').trim()) {
-        if a.chars().count() < 2 || nega(a) || so_sim(a) {
-            continue;
-        }
-        achadas.push(corta(&substancia(a), 120));
-    }
-    let certas =
-        achadas.len() == escrito.split([',', ';', '\n', '/']).filter(|a| !a.trim().is_empty()).count();
-    if !certas || achadas.iter().any(|a| a.ends_with("...")) {
-        sobra.push(("Alergias".into(), escrito));
-    }
-    if !achadas.is_empty() {
-        dados.insert("alergias".into(), json!(achadas));
+fn poe_alergia(dados: &mut Map<String, Value>, s: &str) {
+    if let Value::Array(l) = dados.entry("alergias").or_insert_with(|| json!([]))
+        && !l.iter().any(|x| x.as_str().is_some_and(|x| limpo(x) == limpo(s)))
+    {
+        l.push(json!(corta(s, 120)));
     }
 }
+
+/// A célula de alergias da ficha. "Nega alergias" não é alergia, e "dipirona, iodo" são duas. Devolve se coube tudo.
+pub fn le_alergias(escrito: &str, dados: &mut Map<String, Value>) -> bool {
+    let escrito = legivel(escrito);
+    let pedacos: Vec<&str> = escrito
+        .split([',', ';', '\n', '/'])
+        .map(|a| a.trim().trim_matches('.').trim())
+        .filter(|a| !a.is_empty())
+        .collect();
+    // "1 cp/dia" não são duas coisas: com barra, o que estava na célula fica escrito também.
+    let mut tudo = !escrito.contains('/');
+    for a in pedacos {
+        if matches!(limpo(a).as_str(), "dia" | "dias" | "noite" | "semana" | "mes" | "hora" | "h") {
+            continue;
+        }
+        // "Mãe alérgica a dipirona, ele não" é de outra pessoa: fica escrito, e não vira alergia dele.
+        if a.chars().count() < 2 || nega(a) || so_sim(a) || de_parente(a) || limpo(a).ends_with(" nao") {
+            tudo = false;
+            continue;
+        }
+        let s = substancia(a);
+        tudo &= s == a && a.chars().count() <= 120;
+        poe_alergia(dados, &s);
+    }
+    tudo
+}
+
 /// A célula de remédios em uso. "Nenhum" não é remédio, e o pedaço que fala de alergia ou de proibição também não: ficam
 /// escritos, e quem atende confere.
-pub fn le_remedios(escrito: &str, dados: &mut Map<String, Value>, sobra: &mut Vec<(String, String)>) {
-    let escrito = legivel(escrito);
-    let usa: Vec<&str> = if talvez_alergia("", &escrito).is_empty() {
-        vec![escrito.as_str()]
+pub fn le_remedios(escrito: &str) -> Option<String> {
+    let usa: Vec<&str> = if talvez_alergia("", escrito).is_empty() {
+        vec![escrito]
     } else {
         escrito
             .split([';', '\n', '.', ','])
@@ -632,12 +961,53 @@ pub fn le_remedios(escrito: &str, dados: &mut Map<String, Value>, sobra: &mut Ve
             .collect()
     };
     let usa: Vec<&str> = usa.into_iter().filter(|p| !p.is_empty() && !nega(p) && !so_sim(p)).collect();
-    let usa = usa.join("; ");
-    if usa != escrito {
-        sobra.push(("Remédios em uso".into(), escrito.clone()));
+    (!usa.is_empty()).then(|| usa.join("; "))
+}
+
+/// O campo guardou esta célula inteira? O número se compara pelos algarismos, a data pelo dia, e o resto letra por letra.
+fn coube(c: &Coluna, v: &str, l: &Lida) -> bool {
+    let id = c.campo.id;
+    let so = |t: &str| limpo(t).replace(' ', "");
+    let guardado = match id {
+        "ddd" => l.dados.get("telefone"),
+        "sobrenome" => l.dados.get("nome"),
+        "codigo" => return l.liga.codigo.is_some() && v.chars().count() <= 60,
+        // Quem é a pessoa desta linha já está na ficha com estes dados.
+        "paciente" => return true,
+        _ => l.dados.get(id),
+    };
+    let Some(g) = guardado.and_then(Value::as_str) else { return false };
+    if matches!(id, "nome" | "sobrenome") {
+        let tem = limpo(g);
+        return limpo(v).split(' ').all(|p| tem.split(' ').any(|t| t == p));
     }
-    if !usa.is_empty() {
-        dados.insert("remedios".into(), json!(usa));
+    if id == "ddd" {
+        return numeros(g).contains(numeros(v).trim_start_matches('0'));
+    }
+    match c.campo.tipo {
+        Tipo::Telefone => {
+            let (a, b) = (numeros(g), numeros(v));
+            let b = b.trim_start_matches('0');
+            !v.chars().any(char::is_alphabetic)
+                && (a.ends_with(b) || b.strip_prefix("55") == Some(a.trim_start_matches('0')))
+        }
+        Tipo::Cpf | Tipo::Cep => {
+            !v.chars().any(char::is_alphabetic)
+                && numeros(g).trim_start_matches('0') == numeros(v).trim_start_matches('0')
+        }
+        Tipo::Dia | Tipo::Passado => {
+            let so_a_data = limpo(v).split(' ').filter(|p| p.chars().any(char::is_alphabetic)).all(|p| {
+                p == "de"
+                    || p.len() == 3
+                    || p.ends_with("bro")
+                    || ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto"]
+                        .contains(&p)
+                    || p.contains('t')
+            });
+            so_a_data && dia_e_hora(v).is_some_and(|(_, h)| h.is_none_or(|h| h == (0, 0)))
+        }
+        Tipo::Opcao(_) => !limpo(v).contains(' '),
+        _ => so(g) == so(v) && (so(v).len() > 1 || g == v),
     }
 }
 
@@ -655,16 +1025,21 @@ pub fn caminho_limpo(t: &str) -> String {
     t.trim_start_matches(['.', '/']).chars().rev().take(300).collect::<Vec<_>>().into_iter().rev().collect()
 }
 
-/// O dado do cadastro que não tem campo, separado do que é de saúde: o primeiro a recepção lê, o segundo não.
-pub fn anotacoes_da_ficha(sobra: &[(String, String)]) -> Vec<Escrito> {
-    let junta = |de_saude: bool| {
-        let t: Vec<String> = sobra
+/// O que não tem campo na ficha. A recepção lê só o que se prova do cadastro; todo o resto é de quem vê prontuário.
+pub fn anotacoes_da_ficha(
+    sobra: &[(String, String)],
+    abertas: &[(String, String)],
+    saude: &[(String, String)],
+) -> Vec<Escrito> {
+    let junta = |abre: bool| {
+        let ditas = if abre { abertas } else { saude };
+        let t: Vec<String> = ditas
             .iter()
-            .filter(|s| e_de_saude(&s.0, &s.1) == de_saude)
+            .chain(sobra.iter().filter(|s| aberto(&s.0, &s.1) == abre))
             .map(|(c, v)| format!("{c}: {v}"))
             .collect();
         (!t.is_empty()).then(|| Escrito {
-            tipo: if de_saude { "anotacao" } else { "cadastro" },
+            tipo: if abre { "cadastro" } else { "anotacao" },
             quando: None,
             quando_texto: None,
             autor: None,
@@ -672,7 +1047,7 @@ pub fn anotacoes_da_ficha(sobra: &[(String, String)]) -> Vec<Escrito> {
             texto: t.join("\n"),
         })
     };
-    [junta(false), junta(true)].into_iter().flatten().collect()
+    [junta(true), junta(false)].into_iter().flatten().collect()
 }
 
 /// O valor no formato do campo, para comparar o arquivo com a ficha na amostra.
@@ -695,8 +1070,10 @@ mod testes {
                 nome: (*n).into(),
                 exemplos: vec![],
                 campo: (!c.is_empty()).then(|| (*c).into()),
-                como: None,
+                como: (*c == "observacao" || *c == "nota").then(|| "pessoa".into()),
                 cuidado: None,
+                cheias: 0,
+                repetidos: vec![],
             })
             .collect();
         Lista::nova(tipo, c, arquivo).le(&v.iter().map(|v| (*v).to_owned()).collect::<Vec<_>>(), AGORA)
@@ -736,9 +1113,9 @@ mod testes {
             (Some("42"), None, true)
         );
         assert_eq!((&l.dados["alergias"], &l.dados["remedios"]), (&json!(["Dipirona"]), &json!("Losartana")));
-        let a = anotacoes_da_ficha(&l.sobra);
-        assert_eq!(a[0].texto, "Time: Santos\nCPF: 191\nFone: (11) 90000-0000 / 3333-4444");
-        assert_eq!(a[1].texto, "Doença prévia: Asma\nAlergias: Dipirona; nega iodo");
+        let a = anotacoes_da_ficha(&l.sobra, &[], &[]);
+        assert_eq!(a[0].texto, "CPF: 191\nFone: (11) 90000-0000 / 3333-4444");
+        assert_eq!(a[1].texto, "Time: Santos\nDoença prévia: Asma\nAlergias: Dipirona; nega iodo");
         let l = le(
             "pacientes",
             "p",

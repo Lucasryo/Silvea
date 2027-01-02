@@ -97,7 +97,7 @@ fn cpf(t: &str) -> Resposta<String> {
 
 fn telefone(t: &str) -> Resposta<String> {
     if (10..=13).contains(&so_numeros(t).len()) {
-        Ok(t.trim().to_owned())
+        Ok(nucleo::registros::telefone_guardado(t.trim().to_owned()))
     } else {
         Err(Erro::invalido("telefone_invalido", "Confira o telefone, com DDD."))
     }

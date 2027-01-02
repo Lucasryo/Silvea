@@ -10,9 +10,12 @@
 pub mod revogado;
 pub mod rotas;
 
-use std::sync::{Arc, OnceLock};
+use std::{
+    sync::{Arc, OnceLock},
+    time::{Duration, Instant},
+};
 
-use nucleo::{App, Erro, Resposta, Sessao, banco::Tx};
+use nucleo::{App, Erro, Resposta, Sessao, banco::Tx, limites::la_fora};
 use prestadores::{Ligado, Prestador, Tropeco, anota, padrao::ParaAssinar};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -26,6 +29,12 @@ use crate::{
 
 pub const MODULO: &str = "certificado_nuvem";
 
+/// Quanto se espera o prestador por uma assinatura, com quantas idas ela pedir. Somado ao da lista de revogados, cabe com
+/// folga no prazo do pedido.
+const PRAZO: Duration = Duration::from_secs(25);
+/// Assinou, mas quem cuida do painel quer saber que demorou.
+const DEMORA: Duration = Duration::from_secs(5);
+
 /// A autorização viva, aberta para esta assinatura.
 pub struct Vez {
     app: App,
@@ -35,7 +44,7 @@ pub struct Vez {
     passe: Zeroizing<String>,
     apelido: String,
     /// Num lote, o primeiro papel que não sai diz pelos outros: trinta esperas seguidas seriam minutos.
-    parou: OnceLock<Tropeco>,
+    parou: OnceLock<(&'static str, String)>,
 }
 
 /// Entra na conta do cofre: passe copiado para outra clínica, pessoa ou sessão não abre.
@@ -181,7 +190,12 @@ pub(crate) async fn caneta(app: &App, s: &Sessao) -> Resposta<Option<Caneta>> {
         parou: OnceLock::new(),
     };
     Ok(Some(Caneta {
-        assinante: Some(Arc::new(Assinante { certificado, titular, cadeia, dono: Dono::Nuvem(vez) })),
+        assinante: Some(Arc::new(Assinante {
+            certificado,
+            titular,
+            cadeia,
+            dono: Dono::Nuvem(Box::new(vez)),
+        })),
         aviso: None,
     }))
 }
@@ -200,10 +214,10 @@ pub(crate) async fn assina(
     em: OffsetDateTime,
     papeis: Vec<Desenhado>,
 ) -> Resposta<Vec<Vec<u8>>> {
-    if let Some(t) = v.parou.get() {
-        return Err(recado(v.ligado.qual, *t));
+    if let Some(e) = v.parou() {
+        return Err(e);
     }
-    revogado::confere(&v.app, &a.cadeia).await?;
+    revogado::confere(&v.app, &a.cadeia).await.map_err(|e| v.para(e))?;
     let mut abertos = Vec::with_capacity(papeis.len());
     let mut resumos = Vec::with_capacity(papeis.len());
     for p in &papeis {
@@ -221,25 +235,64 @@ pub(crate) async fn assina(
         resumos.push(ParaAssinar { resumo: aberto.resumo(), rotulo: format!("Silvea {}", p.codigo) });
         abertos.push(aberto);
     }
-    let foi = v.ligado.assina(&v.app, &v.passe, &v.apelido, &resumos).await;
+    let foi = v.pede(resumos).await?;
     let sai = foi.and_then(|l| {
         let fecha = |(p, x): (pdf::Aberto<'_>, Vec<u8>)| p.fecha(&x, None).map_err(|_| Tropeco::Estranho);
         abertos.into_iter().zip(l).map(fecha).collect::<Result<Vec<_>, _>>()
     });
-    anota(&v.app, v.clinica, v.ligado.qual, sai.as_ref().err().copied()).await;
+    // O que o prestador não fez já está anotado. Falta contar o que ele fez, e se a conta fechou.
+    if sai.as_ref().err().is_none_or(|t| *t == Tropeco::Estranho) {
+        anota(&v.app, v.clinica, v.ligado.qual, sai.as_ref().err().copied()).await;
+    }
     match sai {
         Ok(l) => Ok(l),
         Err(t) => {
-            let _ = v.parou.set(t);
+            let e = v.para(recado(v.ligado.qual, t));
             if t == Tropeco::Acabou {
                 v.esquece().await?;
             }
-            Err(recado(v.ligado.qual, t))
+            Err(e)
         }
     }
 }
 
 impl Vez {
+    /// Por que esta autorização não assina mais nada neste pedido.
+    pub(crate) fn parou(&self) -> Option<Erro> {
+        self.parou.get().map(|(codigo, m)| Erro::conflito(codigo, m.clone()))
+    }
+    fn para(&self, e: Erro) -> Erro {
+        if let Erro::Conflito { codigo, mensagem } = &e {
+            let _ = self.parou.set((*codigo, mensagem.clone()));
+        }
+        e
+    }
+
+    /// A conversa com o prestador, do lado de fora: não segura a vez de ninguém. Corre à parte do pedido, para o painel
+    /// saber da demora mesmo quando a pessoa fecha a tela no meio.
+    async fn pede(&self, resumos: Vec<ParaAssinar>) -> Resposta<Result<Vec<Vec<u8>>, Tropeco>> {
+        let (app, clinica, ligado) = (self.app.clone(), self.clinica, self.ligado.clone());
+        let (passe, apelido) = (self.passe.clone(), self.apelido.clone());
+        let conversa = tokio::spawn(async move {
+            let comeco = Instant::now();
+            let foi = tokio::time::timeout(PRAZO, ligado.assina(&app, &passe, &apelido, &resumos))
+                .await
+                .unwrap_or(Err(Tropeco::Demorou));
+            if let Err(t) = foi {
+                anota(&app, clinica, ligado.qual, Some(t)).await;
+            } else if comeco.elapsed() > DEMORA {
+                let segundos = comeco.elapsed().as_secs();
+                tracing::warn!(
+                    prestador = ligado.qual.nome,
+                    segundos,
+                    "o prestador do certificado em nuvem demorou para assinar"
+                );
+            }
+            foi
+        });
+        la_fora(conversa).await.map_err(|e| Erro::Interno(e.to_string()))
+    }
+
     /// O prestador não aceita mais: guardar o passe só faria a próxima tentativa falhar igual.
     async fn esquece(&self) -> Resposta<()> {
         let mut tx = self.app.tx_da_clinica(self.clinica).await?;

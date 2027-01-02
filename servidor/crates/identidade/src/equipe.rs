@@ -1,6 +1,6 @@
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
-    App, Cargo, Erro, Permissao, Resposta, Sessao, auditoria,
+    App, Cargo, Erro, Permissao, Resposta, Sessao, areas, auditoria,
     banco::Tx,
     erro::{Caminho, Corpo},
     eventos::publica,
@@ -20,6 +20,12 @@ use crate::deixou;
 const COLUNAS: &str = "select id, nome, email, cargo, permissoes_mais as mais, permissoes_menos as menos, ativo, \
      pin_hash is not null as tem_pin, versao, \
      exists (select 1 from profissionais p where p.usuario_id = usuarios.id and p.ativo) as atende, \
+     cargo = 'Profissional' and case when exists (select from profissionais p where p.usuario_id = usuarios.id or p.dona = usuarios.id) \
+         then exists (select from profissionais p left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id \
+                      where p.usuario_id = usuarios.id and p.ativo and nullif(trim(coalesce(f.conselho, p.conselho)), '') is null) \
+         else true end as sem_registro, \
+     (select p.area from profissionais p where p.usuario_id = usuarios.id) as area, \
+     coalesce((select c.areas from clinica_areas c where c.clinica_id = usuarios.clinica_id), '{}') as areas, \
      exists (select 1 from fatores f where f.usuario_id = usuarios.id and f.ligado_em is not null) as fator from usuarios";
 
 #[derive(sqlx::FromRow, Clone)]
@@ -34,6 +40,10 @@ pub struct Pessoa {
     pub tem_pin: bool,
     /// Tem agenda ligada ao próprio acesso.
     atende: bool,
+    /// Foi convidada para atender e ainda não disse o registro no conselho.
+    sem_registro: bool,
+    area: Option<String>,
+    areas: Vec<String>,
     /// Segundo fator ligado.
     pub fator: bool,
     versao: i32,
@@ -53,6 +63,7 @@ impl Pessoa {
             "permissoes": self.permissoes().nomes(),
             "mais": Permissoes(self.mais).nomes(), "menos": Permissoes(self.menos).nomes(),
             "ativo": self.ativo, "tem_pin": self.tem_pin, "atende": self.atende, "fator": self.fator, "versao": self.versao,
+            "falta_registro": self.ativo && self.sem_registro && areas::falta_registro(self.area.as_deref(), None, &self.areas),
         })
     }
 }

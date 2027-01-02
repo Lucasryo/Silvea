@@ -29,15 +29,55 @@ pub static MIGRACOES: Migrator = sqlx::migrate!("../../../banco/migracoes");
 /// # Errors
 /// Quando uma migração não entra, ou o banco tem uma que não devia.
 pub async fn migra(con: &mut PgConnection, nossas: &Migrator) -> Result<Vec<i64>, MigrateError> {
+    // Quem chamou caiu: o banco larga a espera em vez de terminar sozinho uma migração que ninguém anota.
+    sqlx::raw_sql("set client_connection_check_interval = '2s'").execute(&mut *con).await?;
+    // Um de cada vez, perguntando de tempos em tempos. Parado dentro do banco, o segundo seguraria o índice do primeiro,
+    // que espera todo comando mais velho que ele acabar.
+    while !sqlx::query_scalar::<_, bool>("select pg_try_advisory_lock(hashtext('silvea migrar'))")
+        .fetch_one(&mut *con)
+        .await?
+    {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    let foi = sobe(con, nossas).await;
+    // Se a conexão caiu, a trava foi com ela, e o erro que interessa é o de cima.
+    let _ = sqlx::query("select pg_advisory_unlock(hashtext('silvea migrar'))").execute(&mut *con).await;
+    foi
+}
+
+/// O índice que uma migração sem transação cria. Ver `docs/CONSTRUCAO.md`: uma destas traz um `create index` e mais nada.
+fn indice_de(sql: &str) -> Option<String> {
+    let linhas = sql.lines().filter(|l| !l.trim_start().starts_with("--"));
+    let texto = linhas.collect::<Vec<_>>().join(" ").to_lowercase();
+    let (_, depois) = texto.split_once(" index concurrently ")?;
+    let nome = depois.trim_start();
+    let nome = nome.strip_prefix("if not exists ").unwrap_or(nome).split_whitespace().next()?;
+    nome.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_').then(|| nome.to_owned())
+}
+
+async fn sobe(con: &mut PgConnection, nossas: &Migrator) -> Result<Vec<i64>, MigrateError> {
     con.ensure_migrations_table(&nossas.table_name).await?;
     let ultima = nossas.iter().map(|m| m.version).max().unwrap_or(0);
-    let de_depois: Vec<i64> = con
-        .list_applied_migrations(&nossas.table_name)
-        .await?
-        .into_iter()
-        .map(|m| m.version)
-        .filter(|v| !nossas.version_exists(*v))
-        .collect();
+    let ja: Vec<i64> =
+        con.list_applied_migrations(&nossas.table_name).await?.into_iter().map(|m| m.version).collect();
+    // Índice de migração que não consta como feita é resto de uma tentativa interrompida: pela metade, não serve e pesa em
+    // toda gravação; inteiro, não dá para saber. Sai, e a migração o faz de novo.
+    for nome in nossas
+        .iter()
+        .filter(|m| m.no_tx && !ja.contains(&m.version))
+        .filter_map(|m| indice_de(m.sql.as_str()))
+    {
+        let existe: bool =
+            sqlx::query_scalar("select to_regclass($1) is not null").bind(&nome).fetch_one(&mut *con).await?;
+        if existe {
+            tracing::info!(indice = nome, "índice de uma migração interrompida: saiu, e vai ser refeito");
+            // Só letra, número e `_` passam por `indice_de`.
+            sqlx::raw_sql(AssertSqlSafe(format!("drop index concurrently if exists {nome}")))
+                .execute(&mut *con)
+                .await?;
+        }
+    }
+    let de_depois: Vec<i64> = ja.into_iter().filter(|v| !nossas.version_exists(*v)).collect();
     let aceita = de_depois.iter().all(|v| *v > ultima);
     let mut m = Migrator { migrations: nossas.migrations.clone(), ..Migrator::DEFAULT };
     m.set_ignore_missing(aceita);
@@ -188,6 +228,93 @@ mod testes {
         assert_eq!(migra(&mut con, &de(&[1, 2, 3])).await.unwrap(), [5]);
         let r = migra(&mut con, &de(&[1, 3, 4])).await;
         assert!(matches!(r, Err(MigrateError::VersionMissing(2))), "{r:?}");
+    }
+
+    /// Índice criado com a clínica em uso não cabe numa transação: interrompido, fica um pela metade com o nome do bom, ou
+    /// o bom sem a linha no histórico. Nos dois casos rodar o `migrar` de novo tem de bastar, e acabar num índice que vale.
+    #[sqlx::test(migrations = false)]
+    async fn indice_interrompido_e_refeito(banco: sqlx::PgPool) {
+        use sqlx::Connection as _;
+        let uma = |v: i64, sql: String, solta: bool| {
+            let sql = sqlx::AssertSqlSafe(sql).into_sql_str();
+            Migration::new(v, "x".into(), MigrationType::Simple, sql, solta)
+        };
+        let indice = |v: i64, nome: &str, antes: &str| {
+            uma(v, format!("-- no-transaction\n-- Um índice.\n{antes} {nome} on coisas (a);"), true)
+        };
+        let nossas = Migrator::with_migrations(vec![
+            uma(
+                1,
+                "create table coisas (a int); insert into coisas select generate_series(1, 500)".into(),
+                false,
+            ),
+            indice(2, "coisas_um", "create index concurrently"),
+            indice(3, "coisas_dois", "create index concurrently if not exists"),
+        ]);
+        let so_a_tabela = Migrator::with_migrations(nossas.iter().take(1).cloned().collect());
+        // O banco de prova pode nascer já com as tabelas: aqui o histórico é outro.
+        sqlx::query("create schema prova").execute(&banco).await.unwrap();
+        let opcoes = (*banco.connect_options()).clone().options([("search_path", "prova")]);
+        let banco = sqlx::PgPool::connect_with(opcoes.clone()).await.unwrap();
+        let mut con = sqlx::PgConnection::connect_with(&opcoes).await.unwrap();
+        migra(&mut con, &so_a_tabela).await.unwrap();
+
+        let vale = async |nome: &str| -> Option<bool> {
+            sqlx::query_scalar("select indisvalid from pg_index where indexrelid = to_regclass($1)")
+                .bind(nome)
+                .fetch_optional(&banco)
+                .await
+                .unwrap()
+        };
+        for (nome, ate) in [("coisas_um", 2), ("coisas_dois", 3)] {
+            let ate = Migrator::with_migrations(nossas.iter().take(ate).cloned().collect());
+            for vez in 1..=2 {
+                // Alguém no meio de uma gravação segura o índice, e a espera é cortada ali.
+                let mut alguem = banco.begin().await.unwrap();
+                sqlx::query("insert into coisas values (0)").execute(&mut *alguem).await.unwrap();
+                let mut c = sqlx::PgConnection::connect_with(&opcoes).await.unwrap();
+                let pid: i32 = sqlx::query_scalar("select pg_backend_pid()").fetch_one(&mut c).await.unwrap();
+                let (corre, ()) = tokio::join!(migra(&mut c, &ate), async {
+                    for _ in 0..200 {
+                        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                        let parado: bool = sqlx::query_scalar(
+                            "select exists (select from pg_stat_progress_create_index where pid = $1)",
+                        )
+                        .bind(pid)
+                        .fetch_one(&banco)
+                        .await
+                        .unwrap();
+                        if parado && vale(nome).await == Some(false) {
+                            break;
+                        }
+                    }
+                    sqlx::query("select pg_terminate_backend($1)").bind(pid).execute(&banco).await.unwrap();
+                });
+                assert!(corre.is_err(), "{nome}, {vez}: era para ter caído");
+                assert_eq!(vale(nome).await, Some(false), "{nome}, {vez}: ficou pela metade");
+                alguem.rollback().await.unwrap();
+            }
+            let mut c = sqlx::PgConnection::connect_with(&opcoes).await.unwrap();
+            migra(&mut c, &ate).await.unwrap();
+            assert_eq!(vale(nome).await, Some(true), "{nome}");
+        }
+        // O índice ficou pronto, e a queda foi antes da linha no histórico.
+        sqlx::query("delete from _sqlx_migrations where version > 1").execute(&banco).await.unwrap();
+        migra(&mut con, &nossas).await.unwrap();
+        assert_eq!((vale("coisas_um").await, vale("coisas_dois").await), (Some(true), Some(true)));
+    }
+
+    /// Migração sem transação cujo índice não se acha pelo nome não se repetiria depois de uma queda.
+    #[test]
+    fn toda_migracao_sem_transacao_diz_o_seu_indice() {
+        let nomes: Vec<_> = MIGRACOES
+            .iter()
+            .filter(|m| m.no_tx)
+            .map(|m| (m.version, super::indice_de(m.sql.as_str())))
+            .collect();
+        assert!(nomes.len() >= 6 && nomes.iter().all(|(_, n)| n.is_some()), "{nomes:?}");
+        assert!(nomes.contains(&(194, Some("atendimentos_sem_horario".into()))));
+        assert!(nomes.contains(&(198, Some("linhas_que_completaram".into()))));
     }
 
     /// Dois ramos que somam a mesma migração derrubam todos os testes com um erro de chave. Aqui sai o número.

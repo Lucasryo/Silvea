@@ -43,8 +43,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("tarefa", "criou", "Tarefa criada", Leve, TODOS),
     Acao::nova("tarefa", "fez", "Tarefa feita", Leve, TODOS),
     Acao::nova("tarefa", "reabriu", "Tarefa reaberta", Leve, TODOS),
-    Acao::nova("passagem", "passou_o_dia", "Passagem do dia", Leve, TODOS),
-    Acao::nova("passagem", "recebeu_o_dia", "Passagem recebida", Motivo, TODOS),
+    Acao::nova("passagem", "passou_o_dia", "Troca de turno", Leve, TODOS),
+    Acao::nova("passagem", "recebeu_o_dia", "Troca de turno recebida", Motivo, TODOS),
     Acao::nova("mural", "publicou", "Aviso no mural", Leve, EQUIPE),
     Acao::nova("mural", "tirou", "Aviso tirado do mural", Leve, EQUIPE),
     Acao::nova("ajuste", "mudou", "Ajuste da clínica", Leve, CONFIGURA),
@@ -95,7 +95,7 @@ const TABELAS: &[Tabela] = &[
         ],
     )
     .frase(da_tarefa),
-    Tabela::nova("passagens", "a passagem do dia", &[("lida_em", "", Tipo::Calado)]).frase(da_passagem),
+    Tabela::nova("passagens", "a troca de turno", &[("lida_em", "", Tipo::Calado)]).frase(da_passagem),
     Tabela::nova("mural", "o aviso", &[]).frase(do_mural),
     Tabela::nova("mural_leituras", "a leitura do aviso", &[]).frase(calada),
     Tabela::nova(
@@ -200,9 +200,9 @@ fn da_tarefa(l: &Linha, _: &Nomes) -> Option<String> {
 fn da_passagem(l: &Linha, n: &Nomes) -> Option<String> {
     let para = n.nome(l.v("para")).unwrap_or("quem recebe");
     Some(if l.nasceu {
-        format!("A passagem do dia para {para} some.")
+        format!("A troca de turno para {para} some.")
     } else {
-        format!("A passagem volta a esperar {para} receber.")
+        format!("A troca de turno volta a esperar {para} receber.")
     })
 }
 

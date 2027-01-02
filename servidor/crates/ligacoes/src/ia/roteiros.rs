@@ -39,7 +39,7 @@ Termine com quem falta confirmar no dia seguinte. Seja curto.",
     },
     Roteiro {
         nome: "encaixar_buracos",
-        titulo: "Encaixar os buracos",
+        titulo: "Preencher os horários vazios",
         texto: "Os espaços vagos do dia e quem poderia vir mais cedo.",
         usa: &["ver_agenda", "ver_horarios_livres"],
         sem_dia: "amanhã",

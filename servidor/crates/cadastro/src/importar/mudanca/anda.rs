@@ -102,7 +102,7 @@ async fn passo(app: &App, c: &Arc<Clinica>, id: Uuid) -> Resposta<bool> {
                 recebe::vivo(&mut tx, id).await?;
                 tx.commit().await?;
                 let a = recebe::Arquivo { id: arquivo, caminho, tamanho, dentro };
-                com_sinal(app, c.id, id, recebe::arquivo(app, c, id, m.quem, &a)).await?;
+                Box::pin(com_sinal(app, c.id, id, recebe::arquivo(app, c, id, m.quem, &a))).await?;
                 return Ok(true);
             }
             vira(&mut tx, id, "conferindo").await?;

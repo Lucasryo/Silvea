@@ -68,6 +68,7 @@ pub const VAI: &[(&str, P)] = &[
     ("prevencoes", P::VerProntuario),
     ("paciente_codigos", P::VerFichaPaciente),
     ("trazidos", P::VerProntuario),
+    ("trechos_respondidos", P::VerProntuario),
     ("internacao_cuidados", P::VerProntuario),
     ("internacao_feitos", P::VerProntuario),
     ("internacoes", P::VerProntuario),
@@ -411,6 +412,7 @@ pub const SO_DA_CASA: &[(&str, &str)] = &[
     ("repasse_ajustes", "o que a clínica paga a quem atende"),
     ("repasse_linhas", "o que a clínica paga a quem atende"),
     ("vagas_abertas", "a vaga que ficou quando alguém desmarcou"),
+    ("trechos_respondidos", "que pedaço do texto a pessoa conferiu: o texto está em atendimentos"),
 ];
 
 /// Coluna que não sai de jeito nenhum. Todo `bytea` também fica: é resumo ou segredo.
@@ -477,12 +479,15 @@ fn da_profissao(tabela: &str, minha: &str, outra: &DeOutra) -> Option<String> {
         "tratamentos" | "casa_programas" | "casa_modelos" => {
             format!("(x.area is null or x.area = '{minha}')")
         }
-        "adendos" | "alergias_de_outro" => em("x.atendimento_id", "atendimentos")?,
+        "adendos" => em("x.atendimento_id", "atendimentos")?,
         "guias" => format!(
             "(x.producao_id in (select x.id from producao x where {0}) or x.compromisso_id in (select x.id from compromissos x where {0}))",
             de("x.profissional_id")
         ),
-        "vig_usos" => format!("(x.atendimento_id is null or {})", em("x.atendimento_id", "atendimentos")?),
+        "trechos_respondidos" => em("x.atendimento_id", "atendimentos")?,
+        "alergias_de_outro" | "vig_usos" => {
+            format!("(x.atendimento_id is null or {})", em("x.atendimento_id", "atendimentos")?)
+        }
         "checagens" => em("x.infusao_id", "infusoes")?,
         "exame_itens" => em("x.exame_id", "exames")?,
         "relacoes_versoes" => em("x.relacao_id", "relacoes")?,

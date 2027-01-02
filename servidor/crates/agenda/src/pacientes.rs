@@ -6,7 +6,7 @@ use nucleo::{
     banco::Tx,
     erro::{Busca, Caminho, Corpo},
     novo_id,
-    registros::{TELEFONE_PEDE, telefone_certo},
+    registros::{TELEFONE_PEDE, telefone_certo, telefone_guardado},
     sessao::Quem,
 };
 use serde::{Deserialize, Serialize};
@@ -51,6 +51,23 @@ pub struct Procura {
     cursor: Option<Uuid>,
 }
 
+const TRATAMENTO: [&str; 14] = [
+    "seu",
+    "dona",
+    "sr",
+    "sra",
+    "srta",
+    "dr",
+    "dra",
+    "senhor",
+    "senhora",
+    "senhorita",
+    "doutor",
+    "doutora",
+    "don",
+    "dna",
+];
+
 /// Divide a busca em começos de palavra. Só número, com ponto, traço ou parêntese, é telefone ou CPF: vira
 /// uma palavra só. A mais longa vem primeiro: é ela que percorre o índice, e costuma ser a mais rara.
 fn palavras(busca: &str) -> Vec<String> {
@@ -64,6 +81,10 @@ fn palavras(busca: &str) -> Vec<String> {
         .take(8)
         .map(str::to_lowercase)
         .collect();
+    // "Seu Bruno", "dona Nair": é como se chama a pessoa, e não o nome dela. Sozinho, é começo de nome, como Donato.
+    if p.len() > 1 && TRATAMENTO.contains(&p[0].as_str()) {
+        p.remove(0);
+    }
     p.sort_by_key(|p| std::cmp::Reverse(p.chars().count()));
     // Letra solta no meio, como em D'Ávila, não está no índice.
     if p.first().is_some_and(|p| p.chars().count() > 1) {
@@ -178,6 +199,69 @@ async fn procura(tx: &mut Tx, sql: &'static str, p: &[String], cursor: Option<Uu
         .await?)
 }
 
+/// As palavras a uma letra desta: uma a menos, uma a mais, duas vizinhas em ordem trocada e, de cinco letras em diante,
+/// uma no lugar da outra. Nome curto trocado já é outro nome: Caio e Caia.
+fn a_uma_letra(p: &str) -> Vec<String> {
+    let l: Vec<char> = p.chars().collect();
+    if l.len() < 4 || !l.iter().all(char::is_ascii_lowercase) {
+        return vec![];
+    }
+    let junta =
+        |i: usize, meio: &[char], j: usize| l[..i].iter().chain(meio).chain(&l[j..]).collect::<String>();
+    let mut v = vec![];
+    for i in 0..=l.len() {
+        // Na frente, só o h que não se ouve: "elena". Outra letra ali faria do meio de um nome o começo dele.
+        v.extend(('a'..='z').filter(|c| i > 0 || *c == 'h').map(|c| junta(i, &[c], i)));
+        if i == l.len() {
+            break;
+        }
+        v.push(junta(i, &[], i + 1));
+        if i + 1 < l.len() {
+            v.push(junta(i, &[l[i + 1], l[i]], i + 2));
+        }
+        if l.len() > 4 {
+            v.extend(('a'..='z').map(|c| junta(i, &[c], i + 1)));
+        }
+    }
+    v.retain(|x| x != p);
+    v
+}
+
+/// Quem tem a palavra a uma letra da digitada, e as outras como foram escritas. Cada forma possível é uma ida ao índice.
+const QUASE: &str = "select c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_id, c.convenio_validade, \
+       f.falecido_em from ( \
+         select w.paciente_id, bool_or(w.morto) as morto, min(w.nome) as ordem from paciente_palavras w \
+         where w.palavra = any($1) and not exists (select from unnest($2::text[]) o where not exists ( \
+             select from paciente_palavras a where a.clinica_id = w.clinica_id and a.paciente_id = w.paciente_id \
+               and a.palavra >= o and a.palavra < o || chr(1114111))) \
+         group by w.paciente_id order by 2, 3, 1 limit $3) q \
+     join pacientes c on c.clinica_id = clinica_atual() and c.id = q.paciente_id \
+     left join pacientes_ficha f on f.clinica_id = c.clinica_id and f.paciente_id = c.id order by q.morto, q.ordem, c.id";
+/// Parecido é palpite: poucos, para a pessoa bater o olho.
+const PARECIDOS: i64 = 8;
+
+/// Ninguém se escreve assim. Uma letra a mais, a menos ou trocada, numa palavra só: "coelo" acha Coelho, "bandera", Bandeira.
+async fn quase(tx: &mut Tx, p: &[String]) -> Resposta<Vec<Curto>> {
+    let p: Vec<String> =
+        sqlx::query_scalar("select sem_acento(x) from unnest($1::text[]) with ordinality u(x, i) order by i")
+            .bind(p)
+            .fetch_all(&mut **tx)
+            .await?;
+    for (i, errada) in p.iter().enumerate() {
+        let formas = a_uma_letra(errada);
+        if formas.is_empty() {
+            continue;
+        }
+        let outras: Vec<&String> = p.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, x)| x).collect();
+        let v: Vec<Curto> =
+            sqlx::query_as(QUASE).bind(&formas).bind(&outras).bind(PARECIDOS).fetch_all(&mut **tx).await?;
+        if !v.is_empty() {
+            return Ok(v);
+        }
+    }
+    Ok(vec![])
+}
+
 /// Quem nasceu neste dia, os vivos primeiro.
 const NASCEU: &str = "select c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_id, c.convenio_validade, \
        f.falecido_em from pacientes c left join pacientes_ficha f on f.clinica_id = c.clinica_id and f.paciente_id = c.id \
@@ -234,6 +318,9 @@ pub async fn lista(
             if itens.len() < usize::from(PAGINA) && !itens.iter().any(|x| x.id == c.id) {
                 itens.push(c);
             }
+        }
+        if itens.is_empty() {
+            itens = quase(&mut tx, &p).await?;
         }
     }
     tx.commit().await?;
@@ -347,6 +434,7 @@ impl Ficha {
                 *campo = Some(texto(t, limite, nome)?);
             }
         }
+        self.telefone = self.telefone.take().map(|t| t.map(telefone_guardado));
         if let Some(Some(e)) = &mut self.email {
             *e = e.to_lowercase();
             if !e.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.')) {

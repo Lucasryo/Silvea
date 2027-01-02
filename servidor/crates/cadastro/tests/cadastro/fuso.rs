@@ -191,8 +191,9 @@ async fn a_clinica_nasce_com_feriados_e_na_hora_certa(dono: PgPool) {
         sqlx::query_scalar("select fuso from clinicas where id = $1").bind(c).fetch_one(&dono).await.unwrap();
     assert_eq!(fuso, "America/Manaus");
     // Todos os que ainda vêm neste ano e no próximo, cada um com o dia inteiro fechado na hora da clínica.
+    // A lista nasce antes de se saber o estado, no dia de São Paulo: o feriado que acaba em uma hora em Manaus não entra.
     let (faltam, tortos, natal): (i64, i64, i64) = sqlx::query_as(
-        "with h as (select (now() at time zone 'America/Manaus')::date as hoje) \
+        "with h as (select (now() at time zone 'America/Sao_Paulo')::date as hoje) \
          select (select count(*) from h, generate_series(extract(year from hoje)::int, extract(year from hoje)::int + 1) a, \
                     feriados_nacionais(a) f where f.dia >= hoje) - (select count(*) from feriados where clinica_id = $1), \
                 (select count(*) from bloqueios b where b.clinica_id = $1 \

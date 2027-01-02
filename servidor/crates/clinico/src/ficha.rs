@@ -16,8 +16,9 @@ use uuid::Uuid;
 
 use crate::{
     avisos::{Alergia, Uso, alergias_de, correndo, negou_em, usos_de},
-    leitura,
+    catalogo, leitura,
     papel::item_no_papel,
+    passado::Passado,
 };
 
 const MEDIDAS: [&str; 6] = ["Pressão", "Batimentos", "Saturação", "Temperatura", "Peso", "Altura"];
@@ -90,6 +91,7 @@ pub async fn do_paciente(
     s.exige(Permissao::VerFichaPaciente)?;
     let clinico = s.permissoes.tem(Permissao::VerProntuario);
     let lida = leitura::comeca(&s, id).await;
+    let catalogo = catalogo::do_banco(&app, &s).await?;
     let mut tx = app.tx(&s).await?;
     let l: Lida = sqlx::query_as(concat!(
         "select p.email, p.convenio, f.carteirinha, f.tratamento, f.mae, \
@@ -121,6 +123,11 @@ pub async fn do_paciente(
     let casa = Casa::busca(&mut tx, &app, &s).await?.em(Formato::A4);
     let paciente = dados::paciente(&mut tx, id, casa.hoje()).await?.papel;
     let outra = areas::de_outra(&mut tx, &s).await?;
+    let passado = if clinico {
+        Passado::le(&mut tx, &s, &catalogo, id, None, &outra).await?
+    } else {
+        Passado::default()
+    };
     let d = json!({ "modelo": q.modelo.nome() });
     auditoria::registra(&mut tx, &s, "imprimiu", "paciente", Some(id), Some(d)).await?;
     // Só quem viu dado de saúde deixa a leitura anotada. Os outros não leram o prontuário.
@@ -138,6 +145,13 @@ pub async fn do_paciente(
         .into_iter()
         // O que a pessoa disse pelo celular ainda pode ser engano, mas calar seria pior.
         .map(|a| if a.informada { format!("{} (falta conferir)", a.substancia) } else { a.substancia })
+        // Está num texto e ninguém respondeu: no papel, calar também seria pior.
+        .chain(
+            passado
+                .escritas
+                .into_iter()
+                .map(|e| format!("{} (está num registro, falta conferir)", e.substancia)),
+        )
         .collect();
     let peca = match q.modelo {
         Modelo::Atendimento => Peca::FichaAtendimento(FichaAtendimento {

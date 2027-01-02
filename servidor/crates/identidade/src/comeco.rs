@@ -37,6 +37,14 @@ const DICAS: &[&str] = &[
     "marco_30",
 ];
 
+/// A clínica já andou: marcou alguém ou encerrou uma consulta. É isto, e nunca o aparelho nem a data, que tira o
+/// "Primeiro dia" das telas.
+macro_rules! comecou {
+    () => {
+        "(exists (select from compromissos where situacao <> 'cancelado') or exists (select from atendimentos where situacao = 'encerrado'))"
+    };
+}
+
 #[derive(sqlx::FromRow)]
 struct Chegada {
     com: Option<String>,
@@ -65,9 +73,10 @@ async fn chegada(tx: &mut Tx) -> Resposta<Option<Chegada>> {
 /// O que já aconteceu. `guia_de` é o convênio da primeira guia que espera, e some quando a clínica já tratou de uma.
 /// Cada pergunta para na primeira linha que acha, e as contas param em poucas.
 async fn fatos(tx: &mut Tx, s: &Sessao) -> Resposta<J<Value>> {
-    Ok(sqlx::query_scalar(
-        "select jsonb_build_object( \
-           'marcou', exists (select from compromissos where situacao <> 'cancelado'), \
+    Ok(sqlx::query_scalar(concat!(
+        "select jsonb_build_object('marcou', ",
+        comecou!(),
+        ", \
            'encerradas', (select count(*) from (select from atendimentos where situacao = 'encerrado' limit 5) x), \
            'receitou', exists (select from receitas where situacao = 'assinada' and profissional_id = $2), \
            'papel_completo', (select nullif(trim(k.endereco), '') is not null and coalesce(nullif(trim(k.cnpj), ''), f.cpf) is not null \
@@ -88,8 +97,8 @@ async fn fatos(tx: &mut Tx, s: &Sessao) -> Resposta<J<Value>> {
            'dois_passos', exists (select from fatores where usuario_id = $1 and ligado_em is not null), \
            'pix_do_banco', exists (select from pix_banco where ligada), \
            'marca_online', exists (select from tipos_atendimento where ativo and online)) \
-         from clinicas c cross join lateral (select (now() at time zone c.fuso)::date as dia) h where c.id = $3",
-    )
+         from clinicas c cross join lateral (select (now() at time zone c.fuso)::date as dia) h where c.id = $3"
+    ))
     .bind(s.usuario)
     .bind(s.profissional)
     .bind(s.clinica.id)
@@ -124,15 +133,18 @@ async fn marco(tx: &mut Tx, s: &Sessao, dia: i32) -> Resposta<Option<J<Value>>> 
     ))
 }
 
-/// `GET /primeiros-passos`. Acabada a chegada, só fica dito se a clínica atende convênio. Nulo quando ela é de antes disto.
+/// `GET /primeiros-passos`. Acabada a chegada, ou em clínica de antes disto, só fica dito se ela atende convênio e se já
+/// começou.
 pub async fn ve(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> {
     let mut tx = app.tx(&s).await?;
-    let Some(c) = chegada(&mut tx).await? else {
-        return Ok(Json(Value::Null));
+    let comecou: bool = sqlx::query_scalar(concat!("select ", comecou!())).fetch_one(&mut *tx).await?;
+    let c = match chegada(&mut tx).await? {
+        Some(c) if c.dia.is_none_or(|d| d < DIAS) => c,
+        c => {
+            let recebe = c.and_then(|c| c.recebe);
+            return Ok(Json(json!({ "recebe": recebe, "acabou": true, "comecou": comecou })));
+        }
     };
-    if c.dia.is_some_and(|d| d >= DIAS) {
-        return Ok(Json(c.recebe.map_or(Value::Null, |recebe| json!({ "recebe": recebe, "acabou": true }))));
-    }
     let (fatos, marco) = match c.dia {
         // Quem ainda vai pagar só vê as próprias respostas.
         None => (None, None),
@@ -146,6 +158,7 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
     Ok(Json(json!({
         "com": c.com, "recebe": c.recebe, "vem": c.vem, "respondido": c.respondido, "versao": c.versao, "cabem": c.cabem,
         "dia": c.dia, "fatos": fatos, "marco": marco, "vistos": vistos,
+        "comecou": comecou,
     })))
 }
 

@@ -3,7 +3,7 @@
 
 use nucleo::{
     Erro, Resposta,
-    registros::{cnpj_certo, cpf_certo, municipio_certo, so_letras, uf_certa},
+    registros::{cnpj_certo, cpf_certo, municipio_certo, so_letras, telefone_guardado, uf_certa},
 };
 use serde_json::{Map, Value, json};
 use time::{Date, Duration, Month, OffsetDateTime, macros::format_description};
@@ -101,7 +101,7 @@ impl Campo {
                 if !(8..=15).contains(&n) {
                     return Err(self.erro("confira os números, com o DDD."));
                 }
-                return cabe(t, 30);
+                return cabe(telefone_guardado(t), 30);
             }
             Tipo::Email => {
                 let t = t.to_lowercase();

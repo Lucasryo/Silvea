@@ -31,6 +31,7 @@ pub fn rotas() -> Router<App> {
         .route("/profissionais/{id}/ficha", get(fichas::profissional).patch(fichas::muda_profissional))
         .route("/municipios", get(municipios::busca))
         .route("/profissionais", get(profissionais::lista).post(profissionais::cria))
+        .route("/meu-registro", post(profissionais::do_proprio))
         .route("/profissionais/{id}", get(profissionais::um).patch(profissionais::muda))
         .route("/profissionais/{id}/desligar", post(profissionais::desliga))
         .route("/profissionais/{id}/religar", post(profissionais::religa))

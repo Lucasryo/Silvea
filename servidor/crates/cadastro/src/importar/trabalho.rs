@@ -2,7 +2,7 @@
 //! marcado e o próximo continua dali. Entre um lote e outro os pedidos comuns passam na frente.
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::Arc,
     time::Duration,
 };
@@ -18,10 +18,13 @@ use uuid::Uuid;
 
 use super::{
     abas::{DaAba, onde},
-    entende::{Achada, Linha, campos, entende, limpo, numeros, sem_ddd},
+    aberto::{Assunto, Volta, aberto, fecha, so_o_nome, tem_a_forma},
+    entende::{
+        Achada, CADASTRO, Coluna, FORA, Linha, campos, dia_e_hora, entende, limpo, mapa, numeros, sem_ddd,
+    },
     mudanca::{
         entra::{completa_fichas, junto_da_ficha},
-        linha::Lista,
+        linha::{Lista, vazio},
     },
 };
 
@@ -90,6 +93,9 @@ async fn passo(app: &App, c: &Clinica, id: Uuid) -> Resposta<bool> {
     if feitas == 0 {
         if situacao == "conferindo" {
             repetidas_no_arquivo(&mut tx, id, &tipo).await?;
+            if tipo == "agenda" {
+                batem_no_arquivo(&mut tx, id).await?;
+            }
         }
         let fim = match situacao.as_str() {
             "conferindo" => "conferida",
@@ -174,6 +180,74 @@ fn pessoa(lista: &Lista, celulas: &[String], ddd: Option<&str>) -> Linha {
     l
 }
 
+/// Uma linha da agenda. A recepção lê a nota do horário: o que não se prova do balcão vai para a ficha de quem vem, fechado.
+fn horario(lista: &Lista, mapa: &[Option<&'static Coluna>], colunas: &[Achada], celulas: &[String]) -> Linha {
+    let mut l = entende("agenda", mapa, celulas);
+    let mut sobra: Vec<(String, String)> = l
+        .sobra
+        .drain(..)
+        .filter_map(|i| Some((colunas.get(i)?.nome.clone(), celulas.get(i)?.clone())))
+        .collect();
+    let texto = |l: &Linha, c: &str| l.dados.get(c).and_then(Value::as_str).unwrap_or("").to_owned();
+    let (nome, tirou) = so_o_nome(&texto(&l, "paciente"));
+    if tirou {
+        sobra.push(("Paciente".into(), texto(&l, "paciente")));
+        l.dados.insert("paciente".into(), json!(nome));
+    }
+    if fecha(&texto(&l, "nota")) {
+        sobra.push(("Observação".into(), texto(&l, "nota")));
+        l.dados.remove("nota");
+    }
+    let mut nota: Vec<String> = Some(texto(&l, "nota")).filter(|t| !t.is_empty()).into_iter().collect();
+    for ((c, v), _) in colunas
+        .iter()
+        .zip(celulas)
+        .zip(mapa)
+        .filter(|((c, v), m)| m.is_none() && c.campo.as_deref() != Some(FORA) && !vazio(v))
+    {
+        let dita = c.campo.as_deref();
+        if dita.is_none() && aberto(&c.nome, v) || dita == Some(CADASTRO) && !fecha(v) {
+            nota.push(format!("{}: {}", c.nome, v.trim()));
+        } else {
+            sobra.push((c.nome.clone(), v.trim().to_owned()));
+        }
+    }
+    let nota = nota.join("\n");
+    if nota.chars().count() > 500 {
+        sobra.push(("Observação".into(), nota.clone()));
+    }
+    if !nota.is_empty() {
+        l.dados.insert("nota".into(), json!(nota.chars().take(500).collect::<String>()));
+    }
+    let coluna =
+        |id: &str| mapa.iter().position(|c| c.is_some_and(|c| c.campo.id == id)).and_then(|i| celulas.get(i));
+    // A hora da coluna manda. A que veio junto da data, se é outra, fica escrita.
+    if let Some(d) = coluna("dia")
+        && let Some((_, Some((h, m)))) = dia_e_hora(d)
+        && (h, m) != (0, 0)
+        && format!("{h:02}:{m:02}") != texto(&l, "hora")
+    {
+        sobra.push(("Data".into(), d.clone()));
+    }
+    let confere = lista.a_conferir(celulas);
+    if !confere.is_empty() {
+        l.dados.insert("confere".into(), json!(confere));
+    }
+    if !sobra.is_empty() {
+        let quando = format!("{} {}", texto(&l, "dia"), texto(&l, "hora"));
+        sobra.insert(0, ("Escrito no horário de".into(), quando.trim().to_owned()));
+        l.dados.insert("sobra".into(), json!(sobra));
+    }
+    l
+}
+
+/// Os nomes pelos quais a clínica chama os convênios que já tem.
+pub async fn convenios_da_casa(tx: &mut Tx) -> Resposta<Vec<String>> {
+    Ok(sqlx::query_scalar("select distinct unnest(tambem || nome) from convenios limit 2000")
+        .fetch_all(&mut **tx)
+        .await?)
+}
+
 /// O que vai em três listas para o banco: número da linha, dados, erro e aviso.
 #[derive(Default)]
 struct Lote {
@@ -201,20 +275,23 @@ async fn confere(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, colunas: &[Acha
     }
     let casa = if tipo == "agenda" { Some(Casa::le(tx).await?) } else { None };
     let ddd = if tipo == "pacientes" { ddd_da_casa(tx).await? } else { None };
+    let convenios = if tipo == "pacientes" { convenios_da_casa(tx).await? } else { vec![] };
+    let animais = tipo == "pacientes" && so_de_animal(tx).await?;
     let tipo_ = tipo.to_owned();
     let colunas = colunas.to_vec();
     // Quinhentas linhas de texto levam alguns milissegundos: fora das linhas que atendem pedidos.
     let lote = tokio::task::spawn_blocking(move || {
         let lista = campos(&tipo_);
-        let mapa: Vec<_> = colunas
-            .iter()
-            .map(|c| c.campo.as_deref().and_then(|c| lista.iter().find(|x| x.campo.id == c).copied()))
-            .collect();
-        let gente = (tipo_ == "pacientes").then(|| Lista::nova("pacientes", colunas, ""));
+        let mapa = mapa(&lista, &colunas);
+        let gente = (tipo_ == "pacientes").then(|| {
+            Lista::nova("pacientes", colunas.clone(), "").com_convenios(convenios).de_animais(animais)
+        });
+        let da_agenda = Lista::nova("agenda", colunas.clone(), "");
         let mut lote = Lote::default();
         for (n, J(celulas)) in l {
             let mut linha = match &gente {
                 Some(g) => pessoa(g, &celulas, ddd.as_deref()),
+                None if tipo_ == "agenda" => horario(&da_agenda, &mapa, &colunas, &celulas),
                 None => entende(&tipo_, &mapa, &celulas),
             };
             if let Some(casa) = casa.as_ref().filter(|_| linha.erro.is_none()) {
@@ -263,16 +340,17 @@ const CONFERE_PACIENTES: &str = "update importacao_linhas l set dados = x.dados,
      from unnest($2::int[], $3::jsonb[], $4::text[], $5::text[]) x(n, dados, erro, aviso) \
      cross join lateral (select x.dados->>'cpf' as cpf, sem_acento(x.dados->>'nome') collate \"C\" as nome offset 0) k \
      left join lateral ( \
-       (select p.id, 'Já existe ficha com este CPF' || case when i.outro then ', de outro nome: ' else ': ' end || p.nome || '.' as porque, i.outro as duvida \
-         from pacientes p cross join lateral (select split_part(sem_acento(p.nome), ' ', 1) <> split_part(k.nome, ' ', 1) as outro) i \
+       (select p.id, 'Já existe ficha com este CPF' || case when i.outro then ', de outro nome: ' else ': ' end || p.nome || case when i.nasc and not i.outro then ', com outro nascimento.' else '.' end as porque, i.outro or i.nasc as duvida \
+         from pacientes p cross join lateral (select split_part(sem_acento(p.nome), ' ', 1) <> split_part(k.nome, ' ', 1) as outro, \
+             coalesce(p.nascimento <> (x.dados->>'nascimento')::date, false) as nasc) i \
          where p.cpf = k.cpf and p.junto_de is null and (not $6 or sem_acento(p.nome) = sem_acento(x.dados->>'nome')) \
-           and not (i.outro and coalesce(p.nascimento <> (x.dados->>'nascimento')::date, false))) \
+           and not (i.outro and i.nasc)) \
        union all \
        (select p.id, case when i.nasc then 'Já existe ficha com este nome e nascimento.' \
-                          when i.tel then 'Já existe ficha com este nome e telefone.' \
+                          when i.tel then 'Já existe ficha com este nome e este telefone, mas falta o nascimento para saber se é a mesma pessoa.' \
                           else 'Já existe ficha com este nome: ' || concat_ws(', ', coalesce('nascimento ' || to_char(p.nascimento, 'DD/MM/YYYY'), 'sem nascimento'), \
                             coalesce('telefone com final ' || right(regexp_replace(p.telefone, '\\D', '', 'g'), 4), 'sem telefone'), \
-                            coalesce('última visita em ' || to_char(v.dia, 'DD/MM/YYYY'), 'nunca veio')) || '.' end, not i.nasc and not i.tel \
+                            coalesce('última visita em ' || to_char(v.dia, 'DD/MM/YYYY'), 'nunca veio')) || '.' end, not i.nasc and not (i.tel and $6) \
         from paciente_palavras w join pacientes p on p.clinica_id = w.clinica_id and p.id = w.paciente_id and p.junto_de is null \
         cross join lateral (select coalesce(p.nascimento = (x.dados->>'nascimento')::date, false) as nasc, \
           coalesce(right(regexp_replace(p.telefone, '\\D', '', 'g'), 8) = right(regexp_replace(x.dados->>'telefone', '\\D', '', 'g'), 8), false) as tel) i \
@@ -280,11 +358,11 @@ const CONFERE_PACIENTES: &str = "update importacao_linhas l set dados = x.dados,
           and c.paciente_id = p.id and c.inicio < now() and c.situacao in ('chegou','atendimento','finalizado')) v on true \
         where w.palavra = '' and w.nome = k.nome \
           and (p.cpf is null or not x.dados ? 'cpf') \
-          and (i.nasc or i.tel or not $6 and coalesce(p.nascimento = (x.dados->>'nascimento')::date, true) \
+          and (i.nasc or coalesce(p.nascimento = (x.dados->>'nascimento')::date, true) and (i.tel or not $6) \
             and not exists (select 1 from animais a where a.clinica_id = p.clinica_id and a.paciente_id = p.id)) \
         order by i.nasc desc, i.tel desc, p.criado_em limit 1) \
        limit 1) r on x.erro is null \
-     left join lateral (select x.dados ?| '{alergias,remedios,talvez,sobra}' or exists ( \
+     left join lateral (select x.dados ?| '{alergias,remedios,talvez,sobra,abertas,saude}' or exists ( \
          select 1 from pacientes p left join pacientes_ficha f on f.clinica_id = p.clinica_id and f.paciente_id = p.id \
          cross join lateral jsonb_each_text(x.dados - '{nome,codigo}'::text[]) e(campo, dito) where p.id = r.id \
            and so_letras(e.dito) is distinct from so_letras((to_jsonb(p) || coalesce(to_jsonb(f), '{}'))->>e.campo)) as mais) m on r.id is not null \
@@ -345,9 +423,12 @@ struct Casa {
 /// `Dra. Marina Falcão` e `marina falcao` são a mesma pessoa.
 pub fn sem_titulo(t: &str) -> String {
     let t = limpo(t);
-    let p = t
-        .split_once(' ')
-        .filter(|(a, _)| matches!(*a, "dr" | "dra" | "doutor" | "doutora" | "enf" | "sr" | "sra"));
+    let p = t.split_once(' ').filter(|(a, _)| {
+        matches!(
+            *a,
+            "dr" | "dra" | "doutor" | "doutora" | "enf" | "sr" | "sra" | "dona" | "senhor" | "senhora"
+        )
+    });
     p.map_or_else(|| t.clone(), |(_, r)| r.to_owned())
 }
 
@@ -383,8 +464,15 @@ impl Casa {
                 l.dados.insert("profissional_id".into(), json!(p));
                 l.dados.insert("tipo_id".into(), json!(t));
             }
-            ([_], None) => l.erro = Some(format!("A clínica não tem o tipo de atendimento \"{que}\".")),
-            ([], _) => l.erro = Some(format!("Não achei \"{quem}\" entre quem atende.")),
+            // A célula só se repete na mensagem quando se prova nome de serviço ou de gente: o resto quem lê é quem vê prontuário.
+            ([_], None) if tem_a_forma(Assunto::Servico, &que, &Volta::default()) => {
+                l.erro = Some(format!("A clínica não tem o tipo de atendimento \"{que}\"."));
+            }
+            ([_], None) => l.erro = Some("A clínica não tem este tipo de atendimento.".into()),
+            ([], _) if tem_a_forma(Assunto::Gente, &quem, &Volta::default()) => {
+                l.erro = Some(format!("Não achei \"{quem}\" entre quem atende."));
+            }
+            ([], _) => l.erro = Some("Não achei quem atende este horário na equipe.".into()),
             _ => l.erro = Some(format!("Há mais de uma pessoa chamada \"{quem}\". Use o nome inteiro.")),
         }
     }
@@ -401,16 +489,14 @@ async fn repetidas_no_arquivo(tx: &mut Tx, id: Uuid, tipo: &str) -> Resposta<()>
             "(dados->>'cpf') || sem_acento(dados->>'nome')",
             "sem_acento(dados->>'nome') || (dados->>'nascimento')",
         ],
-        _ => &[
-            "dados->>'cpf'",
-            "sem_acento(dados->>'nome') || (dados->>'nascimento')",
-            "sem_acento(dados->>'nome') || right(regexp_replace(dados->>'telefone', '\\D', '', 'g'), 8)",
-        ],
+        _ => &["dados->>'cpf'", "sem_acento(dados->>'nome') || (dados->>'nascimento')"],
     };
     for chave in chaves {
-        // O CPF da mãe na linha do filho: o primeiro nome diz que são duas pessoas, e quem traz a planilha responde.
+        // O CPF da mãe, ou do pai de mesmo nome, na linha do filho: o primeiro nome ou o nascimento diz que são duas
+        // pessoas, e quem traz a planilha responde.
         let mesmo_nome = if *chave == "dados->>'cpf'" {
-            "split_part(sem_acento(dados->>'nome'), ' ', 1) = first_value(split_part(sem_acento(dados->>'nome'), ' ', 1)) over w"
+            "split_part(sem_acento(dados->>'nome'), ' ', 1) = first_value(split_part(sem_acento(dados->>'nome'), ' ', 1)) over w \
+               and coalesce(dados->>'nascimento' = first_value(dados->>'nascimento') over w, true)"
         } else {
             "true"
         };
@@ -470,6 +556,49 @@ async fn repetidas_no_arquivo(tx: &mut Tx, id: Uuid, tipo: &str) -> Resposta<()>
     Ok(())
 }
 
+/// Dois horários do arquivo que não cabem juntos na agenda de quem atende: entra o que vem antes no arquivo, e a prévia já
+/// diz isso do outro. Sem esta conta, ela promete horário que a agenda não aceita.
+async fn batem_no_arquivo(tx: &mut Tx, id: Uuid) -> Resposta<()> {
+    let abas = abas_de(tx, id).await?;
+    let l: Vec<(i32, String, Option<Uuid>, time::OffsetDateTime, time::OffsetDateTime)> = sqlx::query_as(
+        "select l.n, l.dados->>'profissional_id', d.sala_id, (l.dados->>'inicio')::timestamptz, (l.dados->>'fim')::timestamptz \
+         from importacao_linhas l join profissionais d on d.id = (l.dados->>'profissional_id')::uuid \
+         where l.importacao_id = $1 and l.situacao = 'nova' order by l.n",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    // De cada pessoa e de cada sala, os horários que já ficaram, pelo começo. Os que ficaram não se sobrepõem.
+    type Ficou = BTreeMap<time::OffsetDateTime, (time::OffsetDateTime, i32)>;
+    let mut ficou: HashMap<String, Ficou> = HashMap::new();
+    let (mut n, mut porque) = (vec![], vec![]);
+    for (linha, quem, sala, inicio, fim) in l {
+        let chaves: Vec<String> = [Some(quem), sala.map(|s| s.to_string())].into_iter().flatten().collect();
+        let bate = chaves.iter().find_map(|k| {
+            let (_, (ate, qual)) = ficou.get(k)?.range(..fim).next_back()?;
+            (*ate > inicio).then_some(*qual)
+        });
+        if let Some(qual) = bate {
+            n.push(linha);
+            porque.push(format!("Não cabe: começa antes de acabar o horário da {}, com o mesmo profissional ou na mesma sala.", onde(&abas, qual)));
+            continue;
+        }
+        for k in chaves {
+            ficou.entry(k).or_default().insert(inicio, (fim, linha));
+        }
+    }
+    sqlx::query(
+        "update importacao_linhas l set situacao = 'erro', porque = x.porque from unnest($2::int[], $3::text[]) x(n, porque) \
+         where l.importacao_id = $1 and l.n = any($2) and l.n = x.n",
+    )
+    .bind(id)
+    .bind(n)
+    .bind(porque)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 async fn abas_de(tx: &mut Tx, id: Uuid) -> Resposta<Vec<DaAba>> {
     let J(a): J<Vec<DaAba>> = sqlx::query_scalar("select abas from importacoes where id = $1")
         .bind(id)
@@ -507,7 +636,7 @@ fn soma(a: &mut Map<String, Value>, b: Map<String, Value>) {
                 x.push_str("; ");
                 x.push_str(&y);
             }
-            ("parece" | "codigo", ..) => {}
+            ("parece", ..) => {}
             (k, Value::String(x), Value::String(y))
                 if limpo(x).replace(' ', "") != limpo(&y).replace(' ', "") =>
             {
@@ -559,32 +688,71 @@ async fn soma_linhas(tx: &mut Tx, id: Uuid, pares: Vec<(i32, i32)>) -> Resposta<
     Ok(())
 }
 
+/// O que se compara de duas linhas. Vazio é o que a planilha não disse.
+#[derive(sqlx::FromRow)]
+struct Quem {
+    n: i32,
+    nome: String,
+    cpf: String,
+    nascimento: String,
+    fone: String,
+    /// Já se sabe que é de uma ficha daqui, ou a pergunta já está feita.
+    ja: bool,
+}
+
+impl Quem {
+    fn outra(&self, x: &Self, pelo_cpf: bool) -> bool {
+        let difere = |a: &str, b: &str| !a.is_empty() && !b.is_empty() && a != b;
+        let primeiro = |t: &str| t.split(' ').next().unwrap_or("").to_owned();
+        let nasceu = difere(&self.nascimento, &x.nascimento);
+        // O mesmo CPF com o mesmo primeiro nome e outro nascimento pode ser o filho com o CPF do pai: pergunta.
+        difere(&self.cpf, &x.cpf) || nasceu && (!pelo_cpf || primeiro(&self.nome) != primeiro(&x.nome))
+    }
+}
+
 /// Duas linhas que podem ser a mesma pessoa, sem prova: o mesmo nome, o mesmo CPF com outro nome, ou o mesmo celular com o
-/// mesmo primeiro nome. Ninguém é juntado: quem traz a planilha diz, antes de entrar.
+/// mesmo primeiro nome. Ninguém é juntado: quem traz a planilha diz, antes de entrar. Dois CPF ou dois nascimentos
+/// diferentes já dizem que são duas pessoas.
 async fn parecidas_no_arquivo(tx: &mut Tx, id: Uuid, abas: &[DaAba]) -> Resposta<()> {
-    const NOME: &str = "sem_acento(dados->>'nome')";
-    for (chave, porque) in [
-        ("dados->>'cpf'".to_owned(), "Tem o mesmo CPF da {}, com outro nome."),
-        (NOME.to_owned(), "Tem o mesmo nome da {}."),
+    let linhas: Vec<Quem> = sqlx::query_as(
+        "select n, coalesce(sem_acento(dados->>'nome'), '') as nome, coalesce(dados->>'cpf', '') as cpf, \
+           coalesce(dados->>'nascimento', '') as nascimento, \
+           coalesce(right(nullif(regexp_replace(dados->>'telefone', '\\D', '', 'g'), ''), 8), '') as fone, \
+           alvo_id is not null or dados ? 'parece' as ja \
+         from importacao_linhas where importacao_id = $1 and situacao = 'nova' order by n",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    type Chave = fn(&Quem) -> Option<String>;
+    let cada: [(Chave, &str); 3] = [
         (
-            format!(
-                "split_part({NOME}, ' ', 1) || right(nullif(regexp_replace(dados->>'telefone', '\\D', '', 'g'), ''), 8)"
-            ),
+            |q| (!q.cpf.is_empty()).then(|| q.cpf.clone()),
+            "Tem o mesmo CPF da {}, e o nome ou o nascimento é outro.",
+        ),
+        (|q| (!q.nome.is_empty()).then(|| q.nome.clone()), "Tem o mesmo nome da {}."),
+        (
+            |q| {
+                (!q.fone.is_empty()).then(|| format!("{} {}", q.nome.split(' ').next().unwrap_or(""), q.fone))
+            },
             "Tem o mesmo telefone e o mesmo primeiro nome da {}.",
         ),
-    ] {
-        // Texto fixo, com as três chaves acima. Dois CPF ou dois nascimentos diferentes já dizem que são duas pessoas.
-        let l: Vec<(i32, i32)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "select n, primeira from (select n, first_value(n) over w as primeira, alvo_id, dados ? 'parece' as ja, \
-                 coalesce(dados->>'cpf' <> first_value(dados->>'cpf') over w, false) \
-                   or coalesce(dados->>'nascimento' <> first_value(dados->>'nascimento') over w, false) as outra \
-               from importacao_linhas where importacao_id = $1 and situacao = 'nova' and {chave} is not null \
-               window w as (partition by {chave} order by n)) x \
-             where n <> primeira and not ja and not outra and alvo_id is null order by n"
-        )))
-        .bind(id)
-        .fetch_all(&mut **tx)
-        .await?;
+    ];
+    let mut dita: BTreeSet<i32> = linhas.iter().filter(|q| q.ja).map(|q| q.n).collect();
+    for (i, (chave, porque)) in cada.into_iter().enumerate() {
+        let mut antes: HashMap<String, Vec<&Quem>> = HashMap::new();
+        let mut l: Vec<(i32, i32)> = vec![];
+        for q in &linhas {
+            let Some(k) = chave(q) else { continue };
+            let de_antes = antes.entry(k).or_default();
+            if !dita.contains(&q.n)
+                && let Some(x) = de_antes.iter().find(|x| !q.outra(x, i == 0))
+            {
+                l.push((q.n, x.n));
+                dita.insert(q.n);
+            }
+            de_antes.push(q);
+        }
         for l in l.chunks(LOTE_REPETE) {
             sqlx::query(
                 "update importacao_linhas l set dados = l.dados || jsonb_build_object('parece', x.p), porque = concat_ws(' ', x.porque, l.porque) \
@@ -684,17 +852,29 @@ pub async fn responde(
 
 /// Duas pessoas com o mesmo CPF: o número é de uma delas. A ficha nova entra sem ele, e ele fica escrito nela.
 async fn cpf_de_um_so(tx: &mut Tx, id: Uuid) -> Resposta<()> {
+    // As linhas primeiro, e a troca depois pelo número delas: numa planilha grande, juntar as duas contas passa do tempo.
+    let l: Vec<(i32, String)> = sqlx::query_as(
+        "select x.n, x.cpf from (select n, n <> first_value(n) over (partition by dados->>'cpf' order by n) as repete, \
+               dados->>'cpf' as cpf, alvo_id is null and not dados ? 'parece' as sabe \
+             from importacao_linhas where importacao_id = $1 and situacao = 'nova' and dados ? 'cpf') x \
+         where x.sabe and (x.repete or x.cpf in (select p.cpf from pacientes p where p.cpf is not null and p.junto_de is null))",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    if l.is_empty() {
+        return Ok(());
+    }
+    let (n, cpf): (Vec<i32>, Vec<String>) = l.into_iter().unzip();
     sqlx::query(
         "update importacao_linhas l set dados = l.dados - 'cpf' || jsonb_build_object('sobra', coalesce(l.dados->'sobra', '[]') \
              || jsonb_build_array(jsonb_build_array('CPF que é também de outra pessoa', x.cpf))), \
            porque = concat_ws(' ', l.porque, 'O CPF é também de outra pessoa. Ficou escrito na ficha, fora do campo.') \
-         from (select n, n <> first_value(n) over (partition by dados->>'cpf' order by n) as repete, dados->>'cpf' as cpf, \
-                 alvo_id is null and not dados ? 'parece' as sabe \
-               from importacao_linhas where importacao_id = $1 and situacao = 'nova' and dados ? 'cpf') x \
-         where l.importacao_id = $1 and l.situacao = 'nova' and l.n = x.n and x.sabe \
-           and (x.repete or exists (select 1 from pacientes p where p.cpf = x.cpf and p.junto_de is null))",
+         from unnest($2::int[], $3::text[]) x(n, cpf) where l.importacao_id = $1 and l.n = any($2) and l.n = x.n",
     )
     .bind(id)
+    .bind(n)
+    .bind(cpf)
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -705,11 +885,11 @@ const ENTRA_PACIENTES: &str = "with x as (select * from unnest($3::int[], $4::uu
        select $1, x.id, r.nome, r.nome_social, r.nascimento, r.cpf, r.telefone, r.email, r.convenio, r.convenio_validade \
        from x cross join lateral jsonb_populate_record(null::pacientes, x.dados) r on conflict do nothing returning id), \
      f as (insert into pacientes_ficha (clinica_id, paciente_id, cep, rua, numero, complemento, bairro, cidade, uf, mae, sexo, \
-             responsavel_nome, responsavel_cpf, emergencia_nome, emergencia_telefone, carteirinha, conheceu, observacao) \
+             responsavel_nome, responsavel_cpf, responsavel_parentesco, responsavel_telefone, emergencia_nome, emergencia_telefone, carteirinha, conheceu, observacao) \
        select $1, x.id, r.cep, r.rua, r.numero, r.complemento, r.bairro, r.cidade, r.uf, r.mae, r.sexo, r.responsavel_nome, \
-         r.responsavel_cpf, r.emergencia_nome, r.emergencia_telefone, r.carteirinha, r.conheceu, r.observacao \
+         r.responsavel_cpf, r.responsavel_parentesco, r.responsavel_telefone, r.emergencia_nome, r.emergencia_telefone, r.carteirinha, r.conheceu, r.observacao \
        from x cross join lateral jsonb_populate_record(null::pacientes_ficha, x.dados) r \
-       where x.id in (select id from p) and x.dados - '{nome,nome_social,nascimento,cpf,telefone,email,convenio,convenio_validade,codigo,alergias,remedios,talvez,sobra}'::text[] <> '{}') \
+       where x.id in (select id from p) and x.dados - '{nome,nome_social,nascimento,cpf,telefone,email,convenio,convenio_validade,codigo,alergias,remedios,talvez,sobra,abertas,saude}'::text[] <> '{}') \
      update importacao_linhas l set alvo_id = case when x.entrou then x.id end, celulas = case when not x.entrou then l.celulas end, dados = null, \
        situacao = case when x.entrou then 'entrou' else 'erro' end, \
        porque = case when not x.entrou then 'Este CPF entrou em outra ficha enquanto isso.' else l.porque end \
@@ -774,7 +954,7 @@ async fn entra(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, quem: Uuid) -> Re
         let q = q.bind(c.id).bind(id).bind(n).bind(ids).bind(dados);
         let q = if tipo == "agenda" { q.bind(quem) } else { q };
         q.execute(&mut *tx).await?;
-        if tipo != "pacientes" {
+        if tipo == "procedimentos" {
             return Ok(());
         }
         let extras: Vec<(i32, &Value)> = n
@@ -782,7 +962,9 @@ async fn entra(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, quem: Uuid) -> Re
             .copied()
             .zip(dados)
             .filter(|(_, d)| {
-                ["alergias", "remedios", "talvez", "sobra", "codigo"].iter().any(|k| d.get(*k).is_some())
+                ["alergias", "remedios", "talvez", "sobra", "abertas", "saude", "codigo", "confere"]
+                    .iter()
+                    .any(|k| d.get(*k).is_some())
             })
             .collect();
         if extras.is_empty() {
@@ -797,8 +979,13 @@ async fn entra(tx: &mut Tx, c: &Clinica, id: Uuid, tipo: &str, quem: Uuid) -> Re
         .await?
         .into_iter()
         .collect();
+        // Na agenda o que entrou é o horário, e o que veio escrito ao lado é de quem vem nele.
+        let dono = |n: i32, d: &Value| {
+            let alvo = *foram.get(&n)?;
+            if tipo == "agenda" { d.get("paciente_id")?.as_str()?.parse().ok() } else { Some(alvo) }
+        };
         let l: Vec<(i32, Uuid, &Value)> =
-            extras.into_iter().filter_map(|(n, d)| Some((n, *foram.get(&n)?, d))).collect();
+            extras.into_iter().filter_map(|(n, d)| Some((n, dono(n, d)?, d))).collect();
         junto_da_ficha(tx, c, (id, quem), &l).await
     };
     // Horário trazido de outro sistema já foi combinado com a pessoa: marcar aqui não vira e-mail.

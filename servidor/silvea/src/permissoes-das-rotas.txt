@@ -35,6 +35,7 @@ GET /agenda: VerAgenda
 GET /agenda/abertas: VerAgenda
 GET /agenda/catalogo: VerAgenda
 GET /agenda/compromissos/{id}: VerAgenda
+GET /agenda/compromissos/{id}/conta: EditarAgenda GerenciarEquipe
 GET /agenda/confirmacoes: VerAgenda VerFichaPaciente
 GET /agenda/encaixe: VerAgenda
 GET /agenda/espera: VerAgenda
@@ -63,6 +64,7 @@ GET /atendimentos/{id}/papel: VerProntuario
 GET /atendimentos/{id}/relido: VerProntuario
 GET /atendimentos/{id}/selo: VerProntuario
 GET /atendimentos/{id}/servicos: EditarProntuario
+GET /atendimentos/{id}/trechos: VerProntuario
 GET /atendimentos/{id}/video: VerProntuario
 GET /auditoria: VerAuditoria VerFichaPaciente
 GET /auditoria/acoes: VerAuditoria
@@ -142,8 +144,8 @@ GET /imagens/estudos/{id}: VerProntuario
 GET /imagens/instancias/{id}/arquivo: VerProntuario
 GET /imagens/sem-dono: EditarPaciente EditarProntuario VerFichaPaciente VerProntuario
 GET /importacoes: ConfigurarModulos
-GET /importacoes/{id}: ConfigurarModulos
-GET /importacoes/{id}/fora: ConfigurarModulos
+GET /importacoes/{id}: ConfigurarModulos VerProntuario
+GET /importacoes/{id}/fora: ConfigurarModulos VerProntuario
 GET /importacoes/{id}/linhas: ConfigurarModulos VerProntuario
 GET /infusoes: VerProntuario
 GET /infusoes/sala: VerProntuario
@@ -241,7 +243,7 @@ GET /pacotes-vendidos: VenderPacote VerFinanceiro
 GET /pacotes-vendidos/{id}: VenderPacote VerFinanceiro
 GET /pacotes/{codigo}: RegistrarRotina VerFichaPaciente
 GET /painel/fim: EditarFinanceiro ReceberNoBalcao VerAgenda
-GET /painel: ConfigurarModulos EditarAgenda EditarFinanceiro GerenciarCampanhas MovimentarFila Prescrever ReceberNoBalcao VerAgenda
+GET /painel: ConfigurarModulos EditarAgenda EditarFinanceiro GerenciarCampanhas GerenciarUsuarios MovimentarFila Prescrever ReceberNoBalcao VerAgenda
 GET /papeis-da-casa: RegistrarRotina
 GET /papeis/{id}: VerDocumentos VerProntuario
 GET /para-assinar: Prescrever
@@ -382,7 +384,9 @@ POST /assinatura/portal: ConfigurarModulos
 POST /atendimentos: EditarProntuario
 POST /atendimentos/{id}/adendos: EditarProntuario
 POST /atendimentos/{id}/alergias-de-outro: EditarProntuario
-POST /atendimentos/{id}/encerrar: EditarProntuario
+POST /pacientes/{id}/alergias-de-outro: EditarProntuario
+POST /atendimentos/{id}/encerrar: EditarProntuario Prescrever
+POST /atendimentos/{id}/trechos: EditarProntuario
 POST /atendimentos/{id}/engano: DesfazerDosOutros EditarProntuario
 POST /atendimentos/{id}/gravacoes: EditarProntuario
 POST /atendimentos/{id}/mover: EditarProntuario
@@ -462,10 +466,10 @@ POST /imagens/pedidos/{id}/cancelar: EditarProntuario
 POST /imagens/pontes/codigo: GerenciarLigacoes
 POST /imagens/pontes/{id}/cortar: GerenciarLigacoes
 POST /imagens/testar: GerenciarLigacoes
-POST /importacoes/enviar: ConfigurarModulos
-POST /importacoes/{id}/conferir: ConfigurarModulos
-POST /importacoes/{id}/confirmar: ConfigurarModulos
-POST /importacoes/{id}/desfazer: ConfigurarModulos
+POST /importacoes/enviar: ConfigurarModulos VerProntuario
+POST /importacoes/{id}/conferir: ConfigurarModulos VerProntuario
+POST /importacoes/{id}/confirmar: ConfigurarModulos VerProntuario
+POST /importacoes/{id}/desfazer: ConfigurarModulos VerProntuario
 POST /infusoes: Prescrever
 POST /infusoes/{id}/assinar: Prescrever
 POST /infusoes/{id}/checagens: ChecarInfusao

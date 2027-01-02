@@ -10,10 +10,10 @@ use time::PrimitiveDateTime;
 use uuid::Uuid;
 
 use super::{
-    super::entende::{campos, limpo},
+    super::entende::{campos, limpo, numeros},
     anda::{Mudanca, Parte},
     confere::LOTE_LETRAS,
-    linha::{Escrito, Lista, anotacoes_da_ficha},
+    linha::{Escrito, Lista, anotacoes_da_ficha, limpa_codigo},
 };
 
 /// Cada paciente que entra também entra na busca, palavra por palavra: lote menor, transação curta.
@@ -176,7 +176,8 @@ fn difere(dados: &Value, era: &Value, entrou: &Value) -> Vec<(String, String)> {
     };
     campos("pacientes")
         .iter()
-        .filter(|c| !matches!(c.campo.id, "nome" | "codigo" | "sobrenome" | "alergias" | "remedios"))
+        // O nome escrito de outro jeito também fica: "Rosângela P. Melo".
+        .filter(|c| !matches!(c.campo.id, "codigo" | "sobrenome" | "alergias" | "remedios"))
         .filter_map(|c| {
             let id = c.campo.id;
             let v = dados.get(id).filter(|v| !v.is_null()).map(texto)?;
@@ -202,10 +203,11 @@ async fn marca(tx: &mut PgConnection, parte: Uuid, l: Vec<Fim>) -> Resposta<()> 
         v.3.push(f.alvo);
         v.4.push(f.dados);
     }
-    // O que entrou não fica copiado. O que ficou de fora fica, para a pessoa ler.
+    // O que entrou não fica copiado. O que ficou de fora fica, para a pessoa ler, e também o que não coube no lançamento de
+    // quem não tem ficha: não há outro lugar para ele.
     sqlx::query(
         "update importacao_linhas l set situacao = x.situacao, porque = x.porque, alvo_id = x.alvo, \
-             celulas = case when x.situacao = 'erro' then l.celulas end, \
+             celulas = case when x.situacao = 'erro' or (l.de_quem is null and l.dados ? 'sobra') then l.celulas end, \
              dados = case when x.situacao = 'erro' then jsonb_build_object('paciente', coalesce(l.dados->'paciente', l.dados->'nome')) else x.dados end \
          from unnest($2::int[], $3::text[], $4::text[], $5::uuid[], $6::jsonb[]) x(n, situacao, porque, alvo, dados) \
          where l.importacao_id = $1 and l.n = any($2) and l.n = x.n",
@@ -360,6 +362,7 @@ impl Leva<'_> {
     /// algo novo entrou.
     async fn junto(&self, tx: &mut PgConnection, l: &[(i32, Uuid, &Value)]) -> Resposta<HashSet<i32>> {
         let mut novas = HashSet::new();
+        let mut a_mais = self.nao_esta_na_ficha(tx, l).await?;
         let (mut cn, mut cq, mut cc) = (vec![], vec![], vec![]);
         for (n, quem, d) in l {
             if let Some(c) = d.get("codigo").and_then(Value::as_str) {
@@ -378,12 +381,26 @@ impl Leva<'_> {
             .bind(self.c.id)
             .bind(&self.m.fonte)
             .bind(self.p.id)
-            .bind(cn)
+            .bind(&cn)
             .bind(ids)
-            .bind(cq)
-            .bind(cc)
+            .bind(&cq)
+            .bind(&cc)
             .execute(&mut *tx)
             .await?;
+            // O número que já é de outra pessoa, de outra planilha ou de outra linha, fica escrito na ficha desta.
+            let de_outra: Vec<(i32, String)> = sqlx::query_as(
+                "select x.n, x.c from unnest($1::int[], $2::uuid[], $3::text[]) x(n, q, c) join pacientes p on p.id = x.q \
+                 where not exists (select 1 from paciente_codigos k where k.fonte = $4 and k.codigo = x.c and k.paciente_id in (x.q, p.junto_de))",
+            )
+            .bind(&cn)
+            .bind(&cq)
+            .bind(&cc)
+            .bind(&self.m.fonte)
+            .fetch_all(&mut *tx)
+            .await?;
+            for (n, c) in de_outra {
+                a_mais.entry(n).or_default().push(("Código".into(), c));
+            }
         }
         novas.extend(self.poe_alergias(tx, l).await?.into_keys());
         let mut textos: Vec<(i32, Uuid, Escrito)> = vec![];
@@ -395,9 +412,21 @@ impl Leva<'_> {
                     solto("remedio", "Remédios em uso no cadastro antigo", r.to_owned()),
                 ));
             }
-            let sobra: Vec<(String, String)> =
-                d.get("sobra").and_then(|s| serde_json::from_value(s.clone()).ok()).unwrap_or_default();
-            if sobra.is_empty() {
+            let pares = |k: &str| -> Vec<(String, String)> {
+                d.get(k).and_then(|s| serde_json::from_value(s.clone()).ok()).unwrap_or_default()
+            };
+            let mut sobra = pares("sobra");
+            if let Some(mais) = a_mais.remove(n) {
+                if sobra.is_empty() && d.get("dia").is_some() {
+                    let t = |c: &str| d.get(c).and_then(Value::as_str).unwrap_or("").to_owned();
+                    sobra.push((
+                        "Escrito no horário de".into(),
+                        format!("{} {}", t("dia"), t("hora")).trim().to_owned(),
+                    ));
+                }
+                sobra.extend(mais);
+            }
+            if sobra.is_empty() && d.get("abertas").is_none() && d.get("saude").is_none() {
                 continue;
             }
             let junta = || sobra.iter().map(|(c, v)| format!("{c}: {v}")).collect::<Vec<_>>().join("\n");
@@ -406,17 +435,70 @@ impl Leva<'_> {
                     textos.push((*n, *quem, solto("anotacao", "Da agenda do sistema antigo", junta())))
                 }
                 "financeiro" => {
-                    textos.push((*n, *quem, solto("cadastro", "Do financeiro do sistema antigo", junta())))
+                    textos.push((*n, *quem, solto("anotacao", "Do financeiro do sistema antigo", junta())))
                 }
                 "alergias" => {
                     textos.push((*n, *quem, solto("anotacao", "Alergias no sistema antigo", junta())))
                 }
-                _ => textos.extend(anotacoes_da_ficha(&sobra).into_iter().map(|e| (*n, *quem, e))),
+                _ => textos.extend(
+                    anotacoes_da_ficha(&sobra, &pares("abertas"), &pares("saude"))
+                        .into_iter()
+                        .map(|e| (*n, *quem, e)),
+                ),
             }
         }
         let t: Vec<(i32, Uuid, &Escrito)> = textos.iter().map(|(n, q, e)| (*n, *q, e)).collect();
         novas.extend(self.trazidos(tx, &t, false).await?.into_keys());
         Ok(novas)
+    }
+
+    /// O telefone, o CPF e o nome que vieram num horário e que a ficha não tem: ficam escritos nela.
+    async fn nao_esta_na_ficha(
+        &self,
+        tx: &mut PgConnection,
+        l: &[(i32, Uuid, &Value)],
+    ) -> Resposta<HashMap<i32, Vec<(String, String)>>> {
+        type Ditos = Vec<(String, String, String)>;
+        let l: Vec<(i32, Uuid, Ditos)> = l
+            .iter()
+            .filter_map(|(n, q, d)| Some((*n, *q, serde_json::from_value(d.get("confere")?.clone()).ok()?)))
+            .collect();
+        if l.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let tem: HashMap<Uuid, (String, String, String, Vec<String>)> = sqlx::query_as::<_, (Uuid, String, String, String, Vec<String>)>(
+            "select q.id, p.nome, coalesce(p.cpf, ''), concat_ws(' ', p.telefone, f.responsavel_telefone, f.emergencia_telefone), \
+               array(select k.codigo from paciente_codigos k where k.paciente_id = p.id) \
+             from pacientes q join pacientes p on p.id = coalesce(q.junto_de, q.id) left join pacientes_ficha f on f.paciente_id = p.id where q.id = any($1)",
+        )
+        .bind(l.iter().map(|x| x.1).collect::<Vec<_>>())
+        .fetch_all(tx)
+        .await?
+        .into_iter()
+        .map(|(id, nome, cpf, fones, c)| (id, (nome, cpf, fones, c)))
+        .collect();
+        let mut sai: HashMap<i32, Vec<(String, String)>> = HashMap::new();
+        for (n, q, ditos) in l {
+            let Some((nome, cpf, fones, codigos)) = tem.get(&q) else { continue };
+            for (id, coluna, v) in ditos {
+                let so = numeros(&v);
+                let fim = &so[so.len().saturating_sub(8)..];
+                let esta = match id.as_str() {
+                    "telefone" => {
+                        so.len() >= 8 && numeros(fones).contains(fim) && !v.chars().any(char::is_alphabetic)
+                    }
+                    "cpf" => {
+                        !so.is_empty() && numeros(cpf).trim_start_matches('0') == so.trim_start_matches('0')
+                    }
+                    "paciente" => limpo(nome) == limpo(&v),
+                    _ => codigos.contains(&limpa_codigo(&v)),
+                };
+                if !esta {
+                    sai.entry(n).or_default().push((coluna, v));
+                }
+            }
+        }
+        Ok(sai)
     }
 
     async fn poe_alergias(
@@ -616,8 +698,14 @@ impl Leva<'_> {
         }
         let com: Vec<(i32, Uuid, &Value)> =
             vem.iter().filter_map(|l| Some((l.n, l.de_quem?, l.dados.as_ref()?))).collect();
-        self.junto(tx, &com.iter().filter(|c| c.2.get("sobra").is_some()).copied().collect::<Vec<_>>())
-            .await?;
+        self.junto(
+            tx,
+            &com.iter()
+                .filter(|c| c.2.get("sobra").is_some() || c.2.get("confere").is_some())
+                .copied()
+                .collect::<Vec<_>>(),
+        )
+        .await?;
         let ids: Vec<Uuid> = vem.iter().map(|_| novo_id()).collect();
         // Horário trazido de outro sistema já foi combinado com a pessoa: marcar aqui não vira e-mail.
         sqlx::query("select set_config('app.sem_aviso', 'sim', true)").execute(&mut *tx).await?;
@@ -745,5 +833,5 @@ const ENTRA_PACIENTES: &str = "with x as (select * from unnest($2::uuid[], $3::j
        select $1, x.id, r.cep, r.rua, r.numero, r.complemento, r.bairro, r.cidade, r.uf, r.mae, r.sexo, r.responsavel_nome, \
          r.responsavel_cpf, r.responsavel_parentesco, r.responsavel_telefone, r.emergencia_nome, r.emergencia_telefone, r.carteirinha, r.conheceu, r.observacao \
        from x cross join lateral jsonb_populate_record(null::pacientes_ficha, x.dados) r \
-       where x.id in (select id from p) and x.dados - '{nome,nome_social,nascimento,cpf,telefone,email,convenio,convenio_validade,codigo,alergias,remedios,talvez,sobra}'::text[] <> '{}') \
+       where x.id in (select id from p) and x.dados - '{nome,nome_social,nascimento,cpf,telefone,email,convenio,convenio_validade,codigo,alergias,remedios,talvez,sobra,abertas,saude}'::text[] <> '{}') \
      select id from p";

@@ -21,7 +21,7 @@ use crate::{
     conta::{Linha, Parte, Regra, Resumo, acha, em_palavras, parte},
     corrige,
     dinheiro::id_da_parcela,
-    fora_da_conta,
+    fora_da_conta, producao,
     tipos::{Dia, Hora, Lista, Mes, Nome, NomeDoBanco, com_historico, escrita, motivo, traduz},
 };
 
@@ -44,6 +44,9 @@ pub struct Ajuste {
     pub motivo: String,
     por: String,
     em: Hora,
+    /// Nasceu de um pagamento que mudou depois do repasse, ou do saldo de um mês: ninguém o escreveu.
+    #[serde(default)]
+    sozinho: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -149,7 +152,8 @@ async fn mesa(tx: &mut Tx, s: &Sessao, mes: Mes, so: Option<Uuid>) -> Resposta<M
                 select id, profissional_id, procedimento_id, convenio_id, particular, tipo, valor, de, ate \
                 from repasse_regras where $3::uuid is null or profissional_id = $3) r) as regras, \
             (select coalesce(jsonb_agg(jsonb_build_object('profissional_id', a.profissional_id, 'id', a.id, \
-                'valor', a.valor, 'motivo', a.motivo, 'por', u.nome, 'em', a.criado_em) order by a.criado_em, a.id), '[]') \
+                'valor', a.valor, 'motivo', a.motivo, 'por', u.nome, 'em', a.criado_em, \
+                'sozinho', num_nonnulls(a.producao_id, a.fechamento_id) > 0) order by a.criado_em, a.id), '[]') \
              from repasse_ajustes a join usuarios u on u.id = a.criado_por \
              where a.mes = $2 and a.desfeito_em is null and ($3::uuid is null or a.profissional_id = $3)) as ajustes, \
             (select coalesce(jsonb_agg(to_jsonb(v) order by v.em), '[]') from ( \
@@ -182,7 +186,7 @@ macro_rules! feito_fechou {
 async fn linhas_do_mes(tx: &mut Tx, mes: Mes, so: Option<Uuid>) -> Resposta<Vec<Linha>> {
     Ok(sqlx::query_as(concat!(
         "select p.id, p.profissional_id, p.procedimento_id, p.convenio_id, p.dia, p.mes, p.mes_feito, p.valor, \
-            p.desconto, p.taxa, p.situacao, p.parte_de is not null as em_parte,",
+            p.desconto, p.taxa, p.situacao, p.parte_de is not null as em_parte, p.devolvida_em is not null as devolvida,",
         feito_fechou!(),
         "from producao p where",
         do_mes!(),
@@ -486,7 +490,7 @@ pub async fn le_linhas(
     let sql = if fechado {
         concat!(
             "select l.producao_id as id, p.profissional_id, p.procedimento_id, p.convenio_id, l.dia, f.mes, \
-               f.mes as mes_feito, true as feito_fechou, l.valor, l.desconto, l.taxa, l.situacao, p.parte_de is not null as em_parte, l.regra_id, l.repasse, l.retido,",
+               f.mes as mes_feito, true as feito_fechou, l.valor, l.desconto, l.taxa, l.situacao, p.parte_de is not null as em_parte, false as devolvida, l.regra_id, l.repasse, l.retido,",
             nomes!(),
             "from repasse_fechamentos f join repasse_linhas l on l.fechamento_id = f.id join producao p on p.id = l.producao_id",
             junta!(),
@@ -498,7 +502,7 @@ pub async fn le_linhas(
     } else {
         concat!(
             "select p.id, p.profissional_id, p.procedimento_id, p.convenio_id, p.dia, p.mes, p.mes_feito, \
-               p.valor, p.desconto, p.taxa, p.situacao, p.parte_de is not null as em_parte, null::uuid as regra_id, null::bigint as repasse, \
+               p.valor, p.desconto, p.taxa, p.situacao, p.parte_de is not null as em_parte, p.devolvida_em is not null as devolvida, null::uuid as regra_id, null::bigint as repasse, \
                null::bigint as retido,",
             feito_fechou!(),
             ",",
@@ -878,6 +882,7 @@ pub async fn reabre(
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
+    producao::reabriu(&mut tx, &s, &ids, &format!("Mês reaberto: {porque}")).await?;
     let mut mesa = mesa(&mut tx, &s, r.mes, None).await?;
     let linhas = linhas_do_mes(&mut tx, r.mes, None).await?;
     let reabertos = std::mem::take(&mut mesa.reabertos.0);

@@ -1053,3 +1053,45 @@ async fn rascunho_nao_pergunta_e_o_vizinho_segue_com_volta(dono: PgPool) {
     assert_eq!((c, &p["refeicoes"][0]["nome"]), (NADA, &json!("Almoço")));
     assert_eq!(k.custo("DELETE", &plano, Value::Null).await.1, PASSO);
 }
+
+/// A alergia que veio da planilha numa coluna que ninguém reconheceu, guardada fechada por quem não lê prontuário, segura a
+/// receita do mesmo jeito: o que se lê é o texto com o nome da coluna junto.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn alergia_de_coluna_estranha_segura_a_receita(dono: PgPool) {
+    let c = Casa::nova(dono).await;
+    let csv = "Nome;Nascimento;Empolou com\nHilda Prado;01/02/1950;dipirona\n";
+    let rota = format!("{V}/importacoes/enviar?tipo=pacientes&nome=lista.csv");
+    let (st, _, v) = c.b.pede_arquivo(0, Cargo::Gerencia, "POST", &rota, csv.as_bytes().to_vec()).await;
+    let mut v: Value = serde_json::from_slice(&v).unwrap();
+    assert!(st.is_success() && v["colunas"][2]["pergunta"] == true, "{v}");
+    assert!(!v.to_string().contains("dipirona"), "a gerência sem prontuário não lê: {v}");
+    let um = format!("/importacoes/{}", v["id"].as_str().unwrap());
+    for (passo, corpo, chega) in
+        [("conferir", json!({}), "conferida"), ("confirmar", json!({ "guardar": true }), "pronta")]
+    {
+        let mut corpo = corpo;
+        corpo["versao"] = v["versao"].clone();
+        c.certo(Cargo::Gerencia, "POST", &format!("{um}/{passo}"), corpo).await;
+        while v["situacao"] != chega {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            v = c.certo(Cargo::Gerencia, "GET", &um, Value::Null).await;
+        }
+    }
+    let p: Uuid = sqlx::query_scalar("select id from pacientes where nome = 'Hilda Prado'")
+        .fetch_one(&c.b.dono)
+        .await
+        .unwrap();
+    let med = novo_id();
+    sqlx::query("insert into medicamentos (id, nome, busca, unidade, tipo, substancias) values ($1, 'Paracetamol 500 mg', 'paracetamol 500 mg', 'comprimido', 'simples', '{paracetamol}')")
+        .bind(med)
+        .execute(&c.b.dono)
+        .await
+        .unwrap();
+    let e = json!({ "paciente_id": p, "itens": [{ "medicamento_id": med, "dose": 1, "vezes": 3, "dias": 5, "quantidade": 15 }] });
+    let r = c.certo(Cargo::Profissional, "POST", "/receitas", e).await;
+    let rota = format!("{V}/receitas/{}/assinar", r["id"].as_str().unwrap());
+    let corpo = json!({ "versao": r["versao"], "pin": PIN });
+    let (st, v) = c.b.pede(0, Cargo::Profissional, "POST", &rota, Some(corpo)).await;
+    assert_eq!(st, StatusCode::CONFLICT, "{v}");
+    assert!(v.to_string().to_lowercase().contains("dipirona"), "{v}");
+}

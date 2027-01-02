@@ -7,7 +7,7 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::{
@@ -17,7 +17,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use sha2::{Digest as _, Sha256};
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
 
 use crate::{App, Erro, Resposta, diario::minuto_de_agora, senha::Filas};
@@ -25,6 +25,8 @@ use crate::{App, Erro, Resposta, diario::minuto_de_agora, senha::Filas};
 const ESPERA: Duration = Duration::from_millis(500);
 /// Nenhuma rota comum demora isto. Passou, solta a vaga e a transação.
 const PRAZO: Duration = Duration::from_secs(10);
+/// O pedido inteiro, contando o que esperou de outra empresa em [`la_fora`]. A tela desiste em 60 segundos.
+const PRAZO_COM_FORA: Duration = Duration::from_secs(55);
 
 /// Quantos pedidos de uma clínica só correm juntos em cada servidor: três de cada cinco conexões com o banco. Menos do que
 /// todas, sempre, porque a que sobra é das vizinhas. Com vinte conexões são doze, e uma equipe inteira usando não chega lá.
@@ -39,7 +41,7 @@ fn pesados(conexoes: u32) -> usize {
 const VEZ: Duration = Duration::from_secs(3);
 /// O que lê um período inteiro ou monta arquivo. Rota nova que faça isso entra aqui, pelo começo do caminho, e quem cobra é
 /// `quem_le_muito_espera_a_vez`, em `silvea/src/muros/peso.rs`, que pede cada rota a uma clínica de um ano e conta o que ela leu.
-const LE_MUITO: [&str; 21] = [
+const LE_MUITO: [&str; 22] = [
     "/relatorios",
     "/repasses",
     "/retorno",
@@ -61,12 +63,13 @@ const LE_MUITO: [&str; 21] = [
     "/receita-saude",
     "/pacientes/{id}/recibo-anual",
     "/repetidos",
+    "/rdo",
 ];
 
 /// As vagas de uma clínica, contadas pelo endereço por onde o pedido chegou: quem é a pessoa só se sabe depois.
 struct DaClinica {
-    todas: Semaphore,
-    pesadas: Semaphore,
+    todas: Arc<Semaphore>,
+    pesadas: Arc<Semaphore>,
 }
 
 /// A vez de um pedido na clínica dele. Ao sair o último, a conta da clínica some da memória.
@@ -114,8 +117,8 @@ impl Limites {
         let mut m = self.clinicas.lock().unwrap_or_else(PoisonError::into_inner);
         let nova = || {
             Arc::new(DaClinica {
-                todas: Semaphore::new(da_clinica(self.conexoes)),
-                pesadas: Semaphore::new(pesados(self.conexoes)),
+                todas: Arc::new(Semaphore::new(da_clinica(self.conexoes))),
+                pesadas: Arc::new(Semaphore::new(pesados(self.conexoes))),
             })
         };
         let casa = Arc::clone(m.entry(onde.to_owned()).or_insert_with(nova));
@@ -159,16 +162,116 @@ pub async fn admite(
     let na_casa = async {
         let Some(v) = &vez else { return Some(None) };
         // A pesada primeiro: quem espera por ela não pode segurar a vaga de quem só abre a agenda.
-        let p = if pesado { Some(v.casa.pesadas.acquire().await.ok()?) } else { None };
-        Some(Some((p, v.casa.todas.acquire().await.ok()?)))
+        let p = if pesado { Some(Arc::clone(&v.casa.pesadas).acquire_owned().await.ok()?) } else { None };
+        Some(Some((p, Arc::clone(&v.casa.todas).acquire_owned().await.ok()?)))
     };
-    let Ok(Some(_dela)) = tokio::time::timeout(VEZ, na_casa).await else {
+    let Ok(Some(dela)) = tokio::time::timeout(VEZ, na_casa).await else {
         return muito_junto(pesado).into_response();
     };
-    let Ok(Ok(_vaga)) = tokio::time::timeout(ESPERA, app.limites.vagas.acquire()).await else {
+    let Ok(Ok(vaga)) = tokio::time::timeout(ESPERA, Arc::clone(&app.limites.vagas).acquire_owned()).await
+    else {
         return Erro::Cheio.into_response();
     };
-    tokio::time::timeout(PRAZO, segue.run(pedido)).await.unwrap_or_else(|_| Erro::Cheio.into_response())
+    let (_pesada, da_casa) = dela.unzip();
+    let lugar = Arc::new(Lugar {
+        casa: vez.as_ref().map(|v| Arc::clone(&v.casa.todas)),
+        geral: Arc::clone(&app.limites.vagas),
+        comeco: Instant::now(),
+        agora: Mutex::new(Agora { vagas: (da_casa, Some(vaga)), fora: Duration::ZERO, saiu: None }),
+    });
+    tokio::select! {
+        r = LUGAR.scope(Arc::clone(&lugar), segue.run(pedido)) => r,
+        () = lugar.acaba() => Erro::Cheio.into_response(),
+    }
+}
+
+/// O lugar de um pedido que está correndo, e quanto dele ainda é tempo nosso.
+struct Lugar {
+    casa: Option<Arc<Semaphore>>,
+    geral: Arc<Semaphore>,
+    comeco: Instant,
+    agora: Mutex<Agora>,
+}
+type Vagas = (Option<OwnedSemaphorePermit>, Option<OwnedSemaphorePermit>);
+struct Agora {
+    vagas: Vagas,
+    /// O que já esperou de fora, sem contar a espera de agora.
+    fora: Duration,
+    saiu: Option<Instant>,
+}
+
+tokio::task_local! {
+    static LUGAR: Arc<Lugar>;
+}
+
+impl Lugar {
+    fn agora(&self) -> std::sync::MutexGuard<'_, Agora> {
+        self.agora.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    /// Espera o prazo acabar. O tempo de fora não conta nele, só no do pedido inteiro.
+    async fn acaba(&self) {
+        loop {
+            let (usou, fora) = {
+                let a = self.agora();
+                let fora = a.fora + a.saiu.map_or(Duration::ZERO, |s| s.elapsed());
+                (self.comeco.elapsed().saturating_sub(fora), a.saiu.is_some())
+            };
+            let falta = PRAZO.saturating_sub(usou).min(PRAZO_COM_FORA.saturating_sub(self.comeco.elapsed()));
+            if falta.is_zero() {
+                return;
+            }
+            // Com o relógio parado, a mesma conta daria a mesma sobra: olha de novo daqui a pouco.
+            tokio::time::sleep(if fora { falta.max(Duration::from_millis(100)) } else { falta }).await;
+        }
+    }
+    async fn volta(&self) {
+        let vagas = async {
+            let casa = match &self.casa {
+                Some(c) => Arc::clone(c).acquire_owned().await.ok(),
+                None => None,
+            };
+            (casa, Arc::clone(&self.geral).acquire_owned().await.ok())
+        };
+        // O outro lado já fez a parte dele: sem vaga a tempo, termina assim mesmo, em vez de jogar fora o que veio.
+        if let Ok(v) = tokio::time::timeout(VEZ, vagas).await {
+            self.agora().vagas = v;
+        }
+    }
+}
+
+/// Enquanto vive, o pedido está lá fora. Solto antes da hora, o relógio também volta a andar.
+struct Fora(Arc<Lugar>);
+impl Fora {
+    fn sai(l: Arc<Lugar>) -> Self {
+        let vagas = {
+            let mut a = l.agora();
+            a.saiu = Some(Instant::now());
+            std::mem::take(&mut a.vagas)
+        };
+        drop(vagas);
+        Self(l)
+    }
+}
+impl Drop for Fora {
+    fn drop(&mut self) {
+        let mut a = self.0.agora();
+        let foi = a.saiu.take().map_or(Duration::ZERO, |s| s.elapsed());
+        a.fora += foi;
+    }
+}
+
+/// Espera outra empresa sem ocupar o lugar de ninguém: devolve a vez da clínica e a do servidor, e o relógio do pedido
+/// para. Chame sem transação aberta, e com prazo próprio, menor que [`PRAZO_COM_FORA`]: é ele que dá a frase certa.
+pub async fn la_fora<T>(espera: impl Future<Output = T>) -> T {
+    // Fora de um pedido, ou já do lado de fora, não há o que devolver.
+    let Some(l) = LUGAR.try_with(Arc::clone).ok().filter(|l| l.agora().saiu.is_none()) else {
+        return espera.await;
+    };
+    let fora = Fora::sai(Arc::clone(&l));
+    let r = espera.await;
+    drop(fora);
+    l.volta().await;
+    r
 }
 
 /// A mesma recusa de sistema cheio, que a tela já sabe esperar e repetir, com outra frase e sem contar como lotação: o
@@ -307,6 +410,42 @@ mod testes {
         let l = Limites::novo(256, 20);
         let v = l.vez("lumiar");
         assert_eq!((v.casa.todas.available_permits(), v.casa.pesadas.available_permits()), (12, 4));
+    }
+
+    fn app_de_teste() -> App {
+        let url = "postgres://ninguem@127.0.0.1:1/nada";
+        let banco = sqlx::postgres::PgPoolOptions::new().connect_lazy(url).unwrap();
+        App::novo(crate::Config { conexoes: 5, ..crate::Config::de_teste(url.into()) }, banco)
+    }
+
+    /// Quem espera outra empresa passa do prazo comum sem ser cortado, e não ocupa a vez de ninguém enquanto isso.
+    #[tokio::test]
+    async fn esperar_de_fora_nao_gasta_prazo_nem_vaga() {
+        use axum::{Router, body::Body, routing::get};
+        use tower::ServiceExt as _;
+        let app = app_de_teste();
+        let cheias = app.limites.livres();
+        let rotas = Router::new()
+            .route("/fora", get(|| la_fora(tokio::time::sleep(PRAZO + Duration::from_secs(1)))))
+            .route("/preso", get(|| tokio::time::sleep(PRAZO * 2)))
+            .route("/agenda", get(|| async {}))
+            .layer(axum::middleware::from_fn_with_state(app.clone(), admite));
+        let pede = |rota: &str| {
+            let p = Request::builder().uri(rota).header("host", "lumiar.localhost").body(Body::empty());
+            let r = rotas.clone().oneshot(p.unwrap());
+            async move { r.await.unwrap().status() }
+        };
+        // Mais do que cabe de uma clínica: se segurassem a vez, a agenda não abria.
+        let fora: Vec<_> = (0..da_clinica(5) + 3).map(|_| tokio::spawn(pede("/fora"))).collect();
+        let preso = tokio::spawn(pede("/preso"));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(app.limites.livres(), cheias - 1, "só o que trabalha aqui ocupa vaga");
+        assert_eq!(pede("/agenda").await, StatusCode::OK);
+        for f in fora {
+            assert_eq!(f.await.unwrap(), StatusCode::OK);
+        }
+        assert_eq!(preso.await.unwrap(), StatusCode::SERVICE_UNAVAILABLE, "o que é nosso continua com prazo");
+        assert_eq!(app.limites.livres(), cheias, "toda vaga voltou");
     }
 
     /// Uma clínica que pede relatório demais espera por si mesma. A agenda dela e os relatórios da vizinha andam.

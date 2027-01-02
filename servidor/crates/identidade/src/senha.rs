@@ -102,6 +102,14 @@ pub async fn senha(
     let atual = exige_senha(&app, &s, c.atual).await?;
     let nova = senha::embaralha(c.nova).await?;
     let mut tx = app.tx(&s).await?;
+    // A senha com que a conta nasceu: trocá-la é o primeiro acesso. A que alguém deu depois continua avisando.
+    let estreia: bool = sqlx::query_scalar(
+        "select exists (select from senhas_provisorias p join usuarios u on u.clinica_id = p.clinica_id and u.id = p.usuario_id \
+         where u.id = $1 and p.dada_em = u.criado_em)",
+    )
+    .bind(s.usuario)
+    .fetch_one(&mut *tx)
+    .await?;
     // Se a senha mudou enquanto a conta corria, esta troca não vale: quem trocou primeiro ganha.
     let n = sqlx::query(
         "with zera as (delete from entradas where chave = $4), \
@@ -122,7 +130,9 @@ pub async fn senha(
         return Err(Erro::VersaoAntiga);
     }
     auditoria::registra(&mut tx, &s, "trocou_senha", "usuario", Some(s.usuario), None).await?;
-    avisa_da_conta(&mut tx, s.usuario, "senha_trocada").await?;
+    if !estreia {
+        avisa_da_conta(&mut tx, s.usuario, "senha_trocada").await?;
+    }
     publica(&mut tx, s.clinica.id, "sessao", s.usuario, 0).await?;
     tx.commit().await?;
     app.esquece_pessoa(s.clinica.id, s.usuario).await;

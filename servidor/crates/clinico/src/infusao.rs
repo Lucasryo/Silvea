@@ -26,9 +26,10 @@ use crate::{
     atendimentos::id_repetido,
     avisos::{self, Alergia, Aviso, Certeza, Ciente, Tipo, Uso, alergias_de, negou_em, usos_de},
     catalogo::Catalogo,
-    dentro, leitura,
+    dentro, eletrolito, leitura,
     pacientes::{Pagina, cursor, le_cursor},
     papel::Partes,
+    passado::Passado,
     receitas::Regra,
     resumo::{self, Dono},
     texto::{aceita, palavras},
@@ -123,6 +124,13 @@ fn arruma(itens: &mut [Item], c: &Catalogo) -> Resposta<()> {
         }
         if let Some(id) = i.medicamento_id {
             let Some(r) = c.acha(id) else { return recusa("o medicamento") };
+            // Comprimido, adesivo e gota não entram em folha de veia, por mais que o nome seja o mesmo.
+            if i.via == Via::Ev && !crate::texto::limpa(&r.nome).contains("injetavel") {
+                return Err(Erro::invalido(
+                    "nao_injetavel",
+                    format!("Item {}: {} não é injetável. Escolha a apresentação injetável.", n + 1, r.nome),
+                ));
+            }
             r.nome.clone_into(&mut i.medicamento);
         }
         for (t, max, oque) in [
@@ -244,11 +252,6 @@ const MAXIMO_DO_DIA: &[(&str, f64)] = &[
     ("tramadol", 400.0), ("ondansetrona", 32.0), ("metoclopramida", 30.0), ("omeprazol", 200.0), ("pantoprazol", 160.0),
     ("ferrico", 1000.0), ("ferrica", 1000.0), ("zoledronico", 5.0), ("pamidronato", 90.0),
 ];
-/// Potássio na veia corre devagar: a bula do cloreto de potássio injetável manda diluir e não passar de 10 mEq por hora,
-/// e uma ampola de 10 mL tem de 13 a 25 mEq. Menos de uma hora, ou sem diluente, não passa sem o porquê escrito. Fontes: a
-/// bula e a lista de medicamentos potencialmente perigosos do ISMP Brasil. Pede leitura de profissional.
-const MINUTOS_DO_POTASSIO: i32 = 60;
-
 /// O que mata por conta: potássio rápido ou puro, e a dose muitas vezes acima da bula.
 fn perigos(itens: &[Item], receita: &[avisos::Item], c: &Catalogo) -> Vec<Aviso> {
     let mut v = vec![];
@@ -258,26 +261,38 @@ fn perigos(itens: &[Item], receita: &[avisos::Item], c: &Catalogo) -> Vec<Aviso>
     };
     for (n, (i, r)) in itens.iter().zip(receita).enumerate() {
         let nome = palavras(&i.medicamento);
-        let potassio = nome.iter().any(|w| w == "kcl")
-            || (nome.iter().any(|w| w == "potassio")
-                && nome.iter().any(|w| w.starts_with("cloreto") || w.starts_with("fosfato")));
-        if potassio && i.via == Via::Ev {
-            let rapido = i.minutos.filter(|m| *m < MINUTOS_DO_POTASSIO);
-            if let Some(m) = rapido {
-                let texto = format!("{}: potássio na veia em {m} min pode parar o coração.", i.medicamento);
-                avisa(n, format!("potassio:{}:{m}", i.id), texto, true);
+        if i.via == Via::Ev {
+            // O eletrólito pode estar em qualquer campo: no nome, na dose, no diluente ou na observação.
+            // O nome traz a concentração e a dose traz o volume: os dois se leem juntos.
+            let campos = [format!("{} {}", i.medicamento, i.dose), i.diluente.clone(), i.observacao.clone()];
+            let mut achados: Vec<eletrolito::Achado> = vec![];
+            for t in &campos {
+                for a in eletrolito::no_texto(t) {
+                    if !achados.iter().any(|x| eletrolito::mesmo_sal(x, &a)) {
+                        achados.push(a);
+                    }
+                }
             }
-            if i.diluente.is_empty() {
-                let texto = format!(
-                    "{}: potássio na veia nunca vai sem diluir, e aqui falta o diluente.",
-                    i.medicamento
-                );
-                avisa(n, format!("potassio:{}:puro", i.id), texto, true);
+            for a in &achados {
+                let (texto, trava) = eletrolito::confere(a, i.volume_ml, i.minutos);
+                if trava {
+                    // O nome do aviso na tela vem do começo do id: "potassio" só quando é potássio mesmo.
+                    let q = if eletrolito::e_potassio(a) { "potassio" } else { "maximo" };
+                    avisa(n, format!("{q}:{}:{}", i.id, eletrolito::chave(a)), texto, true);
+                }
+                if eletrolito::e_potassio(a) && i.diluente.is_empty() {
+                    let texto = format!(
+                        "{}: potássio na veia nunca vai sem diluir, e aqui falta o diluente.",
+                        i.medicamento
+                    );
+                    avisa(n, format!("potassio:{}:puro", i.id), texto, true);
+                }
             }
         }
         let leva = avisos::leva_de(r, c);
         let maximo = MAXIMO_DO_DIA.iter().find(|(m, _)| leva.contains(*m) || nome.iter().any(|w| w == m));
-        if let Some((dita, (_, maior))) = avisos::forca(&i.dose).zip(maximo)
+        let dita = avisos::forca(&i.dose);
+        if let Some((dita, (_, maior))) = dita.zip(maximo)
             && dita > *maior
         {
             let texto = format!(
@@ -285,6 +300,31 @@ fn perigos(itens: &[Item], receita: &[avisos::Item], c: &Catalogo) -> Vec<Aviso>
                 i.medicamento, i.dose
             );
             avisa(n, format!("maximo:{}:{dita}", i.id), texto, dita > maior * 2.0);
+        }
+        if i.via == Via::Ev && !i.dose.is_empty() {
+            // "10 ampolas" não é dose: cada fábrica enche a sua, e sem mg ninguém confere nada.
+            let em_ampolas = palavras(&i.dose)
+                .iter()
+                .any(|w| w.starts_with("ampola") || w.starts_with("amp") || w.starts_with("frasco"));
+            if em_ampolas && dita.is_none() {
+                let texto = format!(
+                    "{}: está escrito {}, e eu não sei quanto vem na ampola. Escreva a dose com a unidade, ou diga por escrito que confere.",
+                    i.medicamento, i.dose
+                );
+                avisa(n, format!("maximo:{}:ampolas", i.id), texto, true);
+            } else if maximo.is_none() {
+                // Fora da lista de máximos não existe "nenhum aviso": a Silvea diz que não tem com o que comparar.
+                let controlado = i
+                    .medicamento_id
+                    .and_then(|id| c.acha(id))
+                    .is_some_and(|r| r.tipo == crate::catalogo::Folha::Controlado);
+                let texto = format!(
+                    "{}: sem limite conferido para este remédio. Confira a dose na bula{}.",
+                    i.medicamento,
+                    if controlado { ", e diga por escrito que confere" } else { "" }
+                );
+                avisa(n, format!("maximo:{}:sem_limite", i.id), texto, controlado);
+            }
         }
     }
     v
@@ -768,6 +808,7 @@ pub async fn assina(
 fn confere(
     l: &Linha,
     regra: &Regra,
+    passado: &Passado,
     profissional: Uuid,
     versao: i32,
     cientes: &[Ciente],
@@ -792,6 +833,13 @@ fn confere(
         };
         return Err(Erro::invalido("falta_completar", m));
     }
+    let nome =
+        l.paciente["nome_social"].as_str().filter(|n| !n.is_empty()).or_else(|| l.paciente["nome"].as_str());
+    if let Some(e) =
+        passado.trava(nome.and_then(|n| n.split_whitespace().next()).unwrap_or("quem está na ficha"))
+    {
+        return Err(e);
+    }
     let mut vistos = l.avisos(regra);
     avisos::confere(&mut vistos, cientes)?;
     Ok(vistos)
@@ -812,7 +860,9 @@ pub async fn assina_com(
     let regra = Regra::nova(app, s).await?;
     let mut tx = app.tx(s).await?;
     let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
-    confere(&l, &regra, profissional, versao, cientes)?;
+    let outra = nucleo::areas::de_outra(&mut tx, s).await?;
+    let passado = Passado::le(&mut tx, s, &regra.catalogo, l.paciente_id, None, &outra).await?;
+    confere(&l, &regra, &passado, profissional, versao, cientes)?;
     nucleo::areas::exige_registro(&mut tx, profissional).await?;
     let partes = Partes::busca(&mut tx, app, s, l.paciente_id, profissional).await?;
     tx.commit().await?;
@@ -839,7 +889,8 @@ pub async fn assina_com(
     .execute(&mut *tx)
     .await?;
     let l = busca(&mut tx, s, id).await?.ok_or(Erro::NaoEncontrado)?;
-    let vistos = confere(&l, &regra, profissional, versao, cientes)?;
+    let passado = Passado::le(&mut tx, s, &regra.catalogo, l.paciente_id, None, &outra).await?;
+    let vistos = confere(&l, &regra, &passado, profissional, versao, cientes)?;
     let json = |r: Result<Value, serde_json::Error>| r.map_err(|e| Erro::Interno(e.to_string()));
     let (itens, avisos) = (json(serde_json::to_value(&l.itens.0))?, json(serde_json::to_value(&vistos))?);
     let dono = Dono { clinica: s.clinica.id, id, paciente: l.paciente_id, profissional, quando };
@@ -1421,7 +1472,9 @@ mod testes {
         let soro = "Soro fisiológico 0,9%";
         assert!(trava("", i("Cloreto de potássio 19,1%", "10 ml", soro, 1)));
         assert!(trava("", i("KCl 19,1%", "10 ml", "", 120)));
-        assert!(!trava("", i("Cloreto de potássio 19,1%", "10 ml", soro, 240)));
+        // Dez mL de 19,1% em 100 mL de soro são 256 mEq por litro: devagar não conserta a concentração.
+        assert!(trava("", i("Cloreto de potássio 19,1%", "10 ml", soro, 240)));
+        assert!(!trava("", i("Cloreto de potássio 19,1%", "1 ml", soro, 240)));
         assert!(trava("", i("Ceftriaxona", "100 g", soro, 30)));
         assert!(!trava("", i("Ceftriaxona", "2 g", soro, 30)));
         assert!(trava("ferro", i("Noripurum", "100 mg", soro, 30)));

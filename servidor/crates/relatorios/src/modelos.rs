@@ -489,8 +489,9 @@ pub const MODELOS: &[Modelo] = &[
                from p join producao d on d.situacao = 'recebido' and d.recebido_em between p.de and p.ate \
                  and (p.prof is null or d.profissional_id = p.prof) \
                join procedimentos q on q.id = d.procedimento_id \
-               left join lateral (select sum(l.repasse) as repasse from repasse_linhas l \
-                 join repasse_fechamentos f on f.id = l.fechamento_id and f.reaberto_em is null where l.producao_id = d.id) r on true \
+               left join lateral (select sum(x.repasse) as repasse from (select l.repasse from repasse_linhas l \
+                   join repasse_fechamentos f on f.id = l.fechamento_id and f.reaberto_em is null where l.producao_id = d.id \
+                 union all select a.valor from repasse_ajustes a where a.producao_id = d.id and a.desfeito_em is null) x) r on true \
                left join voltou_depois_do_repasse() z on z.producao_id = d.id \
                left join compromissos s on s.id = d.compromisso_id and s.terminou_em > s.comecou_em \
                  and not exists (select 1 from producao o where o.compromisso_id = s.id and coalesce(o.parte_de, o.id) <> coalesce(d.parte_de, d.id) and o.situacao <> 'cancelado') \

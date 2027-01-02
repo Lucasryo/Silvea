@@ -13,7 +13,9 @@ use nucleo::{
     banco::Tx,
     clinica::DoEndereco,
     erro::Corpo,
-    eventos, novo_id,
+    eventos,
+    limites::la_fora,
+    novo_id,
     saida::Url,
     seguro,
     sessao::{Quem, novo_token, resume},
@@ -285,7 +287,7 @@ async fn recebe(app: &App, s: &Sessao, h: &HeaderMap, q: &HashMap<String, String
     };
     let verifica = app.cofre()?.abre(&assunto(s, "verifica"), &p.verifica)?;
     let verifica = String::from_utf8(verifica).map_err(|_| Erro::Interno("prova da nuvem".into()))?;
-    let foi = l.troca(app, codigo, &verifica, &volta_em(app, h), &cpf).await;
+    let foi = la_fora(l.troca(app, codigo, &verifica, &volta_em(app, h), &cpf)).await;
     anota(app, s.clinica.id, l.qual, foi.as_ref().err().copied()).await;
     let passe = foi.map_err(|t| recado(l.qual, t))?.map_err(|_| outra_pessoa())?;
     match Box::pin(guarda(app, s, &l, &passe, p.horas, &cpf)).await {
@@ -294,7 +296,7 @@ async fn recebe(app: &App, s: &Sessao, h: &HeaderMap, q: &HashMap<String, String
             l.qual.nome
         )),
         Err(e) => {
-            l.solta(app, &passe.texto).await;
+            la_fora(l.solta(app, &passe.texto)).await;
             Err(e)
         }
     }
@@ -347,7 +349,11 @@ fn escolhe(l: Vec<Achado>, cpf: &str) -> Resposta<Escolhido> {
 
 /// Confere o certificado e guarda a autorização. Devolve até que horas vale, na hora da clínica.
 async fn guarda(app: &App, s: &Sessao, l: &Ligado, passe: &Passe, horas: i16, cpf: &str) -> Resposta<String> {
-    let achados = l.certificados(app, &passe.texto).await.map_err(|t| recado(l.qual, t))?;
+    let achados = la_fora(l.certificados(app, &passe.texto)).await;
+    if let Err(t) = achados {
+        anota(app, s.clinica.id, l.qual, Some(t)).await;
+    }
+    let achados = achados.map_err(|t| recado(l.qual, t))?;
     let e = escolhe(achados, cpf)?;
     revogado::confere(app, &e.cadeia).await?;
     let fechado = app.cofre()?.fecha(&assunto(s, "passe"), passe.texto.as_bytes())?;

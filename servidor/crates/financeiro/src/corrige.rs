@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
-    caixa::{Lancamento, confere_forma, le},
+    caixa::{Lancamento, confere_forma, le, sem_recuperado},
     dinheiro::TETO,
     producao,
     tipos::{com_historico, escrita, motivo, traduz},
@@ -106,6 +106,19 @@ pub async fn devolve(
     com_pin(&app, &s, d.pin, "Mexer em dinheiro que já entrou pede o PIN.").await?;
     let mut tx = app.tx(&s).await?;
     prende(&mut tx, id, d.versao).await?;
+    if sqlx::query_scalar("select exists (select 1 from glosas where lancamento_id = $1 and origem_id is not null and situacao = 'recuperada')")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?
+    {
+        return Err(Erro::conflito(
+            "tem_recuperado",
+            "Este dinheiro é de uma recusa recuperada do convênio. Cancele o pagamento, e a recusa volta para a fila.",
+        ));
+    }
+    if valor == l.valor - l.devolvido {
+        sem_recuperado(&mut tx, l.parte_de.unwrap_or(id)).await?;
+    }
     escrita(
         concat!(
             "with o as (select * from lancamentos where id = $3), \
@@ -132,7 +145,7 @@ pub async fn devolve(
     .map_err(|e| traduz(e.into()))?;
     let raiz = l.parte_de.unwrap_or(id);
     let feitos = producao::da_pessoa(&mut tx, raiz).await?;
-    producao::acerta(&mut tx, &s, raiz, Some(nova), false, &porque).await?;
+    producao::acerta(&mut tx, &s, raiz, Some(nova), false, &format!("Pagamento devolvido: {porque}")).await?;
     producao::devolvidos(&mut tx, &s.clinica.fuso, &feitos).await?;
     let pagamento = le(&mut tx, &s.clinica.fuso, id).await?;
     let devolucao = le(&mut tx, &s.clinica.fuso, nova).await?;

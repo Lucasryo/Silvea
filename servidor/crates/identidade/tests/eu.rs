@@ -425,6 +425,39 @@ async fn eu_diz_o_que_falta_para_assinar(dono: PgPool) {
         (u["tem_pin"].clone(), u["tem_conselho"].clone())
     };
     assert_eq!(falta(Cargo::Recepcao).await, (json!(true), Value::Null), "quem não atende não tem conselho");
+    // Foi convidada para atender e ainda não tem ficha: é o registro que falta. Com a ficha desligada, não se pede nada.
+    let convidada = b.casas[0].pessoas[&Cargo::Enfermagem].id;
+    assert_eq!(falta(Cargo::Enfermagem).await.1, Value::Null, "a enfermagem trabalha sem agenda");
+    sqlx::query("update usuarios set cargo = 'Profissional' where id = $1")
+        .bind(convidada)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    b.app.esquece_pessoa(b.casas[0].id, convidada).await;
+    assert_eq!(falta(Cargo::Enfermagem).await.1, json!(false));
+    let de_quem = async || {
+        let l = b.pede(0, Cargo::Gerencia, "GET", "/equipe", None).await.1;
+        l["itens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p["falta_registro"] == true)
+            .map(|p| p["id"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(de_quem().await, [json!(convidada)], "quem convidou também vê");
+    sqlx::query("insert into profissionais (clinica_id, id, usuario_id, nome, curto, ativo) values ($1, gen_random_uuid(), $2, 'Dra. Sônia', 'Dra. Sônia', false)")
+        .bind(b.casas[0].id)
+        .bind(convidada)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    assert!(de_quem().await.is_empty());
+    sqlx::query("delete from profissionais where usuario_id = $1")
+        .bind(convidada)
+        .execute(&b.dono)
+        .await
+        .unwrap();
     sqlx::query("update profissionais set conselho = null").execute(&b.dono).await.unwrap();
     sqlx::query("update usuarios set pin_hash = null").execute(&b.dono).await.unwrap();
     assert_eq!(falta(Cargo::Profissional).await, (json!(false), json!(false)));
@@ -438,6 +471,7 @@ async fn eu_diz_o_que_falta_para_assinar(dono: PgPool) {
         .await
         .unwrap();
     assert_eq!(falta(Cargo::Profissional).await.1, Value::Null);
+    assert_eq!(falta(Cargo::Enfermagem).await.1, Value::Null);
 }
 
 /// O sistema se monta pela profissão de quem entrou, dentro do que a Silvea deu à clínica.

@@ -1,5 +1,7 @@
 //! Atendimento: abrir, ler, salvar o rascunho, encerrar e emendar.
 
+use std::sync::Arc;
+
 use assinatura::{Caneta, papeis};
 use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
@@ -17,10 +19,14 @@ use uuid::Uuid;
 
 use crate::{
     avisos::{Item, marca_desconhecidas},
-    catalogo, jeito, leitura,
+    catalogo::{self, Catalogo},
+    jeito, leitura,
     papel::Registro,
+    passado::{Escrita, Negou, Passado},
+    receitas,
     resumo::{self, Dono},
     texto::{aceita, aceita_json, tem_texto},
+    trechos,
 };
 
 const TEXTO_MAX: usize = 50_000;
@@ -34,6 +40,11 @@ pub struct Atendimento {
     alergia_perguntada: Option<Value>,
     /// O que a pessoa contou pelo celular e ainda não está na ficha.
     alergias_contadas: Value,
+    /// O que outro texto da pessoa diz e não está na ficha, e o dia em que um texto disse que não há nenhuma.
+    #[sqlx(skip)]
+    alergias_escritas: Vec<Escrita>,
+    #[sqlx(skip)]
+    alergia_negada_no_texto: Option<Negou>,
     profissional: Value,
     compromisso_id: Option<Uuid>,
     texto: String,
@@ -91,8 +102,18 @@ macro_rules! tela {
 impl Atendimento {
     /// A alergia que a Silvea não reconhece volta marcada, para a tela pedir que a pessoa confira. A receita
     /// leva a frase do papel.
-    async fn arruma(&mut self, app: &App, s: &Sessao) -> Resposta<()> {
-        marca_desconhecidas(&mut self.alergias, &*catalogo::do_banco(app, s).await?);
+    async fn arruma(
+        &mut self,
+        tx: &mut Tx,
+        s: &Sessao,
+        c: &Arc<Catalogo>,
+        outra: &areas::DeOutra,
+    ) -> Resposta<()> {
+        let paciente =
+            (self.paciente["id"].as_str().and_then(|p| p.parse().ok())).ok_or(Erro::NaoEncontrado)?;
+        let p = Passado::le(tx, s, c, paciente, Some(self.id), outra).await?;
+        (self.alergias_escritas, self.alergia_negada_no_texto) = (p.escritas, p.nega);
+        marca_desconhecidas(&mut self.alergias, c);
         for r in self.receitas.as_array_mut().into_iter().flatten().filter(|r| r["cuidado"] != true) {
             crate::papel::frases_de(&mut r["itens"], false);
         }
@@ -107,6 +128,7 @@ pub async fn le(
 ) -> Resposta<Json<Atendimento>> {
     s.exige(Permissao::VerProntuario)?;
     let leitura = leitura::comeca(&s, id).await;
+    let c = catalogo::do_banco(&app, &s).await?;
     let mut tx = app.tx(&s).await?;
     let outra = areas::de_outra(&mut tx, &s).await?;
     let mut a =
@@ -114,12 +136,12 @@ pub async fn le(
             .bind(id)
             .bind(leitura.nova)
             .bind(s.usuario)
-            .bind(outra.profissionais)
+            .bind(&outra.profissionais)
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(Erro::NaoEncontrado)?;
+    a.arruma(&mut tx, &s, &c, &outra).await?;
     leitura.fecha(tx).await?;
-    a.arruma(&app, &s).await?;
     Ok(Json(a))
 }
 
@@ -141,6 +163,7 @@ pub async fn abre(
     s.exige(Permissao::EditarProntuario)?;
     let profissional = s.exige_profissional()?;
     let id = e.id.unwrap_or_else(novo_id);
+    let catalogo = catalogo::do_banco(&app, &s).await?;
     let mut tx = app.tx(&s).await?;
     let compromisso = match (e.compromisso_id, e.paciente_id) {
         (None, Some(p)) => o_de_hoje(&mut tx, &s, p, profissional).await?,
@@ -181,8 +204,9 @@ pub async fn abre(
         }
         _ => return Err(Erro::invalido("pedido_invalido", "Diga o horário ou o paciente.")),
     };
+    let outra = areas::de_outra(&mut tx, &s).await?;
+    a.arruma(&mut tx, &s, &catalogo, &outra).await?;
     tx.commit().await?;
-    a.arruma(&app, &s).await?;
     Ok((if abriu { StatusCode::CREATED } else { StatusCode::OK }, Json(a)))
 }
 
@@ -706,6 +730,24 @@ async fn receitas_do_texto(tx: &mut Tx, id: Uuid, texto: &str, vistas: bool) -> 
     Ok(())
 }
 
+/// O pedaço do texto que fala de remédio precisa de resposta antes de trancar. Só para quem receita remédio.
+async fn trechos_respondidos(
+    tx: &mut Tx,
+    s: &Sessao,
+    c: &Catalogo,
+    id: Uuid,
+    profissional: Uuid,
+) -> Resposta<()> {
+    if !s.permissoes.tem(Permissao::Prescrever) {
+        return Ok(());
+    }
+    match receitas::prescreve_cuidado(tx, profissional).await {
+        Ok(false) => trechos::confere(tx, id, c).await,
+        Ok(true) | Err(Erro::Conflito { .. }) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
 pub async fn encerra(
     State(app): State<App>,
     Quem(s): Quem,
@@ -716,11 +758,13 @@ pub async fn encerra(
     let profissional = s.exige_profissional()?;
     app.exige_pin(&s, &e.pin).await?;
     let mut caneta = Caneta::da_pessoa(&app, &s, &e.pin).await?;
+    let catalogo = catalogo::do_banco(&app, &s).await?;
     // Com certificado, o papel se desenha e se assina sem transação aberta. Depois tudo se confere de novo, travado.
     let mut pronto = None;
     if caneta.digital() {
         let mut tx = app.tx(&s).await?;
         let a = fechando(&mut tx, id, profissional, e.versao, e.receitas_vistas).await?;
+        trechos_respondidos(&mut tx, &s, &catalogo, id, profissional).await?;
         let registro = Registro::busca(&mut tx, &app, &s, id, false).await?;
         tx.commit().await?;
         let (casa, rascunho) = registro.rascunho(id, &caneta);
@@ -736,6 +780,7 @@ pub async fn encerra(
     }
     let mut tx = app.tx(&s).await?;
     let mut a = fechando(&mut tx, id, profissional, e.versao, e.receitas_vistas).await?;
+    trechos_respondidos(&mut tx, &s, &catalogo, id, profissional).await?;
     if let Some((antes, quando, _)) = &pronto {
         if !a.mesmo_texto(antes) {
             return Err(Erro::VersaoAntiga);

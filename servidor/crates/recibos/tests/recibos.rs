@@ -944,3 +944,27 @@ async fn recibo_avisa_por_email_so_na_clinica_liberada(dono: PgPool) {
     p.recibo(&p.pago(30000, json!({})).await).await;
     assert_eq!(p.quantos(na_fila).await, 1);
 }
+
+/// O rascunho feito antes de a clínica dizer desde quando recebe no CNPJ também se confere ao emitir.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn rascunho_do_que_entrou_no_cpf_nao_sai(dono: PgPool) {
+    let p = Palco::no_dia(dono, true, Some("2026-12-21")).await;
+    p.b.atende(&["medica"]).await;
+    p.configura().await;
+    p.certifica().await;
+    let l = p.pago(10_000, json!({})).await;
+    let n = p.nota(&l).await;
+    let recebe = async |desde: &str| {
+        p.sql(&format!(
+            "update clinica_ficha set recebe = '[{{\"desde\":null,\"cnpj\":null}},{{\"desde\":\"{desde}\",\"cnpj\":\"12345678000195\"}}]' where clinica_id = '{}'",
+            p.b.casas[0].id
+        ))
+        .await;
+    };
+    let (rota, sim) =
+        (format!("/notas/{}/emitir", s(&n["id"])), json!({ "versao": n["versao"], "pin": PIN }));
+    recebe("2026-12-22").await;
+    assert_eq!(p.erro(Cargo::Financeiro, "POST", &rota, sim).await, (409, "entrou_no_cpf".into()));
+    recebe("2026-12-21").await;
+    p.emite(&n).await;
+}

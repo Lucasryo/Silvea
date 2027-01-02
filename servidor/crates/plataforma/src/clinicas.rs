@@ -467,7 +467,10 @@ pub async fn muda(
     let responsavel = m.responsavel.as_deref().map(|r| medido(r, 2, 120, "Responsável")).transpose()?;
 
     // Telefone e e-mail em branco limpam.
-    let telefone = m.telefone.as_deref().map(|t| t.chars().filter(char::is_ascii_digit).collect::<String>());
+    let telefone = m.telefone.as_deref().map(|t| {
+        nucleo::registros::telefone_lido(t)
+            .unwrap_or_else(|| t.chars().filter(char::is_ascii_digit).collect())
+    });
     let email = m.email.as_deref().map(|e| e.trim().to_lowercase());
     if email.as_deref().is_some_and(|e| !e.is_empty() && !parece_email(e)) {
         return Err(Erro::invalido("email_invalido", "Este e-mail não parece certo."));

@@ -924,3 +924,40 @@ async fn a_guia_por_enviar_avisa_antes_de_vencer_e_depois(dono: PgPool) {
     faz("update producao set situacao = 'cancelado' where clinica_id = $1 and $2::uuid is not null and $3::uuid is not null and $4::uuid is not null").await;
     assert_eq!(guias().await, []);
 }
+
+/// Convidou uma médica e o registro ficou para ela: quem cuida da equipe vê o nome, e não "tudo em dia".
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn painel_diz_de_quem_falta_o_registro(dono: PgPool) {
+    use Cargo::{Gerencia, Recepcao};
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    meio_dia(&b).await;
+    let sql = async |q: String| sqlx::raw_sql(sqlx::AssertSqlSafe(q)).execute(&b.dono).await.unwrap();
+    let falta = async |casa, c| {
+        let p = painel(&b, casa, c).await;
+        let l = p["decisoes"].as_array().unwrap().iter().filter(|d| d["tipo"] == "registro");
+        l.map(|d| (d["titulo"].as_str().unwrap().to_owned(), d["acao"]["id"].clone())).collect::<Vec<_>>()
+    };
+    sql("update profissionais set conselho = 'CRM 123456 SP'".into()).await;
+    assert_eq!(falta(0, Gerencia).await, []);
+    let sonia = b.casas[0].pessoas[&Cargo::Enfermagem].id;
+    let chama = async |nome: &str| {
+        sql(format!("update usuarios set cargo = 'Profissional', nome = '{nome}' where id = '{sonia}'")).await
+    };
+    for (nome, diz) in [
+        ("Dra. Sônia Melo", "Falta o registro da Dra. Sônia"),
+        ("dr otavio lins", "Falta o registro do Dr. Otavio"),
+        ("Cleide Moraes", "Falta o registro de Cleide"),
+    ] {
+        chama(nome).await;
+        assert_eq!(falta(0, Gerencia).await, [(diz.to_owned(), json!(sonia))]);
+    }
+    assert_eq!(falta(0, Recepcao).await, [], "só para quem cuida da equipe");
+    assert_eq!(falta(1, Gerencia).await, [], "nada da vizinha");
+    // Profissão sem conselho próprio assina com o nome: não falta nada.
+    sql(format!(
+        "insert into clinica_areas (clinica_id, areas) values ('{}', '{{podologia}}')",
+        b.casas[0].id
+    ))
+    .await;
+    assert_eq!(falta(0, Gerencia).await, []);
+}

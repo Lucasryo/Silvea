@@ -55,7 +55,7 @@ pub fn telefone(t: Option<&str>) -> Resposta<Option<String>> {
     if t.as_deref().is_some_and(|t| !registros::telefone_certo(t)) {
         return Err(Erro::invalido("telefone_invalido", format!("Telefone: {}", registros::TELEFONE_PEDE)));
     }
-    Ok(t)
+    Ok(t.map(registros::telefone_guardado))
 }
 
 /// Minúsculas e sem acento, para comparar o que uma pessoa escreveu com o que está guardado.

@@ -356,7 +356,11 @@ async fn valor_fixo_nao_espera_o_dinheiro(dono: PgPool) {
     let cancela = json!({ "versao": l["versao"], "motivo": "Cartão contestado", "pin": apoio::PIN });
     p.certo(Financeiro, "POST", &rota("/caixa/{}/cancelar", &l), cancela).await;
     let depois = p.repasses(&p.outro_mes()).await;
-    assert_eq!((&depois["total"], &depois["itens"][0]["linhas"]), (&json!(-20_000), &json!(0)));
+    assert_eq!((&depois["total"], &depois["itens"][0]["linhas"]), (&json!(-20_000), &json!(1)));
+    assert_eq!(
+        depois["itens"][0]["retido"], 20_000,
+        "volta a esperar o pagamento, e rende de novo quando entrar"
+    );
     assert_eq!(p.repasses(&mes).await, fechado);
     assert_eq!(
         p.certo(Financeiro, "GET", &linhas(&mes), Value::Null).await["itens"][0]["repasse"],
@@ -470,4 +474,108 @@ async fn demonstrativo_no_papel(dono: PgPool) {
     p.barrados(&[Recepcao, Enfermagem], "GET", &r, Value::Null).await;
     assert_eq!(p.b.impressos(0, "repasse").await, 3);
     p.b.papel_do_vizinho(&r).await;
+}
+
+/// Pagamento que volta depois do repasse e entra de novo: o mês fechado não muda, o que saiu volta como ajuste, e a parte
+/// nova conta no mês aberto. Vale para o cancelado e para o devolvido inteiro.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_cancelado_que_entrou_de_novo_rende_de_novo(dono: PgPool) {
+    volta_e_entra(dono, "cancelar").await;
+}
+
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_devolvido_que_entrou_de_novo_rende_de_novo(dono: PgPool) {
+    volta_e_entra(dono, "devolver").await;
+}
+
+async fn volta_e_entra(dono: PgPool, caminho: &str) {
+    let p = palco(dono).await;
+    p.regra(Value::Null).await;
+    let a = p.atende(Value::Null).await;
+    let l = p.paga(&[&a], 40_000, 0).await;
+    assert_eq!(p.fecha(&p.mes(), &json!(20_000)).await.0.as_u16(), 200);
+    let fechado = p.repasses(&p.mes()).await;
+    let corpo =
+        json!({ "versao": l["versao"], "motivo": "Cartão contestado", "pin": apoio::PIN, "forma": "pix" });
+    p.certo(Financeiro, "POST", &format!("/caixa/{}/{caminho}", l["id"].as_str().unwrap()), corpo).await;
+    let depois = p.repasses(&p.outro_mes()).await;
+    assert_eq!(depois["total"], -20_000, "{caminho}");
+    let ajuste = &depois["itens"][0]["ajustes"][0];
+    assert_eq!(ajuste["sozinho"], true, "nasceu do pagamento, e não de alguém: {ajuste}");
+    // A dívida continua na ficha, no lugar certo: a que foi cancelada se cobra, e a devolvida só se alguém quiser.
+    let rota = format!("/balcao/paciente/{}", p.paciente());
+    let v = p.certo(Financeiro, "GET", &rota, Value::Null).await;
+    let lista = if caminho == "cancelar" { "feitos" } else { "devolvidos" };
+    assert_eq!(v[lista][0]["id"], a["id"], "{caminho}: {v}");
+    let corpo = json!({ "id": novo_id(), "valor": 40_000, "forma": "pix", "feitos": [a["id"]] });
+    p.certo(Financeiro, "POST", &rota, corpo).await;
+    assert_eq!(p.repasses(&p.outro_mes()).await["total"], 0, "{caminho}: a parte nova cobre o ajuste");
+    assert_eq!(p.repasses(&p.mes()).await, fechado, "o mês fechado não muda");
+    let ajuste = json!({ "profissional_id": p.marina(), "mes": p.outro_mes(), "valor": 100, "motivo": "Plantão de sábado" });
+    p.certo(Financeiro, "POST", "/repasses/ajustes", ajuste).await;
+    let v = p.repasses(&p.outro_mes()).await;
+    let a_mao =
+        v["itens"][0]["ajustes"].as_array().unwrap().iter().find(|x| x["valor"] == 100).unwrap().clone();
+    assert_eq!(a_mao["sozinho"], false);
+}
+
+/// O que voltou inteiro não espera pagamento no repasse de ninguém.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn devolvido_inteiro_sai_do_repasse(dono: PgPool) {
+    let p = palco(dono).await;
+    p.regra(Value::Null).await;
+    let a = p.atende(Value::Null).await;
+    let l = p.paga(&[&a], 40_000, 0).await;
+    let corpo = json!({ "versao": l["versao"], "motivo": "Desistiu", "pin": apoio::PIN, "forma": "pix" });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/devolver", &l), corpo).await;
+    let v = p.repasses(&p.mes()).await;
+    assert_eq!((&v["itens"], &v["total"]), (&json!([]), &json!(0)), "{v}");
+    let li = p
+        .certo(Financeiro, "GET", &format!("/repasses/{}/linhas?mes={}", p.marina(), p.mes()), Value::Null)
+        .await;
+    assert_eq!(li["itens"], json!([]));
+}
+
+/// Pagou uma parte e o resto foi perdoado: o atendimento passa a valer o que entrou. Não espera mais nada no repasse, e o
+/// balcão não cobra de novo. Desfazer o perdão volta a dívida.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_resto_perdoado_nao_se_cobra_mais(dono: PgPool) {
+    let p = palco(dono).await;
+    p.regra(Value::Null).await;
+    let a = p.atende(Value::Null).await;
+    let balcao = format!("/balcao/paciente/{}", p.paciente());
+    let corpo = json!({ "id": novo_id(), "valor": 25_000, "forma": "pix", "feitos": [a["id"]] });
+    p.certo(Financeiro, "POST", &balcao, corpo).await;
+    let resto: Value = sqlx::query_scalar(
+        "select to_jsonb(l) from lancamentos l where resto_de is not null and situacao = 'previsto'",
+    )
+    .fetch_one(&p.b.dono)
+    .await
+    .unwrap();
+    assert_eq!(resto["valor"], 15_000);
+    let perdoa = json!({ "versao": resto["versao"], "motivo": "Perdoado pela gerência" });
+    p.b.vai_e_volta(Financeiro, "POST", &rota("/caixa/{}/cancelar", &resto), perdoa.clone()).await;
+    let versao: i32 = sqlx::query_scalar("select versao from lancamentos where resto_de is not null")
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap();
+    p.certo(
+        Financeiro,
+        "POST",
+        &rota("/caixa/{}/cancelar", &resto),
+        com(perdoa, json!({ "versao": versao })),
+    )
+    .await;
+    let v = p.repasses(&p.mes()).await;
+    let i = &v["itens"][0];
+    assert_eq!(
+        (&i["repasse"], &i["nao_entrou"], &i["retido"]),
+        (&json!(12_500), &json!(0), &json!(0)),
+        "{i}"
+    );
+    let v = p.certo(Financeiro, "GET", &balcao, Value::Null).await;
+    for k in ["abertas", "feitos", "devolvidos"] {
+        assert_eq!(v[k], json!([]), "{k}");
+    }
+    assert_eq!(p.conta("select count(*) from producao where situacao = 'aguarda'").await, 0);
 }

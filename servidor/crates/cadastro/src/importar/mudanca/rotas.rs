@@ -18,7 +18,12 @@ use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use super::{
-    super::entende::{Achada, limpo},
+    super::{
+        aberto::{Assunto, Volta, fecha, tem_a_forma},
+        acima, coluna_sem_resposta,
+        entende::{Achada, e_recado, e_resposta, junta, limpo},
+        resposta_serve,
+    },
     amostra, anda, classifica, confere,
     pedacos::PEDACO,
     recebe::encurta,
@@ -143,6 +148,7 @@ struct LinhaParte {
     andou: i32,
     certeza: i16,
     prova: Value,
+    acima: J<Vec<String>>,
 }
 #[derive(sqlx::FromRow)]
 struct LinhaArquivo {
@@ -181,7 +187,7 @@ async fn detalhe(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Value> {
     .fetch_all(&mut **tx)
     .await?;
     let partes: Vec<LinhaParte> = sqlx::query_as(
-        "select id, tipo, arquivo, folha, situacao, colunas, total, andou, certeza, prova from importacoes \
+        "select id, tipo, arquivo, folha, situacao, colunas, total, andou, certeza, prova, acima from importacoes \
          where mudanca_id = $1 and situacao <> 'recebendo' order by ordem, id limit 300",
     )
     .bind(id)
@@ -196,14 +202,27 @@ async fn detalhe(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Value> {
             }
         }
     }
+    // O nome de quem atendia e do serviço é escrito pela clínica. O que aparece pouco e não se prova nome pode ser texto de
+    // alguém na coluna errada: quem não abre prontuário só sabe quantos são.
+    let se_le = |q: &str, n: &str, k: i64| {
+        let a = if q == "sem_tipo" { Assunto::Servico } else { Assunto::Gente };
+        ve || k >= 3 && !fecha(n) || tem_a_forma(a, n, &Volta::default())
+    };
+    let ditos = |q: &str| -> Vec<(String, i64)> {
+        sem.get(q).into_iter().flatten().map(|(n, k)| (n.clone(), k.as_i64().unwrap_or(0))).collect()
+    };
+    let fechados: usize = ["sem_profissional", "sem_tipo"]
+        .iter()
+        .map(|q| ditos(q).iter().filter(|(n, k)| !se_le(q, n, *k)).count())
+        .sum();
     let nomes = |q: &str| -> Value {
-        let mut l: Vec<_> =
-            sem.get(q).into_iter().flatten().map(|(n, k)| (n.clone(), k.as_i64().unwrap_or(0))).collect();
+        let mut l: Vec<_> = ditos(q).into_iter().filter(|(n, k)| se_le(q, n, *k)).collect();
         l.sort_by_key(|x| std::cmp::Reverse(x.1));
         l.into_iter().map(|(n, k)| json!({ "nome": n, "quantas": k })).collect()
     };
     let mut r = m.resumo();
-    r["sem_dono"] = json!({ "profissional": nomes("sem_profissional"), "tipo": nomes("sem_tipo") });
+    r["sem_dono"] =
+        json!({ "profissional": nomes("sem_profissional"), "tipo": nomes("sem_tipo"), "fechados": fechados });
     r["nomes"] = m.nomes;
     r["contas_arquivos"] = contas;
     r["arquivos"] = arquivos
@@ -220,12 +239,18 @@ async fn detalhe(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Value> {
             let colunas: Vec<Value> = p
                 .colunas
                 .iter()
-                .map(|c| json!({ "nome": c.nome, "campo": c.campo, "como": c.como, "exemplos": if esconde { vec![] } else { c.exemplos.clone() } }))
+                .map(|c| {
+                    let mut v = c.na_tela(&p.tipo, ve);
+                    if esconde {
+                        (v["exemplos"], v["fechada"]) = (json!([]), json!(c.exemplos.iter().any(|e| !e.is_empty())));
+                    }
+                    v
+                })
                 .collect();
             json!({
                 "id": p.id, "tipo": p.tipo, "nome": tipos::nome(&p.tipo), "arquivo": p.arquivo, "folha": p.folha, "situacao": p.situacao,
                 "total": p.total, "andou": p.andou, "certeza": p.certeza, "colunas": colunas, "faltam": confere::faltam(&p.tipo, &p.colunas),
-                "contas": p.prova.get("contas"), "sistema": p.prova.get("sistema"), "escondida": esconde,
+                "contas": p.prova.get("contas"), "sistema": p.prova.get("sistema"), "escondida": esconde, "acima": acima(&p.acima, ve),
             })
         })
         .collect();
@@ -686,28 +711,33 @@ pub async fn parte(
                 .fetch_all(&mut *tx)
                 .await?;
         let amostra: Vec<(i32, Vec<String>)> = amostra.into_iter().map(|(n, J(c))| (n, c)).collect();
+        // A amostra diz o que é cada coluna; quantas linhas ela tem, só a leitura inteira sabe.
+        let cheias: Vec<u32> = colunas.iter().map(|c| c.cheias).collect();
         colunas = classifica::colunas_de(tipo, colunas.into_iter().map(|c| c.nome).collect(), &amostra);
+        for (c, n) in colunas.iter_mut().zip(cheias) {
+            c.cheias = n;
+        }
     }
     if let Some(novas) = c.colunas {
         if novas.len() != colunas.len() {
             return Err(Erro::invalido("colunas_erradas", "Diga o que é cada coluna do arquivo."));
         }
         for (a, n) in colunas.iter_mut().zip(novas) {
-            if a.campo != n {
+            if a.campo != n || n.as_deref().is_some_and(e_recado) {
                 a.como = Some("pessoa".into());
             }
             a.campo = n;
         }
     }
     let ha = tipos::campos(tipo);
-    let mut ditos: Vec<&str> = colunas.iter().filter_map(|a| a.campo.as_deref()).collect();
+    let mut ditos: Vec<&str> =
+        colunas.iter().filter_map(|a| a.campo.as_deref()).filter(|c| !e_resposta(c)).collect();
+    resposta_serve(tipo, &colunas)?;
     if ditos.iter().any(|d| !ha.iter().any(|c| c.campo.id == *d)) {
         return Err(Erro::invalido("colunas_erradas", "Há uma coluna com um campo que não existe."));
     }
-    let quantos = ditos.len();
     ditos.sort_unstable();
-    ditos.dedup();
-    if ditos.len() != quantos {
+    if ditos.windows(2).any(|d| d[0] == d[1] && !junta(d[0])) {
         return Err(Erro::invalido("coluna_repetida", "Duas colunas estão com o mesmo campo. Deixe só uma."));
     }
     sqlx::query("update importacoes set tipo = $2, ordem = $3, colunas = $4, certeza = 100 where id = $1")
@@ -793,6 +823,9 @@ pub async fn nomes(
 #[derive(Deserialize)]
 pub struct Confirmar {
     versao: i32,
+    /// Uma resposta só para todas as colunas que ninguém reconheceu: ficam guardadas, e a recepção não lê.
+    #[serde(default)]
+    guardar: bool,
     outras: Option<Outras>,
 }
 /// Das parecidas, quais são outra pessoa.
@@ -879,6 +912,14 @@ pub async fn confirma(
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
     vira(&mut tx, id, c.versao, &["conferida"], "entrando").await?;
+    let listas: Vec<(String, J<Vec<Achada>>)> =
+        sqlx::query_as("select tipo, colunas from importacoes where mudanca_id = $1")
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await?;
+    if !c.guardar && listas.iter().any(|(t, c)| c.iter().any(|a| a.pergunta(t))) {
+        return Err(coluna_sem_resposta());
+    }
     responde(&mut tx, id, c.outras).await?;
     let contas: Vec<(String, i64)> = sqlx::query_as(
         "select tipo, sum(coalesce((prova#>>'{contas,nova}')::bigint, 0) + coalesce((prova#>>'{contas,completa}')::bigint, 0))::bigint \

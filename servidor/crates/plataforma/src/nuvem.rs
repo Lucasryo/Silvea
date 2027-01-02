@@ -8,6 +8,7 @@ use nucleo::{
     Erro, Resposta,
     banco::Tx,
     erro::{Caminho, Corpo},
+    limites::la_fora,
 };
 use prestadores::{Campos, Ligado, PRESTADORES, Prestador, acha, assunto, linha, padrao::volta_em};
 use serde::Deserialize;
@@ -166,7 +167,8 @@ pub async fn prova(
         l.ok_or_else(|| Erro::conflito("prestador_desligado", "Ligue o prestador antes de provar."))?;
     let claro = casa.app.cofre()?.abre(&assunto(p.id), &fechado)?;
     let segredo = std::str::from_utf8(&claro).map_err(|_| Erro::Interno("segredo do prestador".into()))?;
-    let foi = Ligado::novo(&casa.app, p, campos, segredo)?.prova(&casa.app, &volta_em(&casa.app, &h)).await;
+    let (ligado, volta) = (Ligado::novo(&casa.app, p, campos, segredo)?, volta_em(&casa.app, &h));
+    let foi = la_fora(ligado.prova(&casa.app, &volta)).await;
     let erro = foi.err().map(prestadores::Tropeco::porque);
     sqlx::query("update plataforma_provedores set usado_em = now(), ultimo_erro = $2 where id = $1")
         .bind(linha(p.id))

@@ -402,7 +402,7 @@ pub(crate) enum Dono {
     /// Aberta aqui, pronta para assinar. Some da memória quando acaba.
     Chave(Zeroizing<Vec<u8>>),
     /// No prestador da pessoa, com a autorização desta sessão.
-    Nuvem(nuvem::Vez),
+    Nuvem(Box<nuvem::Vez>),
 }
 
 pub struct Assinante {
@@ -422,6 +422,14 @@ pub struct Caneta {
 }
 
 impl Caneta {
+    /// O motivo que vale para todo papel que ainda ia sair com ela, e não só para o que acabou de falhar.
+    #[must_use]
+    pub fn parou(&self) -> Option<Erro> {
+        match &self.assinante.as_ref()?.dono {
+            Dono::Nuvem(vez) => vez.parou(),
+            Dono::Chave(_) => None,
+        }
+    }
     /// Para o papel que ninguém assina com certificado, como o da recepção.
     #[must_use]
     pub fn de_tinta() -> Self {

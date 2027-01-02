@@ -2,7 +2,7 @@
 //! errado no meio. O prestador é de mentira e segue o DOC-ICP-17.01 à risca.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::{collections::HashMap, process::Command};
+use std::{collections::HashMap, process::Command, time::Duration};
 
 use apoio::{Banca, PIN};
 use assinatura::{
@@ -41,7 +41,12 @@ async fn mesa_com(dono: PgPool, qual: &str) -> Mesa {
             .merge(clinico::rotas())
             .merge(documentos::rotas())
             .merge(assinatura::rotas());
-        let r = Router::new().nest("/api/v1", api).merge(assinatura::rotas_publicas()).with_state(app);
+        // Com a fila e o prazo de verdade: é neles que esperar outra empresa esbarra.
+        let r = Router::new()
+            .nest("/api/v1", api)
+            .merge(assinatura::rotas_publicas())
+            .layer(axum::middleware::from_fn_with_state(app.clone(), nucleo::limites::admite))
+            .with_state(app);
         guardada = Some(r.clone());
         r
     })
@@ -394,6 +399,138 @@ async fn prestador_fora_recusa_ou_demora_e_nada_sai_pela_metade(dono: PgPool) {
     assert_eq!(m.assina(&r).await.0, 200);
 }
 
+/// Enquanto o prestador não responde, nada daqui fica preso: nem conexão do banco, nem a vez da clínica. E o painel sabe da
+/// demora mesmo quando a pessoa desiste no meio.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn esperar_o_prestador_nao_segura_nada(dono: PgPool) {
+    let m = mesa(dono).await;
+    assert_eq!(m.autoriza(4).await.st, 200);
+    let r = m.receita().await;
+    let vagas = m.b.app.limites.livres();
+    m.p.jeito(|j| j.preso = Some("/signature"));
+    let desiste = tokio::time::timeout(Duration::from_secs(4), async {
+        let olha = async {
+            while m.p.chegou("/signature").is_empty() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let banco = &m.b.app.banco;
+            assert_eq!(
+                (banco.num_idle(), m.b.app.limites.livres()),
+                (banco.size() as usize, vagas),
+                "conexão ou vaga presa enquanto espera"
+            );
+        };
+        tokio::join!(m.assina(&r), olha)
+    });
+    assert!(desiste.await.is_err(), "era para ter desistido antes da resposta");
+    let mut porque = None;
+    for _ in 0..60 {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        porque = sqlx::query_scalar::<_, Option<String>>("select ultimo_erro from plataforma_provedores")
+            .fetch_one(&m.b.dono)
+            .await
+            .unwrap();
+        if porque.is_some() {
+            break;
+        }
+    }
+    assert_eq!(porque.as_deref(), Some("demorou demais para responder"), "o painel fica sabendo");
+    assert_eq!(m.quantos("papeis").await, 0);
+}
+
+/// O site da emissora não responde: a recusa diz que não deu para conferir, e não que o sistema está cheio.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn lista_de_revogados_que_nao_responde_tem_a_frase_certa(dono: PgPool) {
+    let m = mesa(dono).await;
+    m.p.jeito(|j| j.certificado = "lista_lenta");
+    let r = m.autoriza(1).await;
+    assert!(r.st == 409 && r.texto().contains("Não deu para conferir"), "{} {}", r.st, r.texto());
+    assert_eq!(m.estado().await, "nenhuma");
+}
+
+impl Mesa {
+    async fn lote(&self, l: &[Value]) -> Vec<Value> {
+        let itens: Vec<Value> =
+            l.iter().map(|r| json!({ "tipo": "receita", "id": r["id"], "versao": r["versao"] })).collect();
+        let (st, v) = self.pede("POST", "/assinar-lote", json!({ "pin": PIN, "itens": itens })).await;
+        assert_eq!(st, 200, "{v}");
+        v["itens"].as_array().unwrap().clone()
+    }
+}
+
+/// Lote que não cabe num pedido sai em partes: a resposta diz quais já foram e quais faltam, e pedir o resto não repete.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_lote_anda_por_partes(dono: PgPool) {
+    let m = mesa(dono).await;
+    m.b.recurso(m.b.casas[0].id, "assinar_lote", "ligado").await;
+    assert_eq!(m.autoriza(4).await.st, 200);
+    let mut l = vec![];
+    for _ in 0..5 {
+        l.push(m.receita().await);
+    }
+    m.p.jeito(|j| j.demora = Duration::from_secs(3));
+    let foi = m.lote(&l).await;
+    assert_eq!(foi.len(), 5, "cada um tem resposta");
+    let saiu = foi.iter().filter(|i| i["assinado"] == true).count();
+    assert!((1..5).contains(&saiu), "{foi:?}");
+    assert!(foi[saiu..].iter().all(|i| i["erro"]["codigo"] == "falta"), "{foi:?}");
+    assert_eq!(m.quantos("receitas where situacao = 'assinada'").await, i64::try_from(saiu).unwrap());
+
+    m.p.jeito(|j| j.demora = Duration::ZERO);
+    assert!(m.lote(&l[saiu..]).await.iter().all(|i| i["assinado"] == true));
+    assert_eq!((m.p.chegou("/signature").len(), m.quantos("papeis").await), (5, 5), "nenhum duas vezes");
+}
+
+/// O prestador caiu no primeiro: os outros dizem o mesmo motivo na hora, sem trinta esperas e sem `falta`, que faria a
+/// tela insistir.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_lote_para_quando_o_prestador_nao_responde(dono: PgPool) {
+    let m = mesa(dono).await;
+    m.b.recurso(m.b.casas[0].id, "assinar_lote", "ligado").await;
+    assert_eq!(m.autoriza(4).await.st, 200);
+    let l = [m.receita().await, m.receita().await, m.receita().await];
+    m.p.jeito(|j| j.preso = Some("/signature"));
+    let foi = m.lote(&l).await;
+    assert!(foi.iter().all(|i| i["erro"]["codigo"] == "nuvem_fora"), "{foi:?}");
+    assert_eq!((m.p.chegou("/signature").len(), m.quantos("papeis").await), (1, 0));
+}
+
+/// Clínica só para leitura: dar poder de assinar, não. Tirar de si, sempre.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn so_para_leitura_ainda_sai_da_nuvem(dono: PgPool) {
+    let m = mesa(dono).await;
+    for (corpo, acaba) in [(json!({}), "parou_nuvem"), (json!({ "esquece": true }), "tirou_certificado")] {
+        assert_eq!(m.autoriza(4).await.st, 200);
+        m.suspende(true).await;
+        let pede = json!({ "prestador": "safeid", "horas": 1 });
+        let (st, v) = m.pede("POST", "/eu/nuvem", pede).await;
+        assert_eq!((st, v["erro"]["codigo"].as_str()), (409, Some("clinica_suspensa")), "{v}");
+        assert_eq!(m.pede("POST", "/eu/nuvem/papel", json!({})).await.0, 409);
+        let (st, v) = m.pede("DELETE", "/eu/nuvem", corpo).await;
+        assert_eq!((st, &v["estado"]), (200, &json!("nenhuma")), "{v}");
+        assert_eq!(m.quantos("assinatura_nuvem").await, 0);
+        let n: i64 = sqlx::query_scalar("select count(*) from auditoria where acao = $1")
+            .bind(acaba)
+            .fetch_one(&m.b.dono)
+            .await
+            .unwrap();
+        assert_eq!(n, 1);
+        m.suspende(false).await;
+    }
+    assert_eq!(m.quantos("certificados where retirado_em is null").await, 0);
+}
+
+impl Mesa {
+    async fn suspende(&self, sim: bool) {
+        sqlx::query("update clinicas set suspensa = $1").bind(sim).execute(&self.b.dono).await.unwrap();
+        // A casa fica guardada por pouco tempo na memória do servidor.
+        for c in &self.b.casas {
+            self.b.app.esquece(c.id).await;
+        }
+    }
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn resposta_adulterada_nao_vira_papel(dono: PgPool) {
     let m = mesa(dono).await;
@@ -430,6 +567,9 @@ async fn so_serve_o_certificado_da_propria_pessoa_em_dia(dono: PgPool) {
         ("sem_lista", "Não deu para conferir"),
         ("lista_velha", "Não deu para conferir"),
         ("lista_falsa", "Não deu para conferir"),
+        // Quem emitiu também é conferido, com a lista de quem está acima.
+        ("de_cancelada", "Quem emitiu este certificado perdeu a autorização"),
+        ("de_sem_lista", "Não deu para conferir"),
     ] {
         m.p.jeito(|j| j.certificado = certificado);
         let r = m.autoriza(1).await;

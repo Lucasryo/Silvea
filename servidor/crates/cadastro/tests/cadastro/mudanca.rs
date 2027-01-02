@@ -19,7 +19,7 @@ const MB: usize = 1 << 20;
 const JPG: &[u8] = b"\xff\xd8\xff\xe0 uma foto de mentira";
 const PDF: &[u8] = b"%PDF-1.4 um exame de mentira";
 
-fn pacote(pecas: &[(&str, &[u8])]) -> Vec<u8> {
+pub fn pacote(pecas: &[(&str, &[u8])]) -> Vec<u8> {
     let mut z = ZipWriter::new(Cursor::new(vec![]));
     for (nome, b) in pecas {
         z.start_file(*nome, SimpleFileOptions::default()).unwrap();
@@ -52,7 +52,7 @@ async fn ate(b: &Banca, m: &str, situacao: &str) -> Value {
     );
 }
 /// Solta os arquivos e espera a conferência.
-async fn solta(b: &Banca, arquivos: &[(&str, &[u8])]) -> Value {
+pub async fn solta(b: &Banca, arquivos: &[(&str, &[u8])]) -> Value {
     let m = vai(b, "POST", "/mudancas", Some(json!({ "fonte": "Sistema de Teste" })), S::CREATED).await;
     let m = id(&m).to_owned();
     let l: Vec<Value> = arquivos
@@ -71,12 +71,15 @@ async fn solta(b: &Banca, arquivos: &[(&str, &[u8])]) -> Value {
     vai(b, "POST", &format!("/mudancas/{m}/ler"), Some(json!({ "versao": v["versao"] })), S::ACCEPTED).await;
     ate(b, &m, "conferida").await
 }
-async fn passo(b: &Banca, v: &Value, qual: &str, mut corpo: Value, chega: &str) -> Value {
+pub async fn passo(b: &Banca, v: &Value, qual: &str, mut corpo: Value, chega: &str) -> Value {
     corpo["versao"] = v["versao"].clone();
+    if qual == "confirmar" && corpo.get("guardar").is_none() {
+        corpo["guardar"] = json!(true);
+    }
     vai(b, "POST", &format!("/mudancas/{}/{qual}", id(v)), Some(corpo), S::ACCEPTED).await;
     ate(b, id(v), chega).await
 }
-fn parte<'a>(v: &'a Value, tipo: &str) -> &'a Value {
+pub fn parte<'a>(v: &'a Value, tipo: &str) -> &'a Value {
     v["partes"]
         .as_array()
         .unwrap()
@@ -89,7 +92,7 @@ async fn porques(b: &Banca, parte: &Value, situacao: &str) -> Vec<String> {
         vai(b, "GET", &format!("/importacoes/{}/linhas?situacao={situacao}", id(parte)), None, S::OK).await;
     l["itens"].as_array().unwrap().iter().map(|l| l["porque"].as_str().unwrap_or("").to_owned()).collect()
 }
-fn em(dias: i64) -> String {
+pub fn em(dias: i64) -> String {
     let d = (time::OffsetDateTime::now_utc() + time::Duration::days(dias)).date();
     format!("{:02}/{:02}/{}", d.day(), u8::from(d.month()), d.year())
 }
@@ -219,7 +222,8 @@ async fn do_pacote_ate_a_prova_e_a_volta(dono: PgPool) {
             .any(|a| a["situacao"] == "recusado" && a["caminho"] == "Exporta/leia.docx")
     );
     // Só uma pessoa atende na casa de exemplo: o Dr. Rui vai para ela com aviso, e o tipo que não existe também avisa.
-    assert_eq!(v["sem_dono"]["tipo"], json!([{ "nome": "Botox", "quantas": 1 }]));
+    // Quem não vê prontuário sabe que há um nome, e não lê o que não se prova serviço.
+    assert_eq!((&v["sem_dono"]["tipo"], &v["sem_dono"]["fechados"]), (&json!([]), &json!(1)));
     assert_eq!(v["vista"]["horarios"].as_array().unwrap().len(), 2, "{}", v["vista"]);
     assert_eq!(v["vista"]["pacientes"][0], json!({ "nome": "Ana Souza", "entrou": false }));
 
@@ -242,11 +246,11 @@ async fn do_pacote_ate_a_prova_e_a_volta(dono: PgPool) {
         sqlx::query("update trazidos set texto = 'outro'").execute(&b.dono).await.is_err(),
         "ninguém corrige o que veio"
     );
-    // A coluna sem lugar virou anotação, e o que é de saúde não ficou na da recepção.
+    // A coluna sem lugar virou anotação, e a recepção só lê o que se prova do cadastro.
     assert_eq!(
         conta(
             &b,
-            "select count(*) from trazidos where tipo = 'cadastro' and texto = 'Time do coração: Santos'"
+            "select count(*) from trazidos where tipo = 'anotacao' and texto like '%Time do coração: Santos%'"
         )
         .await,
         1
@@ -966,7 +970,7 @@ async fn ficha_parecida_pergunta_antes_de_entrar(dono: PgPool) {
     let tem = |nome: &str, que: &str| {
         l.iter().any(|x| x["nome"] == nome && x["porque"].as_str().unwrap().contains(que))
     };
-    assert!(tem("Téo Souza", "o mesmo CPF, com outro nome de Ana Souza"), "{l:?}");
+    assert!(tem("Téo Souza", "o mesmo CPF, e o nome ou o nascimento é outro de Ana Souza"), "{l:?}");
     assert!(tem("Bia Lima", "o mesmo nome de Bia Lima"), "{l:?}");
     assert!(tem("Caio R. Filho", "o mesmo telefone"), "{l:?}");
     let rota = format!("/mudancas/{}/confirmar", id(&v));

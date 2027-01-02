@@ -555,8 +555,9 @@ async fn o_que_falta(tx: &mut Tx, p: Periodo<'_>, t: Trecho, com_repasse: bool) 
              and not exists (select 1 from nota_arquivos a where a.nota_id = n.id and a.tipo = 'nfse') \
          union all select 'repasse_aberto', count(*), sum(valor - abatido)::bigint from producao \
            where $4 and mes = $1 and situacao = 'recebido' and fechamento_id is null \
-         union all select 'sem_papel', count(*), sum(valor)::bigint from lancamentos l \
-           where l.situacao = 'confirmado' and l.tipo = 'entrada' and l.paciente_id is not null and l.convenio_id is null and not ja_veio_pago(l) \
+         union all select 'sem_papel', count(*), sum(l.valor - d.voltou)::bigint from lancamentos l \
+           cross join lateral (select coalesce(sum(e.valor), 0) as voltou from lancamentos e where e.estorno_de = l.id and e.situacao = 'confirmado') d \
+           where l.valor > d.voltou and l.situacao = 'confirmado' and l.tipo = 'entrada' and l.paciente_id is not null and l.convenio_id is null and not ja_veio_pago(l) \
              and l.dia between $1 and $2 \
              and recibo_deste(l.id) is null \
              and not exists (select 1 from nota_lancamentos n where n.lancamento_id = l.id and n.vale)",

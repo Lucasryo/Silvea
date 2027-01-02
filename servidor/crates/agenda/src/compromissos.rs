@@ -3,11 +3,14 @@
 use std::sync::Arc;
 
 use axum::{Extension, Json, extract::State, http::StatusCode};
-use financeiro::fica::{Volta, no_caixa};
+use financeiro::{
+    fica::{Volta, no_caixa},
+    refaz,
+};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
-    erro::{Caminho, Corpo},
+    erro::{Busca, Caminho, Corpo},
     novo_id,
     sessao::Quem,
 };
@@ -214,7 +217,7 @@ pub async fn por_que(tx: &mut Tx, id: Uuid, versao: i32, para: Option<Situacao>)
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 pub struct Mover {
     versao: i32,
     inicio: Option<Hora>,
@@ -241,6 +244,53 @@ pub struct Mover {
     por_video: Option<bool>,
     #[serde(default)]
     acima_do_teto: bool,
+    /// O atendimento já aconteceu, e a pessoa leu o que a troca faz com a conta dele.
+    #[serde(default)]
+    conferido: bool,
+    /// A guia já foi entregue: `refaz` ou `fica`.
+    guia: Option<refaz::Guia>,
+}
+
+/// O que se pergunta antes de trocar o serviço, quem atendeu ou quem paga.
+#[derive(Deserialize)]
+pub struct Troca {
+    tipo_id: Option<Uuid>,
+    profissional_id: Option<Uuid>,
+    convenio_id: Option<Uuid>,
+    particular: Option<bool>,
+    /// Voltar para o convênio da ficha.
+    #[serde(default)]
+    da_ficha: bool,
+    guia: Option<refaz::Guia>,
+}
+
+/// `GET /agenda/compromissos/{id}/conta`: o que a troca faz com a conta, a guia e o repasse de um atendimento que já
+/// aconteceu. Faz a troca inteira e volta atrás: o que se lê aqui é o que acontece.
+pub async fn ve_conta(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Caminho(id): Caminho<Uuid>,
+    Busca(t): Busca<Troca>,
+) -> Resposta<Json<refaz::Mudou>> {
+    s.exige(Permissao::EditarAgenda)?;
+    let mut tx = app.tx(&s).await?;
+    let versao: i32 = sqlx::query_scalar("select versao from compromissos where id = $1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Erro::NaoEncontrado)?;
+    let m = Mover {
+        versao,
+        tipo_id: t.tipo_id,
+        profissional_id: t.profissional_id,
+        convenio_id: if t.da_ficha { Some(None) } else { t.convenio_id.map(Some) },
+        particular: t.particular,
+        guia: t.guia,
+        ..Mover::default()
+    };
+    let (_, mudou) = muda(&mut tx, &s, id, m).await?;
+    tx.rollback().await?;
+    Ok(Json(mudou))
 }
 
 pub async fn move_(
@@ -251,6 +301,40 @@ pub async fn move_(
     Corpo(m): Corpo<Mover>,
 ) -> Resposta<Json<Compromisso>> {
     s.exige(Permissao::EditarAgenda)?;
+    let mut tx = app.tx(&s).await?;
+    let conferido = m.conferido;
+    let (c, mudou) = muda(&mut tx, &s, id, m).await?;
+    if mudou.escolhe_guia || !conferido && !mudou.vazio() {
+        return Err(Erro::conflito(
+            "confira_a_conta",
+            format!("Este atendimento já aconteceu. {} Confira antes de trocar.", mudou.por_extenso()),
+        ));
+    }
+    tx.commit().await?;
+    memoria.esquece(s.clinica.id).await;
+    Ok(Json(c))
+}
+
+/// Quem atendeu só muda depois de atendido se ninguém escreveu: a evolução é de quem assinou.
+async fn troca_quem_atendeu(tx: &mut Tx, id: Uuid, novo: Uuid) -> Resposta<()> {
+    let de_quem: Option<String> = sqlx::query_scalar(
+        "select f.curto from atendimentos a join profissionais f on f.id = a.profissional_id \
+         where a.compromisso_id = $1 and a.enganado_em is null and a.profissional_id <> $2 limit 1",
+    )
+    .bind(id)
+    .bind(novo)
+    .fetch_optional(&mut **tx)
+    .await?;
+    match de_quem {
+        Some(quem) => Err(Erro::conflito(
+            "tem_evolucao",
+            format!("A evolução deste atendimento é de {quem}, e quem escreveu é quem atendeu."),
+        )),
+        None => Ok(()),
+    }
+}
+
+async fn muda(tx: &mut Tx, s: &Sessao, id: Uuid, m: Mover) -> Resposta<(Compromisso, refaz::Mudou)> {
     confere_duracao(m.duracao_min)?;
     if let Some(i) = m.inicio {
         confere_periodo(i, Hora(i.0 + time::Duration::MINUTE))?;
@@ -266,27 +350,40 @@ pub async fn move_(
         || m.encaixe.is_some();
     let muda_quem_paga = m.convenio_id.is_some() || m.particular.is_some();
     let muda_como = m.tipo_id.is_some() || muda_quem_paga || m.por_video.is_some();
-    let mut tx = app.tx(&s).await?;
-    libera_teto(&mut tx, &s, m.acima_do_teto).await?;
-    let muda_preco = m.tipo_id.is_some() || m.profissional_id.is_some();
-    let custava = if muda_preco {
-        sqlx::query("select 1 from compromissos where id = $1 for no key update")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-        financeiro::refaz::preco(&mut tx, id).await?
-    } else {
-        None
-    };
+    libera_teto(tx, s, m.acima_do_teto).await?;
+    let muda_conta = m.tipo_id.is_some() || m.profissional_id.is_some() || muda_quem_paga;
+    let (mut era, mut so_quem_atendeu) = (None, false);
+    if muda_conta {
+        let atendido: Option<bool> = sqlx::query_scalar(
+            "select situacao in ('atendimento','finalizado') from compromissos where id = $1 for no key update",
+        )
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        era = refaz::visita(tx, id).await?;
+        so_quem_atendeu = atendido == Some(true)
+            && m.inicio.is_none()
+            && m.duracao_min.is_none()
+            && m.sala_id.is_none()
+            && m.equipamento_id.is_none()
+            && m.encaixe.is_none();
+        if let Some(novo) = m.profissional_id.filter(|_| so_quem_atendeu) {
+            troca_quem_atendeu(tx, id, novo).await?;
+            // O encaixe de um atendimento que já aconteceu não ocupa a agenda de ninguém.
+            sqlx::query("select set_config('app.acima_do_teto', 'sim', true)").execute(&mut **tx).await?;
+        }
+    }
     let c = sqlx::query_as::<_, Compromisso>(concat!(
         "with c as (update compromissos a set \
              inicio = coalesce($3, a.inicio), \
              fim = coalesce($3, a.inicio) + coalesce(make_interval(mins => $4), a.fim - a.inicio), \
              profissional_id = coalesce($5, a.profissional_id), \
              sala_id = case when $6 then $7 \
-                            when $5 <> a.profissional_id then (select d.sala_id from profissionais d where d.id = $5) \
+                            when $5 <> a.profissional_id and not $21 then (select d.sala_id from profissionais d where d.id = $5) \
                             else a.sala_id end, \
-             encaixe = coalesce($8, a.encaixe and (not $11 or exists (select 1 from compromissos o \
+             encaixe = coalesce($8, $21 and $5 <> a.profissional_id and exists (select 1 from compromissos o \
+                 where o.clinica_id = a.clinica_id and o.id <> a.id and o.situacao not in ('cancelado','faltou') and o.profissional_id = $5 \
+                   and o.inicio < a.fim and o.fim > a.inicio) or a.encaixe and ($21 or not $11 or exists (select 1 from compromissos o \
                  where o.clinica_id = a.clinica_id and o.id <> a.id and o.situacao not in ('cancelado','faltou') \
                    and o.inicio > coalesce($3, a.inicio) - interval '12 hours' \
                    and o.inicio < coalesce($3, a.inicio) + coalesce(make_interval(mins => $4), a.fim - a.inicio) and o.fim > coalesce($3, a.inicio) \
@@ -303,7 +400,7 @@ pub async fn move_(
                  (select t.por_video from tipos_atendimento t where t.id = coalesce($12, a.tipo_id))) end, \
              versao = a.versao + 1 \
            where a.id = $1 and a.versao = $2 \
-             and (not $11 or a.situacao in ('marcado','confirmado','chegou')) \
+             and (not $11 or $21 or a.situacao in ('marcado','confirmado','chegou')) \
              and (not $17 or a.situacao not in ('faltou','cancelado')) \
              and ($12 is null or exists (select 1 from tipos_atendimento t where t.id = $12 and t.ativo)) \
            returning *) \
@@ -331,13 +428,11 @@ pub async fn move_(
     .bind(&s.clinica.fuso)
     .bind(m.por_video)
     .bind(m.particular)
-    .fetch_optional(&mut *tx)
+    .bind(so_quem_atendeu)
+    .fetch_optional(&mut **tx)
     .await
     .map_err(|e| traduz(e.into()))?;
-    let Some(c) = c else { return Err(por_que(&mut tx, id, m.versao, None).await) };
-    if muda_preco {
-        financeiro::refaz::conta(&mut tx, &s, id, custava).await?;
-    }
+    let Some(c) = c else { return Err(por_que(tx, id, m.versao, None).await) };
     let detalhe = json!({ "inicio": c.inicio, "fim": c.fim, "profissional_id": c.profissional_id,
         "sala_id": c.sala_id, "encaixe": c.encaixe, "tipo_id": c.tipo_id, "convenio_id": c.convenio_id, "particular": c.particular, "por_video": c.por_video });
     let acao = match (muda_lugar, m.tipo_id.is_some(), muda_quem_paga) {
@@ -347,9 +442,12 @@ pub async fn move_(
         _ if m.por_video.is_some() => "mudou_o_jeito",
         _ => "mudou_a_nota",
     };
-    fecha(tx, &s, acao, &c, detalhe).await?;
-    memoria.esquece(s.clinica.id).await;
-    Ok(Json(c))
+    registra_e_avisa(tx, s, mudanca(acao, &c, detalhe)).await?;
+    let mudou = match era {
+        Some(era) => refaz::conta(tx, s, id, &era, m.guia).await?,
+        None => refaz::Mudou::default(),
+    };
+    Ok((c, mudou))
 }
 
 #[derive(Deserialize)]

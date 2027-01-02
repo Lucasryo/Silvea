@@ -182,8 +182,10 @@ struct Mensagem {
 
 /// 55 na frente quando falta: a Meta quer o número com o país.
 pub fn com_pais(t: &str) -> Option<String> {
-    let n = so_numeros(t);
+    let de_fora = t.trim().starts_with('+') && !so_numeros(t).starts_with("55");
+    let n = nucleo::registros::telefone_lido(t).unwrap_or_else(|| so_numeros(t));
     match n.len() {
+        8..=15 if de_fora => Some(format!("+{n}")),
         10 | 11 => Some(format!("+55{n}")),
         12..=15 => Some(format!("+{n}")),
         _ => None,
@@ -496,6 +498,10 @@ mod testes {
     fn telefone_vai_com_o_pais() {
         assert_eq!(com_pais("(11) 90000-0001").as_deref(), Some("+5511900000001"));
         assert_eq!(com_pais("5511900000001").as_deref(), Some("+5511900000001"));
+        assert_eq!(com_pais("011 90000-0001").as_deref(), Some("+5511900000001"));
+        assert_eq!(com_pais("011 3000-0001").as_deref(), Some("+551130000001"));
+        assert_eq!(com_pais("+351 912 345 678").as_deref(), Some("+351912345678"));
+        assert_eq!(com_pais("+1 202 555 0101").as_deref(), Some("+12025550101"));
         assert_eq!(com_pais("90000-0001"), None);
     }
 

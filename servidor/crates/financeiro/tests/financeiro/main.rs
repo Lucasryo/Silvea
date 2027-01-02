@@ -19,5 +19,6 @@ mod pacotes;
 mod pix;
 mod precos;
 mod repasses;
+mod sequencia;
 mod vinculo;
 mod voltas;

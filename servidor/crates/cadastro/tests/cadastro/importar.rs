@@ -16,7 +16,7 @@ pub async fn envia(b: &Banca, tipo: &str, csv: &str) -> Value {
     v
 }
 /// Espera o trabalho de fundo parar numa situação.
-async fn ate(b: &Banca, id: &Value, situacao: &str) -> Value {
+pub async fn ate(b: &Banca, id: &Value, situacao: &str) -> Value {
     // Olhar também conta as linhas: devagar no começo já basta para o teste pequeno, e não atrapalha a medida.
     for i in 0..600 {
         let v = b.pede(0, G, "GET", &format!("/importacoes/{}", id.as_str().unwrap()), None).await.1;
@@ -27,14 +27,17 @@ async fn ate(b: &Banca, id: &Value, situacao: &str) -> Value {
     }
     panic!("não chegou em {situacao}");
 }
-async fn passo(b: &Banca, v: &Value, qual: &str, mut corpo: Value, ate_: &str) -> Value {
+pub async fn passo(b: &Banca, v: &Value, qual: &str, mut corpo: Value, ate_: &str) -> Value {
     corpo["versao"] = v["versao"].clone();
+    if qual == "confirmar" && corpo.get("guardar").is_none() {
+        corpo["guardar"] = json!(true);
+    }
     let rota = format!("/importacoes/{}/{qual}", v["id"].as_str().unwrap());
     let (st, r) = b.pede(0, G, "POST", &rota, Some(corpo)).await;
     assert_eq!(st, S::ACCEPTED, "{r}");
     ate(b, &v["id"], ate_).await
 }
-async fn linhas(b: &Banca, v: &Value, situacao: &str) -> Vec<(i64, String)> {
+pub async fn linhas(b: &Banca, v: &Value, situacao: &str) -> Vec<(i64, String)> {
     let rota = format!("/importacoes/{}/linhas?situacao={situacao}", v["id"].as_str().unwrap());
     let l = b.pede(0, G, "GET", &rota, None).await.1;
     l["itens"]
@@ -44,7 +47,7 @@ async fn linhas(b: &Banca, v: &Value, situacao: &str) -> Vec<(i64, String)> {
         .map(|l| (l["linha"].as_i64().unwrap(), l["porque"].as_str().unwrap_or("").to_owned()))
         .collect()
 }
-async fn conta(b: &Banca, sql: &'static str) -> i64 {
+pub async fn conta(b: &Banca, sql: &'static str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(&b.dono).await.unwrap()
 }
 
@@ -58,10 +61,10 @@ async fn pacientes_do_arquivo_ate_desfazer(dono: PgPool) {
         .await
         .unwrap();
     let csv = "Nome;CPF;Nascimento;Celular;Endereço;xyz\n\
-        Ana Souza;529.982.247-25;01/02/1980;(11) 90000-0001;Rua A;1\n\
+        Ana Souza;529.982.247-25;01/02/1980;(11) 90000-0001;Rua A;Instagram\n\
         Nair C.;111.444.777-35;;;;\n\
         ;1;;;;\n\
-        Bia Lima;123;03/04/1990;11 90000-0002;Rua B;2\n\
+        Bia Lima;123;03/04/1990;11 90000-0002;Rua B;Google\n\
         bia lima;;03/04/1990;;;\n\
         Ana S.;52998224725;;;;\n";
     let v = envia(&b, "pacientes", csv).await;
@@ -117,7 +120,7 @@ async fn pacientes_do_arquivo_ate_desfazer(dono: PgPool) {
     let (cpf, rua, conheceu): (String, String, String) = sqlx::query_as(
         "select p.cpf, f.rua, f.conheceu from pacientes p join pacientes_ficha f on f.paciente_id = p.id where p.nome = 'Ana Souza'")
         .fetch_one(&b.dono).await.unwrap();
-    assert_eq!((cpf.as_str(), rua.as_str(), conheceu.as_str()), ("52998224725", "Rua A", "1"));
+    assert_eq!((cpf.as_str(), rua.as_str(), conheceu.as_str()), ("52998224725", "Rua A", "Instagram"));
     assert_eq!(conta(&b, "select count(*) from importacao_linhas where situacao = 'entrou' and (dados is not null or celulas is not null)").await, 0,
         "o que entrou não fica copiado");
     assert_eq!(
@@ -253,11 +256,13 @@ async fn agenda_futura(dono: PgPool) {
     let v = envia(&b, "agenda", &csv).await;
     let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
     let erros = linhas(&b, &v, "erro").await;
-    assert_eq!(erros.iter().map(|e| e.0).collect::<Vec<_>>(), [4, 6, 7, 8, 9], "{erros:?}");
+    assert_eq!(erros.iter().map(|e| e.0).collect::<Vec<_>>(), [3, 4, 6, 7, 8, 9], "{erros:?}");
     assert!(
-        erros[0].1.contains("mais de uma")
-            && erros[1].1.contains("Não achei este")
-            && erros[2].1.contains("Já passou"),
+        // 09:30 bate com 09:00 de 45 minutos: a prévia já diz, e não promete o que não entra.
+        erros[0].1.contains("linha 2")
+            && erros[1].1.contains("mais de uma")
+            && erros[2].1.contains("Não achei este")
+            && erros[3].1.contains("Já passou"),
         "{erros:?}"
     );
     // Entre a prévia e o sim, a clínica fechou o dia seguinte: o banco barra, e só essa linha fica.
@@ -266,12 +271,7 @@ async fn agenda_futura(dono: PgPool) {
     let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
     assert_eq!(v["contas"]["entrou"], 2, "{v}");
     let erros = linhas(&b, &v, "erro").await;
-    // 09:30 bate com 09:00 de 45 minutos.
-    assert!(
-        erros.iter().any(|e| e.0 == 3 && e.1.contains("Já há alguém"))
-            && erros.iter().any(|e| e.0 == 10 && e.1.contains("bloqueado")),
-        "{erros:?}"
-    );
+    assert!(erros.iter().any(|e| e.0 == 10 && e.1.contains("bloqueado")), "{erros:?}");
     let hora: String = sqlx::query_scalar(
         "select to_char(min(inicio) at time zone 'America/Sao_Paulo', 'HH24:MI') from compromissos",
     )
@@ -361,12 +361,15 @@ async fn agenda_que_encosta_na_que_ja_existe(dono: PgPool) {
     let csv = agenda_cheia(&b, tipo).await;
     let so_n = |l: Vec<(i64, String)>| l.into_iter().map(|l| l.0).collect::<Vec<_>>();
     let v = passo(&b, &envia(&b, "agenda", &csv).await, "conferir", json!({}), "conferida").await;
-    assert_eq!(so_n(linhas(&b, &v, "nova").await), [2, 5, 6, 7]);
+    assert_eq!(so_n(linhas(&b, &v, "nova").await), [2, 5, 6]);
     assert_eq!(so_n(linhas(&b, &v, "repete").await), [8]);
     let erros = linhas(&b, &v, "erro").await;
-    assert!(erros.iter().all(|e| e.1.contains("Já há alguém")), "{erros:?}");
-    assert_eq!(so_n(erros), [3, 4]);
-    // 08:15 só bate com 08:00 do próprio arquivo: quem diz é o banco, na hora de entrar.
+    // 08:15 só bate com 08:00 do próprio arquivo.
+    assert!(
+        erros[..2].iter().all(|e| e.1.contains("Já há alguém")) && erros[2].1.contains("linha 6"),
+        "{erros:?}"
+    );
+    assert_eq!(so_n(erros), [3, 4, 7]);
     let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
     assert_eq!((so_n(linhas(&b, &v, "erro").await), &v["contas"]["entrou"]), (vec![3, 4, 7], &json!(3)));
 
@@ -478,9 +481,15 @@ async fn o_convenio_do_arquivo_se_liga_ao_da_casa(dono: PgPool) {
         l,
         [
             ("Ana Souza".into(), Some("Cedro Saúde".into()), Some(cedro)),
-            ("Bia Lima".into(), Some("Lavanda".into()), None),
+            // Nome que aparece uma vez só e a casa não conhece não se prova convênio: fica escrito, fechado.
+            ("Bia Lima".into(), None, None),
             ("Caio Reis".into(), None, None),
         ]
+    );
+    assert_eq!(
+        conta(&b, "select count(*) from trazidos where tipo = 'anotacao' and texto = 'Convênio: Lavanda'")
+            .await,
+        1
     );
     passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "lista errada" }), "desfeita").await;
     assert_eq!(conta(&b, "select count(*) from pacientes").await, 2);
@@ -511,20 +520,16 @@ async fn a_exportacao_de_outro_sistema_entra_inteira(dono: PgPool) {
         v["colunas"].as_array().unwrap().iter().map(|c| c["campo"].as_str()).collect();
     assert_eq!(
         mapa,
-        [
-            "nome",
-            "nascimento",
-            "ddd",
-            "telefone",
-            "convenio",
-            "carteirinha",
-            "convenio_validade",
-            "observacao"
-        ]
-        .map(Some)
+        ["nome", "nascimento", "ddd", "telefone", "convenio", "carteirinha", "convenio_validade", "",]
+            .map(|c| (!c.is_empty()).then_some(c))
     );
     let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
-    assert_eq!((&v["contas"]["nova"], &v["contas"]["com_aviso"]), (&json!(4), &json!(1)), "{v}");
+    assert_eq!(
+        (&v["contas"]["nova"], &v["contas"]["com_aviso"]),
+        (&json!(4), &json!(2)),
+        "{:?}",
+        linhas(&b, &v, "nova").await
+    );
     assert!(linhas(&b, &v, "nova").await[2].1.contains("sem DDD e entra com o da clínica, 67"));
     passo(&b, &v, "confirmar", json!({}), "pronta").await;
     let l: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
@@ -583,8 +588,12 @@ async fn mesmo_nome_pergunta_e_o_que_ficou_de_fora_volta_num_arquivo(dono: PgPoo
     let v = passo(&b, &v, "confirmar", json!({ "outras": [5] }), "pronta").await;
     assert_eq!((&v["contas"]["entrou"], &v["contas"]["completou"]), (&json!(3), &json!(1)), "{v}");
     assert_eq!(conta(&b, "select count(*) from pacientes where nome ilike 'ana souza'").await, 2);
-    // A ficha que já existia ganhou o recado que não tinha.
-    assert_eq!(conta(&b, "select count(*) from pacientes_ficha where observacao = 'primeira'").await, 1);
+    // "Obs" é texto livre: fica na ficha, e a recepção não lê.
+    assert_eq!(conta(&b, "select count(*) from pacientes_ficha where observacao is not null").await, 0);
+    assert_eq!(
+        conta(&b, "select count(*) from trazidos where tipo = 'anotacao' and texto = 'Obs: primeira'").await,
+        1
+    );
 
     let (st, h, t) = b.pede_arquivo(0, G, "GET", &format!("{rota}/fora"), vec![]).await;
     assert_eq!(st, S::OK);
@@ -592,7 +601,7 @@ async fn mesmo_nome_pergunta_e_o_que_ficou_de_fora_volta_num_arquivo(dono: PgPoo
     assert_eq!(
         String::from_utf8(t.clone()).unwrap(),
         "\u{feff}Nome;Nascimento;Celular;Obs;Linha no arquivo;Por que ficou de fora\r\n\
-         ;01/01/1990;+55 11 90000-0005;\"sem nome; com ponto e vírgula\";6;Falta nome.\r\n"
+         ;01/01/1990;+55 11 90000-0005;;6;Falta nome. Há texto que só quem vê prontuário lê: conserte esta linha no arquivo que você mandou.\r\n"
     );
     // Consertado, o mesmo arquivo volta a entrar: as duas colunas do fim não atrapalham.
     let certo = String::from_utf8(t).unwrap().replace("\n;01/01/1990", "\nRosa Dias;01/01/1990");
@@ -635,7 +644,7 @@ async fn alergia_da_planilha_entra_na_ficha_e_coluna_importante_nao_some(dono: P
             (Some("alergias"), Some("alergia")),
             (None, Some("alergia")),
             (None, None),
-            (Some("observacao"), Some("alergia")),
+            (None, Some("alergia")),
         ]
     );
     let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
@@ -678,12 +687,12 @@ async fn alergia_da_planilha_entra_na_ficha_e_coluna_importante_nao_some(dono: P
         "{t:?}"
     );
     assert!(
-        tem("Ana Souza", "cadastro", "Time: Azul") && tem("Caio Reis", "anotacao", "Nega alergias"),
+        tem("Ana Souza", "anotacao", "Time: Azul") && tem("Caio Reis", "anotacao", "Nega alergias"),
         "{t:?}"
     );
     // O recado que fala de alergia não fica no balcão.
     assert!(tem("Bia Lima", "anotacao", "Obs: Alérgica a iodo"), "{t:?}");
-    assert_eq!(conta(&b, "select count(*) from pacientes_ficha where observacao is not null").await, 1);
+    assert_eq!(conta(&b, "select count(*) from pacientes_ficha where observacao is not null").await, 0);
     // Célula vazia e "nega" não viram resposta: ninguém perguntou ainda.
     assert_eq!(conta(&b, "select count(*) from pacientes where alergia_perguntada_em is not null").await, 0);
 
@@ -711,18 +720,21 @@ async fn linha_parecida_pergunta_antes(dono: PgPool) {
     let v = envia(&b, "pacientes", csv).await;
     let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
     let nova = linhas(&b, &v, "nova").await;
-    assert_eq!((&v["contas"]["nova"], &v["contas"]["mesmo_nome"]), (&json!(9), &json!(3)), "{nova:?}");
-    assert_eq!(nova[1].1, "Tem o mesmo CPF da linha 2, com outro nome.");
+    assert_eq!((&v["contas"]["nova"], &v["contas"]["mesmo_nome"]), (&json!(9), &json!(4)), "{nova:?}");
+    assert_eq!(nova[1].1, "Tem o mesmo CPF da linha 2, e o nome ou o nascimento é outro.");
     assert_eq!(nova[3].1, "Tem o mesmo nome da linha 4.");
     assert_eq!(nova[5].1, "Tem o mesmo telefone e o mesmo primeiro nome da linha 6.");
     let rota = format!("/importacoes/{}/confirmar", v["id"].as_str().unwrap());
-    assert_eq!(erro(&b, G, "POST", &rota, Some(json!({ "versao": v["versao"] }))).await.1, "mesmo_nome");
+    assert_eq!(
+        erro(&b, G, "POST", &rota, Some(json!({ "versao": v["versao"], "guardar": true }))).await.1,
+        "mesmo_nome"
+    );
     assert!(
-        nova[8].1.starts_with("O CPF é também de outra pessoa."),
-        "o nascimento já diz que são duas: {nova:?}"
+        nova[8].1.starts_with("Tem o mesmo CPF da linha 3"),
+        "não é a mãe, que nasceu noutro dia; do irmão, ninguém sabe: {nova:?}"
     );
     // O filho é outra pessoa, a Bia é a mesma, e o Caio Filho é outro.
-    let v = passo(&b, &v, "confirmar", json!({ "outras": [3, 7] }), "pronta").await;
+    let v = passo(&b, &v, "confirmar", json!({ "outras": [3, 7, 10] }), "pronta").await;
     assert_eq!((&v["contas"]["entrou"], &v["contas"]["repete"]), (&json!(8), &json!(1)), "{v}");
     assert_eq!(conta(&b, "select count(*) from alergias a join pacientes p on p.id = a.paciente_id where p.nome = 'Bia Lima' and a.substancia = 'dipirona'").await, 1);
     assert_eq!(

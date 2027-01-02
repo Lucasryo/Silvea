@@ -240,7 +240,8 @@ async fn telefone_de_ddd_55_tambem_aparece(dono: PgPool) {
     let b = cena(dono).await;
     let c = json!({ "nome": "Rui Prado", "telefone": "5555999998888" });
     let c = certo(&b, RECEPCAO, "POST", "/contatos", Some(c)).await;
-    for busca in ["5555999998888", "55999998888"] {
+    assert_eq!(c["telefone"], "55999998888");
+    for busca in ["5555999998888", "55999998888", "055%2099999-8888"] {
         let r = certo(&b, RECEPCAO, "GET", &format!("/contatos/parecidos?telefone={busca}"), None).await;
         assert_eq!(r["contatos"][0]["id"], c["id"], "{busca}: {r}");
     }

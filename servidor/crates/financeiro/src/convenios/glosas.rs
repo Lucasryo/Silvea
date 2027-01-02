@@ -22,9 +22,12 @@ use uuid::Uuid;
 
 use super::{
     NEGA, RECEBE, VE, exige,
-    lote::{hoje, ja_foi, paga},
+    lote::{Retido, confere_retidos, hoje, ja_foi, paga, retem},
 };
-use crate::tipos::{Dia, Lista, Mes, Nome, confere_dia, texto, traduz};
+use crate::{
+    producao,
+    tipos::{Dia, Lista, Mes, Nome, confere_dia, texto, traduz},
+};
 
 /// A lista de motivos, com o nome que sai na tela e no papel.
 const MOTIVOS: &[(&str, &str)] = &[
@@ -119,8 +122,9 @@ pub struct Glosa {
     producao_id: Uuid,
     #[serde(skip)]
     convenio_id: Uuid,
+    /// O pagamento que veio curto, quando a recusa é a diferença dele.
     #[serde(skip)]
-    curta: bool,
+    origem_id: Option<Uuid>,
 }
 
 /// `$1` é o fuso da clínica.
@@ -134,7 +138,7 @@ macro_rules! colunas {
             g.responde_ate end - (now() at time zone $1)::date as faltam, \
             g.situacao, g.recurso, g.recorreu_em, g.responde_ate, g.respondida_em, g.recuperado, z.vezes, \
             z.voltou as vezes_voltou, g.versao, g.producao_id, g.convenio_id, \
-            g.origem_id is not null as curta \
+            g.origem_id \
          from glosas g join convenios v on v.id = g.convenio_id join pacientes c on c.id = g.paciente_id \
          join producao p on p.id = g.producao_id \
             join procedimentos r on r.id = p.procedimento_id join profissionais d on d.id = \
@@ -206,6 +210,9 @@ pub struct Mudar {
     recurso: Option<String>,
     /// Quanto voltou.
     valor: Option<i64>,
+    /// O imposto que o convênio reteve do que voltou: `valor` é o reconhecido, antes dele.
+    #[serde(default)]
+    retidos: Vec<Retido>,
     motivo: Option<String>,
     texto: Option<String>,
     soube_em: Option<Dia>,
@@ -217,7 +224,7 @@ pub async fn muda(
     State(app): State<App>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
-    Corpo(m): Corpo<Mudar>,
+    Corpo(mut m): Corpo<Mudar>,
 ) -> Resposta<Json<Glosa>> {
     exige(&s, if m.acao == "recuperar" { RECEBE } else { NEGA })?;
     let recurso = texto(m.recurso, 4000, "Carta")?;
@@ -293,12 +300,14 @@ pub async fn muda(
                  negado.",
                 ));
             }
+            confere_retidos(&mut m.retidos, valor)?;
             let lancamento = novo_id();
-            if antes.curta {
-                volta_o_que_faltou(&mut tx, &s, &antes, lancamento, valor, dia).await?;
+            if antes.origem_id.is_some() {
+                volta_o_que_faltou(&mut tx, &s, &antes, lancamento, valor, &m.retidos, dia).await?;
             } else {
                 let um = BTreeMap::from([(antes.producao_id, valor)]);
-                paga(&mut tx, &s, antes.convenio_id, lancamento, &um, &[], dia, "recuperou", ("glosa", id))
+                let alvo = ("glosa", id);
+                paga(&mut tx, &s, antes.convenio_id, lancamento, &um, &m.retidos, dia, "recuperou", alvo)
                     .await?;
             }
         }
@@ -364,8 +373,10 @@ async fn volta_o_que_faltou(
     g: &Glosa,
     lancamento: Uuid,
     valor: i64,
+    retidos: &[Retido],
     dia: Dia,
 ) -> Resposta<()> {
+    let caiu = valor - retidos.iter().map(|r| r.valor).sum::<i64>();
     registra(tx, s, "recuperou", g.id, json!({ "valor": valor, "lancamento_id": lancamento })).await?;
     sqlx::query("select fila_do_repasse($1)").bind(s.clinica.id).execute(&mut **tx).await?;
     sqlx::query(
@@ -378,51 +389,37 @@ async fn volta_o_que_faltou(
     .bind(lancamento)
     .bind(s.usuario)
     .bind(g.convenio_id)
-    .bind(valor)
+    .bind(caiu)
     .bind(dia)
     .bind(g.paciente.0.id)
     .execute(&mut **tx)
     .await?;
-    // A parte de quem atendeu neste valor, pela conta que fechou o mês.
-    let ajuste: Option<Uuid> = sqlx::query_scalar(
-        "insert into repasse_ajustes (clinica_id, id, profissional_id, mes, valor, motivo, producao_id, \
-         estorno_id, criado_por) \
-         select $1, id_em_ordem(), p.profissional_id, mes_aberto($1, $5), x.valor, 'Diferença do convênio recebida', p.id, $6, $2 \
-         from producao p join repasse_linhas l on l.fechamento_id = p.fechamento_id and l.producao_id = p.id, \
-           lateral (select round(l.repasse * $4 / nullif(p.valor - p.desconto - p.taxa, 0)::numeric)::bigint as valor) x \
-         where p.id = $3 and not p.repasse_fixo and p.valor > p.desconto + p.taxa and x.valor <> 0 returning id",
-    )
-    .bind(s.clinica.id)
-    .bind(s.usuario)
-    .bind(g.producao_id)
-    .bind(valor)
-    .bind(dia)
-    .bind(lancamento)
-    .fetch_optional(&mut **tx)
-    .await?;
+    retem(tx, s, g.convenio_id, lancamento, retidos, dia).await?;
     sqlx::query(
-        "update producao set desconto = desconto - $2, abatido = abatido - $2, desconto_nome = case when \
-         abatido = $2 then nullif(desconto_nome, 'Abatido no pagamento') else desconto_nome end, \
-            versao = versao + 1 where id = $1 and fechamento_id is null and abatido >= $2 and situacao = \
-            'recebido'",
-    )
-    .bind(g.producao_id)
-    .bind(valor)
-    .execute(&mut **tx)
-    .await?;
-    sqlx::query(
-        "update glosas set situacao = 'recuperada', recuperado = $2, lancamento_id = $3, ajuste_id \
-     = $4, respondida_em = $5, versao = versao + 1 where id = $1 and versao = $6",
+        "update glosas set situacao = 'recuperada', recuperado = $2, lancamento_id = $3, respondida_em = $4, \
+         versao = versao + 1 where id = $1 and versao = $5",
     )
     .bind(g.id)
     .bind(valor)
     .bind(lancamento)
-    .bind(ajuste)
     .bind(dia)
     .bind(g.versao)
     .execute(&mut **tx)
     .await
-    .map(|r| uma_so(&r))?
+    .map(|r| uma_so(&r))??;
+    // A conta do pagamento que veio curto se refaz com o que voltou: na linha aberta, e em ajuste na repassada.
+    let Some(origem) = g.origem_id else { return Ok(()) };
+    producao::acerta(tx, s, origem, Some(lancamento), false, "Diferença do convênio recebida").await?;
+    sqlx::query(
+        "update glosas set ajuste_id = (select id from repasse_ajustes where producao_id = $2 and estorno_id = $3 \
+         and desfeito_em is null order by id limit 1) where id = $1",
+    )
+    .bind(g.id)
+    .bind(g.producao_id)
+    .bind(lancamento)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// `GET /glosas/{id}/papel`: a carta de contestação, pronta para assinar.

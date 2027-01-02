@@ -153,8 +153,8 @@
   no-eixo(grid(columns: (1.6fr, 1fr), column-gutter: 7mm, linha-para-assinar(none, "Paciente ou responsável"), linha-para-assinar(none, "Data")))
 }
 
-// Negou e ninguém perguntou são duas coisas: o papel diz qual.
-#let sem-alergia(negada) = if vazio(negada) { "Ninguém perguntou de alergia." } else { "Nega alergia. Perguntado em " + negada + "." }
+// Negar e não estar na ficha são duas coisas: o papel diz qual.
+#let sem-alergia(negada) = if vazio(negada) { "Nenhuma alergia na ficha. Pergunte." } else { "Nega alergia. Perguntado em " + negada + "." }
 
 #let ficha-paciente(f) = {
   if f.paciente == none { return ficha-em-branco() }

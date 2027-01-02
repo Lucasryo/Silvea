@@ -39,7 +39,7 @@ async fn as_tres_respostas_ficam_na_clinica_e_so_a_gerencia_responde(dono: PgPoo
     let b = banca(dono).await;
     assert_eq!(
         b.pede(0, Gerencia, "GET", AQUI, None).await,
-        (S::OK, Value::Null),
+        (S::OK, json!({ "recebe": null, "acabou": true, "comecou": false })),
         "sem contrato não há chegada"
     );
     abriu(&b, 0, 0).await;
@@ -173,7 +173,7 @@ async fn os_marcos_contam_so_a_propria_clinica_e_so_para_a_gerencia(dono: PgPool
     abriu(&b, 0, 45).await;
     assert_eq!(
         b.pede(0, Gerencia, "GET", AQUI, None).await.1,
-        Value::Null,
+        json!({ "recebe": null, "acabou": true, "comecou": false }),
         "depois do dia 45 não há mais nada"
     );
     // Só uma resposta continua valendo: quem disse particular segue sem convênio no menu.
@@ -185,7 +185,7 @@ async fn os_marcos_contam_so_a_propria_clinica_e_so_para_a_gerencia(dono: PgPool
     abriu(&b, 0, 45).await;
     assert_eq!(
         b.pede(0, Gerencia, "GET", AQUI, None).await.1,
-        json!({ "recebe": "particular", "acabou": true })
+        json!({ "recebe": "particular", "acabou": true, "comecou": false })
     );
 }
 
@@ -281,4 +281,31 @@ async fn a_primeira_guia_aparece_ate_ser_digitada_e_so_na_propria_clinica(dono: 
     )
     .await;
     assert_eq!(guia_de(0, Gerencia).await, Value::Null, "tratou de uma, já sabe");
+}
+
+/// O "Primeiro dia" acaba pelo que aconteceu na clínica, para todos os aparelhos ao mesmo tempo, e não volta com a data.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_primeiro_dia_acaba_pelo_que_a_clinica_fez(dono: PgPool) {
+    let b = banca(dono).await;
+    let comecou = async |n, quem| b.pede(n, quem, "GET", AQUI, None).await.1["comecou"].clone();
+    // Clínica de antes da chegada, sem nada marcado: ainda é o começo dela.
+    assert_eq!(comecou(0, Gerencia).await, json!(false));
+    abriu(&b, 0, 30).await;
+    assert_eq!(comecou(0, Gerencia).await, json!(false), "a data não conta");
+    let c = &b.casas[0];
+    sqlx::query("insert into atendimentos (clinica_id, id, paciente_id, profissional_id, situacao, texto, encerrado_em, encerrado_por, resumo_hash) values ($1, gen_random_uuid(), $2, $3, 'encerrado', 'x', now(), $4, '\\x00')")
+        .bind(c.id)
+        .bind(c.paciente)
+        .bind(c.profissional)
+        .bind(c.pessoas[&Profissional].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    for quem in [Gerencia, Recepcao, Profissional] {
+        assert_eq!(comecou(0, quem).await, json!(true), "atendeu sem marcar também é ter começado");
+    }
+    assert_eq!(b.pede(0, Gerencia, "GET", AQUI, None).await.1["fatos"]["marcou"], true);
+    abriu(&b, 0, 60).await;
+    assert_eq!(comecou(0, Gerencia).await, json!(true), "e continua dito depois do dia 45");
+    assert_eq!(comecou(1, Gerencia).await, json!(false), "nada da vizinha");
 }

@@ -525,6 +525,34 @@ async fn imposto_so_sai_junto(tx: &mut Tx, l: &Lancamento) -> Resposta<()> {
     ))
 }
 
+/// O pagamento a menos do convênio e a diferença que veio depois são uma conta só. Devolve de que pagamentos este trouxe a
+/// diferença.
+async fn de_recusas(tx: &mut Tx, raiz: Uuid) -> Resposta<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "select distinct origem_id from glosas where situacao = 'recuperada' and origem_id is not null and lancamento_id = $1",
+    )
+    .bind(raiz)
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
+/// O pagamento que já teve a diferença recebida não sai antes dela: a linha voltaria a cobrar o valor cheio.
+pub async fn sem_recuperado(tx: &mut Tx, raiz: Uuid) -> Resposta<()> {
+    let veio: bool = sqlx::query_scalar(
+        "select exists (select 1 from glosas where situacao = 'recuperada' and origem_id = $1)",
+    )
+    .bind(raiz)
+    .fetch_one(&mut **tx)
+    .await?;
+    if veio {
+        return Err(Erro::conflito(
+            "tem_recuperado",
+            "O convênio já pagou a diferença de uma recusa deste pagamento. Cancele antes o que foi recuperado.",
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct Cancelar {
     versao: i32,
@@ -608,6 +636,10 @@ pub async fn cancela(
             return Ok(Json(l));
         }
     }
+    // Pagamento em mais de uma forma é um pagamento só: cancela inteiro.
+    let raiz = antes.parte_de.unwrap_or(id);
+    sem_recuperado(&mut tx, raiz).await?;
+    let origens = de_recusas(&mut tx, raiz).await?;
     escrita(
         concat!(
             "with m as (update lancamentos set situacao = 'cancelado', cancelado_em = now(), cancelado_por = $2, \
@@ -646,8 +678,6 @@ pub async fn cancela(
         .await
         .map_err(|e| traduz(e.into()))?;
     }
-    // Pagamento em mais de uma forma é um pagamento só: cancela inteiro.
-    let raiz = antes.parte_de.unwrap_or(id);
     if antes.situacao == "confirmado" {
         sqlx::query(
             "update lancamentos set situacao = 'cancelado', cancelado_em = now(), cancelado_por = $2, \
@@ -662,7 +692,14 @@ pub async fn cancela(
         .map_err(|e| traduz(e.into()))?;
     }
     if antes.tipo == "entrada" {
+        if antes.situacao == "previsto" && antes.resto_de.is_some() {
+            producao::perdoa(&mut tx, raiz).await?;
+        }
         producao::estorna(&mut tx, &s, raiz, &porque).await?;
+        for origem in origens {
+            producao::acerta(&mut tx, &s, origem, None, false, &format!("Pagamento estornado: {porque}"))
+                .await?;
+        }
     }
     let l = le(&mut tx, &s.clinica.fuso, id).await?;
     tx.commit().await?;

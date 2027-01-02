@@ -3,12 +3,13 @@
 
 use std::sync::Arc;
 
-use nucleo::{App, Resposta, Sessao};
+use nucleo::{App, Resposta, Sessao, areas, banco::Tx};
 use uuid::Uuid;
 
 use crate::{
     avisos::{self, Alergia},
     catalogo::{self, Catalogo},
+    passado::Passado,
 };
 
 pub struct Cita(Arc<Catalogo>);
@@ -20,6 +21,16 @@ impl Cita {
     /// Quando o banco não responde.
     pub async fn le(app: &App, s: &Sessao) -> Resposta<Self> {
         Ok(Self(catalogo::do_banco(app, s).await?))
+    }
+
+    /// As alergias escritas em algum texto da pessoa e que a ficha não tem.
+    ///
+    /// # Errors
+    /// Quando o banco não responde.
+    pub async fn escritas(&self, tx: &mut Tx, s: &Sessao, paciente: Uuid) -> Resposta<Vec<String>> {
+        let outra = areas::de_outra(tx, s).await?;
+        let p = Passado::le(tx, s, &self.0, paciente, None, &outra).await?;
+        Ok(p.escritas.into_iter().map(|e| e.substancia).collect())
     }
 
     /// Quais destas alergias o texto cita, pelo nome, pela marca ou pela família.

@@ -95,6 +95,7 @@ const QUALQUER_SESSAO: &[(&str, &str)] = &[
     ("/eu/fator/reservas", "o próprio segundo fator"),
     ("/eu/pin", "o próprio PIN"),
     ("/eu/prova", "a própria prova"),
+    ("/meu-registro", "o próprio registro no conselho, na primeira vez, de quem tem o cargo de quem atende"),
     ("/eu/prova/esperar", "a própria prova"),
     ("/eu/avisos", "os próprios avisos"),
     ("/eu/avisos/vistos", "os próprios avisos"),

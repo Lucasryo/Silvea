@@ -802,6 +802,34 @@ async fn lote_nao_assina_com_alergia_do_texto_fora_da_ficha(dono: PgPool) {
     assert_eq!(v["itens"][0]["assinado"], true, "{v}");
 }
 
+/// O texto diz remédio que não está na receita: a lista mostra o pedaço, e o lote não assina a deste paciente.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn lote_mostra_o_pedaco_sem_resposta_e_nao_assina(dono: PgPool) {
+    let m = mesa(dono).await;
+    let paciente = m.b.casas[0].paciente;
+    let (_, a) = m.pede(Profissional, "POST", "/atendimentos", json!({ "paciente_id": paciente })).await;
+    let rota = format!("/atendimentos/{}", a["id"].as_str().unwrap());
+    let texto =
+        json!({ "versao": a["versao"], "texto": "Dor lombar. Prescrevo Zarbinol 20 mg 1 cp à noite." });
+    assert_eq!(m.pede(Profissional, "PUT", &format!("{rota}/rascunho"), texto).await.0, 200);
+    let c = json!({ "paciente_id": paciente, "atendimento_id": a["id"], "itens": [med(2)] });
+    let (st, r) = m.pede(Profissional, "POST", "/receitas", c).await;
+    assert_eq!(st, 201, "{r}");
+    let fila = async || m.pede(Profissional, "GET", "/para-assinar", Value::Null).await.1;
+    let v = fila().await;
+    let trecho = v["itens"][0]["faltam"][0].as_str().unwrap_or_default().to_owned();
+    assert!(trecho.contains("Zarbinol 20 mg 1 cp à noite"), "{v}");
+    let lote = json!({ "pin": "2468", "itens": [{ "tipo": "receita", "id": r["id"], "versao": 1 }] });
+    let (_, v) = m.pede(Profissional, "POST", "/assinar-lote", lote.clone()).await;
+    assert_eq!(v["itens"][0]["erro"]["codigo"], "trecho_sem_resposta", "{v}");
+    let nao = json!({ "trechos": [trecho] });
+    assert_eq!(m.pede(Profissional, "POST", &format!("{rota}/trechos"), nao).await.0, 204);
+    let v = fila().await;
+    assert!(v["itens"][0]["faltam"].as_array().is_none_or(Vec::is_empty), "{v}");
+    let (_, v) = m.pede(Profissional, "POST", "/assinar-lote", lote).await;
+    assert_eq!(v["itens"][0]["assinado"], true, "{v}");
+}
+
 /// O texto mudou depois que o remédio foi para a receita: o lote também segura, até alguém escolher qual vale.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn lote_nao_assina_a_receita_que_o_texto_nao_diz_mais(dono: PgPool) {
@@ -906,4 +934,31 @@ async fn cancelado_nao_sai_em_papel_limpo(dono: PgPool) {
         let (st, v) = m.pede(Profissional, "GET", &papel, Value::Null).await;
         assert_eq!((st, &v["erro"]["codigo"]), (409, &json!(codigo)), "{rota}");
     }
+}
+
+/// O lote passa pela mesma conferência da folha: alergia escrita num texto antigo e fora da ficha não assina em bloco.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn lote_nao_assina_com_alergia_escrita_fora_da_ficha(dono: PgPool) {
+    let m = mesa(dono).await;
+    let paciente = m.b.casas[0].paciente;
+    let (_, a) = m.pede(Profissional, "POST", "/atendimentos", json!({ "paciente_id": paciente })).await;
+    let id = a["id"].as_str().unwrap().to_owned();
+    let texto = "Dor de garganta. Refere alergia a dipirona.";
+    let c = json!({ "versao": 1, "texto": texto });
+    assert_eq!(m.pede(Profissional, "PUT", &format!("/atendimentos/{id}/rascunho"), c).await.0, 200);
+    let c = json!({ "versao": 2, "pin": "2468" });
+    let (st, v) = m.pede(Profissional, "POST", &format!("/atendimentos/{id}/encerrar"), c).await;
+    assert_eq!(st, 200, "{v}");
+
+    let r = m.receita(json!([med(2)])).await;
+    let lote =
+        json!({ "pin": "2468", "itens": [{ "tipo": "receita", "id": r["id"], "versao": r["versao"] }] });
+    let (st, v) = m.pede(Profissional, "POST", "/assinar-lote", lote.clone()).await;
+    assert_eq!((st, &v["itens"][0]["assinado"]), (200, &json!(false)), "{v}");
+    assert_eq!(v["itens"][0]["erro"]["codigo"], "alergia_no_texto", "{v}");
+
+    let c = json!({ "substancia": "Dipirona" });
+    assert_eq!(m.pede(Profissional, "POST", &format!("/pacientes/{paciente}/alergias"), c).await.0, 201);
+    let (st, v) = m.pede(Profissional, "POST", "/assinar-lote", lote).await;
+    assert_eq!((st, &v["itens"][0]["assinado"]), (200, &json!(true)), "{v}");
 }

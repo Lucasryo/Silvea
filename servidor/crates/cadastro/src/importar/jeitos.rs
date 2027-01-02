@@ -101,7 +101,7 @@ pub const MAIS: [(&str, &str, Tem); 40] = [
     ("Gestante", "12 semanas", Saude),
     ("Profissão", "professora", Cadastro),
     ("Nº pasta", "A-112", Cadastro),
-    ("Indicado por", "Dr. Rui, alergista", Cadastro),
+    ("Indicado por", "Dr. Rui, alergista", Saude),
     ("Últ. consulta", "03/11/2026", Cadastro),
     ("Tel. recado", "(92) 3232-1010 filha", Cadastro),
 ];
@@ -205,11 +205,11 @@ fn passa(coluna: &str, valor: &str) -> serde_json::Map<String, Value> {
         (2, l(&["Ana Teste", "(92) 99123-0000", valor])),
         (3, l(&["Bia Teste", "(92) 99123-0001", ""])),
     ];
-    let (colunas, linhas) = reconhece("pacientes", t);
+    let (colunas, linhas, _) = reconhece("pacientes", t);
     let lida = Lista::nova("pacientes", colunas, "").le(&linhas[0].1, PrimitiveDateTime::MAX);
     assert_eq!(lida.erro, None, "{coluna}");
     let mut d = lida.dados;
-    for e in anotacoes_da_ficha(&lida.sobra) {
+    for e in anotacoes_da_ficha(&lida.sobra, &[], &[]) {
         d.insert(format!("bloco_{}", e.tipo), json!(e.texto));
     }
     d
@@ -260,7 +260,8 @@ fn o_que_nao_e_alergia_nao_vira_alergia() {
         let d = passa(coluna, valor);
         assert!(!d.contains_key("alergias") && !d.contains_key("talvez"), "{coluna} | {valor}: {d:?}");
     }
-    assert!(passa("Obs", "Prefere manhã, não pode vir à tarde").contains_key("observacao"));
+    // Texto livre não vira recado sozinho.
+    assert!(!passa("Obs", "Prefere manhã, não pode vir à tarde").contains_key("observacao"));
     assert!(!passa("Obs", "Diabética, usa insulina").contains_key("observacao"), "a recepção não lê");
     // "Sim" sem dizer a quê ainda é aviso.
     assert!(passa("Tem alergia?", "Sim").contains_key("talvez"));

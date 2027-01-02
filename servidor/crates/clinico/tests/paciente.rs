@@ -76,7 +76,7 @@ async fn alergia_registra_uma_vez_e_retira_com_motivo(dono: PgPool) {
     );
     assert_eq!(
         medica(&b, "GET", &rota, Value::Null).await.1,
-        json!({ "itens": [], "perguntada": null, "contadas": [] })
+        json!({ "itens": [], "perguntada": null, "contadas": [], "escritas": [], "negada_no_texto": null })
     );
     assert_eq!(medica(&b, "POST", &rota, json!({ "substancia": "Penicilina" })).await.0, 201, "pode voltar");
     // O histórico sabe que mexeu, sem dizer em quê.
@@ -116,7 +116,7 @@ async fn perguntei_e_nao_tem_vale_ate_registrarem_uma(dono: PgPool) {
     let nenhuma = format!("{rota}/nenhuma");
     assert_eq!(
         medica(&b, "GET", &rota, Value::Null).await.1,
-        json!({ "itens": [], "perguntada": null, "contadas": [] })
+        json!({ "itens": [], "perguntada": null, "contadas": [], "escritas": [], "negada_no_texto": null })
     );
     assert_eq!(medica(&b, "POST", &nenhuma, Value::Null).await.0, 204);
     let p = medica(&b, "GET", &rota, Value::Null).await.1["perguntada"].clone();
@@ -243,7 +243,7 @@ async fn o_papel_diz_se_negou_ou_se_ninguem_perguntou(dono: PgPool) {
     let alergias = format!("/pacientes/{paciente}/alergias");
     let papel = format!("/pacientes/{paciente}/papel");
     for (pergunta, diz, nao) in
-        [(false, "Ninguém perguntou de alergia", "Nega alergia"), (true, "Nega alergia", "Ninguém perguntou")]
+        [(false, "Nenhuma alergia na ficha", "Nega alergia"), (true, "Nega alergia", "Nenhuma alergia")]
     {
         if pergunta {
             let r = medica(&b, "POST", &format!("{alergias}/nenhuma"), json!({})).await;

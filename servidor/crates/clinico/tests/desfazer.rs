@@ -460,3 +460,20 @@ async fn a_resposta_sobre_a_alergia_do_texto_volta(dono: PgPool) {
     assert_eq!(medica(&b, "POST", &format!("{rota}/alergias-de-outro"), corpo).await.0, 204);
     assert_eq!(falta().await, json!([]));
 }
+
+/// "Não é para a receita" volta: a receita pergunta de novo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_resposta_sobre_o_trecho_volta(dono: PgPool) {
+    let b = banca(dono).await;
+    let rota = format!("/atendimentos/{}", aberto(&b).await);
+    let trecho = "Prescrevo dipirona 1 g se dor";
+    certo(&b, "PUT", &format!("{rota}/rascunho"), json!({ "versao": 1, "texto": trecho })).await;
+    let falta = async || {
+        certo(&b, "GET", &format!("{rota}/trechos"), json!({})).await["faltam"].as_array().map(Vec::len)
+    };
+    assert_eq!(falta().await, Some(1));
+    let corpo = json!({ "trechos": [trecho] });
+    let v = b.vai_e_volta(Profissional, "POST", &format!("{rota}/trechos"), corpo).await.1;
+    assert!(v.to_string().contains("volta a perguntar") && !v.to_string().contains("ipirona"), "{v}");
+    assert_eq!(falta().await, Some(1));
+}
