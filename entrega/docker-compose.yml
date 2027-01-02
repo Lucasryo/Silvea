@@ -11,7 +11,8 @@ x-silvea: &silvea
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   stop_grace_period: 15s
-  mem_limit: 768m
+  # O pior arquivo que os testes montaram chegou a 766 MB num servidor só: 1 GB deixa folga, e os dois cabem nos 8 GB.
+  mem_limit: 1g
   environment: &ambiente
     # Entra com o papel que não é dono de nada. Quem altera tabela é só o serviço migrar.
     SILVEA_BANCO: postgres://silvea_servidor:${SENHA_SERVIDOR:?falta no .env}@banco/silvea

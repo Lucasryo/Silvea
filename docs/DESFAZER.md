@@ -198,7 +198,8 @@ Nenhum lançamento some. Se o mês de quem atendeu já fechou, o passo não volt
 | Reabrir o mês do caixa | `caixa.reabriu_mes` | Motivo | Nada | Tudo | Sempre: feche de novo, conferindo a sobra |
 | Marcar como lançado no Receita Saúde | `receita_saude.lancou` | Leve | Volta a faltar, ou volta a marca de antes | O que foi lançado na Receita: lá, quem cancela é a pessoa | |
 | Tirar a marca do Receita Saúde | `receita_saude.tirou` | Leve | A marca volta, com o dia e o valor | | |
-| Devolver, tudo ou parte | `caixa.devolveu` | Forte | A devolução fica cancelada, e o pagamento volta a valer inteiro | As duas linhas | Mês fechado |
+| Dizer quem atendeu num pagamento | `caixa.disse_quem_atendeu` | Leve | Quem estava antes, ou ninguém | O recibo que já saiu: cancele e faça outro | |
+| Devolver, tudo ou parte | `caixa.devolveu` | Forte | A devolução fica cancelada, e o pagamento volta a valer inteiro, com o atendimento dele | As duas linhas | Mês fechado |
 | Corrigir a forma ou a taxa | `caixa.trocou_a_forma` | Motivo | A forma e a taxa de antes | | Mês fechado |
 | Dividir em formas | `caixa.dividiu` | Motivo | As partes saem, e fica o pagamento único | | Uma parte já foi devolvida |
 | Usar o crédito numa conta | `caixa.usou_credito` | Motivo | A conta volta a ficar aberta, e o crédito volta para a pessoa | | Mês fechado. Já devolvido |
@@ -350,7 +351,8 @@ Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`
 | `POST /agenda/series/ver` | Só confere os horários, não grava nada. |
 | `POST /pacientes/parecidas` | Só procura ficha da mesma pessoa, não grava nada. |
 | `PUT /atendimentos/{id}/rascunho` | Grava a cada pausa de quem escreve. A volta é o desfazer do próprio texto, na tela. |
-| `POST /atendimentos/{id}/adendos` | Adendo é parte do prontuário e não se apaga. Errou, escreva outro. |
+| `POST /atendimentos/{id}/adendos` | Complemento é parte do prontuário e não se apaga. Errou, escreva outro. |
+| `POST /receitas/como-sai` | Só mostra a frase do papel. Nada é gravado. |
 | `PUT /receitas/{id}` | Rascunho: a volta é o desfazer da própria tela, antes de assinar. |
 | `PUT /infusoes/{id}` | Rascunho: a volta é o desfazer da própria tela, antes de assinar. |
 | `PUT /documentos/{id}` | Rascunho: a volta é o desfazer da própria tela, antes de emitir. |
@@ -406,7 +408,7 @@ Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`
 | `POST /assistente/conversas/{id}/voltar` | Apague de novo na própria tela. |
 | `POST /ia/pedidos/{id}/decidir` | Só anota o que foi aceito, no pedido e no atendimento. O texto muda na evolução. Mandar zero tira a marca, enquanto o atendimento está aberto. Encerrou, a marca de que a IA ajudou fica para sempre. |
 | `POST /atendimentos/{id}/organizar` | Só sugere. O texto muda quando a pessoa aceita. |
-| `PUT /atendimentos/{id}/ajuda-ia` | Quem foi atendido soube que a IA ajudou. Toque de novo e desmarca, enquanto aberto. Encerrou, fica como está, e o que faltou se conta num adendo. |
+| `PUT /atendimentos/{id}/ajuda-ia` | Quem foi atendido soube que a IA ajudou. Toque de novo e desmarca, enquanto aberto. Encerrou, fica como está, e o que faltou se conta num complemento. |
 | `POST /atendimentos/{id}/gravacoes` | Pare ou apague a conversa. O sim do paciente muda na ficha. |
 | `PUT /gravacoes/{id}/pedacos/{n}` | Vai com a conversa, que se apaga inteira. |
 | `POST /gravacoes/{id}/parar` | Comece a ouvir de novo quando quiser. |
@@ -460,6 +462,8 @@ Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`
 | `PUT /plataforma/provedores/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo. A senha apagada se cola outra vez. Fica no histórico de lá. |
 | `PUT /plataforma/provedores/cobranca` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo. A chave apagada se cola outra vez. Fica no histórico de lá. |
 | `POST /plataforma/provedores/cobranca/provar` | É do painel da Silvea, fora de qualquer clínica. Só pergunta se a chave serve. |
+| `PUT /plataforma/provedores/nuvem/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo. O segredo apagado se cola outra vez. Fica no histórico de lá. |
+| `POST /plataforma/provedores/nuvem/{id}/provar` | É do painel da Silvea, fora de qualquer clínica. Só pergunta se a credencial serve. |
 | `POST /plataforma/clinicas/{id}/assinatura` | É do painel da Silvea, fora de qualquer clínica. Marcar leitura se desfaz na mesma tela, e o valor se muda de novo. Parar de cobrar não volta: a clínica assina outra vez. Devolver também não volta, e por isso pede o código e o motivo. Desistir do aumento é na mesma tela. Fica no histórico de lá. |
 | `POST /plataforma/cupons` | É do painel da Silvea, fora de qualquer clínica. Parar o cupom é a volta: quem já digitou continua com ele. Fica no histórico de lá. |
 | `PUT /plataforma/cupons/{id}` | É do painel da Silvea, fora de qualquer clínica. A própria tela muda de novo, e fica no histórico de lá. |
@@ -548,6 +552,9 @@ Nas quatro rotas que se repetem a cada pausa ou a cada número trocado (`Calada`
 | `POST /clinica/certificado/confirmar` | A chave não se guarda para voltar. Envie o arquivo de novo. |
 | `DELETE /eu/certificado` | A chave não se guarda para voltar. Envie o arquivo de novo. |
 | `DELETE /clinica/certificado` | A chave não se guarda para voltar. Envie o arquivo de novo. |
+| `POST /eu/nuvem` | A autorização acaba sozinha no prazo, ou ao sair. Encerrar e autorizar de novo são na mesma tela. |
+| `DELETE /eu/nuvem` | A autorização acaba sozinha no prazo, ou ao sair. Encerrar e autorizar de novo são na mesma tela. |
+| `POST /eu/nuvem/papel` | Autorize de novo no celular: o próximo papel já sai assinado. |
 | `POST /c/{codigo}` | Só confere o papel. Não muda nada da clínica. |
 | `POST /contatos` | Entrou por engano: apague, com o motivo. |
 | `PUT /contatos/{id}` | O contato volta de etapa, de texto e de responsável na própria ficha. A história dele fica. |
