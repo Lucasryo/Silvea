@@ -1,8 +1,12 @@
 //! Planilha que entra: enviar, conferir as colunas, ver o que vai entrar, confirmar e, se for o caso, desfazer.
 //! Nada entra antes de a pessoa confirmar.
 
+mod abas;
 mod entende;
+#[cfg(test)]
+mod jeitos;
 pub mod mudanca;
+mod saude;
 mod trabalho;
 
 use axum::{
@@ -27,7 +31,8 @@ use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use crate::comum::{Hora, Mudanca, motivo, registra};
-use entende::{Achada, campos, reconhece};
+use abas::{DaAba, linha_na_aba, onde};
+use entende::{Achada, FORA, campos, junta};
 
 pub const ARQUIVO_MAX: usize = 10 << 20;
 /// Duas planilhas abertas por vez em cada servidor. A terceira espera sem gastar memória: o arquivo só é lido depois.
@@ -87,10 +92,9 @@ pub async fn envia(
         Erro::invalido("arquivo_grande", "Não recebi o arquivo inteiro. O limite é de 10 MB.")
     })?;
     let tipo = e.tipo.clone();
-    let (colunas, linhas) =
-        tokio::task::spawn_blocking(move || planilha::le(&bytes).map(|t| reconhece(&tipo, t)))
-            .await
-            .map_err(|e| Erro::Interno(e.to_string()))??;
+    let abas::Junta { colunas, linhas, abas } = tokio::task::spawn_blocking(move || abas::le(&tipo, &bytes))
+        .await
+        .map_err(|e| Erro::Interno(e.to_string()))??;
     drop(vaga);
     if linhas.is_empty() {
         return Err(Erro::invalido(
@@ -101,8 +105,8 @@ pub async fn envia(
 
     let mut tx = app.tx(&s).await?;
     let nova = sqlx::query(
-        "insert into importacoes (clinica_id, id, tipo, arquivo, colunas, total, criada_por) \
-         values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing",
+        "insert into importacoes (clinica_id, id, tipo, arquivo, colunas, total, criada_por, abas) \
+         values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing",
     )
     .bind(s.clinica.id)
     .bind(id)
@@ -111,6 +115,7 @@ pub async fn envia(
     .bind(J(&colunas))
     .bind(i32::try_from(linhas.len()).unwrap_or(i32::MAX))
     .bind(s.usuario)
+    .bind(J(&abas))
     .execute(&mut *tx)
     .await?;
     if nova.rows_affected() == 0 {
@@ -147,6 +152,7 @@ struct Importacao {
     arquivo: String,
     situacao: String,
     colunas: J<Vec<Achada>>,
+    abas: J<Vec<DaAba>>,
     total: i32,
     andou: i32,
     criada_por: String,
@@ -156,7 +162,7 @@ struct Importacao {
     versao: i32,
 }
 
-const LINHA: &str = "select i.id, i.tipo, i.arquivo, i.situacao, i.colunas, i.total, i.andou, u.nome as criada_por, i.criada_em, \
+const LINHA: &str = "select i.id, i.tipo, i.arquivo, i.situacao, i.colunas, i.abas, i.total, i.andou, u.nome as criada_por, i.criada_em, \
      i.confirmada_em, i.desfeita_em, i.versao from importacoes i join usuarios u on u.clinica_id = i.clinica_id and u.id = i.criada_por";
 
 impl Importacao {
@@ -180,8 +186,8 @@ async fn detalhe(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
     let contas: Value = sqlx::query_scalar(
         "select coalesce(jsonb_object_agg(situacao, n), '{}') || jsonb_build_object('com_aviso', coalesce(sum(a), 0), \
              'mesmo_nome', coalesce(sum(m), 0)) \
-         from (select situacao, count(*) as n, count(porque) filter (where situacao = 'nova' and alvo_id is null) as a, \
-                 count(alvo_id) filter (where situacao = 'nova') as m \
+         from (select situacao, count(*) as n, count(porque) filter (where situacao = 'nova' and alvo_id is null and not coalesce(dados ? 'parece', false)) as a, \
+                 count(*) filter (where situacao = 'nova' and (alvo_id is not null or dados ? 'parece')) as m \
                from importacao_linhas where importacao_id = $1 group by situacao) x",
     )
     .bind(id)
@@ -192,7 +198,7 @@ async fn detalhe(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
     if i.tipo == "pacientes" {
         // Só quantos: o que é de cada um está na ficha, para quem atende conferir.
         r["com_alergia"] = sqlx::query_scalar::<_, i64>(
-            "select (select count(*) from importacao_linhas where importacao_id = $1 and situacao = 'nova' and dados ? 'alergias') \
+            "select (select count(*) from importacao_linhas where importacao_id = $1 and situacao in ('nova','completa') and dados ?| '{alergias,talvez}') \
                   + (select count(distinct paciente_id) from alergias where trazida_de = $1)",
         )
         .bind(id)
@@ -200,6 +206,7 @@ async fn detalhe(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
         .await?
         .into();
     }
+    r["abas"] = json!(i.abas.0);
     r["colunas"] = json!(i.colunas.0);
     r["contas"] = contas;
     r["campos"] = lista
@@ -273,17 +280,19 @@ pub async fn linhas(
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
     // Quem não abre o prontuário vê que a linha existe e por que ficou de fora, sem ler o que está escrito nela.
-    let tipo: Option<String> = sqlx::query_scalar("select tipo from importacoes where id = $1")
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?;
-    let esconde = tipo.is_some_and(|t| mudanca::e_clinico(&t)) && !s.permissoes.tem(Permissao::VerProntuario);
+    let da_lista: Option<(String, J<Vec<DaAba>>)> =
+        sqlx::query_as("select tipo, abas from importacoes where id = $1")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (tipo, J(abas)) = da_lista.unwrap_or_default();
+    let esconde = mudanca::e_clinico(&tipo) && !s.permissoes.tem(Permissao::VerProntuario);
     let mut l: Vec<Vista> = sqlx::query_as(
         "select l.n, l.situacao, l.porque, l.alvo_id, coalesce(l.dados->>'nome', l.dados->>'paciente', p.nome, r.nome) as nome, l.celulas \
          from importacao_linhas l left join pacientes p on p.clinica_id = l.clinica_id and p.id = l.alvo_id \
          left join procedimentos r on r.clinica_id = l.clinica_id and r.id = l.alvo_id \
          where l.importacao_id = $1 and l.n > $2 and ($3::text is null or l.situacao = $3 \
-             or $3 = 'mesmo_nome' and l.situacao = 'nova' and l.alvo_id is not null) order by l.n limit $4",
+             or $3 = 'mesmo_nome' and l.situacao = 'nova' and (l.alvo_id is not null or l.dados ? 'parece')) order by l.n limit $4",
     )
     .bind(id)
     .bind(f.cursor.unwrap_or(0))
@@ -299,7 +308,7 @@ pub async fn linhas(
     let cursor = l.last().filter(|_| mais).map(|l| l.n);
     let itens: Vec<Value> = l
         .into_iter()
-        .map(|l| json!({ "linha": l.n, "situacao": l.situacao, "porque": l.porque, "alvo_id": l.alvo_id, "nome": l.nome, "celulas": l.celulas.filter(|_| !esconde) }))
+        .map(|l| json!({ "linha": l.n, "onde": onde(&abas, l.n), "situacao": l.situacao, "porque": l.porque, "alvo_id": l.alvo_id, "nome": l.nome, "celulas": l.celulas.filter(|_| !esconde) }))
         .collect();
     Ok(Json(json!({ "itens": itens, "cursor": cursor })))
 }
@@ -316,8 +325,8 @@ fn celula(t: &str) -> String {
 pub async fn fora(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Response> {
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
-    let (arquivo, J(colunas)): (String, J<Vec<Achada>>) =
-        sqlx::query_as("select arquivo, colunas from importacoes where id = $1 and mudanca_id is null")
+    let (arquivo, J(colunas), J(abas)): (String, J<Vec<Achada>>, J<Vec<DaAba>>) =
+        sqlx::query_as("select arquivo, colunas, abas from importacoes where id = $1 and mudanca_id is null")
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?
@@ -341,7 +350,8 @@ pub async fn fora(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uu
             t.push_str(&celula(celulas.get(i).map_or("", String::as_str)));
             t.push(';');
         }
-        t.push_str(&format!("{n};{}\r\n", celula(porque.as_deref().unwrap_or_default())));
+        let linha = if abas.is_empty() { linha_na_aba(n).to_string() } else { onde(&abas, n) };
+        t.push_str(&format!("{};{}\r\n", celula(&linha), celula(porque.as_deref().unwrap_or_default())));
     }
     // Só letra simples no nome: o cabeçalho não leva acento.
     let base = entende::limpo(arquivo.rsplit_once('.').map_or(arquivo.as_str(), |a| a.0)).replace(' ', "-");
@@ -384,7 +394,8 @@ async fn vira(tx: &mut Tx, id: Uuid, versao: i32, de: &[&str], para: &str) -> Re
 #[derive(Deserialize)]
 pub struct Conferir {
     versao: i32,
-    /// Um campo por coluna do arquivo, na ordem. Nulo é coluna que não entra. Sem a lista, vale o que foi reconhecido.
+    /// Um campo por coluna do arquivo, na ordem. Nulo vai para a ficha como estava, e `fora` não entra. Sem a lista, vale
+    /// o que foi reconhecido.
     colunas: Option<Vec<Option<String>>>,
 }
 
@@ -411,13 +422,14 @@ pub async fn confere(
             a.campo = n;
         }
     }
-    let mut ditos: Vec<&str> = colunas.iter().filter_map(|a| a.campo.as_deref()).collect();
+    let mut ditos: Vec<&str> =
+        colunas.iter().filter_map(|a| a.campo.as_deref()).filter(|c| *c != FORA).collect();
     if ditos.iter().any(|d| !lista.iter().any(|c| c.campo.id == *d)) {
         return Err(Erro::invalido("colunas_erradas", "Há uma coluna com um campo que não existe."));
     }
     ditos.sort_unstable();
     // Duas colunas de alergia, ou de remédio, se juntam na mesma ficha. Nos outros campos, uma apagaria a outra.
-    if ditos.windows(2).any(|d| d[0] == d[1] && !matches!(d[0], "alergias" | "remedios")) {
+    if ditos.windows(2).any(|d| d[0] == d[1] && !junta(d[0])) {
         return Err(Erro::invalido("coluna_repetida", "Duas colunas estão com o mesmo campo. Deixe só uma."));
     }
     if let Some(f) = lista.iter().find(|c| c.obrigatorio && !ditos.contains(&c.campo.id)) {
@@ -455,44 +467,6 @@ pub enum Outras {
 pub struct Confirmar {
     versao: i32,
     outras: Option<Outras>,
-    /// As colunas com `cuidado` que a pessoa disse que podem ficar de fora, pela posição no arquivo.
-    #[serde(default)]
-    fora: Vec<usize>,
-}
-
-/// Nome igual não diz se é a mesma pessoa: quem traz a planilha diz. A mesma fica de fora, e a ficha dela não muda.
-async fn separa_mesmo_nome(tx: &mut Tx, id: Uuid, outras: Option<Outras>) -> Resposta<()> {
-    let duvida = sqlx::query(
-        "select 1 from importacao_linhas where importacao_id = $1 and situacao = 'nova' and alvo_id is not null limit 1",
-    )
-    .bind(id)
-    .fetch_optional(&mut **tx)
-    .await?;
-    if duvida.is_none() {
-        return Ok(());
-    }
-    let (todas, linhas) = match outras {
-        Some(Outras::Todas(t)) => (t, vec![]),
-        Some(Outras::Linhas(l)) => (false, l),
-        None => {
-            return Err(Erro::conflito(
-                "mesmo_nome",
-                "Há gente com o nome de uma ficha que já existe. Diga quem é outra pessoa.",
-            ));
-        }
-    };
-    sqlx::query(
-        "update importacao_linhas set situacao = case when $2 or n = any($3) then 'nova' else 'repete' end, \
-             alvo_id = case when $2 or n = any($3) then null else alvo_id end, \
-             porque = case when $2 or n = any($3) then null else 'Você disse que é a mesma pessoa da ficha que já existe.' end \
-         where importacao_id = $1 and situacao = 'nova' and alvo_id is not null",
-    )
-    .bind(id)
-    .bind(todas)
-    .bind(linhas)
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
 }
 
 pub async fn confirma(
@@ -504,26 +478,30 @@ pub async fn confirma(
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
     vira(&mut tx, id, c.versao, &["conferida"], "entrando").await?;
-    separa_mesmo_nome(&mut tx, id, c.outras).await?;
+    // Nome igual não diz se é a mesma pessoa: quem traz a planilha diz.
+    let outra: Option<Box<dyn Fn(i32) -> bool + Send + Sync>> = match c.outras {
+        Some(Outras::Todas(t)) => Some(Box::new(move |_| t)),
+        Some(Outras::Linhas(l)) => {
+            let l: std::collections::HashSet<i32> = l.into_iter().collect();
+            Some(Box::new(move |n| l.contains(&n)))
+        }
+        None => None,
+    };
+    if !trabalho::responde(&mut tx, id, outra.as_deref()).await? {
+        return Err(Erro::conflito(
+            "mesmo_nome",
+            "Há linhas que podem ser a mesma pessoa. Diga quem é outra pessoa.",
+        ));
+    }
     let J(colunas): J<Vec<Achada>> = sqlx::query_scalar("select colunas from importacoes where id = $1")
         .bind(id)
         .fetch_one(&mut *tx)
         .await?;
-    // Alergia, remédio em uso e convênio não somem calados: sem um sim, a planilha inteira espera.
-    if let Some((_, a)) = colunas
-        .iter()
-        .enumerate()
-        .find(|(i, a)| a.campo.is_none() && a.cuidado.is_some() && !c.fora.contains(i))
-    {
-        let m =
-            format!("A coluna \"{}\" não vai entrar. Diga o que ela é, ou que pode ficar de fora.", a.nome);
-        return Err(Erro::conflito("coluna_sem_resposta", m));
-    }
-    let de_fora = colunas.iter().filter(|a| a.campo.is_none() && !a.exemplos.is_empty()).count();
+    let de_fora = colunas.iter().filter(|a| a.campo.as_deref() == Some(FORA)).count();
     // Quem confirma é quem responde: é o nome dela que fica no histórico e em cada horário marcado.
     let novas: i64 = sqlx::query_scalar(
         "with i as (update importacoes set confirmada_em = now(), criada_por = $2 where id = $1) \
-         select count(*) from importacao_linhas where importacao_id = $1 and situacao = 'nova'",
+         select count(*) from importacao_linhas where importacao_id = $1 and situacao in ('nova','completa')",
     )
     .bind(id)
     .bind(s.usuario)

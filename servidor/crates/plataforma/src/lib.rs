@@ -31,6 +31,7 @@ mod gente;
 mod ligacoes;
 mod limites;
 mod medidas;
+mod nuvem;
 mod pecas;
 mod prazos;
 mod provedores;
@@ -187,6 +188,9 @@ pub fn rotas(app: &App) -> Router<App> {
         .route("/plataforma/tarefas-da-equipe/{id}", patch(afazeres::muda).delete(afazeres::tira))
         .route("/plataforma/provedores/cobranca", get(assinatura::conta::ve).put(assinatura::conta::muda))
         .route("/plataforma/provedores/cobranca/provar", post(assinatura::conta::prova))
+        .route("/plataforma/provedores/nuvem", get(nuvem::ve))
+        .route("/plataforma/provedores/nuvem/{id}", put(nuvem::muda))
+        .route("/plataforma/provedores/nuvem/{id}/provar", post(nuvem::prova))
         .route("/plataforma/assinaturas", get(assinatura::painel::lista))
         .route("/plataforma/clinicas/{id}/assinatura", post(assinatura::painel::mexe))
         .route("/plataforma/clinicas/{id}/email", put(assinatura::email::troca))

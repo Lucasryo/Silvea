@@ -28,6 +28,10 @@ const DICAS: &[&str] = &[
     "caixa",
     "equipe",
     "dois_passos",
+    // As ideias dos marcos: a recusada num dia não volta no outro.
+    "ideia_pix",
+    "ideia_online",
+    "ideia_relatorios",
     "marco_7",
     "marco_14",
     "marco_30",
@@ -42,12 +46,15 @@ struct Chegada {
     /// Zero no dia em que abriu. Nulo enquanto falta pagar.
     dia: Option<i32>,
     versao: i32,
+    /// Quantas pessoas o plano aceita. Nulo é sem limite.
+    cabem: Option<i32>,
 }
 
 async fn chegada(tx: &mut Tx) -> Resposta<Option<Chegada>> {
     Ok(sqlx::query_as(
         "select coalesce(p.com, case when a.jeito = 'sozinho' then 'sozinho' end) as com, p.recebe, p.vem, \
            p.respondido_em is not null as respondido, p.versao, \
+           teto_do_limite(p.clinica_id, 'pessoas') as cabem, \
            (now() at time zone c.fuso)::date - (p.aberta_em at time zone c.fuso)::date as dia \
          from primeiros_passos p join clinicas c on c.id = p.clinica_id left join clinica_areas a on a.clinica_id = p.clinica_id",
     )
@@ -69,6 +76,8 @@ async fn fatos(tx: &mut Tx, s: &Sessao) -> Resposta<J<Value>> {
                and not exists (select from producao where convenio_id is not null and entrega_id is not null) \
              then (select p.convenio_id from producao p where p.convenio_id is not null and p.situacao = 'aguarda' \
                and p.lancamento_id is null and p.parte_de is null order by p.dia, p.id limit 1) end, \
+           'guia_ha', (select h.dia - min(p.dia) from producao p where $5 and p.convenio_id is not null and p.situacao = 'aguarda' \
+               and p.lancamento_id is null and p.parte_de is null), \
            'recebeu_hoje', $4 and exists (select from lancamentos where tipo = 'entrada' and situacao = 'confirmado' \
                and dia = (now() at time zone c.fuso)::date and confirmado_em > now() - interval '1 day'), \
            'fechou', exists (select from auditoria where acao = 'conferiu_gaveta'), \
@@ -79,7 +88,7 @@ async fn fatos(tx: &mut Tx, s: &Sessao) -> Resposta<J<Value>> {
            'dois_passos', exists (select from fatores where usuario_id = $1 and ligado_em is not null), \
            'pix_do_banco', exists (select from pix_banco where ligada), \
            'marca_online', exists (select from tipos_atendimento where ativo and online)) \
-         from clinicas c where c.id = $3",
+         from clinicas c cross join lateral (select (now() at time zone c.fuso)::date as dia) h where c.id = $3",
     )
     .bind(s.usuario)
     .bind(s.profissional)
@@ -135,7 +144,7 @@ pub async fn ve(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
         .await?;
     tx.commit().await?;
     Ok(Json(json!({
-        "com": c.com, "recebe": c.recebe, "vem": c.vem, "respondido": c.respondido, "versao": c.versao,
+        "com": c.com, "recebe": c.recebe, "vem": c.vem, "respondido": c.respondido, "versao": c.versao, "cabem": c.cabem,
         "dia": c.dia, "fatos": fatos, "marco": marco, "vistos": vistos,
     })))
 }
@@ -164,11 +173,12 @@ pub async fn responde(
     s.exige(P::ConfigurarModulos)?;
     r.confere()?;
     let mut tx = app.tx(&s).await?;
-    let so_uma: bool =
-        sqlx::query_scalar("select exists (select from clinica_areas where jeito = 'sozinho')")
-            .fetch_one(&mut *tx)
-            .await?;
-    if so_uma && r.com != "sozinho" {
+    // Quem diz com quem trabalha é a pessoa. O plano só diz quantas cabem.
+    let cabem: Option<i32> = sqlx::query_scalar("select teto_do_limite($1, 'pessoas')")
+        .bind(s.clinica.id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if cabem == Some(1) && r.com != "sozinho" {
         return Err(Erro::invalido(
             "so_uma_pessoa",
             "O plano de agora é para uma pessoa. Para trabalhar com mais gente, troque em Meu plano.",
@@ -183,6 +193,15 @@ pub async fn responde(
     .bind(&r.com)
     .bind(&r.recebe)
     .bind(&r.vem)
+    .execute(&mut *tx)
+    .await?;
+    // O menu segue a resposta: Equipe e Salas só para quem tem com quem dividir. Com mais gente dentro, é equipe.
+    sqlx::query(
+        "update clinica_areas a set jeito = x.jeito, versao = a.versao + 1 \
+         from (select case when $1 = 'sozinho' then 'sozinho' else 'equipe' end as jeito) x \
+         where a.jeito <> x.jeito and (x.jeito = 'equipe' or (select count(*) from usuarios where ativo) < 2)",
+    )
+    .bind(&r.com)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

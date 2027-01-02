@@ -7,8 +7,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use time::{Date, Month, OffsetDateTime};
 
+use super::{mudanca::tipos::DO_PACIENTE, saude};
 use crate::campos::{Campo, Tipo, c, escreve_dia};
 use planilha::{Numerada, dia_do_excel};
+
+/// O campo da coluna que a pessoa disse para não trazer.
+pub const FORA: &str = "fora";
 
 /// O que a planilha pode trazer, e por que nomes cada coluna costuma ser chamada.
 pub struct Coluna {
@@ -109,6 +113,14 @@ pub const PACIENTES: &[Coluna] = &[
             "telefone principal",
             "celular 1",
             "celular whatsapp",
+            "cel whatsapp",
+            "cel whats",
+            "fone res",
+            "tel res",
+            "fone residencial",
+            "tel residencial",
+            "fone cel",
+            "tel cel",
             "telefone whatsapp",
             "whats",
             "cel",
@@ -135,6 +147,7 @@ pub const PACIENTES: &[Coluna] = &[
         false,
         &[
             "convenio",
+            "conv",
             "plano",
             "plano de saude",
             "operadora",
@@ -219,7 +232,7 @@ pub const PACIENTES: &[Coluna] = &[
     col(
         c("responsavel_nome", "Responsável", Tipo::Nome),
         false,
-        &["responsavel", "nome do responsavel", "responsavel legal", "nome responsavel"],
+        &["responsavel", "resp", "nome do responsavel", "responsavel legal", "nome responsavel"],
     ),
     col(
         c("responsavel_cpf", "CPF do responsável", Tipo::Cpf),
@@ -354,48 +367,51 @@ pub fn campos(tipo: &str) -> Vec<&'static Coluna> {
         "agenda" => AGENDA.iter().collect(),
         "procedimentos" => PROCEDIMENTOS.iter().collect(),
         // Os de saúde vêm primeiro: na lista de campos, são os que não podem passar despercebidos.
-        _ => PACIENTES.iter().take(3).chain(DE_SAUDE).chain(PACIENTES.iter().skip(3)).collect(),
+        _ => PACIENTES
+            .iter()
+            .take(3)
+            .chain(DE_SAUDE)
+            .chain(PACIENTES.iter().skip(3))
+            .chain(DO_PACIENTE)
+            .collect(),
     }
 }
 
-/// A coluna que faz falta se ficar de fora: alergia, remédio em uso ou convênio. Vale pelo nome dela e, na lista de gente,
-/// pelo que está escrito. Coluna vazia não faz falta.
+/// O que esta coluna tem de sensível, para a tela dizer ao lado dela: alergia, remédio em uso ou convênio. Vale pelo nome e,
+/// na lista de gente, pelo que está escrito. Coluna vazia não diz nada.
 fn cuidado<'a>(tipo: &str, nome: &str, mut valores: impl Iterator<Item = &'a str>) -> Option<&'static str> {
-    const PELO_NOME: [(&str, &[&str]); 3] = [
-        ("alergia", &["alerg", "allerg", "anafil", "intoler", "hipersens", "contraindic", "reaca", "reaco"]),
-        ("remedio", &["remedi", "medicament", "medicac"]),
-        ("convenio", &["conven", "operadora", "carteir", "seguradora"]),
-    ];
     let chave = limpo(nome);
-    let pelo_nome = PELO_NOME
-        .iter()
-        .find(|(_, p)| chave.split(' ').any(|x| p.iter().any(|p| x.starts_with(p))))
-        .map(|x| x.0)
-        .or_else(|| {
-            ["nao pode", "nao tomar", "nao usar"].iter().any(|p| chave.contains(p)).then_some("alergia")
+    let pelo_nome = if saude::coluna_que_faz_mal(nome).is_some() {
+        Some("alergia")
+    } else if saude::coluna_de_remedio_em_uso(nome) || DE_SAUDE[1].nomes.contains(&chave.as_str()) {
+        Some("remedio")
+    } else if chave == "plano"
+        || chave.contains("plano de saude")
+        || chave.split(' ').any(|x| {
+            x == "conv" || ["conven", "operadora", "carteir", "seguradora"].iter().any(|p| x.starts_with(p))
         })
-        .or_else(|| chave.contains("uso continuo").then_some("remedio"))
-        .or_else(|| (chave == "plano" || chave.contains("plano de saude")).then_some("convenio"));
+    {
+        Some("convenio")
+    } else {
+        None
+    };
     if let Some(c) = pelo_nome {
         return valores.any(|v| !v.trim().is_empty()).then_some(c);
     }
-    (tipo != "procedimentos" && valores.any(fala_de_alergia)).then_some("alergia")
-}
-
-/// "Alérgica a dipirona" escrito no meio de uma observação.
-pub fn fala_de_alergia(v: &str) -> bool {
-    limpo(v).split(' ').any(|p| p.starts_with("alergi") && p != "alergista" && p != "alergologista")
+    (tipo != "procedimentos" && valores.any(|v| !saude::talvez_alergia("", v).is_empty()))
+        .then_some("alergia")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Achada {
     pub nome: String,
     pub exemplos: Vec<String>,
+    /// Nulo vai para a ficha como estava, com o nome da coluna. `FORA` é o que a pessoa disse para não trazer.
     pub campo: Option<String>,
     /// Por onde se soube: `nome`, `conteudo` ou `pessoa`, quando alguém escolheu.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub como: Option<String>,
-    /// `alergia`, `remedio` ou `convenio`: esta coluna não fica de fora sem a pessoa dizer que pode.
+    /// `alergia`, `remedio` ou `convenio`: o que a tela avisa ao lado da coluna.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cuidado: Option<String>,
 }
@@ -467,23 +483,64 @@ pub fn parece(t: &str) -> Option<&'static str> {
     None
 }
 
-/// Tira o cabeçalho e diz o que é cada coluna: primeiro pelo nome, depois pelo que está escrito nela.
+/// Tira o cabeçalho e diz o que é cada coluna: primeiro pelo nome, depois pelo que está escrito nela. Relatório costuma
+/// começar com o nome da clínica e o período: o cabeçalho é a primeira linha com dois nomes de coluna.
 pub fn reconhece(tipo: &str, mut t: Numerada) -> (Vec<Achada>, Numerada) {
+    const OLHA: usize = 30;
     let campos = campos(tipo);
+    let largura = t.iter().map(|l| l.1.len()).max().unwrap_or(0);
     let primeira = t.first().map(|l| l.1.clone()).unwrap_or_default();
-    let com_nome = conhecidas(&campos, &primeira) > 0 || !tem_dado(&primeira);
-    let nomes: Vec<String> =
-        if com_nome { t.remove(0).1 } else { (1..=primeira.len()).map(|n| format!("Coluna {n}")).collect() };
+    let onde = t
+        .iter()
+        .take(OLHA)
+        .position(|l| conhecidas(&campos, &l.1) >= 2)
+        .or_else(|| (conhecidas(&campos, &primeira) > 0).then_some(0))
+        .or_else(|| t.iter().take(OLHA).position(|l| conhecidas(&campos, &l.1) > 0 && !tem_dado(&l.1)))
+        .or_else(|| (!tem_dado(&primeira)).then_some(0));
+    let mut nomes =
+        onde.map_or_else(Vec::new, |i| t.drain(..=i).next_back().map(|l| l.1).unwrap_or_default());
+    nomes.resize(largura, String::new());
+    let nomes = nomes
+        .into_iter()
+        .enumerate()
+        .map(|(i, n)| if n.trim().is_empty() { format!("Coluna {}", i + 1) } else { n })
+        .collect();
     (acha_colunas(tipo, &campos, nomes, &t), t)
+}
+
+/// O campo que o nome da coluna diz. "Cel / WhatsApp" e "Convênio (plano)" são um só quando as partes dizem o mesmo.
+pub fn campo_do_nome<'a>(campos: &[&'a Coluna], nome: &str) -> Option<&'a Coluna> {
+    let acha = |n: &str| {
+        let chave = limpo(n);
+        campos.iter().find(|c| c.nomes.contains(&chave.as_str())).copied()
+    };
+    let ha = |id: &str| campos.iter().find(|c| c.campo.id == id).copied();
+    if let Some(c) = acha(nome) {
+        return Some(c);
+    }
+    if let Some(c) = ha("alergias").filter(|_| saude::e_a_coluna_de_alergia(nome)) {
+        return Some(c);
+    }
+    if let Some(c) = ha("remedios").filter(|_| saude::coluna_de_remedio_em_uso(nome)) {
+        return Some(c);
+    }
+    let mut partes = nome.split(['/', '(', ')', '-', '|']).filter(|p| !limpo(p).is_empty()).map(acha);
+    let primeira = partes.next()??;
+    partes.all(|p| p.is_some_and(|p| p.campo.id == primeira.campo.id)).then_some(primeira)
 }
 
 /// Quantas células desta linha têm nome de coluna.
 pub fn conhecidas(campos: &[&Coluna], linha: &[String]) -> usize {
-    linha.iter().filter(|l| campos.iter().any(|c| c.nomes.contains(&limpo(l).as_str()))).count()
+    linha.iter().filter(|l| campo_do_nome(campos, l).is_some()).count()
 }
 /// Cabeçalho não tem CPF, e-mail nem data. Se tem, a planilha começa direto nos dados.
 pub fn tem_dado(linha: &[String]) -> bool {
     linha.iter().any(|l| matches!(parece(l), Some("cpf" | "email" | "dia" | "telefone" | "cep")))
+}
+
+/// Campos em que duas colunas do arquivo somam, e nenhuma apaga a outra.
+pub fn junta(campo: &str) -> bool {
+    matches!(campo, "alergias" | "remedios")
 }
 
 /// O que é cada coluna, pelos nomes e por uma amostra das linhas.
@@ -499,9 +556,9 @@ pub fn acha_colunas(tipo: &str, campos: &[&Coluna], nomes: Vec<String>, t: &Nume
                 .take(3)
                 .map(|v| v.chars().take(60).collect())
                 .collect();
-            let chave = limpo(&nome);
+            // Duas colunas de alergia, ou de remédio, são uma resposta só. Nos outros campos vale a primeira.
             let campo =
-                campos.iter().find(|c| c.nomes.contains(&chave.as_str()) && !usados.contains(&c.campo.id));
+                campo_do_nome(campos, &nome).filter(|c| junta(c.campo.id) || !usados.contains(&c.campo.id));
             usados.extend(campo.map(|c| c.campo.id));
             let valores = t.iter().filter_map(|l| l.1.get(i).map(String::as_str));
             Achada {
@@ -513,6 +570,19 @@ pub fn acha_colunas(tipo: &str, campos: &[&Coluna], nomes: Vec<String>, t: &Nume
             }
         })
         .collect();
+    // O celular recebe mensagem, e o fixo não: com os dois no arquivo, o telefone da ficha é o celular.
+    let e_celular = |n: &str| ["cel", "whats", "movel", "mobile"].iter().any(|p| limpo(n).contains(p));
+    if let Some(fixo) =
+        achadas.iter().position(|a| a.campo.as_deref() == Some("telefone") && !e_celular(&a.nome))
+        && let Some(celular) = achadas.iter().position(|a| {
+            a.campo.is_none()
+                && e_celular(&a.nome)
+                && campo_do_nome(campos, &a.nome).is_some_and(|c| c.campo.id == "telefone")
+        })
+    {
+        achadas[celular].campo = achadas[fixo].campo.take();
+        achadas[celular].como = achadas[fixo].como.take();
+    }
     for (i, a) in achadas.iter_mut().enumerate().filter(|(_, a)| a.campo.is_none()) {
         let (mut total, mut jeitos) = (0u32, HashMap::<&str, u32>::new());
         for v in t.iter().filter_map(|l| l.1.get(i).filter(|v| !v.is_empty())).take(50) {
@@ -721,7 +791,12 @@ pub fn entende(tipo: &str, mapa: &[Option<&Coluna>], celulas: &[String]) -> Linh
             }
             Err(e) if c.obrigatorio => l.erro = Some(recado(&e)),
             Err(e) => {
-                l.avisos.push(format!("{} Ficou em branco.", recado(&e)));
+                let fim = if matches!(tipo, "pacientes" | "complemento") {
+                    "Ficou na ficha como estava, fora do campo."
+                } else {
+                    "Ficou em branco."
+                };
+                l.avisos.push(format!("{} {fim}", recado(&e)));
                 l.sobra.push(i);
             }
         }

@@ -218,6 +218,9 @@ pub struct Novo {
     texto: String,
     tela: Option<String>,
     codigo: Option<String>,
+    /// É o pedido do dinheiro de volta: Meu plano mostra o andamento dele.
+    #[serde(default)]
+    devolver: bool,
 }
 pub async fn abre(
     State(app): State<App>,
@@ -236,8 +239,8 @@ pub async fn abre(
     let id = n.id.unwrap_or_else(novo_id);
     let mut tx = app.tx(&s).await?;
     let entrou = sqlx::query(
-        "insert into ajuda_chamados (clinica_id, id, usuario_id, quem, assunto, tela, codigo, prazo_em) \
-         values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (clinica_id, id) do nothing",
+        "insert into ajuda_chamados (clinica_id, id, usuario_id, quem, assunto, tela, codigo, prazo_em, devolver) \
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (clinica_id, id) do nothing",
     )
     .bind(s.clinica.id)
     .bind(id)
@@ -247,6 +250,7 @@ pub async fn abre(
     .bind(tela)
     .bind(codigo)
     .bind(prazo("normal", OffsetDateTime::now_utc()))
+    .bind(n.devolver)
     .execute(&mut *tx)
     .await
     .map_err(|e| {

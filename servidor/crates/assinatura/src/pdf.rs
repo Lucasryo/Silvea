@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 use crate::cms::{self, Carimbo};
 
 pub struct Pedido<'a> {
-    /// Chave privada em PKCS#8.
+    /// Chave privada em PKCS#8. Vazia quando quem assina está longe: aí só [`prepara`] serve.
     pub chave: &'a [u8],
     /// Do titular até a raiz.
     pub cadeia: &'a [Vec<u8>],
@@ -107,9 +107,31 @@ fn data(d: OffsetDateTime) -> String {
 
 const FAIXA: &str = "/ByteRange[0 0000000000 0000000000 0000000000]";
 
+/// O papel com o lugar da assinatura feito, esperando por ela.
+pub struct Aberto<'a> {
+    sai: Vec<u8>,
+    /// Onde fica o `<` da assinatura, e quantos bytes cabem nela.
+    abre: usize,
+    espaco: usize,
+    cms: cms::Aberta<'a>,
+    cadeia: &'a [Vec<u8>],
+}
+
+/// Com a chave na mão, de uma vez só.
+///
 /// # Errors
 /// PDF que não é da crate `papel`, chave que não assina ou carimbo que não veio. O texto é para o registro.
 pub fn assina(pdf: &[u8], p: &Pedido<'_>) -> Result<Vec<u8>, String> {
+    let a = prepara(pdf, p)?;
+    let assinatura = cms::com_a_chave(p.chave, a.cms.dados())?;
+    a.fecha(&assinatura, p.carimbo)
+}
+
+/// Faz o lugar e diz o que se assina. A chave do pedido não entra aqui.
+///
+/// # Errors
+/// PDF que não é da crate `papel`.
+pub fn prepara<'a>(pdf: &[u8], p: &Pedido<'a>) -> Result<Aberto<'a>, String> {
     let nao_e_nosso = || "pdf: formato inesperado".to_owned();
     let l = Lido::novo(pdf).ok_or_else(nao_e_nosso)?;
     let proximo = depois_de(l.trailer, b"/Size").ok_or_else(nao_e_nosso)?;
@@ -212,15 +234,34 @@ pub fn assina(pdf: &[u8], p: &Pedido<'_>) -> Result<Vec<u8>, String> {
         inicio + acha(sai.get(inicio..).unwrap_or_default(), FAIXA.as_bytes()).ok_or_else(nao_e_nosso)?;
     troca(&mut sai, lugar..lugar + FAIXA.len(), faixa.as_bytes()).ok_or_else(nao_e_nosso)?;
 
-    let cms = cms::assina(&resumo(&sai, abre, fecha), p.chave, p.cadeia, p.carimbo)?;
-    if cms.len() > espaco {
-        return Err("assinatura maior que o espaço".into());
-    }
-    troca(&mut sai, abre + 1..abre + 1 + cms.len() * 2, hexa(&cms).as_bytes()).ok_or_else(nao_e_nosso)?;
+    let cms = cms::prepara(&resumo(&sai, abre, fecha), p.cadeia, p.carimbo.is_some())?;
+    Ok(Aberto { sai, abre, espaco, cms, cadeia: p.cadeia })
+}
 
-    // Papel com assinatura quebrada é pior que papel sem: confere antes de entregar.
-    let folha = confere(&sai).ok_or("a assinatura feita não se confirma")?;
-    if Some(&folha) == p.cadeia.first() { Ok(sai) } else { Err("assinou com outro certificado".into()) }
+impl Aberto<'_> {
+    /// O único pedaço que pode sair daqui: o SHA-256 do que se assina.
+    #[must_use]
+    pub fn resumo(&self) -> [u8; 32] {
+        self.cms.resumo()
+    }
+
+    /// Põe a assinatura no lugar e confere antes de entregar.
+    ///
+    /// # Errors
+    /// Assinatura que não é deste papel ou deste certificado.
+    pub fn fecha(self, assinatura: &[u8], carimbo: Option<&dyn Carimbo>) -> Result<Vec<u8>, String> {
+        let Self { mut sai, abre, espaco, cms, cadeia } = self;
+        let cms = cms.fecha(assinatura, carimbo)?;
+        if cms.len() > espaco {
+            return Err("assinatura maior que o espaço".into());
+        }
+        troca(&mut sai, abre + 1..abre + 1 + cms.len() * 2, hexa(&cms).as_bytes())
+            .ok_or("pdf: formato inesperado")?;
+
+        // Papel com assinatura quebrada é pior que papel sem: confere antes de entregar.
+        let folha = confere(&sai).ok_or("a assinatura feita não se confirma")?;
+        if Some(&folha) == cadeia.first() { Ok(sai) } else { Err("assinou com outro certificado".into()) }
+    }
 }
 
 fn troca(onde: &mut [u8], faixa: Range<usize>, por: &[u8]) -> Option<()> {

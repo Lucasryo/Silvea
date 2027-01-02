@@ -24,12 +24,12 @@
 //!     pago_em: casa.hoje(),
 //!     profissional: None,
 //!     por: s.nome.clone(),
-//!     recebedor: None,
+//!     recebedores: vec![],
 //! };
 //! // Na bobina do balcão: `casa.em(papel::Formato::Bobina)`. Cancelado: `imprime_com(Some("cancelado"), ..)`.
 //! let pdf = casa.imprime(Peca::Recibo(recibo)).await?;
 //! Ok(papeis::resposta(pdf, "recibo 2026/00418"))
-//! // casa.imprime(Peca::ReciboAnual(papel::ReciboAnual { ano: 2026, pagamentos, total, .. })).await?
+//! // casa.imprime(Peca::ReciboAnual(papel::ReciboAnual { ano: 2026, partes, total, .. })).await?
 //! // casa.imprime(Peca::Estorno(papel::Estorno { de_que: "Recibo 2026/00418, de 21/12/2026".into(), .. })).await?
 //! # }
 //! ```
@@ -37,7 +37,7 @@
 //! [`papel::exemplos`] tem as três preenchidas. Papel com QR de conferência fica guardado: aí é `papeis::prepara`
 //! e `papeis::grava`, como faz a receita.
 
-use nucleo::{App, Erro, Resposta, Sessao, banco::Tx};
+use nucleo::{App, Erro, Resposta, Sessao, banco::Tx, registros};
 use papel::{Folha, Formato, Paciente, Peca, Profissional, Timbre};
 use serde::Deserialize;
 use serde_json::Value;
@@ -317,13 +317,10 @@ pub async fn profissional(tx: &mut Tx, id: Uuid) -> Resposta<Medico> {
     .await?
     .ok_or(Erro::NaoEncontrado)?;
     // Sem a ficha, o registro escrito à mão costuma ser "CRM 123456 SP".
-    let texto = l.texto.clone().unwrap_or_default();
-    let mut partes = texto.split([' ', '/', '-']).filter(|p| !p.is_empty());
-    let mut parte = |v: Option<String>| {
-        let do_texto = partes.next().unwrap_or_default().to_owned();
-        v.unwrap_or(do_texto)
-    };
-    let (conselho, numero, uf) = (parte(l.conselho), parte(l.numero), parte(l.uf));
+    let do_texto = registros::registro_do_texto(l.texto.as_deref().unwrap_or_default());
+    let conselho = l.conselho.unwrap_or(do_texto.0);
+    let numero = l.numero.unwrap_or(do_texto.1);
+    let uf = l.uf.unwrap_or(do_texto.2);
     let especialidade = l
         .especialidades
         .map(|e| {

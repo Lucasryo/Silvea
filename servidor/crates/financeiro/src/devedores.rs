@@ -110,6 +110,14 @@ pub struct DeQuem {
     paciente: Option<Uuid>,
 }
 
+/// Ainda não venceu: ninguém cobra, mas também não está pago.
+#[derive(FromRow, Serialize)]
+struct AVencer {
+    contas: i64,
+    pessoas: i64,
+    soma: i64,
+}
+
 /// `GET /devedores`. Com `paciente`, só a conta dessa pessoa: a fila inteira para no teto, e a resposta não pode.
 pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DeQuem>) -> Resposta<Json<Value>> {
     s.exige(Permissao::VerFinanceiro)?;
@@ -127,6 +135,15 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DeQuem
     .bind(Dia(hoje))
     .bind(q.paciente)
     .fetch_all(&mut *tx)
+    .await?;
+    let a_vencer: AVencer = sqlx::query_as(
+        "select count(*) as contas, count(distinct paciente_id) as pessoas, coalesce(sum(valor), 0)::bigint as soma from lancamentos \
+         where situacao = 'previsto' and tipo = 'entrada' and convenio_id is null and paciente_id is not null and vence_em >= $1 \
+           and ($2::uuid is null or paciente_id = $2)",
+    )
+    .bind(Dia(hoje))
+    .bind(q.paciente)
+    .fetch_one(&mut *tx)
     .await?;
     let ids: Vec<Uuid> = contas.iter().map(|c| c.paciente_id).collect();
     let ditos: Vec<Dito> = sqlx::query_as(
@@ -176,7 +193,9 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<DeQuem
     itens.sort_by(|a, b| b.dias.cmp(&a.dias).then(b.soma.cmp(&a.soma)).then_with(|| a.nome.cmp(&b.nome)));
     let soma: i64 = itens.iter().map(|d| d.soma).sum();
     let prometido: i64 = itens.iter().filter(|d| d.passo == Passo::Prometeu).map(|d| d.soma).sum();
-    Ok(Json(json!({ "hoje": Dia(hoje), "soma": soma, "prometido": prometido, "itens": itens })))
+    Ok(Json(
+        json!({ "hoje": Dia(hoje), "soma": soma, "prometido": prometido, "a_vencer": a_vencer, "itens": itens }),
+    ))
 }
 
 #[derive(Deserialize)]

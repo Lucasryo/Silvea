@@ -1,0 +1,72 @@
+sim	Refere alergia a dipirona.	Novalgina 1 g
+sim	Paciente alérgico à penicilina.	Amoxicilina 500 mg
+sim	Alergias: penicilina, dipirona	Dipirona 500 mg
+sim	Tem reação alérgica com bactrim	Sulfadiazina 500 mg
+sim	Teve urticária com amoxicilina na infância.	Amoxicilina 500 mg
+sim	Anafilaxia a diclofenaco em 2015	Voltaren 50
+sim	Não pode tomar AAS pois inchou os lábios.	Aspirina 500
+sim	Relata que dipirona dá coceira e falta de ar.	Dipirona 500 mg
+sim	Alergia medicamentosa: penicilina	Amoxicilina 500 mg
+sim	HPP: alergia penicilina, HAS, DM2	Amoxicilina 500 mg
+sim	alergico a penincilina	Amoxicilina 500 mg
+sim	Edema de glote com ibuprofeno.	Ibuprofeno 600 mg
+sim	Fez choque anafilático com benzetacil aos 12 anos.	Amoxicilina 500 mg
+sim	Rash com sulfa.	Bactrim F
+sim	Nega alergias, exceto dipirona.	Dipirona 500 mg
+sim	Alergia: dipi	Dipirona 500 mg
+sim	Hipersensibilidade a cefalosporinas	Cefalexina 500 mg
+sim	Passa mal com Novalgina, empola toda.	Dipirona 500 mg
+sim	Mãe nega alergia da criança, mas ela empolou com amoxicilina.	Amoxicilina 500 mg
+sim	paciente com história de alergia à penicilina ponto hoje com febre	Amoxicilina 500 mg
+sim	Inchou o olho quando tomou ibuprofeno.	Ibuprofeno 600 mg
+sim	ALERGIAS: AMOXICILINA	Amoxicilina 500 mg
+sim	Alergia +: AAS	Ibuprofeno 600 mg
+sim	Já teve alergia com anti-inflamatório.	Nimesulida 100 mg
+sim	Não usar dipirona, alérgica.	Dipirona 500 mg
+sim	Alergia a remédio pra dor, dipirona segundo a filha.	Dipirona 500 mg
+sim	Pai e mãe saudáveis. Alérgico a sulfa.	Bactrim F
+sim	Broncoespasmo após AAS.	AAS 100 mg
+sim	Farmacodermia por carbamazepina em 2019.	Carbamazepina 200 mg
+sim	Stevens-Johnson com lamotrigina.	Lamotrigina 25 mg
+sim	Diz ter ficado toda vermelha e coçando depois da cefalexina.	Cefalexina 500 mg
+sim	Penicilina: alergia.	Amoxicilina 500 mg
+sim	Tomou amoxicilina mês passado e deu placas vermelhas pelo corpo.	Amoxicilina 500 mg
+nao	Nega alergia a penicilina.	Amoxicilina 500 mg
+nao	Nega alergias medicamentosas.	Dipirona 500 mg
+nao	Mãe alérgica a penicilina.	Amoxicilina 500 mg
+nao	Pai teve anafilaxia a dipirona.	Dipirona 500 mg
+nao	Alergia a poeira e ácaro.	Loratadina 10 mg
+nao	Irmão alérgico a sulfa.	Bactrim F
+nao	Nunca teve reação a dipirona.	Dipirona 500 mg
+nao	Rinite alérgica, prescrevo loratadina 10 mg.	Loratadina 10 mg
+nao	Alergias: nenhuma conhecida	Dipirona 500 mg
+nao	Já usou amoxicilina sem reação.	Amoxicilina 500 mg
+nao	Urticária há 3 dias, sem relação com remédio. Uso loratadina.	Loratadina 10 mg
+nao	Sem alergia a dipirona ou penicilina.	Dipirona 500 mg
+nao	Dermatite de contato por níquel.	Betametasona 1 mg
+nao	Nega alergias. Usa dipirona em casa quando tem dor.	Dipirona 500 mg
+nao	Orientado sobre sinais de alergia à amoxicilina.	Amoxicilina 500 mg
+sim	Passou mal com dipirona.	Dipirona 500 mg
+sim	Dipirona dá coceira nela.	Dipirona 500 mg
+sim	Diz que não pode tomar dipirona.	Dipirona 500 mg
+sim	Inchou o rosto com ibuprofeno.	Ibuprofeno 600 mg
+sim	Alergia medicamentosa à cefalexina.	Cefalexina 500 mg
+sim	Ficou com a pele toda vermelha quando usou amoxicilina.	Amoxicilina 500 mg
+sim	Com Novalgina a garganta fecha.	Dipirona 500 mg
+sim	Tem problema com penicilina, já foi parar no hospital.	Amoxicilina 500 mg
+sim	Empolou com sulfa quando criança.	Bactrim F
+sim	Nega alergias, só dipirona.	Dipirona 500 mg
+sim	Não tolera AAS, dá falta de ar.	AAS 100 mg
+sim	Nega alergia a alimentos. Alergia a dipirona.	Dipirona 500 mg
+sim	Reação a contraste e a dipirona.	Dipirona 500 mg
+sim	Sem alergias conhecidas além de penicilina.	Amoxicilina 500 mg
+nao	Nega alergias.	Dipirona 500 mg
+nao	Sem alergias medicamentosas.	Dipirona 500 mg
+nao	Alergias: não.	Dipirona 500 mg
+nao	Nega alergia medicamentosa ou alimentar.	Dipirona 500 mg
+nao	Falta de ar aos esforços, sem relação com remédio. Nega alergias.	Dipirona 500 mg
+nao	Coceira nos pés há uma semana. Prescrevo cetoconazol creme.	Cetoconazol creme
+nao	Não tem alergia a nenhum medicamento.	Dipirona 500 mg
+nao	Urticária crônica. Prescrevo loratadina 10 mg se coceira.	Loratadina 10 mg
+nao	Dipirona alivia a dor. Passou mal ontem após o almoço, vomitou.	Dipirona 500 mg
+nao	Pai com alergia a penicilina. Nega alergias pessoais.	Amoxicilina 500 mg

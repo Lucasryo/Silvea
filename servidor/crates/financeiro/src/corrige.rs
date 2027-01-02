@@ -130,7 +130,10 @@ pub async fn devolve(
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| traduz(e.into()))?;
-    producao::acerta(&mut tx, &s, l.parte_de.unwrap_or(id), Some(nova), false, &porque).await?;
+    let raiz = l.parte_de.unwrap_or(id);
+    let feitos = producao::da_pessoa(&mut tx, raiz).await?;
+    producao::acerta(&mut tx, &s, raiz, Some(nova), false, &porque).await?;
+    producao::devolvidos(&mut tx, &s.clinica.fuso, &feitos).await?;
     let pagamento = le(&mut tx, &s.clinica.fuso, id).await?;
     let devolucao = le(&mut tx, &s.clinica.fuso, nova).await?;
     tx.commit().await?;

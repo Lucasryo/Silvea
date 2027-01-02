@@ -1,0 +1,22 @@
+[package]
+name = "prestadores"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nucleo.workspace = true
+axum.workspace = true
+base64 = "0.23"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+uuid.workspace = true
+# Apaga da memória o passe e a senha da aplicação quando acabam de servir.
+zeroize = "1.8"

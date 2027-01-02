@@ -31,7 +31,7 @@ use crate::{
     papel::Partes,
     receitas::Regra,
     resumo::{self, Dono},
-    texto::aceita,
+    texto::{aceita, palavras},
 };
 
 const MODULO: &str = "infusao";
@@ -224,12 +224,70 @@ fn da_folha(
             });
         }
     }
+    l.extend(perigos(itens, &como_receita, &regra.catalogo));
     if !itens.is_empty() {
         l.extend(avisos::contadas(alergias, &l));
         l.extend(avisos::nao_reconhecidos(alergias, &como_receita, &regra.catalogo));
         l.extend(no_texto(itens, &como_receita, orientacao, &regra.catalogo));
     }
     l
+}
+
+/// O máximo de um dia na bula de adulto, em mg. Serve só para achar o erro de digitação: "100 g" no lugar de "1 g". Abaixo
+/// dele nada se diz, e nunca se diz qual dose usar. Fontes: bulas do profissional no Bulário da Anvisa. Pede leitura de
+/// profissional.
+#[rustfmt::skip]
+const MAXIMO_DO_DIA: &[(&str, f64)] = &[
+    ("ceftriaxona", 4000.0), ("cefazolina", 12_000.0), ("cefepima", 6000.0), ("ceftazidima", 6000.0), ("ampicilina", 14_000.0),
+    ("ciprofloxacino", 1200.0), ("levofloxacino", 750.0), ("vancomicina", 4000.0), ("metronidazol", 4000.0),
+    ("dipirona", 5000.0), ("paracetamol", 4000.0), ("cetoprofeno", 300.0), ("cetorolaco", 90.0), ("tenoxicam", 40.0),
+    ("tramadol", 400.0), ("ondansetrona", 32.0), ("metoclopramida", 30.0), ("omeprazol", 200.0), ("pantoprazol", 160.0),
+    ("ferrico", 1000.0), ("ferrica", 1000.0), ("zoledronico", 5.0), ("pamidronato", 90.0),
+];
+/// Potássio na veia corre devagar: a bula do cloreto de potássio injetável manda diluir e não passar de 10 mEq por hora,
+/// e uma ampola de 10 mL tem de 13 a 25 mEq. Menos de uma hora, ou sem diluente, não passa sem o porquê escrito. Fontes: a
+/// bula e a lista de medicamentos potencialmente perigosos do ISMP Brasil. Pede leitura de profissional.
+const MINUTOS_DO_POTASSIO: i32 = 60;
+
+/// O que mata por conta: potássio rápido ou puro, e a dose muitas vezes acima da bula.
+fn perigos(itens: &[Item], receita: &[avisos::Item], c: &Catalogo) -> Vec<Aviso> {
+    let mut v = vec![];
+    let mut avisa = |n: usize, id: String, texto: String, trava: bool| {
+        let fim = if trava { "Corrija, ou escreva por que vai manter." } else { "Confira o que escreveu." };
+        v.push(Aviso { trava, ..avisos::olhada(id, n, Tipo::Ritmo, format!("{texto} {fim}"), false) });
+    };
+    for (n, (i, r)) in itens.iter().zip(receita).enumerate() {
+        let nome = palavras(&i.medicamento);
+        let potassio = nome.iter().any(|w| w == "kcl")
+            || (nome.iter().any(|w| w == "potassio")
+                && nome.iter().any(|w| w.starts_with("cloreto") || w.starts_with("fosfato")));
+        if potassio && i.via == Via::Ev {
+            let rapido = i.minutos.filter(|m| *m < MINUTOS_DO_POTASSIO);
+            if let Some(m) = rapido {
+                let texto = format!("{}: potássio na veia em {m} min pode parar o coração.", i.medicamento);
+                avisa(n, format!("potassio:{}:{m}", i.id), texto, true);
+            }
+            if i.diluente.is_empty() {
+                let texto = format!(
+                    "{}: potássio na veia nunca vai sem diluir, e aqui falta o diluente.",
+                    i.medicamento
+                );
+                avisa(n, format!("potassio:{}:puro", i.id), texto, true);
+            }
+        }
+        let leva = avisos::leva_de(r, c);
+        let maximo = MAXIMO_DO_DIA.iter().find(|(m, _)| leva.contains(*m) || nome.iter().any(|w| w == m));
+        if let Some((dita, (_, maior))) = avisos::forca(&i.dose).zip(maximo)
+            && dita > *maior
+        {
+            let texto = format!(
+                "{}: está escrito {}, e a bula não passa de {maior} mg num dia inteiro.",
+                i.medicamento, i.dose
+            );
+            avisa(n, format!("maximo:{}:{dita}", i.id), texto, dita > maior * 2.0);
+        }
+    }
+    v
 }
 
 /// Como estão os registros de um item. `corrigida` ficou para trás: vale a que ninguém corrigiu.
@@ -1338,6 +1396,37 @@ mod testes {
             "200 em ponto ainda se conta"
         );
         assert!(l.iter().any(|a| a.texto.ends_with("aparece duas vezes nesta folha.")));
+    }
+
+    #[test]
+    fn potassio_rapido_dose_de_cem_gramas_e_ferro_em_quem_reagiu_seguram() {
+        let regra = Regra { catalogo: std::sync::Arc::new(avisos::testes::de_verdade()), repeticao: true };
+        let trava = |alergia: &str, i: Item| {
+            let a = Alergia { id: Uuid::from_u128(9), substancia: alergia.into(), informada: false };
+            let l = da_folha(
+                if alergia.is_empty() { &[] } else { std::slice::from_ref(&a) },
+                &[],
+                &[i],
+                "",
+                &regra,
+            );
+            l.iter().any(|a| a.trava)
+        };
+        let i = |nome: &str, dose: &str, diluente: &str, minutos: i32| Item {
+            medicamento: nome.into(),
+            dose: dose.into(),
+            diluente: diluente.into(),
+            ..item(1, 100.0, minutos)
+        };
+        let soro = "Soro fisiológico 0,9%";
+        assert!(trava("", i("Cloreto de potássio 19,1%", "10 ml", soro, 1)));
+        assert!(trava("", i("KCl 19,1%", "10 ml", "", 120)));
+        assert!(!trava("", i("Cloreto de potássio 19,1%", "10 ml", soro, 240)));
+        assert!(trava("", i("Ceftriaxona", "100 g", soro, 30)));
+        assert!(!trava("", i("Ceftriaxona", "2 g", soro, 30)));
+        assert!(trava("ferro", i("Noripurum", "100 mg", soro, 30)));
+        assert!(trava("Noripurum", i("Sacarato de hidróxido férrico", "100 mg", soro, 30)));
+        assert!(!trava("", i("Noripurum", "200 mg", soro, 30)));
     }
 
     #[test]

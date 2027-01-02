@@ -59,6 +59,7 @@ struct Mundo {
     n: u32,
     agora: i64,
     fora_do_ar: bool,
+    recusa_devolver: bool,
     sem_permissao: bool,
     /// Só o que começa com um destes caminhos é negado.
     nega: Vec<&'static str>,
@@ -226,6 +227,12 @@ impl Mundo {
                     return Err(invalido("charge_already_refunded", "payment_intent"));
                 }
                 assert_eq!(k["paid"], true, "não há o que devolver");
+                if self.recusa_devolver {
+                    let id = self.id("re");
+                    return Ok(
+                        json!({ "id": id, "object": "refund", "payment_intent": pi, "status": "failed" }),
+                    );
+                }
                 k["refunded"] = true.into();
                 k["amount_refunded"] = k["amount"].clone();
                 let valor = k["amount"].clone();
@@ -853,6 +860,12 @@ impl Stripe {
         c["refunded"] = true.into();
         c["amount_refunded"] = c["amount"].clone();
     }
+    /// Devolve só uma parte, no painel do fornecedor: a cobrança continua sem `refunded`.
+    pub fn devolve_parte(&self, fatura: &str, quanto: i64) {
+        let mut m = self.m();
+        let c = m.cobranca_de(fatura);
+        c["amount_refunded"] = (c["amount_refunded"].as_i64().unwrap_or(0) + quanto).into();
+    }
     /// O dono do cartão reclamou no banco. `como` é a situação da contestação: `needs_response`, `lost`, `won`...
     pub fn contesta(&self, fatura: &str, como: &str) {
         let mut m = self.m();
@@ -872,6 +885,10 @@ impl Stripe {
         let mut m = self.m();
         m.coisas.clear();
         m.repetidos.clear();
+    }
+    /// O banco do cartão não aceita a devolução.
+    pub fn recusa_devolver(&self, sim: bool) {
+        self.m().recusa_devolver = sim;
     }
     pub fn fora_do_ar(&self, sim: bool) {
         self.m().fora_do_ar = sim;

@@ -376,12 +376,24 @@ input:focus-visible{outline:0;box-shadow:0 2px 0 #17181A}.botao:focus-visible,a:
 const GOTA: &str = "<svg viewBox=\"3 6.4 40 40\" aria-hidden=\"true\"><g transform=\"rotate(42 24 26)\"><path d=\"M24 2C24 2 41 17.5 41 29.5A17 17 0 0 1 7 29.5C7 17.5 24 2 24 2Z\" fill=\"#F9B52B\"/><path d=\"M24 0C24 11 14.5 14 16 22.5S31 29 31.5 37C31.8 41.5 28 45 25 48\" fill=\"none\" stroke=\"#fff\" stroke-width=\"4.4\"/></g></svg>";
 
 fn html(c: &Clinica, st: StatusCode, miolo: &str) -> Response {
+    let rodape = format!("Página da {} para conferir papéis emitidos por ela.", seguro(&c.nome));
+    pagina_da_casa(c, st, "Conferência de papel", &rodape, miolo)
+}
+
+/// Página solta com o nome da clínica, sem JavaScript. `miolo` e `rodape` já vêm seguros.
+pub(crate) fn pagina_da_casa(
+    c: &Clinica,
+    st: StatusCode,
+    titulo: &str,
+    rodape: &str,
+    miolo: &str,
+) -> Response {
     let nome = seguro(&c.nome);
     let t = format!(
         "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-         <meta name=\"robots\" content=\"noindex\"><title>Conferir papel, {nome}</title><style>{ESTILO}</style></head>\
-         <body><main><header>{GOTA}silvea</header><h1>{nome}<span>Conferência de papel</span></h1>{miolo}\
-         <footer>Página da {nome} para conferir papéis emitidos por ela.</footer></main></body></html>"
+         <meta name=\"robots\" content=\"noindex\"><title>{titulo}, {nome}</title><style>{ESTILO}</style></head>\
+         <body><main><header>{GOTA}silvea</header><h1>{nome}<span>{titulo}</span></h1>{miolo}\
+         <footer>{rodape}</footer></main></body></html>"
     );
     let mut r = (st, Html(t)).into_response();
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

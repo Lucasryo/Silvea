@@ -41,6 +41,16 @@ pub async fn palco(dono: PgPool) -> Palco {
         .execute(&b.dono)
         .await
         .unwrap();
+    // O Cedro paga o preço da tabela: a clínica disse isso, com a linha de preço vazio.
+    sqlx::query(
+        "insert into convenio_precos (clinica_id, id, convenio_id, procedimento_id, de, criado_por) \
+         select clinica_id, gen_random_uuid(), $2, id, '2020-01-01', gen_random_uuid() from procedimentos where clinica_id = $1",
+    )
+    .bind(c)
+    .bind(cedro)
+    .execute(&b.dono)
+    .await
+    .unwrap();
     sqlx::query(
         "insert into profissionais (clinica_id, id, nome, curto, ordem) values ($1, $2, 'Dr. Davi Arantes', 'Dr. Davi', 2)",
     )

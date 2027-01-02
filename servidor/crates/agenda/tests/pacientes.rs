@@ -127,6 +127,41 @@ async fn busca_por_comeco_de_palavra_telefone_e_cpf(dono: PgPool) {
     assert_eq!(acha(&p, 1, "").await, ["Nair Coelho"], "a clínica do lado só vê a dela");
 }
 
+/// No balcão se ouve "Zaneti" e se escreve Zanetti. Pela data de nascimento também se acha, como a pessoa diz.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn busca_com_letra_dobrada_e_data_de_nascimento(dono: PgPool) {
+    let p = palco(dono).await;
+    for (nome, nasceu, tel) in [
+        ("Júlia Zanetti", "1970-05-10", None),
+        ("Carlos Matos", "1988-11-02", None),
+        ("Carla Mattos", "2001-05-10", Some("(11) 91002-1988")),
+        ("Anna Prado", "1970-05-10", None),
+    ] {
+        let r = cria(&p, json!({ "nome": nome, "nascimento": nasceu, "telefone": tel })).await;
+        assert_eq!(r.0, StatusCode::CREATED, "{}", r.1);
+    }
+    for b in ["zaneti", "Zanetti", "zanet", "zannetti", "julia zaneti", "ZANÉTI"] {
+        assert_eq!(acha(&p, 0, b).await, ["Júlia Zanetti"], "{b}");
+    }
+    assert_eq!(acha(&p, 0, "matos").await, ["Carla Mattos", "Carlos Matos"]);
+    assert_eq!(
+        acha(&p, 0, "mattos").await,
+        ["Carla Mattos", "Carlos Matos"],
+        "o que bate letra por letra vem antes"
+    );
+    assert_eq!(acha(&p, 0, "ana prado").await, ["Anna Prado"]);
+    for b in ["10/05/1970", "10/5/1970", "10/05/70", "10-05-1970", "10.05.1970", "10051970"] {
+        assert_eq!(acha(&p, 0, b).await, ["Anna Prado", "Júlia Zanetti"], "{b}");
+    }
+    assert_eq!(acha(&p, 0, "10/05/01").await, ["Carla Mattos"]);
+    assert_eq!(acha(&p, 0, "1988").await, ["Carla Mattos"], "quatro números continuam sendo telefone");
+    for nada in ["31/02/1970", "10/05/2999", "10/05", "11/05/1970"] {
+        assert_eq!(acha(&p, 0, nada).await, [""; 0], "{nada}");
+    }
+    assert_eq!(acha(&p, 1, "zaneti").await, [""; 0], "a vizinha não acha");
+    assert_eq!(acha(&p, 1, "10/05/1970").await, [""; 0], "nem pela data");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn paginas_nao_repetem_nem_pulam(dono: PgPool) {
     let p = palco(dono).await;

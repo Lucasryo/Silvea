@@ -426,6 +426,10 @@ async fn lote_assina_o_que_da_e_diz_o_que_nao_deu(dono: PgPool) {
         fila["itens"].as_array().unwrap().iter().map(|i| i["tipo"].as_str().unwrap()).collect();
     assert_eq!(tipos, ["documento", "receita", "receita"], "{fila}");
     assert!(fila["itens"][1]["dentro"].as_str().is_some_and(|d| !d.is_empty()), "{fila}");
+    // Um PIN assina tudo: a lista diz o que o papel de cada receita leva.
+    let sai = fila["itens"][1]["saem"][0].as_str().unwrap();
+    let diz = certa["itens"][0]["no_papel"].as_str().unwrap();
+    assert!(!diz.is_empty() && sai.ends_with(diz), "{fila}");
     assert_eq!(m.pede(Recepcao, "GET", "/para-assinar", Value::Null).await.0, 403);
     let (_, vizinha) = m.b.pede(1, Profissional, "GET", "/api/v1/para-assinar", None).await;
     assert_eq!(vizinha["itens"], json!([]), "a vizinha não vê");
@@ -796,6 +800,33 @@ async fn lote_nao_assina_com_alergia_do_texto_fora_da_ficha(dono: PgPool) {
     assert_eq!(st, 204);
     let (_, v) = m.pede(Profissional, "POST", "/assinar-lote", lote).await;
     assert_eq!(v["itens"][0]["assinado"], true, "{v}");
+}
+
+/// O texto mudou depois que o remédio foi para a receita: o lote também segura, até alguém escolher qual vale.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn lote_nao_assina_a_receita_que_o_texto_nao_diz_mais(dono: PgPool) {
+    let m = mesa(dono).await;
+    let paciente = m.b.casas[0].paciente;
+    let (_, a) = m.pede(Profissional, "POST", "/atendimentos", json!({ "paciente_id": paciente })).await;
+    let rota = format!("/atendimentos/{}/rascunho", a["id"].as_str().unwrap());
+    let frase = "Receito paracetamol 500 mg 1 comprimido de 8/8h por 3 dias";
+    let (_, v) = m
+        .pede(Profissional, "PUT", &rota, json!({ "versao": a["versao"], "texto": format!("{frase}.") }))
+        .await;
+    let item = json!({ "medicamento_id": med(2)["medicamento_id"], "nome": "Paracetamol 500 mg", "jeito": "texto",
+        "instrucao": "1 comprimido de 8/8h por 3 dias", "trecho": frase });
+    let c = json!({ "paciente_id": paciente, "atendimento_id": a["id"], "itens": [item] });
+    let (st, r) = m.pede(Profissional, "POST", "/receitas", c).await;
+    assert_eq!(st, 201, "{r}");
+    let novo = json!({ "versao": v["versao"], "texto": "Não vou receitar paracetamol." });
+    assert_eq!(m.pede(Profissional, "PUT", &rota, novo).await.0, 200);
+    let lote = json!({ "pin": "2468", "itens": [{ "tipo": "receita", "id": r["id"], "versao": 1 }] });
+    let (_, v) = m.pede(Profissional, "POST", "/assinar-lote", lote).await;
+    assert_eq!(
+        (&v["itens"][0]["assinado"], &v["itens"][0]["erro"]["codigo"]),
+        (&json!(false), &json!("receita_mudou")),
+        "{v}"
+    );
 }
 
 /// O que ficou em rascunho num registro do paciente errado leva o nome da pessoa errada: não se assina por nenhum caminho.

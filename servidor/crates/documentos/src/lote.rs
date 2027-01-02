@@ -46,28 +46,34 @@ pub async fn fila(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>
     let mut tx = app.tx(&s).await?;
     // O nome do que está dentro ajuda a reconhecer o papel sem abrir. Rascunho vazio não é para assinar, nem o de
     // atendimento marcado como paciente errado.
-    let itens: Vec<Value> = sqlx::query_scalar(
+    let mut itens: Vec<Value> = sqlx::query_scalar(
         "with f as ( \
            select 'receita' as tipo, id, paciente_id, criada_em as quando, versao, case when cuidado then 'Prescrição' else 'Receita' end as titulo, \
              (select string_agg(i.x->>'nome', ', ' order by i.n) from jsonb_array_elements(itens) with ordinality i(x, n) \
-               where i.n <= 3) as dentro \
+               where i.n <= 3) as dentro, itens, cuidado \
              from receitas where situacao = 'rascunho' and profissional_id = $1 and itens <> '[]' \
                and not exists (select from atendimentos t where t.id = atendimento_id and t.enganado_em is not null) \
            union all \
-           select 'infusao', id, paciente_id, criada_em, versao, 'Folha de infusão', indicacao \
+           select 'infusao', id, paciente_id, criada_em, versao, 'Folha de infusão', indicacao, null, null \
              from infusoes where situacao = 'rascunho' and profissional_id = $1 and itens <> '[]' \
            union all \
-           select 'documento', id, paciente_id, criado_em, versao, titulo, null \
+           select 'documento', id, paciente_id, criado_em, versao, titulo, null, null, null \
              from documentos where situacao = 'rascunho' and profissional_id = $1 and assina in ('profissional', 'os_dois') \
                and not exists (select from atendimentos t where t.id = atendimento_id and t.enganado_em is not null)) \
          select jsonb_build_object('tipo', f.tipo, 'id', f.id, 'versao', f.versao, 'titulo', f.titulo, 'dentro', f.dentro, \
-           'quando', f.quando, 'paciente', jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome))) \
+           'saem', f.itens, 'cuidado', f.cuidado, 'quando', f.quando, 'paciente', jsonb_build_object('id', p.id, 'nome', coalesce(p.nome_social, p.nome))) \
          from f join pacientes p on p.id = f.paciente_id order by f.quando, f.id limit 30",
     )
     .bind(eu)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
+    // Um PIN assina vários: a lista mostra de cada receita a frase que o papel leva.
+    for v in &mut itens {
+        let cuidado = v["cuidado"] == true;
+        v["saem"] = json!(clinico::papel::linhas(v["saem"].take(), cuidado));
+        v.as_object_mut().map(|o| o.remove("cuidado"));
+    }
     Ok(Json(json!({ "itens": itens })))
 }
 

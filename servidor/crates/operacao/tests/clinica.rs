@@ -556,6 +556,88 @@ async fn quem_saiu_sem_pagar_aparece_para_quem_recebe(dono: PgPool) {
     assert_eq!(falta(&painel(&b, 0, Recepcao).await), None, "ficou a receber, já tem dono");
 }
 
+/// Fechar o dia e Hoje leem a mesma conta: consulta sem horário, aberta ou sem cobrança, não deixa dizer que acabou.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_dia_so_fecha_quando_nada_ficou_aberto_nem_sem_cobranca(dono: PgPool) {
+    use Cargo::{Enfermagem, Financeiro, Gerencia, Profissional, Recepcao};
+    let b = Banca::com_motor(dono, operacao::rotas(), operacao::area()).await;
+    meio_dia(&b).await;
+    let fim = async |casa, q| {
+        let (st, v) = b.pede(casa, q, "GET", "/painel/fim", None).await;
+        assert_eq!(st, S::OK, "{v}");
+        v
+    };
+    let conta = |v: &Value, k: &str| v[k].as_array().map(Vec::len);
+    marca(&b, 0, -90, "finalizado", false).await;
+    assert_eq!(
+        painel(&b, 0, Gerencia).await["frase"],
+        json!("Ninguém mais marcado por enquanto. Todos foram atendidos.")
+    );
+    assert_eq!(fim(0, Gerencia).await, json!({ "soltos": [], "abertas": [], "sem_cobranca": [] }));
+
+    // Atendida sem horário há três horas, e ninguém encerrou.
+    let c = &b.casas[0];
+    let (a, outra) = (novo_id(), novo_id());
+    sqlx::query("insert into pacientes (clinica_id, id, nome) values ($1, $2, 'Rosa Antunes')")
+        .bind(c.id)
+        .bind(outra)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    sqlx::query("insert into atendimentos (clinica_id, id, paciente_id, profissional_id, comecou_em) values ($1, $2, $3, $4, now() - interval '3 hours')")
+        .bind(c.id).bind(a).bind(outra).bind(c.profissional).execute(&b.dono).await.unwrap();
+    let p = painel(&b, 0, Recepcao).await;
+    assert_eq!(p["frase"], json!("Ninguém mais marcado por enquanto. Uma consulta ainda está aberta."));
+    let d = p["decisoes"].as_array().unwrap().iter().find(|d| d["tipo"] == "aberta").cloned().unwrap();
+    assert_eq!(
+        (&d["titulo"], &d["acao"]["tela"]),
+        (&json!("A consulta de Rosa Antunes ficou aberta"), &json!("fechar"))
+    );
+    let d = painel(&b, 0, Profissional).await["decisoes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["tipo"] == "aberta")
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        d["acao"],
+        json!({ "texto": "Continuar", "tela": "atendimento", "id": a }),
+        "quem abriu continua"
+    );
+    let f = fim(0, Recepcao).await;
+    assert_eq!((&f["abertas"][0]["id"], &f["abertas"][0]["dia"]), (&json!(a), &Value::Null));
+    // A vizinha não vê, nem quem a clínica não deixa ver dinheiro.
+    assert_eq!(fim(1, Gerencia).await, json!({ "soltos": [], "abertas": [], "sem_cobranca": [] }));
+    assert_eq!(fim(0, Enfermagem).await["sem_cobranca"], Value::Null);
+
+    // Encerrou, e nada entrou no caixa. Sem preço nenhum na clínica, não há o que cobrar.
+    sqlx::query("update atendimentos set situacao = 'encerrado', encerrado_em = now(), encerrado_por = $2, resumo_hash = '\\x00' where id = $1")
+        .bind(a).bind(c.pessoas[&Profissional].id).execute(&b.dono).await.unwrap();
+    assert_eq!(conta(&fim(0, Recepcao).await, "sem_cobranca"), Some(0));
+    sqlx::query("update tipos_atendimento set preco = 30000").execute(&b.dono).await.unwrap();
+    for q in [Recepcao, Financeiro, Gerencia] {
+        assert_eq!(conta(&fim(0, q).await, "sem_cobranca"), Some(2), "a marcada e a sem horário");
+    }
+    let p = painel(&b, 0, Recepcao).await;
+    assert_eq!(p["frase"], json!("Ninguém mais marcado por enquanto. Falta cobrar 2 atendimentos."));
+    let d = p["decisoes"].as_array().unwrap().iter().find(|d| d["tipo"] == "cobrar").cloned().unwrap();
+    assert_eq!(d["acao"], json!({ "texto": "Receber", "tela": "receber", "id": outra }));
+
+    // Cada um com a sua cobrança, e o dia fecha.
+    sqlx::query(
+        "insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, vence_em, dia, paciente_id, criado_por) \
+         select $1, gen_random_uuid(), 'entrada', 'Consulta', 'atendimentos', 30000, d, d, p, $2 \
+         from unnest($3::uuid[]) p, (select (now() at time zone fuso)::date as d from clinicas where id = $1) h",
+    )
+    .bind(c.id).bind(c.pessoas[&Recepcao].id).bind(vec![outra, c.paciente]).execute(&b.dono).await.unwrap();
+    assert_eq!(
+        painel(&b, 0, Gerencia).await["frase"],
+        json!("Ninguém mais marcado por enquanto. Todos foram atendidos.")
+    );
+    assert_eq!(fim(0, Gerencia).await, json!({ "soltos": [], "abertas": [], "sem_cobranca": [] }));
+}
+
 /// O paciente desmarca pelo celular depois de pagar: ninguém da equipe viu, e o dinheiro ficaria esquecido no caixa.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn quem_pagou_e_desmarcou_aparece_para_quem_devolve(dono: PgPool) {

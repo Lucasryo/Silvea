@@ -336,6 +336,31 @@ async fn a_carta_de_quem_travou_nao_vai_para_quem_andou(dono: PgPool) {
     );
 }
 
+/// Com o primeiro horário marcado, a carta do dia seguinte chama para o ensaio. Quem já ensaiou não ouve isso de novo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_carta_nao_manda_ensaiar_quem_ja_ensaiou(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    abre_pelo_convite(&c, 30, "quintal").await;
+    c.roda("insert into pacientes (clinica_id, id, nome) select id, id, 'Nair' from clinicas where slug = 'quintal'; \
+        insert into compromissos (clinica_id, id, paciente_id, profissional_id, tipo_id, inicio, fim, criado_por) \
+          select k.id, k.id, k.id, p.id, t.id, now() + interval '1 day', now() + interval '25 hours', u.id from clinicas k \
+            join profissionais p on p.clinica_id = k.id join usuarios u on u.clinica_id = k.id \
+            join lateral (select id from tipos_atendimento t where t.clinica_id = k.id limit 1) t on true where k.slug = 'quintal'")
+        .await;
+    let passo = async |n: u8| -> String {
+        sqlx::query_scalar(
+            "select carta_da_chegada(id, 'chegada_1', $1) from clinicas where slug = 'quintal'",
+        )
+        .bind(vec![n; 32])
+        .fetch_one(&c.b.dono)
+        .await
+        .unwrap()
+    };
+    assert_eq!(passo(1).await, "atender");
+    c.roda("insert into primeiros_vistos (clinica_id, usuario_id, dica) select clinica_id, id, 'ensaio' from usuarios where email = 'lia@quintal.exemplo'").await;
+    assert_eq!(passo(2).await, "ensaiou");
+}
+
 /// O primeiro lembrete ainda sai com 24h30 de vida: só o de três dias se despede.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn so_o_lembrete_de_tres_dias_diz_que_e_o_ultimo(dono: PgPool) {

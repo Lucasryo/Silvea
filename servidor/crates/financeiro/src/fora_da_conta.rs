@@ -65,7 +65,7 @@ macro_rules! fora {
          fora as (select v.id, v.inicio, v.dia, v.paciente, v.servico, v.profissional, \
              case when v.de_convenio then 'convenio' else 'conta' end as porque, \
              case when v.de_convenio then coalesce(k.nome, v.texto) end as convenio, \
-             case when v.de_convenio then preco_do_convenio(v.clinica_id, v.convenio_id, v.servico_id, v.dia) \
+             case when v.de_convenio then nullif(preco_do_convenio(v.clinica_id, v.convenio_id, v.servico_id, v.dia), 0) \
                   when v.do_pacote is not null then v.do_pacote \
                   when v.preco > 0 then v.preco else cobrado_na_visita(v.clinica_id, v.id) end as valor \
            from visitas v left join convenios k on k.id = v.convenio_id \

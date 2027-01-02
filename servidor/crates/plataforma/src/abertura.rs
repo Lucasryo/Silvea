@@ -15,7 +15,7 @@ use nucleo::{
     banco::Tx,
     erro::Corpo,
     eventos::publica,
-    limites, novo_id, senha,
+    limites, novo_id, registros, senha,
     sessao::{exige_marca, novo_token, resume},
 };
 use serde::Deserialize;
@@ -613,6 +613,8 @@ pub struct Abrir {
     atende: bool,
     registro: Option<Registro>,
     email: String,
+    /// O WhatsApp de quem abre: é por ele que a Silvea ajuda quem parou. A página pede.
+    telefone: Option<String>,
     senha: String,
     /// Quem não disse cria na primeira vez que o sistema pedir.
     pin: Option<String>,
@@ -647,6 +649,17 @@ fn confere_registro(area: &AreaDaSaude, r: Option<&Registro>) -> Resposta<Option
         && numero.bytes().any(|b| b.is_ascii_digit())
         && UFS.contains(&uf.as_str());
     if certo { Ok(Some((conselho, numero, uf))) } else { Err(falta()) }
+}
+
+/// Só os números, com um DDD que existe, sem o 55 e sem o zero.
+fn telefone_de(t: &str) -> Resposta<String> {
+    if registros::telefone_certo(t) {
+        let n: String = t.chars().filter(char::is_ascii_digit).collect();
+        let n = if n.len() > 11 { n.strip_prefix("55").unwrap_or(&n) } else { &n };
+        Ok(n.strip_prefix('0').unwrap_or(n).to_owned())
+    } else {
+        Err(Erro::invalido("telefone_invalido", "Confira o telefone: o DDD e o número."))
+    }
 }
 
 fn linha_unica(t: &str) -> String {
@@ -700,6 +713,7 @@ pub async fn criar(
     if !parece_email(&email) {
         return Err(Erro::invalido("email_invalido", "Este e-mail não parece certo."));
     }
+    let telefone = a.telefone.as_deref().filter(|t| !t.trim().is_empty()).map(telefone_de).transpose()?;
     senha::exige_forte_de(&a.senha, &[&email, &a.pessoa, &a.nome])?;
     a.pin.as_deref().map(senha::exige_pin_novo).transpose()?;
     a.chegada.as_ref().map(|r| r.confere(jeito)).transpose()?;
@@ -744,9 +758,9 @@ pub async fn criar(
     // Zero dias é pagar antes: nasce só para leitura, e o pagamento solta.
     let a_pagar = e.teste_dias == Some(0);
     sqlx::query(
-        "insert into contratos (clinica_id, plano_id, responsavel, email, area, teste_ate, nasceu_em_teste, a_pagar, situacao, aviso, por_cobranca, desde) \
+        "insert into contratos (clinica_id, plano_id, responsavel, email, area, teste_ate, nasceu_em_teste, a_pagar, situacao, aviso, por_cobranca, desde, telefone) \
          values ($1, $2, $3, $4, $5, $6, $6 is not null, $7, case when $7 then 'suspensa' else 'implantacao' end, case when $7 then $8 end, $7, \
-           (now() at time zone 'America/Sao_Paulo')::date)",
+           (now() at time zone 'America/Sao_Paulo')::date, $9)",
     )
     .bind(id)
     .bind(&e.plano_id)
@@ -756,6 +770,7 @@ pub async fn criar(
     .bind(teste_ate)
     .bind(a_pagar)
     .bind(FALTA_PAGAR)
+    .bind(telefone)
     .execute(&mut *tx)
     .await
     .map_err(traduz)?;
@@ -861,7 +876,8 @@ async fn entrada(tx: &mut Tx, v: &Visita, gasta: bool, area: &AreaDaSaude, a: &A
         .ok_or_else(convite_nao_vale)?;
     // O que quem vendeu fixou não se troca pela página.
     if c.area.is_some_and(|x| x != area.id)
-        || c.jeito.is_some_and(|x| x != a.jeito)
+        // Convite de uma pessoa não vira equipe. O de equipe serve a quem, por enquanto, trabalha só.
+        || (c.jeito.as_deref() == Some("sozinho") && a.jeito != "sozinho")
         || quer.is_some_and(|x| x != c.plano_id)
     {
         return Err(Erro::invalido(

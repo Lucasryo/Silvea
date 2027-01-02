@@ -199,7 +199,11 @@ pub(super) async fn monta(casa: &Casa, s: &Sessao) -> Resposta<Value> {
            'cancela_em', a.cancela_em, 'atrasada_desde', a.atrasada_desde, 'leitura_em', a.leitura_em, 'versao', a.versao, \
            'volta', case when a.volta_em is not null and a.situacao <> 'cancelada' then jsonb_build_object('valor', coalesce(m.de_volta_para, a.volta_para), 'em', a.volta_em) end, \
            'devolve_ate', (select max(x.ate) from (select (min(f.paga_em) + $2) as ate from assinatura_faturas f \
-              where f.clinica_id = a.clinica_id and f.situacao = 'paga') x where x.ate >= $3)) \
+              where f.clinica_id = a.clinica_id and f.situacao = 'paga') x where x.ate >= $3), \
+           'pediu', (select jsonb_build_object('id', h.id, 'em', h.criado_em, 'ate', h.prazo_em, 'respondeu', h.situacao = 'espera_clinica') \
+              from ajuda_chamados h where h.clinica_id = a.clinica_id and h.devolver and h.situacao <> 'resolvido' \
+                and not exists (select from assinatura_devolucoes d where d.clinica_id = h.clinica_id and d.situacao = 'feita' and d.pedida_em >= h.criado_em) \
+              order by h.n desc limit 1)) \
          from assinaturas a join planos p on p.id = a.plano_id \
            left join assinatura_mudancas m on m.clinica_id = a.clinica_id and m.situacao = 'marcada' where a.clinica_id = $1 and a.situacao <> 'espera'",
     )
@@ -219,7 +223,7 @@ pub(super) async fn monta(casa: &Casa, s: &Sessao) -> Resposta<Value> {
     .await?;
     let faturas: J<Value> = sqlx::query_scalar(
         "select coalesce(jsonb_agg(jsonb_build_object('id', f.fora, 'valor', f.valor, 'situacao', f.situacao, 'de', f.de, \
-           'ate', f.ate, 'paga_em', f.paga_em, 'ver', f.ver) order by f.de desc, f.fora desc), '[]') \
+           'ate', f.ate, 'paga_em', f.paga_em, 'ver', f.ver, 'devolvido', coalesce(f.devolvido, 0)) order by f.de desc, f.fora desc), '[]') \
          from (select * from assinatura_faturas where clinica_id = $1 order by de desc, fora desc limit 24) f",
     )
     .bind(clinica)
@@ -234,6 +238,14 @@ pub(super) async fn monta(casa: &Casa, s: &Sessao) -> Resposta<Value> {
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
+    // O plano da última ida ao pagamento que não terminou: é o que a pessoa marcou por último.
+    let marcado: Option<String> = sqlx::query_scalar(
+        "select t.plano_id from (select plano_id, situacao from assinatura_tentativas where clinica_id = $1 order by criada_em desc, id desc limit 1) t \
+         where t.situacao <> 'paga'",
+    )
+    .bind(clinica)
+    .fetch_optional(&casa.banco)
+    .await?;
     let solta_em: Option<Date> = sqlx::query_scalar(
         "select v.solta_em from abertura_visitas v join contratos k on k.clinica_id = v.clinica_id \
          where v.clinica_id = $1 and k.a_pagar and v.soltou_em is null",
@@ -258,6 +270,7 @@ pub(super) async fn monta(casa: &Casa, s: &Sessao) -> Resposta<Value> {
         "a_mais": { "tem": q.a_mais, "ate": q.do_plano },
         "comeca_em": comeca.map(|d| d.to_string()),
         "abertas": q.abertas,
+        "marcado": marcado,
         "faturas": faturas,
         "termos": { "versao": termos::versao(), "partes": &termos::termos().partes },
         "nota": nota::da_clinica(&casa.banco, clinica).await?,

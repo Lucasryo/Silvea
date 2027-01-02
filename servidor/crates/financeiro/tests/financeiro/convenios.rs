@@ -819,6 +819,34 @@ async fn o_que_veio_curto_e_voltou_chega_a_quem_atendeu(dono: PgPool) {
     assert_eq!(b.uma_glosa().await["situacao"], "aberta");
 }
 
+/// O convênio pagou o resto depois de o mês da pessoa fechar. O repasse fechado não muda, mas o convênio pagou tudo, e a tela
+/// dele diz isso. A parte de quem atendeu arredonda, não corta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_voltou_depois_do_repasse_conta_no_convenio(dono: PgPool) {
+    let b = monta(dono).await;
+    let p = &b.p;
+    b.ficha(Some("Cedro Saúde")).await;
+    p.sql("update tipos_atendimento set preco = 12050").await;
+    p.sql("update procedimentos set preco = 12050 where nome = 'Consulta'").await;
+    p.regra(json!({ "valor": 4550 })).await;
+    let id = b.acaba().await["id"].clone();
+    p.certo(Gerencia, "POST", &b.r("/receber"), json!({ "linhas": [{ "id": id, "pago": 10_000 }] })).await;
+    let (st, v) = p.fecha(&p.mes(), &json!(4_550)).await;
+    assert!(st.is_success(), "{v}");
+    let recebido = async || {
+        let x = p.certo(Gerencia, "GET", &b.r("/extrato"), Value::Null).await["itens"][0].clone();
+        let lista = p.certo(Gerencia, "GET", "/convenios/caminho", Value::Null).await;
+        (x["recebido"].clone(), x["negado"].clone(), lista["convenios"][0]["pago"]["valor"].clone())
+    };
+    assert_eq!(recebido().await, (json!(10_000), json!(2_050), json!(10_000)));
+    let g = b.uma_glosa().await;
+    let volta = json!({ "versao": g["versao"], "acao": "recuperar", "valor": 2_050 });
+    p.certo(Gerencia, "PATCH", &rota("/glosas/{}", &g), volta).await;
+    assert_eq!(recebido().await, (json!(12_050), json!(0), json!(12_050)));
+    // 20,50 a 45,5% são 9,3275.
+    assert_eq!(p.repasses(&p.outro_mes()).await["total"], 933);
+}
+
 /// Dois aparelhos dizem ao mesmo tempo que o resto chegou. Os dois leram a recusa aberta, e o dinheiro é um só.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn dois_aparelhos_recebem_o_resto_uma_vez_so(dono: PgPool) {

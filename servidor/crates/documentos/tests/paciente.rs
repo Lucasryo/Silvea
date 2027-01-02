@@ -733,13 +733,31 @@ async fn receita_sem_o_que_e_da_equipe(dono: PgPool) {
     let (r, casa) = (nucleo::novo_id(), &b.casas[0]);
     sqlx::query(
         "insert into receitas (clinica_id, id, paciente_id, profissional_id, situacao, itens, avisos_vistos, assinada_em, assinada_por, resumo_hash) \
-         values ($1, $2, $3, $4, 'assinada', '[{\"nome\": \"Paracetamol 500 mg\", \"medicamento_id\": \"x\"}]', \
+         values ($1, $2, $3, $4, 'assinada', '[{\"nome\": \"Paracetamol 500 mg\", \"medicamento_id\": \"01a2d375-6b54-77d5-a4a2-b86e5ac072e6\"}]', \
              '[{\"texto\": \"segredo da equipe\"}]', now(), $2, '\\x00')",
     )
     .bind(casa.id).bind(r).bind(casa.paciente).bind(casa.profissional).execute(&b.dono).await.unwrap();
     let (_, v) = b.aberto(Profissional, "receita", r).await;
-    assert_eq!(v["receita"]["itens"], json!([{ "nome": "Paracetamol 500 mg" }]), "{v}");
+    let i = &v["receita"]["itens"][0];
+    assert_eq!((&i["nome"], &i["medicamento_id"]), (&json!("Paracetamol 500 mg"), &Value::Null), "{v}");
     assert!(!v.to_string().contains("segredo"));
+}
+
+/// A frase da evolução prende o item dentro da clínica, e não sai no celular: ali vai só a do papel.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_trecho_da_consulta_nao_sai_no_link_da_receita(dono: PgPool) {
+    let b = banca(dono).await;
+    let (r, casa) = (nucleo::novo_id(), &b.casas[0]);
+    let itens = json!([{ "nome": "Paracetamol 500 mg", "unidade": "comprimido", "jeito": "texto",
+        "instrucao": "1 comprimido se dor", "trecho": "Briga em casa. Receito paracetamol 1 comprimido se dor" }]);
+    sqlx::query(
+        "insert into receitas (clinica_id, id, paciente_id, profissional_id, situacao, itens, avisos_vistos, assinada_em, assinada_por, resumo_hash) \
+         values ($1, $2, $3, $4, 'assinada', $5, '[]', now(), $2, '\\x00')",
+    )
+    .bind(casa.id).bind(r).bind(casa.paciente).bind(casa.profissional).bind(itens).execute(&b.dono).await.unwrap();
+    let (_, v) = b.aberto(Profissional, "receita", r).await;
+    assert_eq!(v["receita"]["itens"][0]["instrucao"], "1 comprimido se dor", "{v}");
+    assert!(!v.to_string().contains("Briga"), "{v}");
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

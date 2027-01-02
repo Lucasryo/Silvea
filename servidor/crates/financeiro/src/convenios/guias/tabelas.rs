@@ -124,6 +124,14 @@ pub const CBO: Opcoes = &[
     ("251510", "Psicólogo clínico"),
 ];
 
+/// A lista inteira do Ministério do Trabalho, só com os números. A de cima é a que se oferece para escolher; código de fora
+/// dela vale se está nesta.
+const OCUPACOES: &str = include_str!("cbo.txt");
+
+pub fn ocupacao_existe(codigo: &str) -> bool {
+    OCUPACOES.lines().filter(|l| !l.starts_with('#')).flat_map(str::split_whitespace).any(|c| c == codigo)
+}
+
 /// Cada tabela com o nome que o campo usa. Vai uma vez só na resposta.
 pub const TODAS: &[(&str, Opcoes)] = &[
     ("conselho", CONSELHOS),
@@ -208,6 +216,15 @@ mod testes {
             ("Dor", None),
         ] {
             assert_eq!(cbo_da_especialidade(e), c, "{e}");
+        }
+    }
+
+    #[test]
+    fn so_vale_ocupacao_que_existe() {
+        assert!(CBO.iter().all(|o| ocupacao_existe(o.0)));
+        assert!(ocupacao_existe("223905") && ocupacao_existe("322205"), "fora da lista curta, e existe");
+        for nao in ["999999", "000000", "22512", "2002", "", "CBO", "225120 "] {
+            assert!(!ocupacao_existe(nao), "{nao}");
         }
     }
 

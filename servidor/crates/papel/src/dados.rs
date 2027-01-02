@@ -503,6 +503,9 @@ pub struct Recebedor {
     pub cpf: Option<String>,
     /// "CRM 123456 SP".
     pub registro: Option<String>,
+    /// Quanto foi dele, quando mais de uma pessoa recebeu no mesmo papel.
+    #[serde(serialize_with = "escrita::talvez_reais")]
+    pub valor: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -525,8 +528,8 @@ pub struct Recibo {
     pub profissional: Option<Profissional>,
     /// Quem recebeu.
     pub por: String,
-    /// Só da clínica sem CNPJ.
-    pub recebedor: Option<Recebedor>,
+    /// Só do que entrou no CPF. Duas pessoas atenderam, cada uma com a parte dela.
+    pub recebedores: Vec<Recebedor>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -542,11 +545,22 @@ pub struct ReciboAnual {
     pub de: String,
     #[serde(serialize_with = "escrita::cpf")]
     pub cpf: Option<String>,
-    pub pagamentos: Vec<Pagamento>,
+    /// Uma para cada um que recebeu: é assim que a Receita pede na declaração.
+    pub partes: Vec<ParteDoAno>,
     #[serde(serialize_with = "escrita::reais")]
     pub total: i64,
     pub por: String,
+}
+
+/// O que entrou num CNPJ ou no CPF de uma pessoa, naquele ano.
+#[derive(Debug, Clone, Serialize)]
+pub struct ParteDoAno {
     pub recebedor: Option<Recebedor>,
+    #[serde(serialize_with = "escrita::cnpj")]
+    pub cnpj: Option<String>,
+    pub pagamentos: Vec<Pagamento>,
+    #[serde(serialize_with = "escrita::reais")]
+    pub total: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -644,7 +658,7 @@ pub struct Estorno {
     /// Quem pediu e quem autorizou.
     pub pedido_por: String,
     pub autorizado_por: Option<String>,
-    pub recebedor: Option<Recebedor>,
+    pub recebedores: Vec<Recebedor>,
 }
 
 // Relatório de qualquer assunto

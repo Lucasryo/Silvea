@@ -24,7 +24,9 @@ use crate::{
     atendimentos::id_repetido,
     avisos::{self, Alergia, Aviso, Ciente, Item, Uso, alergias_de, usos_de},
     catalogo::{self, Catalogo},
-    cuidado, dentro, leitura,
+    cuidado, dentro,
+    jeito::{self, Falta},
+    leitura, marcas,
     papel::{self, FolhaDaReceita, Partes, Quando},
     relido::{self, Escrito, Relido, Sabido, escrito},
     resumo::{self, Dono},
@@ -123,6 +125,15 @@ pub struct Receita {
     /// Só no rascunho: itens de nome desconhecido, em que a tela pergunta o tipo antes de assinar.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     falta_tipo: Vec<usize>,
+    /// Só no rascunho: o que falta em cada item para assinar.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    faltas: Vec<Falta>,
+    /// Só no rascunho: itens de nome que nem o catálogo nem o registro de marcas conhecem.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    desconhecidos: Vec<usize>,
+    /// Só no rascunho: itens cuja frase mudou ou sumiu da evolução.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    soltos: Vec<usize>,
     /// Só na resposta de assinar: por que saiu para assinar à mão mesmo havendo certificado.
     #[serde(skip_serializing_if = "Option::is_none")]
     aviso_certificado: Option<&'static str>,
@@ -177,16 +188,54 @@ impl Regra {
         let falta = |(n, i): (usize, &Item)| i.falta_tipo(&self.catalogo).then_some(n);
         if l.cuidado { vec![] } else { l.itens.iter().enumerate().filter_map(falta).collect() }
     }
+    fn faltas(&self, itens: &[Item]) -> Vec<Falta> {
+        itens
+            .iter()
+            .enumerate()
+            .filter_map(|(n, i)| jeito::falta(n, i, i.falta_tipo(&self.catalogo)))
+            .collect()
+    }
+    fn desconhecidos(&self, itens: &[Item]) -> Vec<usize> {
+        let nao = |i: &Item| i.medicamento_id.is_none() && !marcas::sabe(&i.nome, &self.catalogo).conhecido;
+        itens.iter().enumerate().filter(|(_, i)| nao(i)).map(|(n, _)| n).collect()
+    }
+}
+
+impl Linha {
+    /// Rascunho de antes ganha o jeito dele ao ser lido: a tela e o papel saem da mesma frase.
+    fn assentada(mut self) -> Self {
+        if self.situacao == "rascunho" && !self.cuidado {
+            self.itens.iter_mut().filter(|i| i.jeito.is_none()).for_each(jeito::assenta);
+        }
+        self
+    }
+    fn soltos(&self) -> Vec<usize> {
+        self.escrito.as_ref().map_or_else(Vec::new, |e| jeito::soltos(&self.itens, &e.texto))
+    }
 }
 
 impl Receita {
     /// Rascunho mostra os avisos de agora. Assinada mostra os que foram vistos.
     fn de(l: Linha, regra: Option<&Regra>) -> Self {
+        let mut l = l.assentada();
+        let soltos = l.soltos();
+        let (faltas, desconhecidos) = match regra {
+            Some(r) if l.situacao == "rascunho" && !l.cuidado => {
+                (r.faltas(&l.itens), r.desconhecidos(&l.itens))
+            }
+            _ => (vec![], vec![]),
+        };
         let (avisos, falta_tipo) = match regra {
             Some(r) if l.situacao == "rascunho" => (r.avisos(&l), r.falta_tipo(&l)),
             _ => (l.avisos_vistos.0, vec![]),
         };
+        if !l.cuidado {
+            papel::frases(&mut l.itens);
+        }
         Self {
+            faltas,
+            desconhecidos,
+            soltos,
             folhas: papel::na_tela(
                 &l.itens,
                 l.cuidado,
@@ -228,6 +277,25 @@ pub struct Nova {
     paciente_id: Uuid,
     atendimento_id: Option<Uuid>,
     itens: Vec<Item>,
+}
+
+#[derive(Deserialize)]
+pub struct Itens {
+    itens: Vec<Item>,
+}
+
+/// `POST /receitas/como-sai`: os itens como o papel os levaria, com a frase de cada um e o que falta. Não grava nada: a
+/// tela pergunta aqui em vez de montar a frase dela.
+pub async fn como_sai(
+    State(app): State<App>,
+    Quem(s): Quem,
+    Corpo(mut e): Corpo<Itens>,
+) -> Resposta<Json<Value>> {
+    s.exige(Permissao::Prescrever)?;
+    let regra = Regra::nova(&app, &s).await?;
+    avisos::arruma(&mut e.itens, &regra.catalogo)?;
+    let (faltas, desconhecidos) = (regra.faltas(&e.itens), regra.desconhecidos(&e.itens));
+    Ok(Json(json!({ "itens": e.itens, "faltas": faltas, "desconhecidos": desconhecidos })))
 }
 
 /// O que esta pessoa prescreve: `false` é remédio, `true` é cuidado. Quem não prescreve nenhum dos dois não abre nova nem
@@ -329,7 +397,8 @@ async fn busca(tx: &mut nucleo::banco::Tx, s: &Sessao, id: Uuid) -> Resposta<Opt
     .bind(&s.clinica.fuso)
     .bind(id)
     .fetch_optional(&mut **tx)
-    .await?)
+    .await?
+    .map(Linha::assentada))
 }
 
 #[derive(Deserialize)]
@@ -392,20 +461,28 @@ pub async fn costumo(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Val
     let profissional = s.exige_profissional()?;
     let mut tx = app.tx(&s).await?;
     let itens: Vec<(Value, i64)> = sqlx::query_as(
-        "with u as (select i.value as item, r.assinada_em from \
+        "with u as (select i.value - 'trecho' as item, r.assinada_em from \
              (select itens, assinada_em from receitas where profissional_id = $1 and situacao = 'assinada' \
               order by criada_em desc, id desc limit 200) r, jsonb_array_elements(r.itens) i) \
          select (array_agg(item order by assinada_em desc))[1], count(*) from u \
-         where coalesce(item ->> 'instrucao', '') <> '' \
-         group by lower(item ->> 'nome'), item ->> 'instrucao' having count(*) >= 2 \
+         where coalesce(item ->> 'no_papel', '') || coalesce(item ->> 'instrucao', '') <> '' \
+         group by lower(item ->> 'nome'), item ->> 'no_papel', item ->> 'instrucao' having count(*) >= 2 \
          order by 2 desc, max(assinada_em) desc limit 6",
     )
     .bind(profissional)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    let itens: Vec<Value> =
-        itens.into_iter().map(|(item, vezes)| json!({ "item": item, "vezes": vezes })).collect();
+    let (mut itens, vezes): (Vec<Value>, Vec<i64>) = itens.into_iter().unzip();
+    let mut lista = Value::Array(std::mem::take(&mut itens));
+    papel::frases_de(&mut lista, false);
+    let itens: Vec<Value> = lista
+        .as_array()
+        .into_iter()
+        .flatten()
+        .zip(vezes)
+        .map(|(item, vezes)| json!({ "item": item, "vezes": vezes }))
+        .collect();
     Ok(Json(json!({ "itens": itens })))
 }
 
@@ -601,35 +678,14 @@ fn confere(
     if let Some(e) = regra.relido(l).trava(paciente_de(l)) {
         return Err(e);
     }
+    if let Some(n) = l.soltos().first() {
+        return Err(jeito::solta(&l.itens[*n].nome));
+    }
     if let Some(m) = dentro::na_receita(&l.itens, &regra.catalogo) {
         return Err(Erro::invalido("remedio_dentro", m));
     }
-    if let Some(n) = l.itens.iter().position(Item::dois_prazos) {
-        let m = format!("Item {}: diz dias e também uso contínuo. Escolha um dos dois.", n + 1);
-        return Err(Erro::invalido("dois_prazos", m));
-    }
-    if let Some(n) = l.itens.iter().position(|i| !i.completo()) {
-        let m = format!("Item {}: diga quanto, quando, até quando e a quantidade.", n + 1);
-        return Err(Erro::invalido("falta_como_tomar", m));
-    }
-    // Em branco volta em branco: "unidade" posta por conta própria sairia no papel como se alguém tivesse dito.
-    if let Some(n) = l.itens.iter().position(|i| i.unidade.is_empty()) {
-        let m = format!("Item {}: diga a unidade, como comprimido, gota ou mL.", n + 1);
-        return Err(Erro::invalido("falta_unidade", m));
-    }
-    if let Some(n) = regra.falta_tipo(l).first() {
-        let m = format!(
-            "Item {}: não conheço este nome. Diga se é receita simples, antibiótico ou controlado.",
-            n + 1
-        );
-        return Err(Erro::invalido("falta_tipo", m));
-    }
-    if let Some(n) = l.itens.iter().position(|i| i.pede_notificacao() && i.talonario.is_none()) {
-        let m = format!(
-            "Item {}: este remédio pede notificação. Preencha o talonário à mão e escreva aqui o número dele.",
-            n + 1
-        );
-        return Err(Erro::invalido("falta_talonario", m));
+    if let Some(f) = regra.faltas(&l.itens).first() {
+        return Err(f.erro());
     }
     let mut vistos = regra.avisos(l);
     avisos::confere(&mut vistos, cientes)?;

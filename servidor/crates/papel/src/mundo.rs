@@ -352,9 +352,12 @@ mod testes {
     fn sem_cnpj_o_papel_do_dinheiro_diz_quem_recebeu() {
         let quem = || {
             let registro = Some("CRM 123456 SP".into());
-            Some(crate::Recebedor {
-                nome: "Marina Falcão".into(), cpf: Some("52998224725".into()), registro
-            })
+            crate::Recebedor {
+                nome: "Marina Falcão".into(),
+                cpf: Some("52998224725".into()),
+                registro,
+                valor: None,
+            }
         };
         for mut f in
             [exemplos::recibo(), exemplos::recibo_bobina(), exemplos::recibo_anual(), exemplos::estorno()]
@@ -362,14 +365,46 @@ mod testes {
             f.timbre.cnpj = None;
             assert!(!paginas(&f).concat().contains("529.982.247-25,CRM"), "{:?}", f.formato);
             match &mut f.peca {
-                Peca::Recibo(r) => r.recebedor = quem(),
-                Peca::ReciboAnual(r) => r.recebedor = quem(),
-                Peca::Estorno(e) => e.recebedor = quem(),
+                Peca::Recibo(r) => r.recebedores = vec![quem()],
+                Peca::ReciboAnual(r) => r.partes[0].recebedor = Some(quem()),
+                Peca::Estorno(e) => e.recebedores = vec![quem()],
                 _ => panic!("não é recibo"),
             }
             let p = paginas(&f);
             assert_eq!(p.len(), 1, "{:?}", f.formato);
             assert!(p[0].contains("MarinaFalcãoCPF529.982.247-25,CRM123456SP"), "{p:?}");
+        }
+    }
+
+    /// No mesmo ano, parte no CPF e parte no CNPJ: cada uma com o documento, o total e a declaração dela.
+    #[test]
+    fn o_ano_se_divide_por_quem_recebeu() {
+        let mut f = exemplos::recibo_anual();
+        f.timbre.cnpj = None;
+        let Peca::ReciboAnual(r) = &mut f.peca else { panic!("não é o anual") };
+        let mut no_cpf = r.partes[0].clone();
+        let depois = no_cpf.pagamentos.split_off(2);
+        no_cpf.total = no_cpf.pagamentos.iter().map(|p| p.valor).sum();
+        no_cpf.cnpj = None;
+        no_cpf.recebedor = Some(crate::Recebedor {
+            nome: "Marina Falcão".into(),
+            cpf: Some("52998224725".into()),
+            registro: Some("CRM 123456 SP".into()),
+            valor: None,
+        });
+        r.partes[0].total = depois.iter().map(|p| p.valor).sum();
+        r.partes[0].pagamentos = depois;
+        r.partes.insert(0, no_cpf);
+        let p = paginas(&f).concat();
+        for tem in [
+            "Parte1de2",
+            "RecebidonoCPF,R$630,00",
+            "MarinaFalcão,CPF529.982.247-25,CRM123456SP",
+            "Parte2de2",
+            "RecebidonoCNPJ,R$941,00",
+            "CNPJ12.345.678/0001-95",
+        ] {
+            assert!(p.contains(tem), "falta {tem}: {p}");
         }
     }
 

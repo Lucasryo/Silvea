@@ -299,3 +299,20 @@ async fn o_aviso_sai_dentro_do_sistema_sem_correio(dono: PgPool) {
     assert_eq!(c.de(&t, "POST", "/eu/avisos/vistos", None).await.0, S::NO_CONTENT);
     assert_eq!(c.de(&t, "GET", "/eu", None).await.1["avisos"], 0);
 }
+
+/// Quem trocou a própria senha já sabe: em uma semana sem reclamar, o aviso sai do alto da tela e fica na lista.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_senha_que_a_pessoa_trocou_nao_avisa_para_sempre(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let t = c.com_a_provisoria().await;
+    sqlx::query("update avisos_da_conta set em = now() - interval '8 days'")
+        .execute(&c.b.dono)
+        .await
+        .unwrap();
+    let (_, v) = c.de(&t, "GET", "/eu/avisos", None).await;
+    let novos: Vec<&Value> = v["itens"].as_array().unwrap().iter().filter(|a| a["visto"] == false).collect();
+    assert_eq!(novos.len(), 1, "a que a gerência deu espera ser lida: {v}");
+    assert_eq!(novos[0]["por"], "Gerencia");
+    assert_eq!(v["itens"].as_array().unwrap().len(), 2, "a outra continua na lista");
+    assert_eq!(c.de(&t, "GET", "/eu", None).await.1["avisos"], 1);
+}

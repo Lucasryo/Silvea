@@ -1,12 +1,13 @@
-//! Assinatura com certificado A1 da ICP-Brasil, do `.pfx` até o papel assinado e a página que confere.
+//! Assinatura com certificado da ICP-Brasil, em arquivo (A1) ou em nuvem, até o papel assinado e a página que confere.
 //!
 //! - [`certificado`] abre o arquivo e confere quem é; [`chave`] cifra; [`certificados`] guarda e entrega a [`Caneta`];
-//! - [`cms`] e [`pdf`] assinam;
+//! - [`nuvem`] assina com o certificado que mora no prestador da pessoa;
+//! - [`cms`] e [`pdf`] montam a assinatura;
 //! - [`dados`] lê a clínica, o paciente e o profissional para o papel;
 //! - [`papeis`] desenha, assina, guarda e entrega; [`conferir`] é a página pública do QR.
 //!
-//! Não consulta lista de revogados: certificado cancelado na emissora ainda assina aqui, e é o validador do ITI que
-//! aponta.
+//! O A1 não consulta lista de revogados: certificado cancelado na emissora ainda assina aqui, e é o validador do ITI que
+//! aponta. O de nuvem consulta, ao autorizar e ao assinar.
 
 pub mod certificado;
 pub mod certificados;
@@ -16,12 +17,15 @@ pub mod conferir;
 pub mod dados;
 mod der;
 pub mod ligacao;
+pub mod nuvem;
 pub mod papeis;
 pub mod pdf;
 pub mod pfx;
 pub mod saude;
 #[cfg(feature = "teste")]
 pub mod teste;
+#[cfg(feature = "teste")]
+pub mod teste_prestador;
 
 use axum::{
     Router,
@@ -51,6 +55,10 @@ pub fn rotas() -> Router<App> {
                 .delete(certificados::tira_da_nota),
         )
         .route("/clinica/certificado/confirmar", post(certificados::confirma_da_nota))
+        .route("/eu/nuvem", get(nuvem::rotas::ve).post(nuvem::rotas::comeca).delete(nuvem::rotas::encerra))
+        .route("/eu/nuvem/volta", get(nuvem::rotas::volta))
+        .route("/eu/nuvem/papel", post(nuvem::rotas::no_papel))
+        .route("/nuvem/volta", get(nuvem::rotas::repassa))
         .route("/papeis/{id}", get(papeis::le))
         .route("/c/{codigo}", get(conferir::ve).post(conferir::abre))
         // 64 KB de arquivo em base64, com a senha e o PIN.

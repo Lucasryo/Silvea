@@ -250,6 +250,7 @@ pub const FICA: &[(&str, &str)] = &[
     ("caixa_pastas", "a pasta do contador de cada mês fechado: baixe em Relatórios"),
     ("canal_pessoas", "conversa interna da equipe"),
     ("certificados", "certificado digital: a chave só abre com o PIN do dono"),
+    ("assinatura_nuvem", "autorização de assinar em nuvem: vale só na sessão de quem deu, e acaba com ela"),
     ("comunicados", "recado da Silvea na tela"),
     ("cartas_links", "segurança do acesso"),
     ("contratos", "o contrato da clínica com a Silvea"),

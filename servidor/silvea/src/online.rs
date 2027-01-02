@@ -122,6 +122,8 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/plataforma/provedores/{id}", Sem(DA_PLATAFORMA)),
     ("PUT", "/plataforma/provedores/cobranca", Sem(DA_PLATAFORMA)),
     ("POST", "/plataforma/provedores/cobranca/provar", Sem(DA_PLATAFORMA)),
+    ("PUT", "/plataforma/provedores/nuvem/{id}", Sem(DA_PLATAFORMA)),
+    ("POST", "/plataforma/provedores/nuvem/{id}/provar", Sem(DA_PLATAFORMA)),
     ("POST", "/plataforma/clinicas/{id}/assinatura", Sem(DA_PLATAFORMA)),
     ("POST", "/plataforma/cupons", Sem(DA_PLATAFORMA)),
     ("PUT", "/plataforma/cupons/{id}", Sem(DA_PLATAFORMA)),

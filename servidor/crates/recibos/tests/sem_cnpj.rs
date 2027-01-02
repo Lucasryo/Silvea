@@ -141,18 +141,7 @@ async fn o_recibo_diz_quem_recebeu_e_os_outros_papeis_nao_levam_o_cpf(dono: PgPo
         }
     }
 
-    // Com equipe, o CPF é do dono dele, e não de quem atendeu.
     let davi = p.outro_medico().await;
-    p.sql(&format!(
-        "insert into profissionais_ficha (clinica_id, profissional_id, cpf) values ('{}', '{davi}', '{CPF}') \
-         on conflict (clinica_id, profissional_id) do update set cpf = '{CPF}'",
-        p.b.casas[0].id
-    ))
-    .await;
-    let (_, t) = p.b.papel(0, Recepcao, &anual).await;
-    assert!(t.contains("Dr. Davi Arantes") && t.contains("CRM 654321 SP"), "{t}");
-    // O que já saiu continua dizendo quem recebeu naquele dia.
-    assert!(p.b.papel(0, Recepcao, &recibo).await.1.contains("CRM 123456 SP"));
 
     // Os outros papéis de dinheiro saem sem ele.
     let orc = json!({ "paciente_id": p.b.casas[0].paciente, "profissional_id": davi, "titulo": "Plano",
@@ -161,10 +150,236 @@ async fn o_recibo_diz_quem_recebeu_e_os_outros_papeis_nao_levam_o_cpf(dono: PgPo
     let (st, t) = p.b.papel(0, Gerencia, &format!("/orcamentos/{}/papel", s(&orc["id"]))).await;
     assert!(st.is_success() && !t.contains(NO_PAPEL), "{st} {t}");
 
-    // Com CNPJ, o recibo volta a ser da empresa.
+    // Trocou para o CNPJ sem dizer desde quando, como correção: vale para o que se lê agora.
     p.sql(&format!("update clinicas set cnpj = '12345678000195' where id = '{}'", p.b.casas[0].id)).await;
     let (_, t) = p.b.papel(0, Recepcao, &anual).await;
     assert!(!t.contains(NO_PAPEL) && t.contains("CNPJ 12.345.678/0001-95"), "{t}");
+}
+
+const DO_DAVI: &str = "39053344705";
+const DO_DAVI_NO_PAPEL: &str = "390.533.447-05";
+
+/// Sem CNPJ, quem recebeu é quem atendeu, com o CPF dele: no recibo, na segunda via, no do ano, no estorno, na lista e no
+/// arquivo. Sem o CPF, o papel espera; nunca sai com o de outro.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn com_dois_medicos_recebe_quem_atendeu(dono: PgPool) {
+    let p = Palco::novo(dono).await;
+    let (c, marina) = (p.b.casas[0].id, p.b.casas[0].profissional);
+    let davi = p.outro_medico().await;
+    let linha = p.atende(davi, 20_002).await;
+    let l = p.pago(20_002, json!({ "producao": [linha] })).await;
+    let emite = |l: &Value| json!({ "lancamentos": [l["id"]] });
+    let anual = format!("/pacientes/{}/recibo-anual?ano={}", p.b.casas[0].paciente, &p.hoje[..4]);
+
+    // Falta o CPF de quem atendeu. O da clínica é da dona, e não serve.
+    let (st, v) = p.b.pede(0, Recepcao, "POST", "/recibos", Some(emite(&l))).await;
+    assert_eq!((st.as_u16(), v["erro"]["codigo"].as_str()), (409, Some("falta_cpf_de_quem_atendeu")), "{v}");
+    assert!(v["erro"]["mensagem"].as_str().unwrap().contains("Dr. Davi Arantes"), "{v}");
+    assert_eq!(p.b.papel(0, Recepcao, &anual).await.0.as_u16(), 409);
+    p.sql(&format!("insert into profissionais_ficha (clinica_id, profissional_id, cpf) values ('{c}', '{davi}', '{DO_DAVI}'), ('{c}', '{marina}', '{CPF}')")).await;
+
+    let r = p.certo(Recepcao, "POST", "/recibos", emite(&l)).await;
+    assert_eq!(r["recebeu_outro"], Value::Null);
+    let d = p.devolve(&l, 1_002).await;
+    let e = p.certo(Recepcao, "POST", "/recibos", emite(&d["devolucao"])).await;
+    let do_recibo = format!("/recibos/{}/pdf", s(&r["id"]));
+    for rota in [
+        do_recibo.clone(),
+        format!("{do_recibo}?via=2"),
+        format!("/recibos/{}/pdf", s(&e["id"])),
+        anual.clone(),
+    ] {
+        let (st, t) = p.b.papel(0, Recepcao, &rota).await;
+        assert!(st.is_success(), "{rota}: {t}");
+        assert!(
+            t.contains(DO_DAVI_NO_PAPEL) && t.contains("CRM 654321 SP") && !t.contains(NO_PAPEL),
+            "{rota}: {t}"
+        );
+    }
+    let ano = &p.hoje[..4];
+    let v = p.do_pagamento(&l).await;
+    assert_eq!(v[0]["profissional_id"], json!(davi), "{v}");
+    let a = p
+        .certo(
+            Financeiro,
+            "GET",
+            &format!("/receita-saude/arquivo?ano={ano}&profissional_id={davi}"),
+            Value::Null,
+        )
+        .await;
+    assert!(a["texto"].as_str().unwrap().contains(DO_DAVI), "{a}");
+
+    // Os dois atenderam no mesmo pagamento: o papel diz quanto foi de cada um, e a soma é a mesma.
+    let linhas = [p.atende(marina, 20_001).await, p.atende(davi, 10_000).await];
+    let junto = p.pago(30_001, json!({ "producao": linhas })).await;
+    let r = p.certo(Recepcao, "POST", "/recibos", emite(&junto)).await;
+    let (_, t) = p.b.papel(0, Recepcao, &format!("/recibos/{}/pdf", s(&r["id"]))).await;
+    for tem in [NO_PAPEL, DO_DAVI_NO_PAPEL, "200,01", "100,00"] {
+        assert!(t.contains(tem), "sem {tem}: {t}");
+    }
+    // O do ano sai em duas partes, uma por pessoa, cada uma com a sua soma.
+    let (_, t) = p.b.papel(0, Recepcao, &anual).await;
+    for tem in [NO_PAPEL, DO_DAVI_NO_PAPEL, "200,01", "290,00", "Parte 1 de 2", "Parte 2 de 2"] {
+        assert!(t.contains(tem), "sem {tem}: {t}");
+    }
+
+    // Pago sem atendimento, horário nem orçamento: com dois na casa, alguém diz de quem foi.
+    let solto = p.pago(5_000, json!({})).await;
+    assert_eq!(p.erro(Recepcao, "POST", "/recibos", emite(&solto)).await, (409, "falta_quem_atendeu".into()));
+    let a = p
+        .certo(
+            Financeiro,
+            "GET",
+            &format!("/receita-saude/arquivo?ano={ano}&profissional_id={davi}"),
+            Value::Null,
+        )
+        .await;
+    assert!(
+        a["fora"].as_array().unwrap().contains(&json!({ "porque": "quem_atendeu", "quantos": 1 })),
+        "{a}"
+    );
+    let diz = format!("/pagamentos/{}/quem-atendeu", s(&solto["id"]));
+    let quem = json!({ "profissional_id": davi });
+    assert_eq!(p.erro(Enfermagem, "PUT", &diz, quem.clone()).await.0, 403);
+    assert_eq!(
+        p.b.pede(1, Gerencia, "PUT", &diz, Some(quem.clone())).await.0.as_u16(),
+        404,
+        "o vizinho disse"
+    );
+    let do_vizinho = json!({ "profissional_id": p.b.casas[1].profissional });
+    assert_eq!(p.erro(Recepcao, "PUT", &diz, do_vizinho).await.0, 404);
+    p.b.vai_e_volta(Recepcao, "PUT", &diz, quem.clone()).await;
+    let v = p.certo(Recepcao, "PUT", &diz, quem.clone()).await;
+    assert_eq!(
+        (&v["recebeu"][0]["nome"], &v["recebeu"][0]["falta_cpf"]),
+        (&json!("Dr. Davi Arantes"), &json!(false)),
+        "{v}"
+    );
+    p.certo(Recepcao, "POST", "/recibos", emite(&solto)).await;
+    assert_eq!(p.do_pagamento(&solto).await[0]["profissional_id"], json!(davi));
+    // Dinheiro que entrou sem dizer de qual paciente também tem quem recebeu: o contador pergunta.
+    let sem_nome = p.pago(3_000, json!({ "paciente_id": null })).await;
+    let v = p
+        .certo(Financeiro, "PUT", &format!("/pagamentos/{}/quem-atendeu", s(&sem_nome["id"])), quem.clone())
+        .await;
+    assert_eq!(v["recebeu"][0]["profissional_id"], json!(davi), "{v}");
+    // O que o atendimento já diz não se escreve por cima.
+    let ja = format!("/pagamentos/{}/quem-atendeu", s(&l["id"]));
+    assert_eq!(p.erro(Recepcao, "PUT", &ja, quem).await, (409, "ja_se_sabe".into()));
+}
+
+/// A clínica passou a receber no CNPJ no meio do ano. O que entrou antes continua sendo do CPF: no recibo do ano, no aviso, na
+/// lista e no arquivo.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_que_entrou_no_cpf_continua_no_cpf_depois_do_cnpj(dono: PgPool) {
+    apoio::poe_relogio(&dono).await;
+    let p = Palco::novo(dono).await;
+    let c = p.b.casas[0].id;
+    let no_dia = async |dia: &str, valor: i64| {
+        p.b.acerta(&format!("{dia} 12:00")).await;
+        p.pago(valor, json!({ "vence_em": dia })).await
+    };
+    let antes = no_dia("2027-03-02", 40_000).await;
+    let recibo = p.certo(Recepcao, "POST", "/recibos", json!({ "lancamentos": [antes["id"]] })).await;
+    let sem_papel = no_dia("2027-06-30", 10_000).await;
+    p.sql(&format!(
+        "update clinicas set cnpj = '11222333000181' where id = '{c}'; \
+         update clinica_ficha set recebe = '[{{\"desde\":null,\"cnpj\":null}},{{\"desde\":\"2027-07-01\",\"cnpj\":\"11222333000181\"}}]' where clinica_id = '{c}'"
+    ))
+    .await;
+    let depois = no_dia("2027-07-01", 7_000).await;
+
+    assert_eq!(
+        p.falta().await,
+        (2, 50_000, 0),
+        "o do CNPJ não é do Receita Saúde, e os do CPF continuam faltando"
+    );
+    let a = p
+        .certo(
+            Financeiro,
+            "GET",
+            &format!("/receita-saude/arquivo?ano=2027&profissional_id={}", p.b.casas[0].profissional),
+            Value::Null,
+        )
+        .await;
+    assert_eq!((&a["quantos"], &a["soma"]), (&json!(2), &json!(50_000)), "{a}");
+    assert!(a["texto"].as_str().unwrap().contains(CPF));
+
+    const DA_EMPRESA: &str = "11.222.333/0001-81";
+    let (st, t) =
+        p.b.papel(0, Recepcao, &format!("/pacientes/{}/recibo-anual?ano=2027", p.b.casas[0].paciente)).await;
+    assert!(st.is_success(), "{t}");
+    for tem in [NO_PAPEL, DA_EMPRESA, "500,00", "70,00", "570,00", "Parte 1 de 2", "Parte 2 de 2"] {
+        assert!(t.contains(tem), "sem {tem}: {t}");
+    }
+    // O recibo novo de um pagamento antigo diz quem recebeu naquele dia; o de hoje, a empresa.
+    let pdf = async |l: &Value| {
+        let r = p.certo(Recepcao, "POST", "/recibos", json!({ "lancamentos": [l["id"]] })).await;
+        p.b.papel(0, Recepcao, &format!("/recibos/{}/pdf", s(&r["id"]))).await.1
+    };
+    let t = pdf(&sem_papel).await;
+    assert!(t.contains(NO_PAPEL) && !t.contains(DA_EMPRESA), "{t}");
+    let t = pdf(&depois).await;
+    assert!(!t.contains(NO_PAPEL) && t.contains(DA_EMPRESA), "{t}");
+    let (_, t) = p.b.papel(0, Recepcao, &format!("/recibos/{}/pdf?via=2", s(&recibo["id"]))).await;
+    assert!(t.contains(NO_PAPEL) && !t.contains(DA_EMPRESA), "{t}");
+    // Um papel só não mistura os dois.
+    let (um, outro) =
+        (no_dia("2027-07-02", 1_000).await, p.pago(2_000, json!({ "vence_em": "2027-07-02" })).await);
+    p.certo(Recepcao, "POST", "/recibos", json!({ "lancamentos": [um["id"], outro["id"]] })).await;
+    p.sql(&format!("update clinica_ficha set recebe = '[{{\"desde\":null,\"cnpj\":null}},{{\"desde\":\"2027-07-03\",\"cnpj\":\"11222333000181\"}}]' where clinica_id = '{c}'")).await;
+    let (a, b) = (no_dia("2027-07-02", 3_000).await, no_dia("2027-07-03", 4_000).await);
+    let misto = json!({ "lancamentos": [a["id"], b["id"]] });
+    assert_eq!(p.erro(Recepcao, "POST", "/recibos", misto).await, (422, "recebedores_diferentes".into()));
+}
+
+/// O recibo que já saiu no nome de outro não muda: a lista diz, e cancelar e refazer acerta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn recibo_no_nome_de_outro_aparece_e_se_refaz(dono: PgPool) {
+    let p = Palco::novo(dono).await;
+    let (c, marina) = (p.b.casas[0].id, p.b.casas[0].profissional);
+    let davi = p.outro_medico().await;
+    p.sql(&format!("insert into profissionais_ficha (clinica_id, profissional_id, cpf) values ('{c}', '{davi}', '{DO_DAVI}'), ('{c}', '{marina}', '{CPF}')")).await;
+    let linha = p.atende(davi, 20_002).await;
+    let l = p.pago(20_002, json!({ "producao": [linha] })).await;
+    let corpo = json!({ "lancamentos": [l["id"]] });
+    let r = p.certo(Recepcao, "POST", "/recibos", corpo.clone()).await;
+    // Como os de antes saíam: no nome da dona da clínica.
+    p.sql(&format!(
+        "set session_replication_role = replica; update recibos set dados = (dados - 'recebedores') || \
+           jsonb_build_object('recebeu', jsonb_build_object('nome', 'Dra. Marina Falcão', 'cpf', '{CPF}', 'registro', null)) where id = '{}'; \
+         set session_replication_role = origin", s(&r["id"])
+    ))
+    .await;
+    let lista = format!("/recibos?paciente_id={}", p.b.casas[0].paciente);
+    let v = p.certo(Recepcao, "GET", &lista, Value::Null).await;
+    assert_eq!(
+        v["itens"][0]["recebeu_outro"],
+        json!({ "diz": "Dra. Marina Falcão", "foi": "Dr. Davi Arantes" }),
+        "{v}"
+    );
+    // Só eles, de qualquer mês, para a gerência acertar de uma vez.
+    let certo = p.pago(900, json!({ "producao": [p.atende(marina, 900).await] })).await;
+    p.certo(Recepcao, "POST", "/recibos", json!({ "lancamentos": [certo["id"]] })).await;
+    let deles = async || {
+        let v = p.certo(Gerencia, "GET", "/recibos?outro=true&limite=3000", Value::Null).await;
+        v["itens"].as_array().unwrap().iter().map(|i| i["id"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(deles().await, [r["id"].clone()]);
+    assert_eq!(p.erro(Recepcao, "GET", "/recibos?outro=true", Value::Null).await.0, 403);
+    let v = p.b.pede(1, Gerencia, "GET", "/recibos?outro=true", None).await.1;
+    assert_eq!(v["itens"], json!([]), "o vizinho viu");
+    let (_, t) = p.b.papel(0, Recepcao, &format!("/recibos/{}/pdf", s(&r["id"]))).await;
+    assert!(t.contains(NO_PAPEL) && !t.contains(DO_DAVI_NO_PAPEL), "o papel dado não muda: {t}");
+    let c =
+        json!({ "motivo": "Saiu no nome de outra pessoa", "pin": PIN, "refazer": {}, "versao": r["versao"] });
+    p.certo(Gerencia, "POST", &format!("/recibos/{}/cancelar", s(&r["id"])), c).await;
+    let v = p.certo(Recepcao, "GET", &lista, Value::Null).await;
+    assert!(v["itens"].as_array().unwrap().iter().all(|i| i["recebeu_outro"].is_null()), "{v}");
+    assert!(deles().await.is_empty());
+    let vale = v["itens"].as_array().unwrap().iter().find(|i| i["refaz"] == r["id"]).unwrap();
+    let (_, t) = p.b.papel(0, Recepcao, &format!("/recibos/{}/pdf", s(&vale["id"]))).await;
+    assert!(t.contains(DO_DAVI_NO_PAPEL), "{t}");
 }
 
 /// O CPF de quem recebe só tem um caminho até o papel: quem quiser pôr em outro esbarra aqui.
@@ -189,9 +404,9 @@ fn so_o_recibo_sabe_imprimir_o_cpf_de_quem_recebe() {
         .filter(|a| {
             let t = std::fs::read_to_string(a).unwrap();
             // Exemplo em comentário não imprime nada.
-            t.lines()
-                .filter(|l| !l.trim_start().starts_with("//"))
-                .any(|l| ["Recebedor", "recebedor:", ".recebedor"].iter().any(|u| l.contains(u)))
+            t.lines().filter(|l| !l.trim_start().starts_with("//")).any(|l| {
+                ["Recebedor", "recebedor:", "recebedores:", ".recebedor"].iter().any(|u| l.contains(u))
+            })
         })
         .map(|a| a.strip_prefix(crates).unwrap().to_string_lossy().replace('\\', "/"))
         .collect();
@@ -211,7 +426,7 @@ fn so_o_recibo_sabe_imprimir_o_cpf_de_quem_recebe() {
     let t = std::fs::read_to_string(crates.join("papel/modelos/dinheiro.typ")).unwrap();
     for peca in t.split("\n#let ").filter(|p| p.contains(".recebedor")) {
         let nome = peca.split('(').next().unwrap();
-        assert!(["recibo", "recibo-anual", "estorno"].contains(&nome), "{nome} leva o CPF de quem recebe");
+        assert!(["recibo", "parte-do-ano", "estorno"].contains(&nome), "{nome} leva o CPF de quem recebe");
     }
 }
 

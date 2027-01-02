@@ -114,7 +114,7 @@ async fn ficha_de_quem_assina(dono: PgPool) {
             "especialidade_invalida",
         ),
         (json!({ "versao": 2, "especialidades": "x" }), "especialidade_invalida"),
-        (json!({ "versao": 2, "numero": "12 34;" }), "campo_invalido"),
+        (json!({ "versao": 2, "numero": "12 34;" }), "registro_invalido"),
     ] {
         assert_eq!(erro(&b, P, "PATCH", &rota, Some(c)).await, (S::UNPROCESSABLE_ENTITY, cod.into()));
     }
@@ -264,6 +264,85 @@ async fn clinica_sem_cnpj_usa_o_cpf(dono: PgPool) {
     // Vazio limpa, e o CNPJ volta a faltar.
     let f = b.pede(0, G, "PATCH", "/clinica/dados", manda(3, json!(""))).await.1;
     assert!(f["cpf"].is_null() && tem(&f, "documento"), "{f}");
+}
+
+/// Com dinheiro já recebido, trocar o CNPJ pergunta o dia: o que entrou antes fica no documento de antes.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn trocar_o_cnpj_pergunta_desde_quando(dono: PgPool) {
+    let b = banca(dono).await;
+    let manda = |v: i32, mut m: Value| {
+        m["versao"] = json!(v);
+        Some(m)
+    };
+    let dados = |casa: usize| {
+        let b = &b;
+        async move { b.pede(casa, G, "GET", "/clinica/dados", None).await.1 }
+    };
+    let recebe = || async {
+        sqlx::query_scalar::<_, Value>("select recebe from clinica_ficha where clinica_id = $1")
+            .bind(b.casas[0].id)
+            .fetch_one(&b.dono)
+            .await
+            .unwrap()
+    };
+    // Sem ninguém ter pago, não há o que perguntar.
+    let m = json!({ "cpf": "529.982.247-25", "cnpj": "11.222.333/0001-81" });
+    let (st, f) = b.pede(0, G, "PATCH", "/clinica/dados", manda(1, m)).await;
+    assert_eq!((st, &f["cnpj_sem_dia"], &f["cnpj_desde"]), (S::OK, &json!(false), &Value::Null), "{f}");
+    assert!(f.get("recebe").is_none(), "{f}");
+
+    for casa in [&b.casas[0], &b.casas[1]] {
+        sqlx::query(
+            "insert into lancamentos (clinica_id, id, tipo, categoria, descricao, valor, dia, vence_em, situacao, forma, paciente_id, confirmado_em, criado_por, confirmado_por) \
+             select $1, gen_random_uuid(), 'entrada', 'consulta', 'Consulta', 30000, current_date - 40, current_date - 40, 'confirmado', 'pix', p.id, now(), u.id, u.id \
+               from pacientes p join usuarios u on u.clinica_id = p.clinica_id where p.clinica_id = $1 limit 1",
+        )
+        .bind(casa.id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    }
+    assert_eq!(dados(0).await["cnpj_sem_dia"], true, "tem os dois e nunca disse o dia");
+    assert_eq!(dados(1).await["cnpj_sem_dia"], false);
+    let troca = json!({ "cnpj": "12.ABC.345/01DE-35" });
+    let e = erro(&b, G, "PATCH", "/clinica/dados", manda(2, troca.clone())).await;
+    assert_eq!(e, (S::CONFLICT, "falta_cnpj_desde".into()));
+    for (dia, cod) in [("2999-01-01", "dia_invalido"), ("ontem", "dia_invalido")] {
+        let m = json!({ "cnpj": "12ABC34501DE35", "cnpj_desde": dia });
+        assert_eq!(erro(&b, G, "PATCH", "/clinica/dados", manda(2, m)).await.1, cod);
+    }
+    assert_eq!(
+        (recebe().await, &dados(0).await["cnpj"]),
+        (json!([]), &json!("11222333000181")),
+        "recusado, nada muda"
+    );
+
+    // Só o dia, sem trocar o número. Depois outra empresa, e a volta do Desfazer da tela.
+    let m = json!({ "cnpj_desde": "2026-07-01" });
+    let (st, f) = b.pede(0, G, "PATCH", "/clinica/dados", manda(2, m)).await;
+    assert_eq!(
+        (st, &f["cnpj_desde"], &f["cnpj_sem_dia"]),
+        (S::OK, &json!("2026-07-01"), &json!(false)),
+        "{f}"
+    );
+    let um = json!([{ "desde": null, "cnpj": null }, { "desde": "2026-07-01", "cnpj": "11222333000181" }]);
+    assert_eq!(recebe().await, um);
+    let m = json!({ "cnpj": "12ABC34501DE35", "cnpj_desde": "2026-09-10" });
+    let f = b.pede(0, G, "PATCH", "/clinica/dados", manda(3, m)).await.1;
+    assert_eq!((&f["cnpj"], &f["cnpj_desde"]), (&json!("12ABC34501DE35"), &json!("2026-09-10")), "{f}");
+    assert_eq!(recebe().await.as_array().unwrap().len(), 3);
+    let m = json!({ "cnpj": "11222333000181", "cnpj_desde": "sempre" });
+    assert_eq!(b.pede(0, G, "PATCH", "/clinica/dados", manda(4, m)).await.1["cnpj_desde"], "2026-07-01");
+    assert_eq!(recebe().await, um);
+    // Mudar outra coisa não mexe no dia, e a casa ao lado não muda.
+    let m = json!({ "telefone": "(11) 90000-0100" });
+    assert_eq!(b.pede(0, G, "PATCH", "/clinica/dados", manda(5, m)).await.1["cnpj_desde"], "2026-07-01");
+    assert_eq!(dados(1).await["cnpj_desde"], Value::Null);
+    let h: Vec<Value> = sqlx::query_scalar("select detalhe from auditoria where acao = 'mudou_dados'")
+        .fetch_all(&b.dono)
+        .await
+        .unwrap();
+    assert!(h.iter().any(|d| d["campos"] == json!(["cnpj_desde"])), "{h:?}");
 }
 
 /// A profissão vem do conselho e vai na sessão: trocou, vale no pedido seguinte.

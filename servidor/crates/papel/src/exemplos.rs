@@ -593,7 +593,7 @@ pub fn recibo() -> Folha {
         pago_em: HOJE,
         profissional: Some(profissional()),
         por: "Bia Moura".into(),
-        recebedor: None,
+        recebedores: vec![],
     };
     Folha { formato: Formato::A5, ..conferida(Peca::Recibo(p)) }
 }
@@ -625,9 +625,13 @@ pub fn recibo_anual() -> Folha {
         de: "Nair Coelho".into(),
         cpf: t("11144477735"),
         total: pagamentos.iter().map(|p| p.valor).sum(),
-        pagamentos,
+        partes: vec![ParteDoAno {
+            recebedor: None,
+            cnpj: t("12345678000195"),
+            total: pagamentos.iter().map(|p| p.valor).sum(),
+            pagamentos,
+        }],
         por: "Nico Tavares".into(),
-        recebedor: None,
     }))
 }
 
@@ -708,7 +712,7 @@ pub fn estorno() -> Folha {
         prazo: t("Até 1 dia útil"),
         pedido_por: "Bia Moura".into(),
         autorizado_por: t("Sofia Lins"),
-        recebedor: None,
+        recebedores: vec![],
     };
     Folha { formato: Formato::A5, ..conferida(Peca::Estorno(p)) }
 }
@@ -893,7 +897,7 @@ pub fn guias() -> Folha {
         nome: nome.into(),
         valor: valor.into(),
         largura,
-        assina: false,
+        ..CampoDaGuia::default()
     };
     let guia = |titulo: &str, numero: &str| Guia {
         titulo: titulo.into(),
@@ -902,7 +906,7 @@ pub fn guias() -> Folha {
             titulo: "Dados do beneficiário".into(),
             linhas: vec![vec![
                 c("4", "Número da carteira", "000123456", 40),
-                c("5", "Validade da carteira", "", 20),
+                CampoDaGuia { falta: true, ..c("5", "Validade da carteira", "", 20) },
                 c("7", "Nome", "Nair Coelho", 40),
             ]],
             repete: 2,

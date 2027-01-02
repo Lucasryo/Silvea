@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sqlx::types::Json as J;
 use uuid::Uuid;
 
-use super::{exige, existe, guias::tabelas};
+use super::{exige, existe, guias::tabelas, lote::hoje};
 use crate::{
     dinheiro::TETO,
     tipos::{Dia, confere_dia, texto},
@@ -289,7 +289,8 @@ pub struct Precos {
 }
 
 /// `POST /convenios/{id}/precos`: preço novo, com dia para começar. Se o dia já passou, acerta o que foi feito desde
-/// ele, nasceu sozinho e ainda não foi entregue.
+/// ele, nasceu sozinho e ainda não foi entregue. O que esperava o valor, zerado, ganha o primeiro que se disser, de
+/// qualquer dia e já entregue ou não: ninguém combinou outro.
 pub async fn precos(
     state: State<App>,
     quem: Quem,
@@ -309,17 +310,19 @@ pub async fn precos(
     let mut tx = state.0.tx(s).await?;
     existe(&mut tx, id).await?;
     let quais: Vec<Uuid> = n.itens.iter().map(|i| i.procedimento_id).collect();
+    let agora = hoje(&mut tx, s).await?;
     // O que a pessoa corrigiu à mão não muda: só a linha que está com o preço que valia.
     let linhas: Vec<Uuid> = sqlx::query_scalar(
         "select p.id from producao p join procedimentos r on r.id = p.procedimento_id \
-         where p.convenio_id = $1 and p.procedimento_id = any($2) and p.dia >= $3 and p.automatica and \
-         p.situacao = 'aguarda' and p.entrega_id is null \
-           and p.lancamento_id is null and p.fechamento_id is null and p.valor = \
-           coalesce(preco_do_convenio(p.clinica_id, $1, p.procedimento_id, p.dia), r.preco) for update of p",
+         where p.convenio_id = $1 and p.procedimento_id = any($2) and p.situacao = 'aguarda' \
+           and p.lancamento_id is null and p.fechamento_id is null \
+           and (p.valor = 0 and $3 <= $4 or p.dia >= $3 and p.automatica and p.entrega_id is null \
+             and p.valor = coalesce(preco_do_convenio(p.clinica_id, $1, p.procedimento_id, p.dia), r.preco)) for update of p",
     )
     .bind(id)
     .bind(&quais)
     .bind(n.de)
+    .bind(agora)
     .fetch_all(&mut *tx)
     .await?;
     let foram = sqlx::query(
@@ -341,12 +344,14 @@ pub async fn precos(
     }
     let mudaram = sqlx::query(
         "update producao p set valor = x.novo, versao = p.versao + 1 from (select q.id, \
-         coalesce(preco_do_convenio(q.clinica_id, $1, q.procedimento_id, q.dia), r.preco) as novo \
+         coalesce(preco_do_convenio(q.clinica_id, $1, q.procedimento_id, case when q.valor = 0 then greatest(q.dia, $3) else q.dia end), \
+         r.preco) as novo \
            from producao q join procedimentos r on r.id = q.procedimento_id where q.id = any($2)) x where \
            p.id = x.id and p.valor <> x.novo and p.desconto <= x.novo",
     )
     .bind(id)
     .bind(linhas)
+    .bind(n.de)
     .execute(&mut *tx)
     .await?
     .rows_affected();

@@ -76,7 +76,8 @@ const DO_JEITO: &[&str] = &[
     "elixir", "febre", "final", "forma", "gargarejo", "gelatina", "gripe", "hidratante", "higiene", "inalacao",
     "intestino", "junto", "laxante", "limpeza", "livre", "massagem", "maxima", "maximo", "minima", "minimo",
     "natural", "nesta", "normal", "nova", "pastilha", "pele", "perola", "pomada", "protetor", "prumo", "refeicao",
-    "regular", "repouso", "rotina", "sabonete", "segura", "shampoo", "sono", "talco", "tosse", "total", "unico",
+    "quarta", "quartas", "quinta", "quintas", "regular", "repouso", "rotina", "sabado", "sabados", "sabonete", "segunda",
+    "segundas", "segura", "sexta", "sextas", "terca", "tercas", "domingo", "domingos", "shampoo", "sono", "talco", "tosse", "total", "unico",
     "unidade", "vida", "xampu",
 ];
 /// O que segue o remédio e diz quanto.
@@ -153,6 +154,15 @@ pub fn nome_em(p: &[Pedaco], n: usize, c: &Catalogo) -> Option<(usize, Sei)> {
             (n.len() > 4 && marcas::registrado(n)).then_some((k, Sei::Talvez))
         })
     })
+}
+
+/// A palavra parece um remédio escrito errado, e logo depois vem quanto ou de quanto em quanto tempo?
+pub fn quase_nome(p: &[Pedaco], n: usize) -> bool {
+    let (w, depois) = (p[n].limpo.as_str(), &p[n + 1..]);
+    (tem_peso(depois) || solto(depois) || manda_tomar(depois)) && parece_nome(w)
+}
+pub fn parece_nome(w: &str) -> bool {
+    w.len() >= 6 && !comum(w) && marcas::parece(w).is_some()
 }
 
 /// O nome que começa em `n`, também o escrito errado. Erro de escrita só se procura onde cabe um remédio: antes de quanto
@@ -276,7 +286,7 @@ pub fn e_dele(leva: &BTreeSet<String>, dele: &BTreeSet<String>) -> bool {
 }
 
 /// "500" sem a unidade, logo depois do nome: "amoxi 500 de 8/8h". Com outra palavra de medida, o número é dela.
-fn solto(p: &[Pedaco]) -> bool {
+pub fn solto(p: &[Pedaco]) -> bool {
     #[rustfmt::skip]
     const MEDE: &[&str] = &[
         "x", "vez", "vezes", "h", "hs", "min", "minutos", "dia", "dias", "hora", "horas", "semana", "semanas", "mes", "meses",
@@ -533,10 +543,17 @@ pub fn dois_no_nome(nome: &str, c: &Catalogo) -> Option<Dois> {
         n += k;
         let dito = p[ini..n].iter().map(|x| x.limpo.as_str()).collect::<Vec<_>>().join(" ");
         let leva = leva_de(&Item { nome: dito, ..Item::default() }, c);
-        if antes.iter().any(|(_, a)| !a.is_disjoint(&leva)) {
+        // "Sulfato de salbutamol": o sal é do nome que vem depois.
+        if SAL.contains(&p[ini].limpo.as_str()) || antes.iter().any(|(_, a)| !a.is_disjoint(&leva)) {
             continue;
         }
+        // "Sacubitril valsartana 24/26 mg": as duas forças numa barra são de um comprimido só.
+        let par = p[n..].windows(2).any(|x| {
+            [&x[0], &x[1]].iter().all(|x| x.limpo.starts_with(|c: char| c.is_ascii_digit()))
+                && nome[x[0].fim..x[1].ini].trim() == "/"
+        });
         if let Some((um, a)) = antes.first()
+            && !par
             && !existe_junto(a, &leva, c)
         {
             // Onde acaba o de antes, pulando a ligação e o sal: ", cloridrato de tramadol".

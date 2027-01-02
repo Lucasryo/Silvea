@@ -37,6 +37,10 @@ fn fim_do_telefone(t: &str) -> Option<String> {
     (n.len() >= 8).then(|| n[n.len() - 8..].to_owned())
 }
 
+fn primeiro(nome: &str) -> String {
+    limpo(nome).split(' ').next().unwrap_or("").to_owned()
+}
+
 pub fn sem_extensao(nome: &str) -> &str {
     nome.rsplit_once('.').map_or(nome, |x| x.0)
 }
@@ -51,6 +55,13 @@ pub fn chaves(l: &Liga) -> Vec<String> {
     .into_iter()
     .flatten()
     .collect()
+}
+
+/// As da lista de pacientes, com o telefone: por ele só se pergunta, nunca se junta.
+pub fn chaves_da_ficha(l: &Liga) -> Vec<String> {
+    let mut c = chaves(l);
+    c.extend(l.telefone.as_deref().and_then(fim_do_telefone).map(|t| format!("t:{t}")));
+    c
 }
 
 /// `fotos/1042 - Ana Souza/antes.jpg`: a pasta mais perto do arquivo vale mais, e o nome do arquivo antes dela. Ano sozinho
@@ -176,8 +187,9 @@ impl Pessoas {
         let todos = |c: &str| self.todos(c);
         let nome = l.nome.as_deref().map(limpo).unwrap_or_default();
         if let Some(c) = &l.cpf
-            && let Some(a) =
-                todos(&format!("d:{c}")).into_iter().find(|a| !self.animais || limpo(&a.nome) == nome)
+            && let Some(a) = todos(&format!("d:{c}")).into_iter().find(|a| {
+                if self.animais { limpo(&a.nome) == nome } else { primeiro(&a.nome) == primeiro(&nome) }
+            })
         {
             return Some(a);
         }
@@ -211,20 +223,50 @@ impl Pessoas {
             .copied()
     }
 
+    /// Pode ser a mesma pessoa, sem prova: o mesmo nome, o mesmo CPF com outro nome, ou o mesmo celular com o mesmo primeiro
+    /// nome. Dois CPF ou dois nascimentos diferentes já dizem que são duas.
+    pub fn parecida(&self, l: &Liga) -> Option<(&Achado, &'static str)> {
+        if self.animais {
+            return None;
+        }
+        let nome = l.nome.as_deref().map(limpo).unwrap_or_default();
+        let outra = |a: &Achado| {
+            matches!((&a.cpf, &l.cpf), (Some(x), Some(y)) if x != y)
+                || matches!((a.nascimento, l.nascimento), (Some(x), Some(y)) if x != y)
+        };
+        let acha = |chave: Option<String>, so_o_primeiro: bool| {
+            self.todos(&chave?)
+                .into_iter()
+                .find(|a| !outra(a) && (!so_o_primeiro || primeiro(&a.nome) == primeiro(&nome)))
+        };
+        let fone = l.telefone.as_deref().and_then(fim_do_telefone);
+        acha(l.cpf.as_ref().map(|c| format!("d:{c}")), false)
+            .map(|a| (a, "tem o mesmo CPF, com outro nome"))
+            .or_else(|| acha(Some(format!("n:{nome}")), false).map(|a| (a, "tem o mesmo nome")))
+            .or_else(|| {
+                acha(fone.map(|f| format!("t:{f}")), true)
+                    .map(|a| (a, "tem o mesmo telefone e o mesmo primeiro nome"))
+            })
+    }
+
+    /// Outra pessoa já está com este CPF.
+    pub fn cpf_de_outra(&self, l: &Liga, id: Uuid) -> bool {
+        l.cpf.as_ref().is_some_and(|c| self.todos(&format!("d:{c}")).iter().any(|a| a.pessoa_id != id))
+    }
+
     /// De quem é a linha de outra lista.
     ///
     /// # Errors
     /// A frase que a pessoa lê, com o que falta para saber.
     pub fn de(&self, l: &Liga) -> Result<&Achado, String> {
         let nome = l.nome.as_deref().map(limpo).unwrap_or_default();
-        let primeiro = |t: &str| t.split(' ').next().unwrap_or("").to_owned();
         if let Some(c) = &l.codigo {
             let mut a = self.de_chave(&format!("c:{c}"));
             if a.len() > 1 && !nome.is_empty() {
                 a.retain(|x| limpo(&x.nome) == nome);
             }
             match a.as_slice() {
-                [x] if nome.is_empty() || primeiro(&limpo(&x.nome)) == primeiro(&nome) => return Ok(x),
+                [x] if nome.is_empty() || primeiro(&x.nome) == primeiro(&nome) => return Ok(x),
                 [x] => {
                     return Err(format!(
                         "O código {c} é de {}, e a linha diz {}. Não entrou para não ir à ficha errada.",

@@ -64,14 +64,15 @@
   t.nome + if t.cnpj != none { ", CNPJ " + t.cnpj } else { "" }
 }
 
-// Sem CNPJ, quem recebe é uma pessoa: o recibo leva o nome, o CPF e o registro dela, e quem assina é ela.
+// No CPF, quem recebe é uma pessoa: o recibo leva o nome, o CPF e o registro dela, e quem assina é ela. Duas atenderam no
+// mesmo pagamento, e cada uma leva a parte dela.
 #let documentos(p) = (if not vazio(p.cpf) { "CPF " + p.cpf }, p.registro).filter(x => not vazio(x)).join(", ")
-#let quem-recebeu(p) = if p != none {
-  let dele = { strong(p.nome); linebreak(); fino(documentos(p)) }
-  if bobina { v(4mm); rotulo("Quem recebeu"); v(1.6mm, weak: true); dele } else { faixa("Quem recebeu", par(leading: 0.55em, dele)) }
+#let quem-recebeu(deles, titulo: "Quem recebeu") = if deles.len() > 0 {
+  let dele = deles.map(p => { strong(p.nome + if vazio(p.valor) { "" } else { ", " + p.valor }); linebreak(); fino(documentos(p)) }).join(parbreak())
+  if bobina { v(4mm); rotulo(titulo); v(1.6mm, weak: true); dele } else { faixa(titulo, par(leading: 0.55em, dele)) }
 }
-#let recebe-e-assina(por, p, largura: 100%) = if p == none { linha-para-assinar(por, emissor(), largura: largura) } else {
-  linha-para-assinar(p.nome, documentos(p), largura: largura)
+#let recebe-e-assina(por, deles, largura: 100%) = if deles.len() == 0 { linha-para-assinar(por, emissor(), largura: largura) } else {
+  for p in deles { linha-para-assinar(p.nome, documentos(p), largura: largura) }
 }
 
 #let recibo(r) = {
@@ -84,48 +85,60 @@
   if bobina { frase } else { faixa("De quem", frase) }
   lista-de-valores("Pelo quê", r.itens)
   lista-de-valores("Como pagou", r.formas)
-  quem-recebeu(r.recebedor)
+  quem-recebeu(r.recebedores)
   // Quem recebeu e quem atendeu quase sempre é a mesma pessoa, e uma vez basta.
-  if r.profissional != none and (r.recebedor == none or r.recebedor.nome != r.profissional.nome) {
+  if r.profissional != none and not r.recebedores.any(p => p.nome == r.profissional.nome) {
     let p = r.profissional
     let dele = p.nome + if vazio(p.conselho) { "" } else { ", " + p.conselho }
     if bobina { v(4mm); [Atendimento com #dele] } else { faixa("Atendimento com", dele) }
   }
-  no-eixo(block(breakable: false, width: if bobina { 100% } else { 74% }, recebe-e-assina(r.por, r.recebedor)))
+  no-eixo(block(breakable: false, width: if bobina { 100% } else { 74% }, recebe-e-assina(r.por, r.recebedores)))
+}
+
+// O que entrou num CNPJ ou no CPF de uma pessoa: a lista, a soma e a declaração, que se leem sozinhas.
+#let parte-do-ano(por, x, qual) = {
+  let deles = if x.recebedor == none { () } else { (x.recebedor,) }
+  let empresa = dados.timbre.nome + if vazio(x.cnpj) { "" } else { ", CNPJ " + x.cnpj }
+  let quem = if deles.len() == 0 { empresa } else { x.recebedor.nome + ", " + documentos(x.recebedor) }
+  v(3mm)
+  if qual != none { faixa(qual, traco: fio-forte, { strong("Recebido " + if deles.len() == 0 { "no CNPJ" } else { "no CPF" } + ", " + x.total.texto); linebreak(); fino(quem) }) } else { quem-recebeu(deles) }
+  v(3mm)
+  let c = coluna
+  {
+    set text(size: corpo - 1pt)
+    set par(leading: 0.5em)
+    table(
+      columns: (auto, 1.1fr, 1.4fr, 1.1fr, auto, auto),
+      stroke: none,
+      inset: borda-da-tabela(6, lado: 1.8mm),
+      align: (x, _) => if x == 5 { right } else { left },
+      table.header(c("Dia"), c("Paciente"), c("O que foi"), c("Com"), c("Recibo"), c("Valor"), table.hline(stroke: fio-forte)),
+      ..x.pagamentos.map(p => (
+        text(number-width: "tabular", p.dia), p.paciente, p.o_que,
+        if p.profissional == none { "" } else { p.profissional },
+        if p.recibo == none { "" } else { p.recibo },
+        text(number-width: "tabular", weight: 500, p.valor.texto),
+        table.hline(stroke: fio),
+      )).flatten(),
+      table.footer(repeat: false, table.hline(stroke: fio-forte), table.cell(colspan: 5, strong("Total")), strong(x.total.texto)),
+    )
+  }
+  block(breakable: false, width: 100%, {
+    v(7mm)
+    no-eixo({
+      [Declaramos ter recebido os valores acima por serviços de saúde prestados por #strong(quem).]
+      block(width: 74%, if deles.len() == 0 { linha-para-assinar(por, empresa) } else { recebe-e-assina(por, deles) })
+    })
+  })
 }
 
 #let recibo-anual(r) = {
   abertura("Recibo anual " + str(r.ano), r.de, resumo: "Para a declaração do imposto de renda", lado: data-de-hoje())
   valor-grande("Total pago em " + str(r.ano), r.total.texto, r.total.extenso)
   faixa("Quem pagou", desce: 0.9mm, { nome-de-gente(r.de); if r.cpf != none { v(2.6mm, weak: true); pares((("CPF", r.cpf),)) } })
-  quem-recebeu(r.recebedor)
-  v(3mm)
-  let c = coluna
-  set text(size: corpo - 1pt)
-  set par(leading: 0.5em)
-  table(
-    columns: (auto, 1.1fr, 1.4fr, 1.1fr, auto, auto),
-    stroke: none,
-    inset: borda-da-tabela(6, lado: 1.8mm),
-    align: (x, _) => if x == 5 { right } else { left },
-    table.header(c("Dia"), c("Paciente"), c("O que foi"), c("Com"), c("Recibo"), c("Valor"), table.hline(stroke: fio-forte)),
-    ..r.pagamentos.map(p => (
-      text(number-width: "tabular", p.dia), p.paciente, p.o_que,
-      if p.profissional == none { "" } else { p.profissional },
-      if p.recibo == none { "" } else { p.recibo },
-      text(number-width: "tabular", weight: 500, p.valor.texto),
-      table.hline(stroke: fio),
-    )).flatten(),
-    table.footer(repeat: false, table.hline(stroke: fio-forte), table.cell(colspan: 5, strong("Total")), strong(r.total.texto)),
-  )
-  set text(size: corpo)
-  block(breakable: false, width: 100%, {
-    v(7mm)
-    no-eixo({
-      [Declaramos ter recebido os valores acima por serviços de saúde prestados por #strong(if r.recebedor == none { emissor() } else { r.recebedor.nome + ", " + documentos(r.recebedor) }).]
-      block(width: 74%, recebe-e-assina(r.por, r.recebedor))
-    })
-  })
+  let varias = r.partes.len() > 1
+  if varias { faixa("Como declarar", [O dinheiro deste ano entrou em #r.partes.len() documentos. Na declaração, cada parte é um pagamento separado, com o CPF ou o CNPJ e o total dela.]) }
+  for (i, x) in r.partes.enumerate() { parte-do-ano(r.por, x, if varias { "Parte " + str(i + 1) + " de " + str(r.partes.len()) }) }
 }
 
 #let orcamento(o) = {
@@ -204,11 +217,11 @@
     frase
     v(3mm, weak: true)
     grid(columns: (22mm, 1fr), row-gutter: 2mm, ..l.map(x => (text(fill: cinza, x.at(0)), x.at(1))).flatten())
-    if e.recebedor != none { v(4mm); rotulo("Quem devolveu"); v(1.6mm, weak: true); strong(e.recebedor.nome); linebreak(); fino(documentos(e.recebedor)) }
+    quem-recebeu(e.recebedores, titulo: "Quem devolveu")
     linha-para-assinar(e.para, "Recebi o comprovante")
   } else {
     faixa("Para quem", frase)
     for x in l { faixa(x.at(0), x.at(1)) }
-    no-eixo(grid(columns: (1fr, 1fr), column-gutter: 7mm, recebe-e-assina(e.pedido_por, e.recebedor), linha-para-assinar(e.para, "Recebi o comprovante")))
+    no-eixo(grid(columns: (1fr, 1fr), column-gutter: 7mm, recebe-e-assina(e.pedido_por, e.recebedores), linha-para-assinar(e.para, "Recebi o comprovante")))
   }
 }

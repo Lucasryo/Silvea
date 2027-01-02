@@ -107,6 +107,9 @@ async fn suspensa_so_cuida_do_proprio_acesso(dono: PgPool) {
         codigo(&b.pede(0, g, "PUT", "/acessos/fator", Some(json!({ "exigido": true }))).await.1),
         "clinica_suspensa"
     );
+    // A tela que travou se destrava: sem isto, quem só lê fica do lado de fora do que é dele.
+    let (_, v) = b.pede(0, g, "POST", "/eu/conferir", Some(json!({ "pin": "0000" }))).await;
+    assert_ne!(codigo(&v), "clinica_suspensa", "{v}");
     assert_eq!(
         b.pede(0, g, "POST", "/acessos/encerrar", Some(json!({ "todos_menos_eu": true }))).await.0,
         S::OK

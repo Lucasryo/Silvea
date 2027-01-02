@@ -12,6 +12,7 @@
     let n = c.valor.clusters().len()
     let cabe = c.largura * 1.25
     place(bottom + left, text(size: if n > cabe * 1.5 { 5.6pt } else if n > cabe { 6.8pt } else { 8pt }, weight: 600, bottom-edge: "descender", number-width: "tabular", if n == 0 { sym.space.nobreak } else { c.valor }))
+    if c.falta { place(bottom + right, text(size: 4.8pt, fill: cinza, bottom-edge: "descender", "falta")) }
   })
 }
 

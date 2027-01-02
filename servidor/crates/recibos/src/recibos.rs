@@ -27,7 +27,7 @@ use sqlx::{FromRow, types::Json as NoBanco};
 use uuid::Uuid;
 
 use crate::{
-    recebe::{self, Recebeu},
+    recebe::{self, Documento, Recebeu},
     tipos::{Dia, Hora, Lista, com_pin, de_quem, do_balcao, exige, motivo, registra, traduz},
 };
 
@@ -82,6 +82,18 @@ pub struct Item {
     refeito_por: Option<Uuid>,
     lancamentos: Vec<Uuid>,
     versao: i32,
+    /// Saiu no nome de quem não recebeu: cancele e refaça. O papel não muda sozinho.
+    #[sqlx(skip)]
+    recebeu_outro: Option<DeOutro>,
+    #[serde(skip)]
+    dados: NoBanco<Escrito>,
+}
+
+/// O que o recibo diz e quem foi.
+#[derive(Serialize)]
+struct DeOutro {
+    diz: String,
+    foi: String,
 }
 
 macro_rules! colunas {
@@ -91,7 +103,7 @@ macro_rules! colunas {
             u.nome as emitido_por, r.cancelado_em, r.cancelado_motivo, r.refaz, \
             (select x.id from recibos x where x.refaz = r.id order by x.id desc limit 1) as refeito_por, \
             (select array_agg(l.lancamento_id order by l.lancamento_id) from recibo_lancamentos l where l.recibo_id = r.id) \
-              as lancamentos, r.versao \
+              as lancamentos, r.versao, r.dados \
          from recibos r left join pacientes p on p.id = r.paciente_id left join usuarios u on u.id = r.emitido_por "
     };
 }
@@ -106,6 +118,9 @@ pub struct Filtro {
     cursor: Option<Uuid>,
     /// Quantos por página. Sem isto, cinquenta.
     limite: Option<u16>,
+    /// Só os que saíram no nome de quem não recebeu. A página pode vir curta: quem diz se há mais é o cursor.
+    #[serde(default)]
+    outro: bool,
 }
 
 pub async fn lista(
@@ -121,12 +136,16 @@ pub async fn lista(
     }
     let limite = f.limite.unwrap_or(PAGINA).clamp(1, PAGINA_MAIOR);
     let mut tx = app.tx(&s).await?;
-    let itens: Vec<Item> = sqlx::query_as(concat!(
+    // Quem recebe sempre no mesmo CNPJ só confere o papel que diz outra coisa.
+    let sempre = if f.outro { recebe::so_um_cnpj(&mut tx).await? } else { None };
+    let mut itens: Vec<Item> = sqlx::query_as(concat!(
         colunas!(),
         "where ($1::uuid is null or r.paciente_id = $1) \
            and ($2::uuid is null or r.id in (select x.recibo_id from recibo_lancamentos x where x.lancamento_id = $2) or r.id = recibo_deste($2)) \
            and ($3::date is null or r.pago_em >= $3) and ($4::date is null or r.pago_em <= $4) \
-           and ($5::uuid is null or r.id < $5) order by r.id desc limit $6"
+           and ($5::uuid is null or r.id < $5) \
+           and (not $7 or (r.cancelado_em is null and r.dados ?| array['cnpj', 'recebedores', 'recebeu'] \
+             and ($8::text is null or r.dados->>'cnpj' is distinct from $8))) order by r.id desc limit $6"
     ))
     .bind(f.paciente_id)
     .bind(f.lancamento_id)
@@ -134,18 +153,55 @@ pub async fn lista(
     .bind(f.ate)
     .bind(f.cursor)
     .bind(i64::from(limite) + 1)
+    .bind(f.outro)
+    .bind(sempre)
     .fetch_all(&mut *tx)
     .await?;
+    confere_quem_recebeu(&mut tx, &mut itens).await?;
     tx.commit().await?;
-    Ok(Json(Lista::corta(itens, limite.into(), |i| i.id)))
+    let mut l = Lista::corta(itens, limite.into(), |i| i.id);
+    if f.outro {
+        l.itens.retain(|i| i.recebeu_outro.is_some());
+    }
+    Ok(Json(l))
 }
 
 async fn le(tx: &mut Tx, id: Uuid) -> Resposta<Item> {
-    sqlx::query_as(concat!(colunas!(), "where r.id = $1"))
+    let mut r: Item = sqlx::query_as(concat!(colunas!(), "where r.id = $1"))
         .bind(id)
         .fetch_optional(&mut **tx)
         .await?
-        .ok_or(Erro::NaoEncontrado)
+        .ok_or(Erro::NaoEncontrado)?;
+    confere_quem_recebeu(tx, std::slice::from_mut(&mut r)).await?;
+    Ok(r)
+}
+
+/// Aponta o recibo que saiu no nome de quem não recebeu. Numa ida só, e só dos que valem.
+async fn confere_quem_recebeu(tx: &mut Tx, v: &mut [Item]) -> Resposta<()> {
+    let valem = || v.iter().filter(|r| r.cancelado_em.is_none() && r.dados.0.documento().is_some());
+    let mut ids: Vec<Uuid> = valem().flat_map(|r| r.lancamentos.iter().copied()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let partes = recebe::de(tx, &ids.into_iter().map(|id| (id, 1)).collect::<Vec<_>>()).await?;
+    for r in v.iter_mut().filter(|r| r.cancelado_em.is_none()) {
+        let Some(escrito) = r.dados.0.documento() else { continue };
+        let dele: Vec<_> =
+            partes.iter().filter(|p| r.lancamentos.contains(&p.lancamento_id)).cloned().collect();
+        // O que ninguém sabe de quem foi não acusa o papel.
+        if dele.iter().any(|p| p.nome.is_none() && p.cnpj.is_none()) {
+            continue;
+        }
+        let foi = match Documento::sem_exigir(&dele) {
+            Some(d) if d.outro(&escrito) => d.diz(),
+            Some(_) => continue,
+            None => "parte no CPF e parte no CNPJ".into(),
+        };
+        r.recebeu_outro = Some(DeOutro { diz: escrito.diz(), foi });
+    }
+    Ok(())
 }
 
 pub async fn um(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid>) -> Resposta<Json<Item>> {
@@ -157,7 +213,7 @@ pub async fn um(State(app): State<App>, Quem(s): Quem, Caminho(id): Caminho<Uuid
 }
 
 /// O que o papel diz além das colunas, como saiu.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Escrito {
     /// Quando quem pagou não é o paciente.
     paciente: Option<String>,
@@ -168,9 +224,23 @@ struct Escrito {
     /// Só no estorno.
     de_que: Option<String>,
     motivo: Option<String>,
-    /// Só de quem trabalha sem CNPJ.
+    /// Uma pessoa só, do jeito que os recibos de antes guardavam.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     recebeu: Option<Recebeu>,
+    /// O CNPJ do dia, ou as pessoas que receberam no CPF.
+    #[serde(flatten)]
+    em: Documento,
+}
+
+impl Escrito {
+    /// Quem recebeu, como o papel saiu. Vazio no que é de antes de o papel guardar isto.
+    fn documento(&self) -> Option<Documento> {
+        let mut d = self.em.clone();
+        if d.recebedores.is_empty() {
+            d.recebedores.extend(self.recebeu.clone());
+        }
+        (d.cnpj.is_some() || !d.recebedores.is_empty()).then_some(d)
+    }
 }
 
 #[derive(FromRow)]
@@ -360,6 +430,8 @@ async fn emite(
         );
     }
     let valor: i64 = l.iter().map(|x| x.valor).sum();
+    let partes = recebe::de(tx, &l.iter().map(|x| (x.id, x.valor)).collect::<Vec<_>>()).await?;
+    let em = Documento::de(&partes)?;
     let escrito = Escrito {
         paciente: gente.as_ref().filter(|g| g.nome != nome).map(|g| g.chamada.clone()),
         itens,
@@ -368,7 +440,8 @@ async fn emite(
         por: s.nome.clone(),
         de_que,
         motivo,
-        recebeu: recebe::quem(tx).await?,
+        recebeu: None,
+        em,
     };
     let numero: String = sqlx::query_scalar(
         "insert into recibos (clinica_id, id, tipo, paciente_id, pagador, pagador_cpf, valor, pago_em, dados, refaz, \
@@ -540,14 +613,26 @@ pub async fn pdf(
         tx.commit().await?;
         return Ok(papeis::resposta(b, &nome));
     }
-    let NoBanco(mut e): NoBanco<Escrito> =
-        sqlx::query_scalar("select dados from recibos where id = $1").bind(id).fetch_one(&mut *tx).await?;
-    // O recibo dado antes de a clínica dizer o CPF leva o de agora.
-    if e.recebeu.is_none() {
-        e.recebeu = recebe::quem(&mut tx).await?;
-    }
-    let casa = Casa::busca(&mut tx, &app, &s).await?;
+    let NoBanco(mut e) = r.dados.clone();
+    // O recibo de antes, sem isto escrito, leva o de quem recebeu naquele dia. Não se sabendo, sai como saía.
+    let em = match e.documento() {
+        Some(d) => d,
+        None => {
+            let dele: Vec<(Uuid, i64)> =
+                sqlx::query_as("select lancamento_id, valor from recibo_lancamentos where recibo_id = $1")
+                    .bind(id)
+                    .fetch_all(&mut *tx)
+                    .await?;
+            Documento::de(&recebe::de(&mut tx, &dele).await?).unwrap_or_default()
+        }
+    };
+    let mut casa = Casa::busca(&mut tx, &app, &s).await?;
     tx.commit().await?;
+    // Recebido no CPF, o papel não leva o CNPJ que a clínica tem hoje.
+    if em.cnpj.is_some() || !em.recebedores.is_empty() {
+        casa.timbre.cnpj.clone_from(&em.cnpj);
+    }
+    e.em = em;
     let peca = peca(&r, e, segunda);
     if r.cancelado_em.is_some() {
         let folha = papel::Folha { marca: Some("cancelado".into()), ..casa.folha(peca) };
@@ -615,7 +700,7 @@ fn peca(r: &Item, e: Escrito, segunda_via: bool) -> Peca {
             prazo: None,
             pedido_por: e.por,
             autorizado_por: None,
-            recebedor: e.recebeu.map(Into::into),
+            recebedores: e.em.recebedores.into_iter().map(Into::into).collect(),
         });
     }
     Peca::Recibo(Recibo {
@@ -634,6 +719,6 @@ fn peca(r: &Item, e: Escrito, segunda_via: bool) -> Peca {
             ..Default::default()
         }),
         por: e.por,
-        recebedor: e.recebeu.map(Into::into),
+        recebedores: e.em.recebedores.into_iter().map(Into::into).collect(),
     })
 }

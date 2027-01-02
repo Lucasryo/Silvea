@@ -73,7 +73,7 @@ pub async fn caminho(
              producao where convenio_id is not null and situacao = 'aguarda' and entrega_id is null and \
              ($2::date is null or (dia >= $2 and dia < $2 + interval '1 month'))) d \
              join convenios v on v.id = d.convenio_id), \
-         l as (select p.convenio_id, p.valor - p.abatido as valor, p.recebido_em, e.paga_ate, h.hoje, \
+         l as (select p.convenio_id, p.valor - coalesce(z.abatido, p.abatido) as valor, p.recebido_em, e.paga_ate, h.hoje, \
              case when p.situacao = 'recebido' then 'pago' when p.entrega_id is not null or p.lancamento_id \
              is not null then 'enviado' else 'feito' end as parada, x.ate as envia_ate, \
              p.situacao = 'aguarda' and p.entrega_id is null and coalesce(s.pede_senha, false) and p.senha \
@@ -82,6 +82,7 @@ pub async fn caminho(
              and (case when $2::date is null then p.situacao = 'aguarda' or p.recebido_em >= \
              date_trunc('month', h.hoje) \
                        else p.dia >= $2 and p.dia < $2 + interval '1 month' end) \
+           left join voltou_depois_do_repasse() z on z.producao_id = p.id \
            left join convenio_entregas e on e.id = p.entrega_id \
            left join convenio_servicos s on s.convenio_id = p.convenio_id and s.procedimento_id = \
            p.procedimento_id \
@@ -189,14 +190,14 @@ pub async fn linhas(
              ($3::date is null or (dia >= $3 and dia < $3 + interval '1 month'))) d where v.id = $1) \
          select * from (select p.id, p.dia, jsonb_build_object('id', c.id, 'nome', coalesce(c.nome_social, \
          c.nome)) as paciente, r.nome as servico, s.codigo, \
-             d.curto as profissional, p.valor - p.abatido as valor, p.senha, p.situacao = 'aguarda' and \
+             d.curto as profissional, p.valor - coalesce(z.abatido, p.abatido) as valor, p.senha, p.situacao = 'aguarda' and \
              coalesce(s.pede_senha, false) and p.senha is null as sem_senha, s.papel, \
              case when p.situacao = 'aguarda' and p.entrega_id is null then ((select ate from prazos) ->> \
              p.dia::text)::date end as envia_ate, \
              e.enviada_em, e.protocolo, e.paga_ate, p.recebido_em, p.versao \
            from producao p join pacientes c on c.id = p.paciente_id join procedimentos r on r.id = p.procedimento_id \
              join profissionais d on d.id = p.profissional_id left join convenio_entregas e on e.id = \
-             p.entrega_id \
+             p.entrega_id left join voltou_depois_do_repasse() z on z.producao_id = p.id \
              left join convenio_servicos s on s.convenio_id = p.convenio_id and s.procedimento_id = \
              p.procedimento_id \
            where p.convenio_id = $1 and case $2 when 'pago' then p.situacao = 'recebido' \

@@ -434,8 +434,8 @@ from (values ('Cedro', 'Consulta', true, null, 'CE-101'), ('Cedro', 'Infiltraç�
 on conflict do nothing;
 insert into convenio_precos (clinica_id, id, convenio_id, procedimento_id, preco, de, criado_por)
 select clinica_atual(), md5('lumiar/combinado/' || c || s || de)::uuid, md5('lumiar/conv/' || c)::uuid, md5('lumiar/proc/' || s)::uuid, v * 100, de, md5('lumiar/sofia')::uuid
-from (values ('Cedro', 'Consulta', 160, date '2025-02-10'), ('Cedro', 'Retorno', 90, date '2025-02-10'), ('Cedro', 'Infiltração', 420, date '2025-02-10'), ('Cedro', 'Curativo', 120, date '2025-02-10'),
-             ('Lavanda', 'Consulta', 200, date '2025-08-01'), ('Lavanda', 'Retorno', 200, date '2025-08-01'), ('Lavanda', 'Curativo', 120, date '2025-08-01'), ('Lavanda', 'Acupuntura, 1 sessão', 95, date '2025-08-01')) x(c, s, v, de)
+from (values ('Cedro', 'Consulta', 160, date '2025-02-10'), ('Cedro', 'Retorno', 90, date '2025-02-10'), ('Cedro', 'Infiltração', 420, date '2025-02-10'), ('Cedro', 'Curativo', 120, date '2025-02-10'), ('Cedro', 'Eletrocardiograma', 90, date '2025-02-10'), ('Cedro', 'Ultrassom', 230, date '2025-02-10'),
+             ('Lavanda', 'Consulta', 200, date '2025-08-01'), ('Lavanda', 'Retorno', 200, date '2025-08-01'), ('Lavanda', 'Curativo', 120, date '2025-08-01'), ('Lavanda', 'Eletrocardiograma', 110, date '2025-08-01'), ('Lavanda', 'Acupuntura, 1 sessão', 95, date '2025-08-01')) x(c, s, v, de)
 on conflict do nothing;
 update autorizacoes a set senha = v.senha, procedimento_id = md5('lumiar/proc/' || v.s)::uuid
 from (values ('Pedro Vidal', '55201', 'Acupuntura, 1 sessão'), ('Joana Tavares', '55340', 'Acupuntura, 1 sessão'), ('Lívia Monteiro', '88147', 'Retorno')) v(n, senha, s)

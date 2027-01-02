@@ -26,6 +26,8 @@ const LIVRES: &[&str] = &[
     "/entrar/nova-senha",
     "/sair",
     "/eu/senha",
+    // Tela travada se destrava com o PIN ou a senha, também em quem só lê.
+    "/eu/conferir",
     // Quem parou no pagamento chega pelo link do e-mail.
     "/eu/email/link",
     "/acessos/encerrar",
@@ -138,7 +140,7 @@ impl App {
         endereco.strip_suffix(self.config.dominio_base.as_str()).and_then(|s| s.strip_suffix('.'))
     }
 
-    pub(crate) async fn clinica_do_endereco(&self, endereco: String) -> Resposta<Option<Arc<Clinica>>> {
+    pub async fn clinica_do_endereco(&self, endereco: String) -> Resposta<Option<Arc<Clinica>>> {
         if let Some(c) = self.clinicas.get(&endereco).await {
             return Ok(c);
         }

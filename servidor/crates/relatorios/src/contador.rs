@@ -123,10 +123,12 @@ static CAIXA: Parte = parte(
         c("Recibo", Texto, Nada),
         c("Nota", Texto, Nada),
         c("Quem confirmou", Texto, Nada),
+        c("CPF ou CNPJ em que entrou", Texto, Nada),
     ],
     linhas_e_conta!(
-        "select g as forma, d as categoria, count(*) as quantos, coalesce(sum(h), 0)::bigint as entrou, \
-           coalesce(sum(i), 0)::bigint as saiu, coalesce(sum(j), 0)::bigint as taxas from r group by 1, 2";
+        "select g as forma, d as categoria, case when n like 'CPF%' then 'CPF' else n end as documento, count(*) as quantos, \
+           coalesce(sum(h), 0)::bigint as entrou, coalesce(sum(i), 0)::bigint as saiu, coalesce(sum(j), 0)::bigint as taxas \
+         from r group by 1, 2, 3";
         "select l.dia as a, case l.tipo when 'entrada' then 'Entrada' else 'Saída' end as b, l.descricao as c, ",
         categoria!(),
         " as d, coalesce(v.nome, x.nome) as e, case when v.id is null then ",
@@ -137,8 +139,22 @@ static CAIXA: Parte = parte(
            l.taxa as j, (select r.numero || ' de ' || r.ano from recibos r where r.id = recibo_deste(l.id)) as k, \
            (select 'NFS-e ' || t.numero_nfse from nota_lancamentos n join notas t on t.id = n.nota_id \
              where n.lancamento_id = l.id and n.vale and t.situacao = 'emitida' and t.ambiente = 1 limit 1) as l, \
-           coalesce(u.nome, case when l.pelo_banco then 'O banco' end) as m \
+           coalesce(u.nome, case when l.pelo_banco then 'O banco' end) as m, \
+           case when l.tipo = 'entrada' or l.estorno_de is not null then \
+             coalesce(w.quem, (select 'CNPJ ' || ",
+        documento!("b.cnpj"),
+        " from recebia() b where l.dia <@ b.dias), 'CPF') end as n \
          from p join lancamentos l on l.dia between p.de and p.ate and l.situacao = 'confirmado' \
+         left join (select q.lancamento_id, string_agg(case when q.cnpj is not null then 'CNPJ ' || ",
+        documento!("q.cnpj"),
+        " else 'CPF' || coalesce(' de ' || q.nome, '') || case when q.todos > 1 \
+                 then ' (' || replace(to_char(q.valor / 100.0, 'FM9999999990.00'), '.', ',') || ')' else '' end end, ', ' \
+               order by q.valor desc, q.nome) as quem \
+             from (select t.*, count(*) over (partition by t.lancamento_id) as todos \
+               from (select array_agg(z.id) as ids, array_agg(z.valor) as valores from p p2 join lancamentos z \
+                   on z.dia between p2.de and p2.ate and z.situacao = 'confirmado' and z.paciente_id is not null \
+                     and z.convenio_id is null and (z.tipo = 'entrada' or z.estorno_de is not null)) s \
+                 cross join lateral quem_recebeu(s.ids, s.valores) t) q group by 1) w on w.lancamento_id = l.id \
          left join pacientes x on x.id = l.paciente_id left join convenios v on v.id = l.convenio_id \
          left join usuarios u on u.id = l.confirmado_por order by l.dia, l.confirmado_em, l.id"
     ),
@@ -319,6 +335,8 @@ pub struct Resumo {
     a_sair: i64,
     formas: Vec<Fatia>,
     categorias: Vec<Fatia>,
+    /// Cada CNPJ em que entrou, e o que entrou no CPF de quem atende. Só quando o mês tem mais de um.
+    documentos: Vec<Fatia>,
     arquivos: Vec<Arquivo>,
     pub falta: Vec<Falta>,
 }
@@ -329,6 +347,7 @@ pub struct Resumo {
 struct Soma {
     forma: Option<String>,
     categoria: Option<String>,
+    documento: Option<String>,
     quantos: i64,
     entrou: i64,
     saiu: i64,
@@ -344,6 +363,7 @@ fn das_linhas(m: &Parte, t: &Tabela) -> Vec<Soma> {
             "caixa" => Soma {
                 forma: texto(6),
                 categoria: texto(3),
+                documento: texto(13).map(|t| if t.starts_with("CPF") { "CPF".into() } else { t }),
                 quantos: 1,
                 entrou: n(7),
                 saiu: n(8),
@@ -567,6 +587,11 @@ fn resume(
     let (caixa, aberto) = (&somas[0], &somas[1]);
     let (entrou, saiu, taxas) =
         (total(caixa, |s| s.entrou), total(caixa, |s| s.saiu), total(caixa, |s| s.taxas));
+    let mut documentos = por(caixa, |s| Some(s.documento.as_deref().unwrap_or_default()));
+    documentos.retain(|f| !f.nome.is_empty());
+    if documentos.len() < 2 {
+        documentos.clear();
+    }
     Resumo {
         mes: mes.into(),
         corre,
@@ -579,6 +604,7 @@ fn resume(
         a_sair: total(aberto, |s| s.saiu),
         formas: por(caixa, |s| s.forma.as_deref()),
         categorias: por(caixa, |s| s.categoria.as_deref()),
+        documentos,
         arquivos: PARTES
             .iter()
             .zip(somas)
@@ -760,7 +786,7 @@ fn leia_me(r: &Resumo) -> String {
     t
 }
 
-const COMO_LER: [(&str, &str); 4] = [
+const COMO_LER: [(&str, &str); 5] = [
     (
         "Caixa",
         "O dinheiro conta no dia em que foi confirmado. O que entrou é o valor cheio, antes da taxa do cartão.",
@@ -769,6 +795,10 @@ const COMO_LER: [(&str, &str); 4] = [
     (
         "Pagamento cancelado",
         "O que foi cancelado não está no caixa. Se era de um mês já fechado, ele continua lá, e o acerto é uma devolução no mês em que foi feito. Se aquele mês estava aberto, peça a pasta dele outra vez.",
+    ),
+    (
+        "CPF ou CNPJ",
+        "É onde o dinheiro entrou no dia do pagamento, não o documento que a clínica usa hoje. O que entrou no CPF é de quem atendeu, com o nome ao lado.",
     ),
     ("Notas", "As notas entram pelo mês do serviço, e só as que o governo autorizou."),
 ];
@@ -820,6 +850,9 @@ fn no_papel(r: &Resumo, por: &str) -> Relatorio {
         quadro("Por forma de pagamento", "Forma", &r.formas),
         quadro("Por categoria", "Categoria", &r.categorias),
     ];
+    if !r.documentos.is_empty() {
+        quadros.push(quadro("Por CPF e CNPJ", "Onde entrou", &r.documentos));
+    }
     if !r.falta.is_empty() {
         quadros.push(Quadro {
             titulo: Some("O que faltava acertar quando a pasta saiu".into()),

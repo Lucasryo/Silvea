@@ -8,6 +8,7 @@
 
 mod anual;
 mod assina;
+mod atendeu;
 mod config;
 mod desfazer;
 mod dps;
@@ -25,7 +26,7 @@ use std::sync::Arc;
 
 use axum::{
     Extension, Router,
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use nucleo::App;
 
@@ -44,6 +45,7 @@ pub fn rotas(porta: Porta) -> Router<App> {
         .route("/recibos/{id}/cancelar", post(recibos::cancela))
         .route("/pacientes/{id}/pagamentos", get(anual::pagamentos))
         .route("/pacientes/{id}/recibo-anual", get(anual::pdf))
+        .route("/pagamentos/{id}/quem-atendeu", put(atendeu::diz))
         .route("/receita-saude", get(receita_saude::lista).post(receita_saude::marca))
         .route("/receita-saude/arquivo", get(receita_arquivo::arquivo))
         .route("/receita-saude/aviso", get(receita_saude::aviso))

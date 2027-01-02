@@ -10,6 +10,7 @@ use time::PrimitiveDateTime;
 use uuid::Uuid;
 
 use super::{
+    super::entende::{campos, limpo},
     anda::{Mudanca, Parte},
     confere::LOTE_LETRAS,
     linha::{Escrito, Lista, anotacoes_da_ficha},
@@ -113,9 +114,40 @@ pub async fn lote(tx: &mut Tx, c: &Clinica, m: &Mudanca, p: &Parte) -> Resposta<
 pub async fn junto_da_ficha(
     tx: &mut PgConnection,
     c: &Clinica,
-    (importacao, quem): (Uuid, Uuid),
+    de: (Uuid, Uuid),
     l: &[(i32, Uuid, &Value)],
 ) -> Resposta<()> {
+    let (m, p) = da_planilha(de);
+    Leva { c, m: &m, p: &p }.junto(tx, l).await?;
+    Ok(())
+}
+
+/// As linhas da planilha que são de quem já tem ficha: cada uma só dá à ficha o que ela não tinha.
+pub async fn completa_fichas(
+    tx: &mut PgConnection,
+    c: &Clinica,
+    de: (Uuid, Uuid),
+    l: Vec<(i32, Uuid, Option<String>, Value)>,
+) -> Resposta<()> {
+    let (m, p) = da_planilha(de);
+    let l: Vec<Linha> = l
+        .into_iter()
+        .map(|(n, quem, porque, dados)| Linha {
+            n,
+            situacao: "completa".into(),
+            porque,
+            dados: Some(dados),
+            de_quem: Some(quem),
+            marca: None,
+            alvo_id: None,
+            celulas: None,
+        })
+        .collect();
+    let f = Leva { c, m: &m, p: &p }.fichas(tx, &l).await?;
+    marca(tx, p.id, f).await
+}
+
+fn da_planilha((importacao, quem): (Uuid, Uuid)) -> (Mudanca, Parte) {
     let m = Mudanca {
         id: importacao,
         fonte: "Planilha".into(),
@@ -132,8 +164,26 @@ pub async fn junto_da_ficha(
         passou: 0,
         total: 0,
     };
-    Leva { c, m: &m, p: &p }.junto(tx, l).await?;
-    Ok(())
+    (m, p)
+}
+
+/// O que a linha diz diferente da ficha, e a ficha não troca: vai escrito, com o nome do campo.
+fn difere(dados: &Value, era: &Value, entrou: &Value) -> Vec<(String, String)> {
+    let texto = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_owned);
+    let igual = |a: &str, b: &str| {
+        let so = |t: &str| limpo(t).replace(' ', "");
+        so(a) == so(b)
+    };
+    campos("pacientes")
+        .iter()
+        .filter(|c| !matches!(c.campo.id, "nome" | "codigo" | "sobrenome" | "alergias" | "remedios"))
+        .filter_map(|c| {
+            let id = c.campo.id;
+            let v = dados.get(id).filter(|v| !v.is_null()).map(texto)?;
+            (entrou.get(id).is_none() && !igual(&v, &texto(era.get(id).unwrap_or(&Value::Null))))
+                .then(|| (c.campo.nome.to_owned(), v))
+        })
+        .collect()
 }
 
 /// A regra do banco que não aceitou a linha. Banco fora do ar não é culpa da linha: tenta de novo depois.
@@ -386,6 +436,16 @@ impl Leva<'_> {
                 v.4.push(d.get("reacao").and_then(Value::as_str).map(str::to_owned));
                 v.5.push(d.get("gravidade").and_then(Value::as_str).unwrap_or("desconhecida").to_owned());
             }
+            // O que pode ser alergia entra para conferir como as outras, e diz de onde saiu.
+            for t in d.get("talvez").and_then(Value::as_array).into_iter().flatten() {
+                let Some(a) = t.get("substancia").and_then(Value::as_str) else { continue };
+                v.0.push(*n);
+                v.1.push(novo_id());
+                v.2.push(*quem);
+                v.3.push(a.to_owned());
+                v.4.push(t.get("reacao").and_then(Value::as_str).map(str::to_owned));
+                v.5.push("desconhecida".to_owned());
+            }
         }
         if v.0.is_empty() {
             return Ok(HashMap::new());
@@ -434,6 +494,15 @@ impl Leva<'_> {
             }));
         }
         if !velhas.is_empty() {
+            let era: HashMap<Uuid, Value> = sqlx::query_as(
+                "select p.id, to_jsonb(p) || coalesce(to_jsonb(f), '{}') from pacientes q join pacientes p on p.id = coalesce(q.junto_de, q.id) \
+                 left join pacientes_ficha f on f.clinica_id = p.clinica_id and f.paciente_id = p.id where q.id = any($1)",
+            )
+            .bind(velhas.iter().map(|x| x.1).collect::<Vec<_>>())
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .collect();
             // Uma pessoa pode aparecer duas vezes na mesma leva: a primeira linha preenche antes.
             let r: Vec<(i32, Uuid, Option<Value>)> = sqlx::query_as(
                 "select x.n, coalesce(p.junto_de, p.id), completa_trazido(coalesce(p.junto_de, p.id), x.d) \
@@ -446,6 +515,23 @@ impl Leva<'_> {
             .await?;
             let r: HashMap<i32, (Uuid, Value)> =
                 r.into_iter().filter_map(|(n, q, d)| Some((n, (q, d?)))).collect();
+            let velhas: Vec<(i32, Uuid, Value)> = velhas
+                .into_iter()
+                .map(|(n, q, mut d)| {
+                    let mais = r.get(&n).map_or_else(Vec::new, |(quem, entrou)| {
+                        difere(&d, era.get(quem).unwrap_or(&Value::Null), entrou)
+                    });
+                    if !mais.is_empty() {
+                        let mut sobra: Vec<(String, String)> = d
+                            .get("sobra")
+                            .and_then(|s| serde_json::from_value(s.clone()).ok())
+                            .unwrap_or_default();
+                        sobra.extend(mais);
+                        d["sobra"] = json!(sobra);
+                    }
+                    (n, q, d)
+                })
+                .collect();
             let com: Vec<(i32, Uuid, &Value)> =
                 velhas.iter().filter_map(|x| Some((x.0, r.get(&x.0)?.0, &x.2))).collect();
             let novidade = self.junto(tx, &com).await?;
@@ -659,5 +745,5 @@ const ENTRA_PACIENTES: &str = "with x as (select * from unnest($2::uuid[], $3::j
        select $1, x.id, r.cep, r.rua, r.numero, r.complemento, r.bairro, r.cidade, r.uf, r.mae, r.sexo, r.responsavel_nome, \
          r.responsavel_cpf, r.responsavel_parentesco, r.responsavel_telefone, r.emergencia_nome, r.emergencia_telefone, r.carteirinha, r.conheceu, r.observacao \
        from x cross join lateral jsonb_populate_record(null::pacientes_ficha, x.dados) r \
-       where x.id in (select id from p) and x.dados - '{nome,nome_social,nascimento,cpf,telefone,email,convenio,convenio_validade,codigo,alergias,remedios,sobra}'::text[] <> '{}') \
+       where x.id in (select id from p) and x.dados - '{nome,nome_social,nascimento,cpf,telefone,email,convenio,convenio_validade,codigo,alergias,remedios,talvez,sobra}'::text[] <> '{}') \
      select id from p";

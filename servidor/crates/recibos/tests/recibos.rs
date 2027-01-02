@@ -99,6 +99,12 @@ impl Palco {
         };
         let p = Self { b, governo, hoje };
         p.sql(&format!("update pacientes set cpf = '11144477735' where id = '{}'", p.paciente())).await;
+        // Recebe na empresa: quem recebe no CPF está em `sem_cnpj`.
+        p.sql(&format!(
+            "update clinicas set cnpj = coalesce(cnpj, '12345678000195') where id = '{}'",
+            p.b.casas[0].id
+        ))
+        .await;
         p
     }
     fn paciente(&self) -> Uuid {

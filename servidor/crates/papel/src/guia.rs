@@ -56,4 +56,6 @@ pub struct CampoDaGuia {
     pub largura: u8,
     /// Lugar de assinar: a caixa é mais alta.
     pub assina: bool,
+    /// A guia não vale sem ele, e ele está vazio: o papel diz, e sobra lugar para escrever à mão.
+    pub falta: bool,
 }

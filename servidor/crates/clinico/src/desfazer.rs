@@ -25,8 +25,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("atendimento", "abriu_atendimento", "Atendimento aberto", Motivo, &[EditarProntuario, DesfazerDosOutros]),
     Acao::nova("atendimento", "mudou_de_paciente", "Atendimento levado a outra pessoa", Motivo, ESCREVE),
     Acao::nova("atendimento", "encerrou_atendimento", "Evolução encerrada", Forte, ESCREVE).nao(
-        "Evolução encerrada não se apaga, por lei. Complete com um adendo, ou marque como registrada no paciente errado.",
-        "Escrever um adendo",
+        "Evolução encerrada não se apaga, por lei. Escreva um complemento, ou marque como registrada no paciente errado.",
+        "Escrever um complemento",
         "adendo",
     ),
     Acao::nova("atendimento", "marcou_engano", "Registro no paciente errado", Forte, ESCREVE)
@@ -186,7 +186,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     (
         "POST",
         "/atendimentos/{id}/adendos",
-        Sem("Complemento (adendo) é parte do prontuário e não se apaga. Errou, escreva outro."),
+        Sem("Complemento é parte do prontuário e não se apaga. Errou, escreva outro."),
     ),
     ("POST", "/atendimentos/{id}/alergias-de-outro", Passo(&["atendimento.disse_de_outro"])),
     ("POST", "/atendimentos/{id}/mover", Passo(&["atendimento.mudou_de_paciente"])),
@@ -197,6 +197,7 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("PUT", "/frases/{atalho}", Passo(&["frase.gravou"])),
     ("DELETE", "/frases/{atalho}", Passo(&["frase.apagou"])),
     ("POST", "/receitas", Passo(&["receita.criou_receita"])),
+    ("POST", "/receitas/como-sai", Sem("Só mostra a frase do papel. Nada é gravado.")),
     ("PUT", "/receitas/{id}", Calada("Rascunho: a volta é o desfazer da própria tela, antes de assinar.")),
     ("DELETE", "/receitas/{id}", Passo(&["receita.apagou_receita"])),
     ("POST", "/receitas/{id}/assinar", Passo(&["receita.assinou_receita"])),

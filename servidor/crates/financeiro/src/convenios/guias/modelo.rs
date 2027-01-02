@@ -168,8 +168,11 @@ fn igual(n: &str) -> Option<&'static str> {
     PARES.iter().find_map(|(a, b)| if *a == n { Some(*b) } else { (*b == n).then_some(*a) })
 }
 
-/// "210,00", sem cifrão: é assim que o portal aceita.
+/// "210,00", sem cifrão: é assim que o portal aceita. Zero é que ninguém disse quanto o convênio paga: sai vazio, e falta.
 fn valor(centavos: i64) -> String {
+    if centavos == 0 {
+        return String::new();
+    }
     format!("{},{:02}", centavos / 100, centavos % 100)
 }
 fn dia(d: Option<Date>) -> String {
@@ -309,7 +312,7 @@ impl Sabe {
                         c("21", "Código do procedimento", 10, 30, Servico, um(&self.codigo))
                             .obriga()
                             .sugere(Some("10101012")),
-                        c("22", "Valor do procedimento", 9, 20, DaGuia, valor(self.valor)).obriga().preso(),
+                        c("22", "Valor do procedimento", 9, 20, Servico, valor(self.valor)).obriga().preso(),
                     ],
                     vec![
                         c("23", "Observação ou justificativa", 500, 100, DaGuia, senha)
@@ -470,8 +473,8 @@ impl Sabe {
                     c("43", "Via", 1, 4, DaGuia, ""),
                     c("44", "Téc.", 1, 4, DaGuia, ""),
                     c("45", "Fator", 4, 6, DaGuia, "1,00").obriga().preso(),
-                    c("46", "Valor unitário", 9, 8, DaGuia, total()).obriga().preso(),
-                    c("47", "Valor total", 9, 8, DaGuia, total()).obriga().preso(),
+                    c("46", "Valor unitário", 9, 8, Servico, total()).obriga().preso(),
+                    c("47", "Valor total", 9, 8, Servico, total()).obriga().preso(),
                 ]],
                 repete: 4,
             },
@@ -505,13 +508,13 @@ impl Sabe {
                     ],
                     vec![c("58", "Observação ou justificativa", 500, 100, DaGuia, "")],
                     vec![
-                        c("59", "Total de procedimentos", 9, 14, DaGuia, total()).obriga().preso(),
+                        c("59", "Total de procedimentos", 9, 14, Servico, total()).obriga().preso(),
                         c("60", "Total de taxas e aluguéis", 9, 14, DaGuia, ""),
                         c("61", "Total de materiais", 9, 14, DaGuia, ""),
                         c("62", "Total de OPME", 9, 14, DaGuia, ""),
                         c("63", "Total de medicamentos", 9, 14, DaGuia, ""),
                         c("64", "Total de gases medicinais", 9, 14, DaGuia, ""),
-                        c("65", "Total geral", 9, 16, DaGuia, total()).obriga().preso(),
+                        c("65", "Total geral", 9, 16, Servico, total()).obriga().preso(),
                     ],
                     vec![
                         c("66", "Assinatura do responsável pela autorização", 0, 33, DaGuia, "").papel(),
@@ -531,6 +534,9 @@ pub fn faltas(secoes: &[Secao]) -> Vec<(&'static str, Onde)> {
     for campo in secoes.iter().flat_map(|s| &s.linhas).flatten().filter(|c| c.falta) {
         let nome = match campo.nome {
             "Conselho" => "Conselho profissional",
+            "Valor unitário" | "Valor total" | "Total de procedimentos" | "Total geral" => {
+                "Valor do procedimento"
+            }
             n => n,
         };
         if !v.contains(&(nome, campo.onde)) {
@@ -560,6 +566,7 @@ pub fn no_papel(consulta: bool, numero: &str, secoes: &[Secao]) -> Guia {
         valor: c.valor.clone(),
         largura: c.largura,
         assina: c.so_papel,
+        falta: c.falta,
     };
     Guia {
         titulo: if consulta { "Guia de consulta" } else { "Guia de serviço, SP/SADT" }.into(),
@@ -660,6 +667,32 @@ mod testes {
         let c = acha(&com.monta(), "17");
         assert_eq!((c.valor.as_str(), c.diz, c.mudou, c.confira), ("0", Some("Trabalho"), true, false));
         assert_eq!(acha(&com.monta(), "2").valor, "12", "o número da guia não se troca");
+    }
+
+    #[test]
+    fn sem_valor_combinado_o_campo_sai_vazio_e_acusado() {
+        for (servico, guia, campos) in
+            [("Consulta", "consulta", &["22"][..]), ("Eletrocardiograma", "23", &["46", "47", "59", "65"])]
+        {
+            let sem = Sabe {
+                servico: servico.into(),
+                guia: Some(guia.into()),
+                senha: Some("A1".into()),
+                quem_cpf: Some("12345678909".into()),
+                valor: 0,
+                ..nair()
+            };
+            let s = sem.monta();
+            assert_eq!(faltas(&s), [("Valor do procedimento", Servico)], "{servico}");
+            let papel = no_papel(sem.de_consulta(), "12", &s);
+            let do_papel: Vec<_> = papel.secoes.iter().flat_map(|s| &s.linhas).flatten().collect();
+            for n in campos {
+                let c = do_papel.iter().find(|c| c.n == *n).unwrap();
+                assert_eq!((c.valor.as_str(), c.falta), ("", true), "campo {n}");
+            }
+            let com = Sabe { valor: 21_000, ..sem };
+            assert_eq!(faltas(&com.monta()), []);
+        }
     }
 
     #[test]

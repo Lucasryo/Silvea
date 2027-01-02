@@ -190,7 +190,7 @@ pub async fn papel(State(app): State<App>, b: Batida, Busca(q): Busca<Folha>) ->
 
 /// Os avisos que o médico viu e o que ele justificou ficam só com a equipe.
 async fn receita(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
-    Ok(sqlx::query_as(concat!(
+    let c: Conteudo = sqlx::query_as(concat!(
         "select ",
         apelido!(),
         ", jsonb_build_object(",
@@ -207,7 +207,14 @@ async fn receita(tx: &mut Tx, l: &Aberto) -> Resposta<Conteudo> {
     ))
     .bind(l.assunto_id)
     .fetch_optional(&mut **tx)
-    .await?)
+    .await?;
+    Ok(c.map(|(nome, mut v)| {
+        // O trecho é do prontuário, e não da receita.
+        if v["cuidado"] != true {
+            clinico::papel::frases_de(&mut v["itens"], true);
+        }
+        (nome, v)
+    }))
 }
 
 /// Ver conta para a clínica saber que chegou, sem mexer na versão: a tela do financeiro não perde o que edita.

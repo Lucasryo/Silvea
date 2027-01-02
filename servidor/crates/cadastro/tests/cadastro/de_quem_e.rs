@@ -204,6 +204,10 @@ async fn o_registro_e_de_uma_ficha_so(dono: PgPool) {
     };
     let repetido = (S::CONFLICT, "registro_repetido".to_owned(), Value::Null);
     assert_eq!(nova("123456").await, repetido);
+    // O jeito de escrever não faz outro número.
+    for n in ["123.456", "0123456"] {
+        assert_eq!(nova(n).await, repetido, "{n}");
+    }
     // O número acertado depois não solta o de antes, se a ficha já tinha escrito com ele.
     c.escreve(c.ficha).await;
     let muda = json!({ "versao": 1, "numero": "654321", "pin": apoio::PIN, "motivo": "número errado" });
@@ -219,6 +223,30 @@ async fn o_registro_e_de_uma_ficha_so(dono: PgPool) {
     let rota = format!("/profissionais/{}/ficha", id.as_str().unwrap());
     let (s, v) = c.b.pede(0, G, "PATCH", &rota, Some(muda)).await;
     assert_eq!((s, codigo(&v)), (S::CONFLICT, "registro_repetido"));
+}
+
+/// O registro do Rio tem traço, ponto e o 52 na frente. Fica como a pessoa escreveu, e nenhum jeito de escrever abre a segunda.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_registro_do_rio_fica_inteiro(dono: PgPool) {
+    let c = Cena::nova(dono).await;
+    let nova = async |nome: &str, numero: &str| {
+        let corpo = json!({ "nome": nome, "conselho": "CRM", "numero": numero, "uf": "RJ" });
+        let (s, v) = c.b.pede(0, G, "POST", "/profissionais", Some(corpo)).await;
+        (s, codigo(&v).to_owned(), v["conselho"].clone())
+    };
+    assert_eq!(
+        nova("Dr. Rui Paz", "52-98765-4").await,
+        (S::CREATED, String::new(), json!("CRM 52-98765-4 RJ"))
+    );
+    for n in ["52.98765-4", "52987654", "98765-4", "52-098765-4"] {
+        assert_eq!(nova("Dr. Rui Paz", n).await.1, "registro_repetido", "{n}");
+    }
+    // Cortado ou com espaço, o servidor recusa: nunca guarda outro número.
+    for n in ["52", "52 98765-4"] {
+        let (s, v, _) = nova("Dra. Lia", n).await;
+        assert_eq!((s, v.as_str()), (S::UNPROCESSABLE_ENTITY, "registro_invalido"), "{n}");
+    }
+    assert_eq!(nova("Dra. Lia", "52-0107732-5").await.0, S::CREATED);
 }
 
 /// Quem assina é quem está na ficha na hora de assinar, e não quem estava quando a tela abriu.

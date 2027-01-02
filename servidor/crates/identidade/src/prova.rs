@@ -252,7 +252,7 @@ pub async fn avisos(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Valu
     let mut tx = app.tx(&s).await?;
     let itens: J<Value> = sqlx::query_scalar(
         "select coalesce(jsonb_agg(to_jsonb(x)), '[]') from ( \
-           select a.id, a.tipo, a.em, a.visto_em is not null as visto, a.dados - '{por,pessoa}'::text[] as dados, \
+           select a.id, a.tipo, a.em, a.visto_em is not null or ja_se_sabe(a.tipo, a.dados, a.em) as visto, a.dados - '{por,pessoa}'::text[] as dados, \
              a.tipo in ('prova_espera', 'prova_de_outro') and not exists (select from provas_pendentes p \
                where p.usuario_id = (a.dados ->> 'pessoa')::uuid and p.libera_em = (a.dados ->> 'ate')::timestamptz) as acabou, \
              q.nome as por, d.nome as pessoa \
@@ -260,7 +260,7 @@ pub async fn avisos(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Valu
            left join usuarios q on q.clinica_id = a.clinica_id and q.id = (a.dados ->> 'por')::uuid and q.id <> a.usuario_id \
            left join usuarios d on d.clinica_id = a.clinica_id and d.id = (a.dados ->> 'pessoa')::uuid \
            where a.usuario_id = $1 and (a.visto_em is null or a.em > now() - interval '60 days') \
-           order by a.visto_em is not null, a.em desc limit 30) x",
+           order by a.visto_em is not null or ja_se_sabe(a.tipo, a.dados, a.em), a.em desc limit 30) x",
     )
     .bind(s.usuario)
     .fetch_one(&mut *tx)

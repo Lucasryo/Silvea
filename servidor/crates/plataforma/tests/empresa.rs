@@ -422,6 +422,16 @@ async fn quem_pagou_pelo_site_aparece_na_chegada_e_avisa_se_parar(dono: PgPool) 
     // Ele espera cinco minutos sem ver o motivo, para não abrir e fechar à toa.
     roda(&b, "update plataforma_incidentes set visto_em = now() - interval '6 minutes'").await;
     assert!(!aberto().await, "e o aviso fecha sozinho");
+    fica(1).await;
+    // Atendeu e só recebe por convênio: a operadora paga semanas depois, e isso não é estar parado.
+    roda(&b, &format!(
+        "insert into atendimentos (clinica_id, id, paciente_id, profissional_id, situacao, texto, encerrado_em, encerrado_por, resumo_hash) \
+         select '{a}', gen_random_uuid(), (select id from pacientes where clinica_id = '{a}' limit 1), p.id, 'encerrado', 'Veio.', now(), p.id, '\\x00' \
+         from profissionais p where p.clinica_id = '{a}' limit 1"
+    )).await;
+    assert_eq!(item().await.unwrap()["dentro"]["onde"], "receber", "particular que atendeu ainda recebe");
+    roda(&b, &format!("update primeiros_passos set recebe = 'convenio' where clinica_id = '{a}'")).await;
+    assert!(item().await.is_none(), "só convênio e já atendeu: chegou, e sai da lista");
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]

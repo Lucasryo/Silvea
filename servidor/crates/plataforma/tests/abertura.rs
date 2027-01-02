@@ -474,8 +474,13 @@ async fn o_fim_do_teste_e_uma_pessoa_que_decide(dono: PgPool) {
     assert_eq!(um().await["pode_leitura"], true);
     let (st, r) = muda(leitura.clone()).await;
     assert_eq!((st, &r["teste"]["situacao"]), (S::OK, &json!("suspensa")), "{r}");
-    let (st, _, v) = dentro("POST", "/eu/conferir", Some(nota.clone())).await;
+    let (st, _, v) = dentro("POST", "/equipe", Some(json!({}))).await;
     assert_eq!((st, codigo(&v)), (S::CONFLICT, "clinica_suspensa"));
+    assert_eq!(
+        dentro("POST", "/eu/conferir", Some(nota.clone())).await.0,
+        S::NO_CONTENT,
+        "destravar a tela não é mudar nada"
+    );
     assert_eq!(dentro("GET", "/equipe", None).await.0, S::OK, "ler continua");
     // Mais dias devolve a escrita, e pede aviso novo antes de qualquer outra leitura.
     let (_, r) = muda(json!({ "faz": "estender", "dias": 10 })).await;
@@ -872,8 +877,18 @@ async fn o_que_se_diz_antes_de_pagar_fica_guardado(dono: PgPool) {
     let (st, r) = fora(&b, "/abertura/criar", com(f.clone(), "chegada", torta)).await;
     assert_eq!((st, codigo(&r)), (S::UNPROCESSABLE_ENTITY, "resposta_desconhecida"));
     let certa = json!({ "com": "sozinho", "recebe": "os_dois", "vem": "sistema" });
-    let (st, r) = fora(&b, "/abertura/criar", com(f, "chegada", certa)).await;
+    let f = com(f, "chegada", certa);
+    for torto in ["99999", "(20) 98888-0000"] {
+        let (st, r) = fora(&b, "/abertura/criar", com(f.clone(), "telefone", json!(torto))).await;
+        assert_eq!((st, codigo(&r)), (S::UNPROCESSABLE_ENTITY, "telefone_invalido"), "{torto}");
+    }
+    let (st, r) = fora(&b, "/abertura/criar", com(f, "telefone", json!("+55 (11) 98888-0000"))).await;
     assert_eq!(st, S::CREATED, "{r}");
+    let tel: String = sqlx::query_scalar("select k.telefone from contratos k join clinicas c on c.id = k.clinica_id where c.slug = 'casa-nova'")
+        .fetch_one(&b.dono)
+        .await
+        .unwrap();
+    assert_eq!(tel, "11988880000", "é por ele que a Silvea ajuda quem parou");
     sqlx::query("update contratos k set a_pagar = true, situacao = 'suspensa', aviso = 'Falta pagar' from clinicas c where c.id = k.clinica_id and c.slug = 'casa-nova'")
         .execute(&b.dono)
         .await

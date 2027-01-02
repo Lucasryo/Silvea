@@ -46,18 +46,20 @@ impl Periodo {
 
 /// `$1` convênio, `$2` e `$3` o período. O que foi recusado e não voltou sai das recusas; o que foi abatido sem recusa
 /// também não entrou. Linha já repassada por valor fixo não guarda o abatimento, e por isso vale o maior dos dois.
-/// As recusas se somam uma vez só: procurar as de cada linha lia a tabela inteira a cada uma.
+/// A que já foi repassada guarda o abatimento do dia do fechamento: o que voltou ou chegou depois está em
+/// `voltou_depois_do_repasse`. As recusas se somam uma vez só: procurar as de cada linha lia a tabela inteira a cada uma.
 macro_rules! linhas {
     () => {
         "l as (select p.id, p.clinica_id, p.dia, p.paciente_id, p.procedimento_id, p.profissional_id, p.compromisso_id, p.senha, \
              p.valor, p.recebido_em, p.entrega_id, \
-             case p.situacao when 'recebido' then p.valor - greatest(p.abatido, least(coalesce(g.falta, 0), p.valor)) else 0 end as recebido, \
+             case p.situacao when 'recebido' then p.valor - greatest(coalesce(z.abatido, p.abatido), least(coalesce(g.falta, 0), p.valor)) else 0 end as recebido, \
              case p.situacao when 'recebido' then least(coalesce(g.falta, 0), p.valor) when 'glosa' then p.valor - p.abatido else 0 end as negado, \
              case p.situacao when 'aguarda' then p.valor - p.abatido else 0 end as em_aberto, \
              case p.situacao when 'recebido' then 'pago' when 'glosa' then 'negado' \
                else case when p.entrega_id is not null or p.lancamento_id is not null then 'enviado' else 'feito' end end as situacao \
            from producao p left join (select x.producao_id, sum(x.valor - x.recuperado)::bigint as falta from glosas x \
                where x.situacao <> 'cancelada' group by x.producao_id) g on g.producao_id = p.id \
+             left join voltou_depois_do_repasse() z on z.producao_id = p.id \
            where p.convenio_id = $1 and p.dia between $2 and $3 and p.situacao <> 'cancelado'"
     };
 }

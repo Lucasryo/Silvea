@@ -16,7 +16,7 @@ use super::{
     },
     anda::{Mudanca, Parte, contas},
     linha::{Lida, Liga, Lista},
-    quem::{Achado, Pessoas, chaves, chaves_do_caminho},
+    quem::{Achado, Pessoas, chaves_da_ficha, chaves_do_caminho},
     tipos,
 };
 
@@ -72,7 +72,7 @@ pub async fn lote(tx: &mut Tx, c: &Clinica, m: &Mudanca, p: &Parte) -> Resposta<
         })
         .await
         .map_err(|e| Erro::Interno(e.to_string()))?;
-        let todas: BTreeSet<String> = lidas.iter().flat_map(|l| chaves(&l.1.liga)).collect();
+        let todas: BTreeSet<String> = lidas.iter().flat_map(|l| chaves_da_ficha(&l.1.liga)).collect();
         let mut pessoas = Pessoas::busca(tx, m.id, &m.fonte, todas).await?;
         pessoas.animais = so_de_animal(tx).await?;
         match p.tipo.as_str() {
@@ -154,7 +154,7 @@ async fn guarda_chaves(tx: &mut Tx, c: &Clinica, m: &Mudanca, novas: Vec<Achado>
 }
 
 fn achados(l: &Liga, id: Uuid, nome: &str) -> Vec<Achado> {
-    chaves(l)
+    chaves_da_ficha(l)
         .into_iter()
         .map(|chave| Achado {
             chave,
@@ -200,8 +200,27 @@ async fn pacientes(
                 "completa",
                 vec![format!("É a mesma pessoa de {quem}. Só preenche o que falta na ficha.")],
             ),
-            None => (novo_id(), "nova", vec![]),
+            None => {
+                // Sem prova, ninguém é juntado calado: a linha espera a resposta de quem traz os arquivos.
+                let duvida =
+                    pessoas.parecida(&l.liga).map(|(a, que)| (a.pessoa_id, format!("{que} de {}", a.nome)));
+                let id = novo_id();
+                match duvida {
+                    Some((de, que)) => {
+                        l.dados.insert("parece".into(), json!(de));
+                        (id, "nova", vec![format!("Pode ser a mesma pessoa: {que}.")])
+                    }
+                    None => (id, "nova", vec![]),
+                }
+            }
         };
+        if !pessoas.animais && situacao == "nova" && pessoas.cpf_de_outra(&l.liga, id) {
+            // O número é de uma pessoa só: a segunda entra sem ele, e ele fica escrito nela.
+            if let Some(c) = l.dados.remove("cpf").and_then(|c| c.as_str().map(str::to_owned)) {
+                l.sobra.push(("CPF que é também de outra pessoa".into(), c));
+            }
+            avisos.push("O CPF é também de outra pessoa. Fica escrito na ficha, fora do campo.".into());
+        }
         if let Some(outro) = pessoas.ja_tem_o_cpf(&l.liga, id) {
             l.dados.remove("cpf");
             avisos.push(format!("O CPF é do tutor e já está na ficha de {}.", outro.nome));

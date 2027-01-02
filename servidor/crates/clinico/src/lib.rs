@@ -5,7 +5,6 @@ mod arcada;
 pub mod assinar;
 mod atendimentos;
 pub mod avisos;
-mod bate;
 mod boca;
 mod catalogo;
 pub mod cita;
@@ -17,7 +16,9 @@ mod engano;
 pub mod farmacia;
 mod ficha;
 mod frases;
+mod gramatica;
 mod infusao;
+mod jeito;
 mod leitura;
 mod marcas;
 mod pacientes;
@@ -63,6 +64,7 @@ pub fn rotas() -> Router<App> {
         .route("/medicamentos", get(catalogo::busca))
         .route("/medicamentos/duvida", get(duvida::ve))
         .route("/receitas", get(receitas::minhas).post(receitas::cria))
+        .route("/receitas/como-sai", post(receitas::como_sai))
         .route("/receitas/costumo", get(receitas::costumo))
         .route("/receitas/{id}", get(receitas::le).put(receitas::grava).delete(receitas::apaga))
         .route("/receitas/{id}/papel", get(papel::receita))

@@ -389,8 +389,11 @@ pub async fn assinatura(app: &App, c: &Conta, fora: &str) -> Volta<Foto> {
     traduz(&s, itens(&f), &mexidos)
 }
 
-/// Os pagamentos deste cliente que entraram e saíram de novo. A fatura continua `paid` lá: quem conta é a cobrança.
-async fn devolvidos(app: &App, c: &Conta, cliente: &str) -> Volta<HashMap<String, SituacaoDaFatura>> {
+/// Por pagamento: em que ficou, e quanto voltou.
+type Mexidos = HashMap<String, (SituacaoDaFatura, i64)>;
+
+/// Os pagamentos deste cliente que entraram e saíram de novo, inteiros ou em parte. A fatura continua `paid` lá: quem conta é a cobrança.
+async fn devolvidos(app: &App, c: &Conta, cliente: &str) -> Volta<Mexidos> {
     let campos = vec![
         ("customer", cliente.to_owned()),
         ("limit", "100".into()),
@@ -400,9 +403,13 @@ async fn devolvidos(app: &App, c: &Conta, cliente: &str) -> Volta<HashMap<String
     let mut mexidos = HashMap::new();
     for p in itens(&l) {
         let (Some(pi), cobranca) = (id(p), &p["latest_charge"]) else { continue };
-        // Devolvida em parte ainda é paga.
+        let voltou = cobranca["amount_refunded"].as_i64().unwrap_or(0).max(0);
+        // Devolvida em parte ainda é paga, e diz quanto voltou.
+        if cobranca["refunded"] != true && voltou > 0 {
+            mexidos.insert(pi.to_owned(), (SituacaoDaFatura::Paga, voltou));
+        }
         if cobranca["refunded"] == true {
-            mexidos.insert(pi.to_owned(), SituacaoDaFatura::Devolvida);
+            mexidos.insert(pi.to_owned(), (SituacaoDaFatura::Devolvida, voltou));
         } else if cobranca["disputed"] == true {
             let campos = vec![("payment_intent", pi.to_owned()), ("limit", "10".into())];
             let d = le(app, c, "disputes", campos).await?;
@@ -412,7 +419,7 @@ async fn devolvidos(app: &App, c: &Conta, cliente: &str) -> Volta<HashMap<String
                 !(s.starts_with("warning_") || s == "won" || s == "prevented")
             };
             if itens(&d).iter().any(saiu) {
-                mexidos.insert(pi.to_owned(), SituacaoDaFatura::Contestada);
+                mexidos.insert(pi.to_owned(), (SituacaoDaFatura::Contestada, voltou));
             }
         }
     }
@@ -441,12 +448,17 @@ fn periodo(f: &Value) -> Option<(Date, Date, bool)> {
     Some((dia(&de.into())?, dia(&ate.into())?, acerto))
 }
 
-fn da_fatura(f: &Value, mexidos: &HashMap<String, SituacaoDaFatura>) -> SituacaoDaFatura {
+/// O que se sabe dos pagamentos desta fatura que mexeram depois de entrar.
+fn mexeu<'a>(f: &'a Value, mexidos: &'a Mexidos) -> impl Iterator<Item = (SituacaoDaFatura, i64)> + use<'a> {
+    let pagos = itens(&f["payments"]).iter().filter(|p| p["status"] == "paid");
+    pagos.filter_map(|p| mexidos.get(id(&p["payment"]["payment_intent"])?).copied())
+}
+
+fn da_fatura(f: &Value, mexidos: &Mexidos) -> SituacaoDaFatura {
     match f["status"].as_str() {
         Some("paid") => {
-            let pagos = itens(&f["payments"]).iter().filter(|p| p["status"] == "paid");
-            let achou = pagos.filter_map(|p| mexidos.get(id(&p["payment"]["payment_intent"])?)).next();
-            achou.copied().unwrap_or(SituacaoDaFatura::Paga)
+            let achou = mexeu(f, mexidos).map(|m| m.0).find(|s| *s != SituacaoDaFatura::Paga);
+            achou.unwrap_or(SituacaoDaFatura::Paga)
         }
         Some("open") => SituacaoDaFatura::Aberta,
         // `void` e `uncollectible`: ninguém vai cobrar mais.
@@ -455,7 +467,7 @@ fn da_fatura(f: &Value, mexidos: &HashMap<String, SituacaoDaFatura>) -> Situacao
 }
 
 /// O que veio de lá, nas palavras daqui. `faturas` vem da mais nova para a mais velha.
-fn traduz(s: &Value, faturas: &[Value], mexidos: &HashMap<String, SituacaoDaFatura>) -> Volta<Foto> {
+fn traduz(s: &Value, faturas: &[Value], mexidos: &Mexidos) -> Volta<Foto> {
     use SituacaoDaFatura::{Aberta, Contestada, Devolvida, Paga};
     let (Some(fora), Some(cliente)) = (id(s), id(&s["customer"])) else {
         return falha("a assinatura veio sem número", false);
@@ -539,7 +551,12 @@ fn traduz(s: &Value, faturas: &[Value], mexidos: &HashMap<String, SituacaoDaFatu
         let ver = f["hosted_invoice_url"].as_str();
         let ver = ver.filter(|u| u.starts_with("http") && u.len() <= 2000).map(str::to_owned);
         let valor = f["amount_due"].as_i64().unwrap_or(0).max(0);
-        l.push(Fatura { fora: fora.to_owned(), valor, situacao, de, ate, acerto, paga_em, ver });
+        let devolvido = if situacao == Devolvida {
+            valor
+        } else {
+            mexeu(f, mexidos).map(|m| m.1).sum::<i64>().clamp(0, valor)
+        };
+        l.push(Fatura { fora: fora.to_owned(), valor, devolvido, situacao, de, ate, acerto, paga_em, ver });
     }
     let pago_ate = l.iter().filter(|f| f.situacao == Paga).map(|f| f.ate).max();
     l.truncate(12);

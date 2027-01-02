@@ -113,7 +113,8 @@ async fn le(tx: &mut Tx, hoje: Dia, so: &[Uuid]) -> Resposta<Vec<Lido>> {
     .await?)
 }
 
-/// O que falta lançar de uma pessoa no período, e o que mudou depois de lançado. Só estes levam nome e CPF.
+/// O que falta lançar de uma pessoa no período, o que mudou depois de lançado e o que ninguém disse de quem é. Só estes
+/// levam nome e CPF.
 pub(crate) async fn falta_de(tx: &mut Tx, de: Dia, ate: Dia, hoje: Dia, quem: Uuid) -> Resposta<Vec<Lido>> {
     Ok(sqlx::query_as(
         "select t.lancamento_id, t.profissional_id, p.nome as profissional, t.dia, t.paciente_id, t.valor, \
@@ -121,7 +122,7 @@ pub(crate) async fn falta_de(tx: &mut Tx, de: Dia, ate: Dia, hoje: Dia, quem: Uu
            t.marca_id, t.lancado, t.lancado_em \
          from receita_partes($1, $2) t cross join lateral quem_pagou(t.lancamento_id, t.paciente_id, $3) q \
          left join profissionais p on p.id = t.profissional_id \
-         where t.profissional_id = $4 and t.lancado is distinct from t.valor order by t.dia, t.lancamento_id",
+         where (t.profissional_id = $4 or t.profissional_id is null) and t.lancado is distinct from t.valor order by t.dia, t.lancamento_id",
     )
     .bind(de)
     .bind(ate)
@@ -131,13 +132,18 @@ pub(crate) async fn falta_de(tx: &mut Tx, de: Dia, ate: Dia, hoje: Dia, quem: Uu
     .await?)
 }
 
-/// A pessoa recebe no CPF e é de uma das seis profissões.
-pub(crate) async fn usa(tx: &mut Tx) -> Resposta<bool> {
+/// A casa é de uma das seis profissões e recebeu no CPF em algum dia do período, ou já lançou pagamento dele.
+pub(crate) async fn usa(tx: &mut Tx, de: Dia, ate: Dia) -> Resposta<bool> {
     let casa = areas::da_casa(tx).await?;
-    let sem_cnpj: bool = sqlx::query_scalar("select cnpj is null from clinicas where id = clinica_atual()")
-        .fetch_one(&mut **tx)
-        .await?;
-    Ok(sem_cnpj && areas::alguma(&casa, DE_QUEM))
+    let no_cpf: bool = sqlx::query_scalar(
+        "select dias_no_cpf() && daterange($1, $2, '[]') or exists (select 1 from receita_saude_marcas m \
+             join lancamentos l on l.id = m.lancamento_id where l.dia between $1 and $2)",
+    )
+    .bind(de)
+    .bind(ate)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(no_cpf && areas::alguma(&casa, DE_QUEM))
 }
 
 pub(crate) async fn hoje(tx: &mut Tx, s: &Sessao) -> Resposta<Dia> {
@@ -182,6 +188,8 @@ fn onde(x: &Lido) -> String {
 struct Conta {
     falta: i64,
     lancados: i64,
+    vieram_pagos: i64,
+    vieram_valor: i64,
     arquivos: sqlx::types::Json<Vec<Arquivo>>,
 }
 
@@ -212,7 +220,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
     if ate < de || (ate.0 - de.0).whole_days() > 800 {
         return Err(Erro::invalido("periodo_invalido", "Escolha um período de até dois anos."));
     }
-    let usa = usa(&mut tx).await?;
+    let usa = usa(&mut tx, de, ate).await?;
     if let Some(l) = f.lancamento_id {
         let v = le(&mut tx, hoje, &[l]).await?;
         tx.commit().await?;
@@ -267,7 +275,12 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
                    from v join profissionais p on p.id = v.profissional_id where v.lancado is null group by 1, 2, 3, 4, 5) \
                  select (select count(*) from v where v.lancado is distinct from v.valor) as falta, \
                    (select count(*) from v where v.lancado = v.valor) as lancados, \
-                   coalesce((select jsonb_agg(to_jsonb(a) order by a.ano, a.profissional) from a), '[]') as arquivos",
+                   w.quantos as vieram_pagos, w.valor as vieram_valor, \
+                   coalesce((select jsonb_agg(to_jsonb(a) order by a.ano, a.profissional) from a), '[]') as arquivos \
+                 from (select count(*) as quantos, coalesce(sum(l.valor), 0)::bigint as valor from lancamentos l \
+                   where l.dia between $1 and $2 and l.trazido_de is not null and l.tipo = 'entrada' and l.situacao = 'confirmado' \
+                     and l.paciente_id is not null and l.convenio_id is null and l.forma is distinct from 'convenio' \
+                     and ja_veio_pago(l) and l.dia <@ (select dias_no_cpf())) w",
             )
             .bind(de)
             .bind(ate)
@@ -288,6 +301,8 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
     if let Some(c) = conta {
         r["falta"] = c.falta.into();
         r["lancados"] = c.lancados.into();
+        // Entrou no caixa e no recibo do ano, e não aqui: o papel é do sistema de onde veio.
+        r["vieram_pagos"] = json!({ "quantos": c.vieram_pagos, "valor": c.vieram_valor });
         let tem = |a: &Arquivo| profissao(a.area.as_deref(), a.conselho.as_deref(), &casa).is_some();
         r["arquivos"] = json!(c.arquivos.0.into_iter().filter(tem).collect::<Vec<_>>());
     }
@@ -296,7 +311,7 @@ pub async fn lista(State(app): State<App>, Quem(s): Quem, Busca(f): Busca<Filtro
 
 #[derive(Serialize, FromRow, Default)]
 pub struct Aviso {
-    /// A clínica recebe no CPF. Sem isto, a tela não diz nada.
+    /// A clínica recebeu no CPF dentro do prazo. Sem isto, a tela não diz nada.
     usa: bool,
     falta: i64,
     valor: i64,
@@ -308,15 +323,15 @@ pub struct Aviso {
     do_ano_passado: i64,
 }
 
-/// `GET /receita-saude/aviso`: quantos faltam. Quem tem CNPJ recebe zero, sem conta nenhuma.
+/// `GET /receita-saude/aviso`: quantos faltam. Quem recebeu tudo no CNPJ recebe zero, sem conta nenhuma.
 pub async fn aviso(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Aviso>> {
     s.exige(Permissao::VerFinanceiro)?;
     let mut tx = app.tx(&s).await?;
-    if !usa(&mut tx).await? {
+    let hoje = hoje(&mut tx, &s).await?;
+    if !usa(&mut tx, Dia(desde(hoje.0)), hoje).await? {
         tx.commit().await?;
         return Ok(Json(Aviso::default()));
     }
-    let hoje = hoje(&mut tx, &s).await?;
     let mut a: Aviso = sqlx::query_as(
         "select true as usa, count(*) filter (where t.lancado is null) as falta, \
            coalesce(sum(t.valor) filter (where t.lancado is null), 0)::bigint as valor, \

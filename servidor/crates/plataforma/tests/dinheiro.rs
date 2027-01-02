@@ -5,7 +5,13 @@ mod comum;
 
 use apoio::{Banca, codigo_de};
 use axum::http::StatusCode as S;
-use comum::{SENHA, banca, codigo, contrata, liga, stripe::Stripe, versao_dos_termos};
+use comum::{
+    SENHA, banca,
+    caixa::{self, Correio},
+    codigo, contrata, liga,
+    stripe::Stripe,
+    versao_dos_termos,
+};
 use nucleo::Cargo::{Gerencia, Recepcao};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -506,4 +512,192 @@ async fn so_o_email_de_quem_comprou_se_troca_por_fora(dono: PgPool) {
             assert_eq!(era.is_some(), cargo == "Gerencia", "{cargo}, pela Silvea: {pela_silvea}");
         }
     }
+}
+
+/// As cartas da cobrança na fila desta clínica, na ordem em que nasceram: o tipo e o valor.
+async fn cartas(b: &Banca, n: usize) -> Vec<(String, Option<i64>)> {
+    sqlx::query_as(
+        "select tipo, (dados ->> 'valor')::bigint from correio_avisos where clinica_id = $1 and situacao <> 'desistiu' \
+           and tipo in ('cobranca_recusada', 'vai_para_leitura', 'assinatura_acabou', 'devolvido', 'nao_devolvido') order by criado_em, id",
+    )
+    .bind(b.casas[n].id)
+    .fetch_all(&b.dono)
+    .await
+    .unwrap()
+}
+fn carta(tipo: &str, valor: impl Into<Option<i64>>) -> (String, Option<i64>) {
+    (tipo.into(), valor.into())
+}
+
+/// Voltou uma parte no painel do Stripe: a mensalidade continua paga, o painel chama alguém e as contas descem. Voltou o resto,
+/// o que sai é só o resto.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn devolvida_em_parte_aparece_e_sai_das_contas(dono: PgPool) {
+    let c = cena(dono).await;
+    let a = c.assina(0, "clinica").await;
+    c.assina(1, "essencial").await;
+    let fatura = c.s.faturas(&a)[0].clone();
+    let do_mes =
+        "select sum(valor)::bigint from plataforma_faturas where clinica_id = $1 and situacao = 'paga'";
+    assert_eq!(um::<Option<i64>>(&c.b, 0, do_mes).await, Some(20_000));
+    c.s.devolve_parte(&fatura, 5_000);
+    c.confere().await;
+    c.confere().await;
+    let i = c.item(0).await;
+    assert_eq!((&i["situacao"], &i["olhar"]), (&json!("ativa"), &json!("parte")), "{i}");
+    assert_eq!(
+        (&i["devolver"]["pagas"][0]["valor"], &i["devolver"]["pagas"][0]["devolvido"]),
+        (&json!(15_000), &json!(5_000)),
+        "{i}"
+    );
+    assert_eq!(um::<Option<i64>>(&c.b, 0, do_mes).await, Some(15_000), "uma vez só");
+    assert_eq!(c.alertas().await, [format!("dinheiro_sem_par {}/parte", c.b.casas[0].id)]);
+    let f = c.clinica(0).await["faturas"][0].clone();
+    assert_eq!(
+        (&f["situacao"], &f["valor"], &f["devolvido"]),
+        (&json!("paga"), &json!(20_000), &json!(5_000))
+    );
+    assert_eq!(cartas(&c.b, 0).await, [carta("devolvido", 5_000)]);
+    let (st, v) = c.mexe(0, json!({ "faz": "visto" })).await;
+    assert_eq!((st, &v["olhar"]), (S::OK, &Value::Null), "{v}");
+    c.confere().await;
+    assert_eq!(c.item(0).await["olhar"], Value::Null, "o que alguém já viu não volta");
+    // Voltou mais um pouco: é outro fato.
+    c.s.devolve_parte(&fatura, 1_000);
+    c.confere().await;
+    assert_eq!(c.item(0).await["olhar"], "parte");
+    // O resto, pelo painel: o pedido é só do que falta.
+    let pedido =
+        json!({ "faz": "devolve", "faturas": [fatura], "motivo": "Foi embora", "codigo": c.codigo().await });
+    let (st, v) = c.mexe(0, pedido).await;
+    assert_eq!((st, &v["devolver"]["pedidas"][0]["valor"]), (S::OK, &json!(14_000)), "{v}");
+    assert_eq!((&v["situacao"], &v["olhar"]), (&json!("cancelada"), &Value::Null), "{v}");
+    assert_eq!(um::<Option<i64>>(&c.b, 0, do_mes).await, None);
+    assert_eq!(
+        cartas(&c.b, 0).await,
+        [carta("devolvido", 5_000), carta("devolvido", 1_000), carta("devolvido", 14_000)],
+        "terminou para devolver: uma carta só"
+    );
+    assert_eq!(c.item(1).await["olhar"], Value::Null, "a vizinha segue");
+    assert!(cartas(&c.b, 1).await.is_empty());
+}
+
+/// Cartão recusado, marcada para leitura e assinatura que terminou chegam por e-mail a quem paga, uma vez cada.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_cobranca_avisa_quem_paga_uma_vez_por_fato(dono: PgPool) {
+    let c = cena(dono).await;
+    let correio = Correio::abre().await;
+    caixa::liga(&c.b, &c.painel, correio.porta).await;
+    let a = c.assina(0, "essencial").await;
+    c.assina(1, "essencial").await;
+    let chega = async |quantas: usize| -> Vec<String> {
+        roda(&c.b, "update correio_avisos set proxima_em = now() where situacao = 'espera' and tipo not like 'chegada%'").await;
+        while plataforma::manda_ja(&c.b.app).await.unwrap() > 0 {}
+        let l: Vec<String> = correio.tira().iter().map(|m| caixa::lido(&m.1)).collect();
+        assert_eq!(l.len(), quantas, "{l:#?}");
+        l
+    };
+    roda(&c.b, "update correio_avisos set situacao = 'desistiu' where situacao = 'espera'").await;
+    c.s.falha_a_proxima(&a);
+    c.s.avanca_mes(&a);
+    c.confere().await;
+    c.confere().await;
+    assert_eq!(cartas(&c.b, 0).await, [carta("cobranca_recusada", 10_000)]);
+    let l = chega(1).await;
+    assert!(
+        l[0].contains("não passou") && l[0].contains("R$ 100,00") && l[0].contains("/meu-plano"),
+        "{}",
+        l[0]
+    );
+
+    // Marcar e desistir logo não conta a ninguém. Marcar de novo conta.
+    roda(&c.b, "update assinaturas set atrasada_desde = atrasada_desde - 8 where situacao = 'atrasada'")
+        .await;
+    let marca = json!({ "faz": "leitura", "aviso": "A mensalidade está aberta." });
+    assert_eq!(c.mexe(0, marca.clone()).await.0, S::OK);
+    assert_eq!(c.mexe(0, json!({ "faz": "desiste" })).await.0, S::OK);
+    chega(0).await;
+    assert_eq!(c.mexe(0, marca).await.0, S::OK);
+    let l = chega(1).await;
+    assert!(l[0].contains("só para leitura") && l[0].contains("03:00"), "{}", l[0]);
+
+    c.s.cancela(&a);
+    c.confere().await;
+    c.confere().await;
+    let l = chega(1).await;
+    assert!(l[0].contains("terminou") && l[0].contains("Nada mais é cobrado"), "{}", l[0]);
+    assert!(cartas(&c.b, 1).await.is_empty(), "a vizinha não soube de nada");
+}
+
+/// O dinheiro não voltou: a carta não diz que volta, e a resposta do painel também não.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn devolucao_recusada_nao_diz_que_o_dinheiro_volta(dono: PgPool) {
+    let c = cena(dono).await;
+    c.assina(0, "clinica").await;
+    let fatura = c.item(0).await["devolver"]["pagas"][0]["id"].clone();
+    c.s.recusa_devolver(true);
+    let pedido =
+        json!({ "faz": "devolve", "faturas": [fatura], "motivo": "Pediu", "codigo": c.codigo().await });
+    let (st, v) = c.mexe(0, pedido.clone()).await;
+    assert_eq!((st, &v["devolver"]["pedidas"][0]["situacao"]), (S::OK, &json!("recusada")), "{v}");
+    assert_eq!(cartas(&c.b, 0).await, [carta("nao_devolvido", 20_000)], "e nenhuma outra");
+    c.s.recusa_devolver(false);
+    let pedido =
+        json!({ "faz": "devolve", "faturas": [fatura], "motivo": "De novo", "codigo": c.codigo().await });
+    let (_, v) = c.mexe(0, pedido).await;
+    assert_eq!(v["devolver"]["pedidas"][0]["situacao"], "feita", "{v}");
+    assert_eq!(cartas(&c.b, 0).await, [carta("nao_devolvido", 20_000), carta("devolvido", 20_000)]);
+}
+
+/// Pediu o dinheiro de volta: o pedido toma o lugar do botão até ser resolvido ou o dinheiro voltar.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn quem_pediu_de_volta_acompanha_o_pedido(dono: PgPool) {
+    let c = cena(dono).await;
+    c.assina(0, "clinica").await;
+    c.assina(1, "clinica").await;
+    let pediu = async |n: usize| c.clinica(n).await["assinatura"]["pediu"].clone();
+    let pede = async |mais: Value| {
+        let mut corpo = json!({ "assunto": "Quero o dinheiro de volta", "texto": "Quero cancelar." });
+        corpo.as_object_mut().unwrap().extend(mais.as_object().unwrap().clone());
+        let (st, v) = c.b.pede(0, Gerencia, "POST", "/ajuda", Some(corpo)).await;
+        assert_eq!(st, S::CREATED, "{v}");
+        v
+    };
+    pede(json!({})).await;
+    assert_eq!(pediu(0).await, Value::Null, "conversa comum não é pedido");
+    let v = pede(json!({ "devolver": true })).await;
+    let p = pediu(0).await;
+    assert_eq!((&p["id"], &p["respondeu"]), (&v["id"], &json!(false)));
+    assert!(p["em"].is_string() && p["ate"].is_string(), "{p}");
+    assert_eq!(pediu(1).await, Value::Null, "a vizinha não pediu nada");
+    roda(&c.b, "update ajuda_chamados set situacao = 'espera_clinica', prazo_em = null").await;
+    assert_eq!(pediu(0).await["respondeu"], true);
+    // Desistiu de pedir: ainda no prazo, o botão volta.
+    let r = format!("/ajuda/{}/resolvido", v["id"].as_str().unwrap());
+    assert!(c.b.pede(0, Gerencia, "POST", &r, Some(json!({}))).await.0.is_success());
+    let a = c.clinica(0).await["assinatura"].clone();
+    assert!(a["pediu"].is_null() && a["devolve_ate"].is_string(), "{a}");
+    // O dinheiro voltou: o pedido já foi atendido, mesmo com a conversa aberta.
+    pede(json!({ "devolver": true })).await;
+    let fatura = c.item(0).await["devolver"]["pagas"][0]["id"].clone();
+    let faz = json!({ "faz": "devolve", "faturas": [fatura], "motivo": "Pediu", "codigo": c.codigo().await });
+    assert_eq!(c.mexe(0, faz).await.0, S::OK);
+    assert_eq!(pediu(0).await, Value::Null);
+}
+
+/// Foi ao pagamento com um plano, voltou sem pagar: o que fica marcado é ele, e não o da abertura.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_plano_marcado_por_ultimo_fica(dono: PgPool) {
+    let c = cena(dono).await;
+    assert_eq!(c.clinica(0).await["marcado"], Value::Null);
+    c.abre(0, "clinica").await;
+    assert_eq!(c.clinica(0).await["marcado"], "clinica");
+    let p = c.abre(0, "essencial").await;
+    assert_eq!(c.clinica(0).await["marcado"], "essencial");
+    assert_eq!(c.clinica(1).await["marcado"], Value::Null, "a vizinha não marcou nada");
+    c.s.vence(&p);
+    c.confere().await;
+    assert_eq!(c.clinica(0).await["marcado"], "essencial", "a página venceu, e a escolha não");
+    c.assina(0, "clinica").await;
+    assert_eq!(c.clinica(0).await["marcado"], Value::Null, "pagou: vale o que ela assina");
 }

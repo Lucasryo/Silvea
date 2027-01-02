@@ -944,3 +944,67 @@ async fn dois_animais_do_mesmo_tutor_entram_separados(dono: PgPool) {
     .unwrap();
     assert_eq!(r, [("Thor".into(), Some("52998224725".into()), 0), ("Luna".into(), None, 1)]);
 }
+
+/// Quem pode ser a mesma pessoa é pergunta, e a resposta leva a agenda e a evolução junto. Nada entra antes dela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn ficha_parecida_pergunta_antes_de_entrar(dono: PgPool) {
+    let b = banca(dono).await;
+    let tinha = conta(&b, "select count(*) from pacientes").await;
+    let gente = "Codigo;Nome;CPF;Nascimento;Celular;Alergia\n\
+        1;Ana Souza;529.982.247-25;01/02/1980;(92) 99123-0001;\n\
+        2;Téo Souza;529.982.247-25;;;\n\
+        3;Bia Lima;;;(92) 99123-0002;\n\
+        4;Bia Lima;;;;dipirona\n\
+        5;Caio Reis;;;(92) 99123-0003;\n\
+        6;Caio R. Filho;;;92 99123 0003;iodo\n";
+    let evolucoes = "Codigo Paciente;Paciente;Data;Evolucao\n\
+        4;Bia Lima;10/03/2025;Retorno da segunda linha, sem queixas\n\
+        6;Caio R. Filho;11/03/2025;Primeira consulta do filho\n";
+    let v = solta(&b, &[("pacientes.csv", gente.as_bytes()), ("evolucoes.csv", evolucoes.as_bytes())]).await;
+    assert_eq!(v["parecidas"]["quantas"], 3, "{}", v["parecidas"]);
+    let l = v["parecidas"]["itens"].as_array().unwrap();
+    let tem = |nome: &str, que: &str| {
+        l.iter().any(|x| x["nome"] == nome && x["porque"].as_str().unwrap().contains(que))
+    };
+    assert!(tem("Téo Souza", "o mesmo CPF, com outro nome de Ana Souza"), "{l:?}");
+    assert!(tem("Bia Lima", "o mesmo nome de Bia Lima"), "{l:?}");
+    assert!(tem("Caio R. Filho", "o mesmo telefone"), "{l:?}");
+    let rota = format!("/mudancas/{}/confirmar", id(&v));
+    let sem = json!({ "versao": v["versao"] });
+    assert_eq!(erro(&b, G, "POST", &rota, Some(sem)).await.1, "parecidas");
+    let outras: Vec<Value> = l
+        .iter()
+        .filter(|x| x["nome"] != "Bia Lima")
+        .map(|x| json!({ "parte": x["parte"], "linha": x["linha"] }))
+        .collect();
+    let v = passo(&b, &v, "confirmar", json!({ "outras": outras }), "pronta").await;
+    assert_eq!(conta(&b, "select count(*) from pacientes").await, tinha + 5);
+    assert_eq!(
+        conta(
+            &b,
+            "select count(*) from pacientes p where nome = 'Bia Lima' and telefone is not null \
+               and exists (select 1 from alergias a where a.paciente_id = p.id and a.substancia = 'dipirona') \
+               and exists (select 1 from trazidos t where t.paciente_id = p.id and t.texto like 'Retorno da segunda%')"
+        )
+        .await,
+        1,
+        "a alergia e a evolução da segunda linha ficaram com a pessoa"
+    );
+    assert_eq!(conta(&b, "select count(*) from pacientes where nome = 'Téo Souza' and cpf is null").await, 1);
+    assert_eq!(
+        conta(
+            &b,
+            "select count(*) from trazidos where texto like '%529.982.247-25%' or texto like '%52998224725%'"
+        )
+        .await,
+        1
+    );
+
+    // O arquivo de novo não pergunta outra vez: o código do sistema antigo já diz quem é.
+    let v2 = solta(&b, &[("pacientes.csv", gente.as_bytes())]).await;
+    assert_eq!(v2["parecidas"]["quantas"], 0, "{}", v2["parecidas"]);
+    let v2 = vai(&b, "DELETE", &format!("/mudancas/{}", id(&v2)), None, S::NO_CONTENT).await;
+    assert!(v2.is_null());
+    passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "lista errada" }), "desfeita").await;
+    assert_eq!(conta(&b, "select count(*) from pacientes").await, tinha);
+}

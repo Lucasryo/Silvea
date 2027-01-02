@@ -4,6 +4,7 @@ mod ajustes;
 mod desfazer;
 mod dia;
 mod estoque;
+mod fim;
 mod frases;
 mod horarios;
 mod mensagens;
@@ -29,6 +30,7 @@ pub use rotinas::relogio::{passa as passa_rotinas, roda_sempre as roda_rotinas};
 pub fn rotas() -> Router<App> {
     Router::new()
         .route("/painel", get(painel::painel))
+        .route("/painel/fim", get(fim::falta))
         .route("/estoque", get(estoque::lista))
         .route("/estoque/itens", post(estoque::cria))
         .route("/estoque/itens/{id}", patch(estoque::muda))

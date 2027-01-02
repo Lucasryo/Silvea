@@ -11,6 +11,7 @@ use crate::{
     ajustes::{FALTA_MIN, FALTA_MIN_PADRAO},
     dia::{self, DoDia},
     estoque::{self, Item, itens},
+    fim::{self, Aberta, Fim, SemCobranca},
     frases::{self, Regra},
     rotinas::{
         self,
@@ -26,6 +27,13 @@ const VENCE_LOGO: i64 = 30;
 /// Classificação depende do contador, e contador demora. Papel na impressora, não.
 const NOTA_ANTES: i64 = 90;
 const RECEITA_ANTES: i64 = 30;
+
+/// Alguém assina papel com certificado, neste servidor ou na nuvem. O da nota é da empresa e não assina receita.
+macro_rules! assina_papel {
+    () => {
+        "exists (select from certificados where finalidade in ('pessoa', 'nuvem') and retirado_em is null and vale_ate > now())"
+    };
+}
 /// A guia se digita uma por uma: uma semana dá tempo.
 const GUIA_ANTES: i32 = 7;
 
@@ -104,7 +112,6 @@ struct Resto {
     tarefas: Jsonb<Vec<Vencendo>>,
     passagem: Option<Jsonb<Passou>>,
     receitas: Jsonb<Vec<Rascunho>>,
-    pagar: Jsonb<Vec<SemPagar>>,
     devolver: Jsonb<Vec<Devolver>>,
     fechados: Jsonb<Vec<NoFechado>>,
     mensagens: i64,
@@ -152,13 +159,6 @@ struct Vencendo {
 struct Passou {
     id: Uuid,
     de: String,
-}
-#[derive(Deserialize)]
-struct SemPagar {
-    id: Uuid,
-    inicio: Hora,
-    paciente: String,
-    tipo: String,
 }
 /// Marcado num horário que alguém fechou depois. A pessoa vem à toa se ninguém avisar.
 #[derive(Deserialize)]
@@ -256,8 +256,7 @@ impl Ve {
 pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Painel>> {
     s.exige(P::VerAgenda)?;
     let ve = Ve::de(&app, &s).await?;
-    // Quem atende vê o próprio dia. Os outros, a clínica inteira.
-    let so_de = s.profissional.filter(|_| s.cargo == Cargo::Profissional);
+    let so_de = fim::so_de(&s);
     let mut tx = app.tx(&s).await?;
     let dia = dia::le(&mut tx, &s.clinica.fuso, so_de).await?;
     let resto: Resto = sqlx::query_as(concat!(
@@ -298,29 +297,9 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
               join pacientes p on p.clinica_id = r.clinica_id and p.id = r.paciente_id) r) as receitas, \
            (select count(*) from (select 1 from mensagens where $11 and situacao = 'pronta' limit 100) m) as mensagens, \
            (select coalesce(json_agg(x order by x.inicio), '[]') from ( \
-              select c.id, c.inicio, coalesce(p.nome_social, p.nome) as paciente, t.nome as tipo \
-              from (select * from compromissos where $12 and situacao = 'finalizado' and convenio_id is null \
-                      and inicio >= date_trunc('day', now() at time zone $1) at time zone $1 \
-                      and inicio < (date_trunc('day', now() at time zone $1) + interval '1 day') at time zone $1) c \
-              join pacientes p on p.clinica_id = c.clinica_id and p.id = c.paciente_id \
-              join tipos_atendimento t on t.clinica_id = c.clinica_id and t.id = c.tipo_id \
-              left join profissional_tipos pt on pt.clinica_id = c.clinica_id and pt.tipo_id = c.tipo_id \
-                and pt.profissional_id = c.profissional_id \
-              where (c.particular or coalesce(p.convenio, 'Particular') = 'Particular') and coalesce(pt.preco, t.preco) > 0 \
-                and not exists (select 1 from lancamentos l where l.clinica_id = c.clinica_id \
-                  and l.paciente_id = c.paciente_id and l.tipo = 'entrada' and l.situacao <> 'cancelado' \
-                  and (l.compromisso_id = c.id or l.dia = (now() at time zone $1)::date)) \
-                and not exists (select 1 from clube_usos u where u.clinica_id = c.clinica_id and u.paciente_id = c.paciente_id \
-                  and u.desfeito_em is null and (u.compromisso_id = c.id or u.dia = (now() at time zone $1)::date)) \
-                and not exists (select 1 from orcamentos o where o.clinica_id = c.clinica_id and o.paciente_id = c.paciente_id \
-                  and o.situacao = 'fechado' and o.respondido_em > now() - interval '12 months' \
-                  and exists (select 1 from lancamentos l where l.clinica_id = o.clinica_id and l.orcamento_id = o.id \
-                    and l.situacao <> 'cancelado')) \
-              order by c.inicio limit 20) x) as pagar, \
-           (select coalesce(json_agg(x order by x.inicio), '[]') from ( \
               select l.id, c.inicio, to_char(c.inicio at time zone $1, 'DD/MM') as dia, \
                      coalesce(p.nome_social, p.nome) as paciente, t.nome as tipo, l.valor - v.saiu as valor \
-              from (select * from compromissos where $13 and situacao = 'cancelado' \
+              from (select * from compromissos where $12 and situacao = 'cancelado' \
                       and inicio >= now() - interval '7 days') c \
               join lancamentos l on l.clinica_id = c.clinica_id and l.compromisso_id = c.id \
                 and l.tipo = 'entrada' and l.situacao = 'confirmado' \
@@ -342,19 +321,20 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
                 and (b.profissional_id = c.profissional_id or b.sala_id = c.sala_id or (b.profissional_id is null and b.sala_id is null)) \
               join pacientes p on p.clinica_id = c.clinica_id and p.id = c.paciente_id \
               join profissionais d on d.clinica_id = c.clinica_id and d.id = c.profissional_id \
-              where $17 and b.fim > now() and ($18::uuid is null or c.profissional_id = $18) \
+              where $16 and b.fim > now() and ($17::uuid is null or c.profissional_id = $17) \
               order by c.inicio, c.id limit 30) x) as fechados, \
-           case when $3 or $14 then json_build_object( \
+           case when $3 or $13 then json_build_object( \
               'nota', (select json_build_object('simples', simples, 'regular', ibscbs_regular, 'pronta', classe is not null) \
-                 from nota_config where $14), \
-              'receita', $3 and coalesce((select areas && $15 or areas = '{}' from clinica_areas), true) \
-                 and exists (select from certificados where finalidade = 'pessoa' and retirado_em is null \
-                       and vale_ate > now()), \
+                 from nota_config where $13), \
+              'receita', $3 and coalesce((select areas && $14 or areas = '{}' from clinica_areas), true) \
+                 and ",
+        assina_papel!(),
+        ", \
               'papeis', (select coalesce(json_agg(x), '[]') from (select id, nome, \
                     vence_em - (now() at time zone $1)::date as faltam from vig_papeis \
-                    where $16 and ativo and vence_em <= (now() at time zone $1)::date + 30 order by vence_em, id limit 3) x), \
+                    where $15 and ativo and vence_em <= (now() at time zone $1)::date + 30 order by vence_em, id limit 3) x), \
               'certificado', (select (max(vale_ate) at time zone $1)::date - (now() at time zone $1)::date from certificados \
-                 where $14 and finalidade = 'nota' and retirado_em is null having max(vale_ate) < now() + interval '30 days') \
+                 where $13 and finalidade = 'nota' and retirado_em is null having max(vale_ate) < now() + interval '30 days') \
               ) end as prazos, \
            coalesce((select areas = '{veterinaria}' from clinica_areas), false) as so_animal"
     ))
@@ -369,7 +349,6 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
     .bind(s.cargo.nome())
     .bind(s.profissional.filter(|_| s.permissoes.tem(P::Prescrever)))
     .bind(s.permissoes.tem(P::GerenciarCampanhas))
-    .bind(s.permissoes.tem(P::ReceberNoBalcao) || s.permissoes.tem(P::EditarFinanceiro))
     .bind(s.permissoes.tem(P::EditarFinanceiro))
     .bind(ve.nota)
     .bind(nucleo::areas::RECEITAM)
@@ -380,6 +359,7 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
     .await?;
     let (rotinas, paradas) =
         if ve.rotinas { feitos::no_dia(&mut tx, &s.clinica.fuso).await? } else { (None, vec![]) };
+    let fim = fim::le(&mut tx, &s).await?;
     let mut prontas = vec![];
     if ve.internacao {
         prontas.extend(cuidados_atrasados(&mut tx).await?);
@@ -388,7 +368,7 @@ pub async fn painel(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Pain
         prontas.extend(guias_no_prazo(&mut tx, &s.clinica.fuso).await?);
     }
     tx.commit().await?;
-    let mut p = monta(&s, &dia, resto, &paradas, prontas);
+    let mut p = monta(&s, &dia, resto, &fim, &paradas, prontas);
     p.rotinas = rotinas;
     Ok(Json(p))
 }
@@ -489,7 +469,14 @@ fn da_guia(g: &NoPrazo) -> Decisao {
     }
 }
 
-fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada], prontas: Vec<Decisao>) -> Painel {
+fn monta(
+    s: &Sessao,
+    dia: &[DoDia],
+    mut r: Resto,
+    fim: &Fim,
+    paradas: &[Parada],
+    prontas: Vec<Decisao>,
+) -> Painel {
     let itens: Vec<Item> =
         r.estoque.take().map(|e| e.0.into_iter().map(Item::from).collect()).unwrap_or_default();
     let regras: Vec<Regra> = std::mem::take(&mut r.regras.0)
@@ -505,7 +492,9 @@ fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada], prontas: V
         })
         .collect();
     let mut decisoes = da_agenda(s, dia, &regras, &r);
-    decisoes.extend(r.pagar.0.iter().map(sem_pagar));
+    decisoes.extend(fim.sem_cobranca.iter().map(sem_pagar));
+    let abertas = abertas(s, fim, &decisoes, r.agora, r.fuso_seg);
+    decisoes.extend(abertas);
     decisoes.extend(r.fechados.0.iter().map(no_fechado));
     let mut decisoes = junta(decisoes);
     decisoes.extend(r.devolver.0.iter().map(devolver));
@@ -554,7 +543,7 @@ fn monta(s: &Sessao, dia: &[DoDia], mut r: Resto, paradas: &[Parada], prontas: V
     };
     resumo.texto = resumo_escrito(&resumo, faltam, r.so_animal);
     Painel {
-        frase: manchete(dia, r.hora, r.agora, r.so_animal),
+        frase: manchete(dia, fim, r.hora, r.agora, r.so_animal),
         agora: r.agora,
         decisoes,
         na_clinica,
@@ -678,16 +667,55 @@ fn da_agenda(s: &Sessao, dia: &[DoDia], regras: &[Regra], r: &Resto) -> Vec<Deci
 }
 
 /// Foi atendido, é particular, e o caixa não tem nada dele hoje. Quem acabou de atender costuma esquecer.
-fn sem_pagar(x: &SemPagar) -> Decisao {
+fn sem_pagar(x: &SemCobranca) -> Decisao {
+    let (tipo, id) = x.compromisso_id.map_or(("cobrar", x.paciente_id), |c| ("pagar", c));
     Decisao {
-        id: format!("pagar-{}", x.id),
-        tipo: "pagar",
+        id: format!("{tipo}-{id}"),
+        tipo,
         titulo: format!("Falta receber de {}", x.paciente),
         texto: format!("{} particular. O atendimento acabou e nada entrou no caixa hoje.", x.tipo),
-        hora: Some(x.inicio),
-        acao: Acao { texto: "Receber", tela: "agenda", id: Some(x.id) },
+        hora: Some(x.quando),
+        acao: Acao {
+            texto: "Receber",
+            tela: if x.compromisso_id.is_some() { "agenda" } else { "receber" },
+            id: Some(id),
+        },
         peso: 2,
         quem: Some(x.paciente.clone()),
+    }
+}
+
+/// Consulta que ficou aberta, com horário ou sem. Enquanto não encerra, não está assinada e não vira cobrança.
+fn abertas(s: &Sessao, fim: &Fim, ja: &[Decisao], agora: Hora, fuso_seg: i32) -> Vec<Decisao> {
+    let da_casa = s.permissoes.tem(P::MovimentarFila) || fim::recebe(s);
+    fim.abertas
+        .iter()
+        .filter(|a| a.esquecida(agora) && (da_casa || s.profissional == Some(a.profissional_id)))
+        // O horário que ficou aberto já avisa pela agenda.
+        .filter(|a| a.compromisso_id.is_none_or(|c| !ja.iter().any(|d| d.id == format!("atraso-{c}"))))
+        .map(|a| da_aberta(a, s.profissional == Some(a.profissional_id), fuso_seg))
+        .collect()
+}
+fn da_aberta(a: &Aberta, minha: bool, fuso_seg: i32) -> Decisao {
+    let quando = a.dia.as_ref().map_or_else(String::new, |d| format!(" de {d}"));
+    Decisao {
+        id: format!("aberta-{}", a.id),
+        tipo: "aberta",
+        titulo: format!("A consulta de {} ficou aberta", a.paciente),
+        texto: format!(
+            "Começou às {}{quando}, com {}. Falta encerrar, que é o que assina.",
+            hora_local(a.comecou_em, fuso_seg),
+            a.profissional
+        ),
+        hora: Some(a.comecou_em),
+        // Só quem abriu encerra. Os outros veem quais são e pedem a quem abriu.
+        acao: if minha {
+            Acao { texto: "Continuar", tela: "atendimento", id: Some(a.id) }
+        } else {
+            Acao { texto: "Ver quais", tela: "fechar", id: None }
+        },
+        peso: 2,
+        quem: Some(a.paciente.clone()),
     }
 }
 
@@ -726,13 +754,15 @@ fn devolver(x: &Devolver) -> Decisao {
 /// Dez pessoas atrasadas são um problema só: viram uma decisão, e as outras não somem da tela.
 fn junta(mut l: Vec<Decisao>) -> Vec<Decisao> {
     let grupos = [
-        ("espera", "pessoas esperam há tempo demais", "Ver a fila"),
-        ("nao_chegou", "pessoas não chegaram", "Ver a agenda"),
-        ("confirmar", "pessoas ainda não confirmaram", "Ver a agenda"),
-        ("pagar", "pessoas atendidas e nada no caixa", "Ver a agenda"),
-        ("fechado", "pessoas estão em horários fechados", "Ver a agenda"),
+        ("espera", "pessoas esperam há tempo demais", "Ver a fila", "agenda"),
+        ("nao_chegou", "pessoas não chegaram", "Ver a agenda", "agenda"),
+        ("confirmar", "pessoas ainda não confirmaram", "Ver a agenda", "agenda"),
+        ("pagar", "pessoas atendidas e nada no caixa", "Ver a agenda", "agenda"),
+        ("cobrar", "pessoas atendidas sem horário e nada no caixa", "Ver quem", "fechar"),
+        ("aberta", "consultas ficaram abertas", "Ver quais", "fechar"),
+        ("fechado", "pessoas estão em horários fechados", "Ver a agenda", "agenda"),
     ];
-    for (tipo, titulo, acao) in grupos {
+    for (tipo, titulo, acao, tela) in grupos {
         let mut dele = l.iter().filter(|d| d.tipo == tipo);
         let quantas = dele.clone().count();
         let nomes: Vec<&str> = dele.by_ref().take(3).filter_map(|d| d.quem.as_deref()).collect();
@@ -743,7 +773,7 @@ fn junta(mut l: Vec<Decisao>) -> Vec<Decisao> {
             titulo: format!("{quantas} {titulo}"),
             texto: format!("Entre elas, {}.", nomes.join(", ")),
             hora: primeira.hora,
-            acao: Acao { texto: acao, tela: "agenda", id: None },
+            acao: Acao { texto: acao, tela, id: None },
             peso: primeira.peso,
             quem: None,
         };
@@ -1061,18 +1091,41 @@ fn resumo_escrito(r: &Resumo, faltam: usize, animal: bool) -> String {
     format!("{em} {espera}")
 }
 
-fn manchete(dia: &[DoDia], hora: i32, agora: Hora, animal: bool) -> String {
+/// "Uma consulta ainda está aberta." Vazio quando não há nenhuma.
+fn ainda_abertas(n: usize) -> Option<String> {
+    match n {
+        0 => None,
+        1 => Some("Uma consulta ainda está aberta.".into()),
+        n => Some(format!("{} consultas ainda estão abertas.", extenso(n, "", "Duas"))),
+    }
+}
+
+fn manchete(dia: &[DoDia], fim: &Fim, hora: i32, agora: Hora, animal: bool) -> String {
     let turno = match hora {
         5..12 => "Manhã",
         12..18 => "Tarde",
         _ => "Noite",
     };
     if dia.is_empty() {
-        return "Ninguém marcado para hoje.".into();
+        let abertas = ainda_abertas(fim.abertas.len());
+        return ["Ninguém marcado para hoje.".into()]
+            .into_iter()
+            .chain(abertas)
+            .collect::<Vec<_>>()
+            .join(" ");
     }
     if dia.iter().all(|c| matches!(c.situacao.as_str(), "finalizado" | "faltou")) {
         let faltaram = dia.iter().filter(|c| c.situacao == "faltou").count();
         let como = if hora >= 17 { "O dia terminou." } else { "Ninguém mais marcado por enquanto." };
+        // "Todos foram atendidos" só depois que a última consulta encerrou e foi cobrada, com horário marcado ou sem.
+        if let Some(abertas) = ainda_abertas(fim.abertas.len()) {
+            return format!("{como} {abertas}");
+        }
+        match fim.sem_cobranca.len() {
+            0 => {}
+            1 => return format!("{como} Falta cobrar um atendimento."),
+            n => return format!("{como} Falta cobrar {n} atendimentos."),
+        }
         return match faltaram {
             0 => format!("{como} Todos foram atendidos."),
             1 if animal => format!("{como} Um animal faltou."),
@@ -1088,13 +1141,14 @@ fn manchete(dia: &[DoDia], hora: i32, agora: Hora, animal: bool) -> String {
         .max_by_key(|(n, _)| *n)
         .filter(|(n, _)| *n >= 10);
     let aberto = dia.iter().find(|c| c.esquecido(agora));
+    let esquecidas = fim.abertas.iter().filter(|a| a.esquecida(agora)).count();
     // De madrugada ninguém chegou ainda: não há manhã para estar no horário.
     let vazia = hora < 5 && dia.iter().all(|c| !matches!(c.situacao.as_str(), "chegou" | "atendimento"));
     let ritmo = match (atraso, aberto) {
         _ if vazia => "O dia ainda não começou.".into(),
         (Some((n, c)), _) => format!("{} passou {} do horário.", c.profissional, tempo(n)),
         (_, Some(c)) => format!("O atendimento de {} ficou aberto.", c.primeiro()),
-        _ => format!("{turno} no horário."),
+        _ => ainda_abertas(esquecidas).unwrap_or_else(|| format!("{turno} sem atraso.")),
     };
     let esperam: Vec<&DoDia> = dia.iter().filter(|c| c.situacao == "chegou").collect();
     match esperam[..] {
@@ -1132,46 +1186,130 @@ mod testes {
         }
     }
 
+    /// O certificado em nuvem também assina receita: quem só tem ele é avisado do que muda por lei.
+    #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+    async fn quem_so_tem_o_certificado_em_nuvem_assina_receita(dono: sqlx::PgPool) {
+        let b = apoio::Banca::com_motor(dono, crate::rotas(), crate::area()).await;
+        let c = &b.casas[0];
+        let assina = async || -> bool {
+            sqlx::query_scalar(concat!("select ", assina_papel!())).fetch_one(&b.dono).await.unwrap()
+        };
+        assert!(!assina().await, "ninguém pôs certificado");
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "insert into certificados (clinica_id, id, finalidade, usuario_id, prestador, titular, documento, emissor, serie, \
+               vale_de, vale_ate, cadeia, posto_por) \
+             values ($1, $2, 'nuvem', $3, 'exemplo', 'Pessoa Exemplo', '***', 'AC Exemplo', '1', now(), now() + interval '1 year', \
+               '{}', $3)",
+        )
+        .bind(c.id)
+        .bind(id)
+        .bind(c.pessoas[&Cargo::Profissional].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+        assert!(assina().await, "só o de nuvem já basta");
+        sqlx::query("update certificados set vale_ate = now() - interval '1 day' where id = $1")
+            .bind(id)
+            .execute(&b.dono)
+            .await
+            .unwrap();
+        assert!(!assina().await, "venceu, não assina mais");
+    }
+
     #[test]
     fn manchete_como_na_tela() {
         let dia = [c("Nair Coelho", "atendimento", -5), c("Bruno Lacerda", "chegou", 40)];
-        assert_eq!(manchete(&dia, 10, AGORA, false), "Manhã no horário. Bruno já chegou.");
+        assert_eq!(manchete(&dia, &Fim::default(), 10, AGORA, false), "Manhã sem atraso. Bruno já chegou.");
         let dia = [c("Nair Coelho", "atendimento", -65)];
-        assert_eq!(manchete(&dia, 14, AGORA, false), "Dra. Marina passou 20 minutos do horário.");
+        assert_eq!(
+            manchete(&dia, &Fim::default(), 14, AGORA, false),
+            "Dra. Marina passou 20 minutos do horário."
+        );
         let esquecida = [c("Nair Coelho", "atendimento", -300), c("Bruno Lacerda", "chegou", 40)];
         assert_eq!(
-            manchete(&esquecida, 18, AGORA, false),
+            manchete(&esquecida, &Fim::default(), 18, AGORA, false),
             "O atendimento de Nair ficou aberto. Bruno já chegou."
         );
         // Quem começou agora um horário antigo está atendendo: não é esquecimento.
         let mut tarde = c("Bruno Lacerda", "atendimento", -300);
         tarde.comecou_em = Some(Hora(AGORA.0));
         assert_eq!(
-            manchete(&[tarde], 18, AGORA, false),
+            manchete(&[tarde], &Fim::default(), 18, AGORA, false),
             "Dra. Marina passou 4 horas e 15 minutos do horário."
         );
-        assert_eq!(manchete(&[], 10, AGORA, false), "Ninguém marcado para hoje.");
+        assert_eq!(manchete(&[], &Fim::default(), 10, AGORA, false), "Ninguém marcado para hoje.");
         let todos = [c("A", "finalizado", 0)];
-        assert_eq!(manchete(&todos, 18, AGORA, false), "O dia terminou. Todos foram atendidos.");
         assert_eq!(
-            manchete(&todos, 8, AGORA, false),
+            manchete(&todos, &Fim::default(), 18, AGORA, false),
+            "O dia terminou. Todos foram atendidos."
+        );
+        assert_eq!(
+            manchete(&todos, &Fim::default(), 8, AGORA, false),
             "Ninguém mais marcado por enquanto. Todos foram atendidos."
         );
         let um = [c("A", "finalizado", 0), c("B", "faltou", 0)];
-        assert_eq!(manchete(&um, 18, AGORA, false), "O dia terminou. Uma pessoa faltou.");
-        assert_eq!(manchete(&um, 18, AGORA, true), "O dia terminou. Um animal faltou.");
+        assert_eq!(manchete(&um, &Fim::default(), 18, AGORA, false), "O dia terminou. Uma pessoa faltou.");
+        assert_eq!(manchete(&um, &Fim::default(), 18, AGORA, true), "O dia terminou. Um animal faltou.");
         let sala = [c("Nina", "chegou", 5), c("Pipoca", "chegou", 40)];
-        assert_eq!(manchete(&sala, 10, AGORA, true), "Manhã no horário. Dois animais esperam.");
-        assert_eq!(manchete(&sala, 10, AGORA, false), "Manhã no horário. Duas pessoas esperam.");
+        assert_eq!(
+            manchete(&sala, &Fim::default(), 10, AGORA, true),
+            "Manhã sem atraso. Dois animais esperam."
+        );
+        assert_eq!(
+            manchete(&sala, &Fim::default(), 10, AGORA, false),
+            "Manhã sem atraso. Duas pessoas esperam."
+        );
+    }
+
+    fn aberta(ha_min: i64, profissional: &str) -> Aberta {
+        Aberta {
+            id: Uuid::now_v7(),
+            compromisso_id: None,
+            paciente: "Rosa Antunes".into(),
+            profissional: profissional.into(),
+            profissional_id: Uuid::nil(),
+            usuario_id: None,
+            comecou_em: Hora(AGORA.0 - time::Duration::minutes(ha_min)),
+            dia: None,
+        }
+    }
+
+    #[test]
+    fn nao_diz_que_acabou_com_consulta_aberta_nem_sem_cobranca() {
+        let todos = [c("A", "finalizado", 0)];
+        let cobrar = |n| {
+            let uma = SemCobranca {
+                compromisso_id: None,
+                paciente_id: Uuid::nil(),
+                paciente: "Rosa".into(),
+                tipo: "Atendimento sem horário".into(),
+                quando: AGORA,
+            };
+            vec![uma; n]
+        };
+        let diz = |dia: &[DoDia], abertas, n| {
+            manchete(dia, &Fim { abertas, sem_cobranca: cobrar(n) }, 18, AGORA, false)
+        };
+        let onze = || (0..11).map(|i| aberta(30 * i, "Dra. Marina")).collect::<Vec<_>>();
+        assert_eq!(diz(&todos, onze(), 3), "O dia terminou. 11 consultas ainda estão abertas.");
+        assert_eq!(diz(&todos, vec![aberta(5, "x")], 0), "O dia terminou. Uma consulta ainda está aberta.");
+        assert_eq!(diz(&todos, vec![], 1), "O dia terminou. Falta cobrar um atendimento.");
+        assert_eq!(diz(&todos, vec![], 0), "O dia terminou. Todos foram atendidos.");
+        assert_eq!(diz(&[], onze(), 0), "Ninguém marcado para hoje. 11 consultas ainda estão abertas.");
+        // No meio do dia, só o que ficou para trás: a de agora está acontecendo.
+        let meio = [c("Bruno", "confirmado", 40)];
+        assert_eq!(diz(&meio, vec![aberta(20, "x")], 0), "Noite sem atraso.");
+        assert_eq!(diz(&meio, vec![aberta(200, "x")], 0), "Uma consulta ainda está aberta.");
     }
 
     #[test]
     fn de_madrugada_o_dia_ainda_nao_comecou() {
         let dia = [c("Pipoca", "confirmado", 480)];
-        assert_eq!(manchete(&dia, 1, AGORA, true), "O dia ainda não começou.");
-        assert_eq!(manchete(&dia, 5, AGORA, true), "Manhã no horário.");
+        assert_eq!(manchete(&dia, &Fim::default(), 1, AGORA, true), "O dia ainda não começou.");
+        assert_eq!(manchete(&dia, &Fim::default(), 5, AGORA, true), "Manhã sem atraso.");
         let plantao = [c("Pipoca", "atendimento", 0), c("Nina", "confirmado", 480)];
-        assert_eq!(manchete(&plantao, 1, AGORA, true), "Noite no horário.");
+        assert_eq!(manchete(&plantao, &Fim::default(), 1, AGORA, true), "Noite sem atraso.");
     }
 
     #[test]

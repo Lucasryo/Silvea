@@ -49,6 +49,8 @@ pub struct Producao {
     automatica: bool,
     entrega_id: Option<Uuid>,
     senha: Option<String>,
+    /// O dinheiro voltou inteiro neste dia: não se cobra de novo sozinha.
+    devolvida_em: Option<Dia>,
     versao: i32,
 }
 
@@ -56,7 +58,7 @@ async fn le(tx: &mut Tx, id: Uuid) -> Resposta<Producao> {
     sqlx::query_as(
         "select id, profissional_id, paciente_id, procedimento_id, convenio_id, compromisso_id, lancamento_id, dia, mes, \
             valor, desconto, abatido, desconto_nome, taxa, situacao, recebido_em, explicacao, fechamento_id is not null as fechado, \
-            repasse_fixo, automatica, entrega_id, senha, versao from producao where id = $1",
+            repasse_fixo, automatica, entrega_id, senha, devolvida_em, versao from producao where id = $1",
     )
     .bind(id)
     .fetch_optional(&mut **tx)
@@ -366,6 +368,29 @@ async fn solta(tx: &mut Tx, lancamento: Uuid) -> Resposta<()> {
          where lancamento_id = $1 and (fechamento_id is null or repasse_fixo) and situacao <> 'cancelado'",
     )
     .bind(lancamento)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Os atendimentos que a própria pessoa pagou com este pagamento.
+pub async fn da_pessoa(tx: &mut Tx, raiz: Uuid) -> Resposta<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "select id from producao where lancamento_id = $1 and convenio_id is null and situacao <> 'cancelado'",
+    )
+    .bind(raiz)
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
+/// Destes, os que ficaram sem pagamento porque o dinheiro voltou inteiro: não voltam a cobrar sozinhos.
+pub async fn devolvidos(tx: &mut Tx, fuso: &str, ids: &[Uuid]) -> Resposta<()> {
+    sqlx::query(
+        "update producao set devolvida_em = (now() at time zone $2)::date \
+         where id = any($1) and lancamento_id is null and situacao = 'aguarda'",
+    )
+    .bind(ids)
+    .bind(fuso)
     .execute(&mut **tx)
     .await?;
     Ok(())

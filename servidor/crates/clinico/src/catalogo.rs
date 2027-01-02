@@ -93,6 +93,14 @@ impl Catalogo {
         self.por_substancia.contains_key(nome)
     }
 
+    /// Os nomes do catálogo que começam por esta palavra, cada um com a força dele.
+    pub fn forcas<'a>(&'a self, palavra: &'a str) -> impl Iterator<Item = &'a str> {
+        let so_ele =
+            |r: &&Remedio| r.substancias.len() < 2 || r.substancias[1..].iter().all(|s| avisos::e_familia(s));
+        let comeca = move |r: &&Remedio| r.nome_limpo.split(' ').next() == Some(palavra);
+        self.remedios.iter().filter(comeca).filter(so_ele).map(|r| r.nome.as_str())
+    }
+
     /// O que leva cada remédio do catálogo que tem mais de uma substância.
     pub fn misturas(&self) -> impl Iterator<Item = &[String]> {
         self.remedios.iter().map(|r| r.substancias.as_slice()).filter(|s| s.len() > 1)

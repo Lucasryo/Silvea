@@ -69,9 +69,11 @@ struct Papel {
     nota: Option<Uuid>,
     nota_situacao: Option<String>,
     nota_numero: Option<String>,
+    /// Paga atendimento da própria pessoa.
+    atendimento: bool,
 }
 
-/// `GET /caixa/{id}/devolver`: quanto ainda dá para devolver e o que acontece com o recibo e com a nota.
+/// `GET /caixa/{id}/devolver`: quanto ainda dá para devolver e o que acontece com o atendimento, com o recibo e com a nota.
 pub async fn antes_de_devolver(
     State(app): State<App>,
     Quem(s): Quem,
@@ -85,17 +87,26 @@ pub async fn antes_de_devolver(
     }
     let p: Papel = sqlx::query_as(
         "select r.id as recibo, r.ano || '/' || lpad(r.numero::text, 5, '0') as recibo_numero, n.id as nota, \
-                n.situacao as nota_situacao, coalesce(n.numero_nfse, n.numero::text) as nota_numero \
+                n.situacao as nota_situacao, coalesce(n.numero_nfse, n.numero::text) as nota_numero, \
+                exists (select 1 from producao o where o.lancamento_id = $2 and o.convenio_id is null and o.situacao <> 'cancelado') as atendimento \
          from (select 1) u \
          left join recibos r on r.id = recibo_deste($1) \
          left join lateral (select n.* from nota_lancamentos x join notas n on n.id = x.nota_id \
            where x.lancamento_id = $1 and x.vale limit 1) n on true",
     )
     .bind(id)
+    .bind(l.parte_de.unwrap_or(id))
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
     let mut fica = vec!["O sistema não manda o dinheiro. Devolva e registre aqui.".to_owned()];
+    if p.atendimento {
+        fica.push(
+            "Se devolver tudo, o atendimento fica como devolvido e não volta a cobrar sozinho. Para cobrar de novo, \
+             escolha ele em Receber."
+                .into(),
+        );
+    }
     if let Some(n) = &p.recibo_numero {
         fica.push(format!(
             "O recibo {n} continua valendo: ele prova que o dinheiro entrou. A devolução ganha um recibo próprio."

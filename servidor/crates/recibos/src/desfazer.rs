@@ -49,6 +49,8 @@ const ACOES: &[Acao] = &[
     Acao::nova("receita_saude", "lancou", "Marcado como lançado no Receita Saúde", Leve, BALCAO)
         .fica(&["O que foi lançado na Receita continua lá. Para tirar, cancele no aplicativo dela, em até dez dias."]),
     Acao::nova("receita_saude", "tirou", "Marca do Receita Saúde tirada", Leve, BALCAO),
+    Acao::nova("caixa", "disse_quem_atendeu", "Quem atendeu num pagamento", Leve, BALCAO)
+        .fica(&["O recibo que já saiu não muda: cancele e faça outro."]),
     Acao::nova("nota", "configurou", "Configuração da nota", Leve, &[ConfigurarFaturamento]),
 ];
 
@@ -142,6 +144,7 @@ fn da_nota(l: &Linha, n: &Nomes) -> Option<String> {
 const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/recibos", Passo(&["recibo.emitiu"])),
     ("POST", "/recibos/{id}/cancelar", Passo(&["recibo.cancelou"])),
+    ("PUT", "/pagamentos/{id}/quem-atendeu", Passo(&["caixa.disse_quem_atendeu"])),
     ("POST", "/receita-saude", Passo(&["receita_saude.lancou"])),
     ("POST", "/receita-saude/desmarcar", Passo(&["receita_saude.tirou"])),
     ("POST", "/notas", Passo(&["nota.criou"])),

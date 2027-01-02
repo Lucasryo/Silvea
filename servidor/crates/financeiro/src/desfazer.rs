@@ -164,6 +164,7 @@ const TABELAS: &[Tabela] = &[
             ("dia", "o dia no caixa", Tipo::Dia),
             ("vence_em", "o vencimento", Tipo::Dia),
             ("adiado_de", "", Tipo::Calado),
+            ("atendeu_id", "quem atendeu", Tipo::Nome),
             ("pacote_id", "", Tipo::Calado),
             ("confirmado_em", "", Tipo::Calado),
             ("confirmado_por", "", Tipo::Calado),
@@ -196,6 +197,7 @@ const TABELAS: &[Tabela] = &[
             ("fechamento_id", "", Tipo::Calado),
             ("repasse_fixo", "", Tipo::Calado),
             ("entrega_id", "", Tipo::Calado),
+            ("devolvida_em", "", Tipo::Calado),
             ("autorizacao_id", "", Tipo::Calado),
             ("senha", "a senha", Tipo::Texto),
         ],
@@ -405,6 +407,12 @@ fn do_lancamento(l: &Linha, n: &Nomes) -> Option<String> {
                 }
                 None => format!("{o_que}, {valor}, volta a ser esperado no caixa."),
             },
+        });
+    }
+    if l.mudou("atendeu_id") {
+        return Some(match n.nome(l.antes.get("atendeu_id")) {
+            Some(antes) => format!("{o_que}, {valor}, volta a ser de {antes}."),
+            None => format!("{o_que}, {valor}, volta a não dizer quem atendeu."),
         });
     }
     if l.mudou("vence_em") {

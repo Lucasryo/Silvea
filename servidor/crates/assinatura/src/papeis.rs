@@ -29,9 +29,9 @@ use unicode_normalization::{UnicodeNormalization as _, char::is_combining_mark};
 use uuid::Uuid;
 
 use crate::{
-    certificados::{Assinante, Caneta},
+    certificados::{Assinante, Caneta, Dono},
     dados::{Casa, desenha},
-    pdf,
+    nuvem, pdf,
 };
 
 /// Papel que vai sair.
@@ -76,7 +76,8 @@ fn sorteia(n: usize) -> Resposta<String> {
 /// Desenha e assina, um depois do outro. Chame fora de transação.
 ///
 /// # Errors
-/// `letra_sem_desenho` e `papel_grande` com a frase para a pessoa, ou servidor cheio.
+/// `letra_sem_desenho` e `papel_grande` com a frase para a pessoa, ou servidor cheio. Com o certificado em nuvem, também o
+/// que o prestador respondeu. Com erro, nenhum dos papéis saiu.
 pub async fn prepara(casa: &Casa, caneta: &Caneta, papeis: Vec<Rascunho>) -> Resposta<Vec<Pronto>> {
     let mut sai = Vec::with_capacity(papeis.len());
     for r in papeis {
@@ -88,19 +89,36 @@ pub async fn prepara(casa: &Casa, caneta: &Caneta, papeis: Vec<Rascunho>) -> Res
             codigo: codigo.clone(),
             segredo: segredo.clone(),
         });
-        let mut bytes = desenha(f).await?;
-        if let Some(a) = &caneta.assinante {
-            bytes = assina(bytes, a.clone(), casa.agora, r.marcas.clone()).await?;
-        }
         sai.push(Pronto {
             id: novo_id(),
             em: casa.agora,
             certificado: caneta.assinante.as_ref().map(|a| a.certificado),
             codigo,
             segredo: resume(&segredo),
-            bytes,
+            bytes: desenha(f).await?,
             rascunho: r,
         });
+    }
+    let Some(a) = &caneta.assinante else { return Ok(sai) };
+    match &a.dono {
+        Dono::Chave(_) => {
+            for p in &mut sai {
+                let bytes = std::mem::take(&mut p.bytes);
+                p.bytes = assina(bytes, a.clone(), casa.agora, p.rascunho.marcas.clone()).await?;
+            }
+        }
+        Dono::Nuvem(vez) => {
+            // Todos numa conversa só: a pessoa espera uma vez, e um que falhe não deixa os outros assinados.
+            let l = sai.iter_mut().map(|p| nuvem::Desenhado {
+                bytes: std::mem::take(&mut p.bytes),
+                codigo: p.codigo.clone(),
+                marcas: p.rascunho.marcas.clone(),
+            });
+            let assinados = nuvem::assina(vez, a, casa.agora, l.collect()).await?;
+            for (p, bytes) in sai.iter_mut().zip(assinados) {
+                p.bytes = bytes;
+            }
+        }
     }
     Ok(sai)
 }
@@ -112,14 +130,11 @@ async fn assina(
     marcas: Vec<(String, String)>,
 ) -> Resposta<Vec<u8>> {
     let faz = move || {
-        let p = pdf::Pedido {
-            chave: &a.chave,
-            cadeia: &a.cadeia,
-            titular: &a.titular,
-            em,
-            marcas: &marcas,
-            carimbo: None,
+        let Dono::Chave(chave) = &a.dono else {
+            return Err(Erro::Interno("assinatura: sem chave aqui".into()));
         };
+        let p =
+            pdf::Pedido { chave, cadeia: &a.cadeia, titular: &a.titular, em, marcas: &marcas, carimbo: None };
         pdf::assina(&bytes, &p).map_err(|e| Erro::Interno(format!("assinatura: {e}")))
     };
     tokio::task::spawn_blocking(faz).await.map_err(|e| Erro::Interno(e.to_string()))?

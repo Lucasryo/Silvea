@@ -174,7 +174,8 @@ async fn horario_marcado_depois_do_limite_nao_nasce_vencido(dono: PgPool) {
             )))
             .await
             .unwrap();
-        let rota = format!("/agenda/confirmacoes?de={}&ate={}", &dia(0, 0)[..10], &dia(5, 0)[..10]);
+        // Das 21h à meia-noite daqui, o dia de Londres já é amanhã, e o horário de daqui a pouco ainda é de hoje.
+        let rota = format!("/agenda/confirmacoes?de={}&ate={}", &dia(-1, 0)[..10], &dia(5, 0)[..10]);
         let (st, r) = p.b.pede(0, Cargo::Recepcao, "GET", &rota, None).await;
         assert_eq!(st, StatusCode::OK, "{r}");
         r["itens"][0].clone()

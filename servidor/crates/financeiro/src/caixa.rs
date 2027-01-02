@@ -5,6 +5,7 @@ use axum::{Json, extract::State, http::StatusCode};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
     banco::Tx,
+    desfazer::brl,
     erro::{Busca, Caminho, Corpo},
     novo_id,
     sessao::Quem,
@@ -502,6 +503,28 @@ pub async fn confirma_em(
     Ok(l)
 }
 
+/// O imposto que o convênio reteve é parte do pagamento dele: sozinho não sai, e a pessoa decide olhando o valor inteiro.
+async fn imposto_so_sai_junto(tx: &mut Tx, l: &Lancamento) -> Resposta<()> {
+    let inteiro: Option<(String, i64, i64)> = sqlx::query_as(
+        "select r.descricao, (select sum(x.valor)::bigint from lancamentos x where (x.id = r.id or x.parte_de = r.id) and x.situacao = 'confirmado'), \
+             r.valor from lancamentos e join lancamentos r on r.id = e.parte_de \
+         where (e.id = $1 and e.retido_em is not null or e.retido_em = $1) and e.situacao = 'confirmado' and r.situacao = 'confirmado' limit 1",
+    )
+    .bind(l.id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((descricao, inteiro, caiu)) = inteiro else { return Ok(()) };
+    Err(Erro::conflito(
+        "imposto_retido",
+        format!(
+            "Este imposto é parte do pagamento {descricao}, de {}. Para corrigir o imposto, cancele o pagamento, que entrou \
+             por {}, e registre de novo: cancelar só o imposto deixaria o saldo errado.",
+            brl(inteiro),
+            brl(caiu)
+        ),
+    ))
+}
+
 #[derive(Deserialize)]
 pub struct Cancelar {
     versao: i32,
@@ -568,6 +591,7 @@ pub async fn cancela(
             "Isto é uma devolução. Para voltar atrás, desfaça o passo dela.",
         ));
     }
+    imposto_so_sai_junto(&mut tx, &antes).await?;
     if antes.situacao == "confirmado" {
         // Conferir PIN é conta pesada: nunca com a transação aberta.
         tx.commit().await?;

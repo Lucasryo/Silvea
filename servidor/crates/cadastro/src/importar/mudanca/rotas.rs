@@ -243,6 +243,11 @@ async fn detalhe(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Value> {
     r["equipe"] = par(equipe);
     r["tipos_atendimento"] = par(atende);
     r["vista"] = vista(tx, id).await?;
+    r["parecidas"] = if r["situacao"] == "conferida" {
+        parecidas(tx, id).await?
+    } else {
+        json!({ "quantas": 0, "itens": [] })
+    };
     r["tipos"] = tipos::ORDEM
         .iter()
         .filter(|t| t.0 != "arquivos")
@@ -255,6 +260,20 @@ async fn detalhe(tx: &mut Tx, s: &Sessao, id: Uuid) -> Resposta<Value> {
         })
         .collect();
     Ok(r)
+}
+
+/// Quem pode ser a mesma pessoa de outra linha ou de uma ficha daqui. A resposta vem no `confirmar`.
+async fn parecidas(tx: &mut Tx, id: Uuid) -> Resposta<Value> {
+    Ok(sqlx::query_scalar(
+        "select jsonb_build_object('quantas', count(*), 'itens', coalesce(jsonb_agg(jsonb_build_object('parte', x.importacao_id, 'linha', x.n, \
+             'nome', x.nome, 'porque', x.porque) order by x.nome, x.n) filter (where x.k <= 200), '[]')) \
+         from (select l.importacao_id, l.n, l.dados->>'nome' as nome, l.porque, row_number() over (order by l.dados->>'nome', l.n) as k \
+               from importacoes i join importacao_linhas l on l.clinica_id = i.clinica_id and l.importacao_id = i.id \
+               where i.mudanca_id = $1 and i.tipo = 'pacientes' and l.situacao = 'nova' and l.dados ? 'parece') x",
+    )
+    .bind(id)
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 /// A clínica da pessoa se montando: os nomes dela e a primeira semana da agenda dela, do jeito que vão ficar.
@@ -771,15 +790,96 @@ pub async fn nomes(
     segue(app, &s, tx, id).await
 }
 
+#[derive(Deserialize)]
+pub struct Confirmar {
+    versao: i32,
+    outras: Option<Outras>,
+}
+/// Das parecidas, quais são outra pessoa.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Outras {
+    Linhas(Vec<LinhaDita>),
+    /// `true`: todas são outra pessoa. `false`: nenhuma.
+    Todas(bool),
+}
+#[derive(Deserialize)]
+pub struct LinhaDita {
+    parte: Uuid,
+    linha: i32,
+}
+
+/// A mesma pessoa completa a ficha da primeira, com tudo que outras listas já tinham ligado a ela. A outra ganha a própria.
+async fn responde(tx: &mut Tx, id: Uuid, outras: Option<Outras>) -> Resposta<()> {
+    let l: Vec<(Uuid, i32, Uuid, Uuid)> = sqlx::query_as(
+        "select l.importacao_id, l.n, l.de_quem, (l.dados->>'parece')::uuid from importacoes i \
+         join importacao_linhas l on l.clinica_id = i.clinica_id and l.importacao_id = i.id \
+         where i.mudanca_id = $1 and i.tipo = 'pacientes' and l.situacao = 'nova' and l.dados ? 'parece' order by i.ordem, i.id, l.n",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    if l.is_empty() {
+        return Ok(());
+    }
+    let outra: Box<dyn Fn(Uuid, i32) -> bool + Send> = match outras {
+        Some(Outras::Todas(t)) => Box::new(move |_, _| t),
+        Some(Outras::Linhas(v)) => {
+            let v: std::collections::HashSet<(Uuid, i32)> =
+                v.into_iter().map(|x| (x.parte, x.linha)).collect();
+            Box::new(move |p, n| v.contains(&(p, n)))
+        }
+        None => {
+            return Err(Erro::conflito(
+                "parecidas",
+                "Há linhas que podem ser a mesma pessoa. Diga quem é outra pessoa.",
+            ));
+        }
+    };
+    // Quem parece com quem parece com a primeira é a primeira.
+    let mut foi: HashMap<Uuid, Uuid> = HashMap::new();
+    for (parte, n, eu, parece) in &l {
+        if !outra(*parte, *n) {
+            foi.insert(*eu, foi.get(parece).copied().unwrap_or(*parece));
+        }
+    }
+    drop(outra);
+    let (de, para): (Vec<Uuid>, Vec<Uuid>) = foi.into_iter().unzip();
+    sqlx::query(
+        "update importacao_linhas l set dados = l.dados - 'parece', porque = case when l.de_quem = any($2) then 'Você disse que é a mesma pessoa.' end, \
+             situacao = case when l.de_quem = any($2) then 'completa' else l.situacao end \
+         from importacoes i where i.mudanca_id = $1 and i.tipo = 'pacientes' and l.clinica_id = i.clinica_id and l.importacao_id = i.id \
+           and l.situacao = 'nova' and l.dados ? 'parece'",
+    )
+    .bind(id)
+    .bind(&de)
+    .execute(&mut **tx)
+    .await?;
+    if de.is_empty() {
+        return Ok(());
+    }
+    for sql in [
+        "update importacao_linhas l set de_quem = x.para from importacoes i, unnest($2::uuid[], $3::uuid[]) x(de, para) \
+         where i.mudanca_id = $1 and l.clinica_id = i.clinica_id and l.importacao_id = i.id and l.de_quem = x.de",
+        "update mudanca_pessoas p set pessoa_id = x.para from unnest($2::uuid[], $3::uuid[]) x(de, para) \
+         where p.mudanca_id = $1 and p.pessoa_id = x.de \
+           and not exists (select 1 from mudanca_pessoas q where q.mudanca_id = $1 and q.chave = p.chave and q.pessoa_id = x.para)",
+    ] {
+        sqlx::query(sql).bind(id).bind(&de).bind(&para).execute(&mut **tx).await?;
+    }
+    Ok(())
+}
+
 pub async fn confirma(
     State(app): State<App>,
     Quem(s): Quem,
     Caminho(id): Caminho<Uuid>,
-    Corpo(c): Corpo<Versao>,
+    Corpo(c): Corpo<Confirmar>,
 ) -> Resposta<(StatusCode, Json<Value>)> {
     pode(&s)?;
     let mut tx = app.tx(&s).await?;
     vira(&mut tx, id, c.versao, &["conferida"], "entrando").await?;
+    responde(&mut tx, id, c.outras).await?;
     let contas: Vec<(String, i64)> = sqlx::query_as(
         "select tipo, sum(coalesce((prova#>>'{contas,nova}')::bigint, 0) + coalesce((prova#>>'{contas,completa}')::bigint, 0))::bigint \
          from importacoes where mudanca_id = $1 group by tipo",

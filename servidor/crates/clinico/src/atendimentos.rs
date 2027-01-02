@@ -11,12 +11,13 @@ use nucleo::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sqlx::types::Json as Jsonb;
 use time::{OffsetDateTime, serde::rfc3339};
 use uuid::Uuid;
 
 use crate::{
-    avisos::marca_desconhecidas,
-    catalogo, leitura,
+    avisos::{Item, marca_desconhecidas},
+    catalogo, jeito, leitura,
     papel::Registro,
     resumo::{self, Dono},
     texto::{aceita, aceita_json, tem_texto},
@@ -88,9 +89,13 @@ macro_rules! tela {
 }
 
 impl Atendimento {
-    /// A alergia que a Silvea não reconhece volta marcada, para a tela pedir que a pessoa confira.
-    async fn olha_alergias(&mut self, app: &App, s: &Sessao) -> Resposta<()> {
+    /// A alergia que a Silvea não reconhece volta marcada, para a tela pedir que a pessoa confira. A receita
+    /// leva a frase do papel.
+    async fn arruma(&mut self, app: &App, s: &Sessao) -> Resposta<()> {
         marca_desconhecidas(&mut self.alergias, &*catalogo::do_banco(app, s).await?);
+        for r in self.receitas.as_array_mut().into_iter().flatten().filter(|r| r["cuidado"] != true) {
+            crate::papel::frases_de(&mut r["itens"], false);
+        }
         Ok(())
     }
 }
@@ -114,7 +119,7 @@ pub async fn le(
             .await?
             .ok_or(Erro::NaoEncontrado)?;
     leitura.fecha(tx).await?;
-    a.olha_alergias(&app, &s).await?;
+    a.arruma(&app, &s).await?;
     Ok(Json(a))
 }
 
@@ -177,7 +182,7 @@ pub async fn abre(
         _ => return Err(Erro::invalido("pedido_invalido", "Diga o horário ou o paciente.")),
     };
     tx.commit().await?;
-    a.olha_alergias(&app, &s).await?;
+    a.arruma(&app, &s).await?;
     Ok((if abriu { StatusCode::CREATED } else { StatusCode::OK }, Json(a)))
 }
 
@@ -448,7 +453,7 @@ pub async fn rascunho(
 }
 
 fn encerrado() -> Erro {
-    Erro::conflito("encerrado", "Este atendimento já foi encerrado. Para corrigir, escreva um adendo.")
+    Erro::conflito("encerrado", "Este atendimento já foi encerrado. Para corrigir, escreva um complemento.")
 }
 
 #[derive(Deserialize)]
@@ -457,6 +462,9 @@ pub struct Encerramento {
     pin: String,
     /// O que foi feito, quando a consulta começou sem horário marcado.
     tipo_id: Option<Uuid>,
+    /// Viu que a receita já assinada diz outra coisa que o texto de agora, e ela vale assim.
+    #[serde(default)]
+    receitas_vistas: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -649,7 +657,13 @@ async fn horario_da_consulta(
 }
 
 /// O que se vai fechar, travado, com tudo o que precisa estar certo para isso.
-async fn fechando(tx: &mut Tx, id: Uuid, profissional: Uuid, versao: i32) -> Resposta<Fechando> {
+async fn fechando(
+    tx: &mut Tx,
+    id: Uuid,
+    profissional: Uuid,
+    versao: i32,
+    vistas: bool,
+) -> Resposta<Fechando> {
     let a = sqlx::query_as::<_, Fechando>(
         "select paciente_id, profissional_id, compromisso_id, situacao, texto, marcas, exame, ajuda_ia, ajuda_ia_contada_em, versao, now() as agora \
          from atendimentos where id = $1 for update",
@@ -670,7 +684,26 @@ async fn fechando(tx: &mut Tx, id: Uuid, profissional: Uuid, versao: i32) -> Res
     if !tem_texto(&a.texto) {
         return Err(Erro::invalido("falta_evolucao", "Escreva a evolução antes de encerrar."));
     }
+    receitas_do_texto(tx, id, &a.texto, vistas).await?;
     Ok(a)
+}
+
+/// O texto que se vai trancar e a receita que saiu dele dizem a mesma coisa? Rascunho que mudou não deixa encerrar. A
+/// assinada não muda mais: encerra quem viu as duas frases e disse que ela vale assim (`vistas`), ou cancela.
+async fn receitas_do_texto(tx: &mut Tx, id: Uuid, texto: &str, vistas: bool) -> Resposta<()> {
+    let receitas: Vec<(String, Jsonb<Vec<Item>>)> = sqlx::query_as(
+        "select situacao, itens from receitas where atendimento_id = $1 and situacao <> 'cancelada' and not cuidado",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    for (situacao, itens) in receitas {
+        if let Some(n) = jeito::soltos(&itens, texto).first().filter(|_| !(vistas && situacao == "assinada"))
+        {
+            return Err(jeito::solta(&itens[*n].nome));
+        }
+    }
+    Ok(())
 }
 
 pub async fn encerra(
@@ -687,7 +720,7 @@ pub async fn encerra(
     let mut pronto = None;
     if caneta.digital() {
         let mut tx = app.tx(&s).await?;
-        let a = fechando(&mut tx, id, profissional, e.versao).await?;
+        let a = fechando(&mut tx, id, profissional, e.versao, e.receitas_vistas).await?;
         let registro = Registro::busca(&mut tx, &app, &s, id, false).await?;
         tx.commit().await?;
         let (casa, rascunho) = registro.rascunho(id, &caneta);
@@ -702,7 +735,7 @@ pub async fn encerra(
         }
     }
     let mut tx = app.tx(&s).await?;
-    let mut a = fechando(&mut tx, id, profissional, e.versao).await?;
+    let mut a = fechando(&mut tx, id, profissional, e.versao, e.receitas_vistas).await?;
     if let Some((antes, quando, _)) = &pronto {
         if !a.mesmo_texto(antes) {
             return Err(Erro::VersaoAntiga);
@@ -784,7 +817,7 @@ pub async fn adendo(
     s.exige_profissional()?;
     let texto = aceita(e.texto, 10_000)?.trim().to_owned();
     if texto.is_empty() {
-        return Err(Erro::invalido("pedido_invalido", "Escreva o adendo."));
+        return Err(Erro::invalido("pedido_invalido", "Escreva o complemento."));
     }
     app.exige_pin(&s, &e.pin).await?;
     let novo = e.id.unwrap_or_else(novo_id);

@@ -71,18 +71,30 @@ pub fn tamanho(cadeia: &[Vec<u8>], carimbo: bool) -> usize {
     cadeia.iter().map(Vec::len).sum::<usize>() + 2048 + if carimbo { 12_000 } else { 0 }
 }
 
-/// Assina o resumo do que está coberto no PDF. `chave` em PKCS#8; `cadeia` do titular até a raiz.
-pub fn assina(
+/// O que se assina e o que espera a assinatura. É aqui que o papel se separa da chave: a dona dela pode estar longe, e
+/// para lá vai só [`Aberta::resumo`].
+pub struct Aberta<'a> {
+    cadeia: &'a [Vec<u8>],
+    /// O conjunto inteiro, em DER, com a etiqueta de SET.
+    atributos: Vec<u8>,
+    emissor: Vec<u8>,
+    serie: Vec<u8>,
+}
+
+/// Monta os atributos para o resumo do que está coberto no PDF. `cadeia` do titular até a raiz.
+///
+/// # Errors
+/// Certificado que não se lê.
+pub fn prepara<'a>(
     resumo: &[u8; 32],
-    chave: &[u8],
-    cadeia: &[Vec<u8>],
-    carimbo: Option<&dyn Carimbo>,
-) -> Result<Vec<u8>, String> {
+    cadeia: &'a [Vec<u8>],
+    com_carimbo: bool,
+) -> Result<Aberta<'a>, String> {
     let folha = cadeia.first().ok_or("cadeia vazia")?;
     let (_, c) = X509Certificate::from_der(folha).map_err(|e| format!("certificado: {e}"))?;
     let emissor = c.issuer().as_raw();
     let serie = no(der::INTEIRO, &[c.tbs_certificate.raw_serial()]);
-    let p = if carimbo.is_some() { AD_RT } else { AD_RB };
+    let p = if com_carimbo { AD_RT } else { AD_RB };
 
     let essa = sequencia(&[
         &no(BYTES, &[&Sha256::digest(folha)]),
@@ -100,48 +112,78 @@ pub fn assina(
         atributo(POLITICA, politica),
     ]);
 
+    Ok(Aberta { cadeia, atributos, emissor: emissor.to_vec(), serie })
+}
+
+/// Assina com a chave que está aqui, em PKCS#8.
+///
+/// # Errors
+/// Chave que não assina.
+pub fn com_a_chave(chave: &[u8], dados: &[u8]) -> Result<Vec<u8>, String> {
     let par = RsaKeyPair::from_pkcs8(chave).map_err(|e| format!("chave: {e}"))?;
     let mut assinatura = vec![0; par.public().modulus_len()];
-    par.sign(&RSA_PKCS1_SHA256, &SystemRandom::new(), &atributos, &mut assinatura).map_err(|_| "assinar")?;
+    par.sign(&RSA_PKCS1_SHA256, &SystemRandom::new(), dados, &mut assinatura).map_err(|_| "assinar")?;
+    Ok(assinatura)
+}
 
-    // Assina-se o conjunto como SET; dentro da mensagem ele vai com a etiqueta [0].
-    let mut com_etiqueta = atributos;
-    if let Some(e) = com_etiqueta.first_mut() {
-        *e = 0xa0;
+impl Aberta<'_> {
+    /// O que se assina, inteiro.
+    #[must_use]
+    pub fn dados(&self) -> &[u8] {
+        &self.atributos
     }
-    let soltos = match carimbo {
-        Some(c) => {
-            let t = c.carimba(&Sha256::digest(&assinatura).into())?;
-            no(0xa1, &[&atributo(CARIMBO, t)])
+
+    /// O SHA-256 do que se assina: nada do papel se tira dele.
+    #[must_use]
+    pub fn resumo(&self) -> [u8; 32] {
+        Sha256::digest(&self.atributos).into()
+    }
+
+    /// Fecha a mensagem com a assinatura crua, PKCS#1 v1.5 sobre o [`Self::resumo`].
+    ///
+    /// # Errors
+    /// Quando o carimbo não veio.
+    pub fn fecha(self, assinatura: &[u8], carimbo: Option<&dyn Carimbo>) -> Result<Vec<u8>, String> {
+        let Self { cadeia, atributos, emissor, serie } = self;
+        // Assina-se o conjunto como SET; dentro da mensagem ele vai com a etiqueta [0].
+        let mut com_etiqueta = atributos;
+        if let Some(e) = com_etiqueta.first_mut() {
+            *e = 0xa0;
         }
-        None => vec![],
-    };
-    let quem = sequencia(&[
-        &no(der::INTEIRO, &[&[1]]),
-        &sequencia(&[emissor, &serie]),
-        &sha256(),
-        &com_etiqueta,
-        &sequencia(&[&oid(RSA_SHA256), &no(0x05, &[])]),
-        &no(BYTES, &[&assinatura]),
-        &soltos,
-    ]);
-    // Os certificados também são um conjunto: a ordem é a do DER.
-    let mut certificados = cadeia.to_vec();
-    certificados.sort_unstable();
-    let certificados = no(0xa0, &certificados.iter().map(Vec::as_slice).collect::<Vec<_>>());
-    Ok(sequencia(&[
-        &oid(ASSINADOS),
-        &no(
-            0xa0,
-            &[&sequencia(&[
-                &no(der::INTEIRO, &[&[1]]),
-                &conjunto(vec![sha256()]),
-                &sequencia(&[&oid(DADOS)]),
-                &certificados,
-                &conjunto(vec![quem]),
-            ])],
-        ),
-    ]))
+        let soltos = match carimbo {
+            Some(c) => {
+                let t = c.carimba(&Sha256::digest(assinatura).into())?;
+                no(0xa1, &[&atributo(CARIMBO, t)])
+            }
+            None => vec![],
+        };
+        let quem = sequencia(&[
+            &no(der::INTEIRO, &[&[1]]),
+            &sequencia(&[&emissor, &serie]),
+            &sha256(),
+            &com_etiqueta,
+            &sequencia(&[&oid(RSA_SHA256), &no(0x05, &[])]),
+            &no(BYTES, &[assinatura]),
+            &soltos,
+        ]);
+        // Os certificados também são um conjunto: a ordem é a do DER.
+        let mut certificados = cadeia.to_vec();
+        certificados.sort_unstable();
+        let certificados = no(0xa0, &certificados.iter().map(Vec::as_slice).collect::<Vec<_>>());
+        Ok(sequencia(&[
+            &oid(ASSINADOS),
+            &no(
+                0xa0,
+                &[&sequencia(&[
+                    &no(der::INTEIRO, &[&[1]]),
+                    &conjunto(vec![sha256()]),
+                    &sequencia(&[&oid(DADOS)]),
+                    &certificados,
+                    &conjunto(vec![quem]),
+                ])],
+            ),
+        ]))
+    }
 }
 
 /// Confere uma assinatura feita aqui: o resumo bate, o certificado é o que ela diz e a conta fecha. Devolve o

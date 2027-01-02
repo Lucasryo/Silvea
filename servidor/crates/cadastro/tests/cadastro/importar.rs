@@ -63,7 +63,7 @@ async fn pacientes_do_arquivo_ate_desfazer(dono: PgPool) {
         ;1;;;;\n\
         Bia Lima;123;03/04/1990;11 90000-0002;Rua B;2\n\
         bia lima;;03/04/1990;;;\n\
-        Caio Reis;52998224725;;;;\n";
+        Ana S.;52998224725;;;;\n";
     let v = envia(&b, "pacientes", csv).await;
     let mapa: Vec<Option<&str>> =
         v["colunas"].as_array().unwrap().iter().map(|c| c["campo"].as_str()).collect();
@@ -102,14 +102,14 @@ async fn pacientes_do_arquivo_ate_desfazer(dono: PgPool) {
         linhas(&b, &v, "repete").await,
         [
             (3, "Já existe ficha com este CPF: Nair Coelho.".to_owned()),
-            (6, "Repete a linha 5.".into()),
-            (7, "Repete a linha 2.".into())
+            (6, "Repete a linha 5. O que ela tem a mais vai junto.".into()),
+            (7, "Repete a linha 2. O que ela tem a mais vai junto.".into())
         ]
     );
     assert_eq!(linhas(&b, &v, "erro").await, [(4, "Falta nome.".to_owned())]);
     assert_eq!(
         linhas(&b, &v, "nova").await[1],
-        (5, "Este CPF não existe. Confira os números. Ficou em branco.".to_owned())
+        (5, "Este CPF não existe. Confira os números. Ficou na ficha como estava, fora do campo.".to_owned())
     );
 
     let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
@@ -581,8 +581,10 @@ async fn mesmo_nome_pergunta_e_o_que_ficou_de_fora_volta_num_arquivo(dono: PgPoo
     );
     // A da linha 5 é outra pessoa. A da linha 2 é a mesma.
     let v = passo(&b, &v, "confirmar", json!({ "outras": [5] }), "pronta").await;
-    assert_eq!((&v["contas"]["entrou"], &v["contas"]["repete"]), (&json!(3), &json!(1)), "{v}");
+    assert_eq!((&v["contas"]["entrou"], &v["contas"]["completou"]), (&json!(3), &json!(1)), "{v}");
     assert_eq!(conta(&b, "select count(*) from pacientes where nome ilike 'ana souza'").await, 2);
+    // A ficha que já existia ganhou o recado que não tinha.
+    assert_eq!(conta(&b, "select count(*) from pacientes_ficha where observacao = 'primeira'").await, 1);
 
     let (st, h, t) = b.pede_arquivo(0, G, "GET", &format!("{rota}/fora"), vec![]).await;
     assert_eq!(st, S::OK);
@@ -590,14 +592,13 @@ async fn mesmo_nome_pergunta_e_o_que_ficou_de_fora_volta_num_arquivo(dono: PgPoo
     assert_eq!(
         String::from_utf8(t.clone()).unwrap(),
         "\u{feff}Nome;Nascimento;Celular;Obs;Linha no arquivo;Por que ficou de fora\r\n\
-         Ana Souza;;;primeira;2;Você disse que é a mesma pessoa da ficha que já existe.\r\n\
          ;01/01/1990;+55 11 90000-0005;\"sem nome; com ponto e vírgula\";6;Falta nome.\r\n"
     );
     // Consertado, o mesmo arquivo volta a entrar: as duas colunas do fim não atrapalham.
     let certo = String::from_utf8(t).unwrap().replace("\n;01/01/1990", "\nRosa Dias;01/01/1990");
     let v = envia(&b, "pacientes", &certo).await;
     let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
-    assert_eq!((&v["contas"]["nova"], &v["contas"]["mesmo_nome"]), (&json!(2), &json!(1)), "{v}");
+    assert_eq!((&v["contas"]["nova"], &v["contas"]["mesmo_nome"]), (&json!(1), &json!(0)), "{v}");
 
     assert_eq!(b.pede(1, G, "GET", &format!("{rota}/fora"), None).await.0, S::NOT_FOUND);
     for cargo in [R, P, E, F] {
@@ -605,17 +606,17 @@ async fn mesmo_nome_pergunta_e_o_que_ficou_de_fora_volta_num_arquivo(dono: PgPoo
     }
 }
 
-/// A planilha do primeiro dia traz a alergia para a ficha, e nenhuma coluna de saúde ou de convênio some calada.
+/// A planilha do primeiro dia traz a alergia para a ficha, e nenhuma coluna some nem se inverte.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn alergia_da_planilha_entra_na_ficha_e_coluna_importante_nao_some(dono: PgPool) {
     let b = banca(dono).await;
     let longo = "Losartana 50 mg de manhã. ".repeat(60);
     let csv = format!(
-        "Nome;Alergias;Medicamentos em uso;Alergia antiga;Time\n\
-         Ana Souza;Penicilina, dipirona;{longo};Látex;Azul\n\
-         Bia Lima;;;;\n\
-         Caio Reis;Nega alergias;nenhum;;\n\
-         Ana Souza;Iodo;;;\n"
+        "Nome;Nascimento;Alergias;Medicamentos em uso;Alergia antiga;Não pode tomar;Time;Obs\n\
+         Ana Souza;01/02/1980;Penicilina, dipirona;{longo};Látex;AAS;Azul;Prefere manhã\n\
+         Bia Lima;;;;;;;Alérgica a iodo\n\
+         Caio Reis;;Nega alergias;nenhum;;;;\n\
+         Ana Souza;01/02/1980;Iodo;;;;;\n"
     );
     let v = envia(&b, "pacientes", &csv).await;
     let achadas: Vec<(Option<&str>, Option<&str>)> = v["colunas"]
@@ -628,32 +629,27 @@ async fn alergia_da_planilha_entra_na_ficha_e_coluna_importante_nao_some(dono: P
         achadas,
         [
             (Some("nome"), None),
+            (Some("nascimento"), None),
             (Some("alergias"), Some("alergia")),
             (Some("remedios"), Some("remedio")),
+            (Some("alergias"), Some("alergia")),
             (None, Some("alergia")),
-            (None, None)
+            (None, None),
+            (Some("observacao"), Some("alergia")),
         ]
     );
     let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
-    assert_eq!(v["com_alergia"], 2, "{v}");
-    let rota = format!("/importacoes/{}/confirmar", v["id"].as_str().unwrap());
-    assert_eq!(
-        erro(&b, G, "POST", &rota, Some(json!({ "versao": v["versao"], "outras": true }))).await,
-        (S::CONFLICT, "coluna_sem_resposta".into())
-    );
-    assert_eq!(conta(&b, "select count(*) from alergias where trazida_de is not null").await, 0);
-    // A segunda coluna de alergia se junta à primeira. Nos outros campos, duas colunas são recusadas.
-    let duas = json!({ "versao": v["versao"], "colunas": ["nome", "nome", "remedios", "alergias", null] });
+    assert_eq!((&v["com_alergia"], &v["contas"]["repete"]), (&json!(2), &json!(1)), "{v}");
+    // Nos outros campos, duas colunas são recusadas.
+    let duas = json!({ "versao": v["versao"], "colunas": ["nome", "nome", "alergias", "remedios", "alergias", null, null, null] });
     let conferir = format!("/importacoes/{}/conferir", v["id"].as_str().unwrap());
     assert_eq!(erro(&b, G, "POST", &conferir, Some(duas)).await.1, "coluna_repetida");
-    let junta = json!({ "colunas": ["nome", "alergias", "remedios", "alergias", null] });
-    let v = passo(&b, &v, "conferir", junta, "conferida").await;
-    let v = passo(&b, &v, "confirmar", json!({ "outras": true }), "pronta").await;
-    assert_eq!((&v["contas"]["entrou"], &v["com_alergia"]), (&json!(4), &json!(2)), "{v}");
+    let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    assert_eq!((&v["contas"]["entrou"], &v["com_alergia"]), (&json!(3), &json!(2)), "{v}");
 
-    let l: Vec<(String, String, bool)> = sqlx::query_as(
-        "select p.nome, a.substancia, a.conferida_em is null from alergias a join pacientes p on p.id = a.paciente_id \
-         where a.trazida_de is not null order by a.substancia collate \"C\"",
+    let l: Vec<(String, String, bool, bool)> = sqlx::query_as(
+        "select p.nome, a.substancia, a.conferida_em is null, coalesce(a.reacao, '') like 'Pode ser alergia, confira.%' \
+         from alergias a join pacientes p on p.id = a.paciente_id where a.trazida_de is not null order by p.nome, a.substancia collate \"C\"",
     )
     .fetch_all(&b.dono)
     .await
@@ -661,22 +657,33 @@ async fn alergia_da_planilha_entra_na_ficha_e_coluna_importante_nao_some(dono: P
     assert_eq!(
         l,
         [
-            ("Ana Souza", "Iodo"),
-            ("Ana Souza", "Látex"),
-            ("Ana Souza", "Penicilina"),
-            ("Ana Souza", "dipirona")
+            ("Ana Souza", "AAS", true),
+            ("Ana Souza", "Iodo", false),
+            ("Ana Souza", "Látex", false),
+            ("Ana Souza", "Penicilina", false),
+            ("Ana Souza", "dipirona", false),
+            ("Bia Lima", "iodo", true),
         ]
-        .map(|(p, a)| (p.to_owned(), a.to_owned(), true))
+        .map(|(p, a, talvez)| (p.to_owned(), a.to_owned(), true, talvez))
     );
-    // O remédio em uso entra inteiro, e a negação fica escrita para alguém conferir.
-    let t: Vec<(String, String)> = sqlx::query_as(
-        "select p.nome, t.texto from trazidos t join pacientes p on p.id = t.paciente_id order by 1, 2",
+    let t: Vec<(String, String, String)> = sqlx::query_as(
+        "select p.nome, t.tipo, t.texto from trazidos t join pacientes p on p.id = t.paciente_id order by 1, 2",
     )
     .fetch_all(&b.dono)
     .await
     .unwrap();
-    assert!(t.iter().any(|(p, x)| p == "Ana Souza" && x.trim() == longo.trim()), "{t:?}");
-    assert!(t.iter().any(|(p, x)| p == "Caio Reis" && x.contains("Nega alergias")), "{t:?}");
+    let tem = |p: &str, tipo: &str, x: &str| t.iter().any(|t| t.0 == p && t.1 == tipo && t.2.contains(x));
+    assert!(
+        tem("Ana Souza", "remedio", longo.trim()) && tem("Ana Souza", "anotacao", "Não pode tomar: AAS"),
+        "{t:?}"
+    );
+    assert!(
+        tem("Ana Souza", "cadastro", "Time: Azul") && tem("Caio Reis", "anotacao", "Nega alergias"),
+        "{t:?}"
+    );
+    // O recado que fala de alergia não fica no balcão.
+    assert!(tem("Bia Lima", "anotacao", "Obs: Alérgica a iodo"), "{t:?}");
+    assert_eq!(conta(&b, "select count(*) from pacientes_ficha where observacao is not null").await, 1);
     // Célula vazia e "nega" não viram resposta: ninguém perguntou ainda.
     assert_eq!(conta(&b, "select count(*) from pacientes where alergia_perguntada_em is not null").await, 0);
 
@@ -684,4 +691,63 @@ async fn alergia_da_planilha_entra_na_ficha_e_coluna_importante_nao_some(dono: P
     passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "lista errada" }), "desfeita").await;
     assert_eq!(conta(&b, "select count(*) from alergias where trazida_de is not null").await, 0);
     assert_eq!(conta(&b, "select count(*) from trazidos").await, 0);
+}
+
+/// A linha que pode ser a mesma pessoa de outra pergunta antes, e a resposta vale: a mesma soma, a outra ganha ficha. O CPF
+/// da mãe na linha do filho não apaga o filho.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn linha_parecida_pergunta_antes(dono: PgPool) {
+    let b = banca(dono).await;
+    let csv = "Nome;CPF;Nascimento;Celular;Alergia\n\
+        Ana Souza;529.982.247-25;01/02/1980;(92) 99123-0001;\n\
+        Téo Souza;529.982.247-25;;;\n\
+        Bia Lima;;;(92) 99123-0002;\n\
+        Bia Lima;;;;dipirona\n\
+        Caio Reis;;;(92) 99123-0003;\n\
+        Caio R. Filho;;;92 99123 0003;iodo\n\
+        Davi Dias;;01/01/1970;;\n\
+        Davi Dias;;02/02/1999;;\n\
+        Lia Souza;529.982.247-25;03/04/2019;;\n";
+    let v = envia(&b, "pacientes", csv).await;
+    let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
+    let nova = linhas(&b, &v, "nova").await;
+    assert_eq!((&v["contas"]["nova"], &v["contas"]["mesmo_nome"]), (&json!(9), &json!(3)), "{nova:?}");
+    assert_eq!(nova[1].1, "Tem o mesmo CPF da linha 2, com outro nome.");
+    assert_eq!(nova[3].1, "Tem o mesmo nome da linha 4.");
+    assert_eq!(nova[5].1, "Tem o mesmo telefone e o mesmo primeiro nome da linha 6.");
+    let rota = format!("/importacoes/{}/confirmar", v["id"].as_str().unwrap());
+    assert_eq!(erro(&b, G, "POST", &rota, Some(json!({ "versao": v["versao"] }))).await.1, "mesmo_nome");
+    assert!(
+        nova[8].1.starts_with("O CPF é também de outra pessoa."),
+        "o nascimento já diz que são duas: {nova:?}"
+    );
+    // O filho é outra pessoa, a Bia é a mesma, e o Caio Filho é outro.
+    let v = passo(&b, &v, "confirmar", json!({ "outras": [3, 7] }), "pronta").await;
+    assert_eq!((&v["contas"]["entrou"], &v["contas"]["repete"]), (&json!(8), &json!(1)), "{v}");
+    assert_eq!(conta(&b, "select count(*) from alergias a join pacientes p on p.id = a.paciente_id where p.nome = 'Bia Lima' and a.substancia = 'dipirona'").await, 1);
+    assert_eq!(
+        conta(&b, "select count(*) from pacientes where nome in ('Téo Souza', 'Lia Souza') and cpf is null")
+            .await,
+        2
+    );
+    assert_eq!(
+        conta(&b, "select count(*) from trazidos where texto like '%529%'").await,
+        2,
+        "o número não some"
+    );
+
+    // A aba só de alergias, mandada depois, chega às fichas que já existem, e desfazer tira só ela.
+    let v = envia(&b, "pacientes", "Nome;CPF;Alergia;Celular\nAna Souza;52998224725;látex;(92) 99999-8888\n")
+        .await;
+    let v = passo(&b, &v, "conferir", json!({}), "conferida").await;
+    assert_eq!((&v["contas"]["completa"], &v["com_alergia"]), (&json!(1), &json!(1)), "{v}");
+    let v = passo(&b, &v, "confirmar", json!({}), "pronta").await;
+    assert_eq!(v["contas"]["completou"], 1, "{v}");
+    assert_eq!(conta(&b, "select count(*) from alergias where substancia = 'látex'").await, 1);
+    // O telefone de antes fica, e o novo fica escrito.
+    assert_eq!(conta(&b, "select count(*) from pacientes where telefone = '(92) 99123-0001'").await, 1);
+    assert_eq!(conta(&b, "select count(*) from trazidos where texto like '%99999-8888%'").await, 1);
+    passo(&b, &v, "desfazer", json!({ "pin": PIN, "motivo": "lista errada" }), "desfeita").await;
+    assert_eq!(conta(&b, "select count(*) from alergias where substancia = 'látex'").await, 0);
+    assert_eq!(conta(&b, "select count(*) from pacientes where nome = 'Ana Souza'").await, 1);
 }

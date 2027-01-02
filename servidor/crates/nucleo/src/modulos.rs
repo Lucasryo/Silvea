@@ -183,6 +183,7 @@ pub const MODULOS: &[Modulo] = &[
     m("seguro", "tela_discreta", "Tela discreta", "Um toque esconde os nomes quando alguém chega no balcão.", Desligado, None),
     m("seguro", "levar_dados", "Levar os dados", "A clínica baixa tudo o que é dela, quando quiser.", Ligado, None),
     m("seguro", "acesso_estranho", "Acesso fora do comum", "Prontuário aberto sem consulta vira pergunta, não acusação.", Teste, None),
+    m("seguro", "certificado_nuvem", "Certificado em nuvem", "Quem assina autoriza no celular uma vez, pelo tempo que escolher, e cada papel sai assinado só com o PIN.", Desligado, None),
     m("seguro", "assinar_lote", "Assinar em lote", "Confira a lista e assine tudo de uma vez.", Ligado, None),
     m("seguro", "api", "Ligações", "Chaves, avisos e calendário para outros sistemas, com o registro de tudo que saiu.", Desligado, None),
     m("seguro", "ia_ligada", "Ligar uma IA", "Claude, ChatGPT ou outra conversa com a agenda, e o que ela quer mudar espera uma pessoa.", Desligado, Some("api")),

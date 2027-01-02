@@ -10,7 +10,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{
-    aumento, cupons,
+    aumento, avisa, cupons, devolve,
     fornecedor::{Como, Fatura, Foto, Situacao, SituacaoDaFatura},
 };
 use crate::{
@@ -403,7 +403,8 @@ pub async fn aplica(
         // Valeu, ou não cabia mais: a marca já foi lida.
         (a.leitura_em, a.leitura_aviso) = (None, None);
     }
-    faturas(&mut tx, clinica, foto).await?;
+    let voltou = faturas(&mut tx, clinica, foto).await?;
+    conta_a_quem_paga(&mut tx, clinica, &g.a, &a, foto, &voltou).await?;
     grava(&mut tx, clinica, &a, a != g.a, perguntada_em).await?;
     let dado = if comecou { prometido(&mut tx, clinica).await? } else { None };
     // Desconto que alguém da Silvea deu já está no contrato. O do cupom entra agora, com o código como motivo.
@@ -632,45 +633,126 @@ fn mes_dela(f: &Fatura, todas: &[&Fatura]) -> Date {
     de.replace_day(1).unwrap_or(de)
 }
 
-/// Guarda cada fatura e leva o que entrou para as contas do painel. O dinheiro que voltou para a clínica sai de lá.
-async fn faturas(tx: &mut Tx, clinica: Uuid, foto: &Foto) -> Resposta<()> {
+/// O dinheiro que voltou desde a última vez: quanto, e de que faturas, com o total de cada uma.
+#[derive(Default)]
+struct Voltou {
+    valor: i64,
+    de: String,
+}
+
+/// O que mudou e quem paga precisa saber mesmo sem abrir o sistema.
+async fn conta_a_quem_paga(
+    tx: &mut Tx,
+    clinica: Uuid,
+    antes: &Assinatura,
+    agora: &Assinatura,
+    foto: &Foto,
+    voltou: &Voltou,
+) -> Resposta<()> {
+    let virou = |s: Situacao| agora.situacao == s.nome() && antes.situacao != s.nome();
+    if antes.leitura_em.is_some() && agora.leitura_em.is_none() {
+        avisa::nao_vai_mais(tx, clinica).await?;
+    }
+    // Quem contestou no banco sabe o que fez, e a carta de cartão recusado diria outra coisa.
+    if virou(Situacao::Atrasada) && !foto.faturas.iter().any(|f| f.situacao == SituacaoDaFatura::Contestada) {
+        avisa::recusada(tx, clinica, agora.atrasada_desde, agora.valor).await?;
+    }
+    let acabou = virou(Situacao::Cancelada) && antes.situacao != Situacao::Espera.nome();
+    // Recebeu tudo de volta, e a cobrança já para na próxima linha: a carta da devolução conta as duas coisas.
+    let tudo = devolve::recebeu_tudo(foto);
+    if voltou.valor > 0 {
+        let parou = tudo || agora.situacao == Situacao::Cancelada.nome();
+        return avisa::devolvido(tx, clinica, &voltou.de, voltou.valor, parou).await;
+    }
+    if !acabou || tudo {
+        return Ok(());
+    }
+    // Parou para devolver: uma carta só, a da devolução. Encerrada, quem encerra fala com a clínica.
+    let outra_carta: bool = sqlx::query_scalar(
+        "select exists (select from assinatura_devolucoes d where d.clinica_id = $1 and d.situacao <> 'feita' \
+             and coalesce(d.mudou_em, d.pedida_em) > now() - interval '1 hour') \
+           or exists (select from contratos k where k.clinica_id = $1 and k.situacao = 'encerrada')",
+    )
+    .bind(clinica)
+    .fetch_one(&mut **tx)
+    .await?;
+    if outra_carta { Ok(()) } else { avisa::acabou(tx, clinica, &foto.fora).await }
+}
+
+#[derive(FromRow)]
+struct DeAntes {
+    fora: String,
+    situacao: String,
+    de: Date,
+    valor: i64,
+    devolvido: Option<i64>,
+}
+impl DeAntes {
+    /// Quanto já se sabia que tinha voltado.
+    fn voltou(&self) -> i64 {
+        if self.situacao == SituacaoDaFatura::Devolvida.nome() {
+            self.valor
+        } else {
+            self.devolvido.unwrap_or(0)
+        }
+    }
+}
+
+/// Guarda cada fatura e leva o que entrou para as contas do painel. O dinheiro que voltou para a clínica sai de lá, inteiro ou
+/// em parte.
+async fn faturas(tx: &mut Tx, clinica: Uuid, foto: &Foto) -> Resposta<Voltou> {
     // A de valor zero é só o fornecedor abrindo o teste.
     let mut l: Vec<&Fatura> = foto.faturas.iter().filter(|f| f.valor > 0 && cabe(&f.fora, 3, 200)).collect();
     // Primeiro a mensalidade, depois o que a acerta.
     l.sort_by_key(|f| (f.acerto, f.de));
     // As da assinatura de antes também: quem cancela e assina de novo no mesmo mês paga duas vezes nele.
-    let guardadas: Vec<(String, String, Date)> =
-        sqlx::query_as("select fora, situacao, de from assinatura_faturas where clinica_id = $1")
-            .bind(clinica)
-            .fetch_all(&mut **tx)
-            .await?;
+    let guardadas: Vec<DeAntes> = sqlx::query_as(
+        "select fora, situacao, de, valor, devolvido from assinatura_faturas where clinica_id = $1",
+    )
+    .bind(clinica)
+    .fetch_all(&mut **tx)
+    .await?;
     let paga = SituacaoDaFatura::Paga;
     // Em que meses já entrou, e de quais já voltou, dinheiro por aqui: o resto é alguém anotando à mão.
     let (mut entrou, mut voltou) = (HashSet::new(), HashSet::new());
-    for (fora, situacao, de) in &guardadas {
+    for DeAntes { fora, situacao, de, .. } in &guardadas {
         let mes =
             l.iter().find(|f| f.fora == *fora).map_or(*de, |f| mes_dela(f, &l)).replace_day(1).unwrap_or(*de);
-        if situacao == paga.nome() {
+        if *situacao == paga.nome() {
             entrou.insert(mes);
-        } else if situacao == SituacaoDaFatura::Devolvida.nome() {
+        } else if *situacao == SituacaoDaFatura::Devolvida.nome() {
             voltou.insert(mes);
         }
     }
-    let antes: HashMap<&str, &str> = guardadas.iter().map(|g| (g.0.as_str(), g.1.as_str())).collect();
+    let antes: HashMap<&str, &DeAntes> = guardadas.iter().map(|g| (g.fora.as_str(), g)).collect();
+    let mut contou = Voltou::default();
     for f in &l {
-        let ja = antes.get(f.fora.as_str()).is_some_and(|s| *s == paga.nome());
+        let dela = antes.get(f.fora.as_str()).copied();
+        let ja = dela.is_some_and(|g| g.situacao == paga.nome());
+        let sabia = dela.map_or(0, DeAntes::voltou);
+        let mais = (f.devolvido - sabia).max(0);
+        // A parte que voltou antes de isto se guardar é notícia velha para quem recebeu.
+        if mais > 0
+            && (f.situacao == SituacaoDaFatura::Devolvida || dela.is_none_or(|g| g.devolvido.is_some()))
+        {
+            contou.valor += mais;
+            contou.de += &format!("{} {} ", f.fora, f.devolvido);
+        }
         let mes = mes_dela(f, &l);
         let paga_em = f.paga_em.or_else(|| (f.situacao == paga).then(|| f.de.min(hoje())));
         guarda(tx, clinica, f, paga_em).await?;
         if f.situacao != paga {
             if ja {
-                saiu(tx, clinica, mes, f).await?;
+                saiu(tx, clinica, mes, f.valor - sabia, f.situacao).await?;
             }
             continue;
         }
         // Duas no mesmo mês somam: o acerto de uma troca, ou quem cancelou e assinou de novo.
         let soma = !ja && (f.acerto || entrou.contains(&mes));
         entrou.insert(mes);
+        if ja && mais > 0 {
+            saiu(tx, clinica, mes, mais, f.situacao).await?;
+        }
         if ja && f.acerto {
             continue;
         }
@@ -687,7 +769,7 @@ async fn faturas(tx: &mut Tx, clinica: Uuid, foto: &Foto) -> Resposta<()> {
         )
         .bind(clinica)
         .bind(mes)
-        .bind(f.valor)
+        .bind(f.valor - f.devolvido)
         .bind(paga_em)
         .bind(foto.como.map(|c| match c {
             Como::Cartao => "Cartão",
@@ -698,17 +780,17 @@ async fn faturas(tx: &mut Tx, clinica: Uuid, foto: &Foto) -> Resposta<()> {
         .execute(&mut **tx)
         .await?;
     }
-    Ok(())
+    Ok(contou)
 }
 
 async fn guarda(tx: &mut Tx, clinica: Uuid, f: &Fatura, paga_em: Option<Date>) -> Resposta<()> {
     sqlx::query(
-        "insert into assinatura_faturas as f (clinica_id, fora, valor, situacao, de, ate, paga_em, ver) \
-         values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (clinica_id, fora) do update set valor = excluded.valor, \
+        "insert into assinatura_faturas as f (clinica_id, fora, valor, situacao, de, ate, paga_em, ver, devolvido, acerto) \
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict (clinica_id, fora) do update set valor = excluded.valor, \
            situacao = excluded.situacao, de = excluded.de, ate = excluded.ate, paga_em = excluded.paga_em, \
-           ver = excluded.ver, mudou_em = now() \
-         where (f.valor, f.situacao, f.de, f.ate, f.paga_em, f.ver) is distinct from \
-           (excluded.valor, excluded.situacao, excluded.de, excluded.ate, excluded.paga_em, excluded.ver)",
+           ver = excluded.ver, devolvido = excluded.devolvido, acerto = excluded.acerto, mudou_em = now() \
+         where (f.valor, f.situacao, f.de, f.ate, f.paga_em, f.ver, f.devolvido, f.acerto) is distinct from \
+           (excluded.valor, excluded.situacao, excluded.de, excluded.ate, excluded.paga_em, excluded.ver, excluded.devolvido, excluded.acerto)",
     )
     .bind(clinica)
     .bind(&f.fora)
@@ -718,6 +800,8 @@ async fn guarda(tx: &mut Tx, clinica: Uuid, f: &Fatura, paga_em: Option<Date>) -
     .bind(f.ate.max(f.de))
     .bind(paga_em)
     .bind(f.ver.as_ref().filter(|v| cabe(v, 8, 2000)))
+    .bind(f.devolvido)
+    .bind(f.acerto)
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -725,7 +809,7 @@ async fn guarda(tx: &mut Tx, clinica: Uuid, f: &Fatura, paga_em: Option<Date>) -
 
 /// Entrou e saiu de novo. Devolver foi escolha da Silvea, e a clínica não fica devendo; contestar no banco deixa o mês em
 /// aberto até alguém ganhar. O que uma pessoa anotou à mão, como o Pix de antes de assinar, não veio por aqui e fica.
-async fn saiu(tx: &mut Tx, clinica: Uuid, mes: Date, f: &Fatura) -> Resposta<()> {
+async fn saiu(tx: &mut Tx, clinica: Uuid, mes: Date, valor: i64, ficou: SituacaoDaFatura) -> Resposta<()> {
     sqlx::query(
         "update plataforma_faturas set valor = case when valor > $3 then valor - $3 else valor end, \
            situacao = case when valor > $3 then 'paga' else $4 end, em = case when valor > $3 then em end, \
@@ -734,8 +818,8 @@ async fn saiu(tx: &mut Tx, clinica: Uuid, mes: Date, f: &Fatura) -> Resposta<()>
     )
     .bind(clinica)
     .bind(mes)
-    .bind(f.valor)
-    .bind(if f.situacao == SituacaoDaFatura::Devolvida { "perdoada" } else { "aberta" })
+    .bind(valor)
+    .bind(if ficou == SituacaoDaFatura::Devolvida { "perdoada" } else { "aberta" })
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -772,6 +856,7 @@ mod testes {
         let f = |acerto: bool, de: Date, ate: Date| Fatura {
             fora: "in_1".into(),
             valor: 1000,
+            devolvido: 0,
             situacao: SituacaoDaFatura::Paga,
             de,
             ate,
@@ -928,6 +1013,7 @@ mod testes {
         f.faturas.push(Fatura {
             fora: "in_1".into(),
             valor: 500,
+            devolvido: 0,
             situacao: SituacaoDaFatura::Paga,
             de: HOJE,
             ate: HOJE,

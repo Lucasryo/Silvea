@@ -240,47 +240,112 @@ async fn do_rascunho_ao_cancelamento(dono: PgPool) {
     assert!(!d.unwrap().contains("Dose"), "motivo não vai para o histórico geral");
 }
 
-/// O papel saía com "por 7 dias uso contínuo", a tela com uso contínuo e a folha da pessoa sem fim.
+/// Uma frase só, de um lugar só: a da pessoa vai letra por letra, e a dos campos é a que o servidor monta. Os dois juntos
+/// e em desacordo perguntam.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
-async fn dias_e_uso_continuo_nao_se_assinam_juntos(dono: PgPool) {
+async fn o_papel_leva_uma_frase_so(dono: PgPool) {
     let b = banca(dono).await;
-    let com = |dias: Value, continuo: bool, instrucao: &str| {
-        json!({ "medicamento_id": med(2), "dose": 1, "vezes": 3, "dias": dias, "continuo": continuo,
-            "quantidade": 21, "instrucao": instrucao })
-    };
-    let frase = "1 comprimido de 8 em 8 horas por 7 dias uso contínuo";
-    // O rascunho guarda: a pessoa ainda está escrevendo.
-    let r = cria(&b, json!([com(Value::Null, true, frase)])).await;
-    assert_eq!(codigo(&assina(&b, &r, json!([])).await), (422, "dois_prazos"));
+    let com = |jeito: &str, instrucao: &str| json!({ "medicamento_id": med(2), "jeito": jeito, "dose": 1, "vezes": 3, "dias": 7, "instrucao": instrucao });
+    let frase = "1 comprimido de 8 em 8 horas por 7 dias, depois 1 por dia, uso contínuo";
+    let r = cria(&b, json!([com("texto", frase)])).await;
+    let i = &r["itens"][0];
+    // A leitura não entendeu o trecho inteiro: os campos ficam vazios, e os que vieram não entram no lugar.
+    assert_eq!(
+        (&i["instrucao"], &i["dose"], &i["quantidade"]),
+        (&json!(frase), &Value::Null, &Value::Null),
+        "{i}"
+    );
+    assert!(i.get("no_papel").is_none(), "{i}");
+    assert_eq!(assina(&b, &r, json!([])).await.0, 200);
 
+    let r = cria(&b, json!([com("campos", "com um copo de água")])).await;
+    let i = &r["itens"][0];
+    assert_eq!(
+        (&i["no_papel"], &i["instrucao"], &i["quantidade"]),
+        (&json!("1 comprimido de 8 em 8 horas, por 7 dias."), &json!("com um copo de água"), &json!(21)),
+        "{i}"
+    );
+    for (obs, oque) in [("uso contínuo", "uso contínuo"), ("de 12 em 12 horas", "2 por dia")] {
+        let r = cria(&b, json!([com("campos", obs)])).await;
+        let a = r["avisos"].as_array().unwrap();
+        assert!(
+            a.iter().any(|a| a["id"].as_str().unwrap().starts_with("nao_bate:")
+                && a["texto"].as_str().unwrap().contains(oque)),
+            "{r}"
+        );
+        assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "aviso_sem_ciencia"));
+    }
+}
+
+/// A tela pergunta como sai antes de gravar, e a resposta diz a frase e o que falta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn como_sai_diz_a_frase_e_o_que_falta_sem_gravar(dono: PgPool) {
+    let b = banca(dono).await;
+    let itens = json!({ "itens": [
+        { "medicamento_id": med(1), "jeito": "texto", "instrucao": "1 cápsula de 8/8h até melhorar" },
+        { "nome": "Xilaroba 10 mg", "jeito": "texto", "instrucao": "1 comprimido à noite" },
+        { "nome": "Lacrifilm", "jeito": "texto", "instrucao": "1 gota em cada olho 4x ao dia" },
+        { "medicamento_id": med(2), "jeito": "campos", "vezes": 3 },
+    ] });
+    let (st, v) = medica(&b, "POST", "/receitas/como-sai", itens.clone()).await;
+    assert_eq!(st, 200, "{v}");
+    let falta: Vec<_> = v["faltas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["item"].as_i64().unwrap(), f["oque"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        (falta, &v["desconhecidos"]),
+        (vec![(0, "total"), (1, "tipo"), (3, "dose")], &json!([1])),
+        "{v}"
+    );
+    assert_eq!(conta(&b, "select count(*) from receitas").await, 0);
+    assert_eq!(b.pede(0, Enfermagem, "POST", "/receitas/como-sai", Some(itens)).await.0, 403);
+}
+
+/// O texto mudou depois que o remédio foi para a receita: nem ela se assina, nem a consulta se encerra, até escolher.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_receita_se_solta_do_texto_que_mudou(dono: PgPool) {
+    let b = banca(dono).await;
+    let frase = "Prescrevo paracetamol 500 mg 1 comprimido de 8/8h por 3 dias";
+    let (id, r) = consulta(&b, &format!("Dor de cabeça. {frase}. Retorno se piorar.")).await;
+    let preso = json!({ "medicamento_id": med(2), "jeito": "texto", "instrucao": "1 comprimido de 8/8h por 3 dias", "trecho": frase });
     let rota = format!("/receitas/{}", r["id"].as_str().unwrap());
-    let mut versao = r["versao"].clone();
-    for (i, quer) in [
-        (com(json!(7), false, frase), 422),
-        (com(json!(7), false, "1 comprimido de 8 em 8 horas, uso contínuo"), 422),
-        (com(Value::Null, true, "1 comprimido de 8 em 8 horas por 7 (sete) dias, uso contínuo"), 422),
-        (com(json!(7), false, "1 comprimido de 8 em 8 horas por 7 dias"), 200),
-    ] {
-        let (st, g) = medica(&b, "PUT", &rota, json!({ "versao": versao, "itens": [i] })).await;
-        assert_eq!(st, 200, "{g}");
-        versao = g["versao"].clone();
-        let (st, a) = assina(&b, &g, json!([])).await;
-        assert_eq!(st.as_u16(), quer, "{a}");
-    }
-    for t in [
-        "1 comprimido de 8 em 8 horas, uso contínuo",
-        // Têm dias e não têm dois prazos.
-        "1 comprimido 1 dia sim, 1 dia não, uso contínuo",
-        "1 comprimido à noite nos primeiros 7 dias e 2 a seguir, uso contínuo",
-        "1 comprimido à noite, uso contínuo. Caixa para 30 dias",
-        "1 comprimido à noite, uso contínuo, receita válida por 6 meses",
-    ] {
-        let r = cria(&b, json!([com(Value::Null, true, t)])).await;
-        // O mesmo remédio já está em uso, pela receita de cima: é aviso, e a pessoa diz que viu.
-        let cientes: Vec<_> =
-            r["avisos"].as_array().unwrap().iter().map(|a| json!({ "id": a["id"] })).collect();
-        assert_eq!(assina(&b, &r, json!(cientes)).await.0, 200, "{t}");
-    }
+    let (st, r) = medica(&b, "PUT", &rota, json!({ "versao": r["versao"], "itens": [preso] })).await;
+    assert_eq!((st.as_u16(), r.get("soltos"), &r["avisos"]), (200, None, &json!([])), "{r}");
+
+    let escreve = async |texto: &str| {
+        let (_, a) = medica(&b, "GET", &format!("/atendimentos/{id}"), json!({})).await;
+        let e = json!({ "versao": a["versao"], "texto": texto });
+        let (st, a) = medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), e).await;
+        assert_eq!(st, 200, "{a}");
+        a["versao"].clone()
+    };
+    let outro = "Dor de cabeça. Prescrevo paracetamol 500 mg 1 comprimido de 6/6h por 3 dias.";
+    let v = escreve(outro).await;
+    let (_, lida) = medica(&b, "GET", &rota, json!({})).await;
+    assert_eq!(lida["soltos"], json!([0]), "{lida}");
+    let (_, relido) = medica(&b, "GET", &format!("/atendimentos/{id}/relido"), json!({})).await;
+    assert_eq!(
+        (&relido["soltos"][0]["era"], &relido["soltos"][0]["situacao"]),
+        (&json!("1 comprimido de 8/8h por 3 dias"), &json!("rascunho")),
+        "{relido}"
+    );
+    assert_eq!(codigo(&assina(&b, &lida, json!([])).await), (409, "receita_mudou"));
+    let fecha = async |v: &Value, vistas: bool| {
+        let e = json!({ "versao": v, "pin": PIN, "receitas_vistas": vistas });
+        medica(&b, "POST", &format!("/atendimentos/{id}/encerrar"), e).await
+    };
+    assert_eq!(codigo(&fecha(&v, false).await), (409, "receita_mudou"));
+    assert_eq!(codigo(&fecha(&v, true).await), (409, "receita_mudou"), "rascunho se acerta, não se dispensa");
+
+    // Volta a frase, assina, e muda de novo: a assinada não muda, e encerrar pede que se diga que ela vale.
+    escreve(&format!("Dor de cabeça. {frase}.")).await;
+    assert_eq!(assina(&b, &lida, json!([])).await.0, 200);
+    let v = escreve(outro).await;
+    assert_eq!(codigo(&fecha(&v, false).await), (409, "receita_mudou"));
+    assert_eq!(fecha(&v, true).await.0, 200);
 }
 
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
@@ -749,7 +814,7 @@ async fn intervalo_que_nao_existe_e_texto_que_nao_bate(dono: PgPool) {
     let b = banca(dono).await;
     let com = |vezes: i32, unidade: &str, t: &str| {
         json!([{ "nome": "Dipirona 500 mg", "unidade": unidade, "dose": 1, "vezes": vezes, "dias": 5,
-        "quantidade": 10, "instrucao": t }])
+        "instrucao": t }])
     };
     for (vezes, unidade, t, trava) in [
         (8, "comprimido", "A partir de 03 em 01 horas", true),
@@ -949,7 +1014,10 @@ async fn a_alergia_de_outra_pessoa_se_responde_uma_vez(dono: PgPool) {
     assert_eq!(conta(&b, "select count(*) from alergias_de_outro").await, 1);
     assert_eq!(conta(&b, "select count(*) from auditoria where acao = 'disse_de_outro'").await, 1);
     let relido = async || medica(&b, "GET", &format!("/atendimentos/{id}/relido"), json!({})).await.1;
-    assert_eq!(relido().await, json!({ "citados": [], "alergias": [], "respondidas": ["dipirona"] }));
+    assert_eq!(
+        relido().await,
+        json!({ "citados": [], "alergias": [], "respondidas": ["dipirona"], "soltos": [] })
+    );
     // O que não está no texto não se responde.
     assert_eq!(
         medica(&b, "POST", &rota, json!({ "substancia": "Penicilina" })).await.0,
@@ -960,7 +1028,10 @@ async fn a_alergia_de_outra_pessoa_se_responde_uma_vez(dono: PgPool) {
     // Mudou a frase: agora pode ser dela.
     let texto = json!({ "versao": 2, "texto": "Paciente com alergia a dipirona. Exame normal." });
     assert_eq!(medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), texto).await.0, 200);
-    assert_eq!(relido().await, json!({ "citados": [], "alergias": ["Dipirona"], "respondidas": [] }));
+    assert_eq!(
+        relido().await,
+        json!({ "citados": [], "alergias": ["Dipirona"], "respondidas": [], "soltos": [] })
+    );
     assert_eq!(codigo(&assina(&b, &r, json!([])).await), (409, "alergia_no_texto"));
     let texto = json!({ "versao": 3, "texto": "Filho com alergia a dipirona. Exame de hoje normal." });
     assert_eq!(medica(&b, "PUT", &format!("/atendimentos/{id}/rascunho"), texto).await.0, 200);

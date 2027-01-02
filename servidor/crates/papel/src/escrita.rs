@@ -270,6 +270,10 @@ pub(crate) fn reais<S: Serializer>(c: &i64, s: S) -> Result<S::Ok, S::Error> {
     t.end()
 }
 
+pub(crate) fn talvez_reais<S: Serializer>(c: &Option<i64>, s: S) -> Result<S::Ok, S::Error> {
+    c.map(em_reais).serialize(s)
+}
+
 /// Põe ponto e barra se o tamanho bater. Se não bater, sai como veio: esconder o erro seria pior.
 fn com_mascara(t: &str, mascara: &str) -> String {
     let limpo: Vec<char> = t.chars().filter(char::is_ascii_alphanumeric).collect();

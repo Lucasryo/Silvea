@@ -3,21 +3,23 @@
 use axum::{Json, extract::State};
 use nucleo::{
     App, Erro, Permissao, Resposta, Sessao,
+    banco::Tx,
     erro::{Caminho, Corpo},
     eventos::publica,
     registros::{TELEFONE_PEDE, telefone_certo},
     sessao::Quem,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sqlx::types::Json as J;
+use time::{Date, macros::format_description};
 use uuid::Uuid;
 
 use crate::{
     campos::{Campo, Tipo, arruma, c, confere_lugar, mudaram, vazios},
-    comum::{Mudanca, registra, traduz},
+    comum::{Dia, Mudanca, registra, traduz},
     fuso,
-    profissionais::{antes_do_registro, com_motivo, conta_a_quem_atende, exige_conselho},
+    profissionais::{antes_do_registro, com_motivo, conta_a_quem_atende, exige_conselho, numero_do_registro},
 };
 
 pub const DO_PACIENTE: &[Campo] = &[
@@ -290,13 +292,7 @@ pub async fn muda_profissional(
     sem_nada(&m.campos)?;
     let lista = m.campos.remove("especialidades").map(|v| especialidades(&v)).transpose()?;
     let mut novos = arruma(DO_PROFISSIONAL, &m.campos)?;
-    if let Some(n) = novos.get("numero").and_then(Value::as_str).map(str::to_uppercase) {
-        if !n.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase() || matches!(b, b'.' | b'/' | b'-'))
-        {
-            return Err(Erro::invalido("campo_invalido", "Número no conselho: use só números e letras."));
-        }
-        novos.insert("numero".into(), json!(n));
-    }
+    numero_do_registro(&mut novos)?;
     let motivo = antes_do_registro(&app, &s, id, &novos, (pin.as_deref(), motivo.as_deref())).await?;
     novos.extend(lista.map(|l| ("especialidades".to_owned(), l)));
     let mut tx = app.tx(&s).await?;
@@ -369,7 +365,9 @@ pub async fn muda_profissional(
 }
 
 const DADOS: &str = "select coalesce(to_jsonb(f), to_jsonb(jsonb_populate_record(null::clinica_ficha, '{}'))) - 'clinica_id' \
-       || jsonb_build_object('versao', c.versao, 'nome', c.nome, 'subtitulo', c.subtitulo, 'cnpj', c.cnpj, 'cnes', c.cnes, 'endereco', c.endereco) \
+       || jsonb_build_object('versao', c.versao, 'nome', c.nome, 'subtitulo', c.subtitulo, 'cnpj', c.cnpj, 'cnes', c.cnes, 'endereco', c.endereco, \
+         'ja_recebeu', exists (select 1 from lancamentos l where l.tipo = 'entrada' and l.situacao = 'confirmado' \
+           and l.paciente_id is not null and l.convenio_id is null)) \
      from clinicas c left join clinica_ficha f on f.clinica_id = c.id where c.id = $1";
 
 fn da_clinica(mut f: Value) -> Value {
@@ -383,6 +381,17 @@ fn da_clinica(mut f: Value) -> Value {
         "documento": documento,
         "nota": vazios(&f, &["cnpj", "razao_social", "inscricao_municipal", "cep", "rua", "numero", "bairro", "cidade", "uf", "ibge"]),
     });
+    // A tela lê só o dia do último. Quem tem os dois documentos e nunca disse o dia é perguntado.
+    let recebe = f["recebe"].take();
+    let ultimo = recebe.as_array().and_then(|v| v.last());
+    let dia = ultimo
+        .map_or(Value::Null, |u| if u["desde"].is_null() { json!("sempre") } else { u["desde"].clone() });
+    f["cnpj_sem_dia"] =
+        json!(ultimo.is_none() && f["ja_recebeu"] == true && !f["cnpj"].is_null() && !f["cpf"].is_null());
+    f["cnpj_desde"] = dia;
+    if let Some(m) = f.as_object_mut() {
+        m.remove("recebe");
+    }
     f
 }
 
@@ -410,24 +419,88 @@ fn numa_linha(f: &Value) -> Option<String> {
     Some(s.chars().take(200).collect())
 }
 
+/// Desde quando o CNPJ escrito vale para o dinheiro que entrou.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Desde {
+    /// O número de antes estava errado: o de agora entra no lugar dele.
+    Sempre,
+    Dia(Date),
+}
+
+fn vale_desde(campos: &mut Map<String, Value>) -> Resposta<Option<Desde>> {
+    let v = match campos.remove("cnpj_desde") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(v) => v,
+    };
+    match v.as_str() {
+        Some("sempre") => Ok(Some(Desde::Sempre)),
+        t => t
+            .and_then(|t| Date::parse(t, format_description!("[year]-[month]-[day]")).ok())
+            .map(|d| Some(Desde::Dia(d)))
+            .ok_or_else(|| Erro::invalido("dia_invalido", "Escreva o dia em que o CNPJ passou a valer.")),
+    }
+}
+
+/// Um período em que a clínica recebeu no mesmo documento. Sem dia, desde sempre; sem CNPJ, no CPF de quem atende.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Periodo {
+    desde: Option<Dia>,
+    cnpj: Option<String>,
+}
+
+/// Os períodos depois da mudança. O dia novo abre um período e o que vinha depois dele deixa de valer; a correção troca
+/// só o número do último. Vizinhos iguais são um só.
+fn periodos(antes: Vec<Periodo>, era: Option<&str>, fica: Option<&str>, desde: Desde) -> Vec<Periodo> {
+    let p = |desde: Option<Date>, cnpj: Option<&str>| Periodo {
+        desde: desde.map(Dia),
+        cnpj: cnpj.map(str::to_owned),
+    };
+    let mut v = antes;
+    match desde {
+        Desde::Sempre if era == fica => v = vec![p(None, fica)],
+        Desde::Sempre => match v.last_mut() {
+            Some(u) => u.cnpj = fica.map(str::to_owned),
+            None => v.push(p(None, fica)),
+        },
+        Desde::Dia(d) => {
+            if v.is_empty() {
+                v.push(p(None, era));
+            }
+            v.retain(|x| x.desde.as_ref().is_none_or(|x| x.0 < d));
+            // Só o dia do mesmo número mudou: o período dele recomeça no dia certo, e antes era o CPF.
+            if era == fica && v.last().is_some_and(|x| x.cnpj.as_deref() == fica) {
+                v.pop();
+                if v.is_empty() {
+                    v.push(p(None, None));
+                }
+            }
+            v.push(p(Some(d), fica));
+        }
+    }
+    v.dedup_by(|b, a| a.cnpj == b.cnpj);
+    v
+}
+
 /// Só o que veio muda. Vazio limpa.
 pub async fn muda_clinica(
     State(app): State<App>,
     Quem(s): Quem,
-    Corpo(m): Corpo<Mudar>,
+    Corpo(mut m): Corpo<Mudar>,
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::ConfigurarModulos)?;
     sem_nada(&m.campos)?;
-    grava_clinica(&app, &s, m.versao, arruma(DA_CLINICA, &m.campos)?).await
+    let desde = vale_desde(&mut m.campos)?;
+    grava_clinica(&app, &s, m.versao, arruma(DA_CLINICA, &m.campos)?, desde).await
 }
 
 /// O que sai no alto e no pé do papel, sempre inteiro: o que não veio fica vazio.
 pub async fn troca_clinica(
     State(app): State<App>,
     Quem(s): Quem,
-    Corpo(m): Corpo<Mudar>,
+    Corpo(mut m): Corpo<Mudar>,
 ) -> Resposta<Json<Value>> {
     s.exige(Permissao::ConfigurarModulos)?;
+    let desde = vale_desde(&mut m.campos)?;
     let mut novos = arruma(DO_PAPEL, &m.campos)?;
     for c in DO_PAPEL {
         novos.entry(c.id).or_insert(Value::Null);
@@ -435,7 +508,54 @@ pub async fn troca_clinica(
     if !novos["nome"].as_str().is_some_and(|n| n.chars().count() >= 2) {
         return Err(Erro::invalido("nome_invalido", "Escreva o nome da clínica."));
     }
-    grava_clinica(&app, &s, m.versao, novos).await
+    grava_clinica(&app, &s, m.versao, novos, desde).await
+}
+
+/// Quem recebeu é fato do dia do pagamento. Trocou o CNPJ com dinheiro de paciente já recebido, a pessoa diz o dia.
+async fn grava_periodos(
+    tx: &mut Tx,
+    s: &Sessao,
+    antes: &Value,
+    f: &mut Value,
+    desde: Option<Desde>,
+) -> Resposta<()> {
+    let mudou = antes["cnpj"] != f["cnpj"];
+    if !mudou && desde.is_none() {
+        return Ok(());
+    }
+    let recebeu = f["ja_recebeu"] == true;
+    if mudou && desde.is_none() && recebeu {
+        return Err(Erro::conflito(
+            "falta_cnpj_desde",
+            "Diga desde quando vale, para o que já entrou ficar no documento certo.",
+        ));
+    }
+    let velhos: Vec<Periodo> = serde_json::from_value(antes["recebe"].clone()).unwrap_or_default();
+    let novos = match desde {
+        Some(d) if recebeu => {
+            if let Desde::Dia(d) = d {
+                let hoje: Date = sqlx::query_scalar("select (now() at time zone $1)::date")
+                    .bind(&s.clinica.fuso)
+                    .fetch_one(&mut **tx)
+                    .await?;
+                if d > hoje {
+                    return Err(Erro::invalido("dia_invalido", "O dia não pode ser depois de hoje."));
+                }
+            }
+            periodos(velhos.clone(), antes["cnpj"].as_str(), f["cnpj"].as_str(), d)
+        }
+        // Ninguém pagou ainda: vale o que está escrito.
+        _ => vec![],
+    };
+    if novos != velhos {
+        sqlx::query("update clinica_ficha set recebe = $2 where clinica_id = $1")
+            .bind(s.clinica.id)
+            .bind(J(&novos))
+            .execute(&mut **tx)
+            .await?;
+        f["recebe"] = json!(novos);
+    }
+    Ok(())
 }
 
 async fn grava_clinica(
@@ -443,6 +563,7 @@ async fn grava_clinica(
     s: &Sessao,
     versao: i32,
     novos: Map<String, Value>,
+    desde: Option<Desde>,
 ) -> Resposta<Json<Value>> {
     let mudou_lugar = novos
         .keys()
@@ -483,6 +604,7 @@ async fn grava_clinica(
     .await?;
     let mut f: Value = sqlx::query_scalar(DADOS).bind(s.clinica.id).fetch_one(&mut *tx).await?;
     confere_lugar(&f)?;
+    grava_periodos(&mut tx, s, &antes, &mut f, desde).await?;
     if let Some(e) = numa_linha(&f).filter(|_| mudou_lugar) {
         sqlx::query("update clinicas set endereco = $2 where id = $1")
             .bind(s.clinica.id)
@@ -491,8 +613,12 @@ async fn grava_clinica(
             .await?;
         f["endereco"] = json!(e);
     }
-    let campos: Vec<&str> =
-        mudaram(&antes, &f, DA_CLINICA).into_iter().chain(mudaram(&antes, &f, &DO_PAPEL[..3])).collect();
+    let periodos = |v: &Value| v["recebe"].as_array().cloned().unwrap_or_default();
+    let campos: Vec<&str> = mudaram(&antes, &f, DA_CLINICA)
+        .into_iter()
+        .chain(mudaram(&antes, &f, &DO_PAPEL[..3]))
+        .chain((periodos(&antes) != periodos(&f)).then_some("cnpj_desde"))
+        .collect();
     let m = Mudanca {
         acao: "mudou_dados",
         alvo: "clinica",
@@ -539,6 +665,50 @@ mod testes {
         let p = pronta(json!({ "idade": 58, "cpf": null }));
         assert_eq!((&p["menor"], &p["faltam"]["documento"]), (&json!(false), &json!(["cpf"])));
         assert_eq!(pronta(json!({ "idade": null }))["menor"], false);
+    }
+
+    #[test]
+    fn o_dia_do_cnpj_separa_o_que_entrou_antes() {
+        let dia = |m: u8, d: u8| Date::from_calendar_date(2026, m.try_into().unwrap(), d).unwrap();
+        let p = |v: &[(Option<Date>, Option<&str>)]| -> Vec<Periodo> {
+            v.iter().map(|(d, c)| Periodo { desde: d.map(Dia), cnpj: c.map(str::to_owned) }).collect()
+        };
+        let (jul, set) = (dia(7, 1), dia(9, 10));
+        let (sempre, em) = (Desde::Sempre, Desde::Dia);
+        // Do CPF para o CNPJ, no meio do ano, e a volta.
+        let v = periodos(vec![], None, Some("A"), em(jul));
+        assert_eq!(v, p(&[(None, None), (Some(jul), Some("A"))]));
+        assert_eq!(periodos(v.clone(), Some("A"), None, sempre), p(&[(None, None)]));
+        // Número digitado errado: o dia fica.
+        assert_eq!(
+            periodos(v.clone(), Some("A"), Some("B"), sempre),
+            p(&[(None, None), (Some(jul), Some("B"))])
+        );
+        // Trocou de empresa, ou fechou a que tinha.
+        let w = periodos(v.clone(), Some("A"), Some("B"), em(set));
+        assert_eq!(w, p(&[(None, None), (Some(jul), Some("A")), (Some(set), Some("B"))]));
+        assert_eq!(periodos(v.clone(), Some("A"), None, em(set)).last(), p(&[(Some(set), None)]).last());
+        // Só o dia estava errado, para frente, para trás, ou nunca tinha sido dito.
+        assert_eq!(
+            periodos(v.clone(), Some("A"), Some("A"), em(set)),
+            p(&[(None, None), (Some(set), Some("A"))])
+        );
+        assert_eq!(
+            periodos(v, Some("A"), Some("A"), em(dia(2, 1))),
+            p(&[(None, None), (Some(dia(2, 1)), Some("A"))])
+        );
+        assert_eq!(
+            periodos(vec![], Some("A"), Some("A"), em(jul)),
+            p(&[(None, None), (Some(jul), Some("A"))])
+        );
+        assert_eq!(periodos(vec![], Some("A"), Some("A"), sempre), p(&[(None, Some("A"))]));
+        let so_a = p(&[(None, Some("A"))]);
+        assert_eq!(periodos(so_a, Some("A"), Some("A"), em(jul)), p(&[(None, None), (Some(jul), Some("A"))]));
+        // Dia de antes de tudo: o período que ele cobre some.
+        assert_eq!(
+            periodos(w, Some("B"), Some("B"), em(dia(1, 1))),
+            p(&[(None, None), (Some(dia(1, 1)), Some("B"))])
+        );
     }
 
     #[test]

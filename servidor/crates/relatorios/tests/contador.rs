@@ -213,6 +213,43 @@ async fn os_totais_da_pasta_sao_os_do_caixa(dono: PgPool) {
     );
 }
 
+/// O CNPJ passou a valer no meio do mês: cada linha diz onde o dinheiro entrou, e o resumo soma os dois.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn a_pasta_separa_o_que_entrou_no_cpf_do_cnpj(dono: PgPool) {
+    let b = banca(dono).await;
+    mes_cheio(&b, 0).await;
+    let p = b.pede(0, Cargo::Financeiro, "GET", &format!("/contador?mes={MES}"), None).await.1;
+    assert_eq!(p["documentos"], json!([]), "um documento só não se separa");
+    sqlx::query("update clinicas set cnpj = '11222333000181' where id = $1")
+        .bind(b.casas[0].id)
+        .execute(&b.dono)
+        .await
+        .unwrap();
+    sqlx::query(
+        "insert into clinica_ficha (clinica_id, recebe) values ($1, '[{\"desde\": null, \"cnpj\": null}, \
+           {\"desde\": \"2026-11-15\", \"cnpj\": \"11222333000181\"}]') \
+         on conflict (clinica_id) do update set recebe = excluded.recebe",
+    )
+    .bind(b.casas[0].id)
+    .execute(&b.dono)
+    .await
+    .unwrap();
+    let p = b.pede(0, Cargo::Financeiro, "GET", &format!("/contador?mes={MES}"), None).await.1;
+    // A devolução do dia 5 é do pagamento no CPF. O aluguel não entrou em lugar nenhum.
+    assert_eq!(
+        p["documentos"],
+        json!([{ "nome": "CPF", "quantos": 2, "entrou": 30000, "saiu": 4000 },
+            { "nome": "CNPJ 11.222.333/0001-81", "quantos": 1, "entrou": 20000, "saiu": 0 }])
+    );
+    let (_, z) = baixa(&b, 0, Cargo::Financeiro, MES).await;
+    let c = texto(&z, "caixa.csv");
+    let fim = |t: &str| c.lines().find(|l| l.contains(t)).unwrap().rsplit(';').next().unwrap().to_owned();
+    assert!(c.lines().next().unwrap().ends_with(";CPF ou CNPJ em que entrou"), "{c}");
+    assert_eq!(fim("Fisioterapia"), "CNPJ 11.222.333/0001-81");
+    assert!(fim(";Consulta").starts_with("CPF de ") && !fim(";Consulta").contains("000."), "{c}");
+    assert_eq!(fim("Aluguel"), "");
+}
+
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_pasta_abre_na_planilha_e_leva_so_nota_de_verdade(dono: PgPool) {
     let b = banca(dono).await;

@@ -11,10 +11,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    bate,
     catalogo::{Catalogo, Folha},
-    marcas,
-    ritmo::barra,
+    dentro::pedacos,
+    gramatica::{self, Lido},
+    jeito, marcas,
     texto::{limpa, palavras},
 };
 
@@ -48,6 +48,25 @@ pub struct Item {
     /// Número da notificação que a pessoa preencheu à mão, no talonário oficial.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub talonario: Option<String>,
+    /// De onde sai a frase do papel. Vazio é receita de antes, que imprime pela regra de antes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jeito: Option<Jeito>,
+    /// A frase inteira da evolução de onde o item veio. Mudou lá, o item se solta. Vazio é item que não veio do texto.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub trecho: String,
+    /// Só dos campos, e do servidor: a frase que o papel leva. Quem mostra o item mostra esta, e não monta outra.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub no_papel: String,
+}
+
+/// Uma frase só, de um lugar só: nunca as duas juntas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Jeito {
+    /// O papel leva `instrucao`, letra por letra.
+    Texto,
+    /// O papel leva a frase montada por dose, vezes e dias. `instrucao` vai em linha própria, como observação.
+    Campos,
 }
 
 impl Item {
@@ -55,23 +74,6 @@ impl Item {
     #[must_use]
     pub fn pede_notificacao(&self) -> bool {
         self.lista.as_deref().is_some_and(|l| !matches!(l, "C1" | "C5"))
-    }
-
-    /// Diz dias e também uso contínuo, nos campos ou na frase: cada papel mostraria um prazo, e só quem receita sabe qual vale.
-    #[must_use]
-    pub fn dois_prazos(&self) -> bool {
-        let (dias, sempre) = prazos(&self.instrucao);
-        // Sem a frase, os campos já não deixam os dois juntos.
-        (dias || self.dias.is_some()) && (sempre || self.continuo) && (dias || sempre)
-    }
-
-    /// Diz quanto, quando, até quando e a quantidade.
-    #[must_use]
-    pub fn completo(&self) -> bool {
-        self.dose.is_some()
-            && self.quantidade.is_some()
-            && (self.vezes.is_some() || self.se_precisar)
-            && (self.dias.is_some() || self.continuo)
     }
 
     /// Ninguém sabe em que folha ele sai: o nome não é conhecido e a pessoa ainda não disse. Nunca se assume que é simples.
@@ -91,140 +93,6 @@ impl Item {
     }
 }
 
-fn tempo(x: &str) -> bool {
-    matches!(x, "dia" | "dias" | "semana" | "semanas" | "mes" | "meses")
-}
-
-const UNIDADES: [&str; 11] =
-    ["um", "uma", "dois", "duas", "tres", "quatro", "cinco", "seis", "sete", "oito", "nove"];
-const DEZ_A_DEZENOVE: [&str; 11] = [
-    "dez",
-    "onze",
-    "doze",
-    "treze",
-    "quatorze",
-    "catorze",
-    "quinze",
-    "dezesseis",
-    "dezessete",
-    "dezoito",
-    "dezenove",
-];
-pub(crate) const DEZENAS: [&str; 8] =
-    ["vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
-pub(crate) const CENTENAS: [&str; 4] = ["cem", "cento", "duzentos", "trezentos"];
-
-/// Número de dias como se escreve em receita, em algarismo ou por extenso. "Meio dia" é hora.
-pub(crate) fn numero(x: &str) -> bool {
-    [&UNIDADES[..], &DEZ_A_DEZENOVE, &DEZENAS, &CENTENAS].iter().any(|l| l.contains(&x))
-        || (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
-}
-
-/// "Vinte e um" é um número só: fica a última parte, porque aqui só importa que ali há um número.
-fn junta_numeros(p: Vec<String>) -> Vec<String> {
-    let continua = |a: &str, b: &str| {
-        let (unidade, dezena) = (UNIDADES.contains(&b), DEZ_A_DEZENOVE.contains(&b) || DEZENAS.contains(&b));
-        DEZENAS.contains(&a) && unidade || CENTENAS.contains(&a) && (unidade || dezena)
-    };
-    let mut saida: Vec<String> = Vec::with_capacity(p.len());
-    let mut p = p.into_iter().peekable();
-    while let Some(x) = p.next() {
-        if x == "e"
-            && let Some(ultima) = saida.last_mut()
-            && let Some(parte) = p.next_if(|b| continua(ultima, b))
-        {
-            *ultima = parte;
-        } else {
-            saida.push(x);
-        }
-    }
-    saida
-}
-
-/// `7 (sete) dias` vira `7 dias`: o número repetido entre parênteses não é outro número.
-fn sem_repetir(frase: &str) -> String {
-    let limpo = limpa(frase);
-    let (mut saida, mut resto) = (String::with_capacity(limpo.len()), limpo.as_str());
-    let fora = |c: char| !c.is_alphanumeric();
-    while let Some((antes, dentro_e_depois)) = resto.split_once('(') {
-        let Some((dentro, depois)) = dentro_e_depois.split_once(')') else { break };
-        let repete = numero(antes.trim_end().rsplit(fora).next().unwrap_or(""))
-            && tempo(depois.trim_start().split(fora).next().unwrap_or(""));
-        saida.push_str(antes);
-        saida.push(' ');
-        if !repete {
-            saida.push_str(dentro);
-            saida.push(' ');
-        }
-        resto = depois;
-    }
-    saida.push_str(resto);
-    saida
-}
-
-/// O que a frase diz de até quando: dias e uso contínuo. Fica de fora o que tem dias e não é prazo ("a cada 3 dias",
-/// "retorno em 30 dias", "5 dias por semana", "1 dia sim, 1 dia não", "nos primeiros 7 dias", "receita válida por
-/// 6 meses", "caixa para 30 dias") e o tratamento em etapas ou com pausa, em que os dois cabem. A tela tem a mesma
-/// leitura, em `web/src/receita/prazos.ts`: mudou uma, muda a outra.
-fn prazos(frase: &str) -> (bool, bool) {
-    let p = junta_numeros(palavras(&sem_repetir(&barra(&limpa(frase)))));
-    let em = |n: usize| p.get(n).map_or("", String::as_str);
-    let antes = |n: usize, k: usize| n.checked_sub(k).map_or("", em);
-    let etapas = (0..p.len()).any(|n| match em(n) {
-        "depois" => !matches!(em(n + 1), "de" | "da" | "das" | "do" | "dos"),
-        "em" => em(n + 1) == "seguida",
-        "intervalo" | "ciclo" | "ciclos" => true,
-        x => x.starts_with("pausa"),
-    });
-    if etapas {
-        return (false, false);
-    }
-    let alterna = p.iter().any(|x| x == "sim");
-    let embalagem = |x: &str| {
-        matches!(
-            x,
-            "caixa"
-                | "caixas"
-                | "frasco"
-                | "frascos"
-                | "cartela"
-                | "cartelas"
-                | "embalagem"
-                | "embalagens"
-                | "quantidade"
-                | "suficiente"
-        )
-    };
-    let dias = (0..p.len()).any(|n| {
-        // `7 dias` ou `7dias`: onde começa o número e onde acaba o tempo.
-        let colado = em(n).trim_start_matches(|c: char| c.is_ascii_digit());
-        let fim = if numero(em(n)) && tempo(em(n + 1)) {
-            n + 1
-        } else if colado.len() < em(n).len() && tempo(colado) {
-            n
-        } else {
-            return false;
-        };
-        let liga = antes(n, 1);
-        let vale = |x: &str| x.starts_with("valid") || x == "vale";
-        let fora_antes = matches!(liga, "em" | "cada" | "apos" | "ha" | "primeiros" | "primeiras")
-            || matches!((antes(n, 2), liga), ("daqui", "a") | ("dentro", "de"))
-            || vale(liga)
-            || matches!(liga, "por" | "de" | "para" | "ate") && vale(antes(n, 2))
-            // `caixa para 30 dias` e `caixa com 30 comprimidos para 30 dias`.
-            || liga == "para"
-                && (embalagem(antes(n, 2)) || matches!(antes(n, 4), "com" | "de") && embalagem(antes(n, 5)));
-        let fora_depois = match em(fim + 1) {
-            "por" | "na" | "da" | "ao" | "no" | "do" => matches!(em(fim + 2), "semana" | "mes"),
-            "sim" => true,
-            "nao" => alterna,
-            _ => false,
-        };
-        !fora_antes && !fora_depois
-    });
-    (dias, p.iter().any(|x| x == "continuo"))
-}
-
 /// Confere as faixas e completa com o catálogo: nome, unidade e folha.
 ///
 /// # Errors
@@ -237,7 +105,7 @@ pub fn arruma(itens: &mut [Item], catalogo: &Catalogo) -> Resposta<()> {
         return Err(Erro::invalido("item_invalido", "A receita tem no máximo 30 itens."));
     }
     for (n, i) in itens.iter_mut().enumerate() {
-        if [&i.nome, &i.unidade, &i.instrucao].into_iter().any(|t| t.contains('\0')) {
+        if [&i.nome, &i.unidade, &i.instrucao, &i.trecho].into_iter().any(|t| t.contains('\0')) {
             return recusa(n, "o texto");
         }
         if let Some(id) = i.medicamento_id {
@@ -261,6 +129,9 @@ pub fn arruma(itens: &mut [Item], catalogo: &Catalogo) -> Resposta<()> {
             return recusa(n, "o número da notificação");
         }
         i.instrucao = i.instrucao.trim().to_owned();
+        if i.trecho.chars().count() > 4000 {
+            return recusa(n, "o trecho da consulta");
+        }
         if !(2..=160).contains(&i.nome.chars().count()) {
             return recusa(n, "o nome");
         }
@@ -279,11 +150,12 @@ pub fn arruma(itens: &mut [Item], catalogo: &Catalogo) -> Resposta<()> {
         if i.dias.is_some_and(|d| !(1..=365).contains(&d)) {
             return recusa(n, "por quantos dias");
         }
-        if i.dias.is_some() && i.continuo {
-            return recusa(n, "até quando: ou dias, ou uso contínuo");
-        }
         if i.quantidade.is_some_and(|q| !(1..=2000).contains(&q)) {
             return recusa(n, "a quantidade");
+        }
+        jeito::assenta(i);
+        if i.dias.is_some() && i.continuo && i.jeito == Some(Jeito::Campos) {
+            return recusa(n, "até quando: ou dias, ou uso contínuo");
         }
     }
     Ok(())
@@ -452,7 +324,7 @@ pub(crate) struct Familia {
 /// - Pirazolona: <https://pmc.ncbi.nlm.nih.gov/articles/PMC6004000>
 /// - Nitroimidazólico: a bula do tinidazol contraindica em quem reagiu a outro do grupo.
 #[rustfmt::skip]
-pub(crate) const FAMILIAS: [Familia; 16] = [
+pub(crate) const FAMILIAS: [Familia; 17] = [
     Familia {
         nomes: &["penicilina"],
         membros: &["amoxicilina", "ampicilina", "benzilpenicilina", "fenoximetilpenicilina", "oxacilina", "cloxacilina",
@@ -507,6 +379,13 @@ pub(crate) const FAMILIAS: [Familia; 16] = [
         nomes: &["nitroimidazolico", "imidazolico"],
         membros: &["metronidazol", "secnidazol", "tinidazol", "ornidazol", "nimorazol", "benznidazol"],
         certa: false,
+    },
+    // O ferro de qualquer sal: as bulas do sacarato de hidróxido férrico e da carboximaltose contraindicam em quem já
+    // reagiu a ferro na veia.
+    Familia {
+        nomes: &["ferro"],
+        membros: &["ferrico", "ferrica", "ferroso", "carboximaltose", "ferripolimaltose", "ferromaltose", "sacarato"],
+        certa: true,
     },
     Familia {
         nomes: &["pirazolona"],
@@ -576,6 +455,7 @@ pub(crate) const APELIDOS: &[(&str, &[&str])] = &[
     ("neosaldina", &["dipirona", "isometepteno", "cafeina"]), ("dorflex", &["dipirona", "orfenadrina", "cafeina"]),
     ("lisador", &["dipirona", "prometazina", "adifenina"]), ("buscopan", &["escopolamina"]),
     ("buscopan composto", &["escopolamina", "dipirona"]),
+    ("noripurum", &["ferrico"]), ("ferinject", &["ferrico"]), ("sucrofer", &["ferrico"]),
     ("tylenol", &["paracetamol"]), ("acetaminofeno", &["paracetamol"]),
     ("advil", &["ibuprofeno"]), ("alivium", &["ibuprofeno"]), ("motrin", &["ibuprofeno"]),
     ("cataflam", &["diclofenaco"]), ("voltaren", &["diclofenaco"]), ("nisulid", &["nimesulida"]),
@@ -888,11 +768,16 @@ fn cruza(alergia: &BTreeSet<String>, r: &Remedio) -> Option<(Certeza, &'static s
         .then_some((Certeza::Media, "É da mesma família: a reação é possível, não certa"))
 }
 
-/// Uso contínuo com menos que isto pela frente é renovação, não repetição.
-const RENOVA: f64 = 7.0;
+/// Quem escreve assim fala do que a pessoa já usa: repetir é a intenção.
+const DE_NOVO: &[&str] = &[
+    "renov", "mantenh", "manter", "mantid", "mantem", "aument", "reduz", "ajust", "diminu", "fica", "segu",
+    "continu", "troc", "subo",
+];
 
-fn em_uso(i: &Item, idade: f64) -> bool {
-    i.duracao().is_some_and(|d| d - idade > if i.continuo { RENOVA } else { 0.0 })
+/// O que a pessoa usa sempre se renova na consulta, e dizer isso a quem renova é ruído. Avisa o tratamento com prazo que
+/// ainda corre, e o uso contínuo que leva também outra coisa: losartana com diurético, e agora losartana.
+fn em_uso(i: &Item, idade: f64, igual: bool) -> bool {
+    if i.continuo { !igual } else { i.duracao().is_some_and(|d| d > idade) }
 }
 
 /// O que foi receitado aqui e ainda corre, do mais novo ao mais velho, com o dia da receita. Uso contínuo vale até a
@@ -1025,10 +910,14 @@ fn compara(
         }
     }
     for u in usos {
-        let ativos: Vec<Remedio> =
-            u.itens.iter().filter(|i| em_uso(i, u.idade)).map(|i| conhece(i, catalogo, livre)).collect();
+        let ativos: Vec<(&Item, Remedio)> =
+            u.itens.iter().map(|i| (i, conhece(i, catalogo, livre))).collect();
         for (n, r) in remedios.iter().enumerate() {
-            if ativos.iter().any(|a| repete(a, r)) {
+            let de_novo = palavras(&itens[n].trecho).iter().any(|w| DE_NOVO.iter().any(|d| w.starts_with(d)));
+            let corre = |(i, a): &(&Item, Remedio)| {
+                repete(a, r) && em_uso(i, u.idade, a.leva == r.leva) && !(de_novo && a.leva == r.leva)
+            };
+            if ativos.iter().any(corre) {
                 let texto = format!("{} já está em uso pela receita de {}.", itens[n].nome, u.dia);
                 lista.push(aviso(format!("em_uso:{}:{}", u.id, r.chave), n, texto, Certeza::Media));
             }
@@ -1164,15 +1053,21 @@ pub fn nao_reconhecidos(alergias: &[Alergia], itens: &[Item], catalogo: &Catalog
     lista
 }
 
-/// Até onde uma tomada ainda parece de gente, pela unidade. Não é limite de dose, que depende do remédio e é de quem
-/// receita: é onde um zero a mais ou o campo trocado deixam de ser dúvida.
-fn cabe_por_vez(unidade: &str) -> f64 {
-    let u = limpa(unidade);
-    match u.trim_end_matches('s') {
-        "comprimido" | "capsula" | "dragea" => 20.0,
-        "ampola" | "frasco" | "seringa" | "caneta" | "adesivo" | "supositorio" | "ovulo" | "sache"
-        | "jato" | "aplicacao" => 12.0,
-        "gota" | "ml" => 150.0,
+/// Até onde uma tomada ainda parece comum, pela unidade. Não é limite de dose, que depende do remédio e é de quem
+/// receita: é onde o total da caixa no lugar da dose, ou um zero a mais, deixam de ser dúvida.
+fn cabe_por_vez(unidade: &str, semanal: bool) -> f64 {
+    match limpa(unidade).trim_end_matches('s') {
+        // Metotrexato, uma vez por semana, são vários de uma vez.
+        "comprimido" | "capsula" | "dragea" => {
+            if semanal {
+                12.0
+            } else {
+                4.0
+            }
+        }
+        "ampola" | "frasco" | "seringa" | "caneta" | "adesivo" | "supositorio" | "ovulo" | "sache" => 4.0,
+        "jato" | "aplicacao" | "inalacao" => 8.0,
+        "gota" | "ml" => 100.0,
         _ => 300.0,
     }
 }
@@ -1192,8 +1087,45 @@ fn de_hora_em_hora_nao(i: &Item) -> bool {
         _ => false,
     }
 }
-/// O que o papel mandaria comprar, em unidades da própria receita, dividido pelo que foi pedido.
-const FOLGA: f64 = 10.0;
+/// Comprimido e injeção de uso semanal ou mensal, com a força a partir da qual é assim. Tomar todo dia o metotrexato da
+/// semana já matou gente. Fonte: a bula de cada um. Pede leitura de profissional.
+#[rustfmt::skip]
+const SEMANAIS: &[(&str, f64)] = &[
+    ("metotrexato", 0.0), ("alendronato", 70.0), ("alendronico", 70.0), ("risedronato", 35.0), ("ibandronato", 150.0),
+    ("dulaglutida", 0.0), ("tirzepatida", 0.0), ("colecalciferol", 50_000.0), ("vitamina", 50_000.0),
+];
+
+/// A força escrita no nome, em mg, e se é de coisa sólida. "50.000 UI" conta o número como está.
+pub(crate) fn forca(nome: &str) -> Option<f64> {
+    let l = limpa(nome);
+    if l.contains("/m") || l.contains("/g") || l.contains("/5") || l.contains('%') {
+        return None;
+    }
+    let p = pedacos(&l);
+    p.windows(2).find_map(|w| {
+        let fator = match w[1].limpo.as_str() {
+            "mg" | "ui" => 1.0,
+            "g" => 1000.0,
+            "mcg" => 0.001,
+            _ => return None,
+        };
+        let n = w[0].limpo.as_str();
+        let n = if n.rsplit_once('.').is_some_and(|(_, d)| d.len() == 3) {
+            n.replace('.', "")
+        } else {
+            n.replace(',', ".")
+        };
+        n.parse::<f64>().ok().map(|v| v * fator)
+    })
+}
+
+/// O nome é de um remédio do catálogo, com uma força muito acima da maior que existe dele: um zero a mais.
+fn forca_demais(i: &Item, c: &Catalogo) -> Option<(f64, f64)> {
+    let dita = forca(&i.nome).filter(|_| i.medicamento_id.is_none())?;
+    let nome = palavras(&i.nome);
+    let maior = c.forcas(nome.first()?).filter_map(forca).fold(0.0, f64::max);
+    (maior > 0.0 && dita > maior * 4.0).then_some((dita, maior))
+}
 
 fn escreve(v: f64) -> String {
     format!("{v}").replace('.', ",")
@@ -1204,91 +1136,102 @@ fn no_plural(unidade: &str, v: f64) -> String {
     format!("{unidade}{}", if v > 1.0 && pede { "s" } else { "" })
 }
 
-/// O texto diz um número e o campo diz outro. O papel leva os dois.
-fn nao_bate(n: usize, i: &Item, dito: &bate::Dito, chave: impl Fn() -> String) -> Option<Aviso> {
-    let difere = |a: f64, b: f64| (a - b).abs() > 0.01;
-    let un = |v: f64| format!("{} {} por vez", escreve(v), no_plural(&i.unidade, v));
-    let pares = [
-        dito.dose.zip(i.dose).filter(|(a, b)| difere(*a, *b)).map(|(a, b)| (un(a), un(b))),
-        dito.vezes
-            .zip(i.vezes)
-            .filter(|(a, b)| a != b)
-            .map(|(a, b)| (format!("{a} por dia"), format!("{b} por dia"))),
-        dito.dias
-            .zip(i.dias)
-            .filter(|(a, b)| a != b)
-            .map(|(a, b)| (format!("{a} dias"), format!("{b} dias"))),
-    ];
-    let (texto, campos): (Vec<_>, Vec<_>) = pares.into_iter().flatten().unzip();
-    if texto.is_empty() {
+/// A observação diz outra coisa que os campos, e o papel leva os dois.
+fn nao_bate(i: &Item, l: &Lido) -> Option<(String, String)> {
+    if i.jeito != Some(Jeito::Campos) {
         return None;
     }
-    let (texto, campos) = (texto.join(", "), campos.join(", "));
-    let so = |t: &str| palavras(t).join("-");
-    let id = format!("nao_bate:{}:{}:{}", chave(), so(&texto), so(&campos));
-    let m = format!("{}: o texto diz {texto}, e os campos dizem {campos}. Confira qual vale.", i.nome);
-    Some(olhada(id, n, Tipo::Ritmo, m, false))
+    let un = |v: f64| format!("{} {} por vez", escreve(v), no_plural(&i.unidade, v));
+    let dose = i.dose.and_then(|b| l.doses.iter().find(|a| (**a - b).abs() > 0.01).map(|a| (un(*a), un(b))));
+    let vezes = i.vezes.and_then(|b| l.ritmos.iter().find(|a| **a != b).map(|a| (*a, b)));
+    let vezes = vezes.map(|(a, b)| (format!("{a} por dia"), format!("{b} por dia")));
+    let dias = i.dias.and_then(|b| l.prazos.iter().find(|a| **a != b).map(|a| (*a, b)));
+    let dias = dias.map(|(a, b)| (format!("{a} dias"), format!("{b} dias")));
+    let sempre = i.dias.filter(|_| l.continuo).map(|b| ("uso contínuo".to_owned(), format!("{b} dias")));
+    let (texto, campos): (Vec<_>, Vec<_>) = [dose, vezes, dias, sempre].into_iter().flatten().unzip();
+    (!texto.is_empty()).then(|| (texto.join(", "), campos.join(", ")))
 }
 
-/// A conta que não parece possível: mil comprimidos por vez, a cada hora, ou quantidade muito longe do que se escreveu.
-/// Repete o que leu e pede confirmação. O ritmo que não existe pede o porquê escrito, como a alergia forte: um toque não
-/// basta para mandar tomar um comprimido por hora. O texto que diz um número e o campo que diz outro também perguntam.
-/// Nunca diz quanto seria o certo.
+/// A conta que não fecha: muitos por vez, a cada hora, a quantidade que não é a da dose e do prazo, o remédio da semana
+/// tomado todo dia, a força que não existe. Repete o que leu e pede confirmação. O que pode matar pede o porquê escrito.
+/// Nunca diz qual dose seria a certa.
 #[must_use]
 pub fn posologia(itens: &[Item], catalogo: &Catalogo) -> Vec<Aviso> {
     let mut lista = vec![];
     for (n, i) in itens.iter().enumerate() {
-        let (dose, vezes) = (i.dose.unwrap_or(0.0), i.vezes.unwrap_or(0));
-        let conta = dose * f64::from(vezes) * f64::from(i.dias.unwrap_or(0));
-        let pedida = f64::from(i.quantidade.unwrap_or(0));
-        let un = |v: f64| no_plural(&i.unidade, v);
-        let cabe = cabe_por_vez(&i.unidade);
+        let l = gramatica::le(&i.instrucao);
+        let chave = || conhece(i, catalogo, false).chave;
+        let so = |t: &str| palavras(t).join("-");
+        let mut avisa = |id: String, texto: String, trava: bool| {
+            let fim =
+                if trava { "Corrija, ou escreva por que vai manter." } else { "Confira o que escreveu." };
+            let texto = format!("{}: {texto} {fim}", i.nome);
+            lista.push(Aviso { trava, ..olhada(id, n, Tipo::Ritmo, texto, false) });
+        };
+        let nome = palavras(&i.nome);
+        let semanal =
+            SEMANAIS.iter().find(|(s, f)| nome.iter().any(|w| w == s) && forca(&i.nome).unwrap_or(*f) >= *f);
+        let peso = matches!(l.unidade, Some("mg" | "mcg" | "g"));
+        let dose = l.doses.iter().copied().filter(|_| !peso).chain(i.dose).fold(0.0, f64::max);
+        let ao_dia = l.ritmos.iter().copied().chain(i.vezes).max().unwrap_or(0);
         let mut estranho = vec![];
-        if dose > cabe {
-            estranho.push(format!("{} {} por vez", escreve(dose), un(dose)));
+        let mut trava = de_hora_em_hora_nao(i) && ao_dia >= VEZES_DEMAIS;
+        if dose > cabe_por_vez(&i.unidade, semanal.is_some()) {
+            estranho.push(format!("{} {} por vez", escreve(dose), no_plural(&i.unidade, dose)));
         }
-        let mut dito = bate::le(&i.instrucao, &i.unidade);
-        let inteiro = de_hora_em_hora_nao(i);
-        let ao_dia = i.vezes.or(dito.vezes).unwrap_or(0);
-        let mut trava = inteiro && ao_dia >= VEZES_DEMAIS;
         if trava || ao_dia > VEZES_DEMAIS {
             estranho.push(format!("{ao_dia} vezes por dia"));
         }
-        trava |= dito.impossivel.is_some();
-        let mut quanto = "Não parece possível.";
-        if estranho.is_empty() && dito.impossivel.is_none() {
-            quanto = "Dá para ler de mais de um jeito.";
-        }
-        estranho.extend(dito.impossivel.iter().chain(&dito.dubio).map(|t| format!("“{t}”")));
-        // Só para o que se conta inteiro: um frasco rende muitas gotas.
-        if cabe <= 20.0 && conta > 0.0 && pedida > conta * FOLGA {
-            estranho.push(format!(
-                "{} {} para {} dias",
-                i.quantidade.unwrap_or(0),
-                un(pedida),
-                i.dias.unwrap_or(0)
-            ));
-        }
-        let chave = || conhece(i, catalogo, false).chave;
+        trava |= l.impossivel.is_some();
+        let quanto = if estranho.is_empty() && l.impossivel.is_none() {
+            "Dá para ler de mais de um jeito."
+        } else {
+            "Não é comum."
+        };
+        estranho.extend(l.impossivel.iter().chain(&l.dubio).map(|t| format!("“{t}”")));
         if !estranho.is_empty() {
             // Mudou a conta, é outro aviso.
-            let ditos: String = dito
-                .impossivel
-                .iter()
-                .chain(&dito.dubio)
-                .map(|t| format!(":{}", palavras(t).join("-")))
-                .collect();
-            let id = format!("dose:{}:{dose}x{vezes}x{}x{pedida}{ditos}", chave(), i.dias.unwrap_or(0));
-            let fim =
-                if trava { "Corrija, ou escreva por que vai manter." } else { "Confira o que escreveu." };
-            let texto = format!("{}: está escrito {}. {quanto} {fim}", i.nome, estranho.join(", "));
-            lista.push(Aviso { trava, ..olhada(id, n, Tipo::Ritmo, texto, false) });
+            let ditos: String = estranho.iter().map(|t| format!(":{}", so(t))).collect();
+            avisa(
+                format!("dose:{}{ditos}", chave()),
+                format!("está escrito {}. {quanto}", estranho.join(", ")),
+                trava,
+            );
         }
-        // O que já foi dito acima não se pergunta de novo.
-        if ao_dia >= VEZES_DEMAIS || dito.impossivel.is_some() {
-            dito.vezes = None;
+        let todo_dia = i.jeito == Some(Jeito::Campos) || !l.certos_dias;
+        if let Some((qual, _)) =
+            semanal.filter(|_| todo_dia && !(i.instrucao.is_empty() && i.vezes.is_none()))
+        {
+            let texto = format!(
+                "{qual} nesta força é de uso semanal ou mais espaçado, e aqui está todo dia ou sem dizer o dia."
+            );
+            avisa(format!("semanal:{}", chave()), texto, true);
+        } else if i.jeito == Some(Jeito::Campos) && l.certos_dias {
+            let texto = "os campos dizem todo dia, e a observação diz só alguns dias.".to_owned();
+            avisa(format!("semanal:{}", chave()), texto, true);
         }
-        lista.extend(nao_bate(n, i, &dito, chave));
+        if let Some((texto, campos)) = nao_bate(i, &l) {
+            let id = format!("nao_bate:{}:{}:{}", chave(), so(&texto), so(&campos));
+            avisa(id, format!("a observação diz {texto}, e os campos dizem {campos}."), false);
+        }
+        // Folga só de arredondar a caixa. "Se precisar" pode levar menos que o máximo.
+        if let Some((conta, pedida)) = jeito::conta(i, &l).zip(i.quantidade.map(f64::from))
+            && i.unidade != "ml"
+            && (pedida > conta * 1.1 || (pedida < conta && !i.se_precisar))
+        {
+            let un = |v: f64| format!("{} {}", escreve(v), no_plural(&i.unidade, v));
+            let texto =
+                format!("a dose e o prazo dão {}, e a quantidade diz {}.", un(conta), escreve(pedida));
+            avisa(format!("total:{}:{conta}x{pedida}", chave()), texto, false);
+        }
+        if let Some((dita, maior)) = forca_demais(i, catalogo) {
+            let texto = format!(
+                "a maior força que conheço dele é {} mg, e aqui está {} mg.",
+                escreve(maior),
+                escreve(dita)
+            );
+            avisa(format!("forca:{}", chave()), texto, false);
+        }
     }
     lista
 }
@@ -1543,8 +1486,7 @@ pub(crate) mod testes {
         let conta = |u: Uso| avisos(&[], &[u], &[cat(1), cat(2)], &c, true).len();
         assert_eq!(conta(uso(cinco.clone(), 3.0)), 1);
         assert_eq!(conta(uso(cinco, 6.0)), 0, "já acabou");
-        assert_eq!(conta(uso(sempre.clone(), 10.0)), 1);
-        assert_eq!(conta(uso(sempre, 25.0)), 0, "renovar no fim não é repetir");
+        assert_eq!(conta(uso(sempre, 10.0)), 0, "renovar o que se usa sempre não é repetir");
         assert_eq!(avisos(&[], &[], &[mao("Vitamina C"), mao("Vitamina D")], &c, true).len(), 0);
     }
 
@@ -1611,68 +1553,6 @@ pub(crate) mod testes {
         );
         assert!(!ok(Item { dias: Some(7), continuo: true, ..mao("Xis") }));
         assert!(!ok(Item { medicamento_id: Some(Uuid::from_u128(999)), ..mao("Xis") }));
-    }
-
-    #[test]
-    fn dias_e_uso_continuo_sao_dois_prazos() {
-        let dois = |dias: Option<i32>, continuo: bool, t: &str| {
-            Item { dias, continuo, instrucao: t.into(), ..Item::default() }.dois_prazos()
-        };
-        for t in [
-            "1 comprimido de 8 em 8 horas por 7 dias uso contínuo",
-            "Uso contínuo, durante duas semanas",
-            "1 comprimido à noite, 7dias, contínuo",
-            "por 1 mês, depois de comer, uso contínuo",
-            "1 comprimido à noite por 7 (sete) dias, uso contínuo",
-            "1 comprimido à noite por 40 (quarenta) dias, uso contínuo",
-            "1 comprimido à noite para 7 dias, uso contínuo",
-            "1 comprimido à noite (por 7 dias), uso contínuo",
-            "1 comprimido à noite por 7 dias, não tomar com leite, uso contínuo",
-            // Número por extenso se lê inteiro.
-            "1 comprimido à noite por onze dias, uso contínuo",
-            "1 comprimido à noite por dezenove dias, uso contínuo",
-            "1 comprimido à noite por vinte e um dias, uso contínuo",
-            "1 comprimido à noite por quarenta dias, uso contínuo",
-            "1 comprimido à noite por cento e vinte dias, uso contínuo",
-            "1 comprimido à noite por 21 (vinte e um) dias, uso contínuo",
-            "1 comprimido à noite por vinte e um (21) dias, uso contínuo",
-            // O que não é prazo não esconde o prazo de verdade.
-            "1 comprimido à noite por 7 dias, uso contínuo. Caixa para 30 dias",
-            "1 comprimido à noite, 1 dia sim, 1 dia não, por 30 dias, uso contínuo",
-        ] {
-            assert!(dois(None, true, t) && dois(Some(7), false, t) && dois(None, false, t), "{t}");
-        }
-        // Um no campo e o outro na frase também.
-        assert!(dois(Some(7), false, "1 comprimido à noite, uso contínuo"));
-        assert!(dois(None, true, "1 comprimido à noite por 7 dias"));
-        assert!(dois(None, true, "1 comprimido à noite por dezesseis dias"));
-        for t in [
-            "",
-            "1 comprimido de 8 em 8 horas, uso contínuo",
-            "uso contínuo, retorno em 30 dias",
-            "1 comprimido a cada 3 dias, uso contínuo",
-            "uma vez por dia, 5 dias por semana, uso contínuo",
-            "1 comprimido à noite, 5 dias/semana, uso contínuo",
-            "1 comprimido à noite, 5 dias/sem, uso contínuo",
-            "1 comprimido à noite de 15/15 dias, uso contínuo",
-            "por 21 dias, pausa de 7 dias, uso contínuo",
-            "2 por 7 dias, depois 1 comprimido, uso contínuo",
-            "1 comprimido 1 dia sim, 1 dia não, uso contínuo",
-            "1 comprimido à noite, 1 (um) dia sim e 1 (um) dia não, uso contínuo",
-            "1 comprimido à noite nos primeiros 7 dias e 2 a seguir, uso contínuo",
-            "1 comprimido à noite, uso contínuo. Caixa para 30 dias",
-            "1 comprimido à noite, uso contínuo. 1 caixa com 30 comprimidos para 30 dias",
-            "1 comprimido à noite, uso contínuo, receita válida por 6 meses",
-            "1 comprimido à noite, uso contínuo. Validade: 6 meses",
-            "1 comprimido à noite, uso contínuo, retorno em 30 (trinta) dias",
-            "1 comprimido ao meio dia, uso contínuo",
-            "1 comprimido a cada vinte e um dias, uso contínuo",
-            "1 comprimido à noite, uso contínuo, retorno em quarenta e cinco dias",
-            "1 comprimido à noite, uso contínuo. Cartela com vinte e um comprimidos para vinte e um dias",
-        ] {
-            assert!(!dois(None, true, t), "{t}");
-        }
-        assert!(!dois(Some(7), false, "1 comprimido de 8 em 8 horas por 7 dias"));
     }
 
     #[test]
@@ -1988,31 +1868,36 @@ pub(crate) mod testes {
                 dias: Some(dias),
                 quantidade: Some(quantidade),
                 unidade: unidade.into(),
+                jeito: Some(Jeito::Campos),
                 ..mao("Dipirona 500 mg")
             };
             posologia(&[i], &c)
         };
         let l = i(1000.0, 24, 365, 2000, "comprimido");
-        assert_eq!(l.len(), 1);
+        assert_eq!(l.len(), 1, "a conta passa do que se compra, e não se compara");
         assert!(l[0].id.starts_with("dose:") && l[0].trava && l[0].tipo == Tipo::Ritmo);
         assert!(l[0].texto.contains("1000 comprimidos por vez, 24 vezes por dia"), "{}", l[0].texto);
         for (d, v, di, q, u) in [
-            (1.0, 24, 7, 20, "comprimido"),
-            (21.0, 1, 7, 150, "comprimido"),
+            (1.0, 24, 7, 168, "comprimido"),
+            (21.0, 1, 7, 147, "comprimido"),
+            (8.0, 1, 7, 56, "comprimido"),
             (1.0, 1, 3, 600, "comprimido"),
-            (50.0, 2, 7, 10, "ampola"),
+            (1.0, 1, 7, 30, "comprimido"),
+            (1.0, 3, 7, 20, "comprimido"),
+            (50.0, 2, 7, 700, "ampola"),
         ] {
             assert_eq!(i(d, v, di, q, u).len(), 1, "{d} {v} {di} {q} {u}");
         }
         for (d, v, di, q, u) in [
             (1.0, 3, 7, 21, "comprimido"),
-            (8.0, 1, 7, 56, "comprimido"),
+            (1.0, 3, 9, 28, "comprimido"),
+            (4.0, 1, 7, 28, "comprimido"),
             (35.0, 4, 5, 1, "gota"),
             (20.0, 3, 10, 1, "ml"),
             (1.0, 12, 5, 1, "gota"),
             (60.0, 2, 30, 5, "unidade"),
             (2.0, 2, 365, 1460, "cápsula"),
-            (1.0, 1, 7, 30, "comprimido"),
+            (1.0, 1, 7, 7, "comprimido"),
         ] {
             assert!(i(d, v, di, q, u).is_empty(), "{d} {v} {di} {q} {u}");
         }
@@ -2028,9 +1913,9 @@ pub(crate) mod testes {
                 dose: Some(dose),
                 vezes: Some(vezes),
                 dias: Some(dias),
-                quantidade: Some(10),
                 unidade: unidade.into(),
                 instrucao: instrucao.into(),
+                jeito: Some(Jeito::Campos),
                 ..mao("Dipirona 500 mg")
             };
             posologia(&[i], &c)

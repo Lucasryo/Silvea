@@ -3,7 +3,7 @@
 mod abre;
 pub mod amostra;
 mod anda;
-mod classifica;
+pub mod classifica;
 mod confere;
 pub mod entra;
 mod formas;
@@ -15,7 +15,7 @@ mod prova;
 mod quem;
 mod recebe;
 pub mod rotas;
-mod tipos;
+pub mod tipos;
 pub mod trazidos;
 
 pub use tipos::e_clinico;

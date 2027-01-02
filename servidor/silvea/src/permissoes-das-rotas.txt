@@ -240,6 +240,7 @@ GET /pacientes/{id}/vacinas/papel: VerProntuario
 GET /pacotes-vendidos: VenderPacote VerFinanceiro
 GET /pacotes-vendidos/{id}: VenderPacote VerFinanceiro
 GET /pacotes/{codigo}: RegistrarRotina VerFichaPaciente
+GET /painel/fim: EditarFinanceiro ReceberNoBalcao VerAgenda
 GET /painel: ConfigurarModulos EditarAgenda EditarFinanceiro GerenciarCampanhas MovimentarFila Prescrever ReceberNoBalcao VerAgenda
 GET /papeis-da-casa: RegistrarRotina
 GET /papeis/{id}: VerDocumentos VerProntuario
@@ -578,6 +579,7 @@ POST /receita-saude: EditarFinanceiro ReceberNoBalcao
 POST /receita-saude/desmarcar: EditarFinanceiro ReceberNoBalcao
 POST /receitas: Prescrever
 POST /receitas-de-cozinha: EditarProntuario
+POST /receitas/como-sai: Prescrever
 POST /receitas/{id}/assinar: Prescrever
 POST /receitas/{id}/cancelar: Prescrever
 POST /recibos: EditarFinanceiro ReceberNoBalcao
@@ -654,6 +656,7 @@ PUT /origens/{id}/gastos/{mes}: GerenciarCampanhas VerIndicadores
 PUT /pacientes/{id}/arcada: EditarProntuario
 PUT /pacientes/{id}/relacoes: EditarProntuario
 PUT /pacotes-vendidos/{id}: VenderPacote
+PUT /pagamentos/{id}/quem-atendeu: EditarFinanceiro ReceberNoBalcao
 PUT /para-casa/{id}: EditarProntuario
 PUT /pix: ConfigurarFaturamento
 PUT /pix/banco: ConfigurarFaturamento

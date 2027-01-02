@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sqlx::types::Json as J;
 use uuid::Uuid;
 
-use super::{aumento, conta, devolve, fornecedor::Falha, stripe, trabalha};
+use super::{aumento, avisa, conta, devolve, fornecedor::Falha, stripe, trabalha};
 use crate::{
     Casa,
     clinicas::{historia, medido},
@@ -26,7 +26,8 @@ use crate::{
 pub const DIAS_PARA_LEITURA: i32 = 7;
 
 async fn le(tx: &mut Tx, so: Option<Uuid>) -> Resposta<Vec<J<Value>>> {
-    // `devolver`: o que entrou nos últimos 90 dias e ainda não voltou, e o que já se pediu.
+    // `devolver`: o que entrou nos últimos 90 dias e ainda não voltou, e o que já se pediu. Os 7 dias são de cada compra: a
+    // primeira mensalidade, e a diferença paga numa troca de plano.
     Ok(sqlx::query_scalar(
         "select to_jsonb(x) from (select a.clinica_id as clinica, c.nome, a.situacao, p.nome as plano, a.valor, \
              coalesce(m.cheio, coalesce(k.valor, q.preco) + k.a_mais_valor) - case when k.desconto_ate >= coalesce(a.cobra_em, $1) then coalesce(k.desconto, 0) else 0 end as valor_contrato, \
@@ -36,10 +37,10 @@ async fn le(tx: &mut Tx, so: Option<Uuid>) -> Resposta<Vec<J<Value>>> {
              case when u.id is not null then jsonb_build_object('de', u.de, 'para', u.para, 'em', u.vale_em, \
                'avisados', u.avisados) end as aumento, \
              case when not a.olhar_visto then a.olhar end as olhar, jsonb_build_object( \
-               'pagas', (select coalesce(jsonb_agg(jsonb_build_object('id', f.fora, 'valor', f.valor, 'em', f.paga_em, \
-               'no_prazo', f.paga_em + 7 >= $1 and f.paga_em = (select min(x.paga_em) from assinatura_faturas x where x.clinica_id = f.clinica_id and x.paga_em is not null)) \
+               'pagas', (select coalesce(jsonb_agg(jsonb_build_object('id', f.fora, 'valor', f.valor - coalesce(f.devolvido, 0), 'devolvido', coalesce(f.devolvido, 0), 'em', f.paga_em, \
+               'no_prazo', f.paga_em + 7 >= $1 and (f.acerto or f.paga_em = (select min(x.paga_em) from assinatura_faturas x where x.clinica_id = f.clinica_id and x.paga_em is not null))) \
                order by f.paga_em desc, f.fora), '[]') from assinatura_faturas f \
-               where f.clinica_id = a.clinica_id and f.situacao = 'paga' and f.valor > 0 and f.paga_em > $1 - 90 \
+               where f.clinica_id = a.clinica_id and f.situacao = 'paga' and f.valor > coalesce(f.devolvido, 0) and f.paga_em > $1 - 90 \
                and not exists (select from assinatura_devolucoes d where d.clinica_id = f.clinica_id and d.fatura = f.fora and d.situacao <> 'recusada')), \
                'pedidas', (select coalesce(jsonb_agg(jsonb_build_object('valor', d.valor, 'situacao', d.situacao, 'porque', d.porque, 'motivo', d.motivo, 'em', d.pedida_em) \
                order by d.pedida_em desc), '[]') from assinatura_devolucoes d where d.clinica_id = a.clinica_id)) as devolver, \
@@ -212,6 +213,15 @@ pub async fn mexe(
                 .execute(&mut *tx)
                 .await?;
             d["olhar"] = a["olhar"].clone();
+        }
+        if m.faz == "leitura" {
+            let em = sqlx::query_scalar("select leitura_em from assinaturas where clinica_id = $1")
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
+            avisa::vai_para_leitura(&mut tx, id, em, versao).await?;
+        } else if m.faz == "desiste" {
+            avisa::nao_vai_mais(&mut tx, id).await?;
         }
         historia(&mut tx, &q, "mexeu_assinatura", id, d).await?;
         nucleo::eventos::publica(&mut tx, id, "cache", id, versao).await?;

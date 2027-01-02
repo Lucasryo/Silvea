@@ -404,6 +404,8 @@ fn cookie(app: &App, valor: &str, segundos: i64) -> Resposta<HeaderValue> {
 
 pub async fn sair(State(app): State<App>, Quem(s): Quem) -> Resposta<impl IntoResponse> {
     let mut tx = app.tx(&s).await?;
+    // Saiu, acabou a assinatura em nuvem: o prestador fica sabendo antes de a sessão levar o passe junto.
+    assinatura::nuvem::sai(&app, &mut tx, &s).await?;
     sqlx::query("delete from sessoes where token_hash = $1")
         .bind(s.resumo_token.as_slice())
         .execute(&mut *tx)
@@ -452,7 +454,7 @@ pub async fn eu(State(app): State<App>, Quem(s): Quem) -> Resposta<Json<Value>> 
                 exists (select 1 from convenios v where v.ativo) as convenios, \
                 (select case when g.libera_em <= now() then 'livre' when g.libera_em is not null then 'espera' else 'falta' end \
                    from provas_pendentes g where g.usuario_id = u.id and (g.dada_por is not null or g.libera_em is not null)) as prova, \
-                (select count(*) from avisos_da_conta a where a.usuario_id = u.id and a.visto_em is null) as avisos \
+                (select count(*) from avisos_da_conta a where a.usuario_id = u.id and a.visto_em is null and not ja_se_sabe(a.tipo, a.dados, a.em)) as avisos \
          from usuarios u left join clinica_areas c on c.clinica_id = u.clinica_id left join profissionais p on p.clinica_id = u.clinica_id and p.id = $2 \
          left join profissionais_ficha f on f.clinica_id = p.clinica_id and f.profissional_id = p.id where u.id = $1",
     )

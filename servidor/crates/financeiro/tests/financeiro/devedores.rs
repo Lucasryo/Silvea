@@ -20,9 +20,17 @@ async fn fila(p: &Palco) -> Value {
 async fn a_fila_guarda_o_que_foi_dito_e_o_prometido(dono: PgPool) {
     let p = palco(dono).await;
     p.barrados(&FORA, "GET", "/devedores", Value::Null).await;
+    // O que ainda não venceu não entra na fila, e a fila vazia não quer dizer que ninguém deve.
+    assert_eq!(fila(&p).await["a_vencer"], json!({ "contas": 0, "pessoas": 0, "soma": 0 }));
+    deve(&p, 7_000, 0).await;
+    deve(&p, 3_000, -20).await;
+    let v = fila(&p).await;
+    let vence = json!({ "contas": 2, "pessoas": 1, "soma": 10_000 });
+    assert_eq!((&v["itens"], &v["a_vencer"]), (&json!([]), &vence));
     deve(&p, 10_000, 12).await;
     deve(&p, 5_000, 40).await;
     let v = fila(&p).await;
+    assert_eq!(v["a_vencer"], vence);
     let d = &v["itens"][0];
     assert_eq!((&v["soma"], &d["dias"], &d["passo"]), (&json!(15_000), &json!(40), &json!("falar")), "{v}");
     let r = format!("/devedores/{}/conversas", p.b.casas[0].paciente);
@@ -52,7 +60,8 @@ async fn a_fila_guarda_o_que_foi_dito_e_o_prometido(dono: PgPool) {
     assert_eq!(p.certo(Financeiro, "GET", &so, Value::Null).await, fila(&p).await);
     assert_eq!(p.certo(Financeiro, "GET", &outra, Value::Null).await["itens"], json!([]));
     for r in ["/devedores", &so] {
-        assert_eq!(p.b.pede(1, Gerencia, "GET", r, None).await.1["itens"], json!([]));
+        let dela = p.b.pede(1, Gerencia, "GET", r, None).await.1;
+        assert_eq!((&dela["itens"], &dela["a_vencer"]["contas"]), (&json!([]), &json!(0)));
     }
 }
 

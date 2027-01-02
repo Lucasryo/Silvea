@@ -212,6 +212,16 @@ fn a_equipe(casa: &Casa, a: &Aviso, prova: Option<&str>) -> Resposta<Carta> {
             s.do_preco_novo(&url, valor("de")?, valor("para")?, a.dia("em")?)
         }
         "endereco_vai" => s.do_endereco_que_vai(&onde, &url, a.dia("em")?),
+        "cobranca_recusada" => s.da_cobranca_recusada(&url, a.dados["valor"].as_i64(), foi),
+        "vai_para_leitura" => s.do_so_para_leitura(&url, a.hora("em")?),
+        "assinatura_acabou" => s.da_assinatura_que_acabou(&url, foi),
+        "devolvido" => {
+            let valor = a.dados["valor"].as_i64().ok_or_else(|| torto("valor"))?;
+            s.do_dinheiro_que_volta(&url, valor, a.dados["acabou"] == true)
+        }
+        "nao_devolvido" => {
+            s.da_devolucao_que_nao_passou(&url, a.dados["valor"].as_i64().ok_or_else(|| torto("valor"))?)
+        }
         "instavel" => s.da_falha(a.hora("em")?, a.texto("o_que")?),
         "de_volta" => s.da_volta(a.hora("em")?, a.hora("voltou")?),
         t => return Err(Erro::Interno(format!("aviso desconhecido: {t}"))),

@@ -7,7 +7,13 @@ use time::{Date, PrimitiveDateTime, Time};
 use uuid::Uuid;
 
 use super::{
-    super::entende::{Achada, Coluna, ajeita, com_zeros, dia_e_hora, entende, hora, limpo, numeros, reais},
+    super::{
+        entende::{
+            Achada, Coluna, FORA, ajeita, campo_do_nome, com_zeros, dia_e_hora, entende, hora, limpo,
+            numeros, reais,
+        },
+        saude::{e_de_saude, nega, so_sim, substancia, talvez_alergia},
+    },
     formas::legivel,
     tipos::campos,
 };
@@ -138,6 +144,18 @@ impl Lista {
         celulas.get(i).map(|v| v.trim()).filter(|v| !vazio(v))
     }
 
+    /// Tudo que está escrito nas colunas deste campo, na ordem. Duas colunas de alergia são uma resposta só.
+    fn pega_todas(&self, campo: &str, celulas: &[String]) -> Option<String> {
+        let v: Vec<&str> = self
+            .mapa
+            .iter()
+            .zip(celulas)
+            .filter(|(c, v)| c.is_some_and(|c| c.campo.id == campo) && !vazio(v))
+            .map(|(_, v)| v.trim())
+            .collect();
+        (!v.is_empty()).then(|| v.join("; "))
+    }
+
     fn nome_da(&self, i: usize) -> String {
         self.colunas.get(i).map_or_else(|| format!("Coluna {}", i + 1), |c| c.nome.clone())
     }
@@ -148,6 +166,7 @@ impl Lista {
             .iter()
             .enumerate()
             .filter(|(i, v)| !vazio(v) && self.mapa.get(*i).is_none_or(Option::is_none))
+            .filter(|(i, _)| self.colunas.get(*i).is_none_or(|c| c.campo.as_deref() != Some(FORA)))
             .map(|(i, v)| (self.nome_da(i), legivel(v)))
             .filter(|x| !x.1.is_empty())
             .collect()
@@ -294,11 +313,69 @@ impl Lista {
             l.liga.nome = Some(n.clone());
             l.dados.insert("nome".into(), json!(n));
         }
-        if let Some(a) = self.pega("alergias", celulas) {
-            le_alergias(a, &mut l.dados, &mut l.sobra);
+        // O telefone da ficha veio vazio, e outra coluna tem um: vale o que há.
+        if self.tipo == "pacientes" && !l.dados.contains_key("telefone") {
+            let lista = campos(&self.tipo);
+            let outro = self.soltas(celulas).into_iter().find_map(|(c, v)| {
+                let campo = &campo_do_nome(&lista, &c).filter(|c| c.campo.id == "telefone")?.campo;
+                campo.arruma(&ajeita(campo, &v)).ok().filter(|v| !v.is_null())
+            });
+            l.dados.extend(outro.map(|v| ("telefone".to_owned(), v)));
         }
-        if let Some(r) = self.pega("remedios", celulas) {
-            le_remedios(r, &mut l.dados, &mut l.sobra);
+        self.de_saude(celulas, l);
+    }
+
+    /// Alergia, remédio em uso e o que pode ser alergia, venha da coluna que vier.
+    fn de_saude(&self, celulas: &[String], l: &mut Lida) {
+        // O recado da recepção é lido no balcão: o que tem cara de saúde sai dele e vai para quem atende.
+        if let Some(i) = self.mapa.iter().position(|c| c.is_some_and(|c| c.campo.id == "observacao"))
+            && let Some(v) = l.dados.get("observacao").and_then(Value::as_str)
+            && e_de_saude(&self.nome_da(i), v)
+        {
+            l.sobra.push((self.nome_da(i), v.to_owned()));
+            l.dados.remove("observacao");
+        }
+        let mut talvez: Vec<(String, String)> = vec![];
+        let mut ve = |coluna: &str, onde: &str, v: &str| {
+            for s in talvez_alergia(coluna, v) {
+                if talvez.len() < 20 && !talvez.iter().any(|t| limpo(&t.0) == limpo(&s)) {
+                    let porque =
+                        format!("Pode ser alergia, confira. Em \"{onde}\": {}", v.replace('\n', " "));
+                    talvez.push((s, corta(&porque, 300)));
+                }
+            }
+        };
+        for (c, v) in &l.sobra {
+            ve(c, c, v);
+        }
+        for campo in ["conheceu", "complemento"] {
+            if let Some(v) = l.dados.get(campo).and_then(Value::as_str) {
+                ve("", campo, v);
+            }
+        }
+        if let Some(a) = self.pega_todas("alergias", celulas) {
+            if so_sim(&a) {
+                ve("Alergias", "Alergias", &a);
+            }
+            le_alergias(&a, &mut l.dados, &mut l.sobra);
+        }
+        if let Some(r) = self.pega_todas("remedios", celulas) {
+            ve("", "Remédios em uso", &r);
+            le_remedios(&r, &mut l.dados, &mut l.sobra);
+        }
+        let certas: Vec<String> = l
+            .dados
+            .get("alergias")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|a| a.as_str().map(limpo))
+            .collect();
+        talvez.retain(|t| !certas.contains(&limpo(&t.0)));
+        if !talvez.is_empty() {
+            let t: Vec<Value> =
+                talvez.into_iter().map(|(s, r)| json!({ "substancia": s, "reacao": r })).collect();
+            l.dados.insert("talvez".into(), json!(t));
         }
     }
 
@@ -527,10 +604,10 @@ pub fn le_alergias(escrito: &str, dados: &mut Map<String, Value>, sobra: &mut Ve
     let escrito = legivel(escrito);
     let mut achadas: Vec<String> = vec![];
     for a in escrito.split([',', ';', '\n', '/']).map(|a| a.trim().trim_matches('.').trim()) {
-        if a.chars().count() < 2 || nega(a) {
+        if a.chars().count() < 2 || nega(a) || so_sim(a) {
             continue;
         }
-        achadas.push(corta(a, 120));
+        achadas.push(corta(&substancia(a), 120));
     }
     let certas =
         achadas.len() == escrito.split([',', ';', '\n', '/']).filter(|a| !a.trim().is_empty()).count();
@@ -541,35 +618,27 @@ pub fn le_alergias(escrito: &str, dados: &mut Map<String, Value>, sobra: &mut Ve
         dados.insert("alergias".into(), json!(achadas));
     }
 }
-/// A célula de remédios em uso. "Nenhum" não é remédio: fica escrito, e quem atende confere.
+/// A célula de remédios em uso. "Nenhum" não é remédio, e o pedaço que fala de alergia ou de proibição também não: ficam
+/// escritos, e quem atende confere.
 pub fn le_remedios(escrito: &str, dados: &mut Map<String, Value>, sobra: &mut Vec<(String, String)>) {
     let escrito = legivel(escrito);
-    if nega(&escrito) {
-        sobra.push(("Remédios em uso".into(), escrito));
+    let usa: Vec<&str> = if talvez_alergia("", &escrito).is_empty() {
+        vec![escrito.as_str()]
     } else {
-        dados.insert("remedios".into(), json!(escrito));
+        escrito
+            .split([';', '\n', '.', ','])
+            .map(str::trim)
+            .filter(|p| talvez_alergia("", p).is_empty())
+            .collect()
+    };
+    let usa: Vec<&str> = usa.into_iter().filter(|p| !p.is_empty() && !nega(p) && !so_sim(p)).collect();
+    let usa = usa.join("; ");
+    if usa != escrito {
+        sobra.push(("Remédios em uso".into(), escrito.clone()));
     }
-}
-
-/// Um valor que a pessoa escreveu para dizer que não há.
-fn nega(t: &str) -> bool {
-    let l = limpo(t);
-    matches!(
-        l.as_str(),
-        "" | "nao"
-            | "n"
-            | "nenhum"
-            | "nenhuma"
-            | "nda"
-            | "ndn"
-            | "negativo"
-            | "nega"
-            | "sim"
-            | "s"
-            | "desconhece"
-            | "nao informado"
-            | "0"
-    ) || ["nega ", "nao ", "sem ", "nenhum ", "nenhuma ", "desconhece "].iter().any(|p| l.starts_with(p))
+    if !usa.is_empty() {
+        dados.insert("remedios".into(), json!(usa));
+    }
 }
 
 pub fn limpa_codigo(v: &str) -> String {
@@ -588,24 +657,18 @@ pub fn caminho_limpo(t: &str) -> String {
 
 /// O dado do cadastro que não tem campo, separado do que é de saúde: o primeiro a recepção lê, o segundo não.
 pub fn anotacoes_da_ficha(sobra: &[(String, String)]) -> Vec<Escrito> {
-    const DE_SAUDE: &[&str] = &[
-        "alerg", "histor", "doenc", "diagnos", "medic", "remed", "anamn", "queix", "cirurg", "cid", "exame",
-        "sintom", "evoluc", "gravid", "clinic", "comorb", "saude", "fuma", "alcool", "tabag", "sangu",
-        "peso", "altura",
-    ];
-    let e_de_saude = |c: &str| limpo(c).split(' ').any(|p| DE_SAUDE.iter().any(|s| p.starts_with(s)));
     let junta = |de_saude: bool| {
-        let t: Vec<String> =
-            sobra.iter().filter(|s| e_de_saude(&s.0) == de_saude).map(|(c, v)| format!("{c}: {v}")).collect();
+        let t: Vec<String> = sobra
+            .iter()
+            .filter(|s| e_de_saude(&s.0, &s.1) == de_saude)
+            .map(|(c, v)| format!("{c}: {v}"))
+            .collect();
         (!t.is_empty()).then(|| Escrito {
             tipo: if de_saude { "anotacao" } else { "cadastro" },
             quando: None,
             quando_texto: None,
             autor: None,
-            titulo: Some(
-                if de_saude { "Dados de saúde do cadastro antigo" } else { "Dados do cadastro antigo" }
-                    .into(),
-            ),
+            titulo: Some("Trouxe do outro sistema".into()),
             texto: t.join("\n"),
         })
     };

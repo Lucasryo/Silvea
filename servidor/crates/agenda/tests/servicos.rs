@@ -160,6 +160,25 @@ async fn o_preco_e_de_quem_atende_e_de_quem_paga(dono: PgPool) {
         )
     );
     assert_eq!(do_tipo(&ve(0, Gerencia, de(cedro, "2027-02-01")).await.1, id)["preco"], 23_000);
+    // Zero é "falta o valor": o preço do particular não entra no lugar. Vazio é a clínica dizendo que ele paga o da tabela.
+    for (grava, espera) in [(Some(0_i64), Value::Null), (None, json!(45_000))] {
+        sqlx::query("update convenio_precos set preco = $2 where convenio_id = $1 and de = '2027-01-01'")
+            .bind(cedro)
+            .bind(grava)
+            .execute(&p.b.dono)
+            .await
+            .unwrap();
+        let v = do_tipo(&ve(0, Gerencia, de(cedro, "2027-02-01")).await.1, id);
+        assert_eq!((&v["preco"], &v["combinado"]), (&espera, &json!(false)), "{grava:?}");
+    }
+    // Convênio que nunca teve valor nenhum é a mesma falta.
+    sqlx::query("delete from convenio_precos where convenio_id = $1")
+        .bind(cedro)
+        .execute(&p.b.dono)
+        .await
+        .unwrap();
+    let v = do_tipo(&ve(0, Gerencia, de(cedro, "2027-02-01")).await.1, id);
+    assert_eq!((&v["preco"], &v["combinado"]), (&Value::Null, &json!(false)));
     sqlx::query("update tipos_atendimento set fora_do_convenio = true where id = $1")
         .bind(id)
         .execute(&p.b.dono)

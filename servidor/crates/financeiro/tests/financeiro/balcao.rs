@@ -721,3 +721,148 @@ async fn o_desconto_sem_pin_fala_da_conta_aberta(dono: PgPool) {
     let l = p.certo(Financeiro, "POST", &r, com(corpo, json!({ "pin": apoio::PIN }))).await;
     assert_eq!((&l["valor"], &l["desconto"]), (&json!(35_000), &json!(5000)));
 }
+
+/// O sinal entra hoje, e o que falta é da consulta: vence no dia dela, anda com ela e não se cobra se ela não acontecer.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_resto_do_sinal_vence_no_dia_da_consulta(dono: PgPool) {
+    apoio::poe_relogio(&dono).await;
+    let p = palco(dono).await;
+    p.b.acerta("2027-02-22 12:00").await;
+    let h = horario(&p).await;
+    let no_dia = async |dia: &str| {
+        sqlx::query("update compromissos set situacao = 'marcado', inicio = $2::timestamptz, fim = $2::timestamptz + interval '30 min' where id = $1")
+            .bind(h)
+            .bind(time::OffsetDateTime::parse(&format!("{dia}T18:00:00Z"), &time::format_description::well_known::Rfc3339).unwrap())
+            .execute(&p.b.dono)
+            .await
+            .unwrap();
+    };
+    let situacao = async |s: &str| {
+        sqlx::query("update compromissos set situacao = $2, motivo = 'teste' where id = $1")
+            .bind(h)
+            .bind(s)
+            .execute(&p.b.dono)
+            .await
+            .unwrap();
+    };
+    let deve = async || p.certo(Financeiro, "GET", "/devedores", Value::Null).await["soma"].clone();
+    let aberta = async || -> (String, i64) {
+        sqlx::query_as(
+            "select vence_em::text, valor from lancamentos where situacao = 'previsto' and dia = vence_em",
+        )
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap()
+    };
+    no_dia("2027-03-10").await;
+    p.certo(Recepcao, "POST", &format!("/balcao/{h}"), json!({ "valor": 10_000, "forma": "pix" })).await;
+    assert_eq!(aberta().await, ("2027-03-10".into(), 30_000));
+    let entrou: String =
+        sqlx::query_scalar("select dia::text from lancamentos where situacao = 'confirmado'")
+            .fetch_one(&p.b.dono)
+            .await
+            .unwrap();
+    assert_eq!(entrou, "2027-02-22", "o sinal conta no dia em que entrou");
+    p.b.acerta("2027-02-23 12:00").await;
+    assert_eq!(deve().await, 0, "pagou o sinal ontem e não deve nada");
+
+    // Remarcada, o vencimento vai junto, para depois e para antes.
+    no_dia("2027-03-20").await;
+    assert_eq!(aberta().await.0, "2027-03-20");
+    p.b.acerta("2027-03-15 12:00").await;
+    assert_eq!(deve().await, 0);
+    no_dia("2027-03-14").await;
+    assert_eq!((aberta().await.0, deve().await), ("2027-03-14".into(), json!(30_000)));
+    // Cancelada, não cobra. Voltou a valer, a conta volta.
+    situacao("cancelado").await;
+    assert_eq!(
+        (deve().await, p.conta("select count(*) from lancamentos where situacao = 'previsto'").await),
+        (json!(0), 0)
+    );
+    assert_eq!(
+        p.conta("select count(*) from lancamentos where situacao = 'confirmado'").await,
+        1,
+        "o sinal continua"
+    );
+    situacao("marcado").await;
+    assert_eq!((aberta().await, deve().await), (("2027-03-14".into(), 30_000), json!(30_000)));
+    // O dia que alguém combinou com a pessoa vale mais que o da consulta.
+    let (id, versao): (Uuid, i32) =
+        sqlx::query_as("select id, versao from lancamentos where situacao = 'previsto'")
+            .fetch_one(&p.b.dono)
+            .await
+            .unwrap();
+    p.certo(
+        Financeiro,
+        "POST",
+        &format!("/caixa/{id}/adiar"),
+        json!({ "versao": versao, "para": "2027-04-05" }),
+    )
+    .await;
+    no_dia("2027-03-25").await;
+    assert_eq!(aberta().await.0, "2027-04-05");
+}
+
+/// Cobrar só o sinal por Pix também deixa o resto para o dia da consulta.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn o_sinal_cobrado_por_pix_nao_adianta_o_resto(dono: PgPool) {
+    let p = palco(dono).await;
+    let h = horario(&p).await;
+    p.sql("update compromissos set situacao = 'marcado', inicio = inicio + interval '16 days', fim = fim + interval '16 days'").await;
+    p.certo(Recepcao, "POST", &format!("/balcao/{h}"), json!({ "valor": 10_000 })).await;
+    assert_eq!(
+        p.conta("select count(*) from lancamentos where situacao = 'previsto' and vence_em = (now() at time zone 'America/Sao_Paulo')::date + 16").await,
+        2
+    );
+}
+
+/// O dinheiro voltou inteiro: a visita não reaparece para cobrar. Quem quiser cobrar de novo escolhe ela.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn devolvida_por_inteiro_nao_volta_a_cobrar_sozinha(dono: PgPool) {
+    let p = palco(dono).await;
+    let h = horario(&p).await;
+    let balcao = format!("/balcao/{h}");
+    p.sql("update compromissos set situacao = 'atendimento'").await;
+    p.sql("update compromissos set situacao = 'finalizado'").await;
+    let feito = p.certo(Recepcao, "GET", &balcao, Value::Null).await["feitos"][0]["id"].clone();
+    let paga = || json!({ "valor": 40_000, "forma": "pix", "feitos": [feito] });
+    let l = p.certo(Recepcao, "POST", &balcao, paga()).await;
+    let r = rota("/caixa/{}/devolver", &l);
+    let previa = p.certo(Financeiro, "GET", &r, Value::Null).await;
+    assert!(previa["fica"].to_string().contains("não volta a cobrar sozinho"), "{previa}");
+    let quantos = async || {
+        let saida = p.certo(Recepcao, "GET", "/balcao/saida", Value::Null).await;
+        let sem = p.certo(Recepcao, "GET", "/balcao/sem-conta", Value::Null).await;
+        let pessoa =
+            p.certo(Recepcao, "GET", &format!("/balcao/paciente/{}", p.paciente()), Value::Null).await;
+        let v = p.certo(Recepcao, "GET", &balcao, Value::Null).await;
+        let n = |v: &Value| v.as_array().unwrap().len();
+        assert_eq!(n(&v["feitos"]), n(&pessoa["feitos"]));
+        assert_eq!(n(&v["devolvidos"]), n(&pessoa["devolvidos"]));
+        (n(&saida["itens"]), sem["n"].as_i64().unwrap(), n(&v["feitos"]), n(&v["devolvidos"]))
+    };
+    let devolve = |l: &Value, quanto: i64| json!({ "versao": l["versao"], "valor": quanto, "forma": "pix", "motivo": "Desistiu", "pin": apoio::PIN });
+    // Uma parte: o atendimento continua pago.
+    let v = p.certo(Financeiro, "POST", &r, devolve(&l, 15_000)).await;
+    assert_eq!(quantos().await, (0, 0, 0, 0));
+    let corpo = devolve(&v["pagamento"], 25_000);
+    p.b.vai_e_volta(Financeiro, "POST", &r, corpo.clone()).await;
+    let versao: i32 = sqlx::query_scalar("select versao from lancamentos where id = $1::uuid")
+        .bind(l["id"].as_str().unwrap())
+        .fetch_one(&p.b.dono)
+        .await
+        .unwrap();
+    p.certo(Financeiro, "POST", &r, com(corpo, json!({ "versao": versao }))).await;
+    assert_eq!(quantos().await, (0, 0, 0, 1), "devolvida, fica de lado");
+    // A pessoa voltou atrás e pagou: conta de novo para quem atendeu.
+    let l = p.certo(Recepcao, "POST", &balcao, paga()).await;
+    assert_eq!(quantos().await, (0, 0, 0, 0));
+    assert_eq!(
+        p.conta("select count(*) from producao where situacao = 'recebido' and devolvida_em is null").await,
+        1
+    );
+    // Cancelar esse pagamento, que era engano, volta a pedir: aí o dinheiro ainda não entrou.
+    let c = json!({ "versao": l["versao"], "motivo": "Lançado por engano", "pin": apoio::PIN });
+    p.certo(Financeiro, "POST", &rota("/caixa/{}/cancelar", &l), c).await;
+    assert_eq!(quantos().await.2, 1);
+}

@@ -66,6 +66,20 @@ async fn imposto_retido_nao_vira_recusa_nem_baixa_o_repasse(dono: PgPool) {
     assert_eq!(st.as_u16(), 200, "{x}");
     assert_eq!(caixa(&p).await, pago);
 
+    // O imposto sozinho não se cancela: levaria o pagamento inteiro, ou deixaria o saldo diferente do banco.
+    for (id, versao) in
+        sqlx::query_as::<_, (Uuid, i32)>("select id, versao from lancamentos where valor in (420, 872)")
+            .fetch_all(&p.b.dono)
+            .await
+            .unwrap()
+    {
+        let so_ele = json!({ "versao": versao, "motivo": "Imposto errado", "pin": apoio::PIN });
+        let (st, v) = p.pede(Financeiro, "POST", &format!("/caixa/{id}/cancelar"), so_ele).await;
+        assert_eq!((st.as_u16(), v["erro"]["codigo"].as_str()), (409, Some("imposto_retido")), "{v}");
+        assert!(v["erro"]["mensagem"].as_str().unwrap().contains("R$ 210"), "{v}");
+    }
+    assert_eq!(caixa(&p).await, pago);
+
     // Cancelar pelo caixa leva o imposto junto: a clínica não fica com um imposto de um dinheiro que não entrou.
     let (id, versao): (Uuid, i32) =
         sqlx::query_as("select id, versao from lancamentos where tipo = 'entrada' and parte_de is null")
@@ -256,6 +270,45 @@ async fn a_guia_sai_preenchida_e_diz_o_que_falta(dono: PgPool) {
     assert_eq!(guias(&p, Recepcao, &format!("{de_la}&dia={}", p.hoje)).await["guias"][0]["id"], g["id"]);
 }
 
+/// Ninguém disse quanto o convênio paga: a conta nasce zerada, a guia acusa, e o preço do particular não entra no lugar. O
+/// primeiro valor que se disser acerta o que esperava por ele, de ontem e já enviado também.
+#[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
+async fn convenio_sem_preco_e_falta_e_nunca_o_do_particular(dono: PgPool) {
+    let p = palco(dono).await;
+    preenche(&p).await;
+    p.sql("delete from convenio_precos").await;
+    let feitos = [
+        p.atende(json!({ "convenio_id": p.cedro })).await,
+        p.atende(json!({ "convenio_id": p.cedro, "dia": (p.hoje - time::Duration::days(3)).to_string() }))
+            .await,
+    ];
+    assert!(feitos.iter().all(|f| f["valor"] == 0), "{feitos:?}");
+    let particular = p.atende(json!({})).await;
+    assert_eq!(particular["valor"], 40_000, "sem convênio, vale o da clínica");
+    let de_la = format!("convenio_id={}", p.cedro);
+    let v = guias(&p, Recepcao, &de_la).await;
+    for g in v["guias"].as_array().unwrap() {
+        assert_eq!((&campo(g, "22")["valor"], &campo(g, "22")["falta"]), (&json!(""), &json!(true)));
+        let falta = json!({ "nome": "Valor do procedimento", "onde": "servico" });
+        assert!(g["faltam"].as_array().unwrap().contains(&falta), "{}", g["faltam"]);
+    }
+    let (st, t) = p.b.papel(0, Recepcao, &format!("/guias/papel?{de_la}")).await;
+    assert!(st.is_success() && t.contains("Falta") && !t.contains("400,00"), "{st} {t}");
+
+    p.certo(Gerencia, "POST", &r(&p, "/enviar"), json!({ "producao": [feitos[1]["id"]] })).await;
+    let preco =
+        json!({ "de": p.hoje.to_string(), "itens": [{ "procedimento_id": p.consulta, "preco": 18_000 }] });
+    p.b.vai_e_volta(Gerencia, "POST", &r(&p, "/precos"), preco.clone()).await;
+    assert_eq!(p.certo(Gerencia, "POST", &r(&p, "/precos"), preco).await["mudaram"], 2);
+    assert_eq!(
+        p.conta("select sum(valor)::bigint from producao where convenio_id is not null").await,
+        36_000
+    );
+    assert_eq!(p.conta("select valor from producao where convenio_id is null").await, 40_000);
+    let g = guias(&p, Recepcao, &de_la).await["guias"][0].clone();
+    assert_eq!(campo(&g, "22")["valor"], "180,00");
+}
+
 /// Na chegada, antes de a consulta começar, a guia já existe. Depois dela, é a mesma.
 #[sqlx::test(migrator = "nucleo::banco::MIGRACOES")]
 async fn a_guia_da_chegada_e_a_mesma_depois_da_consulta(dono: PgPool) {
@@ -345,6 +398,7 @@ async fn o_que_falta_no_cadastro_se_preenche_pela_guia_uma_vez(dono: PgPool) {
         (json!({}), "nada_escolhido"),
         (json!({ "registro_ans": "12" }), "registro_invalido"),
         (json!({ "cbo": "12" }), "cbo_invalido"),
+        (json!({ "cbo": "999999" }), "cbo_invalido"),
         (json!({ "tabela": "zz" }), "fora_da_lista"),
     ] {
         assert_eq!(p.erro(Recepcao, "PUT", &rota, ruim).await, e(422, erro));

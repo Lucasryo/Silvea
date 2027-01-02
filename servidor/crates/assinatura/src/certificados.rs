@@ -25,6 +25,7 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::{
     certificado::{self, Chaveiro, Lido},
     chave::{self, Dona, Guardada},
+    nuvem,
 };
 
 /// Arquivo A1 tem de 3 a 10 KB. Com a cadeia inteira e chave de 4096, uns 15.
@@ -55,7 +56,7 @@ impl Finalidade {
 }
 
 /// `***.444.777-**`: dá para a pessoa reconhecer, e não serve para mais nada.
-fn mascara(l: &Lido) -> String {
+pub(crate) fn mascara(l: &Lido) -> String {
     let meio = |d: &str, de: usize, ate: usize| d.get(de..ate).unwrap_or_default().to_owned();
     match (&l.cnpj, &l.cpf) {
         (Some(c), _) => format!("**.{}.{}/****-**", meio(c, 2, 5), meio(c, 5, 8)),
@@ -81,7 +82,7 @@ impl Drop for Arquivo {
     }
 }
 
-fn recusa(e: &certificado::Erro) -> Erro {
+pub(crate) fn recusa(e: &certificado::Erro) -> Erro {
     use crate::pfx::Erro as P;
     let codigo = match e {
         certificado::Erro::Pfx(P::Senha) => "senha_do_arquivo",
@@ -396,11 +397,18 @@ macro_rules! rotas_de {
 rotas_de!(previa_da_pessoa, confirma_da_pessoa, ve_da_pessoa, tira_da_pessoa, Finalidade::Pessoa);
 rotas_de!(previa_da_nota, confirma_da_nota, ve_da_nota, tira_da_nota, Finalidade::Nota);
 
-/// Chave aberta, pronta para assinar. Some da memória quando acaba.
+/// Com quem está a chave.
+pub(crate) enum Dono {
+    /// Aberta aqui, pronta para assinar. Some da memória quando acaba.
+    Chave(Zeroizing<Vec<u8>>),
+    /// No prestador da pessoa, com a autorização desta sessão.
+    Nuvem(nuvem::Vez),
+}
+
 pub struct Assinante {
     pub certificado: Uuid,
     pub titular: String,
-    pub(crate) chave: Zeroizing<Vec<u8>>,
+    pub(crate) dono: Dono,
     pub(crate) cadeia: Vec<Vec<u8>>,
 }
 
@@ -408,7 +416,8 @@ pub struct Assinante {
 #[derive(Clone, Default)]
 pub struct Caneta {
     pub(crate) assinante: Option<Arc<Assinante>>,
-    /// Por que saiu para assinar à mão mesmo havendo certificado: `certificado_vencido` ou `certificado_travado`.
+    /// Por que saiu para assinar à mão mesmo havendo certificado: `certificado_vencido`, `certificado_travado` ou
+    /// `nuvem_no_papel`, que a própria pessoa escolheu.
     pub aviso: Option<&'static str>,
 }
 
@@ -422,11 +431,16 @@ impl Caneta {
     /// Abre o certificado da pessoa. O PIN já precisa ter passado por `App::exige_pin`: é lá que a tentativa conta.
     /// Certificado vencido ou travado não impede o atendimento: o papel sai com a linha, e `aviso` diz por quê.
     ///
+    /// Com autorização viva no prestador de nuvem, é ele quem assina. Sem ela, vale o A1.
+    ///
     /// # Errors
-    /// Quando o banco recusa.
+    /// Quando o banco recusa, e `nuvem_autoriza` quando a pessoa só tem o da nuvem e ainda não autorizou.
     pub async fn da_pessoa(app: &App, s: &Sessao, pin: &str) -> Resposta<Self> {
         if app.config.cofre.is_none() {
             return Ok(Self::default());
+        }
+        if let Some(c) = nuvem::caneta(app, s).await? {
+            return Ok(c);
         }
         let mut tx = app.tx(s).await?;
         let l = busca(&mut tx, Some(s.usuario), Finalidade::Pessoa).await?;
@@ -448,7 +462,7 @@ impl Caneta {
             assinante: Some(Arc::new(Assinante {
                 certificado: l.id,
                 titular: l.titular,
-                chave: privada,
+                dono: Dono::Chave(privada),
                 cadeia: l.cadeia,
             })),
             aviso: None,

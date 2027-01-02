@@ -176,14 +176,15 @@ struct Feito {
 }
 
 /// O primeiro que falta, na ordem em que uma clínica chega.
-fn trava(area: bool, f: Feito, dias: i64) -> Option<String> {
+/// Médico só de convênio recebe da operadora, semanas depois: atendeu, chegou.
+fn trava(area: bool, f: Feito, so_convenio: bool, dias: i64) -> Option<String> {
     let falta = [
         (area, "a área da clínica"),
         (f.equipe, "o primeiro profissional"),
         (f.pacientes, "o primeiro paciente"),
         (f.agenda, "o primeiro horário na agenda"),
         (f.atendeu, "o primeiro atendimento encerrado"),
-        (f.recebeu, "o primeiro recebimento"),
+        (f.recebeu || so_convenio, "o primeiro recebimento"),
     ]
     .into_iter()
     .find(|(ok, _)| !ok)?
@@ -226,7 +227,7 @@ async fn itens(tx: &mut Tx, so: Option<Uuid>) -> Resposta<Vec<Value>> {
                     "area": c.area, "equipe": f.equipe, "pacientes": f.pacientes, "agenda": f.agenda,
                     "primeiro_atendimento": f.atendeu, "primeiro_recebimento": f.recebeu,
                 },
-                "trava": trava(c.area, f, c.dias), "versao": c.versao,
+                "trava": trava(c.area, f, d.is_some_and(|d| d.recebe.as_deref() == Some("convenio")), c.dias), "versao": c.versao,
                 "telefone": c.telefone, "responsavel": c.responsavel,
                 // As três respostas, e onde a clínica está agora. Nada do que ela escreveu.
                 "dentro": d.map(|d| json!({
@@ -307,14 +308,17 @@ mod testes {
     #[test]
     fn trava_diz_o_primeiro_que_falta() {
         let f = Feito { equipe: true, pacientes: true, recebeu: true, ..Feito::default() };
-        assert_eq!(trava(true, f, 4), None, "quatro dias é o normal");
+        assert_eq!(trava(true, f, false, 4), None, "quatro dias é o normal");
         assert_eq!(
-            trava(true, f, 9).unwrap(),
+            trava(true, f, false, 9).unwrap(),
             "Há 9 dias na mesma etapa. Falta o primeiro horário na agenda."
         );
-        assert!(trava(false, f, 9).unwrap().contains("a área"));
+        assert!(trava(false, f, false, 9).unwrap().contains("a área"));
         let tudo = Feito { agenda: true, atendeu: true, ..f };
-        assert_eq!(trava(true, tudo, 90), None);
+        assert_eq!(trava(true, tudo, false, 90), None);
+        let sem_receber = Feito { recebeu: false, ..tudo };
+        assert!(trava(true, sem_receber, false, 9).unwrap().contains("recebimento"));
+        assert_eq!(trava(true, sem_receber, true, 90), None, "o convênio paga depois");
         assert_eq!((etapa(1), etapa(5), etapa(9)), ("dados", "primeiro_dia", "dados"));
     }
 }

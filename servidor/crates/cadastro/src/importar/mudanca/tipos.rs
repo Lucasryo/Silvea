@@ -140,7 +140,7 @@ const TITULO: Coluna = col(
     ],
 );
 
-const DO_PACIENTE: &[Coluna] = &[
+pub const DO_PACIENTE: &[Coluna] = &[
     col(
         c("codigo", "Código no sistema antigo", Tipo::Texto(60)),
         false,

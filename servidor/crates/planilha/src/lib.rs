@@ -237,16 +237,63 @@ pub fn le(bytes: &[u8]) -> Resposta<Numerada> {
             Ok(())
         })?;
     }
-    // Linha toda vazia não conta, nem coluna vazia no fim.
+    cheia(t)
+}
+
+/// Uma folha da planilha. A escondida vem só com o nome, e a que passa do limite diz por quê.
+pub struct Aba {
+    pub nome: String,
+    pub escondida: bool,
+    pub linhas: Resposta<Numerada>,
+}
+
+/// Todas as folhas, na ordem. Arquivo de texto é uma folha só, sem nome.
+///
+/// # Errors
+/// As mesmas de `le`, quando nenhuma folha serve.
+pub fn abas(bytes: &[u8]) -> Resposta<Vec<Aba>> {
+    if !bytes.starts_with(b"PK\x03\x04") {
+        return Ok(vec![Aba { nome: String::new(), escondida: false, linhas: Ok(le(bytes)?) }]);
+    }
+    let mut z = pacote(Cursor::new(bytes)).ok_or_else(estragado)?;
+    let Livro { folhas, de_1904 } = livro(&mut z)?;
+    let formatos = le_formatos(&mut z)?;
+    let mut montado = Montado::novo(SOLTA);
+    let textos = le_textos(&mut z, SOLTA, &mut montado)?;
+    let mut sai = vec![];
+    for f in folhas.into_iter().filter(|f| f.caminho.contains("worksheets/")) {
+        let mut t: Numerada = vec![];
+        let linhas = if f.escondida {
+            Ok(vec![])
+        } else {
+            folha(&mut z, &f.caminho, (&formatos, &textos, de_1904), &mut montado, &mut |p| {
+                if let Peca::Linha(n, l) = p {
+                    t.push((n, l));
+                }
+                Ok(())
+            })
+            .and_then(|()| cheia(t))
+        };
+        sai.push(Aba { nome: f.nome, escondida: f.escondida, linhas });
+    }
+    if !sai.iter().any(|a| !a.escondida && a.linhas.is_ok()) {
+        return Err(sai.into_iter().find_map(|a| a.linhas.err()).unwrap_or_else(vazia));
+    }
+    Ok(sai)
+}
+
+fn vazia() -> Erro {
+    Erro::invalido("planilha_vazia", "Esta planilha não tem nenhuma linha preenchida.")
+}
+
+/// Linha toda vazia não conta, nem coluna vazia no fim.
+fn cheia(mut t: Numerada) -> Resposta<Numerada> {
     t.retain(|l| l.1.iter().any(|c| !c.is_empty()));
     let largura = t.iter().filter_map(|l| l.1.iter().rposition(|c| !c.is_empty())).max().map_or(0, |n| n + 1);
     for (_, l) in &mut t {
         l.resize(largura, String::new());
     }
-    if t.is_empty() {
-        return Err(Erro::invalido("planilha_vazia", "Esta planilha não tem nenhuma linha preenchida."));
-    }
-    Ok(t)
+    if t.is_empty() { Err(vazia()) } else { Ok(t) }
 }
 
 /// UTF-8 quando é UTF-8 de verdade. Senão, o que o Excel brasileiro salva: Windows-1252.
@@ -708,20 +755,22 @@ fn numero(v: &str, como: Como, de_1904: bool) -> String {
     format!("{n}").replace('.', ",")
 }
 
-/// As folhas que não estão escondidas, na ordem. `so_a_primeira` é a planilha solta.
-///
-/// # Errors
-/// `planilha_estragada` ou `planilha_grande`.
-pub fn do_xlsx<R: Read + Seek>(
-    z: &mut ZipArchive<R>,
-    lim: Limites,
-    so_a_primeira: bool,
-    f: &mut dyn FnMut(Peca) -> Resposta<()>,
-) -> Resposta<()> {
+struct Folha {
+    nome: String,
+    caminho: String,
+    escondida: bool,
+}
+struct Livro {
+    folhas: Vec<Folha>,
+    de_1904: bool,
+}
+
+/// Que folhas a planilha tem, e em que peça do pacote cada uma está.
+fn livro<R: Read + Seek>(z: &mut ZipArchive<R>) -> Resposta<Livro> {
     if z.len() > PECAS_MAX {
         return Err(estragado());
     }
-    let (mut folhas, mut de_1904) = (Vec::<(String, String)>::new(), false);
+    let (mut ditas, mut de_1904) = (Vec::<(String, String, bool)>::new(), false);
     if let Some(r) = abre(z, "xl/workbook.xml", 4 << 20)? {
         percorre(r, false, |p| {
             if let Pedaco::Abre(t) = p {
@@ -729,23 +778,19 @@ pub fn do_xlsx<R: Read + Seek>(
                     "workbookPr" => {
                         de_1904 = matches!(atributo(t, "date1904").as_deref(), Some("1" | "true"));
                     }
-                    "sheet" if atributo(t, "state").is_none_or(|s| s == "visible") && folhas.len() < 100 => {
-                        folhas.push((
-                            atributo(t, "id").unwrap_or_default(),
-                            atributo(t, "name").unwrap_or_default(),
-                        ));
-                    }
+                    "sheet" if ditas.len() < 100 => ditas.push((
+                        atributo(t, "id").unwrap_or_default(),
+                        atributo(t, "name").unwrap_or_default(),
+                        atributo(t, "state").is_some_and(|s| s != "visible"),
+                    )),
                     _ => {}
                 }
             }
             Ok(true)
         })?;
     }
-    if so_a_primeira {
-        folhas.truncate(1);
-    }
     let mut caminhos = std::collections::HashMap::new();
-    if !folhas.is_empty()
+    if !ditas.is_empty()
         && let Some(r) = abre(z, "xl/_rels/workbook.xml.rels", 4 << 20)?
     {
         percorre(r, false, |p| {
@@ -759,21 +804,45 @@ pub fn do_xlsx<R: Read + Seek>(
             Ok(true)
         })?;
     }
-    let mut folhas: Vec<(String, String)> =
-        folhas.into_iter().filter_map(|(id, nome)| Some((caminhos.remove(&id)?, nome))).collect();
-    if folhas.is_empty() {
-        folhas.push(("xl/worksheets/sheet1.xml".to_owned(), String::new()));
+    let mut folhas: Vec<Folha> = ditas
+        .into_iter()
+        .filter_map(|(id, nome, escondida)| Some(Folha { nome, caminho: caminhos.remove(&id)?, escondida }))
+        .collect();
+    if !folhas.iter().any(|f| !f.escondida) {
+        folhas.push(Folha {
+            nome: String::new(),
+            caminho: "xl/worksheets/sheet1.xml".to_owned(),
+            escondida: false,
+        });
+    }
+    Ok(Livro { folhas, de_1904 })
+}
+
+/// As folhas que não estão escondidas, na ordem. `so_a_primeira` é a planilha solta.
+///
+/// # Errors
+/// `planilha_estragada` ou `planilha_grande`.
+pub fn do_xlsx<R: Read + Seek>(
+    z: &mut ZipArchive<R>,
+    lim: Limites,
+    so_a_primeira: bool,
+    f: &mut dyn FnMut(Peca) -> Resposta<()>,
+) -> Resposta<()> {
+    let Livro { mut folhas, de_1904 } = livro(z)?;
+    folhas.retain(|f| !f.escondida);
+    if so_a_primeira {
+        folhas.truncate(1);
     }
     let formatos = le_formatos(z)?;
     let mut montado = Montado::novo(lim);
     let textos = le_textos(z, lim, &mut montado)?;
-    for (caminho, nome) in folhas {
+    for x in folhas {
         // Folha de gráfico não tem linhas.
-        if !so_a_primeira && !caminho.contains("worksheets/") {
+        if !so_a_primeira && !x.caminho.contains("worksheets/") {
             continue;
         }
-        f(Peca::Folha(nome))?;
-        folha(z, &caminho, (&formatos, &textos, de_1904), &mut montado, f)?;
+        f(Peca::Folha(x.nome))?;
+        folha(z, &x.caminho, (&formatos, &textos, de_1904), &mut montado, f)?;
     }
     Ok(())
 }
@@ -1079,6 +1148,40 @@ pub mod testes {
                 &format!("<worksheet><sheetData>{}</sheetData></worksheet>", linha.repeat(linhas)),
             ),
         ])
+    }
+
+    #[test]
+    fn todas_as_abas_vem_e_a_escondida_so_com_o_nome() {
+        let livro = "<workbook xmlns:r=\"r\"><sheets><sheet name=\"A a M\" r:id=\"a\"/><sheet name=\"Velha\" state=\"hidden\" r:id=\"b\"/>\
+            <sheet name=\"N a Z\" r:id=\"c\"/><sheet name=\"Vazia\" r:id=\"d\"/></sheets></workbook>";
+        let liga: String = ["a", "b", "c", "d"]
+            .map(|x| format!("<Relationship Id=\"{x}\" Target=\"worksheets/{x}.xml\"/>"))
+            .concat();
+        let uma = |t: &str| {
+            format!(
+                "<worksheet><sheetData><row r=\"3\"><c t=\"inlineStr\"><is><t>{t}</t></is></c></row></sheetData></worksheet>"
+            )
+        };
+        let b = pacote(&[
+            ("xl/workbook.xml", livro),
+            ("xl/_rels/workbook.xml.rels", &format!("<Relationships>{liga}</Relationships>")),
+            ("xl/worksheets/a.xml", &uma("Ana")),
+            ("xl/worksheets/b.xml", &uma("Caio")),
+            ("xl/worksheets/c.xml", &uma("Nair")),
+            ("xl/worksheets/d.xml", "<worksheet><sheetData/></worksheet>"),
+        ]);
+        let v: Vec<(String, bool, Option<Numerada>)> =
+            abas(&b).unwrap_or_default().into_iter().map(|a| (a.nome, a.escondida, a.linhas.ok())).collect();
+        let linha = |t: &str| Some(vec![(3, vec![t.to_owned()])]);
+        assert_eq!(
+            v,
+            [
+                ("A a M".to_owned(), false, linha("Ana")),
+                ("Velha".to_owned(), true, Some(vec![])),
+                ("N a Z".to_owned(), false, linha("Nair")),
+                ("Vazia".to_owned(), false, None),
+            ]
+        );
     }
 
     #[test]

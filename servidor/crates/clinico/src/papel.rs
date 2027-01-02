@@ -21,7 +21,7 @@ use time::Date;
 use uuid::Uuid;
 
 use crate::{
-    avisos::Item,
+    avisos::{Item, Jeito},
     catalogo::Folha,
     cuidado,
     farmacia::{self, Farmacia},
@@ -223,8 +223,22 @@ fn decimal(n: f64) -> String {
     t.trim_end_matches('0').trim_end_matches('.').replace('.', ",")
 }
 
-/// A frase a partir dos campos, para quando a pessoa não escreveu a dela.
-pub fn posologia(i: &Item) -> String {
+/// A frase dos campos. É esta que o papel leva e que a tela mostra.
+#[must_use]
+pub fn monta(i: &Item) -> String {
+    if i.dose.is_none() && i.vezes.is_none() && !i.se_precisar {
+        return String::new();
+    }
+    // Creme e pomada se passam: ninguém conta aplicação.
+    if i.unidade == "aplicação" && i.dose.is_none_or(|d| (d - 1.0).abs() < 0.001) {
+        let t = posologia(&Item { dose: None, instrucao: String::new(), ..i.clone() });
+        return frase(&format!("Aplicar {}", t.trim_start_matches(',').trim()));
+    }
+    frase(&posologia(&Item { instrucao: String::new(), ..i.clone() }))
+}
+
+/// Dose, vezes e prazo numa frase. Receita de antes ainda junta `instrucao` a ela.
+fn posologia(i: &Item) -> String {
     let mut t = String::new();
     if let Some(d) = i.dose {
         let quanto = decimal(d);
@@ -288,7 +302,7 @@ fn relogio(p: &[String]) -> (Vec<bool>, usize) {
     (e, quantas)
 }
 
-/// O que a pessoa escreveu já diz a dose e até quando? Então vai para o papel só ela, letra por letra.
+/// Só da receita de antes, que continua a sair como saiu: o que a pessoa escreveu já diz a dose e até quando?
 fn diz_tudo(i: &Item) -> bool {
     let p = palavras(&i.instrucao);
     let tem = |lista: &[&str]| p.iter().any(|x| lista.contains(&x.as_str()));
@@ -330,8 +344,46 @@ pub(crate) fn frase(t: &str) -> String {
     format!("{}{}{fim}", p.to_uppercase(), c.as_str())
 }
 
+/// A frase que o papel leva em cada item de antes, que não guardou a sua: quem mostra não monta outra.
+pub fn frases(itens: &mut [Item]) {
+    for i in itens.iter_mut().filter(|i| i.jeito.is_none()) {
+        i.no_papel = frase_de(i);
+    }
+}
+
+/// O que o papel diz de como tomar, numa linha só.
+pub fn frase_de(i: &Item) -> String {
+    let p = item_no_papel(i, false);
+    [Some(p.instrucao), p.nota].into_iter().flatten().collect::<Vec<_>>().join(" ").trim().into()
+}
+
+/// Um item por linha, o nome e o que o papel diz dele, para quem confere vários papéis de uma vez.
+#[must_use]
+pub fn linhas(itens: Value, cuidado: bool) -> Vec<String> {
+    let l: Vec<Item> = serde_json::from_value(itens).unwrap_or_default();
+    l.iter()
+        .map(|i| format!("{}: {}", i.nome, if cuidado { i.instrucao.clone() } else { frase_de(i) }))
+        .collect()
+}
+
+/// O mesmo, nos itens que vão do banco direto para a resposta. O trecho da evolução não sai da clínica com a receita.
+pub fn frases_de(itens: &mut Value, para_fora: bool) {
+    let Ok(mut l) = Vec::<Item>::deserialize(&*itens) else { return };
+    frases(&mut l);
+    if para_fora {
+        for i in &mut l {
+            (i.trecho, i.medicamento_id) = (String::new(), None);
+        }
+    }
+    *itens = serde_json::to_value(l).unwrap_or_default();
+}
+
 pub fn item_no_papel(i: &Item, por_extenso: bool) -> ItemReceita {
-    let (instrucao, nota) = if i.instrucao.is_empty() {
+    let (instrucao, nota) = if i.jeito == Some(Jeito::Texto) {
+        (i.instrucao.clone(), None)
+    } else if i.jeito == Some(Jeito::Campos) {
+        (i.no_papel.clone(), (!i.instrucao.is_empty()).then(|| i.instrucao.clone()))
+    } else if i.instrucao.is_empty() {
         (frase(&posologia(i)), None)
     } else if diz_tudo(i) {
         (frase(&i.instrucao), None)

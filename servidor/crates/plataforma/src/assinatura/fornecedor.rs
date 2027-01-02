@@ -89,6 +89,8 @@ pub enum SituacaoDaFatura {
 pub struct Fatura {
     pub fora: String,
     pub valor: i64,
+    /// Quanto dela já voltou para quem pagou. Devolvida inteira, é o valor.
+    pub devolvido: i64,
     pub situacao: SituacaoDaFatura,
     pub de: Date,
     pub ate: Date,

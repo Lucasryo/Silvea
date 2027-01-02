@@ -357,7 +357,8 @@ async fn prende(tx: &mut Tx, s: &Sessao, onde: &Onde, contas: &[Aberta]) -> Resp
     Ok(v)
 }
 
-/// A conta nova desta visita, ou da outra coisa que se cobra aqui.
+/// A conta nova desta visita, ou da outra coisa que se cobra aqui. A da visita que ainda vem vence no dia dela: o sinal
+/// entra hoje, e o que falta só se deve depois.
 async fn lanca(
     tx: &mut Tx,
     s: &Sessao,
@@ -372,8 +373,8 @@ async fn lanca(
                           paciente_id, compromisso_id, criado_por) \
                         select $1, $3, 'entrada', coalesce($5, (select t.nome from compromissos c \
                             join tipos_atendimento t on t.id = c.tipo_id where c.id = $4), 'Pagamento'), \
-                          'atendimentos', $6, h.hoje, h.hoje, $8, $4, $2 \
-                        from (select (now() at time zone $7)::date as hoje) h \
+                          'atendimentos', $6, h.vence, h.vence, $8, $4, $2 \
+                        from (select vence_na_visita($4, (now() at time zone $7)::date) as vence) h \
                         returning id, versao, jsonb_build_object('tipo', tipo, 'valor', valor, 'vence_em', vence_em, \
                           'balcao', true) as detalhe)",
             com_historico!("lancou", "caixa")

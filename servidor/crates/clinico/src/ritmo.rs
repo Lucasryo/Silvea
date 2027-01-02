@@ -1,9 +1,31 @@
 //! Em que dias tomar, quando não é todo dia.
 
-use crate::{
-    avisos::{CENTENAS, DEZENAS, numero},
-    texto::{limpa, palavras},
-};
+use crate::texto::{limpa, palavras};
+
+const UNIDADES: [&str; 11] =
+    ["um", "uma", "dois", "duas", "tres", "quatro", "cinco", "seis", "sete", "oito", "nove"];
+const DEZ_A_DEZENOVE: [&str; 11] = [
+    "dez",
+    "onze",
+    "doze",
+    "treze",
+    "quatorze",
+    "catorze",
+    "quinze",
+    "dezesseis",
+    "dezessete",
+    "dezoito",
+    "dezenove",
+];
+const DEZENAS: [&str; 8] =
+    ["vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
+const CENTENAS: [&str; 4] = ["cem", "cento", "duzentos", "trezentos"];
+
+/// Número de dias como se escreve em receita, em algarismo ou por extenso. "Meio dia" é hora.
+fn numero(x: &str) -> bool {
+    [&UNIDADES[..], &DEZ_A_DEZENOVE, &DEZENAS, &CENTENAS].iter().any(|l| l.contains(&x))
+        || (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
+}
 
 fn dia(x: &str) -> bool {
     matches!(x, "dia" | "dias")
@@ -57,7 +79,7 @@ fn sem_unidade(x: &str) -> &str {
 }
 
 /// A barra de receita, por extenso: `3x/sem` é por semana, `48/48h` é 48 em 48h. Recebe o texto já limpo.
-pub(crate) fn barra(limpo: &str) -> String {
+fn barra(limpo: &str) -> String {
     let fora = |c: char| !c.is_ascii_alphanumeric();
     let limpo = limpo.replace('ª', "a");
     let mut partes = limpo.split('/');

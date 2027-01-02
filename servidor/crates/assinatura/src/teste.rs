@@ -3,7 +3,10 @@
 #![allow(clippy::unwrap_used, clippy::panic, missing_docs)]
 
 use std::{
+    collections::HashMap,
     fs,
+    io::{Read as _, Write as _},
+    net::TcpListener,
     path::PathBuf,
     process::Command,
     sync::OnceLock,
@@ -12,6 +15,7 @@ use std::{
 
 pub const SENHA: &str = "senha do arquivo";
 pub const CPF: &str = "11144477735";
+pub const OUTRO_CPF: &str = "52998224725";
 pub const CNPJ: &str = "12345678000195";
 
 pub struct Cadeia {
@@ -32,6 +36,31 @@ pub struct Cadeia {
     pub nao_assinam: Vec<Vec<u8>>,
     /// Com o nome certo e a cadeia errada: autoridade falsa, vencida, ou uma pessoa fazendo papel de autoridade.
     pub mal_emitidos: Vec<Vec<u8>>,
+    pub nuvem: DaNuvem,
+}
+
+/// Os que moram num prestador: saem só os certificados, em PEM. Todos usam a mesma chave, para não custar tempo.
+pub struct DaNuvem {
+    pub chave_pem: String,
+    /// `certo`, `outro` (de outra pessoa), `empresa`, `vencido`, `de_fora`, `revogado`, `sem_lista`, `lista_velha`,
+    /// `lista_falsa`.
+    pub certificados: HashMap<&'static str, String>,
+}
+
+/// As listas de revogados das autoridades inventadas, num endereço deste computador. Vive o quanto durar o processo.
+fn publica(porta: TcpListener, listas: HashMap<String, Vec<u8>>) {
+    std::thread::spawn(move || {
+        for mut c in porta.incoming().flatten() {
+            let mut b = [0; 2048];
+            let n = c.read(&mut b).unwrap_or(0);
+            let t = String::from_utf8_lossy(&b[..n]).into_owned();
+            let qual = t.split(' ').nth(1).unwrap_or_default();
+            let (st, corpo) = listas.get(qual).map_or(("404 Not Found", &[][..]), |l| ("200 OK", l));
+            let topo =
+                format!("HTTP/1.1 {st}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", corpo.len());
+            let _ = c.write_all(topo.as_bytes()).and_then(|()| c.write_all(corpo));
+        }
+    });
 }
 
 fn openssl(pasta: &PathBuf, args: &str) {
@@ -166,7 +195,64 @@ fn faz() -> Cadeia {
         );
         fs::read(p.join(format!("{nome}.pfx"))).unwrap()
     };
+    let nuvem = {
+        let porta = TcpListener::bind("127.0.0.1:0").unwrap();
+        let onde = format!("http://{}", porta.local_addr().unwrap());
+        let davi = "/C=BR/O=ICP-Teste/CN=DAVI ARANTES:52998224725";
+        let lumiar = "/C=BR/O=ICP-Teste/CN=LUMIAR CLINICA LTDA:12345678000195";
+        let mut certificados = HashMap::new();
+        for (nome, lista, titular, nome_dele, pai, dias) in [
+            ("certo", "boa", marina, "nome_pessoa", "ac", "-days 365"),
+            ("outro", "boa", davi, "nome_davi", "ac", "-days 365"),
+            ("empresa", "boa", lumiar, "nome_empresa", "ac", "-days 365"),
+            ("vencido", "boa", marina, "nome_pessoa", "ac", "-days -1"),
+            ("de_fora", "boa", marina, "nome_pessoa", "fora", "-days 365"),
+            ("revogado", "revogada", marina, "nome_pessoa", "ac", "-days 365"),
+            ("sem_lista", "nenhuma", marina, "nome_pessoa", "ac", "-days 365"),
+            ("lista_velha", "velha", marina, "nome_pessoa", "ac", "-days 365"),
+            ("lista_falsa", "falsa", marina, "nome_pessoa", "ac", "-days 365"),
+        ] {
+            let ext = format!(
+                "[n_{nome}]\nbasicConstraints = CA:false\nkeyUsage = critical, digitalSignature, nonRepudiation\n\
+                 subjectAltName = @{nome_dele}\ncrlDistributionPoints = URI:{onde}/{lista}.crl\n"
+            );
+            let davi = "[nome_davi]\notherName.1 = 2.16.76.1.3.1;OCT:1203196852998224725000000000000000000000000000\n";
+            fs::write(p.join("c.cnf"), format!("{CONFIGURA}{davi}{ext}")).unwrap();
+            let arquivo = format!("n_{nome}");
+            assina(&arquivo, ja, titular, &arquivo, pai, dias);
+            // Com a autoridade junto, porque a inventada não está entre as que o programa traz.
+            let junto: String = [arquivo.as_str(), "ac"]
+                .map(|n| fs::read_to_string(p.join(format!("{n}.pem"))).unwrap())
+                .concat();
+            certificados.insert(nome, junto);
+        }
+        fs::write(
+            p.join("l.cnf"),
+            "[ca]\ndefault_ca = d\n[d]\ndatabase = index.txt\ndefault_md = sha256\ndefault_crl_days = 7\n",
+        )
+        .unwrap();
+        fs::write(p.join("index.txt"), "").unwrap();
+        let mut listas = HashMap::new();
+        for (nome, quem, chave, mais) in [
+            ("boa", "ac", "ac", ""),
+            ("velha", "ac", "ac", "-crl_lastupdate 20200101000000Z -crl_nextupdate 20200108000000Z"),
+            // O nome é o da autoridade, e a chave não.
+            ("falsa", "ac_falsa", "pessoa", ""),
+            ("revogada", "ac", "ac", ""),
+        ] {
+            let com = format!("ca -config l.cnf -keyfile {chave}.key -cert {quem}.pem");
+            if nome == "revogada" {
+                openssl(p, &format!("{com} -revoke n_revogado.pem"));
+            }
+            openssl(p, &format!("{com} -gencrl {mais} -out {nome}.lista"));
+            openssl(p, &format!("crl -in {nome}.lista -outform DER -out {nome}.crl"));
+            listas.insert(format!("/{nome}.crl"), fs::read(p.join(format!("{nome}.crl"))).unwrap());
+        }
+        publica(porta, listas);
+        DaNuvem { chave_pem: fs::read_to_string(p.join("pessoa.key")).unwrap(), certificados }
+    };
     let c = Cadeia {
+        nuvem,
         raiz_pem: fs::read_to_string(p.join("raiz.pem")).unwrap(),
         pessoa: pfx("pessoa", "pessoa", ""),
         pessoa_antigo: pfx("pessoa", "antigo", "-legacy"),

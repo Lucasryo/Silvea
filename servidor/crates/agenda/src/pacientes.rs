@@ -73,6 +73,39 @@ fn palavras(busca: &str) -> Vec<String> {
     p
 }
 
+/// A letra dobrada conta uma vez: "mattos" e "matos" são o mesmo som. O índice guarda as duas formas do nome.
+fn sem_dobra(p: &str) -> String {
+    let mut r = String::with_capacity(p.len());
+    for c in p.chars() {
+        if !(c.is_alphabetic() && r.ends_with(c)) {
+            r.push(c);
+        }
+    }
+    r
+}
+
+/// "10/05/1970", "10-5-70" ou "10051970": a data de nascimento, como a pessoa diz no balcão. O ano curto é do século
+/// passado quando o deste ainda não chegou.
+fn nascimento(busca: &str, hoje: Date) -> Option<Date> {
+    let b = busca.trim();
+    let sinal = |c: char| matches!(c, '/' | '-' | '.' | ' ');
+    if !b.chars().all(|c| c.is_ascii_digit() || sinal(c)) {
+        return None;
+    }
+    let p: Vec<&str> = b.split(sinal).collect();
+    let (dia, mes, ano) = match p[..] {
+        [junto] if junto.len() == 8 => (&junto[..2], &junto[2..4], &junto[4..]),
+        [d, m, a] if d.len() <= 2 && m.len() <= 2 && matches!(a.len(), 2 | 4) => (d, m, a),
+        _ => return None,
+    };
+    let mut a: i32 = ano.parse().ok()?;
+    if ano.len() == 2 {
+        a += if 2000 + a > hoje.year() { 1900 } else { 2000 };
+    }
+    let mes = Month::try_from(mes.parse::<u8>().ok()?).ok()?;
+    Date::from_calendar_date(a, mes, dia.parse().ok()?).ok().filter(|d| d.year() >= 1900 && *d <= hoje)
+}
+
 /// Mais uma palavra que precisa bater. O banco junta uma vez quem tem a palavra e depois só confere: procurar
 /// paciente por paciente custava quatro vezes mais quando a combinação é rara.
 macro_rules! tambem {
@@ -129,6 +162,27 @@ macro_rules! busca {
     };
 }
 
+async fn procura(tx: &mut Tx, sql: &'static str, p: &[String], cursor: Option<Uuid>) -> Resposta<Vec<Curto>> {
+    // Palavra vazia é a lista inteira, na primeira, e não filtra nada, nas outras. Da sexta em diante sobram
+    // as mais curtas, como "da" e "dos".
+    let palavra = |i: usize| p.get(i).map_or("", String::as_str);
+    Ok(sqlx::query_as(sql)
+        .bind(palavra(0))
+        .bind(i64::from(PAGINA) + 1)
+        .bind(cursor)
+        .bind(palavra(1))
+        .bind(palavra(2))
+        .bind(palavra(3))
+        .bind(palavra(4))
+        .fetch_all(&mut **tx)
+        .await?)
+}
+
+/// Quem nasceu neste dia, os vivos primeiro.
+const NASCEU: &str = "select c.id, c.nome, c.nome_social, c.nascimento, c.telefone, c.convenio, c.convenio_id, c.convenio_validade, \
+       f.falecido_em from pacientes c left join pacientes_ficha f on f.clinica_id = c.clinica_id and f.paciente_id = c.id \
+     where c.nascimento = $1 and c.junto_de is null order by f.falecido_em is not null, sem_acento(c.nome), c.id limit $2";
+
 pub async fn lista(
     State(app): State<App>,
     Quem(s): Quem,
@@ -142,9 +196,6 @@ pub async fn lista(
     if p.is_empty() && !q.busca.trim().is_empty() {
         return Ok(Json(Lista { itens: vec![], cursor: None }));
     }
-    // Palavra vazia é a lista inteira, na primeira, e não filtra nada, nas outras. Da sexta em diante sobram
-    // as mais curtas, como "da" e "dos".
-    let palavra = |i: usize| p.get(i).map_or("", String::as_str);
     // O cursor é só o id: nome de paciente não vai parar no endereço. O lugar na lista sai do banco.
     let sql = if q.cursor.is_some() {
         busca!(
@@ -161,16 +212,30 @@ pub async fn lista(
         busca!(" and $3::uuid is null", " and $3::uuid is null")
     };
     let mut tx = app.tx(&s).await?;
-    let itens = sqlx::query_as::<_, Curto>(sql)
-        .bind(palavra(0))
-        .bind(i64::from(PAGINA) + 1)
-        .bind(q.cursor)
-        .bind(palavra(1))
-        .bind(palavra(2))
-        .bind(palavra(3))
-        .bind(palavra(4))
-        .fetch_all(&mut *tx)
-        .await?;
+    let mut itens = procura(&mut tx, sql, &p, q.cursor).await?;
+    // Sobrou lugar na primeira página: entra quem se escreve com a letra dobrada de outro jeito, e quem nasceu no dia
+    // que a pessoa digitou. Como vêm de outra conta, não abrem página nova.
+    if q.cursor.is_none() && itens.len() < usize::from(PAGINA) {
+        let mut mais = vec![];
+        let soltas: Vec<String> = p.iter().map(|x| sem_dobra(x)).collect();
+        if soltas != p {
+            mais = procura(&mut tx, sql, &soltas, None).await?;
+        }
+        if let Some(d) = nascimento(&q.busca, OffsetDateTime::now_utc().date()) {
+            mais.extend(
+                sqlx::query_as::<_, Curto>(NASCEU)
+                    .bind(d)
+                    .bind(i64::from(PAGINA))
+                    .fetch_all(&mut *tx)
+                    .await?,
+            );
+        }
+        for c in mais {
+            if itens.len() < usize::from(PAGINA) && !itens.iter().any(|x| x.id == c.id) {
+                itens.push(c);
+            }
+        }
+    }
     tx.commit().await?;
     Ok(Json(Lista::corta(itens, PAGINA.into(), |c| c.id)))
 }

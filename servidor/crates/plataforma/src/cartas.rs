@@ -11,6 +11,8 @@ use nucleo::{
 };
 use time::PrimitiveDateTime;
 
+mod cobranca;
+
 /// O que chega na caixa da pessoa. Para a equipe, sem o nome dela nem o da clínica: quem abre uma clínica escreve o que
 /// quiser nos dois, e a Silvea não leva recado de ninguém para um endereço que ainda não provou de quem é. Ao paciente a
 /// clínica diz o nome, porque só escreve quem o painel liberou. Nem ali se lê o serviço, a especialidade ou quem atende:
@@ -1317,6 +1319,9 @@ mod testes {
         }
         assert!(c(1, "precos", "/#prova=abc").texto.contains(&format!("{URL}/comecar/precos#prova=abc")));
         assert!(c(1, "atender", "").texto.contains("/ensaio"));
+        for ja in ["ensaiou", "receber", "pronto"] {
+            assert!(!c(1, ja, "").texto.to_lowercase().contains("ensai"), "{ja}: já ensaiou ou já atendeu");
+        }
         assert!(c(30, "pronto", "").texto.contains("última carta"));
         for dia in [1, 3, 7, 30] {
             let t = c(dia, "pronto", "").texto;

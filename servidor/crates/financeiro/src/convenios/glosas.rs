@@ -387,11 +387,10 @@ async fn volta_o_que_faltou(
     let ajuste: Option<Uuid> = sqlx::query_scalar(
         "insert into repasse_ajustes (clinica_id, id, profissional_id, mes, valor, motivo, producao_id, \
          estorno_id, criado_por) \
-         select $1, id_em_ordem(), p.profissional_id, mes_aberto($1, $5), l.repasse * $4 / (p.valor - \
-         p.desconto - p.taxa), 'Diferença do convênio recebida', p.id, $6, $2 \
-         from producao p join repasse_linhas l on l.fechamento_id = p.fechamento_id and l.producao_id = p.id \
-         where p.id = $3 and not p.repasse_fixo and p.valor > p.desconto + p.taxa and l.repasse * $4 / \
-         (p.valor - p.desconto - p.taxa) <> 0 returning id",
+         select $1, id_em_ordem(), p.profissional_id, mes_aberto($1, $5), x.valor, 'Diferença do convênio recebida', p.id, $6, $2 \
+         from producao p join repasse_linhas l on l.fechamento_id = p.fechamento_id and l.producao_id = p.id, \
+           lateral (select round(l.repasse * $4 / nullif(p.valor - p.desconto - p.taxa, 0)::numeric)::bigint as valor) x \
+         where p.id = $3 and not p.repasse_fixo and p.valor > p.desconto + p.taxa and x.valor <> 0 returning id",
     )
     .bind(s.clinica.id)
     .bind(s.usuario)

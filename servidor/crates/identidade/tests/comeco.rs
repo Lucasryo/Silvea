@@ -23,7 +23,7 @@ async fn abriu(b: &Banca, n: usize, dias: i32) {
     roda(
         b,
         &format!(
-            "insert into contratos (clinica_id, plano_id, responsavel, desde) values ('{c}', 'essencial', 'Lia', \
+            "insert into contratos (clinica_id, plano_id, responsavel, desde) values ('{c}', 'clinica', 'Lia', \
                (now() at time zone 'America/Sao_Paulo')::date - {dias}) on conflict do nothing; \
              update primeiros_passos set aberta_em = now() - interval '{dias} days' where clinica_id = '{c}'"
         ),
@@ -71,16 +71,23 @@ async fn as_tres_respostas_ficam_na_clinica_e_so_a_gerencia_responde(dono: PgPoo
     let (st, _) = b.pede_com("aroeira", Some(&b.casas[0].pessoas[&Gerencia].token), "GET", AQUI, None).await;
     assert_eq!(st, S::UNAUTHORIZED, "a sessão de uma não abre a outra");
 
-    // O plano de uma pessoa não vira equipe por aqui.
-    roda(
-        &b,
-        &format!(
-            "insert into clinica_areas (clinica_id, areas, jeito) values ('{}', '{{medica}}', 'sozinho') \
-        on conflict (clinica_id) do update set jeito = 'sozinho'",
-            b.casas[0].id
-        ),
-    )
-    .await;
+    // Quem diz com quem trabalha é a pessoa: "só eu" num plano maior vale, e chamar alguém depois também.
+    let c = b.casas[0].id;
+    roda(&b, &format!("insert into clinica_areas (clinica_id, areas, jeito) values ('{c}', '{{medica}}', 'equipe') on conflict (clinica_id) do update set jeito = 'equipe'; \
+        update usuarios set ativo = false where clinica_id = '{c}' and cargo <> 'Gerencia'")).await;
+    let jeito = async || {
+        sqlx::query_scalar::<_, String>("select jeito from clinica_areas where clinica_id = $1")
+            .bind(c)
+            .fetch_one(&b.dono)
+            .await
+            .unwrap()
+    };
+    for (com, fica) in [("sozinho", "sozinho"), ("secretaria", "equipe"), ("sozinho", "sozinho")] {
+        let (st, v) = b.pede(0, Gerencia, "PUT", AQUI, respostas(com, "particular", "agora")).await;
+        assert_eq!((st, &*jeito().await), (S::NO_CONTENT, fica), "{com}: {v}");
+    }
+    // No plano de uma pessoa não cabe equipe.
+    roda(&b, &format!("update contratos set plano_id = 'essencial' where clinica_id = '{c}'")).await;
     let (_, v) = b.pede(0, Gerencia, "PUT", AQUI, respostas("equipe", "particular", "agora")).await;
     assert_eq!(v["erro"]["codigo"], "so_uma_pessoa");
 }
@@ -91,7 +98,7 @@ async fn responde_antes_de_pagar(dono: PgPool) {
     let b = banca(dono).await;
     let c = b.casas[0].id;
     roda(&b, &format!("insert into contratos (clinica_id, plano_id, responsavel, situacao, aviso, a_pagar, por_cobranca) \
-        values ('{c}', 'essencial', 'Lia', 'suspensa', 'Falta o primeiro pagamento.', true, true)")).await;
+        values ('{c}', 'clinica', 'Lia', 'suspensa', 'Falta o primeiro pagamento.', true, true)")).await;
     b.app.esquece(c).await;
     let (st, v) = b.pede(0, Gerencia, "PUT", AQUI, respostas("equipe", "os_dois", "agora")).await;
     assert_eq!(st, S::NO_CONTENT, "{v}");
@@ -255,6 +262,10 @@ async fn a_primeira_guia_aparece_ate_ser_digitada_e_so_na_propria_clinica(dono: 
              (select id from pacientes where clinica_id = '{c}' limit 1), '0192a000-0000-7000-8000-0000000000e1', \
              '0192a000-0000-7000-8000-0000000000c1', current_date, 12000")).await;
     assert_eq!(guia_de(0, Gerencia).await, json!("0192a000-0000-7000-8000-0000000000c1"));
+    let ha = async |n, quem| b.pede(n, quem, "GET", AQUI, None).await.1["fatos"]["guia_ha"].clone();
+    roda(&b, "update producao set dia = (now() at time zone 'America/Sao_Paulo')::date - 9").await;
+    assert_eq!(ha(0, Gerencia).await, json!(9), "há quantos dias a mais antiga espera");
+    assert_eq!((ha(0, Profissional).await, ha(1, Gerencia).await), (Value::Null, Value::Null));
     assert_eq!(guia_de(0, Profissional).await, Value::Null, "quem não vê guia não ouve dela");
     assert_eq!(guia_de(1, Gerencia).await, Value::Null, "a da vizinha não conta");
     assert_eq!(

@@ -143,6 +143,24 @@ async fn subir_cobra_so_a_diferenca_e_vale_na_hora(dono: PgPool) {
         um(&b, "select count(*) from plataforma_historico where clinica_id = $1 and acao = 'trocou_plano'")
             .await;
     assert_eq!(historico, 1);
+    // Os 7 dias são de cada compra: passaram os da primeira mensalidade, e os da diferença ainda valem.
+    let (painel, ..) = comum::liga(&b).await;
+    roda(&b, "update assinatura_faturas set paga_em = paga_em - 10 where not acerto").await;
+    let l = b.pede_cru("painel", Some(&painel), "GET", "/plataforma/assinaturas", None).await.2;
+    let prazo: Vec<(i64, bool)> = l["itens"][0]["devolver"]["pagas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["valor"].as_i64().unwrap(), p["no_prazo"] == true))
+        .collect();
+    assert_eq!(prazo, [(agora, true), (1000, false)]);
+    roda(&b, "update assinatura_faturas set acerto = false").await;
+    let l = b.pede_cru("painel", Some(&painel), "GET", "/plataforma/assinaturas", None).await.2;
+    assert_eq!(
+        l["itens"][0]["devolver"]["pagas"][0]["no_prazo"], false,
+        "a renovação do mês não abre outro prazo"
+    );
+    confere(&b).await;
     // O mês seguinte sai no valor novo, e não acusa diferença no painel.
     s.avanca_mes(&a);
     confere(&b).await;

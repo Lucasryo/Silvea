@@ -9,6 +9,7 @@ use x509_parser::{
     extensions::{GeneralName, ParsedExtension},
     pem::Pem,
     prelude::FromDer,
+    public_key::PublicKey,
     x509::X509Name,
 };
 use zeroize::Zeroizing;
@@ -124,9 +125,21 @@ pub fn le(der: &[u8]) -> Result<Lido, Erro> {
     })
 }
 
+/// A chave do certificado é do tipo que assinamos? Serve para quem não traz a chave, como o de nuvem.
+///
+/// # Errors
+/// [`Erro::Chave`].
+pub fn serve_a_chave(der: &[u8]) -> Result<(), Erro> {
+    let c = abre(der).ok_or(Erro::SemPar)?;
+    match c.public_key().parsed() {
+        Ok(PublicKey::RSA(k)) if (2048..=4096).contains(&k.key_size()) => Ok(()),
+        _ => Err(Erro::Chave),
+    }
+}
+
 /// Emissor e autoridade às vezes escrevem o mesmo nome em alfabetos diferentes do ASN.1, ou mudam a caixa. Vale o
 /// texto (RFC 5280, 7.1). Quem garante mesmo é a assinatura, conferida logo depois.
-fn mesmo_nome(a: &X509Name<'_>, b: &X509Name<'_>) -> bool {
+pub(crate) fn mesmo_nome(a: &X509Name<'_>, b: &X509Name<'_>) -> bool {
     let limpo = |n: &X509Name<'_>| -> Option<Vec<(String, String)>> {
         n.iter_attributes()
             .map(|a| {

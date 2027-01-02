@@ -409,8 +409,10 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "avisa_da_silvea",
             // Os e-mails da abertura: põem na fila para o endereço já cadastrado, sem devolver nada da clínica.
             "avisa_o_endereco",
+            // A carta da mensalidade a quem paga, com o valor e o dia. Não devolve nada.
             "avisa_que_abriu",
             "avisa_que_falta_pagar",
+            "avisa_quem_paga",
             "aviso_falhou",
             "aviso_resolvido",
             "avisos_na_vez",
@@ -439,6 +441,8 @@ async fn papel_da_plataforma_nao_le_a_clinica(dono: PgPool) {
             "filas_das_clinicas",
             "guarda_acessos",
             "ia_das_clinicas",
+            // A carta que deixou de ser verdade não sai. Não devolve nada.
+            "larga_carta_de_quem_paga",
             "liga_modulos",
             "limites_das_clinicas",
             "limpa_avisos",

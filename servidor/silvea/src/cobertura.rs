@@ -22,6 +22,7 @@ const FORA_DO_DIARIO: &[(&str, &str)] = &[
     ("anexos", "tem volta própria"),
     ("aparelhos_confiaveis", "segredo de acesso"),
     ("caixa_pastas", "vai com o fechamento do mês do caixa, e não muda"),
+    ("assinatura_nuvem", "passe curto da sessão: acaba sozinho, e a pessoa autoriza de novo"),
     ("certificados", "o novo retira o anterior, e a chave não vai para o diário"),
     ("exame_itens", "vai com o exame"),
     ("exames", "tem volta própria"),

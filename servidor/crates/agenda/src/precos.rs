@@ -40,8 +40,8 @@ pub async fn precos(
     };
     let itens: Value = sqlx::query_scalar(
         "select coalesce(jsonb_agg(jsonb_build_object('tipo_id', t.id, 'procedimento_id', t.procedimento_id, \
-             'preco', case when $2::uuid is null then t.preco when not t.fora_do_convenio then coalesce(k.preco, r.preco) end, \
-             'nao_paga', $2 is not null and t.fora_do_convenio, 'combinado', k.preco is not null and not t.fora_do_convenio, \
+             'preco', case when $2::uuid is null then t.preco when not t.fora_do_convenio then nullif(coalesce(k.preco, r.preco), 0) end, \
+             'nao_paga', $2 is not null and t.fora_do_convenio, 'combinado', coalesce(k.preco, 0) > 0 and not t.fora_do_convenio, \
              'pessoas', case when $2 is null then (select coalesce(jsonb_object_agg(x.profissional_id, x.preco), '{}') \
                  from profissional_tipos x where x.tipo_id = t.id and x.preco is not null) else '{}' end) \
              order by t.ordem, t.nome), '[]') \

@@ -32,7 +32,8 @@ macro_rules! se_parte {
 }
 pub(crate) use se_parte;
 
-/// Corta a conta aberta: ela fica com `paga`, e o que falta nasce ao lado, para o mesmo dia. O desconto e o atendimento
+/// Corta a conta aberta: ela fica com `paga`, e o que falta nasce ao lado, para o mesmo dia, ou para o da consulta
+/// que ainda vem. O desconto e o atendimento
 /// de quem produziu se repartem junto. Devolve a que falta. Quem chama já prendeu a conta e viu que ela se parte.
 pub async fn parte(tx: &mut Tx, clinica: Uuid, conta: Uuid, paga: i64) -> Resposta<Uuid> {
     let (valor, desconto): (i64, i64) =
@@ -53,9 +54,10 @@ pub async fn parte(tx: &mut Tx, clinica: Uuid, conta: Uuid, paga: i64) -> Respos
            q as (select max(x.parcela)::smallint + 1 as n from c join lancamentos x on x.orcamento_id = c.orcamento_id or x.pacote_id = c.pacote_id), \
            n as (insert into lancamentos (clinica_id, id, tipo, descricao, categoria, valor, desconto, vence_em, dia, paciente_id, \
                    orcamento_id, pacote_id, compromisso_id, parcela, parcelas, resto_de, criado_por) \
-                 select $1, $3, c.tipo, c.descricao, c.categoria, $5, $7, c.vence_em, c.dia, c.paciente_id, \
+                 select $1, $3, c.tipo, c.descricao, c.categoria, $5, $7, d.vence, d.vence, c.paciente_id, \
                    c.orcamento_id, c.pacote_id, c.compromisso_id, coalesce(q.n, c.parcela), greatest(coalesce(q.n, 1), c.parcelas), c.id, c.criado_por \
-                 from c, q returning id, versao), \
+                 from c, q, lateral (select case when coalesce(c.orcamento_id, c.pacote_id) is null and c.adiado_de is null \
+                     then vence_na_visita(c.compromisso_id, c.vence_em) else c.vence_em end as vence) d returning id, versao), \
            m as (update lancamentos set valor = $4, desconto = $6, versao = versao + 1 where id = $2) \
          select avisa('caixa', n.id, n.versao) from n",
     )

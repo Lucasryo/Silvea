@@ -37,7 +37,8 @@ pub async fn da_visita(tx: &mut Tx, fuso: &str, compromisso: Uuid) -> Resposta<O
     Ok(das_visitas(tx, fuso, &[compromisso]).await?.pop().map(|(_, v)| v))
 }
 
-/// As contas de vários horários numa ida só ao banco. `coberta` diz quem já paga a visita: o `plano` da clínica ou o
+/// As contas de vários horários numa ida só ao banco. `devolvidos` é o atendimento cujo dinheiro voltou inteiro: não se
+/// cobra sozinho, e quem quiser cobrar de novo escolhe ele. `coberta` diz quem já paga a visita: o `plano` da clínica ou o
 /// `orcamento` fechado, pela mesma regra de `produz_da_visita`. Coberta, o preço da tabela não se cobra de novo.
 async fn das_visitas(tx: &mut Tx, fuso: &str, quais: &[Uuid]) -> Resposta<Vec<(Uuid, Value)>> {
     let v: Vec<(Uuid, J<Value>)> = sqlx::query_as(
@@ -64,7 +65,9 @@ async fn das_visitas(tx: &mut Tx, fuso: &str, quais: &[Uuid]) -> Resposta<Vec<(U
                or (l.situacao = 'confirmado' and (l.compromisso_id = c.id or l.dia = c.hoje)))), \
            f as (select o.id, c.id as visita, r.nome, o.valor - o.abatido as valor from c join producao o on o.compromisso_id = c.id \
              join procedimentos r on r.id = o.procedimento_id \
-             where o.situacao = 'aguarda' and o.lancamento_id is null and o.convenio_id is null and o.pacote_uso_id is null) \
+             where o.situacao = 'aguarda' and o.lancamento_id is null and o.convenio_id is null and o.pacote_uso_id is null and o.devolvida_em is null), \
+           v as (select o.id, c.id as visita, r.nome, o.valor - o.abatido as valor, o.devolvida_em as dia from c join producao o on o.compromisso_id = c.id \
+             join procedimentos r on r.id = o.procedimento_id where o.situacao = 'aguarda' and o.lancamento_id is null and o.devolvida_em is not null) \
          select c.id, jsonb_build_object('paciente', jsonb_build_object('id', c.paciente_id, 'nome', c.nome), 'tipo', c.tipo, \
            'convenio', c.convenio, 'no_pacote', c.no_pacote, 'coberta', case when not c.no_pacote then c.coberta end, 'tem_pix', exists (select 1 from pix_recebe), \
            'abertas', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'descricao', l.descricao, 'valor', l.valor, 'desconto', l.desconto, \
@@ -78,6 +81,7 @@ async fn das_visitas(tx: &mut Tx, fuso: &str, quais: &[Uuid]) -> Resposta<Vec<(U
              from l where l.visita = c.id and l.situacao = 'confirmado'), '[]'), \
            'credito', credito_da_pessoa(c.paciente_id), \
            'feitos', coalesce((select jsonb_agg(to_jsonb(f) - 'visita' order by f.nome, f.id) from f where f.visita = c.id), '[]'), \
+           'devolvidos', coalesce((select jsonb_agg(to_jsonb(v) - 'visita' order by v.nome, v.id) from v where v.visita = c.id), '[]'), \
            'preco', case when not exists (select 1 from l where l.visita = c.id and l.daqui) and not c.no_pacote and c.coberta is null \
              then nullif(c.preco, 0) end) from c",
     )
@@ -173,7 +177,10 @@ pub async fn ve_da_pessoa(
            f as (select o.id, r.nome, o.valor - o.abatido as valor, o.dia from c join producao o on o.paciente_id = c.id \
              join procedimentos r on r.id = o.procedimento_id \
              where o.situacao = 'aguarda' and o.lancamento_id is null and o.convenio_id is null and o.pacote_uso_id is null \
-             order by o.dia, o.id limit 40) \
+               and o.devolvida_em is null order by o.dia, o.id limit 40), \
+           v as (select o.id, r.nome, o.valor - o.abatido as valor, o.devolvida_em as dia from c join producao o on o.paciente_id = c.id \
+             join procedimentos r on r.id = o.procedimento_id where o.situacao = 'aguarda' and o.lancamento_id is null and o.devolvida_em is not null \
+             order by o.devolvida_em desc, o.id limit 40) \
          select jsonb_build_object('paciente', jsonb_build_object('id', c.id, 'nome', c.nome), 'tipo', '', 'convenio', null, \
            'no_pacote', false, 'tem_pix', exists (select 1 from pix_recebe), \
            'abertas', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'descricao', a.descricao, 'valor', a.valor, 'desconto', a.desconto, \
@@ -183,7 +190,8 @@ pub async fn ve_da_pessoa(
                'devolvido', (select coalesce(sum(d.valor), 0) from lancamentos d where d.estorno_de = l.id and d.situacao = 'confirmado'), \
                'daqui', false, 'forma', l.forma, 'quando', l.confirmado_em) order by l.confirmado_em) from l where l.situacao = 'confirmado'), '[]'), \
            'credito', credito_da_pessoa(c.id), \
-           'feitos', coalesce((select jsonb_agg(to_jsonb(f) order by f.dia, f.id) from f), '[]'), 'preco', null) from c",
+           'feitos', coalesce((select jsonb_agg(to_jsonb(f) order by f.dia, f.id) from f), '[]'), \
+           'devolvidos', coalesce((select jsonb_agg(to_jsonb(v) order by v.dia desc, v.id) from v), '[]'), 'preco', null) from c",
     )
     .bind(paciente)
     .bind(&s.clinica.fuso)
@@ -200,7 +208,7 @@ pub struct Quando {
 }
 
 /// `GET /balcao/sem-conta`: o que foi atendido e ninguém pôs numa conta. Não é dinheiro previsto, e por isso não soma em
-/// lugar nenhum: a tela diz quantos são e leva até eles. Sem dias, vale o último ano. Convênio, pacote, plano da clínica e
+/// lugar nenhum: a tela diz quantos são e leva até eles. O que se devolveu por inteiro não volta para cá. Sem dias, vale o último ano. Convênio, pacote, plano da clínica e
 /// orçamento fechado têm o caminho deles.
 pub async fn sem_conta(
     State(app): State<App>,
@@ -216,7 +224,7 @@ pub async fn sem_conta(
                     from (select (now() at time zone $1)::date as hoje) x), \
            v as (select o.id, o.compromisso_id, o.paciente_id, r.nome, o.dia, o.valor - o.abatido as valor \
                    from d join producao o on o.dia between d.de and d.ate join procedimentos r on r.id = o.procedimento_id \
-                   where o.situacao = 'aguarda' and o.lancamento_id is null and o.convenio_id is null and o.pacote_uso_id is null and o.valor > o.abatido \
+                   where o.situacao = 'aguarda' and o.lancamento_id is null and o.convenio_id is null and o.pacote_uso_id is null and o.devolvida_em is null and o.valor > o.abatido \
                  union all \
                  select c.id, c.id, c.paciente_id, t.nome, (c.inicio at time zone $1)::date, coalesce(pt.preco, t.preco) \
                    from d join compromissos c on c.inicio >= d.de::timestamp at time zone $1 and c.inicio < (d.ate + 1)::timestamp at time zone $1 \

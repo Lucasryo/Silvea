@@ -22,7 +22,7 @@ const ACOES: &[Acao] = &[
     Acao::nova(
         "profissional",
         "mudou",
-        "Ficha de quem atende",
+        "Dados do profissional mudados",
         Leve,
         &[GerenciarUsuarios, GerenciarEquipe, EditarProntuario, ChecarInfusao],
     )
@@ -118,6 +118,8 @@ const LEVA: &str = "Só copia para um arquivo. Fica no histórico quem levou.";
 const ARQUIVO: &str = "Tem volta própria: excluir traz de volta, com quem e quando.";
 const PLANILHA: &str = "A planilha inteira volta em /importacoes/{id}/desfazer.";
 
+const NUVEM: &str =
+    "A autorização acaba sozinha no prazo, ou ao sair. Encerrar e autorizar de novo são na mesma tela.";
 const CERTO: &str = "Só confere o arquivo. Nada muda antes de confirmar.";
 const CERT: &str = "A chave não se guarda para voltar. Envie o arquivo de novo.";
 const CONF: &str = "Só confere o papel. Não muda nada da clínica.";
@@ -172,6 +174,9 @@ const ROTAS: &[(&str, &str, Rota)] = &[
     ("POST", "/clinica/certificado/confirmar", Sem(CERT)),
     ("DELETE", "/eu/certificado", Sem(CERT)),
     ("DELETE", "/clinica/certificado", Sem(CERT)),
+    ("POST", "/eu/nuvem", Sem(NUVEM)),
+    ("DELETE", "/eu/nuvem", Sem(NUVEM)),
+    ("POST", "/eu/nuvem/papel", Sem("Autorize de novo no celular: o próximo papel já sai assinado.")),
     ("POST", "/c/{codigo}", Sem(CONF)),
     (
         "POST",

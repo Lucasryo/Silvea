@@ -289,6 +289,7 @@ dependencies = [
  "nucleo",
  "papel",
  "pbkdf2",
+ "prestadores",
  "rc2",
  "ring",
  "serde",
@@ -3119,6 +3120,7 @@ dependencies = [
  "identidade",
  "lettre",
  "nucleo",
+ "prestadores",
  "reqwest",
  "rustls",
  "serde",
@@ -3219,6 +3221,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
 dependencies = [
  "zerocopy",
+]
+
+[[package]]
+name = "prestadores"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "nucleo",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

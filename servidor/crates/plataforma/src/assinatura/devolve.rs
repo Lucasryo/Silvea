@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::{
     Conta,
     aplica::aplica,
+    avisa,
     fornecedor::{Fatura, Foto, Situacao, SituacaoDaFatura},
     stripe,
     trabalha::Deu,
@@ -24,16 +25,22 @@ struct Pedida {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Faz<'a> {
+enum Faz {
     Nada,
     /// Para de cobrar agora, e este é o nome que fica no histórico.
     Para(&'static str),
-    /// Alguém olha: a cobrança segue, mas esta fatura foi devolvida.
-    Olha(&'a str),
+    /// Alguém olha: a cobrança segue, mas voltou dinheiro. O que é, e de que fatura, com quanto quando foi só uma parte.
+    Olha(&'static str, String),
+}
+
+/// Voltou toda mensalidade que ela pagou: foi embora, e cobrar no mês que vem seria cobrar de quem não quer mais.
+pub(super) fn recebeu_tudo(f: &Foto) -> bool {
+    let da = |s: SituacaoDaFatura| f.faturas.iter().any(|x| !x.acerto && x.valor > 0 && x.situacao == s);
+    da(SituacaoDaFatura::Devolvida) && !da(SituacaoDaFatura::Paga)
 }
 
 /// O que a foto pede. `encerrada` é o contrato daqui.
-fn pede(f: &Foto, encerrada: bool, devolvendo: bool) -> Faz<'_> {
+fn pede(f: &Foto, encerrada: bool, devolvendo: bool) -> Faz {
     if f.situacao == Situacao::Cancelada {
         return Faz::Nada;
     }
@@ -44,14 +51,27 @@ fn pede(f: &Foto, encerrada: bool, devolvendo: bool) -> Faz<'_> {
         return Faz::Para("parou_encerrada");
     }
     let meses: Vec<&Fatura> = f.faturas.iter().filter(|x| !x.acerto && x.valor > 0).collect();
-    let Some(devolvida) = meses.iter().find(|x| x.situacao == SituacaoDaFatura::Devolvida) else {
-        return Faz::Nada;
-    };
-    if !meses.iter().any(|x| x.situacao == SituacaoDaFatura::Paga) {
-        // Recebeu tudo de volta: cobrar no mês que vem seria cobrar de quem foi embora.
+    let devolvida = meses.iter().find(|x| x.situacao == SituacaoDaFatura::Devolvida);
+    if recebeu_tudo(f) {
         return Faz::Para("parou_por_devolucao");
     }
-    if f.cancela_em.is_some() { Faz::Nada } else { Faz::Olha(&devolvida.fora) }
+    if f.cancela_em.is_some() {
+        return Faz::Nada;
+    }
+    // O acerto de uma troca também pode voltar em parte. Voltou mais, é outro fato, e alguém olha de novo.
+    let parte = f.faturas.iter().find(|x| x.situacao == SituacaoDaFatura::Paga && x.devolvido > 0);
+    match (devolvida, parte) {
+        (None, None) => Faz::Nada,
+        (Some(d), None) => Faz::Olha("devolvida", d.fora.clone()),
+        (d, Some(p)) => Faz::Olha(
+            if d.is_some() { "devolvida" } else { "parte" },
+            [d.map(|d| d.fora.as_str()), Some(&p.fora), Some(&p.devolvido.to_string())]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" "),
+        ),
+    }
 }
 
 /// Depois de saber como a assinatura está. Devolve se algo mudou lá fora, e então a foto precisa ser outra.
@@ -81,9 +101,9 @@ pub(super) async fn cuida(casa: &Casa, c: &Conta, clinica: Uuid, foto: &Foto) ->
             }
             tx.commit().await?;
         }
-        Faz::Olha(fatura) => {
+        Faz::Olha(o_que, de) => {
             let mut tx = casa.tx().await?;
-            olha(&mut tx, clinica, "devolvida", fatura).await?;
+            olha(&mut tx, clinica, o_que, &de).await?;
             tx.commit().await?;
         }
     }
@@ -106,8 +126,12 @@ pub(super) async fn cuida(casa: &Casa, c: &Conta, clinica: Uuid, foto: &Foto) ->
         .bind(&porque)
         .execute(&mut *tx)
         .await?;
-        if porque.is_none() {
-            sqlx::query("update assinaturas set olhar_visto = true where clinica_id = $1 and olhar_de = $2")
+        if porque.is_some() {
+            avisa::nao_devolvido(&mut tx, clinica, p.id, p.valor).await?;
+        } else {
+            sqlx::query(
+                "update assinaturas set olhar_visto = true where clinica_id = $1 and $2 = any(string_to_array(olhar_de, ' '))",
+            )
                 .bind(clinica)
                 .bind(&p.fatura)
                 .execute(&mut *tx)
@@ -150,8 +174,8 @@ pub(super) async fn anota(
 ) -> Resposta<Vec<i64>> {
     Ok(sqlx::query_scalar(
         "insert into assinatura_devolucoes (clinica_id, id, fatura, valor, motivo, por) \
-         select f.clinica_id, gen_random_uuid(), f.fora, f.valor, $3, $4 from assinatura_faturas f \
-         where f.clinica_id = $1 and f.fora = any($2) and f.situacao = 'paga' and f.valor > 0 \
+         select f.clinica_id, gen_random_uuid(), f.fora, f.valor - coalesce(f.devolvido, 0), $3, $4 from assinatura_faturas f \
+         where f.clinica_id = $1 and f.fora = any($2) and f.situacao = 'paga' and f.valor > coalesce(f.devolvido, 0) \
          on conflict do nothing returning valor",
     )
     .bind(clinica)
@@ -187,6 +211,7 @@ mod testes {
         let faturas = l.iter().enumerate().map(|(i, (s, acerto))| Fatura {
             fora: format!("in_{i}"),
             valor: 1000,
+            devolvido: if *s == SituacaoDaFatura::Devolvida { 1000 } else { 0 },
             situacao: *s,
             de: date!(2027 - 01 - 01),
             ate: date!(2027 - 02 - 01),
@@ -220,10 +245,16 @@ mod testes {
         assert_eq!(pede(&com_acerto, false, false), Faz::Para("parou_por_devolucao"));
         // Devolver um mês de quem já pagou outros é combinado: quem decide se para é uma pessoa.
         let uma_de_duas = foto(Situacao::Ativa, &[(Devolvida, false), (Paga, false)]);
-        assert_eq!(pede(&uma_de_duas, false, false), Faz::Olha("in_0"));
+        assert_eq!(pede(&uma_de_duas, false, false), Faz::Olha("devolvida", "in_0".into()));
         let mut vai_acabar = uma_de_duas;
         vai_acabar.cancela_em = Some(date!(2027 - 02 - 01));
         assert_eq!(pede(&vai_acabar, false, false), Faz::Nada);
+        // Voltou só uma parte: segue paga e cobrando, e alguém olha. Voltou mais, olha de novo.
+        let mut parte = foto(Situacao::Ativa, &[(Paga, false), (Paga, true)]);
+        parte.faturas[0].devolvido = 50;
+        assert_eq!(pede(&parte, false, false), Faz::Olha("parte", "in_0 50".into()));
+        parte.faturas[0].devolvido = 70;
+        assert_eq!(pede(&parte, false, false), Faz::Olha("parte", "in_0 70".into()));
         let paga = foto(Situacao::Ativa, &[(Paga, false)]);
         assert_eq!(pede(&paga, false, false), Faz::Nada);
         assert_eq!(pede(&paga, true, false), Faz::Para("parou_encerrada"));

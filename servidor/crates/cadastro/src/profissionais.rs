@@ -258,10 +258,28 @@ pub fn com_motivo(mut detalhe: Value, motivo: Option<&str>) -> Value {
     detalhe
 }
 
+/// O número como a pessoa escreveu, com traço, ponto e letra. Só a caixa muda. Espaço no meio não se adivinha.
+pub fn numero_do_registro(ficha: &mut Map<String, Value>) -> Resposta<()> {
+    let Some(n) = ficha.get("numero").and_then(Value::as_str).map(str::to_uppercase) else { return Ok(()) };
+    if !n.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase() || matches!(b, b'.' | b'/' | b'-')) {
+        return Err(Erro::invalido(
+            "registro_invalido",
+            "No número do registro use só números, ponto, traço, barra e a letra, sem espaço.",
+        ));
+    }
+    ficha.insert("numero".into(), json!(n));
+    Ok(())
+}
+
 /// O registro, na forma do conselho.
 fn confere_registro(conselho: &str, numero: &str, uf: &str) -> Resposta<()> {
     if registro_certo(conselho, numero, uf) {
         Ok(())
+    } else if conselho == "CRM" && uf == "RJ" {
+        Err(Erro::invalido(
+            "registro_invalido",
+            "No Rio, o número do CRM vem depois do 52. Escreva inteiro, como 52-12345-6.",
+        ))
     } else {
         Err(Erro::invalido(
             "registro_invalido",
@@ -401,6 +419,7 @@ pub async fn cria(
     }
     let lista = n.ficha.remove("especialidades").map(|v| especialidades(&v)).transpose()?;
     let mut ficha = arruma(DO_PROFISSIONAL, &n.ficha)?;
+    numero_do_registro(&mut ficha)?;
     confere_fones(DO_PROFISSIONAL, &Value::Null, &ficha, false)?;
     let t = |c: &str| ficha.get(c).and_then(Value::as_str);
     let conselho = match (t("conselho"), t("numero"), t("uf")) {

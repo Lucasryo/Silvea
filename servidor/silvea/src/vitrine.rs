@@ -368,8 +368,8 @@ impl Moldes {
         let mais = self.mais(p, antes);
         let abre = match antes {
             None => "Já vem com".to_owned(),
-            Some(a) if mais.is_empty() => format!("Tudo do {}, para mais gente", a.nome),
-            Some(a) => format!("Tudo do {}, e", a.nome),
+            Some(a) if mais.is_empty() => format!("Tudo do plano {}, para mais gente", a.nome),
+            Some(a) => format!("Tudo do plano {}, e", a.nome),
         };
         let para = ponto(p.para.as_deref().unwrap_or_else(|| para_quem(p.ate)));
         let diz = p.resolve.as_deref().map_or_else(|| para.clone(), |r| format!("{para} {}", ponto(r)));

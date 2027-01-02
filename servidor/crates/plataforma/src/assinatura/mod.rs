@@ -4,6 +4,7 @@
 
 mod aplica;
 pub mod aumento;
+mod avisa;
 pub mod chega;
 pub mod conta;
 pub mod cupons;
@@ -34,6 +35,11 @@ pub async fn sinais(tx: &mut nucleo::banco::Tx) -> nucleo::Resposta<Vec<Sinal>> 
                 (
                     format!("{nome} está encerrada e pagou"),
                     "As próximas cobranças já pararam. Em Assinaturas, devolva o que entrou ou reabra a clínica.",
+                )
+            } else if o_que == "parte" {
+                (
+                    format!("{nome} recebeu uma parte da mensalidade de volta"),
+                    "Em Assinaturas, diga que foi combinado, ou pare de cobrar e devolva o resto.",
                 )
             } else {
                 (

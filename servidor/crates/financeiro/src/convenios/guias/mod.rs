@@ -448,7 +448,8 @@ fn do_rosto(guias: &[Pronta], dia: Option<Dia>, entrega: Option<(Dia, Option<Str
                 carteira: g.valor_de("Número da carteira"),
                 dia: em_data(g.dia.0),
                 servico: g.servico.clone(),
-                valor: em_reais(g.valor),
+                // Zero é que falta o valor: no total só entra o que se sabe.
+                valor: if g.valor == 0 { "Falta".into() } else { em_reais(g.valor) },
             })
             .collect(),
     }
@@ -507,9 +508,9 @@ pub async fn muda(
         let chave = format!("{}{k}", letra(antes.consulta));
         match texto(v, campo.tam, campo.nome)? {
             Some(v) => {
-                // CBO fora da lista vale, desde que seja um código. Nas outras tabelas, só o que existe.
+                // A lista da CBO que se oferece é curta: vale qualquer ocupação que exista.
                 let bom = match campo.tabela {
-                    Some("cbo") => v.len() == 6 && v.chars().all(|c| c.is_ascii_digit()),
+                    Some("cbo") => tabelas::ocupacao_existe(&v),
                     Some(t) => tabelas::diz(t, &v).is_some(),
                     None => true,
                 };
@@ -551,8 +552,13 @@ pub async fn muda(
 
 fn cbo_certo(c: Option<String>) -> Resposta<Option<String>> {
     let cbo = texto(c, 6, "Código CBO")?;
-    if cbo.as_ref().is_some_and(|c| c.len() != 6 || !c.chars().all(|c| c.is_ascii_digit())) {
-        return Err(Erro::invalido("cbo_invalido", "O código CBO tem 6 números."));
+    if let Some(c) = cbo.as_ref().filter(|c| !tabelas::ocupacao_existe(c)) {
+        let porque = if c.len() == 6 && c.chars().all(|c| c.is_ascii_digit()) {
+            format!("O código {c} não existe na CBO. Confira os 6 números, ou escolha na lista.")
+        } else {
+            "O código CBO tem 6 números.".into()
+        };
+        return Err(Erro::invalido("cbo_invalido", porque));
     }
     Ok(cbo)
 }

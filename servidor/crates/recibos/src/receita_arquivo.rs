@@ -95,12 +95,10 @@ pub(crate) fn profissao(
     if da_enfermagem { None } else { ocupacao(areas::da_pessoa(area, conselho, casa).id) }
 }
 
-/// O CPF e a profissão de quem atende. Sozinho na clínica, o CPF dela é o dele.
+/// O CPF e a profissão de quem atende. O CPF é o mesmo que sai no recibo.
 async fn de_quem(tx: &mut Tx, p: Uuid) -> Resposta<(Option<String>, Option<(&'static str, &'static str)>)> {
     let (cpf, area, conselho): (Option<String>, Option<String>, Option<String>) = sqlx::query_as(
-        "select coalesce(x.cpf, case when (select count(*) from profissionais t where t.ativo) = 1 then f.cpf end), p.area, p.conselho \
-         from profissionais p left join profissionais_ficha x on x.profissional_id = p.id \
-         left join clinica_ficha f on f.clinica_id = p.clinica_id where p.id = $1",
+        "select cpf_de_quem_atende(p.id), p.area, p.conselho from profissionais p where p.id = $1",
     )
     .bind(p)
     .fetch_optional(&mut **tx)
@@ -123,8 +121,11 @@ pub async fn arquivo(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Qual
         return Err(Erro::invalido("ano_invalido", "A Receita já não aceita pagamento deste ano."));
     }
     let (cpf, ocupacao) = de_quem(&mut tx, q.profissional_id).await?;
-    if !usa(&mut tx).await? {
-        return Err(Erro::conflito("sem_receita_saude", "O Receita Saúde é de quem atende e recebe no CPF."));
+    if !usa(&mut tx, de, ate).await? {
+        return Err(Erro::conflito(
+            "sem_receita_saude",
+            "O Receita Saúde é do que entrou no CPF, e neste ano tudo entrou no CNPJ.",
+        ));
     }
     let v = falta_de(&mut tx, de, ate.min(hoje), hoje, q.profissional_id).await?;
     tx.commit().await?;
@@ -141,6 +142,11 @@ pub async fn arquivo(State(app): State<App>, Quem(s): Quem, Busca(q): Busca<Qual
     let (mut linhas, mut itens, mut soma, mut restam) = (vec![], vec![], 0, 0);
     let mut fora: HashMap<&'static str, usize> = HashMap::new();
     for x in &v {
+        // De ninguém ainda: não vai no arquivo de um nem de outro até alguém dizer quem atendeu.
+        if x.profissional_id.is_none() {
+            *fora.entry("quem_atendeu").or_default() += 1;
+            continue;
+        }
         if x.situacao() == "mudou" {
             *fora.entry("mudou").or_default() += 1;
             continue;

@@ -109,7 +109,7 @@ pub fn so_letras(t: &str) -> String {
 
 /// O registro no conselho tem forma de registro? Só a forma: quem confere se é dela é gente, no painel. O do CRM tem de um a
 /// sete números, com o prefixo do estado onde há, e às vezes uma letra no fim (`52-12345-6`, `1234-P`). Só zeros não é
-/// número de ninguém.
+/// número de ninguém, e no Rio o 52 é o começo de todos: sozinho, é número cortado.
 #[must_use]
 pub fn registro_certo(conselho: &str, numero: &str, uf: &str) -> bool {
     let numeros = numero.bytes().filter(u8::is_ascii_digit).count();
@@ -117,6 +117,8 @@ pub fn registro_certo(conselho: &str, numero: &str, uf: &str) -> bool {
     let so_o_que_cabe = numero.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'/' | b'-'));
     // A sigla vem no próprio campo: escrita de novo no número, sairia duas vezes no papel.
     let forma = match conselho {
+        // No Rio o 52 vem na frente, e o número novo tem sete algarismos e o dígito.
+        "CRM" if uf == "RJ" => (4..=10).contains(&numeros) && letras <= 2,
         "CRM" | "CRMV" | "CRO" => (1..=8).contains(&numeros) && letras <= 2,
         _ => (1..=12).contains(&numeros) && letras <= 4,
     };
@@ -125,6 +127,24 @@ pub fn registro_certo(conselho: &str, numero: &str, uf: &str) -> bool {
         && forma
         && numero.len() <= 20
         && numero.bytes().any(|b| matches!(b, b'1'..=b'9'))
+}
+
+/// A sigla, o número e o estado de um registro escrito numa linha só: `CRM 52-98765-4 RJ`, `CRM/SP 123456`, `CRM 1234-P SP`.
+/// O número sai inteiro, com o traço, o ponto e a letra dele. O que não está escrito volta vazio, nunca adivinhado.
+#[must_use]
+pub fn registro_do_texto(t: &str) -> (String, String, String) {
+    const SEPARA: [char; 4] = [' ', '/', '-', '.'];
+    let t = t.trim();
+    let (sigla, resto) = t.split_at(t.find(|c: char| !c.is_alphabetic()).unwrap_or(t.len()));
+    let estado = |p: &str| Some(p.to_uppercase()).filter(|p| uf_certa(p));
+    let resto = resto.trim_matches(SEPARA);
+    // O estado vem colado na sigla, ou no fim. Uma letra só no fim é do número.
+    let (numero, uf) = resto
+        .split_once(SEPARA)
+        .and_then(|(a, b)| Some((b, estado(a)?)))
+        .or_else(|| resto.rsplit_once(SEPARA).and_then(|(a, b)| Some((a, estado(b)?))))
+        .unwrap_or((resto, String::new()));
+    (sigla.to_owned(), numero.trim_matches(SEPARA).to_owned(), uf)
 }
 
 #[must_use]
@@ -195,11 +215,34 @@ mod testes {
     }
 
     #[test]
+    fn registro_escrito_numa_linha_nao_perde_pedaco() {
+        for (t, c, n, uf) in [
+            ("CRM 123456 SP", "CRM", "123456", "SP"),
+            ("CRM 52-98765-4 RJ", "CRM", "52-98765-4", "RJ"),
+            ("CRM-RJ 52.98765-4", "CRM", "52.98765-4", "RJ"),
+            ("CRM/SP 123456", "CRM", "123456", "SP"),
+            ("CRM 123456/SP", "CRM", "123456", "SP"),
+            ("CRM 123456-sp", "CRM", "123456", "SP"),
+            ("CRM 1234-P SP", "CRM", "1234-P", "SP"),
+            ("CRM 1234-P", "CRM", "1234-P", ""),
+            ("CRP 06/12345 SP", "CRP", "06/12345", "SP"),
+            ("CREFITO 3/12345-F SP", "CREFITO", "3/12345-F", "SP"),
+            ("CRM", "CRM", "", ""),
+            ("", "", "", ""),
+        ] {
+            assert_eq!(registro_do_texto(t), (c.to_owned(), n.to_owned(), uf.to_owned()), "{t}");
+        }
+    }
+
+    #[test]
     fn registro_do_conselho() {
         for (c, n, uf) in [
             ("CRM", "123456", "SP"),
             ("CRM", "12", "AC"),
             ("CRM", "52-12345-6", "RJ"),
+            ("CRM", "52.12345-6", "RJ"),
+            ("CRM", "52-0107732-5", "RJ"),
+            ("CRM", "9876-D", "DF"),
             ("CRM", "1234-P", "MG"),
             ("CRP", "06/12345", "SP"),
             ("COREN", "112233-ENF", "SP"),
@@ -208,6 +251,7 @@ mod testes {
         }
         for (c, n, uf) in [
             ("CRM", "0000", "SP"),
+            ("CRM", "52", "RJ"),
             ("CRM", "123456789", "SP"),
             ("CRM", "CRM123", "SP"),
             ("CRM", "123456", "XX"),
