@@ -139,8 +139,8 @@
   /** Os de hoje e, depois de encerrar, também os do dia da consulta: é o que diz se o atestado escrito já saiu. */
   const lerPapeis = (): void => void (minhaFolha && prescreve && Promise.all([...new Set([sessao.hoje, a.situacao === 'aberto' ? sessao.hoje : partes(a.comecou_em, sessao.fuso).dia])].map((d) => papeisDeHoje(a.paciente.id, d))).then((l) => (papeis = l.flat()), () => {}));
   /** Ler a frase de tomar pesa: desce depois da folha. */
-  let como = $state.raw<typeof import('../receita/tomar').comoTomar>();
-  void import('../receita/tomar').then((m) => (como = m.comoTomar), () => {});
+  let como = $state.raw<typeof import('../receita/frase').fraseDe>();
+  void import('../receita/frase').then((m) => (como = m.fraseDe), () => {});
   let indo = $state(false);
   async function atende(c: Compromisso): Promise<void> {
     indo = true;
@@ -397,7 +397,7 @@
     {#if comVideo && f.minha && !temVideo && !parte.largo}<button class="bt solto" onclick={() => (querVideo = true)}>Vídeo</button>{/if}
     {#if f.minha || (!aberta && !f.dados.enganado_em && sessao.pode('EditarProntuario') && f.dados.profissional.id === sessao.eu?.usuario.profissional_id)}<button class="bt solto" onclick={(e) => (pop = { q: 'engano', de: origemDe(e) })}>{pal.Um} errado</button>{/if}
     {#if aberta && doDia(f.dados.comecou_em) === sessao.hoje}<p class="tempo" aria-label="{duracao(minutos)} de {pal.ato}"><i></i>{duracao(minutos)}</p>
-    {:else if !aberta && sessao.pode('EditarProntuario') && sessao.eu?.usuario.profissional_id}<button class="bt" onclick={(e) => (pop = { q: 'adendo', de: origemDe(e) })}>Escrever complemento (adendo)</button>{/if}
+    {:else if !aberta && sessao.pode('EditarProntuario') && sessao.eu?.usuario.profissional_id}<button class="bt" onclick={(e) => (pop = { q: 'adendo', de: origemDe(e) })}>Escrever complemento</button>{/if}
     </div>
   </header>
   {#if f.dados.enganado_em}<p class="antigo sobe"><span class="cresce"><b>Este registro não é de {nome}.</b> Marcado como engano em {diaCheio(doDia(f.dados.enganado_em))}: {f.dados.enganado_motivo}</span></p>{/if}
@@ -417,6 +417,7 @@
     {:else if historia.estado === 'lendo'}<div class="cel" role="status"><span><b>Lendo a história</b><small>As consultas de antes aparecem aqui</small></span></div>
     {:else if historia.estado === 'falhou'}<button class="cel" onclick={() => void historia.le()}><span class="cresce"><b>Não deu para ler a história</b><small>Toque para tentar de novo</small></span></button>
     {:else}<div class="cel"><span><b>Primeira vez aqui</b><small>Sem {pal.ato} anterior</small></span></div>{/if}
+    {#if historia.estado === 'pronto' && passos[0]?.tipo !== 'atendimento'}{#await import('../pacientes/Trouxe.svelte') then { default: Trouxe }}<Trouxe id={p.id} alergias={f.dados.alergias} onalergia={(de) => (pop = { q: 'alergia', de })} />{/await}{/if}
     {#if contou}<button class={['cel', { contou: contou.situacao === 'enviada' }]} onclick={(e) => (pop = { q: 'contou', de: origemDe(e) })}><span class="cresce"><b class="corta">Contou antes de chegar</b><small class="corta">{contou.respostas?.conta || contou.respostas?.motivo || contou.perguntas?.[0]?.resposta || 'Toque para ler'}</small></span></button>
     {:else if respostas.estado === 'falhou'}<button class="cel" onclick={() => void respostas.le()}><span class="cresce"><b>Não deu para ler o que contou</b><small>Toque para tentar de novo</small></span></button>{/if}
     {#each remedios as r (r.nome)}
@@ -467,10 +468,10 @@
             {#if f.dados.ajuda_ia.length}<div class="parte"><dt>Ajuda da IA</dt><dd>{dizAjuda(f.dados, f.dados.profissional.nome, pal.dono)}</dd></div>{/if}
           </dl>
           {#each f.dados.adendos as d (d.id)}
-            <div class="parte sobe"><div><b>Complemento (adendo)</b><p class="miudo">{diaCheio(doDia(d.criado_em))}, {horaDe(d.criado_em, sessao.fuso)}</p></div><div><p class="lido">{d.texto}</p><p class="miudo">{typeof d.autor === 'string' ? d.autor : (d.autor?.nome ?? '')}</p></div></div>
+            <div class="parte sobe"><div><b>Complemento</b><p class="miudo">{diaCheio(doDia(d.criado_em))}, {horaDe(d.criado_em, sessao.fuso)}</p></div><div><p class="lido">{d.texto}</p><p class="miudo">{typeof d.autor === 'string' ? d.autor : (d.autor?.nome ?? '')}</p></div></div>
           {/each}
           {#if !aberta && f.caneta}{#if f.caneta.digital}<p class="miudo">A evolução foi assinada com o seu certificado digital.</p>{:else if f.caneta.aviso}<p class="antigo sobe" role="status"><span class="cresce"><b>A evolução ficou para assinar à mão.</b> {porQueNaoAssinou(f.caneta.aviso)}</span></p>{/if}{/if}
-          {#if !aberta}<p class="miudo fim">Atendimento encerrado não se edita. O que faltou entra como complemento (adendo).</p>{/if}
+          {#if !aberta}<p class="miudo fim">Atendimento encerrado não se edita. O que faltou entra como complemento.</p>{/if}
         </section>
       {/if}
       {#if porFazer.length}{#await import('./PorFazer.svelte') then { default: PorFazer }}<PorFazer l={porFazer} onfaz={age} onresolvi={(x) => { ignorados.push(x.chave); avisos.mostra('Saiu da lista', () => (ignorados = ignorados.filter((k) => k !== x.chave))); }} />{/await}{/if}
@@ -568,7 +569,7 @@
   </Pop>
 {:else if pop?.q === 'encerrar'}
   {const de = $derived(pop.de)}
-  {#await import('./Encerra.svelte') then { default: Encerra }}<Pop capa="assina" titulo="Encerrar o atendimento" sub="Depois disso o texto não muda. O que faltar entra como complemento (adendo)." {de} largura={420} onfecha={fecha}>
+  {#await import('./Encerra.svelte') then { default: Encerra }}<Pop capa="assina" titulo="Encerrar o atendimento" sub="Depois disso o texto não muda. O que faltar entra como complemento." {de} largura={420} onfecha={fecha}>
     {#snippet children(fechaPop)}
       <Encerra {f} {nome} {falta} {nLacunas} tratamentos={porContar} fecha={fechaPop} onresolve={resolve} onparte={abreParte} onguardou={guardou} onassinou={() => void verPapeis(undefined)} onreceita={() => void vaiReceita()}
         onpapel={(x) => (x.tipo === 'documento' ? rota.vai(`/documentos/${x.id}`) : receitaAqui ? vaiParte(receitaAqui) : rota.vai(`/receita/${x.id}`))} />

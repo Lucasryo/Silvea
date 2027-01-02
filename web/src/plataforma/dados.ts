@@ -234,13 +234,13 @@ function daCasa(acao: string, x: Record<string, unknown>): string | null {
     case 'mudou_limites_da_clinica': return 'combinou outros limites com a clínica';
     case 'parou_ligacao': return `parou ${nome} em todas as clínicas: ${x.motivo}`;
     case 'voltou_ligacao': return `voltou ${nome} em todas as clínicas`;
-    case 'mudou_provedor': return `${x.ligado ? 'mudou' : 'desligou'} ${x.qual === 'cobranca' ? 'a cobrança' : 'o correio'} da Silvea`;
+    case 'mudou_provedor': return `${x.ligado ? 'mudou' : 'desligou'} ${x.qual === 'cobranca' ? 'a cobrança' : String(x.qual).startsWith('nuvem-') ? 'a credencial de certificado em nuvem' : 'o correio'} da Silvea`;
     case 'mexeu_assinatura': {
       const [de, para] = [x.de, x.para] as (number | null | undefined)[];
       if (x.faz === 'leitura') return `marcou para ficar só para leitura, se não pagar${x.aviso ? `: ${x.aviso}` : ''}`;
       if (x.faz === 'devolve') return `parou de cobrar e pediu a devolução de ${reais(x.valor as number)}: ${x.motivo}`;
       if (x.faz === 'mantem') return 'desistiu do aumento, e o preço fica como está';
-      if (x.faz === 'visto') return x.olhar === 'encerrada' ? 'viu o pagamento que entrou depois de encerrada' : 'viu a mensalidade devolvida, e a cobrança segue';
+      if (x.faz === 'visto') return x.olhar === 'encerrada' ? 'viu o pagamento que entrou depois de encerrada' : x.olhar === 'parte' ? 'viu a parte devolvida de uma mensalidade, e a cobrança segue' : 'viu a mensalidade devolvida, e a cobrança segue';
       if (x.faz === 'valor') return `passou a cobrar ${para == null ? 'o valor do contrato' : reais(para)}${de == null ? '' : `, no lugar de ${reais(de)}`}`;
       return x.faz === 'desiste' ? 'desistiu de deixar só para leitura' : x.faz === 'cancela' ? 'parou de cobrar a assinatura' : 'conferiu a assinatura';
     }

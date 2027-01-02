@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { dizProva, dizValores, duvidas, entram, fechou, GUIAS, guiaDe, nivel, OUTRO, parece, quantas, resumo, trabalhando, vaoEntrar, type Mudanca, type Parte, type ParteProvada, type Prova } from './mudanca';
+import { faltaDizer, outrasDe, dizProva, dizValores, duvidas, entram, fechou, GUIAS, guiaDe, nivel, OUTRO, parece, quantas, resumo, trabalhando, vaoEntrar, type Mudanca, type Parte, type ParteProvada, type Prova } from './mudanca';
 
 const parte = (p: Partial<Parte>): Parte => ({ id: 'a', tipo: 'pacientes', nome: 'Pacientes', arquivo: 'a.csv', folha: '', situacao: 'conferida', total: 10, andou: 0, certeza: 90, colunas: [], faltam: [], contas: { nova: 6, completa: 2, erro: 1, repete: 1 }, sistema: null, escondida: false, ...p });
-const mudanca = (m: Partial<Mudanca>): Mudanca => ({ id: 'm', fonte: 'X', situacao: 'conferida', criada_por: 'S', criada_em: '', pronta_em: null, desfeita_em: null, versao: 1, contas_arquivos: { total: 1, chegando: 0, lidos: 1, recusados: 0, tamanho: 1 }, arquivos: [], partes: [], sem_dono: { profissional: [], tipo: [] }, equipe: [], tipos_atendimento: [], tipos: [], vista: { pacientes: [], horarios: [] }, ...m });
+const mudanca = (m: Partial<Mudanca>): Mudanca => ({ id: 'm', fonte: 'X', situacao: 'conferida', criada_por: 'S', criada_em: '', pronta_em: null, desfeita_em: null, versao: 1, contas_arquivos: { total: 1, chegando: 0, lidos: 1, recusados: 0, tamanho: 1 }, arquivos: [], partes: [], sem_dono: { profissional: [], tipo: [] }, equipe: [], tipos_atendimento: [], parecidas: { quantas: 0, itens: [] }, tipos: [], vista: { pacientes: [], horarios: [] }, ...m });
 const provada = (p: Partial<ParteProvada>): ParteProvada => ({ id: 'a', tipo: 'financeiro', nome: 'Dinheiro', arquivo: 'a.csv', folha: '', veio: 4, entrou: 3, ja: 0, completou: 0, fora: 1, olhadas: 3, certas: 3, bate: true, motivos: null, valor: null, no_caixa: null, ...p });
 
 test('diz o que cada lista é e quanto confia nisso', () => {
@@ -47,4 +47,13 @@ test('o guia acha o sistema pelo nome e não inventa caminho', () => {
   expect(guiaDe(' iclinic ')).toBe(GUIAS[0]);
   expect(guiaDe('Sistema do vizinho')).toBe(OUTRO);
   for (const t of [...GUIAS, OUTRO].flatMap((g) => [...g.passos, g.dica ?? ''])) expect(t).not.toMatch(/[—–!]|senha/);
+});
+
+test('quem pode ser a mesma pessoa espera a resposta, e vai só quem é outra', () => {
+  const de = { quantas: 2, itens: [{ parte: 'a', linha: 3, nome: 'Bia', porque: '' }, { parte: 'b', linha: 3, nome: 'Caio', porque: '' }] };
+  expect([faltaDizer(undefined, { todas: null, uma: {} }), outrasDe({ quantas: 0, itens: [] }, { todas: null, uma: {} })]).toEqual([false, {}]);
+  expect([faltaDizer(de, { todas: null, uma: { 'a:3': true } }), faltaDizer(de, { todas: null, uma: { 'a:3': true, 'b:3': false } }), faltaDizer(de, { todas: false, uma: {} })]).toEqual([true, false, false]);
+  expect(faltaDizer({ ...de, quantas: 300 }, { todas: null, uma: { 'a:3': true, 'b:3': false } })).toBe(true);
+  expect(outrasDe(de, { todas: null, uma: { 'a:3': true, 'b:3': false } })).toEqual({ outras: [{ parte: 'a', linha: 3 }] });
+  expect([outrasDe(de, { todas: true, uma: {} }), outrasDe(de, { todas: false, uma: { 'b:3': true } })]).toEqual([{ outras: true }, { outras: [{ parte: 'b', linha: 3 }] }]);
 });

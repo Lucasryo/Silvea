@@ -3,14 +3,15 @@ import { semAcento } from '../nucleo/texto';
 import type { Id } from '../nucleo/tipos';
 
 /** O que o texto da consulta diz de remédio e não está na receita. `entendi`: foi lido inteiro, só não está nela. */
-export interface Ficou { trecho: string; nome: string; como: string; entendi: boolean }
-interface Leu { itens: { nome: string; como: string; dito: string }[]; duvida: string[]; naoLi: { trecho: string; nome: string; como: string }[] }
+export interface Ficou { trecho: string; nome: string; como: string; entendi: boolean; /** A frase inteira: o item que nasce daqui fica preso a ela. */ frase?: string }
+interface Leu { itens: { nome: string; como: string; dito: string; trecho: string }[]; duvida: string[]; naoLi: { trecho: string; nome: string; como: string; frase: string }[] }
 
-const base = (t: string): string => semAcento(t).split(/\s+\d|,/)[0]!.replace(/\s+/g, ' ').trim();
+const base = (t: string): string => semAcento(t).split(/\s+\d|,/)[0]!.replace(/\s*\+\s*/g, ' com ').replace(/\bclav\b/, 'clavulanato').replace(/\bamoxi\b/, 'amoxicilina').replace(/\bacido clavulanico\b/, 'clavulanato').replace(/\s+/g, ' ').trim();
 /** O mesmo remédio, com ou sem o tamanho e a forma: "vitamina D" e "vitamina B12" continuam dois. */
 export const mesmoNome = (a: string, b: string): boolean => {
   const [x, y] = [base(a), base(b)];
-  return Boolean(x && y) && (x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `));
+  // Amoxicilina e amoxicilina com clavulanato são dois produtos.
+  return Boolean(x && y) && x.includes(' com ') === y.includes(' com ') && (x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `));
 };
 /** O que a pessoa mandou deixar de fora, ou tirou da receita. Vale enquanto o texto dela não muda, e só nesta tela aberta. */
 const fora = new SvelteSet<string>();
@@ -24,7 +25,7 @@ export function ficouDeFora(l: Leu, nomes: string[], onde: Id): Ficou[] {
   return [
     ...l.naoLi.map((x) => ({ ...x, entendi: false })),
     ...l.duvida.map((nome) => ({ trecho: nome, nome, como: '', entendi: false })),
-    ...l.itens.map((x) => ({ trecho: x.dito, nome: x.nome, como: x.como, entendi: true })),
+    ...l.itens.map((x) => ({ trecho: x.dito, nome: x.nome, como: x.como, entendi: true, frase: x.trecho })),
   ].filter((x) => !tem(x.nome) && !fora.has(chave(onde, x.trecho)));
 }
 

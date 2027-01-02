@@ -3,14 +3,13 @@
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio } from '../nucleo/tempo';
   import type { Origem } from '../pecas/lugar';
   import Aconteceu from '../pecas/novas/Aconteceu.svelte';
   import Pop from '../pecas/Pop.svelte';
-  import { estadoDe } from './regra';
+  import { combinado, estadoDe } from './regra';
   import type { Conta, Linha, Parada } from './tipos';
 
   /** Um atendimento na conta do convênio: a senha, o valor e o que falta. */
@@ -48,7 +47,7 @@
   {#snippet children(fecha)}
     <div class="pilha">
       <dl>
-        <div><dt>{l.nome}</dt><dd>{reais(c.valor)}</dd></div>
+        <div><dt>{l.nome}</dt><dd>{combinado(c.valor)}</dd></div>
         {#if estado.t}<div><dt>{parada === 'pago' ? 'Entrou em' : 'Prazo'}</dt><dd class={estado.tom}>{estado.t}</dd></div>{/if}
         {#if c.codigo}<div><dt>Código do serviço</dt><dd>{c.codigo}</dd></div>{/if}
         {#if c.papel}<div><dt>Vai junto</dt><dd>{c.papel}</dd></div>{/if}

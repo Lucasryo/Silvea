@@ -6,7 +6,7 @@
   import Icone from '../pecas/Icone.svelte';
   import { injetaveisAntes } from './injetavel';
   import { unidadeDaForma } from './palavras';
-  import type { Escolha } from './unidade';
+  import type { Escolha } from './frase';
 
   /** Busca no catálogo. Fora dele também vale: entra como a pessoa escreveu. */
   interface Props { onescolhe: (m: Escolha) => void; ja?: string[]; foco?: boolean; solta?: boolean; /** Na sala de infusão o injetável vem primeiro. */ injetavel?: boolean }

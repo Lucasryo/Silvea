@@ -82,7 +82,7 @@ describe('a hora que não está livre', () => {
   it('ocupada: fica por escolher, com as livres, e o encaixe é escolha', async () => {
     const c = await mesa('marca consulta para a Nair amanhã às 14h com o Davi');
     expect(c.pronto).toBe(false);
-    expect(c.acha('quando')).toMatchObject({ v: null, pede: 'Amanhã, 22/12 às 14:00 não está livre. Qual destas?' });
+    expect(c.acha('quando')).toMatchObject({ v: null, pede: 'Amanhã, terça, 22/12 às 14:00 não está livre. Qual destas?' });
     expect(c.acha('quando')?.opcoes?.map((o) => o.t)).toEqual(['10:00', '11:00', '14:00, como encaixe']);
     await c.muda('quando', { dia: '2026-12-22', min: 840, encaixe: true }, 'Amanhã às 14:00');
     expect([c.pronto, c.r.botao(c)]).toEqual([true, 'Marcar o encaixe']);

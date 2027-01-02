@@ -23,10 +23,10 @@ it('receita pronta entra com o que vai escrito nela', () => {
   expect([p.prende, p.titulo, p.linhas.length]).toEqual(['', 'Receita', 1]);
   expect(p.linhas[0]).toContain('Amoxicilina 500 mg');
 });
-it('remédio fora do catálogo se diz na lista', () => expect(daReceita(receita([item('Xilaroba 10 mg', { medicamento_id: null, tipo_dito: true })])).fora).toEqual(['Xilaroba 10 mg']));
+it('remédio fora do catálogo se diz na lista', () => expect(daReceita(receita([item('Xilaroba 10 mg', { medicamento_id: null, tipo_dito: true })], { desconhecidos: [0] } as Partial<Receita>)).fora).toEqual(['Xilaroba 10 mg']));
 it('remédio no jeito de tomar de outro, tipo por dizer e alergia prendem: só se assina na folha', () => {
   expect(daReceita(receita([item('Amoxicilina 500 mg', { instrucao: '8 em 8 horas e dipirona 1 comprimido se dor' })])).prende).toMatch(/Dipirona está no jeito de tomar de Amoxicilina/i);
-  expect(daReceita(receita([item('Xilaroba 10 mg', { medicamento_id: null })], { falta_tipo: [0] } as Partial<Receita>)).prende).toContain('o tipo de receita');
+  expect(daReceita(receita([item('Xilaroba 10 mg', { medicamento_id: null })], { faltas: [{ item: 0, oque: 'tipo', texto: 'diga o tipo de receita.' }] } as Partial<Receita>)).prende).toContain('o tipo de receita');
   const alergia = { id: 'alergia:1:penicilina', item: 0, tipo: 'alergia', texto: 'Alergia a penicilina.', trava: true };
   expect(daReceita(receita([item('Amoxicilina 500 mg')], { avisos: [alergia] } as unknown as Partial<Receita>)).prende).toBe('Alergia a penicilina.');
 });

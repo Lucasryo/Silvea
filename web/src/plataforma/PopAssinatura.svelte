@@ -5,7 +5,7 @@
   import type { Id } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
-  import { comoCobra, dizAumento, dizPedida, dizTroca, estado, OLHAR, planoCom, sobe, valorVelho, type Assinante, type Faz, type Junto } from './assinaturas';
+  import { comoCobra, dizAumento, dizPedida, dizTroca, estado, naoVoltou, OLHAR, planoCom, sobe, valorVelho, type Assinante, type Faz, type Junto } from './assinaturas';
   import { ha } from './console';
   import { FUSO } from './dados';
   import { daCobranca } from './explica';
@@ -35,7 +35,8 @@
     codigo = '';
     if (erro) return;
     passo = '';
-    fecha?.();
+    // A devolução recusada fica à vista, com o motivo: fechar a janela esconderia que o dinheiro não voltou.
+    if (q !== 'devolve' || !naoVoltou(a)) fecha?.();
   }
   const quando = $derived(a.leitura_em ? `${diaCheio(partes(a.leitura_em, FUSO).dia)}, às ${horaDe(a.leitura_em, FUSO)}` : '');
   const cobra = $derived(['marcada', 'ativa', 'atrasada'].includes(a.situacao));
@@ -58,8 +59,8 @@
       </form>
     {:else if passo === 'devolve'}
       <form class="pilha surge" onsubmit={(e) => { e.preventDefault(); void faz('devolve', fecha); }}>
-        <p>{cobra ? 'A Silvea para de cobrar primeiro, e só depois pede a devolução. Assim ela não é cobrada de novo.' : 'Ela já não é cobrada. A Silvea pede a devolução ao Stripe.'} O dinheiro volta no mesmo cartão, e isso não tem volta.</p>
-        <fieldset><legend>O que devolver</legend>{#each pagas as p (p.id)}<label class="qual"><input type="checkbox" value={p.id} bind:group={quais} /><span class="cresce">{reais(p.valor)}<small>Paga em {diaCheio(p.em)}{p.no_prazo ? ', dentro dos 7 dias' : ''}</small></span></label>{/each}</fieldset>
+        <p>{cobra ? 'A Silvea para de cobrar primeiro, e só depois pede a devolução. Assim ela não é cobrada de novo.' : 'Ela já não é cobrada. A Silvea pede a devolução ao Stripe.'} {naoVoltou(a) ? 'A última tentativa não passou. Se o banco recusar de novo, combine com ela outro jeito de receber.' : 'Se o banco aceitar, o dinheiro vai para o mesmo cartão, e isso não tem volta.'}</p>
+        <fieldset><legend>O que devolver</legend>{#each pagas as p (p.id)}<label class="qual"><input type="checkbox" value={p.id} bind:group={quais} /><span class="cresce">{reais(p.valor)}<small>Paga em {diaCheio(p.em)}{p.no_prazo ? ', dentro dos 7 dias' : ''}{p.devolvido ? `. Já voltaram ${reais(p.devolvido)}` : ''}</small></span></label>{/each}</fieldset>
         <label class="campo"><span>Por quê</span><input class="entrada" required minlength="3" maxlength="300" data-foco bind:value={motivo} /></label>
         <label class="campo"><span>O código do seu aplicativo, agora</span><input class="entrada codigo" required inputmode="numeric" autocomplete="one-time-code" maxlength="12" bind:value={codigo} /></label>
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
@@ -73,7 +74,7 @@
       </div>
     {:else}
       <div class="pilha">
-        {#if a.olhar}<div class="fala"><p><b>{OLHAR[a.olhar]}</b></p>{#if posso('cobranca')}<div class="linha quebra">{#if pagas.length}<button class="bt" onclick={devolver}>{a.olhar === 'encerrada' ? 'Devolver' : 'Parar e devolver o resto'}</button>{/if}{#if a.olhar === 'devolvida'}<button class="bt" onclick={() => { passo = 'cancela'; erro = ''; }}>Só parar de cobrar</button>{/if}<button class="bt solto" disabled={indo} onclick={() => faz('visto')}>{a.olhar === 'encerrada' ? 'Já resolvi' : 'Foi combinado, segue'}</button></div>{/if}</div>{/if}
+        {#if a.olhar}<div class="fala"><p><b>{OLHAR[a.olhar]}</b></p>{#if posso('cobranca')}<div class="linha quebra">{#if pagas.length}<button class="bt" onclick={devolver}>{a.olhar === 'encerrada' ? 'Devolver' : 'Parar e devolver o resto'}</button>{/if}{#if a.olhar !== 'encerrada'}<button class="bt" onclick={() => { passo = 'cancela'; erro = ''; }}>Só parar de cobrar</button>{/if}<button class="bt solto" disabled={indo} onclick={() => faz('visto')}>{a.olhar === 'encerrada' ? 'Já resolvi' : 'Foi combinado, segue'}</button></div>{/if}</div>{/if}
         {#each a.devolver?.pedidas ?? [] as p, i (i)}<div class="fala"><p>{dizPedida(p)}</p><small>{p.motivo}{p.porque ? `. O Stripe disse: ${p.porque.replace(/\.$/, '')}.` : ''}</small></div>{/each}
         {#if a.so_leitura}<p class="fala">Está só para leitura. Volta sozinha quando o pagamento entrar.</p>
         {:else if a.leitura_em}<div class="fala"><p>Fica só para leitura em {quando}, se não pagar antes.</p>{#if posso('cobranca')}<button class="bt tinta" disabled={indo} onclick={() => faz('desiste')}>Desistir</button>{/if}</div>

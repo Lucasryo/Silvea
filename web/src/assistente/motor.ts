@@ -10,8 +10,8 @@ export { lePedido } from '../faz/leitor';
 export { costuma, lembra, molde } from '../faz/moldes';
 export { contexto, quemAberto } from '../faz/mundo';
 export { diaClaro } from '../faz/quando';
-export { deAlguem, exemplos, sabe } from '../pergunta/sabe';
-export { cortesia, mesmaPergunta, paraTodos, segue } from './seguimento';
+export { cortesia, paraTodos } from './fala';
+export { mesmaPergunta, segue } from './seguimento';
 
 /** A resposta e a IA só descem quando a frase pede uma delas. */
 export const responde: typeof import('../pergunta/responde').responde = async (...a) => (await import('../pergunta/responde')).responde(...a);

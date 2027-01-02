@@ -9,7 +9,7 @@
   import { reais } from '../nucleo/dinheiro';
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
-  import { horaDe } from '../nucleo/tempo';
+  import { diaCurto, horaDe } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Centavos, Dia, Id } from '../nucleo/tipos';
   import { passos } from '../desfazer/passos.svelte';
@@ -20,12 +20,12 @@
   import type { Pago } from '../recibos/tipos';
   import { liga } from '../nucleo/rota.svelte';
   import { pal } from '../areas/palavras.svelte';
-  import { contas, escolhe, igualDeHoje, troco, type Aberta, type Balcao, type Caiu, type Conta } from './chave';
+  import { contas, deNovo, escolhe, igualDeHoje, troco, type Aberta, type Balcao, type Caiu, type Conta } from './chave';
   import Codigo from './Codigo.svelte';
   import Credito from './Credito.svelte';
 
   /** Receber de quem está na frente: o que ela deve, quanto entra agora, como vai pagar, pronto. O que falta fica numa conta aberta, e o que sobra é crédito dela. */
-  interface Props { /** Sem horário, recebe pela ficha da pessoa. */ compromisso?: Id | undefined; b: Balcao; de: Origem | undefined; onfecha: () => void; onmudou: () => void; /** O que já foi dito: quanto, como e de qual conta. */ inicial?: { valor?: Centavos | null; forma?: Forma | null; conta?: Id | undefined } | undefined }
+  interface Props { /** Sem horário, recebe pela ficha da pessoa. */ compromisso?: Id | undefined; b: Balcao; de: Origem | undefined; onfecha: () => void; onmudou: () => void; /** O que já foi dito: quanto, como e de qual conta. */ inicial?: { valor?: Centavos | null; forma?: Forma | null; conta?: Id | undefined; /** O devolvido que se escolheu cobrar outra vez. */ outra_vez?: Id | undefined } | undefined }
   const { compromisso, b, de, onfecha, onmudou, inicial }: Props = $props();
   const FORMAS: { v: Forma; t: string }[] = [{ v: 'pix', t: 'Pix' }, { v: 'credito', t: 'Crédito' }, { v: 'debito', t: 'Débito' }, { v: 'dinheiro', t: 'Dinheiro' }];
   let devolvendo = $state.raw<{ id: Id; de: Origem } | null>(null);
@@ -33,15 +33,26 @@
     if (sessao.pode('EditarFinanceiro')) devolvendo = { id, de: o };
     else if (!(await passos.voltaDa(id, o))) erro = 'Quem cuida do caixa devolve este valor, na tela Caixa.';
   }
+  const uid = $props.id();
   const nome = $derived(primeiro(b.paciente.nome));
-  const todas = $derived(contas(b));
+  /** Devolvidos que a pessoa escolheu cobrar outra vez. */
   // svelte-ignore state_referenced_locally
-  let marcadas = $state<string[]>(escolhe(contas(b), sessao.hoje, !compromisso, inicial));
+  let outraVez = $state<Id[]>(inicial?.outra_vez ? [inicial.outra_vez] : []);
+  const todas = $derived(contas(deNovo(b, outraVez)));
+  const voltaram = $derived((b.devolvidos ?? []).filter((x) => !outraVez.includes(x.id)));
+  function cobraDeNovo(id: Id): void {
+    outraVez = [...outraVez, id];
+    marcadas = ['feitos'];
+    outra = false;
+    entra = undefined;
+  }
+  // svelte-ignore state_referenced_locally
+  let marcadas = $state<string[]>(inicial?.outra_vez ? ['feitos'] : escolhe(contas(b), sessao.hoje, !compromisso, inicial));
   const conta = $derived(todas.filter((c) => marcadas.includes(c.k)));
   const soma = $derived(conta.reduce((s, c) => s + c.valor, 0));
   /** Outra coisa, que não é nenhuma destas contas. */
   // svelte-ignore state_referenced_locally
-  let outra = $state(!contas(b).length && (!b.recebidas.length || Boolean(inicial?.valor)));
+  let outra = $state(!contas(b).length && ((!b.recebidas.length && !b.devolvidos?.length) || Boolean(inicial?.valor)));
   // svelte-ignore state_referenced_locally
   let livre = $state<Centavos | null>(inicial?.valor ?? null);
   let que = $state('');
@@ -184,7 +195,7 @@
 <Pop capa="recebe" titulo="Receber de {nome}" sub={b.convenio ? `${b.tipo}, ${b.convenio}` : b.tipo || 'Pela ficha, sem horário na agenda'} {de} largura={430} {onfecha}>
   {#snippet children(fecha)}
     {#if entrou}<Recebido p={entrou.p} diz={entrou.diz} {fecha} />
-    {:else}<div class="pilha"><form class="pilha" onsubmit={(e) => { e.preventDefault(); if (vale) void recebe(); }}>
+    {:else}<div class="pilha"><form id="{uid}f" class="pilha" onsubmit={(e) => { e.preventDefault(); if (vale) void recebe(); }}>
       {#if !cobranca}
         {#if todas.length && !outra}
           <div class="contas" data-mao role="group" aria-label="O que vai pagar">
@@ -202,7 +213,7 @@
           {#if igual}<div class="igual sobe" role="alert"><p><b>{reais(igual.valor)} já recebidos às {horaDe(igual.quando, sessao.fuso)}</b> de {nome}, {igual.descricao}.</p><label class="marca"><input type="checkbox" bind:checked={eOutro} />É outro pagamento, receber de novo</label></div>{/if}
           {#if todas.length}<button type="button" class="bt link" onclick={() => (outra = false)}>Voltar às contas de {nome}</button>{/if}
         {:else}
-          {#if !todas.length}<p class="apoio">Nada em aberto. O que {quem} pagou hoje está logo abaixo.</p>{/if}
+          {#if !todas.length}<p class="apoio">Nada em aberto.{b.recebidas.length ? ` O que ${quem} pagou hoje está logo abaixo.` : ''}</p>{/if}
           <div class="linha quebra"><button type="button" class="bt link" onclick={() => (outra = true)}>Cobrar outra coisa</button>{#if daDesconto}<button type="button" class="bt link" onclick={(e) => (desconta = { c: conta[0]!, de: origemDe(e) })}>{conta[0]!.aberta?.desconto ? 'Mudar o desconto' : 'Dar desconto'}</button>{/if}</div>
         {/if}
       {/if}
@@ -223,14 +234,22 @@
       {/if}
       {#if forma}<OutroDia {dia} onmuda={(d) => (dia = d)} />{/if}
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <button class="bt tinta todo" data-mao-fim disabled={!vale}>{forma === 'pix' ? `Vi o Pix cair, receber${valor ? ` ${reais(valor)}` : ''}` : `Receber${valor ? ` ${reais(valor)}` : ''}`}</button>
-      {#if falta && !indo}<p class="miudo" role="status">{falta}</p>{/if}
       {:else if erro}<p class="erro" role="alert">{erro}</p>{/if}
       </form>
       <!-- Fora do formulário: o recibo do que já entrou abre papel e outro formulário, e o envio deles receberia o que falta. -->
+      {#if voltaram.length && !cobranca}
+        <ul class="ja">{#each voltaram as x (x.id)}<li><span class="cresce">{x.nome}, devolvido em {diaCurto(x.dia)}</span>{reais(x.valor)}<button type="button" class="bt solto" aria-label="Cobrar {x.nome} de novo, {reais(x.valor)}" onclick={() => cobraDeNovo(x.id)}>Cobrar de novo</button></li>{/each}</ul>
+      {/if}
       {#if b.recebidas.length}
         <ul class="ja">{#each b.recebidas as r (r.id)}<li><span class="cresce">{r.descricao}, {r.forma === 'pix' ? 'Pix' : formaDe(r.forma).toLowerCase()} às {horaDe(r.quando, sessao.fuso)}{#if r.devolvido}. {r.devolvido < r.valor ? `${reais(r.devolvido)} já voltaram` : 'Devolvido'}{/if}</span>{reais(r.valor)}<button type="button" class="bt solto" aria-expanded={ver === r.id} aria-label="Recibo de {r.descricao}, {reais(r.valor)}" onclick={() => (ver = ver === r.id ? null : r.id)}>Recibo</button>{#if r.valor > r.devolvido}<button type="button" class="bt solto" aria-label="Devolver {r.descricao}, {reais(r.valor)}" onclick={(e) => devolve(r.id, origemDe(e))}>Devolver</button>{/if}</li>{#if ver === r.id}<li class="do"><DoPagamento p={{ id: r.id, valor: r.valor, dia: sessao.hoje, paciente: b.paciente }} /></li>{/if}{/each}</ul>
       {/if}
+    </div>{/if}
+  {/snippet}
+  <!-- No pé da janela: no celular, receber fica à vista sem rolar a conta inteira. -->
+  {#snippet pe()}
+    {#if !entrou && (outra || todas.length || cobranca)}<div class="fim-receber">
+      <button class="bt tinta todo" form="{uid}f" data-mao-fim disabled={!vale}>{forma === 'pix' ? `Vi o Pix cair, receber${valor ? ` ${reais(valor)}` : ''}` : `Receber${valor ? ` ${reais(valor)}` : ''}`}</button>
+      {#if falta && !indo}<p class="miudo" role="status">{falta}</p>{/if}
     </div>{/if}
   {/snippet}
 </Pop>
@@ -238,6 +257,11 @@
 {#each devolvendo ? [devolvendo] : [] as v (v)}{#await import('./PopDevolver.svelte') then { default: PopDevolver }}<PopDevolver id={v.id} de={v.de} onfecha={() => (devolvendo = null)} {onmudou} />{/await}{/each}
 
 <style>
+  .fim-receber {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+  }
   .contas {
     border: 1px solid var(--linha);
     border-radius: var(--r-g);

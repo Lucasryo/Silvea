@@ -1,6 +1,7 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
+  import { agenda } from '../agenda/estado.svelte';
   import { ehErro, ErroApi, le, pede, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
   import { avisos, festa } from '../nucleo/avisos.svelte';
@@ -16,7 +17,7 @@
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { porQueAMao } from '../certificado/regra';
-  import { errados } from './certo';
+  import { errados, horasDe } from './certo';
   import { Papelada } from './estado.svelte';
   import Folha from './Folha.svelte';
   import Fonte from './Fonte.svelte';
@@ -54,6 +55,14 @@
   });
   const perguntas = $derived(campos.filter(([c, n]) => (!fixo(n) || naHora(n)) && (!p.sozinhos[c] || p.folha.campos[c] || erros[c])).map(([, n]) => n));
   const respondidas = $derived(perguntas.filter((n) => !falta.includes(n) && !erros[chave(n)]).length);
+  /** O horário de hoje desta pessoa, com quem assina se ela tiver mais de um. É dele que saem as horas da declaração. */
+  const visita = $derived.by(() => {
+    const v = agenda.doDia(sessao.hoje).filter((c) => c.paciente.id === d.paciente.id && !['cancelado', 'faltou'].includes(c.situacao));
+    const c = v.find((x) => x.profissional_id === d.profissional?.id) ?? v[0];
+    return c ? { chegou: c.chegou_em && h(c.chegou_em), marcado: h(c.inicio), terminou: c.terminou_em && h(c.terminou_em) } : null;
+  });
+  const resposta = (n: string): string => { const c = campos.find(([k]) => k === n)?.[0]; return c ? (p.folha.campos[c] || p.sozinhos[c] || '') : ''; };
+  const horas = (c: string): string[] => horasDe(c, { visita, chegada: resposta('hora de chegada'), saida: resposta('hora de saida'), agora: h(new Date(sessao.agora).toISOString()), so: campos.filter(([, n]) => ehHora(n)).length === 1 });
   const noCadastro = $derived(falta.filter((n) => fixo(n) && !naHora(n)));
   /** Quem lê e assina. Do animal, é o tutor. */
   const assinante = $derived(primeiro(d.paciente_assinatura?.nome ?? (pal.dono === pal.um ? nome : (p.sozinhos['nome do tutor'] ?? ''))) || `O ${pal.dono}`);
@@ -158,7 +167,7 @@
               <li class={['sobe', { ok: v && !erros[chave(c)] }]} style:--i={i}>
                 <button class="vai" onclick={() => vaiAte(c)}><i>{#if v && !erros[chave(c)]}<Icone nome="certo" />{/if}</i><span class="cresce corta">{v || c}</span></button>
                 {#if erro}<p class="erro" role="alert">{alta(c)}: {erro}</p>{/if}
-                {const toque = $derived(ehHora(c) && !v ? [h(new Date(sessao.agora).toISOString())] : sugere(c, v, sessao.areas[0]))}
+                {const toque = $derived(ehHora(c) && !v ? horas(c) : sugere(c, v, sessao.areas[0]))}
                 {#if toque.length}<p class="linha quebra">{#each toque as x (x)}<button class="bt pequeno" onclick={() => p.responde(c, junta(c, v, x))}>{x}</button>{/each}</p>{/if}
               </li>
             {/each}

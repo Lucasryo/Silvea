@@ -22,7 +22,8 @@
 <div class="campo">
   <label for={id}>{nome}</label>
   <div class={['hora', { ruim }]}>
-    <button type="button" aria-label="{nome}: 15 minutos antes" disabled={min <= de} onclick={() => anda(-1)}><Icone nome="menos" /></button>
+    <!-- As setas, dentro do campo, fazem o mesmo: os dois botões são do mouse e do dedo. -->
+    <button type="button" tabindex="-1" aria-label="{nome}: 15 minutos antes" disabled={min <= de} onclick={() => anda(-1)}><Icone nome="menos" /></button>
     <input
       {id} type="text" inputmode="numeric" autocomplete="off" maxlength="6" value={hora(min)} aria-invalid={ruim ? 'true' : undefined} aria-describedby={ruim ? `${id}e` : undefined}
       onfocus={(e) => e.currentTarget.select()}
@@ -33,7 +34,7 @@
         else if (e.key === 'Enter' && e.currentTarget.value !== hora(min)) { e.preventDefault(); poe(leHora(e.currentTarget.value), e.currentTarget); }
       }}
     />
-    <button type="button" aria-label="{nome}: 15 minutos depois" disabled={min >= ate} onclick={() => anda(1)}><Icone nome="mais" /></button>
+    <button type="button" tabindex="-1" aria-label="{nome}: 15 minutos depois" disabled={min >= ate} onclick={() => anda(1)}><Icone nome="mais" /></button>
   </div>
   {#if ruim}<small id="{id}e" class="erro" role="alert">{ruim}</small>{/if}
 </div>

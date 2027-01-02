@@ -17,3 +17,5 @@ const PELA_FORMA: [RegExp, string][] = [
   [/\b(?:pomada|creme|gel|locao|unguento)\b|\b(?:aplic|passar)/, 'aplicação'], [/\b(?:colirio|gotas|gts)\b|\bpingar\b/, 'gota'], [/\b(?:xarope|xpe|suspensao|susp|solucao oral)\b/, 'ml'], [/\bspray\b/, 'jato'], [/\binsulina\b/, 'unidade'],
 ];
 export const unidadeDaForma = (t: string): string => PELA_FORMA.find(([r]) => r.test(semAcento(t)))?.[1] ?? '';
+/** O que a pessoa escolhe quando o nome não diz em que se toma. */
+export const UNIDADES = ['comprimido', 'cápsula', 'gota', 'ml', 'jato', 'aplicação', 'ampola', 'sachê', 'unidade'] as const;

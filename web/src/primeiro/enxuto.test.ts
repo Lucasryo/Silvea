@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Chegada } from './chegada.svelte';
-import { falaDeConvenio, noPrimeiroDia, semConvenio, soOQueUsa } from './enxuto';
+import { convenioDeSempre, falaDeConvenio, noPrimeiroDia, semConvenio, soOQueUsa } from './enxuto';
 
 const L = ['hoje', 'agenda', 'atendimento', 'pacientes', 'receita', 'infusao', 'internacao', 'caixa', 'convenios', 'repasses', 'estoque', 'configuracoes'].map((raiz) => ({ raiz }));
 const nomes = (r: Chegada['recebe'], aberta?: string): string[] => soOQueUsa(L, r, aberta).map((t) => t.raiz);
@@ -22,4 +22,8 @@ it('a primeira consulta de verdade, ou a primeira semana, devolve o menu inteiro
   expect(noPrimeiroDia({ ...c, dia: 7 })).toBe(false);
   expect(noPrimeiroDia({ ...c, fatos: { ...c.fatos!, encerradas: 1 } })).toBe(false);
   expect(noPrimeiroDia({ ...c, respondido: false }) || noPrimeiroDia(null)).toBe(false);
+});
+it('quem só atende por um convênio já tem ele na ficha nova', () => {
+  const um = [{ id: 'unimed' }], dois = [...um, { id: 'bradesco' }];
+  expect([convenioDeSempre('convenio', um), convenioDeSempre('convenio', dois), convenioDeSempre('os_dois', um), convenioDeSempre('convenio', null), convenioDeSempre(null, um)]).toEqual(['unimed', null, null, null, null]);
 });

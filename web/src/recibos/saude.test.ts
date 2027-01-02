@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { avisa, comeco, ficouFora, oQueMudou, seMarca, type AvisoSaude, type Lancar } from './saude';
+import { jaVeioPago, avisa, comeco, ficouFora, oQueMudou, seMarca, type AvisoSaude, type Lancar } from './saude';
 
 const a = (x: Partial<AvisoSaude>): AvisoSaude => ({ usa: true, falta: 0, valor: 0, mudou: 0, ate: null, do_ano_passado: 0, ...x });
 const x = (v: Partial<Lancar>): Lancar => ({ lancamento_id: 'a', profissional_id: null, profissional: null, dia: '2026-12-21', paciente_id: 'p', paciente: 'Nair', paciente_cpf: null, pagador: 'Nair', pagador_cpf: null, outro_paga: false, o_que: 'Consulta', valor: 100, marca_id: null, lancado: null, lancado_em: null, situacao: 'falta', falta: [], ate: '2027-02-28', ...v });
@@ -39,6 +39,11 @@ it('mudou depois de lançado: diz até quando a Receita cancela, e depois disso 
   expect(tarde).not.toContain('cancele lá');
   expect(oQueMudou({ ...m, valor: 0 }, '2026-12-22')).toContain('Fale com o contador');
   expect(avisa(a({ mudou: 1 }))!.diz).toContain('dez dias');
+});
+it('o que veio pago de outro sistema fica fora da lista, e a tela diz', () => {
+  expect(jaVeioPago({ quantos: 2, valor: 30_000 }).replace(/\u00a0/g, ' ')).toBe('2 pagamentos vieram de outro sistema já pagos, R$ 300, e não estão nesta lista. Se não foram lançados na Receita quando entraram, lance por lá.');
+  expect(jaVeioPago({ quantos: 0, valor: 0 })).toBe('');
+  expect(jaVeioPago(undefined)).toBe('');
 });
 it('o que ficou fora do arquivo sai dito com o motivo', () => {
   expect(ficouFora({ nome: '', texto: '', quantos: 1, soma: 1, restam: 3, itens: [], fora: [{ porque: 'mudou', quantos: 2 }] })).toBe('2 com valor que mudou depois de lançado, 3 para o próximo arquivo, que leva até mil');

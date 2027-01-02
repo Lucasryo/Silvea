@@ -2,8 +2,8 @@
   import { diaCheio, partes } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Clinica } from '../nucleo/tipos';
-  import { comoTomar, unidades } from '../receita/tomar';
-  import { MOMENTOS, momentos } from './marca';
+  import { fraseDe, MOMENTOS, momentos } from '../receita/frase';
+  import { unidades } from '../receita/palavras';
   import Pdfs from './Pdfs.svelte';
   import { por } from './respostas';
   import { tela } from './tela.svelte';
@@ -26,8 +26,8 @@
         {#each d.itens as i (i)}
           <div class="item">
             <b>{i.nome}</b>
-            <p>{comoTomar(i) ? alta(comoTomar(i)) : 'Veja como tomar na folha assinada.'}</p>
-            <span class="apoio">{[i.dose ? '' : i.continuo ? 'Uso contínuo' : i.dias ? `Por ${plural(i.dias, 'dia', 'dias')}` : '', i.quantidade ? `${i.quantidade} ${unidades(i.unidade, i.quantidade)} no total` : ''].filter(Boolean).join('. ')}</span>
+            <p>{fraseDe(i) ? alta(fraseDe(i)) : 'Veja como tomar na folha assinada.'}</p>
+            <span class="apoio">{[i.quantidade ? `${i.quantidade} ${unidades(i.unidade, i.quantidade)} no total` : ''].filter(Boolean).join('. ')}</span>
           </div>
         {/each}
       </li>

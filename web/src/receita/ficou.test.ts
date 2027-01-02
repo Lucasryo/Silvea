@@ -2,8 +2,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { leRemedios } from '../atendimento/le';
 import { DoTexto } from './doTexto.svelte';
 import { deixaFora, mesmoNome, volta } from './ficou';
-import { completa, dicas, leInstrucao, comoTomar } from './leitura';
-import { doisNoNome, prontos } from './separa';
+import { doisNoNome } from './outro';
+import { prontos } from './separa';
 import { tituloDe } from './avisa';
 
 beforeAll(() => prontos());
@@ -33,25 +33,8 @@ describe('o que o texto manda tomar e não está na receita aparece', () => {
     expect(x.ficou([])).toHaveLength(1);
   });
   it('vitamina D e vitamina B12 são dois remédios', () => expect([mesmoNome('Vitamina D 1000 UI', 'vitamina B12'), mesmoNome('Dipirona 500 mg', 'dipirona')]).toEqual([false, true]));
+  it('"+" e "com" são o mesmo antibiótico', () => expect([mesmoNome('Amoxicilina + clavulanato 875 mg + 125 mg', 'amoxicilina com clavulanato'), mesmoNome('Amoxi+clav 875/125', 'Amoxicilina com clavulanato 875 mg'), mesmoNome('Amoxicilina 500 mg', 'amoxicilina com clavulanato')]).toEqual([true, true, false]));
   it('o item diz o pedaço como foi escrito', () => expect(leRemedios('Receito losartana 50 mg 1cp/dia.').itens[0]!.dito).toMatch(/1cp\/dia/));
-});
-
-describe('a sugestão tocada nunca põe a dose duas vezes', () => {
-  it.each(['1cp de 12 em 12 horas uso contínuo', '1 cp 12/12h', '1 comp de 8/8h', '1 cpr 2x/dia', '1/2 cp 2x/dia por 30d', '1 cp 1x/dia 30d'])('%s', (t) => {
-    let f = t;
-    for (let n = 0; n < 4; n++) {
-      const d = dicas(leInstrucao(f), 'comprimido', false)[0];
-      if (!d) break;
-      f = completa(f, d);
-    }
-    const papel = comoTomar({ nome: 'Losartana 50 mg', unidade: 'comprimido', instrucao: f, dose: leInstrucao(f).dose, vezes: leInstrucao(f).vezes, dias: null, continuo: false, se_precisar: false } as never);
-    expect(papel.match(/(?<![a-z])(?:comprimidos?|comp|cpr?)(?![a-z])/gi), papel).toHaveLength(1);
-  });
-  it('as abreviações do dia são lidas', () => {
-    const l = (t: string) => { const x = leInstrucao(t); return [x.dose, x.vezes, x.dias]; };
-    expect([l('1 cp 2x/dia por 30d'), l('1 comp 12/12h 7d'), l('1/2 cpr 1x/dia por 30 dias')]).toEqual([[1, 2, 30], [1, 2, 7], [0.5, 1, 30]]);
-  });
-  it('número sem dono segura a sugestão de dose', () => expect(dicas(leInstrucao('2 7 de 8 em 8 horas'), 'comprimido', false).map((d) => d.t).join()).not.toMatch(/1 comprimido/));
 });
 
 describe('dois remédios no nome de um item', () => {

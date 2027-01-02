@@ -157,7 +157,7 @@
               {:else if f.c.t === 'lote'}<UmLote {f} c={f.c} />
               {:else if f.c.t === 'diz'}
                 <p class="diz"><Frase t={f.c.texto} viva={f.fresca} /></p>
-                {#if f.c.tela}{const t = $derived(f.c.tela)}<a class="bt" href="/{t.raiz}" {@attach liga}>Abrir {t.nome}</a>{/if}
+                {#if f.c.tela}{const t = $derived(f.c.tela)}<a class="bt" href="/{t.raiz}" {@attach liga}>Abrir {t.nome}</a>{/if}{#if f.c.fecha}<button class="bt" onclick={() => { pedidos.fecha = true; rota.vai('/hoje'); }}>Fechar o dia</button>{/if}
                 {#if f.c.sugere?.length}<div class="sugere">{#each f.c.sugere as x (x)}<button class="bt" onclick={() => toca(x)}><span>{@render ideia(x)}</span></button>{/each}</div>{/if}
               {/if}
             </div>

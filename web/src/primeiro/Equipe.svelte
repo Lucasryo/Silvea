@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { pal } from '../areas/palavras.svelte';
   import Grupo from '../config/Grupo.svelte';
   import type { PessoaDaEquipe } from '../gestao/tipos';
   import { CARGOS } from '../modulos/regra';
   import { sessao } from '../nucleo/sessao.svelte';
+  import { rota } from '../nucleo/rota.svelte';
   import { primeiro, semAcento } from '../nucleo/texto';
   import { origemDe, type Origem } from '../pecas/lugar';
   import Rosto from '../pecas/Rosto.svelte';
@@ -14,6 +16,8 @@
   const { casa, onatende, onpessoa, onfim }: Props = $props();
   let pop = $state.raw<{ q: 'pessoa'; de: Origem; dela: boolean } | { q: 'atende'; de: Origem; quem: PessoaDaEquipe | null; pronto?: { nome: string; registro: string } | null } | null>(null);
   let veio = $state.raw<PessoaDaEquipe | null>(null);
+  /** O registro foi dito junto com o acesso: a pergunta da agenda já tem resposta. */
+  let jaAtende = false;
   const atendem = $derived(casa.atendem.filter((a) => a.ativo));
   const dentro = $derived(casa.equipe.filter((p) => p.ativo));
   const livres = $derived(dentro.filter((p) => (p.cargo === 'Profissional' || p.cargo === 'Enfermagem') && !casa.atendem.some((a) => a.usuario?.id === p.id)));
@@ -27,6 +31,10 @@
   const so = $derived(semNinguem(casa));
   /** Médico com secretária: o passo é ela, e o cargo já vem escolhido. */
   const dela = $derived(casa.respostas?.com === 'secretaria' && so);
+  // Voltou de aumentar o plano: o cadastro que ficou no meio abre de novo.
+  $effect(() => {
+    if (rota.parametros.has('nova')) untrack(() => { rota.colhe('nova'); pop = { q: 'pessoa', de: origemDe(null), dela }; });
+  });
   const cargo = (c: string): string => CARGOS.find((x) => x.v === c)?.t ?? c;
 </script>
 
@@ -52,7 +60,7 @@
 {:else if pop}
   {const de = $derived(pop.de)}
   <!-- Deu acesso a quem atende: a próxima pergunta é a agenda dessa pessoa. -->
-  {#await import('../acesso/PopPessoa.svelte') then { default: PopPessoa }}<PopPessoa {de} comeca={pop.dela ? 'Recepcao' : null} onpronto={(p) => { veio = p; onpessoa(p); }} onfecha={() => { const p = veio, so = pop?.q === 'pessoa' && pop.dela; veio = null; pop = p && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem') ? { q: 'atende', de, quem: p } : null; if (p && !pop && so && FEITO.equipe(casa)) onfim(); }} />{/await}
+  {#await import('../acesso/PopPessoa.svelte') then { default: PopPessoa }}<PopPessoa {de} comeca={pop.dela ? 'Recepcao' : null} onpronto={(p, a) => { veio = p; jaAtende = Boolean(a); onpessoa(p); if (a) onatende(a); }} onfecha={() => { const p = veio, so = pop?.q === 'pessoa' && pop.dela; veio = null; pop = p && !jaAtende && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem') ? { q: 'atende', de, quem: p } : null; jaAtende = false; if (p && !pop && so && FEITO.equipe(casa)) onfim(); }} />{/await}
 {/if}
 
 <style>

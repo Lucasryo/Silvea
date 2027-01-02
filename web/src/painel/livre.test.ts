@@ -24,6 +24,7 @@ describe('o dia vazio de quem atende', () => {
   it('diz como está hoje e quando começa o próximo', () => {
     expect(dizLivre({ atendidos: 0, proximo: c('1', '2026-12-29T11:00:00Z'), hoje: HOJE, fuso: FUSO })).toEqual({ titulo: 'Hoje está livre', texto: 'Amanhã começa às 08:00.' });
     expect(dizLivre({ atendidos: 3, proximo: null, hoje: HOJE, fuso: FUSO })).toEqual({ titulo: 'Você atendeu todo mundo de hoje', texto: 'Ninguém marcado nos próximos dias.' });
+    expect(dizLivre({ atendidos: 3, abertas: 11, proximo: null, hoje: HOJE, fuso: FUSO }).titulo, 'consulta aberta sem horário não é dia terminado').toBe('Falta encerrar 11 consultas');
   });
 });
 

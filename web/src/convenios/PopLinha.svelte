@@ -6,6 +6,7 @@
   import { diaCheio, diaCurto } from '../nucleo/tempo';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import { combinado } from './regra';
   import type { LinhaDele } from './tipos';
 
   /** O caminho de uma linha do extrato: do dia do atendimento até o dinheiro entrar. */
@@ -22,7 +23,7 @@
   ]);
 </script>
 
-<Pop titulo={l.paciente.nome} sub="{l.servico}, {reais(l.valor)}" {de} largura={380} {onfecha}>
+<Pop titulo={l.paciente.nome} sub="{l.servico}, {combinado(l.valor)}" {de} largura={380} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       <ol>{#each passos as p, i (i)}<li class={{ ok: p.ok, ruim: p.ruim }} style:--i={i}><b>{p.t}</b>{#if p.s}<small>{p.s}</small>{/if}</li>{/each}</ol>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ehErro, recado } from '../nucleo/api';
   import { telefone, TELEFONE_PEDE, telefoneCerto } from '../pacientes/diz';
+  import type { Snippet } from 'svelte';
   import type { Capa } from '../pecas/capas/capas';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
@@ -24,10 +25,12 @@
     /** O campo que a pessoa tocou: é nele que o cursor cai. */
     foca?: string | undefined;
     de: Origem;
+    /** O que mais se pergunta conforme o que a pessoa mudou. */
+    junto?: Snippet<[Record<string, string | null>]>;
     onguarda: (mudou: Record<string, string | null>) => Promise<void>;
     onfecha: () => void;
   }
-  const { titulo, sub = '', capa = 'ficha', campos, ficha, faltam = [], sugere = {}, foca, de, onguarda, onfecha }: Props = $props();
+  const { titulo, sub = '', capa = 'ficha', campos, ficha, faltam = [], sugere = {}, foca, de, junto, onguarda, onfecha }: Props = $props();
   const texto = (c: Def): string => {
     const v = ficha[c.id];
     return typeof v === 'string' ? (c.arruma ? c.arruma(v) : v) : '';
@@ -99,6 +102,7 @@
         </div>
         {/if}
       {/each}
+      {@render junto?.(mudou)}
       {#if erro}<p class="erro larga" role="alert">{erro}</p>{/if}
       <button class="bt tinta todo larga" disabled={indo}>{#if indo}<span class="girando"></span>{/if}Guardar</button>
     </form>

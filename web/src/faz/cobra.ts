@@ -23,10 +23,13 @@ export async function doBalcao(c: Caso): Promise<void> {
   c.tira('horario');
   c.nao = '';
   if (!q) return;
-  const h = deHoje(q);
+  // "Pagou a consulta de terça": a visita é a do dia dito. Sem ela, o cartão diz que não usou.
+  const dia = c.p.dia && c.p.dia.v !== sessao.hoje ? c.p.dia : null;
+  const h = dia ? (await le<{ compromissos: Compromisso[] }>(`/agenda?de=${dia.v}&ate=${dia.v}`)).compromissos.filter((y) => y.paciente.id === q.id && y.situacao !== 'faltou' && y.situacao !== 'cancelado') : deHoje(q);
+  if (dia && !h.length) c.p.sobrou ||= dia.trecho;
   const x = h.find((y) => ['atendimento', 'finalizado', 'chegou'].includes(y.situacao)) ?? h[0];
   if (x) {
-    c.poe({ k: 'horario', nome: 'Da visita', jeito: 'escolha', v: x.id, t: diz(x), de: 'da agenda de hoje', opcoes: h.length > 1 ? h.map((y) => ({ v: y.id, t: diz(y) })) : undefined });
+    c.poe({ k: 'horario', nome: 'Da visita', jeito: 'escolha', v: x.id, t: diz(x), de: dia ? 'da agenda' : 'da agenda de hoje', opcoes: h.length > 1 ? h.map((y) => ({ v: y.id, t: diz(y) })) : undefined });
   }
   if (!c.acha('valor')?.v) {
     const b = await le<Balcao>(`/balcao/${x?.id ?? `paciente/${q.id}`}`).catch(() => null);

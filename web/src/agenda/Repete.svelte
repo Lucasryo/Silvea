@@ -8,6 +8,7 @@
   import type { Compromisso, Dia, Id, Instante } from '../nucleo/tipos';
   import Passo from '../pecas/Passo.svelte';
   import Segmento from '../pecas/Segmento.svelte';
+  import { umTab } from '../pecas/umtab';
   import Datas, { type Data } from './Datas.svelte';
   import { CADA, chaveDe, datas, falaRegra, impede, MAIOR, type Cada, type Ponto } from './serie';
 
@@ -99,13 +100,13 @@
 
 <fieldset class="repete">
   <legend class="rotulo">Repete</legend>
-  <div class="vez">
+  <div class="vez" role="group" aria-label="De quanto em quanto tempo" {@attach umTab}>
     <button type="button" class="pilula" aria-pressed={!cada} onclick={() => (cada = 0)}>Só esta vez</button>
     {#each CADA as c (c.v)}<button type="button" class="pilula" aria-pressed={cada === c.v} onclick={() => escolhe(c.v)}>{c.t}</button>{/each}
   </div>
   {#if cada}
     <div class="regra" bind:this={corpo}>
-      <div class="semana" role="group" aria-label="Dias da semana">
+      <div class="semana" role="group" aria-label="Dias da semana" {@attach umTab}>
         {#each [1, 2, 3, 4, 5, 6, 0] as d (d)}<button type="button" class="pilula" aria-label={SEMANA[d]} aria-pressed={dias.includes(d)} onclick={() => alterna(d)}>{SEMANA[d]!.slice(0, 3)}</button>{/each}
       </div>
       <div class="fim">

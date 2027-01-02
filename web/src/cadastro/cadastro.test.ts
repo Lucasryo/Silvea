@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cep, cnpj, cnpjOuCpf, deLugar, estadoDosColegas, faltaNoPapel, leRegistro, lugarVazio, nomeDoCampo, numaLinha, quemE } from './campos';
-import { pedidoDe } from './grava';
+import { cep, cnpj, cnpjOuCpf, deLugar, estadoDosColegas, faltaNoPapel, lugarVazio, nomeDoCampo, numaLinha, quemE } from './campos';
+import { comoEra, pedidoDe } from './grava';
 import { leEndereco } from './endereco';
 
 describe('endereço numa linha', () => {
@@ -40,15 +40,6 @@ it('mudar o nome da clínica leva o papel inteiro, para não apagar o resto', ()
   expect(pedidoDe('/pacientes/x/ficha', f, { nome: 'Ana' }).metodo).toBe('PATCH');
 });
 
-describe('registro escrito numa linha só', () => {
-  it.each([
-    ['CRM 123456 SP', 'CRM', '123456', 'SP'],
-    ['crm/sp 123.456', 'CRM', '123456', 'SP'],
-    ['CRO-SP 9876', 'CRO', '9876', 'SP'],
-    ['CRM 123456', '', '', ''],
-  ])('%s', (t, conselho, numero, uf) => expect(leRegistro(t)).toEqual({ conselho, numero, uf }));
-});
-
 describe('o que o papel usa da ficha', () => {
   it('manda só a parte do endereço que mudou, e vazio apaga', () => {
     const era = { rua: 'Rua das Flores', numero: '10', cidade: 'São Paulo', uf: 'SP' };
@@ -66,4 +57,12 @@ it('o estado do registro novo é o da maioria dos colegas, e sem maioria fica em
   expect(estadoDosColegas(['CRM 123456 SP', null, 'COREN 112233 SP', 'CRM 1 MG'])).toBe('SP');
   expect(estadoDosColegas(['CRM 1 SP', 'CRM 2 MG'])).toBe('');
   expect(estadoDosColegas([null])).toBe('');
+});
+
+it('desfazer a troca do CNPJ devolve o número e o dia que ele tinha', () => {
+  const f = { versao: 4, cnpj: '11222333000181', cnpj_desde: '2026-07-01', ja_recebeu: true, faltam: {} };
+  expect(comoEra(f, { cnpj: '11444777000161', cnpj_desde: '2026-12-01' })).toEqual({ cnpj: '11222333000181', cnpj_desde: 'sempre' });
+  expect(comoEra(f, { cnpj_desde: '2026-12-01' })).toEqual({ cnpj_desde: '2026-07-01' });
+  expect(comoEra({ ...f, cnpj_desde: null }, { cnpj_desde: '2026-12-01' })).toEqual({ cnpj_desde: 'sempre' });
+  expect(comoEra({ versao: 1, cnpj: null, faltam: {} }, { cnpj: '11444777000161' })).toEqual({ cnpj: null });
 });

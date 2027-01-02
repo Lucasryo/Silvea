@@ -15,7 +15,6 @@
   let veio = $state(false);
   let erro = $state('');
   let preco = $state(naAba.le(PRECO) ?? '');
-  const so = $derived(sessao.jeito === 'sozinho' || comeco.v?.com === 'sozinho');
   const ruim = $derived(Boolean(preco.trim()) && leReais(preco) === null);
   onMount(() => void comeco.olha(sessao.clinica!.id).then(() => {
     if (comeco.v) tres = { com: comeco.v.com, recebe: comeco.v.recebe, vem: comeco.v.vem };
@@ -45,7 +44,7 @@
     {:else}
       <h2>Enquanto isso, três toques</h2>
       <p class="apoio">O primeiro dia se monta com eles.</p>
-      <Respostas r={tres} jeito={so ? 'sozinho' : 'equipe'} h="h3" onmuda={(r) => (tres = r)} onpronto={responde} />
+      <Respostas r={tres} umaSo={comeco.v.cabem === 1} h="h3" onmuda={(r) => (tres = r)} onpronto={responde} />
     {/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   </section>

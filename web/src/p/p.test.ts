@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { convite, momentos, porDia, porTurno } from './marca';
+import { momentos } from '../receita/frase';
+import { convite, porDia, porTurno } from './marca';
 import { comResposta, erroDaData, faltam, leData, leNumero, mascaraData, nomeInteiro, ondeParou, passosDe, por, quem, Traco, vazias } from './respostas';
 import type { Pergunta } from './tipos';
 
@@ -81,7 +82,7 @@ describe('marcar pelo celular', () => {
     expect(t.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75)).toBe(true);
   });
   it('põe o remédio na hora que a frase diz, e só nela', () => {
-    const m = (instrucao: string, se_precisar = false) => momentos({ instrucao, se_precisar });
+    const m = (instrucao: string, se_precisar = false) => momentos({ instrucao, se_precisar, vezes: null, jeito: 'texto' });
     expect(m('De manhã. Não pare por conta própria.')).toEqual([0]);
     expect(m('Junto do almoço.')).toEqual([1]);
     expect(m('1 comprimido de manhã e 1 à noite')).toEqual([0, 4]);

@@ -5,14 +5,14 @@
    * As três respostas em três toques: a frase se escreve com elas, e cada parte já dita volta a ser pergunta quando se
    * toca nela. Serve antes de haver clínica, então não depende de sessão.
    */
-  interface Props { r: Respostas; jeito?: 'sozinho' | 'equipe' | null; onmuda: (r: Respostas) => void; /** As três estão respondidas. */ onpronto?: () => void; h?: 'h2' | 'h3' }
-  const { r, jeito = null, onmuda, onpronto, h = 'h2' }: Props = $props();
-  const v = $derived(sabida(r, jeito));
+  interface Props { r: Respostas; /** O plano é de uma pessoa: com quem trabalha já se sabe. */ umaSo?: boolean; onmuda: (r: Respostas) => void; /** As três estão respondidas. */ onpronto?: () => void; h?: 'h2' | 'h3' }
+  const { r, umaSo = false, onmuda, onpronto, h = 'h2' }: Props = $props();
+  const v = $derived(sabida(r, umaSo));
   let volta = $state<Qual | null>(null);
   const agora = $derived(volta ?? falta(v));
   const p = $derived(PERGUNTAS.find((x) => x.q === agora));
   /** A parte que só tem uma resposta possível não abre. */
-  const fixa = (q: Qual): boolean => q === 'com' && jeito === 'sozinho';
+  const fixa = (q: Qual): boolean => q === 'com' && umaSo;
   function escolhe(valor: string): void {
     const novo = { ...v, [agora!]: valor } as Respostas;
     volta = null;
@@ -29,7 +29,7 @@
     {#key p.q}
       <div class="pergunta" role="group" aria-labelledby="qual">
         <svelte:element this={h} id="qual" class="qual surge">{p.t}</svelte:element>
-        {#each opcoes(p, jeito) as o, i (o.v)}
+        {#each opcoes(p, umaSo) as o, i (o.v)}
           <button type="button" class="opcao sobe" style:--i={i} aria-pressed={v[p.q] === o.v} data-foco={i === 0 || undefined} onclick={() => escolhe(o.v)}><b>{o.t}</b><small>{o.sub}</small></button>
         {/each}
       </div>

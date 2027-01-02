@@ -30,10 +30,11 @@ class Opcoes {
       this.#indo = false;
     }
   };
-  /** Cadastra pelo nome e já deixa na lista. Prazos e preços se combinam depois, na ficha dele. */
-  readonly cria = async (nome: string): Promise<Opcao> => {
+  /** Cadastra pelo nome e já deixa na lista. Prazos e preços se combinam depois, na ficha dele: até lá, a guia diz que falta o valor. */
+  readonly cria = async (nome: string): Promise<Convenio> => {
     const n = await pede<Convenio>('PUT', `/convenios/${uuid7()}`, { versao: 0, nome, ativo: true });
-    this.itens = [...(this.itens ?? []), { id: n.id, nome: n.nome }].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    // Lista que ainda não veio continua por vir: só com o novo, as telas mostrariam um convênio só.
+    if (this.itens) this.itens = [...this.itens, { id: n.id, nome: n.nome }].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     // O primeiro convênio acende o menu dele, sem sair e entrar.
     if (sessao.eu) sessao.eu = { ...sessao.eu, convenios: true };
     return n;

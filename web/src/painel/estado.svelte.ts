@@ -1,6 +1,7 @@
 import { agenda } from '../agenda/estado.svelte';
 import type { Decisao } from '../gestao/tipos';
 import { veConta } from '../convenios/guia';
+import { pedidos } from '../nucleo/pedidos.svelte';
 import { rota } from '../nucleo/rota.svelte';
 import { sessao } from '../nucleo/sessao.svelte';
 import { partes } from '../nucleo/tempo';
@@ -14,6 +15,8 @@ export const CARA: Record<Decisao['tipo'], { tom: 'critico' | 'atencao' | 'cor' 
   confirmar: { tom: 'atencao' },
   nao_chegou: { tom: 'atencao' },
   fechado: { tom: 'atencao' },
+  aberta: { tom: 'atencao' },
+  cobrar: { tom: 'atencao' },
   pagar: { tom: 'atencao' },
   devolver: { tom: 'atencao' },
   receita: { tom: 'cor' },
@@ -33,6 +36,12 @@ export const CARA: Record<Decisao['tipo'], { tom: 'critico' | 'atencao' | 'cor' 
 export function leva(d: Decisao): void {
   const id = d.acao.id;
   switch (d.acao.tela) {
+    case 'atendimento':
+      return rota.vai(id ? `/atendimento/${id}` : '/atendimento');
+    case 'fechar':
+      return void (pedidos.fecha = true);
+    case 'receber':
+      return void (id && (pedidos.receber = { id, nome: '' }));
     case 'receita':
       return rota.vai(id ? `/receita/${id}` : '/receita');
     case 'prescricao':

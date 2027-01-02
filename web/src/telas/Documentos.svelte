@@ -25,7 +25,6 @@
   import { naLinha } from '../pecas/novas/linha';
   import Osso from '../pecas/novas/Osso.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
-  import Assinar from '../painel/Assinar.svelte';
   import Rosto from '../pecas/Rosto.svelte';
   import Vazio from '../pecas/Vazio.svelte';
 
@@ -178,7 +177,7 @@
   </Faixa>
   <div class="pagina duas">
     <div class="lista">
-      {#if sessao.pode('Prescrever') && sessao.eu?.usuario.profissional_id}<Assinar />{/if}
+      {#if sessao.pode('Prescrever') && sessao.eu?.usuario.profissional_id}{#await import('../painel/Assinar.svelte') then { default: Assinar }}<Assinar />{/await}{/if}
       <Recebidos />
       {#if falhou}<p class="erro linha" role="alert">{falhou}<button class="bt" onclick={() => { void busca_(); void lerModelos(); }}>Tentar de novo</button></p>{/if}
       {#if !listas}{#if !falhou}<Osso n={7} />{/if}

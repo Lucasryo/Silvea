@@ -56,11 +56,32 @@ export function faltaNaSenha(senha: string, email: string, _nomes: string[] = []
   if (n > 0) return `Mais ${n} ${n === 1 ? 'letra' : 'letras'}. Uma frase curta é fácil de lembrar.`;
   return senha.toLowerCase() === email.toLowerCase() || new Set(senha).size === 1 ? 'Fácil de adivinhar. Tente uma frase curta.' : '';
 }
+const CAIXAS = ['gmail.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'yahoo.com', 'yahoo.com.br', 'uol.com.br', 'bol.com.br', 'terra.com.br', 'live.com'];
+/** Endereços de verdade que só parecem outro. */
+const EXISTEM = new Set([...CAIXAS, 'ymail.com', 'mail.com', 'gmx.com', 'aol.com', 'hotmail.com.br', 'outlook.com.br']);
+/** Uma letra a mais, a menos, trocada ou fora de lugar. */
+function quase(a: string, b: string): boolean {
+  let i = 0, j = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  while (j < Math.min(a.length, b.length) - i && a.at(-1 - j) === b.at(-1 - j)) j++;
+  const [x, y] = [a.slice(i, a.length - j), b.slice(i, b.length - j)];
+  return Math.max(x.length, y.length) === 1 || (x.length === 2 && x === [...y].reverse().join(''));
+}
+/** O e-mail que a pessoa quis escrever, quando o endereço está a uma letra de um conhecido. É só pergunta: quem troca é ela. */
+export function quisDizer(email: string): string {
+  const [quem, casa = ''] = email.trim().toLowerCase().split('@');
+  if (!quem || !casa || EXISTEM.has(casa)) return '';
+  const certo = casa === 'gmail.com.br' ? 'gmail.com' : CAIXAS.find((x) => quase(casa, x));
+  return certo ? `${email.trim().split('@')[0]}@${certo}` : '';
+}
 /** PIN que se adivinha no primeiro palpite. Serve, mas a tela avisa. */
 export const pinFraco = (p: string): boolean => p.length >= 4 && (new Set(p).size === 1 || '0123456789'.includes(p) || '9876543210'.includes(p));
 /** `11900000000` vira `(11) 90000-0000` enquanto se digita. */
 export function telefoneBonito(t: string): string {
-  const n = t.replace(/\D/g, '').slice(0, 11);
+  let n = t.replace(/\D/g, '');
+  // O teclado do celular às vezes preenche com o país.
+  if (n.length > 11 && n.startsWith('55')) n = n.slice(2);
+  n = n.slice(0, 11);
   if (n.length < 3) return n;
   const corte = n.length > 10 ? 7 : 6;
   return `(${n.slice(0, 2)}) ${n.slice(2, corte)}${n.length > corte ? `-${n.slice(corte)}` : ''}`;

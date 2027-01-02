@@ -11,16 +11,20 @@ export interface Assinatura {
   volta?: { valor: Centavos; em: Dia } | null;
   /** Até este dia a Silvea devolve o que foi pago. Nulo quando já passou, ou quando nada foi pago. */
   devolve_ate?: Dia | null;
+  /** O pedido do dinheiro de volta ainda sem fim. */
+  pediu?: PedidoDeVolta | null;
 }
+/** `ate` é até quando a Silvea responde. */
+export interface PedidoDeVolta { id: Id; em: Instante; ate: Instante | null; respondeu: boolean }
 /** `valor` é o que sai na primeira cobrança, e `cheio` o que fica quando o desconto acaba. `vezes` são as cobranças com desconto. */
 export interface PlanoParaAssinar { id: string; nome: string; valor: Centavos; cheio?: Centavos; desconto?: { vezes: number; do_cupom: boolean } | null; ate: number | null; cabe: boolean;
   /** Por mês, cada pessoa a mais. Nulo é que este plano não vende. */ pessoa?: Centavos | null; /** O plano sem as pessoas a mais e sem desconto. */ so_plano?: Centavos; /** Os módulos que ele não leva. */ fora?: string[] }
 /** A troca para menos, já marcada para o dia da próxima cobrança. */
 export interface TrocaMarcada { plano: { id: string; nome: string }; a_mais: number; valor: Centavos; em: Dia; ate: number | null }
 export interface CupomGuardado { codigo: string; por_cento: number | null; valor: Centavos | null; meses: number }
-export interface Cobranca { id: Id; valor: Centavos; situacao: 'aberta' | 'paga' | 'devolvida' | 'contestada' | 'perdida'; de: Dia; ate: Dia; paga_em: Dia | null; ver: string | null }
+export interface Cobranca { id: Id; valor: Centavos; situacao: 'aberta' | 'paga' | 'devolvida' | 'contestada' | 'perdida'; de: Dia; ate: Dia; paga_em: Dia | null; ver: string | null; /** O que já voltou de uma cobrança paga. */ devolvido?: Centavos | null }
 export interface Conta {
-  ligada: boolean; so_leitura: boolean; /** Nasceu pelo site e ainda não pagou. */ a_pagar?: boolean; /** Digitado e ainda não usado. */ cupom?: CupomGuardado | null; teste: { ate: Dia; dias: number } | null; plano: { id: string; nome: string } | null; pessoas: number;
+  ligada: boolean; so_leitura: boolean; /** Nasceu pelo site e ainda não pagou. */ a_pagar?: boolean; /** Digitado e ainda não usado. */ cupom?: CupomGuardado | null; teste: { ate: Dia; dias: number } | null; plano: { id: string; nome: string } | null; /** O plano que a pessoa marcou da última vez que foi ao pagamento sem concluir. */ marcado?: string | null; pessoas: number;
   assinatura: Assinatura | null; planos: PlanoParaAssinar[]; comeca_em: Dia | null; abertas: boolean; faturas: Cobranca[]; termos: { versao: Dia; partes: [string, string][] };
   /** Dá para trocar de plano agora. */
   muda?: boolean;
@@ -60,14 +64,22 @@ export const noDia = (d: Dia): string => `${Number(d.slice(8)) === 1 ? '1º' : N
 export const pendente = (c: Conta): Cobranca | undefined => (c.assinatura ? undefined : c.faturas.find((f) => f.situacao === 'aberta'));
 /** Quem ainda não assina, ou já terminou, escolhe um plano. Com a primeira cobrança aberta, não: seria cobrar duas vezes. */
 export const escolhe = (c: Conta): boolean => c.ligada && (!c.assinatura || c.assinatura.situacao === 'cancelada') && !pendente(c);
-/** O plano de hoje já vem marcado. Se a equipe não cabe nele, o mais barato em que cabe: a ordem dos planos é a do site, e não a do tamanho. */
-export const planoDeSaida = (c: Conta): string | null => (c.planos.find((p) => p.id === c.plano?.id && p.cabe) ?? c.planos.filter((p) => p.cabe).sort((a, b) => a.valor - b.valor)[0])?.id ?? null;
+/** Onde esta aba guarda o plano que a pessoa tocou. */
+export const MARCADO = 'silvea.plano';
+/** O que a pessoa escolheu: o que levou ao pagamento da última vez ou, se nunca foi, o da clínica. */
+export const escolhidoAntes = (c: Conta): string | null => c.marcado ?? c.plano?.id ?? null;
+/** Vale o último que a pessoa marcou: o desta tela, o que ela levou ao pagamento, o da clínica. Se a equipe não cabe em nenhum, o mais barato em que cabe: a ordem dos planos é a do site, e não a do tamanho. */
+export const planoDeSaida = (c: Conta, tocado: string | null = null): string | null => ([tocado, c.marcado, c.plano?.id].flatMap((id) => c.planos.find((p) => p.id === id && p.cabe) ?? [])[0] ?? c.planos.filter((p) => p.cabe).sort((a, b) => a.valor - b.valor)[0])?.id ?? null;
 export const porQueNao = (p: PlanoParaAssinar, pessoas: number): string => `Não cabe: a clínica tem ${pessoas} pessoas, e ele leva ${p.ate === 1 ? 'uma' : `até ${p.ate}`}`;
 export const leva = (p: Pick<PlanoParaAssinar, 'ate'>): string => (p.ate === null ? 'Pessoas sem limite' : p.ate === 1 ? 'Uma pessoa' : `Até ${p.ate} pessoas`);
 /** `2 pessoas a mais`. */
 export const aMais = (n: number): string => `${n} ${n === 1 ? 'pessoa' : 'pessoas'} a mais`;
 export const comoPaga = (a: Assinatura): string => (a.como === 'cartao' ? `Cartão${a.final ? ` com final ${a.final}` : ''}` : '');
 
+/** Onde o cartão se digita, dito do jeito de quem paga. */
+export const PAGINA = 'página segura da empresa de pagamento';
+/** O nome e o preço do que se vai pagar, sempre à vista antes de sair para o Stripe. */
+export const oQuePaga = (p: PlanoParaAssinar): string => `Plano ${p.nome}, ${reais(p.valor)}${p.desconto && p.cheio ? ' na primeira cobrança' : ' por mês'}`;
 /** Quem compra lê, antes de pagar, quantas vezes o desconto vale e quanto fica depois. */
 export function porQuanto(p: PlanoParaAssinar): string {
   if (!p.desconto || !p.cheio) return '';
@@ -116,6 +128,15 @@ export function situa(c: Conta, hoje: Dia, fuso: string): Dita {
   return d(preco, s.cobra_em ? `Próxima cobrança em ${noDia(s.cobra_em)}.` : '');
 }
 
+/** O andamento de quem já pediu o dinheiro de volta. */
+export function andamento(p: PedidoDeVolta, fuso: string, agora = new Date().toISOString()): { forte: string; resto: string; botao: string } {
+  const dia = (i: Instante): string => noDia(partes(i, fuso).dia);
+  const forte = `Você pediu o dinheiro de volta em ${dia(p.em)}.`;
+  if (p.respondeu) return { forte, resto: 'A Silvea respondeu, e espera por você.', botao: 'Ler a resposta' };
+  return { forte, botao: 'Ver o pedido', resto: !p.ate ? 'Uma pessoa da Silvea está vendo.' : Date.parse(p.ate) < Date.parse(agora) ? `A resposta era até ${dia(p.ate)} e está atrasada. Se quiser, escreva no pedido.` : `Respondemos até ${dia(p.ate)}.` };
+}
+/** Uma parte voltou, e a cobrança segue paga. */
+export const voltouParte = (f: Cobranca): string => (f.situacao === 'paga' && f.devolvido ? `${reais(f.devolvido)} devolvidos` : '');
 export const COBRADA: Record<Cobranca['situacao'], { t: string; tom: string; ver: string }> = {
   aberta: { t: 'Em aberto', tom: '', ver: 'Ver a cobrança' }, paga: { t: 'Paga', tom: 'feito', ver: 'Ver o recibo' }, devolvida: { t: 'Devolvida', tom: '', ver: 'Ver o recibo' },
   contestada: { t: 'Contestada', tom: 'atencao', ver: 'Ver a cobrança' }, perdida: { t: 'Não foi paga', tom: 'atencao', ver: 'Ver a cobrança' },

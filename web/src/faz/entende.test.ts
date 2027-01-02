@@ -19,7 +19,7 @@ function resumo(p: Passo): string {
     const t = k === 'hora' || k === 'fim' ? hora(x.v as number).replace(/^0/, '') : k === 'turno' ? (x.v as { diz: string }).diz : k === 'para' ? (x.v as ParaQuem).nome : String(x.v);
     return `${k}=${t}${x.palpite ? '~' : ''}`;
   };
-  return [p.faz + (p.vira ? `<${p.vira}` : ''), ...Object.entries(p).filter(([k]) => !['faz', 'vira', 'frase', 'perto'].includes(k)).map(de)].join(' ');
+  return [p.faz + (p.vira ? `<${p.vira}` : ''), ...Object.entries(p).filter(([k]) => !['faz', 'vira', 'frase', 'perto', 'lembra'].includes(k)).map(de)].join(' ');
 }
 const le = (c: keyof typeof SIM, f: string): string => entende(f, quem[c]).passos.map(resumo).join('  ++  ');
 
@@ -29,9 +29,9 @@ const SIM = {
     ['amoxicilina 250 mg/5 ml, 5 ml de 8 em 8 horas por 7 dias para o Miguel', 'receita quem=Miguel rem=Amoxicilina 250 mg/5 ml{5 ml de 8 em 8 horas por 7 dias}'],
     ['receita dipirona 500 mg 1 comprimido de 6 em 6 horas se dor para a Nair', 'receita quem=Nair rem=Dipirona 500 mg{1 comprimido de 6 em 6 horas se dor}'],
     ['receita de losartana 50 mg 1 comprimido por dia uso contínuo pra dona Rosa', 'receita quem=Rosa rem=Losartana 50 mg{1 comprimido por dia uso contínuo}'],
-    ['prescreve ibuprofeno 400 mg de 8/8h por 5 dias pro Bruno', 'receita quem=Bruno rem=Ibuprofeno 400 mg{de 8 em 8 horas por 5 dias}'],
-    ['dipirona 1g de 6 em 6 horas e omeprazol 20 mg 1 cp em jejum por 14 dias para Lívia Monteiro', 'receita quem=Lívia Monteiro rem=Dipirona 1g{de 6 em 6 horas} rem=Omeprazol 20 mg{1 comprimido em jejum por 14 dias}'],
-    ['amoxicilina 500 de 8 em 8 por 7 dias para o Bruno', 'receita quem=Bruno rem=Amoxicilina 500{de 8 em 8 horas por 7 dias}'],
+    ['prescreve ibuprofeno 400 mg de 8/8h por 5 dias pro Bruno', 'receita quem=Bruno rem=Ibuprofeno 400 mg{de 8/8h por 5 dias}'],
+    ['dipirona 1g de 6 em 6 horas e omeprazol 20 mg 1 cp em jejum por 14 dias para Lívia Monteiro', 'receita quem=Lívia Monteiro rem=Dipirona 1g{de 6 em 6 horas} rem=Omeprazol 20 mg{1 cp em jejum por 14 dias}'],
+    ['amoxicilina 500 de 8 em 8 por 7 dias para o Bruno', 'receita quem=Bruno rem=Amoxicilina 500{de 8 em 8 por 7 dias}'],
     ['receitar para a Nair azitromicina 500 mg 1 comprimido ao dia por 3 dias', 'receita quem=Nair rem=Azitromicina 500 mg{1 comprimido ao dia por 3 dias}'],
     ['renova a losartana da Rosa', 'receita quem=Rosa rem=Losartana{}'],
     ['repete a última receita da Nair', 'receita repete quem=Nair'],
@@ -101,7 +101,7 @@ const SIM = {
     ['receitar para a nair azitromicina 500 mg por 3 dias', 'receita quem=Nair rem=Azitromicina 500 mg{por 3 dias}'],
     ['dipirona gotas 30 gotas de 6 em 6 horas se dor para a Nair', 'receita quem=Nair rem=Dipirona gotas{30 gotas de 6 em 6 horas se dor}'],
     ['receita dipirona e ibuprofeno para o Bruno', 'receita quem=Bruno rem=Dipirona{} rem=Ibuprofeno{}'],
-    ['receita pra Nair: soro fisiológico 5 ml em cada narina 3x ao dia por 5 dias', 'receita quem=Nair rem=Soro fisiológico{5 ml em cada narina 3 vezes por dia por 5 dias}'],
+    ['receita pra Nair: soro fisiológico 5 ml em cada narina 3x ao dia por 5 dias', 'receita quem=Nair rem=Soro fisiológico{5 ml em cada narina 3x ao dia por 5 dias}'],
     ['receita omeprazol 20mg em jejum por 30 dias pra selma, atestado de 1 dia e retorno em 1 mês', 'receita quem=Selma rem=Omeprazol 20mg{em jejum por 30 dias}  ++  atestado dias=1 quem=Selma  ++  volta tipo=t-retorno dia=2027-01-20 quem=Selma'],
     ['silvea, faz um atestado de 3 dias pra Lívia por favor', 'atestado dias=3 quem=Lívia'],
     ['por favor marca retorno da Nair em 15 dias', 'volta tipo=t-retorno dia=2027-01-05 quem=Nair'],
@@ -128,7 +128,7 @@ const SIM = {
     ['a paciente quer atestado de 2 dias', 'atestado dias=2 dela'],
     ['atestado de um dia para a Maria da Conceição', 'atestado dias=1 quem=Maria da Conceição'],
     ['atestado para José de Souza Neto, 4 dias', 'atestado dias=4 quem=José de Souza Neto'],
-    ['receita amoxicilina 500 mg 1 cápsula 3x ao dia por 10 dias maria eduarda', 'receita quem=Maria Eduarda~ rem=Amoxicilina 500 mg{1 cápsula 3 vezes por dia por 10 dias}'],
+    ['receita amoxicilina 500 mg 1 cápsula 3x ao dia por 10 dias maria eduarda', 'receita quem=Maria Eduarda~ rem=Amoxicilina 500 mg{1 cápsula 3x ao dia por 10 dias}'],
     ['marcar retorno da nair daqui a duas semanas', 'volta tipo=t-retorno dia=2027-01-04 quem=Nair~'],
     ['faz uma receita de amoxicilina para o Miguel, 5 ml de 8 em 8 horas por 7 dias', 'receita quem=Miguel rem=Amoxicilina{5 ml de 8 em 8 horas por 7 dias}'],
     ['dexametasona creme passar 2 vezes por dia por 7 dias para a Nair', 'receita quem=Nair rem=Dexametasona creme{passar 2 vezes por dia por 7 dias}'],
@@ -372,7 +372,6 @@ const NAO: Partial<Record<keyof typeof quem, string[]>> = {
     'dá para encaixar alguém hoje?',
     'a Nair pediu atestado ontem',
     'não marca a Nair sexta',
-    'a Nair faltou ontem',
     'já fiz a receita da Nair',
     'glicemia 110 mg/dl',
     'pressão 12 por 8',
@@ -424,7 +423,6 @@ const NAO: Partial<Record<keyof typeof quem, string[]>> = {
     'agenda da Marina amanhã',
     'agenda cheia',
     'a doutora está 20 min atrasada',
-    'a Nair cancelou',
     'bloqueia a sala 2 amanhã',
     'Nair 1968',
     'rosa amaral',
@@ -502,7 +500,7 @@ describe('o que se escreve sai como foi dito', () => {
   it.each([['lança despesa de três pinças 45 reais', 'Três pinças'], ['despesa Três Irmãos Materiais 200 reais', 'Três Irmãos Materiais'], ['despesa de vinte e cinco luvas 45 reais', 'Vinte e cinco luvas'], ['despesa de 3 pinças 45 reais', '3 pinças'], ['paga cento e vinte reais de luz', 'Luz']])('%s', (t, v) => expect(de(t)).toBe(v));
   it.each([
     ['receita de apoquel pro Thor', [['Apoquel', '', 'Thor']]], ['receita dipirona gotas pro Thor 3 vezes ao dia', [['Dipirona gotas', '3 vezes ao dia', 'Thor']]],
-    ['receita de cefalexina 500 mg 12 em 12 horas pro Thor', [['Cefalexina 500 mg', '12 em 12 horas', 'Thor']]], ['receita apoquel pro Thor 1x ao dia', [['Apoquel', '1 vez por dia', 'Thor']]],
+    ['receita de cefalexina 500 mg 12 em 12 horas pro Thor', [['Cefalexina 500 mg', '12 em 12 horas', 'Thor']]], ['receita apoquel pro Thor 1x ao dia', [['Apoquel', '1x ao dia', 'Thor']]],
   ])('%s', (t, v) => expect(de(t, quem.veterinaria)).toEqual(v));
 });
 describe('peças', () => {

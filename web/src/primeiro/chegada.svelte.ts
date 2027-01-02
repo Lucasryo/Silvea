@@ -1,14 +1,15 @@
 import { le, pede } from '../nucleo/api';
+import { sessao } from '../nucleo/sessao.svelte';
 import type { Id } from '../nucleo/tipos';
 import type { Respostas } from './respostas';
 
 /** O que já aconteceu na clínica, em sim, não e quantos. Nada aqui se marca à mão. */
 export interface Fatos {
-  marcou: boolean; encerradas: number; receitou: boolean; papel_completo: boolean; /** O convênio da primeira guia que espera, enquanto a clínica não tratou de nenhuma. */ guia_de: Id | null; recebeu_hoje: boolean; fechou: boolean;
+  marcou: boolean; encerradas: number; receitou: boolean; papel_completo: boolean; /** O convênio da primeira guia que espera, enquanto a clínica não tratou de nenhuma. */ guia_de: Id | null; /** Há quantos dias a guia mais antiga espera. */ guia_ha?: number | null; recebeu_hoje: boolean; fechou: boolean;
   acabou_o_dia: boolean; equipe: number; dois_passos: boolean; pix_do_banco: boolean; marca_online: boolean;
 }
 export interface Marco { dia: number; pacientes: number; horarios: number; consultas: number; papeis: number; recebido: number | null }
-export interface Chegada extends Respostas { respondido: boolean; versao: number; /** Nulo enquanto falta o primeiro pagamento. */ dia: number | null; fatos: Fatos | null; marco: Marco | null; vistos: string[] }
+export interface Chegada extends Respostas { respondido: boolean; versao: number; /** Quantas pessoas o plano aceita. Nulo é sem limite. */ cabem: number | null; /** Nulo enquanto falta o primeiro pagamento. */ dia: number | null; fatos: Fatos | null; marco: Marco | null; vistos: string[] }
 
 /** Os primeiros dias da clínica, lidos uma vez e guardados enquanto a aba vive. Nulo quando acabaram. */
 class Comeco {
@@ -32,6 +33,8 @@ class Comeco {
     await pede('PUT', '/primeiros-passos', { com: r.com, recebe: r.recebe, vem: r.vem });
     this.recebe = r.recebe;
     if (this.v) this.v = { ...this.v, ...r, respondido: true };
+    // O menu e as palavras seguem a resposta: só ela, ou com mais gente.
+    if ((r.com === 'sozinho') !== (sessao.jeito === 'sozinho')) await sessao.abre();
   }
   /** Some já. Se o servidor não guardar, volta na próxima visita, e nada se perde. */
   vi(dica: string): void {

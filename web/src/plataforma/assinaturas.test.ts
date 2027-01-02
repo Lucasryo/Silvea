@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dizAumento, dizTroca, estado, pede, planoCom, resumeAssinantes, semResposta, valorVelho, type Assinante } from './assinaturas';
+import { depoisDeDevolver, dizAumento, dizTroca, estado, OLHAR, pede, planoCom, resumeAssinantes, semResposta, valorVelho, type Assinante } from './assinaturas';
 import { conta, quemFez } from './dados';
 
 const um = (x: Partial<Assinante> = {}): Assinante => ({ clinica: 'c', nome: 'Lumiar', situacao: 'ativa', plano: 'Clínica', valor: 22200, valor_contrato: 22200, como: 'cartao', final: '4242', cobra_em: null, pago_ate: null, cancela_em: null, atrasada_desde: null, dias_atraso: 0, pode_leitura: false, leitura_em: null, so_leitura: false, a_mais: 0, troca: null, falhas: 0, visto_em: null, versao: 1, ...x });
@@ -11,6 +11,22 @@ describe('as assinaturas no painel', () => {
     expect(pede(um({ situacao: 'atrasada', dias_atraso: 9, pode_leitura: true, leitura_em: '2027-01-04T06:00:00Z' }))).toBe(false);
     expect(pede(um({ valor_contrato: 33300 }))).toBe(true);
     expect(valorVelho(um({ situacao: 'cancelada', valor_contrato: 33300 }))).toBe(false);
+  });
+  it('só diz que o dinheiro volta quando o Stripe aceitou', () => {
+    const p = (situacao: 'pedida' | 'feita' | 'recusada', em = '2027-01-02T10:00:00Z') => ({ valor: 100, situacao, porque: null, motivo: 'y', em });
+    const com = (...pedidas: ReturnType<typeof p>[]): Assinante => um({ devolver: { pagas: [], pedidas } });
+    expect(depoisDeDevolver(com(p('feita')))).toEqual({ t: 'não é mais cobrada, e o dinheiro volta no mesmo cartão', ruim: false });
+    expect(depoisDeDevolver(com(p('pedida'))).t).not.toContain('volta');
+    // Duas mensalidades pedidas juntas, e uma delas recusada: alguém ainda espera o dinheiro.
+    const meia = com(p('feita'), p('recusada'));
+    expect([depoisDeDevolver(meia).ruim, pede(meia)]).toEqual([true, true]);
+    expect(depoisDeDevolver(meia).t).not.toMatch(/volta/);
+    // Recusada antes, aceita depois: acabou.
+    expect(pede(com(p('feita', '2027-01-03T10:00:00Z'), p('recusada')))).toBe(false);
+  });
+  it('uma parte devolvida pede que alguém olhe', () => {
+    expect(pede(um({ olhar: 'parte' }))).toBe(true);
+    expect(OLHAR.parte).toContain('Uma parte');
   });
   it('quem o Stripe não responde há três vezes também pede alguém', () => {
     expect(pede(um({ falhas: 2 }))).toBe(false);
@@ -63,5 +79,6 @@ it('a auditoria conta o que se fez com a assinatura', () => {
   expect(troca(['Clínica', 2, 33300], ['Clínica', 0, 22200], '2027-01-20')).toBe('marcou para 20/01 passar de 2 para nenhuma pessoa a mais no plano Clínica, de R$ 333 para R$ 222 por mês');
   expect(quemFez({ quem: null, acao: 'trocou_plano' })).toBe('A própria clínica');
   expect(diz('mudou_provedor', { ligado: true, qual: 'cobranca' })).toBe('mudou a cobrança da Silvea');
+  expect(diz('mudou_provedor', { ligado: true, qual: 'nuvem-safeid' })).toBe('mudou a credencial de certificado em nuvem da Silvea');
   expect(diz('mudou_provedor', { ligado: false, qual: 'email' })).toBe('desligou o correio da Silvea');
 });

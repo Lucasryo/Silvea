@@ -10,7 +10,7 @@ export const ASSUNTOS: Assunto[] = [
   ] },
   { g: 'venda', t: 'Vender', l: [
     { v: 'venda', t: 'Pronto para vender', p: 'conferencia compra parada checklist site stripe' }, { v: 'planos', t: 'Planos e cupons', p: 'preco pessoa a mais site ordem destaque cartao desconto promocao' }, { v: 'abertura', t: 'Abertura', p: 'convite link teste funil porta whatsapp' },
-    { v: 'site', t: 'Site', p: 'promocoes banner faixa janela entrada campanha anuncio dados empresa razao social cnpj endereco encarregado whatsapp contato rodape' }, { v: 'provedores', t: 'Stripe e e-mail', p: 'cobranca ligar chave correio provedor conta cartao', so: 'equipe' },
+    { v: 'site', t: 'Site', p: 'promocoes banner faixa janela entrada campanha anuncio dados empresa razao social cnpj endereco encarregado whatsapp contato rodape' }, { v: 'provedores', t: 'Stripe e e-mail', p: 'certificado nuvem vidaas birdid safeid assinatura digital cobranca ligar chave correio provedor conta cartao', so: 'equipe' },
   ] },
   { g: 'dinheiro', t: 'Dinheiro', l: [
     { v: 'cobranca', t: 'Mensalidades', p: 'cobranca pagar recebi assinatura cartao atraso' }, { v: 'receita', t: 'Receita', p: 'mrr recorrente retencao turmas previsao atraso perda crescimento' }, { v: 'gastos', t: 'Gastos', p: 'despesa custo sobra lucro' },

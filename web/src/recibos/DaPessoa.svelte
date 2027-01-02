@@ -9,7 +9,7 @@
   import type { Id, Lista } from '../nucleo/tipos';
   import { origemDe, type Origem } from '../pecas/lugar';
   import AbertoDaPessoa from '../pix/AbertoDaPessoa.svelte';
-  import { mesmaPessoa } from './regra';
+  import { faltaNoPapel, mesmaPessoa, mesmoRecebedor } from './regra';
   import type { DoAno, Pago, PagoNoAno, Recibo } from './tipos';
 
   /** O que a pessoa pagou neste ano, com o recibo de cada um. */
@@ -27,9 +27,9 @@
   const vistos = $derived(todos ? itens : itens.slice(0, 5));
   /** Os que ainda não têm papel e saem no mesmo nome cabem num recibo só. */
   const juntos = $derived.by(() => {
-    const l = itens.filter((i) => !i.recibo);
+    const l = itens.filter((i) => !i.recibo && !faltaNoPapel(i.recebeu));
     const a = l[0];
-    return a ? l.filter((i) => mesmaPessoa({ nome: i.pagador, cpf: i.cpf }, { nome: a.pagador, cpf: a.cpf })).slice(0, 50) : [];
+    return a ? l.filter((i) => mesmaPessoa({ nome: i.pagador, cpf: i.cpf }, { nome: a.pagador, cpf: a.cpf }) && mesmoRecebedor(i.recebeu, a.recebeu)).slice(0, 50) : [];
   });
   let pop = $state.raw<{ q: 'pago'; p: Pago; t: string; de: Origem } | { q: 'recibo'; r: Recibo; novo: boolean; de: Origem } | { q: 'ano'; de: Origem } | null>(null);
   let indo = $state(false);

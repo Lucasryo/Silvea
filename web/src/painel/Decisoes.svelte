@@ -15,8 +15,8 @@
   import { CARA, horario, leva } from './estado.svelte';
 
   /** O que espera por quem abriu. Uma por vez fica viva, com o porquê e a ação ali mesmo. */
-  interface Props { v: Decisao[]; onhorario: (c: Compromisso, de: Origem) => void; onreceber: (d: Decisao, de: Origem) => void; onmensagens: (de: Origem) => void; onmudou: () => void; vivo?: boolean }
-  const { v, onhorario, onreceber, onmensagens, onmudou, vivo = true }: Props = $props();
+  interface Props { v: Decisao[]; onhorario: (c: Compromisso, de: Origem) => void; onreceber: (d: Decisao, de: Origem) => void; onmensagens: (de: Origem) => void; onmudou: () => void; vivo?: boolean; /** O que espera já está em outro cartão desta tela: aqui não se diz que está tudo em dia. */ outras?: boolean }
+  const { v, onhorario, onreceber, onmensagens, onmudou, vivo = true, outras = false }: Props = $props();
   /** Para quem atende, a ação cheia da tela é a pessoa da vez. */
   const tinta = $derived(vivo ? 'bt tinta' : 'bt');
   /** Com mouse a lista fica em uma linha cada, e a ação aparece ao passar por cima. No dedo a primeira já vem aberta. */
@@ -65,9 +65,9 @@
 {/snippet}
 
 <section class="cartao" aria-labelledby="t-dec">
-  <h2 id="t-dec">{v.length ? 'Espera por você' : 'Nada espera por você'}{#if v.length}<span>{v.length}</span>{/if}</h2>
+  <h2 id="t-dec">{v.length ? 'Espera por você' : outras ? 'Nada mais espera por você' : 'Nada espera por você'}{#if v.length}<span>{v.length}</span>{/if}</h2>
   {#if !v.length}
-    <div class="calma"><Gota t={34} /><p><b>Tudo em dia.</b> <span class="apoio">Quando algo precisar de você, aparece aqui com o motivo.</span></p></div>
+    <div class="calma"><Gota t={34} /><p>{#if outras}O que falta está nos outros cartões desta tela.{:else}<b>Tudo em dia.</b> <span class="apoio">Quando algo precisar de você, aparece aqui com o motivo.</span>{/if}</p></div>
   {/if}
   <ul>
     {#each vistas as d, i (d.id)}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { diaCheio } from '../nucleo/tempo';
   import type { FolhaDaReceita } from '../nucleo/tipos';
-  import { naFarmacia } from './leitura';
+  import { naFarmacia } from './folhas';
 
   /** Antes de assinar: o que a farmácia aceita pelo celular, até quando, e o que precisa ir em papel. A regra e a data vêm do servidor. */
   const { folhas }: { folhas: FolhaDaReceita[] } = $props();

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icone from './Icone.svelte';
+  import { umTab } from './umtab';
   /** Menos, valor, mais. */
   interface Props {
     nome: string;
@@ -12,7 +13,7 @@
   const { nome, texto, onmenos, onmais, menos = true, mais = true }: Props = $props();
 </script>
 
-<div class="passo" role="group" aria-label={nome}>
+<div class="passo" role="group" aria-label={nome} {@attach umTab}>
   <button type="button" aria-label="{nome}: menos" disabled={!menos} onclick={onmenos}><Icone nome="menos" /></button>
   <output aria-live="polite">{texto}</output>
   <button type="button" aria-label="{nome}: mais" disabled={!mais} onclick={onmais}><Icone nome="mais" /></button>

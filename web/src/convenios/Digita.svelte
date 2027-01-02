@@ -2,12 +2,12 @@
   import { onMount, tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { avisos } from '../nucleo/avisos.svelte';
-  import { reais } from '../nucleo/dinheiro';
   import { diaCheio } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
   import type { Origem } from '../pecas/lugar';
   import { origemDe } from '../pecas/lugar';
   import EditaCampo from './EditaCampo.svelte';
+  import { combinado } from './regra';
   import { camposDe, copiaveis, daSecao, naFila, proximo, type Guia, type Tabelas } from './guia';
 
   /**
@@ -78,7 +78,7 @@
 <svelte:window onfocus={voltou} />
 <article class="guia" bind:this={raiz} aria-label="Guia {g.numero}, {g.paciente}">
   <header>
-    <div class="cresce"><h2>{g.paciente}</h2><p class="apoio">{g.consulta ? 'Guia de consulta' : 'Guia de serviço, SP/SADT'} {g.numero}. {g.servico} em {diaCheio(g.dia)}, com {g.profissional}. {reais(g.valor)}</p></div>
+    <div class="cresce"><h2>{g.paciente}</h2><p class="apoio">{g.consulta ? 'Guia de consulta' : 'Guia de serviço, SP/SADT'} {g.numero}. {g.servico} em {diaCheio(g.dia)}, com {g.profissional}. {combinado(g.valor)}</p></div>
     <button class="bt" onclick={(e) => onpapel(origemDe(e))}>Imprimir</button>
   </header>
   {#if falta}<p class="branco">{plural(falta, 'campo sai', 'campos saem')} em branco. Toque em Falta preencher.</p>{/if}

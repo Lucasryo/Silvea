@@ -1,8 +1,6 @@
 /** Marcar pelo celular: a semana, os turnos e o convite para o calendário. Sem tela. */
 import { diaDaSemana, partes, SEMANA, somaDias } from '../nucleo/tempo';
-import type { Dia, Id, Instante, ItemReceita } from '../nucleo/tipos';
-import { semAcento } from '../nucleo/texto';
-import { leInstrucao } from '../receita/tomar';
+import type { Dia, Id, Instante } from '../nucleo/tipos';
 
 export interface Vaga { profissional_id: Id; inicio: Instante; fim: Instante }
 /** Um horário do dia, com quem pode atender nele. */
@@ -50,17 +48,4 @@ export function convite(c: { id: string; inicio: Instante; min?: number | undefi
     `SUMMARY:${limpa(c.titulo)}`, ...(c.nota ? [`DESCRIPTION:${limpa(c.nota)}`] : []),
     ...avisa('P1D'), ...avisa('PT2H'), 'END:VEVENT', 'END:VCALENDAR', '',
   ].map(dobra).join('\r\n');
-}
-
-/** Em que hora do dia cada remédio entra. Só o que a frase diz: intervalo de horas a tela não traduz em relógio. */
-export const MOMENTOS = ['Ao acordar', 'No almoço', 'À tarde', 'No jantar', 'À noite', 'Ao longo do dia', 'Só se precisar'] as const;
-export function momentos(i: Pick<ItemReceita, 'instrucao' | 'se_precisar'>): number[] {
-  const t = semAcento(i.instrucao ?? '');
-  if (i.se_precisar || leInstrucao(t).seNecessario) return [6];
-  if (/de \d+ em \d+|a cada \d+/.test(t)) return [5];
-  // "Não tomar à noite" fala de um lugar onde o remédio não entra.
-  const sim = t.split(/[.,;]/).filter((x) => !/\b(nao|nunca|evit\w*|sem)\b/.test(x)).join('.');
-  const r = [/\bmanha|jejum|acordar|\b(?:no|do|o) cafe\b/, /almoco|meio.dia/, /(?:a|de|pela) tarde/, /jantar/, /(?:a|de|pela) noite|e noite|deitar|dormir/].flatMap((x, k) => (x.test(sim) ? [k] : []));
-  // "Três vezes ao dia, uma de manhã": a frase pede mais do que os lugares que ela diz.
-  return r.length && leInstrucao(t).vezes <= r.length ? r : [5];
 }

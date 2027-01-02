@@ -94,7 +94,7 @@ export function quandoDito(r: Riscada, hoje: Dia, minuto: number): Tempo {
     const [a, m] = [Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7))];
     poe('dia', p.m[2] ? diaDoMes(d, m === 12 ? 1 : m + 1, m === 12 ? a + 1 : a, hoje) : diaDoMes(d, null, null, hoje), p.trecho);
   }
-  if (!t.dia && (p = r.pega(new RegExp(`\\b(?:n[ao] |d[ao] |para (?:a |o )?|pra |pro |ate |ess[ea] |est[ea] |minha |meu |toda |a |o )?(?:proxim[ao] )?(${D7})(?:[- ]feira)?( da semana que vem| da proxima semana| que vem| sem ser essa| agora)?\\b`)))) {
+  if (!t.dia && (p = r.pega(new RegExp(`\\b(?:n[ao] |d[ao] |para (?:a |o )?|pra |pro |ate |ess[ea] |est[ea] |minha |meu |toda |a |o )?(?:proxim[ao] )?(${D7})(?:[- ]feira)?( da semana que vem| da proxima semana| que vem| sem ser essa| agora)?\\b(?! (?:passad[ao]|via|parte|dose|parcela|vez|opiniao|chamada)\\b)`)))) {
     const w = proximo(p.m[1]!, hoje);
     const outra = p.m[2] && /semana|sem ser/.test(p.m[2]);
     const alvo = outra ? somaDias(segunda(hoje), 7 + ((SEMANA.findIndex((x) => semAcento(x) === p!.m[1]) + 6) % 7)) : w;
@@ -159,5 +159,6 @@ export function diaClaro(d: Dia, hoje: Dia): string {
   const f = diaFalado(d, hoje);
   // Longe o bastante para o ano fazer falta: "18/10" dito em dezembro é do ano que vem.
   const q = longe(d, hoje) ? diaCheio(d) : diaCurto(d);
-  return /^(hoje|amanhã|ontem)$/.test(f) ? `${alta(f)}, ${q}` : `${alta(SEMANA[diaDaSemana(d)]!)}, ${q}`;
+  const nome = SEMANA[diaDaSemana(d)]!;
+  return /^(hoje|amanhã|ontem)$/.test(f) ? `${alta(f)}, ${nome}, ${q}` : `${alta(nome)}, ${q}`;
 }

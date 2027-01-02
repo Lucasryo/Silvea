@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ESTADOS } from '../../falso/assinatura.mjs';
 import { documentoCerto } from '../notas/regra';
-import { cupomParado, diaDoAumento, escolhe, faltaNaNota, nuncaPagou, oCupom, planoDeSaida, porQuanto, porQueNao, recadoDe, respondeu, situa, voltaA, VOLTAS, type Assinatura, type Cobranca, type Conta } from './assinatura';
+import { andamento, cupomParado, diaDoAumento, escolhe, faltaNaNota, nuncaPagou, oCupom, oQuePaga, planoDeSaida, porQuanto, porQueNao, recadoDe, respondeu, situa, voltaA, VOLTAS, voltouParte, type Assinatura, type Cobranca, type Conta, type PedidoDeVolta } from './assinatura';
 
 const HOJE = '2027-01-03', FUSO = 'America/Sao_Paulo';
 const assina = (x: Partial<Assinatura>): Assinatura => ({ situacao: 'ativa', plano: { id: 'clinica', nome: 'Clínica' }, valor: 22200, como: 'cartao', final: '4242', cobra_em: null, pago_ate: null, cancela_em: null, atrasada_desde: null, leitura_em: null, versao: 1, ...x });
@@ -11,6 +11,14 @@ const conta = (x: Partial<Conta> = {}): Conta => ({
 });
 const recusada: Cobranca = { id: 'f', valor: 22200, situacao: 'aberta', de: HOJE, ate: '2027-02-03', paga_em: null, ver: 'https://exemplo.com' };
 const diz = (x: Partial<Conta>): string => { const d = situa(conta(x), HOJE, FUSO); return `${d.frase} ${d.resto}`.replaceAll('\u00a0', ' '); };
+
+it('quem pediu de volta lê quando pediu, até quando vem a resposta e de quem é a vez', () => {
+  const p = { id: 'x', em: '2027-01-02T12:00:00Z', ate: '2027-01-04T15:00:00Z', respondeu: false }, le = (x: Partial<PedidoDeVolta>, agora = '2027-01-03T12:00:00Z'): string => { const a = andamento({ ...p, ...x }, FUSO, agora); return `${a.forte} ${a.resto} [${a.botao}]`; };
+  expect(le({})).toBe('Você pediu o dinheiro de volta em 2 de janeiro. Respondemos até 4 de janeiro. [Ver o pedido]');
+  expect(le({}, '2027-01-05T12:00:00Z')).toContain('A resposta era até 4 de janeiro e está atrasada.');
+  expect(le({ ate: null, respondeu: true })).toContain('A Silvea respondeu, e espera por você. [Ler a resposta]');
+  expect(le({ ate: null })).toContain('Uma pessoa da Silvea está vendo.');
+});
 
 describe('a compra', () => {
   const certo = { documento: '529.982.247-25', nome: 'Sofia Lins', rua: 'Avenida Paulista', numero: '1000', bairro: 'Bela Vista', cep: '01310-100', cidade: 'São Paulo', uf: 'SP' };
@@ -109,6 +117,22 @@ describe('a escolha do plano', () => {
     // O painel escolhe a ordem do site, e o maior pode vir primeiro: quem não cabe no dele não sai marcado no mais caro.
     expect(planoDeSaida(conta({ plano: { id: 'essencial', nome: 'Essencial' }, planos: conta().planos.toReversed() }))).toBe('clinica');
     expect(porQueNao(conta().planos[0]!, 6)).toBe('Não cabe: a clínica tem 6 pessoas, e ele leva até 3');
+  });
+  it('vale o último que a pessoa marcou, e o preço dele está à vista antes de pagar', () => {
+    const [pequeno, outro] = conta().planos.map((p) => ({ ...p, cabe: true }));
+    const dois = { planos: [pequeno!, outro!], plano: { id: outro!.id, nome: outro!.nome } };
+    expect(planoDeSaida(conta(dois))).toBe(outro!.id);
+    // Foi ao pagamento com o menor, desistiu e voltou: o da venda não volta sozinho.
+    expect(planoDeSaida(conta({ ...dois, marcado: pequeno!.id }))).toBe(pequeno!.id);
+    expect(planoDeSaida(conta({ ...dois, marcado: pequeno!.id }), outro!.id)).toBe(outro!.id);
+    expect(planoDeSaida(conta({ ...dois, marcado: 'sumiu' }), 'sumiu')).toBe(outro!.id);
+    expect(oQuePaga({ ...pequeno!, nome: 'Menor', valor: 12300, desconto: null }).replace(/\s/g, ' ')).toBe('Plano Menor, R$ 123 por mês');
+    expect(oQuePaga({ ...pequeno!, valor: 100, cheio: 200, desconto: { vezes: 2, do_cupom: true } })).toContain('na primeira cobrança');
+  });
+  it('a cobrança que voltou em parte diz quanto', () => {
+    const f: Cobranca = { ...recusada, situacao: 'paga', devolvido: 4000 };
+    expect(voltouParte(f).replace(/\s/g, ' ')).toBe('R$ 40 devolvidos');
+    expect([voltouParte({ ...f, devolvido: null }), voltouParte({ ...f, situacao: 'devolvida' })]).toEqual(['', '']);
   });
   it('quem cancelou e terminou escolhe de novo; quem assina, não', () => {
     expect(escolhe(conta({ assinatura: assina({ situacao: 'cancelada' }) }))).toBe(true);

@@ -1,4 +1,4 @@
-import { cortesia, paraTodos } from '../assistente/seguimento';
+import { cortesia, paraTodos } from '../assistente/fala';
 import { ehOrdem, onde } from '../faz/alheio';
 import { dona } from '../faz/contextos';
 import { entende, type Contexto, type Faz, type Passo } from '../faz/entende';
@@ -33,6 +33,7 @@ export const CARTAO: Record<Faz, [abre: string, botao: string, nota: string]> = 
   receber: ['Receber', 'Abrir o recebimento', 'Nada entra no caixa antes de você confirmar.'], pix: ['Cobrar no Pix', 'Gerar o Pix', 'Só entra no caixa depois de confirmado.'], despesa: ['Despesa', 'Levar para o caixa', 'Nada entra no caixa antes de você confirmar.'],
   recado: ['Recado', 'Enviar', 'Dá para desfazer durante uma hora.'], atraso: ['Avisar que atrasou', 'Avisar', 'Vai para a equipe, não para quem espera.'], tarefa: ['Tarefa', 'Criar a tarefa', 'Dá para desfazer.'],
   baixa: ['Baixa no estoque', 'Abrir o item', 'Nada sai do estoque antes de você lançar.'], mensagem: ['Mensagem', 'Deixar pronta', 'Nada sai sozinho: ela espera em A mandar, nos Recados.'],
+  chegou: ['Marcar a chegada', 'Marcar a chegada', 'Dá para desfazer.'], faltou: ['Marcar a falta', 'Marcar a falta', 'Dá para desfazer.'], confirmou: ['Marcar como confirmado', 'Marcar como confirmado', 'Dá para desfazer.'],
   ficha: ['Abrir a ficha', 'Abrir a ficha', ''], imprimir: ['Imprimir a agenda', 'Ver a folha', ''],
 };
 /** O que a conversa faz sem mais um toque, se a frase disse tudo. É a mesma lista de `assistente/regra.ts`. */
@@ -69,7 +70,7 @@ function cartao(p: Passo, c: Contexto): Volta {
   if (p.quantidade) partes.push(b(String(p.quantidade.v)));
   partes.push(...liga(p.quantidade ? 'de' : '', p.item?.v), ...liga('', c.tipos.find((x) => x.id === p.tipo?.v)?.nome.toLowerCase()), ...liga('', p.valor && reais(p.valor.v)));
   if (p.faz === 'bloquear') partes.push(...liga('de', p.todos ? 'toda a clínica' : nome(p.prof?.v)));
-  partes.push(...liga(['receber', 'pix', 'ficha'].includes(p.faz) ? 'de' : ['remarcar', 'desmarcar'].includes(p.faz) ? '' : 'para', quem ?? (p.dela && 'a mesma pessoa')), ...liga('para', p.para?.v.nome), ...liga('para', p.area?.v));
+  partes.push(...liga(['receber', 'pix', 'ficha', 'chegou', 'faltou', 'confirmou'].includes(p.faz) ? 'de' : ['remarcar', 'desmarcar'].includes(p.faz) ? '' : 'para', quem ?? (p.dela && 'a mesma pessoa')), ...liga('para', p.para?.v.nome), ...liga('para', p.area?.v));
   if (p.exames) partes.push(...liga('com', p.exames.v));
   if (p.faz !== 'bloquear') partes.push(...liga('com', nome(p.prof?.v)));
   if (quando) partes.push(...liga(p.faz === 'remarcar' ? 'para' : p.faz === 'imprimir' || p.faz === 'desmarcar' ? 'de' : '', quando));
@@ -78,7 +79,7 @@ function cartao(p: Passo, c: Contexto): Volta {
 
   // Só se pergunta aqui o que ninguém adivinha: o resto a Silvea completa com a agenda e a ficha.
   const agenda = p.faz === 'marcar' || p.faz === 'remarcar';
-  const pede = ['marcar', 'remarcar', 'desmarcar', 'receita', 'atestado', 'exame', 'encaminha', 'receber', 'pix', 'mensagem', 'ficha'].includes(p.faz) && !quem && !p.dela;
+  const pede = ['chegou', 'faltou', 'confirmou', 'marcar', 'remarcar', 'desmarcar', 'receita', 'atestado', 'exame', 'encaminha', 'receber', 'pix', 'mensagem', 'ficha'].includes(p.faz) && !quem && !p.dela;
   const completa: string[] = [];
   if (p.naoServe) partes.push({ t: p.naoServe.v, falta: true });
   if (pede) { partes.push({ t: 'para quem?', falta: true }); completa.push('para a Nair', 'para o Igor'); }

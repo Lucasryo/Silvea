@@ -15,6 +15,9 @@ const ORDEM: Partial<Record<Faz, [string, ...[string, string][]]>> = {
   bloquear: ['Fechar a agenda', ['de', 'prof'], ['', 'periodo'], ['por', 'motivo']],
   baixa: ['Tirar do estoque', ['', 'quantidade'], ['de', 'item']],
   ficha: ['Abrir a ficha', ['de', 'quem']],
+  chegou: ['Marcar a chegada', ['de', 'quem'], ['', 'horario']],
+  faltou: ['Marcar a falta', ['de', 'quem'], ['', 'horario'], ['por', 'motivo']],
+  confirmou: ['Marcar como confirmado o horário', ['de', 'quem'], ['', 'horario']],
 };
 const LIGA: Record<string, string> = { quem: 'para', dias: 'de', area: 'para', motivo: 'por', valor: 'no valor de', forma: 'em', dia: 'até', vezes: 'em', para: 'para', prazo: 'até', prof: 'com', minutos: 'de', exames: 'com' };
 const longo = (c: Campo): boolean => c.jeito === 'texto' && c.k === 'texto';
@@ -30,7 +33,7 @@ export function monta(faz: Faz, titulo: string, campos: Campo[], encaixe = false
   const pecas = ordem.flatMap(([antes, k]) => curtos.filter((c) => c.k === k).map((c) => ({ antes, c })));
   return { abre: encaixe ? 'Marcar encaixe,' : abre, pecas: [...pecas, ...curtos.filter((c) => !pecas.some((p) => p.c === c)).map((c) => ({ antes: LIGA[c.k] ?? '', c }))], textos };
 }
-const FALTA: Record<string, string> = { quem: 'quem?', prof: 'quem atende?', quando: 'quando?', horario: 'qual horário?', valor: 'quanto?', item: 'qual item?', dias: 'quantos dias?', motivo: 'quê?', tipo: 'o que é?', para: 'quem?', dia: 'que dia?', minutos: 'quantos minutos?', exames: 'quais?', area: 'onde?' };
+const FALTA: Record<string, string> = { quem: 'quem?', prof: 'quem atende?', quando: 'quando?', horario: 'qual horário?', valor: 'quanto?', item: 'qual item?', dias: 'quantos dias?', motivo: 'quê?', tipo: 'o que é?', para: 'quem?', dia: 'que dia?', minutos: 'quantos minutos?', exames: 'quais?', area: 'onde?', prazo: 'quando?' };
 export const falta = (c: Campo): string => FALTA[c.k] ?? `${c.nome.toLowerCase()}?`;
 /** No meio da frase o dia não leva maiúscula. */
 export const mostra = (c: Campo): string => (c.v === null ? falta(c) : c.k === 'quando' || c.k === 'horario' ? c.t.charAt(0).toLowerCase() + c.t.slice(1) : c.t);

@@ -22,9 +22,11 @@ it('outro remédio citado no texto é pergunta, no item e na folha inteira', () 
 it('ritmo impossível, texto que não bate e dois no nome têm título e resposta próprios', () => {
   const t = (id: string, trava = false) => { const a = { id, tipo: 'ritmo', trava }; return [tituloDe(a, 'Dipirona'), cienciaDe(a)]; };
   expect(tituloDe({ id: 'dose:x', tipo: 'ritmo', trava: true })).toBe('Este ritmo não parece possível');
-  expect(t('nao_bate:x')).toEqual(['O texto diz uma coisa, e os campos dizem outra', 'Conferi: sai como está']);
+  expect(t('nao_bate:x')).toEqual(['A observação diz uma coisa, e a frase diz outra', 'Conferi: sai como está']);
   expect(t('dois_no_nome:x')).toEqual(['São dois remédios?', 'É um produto só']);
-  expect([seReescreve({ id: 'dose:x', trava: true }), seReescreve({ id: 'alergia:1:x', trava: true })]).toEqual([true, false]);
+  expect(t('total:x')).toEqual(['A conta não fecha', 'Conferi: sai como está']);
+  expect(t('semanal:x', true)[0]).toBe('Este remédio não é de todo dia');
+  expect(['dose:x', 'semanal:x', 'potassio:x', 'maximo:x', 'alergia:1:x'].map((id) => seReescreve({ id, trava: true }))).toEqual([true, true, true, true, false]);
 });
 it('a dose improvável se confirma digitando de novo o número que está na receita', () => {
   const i = { dose: 40, vezes: 2, quantidade: 400, unidade: 'comprimido' }, a = (texto: string, trava = false) => digita({ id: 'dose:x', texto, trava }, i);

@@ -5,8 +5,8 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
-  import { uuid7 } from '../nucleo/id';
   import { NO_PORTAL } from '../convenios/guia';
+  import { opcoes } from '../convenios/opcoes.svelte';
   import PorGuardar from '../convenios/PorGuardar.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { plural } from '../nucleo/texto';
@@ -23,12 +23,13 @@
   const vistos = $derived([...(c.dado ?? [])].sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome, 'pt-BR')));
   async function grava(x: Convenio | null, muda: Partial<Convenio>): Promise<boolean> {
     try {
-      const r = await pede<Convenio>('PUT', `/convenios/${x?.id ?? uuid7()}`, { versao: x?.versao ?? 0, nome: x?.nome ?? nome.trim(), ativo: x?.ativo ?? true, ...muda });
+      // O novo nasce no lugar comum a todas as telas.
+      const r = x ? await pede<Convenio>('PUT', `/convenios/${x.id}`, { versao: x.versao, nome: x.nome, ativo: x.ativo, ...muda }) : await opcoes.cria(nome.trim());
       c.dado = x ? (c.dado ?? []).map((y) => (y.id === r.id ? r : y)) : [...(c.dado ?? []), r];
       if (!x) nome = '';
       // O primeiro convênio acende o menu dele, sem sair e entrar.
       if (sessao.eu) sessao.eu = { ...sessao.eu, convenios: c.dado.some((y) => y.ativo) };
-      avisos.mostra(x ? `${r.nome}: ${r.ativo ? 'de volta à lista' : 'guardado, o histórico continua'}` : `${r.nome} entrou na lista`);
+      avisos.mostra(x ? `${r.nome}: ${r.ativo ? 'de volta à lista' : 'guardado, o histórico continua'}` : `${r.nome} entrou na lista. Diga quanto ele paga em Preços e prazos`);
       return true;
     } catch (e) {
       avisos.ruim(recado(e));

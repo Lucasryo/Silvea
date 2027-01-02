@@ -9,6 +9,7 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
+  import Nuvem from './Nuvem.svelte';
   import { AVISO, emBase64, serveOArquivo, validade, type Cert, type Previa } from './regra';
 
   /** O certificado A1 de quem assina. O arquivo é lido, conferido e trancado com o PIN; a senha dele não fica aqui. */
@@ -80,6 +81,7 @@
   const v = $derived(cert ? validade(cert, sessao.agora) : null);
 </script>
 
+{#if !empresa && ligada && sessao.tem('certificado_nuvem')}<Nuvem temArquivo={cert !== null} />{/if}
 {#if veio || erro}
   <section class={['cert', { cheio: cert, sobre }]} aria-label="Certificado digital" ondragover={(e) => { if (ligada && e.dataTransfer?.types.includes('Files')) { e.preventDefault(); sobre = true; } }} ondragleave={() => (sobre = false)} ondrop={(e) => { if (!ligada) return; e.preventDefault(); sobre = false; comeca({ x: e.clientX, y: e.clientY, w: 0, h: 0 }, e.dataTransfer?.files[0]); }} role="group">
     {#if cert && v}

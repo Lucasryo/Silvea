@@ -92,7 +92,7 @@
           <p class="miudo">O imposto entra à parte. Não é recusa, e não baixa o repasse de quem atendeu.{#if umPorUm}{' '}Em cada guia, ponha o valor antes do imposto.{/if}</p>
         {/if}
         {#if umPorUm}
-          <ul class="rola sobe">{#each itens as c, i (c.id)}<li><span class="cresce"><b class="corta">{c.paciente.nome}</b><small>{c.servico}, {diaCurto(c.dia)}. Combinado {reais(c.valor)}</small></span><span class="quanto"><CampoReais escondido rotulo="Quanto veio por {c.paciente.nome}" valor={veio[c.id] ?? null} onmuda={(x) => (veio[c.id] = x)} foco={i === 0} /></span></li>{/each}</ul>
+          <ul class="rola sobe">{#each itens as c, i (c.id)}<li><span class="cresce"><b class="corta">{c.paciente.nome}</b><small>{c.servico}, {diaCurto(c.dia)}. {c.valor ? `Combinado ${reais(c.valor)}` : 'Falta o valor'}</small></span><span class="quanto"><CampoReais escondido rotulo="Quanto veio por {c.paciente.nome}" valor={veio[c.id] ?? null} onmuda={(x) => (veio[c.id] = x)} foco={i === 0} /></span></li>{/each}</ul>
         {:else}<button type="button" class="bt" onclick={() => (umPorUm = true)}>{itens.length === 1 ? 'Veio outro valor' : 'Algum veio com outro valor'}</button>{/if}
         {#if !impostos.length}<button type="button" class="bt link" onclick={() => impostos.push({ nome: '', por: null, valor: null })}>Descontaram imposto</button>{/if}
       {/if}

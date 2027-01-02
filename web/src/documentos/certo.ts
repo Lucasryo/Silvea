@@ -63,6 +63,20 @@ export function errado(campo: string, valor: string): string {
   if (w[0] === 'cpf' && !(/^(?:nao|sem)/.test(v) && !/\d/.test(v)) && !cpfCerto(v)) return 'Confira os números do CPF.';
   return '';
 }
+/**
+ * As horas que se oferecem num toque. Chegada é a que a recepção marcou, ou a do horário. Saída é a do fim do atendimento,
+ * ou agora, e só depois da chegada: as duas nunca oferecem a mesma hora. Sem horário de hoje, a chegada a pessoa diz.
+ */
+export function horasDe(campo: string, o: { visita: { chegou?: string | null; marcado: string; terminou?: string | null } | null; chegada: string; saida: string; agora: string; /** O papel só pergunta uma das horas. */ so?: boolean }): string[] {
+  const m = (v: string): number => hora(v) ?? -1;
+  const unicas = (v: (string | null | undefined)[]): string[] => [...new Set(v.filter((x): x is string => Boolean(x)))];
+  if (chave(campo) === 'hora de chegada') {
+    const v = unicas(o.visita ? [o.visita.chegou, o.visita.marcado] : o.so ? [o.agora] : []);
+    return v.filter((x) => m(x) <= m(o.agora) && (!o.saida.trim() || m(x) < m(o.saida)));
+  }
+  const piso = o.chegada.trim() ? m(o.chegada) : o.visita ? m(o.visita.chegou ?? o.visita.marcado) : -1;
+  return unicas([o.visita?.terminou, o.agora]).filter((x) => m(x) > piso);
+}
 /** O que não pode ir para o papel, por campo. `valor` diz o que está em cada um agora. */
 export function errados(base: string, valor: (campo: string) => string): Record<string, string> {
   const r: Record<string, string> = {};

@@ -43,15 +43,16 @@ export function dita(q: Qual, r: Respostas): string {
 export const completa = (r: Respostas): r is { com: Com; recebe: Recebe; vem: Vem } => Boolean(r.com && r.recebe && r.vem);
 /** A primeira que falta. Nula quando as três foram respondidas. */
 export const falta = (r: Respostas): Qual | null => PERGUNTAS.find((p) => !r[p.q])?.q ?? null;
-/** Plano de uma pessoa não oferece equipe, e o de equipe não oferece só eu: trocar de plano é em outro lugar. */
-export const opcoes = (p: Pergunta, jeito: 'sozinho' | 'equipe' | null): Opcao[] => (p.q === 'com' && jeito ? p.opcoes.filter((o) => (o.v === 'sozinho') === (jeito === 'sozinho')) : p.opcoes);
+/** Com quem trabalha, quem diz é a pessoa. Só o plano em que cabe uma não oferece equipe: trocar de plano é em outro lugar. */
+export const opcoes = (p: Pergunta, umaSo: boolean): Opcao[] => (p.q === 'com' && umaSo ? p.opcoes.filter((o) => o.v === 'sozinho') : p.opcoes);
 /** O que já se sabe sem perguntar. */
-export const sabida = (r: Respostas, jeito: 'sozinho' | 'equipe' | null): Respostas => ({ ...r, com: jeito === 'sozinho' ? 'sozinho' : jeito === 'equipe' && r.com === 'sozinho' ? null : r.com });
+export const sabida = (r: Respostas, umaSo: boolean): Respostas => (umaSo ? { ...r, com: 'sozinho' } : r);
 
 interface PlanoDaLista { id: string; ate: number | null; preco: number }
-/** O plano em que esta resposta cabe. O que a pessoa já tinha escolhido fica, se servir; senão, o menor que serve. */
-export function planoPara<P extends PlanoDaLista>(planos: P[], com: Com, atual: P | null): P | null {
-  const serve = (p: P): boolean => (com === 'sozinho' ? p.ate === 1 : p.ate === null || p.ate > 1);
-  if (atual && serve(atual)) return atual;
-  return planos.filter(serve).sort((a, b) => (a.ate ?? 1e9) - (b.ate ?? 1e9) || a.preco - b.preco)[0] ?? atual;
+/** Nesta resposta, cabe todo mundo no plano. */
+export const cabeNo = (p: PlanoDaLista | null, com: Com | null): boolean => !p || !com || com === 'sozinho' || p.ate !== 1;
+/** O plano para esta resposta. O que a pessoa escolheu fica, se couber; o que veio sozinho é o menor que serve. */
+export function planoPara<P extends PlanoDaLista>(planos: P[], com: Com, atual: P | null, escolhido: boolean): P | null {
+  if (escolhido && cabeNo(atual, com)) return atual;
+  return planos.filter((p) => cabeNo(p, com)).sort((a, b) => (a.ate ?? 1e9) - (b.ate ?? 1e9) || a.preco - b.preco)[0] ?? atual;
 }

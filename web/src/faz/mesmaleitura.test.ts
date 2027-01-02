@@ -43,16 +43,16 @@ describe('renovar a receita de alguém', () => {
 describe('o que não foi entendido aparece no cartão', () => {
   it.each([['receita amoxicilina 500 mg 1cp de 8/8h por 7 dias e Nebacetin 2x/dia para o João', /nebacetin/i], ['receita dipirona 500 mg 1cp 6/6h para o João; salbutamol 2 jatos se falta de ar', /salbutamol/i]])('%s', async (t, nome) => {
     const c = await mesa(t, quem.medica), r = c.campos.filter((x) => x.jeito === 'remedio');
-    expect([c.p.sobrou, ...r.map((x) => x.confere ?? ''), ...r.map((x) => (x.v as { nome: string } | null)?.nome ?? '')].join(' ')).toMatch(nome);
+    expect([c.p.sobrou, ...r.map((x) => x.confere ?? ''), ...r.map((x) => x.t)].join(' ')).toMatch(nome);
   });
-  it('a data nunca vira intervalo, e o cartão mostra o pedaço que sobrou', async () => {
+  it('o cartão leva a frase letra por letra: data não vira intervalo, e o que não se leu continua nela', async () => {
     const c = await mesa('receita losartana 50 mg 1 comprimido 06/01 xyz 7 para o João', quem.medica);
-    expect(c.campos.filter((x) => x.jeito === 'remedio').every((x) => x.confere)).toBe(true);
-    expect(JSON.stringify(c.campos.map((x) => x.t))).not.toMatch(/6 em|em 1 hora/);
+    expect(c.campos.find((x) => x.jeito === 'remedio')?.t).toBe('Losartana 50 mg, 1 comprimido 06/01 xyz 7');
   });
-  it('fora do catálogo, a unidade é a da frase ou fica por dizer', async () => {
-    const un = async (t: string): Promise<string> => ((await mesa(t, quem.medica)).campos.find((x) => x.jeito === 'remedio')!.v as { unidade: string }).unidade;
-    expect([await un('receita Xilaroba 10 mg 2 jatos por dia para o João'), await un('receita Xilaroba 10 mg à noite para o João')]).toEqual(['jato', '']);
+  it('só o nome que nem a lista de marcas conhece pede para conferir', async () => {
+    const confere = async (t: string): Promise<string | undefined> => (await mesa(t, quem.medica)).campos.find((x) => x.jeito === 'remedio')!.confere;
+    expect(await confere('receita Xilaroba 10 mg à noite para o João')).toContain('Não conheço este nome');
+    expect(await confere('receita Novalgina 1 g se dor para o João')).toBeUndefined();
   });
 });
 describe('retorno sem hora', () => {

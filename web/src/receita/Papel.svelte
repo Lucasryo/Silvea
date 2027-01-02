@@ -3,18 +3,15 @@
   import { diaCheio, idadeDe, partes } from '../nucleo/tempo';
   import type { Clinica, ItemReceita, Receita } from '../nucleo/tipos';
   import Logo from '../pecas/Logo.svelte';
-  import { comoTomar, extenso, folhas, unidades } from './leitura';
+  import { extenso, folhas } from './folhas';
+  import { noPapel } from './frase';
+  import { unidades } from './palavras';
 
   /** A folha com os dados da clínica. É só para conferir: o papel de verdade é o PDF. */
   interface Props { r: Receita; itens: ItemReceita[]; clinica: Clinica; papel?: boolean }
   const { r, itens, clinica, papel = false }: Props = $props();
   const dia = $derived(r.assinada_em ? partes(r.assinada_em, sessao.fuso).dia : sessao.hoje);
-  const quanto = (i: ItemReceita, c: boolean): string => (i.quantidade ? `${i.quantidade}${c ? ` (${extenso(i.quantidade)})` : ''} ${unidades(i.unidade, i.quantidade)}` : 'falta a quantidade');
-  const frase = (t: string): string => {
-    const x = t.trim().replace(/\.$/, '');
-    if (!x) return 'Falta dizer como tomar';
-    return x[0]!.toUpperCase() + x.slice(1);
-  };
+  const quanto = (i: ItemReceita, c: boolean): string => (i.quantidade ? `${i.quantidade}${c ? ` (${extenso(i.quantidade)})` : ''} ${unidades(i.unidade, i.quantidade)}` : '');
 </script>
 
 {#each folhas(itens) as f, n (f.controlada)}
@@ -23,7 +20,7 @@
     <p class="quem"><b>{r.paciente.nome}</b>{#if r.paciente.nascimento}<span>{idadeDe(r.paciente, dia)}</span>{/if}</p>
     <ol>
       {#each f.itens as i, k (k)}
-        <li><p class="nome"><b>{k + 1}. {i.nome}</b><i></i><b>{quanto(i, f.controlada)}</b></p><p class={['como', { vazia: !comoTomar(i) }]}>{frase(comoTomar(i))}.</p></li>
+        <li><p class="nome"><b>{k + 1}. {i.nome}</b><i></i><b>{quanto(i, f.controlada)}</b></p>{#each [noPapel(i)] as p, q (q)}<p class={['como', { vazia: !p.frase }]}>{p.frase || (i.dose || i.vezes ? 'Montando a frase' : 'Falta dizer como tomar')}</p>{#if p.nota}<p class="como">{p.nota}</p>{/if}{/each}</li>
       {:else}<li class="nada">Os remédios aparecem aqui.</li>{/each}
     </ol>
     <footer>

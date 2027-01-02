@@ -42,9 +42,9 @@ describe('o painel manda no site', () => {
   });
 
   it('o cartão só diz "tudo do" quando é verdade, e resume o que não cabe', () => {
-    expect(texto(cartao(clinica, essencial, null))).toContain('Tudo do Essencial, e Pix que se confirma sozinho');
+    expect(texto(cartao(clinica, essencial, null))).toContain('Tudo do plano Essencial, e Pix que se confirma sozinho');
     expect(texto(cartao({ ...clinica, fora: [...clinica.fora, 'estoque'] }, essencial, null))).toContain('Já vem com O sistema da sua profissão');
-    expect(texto(cartao({ ...rede, fora: clinica.fora }, clinica, null))).toMatch(/Tudo do Clínica, para mais gente$/);
+    expect(texto(cartao({ ...rede, fora: clinica.fora }, clinica, null))).toMatch(/Tudo do plano Clínica, para mais gente$/);
     expect(texto(cartao(rede, essencial, null))).toMatch(/E mais \d+, na comparação$/);
     expect(cartao(plano('x', { nome: '<img src=x>' }), undefined, null)).not.toContain('<img');
     expect(texto(cartao({ ...clinica, para: 'Para a equipe que cresce junto', resolve: 'Sem planilha!' }, undefined, null))).toContain('cresce junto. Sem planilha!');

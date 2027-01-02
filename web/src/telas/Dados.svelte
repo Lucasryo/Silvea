@@ -2,7 +2,9 @@
   import { onMount } from 'svelte';
   import { cep, cnpj, DA_CLINICA, naFolha, nomeDoCampo, numaLinha, type DaClinica, type FichaBase } from '../cadastro/campos';
   import { gravaComVolta } from '../cadastro/grava';
+  import DesdeQuando from '../cadastro/DesdeQuando.svelte';
   import PopCampos from '../cadastro/PopCampos.svelte';
+  import PopDesde from '../cadastro/PopDesde.svelte';
   import Grupo from '../config/Grupo.svelte';
   import { le, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -16,7 +18,7 @@
   import Chave from '../pix/Chave.svelte';
   import { pal } from '../areas/palavras.svelte';
   import { cpf, telefone } from '../pacientes/diz';
-  import { horaDe } from '../nucleo/tempo';
+  import { diaCheio, horaDe } from '../nucleo/tempo';
   import PopHora from '../config/PopHora.svelte';
 
   /** Os dados da empresa em linhas, e ao lado o papel onde eles saem. Os dois se tocam para mudar. */
@@ -27,8 +29,15 @@
   const busca = (): Promise<void> => le<FichaBase>('/clinica/dados').then((x) => { f = x; erro = ''; }, (e: unknown) => void (erro = recado(e)));
   onMount(() => void busca());
   const s = (k: string): string => (typeof f?.[k] === 'string' ? (f[k] as string) : '');
-  const abre = (q: DaClinica, foca?: string) => (e: Event): void => void (pop = { q, foca, de: origemDe(e) });
+  const abre = (q: DaClinica, foca?: string) => (e: Event): void => void ((desde = ''), (pop = { q, foca, de: origemDe(e) }));
   let hora = $state.raw<Origem | null>(null);
+  /** Trocar o CNPJ com dinheiro já recebido pergunta o dia: o que entrou antes não muda de documento. */
+  let desde = $state('');
+  let dia = $state.raw<Origem | null>(null);
+  const limpo = (t: unknown): string => String(t ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const trocouCnpj = (m: Record<string, string | null>): boolean => Boolean(f?.ja_recebeu) && 'cnpj' in m && limpo(m.cnpj) !== s('cnpj');
+  const comDia = (m: Record<string, string | null>): Record<string, string | null> => (trocouCnpj(m) && desde ? { ...m, cnpj_desde: desde } : m);
+  const valeDesde = $derived(f?.cnpj_desde === 'sempre' || !s('cnpj_desde') ? '' : `Desde ${diaCheio(s('cnpj_desde'))}`);
   /** O endereço diz uma hora e a clínica anda em outra: só se fala disso quando a pessoa acabou de mudar o endereço. */
   let outra = $state(false);
   function guardou(n: FichaBase, oQue: DaClinica): void {
@@ -67,6 +76,7 @@
             {#each g.v as x (x.nome)}
               <button class="dado" onclick={abre(x.q, x.foca)}><span class="nome">{x.nome}</span><span class={['cresce', { vazio: !x.valor }]}>{x.valor || 'Não informado'}</span>{#if x.falta}<span class="etiqueta atencao">{x.falta}</span>{/if}</button>
             {/each}
+            {#if g.t === 'Empresa' && s('cnpj') && (valeDesde || f.cnpj_sem_dia)}<button class="dado" onclick={(e) => (dia = origemDe(e))}><span class="nome">Recebe no CNPJ</span><span class={['cresce', { vazio: !valeDesde }]}>{valeDesde || 'Desde quando?'}</span>{#if f.cnpj_sem_dia}<span class="etiqueta atencao">O recibo do ano precisa</span>{/if}</button>{/if}
             {#if g.t === 'Como a clínica aparece'}<button class="dado" onclick={(e) => (hora = origemDe(e))}><span class="nome">Hora</span><span class="cresce">Agora são {horaDe(new Date(sessao.agora).toISOString(), clinica.fuso)} na clínica</span>{#if outra}<span class="etiqueta atencao">O endereço é de outra hora</span>{/if}</button>{/if}
           </Grupo>
         {/each}
@@ -104,7 +114,8 @@
     </div>
   {/if}
 </div>
-{#if pop && f}{const b = $derived(DA_CLINICA[pop.q])}<PopCampos capa="empresa" titulo={b.nome} campos={b.campos} foca={pop.foca} ficha={f} faltam={[...f.faltam.documento!, ...f.faltam.nota!]} de={pop.de} onfecha={() => (pop = null)} onguarda={(m) => gravaComVolta('/clinica/dados', f!, m, `${b.nome}: guardado.`, (n) => guardou(n, pop!.q))} />{/if}
+{#if pop && f}{const b = $derived(DA_CLINICA[pop.q])}<PopCampos capa="empresa" titulo={b.nome} campos={b.campos} foca={pop.foca} ficha={f} faltam={[...f.faltam.documento!, ...f.faltam.nota!]} de={pop.de} onfecha={() => (pop = null)} onguarda={(m) => gravaComVolta('/clinica/dados', f!, comDia(m), `${b.nome}: guardado.`, (n) => guardou(n, pop!.q))}>{#snippet junto(m)}{#if trocouCnpj(m)}<DesdeQuando bind:v={desde} era={s('cnpj')} fica={limpo(m.cnpj)} />{/if}{/snippet}</PopCampos>{/if}
+{#if dia && f}<PopDesde ficha={f} de={dia} onfecha={() => (dia = null)} onguarda={(m) => gravaComVolta('/clinica/dados', f!, m, 'Guardado.', (n) => guardou(n, 'fiscal'))} />{/if}
 {#if hora}<PopHora de={hora} onfecha={() => (hora = null)} onpronto={() => (outra = false)} />{/if}
 
 <style>

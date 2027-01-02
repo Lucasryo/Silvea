@@ -32,8 +32,9 @@
   let so = $state(false);
   onMount(() => void semRepasse().then((x) => (so = x)));
   const falta = $derived(p ? acertos(p, so) : []);
-  let por = $state<'formas' | 'categorias'>('formas');
-  const lados = $derived(p ? (['entrou', 'saiu'] as const).map((l) => ({ l, v: maiores(p[por], l), todo: p[l] })).filter((x) => x.v.length) : []);
+  let por = $state<'formas' | 'categorias' | 'documentos'>('formas');
+  const separa = $derived([{ v: 'formas', t: 'Por forma' }, { v: 'categorias', t: 'Por categoria' }, ...(p?.documentos?.length ? [{ v: 'documentos', t: 'CPF e CNPJ' }] : [])] as { v: typeof por; t: string }[]);
+  const lados = $derived(p ? (['entrou', 'saiu'] as const).map((l) => ({ l, v: maiores((p[por]?.length ? p[por] : p.formas) ?? [], l), todo: p[l] })).filter((x) => x.v.length) : []);
   const cheias = $derived(p?.arquivos.filter((a) => a.linhas) ?? []);
   const vazias = $derived(lista(p?.arquivos.filter((a) => !a.linhas).map((a) => a.nome.toLowerCase()) ?? []));
   let cheio = $state('');
@@ -75,7 +76,7 @@
                   <div><dt>{p.sobra < 0 ? 'Faltou' : 'Sobrou'}</dt><dd class={{ falta: p.sobra < 0 }}>{reais(Math.abs(p.sobra))}</dd></div>
                 </dl>
                 {#if lados.length}
-                  <Segmento nome="Separar por" opcoes={[{ v: 'formas', t: 'Por forma' }, { v: 'categorias', t: 'Por categoria' }]} valor={por} onmuda={(v) => (por = v)} />
+                  <Segmento nome="Separar por" opcoes={separa} valor={p[por]?.length ? por : 'formas'} onmuda={(v) => (por = v)} />
                   <div class="lados">
                     {#each lados as x (x.l)}
                       <div><h4>{x.l === 'entrou' ? 'O que entrou' : 'O que saiu'}</h4><ul class={x.l}>

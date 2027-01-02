@@ -16,6 +16,8 @@
     acao?: string;
     nota: string;
     ok: string;
+    /** O que vai no papel, item por item, com a mesma frase. `trecho`: o que a consulta diz, quando não é igual. */
+    itens?: { chave: string; nome: string; frase: string; nota: string; total: string; trecho: string }[];
     /** O que falta para poder assinar, com o item que resolve. */
     faltas: { chave: string; texto: string }[];
     /** O remédio que ficou no jeito de tomar de outro. Separar é o único caminho: não há como manter. */
@@ -27,7 +29,7 @@
     semResposta?: boolean;
     /** Falta uma decisão que segura a assinatura, com o caminho dela em `ficha`. */
     espera?: boolean;
-    avisos: { id: string; chave: string; nome: string; texto: string; trava: boolean; geral?: boolean; /** Dose ou ritmo improvável: os números a digitar de novo, com a frase original ao lado. */ digita?: { pergunta: string; certo: number }[]; frase?: string }[];
+    avisos: { id: string; chave: string; nome: string; texto: string; trava: boolean; geral?: boolean; /** Dose ou ritmo improvável: os números a digitar de novo, com a frase original ao lado. */ digita?: { pergunta: string; certo: number }[] }[];
     fora: string[];
     /** Alergia que a pessoa contou e ninguém registrou. Avisa e leva a registrar; não trava, porque ela pode ter se enganado. */
     contada?: string | undefined;
@@ -43,7 +45,7 @@
     onassina: (pin: string, cientes: { id: string; justificativa?: string }[]) => Promise<void>;
     onpronto: () => void;
   }
-  const { titulo, sub, acao = 'Assinar', nota, ok, faltas, misturados = [], onsepara, ficha, semResposta = false, espera = false, avisos, fora, contada, oncontada, semLer, onler, vazia, de, onfecha, ontroca, onabre, onassina, onpronto }: Props = $props();
+  const { titulo, sub, acao = 'Assinar', nota, ok, itens = [], faltas, misturados = [], onsepara, ficha, semResposta = false, espera = false, avisos, fora, contada, oncontada, semLer, onler, vazia, de, onfecha, ontroca, onabre, onassina, onpronto }: Props = $props();
   let mantem = $state<Record<string, string>>({});
   let viu = $state<string[]>([]);
   const MINIMO = 10;
@@ -62,6 +64,9 @@
 <Pop capa="assina" {titulo} {sub} {de} tipo="centro" largura={480} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
+      {#if itens.length}<ol class="papel" aria-label="O que vai no papel">
+        {#each itens as x (x.chave)}<li><p class="linha"><b class="cresce">{x.nome}</b>{#if x.total}<span>{x.total}</span>{/if}</p>{#if x.frase}<p>{x.frase}</p>{/if}{#if x.nota}<p>{x.nota}</p>{/if}{#if x.trecho}<p class="no-texto"><small>Na consulta</small>{x.trecho}</p>{/if}</li>{/each}
+      </ol>{/if}
       {#each misturados as x (x.chave)}
         <section class="cx critico sobe" role="alert">
           <p class="linha"><Icone nome="alerta" /><span class="cresce"><b>{x.noNome ? `Há dois remédios no nome: ${x.nome} e ${x.outro}` : `${x.outro} está no jeito de tomar de ${x.nome}`}</b><br />Assim, o papel mistura os dois. Separe para cada um ter a sua dose.</span></p>
@@ -77,7 +82,7 @@
       {#if contada && !avisos.some((a) => a.geral && a.texto.includes(contada))}<button class="cx critico linha sobe" onclick={() => vai(fecha, () => oncontada?.(), '')}><Icone nome="alerta" /><span class="cresce"><b>Contou alergia a {contada}</b><br />Ainda não está na ficha. Confirme com a pessoa e registre.</span><b>Registrar</b></button>{/if}
       {#each avisos as a, i (a.id)}
         <section class={['cx sobe', a.trava ? 'critico' : 'atencao']} style:--i={i}>
-          <p class="linha"><Icone nome="alerta" /><span class="cresce"><b>{tituloDe(a, a.nome)}</b><br />{a.texto}{#if a.frase}<br /><span class="frase">Você escreveu: “{a.frase}”</span>{/if}</span></p>
+          <p class="linha"><Icone nome="alerta" /><span class="cresce"><b>{tituloDe(a, a.nome)}</b><br />{a.texto}</span></p>
           {#if a.trava}
             <button class="bt tinta todo" data-foco={i === 0 || undefined} onclick={() => vai(fecha, seReescreve(a) ? onabre : ontroca, a.chave)}>{seReescreve(a) ? 'Reescrever' : 'Trocar o remédio'}</button>
             {#if mantem[a.id] === undefined}
@@ -101,7 +106,7 @@
           {/if}
         </section>
       {:else}{#if !faltas.length && !misturados.length && !fora.length && !contada && !semLer && !semResposta && !espera}<p class="ok linha">{ok}</p>{/if}{/each}
-      {#if fora.length}<p class="cx atencao linha"><Icone nome="alerta" /><span class="cresce"><b>{fora.join(', ')}</b> {fora.length > 1 ? 'não estão' : 'não está'} no catálogo. Os avisos podem não reconhecer: confira a alergia você.</span></p>{/if}
+      {#if fora.length}<p class="cx atencao linha"><Icone nome="alerta" /><span class="cresce"><b>{fora.join(', ')}</b> {fora.length > 1 ? 'são nomes que não conheço' : 'é um nome que não conheço'}. Confira a alergia você.</span></p>{/if}
       <Pin {acao} {pronto} foco={pronto} onassina={async (pin) => {
         await onassina(pin, avisos.map((a) => ({ id: a.id, ...(a.trava && { justificativa: mantem[a.id]!.trim() }) })));
         fecha();
@@ -149,11 +154,30 @@
   .critico .solto:hover {
     background: rgb(180 35 42 / 0.08);
   }
-  .frase {
-    display: block;
-    margin-top: 4px;
-    color: var(--tinta);
+  .papel {
+    display: grid;
+    gap: 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--linha-forte);
+    border-radius: var(--r-g);
     overflow-wrap: anywhere;
+  }
+  .papel .linha {
+    align-items: baseline;
+    font-size: 15px;
+  }
+  .papel .linha span,
+  .no-texto {
+    color: var(--tinta-2);
+    font-size: 13px;
+  }
+  .no-texto {
+    margin-top: 4px;
+    padding-left: 10px;
+    border-left: 2px solid var(--linha-forte);
+  }
+  .no-texto small {
+    display: block;
   }
   textarea,
   .campo .entrada {

@@ -12,6 +12,10 @@ class Rota {
   #janela: Element | undefined;
   /** Quem tem o que guardar segura a saída. Recebe como seguir, para quando a pessoa disser que pode. */
   #porta: ((segue: () => void) => void) | undefined;
+  /** Sem internet, a próxima tela não viria: quem desenha a tela diz se a pessoa fica. Recebe para onde ela ia, e como ir assim mesmo. */
+  #guarda: ((para: string, vai: () => void) => boolean) | undefined;
+  /** A pessoa leu o aviso e quis voltar assim mesmo. */
+  #assim = false;
   /** O passo de volta ao lugar, que não é da pessoa. */
   #voltando = false;
 
@@ -40,6 +44,12 @@ class Rota {
       history.go(-n);
       return this.#pergunta(() => history.go(n));
     }
+    const assim = this.#assim;
+    this.#assim = false;
+    if (!assim && n && location.pathname !== this.caminho && this.#guarda?.(location.pathname, () => { this.#assim = true; history.go(n); })) {
+      this.#voltando = true;
+      return history.go(-n);
+    }
     this.#passo = passo;
     this.#le();
   }
@@ -47,6 +57,11 @@ class Rota {
   segura(porta: (segue: () => void) => void): () => void {
     this.#porta = porta;
     return () => void (this.#porta === porta && (this.#porta = undefined));
+  }
+  /** Devolve como soltar. */
+  guarda(f: (para: string, vai: () => void) => boolean): () => void {
+    this.#guarda = f;
+    return () => void (this.#guarda === f && (this.#guarda = undefined));
   }
   #pergunta(vai: () => void): void {
     this.#porta!(() => {
@@ -58,9 +73,10 @@ class Rota {
     this.caminho = location.pathname;
     this.busca = location.search;
   }
-  vai(para: string, troca = false): void {
+  vai(para: string, troca = false, assim = false): void {
     if (para === location.pathname + location.search) return;
-    if (this.#porta && para.split(/[?#]/)[0] !== location.pathname) return this.#pergunta(() => this.vai(para, troca));
+    if (this.#porta && para.split(/[?#]/)[0] !== location.pathname) return this.#pergunta(() => this.vai(para, troca, assim));
+    if (!assim && this.#guarda?.(para, () => this.vai(para, troca, true))) return;
     if (!troca) this.#passo++;
     history[troca ? 'replaceState' : 'pushState']({ passo: this.#passo }, '', para);
     this.#le();

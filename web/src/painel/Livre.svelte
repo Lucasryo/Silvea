@@ -21,8 +21,8 @@
    * O dia vazio de quem atende diz o próximo passo. Em Hoje, quem vem depois e Atender sem hora marcada, que é para outra pessoa. Em Atendimento, a busca já
    * vem aberta: a pessoa e a consulta, dois toques.
    */
-  interface Props { atendidos: number; busca: boolean; indo: string; onabre: (c: Compromisso, de: Origem) => void; onatende: (paciente: string, de: Origem) => void; onprocura: (de: Origem) => void; onnovo: (nome: string, de: Origem) => void }
-  const { atendidos, busca, indo, onabre, onatende, onprocura, onnovo }: Props = $props();
+  interface Props { atendidos: number; abertas?: number; busca: boolean; indo: string; onabre: (c: Compromisso, de: Origem) => void; onatende: (paciente: string, de: Origem) => void; onprocura: (de: Origem) => void; onnovo: (nome: string, de: Origem) => void }
+  const { atendidos, abertas = 0, busca, indo, onabre, onatende, onprocura, onnovo }: Props = $props();
   const meu = $derived(sessao.eu?.usuario.profissional_id);
   // A semana de hoje já está na memória. No sábado e no domingo, quem vem depois está na outra.
   const outra = $derived(somaDias(sessao.hoje, 7));
@@ -32,7 +32,7 @@
   const proximo = $derived(proximoDe(agenda.comps.values(), sessao.hoje, meu, sessao.fuso));
   const dele = $derived(proximo?.id);
   $effect(() => abre(dele));
-  const diz = $derived(dizLivre({ atendidos, proximo, hoje: sessao.hoje, fuso: sessao.fuso }));
+  const diz = $derived(dizLivre({ atendidos, abertas, proximo, hoje: sessao.hoje, fuso: sessao.fuso }));
   const cria = $derived(sessao.pode('EditarPaciente'));
 
   /** Na clínica sem horário nenhum, o cartão de cima já chama para os primeiros passos: aqui nada disputa com ele. */

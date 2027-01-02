@@ -74,4 +74,19 @@ it('com mudança por guardar, sair pergunta antes: pelo menu e por Voltar, e só
   solta();
   rota.vai('/hoje');
   expect(rota.caminho).toBe('/hoje');
+
+  // Sem internet, quem desenha a tela segura a pessoa: pelo toque e pelo voltar do navegador, com como ir assim mesmo.
+  rota.vai('/hoje');
+  rota.vai('/atendimento/a1');
+  let vai: (() => void) | undefined;
+  const livra = rota.guarda((_, f) => ((vai = f), true));
+  rota.vai('/receita');
+  expect([rota.caminho, location.pathname]).toEqual(['/atendimento/a1', '/atendimento/a1']);
+  vai!();
+  expect(rota.caminho).toBe('/receita');
+  anda(-1);
+  expect([rota.caminho, location.pathname]).toEqual(['/receita', '/receita']);
+  vai!();
+  expect([rota.caminho, location.pathname]).toEqual(['/atendimento/a1', '/atendimento/a1']);
+  livra();
 });

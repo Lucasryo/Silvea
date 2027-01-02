@@ -16,7 +16,7 @@
   import Caixinha from '../pecas/novas/Caixinha.svelte';
 
   /** O que ficou sem assinar. A pessoa confere a lista, tira o que não quer, e um PIN só assina cada papel. */
-  interface Papel { tipo: 'receita' | 'infusao' | 'documento'; id: Id; versao: number; titulo: string; dentro: string | null; quando: Instante; paciente: { id: Id; nome: string } }
+  interface Papel { tipo: 'receita' | 'infusao' | 'documento'; id: Id; versao: number; titulo: string; dentro: string | null; /** Na receita, cada item com a frase do papel. */ saem?: string[]; quando: Instante; paciente: { id: Id; nome: string } }
   interface Resposta { digital: boolean; aviso_certificado: string | null; itens: { id: Id; assinado: boolean; em_papel?: boolean; erro?: { codigo: string; mensagem: string } }[] }
   let itens = $state.raw<Papel[]>([]);
   let de = $state.raw<Origem | null>(null);
@@ -74,7 +74,8 @@
             {:else if r?.erro}<i class="ponto"></i>
             {:else if lote}<Caixinha nome="Assinar {x.titulo} de {x.paciente.nome}" sim={!fora.has(x.id)} onmuda={() => void (fora.has(x.id) ? fora.delete(x.id) : fora.add(x.id))} />{/if}
             <button class="nome" onclick={() => { sai(); abre(x); }}>
-              <b>{x.paciente.nome}</b><span class="corta">{x.titulo}{x.dentro ? `: ${x.dentro}` : ''}</span>
+              <b>{x.paciente.nome}</b><span class={{ corta: !x.saem?.length }}>{x.titulo}{x.dentro && !x.saem?.length ? `: ${x.dentro}` : ''}</span>
+              {#each x.saem ?? [] as s, n (n)}<span class="sai">{s}</span>{/each}
               {#if r?.erro}<small class="ruim">{r.erro.mensagem}</small>{:else if r?.em_papel}<small class="ruim">Falta imprimir e assinar à mão. A farmácia só aceita no papel.</small>{/if}
             </button>
             <time datetime={x.quando}>{alta(diaFalado(partes(x.quando, sessao.fuso).dia, sessao.hoje))}</time>
@@ -152,6 +153,11 @@
   }
   .nome span {
     color: var(--tinta-2);
+  }
+  .nome .sai {
+    color: var(--tinta);
+    font-size: 13px;
+    overflow-wrap: anywhere;
   }
   .ruim {
     color: var(--critico);

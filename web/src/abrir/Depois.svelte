@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { enderecoDe, telefoneBonito, type Endereco } from './dados';
+  import { enderecoDe, quisDizer, telefoneBonito, type Endereco } from './dados';
   import type { Escrito } from './guarda';
 
   /** O que se escreve depois das três perguntas: a clínica, o acesso e, na fila, o contato. Desce enquanto a pessoa responde a primeira. */
@@ -25,6 +25,7 @@
   }
   let { onde, f = $bindable(), jeito, nome, end, conferindo, trocaEnd = $bindable(), meu = $bindable(), senha = $bindable(), aceito = $bindable(), erro, falta, oPlano, confere, onler }: Props = $props();
   let ve = $state(false);
+  const quis = $derived(quisDizer(f.email));
   function endereco(e: Event & { currentTarget: HTMLInputElement }): void {
     const v = e.currentTarget.value.toLowerCase().normalize('NFD').replace(/[^a-z0-9-]/g, '');
     e.currentTarget.value = f.slug = v;
@@ -33,6 +34,7 @@
   }
 </script>
 
+{#snippet zap(i: number, para = '')}<label class="campo sobe" style:--i={i}><span>WhatsApp, com DDD</span><input class="entrada" type="tel" inputmode="tel" autocomplete="tel-national" value={f.telefone} oninput={(e) => { f.telefone = telefoneBonito(e.currentTarget.value); e.currentTarget.value = f.telefone; }} />{#if para}<span class="diz">{para}</span>{/if}</label>{/snippet}
 {#if onde === 'clinica'}
   {@render oPlano(1)}
   <label class="campo sobe" style:--i="2"><span>Seu nome</span><input class="entrada" data-foco maxlength="120" autocomplete="name" bind:value={f.pessoa} oninput={() => { if (!f.nome.trim()) confere(); }} /></label>
@@ -59,17 +61,19 @@
   </div>
 {:else if onde === 'acesso'}
   <label class="campo sobe" style:--i="1"><span>E-mail</span><input class="entrada" data-foco type="email" maxlength="200" autocomplete="username" autocapitalize="none" spellcheck="false" bind:value={f.email} /><span class="diz">Confira letra por letra. É por ele que você entra, e é nele que chega o endereço da clínica.</span></label>
-  <div class="campo sobe" style:--i="2">
+  {#if quis}<p class="diz quis surge" role="status">Quis dizer <button type="button" class="trecho" onclick={() => (f.email = quis)}>{quis}</button>?</p>{/if}
+  {@render zap(2, 'Só para uma pessoa da Silvea ajudar você a começar. Sem propaganda.')}
+  <div class="campo sobe" style:--i="3">
     <div class="linha larga"><label class="rotulo" for="senha">Senha</label><button type="button" class="ve" aria-pressed={ve} onclick={() => (ve = !ve)}>{ve ? 'Esconder' : 'Mostrar'}</button></div>
     <input id="senha" class="entrada" type={ve ? 'text' : 'password'} maxlength="200" autocomplete="new-password" aria-describedby="diz-senha" bind:value={senha} />
     <span id="diz-senha" class="diz" role="status">{senha ? falta(senha, f.email.trim(), [f.pessoa, nome]) || 'Serve.' : 'Pelo menos 10 letras. Uma frase curta é fácil de lembrar.'}</span>
   </div>
-  {@render oPlano(3, true)}
-  <div class="aceite sobe" style:--i="4"><input id="aceito" type="checkbox" bind:checked={aceito} /><label for="aceito">Li e aceito os termos em nome da clínica.</label><button type="button" class="trecho" onclick={onler}>Ler os termos</button></div>
+  {@render oPlano(4, true)}
+  <div class="aceite sobe" style:--i="5"><input id="aceito" type="checkbox" bind:checked={aceito} /><label for="aceito">Li e aceito os termos em nome da clínica.</label><button type="button" class="trecho" onclick={onler}>Ler os termos</button></div>
 {:else}
   <label class="campo sobe" style:--i="1"><span>Seu nome</span><input class="entrada" data-foco maxlength="120" autocomplete="name" bind:value={f.pessoa} /></label>
   <label class="campo sobe" style:--i="2"><span>Nome da clínica</span><input class="entrada" maxlength="80" autocomplete="organization" bind:value={f.nome} /></label>
-  <label class="campo sobe" style:--i="3"><span>WhatsApp, com DDD</span><input class="entrada" type="tel" inputmode="tel" autocomplete="tel-national" value={f.telefone} oninput={(e) => { f.telefone = telefoneBonito(e.currentTarget.value); e.currentTarget.value = f.telefone; }} /></label>
+  {@render zap(3)}
   {@render oPlano(4)}
 {/if}
 
@@ -91,6 +95,10 @@
     color: var(--tinta-2);
     font-size: 13px;
     font-weight: 400;
+  }
+  .quis {
+    margin-top: -8px;
+    color: var(--atencao);
   }
   .diz.ruim {
     color: var(--critico);

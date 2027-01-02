@@ -11,6 +11,7 @@
   import { plural } from '../nucleo/texto';
   import type { Dia, Id } from '../nucleo/tipos';
   import PorGuardar from './PorGuardar.svelte';
+  import { faltaValor } from './comeca';
   import { corpoFicha, motivo } from './regra';
   import type { Ficha, Retencao, ServicoDele } from './tipos';
 
@@ -27,7 +28,7 @@
   const texto = (n: number | null): string => (n === null ? '' : String(n));
   const doImposto = (r: Retencao): { nome: string; por: string } => ({ nome: r.nome, por: cento(r.por).replace('%', '') });
   const deF = (x: Ficha): { prazos: Record<Prazo, string>; entrega: string; uteis: boolean; passa: boolean; retencoes: { nome: string; por: string }[] } => ({ retencoes: x.retencoes.map(doImposto), prazos: Object.fromEntries(TODOS.map((k) => [k, texto(x[k])])) as Record<Prazo, string>, entrega: texto(x.dia_entrega), uteis: x.dias_uteis, passa: x.cai_no_util });
-  const doServico = (s: ServicoDele): { senha: boolean; papel: string; codigo: string; preco: number | null; tabela: string; guia: string } => ({ tabela: s.tabela_tiss ?? '', guia: s.guia ?? '', senha: s.pede_senha, papel: s.papel ?? '', codigo: s.codigo ?? '', preco: s.preco });
+  const doServico = (s: ServicoDele): { senha: boolean; papel: string; codigo: string; preco: number | null; tabela: string; guia: string } => ({ tabela: s.tabela_tiss ?? '', guia: s.guia ?? '', senha: s.pede_senha, papel: s.papel ?? '', codigo: s.codigo ?? '', preco: s.preco || null });
   // svelte-ignore state_referenced_locally
   let c = $state(deF(f));
   // svelte-ignore state_referenced_locally
@@ -44,7 +45,7 @@
   const IMPOSTOS = ['IRRF', 'PIS', 'Cofins', 'CSLL', 'ISS'];
   const mudaPrazo = $derived(JSON.stringify({ ...c, retencoes: 0 }) !== JSON.stringify({ ...deF(f), retencoes: 0 }));
   const mudaPede = $derived(f.servicos.filter((x) => { const y = s[x.procedimento_id]; return y && (y.senha !== x.pede_senha || y.papel.trim() !== (x.papel ?? '') || y.codigo.trim() !== (x.codigo ?? '') || y.tabela !== (x.tabela_tiss ?? '') || y.guia !== (x.guia ?? '')); }));
-  const mudaPreco = $derived(f.servicos.filter((x) => s[x.procedimento_id] && s[x.procedimento_id]!.preco !== x.preco));
+  const mudaPreco = $derived(f.servicos.filter((x) => s[x.procedimento_id] && s[x.procedimento_id]!.preco !== (x.preco || null)));
   const mudou = $derived(mudaPrazo || mudaImposto || mudaPede.length > 0 || mudaPreco.length > 0);
   $effect(() => void (sujo = mudou));
   const diz = $derived([mudaPrazo && 'prazos', mudaImposto && 'imposto retido', mudaPede.length && `o que ${plural(mudaPede.length, 'serviço pede', 'serviços pedem')}`, mudaPreco.length && plural(mudaPreco.length, 'preço', 'preços')].filter(Boolean).join(', '));
@@ -65,7 +66,7 @@
     const b = `/convenios/${f.id}`;
     // O que cada passo guarda deixa de ser mudança: se um falhar, os outros já valem e só ele fica na barra.
     const pedem = mudaPede.map((x) => ({ procedimento_id: x.procedimento_id, pede_senha: s[x.procedimento_id]!.senha, papel: s[x.procedimento_id]!.papel.trim() || null, codigo: s[x.procedimento_id]!.codigo.trim() || null, tabela_tiss: s[x.procedimento_id]!.tabela || null, guia: s[x.procedimento_id]!.guia || null }));
-    const precos = mudaPreco.map((x) => ({ procedimento_id: x.procedimento_id, preco: s[x.procedimento_id]!.preco }));
+    const precos = mudaPreco.map((x) => ({ procedimento_id: x.procedimento_id, preco: s[x.procedimento_id]!.preco ?? 0 }));
     let acertou = 0;
     try {
       if (mudaPrazo || mudaImposto) onmudou(await pede<Ficha>('PUT', `${b}/ficha`, corpoFicha(f, { ...Object.fromEntries(TODOS.map((k) => [k, numero(c.prazos[k])])), dia_entrega: numero(c.entrega), dias_uteis: c.uteis, cai_no_util: c.passa, retencoes: impostos.map((r) => ({ nome: r.nome.trim(), por: leCento(r.por)! })) })));
@@ -75,7 +76,7 @@
         acertou = x.mudaram ?? 0;
         onmudou(x);
         // Preço que só vale mais adiante não é o de hoje: o campo volta ao que vale agora.
-        for (const y of x.servicos) if (s[y.procedimento_id]) s[y.procedimento_id]!.preco = y.preco;
+        for (const y of x.servicos) if (s[y.procedimento_id]) s[y.procedimento_id]!.preco = y.preco || null;
       }
       avisos.mostra(acertou ? `Regras guardadas, e ${plural(acertou, 'atendimento acertado', 'atendimentos acertados')}` : precos.length && desde > sessao.hoje ? `Regras guardadas. O preço vale a partir de ${diaCurto(desde)}` : 'Regras guardadas. Já valem para quem marcar');
       desde = sessao.hoje;
@@ -92,7 +93,7 @@
   let naGuia = $state(rota.parametros.has('guia'));
   const TIPOS: [string, string][] = [['', 'Pelo nome do serviço'], ['consulta', 'Guia de consulta'], ['23', 'Guia de serviço, exame'], ['02', 'Guia de serviço, pequena cirurgia'], ['13', 'Guia de serviço, pequeno atendimento'], ['03', 'Guia de serviço, outras terapias'], ['04', 'Guia de serviço, consulta'], ['01', 'Guia de serviço, remoção']];
   const TABELAS: [string, string][] = [['', '22, TUSS'], ['00', '00, própria da operadora'], ['18', '18, diárias e taxas'], ['19', '19, materiais'], ['20', '20, medicamentos']];
-  const preco = (x: ServicoDele): string => [x.preco === null ? '' : `Desde ${diaCheio(x.desde!)}. Tabela ${reais(x.tabela)}`, x.depois_em ? `Em ${diaCurto(x.depois_em)} passa a ${x.depois === null ? 'tabela' : reais(x.depois)}` : ''].filter(Boolean).join('. ');
+  const preco = (x: ServicoDele): string => [!x.preco ? '' : `Desde ${diaCheio(x.desde!)}. Tabela ${reais(x.tabela)}`, x.depois_em ? `Em ${diaCurto(x.depois_em)} passa a ${x.depois === null ? 'tabela' : x.depois ? reais(x.depois) : 'sem valor'}` : ''].filter(Boolean).join('. ');
 </script>
 
 <PorGuardar sujo={mudou && pode} {guarda} oque={diz} />
@@ -130,11 +131,11 @@
             <label class="sim senha"><input type="checkbox" bind:checked={y.senha} /><span>{y.senha ? 'Pede' : 'Não pede'}</span></label>
             <input class="entrada papel" maxlength="200" autocomplete="off" placeholder={pode ? 'Nenhum papel' : ''} aria-label="Papel que vai junto com {x.nome}" bind:value={y.papel} />
             <input class="entrada codigo" maxlength="40" autocomplete="off" placeholder={pode ? 'Sem código' : ''} aria-label="Código de {x.nome} neste convênio" bind:value={y.codigo} />
-            <span class="quanto">{#if pode}<CampoReais escondido vazio={noCampo(x.tabela)} rotulo="Quanto {f.nome} paga por {x.nome}" valor={y.preco} onmuda={(v) => (y.preco = v)} />{:else}<b>{reais(x.preco ?? x.tabela)}</b>{/if}</span>
+            <span class="quanto">{#if pode}<CampoReais escondido vazio={faltaValor(x) ? 'falta' : noCampo(x.tabela)} rotulo="Quanto {f.nome} paga por {x.nome}" valor={y.preco} onmuda={(v) => (y.preco = v)} />{:else}<b>{faltaValor(x) ? 'Falta' : reais(x.preco ?? x.tabela)}</b>{/if}</span>
           </fieldset>{/if}
         {/each}
       </div>
-      {#if pode}<p class="miudo pe">Preço vazio vale o da tabela da clínica, em cinza.</p>{/if}
+      {#if pode}<p class="miudo pe">Onde está escrito falta, a guia avisa que falta o valor, sem usar o preço do particular. Em cinza, ele paga o da tabela da clínica.</p>{/if}
       <button type="button" class="bt abre-guia" aria-expanded={naGuia} onclick={() => (naGuia = !naGuia)}>{naGuia ? 'Fechar a parte da guia' : 'Como cada serviço sai na guia'}</button>
       {#if naGuia}
         <ul class="na-guia sobe">{#each f.servicos as x (x.procedimento_id)}{const y = $derived(s[x.procedimento_id])}{#if y}

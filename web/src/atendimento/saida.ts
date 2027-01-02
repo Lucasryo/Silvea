@@ -1,8 +1,11 @@
 import { ErroApi, le, pede } from '../nucleo/api';
 import { alta } from '../nucleo/tempo';
 import type { Atendimento, AvisoReceita, Documento, Id, Receita } from '../nucleo/tipos';
-import { comoTomar, faltaDe, folhasProntas } from '../receita/leitura';
-import { doisNoNome, outroDentro, prontos } from '../receita/separa';
+import { folhasProntas } from '../receita/folhas';
+import { fraseDe, limpo, mesmaFrase, type Agora } from '../receita/frase';
+import type { Solto } from '../receita/doTexto.svelte';
+import { doisNoNome, outroDentro } from '../receita/outro';
+import { prontos } from '../receita/separa';
 import { papeisDeHoje } from './documento';
 
 /** O que foi começado nesta consulta e pode sair no mesmo PIN que a encerra. */
@@ -22,18 +25,18 @@ export interface Papel {
 }
 export function daReceita(r: Receita): Papel {
   const prende = r.itens.map((i, n) => {
-    const o = r.cuidado ? null : outroDentro({ nome: i.nome, instrucao: comoTomar(i) });
+    const o = r.cuidado ? null : outroDentro({ nome: i.nome, instrucao: fraseDe(i) });
     const d = r.cuidado || i.medicamento_id ? null : doisNoNome(i.nome);
-    const falta = r.cuidado ? (i.instrucao.trim() ? '' : 'dizer como fazer') : faltaDe({ ...i, falta_tipo: Boolean(r.falta_tipo?.includes(n)) });
-    return d ? `Há dois remédios no nome de um item: ${d.um} e ${d.outro}` : o ? `${alta(o.nome)} está no jeito de tomar de ${i.nome}` : falta ? `${i.nome}: falta ${falta}` : '';
+    const falta = r.cuidado ? (i.instrucao.trim() ? '' : 'falta dizer como fazer') : r.faltas?.find((x) => x.item === n)?.texto;
+    return d ? `Há dois remédios no nome de um item: ${d.um} e ${d.outro}` : o ? `${alta(o.nome)} está no jeito de tomar de ${i.nome}` : falta ? `${i.nome}: ${falta}` : '';
   }).find(Boolean);
   return {
     tipo: 'receita', id: r.id, versao: r.versao, titulo: r.cuidado ? 'Prescrição' : 'Receita',
-    linhas: r.itens.map((i) => [i.nome, comoTomar(i)].filter(Boolean).join(', ')),
+    linhas: r.itens.map((i) => [i.nome, fraseDe(i)].filter(Boolean).join(', ')),
     // Dose ou ritmo improvável se confirma na folha, digitando o número de novo, com a frase ao lado.
     prende: prende ?? r.avisos.find((a) => a.trava)?.texto ?? (r.avisos.some((a) => a.id.startsWith('dose:')) ? 'Confira a dose na folha da receita' : ''),
     avisos: r.avisos.filter((a) => !a.trava),
-    fora: r.cuidado ? [] : r.itens.filter((i) => !i.medicamento_id).map((i) => i.nome),
+    fora: (r.desconhecidos ?? []).filter((n) => !r.avisos.some((a) => a.item === n && a.tipo === 'alergia')).flatMap((n) => r.itens[n]?.nome ?? []),
   };
 }
 export const doDocumento = (d: Documento): Papel => ({
@@ -53,6 +56,25 @@ export async function papeisDaConsulta(a: Pick<Atendimento, 'id' | 'paciente' | 
     ...documentos.filter((x) => x.atendimento_id === a.id && x.situacao === 'rascunho' && x.profissional?.id === a.profissional.id).map(doDocumento),
   ];
 }
+
+/**
+ * O texto mudou depois que o remédio foi para a receita, e a pessoa disse qual vale. `texto`: entra o item de agora, ou sai
+ * o que ele não manda mais tomar. `receita`: fica o que está, preso à frase de agora.
+ */
+export async function resolveSolto(s: Solto, agora: Agora | null, vale: 'texto' | 'receita'): Promise<void> {
+  const r = await le<Receita>(`/receitas/${s.receita}`);
+  const novo = vale === 'texto' && agora ? await (await import('../receita/cria')).itemDito({ ...agora, nome: alta(agora.nome) }) : null;
+  const itens = r.itens.flatMap((i, n) => {
+    if (n !== s.item || i.nome !== s.nome) return [limpo(i)];
+    if (vale === 'texto') return novo ? [novo] : [];
+    const { trecho: _t, ...x } = limpo(i);
+    return [agora ? { ...x, trecho: agora.trecho } : x];
+  });
+  if (itens.length) await pede('PUT', `/receitas/${r.id}`, { versao: r.versao, itens });
+  else await pede('DELETE', `/receitas/${r.id}`, undefined, { repete: true });
+}
+/** Os que só mudaram em volta se prendem sozinhos. Os outros, a pessoa escolhe. */
+export const soEmVolta = (s: Solto, agora: Agora | null): boolean => Boolean(s.situacao === 'rascunho' && agora && mesmaFrase({ nome: s.nome, instrucao: s.era, jeito: 'texto' }, agora));
 
 interface Saiu { id: Id; assinado: boolean; erro?: { codigo: string; mensagem: string } }
 const JA_FOI = ['assinada', 'emitido'];

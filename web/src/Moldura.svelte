@@ -6,6 +6,8 @@
   import { comeca } from './atendimento/comeca.svelte';
   import { segueAgenda } from './agenda/segue.svelte';
   import { vagas } from './agenda/vagas.svelte';
+  import { fica } from './nucleo/fica';
+  import { avisos } from './nucleo/avisos.svelte';
   import { liga, rota } from './nucleo/rota.svelte';
   import { ajuda } from './nucleo/ajuda.svelte';
   import { app } from './nucleo/app.svelte';
@@ -31,7 +33,7 @@
   import Rosto from './pecas/Rosto.svelte';
   import Vazio from './pecas/Vazio.svelte';
 
-  const { telas, atual, eu, clinica }: { telas: Tela[]; atual: Tela | undefined; eu: Eu; clinica: Clinica } = $props();
+  const { telas, atual, barrada, eu, clinica }: { telas: Tela[]; atual: Tela | undefined; /** A tela do endereço, quando esta pessoa não a alcança. */ barrada?: Tela | undefined; eu: Eu; clinica: Clinica } = $props();
 
   let Atual = $state.raw<Component | null>(null);
   let raiz = $state('');
@@ -49,10 +51,20 @@
         if (c) Casa = c.default;
         Atual = m.default;
         raiz = t.raiz;
+        vistas.add(t.raiz);
       },
       () => (falhou = t === atual),
     );
   });
+  /** As telas que este aparelho já tem, e as partes da consulta que já abriram nela. */
+  const vistas = new Set<string>();
+  $effect(() => void (navigator.onLine && vistas.add(rota.caminho)));
+  $effect(() => rota.guarda((para, vai) => {
+    const de = rota.caminho;
+    if (!fica({ de, para, naRede: navigator.onLine, visto: (x) => vistas.has(x) })) return false;
+    avisos.ruim(de.startsWith('/atendimento/') ? 'Sem internet. O seu texto continua aqui: a outra parte abre quando ela voltar.' : 'Sem internet. Esta tela abre quando ela voltar.', vai, 'Ir assim mesmo');
+    return true;
+  }));
   segueAgenda();
   // O dono do bicho e a sessão contada só interessam a quem tem o módulo: o pedaço nem baixa nas outras clínicas.
   $effect(() => {
@@ -89,7 +101,7 @@
     ...(sessao.pode('EditarPaciente') ? [{ nome: `Nova ficha de ${pal.um}`, onde: 'pacientes', busca: 'cadastrar novo paciente animal cliente pessoa cadastro', faz: () => abre('ficha') }] : []),
     ...(sessao.pode('Prescrever') && sessao.sistema.receita ? [{ nome: 'Nova receita', onde: 'atendimento', busca: 'prescrever remedio medicamento renovar repetir', faz: () => { pedidos.receita = null; rota.vai('/receita'); } }] : []),
     ...(sessao.pode('Prescrever') && sessao.sistema.cuidado ? [{ nome: 'Nova prescrição', onde: 'atendimento', faz: () => rota.vai('/prescricao') }] : []),
-    ...(sessao.pode('EditarAgenda') ? [{ nome: 'Fechar o dia', onde: 'agenda', busca: 'caixa fechamento encerrar conferir', faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
+    ...(sessao.pode('EditarAgenda') || sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro') ? [{ nome: 'Fechar o dia', onde: 'agenda', busca: 'caixa fechamento encerrar conferir', faz: () => { pedidos.fecha = true; rota.vai('/'); } }] : []),
     ...(sessao.pode('VerAgenda') ? [{ nome: 'Imprimir a agenda', onde: 'agenda', busca: 'impressora lista papel', faz: () => abre('agenda') }] : []),
     ...(sessao.pode('VerFichaPaciente') ? [{ nome: 'Imprimir fichas em branco', onde: 'pacientes', faz: () => abre('fichas') }] : []),
   ]);
@@ -170,7 +182,7 @@
   <Lateral {lugares} {assistente} {atual} {eu} {clinica} {acoes} {conta} onperfil={(e) => abre('perfil', e)} />
 
   <header class="cabeca sem-papel">
-    <p class="onde">{#if mae}<a class="dedo" href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" />{/if}{#if lugar && atual}<button class="irmas" aria-haspopup="dialog" aria-label="{atual.nome}, ver as outras de {lugar.nome}" onclick={(e) => abre('lugar', e)}><b>{atual.nome}</b><Icone nome="baixo" /></button>{:else}<b>{atual?.nome ?? ''}</b>{/if}</p>
+    <p class="onde">{#if mae}<a class="dedo" href="/{mae.raiz}" {@attach liga}>{mae.nome}</a><Icone nome="dir" />{/if}{#if lugar && atual}<button class="irmas" aria-haspopup="dialog" aria-label="{atual.nome}, ver as outras de {lugar.nome}" onclick={(e) => abre('lugar', e)}><b>{atual.nome}</b><Icone nome="baixo" /></button>{:else}<b>{atual?.nome ?? barrada?.nome ?? ''}</b>{/if}</p>
     {#if busca}<button class="busca" onclick={(e) => abre('busca', e)}><Icone nome="busca" /><span class="cresce">Buscar ou fazer</span><kbd>Ctrl K</kbd></button>{/if}
     {#if vagas.itens.length}<button class="bt surge vagas" data-vagas title="Horários que abriram e ninguém preencheu ainda" onclick={(e) => (vagas.pop = { id: null, de: origemDe(e) })}>{vagas.itens.length === 1 ? 'Vaga' : 'Vagas'}<b class="n">{vagas.itens.length}</b></button>{/if}
     <button class="bt solto so voltar" aria-label="Desfazer" title="Desfazer: tudo que foi feito, com volta. Ctrl Z desfaz o último passo" onclick={(e) => (passos.historia = { de: origemDe(e) })}><Icone nome="volta" /></button>
@@ -187,7 +199,10 @@
     {#if doPlano}{#await import('./ligacoes/RecadoDoPlano.svelte') then { default: RecadoDoPlano }}<RecadoDoPlano />{/await}{/if}
     {#if longeDaConsulta && !clinica.suspensa && sessao.pode('ConfigurarModulos')}{#await import('./ligacoes/TermosNovos.svelte') then { default: TermosNovos }}<TermosNovos />{:catch}{''}{/await}{/if}
     {#if clinica.suspensa}<p class="so-leitura sem-papel" role="status"><span class="cresce">A clínica está só para leitura. Nada se perdeu: dá para ler, imprimir e baixar.</span>{#if longeDaConsulta && eu.assinatura?.situacao !== 'ativa'}<button class="bt" onclick={() => rota.vai('/meu-plano')}>{naoPagou ? 'Resolver o pagamento' : 'Ver o plano'}</button>{/if}</p>{/if}
-    {#if falhou}
+    {#if barrada}
+      {const cuida = $derived(sessao.pode('ConfigurarModulos'))}
+      <Vazio titulo="{barrada.nome} não está aberta para você" texto={cuida ? 'O recurso está desligado nesta clínica, ou o seu acesso não inclui esta tela.' : 'O seu acesso não inclui esta tela, ou a clínica não usa este recurso. Quem cuida dos acessos pode mudar isso em Equipe.'}><button class="bt tinta" onclick={() => rota.vai('/', true)}>Ir para {telas[0]?.nome ?? 'o começo'}</button>{#if cuida}<button class="bt" onclick={() => rota.vai('/modulos')}>Ver os recursos</button>{/if}</Vazio>
+    {:else if falhou}
       <Vazio titulo="A tela não abriu" texto="Pode ser a internet."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button><button class="bt" onclick={(e) => ajuda.abre({ assunto: `A tela ${atual?.nome ?? ''} não abre`, de: origemDe(e) })}>Pedir ajuda</button></Vazio>
     {:else if Casa && daCasa(atual)}<Casa {telas} atual={atual!.raiz}>{#if Atual && raiz === atual!.raiz}{#key raiz}<Atual />{/key}{/if}</Casa>
     {:else if Atual && raiz === atual?.raiz}{#key raiz}<Atual />{/key}{/if}

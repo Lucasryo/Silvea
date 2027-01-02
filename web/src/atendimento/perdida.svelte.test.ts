@@ -39,5 +39,6 @@ it('a folha guarda se a evolução saiu com o certificado, ou por que ficou para
     await f.encerra('2468');
     expect(f.caneta).toEqual({ digital, aviso: aviso_certificado });
   }
-  for (const a of ['certificado_vencido', 'certificado_travado', 'papel_nao_saiu', 'outro_dia']) expect(porQueNaoAssinou(a)).toContain('imprima e assine');
+  for (const a of ['certificado_vencido', 'certificado_travado', 'papel_nao_saiu', 'nuvem_no_papel', 'outro_dia']) expect(porQueNaoAssinou(a)).toContain('imprima e assine');
+  expect(porQueNaoAssinou('nuvem_no_papel')).toContain('Você escolheu assinar no papel');
 });

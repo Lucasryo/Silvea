@@ -63,7 +63,7 @@
         {:else}
           <div class="gestos">
             {#if v.botao}<button class="bt tinta" onclick={faz}>{v.botao}</button>{/if}
-            {#if !v.fica}<button class="bt solto" onclick={() => comeco.vi(v.id)}>{v.botao ? 'Agora não' : 'Entendi'}</button>{/if}
+            {#if !v.fica}<button class="bt solto" onclick={() => { const i = v.ideia; comeco.vi(v.id); if (i) comeco.vi(i); }}>{v.botao ? 'Agora não' : 'Entendi'}</button>{/if}
             <button class="bt solto fala" onclick={(e) => ajuda.abre({ assunto: 'Primeiros dias', texto: `Em Hoje aparece "${v.t || TITULO[v.marco!.dia]}" e `, de: origemDe(e) })}>Falar com a Silvea</button>
           </div>
         {/if}

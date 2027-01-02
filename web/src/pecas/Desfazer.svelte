@@ -20,13 +20,16 @@
     naoVolta?: string;
     pede?: 'nada' | 'motivo' | 'pin' | undefined;
     acao?: string;
+    /** O motivo que a tela já sabe. Vem escrito, e a pessoa pode trocar. */
+    porque?: string;
     de?: Origem | undefined;
     onfaz: (o: { motivo: string; pin: string }) => Promise<void>;
     onfecha: () => void;
   }
-  const { titulo, sub = '', volta, rotulo = 'O que volta', junto = [], fica = [], naoVolta = '', pede = 'nada', acao = 'Desfazer', de, onfaz, onfecha }: Props = $props();
+  const { titulo, sub = '', volta, rotulo = 'O que volta', junto = [], fica = [], naoVolta = '', pede = 'nada', acao = 'Desfazer', porque = '', de, onfaz, onfecha }: Props = $props();
   // O servidor pede de 5 a 200 letras.
-  let motivo = $state('');
+  // svelte-ignore state_referenced_locally
+  let motivo = $state(porque);
   let indo = $state(false);
   let erro = $state('');
   const pronto = $derived(pede === 'nada' || motivo.trim().length > 4);
@@ -61,9 +64,9 @@
         {@render lista(rotulo, volta, 'volta', 0)}
         {@render lista('Vai junto', junto, 'junto', 1)}
         {@render lista('O que fica', fica, 'fica', 2)}
-        {#if pede !== 'nada'}<label class="campo"><span>Por quê?</span><input class="entrada" maxlength="200" data-foco bind:value={motivo} /></label>{/if}
+        {#if pede !== 'nada'}<label class="campo"><span>Por quê?</span><input class="entrada" maxlength="200" data-foco={!porque || undefined} bind:value={motivo} /></label>{/if}
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-        {#if pede === 'pin'}<Pin {acao} {pronto} onassina={async (pin) => { await onfaz({ motivo: motivo.trim(), pin }); fecha(); }} />
+        {#if pede === 'pin'}<Pin {acao} {pronto} foco={Boolean(porque)} onassina={async (pin) => { await onfaz({ motivo: motivo.trim(), pin }); fecha(); }} />
         {:else}<button class="bt tinta todo" data-foco={pede === 'nada' || undefined} disabled={!pronto || indo} onclick={() => faz(fecha)}>{acao}</button>{/if}
       {/if}
       <button class="bt solto todo" onclick={fecha}>Deixar como está</button>

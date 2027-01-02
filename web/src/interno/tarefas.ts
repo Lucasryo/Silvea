@@ -3,13 +3,17 @@ import { pede, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
 import { uuid7 } from '../nucleo/id';
 import { sessao } from '../nucleo/sessao.svelte';
-import { diaFalado, horaDe, partes } from '../nucleo/tempo';
+import { diaCurto, diaDaSemana, horaDe, partes, SEMANA, somaDias } from '../nucleo/tempo';
 import type { Cargo, Id } from '../nucleo/tipos';
 import { anotado } from './anota';
 
 export { CARGOS } from '../modulos/regra';
-/** "hoje, 15:00" ou "amanhã, 08:00". */
-export const quandoVence = (prazo: string): string => `${diaFalado(partes(prazo, sessao.fuso).dia, sessao.hoje).toLowerCase()}, ${horaDe(prazo, sessao.fuso)}`;
+/** "hoje, 15:00" ou "terça, 05/01, 08:00": a data vai junto do nome do dia, para conferir sem fazer conta. */
+export const quandoVence = (prazo: string): string => {
+  const { dia } = partes(prazo, sessao.fuso);
+  const nome = dia === sessao.hoje ? 'hoje' : `${dia === somaDias(sessao.hoje, 1) ? 'amanhã, ' : ''}${SEMANA[diaDaSemana(dia)]}, ${diaCurto(dia)}`;
+  return `${nome}, ${horaDe(prazo, sessao.fuso)}`;
+};
 export const lida = (texto: string): ReturnType<typeof anotado> => anotado(texto, sessao.hoje, sessao.minuto, sessao.fuso);
 
 export interface NovaTarefa { texto: string; prazo?: string | null; para?: Id | undefined; para_cargo?: Cargo | undefined; paciente_id?: Id | undefined; recado_id?: Id | undefined }

@@ -5,6 +5,7 @@
   import Semana from '../config/Semana.svelte';
   import Lista from '../salas/Lista.svelte';
   import { Catalogo } from '../salas/catalogo.svelte';
+  import { mudaPreco } from '../salas/guarda';
   import { recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { passos } from '../desfazer/passos.svelte';
@@ -55,19 +56,22 @@
   let muda3 = $state(false);
   let tres = $state<AsTres>({ com: null, recebe: null, vem: null });
   const pergunta = $derived(muda3 || Boolean(comeco.v && !comeco.v.respondido && !casa.marcado));
-  async function responde(): Promise<void> {
+  async function responde(volta?: Etapa): Promise<void> {
     try {
       await comeco.responde(tres);
       base = { ...base, respostas: { ...tres } };
       muda3 = false;
+      // Quem só mudou de ideia no meio de um passo segue dali, e não volta ao que deixou em branco.
+      if (volta) return vai(ETAPAS.find((e) => e.v === volta)?.v ?? falta);
       vai(proxima(casa));
     } catch (e) {
       avisos.ruim(recado(e));
     }
   }
   async function semConvenio(): Promise<void> {
+    const depois = ETAPAS[n + 1]?.v;
     tres = { ...casa.respostas!, recebe: 'particular' };
-    await responde();
+    await responde(depois);
   }
   const pedida = $derived(ETAPAS.find((e) => e.v === rota.pedacos[1])?.v);
   /** A ficha de quem está na tela, na agenda. */
@@ -156,7 +160,7 @@
 {:else}
   <div class="pagina casa">
     {#if pergunta}
-      <section class="tres" aria-labelledby="passo"><div class="surge"><h2 id="passo">{muda3 ? 'O que mudou?' : 'Como é o seu dia?'}</h2><p class="apoio ajuda">{muda3 ? 'Toque na parte que mudou. O que já está pronto fica como está.' : 'Três toques, e o primeiro dia se monta com o que é seu.'}</p><Respostas r={tres} jeito={pal.sozinho ? 'sozinho' : 'equipe'} h="h3" onmuda={(r) => { tres = r; if (muda3) void responde(); }} onpronto={() => { if (!muda3) void responde(); }} />{#if muda3}<button class="bt solto" onclick={() => (muda3 = false)}>Voltar aos passos</button>{/if}</div></section>
+      <section class="tres" aria-labelledby="passo"><div class="surge"><h2 id="passo">{muda3 ? 'O que mudou?' : 'Como é o seu dia?'}</h2><p class="apoio ajuda">{muda3 ? 'Toque na parte que mudou. O que já está pronto fica como está.' : 'Três toques, e o primeiro dia se monta com o que é seu.'}</p><Respostas r={tres} umaSo={comeco.v?.cabem === 1} h="h3" onmuda={(r) => { tres = r; if (muda3) void responde(); }} onpronto={() => { if (!muda3) void responde(); }} />{#if muda3}<button class="bt solto" onclick={() => (muda3 = false)}>Voltar aos passos</button>{/if}</div></section>
     {:else}
     <nav aria-label="Os passos" style:--n={ETAPAS.length}>
       <p class="conta"><b>{prontas.length} de {ETAPAS.length}</b> {prontas.length === 1 ? 'pronto' : 'prontos'}</p>
@@ -185,7 +189,7 @@
             </div>
           {:else if etapa === 'precos'}<Grupo titulo="Atendimentos" sub="Toque no nome ou no tempo para trocar"><Precos bind:this={precos} c={cat} onsegue={salvaPrecos} atendem={casa.atendem.filter((a) => a.ativo).map((a) => a.id)} /></Grupo>
           {:else if etapa === 'trazer'}<Trazer passo titulo="De onde vêm" bind:planilha temGente={casa.pacientes > 0} onmudou={busca} />
-          {:else if etapa === 'convenio'}{#await import('../convenios/Comeca.svelte')}<Osso n={4} />{:then { default: Comeca }}<Comeca bind:this={pecaDoConvenio} botoes={false} onpronto={temConvenio} onsegue={segue} />{/await}
+          {:else if etapa === 'convenio'}{#await import('../convenios/Comeca.svelte')}<Osso n={4} />{:then { default: Comeca }}<Comeca bind:this={pecaDoConvenio} botoes={false} onpronto={temConvenio} onsegue={segue} poepreco={async (p, acha) => { const t = acha(cat.em('tipos')); return Boolean(t && (await mudaPreco(cat, t, p))); }} />{/await}
           {:else if casa.marcado}<div class="feito"><b>{casa.marcado.paciente.nome}</b><span>{alta(quando)}</span><a href="/agenda" {@attach liga}>Ver na agenda</a></div>
           {:else if daVaga}<Trazer titulo="" bind:planilha={daVaga} temGente={casa.pacientes > 0} onmudou={busca} />
           {:else}

@@ -15,7 +15,7 @@
   import { Marca } from '../pecas/novas/marca.svelte';
   import Osso from '../pecas/novas/Osso.svelte';
   import Tabela from '../pecas/novas/Tabela.svelte';
-  import { estadoDe } from './regra';
+  import { combinado, estadoDe } from './regra';
   import type { Conta, Linha, Parada, Quando } from './tipos';
 
   /** O que está parado numa parada, com o lote no mouse e no teclado. */
@@ -91,7 +91,7 @@
               <td class="larga apagado">{c.profissional}</td>
               <td class="larga apagado">{c.senha ?? ''}</td>
               <td class={['tres', d.tom || 'apagado']}><span class="so-estreita">{diaCurto(c.dia)}.{' '}</span>{d.t}</td>
-              <td class="dois num">{reais(c.valor)}</td>
+              <td class="dois num">{combinado(c.valor)}</td>
             </tr>
           {/each}
         {/snippet}

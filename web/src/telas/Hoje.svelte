@@ -13,7 +13,6 @@
   import { alta, diaLongo, saudacao } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
   import type { Compromisso, Id } from '../nucleo/tipos';
-  import Assinar from '../painel/Assinar.svelte';
   import Balanco from '../painel/Balanco.svelte';
   import { comeco } from '../primeiro/chegada.svelte';
   import Consultas from '../painel/Consultas.svelte';
@@ -42,16 +41,21 @@
     const a = vigia(['tarefa', 'estoque', 'orcamento', 'mensagem', 'aviso', 'meta'], f.busca);
     const b = vigia(['mural'], buscaMural);
     let t: ReturnType<typeof setTimeout>;
-    const c = aoVivo.ouve('compromisso', () => {
+    const logo = (): void => {
       clearTimeout(t);
       t = setTimeout(() => void f.busca(), 400 + Math.random() * 600);
-    });
+    };
+    const c = aoVivo.ouve('compromisso', logo), d = aoVivo.ouve('atendimento', logo);
+    // O caixa muda o dia inteiro: só interessa a quem está com uma cobrança esperando na tela.
+    const e = vigia(['caixa'], () => f.dado?.decisoes.some((x) => x.tipo === 'cobrar' || x.tipo === 'pagar') && logo());
     return () => {
       clearInterval(relogio);
       clearTimeout(t);
       a();
       b();
       c();
+      d();
+      e();
     };
   });
   /** Quem atende lê "você", não o próprio nome na terceira pessoa. */
@@ -63,10 +67,13 @@
   const atende = $derived(Boolean(meu) && sessao.pode('EditarProntuario'));
 
   const comClinica = $derived(!pal.sozinho && (!atende || sessao.pode('VerIndicadores')));
-  /** Cada coisa num lugar só: quem espera e quem atrasou já está no cartão do dia, e o que falta assinar tem o cartão dele. */
+  /** Cada coisa num lugar só: quem espera, quem atrasou e a consulta que ficou aberta já estão no cartão do dia, e o que falta assinar tem o cartão dele. */
   const JA_NO_DIA = ['espera', 'atraso'];
   /** Quem recebe já tem o cartão Falta receber, com o valor e o botão: a mesma pessoa não aparece duas vezes. */
-  const decisoes = $derived((p?.decisoes ?? []).filter((d) => !(d.tipo === 'pagar' && saida.leu) && !JA_NO_DIA.includes(d.tipo) && !(d.tipo === 'receita' && atende && sessao.pode('Prescrever'))));
+  const decisoes = $derived((p?.decisoes ?? []).filter((d) => !(d.tipo === 'pagar' && saida.leu) && !JA_NO_DIA.includes(d.tipo) && !(d.tipo === 'aberta' && atende && d.acao.tela === 'atendimento') && !(d.tipo === 'receita' && atende && sessao.pode('Prescrever'))));
+
+  /** Quem marca ou recebe é quem confere o fim do dia. */
+  const fechaDia = sessao.pode('EditarAgenda') || sessao.pode('ReceberNoBalcao') || sessao.pode('EditarFinanceiro');
 
   type Aberto = { q: 'horario'; id: Id; de: Origem; volta?: boolean } | { q: 'fecha'; de: Origem | undefined } | { q: 'receber'; id: Id; de: Origem } | { q: 'mensagens' | 'pin'; de: Origem } | { q: 'celular'; c: Compromisso; de: Origem };
   let pop = $state.raw<Aberto | null>(null);
@@ -116,7 +123,7 @@
     {#each mural as a (a.id)}
       <article class="mural sobe"><div class="cresce"><b>{a.titulo}</b><p>{a.texto}</p><small>{a.de.nome}</small></div><button class="bt" onclick={() => leu(a)}>Li</button></article>
     {/each}
-    {#snippet decide()}{#if decideIa()}{#await import('../ligacoes/PedidosDaIa.svelte') then { default: PedidosDaIa }}<PedidosDaIa />{:catch}{''}{/await}{/if}{#if decisoes.length || !atende}<Decisoes v={decisoes} vivo={!atende} onhorario={horario} onreceber={(d, de) => (pop = { q: 'receber', id: d.acao.id!, de })} onmensagens={(de) => (pop = { q: 'mensagens', de })} onmudou={f.busca} />{/if}{/snippet}
+    {#snippet decide()}{#if decideIa()}{#await import('../ligacoes/PedidosDaIa.svelte') then { default: PedidosDaIa }}<PedidosDaIa />{:catch}{''}{/await}{/if}{#if decisoes.length || !atende}<Decisoes v={decisoes} outras={p.decisoes.length > decisoes.length} vivo={!atende} onhorario={horario} onreceber={(d, de) => (pop = { q: 'receber', id: d.acao.id!, de })} onmensagens={(de) => (pop = { q: 'mensagens', de })} onmudou={f.busca} />{/if}{/snippet}
     {#snippet daArea()}{#if sessao.areas.some((a) => a !== 'medica')}{#await import('../areas/hoje/DaArea.svelte') then { default: DaArea }}{#each sessao.areas as area (area)}<DaArea {area} />{/each}{:catch}{''}{/await}{/if}{/snippet}
     {#snippet retornos()}{#if sessao.pode('EditarAgenda') && sessao.tem('retorno_no_prazo')}<Retornos so={atende ? meu : null} />{/if}{/snippet}
     {#snippet anota()}{#if sessao.tem('recados')}<Anota oncriou={() => void f.busca()} />{/if}{/snippet}
@@ -124,13 +131,13 @@
     <div class="colunas">
       {#if atende && meu}
         <div class="pilha"><MeuDia onabre={horario} />{#if sessao.pode('VerProntuario')}{#await import('../painel/Antes.svelte') then { default: Antes }}<Antes {meu} />{:catch}{''}{/await}{/if}</div>
-        <div class="pilha"><Saiu onabre={horario} />{#if sessao.pode('Prescrever')}<Assinar />{/if}{@render daArea()}{@render decide()}{@render retornos()}
+        <div class="pilha"><Saiu onabre={horario} />{#if sessao.pode('Prescrever')}{#await import('../painel/Assinar.svelte') then { default: Assinar }}<Assinar />{:catch}{''}{/await}{/if}{@render daArea()}{@render decide()}{@render retornos()}
           <!-- A dona que também atende: o consultório de um lado, a casa do outro. -->
-          {#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}<Balanco />{/if}{@render anota()}</div>
+          {#if sessao.pode('VerFinanceiro')}<Dinheiro />{/if}{#if sessao.pode('VerIndicadores')}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if fechaDia}<Fechar onabre={fechar} />{/if}<Balanco />{/if}{@render anota()}</div>
       {:else}
         <!-- A enfermagem com agenda própria: o dia dela vem antes do resto da casa. -->
         <div class="pilha">{#if meu}<MeuDia onabre={horario} />{/if}{@render decide()}{@render retornos()}</div>
-        <div class="pilha"><Saiu onabre={horario} />{@render daArea()}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if sessao.pode('EditarAgenda')}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
+        <div class="pilha"><Saiu onabre={horario} />{@render daArea()}{#if comClinica}<Clinica v={p.na_clinica} {veio} onabre={horario} />{/if}{#if fechaDia}<Fechar onabre={fechar} />{/if}{#if sessao.pode('VerIndicadores')}<Balanco />{/if}{@render anota()}</div>
       {/if}
     </div>
     {#if p.rotinas}<p class="rotinas"><span>As rotinas, de ontem para cá: {p.rotinas.texto}</span> <a class="bt link ver" href="/regras?feitos=1" {@attach liga}>Ver o que foi feito</a></p>{/if}

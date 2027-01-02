@@ -56,3 +56,18 @@ it('a lista desce em páginas, a conta vem do servidor, e o arquivo marca o que 
   await mostra('Pessoa 9');
   expect(texto()).not.toContain('Pessoa 2');
 });
+it('sem quem atendeu, a lista pergunta uma linha por vez, e a equipe se busca uma vez só', async () => {
+  sessao.eu = { permissoes: ['VerFinanceiro', 'EditarFinanceiro'], modulos: [], areas: ['medica'], area: 'medica', clinica: { fuso: 'America/Sao_Paulo' }, usuario: { id: 'nico', profissional_id: null } } as unknown as Eu;
+  le.mockReset().mockImplementation(async (c: string) => c.startsWith('/agenda?') ? { profissionais: [{ id: 'teo', nome: 'Téo Prado' }] } : { usa: true, de: '2026-01-01', ate: '2026-12-21', arquivos: [], itens: [1, 2, 3].map((n) => um(n, { profissional_id: null, profissional: null, falta: ['quem_atendeu'] })), proximo: null, falta: 3, lancados: 0, vieram_pagos: { quantos: 1, valor: 50_000 } });
+  pede.mockReset().mockResolvedValue({ recebeu: [] });
+  tela = mount(PopSaude as unknown as Component<Record<string, unknown>>, { target: document.body, props: { de: { x: 0, y: 0, w: 0, h: 0 }, onfecha: () => {}, onmudou: () => {} } });
+  await mostra('Pessoa 3');
+  expect(texto()).toContain('1 pagamento veio de outro sistema já pago');
+  expect(texto()).not.toContain('Quem atendeu?');
+  document.querySelector<HTMLButtonElement>('button[aria-label="Dizer quem atendeu Pessoa 2"]')!.click();
+  await mostra('Téo Prado');
+  expect(le.mock.calls.filter((c) => String(c[0]).startsWith('/agenda?'))).toHaveLength(1);
+  botao('Téo Prado').click();
+  await vi.waitFor(() => expect(pede).toHaveBeenCalledWith('PUT', '/pagamentos/l2/quem-atendeu', { profissional_id: 'teo' }));
+});
+

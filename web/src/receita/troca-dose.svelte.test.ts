@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { itemDe } from './leitura';
+import { itemDe } from './frase';
 import Remedio from './Remedio.svelte';
 
 /** Trocar o remédio mantém a linha aberta: a conta da dose recomeça com os números do remédio novo. */
@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 it('a conta não fica com os miligramas do remédio de antes', async () => {
-  const props = $state({ x: linha('Azitromicina 500 mg'), n: 0, aberto: true, leitura: false, avisos: [], onabre: nada, onescreve: nada, onconta: nada, onajusta: nada, ontroca: nada, ontira: nada, animal: 'thor' });
+  const props = $state({ x: linha('Azitromicina 500 mg'), n: 0, aberto: true, leitura: false, avisos: [], onabre: nada, onescreve: nada, ontoca: nada, onobserva: nada, desconhecido: false, falta: undefined, onconta: nada, onajusta: nada, ontroca: nada, ontira: nada, animal: 'thor' });
   peca = mount(Remedio, { target: document.body, props: props as never });
   const abre = async (): Promise<void> => {
     (await vi.waitUntil(() => botao('Fazer a conta'), { timeout: 10_000 })).click();

@@ -26,11 +26,11 @@ it('outro remédio no jeito de tomar trava a assinatura, e separar resolve', asy
   expect(r.linhas).toHaveLength(2);
   expect(r.linhas[0]!.instrucao + JSON.stringify(r.linhas[0])).not.toMatch(/dipirona/i);
   // O que saiu passa pelo catálogo, como o que se escreve na consulta: é dali que vêm o tipo e a alergia.
-  expect(r.linhas[1]).toMatchObject({ nome: 'Dipirona 500 mg', medicamento_id: 'dip', dose: 1, se_precisar: true });
+  expect(r.linhas[1]).toMatchObject({ nome: 'Dipirona 500 mg', medicamento_id: 'dip', jeito: 'texto', instrucao: '1 comprimido se dor' });
   expect(r.misturados).toEqual([]);
 });
 it('o tipo que falta vem do servidor, conta como dado faltando e some quando a pessoa diz', () => {
-  const r = abre([item('Xilaroba 10 mg', '1 comprimido por dia por 5 dias', { medicamento_id: null, dose: 1, vezes: 1, dias: 5, quantidade: 5 })], { id: 'r2', falta_tipo: [0] } as Partial<Receita>);
+  const r = abre([item('Xilaroba 10 mg', '1 comprimido por dia por 5 dias', { medicamento_id: null, dose: 1, vezes: 1, dias: 5, quantidade: 5 })], { id: 'r2', falta_tipo: [0], faltas: [{ item: 0, oque: 'tipo', texto: 'diga o tipo de receita.' }] } as Partial<Receita>);
   expect(r.faltando).toHaveLength(1);
   r.dizTipo(r.linhas[0]!.chave, 'antibiotico');
   expect(r.linhas[0]).toMatchObject({ tipo: 'antibiotico', tipo_dito: true, falta_tipo: false });

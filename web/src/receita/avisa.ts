@@ -12,7 +12,12 @@ export function tituloDe(a: { id: string; tipo?: string; geral?: boolean | undef
   if (q === 'nao_conheco') return 'Não conheço esta alergia: confira você';
   if (q === 'nao_comparo') return 'Não conheço este remédio: confira você';
   if (q === 'dose') return a.trava ? 'Este ritmo não parece possível' : 'É isso mesmo?';
-  if (q === 'nao_bate') return 'O texto diz uma coisa, e os campos dizem outra';
+  if (q === 'nao_bate') return 'A observação diz uma coisa, e a frase diz outra';
+  if (q === 'semanal') return 'Este remédio não é de todo dia';
+  if (q === 'total') return 'A conta não fecha';
+  if (q === 'forca') return 'Confira a força';
+  if (q === 'potassio') return 'Potássio rápido demais';
+  if (q === 'maximo') return 'Dose acima da bula';
   if (q === 'dois_no_nome') return 'São dois remédios?';
   if (q === 'nome') return 'Confira o nome';
   if (q === 'dentro') return 'Tem outro remédio no texto?';
@@ -38,6 +43,6 @@ export function doisDitos(texto: string): { um: string; outro: string } | null {
   return m ? { um: m[1]!, outro: m[2]! } : null;
 }
 /** Aviso que trava e não é de alergia fala do que se escreveu: a saída é reescrever, não trocar o remédio. */
-export const seReescreve = (a: { id: string; trava: boolean }): boolean => a.trava && a.id.startsWith('dose:');
+export const seReescreve = (a: { id: string; trava: boolean }): boolean => a.trava && /^(?:dose|semanal|potassio|maximo):/.test(a.id);
 /** O que a pessoa diz ao marcar que viu. */
-export const cienciaDe = (a: { id: string; geral?: boolean | undefined }): string => (a.id.startsWith('dentro:') ? 'Conferi: fica no texto' : a.id.startsWith('citado:') ? 'Conferi: fica fora da receita' : a.id.startsWith('dois_no_nome:') ? 'É um produto só' : a.id.startsWith('nao_bate:') ? 'Conferi: sai como está' : /^(?:nao_|nome:)/.test(a.id) ? 'Já conferi' : a.id.startsWith('dose:') ? 'É isso mesmo' : a.geral ? 'Vi e quero assinar assim' : 'Vi e quero manter');
+export const cienciaDe = (a: { id: string; geral?: boolean | undefined }): string => (a.id.startsWith('dentro:') ? 'Conferi: fica no texto' : a.id.startsWith('citado:') ? 'Conferi: fica fora da receita' : a.id.startsWith('dois_no_nome:') ? 'É um produto só' : /^(?:nao_bate|total|forca):/.test(a.id) ? 'Conferi: sai como está' : /^(?:nao_|nome:)/.test(a.id) ? 'Já conferi' : a.id.startsWith('dose:') ? 'É isso mesmo' : a.geral ? 'Vi e quero assinar assim' : 'Vi e quero manter');

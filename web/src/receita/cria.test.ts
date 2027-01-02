@@ -15,7 +15,9 @@ beforeEach(() => void pede.mockClear());
 
 it('dois remédios na mesma frase viram dois itens, cada um com o seu jeito de tomar', async () => {
   const { itens } = await cria('Receito dipirona 500 mg 1 comprimido de 6 em 6 horas se dor e losartana 50 mg 1 comprimido por dia, uso contínuo.');
-  expect(itens.map((i) => [i.medicamento_id, i.vezes, i.se_precisar, i.continuo])).toEqual([['dip', 4, true, false], ['los', 1, false, true]]);
+  expect(itens.map((i) => [i.medicamento_id, i.jeito, i.instrucao])).toEqual([['dip', 'texto', '1 comprimido de 6 em 6 horas se dor'], ['los', 'texto', '1 comprimido por dia, uso contínuo']]);
+  // A frase inteira vai junto: é por ela que o item se solta se o texto mudar.
+  expect(itens.every((i) => i.trecho?.startsWith('Receito dipirona 500 mg'))).toBe(true);
 });
 it('fora do catálogo não nasce em Simples: sobe sem tipo', async () => {
   const { itens } = await cria('Receito Xilaroba 10 mg 1 comprimido por dia por 5 dias.');

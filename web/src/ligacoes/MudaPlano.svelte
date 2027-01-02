@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { voltaAoCadastro } from '../acesso/deixada.svelte';
   import { daFala } from '../modulos/regra';
   import { ajuda } from '../nucleo/ajuda.svelte';
   import { ehErro, le, pede, recado } from '../nucleo/api';
@@ -73,7 +74,7 @@
     if (n.mudando) return;
     if (n.troca) return void avisos.mostra(`Marcado. O plano muda em ${noDia(n.troca.em)}.`);
     festa.mostra('Plano mudado', `${n.assinatura?.plano.nome ?? ''}: ${leva({ ate: r?.ate ?? null }).toLowerCase()}.`);
-    void sessao.abre().catch(() => {});
+    void sessao.abre().catch(() => {}).then(voltaAoCadastro);
   }
   async function muda(fecha: () => void): Promise<void> {
     if (indo || velha || !r || !e) return;

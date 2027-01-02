@@ -1,15 +1,15 @@
+import { SO_PEDIDO } from '../atendimento/pedido';
 import { semAcento } from '../nucleo/texto';
-import { comoSeEscreve } from './escrita';
-
-export { comoSeEscreve } from './escrita';
 
 /**
  * Quais remédios uma frase manda tomar, e o que é de cada um. É a única leitura de remédio do sistema: servem-se dela a
  * margem da consulta, a receita e o Assistente. Por regras, a mesma frase dá sempre a mesma resposta. Nunca completa nem
- * sugere dose: o que a frase não diz fica vazio, e o que ela deixa em dúvida volta em `duvida`, para a pessoa decidir.
+ * sugere dose, e nunca reescreve: `como` é um pedaço só da frase, letra por letra, e o que ela deixa em dúvida volta em
+ * `duvida`, para a pessoa decidir.
  */
 export interface Lido {
   nome: string;
+  /** O jeito de tomar, como está escrito. Com condição ou quantidade antes do nome, começa nela e leva o nome junto. */
   como: string;
   /** Onde o nome está na frase: é o que a consulta sublinha. */
   ini: number;
@@ -39,32 +39,36 @@ export async function prontos(deNovo = false): Promise<void> {
 /** O nome está na lista dos remédios conhecidos. */
 export const conhece = (nome: string): boolean => sabidos.has(semAcento(nome).trim());
 /** Também estão na comida e no exame: só são remédio com o tamanho escrito. */
-const NA_COMIDA = /^(?:ureia|zinco|calcio|ferro|potassio|sodio|cafeina|magnesio|glicose|soro fisiologico)$/;
+export const NA_COMIDA = /^(?:ureia|zinco|calcio|ferro|potassio|sodio|cafeina|magnesio|glicose|soro fisiologico)$/;
 
 /* ---------- as palavras ---------- */
 /** O que segue o remédio e diz quanto: "1 comprimido", "20 gotas". */
-export const DOSE = 'comprimidos?|cps?|cpr|comp|capsulas?|caps|gotas?|gts|ml|jatos?|ampolas?|saches?|colher(?:es)?|adesivos?|puffs?|unidades?|ui|aplicac(?:ao|oes)|inalac(?:ao|oes)|doses?|supositorios?|ovulos?|drageas?|envelopes?';
+export const DOSE = 'comprimidos?|cps?|cpr|comp|capsulas?|caps|gotas?|gts|ml|jatos?|ampolas?|saches?|colher(?:es)?|adesivos?|puffs?|unidades?|ui|aplicac(?:ao|oes)|inalac(?:ao|oes)|doses?|supositorios?|ovulos?|drageas?|envelopes?|canetas?|pumps?|borrifadas?';
 const N = '\\d+(?:[.,]\\d+)*';
 /** "50 mg/kg/dia" e "40 mg/dia" dizem quanto por peso ou por dia: não é o tamanho de um comprimido nem a força de um vidro. */
 const POR_PESO = '(?! ?\\/ ?(?:kg|m2|dia\\b|d\\b|dl|sem))';
-const UM_TAM = `${N} ?(?:mg|mcg|ug|g|ui|%|meq)(?![a-z])${POR_PESO}(?: ?\\/ ?(?:${N})? ?(?:ml|g|dose|gota|jato)(?![a-z]))?`;
+/** O número ditado: "vinte e cinco miligramas". */
+const DITO = '(?:(?:cem|cento|duzent[oa]s|trezent[oa]s|quatrocent[oa]s|quinhent[oa]s|seiscent[oa]s|setecent[oa]s|oitocent[oa]s|novecent[oa]s|mil|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|dez|doze|quinze|um|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)(?: e )?)+ ?(?:miligramas?|microgramas?|gramas?)';
+const UM_TAM = `(?:${DITO}|${N} ?(?:mg|mcg|ug|g|ui|%|meq|miligramas?|microgramas?|gramas?))(?![a-z])${POR_PESO}(?: ?\\/ ?(?:${N})? ?(?:ml|g|dose|gota|jato)(?![a-z]))?`;
 const TAM = new RegExp(`\\s+(?:de )?(?:${N} ?[/+] ?)?${UM_TAM}(?: ?[/+] ?${UM_TAM})?`, 'y');
 /** "875/125" e "50/12,5" logo depois do nome: os dois tamanhos de um comprimido só. Data e pressão não chegam aqui. */
 const DOIS_TAM = /\s+(?:\d{2,4} ?\/ ?\d{1,4},\d+|\d{2,4}(?:,\d+)? ?\/ ?(?:3[2-9]|[4-9]\d|\d{3,4})|(?:3[2-9]|[4-9]\d|\d{3,4}) ?\/ ?\d{1,4})(?![\d/.,]*\d| ?h\b| ?\/)/y;
 const PESO = new RegExp(`\\s+(?:de )?${N} ?(?:mg|mcg|ug|g|ui) ?\\/ ?(?:kg|m2|dia\\b|d\\b)`, 'y');
 const DE_PARA = new RegExp(`\\s+(?:de ${N} ?(?:mg|mcg|ug|g|ui)? )?para(?=\\s)`, 'y');
 const SEM_UNIDADE = new RegExp(`\\s+\\d{2,}(?:[.,]\\d+)*(?![\\d.,]*\\d| ?(?:\\/|em\\b|x\\b|vez|a cada|dias?\\b|semanas?\\b|mes|h\\b|hs\\b|horas?\\b|(?:mg|mcg|ug|g|kg|${DOSE})\\b))`, 'y');
+/** O sal escrito depois do nome, que a lista não traz junto: "alendronato de sódio". */
+const COM_SAL = /\s+(?:de )?(?:sodio|potassio|calcio|magnesio|benzatina)(?![a-z])/y;
 const QTD = new RegExp(`(?:(\\d+(?:,\\d+)?|um|uma|dois|duas|tres|meio|meia) ?(?:${DOSE})|${UM_TAM}) de `, 'y');
 const SAL = /(?:(?:di)?cloridrato|bromidrato|maleato|besilato|succinato|tartarato|hemitartarato|fosfato|sulfato|acetato|propionato|dipropionato|furoato|valerato|nitrato|mesilato|fumarato|hemifumarato|citrato|oxalato|decanoato|enantato) d[eo] /y;
-const QUALI = /(?:\s+(?:sodic[oa]|potassic[oa]|calcic[oa]|magnesic[oa]|dissodic[oa]|monoidratad[oa]|tri-?hidratad[oa]|retard|xr|sr|lp|od|cr|er|la|mups|flash|duo|plus|forte|infantil|pediatric[oa]|gotas|xarope|creme|pomada|gel|spray|colirio|solucao|suspensao|injetavel|sublingual|efervescente|nph|regular|lispro|degludeca|nasal|sl|t4|clav|bd|dt|f|susp|xpe|gts)\b(?! por\b))+/y;
+const QUALI = /(?:\s+(?:sodic[oa]|potassic[oa]|calcic[oa]|magnesic[oa]|dissodic[oa]|monoidratad[oa]|tri-?hidratad[oa]|retard|xr|sr|lp|od|cr|er|la|mups|flash|duo|plus|forte|infantil|pediatric[oa]|gotas|xarope|creme|pomada|gel|spray|colirio|solucao|suspensao|xampu|shampoo|locao|unguento|injetavel|sublingual|efervescente|nph|regular|lispro|degludeca|nasal|sl|t4|clav|bd|dt|f|susp|xpe|gts)\b(?! por\b))+/y;
 /** Insulina se conta em unidades: "Lantus 24 UI" é quanto aplicar. Lista que pede leitura de profissional; nomes de bula da Anvisa. */
 const INSULINA = /^(?:insulina|nph|lantus|basaglar|toujeo|tresiba|levemir|novorapid|novolin|humalog|humulin|apidra|fiasp)\b/;
 /** "Xarope de guaco", "pomada de mupirocina": o nome é o que vem depois da forma. */
 const FORMA_DE = /(?:xarope|pomada|creme|colirio|spray|gel|solucao|suspensao|injecao|locao) (?:d[eao] )?(?=[a-z]{4})/y;
 /** Jeito de tomar logo depois do nome: prova que a palavra de antes é um remédio, mesmo fora da lista. */
-const COMO = new RegExp(`\\s*,?\\s+(?:(?:(?:\\d+ e )?[13]\\/[24](?: de)?|[½¼¾]|${N}|um|uma|dois|duas|meio|meia) ?(?:${DOSE})\\b|(?:de )?(\\d+) ?(?:\\/|em|h\\/) ?\\1(?![\\d/]) ?h?)`, 'y');
+export const COMO = new RegExp(`\\s*,?\\s+(?:(?:(?:\\d+ e )?[13]\\/[24](?: de)?|[½¼¾]|${N}|um|uma|dois|duas|meio|meia) ?(?:${DOSE})\\b|(?:de )?(\\d+) ?(?:\\/|em|h\\/) ?\\1(?![\\d/]) ?h?)`, 'y');
 /** Palavra de tempo, de comida, de medida e de ligação: nunca é o começo de um remédio. */
-const VAZIA = /^(?:faco|dou|passo|libero|deixo|renov\w*|prescrev\w*|receit\w*|inici\w*|associ\w*|acrescent\w*|para|pela|pelo|pelos|pelas|hoje|amanha|ontem|agora|entao|depois|antes|durante|quando|caso|cada|todo|todos|toda|todas|dia|dias|diari\w*|semana\w*|mes|meses|hora|horas|noite|noites|manha|manhas|tarde|tardes|cafe|almoco|jantar|lanche|jejum|deitar|dormir|acordar|segunda|terca|quarta|quinta|sexta|sabado|domingo|feira|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|agua|leite|suco|soro|comida|refeic\w+|aliment\w+|comprimid\w*|capsul\w*|gota\w*|sache\w*|ampola\w*|jato\w*|colher\w*|adesivo\w*|unidade\w*|dose\w*|caixa\w*|frasco\w*|total\w*|maxim\w+|minim\w+|inicial\w*|final|seguid\w*|intervalo\w*|pausa|uso|usar|tomar|tome|passar|aplicar|pingar|inalar|dissolver|diluir|completar|aument\w+|reduz\w*|diminu\w+|mante\w*|continu\w*|troc\w+|suspen\w*|evit\w*|parar|depend\w+|conforme|sempre|ainda|tambem|apenas|somente|outro|outra|outros|outras|mais|menos|meio|meia|metade|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|melhora\w*|piora\w*|dor|dores|febre|tosse|enjoo|nausea\w*|peso|glicose|glicemia|pressao|alvo|meta|temperatura|paciente|retorno|exame\w*|hemograma|favor|conduta|receita|ordem|nega|refere|relata|queixa|boca|olho|olhos|nariz|narina|pele|local|lado|direito|esquerdo|contínuo|continuo|via|oral|sintoma\w*|necessario|precisar|ele|ela|seu|sua|este|esta|esse|essa|isso|sem|com|por|que|nao|nem|bem|boa|bom)$/;
+const VAZIA = /^(?:fica\w*|segue|seguir|sigo|continu\w*|mant\w+|faco|dou|passo|libero|deixo|renov\w*|prescrev\w*|receit\w*|inici\w*|associ\w*|acrescent\w*|para|pela|pelo|pelos|pelas|hoje|amanha|ontem|agora|entao|depois|antes|durante|quando|caso|cada|todo|todos|toda|todas|dia|dias|diari\w*|semana\w*|mes|meses|hora|horas|noite|noites|manha|manhas|tarde|tardes|cafe|almoco|jantar|lanche|jejum|deitar|dormir|acordar|segunda|terca|quarta|quinta|sexta|sabado|domingo|feira|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|agua|leite|suco|soro|comida|refeic\w+|aliment\w+|comprimid\w*|capsul\w*|gota\w*|sache\w*|ampola\w*|jato\w*|colher\w*|adesivo\w*|unidade\w*|dose\w*|caixa\w*|frasco\w*|total\w*|seguir|espacador\w*|mascara|maxim\w+|minim\w+|inicial\w*|final|seguid\w*|intervalo\w*|pausa|uso|usar|tomar|tome|passar|aplicar|pingar|inalar|dissolver|diluir|completar|aument\w+|reduz\w*|diminu\w+|mante\w*|continu\w*|troc\w+|suspen\w*|evit\w*|parar|depend\w+|conforme|sempre|ainda|tambem|apenas|somente|outro|outra|outros|outras|mais|menos|meio|meia|metade|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|melhora\w*|piora\w*|dor|dores|febre|tosse|enjoo|nausea\w*|peso|glicose|glicemia|pressao|alvo|meta|temperatura|paciente|retorno|exame\w*|hemograma|favor|conduta|receita|ordem|nega|refere|relata|queixa|boca|olho|olhos|nariz|narina|pele|local|lado|direito|esquerdo|contínuo|continuo|via|oral|sintoma\w*|necessario|precisar|ele|ela|seu|sua|este|esta|esse|essa|isso|sem|com|por|que|nao|nem|bem|boa|bom)$/;
 /** Cuidado que se inicia ou se prescreve e não é remédio. */
 const CUIDADO = /^(?:fisio|psico|fono|terap|exercic|ativid|caminh|along|repous|dieta|hidrat|gelo|compress|curativ|banho|acompanh|tratam|desmam|investig|reabilit|oculos|lente|palmilha|atestad|pedido|orienta|medicac|medicam|remedio|cuidad|higien|massag|sessao|sessoes|perda|control|monitor|observ|afastam|descanso|protetor|vacina|cessa|sono|musculac|natac|pilates|yoga)/;
 
@@ -73,31 +77,38 @@ export const NEGA = /\b(nao|sem|nem|nega|negou|nenhum|nenhuma|dispenso|suspendo|
 export const RELATO = /\b(veio|trouxe|teve|recebeu|fez|ultimo|ultima|anterior|ja tem|pede|pediu|quer|perguntou|usava|tomava)\b/;
 /** O que tira o remédio da receita, dito antes ou depois dele. */
 export const TIRA = /\b(nao|nunca|jamais|evit\w*|suspen\w+|cancel\w+|recus\w+|interromp\w+|parar|paro|parou|retir\w+|deix\w+ de|contraindic\w+|dispens\w+)\b/;
+/** Só se pensou nele: o verbo que vem depois não manda tomar. */
+const PENSOU = /\b(?:cogit\w+|talvez|consider\w+|avali\w+|discut\w+|pens(?:o|ar|ei|ando|ad[oa])|quis|traz|antig[oa])\b/;
 /** Ainda não é decisão: quem atende só está pensando, ou depende de outra coisa. */
 const TALVEZ = /\b(se|caso(?! (?:de|clinico)\b)|quando|talvez|consider\w+|avali\w+|discut\w+|pens\w+|cogit\w+|possibilidade|orientad[oa] a)\b/;
 /** "Não passar de 4 por dia" e "evitar sol" são jeito de tomar, não recusa do remédio. */
-const JEITO_DE_TOMAR = /\b(?:nao|nunca|evitar|sem)\s+(?:(?:passar|ultrapassar|exceder|mastigar|partir|abrir|dirigir|beber|pular|misturar|suspender|interromper|parar|repetir|engolir)\b|(?:tomar|usar)\s+(?:com|junto|em jejum|antes|depois|mais (?:de|que))\b|(?:o |a )?(?:sol|alcool|bebida\w*|leite|jejum|exposicao|acucar)\b)|\b(?:se|caso|quando) nao \w+|\b(?:suspender|parar|interromper) (?:se|caso|em caso)\b|\b(?:dias?|semanas?) (?:e|ate) (?:parar|suspender|interromper|retirar)\b/g;
+const JEITO_DE_TOMAR = /\b(?:se|caso) [^.;]{2,40}?,? (?:parar|suspender|interromper)\b|\b(?:nao|nunca|evitar|sem)\s+(?:(?:passar|ultrapassar|exceder|pausa\w*|mastigar|partir|abrir|dirigir|beber|pular|misturar|suspender|interromper|parar|repetir|engolir)\b|(?:tomar|usar|aplicar|passar)\s+(?:com|junto|em jejum|antes|depois|mais (?:de|que)|n[oa]s?|em|perto|sobre)\b|(?:o |a )?(?:sol|alcool|bebida\w*|leite|jejum|exposicao|acucar)\b)|\b(?:se|caso|quando) nao \w+|\b(?:suspender|parar|interromper) (?:se|caso|em caso)\b|\b(?:dias?|semanas?) (?:e|ate) (?:parar|suspender|interromper|retirar)\b/g;
 const PARAR = /\b(?:suspen\w+|paro|parar|retir\w+|interromp\w+|cancel\w+|substitu\w+|troc\w+)\b/g;
 /** Fala de um remédio que não entra nesta receita: parado, trocado, mantido, em uso ou só se algo acontecer. */
 const FICA_FORA = /(?:(?:eu|vou|ja|tambem|por ora|ela|ele|paciente)\s+)*(?:nao|nem|nunca|sem|evit\w*|suspen\w+|cancel\w+|interromp\w+|par(?:ar|o|e|ou)|retir\w+|dispens\w+|contraindic\w+|troc\w+|substitu\w+|mant(?:er|enho|em|ido|ida)|segue|segu(?:ir|e) com|continu\w+|usa|usava|toma|tomava|em uso|faz uso|se|caso|quando)\b/y;
 /** O jeito de tomar acaba onde começa o pedido de exame, o retorno ou o papel: a folha que a pessoa leva não diz "solicito hemograma". */
 const OUTRA_DECISAO = /(?:solicit\w+|peco|requisit\w+|retorno|retornar|rto|reavali\w+|revejo|encaminh\w+|atestado|afast\w+|oriento)\b/y;
-const VERBO = /\b(?:renovo|renovar|prescrevo|prescrever|receito|receitar|inicio|iniciar|associo|associar|acrescento|acrescentar)\b\s*:?\s*(?:(?:o|a|os|as|uso de|um|uma|tambem|hoje|agora|entao)\b\s*)*/g;
+const VERBO = /\b(?:renov(?:o|ar|e)|prescrev(?:o|er|a)|receit(?:o|ar|e)|inici(?:o|ar|e)|comecar|associ(?:o|ar|e)|acrescent(?:o|ar|e))\b\s*:?\s*(?:(?:o|a|os|as|uso de|um|uma|tambem|hoje|agora|entao|(?:para|pra) (?:mim|el[ea])|ai)\b\s*)*/g;
 /** Estes também se dizem de alta, de peso e de exame: só valem com um remédio conhecido, ou com tamanho, e um jeito de tomar. */
-const VERBO_SOLTO = /\b(?:(?:deixo|deixei|fica|segue|faco|entrego)\s+(?:a\s+|uma?\s+)?(?:receita|prescricao)(?:\s+(?:de|com|para|do|da))?|deixo\s+prescrit[oa]|(?:receitad|prescrit|iniciad|associad|acrescentad)[oa]s?(?!\s+(?:pel[oa]|por|n[oa]|em|a|ao|com)\b)|passo|dou|libero|entro com|aumento|reduzo|ajusto|(?:oriento|recomendo|indico|sugiro)(?:\s+(?:usar|tomar|uso de|fazer|iniciar))?|vou\s+(?:passar|dar|liberar|deixar|receitar|prescrever|iniciar|comecar|entrar com|aumentar|reduzir|ajustar|associar|acrescentar))\b\s*:?\s*(?:(?:o|a|os|as|uso de|um|uma|tambem|hoje|agora|entao|dose d[eao]|com)\b\s*)*/g;
+const VERBO_SOLTO = /\b(?:(?:troc|substitu)\w+\s+(?:[oa]s?\s+)?[a-z0-9 ]{3,40}?\s+(?:por|pel[oa])|(?:deixo|deixei|fica|segue|faco|entrego)\s+(?:a\s+|uma?\s+)?(?:receita|prescricao)(?:\s+(?:de|com|para|do|da))?|deixo\s+prescrit[oa]|(?:receitad|prescrit|iniciad|associad|acrescentad)[oa]s?(?!\s+(?:pel[oa]|por|n[oa]|em|a|ao|com)\b)|passo|dou|libero|entro com|aumento|reduzo|ajusto|(?:oriento|recomendo|indico|sugiro)(?:\s+(?:usar|tomar|uso de|fazer|iniciar))?|vou\s+(?:passar|dar|liberar|deixar|receitar|prescrever|iniciar|comecar|entrar com|aumentar|reduzir|ajustar|associar|acrescentar))\b\s*:?\s*(?:(?:o|a|os|as|uso de|um|uma|tambem|hoje|agora|entao|dose d[eao]|com)\b\s*)*/g;
 /** Quem receitou foi outra pessoa, ou foi antes: é história, e não receita de hoje. */
 const DE_OUTRO = /\b(?:pel[oa] (?!manha|noite|tarde)|upa|pronto.?socorro|outr[oa] (?:medic|servic|hospital)\w*|colega|anteriormente|ontem|semana passada|mes passado|na sala|no consultorio)/;
 /** Tudo se inicia, até dor: com esse verbo, só com dose, forma ou hora de tomar. */
-const DE_REMEDIO = /\d\s*(?:mg|mcg|ui|ml|g)\b|\b(?:comprimid|capsul|gota|jato|sache|ampola|dragea|pomada|colirio)|\d+ em \d+ h|\d+\/\d+ ?h/;
-const JEITO = /\d+ em \d+ (?:horas|h\b)|(?<![\d/])(\d+) ?(?:h ?)?\/ ?\1(?![\d/]) ?h?|\d+ ?x ?(?:ao|por|\/)? ?d(?:ia)?\b|(?:\d+ ?x|vez(?:es)?) ?(?:por|na|\/) ?sem|dose unica|\d ?(?:cps?|caps?|gts?|amps?|ui|ml|jatos?|puffs?|ampolas?)\b|ampola|jato|\bas \d|uso continuo|jejum|antes d[oe]|no (?:almoco|jantar|cafe)|\bpor dia|\/dia|cada \d+ h|vez(?:es)? (?:ao|por) dia|de manha|pela manha|a noite|ao deitar|por \d+ (?:dias|semanas|meses)|comprimido|\bcps?\b|capsula|gotas|se dor|se febre/;
+const DE_REMEDIO = /\d\s*(?:mg|mcg|ui|ml|g)\b|\b(?:mili|micro)gramas?\b|\b(?:comprimid|capsul|gota|jato|sache|ampola|dragea|pomada|colirio)|\d+ em \d+ h|\d+\/\d+ ?h/;
+const JEITO = /(?:apos|depois) (?:d?o )?(?:almoco|jantar|cafe)|\d+ em \d+ (?:horas|h\b)|(?<![\d/])(\d+) ?(?:h ?)?\/ ?\1(?![\d/]) ?h?|\d+ ?x ?(?:ao|por|\/)? ?d(?:ia)?\b|(?:\d+ ?x|vez(?:es)?) ?(?:por|na|\/) ?sem|dose unica|\d ?(?:cps?|caps?|gts?|amps?|ui|ml|jatos?|puffs?|ampolas?)\b|ampola|jato|caneta|pump|\bas \d|uso continuo|jejum|antes d[oe]|no (?:almoco|jantar|cafe)|\bpor dia|\/dia|cada \d+ h|vez(?:es)? (?:ao|por) dia|de manha|pela manha|a noite|ao deitar|por \d+ (?:dias|semanas|meses)|comprimido|\bcps?\b|capsula|gotas|se dor|se febre/;
 /** Com hora ou prazo, alguém quis que fosse tomado: fora do lugar, vira dúvida, e não silêncio. */
-const QUER_TOMAR = /\d+ em \d+ ?h|(?<![\d/])(\d+)\/\1(?![\d/]) ?h?\b|vez(?:es)? (?:ao|por) dia|\d ?x ?(?:ao|por|\/)? ?dia|por \d+ (?:dias|semanas|meses)/;
+const QUER_TOMAR = /\d+ em \d+ ?h|\d ?x ?(?:por |na |\/ ?)?sem|vez(?:es)? por semana|(?<![\d/])(\d+)\/\1(?![\d/]) ?h?\b|vez(?:es)? (?:ao|por) dia|\d ?x ?(?:ao|por|\/)? ?dia|por \d+ (?:dias|semanas|meses)/;
+/** Logo depois do nome: pomada e colírio não trazem tamanho, e quem escreve o jeito de usar já prescreveu. */
+/** Nome que a lista não tem: só com a quantidade, a forma ou o verbo de usar logo depois, e com a hora. */
+const MARCA_NOVA = /^[a-z][a-z-]{4,}(?<!ndo|ou|ava|aram|idas?|adas?)$/;
+const APLICA = /[\s,:]+(?:(?:spray|pomada|creme|colirio|gel|xarope)\b[\s,]*)?(?:aplicar|passar|pingar|inalar|\d+ ?(?:jatos?|gotas?|puffs?|ampolas?|ml|aplicac\w+|comprimidos?|cps?|capsulas?))\b/y;
+const JA_USA = /[\s,:]+(?:aplicar|passar|pingar|inalar|usar|tomar|\d ?x\b|(?:\d|uma?|duas|tres) vez(?:es)?\b)/y;
 const ROTULO = /^(?:\s*(?:[-\u2013•*·]|\d{1,2} ?[.)º°-](?!\d)))?\s*(?:(?:conduta|cd|receita|prescricao|rp)\s*:\s*)?(?:[-\u2013•*·]\s*)?/;
 const LIGA = /\s*(?:[,;|\n]|\+|\be\b|\bmais\b(?! (?:de|que|ou)\b)|\bassociad[oa]s? (?:a|ao|com)\b|\bjunto (?:com|a|ao)\b|\balem d[aeo]\b|\bcom\b|\bpor\b)[\s,|]*(?:(?:e|mais|tambem|ainda|entao|o|a|os|as|um|uma|uso de)\b[\s,|]*)*/g;
-const LIGA_NOMES = /\s*(\+|\/|\bcom\b|\be\b|\bassociad[oa]s? (?:a|ao|com)\b)\s*/y;
+const LIGA_NOMES = /\s*(\+|\/|\bcom\b|\be\b|\bassociad[oa]s? (?:a|ao|com)\b)\s*|\s+/y;
 
 /** Procura a partir de `p`, e não adiante. */
-function em(r: RegExp, b: string, p: number): RegExpExecArray | null {
+export function em(r: RegExp, b: string, p: number): RegExpExecArray | null {
   r.lastIndex = p;
   return r.exec(b);
 }
@@ -117,14 +128,18 @@ function sabido(b: string, p: number): number {
   return fim;
 }
 interface Nome { ini: number; fim: number; /** Está na lista. */ sabe: boolean; /** Traz o tamanho: "500 mg". */ tam: boolean; /** Traz quanto por peso ou por dia, que não é tamanho. */ peso: boolean; /** O que foi dito antes do nome: "1 comprimido de". */ qtd: string; mgAntes: string; de: number }
+/** Não começam nome de remédio: contam o que já houve, ou dizem de quando em diante. */
+const CONTA_HISTORIA = /^(?:(?:partir|contar) d[eoa]|us(?:a|ava|ou|ando)|tom(?:a|ava|ou|ando)|recus\w+|suspen\w+|parou|mant\w+|continua\w*|retir\w+|neg(?:a|ou)|trouxe|recebeu|refere)\b/;
 /** O remédio que começa em `p`. `livre` aceita palavra sem dose nenhuma, porque o verbo de antes já disse o que ela é. */
-function nomeEm(b: string, p: number, livre: boolean): Nome | null {
+export function nomeEm(b: string, p: number, livre: boolean): Nome | null {
   const de = p, q = em(QTD, b, p);
   if (q) p += q[0].length;
   const qtd = q?.[1] ? q[0].slice(0, -4) : '', mgAntes = q && !q[1] ? q[0].slice(0, -4) : '';
   const sal = em(SAL, b, p);
   let dele = p + (sal?.[0].length ?? 0), fim = sabido(b, dele);
   if (!fim && sal) fim = sabido(b, (dele = p));
+  const daForma = fim ? null : em(FORMA_DE, b, p);
+  if (daForma) fim = sabido(b, (dele = p + daForma[0].length));
   const sabe = fim > 0;
   const soma = (r: RegExp): boolean => { const m = em(r, b, fim); if (m) fim += m[0].length; return Boolean(m); };
   const tamanho = (): boolean => {
@@ -135,6 +150,7 @@ function nomeEm(b: string, p: number, livre: boolean): Nome | null {
     return true;
   };
   let tam = false;
+  if (!sabe && CONTA_HISTORIA.test(b.slice(p))) return null;
   // "Aumento sertralina de 50 para 100 mg": o tamanho é o de depois do "para".
   const muda = (): boolean => { const m = em(DE_PARA, b, fim); if (m && em(TAM, b, fim + m[0].length)) fim += m[0].length; return tamanho(); };
   /** O que se soma ao nome e a lista não traz junto: "losartana + hctz 50/12,5", "amoxi+clav 875/125". */
@@ -146,6 +162,7 @@ function nomeEm(b: string, p: number, livre: boolean): Nome | null {
   };
   if (sabe) {
     const partes = [b.slice(dele, fim).replace(/\s+/g, ' ')];
+    soma(COM_SAL);
     soma(QUALI);
     tam = muda();
     for (;;) {
@@ -182,24 +199,32 @@ function nomeEm(b: string, p: number, livre: boolean): Nome | null {
   if (!sabe && !tam && !peso && !livre && !qtd && !mgAntes && !em(COMO, b, fim)) return null;
   return { ini: p, fim, sabe, tam: tam || Boolean(mgAntes), peso, qtd, mgAntes, de };
 }
-const limpo = (t: string): string => t.replace(/\|+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:;/+-]+|[\s,.:;+-]+$/g, '').replace(/\s+(?:e|mais|com|ou)$/i, '').trim();
+/** O que vem antes do nome e não muda o que se toma: o verbo, o artigo, o rótulo. O resto vai para o papel. */
+const SO_MANDA = /(?:[\s,.:;|()+•*·\u2013-]+|\d{1,2} ?[.)º°-](?!\d)|(?:conduta|cd|receita|prescricao|rp|prescrev\w+|receit\w+|inici\w+|renov\w+|associ\w+|acrescent\w+|troc\w+|substitu\w+|aument\w+|reduz\w*|ajust\w+|orient\w+|recomend\w+|indic\w+|sugiro|deix\w+|fica|segue|faco|fazer|entreg\w+|passo|passar|dou|dar|liber\w+|entr(?:o|ar) com|vou|comec\w+|introduz\w+|tomar|tome|usar|use|aplicar|aplique|hoje|agora|entao|tambem|mim|ele|ela|quero|preciso|e|mais)(?![a-z]))*/y;
+const SO_LIGA = /(?:[\s,:]+|(?:d[eoa]|[oa]s?|uma?|com|por|para|uso|remedio|ainda|dose|receita)(?![a-z]))*/y;
+export const limpo = (t: string): string => t.replace(/\|+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.:;/+-]+|[\s,.:;+-]+$/g, '').replace(/\s+(?:e|mais|com|ou)$/i, '').trim();
+/** Onde começa o que se diz antes do nome em `ini`. Nada que importe: vazio. `teto`: a quantidade que já se leu. */
+function desdeOnde(b: string, desde: number, ini: number, teto: number): number | null {
+  const ate = b.slice(0, teto), p = desde + em(SO_MANDA, ate, desde)![0].length;
+  return /[a-z0-9]/.test(b.slice(p + em(SO_LIGA, ate, p)![0].length, ini)) ? p : null;
+}
 const nada = (): Lida => ({ itens: [], duvida: [], manda: false });
 /** Uma frase, sem ponto nem quebra de linha. `b` é a mesma frase sem acento, quando quem chama já a tem. */
 export function leFrase(cru: string, prova: Prova, b = semAcento(cru)): Lida {
   // Letra com acento solto muda o tamanho e tiraria o nome do lugar.
   if (b.length !== cru.length) return nada();
-  type Aberto = Omit<Lido, 'como' | 'nome' | 'ate'> & { ate: number; n: Nome; solto: boolean };
+  type Aberto = Omit<Lido, 'como' | 'nome' | 'ate'> & { ate: number; n: Nome; solto: boolean; desde: number };
   const abertos: Aberto[] = [], duvida: string[] = [];
   let modo: 'nada' | 'manda' | 'solto' | 'fora' = 'nada', manda = false, cursor = 0, recomeca = 0;
   const aberto = (): Aberto | undefined => { const x = abertos.at(-1); return x && x.ate < 0 ? x : undefined; };
   const fecha = (em: number): void => { const x = aberto(); if (x) x.ate = em; };
-  const abre = (n: Nome, de: number, antes: number, solto: boolean): void => {
+  const abre = (n: Nome, de: number, antes: number, solto: boolean, desde = n.de): void => {
     fecha(antes);
-    abertos.push({ n, ini: n.ini, fim: n.fim, de, ate: -1, solto });
+    abertos.push({ n, ini: n.ini, fim: n.fim, de, ate: -1, solto, desde });
     cursor = n.fim;
   };
   const ligas = [...b.matchAll(LIGA)].map((m) => ({ de: m.index, ate: m.index + m[0].length, com: /\bcom\b|junto/.test(m[0]), por: /\bpor\b/.test(m[0]), verbo: 0 }));
-  const fortes = [...b.matchAll(VERBO)].map((m) => ({ de: m.index, ate: m.index + m[0].length, com: false, por: false, verbo: m[0].startsWith('inici') ? 2 : 1 }));
+  const fortes = [...b.matchAll(VERBO)].map((m) => ({ de: m.index, ate: m.index + m[0].length, com: false, por: false, verbo: /^(?:inici|comec)/.test(m[0]) ? 2 : 1 }));
   const verbos = [...fortes, ...[...b.matchAll(VERBO_SOLTO)].map((m) => ({ de: m.index, ate: m.index + m[0].length, com: false, por: false, verbo: 3 })).filter((v) => {
     const n = nomeEm(b, v.ate, false);
     return n && !fortes.some((f) => f.de < v.ate && f.ate > v.de) && (n.sabe || n.tam) && (n.tam || n.qtd || em(COMO, b, n.fim)) && JEITO.test(b.slice(n.fim)) && !DE_OUTRO.test(b.slice(v.ate));
@@ -218,6 +243,7 @@ export function leFrase(cru: string, prova: Prova, b = semAcento(cru)): Lida {
     cursor = n.fim;
   };
 
+  const nova = (n: Nome): boolean => (n.sabe || MARCA_NOVA.test(b.slice(n.ini, n.fim).split(' ')[0]!)) && Boolean(em(APLICA, b, n.fim)) && DIZ_QUANDO.test(b.slice(n.fim));
   const rotulo = ROTULO.exec(b)![0];
   // "Receita: losartana": o que vem depois do nome da lista é para tomar.
   if (prova !== 'ordem' && /receita|prescricao|\brp\b/.test(rotulo)) prova = 'sim';
@@ -225,7 +251,7 @@ export function leFrase(cru: string, prova: Prova, b = semAcento(cru)): Lida {
   if (em(FICA_FORA, b, ini)) modo = 'fora';
   else if (prova !== 'nao' && !verbos.some((v) => v.de === ini)) {
     const n = nomeEm(b, ini, prova === 'ordem');
-    if (n && (prova === 'dose' ? (n.tam || n.peso || ((n.sabe || INSULINA.test(b.slice(n.ini))) && em(COMO, b, n.fim))) && JEITO.test(b.slice(n.fim)) : true)) {
+    if (n && (prova === 'dose' ? (n.tam || n.peso || ((n.sabe || INSULINA.test(b.slice(n.ini))) && (em(COMO, b, n.fim) || em(JA_USA, b, n.fim))) || nova(n)) && JEITO.test(b.slice(n.fim)) : true)) {
       modo = 'solto';
       abre(n, n.de, ini, true);
     }
@@ -254,9 +280,12 @@ export function leFrase(cru: string, prova: Prova, b = semAcento(cru)): Lida {
         continue;
       }
       if (x.verbo === 2 && !DE_REMEDIO.test(b.slice(x.de))) continue;
-      if (pode) {
+      // "Se não melhorar em 3 dias, iniciar amoxicilina": o "não" é do caso, e o caso vai junto para o papel.
+      const caso = CASO.test(antes) && !abertos.length;
+      if (pode || caso) {
         // A frase volta inteira só quando não há outro remédio antes dela.
-        abre(n, abertos.length ? x.de : recomeca || ROTULO.exec(b)![0].length, x.de, false);
+        const daqui = abertos.length ? x.de : recomeca || ROTULO.exec(b)![0].length;
+        abre(n, daqui, x.de, false, caso ? daqui : x.ate);
         modo = 'manda';
         manda = true;
       } else {
@@ -267,7 +296,7 @@ export function leFrase(cru: string, prova: Prova, b = semAcento(cru)): Lida {
       continue;
     }
     if (modo === 'nada' || (x.por && modo !== 'fora')) continue;
-    if (em(OUTRA_DECISAO, b, x.ate)) {
+    if (em(OUTRA_DECISAO, b, x.ate) || em(SO_PEDIDO, b, x.ate)) {
       fecha(x.de);
       modo = 'fora';
       continue;
@@ -284,22 +313,25 @@ export function leFrase(cru: string, prova: Prova, b = semAcento(cru)): Lida {
     }
     // Palavra sozinha, logo depois de outro nome sozinho: "amoxicilina e fulanol".
     const a = aberto(), so = Boolean(a && !limpo(b.slice(a.fim, x.de)) && !x.com) && /^[a-z-]{5,}\s*(?:$|[,;|+]| e )/.test(b.slice(x.ate));
-    const n = nomeEm(b, x.ate, so);
+    // "Novalgina 1 cp 6/6h, Allegra 180 1x/dia": nome, número e de quanto em quanto tempo é outro remédio.
+    const outro = !x.com && !x.por && /^(?!(?:total|maximo|durante|depois|entao|ate)\b)[a-z-]{5,}\s\d{2,4}\s+(?:\d ?x|\d+ ?\/ ?\d|\d ?(?:cps?|caps?)\b)/.test(b.slice(x.ate));
+    const n = nomeEm(b, x.ate, so || outro);
     if (!n || (x.com && !n.tam && !n.qtd && !em(COMO, b, n.fim)) || (NA_COMIDA.test(b.slice(n.ini, n.fim)) && !n.qtd)) continue;
     if (modo === 'fora') talvez(n);
     else abre(n, n.de, x.de, modo === 'solto');
   }
   fecha(b.length);
   const ruim = abertos.some((x) => {
-    const j = b.slice(x.fim, x.ate).replace(JEITO_DE_TOMAR, ' ');
+    const j = b.slice(x.fim, x.ate).replace(JEITO_DE_TOMAR, ' ').replace(/\/ ?sem\b/g, ' ');
     return TIRA.test(j) || (x.solto && (NEGA.test(j) || RELATO.test(j)));
   });
   // "Losartana e AAS, suspender": não dá para saber se vale para um ou para todos. Nenhum entra, e a tela diz quais são.
   if (ruim) return { itens: [], duvida: abertos.length > 1 ? abertos.map((x) => cru.slice(x.ini, x.fim).trim()) : duvida, manda };
   return {
-    itens: abertos.map(({ n, ini: i, fim, de, ate }) => ({
+    itens: abertos.map(({ n, ini: i, fim, de, ate, desde }) => ({
       nome: [cru.slice(i, fim).trim().replace(/ (?:de [\d.,]+ ?[a-z]* )?para (?=\d)/i, ' '), n.mgAntes].filter(Boolean).join(' '),
-      como: comoSeEscreve(limpo([n.qtd && cru.slice(n.de, n.de + n.qtd.length), cru.slice(fim, ate)].filter(Boolean).join(' '))),
+      // "100 mg por dia": o tamanho é também o quanto, e a frase começa nele.
+      como: limpo(cru.slice(desdeOnde(b, desde, i, n.qtd ? n.de : i) ?? (/^ (?:por|ao) dia\b|^ diari/.test(b.slice(fim)) ? i + /[\d.,]* ?[a-z%]*$/.exec(b.slice(i, fim))!.index : fim), ate)).replace(/^para (?=\d|mei[oa]\b|uma?\b|dois\b|duas\b)/i, ''),
       ini: i, fim, de, ate,
     })),
     duvida, manda,
@@ -308,17 +340,17 @@ export function leFrase(cru: string, prova: Prova, b = semAcento(cru)): Lida {
 
 /* ---------- o que se viu e não virou item ---------- */
 /** Um trecho que fala de remédio e não entrou na receita, com o que dá para adiantar se a pessoa quiser abrir um item. */
-export interface NaoLido { trecho: string; nome: string; como: string }
+export interface NaoLido { trecho: string; nome: string; como: string; /** A frase inteira. */ frase: string }
 /** Por que o nome aparece sem ser para tomar: já toma, parou, tem alergia, não quer, foi outro dia. */
-const TEM_MOTIVO = /\b(?:nao|sem|nem|nunca|nega\w*|suspen\w+|cancel\w+|interromp\w+|parar|paro|parou|retir\w+|evit\w*|contraindic\w+|dispens\w+|recus\w+|alergi\w*|em uso|faz uso|fazia uso|usa|usava|usou|toma|tomava|tomou|mant(?:er|enho|em|ido|ida)|(?<!uso )continu\w+(?!\s*(?:$|[,;.(]|e\b))|segue (?:com|em)|veio|trouxe|teve|recebeu|fez|ultim[oa]|anterior\w*|ja tem|pede|pediu|quer|perguntou|troc\w+|substitu\w+|no lugar|solicit\w+|peco|encaminh\w+|se (?:nao|piorar|persist\w+)|caso|talvez|consider\w+|avali\w+|discut\w+|cogit\w+|pens\w+|administr\w+)\b/g;
+const TEM_MOTIVO = /\b(?:muc|nao|sem|nem|nunca|nega\w*|suspen\w+|cancel\w+|interromp\w+|parar|paro|parou|retir\w+|evit\w*|contraindic\w+|dispens\w+|recus\w+|alergi\w*|em uso|faz uso|fazia uso|usa|usava|usou|toma|tomava|tomou|mant(?:er|enho|em|ido|ida)|(?<!uso )continu\w+(?!\s*(?:$|[,;.(]|e\b))|segue (?:com|em)|veio|trouxe|teve|recebeu|fez|ultim[oa]|anterior\w*|ja tem|pede|pediu|quer|perguntou|troc\w+|substitu\w+|discutid\w+|no lugar|solicit\w+|peco|encaminh\w+|se (?:nao|piorar|persist\w+)|caso|talvez|consider\w+|avali\w+|discut\w+|cogit\w+|pens\w+|administr\w+)\b/g;
 /** "Troco X por Y": o X sai e o Y é para tomar. */
 const PELO_OUTRO = /\b(?:troc|substitu)\w+\b[^,;.]*\b(?:por|para|pel[oa])\s+(?:[oa]\s+)?$/;
 /** O que manda tomar, mesmo num verbo que a leitura não fecha sozinha. */
-const MANDA_TOMAR = /\b(?:receit\w+|prescr\w+|renov\w+|deix(?:o|ei|ar)|dou|passo|passar|libero|faco|entro com|aument\w+|reduz\w+|ajust\w+|inici\w+|comec\w+|associ\w+|acrescent\w+|orient\w+|recomend\w+|indic\w+|us(?:ar|e)|tom(?:ar|e)|aplic(?:ar|o|que)|ping(?:ar|ue)|inal(?:ar|e)|introduz\w+|altern\w+)\b/g;
+const MANDA_TOMAR = /(?<!\b(?:nao|nem|sem|parar de)\s(?:\w+\s)?)\b(?:receit\w+|prescr\w+|renov\w+|deix(?:o|ei|ar)|dou|passo|passar|libero|faco|entro com|aument\w+|reduz\w+|ajust\w+|inici\w+|comec\w+|associ\w+|acrescent\w+|orient\w+|recomend\w+|indic\w+|us(?:ar|e)|tom(?:ar|e)|aplic(?:ar|o|que)|ping(?:ar|ue)|inal(?:ar|e)|introduz\w+|altern\w+)\b/g;
 const ATO_DE_USAR = /\b(?:us(?:ar|e)|tom(?:ar|e)|aplic(?:ar|o|que)|passar|ping(?:ar|ue)|inal(?:ar|e)|instilar)\b/;
 const FORMA_DITA = /\b(?:pomada|creme|colirio|xarope|gotas|spray|comprimidos?|capsulas?|suspensao|pastilhas?)\b/;
 const COM_DOSE = new RegExp(`\\d ?(?:${DOSE}|mg|mcg|amps?)\\b`);
-const DIZ_QUANDO = new RegExp(`${QUER_TOMAR.source}|\\d ?x ?\\/? ?d\\b|dose unica|por semana|\\/ ?sem|\\bas \\d|de manha|pela manha|a noite|ao deitar|jejum|uso continuo|\\bse (?:dor|febre)`);
+const DIZ_QUANDO = new RegExp(`${QUER_TOMAR.source}|\\d ?x ?\\/? ?d\\b|dose unica|por semana|\\/ ?sem|\\bas \\d|\\bmanhas?\\b|\\bnoites?\\b|ao deitar|jejum|uso continuo|\\bse (?:dor|febre)|\\bvez(?:es)? (?:ao|por) dia|\\bem \\w+ horas|\\d ?ml\\b|(?:no|apos o|depois do) (?:almoco|jantar|cafe)`);
 /** Até onde vai o assunto de cada nome. Vírgula separa: "não dou dipirona, libero ibuprofeno". */
 const ultimo = (r: RegExp, t: string): number => { let p = -1; for (const m of t.matchAll(r)) p = m.index; return p; };
 /**
@@ -334,6 +366,7 @@ export function naoLidos(cru: string, l: Lida, prova: Prova, b = semAcento(cru))
   const lista = prova === 'sim' || prova === 'ordem' || l.manda;
   const cortes = [0, ...[...b.matchAll(LIGA)].filter((m) => !/^\s*(?:com|por|junto)\b/.test(m[0])).map((m) => m.index + m[0].length), b.length];
   const r: { de: number; ate: number; nome: [number, number] | null }[] = [];
+  let calado = false;
   for (let k = 0; k + 1 < cortes.length; k++) {
     let de = cortes[k]!;
     const ate = cortes[k + 1]!;
@@ -341,25 +374,30 @@ export function naoLidos(cru: string, l: Lida, prova: Prova, b = semAcento(cru))
     if (coberto(de) || de >= ate) continue;
     const parte = livre.slice(de, ate), antes = b.slice(0, de), ult = r.at(-1), gruda = ult && ult.ate === de;
     const nomes: Nome[] = [];
+    // "Amoxi 875 12/12h": apelido que a lista não tem, com número e ritmo.
+    const curto = APELIDO.test(parte) ? DIZ_QUANDO.test(parte) : new RegExp(`^\\s*[a-z]{4,}(?=${SEM_UNIDADE.source})`).test(parte) && QUER_TOMAR.test(parte);
     for (const m of parte.matchAll(/(?<![a-z0-9+-])[a-z]/g)) {
       const p = de + m.index;
       if (coberto(p) || (nomes.at(-1)?.fim ?? 0) > p) continue;
       const n = nomeEm(b, p, false);
       if (n && (n.sabe ? !NA_COMIDA.test(b.slice(n.ini, n.fim)) || n.tam : n.tam || n.peso || COM_DOSE.test(b.slice(n.fim, ate)))) nomes.push(n);
+      else if (!n && curto && !nomes.length && !limpo(parte.slice(0, m.index))) { const l = nomeEm(b, p, true); if (l) nomes.push(l); }
     }
-    const quando = DIZ_QUANDO.test(parte), dose = COM_DOSE.test(parte);
+    const quando = DIZ_QUANDO.test(parte), dose = COM_DOSE.test(parte), ate0 = r.length;
     for (const n of nomes) {
       const ate2 = Math.min(nomes.find((x) => x.ini > n.ini)?.de ?? ate, ate), dele = b.slice(n.ini, ate2), atras = b.slice(0, n.ini);
       const manda = ultimo(MANDA_TOMAR, atras), porque = ultimo(TEM_MOTIVO, atras);
-      if ((porque > manda && !PELO_OUTRO.test(atras)) || (TIRA.test(b.slice(n.fim, ate2).replace(JEITO_DE_TOMAR, ' ')) && !(lista && DIZ_QUANDO.test(dele))) || /\balergi/.test(dele)) continue;
+      if (PENSOU.test(atras) || (manda < 0 && DE_PARENTE.test(atras)) || (porque > manda && !PELO_OUTRO.test(atras)) || (TIRA.test(b.slice(n.fim, ate2).replace(JEITO_DE_TOMAR, ' ')) && !(lista && DIZ_QUANDO.test(dele))) || /\balergi/.test(dele)) continue;
       if (duvida.some((x) => semAcento(b.slice(n.ini, n.fim)).startsWith(x) || x.includes(b.slice(n.ini, n.fim)))) continue;
       // Nome solto numa conversa ("melhora com dipirona") não é receita. Com dose, com hora, numa lista ou depois de um verbo que manda, é.
       const sozinho = !limpo(b.slice(de, n.ini)) && !limpo(b.slice(n.fim, ate2));
-      if (!(lista || manda >= 0 || n.tam || n.peso || DIZ_QUANDO.test(dele) || COM_DOSE.test(dele) || (n.sabe && sozinho && cortes.length === 2))) continue;
+      if (!(curto || lista || manda >= 0 || n.tam || n.peso || DIZ_QUANDO.test(dele) || COM_DOSE.test(dele) || (n.sabe && NUMERO_DITO.test(dele)) || (n.sabe && sozinho && cortes.length === 2))) continue;
       if (prova === 'nao' && manda < 0 && !/\b(?:por )?\d+ ?(?:dias?|d|semanas?)\b/.test(dele)) continue;
       r.push({ de: n.ini, ate: ate2, nome: [n.ini, n.fim] });
     }
-    if (nomes.length) continue;
+    if (nomes.length) { calado = r.length === ate0 && !coberto(nomes[0]!.ini); continue; }
+    // "A mãe deu dipirona ontem, 15 gotas": o resto é do que já ficou quieto.
+    if (calado && dose) continue;
     if (gruda && (quando || dose) && !/^(?:retorn|volt|exame|solicit|peco|reavali)/.test(parte)) { ult.ate = ate; continue; }
     // Sem nome conhecido, mas com jeito de tomar: pomada, colírio, marca nova.
     const diz = (quando || dose) && (dose || FORMA_DITA.test(parte) || ATO_DE_USAR.test(parte) || lista || ultimo(MANDA_TOMAR, antes) >= 0);
@@ -371,10 +409,18 @@ export function naoLidos(cru: string, l: Lida, prova: Prova, b = semAcento(cru))
   }
   for (const [de, ate] of nomesNovos(cru, livre, prova)) if (!r.some((x) => de < x.ate && ate > x.de) && !l.duvida.some((x) => x.includes(b.slice(de, ate)))) r.push({ de, ate, nome: [de, ate] });
   return r.map((x) => {
-    const nome = x.nome ? cru.slice(...x.nome).trim() : '', sobra = x.nome ? `${cru.slice(x.de, x.nome[0])} ${cru.slice(x.nome[1], x.ate)}` : cru.slice(x.de, x.ate);
-    return { trecho: limpo(cru.slice(x.de, x.ate)), nome: nome.replace(/ (?:de [\d.,]+ ?[a-z]* )?para (?=\d)/i, ' '), como: comoSeEscreve(limpo(sobra)) };
+    const nome = x.nome ? cru.slice(...x.nome).trim() : '';
+    return { frase: cru.trim(), trecho: limpo(cru.slice(x.de, x.ate)), nome: nome.replace(/ (?:de [\d.,]+ ?[a-z]* )?para (?=\d)/i, ' '), como: limpo(cru.slice(x.nome ? (desdeOnde(b, x.de, x.nome[0], x.nome[0]) ?? x.nome[1]) : x.de, x.ate)) };
   }).filter((x) => x.trecho);
 }
+/** A força ditada, sem a unidade. */
+const NUMERO_DITO = /\s(?:dez|doze|quinze|vinte|trinta|quarenta|cinquenta|setenta|oitenta|cem|cento|duzentos|trezentos|quatrocentos|quinhentos|oitocentos|mil)\b/;
+/** Remédio de outra pessoa. */
+const DE_PARENTE = /^\s*(?:a |o |seu |sua )?(?:mae|pai|filh[oa]|irmao?|marido|espos[oa]|avo|ti[oa]|prim[oa]|vizinh[oa]|amig[oa])\b(?! (?:refere|relata|informa|diz|conta)\b)/;
+/** Em que caso se toma, dito antes do verbo. */
+const CASO = /^\s*(?:se|caso)\s(?!o paciente|a paciente)/;
+/** Como se abrevia com pressa. Com o número logo depois, é remédio. */
+const APELIDO = /^\s*(?:amoxi|cipro|cefa|azitro|levo|clinda|metro|sinva|losa|dexa|predni|ibu|dipi|hctz)\s+\d/;
 const MANDA_TOMAR_SO = new RegExp(`^${MANDA_TOMAR.source}$`);
 /** "Vou passar Lacrifilm", sem dose nem hora: o nome não está em lista nenhuma. O verbo também serve para outra coisa ("passo o caso"), e por isso só vale o nome em maiúscula, como se escreve marca. "Prescrevo Lacrifilm" já é item. */
 const DA_O_QUE = /\b(?:receita d[eo]|receitad[oa]|prescrit[oa]|pass(?:o|ar)|deixo|deixar|libero|dou|entro com|inici(?:o|ar)|introduzo|associ(?:o|ar)|acrescent(?:o|ar)|usar|aplicar|pingar)(?=(\s*:?\s+(?:(?:[oa]s?|uma?|uso de)\s+)?)([a-z][a-z-]{3,}))/g;
@@ -401,66 +447,5 @@ function nomesNovos(cru: string, livre: string, prova: Prova): [number, number][
   if (prova === 'sim' && !r.length && so && serve(so[1]!) && !TIRA.test(livre)) poe(livre.indexOf(so[1]!), so[1]!);
   return r;
 }
-
-/* ---------- a segunda trava ---------- */
-type DoItem = { nome: string; instrucao: string };
-/** O remédio citado como horário ou cuidado, e não como outra coisa a tomar: "1 hora antes do omeprazol", "não usar com AAS". */
-const CITADO = /\b(?:antes|depois|longe|apos|distante|perto)(?: d)?(?: ?[aeo]s?)?\s*$/;
-const PROIBE = /\b(?:nao|nunca|evit\w*|sem)\b/;
-/** Fala de outro remédio sem dizer que é desta receita: "suspender a dipirona", "junto com o omeprazol". Não prende aqui: o servidor pergunta, e a pessoa confirma ao assinar. */
-const SO_CITA = /\b(?:suspen|interromp|cancel|retir|substitu|troc|associad|parar|mant(?:er|en|em|id)|lugar|junto)/;
-/**
- * Não depende de como a frase foi separada: olha o jeito de tomar que vai para o papel e procura, palavra por palavra, o
- * nome de outro remédio. Com ele ali, a receita não assina.
- */
-export function outroDentro(i: DoItem): { nome: string; de: number; fim: number } | null {
-  const b = semAcento(i.instrucao);
-  if (b.length !== i.instrucao.length) return i.instrucao === i.instrucao.normalize('NFC') ? null : outroDentro({ ...i, instrucao: i.instrucao.normalize('NFC') });
-  const dele = new Set(semAcento(i.nome).split(/[^a-z0-9]+/).filter((x) => x.length > 3));
-  for (const m of b.matchAll(/(?<![a-z0-9-])[a-z]/g)) {
-    const n = nomeEm(b, m.index, false);
-    if (!n || n.qtd || n.mgAntes) continue;
-    const nome = b.slice(n.ini, n.fim), antes = b.slice(0, n.ini);
-    const ligado = /(?:^|[,;+.]|\b(?:e|ou|mais|com|a|ao|tambem))\s*$/.test(antes);
-    if (!(n.sabe ? !NA_COMIDA.test(nome) : n.tam && ligado)) continue;
-    if (nome.split(/[^a-z0-9]+/).some((x) => dele.has(x))) continue;
-    const quer = n.tam || Boolean(em(COMO, b, n.fim));
-    if (CITADO.test(antes) || (!quer && PROIBE.test(antes.split(/[,;.]/).at(-1)!))) continue;
-    if (n.sabe && SO_CITA.test(antes.split(/[,;.]/).at(-1)!)) continue;
-    return { nome: i.instrucao.slice(n.ini, n.fim).trim(), de: n.ini, fim: n.fim };
-  }
-  return null;
-}
-/** Corta no lugar: o que fica com este remédio e o que vira outro item. */
-export function separaDele(i: DoItem): { fica: string; sai: { nome: string; como: string } } | null {
-  const o = outroDentro(i);
-  if (!o) return null;
-  const t = i.instrucao.normalize('NFC');
-  return { fica: limpo(t.slice(0, o.de).replace(/[\s,;+]*(?:\b(?:e|ou|mais|com|junto|associad[oa]s?|a|ao|o|tamb[eé]m)[\s,;+]*)*$/i, '')), sai: { nome: o.nome, como: comoSeEscreve(limpo(t.slice(o.fim))) } };
-}
-
-/** Quem escreve "fórmula" já disse que é uma mistura só. */
-const FORMULA = /\b(?:formula|manipulad[oa]|magistral|composto de)\b/;
-/**
- * Dois remédios no nome de um item escrito à mão: cada um perde a dose e a conferência do outro. Separados por vírgula ou
- * linha, a Silvea vê aqui; juntos por "+" ou "e", quem diz quais são é o servidor, em `dito`.
- */
-export function doisNoNome(nome: string, dito?: { um: string; outro: string }): { um: string; outro: string } | null {
-  const t = nome.normalize('NFC'), b = semAcento(t);
-  if (dito) {
-    const i = b.indexOf(semAcento(dito.outro), 1);
-    return i < 0 ? null : { um: limpo(t.slice(0, i).replace(/[\s,;+/]*(?:\b(?:e|ou|mais|com)[\s,;+/]*)*$/i, '')), outro: limpo(t.slice(i)) };
-  }
-  if (b.length !== t.length || FORMULA.test(b) || !nomeEm(b, /^\s*/.exec(b)![0].length, false)?.sabe) return null;
-  for (const m of b.matchAll(/[,;\n]\s*(?:(?:e|mais)\s+)?(?=[a-z])/g)) {
-    const i = m.index + m[0].length, n = nomeEm(b, i, false);
-    if (n?.sabe && !b.slice(0, m.index).includes(b.slice(n.ini, n.fim).split(' ')[0]!)) return { um: limpo(t.slice(0, m.index)), outro: limpo(t.slice(i)) };
-  }
-  return null;
-}
-
-/** Separa o remédio e o jeito de tomar de uma frase que já se sabe ser de um remédio. */
-export function doTexto(frase: string): { nome: string; como: string } | null {
-  const x = leFrase(frase.normalize('NFC'), 'sim').itens[0];
-  return x ? { nome: x.nome, como: x.como } : null;
-}
+/** Há aqui um remédio que a lista conhece? */
+export const citaRemedio = (b: string): boolean => [...b.matchAll(/(?<![a-z0-9+-])[a-z]/g)].some((m) => { const n = nomeEm(b, m.index, false); return Boolean(n?.sabe && !NA_COMIDA.test(b.slice(n.ini, n.fim))); });

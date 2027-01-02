@@ -4,8 +4,8 @@
   import { depois, quanto, segue } from './preco';
 
   /** O plano, o preço e o cupom. Na escolha, os do site; no fim, o que a pessoa leva, quanto paga e o que vem depois. */
-  interface Props { c: Comeco; plano: PlanoAberto; fim?: boolean; i: number; cupom: CupomAberto | null; codigo: string; aviso: string; onplano?: (id: string) => void; oncupom: (codigo: string) => Promise<void> }
-  const { c, plano, fim = false, i, cupom, codigo, aviso, onplano, oncupom }: Props = $props();
+  interface Props { c: Comeco; plano: PlanoAberto; fim?: boolean; i: number; cupom: CupomAberto | null; codigo: string; aviso: string; /** Quem a pessoa disse que trabalha com ela cabe no plano. */ cabe?: boolean; onsoeu?: () => void; onplano?: (id: string) => void; oncupom: (codigo: string) => Promise<void> }
+  const { c, plano, fim = false, i, cupom, codigo, aviso, cabe = true, onsoeu, onplano, oncupom }: Props = $props();
   const dias = $derived(c.teste_dias ?? 0);
   const varios = $derived(c.planos.length > 1);
   const agora = $derived(quanto(plano, cupom));
@@ -44,6 +44,7 @@
   {:else if codigo && c.porta === 'fila'}<p class="diz">O cupom {codigo.toUpperCase()} entra depois, quando você abrir a clínica pelo link que mandamos.</p>{/if}
 {/snippet}
 
+{#snippet naoCabe()}{#if !cabe && !fim}<p class="diz ruim" role="status">Você disse que trabalha com mais gente, e no {plano.nome} entra só uma pessoa. {#if varios}Escolha um maior, ou{' '}{/if}<button type="button" class="trecho" onclick={onsoeu}>{varios ? 'comece só com você' : 'Começar só com você'}</button>.</p>{/if}{/snippet}
 {#if fim}
   <div class="fim sobe" style:--i={i}>
     <p class="linha larga"><b>Plano {plano.nome}</b>{@render preco(plano)}</p>
@@ -55,10 +56,11 @@
     <div class="planos" role="radiogroup" aria-labelledby="plano">
       {#each c.planos as p (p.id)}<button type="button" role="radio" aria-checked={p.id === plano.id} onclick={() => onplano?.(p.id)}><b>{p.nome}</b>{@render preco(p)}<small>{cabem(p)}</small></button>{/each}
     </div>
+    {@render naoCabe()}
     {@render oCupom()}
     <span class="diz">Conta toda pessoa com acesso, e a recepção também. {dias ? `${dias} ${dias === 1 ? 'dia grátis' : 'dias grátis'}, sem cobrança. ` : c.porta !== 'fila' && temPreco ? 'O pagamento é no fim, antes de entrar. ' : ''}<a class="trecho" href="{doSite()}planos/" target="_blank" rel="noopener">Ver o que cada um tem</a></span>
   </div>
-{/if}
+{:else}{@render naoCabe()}{/if}
 
 <style>
   .planos {

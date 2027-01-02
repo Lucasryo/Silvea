@@ -9,11 +9,11 @@ export function proximoDe(l: Iterable<Compromisso>, hoje: Dia, meu: Id | null | 
   return p;
 }
 /** O dia vazio em duas frases: como está hoje, e quando começa o próximo. */
-export function dizLivre(o: { atendidos: number; proximo: Compromisso | null; hoje: Dia; fuso: string }): { titulo: string; texto: string } {
+export function dizLivre(o: { atendidos: number; /** Consultas que esta pessoa deixou abertas. */ abertas?: number; proximo: Compromisso | null; hoje: Dia; fuso: string }): { titulo: string; texto: string } {
   const p = o.proximo;
   const dia = p && diaFalado(partes(p.inicio, o.fuso).dia, o.hoje);
   return {
-    titulo: o.atendidos ? 'Você atendeu todo mundo de hoje' : 'Hoje está livre',
+    titulo: o.abertas ? (o.abertas === 1 ? 'Falta encerrar uma consulta' : `Falta encerrar ${o.abertas} consultas`) : o.atendidos ? 'Você atendeu todo mundo de hoje' : 'Hoje está livre',
     texto: p && dia ? `${dia[0]!.toUpperCase()}${dia.slice(1)} começa às ${horaDe(p.inicio, o.fuso)}.` : 'Ninguém marcado nos próximos dias.',
   };
 }

@@ -8,7 +8,7 @@
   import { naLinha } from '../pecas/novas/linha';
   import Tabela from '../pecas/novas/Tabela.svelte';
   import PopLinha from './PopLinha.svelte';
-  import { comoEsta, naParte, type Parte, PARTES, resumo } from './regra';
+  import { combinado, comoEsta, naParte, type Parte, PARTES, resumo } from './regra';
   import type { LinhaDele, Numeros } from './tipos';
 
   /** O extrato: o dinheiro do período numa faixa só. Tocar num pedaço dela mostra as linhas que o formam. */
@@ -54,7 +54,7 @@
             <td class="larga apagado">{diaCurto(x.dia)}</td>
             <td class="larga apagado">{x.profissional}</td>
             <td class={['tres', d.tom || 'apagado']}><span class="so-estreita">{diaCurto(x.dia)}.{' '}</span>{d.t}</td>
-            <td class="dois num">{reais(x.valor)}</td>
+            <td class="dois num">{combinado(x.valor)}</td>
           </tr>
         {/each}
       {/snippet}

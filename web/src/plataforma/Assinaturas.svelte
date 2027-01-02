@@ -13,7 +13,7 @@
   import Tabela from '../pecas/novas/Tabela.svelte';
   import { deTempos } from '../pecas/novas/tempos.svelte';
   import Vazio from '../pecas/Vazio.svelte';
-  import { estado, pede, planoCom, resumeAssinantes, naoVoltou, semResposta, sobe, valorVelho, type Assinante, type Assinantes, type Faz, type Junto } from './assinaturas';
+  import { depoisDeDevolver, estado, pede, planoCom, resumeAssinantes, naoVoltou, semResposta, sobe, valorVelho, type Assinante, type Assinantes, type Faz, type Junto } from './assinaturas';
   import PopAssinatura from './PopAssinatura.svelte';
   import { daCobranca } from './explica';
   import { posso } from './posso.svelte';
@@ -31,7 +31,7 @@
   const motivo = $derived(mudas.length ? daCobranca(mudas[0]!.falhou_porque) : null);
   const vistos = $derived((so && esperam.length ? esperam : itens).filter((a) => semAcento(`${a.nome} ${a.plano}`).includes(semAcento(busca.trim()))));
   const aberta = $derived(itens.find((a) => a.clinica === pop?.id));
-  const DISSE: Record<Exclude<Faz, 'conferir'>, string> = { leitura: 'fica só para leitura nesta madrugada, se não pagar antes', desiste: 'continua funcionando', valor: 'passa a pagar o valor do contrato na próxima cobrança', cancela: 'não é mais cobrada', devolve: 'não é mais cobrada, e o dinheiro volta no mesmo cartão', mantem: 'continua com o preço de agora', visto: 'continua como está' };
+  const DISSE: Record<Exclude<Faz, 'conferir' | 'devolve'>, string> = { leitura: 'fica só para leitura nesta madrugada, se não pagar antes', desiste: 'continua funcionando', valor: 'passa a pagar o valor do contrato na próxima cobrança', cancela: 'não é mais cobrada', mantem: 'continua com o preço de agora', visto: 'continua como está' };
   /** Devolve o que deu errado, para a janela dizer ali mesmo. */
   async function faz(a: Assinante, q: Faz, junto: Junto = {}): Promise<string> {
     try {
@@ -39,7 +39,10 @@
       f.v = { ...f.v!, itens: f.v!.itens.map((x) => (x.clinica === n.clinica ? n : x)) };
       if (q === 'conferir') avisos.mostra(n.falhas ? `${a.nome}. ${daCobranca(n.falhou_porque).t}.` : `${a.nome}: conferida agora.`);
       else if (q === 'valor' && n.aumento) avisos.mostra(`${a.nome} ${n.aumento.avisados ? 'foi avisada, e' : 'ainda não foi avisada, e'} o preço sobe em ${diaCurto(n.aumento.em)}.`);
-      else avisos.mostra(`${a.nome} ${DISSE[q]}.`, q === 'leitura' ? () => void faz(n, 'desiste').then((e) => e && avisos.ruim(e)) : undefined);
+      else if (q === 'devolve') {
+        const d = depoisDeDevolver(n);
+        avisos[d.ruim ? 'ruim' : 'mostra'](`${a.nome} ${d.t}.`);
+      } else avisos.mostra(`${a.nome} ${DISSE[q]}.`, q === 'leitura' ? () => void faz(n, 'desiste').then((e) => e && avisos.ruim(e)) : undefined);
       return '';
     } catch (e) {
       if (ehErro(e, 'versao_antiga', 'cedo_demais', 'nada_marcado', 'sem_assinatura', 'cobranca_desligada', 'ja_avisado', 'nada_a_devolver')) void f.olha();
@@ -61,7 +64,7 @@
         <tr class="toca" data-id={a.clinica} onclick={naLinha((ev) => (pop = { id: a.clinica, de: origemDe(ev) }))}>
           <td class="um"><Quem nome={a.nome} sub={planoCom(a)} onabre={(ev) => (pop = { id: a.clinica, de: origemDe(ev) })} /></td>
           <td class="larga">{a.cobra_em && !a.cancela_em ? diaCurto(a.cobra_em) : ''}</td>
-          <td class="tres"><span class={['etiqueta', e.tom]}>{e.t}</span>{#if a.olhar}<small>{a.olhar === 'encerrada' ? 'Pagou depois de encerrada' : 'Devolvida, e segue cobrando'}</small>{:else if naoVoltou(a)}<small>A devolução não passou</small>{:else if semResposta(a)}<small>{daCobranca(a.falhou_porque).t}</small>{/if}</td>
+          <td class="tres"><span class={['etiqueta', e.tom]}>{e.t}</span>{#if a.olhar}<small>{a.olhar === 'encerrada' ? 'Pagou depois de encerrada' : a.olhar === 'parte' ? 'Voltou uma parte' : 'Devolvida, e segue cobrando'}</small>{:else if naoVoltou(a)}<small>A devolução não passou</small>{:else if semResposta(a)}<small>{daCobranca(a.falhou_porque).t}</small>{/if}</td>
           <td class="num dois">{reais(a.valor)}{#if valorVelho(a)}<small>no contrato, {reais(a.valor_contrato)}</small>{:else if a.aumento}<small class="quieta">{reais(a.aumento.para)} a partir de {diaCurto(a.aumento.em)}</small>{:else if a.troca}<small class="quieta">a partir de {diaCurto(a.troca.em)}</small>{:else if a.volta_em && a.volta_para}<small>até {diaCurto(a.volta_em)}, depois {reais(a.volta_para)}</small>{/if}</td>
           <td class="acao">{#if posso('cobranca') && pede(a)}<button class="bt" onclick={(ev) => (pop = { id: a.clinica, de: origemDe(ev) })}>{a.pode_leitura && !a.leitura_em && !a.so_leitura || a.olhar || naoVoltou(a) ? 'Decidir' : valorVelho(a) ? (sobe(a) ? 'Avisar do preço' : 'Acertar o valor') : 'Ver o que houve'}</button>{/if}</td>
         </tr>{/each}{/snippet}

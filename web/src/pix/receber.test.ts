@@ -46,8 +46,8 @@ async function toca(diz: string): Promise<void> {
 const papel = (): Promise<HTMLDialogElement> => vi.waitUntil(() => [...document.querySelectorAll('dialog')].find((d) => d.querySelector('h2')?.textContent === 'Recibo 2026/00003'), { timeout: 10_000 });
 const assenta = (): Promise<void> => new Promise((ok) => setTimeout(ok, 60));
 const caminhos = (): string[] => gravou.map((g) => g.caminho);
-function abre(b: Balcao): void {
-  janela = mount(PopReceber, { target: document.body, props: { compromisso: 'visita', b, de: { x: 0, y: 0, w: 0, h: 0 }, onfecha: () => {}, onmudou: () => {} } });
+function abre(b: Balcao, inicial?: { outra_vez?: string }): void {
+  janela = mount(PopReceber, { target: document.body, props: { compromisso: 'visita', b, de: { x: 0, y: 0, w: 0, h: 0 }, onfecha: () => {}, onmudou: () => {}, inicial } });
   flushSync();
 }
 
@@ -66,6 +66,15 @@ afterEach(async () => {
   janela = undefined;
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
+});
+
+it('o botão de receber fica no pé da janela, fora do que rola, e envia o mesmo formulário', async () => {
+  abre(balcao);
+  const b = botoes().find((x) => x.textContent.trim().startsWith('Receber'))!;
+  expect(b.closest('.miolo'), 'no celular ele ficava abaixo da conta inteira').toBeNull();
+  await toca('Débito');
+  await toca('Receber');
+  await vi.waitUntil(() => gravou.length, { timeout: 5_000 });
 });
 
 describe('faltam R$ 120, a forma já está escolhida, e a pessoa mexe no recibo dos R$ 100 que entraram', () => {
@@ -133,4 +142,21 @@ it('com nada em aberto, abrir o recibo não manda um recebimento vazio', async (
   await assenta();
   expect(caminhos()).toEqual([]);
   await papel();
+});
+it('o que foi devolvido não se cobra sozinho: só quando alguém escolhe', async () => {
+  abre({ ...balcao, abertas: [], recebidas: [], devolvidos: [{ id: 'd1', nome: 'Limpeza', valor: 12_000, dia: '2026-12-27' }] });
+  expect(document.body.textContent).toContain('Nada em aberto.');
+  expect(botoes().some((b) => b.textContent.trim().startsWith('Receber R$'))).toBe(false);
+  await toca('Cobrar Limpeza de novo');
+  await toca('Dinheiro');
+  await toca('Receber R$');
+  await vi.waitUntil(() => gravou.length === 1);
+  expect(gravou[0]!.corpo).toMatchObject({ valor: 12_000, feitos: ['d1'] });
+});
+it('cobrar de novo pela ficha já abre com o atendimento marcado', async () => {
+  abre({ ...balcao, abertas: [], recebidas: [], devolvidos: [{ id: 'd1', nome: 'Limpeza', valor: 12_000, dia: '2026-12-27' }] }, { outra_vez: 'd1' });
+  await toca('Dinheiro');
+  await toca('Receber R$');
+  await vi.waitUntil(() => gravou.length === 1);
+  expect(gravou[0]!.corpo).toMatchObject({ valor: 12_000, feitos: ['d1'] });
 });

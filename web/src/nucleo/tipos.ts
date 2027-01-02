@@ -194,6 +194,13 @@ export interface ItemReceita {
   tipo_dito?: boolean;
   /** O servidor não conhece o nome, e a receita não assina sem o tipo. Só na tela. */
   falta_tipo?: boolean;
+  /** De onde sai a frase do papel. `texto`: `instrucao`, letra por letra. `campos`: dose, vezes e dias, e `instrucao` é observação. */
+  jeito?: 'texto' | 'campos';
+  /** A frase da consulta de onde o item veio. Mudou lá, ele se solta. */
+  trecho?: string;
+  /** A frase que o papel leva, quando não é `instrucao`. Só vem do servidor. */
+  no_papel?: string;
+  /** No item do texto, os quatro são o que o servidor entendeu da frase inteira. Vazio é que ele não leu, e vale a frase. */
   dose: number | null;
   vezes: number | null;
   se_precisar: boolean;
@@ -241,6 +248,12 @@ export interface Receita {
   cuidado?: boolean;
   /** Só no rascunho: posições dos itens de nome desconhecido, em que a tela pergunta o tipo. */
   falta_tipo?: number[];
+  /** Só no rascunho: o que falta em cada item para o papel valer. Só o que a norma exige, ou sem o que a frase não se entende. */
+  faltas?: { item: number; oque: string; texto: string }[];
+  /** Itens de nome que nem o catálogo nem a lista de marcas conhece. */
+  desconhecidos?: number[];
+  /** Itens cuja frase mudou, ou sumiu, na evolução de onde vieram. */
+  soltos?: number[];
   assinada_em: Instante | null;
   resumo_hash: string | null;
   folhas?: FolhaDaReceita[];

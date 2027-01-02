@@ -19,6 +19,8 @@ export interface Pasta {
   a_sair: Centavos;
   formas: Fatia[];
   categorias: Fatia[];
+  /** O que entrou no CPF e em cada CNPJ. Vazio quando o mês teve um só. */
+  documentos?: Fatia[];
   arquivos: { id: string; nome: string; diz: string; linhas: number }[];
   falta: Falta[];
 }

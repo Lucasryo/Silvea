@@ -13,7 +13,8 @@ const dito = (c: Campo | undefined): boolean => Boolean(c && c.v !== null && !c.
 export function sozinho(c: { faz: Faz; pronto: boolean; campos: Campo[]; p?: { sobrou?: string; hora?: unknown } }): boolean {
   // Sobrou palavra que ninguém usou: pode ser justo o que importava.
   if (!NA_HORA.has(c.faz) || !c.pronto || c.p?.sobrou || c.campos.some((x) => x.confere)) return false;
-  if (c.faz === 'tarefa') return true;
+  // Sem o dia e a hora lidos por inteiro, o lembrete espera: lembrar na hora errada é pior que um toque.
+  if (c.faz === 'tarefa') return !c.campos.some((x) => x.k === 'prazo' && x.v === null);
   const acha = (k: string): Campo | undefined => c.campos.find((x) => x.k === k);
   // Só o dia dito não basta: a primeira vaga é escolha do sistema, e a hora é de quem pede.
   if (c.p && !c.p.hora && acha('quando')?.de !== DISSE) return false;

@@ -6,7 +6,7 @@
   import { idadeDe } from '../nucleo/tempo';
   import type { Lista, PacienteCurto } from '../nucleo/tipos';
   import { telefone } from '../pacientes/telefone';
-  import { aoSair, daParaCriar, ehNumero, reabre } from './acha';
+  import { aoSair, daParaCriar, ehData, ehNumero, reabre } from './acha';
   import Rosto from './Rosto.svelte';
   import { andou } from './lugar';
 
@@ -26,7 +26,7 @@
     /** Para marcar: quem morreu aparece, com a data, e não se escolhe. */
     vivo?: boolean;
   }
-  const { rotulo = pal.Um, dica = pal.bicho ? 'Nome do animal ou telefone do tutor' : 'Nome, telefone ou CPF', escolhido = null, onescolhe, onnovo, foco = false, falta = '', sugerido = '', vivo = false }: Props = $props();
+  const { rotulo = pal.Um, dica = pal.bicho ? 'Nome do animal ou telefone do tutor' : 'Nome, nascimento, telefone ou CPF', escolhido = null, onescolhe, onnovo, foco = false, falta = '', sugerido = '', vivo = false }: Props = $props();
   const id = $props.id();
   // svelte-ignore state_referenced_locally
   let texto = $state(escolhido?.nome ?? '');
@@ -158,7 +158,7 @@
         <span class="cresce"><b class="corta">{nome(p)}</b><small class="corta">{[idadeDe(p, sessao.hoje), p.telefone && telefone(p.telefone)].filter(Boolean).join(', ')}</small></span>
       </li>
     {:else}
-      <li class="nada" role="option" aria-selected="false" aria-disabled="true">Ninguém com esse {ehNumero(buscou) ? 'número' : 'nome'}.</li>
+      <li class="nada" role="option" aria-selected="false" aria-disabled="true">{ehData(buscou) ? 'Ninguém nasceu nesse dia' : `Ninguém com esse ${ehNumero(buscou) ? 'número' : 'nome'}`}.</li>
     {/each}
     {#if total > itens.length}
       <!-- svelte-ignore a11y_click_events_have_key_events -->

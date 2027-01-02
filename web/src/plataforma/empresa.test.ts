@@ -41,6 +41,9 @@ describe('quem precisa de nós', () => {
   it('diz onde a chegada parou', () => {
     const f = { area: true, equipe: true, pacientes: false, agenda: true, primeiro_atendimento: false, primeiro_recebimento: false };
     expect(paradaEm(f)).toBe('pacientes');
+    const quase = { ...f, pacientes: true, primeiro_atendimento: true };
+    expect(paradaEm(quase, 'os_dois')).toBe('primeiro_recebimento');
+    expect(paradaEm(quase, 'convenio'), 'a operadora paga semanas depois').toBeNull();
   });
   it('acha a parte que mais tira ponto', () => {
     const p = [{ nome: 'Uso', pontos: 20, de: 25, porque: '' }, { nome: 'Pagamento', pontos: 5, de: 20, porque: '' }, { nome: 'Erros', pontos: 10, de: 10, porque: '' }];

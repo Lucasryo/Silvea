@@ -47,6 +47,8 @@ export interface Opcoes {
   cabecalhos?: Record<string, string>;
   /** Etiqueta da última resposta. Se nada mudou, o servidor diz 304 e aqui volta `undefined`. */
   etiqueta?: { v: string };
+  /** O porquê que a tela já sabe, quando o servidor pedir PIN e motivo. A pessoa lê e pode trocar. */
+  porque?: string;
 }
 
 let aoPerderSessao: () => void = () => {};
@@ -183,7 +185,7 @@ async function tenta<T>(metodo: Metodo, caminho: string, corpo: unknown, o: Opco
         if (!(provei = await prova.aguarda(metodo === 'GET')) || o.sinal?.aborted) throw e;
         continue;
       }
-      if (e.codigo === 'pede_pin') return prova.comPin(e, (x) => pede<T>(metodo, caminho, { ...(corpo as object), ...x }, o));
+      if (e.codigo === 'pede_pin') return prova.comPin(e, (x) => pede<T>(metodo, caminho, { ...(corpo as object), ...x }, o), o.porque);
       const cheio = e.status === 503;
       const caiu = e.codigo === 'sem_conexao' && (metodo === 'GET' || o.repete);
       if (i + 1 >= vezes || !(cheio || caiu)) throw e;

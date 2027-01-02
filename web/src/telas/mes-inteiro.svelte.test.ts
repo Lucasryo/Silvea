@@ -21,7 +21,8 @@ let tela: Record<string, unknown> | undefined;
 function servidor(caminho: string): object {
   const q = new URL(caminho, 'http://x').searchParams;
   const doCaixa = caminho.startsWith('/caixa?');
-  if (!doCaixa && !caminho.startsWith('/recibos?')) return { itens: [], cursor: null };
+  // Os que saíram no nome de outro são outra pergunta, de qualquer mês.
+  if ((!doCaixa && !caminho.startsWith('/recibos?')) || q.has('outro')) return { itens: [], cursor: null };
   idas.push(caminho);
   const cabem = Math.min(3_000, Number(q.get('limite') ?? (doCaixa ? 100 : 50)));
   const de = Number(q.get('cursor') ?? 0);

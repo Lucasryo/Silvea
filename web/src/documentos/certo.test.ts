@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../areas/palavras.svelte', () => ({ pal: { dono: 'paciente', um: 'paciente', Dono: 'Paciente' } }));
-const { errado, errados } = await import('./certo');
+const { errado, errados, horasDe } = await import('./certo');
 
 /** As mesmas respostas do teste de `servidor/crates/documentos/src/certo.rs`. */
 describe('o que se confere antes de emitir', () => {
@@ -66,5 +66,16 @@ describe('o que se confere antes de emitir', () => {
     expect(par('10:00', '10:00')).not.toEqual({});
     expect(par('9h', '10:00')).toEqual({});
     expect(errados('Só a [hora de saída].', () => '09:00')).toEqual({});
+  });
+  it('chegada e saída nunca oferecem a mesma hora, e o que se oferece passa na conferência', () => {
+    const o = { visita: null, chegada: '', saida: '', agora: '10:20' };
+    expect([horasDe('hora de chegada', o), horasDe('hora de saída', o)], 'sem horário de hoje, a chegada a pessoa diz').toEqual([[], ['10:20']]);
+    const visita = { chegou: '09:02', marcado: '09:00', terminou: '09:41' };
+    expect([horasDe('hora de chegada', { ...o, visita }), horasDe('hora de saída', { ...o, visita })]).toEqual([['09:02', '09:00'], ['09:41', '10:20']]);
+    expect(horasDe('hora de saída', { ...o, chegada: '10:20' }), 'chegou agora: ainda não há saída para oferecer').toEqual([]);
+    expect(horasDe('hora de saída', { ...o, visita, chegada: '10:00' })).toEqual(['10:20']);
+    expect(horasDe('hora de chegada', { ...o, visita: { marcado: '11:00' } }), 'horário que ainda não chegou não é chegada').toEqual([]);
+    expect(horasDe('hora de chegada', { ...o, so: true })).toEqual(['10:20']);
+    for (const a of horasDe('hora de chegada', { ...o, visita })) for (const b of horasDe('hora de saída', { ...o, visita, chegada: a })) expect(errados('[hora de chegada] [hora de saída]', (c) => (c.endsWith('chegada') ? a : b))).toEqual({});
   });
 });

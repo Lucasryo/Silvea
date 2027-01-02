@@ -11,7 +11,7 @@ export type Citado = Partial<Alguem> & { oculto?: true };
 
 export interface Decisao {
   id: string;
-  tipo: 'contrato' | 'espera' | 'atraso' | 'passagem' | 'aviso' | 'confirmar' | 'nao_chegou' | 'fechado' | 'pagar' | 'devolver' | 'receita' | 'tarefa' | 'orcamento' | 'estoque' | 'validade' | 'vencido' | 'mensagem' | 'rotina' | 'prazo' | 'cuidado' | 'guia';
+  tipo: 'contrato' | 'espera' | 'atraso' | 'passagem' | 'aviso' | 'confirmar' | 'nao_chegou' | 'fechado' | 'aberta' | 'cobrar' | 'pagar' | 'devolver' | 'receita' | 'tarefa' | 'orcamento' | 'estoque' | 'validade' | 'vencido' | 'mensagem' | 'rotina' | 'prazo' | 'cuidado' | 'guia';
   titulo: string;
   texto: string;
   hora: Instante | null;

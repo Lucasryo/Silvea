@@ -4,7 +4,6 @@ import { linhaDe } from '../atendimento/linha';
 import { CATEGORIAS, FORMAS } from '../caixa/rio';
 import type { Forma } from '../dinheiro/tipos';
 import type { ItemEstoque, Mensagem } from '../gestao/tipos';
-import { cria as criaTarefa, lida as lePrazo, quandoVence } from '../interno/tarefas';
 import { ErroApi, le, pede, recado } from '../nucleo/api';
 import { avisos } from '../nucleo/avisos.svelte';
 import { conversas } from '../nucleo/conversas.svelte';
@@ -17,8 +16,8 @@ import { plural, primeiro, semAcento } from '../nucleo/texto';
 import type { Cargo, Compromisso, Dia, Documento, Id, Medicamento, ModeloDocumento, PacienteCurto, Receita } from '../nucleo/tipos';
 import { pal } from '../areas/palavras.svelte';
 import type { Balcao } from '../pix/chave';
-import { comoTomar, itemDe, leInstrucao } from '../receita/leitura';
-import { unidadeDita } from '../receita/unidade';
+import { fraseDe, itemDe } from '../receita/frase';
+import { conhece } from '../receita/separa';
 import { acha } from './acha';
 import { Caso, daFrase, ENCAIXE, type Campo, type Hora, type Opcao, type Periodo, type Regra, type Remedio } from './caso.svelte';
 import type { Faz, ParaQuem, Passo } from './entende';
@@ -37,6 +36,7 @@ const nomeDe = (p: PacienteCurto): string => p.nome_social ?? p.nome;
 const vazio = (k: string, nome: string, jeito: Campo['jeito'], pede_: string, mais: Partial<Campo> = {}): Campo => ({ k, nome, jeito, v: null, t: '', de: '', precisa: true, pede: pede_, ...mais });
 const dias = (n: number): string => plural(n, 'dia', 'dias');
 const dizQuando = (q: Hora): string => `${diaClaro(q.dia, sessao.hoje)} às ${hora(q.min)}`;
+const dizPrazo = (q: Hora): string => `${diaClaro(q.dia, sessao.hoje)}, ${hora(q.min)}`;
 const horaDe = (c: { inicio: string }): Hora => partes(c.inicio, sessao.fuso);
 
 /* ---------- quem ---------- */
@@ -104,7 +104,53 @@ async function marcado(c: Caso, so: (x: Compromisso) => boolean, dia?: Dia, hr?:
   } else if (v.length === 1) c.poe({ ...base, v: v[0]!.id, t: diz(v[0]!), de: 'da agenda', trecho: dito });
   else c.poe(vazio('horario', 'Horário de agora', 'escolha', 'Qual dos horários?', { opcoes: v.slice(0, 6).map((x) => ({ v: x.id, t: diz(x), sub: agenda.nomeTipo(x.tipo_id) })) }));
 }
-const doHorario = async (c: Caso): Promise<Compromisso | undefined> => (c.m.horario && c.m.horario.id === c.v<Id>('horario') ? c.m.horario : (await pelaFrente()).find((x) => x.id === c.v<Id>('horario')));
+/** Os que a agenda já leu de um dia que passou: a falta de ontem não está no que vem pela frente. */
+const passados = new Map<Id, Compromisso>();
+type Estado = 'chegou' | 'faltou' | 'confirmou';
+/** Tarefa é um pedido entre vinte: o que lê o prazo e grava desce na vez dela. */
+const tarefas = (): Promise<typeof import('../interno/tarefas')> => import('../interno/tarefas');
+const ONDE_ESTA: Partial<Record<Compromisso['situacao'], string>> = { confirmado: 'já confirmou', chegou: 'já chegou', atendimento: 'já está em atendimento', finalizado: 'já passou pelo atendimento', faltou: 'já está com falta' };
+const DE_ONDE: Record<Estado, Compromisso['situacao'][]> = { chegou: ['marcado', 'confirmado', 'faltou'], faltou: ['marcado', 'confirmado', 'chegou'], confirmou: ['marcado'] };
+/** O horário de que se conta alguma coisa: o do dia dito. Sem dia, o de hoje e, na confirmação, o próximo. */
+async function contado(c: Caso, faz: Estado): Promise<void> {
+  const q = pessoa(c), dia = c.p.dia?.v ?? (faz === 'confirmou' ? undefined : sessao.hoje);
+  c.nao = '';
+  c.tira('horario');
+  if (!q) return;
+  if (c.p.naoServe && !c.p.dia) return void (c.nao = `${c.p.naoServe.v} Diga o dia certo.`);
+  const doDia = dia && dia < sessao.hoje ? (await le<{ compromissos: Compromisso[] }>(`/agenda?de=${dia}&ate=${dia}`)).compromissos : await pelaFrente();
+  for (const x of doDia) if (horaDe(x).dia < sessao.hoje) passados.set(x.id, x);
+  const dela = doDia.filter((x) => x.paciente.id === q.id && x.situacao !== 'cancelado' && (!dia || horaDe(x).dia === dia)).sort((a, b) => a.inicio.localeCompare(b.inicio));
+  const serve = dela.filter((x) => DE_ONDE[faz].includes(x.situacao)), naHora = serve.filter((x) => horaDe(x).min === c.p.hora?.v), v = naHora.length ? naHora : serve;
+  const diz = (x: Compromisso): string => `${dizQuando(horaDe(x))}, ${agenda.prof(x.profissional_id)?.curto ?? ''}`;
+  const base = { k: 'horario', nome: 'Horário', jeito: 'escolha' as const, precisa: true, trecho: c.p.dia?.trecho };
+  const cedo = (x: Compromisso): string | undefined => (faz === 'faltou' && Date.parse(x.inicio) > sessao.agora ? 'Ainda não deu a hora. Marque a falta só se já souber que não vem.' : undefined);
+  if (v.length === 1) c.poe({ ...base, v: v[0]!.id, t: diz(v[0]!), de: 'da agenda', confere: cedo(v[0]!) });
+  else if (v.length) c.poe(vazio('horario', 'Horário', 'escolha', 'Qual dos horários?', { opcoes: v.slice(0, 6).map((x) => ({ v: x.id, t: diz(x), sub: agenda.nomeTipo(x.tipo_id) })) }));
+  else c.nao = dela[0] ? `${q.nome} ${ONDE_ESTA[dela[0].situacao] ?? 'não pode mudar'}: ${diz(dela[0]).toLowerCase()}.` : `${q.nome} não tem horário ${dia ? diaClaro(dia, sessao.hoje).toLowerCase() : 'marcado daqui para a frente'}.`;
+}
+async function marcaEstado(c: Caso, para: 'chegou' | 'faltou' | 'confirmado'): Promise<boolean> {
+  const x = await doHorario(c);
+  if (!x) return false;
+  agenda.aplica(x);
+  guardada = null;
+  c.horario = x.id;
+  return agenda.passa(x.id, para, { ...(c.v<string>('motivo') && { motivo: c.v<string>('motivo')! }), ...(para === 'faltou' && Date.parse(x.inicio) > sessao.agora && { antes_da_hora: true }) });
+}
+const doEstado = (faz: Estado, para: 'chegou' | 'faltou' | 'confirmado', titulo: string): Regra => ({
+  titulo: () => titulo,
+  async junta(c) {
+    await quem(c);
+    await contado(c, faz);
+  },
+  async depois(c, k) {
+    if (k === 'quem') await contado(c, faz);
+  },
+  aqui: (c) => marcaEstado(c, para),
+  botao: () => titulo,
+  diz: () => 'Dá para desfazer.',
+});
+const doHorario = async (c: Caso): Promise<Compromisso | undefined> => (c.m.horario && c.m.horario.id === c.v<Id>('horario') ? c.m.horario : ((await pelaFrente()).find((x) => x.id === c.v<Id>('horario')) ?? passados.get(c.v<Id>('horario') ?? '')));
 
 interface VagaLivre { profissional_id: Id; inicio: string }
 /** Com `min`, só os dias em que aquela hora cabe: as vagas em fila pulam de consulta em consulta, e às 10h pode caber sem estar nelas. */
@@ -303,13 +349,11 @@ async function remedio(k: string, x: { nome: string; como: string; trecho: strin
   const base = { k, nome: 'Remédio', jeito: 'remedio' as const, precisa: true, trecho: x.trecho };
   const { itens } = await le<{ itens: Medicamento[] }>(`/medicamentos?busca=${encodeURIComponent(buscaDe(x.nome))}`).catch(() => ({ itens: [] as Medicamento[] }));
   const v = noCatalogo(x.nome, x.como, itens);
-  // O que a frase diz e a Silvea não leu aparece já no cartão: a receita não fica pronta com isso.
-  const falta = leInstrucao(x.como).sobra.join('”, “'), olhe = falta && { confere: `Não entendi “${falta}”. A receita pergunta antes de assinar.` };
   const vira = (m: Medicamento): Remedio => ({ id: m.id, nome: m.nome, unidade: m.unidade, tipo: m.tipo, como: x.como });
-  if (v.length === 1) return { ...base, v: vira(v[0]!), t: comoUm(vira(v[0]!)), de: 'da sua frase, no catálogo', ...olhe };
+  if (v.length === 1) return { ...base, v: vira(v[0]!), t: comoUm(vira(v[0]!)), de: 'da sua frase, no catálogo' };
   if (v.length) return { ...vazio(k, 'Remédio', 'remedio', `Qual ${x.nome.split(/\s+\d/)[0]}?`), trecho: x.trecho, t: x.como, opcoes: v.slice(0, 12).map((m) => ({ v: m.id, t: m.nome, sub: m.unidade, tipo: m.tipo })) };
-  const fora: Remedio = { id: null, nome: x.nome, unidade: unidadeDita(x.como, x.nome), como: x.como };
-  return { ...base, v: fora, t: comoUm(fora), de: 'da sua frase', confere: 'Não está no catálogo. Entra como você escreveu, e a receita pergunta o tipo.', ...olhe };
+  const fora: Remedio = { id: null, nome: x.nome, unidade: '', como: x.como };
+  return { ...base, v: fora, t: comoUm(fora), de: 'da sua frase', ...(!conhece(x.nome.split(' ')[0]!) && { confere: 'Não conheço este nome. Entra como você escreveu, e a alergia confira você.' }) };
 }
 async function daUltima(c: Caso, so?: string[]): Promise<boolean> {
   const q = pessoa(c);
@@ -320,7 +364,7 @@ async function daUltima(c: Caso, so?: string[]): Promise<boolean> {
   const r = u && (await le<Receita>(`/receitas/${u.id}`).catch(() => null));
   const itens = (r?.itens ?? []).filter((i) => !so || so.some((n) => semAcento(i.nome).startsWith(semAcento(n))));
   itens.forEach((i, n) => {
-    const v: Remedio = { id: i.medicamento_id, nome: i.nome, unidade: i.unidade, ...(i.tipo && { tipo: i.tipo }), ...(i.tipo_dito && { tipo_dito: true }), como: comoTomar(i) };
+    const v: Remedio = { id: i.medicamento_id, nome: i.nome, unidade: i.unidade, ...(i.tipo && { tipo: i.tipo }), ...(i.tipo_dito && { tipo_dito: true }), como: fraseDe(i) };
     c.poe({ k: `r${n}`, nome: 'Remédio', jeito: 'remedio', v, t: comoUm(v), de: `da receita de ${diaCurto(partes(r!.assinada_em ?? u!.quando, sessao.fuso).dia)}`, precisa: true });
   });
   if (!itens.length && !so) c.nao = `${q.nome} ainda não tem receita assinada aqui.`;
@@ -530,7 +574,7 @@ const DE: Record<Faz, Regra> = {
     async aqui(c) {
       const q = pessoa(c)!, x = visita(c), em = c.v<Dia>('dia')!, recebe = !c.m.sozinho && c.m.tem('recados');
       if (!x) {
-        await criaTarefa({ texto: `Marcar o retorno de ${q.nome} até ${diaCurto(em)}${c.v('hora') ? `, de preferência ${c.v<string>('hora')!}` : ''}`, prazo: null, paciente_id: q.id, ...(recebe && { para_cargo: 'Recepcao' as Cargo }) });
+        await (await tarefas()).cria({ texto: `Marcar o retorno de ${q.nome} até ${diaCurto(em)}${c.v('hora') ? `, de preferência ${c.v<string>('hora')!}` : ''}`, prazo: null, paciente_id: q.id, ...(recebe && { para_cargo: 'Recepcao' as Cargo }) });
         avisos.mostra(recebe ? 'O pedido está com a recepção.' : 'Virou uma tarefa sua.');
         return true;
       }
@@ -634,7 +678,7 @@ const DE: Record<Faz, Regra> = {
       c.poe(texto('texto', 'O que é', p.texto, 'Do que é a despesa?'));
       c.poe(p.valor ? { k: 'valor', nome: 'Valor', jeito: 'reais', ...daFrase(p.valor), t: reais(p.valor.v), precisa: true } : vazio('valor', 'Valor', 'reais', 'Quanto?'));
       const passou = p.dia && p.dia.v < sessao.hoje;
-      c.poe(p.dia && !passou ? { k: 'dia', nome: 'Vence', jeito: 'dia', ...daFrase(p.dia), t: diaClaro(p.dia.v, sessao.hoje) } : { k: 'dia', nome: 'Vence', jeito: 'dia', v: sessao.hoje, t: 'Hoje', de: passou ? 'esse dia já passou' : p.naoServe ? p.naoServe.v : 'você não disse', trecho: p.dia?.trecho });
+      c.poe(p.dia && !passou ? { k: 'dia', nome: 'Vence', jeito: 'dia', ...daFrase(p.dia), t: diaClaro(p.dia.v, sessao.hoje) } : { k: 'dia', nome: 'Vence', jeito: 'dia', v: sessao.hoje, t: diaClaro(sessao.hoje, sessao.hoje), confere: passou ? `Você disse ${diaClaro(p.dia!.v, sessao.hoje).toLowerCase()}, que já passou. Aqui entra com a data de hoje.` : undefined, de: passou ? 'esse dia já passou' : p.naoServe ? p.naoServe.v : 'você não disse', trecho: p.dia?.trecho });
       if (p.vezes) c.poe({ k: 'vezes', nome: 'Parcelas', jeito: 'numero', ...daFrase(p.vezes), t: `${p.vezes.v} vezes` });
       for (const f of formaDita(c)) c.poe(f);
       return Promise.resolve();
@@ -692,22 +736,24 @@ const DE: Record<Faz, Regra> = {
       const { p } = c;
       if (!conversas.canais) await conversas.busca();
       // Pedido de horário leva o dia e a hora no texto: são da consulta, não do prazo.
-      const l = p.texto && !p.vira && lePrazo(p.texto.v);
-      const t = l && l.texto.length > 1 ? l.texto : p.texto?.v;
+      const l = p.texto && !p.vira && (await tarefas()).lida(p.texto.v);
+      const t = l && l.texto.length > 1 ? alta(l.texto.replace(/^(?:de|que|para|pra) (?=\S)/i, '')) : p.texto?.v;
       c.poe(p.texto && t ? { ...texto('texto', 'O que fazer', p.texto, ''), v: t, t } : vazio('texto', 'O que fazer', 'texto', 'O que precisa ser feito?'));
       const x = p.para?.v;
       const opcoes = [{ v: 'eu', t: 'Você' }, ...(c.m.sozinho ? [] : [...conversas.gente.map((y) => ({ v: `u:${y.id}`, t: y.nome })), ...Object.entries(CARGO_DIZ).map(([v, y]) => ({ v: `k:${v}`, t: y! }))])];
       const v = !x || 'todos' in x ? 'eu' : 'id' in x ? `u:${x.id}` : `k:${x.cargo}`;
       if (p.qual) c.poe(qualDeles('para', 'Para', p.qual, opcoes));
       else c.poe({ k: 'para', nome: 'Para', jeito: 'escolha', v, t: x && !('todos' in x) ? x.nome : 'Você', de: p.vira ? 'quem marca é ela' : x ? 'da sua frase' : 'você não disse', trecho: p.para?.trecho || undefined, opcoes });
-      if (l && l.prazo) c.poe({ k: 'prazo', nome: 'Prazo', jeito: 'quando', v: partes(l.prazo, sessao.fuso), t: alta(quandoVence(l.prazo)), de: 'da sua frase' });
+      if (l && l.prazo) c.poe({ k: 'prazo', nome: 'Prazo', jeito: 'quando', v: partes(l.prazo, sessao.fuso), t: dizPrazo(partes(l.prazo, sessao.fuso)), de: 'da sua frase', confere: l.falta || undefined });
+      // Lembrete sem dia nem hora: a pessoa diz quando, ou guarda assim mesmo.
+      else if (p.lembra && !p.vira) c.poe(vazio('prazo', 'Prazo', 'quando', 'Que dia e que hora?', { precisa: false }));
       if (p.quem || p.dela) await quem(c, false);
     },
     async aqui(c) {
       const [t, id] = (c.v<string>('para') ?? 'eu').split(':');
       const h = c.v<Hora>('prazo');
-      await criaTarefa({ texto: c.v<string>('texto')!, prazo: h && instante(h.dia, h.min, sessao.fuso), ...(t === 'u' && { para: id }), ...(t === 'k' && { para_cargo: id as Cargo }), ...(pessoa(c) && { paciente_id: pessoa(c)!.id }) });
-      avisos.mostra(t === 'eu' ? 'Tarefa criada para você.' : `Tarefa criada para ${c.acha('para')!.t}.`);
+      await (await tarefas()).cria({ texto: c.v<string>('texto')!, prazo: h && instante(h.dia, h.min, sessao.fuso), ...(t === 'u' && { para: id }), ...(t === 'k' && { para_cargo: id as Cargo }), ...(pessoa(c) && { paciente_id: pessoa(c)!.id }) });
+      avisos.mostra(`Tarefa criada para ${t === 'eu' ? 'você' : c.acha('para')!.t}${h ? `: ${dizPrazo(h).toLowerCase()}` : ''}.`);
       return true;
     },
     botao: (c) => (c.p.vira ? 'Mandar o pedido' : 'Criar a tarefa'),
@@ -762,6 +808,9 @@ const DE: Record<Faz, Regra> = {
     botao: () => 'Deixar pronta',
     diz: () => 'Nada sai sozinho: ela espera em A mandar, nos Recados.',
   },
+  chegou: doEstado('chegou', 'chegou', 'Marcar a chegada'),
+  faltou: doEstado('faltou', 'faltou', 'Marcar a falta'),
+  confirmou: doEstado('confirmou', 'confirmado', 'Marcar como confirmado'),
   ficha: {
     titulo: () => 'Abrir a ficha',
     junta: (c) => quem(c),

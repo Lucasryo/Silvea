@@ -7,12 +7,12 @@
   /** Só aparece quando o dia está acabando: ninguém mais por vir, ou já passou das cinco. */
   const { onabre }: { onabre: (de: Origem) => void } = $props();
   const hoje = $derived(agenda.doDia(sessao.hoje));
-  const tarde = $derived(hoje.length > 0 && sessao.minuto > 720 && (sessao.minuto >= 1020 || !hoje.some(espera)));
+  const tarde = $derived(sessao.minuto >= 1020 || (hoje.length > 0 && sessao.minuto > 720 && !hoje.some(espera)));
 </script>
 
 {#if tarde}
   <button class="cartao sobe" onclick={(e) => onabre(origemDe(e.currentTarget))}>
-    <span class="cresce"><b>Fechar o dia</b><small>Quem ficou em aberto, a gaveta e quem vem amanhã</small></span>
+    <span class="cresce"><b>Fechar o dia</b><small>O que ficou em aberto, a gaveta e quem vem amanhã</small></span>
   </button>
 {/if}
 

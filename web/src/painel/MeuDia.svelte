@@ -118,11 +118,11 @@
 
 <section class="cartao" aria-label={meu ? 'Seu dia' : 'O dia'}>
   <header>
-    <h2>{meu ? 'Seu dia' : 'O dia da clínica'}{#if hoje.length}<small>{fila.length ? plural(fila.length, `${pal.um} pela frente`, `${pal.uns} pela frente`) : 'todos atendidos'}</small>{/if}</h2>
+    <h2>{meu ? 'Seu dia' : 'O dia da clínica'}{#if hoje.length}<small>{fila.length ? plural(fila.length, `${pal.um} pela frente`, `${pal.uns} pela frente`) : soltos.length ? plural(soltos.length, 'sem encerrar', 'sem encerrar') : 'todos atendidos'}</small>{/if}</h2>
     {#if atende ? !livre : sessao.pode('VerProntuario')}<button class="bt solto" onclick={(e) => (busca = origemDe(e))}>{pal.bicho ? 'Outro animal' : 'Outra pessoa'}</button>{/if}
   </header>
   {#if livre && atende}
-    {#await import('./Livre.svelte') then { default: Livre }}<Livre atendidos={feitos.length} busca={inicio} {indo} {onabre} onatende={(p, de) => void abre({ paciente_id: p }, p, de)} onprocura={(de) => (busca = de)} onnovo={(nome, de) => (novo = { nome, de })} />{/await}
+    {#await import('./Livre.svelte') then { default: Livre }}<Livre atendidos={feitos.length} abertas={soltos.length} busca={inicio} {indo} {onabre} onatende={(p, de) => void abre({ paciente_id: p }, p, de)} onprocura={(de) => (busca = de)} onnovo={(nome, de) => (novo = { nome, de })} />{/await}
   {:else if livre}<p class="livre apoio">{hoje.length ? 'Você atendeu todo mundo de hoje. Se alguém encaixar, aparece aqui na hora.' : 'Ninguém marcado para hoje. Quando marcarem, aparece aqui.'}</p>{/if}
   <ul>{#each fila as c, i (c.id)}{@render pessoa(c, i)}{/each}</ul>
   {#if soltos.length}

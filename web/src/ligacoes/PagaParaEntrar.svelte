@@ -13,7 +13,7 @@
   import Espera from '../pecas/novas/Espera.svelte';
   import { origemDe } from '../pecas/lugar';
   import Logo from '../pecas/Logo.svelte';
-  import { escolhe, planoDeSaida, situa, type Conta, type Volta } from './assinatura';
+  import { escolhe, escolhidoAntes, oQuePaga, PAGINA, planoDeSaida, situa, type Conta, type Volta } from './assinatura';
   import Assinatura from './Assinatura.svelte';
 
   /** A clínica nasceu pelo site e o primeiro pagamento ainda não entrou. Só esta tela abre, e ela dá lugar ao sistema quando o servidor diz que pagou. */
@@ -23,6 +23,7 @@
   let volta = $state<Volta>('');
   /** Vem da abertura com o plano escolhido e os termos aceitos: não há o que perguntar de novo antes do pagamento. */
   let levando = $state(naAba.le(DIRETO) !== null && !rota.parametros.has('pagou'));
+  const indo = $derived(f.v?.planos.find((p) => p.id === planoDeSaida(f.v!)));
   /** O que o servidor disse quando a página do Stripe não abriu: sem isto a pessoa volta para os planos sem saber por quê. */
   let naoAbriu = $state('');
   const dita = $derived(
@@ -32,7 +33,7 @@
   );
   /** A resposta da Silvea se lê daqui mesmo: quem não consegue pagar é quem mais precisa dela. */
   const naAjuda = $derived(rota.pedacos[0] === 'ajuda');
-  const PASSOS = ['Você paga na página do Stripe, com cartão.', 'A clínica abre sozinha, em menos de um minuto.', 'Poucos passos levam ao primeiro horário marcado.'];
+  const PASSOS = [`Você digita o cartão na ${PAGINA}.`, 'A clínica abre sozinha, em menos de um minuto.', 'Poucos passos levam ao primeiro horário marcado.'];
   function chegou(c: Conta): void {
     f.v = c;
     // O servidor já soltou a clínica: a sessão nova traz o sistema no lugar desta tela.
@@ -51,7 +52,7 @@
     const plano = planoDeSaida(c);
     // Só o plano que a pessoa escolheu lá. Qualquer dúvida volta para a tela, que mostra tudo.
     // Sem os dados da nota não se paga: a tela pergunta antes.
-    if (c.a_pagar && c.nota !== null && escolhe(c) && !c.abertas && plano && plano === c.plano?.id) {
+    if (c.a_pagar && c.nota !== null && escolhe(c) && !c.abertas && plano && plano === escolhidoAntes(c)) {
       try {
         const { ir } = await pede<{ ir: string }>('POST', '/assinatura/pagar', { plano, termos: c.termos.versao }, { repete: false });
         location.assign(ir);
@@ -74,7 +75,7 @@
 {#if cuida && naAjuda}
   <main class="ajuda"><a class="bt solto volta" href="/meu-plano" {@attach liga}>Voltar ao pagamento</a>{#await import('./Ajuda.svelte') then { default: Ajuda }}<Ajuda />{/await}</main>
 {:else if cuida && levando}
-  <main class="so"><div class="sobe conta" role="status"><span class="girando"></span><h1>Abrindo o pagamento.</h1><p class="chama">É na página do Stripe. Quando ele passar, a clínica abre sozinha.</p></div></main>
+  <main class="so"><div class="sobe conta" role="status"><span class="girando"></span><h1>Abrindo o pagamento.</h1>{#if indo}<p class="plano">{oQuePaga(indo)}</p>{/if}<p class="chama">O cartão é digitado na {PAGINA}. Quando o pagamento passar, a clínica abre sozinha.</p></div></main>
 {:else if cuida}
   <main class="dupla">
     <div class="conta">
@@ -139,6 +140,11 @@
     letter-spacing: -0.025em;
     line-height: 1.2;
     text-wrap: balance;
+  }
+  .plano {
+    margin-top: 6px;
+    font-size: 17px;
+    font-weight: 600;
   }
   .chama {
     max-width: 52ch;

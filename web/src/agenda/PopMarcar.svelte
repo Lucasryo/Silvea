@@ -10,10 +10,10 @@
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
   import type { Origem } from '../pecas/lugar';
   import { fichas } from '../pecas/fichas.svelte';
-  import NovoPaciente from '../pecas/NovoPaciente.svelte';
   import Passo from '../pecas/Passo.svelte';
   import Pop from '../pecas/Pop.svelte';
   import { recente } from '../pecas/recente.svelte';
+  import { umTab } from '../pecas/umtab';
   import CampoHora from './CampoHora.svelte';
   import type { Conta } from './Encaixe.svelte';
   import { agenda } from './estado.svelte';
@@ -264,7 +264,7 @@
 <Pop capa="agenda" titulo={nova !== null ? 'Ficha nova' : espera ? 'Marcar' : curto ? `Marcar ${diaFalado(dia, sessao.hoje)}, às ${hora(min)}` : `Marcar às ${hora(min)}`} sub={nova !== null ? (pal.bicho ? 'O nome do animal e o do tutor já bastam.' : 'O nome já basta para começar.') : curto ? '' : espera ? alta(diaFalado(dia, sessao.hoje)) : `${alta(diaFalado(dia, sessao.hoje))}, ${agenda.prof(prof)?.curto ?? ''}${agenda.salas.length > 1 ? `, ${agenda.nomeSala(salaFinal).toLowerCase()}` : ''}`} {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     {#if nova !== null}
-      <NovoPaciente nome={nova} curto={Boolean(ini.novo) && !pal.bicho} botao={ini.novo ? 'Seguir' : 'Criar a ficha'} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; void aoServico(); }} />
+      {#await import('../pecas/NovoPaciente.svelte') then { default: NovoPaciente }}<NovoPaciente nome={nova} curto={Boolean(ini.novo) && !pal.bicho} botao={ini.novo ? 'Seguir' : 'Criar a ficha'} onpronto={(p) => { paciente = { id: p.id, nome: p.nome_social ?? p.nome }; nova = null; void aoServico(); }} />{:catch}<p class="erro" role="alert">A ficha nova não abriu. Confira a internet e tente de novo.</p>{/await}
     {:else}
       <form id="marcar" class="pilha" onsubmit={(e) => marca(e, fecha)}>
         {#key refaz}<div class="vem" data-mao bind:this={vem} tabindex="-1" role="group" aria-label={pal.Um}>
@@ -287,7 +287,7 @@
             <button type="button" class="bt link" aria-label="Mudar dia, hora{agenda.temSala ? ', sala' : ''}, repetição ou {pal.sozinho ? 'anotação' : 'recado'}" onclick={abreTudo}>Mudar</button>
           </div>
         {/if}
-        {#if !curto && sessao.tem('telemedicina')}<fieldset><legend class="rotulo">Onde</legend><div class="tipos">{#each [false, true] as q (q)}<button type="button" class={{ sim: (longe ?? doTipo) === q }} aria-pressed={(longe ?? doTipo) === q} onclick={() => (longe = q)}>{q ? 'Por vídeo' : 'Na clínica'}</button>{/each}</div></fieldset>{/if}
+        {#if !curto && sessao.tem('telemedicina')}<fieldset><legend class="rotulo">Onde</legend><div class="tipos" {@attach umTab}>{#each [false, true] as q (q)}<button type="button" class={{ sim: (longe ?? doTipo) === q }} aria-pressed={(longe ?? doTipo) === q} onclick={() => (longe = q)}>{q ? 'Por vídeo' : 'Na clínica'}</button>{/each}</div></fieldset>{/if}
         {#if !curto && !espera}<div class="dois" data-mao bind:this={grupo} tabindex="-1" role="group" aria-label={agenda.temSala ? 'Dia, hora e sala' : 'Dia e hora'}>
           <div class="campo"><span>Dia</span><input class="entrada" type="date" aria-label="Dia" min={sessao.hoje} bind:value={() => dia, (v) => v && poeDia(v)} /></div>
           {#if agenda.temSala}<div class="campo"><span>Sala</span><select class="entrada" aria-label="Sala" value={salaFinal ?? ''} onchange={(e) => { sala = e.currentTarget.value || null; mexe(); }}><option value="">Sem sala</option>{#each agenda.salas as s (s.id)}<option value={s.id}>{s.nome}</option>{/each}</select></div>{/if}
@@ -296,7 +296,7 @@
           {#if pulou}<p class="tudo miudo" role="status">{pulou}</p>{/if}
           {#if pilulas.length}
             <div class="tudo"><p class="rotulo">Horas livres {diaFalado(dia, sessao.hoje)}</p>
-              <div class="horas" role="group" aria-label="Horas livres">
+              <div class="horas" role="group" aria-label="Horas livres" {@attach umTab}>
                 {#each pilulas as m (m)}<button type="button" class="pilula" aria-pressed={m === min} onclick={() => poeHora(m)}>{hora(m)}</button>{/each}
                 {#if pilulas.length < (livres?.length ?? 0)}<button type="button" class="pilula" onclick={() => (todas = true)}>Mais {livres!.length - pilulas.length}</button>{/if}
               </div>

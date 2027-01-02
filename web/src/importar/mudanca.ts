@@ -38,6 +38,19 @@ export interface Mudanca extends Curta {
   tipos_atendimento: Nome[];
   tipos: { id: string; nome: string; campos: { id: string; nome: string; obrigatorio: boolean }[] }[];
   vista: Vista;
+  parecidas: { quantas: number; itens: Parecida[] };
+}
+/** Uma ficha que pode ser de quem já veio. A resposta é por linha de cada lista. */
+export interface Parecida { parte: Id; linha: number; nome: string; porque: string }
+export interface Ditas { todas: boolean | null; uma: Record<string, boolean> }
+export const chaveDe = (l: Pick<Parecida, 'parte' | 'linha'>): string => `${l.parte}:${l.linha}`;
+/** Sem todas as respostas, não segue. As que não cabem na tela pedem a resposta geral. */
+export const faltaDizer = (p: Mudanca['parecidas'] | undefined, r: Ditas): boolean => Boolean(p?.quantas) && r.todas === null && (p!.quantas > p!.itens.length || p!.itens.some((l) => r.uma[chaveDe(l)] === undefined));
+/** O que vai no `confirmar`: um sim ou não por todas, ou só quem é outra pessoa. */
+export function outrasDe(p: Mudanca['parecidas'] | undefined, r: Ditas): { outras?: boolean | { parte: Id; linha: number }[] } {
+  if (!p?.quantas) return {};
+  if (r.todas !== null && !Object.values(r.uma).some((x) => x !== r.todas)) return { outras: r.todas };
+  return { outras: p.itens.filter((l) => r.uma[chaveDe(l)] ?? r.todas).map(({ parte, linha }) => ({ parte, linha })) };
 }
 /** O que muda a cada lote, de `?andamento=true`. */
 export interface Andamento extends Pick<Mudanca, 'id' | 'situacao' | 'versao'> { partes: Pick<Parte, 'id' | 'situacao' | 'total' | 'andou'>[] }

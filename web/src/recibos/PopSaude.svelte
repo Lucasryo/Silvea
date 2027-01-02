@@ -3,7 +3,6 @@
   import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
-  import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, diaCurto } from '../nucleo/tempo';
   import { plural } from '../nucleo/texto';
@@ -19,7 +18,8 @@
   import ArquivoSaude from './ArquivoSaude.svelte';
   import CampoCpf from './CampoCpf.svelte';
   import { guardaCpf } from './cpf';
-  import { chave, comeco, oQueMudou, seMarca, type ArquivoPronto, type Lancar, type Marcavel, type Saude } from './saude';
+  import QuemRecebe from './QuemRecebe.svelte';
+  import { chave, comeco, jaVeioPago, oQueMudou, seMarca, type ArquivoPronto, type Lancar, type Marcavel, type Saude } from './saude';
 
   /** O que falta lançar no Receita Saúde, com o que o aplicativo da Receita pede. A pessoa lança lá e marca aqui. */
   const { de, onfecha, onmudou }: { de: Origem; onfecha: () => void; onmudou: () => void } = $props();
@@ -125,6 +125,8 @@
     }
   }
   const copia = (x: string): void => void navigator.clipboard.writeText(x).then(() => avisos.mostra('CPF copiado.'), () => avisos.ruim('O navegador não deixou copiar.'));
+  /** Uma linha por vez pergunta quem atendeu: são muitas, e cada pergunta busca a equipe. */
+  let dizendo = $state('');
 </script>
 
 {#snippet documento(nome: string, n: string | null)}
@@ -132,7 +134,7 @@
 {/snippet}
 
 <Pop capa="papel" titulo="Receita Saúde" sub="O recibo eletrônico da Receita Federal, para quem recebe no CPF" tipo="centro" largura={620} {de} {onfecha}>
-  {#snippet children(fecha)}
+  {#snippet children()}
     <div class="pilha">
       <p class="apoio">A Silvea não lança na Receita. Você lança no aplicativo Receita Saúde, um para cada pagamento, ou importa um arquivo com vários, e marca aqui para saber o que ainda falta.</p>
       {#if !f.dado && f.erro}<p class="erro" role="alert">{f.erro} <button class="bt link" onclick={f.busca}>Tentar de novo</button></p>
@@ -154,7 +156,7 @@
                   <p>{@render documento(x.pagador, x.pagador_cpf)}{#if x.outro_paga}<small>pagou por</small>{@render documento(x.paciente, x.paciente_cpf)}{/if}</p>
                   <small>{[x.o_que, x.profissional].filter(Boolean).join(', ')}{x.lancado_em ? `. Lançado em ${diaCurto(x.lancado_em)}${x.situacao === 'mudou' ? ` com ${reais(x.lancado ?? 0)}` : ''}` : ''}</small>
                   {#if x.situacao === 'mudou'}<p class="nota">{oQueMudou(x, sessao.hoje)}.{#if !x.valor && x.marca_id && pode} <button type="button" class="bt link" onclick={() => void pede('POST', '/receita-saude/desmarcar', { ids: [x.marca_id] }).then(() => { onmudou(); void f.busca(); }, (e: unknown) => (erro = recado(e)))}>Cancelei lá, tirar a marca</button>{/if}</p>{/if}
-                  {#if x.falta.includes('quem_atendeu')}<p class="nota">Não há quem atendeu neste pagamento. <button type="button" class="bt link" onclick={() => { fecha(); rota.vai(`/caixa?mes=${x.dia.slice(0, 7)}&dia=${x.dia}`); }}>Ver no caixa</button></p>{/if}
+                  {#if x.falta.includes('quem_atendeu')}{#if pode && dizendo !== chave(x)}<p class="nota">Ninguém disse quem atendeu. <button type="button" class="bt link" aria-label="Dizer quem atendeu {x.paciente}" onclick={() => (dizendo = chave(x))}>Dizer quem foi</button></p>{:else if pode}<QuemRecebe pagamento={x.lancamento_id} v={[{ cnpj: null, profissional_id: null, nome: null, falta_cpf: true }]} curto onmudou={() => { onmudou(); void f.busca(); }} />{:else}<p class="nota">Ninguém disse quem atendeu neste pagamento.</p>{/if}{/if}
                   {#if sem && pondo?.k === k}
                     <form class="cpf" onsubmit={(e) => { e.preventDefault(); void poe(); }}><CampoCpf de={pondo.nome} bind:v={pondo.v} bind:vale={pondo.vale} diz="O aplicativo da Receita pede." foco /><div class="linha"><button type="button" class="bt" onclick={() => (pondo = null)}>Voltar</button><button class="bt" disabled={!pondo.v || !pondo.vale || indo}>Guardar na ficha</button></div></form>
                   {:else if sem}<p class="nota">Falta o CPF de {sem}.{#if edita} <button type="button" class="bt link" onclick={() => (pondo = { k, nome: sem, paciente: x.paciente_id, v: '', vale: true })}>Pôr agora</button>{/if}</p>{/if}
@@ -164,6 +166,7 @@
           </ul>
           {#if f.dado.proximo}<button class="bt todo" disabled={indoMais} onclick={mais}>Mostrar mais</button>{/if}
         {:else}<p class="vazio">{ver === 'falta' ? `Nada falta desde ${diaCheio(inicio)}.` : 'Nada marcado ainda. O que você marcar aparece aqui.'}</p>{/if}
+        {#if ver === 'falta' && jaVeioPago(f.dado.vieram_pagos)}<p class="miudo">{jaVeioPago(f.dado.vieram_pagos)}</p>{/if}
         <p class="miudo">O recibo leva a data do pagamento. O que atrasou se lança até o fim de fevereiro do ano seguinte. Lançou errado, a Receita só cancela em até dez dias.</p>
       {/if}
     </div>

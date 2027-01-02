@@ -26,8 +26,9 @@
     indo = true;
     erro = '';
     try {
-      feito = await pede<Ajuda>('POST', '/ajuda', { id, assunto: assunto.trim(), texto: texto.trim(), ...(tela && { tela: tela.raiz }), ...(p.codigo && levaCodigo && { codigo: p.codigo }) }, { repete: true });
+      feito = await pede<Ajuda>('POST', '/ajuda', { id, assunto: assunto.trim(), texto: texto.trim(), ...(tela && { tela: tela.raiz }), ...(p.codigo && levaCodigo && { codigo: p.codigo }), ...(p.devolver && { devolver: true }) }, { repete: true });
       ajuda.mandou();
+      p.mandou?.();
     } catch (x) {
       erro = recado(x);
     }

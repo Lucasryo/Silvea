@@ -8,10 +8,11 @@ export interface Assinante {
   clinica: Id; nome: string; situacao: 'espera' | 'marcada' | 'ativa' | 'atrasada' | 'cancelada'; plano: string; valor: Centavos; valor_contrato: Centavos; como: 'cartao' | 'boleto' | null; final: string | null;
   cobra_em: Dia | null; pago_ate: Dia | null; cancela_em: Dia | null; atrasada_desde: Dia | null; dias_atraso: number; pode_leitura: boolean; leitura_em: Instante | null; so_leitura: boolean; volta_para?: Centavos | null; volta_em?: Dia | null; /** Quantas pessoas ela paga além das do plano. */ a_mais: number; /** A troca para menos, já marcada. */ troca: { plano: string; a_mais: number; valor: Centavos; em: Dia } | null; falhas: number; /** Por que a última conversa com o Stripe não deu certo. */ falhou_porque?: string | null; visto_em: Instante | null; versao: number;
   /** O preço que sobe depois dos 30 dias de aviso. `avisados` é quantas pessoas de lá receberam a carta. */ aumento?: { de: Centavos; para: Centavos; em: Dia; avisados: number } | null;
-  /** O que mexeu no dinheiro sem passar por aqui. `devolvida`: voltou um mês, e ela segue pagando. `encerrada`: pagou depois de encerrada. */ olhar?: 'devolvida' | 'encerrada' | null;
+  /** O que mexeu no dinheiro sem passar por aqui. `devolvida`: voltou um mês, e ela segue pagando. `encerrada`: pagou depois de encerrada. */ /** `parte`: voltou um pedaço de um mês. */ olhar?: 'devolvida' | 'encerrada' | 'parte' | null;
   devolver?: { pagas: Paga[]; pedidas: Pedida[] };
 }
-export interface Paga { id: string; valor: Centavos; em: Dia; /** A primeira, ainda dentro da garantia. */ no_prazo: boolean }
+/** `valor` é o que ainda dá para devolver; `devolvido`, o que já voltou. */
+export interface Paga { id: string; valor: Centavos; devolvido?: Centavos | null; em: Dia; /** Uma compra, a primeira ou a diferença de uma troca de plano, ainda nos 7 dias dela. */ no_prazo: boolean }
 export interface Pedida { valor: Centavos; situacao: 'pedida' | 'feita' | 'recusada'; porque: string | null; motivo: string; em: Dia | Instante }
 /** O que vai junto do pedido de cada coisa que se faz. */
 export interface Junto { aviso?: string; faturas?: string[]; motivo?: string; codigo?: string }
@@ -24,10 +25,19 @@ export const valorVelho = (a: Assinante): boolean => !a.aumento && ['marcada', '
 export const semResposta = (a: Pick<Assinante, 'falhas'>): boolean => a.falhas >= 3;
 /** Falta alguém decidir algo. O resto anda sozinho. */
 export const pede = (a: Assinante): boolean => semResposta(a) || !!a.olhar || naoVoltou(a) || (a.pode_leitura && !a.leitura_em && !a.so_leitura) || valorVelho(a);
-/** O banco recusou a última devolução pedida: a pessoa ainda não recebeu. */
-export const naoVoltou = (a: Assinante): boolean => a.devolver?.pedidas[0]?.situacao === 'recusada';
+/** O que se pediu de uma vez na última devolução. */
+const ultimas = (a: Assinante): Pedida[] => (a.devolver?.pedidas ?? []).filter((p, _, v) => p.em === v[0]!.em);
+/** O banco recusou algo da última devolução pedida: a pessoa ainda não recebeu. */
+export const naoVoltou = (a: Assinante): boolean => ultimas(a).some((p) => p.situacao === 'recusada');
+/** O que dizer depois de pedir a devolução: só fala em dinheiro de volta quando o Stripe aceitou. */
+export function depoisDeDevolver(a: Assinante): { t: string; ruim: boolean } {
+  if (naoVoltou(a)) return { t: 'não é mais cobrada, mas a devolução não passou: o dinheiro segue com a Silvea', ruim: true };
+  if (ultimas(a).some((p) => p.situacao === 'pedida')) return { t: 'não é mais cobrada. A devolução foi pedida, e o Stripe ainda não respondeu', ruim: false };
+  return { t: 'não é mais cobrada, e o dinheiro volta no mesmo cartão', ruim: false };
+}
 export const OLHAR: Record<NonNullable<Assinante['olhar']>, string> = {
   devolvida: 'Uma mensalidade foi devolvida no Stripe, e a cobrança continua todo mês.',
+  parte: 'Uma parte do que ela pagou foi devolvida no Stripe, e a cobrança continua todo mês.',
   encerrada: 'O pagamento entrou depois de a clínica ser encerrada. A cobrança já parou, e o dinheiro está com a Silvea.',
 };
 /** Sobe, ou não, com o valor do contrato: subir pede 30 dias de aviso, descer vale já. */

@@ -65,7 +65,7 @@
         {#if a.ajuda_ia.length}<p class="miudo sobe">{dizAjuda(a, a.profissional.nome, pal.dono)}</p>{/if}
         {#each a.adendos ?? [] as d (d.id)}
           <section class="adendo sobe">
-            <h3>Complemento (adendo) de {diaCheio(partes(d.criado_em, sessao.fuso).dia)}, {horaDe(d.criado_em, sessao.fuso)}</h3>
+            <h3>Complemento de {diaCheio(partes(d.criado_em, sessao.fuso).dia)}, {horaDe(d.criado_em, sessao.fuso)}</h3>
             <p>{d.texto}</p>
             <small>{typeof d.autor === 'string' ? d.autor : (d.autor?.nome ?? '')}</small>
           </section>

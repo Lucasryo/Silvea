@@ -16,12 +16,14 @@ import { plural, primeiro } from '../nucleo/texto';
 import type { Compromisso, Dia, Id, Instante, Lista, PacienteCurto } from '../nucleo/tipos';
 import type { Quem } from '../pergunta/quem';
 import type { Resposta } from '../pergunta/responde';
+import { falta, pedeFim, type Fim } from '../painel/fim';
 import { prontos, type Atalho } from './atalhos';
 import { jeito } from './jeito.svelte';
 import { sozinho, tituloDe } from './regra';
 import type { Segue } from './seguimento';
 
 type Motor = typeof import('./motor');
+type Sabe = typeof import('../pergunta/sabe');
 type Regras = typeof import('../faz/regras');
 
 export interface Linha { n: string; v: string }
@@ -29,7 +31,7 @@ export interface DoLote { id: Id; quem: { id: Id; nome: string }; hora: string; 
 /** O que fica guardado de cada fala. O servidor não olha dentro: quem escreve e lê é esta tela. */
 export type Conteudo =
   | { t: 'fala'; texto: string }
-  | { t: 'diz'; texto: string; sugere?: string[]; tela?: { raiz: string; nome: string } }
+  | { t: 'diz'; texto: string; sugere?: string[]; tela?: { raiz: string; nome: string }; /** Abre Fechar o dia. */ fecha?: true }
   | { t: 'resposta'; pergunta: string; frase: string; sub: string; linhas: { nome: string; sub: string; valor?: string }[]; mais: number; fonte: string; quem?: { id: Id; nome: string } }
   | { t: 'pedido'; faz: Faz; titulo: string; frase: string; campos: Linha[]; fim: 'aberto' | 'feito' | 'levado' | 'deixado'; diz: string; horario?: Id; conta?: Id; passo?: Id; quem?: { id: Id; nome: string }; ia?: true }
   | { t: 'lote'; dia: Dia; nomes: string[]; fim: 'aberto' | 'feito' | 'deixado'; prontas: number }
@@ -87,14 +89,20 @@ class Conversa {
 
   /** Nulo enquanto desce. Dentro de um pedido ele já está aqui: `manda` espera. */
   #m = $state.raw<Motor | null>(null);
+  /** O que é pergunta desce junto com o motor, em outro pedaço. */
+  #s = $state.raw<Sabe | null>(null);
+  get #sabe(): Sabe {
+    return this.#s!;
+  }
   get #motor(): Motor {
     return this.#m!;
   }
   /** Os cartões vêm à parte: só quem pede alguma coisa precisa deles. */
   #regras!: Regras;
   async #carrega(): Promise<void> {
-    const [m, r] = await Promise.all([this.#m ?? import('./motor'), this.#regras ?? import('../faz/regras'), jeito.abre()]);
+    const [m, s, r] = await Promise.all([this.#m ?? import('./motor'), this.#s ?? import('../pergunta/sabe'), this.#regras ?? import('../faz/regras'), jeito.abre()]);
     this.#regras = r;
+    this.#s = s;
     this.#m = m;
   }
   pode(faz: Faz): boolean {
@@ -102,7 +110,7 @@ class Conversa {
   }
   /** Pergunta de consulta, que só lê. */
   eDuvida(x: string): boolean {
-    return Boolean(this.#m?.exemplos().includes(x));
+    return Boolean(this.#s?.exemplos().includes(x));
   }
 
   /** Outra pessoa entrou neste aparelho: a conversa anterior não é dela. */
@@ -120,7 +128,7 @@ class Conversa {
     const m = this.#m;
     if (!m) return [];
     const c = m.contexto();
-    return prontos((x) => (typeof x === 'string' ? m.sabe(x) : m.podePedir(x.faz, c)), c.atesta).filter((a) => !jeito.v.atalhos.some((b) => b.id === a.id || b.nome === a.nome));
+    return prontos((x) => (typeof x === 'string' ? this.#sabe.sabe(x) : m.podePedir(x.faz, c)), c.atesta).filter((a) => !jeito.v.atalhos.some((b) => b.id === a.id || b.nome === a.nome));
   }
   /** O que ela mais pede, já em forma de atalho. */
   get costuma(): string[] {
@@ -134,10 +142,10 @@ class Conversa {
     const c = this.#motor.contexto();
     if (!t) return null;
     if (this.#motor.paraTodos(t, c) !== null && this.#motor.podePedir('mensagem', c)) return 'Mensagem para todos do dia';
-    if ((pareceP(t) && this.#motor.sabe(t)) || this.#motor.deAlguem(t)) return 'Pergunta';
+    if ((pareceP(t) && this.#sabe.sabe(t)) || this.#sabe.deAlguem(t)) return 'Pergunta';
     const l = (await this.#motor.lePedido(t.replace(COM_PAPEL, ''), c)).passos;
     if (l.length) return l.map((p) => this.#regras.caso(p, { ...c, aberto: null })).map((x) => x.r.titulo(x)).join(' e ');
-    return this.#motor.sabe(t) ? 'Pergunta' : null;
+    return this.#sabe.sabe(t) ? 'Pergunta' : null;
   }
   /** Um atalho com vários pedidos: um depois do outro, cada um por si, sem emendar no cartão de cima. */
   async roda(passos: string[], espera: boolean): Promise<void> {
@@ -312,15 +320,23 @@ class Conversa {
     f.c = { t: 'diz', texto };
     return true;
   }
+  /** O que falta para fechar o dia, pela mesma conta do Hoje. Fechar é na janela dele, com a gaveta contada por gente. */
+  async #fimDoDia(f: Fala): Promise<void> {
+    f.etapa = 'Conferindo o dia';
+    const r = await le<Fim>('/painel/fim').catch(() => null);
+    const resta = r && falta(r);
+    f.c = { t: 'diz', texto: !r ? 'Não deu para conferir o dia agora. A janela de Fechar o dia tenta de novo.' : resta ? `Ainda há ${resta}. Em Fechar o dia você resolve um por um e confere a gaveta.` : 'Nenhum horário, consulta ou cobrança em aberto. Falta conferir a gaveta e quem vem no próximo dia.', fecha: true };
+  }
   async #novo(texto: string, f: Fala, c: Contexto): Promise<void> {
     const dia = this.#motor.paraTodos(texto, c);
     if (dia !== null && this.#motor.podePedir('mensagem', c)) return this.#todos(dia || somaDias(c.hoje, 1), f);
 
+    if (pedeFim(texto) && (c.pode('EditarAgenda') || c.pode('ReceberNoBalcao') || c.pode('EditarFinanceiro'))) return this.#fimDoDia(f);
     const outra = this.#ultimaPergunta && this.#motor.mesmaPergunta(this.#ultimaPergunta, texto);
     if (outra && (await this.#pergunta(outra, f))) return;
     // Ordem nunca recebe a resposta de uma pergunta: quem lê por cima acharia que foi feito.
     const ordem = this.#motor.ehOrdem(texto);
-    if (((pareceP(texto) && !ordem) || this.#motor.deAlguem(texto)) && (await this.#pergunta(texto, f))) return;
+    if (((pareceP(texto) && !ordem) || this.#sabe.deAlguem(texto)) && (await this.#pergunta(texto, f))) return;
 
     const querPapel = COM_PAPEL.test(texto);
     f.etapa = 'Entendendo o pedido';
@@ -362,7 +378,7 @@ class Conversa {
     const c = this.#motor.contexto();
     return [
       ...(this.#motor.podePedir('marcar', c) ? ['Marcar ___ na sexta às 10h'] : []), ...(this.#motor.podePedir('atestado', c) ? [c.atesta === 'texto' ? 'Atestado para ___' : 'Atestado de 2 dias para ___'] : []),
-      ...this.#motor.exemplos().filter((x) => !/pagou/.test(x)).slice(0, 2), ...(this.#motor.podePedir('tarefa', c) ? ['Me lembra de ligar para ___ às 15h'] : []),
+      ...this.#sabe.exemplos().filter((x) => !/pagou/.test(x)).slice(0, 2), ...(this.#motor.podePedir('tarefa', c) ? ['Me lembra de ligar para ___ às 15h'] : []),
     ].slice(0, 4);
   }
 

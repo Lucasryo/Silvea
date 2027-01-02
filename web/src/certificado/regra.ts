@@ -26,4 +26,4 @@ export function serveOArquivo(nome: string, bytes: number): string {
 }
 /** O que muda no papel, dito por quem recusou assinar com o certificado. */
 export const porQueAMao = (aviso: string | null | undefined): string =>
-  aviso === 'certificado_vencido' ? 'O seu certificado venceu. O papel saiu com a linha para assinar à mão.' : aviso === 'certificado_travado' ? 'O PIN mudou e o certificado ficou trancado. O papel saiu com a linha para assinar à mão. Ponha o arquivo de novo em Minha conta.' : '';
+  aviso === 'certificado_vencido' ? 'O seu certificado venceu. O papel saiu com a linha para assinar à mão.' : aviso === 'certificado_travado' ? 'O PIN mudou e o certificado ficou trancado. O papel saiu com a linha para assinar à mão. Ponha o arquivo de novo em Minha conta.' : aviso === 'nuvem_no_papel' ? 'Você escolheu assinar no papel nesta entrada. Ele saiu com a linha para assinar à mão.' : '';

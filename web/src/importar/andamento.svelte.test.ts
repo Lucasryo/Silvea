@@ -25,7 +25,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.stubGlobal('scrollTo', () => {});
   sessao.eu = { usuario: { id: 'u' }, clinica: { nome: 'Lumiar', fuso: 'America/Sao_Paulo' }, modulos: [], permissoes: [] } as unknown as Eu;
-  la = { id: 'm', fonte: 'X', situacao: 'entrando', criada_por: 'S', criada_em: '', pronta_em: null, desfeita_em: null, versao: 4, contas_arquivos: { total: 1, chegando: 0, lidos: 1, recusados: 0, tamanho: 1 }, arquivos: [], partes: [parte('pacientes', 'Pacientes', 'entrando'), parte('agenda', 'Agenda', 'conferida')], sem_dono: { profissional: [], tipo: [] }, equipe: [], tipos_atendimento: [], tipos: [], vista: { pacientes: [{ nome: 'Nair Coelho', entrou: false }], horarios: [] } };
+  la = { id: 'm', fonte: 'X', situacao: 'entrando', criada_por: 'S', criada_em: '', pronta_em: null, desfeita_em: null, versao: 4, contas_arquivos: { total: 1, chegando: 0, lidos: 1, recusados: 0, tamanho: 1 }, arquivos: [], partes: [parte('pacientes', 'Pacientes', 'entrando'), parte('agenda', 'Agenda', 'conferida')], sem_dono: { profissional: [], tipo: [] }, equipe: [], tipos_atendimento: [], tipos: [], vista: { pacientes: [{ nome: 'Nair Coelho', entrou: false }], horarios: [] }, parecidas: { quantas: 0, itens: [] } };
   le.mockReset();
   le.mockImplementation(async (u: string) => {
     const { id, situacao, versao, partes } = la;

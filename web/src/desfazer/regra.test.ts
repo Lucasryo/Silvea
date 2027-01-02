@@ -27,6 +27,7 @@ describe('desfazer', () => {
   it('os motivos prontos são do assunto do passo', () => {
     expect(motivosDe('estoque', 'outro paciente')).not.toContain('A pessoa mudou de ideia');
     expect(motivosDe('estoque', 'outro paciente')).toContain('Quantidade errada');
+    expect(motivosDe('caixa', 'outro paciente'), 'recebeu no Pix e anotou no cartão').toContain('Forma errada');
     expect(motivosDe('compromisso', 'outro paciente')).toContain('Era outro paciente');
   });
   it('sabe para onde ir, e cala quando não sabe', () => expect([lugarDe('devolver'), lugarDe('pedir')]).toEqual(['/caixa', '']));

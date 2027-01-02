@@ -40,3 +40,10 @@ test('número pela metade não cria ficha', () => {
   expect(daParaCriar({ ...nova, texto: '9812', buscou: '9812' })).toBe(false);
   expect(aoSair({ ...nova, texto: '9812', buscou: '9812' }, false)?.botao).toBeUndefined();
 });
+test('data de nascimento procura, e nunca vira o nome nem o telefone de uma ficha nova', () => {
+  const data = { ...nova, texto: '14/03/1980', buscou: '14/03/1980' };
+  expect(daParaCriar(data)).toBe(false);
+  expect(aoSair(data, false)).toEqual({ fala: 'Ninguém nasceu nesse dia. Confira, ou procure pelo nome.' });
+  expect(separa('14-03-80')).toEqual({ nome: '', telefone: '', cpf: '' });
+  expect(daParaCriar({ ...nova, texto: '11 98765-4321', buscou: '11 98765-4321' })).toBe(true);
+});

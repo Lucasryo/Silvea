@@ -7,8 +7,8 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import QuemPagou from './QuemPagou.svelte';
   import { pal } from '../areas/palavras.svelte';
-  import { noNomeDe, nomeDo } from './regra';
-  import type { DoAno, Pagador, Pago, Recibo } from './tipos';
+  import { faltaNoPapel, noNomeDe, nomeDo } from './regra';
+  import type { DoAno, Pagador, Pago, Recebeu, Recibo } from './tipos';
 
   /** O papel deste pagamento: o que já existe, ou o botão que faz, com o nome de quem vai sair nele à vista. */
   const { p, forte = false }: { p: Pago; forte?: boolean } = $props();
@@ -16,6 +16,9 @@
   let r = $state.raw<Recibo | null>(null);
   let veio = $state(false);
   let quem = $state.raw<Pagador | null>(null);
+  let recebeu = $state.raw<Recebeu[]>([]);
+  /** De qual pagamento se pergunta: com várias contas num recibo só, o primeiro que falta. */
+  let deQual = $state('');
   let outros = $state.raw<Pagador[]>([]);
   let outro = $state(false);
   let v = $state({ nome: '', cpf: '' });
@@ -41,6 +44,9 @@
       if (alvo !== p.id) return;
       const i = d.itens.find((x) => x.lancamento_id === alvo);
       quem = i ? { nome: i.pagador, cpf: i.cpf } : null;
+      const falta = d.itens.find((x) => [alvo, ...(p.mais ?? [])].includes(x.lancamento_id) && faltaNoPapel(x.recebeu)) ?? i;
+      recebeu = falta?.recebeu ?? [];
+      deQual = falta?.lancamento_id ?? alvo;
       outros = d.pagadores.filter((x) => x.nome !== quem?.nome);
     } catch (e) {
       erro = recado(e);
@@ -69,18 +75,26 @@
     } catch (e) {
       erro = e instanceof Error && !('codigo' in e) ? e.message : recado(e);
       if (ehErro(e, 'ja_tem_recibo')) void busca();
+      // Comprovante de devolução e pagamento sem pessoa não trazem quem recebeu: o servidor é quem diz que falta.
+      if (ehErro(e, 'falta_quem_atendeu')) [erro, recebeu] = ['', [{ cnpj: null, profissional_id: null, nome: null, falta_cpf: true }]];
     } finally {
       indo = false;
     }
   }
+  function soube(v: Recebeu[]): void {
+    recebeu = v;
+    if (p.mais?.length) void busca();
+  }
   const diz = $derived(p.volta ? 'Fazer o comprovante da devolução' : 'Dar recibo');
 </script>
 
+{#snippet recebedor()}{#await import('./QuemRecebe.svelte') then { default: QuemRecebe }}<QuemRecebe pagamento={deQual || p.id} v={recebeu} onmudou={soube} />{/await}{/snippet}
 {#if veio && (r || da)}
   <div class="papel-do sobe">
     {#if r}
       {const x = $derived(r)}
-      <button type="button" class="tem" onclick={(e) => (pop = { r: x, novo: false, de: origemDe(e) })}><span class="cresce"><b>{nomeDo(x)}</b><small>{noNomeDe({ nome: x.pagador, cpf: x.pagador_cpf })}</small></span></button>
+      <button type="button" class="tem" onclick={(e) => (pop = { r: x, novo: false, de: origemDe(e) })}><span class="cresce"><b>{nomeDo(x)}</b><small>{noNomeDe({ nome: x.pagador, cpf: x.pagador_cpf })}</small>{#if x.recebeu_outro}<small class="de-outro">Saiu no nome de quem não recebeu. Abra para fazer de novo</small>{/if}</span></button>
+    {:else if faltaNoPapel(recebeu)}{@render recebedor()}
     {:else if outro}
       <form class="pilha" onsubmit={(e) => { e.preventDefault(); if (certo) void faz(origemDe(e.submitter ?? (e.target as Element))); }}>
         <QuemPagou bind:v bind:vale={certo} sugere={outros} />
@@ -89,6 +103,7 @@
     {:else}
       {#if pedeCpf && quem}{const nome = $derived(quem.nome)}{#await import('./CampoCpf.svelte') then { default: CampoCpf }}<CampoCpf de={nome} bind:v={numero.v} bind:vale={numero.vale} />{/await}{/if}
       <button type="button" class={['bt todo', { tinta: forte }]} disabled={indo || !numero.vale} {@attach (n) => { if (forte) n.focus({ preventScroll: true }); }} onclick={(e) => { if (p.paciente || quem || p.volta) void faz(origemDe(e)); else outro = true; }}>{indo ? 'Numerando' : diz}</button>
+      {@render recebedor()}
       {#if !p.volta}<p class="nome"><span class="cresce">{quem ? noNomeDe(quem) : p.paciente ? '' : 'Diga de quem é antes'}</span><button type="button" class="bt link" onclick={() => (outro = true)}>Outra pessoa pagou</button></p>{/if}
     {/if}
     {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
@@ -126,6 +141,10 @@
   .nome {
     color: var(--tinta-2);
     font-size: 12.5px;
+  }
+  .de-outro {
+    display: block;
+    color: var(--atencao);
   }
   .nome {
     display: flex;

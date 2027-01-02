@@ -30,6 +30,9 @@
   const pausa = presa();
   const meu = $derived(rotulo === 'Seu PIN');
   let troca = $state(false);
+  /** O certificado em nuvem pede o celular, ou não respondeu: resolve aqui mesmo, e volta ao PIN. */
+  const DA_NUVEM = ['nuvem_autoriza', 'nuvem_fora', 'nuvem_nao_confere', 'certificado_revogado', 'revogacao_nao_conferida'];
+  let nuvem = $state(false);
   const vale = $derived((!cria || senha.length > 0) && pronto && /^\d{4,6}$/.test(pin) && !indo && (cria || !pausa.falta));
 
   // Quando o PIN entra no lugar de outro formulário, o cursor ainda está no campo que saiu, e o foco automático não vem.
@@ -42,6 +45,7 @@
     if (!vale) return;
     indo = true;
     erro = '';
+    nuvem = false;
     try {
       if (cria) {
         await pede('PUT', '/eu/pin', { senha, pin });
@@ -57,7 +61,9 @@
       else if (!cria && pausa.pega(x)) treme++;
       else {
         erro = recado(x);
-        treme++;
+        nuvem = meu && ehErro(x, ...DA_NUVEM);
+        // O PIN estava certo: não treme como se fosse erro de quem digitou.
+        if (!nuvem) treme++;
       }
       // Senha errada ao criar: o PIN escolhido fica, e só a senha se escreve de novo.
       if (cria && ehErro(x, 'senha_errada')) {
@@ -105,6 +111,7 @@
   </button>
   {#if pausa.falta && meu && !cria}<button type="button" class="bt solto" onclick={(e) => prova.pede(origemDe(e), () => { cria = troca = true; erro = pin = ''; void tick().then(() => campo?.focus()); })}>Confirmar de outro jeito</button>{/if}
 </form>
+{#if nuvem}{#await import('../certificado/Nuvem.svelte') then { default: Nuvem }}<div class="nuvem surge"><Nuvem noPin onpronto={() => { nuvem = false; erro = ''; void tick().then(() => campo?.focus()); }} /></div>{/await}{/if}
 
 <style>
   .novo {
@@ -115,6 +122,9 @@
   }
   .novo b {
     font-weight: 600;
+  }
+  .nuvem {
+    margin-top: 14px;
   }
   .casas {
     position: relative;

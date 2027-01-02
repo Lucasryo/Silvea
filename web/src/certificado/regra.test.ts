@@ -19,5 +19,6 @@ it('leva o arquivo inteiro, byte por byte', async () => {
 });
 it('explica por que o papel saiu para assinar à mão', () => {
   expect(porQueAMao('certificado_vencido')).toContain('venceu');
+  expect(porQueAMao('nuvem_no_papel')).toContain('Você escolheu');
   expect(porQueAMao(null)).toBe('');
 });

@@ -6,7 +6,7 @@
   import Pop from '../pecas/Pop.svelte';
   import { conta, mil, nomeDoArquivo, parece, type Conta, type Mudanca, type Parte } from './mudanca';
   import PopCampo from './PopCampo.svelte';
-  import { troca, type Linha } from './regra';
+  import { FORA, troca, type Linha } from './regra';
 
   /** Uma lista por dentro: o que ela é, o que entendi de cada coluna e o que cada linha vai virar. */
   interface Props { m: Mudanca; p: Parte; de: Origem; onfecha: () => void; onmuda: (corpo: { tipo?: string; colunas?: (string | null)[] }) => Promise<void> }
@@ -59,8 +59,8 @@
         {#if tipo !== 'fora' && tipo === p.tipo}
           <section aria-label="O que entendi de cada coluna"><h3>O que entendi de cada coluna</h3>
             <ul class="colunas">{#each p.colunas as c, i (i)}{const f = $derived(campos.find((x) => x.id === mapa[i]))}
-              <li class="sobe" style:--i={Math.min(i, 8)}><button onclick={(e) => (campo = { i, de: origemDe(e) })} aria-label="{c.nome}: {f?.nome ?? 'vai para uma anotação'}. Trocar"><span class="dela"><b class="corta">{c.nome}</b><small class="corta">{c.exemplos.filter(Boolean).slice(0, 2).join(', ') || (p.escondida ? 'Texto de saúde' : 'Vazia')}</small></span><span class={['vira', { fora: !f }]}>{f?.nome ?? 'Anotação'}</span></button></li>{/each}</ul>
-            <p class="apoio">O que não tem campo aqui vai inteiro para uma anotação do {pal.um}. Nada se joga fora.</p>
+              <li class="sobe" style:--i={Math.min(i, 8)}><button onclick={(e) => (campo = { i, de: origemDe(e) })} aria-label="{c.nome}: {f?.nome ?? (mapa[i] === FORA ? 'não vai entrar' : 'vai para a ficha como está')}. Trocar"><span class="dela"><b class="corta">{c.nome}</b><small class="corta">{c.exemplos.filter(Boolean).slice(0, 2).join(', ') || (p.escondida ? 'Texto de saúde' : 'Vazia')}</small></span><span class={['vira', { fora: !f }]}>{f?.nome ?? (mapa[i] === FORA ? 'Não vai entrar' : 'Como está')}</span></button></li>{/each}</ul>
+            <p class="apoio">O que não tem campo aqui vai inteiro para a ficha do {pal.um}, em Trouxe do outro sistema. Nada se perde.</p>
           </section>
         {:else if tipo !== p.tipo && tipo !== 'fora'}<p class="aviso surge">Leio as colunas de novo com os nomes desta lista e confiro cada linha.</p>{/if}
       {/if}
@@ -76,7 +76,7 @@
   {/snippet}
   {#snippet pe(fecha)}{#if muda && mudou}<span class="miudo cresce">Nada entrou ainda.</span><button class="bt tinta" disabled={indo} onclick={() => guarda(fecha)}>{indo ? 'Guardando' : 'É isto, conferir de novo'}</button>{:else}<button class="bt" onclick={fecha}>Fechar</button>{/if}{/snippet}
 </Pop>
-{#if campo}{const i = $derived(campo.i)}<PopCampo coluna={p.colunas[i]!} atual={mapa[i] ?? null} usados={mapa} {campos} de={campo.de} nada="Guardar numa anotação" onfecha={() => (campo = null)} onescolhe={(c) => (mapa = troca(mapa, i, c))} />{/if}
+{#if campo}{const i = $derived(campo.i)}<PopCampo coluna={p.colunas[i]!} atual={mapa[i] ?? null} usados={mapa} {campos} de={campo.de} nada="Ir para a ficha como está" fora={FORA} onfecha={() => (campo = null)} onescolhe={(c) => (mapa = troca(mapa, i, c))} />{/if}
 
 <style>
   h3 {

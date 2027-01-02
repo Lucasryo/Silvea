@@ -132,6 +132,7 @@
 {:else if pop?.q === 'assina'}
   {const de = $derived(pop.de)}
   <PopAssina titulo="Assinar e enviar para a sala" sub="{plural(itens.length, 'item', 'itens')} para {nome}, {duracao(total)} de poltrona" {de} {contada} {semLer} onler={() => void ficha.le()} oncontada={() => (pop = { q: 'alergia', de })} vazia={!itens.length} {fora} faltas={p.faltando.map((i) => ({ chave: i.id, texto: `${i.medicamento}: falta ${faltaNoItem(i)}` }))}
+    itens={itens.map((i) => ({ chave: i.id, nome: `${i.medicamento} ${i.dose}`.trim(), frase: [preparo(i), i.via === 'ev' && i.minutos ? `em ${i.minutos} min` : '', i.se_necessario ? 'só se precisar' : ''].filter(Boolean).join(', '), nota: i.observacao, total: '', trecho: '' }))}
     avisos={p.avisos.map((a) => ({ ...a, nome: itens.find((i) => i.id === a.chave)?.medicamento ?? '' }))} ok="Nenhum aviso para esta folha" nota="Depois de assinada, a folha não muda. Para mudar, suspenda e faça outra. A via impressa leva a sua assinatura à mão."
     acao="Assinar e enviar" onfecha={fecha} onabre={completa} ontroca={(k) => (pop = { q: 'troca', k, de })} onassina={(pin, c) => p.assina(pin, c)} onpronto={() => festa.mostra('Folha assinada', 'A sala já recebeu.')} />
 {/if}

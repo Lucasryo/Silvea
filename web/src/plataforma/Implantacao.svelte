@@ -14,6 +14,7 @@
   import Espera from '../pecas/novas/Espera.svelte';
   import { Fonte } from '../nucleo/fonte.svelte';
   import { posso } from './posso.svelte';
+  import { telefone } from './sistema';
 
   /**
    * Quem está chegando, cada uma no ponto do caminho onde parou. Lida de lado, a linha conta uma clínica;
@@ -37,7 +38,7 @@
   const todas = $derived([...(f.v?.itens ?? [])].sort((a, b) => ha(b) - ha(a)));
   const paraQuem = $derived(todas.find((x) => x.clinica.id === recadoA?.id));
   const vistas = $derived(todas.filter((x) => !so || x.etapa === so));
-  const param = (m: string): number => todas.filter((x) => paradaEm(x.feito) === m).length;
+  const param = (m: string): number => todas.filter((x) => paradaEm(x.feito, x.dentro?.recebe) === m).length;
   const pior = $derived(Math.max(0, ...ORDEM_MARCOS.map(param)));
   const aberta = $derived(todas.find((x) => x.clinica.id === pop?.id));
   const etapa = (id: string): string => f.v?.etapas.find((e) => e.id === id)?.nome ?? '';
@@ -63,17 +64,17 @@
   {:else if f.v}
     <div class="trilha">
       <div class="linha-t alto" aria-hidden="true"><span>Clínica</span><div class="marcos">{#each ORDEM_MARCOS as m (m)}{const n = $derived(param(m))}<span class={{ pior: n && n === pior && pior > 1 }}>{MARCOS[m]}<small>{n ? plural(n, 'parada', 'paradas') : ''}</small></span>{/each}</div><span class="trava">O que trava</span></div>
-      <ul>{#each vistas as x, i (x.clinica.id)}{const p = $derived(paradaEm(x.feito))}
+      <ul>{#each vistas as x, i (x.clinica.id)}{const p = $derived(paradaEm(x.feito, x.dentro?.recebe))}
         <li class="linha-t sobe" style:--i={i}>
           <span class="quem"><button class="nome dedo" onclick={() => onclinica(x.clinica.id)}>{x.clinica.nome}</button><small>{respostasDe(x) || `${x.dias ? plural(x.dias, 'dia', 'dias') : 'Chegou hoje'}, ${etapa(x.etapa).toLowerCase()}`}</small></span>
           <div class="marcos" role="img" aria-label={ORDEM_MARCOS.map((m) => `${MARCOS[m]}: ${x.feito[m] ? 'feito' : m === p ? 'parou aqui' : 'falta'}`).join(', ')}>{#each ORDEM_MARCOS as m, k (m)}<span class={['ponto', { feito: x.feito[m], aqui: m === p, liga: k > 0, veio: k > 0 && x.feito[ORDEM_MARCOS[k - 1]!] && (x.feito[m] || m === p) }]}><i></i><em>{MARCOS[m]}</em></span>{/each}</div>
-          <span class={['trava', { parou: (x.dentro?.parada_dias ?? 0) >= 2 }]}><b>{paradaDe(x) || (x.trava ?? (p ? 'Andando' : 'Tudo feito'))}</b><small>{x.quem ? `Com ${x.quem.nome}` : 'Sem ninguém cuidando'}</small></span>
+          <span class={['trava', { parou: (x.dentro?.parada_dias ?? 0) >= 2 }]}><b>{paradaDe(x) || (x.trava ?? (p ? 'Andando' : 'Tudo feito'))}</b><small>{x.quem ? `Com ${x.quem.nome}` : 'Sem ninguém cuidando'}{x.telefone ? `. ${telefone(x.telefone)}` : ''}</small></span>
           {#if manda}<span class="gestos"><button class="bt" onclick={(e) => { texto = mensagemDe(x, eu.v?.nome ?? ''); recadoA = { id: x.clinica.id, de: origemDe(e) }; }}>Mensagem</button><button class="bt solto" onclick={(e) => (pop = { id: x.clinica.id, de: origemDe(e) })}>Mudar</button></span>{/if}
         </li>{/each}</ul>
     </div>
   {/if}
 </div>
-{#if recadoA && paraQuem}{const x = $derived(paraQuem!)}<Pop capa="celular" titulo="Mensagem para {x.responsavel}" sub={[x.clinica.nome, x.telefone ?? 'sem telefone no contrato: escolha o contato no WhatsApp'].join(', ')} de={recadoA.de} tipo="centro" largura={460} onfecha={() => (recadoA = null)}>{#snippet children(fecha)}
+{#if recadoA && paraQuem}{const x = $derived(paraQuem!)}<Pop capa="celular" titulo="Mensagem para {x.responsavel}" sub={[x.clinica.nome, x.telefone ? telefone(x.telefone) : 'sem telefone no contrato: escolha o contato no WhatsApp'].join(', ')} de={recadoA.de} tipo="centro" largura={460} onfecha={() => (recadoA = null)}>{#snippet children(fecha)}
   <div class="pilha"><label class="campo"><span>Leia e ajuste antes de mandar</span><textarea class="entrada" rows="6" maxlength="1000" data-foco bind:value={texto}></textarea></label>
   <a class="bt tinta todo" href={zap(texto, x.telefone ?? undefined)} target="_blank" rel="noopener" onclick={fecha}>Abrir no WhatsApp</a></div>{/snippet}</Pop>{/if}
 {#if pop && aberta}{const x = $derived(aberta!)}<Pop titulo={x.clinica.nome} sub={x.trava ?? ''} de={pop.de} largura={360} onfecha={() => (pop = null)}>{#snippet children(fecha)}

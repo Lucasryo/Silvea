@@ -126,7 +126,7 @@ function mais(p, antes) {
   const { cabem } = DESTAQUES;
   return l.length > cabem ? [...l.slice(0, cabem - 1), `E mais ${l.length - cabem + 1}, na comparação`] : l;
 }
-const antesDe = (p, antes, tantos) => (!antes ? 'Já vem com' : tantos ? `Tudo do ${antes.nome}, e` : `Tudo do ${antes.nome}, para mais gente`);
+const antesDe = (p, antes, tantos) => (!antes ? 'Já vem com' : tantos ? `Tudo do plano ${antes.nome}, e` : `Tudo do plano ${antes.nome}, para mais gente`);
 
 const quanto = (p, cupom) => {
   if (!p.preco) return null;

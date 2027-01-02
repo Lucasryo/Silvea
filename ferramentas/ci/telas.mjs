@@ -119,6 +119,7 @@ export const capa = {
 };
 
 const E_DO_MEDICO = {
+  'web/src/cadastro/registro.ts': 'as siglas de todos os conselhos, para ler o registro escrito de qualquer jeito',
   'web/src/documentos/texto.ts': 'exemplo do campo "quem pediu" na psicologia',
   'web/src/faz/entende.ts': 'palavra que a pessoa digita, e que não vira motivo',
   'web/src/pacientes/exames.ts': 'pula a linha do laudo que traz o registro',

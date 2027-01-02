@@ -32,7 +32,7 @@ export interface ServicoDele {
   tabela_tiss: string | null;
   /** `consulta`, ou o tipo de atendimento da guia de serviço. Nulo é pelo nome do serviço. */
   guia: string | null;
-  /** Nulo é o preço da tabela da clínica. */
+  /** Nulo com data é o preço da tabela da clínica; nulo sem data, ou zero, é que falta o valor. */
   preco: Centavos | null; desde: Dia | null; depois: Centavos | null; depois_em: Dia | null;
 }
 export interface Retencao { nome: string; por: number }

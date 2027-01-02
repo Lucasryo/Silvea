@@ -3,7 +3,8 @@
   import { cep, cnpj, cnpjOuCpf, numaLinha, type FichaBase, type Valores } from '../cadastro/campos';
   import { leEndereco } from '../cadastro/endereco';
   import { grava } from '../cadastro/grava';
-  import { leRegistro, naFolha } from '../cadastro/campos';
+  import { naFolha } from '../cadastro/campos';
+  import { leRegistro } from '../cadastro/registro';
   import { faltaNoPapel } from './passos';
   import { pal } from '../areas/palavras.svelte';
   import { le, recado } from '../nucleo/api';
@@ -63,8 +64,10 @@
     if (mudouLugar && v.lugar.trim() && !(e.rua && e.cidade && e.uf)) return void (erro = 'No endereço faltou a rua, a cidade ou o estado.');
     // A ficha de quem assina guarda conselho, número e estado, cada um no seu lugar.
     const dito = falta && eu ? (mesma ? v.registro : v.meu).trim() : '';
-    const lido = leRegistro(dito);
-    if (dito && !lido.numero) return void (erro = `O registro precisa do conselho, do número e do estado${exemplo ? `, como ${exemplo}` : ''}.`);
+    const lido = leRegistro(dito, pal.conselho);
+    if (dito && lido.pede) return void (erro = lido.pede);
+    // O da própria pessoa sai igual nos dois lugares do papel.
+    if (dito && mesma) v.registro = `${lido.conselho} ${lido.numero} ${lido.uf}`;
     indo = true;
     erro = '';
     const de = (k: string, novo: string): Valores => (novo.trim() === s(k) ? {} : { [k]: novo.trim() || null });
@@ -76,7 +79,7 @@
       if (v.nome.trim() !== s('nome')) n = await grava('/clinica/dados', n, { nome: v.nome.trim() });
       if (dito) {
         const r = `/profissionais/${eu!.id}/ficha`;
-        await grava(r, await le<FichaBase>(r), lido);
+        await grava(r, await le<FichaBase>(r), { conselho: lido.conselho, numero: lido.numero, uf: lido.uf });
         await sessao.mudou(sessao.eu?.usuario.id).catch(() => {});
       }
       guardou = true;

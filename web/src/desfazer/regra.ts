@@ -85,7 +85,8 @@ export function motivosDe(alvo: string | undefined, outra: string): string[] {
   const sem = 'Toquei sem querer';
   if (alvo === 'estoque') return [sem, 'Quantidade errada', 'Era outro item'];
   if (alvo === 'usuario') return [sem, 'Era outra pessoa da equipe', 'Mudou o combinado'];
-  if (['caixa', 'extrato', 'pix', 'repasse', 'custo', 'recibo', 'nota', 'convenio', 'glosa', 'meta', 'receita_saude'].includes(alvo ?? '')) return [sem, 'Valor errado', 'Era outra conta'];
+  if (['caixa', 'extrato', 'pix'].includes(alvo ?? '')) return [sem, 'Valor errado', 'Forma errada', 'Era outra conta'];
+  if (['repasse', 'custo', 'recibo', 'nota', 'convenio', 'glosa', 'meta', 'receita_saude'].includes(alvo ?? '')) return [sem, 'Valor errado', 'Era outra conta'];
   if (['aparelho', 'leitura', 'ocorrencia', 'roteiro', 'roteiro_respondido', 'papel_da_casa', 'ciclo', 'pacote', 'uso_de_pacote', 'modulo', 'ajuste', 'regra', 'clinica', 'bloqueio', 'sala', 'equipamento', 'tipo', 'procedimento', 'motivo', 'convenio_servico', 'mural', 'canal', 'tarefa', 'passagem', 'rdo'].includes(alvo ?? '')) return [sem, 'Preenchi errado', 'Mudou o combinado'];
   return [sem, `Era ${outra}`, 'A pessoa mudou de ideia'];
 }

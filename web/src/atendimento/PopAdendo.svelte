@@ -22,7 +22,7 @@
   }
 </script>
 
-<Pop capa="papel" titulo="Complemento (adendo)" sub="O texto encerrado fica como está. O complemento entra logo abaixo." {de} largura={440} {onfecha}>
+<Pop capa="papel" titulo="Complemento" sub="O texto encerrado fica como está. O complemento entra logo abaixo." {de} largura={440} {onfecha}>
   {#snippet children(fechaPop)}
     <div class="pilha">
       <label class="campo"><span>O que faltou dizer?</span><textarea class="entrada" rows="4" maxlength="10000" data-foco bind:value={texto}></textarea></label>

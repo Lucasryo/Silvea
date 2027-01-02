@@ -41,7 +41,7 @@
   </Pop>
 {/if}
 {#if prova.quer}<PopProva de={prova.quer.de} depois={prova.quer.depois} onfecha={() => { prova.quer = null; prova.fim(false); }} />{/if}
-{#if prova.confirma}<Desfazer titulo="Confirme esta mudança" sub="Quem passa a atender assina e lê prontuário em nome próprio." rotulo="O que acontece" volta={['Quem já atende aqui recebe um aviso.', 'Fica no histórico, com o seu nome e o motivo.', 'A Silvea confere o registro no conselho.']} pede="pin" acao="Confirmar" onfaz={(o) => prova.confirma!.faz(o)} onfecha={() => prova.confirma?.desiste()} />{/if}
+{#if prova.confirma}<Desfazer titulo="Confirme esta mudança" sub="Quem passa a atender assina e lê prontuário em nome próprio." rotulo="O que acontece" volta={['Quem já atende aqui recebe um aviso.', 'Fica no histórico, com o seu nome e o motivo.', 'A Silvea confere o registro no conselho.']} pede="pin" porque={prova.confirma.porque} acao="Confirmar" onfaz={(o) => prova.confirma!.faz(o)} onfecha={() => prova.confirma?.desiste()} />{/if}
 
 <style>
   .recado {

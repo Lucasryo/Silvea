@@ -9,7 +9,7 @@ class Prova {
   /** É você mesmo? Quando a senha foi dada por outra pessoa, ou o PIN se perdeu. */
   quer = $state.raw<{ de: Origem | null; /** O que fazer com a prova na mão. */ depois?: (() => void) | undefined } | null>(null);
   /** Dar registro a alguém, ou se pôr como quem atende, pede PIN e motivo. */
-  confirma = $state.raw<{ faz: (o: PinEMotivo) => Promise<void>; desiste: () => void } | null>(null);
+  confirma = $state.raw<{ /** O que a tela já sabe do motivo. */ porque: string; faz: (o: PinEMotivo) => Promise<void>; desiste: () => void } | null>(null);
   /** Quem parou no meio de um pedido e segue assim que a pessoa provar. */
   #esperam: ((provou: boolean) => void)[] = [];
   #dispensou = false;
@@ -28,9 +28,10 @@ class Prova {
     for (const r of this.#esperam.splice(0)) r(provou);
   }
   /** Repete o pedido com o PIN e o motivo. Quem chamou espera como se fosse um pedido só; desistindo, recebe o recado de antes. */
-  comPin<T>(e: unknown, de_novo: (o: PinEMotivo) => Promise<T>): Promise<T> {
+  comPin<T>(e: unknown, de_novo: (o: PinEMotivo) => Promise<T>, porque = ''): Promise<T> {
     return new Promise((certo, errado) => {
       this.confirma = {
+        porque,
         faz: async (o) => certo(await de_novo(o)),
         desiste: () => {
           this.confirma = null;

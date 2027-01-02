@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { atraso, divide, mensagem, oDito, type Deve } from './regra';
+import { reais } from '../nucleo/dinheiro';
+import { atraso, aVencer, divide, mensagem, oDito, type Deve } from './regra';
 
 const d = (x: Partial<Deve>): Deve => ({ paciente_id: 'p', nome: 'Rui Teles', telefone: '11990000000', soma: 18_000, dias: 3, passo: 'falar', hoje: false, contas: [{ id: '1', versao: 1, descricao: 'Sessão', valor: 18_000, vence_em: '2026-12-18', parcela: null, parcelas: null }], ditos: [], ...x });
 
 describe('quem deve', () => {
+  it('sem nada vencido, diz quanto ainda vai vencer', () => {
+    expect(aVencer({ contas: 1, pessoas: 1, soma: 32_000 })).toBe(`Ainda vai vencer ${reais(32_000)}, de 1 pessoa`);
+    expect(aVencer({ contas: 3, pessoas: 2, soma: 90_000 })).toBe(`Ainda vão vencer ${reais(90_000)}, de 2 pessoas`);
+    expect(aVencer({ contas: 0, pessoas: 0, soma: 0 })).toBe('');
+  });
   it('o tom muda com o tempo e nunca aperta', () => {
     const v = [d({}), d({ dias: 20 }), d({ dias: 90 }), d({ passo: 'voltar', ditos: [{ id: 'x', como: 'prometeu', texto: null, promete: '2026-12-20', dia: '2026-12-10', por: 'Nico' }] })].map((x) => mensagem(x, 'Clínica Ipê'));
     expect(v[0]).toContain('passou despercebido');

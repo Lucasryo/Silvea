@@ -13,14 +13,17 @@
   import AlergiaDita from './AlergiaDita.svelte';
   import { cienciaDe, tituloDe } from '../receita/avisa';
   import { registraAlergia } from './alergia';
-  import { assina as assinaTodos, papeisDaConsulta, type Papel } from './saida';
+  import { assina as assinaTodos, papeisDaConsulta, resolveSolto, soEmVolta, type Papel } from './saida';
+  import Solto from '../receita/Solto.svelte';
+  import { recado } from '../nucleo/api';
+  import { avisos } from '../nucleo/avisos.svelte';
 
   /**
    * O que sai com a pessoa: receita, exame e atestado prontos entram no mesmo PIN que encerra, cada um com o que vai
    * escrito nele. Desmarcar deixa como rascunho. O que tem alergia, dado faltando ou CID só se assina na folha dele.
    */
-  interface Props { a: Atendimento; /** Quantos vão assinar agora. */ quantos: number; /** Ainda não se sabe o que há para assinar. */ lendo: boolean; onabre: (p: Papel) => void; /** Guardou uma alergia daqui: a consulta lê de novo. */ onalergia: () => Promise<void>; /** O que a consulta diz agora, com o que ainda não subiu. */ texto?: string; /** O texto diz uma alergia que a ficha não tem: a receita não sai sem a resposta. */ presa?: boolean; /** Sobe o texto antes de o servidor reler. */ salva?: () => Promise<unknown>; /** Um trecho do texto que não está em receita nenhuma: abre a receita com ele. */ onabreitem?: (x: Ficou) => void }
-  let { a, quantos = $bindable(), lendo = $bindable(), onabre, onalergia, texto = '', presa = $bindable(false), salva, onabreitem }: Props = $props();
+  interface Props { a: Atendimento; /** Quantos vão assinar agora. */ quantos: number; /** Ainda não se sabe o que há para assinar. */ lendo: boolean; onabre: (p: Papel) => void; /** Guardou uma alergia daqui: a consulta lê de novo. */ onalergia: () => Promise<void>; /** O que a consulta diz agora, com o que ainda não subiu. */ texto?: string; /** O texto diz uma alergia que a ficha não tem: a receita não sai sem a resposta. */ presa?: boolean; /** Há receita assinada que diz outra coisa, e a pessoa viu e disse que ela vale. */ vistas?: boolean; /** Sobe o texto antes de o servidor reler. */ salva?: () => Promise<unknown>; /** Um trecho do texto que não está em receita nenhuma: abre a receita com ele. */ onabreitem?: (x: Ficou) => void }
+  let { a, quantos = $bindable(), lendo = $bindable(), onabre, onalergia, texto = '', presa = $bindable(false), vistas = $bindable(false), salva, onabreitem }: Props = $props();
   let papeis = $state.raw<Papel[]>([]);
   let falhou = $state(false);
   const fora = new SvelteSet<Id>();
@@ -43,7 +46,33 @@
   const citado = $derived(ficou.some((x) => dito.citou(x)));
   const ditas = $derived(registraAlergia() ? dito.alergias(a.alergias.map((x) => x.substancia)) : { tem: [], nega: false });
   const temReceita = $derived(receita || a.receitas.some((r) => r.situacao === 'assinada'));
-  $effect(() => void (presa = receita && (ditas.tem.length > 0 || dito.estado === 'lendo')));
+  /** A receita que não diz mais o que o texto diz segura o encerramento até alguém escolher. */
+  const ficam = new SvelteSet<string>();
+  const soltos = $derived(dito.estado === 'pronto' ? dito.soltos.filter((s) => !ficam.has(s.receita + s.item)) : []);
+  $effect(() => void (vistas = dito.soltos.some((s) => s.situacao === 'assinada') && !soltos.length));
+  let resolvendo = false;
+  async function resolve(s: (typeof soltos)[number], vale: 'texto' | 'receita'): Promise<void> {
+    if (s.situacao === 'assinada') return void (vale === 'receita' ? ficam.add(s.receita + s.item) : onabre({ tipo: 'receita', id: s.receita, versao: 0, titulo: 'Receita', linhas: [], prende: '', avisos: [], fora: [] }));
+    if (resolvendo) return;
+    resolvendo = true;
+    try {
+      await resolveSolto(s, dito.agora(s.nome), vale);
+      await onalergia();
+      await dito.rele();
+      await busca();
+    } catch (e) {
+      avisos.ruim(recado(e));
+    }
+    resolvendo = false;
+  }
+  /** Uma vez só: se o servidor ainda disser que mudou, quem escolhe é a pessoa. */
+  const tentou = new SvelteSet<string>();
+  const sozinho = (s: (typeof soltos)[number]): boolean => !tentou.has(s.receita + s.item) && soEmVolta(s, dito.agora(s.nome));
+  $effect(() => {
+    const s = soltos.find(sozinho);
+    if (s) untrack(() => { tentou.add(s.receita + s.item); void resolve(s, 'receita'); });
+  });
+  $effect(() => void (presa = soltos.length > 0 || receita && (ditas.tem.length > 0 || dito.estado === 'lendo')));
   async function busca(): Promise<void> {
     lendo = true;
     falhou = false;
@@ -83,7 +112,7 @@
           <div>
             <p class="linha larga"><b>{p.titulo}</b><button class="bt link" onclick={() => onabre(p)}>Abrir</button></p>
             {#each p.linhas as l, n (n)}<p class="vai">{alta(l)}</p>{/each}
-            {#if p.fora.length}<p class="ruim">{lista(p.fora)} {p.fora.length > 1 ? 'não estão' : 'não está'} no catálogo. Os avisos podem não reconhecer: confira a alergia você.</p>{/if}
+            {#if p.fora.length}<p class="ruim">{lista(p.fora)} {p.fora.length > 1 ? 'são nomes que não conheço' : 'é um nome que não conheço'}. Confira a alergia você.</p>{/if}
             {#if preso}<p class="ruim">{alta(preso).replace(/\.$/, '')}.{p.prende ? ' Não entra neste PIN.' : ''}</p>{/if}
             {#if !p.prende && citado && p.avisos.some((x) => dito.cobre(x))}<p class="ruim">Antes, diga embaixo se o que está no texto entra na receita.</p>{/if}
             {#if !p.prende}{#each p.avisos.filter((y) => !dito.cobre(y)) as x (x.id)}
@@ -98,6 +127,7 @@
   </section>
 {/if}
 {#if temReceita && ditas.tem.length}<AlergiaDita paciente={a.paciente.id} {nome} ditas={ditas.tem} onoutro={(s) => dito.naoEhDele(s)} onmuda={async () => { await onalergia(); await dito.rele(); await busca(); }} />{/if}
+{#each soltos.filter((s) => !sozinho(s)) as s (s.receita + s.item)}<Solto nome={s.nome} era={s.era} agora={dito.agora(s.nome)} assinada={s.situacao === 'assinada'} onfica={() => void resolve(s, 'receita')} onagora={() => void resolve(s, 'texto')} />{/each}
 {#if onabreitem}<NaoEntendi l={ficou} acao="Pôr na receita" onabre={onabreitem} onfora={(l) => l.forEach((x) => deixaFora(a.id, x))} />{/if}
 
 <style>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { recepcao } from '../faz/contextos';
 import { entende } from '../pergunta/entende';
-import { cortesia, mesmaPergunta, paraTodos, segue } from './seguimento';
+import { cortesia, paraTodos } from './fala';
+import { mesmaPergunta, segue } from './seguimento';
 
 const tudo = { mesa: true, feito: true, horario: true }, feito = { mesa: false, feito: true, horario: true }, nada = { mesa: false, feito: false, horario: false };
 describe('a conversa continua', () => {

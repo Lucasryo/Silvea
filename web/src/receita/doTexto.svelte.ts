@@ -2,10 +2,13 @@ import { doOutro, naoEhDele, podeSerDele } from '../atendimento/ditas';
 import { le, pede } from '../nucleo/api';
 import { semAcento } from '../nucleo/texto';
 import type { Id } from '../nucleo/tipos';
+import type { Agora } from './frase';
 import { achouMais, ditoEm, ficouDeFora, mesmoNome, type Ficou } from './ficou';
 
 /** O que o servidor leu no texto salvo, com a lista inteira de marcas. `respondidas`: as alergias que alguém já disse que não são desta pessoa. */
-interface Relido { citados: { nome: string; trecho: string }[]; alergias: string[]; respondidas: string[] }
+interface Relido { citados: { nome: string; trecho: string }[]; alergias: string[]; respondidas: string[]; soltos: Solto[] }
+/** O item de uma receita desta consulta cuja frase mudou. `era`: o que a receita leva. */
+export interface Solto { receita: Id; situacao: 'rascunho' | 'assinada'; item: number; nome: string; era: string }
 const pedacos = (t: string): string => semAcento(t).split(/[^a-z0-9]+/).filter(Boolean).join('-');
 
 /**
@@ -44,12 +47,20 @@ export class DoTexto {
     if (!this.consulta || !this.texto.trim()) return void (this.#servidor = null);
     try {
       await salva?.();
-      const { citados = [], alergias = [], respondidas = [] } = await le<Partial<Relido>>(`/atendimentos/${this.consulta}/relido`, { tentativas: 1 });
+      const { citados = [], alergias = [], respondidas = [], soltos = [] } = await le<Partial<Relido>>(`/atendimentos/${this.consulta}/relido`, { tentativas: 1 });
       for (const s of alergias) podeSerDele(this.paciente, s);
-      this.#servidor = { citados, alergias, respondidas };
+      this.#servidor = { citados, alergias, respondidas, soltos };
     } catch {
       this.#servidor = null;
     }
+  }
+  /** O que o texto manda tomar agora deste remédio. */
+  agora = (nome: string): Agora | null => {
+    const x = this.#lido?.itens.find((y) => mesmoNome(y.nome, nome));
+    return x ? { nome: x.nome, como: x.como, trecho: x.trecho } : null;
+  };
+  get soltos(): Solto[] {
+    return this.#servidor?.soltos ?? [];
   }
   ficou(nomes: string[]): Ficou[] {
     const l = this.#lido;

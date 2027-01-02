@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { ehErro, pede, recado } from '../nucleo/api';
+  import { ehErro, le, pede, recado } from '../nucleo/api';
+  import { voltaAoCadastro } from '../acesso/deixada.svelte';
   import { ajuda } from '../nucleo/ajuda.svelte';
+  import { naAba } from '../nucleo/caixa';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
   import { rota } from '../nucleo/rota.svelte';
@@ -12,7 +14,7 @@
   import CampoCupom from './CampoCupom.svelte';
   import Compra from './Compra.svelte';
   import ListaDePlanos from './ListaDePlanos.svelte';
-  import { COBRADA, comoPaga, cupomParado, diaDoAumento, escolhe, leva, noDia, nuncaPagou, pendente, planoDeSaida, porQuanto, porQueNao, respondeu, situa, sobra, voltaA, VOLTAS, type Conta, type Volta } from './assinatura';
+  import { andamento, COBRADA, comoPaga, cupomParado, diaDoAumento, escolhe, escolhidoAntes, leva, MARCADO, noDia, nuncaPagou, oQuePaga, PAGINA, pendente, planoDeSaida, porQuanto, porQueNao, respondeu, situa, sobra, voltaA, VOLTAS, voltouParte, type Conta, type Volta } from './assinatura';
   import { DE_VOLTA } from './tipos';
   import { dizTroca } from './mudar';
 
@@ -22,8 +24,9 @@
   const dita = $derived(situa(c, sessao.hoje, sessao.fuso));
   const s = $derived(c.assinatura);
   const falta = $derived(pendente(c));
-  let tocado = $state<string | null>(null);
-  const plano = $derived(c.planos.some((p) => p.id === tocado && p.cabe) ? tocado : planoDeSaida(c));
+  /** Guardado nesta aba: quem marca um plano, vai ao Stripe e volta encontra o que marcou. */
+  let tocado = $state(naAba.le(MARCADO));
+  const plano = $derived(planoDeSaida(c, tocado));
   const escolhido = $derived(c.planos.find((p) => p.id === plano));
   let indo = $state<'pagar' | 'portal' | null>(null);
   // svelte-ignore state_referenced_locally
@@ -68,7 +71,7 @@
       volta = '';
       if (entrada) return;
       if (n.assinatura) festa.mostra('Assinatura feita', situa(n, sessao.hoje, sessao.fuso).resto);
-      return void sessao.abre().catch(() => {});
+      return void sessao.abre().catch(() => {}).then(voltaAoCadastro);
     }
     volta = falta ? '' : 'demora';
   }
@@ -91,7 +94,7 @@
   /** O cartão ainda não respondeu sobre a troca: pergunta de tempos em tempos, e o sistema se acerta quando ela vale. */
   $effect(() => {
     if (!c.mudando) return;
-    const t = setInterval(() => void (document.hidden || pergunta().then((n) => (n.mudando ? undefined : sessao.abre())).catch(() => {})), 20_000);
+    const t = setInterval(() => void (document.hidden || pergunta().then((n) => (n.mudando ? undefined : sessao.abre().then(voltaAoCadastro))).catch(() => {})), 20_000);
     return () => clearInterval(t);
   });
   onMount(() => {
@@ -156,16 +159,16 @@
 {#if escolhe(c) && volta !== 'conferindo' && volta !== 'demora'}
   <section aria-labelledby="assinar">
     <h2 id="assinar">{s ? 'Assinar de novo' : entrada ? 'O plano' : 'Assinar'}</h2>
-    <ListaDePlanos planos={c.planos} valor={plano} nome="plano" preso={!!indo} cabe={(p) => p.cabe} onmuda={(p) => (tocado = p.id)}
-      diz={(p) => (p.cabe ? leva(p) + (p.id === c.plano?.id ? (entrada ? ', o que você escolheu' : ', o de hoje') : '') : porQueNao(p, c.pessoas))}>
+    <ListaDePlanos planos={c.planos} valor={plano} nome="plano" preso={!!indo} cabe={(p) => p.cabe} onmuda={(p) => naAba.poe(MARCADO, (tocado = p.id))}
+      diz={(p) => (p.cabe ? leva(p) + (entrada ? (p.id === (tocado ?? escolhidoAntes(c)) ? ', o que você escolheu' : '') : p.id === c.plano?.id ? ', o de hoje' : '') : porQueNao(p, c.pessoas))}>
       {#snippet preco(p)}{#if p.desconto && p.cheio}<s><span class="so-leitor">De </span>{reais(p.cheio)}</s><span class="so-leitor"> por </span>{/if}{reais(p.valor)}{/snippet}
     </ListaDePlanos>
     <CampoCupom cupom={c.cupom ?? null} parado={cupomParado(c, escolhido)} preso={!!indo} {onmudou} />
     <Compra {c} {entrada} preso={!!indo} {onmudou} onpronto={() => abre('pagar')} />
     {#if escolhido && c.nota !== null}
-      <p class="quando">{#if escolhido.desconto}<b>{porQuanto(escolhido)}</b>{' '}{/if}{c.comeca_em ? `A primeira cobrança é em ${noDia(c.comeca_em)}, depois do teste. Daí em diante, uma por mês.` : 'A primeira cobrança é agora. Daí em diante, uma por mês.'} Dá para cancelar quando quiser.{#if nuncaPagou(c)}{' '}Não gostou nos primeiros 7 dias, a Silvea devolve tudo.{/if}</p>
+      <p class="quando"><b>{oQuePaga(escolhido)}.</b>{' '}{#if escolhido.desconto}<b>{porQuanto(escolhido)}</b>{' '}{/if}{c.comeca_em ? `A primeira cobrança é em ${noDia(c.comeca_em)}, depois do teste. Daí em diante, uma por mês.` : 'A primeira cobrança é agora. Daí em diante, uma por mês.'} Dá para cancelar quando quiser.{#if nuncaPagou(c)}{' '}Não gostou nos primeiros 7 dias, a Silvea devolve tudo.{/if}</p>
       <div class="linha quebra"><button class="bt tinta" disabled={!!indo} onclick={() => abre('pagar')}>{#if indo === 'pagar'}<span class="girando"></span>Abrindo{:else}{c.abertas ? 'Continuar o pagamento' : 'Ir para o pagamento'}{/if}</button></div>
-      <p class="miudo">O cartão é digitado na página do Stripe, e a Silvea não vê o número. Ao continuar, você aceita os <button type="button" class="trecho" onclick={(e) => (lendo = origemDe(e))}>termos de uso</button> em nome da clínica.</p>
+      <p class="miudo">O cartão é digitado na {PAGINA}, e a Silvea não vê o número. Ao continuar, você aceita os <button type="button" class="trecho" onclick={(e) => (lendo = origemDe(e))}>termos de uso</button> em nome da clínica.</p>
     {:else if !escolhido}
       <p class="quando">A equipe não cabe nos planos daqui. Uma pessoa da Silvea resolve com você.</p>
       <div class="linha"><button class="bt tinta" onclick={(e) => ajuda.abre({ assunto: 'Assinar a Silvea', de: origemDe(e) })}>Falar com a Silvea</button></div>
@@ -187,17 +190,18 @@
       <button class="bt" disabled={!!indo} onclick={() => abre('portal')}>Ver recibos</button>
       <button class="bt solto" disabled={!!indo} onclick={() => abre('portal')}>{s.cancela_em ? 'Desistir de cancelar' : 'Cancelar a assinatura'}</button>
     </div>
-    <p class="miudo">{indo ? 'Abrindo a página do Stripe.' : 'Abre a página do Stripe, que cuida do pagamento.'}</p>
-    {#if s.devolve_ate}<div class="devolve linha quebra"><p class="cresce"><b>Não era o que você esperava?</b> Até {noDia(s.devolve_ate)}, a Silvea devolve tudo o que você pagou.</p><button class="bt" onclick={(e) => ajuda.abre({ ...DE_VOLTA, de: origemDe(e) })}>Pedir de volta</button></div>{/if}
+    <p class="miudo">{indo ? 'Abrindo' : 'Abre'} a {PAGINA}.</p>
+    {#if s.devolve_ate && !s.pediu}<div class="devolve linha quebra"><p class="cresce"><b>Não era o que você esperava?</b> Até {noDia(s.devolve_ate)}, a Silvea devolve tudo o que você pagou.</p><button class="bt" onclick={(e) => ajuda.abre({ ...DE_VOLTA, de: origemDe(e), mandou: () => void le<Conta>('/assinatura').then(onmudou, () => {}) })}>Pedir de volta</button></div>{/if}
   </section>
 {/if}
+{#if s?.pediu && volta !== 'conferindo'}{const a = $derived(andamento(s.pediu, sessao.fuso))}<div class="devolve pediu linha quebra" role="status"><p class="cresce"><b>{a.forte}</b> {a.resto}</p><button class="bt" onclick={() => rota.vai(`/ajuda/${s.pediu!.id}`)}>{a.botao}</button></div>{/if}
 {#if ir}<p class="abriu" role="status">A página do pagamento não abriu? <a href={ir} rel="noopener noreferrer">Abrir a página</a></p>{/if}
 {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 
 {#if c.faturas.length}
   <section aria-labelledby="cobrancas">
     <h2 id="cobrancas">Últimas cobranças</h2>
-    <ul>{#each c.faturas.slice(0, 6) as f (f.id)}{const e = $derived(COBRADA[f.situacao])}<li><span class="cresce"><b>{reais(f.valor)}</b><small>{diaCurto(f.de)} a {diaCurto(f.ate)}</small></span><span class={['etiqueta', e.tom]}>{e.t}{f.situacao === 'paga' && f.paga_em ? ` em ${diaCurto(f.paga_em)}` : ''}</span>{#if f.ver}<a class="ver" href={f.ver} target="_blank" rel="noopener noreferrer" aria-label="{e.ver} de {diaCheio(f.de)}">{e.ver}</a>{/if}</li>{/each}</ul>
+    <ul>{#each c.faturas.slice(0, 6) as f (f.id)}{const e = $derived(COBRADA[f.situacao])}<li><span class="cresce"><b>{reais(f.valor)}</b><small>{diaCurto(f.de)} a {diaCurto(f.ate)}</small></span><span class={['etiqueta', e.tom]}>{e.t}{f.situacao === 'paga' && f.paga_em ? ` em ${diaCurto(f.paga_em)}` : ''}</span>{#if voltouParte(f)}<span class="etiqueta">{voltouParte(f)}</span>{/if}{#if f.ver}<a class="ver" href={f.ver} target="_blank" rel="noopener noreferrer" aria-label="{e.ver} de {diaCheio(f.de)}">{e.ver}</a>{/if}</li>{/each}</ul>
   </section>
 {/if}
 
@@ -342,5 +346,8 @@
     .paga .solto {
       padding-inline: 0;
     }
+  }
+  .pediu {
+    margin-bottom: 24px;
   }
 </style>

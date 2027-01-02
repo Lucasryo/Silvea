@@ -73,6 +73,8 @@ export interface Balcao {
   /** O que a pessoa já pagou a mais e pode usar aqui. */
   credito?: Centavos;
   feitos: { id: Id; nome: string; valor: Centavos }[];
+  /** O dinheiro voltou inteiro neste dia. Não se cobra sozinho: só quando alguém escolhe cobrar de novo. */
+  devolvidos?: { id: Id; nome: string; valor: Centavos; dia: Dia }[];
 }
 
 /** O que dá para receber, na ordem em que a recepção resolveria: o de hoje, depois o que ficou para trás. */
@@ -86,6 +88,8 @@ export function contas(b: Balcao): Conta[] {
   return r;
 }
 
+/** O devolvido que alguém escolheu cobrar de novo volta a ser um atendimento por pagar, só nesta janela. */
+export const deNovo = (b: Balcao, quais: Id[]): Balcao => (quais.length ? { ...b, feitos: [...b.feitos, ...(b.devolvidos ?? []).filter((x) => quais.includes(x.id) && !b.feitos.some((f) => f.id === x.id))] } : b);
 /** O que já vem marcado. No horário, tudo que o botão somou. Pela ficha, só o que venceu ou vence hoje, e sem isso a próxima parcela. */
 export function escolhe(l: Conta[], hoje: Dia, sem_horario: boolean, dito?: { valor?: Centavos | null; conta?: Id | undefined }): string[] {
   const so = l.find((c) => c.k === dito?.conta) ?? (dito?.valor ? l.find((c) => c.valor === dito.valor) : undefined);

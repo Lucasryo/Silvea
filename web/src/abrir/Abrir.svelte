@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { completa, planoPara, sabida, type Respostas as AsTres } from '../primeiro/respostas';
+  import { cabeNo, completa, planoPara, sabida, type Respostas as AsTres } from '../primeiro/respostas';
   import Respostas from '../primeiro/Respostas.svelte';
   import type { AreaId } from '../areas/tipos';
   import { ehErro, le, recado } from '../nucleo/api';
@@ -52,9 +52,13 @@
   const area = $derived(c?.areas?.find((a) => a.id === f.area) ?? null);
   /** Escolha guardada de outra visita só vale se ainda estiver na lista. */
   const plano = $derived(c?.planos?.find((p) => p.id === f.plano) ?? c?.planos?.find((p) => p.id === c!.plano) ?? null);
-  /** Quem escolhe o plano já disse se vem mais gente. */
-  const jeito = $derived(c?.jeito ?? (plano ? (plano.ate === 1 ? 'sozinho' : 'equipe') : jeitoDe(f.area)));
-  const tres = $derived(sabida({ com: f.com, recebe: f.recebe, vem: f.vem }, c?.jeito ?? null));
+  /** Com quem trabalha, quem diz é a pessoa: o plano não muda a resposta. Só o convite de uma pessoa já vem respondido. */
+  const umaSo = $derived(c?.jeito === 'sozinho');
+  const tres = $derived(sabida({ com: f.com, recebe: f.recebe, vem: f.vem }, umaSo));
+  const jeito = $derived(tres.com ? (tres.com === 'sozinho' ? 'sozinho' : 'equipe') : (c?.jeito ?? jeitoDe(f.area)));
+  const cabe = $derived(cabeNo(plano, tres.com));
+  /** O plano que a pessoa escolheu de propósito, no site ou aqui. */
+  let dela = false;
   const atende = $derived(jeito === 'sozinho' || f.atende);
   /** Quem trabalha só costuma atender com o próprio nome: ele serve até a pessoa escrever outro. */
   const nome = $derived(f.nome.trim() || (jeito === 'sozinho' ? f.pessoa.trim() : ''));
@@ -68,12 +72,13 @@
   $effect(() => {
     if (onde === 'acesso') void import('../acesso/senha').then((m) => void (falta = (s, e, n) => m.faltaNaSenha(s, '', e, n)), () => {});
   });
+  const temTelefone = $derived(f.telefone.replace(/\D/g, '').length >= 10);
   const serve = $derived<Record<Onde, boolean>>({
     area: !!f.area,
     jeito: completa(tres),
-    clinica: f.pessoa.trim().length > 1 && nome.length > 1 && !!end?.livre && end.slug === f.slug && !conferindo,
-    acesso: /^\S+@\S+$/.test(f.email.trim()) && !falta(senha, f.email.trim(), [f.pessoa, nome]) && aceito,
-    pedido: f.pessoa.trim().length > 1 && f.nome.trim().length > 1 && f.telefone.replace(/\D/g, '').length >= 10,
+    clinica: cabe && f.pessoa.trim().length > 1 && nome.length > 1 && !!end?.livre && end.slug === f.slug && !conferindo,
+    acesso: /^\S+@\S+$/.test(f.email.trim()) && !falta(senha, f.email.trim(), [f.pessoa, nome]) && temTelefone && aceito,
+    pedido: f.pessoa.trim().length > 1 && f.nome.trim().length > 1 && temTelefone,
     pediu: false,
     pronta: false,
   });
@@ -115,7 +120,9 @@
     if (c.area) f.area = c.area;
     onde = c.area ? 'jeito' : 'area';
     guarda = segredo;
-    f.plano = planoDoEndereco(busca, c.planos ?? []) ?? f.plano;
+    const noSite = planoDoEndereco(busca, c.planos ?? []);
+    dela = noSite !== null;
+    f.plano = noSite ?? f.plano;
     f.cupom = cupomDoEndereco(busca) || f.cupom;
     if (f.cupom && c.teste_dias !== null && c.porta !== 'fila') void poeCupom(f.cupom);
     // Quem escolheu a profissão no site não escolhe de novo, e pode voltar para trocar. Quem voltou segue de onde parou.
@@ -186,14 +193,12 @@
   }
   /** Quem diz com quem trabalha já escolheu o tamanho do plano. */
   function responde(r: AsTres): void {
-    if (r.com && r.com !== f.com) f.plano = planoPara(c?.planos ?? [], r.com, plano)?.id ?? f.plano;
+    if (r.com && r.com !== f.com) f.plano = planoPara(c?.planos ?? [], r.com, plano, dela)?.id ?? f.plano;
     Object.assign(f, r);
   }
-  /** E quem troca o plano pelo tamanho troca a resposta junto. */
   function trocaPlano(id: string): void {
-    const antes = plano, p = c?.planos?.find((x) => x.id === id);
+    dela = true;
     f.plano = id;
-    if (f.com && p && antes && (p.ate === 1) !== (antes.ate === 1)) f.com = p.ate === 1 ? 'sozinho' : 'secretaria';
   }
   const ESCREVE: Onde[] = ['clinica', 'acesso', 'pedido'];
   const traz = async (): Promise<void> => void (Depois ??= (await import('./Depois.svelte')).default);
@@ -244,7 +249,7 @@
     try {
       const r = await manda<{ slug: string; passe: string | null }>('criar', {
         visita: c!.visita, area: f.area, jeito, plano: plano?.id, cupom: c!.teste_dias === null ? null : f.cupom || null, nome: f.nome, slug: f.slug, pessoa: f.pessoa, atende,
-        email: f.email, senha, termos: c!.termos, chegada: completa(tres) ? tres : null, conta: await fazConta(),
+        email: f.email, telefone: f.telefone, senha, termos: c!.termos, chegada: completa(tres) ? tres : null, conta: await fazConta(),
       }, true);
       guarda = null;
       guardaNaAba(null);
@@ -292,7 +297,7 @@
 <svelte:window onpopstate={volta} />
 
 {#snippet voltar(para: Onde)}<button type="button" class="bt solto" onclick={() => ((history.state as { onde?: Onde } | null)?.onde ? history.back() : void vai(para, false))}>Voltar</button>{/snippet}
-{#snippet oPlano(i: number, fim = false)}{#if OPlano && c && plano}<OPlano {c} {plano} {fim} {i} {cupom} codigo={f.cupom} aviso={semCupom} onplano={trocaPlano} oncupom={poeCupom} />{/if}{/snippet}
+{#snippet oPlano(i: number, fim = false)}{#if OPlano && c && plano}<OPlano {c} {plano} {fim} {i} {cupom} codigo={f.cupom} aviso={semCupom} {cabe} onsoeu={() => (f.com = 'sozinho')} onplano={trocaPlano} oncupom={poeCupom} />{/if}{/snippet}
 {#snippet pergunta(t: string, p: string)}<div class="sobe"><h1 tabindex="-1" bind:this={titulo}>{t}</h1><p class="apoio">{p}</p></div>{/snippet}
 
 {#snippet depois()}{#if Depois && (onde === 'clinica' || onde === 'acesso' || onde === 'pedido')}<Depois {onde} bind:f {jeito} {nome} {end} {conferindo} bind:trocaEnd bind:meu bind:senha bind:aceito {erro} {falta} {oPlano} {confere} onler={(e) => (lendo = origemDe(e))} />{/if}{/snippet}
@@ -342,7 +347,7 @@
           <p class="miudo">Já usa a Silvea? <a href="?achar">Achar o endereço da minha clínica</a></p>
         {:else if onde === 'jeito'}
           {@render pergunta('Como é o seu dia?', 'Três toques, e o primeiro dia já vem montado com o que é seu.')}
-          <div class="sobe" style:--i="1"><Respostas r={tres} jeito={c.jeito} onmuda={responde} onpronto={() => void vai('clinica')} /></div>
+          <div class="sobe" style:--i="1"><Respostas r={tres} {umaSo} onmuda={responde} onpronto={() => void vai('clinica')} /></div>
         {:else if onde === 'clinica'}
           {@render pergunta('A sua clínica', area?.texto ?? 'Dá para mudar tudo depois.')}
           {#if voltou}<p class="recado surge" role="status"><span class="cresce">O que você já tinha escrito está aqui.</span><button type="button" class="bt solto" onclick={doZero}>Começar do zero</button></p>{/if}

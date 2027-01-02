@@ -31,8 +31,9 @@ afterEach(() => {
 });
 
 it('dose improvável: o PIN só abre com o número digitado de novo, e a frase fica ao lado', () => {
-  abre({ avisos: [{ id: 'dose:x', chave: 'a', nome: 'Losartana', texto: 'está escrito 40 comprimidos por vez.', trava: false, frase: '40 comprimidos por dia', digita: [{ pergunta: 'Quantos comprimidos por vez?', certo: 40 }] }] });
-  expect(document.body.textContent).toContain('Você escreveu: “40 comprimidos por dia”');
+  abre({ itens: [{ chave: 'a', nome: 'Losartana 50 mg', frase: '40 comprimidos por dia', nota: 'em jejum', total: '40 comprimidos', trecho: 'Losartana 4 comprimidos por dia' }], avisos: [{ id: 'dose:x', chave: 'a', nome: 'Losartana', texto: 'está escrito 40 comprimidos por vez.', trava: false, digita: [{ pergunta: 'Quantos comprimidos por vez?', certo: 40 }] }] });
+  expect(document.body.textContent).toContain('40 comprimidos por dia');
+  expect(document.querySelector('ol[aria-label="O que vai no papel"]')!.textContent).toMatch(/Losartana 50 mg.*40 comprimidos.*40 comprimidos por dia.*em jejum.*Na consulta.*4 comprimidos por dia/);
   expect([pin().disabled, document.querySelector('input[type="checkbox"]')]).toEqual([true, null]);
   const c = document.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   escreve(c, '4');

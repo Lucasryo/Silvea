@@ -62,8 +62,8 @@ export interface Implantacao {
 export type Marco = 'area' | 'equipe' | 'pacientes' | 'agenda' | 'primeiro_atendimento' | 'primeiro_recebimento';
 export const MARCOS: Record<Marco, string> = { area: 'Área', equipe: 'Equipe', pacientes: 'Pacientes', agenda: 'Agenda', primeiro_atendimento: 'Atendeu', primeiro_recebimento: 'Recebeu' };
 export const ORDEM_MARCOS = Object.keys(MARCOS) as Marco[];
-/** O primeiro que falta: é ali que a clínica está parada. */
-export const paradaEm = (f: Record<Marco, boolean>): Marco | null => ORDEM_MARCOS.find((m) => !f[m]) ?? null;
+/** O primeiro que falta: é ali que a clínica está parada. Quem só atende por convênio recebe da operadora semanas depois, e não está parado. */
+export const paradaEm = (f: Record<Marco, boolean>, recebe?: string | null): Marco | null => ORDEM_MARCOS.find((m) => !f[m] && !(m === 'primeiro_recebimento' && recebe === 'convenio')) ?? null;
 
 export type SituacaoChamado = 'novo' | 'andando' | 'espera_clinica' | 'resolvido';
 export type Prioridade = 'normal' | 'alta' | 'parou';
@@ -105,6 +105,8 @@ export interface LigacaoNossa { id: string; nome: string; clinicas: number; cert
 export interface Provedor { id: string; ligado: boolean; final: string | null; remetente: string | null; servidor: string | null; porta: number | null; usuario: string | null; mudou_em: Instante | null; versao: number; /** A última que tentou sair, o que o serviço respondeu quando não saiu, e quantas esperam. */ usado_em: Instante | null; ultimo_erro: string | null; esperando: number }
 /** A conta que recebe a mensalidade. `teste` é a chave de mentira do fornecedor; `endereco`, só no computador de quem desenvolve. */
 export interface ProvedorDaCobranca { id: string; ligado: boolean; final: string | null; teste: boolean; avisos_em: string; endereco: string | null; mudou_em: Instante | null; versao: number; usado_em: Instante | null; ultimo_erro: string | null }
+/** A credencial num prestador de certificado em nuvem. `endereco_pronto` é o que ele publica; `pede`, com quem se consegue. */
+export interface ProvedorDaNuvem { id: string; nome: string; empresa: string; pede: string; endereco_pronto: string | null; endereco_de_ensaio: string | null; ligado: boolean; final: string | null; cliente: string | null; endereco: string | null; mudou_em: Instante | null; versao: number; usado_em: Instante | null; ultimo_erro: string | null }
 
 export interface Dev {
   versao: string; migracoes: { n: number; nome: string; em: Instante }[]; filas: { nome: string; esperando: number; mais_velha_s: number; falhas: number }[]; banco: { conexoes: number; cabem: number; mais_longa_s: number; travas: number; consultas: number };

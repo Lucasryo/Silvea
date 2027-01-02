@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { diferenca, junta } from './conflito';
 import { barraEm, blocos, conteudo, faltas, jaEsta, juntaParte, lacunas, pedacos, poeParte, proximaLacuna, vazia } from './evolucao';
-import { entende, remediosDitos } from './le';
+import { entende, leRemedios, remediosDitos } from './le';
 
 const T = 'Queixa\nDor lombar voltou.\n\nExame\nPalpação lombar: ___\n\nConduta\nPeço radiografia lombar.\nRetorno em 30 dias.\n\nOrientações\n';
 
@@ -63,7 +63,6 @@ describe('o que vira item da receita', () => {
     'Losartana 50 mg 1 comprimido à noite, tomava até ontem',
     'Dipirona 500 mg de 6 em 6 horas sem melhora',
     'Pediu para renovar clonazepam 2 mg',
-    'Se piorar, iniciar amoxicilina 500 mg de 8 em 8 horas',
     'Considerar iniciar varfarina 5 mg',
     'Iniciar varfarina 5 mg?',
     'Suspender:\nVarfarina 5 mg 1 comprimido à noite',
@@ -72,6 +71,7 @@ describe('o que vira item da receita', () => {
     expect(remediosDitos(t)).toEqual([]);
     expect(sublinha(t)).toEqual([]);
   });
+  it('condição antes do verbo vira item com a condição, letra por letra', () => expect(leRemedios('Se piorar, iniciar amoxicilina 500 mg de 8 em 8 horas').itens.map((x) => [x.nome, x.como])).toEqual([['amoxicilina 500 mg', 'Se piorar, iniciar amoxicilina 500 mg de 8 em 8 horas']]));
   it.each(['Iniciar fisioterapia 2 vezes por semana', 'Prescrevo fisioterapia 10 sessões', 'Iniciar exercícios em casa por 30 dias', 'Início súbito de dor há 3 dias', 'Renovo a receita', 'Iniciar dieta 1500 ml por dia'])('cuidado que não é remédio fica fora: %s', (t) => {
     expect(remediosDitos(t)).toEqual([]);
     expect(sublinha(t)).toEqual([]);
@@ -227,6 +227,24 @@ describe('leitura por regras', () => {
   });
   it('exame em dúvida ainda não é pedido', () => {
     expect(tipos('Se piorar, solicitar tomografia. Talvez pedir ressonância na próxima')).toEqual([]);
+  });
+  it('pedido sem "solicito" também liga, quando a frase é só o pedido', () => {
+    for (const [t, e] of [
+      ['Hemograma e TSH', 'Hemograma, TSH'], ['hemograma, tsh e t4 livre', 'Hemograma, Tsh, T4 livre'], ['Peço USG de abdome', 'USG de abdome'], ['Colher lipidograma', 'Lipidograma'],
+      ['Colher glicemia em jejum e creatinina em 3 meses', 'Glicemia em jejum, Creatinina'], ['Repetir hemograma em 30 dias', 'Hemograma'], ['- ECG', 'ECG'], ['CD: raio x de tórax PA e perfil', 'Raio x de tórax PA e perfil'],
+      ['Cansaço há um mês, hemograma e ferritina', 'Hemograma, Ferritina'], ['Em uso de losartana. Hemograma e TSH.', 'Hemograma, TSH'], ['Conduta:\nHemograma completo', 'Hemograma completo'], ['Ressonância do joelho direito', 'Ressonância do joelho direito'],
+    ] as const) expect(tipos(t).filter((x) => x.startsWith('exame')), t).toEqual([`exame:${e}`]);
+    expect(tipos('Retorno em 30 dias com hemograma e TSH')).toEqual(['retorno:Em 30 dias', 'exame:Hemograma, TSH']);
+    // O pedido não entra no jeito de tomar que vai para o papel.
+    expect(tipos('Prescrevo losartana 50 mg 1 comprimido por dia, hemograma e TSH')).toEqual(['receita:Losartana 50 mg', 'exame:Hemograma, TSH']);
+    expect(remediosDitos('Prescrevo losartana 50 mg 1 comprimido por dia, hemograma e TSH')).toEqual(['Prescrevo losartana 50 mg 1 comprimido por dia']);
+  });
+  it('exame já feito, resultado e dúvida não viram pedido', () => {
+    for (const t of [
+      'Hemograma normal', 'Trouxe USG', 'Traz hemograma e TSH', 'Trouxe exames. Hemograma e TSH.', 'Traz laudo, hemograma e TSH', 'Hemograma e TSH normais', 'TSH 2,3, glicemia 98', 'Glicemia em jejum 98', 'Hemograma ok, TSH', 'Resultados:\nHemograma\nTSH',
+      'Exames: hemograma, TSH', 'Hemograma de ontem', 'USG de abdome sem alterações', 'Sem hemograma', 'ECG ritmo sinusal', 'Colesterol alto', 'Hemograma colhido', 'Já fez hemograma', 'Se febre, hemograma', 'Talvez hemograma', 'Hemograma?', 'Não colher hemograma', 'Queixa\nHemograma e TSH\n\nConduta\nRepouso',
+      'Mãe fez colonoscopia', 'Glicemia controlada', 'Pedido de exame feito pela UPA, hemograma',
+    ]) expect(tipos(t).filter((x) => x.startsWith('exame')), t).toEqual([]);
   });
   it('separa vários exames', () => {
     expect(tipos('Solicito hemograma, glicose e exame de vitamina D para o retorno')).toEqual(['exame:Hemograma, Glicose, Vitamina D']);

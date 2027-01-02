@@ -8,11 +8,13 @@
   import Carteirinha from '../convenios/Carteirinha.svelte';
   import Escolhe from '../convenios/Escolhe.svelte';
   import { opcoes } from '../convenios/opcoes.svelte';
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { ErroApi, le, pede, recado } from '../nucleo/api';
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
   import type { Id, Lista, Paciente } from '../nucleo/tipos';
+  import { comeco as chegada } from '../primeiro/chegada.svelte';
+  import { convenioDeSempre } from '../primeiro/enxuto';
   import { cpf, telefone as arruma, TELEFONE_PEDE, telefoneCerto } from '../pacientes/diz';
   import { separa } from './acha';
   import type { Parecida } from './parecida';
@@ -24,7 +26,10 @@
   let nome = $state(dito.nome);
   let nascimento = $state('');
   let telefone = $state(arruma(dito.telefone));
-  let convenio = $state<Id | null>(null);
+  /** O que a pessoa tocou. Sem toque, vale o convênio de quem só atende por um. */
+  let tocou = $state<Id | null | undefined>();
+  const convenio = $derived(tocou === undefined ? convenioDeSempre(chegada.recebe, opcoes.itens) : tocou);
+  onMount(() => void (chegada.recebe === 'convenio' && !opcoes.itens && opcoes.busca()));
   let numero = $state('');
   let validade = $state('');
   let mais = $state(Boolean(dito.cpf));
@@ -133,7 +138,7 @@
     <label class="campo"><span>Nascimento</span><input class="entrada" type="date" min="1900-01-01" max={sessao.hoje} bind:this={dia} bind:value={nascimento} oninput={() => delete ruins.nascimento} aria-invalid={ruins.nascimento ? 'true' : undefined} aria-describedby={ruins.nascimento ? `${eid}nascimento` : undefined} />{@render ruim('nascimento')}</label>
     {@render fone()}
   </div>
-  <Escolhe valor={convenio} onmuda={(x) => { if (x !== convenio) numero = validade = ''; convenio = x; }} />
+  <Escolhe valor={convenio} onmuda={(x) => { if (x !== convenio) numero = validade = ''; tocou = x; }} />
   {#if convenio}{#key convenio}<Carteirinha convenio={quem} pessoa={nome.trim()} bind:numero bind:validade />{/key}{/if}
   {#if mais}
     <section class="mais pilha sobe" aria-label="CPF e endereço">

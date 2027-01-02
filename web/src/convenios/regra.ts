@@ -1,7 +1,7 @@
 import { reais } from '../nucleo/dinheiro';
 import { diaCheio, diaCurto } from '../nucleo/tempo';
 import { plural, semAcento } from '../nucleo/texto';
-import type { Dia } from '../nucleo/tipos';
+import type { Centavos, Dia } from '../nucleo/tipos';
 import type { Aviso, AVincular, Conta, Ficha, Glosa, Linha, LinhaDele, Motivo, Numeros, Parada, Solta } from './tipos';
 
 export const PARADAS: Parada[] = ['feito', 'enviado', 'negado', 'pago'];
@@ -11,6 +11,8 @@ export const MOTIVOS: { v: Motivo; t: string }[] = [
   { v: 'dados', t: 'Dado errado na guia' }, { v: 'fora_do_prazo', t: 'Fora do prazo' }, { v: 'papel', t: 'Faltou papel' },
   { v: 'nao_cobre', t: 'Contrato não cobre' }, { v: 'repetido', t: 'Já cobrado' }, { v: 'outro', t: 'Outro' },
 ];
+/** Zero é que ninguém disse quanto o convênio paga, e não que ele paga nada. */
+export const combinado = (v: Centavos): string => (v ? reais(v) : 'falta o valor');
 export const motivo = (m: Motivo): string => (m === 'pagou_menos' ? 'Pagou a menos' : (MOTIVOS.find((x) => x.v === m)?.t ?? 'Outro'));
 export type Tom = '' | 'atencao' | 'critico';
 export interface Dito { t: string; tom: Tom }

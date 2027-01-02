@@ -205,6 +205,8 @@
   return () => m.removeEventListener('change', f);
 }}>
   <header class="topo" bind:clientWidth={largura}>
+    <!-- A primeira parada do Tab na tela, e a última da faixa para quem olha. -->
+    {#if edita && !visao.estreita}<button class="bt tinta marca" onclick={(e) => novo(origemDe(e))}>Marcar</button>{/if}
     {#if !visao.estreita}<Segmento nome="Ver" opcoes={[{ v: 'dia', t: 'Dia' }, { v: 'semana', t: 'Semana' }]} valor={visao.modo} onmuda={(v) => { visao.modo = v; visao.coluna = 0; }} />{/if}
     <div class="linha setas">
       <button class="bt solto so" aria-label={visao.modo === 'dia' ? 'Dia anterior' : 'Semana anterior'} onclick={() => visao.anda(-1)}><Icone nome="esq" /></button>
@@ -223,7 +225,6 @@
       <button class="bt" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}>Espera{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
       {#if edita}
         {#if barra.linha}<button class="bt" title="Alguém ligou? Comece pelo nome ou pelo telefone" onclick={(e) => (pop = { q: 'linha', de: origemDe(e) })}>Na linha</button>{/if}
-        <button class="bt tinta" onclick={(e) => novo(origemDe(e))}>Marcar</button>
       {/if}
     {/if}
   </header>
@@ -375,6 +376,9 @@
 {/if}
 
 <style>
+  .marca {
+    order: 1;
+  }
   .previa-aqui {
     padding: 0 24px;
   }

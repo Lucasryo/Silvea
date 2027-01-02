@@ -1,5 +1,6 @@
 import type { Centavos, Dia, Id } from '../nucleo/tipos';
 import { diaCurto, somaDias } from '../nucleo/tempo';
+import { reais } from '../nucleo/dinheiro';
 import { plural } from '../nucleo/texto';
 
 /** O que falta lançar no Receita Saúde, o recibo eletrônico da Receita de quem recebe no CPF. A Silvea não lança lá. */
@@ -26,7 +27,7 @@ export interface Lancar {
   ate: Dia;
 }
 /** Uma página. A conta do total e os arquivos vêm só na primeira. */
-export interface Saude { usa: boolean; de: Dia; ate: Dia; itens: Lancar[]; proximo: string | null; falta?: number; lancados?: number; arquivos?: Arquivo[] }
+export interface Saude { usa: boolean; de: Dia; ate: Dia; itens: Lancar[]; proximo: string | null; falta?: number; lancados?: number; arquivos?: Arquivo[]; /** Contas que vieram pagas de outro sistema. */ vieram_pagos?: { quantos: number; valor: Centavos } }
 export interface AvisoSaude { usa: boolean; falta: number; valor: Centavos; mudou: number; ate: Dia | null; do_ano_passado: number }
 
 export const chave = (x: Pick<Lancar, 'lancamento_id' | 'profissional_id'>): string => `${x.lancamento_id}${x.profissional_id ?? ''}`;
@@ -56,3 +57,6 @@ const FORA: Record<ArquivoPronto['fora'][number]['porque'], string> = { cpf_de_q
 export const ficouFora = (a: ArquivoPronto): string => [...a.fora.map((f) => `${f.quantos} ${FORA[f.porque]}`), a.restam ? `${a.restam} para o próximo arquivo, que leva até mil` : ''].filter(Boolean).join(', ');
 /** O primeiro dia que ainda se lança, do jeito que o servidor conta: o ano passado só até fevereiro. */
 export const comeco = (hoje: Dia): Dia => `${Math.max(2025, Number(hoje.slice(0, 4)) - (Number(hoje.slice(5, 7)) <= 2 ? 1 : 0))}-01-01`;
+
+/** Entraram no caixa e no recibo do ano, e não nesta lista: a pessoa precisa saber por quê. Sem nenhuma, vazio. */
+export const jaVeioPago = (v: Saude['vieram_pagos']): string => (v?.quantos ? `${plural(v.quantos, 'pagamento veio', 'pagamentos vieram')} de outro sistema já ${v.quantos === 1 ? 'pago' : 'pagos'}, ${reais(v.valor)}, e não ${v.quantos === 1 ? 'está' : 'estão'} nesta lista. Se não foram lançados na Receita quando entraram, lance por lá.` : '');

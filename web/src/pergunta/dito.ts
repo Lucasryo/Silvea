@@ -4,7 +4,7 @@
  * acento e sem pontuação. Nome vazio é "ela", "dele", "o paciente": quem está na conversa ou na tela.
  */
 export interface DeRemedio { nome: string; quem: string; quer: 'posso' | 'dose' | 'junto' | 'usa' | 'geral' }
-export interface DePessoa { quem: string; quer: 'tudo' | 'deve' | 'alergia' | 'veio' | 'volta' | 'anota'; /** O que a frase diz que dá alergia, quando ela conta em vez de perguntar. */ alergias?: string[] }
+export interface DePessoa { quem: string; quer: 'tudo' | 'deve' | 'alergia' | 'veio' | 'volta' | 'anota' | 'hoje' | 'confirmou' | 'pagou' | 'telefone' | 'convenio'; /** O que a frase diz que dá alergia, quando ela conta em vez de perguntar. */ alergias?: string[] }
 
 const X = "([a-z][a-z0-9' -]{2,48}?)", Q = "([a-z][a-z' -]{1,48}?)";
 const A = '(?:a |o |as |os )?', DE = '(?:d[aeo]s?|sobre)(?: a| o)?';
@@ -72,6 +72,21 @@ const PESSOA: [DePessoa['quer'], RegExp][] = [
   ['veio', r(`(?:quando foi |qual foi )?(?:a )?ultima (?:vez|visita|consulta|sessao|vinda) ${DE} ${Q}`)],
   ['volta', r(`quando (?:e que |que )?${A}${Q} (?:volta|retorna|vem|tem (?:horario|consulta|sessao))`)],
   ['volta', r(`(?:quando e |qual e |quando sera )?(?:a )?proxima (?:consulta|sessao|visita) ${DE} ${Q}`)],
+  ['volta', r(`(?:quando|(?:em |a )?que (?:dia|horas)) (?:e|sera|ficou|ta|esta)(?: marcad[ao])? (?:a |o )?(?:proxima? )?(?:consulta|sessao|visita|horario|retorno) ${DE} ${Q}`)],
+  ['volta', r(`(?:em |a )?que (?:dia|horas) ${A}${Q} (?:vem|volta|retorna|tem (?:horario|consulta|sessao))`)],
+  ['telefone', r(`(?:(?:qual|me (?:da|passa|diz)|passa|cade) (?:e )?)?(?:o )?(?:telefone|celular|whats\\w*|zap|numero|contato) ${DE} ${Q}`)],
+  ['convenio', r(`(?:(?:qual|que) (?:e )?)?(?:o )?(?:convenio|plano(?: de saude)?) ${DE} ${Q}`)],
+  ['convenio', r(`(?:qual|que) (?:o )?(?:convenio|plano) ${A}${Q} (?:tem|usa)`)],
+];
+/** "A Nair já chegou?": só com a interrogação. Sem ela, quem fala está contando. */
+const COM_SINAL: [DePessoa['quer'], RegExp][] = [
+  ['hoje', r(`${A}${Q} (?:ja |nao )*(?:cheg(?:ou|aram)|veio|faltou|apareceu|esta (?:aqui|na recepcao|esperando)|ta (?:aqui|na recepcao|esperando)|foi atendid[ao])(?: hoje| mesmo| na consulta)?`)],
+  ['hoje', r(`(?:ja )?(?:chegou|veio|faltou) ${A}${Q}`)],
+  ['volta', r(`${A}${Q} (?:(?:vem|volta)|tem (?:horario|consulta|sessao) marcad[ao])(?: .{2,30})?`)],
+  ['confirmou', r(`${A}${Q} (?:ja |nao )*(?:confirmou|esta confirmad[ao]|ta confirmad[ao])(?: (?:a )?(?:presenca|consulta|sessao|horario))?`)],
+  ['confirmou', r(`(?:ja )?confirmou ${A}${Q}`)],
+  ['pagou', r(`${A}${Q} (?:ja |nao )*(?:pagou|acertou|quitou)(?: (?:a )?(?:consulta|sessao|visita|hoje|tudo))*`)],
+  ['pagou', r(`(?:ja )?pagou ${A}${Q}`)],
 ];
 /** "A Ana é alérgica a penicilina", "anota alergia a dipirona na ficha da Nair": quem fala conta, e não pergunta. */
 const NA_FICHA = '(?: (?:e )?(?:registr|anot|guard|marc|coloc|bot)[a-z]*(?: (?:ai|isso|pra mim|(?:na|no) (?:ficha|cadastro|prontuario)))*)?';
@@ -89,8 +104,8 @@ export function contaAlergia(t: string): DePessoa | null {
   }
   return null;
 }
-export function dePessoa(t: string): DePessoa | null {
-  for (const [quer, regra] of PESSOA) {
+export function dePessoa(t: string, comSinal = false): DePessoa | null {
+  for (const [quer, regra] of comSinal ? [...PESSOA, ...COM_SINAL] : PESSOA) {
     const m = regra.exec(t);
     if (!m) continue;
     const q = m[1] ?? '';

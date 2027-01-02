@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import type { Id } from '../nucleo/tipos';
   import { andou } from '../pecas/lugar';
+  import { umTab } from '../pecas/umtab';
   import { agenda } from './estado.svelte';
   import { acha, agrupa, CABEM, dizPreco, dizTudo, opcoes, semRepetir, type Opcao, type Precos } from './servico';
 
@@ -41,6 +42,7 @@
   let vez = $state(0);
   let campo = $state<HTMLInputElement>();
   let caixa = $state<HTMLUListElement>();
+  let raiz = $state<HTMLElement>();
   const grupos = $derived(agrupa(acha(todos, texto, prof)));
   const lista = $derived(grupos.flatMap((g) => g.itens));
   /** Com um grupo só, o título não separa nada. */
@@ -62,7 +64,10 @@
     abriu = false;
     texto = '';
     vez = 0;
+    // O campo some com a escolha: o foco segue no serviço escolhido, e o Tab continua dali. Tocar nele de novo não muda nada.
+    const aqui = document.activeElement === campo;
     onescolhe(o.tipo, com);
+    if (aqui) void tick().then(() => raiz?.querySelector<HTMLElement>('.todos .sim')?.focus({ preventScroll: true }));
   }
   async function anda(d: number): Promise<void> {
     if (!lista.length) return;
@@ -82,12 +87,12 @@
   }
 </script>
 
-<div class="campo" data-mao>
+<div class="campo" data-mao bind:this={raiz}>
   <div class="alto"><span class="rotulo" id="{id}r">Serviço</span>{#if abriu}<button type="button" class="troca" onclick={() => (abriu = false)}>Voltar</button>{:else if !muitos && outros.length && !cabem}<button type="button" class="troca" onclick={abre}>Outro serviço</button>{/if}</div>
   {#if procura}
     <div class="acha surge">
       <input bind:this={campo} class="entrada" role="combobox" aria-expanded="true" aria-controls="{id}l" aria-autocomplete="list" aria-labelledby="{id}r" aria-activedescendant={lista.length ? `${id}${vez}` : undefined} aria-invalid={aviso ? 'true' : undefined} autocomplete="off" spellcheck="false" placeholder={so ? 'Nome ou especialidade' : 'Nome, especialidade ou quem faz'} bind:value={texto} oninput={() => (vez = 0)} onkeydown={tecla} />
-      <ul bind:this={caixa} id="{id}l" role="listbox" aria-label="Serviços">
+      <ul bind:this={caixa} id="{id}l" role="listbox" tabindex="-1" aria-label="Serviços">
         {#each grupos as g (g.area)}
           {#if titulos}<li class="area" role="presentation">{g.area || 'Geral'}</li>{/if}
           {#each g.itens as o (o.tipo + o.prof)}{const i = $derived(lista.indexOf(o))}{const preco = $derived(dizPreco(precos, o.tipo, prof || texto.trim() ? o.prof : ''))}
@@ -101,7 +106,7 @@
   {:else if muitos || orfao}
     <div class="um surge"><span class="cresce"><b>{escolhido?.nome ?? orfao}</b><small>{escolhido ? [escolhido.area, dizTudo(escolhido, precos)].filter(Boolean).join(', ') : `${curto} não faz mais`}</small></span><button type="button" class="bt" onclick={abre}>Trocar</button></div>
   {:else}
-    <div class="todos" role="group" aria-labelledby="{id}r">
+    <div class="todos" role="group" aria-labelledby="{id}r" {@attach umTab}>
       {#each cabem ? [...dele, ...outros] : dele as o (o.tipo)}{const meu = $derived(!prof || o.prof === prof)}{const sim = $derived(o.tipo === tipo && meu)}
         <button type="button" class={{ sim }} aria-pressed={sim} onclick={() => onescolhe(o.tipo, prof ? o.prof : '')}>{o.nome}<small>{meu ? dizTudo({ ...o, prof }, precos) : `com ${o.curto}`}</small></button>
       {/each}

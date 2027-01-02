@@ -1,5 +1,6 @@
 import { pal } from '../areas/palavras.svelte';
 import { cpf, telefone } from '../pacientes/diz';
+import { CONSELHOS, leRegistro } from './registro';
 
 /** Um campo das fichas, como o servidor o conhece em `cadastro/src/fichas.rs`. */
 export interface Def {
@@ -81,15 +82,6 @@ export const BLOCOS: Record<Bloco, { nome: string; pergunta: string; campos: Def
 export const PARENTESCO = ['Mãe', 'Pai', 'Filha', 'Filho', 'Esposa', 'Marido', 'Irmã', 'Irmão'];
 export const CONHECEU = ['Indicação de conhecido', 'Indicação de profissional', 'Google', 'Instagram', 'Convênio', 'Passou na frente'];
 
-export const CONSELHOS = ['CRM', 'CRO', 'COREN', 'CREFITO', 'CRP', 'CRN', 'CRF', 'CREFONO', 'CRBM', 'CREF', 'CRESS', 'CRTR', 'CRMV'];
-/** "CRM 123456 SP", "crm/sp 123.456" e "CRO-SP 9876" viram conselho, número e estado. O que não der para ler fica vazio. */
-export function leRegistro(t: string): { conselho: string; numero: string; uf: string } {
-  const p = t.toUpperCase().split(/[^0-9A-Z.]+/).filter(Boolean);
-  const conselho = p.find((x) => CONSELHOS.includes(x)) ?? '';
-  const uf = p.find((x) => /^[A-Z]{2}$/.test(x)) ?? '';
-  const numero = (p.find((x) => /^\d[\d.]*$/.test(x)) ?? '').replace(/\./g, '');
-  return conselho && numero && uf ? { conselho, numero, uf } : { conselho: '', numero: '', uf: '' };
-}
 /** O estado em que mais gente da clínica tem registro. Com empate ou ninguém, fica vazio: não se adivinha. */
 export function estadoDosColegas(v: (string | null)[]): string {
   const m = new Map<string, number>();

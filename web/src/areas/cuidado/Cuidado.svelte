@@ -13,7 +13,7 @@
   import Segmento from '../../pecas/Segmento.svelte';
   import { porQueAMao } from '../../certificado/regra';
   import { Receituario } from '../../receita/estado.svelte';
-  import { folhasProntas } from '../../receita/leitura';
+  import { folhasProntas } from '../../receita/folhas';
   import { falta, novoItem, PRAZOS, prazoDe, PRONTOS, quando, VEZES, vezDe } from './regra';
 
   /** A prescrição da psicologia: prática, orientação e encaminhamento. A folha ao lado se escreve junto. */

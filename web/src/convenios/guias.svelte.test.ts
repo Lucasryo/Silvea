@@ -5,10 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const { le, pede } = vi.hoisted(() => ({ le: vi.fn(), pede: vi.fn() }));
 vi.mock('../nucleo/api', async (o) => ({ ...(await o<object>()), le, pede }));
 
+import { reais } from '../nucleo/dinheiro';
 import { rota } from '../nucleo/rota.svelte';
 import { sessao } from '../nucleo/sessao.svelte';
 import type { Eu } from '../nucleo/tipos';
 import Comeca, { type Pronto } from './Comeca.svelte';
+import { faltaValor } from './comeca';
+import { combinado } from './regra';
 import type { Guia } from './guia';
 import Guias from './Guias.svelte';
 import PapelDaGuia from './PapelDaGuia.svelte';
@@ -177,4 +180,40 @@ it('no dia 1º as regras não repetem o mesmo dia, e sair com mudança pergunta'
   expect(rota.caminho).toBe('/convenios/v1/regras');
   botao('Sair sem guardar').click();
   await vi.waitFor(() => expect(rota.caminho).toBe('/hoje'));
+});
+
+it('convênio sem valor combinado: pergunta uma vez, guarda sem ele, e nunca usa o preço do particular calado', async () => {
+  let f = ficha({ id: 'novo', nome: 'Unimed' });
+  le.mockImplementation(async (c: string) => (c === '/convenios/opcoes' ? { itens: [] } : f));
+  pede.mockImplementation(async (_: string, c: string, b: Record<string, unknown>) => (c.endsWith('/precos') ? (f = { ...f, servicos: [{ ...f.servicos[0]!, preco: (b.itens as { preco: number | null }[])[0]!.preco, desde: '2026-12-21' }] }) : { id: 'novo', nome: b.nome, ativo: true, versao: 1 }));
+  abre(Comeca, { onsegue: () => {} });
+  await mostra('Só atendo particular');
+  botao('Unimed').click();
+  await mostra('Pagam pela consulta');
+  expect(document.querySelector<HTMLInputElement>('[data-dele] input')!.placeholder).toBe('não sei');
+  const salva = (tela as { salva: () => Promise<boolean> }).salva;
+  expect(await salva()).toBe(false);
+  await mostra('Falta quanto Unimed paga pela consulta');
+  expect(pede).not.toHaveBeenCalled();
+  expect(await salva(), 'já perguntou: guarda sem o valor').toBe(true);
+  expect(pede.mock.calls.some((c) => String(c[1]).endsWith('/precos')), 'sem valor já é falta: nada a gravar').toBe(false);
+  // A clínica diz que paga o mesmo: fica dito, com o preço vazio a partir de hoje.
+  document.querySelector<HTMLInputElement>('[data-dele] input[type=checkbox]')!.click();
+  flushSync();
+  expect(await salva()).toBe(true);
+  expect(pede.mock.calls.at(-1)![2]).toMatchObject({ itens: [{ procedimento_id: 's1', preco: null }] });
+});
+
+it('serviço sem valor é falta em qualquer convênio, e quem disse que paga igual continua igual', () => {
+  expect(faltaValor({ preco: null, desde: null }), 'ninguém disse nada').toBe(true);
+  expect(faltaValor({ preco: 0, desde: '2026-12-21' })).toBe(true);
+  expect(faltaValor({ preco: null, desde: '2026-12-21' }), 'paga o da tabela da clínica').toBe(false);
+  expect(faltaValor({ preco: 12_000, desde: '2026-12-21' })).toBe(false);
+  expect([combinado(0), combinado(12_000)]).toEqual(['falta o valor', reais(12_000)]);
+});
+
+it('as regras escrevem falta, e não o preço do particular, no convênio sem nenhum valor', async () => {
+  abre(Regras, { f: ficha(), pode: true, sujo: false, onmudou: () => {}, onvelha: () => {} });
+  await mostra('a guia avisa que falta o valor');
+  expect(document.querySelector<HTMLInputElement>('.quanto input')!.placeholder).toBe('falta');
 });

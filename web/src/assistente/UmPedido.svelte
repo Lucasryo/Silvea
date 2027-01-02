@@ -13,6 +13,8 @@
   const { f, c }: { f: Fala; c: Extract<Conteudo, { t: 'pedido' }> } = $props();
   const k = $derived(c.fim === 'aberto' ? f.caso : null);
   const desfeito = $derived(Boolean(c.passo && passos.desfeitos.has(c.passo)));
+  /** O que se guardou sozinho diz a data, para quem pediu conferir na hora. O horário já diz a dele no canhoto. */
+  const feitoQuando = $derived(c.horario ? '' : (c.campos.find((x) => /\d\d\/\d\d/.test(x.v))?.v.replace(/^./, (l) => l.toLowerCase()) ?? ''));
   let botao = $state<HTMLButtonElement>();
   let codigo = $state.raw<CodigoPix | null>(null);
   let pix = $state<HTMLElement>();
@@ -46,7 +48,7 @@
   <section class="pronto surge" aria-label="{c.titulo}{c.fim === 'feito' ? ', feito' : ''}">
     {#if passou && !desfeito}<p class="apoio">{c.titulo}{nome ? `, ${nome}` : ''}: feito, e mudou logo abaixo.</p>
     {:else if c.fim === 'feito'}
-      {const t = $derived(desfeito ? (c.faz === 'remarcar' || c.faz === 'desmarcar') && c.horario ? `Desfeito. ${nome} continua na agenda, como era antes.` : `Desfeito. ${c.titulo} não vale mais.` : c.faz === 'marcar' ? `Marcado para ${nome}.` : c.faz === 'remarcar' ? `${nome} está no horário novo.` : c.faz === 'pix' ? pago ? `O Pix de ${nome} caiu.` : `O Pix de ${nome} está pronto.` : c.diz || `${c.titulo}: feito.`)}
+      {const t = $derived(desfeito ? (c.faz === 'remarcar' || c.faz === 'desmarcar') && c.horario ? `Desfeito. ${nome} continua na agenda, como era antes.` : `Desfeito. ${c.titulo} não vale mais.` : c.faz === 'marcar' ? `Marcado para ${nome}.` : c.faz === 'remarcar' ? `${nome} está no horário novo.` : c.faz === 'pix' ? pago ? `O Pix de ${nome} caiu.` : `O Pix de ${nome} está pronto.` : c.diz || `${c.titulo}: feito${feitoQuando ? `, ${feitoQuando}` : ''}.`)}
       {#key t}<p class="frase"><Frase {t} viva={f.fresca} /></p>{/key}
     {:else if c.fim === 'levado'}<p class="frase">Abri {c.titulo.toLowerCase()}{nome ? `, de ${nome},` : ''} com tudo preenchido. Terminar é com você.</p>
     {:else}<p class="apoio">{c.titulo}{nome ? `, ${nome}` : ''}: ficou sem fazer.</p>{/if}

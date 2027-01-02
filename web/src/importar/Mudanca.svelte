@@ -12,7 +12,8 @@
   import Amanha from './Amanha.svelte';
   import { Chega, doCampo, doSolto } from './chega.svelte';
   import GotaLe from './GotaLe.svelte';
-  import { comAndamento, conta, dizFalta, duvidas, entram, foi, GUIAS, mil, nivel, nomeDoArquivo, parece, quantas, resumo, trabalhando, vaoEntrar, type Andamento, type Curta, type Etapa, type Mudanca, type Parte } from './mudanca';
+  import Parecidas from './Parecidas.svelte';
+  import { comAndamento, conta, dizFalta, duvidas, faltaDizer, outrasDe, entram, foi, GUIAS, mil, nivel, nomeDoArquivo, parece, quantas, resumo, trabalhando, vaoEntrar, type Andamento, type Curta, type Ditas, type Etapa, type Mudanca, type Parte } from './mudanca';
 
   /**
    * A mudança de um sistema para o outro. A pessoa solta o que tem, a gota lê, e a clínica dela vai se montando ao lado.
@@ -45,6 +46,8 @@
   });
   const anda = $derived(Boolean(m && trabalhando(m.situacao)));
   const ds = $derived(m ? duvidas(m) : []);
+  let ditas = $state.raw<Ditas>({ todas: null, uma: {} });
+  const falta = $derived(faltaDizer(m?.parecidas, ditas));
   const novas = $derived(m?.partes.reduce((n, p) => n + vaoEntrar(p), 0) ?? 0);
   const vem = $derived(m ? resumo(m.partes.map((p) => ({ tipo: p.tipo, n: conta(p, 'nova') }))) : []);
   const completa = $derived(m?.partes.reduce((n, p) => n + conta(p, 'completa'), 0) ?? 0);
@@ -208,6 +211,8 @@
             {:else}<button onclick={(e) => (pop = { q: d.q, nome: d.n.nome, de: origemDe(e) })}><b>{d.q === 'tipo' ? `“${d.n.nome}” é qual atendimento?` : `Quem é “${d.n.nome}”?`}</b><small>{quantas(d.n.quantas, 'agenda')}</small></button>{/if}</li>{/each}</ul>
         {/if}
 
+        {#if m.situacao === 'conferida' && m.parecidas.quantas}<Parecidas de={m.parecidas} resposta={ditas} onmuda={(r) => (ditas = r)} />{/if}
+
         {#if m.partes.length}
           <ul class="partes" aria-label="O que cada arquivo é">{#each m.partes as p, i (p.id)}
             <li class="sobe" style:--i={Math.min(i, 8)}><button class="carta" onclick={(e) => abre(p, e)}>
@@ -222,7 +227,7 @@
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 
       {#if m.situacao === 'conferida' && !mandando}
-        <footer class="surge"><p class="cresce"><b>Nada entrou ainda.</b> {dizFalta(fica)}{fica ? ', com o motivo escrito' : ''}.</p><button class="bt solto" onclick={(e) => (pop = { q: 'larga', de: origemDe(e) })}>Desistir</button><button class="bt" disabled={indo} onclick={() => campo?.click()}>Juntar mais arquivos</button><button class="bt tinta" disabled={indo || !novas} onclick={() => tenta(age('confirmar'))}>{ds.length ? 'Trazer assim mesmo' : 'Trazer tudo'}</button></footer>
+        <footer class="surge"><p class="cresce"><b>{falta ? 'Falta dizer quem é a mesma pessoa.' : 'Nada entrou ainda.'}</b> {dizFalta(fica)}{fica ? ', com o motivo escrito' : ''}.</p><button class="bt solto" onclick={(e) => (pop = { q: 'larga', de: origemDe(e) })}>Desistir</button><button class="bt" disabled={indo} onclick={() => campo?.click()}>Juntar mais arquivos</button><button class="bt tinta" disabled={indo || !novas || falta} onclick={() => tenta(age('confirmar', outrasDe(m?.parecidas, ditas)))}>{ds.length ? 'Trazer assim mesmo' : 'Trazer tudo'}</button></footer>
       {:else if m.situacao === 'pronta'}
         <footer class="surge"><p class="cresce">Saiu um arquivo mais novo de lá? Mande de novo: só entra o que mudou.</p><button class="bt solto critico" onclick={(e) => (pop = { q: 'volta', de: origemDe(e) })}>Desfazer a mudança</button><button class="bt" onclick={() => rota.vai('/importar/mudanca?nova')}>Trazer mais</button>{#if volta}<a class="bt tinta" href="/comecar" {@attach liga}>Seguir os primeiros passos</a>{:else}<a class="bt tinta" href="/pacientes" {@attach liga}>Ver a clínica</a>{/if}</footer>
       {:else if m.situacao === 'chegando' && !vazia && !mandando}<button class="bt solto" onclick={(e) => (pop = { q: 'larga', de: origemDe(e) })}>Desistir e apagar o que chegou</button>{/if}

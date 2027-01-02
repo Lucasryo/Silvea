@@ -8,6 +8,7 @@
   import Bolsa from './Bolsa.svelte';
   import { cheia, corDa, faltaNoItem, gotas, mlh, preparo, TROCA, VIAS, viasDe } from './conta';
   import Numero from './Numero.svelte';
+  import { seReescreve } from '../receita/avisa';
 
   interface Props {
     i: ItemInfusao;
@@ -42,7 +43,7 @@
   </button>
   {#if aberto}
     <div class="dentro surge">
-      {#each avisos as a (a.id)}<div class={['aviso linha quebra', { trava: a.trava }]}><Icone nome="alerta" /><span class="cresce">{a.texto}</span>{#if a.trava}<button class="bt" onclick={(e) => ontroca(origemDe(e))}>Trocar</button>{/if}</div>{/each}
+      {#each avisos as a (a.id)}<div class={['aviso linha quebra', { trava: a.trava }]}><Icone nome="alerta" /><span class="cresce">{a.texto}</span>{#if a.trava && !seReescreve(a)}<button class="bt" onclick={(e) => ontroca(origemDe(e))}>Trocar</button>{/if}</div>{/each}
       <div class="grade">
         <label class="campo"><span>Dose, com a unidade</span><input id="dose-{i.id}" class="entrada" autocomplete="off" maxlength="60" placeholder="Ex.: 100 mg" value={i.dose} oninput={(e) => onmuda({ dose: e.currentTarget.value })} /></label>
         <div class="campo"><span id="via-{i.id}">Por onde</span><div class="vias" role="radiogroup" aria-labelledby="via-{i.id}">{#each viasDe(i.via) as v (v)}<button role="radio" aria-checked={i.via === v} onclick={() => onmuda({ via: v })}>{VIAS[v]}</button>{/each}</div></div>
