@@ -18,8 +18,11 @@ Estado: pronto contra o padrão, provado com um prestador de mentira que o segue
 | O passe fica fechado no cofre, e o assunto leva clínica, pessoa e sessão: copiado para outra, não abre | `servidor/crates/assinatura/src/nuvem/mod.rs` |
 | Acaba no menor entre o tempo escolhido, o que o prestador deu e o fim da sessão. Sair apaga, e avisa o prestador quando ele diz como | tabela `assinatura_nuvem`, migração 0196 |
 | O CPF do passe, o do certificado e o do cadastro são o mesmo. Sem CPF no cadastro, não começa | `servidor/crates/assinatura/src/nuvem/rotas.rs` |
-| Cadeia até a raiz, validade, uso da chave e lista de revogados (LCR), ao autorizar e ao assinar. A resposta da LCR vale por até uma hora. Sem lista em dia, não assina | `servidor/crates/assinatura/src/nuvem/revogado.rs` |
+| Cadeia até a raiz, validade, uso da chave e lista de revogados (LCR), ao autorizar e ao assinar. A LCR se confere da pessoa e de cada autoridade acima dela, até a raiz. A resposta vale por até uma hora para a pessoa e seis para a autoridade; se o site da raiz cair, vale a última lista da autoridade até o prazo escrito nela. Sem lista em dia, não assina | `servidor/crates/assinatura/src/nuvem/revogado.rs` |
 | Prestador fora, recusa ou resposta que não confere: nada é gravado, o texto continua na tela, e a pessoa pode escolher o papel. Todos os papéis do pedido saem, ou nenhum | `servidor/crates/assinatura/src/nuvem/mod.rs` |
+| Espera até 12 segundos pelas listas e até 25 pelo prestador, sem segurar conexão do banco nem a vez de ninguém. Passou, a pessoa lê quem não respondeu, e a demora fica no painel, mesmo que ela tenha fechado a tela | o mesmo, e `la_fora` em `servidor/crates/nucleo/src/limites.rs` |
+| Vários papéis com um PIN saem em partes: a tela mostra quantos já foram e pede o resto sozinha. O primeiro que o prestador não assina diz pelos outros | `servidor/crates/documentos/src/lote.rs`, `web/src/painel/lote.ts` |
+| Clínica só para leitura: encerrar a autorização continua valendo, autorizar não | `servidor/crates/nucleo/src/clinica.rs` |
 | Quem só tem o da nuvem e não autorizou ouve isso antes. O papel não sai em branco calado | o mesmo |
 
 O endereço de volta é um só, no domínio principal: `/api/v1/nuvem/volta`. O prestador exige endereço cadastrado, e cadastrar um por clínica não daria. Ele lê no `state` de qual clínica se trata, monta o destino com o que está no banco e repassa. Não tem sessão nem decide nada: quem confere é a clínica, com a sessão da pessoa. O `state` vale uma vez, por dez minutos.

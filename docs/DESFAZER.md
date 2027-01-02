@@ -27,8 +27,8 @@ O que cada ação da Silvea faz quando a pessoa volta atrás. A especificação 
 |---|---|---|---|---|---|
 | Marcar | `compromisso.marcou` | Leve | O horário sai da agenda, e a pessoa volta para a lista de espera se veio de lá | Mensagem que já saiu | Já há atendimento escrito: leve o texto para a pessoa certa |
 | Mudar dia, hora, profissional, sala ou encaixe | `compromisso.mudou_de_lugar` | Leve | O horário volta ao lugar de antes | Mensagem que já saiu | O lugar foi ocupado: oferece os livres mais perto |
-| Trocar o tipo | `compromisso.mudou_o_tipo` | Leve | O tipo de antes, e a conta em aberto com o valor de antes | | |
-| Trocar quem paga: convênio, particular desta vez ou o da ficha | `compromisso.mudou_o_convenio` | Leve | Quem pagava antes | | |
+| Trocar o tipo | `compromisso.mudou_o_tipo` | Leve | O tipo de antes, e a conta em aberto com o valor de antes. Depois de atendido, também a guia, o crédito e o repasse: se o mês já fechou, a parte conta no primeiro aberto | | |
+| Trocar quem paga: convênio, particular desta vez ou o da ficha | `compromisso.mudou_o_convenio` | Leve | Quem pagava antes, e a conta do atendimento como estava | | |
 | Passar para vídeo, ou de volta para a clínica | `compromisso.mudou_o_jeito` | Leve | O jeito de antes | Mensagem que já saiu | |
 | Mudar a nota | `compromisso.mudou_a_nota` | Leve | A nota de antes | | |
 | Confirmar | `compromisso.confirmou` | Leve | Volta para marcado | | |
@@ -92,6 +92,8 @@ Por lei, o que foi encerrado ou assinado não se apaga.
 | Retirar alergia | `paciente.retirou_alergia` | Leve | Volta para a ficha e para os avisos | | Já foi registrada de novo |
 | Guardar que perguntou e não tem alergia | `paciente.perguntou_alergia` | Leve | A ficha volta a pedir para perguntar | | |
 | Dizer que a alergia do texto não é da pessoa | `atendimento.disse_de_outro` | Leve | A receita volta a perguntar | | |
+| Dizer que um trecho do texto não é para a receita | `atendimento.deixou_fora_da_receita` | Leve | A receita volta a perguntar | | |
+| Dizer que a alergia de um texto antigo não é da pessoa | `paciente.disse_de_outro` | Leve | A receita volta a perguntar | | |
 | Começar receita | `receita.criou_receita` | Leve | O rascunho sai | | |
 | Apagar rascunho de receita | `receita.apagou_receita` | Leve | O rascunho volta, com os itens | | |
 | Assinar receita | `receita.assinou_receita` | Forte | Nada | Tudo | Sempre: cancelar e refazer, já preenchida |
@@ -313,7 +315,7 @@ A história é a prova na fiscalização. Leitura de temperatura e lote reprovad
 | Módulo | `modulo.mudou_modulo` | Leve | Ligado, desligado ou em teste, como antes | O que foi feito com ele | Outro módulo depende: mude aquele antes |
 | Área do profissional | `profissional.mudou_area` | Leve | A área de antes | | |
 | Dados da clínica | `clinica.mudou_dados` | Leve | Nome, endereço, CNPJ, CPF, CNES e contato de antes. Do CPF, a prévia diz que volta, sem o número | O papel que já saiu | |
-| Quem atende | `profissional.criou`, `profissional.mudou`, `profissional.desligou`, `profissional.religou` | Leve | O cadastro, a agenda e a ficha de antes | O papel que já saiu | Já há horário marcado: remarque antes |
+| Quem atende, também o registro que a própria pessoa põe ao entrar | `profissional.criou`, `profissional.mudou`, `profissional.desligou`, `profissional.religou` | Leve | O cadastro, a agenda e a ficha de antes | O papel que já saiu | Já há horário marcado: remarque antes |
 | Conta de quem atende | `profissional.mudou_conta` | Forte | A conta de antes na ficha, com aviso à dona e a quem atende | O papel que já saiu | A ficha já escreveu no prontuário com a conta de agora |
 | Juntar cadastros | `paciente.juntou_fichas` | Forte | Nada por aqui | Tudo | Sempre: abra os cadastros juntados e separe. Cada coisa volta para quem era |
 | Separar cadastros | `paciente.separou_fichas` | Forte | Nada | Tudo | Sempre: junte de novo |

@@ -42,6 +42,9 @@ COPY banco/catalogo /obra/banco/catalogo
 COPY web/src/vitrine/termos.json /obra/web/src/vitrine/termos.json
 COPY web/src/vitrine/termos-mudancas.json /obra/web/src/vitrine/termos-mudancas.json
 COPY web/src/acesso/senhas-comuns.json /obra/web/src/acesso/senhas-comuns.json
+# A leitura da receita na tela e no servidor sai das mesmas palavras.
+COPY web/src/receita/cobre.json /obra/web/src/receita/cobre.json
+COPY web/src/receita/nomes.ts /obra/web/src/receita/nomes.ts
 COPY servidor ./
 # O `touch` obriga a compilar de novo o que é nosso: pela data do arquivo, o cargo poderia entregar o programa vazio da
 # etapa de cima.
