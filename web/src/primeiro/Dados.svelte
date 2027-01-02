@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { cep, cnpj, cnpjOuCpf, numaLinha, type FichaBase, type Valores } from '../cadastro/campos';
+  import { cep, cnpjOuCpf, numaLinha, type FichaBase, type Valores } from '../cadastro/campos';
   import { leEndereco } from '../cadastro/endereco';
   import { grava } from '../cadastro/grava';
   import { naFolha } from '../cadastro/campos';
@@ -20,7 +20,7 @@
   const { f, eu, falta, vivo, onguardou }: Props = $props();
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   // svelte-ignore state_referenced_locally
-  let v = $state({ nome: s('nome'), lugar: numaLinha(f) || s('endereco'), empresa: pal.sozinho ? cnpjOuCpf(s('cnpj') || s('cpf')) : cnpj(s('cnpj')), telefone: telefone(s('telefone')), tecnico: s('responsavel_nome') || (eu?.nome ?? ''), registro: s('responsavel_registro') || (s('responsavel_nome') ? '' : (eu?.conselho ?? '')), meu: '' });
+  let v = $state({ nome: s('nome'), lugar: numaLinha(f) || s('endereco'), empresa: cnpjOuCpf(s('cnpj') || s('cpf')), telefone: telefone(s('telefone')), tecnico: s('responsavel_nome') || (eu?.nome ?? ''), registro: s('responsavel_registro') || (s('responsavel_nome') ? '' : (eu?.conselho ?? '')), meu: '' });
   // svelte-ignore state_referenced_locally
   const lugarDeAntes = v.lugar;
   let forma = $state<HTMLFormElement>();
@@ -37,7 +37,7 @@
     void le<Conta>('/assinatura').then(({ nota }) => {
       // Quem já começou a escrever manda.
       if (!nota || v.lugar) return;
-      const c = daCompra(nota, pal.sozinho);
+      const c = daCompra(nota);
       v.lugar = c.lugar;
       v.empresa ||= c.empresa;
       veioDaCompra = Boolean(c.lugar);
@@ -53,10 +53,11 @@
     vivo.nome = v.nome.trim();
     vivo.lugar = v.lugar.trim();
   });
-  /** Quem trabalha sozinha pode não ter empresa: onze números são o CPF, e vão para o campo dele. */
+  /** Sozinha ou com equipe, a clínica pode não ter empresa: onze números são o CPF de quem recebe, e vão para o campo dele. */
   function empresa(x: string): Valores {
-    if (x === (s('cnpj') || (pal.sozinho ? s('cpf') : ''))) return {};
-    return pal.sozinho && /^\d{11}$/.test(x) ? { cpf: x, cnpj: null } : { cnpj: x || null, ...(pal.sozinho && s('cpf') && { cpf: null }) };
+    if (x === (s('cnpj') || s('cpf'))) return {};
+    // O CPF só sai quando era ele que estava escrito aqui. De quem tem os dois, ninguém o apaga sem ver.
+    return /^\d{11}$/.test(x) ? { cpf: x, cnpj: null } : { cnpj: x || null, ...(!s('cnpj') && s('cpf') && { cpf: null }) };
   }
   async function guarda(ev: SubmitEvent): Promise<void> {
     ev.preventDefault();
@@ -98,12 +99,12 @@
   <label class="campo"><span>Nome da clínica</span><input class="entrada" maxlength="80" required autocomplete="organization" bind:value={v.nome} /></label>
   <div class="campo"><label for="onde">Endereço</label><input id="onde" class="entrada" maxlength="240" autocomplete="off" placeholder="Rua das Acácias 120, Centro, São Paulo SP, 01310-100" aria-describedby="partes" aria-invalid={faz('endereco') || undefined} bind:value={v.lugar} />{@render aviso(faz('endereco'), 'Falta o endereço. A farmácia não aceita a receita sem ele.')}
     <div id="partes" class="partes" aria-live="polite">{#if mudouLugar && v.lugar.trim()}{#each PARTES.filter(([k]) => e[k]) as [k, t] (k)}<span class="surge"><small>{t}</small>{k === 'cep' ? cep(e[k]!) : e[k]}</span>{/each}{:else if !v.lugar}<small>Escreva ou cole numa linha só. Eu separo as partes.</small>{/if}{#if veioDaCompra && mudouLugar}<small class="surge">Veio da compra. Troque, se a clínica fica em outro lugar.</small>{/if}</div></div>
-  <div class="par"><label class="campo"><span>{pal.sozinho ? 'CNPJ ou CPF' : 'CNPJ'}</span><input class="entrada" inputmode="numeric" maxlength="18" autocomplete="off" placeholder={pal.sozinho ? '000.000.000-00' : '00.000.000/0000-00'} value={v.empresa} oninput={(x) => (v.empresa = x.currentTarget.value = (pal.sozinho ? cnpjOuCpf : cnpj)(x.currentTarget.value))} aria-invalid={faz('cnpj') || undefined} />{@render aviso(faz('cnpj'), `Falta o ${naFolha('cnpj', pal.sozinho)}.`)}</label>
-    <label class="campo"><span>Telefone <em>(opcional)</em></span><input class="entrada" type="tel" maxlength="16" autocomplete="off" placeholder="(11) 90000-0000" value={v.telefone} oninput={(x) => (v.telefone = x.currentTarget.value = telefone(x.currentTarget.value))} /></label></div>
+  <div class="par"><label class="campo"><span>{pal.sozinho ? 'CNPJ ou CPF' : 'CNPJ, ou CPF de quem recebe'}</span><input class="entrada" inputmode="numeric" maxlength="18" autocomplete="off" placeholder={pal.sozinho ? '000.000.000-00' : '00.000.000/0000-00'} value={v.empresa} oninput={(x) => (v.empresa = x.currentTarget.value = cnpjOuCpf(x.currentTarget.value))} aria-invalid={faz('cnpj') || undefined} />{@render aviso(faz('cnpj'), `Falta o ${naFolha('cnpj')}.`)}{#if /^[\d.-]{14}$/.test(v.empresa)}<small class="surge">O CPF sai só em recibo, com o nome de quem recebeu.</small>{/if}</label>
+    <label class="campo"><span>Telefone <em>(opcional)</em></span><input class="entrada" type="tel" maxlength="30" autocomplete="off" placeholder="(11) 90000-0000" value={v.telefone} oninput={(x) => (v.telefone = x.currentTarget.value = telefone(x.currentTarget.value))} /></label></div>
   <div class="par"><label class="campo"><span>{pal.sozinho ? 'O seu nome, como sai no papel' : 'Responsável técnico'}</span><input class="entrada" maxlength="160" autocomplete="off" aria-invalid={faz('responsavel_nome') || undefined} bind:value={v.tecnico} />{@render aviso(faz('responsavel_nome'), 'Falta o nome de quem responde pela clínica.')}</label>
     <label class="campo"><span>{pal.sozinho ? 'O seu registro' : 'Registro dessa pessoa'}</span><input class="entrada" maxlength="40" autocomplete="off" placeholder={exemplo} aria-invalid={faz('responsavel_registro') || (guardou && falta && mesma) || undefined} bind:value={v.registro} />{@render aviso(faz('responsavel_registro') || (guardou && falta && mesma), 'Falta o registro. Sem ele ninguém assina.')}</label></div>
   {#if falta && !mesma}<label class="campo surge"><span>O seu registro, {primeiro(eu!.nome)}</span><input class="entrada" maxlength="40" autocomplete="off" placeholder={exemplo} aria-invalid={(guardou && falta) || undefined} bind:value={v.meu} /><small>Você também assina: ele sai no que é seu.</small></label>{/if}
-  {#if guardou && (faltando.length || falta) && !erro && !indo}<p class="falta surge" role="status">Guardado. Ainda falta {lista([...(falta && !faltando.includes('responsavel_registro') ? ['o seu registro'] : []), ...faltando.map((x) => naFolha(x, pal.sozinho))])}.</p>{/if}
+  {#if guardou && (faltando.length || falta) && !erro && !indo}<p class="falta surge" role="status">Guardado. Ainda falta {lista([...(falta && !faltando.includes('responsavel_registro') ? ['o seu registro'] : []), ...faltando.map(naFolha)])}.</p>{/if}
   {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
   <div class="pe"><button class="bt tinta grande" disabled={indo}>Guardar e seguir</button></div>
 </form>

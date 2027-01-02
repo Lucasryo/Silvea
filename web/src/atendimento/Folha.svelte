@@ -17,7 +17,7 @@
   import type { Mudou } from '../nucleo/aovivo';
   import { rota } from '../nucleo/rota.svelte';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
-  import { naoConheco, naoTem, registraAlergia, semAlergia } from './alergia';
+  import { estaEscrita, naoConheco, naoTem, registraAlergia, semAlergia, semRepetir } from './alergia';
   import { comeca } from './comeca.svelte';
   import { doOutro, lembra } from './ditas';
   import { passos as desfaz } from '../desfazer/passos.svelte';
@@ -28,7 +28,7 @@
   import { videoAqui } from '../video/aqui.svelte';
   import { semTitulos } from '../ia/rascunho';
   import type { OGravador } from '../ia/gravador.svelte';
-  import type { Atendimento, Frase, Compromisso, DocumentoCurto, ModeloDocumento, RespostasDele } from '../nucleo/tipos';
+  import type { Atendimento, Frase, Compromisso, DocumentoCurto, ItemReceita, ModeloDocumento, RespostasDele } from '../nucleo/tipos';
   import Gota from '../pecas/Gota.svelte';
   import Icone from '../pecas/Icone.svelte';
   import { origemDe, type Origem } from '../pecas/lugar';
@@ -38,7 +38,7 @@
   import { blocos, faltas, jaEsta, juntaParte, lacunas, type Achado, type Falta } from './evolucao';
   import { Ficha } from './ficha.svelte';
   import { ficouPorFazer } from './depois';
-  import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, tipoDoPapel, viraPapel } from './documento';
+  import { criaPapel, daConsulta, modelosDeQuemAtende, papeisDeHoje, preparado, tipoDoPapel, viraPapel } from './documento';
   import { alergiaContada, atendimento, consultasDe, leAnterior, respostasDe } from './linha';
   import { proximoDe } from './fila';
   import { porQueNaoAssinou } from './caneta';
@@ -140,7 +140,8 @@
   const lerPapeis = (): void => void (minhaFolha && prescreve && Promise.all([...new Set([sessao.hoje, a.situacao === 'aberto' ? sessao.hoje : partes(a.comecou_em, sessao.fuso).dia])].map((d) => papeisDeHoje(a.paciente.id, d))).then((l) => (papeis = l.flat()), () => {}));
   /** Ler a frase de tomar pesa: desce depois da folha. */
   let como = $state.raw<typeof import('../receita/frase').fraseDe>();
-  void import('../receita/frase').then((m) => (como = m.fraseDe), () => {});
+  let comForma = $state.raw<typeof import('../receita/frase').comForma>();
+  void import('../receita/frase').then((m) => ((como = m.fraseDe), (comForma = m.comForma)), () => {});
   let indo = $state(false);
   async function atende(c: Compromisso): Promise<void> {
     indo = true;
@@ -233,12 +234,14 @@
   const papelDe = (x: Achado): DocumentoCurto | undefined => papeis.find((d) => d.tipo === tipoDoPapel(x));
   const doDia = (q: string): string => partes(q, sessao.fuso).dia;
   const porFazerAqui = $derived(!aberta && minhaFolha && prescreve && !f.dados.enganado_em && doDia(f.dados.comecou_em) >= somaDias(sessao.hoje, -30));
+  /** O item da receita que nasceu deste nome. A margem mostra o que o papel leva, com a apresentação. */
+  const itemDe = (x: Achado): ItemReceita | undefined => f.dados.receitas.filter((r) => r.situacao !== 'cancelada').flatMap((r) => r.itens).find((i) => i.nome.toLowerCase().startsWith(x.texto.toLowerCase().split(' ')[0]!));
   /** Vai para a margem o que a pessoa pode fazer daqui. O resto continua no texto. */
   const naMargem = $derived(
     f.minha || porFazerAqui
       ? achados
           .filter((x) => !ignorados.includes(x.chave) && (sis.receita || x.tipo !== 'receita') && (sis.corpo || x.tipo !== 'corpo') && (prescreve || (x.tipo !== 'receita' && !viraPapel(x))))
-          .map((x) => ({ ...x, feito: feitos.includes(x.chave) || (x.tipo === 'retorno' && feitos.some((q) => q.startsWith('retorno'))) || (viraPapel(x) && papelDe(x) !== undefined && papelDe(x)!.situacao !== 'rascunho') || (x.tipo === 'receita' && f.dados.receitas.some((r) => r.situacao !== 'cancelada' && r.itens.some((i) => i.nome.toLowerCase().startsWith(x.texto.toLowerCase().split(' ')[0]!)))), sub: x.tipo === 'retorno' ? alta(diaLongo(volta || semDomingo(somaDias(sessao.hoje, x.dias!)))) : viraPapel(x) && papelDe(x)?.situacao === 'rascunho' ? 'Começado, falta emitir' : x.texto }))
+          .map((x) => ({ ...x, feito: feitos.includes(x.chave) || (x.tipo === 'retorno' && feitos.some((q) => q.startsWith('retorno'))) || (viraPapel(x) && papelDe(x) !== undefined && papelDe(x)!.situacao !== 'rascunho') || (x.tipo === 'receita' && Boolean(itemDe(x))), sub: x.tipo === 'retorno' ? alta(diaLongo(volta || semDomingo(somaDias(sessao.hoje, x.dias!)))) : viraPapel(x) && papelDe(x)?.situacao === 'rascunho' ? (aberta ? 'Sai assinado no fim' : 'Começado, falta emitir') : (x.tipo === 'receita' && itemDe(x) && comForma?.(itemDe(x)!)) || x.texto }))
       : [],
   );
   /** O que se escreveu e não se fez continua aqui depois de encerrar, só para quem atendeu, por um mês. */
@@ -253,7 +256,7 @@
   const notas = $derived(contas?.naMargem(naMargem, numerosDitos, f.texto, ignorados) ?? naMargem);
   /** Ficha preenchida e não guardada segura o encerramento: depois dele, ela não entra mais. */
   const soltas = $derived(f.minha ? pendentes.de(a.id) : []);
-  const falta = $derived(faltas(f.texto, naMargem.filter((x) => !x.feito), f.dados.receitas.filter((r) => r.situacao === 'rascunho').length, sis.cuidado ? 'Prescrição' : 'Receita', soltas, sis.id === 'medica' && f.dados.ajuda_ia.length > 0 && !f.dados.ajuda_ia_contada_em));
+  const falta = $derived(faltas(f.texto, naMargem.filter((x) => !x.feito && !preparado(x, papelDe(x), aberta)), prescreve ? 0 : f.dados.receitas.filter((r) => r.situacao === 'rascunho').length, sis.cuidado ? 'Prescrição' : 'Receita', soltas, sis.id === 'medica' && f.dados.ajuda_ia.length > 0 && !f.dados.ajuda_ia_contada_em));
   /** Tratamento andando em que esta sessão ainda não entrou: encerrar pergunta se conta. */
   const porContar = $derived((vivo.trat ?? []).filter((t) => t.situacao === 'andando' && t.feitas < t.total && !t.sessoes.some((x) => x.atendimento_id === a.id)));
   const nLacunas = $derived(lacunas(f.texto).length);
@@ -275,6 +278,8 @@
   );
   /** Remédios das receitas assinadas da última vez: o que ela já toma. */
   const contada = $derived(alergiaContada(f.dados.alergias_contadas, f.dados.alergias));
+  /** Escrita em outro texto da pessoa, e fora da ficha. */
+  const antiga = $derived(semRepetir(f.dados.alergias_escritas, [naoRegistrada ?? ''])[0]);
   const remedios = $derived((ultima?.receitas ?? []).filter((r) => r.situacao === 'assinada').flatMap((r) => r.itens).slice(0, 2));
 
   function age(x: Achado, de: Origem): void {
@@ -406,8 +411,8 @@
     <p class="antigo sobe"><span class="cresce"><b>Este atendimento é de {diaLongo(doDia(f.dados.comecou_em))}.</b> Ficou aberto desde aquele dia. Se já acabou, encerre antes de abrir outro.</span></p>
   {/if}
   <section class="agora" aria-label="O que importa agora">
-    <button class={['cel', { alergia: f.dados.alergias.length || contada || naoRegistrada }]} onclick={(e) => (pop = { q: 'alergia', ...((naoRegistrada || contada) && { sub: naoRegistrada || contada }), de: origemDe(e) })}>
-      <Icone nome={f.dados.alergias.length || contada || naoRegistrada ? 'alerta' : f.dados.alergia_perguntada ? 'certo' : 'duvida'} /><span class="cresce"><b class="inteiro">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : semAlergia(f.dados.alergia_perguntada, Boolean(contada || naoRegistrada))}</b><small>{naoRegistrada ? `Você escreveu alergia a ${naoRegistrada.toLowerCase()}. Registre` : contada ? `Contou alergia a ${contada}. Confira` : (pal.receita && naoConheco(f.dados.alergias)) || (f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : f.dados.alergia_perguntada ? naoTem(f.dados.alergia_perguntada) : registraAlergia() ? 'Pergunte, e toque para guardar' : 'Toque para ver'))}</small></span>
+    <button class={['cel', { alergia: f.dados.alergias.length || contada || naoRegistrada || antiga }]} onclick={(e) => (pop = { q: 'alergia', ...((naoRegistrada || contada) && { sub: naoRegistrada || contada }), de: origemDe(e) })}>
+      <Icone nome={f.dados.alergias.length || contada || naoRegistrada || antiga ? 'alerta' : f.dados.alergia_perguntada ? 'certo' : 'duvida'} /><span class="cresce"><b class="inteiro">{f.dados.alergias[0] ? `Alergia a ${f.dados.alergias.map((x) => x.substancia.toLowerCase()).join(', ')}` : semAlergia(f.dados.alergia_perguntada, Boolean(contada || naoRegistrada || antiga), f.dados.alergia_negada_no_texto)}</b><small>{naoRegistrada ? `Você escreveu alergia a ${naoRegistrada.toLowerCase()}. Registre` : antiga ? `${estaEscrita(antiga)}. Confira` : contada ? `Contou alergia a ${contada}. Confira` : (pal.receita && naoConheco(f.dados.alergias)) || (f.dados.alergias[0]?.reacao ?? (f.dados.alergias.length ? 'Toque para ver' : f.dados.alergia_perguntada ? naoTem(f.dados.alergia_perguntada) : registraAlergia() ? 'Pergunte, e toque para guardar' : 'Toque para ver'))}</small></span>
     </button>
     {#if sessao.tem('modelos_especialidade')}{#await import('./Sinais.svelte') then { default: Sinais }}<Sinais paciente={p.id} onabre={(de) => (pop = { q: 'medidas', ficha: 'sinais', de })} />{/await}{/if}
     {#if passos[0]}
@@ -519,7 +524,7 @@
   {#await import('../papel/VerPapel.svelte') then { default: VerPapel }}<VerPapel titulo="Papéis de {nome}" folhas={x.folhas} de={x.de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'alergia'}
   {const x = $derived(pop)}
-  {#await import('./PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={f.dados.alergias} perguntada={f.dados.alergia_perguntada} substancia={x.sub ?? ''} de={x.de} leitura={!registraAlergia()} onfecha={fecha} onmuda={() => f.recarrega()} />{/await}
+  {#await import('./PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} nome={p.nome_social ?? p.nome} escritas={semRepetir(f.dados.alergias_escritas, [naoRegistrada ?? ''])} negada={f.dados.alergia_negada_no_texto} alergias={f.dados.alergias} perguntada={f.dados.alergia_perguntada} substancia={x.sub ?? ''} de={x.de} leitura={!registraAlergia()} onfecha={fecha} onmuda={() => f.recarrega()} />{/await}
 {:else if pop?.q === 'material'}
   {#await import('../vigilancia/PopMaterial.svelte') then { default: PopMaterial }}<PopMaterial atendimento={{ id: a.id, nome }} paciente={p.id} escreve={f.minha} de={pop.de} onfecha={fecha} />{/await}
 {:else if pop?.q === 'retorno'}

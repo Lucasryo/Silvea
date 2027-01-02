@@ -1,6 +1,7 @@
 import { semAcento } from '../nucleo/texto';
 import { diaCheio, diaCurto, diaDaSemana, diaFalado, MESES, SEMANA, segunda, somaDias } from '../nucleo/tempo';
 import type { Dia } from '../nucleo/tipos';
+import type { Forma } from '../dinheiro/tipos';
 import { porInteiro } from '../faz/frase';
 import { contaAlergia, dePessoa, deRemedio, type DePessoa, type DeRemedio } from './dito';
 
@@ -8,7 +9,7 @@ import { contaAlergia, dePessoa, deRemedio, type DePessoa, type DeRemedio } from
  * A pergunta em português vira uma conta que o sistema já sabe fazer. É por regras: sem modelo, sem mandar nada
  * para fora, e a mesma pergunta dá sempre a mesma resposta. O que não casa com nada devolve nulo.
  */
-export type Tema = 'entrou' | 'saiu' | 'deve' | 'confirmar' | 'faltou' | 'atendidos' | 'livre' | 'esperando' | 'acabando' | 'quem_vem' | 'valeu' | 'remedio' | 'pessoa';
+export type Tema = 'entrou' | 'saiu' | 'deve' | 'confirmar' | 'faltou' | 'atendidos' | 'livre' | 'esperando' | 'acabando' | 'quem_vem' | 'valeu' | 'remedio' | 'pessoa' | 'proximo' | 'repasse';
 export interface Quando { de: Dia; ate: Dia; diz: string }
 /** Parte do dia, em minutos. */
 export interface Turno { de: number; ate: number; diz: string }
@@ -17,19 +18,44 @@ export interface Pedido {
   tema: Tema; quando: Quando; quem: string; turno: Turno | null; aberto: boolean; texto: string; remedio?: DeRemedio; pessoa?: DePessoa;
   /** "Quem eu atendo", "minha agenda": só a de quem pergunta. */
   eu?: true;
-  /** O que a pergunta disse e a resposta não leva em conta: "de pix", "de convênio". */
+  /** "Chama o próximo": além de quem é, a resposta traz como chamar. */
+  chama?: true;
+  /** "Quanto falta receber hoje?": só o que ainda não entrou, no dia dito. */
+  falta?: true;
+  /** "De pix", "no cartão": só o que entrou desse jeito. Cartão são os dois. */
+  formas?: Forma[];
+  /** "Quem desmarcou hoje?": os horários cancelados do dia, e não as faltas. */
+  desmarcou?: true;
+  /** O que a pergunta disse e a conta não sabe separar: "de pix", "de convênio". Com isto a resposta seria de outra pergunta, e por isso não sai. */
   sobrou?: string;
 }
 
 /** Quem está marcado e ainda não veio. "Quem falta chegar" não pergunta por quem faltou. */
 export const AINDA_NAO = /\b(?:faltam?|(?:ainda )?nao) (?:ainda )?(?:cheg(?:ar|ou|aram)|vir(?:em)?)\b/;
+/** "Quem mexeu na agenda da Nair?": isto está no Histórico, e nunca se responde com a lista da agenda. */
+const AUTORIA = /\bquem (?:foi que |e que )?(?:mexeu|mudou|alterou|apagou|excluiu|(?:desmarcou|cancelou)(?= [ao] )|remarcou|marcou|criou|cadastrou|lancou|editou|recebeu)\b/;
+const DESMARCOU = /\b(?:quem|quant[ao]s|alguem)(?: pacientes?| pessoas?)? (?:desmarc(?:ou|aram)|cancel(?:ou|aram))\b/;
+/** O jeito de pagar. "Dinheiro" sozinho é o que entrou de todo jeito: a nota é "em dinheiro". */
+const FORMAS: [RegExp, Forma[]][] = [
+  [/\b(?:de|do|no|em|por|pelo|via|com) pix\b/, ['pix']], [/\b(?:de|do|no|em|pelo) cartao (?:de )?credito\b|\b(?:no|de|em) credito\b/, ['credito']], [/\b(?:de|do|no|em|pelo) cartao (?:de )?debito\b|\b(?:no|de|em) debito\b/, ['debito']],
+  [/\b(?:de|do|no|em|por|pelo) cartao\b/, ['credito', 'debito']], [/\bem dinheiro\b|\bdinheiro vivo\b/, ['dinheiro']], [/\b(?:de|do|no|em|por|pelo) boleto\b/, ['boleto']], [/\b(?:de|por) transferencia\b/, ['transferencia']],
+];
+const PRA = '(?:(?:para|pra|a|de|que) )?';
+/** Quanto é de quem atende. "Receber" sozinho é o que entra na clínica. */
+const REPASSE = new RegExp(`\\brepasses?\\b|\\b(?:dra?|enf|doutora?)\\.?(?: (?!tem|vai|deve)[a-z]{3,}){0,3} (?:ja )?(?:tem|vai|deve) ${PRA}(?:receber|ganhar)\\b|\\bquanto (?:a|o) (?!clinica|gente|casa|convenio|equipe|paciente|silvea|caixa)[a-z]{3,}(?: [a-z]{3,})? (?:tem|vai) ${PRA}receber\\b`);
+/** Uma pessoa só, a da vez. "Os próximos pacientes" é a lista. */
+const PROXIMO = /\bproxim[oa] (?:paciente|pessoa|cliente|animal)\b|^(?:(?:ja |pode |agora |silvea )*(?:cham\w+|mand\w+ entrar|traz|traga|quem e|qual e|quem vem|cade|e) )?(?:[oa] )?(?:meu |minha )?proxim[oa](?: (?:da fila|a entrar|por favor|agora))?$|\bquem (?:vem|entra|atendo) (?:agora|em seguida|depois|na sequencia)\b/;
+const CHAMA = /^(?:(?:ja|pode|agora|silvea) )*(?:cham\w+|mand\w+ entrar|traz|traga)\b/;
 const TEMAS: [Tema, RegExp][] = [
+  ['repasse', REPASSE],
+  ['faltou', DESMARCOU],
+  ['proximo', PROXIMO],
   ['quem_vem', AINDA_NAO],
   ['valeu', /\b(se pag\w+|vale a pena|valeu|silvea)\b/],
   // "Tem horário com a Marina?" pergunta por vaga; "tem horário marcado?" pergunta por quem vem.
   ['livre', /\b(livres?|vagas?|vago|cabe|encaix\w*|espaco)\b|\bproximo horario\b(?! marcad)|\b(tem|ha|teria|sobrou|consegue|consigo) (algum |um |uma )?(horario|hora)s?\b(?! marcad)|\bquando\b.*\b(pode|atende)\b|\b(da|posso|quero) (para |pra )?(marcar|agendar)\b/],
   // O que ainda vai entrar ou sair, antes do que já venceu.
-  ['entrou', /\ba receber\b(?! d[aeo] )|\b(?:vai|vao|vou|vamos|deve|devem) (?:entrar|receber|faturar|ganhar)\b/],
+  ['entrou', /\ba receber\b(?! d[aeo] )|\bfalt\w+ (?:para |pra |a )?(?:receber|entrar)\b(?=.*\b(?:hoje|amanha|semana|mes|dia)\b)|\b(?:vai|vao|vou|vamos|deve|devem) (?:entrar|receber|faturar|ganhar)\b/],
   ['saiu', /\b(?:a|pra|para) pagar\b|\b(?:vai|vao|deve|devem) sair\b|\b(?:vou|vamos|tenho que|temos que|preciso|precisamos) (?:pagar|gastar)\b|\b(?:contas?|boletos?|despesas?)\b.*\bvenc(?:e|em|er|erao?)\b|\bo que vence\b/],
   ['deve', /\b(dev\w+|atrasad\w+|vencid\w+|nao pag\w+|inadimpl\w+|receber)\b/],
   ['confirmar', /\b(confirm\w+)\b/],
@@ -162,7 +188,7 @@ function turno(t: string): Turno | null {
 
 const DE_QUEM_FALA = /\b(?:eu|atendo|atendi|tenho|fiz|minhas?|meus?|comigo|vou atender)\b/;
 /** O que vem depois de "da", "com" e "a" e não é nome de quem atende. */
-const NAO_E_NOME = new RegExp(`^(?:${D7}|${NOMES.join('|')}|semana|mes|ano|dia|hoje|amanha|ontem|anteontem|manha|tarde|noite|estoque|caixa|agenda|agora|consultas?|sessao|sessoes|horarios?|pacientes?|clinica|equipe|gente|para|pra|que|quem|qual|silvea|pena|toda?|todos|convenios?|particular|confirm\\w*|cheg\\w*|marca\\w*|encaix\\w*|atend\\w*|receber|pagar|vir|ver|pix|cartao|dinheiro|credito|debito|boleto|proxim\\w+|sala|casa|recepcao|dra?|enf|doutora?|aluguel|luz|agua|material|salarios?|impostos?)$`);
+const NAO_E_NOME = new RegExp(`^(?:${D7}|${NOMES.join('|')}|semana|mes|ano|dia|hoje|amanha|ontem|anteontem|manha|tarde|noite|estoque|caixa|agenda|agora|consultas?|sessao|sessoes|horarios?|pacientes?|clinica|equipe|gente|para|pra|que|quem|qual|silvea|pena|toda?|todos|convenios?|particular|confirm\\w*|cheg\\w*|marca\\w*|encaix\\w*|atend\\w*|receber|pagar|vir|ver|pix|cartao|dinheiro|credito|debito|boleto|proxim\\w+|sala|casa|recepcao|tem|vai|deve|foi|esta|dra?|enf|doutora?|aluguel|luz|agua|material|salarios?|impostos?)$`);
 /** "Da Dra. Marina", "com o Davi", "a Marina tem": de quem é a agenda de que se fala. */
 function deQuemAtende(t: string): string {
   const v = [/\b(?:dra?|enf|doutora?) ([a-z]{3,})\b/g, /\b(?:da|do|de|com)(?: [oa])? ([a-z]{3,})\b/g, /\b(?:a|o) ([a-z]{3,})(?: [a-z]{3,})?(?= (?:tem|atende|atendeu|vai|faltou|teve|fez)\b)/g, /\b(?:tem|teve|fez|atende|atendeu) (?:a|o) ([a-z]{3,})\b/g];
@@ -174,12 +200,18 @@ const AFIRMA = new RegExp(`^(?!(?:${COMUM})\\b)(?:(?:a|o|dona|seu|sr|sra) )?(?!(
 const afirma = (texto: string, t: string): boolean => !texto.includes('?') && AFIRMA.test(t);
 
 /** As palavras que a resposta já levou em conta, ou que não mudam nada nela. */
-const LIDAS = new RegExp(`^(?:${D7}|${NOMES.join('|')}|feira|passad[ao]s?|anterior|semana|mes|dias?|hoje|agora|amanha|ontem|anteontem|depois|antes|partir|manha|tarde|noite|cedo|quem|qual|quais|quant[oa]s?|quando|onde|como|que|foi|foram|esta|estao|sao|tem|tenho|temos|teve|tive|vai|vao|vou|vamos|vem|veio|vieram|nao|ainda|ja|falt\\w+|cheg\\w+|vir|virem|confirm\\w+|atend\\w+|pacientes?|consultas?|sessao|sessoes|pessoas?|gente|clientes?|animais|agenda|marcad\\w+|marcar|agendar|encaix\\w+|horarios?|horas?|livres?|vag[ao]s?|proxim[ao]s?|cabe|espaco|entr\\w+|sai\\w*|receb\\w+|pag\\w+|gast\\w+|despesas?|contas?|boletos?|venc\\w+|dev\\w+|atrasad\\w+|inadimpl\\w+|fatur\\w+|ganh\\w+|dinheiro|caixa|valor|total|soma|eu|meus?|minhas?|comigo|fiz|fizemos|fez|nos|por|para|pra|com|sem|dos?|das?|nas?|nesta|neste|nessa|nesse|esta|este|essa|esse|uma?|ate|mostr\\w+|me|ver|diz\\w*|fala|lista|resumo|sobrou|teria|consegu\\w+|consigo|posso|quero|pode|ter|algum|alguma|alguem|todo|todos|mais|fica\\w*|ser|houve|deu|dra?|enf|doutora?|favor|silvea|previst\\w+|falando|cada|tudo|aqui|clinica|equipe|estoque|acab\\w+|repor|comprar|materia\\w*|esper\\w+|recepcao|sala|primeir[ao]|ultim[ao]s?|lembr\\w+|seu|sua|uns|umas|aos?|pelo|pela|tinha|tinham|estava|estavam)$`);
+const LIDAS = new RegExp(`^(?:${D7}|${NOMES.join('|')}|feira|passad[ao]s?|anterior|semana|mes|dias?|hoje|agora|amanha|ontem|anteontem|depois|antes|partir|manha|tarde|noite|cedo|quem|qual|quais|quant[oa]s?|quando|onde|como|que|foi|foram|esta|estao|sao|tem|tenho|temos|teve|tive|vai|vao|vou|vamos|vem|veio|vieram|tivemos|tiveram|vamos|nao|ainda|ja|falt\\w+|cheg\\w+|vir|virem|confirm\\w+|atend\\w+|pacientes?|consultas?|sessao|sessoes|pessoas?|gente|clientes?|animais|agenda|marcad\\w+|marcar|agendar|encaix\\w+|horarios?|horas?|livres?|vag[ao]s?|proxim[ao]s?|cabe|espaco|entr\\w+|sai\\w*|receb\\w+|pag\\w+|gast\\w+|despesas?|contas?|boletos?|venc\\w+|dev\\w+|atrasad\\w+|inadimpl\\w+|fatur\\w+|ganh\\w+|dinheiro|caixa|valor|total|soma|movimento|desmarc\\w+|cancel\\w+|eu|meus?|minhas?|comigo|fiz|fizemos|fez|nos|nosso|nossa|era|eram|deste|dessa|desta|desse|exato|certo|hein|bom|para|pra|com|sem|dos?|das?|nas?|nesta|neste|nessa|nesse|esta|este|essa|esse|uma?|ate|mostr\\w+|me|ver|diz\\w*|fala|lista|resumo|sobrou|teria|consegu\\w+|consigo|posso|quero|pode|ter|algum|alguma|alguem|todo|todos|mais|fica\\w*|ser|houve|deu|dra?|enf|doutora?|favor|silvea|previst\\w+|falando|cada|tudo|aqui|clinica|equipe|estoque|acab\\w+|repor|comprar|materia\\w*|esper\\w+|recepcao|sala|primeir[ao]|ultim[ao]s?|lembr\\w+|seu|sua|uns|umas|aos?|pelo|pela|tinha|tinham|estava|estavam)$`);
+/** Conta que o sistema não faz: comparar, tirar média, dizer o porquê. As palavras são comuns e, soltas, passariam por lidas. */
+const OUTRA_CONTA = /\b(?:compar\w+|(?:mais|menos|maior|menor) (?:que|do que)|media|diferenca|por ?que|porcentagem|percentual|quem mais|qual (?:dia|mes|servico) (?:mais|menos))\b/;
+/** O que só a agenda sabe separar: de quem é e a parte do dia. */
+export const NAO_SEPARA = new Set<Tema>(['entrou', 'saiu', 'deve', 'acabando', 'valeu']);
 function naoLido(t: string, p: Pedido): string {
+  const conta = OUTRA_CONTA.exec(t)?.[0] ?? '';
+  if (conta) return conta;
   // Na vaga o serviço faz parte da conta, e quem responde sabe qual é. No que espera, falta ou valeu, não há o que recortar.
-  if (['livre', 'esperando', 'acabando', 'valeu'].includes(p.tema)) return '';
-  const [, outro] = diasDitos(t);
-  return [...new Set([...(outro !== undefined && p.quando.de === p.quando.ate ? [SEMANA[outro]!] : []), ...t.split(/[^a-z]+/).filter((w) => w.length > 2 && w !== p.quem && !LIDAS.test(w))])].join(' ');
+  if (['livre', 'esperando', 'acabando', 'valeu', 'proximo', 'repasse'].includes(p.tema)) return '';
+  const [, outro] = diasDitos(t), so = NAO_SEPARA.has(p.tema);
+  return [...new Set([...(so && p.quem ? [p.quem] : []), ...(so && p.turno ? [p.turno.diz] : []), ...(p.tema === 'deve' && !p.aberto && p.quando.diz !== 'hoje' ? [p.quando.diz] : []), ...(outro !== undefined && p.quando.de === p.quando.ate ? [SEMANA[outro]!] : []), ...t.split(/[^a-z]+/).filter((w) => w.length > 2 && w !== p.quem && !LIDAS.test(w) && !(p.formas && /^(?:pix|cartao|credito|debito|boleto|transferencia|vivo)$/.test(w)))])].join(' ');
 }
 
 export function entende(texto: string, hoje: Dia): Pedido | null {
@@ -191,16 +223,18 @@ export function entende(texto: string, hoje: Dia): Pedido | null {
   const remedio = deRemedio(dela);
   if (remedio) return { tema: 'remedio', ...solto, remedio };
   const pessoa = dePessoa(dela, texto.includes('?'));
-  if (pessoa) return { tema: 'pessoa', ...solto, pessoa };
+  if (pessoa) return { tema: 'pessoa', ...solto, ...(pessoa.quer === 'pagou' && { quando: quando(t, hoje, false, false), aberto: !/\bpagou .*[a-z]/.test(t) }), pessoa };
+  if (AUTORIA.test(t)) return null;
   if (afirma(texto, t)) return null;
   const tema = TEMAS.find(([, r]) => r.test(t))?.[0];
   if (!tema) return null;
   const frente = paraFrente(tema, t);
-  const q = quando(t, hoje, frente, tema === 'valeu');
-  const quem = deQuemAtende(t), eu = DE_QUEM_FALA.test(t) && !quem && ['confirmar', 'faltou', 'atendidos', 'livre', 'quem_vem'].includes(tema);
+  const q = quando(t, hoje, frente, tema === 'valeu' || tema === 'repasse');
+  const quem = deQuemAtende(t), eu = DE_QUEM_FALA.test(t) && !quem && ['confirmar', 'faltou', 'atendidos', 'livre', 'quem_vem', 'proximo', 'repasse'].includes(tema);
   // Quem ainda vem é da agenda marcada, e quem já veio, dos atendimentos feitos.
   const vem = tema === 'atendidos' && q.ate >= hoje && !JA_FOI.test(t) && (q.de > hoje || VAI_SER.test(t));
-  const p: Pedido = { tema: vem ? 'quem_vem' : tema, quando: q, quem, turno: turno(t), aberto: q.diz === 'hoje' && !/\b(hoje|agora)\b/.test(t), texto: t, ...(eu && { eu }) };
+  const formas = tema === 'entrou' ? FORMAS.find(([r]) => r.test(t))?.[1] : undefined;
+  const p: Pedido = { tema: vem ? 'quem_vem' : tema, quando: q, quem, turno: turno(t), aberto: q.diz === 'hoje' && !/\b(hoje|agora)\b/.test(t), texto: t, ...(eu && { eu }), ...(tema === 'proximo' && CHAMA.test(t) && { chama: true as const }), ...(tema === 'entrou' && /\bfalt\w+/.test(t) && { falta: true as const }), ...(formas && { formas }), ...(tema === 'faltou' && DESMARCOU.test(t) && { desmarcou: true as const }) };
   const sobrou = naoLido(t, p);
   return { ...p, ...(sobrou && { sobrou }) };
 }

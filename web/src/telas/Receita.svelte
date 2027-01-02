@@ -27,6 +27,8 @@
   escreve.catch(() => {});
   let quem = $state.raw<{ p: { id: string; nome: string }; de: Origem } | null>(null);
   let campo = $state<HTMLElement>();
+  /** Sem o registro ninguém assina: ele se põe aqui, e o pedido que veio de outra tela espera por ele. */
+  const semRegistro = $derived(sessao.eu?.usuario.tem_conselho === false);
   const comecaCom = (p: { id: string; nome: string }): Promise<void> => comeca({ paciente: { id: p.id, nome: p.nome }, atendimento_id: null });
   const JA = { atendimento: { t: 'Com você agora', tom: 'cor' }, chegou: { t: pal.Espera, tom: 'cor' }, finalizado: { t: `${pal.Ato} encerrada`, tom: 'feito' }, confirmado: { t: 'Confirmou', tom: '' }, marcado: { t: 'A confirmar', tom: '' } } as Record<string, { t: string; tom: string }>;
   const deHoje = $derived(
@@ -50,7 +52,7 @@
   // Veio de outra tela já sabendo para quem é.
   $effect(() => {
     const p = pedidos.receita;
-    if (id || !p) return;
+    if (id || !p || semRegistro) return;
     untrack(() => {
       pedidos.receita = null;
       void comeca(p);
@@ -72,6 +74,9 @@
   }
 </script>
 
+{#if semRegistro}
+  <section class="pagina" aria-labelledby="t-registro"><div class="registro sobe"><h2 id="t-registro">Falta o seu registro no conselho</h2><p>Ele sai em toda receita. Ponha uma vez, e siga daqui mesmo.</p>{#await import('../cadastro/MeuRegistro.svelte') then { default: MeuRegistro }}<MeuRegistro foco />{/await}</div></section>
+{/if}
 {#if r && r.id === id}{const esta = $derived(r)}{#await escreve}<p class="pagina apoio" role="status">Abrindo a receita</p>{:then { default: Escreve }}{#key esta.id}<Escreve inicial={esta} {texto} />{/key}{:catch}<Vazio titulo="Não abriu" texto="A internet falhou ao abrir a receita."><button class="bt tinta" onclick={() => location.reload()}>Tentar de novo</button></Vazio>{/await}
 {:else if erro && id}<Vazio titulo="Não abriu" texto={erro}><div class="linha"><button class="bt" onclick={() => rota.vai('/receita')}>Fazer outra</button><button class="bt tinta" onclick={() => vez++}>Tentar de novo</button></div></Vazio>
 {:else if id || abrindo}<p class="pagina apoio surge" role="status">Abrindo a receita</p>
@@ -110,9 +115,20 @@
     </aside>
   </div>
   {#if quem}{const x = $derived(quem)}{#await import('../receita/PopReceitas.svelte') then { default: PopReceitas }}<PopReceitas p={x.p} de={x.de} onfecha={() => (quem = null)} onescreve={comecaCom} />{/await}{/if}
-{:else}<Vazio titulo="Só quem atende faz receita" texto="O seu usuário não está ligado a um profissional." />{/if}
+{:else if !semRegistro}<Vazio titulo="Só quem atende faz receita" texto="Quem cuida da equipe põe você na agenda, em Equipe." />{/if}
 
 <style>
+  .registro {
+    max-width: 560px;
+    padding: 18px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+    background: var(--papel);
+  }
+  .registro p {
+    margin-bottom: 12px;
+    color: var(--tinta-2);
+  }
   .falta:not(:empty) {
     margin-bottom: 18px;
   }

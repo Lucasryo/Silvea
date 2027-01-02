@@ -28,6 +28,9 @@ it('ritmo impossível, texto que não bate e dois no nome têm título e respost
   expect(t('semanal:x', true)[0]).toBe('Este remédio não é de todo dia');
   expect(['dose:x', 'semanal:x', 'potassio:x', 'maximo:x', 'alergia:1:x'].map((id) => seReescreve({ id, trava: true }))).toEqual([true, true, true, true, false]);
 });
+it('na veia, a falta do limite e a ampola sem unidade não se chamam dose alta', () => {
+  expect(['maximo:0:sem_limite', 'maximo:0:ampolas', 'maximo:0'].map((id) => tituloDe({ id }))).toEqual(['Sem limite conferido', 'Quanto vem na ampola?', 'Dose acima da bula']);
+});
 it('a dose improvável se confirma digitando de novo o número que está na receita', () => {
   const i = { dose: 40, vezes: 2, quantidade: 400, unidade: 'comprimido' }, a = (texto: string, trava = false) => digita({ id: 'dose:x', texto, trava }, i);
   expect(a('está escrito 40 comprimidos por vez.')).toEqual([{ pergunta: 'Quantos comprimidos por vez?', certo: 40 }]);

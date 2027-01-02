@@ -27,14 +27,14 @@ type Sabe = typeof import('../pergunta/sabe');
 type Regras = typeof import('../faz/regras');
 
 export interface Linha { n: string; v: string }
-export interface DoLote { id: Id; quem: { id: Id; nome: string }; hora: string; texto: string }
+export interface DoLote { id: Id; quem: { id: Id; nome: string }; hora: string; texto: string; /** Mudar de dia: o horário de agora e para onde ele vai. */ muda?: { c: Compromisso; inicio: string } }
 /** O que fica guardado de cada fala. O servidor não olha dentro: quem escreve e lê é esta tela. */
 export type Conteudo =
   | { t: 'fala'; texto: string }
   | { t: 'diz'; texto: string; sugere?: string[]; tela?: { raiz: string; nome: string }; /** Abre Fechar o dia. */ fecha?: true }
   | { t: 'resposta'; pergunta: string; frase: string; sub: string; linhas: { nome: string; sub: string; valor?: string }[]; mais: number; fonte: string; quem?: { id: Id; nome: string } }
   | { t: 'pedido'; faz: Faz; titulo: string; frase: string; campos: Linha[]; fim: 'aberto' | 'feito' | 'levado' | 'deixado'; diz: string; horario?: Id; conta?: Id; passo?: Id; quem?: { id: Id; nome: string }; ia?: true }
-  | { t: 'lote'; dia: Dia; nomes: string[]; fim: 'aberto' | 'feito' | 'deixado'; prontas: number }
+  | { t: 'lote'; dia: Dia; nomes: string[]; fim: 'aberto' | 'feito' | 'deixado'; prontas: number; /** O dia para onde todos vão. Sem ele, o lote é de mensagem. */ muda?: Dia; /** Quem não coube e fica onde está. */ nao?: string[] }
   /** O cartão desceu para junto da frase que o mudou: aqui não resta nada para ler. */
   | { t: 'mudou' };
 
@@ -331,6 +331,8 @@ class Conversa {
     const dia = this.#motor.paraTodos(texto, c);
     if (dia !== null && this.#motor.podePedir('mensagem', c)) return this.#todos(dia || somaDias(c.hoje, 1), f);
 
+    const todos = this.#motor.mudaTodos(texto, c);
+    if (todos && this.#motor.podePedir('remarcar', c)) return this.#mudaTodos(todos, f);
     if (pedeFim(texto) && (c.pode('EditarAgenda') || c.pode('ReceberNoBalcao') || c.pode('EditarFinanceiro'))) return this.#fimDoDia(f);
     const outra = this.#ultimaPergunta && this.#motor.mesmaPergunta(this.#ultimaPergunta, texto);
     if (outra && (await this.#pergunta(outra, f))) return;
@@ -345,7 +347,7 @@ class Conversa {
     const tela = texto.length < 40 ? doSistema(TELAS.filter((t) => t.pode() && t.raiz !== 'assistente')).find((t) => casa(t.nome, texto.replace(/^(?:abr\w+|ir para|vai para|mostra\w*|ver) (?:o |a |os |as )?/i, ''))) : undefined;
     if (tela) return void (f.c = { t: 'diz', texto: `${tela.nome} é uma tela. Quer ir para lá?`, tela: { raiz: tela.raiz, nome: tela.nome } });
     const fora = this.#motor.foraDaqui(texto, c);
-    if (fora) return void (f.c = { t: 'diz', texto: fora === 'receita' && !c.receita ? 'Receita de remédio não faz parte do sistema da sua profissão.' : fora === 'atestado' && c.atesta === false ? 'Atestado não faz parte do sistema da sua profissão. A declaração de comparecimento, sim: peça assim que eu levo para o papel.' : fora === 'exame' && !c.exame ? 'Pedido de exame não faz parte do sistema da sua profissão.' : 'O seu acesso não inclui isso. A gerência pode mudar em Quem pode o quê.' });
+    if (fora) return void (f.c = { t: 'diz', texto: this.#motor.porque(fora, c) });
     // Só um nome: quem é, com a ficha a um toque.
     if (this.#motor.podePedir('ficha', c) && /^[\p{L}'. -]{3,60}$/u.test(texto) && texto.split(' ').length < 5) {
       f.etapa = 'Procurando quem é';
@@ -366,10 +368,10 @@ class Conversa {
       if (!ordem && r?.pergunta && (await this.#pergunta(emPalavras(r.pergunta), f))) return;
       if (!ordem && r?.fala) return void (f.c = { t: 'diz', texto: r.fala });
     }
-    if (ordem) {
-      const abre = new Map(doSistema(TELAS.filter((t) => t.pode())).map((t) => [t.raiz, t.nome]));
-      return void (f.c = { t: 'diz', ...this.#motor.naoSei(texto, (raiz) => abre.get(raiz) ?? null, (m) => sessao.tem(m)) });
-    }
+    const abre = new Map(doSistema(TELAS.filter((t) => t.pode())).map((t) => [t.raiz, t.nome])), ve = (raiz: string): string | null => abre.get(raiz) ?? null;
+    if (ordem) return void (f.c = { t: 'diz', ...this.#motor.naoSei(texto, ve, (m) => sessao.tem(m)) });
+    const la = this.#motor.ondeVer(texto, ve);
+    if (la) return void (f.c = { t: 'diz', ...la });
     f.c = { t: 'diz', texto: 'Essa eu ainda não sei fazer. Diga com o que fazer, para quem e quando. Por exemplo:', sugere: this.sugestoes() };
   }
   /** O que esta pessoa pode pedir, com a lacuna no lugar do nome: exemplo com paciente de verdade, um toque distraído marca. */
@@ -389,6 +391,8 @@ class Conversa {
     if (!r) return false;
     this.#ultimaPergunta = texto;
     if (r === 'sem_acesso') f.c = { t: 'diz', texto: 'Seu acesso não inclui essa parte. A gerência pode mudar em Quem pode o quê.' };
+    // Não soube exatamente: diz isso, e a pergunta que sabe fica a um toque.
+    else if (r.sugere) f.c = { t: 'diz', texto: `${r.frase} ${r.sub}${r.sugere.length ? ' O que eu sei dizer é:' : ''}`, sugere: r.sugere };
     else {
       f.resposta = r;
       if (r.quem) this.pessoa = r.quem;
@@ -608,12 +612,24 @@ class Conversa {
     // Quem tem dois horários no dia recebe uma mensagem só.
     const um = [...new Map(v.toReversed().map((x) => [x.paciente.id, x])).values()].sort((a, b) => a.inicio.localeCompare(b.inicio));
     const quando = this.#motor.diaClaro(dia, sessao.hoje).toLowerCase();
-    if (!um.length) return void (f.c = { t: 'diz', texto: ja.size ? `Quem falta confirmar ${quando} já tem mensagem pronta em A mandar.` : `Ninguém falta confirmar ${quando}.` });
+    if (!um.length) return void (f.c = { t: 'diz', texto: ja.size ? `Quem falta confirmar ${quando} já tem mensagem pronta, nos Recados.` : `Ninguém falta confirmar ${quando}.` });
     f.lote = um.map((x) => {
       const h = hora(partes(x.inicio, sessao.fuso).min);
       return { id: x.id, quem: x.paciente, hora: h, texto: `Oi, ${primeiro(x.paciente.nome)}! Seu horário aqui na ${sessao.clinica?.nome ?? 'clínica'} é ${quando} às ${h}, com ${agenda.prof(x.profissional_id)?.nome ?? ''}. Pode confirmar?` };
     });
     f.c = { t: 'lote', dia, nomes: um.map((x) => x.paciente.nome), fim: 'aberto', prontas: 0 };
+  }
+  /** A agenda de um dia para outro: a lista inteira fica à vista, e nada muda antes do toque. */
+  async #mudaTodos(m: ReturnType<Motor['mudaTodos']> & object, f: Fala): Promise<void> {
+    const dizDia = (d: Dia): string => this.#motor.diaClaro(d, sessao.hoje).toLowerCase();
+    if (m.qual) return void this.#diz(f, `Não sei de quem é a agenda: "${m.qual}" não é o nome de uma só pessoa que atende aqui. Nada mudou. Diga o nome de quem atende.`);
+    if (!m.de || !m.para) return void this.#diz(f, `${!m.de ? 'De que dia eles saem' : 'Para que dia eles vão'}? Diga os dois, um dia de cada vez. Por exemplo: remarca todos de amanhã para segunda.`);
+    if (m.para < sessao.hoje || m.para === m.de) return void this.#diz(f, `Nada mudou: ${m.para === m.de ? 'os dois dias são o mesmo' : `${dizDia(m.para)} já passou`}.`);
+    f.etapa = 'Vendo onde cada pessoa cabe';
+    const { vao, nao } = await (await import('./remarca')).propoe({ ...m, de: m.de, para: m.para });
+    if (!vao.length) return void this.#diz(f, nao.length ? `Nada mudou: não há vaga ${dizDia(m.para)} para ${nao.join('; ')}.` : `Ninguém marcado ${dizDia(m.de)}${m.prof ? ` com ${agenda.prof(m.prof)?.curto ?? ''}` : ''}.`);
+    f.lote = vao;
+    f.c = { t: 'lote', dia: m.de, muda: m.para, nomes: vao.map((x) => x.quem.nome), ...(nao.length && { nao }), fim: 'aberto', prontas: 0 };
   }
   async vaiLote(f: Fala): Promise<void> {
     if (!f.lote || f.indo || f.c?.t !== 'lote') return;
@@ -622,10 +638,16 @@ class Conversa {
     const v = f.lote.filter((x) => !f.tira.includes(x.id));
     const nao: string[] = [];
     await avisos.quieto(async () => {
-      for (const x of v) await pede('POST', '/mensagens', { id: uuid7(), paciente_id: x.quem.id, texto: x.texto, assunto: 'confirmacao' }, { repete: true }).catch(() => nao.push(x.quem.nome));
+      for (const { muda, quem } of v) {
+        if (!muda) continue;
+        agenda.aplica(muda.c);
+        if (!(await agenda.move(muda.c.id, { inicio: muda.inicio, profissional_id: muda.c.profissional_id, sala_id: muda.c.sala_id }, true).catch(() => false))) nao.push(quem.nome);
+      }
+      if (f.c?.t === 'lote' && !f.c.muda) for (const x of v) await pede('POST', '/mensagens', { id: uuid7(), paciente_id: x.quem.id, texto: x.texto, assunto: 'confirmacao' }, { repete: true }).catch(() => nao.push(x.quem.nome));
     });
     f.indo = false;
-    if (nao.length) f.erro = `${nao.length === 1 ? `${nao[0]} pediu` : `${nao.join(', ')} pediram`} para não receber mensagem, ou a internet falhou. Ligue para confirmar.`;
+    if (nao.length && f.c.muda) f.erro = `${nao.join(', ')}: não deu para mudar, e continua${nao.length > 1 ? 'm' : ''} onde estava${nao.length > 1 ? 'm' : ''}. A hora pode ter sido ocupada agora.`;
+    else if (nao.length) f.erro = `${nao.length === 1 ? `${nao[0]} pediu` : `${nao.join(', ')} pediram`} para não receber mensagem, ou a internet falhou. Ligue para confirmar.`;
     if (nao.length < v.length) f.c = { ...f.c, fim: 'feito', prontas: v.length - nao.length, nomes: v.filter((x) => !nao.includes(x.quem.nome)).map((x) => x.quem.nome) };
     this.guarda();
   }
@@ -638,11 +660,11 @@ export function diz(c: Conteudo): string {
     case 'fala': case 'diz': return c.texto;
     case 'resposta': return c.frase;
     case 'pedido': return `${c.titulo}: ${c.campos.map((x) => x.v).join(', ')}`;
-    case 'lote': return `Confirmação para ${plural(c.nomes.length, pal.pessoa, pal.pessoas)}`;
+    case 'lote': return c.muda ? `Mudar ${plural(c.nomes.length, 'horário', 'horários')} de dia` : `Confirmação para ${plural(c.nomes.length, pal.pessoa, pal.pessoas)}`;
     default: return '';
   }
 }
-const TEMA: Record<string, string> = { entrou: 'Quanto entrou', saiu: 'Quanto saiu', deve: 'Quem está devendo', confirmar: 'Quem falta confirmar', faltou: 'Quem faltou', atendidos: 'Quantos foram atendidos', livre: 'Tem horário livre', esperando: 'Quem espera', acabando: 'O que está acabando no estoque', quem_vem: 'Quem vem' };
+const TEMA: Record<string, string> = { entrou: 'Quanto entrou', saiu: 'Quanto saiu', deve: 'Quem está devendo', confirmar: 'Quem falta confirmar', faltou: 'Quem faltou', atendidos: 'Quantos foram atendidos', livre: 'Tem horário livre', esperando: 'Quem espera', acabando: 'O que está acabando no estoque', quem_vem: 'Quem vem', proximo: 'Quem é o próximo paciente', repasse: 'Quanto de repasse' };
 function emPalavras(p: { tema: string; de: Dia; ate: Dia; quem?: string }): string {
   const d = p.de.split('-');
   return `${TEMA[p.tema] ?? ''} ${p.de === p.ate ? `${d[2]}/${d[1]}` : p.de.slice(0, 7) === sessao.hoje.slice(0, 7) ? 'neste mês' : 'mes passado'}${p.quem ? ` com ${p.quem}` : ''}?`;

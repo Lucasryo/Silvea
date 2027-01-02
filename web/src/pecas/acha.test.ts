@@ -36,6 +36,12 @@ test('o número de quem ligou vai para o telefone da ficha nova, e não para o n
   expect(separa('Ana 2')).toEqual({ nome: 'Ana 2', telefone: '', cpf: '' });
   expect(aoSair({ ...nova, texto: v, buscou: v }, false)).toEqual({ fala: 'Ninguém com esse número ainda.', botao: 'Criar a ficha', faz: 'cria' });
 });
+test('nome e telefone escritos juntos vão cada um para o seu campo, e "seu" e "dona" não são nome', () => {
+  expect(separa('Evaldo Guimarães, 11 98888-7777')).toEqual({ nome: 'Evaldo Guimarães', telefone: '11 98888-7777', cpf: '' });
+  expect(separa('seu Bruno Xavier')).toEqual({ nome: 'Bruno Xavier', telefone: '', cpf: '' });
+  expect(separa('Dona Nair (11) 98888-7777')).toEqual({ nome: 'Nair', telefone: '(11) 98888-7777', cpf: '' });
+  for (const nome of ['Donato Reis', 'Seulange Dias', 'Dona']) expect(separa(nome).nome).toBe(nome);
+});
 test('número pela metade não cria ficha', () => {
   expect(daParaCriar({ ...nova, texto: '9812', buscou: '9812' })).toBe(false);
   expect(aoSair({ ...nova, texto: '9812', buscou: '9812' }, false)?.botao).toBeUndefined();

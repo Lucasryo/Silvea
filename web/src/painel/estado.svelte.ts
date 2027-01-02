@@ -8,6 +8,7 @@ import { partes } from '../nucleo/tempo';
 
 export const CARA: Record<Decisao['tipo'], { tom: 'critico' | 'atencao' | 'cor' }> = {
   contrato: { tom: 'critico' },
+  registro: { tom: 'atencao' },
   espera: { tom: 'critico' },
   atraso: { tom: 'atencao' },
   passagem: { tom: 'cor' },
@@ -66,6 +67,8 @@ export function leva(d: Decisao): void {
       return rota.vai('/configuracoes');
     case 'internacao':
       return rota.vai('/internacao');
+    case 'equipe':
+      return rota.vai(id ? `/equipe/${id}` : '/equipe');
     case 'interno':
       return rota.vai('/interno/tarefas');
     case 'pacientes':

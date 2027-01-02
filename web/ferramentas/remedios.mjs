@@ -14,6 +14,8 @@ const TAMBEM = 'acido clavulanico,acido tranexamico,albendazol,benserazida,carbi
 /** Dois nomes que são um comprimido só. */
 const JUNTOS = ['amoxicilina+acido clavulanico', 'amoxicilina+clavulanato de potassio', 'sulfametoxazol+trimetoprima', 'levodopa+benserazida', 'levodopa+carbidopa', 'piperacilina+tazobactam', 'neomicina+bacitracina'];
 const DE_TODO_DIA = ['assert', 'calman', 'concerta', 'dual', 'exodus', 'patz'];
+/** Marcas de uso corrente que o registro dá como remédio comum e que a lista curta deixaria de fora. Só entra a que está em `marcas.tsv`. Pede leitura de profissional. */
+const DO_CONSULTORIO = 'abilify,addera,aerolin,akineton,aldactone,alenia,allegra,alois,amoxil,annita,anoro,apidra,aprovel,aradois,arcoxia,atacand,atenol,atrovent,avalox,avamys,avodart,bactrim,basaglar,benicar,benzetacil,berotec,brilinta,budecort,bup,buscopan,busonid,candicort,capoten,carbolitium,cataflam,celebra,cerazette,cialis,ciclo,cilodex,cipro,citalor,citoneurin,claritin,clavulin,clenil,clexane,clorana,colpotrofine,combigan,combiron,combodart,concerta,concor,cosopt,cozaar,crestor,cymbalta,daflon,daforin,depakene,depakote,depura,desalex,diane,diflucan,digesan,diovan,dipirona,diprospan,donaren,dorflex,dramin,ebix,efexor,eliquis,enterogermina,entresto,euthyrox,eutirox,exelon,ezetrol,fiasp,flagyl,flanax,floratil,foraseq,forxiga,frontal,galvus,glifage,gynera,haldol,higroton,humalog,humulin,imosec,isordil,januvia,jardiance,keflex,keppra,lacrifilm,lactulona,lamictal,lantus,lasix,levaquin,levemir,levoid,lexapro,lexotan,lipitor,lisador,loratamed,losec,luftal,lyrica,macrodantina,marevan,micardis,microvlar,mioflex,miosan,mirena,montelair,monuril,motilium,mounjaro,muvinlax,nasonex,natrilix,nebacetin,neurontin,nexium,nisulid,nizoral,noripurum,novacort,novalgina,novamox,novolin,novorapid,olcadil,omnic,otociriax,otosporin,ovestrion,ozempic,pantozol,plasil,plavix,polaramine,ponstan,postec,pradaxa,prebictal,pristiq,proctyl,profenid,prolopa,proscar,prozac,puran,qlaira,quadriderm,relvar,remeron,renitec,risperdal,ritalina,rivotril,rocefin,rybelsus,saxenda,secotex,selene,selozok,seretide,seroquel,sifrol,singulair,spiriva,stilnox,symbicort,synthroid,systane,tamiflu,tandrilax,tapazol,tegretol,tobradex,topamax,toragesic,toujeo,tramal,trayenta,trelegy,tresiba,trileptal,trofodermin,trulicity,tylenol,tylex,utrogestan,valium,valtrex,venaflon,venvanse,verutex,viagra,victoza,vigamox,voltaren,vonau,vytorin,wegovy,wellbutrin,xalatan,xarelto,xenical,xigduo,yasmin,yaz,zentel,zitromax,zocor,zoloft,zoltec,zovirax,zymar,zyprexa,zyrtec'.split(',');
 /** O que a planta traz depois do nome, em latim ou entre parênteses, ninguém escreve na receita. */
 const poda = (t) => t.replace(/\(.*$|\b(?:l|dc|mill|mart|ex|phil|forssk|spreng|aiton|roscoe)\b\.?.*$|\s-.*$|\sa$/g, '').trim();
 
@@ -34,9 +36,11 @@ export function nomes() {
     else if (partes[0]) so.add(partes[0]);
   }
   for (const m of daLista(le('servidor/crates/clinico/src/avisos.rs'), 'APELIDOS', /\("([^"]+)", ?&/g)) um.add(liso(m));
+  for (const m of daLista(le('servidor/crates/clinico/src/marcas.rs'), 'SEM_O_SAL', /"([^"]+)"/g)) { um.add(liso(m)); so.add(liso(m)); }
   for (const m of daLista(le('servidor/crates/clinico/src/cuidado.rs'), 'TAMBEM', /"([^"]+)"/g)) um.add(liso(m));
   for (const l of le('banco/catalogo/marcas.tsv').split('\n')) {
     const [marca, , tipo] = l.split('\t');
+    if (marca && DO_CONSULTORIO.includes(marca)) um.add(marca);
     if (tipo && tipo !== 'simples' && /^[a-z]{5,}$/.test(marca)) um.add(marca);
   }
   // Também são palavra de todo dia: "constante", "visual". Estas só valem com o tamanho escrito.

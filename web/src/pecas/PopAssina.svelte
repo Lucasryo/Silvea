@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { cienciaDe, seReescreve, tituloDe } from '../receita/avisa';
+  import { cienciaDe, faltaNoMotivo, seReescreve, tituloDe } from '../receita/avisa';
   import Icone from './Icone.svelte';
   import type { Origem } from './lugar';
   import Pin from './Pin.svelte';
@@ -48,13 +48,11 @@
   const { titulo, sub, acao = 'Assinar', nota, ok, itens = [], faltas, misturados = [], onsepara, ficha, semResposta = false, espera = false, avisos, fora, contada, oncontada, semLer, onler, vazia, de, onfecha, ontroca, onabre, onassina, onpronto }: Props = $props();
   let mantem = $state<Record<string, string>>({});
   let viu = $state<string[]>([]);
-  const MINIMO = 10;
-  const escrito = (id: string): number => mantem[id]?.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
   /** O que foi digitado de novo, por aviso e por pergunta. Diferente da receita, o PIN não abre. */
   let denovo = $state<Record<string, string>>({});
   const numero = (t = ''): number => Number(t.trim().replace(/\.(?=\d{3}\b)/g, '').replace(',', '.') || NaN);
   const repetiu = (a: { id: string; digita?: { pergunta: string; certo: number }[] }): boolean => a.digita!.every((x, n) => Math.abs(numero(denovo[`${a.id} ${n}`]) - x.certo) < 0.0001);
-  const pronto = $derived(!faltas.length && !misturados.length && !vazia && !espera && avisos.every((a) => (a.trava ? escrito(a.id) >= MINIMO : a.digita?.length ? repetiu(a) : viu.includes(a.id))));
+  const pronto = $derived(!faltas.length && !misturados.length && !vazia && !espera && avisos.every((a) => (a.trava ? !faltaNoMotivo(mantem[a.id]) : a.digita?.length ? repetiu(a) : viu.includes(a.id))));
   const vai = (fecha: () => void, f: (k: string) => void, k: string): void => {
     fecha();
     setTimeout(() => f(k), 150);
@@ -89,7 +87,7 @@
               <button class="bt solto todo" onclick={() => (mantem[a.id] = '')}>Manter e justificar</button>
             {:else}
               <label class="campo surge"><span>Por que manter?</span><textarea class="entrada" rows="2" maxlength="500" bind:value={mantem[a.id]} {@attach (n) => n.focus()}></textarea></label>
-              <p class="conta" aria-live="polite">{escrito(a.id) < MINIMO ? `Escreva ao menos ${MINIMO} letras. Fica registrado na folha.` : 'Fica registrado na folha com o seu nome.'}</p>
+              <p class="conta" aria-live="polite">{faltaNoMotivo(mantem[a.id]) || 'Fica registrado na folha com o seu nome.'}</p>
             {/if}
           {:else if a.digita?.length}
             {#each a.digita as x, n (x.pergunta)}
@@ -99,7 +97,7 @@
             {/each}
             <button class="bt todo" onclick={() => vai(fecha, onabre, a.chave)}>Reescrever</button>
           {:else}
-            {#if a.geral && oncontada && !/^(?:nao_|citado)/.test(a.id)}<button class="bt todo" onclick={() => vai(fecha, () => oncontada(), '')}>Registrar na ficha</button>{/if}
+            {#if a.geral && oncontada && !/^nao_/.test(a.id)}<button class="bt todo" onclick={() => vai(fecha, () => oncontada(), '')}>Registrar na ficha</button>{/if}
             {#if a.id.startsWith('dois_no_nome:') && onsepara}<button class="bt todo" onclick={() => onsepara(a.chave)}>Separar em dois itens</button>{/if}
             {#if a.id.startsWith('nao_bate:')}<button class="bt todo" onclick={() => vai(fecha, onabre, a.chave)}>Reescrever</button>{/if}
             <label class="ciente"><input type="checkbox" checked={viu.includes(a.id)} onchange={(e) => (viu = e.currentTarget.checked ? [...viu, a.id] : viu.filter((x) => x !== a.id))} />{cienciaDe(a)}</label>

@@ -59,7 +59,7 @@
 
     <section><h3 class="linha"><span class="cresce">Quem da Silvea está dentro</span>{#if v.sessoes.length > 1}<button class="bt solto" onclick={(e) => (pop = { q: 'outras', de: origemDe(e) })}>Sair de todos os outros lugares</button>{/if}</h3>
       <Tabela nome="Sessões abertas">
-        {#snippet alto()}<th>Pessoa</th><th>Aparelho</th><th class="larga">Rede</th><th class="larga">Entrou</th><th>Vista</th><th><span class="so-leitor">Ação</span></th>{/snippet}
+        {#snippet alto()}<th>Pessoa</th><th>Aparelho</th><th class="larga">Rede</th><th class="larga">Desde</th><th>Vista</th><th><span class="so-leitor">Ação</span></th>{/snippet}
         {#snippet linhas()}{#each v!.sessoes as s (s.id)}<tr data-id={s.id}><td class="um"><b>{s.quem}</b> <small>{PAPEIS[s.papel].t}</small></td><td class="tres">{s.aparelho ?? 'Não disse'}</td><td class="larga">{s.origem ?? ''}</td><td class="larga">{quando(s.criada_em)}</td><td class="quatro apagado">{s.esta ? 'É esta' : ha(s.vista_em)}</td><td class="acao">{#if !s.esta && (eu.papel === 'dono' || s.quem === eu.nome)}<button class="bt solto" onclick={(e) => (pop = { q: s, de: origemDe(e) })}>Encerrar</button>{/if}</td></tr>{/each}{/snippet}
       </Tabela></section>
 

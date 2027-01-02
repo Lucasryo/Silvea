@@ -13,7 +13,7 @@
   import { Chega, doCampo, doSolto } from './chega.svelte';
   import GotaLe from './GotaLe.svelte';
   import Parecidas from './Parecidas.svelte';
-  import { comAndamento, conta, dizFalta, duvidas, faltaDizer, outrasDe, entram, foi, GUIAS, mil, nivel, nomeDoArquivo, parece, quantas, resumo, trabalhando, vaoEntrar, type Andamento, type Curta, type Ditas, type Etapa, type Mudanca, type Parte } from './mudanca';
+  import { caladas, comAndamento, conta, dizFalta, duvidas, faltaDizer, outrasDe, entram, foi, GUIAS, mil, nivel, nomeDoArquivo, parece, quantas, resumo, trabalhando, vaoEntrar, type Andamento, type Curta, type Ditas, type Etapa, type Mudanca, type Parte } from './mudanca';
 
   /**
    * A mudança de um sistema para o outro. A pessoa solta o que tem, a gota lê, e a clínica dela vai se montando ao lado.
@@ -48,6 +48,8 @@
   const ds = $derived(m ? duvidas(m) : []);
   let ditas = $state.raw<Ditas>({ todas: null, uma: {} });
   const falta = $derived(faltaDizer(m?.parecidas, ditas));
+  /** Colunas sem resposta: entram guardadas, e só quem vê prontuário lê. */
+  const guardadas = $derived(m?.partes.reduce((n, p) => n + caladas(p), 0) ?? 0);
   const novas = $derived(m?.partes.reduce((n, p) => n + vaoEntrar(p), 0) ?? 0);
   const vem = $derived(m ? resumo(m.partes.map((p) => ({ tipo: p.tipo, n: conta(p, 'nova') }))) : []);
   const completa = $derived(m?.partes.reduce((n, p) => n + conta(p, 'completa'), 0) ?? 0);
@@ -227,7 +229,7 @@
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 
       {#if m.situacao === 'conferida' && !mandando}
-        <footer class="surge"><p class="cresce"><b>{falta ? 'Falta dizer quem é a mesma pessoa.' : 'Nada entrou ainda.'}</b> {dizFalta(fica)}{fica ? ', com o motivo escrito' : ''}.</p><button class="bt solto" onclick={(e) => (pop = { q: 'larga', de: origemDe(e) })}>Desistir</button><button class="bt" disabled={indo} onclick={() => campo?.click()}>Juntar mais arquivos</button><button class="bt tinta" disabled={indo || !novas || falta} onclick={() => tenta(age('confirmar', outrasDe(m?.parecidas, ditas)))}>{ds.length ? 'Trazer assim mesmo' : 'Trazer tudo'}</button></footer>
+        <footer class="surge"><p class="cresce"><b>{falta ? 'Falta dizer quem é a mesma pessoa.' : 'Nada entrou ainda.'}</b> {dizFalta(fica)}{fica ? ', com o motivo escrito' : ''}.{guardadas ? ` ${guardadas === 1 ? 'A coluna que não reconheci fica guardada' : `As ${guardadas} colunas que não reconheci ficam guardadas`}, só para quem vê prontuário.` : ''}{m.sem_dono.fechados ? ` ${plural(m.sem_dono.fechados, 'nome de quem atende ou de serviço só abre', 'nomes de quem atende ou de serviço só abrem')} para quem vê prontuário.` : ''}</p><button class="bt solto" onclick={(e) => (pop = { q: 'larga', de: origemDe(e) })}>Desistir</button><button class="bt" disabled={indo} onclick={() => campo?.click()}>Juntar mais arquivos</button><button class="bt tinta" disabled={indo || !novas || falta} onclick={() => tenta(age('confirmar', { ...outrasDe(m?.parecidas, ditas), guardar: guardadas > 0 }))}>{ds.length ? 'Trazer assim mesmo' : 'Trazer tudo'}</button></footer>
       {:else if m.situacao === 'pronta'}
         <footer class="surge"><p class="cresce">Saiu um arquivo mais novo de lá? Mande de novo: só entra o que mudou.</p><button class="bt solto critico" onclick={(e) => (pop = { q: 'volta', de: origemDe(e) })}>Desfazer a mudança</button><button class="bt" onclick={() => rota.vai('/importar/mudanca?nova')}>Trazer mais</button>{#if volta}<a class="bt tinta" href="/comecar" {@attach liga}>Seguir os primeiros passos</a>{:else}<a class="bt tinta" href="/pacientes" {@attach liga}>Ver a clínica</a>{/if}</footer>
       {:else if m.situacao === 'chegando' && !vazia && !mandando}<button class="bt solto" onclick={(e) => (pop = { q: 'larga', de: origemDe(e) })}>Desistir e apagar o que chegou</button>{/if}

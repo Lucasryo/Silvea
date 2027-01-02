@@ -88,10 +88,26 @@
   const salaFinal = $derived(sala !== undefined ? sala : agenda.salas.some((s) => s.id === fixa) ? fixa : null);
 
   $effect(() => void (agenda.leu(dia) || agenda.traz(dia)));
+  const faixas = $derived(agenda.leu(dia) ? livresDe(prof, dia, salaFinal, aparelho || null, este) : null);
   /** As horas livres do dia, ou nada enquanto a semana não chega. */
-  const livres = $derived(agenda.leu(dia) ? opcoes({ livres: livresDe(prof, dia, salaFinal, aparelho || null) }, dur, dia < sessao.hoje ? 1440 : dia === sessao.hoje ? sessao.minuto : 0) : null);
+  const livres = $derived(faixas && opcoes({ livres: faixas }, dur, dia < sessao.hoje ? 1440 : dia === sessao.hoje ? sessao.minuto : 0));
   const abre = $derived(Math.max(agenda.abertas(prof, dia)[0]?.de ?? 480, dia === sessao.hoje ? Math.min(1425, Math.ceil(sessao.minuto / 15) * 15) : 0));
-  const min = $derived(quer ?? livres?.[0] ?? abre);
+  /** A hora que a janela propôs fica até a pessoa mudar o dia, quem atende, o serviço ou a sala: a agenda que mexe por baixo não troca o que ela está lendo. */
+  const pedida = $derived([prof, dia, salaFinal, aparelho, dur].join());
+  let proposta = $state.raw<{ de: string; min: number } | null>(null);
+  $effect.pre(() => {
+    if (!espera && livres?.length && untrack(() => proposta?.de) !== pedida) proposta = { de: pedida, min: livres[0]! };
+  });
+  const firme = $derived(proposta?.de === pedida ? proposta.min : null);
+  const min = $derived(quer ?? firme ?? livres?.[0] ?? abre);
+  /** A hora na tela estava livre e deixou de estar: a pessoa fica sabendo e decide. */
+  let vista = $state.raw<{ de: string; min: number } | null>(null);
+  const cabe = $derived(faixas?.some((f) => f.de <= min && min + dur <= f.ate));
+  $effect.pre(() => {
+    if (!espera && cabe) vista = { de: pedida, min };
+  });
+  const tomada = $derived(!espera && cabe === false && vista?.de === pedida && vista.min === min);
+  const outraHora = $derived(tomada ? (livres?.find((m) => m > min) ?? livres?.at(-1)) : undefined);
   const CABEM_HORAS = 8;
   let todas = $state(false);
   const pilulas = $derived(todas || !livres || livres.length <= CABEM_HORAS + 1 ? (livres ?? []) : livres.slice(0, CABEM_HORAS));
@@ -101,7 +117,7 @@
   let pulou = $state('');
   $effect(() => {
     proxima = null;
-    if (espera || !livres || livres.length || quer !== null) return;
+    if (espera || !livres || livres.length || quer !== null || firme !== null) return;
     const q = busca({ profissional_id: prof, tipo_id: tipo || undefined, duracao_min: dur, de: dia < sessao.hoje ? sessao.hoje : dia, dias: 42 });
     let vale = true;
     le<Lista<Vaga>>(`/agenda/vagas${q}`).then(({ itens }) => {
@@ -127,7 +143,9 @@
 
   /** Quem já está neste lugar: o encaixe se mostra antes de alguém tentar marcar por cima. */
   const choca = $derived(serie || espera ? undefined : agenda.doDia(dia).find((c) => c.profissional_id === prof && c.situacao !== 'faltou' && c.versao > 0 && Date.parse(c.inicio) < Date.parse(instante(dia, min, sessao.fuso)) + dur * 60_000 && Date.parse(c.fim) > Date.parse(instante(dia, min, sessao.fuso))));
-  const cheio = $derived(Boolean(ocupado || choca));
+  /** Alguém entrou nela com a janela aberta. Fechada na agenda é outro aviso. */
+  const ocupou = $derived(tomada && !fechado && !serie);
+  const cheio = $derived(!ocupou && Boolean(ocupado || choca));
   const mostra = $derived(sessao.tem('encaixe_certo'));
   let conta = $state<Conta>({ pode: true, acima: false });
 
@@ -240,6 +258,7 @@
     }
     if (!tipo) return void (faltou = true);
     if (horaRuim) return void (erro = 'Confira a hora do começo.');
+    if (ocupou) return;
     const pagador = paga(pagaQuer, ficha);
     if (serie) {
       indo = true;
@@ -257,7 +276,10 @@
     erro = x.message;
     ocupado = x.codigo === 'horario_ocupado' || x.codigo === 'sala_ocupada';
     // Quem chegou antes já está na agenda, e a primeira livre andou sozinha: a janela fica na hora que ela tentou, e a pessoa decide.
-    if (ocupado) quer ??= era;
+    if (ocupado) {
+      quer ??= era;
+      vista = null;
+    }
   }
 </script>
 
@@ -308,7 +330,13 @@
           {#if agenda.equipamentos.length}<div class="campo tudo"><span>Aparelho</span><select class="entrada" aria-label="Aparelho" bind:value={aparelho} onchange={mexe}><option value="">Nenhum</option>{#each agenda.equipamentos as x (x.id)}<option value={x.id}>{x.nome}</option>{/each}</select></div>{/if}
         </div>{/if}
         {#if sessao.eu?.convenios && pagaQuer === undefined && tipo}{#await import('../convenios/Aviso.svelte') then { default: AvisoConvenio }}<AvisoConvenio paciente={paciente?.id} {tipo} {dia} />{/await}{/if}
-        {#if cheio}
+        {#if ocupou}
+          <div class="cheio linha quebra surge" role="alert">
+            <p class="cresce"><b>{hora(min)} acabou de ser ocupada{choca ? ` por ${choca.paciente.nome}` : ''}.</b> {outraHora === undefined ? `Não há outra hora livre ${diaFalado(dia, sessao.hoje)}.` : 'Nada foi marcado.'}</p>
+            {#if outraHora !== undefined}<button type="button" class="bt" onclick={() => poeHora(outraHora)}>Usar {hora(outraHora)}</button>{/if}
+            <button type="button" class="bt solto" onclick={() => { quer = min; vista = null; }}>Ficar às {hora(min)}</button>
+          </div>
+        {:else if cheio}
           <p class="cheio"><b>{choca ? `${choca.paciente.nome} está neste horário` : 'Este horário já está ocupado'}</b>{choca ? `, até ${horaDe(choca.fim, sessao.fuso)}` : ''}.{mostra && !conta.pode ? '' : ' Dá para entrar como encaixe.'}</p>
           {#if mostra && tipo}{#await import('./Encaixe.svelte') then { default: Encaixe }}<Encaixe {prof} {tipo} {dur} {dia} {min} onmin={poeHora} onconta={(c) => (conta = c)} />{/await}{/if}
         {/if}
@@ -329,6 +357,8 @@
           <button class="bt tinta todo" form="marcar" data-mao-fim disabled={indo || serie.lendo || serie.presas > 0 || serie.inicios.length < 2}>{serie.presas ? (serie.presas === 1 ? 'Falta escolher uma data' : `Faltam ${serie.presas} datas`) : `Marcar ${serie.inicios.length} horários`}</button>
         {:else if fechado}
           <button class="bt tinta todo" form="marcar" disabled>Horário fechado</button>
+        {:else if ocupou}
+          <button class="bt tinta todo" form="marcar" disabled>Escolha a hora</button>
         {:else if cheio}
           <button type="submit" class="bt tinta todo" form="marcar" data-mao-fim disabled={indo || (mostra && !conta.pode)} onclick={() => (encaixe = true)}>{fora ? 'Encaixar mesmo assim' : `Encaixar às ${hora(min)}`}</button>
         {:else}

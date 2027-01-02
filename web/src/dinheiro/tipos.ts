@@ -111,7 +111,8 @@ export interface Lancamento {
 export interface SomasCaixa { entrou: Centavos; saiu: Centavos; a_entrar: Centavos; a_sair: Centavos; taxas: Centavos }
 
 export interface SemRegra { id: Id; dia: Dia; paciente: string | null; procedimento_id: Id; procedimento: string | null; convenio_id: Id | null; valor: Centavos }
-export interface Ajuste { id: Id; valor: Centavos; motivo: string; por: string | null; em: Instante }
+/** `sozinho` nasceu de um pagamento que mudou, ou do saldo do mês de antes, e não de alguém. */
+export interface Ajuste { id: Id; valor: Centavos; motivo: string; por: string | null; em: Instante; sozinho?: boolean }
 export interface Repasse {
   profissional: Curto;
   produzido: Centavos;

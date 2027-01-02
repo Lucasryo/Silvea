@@ -5,7 +5,7 @@ export const PALAVRAS: Record<string, string> = {
   atendimento: 'consulta evolucao prontuario triagem sinais vitais pressao peso',
   pacientes: 'ficha cadastro prontuario alergia pacientes animais tutor',
   contatos: 'leads funil comercial campanha origem interessados novos',
-  interno: 'equipe tarefas passagem mural avisos',
+  interno: 'equipe tarefas passagem turno mural avisos',
   plano: 'dieta cardapio nutricao receita cozinha modelo alimento',
   grupos: 'academia crossfit box turma alunos equipe',
   empresas: 'restaurante industria cozinha visita tecnica vigilancia responsavel pendencia',

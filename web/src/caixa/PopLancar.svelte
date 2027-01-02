@@ -33,7 +33,7 @@
   let vence = $state<Dia>(ja?.vence ?? (dia < sessao.hoje ? sessao.hoje : dia));
   let parcelas = $state(ja?.parcelas ?? 1);
   /** Parcelada divide o valor. Todo mês repete o mesmo: aluguel, luz, sistema. */
-  let vezes = $state<'uma' | 'parcelas' | 'mes'>((ja?.parcelas ?? 1) > 1 ? 'parcelas' : 'uma');
+  let vezes = $state<'uma' | 'parcelas' | 'mes'>(ja?.mensal ? 'mes' : (ja?.parcelas ?? 1) > 1 ? 'parcelas' : 'uma');
   const mensal = $derived(vezes === 'mes');
   function muda(v: 'uma' | 'parcelas' | 'mes'): void {
     vezes = v;

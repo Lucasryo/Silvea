@@ -24,7 +24,7 @@ describe('dose de remédio com a pessoa dita', () => {
   });
   it('ninguém perguntou de alergia: isso também é dito', async () => {
     dela = ficha({});
-    expect((await dose('nair')).sub).toMatch(/^Ninguém perguntou de alergia ainda\./);
+    expect((await dose('nair')).sub).toMatch(/^Ninguém perguntou de alergia\./);
   });
   it('sem pessoa nenhuma, só o catálogo e a bula', async () => {
     expect(await dose('')).toMatchObject({ cuidado: false, frase: 'A dose de Amoxicilina quem define é você.' });

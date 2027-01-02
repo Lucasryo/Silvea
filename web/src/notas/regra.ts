@@ -1,5 +1,6 @@
 import { cep, cnpj } from '../cadastro/campos';
 import { cpf } from '../pacientes/diz';
+import { plural } from '../nucleo/texto';
 import type { Dia, Id } from '../nucleo/tipos';
 import { cpfCerto } from '../recibos/regra';
 import type { Classe, Config, Falta, Nota, Onde, PorFazer, Respostas, Situacao, Tomador } from './tipos';
@@ -86,3 +87,6 @@ export const ONDE: Record<Onde, string> = { clinica: 'Na clínica', fora: 'Fora 
 export const desdeQuando = (c: Pick<Config, 'simples' | 'ibscbs_regular'>, d: Respostas['ibscbs']): Dia => (c.simples === 'nao' || (c.simples === 'me_epp' && c.ibscbs_regular) ? d.regular : d.simples);
 export const classeDe = (r: Pick<Respostas, 'servicos'> | null, servico: string | undefined, nbs: string | null | undefined, classe: string | null | undefined): Classe | undefined =>
   r?.servicos.find((s) => s.codigo === servico)?.classes.find((c) => c.nbs === nbs && c.classe === classe);
+
+/** O dinheiro que entrou no CPF de quem atendeu não pede nota. */
+export const dizNoCpf = (n: number): string => `${plural(n, 'pagamento entrou', 'pagamentos entraram')} no CPF de quem atendeu, e ${n === 1 ? 'o papel dele' : 'o papel deles'} é o recibo.`;

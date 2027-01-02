@@ -6,7 +6,7 @@
   import { comeca } from './atendimento/comeca.svelte';
   import { segueAgenda } from './agenda/segue.svelte';
   import { vagas } from './agenda/vagas.svelte';
-  import { fica } from './nucleo/fica';
+  import { Espera, fica } from './nucleo/fica';
   import { avisos } from './nucleo/avisos.svelte';
   import { liga, rota } from './nucleo/rota.svelte';
   import { ajuda } from './nucleo/ajuda.svelte';
@@ -59,9 +59,12 @@
   /** As telas que este aparelho já tem, e as partes da consulta que já abriram nela. */
   const vistas = new Set<string>();
   $effect(() => void (navigator.onLine && vistas.add(rota.caminho)));
+  const espera = new Espera();
+  $effect(() => espera.andou(rota.caminho));
   $effect(() => rota.guarda((para, vai) => {
     const de = rota.caminho;
     if (!fica({ de, para, naRede: navigator.onLine, visto: (x) => vistas.has(x) })) return false;
+    espera.pede(de, vai);
     avisos.ruim(de.startsWith('/atendimento/') ? 'Sem internet. O seu texto continua aqui: a outra parte abre quando ela voltar.' : 'Sem internet. Esta tela abre quando ela voltar.', vai, 'Ir assim mesmo');
     return true;
   }));
@@ -176,7 +179,7 @@
   }
 </script>
 
-<svelte:window onkeydown={tecla} />
+<svelte:window onkeydown={tecla} oninput={() => espera.escreveu()} ononline={() => espera.voltou(rota.caminho, (vai) => avisos.mostra('A internet voltou. A tela que você pediu já abre.', vai, 'Abrir'))} />
 <a class="pula" href="#tela">Pular para a tela</a>
 <div class="moldura">
   <Lateral {lugares} {assistente} {atual} {eu} {clinica} {acoes} {conta} onperfil={(e) => abre('perfil', e)} />

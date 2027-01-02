@@ -2,9 +2,13 @@
 export const dizPrazo = (dias: number): string => (dias < 0 ? 'terminou' : dias === 0 ? 'termina hoje' : `termina em ${plural(dias, 'dia', 'dias')}`);
 export const semAcento = (t: string): string => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-const TITULO = /^(dra?\.|enf\.|prof\.|profa\.)\s+/i;
-/** `Dra. Marina Falcão` vira `Marina`. */
-export const primeiro = (nome: string): string => nome.replace(TITULO, '').split(' ')[0] ?? nome;
+/** Com ou sem o ponto: quem se cadastra escreve "dr otavio". */
+const TITULO = /^\s*(dra?|doutora?|enf|profa?)\.?\s+(?=\S)/i;
+/** `Dra. Marina Falcão` vira `Marina`, e `dr otavio` vira `Otavio`. */
+export const primeiro = (nome: string): string => {
+  const n = nome.replace(TITULO, '').trim().split(/\s+/)[0]!;
+  return n.charAt(0).toUpperCase() + n.slice(1);
+};
 /** Só letra ou número conta: "Maria (mãe)" é `MM`, e o desenho antes do nome, que vem da agenda do celular, fica de fora. */
 export function iniciais(nome: string): string {
   const p = nome.replace(TITULO, '').split(/\s+/).flatMap((x) => /[\p{L}\p{N}]/u.exec(x)?.[0] ?? []);

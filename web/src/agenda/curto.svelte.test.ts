@@ -135,6 +135,61 @@ describe('Marcar sem a hora dita', () => {
   });
 });
 
+describe('a hora que outra pessoa pegou com a janela aberta', () => {
+  const dia = '2027-01-06';
+  const pega = (min: number, dura = 45): void => {
+    agenda.comps.set('dela', { id: 'dela', paciente: { id: 'rui', nome: 'Rui' }, profissional_id: 'marina', sala_id: 's1', tipo_id: 'consulta', inicio: instante(dia, min, sessao.fuso), fim: instante(dia, min + dura, sessao.fuso), situacao: 'marcado', versao: 1 } as never);
+    flushSync();
+  };
+  const manda = (): boolean => document.querySelector<HTMLFormElement>('#marcar')!.dispatchEvent(new SubmitEvent('submit', { cancelable: true, bubbles: true }));
+  beforeEach(() => {
+    vi.spyOn(agenda, 'leu').mockReturnValue(true);
+    vi.spyOn(agenda, 'abertas').mockReturnValue([{ de: 480, ate: 720 }]);
+  });
+  afterEach(() => void agenda.comps.delete('dela'));
+  for (const [como, min] of [['proposta pela janela', undefined], ['tocada na agenda', 480]] as const)
+    it(`${como}: a hora não muda calada, a janela avisa e a próxima está a um toque`, async () => {
+      await abre({ min: min as never, dia, paciente: { id: 'joao', nome: 'João Pereira' }, tipo_id: 'consulta' });
+      await vi.waitFor(() => { flushSync(); expect(botao('Marcar às 08:00')).toBeTruthy(); });
+      pega(480);
+      expect(texto()).toContain('08:00 acabou de ser ocupada');
+      expect(texto()).not.toContain('Marcar às 08:45');
+      manda();
+      expect(marca).not.toHaveBeenCalled();
+      botao('Usar 08:45').click();
+      flushSync();
+      expect(texto()).not.toContain('acabou de ser ocupada');
+      manda();
+      await vi.waitFor(() => expect(marca).toHaveBeenCalledOnce());
+      expect(marca.mock.calls[0]![0]).toMatchObject({ inicio: instante(dia, 525, sessao.fuso), encaixe: false });
+    });
+  it('ficar nela é escolha: vira encaixe só depois do toque', async () => {
+    await abre({ min: undefined as never, dia, paciente: { id: 'joao', nome: 'João Pereira' }, tipo_id: 'consulta' });
+    await vi.waitFor(() => { flushSync(); expect(botao('Marcar às 08:00')).toBeTruthy(); });
+    pega(480);
+    botao('Ficar às 08:00').click();
+    flushSync();
+    expect(botao('Encaixar às 08:00')).toBeTruthy();
+  });
+  it('o dia encheu: não pula para outro dia sozinha', async () => {
+    await abre({ min: undefined as never, dia, paciente: { id: 'joao', nome: 'João Pereira' }, tipo_id: 'consulta' });
+    await vi.waitFor(() => { flushSync(); expect(botao('Marcar às 08:00')).toBeTruthy(); });
+    pega(480, 240);
+    await new Promise((r) => setTimeout(r, 20));
+    flushSync();
+    expect(document.querySelector<HTMLInputElement>('input[type="date"]')!.value).toBe(dia);
+    expect(texto()).toContain('08:00 acabou de ser ocupada');
+  });
+  it('trocar o serviço propõe de novo', async () => {
+    await abre({ min: undefined as never, dia, paciente: { id: 'joao', nome: 'João Pereira' }, tipo_id: 'consulta' });
+    await vi.waitFor(() => { flushSync(); expect(botao('Marcar às 08:00')).toBeTruthy(); });
+    pega(480);
+    botao('Retorno').click();
+    flushSync();
+    expect(botao('Marcar às 08:45')).toBeTruthy();
+  });
+});
+
 describe('quem acabou de entrar', () => {
   it('é sugerido, entra num toque, e deixa de ser sugerido depois de marcado', async () => {
     recente.poe({ id: 'joao', nome: 'João Pereira' });

@@ -62,33 +62,63 @@ describe('o que o servidor lê a mais no texto', () => {
     await x.le(() => t, async () => void foram.push('salvou'));
     return x;
   };
-  const nada = { citados: [], alergias: [], respondidas: [] };
+  const nada = { alergias: [], respondidas: [] }, sei = (nome: string, trecho: string): object => ({ trecho, porque: 'nao_sei', itens: [{ nome, como: '', trecho }] });
   afterEach(() => {
     foram.length = 0;
     vi.unstubAllGlobals();
   });
 
   it('a marca que a tela não conhece aparece, e sobe o texto antes de perguntar', async () => {
-    const x = await abre('Olho seco. Vou passar lacrifilm.', { ...nada, citados: [{ nome: 'Lacrifilm', trecho: 'Vou passar lacrifilm' }] });
-    expect(foram).toEqual(['salvou', 'GET /atendimentos/a1/relido']);
-    expect(x.ficou([])).toEqual([{ nome: 'Lacrifilm', trecho: 'Vou passar lacrifilm', como: '', entendi: true }]);
+    const x = await abre('Olho seco. Vou passar lacrifilm.', { ...nada, faltam: [sei('Lacrifilm', 'Vou passar lacrifilm')] });
+    expect(foram).toEqual(['salvou', 'GET /atendimentos/a1/relido', 'GET /atendimentos/a1/trechos']);
+    expect(x.ficou([])).toMatchObject([{ nome: 'Lacrifilm', trecho: 'Vou passar lacrifilm', como: '', entendi: true }]);
     expect(x.ficou(['Lacrifilm 15 mL'])).toEqual([]);
-    expect([x.cobre({ id: 'citado:lacrifilm' }), x.cobre({ id: 'citado:dipirona,lacrifilm' }), x.cobre({ id: 'dose:1' })]).toEqual([true, false, false]);
   });
   it('duas marcas na mesma frase são uma linha, que fica até a segunda', async () => {
     const trecho = 'Vou passar lacrifilm e lacrilube';
-    const x = await abre(`${trecho}.`, { ...nada, citados: [{ nome: 'Lacrifilm', trecho }, { nome: 'Lacrilube', trecho }] }, 'a3');
+    const x = await abre(`${trecho}.`, { ...nada, faltam: [sei('Lacrifilm', trecho), sei('Lacrilube', trecho)] }, 'a3');
     expect(x.ficou([]).map((y) => y.nome)).toEqual(['Lacrifilm']);
     expect(x.ficou(['Lacrifilm']).map((y) => y.nome)).toEqual(['Lacrilube']);
     expect(x.ficou(['Lacrifilm', 'Lacrilube'])).toEqual([]);
   });
   it('o que a tela já leu não aparece duas vezes', async () => {
     const t = 'Receito losartana 50 mg 1 comprimido por dia.';
-    const x = await abre(t, { ...nada, citados: [{ nome: 'Losartana', trecho: 'Receito losartana 50 mg' }] }, 'a2');
+    const x = await abre(t, { ...nada, faltam: [sei('losartana 50 mg', 'Receito losartana 50 mg 1 comprimido por dia')] }, 'a2');
     expect(x.ficou([])).toHaveLength(1);
-    expect(x.citou(x.ficou([])[0]!)).toBe(true);
     for (const y of x.ficou([])) deixaFora('a2', y);
     expect(x.ficou([])).toEqual([]);
+  });
+  it('"Não é para a receita" fica na consulta, e a tela não pergunta mais', async () => {
+    const t = 'Prescrevo Zarbinol 20 mg 1 cp à noite.', x = await abre(t, { ...nada, faltam: [{ trecho: 'Prescrevo Zarbinol 20 mg 1 cp à noite', porque: 'nao_sei', itens: [] }] }, 'a5');
+    expect(x.ficou([])).toMatchObject([{ nome: 'Zarbinol 20 mg', entendi: true }]);
+    relido = { ...nada, faltam: [] };
+    await x.naoVai(x.ficou([]));
+    expect(foram).toContain('POST /atendimentos/a5/trechos {"trechos":["Prescrevo Zarbinol 20 mg 1 cp à noite"]}');
+    expect(x.ficou([])).toEqual([]);
+    // Desfeita a resposta, o servidor volta a perguntar, e a tela também.
+    relido = { ...nada, faltam: [{ trecho: 'Prescrevo Zarbinol 20 mg 1 cp à noite', porque: 'nao_sei', itens: [] }] };
+    await x.rele();
+    expect(x.ficou([])).toHaveLength(1);
+  });
+  it('a correção responde-se com a leitura escolhida, e não com o papel que ainda leva o "digo"', async () => {
+    const x = await abre('Prescrevo dipirona 1 g por 5 dias, digo, 7 dias.', null, 'a6'), [q] = x.ficou([]);
+    expect([q?.porque, q?.leituras?.length]).toEqual(['corrige', 2]);
+    expect(x.ficou([{ nome: 'Dipirona 1 g', trecho: q!.frase, frase: 'por 5 dias, digo, 7 dias' }])).toHaveLength(1);
+    expect(x.ficou([{ nome: 'Dipirona 1 g', trecho: q!.frase, frase: 'por 7 dias' }])).toEqual([]);
+  });
+  it('o que já usa não pergunta e não some: aparece com o motivo, e entra num toque', async () => {
+    const x = await abre('Em uso de losartana 50 mg. Prescrevo dipirona 1 g se dor.', null, 'a7');
+    expect(x.fora([])).toMatchObject([{ diz: 'já usa', itens: [{ nome: 'losartana 50 mg' }] }]);
+    expect(x.fora([{ nome: 'Losartana 50 mg', trecho: x.fora([])[0]!.trecho }])).toEqual([]);
+  });
+  it('a frase colada ao remédio vai com ele, ou aparece fora: nunca some', async () => {
+    const d = new DoTexto('p', 'e');
+    await d.le(() => 'Receito levonorgestrel 1 cp por dia. Início no primeiro dia da menstruação. Proibido fumar. Retorno em 30 dias.');
+    expect(d.agora('levonorgestrel')?.como).toBe('1 cp por dia. Início no primeiro dia da menstruação');
+    expect(d.ficou([{ nome: 'Levonorgestrel', trecho: d.agora('levonorgestrel')!.trecho }])).toEqual([]);
+    const f = d.fora([]);
+    expect(f).toEqual([{ trecho: 'Proibido fumar', diz: 'não entrou', itens: [] }]);
+    expect(d.fora([{ nome: 'Proibido fumar', trecho: 'Proibido fumar' }])).toEqual([]);
   });
   it('a alergia respondida em outro aparelho não volta, e a frase nova volta', async () => {
     const t = 'Mãe refere alergia a penicilina.';

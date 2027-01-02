@@ -3,10 +3,12 @@ import { le, pede } from '../nucleo/api';
 import { semAcento } from '../nucleo/texto';
 import type { Id } from '../nucleo/tipos';
 import type { Agora } from './frase';
-import { achouMais, ditoEm, ficouDeFora, mesmoNome, type Ficou } from './ficou';
+import { deFora, deixaFora, ficouDeFora, mesmoNome, volta, type DeFora, type Ficou, type NaReceita, type Trechos } from './ficou';
 
 /** O que o servidor leu no texto salvo, com a lista inteira de marcas. `respondidas`: as alergias que alguém já disse que não são desta pessoa. */
-interface Relido { citados: { nome: string; trecho: string }[]; alergias: string[]; respondidas: string[]; soltos: Solto[] }
+interface Relido { trocados: Trocado[]; alergias: string[]; respondidas: string[]; soltos: Solto[] }
+/** O remédio do texto que não saiu em receita porque a pessoa tem alergia a ele: a Silvea propõe a linha, e quem escreve é a pessoa. */
+export interface Trocado { nome: string; trecho: string; linha: string }
 /** O item de uma receita desta consulta cuja frase mudou. `era`: o que a receita leva. */
 export interface Solto { receita: Id; situacao: 'rascunho' | 'assinada'; item: number; nome: string; era: string }
 const pedacos = (t: string): string => semAcento(t).split(/[^a-z0-9]+/).filter(Boolean).join('-');
@@ -22,6 +24,7 @@ export class DoTexto {
   estado = $state<'lendo' | 'pronto' | 'falhou'>('pronto');
   #m = $state.raw<typeof import('../atendimento/le') | null>(null);
   #servidor = $state.raw<Relido | null>(null);
+  #trechos = $state.raw<Trechos | null>(null);
   #vez = 0;
   #lido = $derived(this.#m && this.texto.trim() ? this.#m.leRemedios(this.texto) : null);
   /** `onde` guarda o que ficou de fora. `consulta` é a evolução que o servidor relê, quando a receita é de uma. */
@@ -44,39 +47,58 @@ export class DoTexto {
   }
   /** Sem o servidor, fica a leitura da tela: o que ela não viu, a assinatura ainda segura. */
   async rele(salva?: () => Promise<unknown>): Promise<void> {
-    if (!this.consulta || !this.texto.trim()) return void (this.#servidor = null);
+    if (!this.consulta || !this.texto.trim()) return void (this.#servidor = this.#trechos = null);
     try {
       await salva?.();
-      const { citados = [], alergias = [], respondidas = [], soltos = [] } = await le<Partial<Relido>>(`/atendimentos/${this.consulta}/relido`, { tentativas: 1 });
+      const pega = <T>(q: string): Promise<Partial<T>> => le<Partial<T>>(`/atendimentos/${this.consulta}/${q}`, { tentativas: 1 });
+      const [r, t] = await Promise.all([pega<Relido>('relido'), pega<Trechos>('trechos').catch(() => null)]);
+      const { trocados = [], alergias = [], respondidas = [], soltos = [] } = r;
       for (const s of alergias) podeSerDele(this.paciente, s);
-      this.#servidor = { citados, alergias, respondidas, soltos };
+      this.#servidor = { trocados, alergias, respondidas, soltos };
+      this.#trechos = t?.faltam ? { fora: [], respondidos: [], ...t, faltam: t.faltam } : null;
     } catch {
-      this.#servidor = null;
+      this.#servidor = this.#trechos = null;
     }
   }
   /** O que o texto manda tomar agora deste remédio. */
   agora = (nome: string): Agora | null => {
     const x = this.#lido?.itens.find((y) => mesmoNome(y.nome, nome));
-    return x ? { nome: x.nome, como: x.como, trecho: x.trecho } : null;
+    if (x) return { nome: x.nome, como: x.como, trecho: x.trecho };
+    // Com duas leituras, o texto não deixou de mandar tomar: vale a frase inteira, e a pergunta está logo ao lado.
+    const q = this.#lido?.naoLi.find((y) => y.itens.some((i) => mesmoNome(i.nome, nome)));
+    return q ? { nome: q.nome, como: q.como, trecho: q.frase } : null;
   };
   get soltos(): Solto[] {
     return this.#servidor?.soltos ?? [];
   }
-  ficou(nomes: string[]): Ficou[] {
-    const l = this.#lido;
-    if (!l) return [];
-    const tudo = [...ficouDeFora(l, nomes, this.onde), ...achouMais(l, this.#servidor?.citados ?? [], nomes, this.onde)];
-    // Dois remédios na mesma frase são uma pergunta: pôs um na receita, a frase continua ali pelo outro.
-    return tudo.filter((x, n) => tudo.findIndex((y) => y.trecho === x.trecho) === n);
+  /** O que saiu da receita por causa da alergia: não se pergunta, propõe-se a linha. */
+  get trocados(): Trocado[] {
+    return this.#servidor?.trocados ?? [];
   }
-  /** Este pedaço é do que o servidor pergunta antes de assinar? */
-  citou(x: Ficou): boolean {
-    return Boolean(this.#servidor?.citados.some((c) => mesmoNome(c.nome, x.nome) || ditoEm(x.trecho, c.nome)));
+  /** O que o texto diz e a receita não, e espera a pessoa. Segura a assinatura. */
+  ficou(receita: (string | NaReceita)[]): Ficou[] {
+    return this.#lido ? ficouDeFora(this.#lido, this.#trechos, receita.map((x) => (typeof x === 'string' ? { nome: x } : x)), this.onde) : [];
   }
-  /** O aviso do servidor que já está aqui, pedaço por pedaço: quem resolveu cada um já respondeu. */
-  cobre(a: { id: string }): boolean {
-    const l = this.#servidor?.citados.map((c) => pedacos(c.nome));
-    return Boolean(l) && a.id.startsWith('citado:') && a.id.slice(7).split(',').every((n) => l!.includes(n));
+  /** O que só a leitura da tela diz, na hora: serve para saber o que saiu da receita junto com um item. */
+  daqui(receita: NaReceita[]): Ficou[] {
+    return this.#lido ? ficouDeFora(this.#lido, null, receita, this.onde) : [];
+  }
+  /** O que o texto diz e não é para tomar agora, com o motivo: a pessoa vê, e põe na receita se for. */
+  fora(receita: NaReceita[], comAlergia = true): DeFora[] {
+    const a = comAlergia ? this.trocados.map((t) => ({ trecho: t.trecho, diz: 'tem alergia na ficha', itens: [{ nome: t.nome, como: '', trecho: t.trecho }] })) : [];
+    return [...a, ...deFora(this.#trechos?.fora ?? this.#lido?.fora ?? [], receita)];
+  }
+  /** "Não é para a receita": fica guardado na consulta, e nenhuma tela pergunta de novo enquanto o pedaço for o mesmo. */
+  async naoVai(l: Ficou[]): Promise<void> {
+    for (const x of l) deixaFora(this.onde, x);
+    if (!this.consulta || !l.length) return;
+    try {
+      await pede('POST', `/atendimentos/${this.consulta}/trechos`, { trechos: l.slice(0, 40).map((x) => x.frase ?? x.trecho) }, { repete: true });
+      await this.rele();
+    } finally {
+      // Quem guarda a resposta é a consulta: desfeita lá, a pergunta volta aqui.
+      for (const x of l) volta(this.onde, x);
+    }
   }
   alergias(ficha: string[]): { tem: string[]; nega: boolean } {
     const a = this.#m && this.texto.trim() ? this.#m.alergiasDitas(this.texto, ficha) : { tem: [], nega: false };

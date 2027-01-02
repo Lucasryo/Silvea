@@ -60,6 +60,28 @@ const JEITOS: [string, string][] = [
   ['COREN 112233 TE SP', 'COREN 112233-TE SP'],
   ['CRP 06/12345 SP', 'CRP 06/12345 SP'],
   ['CREFITO-3 12345-F SP', 'CREFITO 3-12345-F SP'],
+  // O traço em todo lugar, o número colado no "nº", e mais de uma especialidade.
+  ['CRM-PE-21345', 'CRM 21345 PE'],
+  ['CRM/PE/21345', 'CRM 21345 PE'],
+  ['CRM.PE.21.345', 'CRM 21.345 PE'],
+  ['CRM-21345-PE', 'CRM 21345 PE'],
+  ['crm_pe_21345', 'CRM 21345 PE'],
+  ['CRM - PE - 21345', 'CRM 21345 PE'],
+  ['PE-21345', 'CRM 21345 PE'],
+  ['CRM PE N21345', 'CRM 21345 PE'],
+  ['CRM PE N.21345', 'CRM 21345 PE'],
+  ['CRM/PE sob o nº 21345', 'CRM 21345 PE'],
+  ['CRM-PE 21345 RQE 1122 e 3344', 'CRM 21345 PE'],
+  ['RQE 1122, CRM-PE 21345', 'CRM 21345 PE'],
+  ['CRM-PE-21345-P', 'CRM 21345-P PE'],
+  ['CRM-RJ-52-98765-4', 'CRM 52-98765-4 RJ'],
+  ['Conselho Regional de Medicina de Pernambuco, 21345', 'CRM 21345 PE'],
+  ['COREN-SP-112233-ENF', 'COREN 112233-ENF SP'],
+  // A letra O no lugar do zero: ninguém troca por conta própria, a tela pergunta.
+  ['CRM 12O456 SP', '?'],
+  ['CRM SP 12345O', '?'],
+  ['CRM SP O12345', '?'],
+  ['CRM-PE-2I345', '?'],
 ];
 
 describe('o registro sai como a pessoa escreveu, ou a tela pergunta', () => {
@@ -71,6 +93,7 @@ describe('o registro sai como a pessoa escreveu, ou a tela pergunta', () => {
   });
   it('a pergunta diz o que falta', () => {
     expect(leRegistro('CRM 123456').pede).toContain('estado');
+    for (const t of ['CRM 12O456 SP', 'CRM SP 12345O', 'CRM O12345 SP']) expect(leRegistro(t).pede, t).toContain('Se for zero, escreva 0');
     expect(leRegistro('CRM-RJ 52').pede).toContain('52-12345-6');
     expect(leRegistro('CRM 1 SP / CRM 2 RJ').pede).toContain('um registro só');
   });

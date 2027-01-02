@@ -31,5 +31,5 @@ export const respostasDe = (compromisso: Id): Promise<RespostasDele | null> => l
 /** Alergia que a pessoa contou e ainda não está na ficha. A tela aponta; quem registra é quem atende. */
 export const alergiaContada = (contadas: AlergiaContada[], ficha: Alergia[]): string | undefined =>
   contadas.find((q) => !ficha.some((y) => semAcento(y.substancia) === semAcento(q.substancia)))?.substancia;
-/** As da ficha e as contadas, de uma vez: vale para a receita de dentro da consulta e para a de fora dela. */
-export const alergiasDe = (p: Id): Promise<AlergiasDele> => le<AlergiasDele>(`/pacientes/${p}/alergias`);
+/** As da ficha, as contadas e as escritas em outro texto, de uma vez. `consulta`: o texto dela já está na tela, e não conta. */
+export const alergiasDe = (p: Id, consulta?: Id | null): Promise<AlergiasDele> => le<AlergiasDele>(`/pacientes/${p}/alergias${busca({ consulta })}`);

@@ -109,20 +109,19 @@ async function parte(nome, faz) {
     // Cada remédio no seu item, com a sua dose e a sua conta: o texto de um nunca entra no outro.
     await p.ve('2 remédios');
     const id = /\/receita\/([\w-]+)/.exec(p.pagina.url())[1];
-    await p.clica('Assinar receita');
+    const folha = (await p.pagina.getByRole('region', { name: 'Como a folha sai' }).innerText()).replace(/\s+/g, ' ');
+    for (const x of DOIS) assert.ok(folha.includes(`${x.nome} ${x.total} comprimidos ${x.como}`), `a folha não diz "${x.nome}, ${x.como}": ${folha}`);
+    assert.equal((await le(p, `/receitas/${id}`)).situacao, 'rascunho');
+    // Um PIN só: a receita sai assinada junto com a consulta, e a janela mostra antes o que ela diz.
+    await p.clica('Pronta, voltar à consulta');
+    await p.clica(/^Encerrar/);
+    for (const x of DOIS) await p.ve(x.nome);
     await p.escreve('Seu PIN', PIN);
-    await p.clica('Assinar');
-    await p.ve('Assinada hoje');
+    await p.clica('Assinar a consulta e 1 papel');
+    await p.ve('Encerrada às');
     const r = await le(p, `/receitas/${id}`);
     assert.equal(r.situacao, 'assinada');
     assert.deepEqual(r.itens.map((i) => ({ nome: i.nome, como: i.instrucao, total: i.quantidade })), DOIS);
-    const folha = (await p.pagina.getByRole('region', { name: 'Como a folha sai' }).innerText()).replace(/\s+/g, ' ');
-    for (const x of DOIS) assert.ok(folha.includes(`${x.nome} ${x.total} comprimidos ${x.como}`), `a folha não diz "${x.nome}, ${x.como}": ${folha}`);
-    await p.clica('Voltar ao atendimento');
-      await p.clica(/^Encerrar/);
-    await p.escreve('Seu PIN', PIN);
-    await p.clica('Assinar e encerrar');
-    await p.ve('Encerrada às');
   });
 
   await parte('a recepção recebe', async (p) => {

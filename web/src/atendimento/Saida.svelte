@@ -5,31 +5,35 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { alta } from '../nucleo/tempo';
   import type { Atendimento, Id } from '../nucleo/tipos';
-  import { lista } from '../nucleo/texto';
+  import { lista, primeiro } from '../nucleo/texto';
   import Caixinha from '../pecas/novas/Caixinha.svelte';
   import { DoTexto } from '../receita/doTexto.svelte';
-  import { deixaFora, type Ficou } from '../receita/ficou';
+  import type { Leitura } from '../receita/corta';
+  import type { DeFora as Citado, Ficou, NaReceita } from '../receita/ficou';
+  import { fraseDe } from '../receita/frase';
   import NaoEntendi from '../receita/NaoEntendi.svelte';
   import AlergiaDita from './AlergiaDita.svelte';
   import { cienciaDe, tituloDe } from '../receita/avisa';
-  import { registraAlergia } from './alergia';
+  import { registraAlergia, semRepetir } from './alergia';
   import { assina as assinaTodos, papeisDaConsulta, resolveSolto, soEmVolta, type Papel } from './saida';
   import Solto from '../receita/Solto.svelte';
   import { recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
+  import { passos } from '../desfazer/passos.svelte';
 
   /**
    * O que sai com a pessoa: receita, exame e atestado prontos entram no mesmo PIN que encerra, cada um com o que vai
    * escrito nele. Desmarcar deixa como rascunho. O que tem alergia, dado faltando ou CID só se assina na folha dele.
    */
-  interface Props { a: Atendimento; /** Quantos vão assinar agora. */ quantos: number; /** Ainda não se sabe o que há para assinar. */ lendo: boolean; onabre: (p: Papel) => void; /** Guardou uma alergia daqui: a consulta lê de novo. */ onalergia: () => Promise<void>; /** O que a consulta diz agora, com o que ainda não subiu. */ texto?: string; /** O texto diz uma alergia que a ficha não tem: a receita não sai sem a resposta. */ presa?: boolean; /** Há receita assinada que diz outra coisa, e a pessoa viu e disse que ela vale. */ vistas?: boolean; /** Sobe o texto antes de o servidor reler. */ salva?: () => Promise<unknown>; /** Um trecho do texto que não está em receita nenhuma: abre a receita com ele. */ onabreitem?: (x: Ficou) => void }
-  let { a, quantos = $bindable(), lendo = $bindable(), onabre, onalergia, texto = '', presa = $bindable(false), vistas = $bindable(false), salva, onabreitem }: Props = $props();
+  interface Props { a: Atendimento; /** Quantos vão assinar agora. */ quantos: number; /** Ainda não se sabe o que há para assinar. */ lendo: boolean; onabre: (p: Papel) => void; /** Guardou uma alergia daqui: a consulta lê de novo. */ onalergia: () => Promise<void>; /** O que a consulta diz agora, com o que ainda não subiu. */ texto?: string; /** O texto diz uma alergia que a ficha não tem: a receita não sai sem a resposta. */ presa?: boolean; /** Há receita assinada que diz outra coisa, e a pessoa viu e disse que ela vale. */ vistas?: boolean; /** Sobe o texto antes de o servidor reler. */ salva?: () => Promise<unknown>; /** Um trecho do texto que não está em receita nenhuma: abre a receita com ele. */ onabreitem?: (x: Ficou, l?: Leitura) => void; /** Acrescenta uma linha ao texto da consulta, quando a pessoa aceita a proposta. */ onescreve?: (linha: string) => void }
+  let { a, quantos = $bindable(), lendo = $bindable(), onabre, onalergia, texto = '', presa = $bindable(false), vistas = $bindable(false), salva, onabreitem, onescreve }: Props = $props();
+  const escritos = new SvelteSet<string>();
   let papeis = $state.raw<Papel[]>([]);
   let falhou = $state(false);
   const fora = new SvelteSet<Id>();
   const viu = new SvelteSet<string>();
   let nao = $state.raw<Record<Id, string>>({});
-  const visto = (p: Papel): boolean => p.avisos.every((x) => (dito.cobre(x) ? !citado : viu.has(`${p.id}${x.id}`)));
+  const visto = (p: Papel): boolean => (!p.cid || viu.has(`${p.id}cid`)) && p.avisos.every((x) => viu.has(`${p.id}${x.id}`));
   const vao = $derived(papeis.filter((p) => !p.prende && !fora.has(p.id) && visto(p)));
   $effect(() => void (quantos = vao.length));
   const receita = $derived(papeis.some((p) => p.tipo === 'receita'));
@@ -41,11 +45,18 @@
     const t = texto;
     untrack(() => void ((!sessao.sistemas || sessao.sistema.receita) && dito.le(() => t, salva)));
   });
-  const ficou = $derived(dito.ficou(a.receitas.filter((r) => r.situacao !== 'cancelada').flatMap((r) => r.itens.map((i) => i.nome))));
-  /** O remédio do texto que o servidor pergunta: responde-se embaixo, uma vez, e vale para a receita. */
-  const citado = $derived(ficou.some((x) => dito.citou(x)));
+  const nela = $derived<NaReceita[]>(a.receitas.filter((r) => r.situacao !== 'cancelada').flatMap((r) => r.itens.map((i) => ({ nome: i.nome, trecho: i.trecho, frase: fraseDe(i) }))));
+  /** O que o texto diz e nenhuma receita tem: responde-se aqui, uma vez, e vale para tudo. Sem resposta, não encerra. */
+  const ficou = $derived(onabreitem ? dito.ficou(nela) : []);
+  const deFora = $derived(onabreitem ? dito.fora(nela, !onescreve) : []);
+  const poeCitado = (x: Citado): void => { const i = x.itens[0]; onabreitem?.({ trecho: x.trecho, nome: i?.nome ?? '', como: i?.como ?? '', entendi: Boolean(i), frase: i?.trecho ?? x.trecho }); };
+  const naoVai = (l: Ficou[]): void => void dito.naoVai(l).catch((e: unknown) => avisos.ruim(recado(e)));
+  passos.aoPassar(() => void dito.rele());
+  /** O remédio que ficou fora da receita por causa da alergia: a Silvea propõe a linha, e ela some depois de escrita. */
+  const trocados = $derived(onescreve ? dito.trocados.filter((t) => !escritos.has(t.nome) && !texto.includes(t.linha)) : []);
   const ditas = $derived(registraAlergia() ? dito.alergias(a.alergias.map((x) => x.substancia)) : { tem: [], nega: false });
-  const temReceita = $derived(receita || a.receitas.some((r) => r.situacao === 'assinada'));
+  /** As que outro texto da pessoa diz. Sem receita não seguram, e a pergunta aparece do mesmo jeito. */
+  const antigas = $derived(semRepetir(a.alergias_escritas, ditas.tem));
   /** A receita que não diz mais o que o texto diz segura o encerramento até alguém escolher. */
   const ficam = new SvelteSet<string>();
   const soltos = $derived(dito.estado === 'pronto' ? dito.soltos.filter((s) => !ficam.has(s.receita + s.item)) : []);
@@ -72,7 +83,7 @@
     const s = soltos.find(sozinho);
     if (s) untrack(() => { tentou.add(s.receita + s.item); void resolve(s, 'receita'); });
   });
-  $effect(() => void (presa = soltos.length > 0 || receita && (ditas.tem.length > 0 || dito.estado === 'lendo')));
+  $effect(() => void (presa = soltos.length > 0 || ficou.length > 0 || receita && (ditas.tem.length + antigas.length > 0 || dito.estado === 'lendo')));
   async function busca(): Promise<void> {
     lendo = true;
     falhou = false;
@@ -111,26 +122,50 @@
           {#if p.prende}<span></span>{:else}<Caixinha nome="Assinar {p.titulo}" sim={!fora.has(p.id) && visto(p)} onmuda={() => { if (fora.has(p.id)) fora.delete(p.id); else if (visto(p)) fora.add(p.id); }} />{/if}
           <div>
             <p class="linha larga"><b>{p.titulo}</b><button class="bt link" onclick={() => onabre(p)}>Abrir</button></p>
-            {#each p.linhas as l, n (n)}<p class="vai">{alta(l)}</p>{/each}
+            {#each p.linhas as l, n (n)}<p class="vai">{alta(l)}</p>{#if p.difere?.[n]}<p class="vai"><b>Na consulta:</b> “{p.difere[n]}”</p>{/if}{/each}
             {#if p.fora.length}<p class="ruim">{lista(p.fora)} {p.fora.length > 1 ? 'são nomes que não conheço' : 'é um nome que não conheço'}. Confira a alergia você.</p>{/if}
+            {#if p.cid && !p.prende}<div class="aviso"><p><b>Leva o CID</b><br />O código diz a doença a quem receber o papel.</p><label><input type="checkbox" checked={viu.has(`${p.id}cid`)} onchange={(e) => void (e.currentTarget.checked ? viu.add(`${p.id}cid`) : viu.delete(`${p.id}cid`))} />{primeiro(nome)} autorizou</label></div>{/if}
             {#if preso}<p class="ruim">{alta(preso).replace(/\.$/, '')}.{p.prende ? ' Não entra neste PIN.' : ''}</p>{/if}
-            {#if !p.prende && citado && p.avisos.some((x) => dito.cobre(x))}<p class="ruim">Antes, diga embaixo se o que está no texto entra na receita.</p>{/if}
-            {#if !p.prende}{#each p.avisos.filter((y) => !dito.cobre(y)) as x (x.id)}
+            {#if !p.prende && p.tipo === 'receita' && ficou.length}<p class="ruim">Antes, diga embaixo o que do texto entra na receita.</p>{/if}
+            {#if !p.prende}{#each p.avisos as x (x.id)}
               <div class="aviso"><p><b>{tituloDe(x)}</b><br />{x.texto}</p><label><input type="checkbox" checked={viu.has(`${p.id}${x.id}`)} onchange={(e) => void (e.currentTarget.checked ? viu.add(`${p.id}${x.id}`) : viu.delete(`${p.id}${x.id}`))} />{cienciaDe(x)}</label></div>
             {/each}{/if}
           </div>
         </li>
       {/each}
     </ul>
-    {#if receita && !ditas.tem.length && !a.alergias.length && !a.alergia_perguntada && registraAlergia()}{#await import('./AlergiaAqui.svelte') then { default: AlergiaAqui }}<AlergiaAqui paciente={a.paciente.id} {nome} nega={ditas.nega} onmuda={async () => { await onalergia(); await busca(); }} />{/await}{/if}
+    {#if receita && !ditas.tem.length && !antigas.length && !a.alergias.length && !a.alergia_perguntada && registraAlergia()}{#await import('./AlergiaAqui.svelte') then { default: AlergiaAqui }}<AlergiaAqui paciente={a.paciente.id} {nome} nega={ditas.nega} negada={a.alergia_negada_no_texto} onmuda={async () => { await onalergia(); await busca(); }} />{/await}{/if}
     {#if receita}{#await import('../cadastro/Falta.svelte') then { default: Falta }}<Falta paciente={a.paciente.id} {nome} papel="a receita" />{/await}{/if}
   </section>
 {/if}
-{#if temReceita && ditas.tem.length}<AlergiaDita paciente={a.paciente.id} {nome} ditas={ditas.tem} onoutro={(s) => dito.naoEhDele(s)} onmuda={async () => { await onalergia(); await dito.rele(); await busca(); }} />{/if}
+{#if ditas.tem.length || antigas.length}<AlergiaDita paciente={a.paciente.id} {nome} ditas={ditas.tem} escritas={antigas} onoutro={(s) => dito.naoEhDele(s)} onmuda={async () => { await onalergia(); await dito.rele(); await busca(); }} />{/if}
+{#each trocados as t (t.nome)}
+  <div class="trocado">
+    <p><b>{t.nome} está no texto e não na receita</b><br />A pessoa tem alergia a {t.nome.toLowerCase()}. O texto assinado não diz que foi trocado: posso escrever a linha.</p>
+    <p class="linha-proposta">{t.linha}</p>
+    <button class="bt tinta" onclick={() => { escritos.add(t.nome); onescreve?.(t.linha); }}>Acrescentar ao texto</button>
+  </div>
+{/each}
 {#each soltos.filter((s) => !sozinho(s)) as s (s.receita + s.item)}<Solto nome={s.nome} era={s.era} agora={dito.agora(s.nome)} assinada={s.situacao === 'assinada'} onfica={() => void resolve(s, 'receita')} onagora={() => void resolve(s, 'texto')} />{/each}
-{#if onabreitem}<NaoEntendi l={ficou} acao="Pôr na receita" onabre={onabreitem} onfora={(l) => l.forEach((x) => deixaFora(a.id, x))} />{/if}
+{#if onabreitem}<NaoEntendi l={ficou} onpoe={onabreitem} onfora={naoVai} />{#if deFora.length}{#await import('../receita/DeFora.svelte') then { default: DeFora }}<DeFora l={deFora} onpoe={poeCitado} />{/await}{/if}{/if}
 
 <style>
+  .trocado {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    margin-top: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--linha-forte);
+    border-radius: var(--r-g);
+    background: var(--nevoa);
+  }
+  .linha-proposta {
+    padding: 8px 10px;
+    border-radius: var(--r);
+    background: var(--papel);
+    border: 1px solid var(--linha);
+  }
   .nada {
     display: flex;
     align-items: center;

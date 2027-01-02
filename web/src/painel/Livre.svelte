@@ -13,8 +13,10 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Pessoa from '../pecas/Pessoa.svelte';
   import Rosto from '../pecas/Rosto.svelte';
+  import { comeco } from '../primeiro/chegada.svelte';
   import { clinicaNova } from '../primeiro/nova';
   import { VAZIA, type Casa } from '../primeiro/passos';
+  import { cobraOPapel } from '../primeiro/vez';
   import { dizLivre, oQueFalta, proximoDe } from './livre';
 
   /**
@@ -37,7 +39,8 @@
 
   /** Na clínica sem horário nenhum, o cartão de cima já chama para os primeiros passos: aqui nada disputa com ele. */
   let nova = $state(true);
-  let falta = $state.raw<ReturnType<typeof oQueFalta>>(null);
+  let casa = $state.raw<Casa | null>(null);
+  const falta = $derived(casa && oQueFalta(casa, cobraOPapel(comeco.v) ? 'dados' : null));
   onMount(async () => {
     nova = await clinicaNova();
     if (nova || busca || !TELAS.find((t) => t.raiz === 'comecar')?.pode()) return;
@@ -46,8 +49,8 @@
     if (noAparelho.le(inteira)) return;
     try {
       const [dados, a, cat] = await Promise.all([le<Casa['dados']>('/clinica/dados'), le<{ itens: Casa['atendem'] }>('/profissionais'), le<{ tipos: Casa['tipos'] }>('/agenda/catalogo')]);
-      falta = oQueFalta({ ...VAZIA, dados, atendem: a.itens, tipos: cat.tipos });
-      if (!falta) noAparelho.poe(inteira, '1');
+      casa = { ...VAZIA, dados, atendem: a.itens, tipos: cat.tipos };
+      if (!oQueFalta(casa)) noAparelho.poe(inteira, '1');
     } catch {
       /* sem resposta não se cobra passo nenhum */
     }

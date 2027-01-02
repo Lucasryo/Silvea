@@ -76,13 +76,4 @@ export function quisDizer(email: string): string {
 }
 /** PIN que se adivinha no primeiro palpite. Serve, mas a tela avisa. */
 export const pinFraco = (p: string): boolean => p.length >= 4 && (new Set(p).size === 1 || '0123456789'.includes(p) || '9876543210'.includes(p));
-/** `11900000000` vira `(11) 90000-0000` enquanto se digita. */
-export function telefoneBonito(t: string): string {
-  let n = t.replace(/\D/g, '');
-  // O teclado do celular às vezes preenche com o país.
-  if (n.length > 11 && n.startsWith('55')) n = n.slice(2);
-  n = n.slice(0, 11);
-  if (n.length < 3) return n;
-  const corte = n.length > 10 ? 7 : 6;
-  return `(${n.slice(0, 2)}) ${n.slice(2, corte)}${n.length > corte ? `-${n.slice(corte)}` : ''}`;
-}
+export { telefone as telefoneBonito } from '../pacientes/telefone';

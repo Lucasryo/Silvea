@@ -1,8 +1,9 @@
+import { estaEscrita, semAlergia } from '../atendimento/alergia';
 import { le, busca } from '../nucleo/api';
 import { sessao } from '../nucleo/sessao.svelte';
 import { alta, diaCheio, partes } from '../nucleo/tempo';
 import { plural, primeiro } from '../nucleo/texto';
-import type { Id, Instante } from '../nucleo/tipos';
+import type { AlergiaEscrita, Id, Instante, Negada } from '../nucleo/tipos';
 import type { DeRemedio } from './dito';
 import { achou, deQuem, quemE, type DeQuem } from './quem';
 import type { Linha, Resposta } from './responde';
@@ -15,6 +16,8 @@ interface Duvida {
   paciente: null | {
     id: Id; nome: string; perguntada: { em: Instante; por: string } | null;
     alergias: { substancia: string; informada: boolean }[];
+    escritas?: AlergiaEscrita[];
+    negada_no_texto?: Negada | null;
     em_uso: { nome: string; dia: string }[];
     avisos: { tipo: 'alergia' | 'repetido' | 'especie'; texto: string; trava: boolean }[];
   };
@@ -41,7 +44,7 @@ export async function responde(d: DeRemedio, de: DeQuem | null): Promise<Respost
   const f = r.paciente, eu = f ? primeiro(f.nome) : '';
   const alergias: Linha[] = f?.alergias.length ? [{ id: 'a', nome: 'Alergia', sub: lista(f.alergias.map((x) => `${x.substancia}${x.informada ? ' (informou, falta conferir)' : ''}`)) }] : [];
   const usa: Linha[] = (f?.em_uso ?? []).map((x, i) => ({ id: `u${i}`, nome: x.nome, sub: `receita de ${x.dia}` }));
-  const perguntou = !f || f.alergias.length ? '' : f.perguntada ? `Sem alergia: ${f.perguntada.por} perguntou em ${diaCheio(partes(f.perguntada.em, sessao.fuso).dia)}.` : 'Ninguém perguntou de alergia ainda.';
+  const perguntou = !f || f.alergias.length ? '' : f.perguntada ? `Sem alergia: ${f.perguntada.por} perguntou em ${diaCheio(partes(f.perguntada.em, sessao.fuso).dia)}.` : f.escritas?.length ? `${f.escritas.map(estaEscrita).join('. ')}, e a ficha não tem: confira.` : `${semAlergia(null, false, f.negada_no_texto)}.`;
   /** O que a ficha tem contra vem antes de qualquer outra coisa. */
   const pior = f && (f.avisos.find((x) => x.trava) ?? f.avisos.find((x) => x.tipo === 'alergia') ?? f.avisos[0]);
   const base = { mais: 0, clinica: true, ...(p && { quem: p }) };

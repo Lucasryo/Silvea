@@ -20,6 +20,8 @@
   let r = $state.raw<Receita | null>(null);
   let erro = $state('');
   let indo = $state(false);
+  /** Sem o registro ninguém assina: ele se põe aqui, e o pedido que veio de outra tela espera por ele. */
+  const semRegistro = $derived(sessao.eu?.usuario.tem_conselho === false);
   $effect(() => {
     const x = id;
     if (x && untrack(() => r?.id) === x) return;
@@ -29,7 +31,7 @@
   });
   $effect(() => {
     const p = pedidos.receita;
-    if (id || !p) return;
+    if (id || !p || semRegistro) return;
     untrack(() => {
       pedidos.receita = null;
       void comeca(p.paciente.id, p.atendimento_id);
@@ -48,6 +50,9 @@
   }
 </script>
 
+{#if semRegistro}
+  <section class="pagina" aria-labelledby="t-registro"><div class="registro sobe"><h2 id="t-registro">Falta o seu registro no conselho</h2><p>Ele sai em toda prescrição. Ponha uma vez, e siga daqui mesmo.</p>{#await import('../cadastro/MeuRegistro.svelte') then { default: MeuRegistro }}<MeuRegistro foco />{/await}</div></section>
+{/if}
 {#if r && r.id === id}
   {const p = $derived(r.paciente)}
   <div class="pagina uma">
@@ -65,9 +70,23 @@
       <div class="miolo pilha"><AchaPaciente rotulo={pal.Um} escolhido={null} onescolhe={(p) => p && void comeca(p.id)} /><DeHoje onescolhe={(p) => void comeca(p.id)} /><p class="miudo">Prática, orientação ou encaminhamento, em folha assinada com o seu PIN. Remédio não entra.</p></div>
     </aside>
   </div>
-{:else}<Vazio titulo="Só quem atende prescreve" texto="O seu usuário não está ligado a um profissional." />{/if}
+{:else if !semRegistro}<Vazio titulo="Só quem atende prescreve" texto="Quem cuida da equipe põe você na agenda, em Equipe." />{/if}
 
 <style>
+  .registro {
+    max-width: 560px;
+    padding: 18px;
+    border: 1px solid var(--linha);
+    border-radius: var(--r-g);
+    background: var(--papel);
+  }
+  .registro h2 {
+    font-size: 16px;
+  }
+  .registro p {
+    margin-bottom: 12px;
+    color: var(--tinta-2);
+  }
   .uma {
     display: grid;
     gap: 18px;

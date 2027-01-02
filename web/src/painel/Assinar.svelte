@@ -2,7 +2,7 @@
   import { pal } from '../areas/palavras.svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { porQueAMao } from '../certificado/regra';
-  import { le, pede } from '../nucleo/api';
+  import { le } from '../nucleo/api';
   import { festa } from '../nucleo/avisos.svelte';
   import { rota } from '../nucleo/rota.svelte';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -14,36 +14,40 @@
   import Pin from '../pecas/Pin.svelte';
   import Pop from '../pecas/Pop.svelte';
   import Caixinha from '../pecas/novas/Caixinha.svelte';
+  import { assinaLote, type Foi } from './lote';
 
   /** O que ficou sem assinar. A pessoa confere a lista, tira o que não quer, e um PIN só assina cada papel. */
-  interface Papel { tipo: 'receita' | 'infusao' | 'documento'; id: Id; versao: number; titulo: string; dentro: string | null; /** Na receita, cada item com a frase do papel. */ saem?: string[]; quando: Instante; paciente: { id: Id; nome: string } }
-  interface Resposta { digital: boolean; aviso_certificado: string | null; itens: { id: Id; assinado: boolean; em_papel?: boolean; erro?: { codigo: string; mensagem: string } }[] }
+  interface Papel { tipo: 'receita' | 'infusao' | 'documento'; id: Id; versao: number; titulo: string; dentro: string | null; /** Na receita, cada item com a frase do papel. */ saem?: string[]; /** Pedaços do texto da consulta que ninguém respondeu: esta não entra no PIN. */ faltam?: string[]; quando: Instante; paciente: { id: Id; nome: string } }
   let itens = $state.raw<Papel[]>([]);
   let de = $state.raw<Origem | null>(null);
   const fora = new SvelteSet<Id>();
   /** Sem o módulo, a lista continua: papel esquecido aparece, e cada um se abre e se assina no lugar dele. */
   const lote = $derived(sessao.tem('assinar_lote'));
-  let feito = $state.raw<Record<Id, Resposta['itens'][number]>>({});
+  let feito = $state.raw<Record<Id, Foi>>({});
   let aviso = $state('');
-  const vao = $derived(itens.filter((x) => !fora.has(x.id) && !feito[x.id]?.assinado));
+  /** Quantos vão neste PIN, enquanto eles saem. */
+  let indo = $state(0);
+  const vao = $derived(itens.filter((x) => !x.faltam?.length && !fora.has(x.id) && !feito[x.id]?.assinado));
   const pessoas = $derived(new Set(itens.map((x) => x.paciente.id)).size);
   const busca = (): Promise<void> => le<{ itens: Papel[] }>('/para-assinar').then((r) => void (itens = r.itens), () => {});
   $effect(() => void busca());
 
   async function assina(pin: string): Promise<void> {
-    const r = await pede<Resposta>('POST', '/assinar-lote', { pin, itens: vao.map(({ tipo, id, versao }) => ({ tipo, id, versao })) }, { repete: true });
-    // Já estava assinado: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho.
-    r.itens = r.itens.map((i) => (i.erro?.codigo === 'assinada' || i.erro?.codigo === 'emitido' ? { id: i.id, assinado: true } : i));
-    feito = { ...feito, ...Object.fromEntries(r.itens.map((i) => [i.id, i])) };
-    aviso = porQueAMao(r.aviso_certificado);
-    const n = r.itens.filter((i) => i.assinado).length;
-    if (n === itens.length) festa.mostra('Tudo assinado', plural(n, 'papel pronto', 'papéis prontos'));
+    const vez = vao.map(({ tipo, id, versao }) => ({ tipo, id, versao }));
+    indo = vez.length;
+    try {
+      const r = await assinaLote(pin, vez, (foi) => (feito = { ...feito, ...Object.fromEntries(foi.map((i) => [i.id, i])) }));
+      aviso = porQueAMao(r.aviso);
+      if (assinados === itens.length) festa.mostra('Tudo assinado', plural(assinados, 'papel pronto', 'papéis prontos'));
+    } finally {
+      indo = 0;
+    }
   }
   /** Depois do PIN: o que o servidor não assinou, com o motivo ao lado de cada um. */
   const sobraram = $derived(itens.filter((x) => feito[x.id]?.erro));
   const assinados = $derived(itens.filter((x) => feito[x.id]?.assinado).length);
   const diz = $derived(
-    sobraram.length ? `${assinados ? `${plural(assinados, 'assinado', 'assinados')}. ` : ''}${plural(sobraram.length, 'ainda precisa', 'ainda precisam')} de você.` : lote ? 'Confira a lista. Toque no nome para abrir e ler antes.' : 'Toque no nome para abrir, ler e assinar.',
+    assinados && vao.length && (indo || !sobraram.length) ? `${assinados} de ${assinados + vao.length} assinados. ${indo ? 'O resto segue sozinho.' : 'O resto ainda espera o seu PIN.'}` : sobraram.length ? `${assinados ? `${plural(assinados, 'assinado', 'assinados')}. ` : ''}${plural(sobraram.length, 'ainda precisa', 'ainda precisam')} de você.` : lote ? 'Confira a lista. Toque no nome para abrir e ler antes.' : 'Toque no nome para abrir, ler e assinar.',
   );
   const abre = (x: Papel): void => rota.vai(`${x.tipo === 'receita' && !sessao.sistema.receita ? '/prescricao' : ONDE[x.tipo]}/${x.id}`);
   const ONDE = { receita: '/receita', infusao: '/infusao', documento: '/documentos' } as const;
@@ -71,11 +75,12 @@
           {const r = $derived(feito[x.id])}
           <li class={['sobe', { pronto: r?.assinado, um: !lote }]} style:--i={i}>
             {#if r?.assinado}<span class="ok"><Icone nome="certo" /></span>
-            {:else if r?.erro}<i class="ponto"></i>
+            {:else if r?.erro || x.faltam?.length}<i class="ponto"></i>
             {:else if lote}<Caixinha nome="Assinar {x.titulo} de {x.paciente.nome}" sim={!fora.has(x.id)} onmuda={() => void (fora.has(x.id) ? fora.delete(x.id) : fora.add(x.id))} />{/if}
             <button class="nome" onclick={() => { sai(); abre(x); }}>
               <b>{x.paciente.nome}</b><span class={{ corta: !x.saem?.length }}>{x.titulo}{x.dentro && !x.saem?.length ? `: ${x.dentro}` : ''}</span>
               {#each x.saem ?? [] as s, n (n)}<span class="sai">{s}</span>{/each}
+              {#if x.faltam?.length && !r?.assinado}<small class="ruim">Falta a sua resposta: {x.faltam.map((f) => `“${f}”`).join(', ')}. Toque para responder e assinar.</small>{/if}
               {#if r?.erro}<small class="ruim">{r.erro.mensagem}</small>{:else if r?.em_papel}<small class="ruim">Falta imprimir e assinar à mão. A farmácia só aceita no papel.</small>{/if}
             </button>
             <time datetime={x.quando}>{alta(diaFalado(partes(x.quando, sessao.fuso).dia, sessao.hoje))}</time>
@@ -85,7 +90,7 @@
       {#if aviso}<p class="aviso">{aviso}</p>{/if}
     {/snippet}
     {#snippet pe(sai)}
-      {#if lote && vao.length && !Object.keys(feito).length}<Pin acao="Assinar {plural(vao.length, 'papel', 'papéis')}" foco onassina={assina} />
+      {#if lote && vao.length && (indo || !sobraram.length)}<div class="assina"><Pin acao="Assinar {plural(vao.length, 'papel', 'papéis')}" foco onassina={assina} /></div>
       {:else if sobraram[0]}{const x = $derived(sobraram[0])}<button class="bt solto" onclick={sai}>Depois</button><button class="bt tinta cresce" data-foco onclick={() => { sai(); abre(x); }}>Abrir {x.titulo.toLowerCase()} de {primeiro(x.paciente.nome)}</button>
       {:else}<button class="bt tinta todo" onclick={sai}>Pronto</button>{/if}
     {/snippet}
@@ -182,6 +187,10 @@
   }
   .pronto b {
     color: var(--tinta-2);
+  }
+  .assina {
+    flex: 1;
+    min-width: 0;
   }
   .aviso {
     margin-top: 14px;

@@ -34,6 +34,8 @@ export class Receituario {
   faltas = $state.raw<Falta[]>([]);
   desconhecidos = $state.raw<string[]>([]);
   soltos = $state.raw<string[]>([]);
+  /** O papel diz outra coisa que a consulta, em qualquer palavra: quem assina vê as duas frases. */
+  diferem = $state.raw<string[]>([]);
   estado = $state<EstadoFila>('salvo');
   salvoEm = $state(sessao.agora);
   recusa = $state('');
@@ -88,6 +90,7 @@ export class Receituario {
     this.faltas = (r.faltas ?? []).flatMap((f) => (de[f.item] ? [{ chave: de[f.item]!.chave, oque: f.oque, texto: f.texto }] : []));
     this.desconhecidos = daqui(r.desconhecidos);
     this.soltos = daqui(r.soltos);
+    this.diferem = daqui(r.diferem);
   }
   async #manda(v: Linha[], versao: number, segura = false): Promise<{ versao: number }> {
     v = comNome(v);
@@ -292,7 +295,7 @@ export class Receituario {
     await this.#desce();
     const m = this.misturados[0];
     if (m) throw new ErroApi(422, 'remedio_dentro', m.noNome ? `Há dois remédios no nome: ${m.nome} e ${m.outro}. Separe antes de assinar.` : `${m.outro} está no jeito de tomar de ${m.nome}. Separe antes de assinar.`);
-    if (!(await this.guardaTudo())) throw new ErroApi(0, 'sem_conexao', 'A receita ainda não foi salva. Espere a conexão voltar.');
+    if (!(await this.guardaTudo())) throw this.#porQueNaoFoi();
     try {
       await this.#depois(await pede<Receita>('POST', `/receitas/${this.id}/assinar`, { versao: this.#fila.versao, pin, cientes }, { repete: true }));
     } catch (e) {
@@ -302,11 +305,17 @@ export class Receituario {
         if (dito && x) this.#noNome = { nome: x.nome, dito };
       }
       // Apareceu alergia ou aviso novo entre abrir e assinar: mostra antes de deixar tentar de novo.
-      if (ehErro(e, 'aviso_sem_ciencia', 'falta_justificativa', 'falta_tipo', 'alergia_no_texto', 'receita_mudou')) await this.recarrega();
+      if (ehErro(e, 'aviso_sem_ciencia', 'falta_justificativa', 'falta_tipo', 'alergia_no_texto', 'receita_mudou', 'trecho_sem_resposta')) await this.recarrega();
       // Já estava assinada: quase sempre foi este mesmo pedido, que valeu e a resposta se perdeu no caminho.
       if (!ehErro(e, 'assinada')) throw e;
       await this.#depois(await le<Receita>(`/receitas/${this.id}`));
     }
+  }
+  /** Por que ela ainda não está guardada, com o que a pessoa pode fazer. */
+  #porQueNaoFoi(): ErroApi {
+    if (this.estado === 'conflito') return new ErroApi(409, 'versao_antiga', 'Esta receita mudou em outra aba ou em outro computador. Feche esta janela e escolha qual das duas vale.');
+    if (this.estado === 'recusado') return new ErroApi(422, 'nao_salva', this.recusa || 'A receita não foi salva. Confira os itens e tente de novo.');
+    return new ErroApi(0, 'sem_conexao', 'A receita ainda não foi salva. Espere a conexão voltar.');
   }
   async cancela(pin: string, motivo: string): Promise<void> {
     await this.#depois(await pede<Receita>('POST', `/receitas/${this.id}/cancelar`, { versao: this.dados.versao, pin, motivo }));

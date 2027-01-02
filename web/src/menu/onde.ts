@@ -29,7 +29,7 @@ export const LUGARES: Lugar[] = [
   { t: 'Fechar um dia da clínica', tela: 'configuracoes', se: () => sessao.pode('GerenciarEquipe'), vai: '/configuracoes?faz=fechar', busca: 'feriado recesso bloquear nao abre reforma' },
   { t: 'Bloquear um horário da agenda', tela: 'agenda', se: () => sessao.pode('EditarAgenda'), vai: () => { pedidos.fechar = { dia: sessao.hoje, quem: sessao.eu?.usuario.profissional_id ? `p:${sessao.eu.usuario.profissional_id}` : '', ini: 720, fim: 780, motivo: '' }; rota.vai('/agenda'); }, busca: 'fechar reuniao almoco compromisso particular indisponivel folga' },
   { t: 'Lista de espera', tela: 'agenda', vai: '/agenda?faz=espera', busca: 'fila encaixe vaga aguardando adiantar' },
-  { t: 'Quem está na linha?', tela: 'agenda', se: () => sessao.pode('EditarAgenda'), vai: '/agenda?faz=linha', busca: 'telefone ligacao ligou ligando atender numero' },
+  { t: 'Quem ligou?', tela: 'agenda', se: () => sessao.pode('EditarAgenda'), vai: '/agenda?faz=linha', busca: 'telefone ligacao ligou ligando atender numero' },
   { t: 'Tela da sala de espera', tela: 'agenda', se: () => sessao.pode('MovimentarFila'), vai: '/agenda?faz=telas', busca: 'tv televisao monitor recepcao chamar chamada senha totem tablet' },
   { t: 'Serviço novo', tela: 'servicos', se: () => sessao.pode('GerenciarEquipe') || sessao.pode('ConfigurarFaturamento'), vai: '/servicos?faz=novo', busca: 'criar cadastrar procedimento consulta tipo atendimento preco valor duracao tempo' },
   { t: 'Mudar o preço de um serviço', tela: 'servicos', vai: '/servicos', busca: 'valor tabela consulta cobrar duracao tempo quanto dura' },

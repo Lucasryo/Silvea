@@ -24,5 +24,5 @@ export async function buscaCasa(): Promise<Casa> {
     primeiroMarcado(),
     comeco.olha(sessao.clinica!.id),
   ]);
-  return { dados, equipe: equipe.itens, atendem: atendem.itens, horarios, salas: cat.salas.map(reto), tipos: cat.tipos, pacientes: pac.itens.length, mais: Boolean(pac.cursor), marcado, semRegistro: sessao.eu?.usuario.tem_conselho === false, respostas: comeco.v?.respondido ? comeco.v : null, convenio: Boolean(sessao.eu?.convenios) };
+  return { dados, equipe: equipe.itens, atendem: atendem.itens, horarios, salas: cat.salas.map(reto), tipos: cat.tipos, pacientes: pac.itens.length, mais: Boolean(pac.cursor), marcado, comecou: comeco.comecou === true, semRegistro: sessao.eu?.usuario.tem_conselho === false, respostas: comeco.v?.respondido ? comeco.v : null, convenio: Boolean(sessao.eu?.convenios) };
 }

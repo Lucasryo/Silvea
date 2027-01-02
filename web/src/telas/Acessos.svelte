@@ -85,7 +85,7 @@
         </Grupo>
       {/if}
       <Tabela nome="Quem está dentro">
-        {#snippet alto()}<th>Pessoa</th><th>Aparelhos</th><th>Usou</th><th class="larga">Entrou</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
+        {#snippet alto()}<th>Pessoa</th><th>Aparelhos</th><th>Usou</th><th class="larga">Desde</th><th class="acao"><span class="so-leitor">Ação</span></th>{/snippet}
         {#snippet linhas()}
           {#each pessoas as s (s[0]!.pessoa.id)}
             {const p = $derived(s[0]!.pessoa)}{const minha = $derived(s.some((x) => x.minha))}

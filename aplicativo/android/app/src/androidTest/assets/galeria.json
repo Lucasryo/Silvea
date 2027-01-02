@@ -18,7 +18,7 @@
     {"foto": "hoje", "vai": "/hoje"},
     {"foto": "agenda", "vai": "/agenda"},
     {"foto": "horario", "vai": "/agenda", "toca": ["Bruno Lacerda"]},
-    {"foto": "marcar", "vai": "/agenda", "toca": ["Buraco às"]},
+    {"foto": "marcar", "vai": "/agenda", "toca": ["Horário livre às"]},
     {"foto": "novo", "vai": "/agenda", "toca": ["Novo agendamento"]},
     {"foto": "espera", "vai": "/agenda", "toca": ["Lista de espera"]},
     {"foto": "ver", "vai": "/agenda", "toca": ["Ver: "]},

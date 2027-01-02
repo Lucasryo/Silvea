@@ -40,6 +40,8 @@ export interface Nota {
 /** De quem é a cidade do imposto depende de onde a pessoa foi atendida. */
 export type Onde = 'clinica' | 'fora' | 'distancia';
 export interface PorFazer { id: Id; dia: Dia; descricao: string; valor: Centavos; paciente_id: Id | null; paciente: string | null; pagador: string | null; falta_cpf: boolean }
+/** `no_cpf` é quantos pagamentos do período entraram no CPF de quem atendeu: o papel deles é o recibo. */
+export interface Faltam { itens: PorFazer[]; no_cpf?: number }
 
 export interface Falta { o_que: 'respostas' | 'classificacao' | 'cnpj' | 'municipio' | 'certificado' | 'emissor'; texto: string; acao: string }
 export interface Config {

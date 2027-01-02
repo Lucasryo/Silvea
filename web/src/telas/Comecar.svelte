@@ -55,7 +55,7 @@
   /** Clínica que a Silvea criou pelo painel ainda não respondeu. E quem quer mudar de ideia responde de novo. */
   let muda3 = $state(false);
   let tres = $state<AsTres>({ com: null, recebe: null, vem: null });
-  const pergunta = $derived(muda3 || Boolean(comeco.v && !comeco.v.respondido && !casa.marcado));
+  const pergunta = $derived(muda3 || Boolean(comeco.v && !comeco.v.respondido && !FEITO.marcar(casa)));
   async function responde(volta?: Etapa): Promise<void> {
     try {
       await comeco.responde(tres);
@@ -127,9 +127,17 @@
     salvando = false;
   }
   async function fechouHorario(): Promise<void> {
-    const antes = casa.marcado;
+    const antes = FEITO.marcar(casa);
     const m = await primeiroMarcado().catch(() => null);
-    if (!m || antes) return;
+    if (antes) return;
+    if (!m) {
+      // Marcado para mais longe do que esta tela olha: quem sabe é o servidor.
+      await comeco.olha(sessao.clinica!.id);
+      if (!comeco.comecou) return;
+      muda({ comecou: true, pacientes: Math.max(1, casa.pacientes) });
+      festa.mostra(`${sessao.clinica!.nome} está funcionando`, 'O primeiro horário já está na agenda.');
+      return segue();
+    }
     muda({ marcado: m, pacientes: Math.max(1, casa.pacientes) });
     festa.mostra(`${sessao.clinica!.nome} está funcionando`, `${m.paciente.nome} é o primeiro horário da agenda.`);
     segue();
@@ -150,7 +158,7 @@
     salas: 'Toque na palavra para trocar. Tudo isto muda depois, em Configurações.',
     equipe: pal.sozinho ? 'O conselho exige o número em todo papel assinado. Sem ele, ninguém escreve em prontuário.' : 'Cada pessoa entra com a própria senha. Quem atende ganha uma coluna na agenda.',
     precos: 'Deixe em branco o que ainda não sabe e ponha 0 no que não se cobra.',
-    marcar: casa.marcado ? 'Já está na agenda, e dá para mudar por lá.' : casa.pacientes ? 'Toque numa vaga. Fica na agenda de verdade.' : pal.bicho ? 'Toque numa vaga e escreva o nome do animal e o do tutor. Fica na agenda de verdade.' : 'Toque numa vaga e escreva o nome. Fica na agenda de verdade.',
+    marcar: FEITO.marcar(casa) ? 'Já está na agenda, e dá para mudar por lá.' : casa.pacientes ? 'Toque numa vaga. Fica na agenda de verdade.' : pal.bicho ? 'Toque numa vaga e escreva o nome do animal e o do tutor. Fica na agenda de verdade.' : 'Toque numa vaga e escreva o nome. Fica na agenda de verdade.',
   });
 </script>
 
@@ -191,6 +199,7 @@
           {:else if etapa === 'trazer'}<Trazer passo titulo="De onde vêm" bind:planilha temGente={casa.pacientes > 0} onmudou={busca} />
           {:else if etapa === 'convenio'}{#await import('../convenios/Comeca.svelte')}<Osso n={4} />{:then { default: Comeca }}<Comeca bind:this={pecaDoConvenio} botoes={false} onpronto={temConvenio} onsegue={segue} poepreco={async (p, acha) => { const t = acha(cat.em('tipos')); return Boolean(t && (await mudaPreco(cat, t, p))); }} />{/await}
           {:else if casa.marcado}<div class="feito"><b>{casa.marcado.paciente.nome}</b><span>{alta(quando)}</span><a href="/agenda" {@attach liga}>Ver na agenda</a></div>
+          {:else if casa.comecou}<div class="feito"><b>A agenda já anda</b><a href="/agenda" {@attach liga}>Ver na agenda</a></div>
           {:else if daVaga}<Trazer titulo="" bind:planilha={daVaga} temGente={casa.pacientes > 0} onmudou={busca} />
           {:else}
             <div class="pilha">
@@ -200,10 +209,10 @@
           {/if}
           {#if etapa !== 'dados'}<div class="pe">{#if n > 0}<button class="bt" onclick={() => vai(ETAPAS[n - 1]!.v)}>Voltar</button>{:else}<span></span>{/if}{#if etapa === 'precos'}{const tem = $derived(precos?.temPreco())}<button class={['bt', 'grande', { tinta: tem }]} disabled={salvando} onclick={salvaPrecos}>{!tem ? 'Seguir sem preço' : ETAPAS.some((e) => e.v !== 'precos' && !FEITO[e.v](casa)) ? 'Salvar e seguir' : 'Salvar e terminar'}</button>{:else if etapa === 'convenio'}<button class="bt tinta grande" disabled={salvando} onclick={salvaConvenio}>{casa.convenio ? 'Seguir' : 'Salvar e seguir'}</button>{:else if FEITO[etapa](casa)}<button class="bt tinta grande" onclick={segue}>{falta ? 'Seguir' : 'Terminar'}</button>{:else if etapa === 'salas'}<button class="bt tinta grande" disabled={!casa.salas.length} onclick={async () => { if (await cat.muda('salas', cat.em('salas')[0]!, {}, pal.sozinho ? 'Horário conferido.' : 'Salas e horário conferidos.')) segue(); }}>É isso mesmo, seguir</button>{:else if etapa !== 'marcar'}<button class="bt solto" onclick={adiante}>{etapa === 'equipe' && !pal.sozinho && casa.atendem.some((a) => a.ativo) ? 'Só eu, por enquanto' : 'Fazer depois'}</button>{/if}</div>
           {:else if FEITO.dados(casa) && falta}<p class="apoio">Já está completo. <button class="bt link" onclick={segue}>Seguir sem mudar</button></p>
-          {:else if !FEITO.dados(casa) && casa.marcado}<p class="apoio"><a class="bt link" href="/agenda" {@attach liga}>Fazer depois e abrir a agenda</a></p>{/if}
+          {:else if !FEITO.dados(casa) && FEITO.marcar(casa)}<p class="apoio"><a class="bt link" href="/agenda" {@attach liga}>Fazer depois e abrir a agenda</a></p>{/if}
         {:else}
           <h2 id="passo">A clínica está funcionando</h2>
-          <p class="apoio ajuda">{#if ['marcado', 'confirmado'].includes(casa.marcado!.situacao)}{casa.marcado!.paciente.nome} vem {quando.toLowerCase()}.{' '}{/if}O que foi feito aqui muda quando você quiser, em Configurações.</p>
+          <p class="apoio ajuda">{#if casa.marcado && ['marcado', 'confirmado'].includes(casa.marcado.situacao)}{casa.marcado.paciente.nome} vem {quando.toLowerCase()}.{' '}{/if}O que foi feito aqui muda quando você quiser, em Configurações.</p>
           <div class="fim">{#await import('../pix/Chave.svelte') then { default: Chave }}<Chave nome={String(casa.dados?.nome ?? '')} cidade={String(casa.dados?.cidade ?? '')} />{/await}
           <Grupo titulo="O que vale fazer agora">
             {#if sessao.eu?.usuario.email_confirmado === false}<a class="agora" href="/conta?em=email" {@attach liga}><span class="cresce"><b>Confirmar o seu e-mail</b><small>É por ele que você volta se esquecer a senha.</small></span></a>{/if}

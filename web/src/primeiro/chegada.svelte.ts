@@ -11,21 +11,28 @@ export interface Fatos {
 export interface Marco { dia: number; pacientes: number; horarios: number; consultas: number; papeis: number; recebido: number | null }
 export interface Chegada extends Respostas { respondido: boolean; versao: number; /** Quantas pessoas o plano aceita. Nulo é sem limite. */ cabem: number | null; /** Nulo enquanto falta o primeiro pagamento. */ dia: number | null; fatos: Fatos | null; marco: Marco | null; vistos: string[] }
 
-/** Os primeiros dias da clínica, lidos uma vez e guardados enquanto a aba vive. Nulo quando acabaram. */
+/** Os primeiros dias da clínica, lidos uma vez e guardados enquanto a aba vive. `v` é nulo quando acabaram. */
 class Comeco {
   v = $state.raw<Chegada | null>(null);
   /** Quem paga a consulta, que continua valendo depois dos primeiros dias. */
   recebe = $state<Respostas['recebe']>(null);
   /** Já se sabe: sem isto, a tela não decide o que mostrar. */
   veio = $state(false);
+  /** A clínica já marcou ou atendeu alguém. Nulo enquanto o servidor não disse. */
+  comecou = $state<boolean | null>(null);
   #de: Id | null = null;
   #indo: Promise<void> | null = null;
+  andou = (de: Id): boolean => this.#de === de && this.comecou === true;
   olha(de: Id): Promise<void> {
-    if (this.#de !== de) this.veio = false;
+    if (this.#de !== de) {
+      this.veio = false;
+      this.comecou = null;
+    }
     this.#de = de;
-    return (this.#indo ??= le<Chegada | { recebe: Respostas['recebe']; acabou: true } | null>('/primeiros-passos').then((v) => {
-      this.v = v && !('acabou' in v) ? v : null;
-      this.recebe = v?.recebe ?? null;
+    return (this.#indo ??= le<(Chegada | { recebe: Respostas['recebe']; acabou: true }) & { comecou: boolean }>('/primeiros-passos').then((v) => {
+      this.v = 'acabou' in v ? null : v;
+      this.recebe = v.recebe;
+      this.comecou = v.comecou;
       this.veio = true;
     }, () => void (this.veio = true)).finally(() => (this.#indo = null)));
   }

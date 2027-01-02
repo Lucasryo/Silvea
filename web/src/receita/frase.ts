@@ -10,6 +10,10 @@ type Dito = Pick<ItemReceita, 'instrucao' | 'jeito' | 'no_papel'>;
 export const noPapel = (i: Dito): { frase: string; nota: string } => (i.jeito === 'texto' ? { frase: i.instrucao, nota: '' } : i.jeito === 'campos' ? { frase: i.no_papel ?? '', nota: i.instrucao } : { frase: i.no_papel ?? i.instrucao, nota: '' });
 export const fraseDe = (i: Dito): string => Object.values(noPapel(i)).filter(Boolean).join(' ');
 
+/** A apresentação que veio do catálogo e que o nome não diz: aparece onde se confere, para ninguém assinar sem ver. */
+export const formaDe = (i: Pick<ItemReceita, 'nome' | 'unidade' | 'medicamento_id'>): string => (i.medicamento_id && i.unidade && !semAcento(i.nome).includes(semAcento(i.unidade)) ? i.unidade : '');
+export const comForma = (i: Pick<ItemReceita, 'nome' | 'unidade' | 'medicamento_id'>): string => [i.nome, formaDe(i)].filter(Boolean).join(', ');
+
 const SEM_NADA = { dose: null, vezes: null, se_precisar: false, dias: null, continuo: false, quantidade: null };
 /** O remédio e o que a pessoa escreveu de como tomar. Sem nada escrito, ela vai tocar nos campos. `trecho`: a frase da consulta de onde veio. */
 export const itemDe = (m: Escolha, como = '', trecho = ''): ItemReceita => ({

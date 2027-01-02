@@ -3,7 +3,7 @@ import type { OrcamentoCurto } from '../dinheiro/tipos';
 import { ehErro, le } from '../nucleo/api';
 import { sessao } from '../nucleo/sessao.svelte';
 import { partes } from '../nucleo/tempo';
-import type { Alergia, Perguntada, Dia, DocumentoCurto, Id, Instante, Lista, Paciente, PassoDaLinha } from '../nucleo/tipos';
+import type { Alergia, AlergiaEscrita, AlergiasDele, Negada, Perguntada, Dia, DocumentoCurto, Id, Instante, Lista, Paciente, PassoDaLinha } from '../nucleo/tipos';
 import type { Anexo, Exame } from './exames';
 import { daLinha, dasInfusoes, dosArquivos, dosExames, dosHorarios, dosMovimentos, dosOrcamentos, dosPapeis, junta, type Evento, type FolhaCurta, type Fonte, type Movimento } from './historia';
 
@@ -24,6 +24,9 @@ export class Historia {
   erro = $state('');
   alergias = $state.raw<Alergia[]>([]);
   perguntada = $state.raw<Perguntada | null>(null);
+  /** O que está escrito em algum texto da pessoa: a alergia que a ficha não tem, e o dia em que negou. */
+  escritas = $state.raw<AlergiaEscrita[]>([]);
+  negada = $state.raw<Negada | null>(null);
   /** A alergia aparece mesmo com o prontuário fechado. `falhou` é diferente de não ter. */
   leuAlergias = $state<'' | 'sim' | 'falhou'>('');
   passos = $state.raw<PassoDaLinha[]>([]);
@@ -109,7 +112,9 @@ export class Historia {
     }
   }
   readonly buscaAlergias = async (): Promise<void> => {
-    const a = await le<{ itens: Alergia[]; perguntada?: Perguntada | null }>(`/pacientes/${this.id}/alergias`);
+    const a = await le<AlergiasDele>(`/pacientes/${this.id}/alergias`);
+    this.escritas = a.escritas ?? [];
+    this.negada = a.negada_no_texto ?? null;
     this.alergias = a.itens;
     this.perguntada = a.perguntada ?? null;
     this.leuAlergias = 'sim';

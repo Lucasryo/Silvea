@@ -17,9 +17,11 @@ const ORDEM: Partial<Record<Faz, [string, ...[string, string][]]>> = {
   ficha: ['Abrir a ficha', ['de', 'quem']],
   chegou: ['Marcar a chegada', ['de', 'quem'], ['', 'horario']],
   faltou: ['Marcar a falta', ['de', 'quem'], ['', 'horario'], ['por', 'motivo']],
+  espera: ['Pôr na lista de espera', ['', 'quem'], ['com', 'prof'], ['para', 'tipo'], ['quando puder:', 'pode']],
+  cadastra: ['Cadastrar', ['', 'quem']],
   confirmou: ['Marcar como confirmado o horário', ['de', 'quem'], ['', 'horario']],
 };
-const LIGA: Record<string, string> = { quem: 'para', dias: 'de', area: 'para', motivo: 'por', valor: 'no valor de', forma: 'em', dia: 'até', vezes: 'em', para: 'para', prazo: 'até', prof: 'com', minutos: 'de', exames: 'com' };
+const LIGA: Record<string, string> = { quem: 'para', dias: 'de', area: 'para', motivo: 'por', valor: 'no valor de', forma: 'em', dia: 'até', vezes: 'em', para: 'para', prazo: 'até', mensal: 'com', prof: 'com', minutos: 'de', exames: 'com' };
 const longo = (c: Campo): boolean => c.jeito === 'texto' && c.k === 'texto';
 
 export function monta(faz: Faz, titulo: string, campos: Campo[], encaixe = false): Frase {

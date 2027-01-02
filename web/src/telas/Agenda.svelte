@@ -224,7 +224,7 @@
       <button class="bt solto so" aria-label="Mais da agenda" title="Mais" onclick={(e) => (pop = { q: 'ver', de: origemDe(e) })}><Icone nome="tres" /></button>
       <button class="bt" onclick={(e) => (pop = { q: 'espera', de: origemDe(e), cabe: null })}>Espera{#if agenda.espera.length}<b class="n">{agenda.espera.length}</b>{/if}</button>
       {#if edita}
-        {#if barra.linha}<button class="bt" title="Alguém ligou? Comece pelo nome ou pelo telefone" onclick={(e) => (pop = { q: 'linha', de: origemDe(e) })}>Na linha</button>{/if}
+        {#if barra.linha}<button class="bt" title="Alguém ligou? Comece pelo nome ou pelo telefone" onclick={(e) => (pop = { q: 'linha', de: origemDe(e) })}>Quem ligou?</button>{/if}
       {/if}
     {/if}
   </header>
@@ -299,7 +299,7 @@
   <PopVer
     de={pop.de}
     onfecha={() => pop?.q === 'ver' && fecha()}
-    acoes={[...(edita ? [{ nome: 'Quem está na linha?', faz: (de: Origem) => (pop = { q: 'linha', de }) }, { nome: 'Fechar horário', faz: (de: Origem) => (pop = { q: 'fechar', de }) }] as const : []), ...(edita || sessao.pode('VerIndicadores') ? [{ nome: 'Onde a agenda vaza', faz: (de: Origem) => (pop = { q: 'vaza', de }) }] : []), { nome: 'Imprimir a agenda', faz: (de) => (pop = { q: 'papel', de }) }, ...(sessao.pode('MovimentarFila') ? [{ nome: 'Tela da sala', faz: (de: Origem) => (pop = { q: 'telas', de }) }] : [])]}
+    acoes={[...(edita ? [{ nome: 'Quem ligou?', faz: (de: Origem) => (pop = { q: 'linha', de }) }, { nome: 'Fechar horário', faz: (de: Origem) => (pop = { q: 'fechar', de }) }] as const : []), ...(edita || sessao.pode('VerIndicadores') ? [{ nome: 'Onde a agenda vaza', faz: (de: Origem) => (pop = { q: 'vaza', de }) }] : []), { nome: 'Imprimir a agenda', faz: (de) => (pop = { q: 'papel', de }) }, ...(sessao.pode('MovimentarFila') ? [{ nome: 'Tela da sala', faz: (de: Origem) => (pop = { q: 'telas', de }) }] : [])]}
   />
 {:else if pop?.q === 'saida'}
   {const de = $derived(pop.de)}

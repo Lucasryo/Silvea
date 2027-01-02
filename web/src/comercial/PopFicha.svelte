@@ -67,7 +67,7 @@
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
       <label class="campo"><span>Nome</span><input class="entrada" data-foco maxlength="160" autocomplete="off" bind:value={nome} /></label>
-      <label class="campo"><span>Telefone</span><input class="entrada" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="(11) 90000-0000" bind:value={telefone} oninput={confereFone} /></label>
+      <label class="campo"><span>Telefone</span><input class="entrada" type="tel" inputmode="tel" maxlength="30" autocomplete="off" placeholder="(11) 90000-0000" bind:value={telefone} oninput={confereFone} /></label>
       {#each iguais.contatos as x (x.id)}
         <button type="button" class="igual sobe" onclick={() => { fecha(); setTimeout(() => onabre(x.id), 160); }}><span class="cresce"><b>{x.nome}</b> já falou com este telefone há {espera(x.criado_em, sessao.agora)}. {nomePasso(x.passo)}.</span></button>
       {/each}

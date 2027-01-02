@@ -31,6 +31,19 @@ describe('anotar depressa', () => {
   it('lê daqui a pouco', () => {
     expect(le('ver a sala em 20 minutos')).toEqual(['Ver a sala', HOJE, 640]);
     expect(le('ligar daqui a 2 horas')).toEqual(['Ligar', HOJE, 740]);
+    expect(le('ligar daqui a meia hora')).toEqual(['Ligar', HOJE, 650]);
+  });
+  it('lê a tarde, a meia hora e o dia contado a partir de hoje', () => {
+    expect(le('ligar às 3 da tarde')).toEqual(['Ligar', HOJE, 900]);
+    expect(le('ligar amanhã às 8 e meia')).toEqual(['Ligar', '2026-12-22', 510]);
+    expect(le('ligar às 7 da noite')).toEqual(['Ligar', HOJE, 1140]);
+    expect(le('conferir em 9 dias às 11h')).toEqual(['Conferir', '2026-12-30', 660]);
+    expect(le('conferir daqui a 2 semanas ao meio-dia')).toEqual(['Conferir', '2027-01-04', 720]);
+    expect(le('trocar o filtro daqui a 1 mês às 15h')).toEqual(['Trocar o filtro', '2027-01-20', 900]);
+  });
+  it('"às 3" é da tarde, e volta para conferir; "às 03:00" é de madrugada', () => {
+    expect(anotado('ligar amanhã às 3', HOJE, 620, F)).toMatchObject({ prazo: '2026-12-22T18:00:00Z', falta: 'Entendi 15:00.' });
+    expect(le('ligar amanhã às 03:00')).toEqual(['Ligar', '2026-12-22', 180]);
   });
   it('número que não é hora continua no texto', () => {
     expect(le('Separar 2 kits para a sala 3')).toEqual(['Separar 2 kits para a sala 3', null, null]);

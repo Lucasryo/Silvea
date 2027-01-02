@@ -254,6 +254,8 @@ export interface Receita {
   desconhecidos?: number[];
   /** Itens cuja frase mudou, ou sumiu, na evolução de onde vieram. */
   soltos?: number[];
+  /** Os itens em que o papel diz outra coisa que o pedaço da consulta de onde vieram. */
+  diferem?: number[];
   assinada_em: Instante | null;
   resumo_hash: string | null;
   folhas?: FolhaDaReceita[];
@@ -269,8 +271,12 @@ export interface Adendo {
 }
 /** Contada pela pessoa, de fora: não é registro. Quem registra é quem atende. */
 export interface AlergiaContada { id: Id; substancia: string; reacao: string | null; em: Instante }
+/** Uma alergia que outro texto da pessoa diz e a ficha não tem. De outra profissão vem só o nome, sem dia nem frase. */
+export interface AlergiaEscrita { substancia: string; vezes: { id: string; em: Dia | null; de: 'consulta' | 'complemento' | 'documento' | 'resposta' | 'historico' | 'outra'; frase: string | null }[] }
+/** `em`: o dia em que um texto disse que não há nenhuma. */
+export interface Negada { em: Dia | null }
 /** `GET /pacientes/{id}/alergias` */
-export interface AlergiasDele { itens: Alergia[]; perguntada: Perguntada | null; contadas: AlergiaContada[] }
+export interface AlergiasDele { itens: Alergia[]; perguntada: Perguntada | null; contadas: AlergiaContada[]; escritas?: AlergiaEscrita[]; negada_no_texto?: Negada | null }
 export interface Atendimento {
   id: Id;
   situacao: 'aberto' | 'encerrado';
@@ -279,6 +285,9 @@ export interface Atendimento {
   alergia_perguntada?: Perguntada | null;
   /** O que a pessoa contou pelo celular e ninguém conferiu ainda. */
   alergias_contadas: AlergiaContada[];
+  /** O que outro texto da pessoa diz. O desta consulta fica de fora: quem o lê é a própria tela. */
+  alergias_escritas?: AlergiaEscrita[];
+  alergia_negada_no_texto?: Negada | null;
   profissional: { id: Id; nome: string };
   compromisso_id: Id | null;
   texto: string;

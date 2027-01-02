@@ -7,11 +7,12 @@ const le = vi.fn();
 vi.mock('../nucleo/api', async (de) => ({ ...(await de<object>()), pede, le }));
 const { ErroApi } = await import('../nucleo/api');
 const { assina, daReceita, doDocumento, folhasDaConsulta } = await import('./saida');
+const { preparado } = await import('./documento');
 const { prontos } = await import('../receita/separa');
 
 const item = (nome: string, p: Partial<ItemReceita> = {}): ItemReceita => ({ medicamento_id: 'm', nome, unidade: 'comprimido', tipo: 'simples', dose: 1, vezes: 3, se_precisar: false, dias: 7, continuo: false, instrucao: '1 comprimido de 8 em 8 horas por 7 dias', quantidade: 21, ...p });
 const receita = (itens: ItemReceita[], p: Partial<Receita> = {}): Receita => ({ id: 'r1', versao: 3, itens, avisos: [], situacao: 'rascunho', ...p }) as unknown as Receita;
-const doc = (p: Partial<Documento> = {}): Documento => ({ id: 'd1', versao: 2, titulo: 'Atestado', campos: { dias: '2' }, faltam: [], texto: 'Afastamento por 2 dias.', ...p }) as unknown as Documento;
+const doc = (p: Partial<Documento> = {}): Documento => ({ id: 'd1', versao: 2, titulo: 'Atestado', campos: { dias: '2' }, faltam: [], base: 'Afastamento por [dias] dias.', texto: 'Afastamento por 2 dias.', ...p }) as unknown as Documento;
 
 beforeEach(async () => {
   pede.mockReset();
@@ -30,10 +31,22 @@ it('remédio no jeito de tomar de outro, tipo por dizer e alergia prendem: só s
   const alergia = { id: 'alergia:1:penicilina', item: 0, tipo: 'alergia', texto: 'Alergia a penicilina.', trava: true };
   expect(daReceita(receita([item('Amoxicilina 500 mg')], { avisos: [alergia] } as unknown as Partial<Receita>)).prende).toBe('Alergia a penicilina.');
 });
-it('documento com campo vazio ou com CID se assina na folha dele', () => {
+it('a lacuna sai com o nome do modelo, com acento', () => {
+  expect(doDocumento(doc({ base: 'Das [hora de chegada] às [Hora de saída].', campos: { 'hora de saida': '10:40' } })).linhas).toEqual(['Hora de saída: 10:40']);
+});
+it('com a consulta aberta, o papel começado já não falta; encerrada, falta emitir', () => {
+  const t = [preparado({ tipo: 'atestado' }, { situacao: 'rascunho' }, true), preparado({ tipo: 'atestado' }, { situacao: 'rascunho' }, false), preparado({ tipo: 'atestado' }, undefined, true), preparado({ tipo: 'exame' }, { situacao: 'assinado' }, false)];
+  expect(t).toEqual([true, false, false, true]);
+});
+it('documento com campo vazio se assina na folha dele, e o com CID entra no PIN com a autorização perguntada', async () => {
   expect(doDocumento(doc()).prende).toBe('');
   expect(doDocumento(doc({ faltam: ['dias'] })).prende).toBe('Falta preencher dias');
-  expect(doDocumento(doc({ texto: 'CID J03.9' })).prende).toContain('CID');
+  const comCid = doDocumento(doc({ texto: 'CID J03.9' }));
+  expect([comCid.prende, comCid.cid, doDocumento(doc()).cid]).toEqual(['', true, undefined]);
+  pede.mockResolvedValue({ itens: [{ id: 'd1', assinado: true }] });
+  await assina('1234', [comCid], true);
+  await assina('1234', [comCid], false);
+  expect(pede.mock.calls.map((c) => (c[2] as { itens?: unknown[] }).itens?.[0] ?? c[2])).toEqual([expect.objectContaining({ cid_autorizado: true }), expect.objectContaining({ cid_autorizado: true })]);
 });
 const dois = [daReceita(receita([item('Losartana 50 mg')], { avisos: [{ id: 'dose:0', item: 0, tipo: 'ritmo', texto: 'Confira.', trava: false }] } as unknown as Partial<Receita>)), doDocumento(doc())];
 it('com o lote, vai um pedido só, com a versão e a ciência de cada um', async () => {

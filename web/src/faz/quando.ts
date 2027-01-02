@@ -5,7 +5,7 @@ import type { Riscada } from './frase';
 
 export interface Dito<T> { v: T; /** O pedaço da frase de onde veio. */ trecho: string; /** Dava para ler de outro jeito: a tela pede para conferir. */ palpite?: true }
 export interface Turno { de: number; ate: number; diz: string }
-export interface Tempo { dia?: Dito<Dia>; ate?: Dito<Dia>; hora?: Dito<number>; fim?: Dito<number>; turno?: Dito<Turno>; /** "Em 15 dias": perto disso, não nisso. */ perto?: true; /** O dia que não serve: "31/02" não existe, "ontem" já passou. Diz por quê, e a tela pergunta outro. */ naoServe?: Dito<string> }
+export interface Tempo { dia?: Dito<Dia>; ate?: Dito<Dia>; hora?: Dito<number>; fim?: Dito<number>; turno?: Dito<Turno>; /** "Mês que vem": perto disso, não nisso. */ perto?: true; /** O dia que não serve: "31/02" não existe, "ontem" já passou. Diz por quê, e a tela pergunta outro. */ naoServe?: Dito<string> }
 
 const D7 = 'domingo|segunda|terca|quarta|quinta|sexta|sabado';
 const UNID: Record<string, number> = { d: 1, s: 7, q: 15, m: 30 };
@@ -51,10 +51,7 @@ export function quandoDito(r: Riscada, hoje: Dia, minuto: number): Tempo {
   let p = r.pega(/\b(?:daqui a|daqui|em|dentro de|pra daqui a|para daqui a) (uma?|\d{1,3}) (dias?|semanas?|quinzenas?|mes(?:es)?)\b/) ?? r.pega(/\b(\d{1,3}) (dias?|semanas?|mes(?:es)?)\b(?= *(?:$|[,.|]))/);
   if (p) {
     const n = (/^um/.test(p.m[1]!) ? 1 : Number(p.m[1])) * UNID[p.m[2]![0]!]!;
-    if (n > 0 && n <= 730) {
-      poe('dia', somaDias(hoje, n), p.trecho);
-      if (n > 2) t.perto = true;
-    }
+    if (n > 0 && n <= 730) poe('dia', somaDias(hoje, n), p.trecho);
   }
   if (!t.dia && (p = r.pega(/\b(?:daqui a|daqui|em) (meia hora|uma hora|\d{1,3} ?(?:min(?:utos?)?|h(?:oras?)?))\b/))) {
     const n = p.m[1] === 'meia hora' ? 30 : p.m[1] === 'uma hora' ? 60 : parseInt(p.m[1]!, 10) * (/h/.test(p.m[1]!) ? 60 : 1);

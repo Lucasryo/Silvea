@@ -7,6 +7,13 @@ export const CONHECIDOS = ['Unimed', 'Bradesco Saúde', 'SulAmérica', 'Amil', '
 /** Os que a planilha de pacientes já cita, pelo nome de sempre. O parecido não conta: "Unimed Manaus" pode não ser a Unimed da clínica. */
 export const daPlanilha = (escritos: readonly string[]): string[] => CONHECIDOS.filter((c) => escritos.some((t) => semAcento(t).trim() === semAcento(c)));
 
+/** O convênio marcado que pode ser o deste texto: "Unimed Curitiba" e "Unimed". Com dois que servem, ninguém escolhe. */
+export function maisPerto(texto: string, marcados: readonly string[]): string | null {
+  const t = semAcento(texto).trim();
+  const serve = marcados.filter((m) => t !== semAcento(m).trim() && t.startsWith(`${semAcento(m).trim()} `));
+  return serve.length === 1 ? serve[0]! : null;
+}
+
 /** O serviço de que se fala quando se diz "a consulta": o que se chama assim, e não o retorno. Sem nenhum, o primeiro. */
 export function aConsulta<T extends Pick<ServicoDele, 'nome'>>(l: T[]): T | null {
   const n = (x: T): string => semAcento(x.nome).trim();

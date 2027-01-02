@@ -36,7 +36,7 @@
 {#if l}
   <Grupo titulo="Onde você está dentro" sub={outras ? 'Não reconhece um deles? Feche e troque a senha' : 'Só neste aparelho'}>
     {#each l as x (x.id)}
-      <Item nome={x.aparelho.nome} diz="{x.esta ? 'É este aqui' : usou(x.visto_em)}. Entrou {dia(x.desde)}.">{#if !x.esta}<button class="bt" disabled={indo} aria-label="Fechar em {x.aparelho.nome}, entrou {dia(x.desde)}" onclick={() => fecha(x.id)}>Fechar</button>{/if}</Item>
+      <Item nome={x.aparelho.nome} diz="{x.esta ? 'É este aqui' : usou(x.visto_em)}. Aberto desde {dia(x.desde)}.">{#if !x.esta}<button class="bt" disabled={indo} aria-label="Fechar em {x.aparelho.nome}, aberto desde {dia(x.desde)}" onclick={() => fecha(x.id)}>Fechar</button>{/if}</Item>
     {/each}
     {#if outras > 1}<Item nome="Fechar em todos, menos neste" onabre={() => void fecha()} desligado={indo} />{/if}
   </Grupo>

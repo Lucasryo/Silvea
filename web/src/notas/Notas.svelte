@@ -25,8 +25,8 @@
   import Vazio from '../pecas/Vazio.svelte';
   import Falta from './Falta.svelte';
   import PopNota from './PopNota.svelte';
-  import { desdeQuando, estadoDe, porPessoa } from './regra';
-  import type { Nota, PorFazer, Respostas, Situacao } from './tipos';
+  import { desdeQuando, dizNoCpf, estadoDe, porPessoa } from './regra';
+  import type { Faltam, Nota, PorFazer, Respostas, Situacao } from './tipos';
 
   /** Do pagamento sem nota até a emitida. O que pede uma pessoa vem primeiro, e a recusada antes de todas. */
   type Ver = 'fazer' | 'aberto' | 'emitidas' | 'canceladas';
@@ -40,7 +40,7 @@
   const respostas = new Fonte(() => le<Respostas>('/notas/configuracao'));
   const fazer = new Fonte(async () => {
     const m = mes;
-    return { mes: m, itens: (await le<Lista<PorFazer>>(`/notas/por-fazer?de=${primeiroDia(m)}&ate=${ultimoDia(m)}`)).itens };
+    return { mes: m, ...(await le<Faltam>(`/notas/por-fazer?de=${primeiroDia(m)}&ate=${ultimoDia(m)}`)) };
   });
   const aberto = new Fonte(async () => (await Promise.all(GRUPO.aberto.map((s) => tudo<Nota>(`/notas?situacao=${s}`)))).flatMap((x) => x.itens));
   /** Emitidas crescem para sempre: vêm de cinquenta em cinquenta. */
@@ -195,9 +195,9 @@
         {/each}
       {/snippet}
     </Tabela>
-    <div class="pe linha"><p class="apoio cresce">{plural(pagos.length, 'pagamento', 'pagamentos')} sem nota, {reais(pagos.reduce((s, x) => s + x.valor, 0))}. O que o convênio paga não entra aqui.{fazer.dado.itens.length >= 500 ? ' Só os 500 mais novos aparecem.' : ''}</p>{#if pagos.length > quantos}<button class="bt" onclick={() => (quantos += PAGINA)}>Mostrar mais {Math.min(PAGINA, pagos.length - quantos)}</button>{/if}</div>
+    <div class="pe linha"><p class="apoio cresce">{plural(pagos.length, 'pagamento', 'pagamentos')} sem nota, {reais(pagos.reduce((s, x) => s + x.valor, 0))}. O que o convênio paga não entra aqui.{fazer.dado.no_cpf ? ` ${dizNoCpf(fazer.dado.no_cpf)}` : ''}{fazer.dado.itens.length >= 500 ? ' Só os 500 mais novos aparecem.' : ''}</p>{#if pagos.length > quantos}<button class="bt" onclick={() => (quantos += PAGINA)}>Mostrar mais {Math.min(PAGINA, pagos.length - quantos)}</button>{/if}</div>
   {:else}<div class="nada surge">{#if acha}<p>Nada com esse filtro.</p><button class="bt" onclick={() => (acha = '')}>Limpar o filtro</button>
-      {:else}<p>Todo pagamento de {mesFalado(mes, sessao.hoje)} já tem nota. O próximo que entrar no caixa aparece aqui.</p><button class="bt" onclick={() => (mes = somaMes(mes, -1))}>Ver {mesFalado(somaMes(mes, -1), sessao.hoje)}</button>{/if}</div>{/if}
+      {:else}<p>{fazer.dado.no_cpf ? `Nada a fazer em ${mesFalado(mes, sessao.hoje)}. ${dizNoCpf(fazer.dado.no_cpf)}` : `Todo pagamento de ${mesFalado(mes, sessao.hoje)} já tem nota. O próximo que entrar no caixa aparece aqui.`}</p><button class="bt" onclick={() => (mes = somaMes(mes, -1))}>Ver {mesFalado(somaMes(mes, -1), sessao.hoje)}</button>{/if}</div>{/if}
 {:else if !base}<Osso n={6} />
 {:else if notas.length}
   <Tabela nome="Notas, {opcoes.find((o) => o.v === ver)?.t}" vez={notas}>

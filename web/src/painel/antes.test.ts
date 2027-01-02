@@ -144,7 +144,7 @@ it('resposta atrasada de quem já entrou não aparece no cartão de quem vem dep
   await anda();
   solta();
   await anda();
-  expect(texto()).toContain('Antes de raul entrar');
+  expect(texto()).toContain('Antes de Raul entrar');
   expect(texto()).toContain('Ninguém perguntou de alergia');
   expect(texto()).not.toContain('Penicilina');
 });

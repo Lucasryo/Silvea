@@ -14,3 +14,29 @@ export function fica(o: { de: string; para: string; naRede: boolean; visto: (ond
   if (!dela) return !o.visto(raizDe(para));
   return consulta(para) === dela ? para !== dela && !o.visto(para) : true;
 }
+
+/**
+ * "Esta tela abre quando ela voltar": o que o aviso diz, acontece. Guarda a última tela pedida sem internet, e a abre
+ * assim que a rede volta. Quem foi para outro lugar nesse meio tempo não é puxado de volta, e quem voltou a escrever
+ * ganha um botão: a tela não sai de baixo das mãos.
+ */
+export class Espera {
+  #pedido: { de: string; vai: () => void; escreve?: true } | null = null;
+  pede(de: string, vai: () => void): void {
+    this.#pedido = { de: caminho(de), vai };
+  }
+  /** A pessoa andou, ou abriu assim mesmo: o pedido de antes não vale mais. */
+  andou(onde: string): void {
+    if (this.#pedido && this.#pedido.de !== caminho(onde)) this.#pedido = null;
+  }
+  escreveu(): void {
+    if (this.#pedido) this.#pedido.escreve = true;
+  }
+  voltou(onde: string, oferece: (vai: () => void) => void): void {
+    this.andou(onde);
+    const p = this.#pedido;
+    this.#pedido = null;
+    if (p?.escreve) oferece(p.vai);
+    else p?.vai();
+  }
+}

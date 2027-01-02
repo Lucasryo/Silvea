@@ -7,7 +7,7 @@ import type { ItemReceita } from './tipos';
 export interface QuemMarcar { id: string; nome: string }
 export interface ReceitaPedida { paciente: { id: string; nome: string }; atendimento_id: string | null; /** O texto da consulta: cada remédio que ele manda tomar vira um item. */ texto?: string; /** O que já está em outra receita desta consulta: não entra de novo. */ ja?: string[]; /** Itens já escolhidos no catálogo: entram como estão. */ itens?: ItemReceita[] }
 /** O que o caixa já sabe quando alguém pede para lançar. */
-export interface LancaPedido { tipo: 'entrada' | 'saida'; descricao: string; valor: number | null; vence: string | null; parcelas: number; forma: Forma | null; categoria?: string; paciente?: QuemMarcar | null }
+export interface LancaPedido { tipo: 'entrada' | 'saida'; descricao: string; valor: number | null; vence: string | null; parcelas: number; /** A mesma conta todo mês, e não uma dividida. */ mensal?: boolean; forma: Forma | null; categoria?: string; paciente?: QuemMarcar | null }
 /** `so` são as contas da pessoa, sem olhar o horário de hoje. `conta` é a que já vem marcada. */
 export interface ReceberPedido extends QuemMarcar { so?: boolean; conta?: string; de?: Origem }
 export interface FecharPedido { dia: string; quem: string; ini: number; fim: number; motivo: string }

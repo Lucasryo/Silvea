@@ -3,18 +3,19 @@
   import { pede, recado } from '../nucleo/api';
   import { avisos } from '../nucleo/avisos.svelte';
   import { uuid7 } from '../nucleo/id';
-  import { NAO_CONHECO, naoTem } from './alergia';
-  import type { Alergia, Gravidade, Id, Perguntada } from '../nucleo/tipos';
+  import { NAO_CONHECO, naoTem, semAlergia } from './alergia';
+  import AlergiaDita from './AlergiaDita.svelte';
+  import type { Alergia, AlergiaEscrita, Gravidade, Id, Negada, Perguntada } from '../nucleo/tipos';
   import Icone from '../pecas/Icone.svelte';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
   import Segmento from '../pecas/Segmento.svelte';
 
   /** Ver, registrar e retirar alergia. Retirar pede motivo: a receita depende disto. */
-  interface Props { paciente: Id; alergias: Alergia[]; perguntada?: Perguntada | null; substancia?: string; de: Origem; leitura: boolean; onfecha: () => void; onmuda: () => Promise<void> }
-  const { paciente, alergias, perguntada = null, substancia = '', de, leitura, onfecha, onmuda }: Props = $props();
+  interface Props { paciente: Id; alergias: Alergia[]; perguntada?: Perguntada | null; substancia?: string; /** De quem é, para perguntar pelo nome. */ nome?: string; /** As que outro texto diz e a ficha não tem. */ escritas?: AlergiaEscrita[] | undefined; negada?: Negada | null | undefined; de: Origem; leitura: boolean; onfecha: () => void; onmuda: () => Promise<void> }
+  const { paciente, alergias, perguntada = null, substancia = '', nome = '', escritas, negada, de, leitura, onfecha, onmuda }: Props = $props();
   // svelte-ignore state_referenced_locally
-  let nova = $state(Boolean(substancia) || (!alergias.length && !perguntada && !leitura));
+  let nova = $state(Boolean(substancia) || (!alergias.length && !perguntada && !leitura && !escritas?.length));
   // svelte-ignore state_referenced_locally
   let sub = $state(substancia);
   let reacao = $state('');
@@ -41,7 +42,7 @@
   }
 </script>
 
-<Pop titulo="Alergias" sub={alergias.length ? pal.receita ? 'O aviso aparece na receita antes de assinar.' : `Aparece no alto da ficha e da ${pal.ato}.` : perguntada ? naoTem(perguntada) : 'Ninguém perguntou ainda.'} {de} {onfecha}>
+<Pop titulo="Alergias" sub={alergias.length ? pal.receita ? 'O aviso aparece na receita antes de assinar.' : `Aparece no alto da ficha e da ${pal.ato}.` : perguntada ? naoTem(perguntada) : `${semAlergia(null, Boolean(escritas?.length), negada)}.`} {de} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if tirando}
@@ -50,6 +51,7 @@
           <div class="linha"><button type="button" class="bt cresce" onclick={() => (tirando = null)}>Voltar</button><button class="bt critico cresce" disabled={motivo.trim().length < 3 || indo}>Retirar</button></div>
         </form>
       {:else}
+        {#if escritas?.length}<AlergiaDita {paciente} nome={nome || pal.dono} {escritas} {onmuda} />{/if}
         {#each alergias as a, i (a.id)}
           <div class="al linha sobe" style:--i={i}>
             <span class="cresce"><b>{a.substancia}</b><small>{[a.reacao, a.gravidade === 'desconhecida' ? '' : NOME[a.gravidade].toLowerCase()].filter(Boolean).join(', ') || 'reação não informada'}{a.trazida && !a.conferida ? '. Veio do sistema antigo, confira' : ''}</small>{#if pal.receita && a.conhecida === false}<small class="olhe">{NAO_CONHECO}. A receita não avisa por este nome.</small>{/if}</span>

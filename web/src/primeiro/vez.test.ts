@@ -21,6 +21,12 @@ describe('a próxima coisa que vale a pena', () => {
     expect(qual(c({ encerradas: 3, equipe: 2 }, { com: 'secretaria' }))).toBe('dois_passos');
     expect(qual(c({ encerradas: 3, dois_passos: true }))).toBeUndefined();
   });
+  it('o médico convidado começa pelo registro, antes do PIN, e põe ele mesmo', () => {
+    const SONIA: Pessoa = { ...DONO, gerencia: false, balcao: false, assina: false, recebe: false, semPin: true, semRegistro: true };
+    for (const x of [c(), c({ marcou: false }), c({ guia_de: 'c1', guia_ha: 0 }), c({}, { vistos: ['registro'] })])
+      expect(vez(x, SONIA)).toMatchObject({ id: 'registro', botao: 'Pôr o registro', faz: { abre: 'registro' }, fica: true });
+    expect(qual(c(), { ...SONIA, semRegistro: false })).toBe('pin');
+  });
   it('dispensada não volta, e a que trava o dia não se dispensa', () => {
     expect(qual(c({}, { vistos: ['ensaio'] }))).toBeUndefined();
     expect(qual(c({ marcou: false }, { vistos: ['comecar'] }))).toBe('comecar');

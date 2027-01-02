@@ -1,6 +1,7 @@
 <script lang="ts">
   import { pede, recado } from '../../nucleo/api';
   import { avisos, festa } from '../../nucleo/avisos.svelte';
+  import MeuRegistro from '../../cadastro/MeuRegistro.svelte';
   import { sessao } from '../../nucleo/sessao.svelte';
   import { diaCheio, diaCurto } from '../../nucleo/tempo';
   import type { Origem } from '../../pecas/lugar';
@@ -21,7 +22,7 @@
   const piorou = $derived(x.antes ? itens.filter((i) => mudou(x.antes!, x.r, i.id) === 'piorou').length : 0);
   /** Está certo no roteiro e a pendência de antes continua aberta. */
   const soltas = $derived(x.v!.pendencias.filter((p) => p.situacao === 'aberta' && p.item_id && x.r[p.item_id]?.vale === 'sim'));
-  const eu = sessao.eu!.usuario;
+  const eu = $derived(sessao.eu!.usuario);
   const pode = $derived(c.sim + c.nao + c.nao_se_aplica > 0 && !faltam.length && !antesDoDia.length && eu.tem_conselho !== false);
   async function acertou(p: Pendencia): Promise<void> {
     try {
@@ -51,7 +52,7 @@
     {/if}
     {#if soltas.length}<section><h3>Você marcou certo, e a pendência continua aberta</h3><ul>{#each soltas as p (p.id)}<li class="solta"><span class="cresce">{p.texto}<small>{p.quem}, até {diaCurto(p.ate)}</small></span><button class="bt" onclick={() => acertou(p)}>Acertou</button></li>{/each}</ul></section>{/if}
     {#if c.sem_resposta}<div class="solta"><p class="apoio cresce">{c.sem_resposta === 1 ? 'Um item ficou' : `${c.sem_resposta} itens ficaram`} sem resposta. O relatório diz isso, e a conta não inclui {c.sem_resposta === 1 ? 'esse item' : 'esses itens'}.</p><button class="bt" onclick={() => onvai(x.ids.find((i) => !x.r[i]) ?? null)}>Responder</button></div>{/if}
-    <div class="assina"><small>Quem assina</small><b>{eu.nome}</b>{#if eu.tem_conselho === false}<p class="erro">Falta o seu registro no conselho. Quem põe é a gerência, em Equipe.</p>{/if}
+    <div class="assina"><small>Quem assina</small><b>{eu.nome}</b>{#if eu.tem_conselho === false}<p class="erro">Falta o seu registro no conselho. Ponha aqui e assine.</p><MeuRegistro />{/if}
       <p>Depois de fechar, nada aqui muda. Se algo ficou errado, o certo é fazer outra visita.</p></div>
     <Pin acao="Fechar e assinar" pronto={pode} onassina={(pin) => fechar(pin, fecha)} />
   </div>{/snippet}

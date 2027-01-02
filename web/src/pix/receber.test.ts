@@ -33,7 +33,7 @@ function responde(caminho: string, o?: RequestInit): Response {
   if (caminho.startsWith('/recibos?')) return diz({ itens: guardados });
   if (caminho.includes('/pagamentos')) return diz({ ano: 2026, pagadores: [], itens: [{ lancamento_id: 'pago', pagador: 'Marta Vilela', cpf: null }] });
   if (caminho.includes('/pdf')) return new Response('%PDF-1.7\n%%EOF');
-  return diz({ itens: [] });
+  return diz(caminho === '/pix' ? null : { itens: [] });
 }
 const botoes = (dentro: ParentNode = document): HTMLButtonElement[] => [...dentro.querySelectorAll('button')];
 /** Acha pelo que a pessoa lê, espera aparecer e toca. */
@@ -75,6 +75,18 @@ it('o botão de receber fica no pé da janela, fora do que rola, e envia o mesmo
   await toca('Débito');
   await toca('Receber');
   await vi.waitUntil(() => gravou.length, { timeout: 5_000 });
+});
+
+it('cadastrar a chave Pix abre por cima, e quem recebia continua recebendo', async () => {
+  sessao.eu = { permissoes: ['ReceberNoBalcao', 'ConfigurarFaturamento'], modulos: [], usuario: { id: 'u' }, clinica: { nome: 'Clínica Boa Vista' } } as unknown as Eu;
+  const aqui = location.pathname;
+  abre(balcao);
+  await toca('Pix');
+  await toca('Cadastrar a chave');
+  await vi.waitUntil(() => [...document.querySelectorAll('h2')].some((h) => h.textContent === 'Receber por Pix'), { timeout: 10_000 });
+  expect(location.pathname).toBe(aqui);
+  expect(document.querySelectorAll('a[href="/clinica"]').length).toBe(0);
+  expect(botoes().some((b) => b.textContent.trim().startsWith('Vi o Pix cair, receber')), 'o recebimento continua aberto').toBe(true);
 });
 
 describe('faltam R$ 120, a forma já está escolhida, e a pessoa mexe no recibo dos R$ 100 que entraram', () => {

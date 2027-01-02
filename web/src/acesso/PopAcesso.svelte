@@ -116,7 +116,8 @@
       <div class="caixa">
         <Item nome="Cargo" diz={a.cargo === 'Gerencia' && a.atende ? 'Cuida da casa e também atende' : DIZ_CARGO[a.cargo]}><button class="bt" disabled={travada} onclick={(e) => { tiraExtras = true; pop = { q: 'cargo', de: origemDe(e) }; }}>{nomeCargo(a.cargo)}<Icone nome="baixo" /></button></Item>
         <Item nome="Menu que aparece" diz={telas.length ? `${telas.length === 1 ? '1 tela' : `${telas.length} telas`} com este acesso` : 'Nenhuma tela com este acesso'}><button class="bt" onclick={(e) => (pop = { q: 've', de: origemDe(e) })}>O que {primeiro(p.nome)} vê</button></Item>
-        {#if p.ativo && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem')}<Item nome="Carimbo" diz="Conselho, número e contato que saem no papel"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>Carimbo</button></Item>
+        {#if p.ativo && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem')}{#if p.falta_registro}<Item nome="Registro no conselho" diz="Falta. Sem ele, {primeiro(p.nome)} não assina" tom="atencao"><button class="bt tinta" onclick={(e) => void papel(p.id, origemDe(e))}>Pôr o registro</button></Item>
+          {:else}<Item nome="Carimbo" diz="Conselho, número e contato que saem no papel"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>Carimbo</button></Item>{/if}
           <Item nome="Horário" diz="Os dias e as horas em que atende"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e), 'horario')}>Mudar</button></Item>
         {:else if p.ativo && p.cargo === 'Gerencia' && sessao.eu!.usuario.cargo === 'Gerencia'}<Item nome="Também atende" diz={p.atende ? 'Tem agenda, e por isso lê e escreve prontuário' : 'Com registro no conselho, ganha agenda e prontuário'}><button class="bt" onclick={(e) => void papel(p.id, origemDe(e))}>{p.atende ? 'Carimbo' : 'Pôr na agenda'}</button></Item>
           {#if p.atende}<Item nome="Horário" diz="Os dias e as horas em que atende"><button class="bt" onclick={(e) => void papel(p.id, origemDe(e), 'horario')}>Mudar</button></Item>{/if}{/if}
@@ -153,7 +154,7 @@
 {:else if pop?.atende}
   <Pop titulo="{primeiro(p.nome)} no papel" sub="Toque em qualquer parte do carimbo para mudar." de={pop.de} largura={390} onfecha={() => (pop = null)}>{#snippet children()}<DoProfissional id={pop!.atende!} />{/snippet}</Pop>
 {:else if pop?.q === 'agenda'}
-  {#await import('../cadastro/PopAtende.svelte') then { default: PopAtende }}<PopAtende livres={[]} comeca={p} de={pop!.de} onfecha={() => pop?.q === 'agenda' && (pop = null)} onpronto={(x) => (pop = { q: 'papel', de: pop!.de, atende: x.id })} />{/await}
+  {#await import('../cadastro/PopAtende.svelte') then { default: PopAtende }}<PopAtende livres={[]} comeca={p} de={pop!.de} onfecha={() => pop?.q === 'agenda' && (pop = null)} onpronto={(x) => { pop = { q: 'papel', de: pop!.de, atende: x.id }; void onvelha(); }} />{/await}
 {:else if pop?.q === 'mudou'}
   <Pop titulo="O que mudou" sub={p.nome} tipo="gaveta" largura={460} de={pop.de} onfecha={() => (pop = null)}>{#snippet children()}{#await import('../desfazer/Historia.svelte') then { default: Historia }}<Historia filtro="alvo_id={p.id}" vazio="Nada mudou neste acesso ainda." />{/await}{/snippet}</Pop>
 {:else if pop?.q === 'fator'}

@@ -6,14 +6,32 @@ export type Passo = 'lida' | 'conferindo' | 'conferida' | 'entrando' | 'pronta' 
 export type SituacaoLinha = 'nova' | 'completa' | 'completou' | 'repete' | 'erro' | 'entrou' | 'voltou' | 'ficou';
 export interface Resumo { id: Id; tipo: TipoPlanilha; arquivo: string; situacao: Passo; total: number; andou: number; criada_por: string; criada_em: Instante; confirmada_em: Instante | null; desfeita_em: Instante | null; versao: number }
 export type Cuidado = 'alergia' | 'remedio' | 'convenio';
-export interface Coluna { nome: string; campo: string | null; exemplos: string[]; /** Parece falar de saúde ou de convênio, e não virou campo: a tela diz para onde vai. */ cuidado?: Cuidado }
+export interface Coluna { nome: string; campo: string | null; exemplos: string[]; /** Parece falar de saúde ou de convênio, e não virou campo: a tela diz para onde vai. */ cuidado?: Cuidado; /** Em quantas linhas há algo escrito. */ cheias?: number; /** Há texto que só quem vê prontuário lê. */ fechada?: boolean; /** Ninguém sabe o que é: pede uma resposta. */ pergunta?: boolean }
 export interface Aba { nome: string; linhas: number; fora: string | null }
 /** Coluna que a pessoa disse para não trazer. Nulo é coluna sem campo: vai para a ficha como estava. */
 export const FORA = 'fora';
+/** O que se diz de uma coluna sem campo. As três ficam escritas na ficha com o nome dela: o que muda é quem lê. */
+export const CADASTRO = 'cadastro', SAUDE = 'saude', GUARDAR = 'guardar';
+const DITAS = [
+  { v: CADASTRO, t: 'Cadastro', d: 'Fica na ficha, e a recepção lê' },
+  { v: SAUDE, t: 'Saúde', d: 'Fica na ficha, e só quem vê prontuário lê' },
+  { v: GUARDAR, t: 'Deixar só guardado', d: 'Fica escrito como veio, e só quem vê prontuário lê' },
+];
+/** Os toques da pergunta, na ordem do que mais importa não errar. */
+export const respostas = (tipo: string): { v: string; t: string; d: string }[] =>
+  tipo === 'agenda'
+    ? DITAS.filter((x) => x.v !== SAUDE).map((x) => (x.v === CADASTRO ? { ...x, t: 'Nota do horário', d: 'A recepção lê na agenda' } : x))
+    : [{ v: 'alergias', t: 'Alergia', d: 'Entra na lista de alergias, para conferir' }, { v: 'remedios', t: 'Remédio', d: 'Entra nos remédios em uso' }, DITAS[1]!, DITAS[0]!, DITAS[2]!];
+/** As que ainda esperam resposta. */
+export const semResposta = (colunas: readonly Coluna[], mapa: readonly (string | null)[]): number[] => colunas.flatMap((c, i) => (c.pergunta && !mapa[i] ? [i] : []));
+/** O campo que a recepção lê inteiro: a tela avisa antes de alguém apontar uma coluna para ele. */
+export const noBalcao = (campo: string): boolean => campo === 'observacao' || campo === 'nota';
 export interface Importacao extends Resumo {
   colunas: Coluna[];
   /** As abas da planilha, quando há mais de uma: quantas linhas cada uma deu, ou por que ficou. */
   abas?: Aba[];
+  /** O que estava escrito acima do cabeçalho. Não é de ninguém. */
+  acima?: { linhas: number; textos: string[] };
   campos: { id: string; nome: string; obrigatorio: boolean }[];
   faltam: string[];
   /** Quantas pessoas trazem alergia, para conferir na ficha. */
@@ -87,16 +105,23 @@ export const SE_JUNTAM: readonly string[] = ['alergias', 'remedios'];
 /** Trocar o campo de uma coluna tira da outra: dois donos para o mesmo campo o servidor recusa, menos nos que se juntam. */
 export const troca = (l: (string | null)[], i: number, campo: string | null, juntam: readonly string[] = []): (string | null)[] => l.map((c, j) => (j === i ? campo : campo && c === campo && !juntam.includes(campo) ? null : c));
 
+/** Coluna sem campo e sem nada escrito: não há o que dizer dela. */
+export const vazia = (c: Coluna): boolean => !c.campo && c.cheias === 0;
 /** As colunas que a pessoa disse para não trazer. */
 export const deFora = (i: Pick<Importacao, 'colunas'>): string[] => i.colunas.filter((c) => c.campo === FORA).map((c) => c.nome);
 /** As que não têm campo: entram na ficha com o nome delas, e nada se perde. */
-export const naFicha = (i: Pick<Importacao, 'colunas' | 'tipo'>): string[] => (i.tipo === 'pacientes' ? i.colunas.filter((c) => !c.campo).map((c) => c.nome) : []);
+export const naFicha = (i: Pick<Importacao, 'colunas' | 'tipo'>): string[] => (i.tipo === 'procedimentos' ? [] : i.colunas.filter((c) => !vazia(c) && c.campo !== FORA && (!c.campo || DITAS.some((d) => d.v === c.campo))).map((c) => c.nome));
 /** O que uma coluna vira, na língua de quem olha. */
-export const vira = (campo: string | null, campos: Importacao['campos'], tipo: TipoPlanilha): string => campos.find((c) => c.id === campo)?.nome ?? (campo === FORA || tipo !== 'pacientes' ? 'Não vai entrar' : 'Vai para a ficha como está');
+export const vira = (campo: string | null, campos: Importacao['campos'], tipo: TipoPlanilha): string => campos.find((c) => c.id === campo)?.nome ?? (campo === FORA || tipo === 'procedimentos' ? 'Não vai entrar' : (DITAS.find((d) => d.v === campo)?.t ?? 'Vai para a ficha como está'));
 /** Uma frase por aba que ficou, com o motivo. */
 export const abasFora = (i: Pick<Importacao, 'abas'>): Aba[] => (i.abas ?? []).filter((a) => a.fora);
 export function dizAbas(i: Pick<Importacao, 'abas'>): string {
   const lidas = (i.abas ?? []).filter((a) => !a.fora);
-  return lidas.length > 1 ? `Li ${lidas.length} abas: ${lista(lidas.map((a) => `${a.nome} (${plural(a.linhas, 'linha', 'linhas')})`))}.` : '';
+  const nomes = lidas.slice(0, A_VISTA).map((a) => `${a.nome} (${plural(a.linhas, 'linha', 'linhas')})`);
+  const resto = lidas.slice(A_VISTA).reduce((n, a) => n + a.linhas, 0);
+  if (resto) nomes.push(`mais ${plural(lidas.length - A_VISTA, 'aba', 'abas')} (${plural(resto, 'linha', 'linhas')})`);
+  return lidas.length > 1 ? `Li ${lidas.length.toLocaleString('pt-BR')} abas: ${lista(nomes)}.` : '';
 }
+/** Abas que a tela diz uma a uma. Planilha de um mês por aba passa de cem. */
+export const A_VISTA = 6;
 export const dizAlergia = (n: number, entrou: boolean): string => `${n === 1 ? '1 pessoa' : `${n.toLocaleString('pt-BR')} pessoas`} com alergia, ou com algo que pode ser alergia. ${entrou ? 'Está na ficha, e pede para conferir até alguém perguntar à pessoa.' : 'Entra na ficha, e pede para conferir na primeira consulta.'}`;

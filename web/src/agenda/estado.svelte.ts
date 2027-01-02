@@ -12,6 +12,7 @@ import type { AgendaResposta, Bloqueio, Compromisso, Dia, Espera, Id, Lista, Pro
 import { passos } from '../desfazer/passos.svelte';
 import { comum, espera, foraDoExpediente, NOME, type Faixa } from './grade';
 import { Horarios } from './horarios.svelte';
+import type { Troca } from './mudaConta';
 import { vagas } from './vagas.svelte';
 
 export interface Lugar { inicio: string; profissional_id: Id; sala_id: Id | null; encaixe?: boolean; acima_do_teto?: boolean }
@@ -286,13 +287,14 @@ class Agenda {
     }
     return ok;
   }
-  async move(id: Id, l: Lugar): Promise<boolean> {
+  /** `junto` é a agenda inteira mudando de dia: a vaga que abre não é para oferecer a ninguém. */
+  async move(id: Id, l: Lugar, junto = false): Promise<boolean> {
     const c = this.comps.get(id);
     if (!c) return false;
     const antes: Lugar = { inicio: c.inicio, profissional_id: c.profissional_id, sala_id: c.sala_id, encaixe: c.encaixe };
     const ok = await this.#leva(id, l);
     if (ok) avisos.mostra(`${c.paciente.nome} foi para ${this.onde(l)}.`, () => void this.#leva(id, antes));
-    if (ok && partes(l.inicio, sessao.fuso).dia !== partes(c.inicio, sessao.fuso).dia) this.#abriu(c);
+    if (ok && !junto && partes(l.inicio, sessao.fuso).dia !== partes(c.inicio, sessao.fuso).dia) this.#abriu(c);
     return ok;
   }
   /** Vale para os próximos dias: a vaga de daqui a um mês se preenche sozinha. */
@@ -309,9 +311,11 @@ class Agenda {
     );
   }
   /** Serviço, sala, aparelho e quem paga, sem mudar a hora. O Desfazer vem do passo do servidor. */
-  async ajusta(id: Id, m: { tipo_id?: Id; sala_id?: Id | null; equipamento_id?: Id | null; por_video?: boolean; convenio_id?: Id | null; particular?: boolean }, diz: string): Promise<void> {
+  async ajusta(id: Id, m: Troca, diz: string, leu: { conferido?: boolean; guia?: 'refaz' | 'fica' } = {}): Promise<boolean> {
     const igual = (x: Compromisso): boolean => Object.entries(m).every(([k, v]) => (x[k as keyof Compromisso] ?? (typeof v === 'boolean' ? false : null)) === v);
-    if (await this.#muda(id, () => m, (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, ...m }, { repete: true }), igual)) avisos.mostra(diz);
+    const ok = await this.#muda(id, () => m, (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, ...m, ...leu }, { repete: true }), igual);
+    if (ok) avisos.mostra(diz);
+    return ok;
   }
   async anota(id: Id, nota: string | null): Promise<boolean> {
     return this.#muda(id, () => ({ nota }), (x) => pede<Compromisso>('PATCH', `/agenda/compromissos/${id}`, { versao: x.versao, nota }, { repete: true }), (x) => x.nota === nota);

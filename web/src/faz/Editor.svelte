@@ -6,7 +6,7 @@
   import type { Centavos } from '../nucleo/tipos';
   import { pal } from '../areas/palavras.svelte';
   import AchaPaciente from '../pecas/AchaPaciente.svelte';
-  import { deOpcao, type Campo, type Caso, type Hora, type Periodo, type Remedio } from './caso.svelte';
+  import { deOpcao, partida, type Campo, type Caso, type Hora, type Periodo, type Remedio } from './caso.svelte';
   import { diaClaro } from './quando';
   import { dizPeriodo } from './periodo';
 
@@ -23,7 +23,8 @@
   let qual = $state((c.v as Remedio | null)?.id ?? '');
   const doCampo = (h: number): string => hora(h);
   const min = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-  const q = c.jeito === 'quando' ? ((c.v as Hora | null) ?? { dia: sessao.hoje, min: 540 }) : { dia: sessao.hoje, min: 540 };
+  // svelte-ignore state_referenced_locally
+  const q = partida(c.jeito === 'quando' ? caso.p : {}, c.jeito === 'quando' ? (c.v as Hora | null) : null, sessao.hoje);
   let dia = $state(c.jeito === 'dia' ? ((c.v as string | null) ?? sessao.hoje) : q.dia);
   let hr = $state(doCampo(q.min));
   const p = c.jeito === 'periodo' ? (c.v as Periodo) : { dia: sessao.hoje, ate: sessao.hoje, de: 480, fim: 1080 };

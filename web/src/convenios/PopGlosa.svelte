@@ -2,7 +2,7 @@
   import CampoReais from '../dinheiro/CampoReais.svelte';
   import Chips from '../dinheiro/Chips.svelte';
   import Quando from '../dinheiro/Quando.svelte';
-  import { ehErro, pede, recado } from '../nucleo/api';
+  import { ehErro, le, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { reais } from '../nucleo/dinheiro';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -11,8 +11,10 @@
   import { origemDe, type Origem } from '../pecas/lugar';
   import Aconteceu from '../pecas/novas/Aconteceu.svelte';
   import Pop from '../pecas/Pop.svelte';
+  import Retidos from './Retidos.svelte';
+  import { corpoRetidos, retidoVale, type Imposto } from './retidos';
   import { comecoDaCarta, motivo, MOTIVOS, prazoDa, repete } from './regra';
-  import type { Glosa, Motivo } from './tipos';
+  import type { Ficha, Glosa, Motivo } from './tipos';
 
   /** Uma recusa: a carta, a resposta e o que voltou. O começo da carta vem só do que está registrado. */
   const { g, de, onfecha, onmudou }: { g: Glosa; de: Origem; onfecha: () => void; onmudou: () => void } = $props();
@@ -24,6 +26,13 @@
   // svelte-ignore state_referenced_locally
   let valor = $state<number | null>(g.valor);
   let dia = $state<Dia | ''>(sessao.hoje);
+  let impostos = $state<Imposto[]>([]);
+  function voltou(): void {
+    valor = g.valor;
+    modo = 'voltou';
+    // Sem a ficha, a pessoa escreve o valor: receber não espera por ela.
+    le<Ficha>(`/convenios/${g.convenio.id}`).then((f) => (impostos = f.retencoes.map((r) => ({ ...r, valor: null }))), () => {});
+  }
   // svelte-ignore state_referenced_locally
   let qual = $state<Motivo>(g.motivo);
   // svelte-ignore state_referenced_locally
@@ -71,10 +80,11 @@
         {#if repete(g)}<p class="repete">{repete(g)}</p>{/if}
 
         {#if modo === 'voltou'}
-          <form class="pilha sobe" onsubmit={(e) => { e.preventDefault(); if (valor && dia) void muda({ acao: 'recuperar', valor, dia }, () => festa.mostra(`${reais(valor!)} de volta`, `${g.convenio.nome} pagou o que tinha negado`), fecha); }}>
-            <CampoReais rotulo="Quanto voltou" {valor} onmuda={(x) => (valor = x)} foco apoio={valor && valor < g.valor ? `Ficam ${reais(g.valor - valor)} sem receber.` : ''} />
+          <form class="pilha sobe" onsubmit={(e) => { e.preventDefault(); if (valor && dia) void muda({ acao: 'recuperar', valor, dia, retidos: corpoRetidos(impostos, valor) }, () => festa.mostra(`${reais(valor!)} de volta`, `${g.convenio.nome} pagou o que tinha negado`), fecha); }}>
+            <CampoReais rotulo={impostos.length ? 'Quanto o convênio reconheceu' : 'Quanto voltou'} {valor} onmuda={(x) => (valor = x)} foco apoio={valor && valor < g.valor ? `Ficam ${reais(g.valor - valor)} sem receber.` : ''} />
+            <Retidos bind:impostos reconheceu={valor ?? 0} />
             <Quando nome="Entrou em" opcoes={[{ v: sessao.hoje, t: 'Hoje' }, { v: somaDias(sessao.hoje, -1), t: 'Ontem' }]} valor={dia} max={sessao.hoje} onmuda={(d) => (dia = d)} />
-            <div class="linha"><button type="button" class="bt cresce" onclick={() => (modo = '')}>Voltar</button><button class="bt tinta cresce" disabled={indo || !valor || valor > g.valor || !dia}>Pôr no caixa</button></div>
+            <div class="linha"><button type="button" class="bt cresce" onclick={() => (modo = '')}>Voltar</button><button class="bt tinta cresce" disabled={indo || !valor || valor > g.valor || !dia || !retidoVale(impostos, valor)}>Pôr no caixa</button></div>
           </form>
         {:else if modo === 'perdeu'}
           <form class="pilha sobe" onsubmit={(e) => { e.preventDefault(); void muda({ acao: 'perder', texto: texto.trim() || null }, () => avisos.mostra(`${reais(g.valor)} dados por perdidos`), fecha); }}>
@@ -100,7 +110,7 @@
           {/if}
           {#if g.situacao !== 'recuperada'}
             <div class="linha">
-              {#if recebe}<button class={['bt cresce', { tinta: g.situacao === 'recorrida' }]} onclick={() => { valor = g.valor; modo = 'voltou'; }}>O dinheiro voltou</button>{/if}
+              {#if recebe}<button class={['bt cresce', { tinta: g.situacao === 'recorrida' }]} onclick={voltou}>O dinheiro voltou</button>{/if}
               {#if viva && nega}<button class="bt cresce" onclick={() => (modo = 'perdeu')}>Dar por perdido</button>{/if}
             </div>
           {/if}

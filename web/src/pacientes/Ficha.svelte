@@ -4,7 +4,7 @@
   import { pal } from '../areas/palavras.svelte';
   import { agenda } from '../agenda/estado.svelte';
   import { pasta } from '../agenda/pasta';
-  import { naoConheco, registraAlergia, soCuida } from '../atendimento/alergia';
+  import { naoConheco, registraAlergia, semAlergia, soCuida } from '../atendimento/alergia';
   import { comeca } from '../atendimento/comeca.svelte';
   import { le, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
@@ -185,7 +185,7 @@
     </div>
     <div class="avisos">
       {#if h.leuAlergias === 'falhou'}<button class="etiqueta atencao dedo" onclick={h.mostraAlergias}>Não deu para ver as alergias. Tentar de novo</button>
-      {:else if h.leuAlergias}<button class={['etiqueta dedo', { critico: grave, atencao: h.alergias.length && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{h.alergias.some((a) => a.trazida && !a.conferida) ? ', confira' : ''}{:else}{h.perguntada ? 'Nega alergia' : 'Ninguém perguntou de alergia'}{/if}</button>{#if pal.receita && naoConheco(h.alergias)}<span class="etiqueta atencao">{naoConheco(h.alergias)}</span>{/if}{/if}
+      {:else if h.leuAlergias}<button class={['etiqueta dedo', { critico: grave, atencao: (h.alergias.length || h.escritas.length) && !grave }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}>{#if h.alergias.length}<Icone nome="alerta" />Alergia a {lista(h.alergias.map((a) => a.substancia.toLowerCase()))}{h.alergias.some((a) => a.trazida && !a.conferida) ? ', confira' : ''}{:else}{semAlergia(h.perguntada, h.escritas.length > 0, h.negada)}{/if}{h.alergias.length && h.escritas.length ? '. Há outra escrita e fora da ficha' : ''}</button>{#if pal.receita && naoConheco(h.alergias)}<span class="etiqueta atencao">{naoConheco(h.alergias)}</span>{/if}{/if}
       {#if vencido}<button class="etiqueta critico dedo" onclick={() => { vaiAba('cadastro'); completa = 'convenio'; }}>Convênio venceu em {diaCheio(p.convenio_validade!)}</button>{/if}
     </div>
     <div class="acoes">
@@ -254,7 +254,7 @@
 </div>
 
 {#if pop?.q === 'mais'}{const de = $derived(pop.de)}{#await import('./Mais.svelte') then { default: Mais }}<Mais {p} {nome} {de} onfecha={some} {onmudou} />{/await}
-{:else if pop?.q === 'alergia'}{#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} alergias={h.alergias} perguntada={h.perguntada} de={pop!.de} leitura={!registraAlergia()} onfecha={some} onmuda={h.buscaAlergias} />{/await}
+{:else if pop?.q === 'alergia'}{#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={p.id} nome={p.nome_social ?? p.nome} escritas={h.escritas} negada={h.negada} alergias={h.alergias} perguntada={h.perguntada} de={pop!.de} leitura={!registraAlergia()} onfecha={some} onmuda={h.buscaAlergias} />{/await}
 {:else if pop?.q === 'sinais'}{const de = $derived(pop.de)}{#await import('../areas/ficha/PopFicha.svelte') then { default: PopFicha }}<PopFicha paciente={p.id} {nome} leitura {de} onfecha={some} />{/await}
 {:else if pop?.q === 'consulta'}{const x = $derived(pop)}{#await import('../atendimento/PopUltima.svelte') then { default: PopUltima }}<PopUltima {nome} passos={consultas.slice(x.i)} de={x.de} leitura onfecha={some} onpuxa={() => {}} onmarcas={() => {}} />{/await}
 {:else if pop?.q === 'arquivo'}{const x = $derived(pop)}{#await import('./PopArquivo.svelte') then { default: PopArquivo }}<PopArquivo paciente={p.id} itens={h.arquivos} i={x.i} de={x.de} onfecha={some} onmudou={chegou} />{/await}

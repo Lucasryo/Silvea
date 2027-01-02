@@ -1,3 +1,4 @@
+import { semAcento } from '../nucleo/texto';
 import { feminina, unidades } from './palavras';
 
 /** O aviso fala da posição na lista que subiu, não na de agora: aqui ele ganha a chave do item. O `geral` é da pessoa, sem item, e a chave fica vazia. */
@@ -17,13 +18,19 @@ export function tituloDe(a: { id: string; tipo?: string; geral?: boolean | undef
   if (q === 'total') return 'A conta não fecha';
   if (q === 'forca') return 'Confira a força';
   if (q === 'potassio') return 'Potássio rápido demais';
-  if (q === 'maximo') return 'Dose acima da bula';
+  if (q === 'maximo') return a.id.endsWith(':sem_limite') ? 'Sem limite conferido' : a.id.endsWith(':ampolas') ? 'Quanto vem na ampola?' : 'Dose acima da bula';
   if (q === 'dois_no_nome') return 'São dois remédios?';
   if (q === 'nome') return 'Confira o nome';
   if (q === 'dentro') return 'Tem outro remédio no texto?';
   if (q === 'citado') return 'Está no texto e não na receita';
   if (a.geral) return 'Falta registrar uma alergia';
   return nome || ({ alergia: 'Alergia registrada', especie: 'Cuidado com a espécie', repetido: 'Já em uso' }[a.tipo ?? ''] ?? 'Confira');
+}
+/** Por que manter o remédio, em palavras: a mesma letra repetida não é motivo. O que falta, ou vazio quando serve. */
+export function faltaNoMotivo(t = ''): string {
+  const l = semAcento(t).match(/[\p{L}\p{N}]/gu) ?? [];
+  if (l.length < 10) return 'Escreva ao menos 10 letras. Fica registrado na folha.';
+  return new Set(l).size < 4 || /([\p{L}\p{N}])\1{3}/u.test(semAcento(t)) ? 'Escreva o motivo com palavras. Fica registrado na folha.' : '';
 }
 interface Contas { dose: number | null; vezes: number | null; quantidade: number | null; unidade: string }
 /**

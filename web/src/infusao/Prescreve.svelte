@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { naoConheco, naoTem, semAlergia } from '../atendimento/alergia';
+  import { estaEscrita, naoConheco, naoTem, semAlergia } from '../atendimento/alergia';
+  import AlergiaDita from '../atendimento/AlergiaDita.svelte';
   import { registraAlergia } from '../atendimento/alergia';
   import { alergiaContada, alergiasDe } from '../atendimento/linha';
-  import PopAlergia from '../atendimento/PopAlergia.svelte';
   import { busca, le } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
   import { Leitura } from '../nucleo/leitura.svelte';
@@ -40,6 +40,9 @@
   const alergias = $derived(ficha.valor?.itens ?? null);
   const perguntada = $derived(ficha.valor?.perguntada ?? null);
   const contada = $derived(alergiaContada(ficha.valor?.contadas ?? [], alergias ?? []));
+  const escritas = $derived(ficha.valor?.escritas ?? []);
+  const negada = $derived(ficha.valor?.negada_no_texto);
+  const releFicha = async (): Promise<void> => { await ficha.le(); await p.recarrega(); };
   const semLer = $derived(ficha.estado === 'pronto' ? undefined : ficha.estado);
   let antes = $state.raw<ItemInfusao[]>([]);
   let pop = $state.raw<{ q: 'alergia' | 'assina'; de: Origem } | { q: 'troca'; k: string; de: Origem } | null>(null);
@@ -79,10 +82,11 @@
       <p class="linha quebra apoio">{[idadeDe(d.paciente, sessao.hoje), `com ${d.profissional.nome}`].filter(Boolean).join(', ')}<span class="etiqueta">Rascunho</span></p>
     </div>
     {#if semLer === 'falhou' && !alergias}<button class="cartao carta alergia sobe" onclick={() => void ficha.le()}><Icone nome="alerta" /><span><b>Não deu para ler as alergias</b><small>Toque para tentar de novo</small></span></button>
-    {:else if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length || contada }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length || contada ? 'alerta' : perguntada ? 'certo' : 'duvida'} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : semAlergia(perguntada, Boolean(contada))}</b><small>{contada ? `Contou alergia a ${contada}. Toque para conferir` : alergias.length ? naoConheco(alergias) || 'Confiro cada bolsa com ela, e o diluente também' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>{/if}
+    {:else if alergias}<button class={['cartao carta alergia sobe', { tem: alergias.length || contada || escritas.length }]} onclick={(e) => (pop = { q: 'alergia', de: origemDe(e) })}><Icone nome={alergias.length || contada || escritas.length ? 'alerta' : perguntada ? 'certo' : 'duvida'} /><span><b>{alergias.length ? `Alergia a ${alergias.map((a) => a.substancia.toLowerCase()).join(', ')}` : semAlergia(perguntada, Boolean(contada || escritas.length), negada)}</b><small>{escritas[0] ? `${estaEscrita(escritas[0])}. Toque para conferir` : contada ? `Contou alergia a ${contada}. Toque para conferir` : alergias.length ? naoConheco(alergias) || 'Confiro cada bolsa com ela, e o diluente também' : perguntada ? naoTem(perguntada) : 'Pergunte, e toque para guardar'}</small></span></button>{/if}
   </header>
   <div class="meio">
     <div class="esq">
+      {#if escritas.length}<AlergiaDita paciente={d.paciente.id} {nome} {escritas} onmuda={releFicha} />{/if}
       {#if itens.length}
         <section aria-label="Tempo de poltrona">
           <div class="linha larga quebra">
@@ -123,7 +127,8 @@
 </div>
 
 {#if pop?.q === 'alergia'}
-  <PopAlergia paciente={d.paciente.id} alergias={alergias ?? []} {perguntada} substancia={contada ?? ''} de={pop.de} leitura={!registraAlergia()} onfecha={fecha} onmuda={async () => { await ficha.le(); await p.recarrega(); }} />
+  <!-- A janela da alergia só chega quando se abre: a folha de veia não a carrega à toa. -->
+  {#await import('../atendimento/PopAlergia.svelte') then { default: PopAlergia }}<PopAlergia paciente={d.paciente.id} {nome} {escritas} {negada} alergias={alergias ?? []} {perguntada} substancia={contada ?? ''} de={pop.de} leitura={!registraAlergia()} onfecha={fecha} onmuda={releFicha} />{/await}
 {:else if pop?.q === 'troca'}
   {const k = $derived(pop.k)}
   <Pop titulo="Trocar {itens.find((i) => i.id === k)?.medicamento ?? 'o medicamento'}" sub="A dose e o preparo começam em branco: são de outro remédio." de={pop.de} largura={420} onfecha={fecha}>
@@ -131,7 +136,8 @@
   </Pop>
 {:else if pop?.q === 'assina'}
   {const de = $derived(pop.de)}
-  <PopAssina titulo="Assinar e enviar para a sala" sub="{plural(itens.length, 'item', 'itens')} para {nome}, {duracao(total)} de poltrona" {de} {contada} {semLer} onler={() => void ficha.le()} oncontada={() => (pop = { q: 'alergia', de })} vazia={!itens.length} {fora} faltas={p.faltando.map((i) => ({ chave: i.id, texto: `${i.medicamento}: falta ${faltaNoItem(i)}` }))}
+  {#snippet daFicha()}<AlergiaDita paciente={d.paciente.id} {nome} {escritas} onmuda={releFicha} />{/snippet}
+  <PopAssina titulo="Assinar e enviar para a sala" sub="{plural(itens.length, 'item', 'itens')} para {nome}, {duracao(total)} de poltrona" {de} {contada} {semLer} onler={() => void ficha.le()} oncontada={() => (pop = { q: 'alergia', de })} ficha={daFicha} espera={escritas.length > 0} vazia={!itens.length} {fora} faltas={p.faltando.map((i) => ({ chave: i.id, texto: `${i.medicamento}: falta ${faltaNoItem(i)}` }))}
     itens={itens.map((i) => ({ chave: i.id, nome: `${i.medicamento} ${i.dose}`.trim(), frase: [preparo(i), i.via === 'ev' && i.minutos ? `em ${i.minutos} min` : '', i.se_necessario ? 'só se precisar' : ''].filter(Boolean).join(', '), nota: i.observacao, total: '', trecho: '' }))}
     avisos={p.avisos.map((a) => ({ ...a, nome: itens.find((i) => i.id === a.chave)?.medicamento ?? '' }))} ok="Nenhum aviso para esta folha" nota="Depois de assinada, a folha não muda. Para mudar, suspenda e faça outra. A via impressa leva a sua assinatura à mão."
     acao="Assinar e enviar" onfecha={fecha} onabre={completa} ontroca={(k) => (pop = { q: 'troca', k, de })} onassina={(pin, c) => p.assina(pin, c)} onpronto={() => festa.mostra('Folha assinada', 'A sala já recebeu.')} />

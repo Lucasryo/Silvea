@@ -94,7 +94,7 @@
         {#each vista as x (x.id)}
           <tr data-id={x.id} class="toca" onclick={naLinha(abre(x.id))}>
             <td class="um"><Quem nome="{x.nome}{x.id === eu ? ', você' : ''}" sub={x.email} rosto={x.nome} href="/equipe/{x.id}" onabre={(e) => (de = origemDe(e))} /></td>
-            <td class="tres">{CARGOS.find((c) => c.v === x.cargo)?.t ?? x.cargo}</td>
+            <td class="tres">{CARGOS.find((c) => c.v === x.cargo)?.t ?? x.cargo}{#if x.falta_registro}{' '}<span class="etiqueta atencao">Falta o registro</span>{/if}</td>
             <td class="dois">{#if conta(x.mais)}<span class="etiqueta atencao">{conta(x.mais)} a mais</span>{/if} {#if conta(x.menos)}<span class="etiqueta">{conta(x.menos)} a menos</span>{/if}</td>
             <td class={['larga', { apagado: x.tem_pin }]}>{x.tem_pin ? 'Criado' : 'Falta criar'}</td>
             <td class="larga apagado">{x.fator ? 'Ligada' : 'Só senha'}</td>
@@ -107,5 +107,5 @@
 </div>
 
 {#if p}{#key p.id}<PopAcesso {p} {de} comeca={rascunho?.id === p.id ? rascunho.a : null} onfecha={(x) => fechou(p!, x)} ontroca={(n) => (v = v!.map((x) => (x.id === n.id ? n : x)))} onvelha={carrega} />{/key}{/if}
-{#if nova}<PopPessoa de={nova} onfecha={() => { const de = nova!; nova = null; if (veio?.cargo === 'Profissional' && !jaAtende) atende = { p: veio, de }; veio = null; }} onpronto={(n, a) => { jaAtende = Boolean(a); v = [...v!, n]; aba = 'dentro'; veio = n; if (sessao.jeito === 'sozinho') void sessao.abre().catch(() => {}); }} />{/if}
-{#if atende}{#await import('../cadastro/PopAtende.svelte') then { default: PopAtende }}<PopAtende livres={[]} comeca={atende!.p} de={atende!.de} onfecha={() => (atende = null)} onpronto={(a) => festa.mostra(`${primeiro(a.nome)} já está na agenda`, 'No horário da clínica. Para mudar, toque no nome em Equipe.')} />{/await}{/if}
+{#if nova}<PopPessoa de={nova} onfecha={() => { const de = nova!; nova = null; if (veio?.cargo === 'Profissional' && !jaAtende) atende = { p: veio, de }; veio = null; }} onpronto={(n, a, depois) => { jaAtende = Boolean(a) || Boolean(depois); if (a) void carrega(); v = [...v!, n]; aba = 'dentro'; veio = n; if (sessao.jeito === 'sozinho') void sessao.abre().catch(() => {}); }} />{/if}
+{#if atende}{#await import('../cadastro/PopAtende.svelte') then { default: PopAtende }}<PopAtende livres={[]} comeca={atende!.p} de={atende!.de} onfecha={() => (atende = null)} onpronto={(a) => { void carrega(); festa.mostra(`${primeiro(a.nome)} já está na agenda`, 'No horário da clínica. Para mudar, toque no nome em Equipe.'); }} />{/await}{/if}

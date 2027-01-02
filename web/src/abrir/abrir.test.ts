@@ -28,7 +28,7 @@ describe('o que se escreve', () => {
     expect(faltaNaSenha('aaaaaaaaaa', 'a@b')).not.toBe('');
     expect(faltaNaSenha('café com pão', 'a@b')).toBe('');
     expect([pinFraco('1234'), pinFraco('0000'), pinFraco('4815'), pinFraco('12')]).toEqual([true, true, false, false]);
-    expect(['1', '119', '1190000', '1130000000', '11900000000', '+55 11 90000-0000'].map(telefoneBonito)).toEqual(['1', '(11) 9', '(11) 9000-0', '(11) 3000-0000', '(11) 90000-0000', '(11) 90000-0000']);
+    expect(['1', '119', '1190000', '1130000000', '11900000000', '+55 11 90000-0000', '011 90000-0000', '(11) 90000-00001'].map(telefoneBonito)).toEqual(['1', '(11) 9', '(11) 9000-0', '(11) 3000-0000', '(11) 90000-0000', '(11) 90000-0000', '(11) 90000-0000', '(11) 90000-00001']);
   });
   it('toda profissão tem a sua foto, nos dois tamanhos e nos do cartão, e o foco dela', () => {
     for (const a of ['medica', 'odonto', 'nutricao', 'veterinaria', 'psicologia', 'fisioterapia', 'fono', 'terapia_ocupacional', 'estetica', 'podologia', null] as const) {

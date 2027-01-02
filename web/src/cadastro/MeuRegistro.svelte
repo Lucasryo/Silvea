@@ -1,12 +1,14 @@
 <script lang="ts">
   import { pal } from '../areas/palavras.svelte';
-  import { le, recado } from '../nucleo/api';
+  import { agenda } from '../agenda/estado.svelte';
+  import { le, pede, recado } from '../nucleo/api';
   import { sessao } from '../nucleo/sessao.svelte';
   import type { FichaBase } from './campos';
   import { grava } from './grava';
   import { leRegistro } from './registro';
 
-  /** O registro de quem está na tela, num campo só, no lugar em que ele faz falta. Guardou, o pedido some sozinho. */
+  /** O registro de quem está na tela, num campo só, no lugar em que ele faz falta. Guardou, o pedido some sozinho. Quem foi
+   *  convidado para atender e ainda não tem agenda ganha a dela aqui. */
   const { foco = false }: { foco?: boolean } = $props();
   let t = $state(''), erro = $state(''), indo = $state(false);
   const exemplo = $derived(pal.conselho && `${pal.conselho} 000000 SP`);
@@ -19,8 +21,12 @@
     indo = true;
     erro = '';
     try {
-      const { id, profissional_id } = sessao.eu!.usuario, r = `/profissionais/${profissional_id}/ficha`;
-      await grava(r, await le<FichaBase>(r), { conselho: lido.conselho, numero: lido.numero, uf: lido.uf }, 'É o meu registro no conselho');
+      const { id, profissional_id } = sessao.eu!.usuario, r = `/profissionais/${profissional_id}/ficha`, v = { conselho: lido.conselho, numero: lido.numero, uf: lido.uf };
+      if (profissional_id) await grava(r, await le<FichaBase>(r), v, 'É o meu registro no conselho');
+      else {
+        await pede('POST', '/meu-registro', v);
+        void agenda.recarrega();
+      }
       await sessao.mudou(id);
     } catch (x) {
       erro = recado(x);

@@ -46,4 +46,8 @@ describe('o que falta para atender', () => {
   it('completa, não cobra sala, planilha nem o primeiro horário', () => {
     expect(oQueFalta({ ...VAZIA, atendem, tipos, dados })).toBeNull();
   });
+  it('o que o cartão dos primeiros dias já cobra não se cobra de novo embaixo', () => {
+    expect(oQueFalta({ ...VAZIA, atendem, tipos }, 'dados')).toBeNull();
+    expect(oQueFalta({ ...VAZIA, atendem }, 'dados')?.v).toBe('precos');
+  });
 });

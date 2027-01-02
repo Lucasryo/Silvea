@@ -7,7 +7,7 @@ import { reais } from '../nucleo/dinheiro';
 import { alta, hora, somaDias } from '../nucleo/tempo';
 import { lista, plural } from '../nucleo/texto';
 import type { Dia } from '../nucleo/tipos';
-import { entende as pergunta, type Tema } from '../pergunta/entende';
+import type { entende as LePergunta, Tema } from '../pergunta/entende';
 
 /**
  * O pedido que a pessoa escreve no site, lido pelo mesmo leitor que trabalha dentro da Silvea. Aqui só se diz o que ele
@@ -32,8 +32,9 @@ export const CARTAO: Record<Faz, [abre: string, botao: string, nota: string]> = 
   atestado: ['Atestado', 'Levar para o papel', 'Você confere e emite com o seu PIN.'], exame: ['Pedido de exame', 'Levar para o papel', 'Você confere e emite com o seu PIN.'], encaminha: ['Encaminhamento', 'Levar para o papel', 'Você confere e emite com o seu PIN.'],
   receber: ['Receber', 'Abrir o recebimento', 'Nada entra no caixa antes de você confirmar.'], pix: ['Cobrar no Pix', 'Gerar o Pix', 'Só entra no caixa depois de confirmado.'], despesa: ['Despesa', 'Levar para o caixa', 'Nada entra no caixa antes de você confirmar.'],
   recado: ['Recado', 'Enviar', 'Dá para desfazer durante uma hora.'], atraso: ['Avisar que atrasou', 'Avisar', 'Vai para a equipe, não para quem espera.'], tarefa: ['Tarefa', 'Criar a tarefa', 'Dá para desfazer.'],
-  baixa: ['Baixa no estoque', 'Abrir o item', 'Nada sai do estoque antes de você lançar.'], mensagem: ['Mensagem', 'Deixar pronta', 'Nada sai sozinho: ela espera em A mandar, nos Recados.'],
+  baixa: ['Baixa no estoque', 'Abrir o item', 'Nada sai do estoque antes de você lançar.'], mensagem: ['Mensagem', 'Deixar pronta', 'Nada sai sozinho: ela espera em Mensagens prontas, nos Recados.'],
   chegou: ['Marcar a chegada', 'Marcar a chegada', 'Dá para desfazer.'], faltou: ['Marcar a falta', 'Marcar a falta', 'Dá para desfazer.'], confirmou: ['Marcar como confirmado', 'Marcar como confirmado', 'Dá para desfazer.'],
+  espera: ['Pôr na lista de espera', 'Pôr na lista', 'Quando abrir vaga, a Silvea mostra quem cabe. Dá para desfazer.'], cadastra: ['Cadastrar', 'Abrir a ficha', 'Só o nome é preciso. O resto entra quando der.'],
   ficha: ['Abrir a ficha', 'Abrir a ficha', ''], imprimir: ['Imprimir a agenda', 'Ver a folha', ''],
 };
 /** O que a conversa faz sem mais um toque, se a frase disse tudo. É a mesma lista de `assistente/regra.ts`. */
@@ -44,6 +45,7 @@ const RESPOSTA: Record<Tema, [abre: string, nota: string]> = {
   entrou: ['Quanto entrou', 'O total e cada entrada, direto do Caixa.'], saiu: ['Quanto saiu', 'O total e cada conta, direto do Caixa.'], deve: ['Quem deve', 'Cada conta vencida, com o dia e o valor.'],
   confirmar: ['Quem falta confirmar', 'Os horários sem confirmação, tirados da agenda.'], faltou: ['Quem faltou', 'A lista, com o dia, a hora e quem ia atender.'], atendidos: ['Quantos atendimentos', 'O total, e quantos de cada profissional.'],
   livre: ['Horário livre', 'As vagas da agenda. Um toque numa delas já marca.'], esperando: ['Quem espera agora', 'Quem já chegou, na ordem de chegada.'], acabando: ['O que está acabando', 'O material que precisa de compra, o mais urgente primeiro.'],
+  proximo: ['O próximo', 'Quem já chegou e está na vez, com o botão de chamar.'], repasse: ['O que cada um tem para receber', 'A conta do mês, direto dos Repasses.'],
   quem_vem: ['Quem vem', 'Cada horário, com quem ainda não confirmou.'], valeu: ['A Silvea se pagou', 'O que voltou para a clínica porque alguém foi atrás.'],
   remedio: ['Conferir o remédio', 'A alergia e os remédios da ficha, e a bula na Anvisa. Dose quem diz é você.'], pessoa: ['Conferir a ficha', 'Alergia, última vinda e o que está em aberto, antes de a pessoa entrar.'],
 };
@@ -97,7 +99,8 @@ function cartao(p: Passo, c: Contexto): Volta {
   };
 }
 
-export function le(frase: string, hoje: Dia, minuto: number): Volta[] {
+/** Sem `pergunta`, a frase que é pergunta volta nula: quem lê pergunta só desce quando alguém faz uma. */
+export function le(frase: string, hoje: Dia, minuto: number, pergunta: typeof LePergunta | null): Volta[] | null {
   const c: Contexto = { ...dona, hoje, minuto };
   const oi = cortesia(frase);
   if (oi) return [{ jeito: 'resposta', partes: [{ t: oi }], nota: '' }];
@@ -106,7 +109,8 @@ export function le(frase: string, hoje: Dia, minuto: number): Volta[] {
   const { passos } = entende(frase, c);
   if (passos.length) return passos.map((p) => cartao(p, c));
   const ordem = ehOrdem(frase);
-  const q = ordem ? null : pergunta(frase, hoje);
+  if (!ordem && !pergunta) return null;
+  const q = ordem ? null : pergunta!(frase, hoje);
   if (q) {
     const [abre, nota] = RESPOSTA[q.tema];
     const semDia = q.tema === 'pessoa' || q.tema === 'remedio' || (q.aberto && q.tema !== 'entrou' && q.tema !== 'saiu');

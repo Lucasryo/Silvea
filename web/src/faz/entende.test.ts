@@ -379,7 +379,6 @@ const NAO: Partial<Record<keyof typeof quem, string[]>> = {
     'dipirona',
     'estoque baixo',
     'agenda de amanhã',
-    'a Nair está atrasada 20 minutos',
     'o paciente tomou dipirona 500 mg de 6 em 6 horas por 3 dias',
     'como faço um atestado?',
     'onde fica o estoque',

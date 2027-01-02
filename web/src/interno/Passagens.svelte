@@ -106,7 +106,7 @@
         <span class="texto">{p.texto}</span>
         <small>{alta(diaFalado(p.dia, sessao.hoje))}. {p.lida_em ? `Recebida às ${horaDe(p.lida_em, sessao.fuso)}` : 'Ainda não foi lida'}{p.tarefas.length ? `. ${plural(p.tarefas.length, 'tarefa', 'tarefas')}, ${plural(p.tarefas.filter((t) => t.feita_em).length, 'feita', 'feitas')}` : ''}</small>
       </button></li>
-    {:else}{#if v}<li class="apoio">Nenhuma passagem ainda. A primeira aparece aqui, com quem recebeu e a que horas.</li>{/if}{/each}</ol>
+    {:else}{#if v}<li class="apoio">Nenhuma troca de turno ainda. A primeira aparece aqui, com quem recebeu e a que horas.</li>{/if}{/each}</ol>
     </div>
   </section>
 </div>

@@ -10,8 +10,12 @@ export const ehData = (t: string): boolean => /^\s*\d{1,2}[/.-]\d{1,2}[/.-](?:\d
 const digitos = (t: string): number => t.replace(/\D/g, '').length;
 /** O que foi escrito na busca vai para o campo certo da ficha nova. Celular começa com 9 depois do DDD: na dúvida com o CPF, é celular. */
 export function separa(t: string): { nome: string; telefone: string; cpf: string } {
-  const v = t.trim(), n = v.replace(/\D/g, '');
+  // "Seu Bruno" é jeito de chamar: na ficha entra o nome.
+  const v = t.trim().replace(/^(?:seu|dona|sra?\.?|d\.)\s+(?=\p{L})/iu, ''), n = v.replace(/\D/g, '');
   if (ehData(v)) return { nome: '', telefone: '', cpf: '' };
+  // "Evaldo Guimarães, 11 98888-7777": o nome fica no nome, e o telefone vai para o campo dele.
+  const junto = /^(.*?\p{L})[\s,]+(\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}|9?\d{4}[-\s]?\d{4})$/u.exec(v);
+  if (junto) return { nome: junto[1]!, telefone: junto[2]!, cpf: '' };
   if (!ehNumero(v)) return { nome: v, telefone: '', cpf: '' };
   const cpf = cpfCerto(v) && !v.includes('(') && (v.includes('.') || n[2] !== '9');
   return { nome: '', telefone: cpf ? '' : v, cpf: cpf ? v : '' };

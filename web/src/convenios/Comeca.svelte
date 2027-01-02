@@ -14,7 +14,7 @@
   import { sessao } from '../nucleo/sessao.svelte';
   import { lista, semAcento } from '../nucleo/texto';
   import Osso from '../pecas/novas/Osso.svelte';
-  import { aConsulta, CONHECIDOS, daPlanilha, leDias, pagaIgual, paraGravar, semResposta } from './comeca';
+  import { aConsulta, CONHECIDOS, daPlanilha, leDias, maisPerto, pagaIgual, paraGravar, semResposta } from './comeca';
   import { opcoes } from './opcoes.svelte';
   import PorGuardar from './PorGuardar.svelte';
   import { corpoFicha } from './regra';
@@ -29,6 +29,14 @@
   interface Dele { nome: string; /** Já existe na clínica. */ f: Ficha | null; preco: Centavos | null; /** Paga o mesmo que o particular. */ mesmo: boolean; enviar: string; paga: string }
   let v = $state<Dele[] | null>(null);
   let citados = $state.raw<string[]>([]);
+  /** O que as fichas dizem de convênio e ainda não se ligou a nenhum. */
+  let soltos = $state.raw<AVincular[]>([]);
+  /** "Unimed Curitiba" nas fichas, e a clínica marcou a Unimed: pode ser ela, e quem diz é gente. */
+  const parecidos = $derived(soltos.flatMap((s) => {
+    const dele = maisPerto(s.texto, (v ?? []).map((x) => x.nome));
+    return dele ? [{ ...s, dele }] : [];
+  }));
+  let saoOsMesmos = $state<string[]>([]);
   /** Nenhum serviço tem preço ainda. O valor de um convênio é o do serviço, então a consulta precisa existir antes. */
   let semServico = $state(false);
   let particular = $state<Centavos | null>(null);
@@ -46,11 +54,11 @@
       await opcoes.busca();
       const l = (await Promise.all((opcoes.itens ?? []).slice(0, 20).map((o) => ficha(o.id)))).map(deF);
       semServico = l.length > 0 && l.every((x) => !x.f!.servicos.length);
+      if (sessao.pode('ConfigurarFaturamento')) soltos = await le<{ itens?: AVincular[] }>('/convenios/a-vincular').then((r) => r.itens ?? []).catch(() => []);
       // Quem trouxe a planilha já disse de quais atende: vêm marcados, e um toque tira.
       if (!l.length && sessao.pode('ConfigurarFaturamento')) {
         semServico = await le<{ itens: unknown[] }>('/procedimentos').then((r) => r.itens.length === 0).catch(() => false);
-        const escritos = await le<{ itens: AVincular[] }>('/convenios/a-vincular').then((r) => r.itens.map((x) => x.texto)).catch(() => []);
-        citados = daPlanilha(escritos);
+        citados = daPlanilha(soltos.map((x) => x.texto));
         l.push(...citados.map((nome): Dele => ({ nome, f: null, preco: null, mesmo: false, enviar: '', paga: '' })));
       }
       v = l;
@@ -64,7 +72,7 @@
   const tem = (n: string): Dele | undefined => v?.find((x) => igual(x.nome, n));
   const sugestoes = $derived(CONHECIDOS.filter((n) => !v?.some((x) => x.f && igual(x.nome, n))));
   const mudou = (x: Dele): boolean => !x.f || x.preco !== (aConsulta(x.f.servicos)?.preco || null) || x.mesmo !== pagaIgual(aConsulta(x.f.servicos)) || leDias(x.enviar) !== x.f.enviar_em || leDias(x.paga) !== x.f.paga_em;
-  const sujo = $derived(Boolean(outro.trim()) || Boolean(v?.some(mudou)));
+  const sujo = $derived(Boolean(outro.trim()) || saoOsMesmos.length > 0 || Boolean(v?.some(mudou)));
   const ruim = (x: Dele): boolean => leDias(x.enviar) === undefined || leDias(x.paga) === undefined;
   /** De quem já se perguntou quanto paga: a pergunta vem uma vez, e guardar de novo segue sem o valor. */
   let perguntou = $state<string[]>([]);
@@ -97,7 +105,7 @@
       return false;
     }
     const faz = v.filter(mudou);
-    if (!faz.length) return true;
+    if (!faz.length && !saoOsMesmos.length) return true;
     const pergunta = faz.filter((x) => calado(x) && !perguntou.includes(x.nome));
     if (pergunta.length) {
       perguntou = [...perguntou, ...pergunta.map((x) => x.nome)];
@@ -114,8 +122,13 @@
     erro = '';
     try {
       if (pedeParticular) {
-        if (!poepreco) await pede('PUT', `/procedimentos/${consulta}`, { versao: 0, nome: pal.Ato, preco: particular }, { repete: true });
-        else if (!(await poepreco(particular!, aConsulta))) return false;
+        // Zero é "não atendo sem convênio", e não consulta de graça: o serviço existe para o convênio pagar, e o atendimento
+        // da agenda continua sem preço.
+        if (!poepreco || !particular) {
+          const nome = poepreco ? (aConsulta((await le<{ tipos: { nome: string }[] }>('/agenda/catalogo')).tipos)?.nome ?? pal.Ato) : pal.Ato;
+          await pede('PUT', `/procedimentos/${consulta}`, { versao: 0, nome, preco: particular }, { repete: true });
+        }
+        else if (!(await poepreco(particular, aConsulta))) return false;
         semServico = false;
         // A ficha que já estava aqui não conhece o serviço novo.
         for (const x of v) if (x.f) x.f = await ficha(x.f.id);
@@ -128,6 +141,13 @@
         const c = aConsulta(x.f.servicos);
         const vale = paraGravar(x.preco, x.mesmo);
         if (c && vale !== (c.preco ?? (c.desde ? null : 0))) x.f = await pede<Ficha>('POST', `/convenios/${x.f.id}/precos`, { de: sessao.hoje, itens: [{ procedimento_id: c.procedimento_id, preco: vale }] });
+      }
+      for (const s of parecidos.filter((x) => saoOsMesmos.includes(x.texto))) {
+        const convenio_id = v.find((x) => x.nome === s.dele)?.f?.id;
+        // São até duas mil fichas por pedido.
+        while (convenio_id && (await pede<{ faltam: number }>('POST', '/convenios/vincular', { texto: s.texto, convenio_id })).faltam > 0);
+        soltos = soltos.filter((x) => x.texto !== s.texto);
+        saoOsMesmos = saoOsMesmos.filter((t) => t !== s.texto);
       }
       onpronto?.({ convenios: v.flatMap((x) => (x.f ? [{ id: x.f.id, nome: x.f.nome, preco: aConsulta(x.f.servicos)?.preco || null, enviar_em: x.f.enviar_em, paga_em: x.f.paga_em }] : [])), particular: false });
       await tick();
@@ -171,6 +191,7 @@
           </li>
         {/each}
       </ul>
+      {#if parecidos.length}<div class="campo surge" role="group" aria-label="Nomes parecidos nas fichas">{#each parecidos as s (s.texto)}<label class="mesmo"><input type="checkbox" value={s.texto} bind:group={saoOsMesmos} /><span>{s.fichas === 1 ? '1 ficha diz' : `${s.fichas.toLocaleString('pt-BR')} fichas dizem`} “{s.texto}”. É o mesmo que {s.dele}</span></label>{/each}</div>{/if}
       {#if pedeParticular}<div class="semele surge"><CampoReais rotulo="Quanto a sua {pal.ato} custa sem convênio" vazio="0 se não atende sem" valor={particular} onmuda={(p) => (particular = p)} /></div>{/if}
       <p class="miudo">Sem o valor da consulta, a guia avisa o que falta e nada sai pelo preço do particular. Preço dos outros serviços, senha e dados da guia ficam em Convênios, quando você quiser.</p>
     {/if}

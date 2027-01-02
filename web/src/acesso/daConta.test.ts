@@ -10,6 +10,7 @@ test('o aviso diz quem fez, quando vale e o que fazer', () => {
   expect(diz(a('prova_de_outro', { ate: '2026-12-22T13:20:00Z' }), hora).o_que).toBe('Marina pediu um PIN novo sem o antigo. Vale a partir de 2026-12-22.');
   expect(diz({ ...a('prova_de_outro', { ate: '2026-12-22T13:20:00Z' }), acabou: true }, hora)).toEqual({ o_que: 'Marina pediu um PIN novo sem o antigo.', senao: 'O pedido já não está esperando.' });
   expect(diz(a('novo_registro', { nome: 'Dr. Rui', registro: 'CRM 123 SP' }, 'Sofia Lins'), hora).o_que).toBe('Sofia Lins pôs Dr. Rui para atender, com CRM 123 SP.');
+  expect(diz(a('novo_registro', { nome: 'Dr. Rui', registro: 'CRM 123 SP' }, 'Dr. Rui'), hora).o_que).toBe('Dr. Rui já pode atender, com CRM 123 SP.');
 });
 
 test('a ficha que muda de conta diz de quem é, com que registro e para onde foi', () => {

@@ -10,7 +10,7 @@ it('no notebook, a semana de três pessoas mostra tudo numa linha', () => {
 it('com mais gente do que cabe, os nomes viram lista em vez de sair cortados', () => {
   expect(naBarra(1162, 'semana', [...TRES, 'Dra. Fernanda', 'Dr. Augusto'])).toEqual({ nomes: false, linha: true });
 });
-it('na tela estreita, o Na linha vai para Mais', () => {
+it('na tela estreita, o Quem ligou vai para Mais', () => {
   expect(naBarra(976, 'semana', TRES)).toEqual({ nomes: false, linha: false });
   expect(naBarra(976, 'dia', TRES)).toEqual({ nomes: true, linha: false });
 });

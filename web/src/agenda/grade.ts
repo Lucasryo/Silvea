@@ -177,7 +177,7 @@ export const antesDaHora = (c: { inicio: Instante }, agora: number, hoje: string
 export function proximo(s: Situacao, futuro: boolean): [Situacao, string] | undefined {
   if (s === 'marcado') return futuro ? ['confirmado', 'Confirmou que vem'] : ['chegou', 'Chegou'];
   if (s === 'confirmado') return ['chegou', 'Chegou'];
-  if (s === 'chegou') return ['atendimento', 'Entrou para atender'];
+  if (s === 'chegou') return ['atendimento', 'Entrou na sala'];
   if (s === 'faltou') return ['chegou', 'Chegou depois da hora'];
   return s === 'cancelado' ? ['marcado', 'Reabrir'] : undefined;
 }

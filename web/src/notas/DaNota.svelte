@@ -16,6 +16,8 @@
   let veio = $state(false);
   let indo = $state(false);
   let erro = $state('');
+  /** O dinheiro não entrou na empresa que emite: não há nota a fazer. */
+  let semNota = $state(false);
   let pop = $state.raw<{ q: 'nota'; n: Nota; de: Origem } | { q: 'nova'; de: Origem } | null>(null);
   async function busca(): Promise<void> {
     try {
@@ -38,6 +40,7 @@
       pop = { q: 'nota', n, de };
     } catch (e) {
       if (ehErro(e, 'falta_cpf', 'falta_tomador')) pop = { q: 'nova', de };
+      else if (ehErro(e, 'entrou_no_cpf', 'entrou_em_outro_cnpj')) { semNota = true; erro = recado(e); }
       else erro = recado(e);
     }
     indo = false;
@@ -47,7 +50,7 @@
 {#if veio && n}
   {const x = $derived(n)}
   <button class="tem" onclick={(e) => (pop = { q: 'nota', n: x, de: origemDe(e) })}><span class="cresce">{nomeDa(x)}</span><span class={['etiqueta', estadoDe(x).tom]}>{estadoDe(x).t}</span></button>
-{:else if veio && faz}<button class="bt todo" disabled={indo} onclick={(e) => cria(origemDe(e))}>Fazer a nota fiscal</button>{/if}
+{:else if veio && faz && !semNota}<button class="bt todo" disabled={indo} onclick={(e) => cria(origemDe(e))}>Fazer a nota fiscal</button>{/if}
 {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 {#if pop}{#key pop}
   <!-- svelte-ignore state_referenced_locally -->

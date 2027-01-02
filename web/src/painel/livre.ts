@@ -24,4 +24,5 @@ const SEGURA: { v: Etapa; diz: string; feito: (c: Casa) => boolean }[] = [
   { v: 'precos', diz: 'Falta o preço do que você atende', feito: FEITO.precos },
   { v: 'dados', diz: 'Faltam os dados que saem no papel', feito: FEITO.dados },
 ];
-export const oQueFalta = (c: Casa): { v: Etapa; diz: string } | null => SEGURA.find((e) => !e.feito(c)) ?? null;
+/** `dita` é o que o cartão dos primeiros dias já cobra nesta mesma tela: a mesma falta não se diz duas vezes. */
+export const oQueFalta = (c: Casa, dita: Etapa | null = null): { v: Etapa; diz: string } | null => SEGURA.find((e) => e.v !== dita && !e.feito(c)) ?? null;

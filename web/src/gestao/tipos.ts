@@ -11,7 +11,7 @@ export type Citado = Partial<Alguem> & { oculto?: true };
 
 export interface Decisao {
   id: string;
-  tipo: 'contrato' | 'espera' | 'atraso' | 'passagem' | 'aviso' | 'confirmar' | 'nao_chegou' | 'fechado' | 'aberta' | 'cobrar' | 'pagar' | 'devolver' | 'receita' | 'tarefa' | 'orcamento' | 'estoque' | 'validade' | 'vencido' | 'mensagem' | 'rotina' | 'prazo' | 'cuidado' | 'guia';
+  tipo: 'contrato' | 'registro' | 'espera' | 'atraso' | 'passagem' | 'aviso' | 'confirmar' | 'nao_chegou' | 'fechado' | 'aberta' | 'cobrar' | 'pagar' | 'devolver' | 'receita' | 'tarefa' | 'orcamento' | 'estoque' | 'validade' | 'vencido' | 'mensagem' | 'rotina' | 'prazo' | 'cuidado' | 'guia';
   titulo: string;
   texto: string;
   hora: Instante | null;
@@ -123,7 +123,7 @@ export interface Regras {
   rotinas?: Catalogo | null;
 }
 
-export interface PessoaDaEquipe { id: Id; nome: string; email: string; cargo: Cargo; permissoes: string[]; mais: string[]; menos: string[]; ativo: boolean; tem_pin: boolean; /** Tem agenda ligada ao próprio acesso. */ atende?: boolean; /** Segunda chave ligada. */ fator?: boolean; versao: number }
+export interface PessoaDaEquipe { id: Id; nome: string; email: string; cargo: Cargo; permissoes: string[]; mais: string[]; menos: string[]; ativo: boolean; tem_pin: boolean; /** Tem agenda ligada ao próprio acesso. */ atende?: boolean; /** Segunda chave ligada. */ fator?: boolean; /** Atende e ainda não disse o registro no conselho. */ falta_registro?: boolean; versao: number }
 export interface Registro { id: Id; quando: Instante; usuario: Alguem | null; acao: string; alvo: string; alvo_id: Id | null; /** Como se chama a coisa mexida, quando ela tem nome. */ alvo_nome: string | null; /** De quem se trata, mesmo quando a coisa é um horário ou uma receita. */ paciente: Alguem | null; /** De quanto para quanto, já em frase. */ mudanca?: string | null; detalhe: Record<string, unknown> | null }
 export interface SessaoAberta { id: Id; pessoa: Alguem & { cargo: Cargo }; aparelho: { tipo: 'pc' | 'cel' | 'tab' | 'outro'; nome: string }; desde: Instante; visto_em: Instante; minha: boolean; sinais: { id: 'aparelho_novo' | 'hora'; texto: string }[] }
 export interface Acessos { sessoes: SessaoAberta[]; recusadas: { pessoa: Alguem | null; tentativas: number; presa: boolean; ultima_em: Instante }[] }

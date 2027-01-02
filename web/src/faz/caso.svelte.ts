@@ -125,3 +125,5 @@ export class Caso {
 }
 /** O campo que a frase respondeu. */
 export const daFrase = <T>(d: Dito<T>): Pick<Campo, 'v' | 'de' | 'trecho' | 'confere'> => ({ v: d.v, de: 'da sua frase', trecho: d.trecho, confere: d.palpite ? 'Entendi assim. Confira.' : undefined });
+/** De onde a troca à mão parte: do que está no campo, ou do dia e da hora ditos, mesmo que aquela hora não esteja livre. Trocar só a hora não traz o dia de volta para hoje. */
+export const partida = (p: Pick<Passo, 'dia' | 'hora' | 'turno'>, v: Hora | null, hoje: Dia): Hora => v ?? { dia: p.dia?.v ?? hoje, min: p.hora?.v ?? (p.turno?.v.de || 540) };

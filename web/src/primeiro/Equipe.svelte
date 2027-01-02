@@ -16,7 +16,7 @@
   const { casa, onatende, onpessoa, onfim }: Props = $props();
   let pop = $state.raw<{ q: 'pessoa'; de: Origem; dela: boolean } | { q: 'atende'; de: Origem; quem: PessoaDaEquipe | null; pronto?: { nome: string; registro: string } | null } | null>(null);
   let veio = $state.raw<PessoaDaEquipe | null>(null);
-  /** O registro foi dito junto com o acesso: a pergunta da agenda já tem resposta. */
+  /** O registro foi dito junto com o acesso, ou fica para ela: a pergunta da agenda já tem resposta. */
   let jaAtende = false;
   const atendem = $derived(casa.atendem.filter((a) => a.ativo));
   const dentro = $derived(casa.equipe.filter((p) => p.ativo));
@@ -51,7 +51,7 @@
   </Grupo>
   {#if !pal.sozinho}<Grupo titulo="Quem entra no sistema" sub="Cada um com a própria senha">
     {#snippet acao()}{#if !so}{@render dar()}{/if}{/snippet}
-    {#each dentro as p (p.id)}<div class="gente surge"><Rosto nome={p.nome} t={30} /><span class="cresce"><b>{p.nome}{p.id === sessao.eu?.usuario.id ? ', você' : ''}</b><small>{cargo(p.cargo)}</small></span>{#if livres.includes(p)}<button class="bt solto" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: p })}>Pôr na agenda</button>{/if}</div>{/each}
+    {#each dentro as p (p.id)}<div class="gente surge"><Rosto nome={p.nome} t={30} /><span class="cresce"><b>{p.nome}{p.id === sessao.eu?.usuario.id ? ', você' : ''}</b><small>{p.falta_registro && livres.includes(p) ? 'Falta o registro. Ela preenche ao entrar, ou você põe agora' : cargo(p.cargo)}</small></span>{#if livres.includes(p)}<button class="bt solto" onclick={(e) => (pop = { q: 'atende', de: origemDe(e), quem: p })}>Pôr na agenda</button>{/if}</div>{/each}
     {#if so}<div class="gente chama surge"><span class="cresce"><b>{dela ? 'A sua secretária' : 'Quem mais trabalha aqui?'}</b><small>{dela ? 'Ela marca, recebe e manda recado. Prontuário, ela não abre.' : 'Recepção, financeiro ou quem atende. Cada pessoa vê só o que é dela.'}</small></span>{@render dar()}</div>{/if}
   </Grupo>{/if}
 </div>
@@ -60,7 +60,7 @@
 {:else if pop}
   {const de = $derived(pop.de)}
   <!-- Deu acesso a quem atende: a próxima pergunta é a agenda dessa pessoa. -->
-  {#await import('../acesso/PopPessoa.svelte') then { default: PopPessoa }}<PopPessoa {de} comeca={pop.dela ? 'Recepcao' : null} onpronto={(p, a) => { veio = p; jaAtende = Boolean(a); onpessoa(p); if (a) onatende(a); }} onfecha={() => { const p = veio, so = pop?.q === 'pessoa' && pop.dela; veio = null; pop = p && !jaAtende && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem') ? { q: 'atende', de, quem: p } : null; jaAtende = false; if (p && !pop && so && FEITO.equipe(casa)) onfim(); }} />{/await}
+  {#await import('../acesso/PopPessoa.svelte') then { default: PopPessoa }}<PopPessoa {de} comeca={pop.dela ? 'Recepcao' : null} onpronto={(p, a, depois) => { veio = p; jaAtende = Boolean(a) || Boolean(depois); onpessoa(p); if (a) onatende(a); }} onfecha={() => { const p = veio, so = pop?.q === 'pessoa' && pop.dela; veio = null; pop = p && !jaAtende && (p.cargo === 'Profissional' || p.cargo === 'Enfermagem') ? { q: 'atende', de, quem: p } : null; jaAtende = false; if (p && !pop && so && FEITO.equipe(casa)) onfim(); }} />{/await}
 {/if}
 
 <style>

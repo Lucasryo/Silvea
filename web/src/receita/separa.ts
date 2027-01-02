@@ -36,6 +36,8 @@ export async function prontos(deNovo = false): Promise<void> {
   const n = await import('./nomes');
   aprende(n.UM, n.DOIS, n.NUNCA_SO);
 }
+/** As listas que a leitura por palavras (`corta.ts`) consulta. */
+export const listas = (): { tem: (nome: string) => boolean; junto: (nomes: string[]) => boolean; nuncaSo: (nome: string) => boolean; /** Muda quando as listas chegam. */ versao: unknown } => ({ versao: sabidos, tem: (n) => sabidos.has(n), junto: (v) => juntos.has(chave(v)), nuncaSo: (n) => nunca.has(n) });
 /** O nome está na lista dos remédios conhecidos. */
 export const conhece = (nome: string): boolean => sabidos.has(semAcento(nome).trim());
 /** Também estão na comida e no exame: só são remédio com o tamanho escrito. */

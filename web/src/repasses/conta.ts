@@ -1,7 +1,8 @@
 /** As contas do repasse, só para desenhar e para a prévia. Quem decide e grava é o servidor, com a mesma regra. */
 import { mesDe } from '../dinheiro/mes';
-import type { LinhaRepasse, Mes, Regra, Repasse } from '../dinheiro/tipos';
+import type { Ajuste, LinhaRepasse, Mes, Regra, Repasse } from '../dinheiro/tipos';
 import { cento, parteDe, reais } from '../nucleo/dinheiro';
+import { plural } from '../nucleo/texto';
 import type { Centavos, Dia, Id } from '../nucleo/tipos';
 
 export interface Caso { profissional_id: Id; procedimento_id: Id; convenio_id: Id | null; dia: Dia }
@@ -42,6 +43,16 @@ export function quanto(l: LinhaRepasse, q: Qual): Centavos {
   if (q === 'descontos') return l.entrou ? l.desconto + l.taxa : 0;
   if (q === 'base') return l.base;
   return q === 'fica' ? l.base - l.repasse : l.repasse;
+}
+
+/** De onde vieram os ajustes: de alguém, com motivo, ou de um pagamento que mudou depois do repasse. */
+export function dizAjustes(l: Ajuste[]): string {
+  const sos = l.filter((a) => a.sozinho).length;
+  const mao = l.length - sos;
+  if (!l.length) return 'ninguém mexeu';
+  if (!sos) return `${plural(mao, 'feito', 'feitos')} à mão, com motivo`;
+  const veio = `${plural(sos, 'veio', 'vieram')} de mês já fechado`;
+  return mao ? `${veio}, ${mao} à mão` : veio;
 }
 
 export interface Rio { claro: string; cheio: string; preso: string; tira: string; fica: string; ajuste: string; tampa: { y: number; h: number } | null }

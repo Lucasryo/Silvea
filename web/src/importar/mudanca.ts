@@ -2,7 +2,7 @@ import { reais } from '../nucleo/dinheiro';
 import { tamanho } from '../nucleo/envio';
 import { lista, plural } from '../nucleo/texto';
 import type { Centavos, Id, Instante } from '../nucleo/tipos';
-import type { SituacaoLinha } from './regra';
+import { semResposta, type Coluna, type SituacaoLinha } from './regra';
 
 /** A mudança inteira de um sistema para o outro, do arquivo solto até a prova. */
 export type Etapa = 'chegando' | 'lendo' | 'conferindo' | 'conferida' | 'entrando' | 'provando' | 'pronta' | 'desfazendo' | 'desfeita';
@@ -19,7 +19,9 @@ export interface Parte {
   total: number;
   andou: number;
   certeza: number;
-  colunas: { nome: string; campo: string | null; exemplos: string[] }[];
+  colunas: Coluna[];
+  /** O que estava escrito acima do cabeçalho. */
+  acima?: { linhas: number; textos: string[] };
   faltam: string[];
   contas: Partial<Record<Conta, number>> | null;
   sistema: string | null;
@@ -33,7 +35,7 @@ export interface Mudanca extends Curta {
   contas_arquivos: { total: number; chegando: number; lidos: number; recusados: number; tamanho: number };
   arquivos: Arquivo[];
   partes: Parte[];
-  sem_dono: { profissional: SemDono[]; tipo: SemDono[] };
+  sem_dono: { profissional: SemDono[]; tipo: SemDono[]; /** Nomes que não se provam de gente nem de serviço: só quem vê prontuário lê. */ fechados?: number };
   equipe: Nome[];
   tipos_atendimento: Nome[];
   tipos: { id: string; nome: string; campos: { id: string; nome: string; obrigatorio: boolean }[] }[];
@@ -104,11 +106,14 @@ export function parece(p: Parte): string {
   if (p.sistema) return `Formato do ${p.sistema}`;
   return p.certeza >= 85 ? 'Tenho certeza' : p.certeza >= 60 ? 'Parece ser isto' : 'Confira se é isto mesmo';
 }
+/** Quantas colunas desta lista ninguém reconheceu e esperam resposta. */
+export const caladas = (p: Pick<Parte, 'colunas'>): number => semResposta(p.colunas, p.colunas.map((c) => c.campo)).length;
+const dizCaladas = (n: number): string => (n === 1 ? 'Há uma coluna que não reconheci' : `Há ${n} colunas que não reconheci`);
 /** O que ainda pede a pessoa. Sem nada aqui, é só trazer. */
 export type Duvida = { q: 'parte'; p: Parte; diz: string } | { q: 'profissional' | 'tipo'; n: SemDono };
 export function duvidas(m: Mudanca): Duvida[] {
   return [
-    ...m.partes.filter((p) => p.tipo !== 'arquivos' && p.folha !== 'agenda' && (p.tipo === 'fora' || p.faltam.length || p.certeza < 60)).map((p) => ({ q: 'parte' as const, p, diz: p.tipo === 'fora' ? 'O que é esta lista?' : p.faltam.length ? `Não achei ${p.faltam.map((f) => f.toLowerCase()).join(', ')}` : `É mesmo ${p.nome.toLowerCase()}?` })),
+    ...m.partes.filter((p) => p.tipo !== 'arquivos' && p.folha !== 'agenda' && (p.tipo === 'fora' || p.faltam.length || p.certeza < 60 || caladas(p))).map((p) => ({ q: 'parte' as const, p, diz: p.tipo === 'fora' ? 'O que é esta lista?' : p.faltam.length ? `Não achei ${p.faltam.map((f) => f.toLowerCase()).join(', ')}` : p.certeza < 60 ? `É mesmo ${p.nome.toLowerCase()}?` : dizCaladas(caladas(p)) })),
     ...m.sem_dono.profissional.map((n) => ({ q: 'profissional' as const, n })),
     ...m.sem_dono.tipo.map((n) => ({ q: 'tipo' as const, n })),
   ];

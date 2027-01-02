@@ -178,7 +178,7 @@ export class Ficha {
   }
   async recarrega(): Promise<void> {
     const a = await le<Atendimento>(`/atendimentos/${this.id}`);
-    if (this.pendente) return void (this.dados = { ...this.dados, alergias: a.alergias, alergia_perguntada: a.alergia_perguntada, alergias_contadas: a.alergias_contadas, receitas: a.receitas, ajuda_ia: a.ajuda_ia, ajuda_ia_contada_em: a.ajuda_ia_contada_em });
+    if (this.pendente) return void (this.dados = { ...this.dados, alergias: a.alergias, alergia_perguntada: a.alergia_perguntada, alergias_contadas: a.alergias_contadas, alergias_escritas: a.alergias_escritas ?? [], alergia_negada_no_texto: a.alergia_negada_no_texto ?? null, receitas: a.receitas, ajuda_ia: a.ajuda_ia, ajuda_ia_contada_em: a.ajuda_ia_contada_em });
     this.#recebe(a);
     this.#fila.resolve(a.versao, null);
   }

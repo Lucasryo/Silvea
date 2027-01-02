@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CENAS, PEDIDOS } from '../../ferramentas/site-conteudo.mjs';
-import { CARTAO, le, type Volta } from './pedido';
+import { entende } from '../pergunta/entende';
+import { CARTAO, le as leCom, type Volta } from './pedido';
 
 const HOJE = '2026-12-21';
+const le = (frase: string, hoje: string, minuto: number): Volta[] => leCom(frase, hoje, minuto, entende)!;
 const um = (frase: string): Volta => { const l = le(frase, HOJE, 620); expect(l, frase).toHaveLength(1); return l[0]!; };
 const diz = (v: Volta): string => v.partes.map((x) => x.t).join(' ');
 
@@ -15,6 +17,10 @@ describe('o pedido que a pessoa escreve no site', () => {
       expect(v.completa, f).toBeUndefined();
       expect(v.nota, f).not.toContain('não usou');
     }
+  });
+  it('a pergunta espera quem a lê, e o resto não', () => {
+    expect(leCom('Quem falta confirmar amanhã?', HOJE, 620, null)).toBeNull();
+    expect(leCom('Marca a Nair amanhã às 10h', HOJE, 620, null)).toHaveLength(1);
   });
   it('a frase volta inteira, com o dia e a hora por extenso', () => {
     expect(diz(um('Marca o retorno do Igor na sexta às 10h'))).toBe('Marcar retorno para Igor sexta, 25/12, às 10:00');
@@ -37,13 +43,13 @@ describe('o pedido que a pessoa escreve no site', () => {
   });
   it('dia que não existe não passa', () => expect(diz(um('Marca a Nair dia 31/02 às 10h'))).toContain('31/02 não existe'));
   it('o que ela não faz, ela diz, e nunca devolve vazio', () => {
-    for (const f of ['cadastra a Ana', 'apaga tudo', 'quanto custa?', 'x', '<b>oi</b>']) {
+    for (const f of ['troca o preço da consulta', 'apaga tudo', 'quanto custa?', 'x', '<b>oi</b>']) {
       const v = um(f);
       expect(v.jeito, f).toBe('nao');
       expect(v.nota).toBeTruthy();
     }
     expect(diz(um('bom dia'))).toContain('Diga o que precisa');
-    expect(um('cadastra a Ana').nota).toContain('cadastro');
+    expect(um('apaga o cadastro da Ana').nota).toContain('cadastro');
   });
   it('o cartão usa as palavras do cartão de dentro do sistema', () => {
     const fonte = readFileSync(new URL('../faz/regras.ts', import.meta.url), 'utf8') + readFileSync(new URL('../assistente/monta.ts', import.meta.url), 'utf8');

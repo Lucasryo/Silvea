@@ -20,7 +20,7 @@
     if (p) return;
     try {
       p = (await le<{ itens: Passagem[] }>('/passagem')).itens.find((x) => x.id === id);
-      if (!p) erro = 'Esta passagem não está mais aqui.';
+      if (!p) erro = 'Este recado não está mais aqui.';
     } catch (e) {
       erro = recado(e);
     }
@@ -28,7 +28,7 @@
   const abertas = $derived(p?.tarefas.filter((t) => !t.feita_em) ?? []);
 </script>
 
-<Pop titulo={p ? `${p.de.nome} passou o dia` : 'Passagem do dia'} sub={p ? diaFalado(p.dia, sessao.hoje) : ''} {de} tipo="centro" largura={460} {onfecha}>
+<Pop titulo={p ? `${p.de.nome} passou o dia` : 'Troca de turno'} sub={p ? diaFalado(p.dia, sessao.hoje) : ''} {de} tipo="centro" largura={460} {onfecha}>
   {#snippet children(fecha)}
     {#if p}
       <div class="pilha">
@@ -39,7 +39,7 @@
         {/if}
         <Pin acao="Li e recebi" foco onassina={async (pin) => { await pede('POST', `/passagem/${id}/lida`, { pin }); fecha(); onpronto(); festa.mostra('Dia recebido', abertas.length ? 'As tarefas já estão com você.' : 'Bom trabalho.'); }} />
       </div>
-    {:else if erro}<p class="erro" role="alert">{erro}</p>{:else}<p class="apoio">Abrindo a passagem</p>{/if}
+    {:else if erro}<p class="erro" role="alert">{erro}</p>{:else}<p class="apoio">Abrindo o recado</p>{/if}
   {/snippet}
 </Pop>
 

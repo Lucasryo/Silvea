@@ -33,6 +33,7 @@ async function abre(marcados: Servicos['marcado'][], recusa?: ErroApi): Promise<
     },
     recarrega: async () => {},
     guardaTudo: async () => true,
+    escreve: (t: string) => escrito.push(t),
     buscaServicos: async () => void (servicos = { itens: [consulta, retorno], marcado: marcados.shift() ?? null }),
     encerra: async (_pin: string, s = '') => {
       foram.push(s);
@@ -47,6 +48,8 @@ async function abre(marcados: Servicos['marcado'][], recusa?: ErroApi): Promise<
   await vi.waitUntil(() => servicos);
   flushSync();
 }
+/** O que a janela acrescentou ao texto da consulta. */
+const escrito: string[] = [];
 const espera = <T>(acha: () => T): Promise<NonNullable<T>> => vi.waitUntil(acha, { timeout: 10_000 }) as Promise<NonNullable<T>>;
 const escolhido = (): string | undefined => document.querySelector('[aria-pressed="true"]')?.textContent.trim();
 async function assina(): Promise<void> {
@@ -188,7 +191,12 @@ function relendo(relido: Record<string, unknown>, avisos: unknown[] = []): { foi
   const j = (o: unknown): Response => new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } });
   receitas = [{ id: 'r1', situacao: 'rascunho', itens: [item] }];
   vi.stubGlobal('fetch', async (u: string, o?: RequestInit) => {
-    if (String(u).endsWith('/relido')) return j({ citados: [], alergias: [], respondidas: [], ...relido });
+    if (/\/(?:relido|trechos)$/.test(String(u)) && o?.method !== 'POST') return j({ alergias: [], respondidas: [], faltam: [], ...relido });
+    if (String(u).endsWith('/trechos')) {
+      antes.push(String(o?.body));
+      relido.faltam = [];
+      return new Response(null, { status: 204 });
+    }
     if (String(u).endsWith('/receitas/r1')) return j({ id: 'r1', versao: 4, situacao: 'rascunho', avisos, itens: [item] });
     if (String(u).endsWith('/assinar')) assinou.push(String(o?.body));
     return base(u, o);
@@ -196,22 +204,34 @@ function relendo(relido: Record<string, unknown>, avisos: unknown[] = []): { foi
   return { foi: antes, assinou };
 }
 const botao = (t: string): Promise<HTMLButtonElement> => espera(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === t));
-it('a marca que só o servidor conhece é perguntada uma vez, e a resposta vai com o PIN', async () => {
-  const id = 'citado:lacrifilm,lacrilube';
-  const { assinou } = relendo(
-    { citados: [{ nome: 'Lacrifilm', trecho: 'vou passar lacrifilm' }, { nome: 'Lacrilube', trecho: 'lacrilube à noite' }] },
-    [{ id, item: 0, tipo: 'ritmo', geral: true, trava: false, certeza: 'alta', texto: 'Lacrifilm e Lacrilube estão no texto da consulta, e não na receita.' }],
-  );
+it('o pedaço que só o servidor conhece segura o PIN, e a resposta fica na consulta', async () => {
+  const sei = (nome: string, trecho: string): object => ({ trecho, porque: 'nao_sei', itens: [{ nome, como: '', trecho }] });
+  const { foi, assinou } = relendo({ faltam: [sei('Lacrifilm', 'vou passar lacrifilm'), sei('Lacrilube', 'lacrilube à noite')] });
   texto = 'Olho seco, vou passar lacrifilm. lacrilube à noite.';
   await abre([marcou(consulta)]);
-  const todos = await botao('Deixar os 2 de fora');
+  const todos = await botao('Nenhum dos 2 é para a receita');
   expect(document.body.textContent).toContain('Antes, diga embaixo');
-  expect(document.body.textContent).not.toContain('e não na receita.Conferi');
+  expect(document.querySelector<HTMLInputElement>('input[type="password"]')!.disabled).toBe(true);
   todos.click();
+  await espera(() => !document.body.textContent.includes('Nenhum dos 2'));
   await assinarCom('e 1 papel');
   await assina();
   await espera(() => foram.includes('abre os papéis'));
-  expect(assinou.map((x) => (JSON.parse(x) as { cientes: unknown }).cientes)).toEqual([[{ id }]]);
+  expect(foi).toContain('{"trechos":["vou passar lacrifilm","lacrilube à noite"]}');
+  expect(assinou).toHaveLength(1);
+});
+it('o remédio que saiu da receita por causa da alergia não é perguntado: a linha se acrescenta num toque', async () => {
+  const linha = 'Amoxicilina não foi prescrito por causa da alergia.';
+  relendo({ trocados: [{ nome: 'Amoxicilina', trecho: 'ia dar amoxicilina', linha }] });
+  texto = 'Infecção de garganta. Ia dar amoxicilina, troquei por azitromicina.';
+  await abre([marcou(consulta)]);
+  const b = await botao('Acrescentar ao texto');
+  expect(document.body.textContent).toContain('Amoxicilina está no texto e não na receita');
+  expect(document.body.textContent).not.toContain('diga embaixo se o que está no texto entra na receita');
+  b.click();
+  flushSync();
+  expect(escrito.at(-1)).toContain(linha);
+  await espera(() => !document.body.textContent.includes('Acrescentar ao texto'));
 });
 it('a alergia que só o servidor leu segura o PIN, e "Não é alergia" fica guardada na consulta', async () => {
   const relido = { alergias: ['Novalgina'] };

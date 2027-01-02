@@ -5,13 +5,13 @@ import { reais } from '../nucleo/dinheiro';
 import { pedidos } from '../nucleo/pedidos.svelte';
 import { rota } from '../nucleo/rota.svelte';
 import { sessao } from '../nucleo/sessao.svelte';
-import { alta, diaCurto, diaDaSemana, horaDe, partes, SEMANA, somaDias } from '../nucleo/tempo';
+import { alta, diaCurto, diaDaSemana, horaDe, MESES, partes, SEMANA, somaDias } from '../nucleo/tempo';
 import { plural, semAcento } from '../nucleo/texto';
 import type { Compromisso, Dia, Id, Profissional, TipoAtendimento } from '../nucleo/tipos';
 import type { ItemEstoque } from '../gestao/tipos';
 import type { Lancamento } from '../dinheiro/tipos';
 import { frase as fraseDo, TIPOS, type Retorno } from '../retorno/regra';
-import { AINDA_NAO, entende, type Pedido, type Quando, type Tema } from './entende';
+import { AINDA_NAO, entende, NAO_SEPARA, type Pedido, type Quando, type Tema } from './entende';
 import type { DeQuem, Quem } from './quem';
 import { PEDE } from './sabe';
 
@@ -36,7 +36,11 @@ export interface Resposta {
   cuidado?: boolean;
   /** De quem se falou: é o "ela" da próxima frase. */
   quem?: Quem;
+  /** A pergunta vizinha que a Silvea sabe responder, para tocar. Só quando não soube a que foi feita. */
+  sugere?: string[];
 }
+/** O nome que não é de ninguém que atende aqui: a conta seria de outra gente. */
+class SemNome extends Error {}
 
 interface Grade { profissionais: Profissional[]; tipos: TipoAtendimento[]; compromissos: Compromisso[] }
 interface Vaga { profissional_id: Id; inicio: string }
@@ -67,8 +71,8 @@ async function daAgenda(p: Pedido): Promise<{ v: Compromisso[]; prof: (id: Id) =
   const ids = new Set(meu ? [meu] : dela.map((x) => x.id));
   const nomes = new Map(g.profissionais.map((x) => [x.id, x.curto]));
   const noTurno = (c: Compromisso): boolean => { const m = partes(c.inicio, sessao.fuso).min; return !p.turno || (m >= p.turno.de && m < p.turno.ate); };
-  // O nome que não é de ninguém daqui não some da conta calado.
-  const olhei = p.quem && !dela.length ? `Ninguém com o nome ${alta(p.quem)} na agenda, então olhei toda a equipe.` : p.eu && !meu ? 'Você não tem agenda própria, então olhei toda a equipe.' : '';
+  if (p.quem && !dela.length) throw new SemNome();
+  const olhei = p.eu && !meu ? 'Você não tem agenda própria, então olhei toda a equipe.' : '';
   return { olhei, v: g.compromissos.filter((c) => (!ids.size || ids.has(c.profissional_id)) && noTurno(c)).sort((a, b) => (a.inicio < b.inicio ? -1 : 1)), prof: (id) => nomes.get(id) ?? '', nota: `${p.turno ? `, ${p.turno.diz}` : ''}${meu ? ', na sua agenda' : dela.length ? `, com ${dela.map((x) => x.curto).join(' e ')}` : ''}` };
 }
 const quandoFoi = (c: Compromisso, um: boolean): string => `${um ? '' : `${SEMANA[diaDaSemana(partes(c.inicio, sessao.fuso).dia)]}, ${diaCurto(partes(c.inicio, sessao.fuso).dia)}, `}${horaDe(c.inicio, sessao.fuso)}`;
@@ -80,6 +84,18 @@ const conta = (de: Dia, ate: Dia, tipo: Lancamento['tipo'], situacao: Lancamento
 async function caixa(p: Pedido): Promise<Resposta> {
   const entra = p.tema === 'entrou';
   const { de, ate, diz } = p.quando;
+  if (p.formas && entra) {
+    // A soma por jeito de pagar sai das linhas do período, todas: passou da página, a conta seria de um pedaço.
+    const r = await le<{ itens: Lancamento[]; cursor: Id | null }>(`/caixa${busca({ de, ate, limite: '3000' })}`);
+    if (r.cursor) return naoSei(p, diz, 'São lançamentos demais para somar por jeito de pagar. Pergunte de um período menor.');
+    const s = p.falta || de > sessao.hoje ? 'previsto' : 'confirmado', nome = p.formas.length > 1 ? 'no cartão' : { pix: 'de Pix', credito: 'no crédito', debito: 'no débito', dinheiro: 'em dinheiro', boleto: 'de boleto', convenio: 'de convênio', transferencia: 'de transferência' }[p.formas[0]!];
+    const v = r.itens.filter((x) => x.tipo === 'entrada' && x.situacao === s && x.forma && p.formas!.includes(x.forma)).sort((a, b) => b.valor - a.valor), soma = v.reduce((t, x) => t + x.valor, 0);
+    return { frase: s === 'previsto' ? (soma ? `${reais(soma)} para entrar ${nome} ${diz}.` : `Nada previsto ${nome} ${diz}.`) : soma ? `Entraram ${reais(soma)} ${nome} ${diz}.` : `Nada entrou ${nome} ${diz}.`, sub: '', ...corta(v.map((x) => ({ id: x.id, nome: x.paciente?.nome ?? x.convenio?.nome ?? x.descricao, sub: x.descricao, valor: reais(x.valor) }))), fonte: 'Caixa', abre: () => rota.vai('/caixa') };
+  }
+  if (p.falta) {
+    const f = await conta(de, ate, 'entrada', 'previsto');
+    return { frase: f.soma ? `Falta receber ${reais(f.soma)} ${diz}.` : `Nada falta receber ${diz}.`, sub: '', linhas: f.itens.map((x) => ({ id: x.id, nome: x.paciente?.nome ?? x.convenio?.nome ?? x.descricao, sub: x.descricao, valor: reais(x.valor), ...(x.paciente && { vai: ficha(x.paciente.id) }) })), mais: f.quantos - f.itens.length, fonte: 'Caixa', abre: () => rota.vai('/caixa') };
+  }
   const [foi, falta] = await Promise.all((['confirmado', 'previsto'] as const).map((s) => conta(de, ate, entra ? 'entrada' : 'saida', s))) as [Conta, Conta];
   const vem = de > sessao.hoje && !foi.soma, v = vem ? falta : foi;
   return {
@@ -92,7 +108,42 @@ async function caixa(p: Pedido): Promise<Resposta> {
 
 const FAZ: Record<Tema, (p: Pedido, de: DeQuem | null) => Promise<Resposta>> = {
   remedio: async (p, de) => (await import('./remedio')).responde(p.remedio!, de),
-  pessoa: async (p, de) => (await import('./pessoa')).responde(p.pessoa!, de),
+  pessoa: async (p, de) => (await import('./pessoa')).responde(p.pessoa!, de, { ...p.quando, dito: !p.aberto }),
+  async proximo(p) {
+    const { v, prof, nota, olhei } = await daAgenda(p);
+    const hoje = p.quando.de === sessao.hoje;
+    // Quem já chegou passa na frente, pela hora marcada. Depois, quem ainda vem.
+    const aqui = v.filter((c) => c.situacao === 'chegou'), vem = v.filter((c) => (c.situacao === 'marcado' || c.situacao === 'confirmado') && (!hoje || Date.parse(c.fim) > sessao.agora));
+    const c = (hoje ? aqui[0] : undefined) ?? vem[0];
+    const base = { mais: 0, fonte: 'Agenda', abre: naAgenda(p.quando.de) };
+    if (!c) return { ...base, frase: `Não há mais ninguém ${p.quando.diz}${nota}.`, sub: olhei, linhas: [] };
+    const nome = c.paciente.nome, chegou = c.situacao === 'chegou';
+    const minha = c.profissional_id === sessao.eu?.usuario.profissional_id, chama = chegou && sessao.pode('MovimentarFila');
+    return {
+      ...base, quem: c.paciente,
+      frase: `${hoje ? 'Agora é' : 'O primeiro é'} ${nome}, às ${horaDe(c.inicio, sessao.fuso)}, com ${prof(c.profissional_id)}.`,
+      sub: [!hoje ? '' : !chegou ? 'Ainda não chegou.' : p.chama ? 'Ninguém foi chamado ainda: toque para chamar.' : 'Já está na recepção.', hoje && aqui.length > 1 ? `Mais ${plural(aqui.length - 1, 'pessoa espera', 'pessoas esperam')}.` : '', olhei].filter(Boolean).join(' '),
+      linhas: [
+        ...(chama ? [{ id: 'chama', nome: `Chamar ${nome}`, sub: 'a equipe e a tela da sala veem', vai: () => void import('../sala/chamadas.svelte').then((m) => m.chamadas.chama(c.id, nome)) }] : []),
+        ...(hoje && minha && sessao.pode('EditarProntuario') ? [{ id: 'dia', nome: 'Abrir o meu dia', sub: 'Atender fica ao lado do nome', vai: () => rota.vai('/atendimento') }] : []),
+        { id: 'ficha', nome: `Abrir a ficha de ${nome}`, sub: '', vai: ficha(c.paciente.id) },
+      ],
+    };
+  },
+  async repasse(p) {
+    const mes = p.quando.de.slice(0, 7), inteiro = p.quando.de.endsWith('-01') && p.quando.ate.slice(0, 7) === mes && p.quando.ate > p.quando.de;
+    const r = await le<{ fechado: unknown; itens: { profissional: { id: Id; nome: string; curto: string }; a_receber: number; linhas: number }[] }>(`/repasses?mes=${mes}`);
+    const meu = p.eu || !sessao.pode('VerFinanceiro') ? sessao.eu?.usuario.profissional_id : null;
+    const dela = p.quem ? r.itens.filter((x) => semAcento(x.profissional.nome).split(' ').some((n) => n.startsWith(p.quem))) : meu ? r.itens.filter((x) => x.profissional.id === meu) : r.itens;
+    const diz = `em ${MESES[Number(mes.slice(5)) - 1]}`, base = { mais: 0, fonte: 'Repasses', abre: () => rota.vai('/repasses') };
+    if (p.quem && !dela.length) return { ...base, frase: `${alta(p.quem)} não tem repasse ${diz}.`, sub: sessao.pode('VerFinanceiro') ? 'Confira o nome. Só aparece quem atendeu no mês.' : 'O seu acesso só mostra o seu.', linhas: [] };
+    const um = dela.length === 1 ? dela[0]! : null, soma = dela.reduce((s, x) => s + x.a_receber, 0);
+    return {
+      ...base, frase: um ? `${meu === um.profissional.id ? 'Você tem' : `${um.profissional.curto} tem`} ${reais(um.a_receber)} para receber ${diz}.` : soma ? `${reais(soma)} de repasse para a equipe ${diz}.` : `Nenhum repasse ${diz}.`,
+      sub: `${r.fechado ? 'O mês está fechado.' : 'O mês ainda está aberto, e o valor pode mudar.'}${inteiro || p.aberto ? '' : ' A conta do repasse é por mês.'}`,
+      linhas: um ? [] : dela.map((x) => ({ id: x.profissional.id, nome: x.profissional.nome, sub: '', valor: reais(x.a_receber) })),
+    };
+  },
   entrou: caixa,
   saiu: caixa,
   async deve() {
@@ -112,10 +163,10 @@ const FAZ: Record<Tema, (p: Pedido, de: DeQuem | null) => Promise<Resposta>> = {
   },
   async faltou(p) {
     const { v, prof, nota, olhei } = await daAgenda(p);
-    const f = v.filter((c) => c.situacao === 'faltou');
+    const f = v.filter((c) => c.situacao === (p.desmarcou ? 'cancelado' : 'faltou'));
     const foram = v.filter((c) => c.situacao === 'finalizado').length;
     const um = p.quando.de === p.quando.ate;
-    return { frase: f.length ? `${plural(f.length, 'falta', 'faltas')} ${p.quando.diz}${nota}.` : `Ninguém faltou ${p.quando.diz}${nota}.`, sub: [gente(f), foram ? `${plural(foram, 'atendimento foi feito', 'atendimentos foram feitos')}.` : '', olhei].filter(Boolean).join(' '), ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', ...noDia(p.quando) };
+    return { frase: f.length ? `${p.desmarcou ? plural(f.length, 'horário desmarcado', 'horários desmarcados') : plural(f.length, 'falta', 'faltas')} ${p.quando.diz}${nota}.` : `Ninguém ${p.desmarcou ? 'desmarcou' : 'faltou'} ${p.quando.diz}${nota}.`, sub: [gente(f), foram ? `${plural(foram, 'atendimento foi feito', 'atendimentos foram feitos')}.` : '', olhei].filter(Boolean).join(' '), ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', ...noDia(p.quando) };
   },
   async atendidos(p) {
     const { v, prof, nota, olhei } = await daAgenda(p);
@@ -137,8 +188,10 @@ const FAZ: Record<Tema, (p: Pedido, de: DeQuem | null) => Promise<Resposta>> = {
     const falta = f.filter((c) => c.situacao === 'marcado').length;
     return { frase: f.length ? `${plural(f.length, 'horário marcado', 'horários marcados')} ${p.quando.diz}${nota}.` : `Ninguém marcado ${p.quando.diz}${nota}.`, sub: [falta ? `${plural(falta, 'ainda não confirmou', 'ainda não confirmaram')}.` : '', olhei].filter(Boolean).join(' '), ...corta(f.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${quandoFoi(c, um)}, ${prof(c.profissional_id)}`, vai: ficha(c.paciente.id) }))), fonte: 'Agenda', ...noDia(p.quando) };
   },
-  async esperando() {
-    const v = agenda.doDia(sessao.hoje).filter((c) => c.situacao === 'chegou').sort((a, b) => ((a.chegou_em ?? '') < (b.chegou_em ?? '') ? -1 : 1));
+  async esperando(p) {
+    const dela = agenda.profissionais.filter((x) => p.quem && semAcento(x.nome).split(' ').some((n) => n.startsWith(p.quem)));
+    if (p.quem && !dela.length) throw new SemNome();
+    const v = agenda.doDia(sessao.hoje).filter((c) => c.situacao === 'chegou' && (!p.quem || dela.some((x) => x.id === c.profissional_id))).sort((a, b) => ((a.chegou_em ?? '') < (b.chegou_em ?? '') ? -1 : 1));
     return Promise.resolve({ frase: v.length ? `${plural(v.length, `${pal.bicho ? 'animal' : 'pessoa'} espera`, `${pal.bicho ? 'animais' : 'pessoas'} esperam`)} ${pal.sozinho ? 'agora' : 'na recepção'}.` : 'Ninguém esperando agora.', sub: '', ...corta(v.map((c) => ({ id: c.id, nome: c.paciente.nome, sub: `${agenda.prof(c.profissional_id)?.curto ?? ''}, às ${horaDe(c.inicio, sessao.fuso)}`, ...(c.chegou_em && { valor: `${Math.max(0, Math.round((sessao.agora - Date.parse(c.chegou_em)) / 60_000))} min` }), vai: ficha(c.paciente.id) }))), fonte: 'Agenda', abre: naAgenda(sessao.hoje) });
   },
   async livre(p) {
@@ -148,6 +201,7 @@ const FAZ: Record<Tema, (p: Pedido, de: DeQuem | null) => Promise<Resposta>> = {
     const nomes = new Map(g.tipos.map((x) => [x.id, x.nome]));
     const atendem = g.profissionais.filter((x) => x.tipos.length);
     const achei = p.eu ? atendem.filter((x) => x.id === sessao.eu?.usuario.profissional_id) : p.quem ? atendem.filter((x) => semAcento(x.nome).split(' ').some((n) => n.startsWith(p.quem))) : [];
+    if (p.quem && !achei.length && !g.tipos.some((x) => semAcento(x.nome).includes(p.quem))) throw new SemNome();
     /** O serviço que a pessoa falou, ou o primeiro que cada um faz. O nome mais comprido vem antes: "consulta de gastro" não é "consulta". */
     const dito = [...g.tipos].sort((a, b) => b.nome.length - a.nome.length).find((x) => p.texto.includes(semAcento(x.nome)));
     const profs = (achei.length ? achei : atendem).filter((x) => !dito || x.tipos.some((y) => y.id === dito.id)).slice(0, 4);
@@ -170,7 +224,7 @@ const FAZ: Record<Tema, (p: Pedido, de: DeQuem | null) => Promise<Resposta>> = {
     const abre = (x: (typeof achou)[number]) => (): void => { pedidos.marcar = { paciente: null, tipo_id: x.tipo, vaga: { profissional_id: x.v.profissional_id, inicio: x.v.inicio } }; rota.vai('/agenda'); };
     return {
       frase: !i ? cheio : no.length ? `${p.aberto ? 'O próximo' : 'Tem'}${p.turno ? ` ${p.turno.diz}` : ''}${p.aberto ? ' é' : ':'} ${diz(i.v.inicio)}, com ${i.x.curto}.` : cheio,
-      sub: [p.quem && !achei.length && !dito ? `Ninguém com o nome ${alta(p.quem)} na agenda, então olhei toda a equipe.` : p.eu && !achei.length ? 'Você não tem agenda própria, então olhei toda a equipe.' : '', !i ? '' : no.length ? 'Toque num horário para marcar.' : `O próximo é ${diz(i.v.inicio)}.`].filter(Boolean).join(' '),
+      sub: [p.eu && !achei.length ? 'Você não tem agenda própria, então olhei toda a equipe.' : '', !i ? '' : no.length ? 'Toque num horário para marcar.' : `O próximo é ${diz(i.v.inicio)}.`].filter(Boolean).join(' '),
       ...corta(lista.map((x) => ({ id: `${x.x.id}${x.v.inicio}`, nome: no.length && de === ate ? horaDe(x.v.inicio, sessao.fuso) : alta(diz(x.v.inicio)), sub: `${x.x.curto}, ${nomes.get(x.tipo)?.toLowerCase() ?? ''}`, vai: abre(x) }))),
       fonte: 'Agenda', abre: naAgenda(i ? partes(i.v.inicio, sessao.fuso).dia : de),
     };
@@ -192,6 +246,19 @@ const FAZ: Record<Tema, (p: Pedido, de: DeQuem | null) => Promise<Resposta>> = {
   },
 };
 
+/** A mesma pergunta sem o que não se soube separar. */
+function perto(p: Pedido, diz: string, quem: string): string | null {
+  const t: Partial<Record<Tema, string>> = { entrou: `Quanto entrou ${diz}`, saiu: `Quanto saiu ${diz}`, deve: 'Quem está devendo', confirmar: `Quem falta confirmar ${diz}`, faltou: `Quem faltou ${diz}`, atendidos: `Quantos atendimentos ${diz}`, quem_vem: `Quem vem ${diz}`, livre: 'Próximo horário livre', esperando: 'Quem está esperando', acabando: 'O que está acabando', valeu: 'A Silvea se pagou', proximo: 'Quem é o próximo paciente' };
+  return t[p.tema] ? `${t[p.tema]}${quem ? ` com ${alta(quem)}` : ''}?` : null;
+}
+/** Não soube exatamente o que foi perguntado: diz isso, e não responde outra coisa no lugar. */
+function naoSei(p: Pedido, diz: string, sub: string, quem = ''): Resposta {
+  const x = perto(p, diz, quem);
+  return { frase: 'Isto eu não sei responder com exatidão.', sub, linhas: [], mais: 0, fonte: '', ...(x && { sugere: [x] }) };
+}
+/** Os recursos que a clínica pode não usar: aí não é falta de acesso de ninguém. */
+const MODULO: Partial<Record<Tema, [modulo: string, nome: string]>> = { acabando: ['estoque', 'O estoque'], repasse: ['repasses', 'O repasse'] };
+
 /** Nulo quando a pergunta não é uma das que o sistema sabe, ou quando o cargo não vê aquilo. */
 export async function responde(texto: string, de: DeQuem | null = null): Promise<Resposta | 'sem_acesso' | null> {
   const lido = entende(texto, sessao.hoje);
@@ -203,8 +270,16 @@ export async function responde(texto: string, de: DeQuem | null = null): Promise
     return r.quem ? { ...r, sub: [r.sub, sessao.sistema.receita ? 'Se pode dar, e quanto, é com quem receita.' : 'Receita de remédio não faz parte do sistema da sua profissão.'].filter(Boolean).join(' ') } : r;
   }
   if (p.tema === 'remedio' && !PEDE.remedio()) return { frase: 'Dúvida de remédio é com quem receita.', sub: sessao.sistema.receita ? 'Deixe um recado para quem atende.' : 'Receita de remédio não faz parte do sistema da sua profissão.', linhas: [], mais: 0, fonte: '' };
+  const m = MODULO[p.tema];
+  if (m && !sessao.tem(m[0])) return { frase: `${m[1]} não está em uso nesta clínica.`, sub: 'A gerência liga em Recursos.', linhas: [], mais: 0, fonte: '' };
+  // Quem atende pergunta pelo que é dele: "quanto tenho para receber" é o repasse, e não o caixa da clínica.
+  if ((p.tema === 'deve' || p.tema === 'entrou') && !PEDE[p.tema]() && PEDE.repasse() && /\b(?:tenho|vou|meu|minha|eu)\b/.test(p.texto)) return FAZ.repasse({ ...p, tema: 'repasse', eu: true, aberto: true }, de);
   if (!PEDE[p.tema]()) return 'sem_acesso';
-  const r = await FAZ[p.tema](p, de);
-  // Entendeu pela metade: o que ficou de fora é dito junto da resposta.
-  return p.sobrou ? { ...r, sub: [r.sub, `Não levei em conta: ${p.sobrou}.`].filter(Boolean).join(' ') } : r;
+  if (p.sobrou) return naoSei(p, lido.quando.diz, `Não sei separar por "${p.sobrou}".`, NAO_SEPARA.has(p.tema) ? '' : p.quem);
+  try {
+    return await FAZ[p.tema](p, de);
+  } catch (e) {
+    if (!(e instanceof SemNome)) throw e;
+    return naoSei(p, lido.quando.diz, `Ninguém com o nome ${alta(p.quem)} atende aqui.`);
+  }
 }

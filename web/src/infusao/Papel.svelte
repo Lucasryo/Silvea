@@ -1,7 +1,6 @@
 <script lang="ts">
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, horaDe, idadeDe, partes } from '../nucleo/tempo';
-  import { semAlergia } from '../atendimento/alergia';
   import type { Clinica, Infusao, Instante, ItemInfusao, Perguntada } from '../nucleo/tipos';
   import Logo from '../pecas/Logo.svelte';
   import { gotas, horarios, preparo, valeDe } from './conta';
@@ -19,7 +18,7 @@
   <h3>Prescrição de infusão, uso interno</h3>
   <p><b>{d.paciente.nome}</b>{d.paciente.nascimento ? `, ${idadeDe(d.paciente, dia)}` : ''}{#if d.poltrona}, poltrona {d.poltrona}{/if}</p>
   {#if indicacao}<p>Indicação: {indicacao}</p>{/if}
-  <p class={['al', { tem: alergias.length }]}>{alergias.length ? `Alergia a ${alergias.join(', ')}` : semAlergia(perguntada)}</p>
+  <p class={['al', { tem: alergias.length }]}>{alergias.length ? `Alergia a ${alergias.join(', ')}` : perguntada ? 'Nega alergia' : 'Nenhuma alergia na ficha'}</p>
   <ol>
     {#each itens as i, k (i.id)}
       {const c = $derived(valeDe(i.id, d.checagens))}

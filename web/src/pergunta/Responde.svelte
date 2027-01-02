@@ -52,6 +52,7 @@
       {#key r}
         <p class="frase sobe">{r.frase}</p>
         {#if r.sub}<p class="apoio sobe" style:--i={1}>{r.sub}</p>{/if}
+        {#if r.sugere?.length}<p class="apoio">O que eu sei dizer é:</p><div class="exemplos">{#each r.sugere as x (x)}<button onclick={() => onexemplo(x)}>{x}</button>{/each}</div>{/if}
         {#if r.linhas.length}
           <ul>
             {#each inteira ? [...r.linhas, ...(r.resto ?? [])] : r.linhas as l, i (l.id)}

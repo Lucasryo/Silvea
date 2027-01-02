@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { abasFora, deFora, dizAbas, dizAlergia, naFicha, SE_JUNTAM, vira, dizFora, dizParaConferir, dizParte, eOutra, mesmas, partes, respondeu, quantos, troca, type Importacao } from './regra';
+import { abasFora, deFora, dizAbas, dizAlergia, naFicha, SE_JUNTAM, vira, dizFora, dizParaConferir, dizParte, eOutra, mesmas, partes, respondeu, respostas, semResposta, quantos, troca, type Importacao } from './regra';
 
 it('um campo tem um dono só', () => {
   expect(troca(['nome', 'cpf', null], 2, 'cpf')).toEqual(['nome', null, 'cpf']);
@@ -15,14 +15,28 @@ it('coluna sem campo vai para a ficha, e só fica de fora a que a pessoa disse',
   expect(deFora({ colunas })).toEqual(['Time']);
   expect(naFicha({ colunas, tipo: 'pacientes' })).toEqual(['Não pode tomar']);
   expect(colunas.map((c) => vira(c.campo, campos, 'pacientes'))).toEqual(['Nome', 'Vai para a ficha como está', 'Não vai entrar']);
-  // Na agenda e nos serviços não há ficha para guardar.
-  expect([naFicha({ colunas, tipo: 'agenda' }), vira(null, campos, 'agenda')]).toEqual([[], 'Não vai entrar']);
+  // Na agenda, vai com o horário ou para a ficha de quem vem. Nos serviços não há ficha para guardar.
+  expect(naFicha({ colunas, tipo: 'agenda' })).toEqual(['Não pode tomar']);
+  // Coluna sem nome e sem nada escrito não aparece.
+  expect(naFicha({ colunas: [...colunas, { nome: 'Coluna 9', campo: null, exemplos: [], cheias: 0 }], tipo: 'pacientes' })).toEqual(['Não pode tomar']);
+  expect([naFicha({ colunas, tipo: 'procedimentos' }), vira(null, campos, 'procedimentos')]).toEqual([[], 'Não vai entrar']);
+  expect(['saude', 'cadastro', 'guardar'].map((c) => vira(c, campos, 'pacientes'))).toEqual(['Saúde', 'Cadastro', 'Deixar só guardado']);
 });
 it('diz as abas que leu e a que ficou, com o motivo', () => {
   const abas = [{ nome: 'Ativos', linhas: 120, fora: null }, { nome: 'Antigos', linhas: 1, fora: null }, { nome: 'Preços', linhas: 0, fora: 'Parece uma lista de serviços.' }];
   expect(dizAbas({ abas })).toBe('Li 2 abas: Ativos (120 linhas) e Antigos (1 linha).');
   expect(abasFora({ abas }).map((a) => a.nome)).toEqual(['Preços']);
   expect([dizAbas({}), dizAbas({ abas: [abas[0]!] })]).toEqual(['', '']);
+});
+it('planilha de um mês por aba se diz em uma frase, com a soma de tudo', () => {
+  const abas = Array.from({ length: 300 }, (_, i) => ({ nome: `M${i + 1}`, linhas: 2, fora: null }));
+  expect(dizAbas({ abas })).toBe('Li 300 abas: M1 (2 linhas), M2 (2 linhas), M3 (2 linhas), M4 (2 linhas), M5 (2 linhas), M6 (2 linhas) e mais 294 abas (588 linhas).');
+});
+it('coluna que ninguém reconheceu espera resposta, e cada lista oferece só o que cabe nela', () => {
+  const colunas = [{ nome: 'Nome', campo: 'nome', exemplos: [] }, { nome: 'Empolou com', campo: null, exemplos: [], pergunta: true }, { nome: 'Bairro', campo: null, exemplos: [] }];
+  expect([semResposta(colunas, ['nome', null, null]), semResposta(colunas, ['nome', 'guardar', null])]).toEqual([[1], []]);
+  expect(respostas('pacientes').map((r) => r.t)).toEqual(['Alergia', 'Remédio', 'Saúde', 'Cadastro', 'Deixar só guardado']);
+  expect(respostas('agenda').map((r) => r.v)).toEqual(['cadastro', 'guardar']);
 });
 it('a alergia da planilha pede para conferir, antes e depois de entrar', () => {
   for (const entrou of [false, true]) expect(dizAlergia(3, entrou)).toMatch(/^3 pessoas .*conferir/);

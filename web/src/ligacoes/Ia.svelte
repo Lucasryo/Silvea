@@ -98,7 +98,7 @@
     {#if esperam}<a class="fila" href="/interno/ia" {@attach liga}><b class="cresce">{plural(esperam, 'pedido espera', 'pedidos esperam')} o seu sim</b><span>Ver</span></a>{/if}
     {#if vivas.length}<ul>{#each vivas as k (k.id)}{const p = $derived(venceDe(k.expira_em, sessao.agora))}<li>
       <div class="linha"><b class="cresce">{k.nome}</b><span class="modo">{MODO[k.modo]}</span></div>
-      <p>{podeEmPalavras(k.alcance)}.{#if k.de}{' '}<span>Entrou por {k.de}.</span>{/if}</p>
+      <p>{podeEmPalavras(k.alcance)}.{#if k.de}{' '}<span>Ligada por {k.de}.</span>{/if}</p>
       <div class="linha quebra pe"><span class="cresce">{#if k.quem_ativo === false}<em>Parada: {k.quem} saiu da equipe.</em> {/if}{#if k.entre_de_novo}<em>Precisa entrar de novo, no programa dela.</em>{:else}{k.usada_em ? `Usada ${quando(k.usada_em)}${k.usos_hoje ? `, ${plural(k.usos_hoje, 'vez', 'vezes')} hoje` : ''}` : 'Ainda não entrou'}.{/if} <em class={{ calmo: !p.perto }}>{p.t}.</em></span>
         <button class="bt solto" aria-expanded={fez?.id === k.id} onclick={() => ve(k)}>O que ela fez</button>{#if corta !== k.id}<button class="bt solto" onclick={() => { corta = k.id; motivo = erro = ''; }}>Desligar</button>{/if}</div>
       {#if fez?.id === k.id}<div class="fez surge">{#if !fez.l}<p>Buscando</p>{:else if !fez.l.length}<p>Nada nos últimos 30 dias.</p>{:else}<ol>{#each fez.l as x (x.id)}<li><time>{quando(x.quando)}</time><span class="cresce">{x.o_que}{#if x.erro}<small>{x.erro}</small>{/if}</span><span class={{ mal: x.situacao === 'errada' }}>{x.situacao === 'errada' ? 'Recusada' : 'Certa'}{#if x.ms !== null}, {x.ms} ms{/if}</span></li>{/each}</ol>{/if}</div>{/if}

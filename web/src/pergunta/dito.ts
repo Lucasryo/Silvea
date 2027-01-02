@@ -4,7 +4,7 @@
  * acento e sem pontuação. Nome vazio é "ela", "dele", "o paciente": quem está na conversa ou na tela.
  */
 export interface DeRemedio { nome: string; quem: string; quer: 'posso' | 'dose' | 'junto' | 'usa' | 'geral' }
-export interface DePessoa { quem: string; quer: 'tudo' | 'deve' | 'alergia' | 'veio' | 'volta' | 'anota' | 'hoje' | 'confirmou' | 'pagou' | 'telefone' | 'convenio'; /** O que a frase diz que dá alergia, quando ela conta em vez de perguntar. */ alergias?: string[] }
+export interface DePessoa { quem: string; quer: 'tudo' | 'deve' | 'alergia' | 'veio' | 'volta' | 'anota' | 'hoje' | 'confirmou' | 'pagou' | 'telefone' | 'convenio' | 'exames' | 'recibo'; /** "Quanto pagou": a soma do período, e não se pagou a visita. */ quanto?: true; /** O que a frase diz que dá alergia, quando ela conta em vez de perguntar. */ alergias?: string[] }
 
 const X = "([a-z][a-z0-9' -]{2,48}?)", Q = "([a-z][a-z' -]{1,48}?)";
 const A = '(?:a |o |as |os )?', DE = '(?:d[aeo]s?|sobre)(?: a| o)?';
@@ -77,6 +77,10 @@ const PESSOA: [DePessoa['quer'], RegExp][] = [
   ['telefone', r(`(?:(?:qual|me (?:da|passa|diz)|passa|cade) (?:e )?)?(?:o )?(?:telefone|celular|whats\\w*|zap|numero|contato) ${DE} ${Q}`)],
   ['convenio', r(`(?:(?:qual|que) (?:e )?)?(?:o )?(?:convenio|plano(?: de saude)?) ${DE} ${Q}`)],
   ['convenio', r(`(?:qual|que) (?:o )?(?:convenio|plano) ${A}${Q} (?:tem|usa)`)],
+  ['exames', r(`(?:me )?(?:mostr\\w+|ver?|abr\\w+|quero(?: ver)?|cade|lista|quais (?:sao|foram)?|traz)? ?(?:os |o )?(?:ultimos? |resultados? d[eo]s? )*(?:exames|resultados?) d[ao] ${Q}`)],
+  // O recibo nasce de um pagamento: a resposta traz os pagamentos dela para escolher.
+  ['recibo', r(`(?:me )?(?:imprim\\w+|emit\\w+|ger\\w+|tir\\w+|faz\\w*|faca|da|ver?|mostr\\w+|quero|preciso d[eo]|segunda via d[eo])? ?(?:o |um |a )?(?:segunda via d[eo] )?recibos? (?:d[ao]|para|pra|pro)(?: [ao])? ${Q}`)],
+  ['pagou', r(`quanto (?:foi que |e que |que )?${A}${Q} (?:ja |nos )*pagou(?: .{2,40})?`)],
 ];
 /** "A Nair já chegou?": só com a interrogação. Sem ela, quem fala está contando. */
 const COM_SINAL: [DePessoa['quer'], RegExp][] = [
@@ -109,7 +113,7 @@ export function dePessoa(t: string, comSinal = false): DePessoa | null {
     const m = regra.exec(t);
     if (!m) continue;
     const q = m[1] ?? '';
-    return NAO.test(q) || DIA.test(q) ? null : { quer, quem: quem(q) };
+    return NAO.test(q) || DIA.test(q) ? null : { quer, quem: quem(q), ...(t.startsWith('quanto') && quer === 'pagou' && { quanto: true as const }) };
   }
   return null;
 }

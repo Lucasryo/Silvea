@@ -18,4 +18,4 @@
   }
 </script>
 
-<button class={['bt', { tinta: forte }]} disabled={indo} aria-label={passo === 'chama' ? `Chamar ${c.paciente.nome} na tela da sala` : `${c.paciente.nome} entrou para atender`} onclick={faz}>{passo === 'chama' ? 'Chamar' : 'Entrou'}</button>
+<button class={['bt', { tinta: forte }]} disabled={indo} aria-label={passo === 'chama' ? `Chamar ${c.paciente.nome} na tela da sala` : `${c.paciente.nome} entrou na sala`} onclick={faz}>{passo === 'chama' ? 'Chamar' : 'Entrou na sala'}</button>

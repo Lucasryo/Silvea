@@ -7,6 +7,7 @@ export const PEDE: Record<Tema, () => boolean> = {
   confirmar: () => sessao.pode('VerAgenda'), faltou: () => sessao.pode('VerAgenda'), atendidos: () => sessao.pode('VerAgenda'),
   livre: () => sessao.pode('VerAgenda'), esperando: () => sessao.pode('VerAgenda'), quem_vem: () => sessao.pode('VerAgenda'),
   acabando: () => sessao.tem('estoque'), valeu: () => sessao.pode('VerIndicadores'),
+  proximo: () => sessao.pode('VerAgenda'), repasse: () => sessao.tem('repasses') && (sessao.pode('VerFinanceiro') || Boolean(sessao.eu?.usuario.profissional_id)),
   remedio: () => sessao.pode('Prescrever') && Boolean(sessao.sistema.receita), pessoa: () => sessao.pode('VerFichaPaciente'),
 };
 /** Exemplos do que esta pessoa pode perguntar. */
@@ -20,4 +21,4 @@ export const sabe = (texto: string): boolean => {
   return Boolean(p && PEDE[p.tema]());
 };
 /** "Posso dar dipirona para a Nair" e "resumo do Lucas" são pergunta mesmo sem o ponto de interrogação. */
-export const deAlguem = (texto: string): boolean => ['remedio', 'pessoa'].includes(entende(texto, sessao.hoje)?.tema ?? '') && sabe(texto);
+export const deAlguem = (texto: string): boolean => ['remedio', 'pessoa', 'proximo', 'repasse'].includes(entende(texto, sessao.hoje)?.tema ?? '') && sabe(texto);

@@ -32,6 +32,9 @@ export function sugestao(c: Chegada, tem: Pessoa['tem'], dia: number): Ideia | n
   return l[dia]?.find((x) => x.serve && !c.vistos.includes(x.id)) ?? null;
 }
 
+/** A primeira receita já saiu e o papel da clínica ainda não está inteiro. */
+export const cobraOPapel = (c: Chegada | null): boolean => Boolean(c?.fatos?.receitou && !c.fatos.papel_completo && !c.vistos.includes('papel'));
+
 /**
  * A próxima coisa que vale a pena, uma só. A ordem é a do que mais trava. Cada uma sai sozinha quando acontece de
  * verdade, e a que se dispensa não volta.
@@ -41,17 +44,18 @@ export function vez(c: Chegada, p: Pessoa): Vez | null {
   if (!f || c.dia === null) return null;
   const liga = c.marco && sugestao(c, p.tem, c.marco.dia), atende = p.assina, com = c.com !== null && c.com !== 'sozinho';
   const guia: Vez | false = f.guia_de !== null && { id: 'guia', t: 'A primeira guia de convênio está pronta', d: 'Confira, e imprima ou copie campo por campo no portal da operadora. Quem envia é você.', botao: 'Abrir a guia', faz: { vai: `/convenios/${f.guia_de}/guias` } };
+  const registro: Vez = { id: 'registro', t: 'Falta o seu registro no conselho', d: `Sem ele você não assina ${p.receita ? 'receita nem documento' : 'documento'}.`, botao: 'Pôr o registro', faz: { abre: 'registro' }, fica: true };
   const l: (Vez | false)[] = [
+    // Quem foi convidado para atender começa por ele: é o que abre a agenda e o prontuário dele.
+    p.semRegistro && !p.gerencia && registro,
     p.gerencia && !f.marcou && { id: 'comecar', t: 'Falta pouco para o primeiro horário', d: 'Continue de onde parou. Cada passo já vem preenchido.', botao: 'Continuar o primeiro dia', faz: { vai: '/comecar' }, fica: true },
     p.semPin && { id: 'pin', t: 'Crie o seu PIN', d: 'É o número que assina, encerra e confirma por você.', botao: 'Criar o PIN', faz: { abre: 'pin' }, fica: true },
-    p.semRegistro && (p.gerencia
-      ? { id: 'registro', t: 'Falta o seu registro no conselho', d: `Sem ele você não assina ${p.receita ? 'receita nem documento' : 'documento'}.`, botao: 'Pôr o registro', faz: { abre: 'registro' }, fica: true }
-      : { id: 'registro', t: 'Falta o seu registro no conselho', d: 'Sem ele você não assina. Quem cuida da equipe cadastra para você, na sua ficha.', botao: '', faz: { vai: '/' } }),
+    p.semRegistro && registro,
     // Guia nova vem primeiro. A que ficou para depois não segura o resto: desce para o fim da fila.
     (f.guia_ha ?? 0) <= 2 && guia,
     p.gerencia && c.marco !== null && c.marco.horarios + c.marco.consultas > 0 && { id: `marco_${c.marco.dia}`, t: '', d: liga?.t ?? NADA[c.marco.dia] ?? '', botao: liga?.botao ?? '', faz: { vai: liga?.vai ?? '/' }, marco: c.marco, ideia: liga?.id },
     (atende || p.balcao) && f.encerradas === 0 && { id: 'ensaio', t: 'Ensaie antes do primeiro paciente', d: atende ? `Chegar, escrever, ${p.receita ? 'receitar' : 'entregar o papel'} e receber, com um paciente inventado. Nada fica gravado.` : 'Receber quem chega e cobrar, com um paciente inventado. Nada fica gravado.', botao: 'Ensaiar uma consulta', faz: { vai: '/ensaio' } },
-    f.receitou && !f.papel_completo && p.gerencia && { id: 'papel', t: 'A sua receita já saiu. Confira o papel', d: 'Falta endereço ou documento da clínica, e a farmácia olha os dois.', botao: 'Completar o papel', faz: { vai: '/comecar/dados' } },
+    cobraOPapel(c) && p.gerencia && { id: 'papel', t: 'A sua receita já saiu. Confira o papel', d: 'Falta endereço ou documento da clínica, e a farmácia olha os dois.', botao: 'Completar o papel', faz: { vai: '/comecar/dados' } },
     p.recebe && f.recebeu_hoje && f.acabou_o_dia && !f.fechou && { id: 'caixa', t: 'O dia acabou. Feche o caixa', d: 'Um minuto: o que entrou, em dinheiro, Pix e cartão, e a gaveta contada.', botao: 'Fechar o dia', faz: { abre: 'fecha' } },
     p.gerencia && com && f.encerradas >= 3 && f.equipe < 2 && { id: 'equipe', t: 'A clínica já anda. Chame quem trabalha com você', d: 'Cada pessoa entra com a própria senha e vê só o que é dela.', botao: c.com === 'secretaria' ? 'Dar acesso à secretária' : 'Chamar a equipe', faz: { vai: '/comecar/equipe' } },
     p.gerencia && !f.dois_passos && (c.dia >= 3 || f.encerradas >= 3) && { id: 'dois_passos', t: 'Proteja a sua entrada', d: 'A sua conta alcança tudo. Um código do celular impede que só a senha abra a clínica.', botao: 'Ligar os dois passos', faz: { vai: '/conta?em=fator' } },

@@ -17,7 +17,7 @@
   {#snippet children()}
     <div class="caixa">
       {#each sessoes as x (x.id)}
-        <Item nome={x.aparelho.nome} diz="{x.minha ? 'É este aqui' : `Usou ${faz(x.visto_em)}`}. Entrou {dia(x.desde)}{x.sinais.length && !visto.includes(x.id) ? '. Fora do costume' : ''}" tom={x.sinais.length && !visto.includes(x.id) ? 'atencao' : ''}>
+        <Item nome={x.aparelho.nome} diz="{x.minha ? 'É este aqui' : `Usou ${faz(x.visto_em)}`}. Aberto desde {dia(x.desde)}{x.sinais.length && !visto.includes(x.id) ? '. Fora do costume' : ''}" tom={x.sinais.length && !visto.includes(x.id) ? 'atencao' : ''}>
           {#if !x.minha && sessoes.length > 1}<button class="bt" disabled={indo} onclick={() => onencerra({ sessao_id: x.id }, 'Aparelho encerrado.')}>Encerrar</button>{/if}
         </Item>
       {/each}

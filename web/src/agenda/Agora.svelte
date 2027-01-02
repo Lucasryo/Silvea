@@ -38,7 +38,7 @@
   const passou = (iso: string | null): number => Math.max(0, Math.round((sessao.agora - Date.parse(iso ?? '')) / 60_000) || 0);
   const curto = (c: Compromisso): string => agenda.prof(c.profissional_id)?.curto ?? '';
 
-  /** Buracos que servem para alguém da lista. Só soma e compara: nada é marcado sozinho. */
+  /** Vãos que servem para alguém da lista. Só soma e compara: nada é marcado sozinho. */
   const cabem = $derived(
     visao.colunas
       .flatMap((c) => {
@@ -98,7 +98,7 @@
   {/if}
   {#if cabem.length}
     <section>
-      <h2>Cabe alguém<span>{agenda.espera.length} na espera</span></h2>
+      <h2>Vaga para quem espera<span>{agenda.espera.length} na espera</span></h2>
       {#each cabem as x (`${x.c.chave}${x.b.de}`)}
         <button class="p" style:--p={pasta(x.p.id)} onclick={(e) => onburaco({ nome: `Cabem às ${hora(x.b.de)}`, ids: x.quem.map((q) => q.id), prof: x.p.id, dia: x.c.dia, min: x.b.de, de: origemDe(e) })}>
           <span class="cresce"><b>{hora(x.b.de)} às {hora(x.b.ate)}</b><small class="corta">{nomesDe(x.quem)}</small></span>

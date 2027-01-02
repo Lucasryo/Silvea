@@ -160,7 +160,7 @@
     <div class="campo"><span>{dizCurto(f.dados.ajuda_ia)} deste texto</span><div class="linha quebra"><button type="button" class="pilula" aria-pressed={Boolean(f.dados.ajuda_ia_contada_em)} disabled={Boolean(indo)} onclick={() => void contei()}>Contei ao {pal.dono}</button></div></div>
   {/if}
   {#if sessao.eu?.usuario.tem_conselho === false && sessao.pode('GerenciarUsuarios') && naRede}<div class="registro"><p><b>Falta o seu registro no conselho.</b> Ele sai no papel desta consulta.</p>{#await import('../cadastro/MeuRegistro.svelte') then { default: MeuRegistro }}<MeuRegistro />{:catch}{''}{/await}</div>{/if}
-  {#if assinaPapel && naRede}<Saida bind:this={saida} a={f.dados} bind:quantos bind:lendo bind:presa bind:vistas texto={f.texto} salva={() => f.guardaTudo()} onabreitem={(x) => { fecha(); levaParaReceita(x); setTimeout(onreceita, 150); }} onalergia={() => f.recarrega()} onabre={(p) => { fecha(); setTimeout(() => onpapel(p), 150); }} />{/if}
+  {#if assinaPapel && naRede}<Saida bind:this={saida} a={f.dados} bind:quantos bind:lendo bind:presa bind:vistas texto={f.texto} salva={() => f.guardaTudo()} onabreitem={(x, l) => { fecha(); levaParaReceita(x, l); setTimeout(onreceita, 150); }} onescreve={(linha) => f.escreve(`${f.texto.replace(/\s+$/, '')}\n${linha}`.trim())} onalergia={() => f.recarrega()} onabre={(p) => { fecha(); setTimeout(() => onpapel(p), 150); }} />{/if}
   {#key sabe && !lendo}<Pin acao={quantos ? `Assinar a ${pal.ato} e ${plural(quantos, 'papel', 'papéis')}` : 'Assinar e encerrar'} {pronto} foco={pronto} onassina={encerra} />{/key}
 </div>
 

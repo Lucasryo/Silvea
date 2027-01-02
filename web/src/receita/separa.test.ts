@@ -15,7 +15,7 @@ const CERTO: [string, string[]][] = [
   ['Prescrevo dipirona 500 mg de 6 em 6 horas e amoxicilina 500 mg de 8 em 8 horas por 7 dias.', ['dipirona 500 mg {de 6 em 6 horas}', 'amoxicilina 500 mg {de 8 em 8 horas por 7 dias}']],
   ['dipirona 500 mg de 6 em 6 horas e amoxicilina 500 mg de 8 em 8 horas por 7 dias', ['dipirona 500 mg {de 6 em 6 horas}', 'amoxicilina 500 mg {de 8 em 8 horas por 7 dias}']],
   ['Prescrevo amoxicilina e dipirona', ['amoxicilina {}', 'dipirona {}']],
-  ['Prescrevo amoxicilina e dipirona por 7 dias', ['amoxicilina {}', 'dipirona {por 7 dias}']],
+  ['Prescrevo amoxicilina e dipirona por 7 dias', ['? amoxicilina e dipirona']],
   ['Inicio enalapril 10 mg 1 cp 12/12h e inicio sinvastatina 20 mg à noite', ['enalapril 10 mg {1 cp 12/12h}', 'sinvastatina 20 mg {à noite}']],
   ['Prescrevo metformina 850 mg no almoço e no jantar e glicazida 30 mg pela manhã', ['metformina 850 mg {no almoço e no jantar}', 'glicazida 30 mg {pela manhã}']],
   // Vírgula.
@@ -52,10 +52,10 @@ const CERTO: [string, string[]][] = [
   ['Prescrevo losartana 50 mg à noite e hidroclorotiazida 25 mg de manhã', ['losartana 50 mg {à noite}', 'hidroclorotiazida 25 mg {de manhã}']],
   ['Prescrevo ácido acetilsalicílico 100 mg no almoço e ácido fólico 5 mg de manhã', ['ácido acetilsalicílico 100 mg {no almoço}', 'ácido fólico 5 mg {de manhã}']],
   ['Prescrevo cloridrato de metformina 500 mg no jantar e maleato de enalapril 10 mg 12/12h', ['cloridrato de metformina 500 mg {no jantar}', 'maleato de enalapril 10 mg {12/12h}']],
-  ['Prescrevo vitamina D 1.000 UI por dia e vitamina B12 1 cp por dia', ['vitamina D 1.000 UI {1.000 UI por dia}', 'vitamina B12 {1 cp por dia}']],
+  ['Prescrevo vitamina D 1.000 UI por dia e vitamina B12 1 cp por dia', ['vitamina D 1.000 UI {por dia}', 'vitamina B12 {1 cp por dia}']],
   ['Prescrevo Buscopan composto 20 gotas de 8/8h e simeticona 40 gotas de 8/8h', ['Buscopan composto {20 gotas de 8/8h}', 'simeticona {40 gotas de 8/8h}']],
   // Negado, suspenso, mantido ou contado no meio.
-  ['Prescrevo captopril 25 mg de 8 em 8 horas, suspendo losartana, e sinvastatina 20 mg à noite por 30 dias', ['captopril 25 mg {de 8 em 8 horas}', '? sinvastatina']],
+  ['Prescrevo captopril 25 mg de 8 em 8 horas, suspendo losartana, e sinvastatina 20 mg à noite por 30 dias', ['captopril 25 mg {de 8 em 8 horas}', '? sinvastatina 20 mg']],
   ['Suspendo losartana e inicio valsartana 80 mg à noite', ['valsartana 80 mg {à noite}']],
   ['Suspender losartana e iniciar valsartana 80 mg à noite', ['valsartana 80 mg {à noite}']],
   ['Mantenho losartana 50 mg 1x ao dia e inicio anlodipino 5 mg à noite', ['anlodipino 5 mg {à noite}']],
@@ -63,7 +63,7 @@ const CERTO: [string, string[]][] = [
   ['Não renovo losartana 50 mg, prescrevo captopril 25 mg', ['captopril 25 mg {}']],
   ['Prescrevo amoxicilina 500 mg 8/8h por 7 dias, não dou ibuprofeno', ['amoxicilina 500 mg {8/8h por 7 dias}']],
   ['Usava omeprazol 20 mg em jejum e prescrevo pantoprazol 40 mg em jejum', ['pantoprazol 40 mg {em jejum}']],
-  ['Prescrevo amoxicilina 500 mg 8/8h por 7 dias, se não melhorar trocar por azitromicina 500 mg', ['amoxicilina 500 mg {8/8h por 7 dias}']],
+  ['Prescrevo amoxicilina 500 mg 8/8h por 7 dias, se não melhorar trocar por azitromicina 500 mg', ['amoxicilina 500 mg {8/8h por 7 dias}', '? azitromicina 500 mg']],
   ['Troco losartana por valsartana 80 mg 1x ao dia por 30 dias', ['valsartana 80 mg {1x ao dia por 30 dias}']],
   ['Nega alergia a dipirona, prescrevo dipirona 500 mg de 6 em 6 horas se dor e loratadina 10 mg à noite', ['dipirona 500 mg {de 6 em 6 horas se dor}', 'loratadina 10 mg {à noite}']],
   // O que parece outro remédio e é jeito de tomar.
@@ -83,7 +83,7 @@ const CERTO: [string, string[]][] = [
 describe('uma frase, vários remédios', () => {
   it.each(CERTO)('%s', (frase, certo) => {
     const l = leRemedios(frase);
-    expect([...diz(l.itens), ...l.duvida.map((x) => `? ${x}`)]).toEqual(certo);
+    expect([...diz(l.itens), ...l.naoLi.map((x) => `? ${x.itens.map((i) => i.nome).join(' e ')}`)]).toEqual(certo);
   });
   /** O pedido do Assistente já é receita: as mesmas frases, sem o verbo, separam igual. */
   it.each([

@@ -12,6 +12,8 @@ const DO_TEXTO: Partial<Record<TipoAchado, { tipo: ModeloDocumento['tipo']; camp
   encaminha: { tipo: 'encaminhamento', campo: 'especialidade', valor: (x) => x.texto },
 };
 export const viraPapel = (x: Pick<Achado, 'tipo'>): boolean => x.tipo in DO_TEXTO;
+/** O rascunho desta consulta sai assinado no PIN que encerra: aberto, já não falta preparar. */
+export const preparado = (x: Pick<Achado, 'tipo'>, papel: Pick<DocumentoCurto, 'situacao'> | undefined, aberta: boolean): boolean => viraPapel(x) && papel !== undefined && (aberta || papel.situacao !== 'rascunho');
 export const tipoDoPapel = (x: Pick<Achado, 'tipo'>): ModeloDocumento['tipo'] | undefined => DO_TEXTO[x.tipo]?.tipo;
 
 /** Os que saem em nome de quem atende, da profissão dela. */

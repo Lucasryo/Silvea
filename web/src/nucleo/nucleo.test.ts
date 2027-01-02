@@ -54,6 +54,9 @@ it('a espera é dita como o servidor diz, e nunca em milhares de segundos', () =
 describe('texto', () => {
   it('tira o título do nome', () => {
     expect(primeiro('Dra. Marina Falcão')).toBe('Marina');
+    // Sem o ponto, o título continua sendo título. Nome que começa igual não perde pedaço.
+    expect(['dr otavio lins', 'DRA Sônia', 'Dr Davi', 'enf paula', 'Doutora Lia', 'Drauzio Lins', 'Enzo Prado', 'Dr'].map(primeiro)).toEqual(['Otavio', 'Sônia', 'Davi', 'Paula', 'Lia', 'Drauzio', 'Enzo', 'Dr']);
+    expect([iniciais('dr otavio lins'), iniciais('Dra. Marina Falcão')]).toEqual(['OL', 'MF']);
     expect(iniciais('Enf. Paula Reis')).toBe('PR');
     expect([iniciais('Maria (mãe)'), iniciais('💚 Joana'), iniciais('Ângela d’Ávila'), iniciais('')]).toEqual(['MM', 'J', 'ÂD', '']);
   });

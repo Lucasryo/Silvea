@@ -30,7 +30,7 @@
   const falta = $derived(de('marcado'));
   const espera = (c: { chegou_em: string | null }): number => Math.max(0, Math.round((sessao.agora - Date.parse(c.chegou_em ?? '')) / 60_000) || 0);
 
-  /** O primeiro buraco que serve para alguém da lista. Só soma e compara: nada é marcado sozinho. */
+  /** O primeiro vão que serve para alguém da lista. Só soma e compara: nada é marcado sozinho. */
   const buraco = $derived.by(() => {
     for (const c of visao.colunas) {
       if (!c.profissional_id || c.dia < sessao.hoje) continue;
@@ -75,11 +75,11 @@
     {const x = $derived(buraco)}
     <button class="cartao carta sobe" style:--i="3" onclick={(e) => onburaco({ nome: `Cabem em ${alta(diaFalado(x.c.dia, sessao.hoje)).toLowerCase()} às ${hora(x.b.de)}`, ids: x.cabe.map((c) => c.id), prof: x.p.id, dia: x.c.dia, min: x.b.de, de: origemDe(e) })}>
       <span class="bola cor" style:--p="0"><b>{x.b.ate - x.b.de}</b></span>
-      <span class="cresce"><strong>Buraco {x.c.dia === sessao.hoje ? '' : `${SEMANA[diaDaSemana(x.c.dia)]} `}às {hora(x.b.de)}</strong><small class="link">{x.cabe.length === 1 ? 'Cabe' : 'Cabem'} {nomesDe(x.cabe, primeiro)}</small></span>
+      <span class="cresce"><strong>Horário livre {x.c.dia === sessao.hoje ? '' : `${SEMANA[diaDaSemana(x.c.dia)]} `}às {hora(x.b.de)}</strong><small class="link">{x.cabe.length === 1 ? 'Cabe' : 'Cabem'} {nomesDe(x.cabe, primeiro)}</small></span>
       <Gota t={22} />
     </button>
   {:else}
-    <div class="cartao sobe" style:--i="3"><span class="bola cor" style:--p="0"><b>{agenda.espera.length}</b></span><span class="cresce"><strong>Na lista de espera</strong><small>nenhum buraco serve agora</small></span></div>
+    <div class="cartao sobe" style:--i="3"><span class="bola cor" style:--p="0"><b>{agenda.espera.length}</b></span><span class="cresce"><strong>Na lista de espera</strong><small>nenhum horário livre serve agora</small></span></div>
   {/if}
 </div>
 

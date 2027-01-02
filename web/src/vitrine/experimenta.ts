@@ -25,30 +25,41 @@ export function ligaExperimenta(caixa: HTMLElement, quieto: boolean): void {
     const chips = v.completa?.map((fim) => {
       const b = no('button', 'chip', fim);
       b.type = 'button';
-      b.addEventListener('click', () => pede(`${frase.replace(/[\s.?!]+$/, '')} ${fim}`, true));
+      b.addEventListener('click', () => void pede(`${frase.replace(/[\s.?!]+$/, '')} ${fim}`, true));
       return b;
     });
     return no('article', `volta-dela e-${v.jeito}`, no('p', 'jeito', MARCA[v.jeito]), lida, v.texto ? no('p', 'recado', v.texto) : null, chips ? no('p', 'chips', ...chips) : null,
       v.jeito === 'espera' && !chips && v.botao ? no('p', 'fazeres', no('span', 'faz', v.botao)) : null, v.nota ? no('p', 'sub', v.nota) : null);
   };
-  function pede(frase: string, escrita = false): void {
+  let pergunta: Parameters<typeof le>[3] = null;
+  let vez = 0;
+  async function pede(frase: string, escrita = false): Promise<void> {
     const dita = frase.replace(/\s+/g, ' ').trim();
     if (!dita) return campo.focus();
     const d = new Date();
     fala.textContent = dita;
     if (escrita) campo.value = dita;
-    saida.replaceChildren(...le(dita, `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, d.getHours() * 60 + d.getMinutes()).slice(0, 4).map((v) => mostra(v, dita)));
+    const minha = ++vez;
+    const lida = (): Volta[] | null => le(dita, `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, d.getHours() * 60 + d.getMinutes(), pergunta);
+    let v = lida();
+    if (!v) {
+      pergunta = await import('../pergunta/entende').then((m) => m.entende, () => null);
+      // Quem pediu outra coisa enquanto isto descia já tem a resposta dela na tela.
+      if (minha !== vez) return;
+      v = lida() ?? [{ jeito: 'nao', partes: [{ t: 'Não deu para ler agora.' }], nota: 'Confira a internet e peça de novo.' }];
+    }
+    saida.replaceChildren(...v.slice(0, 4).map((x) => mostra(x, dita)));
     if (!quieto) { papo.classList.remove('chegou'); void papo.offsetWidth; papo.classList.add('chegou'); }
     for (const x of caixa.querySelectorAll('.frases button')) x.setAttribute('aria-pressed', String(!escrita && x.textContent === dita));
   }
-  forma.addEventListener('submit', (ev) => { ev.preventDefault(); pede(campo.value, true); });
+  forma.addEventListener('submit', (ev) => { ev.preventDefault(); void pede(campo.value, true); });
 
   for (const l of listas) {
     const botoes = [...l.querySelectorAll('dt')].map((dt) => {
       const b = no('button', '', dt.textContent);
       b.type = 'button';
       // No celular a resposta mora em cima da lista: a página só sobe se ela não estiver à vista.
-      b.addEventListener('click', () => { campo.value = ''; pede(dt.textContent!); papo.scrollIntoView({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' }); });
+      b.addEventListener('click', () => { campo.value = ''; void pede(dt.textContent!); papo.scrollIntoView({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' }); });
       return no('li', '', b);
     });
     const ul = no('ul', 'frases', ...botoes);
@@ -58,7 +69,7 @@ export function ligaExperimenta(caixa: HTMLElement, quieto: boolean): void {
     l.replaceWith(ul);
   }
   // O exemplo entra antes de a caixa ir para a página: quem ouve a tela só recebe o que pedir.
-  const primeira = (i: number): void => pede(caixa.querySelectorAll('.frases')[i]!.querySelector('button')!.textContent!);
+  const primeira = (i: number): void => void pede(caixa.querySelectorAll('.frases')[i]!.querySelector('button')!.textContent!);
   primeira(0);
   caixa.append(papo);
   caixa.classList.add('de-verdade');

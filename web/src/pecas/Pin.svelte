@@ -20,6 +20,13 @@
   let pin = $state('');
   let indo = $state(false);
   let erro = $state('');
+  /** Com o certificado em nuvem, a resposta vem de outra empresa: o botão girando calado parece que travou. */
+  let demora = $state(false);
+  $effect(() => {
+    if (!indo) return void (demora = false);
+    const t = setTimeout(() => (demora = true), 5000);
+    return () => clearTimeout(t);
+  });
   let treme = $state(0);
   let campo = $state<HTMLInputElement>();
   let campoSenha = $state<HTMLInputElement>();
@@ -109,6 +116,7 @@
   <button class="bt tinta todo" disabled={!vale}>
     {#if indo}<span class="girando"></span>{/if}{cria ? `${troca ? 'Trocar' : 'Criar'} o PIN${acao.includes(' e ') ? ',' : ' e'} ${acao.charAt(0).toLowerCase()}${acao.slice(1)}` : acao}
   </button>
+  {#if demora}<p class="miudo surge" role="status">Ainda não terminou. Pode levar até um minuto. Deixe esta tela aberta.</p>{/if}
   {#if pausa.falta && meu && !cria}<button type="button" class="bt solto" onclick={(e) => prova.pede(origemDe(e), () => { cria = troca = true; erro = pin = ''; void tick().then(() => campo?.focus()); })}>Confirmar de outro jeito</button>{/if}
 </form>
 {#if nuvem}{#await import('../certificado/Nuvem.svelte') then { default: Nuvem }}<div class="nuvem surge"><Nuvem noPin onpronto={() => { nuvem = false; erro = ''; void tick().then(() => campo?.focus()); }} /></div>{/await}{/if}

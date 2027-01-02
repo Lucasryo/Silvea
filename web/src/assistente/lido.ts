@@ -45,7 +45,7 @@ export function vira(x: PassoLido, c: Contexto): Passo {
   poe('valor', d(x.valor));
   poe('forma', d(x.forma));
   poe('para', x.para ? d(paraQuem(x.para, c)) : undefined);
-  poe('texto', d(x.texto));
+  poe(x.faz === 'espera' ? 'pode' : 'texto', d(x.texto));
   poe('item', d(x.item));
   poe('quantidade', d(x.quantidade));
   poe('minutos', d(x.minutos));

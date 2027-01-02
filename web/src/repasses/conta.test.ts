@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { LinhaRepasse, Regra, Repasse } from '../dinheiro/tipos';
-import { acha, emPalavras, impede, previa, quanto, rio, teto, type Qual } from './conta';
+import { acha, dizAjustes, emPalavras, impede, previa, quanto, rio, teto, type Qual } from './conta';
 
 const r = (id: string, m: Partial<Regra>): Regra => ({ id, profissional_id: 'marina', procedimento_id: null, convenio_id: null, particular: false, tipo: 'percentual', valor: 5000, de: '2026-01-01', ate: null, ...m });
 const REGRAS = [r('resto', {}), r('acacia', { convenio_id: 'acacia', valor: 4500 }), r('consulta-cedro', { procedimento_id: 'consulta', convenio_id: 'cedro', valor: 4000 }), r('davi', { profissional_id: 'davi', valor: 6000 })];
 const caso = { profissional_id: 'marina', procedimento_id: 'consulta', convenio_id: null as string | null, dia: '2026-12-10' };
+
+it('o ajuste que nasceu sozinho não se diz feito à mão', () => {
+  const a = (sozinho?: boolean) => ({ id: 'a', valor: -100, motivo: 'Pagamento estornado', por: null, em: '2026-12-21T10:00:00Z', ...(sozinho !== undefined && { sozinho }) });
+  expect(dizAjustes([])).toBe('ninguém mexeu');
+  expect(dizAjustes([a(false)])).toBe('1 feito à mão, com motivo');
+  expect(dizAjustes([a(true)])).toBe('1 veio de mês já fechado');
+  expect(dizAjustes([a(true), a(true), a()])).toBe('2 vieram de mês já fechado, 1 à mão');
+});
 
 describe('qual regra vale', () => {
   it('a mais específica ganha', () => {

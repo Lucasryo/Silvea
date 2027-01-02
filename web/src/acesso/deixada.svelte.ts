@@ -6,7 +6,7 @@ import { primeiro } from '../nucleo/texto';
 import type { Cargo } from '../nucleo/tipos';
 
 /** O que já estava escrito de uma pessoa nova quando o plano encheu. Mora só nesta aba, e nunca com a senha. */
-export interface Deixada { nome: string; email: string; cargo: Cargo; registro?: string; volta: string }
+export interface Deixada { nome: string; email: string; cargo: Cargo; registro?: string; /** A própria pessoa põe o registro ao entrar. */ depois?: boolean; volta: string }
 const ONDE = 'silvea.pessoa';
 export function leDeixada(): Deixada | null {
   try {

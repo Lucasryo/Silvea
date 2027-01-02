@@ -174,7 +174,7 @@
             <div class="outros">
               {#each outros as p (p)}<button class="bt" onclick={() => (p === 'faltou' ? (parte = 'falta') : passa(p, fecha))}>{nomeDo(p)}</button>{/each}
               {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { const [faz, qual] = [onmuda, id]; fecha(); setTimeout(() => faz(qual), 150); }}>Remarcar</button>{/if}
-              {#if edita && c.situacao !== 'faltou' && c.situacao !== 'cancelado'}<button class="bt" onclick={() => (parte = 'ajusta')}>{movel(c.situacao) && agenda.temSala ? 'Trocar serviço ou sala' : 'Trocar o serviço'}</button>{/if}
+              {#if edita && c.situacao !== 'faltou' && c.situacao !== 'cancelado'}<button class="bt" onclick={() => (parte = 'ajusta')}>{movel(c.situacao) && agenda.temSala ? 'Trocar serviço ou sala' : !movel(c.situacao) && !pal.sozinho ? 'Trocar serviço ou quem atendeu' : 'Trocar o serviço'}</button>{/if}
               {#if edita && movel(c.situacao)}<button class="bt" onclick={() => { nota = c.nota ?? ''; parte = 'nota'; }}>{pal.sozinho ? (c.nota ? 'Mudar anotação' : 'Anotar') : c.nota ? 'Mudar recado' : 'Deixar recado'}</button>{/if}
               {#if anda && sessao.pode('VerDocumentos') && (c.situacao === 'marcado' || c.situacao === 'confirmado') && c.fim > new Date(sessao.agora).toISOString()}<button class="bt" onclick={() => { const [faz, qual] = [oncelular, c]; fecha(); setTimeout(() => faz(qual), 150); }}>{pal.ato === 'sessão' ? 'Antes da sessão' : 'Pré-consulta'}</button>{/if}
               {#if pode.includes('cancelado')}<button class="bt critico" onclick={() => (parte = 'cancela')}>Cancelar</button>{/if}

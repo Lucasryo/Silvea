@@ -30,5 +30,21 @@ describe('o remédio dito no catálogo', () => {
     expect(acha('losartana 50 mg + hidroclorotiazida 12,5 mg')).toEqual([]);
     expect(['losartana 50 mg + hidroclorotiazida 12,5 mg', 'Vitamina D 7000 ui', 'losartana+hidroclorotiazida 50/12,5 mg'].map(buscaDe)).toEqual(['losartana', 'Vitamina D', 'losartana']);
   });
+  it('apresentação que a pessoa não escreveu não entra: o papel leva o nome como está', () => {
+    const E = [m('Benzilpenicilina benzatina 1.200.000 UI, injetável', 'ampola'), m('Bupropiona 150 mg, liberação prolongada', 'comprimido'), m('Ondansetrona 4 mg, dissolve na boca', 'comprimido'), m('Cetoprofeno 100 mg', 'comprimido'), m('Cetoprofeno 100 mg, injetável', 'ampola'), m('Glicerina 2 g, supositório', 'supositório'), m('Ceftriaxona 1.000 mg, injetável', 'ampola')];
+    const e = (n: string, c = ''): string[] => noCatalogo(n, c, E).map((x) => x.nome);
+    for (const n of ['Bupropiona 150 mg', 'Ondansetrona 4 mg', 'Glicerina 2 g', 'Ceftriaxona 1 g']) expect(e(n, 'de 12 em 12 horas'), n).toEqual([]);
+    expect(e('Bupropiona XR 150 mg', '1 cp pela manhã').length + e('Bupropiona 150 mg', 'liberação prolongada, 1 cp pela manhã').length).toBeGreaterThan(0);
+    expect(e('Ceftriaxona 1 g', 'IM por 3 dias')).toEqual(['Ceftriaxona 1.000 mg, injetável']);
+    expect(e('Cetoprofeno 100 mg', '1 ampola IM se dor')).toEqual(['Cetoprofeno 100 mg, injetável']);
+    expect(e('Cetoprofeno 100 mg', 'VO de 12 em 12 horas')).toEqual(['Cetoprofeno 100 mg']);
+  });
+  it('via escrita que não combina nunca casa', () => {
+    expect(acha('Dipirona 500 mg', 'IM agora')).toEqual([]);
+    expect(noCatalogo('Ceftriaxona 1 g', 'VO 12/12h', [m('Ceftriaxona 1.000 mg, injetável', 'ampola')])).toEqual([]);
+    const XR = [m('Dapagliflozina com metformina 10 mg + 1.000 mg, liberação prolongada', 'comprimido')];
+    expect(noCatalogo('Dapagliflozina com metformina 10 mg + 1.000 mg', '1 cp no jantar', XR)).toEqual([]);
+    expect(noCatalogo('Dapagliflozina com metformina 10 mg + 1.000 mg', 'XR, 1 cp no jantar', XR)).toHaveLength(1);
+  });
   it('nome parecido não entra', () => expect(acha('Amoxi 500 mg')).toEqual([]));
 });

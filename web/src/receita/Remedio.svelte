@@ -9,7 +9,7 @@
   import type { Campos, Linha } from './estado.svelte';
   import { seReescreve, tituloDe } from './avisa';
   import { deTalonario, folhaDe } from './folhas';
-  import { fraseDe, noPapel } from './frase';
+  import { comForma, fraseDe, noPapel } from './frase';
   import { doseFalada, UNIDADES, unidades } from './palavras';
   import Toque from './Toque.svelte';
 
@@ -83,7 +83,7 @@
   <div class="topo">
     <button class="abre" aria-expanded={aberto} disabled={leitura} onclick={onabre}>
       {#if !aberto}<span class="n">{n + 1}</span>{/if}
-      <span class="cresce"><b>{x.nome}</b><small>{aberto ? [x.unidade, FOLHA[folhaDe(x)]].filter(Boolean).join('. ') : frase || (tocou ? 'Montando a frase' : 'Falta dizer como tomar')}</small></span>
+      <span class="cresce"><b>{aberto ? x.nome : comForma(x)}</b><small>{aberto ? [x.unidade, FOLHA[folhaDe(x)]].filter(Boolean).join('. ') : frase || (tocou ? 'Montando a frase' : 'Falta dizer como tomar')}</small></span>
       {#if !aberto}<span class={['total', { falta: falta }]}>{falta ? 'Falta completar' : total}</span>{/if}
     </button>
     {#if aberto}
@@ -102,7 +102,7 @@
     <div class="dentro" transition:slide={{ duration: calmo ? 0 : 260 }}>
       {#if !tocou}
         <label class="campo"><span>Como {animal ? 'dar' : 'tomar'}, do seu jeito</span><textarea bind:this={campo} rows={1 + Math.floor(x.instrucao.length / 36)} data-mao-falta={falta ? '' : undefined} id="como-{x.chave}" class="entrada frase" value={x.instrucao} maxlength="500" placeholder="1 {x.unidade || 'comprimido'} de 8 em 8 horas por 5 dias" oninput={(e) => onescreve(e.currentTarget.value.replace(/\s*\n\s*/g, ' '))}></textarea></label>
-        {#if doTexto}<p class="miudo">Sai no papel assim, letra por letra.{#if leu} Entendi: {leu}.{/if}</p>{/if}
+        {#if doTexto}<p class="miudo">Sai no papel assim, letra por letra.{#if leu}{' '}Entendi: {leu}.{/if}</p>{/if}
       {/if}
       {#if animal}{#await import('../areas/animal/Dose.svelte') then { default: Dose }}{#key `${x.nome} ${x.unidade}`}<Dose paciente={animal} remedio={x.nome} unidade={x.unidade} onusa={usaDose} />{/key}{/await}{/if}
       {#if doTexto && !outra}<button type="button" class="bt solto tocar" onclick={() => (outra = { c: campos, frase: '' })}>Trocar por toques</button>

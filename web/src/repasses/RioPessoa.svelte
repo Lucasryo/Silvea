@@ -3,7 +3,7 @@
   import { comSinal, reais } from '../nucleo/dinheiro';
   import { plural } from '../nucleo/texto';
   import { origemDe, type Origem } from '../pecas/lugar';
-  import { rio, type Qual } from './conta';
+  import { dizAjustes, rio, type Qual } from './conta';
   /** Do atendimento ao que a pessoa recebe. Cada braço que sai tem a largura do valor, e o valor em texto ao lado. */
   const { r, teto, i = 0, so = false, onver, onpapel }: { r: Repasse; teto: number; i?: number; so?: boolean; onver: (q: Qual | 'ajuste', de: Origem) => void; onpapel?: ((de: Origem) => void) | undefined } = $props();
   const X = 126;
@@ -16,7 +16,7 @@
     { q: 'descontos', y: 124, t: 'Descontos', s: r.descontos ? 'taxa e material' : 'nada descontado', v: menos(r.descontos) },
     { q: 'base', y: 178, t: 'Base', s: 'entrou, já sem descontos', v: reais(r.base) },
     { q: 'fica', y: 236, t: r.fica < 0 ? 'A clínica completa' : 'Fica na clínica', s: r.fica < 0 ? 'o valor fixo passou da base' : 'base menos o repasse', v: r.fica < 0 ? comSinal(-r.fica) : menos(r.fica) },
-    { q: 'ajuste', y: 304, t: 'Ajuste', s: r.ajustes.length ? `${plural(r.ajustes.length, 'feito', 'feitos')} à mão, com motivo` : 'ninguém mexeu', v: r.ajuste ? comSinal(r.ajuste) : 'nenhum' },
+    { q: 'ajuste', y: 304, t: 'Ajuste', s: dizAjustes(r.ajustes), v: r.ajuste ? comSinal(r.ajuste) : 'nenhum' },
   ]);
 </script>
 

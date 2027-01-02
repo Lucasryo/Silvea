@@ -30,7 +30,7 @@
   // O número aparece antes de abrir a aba. Dentro dela, quem conta é a própria lista.
   if (sessao.pode('GerenciarCampanhas') && rota.pedacos[1] !== 'mensagens')
     void Promise.all([le<Lista<Mensagem>>('/mensagens'), le<Lista<Mensagem>>('/mensagens?situacao=aprovada')]).then(([a, b]) => (aMandar ??= a.itens.length + b.itens.length), () => {});
-  const NOMES: Record<Aba, string> = { conversas: 'Conversas', tarefas: 'Tarefas', mensagens: 'A mandar', passagem: 'Passagem', mural: 'Mural', respostas: 'Respostas', ia: 'Pedidos da IA' };
+  const NOMES: Record<Aba, string> = { conversas: 'Conversas', tarefas: 'Tarefas', mensagens: 'Mensagens prontas', passagem: 'Troca de turno', mural: 'Mural', respostas: 'Respostas', ia: 'Pedidos da IA' };
   const ABAS = $derived(
     partesDe(pal.sozinho, { mensagens: sessao.pode('GerenciarCampanhas'), respostas: sessao.tem('api') && sessao.pode('EditarAgenda'), ia: decideIa() }).map((v) => ({ v, t: NOMES[v], n: { conversas: conversas.novos, mensagens: aMandar, ia: pedemIa.n }[v as string] || undefined })),
   );

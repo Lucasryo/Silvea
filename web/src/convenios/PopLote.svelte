@@ -5,7 +5,7 @@
   import Quando from '../dinheiro/Quando.svelte';
   import { le, pede, recado } from '../nucleo/api';
   import { avisos, festa } from '../nucleo/avisos.svelte';
-  import { cento, parteDe, reais } from '../nucleo/dinheiro';
+  import { reais } from '../nucleo/dinheiro';
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
   import { diaCheio, diaCurto, somaDias } from '../nucleo/tempo';
@@ -13,6 +13,8 @@
   import type { Dia, Id } from '../nucleo/tipos';
   import type { Origem } from '../pecas/lugar';
   import Pop from '../pecas/Pop.svelte';
+  import Retidos from './Retidos.svelte';
+  import { corpoRetidos, retidoVale, somaRetida, type Imposto } from './retidos';
   import { MOTIVOS } from './regra';
   import type { Conta, Ficha, Linha, Motivo } from './tipos';
 
@@ -33,19 +35,17 @@
   const veio = $state<Record<Id, number | null>>(Object.fromEntries(itens.map((c) => [c.id, c.valor])));
   let umPorUm = $state(false);
   const entrou = $derived(itens.reduce((s, c) => s + (veio[c.id] ?? 0), 0));
-  /** O imposto que ele desconta antes de pagar. Vem da ficha em porcentagem, e o valor se corrige pelo demonstrativo. */
-  let impostos = $state<{ nome: string; por: number | null; valor: number | null }[]>([]);
+  let impostos = $state<Imposto[]>([]);
   onMount(() => {
     // Sem a ficha, a pessoa escreve o valor: receber não espera por ela.
     if (faz === 'receber') le<Ficha>(`/convenios/${l.id}`).then((f) => (impostos = f.retencoes.map((r) => ({ ...r, valor: null }))), () => {});
   });
-  const quanto = (r: (typeof impostos)[number]): number => r.valor ?? (r.por === null ? 0 : parteDe(entrou, r.por));
-  const reteve = $derived(impostos.reduce((s, r) => s + quanto(r), 0));
+  const reteve = $derived(somaRetida(impostos, entrou));
   const caiu = $derived(entrou - reteve);
   const semSenha = $derived(itens.filter((c) => c.sem_senha));
   const papeis = $derived([...new Set(itens.map((c) => c.papel).filter((x): x is string => Boolean(x)))]);
   const N = $derived(plural(itens.length, 'atendimento', 'atendimentos'));
-  const vale = $derived(Boolean(dia) && !indo && (faz === 'enviar' || (faz === 'receber' ? itens.every((c) => (veio[c.id] ?? 0) > 0) && caiu > 0 && impostos.every((r) => !quanto(r) || r.nome.trim()) : Boolean(porque) && (porque !== 'outro' || texto.trim().length > 1))));
+  const vale = $derived(Boolean(dia) && !indo && (faz === 'enviar' || (faz === 'receber' ? itens.every((c) => (veio[c.id] ?? 0) > 0) && retidoVale(impostos, entrou) : Boolean(porque) && (porque !== 'outro' || texto.trim().length > 1))));
   const TITULO = { enviar: 'Enviei ao convênio', receber: 'O convênio pagou', negar: 'O convênio negou' };
   const ROTULO = { enviar: 'Enviado em', receber: 'Entrou em', negar: 'Soube em' };
 
@@ -60,7 +60,7 @@
         const x = await pede<{ paga_ate: Dia | null }>('POST', `${r}/enviar`, { id, producao: itens.map((c) => c.id), enviada_em: dia, protocolo: protocolo.trim() || null }, { repete: true });
         avisos.mostra(x.paga_ate ? `${N} em Enviado. O pagamento vem até ${diaCurto(x.paga_ate)}` : `${N} em Enviado`);
       } else if (faz === 'receber') {
-        const x = await pede<{ a_menos: number }>('POST', `${r}/receber`, { id, linhas: itens.map((c) => ({ id: c.id, pago: veio[c.id] })), retidos: impostos.filter((r) => quanto(r) > 0).map((r) => ({ nome: r.nome.trim(), valor: quanto(r) })), dia }, { repete: true });
+        const x = await pede<{ a_menos: number }>('POST', `${r}/receber`, { id, linhas: itens.map((c) => ({ id: c.id, pago: veio[c.id] })), retidos: corpoRetidos(impostos, entrou), dia }, { repete: true });
         if (x.a_menos) avisos.mostra(`${reais(caiu)} no caixa. ${plural(x.a_menos, 'veio curto e está', 'vieram curtos e estão')} em Negado`);
         else festa.mostra(`${reais(caiu)} no caixa`, reteve ? `${l.nome} pagou ${N} e reteve ${reais(reteve)}` : `${l.nome} pagou ${N}`);
       } else {
@@ -77,6 +77,8 @@
   }
 </script>
 
+{#snippet retidos()}<Retidos bind:impostos reconheceu={entrou} extra={umPorUm ? 'Em cada guia, ponha o valor antes do imposto.' : ''} />{/snippet}
+
 <Pop capa={faz === 'enviar' ? 'papel' : faz === 'receber' ? 'recebe' : undefined} titulo={TITULO[faz]} sub="{N} de {l.nome}, {reais(total)}" tipo="centro" largura={460} {de} {onfecha}>
   {#snippet children(fecha)}
     <form class="pilha" onsubmit={(e) => manda(e, fecha)}>
@@ -84,17 +86,11 @@
       {#if faz === 'enviar' && papeis.length}<p class="apoio">Vai junto: {lista(papeis).toLowerCase()}.</p>{/if}
       {#if faz === 'receber'}
         <div class="entrou"><span>{impostos.length ? 'O convênio reconheceu' : entrou === total ? 'Entra no caixa' : 'Veio diferente'}</span><b>{reais(entrou)}</b>{#if entrou < total}<small>faltam {reais(total - entrou)}, que vão para Negado</small>{:else if entrou > total}<small>{reais(entrou - total)} a mais</small>{/if}</div>
-        {#if impostos.length}
-          <ul class="conta" aria-label="Imposto que o convênio reteve">
-            {#each impostos as r, i (i)}<li><span class="cresce">{#if r.por === null}<input class="entrada" maxlength="40" autocomplete="off" placeholder="Nome do imposto" aria-label="Nome do imposto" bind:value={r.nome} />{:else}<b>{r.nome}</b><small>{cento(r.por)} do que ele reconheceu</small>{/if}</span><span class="quanto"><CampoReais escondido rotulo="Quanto reteve de {r.nome || 'imposto'}" valor={quanto(r) || null} onmuda={(x) => (r.valor = x ?? 0)} /></span></li>{/each}
-            <li class="cai"><b class="cresce">Cai na conta</b><b>{reais(caiu)}</b></li>
-          </ul>
-          <p class="miudo">O imposto entra à parte. Não é recusa, e não baixa o repasse de quem atendeu.{#if umPorUm}{' '}Em cada guia, ponha o valor antes do imposto.{/if}</p>
-        {/if}
+        {#if impostos.length}{@render retidos()}{/if}
         {#if umPorUm}
           <ul class="rola sobe">{#each itens as c, i (c.id)}<li><span class="cresce"><b class="corta">{c.paciente.nome}</b><small>{c.servico}, {diaCurto(c.dia)}. {c.valor ? `Combinado ${reais(c.valor)}` : 'Falta o valor'}</small></span><span class="quanto"><CampoReais escondido rotulo="Quanto veio por {c.paciente.nome}" valor={veio[c.id] ?? null} onmuda={(x) => (veio[c.id] = x)} foco={i === 0} /></span></li>{/each}</ul>
         {:else}<button type="button" class="bt" onclick={() => (umPorUm = true)}>{itens.length === 1 ? 'Veio outro valor' : 'Algum veio com outro valor'}</button>{/if}
-        {#if !impostos.length}<button type="button" class="bt link" onclick={() => impostos.push({ nome: '', por: null, valor: null })}>Descontaram imposto</button>{/if}
+        {#if !impostos.length}{@render retidos()}{/if}
       {/if}
       {#if faz === 'negar'}
         <Chips nome="O que o convênio disse" opcoes={MOTIVOS} valor={porque} onmuda={(m) => (porque = m)} />
@@ -155,15 +151,6 @@
   }
   li small {
     display: block;
-  }
-  .conta {
-    max-height: none;
-  }
-  .conta + .miudo {
-    margin-top: -6px;
-  }
-  .cai b:last-child {
-    font-variant-numeric: tabular-nums;
   }
   .quanto {
     flex: 0 0 128px;

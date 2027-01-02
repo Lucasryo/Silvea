@@ -2,6 +2,7 @@
   import { pal } from '../areas/palavras.svelte';
   import { onMount } from 'svelte';
   import { agenda } from '../agenda/estado.svelte';
+  import { atendimento } from '../atendimento/linha';
   import { ehErro, ErroApi, le, pede, recado } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
   import { avisos, festa } from '../nucleo/avisos.svelte';
@@ -76,7 +77,10 @@
     ...(paciente ? [{ t: `Assinado pelo ${pal.dono}`, s: d.paciente_assinou_em ? `${d.paciente_assinatura?.nome ?? assinante}, ${quando(d.paciente_assinou_em)}` : 'Espera a assinatura', ok: Boolean(d.paciente_assinou_em) }] : []),
     ...(d.cancelado_em ? [{ t: 'Cancelado', s: `${quando(d.cancelado_em)}. ${d.cancelado_motivo ?? ''}`, ok: false }] : []),
   ]);
+  /** A consulta dele ainda está aberta: o PIN que encerra assina este junto. O que só o paciente assina não espera. */
+  let noFim = $state(false);
   onMount(() => {
+    if (p.escreve && d.atendimento_id && d.assina !== 'paciente') void atendimento(d.atendimento_id).then((a) => (noFim = a.situacao === 'aberto' && a.profissional.id === d.profissional?.id), () => {});
     const volta = (): void => p.acorda();
     const some = (): void => void (document.hidden && p.despede());
     const para = aoVivo.ouve('mudou', (x) => {
@@ -176,7 +180,8 @@
       {:else}<p class="ok linha sobe">Nada a preencher</p>{/if}
       {#await import('../cadastro/Falta.svelte') then { default: Falta }}<Falta paciente={d.paciente.id} {nome} papel="o documento" semCpf={falta.some((n) => chave(n) === 'cpf')} semLugar={!campos.some(([k]) => k === 'endereco do paciente')} onpronto={() => void p.recarrega().catch(() => {})} />{/await}
       {#if noCadastro.length}<p class="apoio">Falta no cadastro: {noCadastro.join(', ')}.</p>{/if}
-      <button class="bt tinta todo" data-mao-fim disabled={falta.length > 0 || Object.keys(erros).length > 0} onclick={(e) => (pop = { q: 'emite', de: origemDe(e) })}>Emitir</button>
+      {#if noFim}<button class="bt tinta todo" data-mao-fim disabled={falta.length > 0 || Object.keys(erros).length > 0} onclick={() => void p.guardaTudo().then(() => rota.vai(saida, true), (e: unknown) => avisos.ruim(recado(e)))}>Pronto, voltar à {pal.ato}</button><p class="miudo">Sai assinado no PIN que encerra a {pal.ato}.</p>{/if}
+      <button class={['bt todo', { tinta: !noFim }]} data-mao-fim={!noFim || undefined} disabled={falta.length > 0 || Object.keys(erros).length > 0} onclick={(e) => (pop = { q: 'emite', de: origemDe(e) })}>{noFim ? 'Emitir agora' : 'Emitir'}</button>
       {#if modelo}<Fonte de={[modelo]} />{/if}
       {#if mexeTexto}
         <label class="campo sobe"><span>Texto só deste documento</span><textarea class="entrada" rows="8" maxlength="20000" value={p.folha.base} oninput={(e) => p.poe({ base: e.currentTarget.value })}></textarea></label>

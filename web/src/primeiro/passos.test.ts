@@ -53,6 +53,12 @@ it('o último passo que falta continua sendo ele, e acabou é nulo', () => {
   expect(proxima(tudo, 'marcar')).toBe('marcar');
   expect(proxima({ ...tudo, marcado: { paciente: { id: 'x', nome: 'Nair Coelho' } } as Compromisso }, 'marcar')).toBe(null);
 });
+it('quem já marcou ou atendeu não volta ao primeiro dia, mesmo sem horário por perto', () => {
+  const tudo = com({ dados: { versao: 2, faltam: { documento: [] } }, atendem: [{ ...atende(), usuario: { id: 'd', nome: 'Marina' } }], equipe: [pessoa()], horarios, salas: [sala(2)], tipos: [tipo()], comecou: true });
+  expect(FEITO.marcar(tudo)).toBe(true);
+  expect(proxima(tudo)).toBe(null);
+  expect(diz('marcar', tudo)).toBe('A agenda já anda');
+});
 it('telefone vazio não prende o passo do papel, e a linha diz', () => {
   const c = com({ dados: { versao: 2, faltam: { documento: ['telefone'] } }, atendem: [atende()], horarios, salas: [sala(2)], tipos: [tipo()], pacientes: 1, marcado: { paciente: { id: 'x', nome: 'Nair Coelho' } } as Compromisso });
   expect(FEITO.dados(c)).toBe(true);
@@ -61,7 +67,8 @@ it('telefone vazio não prende o passo do papel, e a linha diz', () => {
   expect(proxima({ ...c, dados: { versao: 2, faltam: { documento: ['endereco'] } } }, 'dados')).toBe('dados');
 });
 it('a linha do passo diz o que há ou o que falta', () => {
-  expect(diz('dados', com({ dados: { versao: 1, faltam: { documento: ['cnpj', 'endereco'] } } }))).toBe('Falta CNPJ e endereço');
+  expect(diz('dados', com({ dados: { versao: 1, faltam: { documento: ['cnpj', 'endereco'] } } }))).toBe('Falta CNPJ ou CPF e endereço');
+  expect(diz('dados', com({ dados: { versao: 1, faltam: { documento: [] } } })), 'com o CPF de quem recebe, o servidor não diz que falta').toBe('Todo papel já sai completo');
   expect(diz('precos', com({ tipos: [tipo()] })).replace(/\s/g, ' ')).toBe('Consulta por R$ 400');
   expect(diz('marcar', com({ pacientes: 50, mais: true }))).toBe('Mais de 50 pacientes na clínica, falta marcar');
 });

@@ -128,7 +128,7 @@
         </table>
       </section>
       <section class="caixa inteira" aria-labelledby="t-vaza">
-        <h2 id="t-vaza">Onde a agenda vaza</h2>
+        <h2 id="t-vaza">Horários que ficam vazios</h2>
         <Vaza {R} />
       </section>
     </div>

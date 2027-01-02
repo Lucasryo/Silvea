@@ -37,7 +37,7 @@
   }
 </script>
 
-<Pop titulo="Quem está na linha?" {de} largura={420} {onfecha}>
+<Pop titulo="Quem ligou?" {de} largura={420} {onfecha}>
   {#snippet children(fecha)}
     <div class="pilha">
       {#if nova !== null}<NovoPaciente nome={nova} onpronto={(x) => { p = x; fichas.busca(x.id); nova = null; }} />

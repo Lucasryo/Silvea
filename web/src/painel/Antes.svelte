@@ -8,7 +8,7 @@
   import { Fonte } from '../dinheiro/fonte.svelte';
   import { le } from '../nucleo/api';
   import type { Mudou } from '../nucleo/aovivo';
-  import { naoTem, semAlergia } from '../atendimento/alergia';
+  import { estaEscrita, naoTem, semAlergia } from '../atendimento/alergia';
   import { aoVivo, sessao } from '../nucleo/sessao.svelte';
   import { alta, diaFalado, diaLongo, horaDe, partes } from '../nucleo/tempo';
   import { primeiro } from '../nucleo/texto';
@@ -76,6 +76,7 @@
   const r = $derived(contou?.respostas ?? null);
   /** Alergia que a pessoa contou no celular e que ainda não está registrada aqui. */
   const novas = $derived(r?.alergia === 'sim' ? (r.alergias ?? []).filter((n) => !alergias?.some((a) => a.substancia.toLowerCase() === n.substancia.toLowerCase())) : []);
+  const fora = $derived(lido?.alergias.dado?.escritas ?? []);
   const u = $derived(ultima ? conteudo(ultima.texto) : null);
   const quando = (q: string): string => { const d = partes(q, sessao.fuso).dia; return d === sessao.hoje ? `às ${horaDe(q, sessao.fuso)}` : `${diaFalado(d, sessao.hoje).toLowerCase()}, às ${horaDe(q, sessao.fuso)}`; };
   let ver = $state.raw<Origem | null>(null);
@@ -90,8 +91,9 @@
         <dd>
           {#if alergias === null}Não deu para ver. Confira na ficha.
           {:else if alergias.length}<b><Icone nome="alerta" />{alergias.map((a) => a.substancia + (a.reacao ? `, ${a.reacao.toLowerCase()}` : '')).join('. ')}</b>
-          {:else if lido?.alergias.dado?.perguntada}{semAlergia(lido.alergias.dado.perguntada, novas.length > 0)} <small>{naoTem(lido.alergias.dado.perguntada)}</small>
-          {:else}{semAlergia(null, novas.length > 0)}{/if}
+          {:else if lido?.alergias.dado?.perguntada}{semAlergia(lido.alergias.dado.perguntada, novas.length + fora.length > 0)} <small>{naoTem(lido.alergias.dado.perguntada)}</small>
+          {:else}{semAlergia(null, novas.length + fora.length > 0, lido?.alergias.dado?.negada_no_texto)}{/if}
+          {#each fora as x (x.substancia)}<small>{estaEscrita(x)}. Falta conferir.</small>{/each}
           {#if novas.length}<small>Contou no celular: {novas.map((n) => n.substancia).join(', ')}. Falta registrar.</small>{/if}
         </dd>
       </div>

@@ -16,6 +16,7 @@ import type { Guia } from './guia';
 import Guias from './Guias.svelte';
 import PapelDaGuia from './PapelDaGuia.svelte';
 import { opcoes } from './opcoes.svelte';
+import PopGlosa from './PopGlosa.svelte';
 import PopLote from './PopLote.svelte';
 import Regras from './Regras.svelte';
 import type { Ficha } from './tipos';
@@ -168,6 +169,8 @@ it('o imposto retido aparece na conta e vai à parte, sem baixar o que o convên
 
 it('no dia 1º as regras não repetem o mesmo dia, e sair com mudança pergunta', async () => {
   vi.useFakeTimers({ now: new Date('2027-01-01T15:00:00Z'), toFake: ['Date'] });
+  // O dia da tela vem do relógio da sessão, que começou antes do de mentira.
+  sessao.agora = Date.now();
   rota.vai('/convenios/v1/regras', true);
   abre(Regras as unknown as Component<Record<string, unknown>>, { f: ficha(), onmudou: () => {}, onvelha: () => {}, sujo: false });
   await mostra('Consulta');
@@ -216,4 +219,18 @@ it('as regras escrevem falta, e não o preço do particular, no convênio sem ne
   abre(Regras, { f: ficha(), pode: true, sujo: false, onmudou: () => {}, onvelha: () => {} });
   await mostra('a guia avisa que falta o valor');
   expect(document.querySelector<HTMLInputElement>('.quanto input')!.placeholder).toBe('falta');
+});
+
+it('o que voltou de uma recusa também vem com imposto retido', async () => {
+  le.mockImplementation(async (r: string) => (r.startsWith('/convenios/') ? ficha({ retencoes: [{ nome: 'IRRF', por: 150 }] }) : { itens: [], cursor: null }));
+  pede.mockResolvedValue({});
+  const g = { id: 'g1', convenio: { id: 'v1', nome: 'Convênio Exemplo' }, paciente: { id: 'p', nome: 'Pessoa' }, servico: 'Consulta', codigo: null, profissional: 'Dra. Marina', dia: '2026-12-01', senha: null, protocolo: null, enviada_em: null, motivo: 'pagou_menos', texto: null, valor: 10_000, soube_em: '2026-12-10', contesta_ate: null, faltam: null, situacao: 'aberta', recurso: null, recorreu_em: null, responde_ate: null, respondida_em: null, recuperado: 0, vezes: 1, vezes_voltou: 0, versao: 2 };
+  abre(PopGlosa as unknown as Component<Record<string, unknown>>, { g, de: { x: 0, y: 0, w: 0, h: 0 }, onfecha: () => {}, onmudou: () => {} });
+  await mostra('O dinheiro voltou');
+  botao('O dinheiro voltou').click();
+  await mostra('Cai na conta');
+  expect(texto().replace(/\u00a0/g, ' ')).toContain('Cai na contaR$ 98,50');
+  botao('Pôr no caixa').click();
+  await vi.waitFor(() => expect(pede).toHaveBeenCalled());
+  expect(pede.mock.calls[0]![2]).toMatchObject({ acao: 'recuperar', valor: 10_000, retidos: [{ nome: 'IRRF', valor: 150 }] });
 });

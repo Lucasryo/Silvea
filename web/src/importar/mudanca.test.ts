@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { faltaDizer, outrasDe, dizProva, dizValores, duvidas, entram, fechou, GUIAS, guiaDe, nivel, OUTRO, parece, quantas, resumo, trabalhando, vaoEntrar, type Mudanca, type Parte, type ParteProvada, type Prova } from './mudanca';
+import { caladas, faltaDizer, outrasDe, dizProva, dizValores, duvidas, entram, fechou, GUIAS, guiaDe, nivel, OUTRO, parece, quantas, resumo, trabalhando, vaoEntrar, type Mudanca, type Parte, type ParteProvada, type Prova } from './mudanca';
 
 const parte = (p: Partial<Parte>): Parte => ({ id: 'a', tipo: 'pacientes', nome: 'Pacientes', arquivo: 'a.csv', folha: '', situacao: 'conferida', total: 10, andou: 0, certeza: 90, colunas: [], faltam: [], contas: { nova: 6, completa: 2, erro: 1, repete: 1 }, sistema: null, escondida: false, ...p });
 const mudanca = (m: Partial<Mudanca>): Mudanca => ({ id: 'm', fonte: 'X', situacao: 'conferida', criada_por: 'S', criada_em: '', pronta_em: null, desfeita_em: null, versao: 1, contas_arquivos: { total: 1, chegando: 0, lidos: 1, recusados: 0, tamanho: 1 }, arquivos: [], partes: [], sem_dono: { profissional: [], tipo: [] }, equipe: [], tipos_atendimento: [], parecidas: { quantas: 0, itens: [] }, tipos: [], vista: { pacientes: [], horarios: [] }, ...m });
@@ -22,6 +22,8 @@ test('só pergunta o que não dá para saber sozinha', () => {
   });
   expect(duvidas(m).map((d) => (d.q === 'parte' ? d.diz : d.n.nome))).toEqual(['O que é esta lista?', 'Não achei nome', 'É mesmo pacientes?', 'Dr. Rui']);
   expect(duvidas(mudanca({ partes: [parte({})] }))).toEqual([]);
+  const calada = parte({ colunas: [{ nome: 'Empolou com', campo: null, exemplos: [], pergunta: true }, { nome: 'MUC', campo: 'remedios', exemplos: [], pergunta: false }] });
+  expect([caladas(calada), duvidas(mudanca({ partes: [calada] })).map((d) => d.q === 'parte' && d.diz)]).toEqual([1, ['Há uma coluna que não reconheci']]);
 });
 
 test('a gota enche conforme o trabalho anda', () => {

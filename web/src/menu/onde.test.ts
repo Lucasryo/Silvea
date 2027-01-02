@@ -63,7 +63,7 @@ describe('a busca entende como a pessoa chama', () => {
     ['impressora', 'Tamanho do papel e impressora'],
     ['avaliação', 'O que acharam do atendimento'],
     ['tv', 'Tela da sala de espera'],
-    ['quem ligou', 'Quem está na linha?'],
+    ['quem ligou', 'Quem ligou?'],
     ['definir meta', 'Meta do mês'],
     ['comissão', 'Quanto cada pessoa recebe'],
     ['assinar receitas', 'Assinar o que falta'],

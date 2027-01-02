@@ -8,17 +8,19 @@ beforeAll(() => prontos());
 const itens = (t: string): { nome: string; como: string }[] => leRemedios(t).itens;
 const diz = (t: string): string[] => itens(t).map((i) => `${i.nome} {${i.como}}`);
 const naoLi = (t: string): string[] => leRemedios(t).naoLi.map((x) => x.trecho);
+/** O que a pessoa vê: no papel, na pergunta ou na lista do que ficou fora da receita. */
+const aparece = (t: string): string => { const l = leRemedios(t); return [...l.itens.map((i) => `${i.nome} ${i.como}`), ...l.naoLi.map((x) => x.trecho), ...l.fora.map((x) => x.trecho)].join(' | '); };
 const numeros = (t: string): string[] => t.replace(/½/g, '1/2').match(/\d+(?:[.,]\d+)?/g) ?? [];
 
 /** O número que a pessoa escreveu para o remédio e a tela deixaria de fora sem avisar. Pressão medida e número de lista não são dele. */
 function perdeu(frase: string): string[] {
-  const l = leRemedios(frase), visto = [...l.itens.map((i) => `${i.nome} ${i.como}`), ...l.duvida, ...l.naoLi.map((x) => x.trecho)].join(' | '), tem = numeros(visto);
+  const visto = aparece(frase), tem = numeros(visto);
   return numeros(frase.replace(/^PA [\d/]+|^\d\)/gm, '')).filter((n) => { const k = tem.indexOf(n); if (k >= 0) tem.splice(k, 1); return k < 0; });
 }
 
 describe('oitenta frases do consultório', () => {
   it.each(FRASES)('%s', (frase, certo) => {
-    const l = leRemedios(frase), visto = semAcento([...l.itens.map((i) => `${i.nome} ${i.como}`), ...l.duvida, ...l.naoLi.map((x) => x.trecho)].join(' | '));
+    const l = leRemedios(frase), visto = semAcento([...l.itens.map((i) => `${i.nome} ${i.como}`), ...l.naoLi.map((x) => x.trecho)].join(' | '));
     for (const q of certo) {
       expect(visto).toContain(semAcento(q.n));
       if (q.tem) expect(visto).toContain(semAcento(q.tem));
@@ -36,7 +38,7 @@ describe('remédio que se viu e não virou item', () => {
     ['Receita:\nAlopurinol 300 1x dia (não iniciar na crise)', 'Alopurinol'],
     ['Vou passar Lacrifilm.', 'Lacrifilm'], ['Deixo receita de Lacrifilm.', 'Lacrifilm'], ['Vou passar Lacrifilm e Hipoglós', 'Hipoglós'], ['Receita:\nLacrifilm', 'Lacrifilm'],
     ['Prescrevo cefalexina 500 mg 1 cápsula 6/6h por 7 dias; Nebacetin 2x/dia. Vou passar Lacrifilm.', 'Lacrifilm'],
-  ])('%s', (t, nome) => expect(naoLi(t).join()).toContain(nome));
+  ])('%s', (t, nome) => expect(aparece(t)).toContain(nome));
   it.each(['Prescrevo Lacrifilm.', 'Receito lacrifilm.'])('"%s" vira item sem dose, que a tela manda completar', (t) => {
     const l = itens(t);
     expect(l).toHaveLength(1);
@@ -50,7 +52,7 @@ describe('remédio que se viu e não virou item', () => {
   it('"aumento" vale o tamanho novo', () => expect(diz('Aumento sertralina de 50 para 100 mg, 1 cp de manhã por 30 dias')).toEqual(['sertralina 100 mg {1 cp de manhã por 30 dias}']));
   it('"reduzo para meio comprimido" diz quanto tomar, sem o "para"', () => expect(diz('Reduzo clonazepam 2 mg para meio comprimido à noite por 30 dias')).toEqual(['clonazepam 2 mg {meio comprimido à noite por 30 dias}']));
   it('o verbo de quem continua não entra no nome, e o que segue igual não pergunta', () => {
-    expect(leRemedios('Fica com omeprazol 20 mg por mais 4 semanas: 1 cápsula em jejum por 28 dias.').naoLi.map((x) => x.nome)).toEqual(['omeprazol 20 mg']);
+    expect(leRemedios('Fica com omeprazol 20 mg por mais 4 semanas: 1 cápsula em jejum por 28 dias.').itens.map((x) => [x.nome, x.como])).toEqual([['omeprazol 20 mg', 'por mais 4 semanas: 1 cápsula em jejum por 28 dias']]);
     for (const t of ['Segue com levotiroxina 75 mcg em jejum.', 'MUC: enalapril 20 mg 12/12h, metformina 850 mg 3x ao dia, AAS 100 mg.']) expect([leRemedios(t).itens, leRemedios(t).naoLi], t).toEqual([[], []]);
   });
   it('receita que veio de outro lugar não é de hoje', () => expect(itens('Receitado amoxicilina 500 mg 1 cp 8/8h por 7 dias pela UPA')).toEqual([]));
@@ -82,7 +84,7 @@ describe('propriedade', () => {
         return { nome, t: `${nome}${um(TAMANHOS)} ${corpo}${um(RUIDO)}`.trim() };
       });
       const frase = verbo + ditos.map((x) => x.t).join(liga), l = leRemedios(frase);
-      const visto = semAcento([...l.duvida, ...l.naoLi.map((x) => x.trecho)].join(' | '));
+      const visto = semAcento([...l.fora, ...l.naoLi].map((x) => x.trecho).join(' | '));
       for (const d of ditos) {
         const seu = l.itens.filter((i) => semAcento(i.nome).startsWith(semAcento(d.nome)));
         // Nome solto, sem dose, hora nem verbo que mande tomar, é conversa: só se cobra o que a frase manda tomar.

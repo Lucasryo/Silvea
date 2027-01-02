@@ -58,7 +58,7 @@
   };
   const grupos = $derived<{ t: string; v: { nome: string; q: DaClinica; foca?: string; valor: string; falta: string }[] }[]>([
     { t: 'Como a clínica aparece', v: [{ nome: 'Nome', q: 'nome', foca: 'nome', valor: s('nome') || clinica.nome, falta: '' }, { nome: 'Embaixo do nome', q: 'nome', foca: 'subtitulo', valor: s('subtitulo'), falta: '' }, { nome: 'Telefone', q: 'contato', foca: 'telefone', valor: s('telefone') && telefone(s('telefone')), falta: onde('telefone') }, { nome: 'E-mail', q: 'contato', foca: 'email', valor: s('email'), falta: onde('email') }, { nome: 'Endereço', q: 'lugar', valor: lugar, falta: onde('rua', 'numero', 'bairro', 'cidade', 'uf', 'cep', 'ibge', 'endereco') }] },
-    { t: 'Empresa', v: [{ nome: 'Razão social', q: 'fiscal', foca: 'razao_social', valor: s('razao_social'), falta: onde('razao_social') }, { nome: 'CNPJ', q: 'fiscal', foca: 'cnpj', valor: s('cnpj') && cnpj(s('cnpj')), falta: onde('cnpj') }, ...(pal.sozinho || s('cpf') ? [{ nome: 'CPF', q: 'fiscal' as const, foca: 'cpf', valor: s('cpf') && cpf(s('cpf')), falta: '' }] : []), { nome: 'Inscrição municipal', q: 'fiscal', foca: 'inscricao_municipal', valor: s('inscricao_municipal'), falta: onde('inscricao_municipal') }, { nome: 'CNES', q: 'fiscal', foca: 'cnes', valor: s('cnes'), falta: onde('cnes') }] },
+    { t: 'Empresa', v: [{ nome: 'Razão social', q: 'fiscal', foca: 'razao_social', valor: s('razao_social'), falta: onde('razao_social') }, { nome: 'CNPJ', q: 'fiscal', foca: 'cnpj', valor: s('cnpj') && cnpj(s('cnpj')), falta: onde('cnpj') }, ...(pal.sozinho || s('cpf') || !s('cnpj') ? [{ nome: 'CPF', q: 'fiscal' as const, foca: 'cpf', valor: s('cpf') && cpf(s('cpf')), falta: '' }] : []), { nome: 'Inscrição municipal', q: 'fiscal', foca: 'inscricao_municipal', valor: s('inscricao_municipal'), falta: onde('inscricao_municipal') }, { nome: 'CNES', q: 'fiscal', foca: 'cnes', valor: s('cnes'), falta: onde('cnes') }] },
     { t: 'Responsável técnico', v: [{ nome: 'Nome', q: 'tecnico', foca: 'responsavel_nome', valor: s('responsavel_nome'), falta: onde('responsavel_nome') }, { nome: 'Registro', q: 'tecnico', foca: 'responsavel_registro', valor: s('responsavel_registro'), falta: onde('responsavel_registro') }] },
   ]);
 </script>
@@ -109,7 +109,7 @@
             {/if}
           </div>
         </div>
-        <p class={['diz', { falta: faltam.length }]}>{faltam.length ? `Falta ${lista(faltam.map((x) => (papel === 'documento' ? naFolha(x, pal.sozinho) : nomeDoCampo(x))))}.` : papel === 'documento' ? 'Completa: toda folha sai com estes dados.' : 'Completa: a nota tem tudo de que precisa.'}</p>
+        <p class={['diz', { falta: faltam.length }]}>{faltam.length ? `Falta ${lista(faltam.map((x) => (papel === 'documento' ? naFolha(x) : nomeDoCampo(x))))}.` : papel === 'documento' ? 'Completa: toda folha sai com estes dados.' : 'Completa: a nota tem tudo de que precisa.'}</p>
       </aside>
     </div>
   {/if}

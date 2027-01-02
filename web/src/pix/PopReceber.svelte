@@ -5,7 +5,7 @@
   import Chips from '../dinheiro/Chips.svelte';
   import OutroDia from '../dinheiro/OutroDia.svelte';
   import type { Forma, Lancamento } from '../dinheiro/tipos';
-  import { ehErro, pede, recado } from '../nucleo/api';
+  import { ehErro, le, pede, recado } from '../nucleo/api';
   import { reais } from '../nucleo/dinheiro';
   import { uuid7 } from '../nucleo/id';
   import { sessao } from '../nucleo/sessao.svelte';
@@ -18,9 +18,8 @@
   import DoPagamento from '../recibos/DoPagamento.svelte';
   import Recebido from '../recibos/Recebido.svelte';
   import type { Pago } from '../recibos/tipos';
-  import { liga } from '../nucleo/rota.svelte';
   import { pal } from '../areas/palavras.svelte';
-  import { contas, deNovo, escolhe, igualDeHoje, troco, type Aberta, type Balcao, type Caiu, type Conta } from './chave';
+  import { contas, deNovo, escolhe, igualDeHoje, troco, type Aberta, type Balcao, type Caiu, type ChavePix, type Conta } from './chave';
   import Codigo from './Codigo.svelte';
   import Credito from './Credito.svelte';
 
@@ -32,6 +31,13 @@
   async function devolve(id: Id, o: Origem): Promise<void> {
     if (sessao.pode('EditarFinanceiro')) devolvendo = { id, de: o };
     else if (!(await passos.voltaDa(id, o))) erro = 'Quem cuida do caixa devolve este valor, na tela Caixa.';
+  }
+  /** A chave se cadastra por cima desta janela: o que já foi escolhido do recebimento fica. */
+  let daChave = $state.raw<{ atual: ChavePix | null; nome: string; cidade: string; de: Origem } | null>(null);
+  async function cadastraChave(e: MouseEvent): Promise<void> {
+    const o = origemDe(e), clinica = sessao.eu?.clinica.nome ?? '';
+    const [atual, d] = await Promise.all([le<ChavePix | null>('/pix').catch(() => null), le<{ nome?: string | null; cidade?: string | null }>('/clinica/dados').catch(() => null)]);
+    daChave = { atual, nome: d?.nome ?? clinica, cidade: d?.cidade ?? '', de: o };
   }
   const uid = $props.id();
   const nome = $derived(primeiro(b.paciente.nome));
@@ -227,7 +233,7 @@
           <div class="sobe um"><p class="apoio">O QR cobra uma conta por vez. Escolha a primeira.</p>{#each conta as c (c.k)}<button type="button" class="bt todo" disabled={indo} onclick={() => soEsta(c.k)}>QR de {c.nome}, {reais(c.valor)}</button>{/each}</div>
         {:else if dif > 0}<p class="apoio sobe">O QR cobra até {reais(soma)}. O que passa disso não entra nele.</p>
         {:else}<button type="button" class="bt todo" disabled={!vale} onclick={mostraQr}>Mostrar o QR{valor ? ` de ${reais(valor)}` : ''}</button>{/if}
-      {:else if forma === 'pix'}<p class="apoio sobe">A clínica ainda não tem chave Pix aqui. {#if sessao.pode('ConfigurarFaturamento')}<a href="/clinica" {@attach liga}>Cadastrar a chave</a> e o QR aparece nesta janela.{:else}A gerência cadastra em Dados da clínica, e o QR passa a aparecer aqui.{/if}</p>
+      {:else if forma === 'pix'}<p class="apoio sobe">A clínica ainda não tem chave Pix aqui. {#if sessao.pode('ConfigurarFaturamento')}<button type="button" class="bt link" onclick={cadastraChave}>Cadastrar a chave</button> e o QR aparece nesta janela.{:else}A gerência cadastra em Dados da clínica, e o QR passa a aparecer aqui.{/if}</p>
       {:else if forma === 'dinheiro'}
         <div class="linha sobe troco"><div class="quanto-campo"><CampoReais rotulo="Entregou" valor={veio} onmuda={(v) => (veio = v)} foco /></div><p class="cresce" role="status">{#if volta}<small>Troco</small><b>{reais(volta)}</b>{:else if curto && valor && veio}<small>Ainda falta</small><b class="venceu">{reais(valor - veio)}</b>{/if}</p></div>
         {#if curto && veio && !outra && !cobranca}<button type="button" class="bt todo sobe" onclick={() => { entra = veio; veio = null; }}>Receber só {reais(veio)} e deixar o resto em aberto</button>{/if}
@@ -255,6 +261,7 @@
 </Pop>
 {#each desconta ? [desconta] : [] as v (v)}{#await import('../caixa/PopDesconto.svelte') then { default: PopDesconto }}<PopDesconto l={{ ...(v.c.aberta ?? { valor: v.c.valor }), descricao: v.c.nome, paciente: b.paciente }} de={v.de} {...(!v.c.aberta && { abre: abreInteira })} onfecha={() => (desconta = null)} {onmudou} />{/await}{/each}
 {#each devolvendo ? [devolvendo] : [] as v (v)}{#await import('./PopDevolver.svelte') then { default: PopDevolver }}<PopDevolver id={v.id} de={v.de} onfecha={() => (devolvendo = null)} {onmudou} />{/await}{/each}
+{#each daChave ? [daChave] : [] as v (v)}{#await import('./PopChave.svelte') then { default: PopChave }}<PopChave {...v} onfecha={() => (daChave = null)} onpronto={onmudou} />{/await}{/each}
 
 <style>
   .fim-receber {

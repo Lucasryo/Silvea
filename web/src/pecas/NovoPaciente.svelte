@@ -15,7 +15,7 @@
   import type { Id, Lista, Paciente } from '../nucleo/tipos';
   import { comeco as chegada } from '../primeiro/chegada.svelte';
   import { convenioDeSempre } from '../primeiro/enxuto';
-  import { cpf, telefone as arruma, TELEFONE_PEDE, telefoneCerto } from '../pacientes/diz';
+  import { cpf, separaFone, telefone as arruma, TELEFONE_PEDE, telefoneCerto } from '../pacientes/diz';
   import { separa } from './acha';
   import type { Parecida } from './parecida';
 
@@ -26,6 +26,9 @@
   let nome = $state(dito.nome);
   let nascimento = $state('');
   let telefone = $state(arruma(dito.telefone));
+  /** O segundo telefone e o recado, escritos junto do primeiro: vão para o recado de balcão da ficha. */
+  const fones = $derived(separaFone(telefone.trim()));
+  const sobra = $derived(fones.resto.replace(/^[\s/,;|]+/, '').trim());
   /** O que a pessoa tocou. Sem toque, vale o convênio de quem só atende por um. */
   let tocou = $state<Id | null | undefined>();
   const convenio = $derived(tocou === undefined ? convenioDeSempre(chegada.recebe, opcoes.itens) : tocou);
@@ -63,13 +66,13 @@
     if (nome.trim().length < 3) r.nome = 'Escreva o nome completo.';
     if (dia?.validity.badInput) r.nascimento = 'Complete a data ou apague.';
     else if (nascimento && (nascimento > sessao.hoje || nascimento < '1900-01-01')) r.nascimento = 'Confira a data de nascimento.';
-    if (telefone.trim() && !telefoneCerto(telefone)) r.telefone = TELEFONE_PEDE;
+    if (fones.um && !telefoneCerto(fones.um)) r.telefone = TELEFONE_PEDE;
     return r;
   }
   /** Já existe ficha desta pessoa? Só pergunta: sem resposta do servidor, a ficha nasce do mesmo jeito. */
   async function procura(): Promise<Parecida[]> {
     if (feita || !sessao.pode('VerFichaPaciente')) return [];
-    const { itens } = await pede<Lista<Parecida>>('POST', '/pacientes/parecidas', { nome: nome.trim(), telefone: telefone.trim() || null, nascimento: nascimento || null, cpf: doc.trim() || null }).catch(() => ({ itens: [] }));
+    const { itens } = await pede<Lista<Parecida>>('POST', '/pacientes/parecidas', { nome: nome.trim(), telefone: fones.um || null, nascimento: nascimento || null, cpf: doc.trim() || null }).catch(() => ({ itens: [] }));
     return itens.filter((x) => !outras.has(x.id));
   }
   async function usa(x: Parecida): Promise<void> {
@@ -105,10 +108,10 @@
     if (indo) return;
     indo = true;
     erro = '';
-    const corpo = { nome: nome.trim(), nascimento: nascimento || null, telefone: telefone.trim() || null, cpf: doc.trim() || null, convenio_id: convenio, convenio_validade: (convenio && validade) || null };
+    const corpo = { nome: nome.trim(), nascimento: nascimento || null, telefone: fones.um || null, cpf: doc.trim() || null, convenio_id: convenio, convenio_validade: (convenio && validade) || null };
     try {
       feita = feita ? ((await grava(`/pacientes/${id}`, feita as unknown as FichaBase, corpo)) as unknown as Paciente) : await pede<Paciente>('POST', '/pacientes', { id, ...corpo }, { repete: true });
-      const resto = { ...deLugar(v), ...(convenio && numero.trim() && { carteirinha: numero.trim() }) };
+      const resto = { ...deLugar(v), ...(convenio && numero.trim() && { carteirinha: numero.trim() }), ...(sobra && { observacao: sobra }) };
       if (Object.keys(resto).length) await grava(`/pacientes/${id}/ficha`, { versao: 0, faltam: {} }, resto);
       recente.poe(feita);
       onpronto(feita);
@@ -125,7 +128,7 @@
 </script>
 
 {#snippet ruim(c: Campo)}{#if ruins[c]}<small class="erro" id="{eid}{c}" role="alert">{ruins[c]}</small>{/if}{/snippet}
-{#snippet fone()}<label class="campo"><span>{curto ? 'Telefone, se tiver à mão' : 'Telefone'}</span><input class="entrada" type="tel" bind:value={telefone} maxlength="21" autocomplete="off" placeholder="(11) 90000-0000" oninput={() => { telefone = arruma(telefone); delete ruins.telefone; }} aria-invalid={ruins.telefone ? 'true' : undefined} aria-describedby={ruins.telefone ? `${eid}telefone` : undefined} />{@render ruim('telefone')}</label>{/snippet}
+{#snippet fone()}<label class="campo"><span>{curto ? 'Telefone, se tiver à mão' : 'Telefone'}</span><input class="entrada" type="tel" bind:value={telefone} maxlength="300" autocomplete="off" placeholder="(11) 90000-0000" oninput={() => { telefone = arruma(telefone); delete ruins.telefone; }} aria-invalid={ruins.telefone ? 'true' : undefined} aria-describedby={ruins.telefone ? `${eid}telefone` : undefined} />{@render ruim('telefone')}{#if sobra && !ruins.telefone}<small role="status">Fica no recado da ficha: <b>{sobra}</b></small>{/if}</label>{/snippet}
 
 {#if pal.bicho}{#await import('../areas/animal/NovoAnimal.svelte') then { default: NovoAnimal }}<NovoAnimal nome={comeco} {onpronto} />{/await}
 {:else}
